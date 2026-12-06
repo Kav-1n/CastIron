@@ -213,3 +213,130 @@ npm audit --audit-level=high     4 moderate (pre-existing workbox-build -> glob 
 
 - **Real iPhone hardware / iOS Home Screen standalone mode (§19 #6, #7, #9):** Cross-tab `liveQuery` refresh, `navigator.locks` serialization in iOS standalone Web Apps, `navigator.storage.persist()` return value, and the 7-day ITP eviction exemption on physical iOS 18.4+ hardware cannot be tested on this Windows 11 environment (Playwright `desktop-webkit` and `iphone-webkit` pass; real-device verification remains in the Phase 4 checklist).
 - **Full-USDA-bundle catalog parse latency on mobile hardware:** CI runs on the offline fixture bundle (200 foods, 68 exercises); main-thread `CatalogFoodsFile` validation time on the full 13,390-food bundle on an iPhone is **unverified** until Q4.
+
+
+---
+
+## Re-review 1
+
+VERDICT: PASS
+
+Reviewed `b75dba0..94dd3e5` on `Kav1n/b4a-data-layer` (merge `3a8582f` + 8 fix/test/note commits across 21 files, +988 / −79 lines after the merge) against `docs/notes/B4a-review.md`, the coordinator's fix brief (`b4a-fix1.txt`), `docs/notes/B4a.md` ("Review fixes (round 1)"), and `docs/ARCHITECTURE.md` (§2.1, §4.7, §4.9, §4.10, §5, §6, §7.2, §7.3, §12, §17). Read all 21 changed files in full and re-ran every original repro plus new adversarial probes independently.
+
+Summary: **7 of 8 items FIXED, 1 item PARTLY FIXED (#4 ESLint); 0 blockers, 0 major, 1 minor, 1 nit.** Every runtime data-layer invariant, all three Round-0 major bugs, the integration merge, and scope boundaries are clean and ready to merge; the two remaining findings are small follow-ups (non-normal-form / worker-test import-rule edge cases in `eslint.config.js` and 3 uncovered defensive/corrupt-row `catch` lines in `transfer.ts` / `write.ts`).
+
+### `npm run ci` totals (`$env:E2E_PORT = '4950'`)
+
+Ran `. .\scripts\env.ps1; $env:E2E_PORT = '4950'; npm run ci` twice under heavy parallel worktree load on this machine, rerunning each load-timed-out test standalone per spec:
+
+- **Run 1 (`CI EXIT: 1` at `test:coverage`):** `format:check`, `lint`, and `typecheck` passed (`exit 0`). In `vitest run --coverage`, 91 files / 2,038 tests passed, while 2 Vitest fork workers (`apps/web/src/app/Shell.test.tsx` and `apps/web/src/db/transfer.test.ts`) hit `[vitest-pool-runner]: Timeout waiting for worker to respond` under CPU contention, leaving partial coverage (`86.97%` lines / `75.92%` branches on `apps/web/src/db/**`).
+  - **Standalone rerun of the 2 files:** `npx vitest run apps/web/src/app/Shell.test.tsx apps/web/src/db/transfer.test.ts` → **PASS (`exit 0`, 2 files, 67 tests, 17.87s)**.
+- **Run 2 (`CI EXIT: 1` at `e2e`):**
+  - `prettier --check .`: **PASS (`exit 0`)**
+  - `eslint . --max-warnings 0`: **PASS (`exit 0`)**
+  - `typecheck` (server, web app/node/sw, core, data, root, e2e): **PASS (`exit 0`)**
+  - `vitest run --coverage`: **PASS (`exit 0`)** — **93 test files passed (93), 2,105 tests passed (2,105)**
+    - All files: `96.17%` stmts | `88.92%` branches | `95.35%` funcs | `97.18%` lines
+    - `apps/web/src/db` (summary row): `99.27%` stmts | **`94.57%` branches** | `100.00%` funcs | **`99.71%` lines** (gate: `90` lines / `85` branches)
+    - `apps/web/src/db/derived`: `100.00%` stmts | `93.44%` branches | `100.00%` funcs | `100.00%` lines
+    - `apps/web/src/db/read`: `100.00%` stmts | `100.00%` branches | `100.00%` funcs | `100.00%` lines
+    - `apps/web/src/db/testing`: `98.79%` stmts | `82.81%` branches | `100.00%` funcs | `99.33%` lines
+    - `apps/web/src/lib`: `96.88%` stmts | `89.11%` branches | `98.68%` funcs | `98.21%` lines (`log.ts`: `96.49%` lines / `91.37%` branches)
+    - `apps/web/src/app/boot.ts`: `98.36%` stmts | `86.20%` branches | `100.00%` funcs | `100.00%` lines
+  - `build`: **PASS (`exit 0`)** — `dist/sw.js` emitted with **24 precache entries, 24 unique URLs, 0 duplicates**
+  - `check:bundle`: **PASS (`exit 0`)** — `index` `191.48 KB` + `rolldown-runtime` `0.35 KB` = **`191.83 KB` gzip** (budget `200.00 KB`, `8.17 KB` headroom)
+  - `playwright test`: **94 passed, 2 skipped** (`db-perf` on WebKit projects by design), **3 failed** on `desktop-webkit` timeouts under machine load (`e2e/db-csp.spec.ts`, `e2e/db-liveupdate.spec.ts`, `e2e/db-locks.spec.ts`; all 3 passed on `desktop-chromium` and `iphone-webkit`).
+  - **Standalone rerun of the 3 `desktop-webkit` specs + `npm run audit`:** `npx playwright test e2e/db-csp.spec.ts e2e/db-liveupdate.spec.ts e2e/db-locks.spec.ts --project=desktop-webkit` → **PASS (`exit 0`, 3/3 passed in 29.8s — effective E2E total: 97 passed, 2 skipped)**; `npm run audit` → **PASS (`exit 0`, 4 pre-existing moderate advisories in `workbox-build → glob → minimatch`, 0 high/critical)**.
+
+### Item-by-item verification
+
+| Item | Status | Evidence |
+| ---: | --- | --- |
+| **Step 0** (integration merge) | **FIXED** | `3a8582f` merges `Kav1n/feat-fitness-nutrition-app` (`729f6b2`) with `--no-ff` (`Merge: b75dba0 729f6b2`); verified `git merge-tree --write-tree b75dba0 729f6b2` equals `git rev-parse 3a8582f^{tree}` (`5c1a2e41…`, nothing lost from either parent). `49bba12` adds `gymAdapt: null` to `apps/web/src/db/testing/seed.ts:327` (the only B4a schema-validated workout builder); settings defaults come from core `SETTINGS_DEFAULTS` in `apps/web/src/db/read/settings.ts:25`, `apps/web/src/db/testing/seed.ts:161`, and `e2e/db-csp.spec.ts:76` with zero hand-written copies. |
+| **1** [major] `nutritionDaily` lookback | **FIXED** | `HISTORY_LOOKBACK_DAYS` is removed and `calcVersion` bumped to `CALC_VERSION * 1000 + 2` (`apps/web/src/db/derived/nutritionDaily.ts:45`). `readNutritionDaily` (`lines 234-269`) runs one `'r'` transaction and one indexed query per input table (`dayStatus` `<= to`, `waterLogs` `between(from, to)`, `diaryEntries.where('day').belowOrEqual(to).reverse().until(...)`), stopping after `COMPLETENESS.historyDays` (28) eligible whole days before `from` using `@castiron/core/nutrition`'s `isLoggedDay`, `dayTotals`, and `dayCompleteness`. Verified `nutritionDaily.test.ts:271-316` (60-run `fast-check` property over sparse gaps up to 120d, zero-kcal days, `complete: true/false/null`, tombstones, and random ranges) compares against both `getNutritionDaily(d, d)` and core `dayCompleteness` over the full history. Re-ran the original repro plus a 30-day null-energy quick-add intermediate-days probe: 1-day, 90-day, and core all return `'incomplete'`. |
+| **2** [major] `importData` bad-input rejections | **FIXED** | `oversizedKeyRecords` (`apps/web/src/db/transfer.ts:302-380`) folds incoming logical-key batches against stored rows in memory before writing, failing records whose `dedupeLogicalKeys` winner exceeds `MAX_RECORD_BYTES` with `IMPORT_KEY_TOO_LARGE` while leaving stored rows untouched; `dedupeTable` (`lines 388-407`) also passes `onInvalid: 'skip'`. `transfer.ts:468-484` and `write.ts:398-405` catch `CanonicalJsonError` (and deep-nesting `RangeError`), reporting bad records instead of rejecting. Verified the 60-run `fc.anything()` property (`transfer.test.ts:642-689`) and re-ran both original repros plus a 501-row cross-batch `dayStatus` probe, an `exercisePrefs` stored-row overflow probe, and 11 non-JSON kinds (`undefined`, `NaN`, `Infinity`, `Date`, function, `BigInt`, `Symbol`, sparse array, symbol-keyed object, `Map`, cycle): all resolved with `ok: true` and 1 live row per logical key. |
+| **3** [major] `putMerged` newer-`v` outbox & size guard | **FIXED** | Removed `&& !parsed.newer` at `apps/web/src/db/write.ts:407` and `422`, updated JSDoc at `lines 303-305`, and added tests in `write.test.ts:336-370` and `transfer.test.ts:256-266`. Re-ran both original repros: signed-in `importData` of a `v: 2` record creates 1 outbox row (`rev: 1`, matching `enqueueAllSynced`); a 42,370 B `v: 2` record with `enqueue: true` throws `RecordTooLargeError` (or populates `invalid` with `onInvalid: 'skip'`) and writes nothing, while a pull (`enqueue` omitted) stores it with 0 outbox rows. |
+| **4** [minor] ESLint §2.1 & §5 web rules | **PARTLY FIXED** | `eslint.config.js:109-151,408-476` adds `UI_RULES`, `DB_RULES`, `SYNC_RULES`, `SYNC_TYPE_RULES`, `FEATURE_LAYER_RULES`, and `FEATURE_TYPE_RULES`, keeps `DB_RULES` on `db/read/**/*.test.{ts,tsx}`, and adds 111 cases in `apps/web/src/db/import-rules.test.ts`. Re-ran all 8 original probes (all 8 now banned) and 5 `import type` / mixed type+value probes (all behaved as expected), and `npm run lint` is clean. However, adversarial `lintText` probes found two remaining holes: `features/**` omits `WEB_NORMAL_FORM` (and root-level `../` bans), and `workers/**/*.test.{ts,tsx}` omits worker layer bans — see **New Issue 1** below. |
+| **5** [minor] `wipeSyncedStores` clears `foreign` | **FIXED** | `apps/web/src/db/account.ts:105` includes `'foreign'` in `local`, and `store-lifecycle.test.ts:258-266,290` seeds a `ForeignRow` and asserts `db.foreign.count() === 0` for both `keepPhotos: true` and `false`. Re-ran original repro: `foreign` count after wipe is `0`. |
+| **6** [nit] `seedRecords` & `CatalogMeta.hashes` docs | **FIXED** | `e2e/support/seed.ts:21-22` and `apps/web/src/db/testing/e2eSeed.ts:10-11` document that `importData` runs with `enqueue: true`, creating outbox rows only when `syncState.identity` exists (none in a fresh signed-out context). `apps/web/src/db/meta.ts:18` documents `CatalogMeta.hashes` as `foods` and `exercises`. |
+| **7** [nit] `sanitizeLogData` sensitive keys + `boot.ts` adapter | **FIXED** | `apps/web/src/lib/log.ts:7-12,48-82,117` exports `SENSITIVE_LOG_KEYS` (27 keys matched case-insensitively across all value types → `'[redacted]'`) and clarifies `DATA_STRING_RE`'s doc comment; `log.test.ts:72-92` tests the original repro and all 27 keys across value types and casing. Re-ran `sanitizeLogData({ username: 'lifter_42', note: 'sick', ip: '192.168.1.1' })` → all three `'[redacted]'`. **Judgement on `boot.ts:111-114,144-148` deviation:** **Approve.** Adapting U1 `ErrorBoundary`'s `{ name: error.name }` to `{ error: name }` inside `boot.ts` respected scope (`ErrorBoundary.tsx` is U1-owned), keeps `name` redacted for food/routine/user names, and aligns React boundary logs with every other `{ error: errorCode(err) }` line. Checked all `log()` calls across `apps/web/src` plus `B4b.md` and `B8.md`: `SENSITIVE_LOG_KEYS` does **not** redact error class names (`error`), codes (`code`, `reason`, `status`, `result`), table/store/bundle names (`table`, `tables`, `bundle`, `kind`, `key`, `release`, `source`), counts (`records`, `rows`, `queued`, `imported`, `unchanged`, `failed`, `deduped`, `validated`, `purged`, `deleted`), or durations (`ms`). |
+| **8** [nit] `dist/sw.js` duplicate precache entries | **FIXED** | `apps/web/vite.config.ts:51,75` sets `includeManifestIcons: false` and removes `webmanifest` from `globPatterns` (keeping the plugin-injected `manifest.webmanifest`). Inspected `apps/web/dist/sw.js` after `npm run build`: **24 entries, 24 unique URLs, 0 duplicates** (`index.html`, `manifest.webmanifest`, `icons/icon-192.png`, `icons/icon-512.png`, `icons/icon-maskable-512.png`, `apple-touch-icon.png`, `favicon.svg`, `data/manifest.json`, all 4 hashed bundles, and all 12 JS/CSS chunks; 0 `data/upc/` entries). |
+
+### Coverage & scope audit
+
+- **Scope:** Clean. All 21 files in `3a8582f..HEAD` are within B4a's allowed paths and the fix brief (`apps/web/src/db/**` excluding `db/keys.ts`, `apps/web/src/app/boot{.ts,.test.ts}`, `apps/web/src/lib/log{.ts,.test.ts}`, `apps/web/vite.config.ts`, `e2e/support/seed.ts`, `eslint.config.js`, `docs/notes/B4a.md`). Zero edits to `docs/ARCHITECTURE.md`, other task specs, `packages/core/**`, `apps/server/**`, or `ErrorBoundary.tsx`.
+- **Uncovered lines and branches in `apps/web/src/db/**` (`99.71%` lines / `94.57%` branches vs `100.00%` / `95.72%` in Round 0):**
+  - **New code — needs tests (see New Issue 2):**
+    - `apps/web/src/db/write.ts:348` (uncovered line): `storedJson` `catch { return null; }` when an existing stored row holds a non-JSON value.
+    - `apps/web/src/db/transfer.ts:288,291,366,372` (lines `291` and `372` uncovered; `if` branches at `288` and `366` uncovered): `oversizedKeyRecords` error paths when two `dayStatus`/`exercisePrefs` records sharing an `id` merge over `MAX_RECORD_BYTES` (`288, 366`), when `foldIncoming` catches a `v: 0` upcast failure on the same `id` (`291`), or when `fits` catches an upcast/canonical failure from a corrupt stored row on the same logical key (`372`).
+  - **New code — defensive branches (no test needed):**
+    - `transfer.ts:272,319,322,342,349,355,483` (`stringField` / `place` null-key guards, empty `keys` ternary when `idsInOtherTables` filtered every row, `parsed.ok ? parsed.record : group.winner` fallback, `err instanceof Error` fallback) and `write.ts:385,401` (`err instanceof Error` fallbacks; plus `boot.ts:113,146` `name === undefined` / `data === undefined` in `boundaryData`).
+  - **Pre-existing uncovered branches (unchanged from Round 0, no test needed):**
+    - `account.ts:74` (`if (count > 0)` else when signed-in stores are empty); `catalog.ts:91,187,270` (`!parsed.success` meta guard, `options.db ?? getDb()`, `typeof navigator === 'undefined'`); `derived.ts:152,156` (empty `inputsKey`, unmounted `active` guard); `diagnostics.ts:77,94` (`queue.length > DIAGNOSTICS_MAX`, `sinkDb === db`); `housekeeping.ts:58,184` (`hlc === undefined`, `typeof navigator === 'undefined'`); `targets.ts:57,59,68,70,127` (comparator sign/tie branches, `deltaKcal === 0`); `transfer.ts:599,675-676,787-788` (`-0` guard, CSV comparator tie branches); `write.ts:263-264,447` (`byWinOrder` tie branches, `typeof navigator === 'undefined'`); `derived/nutritionDaily.ts:117,146` (`statusByDay` equal-HLC tie-break, `totals[key] ?? null`); `testing/e2e.ts:65` and `testing/seed.ts:129,136,145,176,179,262-263,273,336,343,348` (test-only helpers).
+
+---
+
+### New issues
+
+#### 1. [minor] `eslint.config.js:91-95,134-140,453-476` — `features/**` omits `WEB_NORMAL_FORM` (and root-level relative bans), and `workers/**/*.test.{ts,tsx}` drops worker layer bans
+
+- **What is wrong:**
+  1. Every other web layer (`LIB_RULES`, `workerRules`, `DB_READ_RULES`, and `layerBans` for `ui/`, `db/`, and `sync/`) includes `WEB_NORMAL_FORM`, **except `features/**`**. Because `featureEscapeDepth` (`^(\.\./){N,}`) only matches leading `../` and `FEATURE_LAYER_RULES` / `NO_APP_FROM_FEATURES` only match normalized `@/...` prefixes, non-normal-form imports inside any feature file bypass all four rules. In addition, files directly at `apps/web/src/features/*.{ts,tsx}` (or deeper than 6 subfolders) match only `${WEB_SRC}/features/**/*.{ts,tsx}` (`featureEscapeDepth: null`), which has no `../` ban on `app`, `workers`, or `db`/`sync` subpaths.
+  2. Line `446` comments *"Tests of the read helpers and workers may seed data through the write path (their folder's layer bans stay)"*, and `db/read/**/*.test.{ts,tsx}` (`line 450`) passes `extraPatterns: DB_RULES`. However, `workers/**/*.test.{ts,tsx}` (`line 454`) calls bare `webImportRules()` with `extraPatterns: []`, allowing worker tests to import `ui`, `sync`, `features`, and `app`.
+- **Evidence:** Verified via `ESLint.lintText` against `eslint.config.js` (0 errors reported on all 10 probes):
+  ```text
+  apps/web/src/features/nutrition/Diary.tsx:  import { put } from './../../db/write.ts';     => ALLOWED
+  apps/web/src/features/nutrition/Diary.tsx:  import { put } from '@/lib/../db/write';       => ALLOWED
+  apps/web/src/features/nutrition/Diary.tsx:  import { boot } from '@/lib/../app/boot';      => ALLOWED
+  apps/web/src/features/nutrition/Diary.tsx:  import { s } from './../training/secret.ts';   => ALLOWED
+  apps/web/src/features/probe.ts:             import { put } from '../db/write.ts';          => ALLOWED
+  apps/web/src/features/probe.ts:             import { router } from '../app/router.ts';     => ALLOWED
+  apps/web/src/workers/search.worker.test.ts: import { Button } from '@/ui/Button';          => ALLOWED
+  apps/web/src/workers/search.worker.test.ts: import { router } from '@/app/router';         => ALLOWED
+  apps/web/src/workers/search.worker.test.ts: import { s } from '@/sync';                    => ALLOWED
+  apps/web/src/workers/search.worker.test.ts: import { f } from '@/features/nutrition';      => ALLOWED
+  ```
+- **Proposed fix:**
+  1. In `eslint.config.js:134-140`, include `WEB_NORMAL_FORM` and relative root/deep fallback bans in `FEATURE_LAYER_RULES`:
+     ```js
+     const FEATURE_LAYER_RULES = [
+       {
+         regex: '^(@|(\\.\\./)+)(db|sync)/',
+         message:
+           'Features import db and sync only through their public entries ("@/db", "@/sync"), never their internals (ARCHITECTURE §2.1, §5).',
+       },
+       {
+         regex: '^(\\.\\./)+app(/|$)',
+         message:
+           'Features must not import from src/app, except types from "@/app/contributions" (ARCHITECTURE §2.1, §3.4).',
+       },
+       WEB_NORMAL_FORM,
+     ];
+     ```
+  2. In `eslint.config.js:453-456`, pass worker layer bans (`ui`, `sync`, `features`, `app`) to `workers/**/*.test.{ts,tsx}`:
+     ```js
+     {
+       files: [`${WEB_SRC}/workers/**/*.test.{ts,tsx}`],
+       rules: {
+         'no-restricted-imports': webImportRules({
+           extraPatterns: layerBans(
+             ['ui', 'sync', 'features', 'app'],
+             'Worker tests may import db to seed test data, never ui, sync, features or app (ARCHITECTURE §2.1).',
+           ),
+         }),
+       },
+     },
+     ```
+  3. Add matching cases to `apps/web/src/db/import-rules.test.ts`.
+
+---
+
+#### 2. [nit] `apps/web/src/db/transfer.ts:288,291,366,372` and `apps/web/src/db/write.ts:348` — Uncovered error-handling paths in the new Issue 2 merge/canonical guards
+
+- **What is wrong:** All 3 uncovered lines in `apps/web/src/db/**` (`transfer.ts:291,372`, `write.ts:348`) and the uncovered `if` branches at `transfer.ts:288,366` sit in Round-1's new error-handling helpers:
+  - `write.ts:348` (`storedJson` `catch { return null; }`): untested when an existing stored row in IndexedDB holds a non-JSON value and `putMerged` / `putMergedMany` overwrites it.
+  - `transfer.ts:288,291,366,372` (`foldIncoming` and `oversizedKeyRecords`): `transfer.test.ts` tests `v: 0` upcast failures on `waterLogs` (`line 401`) and distinct-`id` logical-key overflows on `dayStatus` (`line 534`), so `oversizedKeyRecords` never sees (a) two `dayStatus` records with the **same `id`** whose merge exceeds `MAX_RECORD_BYTES` (`lines 288, 366`), (b) a stored `v: 0` `dayStatus` row with the **same `id`** (`line 291`), or (c) a stored `v: 0` `dayStatus` row on the **same `day`** with a different `id` (`line 372`).
+- **Evidence:** Vitest v8 coverage report (`Uncovered Line #s`: `transfer.ts` `291,372`, `write.ts` `348`, plus `coverage/apps/web/src/db/transfer.ts.html` lines `288, 366`).
+- **Proposed fix:**
+  - In `apps/web/src/db/write.test.ts` (`describe('putMerged')`), seed `{ ...remoteRecord(water({}, id)), x_bad: Number.NaN }` via `db.waterLogs.put(...)` and assert `await putMerged('waterLogs', remoteRecord(water({ day: '2026-12-05' }, id)))` resolves `{ changed: true, future: false }`.
+  - In `apps/web/src/db/transfer.test.ts` (`describe('importData never rejects for bad input')`), add one test on `dayStatus` covering: (1) two incoming `dayStatus` rows sharing an `id` whose merged size exceeds `MAX_RECORD_BYTES`, and (2) importing two `dayStatus` rows when `db.dayStatus` holds a corrupt `v: 0` row matching the first incoming `id` and the second incoming `day` — asserting `importData` resolves with `ok: true` and reports all three failures.
