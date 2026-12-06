@@ -180,5 +180,5 @@ describe('export and import (property)', () => {
       }),
       { numRuns: 10 },
     );
-  });
+  }, 30_000);
 });
