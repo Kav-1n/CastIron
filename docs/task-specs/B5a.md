@@ -90,6 +90,11 @@ All paths under `apps/web/src/` unless stated.
       through the search worker, and show a review list where every match and amount can be changed before one
       `putMany`. Items the parser rejects (`missingFood`, `invalidQuantity`) stay in the list as editable rows with
       D1's copy; `tooLong` and `tooManyItems` are shown before parsing anything.
+      - Always call `parseFoodLines(text, { decimalSeparator: decimalSeparatorFor(locale) })`. Without the option a
+        de-DE `1,500 kg` is read as 1,500,000 g instead of 1.5 kg (B1c review issue 2).
+      - Dictation sentence splits count toward `FOOD_LINES_MAX` (50 rows; row 51 gives `tooManyItems`), and
+        `invalidQuantity` covers zero, negative, range and mixed-unit amounts such as `0 g rice`, `-1 egg`,
+        `2-3 eggs` and `1 lb 2 g steak` (see `food-lines.test.ts`).
     - Logging writes a NutritionSnapshot, so later edits to a food never change past entries.
     - While the catalog is loading, show "Food database is loading" with the user's own foods still searchable.
 11. **Search worker.**
