@@ -6,12 +6,14 @@ import {
   maxFieldHlc,
   mergeUnitOf,
   parseRecord,
+  PLANNED_SETS_MAX,
   SETTINGS_DEFAULTS,
   SINGLETON_IDS,
   SINGLETON_TABLES,
   TABLE_NAMES,
   TABLES,
   unitsOf,
+  WORKOUT_EXERCISES_MAX,
   type Envelope,
   type Settings,
   type TableName,
@@ -297,6 +299,89 @@ describe('stamp', () => {
       expect(() =>
         stamp('waterLogs', null, put(LIVE, { x_pad: `${pad}é` }), h(1), NODE_A, 1),
       ).toThrow(expect.objectContaining({ bytes: MAX_RECORD_BYTES + 2 }));
+    });
+  });
+
+  describe('realistic workout sizes (A1v §7)', () => {
+    const note = (label: string): string => `${label} `.padEnd(200, 'x');
+    const slotId = (n: number): string =>
+      `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
+    /** A workout of `slots` slots with `perSlot` planned sets each, every field filled as fully as the app does. */
+    const workout = (slots: number, perSlot: number): StampInput<'workouts'> => ({
+      id: ID,
+      day: '2026-12-06',
+      startedAt: BASE_MS,
+      endedAt: BASE_MS + 5_400_000,
+      status: 'completed',
+      name: 'Upper body A (week 3, heavy)',
+      routineId: slotId(9001),
+      programId: slotId(9002),
+      programDayIndex: 17,
+      isDeload: false,
+      notes: note('Workout notes.'),
+      readiness: 4,
+      bodyweight: { value: 82.4, unit: 'kg' },
+      exercises: Array.from({ length: slots }, (_, i) => ({
+        key: slotId(i + 1),
+        exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+        supersetGroup: 'A',
+        restSec: 180,
+        notes: note(`Slot ${String(i)} notes.`),
+        target: {
+          sets: Array.from({ length: perSlot }, () => ({
+            kind: 'working' as const,
+            reps: { min: 8, max: 12 },
+            load: { value: 102.5, unit: 'kg' as const },
+            rir: 2,
+            durationSec: null,
+            distance: null,
+          })),
+          suggestion: {
+            load: { value: 105, unit: 'kg' as const },
+            reps: 10,
+            reason: note(
+              'All sets reached the top of the rep range at RIR 2, so the load goes up.',
+            ),
+          },
+        },
+      })),
+    });
+    /** The stamped record's canonical size, also when it is over the limit. */
+    const bytesOf = (slots: number, perSlot: number): number => {
+      try {
+        return canonicalByteLength(
+          stamp('workouts', null, workout(slots, perSlot), h(1), NODE_A, BASE_MS).record,
+        );
+      } catch (error) {
+        if (error instanceof RecordTooLargeError) return error.bytes;
+        throw error;
+      }
+    };
+    const mostSetsPerSlot = (slots: number): number => {
+      let most = -1;
+      for (let perSlot = 0; perSlot <= PLANNED_SETS_MAX; perSlot++) {
+        if (bytesOf(slots, perSlot) <= MAX_RECORD_BYTES) most = perSlot;
+      }
+      return most;
+    };
+
+    it('12 slots × 6 planned sets with 200-character notes fit, and the record parses', () => {
+      const { record } = stamp('workouts', null, workout(12, 6), h(1), NODE_A, BASE_MS);
+      const bytes = canonicalByteLength(record);
+      expect(bytes).toBe(17_653);
+      expect(bytes).toBeLessThanOrEqual(MAX_RECORD_BYTES);
+      const parsed = parseRecord('workouts', record);
+      if (!parsed.ok) throw parsed.error;
+    });
+
+    it('fits at most 2 planned sets per slot with 40 slots and 11 with 20 slots; past that the write throws', () => {
+      expect(mostSetsPerSlot(40)).toBe(2);
+      expect(mostSetsPerSlot(20)).toBe(11);
+      // Within the array maximums, yet over the byte limit: the write path gets RecordTooLargeError.
+      expect(() => stamp('workouts', null, workout(40, 3), h(1), NODE_A, BASE_MS)).toThrow(
+        RecordTooLargeError,
+      );
+      expect(bytesOf(WORKOUT_EXERCISES_MAX, PLANNED_SETS_MAX)).toBeGreaterThan(MAX_RECORD_BYTES);
     });
   });
 });

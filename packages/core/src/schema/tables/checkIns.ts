@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { DailyTargets, Day, Note } from '../common.ts';
 import { defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
+import { Goal } from './targets.ts';
 
 export const CHECK_IN_KINDS = ['initial', 'adaptive', 'static', 'manual', 'goalChange'] as const;
 export const CheckInKind = z.enum(CHECK_IN_KINDS);
@@ -32,6 +33,8 @@ export type CheckInInputs = z.infer<typeof CheckInInputs>;
 export const checkInShape = {
   effectiveFrom: Day,
   kind: CheckInKind,
+  /** The targets goal when the decision was made, so history explains each number. */
+  goal: Goal,
   targets: DailyTargets,
   tdee: TdeeEstimate.nullable(),
   inputs: CheckInInputs,

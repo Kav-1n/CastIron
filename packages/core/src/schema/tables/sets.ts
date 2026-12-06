@@ -6,21 +6,7 @@ import { z } from 'zod';
 import { DISTANCE_UNITS, EpochMs, ExerciseId, Note, Uuid, measure } from '../common.ts';
 import { defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
-import { Load } from './workouts.ts';
-
-export const SET_KINDS = ['warmup', 'working', 'drop', 'failure'] as const;
-export const SetKind = z.enum(SET_KINDS);
-export type SetKind = z.infer<typeof SetKind>;
-
-/** Most reps one set records. */
-export const SET_REPS_MAX = 1000;
-/** Longest timed set, in seconds (24 h). */
-export const SET_DURATION_SEC_MAX = 86_400;
-
-/** Reps in reserve, 0–10 (halves allowed). */
-export const Rir = z.number().min(0).max(10);
-/** Rate of perceived exertion, 1–10 (halves allowed). */
-export const Rpe = z.number().min(1).max(10);
+import { Load, Rir, Rpe, SET_DURATION_SEC_MAX, SET_REPS_MAX, SetKind } from './slots.ts';
 
 export const workoutSetShape = {
   workoutId: Uuid,

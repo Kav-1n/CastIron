@@ -266,12 +266,16 @@ describe('write groups and merge units', () => {
       checkIns: {},
       targets: {},
       settings: {},
-      workouts: { 'g:placement': ['day', 'startedAt'], 'g:lifecycle': ['status', 'endedAt'] },
+      workouts: {
+        'g:placement': ['day', 'startedAt'],
+        'g:lifecycle': ['status', 'endedAt'],
+        'g:source': ['routineId', 'programId', 'programDayIndex'],
+      },
       sets: {},
       routines: {},
       programs: {},
       customExercises: {},
-      exercisePrefs: {},
+      exercisePrefs: { 'g:pause': ['progressionPaused', 'pausedReason'] },
     });
     expect(Object.keys(WRITE_GROUPS).sort()).toEqual([...TABLE_NAMES].sort());
     for (const groups of Object.values(WRITE_GROUPS)) {
@@ -294,6 +298,12 @@ describe('write groups and merge units', () => {
     }
     expect(mergeUnitOf('settings', 'freshnessResets')).toBe('freshnessResets');
     expect(mergeUnitOf('settings', 'training')).toBe('training');
+    for (const field of ['routineId', 'programId', 'programDayIndex']) {
+      expect(mergeUnitOf('workouts', field)).toBe('g:source');
+    }
+    expect(mergeUnitOf('exercisePrefs', 'progressionPaused')).toBe('g:pause');
+    expect(mergeUnitOf('exercisePrefs', 'pausedReason')).toBe('g:pause');
+    expect(mergeUnitOf('exercisePrefs', 'restSec')).toBe('restSec');
   });
 
   it('lists group fields and unit keys', () => {

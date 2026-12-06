@@ -62,7 +62,11 @@ export const targetsShape = {
   goalWeight: measure(MASS_UNITS, { gt: 0 }).nullable(),
   macros: MacroSettings,
   staticExercise: StaticExerciseMode,
-  /** The user's own targets for manual mode, or null. */
+  /**
+   * The user's own targets for manual mode, or null. `mode: 'manual'` with `manual: null` is valid: manual targets
+   * not entered yet, so readers show the entry form. `mode` and `manual` are separate merge units, so no rule
+   * ties them together.
+   */
   manual: DailyTargets.nullable(),
   /** Day of the weekly check-in, 0 = Sunday. */
   checkInWeekday: Weekday,

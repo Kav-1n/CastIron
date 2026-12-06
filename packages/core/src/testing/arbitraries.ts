@@ -37,7 +37,7 @@ import { PAUSED_REASONS } from '../schema/tables/exercisePrefs.ts';
 import { PROGRAM_TEMPLATES } from '../schema/tables/programs.ts';
 import { PROGRESSION_RULES } from '../schema/tables/routines.ts';
 import { EQUATION_SEXES, LIFE_STAGES } from '../schema/tables/settings.ts';
-import { SET_KINDS } from '../schema/tables/sets.ts';
+import { SET_KINDS } from '../schema/tables/slots.ts';
 import {
   GOALS,
   MACRO_PRESETS,
@@ -288,6 +288,7 @@ const dailyTargetsArb = fc.record({
 const checkInArb: fc.Arbitrary<Json> = fc.record({
   effectiveFrom: dayArb,
   kind: fc.constantFrom(...CHECK_IN_KINDS),
+  goal: fc.constantFrom(...GOALS),
   targets: dailyTargetsArb,
   tdee: nullable(
     fc.record({
@@ -398,6 +399,17 @@ const settingsArb: fc.Arbitrary<Json> = fc.record({
 const loadArb = massArb(fc.double({ min: -200, max: 1000, noNaN: true }));
 const supersetArb = nullable(fc.constantFrom('A', 'B', 'C'));
 const slotRestArb = nullable(intIn(0, 3600));
+const repRangeArb = fc
+  .tuple(intIn(0, 1000), intIn(0, 1000))
+  .map(([a, b]) => ({ min: Math.min(a, b), max: Math.max(a, b) }));
+const plannedSetArb = fc.record({
+  kind: fc.constantFrom(...SET_KINDS),
+  reps: nullable(repRangeArb),
+  load: nullable(loadArb),
+  rir: nullable(fc.double({ min: 0, max: 10, noNaN: true })),
+  durationSec: nullable(fc.double({ min: 0, max: 86_400, noNaN: true })),
+  distance: nullable(measureArb(DISTANCE_UNITS, positive(100_000))),
+});
 
 const workoutExerciseArb = fc.record({
   key: uuidArb,
@@ -406,7 +418,7 @@ const workoutExerciseArb = fc.record({
   restSec: slotRestArb,
   notes: noteArb,
   target: fc.record({
-    sets: intIn(0, 20),
+    sets: fc.array(plannedSetArb, { maxLength: 3 }),
     suggestion: nullable(
       fc.record({ load: nullable(loadArb), reps: nullable(intIn(0, 1000)), reason: noteArb }),
     ),
@@ -454,26 +466,13 @@ const workoutSetArb: fc.Arbitrary<Json> = fc.record({
   note: noteArb,
 });
 
-const repRangeArb = fc
-  .tuple(intIn(0, 1000), intIn(0, 1000))
-  .map(([a, b]) => ({ min: Math.min(a, b), max: Math.max(a, b) }));
-
 const routineExerciseArb = fc.record({
   key: uuidArb,
   exerciseId: exerciseIdArb,
   supersetGroup: supersetArb,
   restSec: slotRestArb,
   notes: noteArb,
-  sets: fc.array(
-    fc.record({
-      kind: fc.constantFrom(...SET_KINDS),
-      reps: nullable(repRangeArb),
-      load: nullable(loadArb),
-      rir: nullable(fc.double({ min: 0, max: 10, noNaN: true })),
-      durationSec: nullable(fc.double({ min: 0, max: 86_400, noNaN: true })),
-    }),
-    { maxLength: 3 },
-  ),
+  sets: fc.array(plannedSetArb, { maxLength: 3 }),
   progression: fc.record({
     rule: fc.constantFrom(...PROGRESSION_RULES),
     increment: nullable(massArb(positive(20))),

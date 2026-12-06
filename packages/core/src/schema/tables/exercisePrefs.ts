@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { ExerciseId, MASS_UNITS, Note, Uuid, measure } from '../common.ts';
 import { defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
-import { SlotRestSec } from './workouts.ts';
+import { SlotRestSec } from './slots.ts';
 
 export const PAUSED_REASONS = ['pain', 'manual'] as const;
 export const PausedReason = z.enum(PAUSED_REASONS);
@@ -38,7 +38,7 @@ export const exercisePrefs = defineTable({
   fields: ExercisePrefFields,
   record: ExercisePref,
   fieldNames: Object.keys(exercisePrefShape),
-  writeGroups: {},
+  writeGroups: { 'g:pause': ['progressionPaused', 'pausedReason'] },
   logicalKey: 'exerciseId',
   defaults: {
     restSec: null,

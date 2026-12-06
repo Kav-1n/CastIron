@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
+  groupFields,
+  mergeUnitOf,
   parseRecord,
   TABLE_NAMES,
   type BodyMetric,
@@ -286,6 +288,140 @@ describe('bodyMetrics: kind and measure merge as one g:metric unit', () => {
         expect([c(pair(a)), c(pair(b))]).toContain(merged);
         const parsed = parseRecord('bodyMetrics', m);
         if (!parsed.ok) throw parsed.error;
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe('exercisePrefs g:pause and workouts g:source merge as whole groups', () => {
+  const ROUTINE_1 = '00000000-0000-4000-8000-000000000301';
+  const ROUTINE_2 = '00000000-0000-4000-8000-000000000302';
+  const PROGRAM = '00000000-0000-4000-8000-000000000401';
+  const PAUSE = groupFields('exercisePrefs', 'g:pause') ?? [];
+  const SOURCE = groupFields('workouts', 'g:source') ?? [];
+  const group = (record: object, keys: readonly string[]): string =>
+    c(Object.fromEntries(keys.map((key) => [key, (record as Record<string, unknown>)[key]])));
+
+  const pref = stamp(
+    'exercisePrefs',
+    null,
+    {
+      id: ID,
+      exerciseId: 'fx:Barbell_Squat',
+      restSec: null,
+      increment: null,
+      progressionPaused: true,
+      pausedReason: 'pain',
+      barId: null,
+      notes: '',
+    },
+    h(1),
+    NODE_A,
+    10,
+  ).record;
+  const workout = stamp(
+    'workouts',
+    null,
+    {
+      id: ID,
+      day: '2026-12-06',
+      startedAt: 1,
+      endedAt: 2,
+      status: 'completed',
+      name: 'Legs',
+      routineId: ROUTINE_1,
+      programId: null,
+      programDayIndex: null,
+      isDeload: false,
+      notes: '',
+      readiness: null,
+      bodyweight: null,
+      exercises: [],
+    },
+    h(1),
+    NODE_A,
+    10,
+  ).record;
+
+  it('exercisePrefs: an unpause and a reason change converge on one whole pair (never unpaused with a reason)', () => {
+    PAUSE.forEach((field) => {
+      expect(mergeUnitOf('exercisePrefs', field)).toBe('g:pause');
+    });
+    for (const [aMs, bMs, winner] of [
+      [2, 3, 'b'],
+      [3, 2, 'a'],
+    ] as const) {
+      // A resumes progression; B only changes why it is paused.
+      const onA = stamp(
+        'exercisePrefs',
+        pref,
+        { ...pref, progressionPaused: false, pausedReason: null },
+        h(aMs),
+        NODE_A,
+        20,
+      ).record;
+      const onB = stamp(
+        'exercisePrefs',
+        pref,
+        { ...pref, pausedReason: 'manual' },
+        h(bMs),
+        NODE_B,
+        20,
+      ).record;
+      const ab = merge('exercisePrefs', onA, onB);
+      expect(c(ab)).toBe(c(merge('exercisePrefs', onB, onA)));
+      expect(group(ab, PAUSE)).toBe(group(winner === 'a' ? onA : onB, PAUSE));
+      const parsed = parseRecord('exercisePrefs', ab);
+      if (!parsed.ok) throw parsed.error;
+    }
+  });
+
+  it('workouts: two source changes converge on one whole source (never a routine of one with the program of the other)', () => {
+    SOURCE.forEach((field) => {
+      expect(mergeUnitOf('workouts', field)).toBe('g:source');
+    });
+    for (const [aMs, bMs, winner] of [
+      [2, 3, 'b'],
+      [3, 2, 'a'],
+    ] as const) {
+      // A re-files the workout under a program day; B only points it at another routine.
+      const onA = stamp(
+        'workouts',
+        workout,
+        { ...workout, routineId: null, programId: PROGRAM, programDayIndex: 3 },
+        h(aMs),
+        NODE_A,
+        20,
+      ).record;
+      const onB = stamp(
+        'workouts',
+        workout,
+        { ...workout, routineId: ROUTINE_2 },
+        h(bMs),
+        NODE_B,
+        20,
+      ).record;
+      const ab = merge('workouts', onA, onB);
+      expect(c(ab)).toBe(c(merge('workouts', onB, onA)));
+      expect(group(ab, SOURCE)).toBe(group(winner === 'a' ? onA : onB, SOURCE));
+      const parsed = parseRecord('workouts', ab);
+      if (!parsed.ok) throw parsed.error;
+    }
+  });
+
+  it("on generated records, each merged group is always one side's whole group", () => {
+    fc.assert(
+      fc.property(sameIdRecordsArb('exercisePrefs', 2), ([a, b]) => {
+        const m = merge('exercisePrefs', a, b);
+        expect([group(a, PAUSE), group(b, PAUSE)]).toContain(group(m, PAUSE));
+      }),
+      { numRuns: 100 },
+    );
+    fc.assert(
+      fc.property(sameIdRecordsArb('workouts', 2), ([a, b]) => {
+        const m = merge('workouts', a, b);
+        expect([group(a, SOURCE), group(b, SOURCE)]).toContain(group(m, SOURCE));
       }),
       { numRuns: 100 },
     );

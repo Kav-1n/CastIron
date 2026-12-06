@@ -55,13 +55,13 @@ const EGG = {
 };
 const portions = (n: number) => times(n, (i) => ({ label: `portion ${String(i)}`, amount: i + 1 }));
 const item = (n: number) => ({ ...EGG, id: id(n) });
-const slot = (n: number) => ({
+const slot = (n: number, sets: unknown[] = []) => ({
   key: id(n),
   exerciseId: 'fx:Barbell_Squat',
   supersetGroup: null,
   restSec: null,
   notes: '',
-  target: { sets: 3, suggestion: null },
+  target: { sets, suggestion: null },
 });
 const routineSlot = (n: number, sets: unknown[] = []) => ({
   key: id(n),
@@ -78,6 +78,7 @@ const plannedSet = (min: number, max: number) => ({
   load: null,
   rir: 2,
   durationSec: null,
+  distance: null,
 });
 
 interface Rule {
@@ -270,6 +271,18 @@ const RULES: readonly Rule[] = [
     rule: 'the rule version is at least 1',
     accept: (b) => ({ ...b, inputs: { ruleVersion: 1 } }),
     reject: (b) => ({ ...b, inputs: { ruleVersion: 0 } }),
+  },
+  {
+    table: 'checkIns',
+    rule: 'the goal at decision time is a targets goal',
+    accept: (b) => ({ ...b, goal: 'gain' }),
+    reject: (b) => ({ ...b, goal: 'bulk' }),
+  },
+  {
+    table: 'checkIns',
+    rule: 'the goal is required',
+    accept: (b) => ({ ...b, goal: 'track' }),
+    reject: (b) => Object.fromEntries(Object.entries(b).filter(([key]) => key !== 'goal')),
   },
   // targets
   {
@@ -551,6 +564,36 @@ const RULES: readonly Rule[] = [
   },
   {
     table: 'workouts',
+    rule: 'a slot snapshots at most 20 planned sets',
+    accept: (b) => ({
+      ...b,
+      status: 'discarded',
+      exercises: [
+        slot(
+          1,
+          times(20, () => plannedSet(5, 8)),
+        ),
+      ],
+    }),
+    reject: (b) => ({
+      ...b,
+      status: 'discarded',
+      exercises: [
+        slot(
+          1,
+          times(21, () => plannedSet(5, 8)),
+        ),
+      ],
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: 'the planned-set snapshot uses the routine rules (rep range min at most max)',
+    accept: (b) => ({ ...b, status: 'discarded', exercises: [slot(1, [plannedSet(8, 8)])] }),
+    reject: (b) => ({ ...b, status: 'discarded', exercises: [slot(1, [plannedSet(9, 8)])] }),
+  },
+  {
+    table: 'workouts',
     rule: 'readiness is 1 to 5',
     accept: (b) => ({ ...b, status: 'discarded', readiness: 5 }),
     reject: (b) => ({ ...b, status: 'discarded', readiness: 6 }),
@@ -613,6 +656,18 @@ const RULES: readonly Rule[] = [
           times(21, () => plannedSet(5, 8)),
         ),
       ],
+    }),
+  },
+  {
+    table: 'routines',
+    rule: 'a planned distance is positive',
+    accept: (b) => ({
+      ...b,
+      exercises: [routineSlot(1, [{ ...plannedSet(1, 1), distance: { value: 400, unit: 'm' } }])],
+    }),
+    reject: (b) => ({
+      ...b,
+      exercises: [routineSlot(1, [{ ...plannedSet(1, 1), distance: { value: 0, unit: 'm' } }])],
     }),
   },
   // programs

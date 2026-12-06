@@ -3,25 +3,15 @@ import { z } from 'zod';
 import { Day, EpochMs, ExerciseId, MASS_UNITS, Name, Note, Uuid, measure } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
+import { Load, PLANNED_SETS_MAX, PlannedSet, SlotRestSec, SupersetGroup } from './slots.ts';
 
-/** Most exercise slots in one workout (§4.9). */
+/**
+ * Most exercise slots in one workout (§4.9). Being within this and `PLANNED_SETS_MAX` does not guarantee a
+ * workout fits: the write path throws `RecordTooLargeError` when the stamped record is over `MAX_RECORD_BYTES`
+ * (40,960). With 200-character notes and suggestion reasons, 12 slots × 6 planned sets is about 17.7 kB, 20 slots
+ * fit at most 11 planned sets each and 40 slots at most 2 (`stamp.test.ts`, realistic workout sizes).
+ */
 export const WORKOUT_EXERCISES_MAX = 40;
-/** Longest superset label, such as "A". */
-export const SUPERSET_GROUP_MAX = 40;
-/** Longest rest between sets, in seconds. */
-export const SLOT_REST_SEC_MAX = 3600;
-/** Most planned sets per slot. */
-export const PLANNED_SETS_MAX = 20;
-
-/** A superset label shared by the slots done back to back, or null. */
-export const SupersetGroup = z.string().min(1).max(SUPERSET_GROUP_MAX).nullable();
-
-/** A rest override in seconds, or null for the default. */
-export const SlotRestSec = z.int().min(0).max(SLOT_REST_SEC_MAX).nullable();
-
-/** A load: negative means assistance (§4.9 `sets.weight`). */
-export const Load = measure(MASS_UNITS);
-export type Load = z.infer<typeof Load>;
 
 export const WORKOUT_STATUSES = ['active', 'completed', 'discarded'] as const;
 export const WorkoutStatus = z.enum(WORKOUT_STATUSES);
@@ -42,8 +32,12 @@ export const WorkoutExercise = z.looseObject({
   supersetGroup: SupersetGroup,
   restSec: SlotRestSec,
   notes: Note,
+  /**
+   * The prescription snapshotted when the workout started (from the routine or program, or as the user planned
+   * it), so later edits to the routine don't rewrite history, and the progression engine's suggestion.
+   */
   target: z.looseObject({
-    sets: z.int().min(0).max(PLANNED_SETS_MAX),
+    sets: z.array(PlannedSet).max(PLANNED_SETS_MAX),
     suggestion: Suggestion.nullable(),
   }),
 });
@@ -99,6 +93,7 @@ export const workouts = defineTable({
   writeGroups: {
     'g:placement': ['day', 'startedAt'],
     'g:lifecycle': ['status', 'endedAt'],
+    'g:source': ['routineId', 'programId', 'programDayIndex'],
   },
   logicalKey: null,
   defaults: {

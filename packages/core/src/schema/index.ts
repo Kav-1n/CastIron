@@ -14,6 +14,7 @@ export * from './tables/checkIns.ts';
 export * from './tables/targets.ts';
 export * from './tables/settings.ts';
 export * from './tables/workouts.ts';
+export * from './tables/slots.ts';
 export * from './tables/sets.ts';
 export * from './tables/routines.ts';
 export * from './tables/programs.ts';

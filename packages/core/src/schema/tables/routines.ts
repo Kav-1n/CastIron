@@ -3,8 +3,7 @@ import { z } from 'zod';
 import { ExerciseId, MASS_UNITS, Name, Note, Uuid, measure } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
-import { Rir, SET_DURATION_SEC_MAX, SET_REPS_MAX, SetKind } from './sets.ts';
-import { Load, PLANNED_SETS_MAX, SlotRestSec, SupersetGroup } from './workouts.ts';
+import { PLANNED_SETS_MAX, PlannedSet, SlotRestSec, SupersetGroup } from './slots.ts';
 
 /** Most exercise slots in one routine (§4.9). */
 export const ROUTINE_EXERCISES_MAX = 30;
@@ -12,28 +11,6 @@ export const ROUTINE_EXERCISES_MAX = 30;
 export const PROGRESSION_RULES = ['double', 'linear', 'rpe', 'none'] as const;
 export const ProgressionRule = z.enum(PROGRESSION_RULES);
 export type ProgressionRule = z.infer<typeof ProgressionRule>;
-
-/** A rep target or range; `min` ≤ `max`. */
-export const RepRange = z
-  .looseObject({
-    min: z.int().min(0).max(SET_REPS_MAX),
-    max: z.int().min(0).max(SET_REPS_MAX),
-  })
-  .superRefine((range, ctx) => {
-    if (range.min > range.max) {
-      ctx.addIssue({ code: 'custom', path: ['max'], message: 'max must be at least min' });
-    }
-  });
-export type RepRange = z.infer<typeof RepRange>;
-
-export const PlannedSet = z.looseObject({
-  kind: SetKind,
-  reps: RepRange.nullable(),
-  load: Load.nullable(),
-  rir: Rir.nullable(),
-  durationSec: z.number().min(0).max(SET_DURATION_SEC_MAX).nullable(),
-});
-export type PlannedSet = z.infer<typeof PlannedSet>;
 
 export const Progression = z.looseObject({
   rule: ProgressionRule,
