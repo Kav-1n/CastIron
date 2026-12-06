@@ -194,3 +194,104 @@ Expected fix: give the WebKit-heavy axe tests headroom (`test.slow()` on every `
 - Customize sheet and Undo toast under the real CSP in the production build (moved to B5a by decision; jsdom axe only).
 - A real `npm ci` (dry-run only), real-device iOS, screen readers (VoiceOver, NVDA).
 - Dist search for minified identifiers.
+
+
+## Re-review 2 (fix round 2)
+
+VERDICT (re-review 2): PASS
+
+Reviewer: Antigravity (Claude Sonnet 5.5 High), cross-family reviewer. Head reviewed: `e48651d` (author fix commit `3a7603f`, merged with integration `d36fc62`). Review base: re-review 1 head `3ce7f88`. Worktree was clean before and after every scratch edit (all reverted with `git checkout -- <file>`).
+
+Counts by severity: **0 blocker, 0 major, 0 minor, 2 nit.** All five re-review 1 items are resolved. The two nits are optional improvements that I proved in scratch edits; each has exact replacement code below.
+
+### Item status
+
+| # | Re-review 1 item | Status | Evidence |
+|---|---|---|---|
+| 1 | Palette navigation left focus on the opener | **Fixed** | See "Item 1 evidence" |
+| 2 | WebKit axe timeouts | **Fixed** | See "Item 2 evidence" |
+| 3 | DST test did not pin TZ | **Fixed** | See "Item 3 evidence" |
+| 4 | `MORE_STATIC_PATHS` hard-coded | **Fixed (docs only, as briefed)** | `git diff 3ce7f88..e48651d -- apps/web/src/app/morePaths.ts` is comment-only (array and `isMoreTabPath` untouched); README `moreLinks` bullet states the rule |
+| 5 | `best-practice` dropped, reduced-motion cap | **Reduced-motion fixed; `best-practice` omission acceptable but avoidable (nit 2)** | `.slice(0, 20)` is gone (one `page.evaluate` checks every matched element) |
+
+### Item 1 evidence (focus after a navigating palette command)
+
+- Browser probe on the production build, Chromium and WebKit. Original reproduction (focus the sidebar Add button, Ctrl+K, type "Go to Settings", Enter): `document.activeElement` is `MAIN` at 0, 100, 300 and 1000 ms (round 1 was `BUTTON:Add` at all four). Same result when the opener is `main` or `body`. A sidebar link click still gives `MAIN`.
+- Non-navigating command: palette, "Keyboard shortcuts", Escape returns to the Add button (`BUTTON:Add`) in both browsers.
+- From the Add button: palette Escape, palette Close button, `?` overlay Escape and `?` overlay Close button all return focus to the Add button in both browsers. From `main`, `?` Escape and Close return to `main`.
+- "Go to Today" from `/today` (no route change) ends on `MAIN`, URL unchanged.
+- `#root` has `inert` while the palette is open in both browsers (confirms the author's note 8.2 claim).
+- Guard probes from re-review 1 (role=combobox, menuitem inside role=menu, capture-phase preventDefault on `?`, foreign `aria-modal` dialog) still pass in both browsers.
+- Unit test `Shell.test.tsx` "moves focus to <main> after a navigating Command Palette command...": passes on `e48651d`. **Fails on round-1 sources** (I temporarily restored `commands.tsx`, `CommandOverlays.tsx` and `ui/Dialog.tsx` from `3ce7f88`): `AssertionError: expected <button data-ui="control" ...> to be <main id="main-content" ...>`. Restored afterwards.
+- New e2e `keeps focus on <main> after navigating via Command Palette from a control or from <main>` ran once in each project in `npm run ci`: desktop-chromium ok (7.0 s), iphone-webkit ok (11.2 s), desktop-webkit ok (39.2 s).
+- No leftover `skipFocusRestore` / `paletteSkipFocusRestore` references (`git grep` over `apps`).
+
+### Item 2 evidence (slow axe tests)
+
+- Every test that calls `expectNoAxeViolations` has `test.slow()`: `axe clean on <route> (<scheme>)` (8 tests), both overlay-axe tests x light/dark (4 tests), and `has no axe violations (<scheme>)` in `smoke.spec.ts` (2 tests). 14 axe tests per project, 42 in total.
+- `git diff 3ce7f88..e48651d -- playwright.config.ts` is empty (no timeout, retries or config change).
+- Runs of the full e2e suite (90 tests each, 3 projects, exit 0):
+  - `npm run ci` run: 90 passed (2.5 m). Slowest axe test per project: desktop-chromium 4.8 s, iphone-webkit 19.1 s, desktop-webkit 17.1 s.
+  - Extra run A, executed while I was also running Vitest in parallel (deliberate extra load): 90 passed (3.5 m). Slowest: desktop-chromium 5.1 s, iphone-webkit **46.8 s** (`axe clean with Command Palette open (light)`), desktop-webkit 17.8 s. 46.8 s is above the 30 s default test timeout, so this run would have failed without `test.slow()` (90 s budget).
+  - Extra run B: 90 passed (2.2 m). Slowest: desktop-chromium 4.1 s, iphone-webkit 20.5 s, desktop-webkit 16.6 s.
+  - Total: three consecutive-style green runs with exit 0, plus the author's three.
+
+### Item 3 evidence (TZ pin)
+
+- `TodayPage.test.tsx` sets `process.env.TZ = 'America/New_York'` at the top, before any import or `Date`, and asserts the UTC offset changes across the spring-forward and fall-back nights (60 minute shift and exact 21.5 h / 24.5 h delays). Vitest configs are unchanged.
+- The pin takes effect at module top in the Vitest worker: passes with ambient `TZ=UTC` (clean on 4 later runs), `Australia/Sydney`, `America/New_York`. With the ambient zone `Asia/Kolkata` the test also passes, which is expected because the pin overrides it.
+- Scratch change of the pinned zone to `Asia/Kolkata` (no DST): fails loudly, `AssertionError: expected -330 not to be -330`. Restored.
+- One `TZ=UTC` run printed `Vitest caught 1 unhandled error` (details not captured; it happened while my e2e suite was running and a Sydney/New York/Kolkata run in the same loop was green). I re-ran `TZ=UTC` five more times, all exit 0 with no unhandled error. **Not reproduced; treated as load noise, cause unknown.**
+
+### Regressions and scope
+
+- `npm run ci` at `e48651d`: exit 0 (format, lint, typecheck, 60 test files / 1552 tests, build, `check:bundle`, 90 e2e, audit). `check:bundle`: **124.13 KB gzip** (matches the author; `scripts/` untouched). Audit prints the existing 4 moderate advisories and exits 0.
+- CSP fixture: the e2e CSP assertion runs inside every axe test; `e2e/support/test.ts` changed by a 3-line comment only. The CSP fixture proof and tripwire proof from re-review 1 were not re-run (those files are unchanged; I did not repeat them).
+- Scope: the author commit `3a7603f` touches only `apps/web/src/app/*`, `apps/web/src/ui/Dialog.tsx`, new `apps/web/src/ui/focusRestore.ts`, `apps/web/src/features/today/TodayPage.test.tsx`, `docs/notes/U1.md`, `e2e/shell.spec.ts`, `e2e/smoke.spec.ts`, `e2e/support/test.ts`. The `packages/core` test changes in the range come from the integration merge. `playwright.config.ts`, Vitest configs and `docs/notes/U1-review.md` are untouched by the author.
+- `focusRestore.ts` imports no React Aria, so `Dialog.tsx` stays lazy (bundle check passes).
+
+### Issues
+
+**1. Nit: the new unit test only proves focus *reaches* `<main>`, not that it *stays* there.** The last assertion is a `waitFor`, which passes as soon as the route-change focus lands on `main`, even if a delayed restore later moves focus back to the Add button. Proof: with only the new `'main'` mode flipped back to `'opener'` in `trackedNavigate` (leaving everything else), the existing test still passes; the e2e test (500 ms wait) would catch it, but the unit test would not (e2e result for that partial revert: not run). Replace the end of the navigating-command test in `apps/web/src/app/Shell.test.tsx`:
+
+```tsx
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('main'));
+    });
+    // Deferred focus restoration (nested requestAnimationFrame) must not steal focus back.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+  }, 20_000);
+```
+
+I ran exactly this: passes on `e48651d` (10/10), and fails on the partial revert (`expected <button ...> to be <main ...>`). Restored.
+
+**2. Nit: `best-practice` can be enabled; the omission is avoidable.** The author's reason is correct and verified (`#root` is `inert` under the modal, so `landmark-one-main` and `page-has-heading-one` fail only while a modal is open). But the helper already supports `disableRules`, so the rest of `best-practice` can run everywhere. I applied the change below in a scratch edit and ran every axe test (`-g axe`, `shell.spec.ts` + `smoke.spec.ts`) in all three projects: **42/42 passed**, exit 0. Reverted afterwards.
+
+In `e2e/support/test.ts`, replace lines 10-13:
+
+```ts
+// WCAG 2.0–2.2 A/AA tags plus axe `best-practice` rules. Scans taken while a modal overlay is open
+// must disable `landmark-one-main` and `page-has-heading-one` (see the call sites in shell.spec.ts).
+const WCAG_AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+```
+
+In `e2e/shell.spec.ts`, replace both `await expectNoAxeViolations(page);` calls that follow an overlay opening (`axe clean with Command Palette open` and `axe clean with Keyboard Shortcuts overlay open`; lines 348 and 363) with:
+
+```ts
+      // React Aria marks `#root` inert while the modal is open, so the page-level main landmark and
+      // h1 are intentionally unreachable in this scan; every other best-practice rule still runs.
+      await expectNoAxeViolations(page, {
+        disableRules: ['landmark-one-main', 'page-has-heading-one'],
+      });
+```
+
+Run `npm run format` afterwards (I tested a single-line form of the call; formatting is Prettier's job, `printWidth` 100).
+
+### Not verified
+
+- Quick-action opener focus return in a real browser (no quick action in the production build; unit-level only, and the unit test passes).
+- Customize sheet and Undo toast under the real CSP in the production build (moved to B5a by decision).
+- e2e result for the partial revert in issue 1; CSP fixture and tripwire proofs not re-run this round.
+- Cause of the single unreproduced Vitest "unhandled error" under `TZ=UTC` (see item 3).
+- Real-device iOS, screen readers, a real `npm ci`.
