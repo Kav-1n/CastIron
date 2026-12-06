@@ -14,6 +14,7 @@ import {
   type StampInput,
 } from '@castiron/core/sync';
 import { setLogSink, type LogEntry } from '../lib/log.ts';
+import { enqueueAllSynced } from './account.ts';
 import { getMeta, getTableVersions } from './meta.ts';
 import { SYNCED_TABLES, syncedTable, type CastironDb } from './schema.ts';
 import { seedHeavyProfile } from './testing/seed.ts';
@@ -250,6 +251,18 @@ describe('importData round trip', () => {
       deduped: 0,
     });
     expect(await syncState(db)).toEqual(before);
+  });
+
+  it('enqueues a newer-client record like enqueueAllSynced does (B4a review, issue 3)', async () => {
+    await signIn(db);
+    const record = { ...remote('waterLogs', water()), v: 2 };
+    const report = await importData(file({ waterLogs: [record] }));
+    expect(report).toMatchObject({ imported: 1, failedTotal: 0 });
+    const rows = await db.outbox.toArray();
+    expect(rows.map((r) => [r.id, r.table, r.rev])).toEqual([[record.id, 'waterLogs', 1]]);
+    await db.outbox.clear();
+    expect(await enqueueAllSynced({}, db)).toBe(1);
+    expect((await db.outbox.toArray()).map((r) => r.id)).toEqual([record.id]);
   });
 
   it('counts records stamped more than 24 h in the future', async () => {

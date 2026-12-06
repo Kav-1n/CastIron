@@ -333,16 +333,40 @@ describe('putMerged', () => {
     expect(await getMeta(db, 'clock')).toBe(clock);
   });
 
-  it('stores a newer-client record raw and never enqueues it', async () => {
+  it('stores a newer-client record raw, enqueueing it only with enqueue (B4a review, issue 3)', async () => {
     await signIn(db);
     const base = remoteRecord(water());
     const incoming = { ...base, v: 99, futureField: 'x' };
-    await putMerged('waterLogs', incoming, { enqueue: true });
+    // A pulled record (no enqueue) is stored with no outbox row.
+    await putMerged('waterLogs', incoming);
     const stored = await db.waterLogs.get(String(base['id']));
     expect(stored).toMatchObject({ v: 99, futureField: 'x' });
     expect(isReadOnlyRecord('waterLogs', stored as { v: number })).toBe(true);
     expect(isReadOnlyRecord('waterLogs', { v: 1 })).toBe(false);
     expect(await db.outbox.count()).toBe(0);
+    // An imported one gets its outbox row, which waits until the app updates (push skips it, §7.3).
+    const imported: Record<string, unknown> = { ...remoteRecord(water()), v: 2 };
+    expect(await putMerged('waterLogs', imported, { enqueue: true })).toMatchObject({
+      changed: true,
+    });
+    expect(await db.outbox.toArray()).toEqual([
+      expect.objectContaining({ id: imported['id'], table: 'waterLogs', rev: 1 }),
+    ]);
+  });
+
+  it('refuses a newer-client record over MAX_RECORD_BYTES with enqueue (B4a review, issue 3)', async () => {
+    await signIn(db);
+    const base = { ...remoteRecord({ ...water(), x_pad: '' }), v: 2 };
+    const big = { ...base, x_pad: 'a'.repeat(42_370 - canonicalByteLength(base)) };
+    expect(canonicalByteLength(big)).toBe(42_370);
+    const before = await dumpStores(db, ALL_TOUCHED);
+    const skipped = await putMergedMany('waterLogs', [big], { enqueue: true, onInvalid: 'skip' });
+    expect(skipped.changed).toBe(0);
+    expect(skipped.invalid[0]?.error).toBeInstanceOf(RecordTooLargeError);
+    await expect(putMerged('waterLogs', big, { enqueue: true })).rejects.toBeInstanceOf(
+      RecordTooLargeError,
+    );
+    expect(await dumpStores(db, ALL_TOUCHED)).toEqual(before);
   });
 
   it('throws on an invalid record and writes nothing', async () => {

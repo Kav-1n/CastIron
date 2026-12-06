@@ -300,8 +300,9 @@ export async function upsertByKey<T extends LogicalKeyTable>(
  *   push-conflict apply never pass it: they manage the outbox themselves. With `enqueue`, a record whose canonical
  *   JSON is over `MAX_RECORD_BYTES` is refused (`RecordTooLargeError`, thrown or skipped per `onInvalid`).
  *
- * A record from a newer client (`v` above this client's version) is stored raw and never enqueued. Inside an outer
- * transaction (B4b's pull), the effects run after the outer commit.
+ * A record from a newer client (`v` above this client's version) is stored raw; with `enqueue` it is size-checked
+ * and its outbox row waits until the app updates, because push skips it (§4.7, §7.3). Inside an outer transaction
+ * (B4b's pull), the effects run after the outer commit.
  */
 export async function putMerged(
   table: TableName,
@@ -403,7 +404,7 @@ export async function putMergedMany(
         continue;
       }
       if (stored !== undefined && storedJson(stored) === json) continue;
-      if (options.enqueue === true && !parsed.newer) {
+      if (options.enqueue === true) {
         // An enqueued record must fit the push limit, or it would block sync on 413 (a merge can grow a record).
         const bytes = utf8ByteLength(json);
         if (bytes > MAX_RECORD_BYTES) {
@@ -418,7 +419,7 @@ export async function putMergedMany(
       const received = recv(state.clock, parsed.record.hlc, state.now);
       state.clock = received.clock;
       state.touched.add(table);
-      if (options.enqueue === true && !parsed.newer) state.enqueue.set(parsed.record.id, table);
+      if (options.enqueue === true) state.enqueue.set(parsed.record.id, table);
       changed += 1;
       if (received.future) future += 1;
     }
