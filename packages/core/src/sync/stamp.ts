@@ -4,6 +4,7 @@
  * record and clock in the same transaction (§5.2).
  */
 import {
+  applyDefaults,
   DELETED_UNIT,
   isEnvelopeKey,
   maxFieldHlc,
@@ -76,9 +77,12 @@ export class StampError extends Error {
 /**
  * Stamps one write (§4.5):
  * 1. `t = tick(clock, now)`, on our node id; the returned clock is `t`.
- * 2. Every merge unit whose canonical value differs from `prev` (every unit when `prev` is null, or when `prev`
- *    has no HLC for it) gets `max(t, succ(prev.fieldHlc[unit]))`: the causal stamp, which beats the value it
- *    replaced even when that value is future-dated. Unchanged units keep their HLCs.
+ * 2. Every merge unit whose canonical value differs from `prev` (every unit when `prev` is null) gets
+ *    `max(t, succ(prev.fieldHlc[unit]))`: the causal stamp, which beats the value it replaced even when that value
+ *    is future-dated. Unchanged units keep their HLCs. A unit `prev` has no HLC for is compared with
+ *    `applyDefaults(table, prev)` instead: an additive field the write leaves at its default stays unstamped (no
+ *    `fieldHlc` entry), so it never beats an explicit write from another device (merge treats a missing HLC as
+ *    lowest).
  * 3. A put sets `deleted: false` and always stamps `deleted`, so an edit after a delete resurrects the record.
  * 4. A delete sets `deleted: true` and stamps only `deleted`; the tombstone keeps its fields.
  * 5. `hlc = max(fieldHlc)`, `v` = the table's version, `updatedAt = max(now, prev.updatedAt)`.
@@ -140,10 +144,12 @@ export function stamp<T extends TableName>(
     ]);
     units.delete(DELETED_UNIT);
     for (const unit of units) {
+      // No HLC in prev: compare with prev's defaults, so an untouched additive default stays unstamped.
+      const before =
+        p === null ? null : unitHlc(p, unit) === undefined ? applyDefaults(table, p) : p;
       const changed =
-        p === null ||
-        unitHlc(p, unit) === undefined ||
-        canonicalUnitValue(unitValue(table, p, unit)) !==
+        before === null ||
+        canonicalUnitValue(unitValue(table, before, unit)) !==
           canonicalUnitValue(unitValue(table, fields, unit));
       if (changed) fieldHlc[unit] = stampUnit(unit);
     }

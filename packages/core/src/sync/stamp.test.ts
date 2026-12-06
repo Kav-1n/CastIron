@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
+  applyDefaults,
   MAX_RECORD_BYTES,
+  maxFieldHlc,
+  mergeUnitOf,
   parseRecord,
+  SETTINGS_DEFAULTS,
+  SINGLETON_IDS,
   SINGLETON_TABLES,
   TABLE_NAMES,
+  TABLES,
   unitsOf,
   type Envelope,
+  type Settings,
+  type TableName,
   type WaterLog,
 } from '../schema/index.ts';
 import { epochMsArb, fieldsArb, hlcArb, nodeIdArb, recordArb } from '../testing/arbitraries.ts';
@@ -120,10 +128,16 @@ describe('stamp', () => {
     expect(record.day).toBe('2026-12-06');
   });
 
-  it('stamps a unit the previous record has no HLC for', () => {
+  it('stamps a unit the previous record has no HLC for only when its value changes', () => {
     const prev = water({ deleted: h(1), amount: h(1) });
-    const { record, clock } = stamp('waterLogs', prev, put(prev), h(2), NODE_A, BASE_MS);
-    expect(record.fieldHlc).toEqual({ deleted: clock, 'g:placement': clock, amount: h(1) });
+    const same = stamp('waterLogs', prev, put(prev), h(2), NODE_A, BASE_MS);
+    expect(same.record.fieldHlc).toEqual({ deleted: same.clock, amount: h(1) });
+    const moved = stamp('waterLogs', prev, put(prev, { loggedAt: 2 }), h(2), NODE_A, BASE_MS);
+    expect(moved.record.fieldHlc).toEqual({
+      deleted: moved.clock,
+      'g:placement': moved.clock,
+      amount: h(1),
+    });
   });
 
   it('gives a change to a future-dated unit the causal stamp, which wins the merge', () => {
@@ -284,5 +298,159 @@ describe('stamp', () => {
         stamp('waterLogs', null, put(LIVE, { x_pad: `${pad}é` }), h(1), NODE_A, 1),
       ).toThrow(expect.objectContaining({ bytes: MAX_RECORD_BYTES + 2 }));
     });
+  });
+});
+
+describe('untouched additive defaults (A1v §5)', () => {
+  const SETTINGS_ID = SINGLETON_IDS.settings;
+  const asInput = <T extends TableName>(value: object): StampInput<T> =>
+    value as unknown as StampInput<T>;
+  const without = (object: object, key: string): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(object).filter(([k]) => k !== key));
+  /** `record` as written by a client from before `field` existed: no value and no HLC for it. */
+  const predating = (record: Envelope, field: string): Envelope => {
+    const fieldHlc = without(record.fieldHlc, field) as Record<string, string>;
+    return {
+      ...without(record, field),
+      fieldHlc,
+      hlc: maxFieldHlc(fieldHlc) ?? record.hlc,
+    } as unknown as Envelope;
+  };
+  const fresh = stamp(
+    'settings',
+    null,
+    asInput<'settings'>({ ...SETTINGS_DEFAULTS, id: SETTINGS_ID }),
+    h(1),
+    NODE_A,
+    BASE_MS,
+  ).record;
+  /** Device A's later edit of another field, made the way the app writes: defaults filled, then the change. */
+  const editUnits = (prev: Envelope) =>
+    stamp(
+      'settings',
+      prev,
+      asInput<'settings'>({
+        ...applyDefaults('settings', prev),
+        units: { ...fresh.units, mass: 'lb' },
+      }),
+      h(9),
+      NODE_A,
+      BASE_MS + 9,
+    ).record;
+
+  it('keeps readinessPrompt set on device B when device A, holding the old record, edits another field later', () => {
+    const oldTraining = without(fresh.training, 'readinessPrompt');
+    const old = { ...fresh, training: oldTraining } as unknown as Envelope;
+    const onB = stamp(
+      'settings',
+      old,
+      asInput<'settings'>({ ...old, training: { ...oldTraining, readinessPrompt: true } }),
+      h(2),
+      NODE_B,
+      BASE_MS + 2,
+    ).record;
+    const onA = editUnits(old);
+    expect(onA.fieldHlc['training']).toBe(fresh.fieldHlc['training']);
+    for (const merged of [merge('settings', onA, onB), merge('settings', onB, onA)] as Settings[]) {
+      expect(merged.training.readinessPrompt).toBe(true);
+      expect(merged.units.mass).toBe('lb');
+    }
+  });
+
+  it('leaves a top-level additive field unstamped when the write keeps its default, so the explicit write wins', () => {
+    const old = predating(fresh, 'freshnessResets');
+    const onB = stamp(
+      'settings',
+      old,
+      asInput<'settings'>({
+        ...applyDefaults('settings', old),
+        freshnessResets: { chest: BASE_MS },
+      }),
+      h(2),
+      NODE_B,
+      BASE_MS + 2,
+    ).record;
+    const onA = editUnits(old);
+    expect(onA.freshnessResets).toEqual({});
+    expect(Object.hasOwn(onA.fieldHlc, 'freshnessResets')).toBe(false);
+    for (const merged of [merge('settings', onA, onB), merge('settings', onB, onA)] as Settings[]) {
+      expect(merged.freshnessResets).toEqual({ chest: BASE_MS });
+      expect(merged.units.mass).toBe('lb');
+    }
+    // A second edit on A, from its own record, still leaves the default unstamped.
+    expect(Object.hasOwn(editUnits(onA).fieldHlc, 'freshnessResets')).toBe(false);
+  });
+
+  it('stamps an additive field the write genuinely changes', () => {
+    const old = predating(fresh, 'freshnessResets');
+    const { record, clock } = stamp(
+      'settings',
+      old,
+      asInput<'settings'>({ ...applyDefaults('settings', old), freshnessResets: { quads: 5 } }),
+      h(3),
+      NODE_A,
+      BASE_MS + 3,
+    );
+    expect(record.fieldHlc['freshnessResets']).toBe(clock);
+    expect(record.fieldHlc['units']).toBe(fresh.fieldHlc['units']);
+  });
+
+  it('accepts a record with a present field that has no fieldHlc entry', () => {
+    const onA = editUnits(predating(fresh, 'freshnessResets'));
+    expect(Object.hasOwn(onA, 'freshnessResets')).toBe(true);
+    const parsed = parseRecord('settings', onA);
+    if (!parsed.ok) throw parsed.error;
+  });
+
+  /** Every top-level field with a default that is its own merge unit: the fields a release may add. */
+  const ADDITIVE: readonly (readonly [TableName, string])[] = TABLE_NAMES.flatMap((table) =>
+    Object.keys(TABLES[table].defaults)
+      .filter((field) => mergeUnitOf(table, field) === field)
+      .map((field) => [table, field] as const),
+  );
+
+  it('property: an untouched default never wins over an explicit write, in either merge order', () => {
+    expect(ADDITIVE.length).toBeGreaterThan(0);
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...ADDITIVE).chain(([table, field]) =>
+          fc.record({
+            table: fc.constant(table),
+            field: fc.constant(field),
+            base: recordArb(table, { deleted: false }),
+            explicit: fieldsArb(table).map((fields) => (fields as Record<string, unknown>)[field]),
+            edits: fc.array(fieldsArb(table), { minLength: 1, maxLength: 4 }),
+          }),
+        ),
+        hlcArb,
+        fc.array(hlcArb, { minLength: 4, maxLength: 4 }),
+        ({ table, field, base, explicit, edits }, clockB, clocksA) => {
+          const fallback: unknown = (TABLES[table].defaults as Record<string, unknown>)[field];
+          fc.pre(canonicalJson(explicit) !== canonicalJson(fallback));
+          const old = predating(base, field);
+          const onB = stamp(
+            table,
+            old,
+            asInput({ ...applyDefaults(table, old), [field]: explicit }),
+            clockB,
+            NODE_B,
+            BASE_MS,
+          ).record;
+          let onA: Envelope = old;
+          edits.forEach((edit, i) => {
+            const kept: unknown = (applyDefaults(table, onA) as Record<string, unknown>)[field];
+            const next = { ...edit, id: old.id, [field]: kept };
+            onA = stamp(table, onA, asInput(next), clocksA[i] ?? clockB, NODE_A, BASE_MS).record;
+          });
+          expect(Object.hasOwn(onA.fieldHlc, field)).toBe(false);
+          for (const merged of [merge(table, onA, onB), merge(table, onB, onA)]) {
+            expect(canonicalJson((merged as Record<string, unknown>)[field])).toBe(
+              canonicalJson(explicit),
+            );
+          }
+        },
+      ),
+      { numRuns: 200 },
+    );
   });
 });
