@@ -28,6 +28,8 @@ no judgement words (WB-1).
   B2's `text/normalize.ts` and `schema/catalog.ts`; B4a's `db/index.ts` (including the day-targets helper,
   `getNutritionDaily`/`useNutritionDaily` and `db/read/*`).
 - `docs/notes/B1c.md` and `docs/notes/B1b.md`: the call-site guidance for B5a (number fields, Quick Add, FD-8).
+- `docs/design/components.md` §4.3 (MacroSummary) and §4.4 (FoodRow and ProvenancePill). U1 deferred both to this
+  task (deliverable 16).
 
 ## Deliverables
 All paths under `apps/web/src/` unless stated.
@@ -90,6 +92,11 @@ All paths under `apps/web/src/` unless stated.
       through the search worker, and show a review list where every match and amount can be changed before one
       `putMany`. Items the parser rejects (`missingFood`, `invalidQuantity`) stay in the list as editable rows with
       D1's copy; `tooLong` and `tooManyItems` are shown before parsing anything.
+      - Always call `parseFoodLines(text, { decimalSeparator: decimalSeparatorFor(locale) })`. Without the option a
+        de-DE `1,500 kg` is read as 1,500,000 g instead of 1.5 kg (B1c review issue 2).
+      - Dictation sentence splits count toward `FOOD_LINES_MAX` (50 rows; row 51 gives `tooManyItems`), and
+        `invalidQuantity` covers zero, negative, range and mixed-unit amounts such as `0 g rice`, `-1 egg`,
+        `2-3 eggs` and `1 lb 2 g steak` (see `food-lines.test.ts`).
     - Logging writes a NutritionSnapshot, so later edits to a food never change past entries.
     - While the catalog is loading, show "Food database is loading" with the user's own foods still searchable.
 11. **Search worker.**
@@ -115,6 +122,11 @@ All paths under `apps/web/src/` unless stated.
     nutrition from B4a's `nutritionDaily`, not from this feature.
 15. **Core.** If you need a pure function that B1b didn't write (for example, copying entries to another day), add it
     as a new file in `packages/core/src/nutrition/` with tests.
+16. **Shared nutrition components** (deferred from U1). Build `MacroSummary` (components.md §4.3, with its standard,
+    numbers-light and targets-off modes) and `FoodRow` with `ProvenancePill` (§4.4) in `features/nutrition/components/`
+    as `ui/` candidates. Use them in the diary, add food and the Today nutrition card, and export them from
+    `features/nutrition/index.ts` so B5b's library and scan screens reuse them. Component tests cover every mode and
+    run axe at every impact.
 
 ## Tests
 Everything in `_feature-common.md`, plus:
@@ -129,6 +141,11 @@ Everything in `_feature-common.md`, plus:
   Save with the explanation and writes nothing.
 - E2E for D1's speed target: log a recent food from Today in at most 3 taps.
 - E2E for natural-text multi-add with a correction in the review list.
+- **Shell pieces on the production build** (moved here from U1's review, because this is the first task with real
+  Today cards and Undo): on `/today`, open the Customize sheet, hide and reorder a nutrition card, and run
+  `expectNoAxeViolations` with the sheet open; then delete a diary entry, check that the Undo toast is announced and
+  that Mod+Z (desktop) or the Undo button (iPhone) restores the entry, and run `expectNoAxeViolations` with the toast
+  showing. Use `test` and `expect` from `e2e/support/test.ts`, so any CSP violation fails the test.
 
 ## Allowed paths
 - `apps/web/src/features/nutrition/**`, except `scan/` and `library/`.

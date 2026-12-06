@@ -1,11 +1,31 @@
-# Copy to .dev.vars (gitignored) for `wrangler dev`, or to a gitignored env file for the Node entry.
-# Production values are set with `wrangler secret put` and never committed (ADR-0004 §9).
+# Server configuration (ARCHITECTURE §9.8). For local development run `npm run dev:secrets` from the repo
+# root: it writes .dev.vars (gitignored) with fresh secrets, read by both `wrangler dev` and the Node entry
+# (`node --env-file-if-exists=.dev.vars`). Production values are set with `wrangler secret put` (Workers) or
+# a root-only env file (Node) and are never committed (ADR-0004 §9).
 
-# 32 random bytes each, base64 (e.g. `node -e "console.log(crypto.randomBytes(32).toString('base64'))"`).
+# Required secrets: 32 random bytes each, unpadded base64url (43 characters), e.g.
+#   node -e "console.log(crypto.randomBytes(32).toString('base64url'))"
 PEPPER=
 WRAP_KEY=
 
-# Sign-ups are capped rather than paid for.
-MAX_USERS=500
-ALLOW_SIGNUP=true
+# Required: the app's origin. Non-GET API requests must come from it. http://localhost is allowed only with
+# ENVIRONMENT=development; the Vite dev server is http://localhost:5173.
+ORIGIN=http://localhost:5173
 ENVIRONMENT=development
+
+# Optional (defaults shown).
+# ALLOW_SIGNUP=true
+# MAX_USERS=500
+# QUOTA_BYTES=52428800
+# SYNC_RATE_PER_MIN=120
+# MIN_CLIENT_VERSION=1.0.0
+
+# Node entry only (process settings, ignored by the Worker).
+# HOST: listen address. The default 127.0.0.1 is local only; use 0.0.0.0 or :: only behind a firewall or a
+# reverse proxy you control, and keep the listener itself private.
+# HOST=127.0.0.1
+# PORT=8787
+# TRUSTED_PROXIES: comma-separated exact IP addresses (no CIDR ranges) of the reverse proxies in front of this
+# server. X-Forwarded-For is honoured only from these peers, walked right to left past the proxies, so each
+# proxy must append the address it saw. Unset: the socket address is the client. (TRUST_PROXY is retired.)
+# TRUSTED_PROXIES=

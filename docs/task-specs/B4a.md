@@ -4,8 +4,8 @@ Common rules: `docs/task-specs/_build-common.md` (read it first).
 - Model: claude-opus-5-5-high (fallback: gemini-4-carbon-high).
 - Worktree: your own child worktree; commit there.
 - Setup: `. .\scripts\env.ps1; npm ci` in your worktree. Worktrees don't share `node_modules`.
-- Depends on B1 (schemas + sync primitives), B2 (catalog schemas + data bundles) and B1b (domain math, used only by
-  the day-targets helper), all merged into your base.
+- Depends on B1 (schemas + sync primitives), B2 (catalog schemas + data bundles), B1b (domain math, used only by
+  the day-targets helper) and U1 (shell, `app/ErrorBoundary.tsx`, `e2e/shell.spec.ts`), all merged into your base.
 
 ## Goal
 Implement ARCHITECTURE §5 (local database), §6 (derived data and caches) and §12 (service worker) in `apps/web`,
@@ -22,7 +22,8 @@ plus the data parts of startup (§3.2) and diagnostics logging (§17). Every fea
     §16 (the query budget), §17 (diagnostics), §19 #6, #7, #9.
 - `docs/adr/0001-*.md`, `0003-*.md`, `0006-data-sources-and-licensing.md`, `0007-*.md` (binding).
 - The code you build on: `packages/core/src/schema/**`, `packages/core/src/sync/**` (B1), `schema/catalog.ts` (B2),
-  `apps/web/src/{main.tsx,sw.ts,app/pwa.ts}` and `apps/web/vite.config.ts` (B0), and `docs/notes/B1.md`, `B2.md`.
+  `apps/web/src/{main.tsx,sw.ts,app/pwa.ts}` and `apps/web/vite.config.ts` (B0), `apps/web/src/app/**` and
+  `apps/web/src/app/README.md` (U1), and `docs/notes/B1.md`, `B2.md`, `U1.md`.
 
 ## Deliverables
 All under `apps/web/src/` unless stated.
@@ -49,7 +50,9 @@ All under `apps/web/src/` unless stated.
    - generic typed reads that filter tombstones: by id, by index/range, by day; `useLiveQuery`-based hooks for them;
    - `useSettings()` / `useTargets()` with defaults applied at read time (§3.5, §4.7);
    - `meta` accessors (typed keys of §5.1, including `restTimer` for B6);
-   - `foodCache` helpers (put, get by key/GTIN, touch `lastUsedAt`, LRU 5,000);
+   - `foodCache` helpers (put, get by key/GTIN, touch `lastUsedAt`, LRU 5,000). Every `foodCache` write bumps
+     `meta.tableVersions.foodCache` and posts `{type: 'tables', tables: ['foodCache']}` on `castiron-data`, like the
+     write path, so B5a's search worker updates its index incrementally (S2 review);
    - `db/read/*`: read-only helpers the search worker may import (catalog foods, custom foods, recipes, saved meals,
      food cache), never importing the write path (§2.1);
    - catalog status hook (`loading | ready | error` + release) so search can show "Food database is loading";
@@ -88,6 +91,11 @@ All under `apps/web/src/` unless stated.
      written, delete the rows of that catalog table whose keys are absent from the new bundle, still before the
      `meta.catalog` swap. An interrupted load may leave extra rows until the next load, but never a missing one.
      Diary entries hold snapshots, so they never depend on a catalog row.
+   - In the transaction that swaps `meta.catalog`, bump `meta.tableVersions` for every catalog store the load
+     changed (for example `catalogFoods`, `catalogExercises`), then post `{type: 'tables', tables}` on
+     `castiron-data`. Derived caches with a catalog input (`exerciseStats`, `weeklyVolume`, `strengthHistory`) and
+     the search worker then recompute after a first-launch or post-import catalog load without waiting for a user
+     write (S2 review issue 4).
 7. **`db/housekeeping.ts`: §5.4.** Daily, at idle, in one tab under the Web Lock `castiron-housekeeping` (fall back
    to running unlocked if `navigator.locks` is missing, and log it). Tombstone purge (> 90 days, no outbox row, drop
    `recordSeq`), `foodCache` trim, `diagnostics` trim, `foreign` retry after an app-version change through a callback
@@ -108,6 +116,14 @@ All under `apps/web/src/` unless stated.
     before the first render and schedules the idle steps (catalog, housekeeping, rest-timer restore hook for B6). Add
     only the minimal `main.tsx` change to await it and to render the blocked/reload banners from deliverable 2
     (U1 owns the shell; keep your `main.tsx` diff small so the merge is trivial).
+    - Wire U1's `setDiagnosticsLogger()` (`app/ErrorBoundary.tsx`) to `lib/log.ts` in `boot()`, so render errors
+      caught by `ErrorBoundary` and `CardErrorBoundary` reach diagnostics as codes, never as user content.
+    - **CSP:** U1's shared Playwright fixture (`e2e/support/test.ts`) fails any test during which the page reports a
+      `securitypolicyviolation`. Keep every test green once the data layer loads core schemas, in every realm you
+      add (main thread, SW). B1 sets Zod's `jitless` in `packages/core/src/schema/zod.ts`; import `z` only through
+      `@castiron/core/schema`, never from `zod`. You own the guard test: `e2e/db-csp.spec.ts` (every project, using
+      `e2e/support/test.ts`) loads `/today` on the production build, waits until boot has parsed settings with Zod
+      and the catalog load has validated a bundle, and passes with no violation.
 12. **Service worker, §12 exactly.** Precache adds `data/*.json`; `globIgnores: ['data/upc/**']`;
     `maximumFileSizeToCacheInBytes` 8 MiB; UPC shards `CacheFirst` in `upc-<release>` with
     `ExpirationPlugin({maxEntries: 200})`; `__UPC_RELEASE__` injected at build from `public/data/manifest.json`
@@ -115,11 +131,15 @@ All under `apps/web/src/` unless stated.
     `upc-*` caches; navigation denylist `/api/` and `/data/`; `/api/*` and cross-origin requests untouched. The SW
     never opens IndexedDB. Keep B0's prompt-mode update messages working (B8 owns the update UX).
 13. **Lint and coverage.** Add the web rows of §2.1 to the root `eslint.config.js` as `no-restricted-imports`
-    overrides (only `db/` and `sync/` import `dexie`; workers may import only `lib`, `core/*`, `db/read/*` and
-    `db/keys.ts`; features never import `dexie` directly; features may import **types only** from
-    `app/contributions.ts` and nothing else from `app/`, using `@typescript-eslint/no-restricted-imports` with
-    `allowTypeImports`). Add `'apps/web/src/db/**': {lines: 90, branches: 85}` to
-    the root `vitest.config.ts` thresholds.
+    overrides:
+    - only `db/` and `sync/` import `dexie`, and features never import it directly;
+    - in `apps/web/src/workers/**`, imports from `apps/web/src/**` are limited to `lib/**`, `db/read/**` and
+      `db/keys.ts`, plus `@castiron/core/*`. Installed npm packages (such as `comlink`, `minisearch`, `hash-wasm` and
+      `zxing-wasm`) and `?url` asset imports are allowed, because B5a's and B5b's workers need them (S2 review);
+    - features may import **types only** from `app/contributions.ts` and nothing else from `app/`, using
+      `@typescript-eslint/no-restricted-imports` with `allowTypeImports`.
+
+    Add `'apps/web/src/db/**': {lines: 90, branches: 85}` to the root `vitest.config.ts` thresholds.
 14. **Seed + query budget (§16).** `db/testing/seed.ts`: a deterministic heavy profile (2 years: ~15k diary entries,
     ~20k sets, body metrics, workouts) that Q4 will reuse. A Playwright test (`e2e/db-perf.spec.ts`, Chromium) that
     seeds it in a real browser and asserts p95 < 50 ms for: diary entries of one day, sets of one workout, last 7
@@ -134,7 +154,9 @@ All under `apps/web/src/` unless stated.
 - Property tests (fast-check, B1's `@castiron/core/testing` arbitraries): random op sequences keep the invariants
   above; export → import into an empty DB reproduces every live record; import twice is a no-op.
 - Catalog loader: unchanged hashes fetch nothing; one changed bundle fetches one; invalid bundle keeps the old one;
-  `meta.catalog` is written last (interrupt mid-load and check).
+  `meta.catalog` is written last (interrupt mid-load and check); a load that changes `catalogExercises` bumps its
+  table version and posts `tables`, so a `getDerived` entry with `catalogExercises` in its inputs recomputes with no
+  other write.
 - Housekeeping: purge boundaries (89 vs 91 days; with and without outbox rows), LRU trim order, lock fallback.
 - Derived: hit, miss, stale by `calcVersion`, stale by table version, SWR renders stored value first.
 - `nutritionDaily`: totals from scaled snapshots; micronutrient known/unknown counts (an entry without a nutrient

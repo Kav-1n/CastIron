@@ -205,3 +205,25 @@ Newest last. One entry per milestone: what changed, where, and verification.
   - new size guards: 40 exercises, 500-character slot notes, 2,000-character notes, 40,960 bytes per record;
   - Save as routine is disabled above 30 slots.
 - B3 fix 2 question answered: a missing or wrong `Content-Type` stays 400 `bad_request`, and no 415 code is added.
+
+## 2026-12-06 08:35 EST — B1c and C1 merged; B3 fix 2 done, re-review 2 running
+
+- B1c + C1 review (claude-opus-5-5 high, `0a659df`): PASS, 0 blocker, 0 major, 3 minor, 8 nit. 14 of 14 mutations
+  killed and a 200k-case brute force on the custom split matched. Merged as `4c4071e`; `npm run ci` green (277 unit,
+  27 E2E).
+- B1c fix round 1 (`ctx_675216b087c2`, gemini-4-carbon high):
+  - a period after a unit or portion word is protected only when a quantity directly precedes the word, so
+    "1 protein bar. 2 eggs" gives 2 items;
+  - new `customSplitMinimumKcal(input)` in `core/nutrition/macros.ts`: the smallest energy at which a custom split
+    fits, so B7a can warn while editing and B7c can explain an `invalid` check-in (the null contract of
+    `macroTargets` stays);
+  - B5a, B7a and B7c call `parseFoodLines` with `decimalSeparatorFor(locale)`;
+  - nits: delete the dead `fatWarning` if unused, deep-freeze `CUSTOM_MACRO_LIMITS`, compute the property's expected
+    basis independently, and scan trailing punctuation linearly.
+- B5a spec: FD-8 always passes the locale separator to `parseFoodLines`, and dictation splits count toward the
+  50-row limit. The S1 drafter got the B7a/B7c inputs (`customSplitMinimumKcal`, locale number entry).
+- B1 fix 3: everything except the targets-schema contract test is committed (`3b453fa`). The author was told C1 is
+  merged and to add the contract test plus review nit 10 (the `proteinGPerKg` comment refers to the protein basis,
+  not body weight).
+- B3 fix 2 done (`6931cf0`, 915 unit + 27 E2E). Re-review 2 runs on gemini-4-carbon high (`ctx_1aabccb4cf0b`)
+  because Codex is at 88 % of its session.

@@ -1,6 +1,6 @@
 {
   "name": "castiron",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Castiron: a free, private, offline-first strength-training and nutrition app.",
@@ -19,6 +19,7 @@
     "dev:web": "npm run dev -w @castiron/web",
     "dev:server": "npm run dev -w @castiron/server",
     "dev:worker": "npm run dev:worker -w @castiron/server",
+    "dev:secrets": "node apps/server/scripts/dev-secrets.ts",
     "build": "npm run build -w @castiron/web",
     "check:bundle": "node scripts/check-bundle.ts",
     "test": "vitest run",

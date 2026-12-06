@@ -57,6 +57,9 @@ rather than renumbering, because other docs cite them.
    - `programDayIndex` at most 100,000, and `programId` and `programDayIndex` are both null or both set;
    - device names 1–100 characters.
 
+   Take the final names, values and exporting modules from `docs/notes/B1.md` (fix round 3 section, size bounds S1–S3)
+   as merged.
+
    State the rule for features: before every write that grows a record, check the schema and `canonicalByteLength`;
    disable the action and explain why; never fail a write on size.
 6. **§4.8 units and energy.**
@@ -67,7 +70,9 @@ rather than renumbering, because other docs cite them.
 ### B. Web app and data layer (§2, §3, §5, §6)
 1. **§2 and §2.1.** `features/<area>` includes `targets`. Add the `core/text` module and its import rules: it may
    import `core/schema/common.ts` and `core/units` (A1v issue 6.1). Add the `lib/log.ts` sink rule (A1v 6.2), and the
-   allowed external packages per folder as actually used (A1v 6.3).
+   allowed external packages per folder as actually used (A1v 6.3). Zod is imported only through
+   `core/schema/zod.ts`, which sets `z.config({ jitless: true })` and re-exports `z`; ESLint bans direct `zod` imports
+   in `packages/core/src` and `apps/` (B1 fix round 3; reason in D.5).
 2. **§3.2 catalog loader** (A1v 14.2):
    - only `catalogFoods` and `catalogExercises` are Dexie stores;
    - the word list and blocklist are fetched through the manifest by B4b's `db/keys.ts`;
@@ -90,7 +95,7 @@ rather than renumbering, because other docs cite them.
    - lockouts: 15 min × 2^(k−1), capped at 1 h, and unknown usernames count too; plus the A3 lockout scope;
    - full resync with `mode=full` and `minValidSeq`;
    - the error precedence: framing, media type and shape (400) → size (413) → authorization (401) → stored-batch
-     hash (422) → stale key (409) → conflicts. There is no 415 code;
+     hash (422) → stale key (409) → quota (507) → conflicts. There is no 415 code;
    - pull limits of 2 MiB and 500 rows;
    - Argon2id m=65536, t=3, p=1;
    - device names of 1–100 characters;
@@ -138,8 +143,15 @@ rather than renumbering, because other docs cite them.
 3. **§15.** The deploy step refuses a manifest whose `source` is `fixtures`. Add `MIN_CLIENT_VERSION` against the
    package version.
 4. **§5.5 export.** The zip uses `fflate`, or a STORE zip for photos (B8).
-5. **§18 task graph.**
-   - B4a depends on B1, B1b and B2.
+5. **§13 CSP as built** (`apps/web/public/_headers`: `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'`, no
+   `unsafe-inline` or `unsafe-eval`).
+   - Zod 4 probes `new Function("")` when it builds an object schema unless `jitless` is set, so core sets it once in
+     `core/schema/zod.ts` (B1 fix round 3).
+   - React Aria's `usePress` injects an inline `<style>` unless a node with id `react-aria-pressable-style` exists:
+     `index.html` carries that `<meta>` sentinel and the rule lives in `styles.css` (U1; see `docs/notes/U1.md`).
+   - The Playwright `trackCspViolations` check must report zero violations on every route; feature specs keep it.
+6. **§18 task graph.**
+   - B4a depends on B1, B1b, B2 and U1.
    - B7a reads `nutritionDaily` from B4a.
    - B8 also depends on B6a, for `useActiveWorkout`.
    - Add the tasks that now exist (B1c, U1, S1/S2 drafts, A1x, Q1–Q4) without changing the existing rows' meaning.
