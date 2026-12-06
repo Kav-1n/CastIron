@@ -9,6 +9,7 @@ import { createD1Db, type D1Like } from '../db/d1.ts';
 import { migrate } from '../db/migrate.ts';
 import { loadMigrations, MIGRATIONS_DIR } from '../db/migrations-fs.ts';
 import { createNodeSqliteDb, type NodeSqliteDb } from '../db/node-sqlite.ts';
+import { denseMax } from '../db/queries.ts';
 import type { Db } from '../db/types.ts';
 
 export type BackendName = 'node:sqlite' | 'd1';
@@ -41,8 +42,44 @@ export async function openRaw(
   return { db: createD1Db(proxy.env.DB), dispose: () => proxy.dispose() };
 }
 
+/** Throws unless `sql` numbers its parameters densely and `params` binds exactly that many (fix round 2 X1). */
+function checkStatement(sql: string, params: readonly unknown[] = []): void {
+  const max = denseMax(sql);
+  if (params.length !== max) {
+    throw new Error(
+      `SQL uses ${String(max)} parameters but ${String(params.length)} are bound: ${sql}`,
+    );
+  }
+}
+
 /**
- * Registers hooks that give each test an empty, migrated database on `name`. Call inside a `describe`;
+ * `db`, checking every statement before it runs (fix round 2 X1): dense `?1`..`?N` numbering and exactly N
+ * bound values. Every suite that uses {@link useDb} thereby checks all the SQL it executes, on both backends,
+ * including the unexported statements (session lookup, rate limits, replay reads, the daily job).
+ */
+export function denseChecked(db: Db): Db {
+  return {
+    all: (sql, params) => {
+      checkStatement(sql, params);
+      return db.all(sql, params);
+    },
+    first: (sql, params) => {
+      checkStatement(sql, params);
+      return db.first(sql, params);
+    },
+    run: (sql, params) => {
+      checkStatement(sql, params);
+      return db.run(sql, params);
+    },
+    batch: (stmts) => {
+      for (const { sql, params } of stmts) checkStatement(sql, params);
+      return db.batch(stmts);
+    },
+  };
+}
+
+/**
+ * Registers hooks that give each test an empty, migrated database on `name`, wrapped in {@link denseChecked}. Call inside a `describe`;
  * read the database with the returned getter inside tests.
  */
 export function useDb(name: BackendName): () => Db {
@@ -79,6 +116,6 @@ export function useDb(name: BackendName): () => Db {
 
   return () => {
     if (current === undefined) throw new Error('useDb: no database outside a test');
-    return current;
+    return denseChecked(current);
   };
 }

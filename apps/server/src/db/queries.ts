@@ -21,11 +21,21 @@ import type { Db, Statement } from './types.ts';
  * and D1, which counts parameters by the highest index, binds exactly what the SQL reads.
  */
 export function bound(sql: string, params: readonly unknown[]): Statement {
+  const max = denseMax(sql);
+  if (max > params.length) throw new Error(`bound: the SQL uses ?${String(max)}`);
+  return { sql, params: params.slice(0, max) };
+}
+
+/**
+ * The highest `?N` an SQL string uses, after checking the numbering is dense (`?1`..`?max`, each at least
+ * once) and that it uses no bare `?`. Throws otherwise. The test backends run every statement through it.
+ */
+export function denseMax(sql: string): number {
+  if (/\?(?!\d)/.test(sql)) throw new Error('SQL uses an unnumbered parameter');
   const used = paramIndexes(sql);
   const max = used.size === 0 ? 0 : Math.max(...used);
-  if (max > params.length) throw new Error(`bound: the SQL uses ?${String(max)}`);
-  if (used.size !== max) throw new Error('bound: the SQL skips a parameter number');
-  return { sql, params: params.slice(0, max) };
+  if (used.size !== max) throw new Error('SQL skips a parameter number');
+  return max;
 }
 
 /** The distinct `?N` parameter numbers an SQL string references. */
