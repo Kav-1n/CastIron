@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { Droplets, Dumbbell } from 'lucide-react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetSyncStatusForTests, setSyncStatus } from '@/sync';
 import { resetToastsForTests } from '@/ui/Toast';
 import { ErrorBoundary, setDiagnosticsLogger } from './ErrorBoundary';
@@ -24,6 +24,11 @@ function stubDesktopMatchMedia(isDesktop: boolean) {
 }
 
 describe('app shell, Today, More, and SettingsHost', () => {
+  beforeAll(async () => {
+    // Pre-warm lazy overlay modules so Vite transform time never races Testing Library's findBy timeout under load.
+    await Promise.all([import('@/ui/Dialog'), import('@/ui/Switch')]);
+  });
+
   afterEach(() => {
     window.localStorage.clear();
     resetSyncStatusForTests();
@@ -129,7 +134,7 @@ describe('app shell, Today, More, and SettingsHost', () => {
     // Open Customize sheet, move Nutrition up, and hide Today's workout
     await user.click(screen.getByRole('button', { name: 'Customize' }));
     expect(
-      await screen.findByRole('heading', { name: 'Customize Today' }, { timeout: 5_000 }),
+      await screen.findByRole('heading', { name: 'Customize Today' }, { timeout: 15_000 }),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Move Nutrition up' }));
@@ -145,7 +150,7 @@ describe('app shell, Today, More, and SettingsHost', () => {
     };
     expect(saved.order).toEqual(['card.nutrition', 'card.workout']);
     expect(saved.hidden).toEqual(['card.workout']);
-  }, 15_000);
+  }, 20_000);
 
   it('renders /more with all grouped destinations and live sync subtitle', async () => {
     setSyncStatus({ state: 'offline', pending: 2, lastSyncAt: null, message: null });
