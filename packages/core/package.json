@@ -1,0 +1,22 @@
+{
+  "name": "@castiron/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure TypeScript domain and sync logic shared by web and server. No DOM, no Dexie, no Node APIs.",
+  "exports": {
+    "./schema": "./src/schema/index.ts",
+    "./nutrition": "./src/nutrition/index.ts",
+    "./training": "./src/training/index.ts",
+    "./body": "./src/body/index.ts",
+    "./sync": "./src/sync/index.ts",
+    "./units": "./src/units/index.ts",
+    "./text": "./src/text/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

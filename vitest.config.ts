@@ -1,0 +1,32 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    // Each project owns its environment (core/server: node, web: jsdom).
+    projects: ['packages/core', 'apps/server', 'apps/web'],
+    coverage: {
+      provider: 'v8',
+      include: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}'],
+      exclude: [
+        '**/*.test.{ts,tsx}',
+        '**/test/**',
+        // Declarations and compile-time proofs only.
+        '**/*.typecheck.ts',
+        // Process entry points and the service worker run only in a browser/server process; the E2E suite
+        // (Playwright against the production build) is what exercises them.
+        'apps/web/src/main.tsx',
+        'apps/web/src/sw.ts',
+        'apps/server/src/node.ts',
+        'apps/server/src/worker.ts',
+      ],
+      reporter: ['text-summary', 'text', 'html'],
+      reportsDirectory: 'coverage',
+      // ADR-0002 §3: core >= 90% lines, web >= 70% lines. (Sync branch coverage >= 90% is added by the
+      // sync task, once packages/core/src/sync has logic.)
+      thresholds: {
+        'packages/core/src/**': { lines: 90 },
+        'apps/web/src/**': { lines: 70 },
+      },
+    },
+  },
+});

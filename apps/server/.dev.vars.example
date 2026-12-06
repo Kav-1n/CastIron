@@ -1,0 +1,11 @@
+# Copy to .dev.vars (gitignored) for `wrangler dev`, or to a gitignored env file for the Node entry.
+# Production values are set with `wrangler secret put` and never committed (ADR-0004 §9).
+
+# 32 random bytes each, base64 (e.g. `node -e "console.log(crypto.randomBytes(32).toString('base64'))"`).
+PEPPER=
+WRAP_KEY=
+
+# Sign-ups are capped rather than paid for.
+MAX_USERS=500
+ALLOW_SIGNUP=true
+ENVIRONMENT=development
