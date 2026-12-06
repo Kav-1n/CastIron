@@ -316,3 +316,45 @@ Newest last. One entry per milestone: what changed, where, and verification.
   README rule for `MORE_STATIC_PATHS` (no logic change), and the `best-practice` axe tag if it is clean.
 - S1 spec review (`ctx_dd6bcc0e6ceb`) stopped on a network error before reporting; a continue handoff was sent.
 - Local subagents write the review specs for B5b-1, B5b-2, B6b-1, B6b-2, B7b and B4b, and the Q1–Q4 and L1 task specs.
+
+## 2026-12-06 12:30 EST — U1 and B1c fixes merged; B2 re-review 2 passes; three user additions (plan maker, Ask your AI, dark + lavender); D2 dispatched
+
+- Integration merges (CI exit 0 before each merge commit):
+  - `4e69a39`: B1c fix rounds 2–3 (custom-split cap tolerance, typed `CheckInInvalid` reasons, the fractional-cap
+    vector and 40 pre-fix golden vectors; `fb73f35` updated the docs).
+  - `3667dcc`: U1 app shell. Fix 2 `e48651d` (focus moves to `main` after a navigating palette command, slow axe tests,
+    pinned TZ with a precondition); re-review 2 `c764d07` PASS with 2 test-only nits, which the coordinator applied in
+    `c760e94` (focus still on `main` after a short wait; axe `best-practice` with two rules disabled only for the
+    overlay scans).
+- Spec commits: `52f7a93` review specs for B4b, B5b-1, B5b-2, B6b-1, B6b-2 and B7b plus the review-spec pass fixes;
+  `5123cb8` the Q1–Q4 and L1 drafts (coordinator review pending; the writer listed 29 gaps, triage pending, routed in
+  TASKS); `1af1c08` D2 and its review spec.
+- B4a phase 1 done (`dc2988a`; S1-review addendum `cf0aacd`: import rejects oversized records, ids found in two tables
+  and ids that exist in another local table; `usePhotos`). Phase 3 runs as `ctx_b78ac4e3844b` since U1 merged; phase 2
+  waits for B2. Decision sent to B4a: "Sign out and remove data" deletes the database and every registered
+  `castiron.*` device key, driven by the registry, because D2 removes `castiron.theme`.
+- B2 fix 2 (`ede20e1`): 1,507 unit + 27 E2E; two full builds from the cache were byte-identical (13,390 generic foods,
+  433,627 UPC items). Re-review 2 (`bcc187f`, claude-opus) PASS with 2 minor (`data:ensure` overwrote an interrupted
+  full-data swap with fixtures; `data:manifest` could label fixtures as full so `data:check-dist` passed a fixture dist)
+  and 4 nits. Fix 3 runs as `ctx_6f85bc791efb` with regression tests for both minors.
+- S1 review (`b05ae42`, gemini-carbon) triaged by the coordinator: B7a splits into B7a1 (onboarding, targets,
+  wellbeing) and B7a2 (body, trend, photos); the fix brief goes to the author next.
+- User decisions:
+  - 11:34, plan maker: up to 5 gym profiles (presets for full gym, home, dumbbells and bodyweight, plus an equipment
+    checklist); templates substitute the closest exercise the gym supports; swaps only offer exercises the gym
+    supports; one-tap "Adapt for <gym>"; 5/3/1 and GZCLP only with barbell, rack and bench. New tasks B1d (core) and
+    B2b (catalog `needs`); PRD PG-8.
+  - 11:42, estimate and hosting: about 30–40 h of agent work, ready to deploy around Tue Dec 8; PWA on a free
+    Cloudflare Worker + D1, Node + SQLite self-host fallback; deploying needs the user's login and explicit OK.
+  - 12:03, AI photo logging, option 1 only ("Ask your AI"): the user shares the photo with their own ChatGPT, Claude or
+    Gemini, pastes the reply back, and reviews editable "AI estimate" lines; calories and macros come from Castiron's
+    database; no server, keys or OAuth. Declined: an AI-account connector and "Sign in with ChatGPT". New task B5c,
+    ADR-0008 and PRD FD-11; a local writer is drafting them.
+  - 12:05, look: the app is dark-only with a lavender accent. The light theme, the theme setting, `castiron.theme`
+    and `theme-init.js` go; increased contrast and forced colours stay. D2 (`ctx_addb16c25d8e`, gemini-4-neon high,
+    reviewer claude-sonnet) changes the tokens, icons, head and tests; local writers sweep the specs, ARCHITECTURE,
+    PRD and design docs on the integration branch.
+- D2 scope answers (12:30): unify the brand mark on D1's open-C plate (`docs/design/assets/mark.svg`, as in
+  `BrandMark.tsx`); `apps/web/icons/mark.svg` is a copy and the existing `npm run icons -w @castiron/web` generator
+  renders the PNGs; `Shell.tsx` pads the top safe area exactly once (banner slots and NotFound lacked it);
+  `MoreHub.tsx` drops "theme" from the Settings subtitle. D2.md and its review spec were amended to match.
