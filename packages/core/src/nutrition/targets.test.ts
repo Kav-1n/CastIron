@@ -1,0 +1,700 @@
+import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
+import { addDays } from '../schema/common.ts';
+import { cmToIn, inToCm, kgToLb, lbToKg } from '../units/units.ts';
+import {
+  adaptiveTdee,
+  ageInYears,
+  bmr,
+  clampWeeklyChange,
+  continuousDeficitStart,
+  dayCompleteness,
+  decideCheckIn,
+  energyGoal,
+  exerciseBudget,
+  formulaTdee,
+  kcalToKj,
+  kjToKcal,
+  isCheckInDue,
+  lowIntakeCheckIn,
+  macroTargets,
+  maintenanceBreakDue,
+  micronutrientReferences,
+  movementKcal,
+  netMetKcal,
+  proposeCheckIn,
+  tissueEnergyDensity,
+  trainingDayMacros,
+  trainingDayShift,
+  validateManualEnergy,
+  waterTargetMl,
+  CALC_VERSION,
+  DGA_2025_ADDED_SUGAR_MAX_PER_MEAL_G,
+  type IntakeDay,
+} from './index.ts';
+
+function present<T>(value: T | null | undefined): T {
+  if (value == null) throw new Error('Expected a value');
+  return value;
+}
+
+const profile = { ageYears: 30, heightCm: 180, weightKg: 90, equationSex: 'male' } as const;
+const start = '2026-01-01';
+const day = (number: number) => addDays(start, number - 1);
+const weights = [
+  90,
+  90.3,
+  89.7,
+  89.9,
+  89.2,
+  90,
+  null,
+  89.4,
+  89.9,
+  89.1,
+  89.5,
+  88.8,
+  89.3,
+  null,
+  null,
+  89,
+  89.3,
+  88.5,
+  88.8,
+  null,
+  88.8,
+];
+const kcals = [
+  2250,
+  2180,
+  2320,
+  2100,
+  2400,
+  null,
+  2050,
+  2280,
+  2200,
+  950,
+  2350,
+  2150,
+  null,
+  null,
+  2300,
+  2120,
+  2260,
+  2400,
+  2180,
+  2210,
+  2290,
+];
+const weighIns = weights.flatMap((weightKg, i) =>
+  weightKg === null ? [] : [{ day: day(i + 1), weightKg }],
+);
+const intake = kcals.map((energyKcal, i) => ({
+  day: day(i + 1),
+  energyKcal,
+  entryCount: energyKcal === null ? 0 : 1,
+  complete: i === 9 ? false : null,
+}));
+const adaptiveInput = {
+  today: day(21),
+  profile,
+  trendWeightKg: 90,
+  bmrKcal: 1880,
+  pal: 1.55,
+  weighIns,
+  intake,
+};
+const goalInput = {
+  goal: 'lose',
+  lifeStage: 'none',
+  ageYears: 30,
+  trendWeightKg: 90,
+  heightCm: 180,
+  equationSex: 'male',
+  bmrKcal: 1880,
+  tdeeKcal: 2725,
+  densityKcalPerKg: 6965,
+} as const;
+const macroInput = {
+  energyKcal: 2277,
+  weightKg: 90,
+  heightCm: 180,
+  deficit: true,
+  preset: 'balanced',
+} as const;
+
+describe('Nutrition target calculations', () => {
+  it('[TG-1] reproduces the metric, imperial and neither BMR examples', () => {
+    const female = bmr({ ageYears: 35, weightKg: 68, heightCm: 165, equationSex: 'female' });
+    expect(Math.round(present(female).kcal)).toBe(1375);
+    expect(Math.round(present(formulaTdee(present(female).kcal, 1.55)).estimateKcal)).toBe(2132);
+    const imperial = {
+      ageYears: 28,
+      weightKg: lbToKg(185),
+      heightCm: inToCm(70),
+      equationSex: 'male',
+    } as const;
+    expect(Math.round(present(bmr(imperial)).kcal)).toBe(1815);
+    expect(Math.round(present(bmr({ ...imperial, bodyFatPct: 18 })).kcal)).toBe(1856);
+    expect(present(bmr({ ...imperial, equationSex: 'neither' })).kcal).toBeCloseTo(
+      present(bmr(imperial)).kcal - 83,
+    );
+    expect(present(bmr({ ...imperial, heightCm: 231 })).needsConfirmation).toBe(true);
+    expect(bmr({ ...imperial, bodyFatPct: 101 })).toBeNull();
+    expect(bmr({ ...imperial, ageYears: 17 })).toBeNull();
+    expect(bmr({ ...imperial, ageYears: 1e308 })).toBeNull();
+    expect(formulaTdee(1880, 3)).toBeNull();
+  });
+
+  it('[WB-3] derives age from birth month and the supplied calendar date', () => {
+    expect(ageInYears('2008-12', '2026-11-30')).toBe(17);
+    expect(ageInYears('2008-12', '2026-12-01')).toBe(18);
+    expect(ageInYears('2008-02', '2026-02-30')).toBeNull();
+    expect(ageInYears('2030-02', '2026-02-10')).toBeNull();
+  });
+
+  it('[TG-2] reproduces the 7, 14 and 21 day estimates and population energy density', () => {
+    expect(tissueEnergyDensity(21.63)).toBeCloseTo(6965, -1);
+    expect([10, 20, 30, 50].map((kg) => Math.round(present(tissueEnergyDensity(kg))))).toEqual([
+      5554, 6832, 7478, 8128,
+    ]);
+    expect(tissueEnergyDensity(-1)).toBeNull();
+    const warmup = adaptiveTdee({ ...adaptiveInput, today: day(7) });
+    expect(warmup).toMatchObject({
+      status: 'hold',
+      source: 'formula',
+      confidence: 'initial',
+      estimateKcal: 2914,
+      daysNeeded: 7,
+    });
+    const middle = adaptiveTdee({ ...adaptiveInput, today: day(14) });
+    expect(middle).toMatchObject({
+      status: 'estimated',
+      coverage: { days: 14, weighInDays: 12, completeDays: 10 },
+    });
+    expect(Math.round(present(middle).estimateKcal)).toBe(2806);
+    expect(Math.round(present(middle).sdKcal)).toBe(223);
+    const final = adaptiveTdee(adaptiveInput);
+    expect(final).toMatchObject({
+      status: 'estimated',
+      source: 'adaptive',
+      coverage: { days: 21, weighInDays: 17, completeDays: 17 },
+    });
+    expect(Math.round(present(final).estimateKcal)).toBe(2725);
+    expect(Math.round(present(final).sdKcal)).toBe(124);
+  });
+
+  it('[TG-2] holds with missing intake, reuses independent windows, and flags bounds', () => {
+    const previous = { estimateKcal: 2700, sdKcal: 120, source: 'adaptive' } as const;
+    expect(adaptiveTdee({ ...adaptiveInput, intake: [], previous })).toMatchObject({
+      status: 'hold',
+      confidence: 'held',
+      estimateKcal: 2700,
+    });
+    const longIntake = Array.from({ length: 84 }, (_, i) => ({
+      day: day(i + 1),
+      entryCount: 1,
+      energyKcal: i < 56 ? 2200 : 2300,
+    }));
+    const longWeights = longIntake.map(({ day }) => ({ day, weightKg: 90 }));
+    const long = adaptiveTdee({
+      ...adaptiveInput,
+      today: day(84),
+      intake: longIntake,
+      weighIns: longWeights,
+    });
+    expect(long?.estimateKcal).toBeLessThan(2400);
+    if (long?.status !== 'estimated') throw new Error('Expected an adaptive estimate');
+    expect(long.inputs.observationWeight).toBeTypeOf('number');
+    expect(long.inputs.priorEstimateKcal).toBeTypeOf('number');
+    expect(
+      adaptiveTdee({
+        ...adaptiveInput,
+        today: day(84),
+        intake: longIntake.slice(-28),
+        weighIns: longWeights,
+      })?.estimateKcal,
+    ).toBeGreaterThan(present(long).estimateKcal);
+    expect(
+      adaptiveTdee({
+        ...adaptiveInput,
+        today: day(84),
+        intake: longIntake.map((entry) => ({ ...entry, energyKcal: 100 })),
+        weighIns: longWeights,
+      }),
+    ).toMatchObject({ estimateKcal: 1880, confidence: 'bounded' });
+    expect(adaptiveTdee({ ...adaptiveInput, trendWeightKg: 0 })).toBeNull();
+  });
+
+  it('[TG-5] derives goal deltas, caps and floor rules from the goal', () => {
+    expect(energyGoal(goalInput)).toMatchObject({
+      status: 'ok',
+      energyKcal: 2277,
+      rateKgPerWeek: -0.45,
+      floorApplied: false,
+    });
+    expect(energyGoal({ ...goalInput, tdeeKcal: 1700, ratePctPerWeek: -40 })).toMatchObject({
+      status: 'ok',
+      energyKcal: 1500,
+      rateKgPerWeek: -0.9,
+      floorApplied: true,
+      belowBmr: true,
+    });
+    expect(energyGoal({ ...goalInput, trendWeightKg: 180, ratePctPerWeek: 1 })).toMatchObject({
+      rateKgPerWeek: -1,
+    });
+    expect(energyGoal({ ...goalInput, goal: 'gain', ratePctPerWeek: 1 })).toMatchObject({
+      rateKgPerWeek: 0.45,
+    });
+    expect(energyGoal({ ...goalInput, goal: 'track' }).status).toBe('tracking');
+    expect(energyGoal({ ...goalInput, goalWeightKg: 50 }).status).toBe('lowBmi');
+    expect(energyGoal({ ...goalInput, trendWeightKg: 50 }).status).toBe('lowBmi');
+    expect(energyGoal({ ...goalInput, lifeStage: 'lactation0to6' }).status).toBe('lifeStage');
+    expect(energyGoal({ ...goalInput, ageYears: 17 }).status).toBe('adultTargetsOnly');
+    expect(energyGoal({ ...goalInput, ratePctPerWeek: Infinity }).status).toBe('invalid');
+    expect(validateManualEnergy(1200, 1500, false)).toBe('ackRequired');
+    expect(validateManualEnergy(1200, 1500, true)).toBe('ok');
+    expect(validateManualEnergy(1200, 1500, true, 2200)).toBe('invalid');
+  });
+
+  it('[TG-1] computes all presets and rounds after allocating energy', () => {
+    const balanced = macroTargets(macroInput);
+    expect(balanced?.targets).toEqual({
+      energyKcal: 2276,
+      proteinG: 180,
+      fatG: 76,
+      carbsG: 218,
+      fiberG: 32,
+    });
+    expect(macroTargets({ ...macroInput, preset: 'highProtein' })?.targets.proteinG).toBe(216);
+    expect(macroTargets({ ...macroInput, preset: 'lowCarb' })?.targets.carbsG).toBe(114);
+    expect(macroTargets({ ...macroInput, preset: 'keto' })?.targets.carbsG).toBe(25);
+    expect(
+      macroTargets({ ...macroInput, bodyFatPct: 20, leanMassMode: true })?.targets.proteinG,
+    ).toBe(187);
+    expect(macroTargets({ ...macroInput, weightKg: 110 })?.proteinBasisKg).toBeCloseTo(81);
+    const custom = macroTargets({
+      ...macroInput,
+      preset: 'custom',
+      custom: { proteinPct: 10, fatPct: 10, carbsPct: 80 },
+    });
+    expect(custom).toMatchObject({ lowFat: true, targets: { proteinG: 72, fatG: 51 } });
+    expect(macroTargets({ ...macroInput, preset: 'custom' })).toBeNull();
+    expect(macroTargets({ ...macroInput, energyKcal: 10 })).toBeNull();
+    expect(macroTargets({ ...macroInput, heightCm: 0 })).toBeNull();
+    expect(macroTargets({ ...macroInput, bodyFatPct: 102 })).toBeNull();
+    expect(macroTargets({ ...macroInput, energyKcal: NaN })).toBeNull();
+  });
+
+  it('[TG-6] preserves weekly energy and respects floors when moving calories and carbs', () => {
+    const schedule = [true, false, true, false, true, false, false];
+    const shifted = trainingDayShift(2000, schedule, 1500);
+    expect(shifted).toEqual([2467, 1650, 2467, 1650, 2466, 1650, 1650]);
+    expect(trainingDayShift(1500, schedule, 1500)).toEqual(schedule.map(() => 1500));
+    expect(
+      trainingDayShift(
+        2200,
+        schedule.map(() => true),
+        1500,
+      ),
+    ).toEqual(schedule.map(() => 2200));
+    expect(trainingDayShift(2200, [], 1500)).toBeNull();
+    const base = present(macroTargets(macroInput)).targets;
+    const days = present(trainingDayMacros(base, schedule, 1500));
+    expect(days[0]?.carbsG).toBeGreaterThan(base.carbsG);
+    expect(days.reduce((total, d) => total + d.energyKcal, 0)).toBe(base.energyKcal * 7);
+    expect(days.reduce((total, d) => total + d.carbsG, 0)).toBe(base.carbsG * 7);
+    expect(trainingDayMacros({ ...base, carbsG: 0 }, schedule, 1500)).toEqual(
+      schedule.map(() => ({ ...base, carbsG: 0 })),
+    );
+    expect(trainingDayMacros({ ...base, carbsG: -1 }, schedule, 1500)).toBeNull();
+  });
+
+  it('[TG-4] estimates MET and walking energy and only allows static add-back with low PAL', () => {
+    expect(Math.round(present(netMetKcal(1880, 1)))).toBe(196);
+    expect(Math.round(present(movementKcal({ weightKg: 80, heightCm: 178, steps: 10_000 })))).toBe(
+      295,
+    );
+    expect(
+      movementKcal({ weightKg: 80, distanceKm: 7, heightCm: 178, steps: 10_000, running: true }),
+    ).toBe(560);
+    expect(movementKcal({ weightKg: 80 })).toBeNull();
+    expect(netMetKcal(1880, -1)).toBeNull();
+    expect(exerciseBudget('adaptive', 'addBack50', 1.7, 196)).toEqual({ pal: 1.7, addBackKcal: 0 });
+    expect(exerciseBudget('static', 'addBack50', 1.7, 196)).toEqual({ pal: 1.4, addBackKcal: 98 });
+    expect(exerciseBudget('static', 'addBack50', 1.7, NaN)).toBeNull();
+    expect(exerciseBudget('static', 'palIncludesExercise', 1.7, 196)).toEqual({
+      pal: 1.7,
+      addBackKcal: 0,
+    });
+  });
+
+  it('[TG-1] returns population references, life-stage additions and beverage targets', () => {
+    expect(waterTargetMl({ equationSex: 'male', trainingHours: 1 })).toBe(3500);
+    expect(waterTargetMl({ equationSex: 'neither' })).toBe(2600);
+    expect(waterTargetMl({ equationSex: 'female', lifeStage: 'pregnancyT1' })).toBe(2400);
+    expect(waterTargetMl({ equationSex: 'female', lifeStage: 'lactation0to6' })).toBe(3040);
+    expect(waterTargetMl({ equationSex: 'female', overrideMl: null })).toBeNull();
+    expect(waterTargetMl({ equationSex: 'female', overrideMl: 1000 })).toBe(1000);
+    expect(waterTargetMl({ equationSex: 'female', trainingHours: -1 })).toBeNull();
+    expect(formulaTdee(1880, 1.55, 'pregnancyT3')?.estimateKcal).toBe(3366);
+    const senior = present(
+      micronutrientReferences({
+        ageYears: 71,
+        equationSex: 'female',
+        energyKcal: 2000,
+        smoker: true,
+      }),
+    );
+    expect(senior.calciumMg).toEqual({ goal: 1200, upper: 2000 });
+    expect(senior.vitaminCMg.goal).toBe(110);
+    expect(senior.vitaminDMcg.goal).toBe(20);
+    expect(senior.addedSugarsG.upper).toBe(50);
+    expect(
+      micronutrientReferences({ ageYears: 20, equationSex: 'neither' })?.potassiumMg.goal,
+    ).toBeNull();
+    expect(
+      micronutrientReferences({ ageYears: 32, equationSex: 'female', lifeStage: 'pregnancyT2' })
+        ?.potassiumMg.goal,
+    ).toBe(2900);
+    expect(
+      micronutrientReferences({ ageYears: 19, equationSex: 'female', lifeStage: 'lactation0to6' })
+        ?.ironMg.goal,
+    ).toBe(9);
+    expect(micronutrientReferences({ ageYears: 17, equationSex: 'female' })).toBeNull();
+    expect(DGA_2025_ADDED_SUGAR_MAX_PER_MEAL_G).toBe(10);
+  });
+
+  it('[TG-2] flags unusually small days using past logged days and honors manual completion', () => {
+    const history: IntakeDay[] = Array.from({ length: 8 }, (_, i) => ({
+      day: day(i + 1),
+      entryCount: 1,
+      energyKcal: 2000,
+    }));
+    const current = { day: day(9), entryCount: 1, energyKcal: 999 };
+    expect(dayCompleteness(current, history)).toBe('incomplete');
+    expect(dayCompleteness({ ...current, complete: true }, history)).toBe('complete');
+    expect(dayCompleteness({ ...current, complete: false }, [])).toBe('incomplete');
+    expect(dayCompleteness({ ...current, entryCount: 0, complete: true }, history)).toBe(
+      'unlogged',
+    );
+    expect(dayCompleteness({ ...current, energyKcal: 1000 }, history)).toBe('complete');
+    expect(dayCompleteness(current, history.slice(0, 6))).toBe('complete');
+  });
+
+  it('[TG-3] proposes versioned targets, holds established targets and publishes with a cadence and clamp', () => {
+    const previousTdee = { estimateKcal: 2914, sdKcal: 437, source: 'formula' } as const;
+    const input = {
+      ...adaptiveInput,
+      mode: 'adaptive',
+      goal: 'lose',
+      lifeStage: 'none',
+      activityPal: 1.55,
+      staticExercise: 'palIncludesExercise',
+      macros: { preset: 'balanced' },
+      previousTdee,
+    } as const;
+    const result = proposeCheckIn(input);
+    expect(result).toMatchObject({
+      status: 'ok',
+      effectiveFrom: day(21),
+      kind: 'adaptive',
+      tdee: { estimateKcal: 2768.3 },
+      inputs: { ruleVersion: CALC_VERSION },
+    });
+    if (result.status !== 'ok') throw new Error('Expected a proposal');
+    expect(result.inputs.averageIntakeKcal).toBeCloseTo(2251.43);
+    expect(decideCheckIn(result, 'accept')).toMatchObject({
+      targets: result.targets,
+      tdee: result.tdee,
+    });
+    expect(decideCheckIn(result, 'keepCurrent')).toBeNull();
+    const baseline = present(macroTargets(macroInput)).targets;
+    const revised = proposeCheckIn({
+      ...input,
+      previousTargets: baseline,
+      previousTrendWeightKg: 91,
+    });
+    if (revised.status !== 'ok') throw new Error('Expected a proposed revision');
+    expect(revised.inputs.trendChangeKg).toBe(-1);
+    expect(Math.abs(revised.targets.energyKcal - baseline.energyKcal)).toBeLessThanOrEqual(
+      baseline.energyKcal * 0.05,
+    );
+    expect(decideCheckIn(revised, 'keepCurrent')).toMatchObject({
+      targets: baseline,
+      tdee: previousTdee,
+    });
+    expect(proposeCheckIn({ ...input, goalChange: true, goal: 'maintain' })).toMatchObject({
+      kind: 'goalChange',
+    });
+    expect(
+      proposeCheckIn({
+        ...input,
+        intake: [],
+        previousTargets: baseline,
+        previousTdee: { ...previousTdee, source: 'adaptive' },
+      }).status,
+    ).toBe('hold');
+    expect(proposeCheckIn({ ...input, intake: [] }).status).toBe('ok');
+    expect(proposeCheckIn({ ...input, mode: 'off' }).status).toBe('tracking');
+    expect(proposeCheckIn({ ...input, profile: { ...profile, ageYears: 16 } }).status).toBe(
+      'adultTargetsOnly',
+    );
+    expect(proposeCheckIn({ ...input, mode: 'static', activityPal: 0 }).status).toBe('invalid');
+    const manual = { ...baseline, energyKcal: 1400 };
+    expect(proposeCheckIn({ ...input, mode: 'manual', manual }).status).toBe('ackRequired');
+    expect(proposeCheckIn({ ...input, mode: 'manual', manual, belowFloorAck: true })).toMatchObject(
+      { status: 'ok', kind: 'manual', targets: manual },
+    );
+    expect(proposeCheckIn({ ...input, mode: 'manual', manual: null }).status).toBe('invalid');
+    expect(isCheckInDue({ today: day(1), weekday: 4, targetsStartDay: day(1) })).toBe(false);
+    expect(
+      isCheckInDue({ today: day(9), weekday: 4, targetsStartDay: day(1), lastDecisionDay: day(1) }),
+    ).toBe(true);
+    expect(
+      isCheckInDue({ today: day(9), weekday: 4, targetsStartDay: day(1), lastDecisionDay: day(8) }),
+    ).toBe(false);
+    expect(isCheckInDue({ today: day(9), weekday: 7, targetsStartDay: day(1) })).toBe(false);
+    expect(clampWeeklyChange(1200, 1500)).toBe(1300);
+    expect(clampWeeklyChange(2000, NaN)).toBeNull();
+  });
+
+  it('[TG-7] [WB-5] flags maintenance breaks and 14 consecutive complete below-floor averages', () => {
+    expect(maintenanceBreakDue(day(84), start)).toBe(false);
+    expect(maintenanceBreakDue(day(85), start)).toBe(true);
+    expect(maintenanceBreakDue(day(43), start, 6)).toBe(true);
+    expect(maintenanceBreakDue(day(85), null)).toBe(false);
+    expect(maintenanceBreakDue(day(85), start, 5)).toBe(false);
+    const deficit = {
+      effectiveFrom: start,
+      targets: { energyKcal: 2000 },
+      tdee: { estimateKcal: 2400 },
+    };
+    expect(continuousDeficitStart(day(85), [deficit, { ...deficit, effectiveFrom: day(70) }])).toBe(
+      start,
+    );
+    expect(
+      continuousDeficitStart(day(85), [
+        deficit,
+        { ...deficit, effectiveFrom: day(70), targets: { energyKcal: 2400 } },
+      ]),
+    ).toBeNull();
+    const streak = Array.from({ length: 20 }, (_, i) => ({
+      day: day(i + 1),
+      entryCount: 1,
+      energyKcal: 1400,
+    }));
+    expect(lowIntakeCheckIn(day(20), streak, 1500)).toBe(true);
+    expect(lowIntakeCheckIn(day(20), streak.slice(4), 1500)).toBe(false);
+    expect(lowIntakeCheckIn(day(20), streak, 1400)).toBe(false);
+    expect(lowIntakeCheckIn(day(20), streak, NaN)).toBe(false);
+  });
+
+  it('keeps realistic scalar outputs finite and round-trips units', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 30, max: 300, noNaN: true }),
+        fc.double({ min: 120, max: 230, noNaN: true }),
+        (kg, cm) => {
+          expect(lbToKg(kgToLb(kg))).toBeCloseTo(kg, 10);
+          expect(inToCm(cmToIn(cm))).toBeCloseTo(cm, 10);
+          expect(kjToKcal(kcalToKj(kg))).toBeCloseTo(kg, 10);
+          expect(Number.isFinite(bmr({ ...profile, weightKg: kg, heightCm: cm })?.kcal)).toBe(true);
+        },
+      ),
+    );
+  });
+
+  it('[TG-3] catches up a missed first scheduled weekday', () => {
+    expect(
+      isCheckInDue({ today: day(6), weekday: 1, targetsStartDay: start, lastDecisionDay: null }),
+    ).toBe(true);
+  });
+
+  it('[TG-2] [WB-4] suspends gestational and postpartum adaptation and keeps the formula minimum', () => {
+    const profile = { weightKg: 65, heightCm: 165, ageYears: 30, equationSex: 'female' } as const;
+    const input = {
+      today: day(28),
+      mode: 'adaptive',
+      profile,
+      trendWeightKg: 66.8,
+      activityPal: 1.55,
+      staticExercise: 'palIncludesExercise',
+      weighIns: Array.from({ length: 28 }, (_, i) => ({
+        day: day(i + 1),
+        weightKg: 65 + 0.065 * i,
+      })),
+      intake: Array.from({ length: 28 }, (_, i) => ({
+        day: day(i + 1),
+        energyKcal: 2400,
+        entryCount: 4,
+      })),
+      macros: { preset: 'balanced' },
+      goal: 'maintain',
+      lifeStage: 'pregnancyT2',
+    } as const;
+    const previousTdee = { estimateKcal: 2000, sdKcal: 100, source: 'adaptive' } as const;
+    const pregnancy = proposeCheckIn({ ...input, previousTdee });
+    expect(pregnancy).toMatchObject({
+      status: 'ok',
+      adaptiveSuspended: 'lifeStage',
+      targets: { energyKcal: 2466 },
+      tdee: { source: 'formula' },
+    });
+    const lactation = proposeCheckIn({ ...input, lifeStage: 'lactation0to6' });
+    expect(lactation).toMatchObject({
+      status: 'ok',
+      adaptiveSuspended: 'lifeStage',
+      tdee: { source: 'formula' },
+    });
+    if (lactation.status === 'ok')
+      expect(lactation.targets.energyKcal).toBeGreaterThanOrEqual(
+        lactation.inputs.formula.estimateKcal,
+      );
+    expect(
+      adaptiveTdee({ ...adaptiveInput, profile, lifeStage: 'pregnancyT2', previous: previousTdee }),
+    ).toMatchObject({
+      status: 'suspended',
+      source: 'formula',
+      adaptiveSuspended: 'lifeStage',
+    });
+  });
+
+  it('[TG-3] [TG-5] refuses unsafe keep-current decisions and keeps TDEE smoothing on goal changes', () => {
+    const profile = { weightKg: 65, heightCm: 165, ageYears: 30, equationSex: 'female' } as const;
+    const prev = { energyKcal: 1300, proteinG: 120, fatG: 40, carbsG: 113, fiberG: 25 };
+    const input = {
+      today: day(28),
+      mode: 'adaptive',
+      profile,
+      trendWeightKg: 66.8,
+      activityPal: 1.55,
+      staticExercise: 'palIncludesExercise',
+      weighIns: Array.from({ length: 28 }, (_, i) => ({ day: day(i + 1), weightKg: 65 })),
+      intake: Array.from({ length: 28 }, (_, i) => ({
+        day: day(i + 1),
+        energyKcal: 2600,
+        entryCount: 4,
+      })),
+      macros: { preset: 'balanced' },
+      goal: 'maintain',
+      lifeStage: 'none',
+      goalChange: true,
+      previousTdee: { estimateKcal: 2000, sdKcal: 100, source: 'adaptive' },
+      previousTargets: prev,
+    } as const;
+    expect(
+      decideCheckIn(proposeCheckIn({ ...input, lifeStage: 'pregnancyT2' }), 'keepCurrent'),
+    ).toMatchObject({
+      status: 'unsafe',
+      reasons: ['belowMinimum', 'lifeStage'],
+    });
+    expect(
+      decideCheckIn(
+        proposeCheckIn({ ...input, previousTargets: { ...prev, energyKcal: 900 } }),
+        'keepCurrent',
+      ),
+    ).toMatchObject({
+      status: 'unsafe',
+      reasons: ['belowMinimum', 'ackRequired'],
+    });
+    expect(
+      decideCheckIn(
+        proposeCheckIn({ ...input, profile: { ...profile, ageYears: 17 } }),
+        'keepCurrent',
+      ),
+    ).toMatchObject({
+      status: 'unsafe',
+      reasons: ['adultTargetsOnly'],
+    });
+    const proposal = proposeCheckIn(input);
+    expect(proposal).toMatchObject({
+      status: 'ok',
+      kind: 'goalChange',
+      tdee: { estimateKcal: 2100, source: 'adaptive' },
+    });
+    expect(decideCheckIn(proposal, 'keepCurrent')).toMatchObject({
+      status: 'ok',
+      kind: 'adaptive',
+      inputs: { decision: 'keepCurrent' },
+    });
+    expect(proposeCheckIn({ ...input, mode: 'static' })).toMatchObject({
+      status: 'ok',
+      tdee: { estimateKcal: 2100, source: 'formula' },
+    });
+  });
+
+  it('[TG-5] validates manual targets with typed macro warnings and independent hard energy rules', () => {
+    const input = {
+      ...adaptiveInput,
+      mode: 'manual',
+      goal: 'maintain',
+      lifeStage: 'none',
+      activityPal: 1.55,
+      staticExercise: 'palIncludesExercise',
+      macros: { preset: 'balanced' },
+      manual: { energyKcal: 1600, proteinG: 0, fatG: 0, carbsG: 0, fiberG: 0 },
+    } as const;
+    expect(proposeCheckIn(input)).toMatchObject({
+      status: 'ok',
+      warnings: ['macroEnergyMismatch', 'proteinBelowMinimum', 'fatBelowMinimum'],
+    });
+    expect(
+      proposeCheckIn({ ...input, lifeStage: 'lactation7to12', belowFloorAck: true }).status,
+    ).toBe('invalid');
+    expect(
+      proposeCheckIn({
+        ...input,
+        manual: { ...input.manual, proteinG: 500, fatG: 200, carbsG: 500 },
+      }),
+    ).toMatchObject({ status: 'ok', warnings: ['macroEnergyMismatch'] });
+  });
+
+  it('[WB-5] detects a sudden logged drop and tolerates a missing log each week', () => {
+    const intake = Array.from({ length: 60 }, (_, i) => ({
+      day: day(i + 1),
+      energyKcal: i < 28 ? 2000 : 900,
+      entryCount: 3,
+    }));
+    const first =
+      present(intake.findIndex((entry) => lowIntakeCheckIn(entry.day, intake, 1200))) + 1;
+    expect(first).toBeGreaterThanOrEqual(42);
+    expect(first).toBeLessThanOrEqual(48);
+    const gaps = intake
+      .filter((_, i) => i % 7 !== 3)
+      .map((entry) => ({ ...entry, energyKcal: 900 }));
+    expect(lowIntakeCheckIn(day(21), gaps, 1200)).toBe(true);
+    expect(
+      lowIntakeCheckIn(
+        day(21),
+        gaps.map((entry) => ({ ...entry, complete: false })),
+        1200,
+      ),
+    ).toBe(false);
+  });
+
+  it('[NU-6] only considers a zero-energy logged day complete when manually confirmed', () => {
+    const zero = { day: start, energyKcal: 0, entryCount: 1 };
+    expect(dayCompleteness(zero, [])).toBe('incomplete');
+    expect(dayCompleteness({ ...zero, complete: true }, [])).toBe('complete');
+  });
+
+  it('[TG-6] conserves weekly energy and macros after rounding across schedules', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.boolean(), { minLength: 7, maxLength: 7 }),
+        fc.integer({ min: 1500, max: 4000 }),
+        fc.integer({ min: 0, max: 100 }),
+        (schedule, energy, pct) => {
+          const shifted = present(trainingDayShift(energy, schedule, 1500, pct));
+          expect(shifted.reduce((sum, kcal) => sum + kcal, 0)).toBe(energy * 7);
+          const macros = present(macroTargets({ ...macroInput, energyKcal: energy }, 1500)).targets;
+          const days = present(trainingDayMacros(macros, schedule, 1500, pct));
+          expect(days.reduce((sum, item) => sum + item.energyKcal, 0)).toBe(macros.energyKcal * 7);
+          expect(days.reduce((sum, item) => sum + item.carbsG, 0)).toBe(macros.carbsG * 7);
+        },
+      ),
+    );
+  });
+});

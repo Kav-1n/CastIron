@@ -60,8 +60,9 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
 7. **Words and numbers.**
    - Every string follows `docs/design/content.md`. WB-1 applies everywhere: no good or bad foods, no "earn/burn", no
      red over-target alarms, no failure streaks, no weight projections.
-   - **Numbers-light (WB-2):** when `settings.wellbeing.numbersLight` is on, your screens hide energy values and body
-     weight. Habits, protein and training stay.
+   - **Numbers-light (WB-2):** when `settings.wellbeing.numbersLight` is on, your screens hide every energy value
+     and every body-weight value, exactly as the Numbers-light rule in `docs/design/content.md` says (the single
+     source). Habits, macros, micronutrients and training stay; weekly check-ins pause.
    - Format numbers and units only with `lib/format.ts`, in the user's units (kg/lb, kcal/kJ, ml/fl oz).
 8. **Offline.** Everything works offline. The only network calls a feature makes are consented Open Food Facts
    lookups (B5b) and the sync/account API through `sync/` (B8).
