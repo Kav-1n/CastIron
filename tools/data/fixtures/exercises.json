@@ -1,5 +1,5 @@
 {
-  "count": 64,
+  "count": 68,
   "exercises": [
     {
       "aliases": [],
@@ -1191,6 +1191,34 @@
       "unilateral": false
     },
     {
+      "aliases": ["dumbbell iron cross"],
+      "anchor": null,
+      "bodyweightFraction": 0,
+      "defaultIncrement": {
+        "kg": 2.5,
+        "lb": 5
+      },
+      "equipment": "dumbbell",
+      "force": "push",
+      "id": "fx:Iron_Cross",
+      "instructions": [
+        "Stand with feet shoulder-width apart holding dumbbells at shoulder height with arms extended out to your sides in a T position.",
+        "Brace your trunk and squat down to parallel while keeping both arms level with your shoulders and wrists neutral.",
+        "Drive through your midfoot to return to standing while maintaining the lateral shoulder hold, then lower the weights under control at the end of the set."
+      ],
+      "kx": null,
+      "level": "intermediate",
+      "loadType": "dumbbell",
+      "mechanic": "compound",
+      "movementPattern": "verticalPush",
+      "name": "Iron Cross",
+      "primaryMuscles": ["shoulders"],
+      "restClass": "compound",
+      "secondaryMuscles": ["chest", "glutes", "hamstrings", "lower-back", "quadriceps", "traps"],
+      "trackingMode": "weightReps",
+      "unilateral": false
+    },
+    {
       "aliases": ["quad extension", "machine leg extension"],
       "anchor": null,
       "bodyweightFraction": 0,
@@ -1321,6 +1349,34 @@
       "primaryMuscles": ["middle-back"],
       "restClass": "compound",
       "secondaryMuscles": ["biceps", "lats", "shoulders"],
+      "trackingMode": "weightReps",
+      "unilateral": true
+    },
+    {
+      "aliases": ["single arm kettlebell swing", "one arm kb swing"],
+      "anchor": null,
+      "bodyweightFraction": 0,
+      "defaultIncrement": {
+        "kg": 2.5,
+        "lb": 5
+      },
+      "equipment": "kettlebell",
+      "force": "pull",
+      "id": "fx:One-Arm_Kettlebell_Swings",
+      "instructions": [
+        "Set a kettlebell slightly in front of your feet, hinge at the hips with a flat back and hike the bell back between your thighs with one hand.",
+        "Snap your hips and glutes to full extension so the kettlebell floats to chest height while your free arm mirrors the swing for anti-rotation balance.",
+        "Let the bell fall back into the hip hinge without rounding your lower back and repeat rhythmically before switching arms."
+      ],
+      "kx": null,
+      "level": "intermediate",
+      "loadType": "dumbbell",
+      "mechanic": "compound",
+      "movementPattern": "squat",
+      "name": "One-Arm Kettlebell Swing",
+      "primaryMuscles": ["hamstrings"],
+      "restClass": "compound",
+      "secondaryMuscles": ["calves", "glutes", "lower-back", "shoulders"],
       "trackingMode": "weightReps",
       "unilateral": true
     },
@@ -1667,6 +1723,62 @@
       "secondaryMuscles": [],
       "trackingMode": "weightReps",
       "unilateral": false
+    },
+    {
+      "aliases": ["side plank", "isometric side bridge"],
+      "anchor": null,
+      "bodyweightFraction": 0,
+      "defaultIncrement": {
+        "kg": 0,
+        "lb": 0
+      },
+      "equipment": "bodyweight",
+      "force": "static",
+      "id": "fx:Side_Bridge",
+      "instructions": [
+        "Lie on your side with your bottom forearm directly beneath your shoulder and feet stacked or staggered.",
+        "Lift your hips until your body forms a rigid straight line from head to ankles, bracing your obliques and glutes.",
+        "Hold the isometric position without letting your hips sag or rotate, breathing steadily for the target time before switching sides."
+      ],
+      "kx": null,
+      "level": "beginner",
+      "loadType": "none",
+      "mechanic": null,
+      "movementPattern": "core",
+      "name": "Side Bridge",
+      "primaryMuscles": ["abdominals"],
+      "restClass": "highRep",
+      "secondaryMuscles": ["shoulders"],
+      "trackingMode": "time",
+      "unilateral": true
+    },
+    {
+      "aliases": ["lying oblique jackknife"],
+      "anchor": null,
+      "bodyweightFraction": 0,
+      "defaultIncrement": {
+        "kg": 0,
+        "lb": 0
+      },
+      "equipment": "bodyweight",
+      "force": "pull",
+      "id": "fx:Side_Jackknife",
+      "instructions": [
+        "Lie on your side with legs extended, resting your bottom arm out on the floor for stability and placing your top hand behind your head.",
+        "Contract your top obliques to simultaneously raise your torso and top leg toward each other in a controlled lateral crunch.",
+        "Pause briefly at peak contraction, then lower your torso and leg smoothly back to the start before repeating on both sides."
+      ],
+      "kx": null,
+      "level": "beginner",
+      "loadType": "none",
+      "mechanic": "compound",
+      "movementPattern": "core",
+      "name": "Side Jackknife",
+      "primaryMuscles": ["abdominals"],
+      "restClass": "isolation",
+      "secondaryMuscles": [],
+      "trackingMode": "reps",
+      "unilateral": true
     },
     {
       "aliases": ["lateral raise", "side raise", "delt lateral raise"],

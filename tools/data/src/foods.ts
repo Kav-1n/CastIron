@@ -17,12 +17,12 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import {
+  CATEGORY_MAX,
   type CatalogBasisUnit,
   CatalogFood,
   type CatalogFoodSource,
   CatalogFoodsFile,
   NAME_MAX,
-  type Nutrients,
   PORTIONS_MAX,
   PORTION_LABEL_MAX,
 } from '@castiron/core/schema';
@@ -117,7 +117,7 @@ export function formatUsdaPortionLabel(p: RawPortionRow): string | null {
  * Infers `(basis, gramsPerMl)` for a generic USDA food. Returns `('ml', density)` only when the
  * food is a non-powder liquid with a reliable volume-to-gram reference portion in USDA `food_portion`.
  */
-function inferLiquidDensity(
+export function inferLiquidDensity(
   name: string,
   category: string | null,
   portions: readonly RawPortionRow[],
@@ -183,15 +183,6 @@ function inferLiquidDensity(
   }
 
   return { basis: 'g', gramsPerMl: 1 };
-}
-
-function scaleNutrients(nutrients: Nutrients, factor: number): Nutrients {
-  if (factor === 1) return nutrients;
-  const scaled: Record<string, number> = {};
-  for (const [k, v] of Object.entries(nutrients)) {
-    scaled[k] = round3(v * factor);
-  }
-  return scaled;
 }
 
 async function readDatasetFromZip(
@@ -287,8 +278,8 @@ async function readDatasetFromZip(
         : categoryByFoodOrCatId.get(row[3] ?? '');
       const category =
         rawCat && rawCat.length > 0
-          ? rawCat.length > NAME_MAX
-            ? rawCat.slice(0, NAME_MAX).trim()
+          ? rawCat.length > CATEGORY_MAX
+            ? rawCat.slice(0, CATEGORY_MAX).trim()
             : rawCat
           : null;
 
@@ -384,6 +375,7 @@ export async function buildFoods(
     outDir?: string;
     reportsDir?: string;
     cacheDir?: string;
+    sourcesPath?: string;
     aliasesPath?: string;
   } = {},
 ): Promise<WrittenBundle & { count: number; release: string }> {
@@ -407,6 +399,7 @@ export async function buildFoods(
     empty_name: 0,
     missing_energy: 0,
     invalid_nutrient_value: 0,
+    implausible: 0,
     duplicate_normalized_name: 0,
   };
   const droppedPortions = {
@@ -435,6 +428,7 @@ export async function buildFoods(
   for (const spec of datasetSpecs) {
     const { path: zipPath, config } = await ensureCachedSource(spec.sourceId, {
       ...(options.cacheDir !== undefined ? { cacheDir: options.cacheDir } : {}),
+      ...(options.sourcesPath !== undefined ? { sourcesPath: options.sourcesPath } : {}),
     });
     usdaRelease = config.usdaRelease;
 
@@ -450,7 +444,17 @@ export async function buildFoods(
         continue;
       }
 
-      const resolved = resolveUsdaNutrients(raw.rawNutrients);
+      // Sort portions in USDA seq_num order before inferring liquid density so ml scaling
+      // happens once from unrounded raw nutrient values (no double rounding).
+      const sortedPortions = [...raw.rawPortions].sort((a, b) =>
+        a.seqNum !== b.seqNum ? a.seqNum - b.seqNum : a.id - b.id,
+      );
+      const { basis, gramsPerMl } = inferLiquidDensity(raw.name, raw.category, sortedPortions);
+
+      const resolved = resolveUsdaNutrients(raw.rawNutrients, {
+        scaleFactor: basis === 'ml' ? gramsPerMl : 1,
+        basis,
+      });
       if (!resolved.ok) {
         droppedFoods[resolved.reason]++;
         continue;
@@ -466,14 +470,6 @@ export async function buildFoods(
         continue;
       }
       seenNormalizedNames.add(normName);
-
-      // Sort portions in USDA seq_num order
-      const sortedPortions = [...raw.rawPortions].sort((a, b) =>
-        a.seqNum !== b.seqNum ? a.seqNum - b.seqNum : a.id - b.id,
-      );
-
-      const { basis, gramsPerMl } = inferLiquidDensity(raw.name, raw.category, sortedPortions);
-      const nutrients = scaleNutrients(resolved.nutrients, gramsPerMl);
 
       const seenLabels = new Set<string>();
       const portions: { label: string; amount: number }[] = [];
@@ -519,7 +515,8 @@ export async function buildFoods(
           aliases,
           category: raw.category,
           basis,
-          nutrients,
+          ...(basis === 'ml' ? { gPerMl: round3(gramsPerMl) } : {}),
+          nutrients: resolved.nutrients,
           portions,
         }),
       );

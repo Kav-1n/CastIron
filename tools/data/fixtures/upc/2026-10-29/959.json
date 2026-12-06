@@ -1,60 +1,9 @@
 {
   "format": 1,
   "items": {
-    "00000000429597": {
-      "basis": "g",
-      "brand": "Trader Joe's",
-      "discontinued": false,
-      "fdcId": 2185672,
-      "household": "6 Onz",
-      "name": "Blueberry Organic Lowfat Yogurt, Blueberry",
-      "nutrients": {
-        "calciumMg": 147,
-        "carbsG": 14.12,
-        "cholesterolMg": 9,
-        "energyKcal": 82,
-        "fatG": 1.47,
-        "fiberG": 0,
-        "ironMg": 0.21,
-        "potassiumMg": 147,
-        "proteinG": 3.53,
-        "satFatG": 0.88,
-        "sodiumMg": 50,
-        "sugarsG": 11.76,
-        "transFatG": 0,
-        "vitaminCMg": 0
-      },
-      "servingSize": 170,
-      "servingUnit": "g"
-    },
-    "00000004179597": {
-      "basis": "g",
-      "brand": "Joyva",
-      "discontinued": false,
-      "fdcId": 2287558,
-      "household": "2 Onz",
-      "name": "Chocolate Covered Halvah",
-      "nutrients": {
-        "calciumMg": 0,
-        "carbsG": 50.88,
-        "cholesterolMg": 9,
-        "energyKcal": 544,
-        "fatG": 33.33,
-        "fiberG": 5.3,
-        "ironMg": 4.74,
-        "proteinG": 10.53,
-        "satFatG": 7.02,
-        "sodiumMg": 263,
-        "sugarsG": 24.56,
-        "transFatG": 0,
-        "vitaminCMg": 0
-      },
-      "servingSize": 57,
-      "servingUnit": "g"
-    },
     "00000020749590": {
       "basis": "g",
-      "brand": "Not a Branded Item",
+      "brand": "Not A Branded Item",
       "discontinued": false,
       "fdcId": 1024051,
       "household": "1/4 cup",
@@ -136,7 +85,7 @@
       "brand": "Simple Truth",
       "discontinued": false,
       "fdcId": 2030505,
-      "household": "4 Onz",
+      "household": "4 oz",
       "name": "Simple Truth, Natural Ground Turkey",
       "nutrients": {
         "calciumMg": 18,
@@ -399,7 +348,7 @@
       "brand": "Neptune",
       "discontinued": false,
       "fdcId": 1887415,
-      "household": "4 Onz",
+      "household": "4 oz",
       "name": "Bay Scallops",
       "nutrients": {
         "calciumMg": 18,
@@ -452,7 +401,7 @@
       "discontinued": false,
       "fdcId": 2658461,
       "household": "1/2 cup",
-      "name": "Homestyle Russet Potatoes & Onions in a Creamy Mayonnaise Dressing Potato Salad, Homestyle",
+      "name": "Homestyle Russet Potatoes & Onions in A Creamy Mayonnaise Dressing Potato Salad, Homestyle",
       "nutrients": {
         "addedSugarsG": 2.1,
         "calciumMg": 0,
@@ -531,7 +480,7 @@
       "brand": "Winn-Dixie",
       "discontinued": false,
       "fdcId": 2054410,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Cream Cheese, Original, Original",
       "nutrients": {
         "calciumMg": 71,
@@ -628,7 +577,7 @@
       "brand": "Tsd Sales and Distribution",
       "discontinued": false,
       "fdcId": 2058837,
-      "household": "4 Onz",
+      "household": "4 oz",
       "name": "Tsd Sales and Distribution, All Natural Ground Beef",
       "nutrients": {
         "calciumMg": 18,
@@ -704,7 +653,7 @@
       "brand": "Lay's",
       "discontinued": false,
       "fdcId": 1600960,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Potato Chips, Habanero Diable",
       "nutrients": {
         "calciumMg": 0,
@@ -757,7 +706,7 @@
       "brand": "Vita Ice",
       "discontinued": false,
       "fdcId": 2467056,
-      "household": "17 Oza",
+      "household": "17 fl oz",
       "name": "Kiwi Horned Melon Sparkling Water, Kiwi Horned Melon",
       "nutrients": {
         "carbsG": 0,
@@ -776,7 +725,7 @@
       "brand": "Today's Kitchen",
       "discontinued": false,
       "fdcId": 583864,
-      "household": "5.3 Onz",
+      "household": "5.3 oz",
       "name": "Steakhouse Seasoned Tavern Beef Patties",
       "nutrients": {
         "calciumMg": 13,
@@ -905,7 +854,7 @@
       "brand": "Tree of Life",
       "discontinued": false,
       "fdcId": 2042892,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Tree of Life, Whole Raw Cashews",
       "nutrients": {
         "calciumMg": 71,
@@ -1160,7 +1109,7 @@
       "brand": "Hormel",
       "discontinued": false,
       "fdcId": 1897293,
-      "household": "2 Onz",
+      "household": "2 oz",
       "name": "Chopped Ham",
       "nutrients": {
         "addedSugarsG": 5.4,
@@ -1183,7 +1132,7 @@
       "discontinued": false,
       "fdcId": 2288689,
       "household": "1 Container",
-      "name": "Hormel, Kid's Kitchen, Cheezy Mac 'N Franks",
+      "name": "Hormel, Kid's Kitchen, Cheezy Mac 'n Franks",
       "nutrients": {
         "calciumMg": 47,
         "carbsG": 10.33,
@@ -1618,7 +1567,7 @@
       "brand": "Hannaford",
       "discontinued": false,
       "fdcId": 2045360,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Whole Cashews",
       "nutrients": {
         "calciumMg": 0,
@@ -1641,7 +1590,7 @@
     },
     "00041270009591": {
       "basis": "g",
-      "brand": "Iga",
+      "brand": "IGA",
       "discontinued": false,
       "fdcId": 1662982,
       "household": "1 Egg",
@@ -1666,11 +1615,11 @@
     },
     "00041270029599": {
       "basis": "g",
-      "brand": "Iga",
+      "brand": "IGA",
       "discontinued": false,
       "fdcId": 2034249,
       "household": "0.5 cup",
-      "name": "Iga, Unpeeled Apricot Halves in Heavy Syrup",
+      "name": "IGA, Unpeeled Apricot Halves in Heavy Syrup",
       "nutrients": {
         "calciumMg": 0,
         "carbsG": 21.88,
@@ -1982,7 +1931,7 @@
       "brand": "Kool-Aid",
       "discontinued": false,
       "fdcId": 1728021,
-      "household": "0.125 Packet (Makes 8 fl. oz.)",
+      "household": "0.125 Packet (Makes 8 Fl. Oz.)",
       "name": "Tropical Punch Zero Calorie Drink Mix, Tropical Punch",
       "nutrients": {
         "calciumMg": 2000,
@@ -2235,7 +2184,7 @@
       "brand": "Land O'frost",
       "discontinued": false,
       "fdcId": 2397886,
-      "household": "57 Grm",
+      "household": "57 g",
       "name": "Hickory Smoked Ham, Hickory Smoked",
       "nutrients": {
         "calciumMg": 0,
@@ -2383,7 +2332,7 @@
       "brand": "Vegiday",
       "discontinued": false,
       "fdcId": 1918192,
-      "household": "30 Grm",
+      "household": "30 g",
       "name": "Coconut Crunch",
       "nutrients": {
         "calciumMg": 0,
@@ -2458,10 +2407,10 @@
     },
     "00070247509598": {
       "basis": "g",
-      "brand": "Not a Branded Item",
+      "brand": "Not A Branded Item",
       "discontinued": false,
       "fdcId": 579233,
-      "household": "4 Onz",
+      "household": "4 oz",
       "name": "Meat",
       "nutrients": {
         "calciumMg": 18,
@@ -2572,12 +2521,39 @@
       "servingSize": 117,
       "servingUnit": "g"
     },
+    "00072036729590": {
+      "basis": "g",
+      "brand": "Harris Teeter",
+      "discontinued": false,
+      "fdcId": 1945144,
+      "household": "1 Unit",
+      "name": "Cinnamon Applesauce, Cinnamon",
+      "nutrients": {
+        "addedSugarsG": 4.4,
+        "calciumMg": 6,
+        "carbsG": 19.47,
+        "cholesterolMg": 0,
+        "energyKcal": 80,
+        "fatG": 0,
+        "fiberG": 1.8,
+        "ironMg": 0,
+        "potassiumMg": 72,
+        "proteinG": 0,
+        "satFatG": 0,
+        "sodiumMg": 4,
+        "sugarsG": 14.16,
+        "transFatG": 0,
+        "vitaminDMcg": 0
+      },
+      "servingSize": 113,
+      "servingUnit": "g"
+    },
     "00072036899590": {
       "basis": "g",
       "brand": "Harris Teeter",
       "discontinued": false,
       "fdcId": 2453728,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Unsalted Roasted Cashews, Unsalted Roasted",
       "nutrients": {
         "calciumMg": 36,
@@ -2780,7 +2756,7 @@
       "discontinued": false,
       "fdcId": 2080561,
       "household": "1 Piece",
-      "name": "Mozzarella Sticks in a Crispy Breading, Mozzarella",
+      "name": "Mozzarella Sticks in A Crispy Breading, Mozzarella",
       "nutrients": {
         "calciumMg": 405,
         "carbsG": 24.32,
@@ -2855,7 +2831,7 @@
       "brand": "Wegmans",
       "discontinued": false,
       "fdcId": 1912820,
-      "household": "4 Onz",
+      "household": "4 oz",
       "name": "Wild Caught Albacore Tuna",
       "nutrients": {
         "calciumMg": 35,
@@ -2880,7 +2856,7 @@
       "brand": "Wegmans",
       "discontinued": false,
       "fdcId": 1875473,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Wegmans, Dark Chocolate Jumbo Pretzel with Peppermint",
       "nutrients": {
         "calciumMg": 0,
@@ -2898,6 +2874,50 @@
         "vitaminCMg": 0
       },
       "servingSize": 28,
+      "servingUnit": "g"
+    },
+    "00077890509593": {
+      "basis": "ml",
+      "brand": "Wegmans",
+      "discontinued": false,
+      "fdcId": 2460096,
+      "household": "1 can",
+      "name": "Mocha Flavored Latte Coffee Beverage, Mocha",
+      "nutrients": {
+        "addedSugarsG": 3,
+        "calciumMg": 75,
+        "carbsG": 5.64,
+        "cholesterolMg": 4,
+        "energyKcal": 38,
+        "fatG": 0.94,
+        "fiberG": 0,
+        "ironMg": 0.23,
+        "potassiumMg": 105,
+        "proteinG": 1.5,
+        "satFatG": 0.56,
+        "sodiumMg": 6,
+        "sugarsG": 5.26,
+        "transFatG": 0,
+        "vitaminDMcg": 1.1
+      },
+      "servingSize": 266,
+      "servingUnit": "ml"
+    },
+    "00077890519592": {
+      "basis": "g",
+      "brand": "Wegmans",
+      "discontinued": false,
+      "fdcId": 2419300,
+      "household": "1 tsp",
+      "name": "Dill Stir-In Paste",
+      "nutrients": {
+        "carbsG": 0,
+        "energyKcal": 300,
+        "fatG": 20,
+        "proteinG": 0,
+        "sodiumMg": 1100
+      },
+      "servingSize": 5,
       "servingUnit": "g"
     },
     "00078354719596": {
@@ -2951,8 +2971,8 @@
       "brand": "Great Value",
       "discontinued": false,
       "fdcId": 2339349,
-      "household": "8 Oza",
-      "name": "100% Prune Juice a Water Extract of Dried Prunes, Prune",
+      "household": "8 fl oz",
+      "name": "100% Prune Juice A Water Extract of Dried Prunes, Prune",
       "nutrients": {
         "calciumMg": 8,
         "carbsG": 17.92,
@@ -3074,7 +3094,7 @@
       "brand": "Wal-Mart Stores, Inc.",
       "discontinued": false,
       "fdcId": 1956763,
-      "household": "4 Onz",
+      "household": "4 oz",
       "name": "Ground Beef",
       "nutrients": {
         "calciumMg": 18,
@@ -3167,7 +3187,7 @@
       "brand": "O Organics",
       "discontinued": false,
       "fdcId": 2413709,
-      "household": "3 Onz",
+      "household": "3 oz",
       "name": "Carrot Chips",
       "nutrients": {
         "calciumMg": 24,
@@ -3193,7 +3213,7 @@
       "brand": "Rosenberger's",
       "discontinued": false,
       "fdcId": 2423162,
-      "household": "12 Oza",
+      "household": "12 fl oz",
       "name": "Diet Green Iced Tea, Diet Green",
       "nutrients": {
         "calciumMg": 0,
@@ -3240,7 +3260,7 @@
       "discontinued": false,
       "fdcId": 2661244,
       "household": "1 Pouch",
-      "name": "Simply Trail Mix with Peanuts, Raisins, M&m'S Milk Chocolate Candies, Almonds & Sweetened Cherries, Simply Trail",
+      "name": "Simply Trail Mix with Peanuts, Raisins, M&M's Milk Chocolate Candies, Almonds & Sweetened Cherries, Simply Trail",
       "nutrients": {
         "addedSugarsG": 14.3,
         "calciumMg": 107,
@@ -3348,7 +3368,7 @@
       "discontinued": false,
       "fdcId": 2678346,
       "household": "1/3 pizza",
-      "name": "Chicken Carbonara Ultra-Thin Crust Pizza with a Blend of Five Cheeses with Seasoned White-Meat Chicken, Uncured Bacon & Creamy Sauce, Chicken Carbonara",
+      "name": "Chicken Carbonara Ultra-Thin Crust Pizza with A Blend of Five Cheeses with Seasoned White-Meat Chicken, Uncured Bacon & Creamy Sauce, Chicken Carbonara",
       "nutrients": {
         "addedSugarsG": 0.7,
         "calciumMg": 273,
@@ -3573,7 +3593,7 @@
       "brand": "Sunny Select",
       "discontinued": false,
       "fdcId": 2194879,
-      "household": "8 Oza",
+      "household": "8 fl oz",
       "name": "Mango Flavored Tea, Mango",
       "nutrients": {
         "addedSugarsG": 8.8,
@@ -3635,7 +3655,7 @@
       "brand": "365 Whole Foods Market",
       "discontinued": false,
       "fdcId": 2422827,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Chickpea Chips, Chickpea",
       "nutrients": {
         "calciumMg": 0,
@@ -3655,25 +3675,6 @@
       },
       "servingSize": 28,
       "servingUnit": "g"
-    },
-    "00492311009597": {
-      "basis": "ml",
-      "brand": "Market Pantry",
-      "discontinued": false,
-      "fdcId": 2660215,
-      "household": "1 Squeeze",
-      "name": "Extra Sweet & Creamy Coffee Creamer, Extra Sweet & Creamy",
-      "nutrients": {
-        "carbsG": 60,
-        "energyKcal": 500,
-        "fatG": 30,
-        "proteinG": 0,
-        "satFatG": 10,
-        "sodiumMg": 0,
-        "sugarsG": 40
-      },
-      "servingSize": 5,
-      "servingUnit": "ml"
     },
     "00602652269592": {
       "basis": "g",
@@ -3707,7 +3708,7 @@
       "brand": "Arizona",
       "discontinued": false,
       "fdcId": 1994379,
-      "household": "12 Oza",
+      "household": "12 fl oz",
       "name": "Green Tea with Ginseng and Honey, Ginseng and Honey",
       "nutrients": {
         "addedSugarsG": 7,
@@ -3821,7 +3822,7 @@
       "brand": "Montauk",
       "discontinued": false,
       "fdcId": 1954461,
-      "household": "16 Oza",
+      "household": "16 fl oz",
       "name": "Orange Clementine Green Tea, Orange Clementine",
       "nutrients": {
         "carbsG": 3.17,
@@ -4000,7 +4001,7 @@
       "brand": "Bandi Foods",
       "discontinued": false,
       "fdcId": 2139069,
-      "household": "2 Onz",
+      "household": "2 oz",
       "name": "Cod Liver",
       "nutrients": {
         "calciumMg": 0,
@@ -4149,6 +4150,27 @@
       "servingSize": 30,
       "servingUnit": "g"
     },
+    "00717544109594": {
+      "basis": "g",
+      "brand": "Sunny Select",
+      "discontinued": false,
+      "fdcId": 2080696,
+      "household": "1 Tbsp",
+      "name": "Orange Marmalade",
+      "nutrients": {
+        "carbsG": 65,
+        "cholesterolMg": 0,
+        "energyKcal": 250,
+        "fatG": 0,
+        "proteinG": 0,
+        "satFatG": 0,
+        "sodiumMg": 0,
+        "sugarsG": 45,
+        "transFatG": 0
+      },
+      "servingSize": 20,
+      "servingUnit": "g"
+    },
     "00719283629593": {
       "basis": "g",
       "brand": "Meijer",
@@ -4231,7 +4253,7 @@
       "brand": "Odyssey",
       "discontinued": false,
       "fdcId": 2068054,
-      "household": "3.5 Onz",
+      "household": "3.5 oz",
       "name": "Wild Alaska Battered Fish Fillets",
       "nutrients": {
         "calciumMg": 20,
@@ -4323,7 +4345,7 @@
       "brand": "Star Snacks",
       "discontinued": false,
       "fdcId": 2046340,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Roasted & Salted Mixed Nuts, Roasted & Salted",
       "nutrients": {
         "addedSugarsG": 0,
@@ -4426,7 +4448,7 @@
       "brand": "Evolution Fresh",
       "discontinued": false,
       "fdcId": 2468532,
-      "household": "8 Oza",
+      "household": "8 fl oz",
       "name": "Organic Orange Juice, Orange",
       "nutrients": {
         "calciumMg": 10,
@@ -4530,7 +4552,7 @@
       "brand": "Eas",
       "discontinued": false,
       "fdcId": 2488888,
-      "household": "11 Oza",
+      "household": "11 fl oz",
       "name": "French Vanilla Advantedge Carb Control Shakes, French Vanilla",
       "nutrients": {
         "calciumMg": 30,
@@ -4574,12 +4596,37 @@
       "servingSize": 45,
       "servingUnit": "g"
     },
+    "00809462099597": {
+      "basis": "g",
+      "brand": "Wow Bao",
+      "discontinued": false,
+      "fdcId": 1913846,
+      "household": "1 Piece",
+      "name": "Mongolian Beef Hot Asian Buns",
+      "nutrients": {
+        "calciumMg": 56,
+        "carbsG": 33.8,
+        "cholesterolMg": 14,
+        "energyKcal": 239,
+        "fatG": 6.34,
+        "fiberG": 1.4,
+        "ironMg": 2.54,
+        "proteinG": 11.27,
+        "satFatG": 2.11,
+        "sodiumMg": 451,
+        "sugarsG": 9.86,
+        "transFatG": 0,
+        "vitaminCMg": 0
+      },
+      "servingSize": 71,
+      "servingUnit": "g"
+    },
     "00814633019595": {
       "basis": "g",
       "brand": "Nuestra Cocina",
       "discontinued": false,
       "fdcId": 2468678,
-      "household": "8 Onz",
+      "household": "8 oz",
       "name": "Plain Yogurt, Plain",
       "nutrients": {
         "addedSugarsG": 9.3,
@@ -4677,7 +4724,7 @@
       "brand": "La Bonne Vie",
       "discontinued": false,
       "fdcId": 2148943,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Creme Fraiche",
       "nutrients": {
         "calciumMg": 0,
@@ -4727,7 +4774,7 @@
       "brand": "Stewart",
       "discontinued": false,
       "fdcId": 2095225,
-      "household": "14 Grm",
+      "household": "14 g",
       "name": "Old Fashioned Soft Peppermint Sticks",
       "nutrients": {
         "carbsG": 100,
@@ -5073,7 +5120,7 @@
       "brand": "House of Dorchester",
       "discontinued": false,
       "fdcId": 2095475,
-      "household": "0.46 Onz",
+      "household": "0.46 oz",
       "name": "Caramel Filled Milk and Dark Chocolate Shells",
       "nutrients": {
         "calciumMg": 154,

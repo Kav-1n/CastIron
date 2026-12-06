@@ -354,11 +354,16 @@ function splitPipeList(raw: string): string[] {
     .filter((s) => s.length > 0);
 }
 
-function cleanInstructions(lines: readonly string[], exerciseName: string): string[] {
+function cleanInstructions(
+  lines: readonly string[],
+  fullId: string,
+  exerciseName: string,
+): string[] {
   const cleaned = lines.map((l) => l.trim()).filter((l) => l.length > 0);
-  return cleaned.length > 0
-    ? cleaned
-    : [`Perform ${exerciseName} through a controlled range of motion with braced posture.`];
+  if (cleaned.length === 0) {
+    throw new Error(`Exercise "${fullId}" ("${exerciseName}") has no instructions`);
+  }
+  return cleaned;
 }
 
 export interface ExercisesBuildResult {
@@ -486,7 +491,7 @@ export async function transformExercisesCatalog(
     const instructions =
       ov?.instructions && ov.instructions.trim() !== ''
         ? splitPipeList(ov.instructions)
-        : cleanInstructions(raw.instructions, name);
+        : cleanInstructions(raw.instructions, fullId, name);
 
     exercises.push(
       CatalogExercise.parse({
@@ -538,10 +543,17 @@ export async function transformExercisesCatalog(
       .map(mapMuscle)
       .filter((m) => !primarySet.has(m));
 
+    const additionName = (row.name ?? '').trim();
+    const additionInstructions = cleanInstructions(
+      splitPipeList(row.instructions ?? ''),
+      fullId,
+      additionName,
+    );
+
     exercises.push(
       CatalogExercise.parse({
         id: fullId,
-        name: (row.name ?? '').trim(),
+        name: additionName,
         aliases: splitPipeList(row.aliases ?? ''),
         equipment: Equipment.parse((row.equipment ?? '').trim()),
         loadType: LoadType.parse((row.loadType ?? '').trim()),
@@ -558,7 +570,7 @@ export async function transformExercisesCatalog(
           lb: round3(Number((row.defaultIncrementLb ?? '0').trim())),
         },
         bodyweightFraction: round3(Number((row.bodyweightFraction ?? '0').trim())),
-        instructions: splitPipeList(row.instructions ?? ''),
+        instructions: additionInstructions,
         level: ExerciseLevel.parse((row.level ?? '').trim()),
         mechanic:
           row.mechanic && row.mechanic.trim() !== ''

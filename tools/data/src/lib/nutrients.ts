@@ -1,6 +1,6 @@
 /**
- * USDA FoodData Central nutrient ID mapping and energy fallback chain
- * (ARCHITECTURE §11.2–11.3, ADR-0006 §1).
+ * USDA FoodData Central nutrient ID mapping, energy fallback chain and physical-plausibility
+ * bounds (ARCHITECTURE §11.2–11.3 as amended in B2 fix round 1; ADR-0006 §1).
  *
  * Verified against `nutrient.csv` in USDA FDC `2026-10-29` (Foundation / Branded),
  * `2018-04` (SR Legacy) and `2024-10-31` (Survey / FNDDS).
@@ -9,10 +9,10 @@
  * In `FoodData_Central_survey_food_csv_2024-10-31.zip`, `food_nutrient.csv` puts `nutrient_nbr`
  * (e.g. `208`, `203`, `204`, `205`, `269`, `301`) in the `nutrient_id` column instead of
  * `nutrient.id` (`1008`, `1003`, `1004`, `1005`, `2000`, `1087`). In `nutrient.csv`, the 477
- * `id` values and 466 `nutrient_nbr` values have zero overlap, so `normalizeUsdaNutrientId`
+ * `id` values and 465–466 `nutrient_nbr` values have zero overlap, so `normalizeUsdaNutrientId`
  * resolves both unambiguously to the canonical `nutrient.id`.
  */
-import type { NutrientKey, Nutrients } from '@castiron/core/schema';
+import type { CatalogBasisUnit, NutrientKey, Nutrients } from '@castiron/core/schema';
 import { KJ_PER_KCAL } from '@castiron/core/units';
 import { round3 } from './deterministic.ts';
 
@@ -104,7 +104,7 @@ export function normalizeUsdaNutrientId(rawId: string): CanonicalUsdaNutrientId 
 
 export type EnergySource = '1008' | '2047' | '2048' | '1062_kj' | '4p_4c_9f';
 
-export type NutrientDropReason = 'invalid_nutrient_value' | 'missing_energy';
+export type NutrientDropReason = 'invalid_nutrient_value' | 'missing_energy' | 'implausible';
 
 export type ResolvedNutrientsResult =
   | { readonly ok: true; readonly nutrients: Nutrients; readonly energySource: EnergySource }
@@ -112,17 +112,80 @@ export type ResolvedNutrientsResult =
 
 const IU_PER_MCG_VITAMIN_D = 40;
 
+/** Physical upper bounds per 100 g (multiplied by 1.5 when `basis === 'ml'`). */
+export const PLAUSIBILITY_PER_100G = {
+  energyKcal: 902,
+  singleGramNutrient: 100,
+  macroSumG: 105,
+  sodiumMg: 40_000,
+  mlMultiplier: 1.5,
+} as const;
+
+/**
+ * Returns `true` when `nutrients` (per 100 `basis` units) stay within physical ceilings:
+ * - energy ≤ 902 kcal;
+ * - each of protein, carbs, fat, sugars and fiber ≤ 100 g;
+ * - protein + carbs + fat ≤ 105 g;
+ * - sodium ≤ 40,000 mg;
+ * with every bound multiplied by 1.5 when `basis === 'ml'` (for dense liquids such as honey/syrups).
+ */
+export function isPhysicallyPlausible(
+  nutrients: Nutrients,
+  basis: CatalogBasisUnit = 'g',
+): boolean {
+  const mult = basis === 'ml' ? PLAUSIBILITY_PER_100G.mlMultiplier : 1;
+  const maxEnergy = PLAUSIBILITY_PER_100G.energyKcal * mult;
+  const maxSingleG = PLAUSIBILITY_PER_100G.singleGramNutrient * mult;
+  const maxSumG = PLAUSIBILITY_PER_100G.macroSumG * mult;
+  const maxSodiumMg = PLAUSIBILITY_PER_100G.sodiumMg * mult;
+
+  if ((nutrients.energyKcal ?? 0) > maxEnergy) return false;
+
+  const p = nutrients.proteinG ?? 0;
+  const c = nutrients.carbsG ?? 0;
+  const f = nutrients.fatG ?? 0;
+  const sugars = nutrients.sugarsG ?? 0;
+  const fiber = nutrients.fiberG ?? 0;
+
+  if (
+    p > maxSingleG ||
+    c > maxSingleG ||
+    f > maxSingleG ||
+    sugars > maxSingleG ||
+    fiber > maxSingleG
+  ) {
+    return false;
+  }
+  if (round3(p + c + f) > maxSumG) {
+    return false;
+  }
+  if ((nutrients.sodiumMg ?? 0) > maxSodiumMg) {
+    return false;
+  }
+  return true;
+}
+
+export interface ResolveNutrientsOptions {
+  /** Multiplier applied before the single 3-decimal rounding step (e.g. `gramsPerMl` on `ml`-basis generic foods). */
+  readonly scaleFactor?: number;
+  /** Basis unit for physical-plausibility ceiling checks (`'g'` default, `'ml'` scales bounds by 1.5). */
+  readonly basis?: CatalogBasisUnit;
+}
+
 /**
  * Resolves a map of canonical USDA nutrient IDs → raw numeric amounts into Castiron's
- * `Nutrients` object (rounded to 3 decimals) with the ARCHITECTURE §11.2 fallback rules:
+ * `Nutrients` object (scaled once by `scaleFactor` if provided and rounded once to 3 decimals):
  *
  * - Rejects records containing any non-finite or negative mapped nutrient (`invalid_nutrient_value`).
- * - Energy fallback chain: `1008` → `2047` → `2048` → `1062 ÷ 4.184` → `4P + 4C + 9F` (when at
- *   least one of protein, carbs or fat is present). If none is available, returns `missing_energy`.
+ * - Energy fallback chain: `1008` → `2047` → `2048` → `1062 ÷ 4.184` → `4P + 4C + 9F` **only**
+ *   when protein (`1003`), carbs (`1005`/`1050`) and fat (`1004`/`1085`) are **all** present.
+ *   Otherwise returns `missing_energy`.
+ * - Enforces `isPhysicallyPlausible` (`implausible`).
  * - Missing nutrients remain absent (never synthesized as `0`).
  */
 export function resolveUsdaNutrients(
   rawById: ReadonlyMap<CanonicalUsdaNutrientId, number>,
+  options: ResolveNutrientsOptions = {},
 ): ResolvedNutrientsResult {
   for (const val of rawById.values()) {
     if (!Number.isFinite(val) || val < 0) {
@@ -130,6 +193,8 @@ export function resolveUsdaNutrients(
     }
   }
 
+  const scale = options.scaleFactor ?? 1;
+  const basis = options.basis ?? 'g';
   const get = (id: CanonicalUsdaNutrientId): number | undefined => rawById.get(id);
 
   const protein = get('1003');
@@ -171,8 +236,8 @@ export function resolveUsdaNutrients(
   } else if (e1062 !== undefined) {
     energyKcal = e1062 / KJ_PER_KCAL;
     energySource = '1062_kj';
-  } else if (protein !== undefined || carbs !== undefined || fat !== undefined) {
-    energyKcal = 4 * (protein ?? 0) + 4 * (carbs ?? 0) + 9 * (fat ?? 0);
+  } else if (protein !== undefined && carbs !== undefined && fat !== undefined) {
+    energyKcal = 4 * protein + 4 * carbs + 9 * fat;
     energySource = '4p_4c_9f';
   }
 
@@ -181,12 +246,12 @@ export function resolveUsdaNutrients(
   }
 
   const out: Nutrients = {
-    energyKcal: round3(energyKcal),
+    energyKcal: round3(energyKcal * scale),
   };
 
   const setIfDefined = (key: NutrientKey, val: number | undefined): void => {
     if (val !== undefined) {
-      out[key] = round3(val);
+      out[key] = round3(val * scale);
     }
   };
 
@@ -206,6 +271,10 @@ export function resolveUsdaNutrients(
   setIfDefined('vitaminDMcg', vitDMcg);
   setIfDefined('vitaminCMg', vitC);
   setIfDefined('alcoholG', alcohol);
+
+  if (!isPhysicallyPlausible(out, basis)) {
+    return { ok: false, reason: 'implausible' };
+  }
 
   return {
     ok: true,

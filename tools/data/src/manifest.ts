@@ -4,21 +4,24 @@
  * `CatalogBlocklistFile`, `UpcShardFile`), verifies filename `<hash12>` prefixes against SHA-256,
  * and writes `manifest.json` (ARCHITECTURE §3.2, §11.1, §11.5).
  */
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { UPC_SHARD_COUNT } from '@castiron/core/nutrition';
 import {
   CatalogBlocklistFile,
   CatalogExercisesFile,
   CatalogFoodsFile,
   CatalogManifest,
   CatalogWordsFile,
+  type ManifestSource,
   UpcShardFile,
 } from '@castiron/core/schema';
 import {
   canonicalPrettyJson,
   sha256Hex,
   shortHash12,
+  writeFileAtomic,
   writeReportFile,
 } from './lib/deterministic.ts';
 import { PUBLIC_DATA_DIR, REPORTS_DIR } from './lib/paths.ts';
@@ -56,10 +59,11 @@ async function readAndVerifyBundle<T>(
 }
 
 export async function buildManifest(
-  options: { outDir?: string; reportsDir?: string | null } = {},
+  options: { outDir?: string; reportsDir?: string | null; source?: ManifestSource } = {},
 ): Promise<CatalogManifest> {
   const outDir = options.outDir ?? PUBLIC_DATA_DIR;
   const reportsDir = options.reportsDir === undefined ? REPORTS_DIR : options.reportsDir;
+  const source: ManifestSource = options.source ?? 'full';
 
   const [foodsRes, exercisesRes, wordsRes, blocklistRes] = await Promise.all([
     readAndVerifyBundle(outDir, 'foods-generic', (x) => CatalogFoodsFile.parse(x)),
@@ -81,19 +85,18 @@ export async function buildManifest(
   const release = releaseDirs[0] ?? '';
   const releaseDir = path.join(upcBaseDir, release);
   const shardFiles = (await readdir(releaseDir)).filter((f) => /^\d{3}\.json$/.test(f)).sort();
-  if (shardFiles.length === 0) {
-    throw new Error(`No UPC shard files (<ddd>.json) found in ${releaseDir}`);
+  if (shardFiles.length !== UPC_SHARD_COUNT) {
+    throw new Error(
+      `Expected exactly ${UPC_SHARD_COUNT} UPC shard files (<ddd>.json) in ${releaseDir}, found ${shardFiles.length}`,
+    );
   }
 
-  // Validate first and last shard (full build already validated all 1,000; fixture build has 3)
-  const shardsToCheck =
-    shardFiles.length <= 10
-      ? shardFiles
-      : [
-          shardFiles[0] ?? '',
-          shardFiles[Math.floor(shardFiles.length / 2)] ?? '',
-          shardFiles[shardFiles.length - 1] ?? '',
-        ];
+  // Spot-validate boundary and midpoint shards (builders already validated all 1,000 shards)
+  const shardsToCheck = [
+    shardFiles[0] ?? '',
+    shardFiles[Math.floor(shardFiles.length / 2)] ?? '',
+    shardFiles[shardFiles.length - 1] ?? '',
+  ];
   for (const sf of shardsToCheck) {
     if (sf === '') continue;
     const rawShard = JSON.parse(await readFile(path.join(releaseDir, sf), 'utf8')) as unknown;
@@ -107,6 +110,7 @@ export async function buildManifest(
 
   const manifest = CatalogManifest.parse({
     format: 1,
+    source,
     foods: {
       url: `/data/${foodsRes.filename}`,
       sha256: foodsRes.sha256,
@@ -129,13 +133,13 @@ export async function buildManifest(
     },
     upc: {
       release,
-      shardCount: shardFiles.length,
+      shardCount: UPC_SHARD_COUNT,
       baseUrl: `/data/upc/${release}/`,
     },
   });
 
   const manifestJson = canonicalPrettyJson(manifest);
-  await writeFile(path.join(outDir, 'manifest.json'), manifestJson, 'utf8');
+  await writeFileAtomic(path.join(outDir, 'manifest.json'), manifestJson);
 
   if (reportsDir !== null) {
     await writeReportFile(reportsDir, 'manifest', {

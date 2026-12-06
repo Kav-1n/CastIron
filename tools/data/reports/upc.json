@@ -1,48 +1,68 @@
 {
   "dropped": {
-    "duplicate_gtin_older": 1530896,
+    "duplicate_gtin_older": 1556857,
     "empty_name": 0,
+    "implausible": 3793,
     "invalid_fdc_id": 0,
-    "invalid_gtin": 47077,
+    "invalid_gtin": 1976,
     "invalid_nutrient_value": 0,
-    "missing_energy": 2819
+    "missing_energy": 4291,
+    "restricted_circulation": 2314
   },
   "energyFallbacks": {
-    "1008": 425933,
+    "1008": 427348,
     "2047": 0,
     "2048": 0,
     "1062_kj": 4,
-    "4p_4c_9f": 3483
+    "4p_4c_9f": 2033
+  },
+  "gtinNormalization": {
+    "ean_8": 1108,
+    "inputRows": {
+      "ean_8": 1776,
+      "recovered_gtin_11": 44894,
+      "upc_e_preferred": 7496
+    },
+    "recovered_gtin_11": 6734,
+    "recovered_gtin_11_shadowed": 11596,
+    "upc_e_preferred": 1552
+  },
+  "householdUnitMappings": {
+    "GR": 1188,
+    "GRM": 34269,
+    "MLT": 2085,
+    "ONZ": 243795,
+    "OZA": 88201
   },
   "inputCount": 2010212,
-  "outputItemCount": 429420,
+  "outputItemCount": 429385,
   "release": "2026-10-29",
   "script": "upc",
   "shardCount": 1000,
   "shardDistribution": {
     "brotliBytes": {
-      "max": 131934,
-      "median": 22746,
-      "min": 13844,
-      "p95": 47983
+      "max": 130500,
+      "median": 22665,
+      "min": 13916,
+      "p95": 47952
     },
     "gzipBytes": {
-      "max": 180733,
-      "median": 28408,
-      "min": 17054,
-      "p95": 62109
+      "max": 178740,
+      "median": 28346,
+      "min": 17169,
+      "p95": 62037
     },
     "itemCount": {
-      "max": 2527,
+      "max": 2501,
       "median": 361,
-      "min": 206,
-      "p95": 830
+      "min": 208,
+      "p95": 827
     },
     "rawBytes": {
-      "max": 984678,
-      "median": 144750,
-      "min": 83812,
-      "p95": 329730
+      "max": 975070,
+      "median": 145075,
+      "min": 84472,
+      "p95": 328117
     }
   },
   "source": {
@@ -50,9 +70,9 @@
     "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_branded_food_csv_2026-10-29.zip"
   },
   "totals": {
-    "brotliBytes": 26359442,
-    "gzipBytes": 33318909,
-    "rawBytes": 171886602
+    "brotliBytes": 26313253,
+    "gzipBytes": 33272162,
+    "rawBytes": 172061434
   },
-  "uniqueGtinsAfterDedupe": 432239
+  "uniqueGtinsAfterDedupe": 437469
 }

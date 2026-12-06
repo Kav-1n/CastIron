@@ -97,7 +97,7 @@
       "brand": "Private Selection",
       "discontinued": false,
       "fdcId": 1980743,
-      "household": "7 Onz",
+      "household": "7 oz",
       "name": "Culinary Cuts Prime Beef Filet Mignon Tenderloin Steak, Culinary Cuts Prime Beef",
       "nutrients": {
         "calciumMg": 10,
@@ -122,7 +122,7 @@
       "brand": "Kroger",
       "discontinued": false,
       "fdcId": 2159422,
-      "household": "8 Oza",
+      "household": "8 fl oz",
       "name": "Cranberry Juice Cocktail from Concentrate, Cranberry",
       "nutrients": {
         "addedSugarsG": 13.3,
@@ -278,7 +278,7 @@
       "brand": "Roundy's",
       "discontinued": false,
       "fdcId": 1900777,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Kale Chips, Bombay Ranch",
       "nutrients": {
         "calciumMg": 214,
@@ -357,7 +357,7 @@
       "brand": "Sartori",
       "discontinued": false,
       "fdcId": 2088954,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Sartori, Extra-Aged Fontina Cheese",
       "nutrients": {
         "calciumMg": 786,
@@ -382,7 +382,7 @@
       "brand": "Sartori",
       "discontinued": false,
       "fdcId": 2053904,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Sartori, Peppermint Bellavitano Limited Edition Cheese",
       "nutrients": {
         "calciumMg": 643,
@@ -660,13 +660,39 @@
       "servingSize": 50,
       "servingUnit": "g"
     },
+    "00018894959670": {
+      "basis": "g",
+      "brand": "Big Y",
+      "discontinued": false,
+      "fdcId": 2391447,
+      "household": "4 oz",
+      "name": "Thai Chicken & Caramelized Shallot Salad, Thai Chicken & Caramelized Shallot",
+      "nutrients": {
+        "calciumMg": 18,
+        "carbsG": 11.5,
+        "cholesterolMg": 53,
+        "energyKcal": 177,
+        "fatG": 5.31,
+        "fiberG": 1.8,
+        "ironMg": 1.27,
+        "potassiumMg": 310,
+        "proteinG": 21.24,
+        "satFatG": 0.88,
+        "sodiumMg": 637,
+        "sugarsG": 5.31,
+        "transFatG": 0,
+        "vitaminDMcg": 0
+      },
+      "servingSize": 113,
+      "servingUnit": "g"
+    },
     "00019600059677": {
       "basis": "g",
       "brand": "Aunt Jemima",
       "discontinued": false,
       "fdcId": 2126066,
       "household": "1 Sandwich",
-      "name": "Sausage, Egg & Cheese on a Croissant Sandwiches, Sausage, Egg & Cheese",
+      "name": "Sausage, Egg & Cheese on A Croissant Sandwiches, Sausage, Egg & Cheese",
       "nutrients": {
         "calciumMg": 52,
         "carbsG": 19.83,
@@ -760,7 +786,7 @@
       "brand": "Signature Select",
       "discontinued": false,
       "fdcId": 2425800,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Classic Potato Chips, Classic",
       "nutrients": {
         "calciumMg": 0,
@@ -863,7 +889,7 @@
       "brand": "Tastykake",
       "discontinued": false,
       "fdcId": 2412004,
-      "household": "4.5 Onz",
+      "household": "4.5 oz",
       "name": "Glazed Lemon Flavored Pie, Glazed Lemon",
       "nutrients": {
         "addedSugarsG": 22.7,
@@ -915,7 +941,7 @@
       "brand": "Armour",
       "discontinued": false,
       "fdcId": 2171368,
-      "household": "20 Onz",
+      "household": "20 oz",
       "name": "Smoked 96% Fat Free Deli Style Thin Sliced Turkey Breast, Smoked",
       "nutrients": {
         "addedSugarsG": 1.8,
@@ -1049,7 +1075,7 @@
       "brand": "Ca Grown",
       "discontinued": false,
       "fdcId": 554453,
-      "household": "4 Onz",
+      "household": "4 oz",
       "name": "Ground Beef",
       "nutrients": {
         "carbsG": 0,
@@ -1069,7 +1095,7 @@
       "brand": "Nature's Basket",
       "discontinued": false,
       "fdcId": 2407185,
-      "household": "2 Onz",
+      "household": "2 oz",
       "name": "Organic Whole Wheat Macaroni Product, Rotini, Whole Wheat",
       "nutrients": {
         "calciumMg": 36,
@@ -1198,7 +1224,7 @@
       "brand": "Food Lion",
       "discontinued": false,
       "fdcId": 2163648,
-      "household": "5 Onz",
+      "household": "5 oz",
       "name": "Shrimp Ring Cooked with Cocktail Sauce, Shrimp Ring",
       "nutrients": {
         "addedSugarsG": 4.3,
@@ -1302,7 +1328,7 @@
       "brand": "Food Club",
       "discontinued": false,
       "fdcId": 1996520,
-      "household": "8 Oza",
+      "household": "8 fl oz",
       "name": "Fuji Apple Pear Flavored 100% Unsweetened Juice Blend from Concentrate, Fuji Apple Pear",
       "nutrients": {
         "addedSugarsG": 0,
@@ -1325,7 +1351,7 @@
       "brand": "Shearer's",
       "discontinued": false,
       "fdcId": 2703725,
-      "household": "1 Package (1.66 Onz / 47 Grm)",
+      "household": "1 Package (1.66 oz / 47 g)",
       "name": "Shearer's Taco in a Bag Nacho 1.66 ONZ",
       "nutrients": {
         "addedSugarsG": 0.2,
@@ -1579,7 +1605,7 @@
       "brand": "Shoppers Value",
       "discontinued": false,
       "fdcId": 2429240,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Potato Chips, Sour Cream & Onion",
       "nutrients": {
         "calciumMg": 0,
@@ -1605,7 +1631,7 @@
       "brand": "Culinary Circle",
       "discontinued": false,
       "fdcId": 1936655,
-      "household": "8 Oza",
+      "household": "8 fl oz",
       "name": "Cold Brew Coffee, Colombian",
       "nutrients": {
         "carbsG": 0.83,
@@ -1896,7 +1922,7 @@
     },
     "00041270039673": {
       "basis": "g",
-      "brand": "Iga",
+      "brand": "IGA",
       "discontinued": false,
       "fdcId": 1940058,
       "household": "0.25 tsp",
@@ -2227,7 +2253,7 @@
       "discontinued": false,
       "fdcId": 2544328,
       "household": "about 3/4 cup",
-      "name": "Cheese Flavored Pub Mix a Blend of Crunchy Snacks, Cheese",
+      "name": "Cheese Flavored Pub Mix A Blend of Crunchy Snacks, Cheese",
       "nutrients": {
         "calciumMg": 71,
         "carbsG": 60.71,
@@ -2306,7 +2332,7 @@
       "brand": "Angelic Bakehouse",
       "discontinued": false,
       "fdcId": 2014363,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Honey Wheat with Raisins Sprouted Mash Bread, Honey Wheat with Raisins",
       "nutrients": {
         "calciumMg": 0,
@@ -2665,7 +2691,7 @@
       "discontinued": false,
       "fdcId": 2502032,
       "household": "6 pieces",
-      "name": "Combination Pepperoni, Pork and Chicken Pizza Topping with Sausage-Style Seasonings in a Golden Crust Pizza Snack Rolls, Combination",
+      "name": "Combination Pepperoni, Pork and Chicken Pizza Topping with Sausage-Style Seasonings in A Golden Crust Pizza Snack Rolls, Combination",
       "nutrients": {
         "calciumMg": 27,
         "carbsG": 34.12,
@@ -2710,7 +2736,7 @@
       "brand": "7 Select",
       "discontinued": false,
       "fdcId": 2268898,
-      "household": "4 Onz",
+      "household": "4 oz",
       "name": "Apple Snack Pie, Apple",
       "nutrients": {
         "addedSugarsG": 25.7,
@@ -2830,7 +2856,7 @@
       "discontinued": false,
       "fdcId": 2544544,
       "household": "2 Bars",
-      "name": "Vanilla Fudge Brownie Vanilla Frozen Dairy Dessert Topped with a Layer of Brownie Batter and Brownie Brittle Pieces Covered with Chocolate Flavored Coating Drizzled with Candy Ribbon Bars, Vanilla Fud",
+      "name": "Vanilla Fudge Brownie Vanilla Frozen Dairy Dessert Topped with A Layer of Brownie Batter and Brownie Brittle Pieces Covered with Chocolate Flavored Coating Drizzled with Candy Ribbon Bars, Vanilla Fud",
       "nutrients": {
         "addedSugarsG": 22.5,
         "calciumMg": 99,
@@ -2856,7 +2882,7 @@
       "brand": "The Hain Celestial Group, Inc.",
       "discontinued": false,
       "fdcId": 469763,
-      "household": "1 Tea Bag Makes 8 fl. oz.",
+      "household": "1 Tea Bag Makes 8 Fl. Oz.",
       "name": "Celestial Seasonings, Sleepytime, Herbal Tea, Honey",
       "nutrients": {
         "carbsG": 0,
@@ -2918,7 +2944,7 @@
       "brand": "Harris Teeter",
       "discontinued": false,
       "fdcId": 2452563,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Pumpkin Spice Yogurt Pretzels, Pumpkin Spice",
       "nutrients": {
         "addedSugarsG": 21.4,
@@ -3037,7 +3063,7 @@
       "brand": "Key Food",
       "discontinued": false,
       "fdcId": 2289168,
-      "household": "8 Oza",
+      "household": "8 fl oz",
       "name": "Key Food, Premium Drink, Fruit Punch, Fruit Punch",
       "nutrients": {
         "carbsG": 13.75,
@@ -3224,7 +3250,7 @@
       "brand": "Iberia",
       "discontinued": false,
       "fdcId": 2418470,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Premium Select Capers",
       "nutrients": {
         "calciumMg": 18,
@@ -3276,7 +3302,7 @@
       "brand": "Sara Lee",
       "discontinued": false,
       "fdcId": 2053560,
-      "household": "2 Onz",
+      "household": "2 oz",
       "name": "Sara Lee, Hickory Smoked Ham",
       "nutrients": {
         "calciumMg": 0,
@@ -3367,6 +3393,77 @@
       "servingSize": 170,
       "servingUnit": "g"
     },
+    "00077890509678": {
+      "basis": "g",
+      "brand": "Wegmans",
+      "discontinued": false,
+      "fdcId": 2545411,
+      "household": "1 cup",
+      "name": "BBQ Ranch Chopped Salad Kit, BBQ Ranch",
+      "nutrients": {
+        "addedSugarsG": 4,
+        "calciumMg": 50,
+        "carbsG": 15,
+        "cholesterolMg": 5,
+        "energyKcal": 120,
+        "fatG": 6,
+        "fiberG": 2,
+        "ironMg": 0.8,
+        "potassiumMg": 250,
+        "proteinG": 3,
+        "satFatG": 1,
+        "sodiumMg": 330,
+        "sugarsG": 7,
+        "transFatG": 0,
+        "vitaminDMcg": 0
+      },
+      "servingSize": 100,
+      "servingUnit": "g"
+    },
+    "00077890519677": {
+      "basis": "g",
+      "brand": "Wegmans",
+      "discontinued": false,
+      "fdcId": 2272260,
+      "household": "1 tsp",
+      "name": "Parsley Stir-In Paste, Parsley",
+      "nutrients": {
+        "carbsG": 0,
+        "energyKcal": 200,
+        "fatG": 20,
+        "proteinG": 0,
+        "sodiumMg": 1100
+      },
+      "servingSize": 5,
+      "servingUnit": "g"
+    },
+    "00077890529676": {
+      "basis": "g",
+      "brand": "Wegmans",
+      "discontinued": false,
+      "fdcId": 2419664,
+      "household": "2 Tbsp",
+      "name": "Rye Bread Dip, Rye",
+      "nutrients": {
+        "addedSugarsG": 3.3,
+        "calciumMg": 0,
+        "carbsG": 3.33,
+        "cholesterolMg": 50,
+        "energyKcal": 400,
+        "fatG": 43.33,
+        "fiberG": 3.3,
+        "ironMg": 0,
+        "potassiumMg": 0,
+        "proteinG": 3.33,
+        "satFatG": 10,
+        "sodiumMg": 417,
+        "sugarsG": 3.33,
+        "transFatG": 0,
+        "vitaminDMcg": 0
+      },
+      "servingSize": 30,
+      "servingUnit": "g"
+    },
     "00077890589670": {
       "basis": "g",
       "brand": "Wegmans Organic",
@@ -3393,7 +3490,7 @@
       "brand": "Snyder's of Hanover",
       "discontinued": false,
       "fdcId": 2286921,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Snyder's of Hanover, Pretzel Sandwiches, Peanut Butter, Peanut Butter",
       "nutrients": {
         "calciumMg": 0,
@@ -3522,7 +3619,7 @@
       "brand": "Great Value",
       "discontinued": false,
       "fdcId": 1885675,
-      "household": "5 Onz",
+      "household": "5 oz",
       "name": "2% Low Fat Small Curd Cottage Cheese",
       "nutrients": {
         "calciumMg": 106,
@@ -3748,7 +3845,7 @@
       "brand": "Kettle",
       "discontinued": false,
       "fdcId": 1916823,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Potato Chips, Jalapeno",
       "nutrients": {
         "calciumMg": 0,
@@ -4339,31 +4436,6 @@
       "servingSize": 4,
       "servingUnit": "g"
     },
-    "00400000309675": {
-      "basis": "g",
-      "brand": "Earth's Pride Organics",
-      "discontinued": false,
-      "fdcId": 487103,
-      "household": "0.25 cup",
-      "name": "Whole Grain Quinoa",
-      "nutrients": {
-        "calciumMg": 44,
-        "carbsG": 68.89,
-        "cholesterolMg": 0,
-        "energyKcal": 378,
-        "fatG": 4.44,
-        "fiberG": 6.7,
-        "ironMg": 4,
-        "proteinG": 11.11,
-        "satFatG": 0,
-        "sodiumMg": 33,
-        "sugarsG": 2.22,
-        "transFatG": 0,
-        "vitaminCMg": 0
-      },
-      "servingSize": 45,
-      "servingUnit": "g"
-    },
     "00606274329672": {
       "basis": "g",
       "brand": "Vermont Smoke & Cure",
@@ -4499,7 +4571,7 @@
       "brand": "La Newyorkina",
       "discontinued": false,
       "fdcId": 2367917,
-      "household": "48 Grm",
+      "household": "48 g",
       "name": "Mexican Style Mini Dairy-Pops, Mexican Style",
       "nutrients": {
         "calciumMg": 21,
@@ -4538,6 +4610,31 @@
       },
       "servingSize": 240,
       "servingUnit": "ml"
+    },
+    "00688267009679": {
+      "basis": "g",
+      "brand": "Ahold",
+      "discontinued": false,
+      "fdcId": 1935749,
+      "household": "0.33 cup",
+      "name": "Chopped Leaf Kale",
+      "nutrients": {
+        "calciumMg": 96,
+        "carbsG": 3.61,
+        "cholesterolMg": 0,
+        "energyKcal": 30,
+        "fatG": 0,
+        "fiberG": 2.4,
+        "ironMg": 0.87,
+        "proteinG": 2.41,
+        "satFatG": 0,
+        "sodiumMg": 36,
+        "sugarsG": 0,
+        "transFatG": 0,
+        "vitaminCMg": 5.8
+      },
+      "servingSize": 83,
+      "servingUnit": "g"
     },
     "00688267079672": {
       "basis": "g",
@@ -4596,7 +4693,7 @@
       "brand": "Ahold",
       "discontinued": false,
       "fdcId": 1888710,
-      "household": "4 Onz",
+      "household": "4 oz",
       "name": "Wild Caught Sea Scallops",
       "nutrients": {
         "calciumMg": 18,
@@ -4641,37 +4738,13 @@
       "servingSize": 19,
       "servingUnit": "g"
     },
-    "00689076199674": {
-      "basis": "g",
-      "brand": "Amgo's Snacks",
-      "discontinued": false,
-      "fdcId": 1983409,
-      "household": "14 Grm",
-      "name": "Roasted No Salt Cashews, Roasted",
-      "nutrients": {
-        "calciumMg": 0,
-        "carbsG": 285.71,
-        "cholesterolMg": 0,
-        "energyKcal": 1429,
-        "fatG": 102.14,
-        "fiberG": 14.3,
-        "ironMg": 0,
-        "proteinG": 0,
-        "satFatG": 14.29,
-        "sodiumMg": 179,
-        "sugarsG": 0.23,
-        "vitaminCMg": 0
-      },
-      "servingSize": 14,
-      "servingUnit": "g"
-    },
     "00698997809678": {
       "basis": "g",
       "brand": "Udi's Gluten Free",
       "discontinued": false,
       "fdcId": 2463414,
       "household": "1 cup",
-      "name": "Mac & Cheese Gluten Free Elbow Pasta in a Creamy Cheese Sauce Made with Cheddar, Parmesan & Romano Cheeses Topped with Crispy Gluten Free Bread Crumbs, Mac & Cheese",
+      "name": "Mac & Cheese Gluten Free Elbow Pasta in A Creamy Cheese Sauce Made with Cheddar, Parmesan & Romano Cheeses Topped with Crispy Gluten Free Bread Crumbs, Mac & Cheese",
       "nutrients": {
         "addedSugarsG": 0.5,
         "calciumMg": 137,
@@ -4772,7 +4845,7 @@
       "brand": "T.g.i. Friday's",
       "discontinued": false,
       "fdcId": 1879935,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Cheddar & Bacon Potato Skins, Cheddar & Bacon",
       "nutrients": {
         "calciumMg": 0,
@@ -4797,7 +4870,7 @@
       "brand": "Hebert",
       "discontinued": false,
       "fdcId": 1879942,
-      "household": "31 Grm",
+      "household": "31 g",
       "name": "Milk Chocolate, Brownie Batter",
       "nutrients": {
         "calciumMg": 65,
@@ -4847,7 +4920,7 @@
       "brand": "Taste of Inspirations",
       "discontinued": false,
       "fdcId": 2410719,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Fresh Mozzarella Cheese, Mozzarella",
       "nutrients": {
         "calciumMg": 357,
@@ -5022,7 +5095,7 @@
       "brand": "Evolution Fresh, Inc.",
       "discontinued": false,
       "fdcId": 1911315,
-      "household": "8 Oza",
+      "household": "8 fl oz",
       "name": "Juice, Orange",
       "nutrients": {
         "calciumMg": 8,
@@ -5169,7 +5242,7 @@
       "brand": "Modern Pop",
       "discontinued": false,
       "fdcId": 1883098,
-      "household": "2.75 Onz",
+      "household": "2.75 oz",
       "name": "Fruit Bars, Raspberry Pomegranate",
       "nutrients": {
         "calciumMg": 13,
@@ -5242,7 +5315,7 @@
       "discontinued": false,
       "fdcId": 2217150,
       "household": "2 pies",
-      "name": "Ground Beef, Caramelized Onions, and Sharp White Cheddar Cheese Stuffed into a Flaky All-Butter Pastry Crust Hand Pies, Beef & Cheddar",
+      "name": "Ground Beef, Caramelized Onions, and Sharp White Cheddar Cheese Stuffed into A Flaky All-Butter Pastry Crust Hand Pies, Beef & Cheddar",
       "nutrients": {
         "calciumMg": 88,
         "carbsG": 20.26,
@@ -5370,7 +5443,7 @@
       "brand": "Wellsley Farms",
       "discontinued": false,
       "fdcId": 2069232,
-      "household": "1 Onz",
+      "household": "1 oz",
       "name": "Italian Sun-Dried Tomatoes in Seasoned Oil",
       "nutrients": {
         "calciumMg": 71,
@@ -5422,7 +5495,7 @@
       "brand": "St Michel",
       "discontinued": false,
       "fdcId": 896286,
-      "household": "100 Grm",
+      "household": "100 g",
       "name": "Caramel Butter 12 Palmiers Biscuits, Caramel Butter",
       "nutrients": {
         "carbsG": 60,

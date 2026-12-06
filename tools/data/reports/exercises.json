@@ -28,17 +28,17 @@
   "curation": {
     "additionsCount": 20,
     "exerciseIdRegexMismatches": 0,
-    "overridesApplied": 75
+    "overridesApplied": 79
   },
   "dropped": {},
   "inputCount": 880,
   "output": {
-    "filename": "exercises.6b0d558aabd9.json",
-    "sha256": "6b0d558aabd9a4fcf2c85d0e4d5759cdd0858e820166983852615e17a22ab72d",
+    "filename": "exercises.8df672eb96e6.json",
+    "sha256": "8df672eb96e670b6fe439cb94533482f92a5742b1f29037f99e562a119e66798",
     "sizes": {
-      "brotliBytes": 104279,
-      "gzipBytes": 160176,
-      "rawBytes": 947835
+      "brotliBytes": 104627,
+      "gzipBytes": 160650,
+      "rawBytes": 949194
     }
   },
   "outputCount": 900,

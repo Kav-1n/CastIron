@@ -7,7 +7,7 @@
  */
 import { createReadStream } from 'node:fs';
 import { open } from 'node:fs/promises';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import { createInflateRaw } from 'node:zlib';
 
 export interface ZipEntryInfo {
@@ -135,10 +135,6 @@ export async function openZipEntryStream(
   if (entry === undefined) {
     throw new Error(`Entry "${entryNameOrSuffix}" not found in ${zipPath}`);
   }
-  if (entry.compressedSize === 0) {
-    return createReadStream(zipPath, { start: 0, end: -1 });
-  }
-
   let dataStart: number;
   const fh = await open(zipPath, 'r');
   try {
@@ -152,6 +148,10 @@ export async function openZipEntryStream(
     dataStart = entry.localHeaderOffset + 30 + localNameLen + localExtraLen;
   } finally {
     await fh.close();
+  }
+
+  if (entry.compressedSize === 0) {
+    return Readable.from([]);
   }
 
   const rawStream = createReadStream(zipPath, {

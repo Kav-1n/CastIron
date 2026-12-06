@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "ETL that builds the food, UPC and exercise bundles (ADR-0006). Skeleton only; task B2 owns this package.",
+  "description": "Offline data-pipeline ETL and fixtures for food, UPC, exercise, wordlist and blocklist bundles (ARCHITECTURE §11, ADR-0006).",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   }

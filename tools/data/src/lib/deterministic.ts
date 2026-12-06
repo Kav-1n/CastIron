@@ -9,7 +9,8 @@
  * - Old hashed files matching `<prefix>.*.json` in the target directory are cleaned before writing.
  */
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import { roundToStep } from '@castiron/core/units';
@@ -90,9 +91,88 @@ export interface WrittenBundle {
   readonly sizes: BundleSizeStats;
 }
 
+let atomicNonceCounter = 0;
+
+function nextNonce(): string {
+  return `${String(process.pid)}-${String(Date.now())}-${String(++atomicNonceCounter)}`;
+}
+
 /**
- * Serializes `payload` deterministically, removes stale `<prefix>.*.json` siblings in `outDir`,
- * and writes `<prefix>.<hash12>.json`.
+ * Atomically writes `content` to `filePath` via a sibling temporary file + `rename`, ensuring
+ * readers never observe a truncated or half-written JSON file.
+ */
+export async function writeFileAtomic(
+  filePath: string,
+  content: Uint8Array | string,
+): Promise<void> {
+  await mkdir(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${nextNonce()}.tmp`;
+  try {
+    if (typeof content === 'string') {
+      await writeFile(tmpPath, content, 'utf8');
+    } else {
+      await writeFile(tmpPath, content);
+    }
+    await rename(tmpPath, filePath);
+  } catch (err) {
+    await rm(tmpPath, { force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
+/**
+ * Executes `fn(stagingDir)` in a fresh sibling directory next to `outDir`, then swaps `stagingDir`
+ * into `outDir` (moving any previous `outDir` aside to `.old-<nonce>` first, renaming `stagingDir`
+ * into `outDir`, and deleting `.old-<nonce>`).
+ *
+ * If `fn` throws or is interrupted before the swap, `outDir` and every file inside it remain
+ * completely untouched.
+ */
+export async function withStagedOutputDir<T>(
+  outDir: string,
+  fn: (stagingDir: string) => Promise<T>,
+): Promise<T> {
+  const resolvedOut = path.resolve(outDir);
+  const parentDir = path.dirname(resolvedOut);
+  const baseName = path.basename(resolvedOut);
+  const nonce = nextNonce();
+  const stagingDir = path.join(parentDir, `${baseName}.staging-${nonce}`);
+  const backupDir = path.join(parentDir, `${baseName}.old-${nonce}`);
+
+  await mkdir(stagingDir, { recursive: true });
+  let result: T;
+  try {
+    result = await fn(stagingDir);
+  } catch (err) {
+    await rm(stagingDir, { recursive: true, force: true });
+    throw err;
+  }
+
+  const hadExisting = existsSync(resolvedOut);
+  if (hadExisting) {
+    await rename(resolvedOut, backupDir);
+  }
+  try {
+    await rename(stagingDir, resolvedOut);
+  } catch (err) {
+    if (hadExisting && existsSync(backupDir) && !existsSync(resolvedOut)) {
+      await rename(backupDir, resolvedOut).catch(() => undefined);
+    }
+    await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
+    throw err;
+  }
+
+  if (hadExisting) {
+    await rm(backupDir, { recursive: true, force: true });
+  }
+
+  return result;
+}
+
+/**
+ * Serializes `payload` deterministically, writes `<prefix>.<hash12>.json` atomically first, and
+ * only afterwards removes any superseded `<prefix>.*.json` siblings (invalidating any pre-existing
+ * `manifest.json` first so `manifest.json` never points at a deleted bundle).
  */
 export async function writeHashedBundle(
   outDir: string,
@@ -108,17 +188,20 @@ export async function writeHashedBundle(
   const filename = `${prefix}.${hash12}.json`;
   const filePath = path.join(outDir, filename);
 
+  await writeFileAtomic(filePath, buf);
+
   const staleRe = new RegExp(
     `^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.[0-9a-f]{12}\\.json$`,
   );
   const existing = await readdir(outDir);
-  for (const name of existing) {
-    if (staleRe.test(name) && name !== filename) {
+  const staleNames = existing.filter((name) => staleRe.test(name) && name !== filename);
+  if (staleNames.length > 0) {
+    await rm(path.join(outDir, 'manifest.json'), { force: true });
+    for (const name of staleNames) {
       await rm(path.join(outDir, name), { force: true });
     }
   }
 
-  await writeFile(filePath, buf);
   const sizes =
     options.computeSizes === false
       ? { rawBytes: buf.byteLength, gzipBytes: 0, brotliBytes: 0 }
@@ -141,6 +224,6 @@ export async function writeReportFile(
 ): Promise<string> {
   await mkdir(reportsDir, { recursive: true });
   const reportPath = path.join(reportsDir, `${name}.json`);
-  await writeFile(reportPath, canonicalPrettyJson(report), 'utf8');
+  await writeFileAtomic(reportPath, canonicalPrettyJson(report));
   return reportPath;
 }

@@ -34,7 +34,7 @@ fdcId,aliases
 171257,sour cream
 170859,heavy cream|heavy whipping cream|whipping cream
 173410,butter|salted butter
-748608,olive oil|extra virgin olive oil|evoo
+171413,olive oil|extra virgin olive oil|evoo
 324860,peanut butter|smooth peanut butter|creamy peanut butter
 174265,crunchy peanut butter|chunky peanut butter
 170567,almonds|raw almonds|whole almonds
@@ -64,7 +64,7 @@ fdcId,aliases
 2346411,blueberries|fresh blueberries
 2346409,strawberries|fresh strawberries
 2346410,raspberries|fresh raspberries
-2727581,blackberries|fresh blackberries
+173946,blackberries|fresh blackberries
 746771,orange|navel orange|fresh orange
 171705,avocado|hass avocado|fresh avocado
 174683,grapes|seedless grapes|red grapes|green grapes
@@ -88,7 +88,7 @@ fdcId,aliases
 169251,mushrooms|white mushrooms|button mushrooms
 169291,zucchini|courgette|raw zucchini
 172475,tofu|firm tofu
-2758981,edamame|shelled edamame
+168411,edamame|shelled edamame
 321358,hummus|plain hummus
 173735,black beans|cooked black beans
 173757,chickpeas|garbanzo beans|cooked chickpeas

@@ -7,15 +7,16 @@
     },
     "exercises": {
       "count": 900,
-      "sha256": "6b0d558aabd9a4fcf2c85d0e4d5759cdd0858e820166983852615e17a22ab72d",
-      "url": "/data/exercises.6b0d558aabd9.json"
+      "sha256": "8df672eb96e670b6fe439cb94533482f92a5742b1f29037f99e562a119e66798",
+      "url": "/data/exercises.8df672eb96e6.json"
     },
     "foods": {
-      "count": 13428,
-      "sha256": "a139ade850934d82bc8be5b83c1c23200818ce79696ed4d649e75547e3be3462",
-      "url": "/data/foods-generic.a139ade85093.json"
+      "count": 13390,
+      "sha256": "6a5b80d2c2714d939a93715eee2fea4a72c276a942d6c6ee3d83a9ead7b0a009",
+      "url": "/data/foods-generic.6a5b80d2c271.json"
     },
     "format": 1,
+    "source": "full",
     "upc": {
       "baseUrl": "/data/upc/2026-10-29/",
       "release": "2026-10-29",

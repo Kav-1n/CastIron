@@ -591,6 +591,39 @@
       "source": "sr"
     },
     {
+      "aliases": ["edamame", "shelled edamame"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 168411,
+      "key": "usda:168411",
+      "name": "Edamame, frozen, prepared",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 63,
+        "carbsG": 8.91,
+        "cholesterolMg": 0,
+        "energyKcal": 121,
+        "fatG": 5.2,
+        "fiberG": 5.2,
+        "ironMg": 2.27,
+        "potassiumMg": 436,
+        "proteinG": 11.91,
+        "satFatG": 0.62,
+        "sodiumMg": 6,
+        "sugarsG": 2.18,
+        "transFatG": 0.009,
+        "vitaminCMg": 6.1,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 155,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
       "aliases": ["spinach", "raw spinach", "baby spinach"],
       "basis": "g",
       "category": "Vegetables and Vegetable Products",
@@ -721,6 +754,7 @@
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 168750,
+      "gPerMl": 1.11,
       "key": "usda:168750",
       "name": "Alcoholic beverage, pina colada, canned",
       "nutrients": {
@@ -756,6 +790,7 @@
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 168753,
+      "gPerMl": 1.055,
       "key": "usda:168753",
       "name": "Alcoholic beverage, tequila sunrise, canned",
       "nutrients": {
@@ -1179,6 +1214,7 @@
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 169573,
+      "gPerMl": 1.035,
       "key": "usda:169573",
       "name": "Alcoholic beverage, daiquiri, canned",
       "nutrients": {
@@ -1739,6 +1775,7 @@
       "basis": "ml",
       "category": "Sweets",
       "fdcId": 170276,
+      "gPerMl": 1.333,
       "key": "usda:170276",
       "name": "Syrup, maple, Canadian",
       "nutrients": {
@@ -2075,6 +2112,43 @@
       "source": "sr"
     },
     {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fats and Oils",
+      "fdcId": 171019,
+      "key": "usda:171019",
+      "name": "Salad dressing, italian dressing, commercial, regular",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 13,
+        "carbsG": 12.12,
+        "cholesterolMg": 0,
+        "energyKcal": 240,
+        "fatG": 21.12,
+        "fiberG": 0,
+        "ironMg": 0.26,
+        "potassiumMg": 84,
+        "proteinG": 0.41,
+        "satFatG": 2.948,
+        "sodiumMg": 993,
+        "sugarsG": 10.77,
+        "transFatG": 0.067,
+        "vitaminCMg": 0.4,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 14.7,
+          "label": "1 tbsp"
+        },
+        {
+          "amount": 235,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
       "aliases": [
         "raw chicken breast",
         "boneless skinless chicken breast raw",
@@ -2205,6 +2279,46 @@
         {
           "amount": 38,
           "label": "1 small"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["olive oil", "extra virgin olive oil", "evoo"],
+      "basis": "g",
+      "category": "Fats and Oils",
+      "fdcId": 171413,
+      "key": "usda:171413",
+      "name": "Oil, olive, salad or cooking",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 1,
+        "carbsG": 0,
+        "cholesterolMg": 0,
+        "energyKcal": 884,
+        "fatG": 100,
+        "fiberG": 0,
+        "ironMg": 0.56,
+        "potassiumMg": 1,
+        "proteinG": 0,
+        "satFatG": 13.808,
+        "sodiumMg": 2,
+        "sugarsG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 13.5,
+          "label": "1 tablespoon"
+        },
+        {
+          "amount": 216,
+          "label": "1 cup"
+        },
+        {
+          "amount": 4.5,
+          "label": "1 tsp"
         }
       ],
       "source": "sr"
@@ -2478,6 +2592,7 @@
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 171910,
+      "gPerMl": 1,
       "key": "usda:171910",
       "name": "Beverages, tea, green, brewed, decaffeinated",
       "nutrients": {
@@ -2510,6 +2625,7 @@
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 171915,
+      "gPerMl": 1,
       "key": "usda:171915",
       "name": "Beverages, Tropical Punch, ready-to-drink",
       "nutrients": {
@@ -2547,6 +2663,7 @@
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 171926,
+      "gPerMl": 1.1,
       "key": "usda:171926",
       "name": "Water, non-carbonated, bottles, natural fruit flavors, sweetened with low calorie sweetener",
       "nutrients": {
@@ -2697,6 +2814,7 @@
       "basis": "ml",
       "category": "Baby Foods",
       "fdcId": 172293,
+      "gPerMl": 1.04,
       "key": "usda:172293",
       "name": "Infant formula, MEAD JOHNSON, Pregestimil 24 Calories, ready to feed, with ARA and DHA",
       "nutrients": {
@@ -2726,6 +2844,7 @@
       "basis": "ml",
       "category": "Baby Foods",
       "fdcId": 172295,
+      "gPerMl": 1.03,
       "key": "usda:172295",
       "name": "Infant formula, MEAD JOHNSON, Enfamil for Supplementing, ready to feed, with ARA and DHA",
       "nutrients": {
@@ -3222,6 +3341,7 @@
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 173655,
+      "gPerMl": 1,
       "key": "usda:173655",
       "name": "Beverages, water, bottled, non-carbonated, DANNON",
       "nutrients": {
@@ -3419,10 +3539,44 @@
       "source": "sr"
     },
     {
+      "aliases": ["blackberries", "fresh blackberries"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 173946,
+      "key": "usda:173946",
+      "name": "Blackberries, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 29,
+        "carbsG": 9.61,
+        "cholesterolMg": 0,
+        "energyKcal": 43,
+        "fatG": 0.49,
+        "fiberG": 5.3,
+        "ironMg": 0.62,
+        "potassiumMg": 162,
+        "proteinG": 1.39,
+        "satFatG": 0.014,
+        "sodiumMg": 1,
+        "sugarsG": 4.88,
+        "transFatG": 0,
+        "vitaminCMg": 21,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 144,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
       "aliases": [],
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 174158,
+      "gPerMl": 1,
       "key": "usda:174158",
       "name": "Water, bottled, generic",
       "nutrients": {
@@ -3464,6 +3618,7 @@
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 174176,
+      "gPerMl": 1,
       "key": "usda:174176",
       "name": "Beverages, fruit juice drink, reduced sugar, with vitamin E added",
       "nutrients": {
@@ -3578,6 +3733,7 @@
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 174810,
+      "gPerMl": 1.045,
       "key": "usda:174810",
       "name": "Alcoholic beverage, whiskey sour, canned",
       "nutrients": {
@@ -3751,70 +3907,6 @@
       "source": "foundation"
     },
     {
-      "aliases": [],
-      "basis": "g",
-      "category": "Fats and Oils",
-      "fdcId": 1750348,
-      "key": "usda:1750348",
-      "name": "Oil, peanut",
-      "nutrients": {
-        "energyKcal": 840.893,
-        "fatG": 93.433,
-        "satFatG": 16.2,
-        "transFatG": 0.173
-      },
-      "portions": [],
-      "source": "foundation"
-    },
-    {
-      "aliases": [],
-      "basis": "g",
-      "category": "Fats and Oils",
-      "fdcId": 1750349,
-      "key": "usda:1750349",
-      "name": "Oil, sunflower",
-      "nutrients": {
-        "energyKcal": 838.686,
-        "fatG": 93.187,
-        "satFatG": 8.991,
-        "transFatG": 0.116
-      },
-      "portions": [],
-      "source": "foundation"
-    },
-    {
-      "aliases": [],
-      "basis": "g",
-      "category": "Fats and Oils",
-      "fdcId": 1750350,
-      "key": "usda:1750350",
-      "name": "Oil, safflower",
-      "nutrients": {
-        "energyKcal": 838.804,
-        "fatG": 93.2,
-        "satFatG": 7.651,
-        "transFatG": 0.129
-      },
-      "portions": [],
-      "source": "foundation"
-    },
-    {
-      "aliases": [],
-      "basis": "g",
-      "category": "Fats and Oils",
-      "fdcId": 1750351,
-      "key": "usda:1750351",
-      "name": "Oil, olive, extra light",
-      "nutrients": {
-        "energyKcal": 836.42,
-        "fatG": 92.936,
-        "satFatG": 15.82,
-        "transFatG": 0.116
-      },
-      "portions": [],
-      "source": "foundation"
-    },
-    {
       "aliases": ["corn tortilla", "taco tortilla"],
       "basis": "g",
       "category": "Baked Products",
@@ -3961,6 +4053,7 @@
       "basis": "ml",
       "category": "Beverages",
       "fdcId": 175107,
+      "gPerMl": 1,
       "key": "usda:175107",
       "name": "Beverages, water, bottled, non-carbonated, CRYSTAL GEYSER",
       "nutrients": {
@@ -4514,6 +4607,28 @@
       "source": "foundation"
     },
     {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 2003596,
+      "key": "usda:2003596",
+      "name": "Tomato juice, with added ingredients, from concentrate, shelf stable",
+      "nutrients": {
+        "calciumMg": 9.744,
+        "carbsG": 4.321,
+        "energyKcal": 23.308,
+        "fatG": 0.288,
+        "ironMg": 0.299,
+        "potassiumMg": 197.6,
+        "proteinG": 0.859,
+        "sodiumMg": 235.6,
+        "sugarsG": 2.567,
+        "vitaminCMg": 49.8
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
       "aliases": ["orange juice", "oj", "fresh orange juice"],
       "basis": "g",
       "category": "Fruits and Fruit Juices",
@@ -4531,6 +4646,116 @@
         "sodiumMg": 0.075,
         "sugarsG": 8.077,
         "vitaminCMg": 30.54
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 2003598,
+      "key": "usda:2003598",
+      "name": "Mushroom, portabella",
+      "nutrients": {
+        "calciumMg": 3.235,
+        "carbsG": 4.658,
+        "energyKcal": 32.439,
+        "fatG": 0.312,
+        "fiberG": 1.879,
+        "ironMg": 0.139,
+        "potassiumMg": 349.3,
+        "proteinG": 2.75,
+        "sodiumMg": 5.312,
+        "vitaminDMcg": 0
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 2003599,
+      "key": "usda:2003599",
+      "name": "Mushroom, king oyster",
+      "nutrients": {
+        "calciumMg": 0,
+        "carbsG": 8.501,
+        "energyKcal": 46.395,
+        "fatG": 0.308,
+        "fiberG": 3.009,
+        "ironMg": 0.338,
+        "potassiumMg": 294.5,
+        "proteinG": 2.406,
+        "sodiumMg": 0.771,
+        "vitaminDMcg": 0.07
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 2003600,
+      "key": "usda:2003600",
+      "name": "Mushroom, enoki",
+      "nutrients": {
+        "calciumMg": 1.432,
+        "carbsG": 8.141,
+        "energyKcal": 44.438,
+        "fatG": 0.245,
+        "fiberG": 2.945,
+        "ironMg": 1.275,
+        "potassiumMg": 402.3,
+        "proteinG": 2.417,
+        "sodiumMg": 0.417,
+        "vitaminDMcg": 0
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 2003601,
+      "key": "usda:2003601",
+      "name": "Mushroom, crimini",
+      "nutrients": {
+        "calciumMg": 4.105,
+        "carbsG": 4.015,
+        "energyKcal": 30.204,
+        "fatG": 0.197,
+        "fiberG": 1.781,
+        "ironMg": 0.312,
+        "potassiumMg": 380.3,
+        "proteinG": 3.094,
+        "sodiumMg": 4.572,
+        "vitaminDMcg": 0
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 2003602,
+      "key": "usda:2003602",
+      "name": "Mushroom, maitake",
+      "nutrients": {
+        "calciumMg": 0,
+        "carbsG": 6.604,
+        "energyKcal": 37.615,
+        "fatG": 0.265,
+        "fiberG": 3.071,
+        "ironMg": 0.209,
+        "potassiumMg": 260,
+        "proteinG": 2.203,
+        "sodiumMg": 0.345,
+        "vitaminDMcg": 1.6
       },
       "portions": [],
       "source": "foundation"
@@ -4716,6 +4941,7 @@
       "basis": "ml",
       "category": "Milk, reduced fat",
       "fdcId": 2705384,
+      "gPerMl": 1.031,
       "key": "usda:2705384",
       "name": "Milk, NFS",
       "nutrients": {
@@ -4764,6 +4990,7 @@
       "basis": "ml",
       "category": "Milk, whole",
       "fdcId": 2705385,
+      "gPerMl": 1.031,
       "key": "usda:2705385",
       "name": "Milk, whole",
       "nutrients": {
@@ -4812,6 +5039,7 @@
       "basis": "ml",
       "category": "Milk, reduced fat",
       "fdcId": 2705386,
+      "gPerMl": 1.031,
       "key": "usda:2705386",
       "name": "Milk, reduced fat (2%)",
       "nutrients": {
@@ -4860,6 +5088,7 @@
       "basis": "ml",
       "category": "Milk, lowfat",
       "fdcId": 2705387,
+      "gPerMl": 1.031,
       "key": "usda:2705387",
       "name": "Milk, low fat (1%)",
       "nutrients": {
@@ -4908,6 +5137,7 @@
       "basis": "ml",
       "category": "Milk, nonfat",
       "fdcId": 2705388,
+      "gPerMl": 1.031,
       "key": "usda:2705388",
       "name": "Milk, fat free (skim)",
       "nutrients": {
@@ -4956,6 +5186,7 @@
       "basis": "ml",
       "category": "Milk, lowfat",
       "fdcId": 2705389,
+      "gPerMl": 1.031,
       "key": "usda:2705389",
       "name": "Milk, lactose free, low fat (1%)",
       "nutrients": {
@@ -5000,6 +5231,7 @@
       "basis": "ml",
       "category": "Milk, nonfat",
       "fdcId": 2705390,
+      "gPerMl": 1.031,
       "key": "usda:2705390",
       "name": "Milk, lactose free, fat free (skim)",
       "nutrients": {
@@ -5044,6 +5276,7 @@
       "basis": "ml",
       "category": "Milk, reduced fat",
       "fdcId": 2705391,
+      "gPerMl": 1.031,
       "key": "usda:2705391",
       "name": "Milk, lactose free, reduced fat (2%)",
       "nutrients": {
@@ -5088,6 +5321,7 @@
       "basis": "ml",
       "category": "Milk, whole",
       "fdcId": 2705392,
+      "gPerMl": 1.031,
       "key": "usda:2705392",
       "name": "Milk, lactose free, whole",
       "nutrients": {
@@ -5132,6 +5366,7 @@
       "basis": "ml",
       "category": "Milk, whole",
       "fdcId": 2705393,
+      "gPerMl": 1.031,
       "key": "usda:2705393",
       "name": "Buttermilk",
       "nutrients": {
@@ -5168,6 +5403,7 @@
       "basis": "ml",
       "category": "Milk, lowfat",
       "fdcId": 2705394,
+      "gPerMl": 1.031,
       "key": "usda:2705394",
       "name": "Kefir",
       "nutrients": {
@@ -5204,6 +5440,7 @@
       "basis": "ml",
       "category": "Milk, whole",
       "fdcId": 2705395,
+      "gPerMl": 1.031,
       "key": "usda:2705395",
       "name": "Goat milk",
       "nutrients": {
@@ -5248,6 +5485,7 @@
       "basis": "ml",
       "category": "Milk, whole",
       "fdcId": 2705398,
+      "gPerMl": 1.065,
       "key": "usda:2705398",
       "name": "Milk, evaporated, NS as to fat content",
       "nutrients": {
@@ -5292,6 +5530,7 @@
       "basis": "ml",
       "category": "Milk, whole",
       "fdcId": 2705399,
+      "gPerMl": 1.065,
       "key": "usda:2705399",
       "name": "Milk, evaporated, whole",
       "nutrients": {
@@ -5336,6 +5575,7 @@
       "basis": "ml",
       "category": "Milk, reduced fat",
       "fdcId": 2705400,
+      "gPerMl": 1.065,
       "key": "usda:2705400",
       "name": "Milk, evaporated, reduced fat (2%)",
       "nutrients": {
@@ -5376,6 +5616,7 @@
       "basis": "ml",
       "category": "Milk, nonfat",
       "fdcId": 2705401,
+      "gPerMl": 1.065,
       "key": "usda:2705401",
       "name": "Milk, evaporated, fat free (skim)",
       "nutrients": {
@@ -6596,50 +6837,6 @@
       "source": "fndds"
     },
     {
-      "aliases": ["blackberries", "fresh blackberries"],
-      "basis": "g",
-      "category": "Fruits and Fruit Juices",
-      "fdcId": 2727581,
-      "key": "usda:2727581",
-      "name": "Blackberries, raw",
-      "nutrients": {
-        "calciumMg": 15.45,
-        "energyKcal": 6.105,
-        "fiberG": 5.3,
-        "ironMg": 0.208,
-        "potassiumMg": 167.4,
-        "proteinG": 1.526,
-        "sodiumMg": 1.548,
-        "sugarsG": 6.521,
-        "vitaminCMg": 15.4
-      },
-      "portions": [],
-      "source": "foundation"
-    },
-    {
-      "aliases": ["edamame", "shelled edamame"],
-      "basis": "g",
-      "category": "Vegetables and Vegetable Products",
-      "fdcId": 2758981,
-      "key": "usda:2758981",
-      "name": "Edamame, frozen, prepared",
-      "nutrients": {
-        "calciumMg": 72.91,
-        "energyKcal": 47.608,
-        "fiberG": 6.233,
-        "ironMg": 2.33,
-        "potassiumMg": 519.5,
-        "proteinG": 11.902,
-        "satFatG": 1.151,
-        "sodiumMg": 15.17,
-        "sugarsG": 2.098,
-        "transFatG": 0.005,
-        "vitaminCMg": 11.36
-      },
-      "portions": [],
-      "source": "foundation"
-    },
-    {
       "aliases": ["hummus", "plain hummus"],
       "basis": "g",
       "category": "Legumes and Legume Products",
@@ -7235,86 +7432,6 @@
         {
           "amount": 76,
           "label": "1 cup, chopped"
-        }
-      ],
-      "source": "foundation"
-    },
-    {
-      "aliases": [],
-      "basis": "ml",
-      "category": "Fats and Oils",
-      "fdcId": 748278,
-      "key": "usda:748278",
-      "name": "Oil, canola",
-      "nutrients": {
-        "energyKcal": 773.105,
-        "fatG": 85.901,
-        "satFatG": 6.008
-      },
-      "portions": [
-        {
-          "amount": 100,
-          "label": "100 milliliter"
-        }
-      ],
-      "source": "foundation"
-    },
-    {
-      "aliases": [],
-      "basis": "ml",
-      "category": "Fats and Oils",
-      "fdcId": 748323,
-      "key": "usda:748323",
-      "name": "Oil, corn",
-      "nutrients": {
-        "energyKcal": 772.398,
-        "fatG": 85.822,
-        "satFatG": 12.234
-      },
-      "portions": [
-        {
-          "amount": 100,
-          "label": "100 milliliter"
-        }
-      ],
-      "source": "foundation"
-    },
-    {
-      "aliases": [],
-      "basis": "ml",
-      "category": "Fats and Oils",
-      "fdcId": 748366,
-      "key": "usda:748366",
-      "name": "Oil, soybean",
-      "nutrients": {
-        "energyKcal": 777.328,
-        "fatG": 86.37,
-        "satFatG": 13.604
-      },
-      "portions": [
-        {
-          "amount": 100,
-          "label": "100 milliliter"
-        }
-      ],
-      "source": "foundation"
-    },
-    {
-      "aliases": ["olive oil", "extra virgin olive oil", "evoo"],
-      "basis": "ml",
-      "category": "Fats and Oils",
-      "fdcId": 748608,
-      "key": "usda:748608",
-      "name": "Oil, olive, extra virgin",
-      "nutrients": {
-        "energyKcal": 764.873,
-        "fatG": 84.986,
-        "satFatG": 13.968
-      },
-      "portions": [
-        {
-          "amount": 100,
-          "label": "100 milliliter"
         }
       ],
       "source": "foundation"

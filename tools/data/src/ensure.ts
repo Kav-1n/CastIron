@@ -1,80 +1,158 @@
 /**
  * `data:ensure` — offline prebuild hook for `apps/web` (ARCHITECTURE §11.1, §15).
  *
- * If `apps/web/public/data/manifest.json` already exists (e.g. from `npm run data:build` or an
- * earlier `data:ensure` run), exits cleanly as a no-op. Otherwise builds every bundle and
- * `manifest.json` deterministically from committed `tools/data/fixtures/` with zero network access
- * and without touching committed `tools/data/reports/`.
+ * Verifies that `apps/web/public/data/manifest.json` exists, parses cleanly, and every bundle URL
+ * plus all 1,000 UPC shard files exist on disk. If valid and complete, exits cleanly as a no-op;
+ * otherwise builds every bundle, all 1,000 shard files (3 real fixture shards + 997 empty shards)
+ * and `manifest.json` (`source: "fixtures"`) into a staging directory and swaps it in atomically.
  */
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { UPC_SHARD_COUNT } from '@castiron/core/nutrition';
 import {
   CatalogBlocklistFile,
   CatalogExercisesFile,
   CatalogFoodsFile,
-  type CatalogManifest,
+  CatalogManifest,
   CatalogWordsFile,
   UpcShardFile,
 } from '@castiron/core/schema';
-import { canonicalBundleJson, writeHashedBundle } from './lib/deterministic.ts';
+import {
+  canonicalBundleJson,
+  withStagedOutputDir,
+  writeHashedBundle,
+} from './lib/deterministic.ts';
 import { FIXTURES_DIR, PUBLIC_DATA_DIR } from './lib/paths.ts';
 import { buildManifest } from './manifest.ts';
 
+export async function isDataOutputComplete(outDir: string): Promise<boolean> {
+  const manifestPath = path.join(outDir, 'manifest.json');
+  if (!existsSync(manifestPath)) return false;
+
+  let manifest: CatalogManifest;
+  try {
+    const raw: unknown = JSON.parse(await readFile(manifestPath, 'utf8'));
+    const parsed = CatalogManifest.safeParse(raw);
+    if (!parsed.success) return false;
+    manifest = parsed.data;
+  } catch {
+    return false;
+  }
+
+  const bundleUrls = [
+    manifest.foods.url,
+    manifest.exercises.url,
+    manifest.words.url,
+    manifest.blocklist.url,
+  ];
+  for (const url of bundleUrls) {
+    const rel = url.replace(/^\/data\//, '');
+    if (!existsSync(path.join(outDir, rel))) {
+      return false;
+    }
+  }
+
+  const upcReleaseDir = path.join(outDir, manifest.upc.baseUrl.replace(/^\/data\//, ''));
+  let entries: Set<string>;
+  try {
+    entries = new Set(await readdir(upcReleaseDir));
+  } catch {
+    return false;
+  }
+  for (let i = 0; i < UPC_SHARD_COUNT; i++) {
+    const shardName = `${String(i).padStart(3, '0')}.json`;
+    if (!entries.has(shardName)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 export async function buildDataFromFixtures(
-  options: { outDir?: string; fixturesDir?: string } = {},
+  options: {
+    outDir?: string;
+    fixturesDir?: string;
+    onAfterFoods?: () => Promise<void> | void;
+  } = {},
 ): Promise<CatalogManifest> {
-  const outDir = options.outDir ?? PUBLIC_DATA_DIR;
+  const targetOutDir = options.outDir ?? PUBLIC_DATA_DIR;
   const fixturesDir = options.fixturesDir ?? FIXTURES_DIR;
 
-  const [foodsRaw, exercisesRaw, wordsRaw, blocklistRaw] = await Promise.all([
-    readFile(path.join(fixturesDir, 'foods.json'), 'utf8'),
-    readFile(path.join(fixturesDir, 'exercises.json'), 'utf8'),
-    readFile(path.join(fixturesDir, 'words.json'), 'utf8'),
-    readFile(path.join(fixturesDir, 'blocklist.json'), 'utf8'),
-  ]);
+  return withStagedOutputDir(targetOutDir, async (stagingDir) => {
+    const [foodsRaw, exercisesRaw, wordsRaw, blocklistRaw] = await Promise.all([
+      readFile(path.join(fixturesDir, 'foods.json'), 'utf8'),
+      readFile(path.join(fixturesDir, 'exercises.json'), 'utf8'),
+      readFile(path.join(fixturesDir, 'words.json'), 'utf8'),
+      readFile(path.join(fixturesDir, 'blocklist.json'), 'utf8'),
+    ]);
 
-  const foods = CatalogFoodsFile.parse(JSON.parse(foodsRaw));
-  const exercises = CatalogExercisesFile.parse(JSON.parse(exercisesRaw));
-  const words = CatalogWordsFile.parse(JSON.parse(wordsRaw));
-  const blocklist = CatalogBlocklistFile.parse(JSON.parse(blocklistRaw));
+    const foods = CatalogFoodsFile.parse(JSON.parse(foodsRaw));
+    const exercises = CatalogExercisesFile.parse(JSON.parse(exercisesRaw));
+    const words = CatalogWordsFile.parse(JSON.parse(wordsRaw));
+    const blocklist = CatalogBlocklistFile.parse(JSON.parse(blocklistRaw));
 
-  await Promise.all([
-    writeHashedBundle(outDir, 'foods-generic', foods, { computeSizes: false }),
-    writeHashedBundle(outDir, 'exercises', exercises, { computeSizes: false }),
-    writeHashedBundle(outDir, 'words', words, { computeSizes: false }),
-    writeHashedBundle(outDir, 'blocklist', blocklist, { computeSizes: false }),
-  ]);
+    await writeHashedBundle(stagingDir, 'foods-generic', foods, { computeSizes: false });
 
-  const fixtureUpcRoot = path.join(fixturesDir, 'upc');
-  const releaseDirs = (await readdir(fixtureUpcRoot, { withFileTypes: true }))
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name)
-    .sort();
-  if (releaseDirs.length !== 1) {
-    throw new Error(
-      `Expected 1 UPC release folder in ${fixtureUpcRoot}, found ${releaseDirs.length}`,
+    if (options.onAfterFoods !== undefined) {
+      await options.onAfterFoods();
+    }
+
+    await Promise.all([
+      writeHashedBundle(stagingDir, 'exercises', exercises, { computeSizes: false }),
+      writeHashedBundle(stagingDir, 'words', words, { computeSizes: false }),
+      writeHashedBundle(stagingDir, 'blocklist', blocklist, { computeSizes: false }),
+    ]);
+
+    const fixtureUpcRoot = path.join(fixturesDir, 'upc');
+    const releaseDirs = (await readdir(fixtureUpcRoot, { withFileTypes: true }))
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+      .sort();
+    if (releaseDirs.length !== 1) {
+      throw new Error(
+        `Expected 1 UPC release folder in ${fixtureUpcRoot}, found ${releaseDirs.length}`,
+      );
+    }
+    const release = releaseDirs[0] ?? '';
+
+    const outReleaseDir = path.join(stagingDir, 'upc', release);
+    await mkdir(outReleaseDir, { recursive: true });
+
+    const srcReleaseDir = path.join(fixtureUpcRoot, release);
+    const fixtureShardFiles = new Set(
+      (await readdir(srcReleaseDir)).filter((f) => /^\d{3}\.json$/.test(f)),
     );
-  }
-  const release = releaseDirs[0] ?? '';
 
-  const outUpcRoot = path.join(outDir, 'upc');
-  await rm(outUpcRoot, { recursive: true, force: true });
-  const outReleaseDir = path.join(outUpcRoot, release);
-  await mkdir(outReleaseDir, { recursive: true });
+    const fixtureShardBufs = new Map<string, Buffer>();
+    for (const sf of fixtureShardFiles) {
+      const shard = UpcShardFile.parse(
+        JSON.parse(await readFile(path.join(srcReleaseDir, sf), 'utf8')),
+      );
+      fixtureShardBufs.set(sf, Buffer.from(canonicalBundleJson(shard), 'utf8'));
+    }
 
-  const srcReleaseDir = path.join(fixtureUpcRoot, release);
-  const shardFiles = (await readdir(srcReleaseDir)).filter((f) => /^\d{3}\.json$/.test(f)).sort();
-
-  for (const sf of shardFiles) {
-    const shard = UpcShardFile.parse(
-      JSON.parse(await readFile(path.join(srcReleaseDir, sf), 'utf8')),
+    const emptyShardBuf = Buffer.from(
+      canonicalBundleJson(UpcShardFile.parse({ format: 1, release, items: {} })),
+      'utf8',
     );
-    await writeFile(path.join(outReleaseDir, sf), canonicalBundleJson(shard), 'utf8');
-  }
 
-  return buildManifest({ outDir, reportsDir: null });
+    const BATCH_SIZE = 100;
+    for (let start = 0; start < UPC_SHARD_COUNT; start += BATCH_SIZE) {
+      const writes: Promise<void>[] = [];
+      const end = Math.min(UPC_SHARD_COUNT, start + BATCH_SIZE);
+      for (let i = start; i < end; i++) {
+        const sf = `${String(i).padStart(3, '0')}.json`;
+        const buf = fixtureShardBufs.get(sf) ?? emptyShardBuf;
+        writes.push(writeFile(path.join(outReleaseDir, sf), buf));
+      }
+      await Promise.all(writes);
+    }
+
+    return buildManifest({ outDir: stagingDir, reportsDir: null, source: 'fixtures' });
+  });
 }
 
 export async function ensureDataBundles(
@@ -83,7 +161,7 @@ export async function ensureDataBundles(
   const outDir = options.outDir ?? PUBLIC_DATA_DIR;
   const manifestPath = path.join(outDir, 'manifest.json');
 
-  if (!options.force && existsSync(manifestPath)) {
+  if (!options.force && (await isDataOutputComplete(outDir))) {
     return { builtFromFixtures: false, manifestPath };
   }
 

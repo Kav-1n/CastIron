@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -55,15 +55,20 @@ export async function sha256File(filePath: string): Promise<string> {
   return hash.digest('hex');
 }
 
+/** Default per-download timeout (2 minutes) when fetching uncached upstream archives. */
+export const DEFAULT_FETCH_TIMEOUT_MS = 120_000;
+
 /**
- * Ensures the pinned source `id` is downloaded in `cacheDir` and verifies its SHA-256 digest
- * before returning its path. Throws on network failure or SHA-256 mismatch (ARCHITECTURE §11.1).
+ * Ensures the pinned source `id` is downloaded in `cacheDir` and verifies both its byte length and
+ * SHA-256 digest before returning its path. Throws on network failure, timeout, byte-count mismatch
+ * or SHA-256 mismatch (ARCHITECTURE §11.1).
  */
 export async function ensureCachedSource(
   id: SourceId,
-  options: { cacheDir?: string; sourcesPath?: string } = {},
+  options: { cacheDir?: string; sourcesPath?: string; timeoutMs?: number } = {},
 ): Promise<{ path: string; source: PinnedSource; config: SourcesConfig }> {
   const cacheDir = options.cacheDir ?? CACHE_DIR;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   const config = await loadSourcesConfig(options.sourcesPath);
   const source = config.sources[id];
   if (source === undefined) {
@@ -78,6 +83,7 @@ export async function ensureCachedSource(
     try {
       const response = await fetch(source.url, {
         headers: { 'User-Agent': 'Castiron-DataPipeline/0.0.0 (+https://fdc.nal.usda.gov/)' },
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!response.ok || response.body === null) {
         throw new Error(`Download failed for ${id} (${source.url}): HTTP ${response.status}`);
@@ -89,6 +95,13 @@ export async function ensureCachedSource(
       await rm(tmpPath, { force: true });
       throw err;
     }
+  }
+
+  const { size: actualBytes } = await stat(targetPath);
+  if (actualBytes !== source.bytes) {
+    throw new Error(
+      `Byte-count mismatch for cached ${id} (${targetPath}): expected ${source.bytes} B, got ${actualBytes} B`,
+    );
   }
 
   const actualSha = await sha256File(targetPath);
