@@ -5,6 +5,7 @@ import {
   KG_PER_LB,
   KJ_PER_KCAL,
   ML_PER_US_FL_OZ,
+  M_PER_MI,
   cmToIn,
   flOzToMl,
   inToCm,
@@ -13,6 +14,8 @@ import {
   kjToKcal,
   lbToKg,
   mlToFlOz,
+  mToMi,
+  miToM,
   roundBodyWeight,
   roundKg,
   roundLb,
@@ -137,6 +140,23 @@ describe('display rounding', () => {
         for (const fn of [roundKg, roundLb, roundBodyWeight]) {
           expect(fn(fn(value))).toBe(fn(value));
         }
+      }),
+    );
+  });
+});
+
+describe('miles', () => {
+  it('uses the exact international mile', () => {
+    expect(M_PER_MI).toBe(1609.344);
+    expect(miToM(1)).toBe(1609.344);
+    expect(mToMi(1609.344)).toBe(1);
+    expect(miToM(26.2188)).toBeCloseTo(42195.0, 0);
+  });
+
+  it('round-trips (property)', () => {
+    fc.assert(
+      fc.property(fc.double({ min: 0, max: 1e6, noNaN: true }), (m) => {
+        expect(close(miToM(mToMi(m)), m)).toBe(true);
       }),
     );
   });

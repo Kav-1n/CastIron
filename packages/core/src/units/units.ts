@@ -13,6 +13,8 @@ export const CM_PER_IN = 2.54;
 export const ML_PER_US_FL_OZ = 29.5735295625;
 /** Kilojoules in one thermochemical kilocalorie (exact). */
 export const KJ_PER_KCAL = 4.184;
+/** Metres in one international mile (exact: 1 mile = 5,280 ft, 1 ft = 0.3048 m). */
+export const M_PER_MI = 1609.344;
 
 export function kgToLb(kg: number): number {
   return kg / KG_PER_LB;
@@ -44,6 +46,14 @@ export function kcalToKj(kcal: number): number {
 
 export function kjToKcal(kj: number): number {
   return kj / KJ_PER_KCAL;
+}
+
+export function miToM(mi: number): number {
+  return mi * M_PER_MI;
+}
+
+export function mToMi(m: number): number {
+  return m / M_PER_MI;
 }
 
 /**
