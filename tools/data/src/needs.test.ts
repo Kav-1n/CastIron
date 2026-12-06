@@ -18,6 +18,8 @@ import {
   type NeedsRuleId,
   applyNeedsAndAudit,
   assertNoUnresolvedInstructionHits,
+  assertValidSubstitutionCatalog,
+  buildFixtures,
   canonicalNeeds,
   inferNeeds,
   needsMatchText,
@@ -1191,5 +1193,85 @@ describe('[PG-8] Movement-pattern fixes (Deliverable 6)', () => {
       defaultIncrement: { kg: 2.5, lb: 5 },
       needs: [],
     });
+  });
+});
+
+describe('[PG-8] Substitution chain and template guards (Deliverables 7 & 8)', () => {
+  it('[PG-8] passes on the committed fixture catalog and fails on missing chain member, missing template id, or unreachable member', async () => {
+    const fixtureBundle = CatalogExercisesFile.parse(
+      JSON.parse(await readFile(path.join(FIXTURES_DIR, 'exercises.json'), 'utf8')),
+    );
+
+    expect(() => {
+      assertValidSubstitutionCatalog(fixtureBundle.exercises);
+    }).not.toThrow();
+
+    // 1. Missing chain member (not a template head)
+    const withoutMember = fixtureBundle.exercises.filter((e) => e.id !== 'fx:Chin-Up');
+    expect(() => {
+      assertValidSubstitutionCatalog(withoutMember);
+    }).toThrow(/missing chain ids \(1\): fx:Chin-Up/);
+
+    // 2. Missing template id (including explicit TEMPLATE_EXERCISE_IDS check independent of chains)
+    const withoutTemplate = fixtureBundle.exercises.filter((e) => e.id !== 'fx:Barbell_Squat');
+    expect(() => {
+      assertValidSubstitutionCatalog(withoutTemplate);
+    }).toThrow(/missing template ids \(1\): fx:Barbell_Squat/);
+    expect(() => {
+      assertValidSubstitutionCatalog(fixtureBundle.exercises, {}, ['fx:Missing_Template_Only']);
+    }).toThrow(/missing template ids \(1\): fx:Missing_Template_Only/);
+
+    // 3. Unreachable chain member (member requires a superset of its head's kit)
+    const withUnreachable = fixtureBundle.exercises.map((e) =>
+      e.id === 'fx:Pushups'
+        ? { ...e, equipment: 'barbell' as const, needs: ['rack' as const, 'bench' as const] }
+        : e,
+    );
+    expect(() => {
+      assertValidSubstitutionCatalog(withUnreachable);
+    }).toThrow(/unreachable chain members.*fx:Barbell_Bench_Press_-_Medium_Grip -> fx:Pushups/);
+  });
+
+  it('[PG-8] fails buildFixtures when select.json lacks a chain or template exercise id', async () => {
+    const { mkdtemp, rm, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const tmpDir = await mkdtemp(path.join(tmpdir(), 'castiron-b2b-guard-'));
+    try {
+      const selectRaw = JSON.parse(
+        await readFile(path.join(FIXTURES_DIR, 'select.json'), 'utf8'),
+      ) as { exerciseIds: string[] };
+
+      const missingChainSelect = {
+        ...selectRaw,
+        exerciseIds: selectRaw.exerciseIds.filter((id) => id !== 'fx:Chin-Up'),
+      };
+      await writeFile(path.join(tmpDir, 'select.json'), JSON.stringify(missingChainSelect), 'utf8');
+      await expect(
+        buildFixtures({
+          publicDataDir: path.join(tmpDir, 'unused-public'),
+          fixturesDir: tmpDir,
+          reportsDir: path.join(tmpDir, 'unused-reports'),
+        }),
+      ).rejects.toThrow(/missing chain ids \(1\): fx:Chin-Up/);
+
+      const missingTemplateSelect = {
+        ...selectRaw,
+        exerciseIds: selectRaw.exerciseIds.filter((id) => id !== 'fx:Barbell_Squat'),
+      };
+      await writeFile(
+        path.join(tmpDir, 'select.json'),
+        JSON.stringify(missingTemplateSelect),
+        'utf8',
+      );
+      await expect(
+        buildFixtures({
+          publicDataDir: path.join(tmpDir, 'unused-public'),
+          fixturesDir: tmpDir,
+          reportsDir: path.join(tmpDir, 'unused-reports'),
+        }),
+      ).rejects.toThrow(/missing template ids \(1\): fx:Barbell_Squat/);
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

@@ -23,6 +23,12 @@ import {
   RestClass,
   TrackingMode,
 } from '@castiron/core/schema';
+import {
+  SUBSTITUTION_CHAINS,
+  TEMPLATE_EXERCISE_IDS,
+  missingChainIds,
+  unreachableChainMembers,
+} from '@castiron/core/training';
 import { parseCsvStringRecords } from './lib/csv.ts';
 import {
   type WrittenBundle,
@@ -618,6 +624,41 @@ export async function transformExercisesCatalog(
   };
 }
 
+/**
+ * Verifies that every exercise in `templateIds` and `chains` (heads and members) is present in
+ * `exercises` and that no chain member is unreachable (its equipment + `needs` is a superset of its
+ * head's). Throws an Error listing every offending id or `head -> member` pair.
+ */
+export function assertValidSubstitutionCatalog(
+  exercises: readonly CatalogExercise[],
+  chains: Readonly<Record<string, readonly string[]>> = SUBSTITUTION_CHAINS,
+  templateIds: readonly string[] = TEMPLATE_EXERCISE_IDS,
+): void {
+  const lookup = new Map<string, CatalogExercise>(exercises.map((e) => [e.id, e]));
+  const missingTemplates = [...new Set(templateIds.filter((id) => !lookup.has(id)))].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  const missingChains = missingChainIds(chains, (id) => lookup.has(id));
+  const unreachable = unreachableChainMembers(chains, lookup);
+
+  if (missingTemplates.length === 0 && missingChains.length === 0 && unreachable.length === 0) {
+    return;
+  }
+
+  const parts: string[] = [];
+  if (missingTemplates.length > 0) {
+    parts.push(`missing template ids (${missingTemplates.length}): ${missingTemplates.join(', ')}`);
+  }
+  if (missingChains.length > 0) {
+    parts.push(`missing chain ids (${missingChains.length}): ${missingChains.join(', ')}`);
+  }
+  if (unreachable.length > 0) {
+    const pairs = unreachable.map((u) => `${u.head} -> ${u.member}`);
+    parts.push(`unreachable chain members (${pairs.length}): ${pairs.join(', ')}`);
+  }
+  throw new Error(`Substitution catalog guard failed — ${parts.join('; ')}`);
+}
+
 export async function buildExercises(
   options: {
     outDir?: string;
@@ -650,6 +691,8 @@ export async function buildExercises(
       `Upstream exercise IDs failed EXERCISE_ID_RE: ${built.invalidIdMismatches.join(', ')}`,
     );
   }
+
+  assertValidSubstitutionCatalog(built.exercises);
 
   const commit = source.commit;
   if (commit === undefined) {

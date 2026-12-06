@@ -1,7 +1,7 @@
 {
   "counts": {
     "blocklist": 1000,
-    "exercises": 68,
+    "exercises": 139,
     "foods": 200,
     "upcShards": {
       "956": 234,
@@ -12,5 +12,5 @@
   },
   "release": "2026-10-29",
   "script": "fixtures",
-  "totalFixturesBytes": 804720
+  "totalFixturesBytes": 899485
 }
