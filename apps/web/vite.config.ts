@@ -46,6 +46,9 @@ export default defineConfig(({ command }) => ({
       // The app registers the service worker itself (workbox-window); no inline script (CSP).
       injectRegister: false,
       manifestFilename: 'manifest.webmanifest',
+      // The glob below already precaches the icons and the plugin adds the manifest itself; letting the plugin add the
+      // icons too, or globbing the manifest, listed those four files twice in `sw.js`.
+      includeManifestIcons: false,
       manifest: {
         name: 'Castiron',
         short_name: 'Castiron',
@@ -69,7 +72,7 @@ export default defineConfig(({ command }) => ({
       injectManifest: {
         // The precache holds the app shell plus the data manifest and hashed bundles (ARCHITECTURE §12, ADR-0006);
         // sw.ts caches UPC shards on demand per release. `_headers` has no extension and is never matched.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2,wasm}', 'data/*.json'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm}', 'data/*.json'],
         globIgnores: ['data/upc/**'],
         // The raw foods bundle exceeds Workbox's 2 MiB default.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,

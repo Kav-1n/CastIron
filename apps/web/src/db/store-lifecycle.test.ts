@@ -255,6 +255,15 @@ describe('account helpers', () => {
       await put('bodyMetrics', weight(80));
       await db.recordSeq.put({ id: 'r', table: 'waterLogs', seq: 1 });
       await db.derived.put({ key: 'k', calcVersion: 1, inputs: {}, value: 1, computedAt: 0 });
+      await db.foreign.put({
+        id: 'f',
+        seq: 2,
+        deleted: false,
+        blob: new Uint8Array([3]),
+        error: 'decrypt',
+        receivedAt: 0,
+        appVersion: '0.1.0',
+      });
       await db.photos.put({
         id: 'p',
         day: '2026-12-01',
@@ -278,6 +287,7 @@ describe('account helpers', () => {
       expect(await db.outbox.count()).toBe(0);
       expect(await db.recordSeq.count()).toBe(0);
       expect(await db.derived.count()).toBe(0);
+      expect(await db.foreign.count()).toBe(0);
       expect(await db.photos.count()).toBe(keepPhotos ? 1 : 0);
       expect(await db.foodCache.count()).toBe(1);
       expect(await db.catalogFoods.count()).toBe(1);

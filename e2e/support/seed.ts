@@ -17,6 +17,9 @@ import { build } from 'vite';
  * in the app bundle and the app CSP is unchanged). Records are written without envelopes; the helper stamps them
  * deterministically (node id `e2e5eed000000001`, time 2026-12-06T12:00Z) and imports them with `importData()`.
  * It throws if the file is rejected or any record fails validation, listing the failures.
+ *
+ * `importData` writes with `enqueue: true`, so seeding creates outbox rows only when `syncState.identity` is present.
+ * A fresh signed-out context has none, so seeded records start with an empty outbox there.
  */
 
 const WEB_ROOT = join(process.cwd(), 'apps', 'web');

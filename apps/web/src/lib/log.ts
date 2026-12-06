@@ -4,9 +4,11 @@
  * `log(level, area, code, data?)` records one structured line. `db/diagnostics.ts` registers the persistent sink at
  * boot with {@link setLogSink}, so `lib/` never imports `db/` (§2.1); until then lines wait in a small buffer.
  *
- * Privacy: a line holds only codes, numbers, booleans and ids. Every argument is sanitized here, so a careless
- * caller can't leak food names, notes or usernames: strings that don't look like a code or an id are replaced with
- * `'[redacted]'`, and nested objects are dropped.
+ * Privacy: a line holds only codes, numbers, booleans and ids. Every argument is sanitized here: strings with spaces
+ * or other free-form characters are replaced with `'[redacted]'`, nested objects are dropped, and the value of every
+ * key in {@link SENSITIVE_LOG_KEYS} (`username`, `note`, `ip`, …) is replaced with `'[redacted]'` whatever its type.
+ * The string check alone only blocks multi-word prose: a single-token username, note, key or address would pass it,
+ * which is why sensitive keys are denylisted by name. Callers still pass only codes, numbers and ids.
  */
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -34,7 +36,7 @@ export const LOG_LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error'
 const CODE_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
 /**
  * Strings kept in `data`: codes (as above) and ids such as UUIDs, HLCs, days and food keys. Spaces are not
- * allowed, so free text never passes.
+ * allowed, so multi-word free text never passes; single-token values do, so sensitive keys are denylisted below.
  */
 const DATA_STRING_RE = /^[A-Za-z0-9_.:/+-]{1,80}$/;
 const DATA_KEY_RE = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
@@ -42,6 +44,42 @@ const MAX_DATA_KEYS = 16;
 const BUFFER_MAX = 100;
 
 export const REDACTED = '[redacted]';
+
+/**
+ * `data` keys whose values are always replaced with {@link REDACTED}, whatever their type (matched by exact name,
+ * case-insensitively): credentials, network identity and user-entered text. Error class names go under `error`
+ * (see {@link errorCode}), never `name`.
+ */
+export const SENSITIVE_LOG_KEYS: readonly string[] = [
+  'username',
+  'user',
+  'email',
+  'passphrase',
+  'password',
+  'recoveryKey',
+  'token',
+  'cookie',
+  'salt',
+  'authKey',
+  'ip',
+  'name',
+  'note',
+  'notes',
+  'brand',
+  'query',
+  'search',
+  'text',
+  'title',
+  'label',
+  'description',
+  'comment',
+  'body',
+  'content',
+  'message',
+  'stack',
+  'url',
+];
+const SENSITIVE_KEYS = new Set(SENSITIVE_LOG_KEYS.map((key) => key.toLowerCase()));
 
 let sink: LogSink | null = null;
 let buffer: LogEntry[] = [];
@@ -75,7 +113,8 @@ export function sanitizeLogData(data: unknown): LogData | null {
   for (const [key, value] of Object.entries(data)) {
     if (count >= MAX_DATA_KEYS) break;
     if (!DATA_KEY_RE.test(key)) continue;
-    const clean = sanitizeValue(value);
+    if (value === undefined) continue;
+    const clean = SENSITIVE_KEYS.has(key.toLowerCase()) ? REDACTED : sanitizeValue(value);
     if (clean === undefined) continue;
     out[key] = clean;
     count += 1;

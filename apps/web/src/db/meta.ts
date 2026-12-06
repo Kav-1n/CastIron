@@ -15,7 +15,7 @@ export interface CatalogMeta {
   readonly source: string;
   /** The UPC release (`manifest.upc.release`), also the name suffix of the SW's `upc-<release>` cache. */
   readonly release: string;
-  /** Bundle name (`foods`, `exercises`, `words`, `blocklist`) → its SHA-256 from the manifest. */
+  /** Bundle name (`foods`, `exercises`) → its SHA-256 from the manifest. */
   readonly hashes: Readonly<Record<string, string>>;
   readonly loadedAt: number;
 }

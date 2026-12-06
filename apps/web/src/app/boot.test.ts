@@ -218,13 +218,13 @@ describe('boot', () => {
       level: 'error',
       area: 'app',
       code: 'react_error_boundary',
-      data: { name: 'RangeError' },
+      data: { error: 'RangeError' },
     });
     expect(lines).toContainEqual({
       level: 'error',
       area: 'today.water',
       code: 'react_error_boundary',
-      data: { name: 'RangeError' },
+      data: { error: 'RangeError' },
     });
     expect(JSON.stringify(lines)).not.toContain('secret');
   });

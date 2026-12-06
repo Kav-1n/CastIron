@@ -6,6 +6,7 @@ import {
   REDACTED,
   resetLog,
   sanitizeLogData,
+  SENSITIVE_LOG_KEYS,
   setLogSink,
   type LogEntry,
 } from './log.ts';
@@ -66,6 +67,28 @@ describe('sanitizeLogData', () => {
     expect(sanitizeLogData([1])).toBeNull();
     expect(sanitizeLogData('x')).toBeNull();
     expect(sanitizeLogData({})).toBeNull();
+  });
+
+  it('redacts single-token values under sensitive keys (B4a review, issue 7)', () => {
+    expect(sanitizeLogData({ username: 'lifter_42', note: 'sick', ip: '192.168.1.1' })).toEqual({
+      username: REDACTED,
+      note: REDACTED,
+      ip: REDACTED,
+    });
+  });
+
+  it('redacts every sensitive key whatever the value type and the key case', () => {
+    for (const key of SENSITIVE_LOG_KEYS) {
+      for (const value of ['x', 42, true, null, { a: 1 }, [1]]) {
+        expect(sanitizeLogData({ [key]: value })).toEqual({ [key]: REDACTED });
+        expect(sanitizeLogData({ [key.toUpperCase()]: value })).toEqual({
+          [key.toUpperCase()]: REDACTED,
+        });
+      }
+    }
+    expect(sanitizeLogData({ name: undefined, error: 'RangeError' })).toEqual({
+      error: 'RangeError',
+    });
   });
 });
 

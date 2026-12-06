@@ -94,15 +94,15 @@ export interface WipeOptions {
 }
 
 /**
- * Empties every synced store, the outbox, `recordSeq` and the derived cache (and the photos unless `keepPhotos`), in
- * one transaction. Keeps `meta`, `syncState`, `keys`, the catalog, `foodCache` and diagnostics. Bumps the version of
+ * Empties every synced store, the outbox, `recordSeq`, the derived cache and the `foreign` quarantine (and the photos
+ * unless `keepPhotos`), in one transaction. Keeps `meta`, `syncState`, `keys`, the catalog, `foodCache` and diagnostics. Bumps the version of
  * every cleared store and posts `{type: 'tables'}` after commit, so live queries and the search worker refresh.
  */
 export async function wipeSyncedStores(
   options: WipeOptions,
   db: CastironDb = getDb(),
 ): Promise<void> {
-  const local: LocalStoreName[] = ['outbox', 'recordSeq', 'derived'];
+  const local: LocalStoreName[] = ['outbox', 'recordSeq', 'derived', 'foreign'];
   if (!options.keepPhotos) local.push('photos');
   await db.transaction('rw', [...SYNCED_TABLES, ...local, 'meta'], async () => {
     for (const name of SYNCED_TABLES) await syncedTable(db, name).clear();

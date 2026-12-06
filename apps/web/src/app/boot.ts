@@ -105,6 +105,15 @@ async function checkSettings(db: CastironDb): Promise<SettingsCheck> {
 let windowHandlersInstalled = false;
 
 /**
+ * The error boundaries' `data` with the error class name moved from `name` (a sensitive log key, redacted) to
+ * `error`, the key every other line uses for it.
+ */
+function boundaryData(data: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const { name, ...rest } = data;
+  return name === undefined ? rest : { ...rest, error: name };
+}
+
+/**
  * Sends uncaught errors and unhandled rejections to diagnostics as codes (the error's `name`), never messages or
  * stacks, which can quote user content (§17). Installed once per page.
  */
@@ -130,8 +139,13 @@ export async function boot(options: BootOptions): Promise<BootResult> {
   installWindowErrorLogging();
   const db = getDb();
   registerDiagnosticsSink(db);
-  // `log` sanitizes its input: the boundaries pass an area, a code and the error's name, never its message.
-  setDiagnosticsLogger({ log });
+  // `log` sanitizes its input: the boundaries pass an area, a code and the error's name, never its message. `name` is a
+  // sensitive log key (a food or user name elsewhere), so the boundary's error class name is logged as `error`.
+  setDiagnosticsLogger({
+    log: (level, area, code, data) => {
+      log(level, area, code, data === undefined ? undefined : boundaryData(data));
+    },
+  });
   let snapshot: BootSnapshot;
   let settings: SettingsCheck;
   try {

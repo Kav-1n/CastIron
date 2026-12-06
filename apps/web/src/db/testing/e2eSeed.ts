@@ -7,6 +7,9 @@
  * exactly like a user's import. Records get deterministic stamps: one fixed node id and one fixed time, so the same
  * input always produces the same envelopes.
  *
+ * `importData` writes with `enqueue: true`, so seeding creates outbox rows only when `syncState.identity` is present
+ * (none in a fresh signed-out context).
+ *
  * Test-only. Never imported by production code.
  */
 import type { Envelope, TableName } from '@castiron/core/schema';
