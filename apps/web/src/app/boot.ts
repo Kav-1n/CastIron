@@ -1,0 +1,145 @@
+/**
+ * The data steps of startup (ARCHITECTURE §3.2). `main.tsx` awaits {@link boot} before the first render.
+ *
+ * Before the first render (inside the §16 boot budget):
+ * 1. register the diagnostics sink, so lines logged from here on are kept (§17);
+ * 2. open the database (a `blocked` open waits; the shell shows the event from `onDbEvent`);
+ * 3. ensure `meta.nodeId` and `meta.clock` (§4.5);
+ * 4. read settings with defaults and fill the boot snapshot (`getBootSnapshot()`).
+ *
+ * Then, at idle, one after the other (each failure is logged and does not stop the next):
+ * the rest-timer restore hook (B6), the catalog load (§11), and housekeeping (§5.4).
+ */
+import {
+  fillBootSnapshot,
+  getDb,
+  getMeta,
+  openDb,
+  ensureMeta,
+  registerDiagnosticsSink,
+  runHousekeeping,
+  type BootSnapshot,
+  type RestTimerMeta,
+} from '@/db';
+import { runWhenIdle } from '@/lib/idle';
+import { errorCode, log } from '@/lib/log';
+
+export interface BootOptions {
+  /** The running app version (housekeeping retries `foreign` rows after it changes). */
+  readonly appVersion: string;
+  /** The catalog load (`db/catalog.ts`), run at idle. Omitted until the loader exists, and in tests. */
+  readonly loadCatalog?: () => Promise<unknown>;
+  /** B6's hook: called at idle with the stored running rest timer, when there is one. */
+  readonly restoreRestTimer?: (timer: RestTimerMeta) => void | Promise<void>;
+  /** Longest wait for each idle step, in ms. Default 2,000. */
+  readonly idleTimeout?: number;
+}
+
+export interface BootResult {
+  readonly snapshot: BootSnapshot;
+  /** Resolves when every idle step has finished (or failed). */
+  readonly idleDone: Promise<void>;
+  /** Cancels the idle steps that haven't started. */
+  readonly cancelIdle: () => void;
+}
+
+type Step = readonly [code: string, run: () => Promise<unknown>];
+
+interface PendingIdle {
+  readonly cancel: () => void;
+  readonly resolve: () => void;
+}
+
+function runIdleSteps(
+  steps: readonly Step[],
+  timeout: number,
+): Pick<BootResult, 'idleDone' | 'cancelIdle'> {
+  const state: { cancelled: boolean; pending: PendingIdle | null } = {
+    cancelled: false,
+    pending: null,
+  };
+  const isCancelled = (): boolean => state.cancelled;
+  const idleDone = (async () => {
+    for (const [code, run] of steps) {
+      if (isCancelled()) return;
+      await new Promise<void>((resolve) => {
+        state.pending = { cancel: runWhenIdle(resolve, { timeout }), resolve };
+      });
+      state.pending = null;
+      if (isCancelled()) return;
+      try {
+        await run();
+      } catch (err) {
+        log('error', 'boot', `${code}.failed`, { error: errorCode(err) });
+      }
+    }
+  })();
+  return {
+    idleDone,
+    cancelIdle: () => {
+      state.cancelled = true;
+      state.pending?.cancel();
+      state.pending?.resolve();
+    },
+  };
+}
+
+let windowHandlersInstalled = false;
+
+/**
+ * Sends uncaught errors and unhandled rejections to diagnostics as codes (the error's `name`), never messages or
+ * stacks, which can quote user content (§17). Installed once per page.
+ */
+export function installWindowErrorLogging(
+  target: Window | null = typeof window === 'undefined' ? null : window,
+): void {
+  if (windowHandlersInstalled || target === null) return;
+  windowHandlersInstalled = true;
+  target.addEventListener('error', (event: ErrorEvent) => {
+    log('error', 'window', 'error', { error: errorCode(event.error) });
+  });
+  target.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
+    log('error', 'window', 'unhandledrejection', { error: errorCode(event.reason) });
+  });
+}
+
+/**
+ * Runs the data steps before the first render and schedules the idle steps. Rejects when the database can't be
+ * opened (IndexedDB missing or broken, or the open failed); the failure is logged first, and `main.tsx` shows its
+ * error screen.
+ */
+export async function boot(options: BootOptions): Promise<BootResult> {
+  installWindowErrorLogging();
+  const db = getDb();
+  registerDiagnosticsSink(db);
+  let snapshot: BootSnapshot;
+  try {
+    await openDb();
+    await ensureMeta(db);
+    snapshot = await fillBootSnapshot(db);
+  } catch (err) {
+    log('error', 'boot', 'open.failed', { error: errorCode(err) });
+    throw err;
+  }
+  log('info', 'boot', 'ready', { hasSyncedRecords: snapshot.hasSyncedRecords });
+
+  const steps: Step[] = [];
+  const { restoreRestTimer, loadCatalog } = options;
+  if (restoreRestTimer !== undefined) {
+    steps.push([
+      'restTimer',
+      async () => {
+        const timer = await getMeta(db, 'restTimer');
+        if (timer !== undefined && timer !== null) await restoreRestTimer(timer);
+      },
+    ]);
+  }
+  if (loadCatalog !== undefined) steps.push(['catalog', loadCatalog]);
+  steps.push(['housekeeping', () => runHousekeeping({ appVersion: options.appVersion }, db)]);
+  return { snapshot, ...runIdleSteps(steps, options.idleTimeout ?? 2000) };
+}
+
+/** Forgets that the window handlers were installed. For tests. */
+export function resetBootForTests(): void {
+  windowHandlersInstalled = false;
+}
