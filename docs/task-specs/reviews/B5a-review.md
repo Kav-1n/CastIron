@@ -56,5 +56,5 @@ specifics and the focus items.
     `components.md` §4.3–§4.4 (text plus colour, never colour alone; long names and brands wrap at 390 px), live in
     `features/nutrition/components/` and are exported from `features/nutrition/index.ts` for B5b-1 and B5b-2. The
     production-build E2E opens the Customize sheet and an Undo toast, checks focus return and runs
-    `expectNoAxeViolations` in light and dark, through `e2e/support/test.ts`. The search worker re-indexes on the
-    `tables` message for `foodCache` (B4a D4).
+    `expectNoAxeViolations` through `e2e/support/test.ts`. The search worker re-indexes on the `tables` message for
+    `foodCache` (B4a D4).

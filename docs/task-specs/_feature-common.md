@@ -89,11 +89,11 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
   - Where D1 sets a speed target for your area (taps to log a set, a recent food, a quick add, today's workout),
     write a test that performs it with exactly that many taps.
 - **axe:** `expectNoAxeViolations(page)` from `e2e/support/test.ts` (WCAG 2.2 A and AA tags, violations of every
-  impact) passes on each of your primary screens and with each dialog or sheet you add open, in light and dark. Disable
+  impact) passes on each of your primary screens and with each dialog or sheet you add open. Disable
   a rule only for a confirmed false positive, with a code comment giving the reason.
 - **Coverage:** add `'apps/web/src/features/<area>/**': { lines: 80 }` to the thresholds in the root
   `vitest.config.ts`, if your area has no line yet. Touch only that line.
-- **Screenshots for the reviewer:** save PNGs of each primary screen at 390×844 and 1440×900, light and dark, to
+- **Screenshots for the reviewer:** save PNGs of each primary screen at 390×844 and 1440×900 to
   `.shots/<ID>/` in your worktree (gitignored). List them in your note.
 - `npm run ci` is green at your final commit.
 

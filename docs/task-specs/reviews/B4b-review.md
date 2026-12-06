@@ -97,9 +97,9 @@ after release, so review this as the code that guards every user's data.
 12. **Account transitions (§5.3).** One test per row; prompts are callbacks or parameters (grep `confirm(`). Merge:
     remote singletons replace local ones and drop their outbox rows; local `checkIns` are hard-deleted when the
     account has `targets`. Sign out keeping data: later writes still enqueue and the next same-user sign-in pushes
-    them. Remove data: database and theme key gone, a new `nodeId` at the next start. Create account enqueues
-    tombstones younger than 90 days (try 89 and 91). Passphrase change and kit rotation only re-wrap the DEK;
-    recovery always issues a new kit. After a reset, a second device gets 401, then the changed-`dekGen` choice.
+    them. Remove data: database and every `castiron.*` key gone, a new `nodeId` at the next start. Create account
+    enqueues tombstones younger than 90 days (try 89 and 91). Passphrase change and kit rotation only re-wrap the
+    DEK; recovery always issues a new kit. After a reset, a second device gets 401, then the changed-`dekGen` choice.
 13. **Tests that prove the invariants.** Property tests run 2–4 `fake-indexeddb` devices from a replayable seed,
     with ±3-day clock skew (ARCH §14), and each fault (crash between persist and send, duplicate delivery, dropped
     response) really occurs: count them. Break one rule locally (drop the `rev` check on `ok`), confirm a test

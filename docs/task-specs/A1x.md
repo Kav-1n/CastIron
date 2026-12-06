@@ -147,7 +147,7 @@ rather than renumbering, because other docs cite them.
 4. **ADR-0005 and §10.**
    - The passphrase separator is a single space.
    - Update ARCHITECTURE.md:951 ("joined with hyphens" → "joined with single spaces") and the example at
-     `docs/design/screens/account-settings-data.md:72` to `copper lantern marrow orbit velvet cedar`, because the
+     `docs/design/screens/account-settings-data.md:71` to `copper lantern marrow orbit velvet cedar`, because the
      EFF list has 4 hyphenated words (B2-review.md:206).
    - The KDF parameters and the recovery kit as built.
    - The trade-offs B3 recorded: A3, and a recovery start racing a passphrase change.
@@ -208,7 +208,12 @@ rather than renumbering, because other docs cite them.
    `docs/design/screens/train.md` lines 18 and 71 ("stall/fatigue signals on 2 lifts"): a deload is suggested when
    the program's cadence is due or when at least 2 of core's 3 fatigue signals fire over the last 14 days; stalls only
    drive the per-exercise reset. Use the copy in `docs/task-specs/B6b-2.md` deliverable 2 ("Banner copy").
-3. **Passphrase example.** The `docs/design/screens/account-settings-data.md:72` change in item C.4.
+3. **Passphrase example.** The `docs/design/screens/account-settings-data.md:71` change in item C.4.
+4. **Dark only (user decision, 2026-12-06; `docs/task-specs/D2.md`).** Append a dated amendment to ADR-0002: the
+   styling row (line 66, "Light/dark via `prefers-color-scheme` plus a manual override (`data-theme`)") is replaced by
+   one dark theme with no theme setting, no `castiron.theme` key and no `theme-init.js`; increased contrast comes from
+   `prefers-contrast: more` plus the `[data-contrast='more']` mirror, and forced colours are kept. The axe line (line
+   93, "in light and dark") becomes "on every primary screen". Do not rewrite the decision text.
 
 ## Rules
 - Keep ARCH's voice and structure. Prefer exact names and values over prose.
@@ -219,8 +224,8 @@ rather than renumbering, because other docs cite them.
   note with file and line.
 
 ## Output
-- `docs/ARCHITECTURE.md`, and the amendment sections of `docs/adr/0003-*.md`, `docs/adr/0005-*.md` and
-  `docs/adr/0007-*.md`.
+- `docs/ARCHITECTURE.md`, and the amendment sections of `docs/adr/0002-*.md` (item E.4), `docs/adr/0003-*.md`,
+  `docs/adr/0005-*.md` and `docs/adr/0007-*.md`.
 - The section E edits in `docs/PRD.md` and `docs/design/**`.
 - `docs/notes/A1x.md`:
   - one row per item above, giving the section changed and the source;
@@ -231,5 +236,5 @@ rather than renumbering, because other docs cite them.
   hash, and the counts of open questions and mismatches.
 
 ## Allowed paths
-`docs/ARCHITECTURE.md`, `docs/adr/0003-*.md`, `docs/adr/0005-*.md`, `docs/adr/0007-*.md`, `docs/notes/A1x.md`; for
-section E only, `docs/PRD.md` and `docs/design/**`.
+`docs/ARCHITECTURE.md`, `docs/adr/0002-*.md` (amendment section only), `docs/adr/0003-*.md`, `docs/adr/0005-*.md`,
+`docs/adr/0007-*.md`, `docs/notes/A1x.md`; for section E only, `docs/PRD.md` and `docs/design/**`.

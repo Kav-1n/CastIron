@@ -65,6 +65,7 @@ specifics and the focus items.
     with "…" truncation (try 200-character names and 9 exercises). Notes, body weight, kcal and readiness never
     appear, in Numbers-light too: a bodyweight exercise's best set must not reveal body weight; say what it shows.
 13. **Share card delivery.** No network request and no new npm dependency; font
-    `600 48px system-ui, -apple-system, "Segoe UI", sans-serif`; colours from `getComputedStyle`, so light and dark
-    differ. With `canShare` stubbed `true`, `navigator.share` gets one PNG file; stubbed `false`, the download is
-    `castiron-workout-<day>.png` and `revokeObjectURL` runs after the click. Say what a cancelled share does.
+    `600 48px system-ui, -apple-system, "Segoe UI", sans-serif`; colours come from the dark tokens via
+    `getComputedStyle`, with no hard-coded colour in `share/`. With `canShare` stubbed `true`, `navigator.share`
+    gets one PNG file; stubbed `false`, the download is `castiron-workout-<day>.png` and `revokeObjectURL` runs
+    after the click. Say what a cancelled share does.

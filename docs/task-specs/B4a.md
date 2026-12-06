@@ -116,8 +116,8 @@ All under `apps/web/src/` unless stated.
    `sets.csv`, `diary.csv`, `body.csv` (ISO dates, the user's display units, RFC 4180 quoting, formula-injection
    safe: prefix cells starting with `= + - @` or tab/CR with `'`). Photos ZIP is B8; do not build it.
 9. **Account data helpers for B4b (§5.3):** enqueue every synced record (tombstones younger than 90 days included),
-   clear the outbox, wipe the synced stores (option to keep photos), delete the whole database plus the theme key.
-   Data operations only; the flows and prompts belong to B4b/B8.
+   clear the outbox, wipe the synced stores (option to keep photos), delete the whole database plus every registered
+   `castiron.*` device key. Data operations only; the flows and prompts belong to B4b/B8.
 10. **`lib/log.ts`, `lib/broadcast.ts`, `lib/idle.ts`.** `log(level, area, code, data?)` per §17 with a sink that
     `db/diagnostics.ts` registers at boot (so `lib/` never imports `db/`, §2.1); `data` holds only numbers, codes and
     ids. Typed `BroadcastChannel` helpers for `castiron-sync` and `castiron-data`. Idle scheduling helper.

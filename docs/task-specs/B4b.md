@@ -33,7 +33,7 @@ All under `apps/web/src/` unless stated.
    returns milliseconds) so B8 can expose it in Diagnostics for §19 #3. `generatePassphrase()` joins its 6 EFF words
    with single spaces (U+0020), as in `copper lantern marrow orbit velvet cedar`. The EFF list has 4 hyphenated
    words (`drop-down`, `felt-tip`, `t-shirt`, `yo-yo`; B2-review.md), so hyphens would make word boundaries ambiguous.
-   ARCHITECTURE.md:951 and `docs/design/screens/account-settings-data.md:72` still say hyphens and are stale (A1x).
+   ARCHITECTURE.md:951 and `docs/design/screens/account-settings-data.md:71` still say hyphens and are stale (A1x).
    A passphrase is used exactly as typed after NFKC; login never rewrites separators.
 2. **`sync/transport.ts`.** Typed client for every §8 endpoint using B3's protocol schemas: parse every response with
    Zod, map HTTP statuses and error codes to typed results, send the client version header the server checks (426),
