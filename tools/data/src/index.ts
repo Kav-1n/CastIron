@@ -1,1 +1,16 @@
-export {};
+export * from './blocklist.ts';
+export * from './build.ts';
+export * from './check-dist.ts';
+export * from './ensure.ts';
+export * from './exercises.ts';
+export * from './fixtures.ts';
+export * from './foods.ts';
+export * from './manifest.ts';
+export * from './upc.ts';
+export * from './words.ts';
+export * from './lib/csv.ts';
+export * from './lib/deterministic.ts';
+export * from './lib/nutrients.ts';
+export * from './lib/paths.ts';
+export * from './lib/sources.ts';
+export * from './lib/zip.ts';

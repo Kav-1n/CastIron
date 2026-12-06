@@ -25,6 +25,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: true,
   retries: 0,
+  // WebKit under parallel load sometimes needs more than the default 5 s to show a heading (KNOWN_ISSUES K24).
+  expect: { timeout: 10_000 },
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL,
@@ -37,7 +39,9 @@ export default defineConfig({
     },
     {
       name: 'iphone-webkit',
-      use: { ...devices['iPhone 15 Pro'] },
+      // The descriptor's own viewport is 393×659 (Safari with its toolbars). The app is designed and tested at
+      // 390×844 (AGENTS.md), the full screen of a 6.1-inch iPhone running the installed PWA.
+      use: { ...devices['iPhone 15 Pro'], viewport: { width: 390, height: 844 } },
     },
     {
       name: 'desktop-webkit',

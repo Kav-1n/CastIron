@@ -51,13 +51,13 @@ Today is 2026-12-06. Review as the user who will rely on this app every day, and
    energy and body-weight value disappears from every screen in scope (lists, charts, toasts, announcements,
    `aria-label`s, exports shown on screen), while habits, macros, micronutrients and training stay. Units and
    numbers only through `lib/format.ts`. No placeholder or lorem text.
-6. **Accessibility (WCAG 2.2 AA).** Run axe yourself on each primary screen at 390×844 and 1440×900, light and
-   dark. Keyboard-only through every flow (focus order, visible focus, focus to the heading on route change and back
+6. **Accessibility (WCAG 2.2 AA).** Run axe yourself on each primary screen at 390×844 and 1440×900.
+   Keyboard-only through every flow (focus order, visible focus, focus to the heading on route change and back
    to the trigger when a sheet or dialog closes), screen-reader names and live-region announcements, 44×44 px
    targets, 320 px and 200 % zoom reflow without horizontal scrolling, `prefers-reduced-motion`, and the feature's
    keyboard shortcuts (they must not fire while typing in a text field).
 7. **Visual check.** Look at the author's screenshots in `.shots/<ID>/` and take your own of anything they skipped.
-   Compare with the screen spec: layout at both sizes, empty and long states, dark mode, clipped or overlapping
+   Compare with the screen spec: layout at both sizes, empty and long states, clipped or overlapping
    text, hard-coded colours or sizes instead of tokens.
 8. **Offline and performance.** Everything in scope works with the network off. The initial route JS stays within
    200 KB gzip (`npm run build` then `npm run check:bundle`); screens are lazy routes. Any §16 budget the task spec

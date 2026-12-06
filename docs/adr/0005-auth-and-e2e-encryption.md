@@ -152,5 +152,5 @@
 | B4 | Crypto unit tests: KDF/HKDF test vectors, wrap/unwrap round trips, AAD tamper detection (swapped id, user, dekGen fails), non-extractability asserted. |
 | B3 | Prelogin is indistinguishable for unknown users (shape + timing within noise); rate limits; session rotation/revocation; `WRAP_KEY` layer round trip. |
 | B4/B8 | Full flows E2E: signup with kit confirmation, second device sign-in, passphrase change, recovery with kit rotation, account reset, delete. |
-| Q2 | Codex security review against this ADR and ASVS L2. |
+| Q2 | Independent security review against this ADR and ASVS L2. |
 | User (K5) | Argon2id 64 MiB, t=3 timing on a real iPhone (target < 1.5 s); passkey + PRF spike before v1.1. |

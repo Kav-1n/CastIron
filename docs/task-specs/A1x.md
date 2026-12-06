@@ -58,7 +58,10 @@ rather than renumbering, because other docs cite them.
    - `RECIPE_INGREDIENTS_MAX` 50; `SAVED_MEAL_ITEMS_MAX` 30; `SUGGESTION_REASON_MAX` 32;
    - slot notes 500; notes 2,000; names 200;
    - `programDayIndex` at most 100,000, and `programId` and `programDayIndex` are both null or both set;
-   - device names 1–100 characters.
+   - device names 1–100 characters;
+   - `LIMITS.maxChanges` 200 and `LIMITS.maxBlobBytes` 65,536 (`LIMITS.maxBlobChars` 87,382 base64url characters),
+     with the client's 413 handling in B4b.md follow-up 10. Fix §8.2 (ARCHITECTURE.md:752-753), which still says
+     records stay "under 48 KiB": `MAX_RECORD_BYTES` is 40,960 plaintext bytes.
 
    Take the final names, values and exporting modules from `docs/notes/B1.md` (fix round 3 section, size bounds S1–S3)
    as merged. Replace the old caps still in ARCH §4.9 (recipes ≤ 100, saved meals ≤ 50).
@@ -104,9 +107,12 @@ rather than renumbering, because other docs cite them.
    - the custom CSRF check that replaces `hono/csrf`;
    - lockouts: 15 min × 2^(k−1), capped at 1 h, and unknown usernames count too; plus the A3 lockout scope;
    - full resync with `mode=full` and `minValidSeq`;
-   - the error precedence: framing, media type and shape (400) → size (413) → authorization (401) → stored-batch
-     hash (422) → stale key (409) → quota (507) → conflicts. There is no 415 code. The pipeline's 413 comes before
-     JSON parsing, and 401 before `readJson` (B3.md fix round 3);
+   - the error precedence in two layers (B3.md "Precedence: pipeline order and handler order"; B4b.md follow-up
+     6). The pipeline, before any handler, runs the 426 client-version gate, the `originCheck` CSRF rule (403
+     `forbidden`), the media-type check (400) and the 1 MiB body cap (413, before JSON parsing). Then the handler
+     runs authorization (401, before `readJson`), JSON and shape (400), count and blob limits (413), the stored-batch
+     hash (422), stale key (409), quota (507) and conflicts. There is no 415 code. Take the exact order of 426, 403
+     and 400 inside the pipeline from `apps/server/src/pipeline.ts`;
    - pull limits of 2 MiB and 500 rows;
    - Argon2id m=65536, t=3, p=1;
    - device names of 1–100 characters;
@@ -127,6 +133,9 @@ rather than renumbering, because other docs cite them.
    - `pendingBatch` carries `userId` and `dekGen`. It is cleared on account transitions (sign-out, account switch,
      reset, 410 full resync) and whenever they no longer match.
    - `recordSeq` takes the maximum on replay, and replayed conflicts carry the current rows.
+   - The pull cursor is each page's `nextSeq`, stored verbatim; on the last page it can be greater than every
+     returned `seq` (B3.md F1, `apps/server/src/sync/pull.ts`). ARCHITECTURE.md:748 (§8.2) is stale here: it says
+     "`nextSeq` is the last returned seq, or `since` when empty".
    - Also: conflict refetch, `gone` with a reason, `mode=full` on every page, the persisted full-resync flag and
      `cursorAhead`.
 
@@ -136,7 +145,10 @@ rather than renumbering, because other docs cite them.
      best-effort push on `visibilitychange` → hidden.
    - Append a dated amendment to ADR-0003 §12.
 4. **ADR-0005 and §10.**
-   - The passphrase separator is a space.
+   - The passphrase separator is a single space.
+   - Update ARCHITECTURE.md:951 ("joined with hyphens" → "joined with single spaces") and the example at
+     `docs/design/screens/account-settings-data.md:71` to `copper lantern marrow orbit velvet cedar`, because the
+     EFF list has 4 hyphenated words (B2-review.md:206).
    - The KDF parameters and the recovery kit as built.
    - The trade-offs B3 recorded: A3, and a recovery start racing a passphrase change.
 5. **§17 Diagnostics, "Clear caches"** (A1v 14.3).
@@ -188,6 +200,21 @@ rather than renumbering, because other docs cite them.
    - Add the tasks that now exist (B1c, U1, S1/S2 drafts, A1x, Q1–Q4, and B5b and B6b split into B5b-1/B5b-2 and
      B6b-1/B6b-2 as in `docs/TASKS.md`) without changing the existing rows' meaning.
 
+### E. PRD and design docs (decisions already recorded in specs)
+1. **`returnTo`.** `docs/design/screens/food.md` Route 4: add the optional `returnTo` search parameter, its rule and
+   the custom-food `[Scan]` round trip, as `docs/task-specs/B5b-1.md` deliverable 1 and `B5b-2.md` deliverable 2
+   state them (one validator: B5a's `safeReturnTo`, B5a.md deliverable 1).
+2. **Deload trigger and copy.** `docs/PRD.md` PG-5 ("suggested on stall or fatigue") and
+   `docs/design/screens/train.md` lines 18 and 71 ("stall/fatigue signals on 2 lifts"): a deload is suggested when
+   the program's cadence is due or when at least 2 of core's 3 fatigue signals fire over the last 14 days; stalls only
+   drive the per-exercise reset. Use the copy in `docs/task-specs/B6b-2.md` deliverable 2 ("Banner copy").
+3. **Passphrase example.** The `docs/design/screens/account-settings-data.md:71` change in item C.4.
+4. **Dark only (user decision, 2026-12-06; `docs/task-specs/D2.md`).** Append a dated amendment to ADR-0002: the
+   styling row (line 66, "Light/dark via `prefers-color-scheme` plus a manual override (`data-theme`)") is replaced by
+   one dark theme with no theme setting, no `castiron.theme` key and no `theme-init.js`; increased contrast comes from
+   `prefers-contrast: more` plus the `[data-contrast='more']` mirror, and forced colours are kept. The axe line (line
+   93, "in light and dark") becomes "on every primary screen". Do not rewrite the decision text.
+
 ## Rules
 - Keep ARCH's voice and structure. Prefer exact names and values over prose.
 - Add a "Changelog" section at the end of ARCH. One row per change: section, what changed, source (note, review item,
@@ -197,8 +224,9 @@ rather than renumbering, because other docs cite them.
   note with file and line.
 
 ## Output
-- `docs/ARCHITECTURE.md`, and the amendment sections of `docs/adr/0003-*.md`, `docs/adr/0005-*.md` and
-  `docs/adr/0007-*.md`.
+- `docs/ARCHITECTURE.md`, and the amendment sections of `docs/adr/0002-*.md` (item E.4), `docs/adr/0003-*.md`,
+  `docs/adr/0005-*.md` and `docs/adr/0007-*.md`.
+- The section E edits in `docs/PRD.md` and `docs/design/**`.
 - `docs/notes/A1x.md`:
   - one row per item above, giving the section changed and the source;
   - open questions;
@@ -208,4 +236,5 @@ rather than renumbering, because other docs cite them.
   hash, and the counts of open questions and mismatches.
 
 ## Allowed paths
-`docs/ARCHITECTURE.md`, `docs/adr/0003-*.md`, `docs/adr/0005-*.md`, `docs/adr/0007-*.md`, `docs/notes/A1x.md`.
+`docs/ARCHITECTURE.md`, `docs/adr/0002-*.md` (amendment section only), `docs/adr/0003-*.md`, `docs/adr/0005-*.md`,
+`docs/adr/0007-*.md`, `docs/notes/A1x.md`; for section E only, `docs/PRD.md` and `docs/design/**`.

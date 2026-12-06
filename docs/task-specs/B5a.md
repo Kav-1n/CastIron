@@ -43,6 +43,13 @@ All paths under `apps/web/src/` unless stated.
      full-screen sub-route.
    - Build the route tree so B5b can add `/food/$day/scan` and `/food/library/*` with small, additive edits. Say how in
      your note.
+   - **`returnTo` validator for B5b-1 and B5b-2** (`features/nutrition/returnTo.ts`, `Decision (coordinator)`): export
+     `safeReturnTo(value: unknown): string | null` and an optional Zod search field built on it. A value is valid only
+     if it is a string of at most 512 characters that starts with `/food/` and contains no `//`, no backslash and no
+     whitespace or control characters; it is returned unchanged and never decoded. Unit tests: `/food/2026-12-06`
+     and `/food/library/foods/new?fixEntryId=x&returnTo=%2Ffood%2F2026-12-06` pass; `//evil.example`,
+     `https://evil.example`, `/food/\evil`, `/food//x`, `/food/a b`, a tab or newline, a 513-character path and a
+     non-string return `null`. B5a doesn't use it itself; both B5b tasks import it so there is one validator.
 2. **Diary day view (NU-1).**
    - Date strip: previous, next, today; `[`, `]` and `t` on desktop.
    - Totals against the day's targets from B4a's day-targets helper: energy, protein, carbs, fat, fiber, and a

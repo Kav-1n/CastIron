@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     // Each project owns its environment (core/server: node, web: jsdom).
-    projects: ['packages/core', 'apps/server', 'apps/web'],
+    projects: ['packages/core', 'apps/server', 'apps/web', 'tools/data'],
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}'],

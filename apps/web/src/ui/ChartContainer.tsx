@@ -55,7 +55,7 @@ export interface ChartContainerProps<R extends string = string> {
 
 /**
  * Reads a resolved CSS custom property for uPlot's canvas API (which does not accept `var(...)`).
- * The hex fallback matches the light-mode token in `tokens.css` and is used only when custom
+ * The hex fallback matches the dark-theme token in `tokens.css` and is used only when custom
  * properties resolve empty (for example in unstyled headless test environments).
  */
 function readCssColor(token: string, fallback: string): string {
@@ -118,10 +118,10 @@ export function ChartContainer<R extends string = string>({
         if (cancelled || !container) return;
 
         const UPlotCtor = mod.default;
-        // Fallback hex values mirror light-mode tokens (`--chart-axis`, `--chart-grid`, `--chart-1`)
+        // Fallback hex values mirror dark-theme tokens (`--chart-axis`, `--chart-grid`, `--chart-1`)
         // and apply only if CSS custom properties resolve empty.
-        const axisColor = readCssColor('--chart-axis', '#525d68');
-        const gridColor = readCssColor('--chart-grid', '#e2e5e8');
+        const axisColor = readCssColor('--chart-axis', '#9aa5b1');
+        const gridColor = readCssColor('--chart-grid', '#2b3037');
         const width = Math.max(260, Math.floor(container.clientWidth) || 320);
 
         const uplotSeries: uPlot.Series[] = [
@@ -129,7 +129,7 @@ export function ChartContainer<R extends string = string>({
           ...series.map((s, idx) => {
             const style =
               CHART_SERIES_STYLES[idx % CHART_SERIES_STYLES.length] ?? CHART_SERIES_STYLES[0];
-            const stroke = readCssColor(style?.colorToken ?? '--chart-1', '#005a9e');
+            const stroke = readCssColor(style?.colorToken ?? '--chart-1', '#3b9aff');
             const cfg: uPlot.Series = {
               label: s.label,
               stroke,

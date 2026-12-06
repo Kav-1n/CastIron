@@ -1,0 +1,80 @@
+{
+  "dropped": {
+    "duplicate_gtin_older": 1555795,
+    "empty_name": 0,
+    "implausible": 2288,
+    "invalid_fdc_id": 0,
+    "invalid_gtin": 1970,
+    "invalid_gtin_chars": 100,
+    "invalid_nutrient_value": 0,
+    "missing_energy": 1550,
+    "restricted_circulation": 2314
+  },
+  "energyFallbacks": {
+    "1008": 431564,
+    "2047": 0,
+    "2048": 0,
+    "1062_kj": 4,
+    "4p_4c_9f": 2059
+  },
+  "gtinNormalization": {
+    "ean_8": 1108,
+    "inputRows": {
+      "ean_8": 1776,
+      "recovered_gtin_11": 44860,
+      "upc_e_preferred": 7496
+    },
+    "recovered_gtin_11": 6767,
+    "recovered_gtin_11_shadowed": 12568,
+    "upc_e_preferred": 1561
+  },
+  "inputCount": 2010212,
+  "outputItemCount": 433627,
+  "release": "2026-10-29",
+  "rescuedFromOlderRow": 3047,
+  "script": "upc",
+  "shardCount": 1000,
+  "shardDistribution": {
+    "brotliBytes": {
+      "max": 131622,
+      "median": 22946,
+      "min": 13954,
+      "p95": 48393
+    },
+    "gzipBytes": {
+      "max": 180439,
+      "median": 28758,
+      "min": 17245,
+      "p95": 62423
+    },
+    "itemCount": {
+      "max": 2525,
+      "median": 366,
+      "min": 209,
+      "p95": 834
+    },
+    "rawBytes": {
+      "max": 984406,
+      "median": 146872,
+      "min": 84880,
+      "p95": 331534
+    }
+  },
+  "shippedHouseholdUnitMappings": {
+    "GR": 130,
+    "GRM": 8188,
+    "MLT": 479,
+    "ONZ": 50437,
+    "OZA": 17120
+  },
+  "source": {
+    "sha256": "17f1e52ea91854d8c6c266487597bf1dd6ce63441bfe27c9e61f64e2768440c7",
+    "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_branded_food_csv_2026-10-29.zip"
+  },
+  "totals": {
+    "brotliBytes": 26546013,
+    "gzipBytes": 33578487,
+    "rawBytes": 173752307
+  },
+  "uniqueGtinsAfterDedupe": 437465
+}

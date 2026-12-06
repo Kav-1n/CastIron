@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
     <title>Castiron Mockup — Today</title>
     <link rel="stylesheet" href="../tokens.css" />
     <style>
@@ -197,9 +198,5 @@
       <a class="tab" href="#">Progress</a>
       <a class="tab" href="#">More</a>
     </nav>
-    <script>
-      const theme = new URLSearchParams(location.search).get('theme');
-      if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
-    </script>
   </body>
 </html>

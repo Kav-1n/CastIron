@@ -194,9 +194,30 @@
   color: var(--text-on-accent);
   font-weight: 600;
   text-decoration: none;
-  transform: translateY(-200%);
+  transform: translateY(calc(-200% - var(--safe-top)));
 }
 
 .skip-link:focus-visible {
   transform: translateY(0);
+}
+
+/* Shell banner slot region pads the top safe area only when a banner actually renders,
+   and suppresses --safe-top inside the following <main> so sticky page headers never double-pad it. */
+.shell-banners:empty {
+  display: none;
+}
+
+.shell-banners:not(:empty) {
+  padding: calc(var(--space-3) + var(--safe-top)) calc(var(--space-4) + var(--safe-right)) 0
+    calc(var(--space-4) + var(--safe-left));
+}
+
+@media (min-width: 1024px) {
+  .shell-banners:not(:empty) {
+    padding: calc(var(--space-3) + var(--safe-top)) var(--space-6) 0 var(--space-6);
+  }
+}
+
+.shell-banners:not(:empty) + main {
+  --safe-top: 0px;
 }

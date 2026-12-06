@@ -205,7 +205,7 @@ describe('app shell, Today, More, and SettingsHost', () => {
           {
             id: 'general',
             title: 'Units & Display',
-            description: 'Units, energy, theme and shortcuts',
+            description: 'Units, energy and shortcuts',
             Component: () => <p>General settings panel content</p>,
           },
         ],
@@ -388,13 +388,74 @@ describe('app shell, Today, More, and SettingsHost', () => {
     expect(document.activeElement).toBe(screen.getByRole('main'));
   }, 20_000);
 
-  it('renders NotFound for unknown URLs and unknown /settings/$section slugs', async () => {
+  it('renders NotFound with top safe-area padding for unknown URLs and unknown /settings/$section slugs', async () => {
     const router = createTestRouter('/settings/does-not-exist');
     render(<RouterProvider router={router} />);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+    expect(heading).toBeVisible();
     expect(screen.getByRole('link', { name: 'Back to Today' })).toHaveAttribute('href', '/today');
     expect(screen.getByRole('link', { name: 'Open Food Diary' })).toHaveAttribute('href', '/food');
+    const wrapper = screen.getByRole('main').firstElementChild;
+    expect(wrapper?.className).toContain('pt-[calc(var(--space-12)+var(--safe-top))]');
+  });
+
+  it('places shell banner slots in .shell-banners directly before <main> (empty when null) and drops theme from More', async () => {
+    // 1. Populated banner slot precedes <main> so `.shell-banners:not(:empty) + main` zeroes nested --safe-top.
+    const withBannerRegistry = buildRegistry([
+      {
+        shellSlots: [
+          {
+            id: 'test.offlineBanner',
+            area: 'banner',
+            Component: () => (
+              <div role="status" data-ui="banner">
+                Offline notice
+              </div>
+            ),
+          },
+        ],
+      },
+    ]);
+    const bannerRouter = createTestRouter('/more', withBannerRegistry);
+    const { container, unmount } = render(
+      <RegistryContext.Provider value={withBannerRegistry}>
+        <RouterProvider router={bannerRouter} />
+      </RegistryContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'More' })).toBeVisible();
+    const bannerRegion = container.querySelector('[data-shell-banners]');
+    expect(bannerRegion).not.toBeNull();
+    expect(bannerRegion?.className).toContain('shell-banners');
+    expect(bannerRegion?.textContent).toContain('Offline notice');
+    expect(bannerRegion?.nextElementSibling?.tagName).toBe('MAIN');
+    // More hub Settings subtitle no longer mentions theme.
+    const settingsLink = within(screen.getByRole('main')).getByRole('link', { name: /Settings/i });
+    expect(settingsLink.textContent).not.toMatch(/theme/i);
+    unmount();
+
+    // 2. When a registered banner slot renders null, .shell-banners stays :empty so CSS collapses it.
+    const nullBannerRegistry = buildRegistry([
+      {
+        shellSlots: [
+          {
+            id: 'test.hiddenBanner',
+            area: 'banner',
+            Component: () => null,
+          },
+        ],
+      },
+    ]);
+    const nullRouter = createTestRouter('/today', nullBannerRegistry);
+    const { container: nullContainer } = render(
+      <RegistryContext.Provider value={nullBannerRegistry}>
+        <RouterProvider router={nullRouter} />
+      </RegistryContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: /^Today/ })).toBeVisible();
+    const emptyRegion = nullContainer.querySelector('[data-shell-banners]');
+    expect(emptyRegion).not.toBeNull();
+    expect(emptyRegion?.childNodes.length).toBe(0);
   });
 
   it('catches render errors in ErrorBoundary, logs via DiagnosticsLogger, and recovers', async () => {

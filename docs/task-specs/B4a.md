@@ -116,8 +116,8 @@ All under `apps/web/src/` unless stated.
    `sets.csv`, `diary.csv`, `body.csv` (ISO dates, the user's display units, RFC 4180 quoting, formula-injection
    safe: prefix cells starting with `= + - @` or tab/CR with `'`). Photos ZIP is B8; do not build it.
 9. **Account data helpers for B4b (§5.3):** enqueue every synced record (tombstones younger than 90 days included),
-   clear the outbox, wipe the synced stores (option to keep photos), delete the whole database plus the theme key.
-   Data operations only; the flows and prompts belong to B4b/B8.
+   clear the outbox, wipe the synced stores (option to keep photos), delete the whole database plus every registered
+   `castiron.*` device key. Data operations only; the flows and prompts belong to B4b/B8.
 10. **`lib/log.ts`, `lib/broadcast.ts`, `lib/idle.ts`.** `log(level, area, code, data?)` per §17 with a sink that
     `db/diagnostics.ts` registers at boot (so `lib/` never imports `db/`, §2.1); `data` holds only numbers, codes and
     ids. Typed `BroadcastChannel` helpers for `castiron-sync` and `castiron-data`. Idle scheduling helper.
@@ -211,3 +211,14 @@ All under `apps/web/src/` unless stated.
 
 Nothing else. In particular, not `app/` files other than `boot.ts`, `ui/`, `features/`, `sync/`, `workers/`, or
 `packages/core` (propose core changes in your note).
+
+## Amendment (coordinator, 2026-12-06, phase 2)
+- **E2E seeding helper** (QA gap check). `apps/web/src/db/testing/e2eSeed.ts` is built by Vite into an IIFE and
+  served on a routed same-origin page, `/__e2e/seed.html`, the way `e2e/db-perf.spec.ts` serves its page. It runs
+  `importData()` on an export file passed in by the test and returns the `ImportReport`. `e2e/support/seed.ts`
+  exports `seedRecords(page, records)`: it wraps the records in an export file with valid, deterministic stamps,
+  imports it in a fresh context before the first app navigation, and throws if any record is rejected.
+  `e2e/db-seed.spec.ts` proves it in all three projects. Nothing reaches the app bundle and the app CSP is unchanged.
+- `packages/core/package.json`: `"sideEffects": false` only, after confirming that no core module relies on a
+  module-level side effect; record the initial-route size before and after. The 200 KB budget does not change.
+- Allowed paths gain `e2e/support/seed.ts` and that one `packages/core/package.json` change.

@@ -107,7 +107,7 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **Touch target:** Every tab/segment `min-h-[44px]`. On 390 px screens, > 4 tabs horizontally scroll with visible fade cues (never squish labels below readable size).
 
 ### 3.2 `Card` & `TodayCard`
-- **Anatomy:** `--surface-raised` container, `1px solid var(--border-subtle)`, `--radius-lg` (14 px), `--shadow-sm` (light), `padding: var(--space-4)`. Optional header row (title `h2`/`h3` + optional right action link/button), body, optional footer.
+- **Anatomy:** `--surface-raised` container, `1px solid var(--border-subtle)`, `--radius-lg` (14 px), `--shadow-sm`, `padding: var(--space-4)`. Optional header row (title `h2`/`h3` + optional right action link/button), body, optional footer.
 - **Variants:** `default` (static), `interactive` (entire card is a link/button with hover border `--border-strong`), `compact` (summary tiles), `highlight` (`--accent-soft` / `--status-info-soft` left 4 px accent bar for Check-in Due or Progression Tip).
 - **States:** `default`, `hover` (interactive only), `pressed` (interactive only), `focus`, `disabled`, `loading` (skeleton shimmer/pulse respecting reduced motion), `error` (inline retry state inside card).
 - **React Aria primitive:** `<section aria-labelledby={titleId}>` for static cards; `Link` or `Button` wrapper for interactive cards (never nest buttons inside clickable cards — use stretched-link pattern or explicit header action).
@@ -290,7 +290,6 @@ Every component below must attach its `data-ui` attribute (and listed child clas
 ### 5.2 Device-local `localStorage` keys (via `apps/web/src/lib/storage.ts`, never synced)
 | Key | Values | Owner |
 |---|---|---|
-| `castiron.theme` | `'system' \| 'light' \| 'dark'` | U1 (`theme-init.js` + `lib/theme.ts`), B8 Settings `general` |
 | `castiron.today.cards` | `{ order: string[], hidden: string[] }` | U1 Today Customize sheet |
 | `castiron.shortcuts.enabled` | `'true' \| 'false'` (default `'true'`) | U1 `KeyboardShortcutsDialog`, B8 Settings `general` (WCAG 2.1.4) |
 | `castiron.toast.persist` | `'true' \| 'false'` (default `'false'`) | U1 Toast provider, B8 Settings `general` (WCAG 2.2.1) |

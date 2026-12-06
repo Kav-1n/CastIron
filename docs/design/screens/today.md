@@ -156,7 +156,7 @@ Provides clean mobile access to secondary destinations without overcrowding the 
 │ └─────────────────────────────────┘ │
 │ APP                                 │
 │ ┌─────────────────────────────────┐ │
-│ │ Settings        Units, theme… › │ │ → /settings
+│ │ Settings        Units, diary… › │ │ → /settings
 │ │ About & Licences    v1.0.0    › │ │ → /about
 │ │ Diagnostics     Storage, logs › │ │ → /diagnostics
 │ └─────────────────────────────────┘ │

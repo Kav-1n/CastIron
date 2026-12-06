@@ -112,8 +112,9 @@ All paths under `apps/web/src/` unless stated.
    §4.8–4.9, §6, §16, `components.md` §4.8, `content.md` §§1 and 3.1, K15):**
    - Toggle `Weekly volume | Freshness (est.)` + `?week=` stepper (`SplitPane` on desktop: sticky `MuscleMap` + legend
      left, 17-muscle React Aria `Table` right, cross-highlighted on selection and keyboard focus).
-   - Volume mode shades `--muscle-0..4` (`0`, `1–5.5`, `6–10`, `10.5–20`, `> 20` sets), marks the `6–20` target band,
-     and shows neutral `"More volume, diminishing returns"` above 20 (never red, `content.md` §3.1).
+   - Volume mode shades `--muscle-0..4` (`0`, `0 < x ≤ 5.5`, `5.5 < x ≤ 10`, `10 < x ≤ 20`, `> 20` sets), marks the
+     `6–20` target band, and shows neutral `"More volume, diminishing returns"` above 20 (never red, `content.md`
+     §3.1). The ranges are contiguous and half-open, so a fractional total such as 0.5 sets always lands in a bucket.
    - Freshness mode shows D1's estimate banner, `0–100% fresh (est.)`, and a `44×44 px` **`Reset to 100%`** button per
      muscle that checks `MUSCLE_SLUG_RE`, caps `settings.freshnessResets` at `FRESHNESS_RESETS_MAX` (`64`; if full,
      evict the oldest key that is not in `MUSCLES`, otherwise the oldest timestamp), writes `settings`
