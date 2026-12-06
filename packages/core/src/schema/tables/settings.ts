@@ -1,8 +1,12 @@
 /** `settings`: the singleton holding the user's preferences (ARCHITECTURE §4.9 Targets and body). */
 import { z } from '../zod.ts';
 import {
+  APPARATUS,
+  Apparatus,
   ENERGY_UNITS,
   EpochMs,
+  GYM_EQUIPMENT,
+  GymEquipment,
   LENGTH_UNITS,
   MASS_UNITS,
   MassUnit,
@@ -37,6 +41,10 @@ export const REST_SEC_MAX = 3600;
 export const FRESHNESS_RESETS_MAX = 64;
 /** A muscle slug as a `freshnessResets` key: lowercase words joined by `-`, such as `lower-back`. */
 export const MUSCLE_SLUG_RE = /^[a-z][a-z-]{0,31}$/;
+/** Most gym profiles a user can define. */
+export const GYMS_MAX = 5;
+/** Longest gym profile name. */
+export const GYM_NAME_MAX = 40;
 
 export const EQUATION_SEXES = ['female', 'male', 'neither'] as const;
 export const EquationSex = z.enum(EQUATION_SEXES);
@@ -142,6 +150,36 @@ export const EquipmentProfile = z
   });
 export type EquipmentProfile = z.infer<typeof EquipmentProfile>;
 
+export const GymProfile = z
+  .looseObject({
+    id: Uuid,
+    name: Name.min(1).max(GYM_NAME_MAX),
+    equipment: z.array(GymEquipment).max(GYM_EQUIPMENT.length),
+    apparatus: z.array(Apparatus).max(APPARATUS.length),
+  })
+  .superRefine((gym, ctx) => {
+    checkUnique(gym.equipment, (item) => item, ctx, ['equipment'], 'equipment item');
+    checkUnique(gym.apparatus, (item) => item, ctx, ['apparatus'], 'apparatus item');
+  });
+export type GymProfile = z.infer<typeof GymProfile>;
+
+export const GymSettings = z
+  .looseObject({
+    activeId: Uuid,
+    list: z.array(GymProfile).min(1).max(GYMS_MAX),
+  })
+  .superRefine((gyms, ctx) => {
+    checkUnique(gyms.list, (g) => g.id, ctx, ['list'], 'gym id');
+    if (!gyms.list.some((g) => g.id === gyms.activeId)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['activeId'],
+        message: 'activeId must match a gym in list',
+      });
+    }
+  });
+export type GymSettings = z.infer<typeof GymSettings>;
+
 export const settingsShape = {
   profile: Profile,
   units: UnitPrefs,
@@ -168,6 +206,12 @@ export const settingsShape = {
     .refine((resets) => Object.keys(resets).length <= FRESHNESS_RESETS_MAX, {
       error: `At most ${String(FRESHNESS_RESETS_MAX)} freshness resets`,
     }),
+  /**
+   * Where the user trains (PRD PG-8): gym profiles and which one is active. A top-level field, so it is one
+   * merge unit: two devices editing gyms at the same time keep only the edit with the larger HLC (§4.6).
+   * The load inventory for plate math stays in `equipment`; per-gym load inventories are a follow-up, not v1.
+   */
+  gyms: GymSettings,
 };
 
 export const SettingsFields = z.looseObject(settingsShape);
@@ -188,6 +232,8 @@ export const DEFAULT_SECTION_IDS = {
 
 /** Fixed id of the default barbell. */
 export const DEFAULT_BAR_ID = '00000000-0000-4000-8000-000000000201';
+/** Fixed id of the default gym profile. */
+export const DEFAULT_GYM_ID = '00000000-0000-4000-8000-000000000301';
 
 const kg = (value: number): { value: number; unit: MassUnit } => ({ value, unit: 'kg' });
 
@@ -254,6 +300,17 @@ export const SETTINGS_DEFAULTS = {
   onboardingCompletedAt: null,
   recoveryKitCheckedAt: null,
   freshnessResets: {},
+  gyms: {
+    activeId: DEFAULT_GYM_ID,
+    list: [
+      {
+        id: DEFAULT_GYM_ID,
+        name: 'Gym',
+        equipment: [...GYM_EQUIPMENT],
+        apparatus: [...APPARATUS],
+      },
+    ],
+  },
 } as const satisfies SettingsFields;
 
 export const settings = defineTable({

@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { fieldsArb } from '../../testing/arbitraries.ts';
 import { SINGLETON_IDS } from '../common.ts';
-import { TABLES, type TableName } from '../registry.ts';
-import { SETTINGS_DEFAULTS, type SettingsFields } from './settings.ts';
+import { applyDefaults, TABLES, type TableName } from '../registry.ts';
+import { DEFAULT_GYM_ID, SETTINGS_DEFAULTS, type SettingsFields } from './settings.ts';
 import { TARGETS_DEFAULTS } from './targets.ts';
 
 type Json = Record<string, unknown>;
@@ -106,6 +106,12 @@ const bar = (n: number) => ({
   id: id(n),
   name: `Bar ${String(n)}`,
   weight: { value: 20, unit: 'kg' as const },
+});
+const gym = (n: number) => ({
+  id: id(n),
+  name: `Gym ${String(n)}`,
+  equipment: ['barbell', 'dumbbell'] as const,
+  apparatus: ['rack', 'bench'] as const,
 });
 
 const RULES: readonly Rule[] = [
@@ -607,6 +613,96 @@ const RULES: readonly Rule[] = [
       return x;
     },
   },
+  {
+    table: 'settings',
+    rule: '[PG-8] at least one gym profile',
+    accept: (b) => ({ ...b, gyms: { activeId: id(1), list: [gym(1)] } }),
+    reject: (b) => ({ ...b, gyms: { activeId: id(1), list: [] } }),
+  },
+  {
+    table: 'settings',
+    rule: '[PG-8] at most 5 gym profiles',
+    accept: (b) => ({ ...b, gyms: { activeId: id(0), list: times(5, gym) } }),
+    reject: (b) => ({ ...b, gyms: { activeId: id(0), list: times(6, gym) } }),
+  },
+  {
+    table: 'settings',
+    rule: '[PG-8] gym profile ids are unique',
+    accept: (b) => ({ ...b, gyms: { activeId: id(1), list: [gym(1), gym(2)] } }),
+    reject: (b) => ({ ...b, gyms: { activeId: id(1), list: [gym(1), gym(1)] } }),
+  },
+  {
+    table: 'settings',
+    rule: '[PG-8] activeId matches a gym in the list',
+    accept: (b) => ({ ...b, gyms: { activeId: id(2), list: [gym(1), gym(2)] } }),
+    reject: (b) => ({ ...b, gyms: { activeId: id(99), list: [gym(1), gym(2)] } }),
+  },
+  {
+    table: 'settings',
+    rule: '[PG-8] gym equipment items are unique',
+    accept: (b) => ({
+      ...b,
+      gyms: { activeId: id(1), list: [{ ...gym(1), equipment: ['barbell', 'dumbbell'] }] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gyms: { activeId: id(1), list: [{ ...gym(1), equipment: ['barbell', 'barbell'] }] },
+    }),
+  },
+  {
+    table: 'settings',
+    rule: '[PG-8] gym apparatus items are unique',
+    accept: (b) => ({
+      ...b,
+      gyms: { activeId: id(1), list: [{ ...gym(1), apparatus: ['rack', 'bench'] }] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gyms: { activeId: id(1), list: [{ ...gym(1), apparatus: ['rack', 'rack'] }] },
+    }),
+  },
+  {
+    table: 'settings',
+    rule: '[PG-8] bodyweight is not listed in gym equipment',
+    accept: (b) => ({ ...b, gyms: { activeId: id(1), list: [{ ...gym(1), equipment: [] }] } }),
+    reject: (b) => ({
+      ...b,
+      gyms: { activeId: id(1), list: [{ ...gym(1), equipment: ['bodyweight'] }] },
+    }),
+  },
+  {
+    table: 'settings',
+    rule: '[PG-8] apparatus only allows known items',
+    accept: (b) => ({
+      ...b,
+      gyms: {
+        activeId: id(1),
+        list: [{ ...gym(1), apparatus: ['rack', 'bench', 'pullUpBar', 'dipBars'] }],
+      },
+    }),
+    reject: (b) => ({
+      ...b,
+      gyms: { activeId: id(1), list: [{ ...gym(1), apparatus: ['sled'] }] },
+    }),
+  },
+  {
+    table: 'settings',
+    rule: '[PG-8] gym profile name is not empty',
+    accept: (b) => ({ ...b, gyms: { activeId: id(1), list: [{ ...gym(1), name: 'G' }] } }),
+    reject: (b) => ({ ...b, gyms: { activeId: id(1), list: [{ ...gym(1), name: '' }] } }),
+  },
+  {
+    table: 'settings',
+    rule: '[PG-8] gym profile name is at most 40 characters',
+    accept: (b) => ({
+      ...b,
+      gyms: { activeId: id(1), list: [{ ...gym(1), name: 'a'.repeat(40) }] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gyms: { activeId: id(1), list: [{ ...gym(1), name: 'a'.repeat(41) }] },
+    }),
+  },
   // workouts
   {
     table: 'workouts',
@@ -714,6 +810,92 @@ const RULES: readonly Rule[] = [
       ...b,
       status: 'discarded',
       exercises: [{ ...slot(1), notes: 'n'.repeat(501) }],
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt accepts null or a valid object with a UUID gymId',
+    accept: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2)], leftOutKeys: [id(3)] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: 'not-a-uuid', swappedKeys: [], leftOutKeys: [] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt accepts null and rejects a non-UUID slot key in swappedKeys',
+    accept: (b) => ({ ...b, gymAdapt: null }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: ['bad-key'], leftOutKeys: [] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt rejects a non-UUID slot key in leftOutKeys',
+    accept: (b) => ({ ...b, gymAdapt: { gymId: id(1), swappedKeys: [], leftOutKeys: [id(2)] } }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [], leftOutKeys: ['bad-key'] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt swappedKeys are unique',
+    accept: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2), id(3)], leftOutKeys: [] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2), id(2)], leftOutKeys: [] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt leftOutKeys are unique',
+    accept: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [], leftOutKeys: [id(2), id(3)] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [], leftOutKeys: [id(2), id(2)] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt rejects a key in both swappedKeys and leftOutKeys',
+    accept: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2)], leftOutKeys: [id(3)] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2)], leftOutKeys: [id(2)] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt allows at most 30 keys in total (30 accepted, 31 rejected)',
+    accept: (b) => ({
+      ...b,
+      gymAdapt: {
+        gymId: id(1),
+        swappedKeys: times(15, (i) => id(100 + i)),
+        leftOutKeys: times(15, (i) => id(200 + i)),
+      },
+    }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: {
+        gymId: id(1),
+        swappedKeys: times(16, (i) => id(100 + i)),
+        leftOutKeys: times(15, (i) => id(200 + i)),
+      },
     }),
   },
   // sets
@@ -931,6 +1113,56 @@ describe('record-level rules', () => {
 
   it('the readiness prompt is off by default', () => {
     expect(SETTINGS_DEFAULTS.training.readinessPrompt).toBe(false);
+  });
+
+  it('[PG-8] keeps unknown keys inside a gym profile and fills gyms default on older records', () => {
+    const withUnknown: Json = {
+      ...base('settings'),
+      gyms: {
+        activeId: DEFAULT_GYM_ID,
+        x_gymVersion: 2,
+        list: [{ ...gym(1), id: DEFAULT_GYM_ID, x_note: 'basement' }],
+      },
+    };
+    const parsed = TABLES.settings.fields.safeParse(withUnknown);
+    if (!parsed.success) throw parsed.error;
+    expect(parsed.data.gyms).toMatchObject({
+      x_gymVersion: 2,
+      list: [{ id: DEFAULT_GYM_ID, x_note: 'basement' }],
+    });
+
+    const older: Json = { ...base('settings') };
+    delete older['gyms'];
+    const defaulted = applyDefaults('settings', older);
+    expect(defaulted['gyms']).toEqual(SETTINGS_DEFAULTS.gyms);
+    expect(TABLES.settings.fields.safeParse(defaulted).success).toBe(true);
+  });
+
+  it('[PG-8] workouts.gymAdapt reports path/message for overlap, keeps unknown keys, and defaults to null', () => {
+    const overlap = {
+      ...base('workouts'),
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2)], leftOutKeys: [id(3), id(2)] },
+    };
+    const bad = TABLES.workouts.fields.safeParse(overlap);
+    expect(bad.success).toBe(false);
+    expect(bad.error?.issues[0]?.path).toEqual(['gymAdapt', 'leftOutKeys', 1]);
+    expect(bad.error?.issues[0]?.message).toBe(
+      'A slot key is either swapped or left out, not both',
+    );
+
+    const withUnknown = {
+      ...base('workouts'),
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2)], leftOutKeys: [], x_source: 'auto' },
+    };
+    const parsed = TABLES.workouts.fields.safeParse(withUnknown);
+    if (!parsed.success) throw parsed.error;
+    expect(parsed.data.gymAdapt).toMatchObject({ gymId: id(1), x_source: 'auto' });
+
+    const older: Json = { ...base('workouts') };
+    delete older['gymAdapt'];
+    const defaulted = applyDefaults('workouts', older);
+    expect(defaulted['gymAdapt']).toBeNull();
+    expect(TABLES.workouts.fields.safeParse(defaulted).success).toBe(true);
   });
 
   it('keeps unknown fields at the top level and in nested objects', () => {

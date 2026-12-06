@@ -48,9 +48,9 @@ specifics and the focus items.
 9. **Nutrition trends.** `?range=` is 7, 30 or 90 (default 30); fewer than 3 logged days shows D1's empty state;
    over-target uses `--nutrition-over`. The 11 micronutrients always say "Based on {knownDays} of {daysLogged} logged
    days", never count missing as 0 and cope with `goal === null`. Adaptive Expenditure comes from
-   `adaptiveExpenditure.ts` calling core `adaptiveTdee`, shows `estimate ± sd` with U+00B1, and no `'tdee'` derived
-   key is registered (grep).
-10. **Numbers-light.** Read through B7a's `useNumbersLight()`. `/progress/nutrition` drops the Daily Calories chart,
+   `adaptiveExpenditure.ts` calling core `adaptiveTdee` (or B7c's `useTdee` if B7c merged first), shows
+   `estimate ± sd` with U+00B1, and no `'tdee'` derived key is registered (grep).
+10. **Numbers-light.** Read through B7a1's `useNumbersLight()`. `/progress/nutrition` drops the Daily Calories chart,
     the Energy average card and Adaptive Expenditure, and keeps Macro Split, macros, fiber, water, micronutrients and
     days logged. The Body trends card is hidden on `/progress`; the DOTS breakdown says "Normalised by your body
     weight" instead of a figure.

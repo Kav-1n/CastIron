@@ -33,7 +33,7 @@ All under `apps/web/src/` unless stated.
    returns milliseconds) so B8 can expose it in Diagnostics for §19 #3. `generatePassphrase()` joins its 6 EFF words
    with single spaces (U+0020), as in `copper lantern marrow orbit velvet cedar`. The EFF list has 4 hyphenated
    words (`drop-down`, `felt-tip`, `t-shirt`, `yo-yo`; B2-review.md), so hyphens would make word boundaries ambiguous.
-   ARCHITECTURE.md:951 and `docs/design/screens/account-settings-data.md:71` still say hyphens and are stale (A1x).
+   ARCHITECTURE.md:951 and `docs/design/screens/account-settings-data.md:75` still say hyphens and are stale (A1x).
    A passphrase is used exactly as typed after NFKC; login never rewrites separators.
 2. **`sync/transport.ts`.** Typed client for every §8 endpoint using B3's protocol schemas: parse every response with
    Zod, map HTTP statuses and error codes to typed results, send the client version header the server checks (426),
@@ -146,6 +146,10 @@ ARCH §7–§9 where they differ. In particular:
   contexts on the local server: sign up on A, sign in on B with Merge, edit on both while one is offline, reconnect,
   and see identical data; then sign out with "remove data" and confirm the database is gone. If the e2e server
   needs config (signups allowed, test pepper), use B3's `playwright.config.ts` webServer env.
+- **E2E rate limit.** All E2E traffic is loopback and `rate-limit.ts` allows 10 auth requests per 60 s per IP. Set
+  `TRUSTED_PROXIES: '127.0.0.1,::1'` in the root `playwright.config.ts` webServer env. Add `e2e/support/client-ip.ts`,
+  which gives each test its own `X-Forwarded-For` (an RFC 5737 address derived from project, `workerIndex` and
+  `testId`) through `extraHTTPHeaders`. Never raise or disable the limit.
 - **§19 #5:** verify in Playwright WebKit that a `keepalive` fetch with a ≤ 60 KiB body is sent on `pagehide`; real
   iPhone Home Screen behaviour is **unverified** here, so say so. **§19 #3:** run `benchmarkKdf()` in Chromium and
   WebKit on this machine and record the numbers; the iPhone measurement waits for the user.
@@ -162,7 +166,8 @@ and an unknown table goes to `foreign` per §7.2) and treat a mismatch exactly l
 ## Allowed paths
 - `apps/web/src/sync/**`, `apps/web/src/workers/crypto.worker.ts` (+ tests), `apps/web/src/db/keys.ts` (+ test).
 - Root `vitest.config.ts`: the sync threshold only.
-- `e2e/sync*.spec.ts` (new files) and, if needed, the `webServer` env in the root `playwright.config.ts`.
+- `e2e/sync*.spec.ts` (new files), `e2e/support/client-ip.ts` (new) and the `webServer` env in the root
+  `playwright.config.ts`.
 - `apps/web/package.json` + `package-lock.json` only if a dependency is truly needed (justify it).
 - `docs/notes/B4b.md`.
 

@@ -124,9 +124,10 @@ Centered card (`max-w-[520px]`) on `--surface-canvas` with identical hierarchy, 
    - Quick 3-row selector:
      - `Experience`: `New to lifting` | `Intermediate` | `Experienced`
      - `Days per week`: `3` | `4` | `6`
-     - `Equipment`: `Full gym` | `Dumbbells & bench` | `Bodyweight / minimal`
-   - Live recommended template card (maps to PG-2: Full Body 3d, Upper/Lower 4d, PPL 6d, GZCLP, or 5/3/1) showing routine names and weekly schedule.
-   - Footer actions: **`Use this program`** (creates routines + active program) and **`Not now`** (skips).
+     - `Equipment` (PG-8): `Full gym` | `Home gym` | `Dumbbells & bench` | `Bodyweight`, starting on `Full gym`, plus a **`Customize equipment`** disclosure with the equipment checklist (`Barbell`, `EZ bar`, `Dumbbells`, `Kettlebells`, `Cable`, `Machines`, `Smith machine`, `Bands`, `Other equipment`, `Rack`, `Bench`, `Pull-up bar`, `Dip bars`, with the note `"Bodyweight exercises always count."`). When the ticks match no preset, no preset is selected.
+   - Live recommended template card (maps to PG-2: Full Body 3d, Upper/Lower 4d, PPL 6d, GZCLP, or 5/3/1) showing routine names and weekly schedule, with the other templates listed below it. Days decide first: `3` → Full Body and `6` → PPL at every level; at `4`, `New to lifting` → GZCLP, `Intermediate` → Upper/Lower and `Experienced` → 5/3/1. When the equipment rules that template out, Upper/Lower is recommended if it is offered, else Full Body.
+   - **Fitted to the equipment (PG-8):** every card shows a fit line for the chosen equipment (`"Fits Home gym"`, `"4 swaps for Dumbbells & bench"`, `"6 swaps for Bodyweight · 2 left out"`), and the recommended card lists each swap (`Barbell Bench Press → Dumbbell Bench Press`) and anything left out (`"Left out — nothing similar fits Bodyweight: Standing Barbell Shoulder Press, Dumbbell Lateral Raise"`) before anything is saved. 5/3/1 and GZCLP are disabled without a barbell, rack and bench (for example `"Needs a barbell and a rack"` at `Dumbbells & bench`); a template that would keep fewer than half of any day's exercises is disabled with `"Not enough exercises for Bodyweight"`. Full Body is never disabled.
+   - Footer actions: **`Use this program`** (creates the fitted routines + active program) and **`Not now`** (no program). Both keep the equipment choice for the gym profile: the default `Gym` profile takes the preset's name (for example `Home gym`) or keeps its name for custom ticks. The top-bar `Skip` keeps nothing from this step. Choices are saved with the summary (step 6).
 
 6. **`/onboarding/summary` — Targets Summary & Disclaimer (ON-2, TG-1, WB-2, WB-6)**
    - Shows calculated starting targets clearly labelled **`Initial estimate (±15%)`**:

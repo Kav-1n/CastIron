@@ -400,3 +400,36 @@ Newest last. One entry per milestone: what changed, where, and verification.
   `expect` timeout is 10 s for the WebKit load flake (K24): both WebKit projects pass 50/50.
   `.dev.vars.example` shows `MIN_CLIENT_VERSION=0.1.0`, the real default.
 - New known issues: K23 (`eslint --fix` vs tsc on web tests), K24, K25, K26 (forced-colours active tab label).
+
+## 2026-12-06 15:20 EST — S1 merged; plan-maker specs committed; B1d built and reviewed (PASS); B4a phase 2 done
+
+- S1 re-review 1 (`c9b8791`, gemini-carbon): FIX NEEDED, 1 blocker (U1's `commands.tsx` missing from the optional
+  command `keys` follow-up), 2 major (`useWeightTrend` return type vs B7b; B8 "Clear caches" must never delete the
+  Workbox precache while the page is controlled), 3 minor, 1 nit. Fix 2 (`8aa2f01`..`27efb0d`, claude-opus) applied
+  all 7; the coordinator checked them. Merged as `80b4a6f`. Follow-ups applied by the coordinator: #3 B5a and #5 U1
+  (`bc76e75`), #10 the device-key table (`5f76e05`: targets setup, install tip, kit check, Ask-your-AI notice),
+  #13 KNOWN_ISSUES K6 (`0b5bb54`), #12 the TASKS rows (B7a1 + B7a2, U1f, B3b). #9 and #11 go to A1x.
+- Plan-maker specs committed: B1d (`d4ca7ff`), then B2b, PG-8 and the gym-fit inserts in B6a/B6b-1 and the train,
+  onboarding and settings screens (`0781019`). Coordinator decision (open question 10): an "Adapt for <gym>" session
+  is marked in a new `workouts.gymAdapt` field `{ gymId, swappedKeys, leftOutKeys }`, its own merge unit, so the
+  routine-update step (B6b-2) keeps those slots as they are in the routine and gym swaps never leak into routines.
+  Spec batch `e8bf3b1` added it to B1d, B6a, B6b-1 and B6b-2, gave B7a1's onboarding slots a `settingsPatch` API (one
+  settings put per finish, so two slots can't revert each other's fields) and folded in the review-spec fixes for A1x,
+  B4b, B5b-1, L1, Q1, Q3 and Q4.
+- B1d (gemini-neon; `9965880`, `fa6cdd1`, `e43e103`): gym presets, `fitsGym`, `rankSubstitutes`, curated substitution
+  chains, `substituteFor`, `fitRoutineToGym`, `settings.gyms` and `workouts.gymAdapt`. Worktree CI exit 0 (1,707 unit +
+  75 E2E; 100 % lines and branches on both new modules). The realistic workout from A1v §7 grew from 19,237 B to
+  20,548 B; the most planned sets per slot that fit are now 20/11/6/4 for 12/20/30/40 slots (K17 updated). Review
+  (claude-sonnet, `04631b4`) PASS: 0 blocker, 0 major, 1 minor (`bodyweightRepTarget` rounds and treats Infinity as
+  the default, but the note said there were no deviations), 5 nits. Fix 1 is running: rounding stays and is recorded
+  as a deviation, infinities follow the spec clamp, `activeGym` becomes total, `gymFromPreset` documents its RangeError.
+- B4a phase 2 (`b238354`, `a37e742`, `25902f5` on integration merge `7deecd2`, claude-opus): catalog loader and
+  status, catalog reads, `foodCache` helpers with `clearFoodCache` for B8, SW data caching and the E2E seed helper.
+  Worktree CI exit 0 (1,980 unit + 97 E2E, 2 skipped by design; db 100 % lines / 95.72 % branches; 191.28 of 200 KB
+  gzip). Core `sideEffects` is a one-file list that keeps `src/schema/zod.ts`: with `false` the jitless Zod config
+  was dropped and the CSP test saw eval violations. Final review (gemini-carbon) is running.
+- KNOWN_ISSUES: K24 mitigated (E2E green with no flake in the D2 review, B4a and B1d runs); new K27 (`settings.gyms`
+  is one merge unit, last write wins).
+- Local spec writers still running: U1f + B3b, Ask your AI (B5c, ADR-0008, FD-11), and the B7a1/B7a2/B7c/B8 review
+  specs.
+- The 14:42 hourly update was missed during a context compaction and posted at 15:01.

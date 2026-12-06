@@ -1,4 +1,4 @@
-# Feature task — common rules (B5a, B5b, B6a, B6b, B7a, B7b, B7c, B8)
+# Feature task — common rules (B5a, B5b-1, B5b-2, B5c, B6a, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8)
 
 Read `docs/task-specs/_build-common.md` first; everything in it applies. This file adds what every feature task
 shares. Your own spec (`docs/task-specs/<ID>.md`) wins where the two differ.
@@ -41,6 +41,9 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
      `dexie`.
    - Deletes and moves offer **Undo** for at least 5 s, through `remove` → `restore`.
    - The targets that apply to a day come from B4a's day-targets helper. Never re-derive them from `checkIns` yourself.
+   - **IndexedDB reads (K25):** on hot paths (boot, Today, diary, active workout, search) read each store in its own
+     transaction, in parallel where useful, never one read transaction spanning many stores. In WebKit one read
+     transaction over ~20 stores costs ~230 ms against 11–46 ms for separate ones (`docs/KNOWN_ISSUES.md` K25).
 3. **Math lives in core.**
    - Use B1b's functions. Never re-implement a formula in a component or hook.
    - If core lacks a pure function you need, add it in a **new** file in `packages/core` with tests, but only where
@@ -56,7 +59,10 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
    - If a component you need is missing, build it in your feature's `components/` folder and list it in your note as a
      candidate for `ui/`. Don't edit `ui/`.
    - Icons come from `lucide-react`. Charts go only through U1's chart wrapper.
-   - Screens are lazy routes, so the initial JS stays within 200 KB gzip (`npm run check:bundle`).
+   - **Bundle:** the initial-route budget is 200 KB gzip (`npm run check:bundle`, part of `npm run ci`), and a
+     feature task never raises it. A feature's `index.ts` holds only metadata and `lazy()` components; screens,
+     heavy libraries and data load on demand. Your hand-off note reports the initial-route gzip size before and after
+     your change.
 7. **Words and numbers.**
    - Every string follows `docs/design/content.md`. WB-1 applies everywhere: no good or bad foods, no "earn/burn", no
      red over-target alarms, no failure streaks, no weight projections.
@@ -64,6 +70,11 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
      and every body-weight value, exactly as the Numbers-light rule in `docs/design/content.md` says (the single
      source). Habits, macros, micronutrients and training stay; weekly check-ins pause.
    - Format numbers and units only with `lib/format.ts`, in the user's units (kg/lb, kcal/kJ, ml/fl oz).
+   - **Numeric input:** every free-typed number uses U1's `TextField` with `inputMode="decimal"`, reads the text
+     with `parseDecimal(text, { decimalSeparator: decimalSeparatorFor(locale) })` from `@castiron/core/text`
+     (grouped or mixed strings such as `1.234,5` are rejected) and pre-fills with
+     `new Intl.NumberFormat(locale, { useGrouping: false })`. U1's `NumberField` is only for steppers and sliders,
+     with `formatOptions={{ useGrouping: false }}`, and works on numbers directly.
 8. **Offline.** Everything works offline. The only network calls a feature makes are consented Open Food Facts
    lookups (B5b) and the sync/account API through `sync/` (B8).
 9. **Layouts.**
@@ -80,19 +91,24 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
   - Every query and pure helper you write.
   - Every screen in its key states: empty, loaded, long content, numbers-light, error, and offline where relevant.
 - **E2E (Playwright, Chromium and both WebKit projects).**
-  - Import `test` and `expect` from `e2e/support/test.ts` (U1), never from `@playwright/test` directly. Its fixture
-    fails any test during which the page reports a Content Security Policy violation.
+  - Import `test` and `expect` from `e2e/support/test.ts` (U1), never from `@playwright/test`. Its auto fixture
+    fails any test during which the page logs a `console.error`, throws a `pageerror`, or reports a Content Security
+    Policy violation (U1f), unless the test declares that message as expected through the fixture's allow option.
   - At least one test per **Must** story in your scope, in `e2e/<area>-*.spec.ts`.
-  - Each test title starts with its story id, for example `NU-2 edit amount and undo a delete`.
-  - Seed data through the app's own UI or the `db/testing` helpers.
-  - Run at 390×844, and also at 1440×900 wherever the layout differs.
+  - Each test title starts with its story id in brackets, one bracket per id, for example
+    `[NU-2] edit amount and undo a delete` (ARCH §14).
+  - Seed data through the app's own UI or `seedRecords(page, records)` from `e2e/support/seed.ts` (B4a). It imports
+    through `importData`, so records keep their stamps and reach the outbox when signed in. Never write IndexedDB
+    directly; `db/testing/seed.ts` is only Q4's perf profile and bypasses the outbox.
+  - Run at 390×844 (the `iphone-webkit` project's viewport; `playwright.config.ts` overrides the iPhone 15 Pro
+    descriptor's 393×659), and also at 1440×900 wherever the layout differs.
   - Where D1 sets a speed target for your area (taps to log a set, a recent food, a quick add, today's workout),
     write a test that performs it with exactly that many taps.
-- **axe:** `expectNoAxeViolations(page)` from `e2e/support/test.ts` (WCAG 2.2 A and AA tags, violations of every
-  impact) passes on each of your primary screens and with each dialog or sheet you add open. Disable
-  a rule only for a confirmed false positive, with a code comment giving the reason.
+- **axe:** `expectNoAxeViolations(page)` from `e2e/support/test.ts` (WCAG 2.0–2.2 A and AA tags plus
+  `best-practice`, violations of every impact) passes on each of your primary screens and with each dialog or sheet
+  you add open. Disable a rule only for a confirmed false positive, with a code comment giving the reason.
 - **Coverage:** add `'apps/web/src/features/<area>/**': { lines: 80 }` to the thresholds in the root
-  `vitest.config.ts`, if your area has no line yet. Touch only that line.
+  `vitest.config.ts` for each area your spec's Allowed paths name, if it has no line yet. Touch only those lines.
 - **Screenshots for the reviewer:** save PNGs of each primary screen at 390×844 and 1440×900 to
   `.shots/<ID>/` in your worktree (gitignored). List them in your note.
 - `npm run ci` is green at your final commit.
@@ -107,7 +123,7 @@ Besides the hand-off items in `_build-common.md`, `docs/notes/<ID>.md` must incl
 Every feature task may also edit, beyond its spec's paths:
 - its own `apps/web/src/features/<area>/index.ts`;
 - new `e2e/<area>-*.spec.ts` files;
-- the one coverage line in the root `vitest.config.ts`;
+- the coverage line(s) your spec's Allowed paths name, in the root `vitest.config.ts`;
 - `docs/notes/<ID>.md`.
 
 Never edit these unless your spec says so: `app/`, `ui/`, `db/`, `sync/`, `lib/`, `sw.ts`, other features' folders,

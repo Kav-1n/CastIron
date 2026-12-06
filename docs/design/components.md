@@ -293,4 +293,11 @@ Every component below must attach its `data-ui` attribute (and listed child clas
 | `castiron.today.cards` | `{ order: string[], hidden: string[] }` | U1 Today Customize sheet |
 | `castiron.shortcuts.enabled` | `'true' \| 'false'` (default `'true'`) | U1 `KeyboardShortcutsDialog`, B8 Settings `general` (WCAG 2.1.4) |
 | `castiron.toast.persist` | `'true' \| 'false'` (default `'false'`) | U1 Toast provider, B8 Settings `general` (WCAG 2.2.1) |
-| `castiron.lowIntake.snoozedUntil` | Local calendar date `'YYYY-MM-DD'` (14-day snooze) | B7 WB-5 low-intake check-in Dismiss action |
+| `castiron.lowIntake.snoozedUntil` | Local calendar date `'YYYY-MM-DD'` (14-day snooze) | B7a1 WB-5 low-intake check-in Dismiss action |
+| `castiron.targetsSetup.dismissed` | `'true'` once dismissed (unset = not dismissed) | B7a1 Today card `targets.setup` ("Finish setting up targets") |
+| `castiron.install.dismissedUntil` | Local calendar date `'YYYY-MM-DD'` | B7a1 `lib/install.ts` (`dismissInstall(days)`), shared with B8's Today card `settings.install` ("Not now", 30 days) |
+| `castiron.kitCheck.snoozedUntil` | Local calendar date `'YYYY-MM-DD'` (14-day snooze) | B8 AC-6 recovery-kit check, "Remind me later" on `/account` and Today card `account.kitCheck` |
+| `castiron.askAi.noticeSeen` | `'true' \| 'false'` (default `'false'`) | B5c Ask-your-AI privacy notice (`Continue` sets `'true'`) |
+
+Every key above is registered in `DEVICE_KEYS` (`apps/web/src/lib/storage.ts`); "Remove all data from this device"
+removes every registered key. A task that adds a key appends it to `DEVICE_KEYS` and to this table.
