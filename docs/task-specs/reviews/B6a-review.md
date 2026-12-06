@@ -69,3 +69,10 @@ specifics and the focus items.
 16. **Search and bundle.** Exercise search p95 under 50 ms on the full catalog (re-run it), typos within one edit
     and aliases match, archived custom exercises leave search and pickers but keep their names in past workouts;
     MiniSearch and the exercise index load only in the training route chunk, not the initial JS.
+17. **Exports for B6b and B7b, and the active-workout bar.** `toScoredSets(sets, ctx)` is pure, and the Strength
+    Score path uses it (no second mapping). `worstCaseWorkoutBytes(routineDraft)` really is the worst case (a
+    32-character reason on every slot and `programDayIndex` 100,000; compare it with a padded record) and "Save as new
+    routine" uses it. `exerciseStats` recomputes after a custom exercise edit and after a catalog load (its inputs
+    include customExercises and catalogExercises). ActiveWorkoutBar with RestTimerBar (`components.md` §4.6) is
+    reachable by keyboard and VoiceOver, never covers content at 390 px or at 200 % zoom, and leaves when the workout
+    finishes or is discarded.
