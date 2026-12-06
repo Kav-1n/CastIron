@@ -119,7 +119,7 @@ The calm daily starting point combining training and nutrition at a glance, with
 - **Tap `Start workout` / `Resume workout`:** If no workout is active, immediately creates an active workout from today's scheduled routine and opens `/train/workout/$id` (1 tap; 2 taps if readiness check-in TR-10 is enabled). Whenever a workout is already `active`, both the Quick Action and Today's Workout card switch to **`Resume workout`** (navigating straight to the active `/train/workout/$id`) and never offer starting a second workout.
 - **Tap `Log weight`:** Opens compact Weigh-in sheet (`Weight` input with unit toggle + optional note + `Save`).
 - **Tap Energy ring:** Toggles `settings.diary.showRemaining` between `"640 kcal left"` and `"1,560 / 2,200 kcal"`.
-- **iOS Safari non-standalone Install Card (ON-4):** Title `"Add Castiron to your Home Screen"`, copy `"Installing keeps your data safe from Safari's 7-day cleanup and enables full-screen workouts. Tap Share, then Add to Home Screen."`, actions `"How to install"` (expands 2-step graphic) and `"Dismiss"`.
+- **iOS Safari non-standalone Install Card (ON-4):** Title `"Add Castiron to your Home Screen"`, copy `"Installing keeps your data safe from Safari's 7-day cleanup and enables full-screen workouts. Tap Share, then Add to Home Screen."`, actions `"How to install"` (expands 2-step graphic) and `"Not now"` (hides the card for 30 days; copy and steps in `content.md` §3.2).
 
 ### Accessibility
 - **Focus order:** Header (`h1 "Today"`) → SyncBadge → Optional banner → Quick Actions group (`role="group" aria-label="Quick actions"`) → Cards in visual order → Floating workout bar → Bottom nav.
