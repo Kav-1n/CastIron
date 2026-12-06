@@ -90,6 +90,7 @@ The calm daily starting point combining training and nutrition at a glance, with
 4. `40` — **Weight Trend sparkline card** (B7; automatically omitted when `settings.wellbeing.numbersLight === true`).
 5. `50` — **Weekly Summary / Strength snapshot card** (B7).
 - **Card customisation storage (TD-1 Should):** The `"Customize"` sheet lets users show, hide, and reorder contributed cards using accessible Move Up / Move Down buttons. Card order and hidden state are stored **device-locally** in `localStorage['castiron.today.cards']` (`{ order: string[], hidden: string[] }`) through `apps/web/src/lib/storage.ts` — never synced and no schema change required.
+- **Notice tier (U1f):** Cards with `order` below 20 (the actionable notices above) always come first, sorted by `order`, whatever the saved order says. In the Customize sheet a notice row keeps its show/hide switch, with the description `"Appears at the top when needed"`, but has no Move Up / Move Down buttons, so notices can be hidden but not moved.
 - **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):**
   - **Nutrition card:** Energy ring and all kcal/kJ figures are omitted and replaced by the **Protein** progress bar (`--macro-protein`), alongside Carbs, Fat, and Water.
   - **Weekly check-in card (TG-3):** Hidden while Numbers-light is on (weekly adaptive check-ins pause).

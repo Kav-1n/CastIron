@@ -424,3 +424,15 @@ and a final `" and "` (no serial comma, no full stop): `"Needs a bench"`, `"Need
 | Disabled 5/3/1 or GZCLP | The §6.2 "Needs …" line, for example `"Needs a barbell and a rack"` |
 | A swap in a template preview | `"{from} → {to}"` |
 | Left-out list | `"Left out — nothing similar fits {gym}: {exercises}"` |
+
+## 7. Today (TD-1)
+
+### 7.1 Customize sheet
+| Where | Copy |
+|---|---|
+| Sheet title | `"Customize Today"` |
+| Sheet description | `"Choose which cards appear on this device and set their order."` |
+| Notice row (cards with `order` below 20), under its show/hide switch | `"Appears at the top when needed"` |
+| Move buttons (accessible names; notice rows have none) | `"Move {card} up"` · `"Move {card} down"` |
+| Footer | `"Reset default"` · `"Done"` |
+| No cards contributed yet | `"No summary cards are available to customize yet."` |
