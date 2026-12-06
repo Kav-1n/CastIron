@@ -168,7 +168,8 @@ describe('UpcFood and UpcShardFile', () => {
 
 describe('CatalogExercise and CatalogExercisesFile', () => {
   it('accepts valid exercises (including Castiron additions fx:cs-*)', () => {
-    expect(CatalogExercise.safeParse(validExercise).success).toBe(true);
+    const parsed = CatalogExercise.parse(validExercise);
+    expect(parsed.needs).toEqual([]);
     expect(
       CatalogExercise.safeParse({
         ...validExercise,
@@ -177,6 +178,60 @@ describe('CatalogExercise and CatalogExercisesFile', () => {
         kx: null,
       }).success,
     ).toBe(true);
+    expect(
+      CatalogExercise.safeParse({
+        ...validExercise,
+        id: 'fx:cs-assisted-pull-up-machine',
+        equipment: 'machine',
+        loadType: 'bodyweight',
+        anchor: null,
+        kx: null,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('[PG-8] defaults missing needs to [], enforces canonical APPARATUS order without duplicates, and rejects unknown apparatus', () => {
+    const withoutNeeds = CatalogExercise.parse(validExercise);
+    expect(withoutNeeds.needs).toEqual([]);
+
+    const bundleWithoutNeeds = CatalogExercisesFile.parse({
+      format: 1,
+      source: { repo: 'yuhonas/free-exercise-db', commit: SAMPLE_COMMIT },
+      count: 1,
+      exercises: [validExercise],
+    });
+    expect(bundleWithoutNeeds.format).toBe(1);
+    expect(bundleWithoutNeeds.exercises[0]?.needs).toEqual([]);
+
+    expect(CatalogExercise.parse({ ...validExercise, needs: ['rack', 'bench'] }).needs).toEqual([
+      'rack',
+      'bench',
+    ]);
+    expect(
+      CatalogExercise.parse({
+        ...validExercise,
+        needs: ['rack', 'bench', 'pullUpBar', 'dipBars'],
+      }).needs,
+    ).toEqual(['rack', 'bench', 'pullUpBar', 'dipBars']);
+
+    // Duplicate apparatus
+    expect(CatalogExercise.safeParse({ ...validExercise, needs: ['bench', 'bench'] }).success).toBe(
+      false,
+    );
+    expect(
+      CatalogExercise.safeParse({ ...validExercise, needs: ['rack', 'bench', 'rack'] }).success,
+    ).toBe(false);
+
+    // Out-of-order apparatus
+    expect(CatalogExercise.safeParse({ ...validExercise, needs: ['bench', 'rack'] }).success).toBe(
+      false,
+    );
+    expect(
+      CatalogExercise.safeParse({ ...validExercise, needs: ['dipBars', 'pullUpBar'] }).success,
+    ).toBe(false);
+
+    // Unknown apparatus
+    expect(CatalogExercise.safeParse({ ...validExercise, needs: ['sled'] }).success).toBe(false);
   });
 
   it('enforces fx: prefix, non-empty instructions, anchor/kx pairing, no anchor on machines and disjoint muscles', () => {
