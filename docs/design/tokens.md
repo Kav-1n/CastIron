@@ -1,7 +1,7 @@
 # Design Tokens
 
 - **Source of truth:** [`tokens.css`](./tokens.css) (U1 copies it verbatim into `apps/web/src/ui/tokens.css` and maps the non-cyclic `--color-*` `@theme inline` bridge in `apps/web/src/app/styles.css`).
-- **Verification tool:** `node docs/design/tools/contrast.mjs` (zero dependencies; verifies all 72 semantic pairs across 4 themes, asserts duplicated media vs attribute theme blocks are property-identical, checks Machado 2009 protanopia ΔE for `--chart-2` vs `--chart-4`, and exits non-zero on any failure).
+- **Verification tool:** `node docs/design/tools/contrast.mjs` (zero dependencies; verifies all 72 semantic pairs across 4 themes, enforces linearised Machado 2009 protan & deutan ΔE76 ≥ 10 across all 15 chart pairs and all 6 core macro pairs with tritan printed as info, asserts duplicated media vs attribute theme blocks are property-identical, asserts every `font:` shorthand restates `font-variant-numeric: tabular-nums`, asserts every `data-ui` hook is documented in `components.md`, and exits non-zero on any failure).
 
 ---
 
@@ -74,28 +74,28 @@ _Output of `node docs/design/tools/contrast.mjs`:_
 | `--nutrition-over` | `--surface-raised` | UI | 3.0:1 | 6.72:1 | 6.31:1 | 12.08:1 | 10.64:1 | PASS |
 | `--macro-energy-text` | `--surface-raised` | Text | 4.5:1 | 7.72:1 | 7.67:1 | 10.04:1 | 10.41:1 | PASS |
 | `--macro-energy-text` | `--macro-energy-soft` | Text | 4.5:1 | 6.71:1 | 7.29:1 | 8.37:1 | 8.46:1 | PASS |
-| `--macro-energy` | `--surface-raised` | UI | 3.0:1 | 6.71:1 | 6.76:1 | 9.32:1 | 9.25:1 | PASS |
+| `--macro-energy` | `--surface-raised` | UI | 3.0:1 | 4.87:1 | 6.10:1 | 6.75:1 | 7.72:1 | PASS |
 | `--macro-protein-text` | `--surface-raised` | Text | 4.5:1 | 8.29:1 | 8.26:1 | 10.86:1 | 11.63:1 | PASS |
 | `--macro-protein-text` | `--macro-protein-soft` | Text | 4.5:1 | 7.20:1 | 7.53:1 | 8.89:1 | 8.96:1 | PASS |
-| `--macro-protein` | `--surface-raised` | UI | 3.0:1 | 6.47:1 | 7.11:1 | 9.16:1 | 9.92:1 | PASS |
-| `--macro-carbs-text` | `--surface-raised` | Text | 4.5:1 | 7.49:1 | 9.67:1 | 9.75:1 | 13.54:1 | PASS |
-| `--macro-carbs-text` | `--macro-carbs-soft` | Text | 4.5:1 | 6.72:1 | 8.75:1 | 8.20:1 | 10.08:1 | PASS |
-| `--macro-carbs` | `--surface-raised` | UI | 3.0:1 | 5.73:1 | 8.28:1 | 8.73:1 | 12.35:1 | PASS |
-| `--macro-fat-text` | `--surface-raised` | Text | 4.5:1 | 9.20:1 | 8.43:1 | 12.03:1 | 12.16:1 | PASS |
-| `--macro-fat-text` | `--macro-fat-soft` | Text | 4.5:1 | 7.87:1 | 8.20:1 | 9.42:1 | 10.02:1 | PASS |
-| `--macro-fat` | `--surface-raised` | UI | 3.0:1 | 7.42:1 | 6.97:1 | 10.80:1 | 10.09:1 | PASS |
+| `--macro-protein` | `--surface-raised` | UI | 3.0:1 | 6.47:1 | 6.97:1 | 9.16:1 | 9.64:1 | PASS |
+| `--macro-carbs-text` | `--surface-raised` | Text | 4.5:1 | 9.60:1 | 11.10:1 | 10.81:1 | 13.80:1 | PASS |
+| `--macro-carbs-text` | `--macro-carbs-soft` | Text | 4.5:1 | 8.62:1 | 10.05:1 | 9.09:1 | 10.27:1 | PASS |
+| `--macro-carbs` | `--surface-raised` | UI | 3.0:1 | 9.60:1 | 11.10:1 | 10.81:1 | 13.80:1 | PASS |
+| `--macro-fat-text` | `--surface-raised` | Text | 4.5:1 | 10.24:1 | 8.43:1 | 13.80:1 | 12.16:1 | PASS |
+| `--macro-fat-text` | `--macro-fat-soft` | Text | 4.5:1 | 8.76:1 | 8.20:1 | 10.80:1 | 10.02:1 | PASS |
+| `--macro-fat` | `--surface-raised` | UI | 3.0:1 | 10.24:1 | 5.52:1 | 13.80:1 | 5.76:1 | PASS |
 | `--macro-fiber-text` | `--surface-raised` | Text | 4.5:1 | 8.51:1 | 8.91:1 | 10.36:1 | 12.38:1 | PASS |
 | `--macro-fiber-text` | `--macro-fiber-soft` | Text | 4.5:1 | 7.50:1 | 7.99:1 | 8.84:1 | 8.96:1 | PASS |
 | `--macro-fiber` | `--surface-raised` | UI | 3.0:1 | 6.60:1 | 7.65:1 | 8.64:1 | 11.01:1 | PASS |
 | `--macro-water-text` | `--surface-raised` | Text | 4.5:1 | 8.08:1 | 8.98:1 | 10.65:1 | 12.67:1 | PASS |
 | `--macro-water-text` | `--macro-water-soft` | Text | 4.5:1 | 7.15:1 | 8.12:1 | 8.90:1 | 9.51:1 | PASS |
 | `--macro-water` | `--surface-raised` | UI | 3.0:1 | 6.17:1 | 7.76:1 | 9.08:1 | 11.25:1 | PASS |
-| `--chart-1` | `--surface-raised` | Chart | 3.0:1 | 6.47:1 | 7.15:1 | 9.07:1 | 10.05:1 | PASS |
-| `--chart-2` | `--surface-raised` | Chart | 3.0:1 | 7.19:1 | 6.76:1 | 9.33:1 | 9.25:1 | PASS |
-| `--chart-3` | `--surface-raised` | Chart | 3.0:1 | 5.64:1 | 8.03:1 | 8.06:1 | 11.13:1 | PASS |
-| `--chart-4` | `--surface-raised` | Chart | 3.0:1 | 6.25:1 | 9.55:1 | 8.46:1 | 12.71:1 | PASS |
-| `--chart-5` | `--surface-raised` | Chart | 3.0:1 | 7.16:1 | 6.63:1 | 10.50:1 | 9.80:1 | PASS |
-| `--chart-6` | `--surface-raised` | Chart | 3.0:1 | 7.56:1 | 6.31:1 | 12.08:1 | 11.29:1 | PASS |
+| `--chart-1` | `--surface-raised` | Chart | 3.0:1 | 7.10:1 | 8.12:1 | 8.75:1 | 9.98:1 | PASS |
+| `--chart-2` | `--surface-raised` | Chart | 3.0:1 | 4.30:1 | 5.74:1 | 5.54:1 | 7.09:1 | PASS |
+| `--chart-3` | `--surface-raised` | Chart | 3.0:1 | 5.16:1 | 8.28:1 | 6.24:1 | 10.64:1 | PASS |
+| `--chart-4` | `--surface-raised` | Chart | 3.0:1 | 9.50:1 | 11.49:1 | 12.69:1 | 13.80:1 | PASS |
+| `--chart-5` | `--surface-raised` | Chart | 3.0:1 | 6.82:1 | 4.82:1 | 8.28:1 | 7.39:1 | PASS |
+| `--chart-6` | `--surface-raised` | Chart | 3.0:1 | 14.68:1 | 8.56:1 | 17.67:1 | 9.32:1 | PASS |
 | `--chart-axis` | `--surface-raised` | Text | 4.5:1 | 6.72:1 | 6.31:1 | 15.07:1 | 13.65:1 | PASS |
 | `--muscle-0` | `--surface-raised` | Ramp | 1.5:1 | 1.64:1 | 1.73:1 | 1.81:1 | 1.74:1 | PASS |
 | `--muscle-1` | `--muscle-0` | Ramp | 1.5:1 | 1.51:1 | 1.67:1 | 1.55:1 | 1.70:1 | PASS |
@@ -105,15 +105,24 @@ _Output of `node docs/design/tools/contrast.mjs`:_
 | `--muscle-4` | `--muscle-0` | Ramp span | 3.0:1 | 9.78:1 | 7.64:1 | 9.88:1 | 9.03:1 | PASS |
 | `--muscle-stroke` | `--surface-raised` | UI | 3.0:1 | 6.11:1 | 5.33:1 | 15.07:1 | 13.65:1 | PASS |
 
-CVD separation (Machado 2009, CIE76 ΔE):
-- Light `--chart-2` (`#a8240c`) vs `--chart-4` (`#755e00`): protan ΔE = 28.7 (min 10), deutan ΔE = 16.9 — PASS
-- Light HC `--chart-2` (`#8a1c08`) vs `--chart-4` (`#5e4b00`): protan ΔE = 25.0 (min 10), deutan ΔE = 13.7 — PASS
+CVD separation (linearised Machado 2009 severity 1.0, CIE76 ΔE; protan & deutan >= 10 enforced, tritan informational):
 
-Theme block parity: media vs `[data-theme]`/`[data-contrast]` copies verified IDENTICAL.
-Checked 72 semantic pairs across 4 themes + 2 CVD checks (290 checks): ALL PASS.
+| Group | Theme | Min protan ΔE (worst pair) | Min deutan ΔE (worst pair) | Min tritan ΔE (info) | Status |
+|---|---|---|---|---|---|
+| Chart series 1–6 (15 pairs) | Light | 12.5 (1/5) | 17.2 (3/5) | 14.2 (1/3) | PASS |
+| Chart series 1–6 (15 pairs) | Dark | 23.8 (1/5) | 19.6 (5/6) | 11.6 (1/3) | PASS |
+| Chart series 1–6 (15 pairs) | Light HC | 10.2 (1/5) | 18.0 (3/5) | 14.2 (1/3) | PASS |
+| Chart series 1–6 (15 pairs) | Dark HC | 16.5 (1/5) | 11.1 (5/6) | 11.2 (1/3) | PASS |
+| Core macros (6 pairs) | Light | 16.8 (energy/carbs) | 16.5 (protein/fat) | 17.2 (carbs/fat) | PASS |
+| Core macros (6 pairs) | Dark | 13.3 (protein/fat) | 12.8 (protein/fat) | 28.0 (carbs/fat) | PASS |
+| Core macros (6 pairs) | Light HC | 10.9 (energy/carbs) | 16.7 (protein/fat) | 15.6 (carbs/fat) | PASS |
+| Core macros (6 pairs) | Dark HC | 30.5 (protein/fat) | 14.8 (protein/fat) | 35.0 (carbs/fat) | PASS |
+
+Static assertions: theme block parity IDENTICAL; 1 font shorthand rule(s) restate tabular-nums; 14 data-ui tokens matched in components.md.
+Checked 72 contrast pairs across 4 themes + 84 CVD pairs (protan & deutan) (456 checks): ALL PASS.
 
 ### Colour-vision deficiency (CVD) & non-colour cues
-Chart series 1–6 follow an Okabe-Ito-derived hue progression verified with Machado, Oliveira & Fernandes (2009) severity 1.0 protanopia and deuteranopia simulation matrices in CIE76 L*a*b* (`--chart-2` vs `--chart-4` achieves protan ΔE = 28.7 in Light and 25.0 in Light HC). **Hard rule in `ChartContainer`: no series may ever rely on colour alone.** Every series combines colour with a distinct dash pattern or marker shape, plus a plain-English summary and a data-table toggle:
+Chart series 1–6 (`15` pairs per theme) and the 4 core macro colours (`--macro-energy`, `--macro-protein`, `--macro-carbs`, `--macro-fat`; `6` pairs per theme) are verified by converting sRGB to **linear RGB**, applying the **Machado, Oliveira & Fernandes (2009)** severity 1.0 matrices (`protan`, `deutan`, `tritan`), and computing CIE76 L*a*b* ΔE. Every single pair across all four themes achieves **ΔE76 ≥ 10 under both protanopia and deuteranopia** (and ≥ 11.2 under tritanopia) with zero contrast compromises. **Hard rule in `ChartContainer` and `MacroSummary`: no series or macro may ever rely on colour alone.** Every chart series pairs colour with a distinct dash pattern or marker shape plus a plain-English summary and data-table toggle, and every macro bar/ring segment/total always displays its explicit text label (`P`, `C`, `F`, or energy unit):
 
 | Series / Role | Token | Line style / stroke | Point marker | Non-colour cue |
 |---|---|---|---|---|
@@ -131,7 +140,7 @@ Chart series 1–6 follow an Okabe-Ito-derived hue progression verified with Mac
 ## 3. Typography & Dynamic Type
 
 - **System fonts only (ADR-0002):** `--font-sans` resolves to SF Pro on Apple devices and Segoe UI Variable on Windows; `--font-mono` is reserved for recovery kits (`XXXXX-XXXXX-…`), barcodes, and diagnostics logs. Zero web fonts, zero font CDNs.
-- **iOS Dynamic Type (real-device effect unverified until K5):** Inside `@layer base`, `tokens.css` sets `html { line-height: 1.5; font-family: var(--font-sans); font-variant-numeric: tabular-nums; }` followed by `@supports (font: -apple-system-body) { html { font: -apple-system-body; line-height: 1.5; font-family: var(--font-sans); } }` so iOS scales `rem` with the user's Dynamic Type setting without resetting `line-height` to `normal` or dropping `--font-sans`.
+- **iOS Dynamic Type (real-device effect unverified until K5):** Inside `@layer base`, `tokens.css` sets `html { line-height: 1.5; font-family: var(--font-sans); font-variant-numeric: tabular-nums; }` followed by `@supports (font: -apple-system-body) { html { font: -apple-system-body; font-family: var(--font-sans); line-height: 1.5; font-variant-numeric: tabular-nums; } }`. Because the CSS `font` shorthand resets `font-family`, `line-height`, and `font-variant-numeric` (as well as `font-feature-settings`, `font-kerning`, and `font-optical-sizing`), every declared property is restated after it, and `contrast.mjs` statically asserts `font-variant-numeric: tabular-nums` follows every `font:` shorthand in the same rule.
 - **Tabular numerals:** `html { font-variant-numeric: tabular-nums; }` is declared in `tokens.css` so calorie counters, rest countdowns, weights, reps, and table columns align vertically without jitter.
 - **Reflow & 200% zoom:** Avoid fixed heights on text containers; use `ch`/`rem` minimums on numeric cells where layouts narrow (`SetRow` narrow rule in `components.md`); allow button labels and metric rows to wrap cleanly at 320 px width and 200% browser zoom. Line length on prose/help screens is capped at `--measure-prose` (`65ch`).
 

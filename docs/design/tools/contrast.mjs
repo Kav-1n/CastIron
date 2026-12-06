@@ -1,14 +1,23 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency WCAG 2.1 contrast & theme-parity checker for `docs/design/tokens.css`.
+ * Zero-dependency WCAG 2.1 contrast, CVD, theme-parity & static CSS contract checker
+ * for `docs/design/tokens.css`.
  *
  * Audits:
  * 1. Every semantic text, UI control, macro, chart, and muscle-map pair across Light, Dark,
  *    Light HC, and Dark HC (both media-query and `[data-contrast='more']` testing hooks).
  * 2. Exact property identity across duplicated theme blocks (media vs `[data-theme='dark']`,
  *    media vs `[data-contrast='more']`, and all four Dark HC variants) so blocks cannot drift.
- * 3. Machado (2009) protanopia CIE76 ΔE separation between `--chart-2` and `--chart-4` in
- *    light modes (required >= 10).
+ * 3. Linearised Machado, Oliveira & Fernandes (2009) severity 1.0 CVD CIE76 ΔE separation
+ *    across all four themes:
+ *    - all 15 pairs of `--chart-1`..`--chart-6` must reach ΔE76 >= 10 under protan AND deutan;
+ *    - all 6 pairs of `--macro-energy`, `--macro-protein`, `--macro-carbs`, `--macro-fat` must
+ *      reach ΔE76 >= 10 under protan AND deutan;
+ *    - tritan ΔE76 is printed for all pairs as information (not enforced).
+ * 4. Static CSS assertion: every `font:` shorthand declaration in `tokens.css` must be followed
+ *    in the same rule body by `font-variant-numeric: tabular-nums`.
+ * 5. Static contract assertion: every `[data-ui='...']` value in `tokens.css` appears in the
+ *    `data-ui` contract table in `docs/design/components.md`.
  *
  * Note on disabled controls: per WCAG 2.2 SC 1.4.3, inactive/disabled UI components are exempt
  * from minimum contrast requirements; `--text-disabled` is therefore intentionally excluded
@@ -24,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TOKENS_PATH = resolve(__dirname, '../tokens.css');
+const COMPONENTS_PATH = resolve(__dirname, '../components.md');
 
 /** Strip CSS comments so regex extraction only sees active declarations. */
 function stripComments(css) {
@@ -96,10 +106,69 @@ function assertPropsIdentical(nameA, propsA, nameB, propsB) {
   }
 }
 
-/** Parse all theme blocks and verify duplicated media / attribute copies match identically. */
-function parseThemes(cssRaw) {
-  const css = stripComments(cssRaw);
+/**
+ * Assert every `font:` shorthand declaration inside a CSS rule body in `tokens.css`
+ * is followed later in the same rule body by `font-variant-numeric: tabular-nums`.
+ */
+function assertFontShorthandsRestateTabularNums(css) {
+  let checked = 0;
+  // Match leaf declaration blocks (blocks containing no nested `{` or `}`).
+  const ruleRe = /([^{}]+)\{([^{}]+)\}/g;
+  let match = ruleRe.exec(css);
+  while (match !== null) {
+    const selector = match[1].trim();
+    const body = match[2];
+    const fontDeclRe = /(?:^|;)\s*font\s*:/g;
+    let fontMatch = fontDeclRe.exec(body);
+    while (fontMatch !== null) {
+      checked += 1;
+      const tail = body.slice(fontMatch.index + fontMatch[0].length);
+      if (!/(?:^|;)\s*font-variant-numeric\s*:\s*tabular-nums\b/.test(tail)) {
+        throw new Error(
+          `Rule "${selector}" declares a \`font:\` shorthand without a following \`font-variant-numeric: tabular-nums\` in the same rule.`,
+        );
+      }
+      fontMatch = fontDeclRe.exec(body);
+    }
+    match = ruleRe.exec(css);
+  }
+  if (checked === 0) {
+    throw new Error('Expected at least one `font:` shorthand rule in tokens.css to audit.');
+  }
+  return checked;
+}
 
+/**
+ * Assert every `[data-ui='...']` value referenced in `tokens.css` is documented
+ * in `docs/design/components.md`.
+ */
+function assertDataUiContract(css, componentsMd) {
+  const values = new Set();
+  const re = /\[data-ui=['"]([a-z0-9-]+)['"]\]/g;
+  let match = re.exec(css);
+  while (match !== null) {
+    values.add(match[1]);
+    match = re.exec(css);
+  }
+  if (values.size === 0) {
+    throw new Error('Expected `[data-ui=...]` selectors in tokens.css.');
+  }
+  const missing = [];
+  for (const val of [...values].sort()) {
+    if (!componentsMd.includes(`data-ui="${val}"`)) {
+      missing.push(val);
+    }
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `data-ui values present in tokens.css but missing from components.md contract table: ${missing.join(', ')}`,
+    );
+  }
+  return values.size;
+}
+
+/** Parse all theme blocks and verify duplicated media / attribute copies match identically. */
+function parseThemes(css) {
   const lightBaseBody = findBlock(css, /(?:^|\n):root\s*\{/);
 
   // Dark blocks: media query vs [data-theme='dark']
@@ -125,9 +194,7 @@ function parseThemes(cssRaw) {
   );
 
   // Dark HC blocks (4 combinations):
-  // 1) @media (prefers-contrast: more) { :root[data-theme='dark'] }
   const darkHcFromHcMedia = findBlock(hcMediaOuter, /:root\[data-theme='dark'\]\s*\{/);
-  // 2) @media (prefers-color-scheme: dark) and (prefers-contrast: more) { :root:not([data-theme='light']) }
   const darkHcCombinedOuter = findBlock(
     css,
     /@media\s*\(prefers-color-scheme:\s*dark\)\s*and\s*\(prefers-contrast:\s*more\)\s*\{/,
@@ -136,12 +203,10 @@ function parseThemes(cssRaw) {
     darkHcCombinedOuter,
     /:root:not\(\[data-theme='light'\]\)\s*\{/,
   );
-  // 3) @media (prefers-color-scheme: dark) { :root[data-contrast='more']:not([data-theme='light']) }
   const darkHcMediaAttrBody = findBlock(
     css,
     /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\[data-contrast='more'\]:not\(\[data-theme='light'\]\)\s*\{/,
   );
-  // 4) :root[data-theme='dark'][data-contrast='more']
   const darkHcBothAttrs = findBlock(
     css,
     /(?:^|\n):root\[data-theme='dark'\]\[data-contrast='more'\]\s*\{/,
@@ -205,7 +270,7 @@ function contrastRatio(hexA, hexB) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-// Machado, Oliveira & Fernandes (2009) severity 1.0 CVD simulation matrices (sRGB)
+// Machado, Oliveira & Fernandes (2009) severity 1.0 CVD simulation matrices (applied to linear RGB)
 const MACHADO_PROTAN = [
   [0.152286, 1.052583, -0.204868],
   [0.114503, 0.786281, 0.099216],
@@ -218,13 +283,20 @@ const MACHADO_DEUTAN = [
   [-0.01182, 0.04294, 0.968881],
 ];
 
-function simulateCvd(hex, matrix) {
-  const [r, g, b] = hexToRgb(hex);
-  return matrix.map((row) => Math.max(0, Math.min(1, row[0] * r + row[1] * g + row[2] * b)));
+const MACHADO_TRITAN = [
+  [1.255528, -0.076749, -0.178779],
+  [-0.078411, 0.930809, 0.147602],
+  [0.004733, 0.691367, 0.3039],
+];
+
+/** Convert sRGB hex -> linear RGB -> Machado CVD simulation -> clamped linear RGB. */
+function simulateCvdLinear(hex, matrix) {
+  const [R, G, B] = hexToRgb(hex).map(linearise);
+  return matrix.map((row) => Math.max(0, Math.min(1, row[0] * R + row[1] * G + row[2] * B)));
 }
 
-function rgbToLab([r, g, b]) {
-  const [R, G, B] = [linearise(r), linearise(g), linearise(b)];
+/** Convert linear RGB (D65) directly to CIE76 L*a*b*. */
+function linearRgbToLab([R, G, B]) {
   const X = (0.4124564 * R + 0.3575761 * G + 0.1804375 * B) / 0.95047;
   const Y = (0.2126729 * R + 0.7151522 * G + 0.072175 * B) / 1.0;
   const Z = (0.0193339 * R + 0.119192 * G + 0.9503041 * B) / 1.08883;
@@ -237,10 +309,15 @@ function deltaE76(labA, labB) {
   return Math.hypot(labA[0] - labB[0], labA[1] - labB[1], labA[2] - labB[2]);
 }
 
+function cvdDeltaE(hexA, hexB, matrix) {
+  return deltaE76(
+    linearRgbToLab(simulateCvdLinear(hexA, matrix)),
+    linearRgbToLab(simulateCvdLinear(hexB, matrix)),
+  );
+}
+
 /**
- * Audited semantic pairs.
- * - `min`: WCAG 2.2 AA threshold (4.5 for text, 3.0 for UI parts & chart lines, 1.5 for ramp steps)
- * - `hcMin`: Increased-contrast target (7.0 AAA for text, 4.5 for UI/charts, 3.0 for ramp end-to-end)
+ * Audited semantic contrast pairs.
  */
 const PAIRS = [
   // Core text on primary surfaces
@@ -340,8 +417,26 @@ const PAIRS = [
   { fg: '--muscle-stroke', bg: '--surface-raised', kind: 'UI', min: 3.0, hcMin: 4.5 },
 ];
 
+const CVD_GROUPS = [
+  {
+    name: 'Chart series 1–6 (15 pairs)',
+    tokens: ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6'],
+    minDeltaE: 10,
+  },
+  {
+    name: 'Core macros (6 pairs)',
+    tokens: ['--macro-energy', '--macro-protein', '--macro-carbs', '--macro-fat'],
+    minDeltaE: 10,
+  },
+];
+
 function main() {
-  const css = readFileSync(TOKENS_PATH, 'utf8');
+  const cssRaw = readFileSync(TOKENS_PATH, 'utf8');
+  const css = stripComments(cssRaw);
+  const componentsMd = readFileSync(COMPONENTS_PATH, 'utf8');
+
+  const fontShorthandsChecked = assertFontShorthandsRestateTabularNums(css);
+  const dataUiCount = assertDataUiContract(css, componentsMd);
   const themes = parseThemes(css);
   const themeNames = Object.keys(themes);
 
@@ -385,40 +480,70 @@ function main() {
     );
   }
 
-  // CVD check: Machado (2009) protanopia & deuteranopia CIE76 ΔE for --chart-2 vs --chart-4
-  const cvdChecks = [
-    { theme: 'Light', minProtan: 10 },
-    { theme: 'Light HC', minProtan: 10 },
-  ];
-  const cvdLines = [];
-  for (const check of cvdChecks) {
-    const palette = themes[check.theme];
-    const protanDe = deltaE76(
-      rgbToLab(simulateCvd(palette['--chart-2'], MACHADO_PROTAN)),
-      rgbToLab(simulateCvd(palette['--chart-4'], MACHADO_PROTAN)),
-    );
-    const deutanDe = deltaE76(
-      rgbToLab(simulateCvd(palette['--chart-2'], MACHADO_DEUTAN)),
-      rgbToLab(simulateCvd(palette['--chart-4'], MACHADO_DEUTAN)),
-    );
-    const ok = protanDe >= check.minProtan;
-    totalChecks += 1;
-    if (!ok) failures += 1;
-    cvdLines.push(
-      `- ${check.theme} \`--chart-2\` (${palette['--chart-2']}) vs \`--chart-4\` (${palette['--chart-4']}): protan ΔE = ${protanDe.toFixed(1)} (min ${String(check.minProtan)}), deutan ΔE = ${deutanDe.toFixed(1)} — ${ok ? 'PASS' : 'FAIL'}`,
-    );
+  // Pairwise linearised Machado (2009) CVD checks across all 4 themes
+  const cvdSummaryRows = [];
+  cvdSummaryRows.push(
+    '| Group | Theme | Min protan ΔE (worst pair) | Min deutan ΔE (worst pair) | Min tritan ΔE (info) | Status |',
+  );
+  cvdSummaryRows.push('|---|---|---|---|---|---|');
+
+  const cvdDetailRows = [];
+  let cvdPairCount = 0;
+
+  for (const group of CVD_GROUPS) {
+    for (const themeName of themeNames) {
+      const palette = themes[themeName];
+      let minP = { val: Infinity, pair: '' };
+      let minD = { val: Infinity, pair: '' };
+      let minT = { val: Infinity, pair: '' };
+      let groupOk = true;
+
+      for (let i = 0; i < group.tokens.length; i += 1) {
+        for (let j = i + 1; j < group.tokens.length; j += 1) {
+          const tokA = group.tokens[i];
+          const tokB = group.tokens[j];
+          const p = cvdDeltaE(palette[tokA], palette[tokB], MACHADO_PROTAN);
+          const d = cvdDeltaE(palette[tokA], palette[tokB], MACHADO_DEUTAN);
+          const t = cvdDeltaE(palette[tokA], palette[tokB], MACHADO_TRITAN);
+          const pairLabel = `${tokA.replace(/^--(chart|macro)-/, '')}/${tokB.replace(/^--(chart|macro)-/, '')}`;
+          cvdPairCount += 1;
+          totalChecks += 2; // protan + deutan enforced
+
+          if (p < minP.val) minP = { val: p, pair: pairLabel };
+          if (d < minD.val) minD = { val: d, pair: pairLabel };
+          if (t < minT.val) minT = { val: t, pair: pairLabel };
+
+          if (p < group.minDeltaE || d < group.minDeltaE) {
+            failures += (p < group.minDeltaE ? 1 : 0) + (d < group.minDeltaE ? 1 : 0);
+            groupOk = false;
+            cvdDetailRows.push(
+              `  FAIL [${themeName}] ${tokA} vs ${tokB}: protan=${p.toFixed(1)}, deutan=${d.toFixed(1)}, tritan=${t.toFixed(1)}`,
+            );
+          }
+        }
+      }
+
+      cvdSummaryRows.push(
+        `| ${group.name} | ${themeName} | ${minP.val.toFixed(1)} (${minP.pair}) | ${minD.val.toFixed(1)} (${minD.pair}) | ${minT.val.toFixed(1)} (${minT.pair}) | ${groupOk ? 'PASS' : 'FAIL'} |`,
+      );
+    }
   }
 
   console.log(lines.join('\n'));
   console.log('');
-  console.log('CVD separation (Machado 2009, CIE76 ΔE):');
-  console.log(cvdLines.join('\n'));
+  console.log(
+    'CVD separation (linearised Machado 2009 severity 1.0, CIE76 ΔE; protan & deutan >= 10 enforced, tritan informational):',
+  );
+  console.log(cvdSummaryRows.join('\n'));
+  if (cvdDetailRows.length > 0) {
+    console.log(cvdDetailRows.join('\n'));
+  }
   console.log('');
   console.log(
-    'Theme block parity: media vs [data-theme]/[data-contrast] copies verified IDENTICAL.',
+    `Static assertions: theme block parity IDENTICAL; ${String(fontShorthandsChecked)} font shorthand rule(s) restate tabular-nums; ${String(dataUiCount)} data-ui tokens matched in components.md.`,
   );
   console.log(
-    `Checked ${String(PAIRS.length)} semantic pairs across ${String(themeNames.length)} themes + ${String(cvdChecks.length)} CVD checks (${String(totalChecks)} checks): ${failures === 0 ? 'ALL PASS' : `${String(failures)} FAILED`}.`,
+    `Checked ${String(PAIRS.length)} contrast pairs across ${String(themeNames.length)} themes + ${String(cvdPairCount)} CVD pairs (protan & deutan) (${String(totalChecks)} checks): ${failures === 0 ? 'ALL PASS' : `${String(failures)} FAILED`}.`,
   );
 
   if (failures > 0) {

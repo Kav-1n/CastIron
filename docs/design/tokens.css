@@ -175,8 +175,8 @@
   --nutrition-over-soft: #e9ecef;
   --nutrition-over-text: #3d464f;
 
-  /* Macros (bars/rings >= 3:1; text labels >= 4.5:1) */
-  --macro-energy: #a3380a;
+  /* Macros (bars/rings >= 3:1; text labels >= 4.5:1; energy/protein/carbs/fat CVD dE76 >= 10) */
+  --macro-energy: #c9440c;
   --macro-energy-soft: #fcece4;
   --macro-energy-text: #943208;
 
@@ -184,13 +184,13 @@
   --macro-protein-soft: #e7f0fa;
   --macro-protein-text: #174f8c;
 
-  --macro-carbs: #8f5b00;
+  --macro-carbs: #5e3f00;
   --macro-carbs-soft: #fbf2dd;
-  --macro-carbs-text: #784b00;
+  --macro-carbs-text: #5e3f00;
 
-  --macro-fat: #7a3b8c;
+  --macro-fat: #6a1b7a;
   --macro-fat-soft: #f4eaf8;
-  --macro-fat-text: #683078;
+  --macro-fat-text: #6a1b7a;
 
   --macro-fiber: #236947;
   --macro-fiber-soft: #e6f4ec;
@@ -200,13 +200,13 @@
   --macro-water-soft: #e4f4f7;
   --macro-water-text: #0b5865;
 
-  /* Chart Series 1-6 (Okabe-Ito-derived CVD-safe; >= 3:1 on canvas & raised; chart-2 vs chart-4 protan dE >= 10) */
-  --chart-1: #006399; /* Deep Blue — primary trend / e1RM / weight EWMA */
-  --chart-2: #a8240c; /* Crimson Vermilion — target / calories / comparison */
-  --chart-3: #007655; /* Bluish Green — volume / protein / positive delta */
-  --chart-4: #755e00; /* Olive Ochre — carbs / secondary series (protan dE 28.7 vs chart-2) */
-  --chart-5: #8a3b6e; /* Reddish Purple — fat / tertiary series */
-  --chart-6: #4b5563; /* Iron Slate — raw points / baseline */
+  /* Chart Series 1-6 (Okabe-Ito-derived CVD-safe; >= 3:1 on canvas & raised; all 15 pairs protan & deutan dE76 >= 10) */
+  --chart-1: #005a9e; /* Deep Blue — primary trend / e1RM / weight EWMA */
+  --chart-2: #d9480f; /* Vivid Vermilion — target / calories / comparison */
+  --chart-3: #007c64; /* Bluish Green — volume / protein / positive delta */
+  --chart-4: #5c4100; /* Deep Olive Ochre — carbs / secondary series (all 15 pairs protan & deutan dE76 >= 10) */
+  --chart-5: #9c2d7c; /* Magenta Plum — fat / tertiary series */
+  --chart-6: #1f2937; /* Charcoal Slate — raw points / baseline */
   --chart-grid: #e2e5e8;
   --chart-axis: #525d68;
   --chart-target-band: #e6f4ec;
@@ -287,19 +287,19 @@
     --nutrition-over-soft: #292f36;
     --nutrition-over-text: #bcc5cf;
 
-    --macro-energy: #ff8a4c;
+    --macro-energy: #ff7a3d;
     --macro-energy-soft: #362218;
     --macro-energy-text: #ff9c66;
 
-    --macro-protein: #6cb2ff;
+    --macro-protein: #5cb2ff;
     --macro-protein-soft: #182b40;
     --macro-protein-text: #85c0ff;
 
-    --macro-carbs: #eab338;
+    --macro-carbs: #ffd447;
     --macro-carbs-soft: #332914;
-    --macro-carbs-text: #f3c458;
+    --macro-carbs-text: #ffd447;
 
-    --macro-fat: #d594eb;
+    --macro-fat: #c97ae0;
     --macro-fat-soft: #2e1f36;
     --macro-fat-text: #e0aaf2;
 
@@ -311,12 +311,12 @@
     --macro-water-soft: #152e33;
     --macro-water-text: #6ad2e3;
 
-    --chart-1: #5cb8eb;
-    --chart-2: #ff8a4c;
-    --chart-3: #45cf9f;
-    --chart-4: #f0c446;
-    --chart-5: #e08ec2;
-    --chart-6: #9aa5b1;
+    --chart-1: #5cc4ff;
+    --chart-2: #ff7038;
+    --chart-3: #2bd49c;
+    --chart-4: #ffd94a;
+    --chart-5: #d466ba;
+    --chart-6: #b5c0cc;
     --chart-grid: #2b3037;
     --chart-axis: #9aa5b1;
     --chart-target-band: #163024;
@@ -389,19 +389,19 @@
   --nutrition-over-soft: #292f36;
   --nutrition-over-text: #bcc5cf;
 
-  --macro-energy: #ff8a4c;
+  --macro-energy: #ff7a3d;
   --macro-energy-soft: #362218;
   --macro-energy-text: #ff9c66;
 
-  --macro-protein: #6cb2ff;
+  --macro-protein: #5cb2ff;
   --macro-protein-soft: #182b40;
   --macro-protein-text: #85c0ff;
 
-  --macro-carbs: #eab338;
+  --macro-carbs: #ffd447;
   --macro-carbs-soft: #332914;
-  --macro-carbs-text: #f3c458;
+  --macro-carbs-text: #ffd447;
 
-  --macro-fat: #d594eb;
+  --macro-fat: #c97ae0;
   --macro-fat-soft: #2e1f36;
   --macro-fat-text: #e0aaf2;
 
@@ -413,12 +413,12 @@
   --macro-water-soft: #152e33;
   --macro-water-text: #6ad2e3;
 
-  --chart-1: #5cb8eb;
-  --chart-2: #ff8a4c;
-  --chart-3: #45cf9f;
-  --chart-4: #f0c446;
-  --chart-5: #e08ec2;
-  --chart-6: #9aa5b1;
+  --chart-1: #5cc4ff;
+  --chart-2: #ff7038;
+  --chart-3: #2bd49c;
+  --chart-4: #ffd94a;
+  --chart-5: #d466ba;
+  --chart-6: #b5c0cc;
   --chart-grid: #2b3037;
   --chart-axis: #9aa5b1;
   --chart-target-band: #163024;
@@ -492,7 +492,7 @@
     --nutrition-over-soft: #e2e6ea;
     --nutrition-over-text: #22272b;
 
-    --macro-energy: #822800;
+    --macro-energy: #a63400;
     --macro-energy-soft: #fde6da;
     --macro-energy-text: #7a2500;
 
@@ -500,13 +500,13 @@
     --macro-protein-soft: #dceafa;
     --macro-protein-text: #0e3d73;
 
-    --macro-carbs: #6b4200;
+    --macro-carbs: #543800;
     --macro-carbs-soft: #faeac8;
-    --macro-carbs-text: #613c00;
+    --macro-carbs-text: #543800;
 
-    --macro-fat: #5c256e;
+    --macro-fat: #4a1259;
     --macro-fat-soft: #efdef5;
-    --macro-fat-text: #522063;
+    --macro-fat-text: #4a1259;
 
     --macro-fiber: #115730;
     --macro-fiber-soft: #ddf2e6;
@@ -516,12 +516,12 @@
     --macro-water-soft: #d7eff4;
     --macro-water-text: #06454f;
 
-    --chart-1: #004c7a;
-    --chart-2: #8a1c08;
-    --chart-3: #005c40;
-    --chart-4: #5e4b00;
-    --chart-5: #6b2452;
-    --chart-6: #2f373f;
+    --chart-1: #004c8a;
+    --chart-2: #bd3b00;
+    --chart-3: #006e56;
+    --chart-4: #423000;
+    --chart-5: #8c1f6e;
+    --chart-6: #14191f;
     --chart-grid: #7c858f;
     --chart-axis: #22272b;
     --chart-target-band: #ddf2e6;
@@ -583,19 +583,19 @@
     --nutrition-over-soft: #262c33;
     --nutrition-over-text: #dbe1e7;
 
-    --macro-energy: #ffa470;
+    --macro-energy: #ff8a52;
     --macro-energy-soft: #3d2213;
     --macro-energy-text: #ffb48a;
 
-    --macro-protein: #8ec5ff;
+    --macro-protein: #80c4ff;
     --macro-protein-soft: #122e4a;
     --macro-protein-text: #aad4ff;
 
-    --macro-carbs: #ffd059;
+    --macro-carbs: #ffe066;
     --macro-carbs-soft: #3b2d0e;
-    --macro-carbs-text: #ffdc80;
+    --macro-carbs-text: #ffe066;
 
-    --macro-fat: #e4aff7;
+    --macro-fat: #c46ee6;
     --macro-fat-soft: #361e40;
     --macro-fat-text: #eec7fb;
 
@@ -607,12 +607,12 @@
     --macro-water-soft: #0f333a;
     --macro-water-text: #8ee6f5;
 
-    --chart-1: #7dcbf5;
-    --chart-2: #ffa470;
-    --chart-3: #6ce0b8;
-    --chart-4: #ffd45e;
-    --chart-5: #f0aad7;
-    --chart-6: #c5ced6;
+    --chart-1: #66ccff;
+    --chart-2: #ff7d47;
+    --chart-3: #3be0a8;
+    --chart-4: #ffe066;
+    --chart-5: #e685cf;
+    --chart-6: #b0bcc9;
     --chart-grid: #6b747e;
     --chart-axis: #dbe1e7;
     --chart-target-band: #103824;
@@ -675,7 +675,7 @@
   --nutrition-over-soft: #e2e6ea;
   --nutrition-over-text: #22272b;
 
-  --macro-energy: #822800;
+  --macro-energy: #a63400;
   --macro-energy-soft: #fde6da;
   --macro-energy-text: #7a2500;
 
@@ -683,13 +683,13 @@
   --macro-protein-soft: #dceafa;
   --macro-protein-text: #0e3d73;
 
-  --macro-carbs: #6b4200;
+  --macro-carbs: #543800;
   --macro-carbs-soft: #faeac8;
-  --macro-carbs-text: #613c00;
+  --macro-carbs-text: #543800;
 
-  --macro-fat: #5c256e;
+  --macro-fat: #4a1259;
   --macro-fat-soft: #efdef5;
-  --macro-fat-text: #522063;
+  --macro-fat-text: #4a1259;
 
   --macro-fiber: #115730;
   --macro-fiber-soft: #ddf2e6;
@@ -699,12 +699,12 @@
   --macro-water-soft: #d7eff4;
   --macro-water-text: #06454f;
 
-  --chart-1: #004c7a;
-  --chart-2: #8a1c08;
-  --chart-3: #005c40;
-  --chart-4: #5e4b00;
-  --chart-5: #6b2452;
-  --chart-6: #2f373f;
+  --chart-1: #004c8a;
+  --chart-2: #bd3b00;
+  --chart-3: #006e56;
+  --chart-4: #423000;
+  --chart-5: #8c1f6e;
+  --chart-6: #14191f;
   --chart-grid: #7c858f;
   --chart-axis: #22272b;
   --chart-target-band: #ddf2e6;
@@ -767,19 +767,19 @@
     --nutrition-over-soft: #262c33;
     --nutrition-over-text: #dbe1e7;
 
-    --macro-energy: #ffa470;
+    --macro-energy: #ff8a52;
     --macro-energy-soft: #3d2213;
     --macro-energy-text: #ffb48a;
 
-    --macro-protein: #8ec5ff;
+    --macro-protein: #80c4ff;
     --macro-protein-soft: #122e4a;
     --macro-protein-text: #aad4ff;
 
-    --macro-carbs: #ffd059;
+    --macro-carbs: #ffe066;
     --macro-carbs-soft: #3b2d0e;
-    --macro-carbs-text: #ffdc80;
+    --macro-carbs-text: #ffe066;
 
-    --macro-fat: #e4aff7;
+    --macro-fat: #c46ee6;
     --macro-fat-soft: #361e40;
     --macro-fat-text: #eec7fb;
 
@@ -791,12 +791,12 @@
     --macro-water-soft: #0f333a;
     --macro-water-text: #8ee6f5;
 
-    --chart-1: #7dcbf5;
-    --chart-2: #ffa470;
-    --chart-3: #6ce0b8;
-    --chart-4: #ffd45e;
-    --chart-5: #f0aad7;
-    --chart-6: #c5ced6;
+    --chart-1: #66ccff;
+    --chart-2: #ff7d47;
+    --chart-3: #3be0a8;
+    --chart-4: #ffe066;
+    --chart-5: #e685cf;
+    --chart-6: #b0bcc9;
     --chart-grid: #6b747e;
     --chart-axis: #dbe1e7;
     --chart-target-band: #103824;
@@ -860,19 +860,19 @@
     --nutrition-over-soft: #262c33;
     --nutrition-over-text: #dbe1e7;
 
-    --macro-energy: #ffa470;
+    --macro-energy: #ff8a52;
     --macro-energy-soft: #3d2213;
     --macro-energy-text: #ffb48a;
 
-    --macro-protein: #8ec5ff;
+    --macro-protein: #80c4ff;
     --macro-protein-soft: #122e4a;
     --macro-protein-text: #aad4ff;
 
-    --macro-carbs: #ffd059;
+    --macro-carbs: #ffe066;
     --macro-carbs-soft: #3b2d0e;
-    --macro-carbs-text: #ffdc80;
+    --macro-carbs-text: #ffe066;
 
-    --macro-fat: #e4aff7;
+    --macro-fat: #c46ee6;
     --macro-fat-soft: #361e40;
     --macro-fat-text: #eec7fb;
 
@@ -884,12 +884,12 @@
     --macro-water-soft: #0f333a;
     --macro-water-text: #8ee6f5;
 
-    --chart-1: #7dcbf5;
-    --chart-2: #ffa470;
-    --chart-3: #6ce0b8;
-    --chart-4: #ffd45e;
-    --chart-5: #f0aad7;
-    --chart-6: #c5ced6;
+    --chart-1: #66ccff;
+    --chart-2: #ff7d47;
+    --chart-3: #3be0a8;
+    --chart-4: #ffe066;
+    --chart-5: #e685cf;
+    --chart-6: #b0bcc9;
     --chart-grid: #6b747e;
     --chart-axis: #dbe1e7;
     --chart-target-band: #103824;
@@ -952,19 +952,19 @@
   --nutrition-over-soft: #262c33;
   --nutrition-over-text: #dbe1e7;
 
-  --macro-energy: #ffa470;
+  --macro-energy: #ff8a52;
   --macro-energy-soft: #3d2213;
   --macro-energy-text: #ffb48a;
 
-  --macro-protein: #8ec5ff;
+  --macro-protein: #80c4ff;
   --macro-protein-soft: #122e4a;
   --macro-protein-text: #aad4ff;
 
-  --macro-carbs: #ffd059;
+  --macro-carbs: #ffe066;
   --macro-carbs-soft: #3b2d0e;
-  --macro-carbs-text: #ffdc80;
+  --macro-carbs-text: #ffe066;
 
-  --macro-fat: #e4aff7;
+  --macro-fat: #c46ee6;
   --macro-fat-soft: #361e40;
   --macro-fat-text: #eec7fb;
 
@@ -976,12 +976,12 @@
   --macro-water-soft: #0f333a;
   --macro-water-text: #8ee6f5;
 
-  --chart-1: #7dcbf5;
-  --chart-2: #ffa470;
-  --chart-3: #6ce0b8;
-  --chart-4: #ffd45e;
-  --chart-5: #f0aad7;
-  --chart-6: #c5ced6;
+  --chart-1: #66ccff;
+  --chart-2: #ff7d47;
+  --chart-3: #3be0a8;
+  --chart-4: #ffe066;
+  --chart-5: #e685cf;
+  --chart-6: #b0bcc9;
   --chart-grid: #6b747e;
   --chart-axis: #dbe1e7;
   --chart-target-band: #103824;
@@ -1005,13 +1005,17 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Dynamic Type scaling on iOS; re-apply line-height & font-family after the `font` shorthand.
-     Real-device visual check on iOS remains unverified until K5. */
+  /* Dynamic Type scaling on iOS. The `font` shorthand resets font-family, line-height,
+     font-variant-numeric (plus font-feature-settings, font-kerning, and font-optical-sizing,
+     none of which are set above), so every declared font property is restated after it.
+     Real-device WebKit behaviour remains unverified until K5. */
   @supports (font: -apple-system-body) {
     html {
       font: -apple-system-body;
-      line-height: 1.5;
+      /* The `font` shorthand resets font-family, line-height, and font-variant-numeric to defaults. */
       font-family: var(--font-sans);
+      line-height: 1.5;
+      font-variant-numeric: tabular-nums;
     }
   }
 }
