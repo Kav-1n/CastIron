@@ -17,6 +17,7 @@ import {
   DEFAULT_SECTION_IDS,
   diffDays,
   parseRecord,
+  SETTINGS_DEFAULTS,
   SINGLETON_IDS,
   type Envelope,
   type Hlc,
@@ -157,6 +158,7 @@ export async function seedHeavyProfile(
     'settings',
     {
       id: SINGLETON_IDS.settings,
+      ...structuredClone(SETTINGS_DEFAULTS),
       units: { mass: 'kg', length: 'cm', volume: 'ml', energy: 'kcal' },
     },
     startMs,
@@ -322,6 +324,7 @@ export async function seedHeavyProfile(
             notes: '',
             target: { sets: [], suggestion: null },
           })),
+          gymAdapt: null,
         },
         t + 60_000,
       );
