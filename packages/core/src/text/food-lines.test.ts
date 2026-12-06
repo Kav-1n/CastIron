@@ -220,6 +220,75 @@ it('[FD-8] splits dictation sentence punctuation while preserving unit and title
   });
 });
 
+it('[FD-8] protects unit/portion periods only when directly preceded by a quantity', () => {
+  expect(rows('1 protein bar. 2 eggs')).toEqual([
+    { source: '1 protein bar', amount: { kind: 'count', quantity: 1 }, query: 'protein bar' },
+    { source: '2 eggs', amount: { kind: 'count', quantity: 2 }, query: 'eggs' },
+  ]);
+  expect(rows('2 garlic cloves. 1 onion')).toEqual([
+    { source: '2 garlic cloves', amount: { kind: 'count', quantity: 2 }, query: 'garlic cloves' },
+    { source: '1 onion', amount: { kind: 'count', quantity: 1 }, query: 'onion' },
+  ]);
+  expect(rows('1 granola bar. 1 banana.')).toEqual([
+    { source: '1 granola bar', amount: { kind: 'count', quantity: 1 }, query: 'granola bar' },
+    { source: '1 banana', amount: { kind: 'count', quantity: 1 }, query: 'banana' },
+  ]);
+  expect(rows('a pizza slice. 1 apple')).toEqual([
+    { source: 'a pizza slice', amount: { kind: 'count', quantity: 1 }, query: 'pizza slice' },
+    { source: '1 apple', amount: { kind: 'count', quantity: 1 }, query: 'apple' },
+  ]);
+  expect(rows('1 cheese stick. 1 apple')).toEqual([
+    { source: '1 cheese stick', amount: { kind: 'count', quantity: 1 }, query: 'cheese stick' },
+    { source: '1 apple', amount: { kind: 'count', quantity: 1 }, query: 'apple' },
+  ]);
+  expect(rows('Water bottle. 1 banana')).toEqual([
+    { source: 'Water bottle', amount: null, query: 'Water bottle' },
+    { source: '1 banana', amount: { kind: 'count', quantity: 1 }, query: 'banana' },
+  ]);
+  expect(rows('coffee, large. 2 eggs')).toEqual([
+    { source: 'coffee', amount: null, query: 'coffee' },
+    { source: 'large', error: 'missingFood' },
+    { source: '2 eggs', amount: { kind: 'count', quantity: 2 }, query: 'eggs' },
+  ]);
+
+  expect(rows('2 tsp. sugar')).toEqual([
+    {
+      source: '2 tsp. sugar',
+      amount: { kind: 'portion', label: 'tsp', quantity: 2 },
+      query: 'sugar',
+    },
+  ]);
+  expect(rows('12 oz. steak')).toEqual([
+    {
+      source: '12 oz. steak',
+      amount: { kind: 'measure', unit: 'oz', quantity: 12 },
+      query: 'steak',
+    },
+  ]);
+  expect(rows('12oz. steak')).toEqual([
+    {
+      source: '12oz. steak',
+      amount: { kind: 'measure', unit: 'oz', quantity: 12 },
+      query: 'steak',
+    },
+  ]);
+  expect(rows('12 oz. 2% milk')).toEqual([
+    {
+      source: '12 oz. 2% milk',
+      amount: { kind: 'measure', unit: 'oz', quantity: 12 },
+      query: '2% milk',
+    },
+  ]);
+  expect(rows('1 med. apple')).toEqual([
+    { source: '1 med. apple', amount: { kind: 'count', quantity: 1 }, query: 'med. apple' },
+  ]);
+  expect(
+    rows('8 fl. oz. juice; ½ tsp. salt; 1/2 lb. beef; a cup. milk; 2% bar. 1 egg').map((item) =>
+      'query' in item ? item.query : item.error,
+    ),
+  ).toEqual(['juice', 'salt', 'beef', 'milk', '2% bar', 'egg']);
+});
+
 it('[FD-8] accepts vulgar, mixed, slash, extended number words, and dozen quantities', () => {
   expect(rows('1½ cups oats;1 1/2 cup milk;half an avocado;one and a half cups rice')).toEqual([
     {
@@ -431,6 +500,7 @@ it('[FD-8] stays deterministic and under 50 ms on 2,000-character adversarial in
     'one hundred and '.repeat(130).slice(0, 2000),
     'a. '.repeat(670).slice(0, 2000),
     '.'.repeat(2000),
+    '.'.repeat(1999) + 'x',
   ];
   // Warm up JIT once before measuring worst-case runtime.
   for (const input of adversarial) parseFoodLines(input);

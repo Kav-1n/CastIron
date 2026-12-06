@@ -17,7 +17,6 @@ export const MACRO_RULE = {
   fat: 0.3,
   highProteinFat: 0.25,
   fatFloor: 0.2,
-  fatWarning: 0.15,
   carbsWarningG: 130,
   lowCarbFraction: 0.2,
   ketoCarbsG: 25,
@@ -28,10 +27,10 @@ export const MACRO_RULE = {
  * Inclusive bounds for a custom macro split (science.md §4): 0.8 g/kg is the IOM RDA protein floor
  * and 20% of energy is the AMDR dietary fat floor. Matches the `targets` schema bounds in B1.
  */
-export const CUSTOM_MACRO_LIMITS = {
-  proteinGPerKg: { min: 0.8, max: 4 },
-  fatPct: { min: 20, max: 80 },
-} as const;
+export const CUSTOM_MACRO_LIMITS = Object.freeze({
+  proteinGPerKg: Object.freeze({ min: 0.8, max: 4 } as const),
+  fatPct: Object.freeze({ min: 20, max: 80 } as const),
+} as const);
 
 export type MacroPreset = 'balanced' | 'highProtein' | 'lowCarb' | 'keto' | 'custom';
 export interface MacroTargets {
@@ -53,6 +52,39 @@ export interface MacroInput {
   custom?: { proteinGPerKg: number; fatPct: number } | null;
 }
 
+function resolveProteinBasisKg(
+  weightKg: number,
+  heightCm: number,
+  bodyFatPct: number | null | undefined,
+  leanMassMode: boolean | undefined,
+): { proteinBasisKg: number; composition: ReturnType<typeof bodyComposition> } | null {
+  const currentBmi = bmi(weightKg, heightCm);
+  if (currentBmi === null) return null;
+  const composition = bodyFatPct == null ? null : bodyComposition(weightKg, bodyFatPct);
+  if (bodyFatPct != null && !composition) return null;
+  const referenceKg = composition
+    ? weightKg
+    : currentBmi >= MACRO_RULE.obesityBmi
+      ? MACRO_RULE.referenceBmi * (heightCm / 100) ** 2
+      : weightKg;
+  const proteinBasisKg = leanMassMode && composition ? composition.leanMassKg : referenceKg;
+  return { proteinBasisKg, composition };
+}
+
+function isValidCustomSplit(
+  custom: MacroInput['custom'],
+): custom is { proteinGPerKg: number; fatPct: number } {
+  return Boolean(
+    custom &&
+    Number.isFinite(custom.proteinGPerKg) &&
+    Number.isFinite(custom.fatPct) &&
+    custom.proteinGPerKg >= CUSTOM_MACRO_LIMITS.proteinGPerKg.min &&
+    custom.proteinGPerKg <= CUSTOM_MACRO_LIMITS.proteinGPerKg.max &&
+    custom.fatPct >= CUSTOM_MACRO_LIMITS.fatPct.min &&
+    custom.fatPct <= CUSTOM_MACRO_LIMITS.fatPct.max,
+  );
+}
+
 /** Published energyKcal is the energy sum of the macros rounded to whole grams. */
 export function macroTargets(input: MacroInput, minimumKcal = 0, maximumKcal?: number) {
   const { energyKcal, weightKg, heightCm, bodyFatPct, deficit, preset, leanMassMode, custom } =
@@ -65,30 +97,14 @@ export function macroTargets(input: MacroInput, minimumKcal = 0, maximumKcal?: n
     (maximumKcal !== undefined && (!Number.isFinite(maximumKcal) || maximumKcal < minimumKcal))
   )
     return null;
-  const currentBmi = bmi(weightKg, heightCm);
-  if (currentBmi === null) return null;
+  const resolved = resolveProteinBasisKg(weightKg, heightCm, bodyFatPct, leanMassMode);
+  if (!resolved) return null;
+  const { proteinBasisKg, composition } = resolved;
   const rule = MACRO_RULE;
-  const composition = bodyFatPct == null ? null : bodyComposition(weightKg, bodyFatPct);
-  if (bodyFatPct != null && !composition) return null;
-  const referenceKg = composition
-    ? weightKg
-    : currentBmi >= rule.obesityBmi
-      ? rule.referenceBmi * (heightCm / 100) ** 2
-      : weightKg;
-  const proteinBasisKg = leanMassMode && composition ? composition.leanMassKg : referenceKg;
   let proteinRate: number;
   let fat: number;
   if (preset === 'custom') {
-    if (
-      !custom ||
-      !Number.isFinite(custom.proteinGPerKg) ||
-      !Number.isFinite(custom.fatPct) ||
-      custom.proteinGPerKg < CUSTOM_MACRO_LIMITS.proteinGPerKg.min ||
-      custom.proteinGPerKg > CUSTOM_MACRO_LIMITS.proteinGPerKg.max ||
-      custom.fatPct < CUSTOM_MACRO_LIMITS.fatPct.min ||
-      custom.fatPct > CUSTOM_MACRO_LIMITS.fatPct.max
-    )
-      return null;
+    if (!isValidCustomSplit(custom)) return null;
     proteinRate = custom.proteinGPerKg;
     fat = (energyKcal * custom.fatPct) / 100 / KCAL_PER_GRAM.fatG;
   } else {
@@ -155,4 +171,37 @@ export function macroTargets(input: MacroInput, minimumKcal = 0, maximumKcal?: n
     fatFloorG,
     lowCarbs: carbsG < rule.carbsWarningG && preset !== 'lowCarb' && preset !== 'keto',
   };
+}
+
+/**
+ * Smallest whole-kcal energy target at which macroTargets accepts this custom split; null when the split or
+ * the body inputs are invalid at every energy, or when input.preset is not 'custom'.
+ */
+export function customSplitMinimumKcal(input: Omit<MacroInput, 'energyKcal'>): number | null {
+  if (input.preset !== 'custom' || !isValidCustomSplit(input.custom)) return null;
+  const resolved = resolveProteinBasisKg(
+    input.weightKg,
+    input.heightCm,
+    input.bodyFatPct,
+    input.leanMassMode,
+  );
+  if (!resolved) return null;
+  const proteinFloorG = Math.ceil(MACRO_RULE.proteinFloor * input.weightKg);
+  const proteinG = Math.max(
+    proteinFloorG,
+    Math.round(input.custom.proteinGPerKg * resolved.proteinBasisKg),
+  );
+  const proteinKcal = proteinG * KCAL_PER_GRAM.proteinG;
+  const nonFatShare = 1 - input.custom.fatPct / 100;
+  const eUpper = Math.max(1, Math.ceil((proteinKcal + KCAL_PER_GRAM.fatG) / nonFatShare));
+  const eLower = Math.max(1, Math.floor((proteinKcal - KCAL_PER_GRAM.fatG) / nonFatShare));
+  if (!Number.isSafeInteger(eUpper) || macroTargets({ ...input, energyKcal: eUpper }) === null) {
+    return null;
+  }
+  let minKcal = eUpper;
+  for (let e = eUpper - 1; e >= eLower; e--) {
+    if (macroTargets({ ...input, energyKcal: e }) === null) break;
+    minKcal = e;
+  }
+  return minKcal;
 }

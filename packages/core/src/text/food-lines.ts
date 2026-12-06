@@ -267,6 +267,20 @@ const ABBREVIATIONS = new Set([
   'fl',
 ]);
 
+const QUANTITY_END_WORDS = new Set([
+  'a',
+  'an',
+  'half',
+  'quarter',
+  'dozen',
+  'hundred',
+  ...Object.keys(ONES),
+  ...Object.keys(TEENS),
+  ...Object.keys(TENS),
+]);
+
+const VULGAR_SET = new Set(Object.keys(VULGAR_FRACTIONS));
+
 function numberValue(text: string, decimalSeparator: Separator): number {
   const result = parseDecimal(text, {
     ...(decimalSeparator === undefined ? {} : { decimalSeparator }),
@@ -444,11 +458,18 @@ function consumeQuantityAndUnit(
   return { value, unit, rest };
 }
 
+function isSentencePunctuation(code: number): boolean {
+  // '.' (0x2e), '!' (0x21), '?' (0x3f), '…' (0x2026)
+  return code === 0x2e || code === 0x21 || code === 0x3f || code === 0x2026;
+}
+
 function stripSentencePunctuation(text: string): string {
-  return text
-    .trim()
-    .replace(/[.!?…]+$/u, '')
-    .trim();
+  const trimmed = text.trim();
+  let end = trimmed.length;
+  while (end > 0 && isSentencePunctuation(trimmed.charCodeAt(end - 1))) {
+    end--;
+  }
+  return trimmed.slice(0, end).trimEnd();
 }
 
 function hasFoodText(text: string): boolean {
@@ -463,6 +484,33 @@ function hasFoodBeyondQuantityAndUnit(text: string, decimalSeparator: Separator)
   return parsed === null ? true : hasFoodText(parsed.rest);
 }
 
+function isPrecededByQuantity(text: string, start: number, wordStart: number): boolean {
+  let p = text.slice(Math.max(start, wordStart - 48), wordStart).trimEnd();
+  if (!p) return false;
+  // Allow optional "fl" or "fl." between the quantity and unit (e.g. "8 fl. oz. juice", "8 fl oz. juice").
+  const flMatch = /fl\.?$/iu.exec(p);
+  if (flMatch) {
+    const beforeFl = p.slice(0, p.length - flMatch[0].length);
+    if (!/[\p{L}_]/u.test(beforeFl.slice(-1))) {
+      p = beforeFl.trimEnd();
+      if (!p) return false;
+    }
+  }
+  const lastChar = p.slice(-1);
+  if (VULGAR_SET.has(lastChar)) {
+    return !/[\p{L}_]/u.test(p.slice(0, -1).slice(-1));
+  }
+  if (lastChar >= '0' && lastChar <= '9') {
+    let i = p.length - 1;
+    while (i > 0 && /[\d.,/]/u.test(p.charAt(i - 1))) i--;
+    return !/[\p{L}_]/u.test(i > 0 ? p.charAt(i - 1) : '');
+  }
+  const wordTail = /[A-Za-z]+$/u.exec(p);
+  if (!wordTail) return false;
+  const prev = p.slice(0, p.length - wordTail[0].length).slice(-1);
+  return !/[\p{L}\p{N}_]/u.test(prev) && QUANTITY_END_WORDS.has(wordTail[0].toLowerCase());
+}
+
 function isProtectedDot(text: string, start: number, dotIndex: number): boolean {
   const tail = text.slice(Math.max(start, dotIndex - 20), dotIndex);
   const match = /[A-Za-z]+$/u.exec(tail);
@@ -472,7 +520,8 @@ function isProtectedDot(text: string, start: number, dotIndex: number): boolean 
   const prev = wordStart > start ? text.charAt(wordStart - 1) : '';
   if (/[\p{L}_]/u.test(prev)) return false;
   if (/\p{N}/u.test(prev)) return UNIT_DOT_WORDS.has(word);
-  return UNIT_DOT_WORDS.has(word) || ABBREVIATIONS.has(word);
+  if (ABBREVIATIONS.has(word)) return true;
+  return UNIT_DOT_WORDS.has(word) && isPrecededByQuantity(text, start, wordStart);
 }
 
 function splitSentences(text: string): string[] {
