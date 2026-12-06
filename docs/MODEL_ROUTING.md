@@ -4,13 +4,13 @@ Coordinator policy for choosing an agent/model per task. Update the quota snapsh
 (`orca account list --json` → `result.rateLimits`; `agy usage`). Orca launches workers with
 `orca orchestration worker-start --agent <agent> --model <id> [--effort <level>]`.
 
-## Available (snapshot 2026-12-06 02:30 EST)
+## Available (snapshot 2026-12-06 05:15 EST)
 | Agent (Orca id) | Account / plan | Models | Quota state |
 |---|---|---|---|
-| `antigravity` | ravi104@purdue.edu (GCP, **active**) | Gemini 4 Carbon (low/medium/high), Gemini 4 Neon (low/medium/high/xhigh), Gemini 4 Hydrogen (low/medium/high), Gemini 4 Argon (low/medium/high), Gemini 3.8/3.7/3.6 Flash, Gemini 3.1 Pro, Claude Opus 5.5 (low/medium/high/max), Claude Sonnet 5.5 (low/medium/high/max) | all buckets ~0% used |
-| `antigravity` | kav1nraavii@gmail.com (consumer, inactive) | same | session 100% used (fallback only after reset) |
-| `codex` | ChatGPT Plus | default `gpt-6.2-sol` (config effort low) | session 68% used (resets 03:12), weekly 50% |
-| `claude` | Claude Pro | Claude Code models | session 100% (resets 03:00), weekly 27% |
+| `antigravity` | ravi104@purdue.edu (GCP, **active**) | Gemini 4 Carbon (low/medium/high), Gemini 4 Neon (low/medium/high/xhigh), Gemini 4 Hydrogen (low/medium/high), Gemini 4 Argon (low/medium/high), Gemini 3.8/3.7/3.6 Flash, Gemini 3.1 Pro, Claude Opus 5.5 (low/medium/high/max), Claude Sonnet 5.5 (low/medium/high/max) | all buckets 0% used |
+| `antigravity` | kav1nraavii@gmail.com (consumer, inactive) | same | fallback only (consumer quota) |
+| `codex` | ChatGPT Plus | default `gpt-6.2-sol` (config effort low) | session 0% (resets 10:09), weekly 50% (resets Fri 21:41) |
+| `claude` | Claude Pro | Claude Code models | session 18% (resets 08:00), weekly 30% (resets Sat 15:00) |
 | `copilot` | GitHub Free | — | chat 57% of monthly used — last resort |
 
 Antigravity model ids (pass verbatim to `--model`): `gemini-4-carbon-{low,medium,high}`,

@@ -36,3 +36,24 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - Working product name: **Castiron** ("Plates" rejected: an existing iOS app "PLATES – Gym & Calorie Tracker"
   does the same thing; "Kettle" is also taken).
 - ADR-0003 written; ADRs 0001/0002/0004/0005/0006 in progress.
+
+## 2026-12-06 04:40 EST — Phase 2 docs done; B0 merged
+- ADRs 0001–0006 committed (`71067a4`). The PRD (Castiron v1.0 MVP stories) committed (`4bb8e3d`).
+- ARCHITECTURE v1 (§1–19) and ADR-0007 (sync refinements: one HLC per device, causal stamps, tombstones keep fields)
+  committed (`0778d72`).
+- The B0 scaffold (claude-sonnet-5-5-high, `ctx_f9fa72dec6c9`) was reviewed and merged with `--no-ff` (`423042f`):
+  - an npm-workspaces monorepo: core, server (Hono with node:sqlite and D1 adapters), web (Vite PWA shell), tools/data;
+  - `npm run ci` is green with 60 unit and 27 E2E tests on Chromium plus both WebKit projects;
+  - TypeScript is pinned to 6.0.3 because typescript-eslint doesn't support 7.
+
+## 2026-12-06 05:20 EST — C0 done; wave-1 specs written
+- C0 `packages/core/src/schema/common.ts` (the ARCH §4.8 shared types) committed (`7797754`):
+  - 208 tests;
+  - coverage 98.8 % statements, 95.7 % branches;
+  - gate green.
+- Wave-1 specs written in `docs/task-specs/`: A1v (architecture review), D1 (design), B1 (schemas + sync primitives),
+  B1b (domain math), B2 (data pipeline), B3 (server).
+- Quotas 05:15:
+  - Antigravity (purdue) all buckets 0 %;
+  - Codex session 0 %, weekly 50 %;
+  - Claude Code session 18 %, weekly 30 %.
