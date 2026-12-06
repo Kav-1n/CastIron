@@ -1,8 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from '@tanstack/react-router';
-import { router } from '@/app/router';
 import { registerServiceWorker } from '@/app/pwa';
+import { router } from '@/app/router';
 import '@/app/styles.css';
 
 const container = document.getElementById('root');

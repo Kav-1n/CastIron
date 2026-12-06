@@ -1,32 +1,143 @@
+import { Suspense, lazy } from 'react';
 import {
   createMemoryHistory,
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
+  redirect,
+  useLocation,
+  useNavigate,
+  type AnyRoute,
   type RouterHistory,
 } from '@tanstack/react-router';
-import { Home, NotFound, Shell } from '@/app/Shell';
+import { TodayPage } from '@/features/today';
+import { CardErrorBoundary } from './ErrorBoundary';
+import { appRegistry, useAppRegistry, type AppRegistry } from './registry';
+import { NotFound, Shell } from './Shell';
 
-// Code-based route tree (no codegen). Feature areas add their routes here as they land.
-const rootRoute = createRootRoute({ component: Shell, notFoundComponent: NotFound });
+const LazySettingsHost = lazy(() =>
+  import('./SettingsHost').then((mod) => ({ default: mod.SettingsHost })),
+);
 
-const indexRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/',
-  component: Home,
+function TodayRouteComponent() {
+  const registry = useAppRegistry();
+  const navigate = useNavigate();
+  return (
+    <TodayPage
+      todayCards={registry.todayCards}
+      quickActions={registry.quickActions}
+      onNavigate={(to) => navigate({ href: to })}
+      renderCardWrapper={(cardId, child) => (
+        <CardErrorBoundary cardId={cardId}>{child}</CardErrorBoundary>
+      )}
+    />
+  );
+}
+
+function SettingsIndexRouteComponent() {
+  return (
+    <Suspense fallback={null}>
+      <LazySettingsHost />
+    </Suspense>
+  );
+}
+
+function SettingsSectionRouteComponent() {
+  const { pathname } = useLocation();
+  const raw = pathname.startsWith('/settings/') ? pathname.slice('/settings/'.length) : '';
+  const firstSegment = raw.split('/')[0] ?? '';
+  let slug: string | undefined;
+  if (firstSegment) {
+    try {
+      slug = decodeURIComponent(firstSegment);
+    } catch {
+      slug = firstSegment;
+    }
+  }
+  return (
+    <Suspense fallback={null}>
+      <LazySettingsHost {...(slug !== undefined ? { sectionSlug: slug } : {})} />
+    </Suspense>
+  );
+}
+
+export const rootRoute = createRootRoute({
+  component: Shell,
+  notFoundComponent: NotFound,
 });
 
-const routeTree = rootRoute.addChildren([indexRoute]);
+function createIndexRoute(registry: AppRegistry) {
+  return createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/',
+    beforeLoad: () => {
+      for (const hook of registry.initialRouteRedirects) {
+        const target = hook();
+        if (target) {
+          redirect({ href: target, replace: true, throw: true });
+        }
+      }
+      redirect({ to: '/today', replace: true, throw: true });
+    },
+  });
+}
 
-export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree, defaultPreload: 'intent', ...(history ? { history } : {}) });
+export const todayRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/today',
+  component: TodayRouteComponent,
+});
+
+export const moreRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/more',
+  component: lazyRouteComponent(() => import('./MoreHub'), 'MoreHub'),
+});
+
+export const settingsIndexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: SettingsIndexRouteComponent,
+});
+
+export const settingsSectionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings/$section',
+  component: SettingsSectionRouteComponent,
+});
+
+function buildRouteTree(registry: AppRegistry) {
+  const featureRoutes: AnyRoute[] = [];
+  for (const factory of registry.routeFactories) {
+    featureRoutes.push(...factory(rootRoute));
+  }
+  return rootRoute.addChildren([
+    createIndexRoute(registry),
+    todayRoute,
+    moreRoute,
+    settingsIndexRoute,
+    settingsSectionRoute,
+    ...featureRoutes,
+  ]);
+}
+
+const routeTree = buildRouteTree(appRegistry);
+
+export function createAppRouter(history?: RouterHistory, registry: AppRegistry = appRegistry) {
+  const tree = registry === appRegistry ? routeTree : buildRouteTree(registry);
+  return createRouter({
+    routeTree: tree,
+    defaultPreload: 'intent',
+    ...(history ? { history } : {}),
+  });
 }
 
 export const router = createAppRouter();
 
-/** A router on in-memory history, for component tests. */
-export function createTestRouter(initialPath = '/') {
-  return createAppRouter(createMemoryHistory({ initialEntries: [initialPath] }));
+/** A router on in-memory history, for component tests (optionally with an isolated registry). */
+export function createTestRouter(initialPath = '/', registry: AppRegistry = appRegistry) {
+  return createAppRouter(createMemoryHistory({ initialEntries: [initialPath] }), registry);
 }
 
 declare module '@tanstack/react-router' {

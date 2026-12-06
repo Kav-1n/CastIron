@@ -1,0 +1,111 @@
+import type { ComponentType } from 'react';
+import type { AnyRoute } from '@tanstack/react-router';
+
+/**
+ * Fixed Settings section slugs in canonical order (D1 `screens/account-settings-data.md`).
+ * Each slug has a single owning feature task:
+ * - `general`, `privacy`, `storage`: B8
+ * - `diary`: B5a
+ * - `training`, `equipment`: B6a
+ * - `wellbeing`: B7a
+ */
+export const SETTINGS_SECTION_IDS = [
+  'general',
+  'diary',
+  'training',
+  'equipment',
+  'wellbeing',
+  'privacy',
+  'storage',
+] as const;
+
+export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
+
+export interface ActionContext {
+  readonly navigate: (to: string) => void | Promise<void>;
+}
+
+export interface TodayCardContribution {
+  readonly id: string;
+  readonly title: string;
+  readonly order: number;
+  readonly Component: ComponentType;
+}
+
+export interface QuickActionIconProps {
+  readonly className?: string;
+  readonly 'aria-hidden'?: boolean | 'true' | 'false';
+}
+
+export interface QuickActionContribution {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: ComponentType<QuickActionIconProps>;
+  readonly order?: number;
+  readonly to?: string;
+  readonly run?: (ctx: ActionContext) => void | Promise<void>;
+  /** Optional single-key global shortcut (e.g. `'q'`, `'w'`). Counts as a global command. */
+  readonly shortcut?: string;
+  readonly variant?: 'primary' | 'secondary';
+}
+
+export interface SettingsSectionContribution {
+  readonly id: SettingsSectionId;
+  readonly title: string;
+  readonly description?: string;
+  readonly order: number;
+  readonly Component: ComponentType;
+}
+
+export interface ShellSlotContribution {
+  readonly id: string;
+  readonly area: 'floating' | 'banner';
+  readonly order?: number;
+  readonly Component: ComponentType;
+}
+
+export type CommandScope = 'global' | `/${string}`;
+
+export interface CommandContribution {
+  readonly id: string;
+  readonly keys: string;
+  readonly label: string;
+  readonly scope: CommandScope;
+  readonly run: (ctx: ActionContext) => void | Promise<void>;
+}
+
+export type MoreLinkGroup = 'tracking' | 'account' | 'app';
+
+/**
+ * Optional More-hub entry or dynamic subtitle override contributed by a feature.
+ * Proposed additive extension to ARCHITECTURE §3.4 so `/more` stays decoupled from feature tables.
+ */
+export interface MoreLinkContribution {
+  readonly id: string;
+  readonly group: MoreLinkGroup;
+  readonly title: string;
+  readonly to: string;
+  readonly order: number;
+  readonly useSubtitle?: () => string | null;
+}
+
+/**
+ * Optional hook for determining the landing redirect from `/` (e.g. B7 returns `'/welcome'`
+ * for a first-run user before onboarding completes, or `null` to fall through to `'/today'`).
+ */
+export type InitialRouteRedirect = () => string | null;
+
+/**
+ * Declarative extension point exported as `contributions` from every `features/<area>/index.ts`.
+ * Features import only types from this file (`import type { FeatureContributions } from '@/app/contributions'`).
+ */
+export interface FeatureContributions {
+  readonly routes?: (parent: AnyRoute) => readonly AnyRoute[];
+  readonly todayCards?: readonly TodayCardContribution[];
+  readonly quickActions?: readonly QuickActionContribution[];
+  readonly settingsSections?: readonly SettingsSectionContribution[];
+  readonly shellSlots?: readonly ShellSlotContribution[];
+  readonly commands?: readonly CommandContribution[];
+  readonly moreLinks?: readonly MoreLinkContribution[];
+  readonly initialRouteRedirect?: InitialRouteRedirect;
+}
