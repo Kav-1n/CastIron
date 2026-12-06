@@ -1,10 +1,10 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 15:55 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 16:35 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
-**Phase 3: core data layer (B4a) in review fixes; B2b (exercise `needs`) building; spec rounds for U1f, B3b, Ask
-your AI and the four S1 review specs. Feature wave F1 starts once B4a and U1f merge.**
+**Phase 3: core data layer (B4a) in review fixes; B2b (exercise `needs`) and U1f (shell follow-ups) building;
+the B3b spec is being written. Feature wave F1 starts once B4a and U1f merge.**
 - Research (R1–R7), PRD, ARCHITECTURE v1 and ADRs 0001–0007 are done. The ARCH/ADR text amendments (A1x) are still
   to do.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
@@ -16,9 +16,12 @@ your AI and the four S1 review specs. Feature wave F1 starts once B4a and U1f me
 - Model policy (user, 13:32): no ChatGPT (Codex) or GitHub Copilot plans. Workers run on the Antigravity account
   (Gemini and Claude); Claude Code on Claude Pro is the only fallback. Reviewers come from the other model family.
 - Running (Orca): **B4a fix 1** (`ctx_ca0f7345c7ec`, claude-opus; worktree `b4a-data-layer`; review FIX NEEDED
-  `b75dba0`), **B2b** (`ctx_71a7f95a1013`, gemini-carbon; worktree `b2b-apparatus`).
-- Running (local, in this worktree, no commits): U1f and B3b spec writer (U1f and its review spec written, B3b
-  next); review-spec writer (`reviews/B8-review.md` written, coordinator review pending).
+  `b75dba0`), **B2b** (`ctx_71a7f95a1013`, gemini-carbon; worktree `b2b-apparatus`), **U1f**
+  (`ctx_2e1ad570d32f`, gemini-neon; worktree `u1f-shell-followups`, E2E_PORT 4920).
+- Running (local, in this worktree, no commits): the B3b spec writer (`715e8c2c`), rewriting B3b and its review
+  spec after the Orca restart lost its draft.
+- Orca restarted at 16:03 and 16:22: the three Orca workers resumed on their own; the idle B4a reviewer exited and
+  was released; the hourly-update cron was recreated.
 - Specs ready: A1x, B2b, B4b, B5a, B6a, B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1.
   Ask your AI (ADR-0008, PRD FD-11, B5c and its review spec) is committed.
 
@@ -55,13 +58,13 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
-2. **B4a fix 1** (`ctx_ca0f7345c7ec`) → check commits, notes and CI → re-review 1 of the fix delta by
-   `ctx_5f6cdfefe06f` (base `b75dba0`) → merge `--no-ff` with CI green → lint + typecheck → release → **B4b**
-   (claude-opus, reviewer gemini-4-carbon-high).
+2. **B4a fix 1** (`ctx_ca0f7345c7ec`) → check commits, notes and CI → re-review 1 of the fix delta by a new
+   gemini-4-carbon-high dispatch (base `b75dba0`, port 4950) → merge `--no-ff` with CI green → lint + typecheck →
+   release → **B4b** (claude-opus, reviewer gemini-4-carbon-high).
 3. **B2b** → review (claude-opus, `reviews/B2b-review.md`, base `729f6b2`) → fixes → merge → release.
-4. **S1 follow-up 8:** the content.md §4.2, §3.2 and §4.3 strings listed in `docs/notes/S1.md` (lines 174–178).
-5. **Local writers:** review and commit U1f + B3b (then dispatch U1f, gemini-4-neon-high / claude-sonnet; it must
-   merge before B6a, B7a1, B7a2, B7c and B5c; B3b any time) and the B8 review spec.
+4. **U1f** (`ctx_2e1ad570d32f`) → review (claude-sonnet, `reviews/U1f-review.md`) → fixes → merge → release.
+5. **B3b spec** (local writer `715e8c2c`) → coordinator review → commit → dispatch (gemini-4-neon-high, reviewer
+   claude-sonnet-5-5-high).
 6. **A1x** (gemini-4-carbon-high, verified by Claude) after B4a merges and the Ask-your-AI docs are committed.
 7. Feature waves: F1 (B5a, B6a, B7a1, B7a2) after B4a and U1f; then B8, B7c, B5c (after B5a and U1f; check
    B5a's seams first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b), B7b. Then Q1–Q4, optional B9, then L1.

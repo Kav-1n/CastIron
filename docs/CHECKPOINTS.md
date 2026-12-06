@@ -474,3 +474,19 @@ Newest last. One entry per milestone: what changed, where, and verification.
   pending edits to B7a1, B7a2, B8 (Clear caches leaves `workbox-expiration`; the storage key list), Q2, A1x and
   KNOWN_ISSUES (K5 device checks for Ask your AI).
 - Still local until reviewed: U1f and `reviews/U1f-review.md`, `reviews/B8-review.md`; B3b is being written.
+
+## 2026-12-06 16:35 EST — Orca restart recovered; U1f dispatched; S1 follow-up 8 applied
+
+- Orca was force-stopped at 16:03 and its server restarted at 16:22. The three Orca workers (B4a fix 1, B2b, U1f)
+  resumed on their own. The idle B4a reviewer `ctx_5f6cdfefe06f` exited and was released, so re-review 1 will be a
+  new dispatch. The hourly-update cron was recreated. The local B3b spec writer lost its unsaved draft and is
+  rewriting B3b and its review spec in small parts.
+- U1f dispatched at 15:57: `ctx_2e1ad570d32f`, gemini-4-neon high, child worktree `u1f-shell-followups`, E2E_PORT
+  4920.
+- S1 follow-up 8 committed (`79c2349`): content.md §3.2 copy for B7a1 and B7c and a new install block (ON-4: the
+  welcome tip, the desktop "Install Castiron" button, the Today card with "How to install" and "Not now" for 30
+  days, the two Safari steps, Settings "Installed"); §4.2 B8 account errors (the login line is "Username or
+  passphrase wasn't recognised.", plus a 1-minute lockout form); §4.3 the export notice. B8 now uses core's
+  `invalid_characters` reason; onboarding.md and today.md match the new copy; `reviews/B8-review.md` accepted.
+- KNOWN_ISSUES K5 gains the install steps for the real-iPhone check (the ⋯ menu and iOS 26's "Open as Web App"
+  switch).
