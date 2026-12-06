@@ -48,8 +48,10 @@ All paths under `apps/web/src/` unless stated.
 3. **Entry editing (NU-2).** Change the amount or serving, move to another section or day, delete with Undo, and show
    the `checkLabel` and `estimated` flags as badges with plain explanations.
 4. **Copy (NU-3).** Copy yesterday, another day, or one section to the selected day as one `putMany` with one Undo.
-5. **Quick add (NU-4).** Energy plus optional protein, carbs, fat and a label, from the diary, `tab=quick`, the
-   Today quick action and the `q` command.
+5. **Quick add (NU-4).** Energy and/or protein, carbs and fat, plus an optional label, from the diary, `tab=quick`,
+   the Today quick action and the `q` command. At least one value is required. Blank energy is derived as
+   4P + 4C + 9F, stored, and marked as derived; in numbers-light mode the energy field is not shown at all, so the
+   user enters macros only (D1 `content.md` Numbers-light rule).
 6. **Water (NU-5).**
    - One-tap presets from `settings.diary.waterPresets`, plus a custom amount. Every add can be undone.
    - Progress against `targets.waterMl` when it is set.
