@@ -293,3 +293,26 @@ Newest last. One entry per milestone: what changed, where, and verification.
   (`aae4ea9`: 1,549 unit + 87 E2E tests, initial JS 123.74 KB gzip) with `ctx_fdd5f390745b`.
 - Flake found: B1c's FD-8 "under 50 ms" wall-clock check failed once under heavy load (B1 follow-up 2 report). The
   coordinator makes it load-tolerant (minimum of 5 timings) after the B1c merge, as was done for TR-6.
+
+## 2026-12-06 10:40 EST — FD-8 fixed; B1c and U1 re-reviews ask for small fixes; `/` cache rule; A1x additions
+
+- Integration commits:
+  - `5883ac7` (coordinator, tests only): FD-8 takes the fastest of 5 timed runs per input after one untimed parse,
+    checks every run is deterministic, keeps the 50 ms bound and has an explicit 30 s timeout. It uses `Date.now()`
+    because core's tsconfig (`lib: ["es2024"]`, `types: []`) has no `performance`.
+  - `50cbee1` (coordinator): `apps/web/public/_headers` gives `/` the shell's `Cache-Control: no-cache`, so the Worker's
+    asset layer and the Node entry agree (B3 re-review 3 follow-up). New shared routing case "the root /" with an
+    `assetLayer` flag (the asset layer answers it with the `_headers` set); `static.test.ts` checks `/` against
+    `cacheControlFor`. Server tests pass 73/73; without the `_headers` rule both new checks fail.
+  - `5fdbf01`: A1x spec gains B3 fix round 3 (static routing parity, push guard 401 before 409, K12), B2 fix round 2
+    (bounds, validate before dedupe, staging, `restrictedCirculationClass`, `data:check-dist`) and the `/` rule.
+- B1c re-review 2 (`6a62fc8`, claude-opus): FIX NEEDED with 2 minor test gaps and every code check passing. Fix round 3
+  (`ctx_0b2decc05c2f`, gemini-4-carbon high, tests and docs only): the review's fractional-cap vector (91 kg, cap
+  2,126.25 → targets 2,122 kcal, P 319, F 94, C 0) and 40 golden vectors generated from `aa63a1b` in place of the
+  property that compared new code with new code.
+- U1 re-review 1 (`3ce7f88`, claude-sonnet): FIX NEEDED, 0 blocker, 0 major, 2 minor, 3 nit. Fix round 2
+  (`ctx_41e1b2b1bf87`, follow-up of the author): `main` keeps focus after a navigating palette command, `test.slow()`
+  on the axe tests with three e2e runs in a row, the DST test pins its time zone with a precondition, a comment and a
+  README rule for `MORE_STATIC_PATHS` (no logic change), and the `best-practice` axe tag if it is clean.
+- S1 spec review (`ctx_dd6bcc0e6ceb`) stopped on a network error before reporting; a continue handoff was sent.
+- Local subagents write the review specs for B5b-1, B5b-2, B6b-1, B6b-2, B7b and B4b, and the Q1–Q4 and L1 task specs.
