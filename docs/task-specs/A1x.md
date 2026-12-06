@@ -220,6 +220,10 @@ rather than renumbering, because other docs cite them.
    - item 11 (lines 87–91): Node backups are automated by B3b (coordinator decision, 2026-12-06): a nightly
      `VACUUM INTO` copy in `BACKUP_DIR` (default: a `backups` folder next to the database file), keeping
      `BACKUP_KEEP` copies (default 7; `0` turns backups off), run off the main thread. Litestream stays optional.
+     Copies are named `castiron-YYYYMMDD.sqlite` by UTC date (line 89 says `backup-YYYYMMDD.sqlite`). Line 91,
+     "Backups contain only ciphertext", is wrong: a copy also holds plaintext usernames and device names
+     (`apps/server/migrations/0001_init.sql` lines 8 and 39), auth hashes and wrapped keys, so the operator must
+     keep the folder private (`docs/task-specs/B3b.md` decisions 5 and 11, and `docs/notes/B3b.md` once B3b merges).
 
 ### D. Data pipeline and delivery (§11–§16, §18)
 1. **§11: the B2 decisions.**
@@ -258,8 +262,10 @@ rather than renumbering, because other docs cite them.
    - Self-hosting, ARCHITECTURE.md:1179: "replicated by Litestream" → "backed up as below".
    - Backups, ARCHITECTURE.md:1180–1181 → "**Backups:** Workers: D1 Time Travel plus a documented
      `wrangler d1 export`. Node: a nightly `VACUUM INTO` copy, 7 kept by default (B3b; `BACKUP_DIR`, `BACKUP_KEEP`),
-     or Litestream if the operator prefers. Backups hold only ciphertext; each user also has their own JSON export."
-     (Coordinator decision, 2026-12-06; the ADR-0004 side is item C.6.)
+     or Litestream if the operator prefers. Records stay ciphertext, but a backup also holds plaintext usernames,
+     device names, auth hashes and wrapped keys, so keep backup files private. Each user also has their own JSON
+     export." (Coordinator decision, 2026-12-06; the ADR-0004 side is item C.6; the privacy wording is B3b
+     decision 11.)
 4. **§5.5 export.** The zip uses `fflate`, or a STORE zip for photos (B8).
 5. **§13 CSP as built** (`apps/web/public/_headers`: `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'`, no
    `unsafe-inline` or `unsafe-eval`).
