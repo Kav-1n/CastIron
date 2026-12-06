@@ -32,21 +32,21 @@ Orca Run: `run_2b3b26c74f4e` (every dispatch passes `--run run_2b3b26c74f4e`). I
 |---|---|---|---|---|
 | P1 | PRD: MVP scope, differentiators, user stories | docs/PRD.md | coordinator | done (`4bb8e3d`) |
 | A1 | Architecture + ADRs 0001–0007 | docs/ARCHITECTURE.md, docs/adr/* | coordinator | done (`71067a4`, `0778d72`); fixes from A1v pending |
-| A1v | Independent architecture review | docs/notes/A1v.md | gemini-4-carbon-high / codex high (current worktree, no commits) | todo (spec ready) |
-| D1 | Design system, IA, screen specs (not Cloudflare D1) | docs/design/* | gemini-4-neon-high / claude-sonnet-5-5-high | todo (spec ready) |
+| A1v | Independent architecture review | docs/notes/A1v.md | gemini-4-carbon-high / codex high (current worktree, no commits) | running (`ctx_d5a8fe23fa68`, gemini-4-carbon high, current worktree, 05:15) |
+| D1 | Design system, IA, screen specs (not Cloudflare D1) | docs/design/* | gemini-4-neon-high / claude-sonnet-5-5-high | running (`ctx_4d479f251643`, gemini-4-neon high, worktree `d1-design`, 05:14) |
 
 ## Phase 3 — Build
 | ID | Task | Depends on | Owner / model | Status |
 |---|---|---|---|---|
 | B0 | Monorepo scaffold, CI, headers, DB adapters | — | antigravity · claude-sonnet-5-5-high · `ctx_f9fa72dec6c9` | done (merged `423042f`) |
 | C0 | Shared schema contracts `core/schema/common.ts` (ARCH §4.8) | B0 | coordinator | done (`7797754`) |
-| B1 | Core schemas + sync primitives (ARCH §4) | C0 | claude-opus-5-5-high / codex high | todo (spec ready) |
-| B1b | Core domain math: nutrition, training, body, quick add | C0 | codex high / claude-opus-5-5-high | todo (spec ready) |
-| B2 | Data pipeline (ARCH §11) | C0 | gemini-4-carbon-high / gemini-4-neon-high | todo (spec ready) |
-| B3 | Server: auth, account, sync (ARCH §8–9) | B0 | claude-opus-5-5-high / codex high | todo (spec ready) |
-| U1 | Shell, design-system components, registry, Today, More, bundle check | D1 | gemini-4-neon-high / claude-sonnet-5-5-high | todo |
-| B4a | Web data layer, catalog loader, service worker (ARCH §5, §6, §12) | B1, B2 | claude-opus-5-5-high / gemini-4-carbon-high | todo |
-| B4b | Sync engine, crypto worker, account logic (ARCH §7, §10) | B4a, B3 | claude-opus-5-5-high / codex high | todo |
+| B1 | Core schemas + sync primitives (ARCH §4) | C0 | claude-opus-5-5-high / codex high | running (`ctx_640110280a94`, claude-opus-5-5 high, worktree `b1-core-schemas`, 05:14) |
+| B1b | Core domain math: nutrition, training, body, quick add | C0 | codex high / claude-opus-5-5-high | running (`ctx_d72d6c160125`, codex gpt-6.2-sol high, worktree `b1b-domain-math`, 05:15) |
+| B2 | Data pipeline (ARCH §11) | C0 | gemini-4-carbon-high / gemini-4-neon-high | running (`ctx_7e9fa91760c1`, gemini-4-carbon high, worktree `b2-data-pipeline`, 05:14) |
+| B3 | Server: auth, account, sync (ARCH §8–9) | B0 | claude-opus-5-5-high / codex high | running (`ctx_d43d2de4083f`, claude-opus-5-5 high, worktree `b3-server`, 05:14) |
+| U1 | Shell, design-system components, registry, Today, More, bundle check | D1 | gemini-4-neon-high / claude-sonnet-5-5-high | todo (spec ready; dispatch after D1 merges) |
+| B4a | Web data layer, catalog loader, service worker (ARCH §5, §6, §12) | B1, B2 | claude-opus-5-5-high / gemini-4-carbon-high | todo (spec ready; dispatch after B1 + B2 merge) |
+| B4b | Sync engine, crypto worker, account logic (ARCH §7, §10) | B4a, B3 | claude-opus-5-5-high / codex high | todo (spec ready; dispatch after B4a + B3 merge) |
 | B5 | Nutrition: diary, search worker, scanner, foods, recipes, meals | U1, B4a, B1b, B2 | claude-sonnet-5-5-high / gemini-4-neon-high | todo |
 | B6 | Training: logger, routines, programs, exercises, rest timer | U1, B4a, B1b | gemini-4-neon-high / claude-sonnet-5-5-high | todo |
 | B7 | Onboarding, targets, check-ins, body, progress, wellbeing | U1, B4a, B1b | claude-sonnet-5-5-high / gemini-4-neon-high | todo |

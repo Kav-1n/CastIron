@@ -39,14 +39,17 @@ npx playwright install chromium webkit
 
 ### Ports
 
-| Port | What                                                                     |
-| ---- | ------------------------------------------------------------------------ |
-| 5173 | Vite dev server (the app). Proxies `/api` to 8787                        |
-| 8787 | API: `npm run dev:server` (Node + `node:sqlite`) or `npm run dev:worker` |
-| 4310 | E2E only: production build served by the Node entry                      |
+| Port      | What                                                                     |
+| --------- | ------------------------------------------------------------------------ |
+| 5173      | Vite dev server (the app). Proxies `/api` to 8787                        |
+| 8787      | API: `npm run dev:server` (Node + `node:sqlite`) or `npm run dev:worker` |
+| 4310–4809 | E2E only: production build served by the Node entry (see below)          |
 
 `dev:server` and `dev:worker` both use 8787, so run one or the other. `dev:worker` (`wrangler dev --local`)
 needs no Cloudflare login but serves the built PWA, so run `npm run build` first.
+
+E2E picks a port from 4310–4809 derived from the checkout's path, so parallel worktrees don't collide. To choose
+the port yourself, set it first: `$env:E2E_PORT = 4999; npm run e2e`.
 
 ### Useful scripts
 
