@@ -19,14 +19,14 @@ Orca Run: `run_2b3b26c74f4e` (all dispatches pass `--run run_2b3b26c74f4e`). Ins
 | R4 | Platform & delivery (iOS PWA limits, desktop, testing) | docs/research/platform.md | antigravity · gemini-4-carbon-high · `ctx_ba7bc4239591` | done — reviewed (PWA-first validated; iOS 27.2 current; Wake Lock fixed 18.4) |
 | R6 | Sync, hosting, auth & privacy | docs/research/sync-backend.md | antigravity · claude-opus-5-5-high · `ctx_6c6561070cc4` | done — reviewed (note: custom domain likely NOT required — verify workers.dev on PSL in A1) |
 | R3 | Competitors & opportunity map | docs/research/competitors.md | antigravity · gemini-4-neon-high · `ctx_aa3295515fc4` | done — reviewed (14-item opportunity map; AI-photo error 31–36%) |
-| R5 | Domain science (nutrition & training algorithms) | docs/research/science.md | antigravity · claude-opus-5-5-high · `ctx_d55bfe37f1b8` | running (03:06) |
+| R5 | Domain science (nutrition & training algorithms) | docs/research/science.md | antigravity · claude-opus-5-5-high · `ctx_d55bfe37f1b8` | done — reviewed (formulas + script-checked test vectors; thresholds/constants are labelled heuristics) |
 | R7 | Open data sources & client libraries | docs/research/data-and-libs.md | antigravity · gemini-4-neon-high · `ctx_d55e78fcf3f4` | done — reviewed (USDA CC0 bundle, OFF live, free-exercise-db, zxing-wasm, npm versions verified) |
 
 ## Phase 2 — Product, architecture, design
 | ID | Task | Deliverable | Owner / model | Status |
 |---|---|---|---|---|
 | P1 | PRD: MVP scope, differentiators, user stories | docs/PRD.md | coordinator | todo |
-| A1 | Architecture + ADRs | docs/ARCHITECTURE.md, docs/adr/* | coordinator (+ verifier) | todo |
+| A1 | Architecture + ADRs | docs/ARCHITECTURE.md, docs/adr/* | coordinator (+ verifier) | running (ADR-0003 written) |
 | D1 | Design system, IA, key screen specs | docs/design/* | gemini-4-neon-high | todo |
 
 ## Phase 3 — Build (to be refined after Phase 2)

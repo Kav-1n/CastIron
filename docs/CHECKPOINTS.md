@@ -24,3 +24,15 @@ Newest last. One entry per milestone: what changed, where, and verification.
   Argon2id, recovery kit, E2E (AES-256-GCM DEK) on by default.
 - R3 dispatched 03:05 (`ctx_aa3295515fc4`), R5 dispatched 03:06 (`ctx_d55bfe37f1b8`). Running: R3, R4, R5, R7.
 - Quotas 03:06: Antigravity buckets 0% used; Claude Code session 7% (resets 08:00), weekly 28%; Codex session 68%.
+
+## 2026-12-06 03:20 EST — Phase 1 research complete
+- R3 competitors, R4 platform, R7 data/libs committed in 7a03b7d; R5 science (docs/research/science.md + notes/R5.md)
+  reviewed and committed now. All seven research docs are done.
+- Coordinator verified `workers.dev` is on the Public Suffix List, so `__Host-` cookies work there and a custom
+  domain is **not** required (R6 overstated this).
+- Product decisions taken on R5 open questions: heuristic thresholds approved for v1 (labelled estimates, K7); no age
+  normalization in v1; users 13+, no deficit targets under 18; "neither" sex averages constants; static-mode default
+  "PAL includes exercise" (no eat-back); no telemetry; freshness model ships labelled as an estimate.
+- Working product name: **Castiron** ("Plates" rejected: an existing iOS app "PLATES – Gym & Calorie Tracker"
+  does the same thing; "Kettle" is also taken).
+- ADR-0003 written; ADRs 0001/0002/0004/0005/0006 in progress.
