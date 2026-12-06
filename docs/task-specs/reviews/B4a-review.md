@@ -101,7 +101,13 @@ defect here spreads everywhere: review it as the foundation it is.
 15. **CSP guard (D11).** `e2e/db-csp.spec.ts` uses `e2e/support/test.ts` on the production build: `/today` boots,
     parses settings with Zod and validates a catalog bundle with no `securitypolicyviolation`. Remove the `jitless`
     line from `core/schema/zod.ts` locally and confirm the test fails, then restore it.
-15. Where you claim a bug, prove it: a failing input, a quoted line, or a short script you ran (put its essential
+16. **S1 helpers (D4, D6, D7, D11).** Photo and diagnostics helpers behave as specified (filters, newest-first
+    order, delete then `restorePhoto` round-trips exactly, `photoCount`). Diff the outbox and `meta.clock` around
+    every local-only write: both must be unchanged. Force a `QuotaExceededError` and confirm the typed error with
+    nothing written. `getBootSnapshot()` is synchronous, filled before the first render, ignores the `settings` row,
+    counts a tombstone and costs one `limit(1)` read per store. `reloadCatalog()` returns each of its three results;
+    `retryForeign()` resolves `false` with no registered callback.
+17. Where you claim a bug, prove it: a failing input, a quoted line, or a short script you ran (put its essential
     lines in the review).
 
 ## Output: `docs/notes/B4a-review.md`
