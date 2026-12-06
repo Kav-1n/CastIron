@@ -13,8 +13,8 @@
  * the request schemas: a schema failure is a `400`, and the client reacts differently to the two (§7.4). The
  * server checks them with {@link pushLimitError} after the schema passes.
  */
-import { z } from 'zod';
 import { Uuid } from '../schema/common.ts';
+import { z } from '../schema/zod.ts';
 
 // ----------------------------------------------------------------------------------------------------------
 // Versions, headers and limits
