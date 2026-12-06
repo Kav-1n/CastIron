@@ -539,6 +539,17 @@ export default defineConfig(
       }),
     },
   },
+  {
+    // The sideEffects test reads core's own package.json: it may climb one folder above src, nothing else changes.
+    files: [`${CORE_SRC}/schema/side-effects.test.ts`],
+    rules: {
+      'no-restricted-imports': coreImportRules({
+        module: 'testing',
+        allowedBare: ['vitest'],
+        allowedModules: [],
+        depth: 1,
+      }),
+    },
   },
 
   // Server and tooling run on Node.
