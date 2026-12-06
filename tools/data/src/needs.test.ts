@@ -758,3 +758,105 @@ describe('[PG-8] Instruction keyword audit and NOT_A_RACK phrase deletion', () =
     }
   });
 });
+
+describe('[PG-8] Equipment fixes (Deliverable 5)', () => {
+  it('[PG-8] applies equipment overrides to assisted machines, band pull-ups/curls, and parallel-bar raises', async () => {
+    const [overridesCsv, additionsCsv, needsCsv] = await Promise.all([
+      readFile(path.join(CURATION_DIR, 'exercises.csv'), 'utf8'),
+      readFile(path.join(CURATION_DIR, 'additions.csv'), 'utf8'),
+      readFile(path.join(CURATION_DIR, 'needs.csv'), 'utf8'),
+    ]);
+
+    const sampleUpstream = [
+      {
+        id: 'Band_Assisted_Pull-Up',
+        name: 'Band Assisted Pull-Up',
+        force: 'pull',
+        level: 'beginner',
+        mechanic: 'compound',
+        equipment: 'other',
+        primaryMuscles: ['lats'],
+        secondaryMuscles: ['biceps'],
+        instructions: ['Choke a band around the pull-up bar and pull your chin over the bar.'],
+        category: 'strength',
+      },
+      {
+        id: 'Seated_Band_Hamstring_Curl',
+        name: 'Seated Band Hamstring Curl',
+        force: 'pull',
+        level: 'beginner',
+        mechanic: 'isolation',
+        equipment: 'other',
+        primaryMuscles: ['hamstrings'],
+        secondaryMuscles: [],
+        instructions: ['Seat yourself on the bench and flex your knees against the band.'],
+        category: 'strength',
+      },
+      {
+        id: 'Knee_Hip_Raise_On_Parallel_Bars',
+        name: 'Knee/Hip Raise On Parallel Bars',
+        force: 'pull',
+        level: 'beginner',
+        mechanic: 'isolation',
+        equipment: 'other',
+        primaryMuscles: ['abdominals'],
+        secondaryMuscles: [],
+        instructions: ['Position your body on the vertical leg raise bench and lift your legs.'],
+        category: 'strength',
+      },
+    ];
+
+    const sampleIds = new Set(sampleUpstream.map((u) => u.id));
+    const filteredOverrides = overridesCsv
+      .split(/\r?\n/)
+      .filter((line, idx) => idx === 0 || sampleIds.has(line.split(',')[0]?.trim() ?? ''))
+      .join('\n');
+    const filteredNeeds = needsCsv
+      .split(/\r?\n/)
+      .filter((line, idx) => {
+        if (idx === 0) return true;
+        const id = line.split(',')[0]?.trim() ?? '';
+        return sampleIds.has(id) || id.startsWith('cs-');
+      })
+      .join('\n');
+
+    const built = await transformExercisesCatalog(
+      sampleUpstream,
+      filteredOverrides,
+      additionsCsv,
+      filteredNeeds,
+    );
+    const byId = new Map(built.exercises.map((e) => [e.id, e]));
+
+    expect(byId.get('fx:cs-assisted-pull-up-machine')).toMatchObject({
+      equipment: 'machine',
+      loadType: 'bodyweight',
+      trackingMode: 'weightReps',
+      needs: [],
+    });
+    expect(byId.get('fx:cs-assisted-dip-machine')).toMatchObject({
+      equipment: 'machine',
+      loadType: 'bodyweight',
+      trackingMode: 'weightReps',
+      needs: [],
+    });
+    expect(byId.get('fx:Band_Assisted_Pull-Up')).toMatchObject({
+      equipment: 'band',
+      loadType: 'none',
+      trackingMode: 'reps',
+      needs: ['pullUpBar'],
+    });
+    expect(byId.get('fx:Seated_Band_Hamstring_Curl')).toMatchObject({
+      equipment: 'band',
+      loadType: 'none',
+      trackingMode: 'reps',
+      needs: ['bench'],
+    });
+    expect(byId.get('fx:Knee_Hip_Raise_On_Parallel_Bars')).toMatchObject({
+      equipment: 'bodyweight',
+      loadType: 'none',
+      trackingMode: 'reps',
+      needs: ['dipBars'],
+    });
+  });
+});
