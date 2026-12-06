@@ -129,7 +129,7 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **Variants:** `neutral`, `success`, `undo` (default auto-dismiss **≥ 8 seconds** with a hard floor of **5 seconds** per PRD NU-2; timer pauses on pointer hover AND while focus is inside the toast; a device-local setting **"Keep undo messages until I dismiss them"** stored in `localStorage['castiron.toast.persist']` via `apps/web/src/lib/storage.ts` — hook in U1, toggle rendered in Settings → General by B8 — disables auto-dismiss entirely for touch and screen-reader users per WCAG 2.2.1), `update` (`"Update ready"` + `Restart`, persistent until acted on or dismissed, suppressed during active workout).
 - **States:** `default`, `hover` (pauses auto-dismiss), `focus` (pauses auto-dismiss while focus is inside the toast), `pressed`, `loading` (n/a), `error` (assertive toast for failed write).
 - **React Aria primitive:** Custom lightweight queue backed by `aria-live="polite"` (or `assertive` for errors) + React Aria `Button` for Undo/Close (avoids extra bundle weight; keeps initial JS ≤ 200 KB).
-- **Keyboard & SR:** Never steals focus on appear; desktop `Cmd/Ctrl + Z` invokes the visible Undo toast action when not editing text; `Escape` dismisses.
+- **Keyboard & SR:** Never steals focus on appear. On desktop, `Cmd/Ctrl + Z` invokes the visible Undo toast action **except** when focus is inside a **text-entry control** (a `<textarea>`, a `[contenteditable]` element, or an `<input>` that accepts typed text: `text`, `search`, `email`, `url`, `tel`, `password`, `number`, or any `<input>` with `inputMode="decimal"` or `"numeric"`), where native text undo runs instead; anywhere else — including a checkbox/switch such as `SetCompleteSwitch` — `Cmd/Ctrl + Z` runs the visible Undo. `Escape` dismisses the toast.
 - **Touch target:** Action and dismiss buttons `44×44 px`.
 
 ### 3.5 `Banner`
@@ -156,7 +156,7 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
   - `updateRequired`: `ArrowUpCircle` icon, `--status-warning-text`
 - **States:** `default`, `hover`, `pressed`, `focus`, `disabled` (n/a), `loading` (`syncing`), `error` (`needsAttention`).
 - **React Aria primitive:** `Button` + `Popover` (shows last sync time, pending outbox count, `"Sync now"` button, and link to `/account` or `/diagnostics`).
-- **Keyboard & SR:** `aria-live="polite"` region announces transitions (`"Sync up to date"`, `"Offline, 2 changes saved locally"`); errors announce politely unless user-triggered.
+- **Keyboard & SR:** `aria-live="polite"` region announces transitions using the exact short label and expanded detail from [`content.md`](./content.md) §4.1 (for example, `"Synced — All changes encrypted and backed up."` or `"Offline · 2 saved — Changes are saved on this device and will sync when you're back online."`); errors announce politely unless user-triggered.
 - **Touch target:** `min-h-[44px] min-w-[44px]`.
 
 ### 4.2 `DateStrip` & `DayPicker` (NU-1)
@@ -168,9 +168,10 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 
 ### 4.3 `MacroSummary` (TD-1, NU-1, WB-1, WB-2)
 - **Anatomy:**
+  - **Hard non-colour label rule:** Every macro bar, energy ring segment, and totals line **always** displays its explicit text label (`Protein` / `P`, `Carbs` / `C`, `Fat` / `F`, `Fiber`, or the user's energy unit `kcal` / `kJ`) alongside the colour token so colour is never the sole signal.
   - **Standard mode:**
-    - Left/Top: **Energy ring** (hand-rolled SVG, `88px` diameter, `8px` stroke, `--macro-energy` fill, switching to `--nutrition-over` neutral slate when intake > target) with center tabular figure (`640` + `"kcal left"` or `"1,560 / 2,200 kcal"` — tapping toggles Remaining ↔ Consumed per TD-1).
-    - Right/Below: 3 horizontal progress bars for **Protein** (`--macro-protein`), **Carbs** (`--macro-carbs`), and **Fat** (`--macro-fat`), each showing label + `142 / 165 g` + `23 g left` (or `+12 g above` in `--nutrition-over-text`).
+    - Left/Top: **Energy ring** (hand-rolled SVG marked `data-ui="energy-ring"` with `.ring-track` and `.ring-fill`, `88px` diameter, `8px` stroke, `--macro-energy` fill, switching to `--nutrition-over` neutral slate when intake > target) with center tabular figure (`640` + `"kcal left"` or `"1,560 / 2,200 kcal"` — tapping toggles Remaining ↔ Consumed per TD-1).
+    - Right/Below: 3 horizontal progress bars (`data-ui="progress-track"` / `data-ui="progress-fill"`) for **Protein** (`--macro-protein`), **Carbs** (`--macro-carbs`), and **Fat** (`--macro-fat`), each showing its text label + `142 / 165 g` + `23 g left` (or `+12 g above` in `--nutrition-over-text`).
   - **Numbers-light mode (WB-2):** Follows [`content.md`](./content.md) §3.3 — omits the Energy ring and all energy figures; replaces the energy hero with the **Protein** bar (`--macro-protein`), alongside Carbs/Fat/Water bars and meal count.
   - **Targets Off mode (TG-4):** Shows consumed totals cleanly with no target bars or remaining subtractions (`"1,840 kcal · 148 g P · 190 g C · 56 g F"`, or macros-only in Numbers-light).
 - **States:** `default`, `hover` (on Remaining/Consumed toggle), `pressed`, `focus`, `disabled`, `loading` (skeleton bar), `error` (n/a).
@@ -196,13 +197,16 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
   - **Col 4 (`min-w-[3.5ch]` / `minmax(3rem, 1fr)`):** Reps (or Time/Distance per `TrackingMode`, TR-7) cell.
   - **Col 5 (optional, `min-w-[2.75rem]`):** RIR or RPE cell (shown only when `settings.training.effort !== 'off'`).
   - **Col 6 (`44px`):** `SetCompleteSwitch` (native `<input type="checkbox" switch>` overlaid at `44×44 px` per §2.5).
-- **Narrow viewport & Dynamic Type reflow rule (WCAG 1.4.10):**
-  - **Below `360 px` viewport width, or when text scale exceeds `1.3` (Dynamic Type / browser zoom):** `Previous` moves onto a compact sub-line directly beneath the set number (`"Prev 80×8"`), and Weight/Reps cells size using `ch`/`rem` minimums (`min-w-[4.5ch]` / `min-w-[3.5ch]`) instead of fixed pixel widths so values never clip.
-  - **320 px arithmetic check (with RIR enabled):** `320 px` viewport − `24 px` outer padding (`12 px × 2` on `< 360 px`) − `16 px` card padding (`8 px × 2`) = **`280 px`** available row width. Primary line columns: Set badge (`44 px`) + Weight (`58 px`, `4.5ch` + padding) + Reps (`48 px`, `3.5ch` + padding) + RIR (`44 px`) + Complete switch (`44 px`) + four `4 px` gaps (`16 px`) = **`254 px` ≤ `280 px`** (26 px margin, zero horizontal scroll).
-  - **Overflow fallback (extreme Dynamic Type / 200% zoom):** If expanded `rem`/`ch` cells still exceed available row width, **RIR moves onto the sub-line next** (beside `Previous`), leaving only Set badge + Weight + Reps + `✓` on the primary line.
+- **Narrow viewport & Dynamic Type reflow rule (CSS container queries, WCAG 1.4.10):**
+  - The set list container declares `container-type: inline-size; container-name: set-list;` so breakpoints are evaluated purely in CSS using **`rem`** (moving automatically as root font size grows under browser zoom or Dynamic Type; real-iPhone Dynamic Type behaviour of `rem` container queries is marked **unverified** for K5).
+  - **Fixed vs. scaling columns:** Set badge (`44 px`) and `SetCompleteSwitch` (`44 px`) stay fixed at the 44 px minimum touch target; `Previous` (`min 4.0rem`), `Weight` (`min 3.875rem` / `4.5ch`), `Reps` (`min 3.125rem` / `3.5ch`), and `RIR` (`min 2.75rem`) scale with `rem`.
+  - **Stage 0 (default, `> 20.5rem`):** Full 6-column row (`Set · Previous · Weight · Reps · RIR · ✓`). At `390 px` viewport (`16 px × 2` outer padding + `12 px × 2` card padding → `334 px` container = `20.875rem` at 1×), all 6 columns fit (`88 + 25 + 220 = 333 px ≤ 334 px`).
+  - **Stage 1 (`@container set-list (max-width: 20.5rem)`):** Triggers below ~`384 px` at 1× OR above ~`1.02×` text scale at `390 px` (well before `Previous` would clip around `1.23×`). Moves `Previous` onto a sub-line under the set number (`Prev 80×10`). At `320 px` (`12 px × 2` outer padding + `8 px × 2` card padding → `280 px` = `17.5rem`), remaining primary line is `44 + 44 + 4×4 gaps + 9.375rem (150 px) = 254 px ≤ 280 px`.
+  - **Stage 2 (`@container set-list (max-width: 15.5rem)`):** Moves **`RIR` onto the sub-line** beside `Previous`, leaving `Set + Weight + Reps + ✓` (`100 px + 6.625rem` → `312 px ≤ 334 px` at 200% zoom on `390 px`).
+  - **Stage 3 (beyond ~2× text scale, `@container set-list (max-width: 11.5rem)`):** Switches the row to a 2-row flex-wrap layout (`Set badge · Weight · Reps` wrapping cleanly above `Previous · RIR · ✓`) so the row **never scrolls sideways** even at extreme accessibility text sizes.
 - **States:** `default` (planned/prefilled), `completed` (`--status-success-soft` row tint, solid `--status-success` ✓, forced-colors `Highlight`), `active-editing` (unified `3px` `--focus-ring` with `2px` offset on active cell), `hover`, `pressed`, `focus`, `disabled` (read-only newer schema `v`), `loading` (n/a — optimistic local write < 100 ms), `error` (inline validation tint on invalid negative/NaN).
 - **React Aria primitive:** Set badge uses `MenuTrigger` + `Menu`; Weight/Reps/RIR cells use `Button` (mobile tray trigger) or `Input` (desktop); completion uses `SetCompleteSwitch` (§2.5). Swipe-left (mobile) or row menu deletes set with UndoToast.
-- **Keyboard & SR:** Logical tab order: Set Type → Weight → Reps → [RIR/RPE] → Complete Set. `Cmd/Ctrl + Enter` inside Weight/Reps/RIR completes the focused set directly. Each cell announces context (`"Set 2 weight in kilograms, suggested 82.5"`).
+- **Keyboard & SR:** Logical tab order: Set Type → Weight → Reps → [RIR/RPE] → Complete Set. `Cmd/Ctrl + Enter` inside Weight/Reps/RIR completes the focused set directly. Pressing `Cmd/Ctrl + Z` while focused on `SetCompleteSwitch` (a checkbox, not a text-entry control) runs the visible Undo toast. Each cell announces context (`"Set 2 weight in kilograms, suggested 82.5"`).
 - **Touch target:** Row height `min-h-[48px]`; every interactive column `≥ 44 px` tall and wide.
 
 ### 4.6 `ActiveWorkoutBar` & `RestTimerBar` (TR-4, ARCH §3.4 & §3.6)
@@ -248,4 +252,37 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
   - **Top control (WCAG 2.1.4):** A React Aria `Switch` labelled **"Keyboard shortcuts"** (default on, stored device-locally in `localStorage['castiron.shortcuts.enabled']` via `apps/web/src/lib/storage.ts`, synchronized with Settings → General) with helper text: `"Turn off single-key and g-chord shortcuts. Modifier shortcuts (Cmd/Ctrl+K, Cmd/Ctrl+Enter, Cmd/Ctrl+Z) and Escape stay active."`
   - **Shortcut list:** Grouped table showing **Global** commands plus the **current route scope** (`/food` or `/train`) rendered with styled `<kbd>` badges (`--surface-sunken`, `1px solid var(--border-control)`, `--font-mono`), showing `⌘` on macOS and `Ctrl` on Windows.
 - **React Aria primitive:** `ModalOverlay`, `Modal`, `Dialog`, `Switch`.
-- **Keyboard & SR:** Opens on `?` (when single-key shortcuts are enabled and focus is outside an input), closes on `Escape` or `?` again; focus trapped inside dialog.
+- **Keyboard & SR:** Opens on `?` (when single-key shortcuts are enabled and focus is outside a text-entry control), closes on `Escape` or `?` again; focus trapped inside dialog.
+
+---
+
+## 5. Forced-colors `data-ui` contract & device-local storage keys
+
+### 5.1 `data-ui` contract (verified against `tokens.css` by `contrast.mjs`)
+Every component below must attach its `data-ui` attribute (and listed child classes) so the `@media (forced-colors: active)` rules in [`tokens.css`](./tokens.css) style borders, selected states, progress indicators, and charts reliably in Windows High Contrast:
+
+| Component | Attribute / hook | Child / state hooks | Forced-colors rule |
+|---|---|---|---|
+| `Button`, `IconButton`, `ToggleButton`, `Select` trigger, `NumberField` steppers | `data-ui="control"` | Native `button`/`input`/`select` also matched | `1px solid ButtonText` border |
+| `Card`, `TodayCard` | `data-ui="card"` | — | `1px solid CanvasText` border |
+| `Sheet` | `data-ui="sheet"` | — | `1px solid CanvasText` border |
+| `ModalDialog`, `AlertDialog`, `KeyboardShortcutsDialog` | `data-ui="dialog"` | — | `1px solid CanvasText` border |
+| `Toast`, `UndoToast` | `data-ui="toast"` | — | `1px solid CanvasText` border |
+| `Banner` | `data-ui="banner"` | — | `1px solid CanvasText` border |
+| `SegmentedControl` option | `data-ui="segmented-item"` | `aria-pressed="true"` | `Highlight` / `HighlightText` fill & text |
+| `Switch` track | `data-ui="switch"` | `data-selected` | `Highlight` / `HighlightText` when on |
+| `SetRow` | `data-ui="set-row"` | `data-completed="true\|false"` | `Highlight` / `HighlightText` when completed |
+| `MacroSummary` / `Meter` / `ProgressBar` track | `data-ui="progress-track"` | Also matches `[role="progressbar"]`, `[role="meter"]` | `1px solid ButtonText` border |
+| `MacroSummary` / `Meter` / `ProgressBar` fill | `data-ui="progress-fill"` | — | `Highlight` fill & border |
+| `MacroSummary` Energy Ring SVG | `data-ui="energy-ring"` | `.ring-track`, `.ring-fill` | `.ring-track` `stroke: ButtonText`; `.ring-fill` `stroke: Highlight` |
+| `ChartContainer` uPlot / SVG plot | `data-ui="chart-canvas"` | — | `forced-color-adjust: none` (paired with text summary + table) |
+| `MuscleMapSVG` | `data-ui="muscle-map"` | — | `forced-color-adjust: none` (paired with muscle table) |
+
+### 5.2 Device-local `localStorage` keys (via `apps/web/src/lib/storage.ts`, never synced)
+| Key | Values | Owner |
+|---|---|---|
+| `castiron.theme` | `'system' \| 'light' \| 'dark'` | U1 (`theme-init.js` + `lib/theme.ts`), B8 Settings `general` |
+| `castiron.today.cards` | `{ order: string[], hidden: string[] }` | U1 Today Customize sheet |
+| `castiron.shortcuts.enabled` | `'true' \| 'false'` (default `'true'`) | U1 `KeyboardShortcutsDialog`, B8 Settings `general` (WCAG 2.1.4) |
+| `castiron.toast.persist` | `'true' \| 'false'` (default `'false'`) | U1 Toast provider, B8 Settings `general` (WCAG 2.2.1) |
+| `castiron.lowIntake.snoozedUntil` | Local calendar date `'YYYY-MM-DD'` (14-day snooze) | B7 WB-5 low-intake check-in Dismiss action |

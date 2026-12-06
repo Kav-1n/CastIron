@@ -74,12 +74,19 @@ Values entered by the user are **stored as entered** (`Measure = { value, unit }
 - **Pregnancy / lactation mode (WB-4 — Settings & `/targets`):**
   > `"Pregnancy & lactation mode is on. Weight-loss targets are disabled, and your energy estimate includes IOM stage increments (+340 kcal for trimester 2). Follow your clinician's guidance for weight gain."`
 - **Below-floor acknowledgement (TG-5 — `/targets`):**
-  > `"This target is below the general floor of 1,200 kcal/day (or 1,500 kcal / 1,350 kcal). Very low energy targets carry health risks and should only be used under clinician supervision."`
+  > `"This target is below the general floor of {floor}/day. Very low energy targets carry health risks and should only be used under clinician supervision."`
+  > Where `{floor}` is strictly the user's own floor from `GOAL_RULE.floors` (`1,200 kcal` female, `1,350 kcal` neither, `1,500 kcal` male, converted to `kJ` when `settings.units.energy === 'kj'`; never hard-code `1,200` or list all three).
   > Checkbox: `"I understand and want to use this target"` → Button: `"Use this target"` / `"Keep safe floor"`.
 - **14-day low-intake gentle check-in (WB-5 — Today card & `/check-in`):**
-  > Title: `"Checking in on your intake"`
-  > Body: `"Your 7-day average has been below 1,200 kcal for two weeks. If you're eating less than intended or tracking feels stressful, you can pause calorie numbers in Numbers-light mode or talk with someone who can help."`
-  > Actions: `"Turn on Numbers-light mode"` · `"Support resources"` (opens curated, verified country list — ANAD US, Beat UK, Butterfly AU, NEDIC CA — verified before release per PRD K6) · `"Dismiss"`.
+  - **Standard mode:**
+    > Title: `"Checking in on your intake"`
+    > Body: `"Your 7-day average has been below {floor} for two weeks. If you're eating less than intended or tracking feels stressful, you can pause calorie numbers in Numbers-light mode or talk with someone who can help."` *(Uses the user's own `{floor}` in their energy unit from `GOAL_RULE.floors`, never a hard-coded `1,200`.)*
+    > Actions: `"Turn on Numbers-light mode"` · `"Support resources"` (opens curated, verified country list — ANAD US, Beat UK, Butterfly AU, NEDIC CA — verified before release per PRD K6) · `"Dismiss"`.
+  - **Numbers-light mode (when already on):**
+    > Title: `"Checking in on your intake"`
+    > Body: `"Your food log has been lower than our general minimum for two weeks. If you're eating less than you mean to, or tracking feels stressful, talking with someone can help."` *(No energy number and no `"Turn on Numbers-light mode"` action.)*
+    > Actions: `"Support resources"` · `"Dismiss"`.
+  - **Snooze rule (both modes):** `"Dismiss"` hides the card on this device for **14 days** by saving a local calendar date in `localStorage['castiron.lowIntake.snoozedUntil']` (`YYYY-MM-DD`); if the condition still holds after 14 days, the card reappears.
 - **Numbers-light mode description (WB-2 — `/settings/wellbeing`):**
   > `"Hide calories, daily energy bars, and body weight numbers across the app. Your food log, protein, water, and workouts stay right where they are."`
 
@@ -92,8 +99,8 @@ Every screen spec references these normative rules when `settings.wellbeing.numb
 | **Hidden everywhere** | Every energy figure (`kcal` or `kJ`: diary row energy, meal-section totals, daily totals, remaining energy, energy targets, adaptive TDEE, exercise burn estimates, food search-result energy, serving-sheet energy preview, custom food/recipe/meal energy previews) AND every body-weight figure on every screen (weigh-in values, EWMA trend numbers, weight charts, goal weight). |
 | **Still visible** | Weights lifted, sets, reps, RIR/RPE, macros (protein, carbs, fat), fibre, water, micronutrients, and non-weight body measurements/notes. |
 | **Visual replacement** | Energy rings and energy progress bars are replaced by the **protein bar** (`--macro-protein`). Hidden figures are simply **omitted** (never replaced with placeholder dashes `—` or blurred text). Section and daily totals rows display macros only (e.g., `"Breakfast · P 26 g · C 37 g · F 3 g"`). |
-| **Quick Add (NU-4)** | Accepts either energy or protein/carbs/fat (at least one field required; energy field is hidden or optional in Numbers-light). When only P/C/F is entered, energy is derived internally as `4P + 4C + 9F` and stored in the entry snapshot without being displayed. |
-| **Weekly adaptive check-ins** | Paused while Numbers-light is on (coordinator-amended PRD WB-2): the Today check-in card is hidden, and `/check-in` plus `/targets` show: `"Weekly check-ins are paused while Numbers-light is on. Turn it off in Settings to resume."` |
+| **Quick Add (NU-4)** | **Standard mode:** Energy (labelled in user's energy unit), Protein (g), Carbs (g), Fat (g), Label (optional), Section — each number optional on its own, at least one required; blank Energy with macros shows `"About {energy} from macros"` and saves with a `"from macros"` text marker. **Numbers-light mode:** the Energy field is **not rendered (hidden, not optional)**, Protein is auto-focused, at least one macro is required, and no energy figure or preview appears anywhere; derived `4P + 4C + 9F` is still stored. |
+| **Weekly adaptive check-ins vs. WB-5 safety check** | TG-3 weekly adaptive check-ins pause while Numbers-light is on (coordinator-amended PRD WB-2): the Today check-in card is hidden, and `/check-in` plus `/targets` show `"Weekly check-ins are paused while Numbers-light is on. Turn it off in Settings to resume."` **WB-5 is a safety check, not a TG-3 weekly adaptive check-in, so this pause does not cover it — WB-5 keeps running while Numbers-light is on using its number-free copy above.** |
 | **Weigh-in logging** | Still available so users can continue logging quietly if desired, but the confirmation toast never echoes the number (`"Weigh-in saved"`), and weight charts/trend figures remain hidden. |
 | **Onboarding summary** | Shows the protein target and the text `"Energy target set (hidden)"` instead of the kcal figure when Numbers-light was ticked on `/onboarding/focus`. |
 | **Training** | Unchanged except hiding body-weight figures (e.g., bodyweight-exercise load notes showing the user's body weight) and any exercise energy burn estimate. |

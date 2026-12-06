@@ -64,8 +64,8 @@ The calm daily starting point combining training and nutrition at a glance, with
 ┌──────────────┬──────────────────────────────────────────────────────┐
 │ [C] Castiron │ Today · Sunday, December 6           [Customize]     │
 │ [+ Add  ⌘K]  ├──────────────────────────────────────────────────────┤
-│              │ Quick Actions: [Log food n] [Scan] [Quick add q]     │
-│ ● Today      │                [+250 ml w]  [Start workout] [Weight] │
+│              │ Quick Actions: [Log food] [Scan] [Quick add q]       │
+│ ● Today      │                [+250 ml w] [Start workout] [Weight]  │
 │   Food       ├──────────────────────────┬───────────────────────────┤
 │   Train      │ ┌─ Nutrition ──────────┐ │ ┌─ Today's workout ─────┐ │
 │   Progress   │ │ Energy ring + Macros │ │ │ Upper A (5 exercises) │ │
@@ -92,13 +92,16 @@ The calm daily starting point combining training and nutrition at a glance, with
 - **Card customisation storage (TD-1 Should):** The `"Customize"` sheet lets users show, hide, and reorder contributed cards using accessible Move Up / Move Down buttons. Card order and hidden state are stored **device-locally** in `localStorage['castiron.today.cards']` (`{ order: string[], hidden: string[] }`) through `apps/web/src/lib/storage.ts` — never synced and no schema change required.
 - **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):**
   - **Nutrition card:** Energy ring and all kcal/kJ figures are omitted and replaced by the **Protein** progress bar (`--macro-protein`), alongside Carbs, Fat, and Water.
-  - **Weekly check-in card:** Hidden while Numbers-light is on (adaptive check-ins are paused).
+  - **Weekly check-in card (TG-3):** Hidden while Numbers-light is on (weekly adaptive check-ins pause).
+  - **Low-intake safety check-in card (WB-5):** **Not paused** — keeps running while Numbers-light is on using its number-free copy (`"Your food log has been lower than our general minimum for two weeks…"` with `"Support resources"` and `"Dismiss"` snoozing for 14 days via `localStorage['castiron.lowIntake.snoozedUntil']`).
   - **Weight trend card:** Hidden completely (no body-weight numbers or sparkline).
   - **Quick actions:** `Log weight` remains available so users can log quietly if desired, saving with a value-free `"Weigh-in saved"` toast.
   - **Workout card:** Unchanged (weights lifted remain visible; no calorie burn estimates).
 
 ### States
-- **First run (post-onboarding, zero logs):** Nutrition card shows `0 / 2,200 kcal` with calm prompt `"Log your first meal to start tracking today"`; Workout card shows `"Start Upper A"` (if program chosen in ON-3) or `"Choose a program or start an empty workout"`; Weight card shows `"Log your first weigh-in to start your trend line"`.
+- **First run (post-onboarding, zero logs):**
+  - **Standard mode:** Nutrition card shows `0 / 2,200 kcal` with calm prompt `"Log your first meal to start tracking today"`; Workout card shows **`Start workout`** for the chosen routine (if program accepted in ON-3) or `"Choose a program or start an empty workout"`; Weight card shows `"Log your first weigh-in to start your trend line"`.
+  - **Numbers-light mode (WB-2):** Nutrition card replaces `0 / 2,200 kcal` with the **Protein** bar (`"Protein 0 / 165 g"`) and the calm prompt `"Log your first meal to start tracking today"`; Weight trend card is hidden.
 - **Empty (onboarding skipped, targets off):** Nutrition card shows consumed totals only (`"0 kcal logged today"`) plus a calm inline link `"Set nutrition targets"` → `/targets`.
 - **Loading:** Fixed-height `LoadingSkeleton` cards matching each card's approximate height (`CLS = 0`).
 - **Offline:** Renders identically from Dexie with zero blocking banners. `SyncBadge` shows `"Offline"` (if signed in) or `"Local only"`.
@@ -108,8 +111,8 @@ The calm daily starting point combining training and nutrition at a glance, with
 - **Long content:** Long workout names truncate to 2 lines (`line-clamp-2`); macro bars wrap cleanly at 320 px / 200% zoom with label above value.
 
 ### Real copy & interactions
-- **Tap `+250 ml` (NU-5):** Immediately increments water total via Dexie write (< 100 ms) and triggers an UndoToast (`"+250 ml water added · Undo"` for 5 s).
-- **Tap `Quick add` (NU-4):** Opens Quick Add sheet directly over Today (`Calories`, optional `Protein / Carbs / Fat`, `Label`, `Section` defaulted by current time of day) → submit in 2 interactions.
+- **Tap `+250 ml` (NU-5):** Immediately increments water total via Dexie write (< 100 ms) and triggers an UndoToast (`"+250 ml water added · Undo"`, ≥ 8 s default / 5 s floor or persistent when `castiron.toast.persist` is on).
+- **Tap `Quick add` (NU-4):** Opens Quick Add sheet directly over Today (`Energy` in user's unit, `Protein`, `Carbs`, `Fat`, optional `Label`, `Section` defaulted by current time of day; at least one numeric field required; in Numbers-light `Energy` is hidden and `Protein` is auto-focused) → submit in 2 interactions.
 - **Tap `Log food`:** Navigates to `/food/<today>/add?tab=recent` (recent food logged in 2–3 taps total).
 - **Tap `Start workout` / `Resume workout`:** If no workout is active, immediately creates an active workout from today's scheduled routine and opens `/train/workout/$id` (1 tap; 2 taps if readiness check-in TR-10 is enabled). Whenever a workout is already `active`, both the Quick Action and Today's Workout card switch to **`Resume workout`** (navigating straight to the active `/train/workout/$id`) and never offer starting a second workout.
 - **Tap `Log weight`:** Opens compact Weigh-in sheet (`Weight` input with unit toggle + optional note + `Save`).

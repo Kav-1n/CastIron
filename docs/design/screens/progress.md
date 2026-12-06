@@ -159,7 +159,7 @@ Configure target mode (`Adaptive`, `Static`, `Manual`, `Off`), goal & rate, macr
 2. **Goal & Rate (Adaptive/Static):** `Lose | Maintain | Gain`, rate slider/chips (capped per `science.md` §3), optional `Goal weight` (enforces `≥ BMI 18.5`).
    - **Under-18 guard (WB-3):** Disables Lose/Gain/rate controls with calm explanation.
    - **Pregnancy/lactation guard (WB-4):** Disables deficits and shows active IOM increment badge (`+340 kcal · Trimester 2`).
-   - **Floor & BMR safety (TG-5):** Enforces `1,200 / 1,500 / 1,350 kcal` floors; shows amber caution below BMR; entering a manual target below floor requires checking explicit acknowledgement (`"I understand and want to use this target"`).
+   - **Floor & BMR safety (TG-5):** Enforces the user's floor from `GOAL_RULE.floors` (`1,200 kcal` female, `1,350 kcal` neither, `1,500 kcal` male, converted to `kJ` when energy unit is `kJ`); shows amber caution below BMR; entering a manual target below floor displays the single-floor acknowledgement copy from [`content.md`](../content.md) §3.2 (naming only the user's own floor in their energy unit) with explicit checkbox `"I understand and want to use this target"`.
 3. **Macros:** Preset picker (`Balanced`, `High protein`, `Low carb`, `Keto`, `Custom`), `Lean-mass protein option` toggle (when BF% logged).
 4. **Training-day calorie shift (TG-6, Should):** Toggle + percentage selector (default `10%`, mostly carbs shifted onto scheduled program training days while preserving the weekly total).
 5. **Weekly check-in weekday:** `Sun`–`Sat` selector + link to `/check-in`.

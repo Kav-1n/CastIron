@@ -107,7 +107,7 @@ Users must reach every logging action with minimal friction from anywhere:
 1. **On Today (`/today`):** A prominent 6-button **Quick Actions** strip directly below the daily header gives **1-tap** access to:
    - **Log food** → `/food/<today>/add?tab=recent`
    - **Scan barcode** → `/food/<today>/scan`
-   - **Quick add** → opens Quick Add sheet (kcal + optional P/C/F + label)
+   - **Quick add** → opens Quick Add sheet (energy and/or P/C/F + optional label; hides energy field in Numbers-light)
    - **+ Water** → adds default preset (`+250 ml` or `+8 fl oz`) in **1 tap** with Undo toast; long-press / overflow opens custom amount
    - **Start workout** (switches to **Resume workout** whenever a workout is already active — never offers a second start) → starts today's planned workout (or opens `/train` picker if none scheduled; opens active `/train/workout/$id` when resuming)
    - **Log weight** → opens Weigh-in sheet (still reachable in Numbers-light mode; confirmation omits value per [`content.md`](./content.md) §3.3)
@@ -174,7 +174,12 @@ On a 390×844 iPhone screen, vertical space is precious. Never stack 3–4 indep
   2. In **Settings → General** (`screens/account-settings-data.md`, rendered by B8).
 - **Viewport & hint visibility:** Keyboard commands are active at **any viewport width** (U1 does not gate execution by width — hardware keyboards on iPad/iPhone work too). Inline `<kbd>` shortcut hints may be shown only at `≥ 1024 px` to keep mobile layouts calm.
 - **Scoped commands (U1 registry):** Each command registers a `scope` (`'global'`, `'/food'`, or `'/train'`). A scoped command fires only while the current route path starts with its scope. There is **no `/` (slash) shortcut** and **no `n` shortcut outside `/food`** in v1.
-- **Input exemption rule:** Single-character shortcuts and `g`-chords do not fire while focus is inside an `<input>`, `<textarea>`, `<select>`, or `[contenteditable]` element. **`Escape`, `Cmd/Ctrl+K`, `Cmd/Ctrl+Enter`, and `Cmd/Ctrl+Z` (when not actively editing text inside an input) are exempt** — in particular, `Cmd/Ctrl+Enter` must work directly from a weight or reps field to complete the focused set.
+- **`g`-chord disambiguation:** Pressing `g` opens a **1,500 ms** pending chord window; the next key within 1,500 ms completes the chord (`g t`, `g f`, `g w`, `g p`, `g b`, `g s`). Any key that is not a valid chord second key, `Escape`, focus entering a text-entry control, or the 1,500 ms timeout cancels the pending chord. While a chord is pending, single-key shortcuts do **not** fire, so `g` then `w` always opens Train (never adds water via `w`) and `g` then `t` always opens Today (never triggers `/food`'s `t` jump-to-today).
+- **Text-entry control definition & input exemption rule:** A **text-entry control** is a `<textarea>`, a `[contenteditable]` element, or an `<input>` that takes typed text (`type` is `text`, `search`, `email`, `url`, `tel`, `password`, `number`, or any `<input>` with `inputMode="decimal"` or `inputMode="numeric"`).
+  - Single-character shortcuts and `g`-chords never fire inside a text-entry control or `<select>`.
+  - **`Cmd/Ctrl + Z`** is **never intercepted inside a text-entry control** so the field's native text undo always runs; anywhere else — including checkbox/switch inputs such as `SetCompleteSwitch` — `Cmd/Ctrl + Z` runs the visible Undo toast.
+  - **`Escape`, `Cmd/Ctrl + K`, and `Cmd/Ctrl + Enter`** keep working inside inputs (`Cmd/Ctrl + Enter` completes the focused set directly from a weight or reps field).
+- **Device-local preference keys referenced by the shell:** `castiron.theme`, `castiron.today.cards`, `castiron.shortcuts.enabled`, `castiron.toast.persist`, and `castiron.lowIntake.snoozedUntil` (all via `apps/web/src/lib/storage.ts`, never synced; full table in [`components.md`](./components.md) §5.2).
 
 ### Command map (canonical for U1, B5a, B6a)
 
@@ -188,10 +193,10 @@ On a 390×844 iPhone screen, vertical space is precious. Never stack 3–4 indep
 | **Global** | `g` then `p` | Go to **Progress** (`/progress`) | Yes |
 | **Global** | `g` then `b` | Go to **Body** (`/body`) | Yes |
 | **Global** | `g` then `s` | Go to **Settings** (`/settings`) | Yes |
-| **Global** | `q` | Open Quick Add calories/macros sheet | Yes |
+| **Global** | `q` | Open Quick Add sheet (energy and/or macros) | Yes |
 | **Global** | `w` | Add default water preset (`+250 ml` / `+8 fl oz`) with Undo toast | Yes |
 | **Global** | `Escape` | Close open sheet, dialog, popover, or command palette | No |
-| **Global** | `Cmd/Ctrl + Z` | Trigger visible Undo toast action (when not editing text) | No (modifier) |
+| **Global** | `Cmd/Ctrl + Z` | Trigger visible Undo toast everywhere outside a text-entry control (including on checkboxes/switches); inside a text-entry control, defers to native text undo | No (modifier) |
 | **`/food`** | `[` | Previous day | Yes |
 | **`/food`** | `]` | Next day | Yes |
 | **`/food`** | `t` | Jump to Today | Yes |

@@ -138,8 +138,28 @@ Sub-50 ms offline food search (FD-1), time-of-day smart recents (FD-10), serving
 3. **Frequent (`tab=frequent`):** Most logged items over the past 90 days.
 4. **Mine (`tab=mine`):** Filter chips (`All · Custom foods · Recipes · Saved meals`) + `"+ New"` shortcut.
 5. **Quick (`tab=quick`):** Two modes via segmented toggle:
-   - **Quick Add (NU-4):** `Calories` (required in standard mode, auto-focused `inputMode="decimal"`), optional `Protein (g)`, `Carbs (g)`, `Fat (g)`, `Label` (e.g. `"Cafeteria lunch"`), `Section` → **`Add`** button (2 interactions total). **Numbers-light mode:** accepts either energy or protein/carbs/fat (at least one required; energy input omitted or optional); when only P/C/F is entered, energy is derived internally as `4P + 4C + 9F` and stored in the snapshot without being displayed.
-   - **Multi-Add text (FD-8):** Multi-line input (`"200g chicken breast, 150 g cooked rice, 1 banana"` — works cleanly with iOS keyboard dictation) → deterministic `Parse` produces editable matched rows with swap/quantity controls → **`Add all (3)`**.
+   - **Quick Add (NU-4):**
+     - **Fields in order:** `Energy` (labelled for the user's energy unit per [`content.md`](../content.md) §2: `"Calories (kcal)"` or `"Energy (kJ)"`), `Protein (g)`, `Carbs (g)`, `Fat (g)`, `Label` (optional, max 200 characters, e.g. `"Cafeteria lunch"`), `Section`. Each numeric field is optional on its own; **at least one of the four is required**.
+     - **Focus & Numbers-light mode:** In standard mode, `Energy` is auto-focused; the energy-only path stays **2 interactions** (type energy → tap **`Add`** or press `Cmd/Ctrl + Enter`). In **Numbers-light mode (WB-2)**, the `Energy` field is **not rendered at all (hidden, not optional)**, `Protein` is auto-focused, no energy figure or preview appears anywhere, and derived energy (`4P + 4C + 9F`) is still stored in the snapshot.
+     - **Decimal input:** All number fields use `inputMode="decimal"` and accept both `12.5` and `12,5` (parsed via core `parseDecimal` with `decimalSeparatorFor(locale)`).
+     - **Derived energy marker (standard mode):** When `Energy` is left blank and at least one macro is filled, a live helper under `Energy` reads `"About 415 kcal from macros"` (`4P + 4C + 9F`, formatted per `content.md` §2). Once logged, the diary row displays its energy paired with the visible text marker **`from macros`** (screen-reader name `"415 kilocalories, energy estimated from macros"` — never a colour-only cue).
+     - **Non-blocking warnings (standard mode only; inline under `Energy`, `aria-live="polite"`, `Add` stays enabled):**
+       - `macrosExceedEnergy`: `"These macros add up to about {derived}, which is higher than the {entered} you entered. Double-check or add as typed."`
+       - `zeroEnergyWithMacros`: `"Energy is 0, while the macros add up to about {derived}. Double-check or add as typed."`
+     - **Blocking errors (inline `FieldError` + focus moves to first invalid field):**
+       - `noValue`: Standard: `"Enter energy or at least one macro."` · Numbers-light: `"Enter at least one macro (protein, carbs, or fat)."`
+       - `invalidAmount`: `"Enter a valid number (for example, {localeExample})"` (e.g., `12.5` or `12,5`).
+       - `labelTooLong`: `"Keep the label under 200 characters."`
+   - **Multi-Add text (FD-8, backed by `core/text/food-lines.ts` `parseFoodLines`):**
+     - Multi-line input (works cleanly with iOS dictation) with one-line helper beneath it: `"Enter one food per line or separate with commas — for example: 200 g chicken breast, 1 1/2 cups cooked rice, 2 large eggs."`
+     - **Pre-parse blocking errors:**
+       - `tooLong` (> 2,000 characters): `"That text is over 2,000 characters. Split it into two smaller lists and add them one at a time."`
+       - `tooManyItems` (> 50 foods): `"You can parse up to 50 foods at once. Split the list into smaller batches."`
+     - **Review list & per-row states:** Deterministic `Parse` produces editable matched rows with quantity/unit and food-swap controls above **`Add all (n)`**.
+       - `missingFood` (no food named on a line): `"Add a food name for this line, or remove it."`
+       - `invalidQuantity` (amount is `0` or unreadable): `"Amount must be greater than 0 (for example, 150 g or 1.5 cups)."`
+       - Rows with `missingFood` or `invalidQuantity` remain editable inline and are **excluded from the `Add all (n)` count** until fixed or removed.
+       - **No search match row state:** Shows `"No match found for '{query}'"` with two inline actions: **`Search again`** (opens food search picker for that row) and **`Create food`** (opens custom food editor with the name prefilled).
 6. **Serving Selector Sheet (FD-2):** Tapping any food row (instead of `+`) opens the Serving panel: `Quantity` `NumberField` + quick fraction chips (`0.5`, `1`, `1.5`, `2`) + `Unit` `Select` (`g`, `oz`, `ml`, `fl oz`, food portions, or `servings`/`grams` for cooked-weight recipes), live Energy + P/C/F + key micros preview, `Section` picker, `"Check the label"` warning + `"Fix → save as my food"` if flagged (FD-4), and primary **`Add to Lunch`** button.
 
 ### States
