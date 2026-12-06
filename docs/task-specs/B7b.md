@@ -38,10 +38,13 @@ plain-English summary and a data-table toggle, and every screen honours WB-1 and
     `SINGLETON_IDS`, `addDays`, `diffDays`, `weekdayOf`, `toKg`, `toCm`;
   - `apps/web/src/db/index.ts` (B4a: `getDerived`, `useDerived`, `getNutritionDaily`, `useNutritionDaily`,
     `getTargetsRange`, `useSettings`, `useTargets`, `put`);
-  - `apps/web/src/features/training/index.ts` (B6a: `strength.ts` mapping, `useExerciseStats`, `getExerciseStats`,
+  - `apps/web/src/features/training/index.ts` (B6a: `toScoredSets`, `useExerciseStats`, `getExerciseStats`,
     `useExercise`, `exerciseName`, `MuscleMap`);
-  - `apps/web/src/features/body/index.ts` (B7a: `weightTrend` hook/getter; fallback to `bodyMetrics` via `db/` + core
-    `weightTrend`) and `apps/web/src/features/targets/index.ts` (B7a: TDEE helper if exported).
+  - `apps/web/src/features/body/index.ts` (B7a: `useWeightTrend()` for React reads, using core `weightTrend`'s return
+    type directly). Non-React computes (the `strengthHistory` derived cache and `adaptiveExpenditure.ts`) read
+    `bodyMetrics` rows of `kind: 'weight'` through `db/`. They drop rows with `excludeFromTrend: true` and tombstones
+    exactly as B7a does, then call core `weightTrend`. Read Numbers-light with B7a's `useNumbersLight()` from
+    `features/targets/index.ts`.
 
 ## Deliverables
 All paths under `apps/web/src/` unless stated.
@@ -57,32 +60,41 @@ All paths under `apps/web/src/` unless stated.
    - `/progress/nutrition` (`?range=7|30|90`, default `30`).
 
 2. **Derived caches owned by B7b** (`features/progress/derived.ts`, ARCHITECTURE §6):
-   - **`strengthHistory` (`getDerived` / `useDerived`):** `inputTables: ['sets', 'workouts', 'settings', 'bodyMetrics',
-     'exercisePrefs']`, exported `STRENGTH_HISTORY_CALC_VERSION`. **Never re-implement Strength Score mapping:** call
-     B6a's exported mapping from `features/training/index.ts` (`strength.ts`) to produce `ScoredSet[]`, then evaluate
-     core `strengthScore` at each week-end date from the first scored workout week through `today` using that week's
-     EWMA trend bodyweight and `settings.profile.equationSex` (plus `today`).
-   - **`weeklyVolume` (`getDerived` / `useDerived`):** `inputTables: ['sets', 'workouts', 'customExercises',
-     'settings']` (**must** include `'settings'` for `weekStart` and `freshnessResets`), exported
-     `WEEKLY_VOLUME_CALC_VERSION`. Cache weekly hard-set totals per `Muscle` via core `weeklyVolume`, 12-week daily
-     workout counts (for PR-7), `firstWorkoutAtMs`, and the trailing 14-day `MuscleSet[]` slice. Evaluate core
-     `muscleFreshness(recentMuscleSets, { muscle, nowMs: Date.now(), trainingAgeWeeks, resetAtMs:
+   - **`strengthHistory` (`getDerived` / `useDerived`):**
+     `inputTables: ['sets', 'workouts', 'settings', 'bodyMetrics', 'exercisePrefs', 'customExercises', 'catalogExercises']`,
+     exported `STRENGTH_HISTORY_CALC_VERSION`. **Never re-implement Strength Score mapping:** call B6a's exported pure
+     `toScoredSets(sets, ctx)` from `features/training/index.ts` (`B6a.md` D13), then evaluate core `strengthScore`
+     using `settings.profile.equationSex`. For each week ending on the day before the next
+     `settings.training.weekStart` (the last point is `today`), pass only sets with `day ≤ weekEnd` and
+     `day > weekEnd − 180` (the decay window), `today: weekEnd`, and `bodyweightKg` set to the trend weight on or
+     before `weekEnd` (from `bodyMetrics` `kind: 'weight'` with `excludeFromTrend: true` and tombstones dropped). When
+     there is none, the week's point is `null`, drawn as a gap, and the table shows `"No weigh-in yet"`. Compute in one
+     pass with a sliding 180-day window, so 5 years of history (≈ 260 weeks, 50,000 sets) stays inside ARCHITECTURE
+     §16's idle-compute budget.
+   - **`weeklyVolume` (`getDerived` / `useDerived`):**
+     `inputTables: ['sets', 'workouts', 'customExercises', 'catalogExercises', 'settings']` (includes `'settings'` for
+     `weekStart` and `freshnessResets`, and `'catalogExercises'` for muscle shares; B4a D6 bumps
+     `meta.tableVersions.catalogExercises` and posts `tables` when the catalog loads, so both caches recompute
+     automatically), exported `WEEKLY_VOLUME_CALC_VERSION`. Cache weekly hard-set totals per `Muscle` via core
+     `weeklyVolume`, 12-week daily workout counts (for PR-7), `firstWorkoutAtMs`, and the trailing 14-day `MuscleSet[]`
+     slice. Evaluate core `muscleFreshness(recentMuscleSets, { muscle, nowMs: Date.now(), trainingAgeWeeks, resetAtMs:
      settings.freshnessResets[muscle] })` at read time so recovery % updates as hours pass even without a DB write.
 
 3. **Strength Score detail & explanation (`/progress/strength` & Overview card, PR-1, PR-6, WB-2, `screens/progress.md`
    Routes 1–2, ARCH §4.8, §6, §16, `content.md` §§1, 2.1, 3.3, K7):**
    - While `coverage.scored < 5` (`!complete`), show `<round(overall)> · Building · <scored>/5 groups` with **no level
      label** (`level === null`), counting unscored groups as `0` so training a new group never lowers `overall`. At
-     `5/5`, show `<round(overall)> · <Level>` from core `strengthLevel` (`0–99` Starter, `100–199` Beginner, `200–299`
-     Novice, `300–399` Intermediate, `400–499` Advanced, `500–600` Elite — `Decision (drafter):` follow `science.md` §9
-     and `strengthLevel()`, which place `Beginner` before `Novice`).
+     `5/5`, show `<round(overall)> · <Level>` where `<Level>` is the label for core `strengthLevel(overall)`
+     (`beginner` → `"Beginner"`, `novice` → `"Novice"`, `intermediate` → `"Intermediate"`, `advanced` → `"Advanced"`,
+     `elite` → `"Elite"`). Never compute bands in the UI. The explanation table lists core's bands: Beginner 0–199,
+     Novice 200–299, Intermediate 300–399, Advanced 400–499, Elite 500–600.
    - Missing weigh-in links calmly to `/body`; missing or `'neither'` `equationSex` explains that DOTS polynomials
      require a male or female curve and links to `/targets`; 0 scored lifts lists the 7 catalog anchors.
    - Render `strengthHistory` in `ChartContainer` (`data-ui="chart-canvas"`, `--chart-1` solid + circle markers, summary
      + `Show data table` toggle), the 5-group breakdown (`Legs`, `Back`, `Chest`, `Shoulders`, `Arms`) linking
      contributing lifts (via `useExerciseStats`) to `/progress/exercise/$id`, and the DOTS / 180-day decay / `kx` /
-     `STRENGTH_THRESHOLDS` explanation badged **`Heuristic estimates`**. In **Numbers-light (WB-2, `content.md` §3.3)**,
-     omit the raw body-weight figure from the DOTS breakdown (`"Normalised by your body weight"`).
+     `STRENGTH_THRESHOLDS` explanation badged **`Heuristic estimates`**. When `useNumbersLight()` is on (WB-2,
+     `content.md` §3.3), omit the raw body-weight figure from the DOTS breakdown (`"Normalised by your body weight"`).
 
 4. **Exercise history & PRs (`/progress/exercise/$id` + B6a wire-up, PR-2, PR-6, `screens/progress.md` Route 3, ARCH
    §5.1, §6, §16, `content.md` §2.1):**
@@ -101,9 +113,10 @@ All paths under `apps/web/src/` unless stated.
    - Volume mode shades `--muscle-0..4` (`0`, `1–5.5`, `6–10`, `10.5–20`, `> 20` sets), marks the `6–20` target band,
      and shows neutral `"More volume, diminishing returns"` above 20 (never red, `content.md` §3.1).
    - Freshness mode shows D1's estimate banner, `0–100% fresh (est.)`, and a `44×44 px` **`Reset to 100%`** button per
-     muscle that checks `MUSCLE_SLUG_RE`, caps `settings.freshnessResets` at `FRESHNESS_RESETS_MAX` (`64`, evicting the
-     oldest timestamp if full), writes `settings` (`SINGLETON_IDS.settings`) via `db/` `put`, announces `"Reset <muscle>
-     to 100% fresh"`, and offers Undo.
+     muscle that checks `MUSCLE_SLUG_RE`, caps `settings.freshnessResets` at `FRESHNESS_RESETS_MAX` (`64`; if full,
+     evict the oldest key that is not in `MUSCLES`, otherwise the oldest timestamp), writes `settings`
+     (`SINGLETON_IDS.settings`) via `db/` `put`, announces `"Reset <muscle> to 100% fresh"`, and offers Undo (writing
+     back the exact previous map; note K15 in `docs/notes/B7b.md`: concurrent resets on two devices can lose one).
 
 6. **Nutrition & micronutrient trends (`/progress/nutrition`, PR-4, PR-6, PR-7, TG-2, WB-1, WB-2, `screens/progress.md`
    Route 5, ARCH §5.1, §6, §16, `tokens.md` §2, `content.md` §§2.1, 3.1, 3.3):**
@@ -111,49 +124,57 @@ All paths under `apps/web/src/` unless stated.
      core `nutritionTrend` (`< 3` logged days shows D1's empty state; above-target uses neutral `--nutrition-over`).
    - Charts (`ChartContainer`): (1) **Daily Calories vs Target** (`--chart-1` vs dashed `--chart-2`), (2) **Macro Split
      Over Time** (`--macro-protein` solid circle, `--macro-carbs` dashed square, `--macro-fat` dotted triangle —
-     `tokens.md` §2), and (3) **Adaptive Expenditure (TG-2)** reading B7a's TDEE export from `features/targets/index.ts`
-     if present, else computing via core `bmr` / `formulaTdee` / `adaptiveTdee` without registering a competing `'tdee'`
-     derived key (`Decision (drafter):` avoids colliding with parallel B7c), showing `estimate ± sd` (`±` U+00B1),
-     warm-up progress, or the pregnancy/lactation formula note.
+     `tokens.md` §2), and (3) **Adaptive Expenditure (TG-2)** computed by a pure, uncached function
+     `features/progress/nutrition/adaptiveExpenditure.ts` that calls core `adaptiveTdee` with the inputs of ARCHITECTURE
+     §6's `tdee` row (`nutritionDaily`, trend weight with `excludeFromTrend` honoured, `checkIns`, `targets`,
+     `settings`), showing `estimate ± sd` (`±` U+00B1), warm-up progress, or the pregnancy/lactation formula note. It
+     registers no `'tdee'` derived key, because B7c owns it. Follow-up recorded in `docs/notes/B7b.md`: after B7b and
+     B7c both merge, switch the card to B7c's exported `tdee` reader.
    - **Micronutrient averages (PR-7 Should):** 11 label nutrients vs core `micronutrientReferences` (graceful when
      `goal === null`), always reporting `"Based on {knownDays} of {daysLogged} logged days"` (missing never = `0`).
-   - **Numbers-light (WB-2, `content.md` §3.3):** omit the Daily Calories chart, Energy average card, and Adaptive
-     Expenditure card; keep Macro Split, macros/fiber/water, micronutrients and days logged.
+   - **Numbers-light (`useNumbersLight()`, WB-2, `content.md` §3.3):** omit the Daily Calories chart, Energy average
+     card, and Adaptive Expenditure card; keep Macro Split, macros/fiber/water, micronutrients and days logged.
 
 7. **Overview, body trends, 12-week calendar & Today card** (`features/progress/overview/`, `index.ts`; TD-1, PR-5–PR-7,
    WB-1, WB-2, `screens/progress.md` Route 1, `screens/today.md` Route 2, ARCH §3.4, §4.9, §16, `content.md` §§2.1,
    3.1, 3.3):
    - On `/progress`, assemble Strength Score, Weekly Volume, Nutrition (7d), **Body trends** (`PR-5`: raw dots
-     `--chart-6` + EWMA trend `--chart-1` from B7a's `features/body/index.ts` & `bodyMetrics`, signed `weeklyWeightRate`
-     with U+2212 `−`, latest non-weight measurement, data table, link to `/body` — **zero weight projections** per WB-1,
-     and **card hidden** when `numbersLight` is on per `screens/progress.md` Route 1), and the **12-week training
+     `--chart-6` + EWMA trend `--chart-1` from B7a's `useWeightTrend()` & `bodyMetrics`, signed `weeklyWeightRate` with
+     U+2212 `−`, latest non-weight measurement, data table, link to `/body` — **zero weight projections** per WB-1, and
+     **card hidden** when `useNumbersLight()` is on per `screens/progress.md` Route 1), and the **12-week training
      calendar** (`PR-7` Should: SVG grid + summary + data table, plus recent PRs on desktop).
-   - Contribute Today card `id: 'progress-summary'`, `order: 50` (`screens/today.md`), command-palette links, and per-card
-     `ErrorState` boundaries (`Retry` + `/diagnostics`).
+   - Contribute Today card `id: 'progress-summary'`, `order: 50` (`screens/today.md`), command-palette links, and
+     per-card `ErrorState` boundaries (`Retry` + `/diagnostics`).
 
 ## Tests
 Everything in `_feature-common.md`, plus:
-- **Unit (Vitest):** `strengthHistory` delegates to B6a's `strength.ts` mapping, enforces `< 5/5` `"Building · n/5
-  groups"` (no level) → `5/5` `Beginner..Elite`, monotonicity across load bumps/swaps/first-time groups, and missing
-  weigh-in / `'neither'` states; `weeklyVolume` includes `'settings'` in `inputTables`, counts secondary = `0.5`
-  (excluding warm-ups & `RIR > 4`), decays freshness at `24/48/72 h` (`~49/74/86%`) without DB writes, honours
-  `freshnessResets` + 64-key eviction; `nutritionTrend` paired targets, non-zero missing micros, and projection-free
-  `weeklyWeightRate`.
-- **Integration (Vitest + `fake-indexeddb` + Testing Library):** every `ChartContainer` renders a summary and keyboard
-  data-table toggle (`PR-6`); **WB-2 Numbers-light** removes every `kcal`/`kJ` and body-weight value/card/chart across
-  `/progress`, `/progress/strength` and `/progress/nutrition` while preserving macros, micros, volume and Strength
-  Score.
+- **Unit (Vitest):** `strengthHistory` delegates to B6a's `toScoredSets`, enforces `< 5/5` `"Building · n/5 groups"` (no
+  level) → `5/5` `Beginner..Elite` (asserting a `5/5` score of `50` shows `"Beginner"`), monotonicity across load
+  bumps/swaps/first-time groups, `excludeFromTrend: true` weigh-ins excluded, `null` gap weeks with `"No weigh-in yet"`
+  before the first weigh-in, no future-set leakage (`day ≤ weekEnd`), and a 5-year sliding-window fixture (≈ 260 weeks,
+  50,000 sets) staying within ARCHITECTURE §16's idle-compute budget; `weeklyVolume` includes `'settings'` and
+  `'catalogExercises'` in `inputTables`, counts secondary = `0.5` (excluding warm-ups & `RIR > 4`), decays freshness at
+  `24/48/72 h` without DB writes, honours `freshnessResets`, evicts non-`MUSCLES` keys before known muscles at 64 keys,
+  and restores the exact prior map on Undo; `adaptiveExpenditure.ts` matches `adaptiveTdee` without registering `'tdee'`;
+  `nutritionTrend` paired targets, non-zero missing micros, and projection-free `weeklyWeightRate`.
+- **Integration (Vitest + `fake-indexeddb` + Testing Library):** compute before catalog load returns 0 scored groups and
+  recomputes via `getDerived` after the fixture catalog loads with no set write; every `ChartContainer` renders a
+  summary and keyboard data-table toggle (`PR-6`); **WB-2 Numbers-light** (`useNumbersLight()`) removes every
+  `kcal`/`kJ` and body-weight value/card/chart across `/progress`, `/progress/strength` and `/progress/nutrition` while
+  preserving macros, micros, volume and Strength Score.
 - **E2E (Playwright at `390×844` and `1440×900`, Chromium + both WebKit projects):** `PR-1` `4/5` Building → `5/5`
   level, history table & heuristic thresholds; `PR-2` `ExerciseHistoryPanel` → `/progress/exercise/$id` metric/range
-  switches & workout link; `PR-3` fractional weekly volume + freshness reset with Undo; `PR-4 PR-7` 7/30/90-day
-  nutrition & micronutrient trends, 12-week calendar table, and WB-2 toggle; `PR-5 PR-6` body trend summary + table →
-  `/body`; **axe** clean in light/dark on all five `/progress*` routes, keyboard paths, and `320 px` reflow.
+  switches & workout link; `PR-3` fractional weekly volume + freshness reset with Undo; `PR-4 PR-7 TG-2` 7/30/90-day
+  nutrition, Adaptive Expenditure, micronutrient trends, 12-week calendar table, and WB-2 toggle; `PR-5 PR-6` body trend
+  summary + table → `/body`; keyboard paths and `320 px` reflow on all five `/progress*` routes.
 
 ## Allowed paths
-- `apps/web/src/features/progress/**`.
+- `apps/web/src/features/progress/**` (including `features/progress/copy.ts`).
 - Additive link wire-up in B6a's `apps/web/src/features/training/` (`ExerciseHistoryPanel` and `/train/exercises/$id` →
   `/progress/exercise/$id`).
 - New files in `packages/core/src/{training,nutrition,body}/` only if a pure helper is missing, with unit tests and
   `index.ts` export lines.
 - `e2e/progress-*.spec.ts` (new files) and `e2e/fixtures/progress/**`.
+- Keep every new user-visible string in `features/progress/copy.ts` and list them in `docs/notes/B7b.md` under
+  `"Copy for content.md"` so A1x can fold them in.
 - The shared files listed in `docs/task-specs/_feature-common.md` — follow `docs/task-specs/_feature-common.md` in full.
