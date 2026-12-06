@@ -85,6 +85,16 @@ function isValidCustomSplit(
   );
 }
 
+function computeProteinGrams(
+  proteinRate: number,
+  proteinBasisKg: number,
+  weightKg: number,
+): { proteinFloorG: number; proteinG: number } {
+  const proteinFloorG = Math.ceil(MACRO_RULE.proteinFloor * weightKg);
+  const proteinG = Math.max(proteinFloorG, Math.round(proteinRate * proteinBasisKg));
+  return { proteinFloorG, proteinG };
+}
+
 /** Published energyKcal is the energy sum of the macros rounded to whole grams. */
 export function macroTargets(input: MacroInput, minimumKcal = 0, maximumKcal?: number) {
   const { energyKcal, weightKg, heightCm, bodyFatPct, deficit, preset, leanMassMode, custom } =
@@ -126,9 +136,7 @@ export function macroTargets(input: MacroInput, minimumKcal = 0, maximumKcal?: n
       (energyKcal * (preset === 'highProtein' ? rule.highProteinFat : rule.fat)) /
       KCAL_PER_GRAM.fatG;
   }
-  const protein = proteinRate * proteinBasisKg;
-  const proteinFloorG = Math.ceil(rule.proteinFloor * weightKg);
-  const proteinG = Math.max(proteinFloorG, Math.round(protein));
+  const { proteinFloorG, proteinG } = computeProteinGrams(proteinRate, proteinBasisKg, weightKg);
   const fatFloorG = Math.ceil((energyKcal * rule.fatFloor) / KCAL_PER_GRAM.fatG);
   if (preset === 'lowCarb' || preset === 'keto') {
     const carbs =
@@ -175,7 +183,8 @@ export function macroTargets(input: MacroInput, minimumKcal = 0, maximumKcal?: n
 
 /**
  * Smallest whole-kcal energy target at which macroTargets accepts this custom split; null when the split or
- * the body inputs are invalid at every energy, or when input.preset is not 'custom'.
+ * the body inputs are invalid at every energy, or when input.preset is not 'custom'; can exceed 20,000 kcal
+ * for very large bodies; every integer energy at or above the result is accepted.
  */
 export function customSplitMinimumKcal(input: Omit<MacroInput, 'energyKcal'>): number | null {
   if (input.preset !== 'custom' || !isValidCustomSplit(input.custom)) return null;
@@ -186,10 +195,10 @@ export function customSplitMinimumKcal(input: Omit<MacroInput, 'energyKcal'>): n
     input.leanMassMode,
   );
   if (!resolved) return null;
-  const proteinFloorG = Math.ceil(MACRO_RULE.proteinFloor * input.weightKg);
-  const proteinG = Math.max(
-    proteinFloorG,
-    Math.round(input.custom.proteinGPerKg * resolved.proteinBasisKg),
+  const { proteinG } = computeProteinGrams(
+    input.custom.proteinGPerKg,
+    resolved.proteinBasisKg,
+    input.weightKg,
   );
   const proteinKcal = proteinG * KCAL_PER_GRAM.proteinG;
   const nonFatShare = 1 - input.custom.fatPct / 100;
