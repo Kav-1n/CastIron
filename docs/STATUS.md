@@ -1,31 +1,36 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 17:18 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 17:58 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
-**Phase 3: core data layer (B4a) in re-review after fix 1; U1f (shell follow-ups) in review; B2b (exercise `needs`)
-and B3b (Node backups) building. Feature wave F1 starts once B4a and U1f merge (B5a may start right after B4a).**
-- Research (R1–R7), PRD, ARCHITECTURE v1 and ADRs 0001–0007 are done. The ARCH/ADR text amendments (A1x) are still
-  to do.
+**Phase 3: B4a (web data layer) is merged (`04beb0b`). Building: B4b (sync engine), B5a (food diary, first F1
+feature), B2b (exercise `needs`), B3b (Node backups), A1x (ARCH/ADR amendments), a small B4a follow-up round, and the
+U1f integration round (merge B4a, rerun E2E under the console guard). B6a, B7a1 and B7a2 start when U1f merges.**
+- Research (R1–R7), PRD, ARCHITECTURE v1 and ADRs 0001–0007 are done. The ARCH/ADR text amendments (A1x) are running.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
   B2 data pipeline (`c30a714`), D2 dark-only lavender theme (`6d13007`), S1 specs (`80b4a6f`), the plan-maker
-  specs (`d4ca7ff`, `0781019`, `e8bf3b1`) and **B1d gym profiles (`729f6b2`)**. Full CI is green at `6d13007` (1,657
-  unit tests, 75 E2E, initial route 123.96 KB gzip of 200); B1d's branch CI was green (1,707 unit, 75 E2E) and lint +
-  typecheck pass on `729f6b2`.
+  specs (`d4ca7ff`, `0781019`, `e8bf3b1`), B1d gym profiles (`729f6b2`) and **B4a web data layer (`04beb0b`)**. B4a's
+  branch CI was green on the merged code (2,105 unit tests, 97 E2E with 2 skipped by design, initial route 191.83 KB
+  gzip of 200).
 - Model policy (user, 13:32): no ChatGPT (Codex) or GitHub Copilot plans. Workers run on the Antigravity account
   (Gemini and Claude); Claude Code on Claude Pro is the only fallback. Reviewers come from the other model family.
-- Running (Orca): **B4a re-review 1** (`ctx_61e6fa473e67`, gemini-carbon; fix 1 `94dd3e5` by `ctx_ca0f7345c7ec`,
-  claude-opus; worktree `b4a-data-layer`, E2E_PORT 4950), **U1f review** (`ctx_3728e89560ed`, claude-sonnet; U1f done
-  `59b5cf3` by `ctx_2e1ad570d32f`, gemini-neon; worktree `u1f-shell-followups`, E2E_PORT 4930), **B2b**
-  (`ctx_71a7f95a1013`, gemini-carbon; worktree `b2b-apparatus`, E2E_PORT 4985) and **B3b** (`ctx_29a11c990a4a`,
-  gemini-neon; worktree `b3b-node-backups`, E2E_PORT 4990, PORT 4991).
-- A network outage at about 16:47 stopped every worker; all were resumed with a hand-off. Workers are told to set
-  timers for background commands, because two of them stalled waiting for notifications that never came.
-- Orca restarted at 16:03 and 16:22: the Orca workers resumed on their own; the idle B4a reviewer exited and was
-  released; the hourly-update cron was recreated.
-- Specs ready: A1x, B4b, B5a, B6a, B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1.
-  Ask your AI (ADR-0008, PRD FD-11, B5c and its review spec) is committed. B3b and its review spec are `0150ea3`.
+- Running (Orca), with worktree and E2E port:
+
+  | Task | Dispatch | Model | Worktree | E2E_PORT |
+  |---|---|---|---|---|
+  | B4b sync engine | `ctx_7662c23c4666` | claude-opus | `b4b-sync` | 4910 |
+  | B5a food diary | `ctx_b2d06ee4f1e3` | claude-opus | `b5a-food-diary` | 4940 |
+  | B2b exercise `needs` | `ctx_71a7f95a1013` | gemini-carbon | `b2b-apparatus` | 4985 |
+  | B3b Node backups | `ctx_29a11c990a4a` | gemini-neon | `b3b-node-backups` | 4990 (PORT 4991) |
+  | A1x ARCH/ADR amendments | `ctx_c45389661885` | gemini-carbon | `a1x-arch-amend` | none (docs) |
+  | U1f integration round | `ctx_65f0e8e20a2e` | gemini-neon | `u1f-shell-followups` | 4920 |
+  | B4a follow-up round | `ctx_80c0024779c3` | claude-opus | `b4a-data-layer` | 4900 |
+
+- Specs ready: B6a, B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs are generated
+  by the coordinator's `mk_f1.py` (scratch folder).
+- Earlier incidents: a network outage at about 16:47 stopped every worker (resumed with a hand-off); Orca restarted
+  at 16:03 and 16:22 (cron recreated). Workers are told to set timers for background commands.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -50,6 +55,8 @@ and B3b (Node backups) building. Feature wave F1 starts once B4a and U1f merge (
   (science.md §4); `customSplitMinimumKcal` tells the UI the lowest energy a split supports.
 - **CSP:** `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'`. Zod runs `jitless` (set once in
   `core/schema/zod.ts`, the only module allowed to import `zod`; ESLint enforces it in core and apps).
+- **Web layers (ARCH §2.1):** features import db and sync only through `@/db` and `@/sync`; ESLint enforces the layer
+  rules (tightened for `features/**` and worker tests by the B4a follow-up round).
 - **Toolchain:** Node 26.14.0 LTS user-local. Every PowerShell session runs `. .\scripts\env.ps1`. `npm run ci` is the
   merge gate; run lint right after every merge, before committing it.
 - **Estimate given to the user (11:42):** about 30–40 h of agent work, ready to deploy around Tue Dec 8; the three
@@ -60,18 +67,17 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
-2. **B4a re-review 1** (`ctx_61e6fa473e67`) → PASS: merge `--no-ff` with CI green → lint + typecheck → release →
-   dispatch **B4b** (claude-opus, reviewer gemini-4-carbon-high), **A1x** (gemini-4-carbon-high) and **B5a**
-   (claude-opus; it needs B4a but not U1f; briefs in the coordinator's scratch folder). FIX NEEDED: fixes go to
-   `ctx_ca0f7345c7ec`.
-3. **B2b** → review (claude-opus, `reviews/B2b-review.md`, base `729f6b2`) → fixes → merge → release.
-4. **U1f review** (`ctx_3728e89560ed`) → fixes (`ctx_2e1ad570d32f`) → after B4a merges, merge integration into U1f
-   and rerun the full E2E under the console guard (`e2e/support/test.ts` conflicts: keep both sides) → merge →
-   release → dispatch **B6a**, **B7a1** and **B7a2**; tell B5a to merge integration and rerun its E2E.
-5. **B3b** (`ctx_29a11c990a4a`) → review (claude-sonnet, `reviews/B3b-review.md`) → fixes → merge → release.
-6. **A1x** (gemini-4-carbon-high, verified by Claude) after B4a merges and the Ask-your-AI docs are committed.
-7. Feature waves: F1 (B5a, B6a, B7a1, B7a2) after B4a and U1f; then B8, B7c, B5c (after B5a and U1f; check
-   B5a's seams first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b), B7b. Then Q1–Q4, optional B9, then L1.
+2. **U1f integration round** (`ctx_65f0e8e20a2e`) → verify CI totals and allowances → merge `--no-ff` → lint +
+   typecheck → release → dispatch **B6a** (gemini-neon), **B7a1** and **B7a2** (claude-sonnet) with
+   `mk_f1.py <U1F_MERGE> 04beb0b B6a B7a1 B7a2`; tell B5a and B4b to merge integration and rerun CI under the guard.
+3. **B4a follow-up round** (`ctx_80c0024779c3`) → coordinator checks the diff and the lint probes → merge `--no-ff` →
+   lint → release.
+4. **B2b** → review (claude-opus, `reviews/B2b-review.md`, base `729f6b2`) → fixes → merge → release.
+5. **B3b** → review (claude-sonnet, `reviews/B3b-review.md`, base `0150ea3`) → fixes → merge → release.
+6. **A1x** → review by Claude → fixes → merge.
+7. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
+8. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
+   first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b), B7b. Then Q1–Q4, optional B9, then L1.
 
 ## Blockers / needs user (ask only when the work reaches them)
 - **Deploy:** needs the user's Cloudflare login, an origin name, and explicit approval (ARCH §15, §19 #14).

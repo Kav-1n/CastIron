@@ -518,3 +518,29 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - F1 briefs prepared (B5a, B6a, B7a1, B7a2). B5a uses keyed commands and no notice tier, so it starts right after
   B4a merges; B6a, B7a1 and B7a2 wait for U1f.
 - Quota (16:55): Antigravity 0 % used in every bucket; Claude Pro session 2 %, weekly 33 %.
+
+## 2026-12-06 17:58 EST — B4a merged; B4b, B5a and A1x dispatched; U1f integration round
+
+- B4a re-review 1 PASS (`382d181`, gemini-4-carbon-high `ctx_61e6fa473e67`): 7 of 8 issues fixed and #4 partly
+  fixed; 0 blocker, 0 major, 1 minor, 1 nit; the `boot.ts` boundary-logger deviation approved. **Merged `--no-ff` as
+  `04beb0b`.** Integration had only docs changes since the merge base `729f6b2`, so B4a's green branch CI covers the
+  merged code (2,105 unit + 97 E2E with 2 skipped by design, db 99.71 % lines / 94.57 % branches, initial route
+  191.83 of 200 KB gzip, 24 unique precache entries).
+- U1f review PASS (`33e5dda`, claude-sonnet-5-5-high `ctx_3728e89560ed`): 0 blocker, 0 major, 2 minor, 3 nit. Minor
+  1 was CI timeouts in iphone-webkit `shell.spec` at 97 % CPU (reruns green, known flake K24). Minor 2: the CSP
+  violation listener covered only the fixture page, while its doc comment claimed every page of the context.
+- Both reviewers were already released by Orca.
+- U1f integration round (`ctx_65f0e8e20a2e`, follow-up of `ctx_2e1ad570d32f`): merge integration into U1f, keep both
+  sides of the one conflict in `apps/web/src/lib/index.ts`, make the CSP listener context-wide, and rerun the full CI
+  under the console guard. This is the first time B4a's E2E specs run under the guard. Production fixes outside U1f's
+  paths come back to the coordinator.
+- B4a follow-up round (`ctx_80c0024779c3`, follow-up of `ctx_ca0f7345c7ec`): re-review new issue 1 (ESLint layer
+  rules: `features/**` gets the normal-form rule and relative bans, worker tests get the worker layer bans, with
+  lintText cases for all 10 probes), new issue 2 (coverage tests for `transfer.ts:288,291,366,372` and
+  `write.ts:348`), and a core `sideEffects` guard test.
+- Dispatched from `04beb0b`: **A1x** (`ctx_c45389661885`, gemini-4-carbon high, child worktree `a1x-arch-amend`),
+  **B4b** (`ctx_7662c23c4666`, claude-opus-5-5 high, `b4b-sync`, E2E_PORT 4910) and **B5a** (`ctx_b2d06ee4f1e3`,
+  claude-opus-5-5 high, `b5a-food-diary`, E2E_PORT 4940). B5a starts before U1f merges (keyed commands and no notice
+  tier), then merges integration and reruns CI under the guard. The F1 brief template now tells feature tasks to
+  import db and sync only through `@/db` and `@/sync` in normal form.
+- Quota (17:51): Antigravity 0 % used in every bucket; Claude Pro session 3 %, weekly 33 %.
