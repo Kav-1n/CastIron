@@ -9,6 +9,7 @@ import { bmr, formulaTdee, type EnergyProfile, type LifeStage } from './energy.t
 import { exerciseBudget, type StaticExercise, type TargetMode } from './exercise-energy.ts';
 import { energyGoal, GOAL_RULE, validateManualEnergy, type NutritionGoal } from './goals.ts';
 import {
+  customSplitMinimumKcal,
   KCAL_PER_GRAM,
   MACRO_RULE,
   macroTargets,
@@ -135,6 +136,30 @@ export interface CheckInInput {
   previousTrendWeightKg?: number | null;
 }
 
+/**
+ * Reason codes on `{ status: 'invalid', ... }` from `proposeCheckIn`:
+ * - `'customSplit'`: `macros.preset === 'custom'` has valid bounds, but the clamped `energyKcal` is below
+ *   `minimumKcal` (`customSplitMinimumKcal`); carries both `energyKcal` and `minimumKcal`.
+ * - `'manualTargets'`: `mode === 'manual'` with a missing, non-finite, negative, or non-positive-energy `manual` target.
+ * - `'macroOverflow'`: a non-custom preset's protein and fat floors exceed the target or clamped energy budget.
+ * - `'inputs'`: malformed profile, activity/exercise budget, prior TDEE/targets, weigh-in/composition inputs,
+ *   non-finite goal rate, or an out-of-bounds/missing `macros.custom` object.
+ */
+export type CheckInInvalidReason = 'customSplit' | 'manualTargets' | 'macroOverflow' | 'inputs';
+
+export type CheckInInvalid =
+  | { status: 'invalid'; reason: 'customSplit'; energyKcal: number; minimumKcal: number }
+  | { status: 'invalid'; reason: 'manualTargets' | 'macroOverflow' | 'inputs' };
+
+/**
+ * Propose energy and macro targets for an initial setup, goal/mode switch, or weekly adaptive check-in.
+ *
+ * When `macros.preset === 'custom'` and the clamped energy `E` is at or above `customSplitMinimumKcal`,
+ * `macroTargets` receives `maximumKcal + 4.5` (`KCAL_PER_GRAM.fatG / 2`) so whole-gram macro rounding
+ * cannot reject a fitting split; `minimumKcal` (WB-5 and life-stage floors) is never relaxed.
+ *
+ * Invalid proposals always include a `reason` (`'customSplit'`, `'manualTargets'`, `'macroOverflow'`, or `'inputs'`).
+ */
 export function proposeCheckIn(input: CheckInInput) {
   const {
     today,
@@ -171,9 +196,9 @@ export function proposeCheckIn(input: CheckInInput) {
       (!Number.isFinite(previousTdee.estimateKcal) || !Number.isFinite(previousTdee.sdKcal))) ||
     (previousTargets && !finiteTargets(previousTargets))
   )
-    return { status: 'invalid' as const };
+    return { status: 'invalid' as const, reason: 'inputs' as const };
   const formula = formulaTdee(basal.kcal, budget.pal, lifeStage);
-  if (!formula) return { status: 'invalid' as const };
+  if (!formula) return { status: 'invalid' as const, reason: 'inputs' as const };
   // B7c reads adaptiveSuspended to explain formula use in adaptive mode. Kind records the decision type.
   const adaptiveSuspended =
     mode === 'adaptive' && lifeStage !== 'none' ? ('lifeStage' as const) : null;
@@ -191,7 +216,9 @@ export function proposeCheckIn(input: CheckInInput) {
         previous: previousTdee ?? null,
       })
     : null;
-  if (shouldAdapt && adaptive === null) return { status: 'invalid' as const };
+  if (shouldAdapt && adaptive === null) {
+    return { status: 'invalid' as const, reason: 'inputs' as const };
+  }
   if (
     adaptive?.status === 'hold' &&
     previousTargets &&
@@ -208,7 +235,9 @@ export function proposeCheckIn(input: CheckInInput) {
     (previousTdee.source === 'adaptive' || (adaptive?.status === 'estimated' && !goalChange))
       ? clampWeeklyChange(previousTdee.estimateKcal, estimate.estimateKcal)
       : estimate.estimateKcal;
-  if (activeEstimateKcal === null) return { status: 'invalid' as const };
+  if (activeEstimateKcal === null) {
+    return { status: 'invalid' as const, reason: 'inputs' as const };
+  }
   const tdee: TdeePoint = {
     estimateKcal: activeEstimateKcal,
     sdKcal: estimate.sdKcal,
@@ -222,7 +251,7 @@ export function proposeCheckIn(input: CheckInInput) {
       : estimateBodyFatPct(currentBmi, profile.ageYears, profile.equationSex));
   const composition = bodyFatPct === null ? null : bodyComposition(trendWeightKg, bodyFatPct);
   const density = composition && tissueEnergyDensity(composition.fatMassKg);
-  if (density === null) return { status: 'invalid' as const };
+  if (density === null) return { status: 'invalid' as const, reason: 'inputs' as const };
   const goalInput = {
     goal,
     goalWeightKg: goalWeightKg ?? null,
@@ -237,6 +266,9 @@ export function proposeCheckIn(input: CheckInInput) {
     densityKcalPerKg: density,
   };
   const result = energyGoal(goalInput);
+  if (result.status === 'invalid') {
+    return { status: 'invalid' as const, reason: 'inputs' as const };
+  }
   if (result.status !== 'ok') return result;
 
   let targets: MacroTargets;
@@ -247,7 +279,9 @@ export function proposeCheckIn(input: CheckInInput) {
   let minimumKcal = Math.max(result.floorKcal, lifeStageMinimumKcal);
   let maximumKcal: number | undefined;
   if (mode === 'manual') {
-    if (!manual || !finiteTargets(manual)) return { status: 'invalid' as const };
+    if (!manual || !finiteTargets(manual)) {
+      return { status: 'invalid' as const, reason: 'manualTargets' as const };
+    }
     const validation = validateManualTargets({
       targets: manual,
       profile,
@@ -256,6 +290,9 @@ export function proposeCheckIn(input: CheckInInput) {
       lifeStage,
       belowFloorAck,
     });
+    if (validation.status === 'invalid') {
+      return { status: 'invalid' as const, reason: 'manualTargets' as const };
+    }
     if (validation.status !== 'ok') return validation;
     warnings = validation.warnings;
     targets = manual;
@@ -278,16 +315,49 @@ export function proposeCheckIn(input: CheckInInput) {
       minimumKcal,
       Math.min(maximumKcal ?? result.energyKcal, result.energyKcal),
     );
+    let targetEnergyKcal = energyKcal;
+    if (input.macros.preset === 'custom') {
+      const splitMinimumKcal = customSplitMinimumKcal({
+        ...input.macros,
+        weightKg: trendWeightKg,
+        heightCm: profile.heightCm,
+        bodyFatPct: profile.bodyFatPct ?? null,
+        deficit: energyKcal < goalInput.tdeeKcal,
+      });
+      if (splitMinimumKcal === null) {
+        return { status: 'invalid' as const, reason: 'inputs' as const };
+      }
+      if (energyKcal < splitMinimumKcal) {
+        return {
+          status: 'invalid' as const,
+          reason: 'customSplit' as const,
+          energyKcal,
+          minimumKcal: splitMinimumKcal,
+        };
+      }
+      if (!Number.isInteger(energyKcal)) {
+        targetEnergyKcal =
+          maximumKcal !== undefined && Math.ceil(energyKcal) > maximumKcal
+            ? Math.floor(energyKcal)
+            : Math.ceil(energyKcal);
+      }
+    }
+    const macroMaximumKcal =
+      maximumKcal !== undefined && input.macros.preset === 'custom'
+        ? maximumKcal + KCAL_PER_GRAM.fatG / 2
+        : maximumKcal;
     macroInput = {
       ...input.macros,
-      energyKcal,
+      energyKcal: targetEnergyKcal,
       weightKg: trendWeightKg,
       heightCm: profile.heightCm,
       bodyFatPct: profile.bodyFatPct ?? null,
-      deficit: energyKcal < goalInput.tdeeKcal,
+      deficit: targetEnergyKcal < goalInput.tdeeKcal,
     };
-    macroDetails = macroTargets(macroInput, minimumKcal, maximumKcal);
-    if (!macroDetails) return { status: 'invalid' as const };
+    macroDetails = macroTargets(macroInput, minimumKcal, macroMaximumKcal);
+    if (!macroDetails) {
+      return { status: 'invalid' as const, reason: 'macroOverflow' as const };
+    }
     targets = macroDetails.targets;
   }
 
@@ -396,7 +466,8 @@ export function validateManualTargets(input: {
     GOAL_RULE.floors[profile.equationSex],
     belowFloorAck,
   );
-  if (status !== 'ok') return { status };
+  if (status === 'invalid') return { status: 'invalid' as const };
+  if (status === 'ackRequired') return { status: 'ackRequired' as const };
   const warnings: ManualTargetWarning[] = [];
   const macroKcal =
     KCAL_PER_GRAM.proteinG * proteinG + KCAL_PER_GRAM.carbsG * carbsG + KCAL_PER_GRAM.fatG * fatG;
@@ -409,11 +480,10 @@ export function validateManualTargets(input: {
   return { status: 'ok' as const, warnings };
 }
 
+export type CheckInProposal = ReturnType<typeof proposeCheckIn>;
+
 /** Return an append-only decision for a successful choice, or pass through a non-ok proposal unchanged. */
-export function decideCheckIn(
-  proposal: ReturnType<typeof proposeCheckIn>,
-  decision: 'accept' | 'keepCurrent',
-) {
+export function decideCheckIn(proposal: CheckInProposal, decision: 'accept' | 'keepCurrent') {
   if (proposal.status !== 'ok') return proposal;
   const { effectiveFrom, kind, targets, tdee, inputs } = proposal;
   const previous = inputs.previousTargets;

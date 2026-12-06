@@ -33,6 +33,10 @@ import {
   CALC_VERSION,
   CUSTOM_MACRO_LIMITS,
   DGA_2025_ADDED_SUGAR_MAX_PER_MEAL_G,
+  type CheckInInput,
+  type CheckInInvalid,
+  type CheckInInvalidReason,
+  type CheckInProposal,
   type IntakeDay,
 } from './index.ts';
 
@@ -643,10 +647,28 @@ describe('Nutrition target calculations', () => {
       }),
     ).toBeNull();
 
-    // Brute-force property against every integer e in 1..20,000.
+    // Very large body exceeding 20,000 kcal: 300 kg, 180 cm, bodyFatPct 10, leanMassMode false ->
+    // proteinBasisKg = 300 kg; proteinG = 4 * 300 = 1,200 g (4,800 kcal); fat(e) = 4e / 45.
+    // • At e = 23,992: round(4 * 23992 / 45) = round(2132.62) = 2,133 g (19,197 kcal) -> 23,997 > 23,996 -> null.
+    // • At e = 23,993: fatG = 2,133 g -> 23,997 <= 23,997 -> non-null, and at e = 24,002 (2,134 g = 19,206 kcal),
+    //   4,800 + 19,206 = 24,006 <= 24,006 -> non-null for every integer e >= 23,993.
+    const largeBody = {
+      weightKg: 300,
+      heightCm: 180,
+      bodyFatPct: 10,
+      leanMassMode: false,
+      deficit: false,
+      preset: 'custom' as const,
+      custom: { proteinGPerKg: 4, fatPct: 80 },
+    };
+    expect(customSplitMinimumKcal(largeBody)).toBe(23_993);
+    expect(macroTargets({ ...largeBody, energyKcal: 23_992 })).toBeNull();
+    expect(macroTargets({ ...largeBody, energyKcal: 23_993 })).not.toBeNull();
+
+    // Brute-force property against every integer e from 20,000 (extended to 60,000 when 20,000 is rejected) down to 1.
     fc.assert(
       fc.property(
-        fc.double({ min: 40, max: 180, noNaN: true }),
+        fc.double({ min: 40, max: 320, noNaN: true }),
         fc.double({ min: 130, max: 220, noNaN: true }),
         fc.option(fc.double({ min: 5, max: 55, noNaN: true }), { nil: null }),
         fc.boolean(),
@@ -672,8 +694,9 @@ describe('Nutrition target calculations', () => {
             custom: { proteinGPerKg, fatPct },
           };
           const minKcal = customSplitMinimumKcal(input);
-          let bruteForce = 20_000;
-          for (let e = 20_000; e >= 1; e--) {
+          const scanTop = macroTargets({ ...input, energyKcal: 20_000 }) === null ? 60_000 : 20_000;
+          let bruteForce = scanTop;
+          for (let e = scanTop; e >= 1; e--) {
             if (macroTargets({ ...input, energyKcal: e }) === null) break;
             bruteForce = e;
           }
@@ -685,7 +708,7 @@ describe('Nutrition target calculations', () => {
         },
       ),
     );
-  });
+  }, 45_000);
 
   it('[TG-6] preserves weekly energy and respects floors when moving calories and carbs', () => {
     const schedule = [true, false, true, false, true, false, false];
@@ -841,13 +864,25 @@ describe('Nutrition target calculations', () => {
     expect(proposeCheckIn({ ...input, profile: { ...profile, ageYears: 16 } }).status).toBe(
       'adultTargetsOnly',
     );
-    expect(proposeCheckIn({ ...input, mode: 'static', activityPal: 0 }).status).toBe('invalid');
+    expect(proposeCheckIn({ ...input, mode: 'static', activityPal: 0 })).toEqual({
+      status: 'invalid',
+      reason: 'inputs',
+    });
     const manual = { ...baseline, energyKcal: 1400 };
     expect(proposeCheckIn({ ...input, mode: 'manual', manual }).status).toBe('ackRequired');
     expect(proposeCheckIn({ ...input, mode: 'manual', manual, belowFloorAck: true })).toMatchObject(
       { status: 'ok', kind: 'manual', targets: manual },
     );
-    expect(proposeCheckIn({ ...input, mode: 'manual', manual: null }).status).toBe('invalid');
+    expect(proposeCheckIn({ ...input, mode: 'manual', manual: null })).toEqual({
+      status: 'invalid',
+      reason: 'manualTargets',
+    });
+    expect(
+      proposeCheckIn({ ...input, mode: 'manual', manual: { ...baseline, energyKcal: 0 } }),
+    ).toEqual({
+      status: 'invalid',
+      reason: 'manualTargets',
+    });
     expect(isCheckInDue({ today: day(1), weekday: 4, targetsStartDay: day(1) })).toBe(false);
     expect(
       isCheckInDue({ today: day(9), weekday: 4, targetsStartDay: day(1), lastDecisionDay: day(1) }),
@@ -1167,6 +1202,163 @@ describe('Nutrition target calculations', () => {
           const days = present(trainingDayMacros(macros, schedule, 1500, pct));
           expect(days.reduce((sum, item) => sum + item.energyKcal, 0)).toBe(macros.energyKcal * 7);
           expect(days.reduce((sum, item) => sum + item.carbsG, 0)).toBe(macros.carbsG * 7);
+        },
+      ),
+    );
+  });
+
+  it('[TG-3] allows custom splits within the 4.5 kcal cap tolerance, reports customSplit minimum on shortfall, and preserves non-custom presets', () => {
+    type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+    const invalidShapeMatches: Same<
+      Extract<CheckInProposal, { status: 'invalid' }>,
+      CheckInInvalid
+    > = true;
+    const reasonUnionMatches: Same<CheckInInvalid['reason'], CheckInInvalidReason> = true;
+    expect(invalidShapeMatches).toBe(true);
+    expect(reasonUnionMatches).toBe(true);
+
+    // Review vector: 100 kg, 180 cm, no body fat, custom { proteinGPerKg: 3, fatPct: 50 } -> minimum 1,940 kcal.
+    // With goal 'maintain' and previousTdee = 2,500 kcal (adaptive), goal energy is >= 2,400 kcal, so
+    // previousTargets.energyKcal = cap - 100 clamps E to cap (since cap - 100 < 2,000 => range = 100).
+    const baseCustom: CheckInInput = {
+      today: day(28),
+      mode: 'adaptive',
+      profile: { ageYears: 30, heightCm: 180, weightKg: 100, equationSex: 'male' },
+      trendWeightKg: 100,
+      lifeStage: 'none',
+      activityPal: 1.55,
+      staticExercise: 'palIncludesExercise',
+      weighIns: Array.from({ length: 28 }, (_, i) => ({ day: day(i + 1), weightKg: 100 })),
+      intake: Array.from({ length: 28 }, (_, i) => ({
+        day: day(i + 1),
+        energyKcal: 2500,
+        entryCount: 3,
+      })),
+      goal: 'maintain',
+      previousTdee: { estimateKcal: 2500, sdKcal: 100, source: 'adaptive' },
+      macros: { preset: 'custom', custom: { proteinGPerKg: 3, fatPct: 50 }, leanMassMode: false },
+    };
+
+    for (const clampedCap of [1940, 1941, 1942]) {
+      const proposal = proposeCheckIn({
+        ...baseCustom,
+        previousTargets: {
+          energyKcal: clampedCap - 100,
+          proteinG: 200,
+          fatG: 80,
+          carbsG: 80,
+          fiberG: 26,
+        },
+      });
+      expect(proposal).toMatchObject({
+        status: 'ok',
+        targets: { energyKcal: 1944, proteinG: 243, fatG: 108, carbsG: 0 },
+        inputs: { maximumKcal: clampedCap },
+      });
+      if (proposal.status === 'ok') {
+        expect(proposal.targets.energyKcal).toBeGreaterThanOrEqual(proposal.inputs.minimumKcal);
+        expect(proposal.targets.energyKcal).toBeLessThanOrEqual(clampedCap + 4.5);
+      }
+    }
+
+    // Clamping E to 1,939 (< 1,940) returns typed customSplit invalid with energyKcal and minimumKcal.
+    const shortfall = proposeCheckIn({
+      ...baseCustom,
+      previousTargets: { energyKcal: 1839, proteinG: 200, fatG: 80, carbsG: 80, fiberG: 26 },
+    });
+    expect(shortfall).toEqual({
+      status: 'invalid',
+      reason: 'customSplit',
+      energyKcal: 1939,
+      minimumKcal: 1940,
+    });
+    expect(decideCheckIn(shortfall, 'accept')).toBe(shortfall);
+
+    // Fractional weekly cap (previousTargets.energyKcal = 2004 -> range = 100.2 -> cap = 2104.2) also succeeds.
+    const fractionalCap = proposeCheckIn({
+      ...baseCustom,
+      previousTargets: { energyKcal: 2004, proteinG: 243, fatG: 108, carbsG: 15, fiberG: 28 },
+    });
+    expect(fractionalCap.status).toBe('ok');
+
+    // Out-of-bounds custom object -> reason 'inputs'; extreme preset protein overflow -> reason 'macroOverflow'.
+    expect(
+      proposeCheckIn({
+        ...baseCustom,
+        macros: { preset: 'custom', custom: { proteinGPerKg: 0.5, fatPct: 30 } },
+      }),
+    ).toEqual({ status: 'invalid', reason: 'inputs' });
+    expect(
+      proposeCheckIn({
+        ...baseCustom,
+        profile: {
+          ageYears: 30,
+          heightCm: 180,
+          weightKg: 260,
+          bodyFatPct: 12,
+          equationSex: 'male',
+        },
+        trendWeightKg: 260,
+        previousTargets: { energyKcal: 1500, proteinG: 150, fatG: 50, carbsG: 112, fiberG: 21 },
+        macros: { preset: 'highProtein' },
+      }),
+    ).toEqual({ status: 'invalid', reason: 'macroOverflow' });
+
+    // Property: for all non-custom presets (including balanced and keto), every non-invalid proposal
+    // matches the exact unrelaxed macroTargets(macroInput, minimumKcal, maximumKcal) calculation.
+    fc.assert(
+      fc.property(
+        fc.constantFrom('balanced', 'highProtein', 'lowCarb', 'keto'),
+        fc.constantFrom('adaptive', 'static'),
+        fc.constantFrom('lose', 'maintain', 'gain'),
+        fc.double({ min: 50, max: 140, noNaN: true }),
+        fc.double({ min: 150, max: 205, noNaN: true }),
+        fc.boolean(),
+        fc.option(fc.integer({ min: 1550, max: 3200 }), { nil: null }),
+        (preset, mode, goal, weightKg, heightCm, goalChange, prevKcal) => {
+          const checkInput: CheckInInput = {
+            ...baseCustom,
+            mode,
+            goal,
+            goalChange,
+            profile: { ageYears: 30, heightCm, weightKg, equationSex: 'male' },
+            trendWeightKg: weightKg,
+            previousTargets:
+              prevKcal === null
+                ? null
+                : { energyKcal: prevKcal, proteinG: 150, fatG: 60, carbsG: 150, fiberG: 25 },
+            macros: { preset },
+          };
+          const out = proposeCheckIn(checkInput);
+          if (out.status === 'invalid') {
+            expect(['inputs', 'macroOverflow']).toContain(out.reason);
+            return;
+          }
+          if (out.status !== 'ok') return;
+          const {
+            minimumKcal,
+            maximumKcal,
+            goalResult,
+            macroInput: recordedMacroInput,
+          } = out.inputs;
+          const expectedEnergy = Math.max(
+            minimumKcal,
+            Math.min(maximumKcal ?? goalResult.energyKcal, goalResult.energyKcal),
+          );
+          expect(recordedMacroInput?.energyKcal).toBe(expectedEnergy);
+          const legacyMacros = present(
+            macroTargets(
+              present(recordedMacroInput),
+              minimumKcal,
+              maximumKcal === null ? undefined : maximumKcal,
+            ),
+          );
+          expect(out.targets).toEqual(legacyMacros.targets);
+          expect(out.inputs.macroDetails).toEqual(legacyMacros);
+          if (maximumKcal !== null) {
+            expect(out.targets.energyKcal).toBeLessThanOrEqual(maximumKcal);
+          }
+          expect(out.targets.energyKcal).toBeGreaterThanOrEqual(minimumKcal);
         },
       ),
     );
