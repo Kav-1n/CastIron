@@ -369,6 +369,17 @@ describe('putMerged', () => {
     expect(await dumpStores(db, ALL_TOUCHED)).toEqual(before);
   });
 
+  it('overwrites a stored row holding a non-JSON value (B4a re-review 1, new issue 2)', async () => {
+    const id = testId();
+    // A stored row the canonical form can't encode never equals an incoming record: it is replaced.
+    await db.waterLogs.put({ ...remoteRecord(water({}, id)), x_bad: Number.NaN } as never);
+    const incoming = remoteRecord({ ...water({}, id), day: '2026-12-05' });
+    expect(await putMerged('waterLogs', incoming)).toEqual({ changed: true, future: false });
+    const stored = await db.waterLogs.get(id);
+    expect(stored).toMatchObject({ day: '2026-12-05' });
+    expect(stored).not.toHaveProperty('x_bad');
+  });
+
   it('throws on an invalid record and writes nothing', async () => {
     await expect(putMerged('waterLogs', { id: testId(), junk: true })).rejects.toBeInstanceOf(
       WriteValidationError,
