@@ -1,13 +1,18 @@
 // Cloudflare Worker deployment config. Local development needs no Cloudflare login:
-//   npm run build            (the assets directory must exist)
-//   npm run dev:worker       (wrangler dev --local, port 8787, Miniflare-backed local D1)
+//   npm run dev:secrets                                       (repo root; writes the gitignored .dev.vars)
+//   npm run build                                             (the assets directory must exist)
+//   npx wrangler d1 migrations apply castiron --local         (in apps/server; creates the local D1 schema)
+//   npm run dev:worker                                        (wrangler dev --local, port 8787)
+// `wrangler dev` reads .dev.vars and lets it override "vars" below (so ENVIRONMENT=development locally).
+// The Node entry instead applies migrations itself at startup (src/db/migrate.ts).
 //
-// Deploying needs the user's Cloudflare login and explicit OK (AGENTS.md), and is NOT part of B0:
+// Deploying needs the user's Cloudflare login and explicit OK (AGENTS.md), and is NOT part of B3:
 //   1. `wrangler d1 create castiron`, then paste the printed id into `database_id` below
 //      (or keep it out of git with a deploy-time override).
-//   2. `wrangler d1 migrations apply castiron --remote` (migrations arrive with B3).
+//   2. `wrangler d1 migrations apply castiron --remote`.
 //   3. `wrangler secret put PEPPER` and `wrangler secret put WRAP_KEY` (see .dev.vars.example).
-//   4. `wrangler deploy`.
+//   4. Add "ORIGIN": "https://<your worker host>" to "vars" (the server refuses to start without it).
+//   5. `wrangler deploy`.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "castiron",
@@ -27,8 +32,12 @@
       "migrations_dir": "migrations",
     },
   ],
+  // The daily maintenance job (ARCHITECTURE §9.7), 03:17 UTC: runs the Worker's `scheduled` handler.
+  "triggers": {
+    "crons": ["17 3 * * *"],
+  },
   "vars": {
-    "ENVIRONMENT": "development",
+    "ENVIRONMENT": "production",
     "MAX_USERS": "500",
     "ALLOW_SIGNUP": "true",
   },

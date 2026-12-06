@@ -19,6 +19,7 @@
     "dev:web": "npm run dev -w @castiron/web",
     "dev:server": "npm run dev -w @castiron/server",
     "dev:worker": "npm run dev:worker -w @castiron/server",
+    "dev:secrets": "node apps/server/scripts/dev-secrets.ts",
     "build": "npm run build -w @castiron/web",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
