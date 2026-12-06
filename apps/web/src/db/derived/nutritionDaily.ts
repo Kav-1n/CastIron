@@ -12,16 +12,22 @@
  * - Water is the sum of `toMl(amount)` of the day's live water logs.
  * - Completeness: B1b's `dayCompleteness` gives the automatic state (`complete: undefined`); the live `dayStatus`
  *   record's `complete` is reported next to it as the manual override, and `effective` is what applies.
- *   The automatic state needs up to 28 earlier logged days, so diary entries and day statuses are read from
- *   {@link HISTORY_LOOKBACK_DAYS} days before `from` (history only; those days are not returned).
+ *   The automatic state of a day is core `dayCompleteness` over the user's whole history, whatever the range
+ *   asked for: the same day gets the same `auto` from a 1-day and a 90-day read. Only the
+ *   {@link COMPLETENESS}`.historyDays` (28) eligible logged days before `from` can affect a day of the range
+ *   (eligible: core `isLoggedDay` and `dayStatus.complete !== false`), so diary entries are read newest first
+ *   from `to` and the cursor stops once 28 eligible whole days before `from` are in (history only; those days are
+ *   not returned). Day statuses are read up to `to` (at most one live row per day).
  *
  * Tombstoned rows never count. A range costs one indexed query per input table, never one per day.
  */
 import { addDays, diffDays, NUTRIENT_KEYS, toMl, type TableRecord } from '@castiron/core/schema';
 import {
   CALC_VERSION,
+  COMPLETENESS,
   dayCompleteness,
   dayTotals,
+  isLoggedDay,
   nutrientAmount,
   type IntakeDay,
 } from '@castiron/core/nutrition';
@@ -36,10 +42,7 @@ export const NUTRITION_DAILY_INPUTS = ['diaryEntries', 'dayStatus', 'waterLogs']
  * The cache's calcVersion: B1b's nutrition `CALC_VERSION` × 1000 + this module's own version, so a change of either
  * the core math or this mapping recomputes every cached range.
  */
-export const calcVersion = CALC_VERSION * 1000 + 1;
-
-/** Calendar days before `from` read as completeness history. */
-export const HISTORY_LOOKBACK_DAYS = 60;
+export const calcVersion = CALC_VERSION * 1000 + 2;
 
 /** The longest range accepted (about ten years). */
 export const NUTRITION_DAILY_MAX_DAYS = 3700;
@@ -143,6 +146,16 @@ function total(totals: Readonly<Record<string, number>>, key: string): number | 
   return Object.hasOwn(totals, key) ? (totals[key] ?? null) : null;
 }
 
+/** The core `IntakeDay` of a day from its live entries and its live `dayStatus.complete`. */
+function intakeFrom(day: string, live: readonly DiaryEntry[], complete: boolean | null): IntakeDay {
+  return {
+    day,
+    energyKcal: live.length === 0 ? null : total(dayTotals(live).totals, 'energyKcal'),
+    entryCount: live.length,
+    complete,
+  };
+}
+
 /** The pure part: the days `from`..`to` from already-read rows (rows outside the range are history). */
 export function computeNutritionDaily(
   from: string,
@@ -162,13 +175,7 @@ export function computeNutritionDaily(
   const intakeOf = (day: string): IntakeDay => {
     const cached = intakeDays.get(day);
     if (cached !== undefined) return cached;
-    const list = entries.get(day) ?? [];
-    const intake: IntakeDay = {
-      day,
-      energyKcal: list.length === 0 ? null : total(dayTotals(list).totals, 'energyKcal'),
-      entryCount: list.length,
-      complete: status.get(day) ?? null,
-    };
+    const intake = intakeFrom(day, entries.get(day) ?? [], status.get(day) ?? null);
     intakeDays.set(day, intake);
     return intake;
   };
@@ -210,20 +217,53 @@ function checkRange(from: string, to: string): void {
     throw new RangeError('nutritionDaily: range too long');
 }
 
-/** Reads and computes the range without the cache: one indexed query per input table. */
+/**
+ * Reads and computes the range without the cache: one read transaction, one indexed query per input table.
+ *
+ * Diary entries are walked newest first from `to` as one cursor, a whole day at a time. A day before `from` counts
+ * towards the history once all its entries are in; the cursor stops at the first entry of an older day once
+ * {@link COMPLETENESS}`.historyDays` such days are eligible, so the cost is the range plus those days (and any
+ * ineligible days between them), never the whole table.
+ */
 export async function readNutritionDaily(
   from: string,
   to: string,
   db: CastironDb = getDb(),
 ): Promise<NutritionDay[]> {
   checkRange(from, to);
-  const historyFrom = addDays(from, -HISTORY_LOOKBACK_DAYS);
   const rows = await db.transaction('r', [...NUTRITION_DAILY_INPUTS], async () => {
-    const [diaryEntries, dayStatus, waterLogs] = await Promise.all([
-      db.diaryEntries.where('day').between(historyFrom, to, true, true).toArray(),
-      db.dayStatus.where('day').between(historyFrom, to, true, true).toArray(),
+    const [dayStatus, waterLogs] = await Promise.all([
+      db.dayStatus.where('day').belowOrEqual(to).toArray(),
       db.waterLogs.where('day').between(from, to, true, true).toArray(),
     ]);
+    const status = statusByDay(dayStatus);
+    let eligible = 0;
+    let currentDay: string | null = null;
+    let currentLive: DiaryEntry[] = [];
+    /** Called when every entry of `currentDay` has been seen. */
+    const closeDay = (): void => {
+      if (currentDay === null || currentDay >= from) return;
+      const complete = status.get(currentDay) ?? null;
+      if (complete !== false && isLoggedDay(intakeFrom(currentDay, currentLive, complete))) {
+        eligible += 1;
+      }
+    };
+    const diaryEntries = await db.diaryEntries
+      .where('day')
+      .belowOrEqual(to)
+      .reverse()
+      .until((row) => {
+        if (row.day === currentDay) {
+          if (!row.deleted) currentLive.push(row);
+          return false;
+        }
+        closeDay();
+        if (eligible >= COMPLETENESS.historyDays) return true;
+        currentDay = row.day;
+        currentLive = row.deleted ? [] : [row];
+        return false;
+      })
+      .toArray();
     return { diaryEntries, dayStatus, waterLogs };
   });
   return computeNutritionDaily(from, to, rows);
