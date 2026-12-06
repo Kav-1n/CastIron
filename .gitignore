@@ -1,0 +1,40 @@
+# deps & builds
+node_modules/
+dist/
+build/
+.turbo/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# test artifacts
+playwright-report/
+test-results/
+blob-report/
+.shots/
+
+# env & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# local data (raw datasets are downloaded by scripts, never committed)
+data/raw/
+data/cache/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db
+!apps/**/fixtures/*.db
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
+npm-debug.log*
