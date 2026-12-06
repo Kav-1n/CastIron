@@ -1,13 +1,7 @@
 import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SINGLETON_IDS, TABLE_NAMES } from '@castiron/core/schema';
-import {
-  deleteDatabase,
-  enqueueAllSynced,
-  clearOutbox,
-  THEME_STORAGE_KEY,
-  wipeSyncedStores,
-} from './account.ts';
+import { deleteDatabase, enqueueAllSynced, clearOutbox, wipeSyncedStores } from './account.ts';
 import { BOOT_SNAPSHOT_TABLES, fillBootSnapshot, getBootSnapshot } from './bootSnapshot.ts';
 import { getMeta, getTableVersions, setMeta } from './meta.ts';
 import { closeDb, ensureMeta, getDb, lastDbEvent, newNodeId, onDbEvent, openDb } from './open.ts';
@@ -23,6 +17,7 @@ import {
 } from './schema.ts';
 import { put, remove, type PutInput } from './write.ts';
 import { freshDb, resetDatabase, signIn, water, weight } from './test/helpers.ts';
+import { DEVICE_KEYS, subscribeDeviceKey } from '../lib/storage.ts';
 
 const DAY = 86_400_000;
 const T0 = Date.parse('2026-06-01T12:00:00Z');
@@ -167,7 +162,8 @@ describe('boot snapshot', () => {
     expect((await fillBootSnapshot(db)).hasSyncedRecords).toBe(true);
   });
 
-  it('costs one keyed limit(1) read per store, stopping at the first hit', async () => {
+  it('costs one keyed limit(1) read per store, each in its own transaction', async () => {
+    const transaction = vi.spyOn(db, 'transaction');
     const limits: string[] = [];
     for (const table of BOOT_SNAPSHOT_TABLES) {
       const tbl = syncedTable(db, table);
@@ -185,14 +181,18 @@ describe('boot snapshot', () => {
         return collection;
       });
     }
-    await fillBootSnapshot(db);
-    expect(limits).toEqual(BOOT_SNAPSHOT_TABLES.map((t) => `${t}:1`));
+    const expected = BOOT_SNAPSHOT_TABLES.map((t) => `${t}:1`).sort();
+    expect((await fillBootSnapshot(db)).hasSyncedRecords).toBe(false);
+    expect([...limits].sort()).toEqual(expected);
+    // No transaction over every store: WebKit makes that slow at boot.
+    expect(transaction).not.toHaveBeenCalled();
 
     limits.length = 0;
     await db.waterLogs.put(await put('waterLogs', water()));
-    await fillBootSnapshot(db);
-    const stop = BOOT_SNAPSHOT_TABLES.indexOf('waterLogs');
-    expect(limits).toEqual(BOOT_SNAPSHOT_TABLES.slice(0, stop + 1).map((t) => `${t}:1`));
+    transaction.mockClear();
+    expect((await fillBootSnapshot(db)).hasSyncedRecords).toBe(true);
+    expect([...limits].sort()).toEqual(expected);
+    expect(transaction).not.toHaveBeenCalled();
   });
 });
 
@@ -295,26 +295,36 @@ describe('account helpers', () => {
     },
   );
 
-  it('deletes the database and the theme key; the next start gets a new node id', async () => {
+  it('deletes the database and every registered device key; the next start gets a new node id', async () => {
     const { nodeId } = await ensureMeta(db);
     await fillBootSnapshot(db);
     await put('waterLogs', water());
-    localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    expect(DEVICE_KEYS.length).toBeGreaterThan(0);
+    for (const key of DEVICE_KEYS) localStorage.setItem(key, 'set-before-wipe');
+    // Keys outside the registry (another app on the same origin, a dev tool) are left alone.
+    localStorage.setItem('unrelated.key', 'kept');
+    const [firstKey] = DEVICE_KEYS;
+    const listener = vi.fn();
+    const unsubscribe = subscribeDeviceKey(firstKey, listener);
     await deleteDatabase();
+    unsubscribe();
     expect(await Dexie.exists(DB_NAME)).toBe(false);
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+    for (const key of DEVICE_KEYS) expect(localStorage.getItem(key), key).toBeNull();
+    expect(localStorage.getItem('unrelated.key')).toBe('kept');
+    localStorage.removeItem('unrelated.key');
+    // Same-tab subscribers hear the removal, so device-key UI resets without a reload.
+    expect(listener).toHaveBeenCalled();
     expect(getBootSnapshot().hasSyncedRecords).toBe(false);
     const next = await ensureMeta(getDb());
     expect(next.nodeId).not.toBe(nodeId);
   });
 
   it('still deletes the database when localStorage throws', async () => {
-    vi.stubGlobal('localStorage', {
-      removeItem: () => {
-        throw new DOMException('denied', 'SecurityError');
-      },
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
     });
     await expect(deleteDatabase()).resolves.toBeUndefined();
+    expect(removeItem).toHaveBeenCalledTimes(DEVICE_KEYS.length);
     expect(await Dexie.exists(DB_NAME)).toBe(false);
   });
 });

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
 import {
   getBootSnapshot,
   getDb,
@@ -8,9 +10,11 @@ import {
   type RestTimerMeta,
 } from '@/db';
 import { setLogSink, type LogEntry } from '@/lib/log';
-import { put } from '../db/write.ts';
+import { SINGLETON_IDS, type TableRecord } from '@castiron/core/schema';
+import { put, type PutInput } from '../db/write.ts';
 import { resetDatabase, water } from '../db/test/helpers.ts';
 import { boot, installWindowErrorLogging, resetBootForTests } from './boot.ts';
+import { CardErrorBoundary, ErrorBoundary, setDiagnosticsLogger } from './ErrorBoundary.tsx';
 
 let logs: LogEntry[];
 
@@ -24,6 +28,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  cleanup();
+  setDiagnosticsLogger(null);
   vi.useRealTimers();
   await resetDatabase();
 });
@@ -67,6 +73,48 @@ describe('boot', () => {
     const { snapshot, idleDone } = await boot({ appVersion: '1.0.0' });
     expect(snapshot.hasSyncedRecords).toBe(true);
     await idleDone;
+  });
+
+  it('Zod-checks the stored settings row and reports it in boot/ready', async () => {
+    const first = await boot({ appVersion: '1.0.0' });
+    first.cancelIdle();
+    await first.idleDone;
+    expect((await stored()).find((e) => e.code === 'ready')?.data).toEqual({
+      hasSyncedRecords: false,
+      settings: 'none',
+    });
+
+    await put('settings', {
+      id: SINGLETON_IDS.settings,
+      units: { mass: 'lb', length: 'in', volume: 'floz', energy: 'kcal' },
+    } as unknown as PutInput<'settings'>);
+    const second = await boot({ appVersion: '1.0.0' });
+    second.cancelIdle();
+    await second.idleDone;
+    expect(second.snapshot.settings.units.mass).toBe('lb');
+    expect((await stored()).filter((e) => e.code === 'ready').at(-1)?.data).toEqual({
+      hasSyncedRecords: false,
+      settings: 'valid',
+    });
+  });
+
+  it('logs an invalid settings row by code and still boots with it', async () => {
+    const db = getDb();
+    await db.open();
+    const row = { id: SINGLETON_IDS.settings, units: 'not an object, typed by the user' };
+    await db.settings.put(row as unknown as TableRecord<'settings'>);
+    const { idleDone, cancelIdle } = await boot({ appVersion: '1.0.0' });
+    cancelIdle();
+    await idleDone;
+    const lines = await stored();
+    expect(lines).toContainEqual({
+      level: 'warn',
+      area: 'boot',
+      code: 'settings.invalid',
+      data: { error: 'RecordParseError' },
+    });
+    expect(lines.find((e) => e.code === 'ready')?.data).toMatchObject({ settings: 'invalid' });
+    expect(JSON.stringify(lines)).not.toContain('typed by the user');
   });
 
   it('runs the idle steps in order: rest timer, catalog, housekeeping', async () => {
@@ -145,6 +193,40 @@ describe('boot', () => {
       data: { error: 'InvalidStateError' },
     });
     expect(await codes()).not.toContain('boot:ready');
+  });
+
+  it("sends errors caught by U1's error boundaries to diagnostics as codes, never their message", async () => {
+    const { idleDone, cancelIdle } = await boot({ appVersion: '1.0.0' });
+    cancelIdle();
+    await idleDone;
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const Thrower = (): never => {
+      throw new RangeError('secret meal name');
+    };
+    render(
+      createElement(
+        'div',
+        null,
+        createElement(ErrorBoundary, { area: 'app', children: createElement(Thrower) }),
+        createElement(CardErrorBoundary, { cardId: 'water', children: createElement(Thrower) }),
+      ),
+    );
+    quiet.mockRestore();
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    const lines = await stored();
+    expect(lines).toContainEqual({
+      level: 'error',
+      area: 'app',
+      code: 'react_error_boundary',
+      data: { name: 'RangeError' },
+    });
+    expect(lines).toContainEqual({
+      level: 'error',
+      area: 'today.water',
+      code: 'react_error_boundary',
+      data: { name: 'RangeError' },
+    });
+    expect(JSON.stringify(lines)).not.toContain('secret');
   });
 });
 

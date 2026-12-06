@@ -26,22 +26,24 @@ export const BOOT_SNAPSHOT_TABLES: readonly TableName[] = SYNCED_TABLES.filter(
 let snapshot: BootSnapshot | null = null;
 
 /**
- * Reads the snapshot in one read transaction: the settings row, then one keyed `limit(1)` read per other synced
- * store, stopping at the first store with a row. Stores and returns it.
+ * Reads the snapshot: the settings row and one keyed `limit(1)` read per other synced store, all issued at once,
+ * each in its own read transaction. Not one transaction over every store: in WebKit, opening a read transaction
+ * that spans the ~20 synced stores alone costs about 230 ms at boot, against about 15-45 ms for the same reads
+ * done separately (measured on Playwright's iPhone WebKit, B4a phase 3). The reads need no common snapshot: the
+ * result is one boolean, and a write between two reads could only make it true. Stores and returns it.
  */
 export async function fillBootSnapshot(db: CastironDb): Promise<BootSnapshot> {
-  const next = await db.transaction('r', [...SYNCED_TABLES], async () => {
-    const settings = settingsFrom(await db.settings.get(SINGLETON_IDS.settings));
-    let hasSyncedRecords = false;
-    for (const table of BOOT_SNAPSHOT_TABLES) {
+  const [row, ...counts] = await Promise.all([
+    db.settings.get(SINGLETON_IDS.settings),
+    ...BOOT_SNAPSHOT_TABLES.map(async (table) => {
       const keys = await syncedTable(db, table).toCollection().limit(1).primaryKeys();
-      if (keys.length > 0) {
-        hasSyncedRecords = true;
-        break;
-      }
-    }
-    return { settings, hasSyncedRecords };
-  });
+      return keys.length;
+    }),
+  ]);
+  const next: BootSnapshot = {
+    settings: settingsFrom(row),
+    hasSyncedRecords: counts.some((n) => n > 0),
+  };
   snapshot = next;
   return next;
 }

@@ -1,18 +1,55 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from '@tanstack/react-router';
+import { boot } from '@/app/boot';
 import { registerServiceWorker } from '@/app/pwa';
 import { router } from '@/app/router';
+import { DbEventBanner } from '@/db';
+import { ErrorState } from '@/ui/Feedback';
+import { version } from '../package.json';
 import '@/app/styles.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element');
 
-createRoot(container).render(
+if (import.meta.env.PROD) registerServiceWorker();
+
+// Until boot finishes, only the database banner renders: a blocked open waits for other windows to close.
+const root = createRoot(container);
+root.render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <DbEventBanner />
   </StrictMode>,
 );
 
-// The service worker is built only for production; dev serves modules directly.
-if (import.meta.env.PROD) registerServiceWorker();
+/** Boots, then renders the app (or the storage error screen). A function rather than a top-level await. */
+async function start(): Promise<void> {
+  try {
+    await boot({ appVersion: version });
+  } catch {
+    // boot() has logged the failure code. Without local storage the app cannot run, so say so and offer a retry.
+    root.render(
+      <StrictMode>
+        <DbEventBanner />
+        <main className="mx-auto max-w-2xl p-6">
+          <ErrorState
+            title="Castiron can't open its data on this device"
+            description="This browser blocked local storage, or it isn't available in this window (some private modes turn it off). Allow site data for Castiron, then try again."
+            onRetry={() => {
+              window.location.reload();
+            }}
+          />
+        </main>
+      </StrictMode>,
+    );
+    return;
+  }
+  root.render(
+    <StrictMode>
+      <DbEventBanner />
+      <RouterProvider router={router} />
+    </StrictMode>,
+  );
+}
+
+void start();

@@ -6,6 +6,7 @@ import Dexie, { type Table } from 'dexie';
 import type { Envelope } from '@castiron/core/schema';
 import { postData, postSync } from '../lib/broadcast.ts';
 import { log } from '../lib/log.ts';
+import { DEVICE_KEYS, removeStorage } from '../lib/storage.ts';
 import { resetBootSnapshot } from './bootSnapshot.ts';
 import { deletedAt, TOMBSTONE_TTL_MS } from './housekeeping.ts';
 import { afterCommit, bumpLocalStores, bumpTableVersions } from './meta.ts';
@@ -19,9 +20,6 @@ import {
   type OutboxRow,
 } from './schema.ts';
 import { resetPersistenceRequest } from './write.ts';
-
-/** The `localStorage` key of the theme choice (U1), removed with the database (§5.3 "Sign out, remove data"). */
-export const THEME_STORAGE_KEY = 'castiron.theme';
 
 export interface EnqueueAllOptions {
   /**
@@ -119,19 +117,17 @@ export async function wipeSyncedStores(
 }
 
 /**
- * Deletes the whole database (photos, `foodCache`, `derived`, `diagnostics` and `keys` included) and the theme key
- * (§5.3 "Sign out, remove data"). Other tabs get a `versionchange` event and show the reload banner. The next start
- * creates a new `nodeId`. Rejects when the delete fails (the caller shows the error).
+ * Deletes the whole database (photos, `foodCache`, `derived`, `diagnostics` and `keys` included) and every registered
+ * `castiron.*` device key in `lib/storage.ts` `DEVICE_KEYS` (§5.3 "Sign out, remove data"). The key list comes from
+ * the registry, so adding or removing a device key needs no change here. Other tabs get a `versionchange` event and
+ * show the reload banner. The next start creates a new `nodeId`. Rejects when the delete fails (the caller shows the
+ * error).
  */
 export async function deleteDatabase(): Promise<void> {
   closeDb();
   await Dexie.delete(DB_NAME);
-  try {
-    // Throws (and is ignored) where localStorage is missing or locked down; the database is what matters.
-    localStorage.removeItem(THEME_STORAGE_KEY);
-  } catch {
-    // See above.
-  }
+  // removeStorage swallows the error where localStorage is missing or locked down; the database is what matters.
+  for (const key of DEVICE_KEYS) removeStorage(key);
   resetPersistenceRequest();
   resetBootSnapshot();
 }

@@ -131,6 +131,7 @@ export {
   useSettings,
   useTargets,
 } from './hooks.ts';
+export { DbEventBanner, type DbEventBannerProps } from './DbEventBanner.tsx';
 
 // Local-only stores
 export {

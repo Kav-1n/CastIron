@@ -2,14 +2,18 @@
  * The data steps of startup (ARCHITECTURE §3.2). `main.tsx` awaits {@link boot} before the first render.
  *
  * Before the first render (inside the §16 boot budget):
- * 1. register the diagnostics sink, so lines logged from here on are kept (§17);
+ * 1. register the diagnostics sink, so lines logged from here on are kept (§17), and hand `lib/log.ts` to U1's
+ *    error boundaries (`setDiagnosticsLogger`), so render errors reach diagnostics as codes only;
  * 2. open the database (a `blocked` open waits; the shell shows the event from `onDbEvent`);
- * 3. ensure `meta.nodeId` and `meta.clock` (§4.5);
- * 4. read settings with defaults and fill the boot snapshot (`getBootSnapshot()`).
+ * 3. at the same time: ensure `meta.nodeId` and `meta.clock` (§4.5),
+ * 4. read settings with defaults and fill the boot snapshot (`getBootSnapshot()`), and Zod-check the stored settings
+ *    row: an invalid row is logged (`boot/settings.invalid`) and still read with defaults, like `useSettings()` does.
+ *    `boot/ready` reports `settings: none | valid | invalid`; the CSP guard (`e2e/db-csp.spec.ts`) waits for it.
  *
  * Then, at idle, one after the other (each failure is logged and does not stop the next):
  * the rest-timer restore hook (B6), the catalog load (§11), and housekeeping (§5.4).
  */
+import { parseRecord, SINGLETON_IDS } from '@castiron/core/schema';
 import {
   fillBootSnapshot,
   getDb,
@@ -19,10 +23,12 @@ import {
   registerDiagnosticsSink,
   runHousekeeping,
   type BootSnapshot,
+  type CastironDb,
   type RestTimerMeta,
 } from '@/db';
 import { runWhenIdle } from '@/lib/idle';
 import { errorCode, log } from '@/lib/log';
+import { setDiagnosticsLogger } from './ErrorBoundary';
 
 export interface BootOptions {
   /** The running app version (housekeeping retries `foreign` rows after it changes). */
@@ -84,6 +90,18 @@ function runIdleSteps(
   };
 }
 
+type SettingsCheck = 'none' | 'valid' | 'invalid';
+
+/** Zod-parses the stored settings row (one keyed read). Never throws; an invalid row is logged by code. */
+async function checkSettings(db: CastironDb): Promise<SettingsCheck> {
+  const row: unknown = await db.settings.get(SINGLETON_IDS.settings);
+  if (row === undefined) return 'none';
+  const parsed = parseRecord('settings', row);
+  if (parsed.ok) return 'valid';
+  log('warn', 'boot', 'settings.invalid', { error: errorCode(parsed.error) });
+  return 'invalid';
+}
+
 let windowHandlersInstalled = false;
 
 /**
@@ -112,16 +130,23 @@ export async function boot(options: BootOptions): Promise<BootResult> {
   installWindowErrorLogging();
   const db = getDb();
   registerDiagnosticsSink(db);
+  // `log` sanitizes its input: the boundaries pass an area, a code and the error's name, never its message.
+  setDiagnosticsLogger({ log });
   let snapshot: BootSnapshot;
+  let settings: SettingsCheck;
   try {
     await openDb();
-    await ensureMeta(db);
-    snapshot = await fillBootSnapshot(db);
+    // Independent: `ensureMeta` writes only `meta`; the other two only read synced stores.
+    [, snapshot, settings] = await Promise.all([
+      ensureMeta(db),
+      fillBootSnapshot(db),
+      checkSettings(db),
+    ]);
   } catch (err) {
     log('error', 'boot', 'open.failed', { error: errorCode(err) });
     throw err;
   }
-  log('info', 'boot', 'ready', { hasSyncedRecords: snapshot.hasSyncedRecords });
+  log('info', 'boot', 'ready', { hasSyncedRecords: snapshot.hasSyncedRecords, settings });
 
   const steps: Step[] = [];
   const { restoreRestTimer, loadCatalog } = options;

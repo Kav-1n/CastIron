@@ -53,9 +53,12 @@ async function collect<T extends TableName>(
   options: ListOptions,
 ): Promise<TableRecord<T>[]> {
   let c = options.reverse === true ? collection.reverse() : collection;
-  // Filter before the limit, so tombstones don't use up the limit.
-  c = c.filter((r) => !r.deleted);
-  if (options.limit !== undefined) c = c.limit(options.limit);
+  if (options.limit !== undefined) {
+    // Filter before the limit, so tombstones don't use up the limit.
+    c = c.filter((r) => !r.deleted).limit(options.limit);
+  }
+  // Without a limit, skip the Dexie filter: it forces a row-by-row cursor, while a plain range uses one getAll()
+  // (7-9x faster in the §16 heavy-profile check). live() drops the tombstones either way.
   return live(table, await c.toArray());
 }
 
