@@ -73,8 +73,32 @@ npm audit --audit-level=high: exit 0 (4 pre-existing moderate advisories in glob
 
 ## Open issues and follow-ups
 
-- **Open issues:** None in `core/text`. The 4 pre-existing moderate `npm audit` advisories in `workbox-build → glob → minimatch` remain unchanged (`npm audit --audit-level=high` exits 0).
+- **Open issues:** None in `core/text` or `core/nutrition`. The 4 pre-existing moderate `npm audit` advisories in `workbox-build → glob → minimatch` remain unchanged (`npm audit --audit-level=high` exits 0).
 - **Follow-ups:**
   - **B5a:** Pre-fill editable numeric inputs with `Intl.NumberFormat(locale, { useGrouping: false })`, parse fields via `parseDecimal(raw, { decimalSeparator: decimalSeparatorFor(locale) })`, and keep `invalidQuantity` / `missingFood` rows editable in the FD-8 review list.
-  - **B7c:** Handle both `{ status: 'lifeStage', minimumKcal }` (from manual shortfall checks) and `{ status: 'lifeStage' }` without `minimumKcal` (from `energyGoal` when `goal === 'lose'` during pregnancy/lactation).
+  - **B7c:** Handle both `{ status: 'lifeStage', minimumKcal }` (from manual shortfall checks) and `{ status: 'lifeStage' }` without `minimumKcal` (from `energyGoal` when `goal === 'lose'` during pregnancy/lactation), and note the `macroTargets` custom-split and `lowFat` removal changes in **C1** below.
   - **Coordinator / B1:** ARCHITECTURE §2.1 import table amendment (`core/text → schema/common`, `core/nutrition → body`), already tracked from B1b review issue 11.
+
+## C1 — Custom macro split (`{ proteinGPerKg, fatPct }`)
+
+### Outcome
+
+Aligned `MacroInput.custom` in `packages/core/src/nutrition/macros.ts` with B1's `targets` schema (`{ proteinGPerKg, fatPct }`, per `science.md` §4 and `PRD.md` §4) so protein stays anchored to body/basis mass across calorie adjustments and carbs take the remaining energy.
+
+### Files changed
+
+- `packages/core/src/nutrition/macros.ts` — exported `CUSTOM_MACRO_LIMITS = { proteinGPerKg: { min: 0.8, max: 4 }, fatPct: { min: 20, max: 80 } } as const`; changed `MacroInput.custom` to `{ proteinGPerKg: number; fatPct: number } | null`; computed custom protein as `proteinGPerKg * proteinBasisKg` (with `proteinRate = proteinGPerKg`) and fat as `energyKcal * fatPct / 100 / 9`; removed `lowFat` from `macroTargets` return object. (`checkin.ts` required no edit because `CheckInInput['macros']` derives via `Pick<MacroInput, 'preset' | 'custom' | 'leanMassMode'>` and forwards `custom` directly.)
+- `packages/core/src/nutrition/targets.test.ts` — updated preset suite and added `[TG-1] computes custom protein g/kg and fat % splits across basis modes, bounds, and check-ins` covering hand-computed vectors 4a–4f and the `fast-check` property 4g.
+- `docs/notes/B1b.md` — updated custom macro split descriptions in the record-mapping table and decisions list.
+- `docs/notes/B1c.md` — added this C1 section.
+
+### Result-shape and API notes for B7a / B7c (and post-merge B1 contract test)
+
+- **`MacroInput.custom`** is now `{ proteinGPerKg: number; fatPct: number } | null` (optional), matching `targets.macros.custom` in B1.
+- **`CUSTOM_MACRO_LIMITS`** (`{ proteinGPerKg: { min: 0.8, max: 4 }, fatPct: { min: 20, max: 80 } }`) is exported from `@castiron/core/nutrition` (`macros.ts` / `nutrition/index.ts`) for UI bounds and schema contract testing once B1 merges.
+- **`lowFat` removed from `macroTargets(...)` return shape** (including `proposeCheckIn(...).inputs.macroDetails`): because `fatPct >= 20` is enforced on custom splits and all presets meet or exceed the 20% fat floor, `lowFat` (<15% fat) was unreachable. Only `lowCarbs` remains on the macro details object. (Manual targets continue to use `validateManualTargets` warnings, including `fatBelowMinimum`.)
+- **Preserved behaviors:** `proteinBasisKg` selection (lean mass when `leanMassMode && bodyFatPct != null`; BMI-25 reference weight when `BMI >= 30` without body fat; else body weight), whole-body RDA `proteinFloorG` (`ceil(0.8 * weightKg)`), `fatFloorG` (`ceil(0.2 * energyKcal / 9)`), energy-budget overflow `null`, whole-gram rounding, and all non-custom presets are unchanged.
+
+### C1 verification
+
+- `. .\scripts\env.ps1; npm run ci` — **exit 0** (277 Vitest tests across 18 files, 27/27 Playwright E2E tests, `macros.ts` at 100% line coverage).

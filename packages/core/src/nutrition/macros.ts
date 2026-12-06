@@ -24,6 +24,15 @@ export const MACRO_RULE = {
   fiberPerKcal: 0.014,
 } as const;
 
+/**
+ * Inclusive bounds for a custom macro split (science.md §4): 0.8 g/kg is the IOM RDA protein floor
+ * and 20% of energy is the AMDR dietary fat floor. Matches the `targets` schema bounds in B1.
+ */
+export const CUSTOM_MACRO_LIMITS = {
+  proteinGPerKg: { min: 0.8, max: 4 },
+  fatPct: { min: 20, max: 80 },
+} as const;
+
 export type MacroPreset = 'balanced' | 'highProtein' | 'lowCarb' | 'keto' | 'custom';
 export interface MacroTargets {
   energyKcal: number;
@@ -40,8 +49,8 @@ export interface MacroInput {
   deficit: boolean;
   preset: MacroPreset;
   leanMassMode?: boolean;
-  /** Percent of kcal; the three percentages must sum to 100. */
-  custom?: { proteinPct: number; carbsPct: number; fatPct: number } | null;
+  /** Protein in g/kg of protein basis weight and fat as % of energy; carbs take the remainder (science.md §4). */
+  custom?: { proteinGPerKg: number; fatPct: number } | null;
 }
 
 /** Published energyKcal is the energy sum of the macros rounded to whole grams. */
@@ -67,33 +76,41 @@ export function macroTargets(input: MacroInput, minimumKcal = 0, maximumKcal?: n
       ? rule.referenceBmi * (heightCm / 100) ** 2
       : weightKg;
   const proteinBasisKg = leanMassMode && composition ? composition.leanMassKg : referenceKg;
-  const proteinRate =
-    leanMassMode && composition
-      ? deficit
-        ? rule.leanDeficitProtein
-        : rule.leanProtein
-      : preset === 'highProtein'
-        ? deficit
-          ? rule.highDeficitProtein
-          : rule.highProtein
-        : preset === 'lowCarb'
-          ? rule.deficitProtein
-          : preset === 'keto' || !deficit
-            ? rule.protein
-            : rule.deficitProtein;
-  let protein = proteinRate * proteinBasisKg;
-  let fat =
-    (energyKcal * (preset === 'highProtein' ? rule.highProteinFat : rule.fat)) / KCAL_PER_GRAM.fatG;
+  let proteinRate: number;
+  let fat: number;
   if (preset === 'custom') {
     if (
       !custom ||
-      ![custom.proteinPct, custom.carbsPct, custom.fatPct].every((pct) => pct >= 0 && pct <= 100) ||
-      Math.abs(custom.proteinPct + custom.carbsPct + custom.fatPct - 100) > 1e-6
+      !Number.isFinite(custom.proteinGPerKg) ||
+      !Number.isFinite(custom.fatPct) ||
+      custom.proteinGPerKg < CUSTOM_MACRO_LIMITS.proteinGPerKg.min ||
+      custom.proteinGPerKg > CUSTOM_MACRO_LIMITS.proteinGPerKg.max ||
+      custom.fatPct < CUSTOM_MACRO_LIMITS.fatPct.min ||
+      custom.fatPct > CUSTOM_MACRO_LIMITS.fatPct.max
     )
       return null;
-    protein = (energyKcal * (custom.proteinPct / 100)) / KCAL_PER_GRAM.proteinG;
-    fat = (energyKcal * (custom.fatPct / 100)) / KCAL_PER_GRAM.fatG;
+    proteinRate = custom.proteinGPerKg;
+    fat = (energyKcal * custom.fatPct) / 100 / KCAL_PER_GRAM.fatG;
+  } else {
+    proteinRate =
+      leanMassMode && composition
+        ? deficit
+          ? rule.leanDeficitProtein
+          : rule.leanProtein
+        : preset === 'highProtein'
+          ? deficit
+            ? rule.highDeficitProtein
+            : rule.highProtein
+          : preset === 'lowCarb'
+            ? rule.deficitProtein
+            : preset === 'keto' || !deficit
+              ? rule.protein
+              : rule.deficitProtein;
+    fat =
+      (energyKcal * (preset === 'highProtein' ? rule.highProteinFat : rule.fat)) /
+      KCAL_PER_GRAM.fatG;
   }
+  const protein = proteinRate * proteinBasisKg;
   const proteinFloorG = Math.ceil(rule.proteinFloor * weightKg);
   const proteinG = Math.max(proteinFloorG, Math.round(protein));
   const fatFloorG = Math.ceil((energyKcal * rule.fatFloor) / KCAL_PER_GRAM.fatG);
@@ -137,6 +154,5 @@ export function macroTargets(input: MacroInput, minimumKcal = 0, maximumKcal?: n
     proteinFloorG,
     fatFloorG,
     lowCarbs: carbsG < rule.carbsWarningG && preset !== 'lowCarb' && preset !== 'keto',
-    lowFat: preset === 'custom' && custom != null && custom.fatPct / 100 < rule.fatWarning,
   };
 }
