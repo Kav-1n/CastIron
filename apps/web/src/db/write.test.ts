@@ -446,6 +446,36 @@ describe('putMergedMany', () => {
     expect((await putMergedMany('waterLogs', [big])).changed).toBe(1);
     expect(await db.outbox.count()).toBe(0);
   });
+
+  const cyclic: Record<string, unknown> = {};
+  cyclic['self'] = cyclic;
+  it.each<[string, unknown]>([
+    ['undefined', undefined],
+    ['NaN', Number.NaN],
+    ['Infinity', Number.NEGATIVE_INFINITY],
+    ['a Date', new Date(0)],
+    ['a function', () => 1],
+    ['a BigInt', BigInt(1)],
+    ['a cyclic reference', cyclic],
+  ])(
+    'refuses a record holding %s in an unknown key: reported when skipping, thrown otherwise',
+    async (_name, bad) => {
+      await signIn(db);
+      const record = { ...remoteRecord(water()), x_bad: bad };
+      const before = await dumpStores(db, ALL_TOUCHED);
+      for (const enqueue of [false, true]) {
+        const skipped = await putMergedMany('waterLogs', [record], { enqueue, onInvalid: 'skip' });
+        expect(skipped).toMatchObject({ changed: 0 });
+        expect(skipped.invalid.map((i) => [i.index, i.error.name])).toEqual([
+          [0, 'CanonicalJsonError'],
+        ]);
+        await expect(putMergedMany('waterLogs', [record], { enqueue })).rejects.toMatchObject({
+          name: 'CanonicalJsonError',
+        });
+      }
+      expect(await dumpStores(db, ALL_TOUCHED)).toEqual(before);
+    },
+  );
 });
 
 describe('requestPersistenceOnce', () => {

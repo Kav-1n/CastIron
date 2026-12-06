@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   MAX_RECORD_BYTES,
@@ -5,7 +6,13 @@ import {
   type Envelope,
   type TableName,
 } from '@castiron/core/schema';
-import { canonicalByteLength, initialClock, stamp, type StampInput } from '@castiron/core/sync';
+import {
+  canonicalByteLength,
+  canonicalJson,
+  initialClock,
+  stamp,
+  type StampInput,
+} from '@castiron/core/sync';
 import { setLogSink, type LogEntry } from '../lib/log.ts';
 import { getMeta, getTableVersions } from './meta.ts';
 import { SYNCED_TABLES, syncedTable, type CastironDb } from './schema.ts';
@@ -17,6 +24,7 @@ import {
   importData,
   IMPORT_ID_IN_FILE_TABLES,
   IMPORT_ID_IN_LOCAL_TABLE,
+  IMPORT_KEY_TOO_LARGE,
   IMPORT_MAX_CHARS,
   IMPORT_MAX_FAILURES_LISTED,
   localDate,
@@ -483,6 +491,189 @@ describe('importData guards beyond the schema (S1 review, issue 16)', () => {
     expect(report).toMatchObject({ ok: true, imported: 1, failedTotal: 0 });
     expect((await db.waterLogs.get(local.id))?.day).toBe('2026-12-05');
   });
+});
+
+describe('importData never rejects for bad input (B4a review, issue 2)', () => {
+  const DAY = '2026-12-06';
+  const KEY_FOOTPRINT = ['dayStatus', 'outbox', 'meta'];
+
+  /** A remote dayStatus record for `day`, padded through the extension field `field` to exactly `bytes`. */
+  function dayStatusSized(day: string, bytes: number, field: string): Envelope {
+    const base = remote('dayStatus', { id: testId(), day, complete: true, note: '', [field]: '' });
+    const record = { ...base, [field]: 'a'.repeat(bytes - canonicalByteLength(base)) };
+    expect(canonicalByteLength(record)).toBe(bytes);
+    return record;
+  }
+
+  async function liveForDay(day: string): Promise<Envelope[]> {
+    const rows = (await db.dayStatus.where('day').equals(day).toArray()) as unknown as Envelope[];
+    return rows.filter((r) => !r.deleted);
+  }
+
+  function parsedFile(tables: Record<string, unknown>): Record<string, unknown> {
+    return { format: 'castiron-export', version: 1, tables };
+  }
+
+  beforeEach(async () => {
+    await signIn(db);
+  });
+
+  it('rejects a logical-key record whose merged winner would exceed the limit (reviewer repro a)', async () => {
+    const first = dayStatusSized(DAY, 25_434, 'x_a');
+    const second = dayStatusSized(DAY, 25_435, 'x_b');
+    const report = await importData(file({ dayStatus: [first, second] }));
+    expect(report).toMatchObject({
+      ok: true,
+      imported: 1,
+      unchanged: 0,
+      failedTotal: 1,
+      deduped: 0,
+    });
+    expect(report.failed).toEqual([
+      { table: 'dayStatus', index: 1, id: second.id, message: IMPORT_KEY_TOO_LARGE },
+    ]);
+    expect(await liveForDay(DAY)).toEqual([first]);
+    expect((await db.outbox.toArray()).map((r) => r.id)).toEqual([first.id]);
+    // Importing it again changes nothing and still never rejects.
+    const before = await dumpStores(db, KEY_FOOTPRINT);
+    expect(await importData(file({ dayStatus: [first, second] }))).toMatchObject({
+      imported: 0,
+      unchanged: 1,
+      failedTotal: 1,
+    });
+    expect(await dumpStores(db, KEY_FOOTPRINT)).toEqual(before);
+  });
+
+  it('rejects an incoming record that would merge too large with a stored live row, writing nothing', async () => {
+    const fields = { id: testId(), day: DAY, complete: true, note: '', x_a: 'a'.repeat(25_000) };
+    const local = await put('dayStatus', fields);
+    const before = await dumpStores(db, KEY_FOOTPRINT);
+    const incoming = dayStatusSized(DAY, 25_000, 'x_b');
+    const otherDay = remote('dayStatus', {
+      id: testId(),
+      day: '2026-12-07',
+      complete: false,
+      note: '',
+    });
+    const report = await importData(file({ dayStatus: [incoming] }));
+    expect(report).toMatchObject({ ok: true, imported: 0, failedTotal: 1, deduped: 0 });
+    expect(report.failed[0]).toMatchObject({
+      index: 0,
+      id: incoming.id,
+      message: IMPORT_KEY_TOO_LARGE,
+    });
+    expect(await dumpStores(db, KEY_FOOTPRINT)).toEqual(before);
+    expect(await liveForDay(DAY)).toEqual([local]);
+    // Another key in the same file still imports.
+    const mixed = await importData(file({ dayStatus: [incoming, otherDay] }));
+    expect(mixed).toMatchObject({ imported: 1, failedTotal: 1 });
+    expect(await liveForDay('2026-12-07')).toEqual([otherDay]);
+  });
+
+  it('still dedupes keys whose merged winner fits', async () => {
+    const first = dayStatusSized(DAY, 20_000, 'x_a');
+    const second = dayStatusSized(DAY, 20_000, 'x_b');
+    const report = await importData(file({ dayStatus: [first, second] }));
+    expect(report).toMatchObject({ imported: 2, failedTotal: 0, deduped: 1 });
+    const [winner] = await liveForDay(DAY);
+    expect(await liveForDay(DAY)).toHaveLength(1);
+    expect(canonicalByteLength(winner)).toBeLessThanOrEqual(MAX_RECORD_BYTES);
+    expect(winner).toMatchObject({ x_a: first['x_a' as never], x_b: second['x_b' as never] });
+  });
+
+  it('leaves an already stored oversized conflict alone instead of failing the import', async () => {
+    // Two stored live rows for one key whose merge is too large (only another tab racing an import gets here).
+    const a = dayStatusSized(DAY, 25_434, 'x_a');
+    const b = dayStatusSized(DAY, 25_435, 'x_b');
+    await db.dayStatus.bulkPut([a, b] as never);
+    const report = await importData(
+      file({
+        dayStatus: [
+          remote('dayStatus', { id: testId(), day: '2026-12-07', complete: true, note: '' }),
+        ],
+      }),
+    );
+    expect(report).toMatchObject({ ok: true, imported: 1, failedTotal: 0, deduped: 0 });
+    expect(await liveForDay(DAY)).toHaveLength(2);
+    expect(logs).toContainEqual(
+      expect.objectContaining({ level: 'warn', code: 'import.dedupeSkipped', data: { keys: 1 } }),
+    );
+  });
+
+  const cyclic: Record<string, unknown> = {};
+  cyclic['self'] = cyclic;
+  let deep: unknown = [];
+  for (let i = 0; i < 200_000; i++) deep = [deep];
+  it.each<[string, unknown]>([
+    ['undefined (reviewer repro b)', undefined],
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+    ['a Date', new Date(0)],
+    ['a function', () => 1],
+    ['a BigInt', BigInt(1)],
+    ['a cyclic reference', cyclic],
+    ['nesting too deep for the stack', deep],
+  ])(
+    'fails a parsed record holding %s in an unknown key and imports the rest',
+    async (_name, bad) => {
+      const record = { ...remote('waterLogs', water()), x_bad: bad };
+      const good = remote('bodyMetrics', weight(80));
+      const report = await importData(parsedFile({ waterLogs: [record], bodyMetrics: [good] }));
+      expect(report).toMatchObject({ ok: true, imported: 1, failedTotal: 1 });
+      expect(report.failed[0]).toMatchObject({ table: 'waterLogs', index: 0, id: record.id });
+      expect(await db.waterLogs.count()).toBe(0);
+      expect((await db.outbox.toArray()).map((r) => r.id)).toEqual([good.id]);
+    },
+  );
+
+  it('always resolves with a report that accounts for every record, and stores only plain JSON (property)', async () => {
+    const junk = fc.anything({
+      maxDepth: 3,
+      withBigInt: true,
+      withBoxedValues: true,
+      withDate: true,
+      withMap: true,
+      withNullPrototype: true,
+      withObjectString: true,
+      withSet: true,
+      withSparseArray: true,
+      withTypedArray: true,
+    });
+    const key = fc.constantFrom(
+      'x_extra',
+      'amount',
+      'id',
+      'v',
+      'hlc',
+      'day',
+      'deleted',
+      'u',
+      '__proto__',
+    );
+    const mutated = fc
+      .tuple(key, junk)
+      .map(([k, value]) => ({ ...remote('waterLogs', water()), [k]: value }));
+    const valid = fc.constant(null).map(() => remote('waterLogs', water()));
+    const tables = fc.dictionary(
+      fc.constantFrom(...SYNCED_TABLES),
+      fc.array(fc.oneof(junk, mutated, valid), { maxLength: 6 }),
+      { maxKeys: 4 },
+    );
+    await fc.assert(
+      fc.asyncProperty(tables, async (t) => {
+        const report = await importData(parsedFile(t));
+        expect(report.ok).toBe(true);
+        const total = Object.values(t).reduce((n, records) => n + records.length, 0);
+        expect(report.imported + report.unchanged + report.failedTotal).toBe(total);
+        for (const table of SYNCED_TABLES) {
+          for (const row of await syncedTable(db, table).toArray()) {
+            expect(() => canonicalJson(row)).not.toThrow();
+          }
+        }
+      }),
+      { numRuns: 60 },
+    );
+  }, 60_000);
 });
 
 describe('CSV', () => {

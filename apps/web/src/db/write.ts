@@ -28,7 +28,6 @@ import {
   type TableRecord,
 } from '@castiron/core/schema';
 import {
-  canonicalByteLength,
   canonicalJson,
   initialClock,
   merge as mergeRecords,
@@ -37,6 +36,7 @@ import {
   RecordTooLargeError,
   stamp,
   type StampInput,
+  utf8ByteLength,
 } from '@castiron/core/sync';
 import { postData, postSync } from '../lib/broadcast.ts';
 import { errorCode, log } from '../lib/log.ts';
@@ -339,6 +339,15 @@ export interface PutMergedManyResult {
   readonly invalid: readonly { readonly index: number; readonly error: RecordParseError | Error }[];
 }
 
+/** The canonical JSON of a stored row, or null when it holds a non-JSON value (then it never equals a record). */
+function storedJson(stored: Envelope): string | null {
+  try {
+    return canonicalJson(stored);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * {@link putMerged} for several records of one table in **one** transaction: one clock write, one
  * `tableVersions` bump and one `tables` message for the whole batch, and only if a stored row changed. Import uses
@@ -382,10 +391,21 @@ export async function putMergedMany(
           continue;
         }
       }
-      if (stored !== undefined && canonicalJson(stored) === canonicalJson(parsed.record)) continue;
+      // A value that is not plain JSON (`undefined`, `NaN`, a `Date`, a function, a cycle…) in an unknown key passes
+      // the loose schema but could neither be compared, measured, stored safely nor synced: refuse it.
+      let json: string;
+      try {
+        json = canonicalJson(parsed.record);
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error('not canonical JSON');
+        if (options.onInvalid !== 'skip') throw error;
+        invalid.push({ index, error });
+        continue;
+      }
+      if (stored !== undefined && storedJson(stored) === json) continue;
       if (options.enqueue === true && !parsed.newer) {
         // An enqueued record must fit the push limit, or it would block sync on 413 (a merge can grow a record).
-        const bytes = canonicalByteLength(parsed.record);
+        const bytes = utf8ByteLength(json);
         if (bytes > MAX_RECORD_BYTES) {
           const error = new RecordTooLargeError(table, bytes);
           if (options.onInvalid !== 'skip') throw error;

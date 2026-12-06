@@ -5,8 +5,10 @@
  *   stored envelopes included (so an import can merge), tombstones excluded.
  * - Import: every record is Zod-validated, then merged by id into the stored record (`putMergedMany` with
  *   `mergeStored`, batches of 500), with no new stamps. Changed records go to the outbox when `syncState.identity`
- *   exists. Logical keys (`dayStatus`, `exercisePrefs`) are deduped afterwards. Importing the same file twice changes
- *   nothing. A record that fails validation is reported and skipped; the rest is imported.
+ *   exists. Logical keys (`dayStatus`, `exercisePrefs`) are deduped afterwards; a record whose key would then merge
+ *   into a record over `MAX_RECORD_BYTES` is rejected first (folded in memory against the stored rows of its key).
+ *   Importing the same file twice changes nothing. A record that fails validation is reported and skipped; the rest
+ *   is imported. Bad input never makes `importData` throw.
  * - Import guards beyond the schema, because import merges without stamping (S1 review, issue 16): a record over
  *   `MAX_RECORD_BYTES` would block sync on 413, and an id in two tables would overwrite itself on the server (records
  *   are keyed by id alone; the table travels inside the ciphertext). So a record is rejected when it is too large,
@@ -30,7 +32,13 @@ import {
   type TableName,
   type TableRecord,
 } from '@castiron/core/schema';
-import { canonicalByteLength, dedupeLogicalKeys, RecordTooLargeError } from '@castiron/core/sync';
+import {
+  canonicalByteLength,
+  dedupeLogicalKeys,
+  merge as mergeRecords,
+  RecordTooLargeError,
+} from '@castiron/core/sync';
+import type { Table } from 'dexie';
 import { cmToIn, kcalToKj, kgToLb } from '@castiron/core/units';
 import { errorCode, log } from '../lib/log.ts';
 import { getDb } from './open.ts';
@@ -254,19 +262,145 @@ async function idsInOtherTables(
 /** Tables whose live rows share a logical key (§4.10). */
 const LOGICAL_KEY_TABLES = SYNCED_TABLES.filter((t) => TABLES[t].logicalKey !== null);
 
+/** The failure message of a logical-key record whose key would merge into a record over the size limit. */
+export const IMPORT_KEY_TOO_LARGE =
+  'merging it with the other records of its logical key would exceed the record size limit';
+
+/** A record's value at `field` when it is a string (logical keys are strings), else null. */
+function stringField(record: Envelope | undefined, field: string): string | null {
+  if (record === undefined) return null;
+  const value: unknown = (record as unknown as Record<string, unknown>)[field];
+  return typeof value === 'string' ? value : null;
+}
+
+/**
+ * What `putMergedMany` (with `mergeStored`, `enqueue` and `onInvalid: 'skip'`) would store for `incoming` over
+ * `prev`, or null when it would skip it (merge or parse failure, not plain JSON, too large).
+ */
+function foldIncoming(
+  table: TableName,
+  prev: Envelope | undefined,
+  incoming: Envelope,
+): Envelope | null {
+  try {
+    const merged = prev === undefined ? incoming : mergeRecords(table, prev, incoming);
+    const parsed = parseRecord(table, merged);
+    if (!parsed.ok || canonicalByteLength(parsed.record) > MAX_RECORD_BYTES) return null;
+    return parsed.record;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Logical-key tables (§4.10): the records of `batch` (by position) whose import would make the dedupe merge their
+ * key into a record over `MAX_RECORD_BYTES`, which could be neither stored by the dedupe nor pushed. The batch is
+ * folded into the stored rows in memory, in file order, the way `putMergedMany` and `dedupeLogicalKeys` will do it;
+ * a record that would push the merged winner of its key (old or new) over the limit is rejected and left out, so
+ * the later records see the state without it. Records are kept greedily: the first ones that fit are imported.
+ */
+async function oversizedKeyRecords(
+  db: CastironDb,
+  table: TableName,
+  batch: readonly { readonly record: Envelope }[],
+): Promise<Set<number>> {
+  const rejectedAt = new Set<number>();
+  const keyField = TABLES[table].logicalKey;
+  if (keyField === null) return rejectedAt;
+  const tbl = syncedTable(db, table) as unknown as Table<Envelope, string>;
+  // The stored rows that can join a touched group: the rows of every incoming id, and every row holding a key that
+  // an incoming record or one of those rows holds (a merge takes its key from one of the two).
+  const rows = await db.transaction('r', [table], async () => {
+    const ids = [...new Set(batch.map((b) => b.record.id))];
+    const byId = (await tbl.bulkGet(ids)).filter((r): r is Envelope => r !== undefined);
+    const keys = new Set<string>();
+    for (const r of [...byId, ...batch.map((b) => b.record)]) {
+      const key = stringField(r, keyField);
+      if (key !== null) keys.add(key);
+    }
+    const keyed =
+      keys.size === 0
+        ? []
+        : await tbl
+            .where(keyField)
+            .anyOf([...keys])
+            .toArray();
+    return [...keyed, ...byId];
+  });
+
+  const view = new Map<string, Envelope>();
+  const idsByKey = new Map<string, Set<string>>();
+  const place = (id: string, record: Envelope | undefined): void => {
+    const old = stringField(view.get(id), keyField);
+    if (old !== null) idsByKey.get(old)?.delete(id);
+    if (record === undefined) {
+      view.delete(id);
+      return;
+    }
+    view.set(id, record);
+    const key = stringField(record, keyField);
+    if (key === null) return;
+    let ids = idsByKey.get(key);
+    if (ids === undefined) idsByKey.set(key, (ids = new Set()));
+    ids.add(id);
+  };
+  const fits = (key: string | null): boolean => {
+    if (key === null) return true;
+    const live = [...(idsByKey.get(key) ?? [])]
+      .map((id) => view.get(id) as Envelope)
+      .filter((r) => !r.deleted);
+    if (live.length < 2) return true;
+    for (const group of dedupeLogicalKeys(table, live)) {
+      const parsed = parseRecord(table, group.winner);
+      if (canonicalByteLength(parsed.ok ? parsed.record : group.winner) > MAX_RECORD_BYTES)
+        return false;
+    }
+    return true;
+  };
+
+  for (const r of rows) place(r.id, r);
+  for (const [position, { record }] of batch.entries()) {
+    const prev = view.get(record.id);
+    const next = foldIncoming(table, prev, record);
+    // putMergedMany will skip it too (and report it when it's invalid); the stored row stays.
+    if (next === null) continue;
+    place(record.id, next);
+    let ok: boolean;
+    try {
+      ok = fits(stringField(next, keyField)) && fits(stringField(prev, keyField));
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      place(record.id, prev);
+      rejectedAt.add(position);
+    }
+  }
+  return rejectedAt;
+}
+
 /**
  * Logical-key dedupe of one table (§4.10), in one transaction: the merged winner of each key is stored with
  * `putMerged` semantics (enqueued), and each loser is deleted with a normal stamp. Returns the losers deleted.
+ * A winner that can't be stored (over `MAX_RECORD_BYTES`; import rejects the records that would cause it, so only a
+ * concurrent write can) leaves its group as it is rather than failing the import.
  */
 async function dedupeTable(db: CastironDb, table: TableName): Promise<number> {
   return db.transaction('rw', [table, 'outbox', 'meta', 'syncState'], async () => {
     const rows = (await syncedTable(db, table).toArray()) as unknown as Envelope[];
     const groups = dedupeLogicalKeys(table, rows);
-    const winners = groups.filter((g) => g.changed).map((g) => g.winner);
-    await putMergedMany(table, winners, { enqueue: true }, db);
-    const removes: WriteOp[] = groups.flatMap((g) =>
-      g.losers.map((l) => ({ op: 'remove' as const, table, id: l.id })),
+    const changed = groups.filter((g) => g.changed);
+    const result = await putMergedMany(
+      table,
+      changed.map((g) => g.winner),
+      { enqueue: true, onInvalid: 'skip' },
+      db,
     );
+    const skipped = new Set(result.invalid.map(({ index }) => changed[index]?.key));
+    if (skipped.size > 0) log('warn', 'transfer', 'import.dedupeSkipped', { keys: skipped.size });
+    const removes: WriteOp[] = groups
+      .filter((g) => !skipped.has(g.key))
+      .flatMap((g) => g.losers.map((l) => ({ op: 'remove' as const, table, id: l.id })));
     await putMany(removes, db);
     return removes.length;
   });
@@ -329,18 +463,24 @@ export async function importData(input: unknown, db: CastironDb = getDb()): Prom
       // Validate first, so the batches hold only records that can be written.
       const valid: { index: number; record: Envelope }[] = [];
       for (const [index, record] of records.entries()) {
-        const parsed = parseRecord(table, record);
-        if (!parsed.ok) {
-          fail(table, index, record, parsed.error);
-          continue;
-        }
-        const bytes = canonicalByteLength(parsed.record);
-        if (bytes > MAX_RECORD_BYTES) {
-          fail(table, index, record, new RecordTooLargeError(table, bytes));
-        } else if (inSeveralTables.has(parsed.record.id)) {
-          fail(table, index, record, new Error(IMPORT_ID_IN_FILE_TABLES));
-        } else {
-          valid.push({ index, record: parsed.record });
+        // Anything thrown while checking one record (a value canonical JSON refuses, such as `undefined`, `NaN`, a
+        // `Date` or a cycle in an already parsed input; nesting too deep for the stack) fails that record only.
+        try {
+          const parsed = parseRecord(table, record);
+          if (!parsed.ok) {
+            fail(table, index, record, parsed.error);
+            continue;
+          }
+          const bytes = canonicalByteLength(parsed.record);
+          if (bytes > MAX_RECORD_BYTES) {
+            fail(table, index, record, new RecordTooLargeError(table, bytes));
+          } else if (inSeveralTables.has(parsed.record.id)) {
+            fail(table, index, record, new Error(IMPORT_ID_IN_FILE_TABLES));
+          } else {
+            valid.push({ index, record: parsed.record });
+          }
+        } catch (err) {
+          fail(table, index, record, err instanceof Error ? err : new Error('invalid record'));
         }
       }
       for (let start = 0; start < valid.length; start += IMPORT_BATCH) {
@@ -352,9 +492,16 @@ export async function importData(input: unknown, db: CastironDb = getDb()): Prom
           table,
           slice.map((b) => b.record.id),
         );
-        const batch = slice.filter((b) => {
+        const free = slice.filter((b) => {
           if (!taken.has(b.record.id)) return true;
           fail(table, b.index, b.record, new Error(IMPORT_ID_IN_LOCAL_TABLE));
+          return false;
+        });
+        // Logical-key tables: refuse the records that would make the dedupe below build a record over the limit.
+        const oversized = await oversizedKeyRecords(db, table, free);
+        const batch = free.filter((b, position) => {
+          if (!oversized.has(position)) return true;
+          fail(table, b.index, b.record, new Error(IMPORT_KEY_TOO_LARGE));
           return false;
         });
         if (batch.length === 0) continue;
