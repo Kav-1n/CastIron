@@ -14,7 +14,11 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# The shell, service worker and manifest must always revalidate.
+# The shell, service worker and manifest must always revalidate. `/` is the shell too: without its own rule the
+# asset layer answers it with its default `public, max-age=0, must-revalidate` (B3 notes, fix round 3).
+/
+  Cache-Control: no-cache
+
 /index.html
   Cache-Control: no-cache
 

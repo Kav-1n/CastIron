@@ -223,6 +223,7 @@ describe('reference data under /data (B3 addendum A1)', () => {
       '/data/blocklist.ffee.json',
       '/data/upc/2026-12-01/123.json',
       '/assets/app-abc123.js',
+      '/',
       '/index.html',
       '/sw.js',
       '/manifest.webmanifest',

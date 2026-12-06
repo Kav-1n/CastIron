@@ -39,6 +39,11 @@ export interface RoutingCase {
    */
   body: 'shell' | 'plain' | 'bad-request' | 'json-404' | 'json' | 'file' | 'redirect';
   location?: string;
+  /**
+   * On the Worker, the asset layer answers this case itself (as it does every `file` and `redirect`), so it
+   * carries the `_headers` set rather than the app's `securityHeadersFor(url)`.
+   */
+  assetLayer?: boolean;
 }
 
 export const ROUTING_CASES: readonly RoutingCase[] = [
@@ -121,6 +126,16 @@ export const ROUTING_CASES: readonly RoutingCase[] = [
     status: 200,
     cacheControl: 'no-cache',
     body: 'shell',
+  },
+  // The asset layer serves `/` from index.html; `_headers` gives it the shell's `no-cache` (B3 re-review 3).
+  {
+    name: 'the root / (navigate)',
+    path: '/',
+    headers: NAVIGATE,
+    status: 200,
+    cacheControl: 'no-cache',
+    body: 'shell',
+    assetLayer: true,
   },
   {
     name: 'a navigation without Fetch Metadata (Accept: text/html)',
