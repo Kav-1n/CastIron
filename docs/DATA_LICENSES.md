@@ -56,9 +56,31 @@ text rendered on **Settings → About → Data sources & licences** (`/about/lic
   - `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` (`835,538` bytes, SHA-256 `c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0`)
   - `Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt` (`8,557,632` bytes, SHA-256 `424a3e03a17df0a2bc2b3ca749d81b04e79d59cb7aeec8876a5a3f308d0caf51`)
   - `Passwords/Common-Credentials/Pwdb_top-1000000.txt` (`8,755,171` bytes, SHA-256 `e9a88f67aafe65496682dc374559ee714e978bee50314767494c3e37a18c9fc8`)
-- **License:** [MIT License](https://opensource.org/licenses/MIT) (Copyright (c) Daniel Miessler and contributors)
+- **License:** [MIT License](https://opensource.org/licenses/MIT) (`Copyright (c) 2018 Daniel Miessler` — verified against `LICENSE` at commit `6169e3d4ed5e894505f024c83a56d10fdc2ee025`)
 - **Redistributed in app bundles:** Yes — derived sorted list of 15–128 character normalized common passphrases (`/data/blocklist.<hash>.json`, ≤ 200 KB Brotli, and `tools/data/fixtures/blocklist.json`).
 - **Where used:** `crypto.worker.ts` (`checkPassphrase()` NIST SP 800-63B-4 blocklist screening).
+- **Verbatim SecLists MIT copyright and permission notice (`SECLISTS_MIT_NOTICE`):**
+  ```text
+  Copyright (c) 2018 Daniel Miessler
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
 
 ---
 
@@ -75,11 +97,34 @@ The strings below match `DATA_ATTRIBUTIONS` in `packages/core/src/schema/catalog
 3. **free-exercise-db (`free-exercise-db`)**
    > Exercise metadata derived from yuhonas/free-exercise-db, dedicated to the public domain under The Unlicense.
 
-4. **EFF Large Wordlist for Random Passphrases (`eff-wordlist`)**
-   > Passphrase generation wordlist from the Electronic Frontier Foundation (EFF Large Wordlist for Random Passphrases, by Joseph Bonneau), licensed under Creative Commons Attribution 3.0 United States (CC BY 3.0 US).
+4. **EFF Large Wordlist for Random Passphrases (`eff-wordlist`)** — Licence URI: `https://creativecommons.org/licenses/by/3.0/us/`
+   > Passphrase generation wordlist from the Electronic Frontier Foundation (EFF Large Wordlist for Random Passphrases, by Joseph Bonneau), licensed under Creative Commons Attribution 3.0 United States (CC BY 3.0 US, https://creativecommons.org/licenses/by/3.0/us/).
 
-5. **SecLists Common-Credentials (`seclists`)**
+5. **SecLists Common-Credentials (`seclists`)** — Licence URI: `https://opensource.org/licenses/MIT`
    > Common-passphrase blocklist derived from SecLists by Daniel Miessler and contributors, licensed under the MIT License.
+
+   Rendered offline alongside `SECLISTS_MIT_NOTICE` (`DataAttribution.notice`):
+   ```text
+   Copyright (c) 2018 Daniel Miessler
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+   ```
 
 ---
 

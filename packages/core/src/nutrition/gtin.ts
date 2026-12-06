@@ -146,6 +146,9 @@ export function normalizeGtin(code: string, format?: BarcodeFormat): string | nu
   }
 }
 
+/** Number of static UPC shard files (`000`–`999`) addressed by `shardKey` (§11.3, §11.5). */
+export const UPC_SHARD_COUNT = 1000;
+
 /**
  * Returns the 3-digit static UPC shard key (`'000'`–`'999'`) for a canonical `gtin14`:
  * the three digits immediately preceding the check digit (`gtin14.slice(10, 13)`, §11.3).

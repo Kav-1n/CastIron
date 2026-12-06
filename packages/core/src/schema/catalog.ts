@@ -46,6 +46,9 @@ export const CATALOG_BASIS_UNITS = ['g', 'ml'] as const;
 export const CatalogBasisUnit = z.enum(CATALOG_BASIS_UNITS);
 export type CatalogBasisUnit = z.infer<typeof CatalogBasisUnit>;
 
+/** Maximum length of a food category label (A1v #8). */
+export const CATEGORY_MAX = 100;
+
 // ----------------------------------------------------------------------------------------------------------
 // §11.2 Generic foods (`foods-generic.<hash>.json`)
 // ----------------------------------------------------------------------------------------------------------
@@ -66,8 +69,10 @@ export const catalogFoodShape = {
   source: CatalogFoodSource,
   name: z.string().min(1).max(NAME_MAX),
   aliases: z.array(z.string().min(1).max(NAME_MAX)),
-  category: z.string().min(1).max(NAME_MAX).nullable(),
+  category: z.string().min(1).max(CATEGORY_MAX).nullable(),
   basis: CatalogBasisUnit,
+  /** Optional liquid density (g / ml) on `ml`-basis foods so the client can also log them by weight. */
+  gPerMl: z.number().positive().optional(),
   /** Nutrients per 100 g or per 100 ml (`basis`). */
   nutrients: Nutrients,
   /** Household portions with `amount` in `basis` units, at most 20 (§11.2). */
@@ -90,6 +95,13 @@ export function checkCatalogFood(food: CatalogFood, ctx: z.RefinementCtx<Catalog
       code: 'custom',
       path: ['nutrients', 'energyKcal'],
       message: 'Catalog foods must have a usable energyKcal value',
+    });
+  }
+  if (food.basis === 'g' && food.gPerMl !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['gPerMl'],
+      message: 'gPerMl may only be set when basis is "ml"',
     });
   }
 }
@@ -230,7 +242,7 @@ export const catalogExerciseShape = {
   restClass: RestClass,
   defaultIncrement: DefaultIncrement,
   bodyweightFraction: z.number().min(0).max(1),
-  instructions: z.array(z.string().min(1)),
+  instructions: z.array(z.string().min(1)).min(1),
   level: ExerciseLevel,
   mechanic: ExerciseMechanic.nullable(),
   force: ExerciseForce.nullable(),
@@ -392,7 +404,7 @@ export type BundleManifestEntry = z.infer<typeof BundleManifestEntry>;
 
 export const upcManifestEntryShape = {
   release: Day,
-  shardCount: z.int().min(1).max(1000),
+  shardCount: z.literal(1000),
   baseUrl: z.string().regex(/^\/data\/upc\/\d{4}-\d{2}-\d{2}\/$/, 'Expected /data/upc/<release>/'),
 };
 
@@ -415,8 +427,13 @@ export function checkUpcManifestEntry(
 
 export const UpcManifestEntry = UpcManifestEntryBase.superRefine(checkUpcManifestEntry);
 
+export const MANIFEST_SOURCES = ['full', 'fixtures'] as const;
+export const ManifestSource = z.enum(MANIFEST_SOURCES);
+export type ManifestSource = z.infer<typeof ManifestSource>;
+
 export const CatalogManifest = z.looseObject({
   format: z.literal(1),
+  source: ManifestSource,
   foods: BundleManifestEntry,
   exercises: BundleManifestEntry,
   words: BundleManifestEntry,
@@ -437,10 +454,31 @@ export interface DataAttribution {
   readonly sourceUrl: string;
   readonly redistributed: boolean;
   readonly attribution: string;
+  readonly notice?: string;
 }
 
+export const SECLISTS_MIT_NOTICE = `Copyright (c) 2018 Daniel Miessler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;
+
 /**
- * Required dataset attributions rendered on `/about/licenses` and documented verbatim in
+ * Required dataset attributions rendered offline on `/about/licenses` and documented verbatim in
  * `docs/DATA_LICENSES.md` (ADR-0006 §5).
  */
 export const DATA_ATTRIBUTIONS: readonly DataAttribution[] = [
@@ -482,7 +520,7 @@ export const DATA_ATTRIBUTIONS: readonly DataAttribution[] = [
     sourceUrl: 'https://www.eff.org/dice',
     redistributed: true,
     attribution:
-      'Passphrase generation wordlist from the Electronic Frontier Foundation (EFF Large Wordlist for Random Passphrases, by Joseph Bonneau), licensed under Creative Commons Attribution 3.0 United States (CC BY 3.0 US).',
+      'Passphrase generation wordlist from the Electronic Frontier Foundation (EFF Large Wordlist for Random Passphrases, by Joseph Bonneau), licensed under Creative Commons Attribution 3.0 United States (CC BY 3.0 US, https://creativecommons.org/licenses/by/3.0/us/).',
   },
   {
     id: 'seclists',
@@ -493,5 +531,6 @@ export const DATA_ATTRIBUTIONS: readonly DataAttribution[] = [
     redistributed: true,
     attribution:
       'Common-passphrase blocklist derived from SecLists by Daniel Miessler and contributors, licensed under the MIT License.',
+    notice: SECLISTS_MIT_NOTICE,
   },
 ] as const;

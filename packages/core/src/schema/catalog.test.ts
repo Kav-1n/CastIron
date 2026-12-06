@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CATEGORY_MAX,
   CatalogBlocklistFile,
   CatalogExercise,
   CatalogExercisesFile,
@@ -9,6 +10,7 @@ import {
   CatalogWordsFile,
   DATA_ATTRIBUTIONS,
   EFF_WORDLIST_COUNT,
+  SECLISTS_MIT_NOTICE,
   UpcFood,
   UpcShardFile,
 } from './index.ts';
@@ -17,14 +19,14 @@ const SAMPLE_SHA = 'a'.repeat(64);
 const SAMPLE_COMMIT = '1932bd844ae839ec2d9bcdc95be43f49636ee0d4';
 
 const validFood = {
-  key: 'usda:171705' as const,
-  fdcId: 171705,
+  key: 'usda:171477' as const,
+  fdcId: 171477,
   source: 'sr' as const,
   name: 'Chicken, broilers or fryers, breast, meat only, cooked, roasted',
   aliases: ['chicken breast', 'roasted chicken breast'],
   category: 'Poultry Products',
   basis: 'g' as const,
-  nutrients: { energyKcal: 165, proteinG: 31, carbsG: 0, fatG: 3.57 },
+  nutrients: { energyKcal: 165, proteinG: 31.02, carbsG: 0, fatG: 3.57 },
   portions: [{ label: '1 cup, chopped or diced', amount: 140 }],
 };
 
@@ -51,10 +53,30 @@ const validExercise = {
 };
 
 describe('CatalogFood and CatalogFoodsFile', () => {
-  it('accepts valid foods and preserves unknown fields (looseObject)', () => {
+  it('accepts valid foods, ml-basis gPerMl, and preserves unknown fields (looseObject)', () => {
     const parsed = CatalogFood.parse({ ...validFood, futureField: true });
     expect(parsed).toMatchObject(validFood);
     expect((parsed as Record<string, unknown>).futureField).toBe(true);
+
+    const mlFood = CatalogFood.parse({
+      ...validFood,
+      key: 'usda:748608',
+      fdcId: 748608,
+      basis: 'ml',
+      gPerMl: 0.907,
+    });
+    expect(mlFood.gPerMl).toBe(0.907);
+  });
+
+  it('enforces category <= 100 chars (passes at 100, rejects at 101) and positive gPerMl on ml only', () => {
+    expect(CATEGORY_MAX).toBe(100);
+    expect(CatalogFood.safeParse({ ...validFood, category: 'c'.repeat(100) }).success).toBe(true);
+    expect(CatalogFood.safeParse({ ...validFood, category: 'c'.repeat(101) }).success).toBe(false);
+
+    // gPerMl disallowed when basis is 'g' or when <= 0
+    expect(CatalogFood.safeParse({ ...validFood, basis: 'g', gPerMl: 1 }).success).toBe(false);
+    expect(CatalogFood.safeParse({ ...validFood, basis: 'ml', gPerMl: 0 }).success).toBe(false);
+    expect(CatalogFood.safeParse({ ...validFood, basis: 'ml', gPerMl: -0.9 }).success).toBe(false);
   });
 
   it('rejects mismatched key/fdcId and missing energyKcal', () => {
@@ -77,7 +99,6 @@ describe('CatalogFood and CatalogFoodsFile', () => {
       }).success,
     ).toBe(true);
 
-    // Wrong count
     expect(
       CatalogFoodsFile.safeParse({
         format: 1,
@@ -87,7 +108,6 @@ describe('CatalogFood and CatalogFoodsFile', () => {
       }).success,
     ).toBe(false);
 
-    // Out-of-order keys ('usda:200' before 'usda:100')
     expect(
       CatalogFoodsFile.safeParse({
         format: 1,
@@ -158,13 +178,14 @@ describe('CatalogExercise and CatalogExercisesFile', () => {
     ).toBe(true);
   });
 
-  it('enforces fx: prefix, anchor/kx pairing, no anchor on machines and disjoint primary/secondary muscles', () => {
+  it('enforces fx: prefix, non-empty instructions, anchor/kx pairing, no anchor on machines and disjoint muscles', () => {
     expect(
       CatalogExercise.safeParse({
         ...validExercise,
         id: 'custom:3f2b8c1e-5d4a-4b6c-9e8f-0a1b2c3d4e5f',
       }).success,
     ).toBe(false);
+    expect(CatalogExercise.safeParse({ ...validExercise, instructions: [] }).success).toBe(false);
     expect(CatalogExercise.safeParse({ ...validExercise, kx: null }).success).toBe(false);
     expect(CatalogExercise.safeParse({ ...validExercise, anchor: null }).success).toBe(false);
     expect(
@@ -257,7 +278,6 @@ describe('CatalogWordsFile, CatalogBlocklistFile, CatalogManifest and DATA_ATTRI
       }).success,
     ).toBe(true);
 
-    // Duplicate or unsorted fails
     expect(
       CatalogBlocklistFile.safeParse({
         format: 1,
@@ -276,25 +296,34 @@ describe('CatalogWordsFile, CatalogBlocklistFile, CatalogManifest and DATA_ATTRI
     ).toBe(false);
   });
 
-  it('validates manifest.json and UPC baseUrl matching release', () => {
+  it('enforces manifest source ("full" | "fixtures"), shardCount === 1000 and UPC baseUrl', () => {
     const validManifest = {
       format: 1 as const,
+      source: 'full' as const,
       foods: { url: '/data/foods-generic.abcdef012345.json', sha256: SAMPLE_SHA, count: 200 },
       exercises: { url: '/data/exercises.abcdef012345.json', sha256: SAMPLE_SHA, count: 60 },
       words: { url: '/data/words.abcdef012345.json', sha256: SAMPLE_SHA, count: 7776 },
       blocklist: { url: '/data/blocklist.abcdef012345.json', sha256: SAMPLE_SHA, count: 1000 },
-      upc: { release: '2026-10-29', shardCount: 1000, baseUrl: '/data/upc/2026-10-29/' },
+      upc: { release: '2026-10-29', shardCount: 1000 as const, baseUrl: '/data/upc/2026-10-29/' },
     };
     expect(CatalogManifest.safeParse(validManifest).success).toBe(true);
+    expect(CatalogManifest.safeParse({ ...validManifest, source: 'fixtures' }).success).toBe(true);
+    expect(CatalogManifest.safeParse({ ...validManifest, source: 'dev' }).success).toBe(false);
     expect(
       CatalogManifest.safeParse({
         ...validManifest,
-        upc: { release: '2026-10-29', shardCount: 3, baseUrl: '/data/upc/2025-01-01/' },
+        upc: { ...validManifest.upc, shardCount: 3 },
+      }).success,
+    ).toBe(false);
+    expect(
+      CatalogManifest.safeParse({
+        ...validManifest,
+        upc: { release: '2026-10-29', shardCount: 1000, baseUrl: '/data/upc/2025-01-01/' },
       }).success,
     ).toBe(false);
   });
 
-  it('[PL-5] includes all 5 ADR-0006 §5 datasets in DATA_ATTRIBUTIONS', () => {
+  it('[PL-5] includes licenseUrl on all 5 DATA_ATTRIBUTIONS entries and verbatim MIT notice on SecLists', () => {
     expect(DATA_ATTRIBUTIONS.map((d) => d.id)).toEqual([
       'usda-fdc',
       'open-food-facts',
@@ -302,8 +331,20 @@ describe('CatalogWordsFile, CatalogBlocklistFile, CatalogManifest and DATA_ATTRI
       'eff-wordlist',
       'seclists',
     ]);
+    for (const entry of DATA_ATTRIBUTIONS) {
+      expect(entry.licenseUrl).toMatch(/^https:\/\//);
+    }
     const off = DATA_ATTRIBUTIONS.find((d) => d.id === 'open-food-facts');
     expect(off?.redistributed).toBe(false);
-    expect(off?.attribution).toContain('Open Database License (ODbL)');
+    expect(off?.licenseUrl).toBe('https://opendatacommons.org/licenses/odbl/1-0/');
+
+    const eff = DATA_ATTRIBUTIONS.find((d) => d.id === 'eff-wordlist');
+    expect(eff?.licenseUrl).toBe('https://creativecommons.org/licenses/by/3.0/us/');
+
+    const seclists = DATA_ATTRIBUTIONS.find((d) => d.id === 'seclists');
+    expect(seclists?.licenseUrl).toBe('https://opensource.org/licenses/MIT');
+    expect(seclists?.notice).toBe(SECLISTS_MIT_NOTICE);
+    expect(seclists?.notice).toContain('Copyright (c) 2018 Daniel Miessler');
+    expect(seclists?.notice).toContain('Permission is hereby granted, free of charge');
   });
 });

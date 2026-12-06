@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import {
   BARCODE_FORMATS,
   GTIN14_RE,
+  UPC_SHARD_COUNT,
   computeGtinCheckDigit,
   expandUpcE,
   isValidGtinCheckDigit,
@@ -145,7 +146,8 @@ describe('[FD-3] normalizeGtin', () => {
 });
 
 describe('shardKey', () => {
-  it('extracts the 3 digits immediately before the check digit', () => {
+  it('exposes UPC_SHARD_COUNT = 1000 and extracts the 3 digits immediately before the check digit', () => {
+    expect(UPC_SHARD_COUNT).toBe(1000);
     expect(shardKey('00027000612323')).toBe('232');
     expect(shardKey('00036000291452')).toBe('145');
     expect(shardKey('00000096385074')).toBe('507');
