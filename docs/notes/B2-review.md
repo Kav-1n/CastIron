@@ -516,3 +516,296 @@ VERDICT (re-review 1): FIX NEEDED
 - No new dependencies; `package-lock.json` is unchanged by B2.
 - **Repo state after this re-review:** no edits except this file. The generated `apps/web/public/data/`, the orphan
   staging directory and its copy in `apps/web/dist/` were deleted. `tools/data/reports/` is unchanged.
+
+## Re-review 2 (fix round 2)
+
+VERDICT (re-review 2): PASS
+
+**Counts:** 0 blocker, 0 major, 2 minor (S1, S2), 4 nits (S3–S6), 1 info (S7).
+- Every item in the fix brief is resolved, apart from R6i, which the coordinator chose to skip.
+- S1 and S2 are small. Both come with exact code below, so the coordinator can apply them without another review
+  round. Neither one can ship fixture data, because S1 fails closed at the deploy guard and S2 needs a manual
+  command. They should still be fixed before the guard is relied on in deploy scripts.
+
+### Range and method
+- **Reviewed:** `git log --first-parent 3b09a9d..ede20e1`: merge `30aaced` of the integration branch, then `b8cbfe5`
+  (core), `3571228` (data) and `ede20e1` (docs). The B2-only diff is `git diff 30aaced ede20e1`. The
+  vitest/playwright config changes in the range come from the merge only.
+- **Inputs:** the fix brief `b2-fix2.txt` (its coordinator decisions override my earlier suggestions), the "Fix round
+  2" section of `docs/notes/B2.md`, and the B5b-1 spec on `Kav1n/feat-fitness-nutrition-app`.
+- **Method:**
+  - I read every changed file.
+  - I ran two full builds, a crash test, a guard mutation test and an interrupted-swap test.
+  - I recomputed UPC and generic foods from the pinned zips with my own Python scripts.
+- Scratch work lives in `%LOCALAPPDATA%\Temp\b2rev2\`, outside the repo.
+
+### Results
+
+| Check | Result |
+|---|---|
+| `npm run ci` (first run, at `ede20e1`) | Exit 1 after 303 s, from one E2E flake (S7). Format, lint, typecheck and build passed. Vitest: 53 files, 1,507 tests passed. Coverage: 98.56 % statements, 93.91 % branches, 99.36 % functions, 99.53 % lines. Playwright: 26 passed and 1 failed. The failure was `[iphone-webkit] smoke.spec.ts:128 axe violations (dark)`: `page.goto: Test timeout of 30000ms exceeded`. That spec does not touch B2 code. The audit step did not run because the E2E step failed first. |
+| `npm run ci` (re-run after cleanup) | **PASS**: exit 0 after 278 s. Format, lint, typecheck and build passed. Vitest: 53 files, 1,507 tests passed. Coverage: 98.56 % statements, 93.91 % branches, 99.36 % functions, 99.53 % lines. Playwright: 27 of 27 passed (27.2 s), including the WebKit spec that timed out in the first run. `npm audit`: 4 moderate, which passes at `--audit-level=high`. Afterwards `git status` was clean and the staging root was empty. |
+| Scope | **PASS.** `git diff --name-only 30aaced ede20e1` lists 31 files, all inside the brief's allowed paths: `.gitignore` (1 line, `apps/web/public/data.*/` at :51), `docs/DATA_LICENSES.md`, `docs/notes/B2.md`, root `package.json` (`data:check-dist` at :32), `packages/core/src/{nutrition/gtin*,schema/catalog*}`, and `tools/data/{fixtures,reports,src,package.json}`. `package-lock.json` is unchanged and there are no new dependencies. `git grep "from 'zod'" -- apps packages` lists only `packages/core/src/schema/zod.ts:14`. `git ls-files apps/web/public tools/data/.cache` lists only icons, `_headers` and the favicon. |
+| Full `data:build`, 2 runs | **PASS.** Build A: 401.8 s, peak working set 1,450 MB. Build B: 505.1 s, 1,721 MB. Both are under the 2 GB budget. Each produced 1,005 files with `source: "full"`. UPC items: 433,627. Generic foods: 13,390. |
+| Reproducibility | **PASS.** A and B differ in 0 of 1,005 file hashes. All 7 reports are byte-identical between runs and to the committed reports (`git diff tools/data/reports` is empty). `tools/data/.cache/staging/` was empty after each build. |
+| UPC, independent recompute | **PASS: exact match.** 2,010,212 rows. Pre-dedupe drops: `invalid_gtin` 1,970; `restricted_circulation` 2,314 (regional 954, company 1,249, reserved 111); `invalid_gtin_chars` 100 (e.g. `'0-41190-06938-5'`, `'NIELSENUK0002'`, `'84279810254X'`). 437,465 unique GTINs. Final drops: implausible 2,288, missing_energy 1,550. Rescued from older rows: 3,047. Kept: 433,627. Energy sources: 1008 431,564, `4p_4c_9f` 2,059, 1062 4. Comparison: 0 items only in mine, 0 only in the shards, 0 fdc mismatches. 5 energy values differ by 0.001, the same half-rounding float edge as last round. |
+| Plausibility bounds (R2) | **PASS.** Maximum shipped energy is 940 kcal for g basis (≤ 950) and 1,333 for ml basis (≤ 1,425). Shipped energy equals the raw `round3` value, so nothing is clamped. Kept near the bounds: Simple Truth Ghee `2756170` 928.571, Crisco `2756879` 916.667, sesame oil `2673970` 929, extra virgin olive oil `2267702` fat 103.7, croutons `1943086` P+C+F 107.15, butter powder `2096462` 110, iodized salt `696370` Na 39,333, oil spray (ml) `2182109` 1,000 kcal. Dropped: milk chocolate `2096112` 958, mustard powder `1853537` 1,000, sucralose `2404667` carbs 200, sea salt `2010197` Na 42,143, garlic salt `2380290` Na 92,500, a shake (ml) `1837877` 4,375 kcal. |
+| Generic foods, recompute | **PASS.** 13,390 kept. Drops: dedupe 254, missing_energy 69, invalid 10. All 296 ml-basis foods have `gPerMl`, and 0 fail the single-rounding check (R6d). Example: Milk NFS `2705384` stores 53.612 = round3(52 × 1.031); last round it stored 53.629. My split of energy sources (1008 13,359, 2047 285) uses different bucketing from the report's (13,121 / 269) and is **not reconciled**. The kept set matches. |
+| Crash test (killed `data:build` at 78 s, during the UPC stage) | **PASS.** `public/data` was untouched: 1,005 files, 0 hash differences from build B, manifest unchanged. `apps/web/public/` contained only `data/` and `icons/`, and `git status` was clean. One `data-b675dc70ca21-staging-…` directory (2 files, 6.8 MB) was left in `tools/data/.cache/staging/`, outside `public` and gitignored. The no-op `data:ensure` did not remove it (S5). |
+| Deploy guard (`data:check-dist`) | **PASS for every mutation tested.** With full data, `npm run build` then `data:check-dist` exited 0 (`source=full, foods=13390, exercises=900, upcShards=1000`). Each of these exited 1 with a clear message: a missing shard, a missing foods bundle, `dist/data.staging-123`, a nested `data/upc/data.old-9`, `data/.staged-reports`, a missing manifest, a corrupt manifest, `source="fixtures"` (both a hand-edited manifest and a real fixture `npm run build`), and a missing `dist`. **Bypass found: S2.** |
+| Interrupted-swap recovery via `data:ensure` | **FAIL: S1.** Setup: moved the full `public/data` to `tools/data/.cache/staging/data-b675dc70ca21-backup-…`, and added legacy `public/data.staging-x/` and `public/data.old-x/`. `npm run data:ensure` removed both legacy directories and consumed the backup. The result was **fixture data** (`source: "fixtures"`), and the R6g warning did not print. |
+| R6b standalone refresh | **PASS.** On a complete fixture set, `npm run data:words` rewrote `manifest.json` (valid, new words URL) and kept `source: "fixtures"`. It also overwrote `tools/data/reports/manifest.json` with fixture counts (S3). I restored it with `git restore`. |
+
+### Disposition of the fix brief
+
+| Item | Status | Evidence |
+|---|---|---|
+| Step 0 (merge integration branch) | **Done** | Merge `30aaced`. Lockfile unchanged. Only `packages/core/src/schema/zod.ts:14` imports `zod`. CI typecheck and Vitest pass on the merged tree. |
+| R1 (staging outside `public`) | **Resolved, with a recovery gap (S1)** | `tools/data/src/lib/deterministic.ts:192-309`. Staging and backups live under `tools/data/.cache/staging/<slug>-*`. Legacy sibling clean-up is at :204-234 and staging-root recovery at :236-268. The two-rename swap is at :284-306, and EXDEV goes through `renameSameVolume`. `.gitignore:51` adds `apps/web/public/data.*/`. The crash test left nothing in `public` or `dist`. |
+| R2 (bounds, no clamping) | **Resolved** | `tools/data/src/lib/nutrients.ts:116-174`: energy 950; single macro, sugars and fiber 105; `round3(P+C+F)` 115; sodium 40,000; ×1.5 for ml; no clamp. Edge tests are at `tools/data/src/pipeline.test.ts:491-511` (950 / 950.001, 105.001, 115 / 115.001, 40,000 / 40,000.001, ml 1,425 / 1,425.001). Recompute: 2,288 implausible, exact match. |
+| Deploy guard | **Resolved, with a bypass (S2)** | `tools/data/src/check-dist.ts:43-117`, root `package.json:32`, tests at `pipeline.test.ts:1175-1187`, documented in `B2.md:280-288`. Mutation results are in the table above. |
+| R3 (rescue from older rows) | **Resolved** | `tools/data/src/upc.ts:894-932` (`olderCandidates`, `rescuedFromOlderRow`). 3,047 rescued, matching my recompute. `00036800113367` now ships fdc 2008740, the newest complete row. Harris Teeter `00072036715814` still ships the exact-code fdc 2139173. Test at `pipeline.test.ts:564`ff. |
+| R4 (comments, household count) | **Resolved** | No "Actually"/"Wait" comments remain in `tools/data/src`. The report key is now `shippedHouseholdUnitMappings` (`upc.ts:584,787`) and counts final items. The test asserts ONZ 1 / OZA 1. |
+| R5 (core helper) | **Resolved** | `packages/core/src/nutrition/gtin.ts:158-193`. `restrictedCirculationClass(gtin14): RestrictedCirculationClass \| null` returns `restricted_regional` (`002…`/`02…`), `restricted_company` (`004…`) or `reserved` (`005…`), and throws `RangeError` on input that is not 14 digits (:184). It is exported through `nutrition/index.ts:15`. The signature matches the B5b-1 spec (its `scanCodeClass` maps regional → variableMeasure and company → storeItem). The ETL copy is gone; `upc.ts:26,399-432` imports the core helper. Tests at `gtin.test.ts` and `pipeline.test.ts:612-615`. GS1 prefix meanings (020–029 regional, 040–049 company, 050–059 GS1 US reserved) were **verified via search summaries only; the cited page was not fetched directly**. |
+| R6a (reports after swap) | **Resolved** | `tools/data/src/build.ts:37-117`. Reports are staged in `.staged-reports`, buffered and removed before the swap (:104-111), then written after it (:117). |
+| R6b (standalone manifest) | **Resolved** | `tools/data/src/manifest.ts:185-204` (`refreshStandaloneManifest`). The words, blocklist and exercises scripts call it and keep the previous source (verified with `data:words`). `writeHashedBundle` (`deterministic.ts:345-357`) deletes the manifest only when the hash changes. Nit S3. |
+| R6c (strict GTIN characters) | **Resolved** | `upc.ts:366-386`: `invalid_gtin_chars` allows digits and whitespace only. 100 drops, matching my recompute. Test at `pipeline.test.ts:564`ff. |
+| R6d (single rounding) | **Resolved** | `tools/data/src/foods.ts:449-458` rounds `gPerMl` first and then scales by it. 0 mismatches across 296 foods. |
+| R6e (ONZ/OZA in names, unit casing) | **Resolved** | `upc.ts:141-142,216-234`. No ONZ, OZA, GRM or MLT codes remain in shipped names or households. 93 households still show "Oz."/" G", and all 93 come from mixed-case raw text (0 from all-caps sources). |
+| R6f (B2.md shardCount wording) | **Resolved** | `docs/notes/B2.md:127` now says `z.literal(1000)` and describes `CatalogManifest.source`. |
+| R6g (ensure warning) | **Resolved for the brief's case** | `tools/data/src/ensure.ts:180-185` warns when it replaces a `source: "full"` manifest. It does not fire in the interrupted-swap case (S1). |
+| R6h (MIT notice refine) | **Resolved** | `packages/core/src/schema/catalog.ts:477-481` requires `notice` when the license is MIT. `SECLISTS_MIT_NOTICE` (:488) now starts with the "MIT License" title line. |
+| R6i (EAN-8 0/2 prefixes) | **Skipped by coordinator decision; agreed** | Recorded at `B2.md:278` and `:314`. 1,108 EAN-8 items kept. |
+
+### New issues (most severe first)
+
+#### S1. MINOR — `data:ensure` replaces an interrupted full-data swap with fixtures instead of restoring it
+- **Where:** `tools/data/src/ensure.ts:173-187` and `tools/data/src/lib/deterministic.ts:204-268`.
+- **What is wrong:**
+  - Suppose `data:build` (or a standalone script) is killed between its two renames. Then `public/data` is missing,
+    and the full set sits in `<slug>-backup-*` (or in a legacy `data.old-*`).
+  - `npm run build` and `npm run dev` run `data:ensure` first. `isDataOutputComplete` returns false, and
+    `previousSource` is null, so no warning prints. `buildDataFromFixtures` then runs `withStagedOutputDir`, whose
+    step 2 restores the backup into `public/data`. Step 3 swaps the fixture build over it and deletes the restored
+    full set.
+  - The window is small: only the gap between two renames.
+- **Evidence:** the interrupted-swap test in the results table. Afterwards, `apps/web/public/data/manifest.json` had
+  `source: "fixtures"`, the staging root was empty, and the ensure output was
+  `[data:ensure] built offline data bundles from fixtures`, with no warning.
+- **Expected fix:** split steps 1–2 into an exported helper, and run it from `ensure` only when the target is
+  missing. Gating on a missing target keeps a dev-server `ensure` from deleting the staging directory of a
+  concurrent `data:build` in normal use.
+  1. In `tools/data/src/lib/deterministic.ts`, add the following above `withStagedOutputDir`. Its body is lines
+     204–268 moved verbatim:
+
+     ```ts
+     /**
+      * Steps 1–2 of `withStagedOutputDir`: removes legacy `<base>.staging-*` siblings and stale
+      * `<slug>-staging-*` directories, and restores the newest `<base>.old-*` / `<slug>-backup-*` when
+      * `outDir` is missing. Exported so `ensureDataBundles` can restore an interrupted swap before it
+      * judges completeness.
+      */
+     export async function recoverStagedOutputDir(
+       outDir: string,
+       options: StagedOutputOptions = {},
+     ): Promise<void> {
+       const resolvedOut = path.resolve(outDir);
+       const parentDir = path.dirname(resolvedOut);
+       const baseName = path.basename(resolvedOut);
+       const stagingRoot = path.resolve(options.stagingRoot ?? STAGING_DIR);
+       const renameImpl = options.renameImpl ?? rename;
+       const slug = stagingSlugForTarget(resolvedOut);
+
+       // (current lines 204–268, unchanged: "// 1. Recover / clean legacy sibling layout" through the end
+       // of the "// 2. Recover / clean current layout" block)
+     }
+     ```
+
+  2. In `withStagedOutputDir`, delete `const baseName = path.basename(resolvedOut);` (line 199), and replace lines
+     204–268 with:
+
+     ```ts
+       // 1–2. Recover / clean legacy siblings and stale staging/backup directories
+       await recoverStagedOutputDir(resolvedOut, options);
+     ```
+
+  3. In `tools/data/src/ensure.ts`, add `recoverStagedOutputDir,` to the `./lib/deterministic.ts` import
+     (alphabetically after `readManifestSourceIfPresent,`). Then replace lines 173–176:
+
+     ```ts
+       const outDir = options.outDir ?? PUBLIC_DATA_DIR;
+       const manifestPath = path.join(outDir, 'manifest.json');
+
+       if (!options.force && (await isDataOutputComplete(outDir))) {
+     ```
+
+     with:
+
+     ```ts
+       const outDir = options.outDir ?? PUBLIC_DATA_DIR;
+       const manifestPath = path.join(outDir, 'manifest.json');
+
+       // Restore an interrupted swap (backup present, target missing) before judging completeness, so a
+       // full data set is never overwritten with fixtures (B2 re-review 2, S1).
+       if (!existsSync(outDir)) {
+         await recoverStagedOutputDir(outDir, options.stagingOptions);
+       }
+
+       if (!options.force && (await isDataOutputComplete(outDir))) {
+     ```
+
+     `recoverStagedOutputDir` still creates `stagingRoot` (moved line 237), and `withStagedOutputDir` still uses
+     `parentDir`, `stagingRoot`, `renameImpl` and `slug` in step 3.
+  4. Add a test to `tools/data/src/pipeline.test.ts`. Use the file's existing temp-dir helpers for `outDir` and
+     `stagingRoot`, and add any missing imports (`rename`, `readFile`, `writeFile`, `existsSync`,
+     `stagingSlugForTarget`, `readManifestSourceIfPresent`):
+
+     ```ts
+     it('data:ensure restores an interrupted swap instead of replacing it with fixtures (S1)', async () => {
+       await buildDataFromFixtures({ outDir, stagingOptions: { stagingRoot } });
+       const manifestPath = path.join(outDir, 'manifest.json');
+       const m = JSON.parse(await readFile(manifestPath, 'utf8')) as Record<string, unknown>;
+       await writeFile(manifestPath, JSON.stringify({ ...m, source: 'full' }));
+       const backup = path.join(
+         stagingRoot,
+         `${stagingSlugForTarget(outDir)}-backup-0000000000000-1-000001`,
+       );
+       await rename(outDir, backup);
+
+       const res = await ensureDataBundles({ outDir, stagingOptions: { stagingRoot } });
+
+       expect(res.builtFromFixtures).toBe(false);
+       expect(await readManifestSourceIfPresent(outDir)).toBe('full');
+       expect(existsSync(backup)).toBe(false);
+     });
+     ```
+
+#### S2. MINOR — `npm run data:manifest` relabels a fixture data set as `source: "full"`, so the deploy guard passes a fixture build
+- **Where:** `tools/data/src/manifest.ts:206-211`. The CLI calls `buildManifest()`, whose default is
+  `source: 'full'` (:68). `check-dist.ts:76` trusts `manifest.source` alone.
+- **Evidence:** on a fixture `public/data`, I ran `npm run data:manifest`. It printed
+  `wrote manifest.json (source=full, foods=200, exercises=68, upcShards=1000)` and changed
+  `tools/data/reports/manifest.json` (9 insertions, 9 deletions). Then `npm run build -w @castiron/web` and
+  `npm run data:check-dist` gave `OK: source=full, foods=200, exercises=68, upcShards=1000`, exit 0. Afterwards I ran
+  `git restore tools/data/reports`.
+- **Expected fix:** preserve the existing source. When there is no manifest, default to `fixtures`, so the guard
+  fails closed. Write reports only for full data. Replace `manifest.ts:206-211`:
+
+  ```ts
+  if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {
+    const manifest = await buildManifest();
+    console.log(
+      `[data:manifest] wrote manifest.json (source=${manifest.source}, foods=${manifest.foods.count}, exercises=${manifest.exercises.count}, upcShards=${manifest.upc.shardCount})`,
+    );
+  }
+  ```
+
+  with:
+
+  ```ts
+  /**
+   * `data:manifest` CLI: rewrites `manifest.json` for `outDir`, preserving its existing `source` (or
+   * `"fixtures"` when there is no readable manifest, so `data:check-dist` fails closed). Reports are
+   * written only for full data sets (B2 re-review 2, S2).
+   */
+  export async function rebuildManifestPreservingSource(
+    outDir: string = PUBLIC_DATA_DIR,
+    reportsDir: string = REPORTS_DIR,
+  ): Promise<CatalogManifest> {
+    const source: ManifestSource = (await readManifestSourceIfPresent(outDir)) ?? 'fixtures';
+    return buildManifest({ outDir, reportsDir: source === 'full' ? reportsDir : null, source });
+  }
+
+  if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {
+    const manifest = await rebuildManifestPreservingSource();
+    console.log(
+      `[data:manifest] wrote manifest.json (source=${manifest.source}, foods=${manifest.foods.count}, exercises=${manifest.exercises.count}, upcShards=${manifest.upc.shardCount})`,
+    );
+  }
+  ```
+
+  Test:
+
+  ```ts
+  it('data:manifest keeps source "fixtures" and writes no report for fixture data (S2)', async () => {
+    await buildDataFromFixtures({ outDir, stagingOptions: { stagingRoot } });
+    const manifest = await rebuildManifestPreservingSource(outDir, reportsDir);
+    expect(manifest.source).toBe('fixtures');
+    expect(existsSync(path.join(reportsDir, 'manifest.json'))).toBe(false);
+  });
+  ```
+
+#### S3. NIT — Standalone scripts overwrite `tools/data/reports/manifest.json` with fixture counts
+- **Where:** `tools/data/src/manifest.ts:199-203` (`refreshStandaloneManifest` passes `reportsDir` regardless of
+  source). Line 198 also falls back to `'full'` when no manifest exists.
+- **Evidence:** `npm run data:words` on a fixture set changed `tools/data/reports/manifest.json` (10 insertions,
+  10 deletions).
+- **Expected fix:** replace `manifest.ts:198-203`:
+
+  ```ts
+    const source: ManifestSource = existingSource ?? options.preferredSource ?? 'full';
+    return buildManifest({
+      outDir: options.outDir,
+      reportsDir: options.reportsDir,
+      source,
+    });
+  ```
+
+  with:
+
+  ```ts
+    const source: ManifestSource = existingSource ?? options.preferredSource ?? 'fixtures';
+    return buildManifest({
+      outDir: options.outDir,
+      reportsDir: source === 'full' ? options.reportsDir : null,
+      source,
+    });
+  ```
+
+  Also update the doc comment at `manifest.ts:182`: replace
+  `` `outDir`, preserving the previous `manifest.source` (`"full"` or `"fixtures"`). When sibling `` with
+  `` `outDir`, preserving the previous `manifest.source` (`"full"` or `"fixtures"`; `"fixtures"` if none, and reports are written only for `"full"`). When sibling ``.
+
+#### S4. NIT — Concurrent data commands on the same target delete each other's staging directory
+- **Where:** `deterministic.ts:250-252`. Every staged run deletes all `<slug>-staging-*` directories at start,
+  including one that a concurrent run is still writing.
+- **Expected fix (docs only):** in `docs/notes/B2.md`, insert this paragraph after line 288 ("The coordinator wires
+  `npm run data:check-dist` into the production deploy pipeline."), separated by a blank line:
+
+  > Run only one `data:*` command at a time. Every staged run deletes stale `<slug>-staging-*` directories in
+  > `tools/data/.cache/staging/` when it starts, including one that a concurrent run is still writing, and an
+  > interrupted swap is restored by the next `data:build`, standalone script or `data:ensure` (when
+  > `apps/web/public/data/` is missing).
+
+  Drop the last clause ("and an interrupted swap … is missing)") if S1 is not applied.
+
+#### S5. NIT — A complete-data `data:ensure` leaves stale staging directories
+- **Where:** `ensure.ts:176-178` returns before any clean-up. The crash test's 6.8 MB
+  `data-b675dc70ca21-staging-…` stayed until the next build. It is gitignored and outside `public`, so this is
+  harmless.
+- **Expected fix:** none required. The paragraph in S4 documents when clean-up happens.
+
+#### S6. NIT — The B2.md hand-off names B5a; the consumer is B5b-1
+- **Where and exact replacements in `docs/notes/B2.md`:**
+  - Line 229: `**Hand-off for B5a (barcode scanner UX):**` → `**Hand-off for B5b-1 (barcode scanner UX):**`.
+  - Line 229: `so B5a can call` → `so B5b-1 can call`.
+  - Line 269: `rewrote the B5a hand-off above` → `rewrote the B5b-1 hand-off above`.
+  - Line 317: `**B5a (barcode lookup & scanner):**` → `**B5b-1 (barcode lookup & scanner):**`.
+
+#### S7. INFO — WebKit E2E timeout in the first CI run
+- `[iphone-webkit] smoke.spec.ts:128 axe violations (dark)` hit the 30 s `page.goto` timeout once. B2 changes
+  nothing that test loads, apart from the fixture data that every other spec also uses. The re-run passed 27 of 27, so this was a timing flake, not a B2 regression. No action needed.
+
+### Hand-offs and coordinator actions
+- **Apply S1 and S2** (exact code above), then run `npm run ci`. Neither needs another review round. S3, S4 and S6
+  are text-only and can go in the same commit.
+- **Deploy:** run `npm run data:build`, `npm run build` and `npm run data:check-dist`, in that order. Until S2 lands,
+  do not run `npm run data:manifest` in deploy scripts.
+- **B5b-1:** `restrictedCirculationClass` matches the spec's signature. It throws `RangeError` on input that is not
+  14 digits, so call it only with the output of `normalizeGtin`.
+
+### Repo state after this re-review
+- I edited only this file.
+- I deleted the generated `apps/web/public/data/`, the legacy test directories and the staging leftovers.
+  `tools/data/reports/` is unchanged (restored twice with `git restore` after S2/S3).
+- `apps/web/dist/` (gitignored) holds the last CI build.
