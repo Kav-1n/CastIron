@@ -1,113 +1,20 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { X } from 'lucide-react';
 import { IconButton } from './Button';
+import {
+  restoreFocusAfterModalClose,
+  useRestoreFocus,
+  type CloseFocusMode,
+  type UseRestoreFocusOptions,
+} from './focusRestore';
 
-function isElementFocusable(el: HTMLElement): boolean {
-  if (!el.isConnected) return false;
-  if (el === document.body || el === document.documentElement) return false;
-  if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return false;
-  if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-    const style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden') return false;
-  }
-  return true;
-}
-
-/**
- * Restores focus to `opener` if still connected and focusable; otherwise falls back to `<main>`.
- * Scheduled after React Aria cleans up modal `inert`/`aria-hidden` attributes on the document.
- */
-export function restoreFocusAfterModalClose(opener: HTMLElement | null): void {
-  if (typeof document === 'undefined') return;
-  const run = () => {
-    // If focus already moved into another open modal, do not yank it away.
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement &&
-      active.closest('[aria-modal="true"], [data-ui="dialog"], [data-ui="sheet"]')
-    ) {
-      return;
-    }
-
-    if (opener && isElementFocusable(opener)) {
-      opener.focus({ preventScroll: true });
-      if (document.activeElement === opener) return;
-    }
-
-    const main = document.querySelector<HTMLElement>('main');
-    if (main && isElementFocusable(main)) {
-      main.focus({ preventScroll: true });
-    }
-  };
-
-  // Run after React Aria's ModalOverlay unmount/inert cleanup finishes.
-  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-    window.requestAnimationFrame(() => {
-      run();
-    });
-  } else {
-    queueMicrotask(run);
-  }
-}
-
-export interface UseRestoreFocusOptions {
-  /** Explicit opener captured synchronously before opening (useful for lazily mounted modals). */
-  readonly opener?: HTMLElement | null;
-  /** When true on close (e.g. a palette command navigated), skip restoration so route-change focus wins. */
-  readonly skipRestore?: boolean;
-}
-
-/**
- * Shared focus-return hook for controlled `ModalDialog`, `AlertDialog`, `Sheet`, and `CommandOverlays`.
- * Captures the opener when `isOpen` becomes `true` and restores focus to it (or `<main>`) on close/unmount.
- */
-export function useRestoreFocus(isOpen: boolean, options: UseRestoreFocusOptions = {}): void {
-  const { opener, skipRestore = false } = options;
-  const capturedOpenerRef = useRef<HTMLElement | null>(null);
-  const wasOpenRef = useRef(false);
-  const skipRestoreRef = useRef(skipRestore);
-  useEffect(() => {
-    skipRestoreRef.current = skipRestore;
-  }, [skipRestore]);
-
-  useEffect(() => {
-    if (isOpen && !wasOpenRef.current) {
-      wasOpenRef.current = true;
-      if (opener !== undefined) {
-        capturedOpenerRef.current = opener;
-      } else {
-        const active = document.activeElement;
-        capturedOpenerRef.current = active instanceof HTMLElement ? active : null;
-      }
-      return;
-    }
-
-    if (!isOpen && wasOpenRef.current) {
-      wasOpenRef.current = false;
-      const target = capturedOpenerRef.current;
-      capturedOpenerRef.current = null;
-      if (!skipRestoreRef.current) {
-        restoreFocusAfterModalClose(target);
-      }
-    }
-  }, [isOpen, opener]);
-
-  // Also restore focus if a lazily-mounted modal unmounts directly while `isOpen` was true.
-  useEffect(() => {
-    return () => {
-      if (wasOpenRef.current) {
-        wasOpenRef.current = false;
-        const target = capturedOpenerRef.current;
-        capturedOpenerRef.current = null;
-        if (!skipRestoreRef.current) {
-          restoreFocusAfterModalClose(target);
-        }
-      }
-    };
-  }, []);
-}
+export {
+  restoreFocusAfterModalClose,
+  useRestoreFocus,
+  type CloseFocusMode,
+  type UseRestoreFocusOptions,
+};
 
 export interface ModalDialogProps {
   readonly isOpen: boolean;
@@ -118,7 +25,7 @@ export interface ModalDialogProps {
   readonly footer?: ReactNode;
   readonly className?: string;
   readonly opener?: HTMLElement | null;
-  readonly skipFocusRestore?: boolean;
+  readonly closeFocusMode?: CloseFocusMode;
   readonly dialogDataAttr?: Record<string, string>;
   readonly children: ReactNode;
 }
@@ -132,13 +39,13 @@ export function ModalDialog({
   footer,
   className = '',
   opener,
-  skipFocusRestore = false,
+  closeFocusMode = 'opener',
   dialogDataAttr,
   children,
 }: ModalDialogProps) {
   useRestoreFocus(isOpen, {
     ...(opener !== undefined ? { opener } : {}),
-    skipRestore: skipFocusRestore,
+    closeFocusMode,
   });
 
   return (
@@ -197,7 +104,7 @@ export interface AlertDialogProps {
   readonly onOpenChange: (isOpen: boolean) => void;
   readonly title: string;
   readonly opener?: HTMLElement | null;
-  readonly skipFocusRestore?: boolean;
+  readonly closeFocusMode?: CloseFocusMode;
   readonly children: ReactNode;
   readonly footer: ReactNode;
 }
@@ -208,13 +115,13 @@ export function AlertDialog({
   onOpenChange,
   title,
   opener,
-  skipFocusRestore = false,
+  closeFocusMode = 'opener',
   children,
   footer,
 }: AlertDialogProps) {
   useRestoreFocus(isOpen, {
     ...(opener !== undefined ? { opener } : {}),
-    skipRestore: skipFocusRestore,
+    closeFocusMode,
   });
 
   return (
@@ -255,7 +162,7 @@ export interface SheetProps {
   readonly desktopMode?: 'modal' | 'drawer';
   readonly isDismissable?: boolean;
   readonly opener?: HTMLElement | null;
-  readonly skipFocusRestore?: boolean;
+  readonly closeFocusMode?: CloseFocusMode;
   readonly footer?: ReactNode;
   readonly children: ReactNode;
 }
@@ -273,13 +180,13 @@ export function Sheet({
   desktopMode = 'modal',
   isDismissable = true,
   opener,
-  skipFocusRestore = false,
+  closeFocusMode = 'opener',
   footer,
   children,
 }: SheetProps) {
   useRestoreFocus(isOpen, {
     ...(opener !== undefined ? { opener } : {}),
-    skipRestore: skipFocusRestore,
+    closeFocusMode,
   });
 
   const overlayAlign =

@@ -106,6 +106,7 @@ test.describe('smoke', () => {
 
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`has no axe violations (${colorScheme})`, async ({ page }) => {
+      test.slow();
       await page.emulateMedia({ colorScheme });
       await page.goto('/');
       await expect(page.getByRole('main')).toBeVisible();

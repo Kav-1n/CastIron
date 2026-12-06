@@ -1,9 +1,12 @@
 import type { MoreLinkContribution } from './contributions';
 
 /**
- * Route prefixes owned by the iPhone `More` tab (D1 `ia.md` §1.2).
- * Kept in a tiny icon-free module so `Shell.tsx` can determine mobile tab active state
- * without eagerly importing `MoreHub.tsx` into the initial shell bundle.
+ * Static route prefixes owned by the iPhone `More` tab.
+ * This list mirrors `docs/design/ia.md` §1.2 (including B7c's `/check-in`) and is kept in a tiny
+ * icon-free module so `Shell.tsx` can determine mobile tab active state without eagerly importing
+ * `MoreHub.tsx` into the initial shell bundle. Feature routes belonging to the More tab must either
+ * be registered as a `moreLinks` destination (prefix-matched automatically) or added here in that
+ * feature's task.
  */
 export const MORE_STATIC_PATHS: readonly string[] = [
   '/more',

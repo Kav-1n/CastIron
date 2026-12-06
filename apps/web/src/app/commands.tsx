@@ -13,6 +13,11 @@ import {
 } from 'react';
 import type { Key } from 'react-aria-components';
 import { readBooleanStorage, subscribeDeviceKey, writeBooleanStorage } from '@/lib/storage';
+import {
+  restoreFocusAfterModalClose,
+  useRestoreFocus,
+  type CloseFocusMode,
+} from '@/ui/focusRestore';
 import { dismissLatestToast, triggerActiveUndo } from '@/ui/Toast';
 import type { PaletteEntry } from './CommandOverlays';
 import type { ActionContext, CommandContribution, CommandScope } from './contributions';
@@ -290,7 +295,14 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
   const [paletteQuery, setPaletteQuery] = useState('');
   const [paletteOpener, setPaletteOpener] = useState<HTMLElement | null>(null);
   const [shortcutsOpener, setShortcutsOpener] = useState<HTMLElement | null>(null);
-  const [paletteSkipFocusRestore, setPaletteSkipFocusRestore] = useState(false);
+  const [paletteCloseFocusMode, setPaletteCloseFocusMode] = useState<CloseFocusMode>('opener');
+
+  // Keep palette focus restoration in CommandProvider so it survives LazyCommandOverlays unmount
+  // and runs strictly after React Aria FocusScope's own single-rAF restoreFocus.
+  useRestoreFocus(isPaletteOpen, {
+    opener: paletteOpener,
+    closeFocusMode: paletteCloseFocusMode,
+  });
 
   const chordTimerRef = useRef<number | null>(null);
   const chordPrefixRef = useRef<string | null>(null);
@@ -305,7 +317,7 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
 
   const openPalette = useCallback((explicitOpener?: HTMLElement | null) => {
     setPaletteOpener(explicitOpener ?? captureActiveOpener());
-    setPaletteSkipFocusRestore(false);
+    setPaletteCloseFocusMode('opener');
     setShortcutsOpen(false);
     setPaletteQuery('');
     setPaletteOpen(true);
@@ -453,7 +465,7 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         setPaletteOpen((prev) => {
           if (!prev) {
             setPaletteOpener(captureActiveOpener());
-            setPaletteSkipFocusRestore(false);
+            setPaletteCloseFocusMode('opener');
             setPaletteQuery('');
           } else {
             setPaletteQuery('');
@@ -602,8 +614,11 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
     const seenIds = new Set<string>();
 
     const trackedNavigate = (to: string) => {
-      setPaletteSkipFocusRestore(true);
-      return navigate(to);
+      setPaletteCloseFocusMode('main');
+      const result = navigate(to);
+      // If an async palette action navigates after the palette has already closed, ensure <main> keeps focus.
+      restoreFocusAfterModalClose(null);
+      return result;
     };
     const trackedContext: ActionContext = { navigate: trackedNavigate };
 
@@ -636,7 +651,7 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         run: () => {
           if (cmd.id === 'shell.shortcuts') {
             // Preserve the palette's original opener when switching from palette to shortcuts overlay.
-            setPaletteSkipFocusRestore(true);
+            setPaletteCloseFocusMode('none');
             setShortcutsOpener(paletteOpener);
             setShortcutsOpen(true);
             return;
@@ -692,8 +707,6 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
           <LazyCommandOverlays
             isPaletteOpen={isPaletteOpen}
             onPaletteOpenChange={handlePaletteOpenChange}
-            paletteOpener={paletteOpener}
-            paletteSkipFocusRestore={paletteSkipFocusRestore}
             paletteQuery={paletteQuery}
             onPaletteQueryChange={setPaletteQuery}
             paletteEntries={paletteEntries}

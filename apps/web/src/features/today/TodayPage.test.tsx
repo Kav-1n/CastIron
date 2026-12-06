@@ -1,3 +1,11 @@
+// Pin America/New_York before any Date is constructed so the spring-forward (23 h) and fall-back
+// (25 h) DST tests genuinely cross UTC offset transitions regardless of host TZ (e.g. UTC or Sydney).
+const nodeProcess = (globalThis as { process?: { env: Record<string, string | undefined> } })
+  .process;
+if (nodeProcess) {
+  nodeProcess.env.TZ = 'America/New_York';
+}
+
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDayHeading, todayDay } from '@/lib/dates';
@@ -47,8 +55,13 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
   it('schedules midnight accurately across DST spring-forward and fall-back nights', () => {
     vi.useFakeTimers();
 
-    // Spring-forward day (2026-03-08: 23h in US/Canada DST zones, 24h elsewhere)
+    // Spring-forward day (2026-03-08 in America/New_York: 23-hour day, UTC-5 -> UTC-4)
     const springStart = new Date(2026, 2, 8, 1, 30, 0, 0);
+    const springNextMidnight = new Date(2026, 2, 9, 0, 0, 0, 50);
+    // Precondition: fail loudly if the runtime did not honour TZ=America/New_York DST offset shift.
+    expect(springStart.getTimezoneOffset()).not.toBe(springNextMidnight.getTimezoneOffset());
+    expect(springStart.getTimezoneOffset() - springNextMidnight.getTimezoneOffset()).toBe(60);
+
     vi.setSystemTime(springStart);
 
     const { unmount } = render(
@@ -59,8 +72,10 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
       formatDayHeading(springDay1, { today: springDay1, style: 'long' }),
     );
 
-    const springDelayToMidnight =
-      new Date(2026, 2, 9, 0, 0, 0, 50).getTime() - springStart.getTime();
+    const springDelayToMidnight = springNextMidnight.getTime() - springStart.getTime();
+    // 1:30 AM EST -> 00:00:00.050 EDT is 21.5 hours + 50 ms (not 22.5 hours).
+    expect(springDelayToMidnight).toBe(21.5 * 3_600_000 + 50);
+
     // Just before local midnight -> still March 8
     act(() => {
       vi.advanceTimersByTime(springDelayToMidnight - 200);
@@ -80,13 +95,19 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     );
     unmount();
 
-    // Fall-back day (2026-11-01: 25h in US/Canada DST zones, 24h elsewhere)
+    // Fall-back day (2026-11-01 in America/New_York: 25-hour day, UTC-4 -> UTC-5)
     const fallStart = new Date(2026, 10, 1, 0, 30, 0, 0);
+    const fallNextMidnight = new Date(2026, 10, 2, 0, 0, 0, 50);
+    expect(fallStart.getTimezoneOffset()).not.toBe(fallNextMidnight.getTimezoneOffset());
+    expect(fallNextMidnight.getTimezoneOffset() - fallStart.getTimezoneOffset()).toBe(60);
+
     vi.setSystemTime(fallStart);
 
     render(<TodayPage todayCards={[]} quickActions={[]} onNavigate={() => {}} />);
     const fallDay1 = todayDay(fallStart);
-    const fallDelayToMidnight = new Date(2026, 10, 2, 0, 0, 0, 50).getTime() - fallStart.getTime();
+    const fallDelayToMidnight = fallNextMidnight.getTime() - fallStart.getTime();
+    // 0:30 AM EDT -> 00:00:00.050 EST is 24.5 hours + 50 ms (not 23.5 hours).
+    expect(fallDelayToMidnight).toBe(24.5 * 3_600_000 + 50);
 
     act(() => {
       vi.advanceTimersByTime(fallDelayToMidnight - 200);

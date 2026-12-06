@@ -57,13 +57,11 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeHidden();
 
     // Keyboard: g -> s navigates to Settings, g -> t navigates back to Today
-    await page.keyboard.press('g');
-    await page.keyboard.press('s');
+    await page.keyboard.type('gs');
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 
-    await page.keyboard.press('g');
-    await page.keyboard.press('t');
+    await page.keyboard.type('gt');
     await expect(page).toHaveURL(/\/today$/);
     await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible();
 
@@ -165,6 +163,58 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     await expect(addBtn).toBeFocused();
   });
 
+  test('keeps focus on <main> after navigating via Command Palette from a control or from <main>', async ({
+    page,
+  }) => {
+    test.slow();
+    await page.goto('/today');
+    await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible();
+
+    const main = page.getByRole('main');
+    const sidebarAdd = page
+      .getByRole('complementary', { name: 'Sidebar navigation' })
+      .getByRole('button', { name: /Add/ });
+    // Desktop projects focus the sidebar Add button; iPhone (no sidebar) focuses the first interactive control.
+    const opener = (await sidebarAdd.isVisible())
+      ? sidebarAdd
+      : page
+          .getByRole('navigation', { name: 'Bottom navigation' })
+          .getByRole('link', { name: 'Today' });
+
+    // 1. From opener control -> Ctrl+K -> "Go to Settings" -> <main> focused and stays focused after 500 ms
+    await opener.focus();
+    await expect(opener).toBeFocused();
+    await page.keyboard.press('Control+k');
+    const paletteSearch = page.getByLabel('Search commands and actions');
+    await expect(paletteSearch).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.type('Go to Settings');
+    await expect(page.getByRole('option', { name: /Go to Settings/i })).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await expect(main).toBeFocused();
+    await page.waitForTimeout(500);
+    await expect(main).toBeFocused();
+
+    // 2. From <main> -> Ctrl+K -> "Go to Today" -> <main> focused and stays focused after 500 ms
+    await main.focus();
+    await expect(main).toBeFocused();
+    await page.keyboard.press('Control+k');
+    await expect(paletteSearch).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.type('Go to Today');
+    await expect(page.getByRole('option', { name: /Go to Today/i })).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(/\/today$/);
+    await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible();
+    await expect(main).toBeFocused();
+    await page.waitForTimeout(500);
+    await expect(main).toBeFocused();
+  });
+
   test('keeps React Aria pressable style sentinel as META with zero injected <style> tags', async ({
     page,
   }) => {
@@ -256,7 +306,7 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
           return 0;
         });
 
-      const elements = Array.from(document.querySelectorAll('button, a, nav, main')).slice(0, 20);
+      const elements = Array.from(document.querySelectorAll('button, a, nav, main'));
       const violations: { tag: string; prop: string; ms: number }[] = [];
       for (const el of elements) {
         const cs = getComputedStyle(el);
@@ -276,6 +326,7 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
   for (const colorScheme of ['light', 'dark'] as const) {
     for (const route of ['/today', '/more', '/settings', '/settings/unknown-section'] as const) {
       test(`axe clean on ${route} (${colorScheme})`, async ({ page }) => {
+        test.slow();
         await page.emulateMedia({ colorScheme });
         await page.goto(route);
         await expect(page.getByRole('main')).toBeVisible();

@@ -12,7 +12,7 @@ import {
 } from 'react-aria-components';
 import { X } from 'lucide-react';
 import { IconButton } from '@/ui/Button';
-import { ModalDialog, useRestoreFocus } from '@/ui/Dialog';
+import { ModalDialog } from '@/ui/Dialog';
 import { Switch } from '@/ui/Switch';
 import { SearchInput } from '@/ui/TextField';
 import type { CommandContribution } from './contributions';
@@ -45,8 +45,6 @@ function KbdCombo({ keys, isMac }: { readonly keys: string; readonly isMac: bool
 export interface CommandOverlaysProps {
   readonly isPaletteOpen: boolean;
   readonly onPaletteOpenChange: (open: boolean) => void;
-  readonly paletteOpener: HTMLElement | null;
-  readonly paletteSkipFocusRestore: boolean;
   readonly paletteQuery: string;
   readonly onPaletteQueryChange: (query: string) => void;
   readonly paletteEntries: readonly PaletteEntry[];
@@ -68,8 +66,6 @@ export interface CommandOverlaysProps {
 export function CommandOverlays({
   isPaletteOpen,
   onPaletteOpenChange,
-  paletteOpener,
-  paletteSkipFocusRestore,
   paletteQuery,
   onPaletteQueryChange,
   paletteEntries,
@@ -84,11 +80,6 @@ export function CommandOverlays({
   isMac,
 }: CommandOverlaysProps) {
   const { contains } = useFilter({ sensitivity: 'base' });
-
-  useRestoreFocus(isPaletteOpen, {
-    opener: paletteOpener,
-    skipRestore: paletteSkipFocusRestore,
-  });
 
   // First Escape closes the palette immediately even when the search query is non-empty (ia.md §5).
   const handlePaletteKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>) => {

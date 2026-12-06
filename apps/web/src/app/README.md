@@ -56,7 +56,10 @@ export const contributions: FeatureContributions = {
 - **`commands`:** `{ id, keys, label, scope, run }`. `scope` is `'global'` or a route prefix (`'/food'`, `'/train'`).
   Keys may be reused only across non-overlapping scopes (`/food` and `/train` may both use `'n'`; `'global'` and
   `'/food'` may not).
-- **`moreLinks` (optional):** contributes dynamic subtitles or extra items to `/more`.
+- **`moreLinks` (optional):** contributes dynamic subtitles or extra items to `/more`. Any feature route that
+  belongs to the iPhone `More` tab must either be a registered `moreLinks` destination (prefix-matched
+  automatically) or be added to `MORE_STATIC_PATHS` in `apps/web/src/app/morePaths.ts` in that feature's task
+  (B7c's `/check-in` is already listed).
 - **`initialRouteRedirect` (optional):** `B7` returns `'/welcome'` when onboarding is incomplete and stores are empty;
   otherwise returns `null` so `/` redirects to `/today`.
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { RouterProvider } from '@tanstack/react-router';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { Droplets, Dumbbell } from 'lucide-react';
@@ -31,6 +31,7 @@ describe('app shell, Today, More, and SettingsHost', () => {
     await Promise.all([
       import('@/ui/Dialog'),
       import('@/ui/Switch'),
+      import('./CommandOverlays'),
       import('./MoreHub'),
       import('./SettingsHost'),
       import('@/features/today/CustomizeTodaySheet'),
@@ -334,6 +335,55 @@ describe('app shell, Today, More, and SettingsHost', () => {
       expect(document.activeElement).toBe(screen.getByRole('main'));
     });
   });
+
+  it('moves focus to <main> after a navigating Command Palette command, and returns focus to opener for non-navigating commands', async () => {
+    const user = userEvent.setup();
+    const nonNavAction = vi.fn();
+    const registry = buildRegistry([
+      {
+        quickActions: [
+          { id: 'water', label: '+250 ml water', icon: Droplets, order: 1, run: nonNavAction },
+        ],
+      },
+    ]);
+
+    const router = createTestRouter('/today', registry);
+    render(
+      <RegistryContext.Provider value={registry}>
+        <RouterProvider router={router} />
+      </RegistryContext.Provider>,
+    );
+
+    expect(await screen.findByRole('heading', { level: 1, name: /Today/i })).toBeInTheDocument();
+    const sidebar = screen.getByRole('complementary', { name: 'Sidebar navigation' });
+    const addBtn = within(sidebar).getByRole('button', { name: /Add/i });
+
+    // 1. Non-navigating command from focused Add button returns focus to Add button
+    addBtn.focus();
+    expect(document.activeElement).toBe(addBtn);
+    fireEvent.keyDown(addBtn, { key: 'k', ctrlKey: true });
+    const search1 = await screen.findByLabelText('Search commands and actions');
+    await user.type(search1, '250 ml');
+    await user.click(await screen.findByRole('option', { name: /\+250 ml water/i }));
+    expect(nonNavAction).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(addBtn);
+    });
+
+    // 2. Navigating command ("Go to Settings") from focused Add button leaves focus on <main>
+    addBtn.focus();
+    expect(document.activeElement).toBe(addBtn);
+    fireEvent.keyDown(addBtn, { key: 'k', ctrlKey: true });
+    const search2 = await screen.findByLabelText('Search commands and actions');
+    await user.type(search2, 'Go to Settings');
+    await user.click(await screen.findByRole('option', { name: /Go to Settings/i }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/settings');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('main'));
+    });
+  }, 20_000);
 
   it('renders NotFound for unknown URLs and unknown /settings/$section slugs', async () => {
     const router = createTestRouter('/settings/does-not-exist');
