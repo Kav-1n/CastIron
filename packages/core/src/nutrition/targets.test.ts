@@ -8,6 +8,7 @@ import {
   bmr,
   clampWeeklyChange,
   continuousDeficitStart,
+  customSplitMinimumKcal,
   dayCompleteness,
   decideCheckIn,
   energyGoal,
@@ -17,6 +18,7 @@ import {
   kjToKcal,
   isCheckInDue,
   lowIntakeCheckIn,
+  MACRO_RULE,
   macroTargets,
   maintenanceBreakDue,
   micronutrientReferences,
@@ -298,10 +300,18 @@ describe('Nutrition target calculations', () => {
   });
 
   it('[TG-1] computes custom protein g/kg and fat % splits across basis modes, bounds, and check-ins', () => {
-    expect(CUSTOM_MACRO_LIMITS).toEqual({
+    const limitsCheck: {
+      readonly proteinGPerKg: { readonly min: 0.8; readonly max: 4 };
+      readonly fatPct: { readonly min: 20; readonly max: 80 };
+    } = CUSTOM_MACRO_LIMITS;
+    expect(limitsCheck).toEqual({
       proteinGPerKg: { min: 0.8, max: 4 },
       fatPct: { min: 20, max: 80 },
     });
+    expect(Object.isFrozen(CUSTOM_MACRO_LIMITS)).toBe(true);
+    expect(Object.isFrozen(CUSTOM_MACRO_LIMITS.proteinGPerKg)).toBe(true);
+    expect(Object.isFrozen(CUSTOM_MACRO_LIMITS.fatPct)).toBe(true);
+    expect('fatWarning' in MACRO_RULE).toBe(false);
 
     // 4a. 2,277 kcal, 90 kg, 180 cm (BMI 27.78 < 30 -> basis 90 kg), deficit, custom { 2, 30 }:
     // protein = 2 * 90 = 180 g (720 kcal); fat = 2277 * 30 / 100 / 9 = 75.9 -> 76 g (684 kcal);
@@ -504,9 +514,20 @@ describe('Nutrition target calculations', () => {
           });
           if (out === null) return;
           nonNullRuns++;
+          const bmiVal = weightKg / (heightCm / 100) ** 2;
+          const expectedBasisKg =
+            bodyFatPct !== null
+              ? leanMassMode
+                ? weightKg * (1 - bodyFatPct / 100)
+                : weightKg
+              : bmiVal >= 30
+                ? 25 * (heightCm / 100) ** 2
+                : weightKg;
+          const expectedFloorG = Math.ceil(0.8 * weightKg);
+          expect(out.proteinBasisKg).toBeCloseTo(expectedBasisKg, 10);
           expect(out.proteinRate).toBe(proteinGPerKg);
           expect(out.targets.proteinG).toBe(
-            Math.max(out.proteinFloorG, Math.round(proteinGPerKg * out.proteinBasisKg)),
+            Math.max(expectedFloorG, Math.round(proteinGPerKg * expectedBasisKg)),
           );
           expect(out.targets.carbsG).toBeGreaterThanOrEqual(0);
           expect('lowFat' in out).toBe(false);
@@ -514,6 +535,156 @@ describe('Nutrition target calculations', () => {
       ),
     );
     expect(nonNullRuns).toBeGreaterThan(0);
+  });
+
+  it('[TG-1] finds the exact minimum whole-kcal energy for a custom macro split', () => {
+    // Review issue 3 vector: 100 kg, 180 cm, no body fat -> BMI = 100 / 3.24 = 30.86 >= 30,
+    // so proteinBasisKg = 25 * 1.8^2 = 81 kg; proteinG = max(ceil(0.8 * 100), round(3 * 81)) = 243 g (972 kcal).
+    // With fatPct = 50, fat(e) = e / 18 and nonCarbKcal(e) = 972 + 9 * round(e / 18), accepted iff <= e + 4.
+    // • At e = 1,800: fatG = 100 g (900 kcal) -> 1,872 > 1,804 -> null.
+    // • At e = 1,934: round(1934 / 18) = 107 g (963 kcal) -> 1,935 <= 1,938 -> non-null,
+    //   but at e = 1,935..1,939, 1935 / 18 = 107.5 rounds to 108 g (972 kcal) -> 1,944 > e + 4 -> null!
+    // • At e = 1,940: fatG = 108 g (972 kcal) -> 1,944 <= 1,944 -> non-null, and at the next .5 jump
+    //   (e = 1,953, fatG = 109 g = 981 kcal), 972 + 981 = 1,953 <= 1,957 -> non-null for all e >= 1,940.
+    const reviewCase = {
+      weightKg: 100,
+      heightCm: 180,
+      deficit: true,
+      preset: 'custom' as const,
+      custom: { proteinGPerKg: 3, fatPct: 50 },
+    };
+    expect(customSplitMinimumKcal(reviewCase)).toBe(1940);
+    expect(macroTargets({ ...reviewCase, energyKcal: 1800 })).toBeNull();
+    expect(macroTargets({ ...reviewCase, energyKcal: 1934 })).not.toBeNull();
+    expect(macroTargets({ ...reviewCase, energyKcal: 1939 })).toBeNull();
+    expect(macroTargets({ ...reviewCase, energyKcal: 1940 })).not.toBeNull();
+
+    // 90 kg, 180 cm (BMI 27.78 -> basis 90 kg), custom { 2, 30 }:
+    // proteinG = 180 g (720 kcal), fat(e) = e / 30.
+    // • At e = 1,021: round(1021 / 30) = 34 g (306 kcal) -> 720 + 306 = 1,026 > 1,025 -> null.
+    // • At e = 1,022..1,034: fatG = 34 g -> 1,026 <= e + 4 -> non-null; at e = 1,035 (34.5 -> 35 g = 315 kcal),
+    //   720 + 315 = 1,035 <= 1,039 -> non-null for every e >= 1,022.
+    expect(
+      customSplitMinimumKcal({
+        weightKg: 90,
+        heightCm: 180,
+        deficit: true,
+        preset: 'custom',
+        custom: { proteinGPerKg: 2, fatPct: 30 },
+      }),
+    ).toBe(1022);
+
+    // Invalid presets, splits, and body inputs return null.
+    expect(
+      customSplitMinimumKcal({
+        weightKg: 90,
+        heightCm: 180,
+        deficit: true,
+        preset: 'balanced',
+        custom: { proteinGPerKg: 2, fatPct: 30 },
+      }),
+    ).toBeNull();
+    expect(
+      customSplitMinimumKcal({ weightKg: 90, heightCm: 180, deficit: true, preset: 'custom' }),
+    ).toBeNull();
+    expect(
+      customSplitMinimumKcal({
+        weightKg: 90,
+        heightCm: 180,
+        deficit: true,
+        preset: 'custom',
+        custom: null,
+      }),
+    ).toBeNull();
+    for (const custom of [
+      { proteinGPerKg: 0.79, fatPct: 30 },
+      { proteinGPerKg: 4.01, fatPct: 30 },
+      { proteinGPerKg: 2, fatPct: 19.9 },
+      { proteinGPerKg: 2, fatPct: 80.1 },
+      { proteinGPerKg: NaN, fatPct: 30 },
+      { proteinGPerKg: 2, fatPct: Infinity },
+    ]) {
+      expect(
+        customSplitMinimumKcal({
+          weightKg: 90,
+          heightCm: 180,
+          deficit: true,
+          preset: 'custom',
+          custom,
+        }),
+      ).toBeNull();
+    }
+    expect(
+      customSplitMinimumKcal({
+        weightKg: 0,
+        heightCm: 180,
+        deficit: true,
+        preset: 'custom',
+        custom: { proteinGPerKg: 2, fatPct: 30 },
+      }),
+    ).toBeNull();
+    expect(
+      customSplitMinimumKcal({
+        weightKg: 90,
+        heightCm: 180,
+        bodyFatPct: 105,
+        deficit: true,
+        preset: 'custom',
+        custom: { proteinGPerKg: 2, fatPct: 30 },
+      }),
+    ).toBeNull();
+    expect(
+      customSplitMinimumKcal({
+        weightKg: 1e16,
+        heightCm: 180,
+        deficit: true,
+        preset: 'custom',
+        custom: { proteinGPerKg: 4, fatPct: 80 },
+      }),
+    ).toBeNull();
+
+    // Brute-force property against every integer e in 1..20,000.
+    fc.assert(
+      fc.property(
+        fc.double({ min: 40, max: 180, noNaN: true }),
+        fc.double({ min: 130, max: 220, noNaN: true }),
+        fc.option(fc.double({ min: 5, max: 55, noNaN: true }), { nil: null }),
+        fc.boolean(),
+        fc.boolean(),
+        fc.double({
+          min: CUSTOM_MACRO_LIMITS.proteinGPerKg.min,
+          max: CUSTOM_MACRO_LIMITS.proteinGPerKg.max,
+          noNaN: true,
+        }),
+        fc.double({
+          min: CUSTOM_MACRO_LIMITS.fatPct.min,
+          max: CUSTOM_MACRO_LIMITS.fatPct.max,
+          noNaN: true,
+        }),
+        (weightKg, heightCm, bodyFatPct, deficit, leanMassMode, proteinGPerKg, fatPct) => {
+          const input = {
+            weightKg,
+            heightCm,
+            bodyFatPct,
+            deficit,
+            leanMassMode,
+            preset: 'custom' as const,
+            custom: { proteinGPerKg, fatPct },
+          };
+          const minKcal = customSplitMinimumKcal(input);
+          let bruteForce = 20_000;
+          for (let e = 20_000; e >= 1; e--) {
+            if (macroTargets({ ...input, energyKcal: e }) === null) break;
+            bruteForce = e;
+          }
+          expect(minKcal).toBe(bruteForce);
+          expect(macroTargets({ ...input, energyKcal: bruteForce })).not.toBeNull();
+          if (bruteForce > 1) {
+            expect(macroTargets({ ...input, energyKcal: bruteForce - 1 })).toBeNull();
+          }
+        },
+      ),
+    );
   });
 
   it('[TG-6] preserves weekly energy and respects floors when moving calories and carbs', () => {
