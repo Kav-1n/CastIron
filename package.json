@@ -1,0 +1,53 @@
+{
+  "name": "castiron",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Castiron: a free, private, offline-first strength-training and nutrition app.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=26.14"
+  },
+  "packageManager": "npm@11.21.3",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "dev": "concurrently --kill-others --names web,api --prefix-colors cyan,magenta \"npm:dev:web\" \"npm:dev:server\"",
+    "dev:web": "npm run dev -w @castiron/web",
+    "dev:server": "npm run dev -w @castiron/server",
+    "dev:worker": "npm run dev:worker -w @castiron/server",
+    "build": "npm run build -w @castiron/web",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "e2e": "playwright test",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.json && tsc -p e2e/tsconfig.json",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "audit": "npm audit --audit-level=high",
+    "ci": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run e2e && npm run audit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "concurrently": "10.1.0",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "fast-check": "4.11.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261201.1": true
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@castiron/data",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ETL that builds the food, UPC and exercise bundles (ADR-0006). Skeleton only; task B2 owns this package.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

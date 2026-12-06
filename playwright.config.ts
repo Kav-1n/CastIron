@@ -1,0 +1,43 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const PORT = 4310;
+const baseURL = `http://localhost:${String(PORT)}`;
+
+// E2E runs against the production build served by the Node entry (apps/server/src/node.ts), so the real
+// security headers, CSP and cache rules apply. `npm run build` must run first (npm run ci does this).
+export default defineConfig({
+  testDir: 'e2e',
+  fullyParallel: true,
+  forbidOnly: true,
+  retries: 0,
+  reporter: [['list'], ['html', { open: 'never' }]],
+  use: {
+    baseURL,
+    trace: 'retain-on-failure',
+  },
+  projects: [
+    {
+      name: 'desktop-chromium',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+    },
+    {
+      name: 'iphone-webkit',
+      use: { ...devices['iPhone 15 Pro'] },
+    },
+    {
+      name: 'desktop-webkit',
+      use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } },
+    },
+  ],
+  webServer: {
+    command: 'node apps/server/src/node.ts',
+    url: `${baseURL}/api/health`,
+    reuseExistingServer: false,
+    timeout: 60_000,
+    env: {
+      PORT: String(PORT),
+      // Throwaway database so E2E never touches a developer's data.
+      DB_PATH: ':memory:',
+    },
+  },
+});
