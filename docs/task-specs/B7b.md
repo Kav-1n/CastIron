@@ -70,7 +70,9 @@ All paths under `apps/web/src/` unless stated.
      before `weekEnd` (from `bodyMetrics` `kind: 'weight'` with `excludeFromTrend: true` and tombstones dropped). When
      there is none, the week's point is `null`, drawn as a gap, and the table shows `"No weigh-in yet"`. Compute in one
      pass with a sliding 180-day window, so 5 years of history (≈ 260 weeks, 50,000 sets) stays inside ARCHITECTURE
-     §16's idle-compute budget.
+     §16's idle-compute budget. Build `ctx.exercises` from `catalogExercises` plus `customExercises`, and `ctx.prefs`
+     from `exercisePrefs`. Build `ctx.bodyweightKgOn` from the same filtered trend as the weekly `bodyweightKg` (the
+     trend on or before the day, else `null`), so per-set and per-week bodyweight agree.
    - **`weeklyVolume` (`getDerived` / `useDerived`):**
      `inputTables: ['sets', 'workouts', 'customExercises', 'catalogExercises', 'settings']` (includes `'settings'` for
      `weekStart` and `freshnessResets`, and `'catalogExercises'` for muscle shares; B4a D6 bumps
@@ -170,10 +172,10 @@ Everything in `_feature-common.md`, plus:
 
 ## Allowed paths
 - `apps/web/src/features/progress/**` (including `features/progress/copy.ts`).
-- Additive link wire-up in B6a's `apps/web/src/features/training/` (`ExerciseHistoryPanel` and `/train/exercises/$id` →
-  `/progress/exercise/$id`).
-- New files in `packages/core/src/{training,nutrition,body}/` only if a pure helper is missing, with unit tests and
-  `index.ts` export lines.
+- Additive link wire-up in B6a's `ExerciseHistoryPanel` component file only. It already appears on the exercise detail
+  (`B6a.md:215-216`), so the link covers `/train/exercises/$id`. Do not edit the exercise-detail route file.
+- No edits in `packages/core`. Every core function this spec names exists. If a pure helper is missing, propose it in
+  `docs/notes/B7b.md` and stop and ask the coordinator.
 - `e2e/progress-*.spec.ts` (new files) and `e2e/fixtures/progress/**`.
 - Keep every new user-visible string in `features/progress/copy.ts` and list them in `docs/notes/B7b.md` under
   `"Copy for content.md"` so A1x can fold them in.
