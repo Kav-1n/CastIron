@@ -79,15 +79,24 @@ describe('writeDevSecrets (F13)', () => {
     if (process.platform !== 'win32') expect(statSync(target).mode & 0o777).toBe(0o600);
   });
 
-  it('a rerun keeps the existing secrets and re-applies the restriction; --force replaces them', async () => {
+  it('a rerun keeps the existing bytes but rewrites them through a fresh restricted file; --force replaces them', async () => {
     await writeDevSecrets(target, false, fakeDeps(dir, 'win32').deps);
-    const before = readFileSync(target, 'utf8');
+    const before = readFileSync(target);
     const rerun = fakeDeps(dir, 'win32');
     expect(await writeDevSecrets(target, false, rerun.deps)).toBe(false);
-    expect(readFileSync(target, 'utf8')).toBe(before);
-    expect(rerun.calls.map((c) => c.args[0])).toEqual([target]);
+    expect(readFileSync(target).equals(before)).toBe(true);
+    // Fix round 3 #1: the rerun restricts a new, empty temporary file, never the existing one in place.
+    expect(rerun.calls).toHaveLength(1);
+    const restricted = rerun.calls[0]?.args[0] ?? '';
+    expect(restricted).not.toBe(target);
+    expect(restricted.endsWith('.tmp')).toBe(true);
+    expect(rerun.calls[0]?.size).toBe(0);
+    expect(readdirSync(dir)).toEqual(['.dev.vars']);
+    expect(rerun.logs.join('\n')).not.toContain(secretOf(before.toString('utf8'), 'PEPPER') ?? '-');
     expect(await writeDevSecrets(target, true, fakeDeps(dir, 'win32').deps)).toBe(true);
-    expect(secretOf(readFileSync(target, 'utf8'), 'PEPPER')).not.toBe(secretOf(before, 'PEPPER'));
+    expect(secretOf(readFileSync(target, 'utf8'), 'PEPPER')).not.toBe(
+      secretOf(before.toString('utf8'), 'PEPPER'),
+    );
   });
 
   it('leaves nothing behind when restricting fails', async () => {
@@ -96,30 +105,65 @@ describe('writeDevSecrets (F13)', () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
-  // m4: the real icacls, on Windows only. The file must end up with one explicit ACL entry, full control for
+  it('a rerun whose restriction fails leaves the existing file untouched and no temporary file', async () => {
+    await writeDevSecrets(target, false, fakeDeps(dir, 'win32').deps);
+    const before = readFileSync(target);
+    await expect(writeDevSecrets(target, false, fakeDeps(dir, 'win32', true).deps)).rejects.toThrow(
+      'icacls failed',
+    );
+    expect(readdirSync(dir)).toEqual(['.dev.vars']);
+    expect(readFileSync(target).equals(before)).toBe(true);
+  });
+
+  // m4: the real icacls, on Windows only (icacls and Windows ACLs don't exist elsewhere; the POSIX path is
+  // covered by the 0600 test above). The file must end up with one explicit ACL entry, full control for
   // the current user, and nothing inherited from the directory.
+  const realDeps = (logs: string[]): DevSecretsDeps => ({
+    platform: 'win32',
+    execFile: (file, args) =>
+      Promise.resolve(execFileSync(file, args, { stdio: ['ignore', 'pipe', 'pipe'] })),
+    username: userInfo().username,
+    log: (line) => logs.push(line),
+  });
+  const aclEntries = (file: string): { acl: string; entries: string[] } => {
+    const acl = execFileSync('icacls', [file], { encoding: 'utf8' });
+    const entries = acl
+      .split(/\r?\n/)
+      .map((line) => line.replace(file, '').trim())
+      .filter((line) => /:\(/.test(line));
+    return { acl, entries };
+  };
+
   it.skipIf(process.platform !== 'win32')(
     'on Windows the real icacls leaves only the current user, without inherited entries',
     async () => {
       const logs: string[] = [];
-      expect(
-        await writeDevSecrets(target, false, {
-          platform: 'win32',
-          execFile: (file, args) =>
-            Promise.resolve(execFileSync(file, args, { stdio: ['ignore', 'pipe', 'pipe'] })),
-          username: userInfo().username,
-          log: (line) => logs.push(line),
-        }),
-      ).toBe(true);
-      const acl = execFileSync('icacls', [target], { encoding: 'utf8' });
-      const entries = acl
-        .split(/\r?\n/)
-        .map((line) => line.replace(target, '').trim())
-        .filter((line) => /:\(/.test(line));
+      expect(await writeDevSecrets(target, false, realDeps(logs))).toBe(true);
+      const { acl, entries } = aclEntries(target);
       expect(entries).toHaveLength(1);
       expect(entries[0]?.toLowerCase()).toContain(`${userInfo().username.toLowerCase()}:(f)`);
       expect(acl).not.toContain('(I)');
       expect(secretOf(readFileSync(target, 'utf8'), 'PEPPER')).toBeDefined();
+    },
+  );
+
+  // Fix round 3 #1: an explicit entry for another account (here Everyone, SID S-1-1-0) that someone added to
+  // the existing file must not survive a rerun. Windows only, for the reason above.
+  it.skipIf(process.platform !== 'win32')(
+    'on Windows a rerun drops an explicit ACL entry for another account and keeps the bytes',
+    async () => {
+      const logs: string[] = [];
+      expect(await writeDevSecrets(target, false, realDeps(logs))).toBe(true);
+      const before = readFileSync(target);
+      execFileSync('icacls', [target, '/grant', '*S-1-1-0:(R)'], { stdio: 'ignore' });
+      expect(aclEntries(target).entries).toHaveLength(2);
+      expect(await writeDevSecrets(target, false, realDeps(logs))).toBe(false);
+      const { acl, entries } = aclEntries(target);
+      expect(entries).toHaveLength(1);
+      expect(entries[0]?.toLowerCase()).toContain(`${userInfo().username.toLowerCase()}:(f)`);
+      expect(acl).not.toContain('(I)');
+      expect(readFileSync(target).equals(before)).toBe(true);
+      expect(readdirSync(dir)).toEqual(['.dev.vars']);
     },
   );
 });

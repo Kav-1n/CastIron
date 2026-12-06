@@ -33,8 +33,12 @@ export interface RoutingCase {
   headers: Record<string, string>;
   status: number;
   cacheControl: string;
-  /** `shell`: the SPA shell; `plain`: the text 404; `json-404`: the API not_found error; `json`: any JSON. */
-  body: 'shell' | 'plain' | 'json-404' | 'json' | 'file';
+  /**
+   * `shell`: the SPA shell; `plain`: the text 404; `bad-request`: the text 400; `json-404`: the API not_found
+   * error; `json`: any JSON; `file`: a file; `redirect`: an empty redirect to `location`.
+   */
+  body: 'shell' | 'plain' | 'bad-request' | 'json-404' | 'json' | 'file' | 'redirect';
+  location?: string;
 }
 
 export const ROUTING_CASES: readonly RoutingCase[] = [
@@ -150,6 +154,80 @@ export const ROUTING_CASES: readonly RoutingCase[] = [
     cacheControl: IMMUTABLE,
     body: 'file',
   },
+  // B3 fix round 3 #3: both entries route by the decoded, dot-segment-free path.
+  {
+    name: 'an encoded /data miss, /%64ata/foo (navigate)',
+    path: '/%64ata/foo',
+    headers: NAVIGATE,
+    status: 404,
+    cacheControl: 'no-store',
+    body: 'plain',
+  },
+  {
+    name: 'an encoded /assets miss, /%61ssets/app-missing (navigate)',
+    path: '/%61ssets/app-missing',
+    headers: NAVIGATE,
+    status: 404,
+    cacheControl: 'no-store',
+    body: 'plain',
+  },
+  {
+    name: 'a decoded dot segment into /data, /today%2F..%2Fdata%2Ffoo (navigate)',
+    path: '/today%2F..%2Fdata%2Ffoo',
+    headers: NAVIGATE,
+    status: 404,
+    cacheControl: 'no-store',
+    body: 'plain',
+  },
+  {
+    name: 'a decoded dot segment out of /data, /data%2F..%2Ftoday (navigate)',
+    path: '/data%2F..%2Ftoday',
+    headers: NAVIGATE,
+    status: 200,
+    cacheControl: 'no-cache',
+    body: 'shell',
+  },
+  {
+    name: 'a decoded dot segment onto a file, /x%2F..%2Findex.html (navigate)',
+    path: '/x%2F..%2Findex.html',
+    headers: NAVIGATE,
+    status: 404,
+    cacheControl: 'no-store',
+    body: 'plain',
+  },
+  {
+    name: '/data/../index.html, parsed as /index.html (navigate)',
+    path: '/data/../index.html',
+    headers: NAVIGATE,
+    status: 307,
+    cacheControl: 'no-cache',
+    body: 'redirect',
+    location: '/',
+  },
+  {
+    name: 'a malformed escape, /%zz (navigate)',
+    path: '/%zz',
+    headers: NAVIGATE,
+    status: 400,
+    cacheControl: 'no-store',
+    body: 'bad-request',
+  },
+  {
+    name: 'a malformed escape under /data, /data/%E0%A4%A (cors)',
+    path: '/data/%E0%A4%A',
+    headers: CORS,
+    status: 400,
+    cacheControl: 'no-store',
+    body: 'bad-request',
+  },
+  {
+    name: 'an encoded NUL, /a%00b (navigate)',
+    path: '/a%00b',
+    headers: NAVIGATE,
+    status: 400,
+    cacheControl: 'no-store',
+    body: 'bad-request',
+  },
 ];
 
 /**
@@ -176,6 +254,14 @@ export async function expectRoutingCase(
     case 'plain':
       expect(res.headers.get('content-type'), c.name).toContain('text/plain');
       expect(text, c.name).toBe('Not found');
+      break;
+    case 'bad-request':
+      expect(res.headers.get('content-type'), c.name).toContain('text/plain');
+      expect(text, c.name).toBe('Bad request');
+      break;
+    case 'redirect':
+      expect(res.headers.get('location'), c.name).toBe(c.location);
+      expect(text, c.name).toBe('');
       break;
     case 'json-404':
       expect(res.headers.get('content-type'), c.name).toContain('application/json');

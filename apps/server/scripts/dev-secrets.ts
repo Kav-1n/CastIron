@@ -4,7 +4,7 @@
 // natively. Never commit the file and never reuse these values in production (`wrangler secret put` there).
 import { execFile as nodeExecFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -55,38 +55,40 @@ function contents(): string {
 }
 
 /**
- * Writes fresh secrets to `target` unless it exists (or `force`), then restricts it to the current user.
- * Order (B3 fix round 2 m4): an empty temporary file is created, restricted, and only then filled and renamed
- * into place, so the secrets are never in a file that someone else can read, not even for a moment, and a
- * crash never leaves a half-written `target`. Writing into the existing file keeps its ACL (and mode); the
- * rename keeps both too. A rerun on an existing file keeps its contents byte for byte and re-applies the
- * restriction. Returns whether new secrets were written.
+ * Writes fresh secrets to `target` unless it exists (or `force`), restricted to the current user. Returns
+ * whether new secrets were written.
+ *
+ * Every run, a rerun included, goes through the same path (B3 fix round 2 m4, fix round 3 #1): an empty
+ * temporary file is created, restricted, and only then filled and renamed over `target`. So the secrets are
+ * never in a file that someone else can read, not even for a moment; a crash never leaves a half-written
+ * `target`; and the result never keeps an ACL entry the old file had (restricting in place would keep any
+ * explicit entry for another account, since `/inheritance:r` drops only inherited ones and `/grant:r`
+ * replaces only the user's own). A rerun without `force` writes the existing bytes back unchanged.
  */
 export async function writeDevSecrets(
   target: string,
   force: boolean,
   deps: DevSecretsDeps = defaultDeps(),
 ): Promise<boolean> {
-  if (existsSync(target) && !force) {
-    await restrictToUser(target, deps);
-    deps.log(
-      `${target} already exists; kept it and re-applied its permissions (--force replaces it).`,
-    );
-    return false;
-  }
+  const kept = existsSync(target) && !force ? readFileSync(target) : null;
   const temp = `${target}.${randomBytes(6).toString('hex')}.tmp`;
   try {
     writeFileSync(temp, '', { mode: 0o600, flag: 'wx' });
     await restrictToUser(temp, deps);
     // 'r+' opens the restricted file in place (no re-create), so the ACL just applied is what guards the data.
-    writeFileSync(temp, contents(), { encoding: 'utf8', flag: 'r+' });
+    writeFileSync(temp, kept ?? contents(), { encoding: 'utf8', flag: 'r+' });
+    // The rename replaces `target` with the temporary file, ACL included.
     renameSync(temp, target);
   } catch (error) {
     rmSync(temp, { force: true });
     throw error;
   }
-  deps.log(`Wrote ${target}`);
-  return true;
+  deps.log(
+    kept === null
+      ? `Wrote ${target}`
+      : `${target} already exists; kept its contents and rewrote it with fresh permissions (--force replaces it).`,
+  );
+  return kept === null;
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {

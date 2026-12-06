@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
-import { servesShell, staticNotFound } from './spa.ts';
+import { servesShell, staticBadRequest, staticNotFound, staticPath } from './spa.ts';
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
@@ -26,6 +26,7 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const REVALIDATE = 'no-cache';
 const DATA_MANIFEST = '/data/manifest.json';
+const INDEX = 'index.html';
 
 /**
  * ADR-0004 §8: hashed assets are immutable; the shell, service worker and manifest always revalidate.
@@ -53,22 +54,25 @@ async function fileInfo(path: string): Promise<{ size: number; mtimeMs: number }
  * Static file handler for the Node entry. Serves `root` (the web `dist` directory); a miss gets the SPA shell
  * or a plain no-store `404` by the same rules as the Worker (`spa.ts`, B3 fix round 2 M3). Security headers
  * are added by the app middleware.
+ *
+ * B3 fix round 3 #3: routing uses `staticPath` like the Worker. A path that does not decode or holds a NUL is
+ * a `400`; a path whose decoding changed under dot-segment removal names no file and is routed as a miss on
+ * the normalized path; and an existing `…/index.html` redirects (`307`) to its directory, which is what Workers
+ * Static Assets does under the default `html_handling` (`auto-trailing-slash`), so `/data/../index.html`
+ * (parsed as `/index.html`) gets the same answer from both entries.
  */
 export function createStaticHandler(root: string): (request: Request) => Promise<Response> {
   const rootDir = resolve(root);
 
   return async (request) => {
-    let pathname: string;
-    try {
-      pathname = decodeURIComponent(new URL(request.url).pathname);
-    } catch {
-      return new Response('Bad request', { status: 400 });
-    }
-    if (pathname.includes('\0')) return new Response('Bad request', { status: 400 });
+    const url = new URL(request.url);
+    const target = staticPath(url.pathname);
+    if (target === null) return staticBadRequest();
+    const pathname = target.path;
 
     let relative = normalize(pathname).replace(/^[\\/]+/, '');
     if (relative === '' || relative.endsWith('/') || relative.endsWith('\\')) {
-      relative = join(relative, 'index.html');
+      relative = join(relative, INDEX);
     }
     let filePath = resolve(rootDir, relative);
     if (filePath !== rootDir && !filePath.startsWith(rootDir + sep)) {
@@ -76,11 +80,20 @@ export function createStaticHandler(root: string): (request: Request) => Promise
     }
 
     let servedPath = pathname;
-    let info = await fileInfo(filePath);
+    let info = target.canonical ? await fileInfo(filePath) : null;
+    if (info && pathname.endsWith(`/${INDEX}`)) {
+      return new Response(null, {
+        status: 307,
+        headers: {
+          Location: `${pathname.slice(0, -INDEX.length)}${url.search}`,
+          'Cache-Control': cacheControlFor(pathname),
+        },
+      });
+    }
     if (!info) {
       if (!servesShell(request, pathname)) return staticNotFound();
-      filePath = join(rootDir, 'index.html');
-      servedPath = '/index.html';
+      filePath = join(rootDir, INDEX);
+      servedPath = `/${INDEX}`;
       info = await fileInfo(filePath);
       if (!info) return staticNotFound();
     }

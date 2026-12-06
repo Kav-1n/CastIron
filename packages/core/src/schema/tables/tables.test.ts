@@ -183,6 +183,12 @@ const RULES: readonly Rule[] = [
     accept: (b) => ({ ...b, name: 'Overnight oats' }),
     reject: (b) => ({ ...b, name: '' }),
   },
+  {
+    table: 'customFoods',
+    rule: 'a density is above 0 and at most 5 g/ml, or null',
+    accept: (b) => ({ ...b, gPerMl: 5 }),
+    reject: (b) => ({ ...b, gPerMl: 0 }),
+  },
   // recipes
   {
     table: 'recipes',

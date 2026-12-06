@@ -53,6 +53,12 @@ All under `apps/web/src/` unless stated.
    - `foodCache` helpers (put, get by key/GTIN, touch `lastUsedAt`, LRU 5,000). Every `foodCache` write bumps
      `meta.tableVersions.foodCache` and posts `{type: 'tables', tables: ['foodCache']}` on `castiron-data`, like the
      write path, so B5a's search worker updates its index incrementally (S2 review);
+   - **local-only stores** (S1): photo helpers `putPhoto(photo)`, `listPhotos({from?, to?, pose?})` (newest first),
+     `getPhoto(id)`, `deletePhoto(id)` returning what `restorePhoto(snapshot)` needs for Undo, and `photoCount()`
+     for B7a and B8; diagnostics helpers `readDiagnostics({limit, level?, area?})` (newest first) and
+     `clearDiagnostics()` for B8. These stores never sync (ADR-0004): no stamps, no outbox rows and no `meta.clock`
+     change. A `QuotaExceededError` aborts the transaction with nothing written and reaches the caller as a typed
+     error, so B7a can show its storage-full copy;
    - `db/read/*`: read-only helpers the search worker may import (catalog foods, custom foods, recipes, saved meals,
      food cache), never importing the write path (§2.1);
    - catalog status hook (`loading | ready | error` + release) so search can show "Food database is loading";
@@ -96,10 +102,13 @@ All under `apps/web/src/` unless stated.
      `castiron-data`. Derived caches with a catalog input (`exerciseStats`, `weeklyVolume`, `strengthHistory`) and
      the search worker then recompute after a first-launch or post-import catalog load without waiting for a user
      write (S2 review issue 4).
+   - Export `reloadCatalog()` for B8's Diagnostics ("Reload data bundles"): it runs the same load now and resolves
+     with `'unchanged' | 'updated' | 'failed'`.
 7. **`db/housekeeping.ts`: §5.4.** Daily, at idle, in one tab under the Web Lock `castiron-housekeeping` (fall back
    to running unlocked if `navigator.locks` is missing, and log it). Tombstone purge (> 90 days, no outbox row, drop
    `recordSeq`), `foodCache` trim, `diagnostics` trim, `foreign` retry after an app-version change through a callback
-   B4b registers (`setForeignRetry(fn)`; no-op until then), `meta.housekeepingAt`.
+   B4b registers (`setForeignRetry(fn)`; no-op until then), `meta.housekeepingAt`. Also export `retryForeign()`,
+   which runs that callback now for B8's Diagnostics and resolves `false` when none is registered.
 8. **`db/transfer.ts`: export and import, §5.5.** JSON export (format exactly as §5.5, envelopes included, tombstones
    excluded, filename `castiron-export-YYYY-MM-DD.json`), import (Zod-validate every record, `merge` by id in
    transactions of 500, no new stamps, outbox when signed in, logical-key dedupe; **importing the same file twice
@@ -118,6 +127,13 @@ All under `apps/web/src/` unless stated.
     (U1 owns the shell; keep your `main.tsx` diff small so the merge is trivial).
     - Wire U1's `setDiagnosticsLogger()` (`app/ErrorBoundary.tsx`) to `lib/log.ts` in `boot()`, so render errors
       caught by `ErrorBoundary` and `CardErrorBoundary` reach diagnostics as codes, never as user content.
+    - **Boot snapshot** (S1): before the first render, `boot()` fills a synchronous
+      `getBootSnapshot(): {settings, hasSyncedRecords}`, exported from `db/index.ts`. `settings` is the settings row
+      with defaults applied (what `useSettings()` returns at that moment). `hasSyncedRecords` is true when any synced
+      store other than `settings` holds a row; tombstones count, because they mean the device was used. `settings` is
+      excluded because onboarding writes units there before it finishes. Use one cheap keyed read per store
+      (`limit(1)`) inside the §16 boot budget. It is a boot-time value for U1's synchronous `initialRouteRedirect`
+      (B7a's first-run rule), not a live one.
     - **CSP:** U1's shared Playwright fixture (`e2e/support/test.ts`) fails any test during which the page reports a
       `securitypolicyviolation`. Keep every test green once the data layer loads core schemas, in every realm you
       add (main thread, SW). B1 sets Zod's `jitless` in `packages/core/src/schema/zod.ts`; import `z` only through
@@ -168,6 +184,10 @@ All under `apps/web/src/` unless stated.
   `null`; the shift applies only on scheduled weekdays inside the program's dates, and a week's total equals seven
   unshifted days; `getTargetsRange` equals the per-day results.
 - CSV: quoting, unicode, formula-injection prefixing, display units.
+- S1 helpers: photo put, list (filters and order), get, and delete then restore round trip, plus `photoCount`;
+  diagnostics read with filters and clear; local-only writes create no outbox row and leave `meta.clock` unchanged;
+  `getBootSnapshot()` is filled before the first render, ignores the `settings` row and counts a tombstone;
+  `reloadCatalog()` results; `retryForeign()` with and without a registered callback.
 - SW: a unit test of the route matching (UPC, navigation denylist, `/api` untouched) and a build check that the
   precache manifest contains `data/*.json` but no `data/upc/**`.
 - **§19 #6:** Playwright, two pages of the same origin (Chromium and WebKit): a write in page A refreshes a
