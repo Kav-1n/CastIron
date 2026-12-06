@@ -56,9 +56,11 @@ function contents(): string {
 
 /**
  * Writes fresh secrets to `target` unless it exists (or `force`), then restricts it to the current user.
- * The file is written to a temporary name, restricted, and renamed into place, so the secrets never sit in a
- * readable file and a crash never leaves a half-written one. A rerun on an existing file keeps its secrets
- * but re-applies the restriction. Returns whether new secrets were written.
+ * Order (B3 fix round 2 m4): an empty temporary file is created, restricted, and only then filled and renamed
+ * into place, so the secrets are never in a file that someone else can read, not even for a moment, and a
+ * crash never leaves a half-written `target`. Writing into the existing file keeps its ACL (and mode); the
+ * rename keeps both too. A rerun on an existing file keeps its contents byte for byte and re-applies the
+ * restriction. Returns whether new secrets were written.
  */
 export async function writeDevSecrets(
   target: string,
@@ -74,8 +76,10 @@ export async function writeDevSecrets(
   }
   const temp = `${target}.${randomBytes(6).toString('hex')}.tmp`;
   try {
-    writeFileSync(temp, contents(), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    writeFileSync(temp, '', { mode: 0o600, flag: 'wx' });
     await restrictToUser(temp, deps);
+    // 'r+' opens the restricted file in place (no re-create), so the ACL just applied is what guards the data.
+    writeFileSync(temp, contents(), { encoding: 'utf8', flag: 'r+' });
     renameSync(temp, target);
   } catch (error) {
     rmSync(temp, { force: true });

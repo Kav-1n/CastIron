@@ -17,6 +17,40 @@ export function isJsonContentType(value: string | undefined): boolean {
 }
 
 /**
+ * Whether a request carries a body (B3 fix round 2 m6). Framing headers decide when present: any
+ * `Transfer-Encoding` is a body, and a `Content-Length` is a body unless it is `0`. With neither (an
+ * HTTP/2 stream, or a `Request` built in process) a non-null `body` stream is a body, so a body can never
+ * dodge the media-type rule by leaving the framing headers out.
+ */
+export function hasBody(request: Request): boolean {
+  if (request.headers.has('Transfer-Encoding')) return true;
+  const length = request.headers.get('Content-Length');
+  if (length !== null) return length.trim() !== '0';
+  return request.body !== null;
+}
+
+/**
+ * Node entry only: `@hono/node-server` gives every non-GET/HEAD request a `body` stream, even one with no
+ * body. Over HTTP/1.1 a request with neither `Content-Length` nor `Transfer-Encoding` has a zero-length body
+ * (RFC 9112 §6.3), so such a request is rebuilt without its empty stream before {@link hasBody} sees it
+ * (a bodyless `DELETE` from a browser carries no `Content-Length`).
+ */
+export function withHttp1Framing(request: Request): Request {
+  if (
+    request.body === null ||
+    request.headers.has('Transfer-Encoding') ||
+    request.headers.has('Content-Length')
+  ) {
+    return request;
+  }
+  return new Request(request.url, {
+    method: request.method,
+    headers: request.headers,
+    signal: request.signal,
+  });
+}
+
+/**
  * Every field name of the §8.2 request schemas and the pull query. A `bad_request` may name a field path
  * only if each segment is one of these or an array index, so an unknown key a client sent (which could be
  * anything, including a secret) never comes back in a response (B3 review F14).

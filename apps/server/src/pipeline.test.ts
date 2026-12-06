@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CLIENT_VERSION_HEADER, MIN_CLIENT_VERSION, PROTOCOL_HEADER } from '@castiron/core/sync';
+import { cookieName } from './auth/session.ts';
 import { ERROR_MESSAGES } from './errors.ts';
+import { hasBody, withHttp1Framing } from './http.ts';
 import { useDb } from './test/backends.ts';
 import {
   TEST_ORIGIN,
@@ -323,6 +325,43 @@ describe('the /api request pipeline (ARCHITECTURE §9.1)', () => {
         );
       expect(res.status).toBe(403);
     });
+
+    describe("ports are compared under ORIGIN's scheme (B3 fix round 2 m5)", () => {
+      it.each([
+        ['https://castiron.test', 'castiron.test', 200],
+        ['https://castiron.test', 'castiron.test:443', 200],
+        ['https://castiron.test', 'castiron.test:80', 403],
+        ['https://castiron.test', 'castiron.test:8443', 403],
+        ['https://castiron.test:80', 'castiron.test:80', 200],
+        ['https://castiron.test:80', 'castiron.test', 403],
+        ['https://castiron.test:80', 'castiron.test:443', 403],
+        ['https://castiron.test:8443', 'castiron.test:8443', 200],
+        ['https://castiron.test:8443', 'castiron.test', 403],
+        ['http://castiron.test', 'castiron.test', 200],
+        ['http://castiron.test', 'castiron.test:80', 200],
+        ['http://castiron.test', 'castiron.test:443', 403],
+        ['http://castiron.test:443', 'castiron.test:443', 200],
+        ['http://castiron.test:443', 'castiron.test', 403],
+        ['http://castiron.test:8080', 'castiron.test:8080', 200],
+        ['http://castiron.test:8080', 'castiron.test:80', 403],
+        ['https://castiron.test', 'castiron.test?x=1', 403],
+        ['https://castiron.test', 'castiron.test#x', 403],
+        ['https://castiron.test', 'user:pw@castiron.test', 403],
+      ])('ORIGIN %s with Host %s is %i', async (origin, host, status) => {
+        // A non-loopback http ORIGIN is only allowed in development.
+        const environment = origin.startsWith('http:') ? 'development' : 'production';
+        const h = makeHarness(db(), { origin, environment }, { hostCheck: true });
+        const res = await h
+          .client()
+          .call(
+            'POST',
+            '/api/auth/prelogin',
+            { username: 'alice' },
+            { headers: { Host: host, Origin: origin } },
+          );
+        expect(res.status).toBe(status);
+      });
+    });
   });
 
   describe('Origin precedence details (B3 review item 1)', () => {
@@ -400,6 +439,131 @@ describe('the /api request pipeline (ARCHITECTURE §9.1)', () => {
       expect(await schema.json()).toEqual({
         error: { code: 'bad_request', message: `${ERROR_MESSAGES.bad_request} (username)` },
       });
+    });
+  });
+
+  describe('media type before the stream is read (B3 fix round 2 m6)', () => {
+    const OVERSIZE = 1_048_577;
+    /** A lazy stream of `size` bytes that counts how many it handed out (highWaterMark 0: no read-ahead). */
+    function countingStream(size: number): {
+      stream: ReadableStream<Uint8Array>;
+      read: () => number;
+    } {
+      let sent = 0;
+      const chunk = new Uint8Array(64 * 1024).fill(0x7b);
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            if (sent >= size) {
+              controller.close();
+              return;
+            }
+            const part = chunk.subarray(0, Math.min(chunk.length, size - sent));
+            sent += part.length;
+            controller.enqueue(part);
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      return { stream, read: () => sent };
+    }
+    const prelogin = (
+      h: Harness,
+      headers: Record<string, string>,
+      body: ReadableStream<Uint8Array>,
+    ) =>
+      h.app.request(`${TEST_ORIGIN}/api/auth/prelogin`, {
+        method: 'POST',
+        headers: {
+          [PROTOCOL_HEADER]: '1',
+          [CLIENT_VERSION_HEADER]: MIN_CLIENT_VERSION,
+          Origin: TEST_ORIGIN,
+          ...headers,
+        },
+        body,
+        duplex: 'half',
+      });
+
+    it('an oversize stream with no Content-Type and no framing headers is 400 and is never read', async () => {
+      const h = makeHarness(db());
+      const { stream, read } = countingStream(OVERSIZE);
+      const res = await prelogin(h, {}, stream);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: 'bad_request' } });
+      expect(read()).toBe(0);
+    });
+
+    it('the same stream sent as application/json is 413', async () => {
+      const h = makeHarness(db());
+      const { stream } = countingStream(OVERSIZE);
+      const res = await prelogin(h, { 'Content-Type': 'application/json' }, stream);
+      expect(res.status).toBe(413);
+      expect(await res.json()).toMatchObject({ error: { code: 'payload_too_large' } });
+    });
+
+    it('bodyless logout and revoke still succeed, with Content-Length: 0 or no framing at all', async () => {
+      const h = makeHarness(db());
+      const { client, creds } = await signedIn(h, 'alice');
+      const other = h.client();
+      expect((await other.login({ ...creds, deviceName: 'Desktop' })).status).toBe(200);
+      const list = await client.call<{ sessions: { id: string; current: boolean }[] }>(
+        'GET',
+        '/api/account/sessions',
+      );
+      const theirs = list.body.sessions.find((s) => !s.current);
+      if (theirs === undefined) throw new Error('sessions');
+      // A browser's bodyless DELETE carries no Content-Length; @hono/node-server still attaches an empty
+      // stream, which the Node entry drops (withHttp1Framing) before the body rules run.
+      const revoke = new Request(`${TEST_ORIGIN}/api/account/sessions/${theirs.id}`, {
+        method: 'DELETE',
+        headers: {
+          [PROTOCOL_HEADER]: '1',
+          [CLIENT_VERSION_HEADER]: MIN_CLIENT_VERSION,
+          Origin: TEST_ORIGIN,
+          Cookie: `${cookieName(h.config)}=${client.cookie ?? ''}`,
+        },
+        body: new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.close();
+          },
+        }),
+        duplex: 'half',
+      });
+      expect(hasBody(revoke)).toBe(true);
+      const framed = withHttp1Framing(revoke);
+      expect(hasBody(framed)).toBe(false);
+      expect((await h.app.request(framed)).status).toBe(200);
+      // A browser's bodyless POST says Content-Length: 0.
+      const logout = await client.call('POST', '/api/auth/logout', undefined, {
+        headers: { 'Content-Length': '0' },
+      });
+      expect(logout.status).toBe(200);
+      expect(client.cookie).toBeUndefined();
+    });
+
+    it('hasBody and withHttp1Framing follow the framing headers first', () => {
+      const url = `${TEST_ORIGIN}/api/auth/logout`;
+      const empty = () =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.close();
+          },
+        });
+      const make = (headers: Record<string, string>, body: ReadableStream<Uint8Array> | null) =>
+        new Request(url, { method: 'POST', headers, body, duplex: 'half' });
+      expect(hasBody(make({}, null))).toBe(false);
+      expect(hasBody(make({}, empty()))).toBe(true);
+      expect(hasBody(make({ 'Content-Length': '0' }, empty()))).toBe(false);
+      expect(hasBody(make({ 'Content-Length': '2' }, empty()))).toBe(true);
+      expect(hasBody(make({ 'Transfer-Encoding': 'chunked' }, null))).toBe(true);
+      const chunked = make({ 'Transfer-Encoding': 'chunked' }, empty());
+      expect(withHttp1Framing(chunked)).toBe(chunked);
+      const sized = make({ 'Content-Length': '2' }, empty());
+      expect(withHttp1Framing(sized)).toBe(sized);
+      const stripped = withHttp1Framing(make({ 'X-Test': '1' }, empty()));
+      expect(stripped.body).toBeNull();
+      expect(stripped.method).toBe('POST');
+      expect(stripped.headers.get('X-Test')).toBe('1');
     });
   });
 

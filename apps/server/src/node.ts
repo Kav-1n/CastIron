@@ -11,6 +11,7 @@ import { ConfigError, loadConfig, type Config } from './config.ts';
 import { migrate } from './db/migrate.ts';
 import { loadMigrations, MIGRATIONS_DIR } from './db/migrations-fs.ts';
 import { createNodeSqliteDb } from './db/node-sqlite.ts';
+import { withHttp1Framing } from './http.ts';
 import { runDailyJob } from './jobs/daily.ts';
 import { consoleLogger } from './log.ts';
 import { createStaticHandler } from './static.ts';
@@ -65,11 +66,20 @@ const app = new Hono();
 app.use('*', compress());
 app.route('/', api);
 
-const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
-  console.log(
-    `castiron server listening on ${hostname} port ${String(info.port)} (static: ${staticDir})`,
-  );
-});
+const server = serve(
+  {
+    // HTTP/1.1 framing is authoritative here: a request without Content-Length or Transfer-Encoding has no
+    // body, whatever stream @hono/node-server attached (fix round 2 m6, http.ts withHttp1Framing).
+    fetch: (request, env) => app.fetch(withHttp1Framing(request), env),
+    port,
+    hostname,
+  },
+  (info) => {
+    console.log(
+      `castiron server listening on ${hostname} port ${String(info.port)} (static: ${staticDir})`,
+    );
+  },
+);
 
 // The §9.7 daily job: once a minute after start, then every 24 hours.
 function daily(): void {

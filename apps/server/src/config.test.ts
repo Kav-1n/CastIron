@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MIN_CLIENT_VERSION } from '@castiron/core/sync';
+import { parseTrustedProxies } from './client-ip.ts';
 import { ConfigError, loadConfig, type Env } from './config.ts';
 
 const KEY_A = 'ZTJlLXRlc3QtcGVwcGVyLW5vdC1hLXJlYWwta2V5ISE'; // 32 bytes
@@ -149,4 +150,29 @@ describe('loadConfig (ARCHITECTURE §9.8)', () => {
       expect(message).not.toContain('TOPSECRET');
     }
   });
+
+  it.each([
+    '192.0.2.1%TOPSECRET',
+    'fe80::1%TOPSECRET',
+    '10.0.0.1,192.0.2.1%TOPSECRET',
+    ' 10.0.0.1 x',
+  ])(
+    'an invalid TRUSTED_PROXIES entry %j is a startup ConfigError naming only the variable (B3 fix round 2 m7)',
+    (raw) => {
+      let caught: unknown;
+      try {
+        parseTrustedProxies(raw);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(ConfigError);
+      const error = caught as ConfigError;
+      expect(error.problems).toEqual([
+        'TRUSTED_PROXIES must be a comma-separated list of IP addresses',
+      ]);
+      expect(error.message).toMatch(/^Invalid server configuration/);
+      expect(error.message).not.toContain('TOPSECRET');
+      expect(error.message).not.toContain('192.0.2.1');
+    },
+  );
 });

@@ -10,7 +10,7 @@ import {
 import type { Config } from './config.ts';
 import type { AppEnv } from './context.ts';
 import { ApiError, NO_STORE, errorResponse } from './errors.ts';
-import { isJsonContentType } from './http.ts';
+import { hasBody, isJsonContentType } from './http.ts';
 
 /**
  * The `/api/*` pipeline of ARCHITECTURE §9.1, in the order `app.ts` installs it (B3 review item 7):
@@ -85,14 +85,20 @@ export function hostCheck(config: Pick<Config, 'origin' | 'environment'>): Middl
     const raw = c.req.header('Host') ?? new URL(c.req.url).host;
     let host: URL | null;
     try {
-      host = new URL(`http://${raw}`);
+      // Parsed with ORIGIN's own scheme, so the default port is dropped (or kept) exactly as it is in
+      // `origin.host`: `castiron.test:443` matches https://castiron.test, and `castiron.test:80` matches
+      // https://castiron.test:80 (fix round 2 m5).
+      host = new URL(`${origin.protocol}//${raw}`);
     } catch {
       host = null;
     }
     const ok =
       host !== null &&
       host.username === '' &&
+      host.password === '' &&
       host.pathname === '/' &&
+      host.search === '' &&
+      host.hash === '' &&
       (host.host === origin.host || (devLoopback && isLoopbackHostname(host.hostname)));
     if (!ok) throw new ApiError('forbidden');
     await next();
@@ -116,19 +122,13 @@ export function protocolGate(config: Pick<Config, 'minClientVersion'>): Middlewa
 
 const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-/** True if the request declares a body: a non-zero `Content-Length` or any `Transfer-Encoding`. */
-function declaresBody(header: (name: string) => string | undefined): boolean {
-  const length = header('Content-Length');
-  return (
-    header('Transfer-Encoding') !== undefined || (length !== undefined && length.trim() !== '0')
-  );
-}
-
 /**
  * Body rules, in the precedence of B3 review item 5: a body that isn't declared `application/json` is
  * `400` (form and text posts are the classic CSRF shapes, and a body with no `Content-Type` is treated the
  * same); then a body over 1 MiB is `413`, judged by `Content-Length` or while streaming. The handlers then
  * give invalid JSON `400`, a schema failure `400`, and a protocol limit (e.g. too many changes) `413`.
+ * The media type is judged from the headers and from whether there is a body at all ({@link hasBody}),
+ * before any of the stream is read, so an unlabelled oversize stream is `400`, never `413` (fix round 2 m6).
  */
 export function bodyRules(): MiddlewareHandler {
   const limit = bodyLimit({
@@ -141,8 +141,7 @@ export function bodyRules(): MiddlewareHandler {
       return;
     }
     const type = c.req.header('Content-Type');
-    const header = (name: string): string | undefined => c.req.header(name);
-    if (type === undefined ? declaresBody(header) : !isJsonContentType(type)) {
+    if (type === undefined ? hasBody(c.req.raw) : !isJsonContentType(type)) {
       throw new ApiError('bad_request');
     }
     return limit(c, next);

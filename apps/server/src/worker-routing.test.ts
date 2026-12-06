@@ -7,6 +7,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { unstable_dev, unstable_readConfig, type Unstable_DevWorker } from 'wrangler';
+import {
+  CLIENT_VERSION_HEADER,
+  MIN_CLIENT_VERSION,
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+} from '@castiron/core/sync';
 import { securityHeadersFor } from './security-headers.ts';
 import { ROUTING_CASES, expectRoutingCase, makeAssetsFixture } from './test/routing.ts';
 
@@ -124,5 +130,19 @@ describe('Worker static routing in Miniflare (B3 fix round 2 M3)', () => {
     const res = await send('/today', { 'sec-fetch-mode': 'navigate' }, 'POST');
     expect(res.status).toBe(404);
     expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  // m6 on workerd: a bodyless DELETE (no Content-Length, no Content-Type) and a POST with Content-Length: 0
+  // pass the body rules and reach the session check (401), so the Worker sees no phantom body stream.
+  it('lets bodyless DELETE and Content-Length: 0 POST requests through the body rules', async () => {
+    const api = {
+      [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
+      [CLIENT_VERSION_HEADER]: MIN_CLIENT_VERSION,
+      origin: 'http://localhost:8787',
+    };
+    const revoke = await send('/api/account/sessions/x', api, 'DELETE');
+    expect(revoke.status).toBe(401);
+    const logout = await send('/api/auth/logout', { ...api, 'content-length': '0' }, 'POST');
+    expect(logout.status).toBe(401);
   });
 });

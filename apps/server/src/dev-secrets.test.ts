@@ -1,12 +1,13 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeDevSecrets, type DevSecretsDeps } from '../scripts/dev-secrets.ts';
 
 interface Recorded {
   deps: DevSecretsDeps;
-  calls: { file: string; args: readonly string[]; existed: string[] }[];
+  calls: { file: string; args: readonly string[]; existed: string[]; size: number | null }[];
   logs: string[];
 }
 
@@ -16,7 +17,14 @@ function fakeDeps(dir: string, platform: NodeJS.Platform, fail = false): Recorde
     platform,
     username: 'dev-user',
     execFile: (file, args) => {
-      recorded.calls.push({ file, args, existed: readdirSync(dir) });
+      const path = args[0] ?? '';
+      let size: number | null;
+      try {
+        size = statSync(path).size;
+      } catch {
+        size = null;
+      }
+      recorded.calls.push({ file, args, existed: readdirSync(dir), size });
       return fail ? Promise.reject(new Error('icacls failed')) : Promise.resolve();
     },
     log: (line) => recorded.logs.push(line),
@@ -50,8 +58,10 @@ describe('writeDevSecrets (F13)', () => {
     expect(restricted).not.toBe(target);
     expect(restricted.startsWith(`${target}.`) && restricted.endsWith('.tmp')).toBe(true);
     expect(call?.args.slice(1)).toEqual(['/inheritance:r', '/grant:r', 'dev-user:F']);
-    // The real file didn't exist while the ACL was applied; afterwards only it remains.
+    // The real file didn't exist while the ACL was applied, and the temporary one was still empty (m4: the
+    // secrets are written only after the restriction); afterwards only the real file remains.
     expect(call?.existed).not.toContain('.dev.vars');
+    expect(call?.size).toBe(0);
     expect(readdirSync(dir)).toEqual(['.dev.vars']);
     const text = readFileSync(target, 'utf8');
     expect(secretOf(text, 'PEPPER')).toBeDefined();
@@ -85,4 +95,31 @@ describe('writeDevSecrets (F13)', () => {
     await expect(writeDevSecrets(target, false, r.deps)).rejects.toThrow('icacls failed');
     expect(readdirSync(dir)).toEqual([]);
   });
+
+  // m4: the real icacls, on Windows only. The file must end up with one explicit ACL entry, full control for
+  // the current user, and nothing inherited from the directory.
+  it.skipIf(process.platform !== 'win32')(
+    'on Windows the real icacls leaves only the current user, without inherited entries',
+    async () => {
+      const logs: string[] = [];
+      expect(
+        await writeDevSecrets(target, false, {
+          platform: 'win32',
+          execFile: (file, args) =>
+            Promise.resolve(execFileSync(file, args, { stdio: ['ignore', 'pipe', 'pipe'] })),
+          username: userInfo().username,
+          log: (line) => logs.push(line),
+        }),
+      ).toBe(true);
+      const acl = execFileSync('icacls', [target], { encoding: 'utf8' });
+      const entries = acl
+        .split(/\r?\n/)
+        .map((line) => line.replace(target, '').trim())
+        .filter((line) => /:\(/.test(line));
+      expect(entries).toHaveLength(1);
+      expect(entries[0]?.toLowerCase()).toContain(`${userInfo().username.toLowerCase()}:(f)`);
+      expect(acl).not.toContain('(I)');
+      expect(secretOf(readFileSync(target, 'utf8'), 'PEPPER')).toBeDefined();
+    },
+  );
 });
