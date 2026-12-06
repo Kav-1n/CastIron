@@ -417,3 +417,182 @@ Each mutation was applied alone and restored afterwards; `git status` was clean.
 - I did not run a full end-to-end `proposeCheckIn` scenario that hits the weekly-cap case in issue 1. The evidence is
   `macroTargets` called with the same arguments that `checkin.ts:289` passes. Whether a real history can produce a cap
   within 4 kcal above the split minimum is **unverified**; it is plausible but rare.
+
+## Re-review 2 (fix round 2)
+
+VERDICT: FIX NEEDED
+
+- Scope: fix commit 3a08659, read as `git diff aa63a1b 3a08659`, against the coordinator's fix brief (`b1c-fix2.txt`)
+  and its addendum (`b1c-fix2-addendum.txt`). Reviewer: Claude (cross-family). Date: 2026-12-06.
+- The code is correct on everything I tested. Both issues below are missing tests (plus one missing doc sentence). A
+  brief deliverable (an old-versus-new property test) is missing, and a branch the fix depends on can be deleted
+  without any test failing. Both fixes are small and touch tests and docs only.
+- `npm run ci` exited **0** at 3a08659.
+  - Vitest: 48 files and **1,426/1,426** tests passed. Playwright: **27/27** passed.
+  - Coverage: overall 99.44% lines and 94.28% branches. `macros.ts` is at 100% lines and 96.59% branches; `checkin.ts` is
+    at 95.77% lines and 93.44% branches.
+  - `npm audit --audit-level=high` passed; the same 4 moderate advisories as before remain.
+- Scope check: `git diff --stat aa63a1b 3a08659` touches only `checkin.ts`, `macros.ts`, `targets.test.ts` and
+  `docs/notes/B1c.md`, all of them allowed. No Vitest config, `package.json` or `nutrition/index.ts` changes. `B1b.md` is
+  untouched, which is correct: it does not repeat the custom-split guidance (its B7c lines 95, 117 and 122 cover
+  `lifeStage` shapes, `targetsStartDay` and `adaptiveSuspended` only).
+
+### Counts by severity
+
+| Blocker | Major | Minor | Nit |
+|---|---|---|---|
+| 0 | 0 | 2 | 0 |
+
+### Brief items
+
+| Item | Status | Evidence |
+|---|---|---|
+| 1. Custom split vs weekly cap; typed invalid reasons | **Resolved in code**; tests partly resolved (issues 1 and 2) | `checkin.ts:318-360`: `customSplitMinimumKcal` is compared with the clamped `energyKcal` (`<`, so E equal to the minimum is valid); `macroTargets` receives `maximumKcal + KCAL_PER_GRAM.fatG / 2` for the custom preset only; `minimumKcal` is passed unchanged. Typed reasons at `checkin.ts:199,201,220,239,254,270,283,294,328,331-336,359`. `CheckInInvalidReason` / `CheckInInvalid` at `checkin.ts:139-152`, `CheckInProposal` at `checkin.ts:483`. Test `[TG-3] allows custom splits within the 4.5 kcal cap tolerance…` (`targets.test.ts:1210`). |
+| 2. B7c guidance in `B1c.md:99` | **Resolved** | It now says: on `invalid` with `reason: 'customSplit'`, show `minimumKcal` as the lowest calorie target the split supports and offer to edit the split. It also states the `maximumKcal + 4.5` rule and the other three reason codes, which matches the code. |
+| 3. Nit 2 (contract above 20,000 kcal) | **Resolved** | JSDoc at `macros.ts:184-188` uses the requested wording. The property generator now goes up to 320 kg, the scan starts at 60,000 when 20,000 is rejected (`targets.test.ts:697-699`), and a 300 kg / `{ 4, 80 }` vector checks 23,993 (rejected at 23,992). My `r1_macros.mts` brute force (2,500 cases, reference scan extended to 60,000) gives **0 mismatches**, 3 answers above 20,000, range 9 to 21,511, mean 0.006 ms and max 0.34 ms per call. |
+| 4. Nit 3 (shared protein-gram helper) | **Resolved** | `computeProteinGrams` (`macros.ts:88-96`) is used by `macroTargets` (`macros.ts:139`) and `customSplitMinimumKcal` (`macros.ts:198-202`). The math is the same as the old lines character for character: `ceil(0.8 × weight)`, then `max(floor, round(rate × basis))`. Results are unchanged: 0 mismatches in the brute force above, and 0 differences in my 50,000-case comparison against the old tree (below). |
+| Addendum (TG-1 timeout) | **Resolved** | `[TG-1]` has a third argument of `45_000` (`targets.test.ts:711`), which is 10× its CI duration under coverage (4,329 ms in this run) and over 30,000. The diff adds no `testTimeout`, `hookTimeout`, `retry` or `retries` anywhere. CI file times for the other owned files: `targets.test.ts` 4,775 ms in total, of which 4,329 ms is TG-1, so the other 25 tests take about 450 ms together; `food-lines.test.ts` 307 ms, `decimal.test.ts` 172 ms, `snapshots.test.ts` 86 ms, `quick-add.test.ts` 19 ms. No other owned test comes near 2 s. |
+
+### Review vector through the real `proposeCheckIn` (script `r2_check.mts`)
+
+Setup: 100 kg, 180 cm, no body fat, `{ proteinGPerKg: 3, fatPct: 50 }` (minimum 1,940), adaptive mode, and a weekly
+cap set by `previousTargets.energyKcal = cap − 100`.
+
+| Cap (= clamped E) | Result |
+|---|---|
+| 1,939 | `{ status: 'invalid', reason: 'customSplit', energyKcal: 1939, minimumKcal: 1940 }` |
+| 1,940 | `ok`, 1,944 kcal published (243 g protein, 108 g fat, 0 g carbs), `maximumKcal` 1,940 |
+| 1,941 | `ok`, 1,944 kcal, same macros |
+| 1,942 | `ok`, 1,944 kcal, same macros |
+
+All four match the brief.
+
+### My brute force over the custom preset (script `r2_check.mts`; 0 failures)
+
+- **Inputs:** two seeds, 9,000 generated inputs; **6,992** of them reached the macro step and were checked.
+  - Weight 45–200 kg, height 150–205 cm, body fat null or 6–50%, lean-mass mode on 30% of the time, both sexes.
+  - Splits anywhere in the limits, with 15% of cases at exactly 0.8 or 4 g/kg and 15% at exactly 20 or 80% fat.
+  - 55% of cases put the weekly cap near the split minimum (minimum −3 to +5 kcal, including fractional caps from
+    the 5% rule). Of the checked cases, 1,978 had E within 3 kcal of the minimum, 3,790 had a weekly cap, and 2,508
+    had a fractional E.
+- **Independent E:** I computed the clamped E from a non-custom run of the same input
+  (`max(minimumKcal, min(maximumKcal ?? goal, goal))` from its `inputs`), not from the custom run itself.
+- **Results:**
+  - **Valid exactly when E ≥ `customSplitMinimumKcal`** (same trend weight, height, body fat and split): **0
+    mismatches**.
+  - **Published energy:** never above cap + 4.5. The largest excess was 4.39 kcal. It was never below `minimumKcal`
+    (the WB-5 or life-stage floor).
+  - **Every invalid result** had reason `'customSplit'`, `minimumKcal` equal to `customSplitMinimumKcal` and
+    `energyKcal` equal to the independent E. No custom case ended as `'macroOverflow'`, which is consistent with the
+    JSDoc limiting that code to non-custom presets.
+
+### Non-custom presets against the frozen old tree (script `r2_check.mts`)
+
+- **Method:** I extracted `packages/core/src` at aa63a1b and called the old and new `proposeCheckIn` with the same
+  random input. I compared full deep equality of the whole result, including `inputs`.
+  - Inputs: presets balanced, high-protein, low-carb and keto; adaptive, static and manual modes; three goals; life
+    stages; integer and fractional previous targets; manual targets from −100 to 4,000; with and without the
+    below-floor acknowledgement.
+- **Result: 50,000 cases (two seeds), 0 differences.**
+  - Outcomes covered: 32,433 `ok`, 1,090 `ackRequired`, 1,198 `lowBmi`, 2,673 `lifeStage` and 12,606 `invalid`.
+  - Invalid reasons: 10,042 `inputs`, 1,974 `manualTargets` and 590 `macroOverflow`.
+  - Every new `invalid` was a bare `{ status: 'invalid' }` in the old tree. The only change is the added `reason` key.
+- **The author's TG-3 property with 5,000 runs:** I raised `numRuns` temporarily and restored the file afterwards. It
+  passed in 690 ms. But it does not compare against old behaviour (issue 2).
+
+### Reason codes and typing
+
+- Every `invalid` return in `proposeCheckIn` has a reason, and all four codes are listed in both JSDoc blocks
+  (`checkin.ts:139-148`, `checkin.ts:161`).
+  - The `validateManualTargets` and `energyGoal` invalid results are now intercepted and re-tagged (`checkin.ts:269-271`,
+    `checkin.ts:293-295`).
+  - The pass-through `return result` / `return validation` lines can no longer return `invalid`.
+- **Narrowing:** the test's compile-time checks (`targets.test.ts:1211-1218`) assert that
+  `Extract<CheckInProposal, { status: 'invalid' }>` equals `CheckInInvalid`, and that `CheckInInvalid['reason']`
+  equals `CheckInInvalidReason`. `packages/core/tsconfig.json` includes `src`, so `typecheck` enforces them. The
+  property narrows on `out.reason`. Since the union is discriminated on `reason`, `energyKcal` and `minimumKcal` are
+  reachable only after `reason === 'customSplit'`.
+- **`decideCheckIn`** passes the typed invalid result through unchanged (asserted with `toBe(shortfall)`).
+
+### Mutation spot checks (5 run, 3 killed, 2 survived)
+
+Each mutation was applied alone to `checkin.ts`, `targets.test.ts` was run, and the file was restored. `git status` was
+clean afterwards.
+
+| # | Mutation | Result |
+|---|---|---|
+| 0 | `>=` → `>` at the split-minimum check (`energyKcal <= splitMinimumKcal` returns invalid) | **killed** by `[TG-3] allows custom splits within the 4.5 kcal cap tolerance…` (my brute force also shows 30 mismatches) |
+| 1 | Drop the 4.5 kcal tolerance (`maximumKcal` passed unchanged) | **killed** by the same TG-3 test (brute force: 256 mismatches) |
+| 2 | Compare the unclamped goal energy (`result.energyKcal`) instead of E | **killed** by the same TG-3 test (brute force: 63 mismatches) |
+| 3 | Remove the whole-kcal rounding of a fractional E (`if (!Number.isInteger(energyKcal))` → `if (false)`) | **survived** (issue 1) |
+| 4 | Always round a fractional E up (ignore the cap in the ceil/floor choice) | **survived** (issue 1) |
+
+### Issues
+
+#### 1. minor — the whole-kcal rounding of a fractional E is needed but has no test and no documentation
+- **Where:** `checkin.ts:338-343` (the code), `checkin.ts:154-162` (JSDoc), `docs/notes/B1c.md:99`, and the
+  `fractionalCap` case in `targets.test.ts`.
+- **What happens:** for the custom preset, a fractional E is rounded to a whole kcal before `macroTargets` is called:
+  up, or down when rounding up would pass the cap.
+  - **Why it matters:** `customSplitMinimumKcal` guarantees acceptance only at **integer** energies. `macroTargets`
+    rejects some fractional energies above the minimum: 182 of 180,000 probes in my `r2_frac.mts`.
+  - **When E is fractional:** the weekly cap is `previousKcal × 1.05` once the previous target is at least 2,000 kcal,
+    so E is often fractional. This block is what keeps "valid exactly when E ≥ minimum" true in those cases.
+- **Evidence:**
+  - Mutations #3 and #4 both leave all 26 tests in `targets.test.ts` passing.
+  - A concrete vector (`r2_fracvec.mts`, run against the real `proposeCheckIn`):
+    - Input: 91 kg, 180 cm, no body fat, male, 30 years, PAL 1.55, `{ proteinGPerKg: 3.5, fatPct: 40 }`
+      (minimum 2,118), adaptive mode with 28 days of 3,500 kcal intake, goal `'gain'`, previous TDEE 3,500,
+      `previousTargets.energyKcal = 2025` (cap 2,126.25).
+    - At HEAD: `ok`, `inputs.macroInput.energyKcal` 2,126, published 2,122 kcal (319 g protein, 94 g fat, 0 g carbs).
+    - With mutation #3 or #4: `{ status: 'invalid', reason: 'macroOverflow' }`, although E = 2,126.25 ≥ 2,118.
+  - The existing `fractionalCap` case (cap 2,104.2) passes with or without the block.
+- **Side effect to document:** for custom splits, `inputs.macroInput.energyKcal` can differ from the clamped E
+  (2,126 vs 2,126.25 above). Neither the JSDoc nor `B1c.md` says so.
+- **Expected fix:**
+  - (a) Add the vector above to the TG-3 test. Assert `status: 'ok'`, targets
+    `{ energyKcal: 2122, proteinG: 319, fatG: 94, carbsG: 0 }` and `inputs.macroInput.energyKcal === 2126`. That kills
+    mutations #3 and #4.
+  - (b) Add one sentence to the `proposeCheckIn` JSDoc and to `B1c.md:99`: "for `preset: 'custom'`, a fractional
+    clamped energy is rounded to a whole kcal (up, or down when up would exceed the weekly cap) before
+    `macroTargets`, so `inputs.macroInput.energyKcal` can differ from it by less than 1 kcal."
+
+#### 2. minor — the non-custom property test checks new code against new code, not against the old behaviour
+- **Where:** `targets.test.ts:1309-1364` (the `fc.assert` at the end of the TG-3 test).
+- **What is wrong:** the brief asked for "one property test over random inputs comparing old and new outputs for
+  non-custom presets". The test does something weaker:
+  - It recomputes the expected value with the **current** `macroTargets`, called on the **recorded**
+    `out.inputs.macroInput`.
+  - It checks only `macroInput.energyKcal` against a restated clamp formula. Other `macroInput` fields such as
+    `deficit` are not checked.
+  - It never compares `invalid` or other non-`ok` outcomes.
+  - So a change to `macroTargets` itself, or to how `proposeCheckIn` builds `macroInput` for presets, would still
+    pass.
+- **Evidence:** my comparison against the frozen aa63a1b tree (50,000 cases, 0 differences) shows the behaviour **is**
+  unchanged today. The gap is only that the suite would not catch a future regression. The fixed balanced and keto
+  vectors elsewhere in `targets.test.ts` give some protection, but not across random inputs.
+- **Expected fix:** pick one of these.
+  - (a) Golden vectors: generate about 30–50 seeded random non-custom inputs, record the full `proposeCheckIn` output
+    from aa63a1b (with `reason` added to invalid results), and assert `toEqual` against those frozen outputs.
+  - (b) A frozen copy: keep a test-only copy of the pre-fix preset path (the old clamp plus `macroTargets(macroInput,
+    minimumKcal, maximumKcal)` with the old `macroTargets` body) and compare the whole result to it, covering
+    non-`ok` statuses too.
+
+### Checked and fine
+- **Minimum check:** the `<` check on the clamped E (`checkin.ts:330`) uses the same trend weight, height, body fat,
+  split and lean-mass flag as `macroInput`. The `deficit` flag has no effect on the custom preset.
+- **Floors are never relaxed:**
+  - `minimumKcal` reaches `macroTargets` unchanged.
+  - The 4.5 kcal tolerance is added to the cap only when `preset === 'custom'` and a cap exists.
+  - `macroTargets`' own `minCarbs` / `maxCarbs` logic enforces published ≥ minimum and ≤ cap + 4.5.
+- **The floor branch of the rounding is safe:** rounding down can't drop below the split minimum, because the minimum
+  is an integer and E ≥ minimum gives floor(E) ≥ minimum. A floor/cap gap under 1 kcal is impossible, because the
+  cap branch needs the previous target ≥ the floor and its range is at least 100 kcal.
+- **Prettier:** `B1c.md` "Fix round 2" passes Prettier through CI `format:check`. Its file:line references match HEAD
+  (TG-1 at 544–711, TG-3 at 1210, JSDoc at `checkin.ts:139-162`).
+- **Re-review 1's unverified point is now settled:** a real `proposeCheckIn` history can hit the weekly-cap case.
+  The review-vector caps above are reached through `previousTargets`.
+
+### Unverified
+- I did not run the fix under Node versions other than the installed one, and I did not time TG-1 on an idle machine.
+  It took 4.3 s in this CI run, with coverage on and other workers active.
