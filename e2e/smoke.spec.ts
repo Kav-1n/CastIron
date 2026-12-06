@@ -1,23 +1,4 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-
-declare global {
-  interface Window {
-    __cspViolations: string[];
-  }
-}
-
-/** Records every CSP violation as soon as the document exists. Any entry fails the test. */
-async function trackCspViolations(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    window.__cspViolations = [];
-    document.addEventListener('securitypolicyviolation', (event) => {
-      window.__cspViolations.push(
-        `${event.violatedDirective} blocked ${event.blockedURI || 'inline'} (${event.sourceFile}:${String(event.lineNumber)})`,
-      );
-    });
-  });
-}
+import { expect, expectNoAxeViolations, test } from './support/test';
 
 test.describe('smoke', () => {
   test('loads the shell with no console errors and no CSP violations', async ({ page }) => {
@@ -29,16 +10,15 @@ test.describe('smoke', () => {
     page.on('requestfailed', (request) =>
       problems.push(`requestfailed: ${request.url()} ${request.failure()?.errorText ?? ''}`),
     );
-    await trackCspViolations(page);
 
     const response = await page.goto('/');
     expect(response?.status()).toBe(200);
-    await expect(page).toHaveTitle('Castiron');
+    await expect(page).toHaveURL(/\/today$/);
+    await expect(page).toHaveTitle('Today · Castiron');
     await expect(page.getByRole('main')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1, name: 'Castiron' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible();
     await page.waitForLoadState('networkidle');
 
-    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
     expect(problems).toEqual([]);
   });
 
@@ -125,24 +105,12 @@ test.describe('smoke', () => {
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`has no serious or critical axe violations (${colorScheme})`, async ({ page }) => {
-      await trackCspViolations(page);
+    test(`has no axe violations (${colorScheme})`, async ({ page }) => {
+      test.slow();
       await page.emulateMedia({ colorScheme });
       await page.goto('/');
       await expect(page.getByRole('main')).toBeVisible();
-      // Check CSP before axe runs, so axe's own instrumentation cannot hide or cause a violation.
-      expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
-
-      const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-        .analyze();
-      const blocking = results.violations.filter(
-        (violation) => violation.impact === 'serious' || violation.impact === 'critical',
-      );
-      expect(
-        blocking.map((violation) => `${violation.id}: ${violation.help}`),
-        JSON.stringify(blocking, null, 2),
-      ).toEqual([]);
+      await expectNoAxeViolations(page);
     });
   }
 

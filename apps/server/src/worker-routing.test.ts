@@ -109,10 +109,11 @@ describe('Worker static routing in Miniflare (B3 fix round 2 M3)', () => {
 
   for (const c of ROUTING_CASES) {
     it(`${c.name}: ${String(c.status)}`, async () => {
-      // Files (and the asset layer's own redirects) come from the asset layer with the `_headers` set; the
-      // app's own responses carry securityHeadersFor(url), and the Worker sees this plain-http loopback URL.
+      // Files, `/` (index.html) and the asset layer's own redirects come from the asset layer with the
+      // `_headers` set; the app's own responses carry securityHeadersFor(url), and the Worker sees this
+      // plain-http loopback URL.
       const security =
-        c.body === 'file' || c.body === 'redirect'
+        c.body === 'file' || c.body === 'redirect' || c.assetLayer === true
           ? undefined
           : securityHeadersFor(`http://127.0.0.1:${String(worker.port)}`);
       await expectRoutingCase(c, await send(c.path, c.headers), security);

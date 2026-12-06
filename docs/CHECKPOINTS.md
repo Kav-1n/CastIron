@@ -263,3 +263,56 @@ Newest last. One entry per milestone: what changed, where, and verification.
   claude-opus-5-5 high (`ctx_d55339e12805`).
 - Fix rounds sent: U1 fix 1 (`ctx_3c72eaf80d43`), S2 fix 1 (`ctx_f7547d326e0f`), B1 follow-up 1 `gPerMl`
   (`ctx_7a788f12fd08`), B1c fix 2 custom-split check-in (`ctx_d3f99940de5e`), B3 fix 3 (`ctx_d66aaf13373f`).
+
+## 2026-12-06 10:16 EST — B3 fix 3, S2 specs and B1 follow-up 2 merged; B4a started; B5b-1 scan-code decision
+
+- Merged into `Kav1n/feat-fitness-nutrition-app`:
+  - B3 fix round 3 (`01a0b81`; re-review 3 gemini-4-carbon `8dcd6cd`: PASS with 0 issues) as `317e82d`. Full
+    `npm run ci` is green at `317e82d`. The B3 workers are released.
+  - S2 specs B5b-1, B5b-2, B6b-1, B6b-2 and B7b (fix round 2 `a865d30` applied re-review 1's R1-1…R1-11 verbatim; the
+    coordinator diff-checked it) as `0c2fdff`.
+  - B1 follow-up 2 (`d486e59`: explicit per-test timeouts for slow core tests and an ESLint warm-up hook; no global
+    timeout change, no retries) as `a421280`. Lint and typecheck are green.
+- B4a dispatched (claude-opus-5-5 high, `ctx_c7b848711b3d`, worktree `b4a-data-layer` from `317e82d`) in three phases:
+  phase 1 now, phase 2 (catalog, `foodCache`, SW data caching) after B2 merges, phase 3 (`main.tsx`, diagnostics
+  logger, `e2e/db-csp.spec.ts`) after U1 merges.
+- B5b-1 coordinator amendment (`2175496`), replacing the drafter's `isRestrictedCirculationGtin`:
+  - `scanCodeClass(gtin14, format)` builds on B2's `restrictedCirculationClass` (fix round 2) and returns
+    `variableMeasure` (UPC number system 2, EAN-13 20–29), `storeItem` (number system 4, and RCN-8 only when the
+    format is EAN-8, because a UPC-E expansion can start with seven zeros), `notProduct` (number system 5, GS1
+    980–999 receipts and coupons) or `null`;
+  - UPC-A number system 9 is not a coupon range (GS1 lists 090–099 under GS1 US), so it gets the normal lookup;
+  - store and non-product codes skip the remote tiers with 0 requests and show calm cards;
+  - `shouldCheckLabel` flags energy above 950 kcal/100 g or 1,425 kcal/100 ml (B2's ETL ceilings) instead of 902, so
+    FDA-rounded oils and shortenings are not flagged.
+- B2 re-review 1 (`3b09a9d`) decisions sent in fix round 2 (`ctx_7da0d918692c`): fixed ETL bounds per 100 g (energy
+  ≤ 950 kcal, each macro ≤ 105 g, P+C+F ≤ 115 g, sodium ≤ 40,000 mg, ×1.5 per 100 ml, no energy clamping), staging
+  under `tools/data/.cache/staging/`, a `data:check-dist` deploy guard, validation before dedupe.
+- Done and in re-review: B1c fix 2 (`3a08659`: typed `CheckInInvalid` reasons, custom split valid when the capped
+  energy reaches `customSplitMinimumKcal`, up to 4.5 kcal over the cap for rounding) with `ctx_c09020056883`; U1 fix 1
+  (`aae4ea9`: 1,549 unit + 87 E2E tests, initial JS 123.74 KB gzip) with `ctx_fdd5f390745b`.
+- Flake found: B1c's FD-8 "under 50 ms" wall-clock check failed once under heavy load (B1 follow-up 2 report). The
+  coordinator makes it load-tolerant (minimum of 5 timings) after the B1c merge, as was done for TR-6.
+
+## 2026-12-06 10:40 EST — FD-8 fixed; B1c and U1 re-reviews ask for small fixes; `/` cache rule; A1x additions
+
+- Integration commits:
+  - `5883ac7` (coordinator, tests only): FD-8 takes the fastest of 5 timed runs per input after one untimed parse,
+    checks every run is deterministic, keeps the 50 ms bound and has an explicit 30 s timeout. It uses `Date.now()`
+    because core's tsconfig (`lib: ["es2024"]`, `types: []`) has no `performance`.
+  - `50cbee1` (coordinator): `apps/web/public/_headers` gives `/` the shell's `Cache-Control: no-cache`, so the Worker's
+    asset layer and the Node entry agree (B3 re-review 3 follow-up). New shared routing case "the root /" with an
+    `assetLayer` flag (the asset layer answers it with the `_headers` set); `static.test.ts` checks `/` against
+    `cacheControlFor`. Server tests pass 73/73; without the `_headers` rule both new checks fail.
+  - `5fdbf01`: A1x spec gains B3 fix round 3 (static routing parity, push guard 401 before 409, K12), B2 fix round 2
+    (bounds, validate before dedupe, staging, `restrictedCirculationClass`, `data:check-dist`) and the `/` rule.
+- B1c re-review 2 (`6a62fc8`, claude-opus): FIX NEEDED with 2 minor test gaps and every code check passing. Fix round 3
+  (`ctx_0b2decc05c2f`, gemini-4-carbon high, tests and docs only): the review's fractional-cap vector (91 kg, cap
+  2,126.25 → targets 2,122 kcal, P 319, F 94, C 0) and 40 golden vectors generated from `aa63a1b` in place of the
+  property that compared new code with new code.
+- U1 re-review 1 (`3ce7f88`, claude-sonnet): FIX NEEDED, 0 blocker, 0 major, 2 minor, 3 nit. Fix round 2
+  (`ctx_41e1b2b1bf87`, follow-up of the author): `main` keeps focus after a navigating palette command, `test.slow()`
+  on the axe tests with three e2e runs in a row, the DST test pins its time zone with a precondition, a comment and a
+  README rule for `MORE_STATIC_PATHS` (no logic change), and the `best-practice` axe tag if it is clean.
+- S1 spec review (`ctx_dd6bcc0e6ceb`) stopped on a network error before reporting; a continue handoff was sent.
+- Local subagents write the review specs for B5b-1, B5b-2, B6b-1, B6b-2, B7b and B4b, and the Q1–Q4 and L1 task specs.

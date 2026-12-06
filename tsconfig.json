@@ -3,5 +3,10 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["vitest.config.ts", "apps/server/vitest.config.ts", "packages/core/vitest.config.ts"]
+  "include": [
+    "vitest.config.ts",
+    "apps/server/vitest.config.ts",
+    "packages/core/vitest.config.ts",
+    "scripts/**/*.ts"
+  ]
 }

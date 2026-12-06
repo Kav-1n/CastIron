@@ -1,5 +1,5 @@
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * Drives the repo's real eslint.config.js (review §6): the core import rules must reject the bypasses the
@@ -111,7 +111,20 @@ const CASES: { file: string; specifier: string; banned: boolean }[] = [
   },
 ];
 
+/**
+ * The first lint loads the flat config, typescript-eslint and the other plugins: about 12-17 s idle. It runs once in
+ * `beforeAll` with a timeout about 10 times that, and each case then lints one line in milliseconds, so the cases get
+ * the 30 s floor. Both sit far above idle so the file passes while other CI jobs load the machine (B1 follow-up 2);
+ * the global Vitest timeout stays unchanged.
+ */
+const WARM_UP_TIMEOUT_MS = 150_000;
+const CASE_TIMEOUT_MS = 30_000;
+
 describe('core import rules (eslint.config.js)', () => {
+  beforeAll(async () => {
+    expect(await restricted('packages/core/src/text/probe.ts', './normalize.ts')).toEqual([]);
+  }, WARM_UP_TIMEOUT_MS);
+
   it.each(CASES)(
     '$file: import "$specifier" is banned=$banned',
     async ({ file, specifier, banned }) => {
@@ -119,6 +132,6 @@ describe('core import rules (eslint.config.js)', () => {
       if (banned) expect(messages.length).toBeGreaterThan(0);
       else expect(messages).toEqual([]);
     },
-    60_000,
+    CASE_TIMEOUT_MS,
   );
 });

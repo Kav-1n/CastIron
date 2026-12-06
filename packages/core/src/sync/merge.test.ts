@@ -28,6 +28,12 @@ import { merge, MergeIdMismatchError } from './merge.ts';
 import { stamp } from './stamp.ts';
 
 const c = canonicalJson;
+
+/**
+ * Timeout for the slowest property test here (about 0.3-0.8 s idle): about 10 times that and at least 30 s, so it
+ * passes while other CI jobs load the machine (B1 follow-up 2). The global Vitest timeout stays unchanged.
+ */
+const SLOW_TEST_TIMEOUT_MS = 30_000;
 const ID = '3f2b8c1e-5d4a-4b6c-9e7f-0a1b2c3d4e5f';
 const NODE_A = '000000000000000a';
 const NODE_B = '000000000000000b';
@@ -53,18 +59,22 @@ function water(fieldHlc: Record<string, string>, fields: Record<string, unknown>
 describe('merge laws on generated records of every table', () => {
   for (const table of TABLE_NAMES) {
     describe(table, () => {
-      it('is commutative, associative and idempotent', () => {
-        fc.assert(
-          fc.property(sameIdRecordsArb(table, 3), ([a, b, x]) => {
-            expect(c(merge(table, a, b))).toBe(c(merge(table, b, a)));
-            expect(c(merge(table, merge(table, a, b), x))).toBe(
-              c(merge(table, a, merge(table, b, x))),
-            );
-            expect(c(merge(table, a, a))).toBe(c(a));
-          }),
-          { numRuns: 40 },
-        );
-      });
+      it(
+        'is commutative, associative and idempotent',
+        () => {
+          fc.assert(
+            fc.property(sameIdRecordsArb(table, 3), ([a, b, x]) => {
+              expect(c(merge(table, a, b))).toBe(c(merge(table, b, a)));
+              expect(c(merge(table, merge(table, a, b), x))).toBe(
+                c(merge(table, a, merge(table, b, x))),
+              );
+              expect(c(merge(table, a, a))).toBe(c(a));
+            }),
+            { numRuns: 40 },
+          );
+        },
+        SLOW_TEST_TIMEOUT_MS,
+      );
 
       it('merge(a, stamp(a, â€¦)) = stamp(a, â€¦), for puts and deletes, and the result parses', () => {
         fc.assert(

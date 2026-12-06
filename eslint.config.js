@@ -465,7 +465,7 @@ export default defineConfig(
 
   // Server and tooling run on Node.
   {
-    files: ['apps/server/**/*.ts', 'tools/**/*.ts', 'e2e/**/*.ts', '*.ts'],
+    files: ['apps/server/**/*.ts', 'tools/**/*.ts', 'scripts/**/*.ts', 'e2e/**/*.ts', '*.ts'],
     languageOptions: { globals: globals.node },
   },
   {

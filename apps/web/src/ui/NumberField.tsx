@@ -1,0 +1,95 @@
+import {
+  Button as AriaButton,
+  FieldError,
+  Group,
+  Input,
+  Label,
+  NumberField as AriaNumberField,
+  Text,
+  type NumberFieldProps as AriaNumberFieldProps,
+} from 'react-aria-components';
+import { AlertCircle, Minus, Plus } from 'lucide-react';
+
+export interface NumberFieldProps extends Omit<AriaNumberFieldProps, 'className' | 'children'> {
+  readonly label: string;
+  readonly description?: string;
+  readonly errorMessage?: string;
+  readonly unit?: string;
+  readonly variant?: 'full' | 'inline';
+  readonly className?: string;
+}
+
+export function NumberField({
+  label,
+  description,
+  errorMessage,
+  unit,
+  variant = 'full',
+  isInvalid,
+  className = '',
+  ...rest
+}: NumberFieldProps) {
+  const invalid = isInvalid ?? Boolean(errorMessage);
+  return (
+    <AriaNumberField
+      {...rest}
+      isInvalid={invalid}
+      className={`flex flex-col gap-1.5 ${className}`.trim()}
+    >
+      <Label
+        className={
+          variant === 'inline' ? 'sr-only' : 'text-[length:var(--text-sm)] font-medium text-fg'
+        }
+      >
+        {label}
+      </Label>
+      {description && variant === 'full' ? (
+        <Text slot="description" className="text-[length:var(--text-sm)] text-fg-muted">
+          {description}
+        </Text>
+      ) : null}
+      <Group
+        className={`flex items-center overflow-hidden rounded-[var(--radius-md)] border bg-surface-raised ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken`}
+      >
+        <AriaButton
+          slot="decrement"
+          data-ui="control"
+          aria-label={`Decrease ${label}`}
+          className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center border-r border-line-subtle bg-surface-interactive text-fg hover:bg-surface-interactive-hover data-[pressed]:bg-surface-interactive-pressed data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed cursor-pointer"
+        >
+          <Minus className="h-4 w-4" aria-hidden="true" />
+        </AriaButton>
+        <div className="relative flex min-w-0 flex-1 items-center">
+          <Input
+            inputMode="decimal"
+            className="min-h-[44px] w-full min-w-[4rem] bg-transparent px-3 text-center text-[length:var(--text-base)] font-medium text-fg outline-none data-[disabled]:text-fg-disabled"
+          />
+          {unit ? (
+            <span
+              className="pointer-events-none pr-3 text-[length:var(--text-sm)] text-fg-muted"
+              aria-hidden="true"
+            >
+              {unit}
+            </span>
+          ) : null}
+        </div>
+        <AriaButton
+          slot="increment"
+          data-ui="control"
+          aria-label={`Increase ${label}`}
+          className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center border-l border-line-subtle bg-surface-interactive text-fg hover:bg-surface-interactive-hover data-[pressed]:bg-surface-interactive-pressed data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed cursor-pointer"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+        </AriaButton>
+      </Group>
+      <FieldError className="flex items-center gap-1.5 text-[length:var(--text-sm)] text-danger-text">
+        {({ defaultChildren }) => (
+          <>
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{errorMessage ?? defaultChildren}</span>
+          </>
+        )}
+      </FieldError>
+    </AriaNumberField>
+  );
+}

@@ -98,7 +98,8 @@ rather than renumbering, because other docs cite them.
 
 ### C. Sync, server and crypto (§7–§10, ADR-0003, ADR-0005, ADR-0007)
 1. **§8–§9: every wire-contract change and divergence recorded in `docs/notes/B3.md`** (fix round 1, addendum A1–A7,
-   fix round 2) and its reviews. This includes at least:
+   fix rounds 2 and 3, and its "Precedence: pipeline order and handler order" section) and its reviews. This includes
+   at least:
    - positional binds, the `push_batches.result` serialization and the atomic `dek_gen` guard;
    - the custom CSRF check that replaces `hono/csrf`;
    - lockouts: 15 min × 2^(k−1), capped at 1 h, and unknown usernames count too; plus the A3 lockout scope;
@@ -111,6 +112,13 @@ rather than renumbering, because other docs cite them.
    - device names of 1–100 characters;
    - account deletion with `DELETE … RETURNING`;
    - asset routing: a missing shard is a 404, never HTML 200, and the bare `/api` root returns a JSON 404;
+   - static routing parity (fix rounds 2 and 3): the Worker and the Node entry share `spa.ts` and route by the same
+     decoded, dot-segment-free `staticPath`; a malformed escape or a NUL is a plain `no-store` 400; an existing
+     `…/index.html` redirects with 307 to its directory. The one accepted difference: an encoded name for an existing
+     file (`/%64ata/manifest.json`) is a 307 to the canonical path on Workers and served directly on Node
+     (`docs/KNOWN_ISSUES.md` K12);
+   - the push guard: after a failed guard, the user and the session are re-checked at a fresh `now`, and 401 comes
+     before 409 `stale_key` (fix round 3 #2);
    - `MIN_CLIENT_VERSION` 0.1.0.
 
    Where B3.md (as reviewed) and ARCH disagree, B3.md wins unless a checkpoint decision says otherwise. List each
@@ -143,16 +151,26 @@ rather than renumbering, because other docs cite them.
    - `UPC_SHARD_COUNT` is the literal 1000 in every build, and all shards are written, so a 404 for a shard is a clean
      miss.
    - Ambiguous 8-digit codes are read as UPC-E, and 11-digit codes are recovered.
-   - Restricted-circulation codes are dropped.
+   - Restricted-circulation codes are dropped. Core `restrictedCirculationClass(gtin14)` in
+     `packages/core/src/nutrition/gtin.ts` (`'restricted_regional' | 'restricted_company' | 'reserved' | null`) is
+     the one GS1 classifier: the ETL drops those codes, and B5b-1's `scanCodeClass` builds on it (a scanned
+     restricted code gets a calm card and never fetches). UPC number system 9 is a normal product code.
+   - Plausibility bounds per 100 g (coordinator decision, B2 fix round 2): energy ≤ 950 kcal; protein,
+     carbohydrate, fat, sugars and fibre each ≤ 105 g; P + C + F ≤ 115 g; sodium ≤ 40,000 mg; ×1.5 for foods per
+     100 ml; energy is never clamped. Rows are validated before dedupe. B5b-1's `shouldCheckLabel` uses the same
+     energy ceiling (950 kcal per 100 g, 1,425 per 100 ml).
    - The manifest has a `source` field.
    - `gPerMl`.
    - `DATA_ATTRIBUTIONS` with `licenseUrl` and `notice`.
-   - Staging is crash-safe.
+   - Staging is crash-safe: it lives under `tools/data/.cache/staging/`, an interrupted build recovers from it, and
+     `apps/web/public/data.*/` is gitignored.
 2. **§12.** `workbox-expiration` is a dependency. Add the `/data/*` caching rules (A1v issue 13): `Cache-Control` for
    hashed bundles and for the manifest. Replace the deprecated `setZXingModuleOverrides` with `prepareZXingModule`
    (zxing-wasm 3.1.8; S2 review issue 25).
-3. **§15.** The deploy step refuses a manifest whose `source` is `fixtures`. Add `MIN_CLIENT_VERSION` against the
-   package version.
+3. **§15.** `npm run data:check-dist` (B2 fix round 2) is the deploy guard: the manifest's `source` is `full`, its
+   `shardCount` is 1000, every file it names is present and nothing else is left in `apps/web/public/data/`. Every
+   deploy path runs it first, and L1's deploy guide documents it. Add `MIN_CLIENT_VERSION` against the package
+   version.
 4. **§5.5 export.** The zip uses `fflate`, or a STORE zip for photos (B8).
 5. **§13 CSP as built** (`apps/web/public/_headers`: `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'`, no
    `unsafe-inline` or `unsafe-eval`).
@@ -161,6 +179,8 @@ rather than renumbering, because other docs cite them.
    - React Aria's `usePress` injects an inline `<style>` unless a node with id `react-aria-pressable-style` exists:
      `index.html` carries that `<meta>` sentinel and the rule lives in `styles.css` (U1; see `docs/notes/U1.md`).
    - The Playwright `trackCspViolations` check must report zero violations on every route; feature specs keep it.
+   - Caching rules in `_headers`: `/` gets the shell's `Cache-Control: no-cache` like `/index.html`, so the Worker
+     and the Node entry agree on it (coordinator, after B3 re-review 3; `test/routing.ts` case "the root /").
 6. **§18 task graph.**
    - B4a depends on B1, B1b, B2 and U1.
    - B7a reads `nutritionDaily` from B4a.

@@ -1,4 +1,4 @@
-# Feature review — common part (B5a, B5b, B6a, B6b, B7a, B7b, B7c, B8)
+# Feature review — common part (B5a, B5b-1, B5b-2, B6a, B6b-1, B6b-2, B7a, B7b, B7c, B8)
 
 Your task file (`docs/task-specs/reviews/<ID>-review.md`) names the task, the worktree, the author and the focus
 items. This file is everything every feature review shares. Your task file wins where the two differ.
