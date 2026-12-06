@@ -133,3 +133,64 @@ Reviewer: Claude Sonnet 5.5 (Antigravity). Author: Gemini. Reviewed `HEAD 97f848
 - Non-Latin keyboard layouts.
 - The Customize sheet and Undo toast in the production build with the CSP.
 - Toast timer behaviour at runtime (read from code only).
+
+---
+
+## Re-review 1 (fix round 1)
+
+VERDICT (re-review 1): FIX NEEDED
+
+Reviewer: Claude Sonnet 5.5 (Antigravity). Reviewed head `aae4ea9` (fix commits `bdcc46c` and `aae4ea9`; integration `317e82d` merged as `6380406`) against `Kav1n/feat-fitness-nutrition-app...aae4ea9`. Brief: `u1-fix1.txt` (it wins over the first review where they differ). The author did not change this file (`git diff 1fb60ac..aae4ea9 -- docs/notes/U1-review.md` is empty).
+
+**Counts: blocker 0, major 0, minor 2, nit 3.** The two original majors are resolved. One minor is a missed requirement of the brief (palette-command navigation focus); the other is an e2e timeout flake that made the first `npm run ci` exit 1.
+
+### Per-item status (brief items 1 to 16)
+
+| # | Status | Evidence |
+|---|---|---|
+| 1 focus return | **Partly** | Verified in Chromium and WebKit (scratch Playwright against the production build). Sidebar Keyboard shortcuts button, `?` from a focused button, `?` from `main`, Ctrl+K from `main`, Ctrl+K from a focused button, Ctrl+K from body: both Escape and the Close button return focus to the opener (`main` when the opener was `main` or body). Palette command "Keyboard shortcuts" from a focused Add button carries the opener, so Escape lands on Add. Shared `useRestoreFocus` in `ui/Dialog.tsx` is used by `ModalDialog`, `AlertDialog`, `Sheet` and the palette. `Shell.test.tsx:299` covers the removed-opener fallback to `main`. **Not met:** a palette command that navigates leaves focus on the opener, not `main` (issue 1). Quick-action opener: unit-level only, no quick action exists in the production build (**unverified** in a browser). |
+| 2 hook timeout | **Resolved** | `beforeAll(..., 60_000)` in `Shell.test.tsx:38`, `commands.test.tsx:20`, `components.test.tsx:54`. No `testTimeout` or `hookTimeout` change (`git diff ... -- '*vitest*' '*vite.config*'` is empty). `npx vitest run --project web` three times in a row: exit 0 each time, 14 files; durations 65.54 s (cold, right after other heavy runs), 11.58 s, 8.95 s. No other U1 test awaits a lazy chunk under the default timeout (searched `import(`, `lazy`, `beforeAll`). |
+| 3 lock | **Resolved** | The lock diff is one line, `+ "axe-core": "4.14.1"` in the `apps/web` devDependencies. `npm ci --dry-run` exit 0. I did not run a real `npm ci` (it would rewrite `node_modules` while the other checks used it); the author reports exit 0, 643 packages. |
+| 4 CSP sentinel | **Resolved** | `e2e/shell.spec.ts:168` checks `/today`, `/more`, `/settings` after hover and click on the production build: 0 `<style>`, sentinel `META`, `touch-action` computed. It passes in all three projects. `react-aria-csp.test.ts` reads the installed `usePress.mjs?raw` and `index.html?raw`. **Proof it fails, not skips:** I changed the path to `usePressWRONG.mjs`, ran it: exit 1, `FAIL ... Failed to resolve import`, `1 failed`; restored with `git checkout`. `index.html` comment names both tests. |
+| 5 Zod jitless | **Accepted** | No U1 code change, as decided; one line in the author's note (§7.2). `apps/web/src/lib/dates.ts` still only imports types. |
+| 6 settings ids | **Resolved** | `order` is gone from `SettingsSectionContribution`. `registry.test.ts:64` asserts canonical order, a throw in dev/test (`isProd: false`), and warn plus skip in production (`isProd: true`, `console.warn` spied). README line 50-52 matches the code. |
+| 7 shortcut guards | **Resolved** | `commands.test.tsx:316` covers `defaultPrevented`, `role=textbox` and `role=listbox`, Customize-style sheet open (`g t`, `?`, Ctrl+K do nothing, Escape keeps the toast, Mod+Z still undoes). My browser probes (both browsers): focus in `role=combobox`: `g s` and `?` do nothing; focus on a `menuitem` inside `role=menu`: nothing; capture-phase `preventDefault` on `?`: no overlay; foreign `aria-modal=true` dialog: Ctrl+K does not open the palette and `g s` does not navigate. |
+| 8 e2e a11y/CSP | **Resolved** (caveat: issue 2) | `e2e/support/test.ts`: auto fixture records `securitypolicyviolation` and CSP console errors; axe uses `wcag2a/aa/21a/21aa/22aa` and fails on every impact; no disabled rules in e2e (the only disabled rule, `color-contrast` in jsdom, has a comment). **Proof the fixture fails:** I added a temporary spec injecting an inline `<style>` after load; it failed in Chromium and WebKit (`CSP console errors detected`, `2 failed`); I deleted it. `shell.spec.ts` and `smoke.spec.ts`: every old assertion is kept or moved onto the shared helpers (smoke H1 and title changed per the coordinator); expect count 33 to 73. New: axe with palette open and shortcuts overlay open (light and dark), reduced motion, 320 and 720 px reflow, jsdom axe for the Customize sheet (`Shell.test.tsx:148`) and a visible Undo toast (`Toast.test.tsx:264`). Production bundle: none of `expectNoAxeViolations`, `__cspViolations`, `cspGuard`, `axe-core` appears in `apps/web/dist`. (Minified function names such as the `*ForTests` exports are not searchable; those exports are unchanged from the first review and are tree-shaken.) |
+| 9 deferrals | **Resolved** | Note §7.2 lists MacroSummary, FoodRow and ProvenancePill for B5a and ActiveWorkoutBar and RestTimerBar for B6a. |
+| 10 hard-coded colours | **Resolved** | `Shell.tsx` uses `color-mix(in srgb, var(--text-on-accent) 18%, transparent)`; comments added in `ChartContainer.tsx` and `BrandMark.tsx`. |
+| 11 missing routes / More tab | **Partly** | Owners are listed in the note (§7.2). The More tab is current on `/more`, `/settings`, `/settings/general` and contributed `moreLinks` routes (`Shell.test.tsx:259`, e2e on `/more` and `/settings`). `morePaths.ts` still keeps a hard-coded `MORE_STATIC_PATHS` list beside the registered `moreLinks` (nit 4). |
+| 12 g chord keys | **Resolved** | `commands.test.tsx:406`: Tab is not `preventDefault`ed and cancels the chord. |
+| 13 palette Escape | **Resolved** | `commands.test.tsx:427` and `shell.spec.ts:150-165`: first Escape closes with text typed; next open is empty. |
+| 14 Today date | **Resolved** | `TodayPage.test.tsx` covers a midnight crossing with re-arm, spring-forward and fall-back nights, `visibilitychange` and `focus`. I ran the file under `TZ=America/New_York`, `Europe/London`, `Australia/Sydney` and `UTC`: all exit 0. The test does not pin a time zone (nit 3). |
+| 15 toasts | **Resolved** | `Toast.test.tsx:162` (same-id re-push restarts the timer; `role=region` named Notifications), `:203` (only the visible toast is mounted on mobile, so a queued toast's timer starts when it shows; `triggerActiveUndo` targets the visible toast). |
+| 16 non-Latin Mod+K/Z | **Resolved** | `commands.test.tsx:452`: Cyrillic `л`+KeyK opens, `k`+KeyV opens, `v`+KeyK does not; same for Mod+Z with `я`/KeyZ and `;`/KeyZ. |
+
+### Runs
+
+- **`npm run ci`, first run at `aae4ea9`: exit 1.** `format:check`, `lint`, `typecheck`, `test:coverage` (60 files, 1,549 tests), `build` and `check:bundle` (`TOTAL gzip 123.74 KB`, PASS, 76.26 KB headroom) passed. `e2e` ended `1 failed, 86 passed`: `[iphone-webkit] shell.spec.ts:278 axe clean on /settings (dark)`, `page.goto: Test timeout of 30000ms exceeded`. `audit` did not run.
+- **`npm run e2e` rerun, same build: exit 0, 87 passed (2.4 min).** `npm run audit`: exit 0, only the known moderate `workbox-build`/`glob`/`minimatch` findings (not U1).
+- Scope: `git diff --stat Kav1n/feat-fitness-nutrition-app...aae4ea9` touches only U1 paths plus the approved `e2e/support/test.ts`, `e2e/smoke.spec.ts`, `package-lock.json`, `scripts/**`, root `tsconfig.json`/`eslint.config.js` (only the `scripts/**/*.ts` additions) and `package.json` (`check:bundle` script and `ci` chain). `scripts/check-bundle.ts` is unchanged since the first review.
+- Regression probes (Chromium and WebKit, production build): axe with the `best-practice` tag added, `/today`, `/more`, `/settings`, light and dark: clean (the one `page-has-heading-one` hit on `/settings` in WebKit came from my probe not waiting for the h1; the author's tests do wait).
+
+### Issues
+
+**1. Minor: a palette command that navigates leaves focus on the opener, not `main`.**
+Evidence: `commands.tsx` `trackedNavigate` sets the skip flag and `Shell.tsx:370` focuses `main` on `pathname` change, but in Chromium and WebKit, with focus on the sidebar Add button, Ctrl+K, typing "Go to Settings", Enter gives `document.activeElement` = `BUTTON:Add` at 0, 100, 300 and 1000 ms after the URL changes to `/settings`. From `main` or body it ends on `MAIN`; a sidebar link click also ends on `MAIN`. The brief says the route-change rule (focus `main`) wins for palette navigation. A keyboard user is left on the sidebar after "Go to X" and the new page is not announced. No unit or e2e test covers it, and `shell.spec.ts` only covers the non-navigating paths.
+Expected fix: after a palette command navigates, make sure `main` gets focus last (for example `restoreFocusAfterModalClose` should focus `main` when `skipRestore` is set, or suppress React Aria's own focus restore for that close). Add an e2e in every project: focus the Add button, Ctrl+K, pick a navigating command, assert `main` is focused on the new route.
+
+**2. Minor: e2e timeout flake made the final gate exit 1.**
+Evidence: first `npm run ci` run (above): non-`slow` `axe clean on /settings (dark)` in iPhone WebKit hit the 30 s default on `page.goto`. The new overlay-axe tests take 19 to 30 s in iPhone WebKit under the default worker count (21.6 s, 23.7 s, 19.2 s, 22.5 s in the passing rerun; 30.4 s in the failed run) and 9 to 14 s in desktop WebKit; the same tests take about 3 s in Chromium. The rerun passed 87/87, so this is load-dependent, the same class as original issue 2.
+Expected fix: give the WebKit-heavy axe tests headroom (`test.slow()` on every `axe clean ...` test, or a per-project timeout in `playwright.config.ts` if the coordinator allows touching it), and note the observed durations. Re-run `npm run e2e` three times in a row to show it is stable.
+
+**3. Nit: the DST tests do not pin a time zone.** `TodayPage.test.tsx:47` uses US DST dates with host-local `Date`. It passed under New York, London, Sydney and UTC here, but in UTC it degenerates to a plain midnight test. Pin `TZ=America/New_York` for that file (for example in the test's own setup) so the DST claim holds on any machine.
+
+**4. Nit: `morePaths.ts` keeps a hard-coded `MORE_STATIC_PATHS` list** (`/more`, `/body`, `/targets`, `/check-in`, `/food/library`, `/account`, `/data`, `/settings`, `/about`, `/diagnostics`) next to the registered `moreLinks`. The brief asked to derive the set from `moreLinks` and the settings route where possible. It works and is tested; a route added by a feature that is not in the list and not a registered `moreLink` would not light the tab.
+
+**5. Nit: e2e axe tags and sampling.** The shared helper drops `best-practice` (the brief's tag list did not include it; I ran it manually above and it is clean). The reduced-motion e2e checks only the first 20 `button, a, nav, main` elements. Neither blocks the merge.
+
+### Not verified
+
+- Quick-action opener focus return in a browser (no quick action in the production build; unit-level only).
+- Customize sheet and Undo toast under the real CSP in the production build (moved to B5a by decision; jsdom axe only).
+- A real `npm ci` (dry-run only), real-device iOS, screen readers (VoiceOver, NVDA).
+- Dist search for minified identifiers.
