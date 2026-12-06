@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 
 declare global {
   interface Window {
@@ -13,17 +13,72 @@ const WCAG_AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', '
 
 const CSP_CONSOLE_PATTERN = /content security policy|securitypolicyviolation/i;
 
+export interface ConsoleWatch {
+  readonly csp: string[];
+  readonly errors: string[];
+}
+
+/**
+ * Attaches context-wide listeners for `console` errors and uncaught `weberror` exceptions across
+ * every page opened in `context` (including pages created via `context.newPage()`).
+ */
+export function watchConsoleErrors(context: BrowserContext): ConsoleWatch {
+  const csp: string[] = [];
+  const errors: string[] = [];
+
+  context.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const text = message.text();
+    if (CSP_CONSOLE_PATTERN.test(text)) {
+      csp.push(`console.error: ${text}`);
+      return;
+    }
+    const loc = message.location();
+    errors.push(`console.error: ${text} (${loc.url}:${String(loc.line)})`);
+  });
+
+  context.on('weberror', (webError) => {
+    const err = webError.error();
+    errors.push(`pageerror: ${err.name}: ${err.message}`);
+  });
+
+  return { csp, errors };
+}
+
+/**
+ * Returns errors that do not match any pattern in `allowed`.
+ * Uses `String.prototype.search` so regexes with the `g` flag cannot miss repeated messages via `lastIndex`.
+ */
+export function unexpectedErrors(errors: readonly string[], allowed: readonly RegExp[]): string[] {
+  return errors.filter((entry) => !allowed.some((pattern) => entry.search(pattern) !== -1));
+}
+
 /**
  * Shared Playwright test fixture for Castiron E2E specs.
  *
- * Automatically records every `securitypolicyviolation` event and any console error mentioning
- * Content Security Policy across the full test lifecycle, failing at teardown if any occur.
+ * Automatically fails a test at teardown if any of the following occur:
+ * - a `securitypolicyviolation` DOM event or a console error mentioning Content Security Policy
+ *   (CSP reports are never allowable, not even by a match-all pattern);
+ * - any `console.error` (including browser "Failed to load resource" lines; `console.warn` and
+ *   other console levels do not fail a test);
+ * - any uncaught exception or unhandled rejection (`weberror`).
+ *
+ * To allow an expected error, declare a narrow pattern with a reason comment via
+ * `test.use({ allowedConsoleErrors: [/…/] })` at file level or inside a `test.describe(() => { … })`
+ * block for a single test. The default allowance list stays empty (`[]`).
+ *
+ * Listeners attach to the test's `BrowserContext`, so pages opened with `context.newPage()` are
+ * covered automatically. Additional contexts created via `browser.newContext()` are not covered
+ * by this fixture; call `watchConsoleErrors(otherContext)` and assert `watch.csp` and
+ * `unexpectedErrors(watch.errors, allowed)` on them explicitly (e.g. in multi-device sync helpers).
  */
-export const test = base.extend<{ cspGuard: undefined }>({
+export const test = base.extend<{
+  cspGuard: undefined;
+  allowedConsoleErrors: readonly RegExp[];
+}>({
+  allowedConsoleErrors: [[], { option: true }],
   cspGuard: [
-    async ({ page }, use) => {
-      const cspConsoleErrors: string[] = [];
-
+    async ({ page, context, allowedConsoleErrors }, use) => {
       await page.addInitScript(() => {
         window.__cspViolations = [];
         document.addEventListener('securitypolicyviolation', (event) => {
@@ -33,15 +88,11 @@ export const test = base.extend<{ cspGuard: undefined }>({
         });
       });
 
-      page.on('console', (message) => {
-        if (message.type() === 'error' && CSP_CONSOLE_PATTERN.test(message.text())) {
-          cspConsoleErrors.push(`console.error: ${message.text()}`);
-        }
-      });
+      const watch = watchConsoleErrors(context);
 
       await use(undefined);
 
-      expect(cspConsoleErrors, 'CSP console errors detected').toEqual([]);
+      expect(watch.csp, 'CSP console errors detected').toEqual([]);
       if (!page.isClosed()) {
         const url = page.url();
         if (url.startsWith('http://') || url.startsWith('https://')) {
@@ -49,6 +100,10 @@ export const test = base.extend<{ cspGuard: undefined }>({
           expect(violations, 'securitypolicyviolation events detected').toEqual([]);
         }
       }
+      expect(
+        unexpectedErrors(watch.errors, allowedConsoleErrors),
+        'Unexpected console errors or page errors',
+      ).toEqual([]);
     },
     { auto: true },
   ],
