@@ -39,9 +39,16 @@ const NO_DEXIE = {
     'Only src/db/ and src/sync/ may import dexie. Read data with useLiveQuery from dexie-react-hooks via a db/ repository (ADR-0002).',
 };
 
+// Zod runs a `new Function('')` probe unless `jitless` is set first, which the CSP reports (ADR-0005). Only
+// core/schema/zod.ts imports Zod; it sets `jitless` and re-exports `z` (B1 fix round 3).
+const ZOD_MESSAGE_APPS =
+  'Import z from @castiron/core/schema, never from zod: core sets Zod to jitless there, so the CSP never sees an eval probe (ADR-0005).';
+const NO_ZOD = [{ name: 'zod', message: ZOD_MESSAGE_APPS }];
+const NO_ZOD_SUBPATHS = [{ regex: '^zod/', message: ZOD_MESSAGE_APPS }];
+
 /** Builds the web `no-restricted-imports` options for one kind of file. */
 function webImportRules({ allowDexie = false, featureEscapeDepth = null } = {}) {
-  const patterns = [...NO_SERVER_FROM_WEB, NO_FEATURE_INTERNALS];
+  const patterns = [...NO_SERVER_FROM_WEB, NO_FEATURE_INTERNALS, ...NO_ZOD_SUBPATHS];
   if (featureEscapeDepth !== null) {
     // Inside src/features/<area>/..., relative imports may not leave the area folder. Cross-area and
     // shared imports use the "@/" alias, which the NO_FEATURE_INTERNALS rule then constrains to index files.
@@ -51,7 +58,7 @@ function webImportRules({ allowDexie = false, featureEscapeDepth = null } = {}) 
         'A feature must not reach outside its own folder with a relative import. Use "@/ui", "@/db", "@/lib" or "@/features/<other>" (index only).',
     });
   }
-  return ['error', { paths: allowDexie ? [] : [NO_DEXIE], patterns }];
+  return ['error', { paths: [...(allowDexie ? [] : [NO_DEXIE]), ...NO_ZOD], patterns }];
 }
 
 const NODE_BUILTINS = builtinModules.flatMap((name) => [name, `node:${name}`]);
@@ -67,11 +74,24 @@ const CORE_IMPORT_RULES = [
       ...NODE_BUILTINS.map((name) => ({
         name,
         message:
-          '@castiron/core must not use Node APIs (ADR-0002). Only crypto.randomUUID/getRandomValues are allowed.',
+          '@castiron/core must not use Node APIs (ADR-0002). Web Crypto is a global, not an import.',
       })),
+      {
+        name: 'fast-check',
+        message: 'fast-check is test tooling: only core tests and core/testing may import it (B1).',
+      },
+      {
+        name: 'zod',
+        message:
+          'Import z from core/schema/zod.ts, never from zod: it sets Zod to jitless before any schema is built, for the CSP (ADR-0005).',
+      },
     ],
     patterns: [
       { group: ['node:*'], message: '@castiron/core must not use Node APIs (ADR-0002).' },
+      {
+        regex: '^zod/',
+        message: 'Import z from core/schema/zod.ts, never from a zod subpath (ADR-0005 CSP).',
+      },
       {
         group: ['@castiron/web', '@castiron/web/**', '@castiron/server', '@castiron/server/**'],
         message: '@castiron/core is a leaf package; apps depend on it, never the reverse.',
@@ -81,6 +101,130 @@ const CORE_IMPORT_RULES = [
         message: '@castiron/core must not import from apps/.',
       },
     ],
+  },
+];
+
+// ARCHITECTURE §2.1: which core module may import which. Core modules import each other with relative paths.
+const CORE_MODULES = [
+  'units',
+  'schema',
+  'sync',
+  'nutrition',
+  'training',
+  'body',
+  'text',
+  'testing',
+];
+
+/**
+ * Builds the `no-restricted-imports` options for one core module: the CORE_IMPORT_RULES bans, plus
+ * - every bare specifier except `allowedBare` (this also bans `@castiron/core/*`; core imports itself relatively);
+ * - relative imports into the core modules not in `allowedModules`;
+ * - for `allowedFiles` (`'<module>/<file>.ts'`): relative imports into that module other than those files;
+ * - relative paths not in normal form (`./..`, `/./`, `//`, `dir/..`), which could dodge the rules above;
+ * - relative paths through a `src/` or `packages/` folder, and any that climb out of `packages/core/src`: more
+ *   than `depth + 1` leading `../` for a file `depth` folders below its module folder.
+ * `testing/` holds the fast-check arbitraries: only tests and `testing/` itself may import it.
+ */
+function coreImportRules({ module, allowedBare, allowedModules, allowedFiles = [], depth }) {
+  const [, base] = CORE_IMPORT_RULES;
+  const escape = '(\\.\\./)+';
+  const reEscape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  // Modules reachable only through single files: banned as a whole, then the files are carved out below.
+  const fileModules = [...new Set(allowedFiles.map((file) => file.split('/')[0]))];
+  const forbidden = CORE_MODULES.filter(
+    (name) => name !== module && !allowedModules.includes(name) && !fileModules.includes(name),
+  );
+  const bare = allowedBare.map((name) => `${reEscape(name)}(/|$)`);
+  const allowedCore = [
+    ...allowedModules.map((name) => `core/${name}`),
+    ...allowedFiles.map((file) => `core/${file}`),
+  ];
+  const patterns = [
+    ...base.patterns,
+    {
+      regex: bare.length === 0 ? '^[^./]' : `^(?!(${bare.join('|')}))[^./]`,
+      message:
+        allowedBare.length === 0
+          ? `core/${module} imports no packages (ARCHITECTURE §2.1).`
+          : `core/${module} may import only ${allowedBare.join(', ')} from outside core (ARCHITECTURE §2.1).`,
+    },
+    {
+      regex: '^\\./\\.\\.(/|$)|/\\.(/|$)|//|(^|/)(?!\\.\\.?(/|$))[^/]+/\\.\\.(/|$)',
+      message:
+        'Write relative imports in normal form (no "./..", "/./", "//" or "folder/.."), so the core import rules apply (ARCHITECTURE §2.1).',
+    },
+    {
+      regex: '^\\.\\.?/(.*/)?(src|packages)(/|$)',
+      message:
+        'Import a core module by its path inside packages/core/src, never through "src/" or "packages/" (ARCHITECTURE §2.1).',
+    },
+    {
+      regex: `^(\\.\\./){${String(depth + 2)},}`,
+      message: 'No relative import may leave packages/core/src (ARCHITECTURE §2.1).',
+    },
+  ];
+  if (forbidden.length > 0) {
+    patterns.push({
+      regex: `^${escape}(${forbidden.join('|')})(/|$)`,
+      message: `core/${module} may import only ${allowedCore.length === 0 ? 'its own files' : allowedCore.join(', ')} from core (ARCHITECTURE §2.1).`,
+    });
+  }
+  for (const name of fileModules) {
+    const files = allowedFiles
+      .filter((file) => file.startsWith(`${name}/`))
+      .map((file) => reEscape(file.slice(name.length + 1)));
+    patterns.push({
+      regex: `^${escape}${name}(/(?!(${files.join('|')})$)|$)`,
+      message: `core/${module} may import only ${allowedCore.join(', ')} from core (ARCHITECTURE §2.1).`,
+    });
+  }
+  if (module === 'units') {
+    // "core/units imports nothing": no relative import may leave the folder.
+    patterns.push({
+      regex: `^${escape}`,
+      message: 'core/units imports nothing (ARCHITECTURE §2.1).',
+    });
+  }
+  return [
+    'error',
+    { paths: base.paths.filter((path) => !allowedBare.includes(path.name)), patterns },
+  ];
+}
+
+/**
+ * Folder levels below a module folder that get their own block: ESLint globs do not cross "/", and the climb-out
+ * rule depends on the depth. A deeper file keeps the depth-0 (strictest) rules of the module's catch-all block.
+ */
+const CORE_DEPTHS = 6;
+
+/** The `no-restricted-imports` blocks for files matching `glob(depth)`: a depth-0 catch-all, then one per depth. */
+function coreBlocks(catchAll, glob, rules) {
+  return [
+    {
+      files: [catchAll],
+      rules: { 'no-restricted-imports': coreImportRules({ ...rules, depth: 0 }) },
+    },
+    ...Array.from({ length: CORE_DEPTHS + 1 }, (_, depth) => ({
+      files: glob(depth),
+      rules: { 'no-restricted-imports': coreImportRules({ ...rules, depth }) },
+    })),
+  ];
+}
+
+const CORE_SRC = 'packages/core/src';
+const CORE_MODULE_RULES = [
+  { module: 'units', allowedBare: [], allowedModules: [] },
+  { module: 'schema', allowedBare: [], allowedModules: ['units'] },
+  { module: 'sync', allowedBare: [], allowedModules: ['schema', 'units'] },
+  { module: 'nutrition', allowedBare: [], allowedModules: ['schema', 'units', 'body'] },
+  { module: 'training', allowedBare: [], allowedModules: ['schema', 'units'] },
+  { module: 'body', allowedBare: [], allowedModules: ['schema', 'units'] },
+  {
+    module: 'text',
+    allowedBare: [],
+    allowedModules: ['units'],
+    allowedFiles: ['schema/common.ts', 'schema/zod.ts'],
   },
 ];
 
@@ -129,6 +273,12 @@ export default defineConfig(
     },
   },
 
+  // Apps: no direct Zod import (the web and server blocks below repeat this ban, since they replace the options).
+  {
+    files: ['apps/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: NO_ZOD, patterns: NO_ZOD_SUBPATHS }] },
+  },
+
   // Web app: browser globals, React hooks rules, import boundaries.
   {
     files: [`${WEB_SRC}/**/*.{ts,tsx}`],
@@ -157,11 +307,56 @@ export default defineConfig(
     files: ['packages/core/**/*.ts'],
     rules: { 'no-restricted-imports': CORE_IMPORT_RULES },
   },
-  // Core's test files may use the test tooling, but nothing else changes.
+  // Core modules: ARCHITECTURE §2.1. A later block replaces an earlier block's options, so each block
+  // carries the full CORE_IMPORT_RULES bans.
+  ...CORE_MODULE_RULES.flatMap((rules) =>
+    coreBlocks(
+      `${CORE_SRC}/${rules.module}/**/*.ts`,
+      (depth) => [`${CORE_SRC}/${rules.module}/${'*/'.repeat(depth)}*.ts`],
+      rules,
+    ),
+  ),
+  // Core's tests and test support may use the test tooling and any core module, but nothing else changes.
+  ...coreBlocks(
+    `${CORE_SRC}/**/*.test.ts`,
+    (depth) => [
+      `${CORE_SRC}/*/${'*/'.repeat(depth)}*.test.ts`,
+      `${CORE_SRC}/testing/${'*/'.repeat(depth)}*.ts`,
+    ],
+    {
+      module: 'testing',
+      allowedBare: ['vitest', 'fast-check'],
+      allowedModules: CORE_MODULES,
+    },
+  ),
+  {
+    // The one core file that imports Zod: it sets `jitless` before any schema exists (ADR-0005 CSP).
+    files: [`${CORE_SRC}/schema/zod.ts`],
+    rules: {
+      'no-restricted-imports': coreImportRules({
+        module: 'schema',
+        allowedBare: ['zod'],
+        allowedModules: [],
+        depth: 0,
+      }),
+    },
+  },
+  {
+    // The import-rule test drives ESLint itself, and imports nothing from core.
+    files: [`${CORE_SRC}/testing/import-rules.test.ts`],
+    rules: {
+      'no-restricted-imports': coreImportRules({
+        module: 'testing',
+        allowedBare: ['vitest', 'eslint'],
+        allowedModules: [],
+        depth: 0,
+      }),
+    },
+  },
 
   // Server and tooling run on Node.
   {
-    files: ['apps/server/**/*.ts', 'tools/**/*.ts', 'e2e/**/*.ts', '*.ts'],
+    files: ['apps/server/**/*.ts', 'tools/**/*.ts', 'scripts/**/*.ts', 'e2e/**/*.ts', '*.ts'],
     languageOptions: { globals: globals.node },
   },
   {
@@ -170,12 +365,14 @@ export default defineConfig(
       'no-restricted-imports': [
         'error',
         {
+          paths: NO_ZOD,
           patterns: [
             {
               group: ['@castiron/web', '@castiron/web/**'],
               message: 'apps/server must not import apps/web.',
             },
             { regex: '(^|/)apps/web(/|$)', message: 'apps/server must not import apps/web.' },
+            ...NO_ZOD_SUBPATHS,
           ],
         },
       ],

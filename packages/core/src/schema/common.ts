@@ -16,7 +16,7 @@
  * - An object schema with a cross-field check (`NutritionSnapshot`) also exports its plain shape and the check
  *   function. `.extend()` with new keys keeps the check, but `.pick()` and `.omit()` throw on refined objects.
  */
-import { z } from 'zod';
+import { z } from './zod.ts';
 import { CM_PER_IN, KG_PER_LB, ML_PER_US_FL_OZ, M_PER_MI } from '../units/index.ts';
 
 // ----------------------------------------------------------------------------------------------------------
@@ -108,6 +108,25 @@ export function weekdayOf(day: Day): number {
   return new Date(dayNumber(day) * MS_PER_DAY).getUTCDay();
 }
 
+/** A day of the week as an integer, 0 = Sunday … 6 = Saturday (`weekdayOf`'s convention). */
+export const Weekday = z.int().min(0).max(6);
+export type Weekday = z.infer<typeof Weekday>;
+
+/** A local wall-clock time `'HH:MM'`, 00:00–23:59, for example a diary section's start (§4.9). */
+export const TIME_OF_DAY_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+export const TimeOfDay = z.string().regex(TIME_OF_DAY_RE, 'Expected a time HH:MM (00:00–23:59)');
+export type TimeOfDay = z.infer<typeof TimeOfDay>;
+
+/** A calendar month `'YYYY-MM'` in the years 1900–2999, for example `settings.profile.birthYearMonth`. */
+export const YEAR_MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+export const YearMonth = z.string().refine((value) => {
+  const match = YEAR_MONTH_RE.exec(value);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  return year >= MIN_YEAR && year <= MAX_YEAR;
+}, 'Expected a month YYYY-MM (years 1900–2999)');
+export type YearMonth = z.infer<typeof YearMonth>;
+
 /** Maximum length of a name (§4.1). */
 export const NAME_MAX = 200;
 /** Maximum length of a note (§4.1). */
@@ -172,6 +191,8 @@ export type Measure<U extends string = string> = { value: number; unit: U };
 export interface MeasureBounds {
   min?: number;
   max?: number;
+  /** Exclusive lower bound, for example `{ gt: 0 }` for a quantity that must be positive. */
+  gt?: number;
 }
 
 /**
@@ -185,6 +206,7 @@ export function measure<const U extends readonly [string, ...string[]]>(
   let value = z.number();
   if (bounds.min !== undefined) value = value.min(bounds.min);
   if (bounds.max !== undefined) value = value.max(bounds.max);
+  if (bounds.gt !== undefined) value = value.gt(bounds.gt);
   return z.looseObject({ value, unit: z.enum(units) });
 }
 
@@ -266,6 +288,9 @@ export const NUTRIENT_UNITS: Readonly<Record<NutrientKey, NutrientUnit>> = {
 
 /** Nutrient keys are camelCase identifiers, so keys from newer clients follow the same shape. */
 export const NUTRIENT_KEY_RE = /^[a-z][A-Za-z0-9]{0,47}$/;
+
+/** One nutrient key, known or from a newer client (for example in `settings.diary.microsShown`). */
+export const NutrientName = z.string().regex(NUTRIENT_KEY_RE, 'Expected a nutrient key');
 
 /**
  * Nutrient amounts, each finite and ≥ 0. An absent key means unknown and `0` means a known zero; unknown keys
@@ -393,6 +418,28 @@ export function checkNutritionSnapshot(
 }
 
 export const NutritionSnapshot = NutritionSnapshotBase.superRefine(checkNutritionSnapshot);
+
+/** A snapshot with its own id: a recipe ingredient or a saved-meal item (§4.9). Keeps the snapshot check. */
+export const SnapshotItem = NutritionSnapshot.extend({ id: Uuid });
+export type SnapshotItem = z.infer<typeof SnapshotItem>;
+
+/** A GTIN-14 barcode: 14 digits (UPC-A, EAN-13 and EAN-8 are zero-padded by `core/nutrition` first). */
+export const GTIN14_RE = /^\d{14}$/;
+export const Gtin14 = z.string().regex(GTIN14_RE, 'Expected a 14-digit GTIN');
+export type Gtin14 = z.infer<typeof Gtin14>;
+
+/**
+ * A day's nutrition targets (§4.9): what a check-in decides and what manual mode stores. Every value is
+ * finite and ≥ 0; energy is in kcal and the rest in grams.
+ */
+export const DailyTargets = z.looseObject({
+  energyKcal: z.number().min(0),
+  proteinG: z.number().min(0),
+  fatG: z.number().min(0),
+  carbsG: z.number().min(0),
+  fiberG: z.number().min(0),
+});
+export type DailyTargets = z.infer<typeof DailyTargets>;
 
 // ----------------------------------------------------------------------------------------------------------
 // Training

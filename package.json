@@ -1,6 +1,6 @@
 {
   "name": "castiron",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Castiron: a free, private, offline-first strength-training and nutrition app.",
@@ -19,7 +19,9 @@
     "dev:web": "npm run dev -w @castiron/web",
     "dev:server": "npm run dev -w @castiron/server",
     "dev:worker": "npm run dev:worker -w @castiron/server",
+    "dev:secrets": "node apps/server/scripts/dev-secrets.ts",
     "build": "npm run build -w @castiron/web",
+    "check:bundle": "node scripts/check-bundle.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "e2e": "playwright test",
@@ -28,7 +30,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "audit": "npm audit --audit-level=high",
-    "ci": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run e2e && npm run audit"
+    "ci": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run check:bundle && npm run e2e && npm run audit"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

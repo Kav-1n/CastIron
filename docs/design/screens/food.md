@@ -240,10 +240,10 @@ Build multi-ingredient recipes with optional **Final cooked weight (g)** (FD-6) 
 - **States:**
   - **Empty:** `"No recipes yet. Build a recipe once and log it by servings or cooked grams."` + `"+ New recipe"`.
   - **Loading:** Skeleton rows in list; live totals recalculate synchronously without flicker.
-  - **Error:** Record size guard (`MAX_RECORD_BYTES` 40 KB / > 100 ingredients shows `"This recipe is too large; split it into two"` per ARCH §4.1); invalid servings/weight shows inline `FieldError`.
+  - **Error:** Record size guard (`MAX_RECORD_BYTES` 40 KB / > 50 ingredients (`RECIPE_INGREDIENTS_MAX`) shows `"This recipe is too large; split it into two"` per ARCH §4.1); invalid servings/weight shows inline `FieldError`.
   - **Offline / Syncing:** 100% offline; edit banner reminds `"Editing updates future logs only—past diary entries stay unchanged."`
   - **Read-only (`v > known`):** Top `"Update Castiron to edit this"` banner disables edits.
-  - **Long content:** Recipes with 30–100 ingredients scroll smoothly with sticky header and totals footer.
+  - **Long content:** Recipes with 30–50 ingredients scroll smoothly with sticky header and totals footer.
   - **Numbers-light mode (WB-2):** Per-serving and per-100 g cooked previews omit energy figures and display Protein, Carbs, Fat, and Fiber only.
 
 ---
@@ -255,12 +255,12 @@ Group recurring food combinations (e.g., `"Post-workout shake"`) for 1-tap loggi
 
 ### Layout & Interactions
 - **iPhone & Desktop:** Follows the exact same Library list + split-pane editor pattern as Recipes.
-- **Fields:** `Meal name`, `Default section hint` (optional), `Items` list (up to 50 items, `[+ Add food]`), live total nutrition preview, **`[Log meal now]`** (1-tap logs all items into today's diary with group link & Undo toast) and `[Save]`.
+- **Fields:** `Meal name`, `Default section hint` (optional), `Items` list (up to 30 items, `SAVED_MEAL_ITEMS_MAX`; `[+ Add food]`), live total nutrition preview, **`[Log meal now]`** (1-tap logs all items into today's diary with group link & Undo toast) and `[Save]`.
 - **Also reachable from:** Food Diary multi-select bar → `"Save as meal"`.
 - **States:**
   - **Empty:** `"Save a group of foods you often eat together for 1-tap logging."` + `"+ New saved meal"`.
   - **Loading:** List row skeletons while reading Dexie; logging button shows pending state if needed.
-  - **Error:** Rejects > 50 items or > 40 KB with inline banner (`"Saved meals hold up to 50 items"`).
+  - **Error:** Rejects > 30 items or > 40 KB with inline banner (`"Saved meals hold up to 30 items"`).
   - **Offline / Syncing:** 100% offline.
   - **Read-only (`v > known`):** `"Update Castiron to edit this"` banner disables edits while preserving `[Log meal now]` if readable.
   - **Long content:** Long item lists scroll smoothly with sticky `[Save]` and `[Log meal now]` footer.

@@ -205,3 +205,156 @@ Newest last. One entry per milestone: what changed, where, and verification.
   - new size guards: 40 exercises, 500-character slot notes, 2,000-character notes, 40,960 bytes per record;
   - Save as routine is disabled above 30 slots.
 - B3 fix 2 question answered: a missing or wrong `Content-Type` stays 400 `bad_request`, and no 415 code is added.
+
+## 2026-12-06 08:35 EST — B1c and C1 merged; B3 fix 2 done, re-review 2 running
+
+- B1c + C1 review (claude-opus-5-5 high, `0a659df`): PASS, 0 blocker, 0 major, 3 minor, 8 nit. 14 of 14 mutations
+  killed and a 200k-case brute force on the custom split matched. Merged as `4c4071e`; `npm run ci` green (277 unit,
+  27 E2E).
+- B1c fix round 1 (`ctx_675216b087c2`, gemini-4-carbon high):
+  - a period after a unit or portion word is protected only when a quantity directly precedes the word, so
+    "1 protein bar. 2 eggs" gives 2 items;
+  - new `customSplitMinimumKcal(input)` in `core/nutrition/macros.ts`: the smallest energy at which a custom split
+    fits, so B7a can warn while editing and B7c can explain an `invalid` check-in (the null contract of
+    `macroTargets` stays);
+  - B5a, B7a and B7c call `parseFoodLines` with `decimalSeparatorFor(locale)`;
+  - nits: delete the dead `fatWarning` if unused, deep-freeze `CUSTOM_MACRO_LIMITS`, compute the property's expected
+    basis independently, and scan trailing punctuation linearly.
+- B5a spec: FD-8 always passes the locale separator to `parseFoodLines`, and dictation splits count toward the
+  50-row limit. The S1 drafter got the B7a/B7c inputs (`customSplitMinimumKcal`, locale number entry).
+- B1 fix 3: everything except the targets-schema contract test is committed (`3b453fa`). The author was told C1 is
+  merged and to add the contract test plus review nit 10 (the `proteinGPerKg` comment refers to the protein basis,
+  not body weight).
+- B3 fix 2 done (`6931cf0`, 915 unit + 27 E2E). Re-review 2 runs on gemini-4-carbon high (`ctx_1aabccb4cf0b`)
+  because Codex is at 88 % of its session.
+
+## 2026-12-06 09:15 EST — B1, B1c fix 1 and B3 merged; U1 and S2 reviews FIX NEEDED; five fix rounds out
+
+- Merged with re-review PASS:
+  - B1 fix round 3 (`922bb8e`; re-review 1 gemini-4-carbon high `14e8195`: 0 blocker, 0 major, 0 minor, 1 nit) as
+    `dc0998e`;
+  - B1c fix round 1 (`855d26f`; re-review 1 claude-opus-5-5 `f3741d6`: 0 blocker, 0 major, 1 minor, 2 nit) as
+    `d8491e3`;
+  - B3 fix round 2 (`6931cf0`; re-review 2 gemini-4-carbon high `d051dac`: 0 blocker, 0 major, 2 minor, 2 nit) as
+    `20deef3`.
+- The B3 merge broke lint: `core/sync/protocol.ts` imported `zod` directly, which B1's new ESLint rule bans. Fixed in
+  `5eaac36` (import from `../schema/zod.ts`). Lesson: run lint after every merge, before committing it.
+- `npm run ci` green at `aa63a1b`.
+- Spec amendments (`aa63a1b`):
+  - B5a builds MacroSummary and FoodRow with ProvenancePill, and owns the production-build e2e of the Customize sheet
+    and the Undo toast;
+  - B6a builds ActiveWorkoutBar and exports `toScoredSets` and `worstCaseWorkoutBytes`; exerciseStats also reads
+    customExercises and catalogExercises;
+  - B4a: every foodCache write and every catalog swap bumps `meta.tableVersions` and posts `tables`; B4a owns the CSP
+    guard e2e; workers may import the npm packages they need;
+  - `_feature-common.md`: e2e tests use the shared `e2e/support/test.ts` fixture and run axe at every impact.
+- U1 review (claude-sonnet-5-5 high, `1fb60ac`): FIX NEEDED, 0 blocker, 2 major (focus lost after closing the
+  shortcuts overlay or the palette; a Shell.test.tsx hook-timeout flake), 7 minor, 7 nit. Decisions: Zod `jitless`
+  stays in `core/schema/zod.ts` and B4a owns its guard e2e; `SettingsSectionContribution` loses `order` (the host
+  orders by `SETTINGS_SECTION_IDS`); shortcut guards for text-entry roles and open modals; the shared e2e fixture.
+- S2 review (claude-opus-5-5, `4d8f643`): FIX NEEDED, 0 blocker, 13 major, 11 minor, 4 nit. Decisions:
+  - split B5b into B5b-1 (scan and Open Food Facts) and B5b-2 (food library), and B6b into B6b-1 (routines, programs,
+    schedule, onboarding program step) and B6b-2 (readiness, deloads, template update, share card);
+  - core strength levels only (Beginner 0–199 … Elite 500–600), no "Starter" level;
+  - custom foods gain `gPerMl` (B1 follow-up 1); the button is "Skip day"; `dayStatus.note` goes to the backlog.
+- Open Food Facts CORS checked on 2026-12-06: the product API answers `Access-Control-Allow-Origin: *` and
+  search.openfoodfacts.org echoes the request Origin, so B5b-1 builds no proxy (K4 now needs only the real-iPhone check).
+- B2 fix round 1 done (`83ed609`: CI green, two full `data:build` runs byte-identical); re-review 1 running on
+  claude-opus-5-5 high (`ctx_d55339e12805`).
+- Fix rounds sent: U1 fix 1 (`ctx_3c72eaf80d43`), S2 fix 1 (`ctx_f7547d326e0f`), B1 follow-up 1 `gPerMl`
+  (`ctx_7a788f12fd08`), B1c fix 2 custom-split check-in (`ctx_d3f99940de5e`), B3 fix 3 (`ctx_d66aaf13373f`).
+
+## 2026-12-06 10:16 EST — B3 fix 3, S2 specs and B1 follow-up 2 merged; B4a started; B5b-1 scan-code decision
+
+- Merged into `Kav1n/feat-fitness-nutrition-app`:
+  - B3 fix round 3 (`01a0b81`; re-review 3 gemini-4-carbon `8dcd6cd`: PASS with 0 issues) as `317e82d`. Full
+    `npm run ci` is green at `317e82d`. The B3 workers are released.
+  - S2 specs B5b-1, B5b-2, B6b-1, B6b-2 and B7b (fix round 2 `a865d30` applied re-review 1's R1-1…R1-11 verbatim; the
+    coordinator diff-checked it) as `0c2fdff`.
+  - B1 follow-up 2 (`d486e59`: explicit per-test timeouts for slow core tests and an ESLint warm-up hook; no global
+    timeout change, no retries) as `a421280`. Lint and typecheck are green.
+- B4a dispatched (claude-opus-5-5 high, `ctx_c7b848711b3d`, worktree `b4a-data-layer` from `317e82d`) in three phases:
+  phase 1 now, phase 2 (catalog, `foodCache`, SW data caching) after B2 merges, phase 3 (`main.tsx`, diagnostics
+  logger, `e2e/db-csp.spec.ts`) after U1 merges.
+- B5b-1 coordinator amendment (`2175496`), replacing the drafter's `isRestrictedCirculationGtin`:
+  - `scanCodeClass(gtin14, format)` builds on B2's `restrictedCirculationClass` (fix round 2) and returns
+    `variableMeasure` (UPC number system 2, EAN-13 20–29), `storeItem` (number system 4, and RCN-8 only when the
+    format is EAN-8, because a UPC-E expansion can start with seven zeros), `notProduct` (number system 5, GS1
+    980–999 receipts and coupons) or `null`;
+  - UPC-A number system 9 is not a coupon range (GS1 lists 090–099 under GS1 US), so it gets the normal lookup;
+  - store and non-product codes skip the remote tiers with 0 requests and show calm cards;
+  - `shouldCheckLabel` flags energy above 950 kcal/100 g or 1,425 kcal/100 ml (B2's ETL ceilings) instead of 902, so
+    FDA-rounded oils and shortenings are not flagged.
+- B2 re-review 1 (`3b09a9d`) decisions sent in fix round 2 (`ctx_7da0d918692c`): fixed ETL bounds per 100 g (energy
+  ≤ 950 kcal, each macro ≤ 105 g, P+C+F ≤ 115 g, sodium ≤ 40,000 mg, ×1.5 per 100 ml, no energy clamping), staging
+  under `tools/data/.cache/staging/`, a `data:check-dist` deploy guard, validation before dedupe.
+- Done and in re-review: B1c fix 2 (`3a08659`: typed `CheckInInvalid` reasons, custom split valid when the capped
+  energy reaches `customSplitMinimumKcal`, up to 4.5 kcal over the cap for rounding) with `ctx_c09020056883`; U1 fix 1
+  (`aae4ea9`: 1,549 unit + 87 E2E tests, initial JS 123.74 KB gzip) with `ctx_fdd5f390745b`.
+- Flake found: B1c's FD-8 "under 50 ms" wall-clock check failed once under heavy load (B1 follow-up 2 report). The
+  coordinator makes it load-tolerant (minimum of 5 timings) after the B1c merge, as was done for TR-6.
+
+## 2026-12-06 10:40 EST — FD-8 fixed; B1c and U1 re-reviews ask for small fixes; `/` cache rule; A1x additions
+
+- Integration commits:
+  - `5883ac7` (coordinator, tests only): FD-8 takes the fastest of 5 timed runs per input after one untimed parse,
+    checks every run is deterministic, keeps the 50 ms bound and has an explicit 30 s timeout. It uses `Date.now()`
+    because core's tsconfig (`lib: ["es2024"]`, `types: []`) has no `performance`.
+  - `50cbee1` (coordinator): `apps/web/public/_headers` gives `/` the shell's `Cache-Control: no-cache`, so the Worker's
+    asset layer and the Node entry agree (B3 re-review 3 follow-up). New shared routing case "the root /" with an
+    `assetLayer` flag (the asset layer answers it with the `_headers` set); `static.test.ts` checks `/` against
+    `cacheControlFor`. Server tests pass 73/73; without the `_headers` rule both new checks fail.
+  - `5fdbf01`: A1x spec gains B3 fix round 3 (static routing parity, push guard 401 before 409, K12), B2 fix round 2
+    (bounds, validate before dedupe, staging, `restrictedCirculationClass`, `data:check-dist`) and the `/` rule.
+- B1c re-review 2 (`6a62fc8`, claude-opus): FIX NEEDED with 2 minor test gaps and every code check passing. Fix round 3
+  (`ctx_0b2decc05c2f`, gemini-4-carbon high, tests and docs only): the review's fractional-cap vector (91 kg, cap
+  2,126.25 → targets 2,122 kcal, P 319, F 94, C 0) and 40 golden vectors generated from `aa63a1b` in place of the
+  property that compared new code with new code.
+- U1 re-review 1 (`3ce7f88`, claude-sonnet): FIX NEEDED, 0 blocker, 0 major, 2 minor, 3 nit. Fix round 2
+  (`ctx_41e1b2b1bf87`, follow-up of the author): `main` keeps focus after a navigating palette command, `test.slow()`
+  on the axe tests with three e2e runs in a row, the DST test pins its time zone with a precondition, a comment and a
+  README rule for `MORE_STATIC_PATHS` (no logic change), and the `best-practice` axe tag if it is clean.
+- S1 spec review (`ctx_dd6bcc0e6ceb`) stopped on a network error before reporting; a continue handoff was sent.
+- Local subagents write the review specs for B5b-1, B5b-2, B6b-1, B6b-2, B7b and B4b, and the Q1–Q4 and L1 task specs.
+
+## 2026-12-06 12:30 EST — U1 and B1c fixes merged; B2 re-review 2 passes; three user additions (plan maker, Ask your AI, dark + lavender); D2 dispatched
+
+- Integration merges (CI exit 0 before each merge commit):
+  - `4e69a39`: B1c fix rounds 2–3 (custom-split cap tolerance, typed `CheckInInvalid` reasons, the fractional-cap
+    vector and 40 pre-fix golden vectors; `fb73f35` updated the docs).
+  - `3667dcc`: U1 app shell. Fix 2 `e48651d` (focus moves to `main` after a navigating palette command, slow axe tests,
+    pinned TZ with a precondition); re-review 2 `c764d07` PASS with 2 test-only nits, which the coordinator applied in
+    `c760e94` (focus still on `main` after a short wait; axe `best-practice` with two rules disabled only for the
+    overlay scans).
+- Spec commits: `52f7a93` review specs for B4b, B5b-1, B5b-2, B6b-1, B6b-2 and B7b plus the review-spec pass fixes;
+  `5123cb8` the Q1–Q4 and L1 drafts (coordinator review pending; the writer listed 29 gaps, triage pending, routed in
+  TASKS); `1af1c08` D2 and its review spec.
+- B4a phase 1 done (`dc2988a`; S1-review addendum `cf0aacd`: import rejects oversized records, ids found in two tables
+  and ids that exist in another local table; `usePhotos`). Phase 3 runs as `ctx_b78ac4e3844b` since U1 merged; phase 2
+  waits for B2. Decision sent to B4a: "Sign out and remove data" deletes the database and every registered
+  `castiron.*` device key, driven by the registry, because D2 removes `castiron.theme`.
+- B2 fix 2 (`ede20e1`): 1,507 unit + 27 E2E; two full builds from the cache were byte-identical (13,390 generic foods,
+  433,627 UPC items). Re-review 2 (`bcc187f`, claude-opus) PASS with 2 minor (`data:ensure` overwrote an interrupted
+  full-data swap with fixtures; `data:manifest` could label fixtures as full so `data:check-dist` passed a fixture dist)
+  and 4 nits. Fix 3 runs as `ctx_6f85bc791efb` with regression tests for both minors.
+- S1 review (`b05ae42`, gemini-carbon) triaged by the coordinator: B7a splits into B7a1 (onboarding, targets,
+  wellbeing) and B7a2 (body, trend, photos); the fix brief goes to the author next.
+- User decisions:
+  - 11:34, plan maker: up to 5 gym profiles (presets for full gym, home, dumbbells and bodyweight, plus an equipment
+    checklist); templates substitute the closest exercise the gym supports; swaps only offer exercises the gym
+    supports; one-tap "Adapt for <gym>"; 5/3/1 and GZCLP only with barbell, rack and bench. New tasks B1d (core) and
+    B2b (catalog `needs`); PRD PG-8.
+  - 11:42, estimate and hosting: about 30–40 h of agent work, ready to deploy around Tue Dec 8; PWA on a free
+    Cloudflare Worker + D1, Node + SQLite self-host fallback; deploying needs the user's login and explicit OK.
+  - 12:03, AI photo logging, option 1 only ("Ask your AI"): the user shares the photo with their own ChatGPT, Claude or
+    Gemini, pastes the reply back, and reviews editable "AI estimate" lines; calories and macros come from Castiron's
+    database; no server, keys or OAuth. Declined: an AI-account connector and "Sign in with ChatGPT". New task B5c,
+    ADR-0008 and PRD FD-11; a local writer is drafting them.
+  - 12:05, look: the app is dark-only with a lavender accent. The light theme, the theme setting, `castiron.theme`
+    and `theme-init.js` go; increased contrast and forced colours stay. D2 (`ctx_addb16c25d8e`, gemini-4-neon high,
+    reviewer claude-sonnet) changes the tokens, icons, head and tests; local writers sweep the specs, ARCHITECTURE,
+    PRD and design docs on the integration branch.
+- D2 scope answers (12:30): unify the brand mark on D1's open-C plate (`docs/design/assets/mark.svg`, as in
+  `BrandMark.tsx`); `apps/web/icons/mark.svg` is a copy and the existing `npm run icons -w @castiron/web` generator
+  renders the PNGs; `Shell.tsx` pads the top safe area exactly once (banner slots and NotFound lacked it);
+  `MoreHub.tsx` drops "theme" from the Settings subtitle. D2.md and its review spec were amended to match.

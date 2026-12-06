@@ -4,13 +4,13 @@ Coordinator policy for choosing an agent/model per task. Update the quota snapsh
 (`orca account list --json` → `result.rateLimits`; `agy usage`). Orca launches workers with
 `orca orchestration worker-start --agent <agent> --model <id> [--effort <level>]`.
 
-## Available (snapshot 2026-12-06 07:50 EST)
+## Available (snapshot 2026-12-06 10:20 EST)
 | Agent (Orca id) | Account / plan | Models | Quota state |
 |---|---|---|---|
-| `antigravity` | ravi104@purdue.edu (GCP, **active**) | Gemini 4 Carbon (low/medium/high), Gemini 4 Neon (low/medium/high/xhigh), Gemini 4 Hydrogen (low/medium/high), Gemini 4 Argon (low/medium/high), Gemini 3.8/3.7/3.6 Flash, Gemini 3.1 Pro, Claude Opus 5.5 (low/medium/high/max), Claude Sonnet 5.5 (low/medium/high/max) | no limit hit yet; carries every Antigravity worker (6–8 at a time) |
+| `antigravity` | ravi104@purdue.edu (GCP, **active**) | Gemini 4 Carbon (low/medium/high), Gemini 4 Neon (low/medium/high/xhigh), Gemini 4 Hydrogen (low/medium/high), Gemini 4 Argon (low/medium/high), Gemini 3.8/3.7/3.6 Flash, Gemini 3.1 Pro, Claude Opus 5.5 (low/medium/high/max), Claude Sonnet 5.5 (low/medium/high/max) | every model bucket at 0 % used (10:20); carries every Antigravity worker (6–8 at a time) |
 | `antigravity` | kav1nraavii@gmail.com (consumer, inactive) | same | Gemini five-hour 100%, weekly 29% — fallback only |
-| `codex` | ChatGPT Plus | default `gpt-6.2-sol` (config effort low) | session 88% (resets 10:15), weekly 64% (resets Fri 21:41). About 15% of weekly per full session: keep it for security reviews (Q2). Session nearly spent, so the B3 re-review 2 goes to gemini-4-carbon-high |
-| `claude` | Claude Pro | Claude Code models | session 18% (resets 08:00), weekly 30% (resets Sat 15:00). Barely used: `--agent claude` is a good fallback author or reviewer |
+| `codex` | ChatGPT Plus | default `gpt-6.2-sol` (config effort low) | session 0% (new window, resets 15:20), weekly 64% (resets Fri 21:41). About 15% of weekly per full session: keep it for the B4b review and the security review (Q2) |
+| `claude` | Claude Pro | Claude Code models | session 0%, weekly 31% (resets Sat 15:00; Orca's reading is stale until Claude Code runs again). Barely used: `--agent claude` is a good fallback author or reviewer |
 | `copilot` | GitHub Free | — | chat 57% of monthly used — last resort |
 
 Antigravity model ids (pass verbatim to `--model`): `gemini-4-carbon-{low,medium,high}`,

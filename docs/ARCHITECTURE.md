@@ -82,7 +82,7 @@ Principles:
 
 ```
 apps/web/                    PWA (Vite 8, React 19)
-  public/                    _headers, icons, theme-init.js, data/ (generated, gitignored)
+  public/                    _headers, icons, data/ (generated, gitignored)
   src/app/                   shell, router assembly, providers, contributions registry, pwa.ts, error boundary
   src/ui/                    design system: tokens.css, React Aria primitives, layout, charts (uPlot wrapper)
   src/db/                    Dexie schema and versions, write path, repositories, read helpers, export/import
@@ -170,7 +170,7 @@ sequenceDiagram
   participant M as main.tsx
   participant D as Dexie
   participant S as Sync engine
-  H->>H: theme-init.js sets data-theme before first paint
+  H->>H: meta color-scheme dark makes the first paint dark
   H->>M: load module bundle
   M->>M: register SW in prompt mode (workbox-window)
   M->>D: openDb() runs upgrades if needed
@@ -183,8 +183,8 @@ sequenceDiagram
   M->>M: idle - housekeeping if due, restore rest timer and wake lock
 ```
 
-- `public/theme-init.js` is a classic, render-blocking script of under 1 KB. It reads `localStorage['castiron.theme']`
-  inside try/catch and sets `data-theme` on `<html>`. It is a separate file because CSP forbids inline scripts.
+- **Theme:** dark only (user decision, 2026-12-06), with no theme setting, stored key or script. `index.html` has
+  `<meta name="color-scheme" content="dark">` and `:root` sets `color-scheme: dark`, so the first paint is dark.
 - **`blocked` upgrade:** show "Close other Castiron windows to finish updating." A tab that receives `versionchange`
   closes its connection and shows a reload banner. It never reloads by itself during an active workout.
 - **First route:** `/welcome` if `settings.onboardingCompletedAt` is null and no synced table has records. Otherwise
@@ -263,7 +263,7 @@ Unknown paths render the accessible not-found page from B0.
 - **Navigational state is the URL:** the selected day, tabs and filters, as Zod-validated search params.
 - **Ephemeral UI state** uses React state and context.
 - **Settings and targets** come from `useSettings()` / `useTargets()`, with defaults applied at read time.
-- **Theme** (`system | light | dark`) is per device in `localStorage`, not synced.
+- **Theme** is dark only: no setting, no `localStorage` key. Increased contrast and forced colours adapt it (§16).
 - **Cross-tab signals** go over `BroadcastChannel('castiron-sync')` (dirty, status) and `BroadcastChannel('castiron-data')`
   (tables changed). `liveQuery` is expected to refresh across tabs by itself (§19 #6).
 
@@ -566,7 +566,7 @@ show an Undo toast that calls `restore`.
 | Sign in again as the same user with the same `dekGen` | Keep everything and resume from the cursor |
 | Different user, or `dekGen` changed (account reset elsewhere) | Ask: merge this device's data into the account (clear `recordSeq` and the cursor, then the Merge flow) or discard it |
 | Sign out, keep data | Clear `keys` and call the crypto worker's `forget()`. Keep `identity` (with `signedIn: false`), the cursor, `recordSeq` and the outbox, and keep enqueueing writes, so the next sign-in pushes them |
-| Sign out, remove data | Delete the whole database (including photos, `foodCache`, `derived`, `diagnostics` and `keys`) and the theme key. The next start creates a new `nodeId` |
+| Sign out, remove data | Delete the whole database (including photos, `foodCache`, `derived`, `diagnostics` and `keys`) and every registered `castiron.*` device key (`lib/storage.ts`). The next start creates a new `nodeId` |
 
 ### 5.4 Housekeeping
 Daily, at idle, in one tab (Web Lock `castiron-housekeeping`):
@@ -1151,7 +1151,7 @@ Rules for every task:
 | Sync engine | B4b | A seeded simulation: 3 devices against an in-memory server with random edits, deletes, restores, offline periods, ±3-day clock skew, duplicated and dropped responses, and pagehide resends; asserts the §7.7 invariants once quiet. Plus crypto worker vectors (HKDF, wrap/unwrap, AAD mismatch) |
 | UI | U1, B5–B8 | Testing Library with `fake-indexeddb`; axe on each screen; keyboard paths |
 | E2E | Q1; each feature task adds its journeys | Playwright on `desktop-chromium`, `iphone-webkit` and `desktop-webkit`: the PRD journeys, offline use (context offline after load), two-context sync against the local Node server, axe on every main screen, and a global hook that fails a test on any console error or `securitypolicyviolation` |
-| Visual | Q3 | Screenshots of every main screen at 390×844 and 1440×900, light and dark |
+| Visual | Q3 | Screenshots of every main screen at 390×844 and 1440×900, dark theme only |
 
 ## 15. Development, build and deploy
 

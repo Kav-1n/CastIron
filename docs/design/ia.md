@@ -35,7 +35,7 @@ Grouped in calm, scannable lists with concise status subtitles:
    - **Account & Sync** (`/account`) — subtitle: current `SyncBadge` text (e.g., `"Local only"` or `"Synced 2m ago"`)
    - **Export & Import** (`/data`) — subtitle: `"JSON, CSV & photos"`
 3. **App**
-   - **Settings** (`/settings`) — units, diary, training, equipment, theme, wellbeing
+   - **Settings** (`/settings`) — units, diary, training, equipment, wellbeing
    - **About & Licences** (`/about`) — app version & data attributions
    - **Diagnostics** (`/diagnostics`) — storage, sync queue, logs
 
@@ -185,7 +185,7 @@ On a 390×844 iPhone screen, vertical space is precious. Never stack 3–4 indep
   - **Single-character shortcuts and `g`-chords never fire while focus is inside ANY `<input>` element** (every type — `text`, `search`, `number`, `checkbox`, `radio`, `range`, `date`, `color`, `file`, including `SetCompleteSwitch`), a `<textarea>`, a `<select>`, or a `[contenteditable]` element.
   - **`Escape`, `Cmd/Ctrl + K`, and `Cmd/Ctrl + Enter`** keep working inside inputs (`Cmd/Ctrl + Enter` completes the focused set directly from a weight or reps field).
   - **`Cmd/Ctrl + Z` uses the narrower text-entry control definition:** a **text-entry control** is a `<textarea>`, a `[contenteditable]` element, or an `<input>` that takes typed text (`text`, `search`, `email`, `url`, `tel`, `password`, `number`, or any `<input>` with `inputMode="decimal"` or `inputMode="numeric"`). `Cmd/Ctrl + Z` is **never intercepted inside a text-entry control**, so the field's native text undo runs; anywhere else — including non-text inputs such as `SetCompleteSwitch` (`<input type="checkbox" switch>`) — `Cmd/Ctrl + Z` runs the visible Undo toast.
-- **Device-local preference keys referenced by the shell:** `castiron.theme`, `castiron.today.cards`, `castiron.shortcuts.enabled`, `castiron.toast.persist`, and `castiron.lowIntake.snoozedUntil` (all via `apps/web/src/lib/storage.ts`, never synced; full table in [`components.md`](./components.md) §5.2).
+- **Device-local preference keys referenced by the shell:** `castiron.today.cards`, `castiron.shortcuts.enabled`, `castiron.toast.persist`, and `castiron.lowIntake.snoozedUntil` (all via `apps/web/src/lib/storage.ts`, never synced; full table in [`components.md`](./components.md) §5.2).
 
 ### Command map (canonical for U1, B5a, B6a)
 

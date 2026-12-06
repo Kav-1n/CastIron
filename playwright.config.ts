@@ -53,6 +53,11 @@ export default defineConfig({
       PORT: String(PORT),
       // Throwaway database so E2E never touches a developer's data.
       DB_PATH: ':memory:',
+      // Test-only server config (ARCHITECTURE §9.8); fixed, public values that protect nothing.
+      PEPPER: 'ZTJlLXRlc3QtcGVwcGVyLW5vdC1hLXJlYWwta2V5ISE',
+      WRAP_KEY: 'ZTJlLXRlc3Qtd3JhcC1rZXktbm90LWEtcmVhbC1rZXk',
+      ORIGIN: baseURL,
+      ENVIRONMENT: 'development',
     },
   },
 });

@@ -80,16 +80,20 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
   - Every query and pure helper you write.
   - Every screen in its key states: empty, loaded, long content, numbers-light, error, and offline where relevant.
 - **E2E (Playwright, Chromium and both WebKit projects).**
+  - Import `test` and `expect` from `e2e/support/test.ts` (U1), never from `@playwright/test` directly. Its fixture
+    fails any test during which the page reports a Content Security Policy violation.
   - At least one test per **Must** story in your scope, in `e2e/<area>-*.spec.ts`.
   - Each test title starts with its story id, for example `NU-2 edit amount and undo a delete`.
   - Seed data through the app's own UI or the `db/testing` helpers.
   - Run at 390×844, and also at 1440×900 wherever the layout differs.
   - Where D1 sets a speed target for your area (taps to log a set, a recent food, a quick add, today's workout),
     write a test that performs it with exactly that many taps.
-- **axe:** no serious or critical violations on each of your primary screens, in light and dark.
+- **axe:** `expectNoAxeViolations(page)` from `e2e/support/test.ts` (WCAG 2.2 A and AA tags, violations of every
+  impact) passes on each of your primary screens and with each dialog or sheet you add open. Disable
+  a rule only for a confirmed false positive, with a code comment giving the reason.
 - **Coverage:** add `'apps/web/src/features/<area>/**': { lines: 80 }` to the thresholds in the root
   `vitest.config.ts`, if your area has no line yet. Touch only that line.
-- **Screenshots for the reviewer:** save PNGs of each primary screen at 390×844 and 1440×900, light and dark, to
+- **Screenshots for the reviewer:** save PNGs of each primary screen at 390×844 and 1440×900 to
   `.shots/<ID>/` in your worktree (gitignored). List them in your note.
 - `npm run ci` is green at your final commit.
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { z } from 'zod';
+import { z } from './zod.ts';
 import {
   ANCHORS,
   DISTANCE_UNITS,

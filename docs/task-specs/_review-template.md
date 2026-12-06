@@ -37,7 +37,7 @@ purpose. Today is 2026-12-06.
    - test quality: tests that cannot fail, property tests with weak generators, missing negative cases, coverage
      gaps on risky branches;
    - API/version misuse: verify library calls against the installed package (`node_modules/...`) or official docs;
-   - for UI: WCAG 2.2 AA, keyboard/screen-reader use, 44 px targets, 390 px to 1440 px, light/dark, reduced motion;
+   - for UI: WCAG 2.2 AA, keyboard/screen-reader use, 44 px targets, 390 px to 1440 px, dark theme, reduced motion;
    - for data: licences and attribution recorded, no file over 1 MB committed, no raw datasets committed.
 4. {FOCUS}
 5. Where you claim a bug, prove it: a failing input, a quoted line, or a short script you ran (put scratch scripts

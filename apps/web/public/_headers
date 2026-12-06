@@ -14,7 +14,11 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# The shell, service worker and manifest must always revalidate.
+# The shell, service worker and manifest must always revalidate. `/` is the shell too: without its own rule the
+# asset layer answers it with its default `public, max-age=0, must-revalidate` (B3 notes, fix round 3).
+/
+  Cache-Control: no-cache
+
 /index.html
   Cache-Control: no-cache
 
@@ -22,4 +26,14 @@
   Cache-Control: no-cache
 
 /manifest.webmanifest
+  Cache-Control: no-cache
+
+# Reference data (B3 addendum A1): content-hashed bundles and UPC shards never change. The manifest names
+# the current files, so it revalidates; its rule comes after /data/* and detaches the inherited value
+# (otherwise Cloudflare joins both Cache-Control values with a comma).
+/data/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/data/manifest.json
+  ! Cache-Control
   Cache-Control: no-cache

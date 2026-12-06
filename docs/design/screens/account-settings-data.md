@@ -18,10 +18,9 @@ Organises all device and synced preferences (PL-8, PL-3) cleanly without overwhe
 1. **`general` — Units & Display:**
    - Synced preferences: Mass (`kg | lb`), Length (`cm | in`), Volume (`ml | fl oz`), Energy (`kcal | kJ`), Week starts on (`Sunday | Monday`).
    - Device-local preferences (stored in `localStorage` via `apps/web/src/lib/storage.ts`, never synced):
-     - **Theme** (`System | Light | Dark`, key `castiron.theme`, ARCH §3.5).
      - **Keyboard shortcuts** switch (`localStorage['castiron.shortcuts.enabled']`, default **on**, WCAG 2.1.4): turns off all single-character shortcuts and `g`-chords while keeping modifier shortcuts (`Cmd/Ctrl+K`, `Cmd/Ctrl+Enter`, `Cmd/Ctrl+Z`) and `Escape` active. Mirrors the switch at the top of `KeyboardShortcutsDialog` (`?`).
      - **Keep undo messages until I dismiss them** switch (`localStorage['castiron.toast.persist']`, default **off**, WCAG 2.2.1): disables the 8-second auto-dismiss timer on undo toasts so touch and screen-reader users can act at their own pace.
-   - *(All five device-local `localStorage` keys — `castiron.theme`, `castiron.today.cards`, `castiron.shortcuts.enabled`, `castiron.toast.persist`, and `castiron.lowIntake.snoozedUntil` — are managed through `apps/web/src/lib/storage.ts` and never synced; see [`components.md`](../components.md) §5.2.)*
+   - *(All four device-local `localStorage` keys — `castiron.today.cards`, `castiron.shortcuts.enabled`, `castiron.toast.persist`, and `castiron.lowIntake.snoozedUntil` — are managed through `apps/web/src/lib/storage.ts` and never synced; see [`components.md`](../components.md) §5.2.)*
 2. **`diary` — Food Diary:** Default view (`Meal sections | Chronological timeline`), Display mode (`Remaining | Consumed`), Configure meal sections (add/rename/reorder/set start time, default 4 slots), Water presets (`250 ml`, `500 ml`, editable), Micronutrients shown.
 3. **`training` — Training & Rest:** Effort tracking (`RIR | RPE | Off`), Auto-start rest timer toggle, Rest defaults (`Heavy compound 3:00`, `Compound 2:00`, `Isolation 1:30`, `High-rep 1:00`), Screen Wake Lock toggle (on by default, notes `"Keeps screen awake during active workouts"`), Haptics toggle, Sound toggle, **Readiness check-in at workout start** (`settings.training.readinessPrompt`, boolean, default `false`, TR-10).
 4. **`equipment` — Gym Equipment (Plate Math):** Bars list (default 20 kg / 45 lb, add/edit custom bars), Plates inventory (`weight` + `pairs` count, used by bounded-knapsack plate calculator TR-6), Collar weight, Dumbbell increments.
@@ -115,7 +114,7 @@ Every flow renders inside a focused single-column card (`max-w-[520px]` on deskt
 ### 3.9 `/account/signout` — Sign Out (AC-4, ARCH §5.3)
 - Radio choice:
   1. **`Keep my data on this device`** (recommended on personal iPhone/laptop: clears encryption key, keeps local logs and pending outbox for next sign-in).
-  2. **`Remove all data from this device`** (recommended on shared computers: deletes IndexedDB including local photos, cache, keys, and theme preference).
+  2. **`Remove all data from this device`** (recommended on shared computers: deletes the whole IndexedDB database, including local photos, cache and keys, and every registered `castiron.*` device key).
 - CTA: **`Sign out`**.
 
 ### Common Account States

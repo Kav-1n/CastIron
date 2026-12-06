@@ -38,8 +38,8 @@ You are a build worker on **Castiron**, a free, private, offline-first strength-
 - Tests for everything you build (unit/property/component as appropriate). Pure logic → Vitest; UI → Testing
   Library + Playwright where the spec says.
 - `npm run ci` (once B0 has created it) is **green** at your final commit. Paste the tail of its output in your note.
-- UI: WCAG 2.2 AA, keyboard and screen-reader usable, 44×44 px touch targets, works 390×844 through 1440+, light and
-  dark, `prefers-reduced-motion` respected, no placeholder/lorem text, no third-party requests (CSP in ADR-0005).
+- UI: WCAG 2.2 AA, keyboard and screen-reader usable, 44×44 px touch targets, works 390×844 through 1440+, dark theme
+  only, `prefers-reduced-motion` respected, no placeholder/lorem text, no third-party requests (CSP in ADR-0005).
 - Verify library APIs against the installed package or official docs; never guess an API.
 
 ## Hand-off
