@@ -29,7 +29,12 @@ function convert(amount: Measure<MassUnit>, unit: MassUnit) {
   return amount.unit === unit ? amount.value : unit === 'kg' ? toKg(amount) : kgToLb(amount.value);
 }
 
-/** Closest load with balanced sides. Ties go lighter, then use fewer plates for the same load. */
+/**
+ * Closest balanced load for standard single-unit inventories when the search runs to completion.
+ * Mixed kg/lb inventories are estimated on a 0.05 target-unit grid. The review's enumeration
+ * found up to about 0.14 kg of extra error for mixed inventory. Ties favor the lighter load,
+ * then fewer plates at the same load.
+ */
 export function plateLoad(
   target: Measure<MassUnit>,
   bar: Measure<MassUnit>,

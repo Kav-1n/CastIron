@@ -407,3 +407,153 @@ These are signature changes that later tasks must follow. Typecheck passes; no a
 
 - Timing comes from this machine only (Node 26, Windows). The CI limit of 250 ms leaves enough headroom.
 - I did not re-derive the TG-6 weekly-conservation property by hand. I only confirmed that it runs and passes in CI.
+
+## Re-review (fix round 2)
+
+Reviewed 2026-12-06 by an independent reviewer (Claude). Under review: `git diff 3c90238..a964717`, which is commits `f5d41c3` (part A) and `a964717` (part B). That is 15 files, +749/−117, all inside `packages/core` and `docs/notes/B1b.md`. I judged every item against the coordinator's fix round 2 instructions and did not reopen any settled decision.
+
+**VERDICT: PASS**
+
+All 14 items are resolved. I found 11 new issues: 0 blockers, 0 majors, 5 minor and 6 nits. Most of them are dictation and locale edge cases in the new text parsers. None of them blocks B5a or B7c. Each one can go to a follow-up task or be handled at the call site.
+
+### `npm run ci` result
+
+`. .\scripts\env.ps1; npm run ci` **exited 0** on the first run, with no port collision. It runs format, lint, typecheck, test:coverage, build, e2e and audit.
+- **Vitest:** 18 files, **269 tests** passed. The core text tests are quick-add 3, food-lines 5 and decimal 3. The other core suites are targets 23, training 19 and schema/common 146.
+- **Coverage:** all files 97.85 % statements, 92.78 % branches, 99.64 % functions, 99.6 % lines. `core/src/text` is at 100 % statements, 94.5 % branches and 100 % lines. The gate `packages/core/src/** lines ≥ 90` is met.
+- **Playwright:** 27/27 passed.
+- **Audit:** the same 4 moderate advisories as before, all through workbox-build → glob → minimatch. None are new.
+- **Lint:** clean. Format and typecheck also pass.
+
+**Independent scripts.** They are not committed and live in the reviewer's scratch folder. Node 26.14 runs them directly against the `.ts` sources.
+- `decimal.mts`: 75 hand-picked inputs, each parsed under both separators and with `allowNegative`. A locale sweep follows the inputs.
+- `text.mts`: quick-add boundaries, about 130 FD-8 inputs, the limits, the adversarial timing set and a determinism check.
+- `perf.mts`: 3,000 random strings of 2,000 characters each, built from quantity, conjunction and fraction tokens.
+- `checkin.mts`: B1–B4, B6 and B8, a brute-force check of the first-check-in rule, and the science.md vectors.
+
+### Items
+
+| Item | Status | Evidence |
+|---|---|---|
+| A1 quickAddEntry | **Resolved** | `parseQuickAdd` and its tests are gone. The only remaining reference is in docs (nit 11).<br>Macros:<br>• 30/40/15 g → 415 kcal, `derived: true`.<br>• Protein only, 30 g → 120 kcal, totals `{energyKcal, proteinG}` only. Absent macros are never stored as 0.<br>Energy entered in kJ:<br>• 1,000 kJ → totals 239.0057 kcal (= 1000 / 4.184), `energy {1000, 'kj', derived: false}`.<br>Errors:<br>• All null → `noValue`.<br>• NaN, ±Infinity, −1, −0.0001 in energy or any macro → `invalidAmount`.<br>• Macros that overflow (1e308) → `invalidAmount`.<br>• Label of 200 characters passes, including with outer whitespace. A 400-unit NFD label passes because it NFC-normalises to 200. 201 characters → `labelTooLong`.<br>Warnings:<br>• 100 kcal with exactly 125 kcal of macros → none. With 125.01 kcal → `macrosExceedEnergy`. A scan of 1–5,000 kcal at exactly +25 % gave 0 false positives.<br>• Explicit 0 kcal with macros → `[zeroEnergyWithMacros, macrosExceedEnergy]`, as the note documents.<br>• Macros below the energy → no warning. |
+| A2 parseDecimal | **Resolved** | Every A2 rule holds, as do all inputs the brief listed:<br>• `12,5` → 12.5 under both separators.<br>• `1 200` with U+0020, U+00A0, U+202F or U+2009 → 1200.<br>• `0,250` → 0.25.<br>• `1.200` → 1.2 with `.` and 1200 with `,`.<br>• `1,234.5` and `1.234,5` → 1234.5 in both locales.<br>• `1234,567` → 1234.567 and `12,3456` → 12.3456.<br>• `,5` → 0.5. `5.`, `5,` and a lone separator → `invalid`.<br>• Leading and trailing spaces, including NBSP and U+202F, are trimmed.<br>• `+5` → `invalid`.<br>• `-5` and U+2212 → `invalid` without `allowNegative` and −5 with it. `--5` and `- 5` → `invalid`.<br>Rejected as `invalid`: `1,20,000`, `1.2.3`, `1,2,3`, `1e3`, `Infinity`, `NaN`, `0x10`, Arabic-Indic and full-width digits, `1_000`, `1,,5`, `1 ,5`, `0 120` and 400 digits.<br>Empty and whitespace-only input → `empty`.<br>Silent misreads: precision loss beyond 2^53 (nit 6), `-0` (nit 7) and mixed grouping characters (nit 8). |
+| A3 decimalSeparatorFor | **Resolved** | Results: en-US `.`, de-DE `,`, fr-FR `,`, es-ES `,`, pt-BR `,`, de-CH `.`, ar-EG `.`, undefined `.`.<br>It throws `RangeError` on malformed tags such as `en_US` or `''` (minor 4). |
+| A4 parseFoodLines | **Resolved** | Every A4 test case gives the specified output.<br>Brief cases:<br>• No split: `salt and pepper`, `bread & butter`, `peanut butter and jelly sandwich`.<br>• Split: `rice and 2 eggs`, `fish and chips and 2 beers`.<br>• No unit: `2 lemons`, `2 gala apples`.<br>• `1 lb ground beef` → 16 oz. `1 l milk` → 1000 ml. `8 fl oz orange juice` → 8 floz. `12 oz.` → `missingFood`.<br>• `a banana`, `an apple` → count 1.<br>• `half a cup of rice` → portion cup 0.5. `quarter cup oats` → cup 0.25.<br>Commas and limits:<br>• `1,5 kg potatoes, 2 eggs` → 2 rows (1500 g and count 2). `2 eggs,3 bananas` and `200g chicken,150g rice` split correctly.<br>• 50 items pass, separated by commas or by `and` + quantity. 51 → `tooManyItems`.<br>• NOTE_MAX passes (also with outer spaces). NOTE_MAX+1 → `tooLong`.<br>• 80 empty items → `[]`.<br>Timing: the worst time on 2,000-character adversarial inputs is **3.97 ms**, the first fuzz run with JIT cold. Crafted cases take 0.33 ms or less, and the 3,000-string fuzz averages 0.049 ms. There is no catastrophic backtracking.<br>Output is deterministic.<br>Dictation gaps: minor 1–3 and nit 10. |
+| A5 tests | **Resolved** | All reviewer vectors are present.<br>The fast-check round trip uses integer cents 0..99,999,999, which is the 0.01 grid on [0, 1e6), for en-US, de-DE and fr-FR. It really runs: Node has full ICU, and fr-FR formats with U+202F.<br>My own sweep of 2.7 M values per locale gave 0 failures in all three locales. |
+| A6 imports and exports | **Resolved** | Imports:<br>• `quick-add.ts` imports `schema/common.ts` and `units/units.ts`.<br>• `food-lines.ts` imports `schema/common.ts` and `./decimal.ts`.<br>• `decimal.ts` imports nothing.<br>Exports:<br>• `text/index.ts` exports all three modules.<br>• `KCAL_PER_GRAM` and `LABEL_ENERGY_TOLERANCE` now live in `units/units.ts`. `nutrition/macros.ts` and `nutrition/validate.ts` re-export the same bindings, so old import paths still work and the package `./nutrition` subpath is unchanged. Typecheck passes.<br>The ESLint boundary rule is not present yet. B1 owns it. Module doc comments are thin (nit 11). |
+| B1 clamp only in adaptive | **Resolved** | My Mifflin by hand: 1370.25 × 1.55 = 2123.89.<br>Previous adaptive TDEE 1,700:<br>• Static, with `goalChange` true or false → 2123.9, `source: formula`, goal energy 2124, targets 2127.<br>• Manual → 2123.9, `source: formula`.<br>• Adaptive → still clamped to 1800.<br>• Adaptive suspended (pregnancyT2) → 2463.9 formula, unclamped. |
+| B2 life-stage minimum | **Resolved** | pregnancyT2, manual 1,700 kcal with ack: `proposeCheckIn` and `validateManualTargets` both return `{status: 'lifeStage', minimumKcal: 2463.8875}`, which equals 2123.89 + 340.<br>A manual target of 2,464 kcal → `ok`. |
+| B3 keepCurrent without previousTdee | **Resolved** | Without `previousTdee`, keepCurrent stores the proposal's TDEE object (2724.7 adaptive).<br>`continuousDeficitStart` over [the earlier record, the kept record] → `2026-01-01`. The deficit start is preserved. |
+| B4 passthrough | **Resolved** | Non-ok proposals come back unchanged. For both decisions, `tracking`, `adultTargetsOnly`, `invalid` and `hold` are returned as the same object (`===`).<br>`unsafe` appears only for a refused keepCurrent:<br>• Previous targets of 1,000 kcal → `[belowMinimum]`.<br>• Static mode → `[adaptiveOnly]`.<br>`ackRequired` is removed from both the reason type and the code. A keepCurrent with no previous targets still returns `null`, as before. |
+| B5 plate doc | **Resolved** | The doc comment now states that mixed inventories are estimated on the 0.05 grid (about 0.14 kg worst case) and that single-unit results are exact.<br>The optional closest-sum change was not made. It was optional.<br>The TR-6 tests and the 250 ms bound still pass. |
+| B6 first check-in rule | **Resolved** | Weekday Monday:<br>• Start Mon 2026-01-05 → first due 01-12. Start Tue 2026-01-06 → first due Mon 01-19.<br>• After a skipped Monday, the check-in stays due on 01-13, 01-18 and onwards.<br>A brute-force check of 21 start days × 7 weekdays × 43 days against the rule "first chosen weekday ≥ start + 7, then due until decided" found **0 mismatches**.<br>Once `lastDecisionDay` is set, the old catch-up behaviour is unchanged.<br>The brief's "Mon 2027-01-05" is a Tuesday. With 2027 dates: Mon 01-04 → 01-11 and Tue 01-05 → 01-18. |
+| B7 doc | **Resolved** | There is a comment at `checkin.ts:177`, and the B7c note says to read `adaptiveSuspended`, not `kind`. |
+| B8 goal on records | **Resolved** | `goal` is `inputs.goal.goal`:<br>• Accept gives lose, maintain or gain to match the target goal.<br>• keepCurrent gives lose.<br>• Static accept gives lose.<br>`track` cannot reach an ok record, because it becomes a `tracking` passthrough. |
+
+**CALC_VERSION 2 → 3 is justified.** For the same inputs, B1 changes the published TDEE and targets in static and manual switch weeks, B2 changes the manual validation outcome, and B3 changes the stored `tdee`. Records carry the new version: `inputs.ruleVersion` is 3 on accept and keep records.
+
+**Downstream notes in B1b.md match the code.**
+- For B5a, the note covers `parseDecimal` with `decimalSeparatorFor`, `empty` → null and `invalid` → field error, `quickAddEntry` totals, numbers-light passing `energy: null`, the double warning at 0 kcal, and `parseFoodLines` rows with their `source`.
+- For B7c, the note covers passthrough, `goal`, the first check-in rule, `adaptiveSuspended` and `minimumKcal`. One case is missing (nit 11).
+
+### New issues
+
+1. **MINOR: "half and half" (and "half & half") is split into two broken rows.**
+   - **File:** `packages/core/src/text/food-lines.ts:186-200` (`splitConjunctions`).
+   - **Reproduction:**
+     - `parseFoodLines('2 tbsp half and half')` gives `[2 tbsp half]` (query "half") and `[half] missingFood`.
+     - `'half and half'` gives two `missingFood` rows.
+     - `'coffee with half & half'` gives `coffee with half` and `missingFood`.
+   - **Impact:** half-and-half is a common US coffee creamer, so this will come up in real input.
+   - **Suggested fix:** split only when the text after the conjunction is a quantity *followed by non-empty food text*, and the text before it is more than a bare quantity.
+2. **MINOR: foods that start with a percentage are misread or rejected.**
+   - **File:** `food-lines.ts:166-171` (the `NUMBER` quantity).
+   - **Reproduction:**
+     - `'0% greek yogurt'` → `invalidQuantity`.
+     - `'2% milk'` → count 2 with query `"% milk"`.
+   - Both are common product names. `'1 cup 2% milk'` works.
+   - **Suggested fix:** do not treat a number directly followed by `%` as a quantity. Leave it in the query.
+3. **MINOR: sentence periods from dictation do not separate items.**
+   - **File:** `food-lines.ts:240`.
+   - **Reproduction:**
+     - `'200 g chicken breast. 150 g rice. 1 banana.'` → **one** row: 200 g with query `"chicken breast. 150 g rice. 1 banana."`.
+     - `'2 eggs.'` → query `"eggs."`.
+   - **Why it matters:** iOS auto-punctuation (iOS 16+) inserts periods at pauses. Unverified on a device.
+   - **Suggested fix:** split on `.` followed by whitespace, or at the end of the text, when the next text starts with a quantity and the period is not a unit abbreviation (`tsp.`, `lb.`, `oz.`). Also strip trailing sentence punctuation from the query.
+4. **MINOR: `decimalSeparatorFor` throws on a malformed locale tag.**
+   - **File:** `packages/core/src/text/decimal.ts:61-66`.
+   - **Reproduction:** `decimalSeparatorFor('en_US')` and `decimalSeparatorFor('')` throw `RangeError: Incorrect locale information provided`.
+   - **Why it matters:** native iOS locale identifiers use `_`. A throw inside a form field's parse path would crash the form.
+   - **Suggested fix:** `try { … } catch { return '.'; }`. Optionally also map `_` to `-`.
+5. **MINOR: locale-formatted values do not round-trip for apostrophe and Indian grouping.**
+   - **File:** `decimal.ts:10-11` (the grouping set is settled by A2).
+   - **Reproduction:**
+     - de-CH formats 1000.11 as `1'000.11` (U+0027), which gives `invalid`. Across 2.7 M values, every value ≥ 1,000 fails.
+     - en-IN and hi-IN format 100000.27 as `1,00,000.27`, which gives `invalid` for every value ≥ 100,000.
+   - These inputs are rejected, not misread.
+   - **Impact:** if B5a pre-fills an edit field with `Intl.NumberFormat(locale).format(value)`, a Swiss user who edits a quick add of 1,046 kJ cannot save it.
+   - **Suggested fix:** tell B5a to pre-fill editable fields with `{ useGrouping: false }`. Optionally also accept U+0027 and U+2019 as grouping characters (a coordinator call).
+6. **NIT: `parseDecimal` silently loses precision beyond `Number.MAX_SAFE_INTEGER`.**
+   - **File:** `decimal.ts:54`.
+   - **Reproduction:** `'9007199254740993'` → 9007199254740992, and `'99999999999999999999'` → 1e20. Both are accepted.
+   - **Suggested fix:** reject an integer part above `MAX_SAFE_INTEGER`, or document that callers must range-check. Callers need field bounds anyway.
+7. **NIT: negative zero gets through.**
+   - **Reproduction:**
+     - `parseDecimal('-0', { allowNegative: true })` → `-0`.
+     - `quickAddEntry` accepts `energy.value: -0`, because `-0 < 0` is false.
+   - **Suggested fix:** return `value || 0`. In the code: `decimal.ts:56` and `quick-add.ts:29`.
+8. **NIT: mixed grouping characters are accepted.**
+   - **File:** `decimal.ts:11` and `decimal.ts:23`.
+   - **Reproduction:**
+     - `'1.200 000,5'` → 1200000.5.
+     - `'1 000.000'` → **1000** under both separators. The spaces are stripped before the "more than 3 digits" test, so this reads as a decimal even though `000` could be a group.
+   - **Suggested fix:** require a single grouping character per number, and return `invalid` when two kinds are mixed.
+9. **NIT: the kJ tolerance comparison has a floating-point edge.**
+   - **File:** `quick-add.ts:50`.
+   - **Reproduction:** energy 418.4 kJ with 31.25 g protein (exactly +25 %) gives `macrosExceedEnergy`, because `kjToKcal(418.4)` is 99.99999999999999.
+   - **Suggested fix:** compare with a small epsilon, for example `> energyKcal * TOL + 1e-9`.
+10. **NIT: some food-line inputs outside the spec are silently misread instead of being left unparsed.**
+    - **File:** `food-lines.ts`, the quantity and unit parsing.
+    - **Reproduction:**
+
+      | Input | Parsed as |
+      |---|---|
+      | `1 200 g rice` (no space grouping, as specified) | count 1, query "200 g rice" |
+      | `2-3 eggs` | count 2, query "-3 eggs" |
+      | `two hundred grams chicken` | count 2, query "hundred grams chicken" |
+      | `8 fl. oz juice` | count 8, query "fl. oz juice" |
+      | `1 lb 2 oz steak` | 16 oz, query "2 oz steak" |
+      | `1/2/3 eggs` | 0.5, query "/3 eggs" |
+      | `7up` | count 7, query "up" |
+      | `a dozen eggs` | count 1, query "dozen eggs" |
+
+    - **Suggested fix:** when the query starts with a digit, `-`, `/` or `%`, return `amount: null` with the whole source as the query, or return `invalidQuantity`. Accept `fl\.?\s*oz`. The review list makes these visible to the user, so they are low risk.
+11. **NIT: documentation gaps.**
+    - `docs/notes/B1b.md:16` still lists `parseQuickAdd` as implemented.
+    - A6 asked for module doc comments. `text/index.ts` and `decimal.ts` have none, and `food-lines.ts` only has a function doc.
+    - The B7c note says that manual life-stage shortfalls include `minimumKcal`. But `{status: 'lifeStage'}` *without* `minimumKcal` still comes from `energyGoal`. For example, pregnancyT2 with manual 1,700 kcal and `goal: 'lose'` → `{"status":"lifeStage"}`. B7c must handle both shapes.
+    - **Suggested fix:** update the table row, add a short module header to each text file, and add one sentence to the B7c note.
+
+### Checked and fine
+
+- science.md vectors are unchanged:
+  - TDEE 2724.7 ± 123.6.
+  - Goal 2277.
+  - Macros 180/76/218/32, published energy 2276.
+  - DOTS 413.73, Epley 116.7, RTS 123.3.
+  - Freshness 49/74/86 (test passes).
+- The B1 clamp still applies in unsuspended adaptive mode, including the previous-source and `goalChange` conditions. With previous 1,700 and a goal change, the published TDEE is 1,800.
+- In manual mode, `validateManualTargets` checks the life-stage minimum before the ack floor, so an ack cannot bypass it.
+- The `decideCheckIn` return type still compiles with the passthrough union, and typecheck is green.
+- The FD-8 split regex treats a comma as a separator unless it sits between two digits. Units match whole words only, so `2 g offal` → 2 g of "offal" and `gala` contains no unit. `of` is dropped only when it is a whole word.
+- The vulgar-fraction set is exactly U+00BC–U+00BE plus U+2150–U+215E. `⅟` (U+215F) is left in the query.
+- Fractions: `1/0` and `0/3` → `invalidQuantity`. `3/2` → 1.5. `1 1 / 2` → 1.5.
+- The fast-check property (never throws; quantities finite and above 0) passes. My 3,000-string fuzz threw nothing.
+- The author's tests do assert the brief's A4 and A5 cases (I read every assertion), and my scripts reproduce them independently.
+
+### Unverified
+
+- How iOS dictation really punctuates and renders numbers, for minor 3 and nit 10 (for example, whether it writes "200 g" or "two hundred grams"). I did not test on a device.
+- I did not re-enumerate the plate-grid loss bound (0.14 kg) or the claim that single-unit inventories are exact. Both rely on the fix round 1 enumeration.
+- Timing comes from this machine only (Node 26.14, Windows). On a phone the parser may be 5–10× slower, which would still be under 50 ms.
+- ICU data on iOS WebKit may differ from Node's full ICU. For example, fr-FR grouping could be U+00A0 rather than U+202F. Both are accepted.
