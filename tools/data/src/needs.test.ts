@@ -14,6 +14,7 @@ import {
   FIXTURES_DIR,
   NEEDS_RULES,
   NOT_A_RACK,
+  PATTERN_NAME_REGEXES,
   type NeedsRuleId,
   applyNeedsAndAudit,
   assertNoUnresolvedInstructionHits,
@@ -858,5 +859,161 @@ describe('[PG-8] Equipment fixes (Deliverable 5)', () => {
       trackingMode: 'reps',
       needs: ['dipBars'],
     });
+  });
+});
+
+describe('[PG-8] Movement-pattern fixes (Deliverable 6)', () => {
+  const EMPTY_OVERRIDES =
+    'id,name,aliases,equipment,loadType,trackingMode,movementPattern,unilateral,anchor,kx,restClass,defaultIncrementKg,defaultIncrementLb,bodyweightFraction,instructions\n';
+  const EMPTY_ADDITIONS =
+    'slug,name,aliases,equipment,loadType,trackingMode,movementPattern,primaryMuscles,secondaryMuscles,unilateral,anchor,kx,restClass,defaultIncrementKg,defaultIncrementLb,bodyweightFraction,level,mechanic,force,instructions\n';
+
+  it('[PG-8] classifies plural exercise names via PATTERN_NAME_REGEXES (Deliverable 6a)', async () => {
+    expect(Object.keys(PATTERN_NAME_REGEXES)).toEqual([
+      'lunge',
+      'squat',
+      'hinge',
+      'verticalPull',
+      'horizontalPull',
+      'verticalPush',
+      'horizontalPush',
+    ]);
+
+    const samples = [
+      {
+        id: 'Barbell_Step_Ups',
+        name: 'Barbell Step Ups',
+        force: 'push',
+        level: 'intermediate',
+        mechanic: 'compound',
+        equipment: 'barbell',
+        primaryMuscles: ['quadriceps'],
+        secondaryMuscles: ['glutes'],
+        instructions: ['Step onto the box.'],
+        category: 'strength',
+        expectedPattern: 'lunge',
+        expectedRestClass: 'compound',
+      },
+      {
+        id: 'Thrusters_Sample',
+        name: 'Dumbbell Thrusters',
+        force: 'push',
+        level: 'intermediate',
+        mechanic: 'compound',
+        equipment: 'dumbbell',
+        primaryMuscles: ['hamstrings'],
+        secondaryMuscles: ['shoulders'],
+        instructions: ['Squat and press overhead.'],
+        category: 'strength',
+        expectedPattern: 'squat',
+        expectedRestClass: 'compound',
+      },
+      {
+        id: 'Seated_Good_Mornings',
+        name: 'Seated Good Mornings',
+        force: 'pull',
+        level: 'intermediate',
+        mechanic: 'compound',
+        equipment: 'barbell',
+        primaryMuscles: ['lower back'],
+        secondaryMuscles: ['glutes'],
+        instructions: ['Hinge forward from the hips.'],
+        category: 'powerlifting',
+        expectedPattern: 'hinge',
+        expectedRestClass: 'heavyCompound',
+      },
+      {
+        id: 'Pull_Through',
+        name: 'Pull Through',
+        force: 'pull',
+        level: 'beginner',
+        mechanic: 'compound',
+        equipment: 'cable',
+        primaryMuscles: ['glutes'],
+        secondaryMuscles: ['hamstrings'],
+        instructions: ['Hinge at the hips holding the rope between your legs.'],
+        category: 'strength',
+        expectedPattern: 'hinge',
+        expectedRestClass: 'compound',
+      },
+      {
+        id: 'Physioball_Hip_Bridge',
+        name: 'Physioball Hip Bridge',
+        force: 'push',
+        level: 'beginner',
+        mechanic: 'compound',
+        equipment: 'exercise ball',
+        primaryMuscles: ['glutes'],
+        secondaryMuscles: ['hamstrings'],
+        instructions: ['Bridge your hips up on the ball.'],
+        category: 'strength',
+        expectedPattern: 'hinge',
+        expectedRestClass: 'highRep',
+      },
+      {
+        id: 'Mixed_Grip_Chin',
+        name: 'Mixed Grip Chin',
+        force: 'pull',
+        level: 'intermediate',
+        mechanic: 'compound',
+        equipment: 'other',
+        primaryMuscles: ['biceps'],
+        secondaryMuscles: ['lats'],
+        instructions: ['Pull your chin above the bar.'],
+        category: 'strength',
+        expectedPattern: 'verticalPull',
+        expectedRestClass: 'highRep',
+      },
+      {
+        id: 'Cable_Rope_Rear-Delt_Rows',
+        name: 'Cable Rope Rear-Delt Rows',
+        force: 'pull',
+        level: 'beginner',
+        mechanic: 'compound',
+        equipment: 'cable',
+        primaryMuscles: ['shoulders'],
+        secondaryMuscles: ['middle back'],
+        instructions: ['Row the rope toward your upper chest.'],
+        category: 'strength',
+        expectedPattern: 'horizontalPull',
+        expectedRestClass: 'compound',
+      },
+      {
+        id: 'Push_Jerks_Sample',
+        name: 'Kettlebell Jerks',
+        force: 'push',
+        level: 'intermediate',
+        mechanic: 'compound',
+        equipment: 'kettlebells',
+        primaryMuscles: ['triceps'],
+        secondaryMuscles: ['shoulders'],
+        instructions: ['Drive the bells overhead and drop underneath.'],
+        category: 'olympic weightlifting',
+        expectedPattern: 'verticalPush',
+        expectedRestClass: 'compound',
+      },
+      {
+        id: 'Bench_Dips',
+        name: 'Bench Dips',
+        force: 'push',
+        level: 'beginner',
+        mechanic: 'compound',
+        equipment: 'body only',
+        primaryMuscles: ['triceps'],
+        secondaryMuscles: ['chest'],
+        instructions: ['Lower your body in front of the bench and press up.'],
+        category: 'strength',
+        expectedPattern: 'horizontalPush',
+        expectedRestClass: 'highRep',
+      },
+    ] as const;
+
+    const built = await transformExercisesCatalog(samples, EMPTY_OVERRIDES, EMPTY_ADDITIONS);
+    const byId = new Map(built.exercises.map((e) => [e.id, e]));
+    for (const s of samples) {
+      const ex = byId.get(`fx:${s.id}`);
+      expect(ex?.movementPattern, `${s.id} movementPattern`).toBe(s.expectedPattern);
+      expect(ex?.restClass, `${s.id} restClass`).toBe(s.expectedRestClass);
+    }
   });
 });

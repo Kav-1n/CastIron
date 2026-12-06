@@ -84,6 +84,24 @@ const LOWER_BODY_MUSCLES = new Set<Muscle>([
   'abductors',
 ]);
 
+/**
+ * Heuristic plural-tolerant name regexes for movement-pattern classification in `inferDefaults`
+ * (`yuhonas/free-exercise-db` has no movement-pattern field, and upstream names mix singular and
+ * plural words such as "Step Ups", "Bench Dips", "Rows", and "Swings"). Curation overrides in
+ * `curation/exercises.csv` correct lifts whose names or primary muscles mislead these heuristics.
+ */
+export const PATTERN_NAME_REGEXES = Object.freeze({
+  lunge: /\b(lunges?|split squats?|step-ups?|step ups?)\b/i,
+  squat: /\b(squats?|leg press(es)?|thrusters?)\b/i,
+  hinge:
+    /\b(deadlifts?|good mornings?|hip thrusts?|(glute|hip) bridges?|hyperextensions?|pull-throughs?|pull throughs?|swings?|cleans?|snatch(es)?)\b/i,
+  verticalPull: /\b(pulldowns?|pull-ups?|pullups?|chin-ups?|chins?)\b/i,
+  horizontalPull: /\brows?\b/i,
+  verticalPush:
+    /\b(shoulder press(es)?|military press(es)?|overhead press(es)?|push press(es)?|arnold|jerks?|handstand)\b/i,
+  horizontalPush: /\b(bench press(es)?|push-ups?|pushups?|dips?|chest press(es)?)\b/i,
+});
+
 function mapMuscle(raw: string): Muscle {
   const mapped = MUSCLE_MAP[raw.trim().toLowerCase()];
   if (mapped === undefined) {
@@ -198,42 +216,27 @@ function inferDefaults(
   const firstPrimary = primaryMuscles[0] ?? 'chest';
   if (category === 'plyometrics' && (equipment === 'bodyweight' || equipment === 'other')) {
     movementPattern = 'conditioning';
-  } else if (/\b(lunge|split squat|step-up|step up)\b/i.test(name)) {
+  } else if (PATTERN_NAME_REGEXES.lunge.test(name)) {
     movementPattern = 'lunge';
-  } else if (/\b(squat|leg press|thruster)\b/i.test(name)) {
+  } else if (PATTERN_NAME_REGEXES.squat.test(name)) {
     movementPattern = 'squat';
-  } else if (
-    /\b(deadlift|good morning|hip thrust|glute bridge|hyperextension|pull-through|swing|clean|snatch)\b/i.test(
-      name,
-    )
-  ) {
+  } else if (PATTERN_NAME_REGEXES.hinge.test(name)) {
     movementPattern = 'hinge';
   } else if (firstPrimary === 'abdominals') {
     movementPattern = 'core';
   } else if (mechanic === 'isolation') {
     movementPattern = LOWER_BODY_MUSCLES.has(firstPrimary) ? 'isolationLower' : 'isolationUpper';
-  } else if (
-    primaryMuscles.includes('lats') ||
-    /\b(pulldown|pull-up|pullup|chin-up)\b/i.test(name)
-  ) {
+  } else if (primaryMuscles.includes('lats') || PATTERN_NAME_REGEXES.verticalPull.test(name)) {
     movementPattern = 'verticalPull';
   } else if (
     primaryMuscles.includes('middle-back') ||
     primaryMuscles.includes('traps') ||
-    /\brow\b/i.test(name)
+    PATTERN_NAME_REGEXES.horizontalPull.test(name)
   ) {
     movementPattern = 'horizontalPull';
-  } else if (
-    primaryMuscles.includes('shoulders') ||
-    /\b(shoulder press|military press|overhead press|push press|arnold|jerk|handstand)\b/i.test(
-      name,
-    )
-  ) {
+  } else if (primaryMuscles.includes('shoulders') || PATTERN_NAME_REGEXES.verticalPush.test(name)) {
     movementPattern = 'verticalPush';
-  } else if (
-    primaryMuscles.includes('chest') ||
-    /\b(bench press|push-up|pushup|dip|chest press)\b/i.test(name)
-  ) {
+  } else if (primaryMuscles.includes('chest') || PATTERN_NAME_REGEXES.horizontalPush.test(name)) {
     movementPattern = 'horizontalPush';
   } else if (LOWER_BODY_MUSCLES.has(firstPrimary)) {
     movementPattern = mechanic === 'compound' ? 'squat' : 'isolationLower';
