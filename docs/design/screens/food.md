@@ -1,0 +1,220 @@
+# Screen Specs — Food & Nutrition (`/food/*`)
+
+**Owner:** B5 (Nutrition).
+**Stories:** NU-1 through NU-8, FD-1 through FD-10, WB-1, WB-2.
+
+---
+
+## Route 1: `/food` (Redirect)
+Redirects immediately to `/food/<today YYYY-MM-DD>` using the user's local calendar date (ARCH §4.1).
+
+---
+
+## Route 2: `/food/$day` (Food Diary Day View)
+
+### Purpose
+Fast, calm daily food log supporting both **configurable meal sections** and a **chronological 24-hour timeline** (NU-1), with inline water tracking, day completeness, micronutrient inspection, Copy Yesterday, and multi-select bulk actions.
+
+### Layout — iPhone (`390×844`)
+```text
+┌─────────────────────────────────────┐
+│ Food   [Scan] [Quick] [•••]         │ ← 44px icon/action buttons
+├─────────────────────────────────────┤
+│ [ ‹ ]  Today · Sun, 6 Dec     [ › ] │ ← DateStrip (swipeable)
+├─────────────────────────────────────┤
+│ ┌─ Daily totals ──────────────────┐ │ ← MacroSummary (tap toggles rem/cons)
+│ │ ( 640 )  Protein 142 / 165 g    │ │   Neutral slate when over target
+│ │ kcal left Carbs  198 / 245 g    │ │   (Numbers-light hides energy ring)
+│ │          Fat      54 /  68 g    │ │
+│ │ [Micronutrients ▾] [Day complete]│ │ ← NU-7 drawer & NU-6 completeness
+│ └─────────────────────────────────┘ │
+│ View: [ Sections | Timeline ]       │ ← SegmentedControl (?mode=)
+│                                     │
+│ Breakfast · 520 kcal   [+ Add] [••] │ ← Section header ([••] Copy yesterday)
+│ ┌─────────────────────────────────┐ │
+│ │ Rolled oats, cooked       USDA  │ │
+│ │ 250 g · P 6 · C 30 · F 3   178  │ │ ← Tap row → Edit Entry sheet (NU-2)
+│ ├─────────────────────────────────┤ │
+│ │ Greek yogurt, 0%          USDA  │ │
+│ │ 200 g · P 20 · C 7 · F 0   118  │ │
+│ └─────────────────────────────────┘ │
+│                                     │
+│ Lunch · 680 kcal       [+ Add] [••] │
+│ ┌─────────────────────────────────┐ │
+│ │ Chicken breast, grilled   USDA  │ │
+│ │ 180 g · P 56 · C 0 · F 6   297  │ │
+│ └─────────────────────────────────┘ │
+│                                     │
+│ Dinner · 0 kcal        [+ Add] [••] │
+│   No entries yet · [Copy yesterday] │
+│                                     │
+│ ┌─ Water · 1,500 / 2,500 ml ──────┐ │ ← NU-5 Water card
+│ │ [+250 ml] [+500 ml] [Custom]    │ │
+│ └─────────────────────────────────┘ │
+├─────────────────────────────────────┤
+│ [Today][*Food][Train][Prog][More]   │
+└─────────────────────────────────────┘
+```
+
+### Layout — Desktop (`1440×900` Split Pane)
+```text
+┌──────────┬──────────────────────────────────┬──────────────────────────┐
+│ Sidebar  │ Food · [ ‹ ] Today, Dec 6 [ › ]  │ Add Food to: [Lunch ▾]   │
+│          │ [Sections | Timeline] [Copy yest]│ [🔍 Search foods…   (/)] │
+│          │ [Select] [Micronutrients] [Scan] │ [Recent|Freq|Mine|Quick] │
+│          ├──────────────────────────────────┤ ──────────────────────── │
+│          │ MacroSummary (Energy + P/C/F)    │ Smart recents (12:30 pm) │
+│          │ Day status: [Complete ✓]         │ Chicken breast  USDA [+] │
+│          ├──────────────────────────────────┤ 180 g · 297 kcal         │
+│          │ Breakfast · 520 kcal      [+Add] │ Brown rice      USDA [+] │
+│          │  • Rolled oats … 178 kcal        │ 150 g · 168 kcal         │
+│          │  • Greek yogurt … 118 kcal       │ Greek yogurt    USDA [+] │
+│          │ Lunch · 680 kcal          [+Add] │ 200 g · 118 kcal         │
+│          │  • Chicken breast … 297 kcal     │ ──────────────────────── │
+│          │ Dinner · 0 kcal           [+Add] │ [Create custom food]     │
+│          │ Water: 1,500 / 2,500 ml [+250ml] │ [Scan barcode]           │
+└──────────┴──────────────────────────────────┴──────────────────────────┘
+```
+
+### Key Sub-surfaces on `/food/$day`
+- **Entry Edit Sheet (NU-2):** Tapping any diary row opens a `Sheet` showing Food name + `ProvenancePill`, editable `Quantity` + `Unit` (`g`, `oz`, `ml`, `fl oz`, food portions — recomputes live offline from entry's `NutritionSnapshot`), `Time`, `Section`, optional `Note`, and `Delete entry` (triggers 5 s `UndoToast`). If `flags.checkLabel` is true, displays `"Check the label"` warning + `"Fix → save as my food"` (FD-4).
+- **Micronutrient Drawer (NU-7):** Collapsible drawer/sheet showing 12 nutrients (`Fiber`, `Sugars`, `Added sugars`, `Sodium`, `Saturated fat`, `Cholesterol`, `Potassium`, `Calcium`, `Iron`, `Vitamin C`, `Vitamin D`) against reference values (`science.md` §5). Any nutrient missing from one or more logged entries displays a subtle badge: `"Data incomplete (2 of 6 entries missing)"`.
+- **Day Completeness Control (NU-6):** Pill button showing `"Day complete"`, `"Marked incomplete"`, or auto-flagged `"Looks incomplete · Confirm?"` (when intake < 50% of 28-day median). One tap toggles status; tooltip explains `"Used by Adaptive TDEE so partial days don't skew your expenditure estimate."`
+- **Copy Yesterday / Copy To (NU-3):** Overflow `•••` on day header or section header offers `"Copy yesterday's Breakfast"`, `"Copy all of yesterday"`, or `"Copy to another day…"`.
+- **Multi-select Bulk Bar (NU-8):** Tapping `"Select"` enters multi-select mode with checkboxes on each entry and a sticky bottom bar: `"3 selected · [Copy to…] [Move] [Save as meal] [Delete]"`.
+
+### States
+- **Empty / First run:** Each section shows a lightweight inline `"Add food"` + `"Copy yesterday"` (only if yesterday has entries). Zero clutter.
+- **Loading:** Skeleton macro card + 4 row skeletons.
+- **Offline:** Full diary, search, custom foods, recipes, water, and edits work identically offline.
+- **Error:** Write errors show assertive toast (`"Couldn't save entry. Try again."`).
+- **Syncing:** Live-updates silently via `useLiveQuery`.
+- **Read-only (`v > known`):** Affected diary entry displays a lock badge; tapping opens read-only detail with `"Update Castiron to edit this"` banner.
+- **Long content:** Long product names wrap up to 2 lines; large diaries virtualize smoothly above 100 entries.
+
+### Accessibility
+- Focus order: DateStrip → MacroSummary → View toggle → Sections (`h2`) & rows → Water card.
+- Timeline mode announces entries chronologically with timestamps (`"12:15 PM, Chicken breast, 180 grams, 297 kilocalories"`).
+- Deleting an entry restores focus to the next row (or section header) and announces `"Deleted Chicken breast. Press Undo to restore."`
+
+---
+
+## Route 3: `/food/$day/add` (Add Food, Search, Quick Add & Multi-Add)
+
+### Purpose
+Sub-50 ms offline food search (FD-1), time-of-day smart recents (FD-10), serving selection (FD-2), Quick Add (NU-4), Natural-text multi-add (FD-8), and consented Open Food Facts branded name search (FD-9).
+- **URL params:** `?section=<id>&q=<query>&tab=search|recent|frequent|mine|quick`.
+- **Desktop:** Embedded in the right-hand split pane of `/food/$day` (and also directly routable for deep links).
+
+### Layout — iPhone (`390×844`)
+```text
+┌─────────────────────────────────────┐
+│ [‹] Add to Lunch           [Scan ⊞] │
+├─────────────────────────────────────┤
+│ [🔍 Search foods, recipes, meals  ×]│ ← Auto-focused when tab=search
+│ [Search][*Recent][Freq][Mine][Quick]│ ← Scrollable Tabs (44px tall)
+├─────────────────────────────────────┤
+│ Usual around 12:30 PM               │ ← Smart recents (FD-10)
+│ ┌─────────────────────────────────┐ │
+│ │ Chicken breast, grilled    USDA │ │
+│ │ 180 g · 297 kcal · P 56     [+] │ │ ← Tap [+] logs in 1 tap!
+│ ├─────────────────────────────────┤ │
+│ │ Jasmine rice, cooked       USDA │ │
+│ │ 150 g · 195 kcal · C 43     [+] │ │
+│ ├─────────────────────────────────┤ │
+│ │ Olive oil                  USDA │ │
+│ │ 1 tbsp (14 g) · 119 kcal    [+] │ │
+│ └─────────────────────────────────┘ │
+│                                     │
+│ [Can't find it? Search Open Food    │ ← Shown on Search tab after query
+│  Facts or Create custom food]       │   (explicit submit only, FD-9)
+└─────────────────────────────────────┘
+```
+
+### Tabs & Interactions
+1. **Search (`tab=search`):** Instant offline MiniSearch over USDA generics + custom foods + recipes + saved meals + cached remote foods (`p95 < 50 ms`). Each row shows `ProvenancePill` (`USDA`, `USDA Branded`, `Open Food Facts`, `Custom`, `Recipe`, `Meal`), default serving, kcal, and a **`+` quick-log button**. At the bottom of results (never auto-triggered as-you-type per ADR-0006), an explicit button **`"Search Open Food Facts for '…'"`** triggers FD-9 (asking first-use consent if `offLookups === 'ask'`; throttled ≤ 1 req / 6 s).
+2. **Recent (`tab=recent`, default when opened from Today):** Smart recents ranked by time-of-day proximity (FD-10) + recent frequency, with 1-tap `+` quick-log.
+3. **Frequent (`tab=frequent`):** Most logged items over the past 90 days.
+4. **Mine (`tab=mine`):** Filter chips (`All · Custom foods · Recipes · Saved meals`) + `"+ New"` shortcut.
+5. **Quick (`tab=quick`):** Two modes via segmented toggle:
+   - **Quick Add (NU-4):** `Calories` (required, auto-focused `inputMode="decimal"`), optional `Protein (g)`, `Carbs (g)`, `Fat (g)`, `Label` (e.g. `"Cafeteria lunch"`), `Section` → **`Add`** button (2 interactions total!).
+   - **Multi-Add text (FD-8):** Multi-line input (`"200g chicken breast, 150 g cooked rice, 1 banana"` — works cleanly with iOS keyboard dictation) → deterministic `Parse` produces editable matched rows with swap/quantity controls → **`Add all (3)`**.
+6. **Serving Selector Sheet (FD-2):** Tapping any food row (instead of `+`) opens the Serving panel: `Quantity` `NumberField` + quick fraction chips (`0.5`, `1`, `1.5`, `2`) + `Unit` `Select` (`g`, `oz`, `ml`, `fl oz`, food portions, or `servings`/`grams` for cooked-weight recipes), live Energy + P/C/F + key micros preview, `Section` picker, `"Check the label"` warning + `"Fix → save as my food"` if flagged (FD-4), and primary **`Add to Lunch`** button.
+
+### States
+- **First run (catalog still loading on very first launch, ARCH §3.2):** Shows calm progress note `"Food database is loading… You can still quick add or create custom foods."`
+- **Empty search result:** `"No local matches for '…'"` + actions `"Search Open Food Facts"` (if online) and `"Create custom food"`.
+- **Offline:** Local search works completely; `"Search Open Food Facts"` shows `"Offline — connect to search Open Food Facts"` disabled state.
+- **Loading (OFF explicit submit):** Spinner on the OFF button + `"Searching Open Food Facts…"`.
+- **Error (OFF timeout/rate limit):** `"Couldn't reach Open Food Facts. Try again in a moment or create a custom food."`
+- **Read-only / Long content:** Food names wrap cleanly; unit dropdown scrolls smoothly.
+
+### Accessibility
+- Search results announce count via polite live region (`"12 local foods found"`).
+- Quick-log `+` button is a sibling focus stop with full accessible name (`"Log 180 grams Chicken breast, grilled to Lunch"`).
+
+---
+
+## Route 4: `/food/$day/scan` (Barcode Scanner)
+
+### Purpose
+Free, instant, privacy-respecting barcode scanner (FD-3, FD-4) with 3-tier lookup (`Local → USDA Branded shards → Consented Open Food Facts`).
+
+### Layout — iPhone (`390×844`) & Desktop (`1440×900`)
+- **iPhone:** Full-screen camera viewfinder (`100dvh`), dark scrim around a centered horizontal barcode crop reticle, top floating overlay bar (`[✕ Close]`, `"Scan barcode"`, `[🔦 Torch]` where supported, `[↻ Camera]` lens switch), bottom dark tray with **`[Enter barcode manually]`** button and live status line (`"Point camera at a barcode"`).
+- **Desktop (`1440×900`):** Centered `560px` modal dialog containing the 16:9 webcam viewfinder (if camera available), camera selector dropdown, and inline manual barcode field directly underneath (`inputMode="numeric"`, `Enter` submits).
+
+### Lookup Flow & States
+1. **Tier 1 (Local) / Tier 2 (USDA Branded shard):** Resolves silently (< 300 ms cached/local) and immediately slides up the **Serving Selector Sheet** with the matched food and its provenance pill (`Custom`, `USDA Branded`).
+2. **Tier 3 (Open Food Facts consent dialog, FD-3):** If not found in Tiers 1–2 and `settings.privacy.offLookups === 'ask'`, pauses scanning and shows a calm `ModalDialog`:
+   - Title: `"Look up on Open Food Facts?"`
+   - Body: `"Barcode 0041220576197 wasn't found in your local foods or the bundled USDA database. Castiron can check Open Food Facts—this sends the barcode and your IP address to openfoodfacts.org."`
+   - Actions: **`Look up once`** · **`Always allow`** (updates setting) · **`Create custom food`** (prefills barcode, zero network request!).
+3. **Validation flag (FD-4):** If a remote item fails macro math (±25% check, ADR-0006), the Serving sheet opens with a top warning banner: `"Check the label — calories and macros don't quite match"` + **`Fix → save as my food`** button.
+4. **Not found (all tiers):** Shows `"Barcode 0041220576197 wasn't found"` + primary **`Create custom food`** (barcode prefilled) + **`Scan again`**.
+5. **Camera denied / unavailable:** Replaces viewfinder with calm explanation (`"Camera access is off. Enable camera access in Safari/browser settings, or enter the barcode below."`) and focuses the manual barcode field.
+6. **Offline:** Tiers 1 and cached Tier 2 shards work offline; uncached shard or OFF shows `"You're offline — couldn't check remote databases. Create a custom food instead?"` with barcode prefilled.
+7. **Lifecycle (ADR-0001):** Camera tracks immediately stop on `visibilitychange → hidden` and unmount; returning shows a `"Resume camera"` tap if stream was released by iOS.
+
+### Accessibility
+- Successful scan plays optional subtle chime/tick, stops decoding loop, moves focus into the Serving sheet heading, and announces `"Found Greek Yogurt, Chobani"`.
+
+---
+
+## Route 5: `/food/library/foods[/$id]` (Custom Foods)
+
+### Purpose
+Create and manage custom foods (FD-5) using either a **Nutrition Facts label layout** (per serving) or **per 100 g / 100 ml** layout, with optional portions and barcode.
+
+### Layout
+- **iPhone (`390×844`):** Library tab bar (`Foods | Recipes | Meals`), search field, `"+ New custom food"` button, list of custom foods (archived toggle). Tapping a food or `new` opens the full-screen editor with sticky header (`[‹]` `"New custom food"` `[Save]`).
+- **Desktop (`1440×900`):** Split pane — left `380px` searchable list of Custom Foods + top `Foods | Recipes | Meals` tabs; right pane renders the active editor form.
+
+### Editor Form & States
+- **Fields:** `Name` (required), `Brand` (optional), `Barcode` (optional, with inline `[Scan]` button), `Entry mode` (`Per serving (label)` | `Per 100 g / ml`), `Serving size` + unit (`g`/`ml`) + `Household label` (e.g. `"1 scoop"`), `Calories` (auto-derived from `4P+4C+9F` if left blank, clearly labelled `"Calculated from macros"`), `Fat`, `Saturated fat`, `Trans fat`, `Cholesterol`, `Sodium`, `Carbs`, `Fiber`, `Sugars`, `Added sugars`, `Protein`, collapsible `Vitamins & Minerals` (`Vitamin D`, `Calcium`, `Iron`, `Potassium`, `Vitamin C`), `Additional portions` (up to 20), `Notes`, `Archive` action.
+- **States:** Empty (`"No custom foods yet. Create one for homemade staples or local brands."`), validation errors inline (`"Enter calories or at least one macro"`), read-only (`"Update Castiron to edit this"`), offline (works 100% offline).
+
+---
+
+## Route 6: `/food/library/recipes[/$id]` (Recipes with Cooked Weight)
+
+### Purpose
+Build multi-ingredient recipes with optional **Final cooked weight (g)** (FD-6) so users can weigh a finished dish and log exact grams or servings without past diary entries changing when edited.
+
+### Layout & Editor
+- **iPhone (`390×844`):** List → full-screen Recipe Editor (`Name`, `Servings`, optional **`Final cooked weight (g)`** with helper `"Weigh the finished dish to log by grams instead of guessing fractions"`, `Ingredients` list with `[+ Add ingredient]` opening inline food search, live per-serving & per-100 g cooked nutrition card, `Notes`, `[Save recipe]` & `[Save & log]`).
+- **Desktop (`1440×900`):** Split pane — left Recipe list (or Recipe Editor); right live Nutrition preview + inline Ingredient search panel.
+- **States:** Empty (`"No recipes yet"`), Record size guard (`MAX_RECORD_BYTES` 40 KB / > 100 ingredients shows `"This recipe is too large; split it into two"` per ARCH §4.1), offline (100% offline), read-only (`v > known`), edit note (`"Editing updates future logs only—past diary entries stay unchanged."`).
+
+---
+
+## Route 7: `/food/library/meals[/$id]` (Saved Meals)
+
+### Purpose
+Group recurring food combinations (e.g., `"Post-workout shake"`) for 1-tap logging as individual editable diary entries (FD-7).
+
+### Layout & Interactions
+- **iPhone & Desktop:** Follows the exact same Library list + split-pane editor pattern as Recipes.
+- **Fields:** `Meal name`, `Default section hint` (optional), `Items` list (up to 50 items, `[+ Add food]`), live total nutrition preview, **`[Log meal now]`** (1-tap logs all items into today's diary with group link & Undo toast) and `[Save]`.
+- **Also reachable from:** Food Diary multi-select bar → `"Save as meal"`.
+- **States:** Empty (`"Save a group of foods you often eat together for 1-tap logging."`), offline, read-only (`v > known`), long list (scrollable).

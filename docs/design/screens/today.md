@@ -1,0 +1,160 @@
+# Screen Specs — Today & More (`/`, `/today`, `/more`)
+
+**Owner:** U1 (Shell, Today assembly via `contributions.todayCards`, Quick Actions via `contributions.quickActions`, More hub); card bodies contributed by B5 (Nutrition & Water), B6 (Training), B7 (Body, Check-in, Low-intake prompt), B8 (Install guide, 90-day Recovery-kit check).
+**Stories:** ON-1, ON-4, TD-1, TD-2, TD-3, NU-4, NU-5, PG-3, TG-3, TG-7, AC-6, PL-1, PL-2, PL-6, WB-1, WB-2, WB-5.
+
+---
+
+## Route 1: `/` (Root Redirect)
+
+- **Purpose:** Deterministically routes the user on launch without flicker (ARCH §3.2).
+- **Behaviour:** Reads `settings.onboardingCompletedAt` and checks if any synced store has records:
+  - If `onboardingCompletedAt === null` AND synced stores are empty → replace-navigate to `/welcome`.
+  - Otherwise → replace-navigate to `/today`.
+- **States:** Loading shows a minimal `--surface-canvas` frame (under 100 ms); no flash of wrong screen.
+
+---
+
+## Route 2: `/today` (Today Hub)
+
+### Purpose
+The calm daily starting point combining training and nutrition at a glance, with **1-tap quick actions** and live-updating feature cards assembled via the contributions registry (`ARCH §3.4`).
+
+### Layout — iPhone (`390×844`)
+```text
+┌─────────────────────────────────────┐ ← --safe-top
+│ Today · Sun, 6 Dec     [Synced ✓]   │ ← 52px header + SyncBadge
+├─────────────────────────────────────┤
+│ [iOS Install Banner - dismissible]  │ ← Only in iOS Safari tab (ON-4)
+├─────────────────────────────────────┤
+│ Quick actions (horizontal/2×3 grid) │
+│ [Log food] [Scan] [Quick add]       │ ← 44–52px tactile buttons (TD-2)
+│ [+250 ml]  [Train] [Log weight]     │
+├─────────────────────────────────────┤
+│ ┌─ Weekly check-in due ───────────┐ │ ← Conditional highlight card (TG-3)
+│ │ Your Sunday check-in is ready.  │ │
+│ │ Adaptive TDEE: 2,725 ± 85 kcal  │ │
+│ │ [Review check-in]               │ │
+│ └─────────────────────────────────┘ │
+│ ┌─ Nutrition ────────── [Diary ›] ┐ │ ← Contributed by B5 (TD-1)
+│ │  ( 640 )   Protein 142 / 165 g  │ │   Tap ring toggles Remaining/Consumed
+│ │ kcal left  Carbs   198 / 245 g  │ │   (Hidden in Numbers-light; protein
+│ │            Fat      54 /  68 g  │ │    & water remain)
+│ │  Water: 1,500 / 2,500 ml [+250] │ │
+│ └─────────────────────────────────┘ │
+│ ┌─ Today's workout ──── [Train ›] ┐ │ ← Contributed by B6 (PG-3)
+│ │ Upper A · Upper/Lower 4-day     │ │
+│ │ 5 exercises · ~45 min           │ │
+│ │ [ Start workout ]  [Skip today] │ │ ← 1 tap to start (Speed target!)
+│ └─────────────────────────────────┘ │
+│ ┌─ Weight trend ──────── [Body ›] ┐ │ ← Contributed by B7 (Hidden WB-2)
+│ │ 78.4 kg trend · −0.35 kg/wk     │ │
+│ │  ·  . ───╮___   (30-day spark)  │ │
+│ │ Latest: 78.2 kg (today 07:15)   │ │
+│ └─────────────────────────────────┘ │
+├─────────────────────────────────────┤
+│ [ActiveWorkoutBar / RestTimer]      │ ← Only when workout active
+├─────────────────────────────────────┤
+│ [Today] [Food] [Train] [Prog] [More]│ ← 56px + --safe-bottom
+└─────────────────────────────────────┘
+```
+
+### Layout — Desktop (`1440×900`)
+```text
+┌──────────────┬──────────────────────────────────────────────────────┐
+│ [C] Castiron │ Today · Sunday, December 6           [Customize]     │
+│ [+ Add  ⌘K]  ├──────────────────────────────────────────────────────┤
+│              │ Quick Actions: [Log food n] [Scan] [Quick add q]     │
+│ ● Today      │                [+250 ml w]  [Start workout] [Weight] │
+│   Food       ├──────────────────────────┬───────────────────────────┤
+│   Train      │ ┌─ Nutrition ──────────┐ │ ┌─ Today's workout ─────┐ │
+│   Progress   │ │ Energy ring + Macros │ │ │ Upper A (5 exercises) │ │
+│   Body       │ │ Water: 1,500/2,500ml │ │ │ [Start workout]       │ │
+│ ──────────── │ │ [+250 ml]  [Diary ›] │ │ │ Last: Lower A (Fri)   │ │
+│   Targets    │ └──────────────────────┘ │ └───────────────────────┘ │
+│   Food Lib   │ ┌─ Weekly check-in ────┐ │ ┌─ Weight trend ────────┐ │
+│   Settings   │ │ Adaptive TDEE ready  │ │ │ 78.4 kg (−0.35 kg/wk) │ │
+│   Account    │ │ [Review check-in]    │ │ │ 30-day sparkline SVG  │ │
+│   Data       │ └──────────────────────┘ │ │ [Log weigh-in]        │ │
+│   About      │                          │ └───────────────────────┘ │
+│              │                          │ ┌─ Weekly volume snap ──┐ │
+│ [Synced 2m]  │                          │ │ 3 of 4 workouts done  │ │
+│ [?] [Diag]   │                          │ │ [View Progress ›]     │ │
+└──────────────┴──────────────────────────┴───────────────────────────┘
+```
+
+### Card assembly order (`contributions.todayCards`)
+1. `10` — **Actionable notices** (only when triggered): Low-intake gentle check-in (WB-5), Weekly check-in due (TG-3), Maintenance break suggestion (TG-7), 90-day Recovery-kit verification prompt (AC-6).
+2. `20` — **Nutrition & Water card** (B5).
+3. `30` — **Today's Workout card** (B6).
+4. `40` — **Weight Trend sparkline card** (B7; automatically omitted when `settings.wellbeing.numbersLight === true`).
+5. `50` — **Weekly Summary / Strength snapshot card** (B7, optional/customisable via `"Customize"` sheet for TD-1 Should: show/hide & reorder cards locally).
+
+### States
+- **First run (post-onboarding, zero logs):** Nutrition card shows `0 / 2,200 kcal` with calm prompt `"Log your first meal to start tracking today"`; Workout card shows `"Start Upper A"` (if program chosen in ON-3) or `"Choose a program or start an empty workout"`; Weight card shows `"Log your first weigh-in to start your trend line"`.
+- **Empty (onboarding skipped, targets off):** Nutrition card shows consumed totals only (`"0 kcal logged today"`) plus a calm inline link `"Set nutrition targets"` → `/targets`.
+- **Loading:** Fixed-height `LoadingSkeleton` cards matching each card's approximate height (`CLS = 0`).
+- **Offline:** Renders identically from Dexie with zero blocking banners. `SyncBadge` shows `"Offline"` (if signed in) or `"Local only"`.
+- **Syncing:** `SyncBadge` shows `"Syncing…"` with gentle spinner; cards update reactively via `useLiveQuery` without scroll jump.
+- **Error:** Individual cards wrap in a local error boundary so one card failure shows `"Couldn't load this card · Retry"` without crashing Today.
+- **Read-only (`v > known`):** If `targets` or today's `workouts` record has a newer schema version, that card shows the compact `"Update Castiron to edit this"` banner and disables mutating buttons.
+- **Long content:** Long workout names truncate to 2 lines (`line-clamp-2`); macro bars wrap cleanly at 320 px / 200% zoom with label above value.
+
+### Real copy & interactions
+- **Tap `+250 ml` (NU-5):** Immediately increments water total via Dexie write (< 100 ms) and triggers an UndoToast (`"+250 ml water added · Undo"` for 5 s).
+- **Tap `Quick add` (NU-4):** Opens Quick Add sheet directly over Today (`Calories`, optional `Protein / Carbs / Fat`, `Label`, `Section` defaulted by current time of day) → submit in 2 interactions.
+- **Tap `Log food`:** Navigates to `/food/<today>/add?tab=recent` (recent food logged in 2–3 taps total).
+- **Tap `Start workout`:** Immediately creates an active workout from today's scheduled routine and opens `/train/workout/$id` (1 tap; 2 taps if readiness check-in TR-10 is enabled).
+- **Tap `Log weight`:** Opens compact Weigh-in sheet (`Weight` input with unit toggle + optional note + `Save`).
+- **Tap Energy ring:** Toggles `settings.diary.showRemaining` between `"640 kcal left"` and `"1,560 / 2,200 kcal"`.
+- **iOS Safari non-standalone Install Card (ON-4):** Title `"Add Castiron to your Home Screen"`, copy `"Installing keeps your data safe from Safari's 7-day cleanup and enables full-screen workouts. Tap Share, then Add to Home Screen."`, actions `"How to install"` (expands 2-step graphic) and `"Dismiss"`.
+
+### Accessibility
+- **Focus order:** Header (`h1 "Today"`) → SyncBadge → Optional banner → Quick Actions group (`role="group" aria-label="Quick actions"`) → Cards in visual order → Floating workout bar → Bottom nav.
+- **Announcements:** Water add announces `"Added 250 milliliters of water. Total 1,750 of 2,500 milliliters."` (polite); Remaining/Consumed toggle announces `"Showing calories consumed"`.
+- **Labels:** Weight sparkline SVG has `role="img"` and full text summary right beside it (`"Trend weight 78.4 kilograms, down 0.35 kilograms per week"`).
+
+---
+
+## Route 3: `/more` (iPhone More Hub)
+
+### Purpose
+Provides clean mobile access to secondary destinations without overcrowding the 5-tab bar (PRD PL-6, ARCH §3.3). On desktop (`≥ 1024 px`), every destination sits directly in the left sidebar; visiting `/more` directly on desktop renders the same grouped hub cards cleanly in a 2-column grid.
+
+### Layout — iPhone (`390×844`)
+```text
+┌─────────────────────────────────────┐
+│ More                   [Synced ✓]   │
+├─────────────────────────────────────┤
+│ TRACKING & LIBRARY                  │
+│ ┌─────────────────────────────────┐ │
+│ │ Body & Weight   78.4 kg trend › │ │ → /body
+│ │ Progress Photos On device only› │ │ → /body/photos
+│ │ Targets & Goals Adaptive · 2200›│ │ → /targets
+│ │ Weekly Check-in Due today     › │ │ → /check-in
+│ ├─────────────────────────────────┤ │
+│ │ Custom Foods        14 items  › │ │ → /food/library/foods
+│ │ Recipes              6 items  › │ │ → /food/library/recipes
+│ │ Saved Meals          4 items  › │ │ → /food/library/meals
+│ └─────────────────────────────────┘ │
+│ ACCOUNT & DATA                      │
+│ ┌─────────────────────────────────┐ │
+│ │ Account & Sync  Local only    › │ │ → /account
+│ │ Export & Import JSON, CSV, ZIP› │ │ → /data
+│ └─────────────────────────────────┘ │
+│ APP                                 │
+│ ┌─────────────────────────────────┐ │
+│ │ Settings        Units, theme… › │ │ → /settings
+│ │ About & Licences    v1.0.0    › │ │ → /about
+│ │ Diagnostics     Storage, logs › │ │ → /diagnostics
+│ └─────────────────────────────────┘ │
+├─────────────────────────────────────┤
+│ [Today] [Food] [Train] [Prog][*More]│
+└─────────────────────────────────────┘
+```
+
+### States & Accessibility
+- **Numbers-light mode (WB-2):** Body row hides `"78.4 kg trend"` (shows `"Measurements & notes"`); Targets row hides kcal figure (shows `"Numbers-light on"`).
+- **Offline / Syncing / Error:** Always loads instantly from Dexie; subtitles update live.
+- **Read-only / Long content:** Every row is `min-h-[52px]` with flexible subtitle wrapping at 200% zoom.
+- **Accessibility:** Grouped lists use `<section aria-labelledby>` with semantic `<nav>` links; chevron icons are `aria-hidden="true"`.
