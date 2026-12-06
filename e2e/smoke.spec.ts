@@ -33,9 +33,10 @@ test.describe('smoke', () => {
 
     const response = await page.goto('/');
     expect(response?.status()).toBe(200);
-    await expect(page).toHaveTitle('Castiron');
+    await expect(page).toHaveURL(/\/today$/);
+    await expect(page).toHaveTitle('Today · Castiron');
     await expect(page.getByRole('main')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1, name: 'Castiron' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible();
     await page.waitForLoadState('networkidle');
 
     expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
