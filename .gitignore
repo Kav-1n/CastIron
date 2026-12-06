@@ -48,5 +48,6 @@ npm-debug.log*
 apps/server/data/
 # generated data bundles (built by tools/data, ADR-0006)
 apps/web/public/data/
+apps/web/public/data.*/
 tools/data/.cache/
 apps/web/dev-dist/

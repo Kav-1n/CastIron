@@ -1,0 +1,49 @@
+{
+  "aliasedFoodCount": 102,
+  "byBasis": {
+    "g": 13094,
+    "ml": 296
+  },
+  "bySource": {
+    "fndds": 5322,
+    "foundation": 370,
+    "sr": 7698
+  },
+  "droppedFoods": {
+    "duplicate_normalized_name": 254,
+    "empty_name": 0,
+    "implausible": 0,
+    "invalid_nutrient_value": 10,
+    "missing_energy": 69
+  },
+  "droppedPortions": {
+    "duplicate_label": 18,
+    "non_positive_weight": 0,
+    "over_max_20": 0,
+    "racc_or_undetermined": 5216
+  },
+  "energyFallbacks": {
+    "1008": 13121,
+    "2047": 269,
+    "2048": 0,
+    "1062_kj": 0,
+    "4p_4c_9f": 0
+  },
+  "inputCounts": {
+    "fndds": 5432,
+    "foundation": 498,
+    "sr": 7793
+  },
+  "output": {
+    "filename": "foods-generic.9ae73419584f.json",
+    "sha256": "9ae73419584f76c9a8836eeb08e567b96840e884f234fd4918e6634f806b46e4",
+    "sizes": {
+      "brotliBytes": 517827,
+      "gzipBytes": 790251,
+      "rawBytes": 6782072
+    }
+  },
+  "outputCount": 13390,
+  "release": "2026-10-29",
+  "script": "foods"
+}

@@ -1,0 +1,52 @@
+{
+  "breakdown": {
+    "byAnchor": {
+      "bench": 9,
+      "curl": 6,
+      "deadlift": 7,
+      "ohp": 7,
+      "pullup": 7,
+      "row": 6,
+      "squat": 9
+    },
+    "byLoadType": {
+      "barbell": 181,
+      "bodyweight": 9,
+      "dumbbell": 182,
+      "none": 346,
+      "plateLoaded": 73,
+      "stack": 109
+    },
+    "byTrackingMode": {
+      "distanceTime": 19,
+      "reps": 198,
+      "time": 129,
+      "weightReps": 547,
+      "weightTime": 7
+    }
+  },
+  "curation": {
+    "additionsCount": 20,
+    "exerciseIdRegexMismatches": 0,
+    "overridesApplied": 79
+  },
+  "dropped": {},
+  "inputCount": 880,
+  "output": {
+    "filename": "exercises.8df672eb96e6.json",
+    "sha256": "8df672eb96e670b6fe439cb94533482f92a5742b1f29037f99e562a119e66798",
+    "sizes": {
+      "brotliBytes": 104627,
+      "gzipBytes": 160650,
+      "rawBytes": 949194
+    }
+  },
+  "outputCount": 900,
+  "script": "exercises",
+  "source": {
+    "commit": "1932bd844ae839ec2d9bcdc95be43f49636ee0d4",
+    "repo": "yuhonas/free-exercise-db",
+    "sha256": "213242e1b38e1f4519e1b65824c8af1a188e19693477fdfced65e063c4fb1069",
+    "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/1932bd844ae839ec2d9bcdc95be43f49636ee0d4/dist/exercises.json"
+  }
+}

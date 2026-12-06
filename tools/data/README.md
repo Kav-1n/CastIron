@@ -1,6 +1,9 @@
 # @castiron/data
 
-Skeleton only. **Task B2 owns this package**: the ETL that builds the food, UPC-shard and exercise bundles
-described in [ADR-0006](../../docs/adr/0006-data-sources-and-licensing.md). B2 adds its own dependencies,
-scripts and tests here. Generated bundles go to `apps/web/public/data/` and downloads to `tools/data/.cache/`
-(both gitignored).
+Offline data-pipeline workspace (`ARCHITECTURE.md` §11, [ADR-0006](../../docs/adr/0006-data-sources-and-licensing.md)).
+
+- `sources.json`: pinned download URLs, SHA-256 digests, licenses and retrieval dates.
+- `.cache/`: gitignored raw dataset cache verified by SHA-256 on every run.
+- `aliases.csv` & `curation/*.csv`: CC0 / Unlicense food search aliases, exercise overrides and additions.
+- `fixtures/`: deterministic strict subset of the full bundles (`<= 1 MB` total) used by `npm run data:ensure` and CI.
+- `reports/`: committed size, drop-reason and shard-distribution reports from `npm run data:build`.
