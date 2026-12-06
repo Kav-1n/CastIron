@@ -31,6 +31,11 @@ const ID = '3f2b8c1e-5d4a-4b6c-9e7f-0a1b2c3d4e5f';
 const NODE_A = '000000000000000a';
 const NODE_B = '000000000000000b';
 const BASE_MS = 1_765_000_000_000;
+/**
+ * Timeout for the slowest tests here (about 0.5-1 s idle): about 10 times that and at least 30 s, so they pass while
+ * other CI jobs load the machine (B1 follow-up 2). The global Vitest timeout stays unchanged.
+ */
+const SLOW_TEST_TIMEOUT_MS = 30_000;
 const h = (ms: number, counter = 0, node = NODE_A): string =>
   `${String(BASE_MS + ms).padStart(13, '0')}-${counter.toString(16).padStart(4, '0')}-${node}`;
 
@@ -386,14 +391,18 @@ describe('stamp', () => {
       if (!parsed.ok) throw parsed.error;
     });
 
-    it('with 200-character slot notes fits at most 20, 12, 6 and 4 planned sets per slot with 12, 20, 30 and 40 slots; past that the write throws', () => {
-      expect([12, 20, 30, 40].map((slots) => mostSetsPerSlot(slots))).toEqual([20, 12, 6, 4]);
-      // Within the array maximums, yet over the byte limit: the write path gets RecordTooLargeError.
-      expect(() => stamp('workouts', null, workout(40, 5), h(1), NODE_A, BASE_MS)).toThrow(
-        RecordTooLargeError,
-      );
-      expect(bytesOf(WORKOUT_EXERCISES_MAX, PLANNED_SETS_MAX)).toBeGreaterThan(MAX_RECORD_BYTES);
-    });
+    it(
+      'with 200-character slot notes fits at most 20, 12, 6 and 4 planned sets per slot with 12, 20, 30 and 40 slots; past that the write throws',
+      () => {
+        expect([12, 20, 30, 40].map((slots) => mostSetsPerSlot(slots))).toEqual([20, 12, 6, 4]);
+        // Within the array maximums, yet over the byte limit: the write path gets RecordTooLargeError.
+        expect(() => stamp('workouts', null, workout(40, 5), h(1), NODE_A, BASE_MS)).toThrow(
+          RecordTooLargeError,
+        );
+        expect(bytesOf(WORKOUT_EXERCISES_MAX, PLANNED_SETS_MAX)).toBeGreaterThan(MAX_RECORD_BYTES);
+      },
+      SLOW_TEST_TIMEOUT_MS,
+    );
   });
 });
 
@@ -521,48 +530,54 @@ describe('untouched additive defaults (A1v §5)', () => {
       .map((field) => [table, field] as const),
   );
 
-  it('property: an untouched default never wins over an explicit write, in either merge order', () => {
-    expect(ADDITIVE.length).toBeGreaterThan(0);
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...ADDITIVE).chain(([table, field]) =>
-          fc.record({
-            table: fc.constant(table),
-            field: fc.constant(field),
-            base: recordArb(table, { deleted: false }),
-            explicit: fieldsArb(table).map((fields) => (fields as Record<string, unknown>)[field]),
-            edits: fc.array(fieldsArb(table), { minLength: 1, maxLength: 4 }),
-          }),
+  it(
+    'property: an untouched default never wins over an explicit write, in either merge order',
+    () => {
+      expect(ADDITIVE.length).toBeGreaterThan(0);
+      fc.assert(
+        fc.property(
+          fc.constantFrom(...ADDITIVE).chain(([table, field]) =>
+            fc.record({
+              table: fc.constant(table),
+              field: fc.constant(field),
+              base: recordArb(table, { deleted: false }),
+              explicit: fieldsArb(table).map(
+                (fields) => (fields as Record<string, unknown>)[field],
+              ),
+              edits: fc.array(fieldsArb(table), { minLength: 1, maxLength: 4 }),
+            }),
+          ),
+          hlcArb,
+          fc.array(hlcArb, { minLength: 4, maxLength: 4 }),
+          ({ table, field, base, explicit, edits }, clockB, clocksA) => {
+            const fallback: unknown = (TABLES[table].defaults as Record<string, unknown>)[field];
+            fc.pre(canonicalJson(explicit) !== canonicalJson(fallback));
+            const old = predating(base, field);
+            const onB = stamp(
+              table,
+              old,
+              asInput({ ...applyDefaults(table, old), [field]: explicit }),
+              clockB,
+              NODE_B,
+              BASE_MS,
+            ).record;
+            let onA: Envelope = old;
+            edits.forEach((edit, i) => {
+              const kept: unknown = (applyDefaults(table, onA) as Record<string, unknown>)[field];
+              const next = { ...edit, id: old.id, [field]: kept };
+              onA = stamp(table, onA, asInput(next), clocksA[i] ?? clockB, NODE_A, BASE_MS).record;
+            });
+            expect(Object.hasOwn(onA.fieldHlc, field)).toBe(false);
+            for (const merged of [merge(table, onA, onB), merge(table, onB, onA)]) {
+              expect(canonicalJson((merged as Record<string, unknown>)[field])).toBe(
+                canonicalJson(explicit),
+              );
+            }
+          },
         ),
-        hlcArb,
-        fc.array(hlcArb, { minLength: 4, maxLength: 4 }),
-        ({ table, field, base, explicit, edits }, clockB, clocksA) => {
-          const fallback: unknown = (TABLES[table].defaults as Record<string, unknown>)[field];
-          fc.pre(canonicalJson(explicit) !== canonicalJson(fallback));
-          const old = predating(base, field);
-          const onB = stamp(
-            table,
-            old,
-            asInput({ ...applyDefaults(table, old), [field]: explicit }),
-            clockB,
-            NODE_B,
-            BASE_MS,
-          ).record;
-          let onA: Envelope = old;
-          edits.forEach((edit, i) => {
-            const kept: unknown = (applyDefaults(table, onA) as Record<string, unknown>)[field];
-            const next = { ...edit, id: old.id, [field]: kept };
-            onA = stamp(table, onA, asInput(next), clocksA[i] ?? clockB, NODE_A, BASE_MS).record;
-          });
-          expect(Object.hasOwn(onA.fieldHlc, field)).toBe(false);
-          for (const merged of [merge(table, onA, onB), merge(table, onB, onA)]) {
-            expect(canonicalJson((merged as Record<string, unknown>)[field])).toBe(
-              canonicalJson(explicit),
-            );
-          }
-        },
-      ),
-      { numRuns: 200 },
-    );
-  });
+        { numRuns: 200 },
+      );
+    },
+    SLOW_TEST_TIMEOUT_MS,
+  );
 });
