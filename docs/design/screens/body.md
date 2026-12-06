@@ -45,15 +45,15 @@ Calm body tracking centered on the **EWMA trend line** (filtering daily water-we
 Split pane: left `1fr` holds the Weight Trend `ChartContainer` (with raw dots, EWMA trend, weekly rate, and data table toggle) + Recent Weigh-ins table; right `420px` holds quick `+ Log weigh-in` form, Measurements summary cards (clicking any measurement plots its trend chart), and Progress Photos entry card.
 
 ### Key Interactions & Safety Rules
-- **Log Weigh-in Sheet (BD-1):** `Weight` (`NumberField`, `inputMode="decimal"`, metric/imperial per setting), `Date & time` (multiple per day allowed), optional `Note`, and checkbox `"Exclude from trend"` (for post-travel/illness anomalies).
-- **Outlier prompt (BD-1, `science.md` §2):** If a new weigh-in differs sharply from the current trend (e.g., > 2.5 kg / 5 lb jump in 24 h), shows a calm inline check before saving: `"84.2 kg is 5.8 kg above your recent trend (78.4 kg). Is this right, or would you like to exclude it from your trend?"` with `[Save normally]`, `[Save & exclude from trend]`, `[Edit value]`.
+- **Log Weigh-in Sheet (BD-1):** `Weight` (`TextField` with `inputMode="decimal"` per the numeric-input rule in `docs/task-specs/_feature-common.md`, metric/imperial per setting), `Date & time` (multiple per day allowed), optional `Note`, and checkbox `"Exclude from trend"` (for post-travel/illness anomalies).
+- **Outlier prompt (BD-1, `science.md` §2):** If a new weigh-in is further from the current trend than core's `isWeightOutlier` allows (more than 2.5 kg or 3 % of the trend, whichever is larger), shows a calm inline check before saving: `"84.2 kg is 5.8 kg above your recent trend (78.4 kg). Is this right, or would you like to exclude it from your trend?"` with `[Save normally]`, `[Save & exclude from trend]`, `[Edit value]`.
 - **Measurements (BD-2):** Supports `Body fat %` (feeds Katch-McArdle BMR when present), `Waist`, `Hips`, `Chest`, `Neck`, `Arm`, `Thigh`, `Calf`. Optional **Body-fat entry assist** (Should: Navy circumference formula calculator inside the BF% sheet, clearly labelled `"Estimate from waist/neck/hips"`).
 - **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):** Hides all body-weight values, EWMA trend numbers, recent weigh-in value rows, and the weight chart. **`+ Log weigh-in` stays available** so users who want quiet continuity can still record weigh-ins; saving shows `"Weigh-in saved"` without echoing the number. Non-weight measurements (waist, chest, etc.) and notes remain visible.
 
 ### States & Accessibility
 - **Empty / First run:** `"Log your first weigh-in. Once you have a few days logged, Castiron draws a smooth trend line so normal daily water shifts don't distract you."`
 - **Offline / Loading / Error / Syncing / Read-only (`v > known`):** 100% offline Dexie writes; delete has 5 s UndoToast; read-only records display `"Update Castiron to edit this"`.
-- **Accessibility:** Chart includes plain-English trend summary + full data table toggle (`Date`, `Raw weight`, `EWMA trend`, `Excluded`).
+- **Accessibility:** Chart includes plain-English trend summary + full data table toggle (`Date`, `Weight`, `Trend`, `Excluded`).
 
 ---
 
@@ -74,7 +74,7 @@ Private, **on-device-only** progress photos with pose tags and side-by-side comp
   - **Offline:** Works 100% offline (photos live in local Dexie `photos` store, ARCH §5.1).
   - **Error (storage full):** `"Not enough browser storage to save this photo. Export and free space in Settings → Storage."`
   - **Long content:** Uses compressed thumbnails (`thumb` blob) in grid to keep scrolling smooth and memory low on iPhone.
-- **Accessibility:** Every photo button has `aria-label="Front pose photo from December 1, 2026"`; Compare controls are keyboard-selectable.
+- **Accessibility:** Every photo button has an `aria-label` of pose and date, with the date from `Intl.DateTimeFormat(locale, { dateStyle: 'long' })` (en-US: `"Front photo, December 1, 2026"`); Compare controls are keyboard-selectable.
 
 ---
 

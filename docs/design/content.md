@@ -90,6 +90,46 @@ Values entered by the user are **stored as entered** (`Measure = { value, unit }
 - **Numbers-light mode description (WB-2 — `/settings/wellbeing`):**
   > `"Hide calories, daily energy bars, and body weight numbers across the app. Your food log, protein, water, and workouts stay right where they are."`
 
+**B7a1 (targets & onboarding):**
+- **Low BMI (`lowBmi` — `/onboarding/summary`, `/targets`):**
+  > `"Weight-loss targets and goal weights below BMI 18.5 aren't offered; choose Maintain or adjust your`
+  > `goal weight."`
+- **Custom-split fit warning (`/targets`):**
+  - **Standard mode:**
+    > `"This split needs at least {minimum}/day. Lower protein or fat, or choose a preset."`
+  - **Numbers-light mode:**
+    > `"This split doesn't fit your energy target. Lower protein or fat, or choose a preset."`
+- **Custom-split fallback (K22 — `/targets`):**
+  > `"Your custom split doesn't fit your current energy target, so Castiron is using Balanced for now.`
+  > `[Edit split]"`
+- **Onboarding setup failure (`/onboarding/summary`):**
+  > `"Setup couldn't be saved. Your answers are kept, so try again."`
+
+**B7c (weekly check-in — `/check-in`):**
+- **Low BMI (`lowBmi`):**
+  > `"Weight-loss targets pause at BMI 18.5 or below. Switch to Maintain on Targets."`
+- **Custom-split invalid (`invalid`, `reason: 'customSplit'`):**
+  > `"Your custom split no longer fits the new energy target."`
+- **Generic invalid (`invalid`, other reasons):**
+  > `"Castiron couldn't compute a check-in from your current data. Check your details on Targets."`
+
+**Install (ON-4 — B7a1 welcome tip, B8 Today card `settings.install` and Settings `storage`):**
+- **Welcome tip (`/welcome`, iOS Safari outside the Home Screen app):**
+  > `"Add to Home Screen to keep your data safe from Safari's 7-day cleanup."` + `"How to install"`
+- **Desktop install button (`/welcome` and Settings `storage`, when the browser offers installing):**
+  `"Install Castiron"`
+- **Today card (iOS Safari outside the Home Screen app, after onboarding):**
+  > Title: `"Add Castiron to your Home Screen"`
+  > Body: `"Installing keeps your data safe from Safari's 7-day cleanup and enables full-screen workouts. Tap Share,`
+  > `then Add to Home Screen."`
+  > Actions: `"How to install"` (expands the two steps) · `"Not now"` (hides the card on this device for 30 days).
+- **The two steps (behind every `"How to install"`, and in Settings `storage`):**
+  > `"1. Tap Share in Safari's toolbar (or tap ⋯, then Share)."`
+  > `"2. Choose Add to Home Screen, then tap Add."`
+  > *(iOS 26 and later show an "Open as Web App" switch in that sheet, on by default; the steps don't mention it.
+  > The real-iPhone checklist confirms the steps on the current iOS.)*
+- **Settings `storage` when installed:** `"Installed"`
+
 ### 3.3 Numbers-light mode rules (PRD WB-2 — single source of truth)
 
 Every screen spec references these normative rules when `settings.wellbeing.numbersLight === true`:
@@ -126,10 +166,10 @@ Every error message follows a **two-part structure**: (1) what happened in plain
 ### 4.2 Auth & API error mapping (ARCH §8.1, ADR-0005)
 | Error code | User-facing copy |
 |---|---|
-| `unauthorized` (login) | `"Username or passphrase is incorrect."` *(Uniform per ADR-0005; never reveal whether username exists)* |
+| `unauthorized` (login) | `"Username or passphrase wasn't recognised."` *(Uniform per ADR-0005; never reveal whether username exists)* |
 | `username_taken` | `"That username is already taken. Try another one."` |
 | `signup_closed` | `"New account sign-ups are closed on this server. You can keep using Castiron locally on this device."` |
-| `rate_limited` | `"Too many attempts. Try again in {N} minutes."` |
+| `rate_limited` | `"Too many attempts. Try again in {N} minutes."` / `"Too many attempts. Try again in 1 minute."` *(`{N}` from `Retry-After`, B8 deliverable 6)* |
 | `stale_key` (409) | `"Your account was reset on another device. Choose whether to merge this device's data or start fresh from your account."` |
 | `quota_exceeded` (507) | `"Your encrypted sync storage is full (50 MB). You can still log locally and export your data."` |
 | `payload_too_large` (413) | `"This item is too large to sync (over 40 KB). Split large recipes into two smaller ones."` |
@@ -137,11 +177,31 @@ Every error message follows a **two-part structure**: (1) what happened in plain
 | Newer schema record (`v > known`, ARCH §4.7) | `"Update Castiron to edit this"` *(Inline read-only banner on the affected record)* |
 | Offline on network action | `"You're offline. This action needs a connection—your local logs still work normally."` |
 
+**B8 (account errors):**
+
+| Error code | User-facing copy |
+|---|---|
+| `rate_limited` (missing or invalid `Retry-After`) | `"Too many attempts. Try again in a few minutes."` |
+| `unauthorized` (`recoverStart`) | `"Username or recovery key wasn't recognised."` |
+| `unauthorized` (`verifyKit`) | `"That recovery key didn't match this account."` |
+| `unauthorized` (`recoverFinish`) | `"Recovery session expired. Start recovery again."` |
+| `unauthorized` (`reauth`: passphrase, kit rotation, delete) | `"Current passphrase wasn't recognised."` |
+| `unauthorized` (`session`) | `"Your session ended. Sign in again to resume syncing."` |
+| `bad_request` | `"Castiron sent something the server couldn't read. Try again; if it keeps happening, copy a report from Diagnostics."` |
+| `forbidden` | `"The server blocked this request for security. Reload Castiron and try again."` |
+| `not_found` | `"That item no longer exists on the server."` |
+| `gone` | `"Sync is catching up with your account. This can take a moment."` |
+| `batch_id_reused` | `"Sync hit a hiccup and will retry automatically."` |
+| `server_error` | `"The sync server had a problem. Your data is safe on this device; try again later."` |
+
 ### 4.3 Plain-language E2E privacy summary (AC-5)
 Used on `/account`, `/account/signup`, and `/about`:
 > **What the sync server can see:** your username, how many encrypted records you store, their sizes, and when your devices sync.
 > **What the sync server cannot see:** your food diary, workouts, weights, targets, notes, or custom foods—they are encrypted on your device before upload.
 > **Important:** Because we never have your passphrase or recovery key, losing both with no signed-in device left means the cloud copy cannot be recovered. Keep your recovery kit somewhere safe.
+
+**B8 (export plaintext notice — `/data`):**
+> `"Exports are unencrypted files so you can read and move them anywhere — store them somewhere safe."`
 
 ---
 
@@ -364,3 +424,15 @@ and a final `" and "` (no serial comma, no full stop): `"Needs a bench"`, `"Need
 | Disabled 5/3/1 or GZCLP | The §6.2 "Needs …" line, for example `"Needs a barbell and a rack"` |
 | A swap in a template preview | `"{from} → {to}"` |
 | Left-out list | `"Left out — nothing similar fits {gym}: {exercises}"` |
+
+## 7. Today (TD-1)
+
+### 7.1 Customize sheet
+| Where | Copy |
+|---|---|
+| Sheet title | `"Customize Today"` |
+| Sheet description | `"Choose which cards appear on this device and set their order."` |
+| Notice row (cards with `order` below 20), under its show/hide switch | `"Appears at the top when needed"` |
+| Move buttons (accessible names; notice rows have none) | `"Move {card} up"` · `"Move {card} down"` |
+| Footer | `"Reset default"` · `"Done"` |
+| No cards contributed yet | `"No summary cards are available to customize yet."` |

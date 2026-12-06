@@ -90,6 +90,7 @@ The calm daily starting point combining training and nutrition at a glance, with
 4. `40` — **Weight Trend sparkline card** (B7; automatically omitted when `settings.wellbeing.numbersLight === true`).
 5. `50` — **Weekly Summary / Strength snapshot card** (B7).
 - **Card customisation storage (TD-1 Should):** The `"Customize"` sheet lets users show, hide, and reorder contributed cards using accessible Move Up / Move Down buttons. Card order and hidden state are stored **device-locally** in `localStorage['castiron.today.cards']` (`{ order: string[], hidden: string[] }`) through `apps/web/src/lib/storage.ts` — never synced and no schema change required.
+- **Notice tier (U1f):** Cards with `order` below 20 (the actionable notices above) always come first, sorted by `order`, whatever the saved order says. In the Customize sheet a notice row keeps its show/hide switch, with the description `"Appears at the top when needed"`, but has no Move Up / Move Down buttons, so notices can be hidden but not moved.
 - **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):**
   - **Nutrition card:** Energy ring and all kcal/kJ figures are omitted and replaced by the **Protein** progress bar (`--macro-protein`), alongside Carbs, Fat, and Water.
   - **Weekly check-in card (TG-3):** Hidden while Numbers-light is on (weekly adaptive check-ins pause).
@@ -119,7 +120,7 @@ The calm daily starting point combining training and nutrition at a glance, with
 - **Tap `Start workout` / `Resume workout`:** If no workout is active, immediately creates an active workout from today's scheduled routine and opens `/train/workout/$id` (1 tap; 2 taps if readiness check-in TR-10 is enabled). Whenever a workout is already `active`, both the Quick Action and Today's Workout card switch to **`Resume workout`** (navigating straight to the active `/train/workout/$id`) and never offer starting a second workout.
 - **Tap `Log weight`:** Opens compact Weigh-in sheet (`Weight` input with unit toggle + optional note + `Save`).
 - **Tap Energy ring:** Toggles `settings.diary.showRemaining` between `"640 kcal left"` and `"1,560 / 2,200 kcal"`.
-- **iOS Safari non-standalone Install Card (ON-4):** Title `"Add Castiron to your Home Screen"`, copy `"Installing keeps your data safe from Safari's 7-day cleanup and enables full-screen workouts. Tap Share, then Add to Home Screen."`, actions `"How to install"` (expands 2-step graphic) and `"Dismiss"`.
+- **iOS Safari non-standalone Install Card (ON-4):** Title `"Add Castiron to your Home Screen"`, copy `"Installing keeps your data safe from Safari's 7-day cleanup and enables full-screen workouts. Tap Share, then Add to Home Screen."`, actions `"How to install"` (expands 2-step graphic) and `"Not now"` (hides the card for 30 days; copy and steps in `content.md` §3.2).
 
 ### Accessibility
 - **Focus order:** Header (`h1 "Today"`) → SyncBadge → Optional banner → Quick Actions group (`role="group" aria-label="Quick actions"`) → Cards in visual order → Floating workout bar → Bottom nav.

@@ -1,0 +1,196 @@
+/**
+ * Housekeeping (ARCHITECTURE §5.4): once a day, at idle, in one tab (Web Lock `castiron-housekeeping`).
+ *
+ * - Hard-deletes tombstones whose `deleted` unit HLC is more than {@link TOMBSTONE_TTL_DAYS} days old and that have
+ *   no outbox row, and drops their `recordSeq` rows. Purging a tombstone changes no live read, so it bumps no table
+ *   version (derived caches stay valid).
+ * - Trims `foodCache` to {@link FOOD_CACHE_MAX} rows by `lastUsedAt` (bumping its version and posting `tables`) and
+ *   `diagnostics` to 500.
+ * - After an app-version change, retries the `foreign` rows through the callback B4b registers
+ *   (`setForeignRetry`). Until a retry has run for the current version, `meta.lastAppVersion` is left alone, so the
+ *   retry happens as soon as B4b registers.
+ * - Writes `meta.housekeepingAt`.
+ *
+ * Without `navigator.locks` (very old browsers), it logs `housekeeping/lock.unavailable` and runs unlocked; every
+ * step is idempotent, so two tabs running it at once only duplicate work.
+ */
+import { DELETED_UNIT, type Envelope } from '@castiron/core/schema';
+import { parseHlc } from '@castiron/core/sync';
+import type { Table } from 'dexie';
+import { errorCode, log } from '../lib/log.ts';
+import { DIAGNOSTICS_MAX, trimDiagnostics } from './diagnostics.ts';
+import { bumpLocalStores, getMeta, setMeta } from './meta.ts';
+import { getDb } from './open.ts';
+import { SYNCED_TABLES, syncedTable, type CastironDb } from './schema.ts';
+
+export const HOUSEKEEPING_LOCK = 'castiron-housekeeping';
+export const HOUSEKEEPING_INTERVAL_MS = 24 * 60 * 60 * 1000;
+export const TOMBSTONE_TTL_DAYS = 90;
+export const TOMBSTONE_TTL_MS = TOMBSTONE_TTL_DAYS * 24 * 60 * 60 * 1000;
+export const FOOD_CACHE_MAX = 5000;
+
+/** Retries the `foreign` rows (B4b's pull apply step). Resolves when done. */
+export type ForeignRetry = () => Promise<void>;
+
+let foreignRetry: ForeignRetry | null = null;
+
+/** B4b registers its `foreign` retry here (`null` unregisters). Until then the retry is a no-op. */
+export function setForeignRetry(fn: ForeignRetry | null): void {
+  foreignRetry = fn;
+}
+
+/**
+ * Runs the registered `foreign` retry now (B8's Diagnostics). Resolves `true` when it ran, `false` when none is
+ * registered. A failing retry rejects.
+ */
+export async function retryForeign(): Promise<boolean> {
+  const fn = foreignRetry;
+  if (fn === null) return false;
+  await fn();
+  return true;
+}
+
+/** The time a tombstone was deleted: its `deleted` unit HLC, else its record HLC; null when unreadable. */
+export function deletedAt(record: Envelope): number | null {
+  const hlc = Object.hasOwn(record.fieldHlc, DELETED_UNIT)
+    ? record.fieldHlc[DELETED_UNIT]
+    : record.hlc;
+  if (hlc === undefined) return null;
+  try {
+    return parseHlc(hlc).ms;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hard-deletes the tombstones of every synced table deleted before `now - 90 days` that have no outbox row, and
+ * their `recordSeq` rows. Returns how many records were purged.
+ */
+export async function purgeTombstones(now: number, db: CastironDb = getDb()): Promise<number> {
+  const cutoff = now - TOMBSTONE_TTL_MS;
+  let purged = 0;
+  for (const name of SYNCED_TABLES) {
+    purged += await db.transaction('rw', [name, 'outbox', 'recordSeq'], async () => {
+      const table = syncedTable(db, name) as unknown as Table<Envelope, string>;
+      const candidates = await table
+        .filter((r) => {
+          if (!r.deleted) return false;
+          const at = deletedAt(r);
+          return at !== null && at < cutoff;
+        })
+        .primaryKeys();
+      if (candidates.length === 0) return 0;
+      const queued = await db.outbox.bulkGet(candidates);
+      const ids = candidates.filter((_, i) => queued[i] === undefined);
+      if (ids.length === 0) return 0;
+      await table.bulkDelete(ids);
+      await db.recordSeq.bulkDelete(ids);
+      return ids.length;
+    });
+  }
+  return purged;
+}
+
+/** Deletes the least recently used `foodCache` rows beyond `max`. Returns how many were deleted. */
+export async function trimFoodCache(
+  max: number = FOOD_CACHE_MAX,
+  db: CastironDb = getDb(),
+): Promise<number> {
+  return db.transaction('rw', ['foodCache', 'meta'], async () => {
+    const count = await db.foodCache.count();
+    if (count <= max) return 0;
+    const old = await db.foodCache
+      .orderBy('lastUsedAt')
+      .limit(count - max)
+      .primaryKeys();
+    await db.foodCache.bulkDelete(old);
+    await bumpLocalStores(db, ['foodCache']);
+    return old.length;
+  });
+}
+
+async function retryForeignIfNewVersion(appVersion: string, db: CastironDb): Promise<boolean> {
+  const last = await getMeta(db, 'lastAppVersion');
+  if (last === appVersion) return false;
+  const pending = await db.foreign.count();
+  if (pending > 0) {
+    if (foreignRetry === null) return false;
+    await foreignRetry();
+  }
+  await setMeta(db, 'lastAppVersion', appVersion);
+  return pending > 0;
+}
+
+export interface HousekeepingOptions {
+  /** The running app version (for the `foreign` retry). */
+  readonly appVersion: string;
+  /** Run even if it ran less than a day ago. */
+  readonly force?: boolean;
+  /** For tests. */
+  readonly now?: number;
+}
+
+export type HousekeepingResult =
+  | { readonly status: 'notDue' }
+  | { readonly status: 'locked' }
+  | {
+      readonly status: 'ran';
+      readonly purged: number;
+      readonly foodCacheTrimmed: number;
+      readonly diagnosticsTrimmed: number;
+      readonly foreignRetried: boolean;
+    };
+
+async function runSteps(options: HousekeepingOptions, db: CastironDb): Promise<HousekeepingResult> {
+  const now = options.now ?? Date.now();
+  const last = await getMeta(db, 'housekeepingAt');
+  if (
+    options.force !== true &&
+    typeof last === 'number' &&
+    now - last < HOUSEKEEPING_INTERVAL_MS &&
+    now >= last
+  ) {
+    return { status: 'notDue' };
+  }
+  const purged = await purgeTombstones(now, db);
+  const foodCacheTrimmed = await trimFoodCache(FOOD_CACHE_MAX, db);
+  const diagnosticsTrimmed = await trimDiagnostics(db, DIAGNOSTICS_MAX);
+  let foreignRetried = false;
+  try {
+    foreignRetried = await retryForeignIfNewVersion(options.appVersion, db);
+  } catch (err) {
+    log('warn', 'housekeeping', 'foreign.failed', { error: errorCode(err) });
+  }
+  await setMeta(db, 'housekeepingAt', now);
+  log('info', 'housekeeping', 'done', {
+    purged,
+    foodCacheTrimmed,
+    diagnosticsTrimmed,
+    foreignRetried,
+  });
+  return { status: 'ran', purged, foodCacheTrimmed, diagnosticsTrimmed, foreignRetried };
+}
+
+/**
+ * Runs housekeeping if it is due (or `force`), under the Web Lock in one tab: another tab holding the lock makes
+ * this call resolve `locked` at once. Never rejects: a failure is logged and resolves `ran` only if it finished.
+ */
+export async function runHousekeeping(
+  options: HousekeepingOptions,
+  db: CastironDb = getDb(),
+): Promise<HousekeepingResult | { readonly status: 'failed' }> {
+  try {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    if (typeof locks?.request !== 'function') {
+      log('warn', 'housekeeping', 'lock.unavailable');
+      return await runSteps(options, db);
+    }
+    return await locks.request(HOUSEKEEPING_LOCK, { ifAvailable: true }, async (lock) =>
+      lock === null ? ({ status: 'locked' } as const) : runSteps(options, db),
+    );
+  } catch (err) {
+    log('error', 'housekeeping', 'failed', { error: errorCode(err) });
+    return { status: 'failed' };
+  }
+}

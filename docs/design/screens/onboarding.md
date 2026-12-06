@@ -26,8 +26,9 @@ Lets a new user start immediately **without creating an account** (ON-1), explai
 │  └───────────────────────────────┘  │
 │                                     │
 │  ┌─ iOS Safari tip (ON-4) ───────┐  │ ← Shown only in iOS browser tab
-│  │ Add to Home Screen so Safari  │  │
-│  │ never clears your data.       │  │
+│  │ Add to Home Screen to keep    │  │
+│  │ your data safe from Safari's  │  │
+│  │ 7-day cleanup.                │  │
 │  │ [How to install]              │  │
 │  └───────────────────────────────┘  │
 │                                     │
