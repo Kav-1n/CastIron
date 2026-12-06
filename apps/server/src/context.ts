@@ -19,6 +19,27 @@ export interface AppEnv {
 
 export type AppContext = Context<AppEnv>;
 
+/**
+ * Where an operation pauses between reading its snapshot (and doing its crypto work) and committing its
+ * guarded batch. Tests use {@link Hooks.pause} to run a competing request exactly there.
+ */
+export type PausePoint =
+  | 'login'
+  | 'recoverStart'
+  | 'recoverFinish'
+  | 'passphrase'
+  | 'recoveryKit'
+  | 'reset'
+  | 'delete'
+  | 'push';
+
+/** Test seams. Production uses the no-op default. */
+export interface Hooks {
+  pause(point: PausePoint): Promise<void>;
+}
+
+export const NO_HOOKS: Hooks = { pause: () => Promise.resolve() };
+
 /** Shared, per-app dependencies of every route. */
 export interface Services {
   db: Db;
@@ -30,4 +51,5 @@ export interface Services {
   /** The client IP for rate limiting, or `''` if unknown. Only ever used as an HMAC input. */
   clientIp: (c: Context) => string;
   syncLimiter: SyncLimiter;
+  hooks: Hooks;
 }

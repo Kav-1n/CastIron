@@ -19,19 +19,25 @@ import { timingSafeEqual } from '../auth/crypto.ts';
 import { clearSessionCookie, requireSession, sessionLoader } from '../auth/session.ts';
 import {
   accountSummary,
+  deleteAccountBatch,
   deleteSession,
-  deleteUser,
   listSessions,
   passphraseChangeBatch,
   recoveryKitBatch,
   resetBatch,
   userById,
+  type Actor,
   type UserRow,
 } from '../db/queries.ts';
 
-/** `/api/account/*` (ARCHITECTURE §8.2, §9.5). Every route needs a session and is scoped to its user. */
+/**
+ * `/api/account/*` (ARCHITECTURE §8.2, §9.5). Every route needs a session and is scoped to its user. Each
+ * mutation reads its snapshot, does its crypto work, then commits one guarded batch (B3 review F4): the batch
+ * applies only if the snapshot (hash or key generation) and the acting session are still current, so the
+ * loser of any race between two account operations changes nothing.
+ */
 export function accountRoutes(services: Services): Hono<AppEnv> {
-  const { db, secrets, config, log } = services;
+  const { db, secrets, config, log, hooks } = services;
   const app = new Hono<AppEnv>();
   const lock = new UserLock(services);
   app.use('*', sessionLoader(services));
@@ -43,8 +49,13 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
   }
 
   /**
-   * Proves the passphrase again with `authKey`. Wrong keys count towards the same lockout as failed logins,
-   * so a stolen session can't be used to guess the passphrase.
+   * Proves the passphrase again with `authKey` and returns the user row it was checked against.
+   *
+   * Wrong keys count against the same per-username failure counter as failed logins and can trigger the
+   * same lockout, and an active lockout blocks these re-authenticated operations as well as login and
+   * recovery start (B3 addendum A3, superseding fix round 1's F6 decision not to count them). Sync and other
+   * session use are unaffected. The trade-off: a hijacked session can lock its owner out of logging in for
+   * up to an hour at a time (docs/notes/B3.md).
    */
   async function provePassphrase(session: SessionContext, authKey: string): Promise<UserRow> {
     await lock.check(session.username);
@@ -56,6 +67,13 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
     }
     return user;
   }
+
+  /** The acting session at commit time: taken after the crypto work and the test pause point. */
+  const actor = (session: SessionContext): Actor => ({
+    userId: session.userId,
+    sessionId: session.id,
+    now: services.now(),
+  });
 
   app.get('/', async (c) => {
     const session = requireSession(c);
@@ -91,16 +109,16 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
       secrets.authHash(body.authKey),
       secrets.wrap(user.id, 'pw', body.wrappedDekPw),
     ]);
+    await hooks.pause('passphrase');
     const results = await db.batch(
-      passphraseChangeBatch(user.id, session.id, user.auth_hash, services.now(), {
+      passphraseChangeBatch(actor(session), user.auth_hash, {
         salt: body.salt,
         kdf: JSON.stringify(body.kdf),
         authHash,
         wrappedDekPw,
       }),
     );
-    // A concurrent change won the race; the old passphrase is no longer current.
-    if (results[0]?.changes !== 1) throw unauthorized();
+    if (results[1]?.changes !== 1) throw unauthorized();
     log({ level: 'info', event: 'passphrase_changed', userId: user.id });
     return c.json({ ok: true });
   });
@@ -113,10 +131,11 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
       secrets.authHash(body.recoveryAuthKey),
       secrets.wrap(user.id, 'rec', body.wrappedDekRec),
     ]);
+    await hooks.pause('recoveryKit');
     const results = await db.batch(
-      recoveryKitBatch(user.id, user.auth_hash, services.now(), { recoveryHash, wrappedDekRec }),
+      recoveryKitBatch(actor(session), user.auth_hash, { recoveryHash, wrappedDekRec }),
     );
-    if (results[0]?.changes !== 1) throw unauthorized();
+    if (results[1]?.changes !== 1) throw unauthorized();
     log({ level: 'info', event: 'recovery_kit_rotated', userId: user.id });
     return c.json({ ok: true });
   });
@@ -125,7 +144,7 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
     const session = requireSession(c);
     const body = await readBody(c, ResetRequest);
     if (body.confirm !== resetConfirmation(session.username)) {
-      throw new ApiError('bad_request', 'confirm must be "RESET <username>"');
+      throw new ApiError('bad_request', { field: 'confirm' });
     }
     const userId = session.userId;
     const [authHash, recoveryHash, wrappedDekPw, wrappedDekRec] = await Promise.all([
@@ -134,8 +153,11 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
       secrets.wrap(userId, 'pw', body.wrappedDekPw),
       secrets.wrap(userId, 'rec', body.wrappedDekRec),
     ]);
+    await hooks.pause('reset');
+    // Guarded by the key generation the session loader read at the start of the request: of two racing
+    // resets only the first commits.
     const results = await db.batch(
-      resetBatch(userId, session.id, services.now(), {
+      resetBatch(actor(session), session.dekGen, {
         salt: body.salt,
         kdf: JSON.stringify(body.kdf),
         authHash,
@@ -144,7 +166,7 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
         wrappedDekRec,
       }),
     );
-    const updated = results[3]?.rows[0] as { dek_gen: number } | undefined;
+    const updated = results[4]?.rows[0] as { dek_gen: number } | undefined;
     if (updated === undefined) throw unauthorized();
     log({ level: 'info', event: 'account_reset', userId });
     const response: ResetResponse = { dekGen: updated.dek_gen };
@@ -155,7 +177,12 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
     const session = requireSession(c);
     const body = await readBody(c, DeleteAccountRequest);
     const user = await provePassphrase(session, body.authKey);
-    await deleteUser(db, user.id);
+    const { userKey, lockKey } = await lock.keys(session.username);
+    await hooks.pause('delete');
+    const results = await db.batch(
+      deleteAccountBatch(actor(session), user.auth_hash, userKey, lockKey),
+    );
+    if ((results[1]?.rows.length ?? 0) !== 1) throw unauthorized();
     clearSessionCookie(c, services);
     log({ level: 'info', event: 'account_deleted', userId: user.id });
     return c.json({ ok: true });
@@ -180,7 +207,7 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
     const session = requireSession(c);
     const id = c.req.param('id');
     const { changes } = await deleteSession(db, session.userId, id);
-    if (changes === 0) throw new ApiError('not_found', 'No such session');
+    if (changes === 0) throw new ApiError('not_found');
     if (id === session.id) clearSessionCookie(c, services);
     log({ level: 'info', event: 'session_revoked', userId: session.userId });
     return c.json({ ok: true });

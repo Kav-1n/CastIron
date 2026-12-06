@@ -19,5 +19,13 @@ ENVIRONMENT=development
 # QUOTA_BYTES=52428800
 # SYNC_RATE_PER_MIN=120
 # MIN_CLIENT_VERSION=1.0.0
-# Node only, behind a reverse proxy: take the client IP from X-Forwarded-For.
-# TRUST_PROXY=false
+
+# Node entry only (process settings, ignored by the Worker).
+# HOST: listen address. The default 127.0.0.1 is local only; use 0.0.0.0 or :: only behind a firewall or a
+# reverse proxy you control, and keep the listener itself private.
+# HOST=127.0.0.1
+# PORT=8787
+# TRUSTED_PROXIES: comma-separated exact IP addresses (no CIDR ranges) of the reverse proxies in front of this
+# server. X-Forwarded-For is honoured only from these peers, walked right to left past the proxies, so each
+# proxy must append the address it saw. Unset: the socket address is the client. (TRUST_PROXY is retired.)
+# TRUSTED_PROXIES=

@@ -16,11 +16,13 @@ export interface Config {
   syncRatePerMin: number;
   /** The effective minimum client version: the higher of the core constant and `MIN_CLIENT_VERSION`. */
   minClientVersion: string;
-  /** Node only: take the client IP from the first `X-Forwarded-For` hop. */
-  trustProxy: boolean;
 }
 
-/** Every problem found in the environment, so an operator can fix them in one go. */
+/**
+ * Every problem found in the environment, so an operator can fix them in one go. Problems name variables and
+ * what they must look like, never the values they were given (B3 review F14): a misplaced secret must not end
+ * up in a log or an error response.
+ */
 export class ConfigError extends Error {
   readonly problems: readonly string[];
   constructor(problems: string[]) {
@@ -59,7 +61,7 @@ function bool(env: Env, name: string, fallback: boolean, problems: string[]): bo
   if (value === undefined) return fallback;
   if (['true', '1', 'yes'].includes(value.toLowerCase())) return true;
   if (['false', '0', 'no'].includes(value.toLowerCase())) return false;
-  problems.push(`${name} must be true or false (got "${value}")`);
+  problems.push(`${name} must be true or false`);
   return fallback;
 }
 
@@ -68,7 +70,7 @@ function int(env: Env, name: string, fallback: number, min: number, problems: st
   if (value === undefined) return fallback;
   const n = Number(value);
   if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n < min) {
-    problems.push(`${name} must be an integer ≥ ${min} (got "${value}")`);
+    problems.push(`${name} must be an integer ≥ ${String(min)}`);
     return fallback;
   }
   return n;
@@ -92,7 +94,7 @@ export function loadConfig(env: Env): Config {
   if (environmentRaw === 'development' || environmentRaw === 'production') {
     environment = environmentRaw;
   } else {
-    problems.push(`ENVIRONMENT must be "production" or "development" (got "${environmentRaw}")`);
+    problems.push('ENVIRONMENT must be "production" or "development"');
   }
 
   let origin = '';
@@ -104,11 +106,13 @@ export function loadConfig(env: Env): Config {
     try {
       url = new URL(originRaw);
     } catch {
-      problems.push(`ORIGIN is not a URL (got "${originRaw}")`);
+      problems.push('ORIGIN is not a URL');
     }
     if (url !== null) {
       if (url.origin !== originRaw.replace(/\/$/, '')) {
-        problems.push(`ORIGIN must be an origin only (scheme, host, port), e.g. ${url.origin}`);
+        problems.push(
+          'ORIGIN must be an origin only (scheme, host, port), e.g. https://example.com',
+        );
       } else if (
         url.protocol !== 'https:' &&
         !(environment === 'development' && url.protocol === 'http:' && isLoopbackHost(url.hostname))
@@ -127,7 +131,7 @@ export function loadConfig(env: Env): Config {
   if (minRaw !== undefined) {
     const cmp = compareSemver(minRaw, MIN_CLIENT_VERSION);
     if (cmp === null) {
-      problems.push(`MIN_CLIENT_VERSION must be a semantic version (got "${minRaw}")`);
+      problems.push('MIN_CLIENT_VERSION must be a semantic version');
     } else if (cmp > 0) {
       // The variable can raise the minimum, never lower it (§9.8).
       minClientVersion = minRaw;
@@ -144,8 +148,12 @@ export function loadConfig(env: Env): Config {
     quotaBytes: int(env, 'QUOTA_BYTES', 52_428_800, 0, problems),
     syncRatePerMin: int(env, 'SYNC_RATE_PER_MIN', 120, 1, problems),
     minClientVersion,
-    trustProxy: bool(env, 'TRUST_PROXY', false, problems),
   };
+  // B3 review F7: a boolean that trusted any peer's X-Forwarded-For was replaced by an explicit list, parsed
+  // by the Node entry (`client-ip.ts`). Refuse to start rather than silently ignore the old setting.
+  if (str(env, 'TRUST_PROXY') !== undefined) {
+    problems.push('TRUST_PROXY is no longer supported; it was replaced by TRUSTED_PROXIES');
+  }
   if (problems.length > 0) throw new ConfigError(problems);
   return config;
 }

@@ -8,11 +8,14 @@ import {
   MIN_CLIENT_VERSION,
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
+  resetConfirmation,
   type Kdf,
 } from '@castiron/core/sync';
 import { expect } from 'vitest';
 import { createApp } from '../app.ts';
+import { cookieName } from '../auth/session.ts';
 import type { Config } from '../config.ts';
+import type { PausePoint } from '../context.ts';
 import type { Db } from '../db/types.ts';
 import type { LogEntry } from '../log.ts';
 
@@ -37,7 +40,6 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     quotaBytes: 52_428_800,
     syncRatePerMin: 120,
     minClientVersion: MIN_CLIENT_VERSION,
-    trustProxy: false,
     ...overrides,
   };
 }
@@ -75,6 +77,19 @@ export function newCredentials(username: string, deviceName = 'Test iPhone'): Cr
     wrappedDekPw: rand(60),
     wrappedDekRec: rand(60),
     deviceName,
+  };
+}
+
+/** A `POST /api/account/reset` body that installs `next` for `username`. */
+export function resetBody(username: string, next: Credentials) {
+  return {
+    confirm: resetConfirmation(username),
+    salt: next.salt,
+    kdf: next.kdf,
+    authKey: next.authKey,
+    wrappedDekPw: next.wrappedDekPw,
+    recoveryAuthKey: next.recoveryAuthKey,
+    wrappedDekRec: next.wrappedDekRec,
   };
 }
 
@@ -128,8 +143,8 @@ export class Client {
     };
     const payload = options.raw ?? (body === undefined ? undefined : JSON.stringify(body));
     if (payload !== undefined) headers['Content-Type'] = 'application/json';
-    const cookieName = this.harness.config.origin.startsWith('https:') ? '__Host-sid' : 'sid';
-    if (this.cookie !== undefined) headers['Cookie'] = `${cookieName}=${this.cookie}`;
+    const name = cookieName(this.harness.config);
+    if (this.cookie !== undefined) headers['Cookie'] = `${name}=${this.cookie}`;
     for (const [name, value] of Object.entries(options.headers ?? {})) {
       if (value === undefined) Reflect.deleteProperty(headers, name);
       else headers[name] = value;
@@ -140,7 +155,7 @@ export class Client {
     for (const line of res.headers.getSetCookie()) {
       const [pair = ''] = line.split(';');
       const eq = pair.indexOf('=');
-      if (pair.slice(0, eq) !== cookieName) continue;
+      if (pair.slice(0, eq) !== name) continue;
       const value = pair.slice(eq + 1);
       this.cookie = value === '' || /max-age=0(;|$)/i.test(line) ? undefined : value;
     }
@@ -173,18 +188,43 @@ export interface Harness {
   logs: LogEntry[];
   /** A new device with its own cookie jar; each gets a distinct IP unless one is given. */
   client(ip?: string): Client;
+  /**
+   * Runs `fn` once, the next time a request reaches `point` (after its snapshot and crypto work, before its
+   * guarded batch), and lets the request continue when `fn` settles. Used to commit a competing request
+   * exactly inside another one's window.
+   */
+  onPause(point: PausePoint, fn: () => Promise<unknown>): void;
 }
 
-export function makeHarness(db: Db, overrides: Partial<Config> = {}): Harness {
+export interface HarnessOptions {
+  /** Turn on the Node entry's Host check. */
+  hostCheck?: boolean;
+}
+
+export function makeHarness(
+  db: Db,
+  overrides: Partial<Config> = {},
+  options: HarnessOptions = {},
+): Harness {
   const clock = new Clock();
   const logs: LogEntry[] = [];
   const config = testConfig(overrides);
+  const pending = new Map<PausePoint, () => Promise<unknown>>();
   const app = createApp({
     db,
     config,
     version: '9.9.9',
     now: () => clock.now,
     log: (entry) => logs.push(entry),
+    hostCheck: options.hostCheck ?? false,
+    hooks: {
+      pause: async (point) => {
+        const fn = pending.get(point);
+        if (fn === undefined) return;
+        pending.delete(point);
+        await fn();
+      },
+    },
   });
   let ips = 0;
   const harness: Harness = {
@@ -196,6 +236,9 @@ export function makeHarness(db: Db, overrides: Partial<Config> = {}): Harness {
     client: (ip) => {
       ips += 1;
       return new Client(harness, ip ?? `198.51.100.${String(ips)}`);
+    },
+    onPause: (point, fn) => {
+      pending.set(point, fn);
     },
   };
   return harness;

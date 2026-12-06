@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ERROR_STATUS } from '@castiron/core/sync';
-import { ApiError, errorResponse, rateLimited } from './errors.ts';
+import { ApiError, ERROR_MESSAGES, errorResponse, rateLimited } from './errors.ts';
 import { consoleLogger } from './log.ts';
 import { LOCK_BASE_MS, LOCK_MAX_MS, SyncLimiter, lockDuration } from './rate-limit.ts';
 
 describe('lockDuration', () => {
-  it('doubles from 15 minutes and caps at 24 hours', () => {
-    expect([1, 2, 3, 4].map(lockDuration)).toEqual([1, 2, 4, 8].map((x) => x * LOCK_BASE_MS));
-    expect(lockDuration(0)).toBe(LOCK_BASE_MS);
+  it('doubles from 15 minutes and caps at 1 hour (15, 30, 60, 60)', () => {
+    expect([0, 1, 2, 3, 20].map(lockDuration)).toEqual(
+      [1, 2, 4, 4, 4].map((x) => x * LOCK_BASE_MS),
+    );
     expect(lockDuration(20)).toBe(LOCK_MAX_MS);
   });
 });
@@ -33,17 +34,27 @@ describe('SyncLimiter', () => {
 
 describe('error envelope (§8.1)', () => {
   it.each(Object.entries(ERROR_STATUS))('maps %s to HTTP %i', async (code, status) => {
-    const res = errorResponse(new ApiError(code as keyof typeof ERROR_STATUS, 'msg'));
+    const res = errorResponse(new ApiError(code as keyof typeof ERROR_STATUS));
     expect(res.status).toBe(status);
-    expect(await res.json()).toEqual({ error: { code, message: 'msg' } });
+    expect(await res.json()).toEqual({
+      error: { code, message: ERROR_MESSAGES[code as keyof typeof ERROR_STATUS] },
+    });
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('uses one fixed message per code and names a field only on bad_request (F14)', () => {
+    expect(new ApiError('bad_request', { field: 'changes.3.blob' }).message).toBe(
+      'The request is invalid (changes.3.blob)',
+    );
+    expect(new ApiError('not_found', { field: 'x' }).message).toBe(ERROR_MESSAGES.not_found);
   });
 
   it('adds extra fields at the top level and headers to the response', async () => {
     const res = errorResponse(
-      new ApiError('gone', 'resync', { extra: { minValidSeq: 4 }, headers: { 'X-Test': '1' } }),
+      new ApiError('gone', { extra: { minValidSeq: 4 }, headers: { 'X-Test': '1' } }),
     );
     expect(await res.json()).toEqual({
-      error: { code: 'gone', message: 'resync' },
+      error: { code: 'gone', message: ERROR_MESSAGES.gone },
       minValidSeq: 4,
     });
     expect(res.headers.get('X-Test')).toBe('1');

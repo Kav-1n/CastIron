@@ -24,10 +24,19 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const REVALIDATE = 'no-cache';
+const DATA_MANIFEST = '/data/manifest.json';
 
-/** ADR-0004 §8: hashed assets are immutable; the shell, service worker and manifest always revalidate. */
+/**
+ * ADR-0004 §8: hashed assets are immutable; the shell, service worker and manifest always revalidate.
+ * Reference data (B3 addendum A1): `/data/manifest.json` names the current content-hashed files, so it
+ * revalidates like the shell, and every other file under `/data/` (hashed bundles, UPC shards under a
+ * release directory) is immutable. `apps/web/public/_headers` applies the same rules on Workers;
+ * `static.test.ts` checks the two agree.
+ */
 export function cacheControlFor(pathname: string): string {
-  return pathname.startsWith('/assets/') ? IMMUTABLE : REVALIDATE;
+  if (pathname === DATA_MANIFEST) return REVALIDATE;
+  if (pathname.startsWith('/assets/') || pathname.startsWith('/data/')) return IMMUTABLE;
+  return REVALIDATE;
 }
 
 function wantsHtml(request: Request): boolean {

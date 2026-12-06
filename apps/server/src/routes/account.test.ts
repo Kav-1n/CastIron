@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { AccountResponse, SessionsResponse, resetConfirmation } from '@castiron/core/sync';
+import { AccountResponse, SessionsResponse } from '@castiron/core/sync';
 import { BACKENDS, useDb } from '../test/backends.ts';
 import {
   makeBlob,
   makeHarness,
   newCredentials,
   rand,
+  resetBody,
   signedIn,
   uuid,
   type Client,
@@ -13,6 +14,8 @@ import {
   type Harness,
 } from '../test/harness.ts';
 import { USER_FAILURE_LIMIT } from '../rate-limit.ts';
+import type { PausePoint } from '../context.ts';
+import { RECOVERY_TOKEN_MS } from './auth.ts';
 
 const session = (client: Client) => client.call('GET', '/api/auth/session');
 
@@ -32,15 +35,55 @@ async function secondDevice(h: Harness, creds: Credentials): Promise<Client> {
   return device;
 }
 
-function resetBody(username: string, next: Credentials) {
+function passphraseBody(oldAuthKey: string, next: Credentials) {
   return {
-    confirm: resetConfirmation(username),
+    oldAuthKey,
+    salt: next.salt,
+    kdf: next.kdf,
+    authKey: next.authKey,
+    wrappedDekPw: next.wrappedDekPw,
+  };
+}
+
+function kitBody(authKey: string, next: Credentials) {
+  return { authKey, recoveryAuthKey: next.recoveryAuthKey, wrappedDekRec: next.wrappedDekRec };
+}
+
+function recoverFinishBody(token: string, next: Credentials) {
+  return {
+    token,
     salt: next.salt,
     kdf: next.kdf,
     authKey: next.authKey,
     wrappedDekPw: next.wrappedDekPw,
     recoveryAuthKey: next.recoveryAuthKey,
     wrappedDekRec: next.wrappedDekRec,
+    deviceName: 'Recovered laptop',
+  };
+}
+
+/** Starts recovery from a new device and returns the token. */
+async function recoveryToken(h: Harness, recoveryAuthKey: string): Promise<string> {
+  const res = await h.client().call<{ token: string }>('POST', '/api/auth/recover/start', {
+    username: 'alice',
+    recoveryAuthKey,
+  });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return res.body.token;
+}
+
+/** Every row an account operation can touch for `userId`. */
+async function rows(h: Harness, userId: string) {
+  return {
+    user: await h.db.first('SELECT * FROM users WHERE id = ?1', [userId]),
+    sessions: await h.db.all('SELECT * FROM sessions WHERE user_id = ?1 ORDER BY id', [userId]),
+    records: await h.db.all('SELECT * FROM records WHERE user_id = ?1 ORDER BY id', [userId]),
+    batches: await h.db.all('SELECT * FROM push_batches WHERE user_id = ?1 ORDER BY batch_id', [
+      userId,
+    ]),
+    tokens: await h.db.all('SELECT * FROM recovery_tokens WHERE user_id = ?1 ORDER BY token_hash', [
+      userId,
+    ]),
   };
 }
 
@@ -118,21 +161,52 @@ describe.each(BACKENDS)('/api/account (%s)', (backend) => {
     expect(login.body).toMatchObject({ wrappedDekPw: next.wrappedDekPw, dekGen: 1 });
   });
 
-  it('refuses a passphrase change with the wrong old key and counts it towards the lockout', async () => {
+  it('A3: wrong keys on re-authenticated operations lock the account; sync keeps working', async () => {
     const h = makeHarness(db());
     const { client, creds } = await signedIn(h, 'alice');
     const next = newCredentials('alice');
-    const body = {
-      oldAuthKey: rand(32),
-      salt: next.salt,
-      kdf: next.kdf,
-      authKey: next.authKey,
-      wrappedDekPw: next.wrappedDekPw,
-    };
-    const wrong = await client.call('POST', '/api/account/passphrase', body);
-    expect(wrong.status).toBe(401);
-    for (let i = 1; i < USER_FAILURE_LIMIT; i++)
-      await client.call('POST', '/api/account/passphrase', body);
+    const wrong = passphraseBody(rand(32), next);
+    const first = await client.call('POST', '/api/account/passphrase', wrong);
+    expect(first.status).toBe(401);
+    for (let i = 1; i < USER_FAILURE_LIMIT; i++) {
+      expect((await client.call('POST', '/api/account/passphrase', wrong)).status).toBe(401);
+    }
+
+    // Locked for login, recovery start and all three re-authenticated operations, even with the right key.
+    const locked = [
+      await h.client().login(creds),
+      await h.client().call('POST', '/api/auth/recover/start', {
+        username: 'alice',
+        recoveryAuthKey: creds.recoveryAuthKey,
+      }),
+      await client.call('POST', '/api/account/passphrase', passphraseBody(creds.authKey, next)),
+      await client.call('POST', '/api/account/recovery-kit', kitBody(creds.authKey, next)),
+      await client.call('DELETE', '/api/account', { authKey: creds.authKey }),
+    ];
+    for (const res of locked) {
+      expect(res.status).toBe(429);
+      expect(res.body).toMatchObject({ error: { code: 'rate_limited' } });
+      expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(0);
+    }
+
+    // The existing session still syncs and reads its account.
+    await pushOne(client);
+    expect((await client.call('GET', '/api/sync/pull?since=0')).status).toBe(200);
+    expect((await session(client)).status).toBe(200);
+    expect((await client.call('GET', '/api/account')).status).toBe(200);
+  });
+
+  it('A3: failed kit rotations and deletions count towards the same lockout', async () => {
+    const h = makeHarness(db());
+    const { client, creds } = await signedIn(h, 'alice');
+    const next = newCredentials('alice');
+    for (let i = 0; i < USER_FAILURE_LIMIT; i++) {
+      const res =
+        i % 2 === 0
+          ? await client.call('POST', '/api/account/recovery-kit', kitBody(rand(32), next))
+          : await client.call('DELETE', '/api/account', { authKey: rand(32) });
+      expect(res.status).toBe(401);
+    }
     expect((await h.client().login(creds)).status).toBe(429);
   });
 
@@ -261,5 +335,165 @@ describe.each(BACKENDS)('/api/account (%s)', (backend) => {
     const self = await client.call('DELETE', `/api/account/sessions/${mine.id}`);
     expect(self.status).toBe(200);
     expect(client.cookie).toBeUndefined();
+  });
+});
+
+type Operation = 'passphrase' | 'recoveryKit' | 'delete' | 'reset' | 'recoverFinish';
+type Competitor = 'reset' | 'passphrase' | 'recoveryKit' | 'recoverFinish' | 'revoke';
+
+/**
+ * F4: the status each operation gets when a competitor commits inside its window (after its snapshot and
+ * crypto work, before its batch). 401 means the competitor changed what the operation's guard checks (the
+ * verified hash, the key generation, the token or the acting session), so it must change nothing; 200 means
+ * the two don't conflict (e.g. a kit rotation does not change the passphrase hash a passphrase change checks).
+ */
+const RACES: Record<Operation, Record<Competitor, 200 | 401>> = {
+  passphrase: { reset: 401, passphrase: 401, recoveryKit: 200, recoverFinish: 401, revoke: 401 },
+  recoveryKit: { reset: 401, passphrase: 401, recoveryKit: 200, recoverFinish: 401, revoke: 401 },
+  delete: { reset: 401, passphrase: 401, recoveryKit: 200, recoverFinish: 401, revoke: 401 },
+  reset: { reset: 401, passphrase: 200, recoveryKit: 200, recoverFinish: 401, revoke: 401 },
+  // Recovery finish has no session to revoke, and a passphrase change leaves its token alone.
+  recoverFinish: { reset: 401, passphrase: 200, recoveryKit: 401, recoverFinish: 401, revoke: 200 },
+};
+
+const PAUSE_POINT: Record<Operation, PausePoint> = {
+  passphrase: 'passphrase',
+  recoveryKit: 'recoveryKit',
+  delete: 'delete',
+  reset: 'reset',
+  recoverFinish: 'recoverFinish',
+};
+
+const CASES = (Object.keys(RACES) as Operation[]).flatMap((op) =>
+  (Object.keys(RACES[op]) as Competitor[]).map((competitor) => ({
+    op,
+    competitor,
+    expected: RACES[op][competitor],
+  })),
+);
+
+describe.each(BACKENDS)('F4: account operations under concurrency (%s)', (backend) => {
+  const db = useDb(backend);
+
+  it.each(CASES)(
+    '$op against a concurrent $competitor: $expected',
+    async ({ op, competitor, expected }) => {
+      const h = makeHarness(db());
+      const { client, creds, userId } = await signedIn(h, 'alice');
+      const other = await secondDevice(h, creds);
+      await pushOne(client);
+      const clientSession = ((await session(client)).body as { sessionId: string }).sessionId;
+      const opToken = await recoveryToken(h, creds.recoveryAuthKey);
+      const rivalToken = await recoveryToken(h, creds.recoveryAuthKey);
+      const next = newCredentials('alice');
+      const rival = newCredentials('alice');
+
+      const compete: Record<Competitor, () => Promise<{ status: number }>> = {
+        reset: () => client.call('POST', '/api/account/reset', resetBody('alice', rival)),
+        passphrase: () =>
+          client.call('POST', '/api/account/passphrase', passphraseBody(creds.authKey, rival)),
+        recoveryKit: () =>
+          client.call('POST', '/api/account/recovery-kit', kitBody(creds.authKey, rival)),
+        recoverFinish: () =>
+          h.client().call('POST', '/api/auth/recover/finish', recoverFinishBody(rivalToken, rival)),
+        revoke: () => other.call('DELETE', `/api/account/sessions/${clientSession}`),
+      };
+      const run: Record<Operation, () => Promise<{ status: number; body: unknown }>> = {
+        passphrase: () =>
+          client.call('POST', '/api/account/passphrase', passphraseBody(creds.authKey, next)),
+        recoveryKit: () =>
+          client.call('POST', '/api/account/recovery-kit', kitBody(creds.authKey, next)),
+        delete: () => client.call('DELETE', '/api/account', { authKey: creds.authKey }),
+        reset: () => client.call('POST', '/api/account/reset', resetBody('alice', next)),
+        recoverFinish: () =>
+          h.client().call('POST', '/api/auth/recover/finish', recoverFinishBody(opToken, next)),
+      };
+
+      let between: Awaited<ReturnType<typeof rows>> | undefined;
+      h.onPause(PAUSE_POINT[op], async () => {
+        expect((await compete[competitor]()).status).toBe(200);
+        between = await rows(h, userId);
+      });
+      const res = await run[op]();
+      expect(between, 'the competitor ran inside the window').toBeDefined();
+      expect(res.status, JSON.stringify(res.body)).toBe(expected);
+      if (expected === 401) {
+        expect(res.body).toMatchObject({ error: { code: 'unauthorized' } });
+        expect(await rows(h, userId)).toEqual(between);
+      }
+    },
+  );
+
+  it('a failed kit rotation does not delete a recovery token issued after its snapshot', async () => {
+    const h = makeHarness(db());
+    const { client, creds, userId } = await signedIn(h, 'alice');
+    const next = newCredentials('alice');
+    let token = '';
+    h.onPause('recoveryKit', async () => {
+      const change = await client.call(
+        'POST',
+        '/api/account/passphrase',
+        passphraseBody(creds.authKey, next),
+      );
+      expect(change.status).toBe(200);
+      token = await recoveryToken(h, creds.recoveryAuthKey);
+    });
+    const res = await client.call(
+      'POST',
+      '/api/account/recovery-kit',
+      kitBody(creds.authKey, newCredentials('alice')),
+    );
+    expect(res.status).toBe(401);
+    expect(await count(h, 'recovery_tokens', userId)).toBe(1);
+    const finish = await h
+      .client()
+      .call('POST', '/api/auth/recover/finish', recoverFinishBody(token, newCredentials('alice')));
+    expect(finish.status).toBe(200);
+  });
+
+  it('a failed recovery finish does not delete a recovery token issued after its snapshot', async () => {
+    const h = makeHarness(db());
+    const { creds, userId } = await signedIn(h, 'alice');
+    const mine = await recoveryToken(h, creds.recoveryAuthKey);
+    const theirs = await recoveryToken(h, creds.recoveryAuthKey);
+    const rival = newCredentials('alice');
+    let later = '';
+    h.onPause('recoverFinish', async () => {
+      // The rival recovery uses the other token, which drops this one, then starts again with its new kit.
+      const finish = await h
+        .client()
+        .call('POST', '/api/auth/recover/finish', recoverFinishBody(theirs, rival));
+      expect(finish.status).toBe(200);
+      later = await recoveryToken(h, rival.recoveryAuthKey);
+    });
+    const res = await h
+      .client()
+      .call('POST', '/api/auth/recover/finish', recoverFinishBody(mine, newCredentials('alice')));
+    expect(res.status).toBe(401);
+    expect(await count(h, 'recovery_tokens', userId)).toBe(1);
+    const finish = await h
+      .client()
+      .call('POST', '/api/auth/recover/finish', recoverFinishBody(later, newCredentials('alice')));
+    expect(finish.status).toBe(200);
+  });
+
+  it('recovery finish with a token that expires during its crypto work is 401 and changes nothing', async () => {
+    const h = makeHarness(db());
+    const { creds, userId } = await signedIn(h, 'alice');
+    const token = await recoveryToken(h, creds.recoveryAuthKey);
+    const before = await rows(h, userId);
+    h.onPause('recoverFinish', () => {
+      h.clock.advance(RECOVERY_TOKEN_MS + 1);
+      return Promise.resolve();
+    });
+    const device = h.client();
+    const res = await device.call(
+      'POST',
+      '/api/auth/recover/finish',
+      recoverFinishBody(token, newCredentials('alice')),
+    );
+    expect(res.status).toBe(401);
+    expect(device.cookie).toBeUndefined();
+    expect(await rows(h, userId)).toEqual(before);
   });
 });

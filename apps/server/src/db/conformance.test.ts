@@ -2,15 +2,26 @@
 // Cloudflare's local D1. Proves ARCHITECTURE §19 #1 (the §9.3 SQL runs as written on both) and #2 (a failing
 // statement rolls back the whole batch).
 import { describe, expect, it } from 'vitest';
-import { insertUserIfRoom } from './queries.ts';
+import { LIMITS } from '@castiron/core/sync';
+import { insertUserIfRoom, resetBatch } from './queries.ts';
 import { migrate } from './migrate.ts';
 import { loadMigrations, MIGRATIONS_DIR } from './migrations-fs.ts';
 import type { Db } from './types.ts';
-import { LAST_RECORD_BATCH, QUOTA_DELTA, S0_RESERVE, SI_UPSERT } from '../sync/push.ts';
+import {
+  CONFLICT_ROWS,
+  LAST_RECORD_BATCH,
+  QUOTA_DELTA,
+  S0_RESERVE,
+  SI_UPSERT,
+} from '../sync/push.ts';
 import { PULL_ROWS } from '../sync/pull.ts';
 import { BACKENDS, useDb } from '../test/backends.ts';
 
 const T = 1_700_000_000_000;
+const HOUR = 3_600_000;
+
+/** The session every user gets: valid for an hour around `T`, so the push guards pass. */
+const sessionOf = (userId: string): string => `sess-${userId}`;
 
 async function addUser(db: Db, id: string, username = id): Promise<void> {
   const insert = insertUserIfRoom(
@@ -28,19 +39,32 @@ async function addUser(db: Db, id: string, username = id): Promise<void> {
     1000,
   );
   expect((await db.batch([insert]))[0]?.changes).toBe(1);
+  await db.run(
+    `INSERT INTO sessions (id, user_id, token_hash, device_name, created_at, last_used_at, expires_at,
+       absolute_expires_at) VALUES (?1, ?2, ?3, 'd', ?4, ?4, ?5, ?5)`,
+    [sessionOf(id), id, `token-${id}`, T - HOUR, T + HOUR],
+  );
 }
 
-/** The §9.3 push batch for `changes` = [id, baseSeq, blob], exactly as push.ts builds it. */
-function pushBatch(userId: string, batchId: string, changes: [string, number, string][]) {
+/**
+ * The §9.3 push batch for `changes` = [id, baseSeq, blob], exactly as push.ts builds it: key generation 1 (a
+ * new user's) and the user's valid session, unless overridden.
+ */
+function pushBatch(
+  userId: string,
+  batchId: string,
+  changes: [string, number, string][],
+  { gen = 1, sid = sessionOf(userId) }: { gen?: number; sid?: string } = {},
+) {
   const n = changes.length;
   const meta = JSON.stringify(changes.map(([id, base, blob]) => [id, base, blob.length]));
   return [
-    { sql: S0_RESERVE, params: [userId, n, meta, T] },
+    { sql: S0_RESERVE, params: [userId, n, meta, T, gen, sid] },
     ...changes.map(([id, base, blob], i) => ({
       sql: SI_UPSERT,
-      params: [userId, id, n - 1 - i, 0, blob, blob.length, T, base],
+      params: [userId, id, n - 1 - i, 0, blob, blob.length, T, base, gen, sid],
     })),
-    { sql: LAST_RECORD_BATCH, params: [userId, batchId, 'hash', n, T] },
+    { sql: LAST_RECORD_BATCH, params: [userId, batchId, 'hash', n, T, gen, sid] },
   ];
 }
 
@@ -110,9 +134,9 @@ describe.each(BACKENDS)('storage adapter conformance (%s)', (backend) => {
     );
     expect(first[0]?.rows).toEqual([{ seq: 2 }]);
     expect(first.slice(1, 3).map((r) => r.changes)).toEqual([1, 1]);
-    expect(await db().all(PULL_ROWS, ['u1', 0])).toEqual([
-      { id: 'r1', seq: 1, deleted: 0, blob: 'aaaa' },
-      { id: 'r2', seq: 2, deleted: 0, blob: 'bbbbbb' },
+    expect(await db().all(PULL_ROWS, ['u1', 0, 0])).toEqual([
+      { id: 'r1', seq: 1, deleted: 0, blob: 'aaaa', total: 2 },
+      { id: 'r2', seq: 2, deleted: 0, blob: 'bbbbbb', total: 2 },
     ]);
 
     // r1 against its current seq applies (upsert WHERE true), r2 with a stale base does not (upsert WHERE false,
@@ -249,5 +273,108 @@ describe.each(BACKENDS)('storage adapter conformance (%s)', (backend) => {
   it('migrations are recorded and never re-applied', async () => {
     expect(await migrate(db(), loadMigrations(MIGRATIONS_DIR))).toEqual([]);
     expect(await db().all('SELECT name FROM d1_migrations')).toEqual([{ name: '0001_init.sql' }]);
+  });
+
+  it('[F3] every push statement is guarded: a wrong key generation or a dead session writes nothing', async () => {
+    await addUser(db(), 'u1');
+    await db().batch(pushBatch('u1', 'b0', [['r0', 0, 'zz']]));
+    const before = await db().first('SELECT seq, bytes_used FROM users WHERE id = ?1', ['u1']);
+    for (const [label, opts] of [
+      ['stale key generation', { gen: 2 }],
+      ['unknown session', { sid: 'nope' }],
+      ['another user’s session', { sid: sessionOf('u2') }],
+    ] as const) {
+      if (label === 'another user’s session') await addUser(db(), 'u2');
+      const results = await db().batch(pushBatch('u1', `b-${label}`, [['r1', 0, 'aaaa']], opts));
+      expect(results[0]?.rows, label).toEqual([]);
+      expect(
+        results.map((r) => r.changes),
+        label,
+      ).toEqual([0, 0, 0]);
+    }
+    await db().run('UPDATE sessions SET expires_at = ?2 WHERE id = ?1', [sessionOf('u1'), T]);
+    const expired = await db().batch(pushBatch('u1', 'b-expired', [['r1', 0, 'aaaa']]));
+    expect(expired.map((r) => r.changes)).toEqual([0, 0, 0]);
+    expect(await db().first('SELECT seq, bytes_used FROM users WHERE id = ?1', ['u1'])).toEqual(
+      before,
+    );
+    expect(await db().all('SELECT id FROM records')).toEqual([{ id: 'r0' }]);
+    expect(await db().all('SELECT batch_id FROM push_batches')).toEqual([{ batch_id: 'b0' }]);
+  });
+
+  it('[F1] PULL_ROWS reads nothing for a cursor ahead of the account or a purged cursor without full mode', async () => {
+    await addUser(db(), 'u1');
+    await db().batch(
+      pushBatch('u1', 'b1', [
+        ['r1', 0, 'aa'],
+        ['r2', 0, 'bb'],
+        ['r3', 0, 'cc'],
+      ]),
+    );
+    await db().run('UPDATE users SET min_valid_seq = 2 WHERE id = ?1', ['u1']);
+    const ids = async (since: number, full: number) =>
+      (await db().all<{ id: string }>(PULL_ROWS, ['u1', since, full])).map((r) => r.id);
+    expect(await ids(4, 0)).toEqual([]);
+    expect(await ids(4, 1)).toEqual([]);
+    expect(await ids(1, 0)).toEqual([]);
+    expect(await ids(1, 1)).toEqual(['r2', 'r3']);
+    expect(await ids(0, 0)).toEqual(['r1', 'r2', 'r3']);
+    expect(await ids(2, 0)).toEqual(['r3']);
+    expect(await ids(3, 0)).toEqual([]);
+  });
+
+  it('[F5] CONFLICT_ROWS carries blobs only while the running size is within one pull page', async () => {
+    await addUser(db(), 'u1');
+    const insert = (id: string, seq: number, size: number) =>
+      db().run(
+        `INSERT INTO records (user_id, id, seq, deleted, blob, size, updated_at)
+         VALUES ('u1', ?1, ?2, 0, ?3, ?4, 1)`,
+        [id, seq, `blob-${id}`, size],
+      );
+    const budget = LIMITS.pullPageBytes;
+    await insert('a', 1, budget - 100);
+    await insert('b', 2, 100);
+    await insert('c', 3, 1);
+    await insert('d', 4, 0);
+    // Request order, not seq order, decides; a missing id costs nothing and is absent.
+    const rows = await db().all<{ id: string; seq: number; blob: string | null }>(CONFLICT_ROWS, [
+      'u1',
+      JSON.stringify(['b', 'missing', 'a', 'c', 'd']),
+    ]);
+    expect(rows.map((r) => [r.id, r.seq, r.blob])).toEqual([
+      ['b', 2, 'blob-b'],
+      ['a', 1, 'blob-a'],
+      ['c', 3, null],
+      ['d', 4, null],
+    ]);
+  });
+
+  it('[F1] reset keeps min_valid_seq ≤ seq: both become seq + 1', async () => {
+    await addUser(db(), 'u1');
+    await db().batch(
+      pushBatch('u1', 'b1', [
+        ['r1', 0, 'aa'],
+        ['r2', 0, 'bb'],
+      ]),
+    );
+    const results = await db().batch(
+      resetBatch({ userId: 'u1', sessionId: sessionOf('u1'), now: T }, 1, {
+        salt: 's2',
+        kdf: '{}',
+        authHash: 'a2',
+        wrappedDekPw: 'w2',
+        recoveryHash: 'r2',
+        wrappedDekRec: 'w2',
+      }),
+    );
+    expect(results[4]?.rows).toEqual([{ dek_gen: 2 }]);
+    const user = await db().first<{ seq: number; min_valid_seq: number; bytes_used: number }>(
+      'SELECT seq, min_valid_seq, bytes_used FROM users WHERE id = ?1',
+      ['u1'],
+    );
+    expect(user).toEqual({ seq: 3, min_valid_seq: 3, bytes_used: 0 });
+    expect(user !== null && user.min_valid_seq <= user.seq).toBe(true);
+    expect(await db().all('SELECT id FROM records')).toEqual([]);
+    expect(await db().all('SELECT batch_id FROM push_batches')).toEqual([]);
   });
 });

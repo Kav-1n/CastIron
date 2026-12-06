@@ -1,0 +1,88 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeDevSecrets, type DevSecretsDeps } from '../scripts/dev-secrets.ts';
+
+interface Recorded {
+  deps: DevSecretsDeps;
+  calls: { file: string; args: readonly string[]; existed: string[] }[];
+  logs: string[];
+}
+
+function fakeDeps(dir: string, platform: NodeJS.Platform, fail = false): Recorded {
+  const recorded: Recorded = { calls: [], logs: [], deps: undefined as unknown as DevSecretsDeps };
+  recorded.deps = {
+    platform,
+    username: 'dev-user',
+    execFile: (file, args) => {
+      recorded.calls.push({ file, args, existed: readdirSync(dir) });
+      return fail ? Promise.reject(new Error('icacls failed')) : Promise.resolve();
+    },
+    log: (line) => recorded.logs.push(line),
+  };
+  return recorded;
+}
+
+const secretOf = (text: string, name: string) =>
+  new RegExp(`^${name}=([A-Za-z0-9_-]{43})$`, 'm').exec(text)?.[1];
+
+describe('writeDevSecrets (F13)', () => {
+  let dir: string;
+  let target: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'castiron-dev-secrets-'));
+    target = join(dir, '.dev.vars');
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('on Windows restricts a temporary file with icacls, then renames it into place', async () => {
+    const r = fakeDeps(dir, 'win32');
+    expect(await writeDevSecrets(target, false, r.deps)).toBe(true);
+    expect(r.calls).toHaveLength(1);
+    const [call] = r.calls;
+    expect(call?.file).toBe('icacls');
+    const restricted = call?.args[0] ?? '';
+    expect(restricted).not.toBe(target);
+    expect(restricted.startsWith(`${target}.`) && restricted.endsWith('.tmp')).toBe(true);
+    expect(call?.args.slice(1)).toEqual(['/inheritance:r', '/grant:r', 'dev-user:F']);
+    // The real file didn't exist while the ACL was applied; afterwards only it remains.
+    expect(call?.existed).not.toContain('.dev.vars');
+    expect(readdirSync(dir)).toEqual(['.dev.vars']);
+    const text = readFileSync(target, 'utf8');
+    expect(secretOf(text, 'PEPPER')).toBeDefined();
+    expect(secretOf(text, 'WRAP_KEY')).toBeDefined();
+    expect(secretOf(text, 'PEPPER')).not.toBe(secretOf(text, 'WRAP_KEY'));
+    expect(text).toContain('ENVIRONMENT=development');
+    expect(r.logs.join('\n')).not.toContain(secretOf(text, 'PEPPER') ?? '-');
+  });
+
+  it('elsewhere sets mode 0600 without running icacls', async () => {
+    const r = fakeDeps(dir, 'linux');
+    expect(await writeDevSecrets(target, false, r.deps)).toBe(true);
+    expect(r.calls).toHaveLength(0);
+    // Windows has no POSIX permission bits to check.
+    if (process.platform !== 'win32') expect(statSync(target).mode & 0o777).toBe(0o600);
+  });
+
+  it('a rerun keeps the existing secrets and re-applies the restriction; --force replaces them', async () => {
+    await writeDevSecrets(target, false, fakeDeps(dir, 'win32').deps);
+    const before = readFileSync(target, 'utf8');
+    const rerun = fakeDeps(dir, 'win32');
+    expect(await writeDevSecrets(target, false, rerun.deps)).toBe(false);
+    expect(readFileSync(target, 'utf8')).toBe(before);
+    expect(rerun.calls.map((c) => c.args[0])).toEqual([target]);
+    expect(await writeDevSecrets(target, true, fakeDeps(dir, 'win32').deps)).toBe(true);
+    expect(secretOf(readFileSync(target, 'utf8'), 'PEPPER')).not.toBe(secretOf(before, 'PEPPER'));
+  });
+
+  it('leaves nothing behind when restricting fails', async () => {
+    const r = fakeDeps(dir, 'win32', true);
+    await expect(writeDevSecrets(target, false, r.deps)).rejects.toThrow('icacls failed');
+    expect(readdirSync(dir)).toEqual([]);
+  });
+});

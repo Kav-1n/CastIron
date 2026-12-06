@@ -1,21 +1,30 @@
 import {
+  LIMITS,
   PushRequest,
   pushLimitError,
   type PushResult,
   type PushResponse,
 } from '@castiron/core/sync';
-import { ApiError } from '../errors.ts';
+import { ApiError, unauthorized } from '../errors.ts';
+import { parseWith } from '../http.ts';
 import { base64urlDecode, base64urlEncode, sha256, utf8 } from '../auth/crypto.ts';
 import type { Db, Statement } from '../db/types.ts';
+import type { Hooks } from '../context.ts';
 
 /**
- * The push algorithm of ARCHITECTURE §9.3. The SQL below is the §9.3 SQL as written, with numbered parameters
- * (D1 has no named parameters):
+ * The push algorithm of ARCHITECTURE §9.3, with the B3 review guards (F3): every statement of the batch
+ * applies only while the key generation is still the one the client wrote for (`dekGen`) and the pushing
+ * session is still valid, so a reset or a revoke that commits after the pre-checks wins and the push writes
+ * nothing. Numbered parameters (D1 has no named parameters):
  *
- * S0  ?1 user · ?2 n · ?3 meta · ?4 now
- * Si  ?1 user · ?2 id · ?3 k · ?4 deleted · ?5 blob · ?6 size · ?7 now · ?8 base
- * Last ?1 user · ?2 batchId · ?3 hash · ?4 n · ?5 now
+ * S0   ?1 user · ?2 n · ?3 meta · ?4 now · ?5 gen · ?6 session
+ * Si   ?1 user · ?2 id · ?3 k · ?4 deleted · ?5 blob · ?6 size · ?7 now · ?8 base · ?9 gen · ?10 session
+ * Last ?1 user · ?2 batchId · ?3 hash · ?4 n · ?5 now · ?6 gen · ?7 session
  */
+
+/** `?S` valid at `?N`: the session row exists, belongs to `?1` and has not expired either way. */
+const sessionValid = (sid: string, now: string): string =>
+  `EXISTS (SELECT 1 FROM sessions WHERE id = ${sid} AND user_id = ?1 AND expires_at > ${now} AND absolute_expires_at > ${now})`;
 
 export const S0_RESERVE = `UPDATE users SET
   seq = seq + ?2,
@@ -27,12 +36,14 @@ export const S0_RESERVE = `UPDATE users SET
        OR (json_extract(c.value, '$[1]') > 0 AND r.seq = json_extract(c.value, '$[1]'))
   ), 0),
   updated_at = ?4
-WHERE id = ?1
+WHERE id = ?1 AND dek_gen = ?5 AND ${sessionValid('?6', '?4')}
 RETURNING seq`;
 
 export const SI_UPSERT = `INSERT INTO records (user_id, id, seq, deleted, blob, size, updated_at)
 SELECT ?1, ?2, (SELECT seq FROM users WHERE id = ?1) - ?3, ?4, ?5, ?6, ?7
-WHERE ?8 = 0 OR EXISTS (SELECT 1 FROM records WHERE user_id = ?1 AND id = ?2 AND seq = ?8)
+WHERE (?8 = 0 OR EXISTS (SELECT 1 FROM records WHERE user_id = ?1 AND id = ?2 AND seq = ?8))
+  AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND dek_gen = ?9)
+  AND ${sessionValid('?10', '?7')}
 ON CONFLICT (user_id, id) DO UPDATE SET
   seq = excluded.seq, deleted = excluded.deleted, blob = excluded.blob,
   size = excluded.size, updated_at = excluded.updated_at
@@ -44,7 +55,7 @@ SELECT ?1, ?2, ?3,
     (SELECT json_group_array(json_array(r.id, r.seq)) FROM records r
      WHERE r.user_id = ?1 AND r.seq > u.seq - ?4 AND r.seq <= u.seq)),
   ?5
-FROM users u WHERE u.id = ?1`;
+FROM users u WHERE u.id = ?1 AND u.dek_gen = ?6 AND ${sessionValid('?7', '?5')}`;
 
 /** The bytes the batch would add: the S0 subquery on its own, for the soft-quota check before the batch. */
 export const QUOTA_DELTA = `SELECT COALESCE(SUM(json_extract(c.value, '$[2]') - COALESCE(r.size, 0)), 0) AS delta
@@ -53,14 +64,38 @@ LEFT JOIN records r ON r.user_id = ?1 AND r.id = json_extract(c.value, '$[0]')
 WHERE (json_extract(c.value, '$[1]') = 0 AND r.id IS NULL)
    OR (json_extract(c.value, '$[1]') > 0 AND r.seq = json_extract(c.value, '$[1]'))`;
 
-export const CURRENT_ROWS = `SELECT id, seq, deleted, blob FROM records
-WHERE user_id = ?1 AND id IN (SELECT value FROM json_each(?2))`;
+/**
+ * The current rows of conflicting ids, in request order (B3 review F5). `?1` user · `?2` JSON array of ids.
+ * A running sum of sizes in request order decides which rows carry their blob: only those within
+ * `pullPageBytes`. Later rows come back with `blob = NULL` and become `refetch: true`, so a conflict response
+ * never holds more blob text than one pull page, and neither does the adapter. Ids without a row are absent
+ * (they are `current: null`, which costs nothing).
+ */
+export const CONFLICT_ROWS = `WITH req AS (
+  SELECT CAST(key AS INTEGER) AS pos, value AS id FROM json_each(?2)
+),
+ranked AS (
+  SELECT req.pos, r.id, r.seq, r.deleted,
+    SUM(r.size) OVER (ORDER BY req.pos ROWS UNBOUNDED PRECEDING) AS running
+  FROM req JOIN records r ON r.user_id = ?1 AND r.id = req.id
+)
+SELECT k.id, k.seq, k.deleted,
+  CASE WHEN k.running <= ${String(LIMITS.pullPageBytes)} THEN r.blob END AS blob
+FROM ranked k JOIN records r ON r.user_id = ?1 AND r.id = k.id
+ORDER BY k.pos`;
 
-interface CurrentRow {
+/** The replay and pre-check snapshot (F3): one batch, so the three answers agree. */
+const REPLAY_BATCH =
+  'SELECT request_hash, result FROM push_batches WHERE user_id = ?1 AND batch_id = ?2';
+const REPLAY_USER = 'SELECT dek_gen, bytes_used FROM users WHERE id = ?1';
+const REPLAY_SESSION =
+  'SELECT 1 AS ok FROM sessions WHERE id = ?2 AND user_id = ?1 AND expires_at > ?3 AND absolute_expires_at > ?3';
+
+interface ConflictRow {
   id: string;
   seq: number;
   deleted: number;
-  blob: string;
+  blob: string | null;
 }
 
 interface StoredResult {
@@ -105,17 +140,10 @@ function parseStored(text: string): StoredResult {
   return { hi: raw.hi, n: raw.n, applied: applied as [string, number][] };
 }
 
-async function readCurrent(
-  db: Db,
-  userId: string,
-  ids: string[],
-): Promise<Map<string, CurrentRow>> {
-  if (ids.length === 0) return new Map();
-  const rows = await db.all<CurrentRow>(CURRENT_ROWS, [userId, JSON.stringify(ids)]);
-  return new Map(rows.map((row) => [row.id, row]));
-}
-
-/** Builds results in request order: `applied` ids are `ok`, the rest are conflicts with the current row. */
+/**
+ * Builds results in request order: `applied` ids are `ok`; the rest are conflicts carrying the current row
+ * while within the page budget, then `refetch: true` (see {@link CONFLICT_ROWS}).
+ */
 async function buildResults(
   db: Db,
   userId: string,
@@ -123,36 +151,59 @@ async function buildResults(
   applied: Map<string, number>,
 ): Promise<PushResponse> {
   const conflicts = body.changes.filter((c) => !applied.has(c.id)).map((c) => c.id);
-  const current = await readCurrent(db, userId, conflicts);
+  const rows =
+    conflicts.length === 0
+      ? []
+      : await db.all<ConflictRow>(CONFLICT_ROWS, [userId, JSON.stringify(conflicts)]);
+  const current = new Map(rows.map((row) => [row.id, row]));
   const results: PushResult[] = body.changes.map((change) => {
     const seq = applied.get(change.id);
     if (seq !== undefined) return { id: change.id, status: 'ok', seq };
     const row = current.get(change.id);
+    if (row === undefined) return { id: change.id, status: 'conflict', current: null };
+    if (row.blob === null) return { id: change.id, status: 'conflict', refetch: true };
     return {
       id: change.id,
       status: 'conflict',
-      current: row ? { seq: row.seq, deleted: row.deleted === 1, blob: row.blob } : null,
+      current: { seq: row.seq, deleted: row.deleted === 1, blob: row.blob },
     };
   });
   return { results };
 }
 
-async function replay(
-  db: Db,
-  userId: string,
-  body: PushRequest,
-  hash: string,
-): Promise<PushResponse | null> {
-  const known = await db.first<{ request_hash: string; result: string }>(
-    'SELECT request_hash, result FROM push_batches WHERE user_id = ?1 AND batch_id = ?2',
-    [userId, body.batchId],
-  );
-  if (known === null) return null;
-  if (known.request_hash !== hash) {
-    throw new ApiError('batch_id_reused', 'This batchId was used for a different request');
-  }
-  const stored = parseStored(known.result);
-  return buildResults(db, userId, body, new Map(stored.applied));
+interface Snapshot {
+  dekGen: number;
+  bytesUsed: number;
+  /** The stored result if this batchId was seen before with the same request. */
+  replay: PushResponse | null;
+}
+
+/**
+ * Reads the stored batch, the user's key generation and the session's validity in one batch, then decides in
+ * this order: invalid session → `401`; the batchId used for a different request → `batch_id_reused`; another
+ * key generation → `stale_key`; a known batch → its replay.
+ *
+ * A stored batch always carries the account's current key generation (a reset deletes every stored batch),
+ * so the two middle checks only overlap when a replay changes `dekGen`; that is `batch_id_reused` like any
+ * other changed field (B3 addendum A7). A replay after a reset finds no stored batch and is `stale_key` (F3).
+ */
+async function snapshot(ctx: PushContext, body: PushRequest, hash: string): Promise<Snapshot> {
+  const { db, userId, sessionId, now } = ctx;
+  const [batchResult, userResult, sessionResult] = await db.batch([
+    { sql: REPLAY_BATCH, params: [userId, body.batchId] },
+    { sql: REPLAY_USER, params: [userId] },
+    { sql: REPLAY_SESSION, params: [userId, sessionId, now] },
+  ]);
+  const user = userResult?.rows[0] as { dek_gen: number; bytes_used: number } | undefined;
+  if (user === undefined || (sessionResult?.rows.length ?? 0) === 0) throw unauthorized();
+  const known = batchResult?.rows[0] as { request_hash: string; result: string } | undefined;
+  if (known !== undefined && known.request_hash !== hash) throw new ApiError('batch_id_reused');
+  if (user.dek_gen !== body.dekGen) throw new ApiError('stale_key');
+  const replay =
+    known === undefined
+      ? null
+      : await buildResults(db, userId, body, new Map(parseStored(known.result).applied));
+  return { dekGen: user.dek_gen, bytesUsed: user.bytes_used, replay };
 }
 
 const isDuplicateBatch = (error: unknown): boolean =>
@@ -161,56 +212,67 @@ const isDuplicateBatch = (error: unknown): boolean =>
 export interface PushContext {
   db: Db;
   userId: string;
+  /** The pushing session; every statement of the batch requires it to still be valid. */
+  sessionId: string;
   quotaBytes: number;
   now: number;
+  hooks: Hooks;
 }
 
-/** Validates and applies one push. `raw` is the parsed JSON body. */
+/**
+ * Validates and applies one push. `raw` is the parsed JSON body. Request errors come in the precedence of
+ * B3 review item 5 and addendum A4/A6: the schema (`400`: no changes, duplicate ids, a blob that isn't
+ * canonical base64url or is under 33 bytes), then each blob's header (`400`: format version other than 1, or
+ * a header key generation other than `body.dekGen`), then the protocol limits (`413`: over 200 changes, a
+ * blob over 65,536 bytes). Only `body.dekGen` differing from the account's is `409 stale_key`.
+ */
 export async function push(ctx: PushContext, raw: unknown): Promise<PushResponse> {
-  const parsed = PushRequest.safeParse(raw);
-  if (!parsed.success) {
-    throw new ApiError('bad_request', parsed.error.issues[0]?.message ?? 'Invalid push');
-  }
-  const body = parsed.data;
-  const tooLarge = pushLimitError(body);
-  if (tooLarge !== null) throw new ApiError('payload_too_large', tooLarge);
+  const body = parseWith(PushRequest, raw);
+  body.changes.forEach((change, i) => {
+    if (blobDekGen(change.blob) !== body.dekGen) {
+      throw new ApiError('bad_request', { field: `changes.${String(i)}.blob` });
+    }
+  });
+  if (pushLimitError(body) !== null) throw new ApiError('payload_too_large');
 
-  const { db, userId, now } = ctx;
+  const { db, userId, sessionId, now } = ctx;
   const hash = await requestHash(body);
 
-  // 1. Idempotent replay.
-  const replayed = await replay(db, userId, body, hash);
-  if (replayed !== null) return replayed;
+  // 1. Snapshot: session, key generation, idempotent replay.
+  const snap = await snapshot(ctx, body, hash);
+  if (snap.replay !== null) return snap.replay;
 
-  // 2. Key generation and soft quota.
-  const user = await db.first<{ dek_gen: number; bytes_used: number }>(
-    'SELECT dek_gen, bytes_used FROM users WHERE id = ?1',
-    [userId],
-  );
-  if (user === null) throw new ApiError('unauthorized', 'Unknown user');
-  if (
-    body.dekGen !== user.dek_gen ||
-    body.changes.some((c) => blobDekGen(c.blob) !== user.dek_gen)
-  ) {
-    throw new ApiError('stale_key', 'The account key generation has changed');
-  }
+  // 2. The soft quota: over it, a batch may still apply if it adds no bytes on net (A5), so shrinking edits
+  // and deletes always go through.
   const n = body.changes.length;
   const meta = JSON.stringify(body.changes.map((c) => [c.id, c.baseSeq, c.blob.length]));
-  if (user.bytes_used > ctx.quotaBytes) {
+  if (snap.bytesUsed > ctx.quotaBytes) {
     const delta = await db.first<{ delta: number }>(QUOTA_DELTA, [userId, meta]);
-    if ((delta?.delta ?? 0) > 0) {
-      throw new ApiError('quota_exceeded', 'Sync storage is full');
-    }
+    if ((delta?.delta ?? 0) > 0) throw new ApiError('quota_exceeded');
   }
 
-  // 3. One atomic batch.
+  await ctx.hooks.pause('push');
+
+  // 3. One atomic, guarded batch.
+  const gen = body.dekGen;
   const statements: Statement[] = [
-    { sql: S0_RESERVE, params: [userId, n, meta, now] },
+    { sql: S0_RESERVE, params: [userId, n, meta, now, gen, sessionId] },
     ...body.changes.map((c, i) => ({
       sql: SI_UPSERT,
-      params: [userId, c.id, n - 1 - i, c.deleted ? 1 : 0, c.blob, c.blob.length, now, c.baseSeq],
+      params: [
+        userId,
+        c.id,
+        n - 1 - i,
+        c.deleted ? 1 : 0,
+        c.blob,
+        c.blob.length,
+        now,
+        c.baseSeq,
+        gen,
+        sessionId,
+      ],
     })),
-    { sql: LAST_RECORD_BATCH, params: [userId, body.batchId, hash, n, now] },
+    { sql: LAST_RECORD_BATCH, params: [userId, body.batchId, hash, n, now, gen, sessionId] },
   ];
   let results;
   try {
@@ -218,14 +280,21 @@ export async function push(ctx: PushContext, raw: unknown): Promise<PushResponse
   } catch (error) {
     // The same batch arrived twice at once: this copy rolled back; answer as a replay of the other.
     if (isDuplicateBatch(error)) {
-      const again = await replay(db, userId, body, hash);
-      if (again !== null) return again;
+      const again = await snapshot(ctx, body, hash);
+      if (again.replay !== null) return again.replay;
     }
     throw error;
   }
 
   const hi = (results[0]?.rows[0] as { seq: number } | undefined)?.seq;
-  if (hi === undefined) throw new Error('push: S0 returned no row');
+  if (hi === undefined) {
+    // A guard failed, so nothing was written: a reset (new key generation) or the session ended.
+    const user = await db.first<{ dek_gen: number }>('SELECT dek_gen FROM users WHERE id = ?1', [
+      userId,
+    ]);
+    if (user !== null && user.dek_gen !== gen) throw new ApiError('stale_key');
+    throw unauthorized();
+  }
   const applied = new Map<string, number>();
   body.changes.forEach((c, i) => {
     if ((results[i + 1]?.changes ?? 0) > 0) applied.set(c.id, hi - (n - 1 - i));

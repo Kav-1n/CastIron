@@ -1,5 +1,6 @@
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { MiddlewareHandler } from 'hono';
+import type { Config } from '../config.ts';
 import type { AppContext, AppEnv, SessionContext, Services } from '../context.ts';
 import { unauthorized } from '../errors.ts';
 import type { Statement } from '../db/types.ts';
@@ -13,12 +14,16 @@ export const SESSION_ABSOLUTE_MS = 400 * 24 * 60 * 60 * 1000;
 export const SESSION_TOUCH_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
- * The cookie name. `__Host-sid` (Secure, host-only, Path=/) whenever the app is served over https. Only a
- * development origin on plain `http://localhost` (config forbids it elsewhere) uses `sid` without `Secure`,
- * because browsers reject `Secure` and `__Host-` cookies there.
+ * The cookie name (B3 review F12). `__Host-sid` (Secure, host-only, Path=/) everywhere except a development
+ * server on a plain-http loopback origin, which uses `sid` without `Secure` because browsers reject `Secure`
+ * and `__Host-` cookies there. Config already allows http only for loopback in development; checking both
+ * here keeps a production server on `__Host-sid` whatever its origin.
  */
-export function cookieName(origin: string): '__Host-sid' | 'sid' {
-  return origin.startsWith('https:') ? '__Host-sid' : 'sid';
+export function cookieName(config: Pick<Config, 'origin' | 'environment'>): '__Host-sid' | 'sid' {
+  if (config.environment !== 'development') return '__Host-sid';
+  const { protocol, hostname } = new URL(config.origin);
+  const loopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+  return protocol === 'http:' && loopback ? 'sid' : '__Host-sid';
 }
 
 /** `SHA-256(token)` as base64url: the only form a session or recovery token is stored in. */
@@ -82,7 +87,7 @@ export function setSessionCookie(
   token: string,
   expiresAt: number,
 ): void {
-  const name = cookieName(services.config.origin);
+  const name = cookieName(services.config);
   setCookie(c, name, token, {
     path: '/',
     httpOnly: true,
@@ -93,7 +98,7 @@ export function setSessionCookie(
 }
 
 export function clearSessionCookie(c: AppContext, services: Services): void {
-  const name = cookieName(services.config.origin);
+  const name = cookieName(services.config);
   deleteCookie(c, name, { path: '/', secure: name === '__Host-sid' });
 }
 
@@ -115,7 +120,7 @@ interface SessionRow {
 export function sessionLoader(services: Services): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set('session', undefined);
-    const token = getCookie(c, cookieName(services.config.origin));
+    const token = getCookie(c, cookieName(services.config));
     if (token !== undefined && token.length > 0 && token.length <= 64) {
       const now = services.now();
       const row = await services.db.first<SessionRow>(

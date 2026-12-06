@@ -23,8 +23,10 @@ export function syncRoutes(services: Services): Hono<AppEnv> {
       {
         db: services.db,
         userId: session.userId,
+        sessionId: session.id,
         quotaBytes: services.config.quotaBytes,
         now: services.now(),
+        hooks: services.hooks,
       },
       body,
     );

@@ -1,11 +1,11 @@
 import type { ExecutionContext } from 'hono';
-import pkg from '../package.json' with { type: 'json' };
+import pkg from '../../../package.json' with { type: 'json' };
 import { createApp } from './app.ts';
 import { ConfigError, loadConfig } from './config.ts';
 import { createD1Db, type D1Like } from './db/d1.ts';
-import { ApiError, errorResponse } from './errors.ts';
 import { runDailyJob } from './jobs/daily.ts';
 import { consoleLogger } from './log.ts';
+import { misconfiguredResponse } from './misconfigured.ts';
 
 /**
  * Bindings, vars (wrangler.jsonc) and secrets (`wrangler secret put`, or `.dev.vars` under `wrangler dev`).
@@ -47,7 +47,7 @@ export default {
           event: 'config_invalid',
           problems: error.problems.join('; '),
         });
-        return errorResponse(new ApiError('server_error', 'The server is misconfigured'));
+        return misconfiguredResponse(request);
       }
     }
     return app.fetch(request, env, ctx);

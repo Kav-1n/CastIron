@@ -5,8 +5,32 @@
  * Parameters are numbered (`?1`, `?2`, …): D1 supports only `?` and `?NNN`, not the `:name` parameters
  * ARCHITECTURE uses for readability (see docs/notes/B3.md). Every query is scoped by a user id where it
  * touches user data.
+ *
+ * Account operations (B3 review F2/F4) authorize and mutate in one batch. Every statement carries the same
+ * guard (the snapshot the request verified: a hash, a key generation, a token, and the acting session still
+ * being valid), no statement changes a guarded value before the last one, and the row that proves success
+ * (the users row or the token) is changed last. So a batch applies completely or not at all, and a loser of
+ * a race leaves every row as it was.
  */
 import type { Db, Statement } from './types.ts';
+
+/**
+ * A statement with exactly the parameters its SQL references: the first `max(?N)` of `params`. Lets one
+ * batch share a single numbered parameter list; SQLite and D1 reject surplus bindings, and allow gaps.
+ */
+export function bound(sql: string, params: readonly unknown[]): Statement {
+  let max = 0;
+  for (const match of sql.matchAll(/\?(\d+)/g)) max = Math.max(max, Number(match[1]));
+  if (max > params.length) throw new Error(`bound: the SQL uses ?${String(max)}`);
+  return { sql, params: params.slice(0, max) };
+}
+
+/**
+ * The acting session `?2` of user `?1` is still valid at `?3`: the shared guard of the session-authorized
+ * account operations, which all number their parameters `?1` user · `?2` session · `?3` now · `?4…`.
+ */
+const SESSION_VALID =
+  'EXISTS (SELECT 1 FROM sessions WHERE id = ?2 AND user_id = ?1 AND expires_at > ?3 AND absolute_expires_at > ?3)';
 
 export interface UserRow {
   id: string;
@@ -33,6 +57,15 @@ export function userByUsername(db: Db, username: string): Promise<UserRow | null
 
 export function userById(db: Db, userId: string): Promise<UserRow | null> {
   return db.first<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?1`, [userId]);
+}
+
+/** Prelogin reads only the salt (F8): the KDF parameters are the protocol constant for every user. */
+export function saltByUsername(db: Db, username: string): Promise<{ salt: string } | null> {
+  return db.first<{ salt: string }>('SELECT salt FROM users WHERE username = ?1', [username]);
+}
+
+export function userCount(db: Db): Promise<{ n: number } | null> {
+  return db.first<{ n: number }>('SELECT COUNT(*) AS n FROM users');
 }
 
 export interface NewUser {
@@ -69,16 +102,65 @@ export function insertUserIfRoom(user: NewUser, maxUsers: number): Statement {
   };
 }
 
-export function insertRecoveryToken(
-  db: Db,
+/**
+ * Removes a username's failure counters and lockouts (F6) once the user `userId` exists: register runs it
+ * after its insert, so a reused username starts clean and a failed registration touches nothing.
+ */
+export function clearUsernameLimits(userId: string, userKey: string, lockKey: string): Statement {
+  return {
+    sql: `DELETE FROM rate_limits WHERE key IN (?2, ?3)
+          AND EXISTS (SELECT 1 FROM users WHERE id = ?1)`,
+    params: [userId, userKey, lockKey],
+  };
+}
+
+/** The users-row guard of a credential snapshot: the hash the request verified and the key generation. */
+export interface CredentialSnapshot {
+  userId: string;
+  hash: string;
+  dekGen: number;
+}
+
+/**
+ * The `onlyIf` of a login's session insert (F2): parameters `?9`..`?11` follow the insert's eight.
+ */
+export function loginCondition(snap: CredentialSnapshot): { sql: string; params: unknown[] } {
+  return {
+    sql: 'EXISTS (SELECT 1 FROM users WHERE id = ?9 AND auth_hash = ?10 AND dek_gen = ?11)',
+    params: [snap.userId, snap.hash, snap.dekGen],
+  };
+}
+
+/** Login's read of the wrapped DEK, under the same guard as its session insert (F2). */
+export function loginKeys(snap: CredentialSnapshot): Statement {
+  return {
+    sql: 'SELECT wrapped_dek_pw, dek_gen FROM users WHERE id = ?1 AND auth_hash = ?2 AND dek_gen = ?3',
+    params: [snap.userId, snap.hash, snap.dekGen],
+  };
+}
+
+/**
+ * Recovery start (F2), one batch: issue the token and read the recovery-wrapped DEK only while the recovery
+ * hash and key generation are the ones the request verified.
+ */
+export function recoverStartBatch(
+  snap: CredentialSnapshot,
   tokenHash: string,
-  userId: string,
   expiresAt: number,
-): Promise<{ changes: number }> {
-  return db.run(
-    'INSERT INTO recovery_tokens (token_hash, user_id, expires_at) VALUES (?1, ?2, ?3)',
-    [tokenHash, userId, expiresAt],
-  );
+): Statement[] {
+  const guard =
+    'EXISTS (SELECT 1 FROM users WHERE id = ?1 AND recovery_hash = ?2 AND dek_gen = ?3)';
+  const params = [snap.userId, snap.hash, snap.dekGen, tokenHash, expiresAt];
+  return [
+    bound(
+      `INSERT INTO recovery_tokens (token_hash, user_id, expires_at) SELECT ?4, ?1, ?5 WHERE ${guard}`,
+      params,
+    ),
+    bound(
+      'SELECT wrapped_dek_rec, dek_gen FROM users WHERE id = ?1 AND recovery_hash = ?2 AND dek_gen = ?3',
+      params,
+    ),
+  ];
 }
 
 export function recoveryTokenUser(
@@ -105,9 +187,10 @@ export interface NewRecoveryMaterial {
 }
 
 /**
- * Recovery finish (§9.5), one batch. Every statement is conditional on the token still being valid, and the
- * token is deleted last, so a token works exactly once even under concurrent use. Revokes every session and
- * inserts `session` (built with the same condition).
+ * Recovery finish (§9.5, F4), one batch. Every statement is conditional on the token still being valid at
+ * `now` (taken after the crypto work), and the token is deleted last: success is that final delete changing
+ * one row. Revokes every session, inserts `session` (built with {@link recoveryTokenCondition}), sets the new
+ * material (returning `dek_gen`) and drops the user's other tokens.
  */
 export function recoverFinishBatch(
   userId: string,
@@ -118,29 +201,35 @@ export function recoverFinishBatch(
 ): Statement[] {
   const valid =
     'EXISTS (SELECT 1 FROM recovery_tokens WHERE token_hash = ?2 AND user_id = ?1 AND expires_at > ?3)';
+  const params = [
+    userId,
+    tokenHash,
+    now,
+    material.salt,
+    material.kdf,
+    material.authHash,
+    material.wrappedDekPw,
+    material.recoveryHash,
+    material.wrappedDekRec,
+  ];
   return [
-    {
-      sql: `UPDATE users SET salt = ?4, kdf = ?5, auth_hash = ?6, wrapped_dek_pw = ?7, recovery_hash = ?8,
-              wrapped_dek_rec = ?9, updated_at = ?3
-            WHERE id = ?1 AND ${valid}`,
-      params: [
-        userId,
-        tokenHash,
-        now,
-        material.salt,
-        material.kdf,
-        material.authHash,
-        material.wrappedDekPw,
-        material.recoveryHash,
-        material.wrappedDekRec,
-      ],
-    },
-    {
-      sql: `DELETE FROM sessions WHERE user_id = ?1 AND ${valid}`,
-      params: [userId, tokenHash, now],
-    },
+    bound(`DELETE FROM sessions WHERE user_id = ?1 AND ${valid}`, params),
     session,
-    { sql: 'DELETE FROM recovery_tokens WHERE user_id = ?1', params: [userId] },
+    bound(
+      `UPDATE users SET salt = ?4, kdf = ?5, auth_hash = ?6, wrapped_dek_pw = ?7, recovery_hash = ?8,
+         wrapped_dek_rec = ?9, updated_at = ?3
+       WHERE id = ?1 AND ${valid}
+       RETURNING dek_gen`,
+      params,
+    ),
+    bound(
+      `DELETE FROM recovery_tokens WHERE user_id = ?1 AND token_hash <> ?2 AND ${valid}`,
+      params,
+    ),
+    bound(
+      'DELETE FROM recovery_tokens WHERE token_hash = ?2 AND user_id = ?1 AND expires_at > ?3',
+      params,
+    ),
   ];
 }
 
@@ -156,89 +245,140 @@ export function recoveryTokenCondition(
   };
 }
 
+/** The acting session: the user, the session and the time every guard is evaluated at. */
+export interface Actor {
+  userId: string;
+  sessionId: string;
+  now: number;
+}
+
 /**
- * Passphrase change (§9.5), one batch: swap the material only if the old hash is still current (so two
- * concurrent changes can't both win), then revoke every other session if the swap happened.
+ * Passphrase change (§9.5, F4), one batch: revoke every other session, then swap the material, both only if
+ * the old hash is still current and the acting session is still valid. Success is the `UPDATE` changing a row.
  */
 export function passphraseChangeBatch(
-  userId: string,
-  sessionId: string,
+  actor: Actor,
   oldAuthHash: string,
-  now: number,
   material: NewKeyMaterial,
 ): Statement[] {
-  return [
-    {
-      sql: `UPDATE users SET salt = ?3, kdf = ?4, auth_hash = ?5, wrapped_dek_pw = ?6, updated_at = ?7
-            WHERE id = ?1 AND auth_hash = ?2`,
-      params: [
-        userId,
-        oldAuthHash,
-        material.salt,
-        material.kdf,
-        material.authHash,
-        material.wrappedDekPw,
-        now,
-      ],
-    },
-    {
-      sql: `DELETE FROM sessions WHERE user_id = ?1 AND id <> ?2
-            AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND auth_hash = ?3)`,
-      params: [userId, sessionId, material.authHash],
-    },
+  const params = [
+    actor.userId,
+    actor.sessionId,
+    actor.now,
+    oldAuthHash,
+    material.salt,
+    material.kdf,
+    material.authHash,
+    material.wrappedDekPw,
   ];
-}
-
-/** Recovery-kit rotation: swap the recovery material if the passphrase hash still matches; drop old tokens. */
-export function recoveryKitBatch(
-  userId: string,
-  authHash: string,
-  now: number,
-  material: NewRecoveryMaterial,
-): Statement[] {
   return [
-    {
-      sql: `UPDATE users SET recovery_hash = ?3, wrapped_dek_rec = ?4, updated_at = ?5
-            WHERE id = ?1 AND auth_hash = ?2`,
-      params: [userId, authHash, material.recoveryHash, material.wrappedDekRec, now],
-    },
-    { sql: 'DELETE FROM recovery_tokens WHERE user_id = ?1', params: [userId] },
+    bound(
+      `DELETE FROM sessions WHERE user_id = ?1 AND id <> ?2
+         AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND auth_hash = ?4) AND ${SESSION_VALID}`,
+      params,
+    ),
+    bound(
+      `UPDATE users SET salt = ?5, kdf = ?6, auth_hash = ?7, wrapped_dek_pw = ?8, updated_at = ?3
+       WHERE id = ?1 AND auth_hash = ?4 AND ${SESSION_VALID}`,
+      params,
+    ),
   ];
 }
 
 /**
- * Account reset (§9.5), one batch: wipe records, push batches and recovery tokens; set new key material,
- * `dek_gen + 1`, `min_valid_seq = seq + 1` and `bytes_used = 0`; revoke every other session. The `UPDATE`
- * returns the new `dek_gen`.
+ * Recovery-kit rotation (F4), one batch: drop outstanding recovery tokens, then swap the recovery material,
+ * both only if the passphrase hash still matches and the acting session is valid.
+ */
+export function recoveryKitBatch(
+  actor: Actor,
+  authHash: string,
+  material: NewRecoveryMaterial,
+): Statement[] {
+  const params = [
+    actor.userId,
+    actor.sessionId,
+    actor.now,
+    authHash,
+    material.recoveryHash,
+    material.wrappedDekRec,
+  ];
+  return [
+    bound(
+      `DELETE FROM recovery_tokens WHERE user_id = ?1
+         AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND auth_hash = ?4) AND ${SESSION_VALID}`,
+      params,
+    ),
+    bound(
+      `UPDATE users SET recovery_hash = ?5, wrapped_dek_rec = ?6, updated_at = ?3
+       WHERE id = ?1 AND auth_hash = ?4 AND ${SESSION_VALID}`,
+      params,
+    ),
+  ];
+}
+
+/**
+ * Account reset (§9.5, F4), one batch, guarded by the key generation `dekGen` read at the start of the request
+ * and the acting session: wipe records, push batches, recovery tokens and every other session; then set the
+ * new material, `dek_gen + 1`, `seq + 1`, `min_valid_seq` = the new `seq` and `bytes_used = 0`, returning
+ * the new `dek_gen` (the 5th result). SQLite evaluates every right-hand side against the old row, so
+ * `min_valid_seq = seq + 1` equals the new `seq`, and every earlier cursor becomes `gone`.
  */
 export function resetBatch(
-  userId: string,
-  sessionId: string,
-  now: number,
+  actor: Actor,
+  dekGen: number,
   material: NewKeyMaterial & NewRecoveryMaterial,
 ): Statement[] {
+  const guard = `EXISTS (SELECT 1 FROM users WHERE id = ?1 AND dek_gen = ?4) AND ${SESSION_VALID}`;
+  const params = [
+    actor.userId,
+    actor.sessionId,
+    actor.now,
+    dekGen,
+    material.salt,
+    material.kdf,
+    material.authHash,
+    material.wrappedDekPw,
+    material.recoveryHash,
+    material.wrappedDekRec,
+  ];
   return [
-    { sql: 'DELETE FROM records WHERE user_id = ?1', params: [userId] },
-    { sql: 'DELETE FROM push_batches WHERE user_id = ?1', params: [userId] },
-    { sql: 'DELETE FROM recovery_tokens WHERE user_id = ?1', params: [userId] },
-    {
-      sql: `UPDATE users SET salt = ?2, kdf = ?3, auth_hash = ?4, wrapped_dek_pw = ?5, recovery_hash = ?6,
-              wrapped_dek_rec = ?7, dek_gen = dek_gen + 1, min_valid_seq = seq + 1, bytes_used = 0,
-              bytes_checked_at = ?8, updated_at = ?8
-            WHERE id = ?1
-            RETURNING dek_gen`,
-      params: [
-        userId,
-        material.salt,
-        material.kdf,
-        material.authHash,
-        material.wrappedDekPw,
-        material.recoveryHash,
-        material.wrappedDekRec,
-        now,
-      ],
-    },
-    { sql: 'DELETE FROM sessions WHERE user_id = ?1 AND id <> ?2', params: [userId, sessionId] },
+    bound(`DELETE FROM records WHERE user_id = ?1 AND ${guard}`, params),
+    bound(`DELETE FROM push_batches WHERE user_id = ?1 AND ${guard}`, params),
+    bound(`DELETE FROM recovery_tokens WHERE user_id = ?1 AND ${guard}`, params),
+    bound(`DELETE FROM sessions WHERE user_id = ?1 AND id <> ?2 AND ${guard}`, params),
+    bound(
+      `UPDATE users SET salt = ?5, kdf = ?6, auth_hash = ?7, wrapped_dek_pw = ?8, recovery_hash = ?9,
+         wrapped_dek_rec = ?10, dek_gen = dek_gen + 1, seq = seq + 1, min_valid_seq = seq + 1,
+         bytes_used = 0, bytes_checked_at = ?3, updated_at = ?3
+       WHERE id = ?1 AND dek_gen = ?4 AND ${SESSION_VALID}
+       RETURNING dek_gen`,
+      params,
+    ),
+  ];
+}
+
+/**
+ * Account deletion (F4/F6), one batch: drop the username's failure counters and lockouts, then the user
+ * (cascading to every other table), both only if the passphrase hash still matches and the acting session
+ * is valid. Success is the users delete returning its row: D1's `changes` also counts the cascaded deletes.
+ */
+export function deleteAccountBatch(
+  actor: Actor,
+  authHash: string,
+  userKey: string,
+  lockKey: string,
+): Statement[] {
+  const params = [actor.userId, actor.sessionId, actor.now, authHash, userKey, lockKey];
+  return [
+    bound(
+      `DELETE FROM rate_limits WHERE key IN (?5, ?6)
+         AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND auth_hash = ?4) AND ${SESSION_VALID}`,
+      params,
+    ),
+    bound(
+      `DELETE FROM users WHERE id = ?1 AND auth_hash = ?4 AND ${SESSION_VALID} RETURNING id`,
+      params,
+    ),
   ];
 }
 
@@ -280,8 +420,4 @@ export function deleteSession(
   sessionId: string,
 ): Promise<{ changes: number }> {
   return db.run('DELETE FROM sessions WHERE id = ?1 AND user_id = ?2', [sessionId, userId]);
-}
-
-export function deleteUser(db: Db, userId: string): Promise<{ changes: number }> {
-  return db.run('DELETE FROM users WHERE id = ?1', [userId]);
 }

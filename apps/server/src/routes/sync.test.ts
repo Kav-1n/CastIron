@@ -6,19 +6,23 @@ import {
   type PushChange,
   type PushRequest,
 } from '@castiron/core/sync';
+import { ERROR_MESSAGES } from '../errors.ts';
 import { runDailyJob } from '../jobs/daily.ts';
-import type { Db } from '../db/types.ts';
+import type { BatchResult, Db } from '../db/types.ts';
 import { BACKENDS, useDb } from '../test/backends.ts';
 import {
   DAY,
+  b64,
   blobOfBytes,
   makeBlob,
   makeHarness,
+  newCredentials,
+  resetBody,
   signedIn,
   uuid,
   type Client,
+  type Harness,
 } from '../test/harness.ts';
-import { pull } from '../sync/pull.ts';
 
 const change = (id: string, baseSeq = 0, blob = makeBlob(), deleted = false): PushChange => ({
   id,
@@ -37,16 +41,32 @@ const push = (client: Client, body: unknown) =>
   client.call<PushResponse>('POST', '/api/sync/push', body);
 
 const pullSince = (client: Client, since: number | string) =>
-  client.call<PullResponse & { minValidSeq?: number }>(
-    'GET',
-    `/api/sync/pull?since=${String(since)}`,
-  );
+  client.call<PullResponse>('GET', `/api/sync/pull?since=${String(since)}`);
+
+/** One page of a full resync (B3 review F1): every page sends `mode=full`. */
+const pullFull = (client: Client, since: number) =>
+  client.call<PullResponse>('GET', `/api/sync/pull?since=${String(since)}&mode=full`);
 
 async function userRow(db: Db, userId: string) {
-  return db.first<{ seq: number; bytes_used: number; min_valid_seq: number }>(
-    'SELECT seq, bytes_used, min_valid_seq FROM users WHERE id = ?1',
+  return db.first<{ seq: number; bytes_used: number; min_valid_seq: number; dek_gen: number }>(
+    'SELECT seq, bytes_used, min_valid_seq, dek_gen FROM users WHERE id = ?1',
     [userId],
   );
+}
+
+/** Everything a push could change for `userId`, to compare before and after a push that must write nothing. */
+async function accountState(db: Db, userId: string) {
+  return {
+    user: await userRow(db, userId),
+    records: await db.all(
+      'SELECT id, seq, deleted, blob FROM records WHERE user_id = ?1 ORDER BY seq',
+      [userId],
+    ),
+    batches: await db.all(
+      'SELECT batch_id, request_hash FROM push_batches WHERE user_id = ?1 ORDER BY batch_id',
+      [userId],
+    ),
+  };
 }
 
 /** Pushes `count` new small records in batches of `perBatch`; returns their ids in push order. */
@@ -63,6 +83,84 @@ async function seed(
     ids.push(...changes.map((c) => c.id));
   }
   return ids;
+}
+
+/** Pushes 30 maximum-size records (ten fit in one push body); returns their ids in seq order. */
+async function seedMaxBlobs(client: Client): Promise<string[]> {
+  const ids: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const changes = Array.from({ length: 10 }, () =>
+      change(uuid(), 0, blobOfBytes(LIMITS.maxBlobBytes)),
+    );
+    expect((await push(client, pushBody(changes))).status).toBe(200);
+    ids.push(...changes.map((c) => c.id));
+  }
+  return ids;
+}
+
+const MAX_BLOB_CHARS = blobOfBytes(LIMITS.maxBlobBytes).length;
+/** How many maximum-size blobs fit in one page: floor(2,097,152 / 87,382) = 23. */
+const MAX_BLOBS_PER_PAGE = Math.floor(LIMITS.pullPageBytes / MAX_BLOB_CHARS);
+
+/** A blob from raw bytes, to build headers the helpers won't. */
+function rawBlob(length: number, edit: (bytes: Uint8Array, view: DataView) => void): string {
+  const bytes = new Uint8Array(length).fill(0x5a);
+  bytes[0] = 0x01;
+  const view = new DataView(bytes.buffer);
+  view.setUint32(1, 1);
+  edit(bytes, view);
+  return b64(bytes);
+}
+
+const blobChars = (rows: unknown[]): number =>
+  rows.reduce<number>((sum, row) => {
+    const blob = (row as { blob?: unknown }).blob;
+    return sum + (typeof blob === 'string' ? blob.length : 0);
+  }, 0);
+
+/**
+ * Wraps a Db and records, per adapter call, how many blob characters came back: the most blob text the server
+ * held from one read (B3 review F5).
+ */
+function blobSpy(inner: Db): { db: Db; maxPerCall: () => number; reset: () => void } {
+  let max = 0;
+  const note = (chars: number) => {
+    max = Math.max(max, chars);
+  };
+  const db: Db = {
+    all: async <T>(sql: string, params?: unknown[]) => {
+      const rows = await inner.all<T>(sql, params);
+      note(blobChars(rows));
+      return rows;
+    },
+    first: async <T>(sql: string, params?: unknown[]) => {
+      const row = await inner.first<T>(sql, params);
+      note(row === null ? 0 : blobChars([row]));
+      return row;
+    },
+    run: (sql, params) => inner.run(sql, params),
+    batch: async (stmts) => {
+      const results: BatchResult[] = await inner.batch(stmts);
+      note(results.reduce((sum, r) => sum + blobChars(r.rows), 0));
+      return results;
+    },
+  };
+  return {
+    db,
+    maxPerCall: () => max,
+    reset: () => {
+      max = 0;
+    },
+  };
+}
+
+/** Writes a record row directly, with any `size`, to reach page sizes a real push can't produce. */
+async function insertRecord(h: Harness, userId: string, seq: number, size: number): Promise<void> {
+  await h.db.run(
+    'INSERT INTO records (user_id, id, seq, deleted, blob, size, updated_at) VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6)',
+    [userId, uuid(), seq, makeBlob(), size, h.clock.now],
+  );
+  await h.db.run('UPDATE users SET seq = MAX(seq, ?2) WHERE id = ?1', [userId, seq]);
 }
 
 describe.each(BACKENDS)('POST /api/sync/push (%s)', (backend) => {
@@ -169,6 +267,32 @@ describe.each(BACKENDS)('POST /api/sync/push (%s)', (backend) => {
     expect(res.body).toMatchObject({ error: { code: 'batch_id_reused' } });
   });
 
+  describe('A7: the request hash covers every protocol field', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    const original = (): PushRequest => pushBody([change(id, 0, makeBlob())]);
+    const variants: [string, (body: PushRequest) => PushRequest][] = [
+      ['id', (b) => ({ ...b, changes: b.changes.map((c) => ({ ...c, id: uuid() })) })],
+      ['baseSeq', (b) => ({ ...b, changes: b.changes.map((c) => ({ ...c, baseSeq: 1 })) })],
+      ['deleted', (b) => ({ ...b, changes: b.changes.map((c) => ({ ...c, deleted: true })) })],
+      ['blob', (b) => ({ ...b, changes: b.changes.map((c) => ({ ...c, blob: makeBlob() })) })],
+      [
+        'dekGen (with blobs re-headed for it)',
+        (b) => ({ ...b, dekGen: 2, changes: b.changes.map((c) => ({ ...c, blob: makeBlob(2) })) }),
+      ],
+    ];
+    it.each(variants)('a replay with a changed %s is 422 batch_id_reused', async (_name, edit) => {
+      const h = makeHarness(db());
+      const { client, userId } = await signedIn(h);
+      const body = original();
+      expect((await push(client, body)).status).toBe(200);
+      const before = await accountState(h.db, userId);
+      const res = await push(client, edit(body));
+      expect(res.status).toBe(422);
+      expect(res.body).toMatchObject({ error: { code: 'batch_id_reused' } });
+      expect(await accountState(h.db, userId)).toEqual(before);
+    });
+  });
+
   it('answers a concurrent duplicate batch as a replay of the copy that committed first', async () => {
     const inner = db();
     let raced = false;
@@ -199,6 +323,87 @@ describe.each(BACKENDS)('POST /api/sync/push (%s)', (backend) => {
     expect((await userRow(inner, userId))?.seq).toBe(2);
   });
 
+  describe('F3: concurrency', () => {
+    it('a logout committed inside the push window wins: 401 and nothing written', async () => {
+      const h = makeHarness(db());
+      const { client, userId } = await signedIn(h);
+      await seed(client, 2);
+      const before = await accountState(h.db, userId);
+      const other = h.client();
+      other.cookie = client.cookie;
+      h.onPause('push', async () => {
+        expect((await other.call('POST', '/api/auth/logout')).status).toBe(200);
+      });
+      const res = await push(client, pushBody([change(uuid()), change(uuid())]));
+      expect(res.status).toBe(401);
+      expect(res.body).toMatchObject({ error: { code: 'unauthorized' } });
+      expect(await accountState(h.db, userId)).toEqual(before);
+    });
+
+    it('a reset committed inside the push window wins: 409 stale_key and the post-reset state', async () => {
+      const h = makeHarness(db());
+      const { client, userId } = await signedIn(h);
+      await seed(client, 3);
+      let afterReset: Awaited<ReturnType<typeof accountState>> | undefined;
+      h.onPause('push', async () => {
+        const reset = await client.call(
+          'POST',
+          '/api/account/reset',
+          resetBody('alice', newCredentials('alice')),
+        );
+        expect(reset.status).toBe(200);
+        afterReset = await accountState(h.db, userId);
+      });
+      const res = await push(client, pushBody([change(uuid())]));
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ error: { code: 'stale_key' } });
+      expect(afterReset?.user).toMatchObject({ dek_gen: 2, seq: 4, min_valid_seq: 4 });
+      expect(await accountState(h.db, userId)).toEqual(afterReset);
+    });
+
+    it('a replay of a batch from before a reset is stale_key, not a replay', async () => {
+      const h = makeHarness(db());
+      const { client } = await signedIn(h);
+      const body = pushBody([change(uuid())]);
+      expect((await push(client, body)).status).toBe(200);
+      const reset = await client.call(
+        'POST',
+        '/api/account/reset',
+        resetBody('alice', newCredentials('alice')),
+      );
+      expect(reset.status).toBe(200);
+      const res = await push(client, body);
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ error: { code: 'stale_key' } });
+    });
+
+    it('two concurrent batches with different batchIds on one record: exactly one applies', async () => {
+      const h = makeHarness(db());
+      const { client, userId } = await signedIn(h);
+      const id = uuid();
+      const [one, two] = await Promise.all([
+        push(client, pushBody([change(id)])),
+        push(client, pushBody([change(id)])),
+      ]);
+      expect([one.status, two.status]).toEqual([200, 200]);
+      const statuses = [one.body.results[0]?.status, two.body.results[0]?.status].sort();
+      expect(statuses).toEqual(['conflict', 'ok']);
+      const records = await h.db.all('SELECT id FROM records WHERE user_id = ?1', [userId]);
+      expect(records).toHaveLength(1);
+    });
+
+    it('the same batch sent twice at once applies once; both copies get the same answer', async () => {
+      const h = makeHarness(db());
+      const { client, userId } = await signedIn(h);
+      const body = pushBody([change(uuid()), change(uuid())]);
+      const [one, two] = await Promise.all([push(client, body), push(client, body)]);
+      expect(one.status).toBe(200);
+      expect(two.status).toBe(200);
+      expect(two.body).toEqual(one.body);
+      expect((await userRow(h.db, userId))?.seq).toBe(2);
+    });
+  });
+
   it('accepts a blob of exactly maxBlobBytes', async () => {
     const h = makeHarness(db());
     const { client } = await signedIn(h);
@@ -208,11 +413,11 @@ describe.each(BACKENDS)('POST /api/sync/push (%s)', (backend) => {
 
   it.each([
     [
-      'a blob over maxBlobBytes',
+      'a blob over maxBlobBytes (A4)',
       () => pushBody([change(uuid(), 0, blobOfBytes(LIMITS.maxBlobBytes + 1))]),
     ],
     [
-      'more than maxChanges changes',
+      'more than maxChanges changes (A6)',
       () => pushBody(Array.from({ length: LIMITS.maxChanges + 1 }, () => change(uuid()))),
     ],
   ])('rejects %s with 413', async (_name, body) => {
@@ -251,26 +456,117 @@ describe.each(BACKENDS)('POST /api/sync/push (%s)', (backend) => {
     expect(remove.status).toBe(200);
   });
 
-  it.each([
-    ['the request dekGen is not current', () => pushBody([change(uuid())], 2)],
-    ['a blob header carries another dekGen', () => pushBody([change(uuid(), 0, makeBlob(2))])],
-  ])('rejects a push when %s (409 stale_key)', async (_name, body) => {
+  it('A5: over quota, a batch applies when its net byte delta is 0 or below, and is 507 when above', async () => {
+    const h = makeHarness(db(), { quotaBytes: 1 });
+    const { client, userId } = await signedIn(h);
+    const big = uuid();
+    const bigBlob = blobOfBytes(1000);
+    expect((await push(client, pushBody([change(big, 0, bigBlob)]))).status).toBe(200);
+    const used = (await userRow(h.db, userId))?.bytes_used ?? 0;
+    expect(used).toBeGreaterThan(h.config.quotaBytes);
+
+    // A new small record plus a shrink of the big one: net delta below 0, so it applies.
+    const fresh = uuid();
+    const smallBlob = makeBlob();
+    const shrinkTo = blobOfBytes(500);
+    const mixed = await push(
+      client,
+      pushBody([change(fresh, 0, smallBlob), change(big, 1, shrinkTo)]),
+    );
+    expect(mixed.status, JSON.stringify(mixed.body)).toBe(200);
+    expect(mixed.body.results.map((r) => r.status)).toEqual(['ok', 'ok']);
+    expect((await userRow(h.db, userId))?.bytes_used).toBe(smallBlob.length + shrinkTo.length);
+
+    // Exactly 0 on net (same-size replacement) also applies.
+    const same = await push(client, pushBody([change(fresh, 2, makeBlob())]));
+    expect(same.status).toBe(200);
+
+    const grow = await push(client, pushBody([change(big, 3, blobOfBytes(900))]));
+    expect(grow.status).toBe(507);
+    expect(grow.body).toMatchObject({ error: { code: 'quota_exceeded' } });
+
+    const tomb = await push(client, pushBody([change(big, 3, makeBlob(), true)]));
+    expect(tomb.status).toBe(200);
+    expect(tomb.body.results).toEqual([{ id: big, status: 'ok', seq: 5 }]);
+  });
+
+  it('rejects a push whose request dekGen is not current (409 stale_key)', async () => {
     const h = makeHarness(db());
     const { client } = await signedIn(h);
-    const res = await push(client, body());
+    const res = await push(client, pushBody([change(uuid(), 0, makeBlob(2))], 2));
     expect(res.status).toBe(409);
     expect(res.body).toMatchObject({ error: { code: 'stale_key' } });
   });
 
+  describe('A4: blob framing', () => {
+    const blobError = `${ERROR_MESSAGES.bad_request} (changes.0.blob)`;
+    it.each([
+      ['does not decode as base64url', () => pushBody([change(uuid(), 0, `${makeBlob()}*`)])],
+      [
+        'is 32 bytes, one short of the minimum',
+        () => pushBody([change(uuid(), 0, blobOfBytes(32))]),
+      ],
+      [
+        'has format version 0x02',
+        () =>
+          pushBody([
+            change(
+              uuid(),
+              0,
+              rawBlob(57, (bytes) => {
+                bytes[0] = 0x02;
+              }),
+            ),
+          ]),
+      ],
+      [
+        'carries header dekGen 2 under body dekGen 1',
+        () => pushBody([change(uuid(), 0, makeBlob(2))]),
+      ],
+      [
+        'carries header dekGen 1 under body dekGen 2 (a 400 even though 2 is not current)',
+        () => pushBody([change(uuid(), 0, makeBlob(1))], 2),
+      ],
+      [
+        'is truncated, under a body dekGen that is not current (400, not 409)',
+        () => pushBody([change(uuid(), 0, blobOfBytes(20, 2))], 2),
+      ],
+    ])('a blob that %s is 400 bad_request', async (_name, body) => {
+      const h = makeHarness(db());
+      const { client, userId } = await signedIn(h);
+      const res = await push(client, body());
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: { code: 'bad_request', message: blobError } });
+      expect((await userRow(h.db, userId))?.seq).toBe(0);
+    });
+
+    it('names the index of the first bad blob', async () => {
+      const h = makeHarness(db());
+      const { client } = await signedIn(h);
+      const res = await push(client, pushBody([change(uuid()), change(uuid(), 0, makeBlob(3))]));
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({
+        error: { message: `${ERROR_MESSAGES.bad_request} (changes.1.blob)` },
+      });
+    });
+
+    it('well-framed blobs for a key generation that is not current are 409 stale_key', async () => {
+      const h = makeHarness(db());
+      const { client } = await signedIn(h);
+      const res = await push(client, pushBody([change(uuid(), 0, makeBlob(2))], 2));
+      expect(res.status).toBe(409);
+    });
+  });
+
   it.each([
     [
-      'duplicate ids',
+      'duplicate ids (A6)',
       () => {
         const id = uuid();
         return pushBody([change(id), change(id)]);
       },
     ],
-    ['no changes', () => pushBody([])],
+    ['no changes (A6)', () => pushBody([])],
     ['an id that is not a UUID', () => pushBody([change('not-a-uuid')])],
     ['an unknown field', () => ({ ...pushBody([change(uuid())]), extra: true })],
   ])('rejects %s with 400', async (_name, body) => {
@@ -310,17 +606,77 @@ describe.each(BACKENDS)('POST /api/sync/push (%s)', (backend) => {
     expect(limited.body).toMatchObject({ error: { code: 'rate_limited' } });
     expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
   });
+
+  describe('F5: conflict responses stay within one page of blob text', () => {
+    it('carries current rows up to pullPageBytes, then refetch: true; a replay matches', async () => {
+      const spy = blobSpy(db());
+      const h = makeHarness(spy.db);
+      const { client } = await signedIn(h);
+      const ids = await seedMaxBlobs(client);
+      const missing = uuid();
+      const body = pushBody([change(missing, 5), ...ids.map((id) => change(id, 0))]);
+
+      spy.reset();
+      const res = await push(client, body);
+      expect(res.status).toBe(200);
+      expect(PushResponse.safeParse(res.body).success).toBe(true);
+      const [first, ...rest] = res.body.results;
+      expect(first).toEqual({ id: missing, status: 'conflict', current: null });
+      const withBlob = rest.slice(0, MAX_BLOBS_PER_PAGE);
+      const refetch = rest.slice(MAX_BLOBS_PER_PAGE);
+      expect(withBlob).toHaveLength(MAX_BLOBS_PER_PAGE);
+      for (const [i, result] of withBlob.entries()) {
+        expect(result).toMatchObject({
+          id: ids[i],
+          status: 'conflict',
+          current: { seq: i + 1, deleted: false },
+        });
+      }
+      expect(refetch).toEqual(
+        ids.slice(MAX_BLOBS_PER_PAGE).map((id) => ({ id, status: 'conflict', refetch: true })),
+      );
+      expect(spy.maxPerCall()).toBeLessThanOrEqual(LIMITS.pullPageBytes);
+
+      spy.reset();
+      const again = await push(client, body);
+      expect(again.body).toEqual(res.body);
+      expect(spy.maxPerCall()).toBeLessThanOrEqual(LIMITS.pullPageBytes);
+    });
+
+    it('a pull of the same rows also reads at most one page of blob text per call', async () => {
+      const spy = blobSpy(db());
+      const h = makeHarness(spy.db);
+      const { client } = await signedIn(h);
+      await seedMaxBlobs(client);
+      spy.reset();
+      let since = 0;
+      for (;;) {
+        const page = await pullSince(client, since);
+        since = page.body.nextSeq;
+        if (!page.body.hasMore) break;
+      }
+      expect(since).toBe(30);
+      expect(spy.maxPerCall()).toBeGreaterThan(0);
+      expect(spy.maxPerCall()).toBeLessThanOrEqual(LIMITS.pullPageBytes);
+    });
+  });
 });
 
 describe.each(BACKENDS)('GET /api/sync/pull (%s)', (backend) => {
   const db = useDb(backend);
 
-  it('returns an empty page for a new account', async () => {
+  it('returns an empty page for a new account, with the key generation and purge floor', async () => {
     const h = makeHarness(db());
     const { client } = await signedIn(h);
     const res = await pullSince(client, 0);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ changes: [], nextSeq: 0, hasMore: false });
+    expect(res.body).toEqual({
+      changes: [],
+      nextSeq: 0,
+      hasMore: false,
+      dekGen: 1,
+      minValidSeq: 0,
+    });
   });
 
   it('pages at pullLimit rows, in seq order', async () => {
@@ -339,27 +695,49 @@ describe.each(BACKENDS)('GET /api/sync/pull (%s)', (backend) => {
     );
     expect(second.body).toMatchObject({ nextSeq: 600, hasMore: false });
     const done = await pullSince(client, 600);
-    expect(done.body).toEqual({ changes: [], nextSeq: 600, hasMore: false });
+    expect(done.body).toEqual({
+      changes: [],
+      nextSeq: 600,
+      hasMore: false,
+      dekGen: 1,
+      minValidSeq: 0,
+    });
   });
 
   it('caps a page at pullPageBytes of blob text', async () => {
     const h = makeHarness(db());
     const { client } = await signedIn(h);
-    // Ten maximum-size blobs fit in one push body; three pushes give 30.
-    for (let i = 0; i < 3; i++) {
-      const changes = Array.from({ length: 10 }, () =>
-        change(uuid(), 0, blobOfBytes(LIMITS.maxBlobBytes)),
-      );
-      expect((await push(client, pushBody(changes))).status).toBe(200);
-    }
-    const blobLength = blobOfBytes(LIMITS.maxBlobBytes).length;
-    const perPage = Math.floor(LIMITS.pullPageBytes / blobLength);
+    await seedMaxBlobs(client);
     const first = await pullSince(client, 0);
-    expect(first.body.changes).toHaveLength(perPage);
-    expect(first.body).toMatchObject({ nextSeq: perPage, hasMore: true });
+    expect(first.body.changes).toHaveLength(MAX_BLOBS_PER_PAGE);
+    expect(first.body).toMatchObject({ nextSeq: MAX_BLOBS_PER_PAGE, hasMore: true });
     const second = await pullSince(client, first.body.nextSeq);
-    expect(second.body.changes).toHaveLength(30 - perPage);
+    expect(second.body.changes).toHaveLength(30 - MAX_BLOBS_PER_PAGE);
     expect(second.body.hasMore).toBe(false);
+  });
+
+  it('returns a single row larger than a page on its own, so a client can always progress', async () => {
+    const h = makeHarness(db());
+    const { client, userId } = await signedIn(h);
+    await insertRecord(h, userId, 1, LIMITS.pullPageBytes + 10);
+    await insertRecord(h, userId, 2, 10);
+    const page = await pullSince(client, 0);
+    expect(page.body.changes.map((c) => c.seq)).toEqual([1]);
+    expect(page.body).toMatchObject({ nextSeq: 1, hasMore: true });
+    const next = await pullSince(client, 1);
+    expect(next.body.changes.map((c) => c.seq)).toEqual([2]);
+    expect(next.body).toMatchObject({ nextSeq: 2, hasMore: false });
+  });
+
+  it('stops before a row that would overflow the page', async () => {
+    const h = makeHarness(db());
+    const { client, userId } = await signedIn(h);
+    await insertRecord(h, userId, 1, LIMITS.pullPageBytes / 2);
+    await insertRecord(h, userId, 2, LIMITS.pullPageBytes / 2);
+    await insertRecord(h, userId, 3, 10);
+    const page = await pullSince(client, 0);
+    expect(page.body.changes.map((c) => c.seq)).toEqual([1, 2]);
+    expect(page.body).toMatchObject({ nextSeq: 2, hasMore: true });
   });
 
   it("never shows one user's records to another", async () => {
@@ -385,11 +763,112 @@ describe.each(BACKENDS)('GET /api/sync/pull (%s)', (backend) => {
     expect((await device.login(creds)).status).toBe(200);
     const gone = await pullSince(device, 3);
     expect(gone.status).toBe(410);
-    expect(gone.body).toMatchObject({ error: { code: 'gone' }, minValidSeq: 4 });
+    expect(gone.body).toMatchObject({ error: { code: 'gone' }, minValidSeq: 4, reason: 'purged' });
     const fresh = await pullSince(device, 0);
     expect(fresh.status).toBe(200);
     expect(fresh.body.changes.map((x) => x.id)).toEqual([a, c]);
+    expect(fresh.body).toMatchObject({ nextSeq: 4, minValidSeq: 4 });
     expect((await pullSince(device, 4)).status).toBe(200);
+  });
+
+  describe('F1: full resync and cursors', () => {
+    it('continues a 501-row full resync across pages', async () => {
+      const h = makeHarness(db());
+      const { client } = await signedIn(h);
+      const ids = await seed(client, 501);
+      const first = await pullFull(client, 0);
+      expect(first.body).toMatchObject({ nextSeq: 500, hasMore: true });
+      expect(first.body.changes).toHaveLength(500);
+      const second = await pullFull(client, first.body.nextSeq);
+      expect(second.body.changes.map((c) => c.id)).toEqual([ids[500]]);
+      expect(second.body).toMatchObject({ nextSeq: 501, hasMore: false });
+    });
+
+    it('ends a full resync at the high-water mark, past a purged tombstone, so the next pull works', async () => {
+      const h = makeHarness(db());
+      const { client, creds, userId } = await signedIn(h);
+      await seed(client, 501);
+      const tomb = await push(client, pushBody([change(uuid(), 0, makeBlob(), true)]));
+      expect(tomb.body.results).toEqual([expect.objectContaining({ status: 'ok', seq: 502 })]);
+      h.clock.advance(91 * DAY);
+      await runDailyJob(h.db, h.clock.now);
+      expect((await userRow(h.db, userId))?.min_valid_seq).toBe(502);
+
+      const device = h.client();
+      expect((await device.login(creds)).status).toBe(200);
+      const first = await pullFull(device, 0);
+      expect(first.body).toMatchObject({ nextSeq: 500, hasMore: true });
+      const second = await pullFull(device, 500);
+      expect(second.body.changes.map((c) => c.seq)).toEqual([501]);
+      expect(second.body).toMatchObject({ nextSeq: 502, hasMore: false, minValidSeq: 502 });
+      const next = await pullSince(device, second.body.nextSeq);
+      expect(next.status).toBe(200);
+      expect(next.body).toMatchObject({ changes: [], nextSeq: 502, hasMore: false });
+    });
+
+    it('survives a purge between the pages of a full resync; the same cursor without full mode is 410', async () => {
+      const h = makeHarness(db());
+      const { client, creds } = await signedIn(h);
+      const ids = await seed(client, 501);
+      await push(client, pushBody([change(uuid(), 0, makeBlob(), true)]));
+      const first = await pullFull(client, 0);
+      expect(first.body).toMatchObject({ nextSeq: 500, hasMore: true });
+
+      h.clock.advance(91 * DAY);
+      await runDailyJob(h.db, h.clock.now);
+      const device = h.client();
+      expect((await device.login(creds)).status).toBe(200);
+      const second = await pullFull(device, first.body.nextSeq);
+      expect(second.status).toBe(200);
+      expect(second.body.changes.map((c) => c.id)).toEqual([ids[500]]);
+      expect(second.body).toMatchObject({ nextSeq: 502, hasMore: false });
+      const incremental = await pullSince(device, first.body.nextSeq);
+      expect(incremental.status).toBe(410);
+      expect(incremental.body).toMatchObject({ reason: 'purged', minValidSeq: 502 });
+    });
+
+    it('after a reset, a full resync lands on the new floor and old cursors are 410 purged', async () => {
+      const h = makeHarness(db());
+      const { client } = await signedIn(h);
+      await seed(client, 3);
+      const reset = await client.call(
+        'POST',
+        '/api/account/reset',
+        resetBody('alice', newCredentials('alice')),
+      );
+      expect(reset.status).toBe(200);
+      const full = await pullFull(client, 0);
+      expect(full.body).toEqual({
+        changes: [],
+        nextSeq: 4,
+        hasMore: false,
+        dekGen: 2,
+        minValidSeq: 4,
+      });
+      const old = await pullSince(client, 3);
+      expect(old.status).toBe(410);
+      expect(old.body).toMatchObject({ reason: 'purged', minValidSeq: 4 });
+    });
+
+    it('accepts since = seq and answers since > seq with 410 cursorAhead in both modes', async () => {
+      const h = makeHarness(db());
+      const { client } = await signedIn(h);
+      await seed(client, 3);
+      expect((await pullSince(client, 3)).status).toBe(200);
+      expect((await pullFull(client, 3)).status).toBe(200);
+      for (const res of [await pullSince(client, 4), await pullFull(client, 4)]) {
+        expect(res.status).toBe(410);
+        expect(res.body).toMatchObject({ error: { code: 'gone' }, reason: 'cursorAhead' });
+      }
+    });
+
+    it('rejects an unknown mode with 400', async () => {
+      const h = makeHarness(db());
+      const { client } = await signedIn(h);
+      const res = await client.call('GET', '/api/sync/pull?since=0&mode=bogus');
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: { code: 'bad_request' } });
+    });
   });
 
   it.each(['-1', 'abc', '1.5', '01', ''])('rejects since=%j with 400', async (since) => {
@@ -410,46 +889,5 @@ describe.each(BACKENDS)('GET /api/sync/pull (%s)', (backend) => {
   it('needs a session (401)', async () => {
     const h = makeHarness(db());
     expect((await pullSince(h.client(), 0)).status).toBe(401);
-  });
-});
-
-describe('pull paging (unit)', () => {
-  /** A Db that serves fixed rows, to reach sizes a real push can't produce. */
-  function rowsDb(rows: { id: string; seq: number; deleted: number; blob: string }[]): Db {
-    return {
-      first: <T>() => Promise.resolve({ min_valid_seq: 0 } as T),
-      all: <T>() => Promise.resolve(rows as T[]),
-      run: () => Promise.reject(new Error('unused')),
-      batch: () => Promise.reject(new Error('unused')),
-    };
-  }
-
-  it('returns a single row larger than a page on its own, so a client can always progress', async () => {
-    const huge = 'A'.repeat(LIMITS.pullPageBytes + 10);
-    const page = await pull(
-      rowsDb([
-        { id: uuid(), seq: 1, deleted: 0, blob: huge },
-        { id: uuid(), seq: 2, deleted: 0, blob: 'AAAA' },
-      ]),
-      'user',
-      { since: '0' },
-    );
-    expect(page.changes).toHaveLength(1);
-    expect(page).toMatchObject({ nextSeq: 1, hasMore: true });
-  });
-
-  it('stops before a row that would overflow the page', async () => {
-    const half = 'A'.repeat(LIMITS.pullPageBytes / 2);
-    const page = await pull(
-      rowsDb([
-        { id: uuid(), seq: 1, deleted: 0, blob: half },
-        { id: uuid(), seq: 2, deleted: 0, blob: half },
-        { id: uuid(), seq: 3, deleted: 0, blob: 'AAAA' },
-      ]),
-      'user',
-      { since: '0' },
-    );
-    expect(page.changes.map((c) => c.seq)).toEqual([1, 2]);
-    expect(page.hasMore).toBe(true);
   });
 });

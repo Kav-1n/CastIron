@@ -28,8 +28,8 @@ describe('loadConfig (ARCHITECTURE §9.8)', () => {
       quotaBytes: 52_428_800,
       syncRatePerMin: 120,
       minClientVersion: MIN_CLIENT_VERSION,
-      trustProxy: false,
     });
+    expect(config).not.toHaveProperty('trustProxy');
     expect(config.pepper).toHaveLength(32);
     expect(config.wrapKey).toHaveLength(32);
   });
@@ -43,7 +43,6 @@ describe('loadConfig (ARCHITECTURE §9.8)', () => {
       QUOTA_BYTES: '1000',
       SYNC_RATE_PER_MIN: '5',
       MIN_CLIENT_VERSION: '2.0.0',
-      TRUST_PROXY: 'yes',
       ENVIRONMENT: 'development',
     });
     expect(config).toMatchObject({
@@ -53,7 +52,6 @@ describe('loadConfig (ARCHITECTURE §9.8)', () => {
       quotaBytes: 1000,
       syncRatePerMin: 5,
       minClientVersion: '2.0.0',
-      trustProxy: true,
       environment: 'development',
     });
   });
@@ -115,8 +113,40 @@ describe('loadConfig (ARCHITECTURE §9.8)', () => {
 
   it('rejects an unknown ENVIRONMENT and ignores blank values', () => {
     expect(problems({ ...base, ENVIRONMENT: 'staging' })).toEqual([
-      'ENVIRONMENT must be "production" or "development" (got "staging")',
+      'ENVIRONMENT must be "production" or "development"',
     ]);
     expect(loadConfig({ ...base, MAX_USERS: '  ', QUOTA_BYTES: 7 }).maxUsers).toBe(500);
+  });
+
+  it('refuses the retired TRUST_PROXY flag and names its replacement (B3 review F7)', () => {
+    expect(problems({ ...base, TRUST_PROXY: 'yes' })).toEqual([
+      'TRUST_PROXY is no longer supported; it was replaced by TRUSTED_PROXIES',
+    ]);
+    expect(problems({ ...base, TRUST_PROXY: 'false' })).toHaveLength(1);
+  });
+
+  it('never echoes a configured value in its problems or message (B3 review F14)', () => {
+    const leaked = 'sk_live_TOPSECRETvalue123';
+    for (const env of [
+      { ...base, ORIGIN: leaked },
+      { ...base, ORIGIN: `https://${leaked}.example/path` },
+      { ...base, PEPPER: leaked },
+      { ...base, ENVIRONMENT: leaked },
+      { ...base, MAX_USERS: leaked },
+      { ...base, ALLOW_SIGNUP: leaked },
+      { ...base, MIN_CLIENT_VERSION: leaked },
+      { ...base, TRUST_PROXY: leaked },
+    ]) {
+      let message = '';
+      try {
+        loadConfig(env);
+      } catch (error) {
+        expect(error).toBeInstanceOf(ConfigError);
+        message = (error as ConfigError).message;
+      }
+      expect(message).toMatch(/^Invalid server configuration/);
+      expect(message).not.toContain(leaked);
+      expect(message).not.toContain('TOPSECRET');
+    }
   });
 });

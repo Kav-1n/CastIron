@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HealthResponse, LIMITS, MIN_CLIENT_VERSION } from '@castiron/core/sync';
 import { createApp } from './app.ts';
+import { ERROR_MESSAGES } from './errors.ts';
 import { SECURITY_HEADERS } from './security-headers.ts';
 import { createNodeSqliteDb } from './db/node-sqlite.ts';
 import type { LogEntry } from './log.ts';
@@ -57,6 +60,38 @@ describe('GET /api/health', () => {
   it('sets the full security header set', async () => {
     expectSecurityHeaders(await makeApp().request(url('/api/health')));
   });
+
+  it('is Cache-Control: no-store (B3 review F9)', async () => {
+    const res = await makeApp().request(url('/api/health'));
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+  });
+});
+
+describe('server version (B3 review V)', () => {
+  const root = resolve(import.meta.dirname, '../../..');
+  const versionOf = (path: string): unknown =>
+    (JSON.parse(readFileSync(resolve(root, path), 'utf8')) as { version?: unknown }).version;
+
+  it('both entry points report the root package.json version', () => {
+    for (const entry of ['apps/server/src/node.ts', 'apps/server/src/worker.ts']) {
+      const source = readFileSync(resolve(root, entry), 'utf8');
+      expect(source, entry).toContain(
+        "import pkg from '../../../package.json' with { type: 'json' }",
+      );
+      expect(source, entry).toContain('version: pkg.version');
+    }
+  });
+
+  it('is 0.1.0, the same in every workspace package.json', () => {
+    expect(versionOf('package.json')).toBe('0.1.0');
+    for (const path of [
+      'apps/server/package.json',
+      'apps/web/package.json',
+      'packages/core/package.json',
+    ]) {
+      expect(versionOf(path), path).toBe('0.1.0');
+    }
+  });
 });
 
 describe('routing', () => {
@@ -73,9 +108,10 @@ describe('routing', () => {
     );
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({
-      error: { code: 'not_found', message: 'No such endpoint' },
+      error: { code: 'not_found', message: ERROR_MESSAGES.not_found },
     });
     expectSecurityHeaders(res);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 
   it('sends non-API GET requests to the assets handler and adds security headers to its response', async () => {
@@ -107,7 +143,7 @@ describe('routing', () => {
     const res = await app.request(url('/anything'));
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({
-      error: { code: 'server_error', message: 'Something went wrong' },
+      error: { code: 'server_error', message: ERROR_MESSAGES.server_error },
     });
     expectSecurityHeaders(res);
     expect(logs).toEqual([{ level: 'error', event: 'unhandled_error', name: 'Error' }]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { V1_KDF, PreloginResponse, Salt } from '@castiron/core/sync';
+import { DEVICE_NAME_MAX, V1_KDF, PreloginResponse, Salt } from '@castiron/core/sync';
 import { BACKENDS, useDb } from '../test/backends.ts';
 import {
   DAY,
@@ -10,6 +10,7 @@ import {
   makeHarness,
   newCredentials,
   rand,
+  resetBody,
   signedIn,
   type Client,
   type Credentials,
@@ -17,9 +18,16 @@ import {
 } from '../test/harness.ts';
 import { UNAUTHORIZED_MESSAGE } from '../errors.ts';
 import { IP_LIMIT, USER_FAILURE_LIMIT } from '../rate-limit.ts';
-import { SESSION_ABSOLUTE_MS, SESSION_SLIDING_MS } from '../auth/session.ts';
+import { SESSION_ABSOLUTE_MS, SESSION_SLIDING_MS, cookieName } from '../auth/session.ts';
 
 const UNAUTHORIZED = { error: { code: 'unauthorized', message: UNAUTHORIZED_MESSAGE } };
+
+/** Response headers minus those that legitimately differ per request. */
+function comparableHeaders(headers: Headers): [string, string][] {
+  return [...headers.entries()].filter(
+    ([name]) => !['date', 'x-request-id', 'cf-ray'].includes(name.toLowerCase()),
+  );
+}
 
 const prelogin = (client: Client, username: string) =>
   client.call<PreloginResponse>('POST', '/api/auth/prelogin', { username });
@@ -460,5 +468,343 @@ describe.each(BACKENDS)('auth logging (%s)', (backend) => {
       creds.salt,
       loginBody(creds).deviceName,
     ]);
+  });
+});
+
+describe.each(BACKENDS)('F2: guarded session and token issuance (%s)', (backend) => {
+  const db = useDb(backend);
+
+  /** A signed-in device for alice, plus a recovery token for the recovery-finish competitor. */
+  async function setup(h: Harness) {
+    const { client, creds, userId } = await signedIn(h, 'alice');
+    const started = await h.client().call<{ token: string }>('POST', '/api/auth/recover/start', {
+      username: 'alice',
+      recoveryAuthKey: creds.recoveryAuthKey,
+    });
+    expect(started.status).toBe(200);
+    const next = newCredentials('alice');
+    const competitors = {
+      'a passphrase change': () =>
+        client.call('POST', '/api/account/passphrase', {
+          oldAuthKey: creds.authKey,
+          salt: next.salt,
+          kdf: next.kdf,
+          authKey: next.authKey,
+          wrappedDekPw: next.wrappedDekPw,
+        }),
+      'a reset': () => client.call('POST', '/api/account/reset', resetBody('alice', next)),
+      'a recovery finish': () =>
+        h
+          .client()
+          .call('POST', '/api/auth/recover/finish', recoverFinishBody(started.body.token, next)),
+      'a kit rotation': () =>
+        client.call('POST', '/api/account/recovery-kit', {
+          authKey: creds.authKey,
+          recoveryAuthKey: next.recoveryAuthKey,
+          wrappedDekRec: next.wrappedDekRec,
+        }),
+    };
+    return { creds, userId, competitors };
+  }
+
+  const count = async (h: Harness, table: string, userId: string) =>
+    (
+      await h.db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?1`, [
+        userId,
+      ])
+    )?.n ?? 0;
+
+  it.each(['a passphrase change', 'a reset', 'a recovery finish'] as const)(
+    'login: %s committed between verification and issuance is 401, with no session row',
+    async (name) => {
+      const h = makeHarness(db());
+      const { creds, userId, competitors } = await setup(h);
+      let sessions = -1;
+      h.onPause('login', async () => {
+        expect((await competitors[name]()).status).toBe(200);
+        sessions = await count(h, 'sessions', userId);
+      });
+      const device = h.client();
+      const res = await device.login(creds);
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual(UNAUTHORIZED);
+      expect(device.cookie).toBeUndefined();
+      expect(await count(h, 'sessions', userId)).toBe(sessions);
+    },
+  );
+
+  it.each(['a reset', 'a recovery finish', 'a kit rotation'] as const)(
+    'recovery start: %s committed between verification and issuance is 401, with no new token row',
+    async (name) => {
+      const h = makeHarness(db());
+      const { creds, userId, competitors } = await setup(h);
+      let tokens = -1;
+      h.onPause('recoverStart', async () => {
+        expect((await competitors[name]()).status).toBe(200);
+        tokens = await count(h, 'recovery_tokens', userId);
+      });
+      const res = await h.client().call('POST', '/api/auth/recover/start', {
+        username: 'alice',
+        recoveryAuthKey: creds.recoveryAuthKey,
+      });
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual(UNAUTHORIZED);
+      expect(await count(h, 'recovery_tokens', userId)).toBe(tokens);
+    },
+  );
+
+  it('recovery start: a passphrase change in between does not invalidate the recovery key (200)', async () => {
+    // The guard is the recovery hash and key generation (F2); a passphrase change touches neither.
+    const h = makeHarness(db());
+    const { creds, competitors } = await setup(h);
+    h.onPause('recoverStart', async () => {
+      expect((await competitors['a passphrase change']()).status).toBe(200);
+    });
+    const res = await h.client().call('POST', '/api/auth/recover/start', {
+      username: 'alice',
+      recoveryAuthKey: creds.recoveryAuthKey,
+    });
+    expect(res.status).toBe(200);
+  });
+});
+
+describe.each(BACKENDS)('A2 and F6: lockouts (%s)', (backend) => {
+  const db = useDb(backend);
+
+  /** The response minus headers that legitimately differ per request. */
+  function comparable(res: { status: number; body: unknown; headers: Headers }) {
+    return { status: res.status, body: res.body, headers: comparableHeaders(res.headers) };
+  }
+
+  const attempts = {
+    login: (h: Harness, username: string) =>
+      h.client().login({ ...newCredentials(username), authKey: rand(32) }),
+    'recovery start': (h: Harness, username: string) =>
+      h.client().call('POST', '/api/auth/recover/start', { username, recoveryAuthKey: rand(32) }),
+  };
+
+  it.each(Object.keys(attempts) as (keyof typeof attempts)[])(
+    '%s: a nonexistent and an existing username get identical 401s, then the identical 429',
+    async (kind) => {
+      const h = makeHarness(db());
+      await signedIn(h, 'alice');
+      const attempt = attempts[kind];
+      for (let i = 1; i <= USER_FAILURE_LIMIT + 1; i++) {
+        const real = comparable(await attempt(h, 'alice'));
+        const ghost = comparable(await attempt(h, 'ghost'));
+        expect(ghost, `attempt ${String(i)}`).toEqual(real);
+        if (i <= USER_FAILURE_LIMIT) {
+          expect(real.status).toBe(401);
+          expect(real.body).toEqual(UNAUTHORIZED);
+        } else {
+          expect(real.status).toBe(429);
+          expect(real.headers).toContainEqual(['retry-after', String(15 * 60)]);
+        }
+      }
+    },
+  );
+
+  it('creates exactly one 15-minute lock when failures race past the limit', async () => {
+    const h = makeHarness(db());
+    const { creds } = await signedIn(h, 'alice');
+    for (let i = 0; i < USER_FAILURE_LIMIT - 2; i++) await failLogin(h, 'alice');
+    // Start the rest together, at distinct millisecond timestamps within one failure window.
+    const racing: Promise<unknown>[] = [];
+    for (let i = 0; i < 8; i++) {
+      racing.push(failLogin(h, 'alice'));
+      h.clock.advance(1);
+    }
+    await Promise.all(racing);
+    // Lock rows hold the lock's end in epoch ms; failure counters hold small counts.
+    const locks = await h.db.all<{ count: number }>(
+      'SELECT count FROM rate_limits WHERE count > ?1',
+      [1_000_000_000_000],
+    );
+    expect(locks).toHaveLength(1);
+    const end = locks[0]?.count ?? 0;
+    expect(end - h.clock.now).toBeGreaterThan(15 * MINUTE - 10);
+    expect(end - h.clock.now).toBeLessThanOrEqual(15 * MINUTE);
+    const locked = await h.client().login(creds);
+    expect(locked.status).toBe(429);
+  });
+
+  it('escalates 15, 30, 60, 60 minutes across lock cycles within 24 h', async () => {
+    const h = makeHarness(db());
+    const { creds } = await signedIn(h, 'alice');
+    for (const minutes of [15, 30, 60, 60]) {
+      for (let i = 0; i < USER_FAILURE_LIMIT; i++) {
+        expect((await failLogin(h, 'alice')).status).toBe(401);
+      }
+      const locked = await h.client().login(creds);
+      expect(locked.status).toBe(429);
+      expect(locked.headers.get('Retry-After')).toBe(String(minutes * 60));
+      h.clock.advance(minutes * MINUTE - 1);
+      expect((await h.client().login(creds)).status).toBe(429);
+      h.clock.advance(1);
+      expect((await h.client().login(creds)).status).toBe(200);
+    }
+    // A day later the history is forgotten.
+    h.clock.advance(DAY);
+    for (let i = 0; i < USER_FAILURE_LIMIT; i++) await failLogin(h, 'alice');
+    expect((await h.client().login(creds)).headers.get('Retry-After')).toBe(String(15 * 60));
+  });
+
+  it('a reused username starts clean after deletion and registration', async () => {
+    const h = makeHarness(db());
+    const { client, creds } = await signedIn(h, 'alice');
+    for (let i = 0; i < USER_FAILURE_LIMIT - 1; i++) await failLogin(h, 'alice');
+    expect((await client.call('DELETE', '/api/account', { authKey: creds.authKey })).status).toBe(
+      200,
+    );
+    const again = newCredentials('alice');
+    expect((await h.client().register(again)).status).toBe(200);
+    for (let i = 0; i < USER_FAILURE_LIMIT - 1; i++) await failLogin(h, 'alice');
+    expect((await h.client().login(again)).status).toBe(200);
+  });
+
+  it('registering a locked-out unknown username clears its lockout', async () => {
+    const h = makeHarness(db());
+    for (let i = 0; i < USER_FAILURE_LIMIT; i++) await failLogin(h, 'carol');
+    expect((await failLogin(h, 'carol')).status).toBe(429);
+    const carol = newCredentials('carol');
+    expect((await h.client().register(carol)).status).toBe(200);
+    expect((await h.client().login(carol)).status).toBe(200);
+  });
+});
+
+describe.each(BACKENDS)('F8: enumeration and the pinned KDF (%s)', (backend) => {
+  const db = useDb(backend);
+  const otherKdf = { ...V1_KDF, m: 131_072 };
+
+  it('prelogin answers a known and an unknown user with the same shape and the constant KDF', async () => {
+    const h = makeHarness(db());
+    await signedIn(h, 'alice');
+    const known = await prelogin(h.client(), 'alice');
+    const unknown = await prelogin(h.client(), 'ghost');
+    for (const res of [known, unknown]) {
+      expect(res.status).toBe(200);
+      expect(Object.keys(res.body).sort()).toEqual(['kdf', 'salt']);
+      expect(res.body.kdf).toEqual(V1_KDF);
+    }
+    expect(comparableHeaders(known.headers)).toEqual(comparableHeaders(unknown.headers));
+  });
+
+  it('register with signup closed and a taken name is 403 signup_closed, not 409', async () => {
+    const h = makeHarness(db(), { maxUsers: 1 });
+    await signedIn(h, 'alice');
+    const res = await h.client().register(newCredentials('alice'));
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ error: { code: 'signup_closed' } });
+  });
+
+  it('rejects a non-v1 KDF with 400 on register, passphrase change, recovery finish and reset', async () => {
+    const h = makeHarness(db());
+    const bob = await h.client().call('POST', '/api/auth/register', {
+      ...newCredentials('bob'),
+      kdf: otherKdf,
+    });
+    expect(bob.status).toBe(400);
+    const { client, creds } = await signedIn(h, 'alice');
+    const next = newCredentials('alice');
+    const passphrase = await client.call('POST', '/api/account/passphrase', {
+      oldAuthKey: creds.authKey,
+      salt: next.salt,
+      kdf: otherKdf,
+      authKey: next.authKey,
+      wrappedDekPw: next.wrappedDekPw,
+    });
+    const reset = await client.call('POST', '/api/account/reset', {
+      ...resetBody('alice', next),
+      kdf: otherKdf,
+    });
+    const started = await h.client().call<{ token: string }>('POST', '/api/auth/recover/start', {
+      username: 'alice',
+      recoveryAuthKey: creds.recoveryAuthKey,
+    });
+    const finish = await h.client().call('POST', '/api/auth/recover/finish', {
+      ...recoverFinishBody(started.body.token, next),
+      kdf: otherKdf,
+    });
+    for (const res of [passphrase, reset, finish]) {
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: { code: 'bad_request' } });
+    }
+    // Nothing changed: the old key still logs in.
+    expect((await h.client().login(creds)).status).toBe(200);
+  });
+});
+
+describe.each(BACKENDS)('A6: device names (%s)', (backend) => {
+  const db = useDb(backend);
+  const tooLong = 'x'.repeat(DEVICE_NAME_MAX + 1);
+
+  async function storedNames(h: Harness): Promise<string[]> {
+    const rows = await h.db.all<{ device_name: string }>(
+      'SELECT device_name FROM sessions ORDER BY created_at, id',
+    );
+    return rows.map((r) => r.device_name);
+  }
+
+  it.each([
+    ['101 characters', tooLong],
+    ['only whitespace', ' \t '],
+    ['a control character', 'Phone\u0007'],
+  ])(
+    'rejects a device name of %s with 400 on register, login and recovery finish',
+    async (_n, name) => {
+      const h = makeHarness(db());
+      expect((await h.client().register(newCredentials('bob', name))).status).toBe(400);
+      const { creds } = await signedIn(h, 'alice');
+      expect((await h.client().login({ ...creds, deviceName: name })).status).toBe(400);
+      const started = await h.client().call<{ token: string }>('POST', '/api/auth/recover/start', {
+        username: 'alice',
+        recoveryAuthKey: creds.recoveryAuthKey,
+      });
+      const finish = await h.client().call('POST', '/api/auth/recover/finish', {
+        ...recoverFinishBody(started.body.token, newCredentials('alice')),
+        deviceName: name,
+      });
+      expect(finish.status).toBe(400);
+      expect(await storedNames(h)).toEqual(['Test iPhone']);
+    },
+  );
+
+  it('stores device names NFC-normalized and trimmed, up to 100 characters', async () => {
+    const h = makeHarness(db());
+    const decomposed = ' Cafe\u0301 phone ';
+    const { creds } = await signedIn(h, 'alice');
+    await h.db.run('DELETE FROM sessions');
+    expect((await h.client().login({ ...creds, deviceName: decomposed })).status).toBe(200);
+    h.clock.advance(1);
+    const max = '\u{1F4F1}'.repeat(DEVICE_NAME_MAX);
+    expect((await h.client().login({ ...creds, deviceName: max })).status).toBe(200);
+    expect(await storedNames(h)).toEqual(['Caf\u00e9 phone', max]);
+  });
+});
+
+describe.each(BACKENDS)('F12: local development cookie (%s)', (backend) => {
+  const db = useDb(backend);
+
+  it('sets the plain sid cookie only in local development', async () => {
+    const h = makeHarness(db(), { environment: 'development', origin: 'http://localhost:5173' });
+    const client = h.client();
+    const res = await client.register(newCredentials('alice'));
+    expect(res.status).toBe(200);
+    expect(sessionCookie(res)).toMatch(/^sid=/);
+    expect((await session(client)).status).toBe(200);
+  });
+});
+
+describe('F12: the session cookie name', () => {
+  it.each([
+    ['development', 'http://localhost:5173', 'sid'],
+    ['development', 'http://127.0.0.1:8787', 'sid'],
+    ['development', 'http://[::1]:8787', 'sid'],
+    ['development', 'https://localhost:5173', '__Host-sid'],
+    ['development', 'http://castiron.test', '__Host-sid'],
+    ['production', 'http://localhost:5173', '__Host-sid'],
+    ['production', 'https://castiron.example', '__Host-sid'],
+  ] as const)('%s with ORIGIN %s uses %s', (environment, origin, name) => {
+    expect(cookieName({ environment, origin })).toBe(name);
   });
 });
