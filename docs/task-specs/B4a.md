@@ -1,0 +1,127 @@
+# B4a — Web data layer, catalog loader, service worker
+
+Common rules: `docs/task-specs/_build-common.md` (read it first).
+- Model: claude-opus-5-5-high (fallback: gemini-4-carbon-high).
+- Worktree: your own child worktree; commit there.
+- Setup: `. .\scripts\env.ps1; npm ci` in your worktree. Worktrees don't share `node_modules`.
+- Depends on B1 (schemas + sync primitives) and B2 (catalog schemas + data bundles), both merged into your base.
+
+## Goal
+Implement ARCHITECTURE §5 (local database), §6 (derived data and caches) and §12 (service worker) in `apps/web`,
+plus the data parts of startup (§3.2) and diagnostics logging (§17). Every feature task (B5–B8) and the sync engine
+(B4b) builds on this layer, so its public API must be small, typed, documented in code, and proven by tests.
+
+## Read
+- `docs/ARCHITECTURE.md`:
+  - §2 (module boundaries, **§2.1 import rules**: you add the web rules), §3.1–3.2 (threads, startup), §3.5 (state),
+    §3.6 (the `meta.restTimer` shape only);
+  - **§5, §6 and §12, all of them. They are your spec;**
+  - §4 (what B1 built: envelope, groups, `stamp`, `merge`, logical keys, `applyDefaults`, upcasters), §7.2 (the pull
+    apply step, only to know what `putMerged` and `foreign` are for), §11 (catalog bundles and the data manifest),
+    §16 (the query budget), §17 (diagnostics), §19 #6, #7, #9.
+- `docs/adr/0001-*.md`, `0003-*.md`, `0006-data-sources-and-licensing.md`, `0007-*.md` (binding).
+- The code you build on: `packages/core/src/schema/**`, `packages/core/src/sync/**` (B1), `schema/catalog.ts` (B2),
+  `apps/web/src/{main.tsx,sw.ts,app/pwa.ts}` and `apps/web/vite.config.ts` (B0), and `docs/notes/B1.md`, `B2.md`.
+
+## Deliverables
+All under `apps/web/src/` unless stated.
+
+1. **`db/schema.ts`: Dexie version 1 exactly as §5.1** (synced stores and local-only stores, indexes as listed). One
+   declaration imported by every context that opens Dexie. Typed tables (use B1's record types). Export the store
+   name lists (`SYNCED_TABLES`, `LOCAL_STORES`) derived from B1's registry so nothing is duplicated by hand.
+2. **`db/open.ts`: opening and upgrades.** `openDb()` with `blocked` and `versionchange` handling per §3.2: emit
+   typed events the shell can show ("Close other Castiron windows to finish updating.", reload banner), never reload
+   by itself. Ensure `meta.nodeId` and `meta.clock` exist (format per §4.5).
+3. **`db/write.ts`: the write path, exactly §5.2.** `put`, `remove`, `restore`, `putMany`, `upsertByKey`,
+   `putMerged`. One read-write transaction per call over the touched tables + `outbox`, `meta`, `syncState`; no
+   non-IndexedDB `await` inside. Zod failure aborts with nothing written. `putMerged` stores without stamping and
+   advances `meta.clock` with B1's receive rule so later local stamps sort after merged ones. After commit, post
+   `{type: 'dirty'}` on `castiron-sync` (only when `syncState.identity` exists) and `{type: 'tables', tables}` on
+   `castiron-data`. `remove` returns what `restore` needs for Undo. Call `navigator.storage.persist()` once after
+   the first meaningful write and store the result in `meta.storagePersisted` (§3.2; handle `false` and absence).
+4. **Repositories and hooks (`db/index.ts` is the only public entry):**
+   - generic typed reads that filter tombstones: by id, by index/range, by day; `useLiveQuery`-based hooks for them;
+   - `useSettings()` / `useTargets()` with defaults applied at read time (§3.5, §4.7);
+   - `meta` accessors (typed keys of §5.1, including `restTimer` for B6);
+   - `foodCache` helpers (put, get by key/GTIN, touch `lastUsedAt`, LRU 5,000);
+   - `db/read/*`: read-only helpers the search worker may import (catalog foods, custom foods, recipes, saved meals,
+     food cache), never importing the write path (§2.1);
+   - catalog status hook (`loading | ready | error` + release) so search can show "Food database is loading".
+   Feature-specific queries belong to `features/<area>/data.ts` later; give them the building blocks, not screens.
+5. **`db/derived.ts`: §6 infrastructure.** `getDerived(key, inputTables, calcVersion, compute)` and a
+   stale-while-revalidate `useDerived(...)` (renders the stored value at once; recomputes at idle with
+   `requestIdleCallback` and a `setTimeout` fallback when `calcVersion` or an input table's `meta.tableVersions`
+   changed). The compute functions for the keys in the §6 table belong to B5–B7; do not write them.
+6. **`db/catalog.ts`: catalog loader (§3.2, §11).** Fetch `/data/manifest.json`; if hashes differ from
+   `meta.catalog`, fetch only the changed bundles, validate with B2's `core/schema/catalog.ts` schemas, bulk-put in
+   transactions of 2,000, and swap `meta.catalog` last. A failed or invalid bundle leaves the previous catalog fully
+   usable and logs a diagnostic. Runs at idle; the UI stays usable meanwhile.
+7. **`db/housekeeping.ts`: §5.4.** Daily, at idle, in one tab under the Web Lock `castiron-housekeeping` (fall back
+   to running unlocked if `navigator.locks` is missing, and log it). Tombstone purge (> 90 days, no outbox row, drop
+   `recordSeq`), `foodCache` trim, `diagnostics` trim, `foreign` retry after an app-version change through a callback
+   B4b registers (`setForeignRetry(fn)`; no-op until then), `meta.housekeepingAt`.
+8. **`db/transfer.ts`: export and import, §5.5.** JSON export (format exactly as §5.5, envelopes included, tombstones
+   excluded, filename `castiron-export-YYYY-MM-DD.json`), import (Zod-validate every record, `merge` by id in
+   transactions of 500, no new stamps, outbox when signed in, logical-key dedupe; **importing the same file twice
+   changes nothing**; a bad file reports which records failed and imports nothing it cannot validate), CSV exports
+   `sets.csv`, `diary.csv`, `body.csv` (ISO dates, the user's display units, RFC 4180 quoting, formula-injection
+   safe: prefix cells starting with `= + - @` or tab/CR with `'`). Photos ZIP is B8; do not build it.
+9. **Account data helpers for B4b (§5.3):** enqueue every synced record (tombstones younger than 90 days included),
+   clear the outbox, wipe the synced stores (option to keep photos), delete the whole database plus the theme key.
+   Data operations only; the flows and prompts belong to B4b/B8.
+10. **`lib/log.ts`, `lib/broadcast.ts`, `lib/idle.ts`.** `log(level, area, code, data?)` per §17 with a sink that
+    `db/diagnostics.ts` registers at boot (so `lib/` never imports `db/`, §2.1); `data` holds only numbers, codes and
+    ids. Typed `BroadcastChannel` helpers for `castiron-sync` and `castiron-data`. Idle scheduling helper.
+11. **`app/boot.ts` + the call in `main.tsx`.** `boot()` runs the §3.2 data steps (open, ensure meta, read settings)
+    before the first render and schedules the idle steps (catalog, housekeeping, rest-timer restore hook for B6). Add
+    only the minimal `main.tsx` change to await it and to render the blocked/reload banners from deliverable 2
+    (U1 owns the shell; keep your `main.tsx` diff small so the merge is trivial).
+12. **Service worker, §12 exactly.** Precache adds `data/*.json`; `globIgnores: ['data/upc/**']`;
+    `maximumFileSizeToCacheInBytes` 8 MiB; UPC shards `CacheFirst` in `upc-<release>` with
+    `ExpirationPlugin({maxEntries: 200})`; `__UPC_RELEASE__` injected at build from `public/data/manifest.json`
+    (verify how vite-plugin-pwa 2.0.0 `injectManifest` passes `define` to the SW build); `activate` deletes other
+    `upc-*` caches; navigation denylist `/api/` and `/data/`; `/api/*` and cross-origin requests untouched. The SW
+    never opens IndexedDB. Keep B0's prompt-mode update messages working (B8 owns the update UX).
+13. **Lint and coverage.** Add the web rows of §2.1 to the root `eslint.config.js` as `no-restricted-imports`
+    overrides (only `db/` and `sync/` import `dexie`; workers may import only `lib`, `core/*`, `db/read/*` and
+    `db/keys.ts`; features never import `dexie` directly). Add `'apps/web/src/db/**': {lines: 90, branches: 85}` to
+    the root `vitest.config.ts` thresholds.
+14. **Seed + query budget (§16).** `db/testing/seed.ts`: a deterministic heavy profile (2 years: ~15k diary entries,
+    ~20k sets, body metrics, workouts) that Q4 will reuse. A Playwright test (`e2e/db-perf.spec.ts`, Chromium) that
+    seeds it in a real browser and asserts p95 < 50 ms for: diary entries of one day, sets of one workout, last 7
+    days of diary entries, latest body metric, sets of one exercise in date order via `[exerciseId+completedAt]`.
+
+## Tests (Vitest with `fake-indexeddb`, plus Playwright where stated)
+- Write path: stamps are monotonic per node; outbox `rev` increments and keeps `queuedAt`; `tableVersions` bump once
+  per transaction; a Zod failure writes nothing (records, outbox, meta all unchanged); no outbox rows without
+  identity; `putMerged` never stamps and advances the clock; Undo restores exactly.
+- Property tests (fast-check, B1's `@castiron/core/testing` arbitraries): random op sequences keep the invariants
+  above; export → import into an empty DB reproduces every live record; import twice is a no-op.
+- Catalog loader: unchanged hashes fetch nothing; one changed bundle fetches one; invalid bundle keeps the old one;
+  `meta.catalog` is written last (interrupt mid-load and check).
+- Housekeeping: purge boundaries (89 vs 91 days; with and without outbox rows), LRU trim order, lock fallback.
+- Derived: hit, miss, stale by `calcVersion`, stale by table version, SWR renders stored value first.
+- CSV: quoting, unicode, formula-injection prefixing, display units.
+- SW: a unit test of the route matching (UPC, navigation denylist, `/api` untouched) and a build check that the
+  precache manifest contains `data/*.json` but no `data/upc/**`.
+- **§19 #6:** Playwright, two pages of the same origin (Chromium and WebKit): a write in page A refreshes a
+  `liveQuery` in page B without the `castiron-data` channel; if it does not, wire the channel fallback and say so.
+- **§19 #7:** Playwright WebKit: `navigator.locks` works and serializes two pages. Real iPhone standalone mode is
+  **unverified** here; say so in your note.
+- **§19 #9:** document (with primary-source URLs) iOS `persist()`, quota and the Home Screen exemption from the
+  7-day wipe, and make sure the app behaves when `persist()` is `false` or missing.
+
+## Allowed paths
+- `apps/web/src/db/**` (not `db/keys.ts`, which is B4b's), `apps/web/src/lib/{log,broadcast,idle}.ts` and their
+  tests, the export lines in `apps/web/src/lib/index.ts`.
+- `apps/web/src/app/boot.ts` (+ test) and the minimal `boot()`/banner change in `apps/web/src/main.tsx`.
+- `apps/web/src/sw.ts`, `apps/web/vite.config.ts` (VitePWA options and SW defines only), `apps/web/tsconfig.sw.json`
+  if needed.
+- `apps/web/package.json` + `package-lock.json`: `workbox-expiration@7.4.1` only (same version as the other workbox
+  packages; justify anything else in your note before adding it).
+- Root `eslint.config.js` (web import rules only) and root `vitest.config.ts` (the db threshold only).
+- `e2e/db-*.spec.ts` (new files only).
+- `docs/notes/B4a.md`.
+
+Nothing else. In particular, not `app/` files other than `boot.ts`, `ui/`, `features/`, `sync/`, `workers/`, or
+`packages/core` (propose core changes in your note).
