@@ -1,0 +1,39 @@
+{
+  "dropped": {
+    "control_chars": 14,
+    "duplicate": 553,
+    "empty": 2,
+    "over_128_chars": 0,
+    "repeated_single_char": 177,
+    "under_15_chars": 2083180
+  },
+  "inputCount": 2099840,
+  "output": {
+    "filename": "blocklist.bfb79ac4b853.json",
+    "sha256": "bfb79ac4b85357f04c142a461e3ed34a0dfbdc86a7b4b48113e306dd8019ffb4",
+    "sizes": {
+      "brotliBytes": 114926,
+      "gzipBytes": 130964,
+      "rawBytes": 312787
+    }
+  },
+  "outputCount": 15914,
+  "script": "blocklist",
+  "sources": [
+    {
+      "id": "seclists-ncsc-100k",
+      "sha256": "c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0",
+      "url": "https://raw.githubusercontent.com/danielmiessler/SecLists/6169e3d4ed5e894505f024c83a56d10fdc2ee025/Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt"
+    },
+    {
+      "id": "seclists-xato-1m",
+      "sha256": "424a3e03a17df0a2bc2b3ca749d81b04e79d59cb7aeec8876a5a3f308d0caf51",
+      "url": "https://raw.githubusercontent.com/danielmiessler/SecLists/6169e3d4ed5e894505f024c83a56d10fdc2ee025/Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt"
+    },
+    {
+      "id": "seclists-pwdb-1m",
+      "sha256": "e9a88f67aafe65496682dc374559ee714e978bee50314767494c3e37a18c9fc8",
+      "url": "https://raw.githubusercontent.com/danielmiessler/SecLists/6169e3d4ed5e894505f024c83a56d10fdc2ee025/Passwords/Common-Credentials/Pwdb_top-1000000.txt"
+    }
+  ]
+}

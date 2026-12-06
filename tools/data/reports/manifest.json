@@ -1,0 +1,31 @@
+{
+  "manifest": {
+    "blocklist": {
+      "count": 15914,
+      "sha256": "bfb79ac4b85357f04c142a461e3ed34a0dfbdc86a7b4b48113e306dd8019ffb4",
+      "url": "/data/blocklist.bfb79ac4b853.json"
+    },
+    "exercises": {
+      "count": 900,
+      "sha256": "6b0d558aabd9a4fcf2c85d0e4d5759cdd0858e820166983852615e17a22ab72d",
+      "url": "/data/exercises.6b0d558aabd9.json"
+    },
+    "foods": {
+      "count": 13428,
+      "sha256": "a139ade850934d82bc8be5b83c1c23200818ce79696ed4d649e75547e3be3462",
+      "url": "/data/foods-generic.a139ade85093.json"
+    },
+    "format": 1,
+    "upc": {
+      "baseUrl": "/data/upc/2026-10-29/",
+      "release": "2026-10-29",
+      "shardCount": 1000
+    },
+    "words": {
+      "count": 7776,
+      "sha256": "0d2a94f482ab0b778487252e31916eb82a9980ea61ae492ae183bee650f8eaec",
+      "url": "/data/words.0d2a94f482ab.json"
+    }
+  },
+  "script": "manifest"
+}

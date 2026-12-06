@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "usdaRelease": "2026-10-29",
+  "sources": {
+    "usda-foundation": {
+      "filename": "FoodData_Central_foundation_food_csv_2026-10-29.zip",
+      "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-10-29.zip",
+      "sha256": "c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a",
+      "bytes": 4209875,
+      "license": "CC0-1.0",
+      "release": "2026-10-29",
+      "retrievedAt": "2026-12-06"
+    },
+    "usda-sr-legacy": {
+      "filename": "FoodData_Central_sr_legacy_food_csv_2018-04.zip",
+      "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip",
+      "sha256": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+      "bytes": 6074592,
+      "license": "CC0-1.0",
+      "release": "2018-04",
+      "retrievedAt": "2026-12-06"
+    },
+    "usda-survey": {
+      "filename": "FoodData_Central_survey_food_csv_2024-10-31.zip",
+      "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_csv_2024-10-31.zip",
+      "sha256": "5ccc25ec2777a8982fbb61378a42f415316173eb11e48c9a8ba4cb19f5a4f29c",
+      "bytes": 3325692,
+      "license": "CC0-1.0",
+      "release": "2024-10-31",
+      "retrievedAt": "2026-12-06"
+    },
+    "usda-branded": {
+      "filename": "FoodData_Central_branded_food_csv_2026-10-29.zip",
+      "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_branded_food_csv_2026-10-29.zip",
+      "sha256": "17f1e52ea91854d8c6c266487597bf1dd6ce63441bfe27c9e61f64e2768440c7",
+      "bytes": 451954262,
+      "license": "CC0-1.0",
+      "release": "2026-10-29",
+      "retrievedAt": "2026-12-06"
+    },
+    "free-exercise-db": {
+      "filename": "free-exercise-db-1932bd844ae8.json",
+      "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/1932bd844ae839ec2d9bcdc95be43f49636ee0d4/dist/exercises.json",
+      "sha256": "213242e1b38e1f4519e1b65824c8af1a188e19693477fdfced65e063c4fb1069",
+      "bytes": 1008885,
+      "license": "Unlicense",
+      "repo": "yuhonas/free-exercise-db",
+      "commit": "1932bd844ae839ec2d9bcdc95be43f49636ee0d4",
+      "retrievedAt": "2026-12-06"
+    },
+    "eff-large-wordlist": {
+      "filename": "eff_large_wordlist.txt",
+      "url": "https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt",
+      "sha256": "addd35536511597a02fa0a9ff1e5284677b8883b83e986e43f15a3db996b903e",
+      "bytes": 108800,
+      "license": "CC-BY-3.0-US",
+      "retrievedAt": "2026-12-06"
+    },
+    "seclists-ncsc-100k": {
+      "filename": "seclists-100k-most-used-passwords-NCSC.txt",
+      "url": "https://raw.githubusercontent.com/danielmiessler/SecLists/6169e3d4ed5e894505f024c83a56d10fdc2ee025/Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt",
+      "sha256": "c2e5696882c603b76bb67a47ee970897e5a76fc4c3f5547abe3d0ca340c576e0",
+      "bytes": 835538,
+      "license": "MIT",
+      "repo": "danielmiessler/SecLists",
+      "commit": "6169e3d4ed5e894505f024c83a56d10fdc2ee025",
+      "retrievedAt": "2026-12-06"
+    },
+    "seclists-xato-1m": {
+      "filename": "seclists-xato-net-10-million-passwords-1000000.txt",
+      "url": "https://raw.githubusercontent.com/danielmiessler/SecLists/6169e3d4ed5e894505f024c83a56d10fdc2ee025/Passwords/Common-Credentials/xato-net-10-million-passwords-1000000.txt",
+      "sha256": "424a3e03a17df0a2bc2b3ca749d81b04e79d59cb7aeec8876a5a3f308d0caf51",
+      "bytes": 8557632,
+      "license": "MIT",
+      "repo": "danielmiessler/SecLists",
+      "commit": "6169e3d4ed5e894505f024c83a56d10fdc2ee025",
+      "retrievedAt": "2026-12-06"
+    },
+    "seclists-pwdb-1m": {
+      "filename": "seclists-Pwdb_top-1000000.txt",
+      "url": "https://raw.githubusercontent.com/danielmiessler/SecLists/6169e3d4ed5e894505f024c83a56d10fdc2ee025/Passwords/Common-Credentials/Pwdb_top-1000000.txt",
+      "sha256": "e9a88f67aafe65496682dc374559ee714e978bee50314767494c3e37a18c9fc8",
+      "bytes": 8755171,
+      "license": "MIT",
+      "repo": "danielmiessler/SecLists",
+      "commit": "6169e3d4ed5e894505f024c83a56d10fdc2ee025",
+      "retrievedAt": "2026-12-06"
+    }
+  }
+}

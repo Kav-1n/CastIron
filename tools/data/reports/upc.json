@@ -1,0 +1,58 @@
+{
+  "dropped": {
+    "duplicate_gtin_older": 1530896,
+    "empty_name": 0,
+    "invalid_fdc_id": 0,
+    "invalid_gtin": 47077,
+    "invalid_nutrient_value": 0,
+    "missing_energy": 2819
+  },
+  "energyFallbacks": {
+    "1008": 425933,
+    "2047": 0,
+    "2048": 0,
+    "1062_kj": 4,
+    "4p_4c_9f": 3483
+  },
+  "inputCount": 2010212,
+  "outputItemCount": 429420,
+  "release": "2026-10-29",
+  "script": "upc",
+  "shardCount": 1000,
+  "shardDistribution": {
+    "brotliBytes": {
+      "max": 131934,
+      "median": 22746,
+      "min": 13844,
+      "p95": 47983
+    },
+    "gzipBytes": {
+      "max": 180733,
+      "median": 28408,
+      "min": 17054,
+      "p95": 62109
+    },
+    "itemCount": {
+      "max": 2527,
+      "median": 361,
+      "min": 206,
+      "p95": 830
+    },
+    "rawBytes": {
+      "max": 984678,
+      "median": 144750,
+      "min": 83812,
+      "p95": 329730
+    }
+  },
+  "source": {
+    "sha256": "17f1e52ea91854d8c6c266487597bf1dd6ce63441bfe27c9e61f64e2768440c7",
+    "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_branded_food_csv_2026-10-29.zip"
+  },
+  "totals": {
+    "brotliBytes": 26359442,
+    "gzipBytes": 33318909,
+    "rawBytes": 171886602
+  },
+  "uniqueGtinsAfterDedupe": 432239
+}

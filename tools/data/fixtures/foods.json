@@ -1,0 +1,7381 @@
+{
+  "count": 200,
+  "foods": [
+    {
+      "aliases": ["garlic", "garlic clove", "raw garlic"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 1104647,
+      "key": "usda:1104647",
+      "name": "Garlic, raw",
+      "nutrients": {
+        "carbsG": 28.2,
+        "energyKcal": 143,
+        "fatG": 0.38,
+        "fiberG": 2.7,
+        "proteinG": 6.62,
+        "vitaminCMg": 10
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Legumes and Legume Products",
+      "fdcId": 1104705,
+      "key": "usda:1104705",
+      "name": "Flour, soy, defatted",
+      "nutrients": {
+        "calciumMg": 338,
+        "carbsG": 32.9,
+        "energyKcal": 366,
+        "fatG": 3.33,
+        "ironMg": 7.34,
+        "potassiumMg": 2480,
+        "proteinG": 51.1,
+        "sodiumMg": 2
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Legumes and Legume Products",
+      "fdcId": 1104766,
+      "key": "usda:1104766",
+      "name": "Flour, soy, full-fat",
+      "nutrients": {
+        "calciumMg": 258,
+        "carbsG": 27.9,
+        "energyKcal": 452,
+        "fatG": 20.7,
+        "ironMg": 9.51,
+        "potassiumMg": 1860,
+        "proteinG": 38.6,
+        "sodiumMg": 2
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 1104812,
+      "key": "usda:1104812",
+      "name": "Flour, rice, brown",
+      "nutrients": {
+        "calciumMg": 10,
+        "carbsG": 75.5,
+        "energyKcal": 365.25,
+        "fatG": 3.85,
+        "ironMg": 1.5,
+        "potassiumMg": 265,
+        "proteinG": 7.19,
+        "sodiumMg": 1
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 1104867,
+      "key": "usda:1104867",
+      "name": "Flour, rice, glutinous",
+      "nutrients": {
+        "calciumMg": 10,
+        "carbsG": 80.1,
+        "energyKcal": 358,
+        "fatG": 1.16,
+        "ironMg": 0.34,
+        "potassiumMg": 80,
+        "proteinG": 6.69,
+        "sodiumMg": 6
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 1104913,
+      "key": "usda:1104913",
+      "name": "Flour, pastry, unenriched, unbleached",
+      "nutrients": {
+        "calciumMg": 17,
+        "carbsG": 77.2,
+        "energyKcal": 358,
+        "fatG": 1.64,
+        "ironMg": 0.87,
+        "potassiumMg": 142,
+        "proteinG": 8.75,
+        "sodiumMg": 1
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 1104962,
+      "key": "usda:1104962",
+      "name": "Onions, white, raw",
+      "nutrients": {
+        "calciumMg": 21,
+        "carbsG": 7.68,
+        "energyKcal": 35,
+        "fatG": 0.13,
+        "fiberG": 1.2,
+        "ironMg": 0.15,
+        "potassiumMg": 141,
+        "proteinG": 0.89,
+        "sodiumMg": 2,
+        "sugarsG": 5.76
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 1105073,
+      "key": "usda:1105073",
+      "name": "Bananas, overripe, raw",
+      "nutrients": {
+        "carbsG": 20.1,
+        "energyKcal": 85,
+        "fatG": 0.22,
+        "fiberG": 1.7,
+        "proteinG": 0.73,
+        "sugarsG": 15.8,
+        "vitaminCMg": 9.7
+      },
+      "portions": [
+        {
+          "amount": 110,
+          "label": "1 Banana, Peeled"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 1105314,
+      "key": "usda:1105314",
+      "name": "Bananas, ripe and slightly ripe, raw",
+      "nutrients": {
+        "calciumMg": 5,
+        "carbsG": 23,
+        "energyKcal": 97,
+        "fatG": 0.29,
+        "fiberG": 1.7,
+        "ironMg": 0,
+        "potassiumMg": 326,
+        "proteinG": 0.74,
+        "sodiumMg": 0,
+        "sugarsG": 15.8,
+        "vitaminCMg": 12.3
+      },
+      "portions": [
+        {
+          "amount": 115,
+          "label": "1 Banana, Peeled"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167608,
+      "key": "usda:167608",
+      "name": "Mashu roots, raw (Alaska Native)",
+      "nutrients": {
+        "carbsG": 22.6,
+        "energyKcal": 135,
+        "fatG": 2.4,
+        "proteinG": 5.8,
+        "vitaminCMg": 11
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167612,
+      "key": "usda:167612",
+      "name": "Oopah (tunicate), whole animal (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 53,
+        "carbsG": 0,
+        "energyKcal": 67,
+        "fatG": 2.2,
+        "ironMg": 20.7,
+        "proteinG": 11.7
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167613,
+      "key": "usda:167613",
+      "name": "Owl, horned, flesh, raw (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 16,
+        "carbsG": 0,
+        "energyKcal": 136,
+        "fatG": 5,
+        "ironMg": 4.8,
+        "proteinG": 22.7
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167614,
+      "key": "usda:167614",
+      "name": "Fish, salmon, king, chinook, smoked and canned (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 60,
+        "carbsG": 0,
+        "energyKcal": 150,
+        "fatG": 5.9,
+        "ironMg": 1.8,
+        "proteinG": 23.2
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167616,
+      "key": "usda:167616",
+      "name": "Fish, salmon, king, chinook, liver (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 28,
+        "carbsG": 4.3,
+        "energyKcal": 156,
+        "fatG": 8,
+        "ironMg": 2.6,
+        "proteinG": 16.6
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167617,
+      "key": "usda:167617",
+      "name": "Duck, scoter, white-winged, meat (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 8,
+        "carbsG": 0,
+        "energyKcal": 84,
+        "fatG": 0.4,
+        "proteinG": 20.2
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167618,
+      "key": "usda:167618",
+      "name": "Sea cucumber, yane (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 30,
+        "carbsG": 0,
+        "energyKcal": 56,
+        "fatG": 0.4,
+        "ironMg": 0.6,
+        "proteinG": 13
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167619,
+      "key": "usda:167619",
+      "name": "Squirrel, ground, meat (Alaska Native)",
+      "nutrients": {
+        "carbsG": 0,
+        "energyKcal": 111,
+        "fatG": 3.8,
+        "ironMg": 4.7,
+        "proteinG": 19.3
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167621,
+      "key": "usda:167621",
+      "name": "Walrus, meat, dried (Alaska Native)",
+      "nutrients": {
+        "carbsG": 0,
+        "energyKcal": 251,
+        "fatG": 2.6,
+        "ironMg": 43,
+        "proteinG": 57
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167623,
+      "key": "usda:167623",
+      "name": "Whale, bowhead, subcutaneous fat (blubber) (Alaska Native)",
+      "nutrients": {
+        "carbsG": 0,
+        "cholesterolMg": 150,
+        "energyKcal": 870,
+        "fatG": 96.5,
+        "ironMg": 0.5,
+        "proteinG": 0.4
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167625,
+      "key": "usda:167625",
+      "name": "Oil, whale, bowhead (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 0,
+        "carbsG": 0,
+        "energyKcal": 900,
+        "fatG": 100,
+        "ironMg": 0,
+        "proteinG": 0
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 167626,
+      "key": "usda:167626",
+      "name": "Fish, whitefish, broad, liver (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 53,
+        "carbsG": 5.1,
+        "energyKcal": 104,
+        "fatG": 4.4,
+        "ironMg": 8.6,
+        "proteinG": 11
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": ["watermelon", "fresh watermelon"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 167765,
+      "key": "usda:167765",
+      "name": "Watermelon, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 7,
+        "carbsG": 7.55,
+        "cholesterolMg": 0,
+        "energyKcal": 30,
+        "fatG": 0.15,
+        "fiberG": 0.4,
+        "ironMg": 0.24,
+        "potassiumMg": 112,
+        "proteinG": 0.61,
+        "satFatG": 0.016,
+        "sodiumMg": 1,
+        "sugarsG": 6.2,
+        "transFatG": 0,
+        "vitaminCMg": 8.1,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 154,
+          "label": "1 cup, balls"
+        },
+        {
+          "amount": 152,
+          "label": "1 cup, diced"
+        },
+        {
+          "amount": 4518,
+          "label": "1 melon (15\" long x 7-1/2\" dia)"
+        },
+        {
+          "amount": 286,
+          "label": "1 wedge (approx 1/16 of melon)"
+        },
+        {
+          "amount": 122,
+          "label": "10 watermelon balls"
+        },
+        {
+          "amount": 280,
+          "label": "1 NLEA serving"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 168017,
+      "key": "usda:168017",
+      "name": "Mouse nuts, roots (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 22,
+        "carbsG": 16.1,
+        "energyKcal": 81,
+        "fatG": 0.1,
+        "proteinG": 3.9,
+        "vitaminCMg": 16
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 168018,
+      "key": "usda:168018",
+      "name": "Mouse nuts, seedlings (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 17,
+        "carbsG": 16.3,
+        "energyKcal": 104,
+        "fatG": 1.1,
+        "proteinG": 7.3,
+        "vitaminCMg": 8
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "American Indian/Alaska Native Foods",
+      "fdcId": 168021,
+      "key": "usda:168021",
+      "name": "Fish, pike, northern, liver (Alaska Native)",
+      "nutrients": {
+        "calciumMg": 28,
+        "carbsG": 4.3,
+        "energyKcal": 156,
+        "fatG": 8,
+        "ironMg": 2.1,
+        "proteinG": 16.6
+      },
+      "portions": [],
+      "source": "sr"
+    },
+    {
+      "aliases": ["pork tenderloin", "roasted pork tenderloin", "lean pork"],
+      "basis": "g",
+      "category": "Pork Products",
+      "fdcId": 168250,
+      "key": "usda:168250",
+      "name": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 6,
+        "carbsG": 0,
+        "cholesterolMg": 73,
+        "energyKcal": 143,
+        "fatG": 3.51,
+        "fiberG": 0,
+        "ironMg": 1.15,
+        "potassiumMg": 421,
+        "proteinG": 26.17,
+        "satFatG": 1.198,
+        "sodiumMg": 57,
+        "sugarsG": 0,
+        "transFatG": 0.033,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0.2
+      },
+      "portions": [
+        {
+          "amount": 85,
+          "label": "3 oz"
+        },
+        {
+          "amount": 333,
+          "label": "1 piece, cooked, excluding refuse (yield from 1 lb raw meat with refuse)"
+        },
+        {
+          "amount": 402,
+          "label": "1 roast"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["asparagus", "cooked asparagus"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 168390,
+      "key": "usda:168390",
+      "name": "Asparagus, cooked, boiled, drained",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 23,
+        "carbsG": 4.11,
+        "cholesterolMg": 0,
+        "energyKcal": 22,
+        "fatG": 0.22,
+        "fiberG": 2,
+        "ironMg": 0.91,
+        "potassiumMg": 224,
+        "proteinG": 2.4,
+        "satFatG": 0.048,
+        "sodiumMg": 14,
+        "sugarsG": 1.3,
+        "transFatG": 0,
+        "vitaminCMg": 7.7,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 90,
+          "label": "0.5 cup"
+        },
+        {
+          "amount": 60,
+          "label": "4 spears (1/2\" base)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["spinach", "raw spinach", "baby spinach"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 168462,
+      "key": "usda:168462",
+      "name": "Spinach, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 99,
+        "carbsG": 3.63,
+        "cholesterolMg": 0,
+        "energyKcal": 23,
+        "fatG": 0.39,
+        "fiberG": 2.2,
+        "ironMg": 2.71,
+        "potassiumMg": 558,
+        "proteinG": 2.86,
+        "satFatG": 0.063,
+        "sodiumMg": 79,
+        "sugarsG": 0.42,
+        "transFatG": 0,
+        "vitaminCMg": 28.1,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 30,
+          "label": "1 cup"
+        },
+        {
+          "amount": 340,
+          "label": "1 bunch"
+        },
+        {
+          "amount": 10,
+          "label": "1 leaf"
+        },
+        {
+          "amount": 284,
+          "label": "1 package (10 oz)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["sweet potato", "baked sweet potato", "cooked sweet potato"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 168483,
+      "key": "usda:168483",
+      "name": "Sweet potato, cooked, baked in skin, flesh, without salt",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 38,
+        "carbsG": 20.71,
+        "cholesterolMg": 0,
+        "energyKcal": 90,
+        "fatG": 0.15,
+        "fiberG": 3.3,
+        "ironMg": 0.69,
+        "potassiumMg": 475,
+        "proteinG": 2.01,
+        "satFatG": 0.052,
+        "sodiumMg": 36,
+        "sugarsG": 6.48,
+        "transFatG": 0,
+        "vitaminCMg": 19.6,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 200,
+          "label": "1 cup"
+        },
+        {
+          "amount": 180,
+          "label": "1 large"
+        },
+        {
+          "amount": 114,
+          "label": "1 medium (2\" dia, 5\" long, raw)"
+        },
+        {
+          "amount": 60,
+          "label": "1 small"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["sirloin steak", "top sirloin", "lean steak", "beef steak"],
+      "basis": "g",
+      "category": "Beef Products",
+      "fdcId": 168634,
+      "key": "usda:168634",
+      "name": "Beef, top sirloin, steak, separable lean only, trimmed to 0\" fat, all grades, cooked, broiled",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 20,
+        "carbsG": 0,
+        "cholesterolMg": 82,
+        "energyKcal": 183,
+        "fatG": 5.79,
+        "fiberG": 0,
+        "ironMg": 1.96,
+        "potassiumMg": 393,
+        "proteinG": 30.55,
+        "satFatG": 2.205,
+        "sodiumMg": 64,
+        "sugarsG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0.1
+      },
+      "portions": [
+        {
+          "amount": 85,
+          "label": "3 oz"
+        },
+        {
+          "amount": 292,
+          "label": "1 piece, cooked, excluding refuse (yield from 1 lb raw meat with refuse)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 168750,
+      "key": "usda:168750",
+      "name": "Alcoholic beverage, pina colada, canned",
+      "nutrients": {
+        "alcoholG": 9.99,
+        "calciumMg": 1.11,
+        "carbsG": 30.636,
+        "cholesterolMg": 0,
+        "energyKcal": 263.07,
+        "fatG": 8.436,
+        "fiberG": 0.111,
+        "ironMg": 0.033,
+        "potassiumMg": 92.13,
+        "proteinG": 0.666,
+        "satFatG": 7.294,
+        "sodiumMg": 78.81,
+        "transFatG": 0,
+        "vitaminCMg": 1.665
+      },
+      "portions": [
+        {
+          "amount": 29.369,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 200,
+          "label": "1 can (6.8 fl oz, 200 ml)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 168753,
+      "key": "usda:168753",
+      "name": "Alcoholic beverage, tequila sunrise, canned",
+      "nutrients": {
+        "alcoholG": 9.917,
+        "calciumMg": 0,
+        "carbsG": 11.922,
+        "cholesterolMg": 0,
+        "energyKcal": 116.05,
+        "fatG": 0.106,
+        "fiberG": 0,
+        "ironMg": 0.021,
+        "potassiumMg": 10.55,
+        "proteinG": 0.317,
+        "sodiumMg": 60.135,
+        "transFatG": 0,
+        "vitaminCMg": 20.362
+      },
+      "portions": [
+        {
+          "amount": 29.479,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 200,
+          "label": "1 can (6.8 fl oz, 200 ml)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["uncooked white rice", "dry white rice", "raw white rice"],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 168877,
+      "key": "usda:168877",
+      "name": "Rice, white, long-grain, regular, raw, enriched",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 28,
+        "carbsG": 79.95,
+        "cholesterolMg": 0,
+        "energyKcal": 365,
+        "fatG": 0.66,
+        "fiberG": 1.3,
+        "ironMg": 4.31,
+        "potassiumMg": 115,
+        "proteinG": 7.13,
+        "satFatG": 0.18,
+        "sodiumMg": 5,
+        "sugarsG": 0.12,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 185,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["white rice", "cooked white rice", "steamed rice", "long grain white rice"],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 168878,
+      "key": "usda:168878",
+      "name": "Rice, white, long-grain, regular, enriched, cooked",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 10,
+        "carbsG": 28.17,
+        "cholesterolMg": 0,
+        "energyKcal": 130,
+        "fatG": 0.28,
+        "fiberG": 0.4,
+        "ironMg": 1.2,
+        "potassiumMg": 35,
+        "proteinG": 2.69,
+        "satFatG": 0.077,
+        "sodiumMg": 1,
+        "sugarsG": 0.05,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 158,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["quinoa", "cooked quinoa"],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 168917,
+      "key": "usda:168917",
+      "name": "Quinoa, cooked",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 17,
+        "carbsG": 21.3,
+        "cholesterolMg": 0,
+        "energyKcal": 120,
+        "fatG": 1.92,
+        "fiberG": 2.8,
+        "ironMg": 1.49,
+        "potassiumMg": 172,
+        "proteinG": 4.4,
+        "satFatG": 0.231,
+        "sodiumMg": 7,
+        "sugarsG": 0.87,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 185,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["pear", "fresh pear"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 169118,
+      "key": "usda:169118",
+      "name": "Pears, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 9,
+        "carbsG": 15.23,
+        "cholesterolMg": 0,
+        "energyKcal": 57,
+        "fatG": 0.14,
+        "fiberG": 3.1,
+        "ironMg": 0.18,
+        "potassiumMg": 116,
+        "proteinG": 0.36,
+        "satFatG": 0.022,
+        "sodiumMg": 1,
+        "sugarsG": 9.75,
+        "transFatG": 0,
+        "vitaminCMg": 4.3,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 140,
+          "label": "1 cup, slices"
+        },
+        {
+          "amount": 161,
+          "label": "1 cup, cubes"
+        },
+        {
+          "amount": 148,
+          "label": "1 small"
+        },
+        {
+          "amount": 178,
+          "label": "1 medium"
+        },
+        {
+          "amount": 230,
+          "label": "1 large"
+        },
+        {
+          "amount": 166,
+          "label": "1 NLEA serving"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["pineapple", "fresh pineapple"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 169124,
+      "key": "usda:169124",
+      "name": "Pineapple, raw, all varieties",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 13,
+        "carbsG": 13.12,
+        "cholesterolMg": 0,
+        "energyKcal": 50,
+        "fatG": 0.12,
+        "fiberG": 1.4,
+        "ironMg": 0.29,
+        "potassiumMg": 109,
+        "proteinG": 0.54,
+        "satFatG": 0.009,
+        "sodiumMg": 1,
+        "sugarsG": 9.85,
+        "transFatG": 0,
+        "vitaminCMg": 47.8,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 165,
+          "label": "1 cup, chunks"
+        },
+        {
+          "amount": 905,
+          "label": "1 fruit"
+        },
+        {
+          "amount": 166,
+          "label": "1 slice (4-2/3\" dia x 3/4\" thick)"
+        },
+        {
+          "amount": 84,
+          "label": "1 slice (3-1/2\" dia x 3/4\" thick)"
+        },
+        {
+          "amount": 56,
+          "label": "1 slice, thin (3-1/2\" dia x 1/2\" thick)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["green beans", "string beans", "cooked green beans"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 169141,
+      "key": "usda:169141",
+      "name": "Beans, snap, green, cooked, boiled, drained, without salt",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 44,
+        "carbsG": 7.88,
+        "cholesterolMg": 0,
+        "energyKcal": 35,
+        "fatG": 0.28,
+        "fiberG": 3.2,
+        "ironMg": 0.65,
+        "potassiumMg": 146,
+        "proteinG": 1.89,
+        "satFatG": 0.064,
+        "sodiumMg": 1,
+        "sugarsG": 3.63,
+        "transFatG": 0,
+        "vitaminCMg": 9.7,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 125,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["mushrooms", "white mushrooms", "button mushrooms"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 169251,
+      "key": "usda:169251",
+      "name": "Mushrooms, white, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 3,
+        "carbsG": 3.26,
+        "cholesterolMg": 0,
+        "energyKcal": 22,
+        "fatG": 0.34,
+        "fiberG": 1,
+        "ironMg": 0.5,
+        "potassiumMg": 318,
+        "proteinG": 3.09,
+        "satFatG": 0.05,
+        "sodiumMg": 5,
+        "sugarsG": 1.98,
+        "transFatG": 0,
+        "vitaminCMg": 2.1,
+        "vitaminDMcg": 0.2
+      },
+      "portions": [
+        {
+          "amount": 70,
+          "label": "1 cup, pieces or slices"
+        },
+        {
+          "amount": 96,
+          "label": "1 cup, whole"
+        },
+        {
+          "amount": 23,
+          "label": "1 large"
+        },
+        {
+          "amount": 18,
+          "label": "1 medium"
+        },
+        {
+          "amount": 6,
+          "label": "1 slice"
+        },
+        {
+          "amount": 10,
+          "label": "1 small"
+        },
+        {
+          "amount": 35,
+          "label": "0.5 cup pieces"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["zucchini", "courgette", "raw zucchini"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 169291,
+      "key": "usda:169291",
+      "name": "Squash, summer, zucchini, includes skin, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 16,
+        "carbsG": 3.11,
+        "cholesterolMg": 0,
+        "energyKcal": 17,
+        "fatG": 0.32,
+        "fiberG": 1,
+        "ironMg": 0.37,
+        "potassiumMg": 261,
+        "proteinG": 1.21,
+        "satFatG": 0.084,
+        "sodiumMg": 8,
+        "sugarsG": 2.5,
+        "transFatG": 0,
+        "vitaminCMg": 17.9,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 124,
+          "label": "1 cup, chopped"
+        },
+        {
+          "amount": 113,
+          "label": "1 cup, sliced"
+        },
+        {
+          "amount": 323,
+          "label": "1 large"
+        },
+        {
+          "amount": 196,
+          "label": "1 medium"
+        },
+        {
+          "amount": 9.9,
+          "label": "1 slice"
+        },
+        {
+          "amount": 118,
+          "label": "1 small"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["flaxseed", "flax seeds", "ground flaxseed"],
+      "basis": "g",
+      "category": "Nut and Seed Products",
+      "fdcId": 169414,
+      "key": "usda:169414",
+      "name": "Seeds, flaxseed",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 255,
+        "carbsG": 28.88,
+        "cholesterolMg": 0,
+        "energyKcal": 534,
+        "fatG": 42.16,
+        "fiberG": 27.3,
+        "ironMg": 5.73,
+        "potassiumMg": 813,
+        "proteinG": 18.29,
+        "satFatG": 3.663,
+        "sodiumMg": 30,
+        "sugarsG": 1.55,
+        "vitaminCMg": 0.6,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 10.3,
+          "label": "1 tbsp, whole"
+        },
+        {
+          "amount": 168,
+          "label": "1 cup, whole"
+        },
+        {
+          "amount": 7,
+          "label": "1 tbsp, ground"
+        },
+        {
+          "amount": 3.4,
+          "label": "1 tsp, whole"
+        },
+        {
+          "amount": 2.5,
+          "label": "1 tsp, ground"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 169573,
+      "key": "usda:169573",
+      "name": "Alcoholic beverage, daiquiri, canned",
+      "nutrients": {
+        "alcoholG": 9.936,
+        "calciumMg": 0,
+        "carbsG": 16.25,
+        "cholesterolMg": 0,
+        "energyKcal": 129.375,
+        "fatG": 0,
+        "fiberG": 0,
+        "ironMg": 0.01,
+        "potassiumMg": 11.385,
+        "proteinG": 0,
+        "satFatG": 0,
+        "sodiumMg": 41.4,
+        "transFatG": 0,
+        "vitaminCMg": 1.346
+      },
+      "portions": [
+        {
+          "amount": 29.469,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 200,
+          "label": "1 can (6.8 fl oz, 200 ml)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["honey", "raw honey"],
+      "basis": "g",
+      "category": "Sweets",
+      "fdcId": 169640,
+      "key": "usda:169640",
+      "name": "Honey",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 6,
+        "carbsG": 82.4,
+        "cholesterolMg": 0,
+        "energyKcal": 304,
+        "fatG": 0,
+        "fiberG": 0.2,
+        "ironMg": 0.42,
+        "potassiumMg": 52,
+        "proteinG": 0.3,
+        "satFatG": 0,
+        "sodiumMg": 4,
+        "sugarsG": 82.12,
+        "vitaminCMg": 0.5,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 339,
+          "label": "1 cup"
+        },
+        {
+          "amount": 21,
+          "label": "1 tbsp"
+        },
+        {
+          "amount": 14,
+          "label": "1 packet (0.5 oz)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["maple syrup", "pure maple syrup"],
+      "basis": "g",
+      "category": "Sweets",
+      "fdcId": 169661,
+      "key": "usda:169661",
+      "name": "Syrups, maple",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 102,
+        "carbsG": 67.04,
+        "cholesterolMg": 0,
+        "energyKcal": 260,
+        "fatG": 0.06,
+        "fiberG": 0,
+        "ironMg": 0.11,
+        "potassiumMg": 212,
+        "proteinG": 0.04,
+        "satFatG": 0.007,
+        "sodiumMg": 12,
+        "sugarsG": 60.46,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 20,
+          "label": "1 tbsp"
+        },
+        {
+          "amount": 83,
+          "label": "1 serving 1/4 cup"
+        },
+        {
+          "amount": 315,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["uncooked brown rice", "dry brown rice"],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 169703,
+      "key": "usda:169703",
+      "name": "Rice, brown, long-grain, raw (Includes foods for USDA's Food Distribution Program)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 9,
+        "carbsG": 76.25,
+        "cholesterolMg": 0,
+        "energyKcal": 367,
+        "fatG": 3.2,
+        "fiberG": 3.6,
+        "ironMg": 1.29,
+        "potassiumMg": 250,
+        "proteinG": 7.54,
+        "satFatG": 0.591,
+        "sodiumMg": 5,
+        "sugarsG": 0.66,
+        "transFatG": 0.001,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 185,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["brown rice", "cooked brown rice"],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 169704,
+      "key": "usda:169704",
+      "name": "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 3,
+        "carbsG": 25.58,
+        "cholesterolMg": 0,
+        "energyKcal": 123,
+        "fatG": 0.97,
+        "fiberG": 1.6,
+        "ironMg": 0.56,
+        "potassiumMg": 86,
+        "proteinG": 2.74,
+        "satFatG": 0.26,
+        "sodiumMg": 4,
+        "sugarsG": 0.24,
+        "transFatG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 202,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["pasta", "cooked pasta", "spaghetti cooked", "penne cooked"],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 169737,
+      "key": "usda:169737",
+      "name": "Pasta, cooked, enriched, without added salt",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 7,
+        "carbsG": 30.86,
+        "cholesterolMg": 0,
+        "energyKcal": 158,
+        "fatG": 0.93,
+        "fiberG": 1.8,
+        "ironMg": 1.28,
+        "potassiumMg": 44,
+        "proteinG": 5.8,
+        "satFatG": 0.176,
+        "sodiumMg": 1,
+        "sugarsG": 0.56,
+        "transFatG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 124,
+          "label": "1 cup spaghetti not packed"
+        },
+        {
+          "amount": 151,
+          "label": "1 cup spaghetti packed"
+        },
+        {
+          "amount": 120,
+          "label": "1 cup elbows not packed"
+        },
+        {
+          "amount": 132,
+          "label": "1 cup elbows packed"
+        },
+        {
+          "amount": 107,
+          "label": "1 cup penne"
+        },
+        {
+          "amount": 107,
+          "label": "1 cup farfalle"
+        },
+        {
+          "amount": 107,
+          "label": "1 cup rotini"
+        },
+        {
+          "amount": 105,
+          "label": "1 cup shells"
+        },
+        {
+          "amount": 116,
+          "label": "1 cup lasagne"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["mango", "fresh mango"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 169910,
+      "key": "usda:169910",
+      "name": "Mangos, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 11,
+        "carbsG": 14.98,
+        "cholesterolMg": 0,
+        "energyKcal": 60,
+        "fatG": 0.38,
+        "fiberG": 1.6,
+        "ironMg": 0.16,
+        "potassiumMg": 168,
+        "proteinG": 0.82,
+        "satFatG": 0.092,
+        "sodiumMg": 1,
+        "sugarsG": 13.66,
+        "transFatG": 0,
+        "vitaminCMg": 36.4,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 165,
+          "label": "1 cup pieces"
+        },
+        {
+          "amount": 336,
+          "label": "1 fruit without refuse"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["cooked broccoli", "steamed broccoli", "boiled broccoli"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 169967,
+      "key": "usda:169967",
+      "name": "Broccoli, cooked, boiled, drained, without salt",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 40,
+        "carbsG": 7.18,
+        "cholesterolMg": 0,
+        "energyKcal": 35,
+        "fatG": 0.41,
+        "fiberG": 3.3,
+        "ironMg": 0.67,
+        "potassiumMg": 293,
+        "proteinG": 2.38,
+        "satFatG": 0.079,
+        "sodiumMg": 41,
+        "sugarsG": 1.39,
+        "transFatG": 0,
+        "vitaminCMg": 64.9,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 78,
+          "label": "0.5 cup, chopped"
+        },
+        {
+          "amount": 280,
+          "label": "1 stalk, large (11\"-12\" long)"
+        },
+        {
+          "amount": 180,
+          "label": "1 stalk, medium (7-1/2\" - 8\" long)"
+        },
+        {
+          "amount": 140,
+          "label": "1 stalk, small (5\" long)"
+        },
+        {
+          "amount": 37,
+          "label": "1 spear (about 5\" long)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["baked potato", "potato", "russet potato baked"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 170093,
+      "key": "usda:170093",
+      "name": "Potatoes, baked, flesh and skin, without salt",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 15,
+        "carbsG": 21.15,
+        "cholesterolMg": 0,
+        "energyKcal": 93,
+        "fatG": 0.13,
+        "fiberG": 2.2,
+        "ironMg": 1.08,
+        "potassiumMg": 535,
+        "proteinG": 2.5,
+        "satFatG": 0.034,
+        "sodiumMg": 10,
+        "sugarsG": 1.18,
+        "transFatG": 0,
+        "vitaminCMg": 9.6,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 148,
+          "label": "1 NLEA serving"
+        },
+        {
+          "amount": 299,
+          "label": "1 potato large"
+        },
+        {
+          "amount": 173,
+          "label": "1 potato medium"
+        },
+        {
+          "amount": 138,
+          "label": "1 potato small"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["red bell pepper", "bell pepper", "sweet pepper"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 170108,
+      "key": "usda:170108",
+      "name": "Peppers, sweet, red, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 7,
+        "carbsG": 6.03,
+        "cholesterolMg": 0,
+        "energyKcal": 26,
+        "fatG": 0.3,
+        "fiberG": 2.1,
+        "ironMg": 0.43,
+        "potassiumMg": 211,
+        "proteinG": 0.99,
+        "satFatG": 0.059,
+        "sodiumMg": 4,
+        "sugarsG": 4.2,
+        "transFatG": 0,
+        "vitaminCMg": 127.7,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 149,
+          "label": "1 cup, chopped"
+        },
+        {
+          "amount": 92,
+          "label": "1 cup, sliced"
+        },
+        {
+          "amount": 9.3,
+          "label": "1 tablespoon"
+        },
+        {
+          "amount": 164,
+          "label": "1 large (2-1/4 per pound, approx 3-3/4\" long, 3\" dia.)"
+        },
+        {
+          "amount": 119,
+          "label": "1 medium (approx 2-3/4\" long, 2-1/2 dia.)"
+        },
+        {
+          "amount": 74,
+          "label": "1 small"
+        },
+        {
+          "amount": 10,
+          "label": "1 ring (3\" dia., 1/4\" thick)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["pecans", "pecan halves"],
+      "basis": "g",
+      "category": "Nut and Seed Products",
+      "fdcId": 170182,
+      "key": "usda:170182",
+      "name": "Nuts, pecans",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 70,
+        "carbsG": 13.86,
+        "cholesterolMg": 0,
+        "energyKcal": 691,
+        "fatG": 71.97,
+        "fiberG": 9.6,
+        "ironMg": 2.53,
+        "potassiumMg": 410,
+        "proteinG": 9.17,
+        "satFatG": 6.18,
+        "sodiumMg": 0,
+        "sugarsG": 3.97,
+        "vitaminCMg": 1.1,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 109,
+          "label": "1 cup, chopped"
+        },
+        {
+          "amount": 99,
+          "label": "1 cup, halves"
+        },
+        {
+          "amount": 28.35,
+          "label": "1 oz (19 halves)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["walnuts", "english walnuts", "walnut halves"],
+      "basis": "g",
+      "category": "Nut and Seed Products",
+      "fdcId": 170187,
+      "key": "usda:170187",
+      "name": "Nuts, walnuts, english",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 98,
+        "carbsG": 13.71,
+        "cholesterolMg": 0,
+        "energyKcal": 654,
+        "fatG": 65.21,
+        "fiberG": 6.7,
+        "ironMg": 2.91,
+        "potassiumMg": 441,
+        "proteinG": 15.23,
+        "satFatG": 6.126,
+        "sodiumMg": 2,
+        "sugarsG": 2.61,
+        "vitaminCMg": 1.3,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 117,
+          "label": "1 cup, chopped"
+        },
+        {
+          "amount": 80,
+          "label": "1 cup, ground"
+        },
+        {
+          "amount": 28,
+          "label": "1 cup, in shell, edible yield (7 nuts)"
+        },
+        {
+          "amount": 100,
+          "label": "1 cup shelled (50 halves)"
+        },
+        {
+          "amount": 120,
+          "label": "1 cup pieces or chips"
+        },
+        {
+          "amount": 28.35,
+          "label": "1 oz (14 halves)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["dark chocolate", "70% dark chocolate"],
+      "basis": "g",
+      "category": "Sweets",
+      "fdcId": 170273,
+      "key": "usda:170273",
+      "name": "Chocolate, dark, 70-85% cacao solids",
+      "nutrients": {
+        "calciumMg": 73,
+        "carbsG": 45.9,
+        "cholesterolMg": 3,
+        "energyKcal": 598,
+        "fatG": 42.63,
+        "fiberG": 10.9,
+        "ironMg": 11.9,
+        "potassiumMg": 715,
+        "proteinG": 7.79,
+        "satFatG": 24.489,
+        "sodiumMg": 20,
+        "sugarsG": 23.99,
+        "transFatG": 0.03
+      },
+      "portions": [
+        {
+          "amount": 28.35,
+          "label": "1 oz"
+        },
+        {
+          "amount": 101,
+          "label": "1 bar"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Sweets",
+      "fdcId": 170276,
+      "key": "usda:170276",
+      "name": "Syrup, maple, Canadian",
+      "nutrients": {
+        "calciumMg": 145.333,
+        "carbsG": 89.84,
+        "cholesterolMg": 0,
+        "energyKcal": 360,
+        "fatG": 0,
+        "fiberG": 0,
+        "ironMg": 0.147,
+        "potassiumMg": 300,
+        "proteinG": 0,
+        "sodiumMg": 12,
+        "sugarsG": 79.893,
+        "vitaminCMg": 0
+      },
+      "portions": [
+        {
+          "amount": 60,
+          "label": "60 milliliter"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["carrot", "carrots", "raw carrots"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 170393,
+      "key": "usda:170393",
+      "name": "Carrots, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 33,
+        "carbsG": 9.58,
+        "cholesterolMg": 0,
+        "energyKcal": 41,
+        "fatG": 0.24,
+        "fiberG": 2.8,
+        "ironMg": 0.3,
+        "potassiumMg": 320,
+        "proteinG": 0.93,
+        "satFatG": 0.032,
+        "sodiumMg": 69,
+        "sugarsG": 4.74,
+        "transFatG": 0,
+        "vitaminCMg": 5.9,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 128,
+          "label": "1 cup chopped"
+        },
+        {
+          "amount": 110,
+          "label": "1 cup grated"
+        },
+        {
+          "amount": 122,
+          "label": "1 cup strips or slices"
+        },
+        {
+          "amount": 72,
+          "label": "1 large (7-1/4\" to 8-/1/2\" long)"
+        },
+        {
+          "amount": 61,
+          "label": "1 medium"
+        },
+        {
+          "amount": 50,
+          "label": "1 small (5-1/2\" long)"
+        },
+        {
+          "amount": 3,
+          "label": "1 slice"
+        },
+        {
+          "amount": 7,
+          "label": "1 strip large (3\" long)"
+        },
+        {
+          "amount": 4,
+          "label": "1 strip medium"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["tomato", "tomatoes", "roma tomato", "ripe tomato"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 170457,
+      "key": "usda:170457",
+      "name": "Tomatoes, red, ripe, raw, year round average",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 10,
+        "carbsG": 3.89,
+        "cholesterolMg": 0,
+        "energyKcal": 18,
+        "fatG": 0.2,
+        "fiberG": 1.2,
+        "ironMg": 0.27,
+        "potassiumMg": 237,
+        "proteinG": 0.88,
+        "satFatG": 0.028,
+        "sodiumMg": 5,
+        "sugarsG": 2.63,
+        "transFatG": 0,
+        "vitaminCMg": 13.7,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 149,
+          "label": "1 cup cherry tomatoes"
+        },
+        {
+          "amount": 180,
+          "label": "1 cup, chopped or sliced"
+        },
+        {
+          "amount": 62,
+          "label": "1 Italian tomato"
+        },
+        {
+          "amount": 17,
+          "label": "1 cherry"
+        },
+        {
+          "amount": 182,
+          "label": "1 large whole (3\" dia)"
+        },
+        {
+          "amount": 123,
+          "label": "1 medium whole (2-3/5\" dia)"
+        },
+        {
+          "amount": 20,
+          "label": "1 slice, medium (1/4\" thick)"
+        },
+        {
+          "amount": 62,
+          "label": "1 plum tomato"
+        },
+        {
+          "amount": 91,
+          "label": "1 small whole (2-2/5\" dia)"
+        },
+        {
+          "amount": 27,
+          "label": "1 slice, thick/large (1/2\" thick)"
+        },
+        {
+          "amount": 31,
+          "label": "1 wedge (1/4 of medium tomato)"
+        },
+        {
+          "amount": 15,
+          "label": "1 slice, thin/small"
+        },
+        {
+          "amount": 148,
+          "label": "1 NLEA serving"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["chia seeds", "chia"],
+      "basis": "g",
+      "category": "Nut and Seed Products",
+      "fdcId": 170554,
+      "key": "usda:170554",
+      "name": "Seeds, chia seeds, dried",
+      "nutrients": {
+        "calciumMg": 631,
+        "carbsG": 42.12,
+        "cholesterolMg": 0,
+        "energyKcal": 486,
+        "fatG": 30.74,
+        "fiberG": 34.4,
+        "ironMg": 7.72,
+        "potassiumMg": 407,
+        "proteinG": 16.54,
+        "satFatG": 3.33,
+        "sodiumMg": 16,
+        "transFatG": 0.14,
+        "vitaminCMg": 1.6
+      },
+      "portions": [
+        {
+          "amount": 28.35,
+          "label": "1 oz"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["pumpkin seeds", "pepitas"],
+      "basis": "g",
+      "category": "Nut and Seed Products",
+      "fdcId": 170556,
+      "key": "usda:170556",
+      "name": "Seeds, pumpkin and squash seed kernels, dried",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 46,
+        "carbsG": 10.71,
+        "cholesterolMg": 0,
+        "energyKcal": 559,
+        "fatG": 49.05,
+        "fiberG": 6,
+        "ironMg": 8.82,
+        "potassiumMg": 809,
+        "proteinG": 30.23,
+        "satFatG": 8.659,
+        "sodiumMg": 7,
+        "sugarsG": 1.4,
+        "transFatG": 0.064,
+        "vitaminCMg": 1.9,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 129,
+          "label": "1 cup"
+        },
+        {
+          "amount": 28.35,
+          "label": "1 oz"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["almonds", "raw almonds", "whole almonds"],
+      "basis": "g",
+      "category": "Nut and Seed Products",
+      "fdcId": 170567,
+      "key": "usda:170567",
+      "name": "Nuts, almonds",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 269,
+        "carbsG": 21.55,
+        "cholesterolMg": 0,
+        "energyKcal": 579,
+        "fatG": 49.93,
+        "fiberG": 12.5,
+        "ironMg": 3.71,
+        "potassiumMg": 733,
+        "proteinG": 21.15,
+        "satFatG": 3.802,
+        "sodiumMg": 1,
+        "sugarsG": 4.35,
+        "transFatG": 0.015,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 143,
+          "label": "1 cup, whole"
+        },
+        {
+          "amount": 92,
+          "label": "1 cup, sliced"
+        },
+        {
+          "amount": 108,
+          "label": "1 cup, slivered"
+        },
+        {
+          "amount": 95,
+          "label": "1 cup, ground"
+        },
+        {
+          "amount": 28.35,
+          "label": "1 oz (23 whole kernels)"
+        },
+        {
+          "amount": 1.2,
+          "label": "1 almond"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["heavy cream", "heavy whipping cream", "whipping cream"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 170859,
+      "key": "usda:170859",
+      "name": "Cream, fluid, heavy whipping",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 66,
+        "carbsG": 2.84,
+        "cholesterolMg": 113,
+        "energyKcal": 340,
+        "fatG": 36.08,
+        "fiberG": 0,
+        "ironMg": 0.1,
+        "potassiumMg": 95,
+        "proteinG": 2.84,
+        "satFatG": 23.032,
+        "sodiumMg": 27,
+        "sugarsG": 2.92,
+        "transFatG": 1.236,
+        "vitaminCMg": 0.6,
+        "vitaminDMcg": 1.6
+      },
+      "portions": [
+        {
+          "amount": 120,
+          "label": "1 cup, whipped"
+        },
+        {
+          "amount": 238,
+          "label": "1 cup, fluid (yields 2 cups whipped)"
+        },
+        {
+          "amount": 15,
+          "label": "1 tbsp"
+        },
+        {
+          "amount": 29.8,
+          "label": "1 fl oz"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [
+        "raw chicken breast",
+        "boneless skinless chicken breast raw",
+        "chicken breast raw"
+      ],
+      "basis": "g",
+      "category": "Poultry Products",
+      "fdcId": 171077,
+      "key": "usda:171077",
+      "name": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 5,
+        "carbsG": 0,
+        "cholesterolMg": 73,
+        "energyKcal": 120,
+        "fatG": 2.62,
+        "fiberG": 0,
+        "ironMg": 0.37,
+        "potassiumMg": 334,
+        "proteinG": 22.5,
+        "satFatG": 0.563,
+        "sodiumMg": 45,
+        "sugarsG": 0,
+        "transFatG": 0.007,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 113,
+          "label": "4 oz"
+        },
+        {
+          "amount": 272,
+          "label": "1 piece"
+        },
+        {
+          "amount": 926,
+          "label": "1 package"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["sour cream"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 171257,
+      "key": "usda:171257",
+      "name": "Cream, sour, cultured",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 101,
+        "carbsG": 4.63,
+        "cholesterolMg": 59,
+        "energyKcal": 198,
+        "fatG": 19.35,
+        "fiberG": 0,
+        "ironMg": 0.07,
+        "potassiumMg": 125,
+        "proteinG": 2.44,
+        "satFatG": 10.14,
+        "sodiumMg": 31,
+        "sugarsG": 3.41,
+        "transFatG": 0.796,
+        "vitaminCMg": 0.9,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 12,
+          "label": "1 tbsp"
+        },
+        {
+          "amount": 230,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["egg", "eggs", "whole egg", "large egg", "raw egg"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 171287,
+      "key": "usda:171287",
+      "name": "Egg, whole, raw, fresh",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 56,
+        "carbsG": 0.72,
+        "cholesterolMg": 372,
+        "energyKcal": 143,
+        "fatG": 9.51,
+        "fiberG": 0,
+        "ironMg": 1.75,
+        "potassiumMg": 138,
+        "proteinG": 12.56,
+        "satFatG": 3.126,
+        "sodiumMg": 142,
+        "sugarsG": 0.37,
+        "transFatG": 0.038,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 2
+      },
+      "portions": [
+        {
+          "amount": 50,
+          "label": "1 large"
+        },
+        {
+          "amount": 56,
+          "label": "1 extra large"
+        },
+        {
+          "amount": 63,
+          "label": "1 jumbo"
+        },
+        {
+          "amount": 243,
+          "label": "1 cup (4.86 large eggs)"
+        },
+        {
+          "amount": 44,
+          "label": "1 medium"
+        },
+        {
+          "amount": 38,
+          "label": "1 small"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [
+        "chicken breast",
+        "cooked chicken breast",
+        "roasted chicken breast",
+        "grilled chicken breast",
+        "boneless skinless chicken breast cooked"
+      ],
+      "basis": "g",
+      "category": "Poultry Products",
+      "fdcId": 171477,
+      "key": "usda:171477",
+      "name": "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 15,
+        "carbsG": 0,
+        "cholesterolMg": 85,
+        "energyKcal": 165,
+        "fatG": 3.57,
+        "fiberG": 0,
+        "ironMg": 1.04,
+        "potassiumMg": 256,
+        "proteinG": 31.02,
+        "satFatG": 1.01,
+        "sodiumMg": 74,
+        "sugarsG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0.1
+      },
+      "portions": [
+        {
+          "amount": 140,
+          "label": "1 cup, chopped or diced"
+        },
+        {
+          "amount": 52,
+          "label": "1 unit (yield from 1 lb ready-to-cook chicken)"
+        },
+        {
+          "amount": 86,
+          "label": "0.5 breast, bone and skin removed"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["apple", "raw apple", "fresh apple"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 171688,
+      "key": "usda:171688",
+      "name": "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 6,
+        "carbsG": 13.81,
+        "cholesterolMg": 0,
+        "energyKcal": 52,
+        "fatG": 0.17,
+        "fiberG": 2.4,
+        "ironMg": 0.12,
+        "potassiumMg": 107,
+        "proteinG": 0.26,
+        "satFatG": 0.028,
+        "sodiumMg": 1,
+        "sugarsG": 10.39,
+        "transFatG": 0,
+        "vitaminCMg": 4.6,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 125,
+          "label": "1 cup, quartered or chopped"
+        },
+        {
+          "amount": 109,
+          "label": "1 cup slices"
+        },
+        {
+          "amount": 223,
+          "label": "1 large (3-1/4\" dia)"
+        },
+        {
+          "amount": 182,
+          "label": "1 medium (3\" dia)"
+        },
+        {
+          "amount": 149,
+          "label": "1 small (2-3/4\" dia)"
+        },
+        {
+          "amount": 101,
+          "label": "1 extra small (2-1/2\" dia)"
+        },
+        {
+          "amount": 242,
+          "label": "1 NLEA serving"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["avocado", "hass avocado", "fresh avocado"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 171705,
+      "key": "usda:171705",
+      "name": "Avocados, raw, all commercial varieties",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 12,
+        "carbsG": 8.53,
+        "cholesterolMg": 0,
+        "energyKcal": 160,
+        "fatG": 14.66,
+        "fiberG": 6.7,
+        "ironMg": 0.55,
+        "potassiumMg": 485,
+        "proteinG": 2,
+        "satFatG": 2.126,
+        "sodiumMg": 7,
+        "sugarsG": 0.66,
+        "transFatG": 0,
+        "vitaminCMg": 10,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 150,
+          "label": "1 cup, cubes"
+        },
+        {
+          "amount": 230,
+          "label": "1 cup, pureed"
+        },
+        {
+          "amount": 146,
+          "label": "1 cup, sliced"
+        },
+        {
+          "amount": 201,
+          "label": "1 avocado, NS as to Florida or California"
+        },
+        {
+          "amount": 50,
+          "label": "1 NLEA Serving"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [
+        "lean ground beef",
+        "90/10 ground beef",
+        "ground beef 90% lean",
+        "cooked ground beef"
+      ],
+      "basis": "g",
+      "category": "Beef Products",
+      "fdcId": 171793,
+      "key": "usda:171793",
+      "name": "Beef, ground, 90% lean meat / 10% fat, patty, cooked, pan-broiled",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 15,
+        "carbsG": 0,
+        "cholesterolMg": 84,
+        "energyKcal": 204,
+        "fatG": 10.68,
+        "fiberG": 0,
+        "ironMg": 2.77,
+        "potassiumMg": 363,
+        "proteinG": 25.21,
+        "satFatG": 4.189,
+        "sodiumMg": 75,
+        "sugarsG": 0,
+        "transFatG": 0.397,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 85,
+          "label": "3 oz"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["80/20 ground beef", "ground beef 80% lean", "hamburger patty"],
+      "basis": "g",
+      "category": "Beef Products",
+      "fdcId": 171797,
+      "key": "usda:171797",
+      "name": "Beef, ground, 80% lean meat / 20% fat, patty, cooked, broiled",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 24,
+        "carbsG": 0,
+        "cholesterolMg": 88,
+        "energyKcal": 270,
+        "fatG": 17.78,
+        "fiberG": 0,
+        "ironMg": 2.48,
+        "potassiumMg": 304,
+        "proteinG": 25.75,
+        "satFatG": 6.764,
+        "sodiumMg": 75,
+        "sugarsG": 0,
+        "transFatG": 0.771,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 85,
+          "label": "3 oz"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["black coffee", "brewed coffee", "coffee"],
+      "basis": "g",
+      "category": "Beverages",
+      "fdcId": 171890,
+      "key": "usda:171890",
+      "name": "Beverages, coffee, brewed, prepared with tap water",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 2,
+        "carbsG": 0,
+        "cholesterolMg": 0,
+        "energyKcal": 1,
+        "fatG": 0.02,
+        "fiberG": 0,
+        "ironMg": 0.01,
+        "potassiumMg": 49,
+        "proteinG": 0.12,
+        "satFatG": 0.002,
+        "sodiumMg": 2,
+        "sugarsG": 0,
+        "transFatG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 29.6,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 178,
+          "label": "6 fl oz"
+        },
+        {
+          "amount": 237,
+          "label": "1 cup (8 fl oz)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 171910,
+      "key": "usda:171910",
+      "name": "Beverages, tea, green, brewed, decaffeinated",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 0,
+        "carbsG": 0,
+        "cholesterolMg": 0,
+        "energyKcal": 0,
+        "fatG": 0,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 15,
+        "proteinG": 0,
+        "satFatG": 0,
+        "sodiumMg": 0,
+        "sugarsG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 240,
+          "label": "240 ml"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 171915,
+      "key": "usda:171915",
+      "name": "Beverages, Tropical Punch, ready-to-drink",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 0,
+        "carbsG": 2.5,
+        "cholesterolMg": 0,
+        "energyKcal": 10,
+        "fatG": 0,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 0,
+        "proteinG": 0,
+        "satFatG": 0,
+        "sodiumMg": 13,
+        "sugarsG": 2.5,
+        "transFatG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 210,
+          "label": "1 NLEA Serving"
+        },
+        {
+          "amount": 200,
+          "label": "200 ml"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 171926,
+      "key": "usda:171926",
+      "name": "Water, non-carbonated, bottles, natural fruit flavors, sweetened with low calorie sweetener",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 1.1,
+        "carbsG": 0.143,
+        "cholesterolMg": 0,
+        "energyKcal": 1.1,
+        "fatG": 0,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 4.4,
+        "proteinG": 0,
+        "satFatG": 0,
+        "sodiumMg": 15.4,
+        "sugarsG": 0,
+        "transFatG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 26.909,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 215.455,
+          "label": "1 serving (8 fl oz)"
+        },
+        {
+          "amount": 1,
+          "label": "1 ml"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["cod", "cooked cod", "baked cod", "atlantic cod"],
+      "basis": "g",
+      "category": "Finfish and Shellfish Products",
+      "fdcId": 171956,
+      "key": "usda:171956",
+      "name": "Fish, cod, Atlantic, cooked, dry heat",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 14,
+        "carbsG": 0,
+        "cholesterolMg": 55,
+        "energyKcal": 105,
+        "fatG": 0.86,
+        "fiberG": 0,
+        "ironMg": 0.49,
+        "potassiumMg": 244,
+        "proteinG": 22.83,
+        "satFatG": 0.168,
+        "sodiumMg": 78,
+        "sugarsG": 0,
+        "vitaminCMg": 1,
+        "vitaminDMcg": 1.2
+      },
+      "portions": [
+        {
+          "amount": 85,
+          "label": "3 oz"
+        },
+        {
+          "amount": 180,
+          "label": "1 fillet"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["shrimp", "cooked shrimp", "prawns"],
+      "basis": "g",
+      "category": "Finfish and Shellfish Products",
+      "fdcId": 171971,
+      "key": "usda:171971",
+      "name": "Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 91,
+        "carbsG": 1.52,
+        "cholesterolMg": 211,
+        "energyKcal": 119,
+        "fatG": 1.7,
+        "fiberG": 0,
+        "ironMg": 0.32,
+        "potassiumMg": 170,
+        "proteinG": 22.78,
+        "satFatG": 0.521,
+        "sodiumMg": 947,
+        "sugarsG": 0,
+        "transFatG": 0.035,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0.1
+      },
+      "portions": [
+        {
+          "amount": 85,
+          "label": "3 oz"
+        },
+        {
+          "amount": 22,
+          "label": "4 large"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["egg white", "egg whites", "liquid egg whites"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 172183,
+      "key": "usda:172183",
+      "name": "Egg, white, raw, fresh",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 7,
+        "carbsG": 0.73,
+        "cholesterolMg": 0,
+        "energyKcal": 52,
+        "fatG": 0.17,
+        "fiberG": 0,
+        "ironMg": 0.08,
+        "potassiumMg": 163,
+        "proteinG": 10.9,
+        "satFatG": 0,
+        "sodiumMg": 166,
+        "sugarsG": 0.71,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 33,
+          "label": "1 large"
+        },
+        {
+          "amount": 243,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Baby Foods",
+      "fdcId": 172293,
+      "key": "usda:172293",
+      "name": "Infant formula, MEAD JOHNSON, Pregestimil 24 Calories, ready to feed, with ARA and DHA",
+      "nutrients": {
+        "calciumMg": 75.92,
+        "carbsG": 6.188,
+        "energyKcal": 74.88,
+        "fatG": 4.576,
+        "ironMg": 1.456,
+        "potassiumMg": 89.44,
+        "proteinG": 2.288,
+        "satFatG": 2.704,
+        "sodiumMg": 38.48,
+        "sugarsG": 0.021,
+        "vitaminCMg": 9.776,
+        "vitaminDMcg": 1.04
+      },
+      "portions": [
+        {
+          "amount": 100,
+          "label": "100 ml"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Baby Foods",
+      "fdcId": 172295,
+      "key": "usda:172295",
+      "name": "Infant formula, MEAD JOHNSON, Enfamil for Supplementing, ready to feed, with ARA and DHA",
+      "nutrients": {
+        "calciumMg": 55.62,
+        "carbsG": 7.828,
+        "energyKcal": 70.04,
+        "fatG": 3.605,
+        "ironMg": 1.215,
+        "potassiumMg": 73.13,
+        "proteinG": 1.555,
+        "satFatG": 1.524,
+        "sodiumMg": 24.72,
+        "sugarsG": 1.988,
+        "vitaminCMg": 8.137,
+        "vitaminDMcg": 1.236
+      },
+      "portions": [
+        {
+          "amount": 100,
+          "label": "100 ml"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [
+        "chicken thigh",
+        "cooked chicken thigh",
+        "roasted chicken thigh",
+        "boneless chicken thigh"
+      ],
+      "basis": "g",
+      "category": "Poultry Products",
+      "fdcId": 172388,
+      "key": "usda:172388",
+      "name": "Chicken, broilers or fryers, thigh, meat only, cooked, roasted",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 9,
+        "carbsG": 0,
+        "cholesterolMg": 133,
+        "energyKcal": 179,
+        "fatG": 8.15,
+        "fiberG": 0,
+        "ironMg": 1.13,
+        "potassiumMg": 269,
+        "proteinG": 24.76,
+        "satFatG": 2.311,
+        "sodiumMg": 106,
+        "sugarsG": 0,
+        "transFatG": 0.044,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0.2
+      },
+      "portions": [
+        {
+          "amount": 85,
+          "label": "3 oz"
+        },
+        {
+          "amount": 116,
+          "label": "1 thigh without skin"
+        },
+        {
+          "amount": 137,
+          "label": "1 thigh with skin"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["lentils", "cooked lentils", "boiled lentils"],
+      "basis": "g",
+      "category": "Legumes and Legume Products",
+      "fdcId": 172421,
+      "key": "usda:172421",
+      "name": "Lentils, mature seeds, cooked, boiled, without salt",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 19,
+        "carbsG": 20.13,
+        "cholesterolMg": 0,
+        "energyKcal": 116,
+        "fatG": 0.38,
+        "fiberG": 7.9,
+        "ironMg": 3.33,
+        "potassiumMg": 369,
+        "proteinG": 9.02,
+        "satFatG": 0.053,
+        "sodiumMg": 2,
+        "sugarsG": 1.8,
+        "transFatG": 0,
+        "vitaminCMg": 1.5,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 198,
+          "label": "1 cup"
+        },
+        {
+          "amount": 12.3,
+          "label": "1 tbsp"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["tofu", "firm tofu"],
+      "basis": "g",
+      "category": "Legumes and Legume Products",
+      "fdcId": 172475,
+      "key": "usda:172475",
+      "name": "Tofu, raw, firm, prepared with calcium sulfate",
+      "nutrients": {
+        "calciumMg": 683,
+        "carbsG": 2.78,
+        "cholesterolMg": 0,
+        "energyKcal": 144,
+        "fatG": 8.72,
+        "fiberG": 2.3,
+        "ironMg": 2.66,
+        "potassiumMg": 237,
+        "proteinG": 17.27,
+        "satFatG": 1.261,
+        "sodiumMg": 14,
+        "transFatG": 0,
+        "vitaminCMg": 0.2,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 126,
+          "label": "0.5 cup"
+        },
+        {
+          "amount": 81,
+          "label": "0.25 block"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Baked Products",
+      "fdcId": 172758,
+      "key": "usda:172758",
+      "name": "Doughnuts, yeast-leavened, glazed, enriched (includes honey buns)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 101,
+        "carbsG": 47.93,
+        "cholesterolMg": 30,
+        "energyKcal": 421,
+        "fatG": 22.7,
+        "fiberG": 2.1,
+        "ironMg": 2.38,
+        "potassiumMg": 102,
+        "proteinG": 6.14,
+        "satFatG": 9.453,
+        "sodiumMg": 316,
+        "sugarsG": 22.75,
+        "transFatG": 0.455,
+        "vitaminCMg": 1.2,
+        "vitaminDMcg": 0.1
+      },
+      "portions": [
+        {
+          "amount": 28.35,
+          "label": "1 oz"
+        },
+        {
+          "amount": 13,
+          "label": "1 doughnut hole"
+        },
+        {
+          "amount": 56,
+          "label": "1 doughnut stick"
+        },
+        {
+          "amount": 122,
+          "label": "1 extra large (approx 5\" dia)"
+        },
+        {
+          "amount": 157,
+          "label": "1 jumbo (approx 6\" dia)"
+        },
+        {
+          "amount": 75,
+          "label": "1 doughnut, large (approx 4-1/4\" dia)"
+        },
+        {
+          "amount": 90,
+          "label": "1 doughnut, long type (twist) approx 5-1/4\" x 2-1/2\" x 1-1/2\" high)"
+        },
+        {
+          "amount": 64,
+          "label": "1 doughnut medium (approx 3-3/4\" dia)"
+        },
+        {
+          "amount": 31,
+          "label": "1 doughnut, small (approx 3\" dia)"
+        },
+        {
+          "amount": 42,
+          "label": "1 doughnut (approx 1-1/2 oz)"
+        },
+        {
+          "amount": 60,
+          "label": "1 doughnut (3-3/4\" dia)"
+        },
+        {
+          "amount": 65,
+          "label": "1 honeybun (4\" x 3\")"
+        },
+        {
+          "amount": 78,
+          "label": "1 honeybun (4-1/2\" x 3-1/2\")"
+        },
+        {
+          "amount": 85,
+          "label": "1 honeybun (5\" x 3-1/2\")"
+        },
+        {
+          "amount": 60,
+          "label": "1 doughnut, medium (approx 3-3/4\" dia)"
+        },
+        {
+          "amount": 63,
+          "label": "1 doughnut"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["whey protein", "whey isolate", "protein powder", "whey protein powder"],
+      "basis": "g",
+      "category": "Beverages",
+      "fdcId": 173177,
+      "key": "usda:173177",
+      "name": "Beverages, Whey protein powder isolate",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 698,
+        "carbsG": 29.07,
+        "cholesterolMg": 12,
+        "energyKcal": 359,
+        "fatG": 1.16,
+        "fiberG": 0,
+        "ironMg": 1.26,
+        "potassiumMg": 872,
+        "proteinG": 58.14,
+        "satFatG": 0.581,
+        "sodiumMg": 372,
+        "sugarsG": 1.16,
+        "transFatG": 0,
+        "vitaminCMg": 34.9,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 86,
+          "label": "3 scoop"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["butter", "salted butter"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 173410,
+      "key": "usda:173410",
+      "name": "Butter, salted",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 24,
+        "carbsG": 0.06,
+        "cholesterolMg": 215,
+        "energyKcal": 717,
+        "fatG": 81.11,
+        "fiberG": 0,
+        "ironMg": 0.02,
+        "potassiumMg": 24,
+        "proteinG": 0.85,
+        "satFatG": 51.368,
+        "sodiumMg": 643,
+        "sugarsG": 0.06,
+        "transFatG": 3.278,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 5,
+          "label": "1 pat (1\" sq, 1/3\" high)"
+        },
+        {
+          "amount": 14.2,
+          "label": "1 tbsp"
+        },
+        {
+          "amount": 227,
+          "label": "1 cup"
+        },
+        {
+          "amount": 113,
+          "label": "1 stick"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["cream cheese", "plain cream cheese"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 173418,
+      "key": "usda:173418",
+      "name": "Cheese, cream",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 97,
+        "carbsG": 5.52,
+        "cholesterolMg": 101,
+        "energyKcal": 350,
+        "fatG": 34.44,
+        "fiberG": 0,
+        "ironMg": 0.11,
+        "potassiumMg": 132,
+        "proteinG": 6.15,
+        "satFatG": 20.213,
+        "sodiumMg": 314,
+        "sugarsG": 3.76,
+        "transFatG": 1.173,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 14.5,
+          "label": "1 tbsp"
+        },
+        {
+          "amount": 232,
+          "label": "1 cup"
+        },
+        {
+          "amount": 10,
+          "label": "1 tbsp, whipped"
+        },
+        {
+          "amount": 28.35,
+          "label": "1 oz"
+        },
+        {
+          "amount": 16,
+          "label": "1 cubic inch"
+        },
+        {
+          "amount": 85,
+          "label": "1 package, small (3 oz)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["feta cheese", "crumbled feta", "feta"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 173420,
+      "key": "usda:173420",
+      "name": "Cheese, feta",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 493,
+        "carbsG": 3.88,
+        "cholesterolMg": 89,
+        "energyKcal": 265,
+        "fatG": 21.49,
+        "fiberG": 0,
+        "ironMg": 0.65,
+        "potassiumMg": 62,
+        "proteinG": 14.21,
+        "satFatG": 13.3,
+        "sodiumMg": 1139,
+        "sugarsG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0.4
+      },
+      "portions": [
+        {
+          "amount": 150,
+          "label": "1 cup, crumbled"
+        },
+        {
+          "amount": 28.35,
+          "label": "1 oz"
+        },
+        {
+          "amount": 17,
+          "label": "1 cubic inch"
+        },
+        {
+          "amount": 38,
+          "label": "1 wedge (1.33 oz)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["hard boiled egg", "boiled egg", "cooked egg", "hard-boiled eggs"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 173424,
+      "key": "usda:173424",
+      "name": "Egg, whole, cooked, hard-boiled",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 50,
+        "carbsG": 1.12,
+        "cholesterolMg": 373,
+        "energyKcal": 155,
+        "fatG": 10.61,
+        "fiberG": 0,
+        "ironMg": 1.19,
+        "potassiumMg": 126,
+        "proteinG": 12.58,
+        "satFatG": 3.267,
+        "sodiumMg": 124,
+        "sugarsG": 1.12,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 2.2
+      },
+      "portions": [
+        {
+          "amount": 136,
+          "label": "1 cup, chopped"
+        },
+        {
+          "amount": 8.5,
+          "label": "1 tbsp"
+        },
+        {
+          "amount": 50,
+          "label": "1 large"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["water", "tap water", "drinking water"],
+      "basis": "g",
+      "category": "Beverages",
+      "fdcId": 173647,
+      "key": "usda:173647",
+      "name": "Beverages, water, tap, drinking",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 3,
+        "carbsG": 0,
+        "cholesterolMg": 0,
+        "energyKcal": 0,
+        "fatG": 0,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 0,
+        "proteinG": 0,
+        "satFatG": 0,
+        "sodiumMg": 4,
+        "sugarsG": 0,
+        "transFatG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 29.6,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 237,
+          "label": "1 serving 8 fl oz"
+        },
+        {
+          "amount": 1000,
+          "label": "1 liter"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 173655,
+      "key": "usda:173655",
+      "name": "Beverages, water, bottled, non-carbonated, DANNON",
+      "nutrients": {
+        "calciumMg": 3,
+        "carbsG": 0,
+        "energyKcal": 0,
+        "fatG": 0,
+        "ironMg": 0,
+        "potassiumMg": 0,
+        "proteinG": 0,
+        "sodiumMg": 0,
+        "transFatG": 0
+      },
+      "portions": [
+        {
+          "amount": 29.6,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 331,
+          "label": "1 bottle 11.2 fl oz"
+        },
+        {
+          "amount": 500,
+          "label": "1 bottle 500 ml"
+        },
+        {
+          "amount": 739,
+          "label": "1 bottle 25 fl oz"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["black beans", "cooked black beans"],
+      "basis": "g",
+      "category": "Legumes and Legume Products",
+      "fdcId": 173735,
+      "key": "usda:173735",
+      "name": "Beans, black, mature seeds, cooked, boiled, without salt",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 27,
+        "carbsG": 23.71,
+        "cholesterolMg": 0,
+        "energyKcal": 132,
+        "fatG": 0.54,
+        "fiberG": 8.7,
+        "ironMg": 2.1,
+        "potassiumMg": 355,
+        "proteinG": 8.86,
+        "satFatG": 0.139,
+        "sodiumMg": 1,
+        "sugarsG": 0.32,
+        "transFatG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 172,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["chickpeas", "garbanzo beans", "cooked chickpeas"],
+      "basis": "g",
+      "category": "Legumes and Legume Products",
+      "fdcId": 173757,
+      "key": "usda:173757",
+      "name": "Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 49,
+        "carbsG": 27.42,
+        "cholesterolMg": 0,
+        "energyKcal": 164,
+        "fatG": 2.59,
+        "fiberG": 7.6,
+        "ironMg": 2.89,
+        "potassiumMg": 291,
+        "proteinG": 8.86,
+        "satFatG": 0.269,
+        "sodiumMg": 7,
+        "sugarsG": 4.8,
+        "transFatG": 0,
+        "vitaminCMg": 1.3,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 164,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["oats", "rolled oats", "oatmeal dry", "old fashioned oats", "quick oats"],
+      "basis": "g",
+      "category": "Breakfast Cereals",
+      "fdcId": 173904,
+      "key": "usda:173904",
+      "name": "Cereals, oats, regular and quick, not fortified, dry",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 52,
+        "carbsG": 67.7,
+        "cholesterolMg": 0,
+        "energyKcal": 379,
+        "fatG": 6.52,
+        "fiberG": 10.1,
+        "ironMg": 4.25,
+        "potassiumMg": 362,
+        "proteinG": 13.15,
+        "satFatG": 1.11,
+        "sodiumMg": 6,
+        "sugarsG": 0.99,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 81,
+          "label": "1 cup"
+        },
+        {
+          "amount": 27,
+          "label": "0.33 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["banana", "raw banana", "medium banana"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 173944,
+      "key": "usda:173944",
+      "name": "Bananas, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 5,
+        "carbsG": 22.84,
+        "cholesterolMg": 0,
+        "energyKcal": 89,
+        "fatG": 0.33,
+        "fiberG": 2.6,
+        "ironMg": 0.26,
+        "potassiumMg": 358,
+        "proteinG": 1.09,
+        "satFatG": 0.112,
+        "sodiumMg": 1,
+        "sugarsG": 12.23,
+        "transFatG": 0,
+        "vitaminCMg": 8.7,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 225,
+          "label": "1 cup, mashed"
+        },
+        {
+          "amount": 150,
+          "label": "1 cup, sliced"
+        },
+        {
+          "amount": 81,
+          "label": "1 extra small (less than 6\" long)"
+        },
+        {
+          "amount": 101,
+          "label": "1 small (6\" to 6-7/8\" long)"
+        },
+        {
+          "amount": 118,
+          "label": "1 medium (7\" to 7-7/8\" long)"
+        },
+        {
+          "amount": 136,
+          "label": "1 large (8\" to 8-7/8\" long)"
+        },
+        {
+          "amount": 152,
+          "label": "1 extra large (9\" or longer)"
+        },
+        {
+          "amount": 126,
+          "label": "1 NLEA serving"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 174158,
+      "key": "usda:174158",
+      "name": "Water, bottled, generic",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 10,
+        "carbsG": 0,
+        "cholesterolMg": 0,
+        "energyKcal": 0,
+        "fatG": 0,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 0,
+        "proteinG": 0,
+        "satFatG": 0,
+        "sodiumMg": 2,
+        "sugarsG": 0,
+        "transFatG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 29.6,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 237,
+          "label": "1 cup"
+        },
+        {
+          "amount": 1,
+          "label": "1 ml"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 174176,
+      "key": "usda:174176",
+      "name": "Beverages, fruit juice drink, reduced sugar, with vitamin E added",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 5,
+        "carbsG": 10,
+        "cholesterolMg": 0,
+        "energyKcal": 39,
+        "fatG": 0.07,
+        "fiberG": 0,
+        "ironMg": 0.04,
+        "potassiumMg": 11,
+        "proteinG": 0,
+        "satFatG": 0.008,
+        "sodiumMg": 2,
+        "sugarsG": 9,
+        "transFatG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 209,
+          "label": "1 container"
+        },
+        {
+          "amount": 1,
+          "label": "1 ml"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["crunchy peanut butter", "chunky peanut butter"],
+      "basis": "g",
+      "category": "Legumes and Legume Products",
+      "fdcId": 174265,
+      "key": "usda:174265",
+      "name": "Peanut butter, chunk style, with salt",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 45,
+        "carbsG": 21.57,
+        "cholesterolMg": 0,
+        "energyKcal": 589,
+        "fatG": 49.94,
+        "fiberG": 8,
+        "ironMg": 1.9,
+        "potassiumMg": 745,
+        "proteinG": 24.06,
+        "satFatG": 7.607,
+        "sodiumMg": 486,
+        "sugarsG": 8.41,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 32,
+          "label": "2 tbsp"
+        },
+        {
+          "amount": 258,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["grapes", "seedless grapes", "red grapes", "green grapes"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 174683,
+      "key": "usda:174683",
+      "name": "Grapes, red or green (European type, such as Thompson seedless), raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 10,
+        "carbsG": 18.1,
+        "cholesterolMg": 0,
+        "energyKcal": 69,
+        "fatG": 0.16,
+        "fiberG": 0.9,
+        "ironMg": 0.36,
+        "potassiumMg": 191,
+        "proteinG": 0.72,
+        "satFatG": 0.054,
+        "sodiumMg": 2,
+        "sugarsG": 15.48,
+        "transFatG": 0,
+        "vitaminCMg": 3.2,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 151,
+          "label": "1 cup"
+        },
+        {
+          "amount": 49,
+          "label": "10 grapes"
+        },
+        {
+          "amount": 126,
+          "label": "1 NLEA serving"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 174810,
+      "key": "usda:174810",
+      "name": "Alcoholic beverage, whiskey sour, canned",
+      "nutrients": {
+        "alcoholG": 9.928,
+        "calciumMg": 0,
+        "carbsG": 14.003,
+        "cholesterolMg": 0,
+        "energyKcal": 124.355,
+        "fatG": 0,
+        "fiberG": 0.105,
+        "ironMg": 0.01,
+        "potassiumMg": 11.495,
+        "proteinG": 0,
+        "sodiumMg": 45.98,
+        "transFatG": 0,
+        "vitaminCMg": 1.672
+      },
+      "portions": [
+        {
+          "amount": 29.474,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 200,
+          "label": "1 can (6.8 fl oz, 200 ml)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["almond milk", "unsweetened almond milk"],
+      "basis": "g",
+      "category": "Beverages",
+      "fdcId": 174832,
+      "key": "usda:174832",
+      "name": "Beverages, almond milk, unsweetened, shelf stable",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 184,
+        "carbsG": 1.31,
+        "cholesterolMg": 0,
+        "energyKcal": 15,
+        "fatG": 0.96,
+        "fiberG": 0.2,
+        "ironMg": 0.28,
+        "potassiumMg": 67,
+        "proteinG": 0.4,
+        "satFatG": 0.08,
+        "sodiumMg": 72,
+        "sugarsG": 0.81,
+        "transFatG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 1
+      },
+      "portions": [
+        {
+          "amount": 262,
+          "label": "1 cup"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 1750339,
+      "key": "usda:1750339",
+      "name": "Apples, red delicious, with skin, raw",
+      "nutrients": {
+        "calciumMg": 4.656,
+        "carbsG": 14.782,
+        "energyKcal": 61.789,
+        "fatG": 0.213,
+        "fiberG": 2.043,
+        "ironMg": 0,
+        "potassiumMg": 95.31,
+        "proteinG": 0.188,
+        "sodiumMg": 0,
+        "sugarsG": 12.22
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 1750340,
+      "key": "usda:1750340",
+      "name": "Apples, fuji, with skin, raw",
+      "nutrients": {
+        "calciumMg": 5.975,
+        "carbsG": 15.651,
+        "energyKcal": 64.661,
+        "fatG": 0.163,
+        "fiberG": 2.075,
+        "ironMg": 0.015,
+        "potassiumMg": 103.8,
+        "proteinG": 0.148,
+        "sodiumMg": 1.013,
+        "sugarsG": 13.33
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 1750341,
+      "key": "usda:1750341",
+      "name": "Apples, gala, with skin, raw",
+      "nutrients": {
+        "calciumMg": 6.639,
+        "carbsG": 14.768,
+        "energyKcal": 60.954,
+        "fatG": 0.15,
+        "fiberG": 2.109,
+        "ironMg": 0.06,
+        "potassiumMg": 105.9,
+        "proteinG": 0.133,
+        "sodiumMg": 0.279,
+        "sugarsG": 11.83
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 1750342,
+      "key": "usda:1750342",
+      "name": "Apples, granny smith, with skin, raw",
+      "nutrients": {
+        "calciumMg": 5.483,
+        "carbsG": 14.143,
+        "energyKcal": 58.872,
+        "fatG": 0.138,
+        "fiberG": 2.514,
+        "ironMg": 0.07,
+        "potassiumMg": 115.9,
+        "proteinG": 0.266,
+        "sodiumMg": 0,
+        "sugarsG": 10.65
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 1750343,
+      "key": "usda:1750343",
+      "name": "Apples, honeycrisp, with skin, raw",
+      "nutrients": {
+        "calciumMg": 3.874,
+        "carbsG": 14.682,
+        "energyKcal": 60.034,
+        "fatG": 0.1,
+        "fiberG": 1.721,
+        "ironMg": 0,
+        "potassiumMg": 98.04,
+        "proteinG": 0.102,
+        "sodiumMg": 0.138,
+        "sugarsG": 12.37
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fats and Oils",
+      "fdcId": 1750348,
+      "key": "usda:1750348",
+      "name": "Oil, peanut",
+      "nutrients": {
+        "energyKcal": 840.893,
+        "fatG": 93.433,
+        "satFatG": 16.2,
+        "transFatG": 0.173
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fats and Oils",
+      "fdcId": 1750349,
+      "key": "usda:1750349",
+      "name": "Oil, sunflower",
+      "nutrients": {
+        "energyKcal": 838.686,
+        "fatG": 93.187,
+        "satFatG": 8.991,
+        "transFatG": 0.116
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fats and Oils",
+      "fdcId": 1750350,
+      "key": "usda:1750350",
+      "name": "Oil, safflower",
+      "nutrients": {
+        "energyKcal": 838.804,
+        "fatG": 93.2,
+        "satFatG": 7.651,
+        "transFatG": 0.129
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fats and Oils",
+      "fdcId": 1750351,
+      "key": "usda:1750351",
+      "name": "Oil, olive, extra light",
+      "nutrients": {
+        "energyKcal": 836.42,
+        "fatG": 92.936,
+        "satFatG": 15.82,
+        "transFatG": 0.116
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["corn tortilla", "taco tortilla"],
+      "basis": "g",
+      "category": "Baked Products",
+      "fdcId": 175036,
+      "key": "usda:175036",
+      "name": "Tortillas, ready-to-bake or -fry, corn",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 81,
+        "carbsG": 44.64,
+        "cholesterolMg": 0,
+        "energyKcal": 218,
+        "fatG": 2.85,
+        "fiberG": 6.3,
+        "ironMg": 1.23,
+        "potassiumMg": 186,
+        "proteinG": 5.7,
+        "satFatG": 0.453,
+        "sodiumMg": 45,
+        "sugarsG": 0.88,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 28.35,
+          "label": "1 oz"
+        },
+        {
+          "amount": 19,
+          "label": "1 enchilada"
+        },
+        {
+          "amount": 24,
+          "label": "1 tortilla"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["flour tortilla", "burrito tortilla", "soft taco tortilla"],
+      "basis": "g",
+      "category": "Baked Products",
+      "fdcId": 175037,
+      "key": "usda:175037",
+      "name": "Tortillas, ready-to-bake or -fry, flour, refrigerated",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 146,
+        "carbsG": 49.38,
+        "cholesterolMg": 0,
+        "energyKcal": 306,
+        "fatG": 7.99,
+        "fiberG": 3.5,
+        "ironMg": 3.63,
+        "potassiumMg": 125,
+        "proteinG": 8.2,
+        "satFatG": 2.924,
+        "sodiumMg": 736,
+        "sugarsG": 3.71,
+        "transFatG": 0.052,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 48,
+          "label": "1 tortilla"
+        },
+        {
+          "amount": 28.35,
+          "label": "1 oz"
+        },
+        {
+          "amount": 30,
+          "label": "1 tortilla medium (approx 6\" dia)"
+        },
+        {
+          "amount": 407,
+          "label": "1 package"
+        },
+        {
+          "amount": 72,
+          "label": "1 tortilla (approx 10\" dia)"
+        },
+        {
+          "amount": 117,
+          "label": "1 tortilla (approx 12\" dia)"
+        },
+        {
+          "amount": 49,
+          "label": "1 tortilla (approx 7-8\" dia)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["bagel", "plain bagel"],
+      "basis": "g",
+      "category": "Baked Products",
+      "fdcId": 175049,
+      "key": "usda:175049",
+      "name": "Bagels, plain, enriched, without calcium propionate (includes onion, poppy, sesame)",
+      "nutrients": {
+        "calciumMg": 18,
+        "carbsG": 53.4,
+        "cholesterolMg": 0,
+        "energyKcal": 275,
+        "fatG": 1.6,
+        "fiberG": 2.3,
+        "ironMg": 3.56,
+        "potassiumMg": 101,
+        "proteinG": 10.5,
+        "satFatG": 0.22,
+        "sodiumMg": 534,
+        "vitaminCMg": 0
+      },
+      "portions": [
+        {
+          "amount": 28.35,
+          "label": "1 oz"
+        },
+        {
+          "amount": 26,
+          "label": "1 mini bagel (2-1/2\" dia)"
+        },
+        {
+          "amount": 69,
+          "label": "1 small bagel (3\" dia)"
+        },
+        {
+          "amount": 105,
+          "label": "1 medium bagel (3-1/2\" to 4\" dia)"
+        },
+        {
+          "amount": 131,
+          "label": "1 large bagel (4-1/2\" dia)"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Beverages",
+      "fdcId": 175107,
+      "key": "usda:175107",
+      "name": "Beverages, water, bottled, non-carbonated, CRYSTAL GEYSER",
+      "nutrients": {
+        "calciumMg": 3,
+        "carbsG": 0,
+        "energyKcal": 0,
+        "fatG": 0,
+        "potassiumMg": 0,
+        "proteinG": 0,
+        "sodiumMg": 1,
+        "transFatG": 0
+      },
+      "portions": [
+        {
+          "amount": 29.6,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 237,
+          "label": "1 bottle 8 fl oz"
+        },
+        {
+          "amount": 500,
+          "label": "1 bottle 500 ml"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["raw salmon", "fresh salmon", "atlantic salmon raw"],
+      "basis": "g",
+      "category": "Finfish and Shellfish Products",
+      "fdcId": 175167,
+      "key": "usda:175167",
+      "name": "Fish, salmon, Atlantic, farmed, raw",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 9,
+        "carbsG": 0,
+        "cholesterolMg": 55,
+        "energyKcal": 208,
+        "fatG": 13.42,
+        "fiberG": 0,
+        "ironMg": 0.34,
+        "potassiumMg": 363,
+        "proteinG": 20.42,
+        "satFatG": 3.05,
+        "sodiumMg": 59,
+        "sugarsG": 0,
+        "vitaminCMg": 3.9,
+        "vitaminDMcg": 11
+      },
+      "portions": [
+        {
+          "amount": 85,
+          "label": "3 oz"
+        },
+        {
+          "amount": 198,
+          "label": "0.5 fillet"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["salmon", "cooked salmon", "baked salmon", "atlantic salmon", "grilled salmon"],
+      "basis": "g",
+      "category": "Finfish and Shellfish Products",
+      "fdcId": 175168,
+      "key": "usda:175168",
+      "name": "Fish, salmon, Atlantic, farmed, cooked, dry heat",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 15,
+        "carbsG": 0,
+        "cholesterolMg": 63,
+        "energyKcal": 206,
+        "fatG": 12.35,
+        "fiberG": 0,
+        "ironMg": 0.34,
+        "potassiumMg": 384,
+        "proteinG": 22.1,
+        "satFatG": 2.397,
+        "sodiumMg": 61,
+        "sugarsG": 0,
+        "vitaminCMg": 3.7,
+        "vitaminDMcg": 13.1
+      },
+      "portions": [
+        {
+          "amount": 85,
+          "label": "3 oz"
+        },
+        {
+          "amount": 178,
+          "label": "0.5 fillet"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": ["tilapia", "cooked tilapia", "baked tilapia"],
+      "basis": "g",
+      "category": "Finfish and Shellfish Products",
+      "fdcId": 175177,
+      "key": "usda:175177",
+      "name": "Fish, tilapia, cooked, dry heat",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 14,
+        "carbsG": 0,
+        "cholesterolMg": 57,
+        "energyKcal": 128,
+        "fatG": 2.65,
+        "fiberG": 0,
+        "ironMg": 0.69,
+        "potassiumMg": 380,
+        "proteinG": 26.15,
+        "satFatG": 0.94,
+        "sodiumMg": 56,
+        "sugarsG": 0,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 3.7
+      },
+      "portions": [
+        {
+          "amount": 87,
+          "label": "1 fillet"
+        }
+      ],
+      "source": "sr"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 1999626,
+      "key": "usda:1999626",
+      "name": "Mushroom, lion's mane",
+      "nutrients": {
+        "calciumMg": 0,
+        "carbsG": 7.59,
+        "energyKcal": 42.666,
+        "fatG": 0.256,
+        "fiberG": 4.376,
+        "ironMg": 0.688,
+        "potassiumMg": 443.3,
+        "proteinG": 2.5,
+        "sodiumMg": 0.336,
+        "vitaminDMcg": 0.021
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 1999627,
+      "key": "usda:1999627",
+      "name": "Mushroom, oyster",
+      "nutrients": {
+        "calciumMg": 0,
+        "carbsG": 6.941,
+        "energyKcal": 41.048,
+        "fatG": 0.188,
+        "fiberG": 2.85,
+        "ironMg": 0.698,
+        "potassiumMg": 281.6,
+        "proteinG": 2.899,
+        "sodiumMg": 1.128,
+        "vitaminDMcg": 0.041
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 1999628,
+      "key": "usda:1999628",
+      "name": "Mushrooms, shiitake",
+      "nutrients": {
+        "calciumMg": 0.766,
+        "carbsG": 8.171,
+        "energyKcal": 44.095,
+        "fatG": 0.195,
+        "fiberG": 4.166,
+        "ironMg": 0.144,
+        "potassiumMg": 243,
+        "proteinG": 2.414,
+        "sodiumMg": 0.936,
+        "vitaminDMcg": 0.056
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 1999629,
+      "key": "usda:1999629",
+      "name": "Mushrooms, white button",
+      "nutrients": {
+        "calciumMg": 5.465,
+        "carbsG": 4.079,
+        "energyKcal": 31.217,
+        "fatG": 0.371,
+        "fiberG": 1.717,
+        "ironMg": 0.227,
+        "potassiumMg": 373,
+        "proteinG": 2.891,
+        "sodiumMg": 6.443,
+        "vitaminDMcg": 0.022
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["soy milk", "unsweetened soy milk"],
+      "basis": "g",
+      "category": "Legumes and Legume Products",
+      "fdcId": 1999630,
+      "key": "usda:1999630",
+      "name": "Soy milk, unsweetened, plain, shelf stable",
+      "nutrients": {
+        "calciumMg": 101,
+        "carbsG": 1.293,
+        "energyKcal": 38.485,
+        "fatG": 2.125,
+        "fiberG": 0,
+        "ironMg": 0.542,
+        "potassiumMg": 158.2,
+        "proteinG": 3.547,
+        "satFatG": 0.314,
+        "sodiumMg": 34.28,
+        "sugarsG": 0.557,
+        "transFatG": 0,
+        "vitaminDMcg": 0.681
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Beverages",
+      "fdcId": 1999631,
+      "key": "usda:1999631",
+      "name": "Almond milk, unsweetened, plain, shelf stable",
+      "nutrients": {
+        "calciumMg": 172.7,
+        "carbsG": 0.337,
+        "energyKcal": 14.556,
+        "fatG": 1.221,
+        "fiberG": 0,
+        "ironMg": 0.29,
+        "potassiumMg": 30.79,
+        "proteinG": 0.555,
+        "satFatG": 0.104,
+        "sodiumMg": 59.58,
+        "sugarsG": 0,
+        "transFatG": 0,
+        "vitaminDMcg": 0.927
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 1999632,
+      "key": "usda:1999632",
+      "name": "Spinach, baby",
+      "nutrients": {
+        "calciumMg": 68.35,
+        "carbsG": 2.406,
+        "energyKcal": 26.602,
+        "fatG": 0.619,
+        "fiberG": 1.558,
+        "ironMg": 1.261,
+        "potassiumMg": 581.8,
+        "proteinG": 2.852,
+        "sodiumMg": 111.4,
+        "vitaminCMg": 26.52
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 1999633,
+      "key": "usda:1999633",
+      "name": "Spinach, mature",
+      "nutrients": {
+        "calciumMg": 66.64,
+        "carbsG": 2.641,
+        "energyKcal": 27.63,
+        "fatG": 0.604,
+        "fiberG": 1.588,
+        "ironMg": 1.054,
+        "potassiumMg": 459.7,
+        "proteinG": 2.906,
+        "sodiumMg": 106.6,
+        "vitaminCMg": 30.27
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 1999634,
+      "key": "usda:1999634",
+      "name": "Tomato, roma",
+      "nutrients": {
+        "calciumMg": 9.963,
+        "carbsG": 3.837,
+        "energyKcal": 21.957,
+        "fatG": 0.425,
+        "fiberG": 0.971,
+        "ironMg": 0.103,
+        "potassiumMg": 192.8,
+        "proteinG": 0.696,
+        "sodiumMg": 0,
+        "vitaminCMg": 17.75
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 2003586,
+      "key": "usda:2003586",
+      "name": "Flour, 00",
+      "nutrients": {
+        "calciumMg": 18.68,
+        "carbsG": 74.446,
+        "energyKcal": 357.065,
+        "fatG": 1.52,
+        "fiberG": 2.656,
+        "ironMg": 0.986,
+        "potassiumMg": 135.5,
+        "proteinG": 11.4,
+        "sodiumMg": 0
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 2003587,
+      "key": "usda:2003587",
+      "name": "Flour, spelt, whole grain",
+      "nutrients": {
+        "calciumMg": 30.04,
+        "carbsG": 70.723,
+        "energyKcal": 363.679,
+        "fatG": 2.543,
+        "fiberG": 9.339,
+        "ironMg": 3.769,
+        "potassiumMg": 349.8,
+        "proteinG": 14.475,
+        "sodiumMg": 0
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 2003588,
+      "key": "usda:2003588",
+      "name": "Flour, semolina, coarse and semi-coarse",
+      "nutrients": {
+        "calciumMg": 17.16,
+        "carbsG": 73.823,
+        "energyKcal": 356.592,
+        "fatG": 1.597,
+        "fiberG": 3.216,
+        "ironMg": 1.547,
+        "potassiumMg": 173.8,
+        "proteinG": 11.731,
+        "sodiumMg": 0
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Cereal Grains and Pasta",
+      "fdcId": 2003589,
+      "key": "usda:2003589",
+      "name": "Flour, semolina, fine",
+      "nutrients": {
+        "calciumMg": 19.76,
+        "carbsG": 71.986,
+        "energyKcal": 357.81,
+        "fatG": 1.838,
+        "fiberG": 3.683,
+        "ironMg": 2.431,
+        "potassiumMg": 207.8,
+        "proteinG": 13.331,
+        "sodiumMg": 0.426
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2003590,
+      "key": "usda:2003590",
+      "name": "Apple juice, with added vitamin C, from concentrate, shelf stable",
+      "nutrients": {
+        "calciumMg": 7.099,
+        "carbsG": 11.364,
+        "energyKcal": 48.376,
+        "fatG": 0.286,
+        "ironMg": 0.04,
+        "potassiumMg": 95.87,
+        "proteinG": 0.086,
+        "sodiumMg": 4.872,
+        "sugarsG": 10.295,
+        "vitaminCMg": 51.16
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2003591,
+      "key": "usda:2003591",
+      "name": "Orange juice, no pulp, not fortified, from concentrate, refrigerated",
+      "nutrients": {
+        "calciumMg": 12.81,
+        "carbsG": 10.341,
+        "energyKcal": 47.225,
+        "fatG": 0.325,
+        "ironMg": 0.065,
+        "potassiumMg": 179.5,
+        "proteinG": 0.734,
+        "sodiumMg": 5.231,
+        "sugarsG": 8.276,
+        "vitaminCMg": 26.89
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2003592,
+      "key": "usda:2003592",
+      "name": "Grape juice, purple, with added vitamin C, from concentrate, shelf stable",
+      "nutrients": {
+        "calciumMg": 9.741,
+        "carbsG": 15.623,
+        "energyKcal": 66.11,
+        "fatG": 0.288,
+        "ironMg": 0.041,
+        "potassiumMg": 49.78,
+        "proteinG": 0.258,
+        "sodiumMg": 4.019,
+        "sugarsG": 14.036,
+        "vitaminCMg": 45.61
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2003593,
+      "key": "usda:2003593",
+      "name": "Grape juice, white, with added vitamin C, from concentrate, shelf stable",
+      "nutrients": {
+        "calciumMg": 7.318,
+        "carbsG": 15.844,
+        "energyKcal": 66.135,
+        "fatG": 0.265,
+        "ironMg": 0.119,
+        "potassiumMg": 49.01,
+        "proteinG": 0.094,
+        "sodiumMg": 7.188,
+        "sugarsG": 14.446,
+        "vitaminCMg": 55.25
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2003594,
+      "key": "usda:2003594",
+      "name": "Cranberry juice, not fortified, from concentrate, shelf stable",
+      "nutrients": {
+        "calciumMg": 6.641,
+        "carbsG": 7.264,
+        "energyKcal": 32.093,
+        "fatG": 0.338,
+        "ironMg": 0.126,
+        "potassiumMg": 70.58,
+        "proteinG": 0,
+        "sodiumMg": 6.341,
+        "sugarsG": 3.413,
+        "vitaminCMg": 0
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2003595,
+      "key": "usda:2003595",
+      "name": "Grapefruit juice, red, not fortified, not from concentrate, refrigerated",
+      "nutrients": {
+        "calciumMg": 8.879,
+        "carbsG": 9.102,
+        "energyKcal": 41.092,
+        "fatG": 0.267,
+        "ironMg": 0.015,
+        "potassiumMg": 128.3,
+        "proteinG": 0.57,
+        "sodiumMg": 1.031,
+        "sugarsG": 7.116,
+        "vitaminCMg": 24.14
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["orange juice", "oj", "fresh orange juice"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2003597,
+      "key": "usda:2003597",
+      "name": "Orange juice, no pulp, not fortified, not from concentrate, refrigerated",
+      "nutrients": {
+        "calciumMg": 9.288,
+        "carbsG": 10.012,
+        "energyKcal": 46.506,
+        "fatG": 0.356,
+        "ironMg": 0.071,
+        "potassiumMg": 182.8,
+        "proteinG": 0.813,
+        "sodiumMg": 0.075,
+        "sugarsG": 8.077,
+        "vitaminCMg": 30.54
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["whole milk greek yogurt", "full fat greek yogurt", "plain whole greek yogurt"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 2259794,
+      "key": "usda:2259794",
+      "name": "Yogurt, Greek, plain, whole milk",
+      "nutrients": {
+        "calciumMg": 110.9,
+        "carbsG": 4.754,
+        "cholesterolMg": 16.84,
+        "energyKcal": 93.678,
+        "fatG": 4.394,
+        "ironMg": 0,
+        "potassiumMg": 146.9,
+        "proteinG": 8.779,
+        "satFatG": 2.393,
+        "sodiumMg": 33.76,
+        "sugarsG": 3.247,
+        "vitaminDMcg": 0
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["raw potato", "russet potato raw"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 2346401,
+      "key": "usda:2346401",
+      "name": "Potatoes, russet, without skin, raw",
+      "nutrients": {
+        "calciumMg": 7.801,
+        "carbsG": 17.771,
+        "energyKcal": 83.42,
+        "fatG": 0.36,
+        "ironMg": 0.384,
+        "potassiumMg": 450.1,
+        "proteinG": 2.274,
+        "sodiumMg": 2.743,
+        "sugarsG": 0.526,
+        "vitaminCMg": 10.9
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["cucumber", "sliced cucumber"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 2346406,
+      "key": "usda:2346406",
+      "name": "Cucumber, with peel, raw",
+      "nutrients": {
+        "calciumMg": 16.34,
+        "carbsG": 2.953,
+        "energyKcal": 15.908,
+        "fatG": 0.178,
+        "ironMg": 0,
+        "potassiumMg": 169.6,
+        "proteinG": 0.625,
+        "sodiumMg": 1.515
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["strawberries", "fresh strawberries"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2346409,
+      "key": "usda:2346409",
+      "name": "Strawberries, raw",
+      "nutrients": {
+        "calciumMg": 16.9,
+        "carbsG": 7.964,
+        "energyKcal": 36.4,
+        "fatG": 0.22,
+        "ironMg": 0.255,
+        "potassiumMg": 160.7,
+        "proteinG": 0.641,
+        "sodiumMg": 0,
+        "sugarsG": 4.862,
+        "vitaminCMg": 59.62
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["raspberries", "fresh raspberries"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2346410,
+      "key": "usda:2346410",
+      "name": "Raspberries, raw",
+      "nutrients": {
+        "calciumMg": 16.41,
+        "carbsG": 12.904,
+        "energyKcal": 57.338,
+        "fatG": 0.188,
+        "ironMg": 0.45,
+        "potassiumMg": 155.8,
+        "proteinG": 1.008,
+        "sodiumMg": 0,
+        "sugarsG": 2.676,
+        "vitaminCMg": 23.04
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["blueberries", "fresh blueberries"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2346411,
+      "key": "usda:2346411",
+      "name": "Blueberries, raw",
+      "nutrients": {
+        "calciumMg": 11.69,
+        "carbsG": 14.572,
+        "energyKcal": 63.856,
+        "fatG": 0.306,
+        "ironMg": 0.34,
+        "potassiumMg": 85.64,
+        "proteinG": 0.703,
+        "sodiumMg": 0,
+        "sugarsG": 9.356,
+        "vitaminCMg": 8.059
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["raw ground turkey", "ground turkey raw"],
+      "basis": "g",
+      "category": "Poultry Products",
+      "fdcId": 2514747,
+      "key": "usda:2514747",
+      "name": "Turkey, ground, 93% lean/ 7% fat, raw",
+      "nutrients": {
+        "calciumMg": 23.63,
+        "carbsG": 0,
+        "cholesterolMg": 82.26,
+        "energyKcal": 152.615,
+        "fatG": 9.591,
+        "ironMg": 1.087,
+        "potassiumMg": 246.3,
+        "proteinG": 17.344,
+        "satFatG": 2.264,
+        "sodiumMg": 80.18,
+        "transFatG": 0.081
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["cashews", "raw cashews"],
+      "basis": "g",
+      "category": "Nut and Seed Products",
+      "fdcId": 2515374,
+      "key": "usda:2515374",
+      "name": "Nuts, cashew nuts, raw",
+      "nutrients": {
+        "calciumMg": 41.95,
+        "carbsG": 36.289,
+        "energyKcal": 564.664,
+        "fatG": 38.86,
+        "fiberG": 4.104,
+        "ironMg": 5.988,
+        "potassiumMg": 638.3,
+        "proteinG": 17.442,
+        "sodiumMg": 4.759
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, reduced fat",
+      "fdcId": 2705384,
+      "key": "usda:2705384",
+      "name": "Milk, NFS",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 128.916,
+        "carbsG": 4.981,
+        "cholesterolMg": 9.282,
+        "energyKcal": 53.629,
+        "fatG": 2.207,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 160.887,
+        "proteinG": 3.434,
+        "satFatG": 1.288,
+        "sodiumMg": 40.222,
+        "sugarsG": 5.033,
+        "vitaminCMg": 0.103,
+        "vitaminDMcg": 1.134
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 236.588,
+          "label": "1 individual school container"
+        },
+        {
+          "amount": 2.424,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, whole",
+      "fdcId": 2705385,
+      "key": "usda:2705385",
+      "name": "Milk, whole",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 126.853,
+        "carbsG": 4.775,
+        "cholesterolMg": 12.376,
+        "energyKcal": 62.911,
+        "fatG": 3.3,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 154.699,
+        "proteinG": 3.372,
+        "satFatG": 1.918,
+        "sodiumMg": 39.19,
+        "sugarsG": 4.961,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 1.134
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 236.588,
+          "label": "1 individual school container"
+        },
+        {
+          "amount": 2.424,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, reduced fat",
+      "fdcId": 2705386,
+      "key": "usda:2705386",
+      "name": "Milk, reduced fat (2%)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 129.947,
+        "carbsG": 5.054,
+        "cholesterolMg": 8.251,
+        "energyKcal": 51.566,
+        "fatG": 1.96,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 163.981,
+        "proteinG": 3.465,
+        "satFatG": 1.145,
+        "sodiumMg": 40.222,
+        "sugarsG": 5.043,
+        "vitaminCMg": 0.206,
+        "vitaminDMcg": 1.134
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 236.588,
+          "label": "1 individual school container"
+        },
+        {
+          "amount": 2.424,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, lowfat",
+      "fdcId": 2705387,
+      "key": "usda:2705387",
+      "name": "Milk, low fat (1%)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 129.947,
+        "carbsG": 5.342,
+        "cholesterolMg": 5.157,
+        "energyKcal": 44.347,
+        "fatG": 0.98,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 163.981,
+        "proteinG": 3.486,
+        "satFatG": 0.586,
+        "sodiumMg": 40.222,
+        "sugarsG": 5.115,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 1.134
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 236.588,
+          "label": "1 individual school container"
+        },
+        {
+          "amount": 2.424,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, nonfat",
+      "fdcId": 2705388,
+      "key": "usda:2705388",
+      "name": "Milk, fat free (skim)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 136.135,
+        "carbsG": 5.074,
+        "cholesterolMg": 3.094,
+        "energyKcal": 35.065,
+        "fatG": 0.083,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 172.232,
+        "proteinG": 3.537,
+        "satFatG": 0.051,
+        "sodiumMg": 42.284,
+        "sugarsG": 5.208,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 1.134
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 236.588,
+          "label": "1 individual school container"
+        },
+        {
+          "amount": 2.424,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, lowfat",
+      "fdcId": 2705389,
+      "key": "usda:2705389",
+      "name": "Milk, lactose free, low fat (1%)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 129.947,
+        "carbsG": 5.342,
+        "cholesterolMg": 5.157,
+        "energyKcal": 44.347,
+        "fatG": 0.98,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 163.981,
+        "proteinG": 3.486,
+        "satFatG": 0.586,
+        "sodiumMg": 40.222,
+        "sugarsG": 5.115,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 1.134
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 2.424,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, nonfat",
+      "fdcId": 2705390,
+      "key": "usda:2705390",
+      "name": "Milk, lactose free, fat free (skim)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 136.135,
+        "carbsG": 5.074,
+        "cholesterolMg": 3.094,
+        "energyKcal": 35.065,
+        "fatG": 0.083,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 172.232,
+        "proteinG": 3.537,
+        "satFatG": 0.051,
+        "sodiumMg": 42.284,
+        "sugarsG": 5.208,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 1.134
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 2.424,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, reduced fat",
+      "fdcId": 2705391,
+      "key": "usda:2705391",
+      "name": "Milk, lactose free, reduced fat (2%)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 129.947,
+        "carbsG": 5.054,
+        "cholesterolMg": 8.251,
+        "energyKcal": 51.566,
+        "fatG": 1.96,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 163.981,
+        "proteinG": 3.465,
+        "satFatG": 1.145,
+        "sodiumMg": 40.222,
+        "sugarsG": 5.043,
+        "vitaminCMg": 0.206,
+        "vitaminDMcg": 1.134
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 2.424,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, whole",
+      "fdcId": 2705392,
+      "key": "usda:2705392",
+      "name": "Milk, lactose free, whole",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 126.853,
+        "carbsG": 4.775,
+        "cholesterolMg": 12.376,
+        "energyKcal": 62.911,
+        "fatG": 3.3,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 154.699,
+        "proteinG": 3.372,
+        "satFatG": 1.918,
+        "sodiumMg": 39.19,
+        "sugarsG": 4.961,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 1.134
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 2.424,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, whole",
+      "fdcId": 2705393,
+      "key": "usda:2705393",
+      "name": "Buttermilk",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 123.759,
+        "carbsG": 4.961,
+        "cholesterolMg": 5.157,
+        "energyKcal": 44.347,
+        "fatG": 1.114,
+        "fiberG": 0,
+        "ironMg": 0.01,
+        "potassiumMg": 162.95,
+        "proteinG": 3.568,
+        "satFatG": 0.569,
+        "sodiumMg": 94.882,
+        "sugarsG": 5.528,
+        "vitaminCMg": 1.031,
+        "vitaminDMcg": 0.516
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, lowfat",
+      "fdcId": 2705394,
+      "key": "usda:2705394",
+      "name": "Kefir",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 127.885,
+        "carbsG": 7.714,
+        "cholesterolMg": 5.157,
+        "energyKcal": 53.629,
+        "fatG": 0.99,
+        "fiberG": 0,
+        "ironMg": 0.041,
+        "potassiumMg": 163.981,
+        "proteinG": 3.702,
+        "satFatG": 0.615,
+        "sodiumMg": 39.19,
+        "sugarsG": 7.126,
+        "vitaminCMg": 0.825,
+        "vitaminDMcg": 1.031
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, whole",
+      "fdcId": 2705395,
+      "key": "usda:2705395",
+      "name": "Goat milk",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 138.198,
+        "carbsG": 4.589,
+        "cholesterolMg": 11.345,
+        "energyKcal": 71.162,
+        "fatG": 4.27,
+        "fiberG": 0,
+        "ironMg": 0.052,
+        "potassiumMg": 210.391,
+        "proteinG": 3.672,
+        "satFatG": 2.751,
+        "sodiumMg": 51.566,
+        "sugarsG": 4.589,
+        "vitaminCMg": 1.341,
+        "vitaminDMcg": 1.341
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 2.424,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, whole",
+      "fdcId": 2705398,
+      "key": "usda:2705398",
+      "name": "Milk, evaporated, NS as to fat content",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 278.002,
+        "carbsG": 10.694,
+        "cholesterolMg": 30.889,
+        "energyKcal": 142.729,
+        "fatG": 8.052,
+        "fiberG": 0,
+        "ironMg": 0.202,
+        "potassiumMg": 322.738,
+        "proteinG": 7.254,
+        "satFatG": 4.89,
+        "sodiumMg": 112.905,
+        "sugarsG": 10.694,
+        "vitaminCMg": 2.024,
+        "vitaminDMcg": 2.13
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 2.441,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, whole",
+      "fdcId": 2705399,
+      "key": "usda:2705399",
+      "name": "Milk, evaporated, whole",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 278.002,
+        "carbsG": 10.694,
+        "cholesterolMg": 30.889,
+        "energyKcal": 142.729,
+        "fatG": 8.052,
+        "fiberG": 0,
+        "ironMg": 0.202,
+        "potassiumMg": 322.738,
+        "proteinG": 7.254,
+        "satFatG": 4.89,
+        "sodiumMg": 112.905,
+        "sugarsG": 10.694,
+        "vitaminCMg": 2.024,
+        "vitaminDMcg": 2.13
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 2.441,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, reduced fat",
+      "fdcId": 2705400,
+      "key": "usda:2705400",
+      "name": "Milk, evaporated, reduced fat (2%)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 303.565,
+        "carbsG": 11.876,
+        "cholesterolMg": 8.521,
+        "energyKcal": 97.993,
+        "fatG": 2.088,
+        "fiberG": 0,
+        "ironMg": 0.298,
+        "potassiumMg": 347.236,
+        "proteinG": 7.903,
+        "satFatG": 1.293,
+        "sodiumMg": 120.361,
+        "sugarsG": 11.876,
+        "vitaminCMg": 1.278,
+        "vitaminDMcg": 2.13
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Milk, nonfat",
+      "fdcId": 2705401,
+      "key": "usda:2705401",
+      "name": "Milk, evaporated, fat free (skim)",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 308.891,
+        "carbsG": 12.089,
+        "cholesterolMg": 4.261,
+        "energyKcal": 83.081,
+        "fatG": 0.213,
+        "fiberG": 0,
+        "ironMg": 0.309,
+        "potassiumMg": 353.627,
+        "proteinG": 8.042,
+        "satFatG": 0.129,
+        "sodiumMg": 122.491,
+        "sugarsG": 12.089,
+        "vitaminCMg": 1.278,
+        "vitaminDMcg": 2.13
+      },
+      "portions": [
+        {
+          "amount": 236.588,
+          "label": "1 cup"
+        },
+        {
+          "amount": 29.574,
+          "label": "1 fl oz"
+        },
+        {
+          "amount": 2.441,
+          "label": "Guideline amount per fl oz of beverage"
+        },
+        {
+          "amount": 59.147,
+          "label": "Guideline amount per cup of hot cereal"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Meat mixed dishes",
+      "fdcId": 2706499,
+      "key": "usda:2706499",
+      "name": "Meat loaf made with beef",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 64,
+        "carbsG": 7.2,
+        "cholesterolMg": 76,
+        "energyKcal": 199,
+        "fatG": 10.72,
+        "fiberG": 0.4,
+        "ironMg": 2.05,
+        "potassiumMg": 273,
+        "proteinG": 17.48,
+        "satFatG": 3.957,
+        "sodiumMg": 416,
+        "sugarsG": 1.84,
+        "vitaminCMg": 0.6,
+        "vitaminDMcg": 0.2
+      },
+      "portions": [
+        {
+          "amount": 86,
+          "label": "1 small or thin slice"
+        },
+        {
+          "amount": 108,
+          "label": "1 medium slice"
+        },
+        {
+          "amount": 144,
+          "label": "1 large slice"
+        },
+        {
+          "amount": 7,
+          "label": "1 cocktail meatball"
+        },
+        {
+          "amount": 14,
+          "label": "1 small meatball"
+        },
+        {
+          "amount": 28,
+          "label": "1 medium meatball"
+        },
+        {
+          "amount": 42,
+          "label": "1 large meatball"
+        },
+        {
+          "amount": 81,
+          "label": "1 small patty"
+        },
+        {
+          "amount": 101,
+          "label": "1 medium patty"
+        },
+        {
+          "amount": 134,
+          "label": "1 large patty"
+        },
+        {
+          "amount": 140,
+          "label": "1 cup"
+        },
+        {
+          "amount": 19,
+          "label": "1 cubic inch"
+        },
+        {
+          "amount": 28.35,
+          "label": "1 oz"
+        },
+        {
+          "amount": 22,
+          "label": "1 oz, raw (yield after cooking)"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Meat mixed dishes",
+      "fdcId": 2706500,
+      "key": "usda:2706500",
+      "name": "Meat loaf made with beef, with tomato-based sauce",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 53,
+        "carbsG": 6.77,
+        "cholesterolMg": 59,
+        "energyKcal": 159,
+        "fatG": 8.35,
+        "fiberG": 0.7,
+        "ironMg": 1.8,
+        "potassiumMg": 279,
+        "proteinG": 13.78,
+        "satFatG": 3.067,
+        "sodiumMg": 429,
+        "sugarsG": 2.23,
+        "vitaminCMg": 2,
+        "vitaminDMcg": 0.1
+      },
+      "portions": [
+        {
+          "amount": 109,
+          "label": "1 small or thin slice"
+        },
+        {
+          "amount": 137,
+          "label": "1 medium slice"
+        },
+        {
+          "amount": 183,
+          "label": "1 large slice"
+        },
+        {
+          "amount": 9,
+          "label": "1 cocktail meatball"
+        },
+        {
+          "amount": 18,
+          "label": "1 small meatball"
+        },
+        {
+          "amount": 36,
+          "label": "1 medium meatball"
+        },
+        {
+          "amount": 53,
+          "label": "1 large meatball"
+        },
+        {
+          "amount": 103,
+          "label": "1 small patty"
+        },
+        {
+          "amount": 128,
+          "label": "1 medium patty"
+        },
+        {
+          "amount": 170,
+          "label": "1 large patty"
+        },
+        {
+          "amount": 178,
+          "label": "1 cup"
+        },
+        {
+          "amount": 19,
+          "label": "1 cubic inch"
+        },
+        {
+          "amount": 22,
+          "label": "1 oz, raw (yield after cooking)"
+        },
+        {
+          "amount": 28.35,
+          "label": "1 oz, cooked"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Meat mixed dishes",
+      "fdcId": 2706583,
+      "key": "usda:2706583",
+      "name": "Meat loaf made with beef and pork, with tomato-based sauce",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 52,
+        "carbsG": 6.75,
+        "cholesterolMg": 60,
+        "energyKcal": 157,
+        "fatG": 8.18,
+        "fiberG": 0.7,
+        "ironMg": 1.66,
+        "potassiumMg": 275,
+        "proteinG": 13.63,
+        "satFatG": 3.016,
+        "sodiumMg": 426,
+        "sugarsG": 2.2,
+        "vitaminCMg": 2.1,
+        "vitaminDMcg": 0.4
+      },
+      "portions": [
+        {
+          "amount": 109,
+          "label": "1 small or thin slice"
+        },
+        {
+          "amount": 137,
+          "label": "1 medium slice"
+        },
+        {
+          "amount": 183,
+          "label": "1 large slice"
+        },
+        {
+          "amount": 9,
+          "label": "1 cocktail meatball"
+        },
+        {
+          "amount": 18,
+          "label": "1 small meatball"
+        },
+        {
+          "amount": 36,
+          "label": "1 medium meatball"
+        },
+        {
+          "amount": 53,
+          "label": "1 large meatball"
+        },
+        {
+          "amount": 103,
+          "label": "1 small patty"
+        },
+        {
+          "amount": 128,
+          "label": "1 medium patty"
+        },
+        {
+          "amount": 170,
+          "label": "1 large patty"
+        },
+        {
+          "amount": 178,
+          "label": "1 cup"
+        },
+        {
+          "amount": 19,
+          "label": "1 cubic inch"
+        },
+        {
+          "amount": 22,
+          "label": "1 oz, raw (yield after cooking)"
+        },
+        {
+          "amount": 28.35,
+          "label": "1 oz, cooked"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Cookies and brownies",
+      "fdcId": 2707909,
+      "key": "usda:2707909",
+      "name": "Cookie, chocolate chip",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 21,
+        "carbsG": 65.36,
+        "cholesterolMg": 0,
+        "energyKcal": 492,
+        "fatG": 24.72,
+        "fiberG": 2,
+        "ironMg": 5.58,
+        "potassiumMg": 171,
+        "proteinG": 5.1,
+        "satFatG": 8.091,
+        "sodiumMg": 311,
+        "sugarsG": 32.9,
+        "vitaminCMg": 0,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 5,
+          "label": "1 mini or bite size cookie"
+        },
+        {
+          "amount": 20,
+          "label": "1 small cookie"
+        },
+        {
+          "amount": 30,
+          "label": "1 medium cookie"
+        },
+        {
+          "amount": 45,
+          "label": "1 large cookie"
+        },
+        {
+          "amount": 25,
+          "label": "1 small bar"
+        },
+        {
+          "amount": 38,
+          "label": "1 medium bar"
+        },
+        {
+          "amount": 56,
+          "label": "1 large bar"
+        },
+        {
+          "amount": 10.5,
+          "label": "1 Nabisco Chips Ahoy!"
+        },
+        {
+          "amount": 16,
+          "label": "1 Keebler Rainbow Chips Deluxe"
+        },
+        {
+          "amount": 26,
+          "label": "1 Pepperidge Farm Chocolate Chunk Cookie"
+        },
+        {
+          "amount": 33,
+          "label": "1 McDonald's cookie"
+        },
+        {
+          "amount": 45,
+          "label": "1 Subway cookie"
+        },
+        {
+          "amount": 46,
+          "label": "1 single serving package"
+        },
+        {
+          "amount": 22,
+          "label": "1 100 calorie package"
+        },
+        {
+          "amount": 81,
+          "label": "1 cup, bite size"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Pizza",
+      "fdcId": 2708617,
+      "key": "usda:2708617",
+      "name": "Pizza, cheese, from restaurant or fast food, thick crust",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 179,
+        "carbsG": 33.17,
+        "cholesterolMg": 17,
+        "energyKcal": 271,
+        "fatG": 10.54,
+        "fiberG": 2.2,
+        "ironMg": 2.48,
+        "potassiumMg": 169,
+        "proteinG": 10.81,
+        "satFatG": 4.226,
+        "sodiumMg": 540,
+        "sugarsG": 3.34,
+        "vitaminCMg": 1.2,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 132,
+          "label": "1 piece, NFS"
+        },
+        {
+          "amount": 90,
+          "label": "1 piece, small pizza"
+        },
+        {
+          "amount": 93,
+          "label": "1 piece, medium pizza"
+        },
+        {
+          "amount": 132,
+          "label": "1 piece, large pizza"
+        },
+        {
+          "amount": 139,
+          "label": "1 piece, extra-large pizza"
+        },
+        {
+          "amount": 224,
+          "label": "1 personal size pizza (5-7\" diameter)"
+        },
+        {
+          "amount": 542,
+          "label": "1 small pizza (8-10\" diameter)"
+        },
+        {
+          "amount": 744,
+          "label": "1 medium pizza (11-12\" diameter)"
+        },
+        {
+          "amount": 1060,
+          "label": "1 large pizza (13-15\" diameter)"
+        },
+        {
+          "amount": 1387,
+          "label": "1 extra-large pizza (16-18\" diameter)"
+        },
+        {
+          "amount": 93,
+          "label": "1/2 bagel"
+        },
+        {
+          "amount": 54,
+          "label": "1/2 English muffin"
+        },
+        {
+          "amount": 147,
+          "label": "1 French bread"
+        },
+        {
+          "amount": 6.9,
+          "label": "1 surface inch"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Pizza",
+      "fdcId": 2708623,
+      "key": "usda:2708623",
+      "name": "Pizza, extra cheese, thick crust",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 203,
+        "carbsG": 31.83,
+        "cholesterolMg": 19,
+        "energyKcal": 272,
+        "fatG": 11,
+        "fiberG": 2.1,
+        "ironMg": 2.37,
+        "potassiumMg": 167,
+        "proteinG": 11.41,
+        "satFatG": 4.576,
+        "sodiumMg": 547,
+        "sugarsG": 3.27,
+        "vitaminCMg": 1.1,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 141,
+          "label": "1 piece, NFS"
+        },
+        {
+          "amount": 94,
+          "label": "1 piece, small pizza"
+        },
+        {
+          "amount": 99,
+          "label": "1 piece, medium pizza"
+        },
+        {
+          "amount": 141,
+          "label": "1 piece, large pizza"
+        },
+        {
+          "amount": 145,
+          "label": "1 piece, extra-large pizza"
+        },
+        {
+          "amount": 232,
+          "label": "1 personal size pizza (5-7\" diameter)"
+        },
+        {
+          "amount": 565,
+          "label": "1 small pizza (8-10\" diameter)"
+        },
+        {
+          "amount": 792,
+          "label": "1 medium pizza (11-12\" diameter)"
+        },
+        {
+          "amount": 1112,
+          "label": "1 large pizza (13-15\" diameter)"
+        },
+        {
+          "amount": 1448,
+          "label": "1 extra-large pizza (16-18\" diameter)"
+        },
+        {
+          "amount": 98,
+          "label": "1/2 bagel"
+        },
+        {
+          "amount": 58,
+          "label": "1/2 English muffin"
+        },
+        {
+          "amount": 154,
+          "label": "1 French bread"
+        },
+        {
+          "amount": 7.2,
+          "label": "1 surface inch"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Pizza",
+      "fdcId": 2708628,
+      "key": "usda:2708628",
+      "name": "Pizza, cheese, with vegetables, from restaurant or fast food, thick crust",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 161,
+        "carbsG": 30.43,
+        "cholesterolMg": 15,
+        "energyKcal": 245,
+        "fatG": 9.39,
+        "fiberG": 2.1,
+        "ironMg": 2.24,
+        "potassiumMg": 169,
+        "proteinG": 9.74,
+        "satFatG": 3.761,
+        "sodiumMg": 480,
+        "sugarsG": 3.41,
+        "vitaminCMg": 4.8,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 149,
+          "label": "1 piece, NFS"
+        },
+        {
+          "amount": 94,
+          "label": "1 piece, small pizza"
+        },
+        {
+          "amount": 104,
+          "label": "1 piece, medium pizza"
+        },
+        {
+          "amount": 149,
+          "label": "1 piece, large pizza"
+        },
+        {
+          "amount": 155,
+          "label": "1 piece, extra-large pizza"
+        },
+        {
+          "amount": 240,
+          "label": "1 personal size pizza (5-7\" diameter)"
+        },
+        {
+          "amount": 566,
+          "label": "1 small pizza (8-10\" diameter)"
+        },
+        {
+          "amount": 828,
+          "label": "1 medium pizza (11-12\" diameter)"
+        },
+        {
+          "amount": 1192,
+          "label": "1 large pizza (13-15\" diameter)"
+        },
+        {
+          "amount": 1548,
+          "label": "1 extra-large pizza (16-18\" diameter)"
+        },
+        {
+          "amount": 105,
+          "label": "1/2 bagel"
+        },
+        {
+          "amount": 57,
+          "label": "1/2 English muffin"
+        },
+        {
+          "amount": 165,
+          "label": "1 French bread"
+        },
+        {
+          "amount": 7.7,
+          "label": "1 surface inch"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Pizza",
+      "fdcId": 2708631,
+      "key": "usda:2708631",
+      "name": "Pizza with cheese and extra vegetables, thick crust",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 158,
+        "carbsG": 29.44,
+        "cholesterolMg": 15,
+        "energyKcal": 240,
+        "fatG": 9.46,
+        "fiberG": 2.1,
+        "ironMg": 2.39,
+        "potassiumMg": 174,
+        "proteinG": 9.51,
+        "satFatG": 3.71,
+        "sodiumMg": 490,
+        "sugarsG": 3.23,
+        "vitaminCMg": 3.5,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 155,
+          "label": "1 piece, NFS"
+        },
+        {
+          "amount": 105,
+          "label": "1 piece, small pizza"
+        },
+        {
+          "amount": 110,
+          "label": "1 piece, medium pizza"
+        },
+        {
+          "amount": 155,
+          "label": "1 piece, large pizza"
+        },
+        {
+          "amount": 161,
+          "label": "1 piece, extra-large pizza"
+        },
+        {
+          "amount": 252,
+          "label": "1 personal size pizza (5-7\" diameter)"
+        },
+        {
+          "amount": 628,
+          "label": "1 small pizza (8-10\" diameter)"
+        },
+        {
+          "amount": 880,
+          "label": "1 medium pizza (11-12\" diameter)"
+        },
+        {
+          "amount": 1236,
+          "label": "1 large pizza (13-15\" diameter)"
+        },
+        {
+          "amount": 1608,
+          "label": "1 extra-large pizza (16-18\" diameter)"
+        },
+        {
+          "amount": 108,
+          "label": "1/2 bagel"
+        },
+        {
+          "amount": 63,
+          "label": "1/2 English muffin"
+        },
+        {
+          "amount": 171,
+          "label": "1 French bread"
+        },
+        {
+          "amount": 8,
+          "label": "1 surface inch"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Pizza",
+      "fdcId": 2708634,
+      "key": "usda:2708634",
+      "name": "Pizza, cheese, with fruit, thick crust",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 159,
+        "carbsG": 30.89,
+        "cholesterolMg": 15,
+        "energyKcal": 246,
+        "fatG": 9.3,
+        "fiberG": 2,
+        "ironMg": 2.19,
+        "potassiumMg": 164,
+        "proteinG": 9.57,
+        "satFatG": 3.722,
+        "sodiumMg": 475,
+        "sugarsG": 4.31,
+        "vitaminCMg": 6.7,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 150,
+          "label": "1 piece, NFS"
+        },
+        {
+          "amount": 102,
+          "label": "1 piece, small pizza"
+        },
+        {
+          "amount": 106,
+          "label": "1 piece, medium pizza"
+        },
+        {
+          "amount": 150,
+          "label": "1 piece, large pizza"
+        },
+        {
+          "amount": 161,
+          "label": "1 piece, extra-large pizza"
+        },
+        {
+          "amount": 253,
+          "label": "1 personal size pizza (5-7\" diameter)"
+        },
+        {
+          "amount": 614,
+          "label": "1 small pizza (8-10\" diameter)"
+        },
+        {
+          "amount": 852,
+          "label": "1 medium pizza (11-12\" diameter)"
+        },
+        {
+          "amount": 1204,
+          "label": "1 large pizza (13-15\" diameter)"
+        },
+        {
+          "amount": 1608,
+          "label": "1 extra-large pizza (16-18\" diameter)"
+        },
+        {
+          "amount": 106,
+          "label": "1/2 bagel"
+        },
+        {
+          "amount": 61,
+          "label": "1/2 English muffin"
+        },
+        {
+          "amount": 167,
+          "label": "1 French bread"
+        },
+        {
+          "amount": 8,
+          "label": "1 surface inch"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Pizza",
+      "fdcId": 2708641,
+      "key": "usda:2708641",
+      "name": "Pizza with pepperoni, from restaurant or fast food, thick crust",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 148,
+        "carbsG": 31.84,
+        "cholesterolMg": 24,
+        "energyKcal": 287,
+        "fatG": 12.58,
+        "fiberG": 2.2,
+        "ironMg": 2.55,
+        "potassiumMg": 189,
+        "proteinG": 11.49,
+        "satFatG": 4.839,
+        "sodiumMg": 620,
+        "sugarsG": 2.93,
+        "vitaminCMg": 0.7,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 139,
+          "label": "1 piece, NFS"
+        },
+        {
+          "amount": 96,
+          "label": "1 piece, small pizza"
+        },
+        {
+          "amount": 112,
+          "label": "1 piece, medium pizza"
+        },
+        {
+          "amount": 139,
+          "label": "1 piece, large pizza"
+        },
+        {
+          "amount": 147,
+          "label": "1 piece, extra-large pizza"
+        },
+        {
+          "amount": 217,
+          "label": "1 personal size pizza (5-7\" diameter)"
+        },
+        {
+          "amount": 573,
+          "label": "1 small pizza (8-10\" diameter)"
+        },
+        {
+          "amount": 893,
+          "label": "1 medium pizza (11-12\" diameter)"
+        },
+        {
+          "amount": 1117,
+          "label": "1 large pizza (13-15\" diameter)"
+        },
+        {
+          "amount": 1468,
+          "label": "1 extra-large pizza (16-18\" diameter)"
+        },
+        {
+          "amount": 101,
+          "label": "1/2 bagel"
+        },
+        {
+          "amount": 54,
+          "label": "1/2 English muffin"
+        },
+        {
+          "amount": 174,
+          "label": "1 French bread"
+        },
+        {
+          "amount": 7.3,
+          "label": "1 surface inch"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Pizza",
+      "fdcId": 2708652,
+      "key": "usda:2708652",
+      "name": "Pizza with meat other than pepperoni, from restaurant or fast food, thick crust",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 143,
+        "carbsG": 30.36,
+        "cholesterolMg": 23,
+        "energyKcal": 282,
+        "fatG": 12.94,
+        "fiberG": 2.3,
+        "ironMg": 2.45,
+        "potassiumMg": 190,
+        "proteinG": 11.06,
+        "satFatG": 4.805,
+        "sodiumMg": 570,
+        "sugarsG": 2.82,
+        "vitaminCMg": 1,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 151,
+          "label": "1 piece, NFS"
+        },
+        {
+          "amount": 105,
+          "label": "1 piece, small pizza"
+        },
+        {
+          "amount": 121,
+          "label": "1 piece, medium pizza"
+        },
+        {
+          "amount": 151,
+          "label": "1 piece, large pizza"
+        },
+        {
+          "amount": 161,
+          "label": "1 piece, extra-large pizza"
+        },
+        {
+          "amount": 271,
+          "label": "1 personal size pizza (5-7\" diameter)"
+        },
+        {
+          "amount": 628,
+          "label": "1 small pizza (8-10\" diameter)"
+        },
+        {
+          "amount": 965,
+          "label": "1 medium pizza (11-12\" diameter)"
+        },
+        {
+          "amount": 1224,
+          "label": "1 large pizza (13-15\" diameter)"
+        },
+        {
+          "amount": 1608,
+          "label": "1 extra-large pizza (16-18\" diameter)"
+        },
+        {
+          "amount": 101,
+          "label": "1/2 bagel"
+        },
+        {
+          "amount": 54,
+          "label": "1/2 English muffin"
+        },
+        {
+          "amount": 174,
+          "label": "1 French bread"
+        },
+        {
+          "amount": 8,
+          "label": "1 surface inch"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Pizza",
+      "fdcId": 2708659,
+      "key": "usda:2708659",
+      "name": "Pizza with extra meat, thick crust",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 146,
+        "carbsG": 26.64,
+        "cholesterolMg": 31,
+        "energyKcal": 278,
+        "fatG": 13.02,
+        "fiberG": 1.8,
+        "ironMg": 2.28,
+        "potassiumMg": 199,
+        "proteinG": 13.33,
+        "satFatG": 5.065,
+        "sodiumMg": 571,
+        "sugarsG": 2.74,
+        "vitaminCMg": 1,
+        "vitaminDMcg": 0.1
+      },
+      "portions": [
+        {
+          "amount": 166,
+          "label": "1 piece, NFS"
+        },
+        {
+          "amount": 112,
+          "label": "1 piece, small pizza"
+        },
+        {
+          "amount": 131,
+          "label": "1 piece, medium pizza"
+        },
+        {
+          "amount": 166,
+          "label": "1 piece, large pizza"
+        },
+        {
+          "amount": 177,
+          "label": "1 piece, extra-large pizza"
+        },
+        {
+          "amount": 283,
+          "label": "1 personal size pizza (5-7\" diameter)"
+        },
+        {
+          "amount": 675,
+          "label": "1 small pizza (8-10\" diameter)"
+        },
+        {
+          "amount": 1051,
+          "label": "1 medium pizza (11-12\" diameter)"
+        },
+        {
+          "amount": 1328,
+          "label": "1 large pizza (13-15\" diameter)"
+        },
+        {
+          "amount": 1729,
+          "label": "1 extra-large pizza (16-18\" diameter)"
+        },
+        {
+          "amount": 117,
+          "label": "1/2 bagel"
+        },
+        {
+          "amount": 68,
+          "label": "1/2 English muffin"
+        },
+        {
+          "amount": 184,
+          "label": "1 French bread"
+        },
+        {
+          "amount": 8.6,
+          "label": "1 surface inch"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Pizza",
+      "fdcId": 2708665,
+      "key": "usda:2708665",
+      "name": "Pizza with meat and vegetables, from restaurant or fast food, thick crust",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 161,
+        "carbsG": 30.11,
+        "cholesterolMg": 20,
+        "energyKcal": 259,
+        "fatG": 10.53,
+        "fiberG": 2,
+        "ironMg": 2.35,
+        "potassiumMg": 179,
+        "proteinG": 10.94,
+        "satFatG": 4.175,
+        "sodiumMg": 505,
+        "sugarsG": 3.23,
+        "vitaminCMg": 2.9,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 149,
+          "label": "1 piece, NFS"
+        },
+        {
+          "amount": 101,
+          "label": "1 piece, small pizza"
+        },
+        {
+          "amount": 118,
+          "label": "1 piece, medium pizza"
+        },
+        {
+          "amount": 149,
+          "label": "1 piece, large pizza"
+        },
+        {
+          "amount": 155,
+          "label": "1 piece, extra-large pizza"
+        },
+        {
+          "amount": 247,
+          "label": "1 personal size pizza (5-7\" diameter)"
+        },
+        {
+          "amount": 604,
+          "label": "1 small pizza (8-10\" diameter)"
+        },
+        {
+          "amount": 942,
+          "label": "1 medium pizza (11-12\" diameter)"
+        },
+        {
+          "amount": 1189,
+          "label": "1 large pizza (13-15\" diameter)"
+        },
+        {
+          "amount": 1548,
+          "label": "1 extra-large pizza (16-18\" diameter)"
+        },
+        {
+          "amount": 104,
+          "label": "1/2 bagel"
+        },
+        {
+          "amount": 61,
+          "label": "1/2 English muffin"
+        },
+        {
+          "amount": 165,
+          "label": "1 French bread"
+        },
+        {
+          "amount": 7.7,
+          "label": "1 surface inch"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": [],
+      "basis": "g",
+      "category": "Pizza",
+      "fdcId": 2708667,
+      "key": "usda:2708667",
+      "name": "Pizza with extra meat and extra vegetables, thick crust",
+      "nutrients": {
+        "alcoholG": 0,
+        "calciumMg": 143,
+        "carbsG": 26.42,
+        "cholesterolMg": 22,
+        "energyKcal": 239,
+        "fatG": 9.97,
+        "fiberG": 1.9,
+        "ironMg": 2.29,
+        "potassiumMg": 190,
+        "proteinG": 10.97,
+        "satFatG": 3.85,
+        "sodiumMg": 478,
+        "sugarsG": 2.94,
+        "vitaminCMg": 4.3,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 173,
+          "label": "1 piece, NFS"
+        },
+        {
+          "amount": 118,
+          "label": "1 piece, small pizza"
+        },
+        {
+          "amount": 139,
+          "label": "1 piece, medium pizza"
+        },
+        {
+          "amount": 173,
+          "label": "1 piece, large pizza"
+        },
+        {
+          "amount": 181,
+          "label": "1 piece, extra-large pizza"
+        },
+        {
+          "amount": 278,
+          "label": "1 personal size pizza (5-7\" diameter)"
+        },
+        {
+          "amount": 706,
+          "label": "1 small pizza (8-10\" diameter)"
+        },
+        {
+          "amount": 1115,
+          "label": "1 medium pizza (11-12\" diameter)"
+        },
+        {
+          "amount": 1384,
+          "label": "1 large pizza (13-15\" diameter)"
+        },
+        {
+          "amount": 1810,
+          "label": "1 extra-large pizza (16-18\" diameter)"
+        },
+        {
+          "amount": 121,
+          "label": "1/2 bagel"
+        },
+        {
+          "amount": 71,
+          "label": "1/2 English muffin"
+        },
+        {
+          "amount": 192,
+          "label": "1 French bread"
+        },
+        {
+          "amount": 9,
+          "label": "1 surface inch"
+        }
+      ],
+      "source": "fndds"
+    },
+    {
+      "aliases": ["blackberries", "fresh blackberries"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 2727581,
+      "key": "usda:2727581",
+      "name": "Blackberries, raw",
+      "nutrients": {
+        "calciumMg": 15.45,
+        "energyKcal": 6.105,
+        "fiberG": 5.3,
+        "ironMg": 0.208,
+        "potassiumMg": 167.4,
+        "proteinG": 1.526,
+        "sodiumMg": 1.548,
+        "sugarsG": 6.521,
+        "vitaminCMg": 15.4
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["edamame", "shelled edamame"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 2758981,
+      "key": "usda:2758981",
+      "name": "Edamame, frozen, prepared",
+      "nutrients": {
+        "calciumMg": 72.91,
+        "energyKcal": 47.608,
+        "fiberG": 6.233,
+        "ironMg": 2.33,
+        "potassiumMg": 519.5,
+        "proteinG": 11.902,
+        "satFatG": 1.151,
+        "sodiumMg": 15.17,
+        "sugarsG": 2.098,
+        "transFatG": 0.005,
+        "vitaminCMg": 11.36
+      },
+      "portions": [],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["hummus", "plain hummus"],
+      "basis": "g",
+      "category": "Legumes and Legume Products",
+      "fdcId": 321358,
+      "key": "usda:321358",
+      "name": "Hummus, commercial",
+      "nutrients": {
+        "calciumMg": 41,
+        "carbsG": 14.9,
+        "energyKcal": 229,
+        "fatG": 17.1,
+        "fiberG": 5.4,
+        "ironMg": 2.41,
+        "potassiumMg": 289,
+        "proteinG": 7.35,
+        "satFatG": 2.22,
+        "sodiumMg": 438,
+        "sugarsG": 0.34,
+        "transFatG": 0.018,
+        "vitaminCMg": 0
+      },
+      "portions": [
+        {
+          "amount": 33.9,
+          "label": "2 tablespoon"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["peanut butter", "smooth peanut butter", "creamy peanut butter"],
+      "basis": "g",
+      "category": "Legumes and Legume Products",
+      "fdcId": 324860,
+      "key": "usda:324860",
+      "name": "Peanut butter, smooth style, with salt",
+      "nutrients": {
+        "calciumMg": 49,
+        "carbsG": 22.3,
+        "energyKcal": 597,
+        "fatG": 51.1,
+        "fiberG": 4.8,
+        "ironMg": 1.73,
+        "potassiumMg": 564,
+        "proteinG": 22.5,
+        "satFatG": 10.1,
+        "sodiumMg": 429,
+        "sugarsG": 10.5,
+        "transFatG": 0.06
+      },
+      "portions": [
+        {
+          "amount": 32,
+          "label": "2 tablespoon"
+        },
+        {
+          "amount": 258,
+          "label": "1 cup"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["parmesan cheese", "grated parmesan", "parmesan"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 325036,
+      "key": "usda:325036",
+      "name": "Cheese, parmesan, grated",
+      "nutrients": {
+        "calciumMg": 884,
+        "carbsG": 12.4,
+        "cholesterolMg": 87,
+        "energyKcal": 421,
+        "fatG": 28,
+        "ironMg": 0.45,
+        "potassiumMg": 184,
+        "proteinG": 29.6,
+        "satFatG": 15.5,
+        "sodiumMg": 1750,
+        "sugarsG": 0.07,
+        "transFatG": 0.896
+      },
+      "portions": [
+        {
+          "amount": 7.6,
+          "label": "1 tablespoon"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["peach", "yellow peach", "fresh peach"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 325430,
+      "key": "usda:325430",
+      "name": "Peaches, yellow, raw",
+      "nutrients": {
+        "calciumMg": 4,
+        "carbsG": 10.1,
+        "energyKcal": 42,
+        "fatG": 0.27,
+        "fiberG": 1.5,
+        "ironMg": 0.34,
+        "potassiumMg": 122,
+        "proteinG": 0.91,
+        "sodiumMg": 13,
+        "sugarsG": 8.39,
+        "vitaminCMg": 4.1
+      },
+      "portions": [
+        {
+          "amount": 154,
+          "label": "1 cup, slices with skin"
+        },
+        {
+          "amount": 147,
+          "label": "1 fruit, small (2-1/2\" dia)"
+        },
+        {
+          "amount": 161,
+          "label": "1 fruit, medium (2-2/3\" dia)"
+        },
+        {
+          "amount": 173,
+          "label": "1 fruit, large (2-3/4\" dia)"
+        },
+        {
+          "amount": 225,
+          "label": "1 fruit, extra large (3\" dia)"
+        },
+        {
+          "amount": 147,
+          "label": "1 serving, NLEA"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["white bread", "sliced white bread", "sandwich bread"],
+      "basis": "g",
+      "category": "Baked Products",
+      "fdcId": 325871,
+      "key": "usda:325871",
+      "name": "Bread, white, commercially prepared",
+      "nutrients": {
+        "calciumMg": 211,
+        "carbsG": 49.2,
+        "energyKcal": 270,
+        "fatG": 3.59,
+        "fiberG": 2.3,
+        "ironMg": 3.36,
+        "potassiumMg": 117,
+        "proteinG": 9.43,
+        "satFatG": 0.821,
+        "sodiumMg": 477,
+        "sugarsG": 5.34,
+        "transFatG": 0.035
+      },
+      "portions": [
+        {
+          "amount": 27.3,
+          "label": "1 slice"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["cheddar cheese", "cheddar", "sharp cheddar"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 328637,
+      "key": "usda:328637",
+      "name": "Cheese, cheddar",
+      "nutrients": {
+        "calciumMg": 707,
+        "carbsG": 2.44,
+        "cholesterolMg": 100,
+        "energyKcal": 408,
+        "fatG": 34,
+        "ironMg": 0.16,
+        "potassiumMg": 77,
+        "proteinG": 23.3,
+        "satFatG": 19.2,
+        "sodiumMg": 654,
+        "sugarsG": 0.33,
+        "transFatG": 1.14
+      },
+      "portions": [
+        {
+          "amount": 17,
+          "label": "1 slice"
+        },
+        {
+          "amount": 105,
+          "label": "shredded"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["cottage cheese", "lowfat cottage cheese", "2% cottage cheese"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 328841,
+      "key": "usda:328841",
+      "name": "Cheese, cottage, lowfat, 2% milkfat",
+      "nutrients": {
+        "calciumMg": 103,
+        "carbsG": 4.31,
+        "cholesterolMg": 12,
+        "energyKcal": 84,
+        "fatG": 2.3,
+        "ironMg": 0.13,
+        "potassiumMg": 120,
+        "proteinG": 11,
+        "satFatG": 1.26,
+        "sodiumMg": 321,
+        "sugarsG": 4.1,
+        "transFatG": 0.069
+      },
+      "portions": [
+        {
+          "amount": 220,
+          "label": "1 cup"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["mozzarella", "part skim mozzarella", "mozzarella cheese"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 329370,
+      "key": "usda:329370",
+      "name": "Cheese, mozzarella, low moisture, part-skim",
+      "nutrients": {
+        "calciumMg": 693,
+        "carbsG": 4.44,
+        "cholesterolMg": 65,
+        "energyKcal": 298,
+        "fatG": 20.4,
+        "ironMg": 0.2,
+        "potassiumMg": 116,
+        "proteinG": 23.7,
+        "satFatG": 11.7,
+        "sodiumMg": 699,
+        "sugarsG": 1.81,
+        "transFatG": 0.705
+      },
+      "portions": [
+        {
+          "amount": 86.2,
+          "label": "1 cup"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": [
+        "greek yogurt",
+        "nonfat greek yogurt",
+        "0% greek yogurt",
+        "plain greek yogurt",
+        "fat free greek yogurt"
+      ],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 330137,
+      "key": "usda:330137",
+      "name": "Yogurt, Greek, plain, nonfat",
+      "nutrients": {
+        "calciumMg": 111,
+        "carbsG": 3.64,
+        "cholesterolMg": 5,
+        "energyKcal": 61,
+        "fatG": 0.37,
+        "ironMg": 0.07,
+        "potassiumMg": 141,
+        "proteinG": 10.3,
+        "satFatG": 0.108,
+        "sodiumMg": 36,
+        "sugarsG": 3.27,
+        "transFatG": 0.005,
+        "vitaminDMcg": 0
+      },
+      "portions": [
+        {
+          "amount": 156,
+          "label": "1 container"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["canned tuna", "tuna in water", "chunk light tuna", "tuna fish"],
+      "basis": "g",
+      "category": "Finfish and Shellfish Products",
+      "fdcId": 334194,
+      "key": "usda:334194",
+      "name": "Fish, tuna, light, canned in water, drained solids",
+      "nutrients": {
+        "calciumMg": 18,
+        "carbsG": 0.08,
+        "cholesterolMg": 36,
+        "energyKcal": 90,
+        "fatG": 0.94,
+        "ironMg": 1.67,
+        "potassiumMg": 176,
+        "proteinG": 19,
+        "satFatG": 0.224,
+        "sodiumMg": 219,
+        "sugarsG": 0,
+        "transFatG": 0.002,
+        "vitaminDMcg": 1.2
+      },
+      "portions": [
+        {
+          "amount": 107,
+          "label": "1 can, drained solids"
+        },
+        {
+          "amount": 142,
+          "label": "1 can, total can contents"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["whole wheat bread", "wheat bread", "whole grain bread"],
+      "basis": "g",
+      "category": "Baked Products",
+      "fdcId": 335240,
+      "key": "usda:335240",
+      "name": "Bread, whole-wheat, commercially prepared",
+      "nutrients": {
+        "calciumMg": 163,
+        "carbsG": 43.1,
+        "energyKcal": 254,
+        "fatG": 3.55,
+        "fiberG": 6,
+        "ironMg": 2.56,
+        "potassiumMg": 250,
+        "proteinG": 12.3,
+        "satFatG": 0.732,
+        "sodiumMg": 450,
+        "sugarsG": 4.41,
+        "transFatG": 0.022
+      },
+      "portions": [
+        {
+          "amount": 32.1,
+          "label": "1 slice"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["romaine lettuce", "lettuce", "cos lettuce"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 746769,
+      "key": "usda:746769",
+      "name": "Lettuce, cos or romaine, raw",
+      "nutrients": {
+        "calciumMg": 35,
+        "carbsG": 3.24,
+        "energyKcal": 17,
+        "fatG": 0.26,
+        "fiberG": 1.8,
+        "ironMg": 0.95,
+        "potassiumMg": 253,
+        "proteinG": 1.24,
+        "sugarsG": 1.19,
+        "vitaminCMg": 4.6
+      },
+      "portions": [
+        {
+          "amount": 581,
+          "label": "1 bunch"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["orange", "navel orange", "fresh orange"],
+      "basis": "g",
+      "category": "Fruits and Fruit Juices",
+      "fdcId": 746771,
+      "key": "usda:746771",
+      "name": "Oranges, raw, navels",
+      "nutrients": {
+        "calciumMg": 43,
+        "carbsG": 11.8,
+        "energyKcal": 47,
+        "fatG": 0.15,
+        "fiberG": 2,
+        "ironMg": 0.33,
+        "potassiumMg": 166,
+        "proteinG": 0.91,
+        "sodiumMg": 9,
+        "sugarsG": 8.57,
+        "vitaminCMg": 59.1
+      },
+      "portions": [
+        {
+          "amount": 165,
+          "label": "1 cup, sections no membranes"
+        },
+        {
+          "amount": 140,
+          "label": "1 each, 2-7/8\" dia"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["skim milk", "nonfat milk", "fat free milk", "skimmed milk"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 746776,
+      "key": "usda:746776",
+      "name": "Milk, nonfat, fluid, with added vitamin A and vitamin D (fat free or skim)",
+      "nutrients": {
+        "calciumMg": 132,
+        "carbsG": 4.92,
+        "cholesterolMg": 3,
+        "energyKcal": 34,
+        "fatG": 0.08,
+        "ironMg": 0,
+        "potassiumMg": 167,
+        "proteinG": 3.43,
+        "satFatG": 0.049,
+        "sodiumMg": 41,
+        "sugarsG": 5.05,
+        "transFatG": 0,
+        "vitaminDMcg": 1.1
+      },
+      "portions": [
+        {
+          "amount": 246,
+          "label": "1 cup"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["2% milk", "reduced fat milk", "two percent milk"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 746778,
+      "key": "usda:746778",
+      "name": "Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D",
+      "nutrients": {
+        "calciumMg": 126,
+        "carbsG": 4.9,
+        "cholesterolMg": 8,
+        "energyKcal": 50,
+        "fatG": 1.9,
+        "ironMg": 0,
+        "potassiumMg": 159,
+        "proteinG": 3.36,
+        "satFatG": 1.11,
+        "sodiumMg": 39,
+        "sugarsG": 4.89,
+        "transFatG": 0.07,
+        "vitaminDMcg": 1.13
+      },
+      "portions": [
+        {
+          "amount": 245,
+          "label": "1 cup"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["whole milk", "milk", "cow milk", "vitamin d milk", "full fat milk"],
+      "basis": "g",
+      "category": "Dairy and Egg Products",
+      "fdcId": 746782,
+      "key": "usda:746782",
+      "name": "Milk, whole, 3.25% milkfat, with added vitamin D",
+      "nutrients": {
+        "calciumMg": 123,
+        "carbsG": 4.63,
+        "cholesterolMg": 12,
+        "energyKcal": 60,
+        "fatG": 3.2,
+        "ironMg": 0,
+        "potassiumMg": 150,
+        "proteinG": 3.27,
+        "satFatG": 1.86,
+        "sodiumMg": 38,
+        "sugarsG": 4.81,
+        "transFatG": 0.112,
+        "vitaminDMcg": 0.96
+      },
+      "portions": [
+        {
+          "amount": 249,
+          "label": "1 cup"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["sugar", "white sugar", "granulated sugar"],
+      "basis": "g",
+      "category": "Sweets",
+      "fdcId": 746784,
+      "key": "usda:746784",
+      "name": "Sugars, granulated",
+      "nutrients": {
+        "calciumMg": 1,
+        "carbsG": 99.6,
+        "energyKcal": 385,
+        "fatG": 0.32,
+        "ironMg": 0.05,
+        "potassiumMg": 2,
+        "proteinG": 0,
+        "sodiumMg": 1,
+        "sugarsG": 99.8
+      },
+      "portions": [
+        {
+          "amount": 4,
+          "label": "1 teaspoon"
+        },
+        {
+          "amount": 188,
+          "label": "1 cup"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": [
+        "ground turkey",
+        "cooked ground turkey",
+        "93/7 ground turkey",
+        "lean ground turkey"
+      ],
+      "basis": "g",
+      "category": "Poultry Products",
+      "fdcId": 746785,
+      "key": "usda:746785",
+      "name": "Turkey, ground, 93% lean, 7% fat, pan-broiled crumbles",
+      "nutrients": {
+        "calciumMg": 31,
+        "carbsG": 0,
+        "cholesterolMg": 104,
+        "energyKcal": 220,
+        "fatG": 11.6,
+        "ironMg": 1.56,
+        "potassiumMg": 304,
+        "proteinG": 27.1,
+        "satFatG": 2.97,
+        "sodiumMg": 90,
+        "transFatG": 0.144
+      },
+      "portions": [
+        {
+          "amount": 155,
+          "label": "1 paired cooked w, crumbles"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["broccoli", "raw broccoli", "broccoli florets"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 747447,
+      "key": "usda:747447",
+      "name": "Broccoli, raw",
+      "nutrients": {
+        "calciumMg": 46,
+        "carbsG": 6.27,
+        "energyKcal": 31,
+        "fatG": 0.34,
+        "fiberG": 2.4,
+        "ironMg": 0.69,
+        "potassiumMg": 303,
+        "proteinG": 2.57,
+        "satFatG": 0.039,
+        "sodiumMg": 36,
+        "sugarsG": 1.4,
+        "vitaminCMg": 91.3
+      },
+      "portions": [
+        {
+          "amount": 76,
+          "label": "1 cup, chopped"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Fats and Oils",
+      "fdcId": 748278,
+      "key": "usda:748278",
+      "name": "Oil, canola",
+      "nutrients": {
+        "energyKcal": 773.105,
+        "fatG": 85.901,
+        "satFatG": 6.008
+      },
+      "portions": [
+        {
+          "amount": 100,
+          "label": "100 milliliter"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Fats and Oils",
+      "fdcId": 748323,
+      "key": "usda:748323",
+      "name": "Oil, corn",
+      "nutrients": {
+        "energyKcal": 772.398,
+        "fatG": 85.822,
+        "satFatG": 12.234
+      },
+      "portions": [
+        {
+          "amount": 100,
+          "label": "100 milliliter"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": [],
+      "basis": "ml",
+      "category": "Fats and Oils",
+      "fdcId": 748366,
+      "key": "usda:748366",
+      "name": "Oil, soybean",
+      "nutrients": {
+        "energyKcal": 777.328,
+        "fatG": 86.37,
+        "satFatG": 13.604
+      },
+      "portions": [
+        {
+          "amount": 100,
+          "label": "100 milliliter"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["olive oil", "extra virgin olive oil", "evoo"],
+      "basis": "ml",
+      "category": "Fats and Oils",
+      "fdcId": 748608,
+      "key": "usda:748608",
+      "name": "Oil, olive, extra virgin",
+      "nutrients": {
+        "energyKcal": 764.873,
+        "fatG": 84.986,
+        "satFatG": 13.968
+      },
+      "portions": [
+        {
+          "amount": 100,
+          "label": "100 milliliter"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["bacon", "cooked bacon", "pork bacon", "crispy bacon"],
+      "basis": "g",
+      "category": "Pork Products",
+      "fdcId": 749420,
+      "key": "usda:749420",
+      "name": "Pork, cured, bacon, cooked, restaurant",
+      "nutrients": {
+        "calciumMg": 13,
+        "carbsG": 2.1,
+        "energyKcal": 500,
+        "fatG": 36.5,
+        "ironMg": 1.28,
+        "potassiumMg": 557,
+        "proteinG": 40.9,
+        "satFatG": 12.6,
+        "sodiumMg": 1830,
+        "sugarsG": 3.14,
+        "transFatG": 0.15
+      },
+      "portions": [
+        {
+          "amount": 6.3,
+          "label": "1 slice"
+        }
+      ],
+      "source": "foundation"
+    },
+    {
+      "aliases": ["onion", "yellow onion", "chopped onion"],
+      "basis": "g",
+      "category": "Vegetables and Vegetable Products",
+      "fdcId": 790646,
+      "key": "usda:790646",
+      "name": "Onions, yellow, raw",
+      "nutrients": {
+        "calciumMg": 15,
+        "carbsG": 8.61,
+        "energyKcal": 38,
+        "fatG": 0.05,
+        "fiberG": 1.9,
+        "ironMg": 0.28,
+        "potassiumMg": 182,
+        "proteinG": 0.83,
+        "sodiumMg": 1,
+        "sugarsG": 5.82,
+        "vitaminCMg": 8.2
+      },
+      "portions": [
+        {
+          "amount": 143,
+          "label": "1 Onion, Edible"
+        }
+      ],
+      "source": "foundation"
+    }
+  ],
+  "format": 1,
+  "release": "2026-10-29"
+}
