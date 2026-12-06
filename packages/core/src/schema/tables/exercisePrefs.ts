@@ -1,0 +1,51 @@
+/**
+ * `exercisePrefs`: per-exercise preferences (ARCHITECTURE §4.9 Training). Logical key `exerciseId`: one live
+ * record per exercise (§4.10).
+ */
+import { z } from 'zod';
+import { ExerciseId, MASS_UNITS, Note, Uuid, measure } from '../common.ts';
+import { defineTable } from '../define.ts';
+import { withEnvelope } from '../envelope.ts';
+import { SlotRestSec } from './workouts.ts';
+
+export const PAUSED_REASONS = ['pain', 'manual'] as const;
+export const PausedReason = z.enum(PAUSED_REASONS);
+export type PausedReason = z.infer<typeof PausedReason>;
+
+export const exercisePrefShape = {
+  exerciseId: ExerciseId,
+  /** Rest override in seconds, or null for the rest-class default. */
+  restSec: SlotRestSec,
+  /** Load step override, or null. */
+  increment: measure(MASS_UNITS, { gt: 0 }).nullable(),
+  progressionPaused: z.boolean(),
+  /** Why progression is paused, or null. */
+  pausedReason: PausedReason.nullable(),
+  /** The bar (`settings.equipment.bars[].id`) used for this exercise, or null. */
+  barId: Uuid.nullable(),
+  notes: Note,
+};
+
+export const ExercisePrefFields = z.looseObject(exercisePrefShape);
+export type ExercisePrefFields = z.infer<typeof ExercisePrefFields>;
+
+export const ExercisePref = withEnvelope(exercisePrefShape);
+export type ExercisePref = z.infer<typeof ExercisePref>;
+
+export const exercisePrefs = defineTable({
+  name: 'exercisePrefs',
+  version: 1,
+  fields: ExercisePrefFields,
+  record: ExercisePref,
+  fieldNames: Object.keys(exercisePrefShape),
+  writeGroups: {},
+  logicalKey: 'exerciseId',
+  defaults: {
+    restSec: null,
+    increment: null,
+    progressionPaused: false,
+    pausedReason: null,
+    barId: null,
+    notes: '',
+  },
+});
