@@ -240,8 +240,10 @@ function inferDefaults(
     movementPattern = 'horizontalPush';
   } else if (LOWER_BODY_MUSCLES.has(firstPrimary)) {
     movementPattern = mechanic === 'compound' ? 'squat' : 'isolationLower';
+  } else if (mechanic === 'compound') {
+    movementPattern = force === 'push' ? 'horizontalPush' : 'horizontalPull';
   } else {
-    movementPattern = mechanic === 'compound' ? 'horizontalPull' : 'isolationUpper';
+    movementPattern = 'isolationUpper';
   }
 
   // Tracking mode, loadType & bodyweightFraction

@@ -1016,4 +1016,79 @@ describe('[PG-8] Movement-pattern fixes (Deliverable 6)', () => {
       expect(ex?.restClass, `${s.id} restClass`).toBe(s.expectedRestClass);
     }
   });
+
+  it('[PG-8] classifies compound upper-body push fallback as horizontalPush while keeping pull and isolation unchanged (Deliverable 6b)', async () => {
+    const samples = [
+      {
+        id: 'JM_Press',
+        name: 'JM Press',
+        force: 'push',
+        level: 'intermediate',
+        mechanic: 'compound',
+        equipment: 'barbell',
+        primaryMuscles: ['triceps'],
+        secondaryMuscles: ['chest', 'shoulders'],
+        instructions: ['Lower the barbell toward your upper chest and extend.'],
+        category: 'powerlifting',
+      },
+      {
+        id: 'Close-Grip_Dumbbell_Press',
+        name: 'Close-Grip Dumbbell Press',
+        force: 'push',
+        level: 'beginner',
+        mechanic: 'compound',
+        equipment: 'dumbbell',
+        primaryMuscles: ['triceps'],
+        secondaryMuscles: ['chest'],
+        instructions: ['Press the dumbbells together from chest level.'],
+        category: 'strength',
+      },
+      {
+        id: 'Drag_Curl',
+        name: 'Drag Curl',
+        force: 'pull',
+        level: 'intermediate',
+        mechanic: 'compound',
+        equipment: 'barbell',
+        primaryMuscles: ['biceps'],
+        secondaryMuscles: ['forearms'],
+        instructions: ['Drag the barbell up your torso keeping elbows back.'],
+        category: 'strength',
+      },
+      {
+        id: 'Wrist_Rotations_Sample',
+        name: 'Standing Wrist Rotations',
+        force: 'pull',
+        level: null,
+        mechanic: null,
+        equipment: 'barbell',
+        primaryMuscles: ['forearms'],
+        secondaryMuscles: [],
+        instructions: ['Rotate the wrists smoothly.'],
+        category: 'strength',
+      },
+    ];
+
+    const built = await transformExercisesCatalog(
+      samples.map((s) => ({ ...s, level: s.level ?? 'beginner' })),
+      EMPTY_OVERRIDES,
+      EMPTY_ADDITIONS,
+    );
+    const byId = new Map(built.exercises.map((e) => [e.id, e]));
+
+    expect(byId.get('fx:JM_Press')).toMatchObject({
+      movementPattern: 'horizontalPush',
+      restClass: 'heavyCompound',
+      defaultIncrement: { kg: 2.5, lb: 5 },
+      needs: ['rack', 'bench'],
+    });
+    expect(byId.get('fx:Close-Grip_Dumbbell_Press')).toMatchObject({
+      movementPattern: 'horizontalPush',
+      restClass: 'compound',
+      defaultIncrement: { kg: 2.5, lb: 5 },
+      needs: ['bench'],
+    });
+    expect(byId.get('fx:Drag_Curl')?.movementPattern).toBe('horizontalPull');
+    expect(byId.get('fx:Wrist_Rotations_Sample')?.movementPattern).toBe('isolationUpper');
+  });
 });
