@@ -13,6 +13,12 @@ export const CM_PER_IN = 2.54;
 export const ML_PER_US_FL_OZ = 29.5735295625;
 /** Kilojoules in one thermochemical kilocalorie (exact). */
 export const KJ_PER_KCAL = 4.184;
+
+/** General Atwater factors in kcal per gram. */
+export const KCAL_PER_GRAM = { proteinG: 4, carbsG: 4, fatG: 9, alcoholG: 7 } as const;
+
+/** Fractional tolerance for macro and energy plausibility checks (ADR-0006 §3). */
+export const LABEL_ENERGY_TOLERANCE = 0.25;
 /** Metres in one international mile (exact: 1 mile = 5,280 ft, 1 ft = 0.3048 m). */
 export const M_PER_MI = 1609.344;
 
