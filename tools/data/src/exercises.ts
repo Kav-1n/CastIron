@@ -45,6 +45,12 @@ import {
   assertNoUnresolvedInstructionHits,
   parseNeedsCsv,
 } from './needs.ts';
+import {
+  computeFallbackReport,
+  computeMovementPatternBreakdown,
+  computeNeedsBreakdown,
+  computeSubstitutionPreview,
+} from './substitution-report.ts';
 
 export interface UpstreamExercise {
   readonly id: string;
@@ -740,9 +746,19 @@ export async function buildExercises(
     dropped: {},
     breakdown: {
       byAnchor,
-      byTrackingMode,
       byLoadType,
+      byMovementPattern: computeMovementPatternBreakdown(payload.exercises),
+      byNeeds: computeNeedsBreakdown(payload.exercises),
+      byTrackingMode,
     },
+    needsAudit: {
+      changed: built.needsAudit.changed,
+      confirmed: built.needsAudit.confirmed,
+      ruleHits: built.needsAudit.ruleHits,
+      unresolvedInstructionHits: built.needsAudit.unresolvedInstructionHits,
+    },
+    substitutionPreview: computeSubstitutionPreview(payload.exercises),
+    fallback: computeFallbackReport(payload.exercises),
     output: {
       filename: written.filename,
       sha256: written.sha256,

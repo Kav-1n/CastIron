@@ -17,6 +17,28 @@
       "plateLoaded": 73,
       "stack": 109
     },
+    "byMovementPattern": {
+      "carry": 7,
+      "conditioning": 77,
+      "core": 83,
+      "hinge": 83,
+      "horizontalPull": 44,
+      "horizontalPush": 82,
+      "isolationLower": 35,
+      "isolationUpper": 190,
+      "lunge": 17,
+      "mobility": 126,
+      "squat": 70,
+      "verticalPull": 28,
+      "verticalPush": 58
+    },
+    "byNeeds": {
+      "bench": 165,
+      "dipBars": 4,
+      "none": 655,
+      "pullUpBar": 19,
+      "rack": 81
+    },
     "byTrackingMode": {
       "distanceTime": 19,
       "reps": 198,
@@ -28,17 +50,667 @@
   "curation": {
     "additionsCount": 20,
     "exerciseIdRegexMismatches": 0,
-    "overridesApplied": 79
+    "overridesApplied": 94
   },
   "dropped": {},
+  "fallback": {
+    "bodyweight": {
+      "byReason": {
+        "chain": 12,
+        "null": 293,
+        "samePattern": 334,
+        "sharedPrimary": 90
+      },
+      "lowestPicks": [
+        {
+          "from": "fx:Hyperextensions_Back_Extensions",
+          "score": 32.5,
+          "to": "fx:Single_Leg_Glute_Bridge"
+        },
+        {
+          "from": "fx:Kettlebell_Thruster",
+          "score": 35,
+          "to": "fx:Bodyweight_Squat"
+        },
+        {
+          "from": "fx:Monster_Walk",
+          "score": 35,
+          "to": "fx:Bodyweight_Squat"
+        },
+        {
+          "from": "fx:Power_Jerk",
+          "score": 37.5,
+          "to": "fx:Handstand_Push-Ups"
+        },
+        {
+          "from": "fx:Kettlebell_Turkish_Get-Up_Squat_style",
+          "score": 40,
+          "to": "fx:Freehand_Jump_Squat"
+        },
+        {
+          "from": "fx:Balance_Board",
+          "score": 42.5,
+          "to": "fx:Glute_Kickback"
+        },
+        {
+          "from": "fx:Kettlebell_Turkish_Get-Up_Lunge_style",
+          "score": 42.5,
+          "to": "fx:Step-up_with_Knee_Raise"
+        },
+        {
+          "from": "fx:Lunge_Pass_Through",
+          "score": 42.5,
+          "to": "fx:Bodyweight_Walking_Lunge"
+        },
+        {
+          "from": "fx:cs-dumbbell-romanian-deadlift",
+          "score": 45,
+          "to": "fx:Glute_Kickback"
+        },
+        {
+          "from": "fx:Pull_Through",
+          "score": 47.5,
+          "to": "fx:Single_Leg_Glute_Bridge"
+        },
+        {
+          "from": "fx:Butterfly",
+          "score": 50,
+          "to": "fx:Decline_Push-Up"
+        },
+        {
+          "from": "fx:Cable_Hip_Adduction",
+          "score": 50,
+          "to": "fx:Bodyweight_Squat"
+        },
+        {
+          "from": "fx:Clean_Deadlift",
+          "score": 50,
+          "to": "fx:Prone_Manual_Hamstring"
+        },
+        {
+          "from": "fx:One-Arm_Flat_Bench_Dumbbell_Flye",
+          "score": 50,
+          "to": "fx:Decline_Push-Up"
+        },
+        {
+          "from": "fx:Single-Arm_Cable_Crossover",
+          "score": 50,
+          "to": "fx:Decline_Push-Up"
+        },
+        {
+          "from": "fx:Single-Leg_Leg_Extension",
+          "score": 50,
+          "to": "fx:Bodyweight_Squat"
+        },
+        {
+          "from": "fx:Smith_Machine_Stiff-Legged_Deadlift",
+          "score": 50,
+          "to": "fx:Prone_Manual_Hamstring"
+        },
+        {
+          "from": "fx:Stiff-Legged_Dumbbell_Deadlift",
+          "score": 50,
+          "to": "fx:Prone_Manual_Hamstring"
+        },
+        {
+          "from": "fx:Vertical_Swing",
+          "score": 50,
+          "to": "fx:Prone_Manual_Hamstring"
+        },
+        {
+          "from": "fx:cs-bulgarian-split-squat",
+          "score": 50,
+          "to": "fx:Step-up_with_Knee_Raise"
+        }
+      ],
+      "notFitting": 729,
+      "scoreBuckets": {
+        "30": 4,
+        "40": 6,
+        "50": 17,
+        "60": 28,
+        "70": 70,
+        "80": 124,
+        "90": 127,
+        "100": 48
+      }
+    },
+    "bodyweightPullUpBar": {
+      "byReason": {
+        "chain": 15,
+        "null": 239,
+        "samePattern": 361,
+        "sharedPrimary": 105
+      },
+      "lowestPicks": [
+        {
+          "from": "fx:Hyperextensions_Back_Extensions",
+          "score": 32.5,
+          "to": "fx:Single_Leg_Glute_Bridge"
+        },
+        {
+          "from": "fx:Kettlebell_Thruster",
+          "score": 35,
+          "to": "fx:Bodyweight_Squat"
+        },
+        {
+          "from": "fx:Monster_Walk",
+          "score": 35,
+          "to": "fx:Bodyweight_Squat"
+        },
+        {
+          "from": "fx:One_Arm_Chin-Up",
+          "score": 37.5,
+          "to": "fx:Chin-Up"
+        },
+        {
+          "from": "fx:Power_Jerk",
+          "score": 37.5,
+          "to": "fx:Handstand_Push-Ups"
+        },
+        {
+          "from": "fx:Kettlebell_Turkish_Get-Up_Squat_style",
+          "score": 40,
+          "to": "fx:Freehand_Jump_Squat"
+        },
+        {
+          "from": "fx:Balance_Board",
+          "score": 42.5,
+          "to": "fx:Glute_Kickback"
+        },
+        {
+          "from": "fx:Kettlebell_Turkish_Get-Up_Lunge_style",
+          "score": 42.5,
+          "to": "fx:Step-up_with_Knee_Raise"
+        },
+        {
+          "from": "fx:Lunge_Pass_Through",
+          "score": 42.5,
+          "to": "fx:Bodyweight_Walking_Lunge"
+        },
+        {
+          "from": "fx:Mixed_Grip_Chin",
+          "score": 45,
+          "to": "fx:Pullups"
+        },
+        {
+          "from": "fx:cs-dumbbell-romanian-deadlift",
+          "score": 45,
+          "to": "fx:Glute_Kickback"
+        },
+        {
+          "from": "fx:Pull_Through",
+          "score": 47.5,
+          "to": "fx:Single_Leg_Glute_Bridge"
+        },
+        {
+          "from": "fx:Butterfly",
+          "score": 50,
+          "to": "fx:Decline_Push-Up"
+        },
+        {
+          "from": "fx:Cable_Hip_Adduction",
+          "score": 50,
+          "to": "fx:Bodyweight_Squat"
+        },
+        {
+          "from": "fx:Clean_Deadlift",
+          "score": 50,
+          "to": "fx:Prone_Manual_Hamstring"
+        },
+        {
+          "from": "fx:One-Arm_Flat_Bench_Dumbbell_Flye",
+          "score": 50,
+          "to": "fx:Decline_Push-Up"
+        },
+        {
+          "from": "fx:Single-Arm_Cable_Crossover",
+          "score": 50,
+          "to": "fx:Decline_Push-Up"
+        },
+        {
+          "from": "fx:Single-Leg_Leg_Extension",
+          "score": 50,
+          "to": "fx:Bodyweight_Squat"
+        },
+        {
+          "from": "fx:Smith_Machine_Stiff-Legged_Deadlift",
+          "score": 50,
+          "to": "fx:Prone_Manual_Hamstring"
+        },
+        {
+          "from": "fx:Stiff-Legged_Dumbbell_Deadlift",
+          "score": 50,
+          "to": "fx:Prone_Manual_Hamstring"
+        }
+      ],
+      "notFitting": 720,
+      "scoreBuckets": {
+        "30": 5,
+        "40": 7,
+        "50": 18,
+        "60": 39,
+        "70": 79,
+        "80": 130,
+        "90": 141,
+        "100": 47
+      }
+    },
+    "dumbbellsBench": {
+      "byReason": {
+        "chain": 19,
+        "null": 36,
+        "samePattern": 519,
+        "sharedPrimary": 18
+      },
+      "lowestPicks": [
+        {
+          "from": "fx:Power_Stairs",
+          "score": 30.63,
+          "to": "fx:Dumbbell_Squat"
+        },
+        {
+          "from": "fx:Yoke_Walk",
+          "score": 31.67,
+          "to": "fx:Farmers_Walk"
+        },
+        {
+          "from": "fx:Hyperextensions_Back_Extensions",
+          "score": 32.5,
+          "to": "fx:Single_Leg_Glute_Bridge"
+        },
+        {
+          "from": "fx:Heaving_Snatch_Balance",
+          "score": 34.5,
+          "to": "fx:Dumbbell_Clean"
+        },
+        {
+          "from": "fx:Monster_Walk",
+          "score": 35,
+          "to": "fx:Bodyweight_Squat"
+        },
+        {
+          "from": "fx:Snatch_Balance",
+          "score": 35,
+          "to": "fx:Dumbbell_Clean"
+        },
+        {
+          "from": "fx:Stiff_Leg_Barbell_Good_Morning",
+          "score": 35,
+          "to": "fx:Stiff-Legged_Dumbbell_Deadlift"
+        },
+        {
+          "from": "fx:Clean_and_Jerk",
+          "score": 36,
+          "to": "fx:Dumbbell_Clean"
+        },
+        {
+          "from": "fx:One-Arm_Side_Deadlift",
+          "score": 36.67,
+          "to": "fx:Dumbbell_Clean"
+        },
+        {
+          "from": "fx:Clean_and_Press",
+          "score": 36.82,
+          "to": "fx:Dumbbell_Clean"
+        },
+        {
+          "from": "fx:Atlas_Stones",
+          "score": 37.5,
+          "to": "fx:Dumbbell_Incline_Row"
+        },
+        {
+          "from": "fx:Low_Pulley_Row_To_Neck",
+          "score": 38.75,
+          "to": "fx:Bent_Over_Two-Dumbbell_Row_With_Palms_In"
+        },
+        {
+          "from": "fx:One-Arm_Kettlebell_Split_Snatch",
+          "score": 38.75,
+          "to": "fx:Vertical_Swing"
+        },
+        {
+          "from": "fx:Smith_Machine_One-Arm_Upright_Row",
+          "score": 38.75,
+          "to": "fx:One-Arm_Dumbbell_Row"
+        },
+        {
+          "from": "fx:Keg_Load",
+          "score": 39.09,
+          "to": "fx:Dumbbell_Incline_Row"
+        },
+        {
+          "from": "fx:Atlas_Stone_Trainer",
+          "score": 39.29,
+          "to": "fx:Dumbbell_Incline_Row"
+        },
+        {
+          "from": "fx:Cable_Rope_Rear-Delt_Rows",
+          "score": 40,
+          "to": "fx:Bent_Over_Two-Dumbbell_Row_With_Palms_In"
+        },
+        {
+          "from": "fx:Leverage_Deadlift",
+          "score": 40,
+          "to": "fx:Stiff-Legged_Dumbbell_Deadlift"
+        },
+        {
+          "from": "fx:Upright_Barbell_Row",
+          "score": 40,
+          "to": "fx:Bent_Over_Two-Dumbbell_Row_With_Palms_In"
+        },
+        {
+          "from": "fx:One-Arm_Kettlebell_Snatch",
+          "score": 41.67,
+          "to": "fx:Dumbbell_Clean"
+        }
+      ],
+      "notFitting": 592,
+      "scoreBuckets": {
+        "30": 16,
+        "40": 22,
+        "50": 14,
+        "60": 18,
+        "70": 57,
+        "80": 123,
+        "90": 235,
+        "100": 52
+      }
+    },
+    "fullGym": {
+      "byReason": {
+        "chain": 0,
+        "null": 0,
+        "samePattern": 0,
+        "sharedPrimary": 0
+      },
+      "lowestPicks": [],
+      "notFitting": 0,
+      "scoreBuckets": {
+        "30": 0,
+        "40": 0,
+        "50": 0,
+        "60": 0,
+        "70": 0,
+        "80": 0,
+        "90": 0,
+        "100": 0
+      }
+    },
+    "homeGym": {
+      "byReason": {
+        "chain": 8,
+        "null": 3,
+        "samePattern": 357,
+        "sharedPrimary": 19
+      },
+      "lowestPicks": [
+        {
+          "from": "fx:Yoke_Walk",
+          "score": 31.67,
+          "to": "fx:Farmers_Walk"
+        },
+        {
+          "from": "fx:Power_Stairs",
+          "score": 35,
+          "to": "fx:Hip_Flexion_with_Band"
+        },
+        {
+          "from": "fx:One_Arm_Chin-Up",
+          "score": 37.5,
+          "to": "fx:Chin-Up"
+        },
+        {
+          "from": "fx:Balance_Board",
+          "score": 42.5,
+          "to": "fx:Glute_Kickback"
+        },
+        {
+          "from": "fx:Kettlebell_Thruster",
+          "score": 45,
+          "to": "fx:Dumbbell_Seated_Box_Jump"
+        },
+        {
+          "from": "fx:Mixed_Grip_Chin",
+          "score": 45,
+          "to": "fx:Pullups"
+        },
+        {
+          "from": "fx:Kettlebell_Turkish_Get-Up_Lunge_style",
+          "score": 48,
+          "to": "fx:Split_Squat_with_Dumbbells"
+        },
+        {
+          "from": "fx:Bottoms-Up_Clean_From_The_Hang_Position",
+          "score": 48.75,
+          "to": "fx:Vertical_Swing"
+        },
+        {
+          "from": "fx:Thigh_Abductor",
+          "score": 50,
+          "to": "fx:Monster_Walk"
+        },
+        {
+          "from": "fx:Kettlebell_Turkish_Get-Up_Squat_style",
+          "score": 52.5,
+          "to": "fx:Plie_Dumbbell_Squat"
+        },
+        {
+          "from": "fx:Lunge_Pass_Through",
+          "score": 52.5,
+          "to": "fx:Dumbbell_Rear_Lunge"
+        },
+        {
+          "from": "fx:Backward_Medicine_Ball_Throw",
+          "score": 60,
+          "to": "fx:Kneeling_Arm_Drill"
+        },
+        {
+          "from": "fx:Cable_Incline_Pushdown",
+          "score": 60,
+          "to": "fx:Chin-Up"
+        },
+        {
+          "from": "fx:IT_Band_and_Glute_Stretch",
+          "score": 60,
+          "to": "fx:Hip_Circles_prone"
+        },
+        {
+          "from": "fx:Pull_Through",
+          "score": 60,
+          "to": "fx:cs-dumbbell-romanian-deadlift"
+        },
+        {
+          "from": "fx:Rope_Straight-Arm_Pulldown",
+          "score": 60,
+          "to": "fx:Chin-Up"
+        },
+        {
+          "from": "fx:Single-Leg_Leg_Extension",
+          "score": 60,
+          "to": "fx:Dumbbell_Lunges"
+        },
+        {
+          "from": "fx:Straight-Arm_Pulldown",
+          "score": 60,
+          "to": "fx:Chin-Up"
+        },
+        {
+          "from": "fx:cs-sled-push",
+          "score": 61,
+          "to": "fx:Plie_Dumbbell_Squat"
+        },
+        {
+          "from": "fx:cs-belt-squat",
+          "score": 62.5,
+          "to": "fx:Glute_Kickback"
+        }
+      ],
+      "notFitting": 387,
+      "scoreBuckets": {
+        "30": 3,
+        "40": 5,
+        "50": 3,
+        "60": 19,
+        "70": 51,
+        "80": 70,
+        "90": 167,
+        "100": 58
+      }
+    }
+  },
   "inputCount": 880,
+  "needsAudit": {
+    "changed": [
+      "Anti-Gravity_Press",
+      "Band_Skull_Crusher",
+      "Barbell_Incline_Shoulder_Raise",
+      "Body_Tricep_Press",
+      "Bodyweight_Mid_Row",
+      "Bradford_Rocky_Presses",
+      "Cable_Lying_Triceps_Extension",
+      "Cable_Seated_Crunch",
+      "Cable_Wrist_Curl",
+      "Chain_Handle_Extension",
+      "Chain_Press",
+      "Decline_EZ_Bar_Triceps_Extension",
+      "Dumbbell_Flyes",
+      "Dumbbell_Tricep_Extension_-Pronated_Grip",
+      "EZ-Bar_Skullcrusher",
+      "External_Rotation",
+      "Flutter_Kicks",
+      "Kneeling_Cable_Triceps_Extension",
+      "Lying_Close-Grip_Bar_Curl_On_High_Pulley",
+      "Lying_Face_Down_Plate_Neck_Resistance",
+      "Lying_Face_Up_Plate_Neck_Resistance",
+      "Middle_Back_Shrug",
+      "One_Arm_Pronated_Dumbbell_Triceps_Extension",
+      "One_Arm_Supinated_Dumbbell_Triceps_Extension",
+      "One_Leg_Barbell_Squat",
+      "Press_Sit-Up",
+      "Reverse_Band_Deadlift",
+      "Reverse_Band_Sumo_Deadlift",
+      "Reverse_Flyes",
+      "Reverse_Flyes_With_External_Rotation",
+      "Seated_Band_Hamstring_Curl",
+      "Seated_Cable_Shoulder_Press",
+      "Seated_Good_Mornings",
+      "Seated_Head_Harness_Neck_Resistance",
+      "Seated_Leg_Tucks",
+      "Seated_Two-Arm_Palms-Up_Low-Pulley_Wrist_Curl",
+      "Single-Leg_High_Box_Squat",
+      "Smith_Machine_Hip_Raise",
+      "Smith_Machine_Overhead_Shoulder_Press",
+      "Smith_Single-Leg_Split_Squat",
+      "Tate_Press",
+      "Weighted_Sit-Ups_-_With_Bands",
+      "Weighted_Squat",
+      "Wind_Sprints",
+      "cs-copenhagen-plank"
+    ],
+    "confirmed": [
+      "Arnold_Dumbbell_Press",
+      "Back_Flyes_-_With_Bands",
+      "Barbell_Rear_Delt_Row",
+      "Barbell_Shoulder_Press",
+      "Barbell_Step_Ups",
+      "Bench_Jump",
+      "Bench_Sprint",
+      "Bent_Over_Low-Pulley_Side_Lateral",
+      "Board_Press",
+      "Cable_Deadlifts",
+      "Cable_Internal_Rotation",
+      "Cable_Seated_Lateral_Raise",
+      "Cable_Shoulder_Press",
+      "Calf_Press_On_The_Leg_Press_Machine",
+      "Chair_Squat",
+      "Clean_and_Press",
+      "Close-Grip_Dumbbell_Press",
+      "Close-Grip_EZ-Bar_Press",
+      "Concentration_Curls",
+      "Crunches",
+      "Deadlift_with_Bands",
+      "Decline_Close-Grip_Bench_To_Skull_Crusher",
+      "Decline_Push-Up",
+      "Decline_Smith_Press",
+      "Dumbbell_One-Arm_Shoulder_Press",
+      "Dumbbell_One-Arm_Triceps_Extension",
+      "Dumbbell_Shoulder_Press",
+      "Floor_Press",
+      "Floor_Press_with_Chains",
+      "Full_Range-Of-Motion_Lat_Pulldown",
+      "Hack_Squat",
+      "Hip_Lift_with_Band",
+      "Hyperextensions_Back_Extensions",
+      "Incline_Push-Up",
+      "Inverted_Row_with_Straps",
+      "JM_Press",
+      "Knee_Hip_Raise_On_Parallel_Bars",
+      "Leg_Lift",
+      "Leg_Press",
+      "Low_Cable_Triceps_Extension",
+      "Lying_Leg_Curls",
+      "Lying_T-Bar_Row",
+      "Narrow_Stance_Hack_Squats",
+      "Narrow_Stance_Leg_Press",
+      "Natural_Glute_Ham_Raise",
+      "One-Arm_Dumbbell_Row",
+      "One-Arm_Side_Laterals",
+      "One_Arm_Floor_Press",
+      "Pin_Presses",
+      "Power_Clean",
+      "Push-Ups_With_Feet_Elevated",
+      "Smith_Incline_Shoulder_Raise",
+      "Smith_Machine_Behind_the_Back_Shrug",
+      "Smith_Machine_Bench_Press",
+      "Smith_Machine_Close-Grip_Bench_Press",
+      "Smith_Machine_Decline_Press",
+      "Smith_Machine_Incline_Bench_Press",
+      "Smith_Machine_One-Arm_Upright_Row",
+      "Smith_Machine_Pistol_Squat",
+      "Smith_Machine_Squat",
+      "Speed_Band_Overhead_Triceps",
+      "Spider_Crawl",
+      "Standing_Palm-In_One-Arm_Dumbbell_Press",
+      "Standing_Palms-Up_Barbell_Behind_The_Back_Wrist_Curl",
+      "Step-up_with_Knee_Raise",
+      "Suspended_Push-Up",
+      "Suspended_Reverse_Crunch",
+      "Weighted_Ball_Side_Bend",
+      "Weighted_Crunches",
+      "Weighted_Sissy_Squat"
+    ],
+    "ruleHits": {
+      "B1": 45,
+      "B2": 38,
+      "B3": 34,
+      "B4": 37,
+      "B5": 15,
+      "B6": 3,
+      "D1": 3,
+      "D2": 2,
+      "K1": 35,
+      "K2": 19,
+      "K3": 11,
+      "K4": 9,
+      "K5": 1,
+      "P1": 15,
+      "P2": 2
+    },
+    "unresolvedInstructionHits": {
+      "bench": 0,
+      "dipBars": 0,
+      "pullUpBar": 0,
+      "rack": 0
+    }
+  },
   "output": {
-    "filename": "exercises.8df672eb96e6.json",
-    "sha256": "8df672eb96e670b6fe439cb94533482f92a5742b1f29037f99e562a119e66798",
+    "filename": "exercises.6f6fe7558daa.json",
+    "sha256": "6f6fe7558daa3c470d445e3520f79ffc221d7ecf9c0a9628f471853ba63558b9",
     "sizes": {
-      "brotliBytes": 104627,
-      "gzipBytes": 160650,
-      "rawBytes": 949194
+      "brotliBytes": 105046,
+      "gzipBytes": 161961,
+      "rawBytes": 961026
     }
   },
   "outputCount": 900,
@@ -48,5 +720,323 @@
     "repo": "yuhonas/free-exercise-db",
     "sha256": "213242e1b38e1f4519e1b65824c8af1a188e19693477fdfced65e063c4fb1069",
     "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/1932bd844ae839ec2d9bcdc95be43f49636ee0d4/dist/exercises.json"
+  },
+  "substitutionPreview": {
+    "fx:Barbell_Bench_Press_-_Medium_Grip": {
+      "bodyweight": {
+        "id": "fx:Pushups",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Pushups",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:Dumbbell_Bench_Press",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Barbell_Curl": {
+      "bodyweight": null,
+      "bodyweightPullUpBar": {
+        "id": "fx:Chin-Up",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:Dumbbell_Bicep_Curl",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Barbell_Deadlift": {
+      "bodyweight": {
+        "id": "fx:Single_Leg_Glute_Bridge",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Single_Leg_Glute_Bridge",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:cs-dumbbell-romanian-deadlift",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Barbell_Incline_Bench_Press_-_Medium_Grip": {
+      "bodyweight": {
+        "id": "fx:Decline_Push-Up",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Decline_Push-Up",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:Incline_Dumbbell_Press",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Barbell_Shoulder_Press": {
+      "bodyweight": null,
+      "bodyweightPullUpBar": null,
+      "dumbbellsBench": {
+        "id": "fx:Dumbbell_Shoulder_Press",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Barbell_Squat": {
+      "bodyweight": {
+        "id": "fx:Bodyweight_Squat",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Bodyweight_Squat",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:Dumbbell_Squat",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Bent_Over_Barbell_Row": {
+      "bodyweight": null,
+      "bodyweightPullUpBar": {
+        "id": "fx:Chin-Up",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:Bent_Over_Two-Dumbbell_Row",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Close-Grip_Front_Lat_Pulldown": {
+      "bodyweight": null,
+      "bodyweightPullUpBar": {
+        "id": "fx:Pullups",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:One-Arm_Dumbbell_Row",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": {
+        "id": "fx:Pullups",
+        "reason": "chain"
+      }
+    },
+    "fx:Dumbbell_Bench_Press": {
+      "bodyweight": {
+        "id": "fx:Pushups",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Pushups",
+        "reason": "chain"
+      },
+      "dumbbellsBench": "fits",
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Dumbbell_Shoulder_Press": {
+      "bodyweight": null,
+      "bodyweightPullUpBar": null,
+      "dumbbellsBench": "fits",
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:EZ-Bar_Skullcrusher": {
+      "bodyweight": {
+        "id": "fx:Push-Ups_-_Close_Triceps_Position",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Push-Ups_-_Close_Triceps_Position",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:Lying_Dumbbell_Tricep_Extension",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": {
+        "id": "fx:Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head",
+        "reason": "chain"
+      }
+    },
+    "fx:Face_Pull": {
+      "bodyweight": null,
+      "bodyweightPullUpBar": null,
+      "dumbbellsBench": {
+        "id": "fx:Reverse_Flyes",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": {
+        "id": "fx:Band_Pull_Apart",
+        "reason": "chain"
+      }
+    },
+    "fx:Front_Barbell_Squat": {
+      "bodyweight": {
+        "id": "fx:Bodyweight_Squat",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Bodyweight_Squat",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:Dumbbell_Squat",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Hanging_Leg_Raise": {
+      "bodyweight": {
+        "id": "fx:Reverse_Crunch",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": "fits",
+      "dumbbellsBench": {
+        "id": "fx:Flat_Bench_Lying_Leg_Raise",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Leg_Extensions": {
+      "bodyweight": {
+        "id": "fx:Bodyweight_Squat",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Bodyweight_Squat",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:Split_Squat_with_Dumbbells",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": {
+        "id": "fx:Split_Squat_with_Dumbbells",
+        "reason": "chain"
+      }
+    },
+    "fx:Leg_Press": {
+      "bodyweight": {
+        "id": "fx:Bodyweight_Squat",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Bodyweight_Squat",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:Dumbbell_Squat",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": {
+        "id": "fx:Barbell_Squat",
+        "reason": "chain"
+      }
+    },
+    "fx:Lying_Leg_Curls": {
+      "bodyweight": {
+        "id": "fx:Single_Leg_Glute_Bridge",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Single_Leg_Glute_Bridge",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:Stiff-Legged_Dumbbell_Deadlift",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": {
+        "id": "fx:Seated_Band_Hamstring_Curl",
+        "reason": "chain"
+      }
+    },
+    "fx:Pullups": {
+      "bodyweight": null,
+      "bodyweightPullUpBar": "fits",
+      "dumbbellsBench": {
+        "id": "fx:One-Arm_Dumbbell_Row",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Romanian_Deadlift": {
+      "bodyweight": {
+        "id": "fx:Single_Leg_Glute_Bridge",
+        "reason": "chain"
+      },
+      "bodyweightPullUpBar": {
+        "id": "fx:Single_Leg_Glute_Bridge",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:cs-dumbbell-romanian-deadlift",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": "fits"
+    },
+    "fx:Seated_Cable_Rows": {
+      "bodyweight": null,
+      "bodyweightPullUpBar": {
+        "id": "fx:Chin-Up",
+        "reason": "chain"
+      },
+      "dumbbellsBench": {
+        "id": "fx:One-Arm_Dumbbell_Row",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": {
+        "id": "fx:Bent_Over_Barbell_Row",
+        "reason": "chain"
+      }
+    },
+    "fx:Seated_Calf_Raise": {
+      "bodyweight": null,
+      "bodyweightPullUpBar": null,
+      "dumbbellsBench": {
+        "id": "fx:Dumbbell_Seated_One-Leg_Calf_Raise",
+        "reason": "chain"
+      },
+      "fullGym": "fits",
+      "homeGym": {
+        "id": "fx:Barbell_Seated_Calf_Raise",
+        "reason": "chain"
+      }
+    },
+    "fx:Side_Lateral_Raise": {
+      "bodyweight": null,
+      "bodyweightPullUpBar": null,
+      "dumbbellsBench": "fits",
+      "fullGym": "fits",
+      "homeGym": "fits"
+    }
   }
 }
