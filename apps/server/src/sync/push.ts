@@ -240,12 +240,22 @@ async function snapshot(ctx: PushContext, body: PushRequest, hash: string): Prom
   return { bytesUsed: user.bytes_used, replay };
 }
 
-/** After a guard failed: a reset (another key generation) is `409 stale_key`; anything else is `401`. */
-async function guardFailure(db: Db, userId: string, gen: number): Promise<never> {
-  const user = await db.first<{ dek_gen: number }>('SELECT dek_gen FROM users WHERE id = ?1', [
-    userId,
+/**
+ * After a guard failed, nothing was written; this says why, in the snapshot's precedence (fix round 3 #2):
+ * the user and the session are reread in one batch at a fresh time, and a session that is no longer valid
+ * (revoked, expired, or deleted by another device's reset) is `401`, before a key generation other than
+ * `gen` (`409 stale_key`, a reset by this same session). Anything else is `401`.
+ */
+async function guardFailure(ctx: PushContext, gen: number): Promise<never> {
+  const { db, userId, sessionId } = ctx;
+  const now = ctx.now();
+  const [userResult, sessionResult] = await db.batch([
+    { sql: REPLAY_USER, params: [userId] },
+    { sql: REPLAY_SESSION, params: [userId, sessionId, now] },
   ]);
-  if (user !== null && user.dek_gen !== gen) throw new ApiError('stale_key');
+  const user = userResult?.rows[0] as { dek_gen: number } | undefined;
+  if (user === undefined || (sessionResult?.rows.length ?? 0) === 0) throw unauthorized();
+  if (user.dek_gen !== gen) throw new ApiError('stale_key');
   throw unauthorized();
 }
 
@@ -302,7 +312,7 @@ export async function push(ctx: PushContext, raw: unknown): Promise<PushResponse
       { sql: GUARD_PROBE, params: [userId, gen, sessionId, now] },
       { sql: QUOTA_DELTA, params: [userId, meta] },
     ]);
-    if ((probe?.rows.length ?? 0) === 0) return guardFailure(db, userId, gen);
+    if ((probe?.rows.length ?? 0) === 0) return guardFailure(ctx, gen);
     if (((delta?.rows[0] as { delta: number } | undefined)?.delta ?? 0) > 0) {
       throw new ApiError('quota_exceeded');
     }
@@ -347,7 +357,7 @@ export async function push(ctx: PushContext, raw: unknown): Promise<PushResponse
 
   const hi = (results[0]?.rows[0] as { seq: number } | undefined)?.seq;
   // A guard failed, so nothing was written: a reset (new key generation) or the session ended.
-  if (hi === undefined) return guardFailure(db, userId, gen);
+  if (hi === undefined) return guardFailure(ctx, gen);
   const applied = new Map<string, number>();
   body.changes.forEach((c, i) => {
     if ((results[i + 1]?.changes ?? 0) > 0) applied.set(c.id, hi - (n - 1 - i));

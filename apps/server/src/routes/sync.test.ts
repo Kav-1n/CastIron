@@ -654,6 +654,70 @@ describe.each(BACKENDS)('POST /api/sync/push (%s)', (backend) => {
     });
   });
 
+  describe('fix round 3 #2: after a failed guard, 401 comes before 409 stale_key', () => {
+    /** A competitor that resets the account from a second device, logged in when the competitor runs. */
+    const otherDeviceReset = (h: Harness, creds: Credentials) => async () => {
+      const device = h.client();
+      expect((await device.login({ ...creds, deviceName: 'Desktop' })).status).toBe(200);
+      await resetter(device)();
+    };
+    const expire = (h: Harness) => () => {
+      h.clock.advance(61 * DAY);
+      return Promise.resolve();
+    };
+
+    type Scenario =
+      | 'own reset'
+      | 'other device reset'
+      | 'own reset, then expiry'
+      | 'expiry, then other device reset';
+    const competitors: Record<
+      Scenario,
+      (h: Harness, client: Client, creds: Credentials) => () => Promise<void>
+    > = {
+      'own reset': (_h, client) => resetter(client),
+      // The other device's reset deletes every other session, the pusher's included.
+      'other device reset': (h, _client, creds) => otherDeviceReset(h, creds),
+      'own reset, then expiry': (h, client) => async () => {
+        await resetter(client)();
+        await expire(h)();
+      },
+      'expiry, then other device reset': (h, _client, creds) => async () => {
+        await expire(h)();
+        await otherDeviceReset(h, creds)();
+      },
+    };
+
+    describe.each([
+      ['the write batch', Number.MAX_SAFE_INTEGER],
+      ['the quota read', 1],
+    ] as const)('between the snapshot and %s', (_where, quotaBytes) => {
+      it.each([
+        ['own reset', 409, 'stale_key'],
+        ['other device reset', 401, 'unauthorized'],
+        ['own reset, then expiry', 401, 'unauthorized'],
+        ['expiry, then other device reset', 401, 'unauthorized'],
+      ] as const)('%s: %i %s, and nothing is written', async (scenario, status, code) => {
+        const gated = gatedDb(db());
+        const h = makeHarness(gated.db, { quotaBytes });
+        const { client, creds, userId } = await signedIn(h);
+        await seed(client, 1);
+        let afterCompetitor: Awaited<ReturnType<typeof accountState>> | undefined;
+        const competitor = competitors[scenario](h, client, creds);
+        gated.arm('after', hasSql('SELECT request_hash'), async () => {
+          await competitor();
+          afterCompetitor = await accountState(h.db, userId);
+        });
+        const res = await push(client, pushBody([change(uuid())]));
+        expect(gated.fired()).toBe(true);
+        expect(res.status).toBe(status);
+        expect(res.body).toMatchObject({ error: { code } });
+        expect(afterCompetitor?.user).toMatchObject({ dek_gen: 2 });
+        expect(await accountState(h.db, userId)).toEqual(afterCompetitor);
+      });
+    });
+  });
+
   it('m8: a replay that changes only the body dekGen is 400 (blob headers first), not 422 or 409', async () => {
     const h = makeHarness(db());
     const { client, userId } = await signedIn(h);
