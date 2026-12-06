@@ -32,7 +32,9 @@ export const LOW_INTAKE_RULE = {
   minimumLoggedDays: 4,
   consecutiveDays: 14,
 } as const;
+const FIRST_CHECK_IN_MIN_DAYS = 7;
 
+/** The first chosen weekday must be at least a week after targets start. A missed date stays due. */
 export function isCheckInDue(input: {
   today: Day;
   weekday: number;
@@ -41,7 +43,11 @@ export function isCheckInDue(input: {
 }) {
   if (!Number.isInteger(input.weekday) || input.weekday < 0 || input.weekday > 6) return false;
   const daysSinceScheduled = (weekdayOf(input.today) + 7 - input.weekday) % 7;
-  return diffDays(input.lastDecisionDay ?? input.targetsStartDay, input.today) > daysSinceScheduled;
+  if (input.lastDecisionDay != null)
+    return diffDays(input.lastDecisionDay, input.today) > daysSinceScheduled;
+  return (
+    diffDays(input.targetsStartDay, input.today) - daysSinceScheduled >= FIRST_CHECK_IN_MIN_DAYS
+  );
 }
 
 export function maintenanceBreakDue(
@@ -168,6 +174,7 @@ export function proposeCheckIn(input: CheckInInput) {
     return { status: 'invalid' as const };
   const formula = formulaTdee(basal.kcal, budget.pal, lifeStage);
   if (!formula) return { status: 'invalid' as const };
+  // B7c reads adaptiveSuspended to explain formula use in adaptive mode. Kind records the decision type.
   const adaptiveSuspended =
     mode === 'adaptive' && lifeStage !== 'none' ? ('lifeStage' as const) : null;
   const shouldAdapt = mode === 'adaptive' && adaptiveSuspended === null;
@@ -197,7 +204,7 @@ export function proposeCheckIn(input: CheckInInput) {
   const estimate = adaptive ?? formula;
   const activeEstimateKcal =
     previousTdee &&
-    lifeStage === 'none' &&
+    shouldAdapt &&
     (previousTdee.source === 'adaptive' || (adaptive?.status === 'estimated' && !goalChange))
       ? clampWeeklyChange(previousTdee.estimateKcal, estimate.estimateKcal)
       : estimate.estimateKcal;
@@ -381,11 +388,13 @@ export function validateManualTargets(input: {
   if (!formula || !finiteTargets(targets) || !Number.isFinite(trendWeightKg) || trendWeightKg <= 0)
     return { status: 'invalid' as const };
   const { energyKcal, proteinG, carbsG, fatG } = targets;
+  if (lifeStage !== 'none' && energyKcal < formula.estimateKcal) {
+    return { status: 'lifeStage' as const, minimumKcal: formula.estimateKcal };
+  }
   const status = validateManualEnergy(
     energyKcal,
     GOAL_RULE.floors[profile.equationSex],
     belowFloorAck,
-    lifeStage === 'none' ? 0 : formula.estimateKcal,
   );
   if (status !== 'ok') return { status };
   const warnings: ManualTargetWarning[] = [];
@@ -400,24 +409,20 @@ export function validateManualTargets(input: {
   return { status: 'ok' as const, warnings };
 }
 
-/** Both choices produce an append-only decision, so keeping the current targets also closes the prompt. */
+/** Return an append-only decision for a successful choice, or pass through a non-ok proposal unchanged. */
 export function decideCheckIn(
   proposal: ReturnType<typeof proposeCheckIn>,
   decision: 'accept' | 'keepCurrent',
 ) {
-  if (proposal.status !== 'ok') return { status: 'unsafe' as const, reasons: [proposal.status] };
+  if (proposal.status !== 'ok') return proposal;
   const { effectiveFrom, kind, targets, tdee, inputs } = proposal;
   const previous = inputs.previousTargets;
   if (decision === 'keepCurrent') {
     if (!previous) return null;
-    const reasons: (
-      'adultTargetsOnly' | 'invalidTargets' | 'belowMinimum' | 'ackRequired' | 'lifeStage'
-    )[] = [];
+    const reasons: ('adultTargetsOnly' | 'invalidTargets' | 'belowMinimum' | 'lifeStage')[] = [];
     if (inputs.profile.ageYears < 18) reasons.push('adultTargetsOnly');
     if (previous.energyKcal <= 0 || !finiteTargets(previous)) reasons.push('invalidTargets');
     if (previous.energyKcal < inputs.minimumKcal) reasons.push('belowMinimum');
-    if (previous.energyKcal < inputs.goalResult.floorKcal && !inputs.belowFloorAck)
-      reasons.push('ackRequired');
     if (previous.energyKcal < inputs.lifeStageMinimumKcal) reasons.push('lifeStage');
     if (reasons.length) return { status: 'unsafe' as const, reasons };
     if (inputs.mode !== 'adaptive')
@@ -427,8 +432,12 @@ export function decideCheckIn(
     status: 'ok' as const,
     effectiveFrom,
     kind: decision === 'keepCurrent' ? ('adaptive' as const) : kind,
+    goal: inputs.goal.goal,
     targets: decision === 'keepCurrent' ? (previous ?? targets) : targets,
-    tdee: decision === 'keepCurrent' && !proposal.adaptiveSuspended ? inputs.previousTdee : tdee,
+    tdee:
+      decision === 'keepCurrent' && !proposal.adaptiveSuspended
+        ? (inputs.previousTdee ?? tdee)
+        : tdee,
     inputs: { ...inputs, proposedTargets: targets, decision },
   };
 }
