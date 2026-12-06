@@ -4,7 +4,8 @@ Common rules: `docs/task-specs/_build-common.md` (read it first).
 - Model: claude-opus-5-5-high (fallback: gemini-4-carbon-high).
 - Worktree: your own child worktree; commit there.
 - Setup: `. .\scripts\env.ps1; npm ci` in your worktree. Worktrees don't share `node_modules`.
-- Depends on B1 (schemas + sync primitives) and B2 (catalog schemas + data bundles), both merged into your base.
+- Depends on B1 (schemas + sync primitives), B2 (catalog schemas + data bundles) and B1b (domain math, used only by
+  the day-targets helper), all merged into your base.
 
 ## Goal
 Implement ARCHITECTURE §5 (local database), §6 (derived data and caches) and §12 (service worker) in `apps/web`,
@@ -46,7 +47,16 @@ All under `apps/web/src/` unless stated.
    - `foodCache` helpers (put, get by key/GTIN, touch `lastUsedAt`, LRU 5,000);
    - `db/read/*`: read-only helpers the search worker may import (catalog foods, custom foods, recipes, saved meals,
      food cache), never importing the write path (§2.1);
-   - catalog status hook (`loading | ready | error` + release) so search can show "Food database is loading".
+   - catalog status hook (`loading | ready | error` + release) so search can show "Food database is loading";
+   - **day targets** (`db/targets.ts`): `getDayTargets(day)` / `useDayTargets(day)` return the targets that apply to
+     `day`, and `getTargetsRange(from, to)` returns them for a range in one query (not one query per day). Rules:
+     - the base is the last live check-in with `effectiveFrom ≤ day`, ordered by `(effectiveFrom, hlc, id)` (§4.9);
+     - return `null` when `targets.mode` is `off` or no check-in applies;
+     - TG-6: when `targets.trainingDayShift.enabled` and the active program has a `weekdays` schedule that covers
+       `day` (on or after `startDay`, and not after `endedDay`), apply B1b's training-day shift from
+       `core/nutrition/goals.ts`. The weekly total stays the same. A `rotation` schedule gets no shift;
+     - result shape: `{targets, base, checkIn, shift: {applied, deltaKcal}}`.
+     Every feature task (B5–B7) uses these helpers and never re-derives targets from `checkIns`.
    Feature-specific queries belong to `features/<area>/data.ts` later; give them the building blocks, not screens.
 5. **`db/derived.ts`: §6 infrastructure.** `getDerived(key, inputTables, calcVersion, compute)` and a
    stale-while-revalidate `useDerived(...)` (renders the stored value at once; recomputes at idle with
@@ -101,6 +111,9 @@ All under `apps/web/src/` unless stated.
   `meta.catalog` is written last (interrupt mid-load and check).
 - Housekeeping: purge boundaries (89 vs 91 days; with and without outbox rows), LRU trim order, lock fallback.
 - Derived: hit, miss, stale by `calcVersion`, stale by table version, SWR renders stored value first.
+- Day targets: tie order by `hlc` then `id`; tombstoned check-ins ignored; `mode: off` → `null`; no check-in →
+  `null`; the shift applies only on scheduled weekdays inside the program's dates, and a week's total equals seven
+  unshifted days; `getTargetsRange` equals the per-day results.
 - CSV: quoting, unicode, formula-injection prefixing, display units.
 - SW: a unit test of the route matching (UPC, navigation denylist, `/api` untouched) and a build check that the
   precache manifest contains `data/*.json` but no `data/upc/**`.
