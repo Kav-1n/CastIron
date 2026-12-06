@@ -26,8 +26,10 @@ export type StaticExerciseMode = z.infer<typeof StaticExerciseMode>;
 export const RATE_PCT_PER_WEEK_MAX = 1;
 
 /**
- * The custom macro split, in the order of calculation (science.md §4): protein in g per kg of body weight, then
- * fat as a percentage of energy; carbs are the remainder. The bounds match `CUSTOM_MACRO_LIMITS` in
+ * The custom macro split, in the order of calculation (science.md §4): protein in g per kg of protein basis, then
+ * fat as a percentage of energy; carbs are the remainder. The protein basis is lean mass (lean-mass mode with a
+ * known body fat) or the reference weight (body weight, or the BMI-25 reference weight at BMI 30 and above); see
+ * `macroTargets` in core/nutrition/macros. The bounds match `CUSTOM_MACRO_LIMITS` in
  * `nutrition/macros.ts` (protein 0.8–4 g/kg, fat 20–80 %), so every stored split is one `macroTargets` accepts.
  */
 export const CustomMacros = z.looseObject({
