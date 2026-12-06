@@ -20,7 +20,9 @@ force-quit.
 ## Read
 - `docs/design/screens/train.md` in full (the hub, logger, history and exercises are yours; routines and programs are
   B6b's), `screens/today.md` (the training card and quick actions), design `README.md` §3 (speed targets), and
-  `components.md` for the components you build (SetCompleteSwitch, WorkoutNumberPad, RestTimerBar, MuscleMapSVG).
+  `components.md` for the components you build (SetCompleteSwitch, WorkoutNumberPad, RestTimerBar, MuscleMapSVG, and
+  ActiveWorkoutBar from §4.6, which U1 deferred to you: it is the shell-slot bar of deliverable 6, built in
+  `features/training/components/` as a `ui/` candidate).
 - **SetRow reflow is normative in two places:** `components.md` §4.5 and the stage 1–3 CSS inside
   `docs/design/tools/setrow-reflow.mjs`, a Playwright model that renders the documented grid (not your component)
   in four container widths across root font scales 0.875×–3×. The mockup shows stage 0 only. Port stages 0–3 into
@@ -195,7 +197,11 @@ All paths under `apps/web/src/` unless stated.
     - the catalog's `anchor` and `kx`, and the per-hand dumbbell-bench doubling;
     - `settings.profile.equationSex` and the trend bodyweight.
     - Custom exercises and exercises without an anchor are not scored.
-    - Export it: B7b's `strengthHistory` must use the same mapping.
+    - Export it: B7b's `strengthHistory` must use the same mapping. Export it as a pure, non-React function (S2
+      review), because B7b calls it inside a derived-cache compute:
+      `toScoredSets(sets: readonly SetRecord[], ctx: { exercises: ReadonlyMap<ExerciseId, ExerciseInfo>; prefs:
+      ReadonlyMap<ExerciseId, ExercisePref>; bodyweightKgOn: (day: Day) => number | null }): ScoredSet[]`, where
+      `ExerciseInfo` carries `anchor`, `kx`, `bodyweightFraction` and the equipment. Name the exact types in your note.
 14. **MuscleMap (`features/training/components/MuscleMap.tsx`).**
     - An original SVG (no copied artwork) with front and back views that covers every `Muscle` of §4.8.
     - Two modes: primary and secondary highlighting, and a 0–1 heat level per muscle for B7b's heatmap.
@@ -204,7 +210,8 @@ All paths under `apps/web/src/` unless stated.
     - A text alternative that lists the muscles.
 15. **Derived data.** `exerciseStats` (§6) through `getDerived` / `useDerived`, computed by core `exerciseStats` from
     `sets` and `workouts`, with an exported `calcVersion`. Per exercise: best e1RM, PRs (weight, reps at a weight,
-    e1RM, volume), last session.
+    e1RM, volume), last session. Its `inputTables` also include `customExercises` and `catalogExercises`: B4a bumps
+    the catalog stores' table versions after a catalog load, so the cache recomputes once the catalog arrives.
 16. **`ExerciseHistoryPanel`.** The last 3 sessions, PRs and best e1RM from `exerciseStats`. It appears in the desktop
     logger's inspector (D1) and on the exercise detail. B7b later links it to `/progress/exercise/$id`.
 17. **Contributions.**
@@ -219,8 +226,8 @@ All paths under `apps/web/src/` unless stated.
       (`settings.training.readinessPrompt`) to `training`.
 18. **Exports for other features** (in `features/training/index.ts`), each with its return type documented:
     `useExerciseStats`, `getExerciseStats`, `useExercise`, `exerciseName`, `searchExercises`, `MuscleMap`,
-    `ExerciseHistoryPanel`, `useActiveWorkout()` (B8 uses it so an app update never reloads during a workout), and the
-    Strength Score mapping of deliverable 13.
+    `ExerciseHistoryPanel`, `useActiveWorkout()` (B8 uses it so an app update never reloads during a workout), the
+    Strength Score mapping `toScoredSets` of deliverable 13, and `worstCaseWorkoutBytes` of deliverable 20.
 19. **Core.** If you need a pure function that B1b didn't write, add it as a new file in
     `packages/core/src/training/` with tests.
 20. **Record size guards** (KNOWN_ISSUES K17). A workout record holds at most `WORKOUT_EXERCISES_MAX` (40) slots,
@@ -231,6 +238,10 @@ All paths under `apps/web/src/` unless stated.
     voice (`content.md`); D1 has no copy for this yet, so add yours to your note. A write must never fail on size.
     Show a character counter on slot notes near the limit. New workouts have `programId` and `programDayIndex`
     both null (the schema requires both or neither).
+    - "Save as new routine" checks the worst case of the workout it will later start: every slot carrying a
+      32-character suggestion reason, and a header with `programDayIndex` 100,000. Put that check in one exported
+      function, `worstCaseWorkoutBytes(routineDraft)` in `features/training/index.ts`, so B6b's routine editor
+      reuses it and only one implementation exists (S2 review).
 
 ## Tests
 Everything in `_feature-common.md`, plus:

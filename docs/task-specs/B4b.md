@@ -55,6 +55,37 @@ All under `apps/web/src/` unless stated.
    nothing else.
 7. **Coverage:** add `'apps/web/src/sync/**': {lines: 90, branches: 85}` to the root `vitest.config.ts` thresholds.
 
+## B3 contract and review follow-ups (binding until A1x amends ARCHITECTURE)
+B3's reviewed note (`docs/notes/B3.md`: every fix round, "Push precedence" and "Contract notes for B4b") wins over
+ARCH §7–§9 where they differ. In particular:
+
+1. **Pull pages.** Every 200 page carries `dekGen` and `minValidSeq`. If `dekGen` differs from `identity.dekGen`,
+   apply nothing and go to `needsAttention` (the account was reset elsewhere). A full resync sends `mode=full` on
+   **every** page until `hasMore` is false. Persist `syncState.fullResync`: set it before the first page and clear it
+   in the transaction that runs the §7.4 unseen-record pass. A run that starts with the flag set restarts the full
+   resync from cursor 0, because the set of seen ids lived in memory.
+2. **410 `gone` has a `reason`.** `purged` (cursor below the watermark, incremental mode only) and `cursorAhead`
+   (cursor ahead of the account, both modes) both follow §7.4's 410 row: check `GET /api/auth/session` for a changed
+   `dekGen`, otherwise run a full resync. Treat an unknown reason the same way and log its code.
+3. **Push results.** `ok`: `recordSeq[id] = max(recordSeq[id], seq)`, because a replayed response can be older than
+   a pull that already ran. Conflicts with `current`, fresh or replayed, are applied as current state (B3 rereads
+   them at replay time). `current: null` follows §7.3. A conflict with `{refetch: true}` (the response's 2 MiB blob
+   budget was spent) keeps its outbox row and `recordSeq`, is not an error, and makes the run pull again before the
+   next push round (still at most 5 rounds).
+4. **`pendingBatch = {batchId, userId, dekGen, changes}`.** Clear it on every account transition (sign-out, account
+   switch, reset, a 410 full resync). Drop it whenever its `userId` or `dekGen` no longer match `identity`, then
+   rebuild from the outbox with a new `batchId`. The outbox still holds every change, so nothing is lost.
+5. **The outbox rule on pull (§7.2).** Compare `canonicalJson(merged)` with the **parsed** remote record (after B1's
+   upcasters and `applyDefaults`), never with the raw decrypted JSON; otherwise a defaulted field re-pushes the record
+   on every pull. Pull and conflict apply call B4a's `putMerged` without `enqueue` and manage the outbox themselves.
+6. **Error precedence** as B3's "Push precedence": 400 → 413 → 401 → 422 → 409 `stale_key` → 507 → conflicts.
+   Map each to its §7.4 row. There is no 415.
+7. **Leaving the page.** Besides `pagehide` (§7.5), on `visibilitychange` → hidden make a best-effort push: resend a
+   `pendingBatch` of at most 60 KiB with `keepalive`, or, when there is none and the outbox has rows, start one push
+   round at once. iOS may suspend the page at any moment, so nothing may depend on it finishing.
+8. **Client headers.** Send the protocol and client-version headers B3 checks for its 426 gate (names and format in
+   `docs/notes/B3.md`); the app's version must be at least `MIN_CLIENT_VERSION` (0.1.0).
+
 ## Tests
 - **Crypto:** known-answer tests for HKDF and AES-GCM wrap/unwrap; recovery-key normalization table (spaces,
   hyphens, `I`/`L`/`O`, lowercase); passphrase checks (length after NFKC, blocklist, contains username, repeated
@@ -67,6 +98,14 @@ All under `apps/web/src/` unless stated.
   acknowledged write lost, convergence (canonical JSON equal), idempotency, monotonic clock, atomic cursor.
 - **Every §7.4 row** has a test (401, 409 `stale_key`, 410, 413 including the single-oversized-change case, 422,
   426, 429 with `Retry-After`, 5xx/network backoff with jitter bounds, 507).
+- **B3 contract follow-ups** (the section above), against the reference server, which must also model the 2 MiB
+  conflict budget (`refetch`), replays that reread conflicts, `mode=full`, `minValidSeq` and both 410 reasons:
+  a `refetch` conflict converges through the next pull and push; a replayed `ok` older than a pull never lowers
+  `recordSeq`; a replayed conflict is applied as current state; a page with a changed `dekGen` applies nothing; a
+  reload in the middle of a full resync restarts it from 0 in full mode and still hard-deletes unseen tombstones;
+  `purged` and `cursorAhead` each end in a full resync; a `pendingBatch` whose `userId` or `dekGen` no longer
+  matches is rebuilt; pulling a record whose stored form only lacks defaulted fields creates no outbox row (no
+  ping-pong between two devices); `visibilitychange` → hidden sends the pending batch or starts a push round.
 - **Account transitions:** one test per §5.3 row, including Merge with remote singletons and the `checkIns` rule.
 - **Integration with the real server:** a Playwright spec (`e2e/sync.spec.ts`, Chromium + WebKit) with two browser
   contexts on the local server: sign up on A, sign in on B with Merge, edit on both while one is offline, reconnect,

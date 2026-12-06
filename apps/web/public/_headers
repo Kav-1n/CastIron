@@ -23,3 +23,13 @@
 
 /manifest.webmanifest
   Cache-Control: no-cache
+
+# Reference data (B3 addendum A1): content-hashed bundles and UPC shards never change. The manifest names
+# the current files, so it revalidates; its rule comes after /data/* and detaches the inherited value
+# (otherwise Cloudflare joins both Cache-Control values with a comma).
+/data/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/data/manifest.json
+  ! Cache-Control
+  Cache-Control: no-cache
