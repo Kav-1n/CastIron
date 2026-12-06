@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Castiron</title>
+  <!-- Opaque iron-coloured square (apple-touch icons must not be transparent). -->
+  <rect width="512" height="512" fill="#16191d" />
+  <!-- A barbell plate seen end-on, kept inside the central 60% so the maskable crop never clips it. -->
+  <circle cx="256" cy="256" r="150" fill="#ff8a4c" />
+  <circle cx="256" cy="256" r="104" fill="#16191d" />
+  <circle cx="256" cy="256" r="58" fill="#ff8a4c" />
+  <circle cx="256" cy="256" r="20" fill="#16191d" />
+</svg>

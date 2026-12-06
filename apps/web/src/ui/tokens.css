@@ -1,0 +1,42 @@
+/*
+ * Design tokens as CSS custom properties (ADR-0002 §2). Light/dark follows prefers-color-scheme; a manual
+ * override sets `data-theme="light|dark"` on <html>. Task D1 extends these base values into the full
+ * design system.
+ */
+:root {
+  color-scheme: light dark;
+  --surface: #fafaf9;
+  --surface-raised: #ffffff;
+  --text: #1b1f23;
+  --text-muted: #48515a;
+  --border: #d6d9dc;
+  --accent: #a3380a;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI',
+    system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --surface: #16191d;
+    --surface-raised: #1f2328;
+    --text: #f1f1ee;
+    --text-muted: #adb5bd;
+    --border: #353b42;
+    --accent: #ff8a4c;
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface: #16191d;
+  --surface-raised: #1f2328;
+  --text: #f1f1ee;
+  --text-muted: #adb5bd;
+  --border: #353b42;
+  --accent: #ff8a4c;
+}
