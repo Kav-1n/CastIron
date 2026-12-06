@@ -75,8 +75,8 @@ npm audit --audit-level=high: exit 0 (4 pre-existing moderate advisories in glob
 
 - **Open issues:** None in `core/text` or `core/nutrition`. The 4 pre-existing moderate `npm audit` advisories in `workbox-build → glob → minimatch` remain unchanged (`npm audit --audit-level=high` exits 0).
 - **Follow-ups:**
-  - **B5a:** Pre-fill editable numeric inputs with `Intl.NumberFormat(locale, { useGrouping: false })`, parse fields via `parseDecimal(raw, { decimalSeparator: decimalSeparatorFor(locale) })`, and keep `invalidQuantity` / `missingFood` rows editable in the FD-8 review list.
-  - **B7c:** Handle both `{ status: 'lifeStage', minimumKcal }` (from manual shortfall checks) and `{ status: 'lifeStage' }` without `minimumKcal` (from `energyGoal` when `goal === 'lose'` during pregnancy/lactation), and note the `macroTargets` custom-split and `lowFat` removal changes in **C1** below.
+  - **B5a:** Pre-fill editable numeric inputs with `Intl.NumberFormat(locale, { useGrouping: false })`, parse form fields via `parseDecimal(raw, { decimalSeparator: decimalSeparatorFor(locale) })`, and call `parseFoodLines(text, { decimalSeparator: decimalSeparatorFor(locale) })` for FD-8 multi-add. Rows can come back as `invalidQuantity` (or `missingFood`) and stay editable in the review list; dictation sentence splits count toward `FOOD_LINES_MAX` (50 rows, 51 returns `tooManyItems`).
+  - **B7c:** Handle both `{ status: 'lifeStage', minimumKcal }` (from manual shortfall checks) and `{ status: 'lifeStage' }` without `minimumKcal` (from `energyGoal` when `goal === 'lose'` during pregnancy/lactation), and see the `macroTargets` custom-split, `lowFat` removal, and `customSplitMinimumKcal` notes below.
   - **Coordinator / B1:** ARCHITECTURE §2.1 import table amendment (`core/text → schema/common`, `core/nutrition → body`), already tracked from B1b review issue 11.
 
 ## C1 — Custom macro split (`{ proteinGPerKg, fatPct }`)
@@ -95,10 +95,33 @@ Aligned `MacroInput.custom` in `packages/core/src/nutrition/macros.ts` with B1's
 ### Result-shape and API notes for B7a / B7c (and post-merge B1 contract test)
 
 - **`MacroInput.custom`** is now `{ proteinGPerKg: number; fatPct: number } | null` (optional), matching `targets.macros.custom` in B1.
-- **`CUSTOM_MACRO_LIMITS`** (`{ proteinGPerKg: { min: 0.8, max: 4 }, fatPct: { min: 20, max: 80 } }`) is exported from `@castiron/core/nutrition` (`macros.ts` / `nutrition/index.ts`) for UI bounds and schema contract testing once B1 merges.
-- **`lowFat` removed from `macroTargets(...)` return shape** (including `proposeCheckIn(...).inputs.macroDetails`): because `fatPct >= 20` is enforced on custom splits and all presets meet or exceed the 20% fat floor, `lowFat` (<15% fat) was unreachable. Only `lowCarbs` remains on the macro details object. (Manual targets continue to use `validateManualTargets` warnings, including `fatBelowMinimum`.)
+- **`CUSTOM_MACRO_LIMITS`** (`{ proteinGPerKg: { min: 0.8, max: 4 }, fatPct: { min: 20, max: 80 } }`, deeply `Object.freeze`d with literal numeric bounds) is exported from `@castiron/core/nutrition` (`macros.ts` / `nutrition/index.ts`) for UI bounds and schema contract testing once B1 merges.
+- **`customSplitMinimumKcal(input)`** is exported from `@castiron/core/nutrition` (`macros.ts` / `nutrition/index.ts`). With `preset: 'custom'`, a schema-valid split can still make `proposeCheckIn` return `{ status: 'invalid' }` after energy drops below what the split requires. **B7c** compares the proposed energy with `customSplitMinimumKcal` and, when it is below, explains that the split no longer fits the new calorie target and offers to edit the split; **B7a** uses `customSplitMinimumKcal` to warn while the user edits a custom split.
+- **`lowFat` removed from `macroTargets(...)` return shape** (including `proposeCheckIn(...).inputs.macroDetails`), and dead `MACRO_RULE.fatWarning` is removed: because `fatPct >= 20` is enforced on custom splits and all presets meet or exceed the 20% fat floor, `lowFat` (<15% fat) was unreachable. Only `lowCarbs` remains on the macro details object. (Manual targets continue to use `validateManualTargets` warnings, including `fatBelowMinimum`.)
 - **Preserved behaviors:** `proteinBasisKg` selection (lean mass when `leanMassMode && bodyFatPct != null`; BMI-25 reference weight when `BMI >= 30` without body fat; else body weight), whole-body RDA `proteinFloorG` (`ceil(0.8 * weightKg)`), `fatFloorG` (`ceil(0.2 * energyKcal / 9)`), energy-budget overflow `null`, whole-gram rounding, and all non-custom presets are unchanged.
 
 ### C1 verification
 
 - `. .\scripts\env.ps1; npm run ci` — **exit 0** (277 Vitest tests across 18 files, 27/27 Playwright E2E tests, `macros.ts` at 100% line coverage).
+
+## Fix round 1
+
+Merged `Kav1n/feat-fitness-nutrition-app` at `7fd4b46` (which includes `4c4071e` and `docs/notes/B1c-review.md` at `0a659df`) and resolved review issues 1–3 and nits 4–7.
+
+| Item | Change | Location (`file:line`) | Test |
+| --- | --- | --- | --- |
+| Issue 1 | Protect periods after detached unit/portion words only when directly preceded by a quantity (digits, slash/vulgar fraction, or number word, optionally with `fl` / `fl.` in between), keeping attached (`12oz.`) and `ABBREVIATIONS` (`Mr.`, `med.`) behavior unchanged | `packages/core/src/text/food-lines.ts:269-281,487-525` | `[FD-8] protects unit/portion periods only when directly preceded by a quantity` (`packages/core/src/text/food-lines.test.ts:223-290`) |
+| Issue 2 | Document `parseFoodLines(text, { decimalSeparator: decimalSeparatorFor(locale) })`, `invalidQuantity` review rows, and `FOOD_LINES_MAX` (50 rows, 51 → `tooManyItems`) for dictation sentence splits | `docs/notes/B1b.md:120`, `docs/notes/B1c.md:78` | Verified by `npm run ci` (`format:check`) |
+| Issue 3 | Export `customSplitMinimumKcal` (analytic bracket plus exact backward `macroTargets` search) through `macros.ts` and `nutrition/index.ts`, and document B7a/B7c handling when energy drops below the split minimum | `packages/core/src/nutrition/macros.ts:55-86,180-207`, `docs/notes/B1c.md:99` | `[TG-1] finds the exact minimum whole-kcal energy for a custom macro split` (`packages/core/src/nutrition/targets.test.ts:540-688`) |
+| Nit 4 | Delete unused `MACRO_RULE.fatWarning` (`0.15`) after confirming zero callers across the repo | `packages/core/src/nutrition/macros.ts:7-24` | `[TG-1] computes custom protein g/kg and fat % splits across basis modes, bounds, and check-ins` (`packages/core/src/nutrition/targets.test.ts:313`) |
+| Nit 5 | Compute expected `proteinBasisKg` and `proteinFloorG` independently from `weightKg`, `heightCm`, `bodyFatPct`, and `leanMassMode` in property 4g | `packages/core/src/nutrition/targets.test.ts:517-531` | `[TG-1] computes custom protein g/kg and fat % splits across basis modes, bounds, and check-ins` |
+| Nit 6 | Deeply `Object.freeze` `CUSTOM_MACRO_LIMITS` (outer and both inner objects) while preserving literal numeric types | `packages/core/src/nutrition/macros.ts:30-33` | `[TG-1] computes custom protein g/kg and fat % splits across basis modes, bounds, and check-ins` (`packages/core/src/nutrition/targets.test.ts:301-312`) |
+| Nit 7 | Replace `/[.!?…]+$/u` in `stripSentencePunctuation` with a linear reverse character-code scan and add `'.'.repeat(1999) + 'x'` to the 2,000-char timing suite | `packages/core/src/text/food-lines.ts:461-473` | `[FD-8] stays deterministic and under 50 ms on 2,000-character adversarial inputs` (`packages/core/src/text/food-lines.test.ts:500`) |
+
+### Skipped optional behavior
+
+- Skipped the optional split in Issue 1 when a protected unit period is immediately followed by a plain quantity (`"1 cup. 2 eggs"` as 2 items), because B4's compound imperial weight rule (`"2 lbs. 4 oz. ground beef"` → 36 oz `ground beef`) requires a plain quantity (`4`) immediately after a protected unit period (`lbs.`) to remain in the same item.
+
+### Fix round 1 verification
+
+- `. .\scripts\env.ps1; npm run ci` — **exit 0** (18 Vitest files / 279 tests, 27/27 Playwright E2E tests, `packages/core/src/text` at 100% lines and >98% branches, `macros.ts` at 100% lines).
