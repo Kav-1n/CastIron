@@ -36,7 +36,12 @@ All under `apps/web/src/` unless stated.
 3. **`db/write.ts`: the write path, exactly §5.2.** `put`, `remove`, `restore`, `putMany`, `upsertByKey`,
    `putMerged`. One read-write transaction per call over the touched tables + `outbox`, `meta`, `syncState`; no
    non-IndexedDB `await` inside. Zod failure aborts with nothing written. `putMerged` stores without stamping and
-   advances `meta.clock` with B1's receive rule so later local stamps sort after merged ones. After commit, post
+   advances `meta.clock` with B1's receive rule so later local stamps sort after merged ones. Its signature is
+   `putMerged(table, record, {enqueue}?)` (A1v issue 12): it writes, bumps `meta.tableVersions[table]` and posts
+   the `tables` message **only when `record` canonically differs from the stored row** (`canonicalJson`).
+   `enqueue: true` is for import and logical-key dedupe only; it then upserts the outbox (when `syncState.identity`
+   exists) only if the stored row changed. Pull and push-conflict apply (B4b) never pass `enqueue`, because they
+   manage the outbox themselves; otherwise a pull would re-push what it just received. After commit, post
    `{type: 'dirty'}` on `castiron-sync` (only when `syncState.identity` exists) and `{type: 'tables', tables}` on
    `castiron-data`. `remove` returns what `restore` needs for Undo. Call `navigator.storage.persist()` once after
    the first meaningful write and store the result in `meta.storagePersisted` (§3.2; handle `false` and absence).
@@ -61,11 +66,28 @@ All under `apps/web/src/` unless stated.
 5. **`db/derived.ts`: §6 infrastructure.** `getDerived(key, inputTables, calcVersion, compute)` and a
    stale-while-revalidate `useDerived(...)` (renders the stored value at once; recomputes at idle with
    `requestIdleCallback` and a `setTimeout` fallback when `calcVersion` or an input table's `meta.tableVersions`
-   changed). The compute functions for the keys in the §6 table belong to B5–B7; do not write them.
+   changed). The compute functions for the keys in the §6 table belong to B5–B7, **except `nutritionDaily`**, which
+   you write (deliverable 5a), because B5a, B7a, B7b and B7c all read it and B5a and B7a run in parallel.
+   5a. **`db/derived/nutritionDaily.ts`** (coordinator decision on A1v issue 12):
+   - Inputs: `diaryEntries`, `dayStatus`, `waterLogs`. Exported `calcVersion`.
+   - Value per day: energy, protein, carbs, fat, fiber; every micronutrient as `{sum, known, unknown}` (entries
+     with the nutrient recorded vs not; missing is never treated as 0); entry count; water total in ml; and the
+     completeness state: B1b's automatic `completeness.ts` result plus the manual `dayStatus` override, reported
+     separately so the UI can say which applies.
+   - The math comes from B1b's `nutrition/` (snapshot scaling and nutrient sums; see "Record mapping for B5, B6
+     and B7" in `docs/notes/B1b.md`). Tombstoned rows never count.
+   - `getNutritionDaily(from, to)` and `useNutritionDaily(from, to)` in `db/index.ts`, returning one value per day
+     in the range (days with no data included, flagged empty) with one indexed query per input table per range,
+     never one per day. Document the return type in code: B5a, B7a (the WB-5 low-intake card), B7b and B7c
+     depend on it.
 6. **`db/catalog.ts`: catalog loader (§3.2, §11).** Fetch `/data/manifest.json`; if hashes differ from
    `meta.catalog`, fetch only the changed bundles, validate with B2's `core/schema/catalog.ts` schemas, bulk-put in
    transactions of 2,000, and swap `meta.catalog` last. A failed or invalid bundle leaves the previous catalog fully
    usable and logs a diagnostic. Runs at idle; the UI stays usable meanwhile.
+   - A new release can drop records (B2's ETL drops implausible foods). After a changed bundle is fully validated and
+     written, delete the rows of that catalog table whose keys are absent from the new bundle, still before the
+     `meta.catalog` swap. An interrupted load may leave extra rows until the next load, but never a missing one.
+     Diary entries hold snapshots, so they never depend on a catalog row.
 7. **`db/housekeeping.ts`: §5.4.** Daily, at idle, in one tab under the Web Lock `castiron-housekeeping` (fall back
    to running unlocked if `navigator.locks` is missing, and log it). Tombstone purge (> 90 days, no outbox row, drop
    `recordSeq`), `foodCache` trim, `diagnostics` trim, `foreign` retry after an app-version change through a callback
@@ -106,13 +128,20 @@ All under `apps/web/src/` unless stated.
 ## Tests (Vitest with `fake-indexeddb`, plus Playwright where stated)
 - Write path: stamps are monotonic per node; outbox `rev` increments and keeps `queuedAt`; `tableVersions` bump once
   per transaction; a Zod failure writes nothing (records, outbox, meta all unchanged); no outbox rows without
-  identity; `putMerged` never stamps and advances the clock; Undo restores exactly.
+  identity; `putMerged` never stamps and advances the clock; Undo restores exactly. `putMerged` with a record that
+  canonically equals the stored row writes nothing, bumps no table version, posts nothing and enqueues nothing,
+  with and without `enqueue`.
 - Property tests (fast-check, B1's `@castiron/core/testing` arbitraries): random op sequences keep the invariants
   above; export → import into an empty DB reproduces every live record; import twice is a no-op.
 - Catalog loader: unchanged hashes fetch nothing; one changed bundle fetches one; invalid bundle keeps the old one;
   `meta.catalog` is written last (interrupt mid-load and check).
 - Housekeeping: purge boundaries (89 vs 91 days; with and without outbox rows), LRU trim order, lock fallback.
 - Derived: hit, miss, stale by `calcVersion`, stale by table version, SWR renders stored value first.
+- `nutritionDaily`: totals from scaled snapshots; micronutrient known/unknown counts (an entry without a nutrient
+  never adds 0 as if known); tombstoned entries and water logs excluded; the manual `dayStatus` override reported
+  next to the automatic state; empty days in a range; the range read uses one query per input table.
+- Catalog loader: a key absent from the new bundle is deleted after the bundle is written and before the
+  `meta.catalog` swap; an injected failure mid-bundle deletes nothing.
 - Day targets: tie order by `hlc` then `id`; tombstoned check-ins ignored; `mode: off` → `null`; no check-in →
   `null`; the shift applies only on scheduled weekdays inside the program's dates, and a week's total equals seven
   unshifted days; `getTargetsRange` equals the per-day results.
