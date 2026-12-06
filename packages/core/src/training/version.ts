@@ -1,1 +1,1 @@
-export const CALC_VERSION = 1;
+export const CALC_VERSION = 2;

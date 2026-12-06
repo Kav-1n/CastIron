@@ -57,7 +57,11 @@ export function e1rm(set: LiftSet): number | null {
   )
     return null;
   const rir = repsInReserve(set);
-  const fraction = rir === null ? null : effortLoadFraction(reps, E1RM_RULE.maxRpe - rir);
+  // Clamp easier logged sets to the lowest verified RTS row to keep e1RM monotone in RIR.
+  const fraction =
+    rir === null
+      ? null
+      : effortLoadFraction(reps, Math.max(E1RM_RULE.minRpe, E1RM_RULE.maxRpe - rir));
   const value =
     fraction === null
       ? reps === 1

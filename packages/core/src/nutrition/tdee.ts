@@ -72,6 +72,10 @@ function fit(weights: ReturnType<typeof dailyWeights>, first: Day) {
 export function adaptiveTdee(input: AdaptiveTdeeInput) {
   const { today, profile, trendWeightKg, bmrKcal, pal, lifeStage, intake, previous } = input;
   const formula = formulaTdee(bmrKcal, pal, lifeStage);
+  if (formula && lifeStage !== undefined && lifeStage !== 'none') {
+    // Gestational gain is not ordinary tissue-energy storage. Postpartum weight loss would inflate an adaptive estimate.
+    return { ...formula, status: 'suspended' as const, adaptiveSuspended: 'lifeStage' as const };
+  }
   const currentBmi = bmi(trendWeightKg, profile.heightCm);
   const bfPct =
     profile.bodyFatPct ??

@@ -68,4 +68,32 @@ Lines       99.72% (1096/1099) [workspace]
 
 The existing PWA dependency chain still reports four moderate audit findings in glob/minimatch. The gate passed at its configured high severity threshold.
 
+## Fix round 1
+
+Merged the integration branch at merge commit `b452c8e`, including per-checkout Playwright ports and the amended Strength Score weighting. The changes below supersede the initial decisions on sparse WB-5 data, coverage-weighted scores, and goal-change smoothing. Nutrition and training calculation versions are now 2. Body remains at version 1.
+
+| Issue | Change | File under `packages/core/src` | Test |
+| --- | --- | --- | --- |
+| 1 | Restart stalls after any load change or deload, preserve steady rep climbs and linear progression | `training/progression.ts` | PG-4 restarts stalls after a load increase across double and linear schemes, and never resets a steady rep climb |
+| 2 | Suspend adaptive TDEE during pregnancy and lactation, publish formula with the increment, and floor targets at it | `nutrition/tdee.ts`, `nutrition/checkin.ts` | TG-2/WB-4 suspends gestational and postpartum adaptation and keeps the formula minimum |
+| 3 | Return a typed unsafe decision when current rules prohibit keeping targets. Successful weekly keeps use kind adaptive | `nutrition/checkin.ts` | TG-3/TG-5 refuses unsafe keep-current decisions and keeps TDEE smoothing on goal changes |
+| 4 | WB-5 uses a minimum of four logged days per seven-day window, excludes manual incomplete days, and checks 14 consecutive qualifying windows | `nutrition/checkin.ts` | WB-5 detects a sudden logged drop and tolerates a missing log each week |
+| 5 | Weight all five groups, with zeros for uncovered groups. Expose coverage, scored flags, completion, and a comparison helper | `training/strength-score.ts` | PR-1 never lowers scores when adding or swapping catalog exercises and names new groups |
+| 6 | Prior adaptive TDEE retains its publication cap on goal changes. A life-stage suspension publishes its formula immediately | `nutrition/checkin.ts` | TG-3/TG-5 refuses unsafe keep-current decisions and keeps TDEE smoothing on goal changes |
+| 7 | Report capped with the proposed equipment load and percentage jump | `training/progression.ts` | PG-4 handles double and linear progression, capped physical jumps and paused lifts |
+| 8 | Quantize to a 0.05 target-unit grid with bounded states. Return actual plate weights and use the closest retained candidate if capped | `training/plates.ts` | TR-6 bounds mixed-unit plate states and completes a 500 kg search, plus brute-force inventory property |
+| 9 | Validate manual energy as a hard rule and expose typed macro-energy, protein, and fat warnings | `nutrition/checkin.ts` | TG-5 validates manual targets with typed macro warnings and independent hard energy rules |
+| 10 | First weekly check-in uses the initial effective day as the schedule anchor | `nutrition/checkin.ts` | TG-3 catches up a missed first scheduled weekday |
+| 11 | Coordinator owns the ARCH §2.1 amendment for nutrition → body and text → schema/common. Optional shared lint change skipped to keep this fix in scope | No code change | Existing lint gate |
+| 12 | Add fast-check coverage for conserving rounded weekly energy and carbs across schedules | `nutrition/targets.test.ts` | TG-6 conserves weekly energy and macros after rounding across schedules |
+| 13 | Automatically classify zero logged kcal as incomplete unless manually confirmed | `nutrition/completeness.ts` | NU-6 only considers a zero-energy logged day complete when manually confirmed |
+| 14 | Accept food-calorie aliases, grouping/decimal commas and optional long macro suffixes. Return a zero-energy warning with macros | `text/quick-add.ts` | NU-4 accepts food-calorie aliases and comma amounts and warns for macros with zero energy |
+| 15 | Clamp logged RPE below 6.5 (RIR above 3.5) to the lowest verified RTS row for e1RM. Unrated sets use Epley | `training/e1rm.ts` | PR-2 stays monotone in logged RIR including beyond the RTS range |
+| 16 | Treat abductors and adductors as medium for freshness | `training/volume.ts` | PR-3 recovers abductors and adductors at the medium rate |
+| 17 | Document whole-gram macro rounding as the basis of published target energy | `nutrition/macros.ts` | TG-1 computes all presets and rounds after allocating energy |
+
+For B7c, surface `adaptiveSuspended: 'lifeStage'` from the proposal. Postpartum weight loss would inflate an adaptive estimate. Keep-current decisions now have an explicit status. Append only the `ok` record, use the unsafe reasons for feedback, and pass the initial check-in's effective date as `targetsStartDay`. For B6, use `coverage.scored` and `coverage.total` for the building label and `compareStrengthScores` for the overall delta and newly scored groups.
+
+The mixed 10-pair 500 kg plate search retained 5,285 states and completed in 14.50–42.78 ms across four local Node runs. The test allows up to 250 ms on CI. The bounded grid can coalesce distinct mixed-unit configurations into one state, so the reported nearest candidate is an estimate for mixed inventory.
+
 B7 should integrate data joins and derived cache invalidation. B6 should connect the curated mapping to real exercise IDs and round to actual gym equipment. The stride factor is unverified and the training/energy estimates retain the product labels specified in the PRD. No new dependencies were installed.

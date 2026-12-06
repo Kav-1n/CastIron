@@ -42,6 +42,7 @@ export interface MacroInput {
   custom?: { proteinPct: number; carbsPct: number; fatPct: number } | null;
 }
 
+/** Published energyKcal is the energy sum of the macros rounded to whole grams. */
 export function macroTargets(input: MacroInput, minimumKcal = 0, maximumKcal?: number) {
   const { energyKcal, weightKg, heightCm, bodyFatPct, deficit, preset, leanMassMode, custom } =
     input;

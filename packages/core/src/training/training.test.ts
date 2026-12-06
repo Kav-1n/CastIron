@@ -4,6 +4,9 @@ import { addDays } from '../schema/common.ts';
 import { lbToKg } from '../units/units.ts';
 import {
   anchorScore,
+  compareStrengthScores,
+  PLATE_SEARCH,
+  STANDARD_PLATES,
   ANCHOR_VARIATIONS,
   bodyweightLoadKg,
   deloadPrescription,
@@ -51,7 +54,7 @@ describe('Training calculations', () => {
     expect(e1rm({ loadKg: 100, reps: 5 })).toBeCloseTo(116.7, 1);
     expect(e1rm({ loadKg: 100, reps: 5, rpe: 8 })).toBeCloseTo(123.3, 1);
     expect(e1rm({ loadKg: 100, reps: 5, rir: 2 })).toBeCloseTo(123.3, 1);
-    expect(e1rm({ loadKg: 100, reps: 5, rpe: 6 })).toBeCloseTo(116.7, 1);
+    expect(e1rm({ loadKg: 100, reps: 5, rpe: 6 })).toBe(e1rm({ loadKg: 100, reps: 5, rpe: 6.5 }));
     expect(e1rm({ loadKg: 100, reps: 1, rir: 0 })).toBe(100);
     expect(e1rm({ loadKg: 100, reps: 13 })).toBeNull();
     expect(e1rm({ loadKg: 100, reps: 3, kind: 'warmup' })).toBeNull();
@@ -133,10 +136,11 @@ describe('Training calculations', () => {
     expect(anchorScore('squat', 999, 90, 'male')).toBe(600);
     expect(anchorScore('squat', -1, 90, 'male')).toBeNull();
     const result = present(strengthScore({ ...scoreInput, sets: [bench, squat] }));
-    expect(result.coverage).toBe(2);
-    expect(result.level).toBe('intermediate');
+    expect(result.coverage).toEqual({ scored: 2, total: 5 });
+    expect(result.level).toBeNull();
+    expect(result.complete).toBe(false);
     expect(result.overall).toBeCloseTo(
-      (present(result.anchors.squat) * 0.4 + present(result.anchors.bench) * 0.15) / 0.55,
+      present(result.anchors.squat) * 0.4 + present(result.anchors.bench) * 0.15,
     );
     expect(strengthLevel(Infinity)).toBeNull();
     expect(strengthScore({ ...scoreInput, equationSex: 'neither', sets: [bench] })).toBeNull();
@@ -161,8 +165,8 @@ describe('Training calculations', () => {
       { ...bench, reps: 13 },
     ];
     expect(strengthScore({ ...scoreInput, sets: excluded })).toMatchObject({
-      overall: null,
-      coverage: 0,
+      overall: 0,
+      coverage: { scored: 0, total: 5 },
     });
     expect([21, 35, 63, 120, 179].map(strengthDecay)).toEqual([
       1,
@@ -387,14 +391,16 @@ describe('Training calculations', () => {
     });
     expect(progression({ ...base, history: [exposure(12, 10)] })).toMatchObject({
       loadKg: 10,
-      reason: 'repeat',
+      reason: 'capped',
+      blockedLoadKg: 12.5,
+      blockedJumpPct: 25,
     });
     expect(
       progression({ ...base, history: [exposure(12, 20)], availableLoadsKg: [10, 20, 22, 30] }),
     ).toMatchObject({ loadKg: 22 });
     expect(
       progression({ ...base, history: [exposure(12, 20)], availableLoadsKg: [10, 20, 25] }),
-    ).toMatchObject({ loadKg: 20 });
+    ).toMatchObject({ loadKg: 20, reason: 'capped', blockedLoadKg: 25, blockedJumpPct: 25 });
     expect(
       progression({ ...base, rule: 'linear', repMin: 5, repMax: 5, history: [exposure(5)] }),
     ).toMatchObject({ loadKg: 102.5 });
@@ -425,6 +431,152 @@ describe('Training calculations', () => {
     expect(rpeBackoff(rpe, 100, 8.5, 8)).toBe(97.5);
     expect(rpeBackoff(rpe, 100, 4, 8)).toBe(110);
     expect(rpeBackoff(rpe, 100, 11, 8)).toBeNull();
+  });
+
+  it('[PG-4] restarts stalls after a load increase across double and linear schemes', () => {
+    const session = (reps: number, loadKg: number, rir?: number) => ({
+      loadKg,
+      sets: Array.from({ length: 3 }, () => ({
+        reps,
+        loadKg,
+        ...(rir === undefined ? {} : { rir }),
+      })),
+    });
+    for (const rir of [undefined, 1]) {
+      expect(
+        progression({
+          ...base,
+          history: [session(12, 100, rir), session(8, 102.5, rir), session(9, 102.5, rir)],
+        }),
+      ).toMatchObject({ reason: 'increaseReps', loadKg: 102.5, reps: [10, 10, 10] });
+    }
+    expect(
+      progression({
+        ...base,
+        repMin: 6,
+        repMax: 10,
+        history: [session(10, 60), session(6, 62.5), session(7, 62.5)],
+      }),
+    ).toMatchObject({ reason: 'increaseReps', loadKg: 62.5 });
+    expect(
+      progression({
+        ...base,
+        rule: 'linear',
+        repMin: 5,
+        repMax: 5,
+        history: [session(5, 100), session(5, 102.5), session(5, 105)],
+      }),
+    ).toMatchObject({ reason: 'increaseLoad', loadKg: 107.5 });
+  });
+
+  it('[PG-4] never resets a steady rep climb at the new load', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 25, max: 250 }),
+        fc.integer({ min: 4, max: 8 }),
+        fc.integer({ min: 3, max: 5 }),
+        (load, repMin, count) => {
+          const repMax = repMin + count;
+          const history = [
+            exposure(repMax, load),
+            ...Array.from({ length: count }, (_, index) => exposure(repMin + index, load + 2.5)),
+          ];
+          for (let length = 2; length <= history.length; length++) {
+            expect(
+              progression({ ...base, repMin, repMax, history: history.slice(0, length) })?.reason,
+            ).toBe('increaseReps');
+          }
+        },
+      ),
+    );
+  });
+
+  it('[PR-2] stays monotone in logged RIR including beyond the RTS range', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 12 }),
+        fc.double({ min: 1, max: 500, noNaN: true }),
+        fc.double({ min: 0, max: 8, noNaN: true }),
+        fc.double({ min: 0, max: 8, noNaN: true }),
+        (reps, loadKg, rir, change) => {
+          expect(e1rm({ reps, loadKg, rir: rir + change })).toBeGreaterThanOrEqual(
+            present(e1rm({ reps, loadKg, rir })),
+          );
+        },
+      ),
+    );
+  });
+
+  it('[PR-1] never lowers scores when adding or swapping catalog exercises and names new groups', () => {
+    const mapping = fc.constantFrom(
+      ...Object.values(ANCHOR_VARIATIONS),
+      ...(['squat', 'bench', 'deadlift', 'ohp', 'pullup', 'row', 'curl'] as const).map(
+        (anchor) => ({ anchor, kx: 1 }),
+      ),
+    );
+    const set = fc.record({
+      day: fc.constant(today),
+      loadKg: fc.integer({ min: 1, max: 400 }),
+      reps: fc.integer({ min: 1, max: 12 }),
+      mapping,
+    });
+    fc.assert(
+      fc.property(fc.array(set, { maxLength: 10 }), set, set, (history, last, swap) => {
+        const before = present(strengthScore({ ...scoreInput, sets: history }));
+        const after = present(strengthScore({ ...scoreInput, sets: [...history, last] }));
+        for (const updated of [
+          after,
+          present(strengthScore({ ...scoreInput, sets: [...history, swap] })),
+        ]) {
+          expect(updated.overall).toBeGreaterThanOrEqual(before.overall);
+          for (const [group, score] of Object.entries(before.groups)) {
+            expect(updated.groups[group as keyof typeof before.groups]).toBeGreaterThanOrEqual(
+              score,
+            );
+          }
+        }
+      }),
+    );
+    const before = strengthScore({ ...scoreInput, sets: [squat] });
+    const after = strengthScore({
+      ...scoreInput,
+      sets: [squat, { ...bench, loadKg: 25, mapping: { anchor: 'curl', kx: 1 } }],
+    });
+    expect(compareStrengthScores(before, after)).toMatchObject({ newGroups: ['arms'] });
+    expect(compareStrengthScores(before, after)?.overallDelta).toBeGreaterThan(0);
+  });
+
+  it('[TR-6] bounds mixed-unit plate states and completes a 500 kg search', () => {
+    const stock: PlateStock[] = [
+      ...STANDARD_PLATES.kg.map((value) => ({ weight: { value, unit: 'kg' as const }, pairs: 10 })),
+      ...STANDARD_PLATES.lb.map((value) => ({ weight: { value, unit: 'lb' as const }, pairs: 10 })),
+    ];
+    const start = Date.now();
+    const result = present(plateLoad({ value: 500, unit: 'kg' }, { value: 20, unit: 'kg' }, stock));
+    expect(Date.now() - start).toBeLessThan(250);
+    expect(result.stateCount).toBeLessThanOrEqual(PLATE_SEARCH.maxStates);
+    expect(result).toMatchObject({ exact: true, searchCapped: false, load: { value: 500 } });
+    const capped = present(
+      plateLoad({ value: 2000, unit: 'kg' }, { value: 20, unit: 'kg' }, [
+        { weight: { value: 0.05, unit: 'kg' }, pairs: 20000 },
+      ]),
+    );
+    expect(capped).toMatchObject({ searchCapped: true, stateCount: PLATE_SEARCH.maxStates });
+  });
+
+  it('[PR-3] recovers abductors and adductors at the medium rate', () => {
+    for (const muscle of ['abductors', 'adductors'] as const) {
+      const set: MuscleSet = {
+        day: today,
+        completedAt: 0,
+        primary: [muscle],
+        secondary: [],
+        rir: 0,
+      };
+      expect(muscleFreshness([set], { muscle, nowMs: hours(30), trainingAgeWeeks: 9 })).toBeCloseTo(
+        100 - 10 / Math.E,
+      );
+    }
   });
 
   it('[PG-5] detects stalls and global fatigue and produces a one-week deload', () => {

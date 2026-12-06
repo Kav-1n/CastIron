@@ -5,12 +5,19 @@ export const STANDARD_PLATES = {
   kg: [25, 20, 15, 10, 5, 2.5, 1.25, 0.5, 0.25],
   lb: [45, 35, 25, 10, 5, 2.5, 1.25],
 } as const;
-const TICKS_PER_UNIT = 1_000_000_000;
+/** Mixed-unit search estimate and synchronous work bound (science.md §12). */
+export const PLATE_SEARCH = { ticksPerUnit: 20, maxStates: 12_000 } as const;
 export interface PlateStock {
   weight: Measure<MassUnit>;
   pairs: number;
 }
-type Selection = { count: number; index: number; pairs: number; previous: Selection | null };
+type Selection = {
+  count: number;
+  index: number;
+  pairs: number;
+  previous: Selection | null;
+  actualPerSide: number;
+};
 
 function mostAtCurrentSize(selection: Selection | null, index: number): number {
   let count = 0;
@@ -31,7 +38,8 @@ export function plateLoad(
 ) {
   const unit = target.unit;
   const base = convert(bar, unit) + 2 * (collar == null ? 0 : convert(collar, unit));
-  const goal = (target.value - base) * (TICKS_PER_UNIT / 2);
+  const ticksPerUnit = PLATE_SEARCH.ticksPerUnit;
+  const goal = (target.value - base) * (ticksPerUnit / 2);
   if (
     ![target.value, bar.value, collar?.value ?? 0].every(
       (value) => Number.isFinite(value) && value >= 0,
@@ -41,17 +49,16 @@ export function plateLoad(
   )
     return null;
   const plates = stock
-    .map(({ weight, pairs }) => ({
-      weight,
-      ticks: Math.round(convert(weight, unit) * TICKS_PER_UNIT),
-      pairs,
-    }))
+    .map(({ weight, pairs }) => {
+      const converted = convert(weight, unit);
+      return { weight, converted, ticks: Math.max(1, Math.round(converted * ticksPerUnit)), pairs };
+    })
     .sort((a, b) => a.ticks - b.ticks);
   if (
     plates.some(
       (plate) =>
         !Number.isSafeInteger(plate.ticks) ||
-        plate.ticks <= 0 ||
+        !(plate.converted > 0) ||
         !Number.isSafeInteger(plate.pairs) ||
         plate.pairs < 0,
     )
@@ -60,9 +67,10 @@ export function plateLoad(
   // Any optimal sum above the target can overshoot by at most its largest plate.
   const bound = Math.min(
     Number.MAX_SAFE_INTEGER,
-    Math.max(0, goal) + Math.max(0, ...plates.map((p) => p.ticks)),
+    Math.ceil(Math.max(0, goal)) + Math.max(0, ...plates.map((p) => p.ticks)),
   );
   const sums = new Map<number, Selection | null>([[0, null]]);
+  let searchCapped = false;
   if (goal > 0)
     for (const [index, plate] of plates.entries()) {
       let remaining = Math.min(plate.pairs, Math.floor(bound / plate.ticks));
@@ -75,6 +83,11 @@ export function plateLoad(
           if (next > bound) continue;
           const count = (previous?.count ?? 0) + pairs;
           const existing = sums.get(next);
+          // When the cap is reached, retain the best candidates found and still improve existing states.
+          if (existing === undefined && sums.size >= PLATE_SEARCH.maxStates) {
+            searchCapped = true;
+            continue;
+          }
           if (
             existing === undefined ||
             (existing !== null &&
@@ -82,25 +95,39 @@ export function plateLoad(
                 (count === existing.count &&
                   pairs + mostAtCurrentSize(previous, index) > mostAtCurrentSize(existing, index))))
           ) {
-            sums.set(next, { count, index, pairs, previous });
+            sums.set(next, {
+              count,
+              index,
+              pairs,
+              previous,
+              actualPerSide: (previous?.actualPerSide ?? 0) + pairs * plate.converted,
+            });
           }
         }
       }
     }
-  let best = 0;
-  let below: number | null = goal >= 0 ? 0 : null;
-  let above: number | null = goal <= 0 ? 0 : null;
-  const epsilonTicks = 1;
-  for (const sum of sums.keys()) {
-    if (sum <= goal + epsilonTicks && (below === null || sum > below)) below = sum;
-    if (sum >= goal - epsilonTicks && (above === null || sum < above)) above = sum;
-    const gap = Math.abs(sum - goal);
-    const bestGap = Math.abs(best - goal);
-    if (gap < bestGap - epsilonTicks || (Math.abs(gap - bestGap) <= epsilonTicks && sum < best))
-      best = sum;
+  let best: Selection | null = null;
+  let bestLoad = base;
+  let below: number | null = null;
+  let above: number | null = null;
+  const tolerance = 1e-8;
+  for (const selection of sums.values()) {
+    const load = base + 2 * (selection?.actualPerSide ?? 0);
+    if (!Number.isFinite(load)) continue;
+    if (load <= target.value + tolerance && (below === null || load > below)) below = load;
+    if (load >= target.value - tolerance && (above === null || load < above)) above = load;
+    const gap = Math.abs(load - target.value);
+    const bestGap = Math.abs(bestLoad - target.value);
+    if (
+      gap < bestGap - tolerance ||
+      (Math.abs(gap - bestGap) <= tolerance && load < bestLoad - tolerance)
+    ) {
+      best = selection;
+      bestLoad = load;
+    }
   }
   const counts = new Map<number, number>();
-  for (let pick = sums.get(best); pick; pick = pick.previous) {
+  for (let pick = best; pick; pick = pick.previous) {
     counts.set(pick.index, (counts.get(pick.index) ?? 0) + pick.pairs);
   }
   const perSide = plates
@@ -109,12 +136,13 @@ export function plateLoad(
       return count === undefined ? [] : [{ weight, count }];
     })
     .reverse();
-  const loadFor = (ticks: number) => base + 2 * (ticks / TICKS_PER_UNIT);
   return {
-    load: { value: loadFor(best), unit },
+    load: { value: bestLoad, unit },
     perSide,
-    exact: Math.abs(best - goal) <= epsilonTicks,
-    below: below === null ? null : loadFor(below),
-    above: above === null ? null : loadFor(above),
+    exact: Math.abs(bestLoad - target.value) <= tolerance,
+    below,
+    above,
+    stateCount: sums.size,
+    searchCapped,
   };
 }

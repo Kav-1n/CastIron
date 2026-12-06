@@ -156,13 +156,42 @@ export function progression(input: ProgressionInput) {
     );
   };
   const boundary = history.findLastIndex(
-    (entry, index) => entry.isDeload || entry.loadKg < (history[index - 1]?.loadKg ?? entry.loadKg),
+    (entry, index) =>
+      entry.isDeload || entry.loadKg !== (history[index - 1]?.loadKg ?? entry.loadKg),
   );
   const recent = history.slice(boundary < 0 ? 0 : boundary).filter((entry) => !entry.isDeload);
   const missLimit =
     rule === 'linear' ? PROGRESSION_RULE.linearMisses : PROGRESSION_RULE.doubleMisses;
   const lastMisses = recent.slice(-missLimit);
-  if ((lastMisses.length === missLimit && lastMisses.every(missed)) || exerciseStalled(recent)) {
+  const repsClimbing = (window: readonly Exposure[]) =>
+    rule === 'double' &&
+    window.every((entry, index) => {
+      const prior = window[index - 1];
+      if (!prior) return true;
+      const previousSets = working(prior);
+      const currentSets = working(entry);
+      return (
+        currentSets.length === previousSets.length &&
+        currentSets.some((set, i) => set.reps > (previousSets[i]?.reps ?? set.reps)) &&
+        currentSets.every((set, i) => set.reps >= (previousSets[i]?.reps ?? set.reps))
+      );
+    });
+  const increase =
+    rule === 'linear' ||
+    (rule === 'double' &&
+      sets.every(
+        (set) =>
+          set.reps >= repMax &&
+          (repsInReserve(set) ?? Number.POSITIVE_INFINITY) >=
+            (targetRir ?? 0) - PROGRESSION_RULE.rirTolerance,
+      ));
+  const missedStreak =
+    lastMisses.length === missLimit && lastMisses.every(missed) && !repsClimbing(lastMisses);
+  const stalled =
+    !(rule === 'double' && increase && !missed(last)) &&
+    !repsClimbing(recent.slice(-PROGRESSION_RULE.stallExposures)) &&
+    exerciseStalled(recent);
+  if (missedStreak || stalled) {
     return {
       loadKg: suggestedLoad(input, load * PROGRESSION_RULE.resetFraction, load),
       reps: repPlan(repMin),
@@ -173,7 +202,12 @@ export function progression(input: ProgressionInput) {
     if (targetRpe == null) return null;
     const fraction = effortLoadFraction(repMin, targetRpe);
     let estimate = 0;
-    for (const exposure of recent) {
+    const lastReset = history.findLastIndex(
+      (entry, index) =>
+        entry.isDeload || entry.loadKg < (history[index - 1]?.loadKg ?? entry.loadKg),
+    );
+    for (const exposure of history.slice(Math.max(0, lastReset))) {
+      if (exposure.isDeload) continue;
       const value = bestEstimate(exposure);
       if (value > 0)
         estimate += (value - estimate) * (estimate > 0 ? PROGRESSION_RULE.rpeAlpha : 1);
@@ -186,14 +220,6 @@ export function progression(input: ProgressionInput) {
     };
   }
   if (missed(last)) return { loadKg: load, reps: sameReps(), reason: 'repeat' as const };
-  const increase =
-    rule === 'linear' ||
-    sets.every(
-      (set) =>
-        set.reps >= repMax &&
-        (repsInReserve(set) ?? Number.POSITIVE_INFINITY) >=
-          (targetRir ?? 0) - PROGRESSION_RULE.rirTolerance,
-    );
   if (increase) {
     const step = Math.max(
       incrementKg,
@@ -206,6 +232,22 @@ export function progression(input: ProgressionInput) {
       : load + step;
     const loadKg = Number.isFinite(next) ? suggestedLoad(input, next, load) : load;
     if (loadKg > load) return { loadKg, reps: repPlan(repMin), reason: 'increaseLoad' as const };
+    const blockedLoadKg = availableLoadsKg
+      ? next
+      : (roundLoadDownOnTie(load + incrementKg, incrementKg, input.originKg) ?? next);
+    const blockedJumpPct = ((blockedLoadKg - load) / load) * 100;
+    if (
+      Number.isFinite(blockedJumpPct) &&
+      blockedJumpPct > 100 * PROGRESSION_RULE.maxIncreaseFraction
+    ) {
+      return {
+        loadKg: load,
+        reps: sameReps(),
+        reason: 'capped' as const,
+        blockedLoadKg,
+        blockedJumpPct,
+      };
+    }
   }
   const reps = sameReps().map((reps) => Math.min(repMax, reps + 1));
   return { loadKg: load, reps, reason: increase ? ('repeat' as const) : ('increaseReps' as const) };

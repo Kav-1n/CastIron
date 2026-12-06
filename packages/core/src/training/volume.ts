@@ -30,10 +30,8 @@ const LARGE: readonly Muscle[] = [
   'lower-back',
   'middle-back',
   'traps',
-  'abductors',
-  'adductors',
 ];
-const MEDIUM: readonly Muscle[] = ['chest', 'shoulders'];
+const MEDIUM: readonly Muscle[] = ['chest', 'shoulders', 'abductors', 'adductors'];
 const share = (set: MuscleSet, muscle: Muscle) =>
   set.primary.includes(muscle)
     ? 1

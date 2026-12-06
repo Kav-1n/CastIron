@@ -37,3 +37,21 @@ it('[NU-4] returns typed parse errors and handles arbitrary Unicode', () => {
     }),
   );
 });
+
+it('[NU-4] accepts food-calorie aliases and comma amounts and warns for macros with zero energy', () => {
+  expect(parseQuickAdd('450 Cal')).toMatchObject({
+    ok: true,
+    label: '',
+    energy: { value: 450, unit: 'kcal' },
+  });
+  expect(parseQuickAdd('450 cal')).toMatchObject({ ok: true, label: '' });
+  expect(parseQuickAdd('1,200 kcal 12,5 g protein')).toMatchObject({
+    ok: true,
+    totals: { energyKcal: 1200, proteinG: 12.5 },
+  });
+  expect(parseQuickAdd('12,5 g protein')).toMatchObject({
+    ok: true,
+    energy: { value: 12.5, unit: 'kcal' },
+  });
+  expect(parseQuickAdd('0 kcal 30p')).toMatchObject({ ok: true, warning: 'zeroEnergyWithMacros' });
+});

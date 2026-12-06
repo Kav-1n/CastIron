@@ -39,6 +39,7 @@ export const STRENGTH_RULE = {
 } as const;
 
 type Group = keyof typeof STRENGTH_RULE.weights;
+const GROUPS = ['legs', 'back', 'chest', 'shoulders', 'arms'] as const satisfies readonly Group[];
 const GROUP_BY_ANCHOR: Readonly<Record<Anchor, Group>> = {
   squat: 'legs',
   deadlift: 'legs',
@@ -134,7 +135,8 @@ export function strengthScore(input: {
   const { sets, today, bodyweightKg, equationSex } = input;
   if (equationSex === 'neither' || dotsPolynomial(bodyweightKg, equationSex) === null) return null;
   const anchors: Partial<Record<Anchor, number>> = {};
-  const groups: Partial<Record<Group, number>> = {};
+  const groups = { legs: 0, back: 0, chest: 0, shoulders: 0, arms: 0 };
+  const scored = { legs: false, back: false, chest: false, shoulders: false, arms: false };
   for (const set of sets) {
     if (!set.mapping || !(set.mapping.kx > 0 && Number.isFinite(set.mapping.kx))) continue;
     const decay = strengthDecay(diffDays(set.day, today));
@@ -145,21 +147,32 @@ export function strengthScore(input: {
     if (score === null) continue;
     const group = GROUP_BY_ANCHOR[anchor];
     anchors[anchor] = Math.max(anchors[anchor] ?? 0, score);
-    groups[group] = Math.max(groups[group] ?? 0, score);
+    groups[group] = Math.max(groups[group], score);
+    scored[group] = true;
   }
-  let weighted = 0;
-  let weightSum = 0;
-  for (const [group, score] of Object.entries(groups) as [Group, number][]) {
-    const weight = STRENGTH_RULE.weights[group];
-    weighted += weight * score;
-    weightSum += weight;
-  }
-  const overall = weightSum ? Math.min(STRENGTH_RULE.max, weighted / weightSum) : null;
+  const count = GROUPS.filter((group) => scored[group]).length;
+  const complete = count === GROUPS.length;
+  const overall = Math.min(
+    STRENGTH_RULE.max,
+    GROUPS.reduce((sum, group) => sum + groups[group] * STRENGTH_RULE.weights[group], 0),
+  );
   return {
     overall,
-    level: overall === null ? null : strengthLevel(overall),
+    level: complete ? strengthLevel(overall) : null,
     anchors,
     groups,
-    coverage: Object.keys(groups).length,
+    scored,
+    coverage: { scored: count, total: GROUPS.length },
+    complete,
+  };
+}
+
+type StrengthResult = ReturnType<typeof strengthScore>;
+
+export function compareStrengthScores(before: StrengthResult, after: StrengthResult) {
+  if (after === null) return null;
+  return {
+    overallDelta: after.overall - (before?.overall ?? 0),
+    newGroups: GROUPS.filter((group) => after.scored[group] && !before?.scored[group]),
   };
 }

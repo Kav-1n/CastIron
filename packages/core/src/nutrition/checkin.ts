@@ -1,10 +1,20 @@
+/**
+ * Use proposeCheckIn or validateManualTargets when setting targets. The lower-level
+ * macroTargets and validateManualEnergy helpers default minimumKcal to 0.
+ */
 import { bmi, bodyComposition, estimateBodyFatPct } from '../body/composition.ts';
 import { diffDays, weekdayOf, type Day } from '../schema/common.ts';
-import { completeIntakeDays, type IntakeDay } from './completeness.ts';
+import { completeIntakeDays, isLoggedDay, type IntakeDay } from './completeness.ts';
 import { bmr, formulaTdee, type EnergyProfile, type LifeStage } from './energy.ts';
 import { exerciseBudget, type StaticExercise, type TargetMode } from './exercise-energy.ts';
 import { energyGoal, GOAL_RULE, validateManualEnergy, type NutritionGoal } from './goals.ts';
-import { macroTargets, type MacroInput, type MacroTargets } from './macros.ts';
+import {
+  KCAL_PER_GRAM,
+  MACRO_RULE,
+  macroTargets,
+  type MacroInput,
+  type MacroTargets,
+} from './macros.ts';
 import {
   adaptiveTdee,
   clampWeeklyChange,
@@ -14,16 +24,24 @@ import {
   type TdeePoint,
 } from './tdee.ts';
 import { CALC_VERSION } from './version.ts';
+import { LABEL_ENERGY_TOLERANCE } from './validate.ts';
 
 /** Low-intake prompt thresholds (science.md §13 / PRD WB-5). */
-export const LOW_INTAKE_RULE = { rollingDays: 7, consecutiveDays: 14 } as const;
+export const LOW_INTAKE_RULE = {
+  rollingDays: 7,
+  minimumLoggedDays: 4,
+  consecutiveDays: 14,
+} as const;
 
-export function isCheckInDue(input: { today: Day; weekday: number; lastDecisionDay?: Day | null }) {
+export function isCheckInDue(input: {
+  today: Day;
+  weekday: number;
+  targetsStartDay: Day;
+  lastDecisionDay?: Day | null;
+}) {
   if (!Number.isInteger(input.weekday) || input.weekday < 0 || input.weekday > 6) return false;
   const daysSinceScheduled = (weekdayOf(input.today) + 7 - input.weekday) % 7;
-  return input.lastDecisionDay == null
-    ? daysSinceScheduled === 0
-    : diffDays(input.lastDecisionDay, input.today) > daysSinceScheduled;
+  return diffDays(input.lastDecisionDay ?? input.targetsStartDay, input.today) > daysSinceScheduled;
 }
 
 export function maintenanceBreakDue(
@@ -62,23 +80,26 @@ export function continuousDeficitStart(
   return start;
 }
 
-/** Missing or partial days break the streak. A 7-day average is only computed with 7 complete days. */
+/** WB-5 uses logged intake, excluding manually incomplete days. Automatic completeness is for adaptive TDEE. */
 export function lowIntakeCheckIn(today: Day, intake: readonly IntakeDay[], floorKcal: number) {
   if (!Number.isFinite(floorKcal) || floorKcal <= 0) return false;
-  const { rollingDays, consecutiveDays } = LOW_INTAKE_RULE;
+  const { rollingDays, minimumLoggedDays, consecutiveDays } = LOW_INTAKE_RULE;
   const values = new Map<number, number>();
-  for (const day of completeIntakeDays(intake)) {
+  for (const day of intake) {
+    if (day.complete === false || !isLoggedDay(day)) continue;
     const ago = diffDays(day.day, today);
     if (ago >= 0 && ago < rollingDays + consecutiveDays - 1) values.set(ago, day.energyKcal);
   }
   for (let end = 0; end < consecutiveDays; end++) {
     let average = 0;
+    let count = 0;
     for (let offset = 0; offset < rollingDays; offset++) {
       const kcal = values.get(end + offset);
-      if (kcal === undefined) return false;
-      average += kcal / rollingDays;
+      if (kcal === undefined) continue;
+      count++;
+      average += (kcal - average) / count;
     }
-    if (average >= floorKcal) return false;
+    if (count < minimumLoggedDays || average >= floorKcal) return false;
   }
   return true;
 }
@@ -147,21 +168,23 @@ export function proposeCheckIn(input: CheckInInput) {
     return { status: 'invalid' as const };
   const formula = formulaTdee(basal.kcal, budget.pal, lifeStage);
   if (!formula) return { status: 'invalid' as const };
-  const adaptive =
-    mode === 'adaptive'
-      ? adaptiveTdee({
-          today,
-          profile,
-          trendWeightKg,
-          bmrKcal: basal.kcal,
-          pal: budget.pal,
-          lifeStage,
-          weighIns,
-          intake,
-          previous: previousTdee ?? null,
-        })
-      : null;
-  if (mode === 'adaptive' && adaptive === null) return { status: 'invalid' as const };
+  const adaptiveSuspended =
+    mode === 'adaptive' && lifeStage !== 'none' ? ('lifeStage' as const) : null;
+  const shouldAdapt = mode === 'adaptive' && adaptiveSuspended === null;
+  const adaptive = shouldAdapt
+    ? adaptiveTdee({
+        today,
+        profile,
+        trendWeightKg,
+        bmrKcal: basal.kcal,
+        pal: budget.pal,
+        lifeStage,
+        weighIns,
+        intake,
+        previous: previousTdee ?? null,
+      })
+    : null;
+  if (shouldAdapt && adaptive === null) return { status: 'invalid' as const };
   if (
     adaptive?.status === 'hold' &&
     previousTargets &&
@@ -173,7 +196,9 @@ export function proposeCheckIn(input: CheckInInput) {
 
   const estimate = adaptive ?? formula;
   const activeEstimateKcal =
-    adaptive?.status === 'estimated' && previousTdee && !goalChange
+    previousTdee &&
+    lifeStage === 'none' &&
+    (previousTdee.source === 'adaptive' || (adaptive?.status === 'estimated' && !goalChange))
       ? clampWeeklyChange(previousTdee.estimateKcal, estimate.estimateKcal)
       : estimate.estimateKcal;
   if (activeEstimateKcal === null) return { status: 'invalid' as const };
@@ -210,22 +235,26 @@ export function proposeCheckIn(input: CheckInInput) {
   let targets: MacroTargets;
   let macroDetails: ReturnType<typeof macroTargets> = null;
   let macroInput: MacroInput | null = null;
-  let minimumKcal =
-    lifeStage === 'none' ? result.floorKcal : Math.max(result.floorKcal, goalInput.tdeeKcal);
+  let warnings: ManualTargetWarning[] = [];
+  const lifeStageMinimumKcal = lifeStage === 'none' ? 0 : formula.estimateKcal;
+  let minimumKcal = Math.max(result.floorKcal, lifeStageMinimumKcal);
   let maximumKcal: number | undefined;
   if (mode === 'manual') {
     if (!manual || !finiteTargets(manual)) return { status: 'invalid' as const };
-    const status = validateManualEnergy(
-      manual.energyKcal,
-      result.floorKcal,
+    const validation = validateManualTargets({
+      targets: manual,
+      profile,
+      activityPal: budget.pal,
+      trendWeightKg,
+      lifeStage,
       belowFloorAck,
-      lifeStage === 'none' ? 0 : tdee.estimateKcal,
-    );
-    if (status !== 'ok') return { status };
+    });
+    if (validation.status !== 'ok') return validation;
+    warnings = validation.warnings;
     targets = manual;
   } else {
     if (
-      mode === 'adaptive' &&
+      shouldAdapt &&
       previousTargets &&
       previousTargets.energyKcal >= minimumKcal &&
       !goalChange
@@ -276,18 +305,20 @@ export function proposeCheckIn(input: CheckInInput) {
     formula,
     previousTdee: previousTdee ?? null,
     previousTargets: previousTargets ?? null,
+    adaptiveSuspended,
     goalChange,
     tdee,
-    adaptive: adaptive
-      ? {
-          status: adaptive.status,
-          confidence: adaptive.confidence,
-          coverage: adaptive.coverage,
-          estimateKcal: adaptive.estimateKcal,
-          sdKcal: adaptive.sdKcal,
-          details: adaptive.inputs,
-        }
-      : null,
+    adaptive:
+      adaptive && adaptive.status !== 'suspended'
+        ? {
+            status: adaptive.status,
+            confidence: adaptive.confidence,
+            coverage: adaptive.coverage,
+            estimateKcal: adaptive.estimateKcal,
+            sdKcal: adaptive.sdKcal,
+            details: adaptive.inputs,
+          }
+        : null,
     goal: goalInput,
     goalResult: result,
     currentBmi,
@@ -296,6 +327,7 @@ export function proposeCheckIn(input: CheckInInput) {
     macroInput,
     macroDetails,
     minimumKcal,
+    lifeStageMinimumKcal,
     maximumKcal: maximumKcal ?? null,
     belowFloorAck,
     previousTrendWeightKg,
@@ -320,6 +352,8 @@ export function proposeCheckIn(input: CheckInInput) {
     targets,
     tdee,
     inputs,
+    warnings,
+    adaptiveSuspended,
     belowBmr: targets.energyKcal < basal.kcal,
   };
 }
@@ -330,17 +364,71 @@ function finiteTargets({ energyKcal, proteinG, fatG, carbsG, fiberG }: MacroTarg
   );
 }
 
-type ProposedCheckIn = Extract<ReturnType<typeof proposeCheckIn>, { status: 'ok' }>;
+type ManualTargetWarning = 'macroEnergyMismatch' | 'proteinBelowMinimum' | 'fatBelowMinimum';
+
+export function validateManualTargets(input: {
+  targets: MacroTargets;
+  profile: EnergyProfile;
+  activityPal: number;
+  trendWeightKg: number;
+  lifeStage: LifeStage;
+  belowFloorAck: boolean;
+}) {
+  const { targets, profile, activityPal, trendWeightKg, lifeStage, belowFloorAck } = input;
+  if (profile.ageYears < 18) return { status: 'adultTargetsOnly' as const };
+  const basal = bmr(profile);
+  const formula = basal && formulaTdee(basal.kcal, activityPal, lifeStage);
+  if (!formula || !finiteTargets(targets) || !Number.isFinite(trendWeightKg) || trendWeightKg <= 0)
+    return { status: 'invalid' as const };
+  const { energyKcal, proteinG, carbsG, fatG } = targets;
+  const status = validateManualEnergy(
+    energyKcal,
+    GOAL_RULE.floors[profile.equationSex],
+    belowFloorAck,
+    lifeStage === 'none' ? 0 : formula.estimateKcal,
+  );
+  if (status !== 'ok') return { status };
+  const warnings: ManualTargetWarning[] = [];
+  const macroKcal =
+    KCAL_PER_GRAM.proteinG * proteinG + KCAL_PER_GRAM.carbsG * carbsG + KCAL_PER_GRAM.fatG * fatG;
+  if (Math.abs(macroKcal - energyKcal) > energyKcal * LABEL_ENERGY_TOLERANCE)
+    warnings.push('macroEnergyMismatch');
+  if (proteinG < Math.ceil(MACRO_RULE.proteinFloor * trendWeightKg))
+    warnings.push('proteinBelowMinimum');
+  if (fatG < Math.ceil((energyKcal * MACRO_RULE.fatFloor) / KCAL_PER_GRAM.fatG))
+    warnings.push('fatBelowMinimum');
+  return { status: 'ok' as const, warnings };
+}
 
 /** Both choices produce an append-only decision, so keeping the current targets also closes the prompt. */
-export function decideCheckIn(proposal: ProposedCheckIn, decision: 'accept' | 'keepCurrent') {
+export function decideCheckIn(
+  proposal: ReturnType<typeof proposeCheckIn>,
+  decision: 'accept' | 'keepCurrent',
+) {
+  if (proposal.status !== 'ok') return { status: 'unsafe' as const, reasons: [proposal.status] };
   const { effectiveFrom, kind, targets, tdee, inputs } = proposal;
-  if (decision === 'keepCurrent' && !inputs.previousTargets) return null;
+  const previous = inputs.previousTargets;
+  if (decision === 'keepCurrent') {
+    if (!previous) return null;
+    const reasons: (
+      'adultTargetsOnly' | 'invalidTargets' | 'belowMinimum' | 'ackRequired' | 'lifeStage'
+    )[] = [];
+    if (inputs.profile.ageYears < 18) reasons.push('adultTargetsOnly');
+    if (previous.energyKcal <= 0 || !finiteTargets(previous)) reasons.push('invalidTargets');
+    if (previous.energyKcal < inputs.minimumKcal) reasons.push('belowMinimum');
+    if (previous.energyKcal < inputs.goalResult.floorKcal && !inputs.belowFloorAck)
+      reasons.push('ackRequired');
+    if (previous.energyKcal < inputs.lifeStageMinimumKcal) reasons.push('lifeStage');
+    if (reasons.length) return { status: 'unsafe' as const, reasons };
+    if (inputs.mode !== 'adaptive')
+      return { status: 'unsafe' as const, reasons: ['adaptiveOnly' as const] };
+  }
   return {
+    status: 'ok' as const,
     effectiveFrom,
-    kind,
-    targets: decision === 'keepCurrent' ? (inputs.previousTargets ?? targets) : targets,
-    tdee: decision === 'keepCurrent' ? inputs.previousTdee : tdee,
+    kind: decision === 'keepCurrent' ? ('adaptive' as const) : kind,
+    targets: decision === 'keepCurrent' ? (previous ?? targets) : targets,
+    tdee: decision === 'keepCurrent' && !proposal.adaptiveSuspended ? inputs.previousTdee : tdee,
     inputs: { ...inputs, proposedTargets: targets, decision },
   };
 }

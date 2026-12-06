@@ -33,6 +33,7 @@ export function dayCompleteness(day: IntakeDay, history: readonly IntakeDay[]) {
 function classify(day: IntakeDay, levels: readonly number[]) {
   if (!isLoggedDay(day)) return 'unlogged';
   if (day.complete != null) return day.complete ? 'complete' : 'incomplete';
+  if (day.energyKcal === 0) return 'incomplete';
   if (levels.length < COMPLETENESS.minHistoryDays) return 'complete';
   const sorted = [...levels].sort((a, b) => a - b);
   const middle = Math.floor(levels.length / 2);
