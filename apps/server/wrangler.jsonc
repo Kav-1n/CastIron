@@ -1,0 +1,35 @@
+// Cloudflare Worker deployment config. Local development needs no Cloudflare login:
+//   npm run build            (the assets directory must exist)
+//   npm run dev:worker       (wrangler dev --local, port 8787, Miniflare-backed local D1)
+//
+// Deploying needs the user's Cloudflare login and explicit OK (AGENTS.md), and is NOT part of B0:
+//   1. `wrangler d1 create castiron`, then paste the printed id into `database_id` below
+//      (or keep it out of git with a deploy-time override).
+//   2. `wrangler d1 migrations apply castiron --remote` (migrations arrive with B3).
+//   3. `wrangler secret put PEPPER` and `wrangler secret put WRAP_KEY` (see .dev.vars.example).
+//   4. `wrangler deploy`.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "castiron",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "castiron",
+      // Placeholder id: enough for `wrangler dev --local` (local D1 lives in .wrangler/). Replace at deploy time.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "vars": {
+    "ENVIRONMENT": "development",
+    "MAX_USERS": "500",
+    "ALLOW_SIGNUP": "true",
+  },
+}

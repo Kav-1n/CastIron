@@ -1,0 +1,22 @@
+{
+  "name": "@castiron/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hono API with two thin entry points: Cloudflare Worker (src/worker.ts) and Node + node:sqlite (src/node.ts).",
+  "scripts": {
+    "dev": "node --watch src/node.ts",
+    "start": "node src/node.ts",
+    "dev:worker": "wrangler dev --local --port 8787",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json"
+  },
+  "dependencies": {
+    "@castiron/core": "*",
+    "@hono/node-server": "2.1.11",
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261203.1",
+    "wrangler": "4.171.0"
+  }
+}
