@@ -34,7 +34,11 @@ describe('the Worker entry with an invalid configuration', () => {
     const secret = 'not-a-valid-origin-value';
     const res = await worker.fetch(
       new Request('https://castiron.example/api/auth/session'),
-      { DB: {} as D1Like, ORIGIN: secret },
+      {
+        DB: {} as D1Like,
+        ASSETS: { fetch: () => Promise.reject(new Error('unused')) },
+        ORIGIN: secret,
+      },
       {} as ExecutionContext,
     );
     expect(res.status).toBe(500);

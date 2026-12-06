@@ -2,7 +2,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from './app.ts';
+import { createNodeSqliteDb } from './db/node-sqlite.ts';
 import { cacheControlFor, createStaticHandler } from './static.ts';
+import { testConfig, TEST_ORIGIN } from './test/harness.ts';
+import { ROUTING_CASES, expectRoutingCase, makeAssetsFixture } from './test/routing.ts';
 
 let root: string;
 let handle: (request: Request) => Promise<Response>;
@@ -66,6 +70,12 @@ describe('static handler', () => {
     expect((await get('/assets/missing-123.js', nav)).status).toBe(404);
     expect((await get('/nope.png', nav)).status).toBe(404);
     expect((await get('/workouts', { accept: 'application/json' })).status).toBe(404);
+    // An HTML Accept is not enough when Fetch Metadata says the request is not a navigation.
+    expect((await get('/workouts', { ...nav, 'sec-fetch-mode': 'cors' })).status).toBe(404);
+    expect((await get('/data/foo', { 'sec-fetch-mode': 'navigate' })).status).toBe(404);
+    const miss = await get('/workouts', { accept: 'application/json' });
+    expect(miss.headers.get('cache-control')).toBe('no-store');
+    expect(await miss.text()).toBe('Not found');
   });
 
   it('refuses path traversal and malformed paths', async () => {
@@ -180,5 +190,45 @@ describe('reference data under /data (B3 addendum A1)', () => {
     ]) {
       expect(headersFileCacheControl(text, path), path).toBe(cacheControlFor(path));
     }
+  });
+});
+
+/**
+ * B3 fix round 2 M3: the Node entry answers the same routing table as the Worker (worker-routing.test.ts),
+ * through the whole app so `/api`, the security headers and the static handler are all in play.
+ */
+describe('Node static routing matches the Worker (B3 fix round 2 M3)', () => {
+  let fixture: string;
+  let app: ReturnType<typeof createApp>;
+
+  beforeAll(() => {
+    fixture = makeAssetsFixture();
+    app = createApp({
+      db: createNodeSqliteDb(':memory:'),
+      config: testConfig(),
+      version: '0.0.0-test',
+      assets: createStaticHandler(fixture),
+    });
+  });
+  afterAll(() => {
+    rmSync(fixture, { recursive: true, force: true });
+  });
+
+  for (const c of ROUTING_CASES) {
+    it(`${c.name}: ${String(c.status)}`, async () => {
+      const res = await app.fetch(new Request(`${TEST_ORIGIN}${c.path}`, { headers: c.headers }));
+      await expectRoutingCase(c, res);
+    });
+  }
+
+  it('answers a non-GET request outside /api with the plain 404', async () => {
+    const res = await app.fetch(
+      new Request(`${TEST_ORIGIN}/today`, {
+        method: 'POST',
+        headers: { 'sec-fetch-mode': 'navigate' },
+      }),
+    );
+    expect(res.status).toBe(404);
+    expect(res.headers.get('cache-control')).toBe('no-store');
   });
 });

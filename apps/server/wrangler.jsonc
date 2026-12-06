@@ -18,10 +18,16 @@
   "name": "castiron",
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-01",
+  // Static routing (B3 fix round 2 M3): existing files are served by Workers Static Assets with
+  // apps/web/public/_headers applied. /api and /api/* always run the Worker (Hono). Every other miss also
+  // runs the Worker ("none" instead of SPA mode), which serves the shell only for navigations outside
+  // /api, /data and /assets and answers everything else with a plain no-store 404 (src/spa.ts), so a
+  // missing UPC shard or hashed chunk is never HTML. src/worker-routing.test.ts runs this block in Miniflare.
   "assets": {
     "directory": "../web/dist",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"],
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": ["/api", "/api/*"],
   },
   "d1_databases": [
     {

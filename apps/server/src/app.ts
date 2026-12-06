@@ -19,6 +19,7 @@ import { accountRoutes } from './routes/account.ts';
 import { authRoutes } from './routes/auth.ts';
 import { syncRoutes } from './routes/sync.ts';
 import { securityHeaders } from './security-headers.ts';
+import { staticNotFound } from './spa.ts';
 
 export type { AppEnv } from './context.ts';
 
@@ -28,8 +29,9 @@ export interface AppDeps {
   /** Server version reported by `/api/health` (the root package.json version, in both entry points). */
   version: string;
   /**
-   * Serves everything outside `/api`. Provided by the Node entry (static files + SPA fallback).
-   * The Worker entry omits it: Workers Static Assets serves those requests without running the Worker.
+   * Serves everything outside `/api`. The Node entry passes its static file handler; the Worker passes a
+   * handler for asset misses only (Workers Static Assets serves existing files before the Worker runs).
+   * Without it, every non-API path is the plain static 404.
    */
   assets?: (request: Request) => Promise<Response>;
   /** The client IP, used only as an HMAC input for rate limits. Defaults to `CF-Connecting-IP` or `''`. */
@@ -66,7 +68,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.use('*', securityHeaders());
 
   // The gates, in the order of B3 review item 7. An unknown endpoint is a 404 before anything else looks at
-  // the request; every API response is no-store.
+  // the request; every API response is no-store. `/api` itself is covered too (fix round 2 M3).
+  app.use('/api', noStore(), apiNotFound(app));
   app.use('/api/*', noStore(), apiNotFound(app));
 
   // Registered before the remaining gates: health is exempt from Host, protocol and the rest (§8.1), so any
@@ -101,7 +104,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
     app.get('*', (c) => assets(c.req.raw));
   }
 
-  app.notFound((c) => c.text('Not found', 404));
+  app.notFound(() => staticNotFound());
   app.onError((error) => {
     if (error instanceof ApiError) return errorResponse(error);
     // Auth events and errors only (ADR-0005 §7): the error name, never request data or the message text,

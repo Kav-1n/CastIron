@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
+import { servesShell, staticNotFound } from './spa.ts';
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
@@ -39,11 +40,6 @@ export function cacheControlFor(pathname: string): string {
   return REVALIDATE;
 }
 
-function wantsHtml(request: Request): boolean {
-  if (request.headers.get('sec-fetch-mode') === 'navigate') return true;
-  return (request.headers.get('accept') ?? '').includes('text/html');
-}
-
 async function fileInfo(path: string): Promise<{ size: number; mtimeMs: number } | null> {
   try {
     const info = await stat(path);
@@ -54,9 +50,9 @@ async function fileInfo(path: string): Promise<{ size: number; mtimeMs: number }
 }
 
 /**
- * Static file handler for the Node entry. Serves `root` (the web `dist` directory) and falls back to
- * `index.html` for extension-less navigation requests, like Workers Static Assets with
- * `not_found_handling = "single-page-application"`. Security headers are added by the app middleware.
+ * Static file handler for the Node entry. Serves `root` (the web `dist` directory); a miss gets the SPA shell
+ * or a plain no-store `404` by the same rules as the Worker (`spa.ts`, B3 fix round 2 M3). Security headers
+ * are added by the app middleware.
  */
 export function createStaticHandler(root: string): (request: Request) => Promise<Response> {
   const rootDir = resolve(root);
@@ -76,18 +72,17 @@ export function createStaticHandler(root: string): (request: Request) => Promise
     }
     let filePath = resolve(rootDir, relative);
     if (filePath !== rootDir && !filePath.startsWith(rootDir + sep)) {
-      return new Response('Not found', { status: 404 });
+      return staticNotFound();
     }
 
     let servedPath = pathname;
     let info = await fileInfo(filePath);
     if (!info) {
-      const isAssetLike = extname(pathname) !== '';
-      if (isAssetLike || !wantsHtml(request)) return new Response('Not found', { status: 404 });
+      if (!servesShell(request, pathname)) return staticNotFound();
       filePath = join(rootDir, 'index.html');
       servedPath = '/index.html';
       info = await fileInfo(filePath);
-      if (!info) return new Response('Not found', { status: 404 });
+      if (!info) return staticNotFound();
     }
 
     const etag = `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`;
