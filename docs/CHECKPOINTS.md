@@ -433,3 +433,27 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - Local spec writers still running: U1f + B3b, Ask your AI (B5c, ADR-0008, FD-11), and the B7a1/B7a2/B7c/B8 review
   specs.
 - The 14:42 hourly update was missed during a context compaction and posted at 15:01.
+
+## 2026-12-06 15:35 EST — B1d merged; B4a final review FIX NEEDED; B2b dispatched; A1x additions written
+
+- B1d fix 1 (`b85a202`, notes `0f233cf`, gemini-neon): `bodyweightRepTarget` clamps infinities as the spec says and
+  keeps its rounding as a recorded deviation; `activeGym` is total; `gymFromPreset` documents its RangeError. Worktree
+  CI exit 0 (1,707 unit + 75 E2E). Merged as `729f6b2`; lint + typecheck green on integration after the merge.
+- B2b (exercise `needs` for the plan maker) dispatched to gemini-carbon in worktree `b2b-apparatus`
+  (`ctx_71a7f95a1013`); review by claude-opus.
+- B4a final review (`b75dba0`, gemini-carbon): FIX NEEDED, 0 blocker, 3 major, 2 minor, 3 nit. Reviewer CI exit 0 on
+  `25902f5`. Majors: `nutritionDaily` looked back 60 calendar days instead of core's 28 prior logged days, so
+  completeness could disagree with core and change with the query range; `importData` could throw (logical-key
+  dedupe over the record size limit, non-JSON values in parsed input) and leave two live rows for one logical key;
+  `putMerged` with `enqueue` skipped the outbox and size guard when the stored copy was newer. Minors: ESLint lacked
+  the §2.1 web layer rows; `wipeSyncedStores` left `foreign`. The reviewer endorsed the author's ARCH §12 wording (the
+  SW never opens the app database; Workbox's expiration plugin keeps its own store). Fix 1 (claude-opus,
+  `ctx_ca0f7345c7ec`) also merges integration (B1d) and adds `gymAdapt: null` and settings defaults to every seed.
+  A focused re-review of the fix delta follows, because the fixes include three majors.
+- Coordinator decisions for Ask your AI (B5c): the saved group label is "AI estimate" (not "Photo estimate"); FD-11
+  ships before the real-iPhone K5 checks pass, since every fallback (download, clipboard, manual paste) works
+  without them.
+- Spec edits (uncommitted until the B5c check returns): Q2 checks the Ask-your-AI privacy notice and now matches
+  B4a/B8 on partial imports (a bad record is reported and the rest imports; nothing makes `importData` throw); B8
+  "Clear caches" leaves Workbox's `workbox-expiration` store alone; A1x gains the gym, import-rule, ownership, B7a
+  split, import-as-built, `needs` and Ask-your-AI items.

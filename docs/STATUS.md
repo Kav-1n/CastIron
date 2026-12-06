@@ -1,24 +1,25 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 15:20 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 15:35 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
-**Phase 3: core data layer (B4a) and gym profiles (B1d) finishing review; spec rounds for U1f, B3b, Ask your AI and
-the four S1 review specs. Feature wave F1 starts once B4a, U1f and B1d merge.**
+**Phase 3: core data layer (B4a) in review fixes; B2b (exercise `needs`) building; spec rounds for U1f, B3b, Ask
+your AI and the four S1 review specs. Feature wave F1 starts once B4a and U1f merge.**
 - Research (R1–R7), PRD, ARCHITECTURE v1 and ADRs 0001–0007 are done. The ARCH/ADR text amendments (A1x) are still
   to do.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
-  B2 data pipeline (`c30a714`), D2 dark-only lavender theme (`6d13007`) and **S1 specs (`80b4a6f`)**, plus the
-  plan-maker specs (`d4ca7ff`, `0781019`, `e8bf3b1`). Full CI is green at `6d13007` (1,657 unit tests, 75 E2E,
-  initial route 123.96 KB gzip of 200); later commits are docs only.
+  B2 data pipeline (`c30a714`), D2 dark-only lavender theme (`6d13007`), S1 specs (`80b4a6f`), the plan-maker
+  specs (`d4ca7ff`, `0781019`, `e8bf3b1`) and **B1d gym profiles (`729f6b2`)**. Full CI is green at `6d13007` (1,657
+  unit tests, 75 E2E, initial route 123.96 KB gzip of 200); B1d's branch CI was green (1,707 unit, 75 E2E) and lint +
+  typecheck pass on `729f6b2`.
 - Model policy (user, 13:32): no ChatGPT (Codex) or GitHub Copilot plans. Workers run on the Antigravity account
   (Gemini and Claude); Claude Code on Claude Pro is the only fallback. Reviewers come from the other model family.
-- Running (Orca): **B4a final review** (`ctx_5f6cdfefe06f`, gemini-carbon; worktree `b4a-data-layer`), **B1d fix 1**
-  (`ctx_835bf700cd97`, gemini-neon; worktree `b1d-gym-fit`; review PASS `04631b4`).
-- Running (local writers in this worktree, no commits): U1f (shell follow-ups) and B3b (self-host backups) specs with
-  their review specs; Ask-your-AI specs (B5c + review spec, ADR-0008, PRD FD-11, food/ia/content screens); review
-  specs for B7a1, B7a2, B7c and B8.
+- Running (Orca): **B4a fix 1** (`ctx_ca0f7345c7ec`, claude-opus; worktree `b4a-data-layer`; review FIX NEEDED
+  `b75dba0`), **B2b** (`ctx_71a7f95a1013`, gemini-carbon; worktree `b2b-apparatus`).
+- Running (local, in this worktree, no commits): U1f and B3b spec writer; B5c spec checker (the Ask-your-AI drafts
+  are written: B5c + review spec, ADR-0008, PRD FD-11, food/ia/content screens); review-spec writer (B7a1, B7a2 and
+  B7c written, B8 next).
 - Specs ready: A1x, B2b, B4b, B5a, B6a, B5b-1, B5b-2, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
@@ -54,21 +55,18 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
-2. **B1d fix 1** → coordinator diff check → merge `--no-ff` (CI green on the branch; integration changed only in docs
-   since `d4ca7ff`) → lint → release → dispatch **B2b** (gemini-4-carbon-high, reviewer claude-opus; copy
-   `tools/data/.cache/` from `b2-data-pipeline`).
-3. **B4a final review** → fixes to the author (`ctx_231417923d18` reopens with a new id), including: merge integration
-   (with B1d) into the branch and add `gymAdapt: null` (and `gyms` if needed) where full workout or settings records
-   are built (`db/testing/seed.ts`, `e2eSeed.ts`) → merge with CI green (lib/index.ts: keep both sides) → lint →
-   release → **B4b** (claude-opus, reviewer gemini-4-carbon-high).
-4. **Local writers:** review and commit U1f + B3b (then dispatch U1f, gemini-4-neon-high / claude-sonnet; it must
-   merge before B6a, B7a1, B7a2 and B7c; B3b any time), the Ask-your-AI specs (with the uncommitted PRD.md and
-   content.md plan-maker edits; then S1 #8 content strings), and the four review specs.
-5. **A1x** once the Ask-your-AI and QA edits are committed: S1 #9/#11, the plan-maker ARCH items (`workouts.gymAdapt`,
-   `settings.gyms`, `needs`, sizes 20,548 B and 20/11/6/4), Ask-your-AI items, QA items and B4a's §12 SW-caching
-   wording.
-6. Feature waves: F1 (B5a, B6a, B7a1, B7a2) after B4a, U1f and B1d; then B8, B7c, B5c, B5b-1 ∥ B5b-2,
-   B6b-1 → B6b-2, B7b. Then Q1–Q4, optional B9, then L1.
+2. **B4a fix 1** (`ctx_ca0f7345c7ec`) → check commits, notes and CI → re-review 1 of the fix delta by
+   `ctx_5f6cdfefe06f` (base `b75dba0`) → merge `--no-ff` with CI green → lint + typecheck → release → **B4b**
+   (claude-opus, reviewer gemini-4-carbon-high).
+3. **B2b** → review (claude-opus, `reviews/B2b-review.md`, base `729f6b2`) → fixes → merge → release.
+4. **B5c spec check** → apply fixes and "Photo estimate" → "AI estimate" (B5c.md, content.md, food.md, ADR-0008) →
+   commit the Ask-your-AI docs with the pending Q2, B8, A1x, KNOWN_ISSUES and review-common edits → S1 #8 content
+   strings.
+5. **Local writers:** review and commit U1f + B3b (then dispatch U1f, gemini-4-neon-high / claude-sonnet; it must
+   merge before B6a, B7a1, B7a2 and B7c; B3b any time) and the four review specs.
+6. **A1x** (gemini-4-carbon-high, verified by Claude) after B4a merges and the Ask-your-AI docs are committed.
+7. Feature waves: F1 (B5a, B6a, B7a1, B7a2) after B4a and U1f; then B8, B7c, B5c, B5b-1 ∥ B5b-2,
+   B6b-1 → B6b-2 (needs B2b), B7b. Then Q1–Q4, optional B9, then L1.
 
 ## Blockers / needs user (ask only when the work reaches them)
 - **Deploy:** needs the user's Cloudflare login, an origin name, and explicit approval (ARCH §15, §19 #14).
