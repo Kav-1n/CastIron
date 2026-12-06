@@ -1,0 +1,104 @@
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import { Button, IconButton } from '@/ui/Button';
+import { Sheet } from '@/ui/Dialog';
+import { Switch } from '@/ui/Switch';
+import type { ResolvedTodayCard } from './todayCardsStorage';
+
+export interface CustomizeTodaySheetProps {
+  readonly isOpen: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly opener?: HTMLElement | null;
+  readonly cards: readonly ResolvedTodayCard[];
+  readonly onMove: (id: string, direction: 'up' | 'down') => void;
+  readonly onToggleVisible: (id: string, visible: boolean) => void;
+  readonly onReset: () => void;
+}
+
+/**
+ * Today Customize sheet (PRD TD-1, D1 `screens/today.md`):
+ * Accessible show/hide switches and Move up / Move down controls (never drag-only).
+ */
+export function CustomizeTodaySheet({
+  isOpen,
+  onOpenChange,
+  opener,
+  cards,
+  onMove,
+  onToggleVisible,
+  onReset,
+}: CustomizeTodaySheetProps) {
+  return (
+    <Sheet
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      {...(opener !== undefined ? { opener } : {})}
+      title="Customize Today"
+      description="Choose which cards appear on this device and set their order."
+      footer={
+        <>
+          <Button variant="ghost" size="sm" onPress={onReset}>
+            Reset default
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onPress={() => {
+              onOpenChange(false);
+            }}
+          >
+            Done
+          </Button>
+        </>
+      }
+    >
+      {cards.length === 0 ? (
+        <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+          No summary cards are available to customize yet.
+        </p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {cards.map(({ card, hidden }, index) => (
+            <li
+              key={card.id}
+              data-ui="card"
+              className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised px-3 py-2"
+            >
+              <div className="min-w-0 flex-1">
+                <Switch
+                  isSelected={!hidden}
+                  onChange={(visible) => {
+                    onToggleVisible(card.id, visible);
+                  }}
+                >
+                  {card.title}
+                </Switch>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <IconButton
+                  variant="secondary"
+                  aria-label={`Move ${card.title} up`}
+                  isDisabled={index === 0}
+                  onPress={() => {
+                    onMove(card.id, 'up');
+                  }}
+                >
+                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                </IconButton>
+                <IconButton
+                  variant="secondary"
+                  aria-label={`Move ${card.title} down`}
+                  isDisabled={index === cards.length - 1}
+                  onPress={() => {
+                    onMove(card.id, 'down');
+                  }}
+                >
+                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                </IconButton>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Sheet>
+  );
+}
