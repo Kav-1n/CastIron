@@ -12,7 +12,7 @@ export const SAVED_MEAL_ITEMS_MAX = 30;
 
 export const savedMealShape = {
   name: Name.min(1),
-  /** Up to 50 snapshots, each with its own id. Logging the meal creates one diary entry per item. */
+  /** Up to `SAVED_MEAL_ITEMS_MAX` snapshots, each with its own id. Logging the meal creates one diary entry per item. */
   items: z.array(SnapshotItem).max(SAVED_MEAL_ITEMS_MAX),
   /** The diary section the meal is usually logged to, or null. */
   sectionHint: Uuid.nullable(),

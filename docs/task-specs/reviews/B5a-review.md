@@ -44,11 +44,17 @@ specifics and the focus items.
 9. **Days and routes.** `/food` redirects to the local day through `lib/dates.ts`; an invalid `$day` renders the
    not-found page; `?mode=` overrides the setting for that view only; the add sub-route uses `SplitPane` on desktop
    and a full-screen route on iPhone; entries logged just before and just after local midnight land on the right
-   days. Say whether B5b can add `/food/$day/scan` and `/food/library/*` with small additive edits, as the note
-   claims.
+   days. Say whether B5b-1 (scan) and B5b-2 (food library) can add `/food/$day/scan` and `/food/library/*` with small
+   additive edits, as the note claims.
 10. **Completeness and water (NU-5, NU-6).** The manual day status uses `upsertByKey` on `dayStatus` and the wording
     explains that incomplete days are left out of the adaptive TDEE; water presets, custom amounts, Undo and
     progress against `targets.waterMl`.
 11. **Diary settings.** Adding, renaming, reordering and removing sections: say what happens to existing entries in
     a removed or renamed section (they must stay visible and editable, never vanish).
 12. **Speed target.** The E2E test logs a recent food from Today in at most 3 taps, counting every tap.
+13. **Shared components and shell e2e (U1 deferrals).** MacroSummary and FoodRow with ProvenancePill match
+    `components.md` §4.3–§4.4 (text plus colour, never colour alone; long names and brands wrap at 390 px), live in
+    `features/nutrition/components/` and are exported from `features/nutrition/index.ts` for B5b-1 and B5b-2. The
+    production-build E2E opens the Customize sheet and an Undo toast, checks focus return and runs
+    `expectNoAxeViolations` in light and dark, through `e2e/support/test.ts`. The search worker re-indexes on the
+    `tables` message for `foodCache` (B4a D4).

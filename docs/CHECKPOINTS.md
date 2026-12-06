@@ -227,3 +227,39 @@ Newest last. One entry per milestone: what changed, where, and verification.
   not body weight).
 - B3 fix 2 done (`6931cf0`, 915 unit + 27 E2E). Re-review 2 runs on gemini-4-carbon high (`ctx_1aabccb4cf0b`)
   because Codex is at 88 % of its session.
+
+## 2026-12-06 09:15 EST — B1, B1c fix 1 and B3 merged; U1 and S2 reviews FIX NEEDED; five fix rounds out
+
+- Merged with re-review PASS:
+  - B1 fix round 3 (`922bb8e`; re-review 1 gemini-4-carbon high `14e8195`: 0 blocker, 0 major, 0 minor, 1 nit) as
+    `dc0998e`;
+  - B1c fix round 1 (`855d26f`; re-review 1 claude-opus-5-5 `f3741d6`: 0 blocker, 0 major, 1 minor, 2 nit) as
+    `d8491e3`;
+  - B3 fix round 2 (`6931cf0`; re-review 2 gemini-4-carbon high `d051dac`: 0 blocker, 0 major, 2 minor, 2 nit) as
+    `20deef3`.
+- The B3 merge broke lint: `core/sync/protocol.ts` imported `zod` directly, which B1's new ESLint rule bans. Fixed in
+  `5eaac36` (import from `../schema/zod.ts`). Lesson: run lint after every merge, before committing it.
+- `npm run ci` green at `aa63a1b`.
+- Spec amendments (`aa63a1b`):
+  - B5a builds MacroSummary and FoodRow with ProvenancePill, and owns the production-build e2e of the Customize sheet
+    and the Undo toast;
+  - B6a builds ActiveWorkoutBar and exports `toScoredSets` and `worstCaseWorkoutBytes`; exerciseStats also reads
+    customExercises and catalogExercises;
+  - B4a: every foodCache write and every catalog swap bumps `meta.tableVersions` and posts `tables`; B4a owns the CSP
+    guard e2e; workers may import the npm packages they need;
+  - `_feature-common.md`: e2e tests use the shared `e2e/support/test.ts` fixture and run axe at every impact.
+- U1 review (claude-sonnet-5-5 high, `1fb60ac`): FIX NEEDED, 0 blocker, 2 major (focus lost after closing the
+  shortcuts overlay or the palette; a Shell.test.tsx hook-timeout flake), 7 minor, 7 nit. Decisions: Zod `jitless`
+  stays in `core/schema/zod.ts` and B4a owns its guard e2e; `SettingsSectionContribution` loses `order` (the host
+  orders by `SETTINGS_SECTION_IDS`); shortcut guards for text-entry roles and open modals; the shared e2e fixture.
+- S2 review (claude-opus-5-5, `4d8f643`): FIX NEEDED, 0 blocker, 13 major, 11 minor, 4 nit. Decisions:
+  - split B5b into B5b-1 (scan and Open Food Facts) and B5b-2 (food library), and B6b into B6b-1 (routines, programs,
+    schedule, onboarding program step) and B6b-2 (readiness, deloads, template update, share card);
+  - core strength levels only (Beginner 0–199 … Elite 500–600), no "Starter" level;
+  - custom foods gain `gPerMl` (B1 follow-up 1); the button is "Skip day"; `dayStatus.note` goes to the backlog.
+- Open Food Facts CORS checked on 2026-12-06: the product API answers `Access-Control-Allow-Origin: *` and
+  search.openfoodfacts.org echoes the request Origin, so B5b-1 builds no proxy (K4 now needs only the real-iPhone check).
+- B2 fix round 1 done (`83ed609`: CI green, two full `data:build` runs byte-identical); re-review 1 running on
+  claude-opus-5-5 high (`ctx_d55339e12805`).
+- Fix rounds sent: U1 fix 1 (`ctx_3c72eaf80d43`), S2 fix 1 (`ctx_f7547d326e0f`), B1 follow-up 1 `gPerMl`
+  (`ctx_7a788f12fd08`), B1c fix 2 custom-split check-in (`ctx_d3f99940de5e`), B3 fix 3 (`ctx_d66aaf13373f`).
