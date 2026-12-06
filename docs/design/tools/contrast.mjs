@@ -139,8 +139,8 @@ function assertFontShorthandsRestateTabularNums(css) {
 }
 
 /**
- * Assert every `[data-ui='...']` value referenced in `tokens.css` is documented
- * in `docs/design/components.md`.
+ * Assert every `[data-ui='...']` value referenced in `tokens.css` appears in a row
+ * of the `### 5.1` `data-ui` contract table in `docs/design/components.md` (never prose).
  */
 function assertDataUiContract(css, componentsMd) {
   const values = new Set();
@@ -153,15 +153,45 @@ function assertDataUiContract(css, componentsMd) {
   if (values.size === 0) {
     throw new Error('Expected `[data-ui=...]` selectors in tokens.css.');
   }
+
+  // Isolate strictly the `### 5.1` section and collect `data-ui="..."` tokens only from table rows.
+  const sectionStart = componentsMd.search(/^###\s+5\.1\b/m);
+  if (sectionStart === -1) {
+    throw new Error('Could not find `### 5.1` data-ui contract table heading in components.md.');
+  }
+  const rest = componentsMd.slice(sectionStart);
+  const firstNl = rest.indexOf('\n');
+  const afterHeading = firstNl === -1 ? '' : rest.slice(firstNl + 1);
+  const nextHeadingIdx = afterHeading.search(/^#{2,3}\s+/m);
+  const section = nextHeadingIdx === -1 ? afterHeading : afterHeading.slice(0, nextHeadingIdx);
+
+  const tableTokens = new Set();
+  for (const line of section.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('|')) continue;
+    const cols = trimmed.split('|').map((c) => c.trim());
+    // Data row: cols[0] is empty before leading '|', cols[1] component, cols[2] attribute/hook
+    const hookCol = cols[2] ?? '';
+    const tokRe = /data-ui="([a-z0-9-]+)"/g;
+    let tokMatch = tokRe.exec(hookCol);
+    while (tokMatch !== null) {
+      tableTokens.add(tokMatch[1]);
+      tokMatch = tokRe.exec(hookCol);
+    }
+  }
+  if (tableTokens.size === 0) {
+    throw new Error('Found 0 `data-ui="..."` entries in components.md §5.1 contract table.');
+  }
+
   const missing = [];
   for (const val of [...values].sort()) {
-    if (!componentsMd.includes(`data-ui="${val}"`)) {
+    if (!tableTokens.has(val)) {
       missing.push(val);
     }
   }
   if (missing.length > 0) {
     throw new Error(
-      `data-ui values present in tokens.css but missing from components.md contract table: ${missing.join(', ')}`,
+      `data-ui values present in tokens.css but missing from components.md §5.1 contract table: ${missing.join(', ')}`,
     );
   }
   return values.size;

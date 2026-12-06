@@ -105,14 +105,7 @@ Castiron's signature single-scroll strength logger (TR-3 through TR-11, PG-4, PG
 │ ██████████░░░░░ Alerts while app open │   (or WorkoutNumberPad when editing)
 └───────────────────────────────────────┘
 ```
-- **Responsive & Dynamic Type reflow (`container-type: inline-size; container-name: set-list;` on the set list):**
-  - **Padding & container width:** Matches the mockup — at `390 px` viewport, outer page padding is `16 px` each side (`32 px`) and exercise-card padding is `12 px` each side (`24 px`), giving a `334 px` (`20.875rem` at 1×) set-list container. Below `360 px` (e.g., `320 px` viewport), outer padding tightens to `12 px` each side (`24 px`) and card padding to `8 px` each side (`16 px`), giving `280 px` (`17.5rem` at 1×).
-  - **Fixed vs. scaling columns:** Set badge (`44 px`) and `SetCompleteSwitch` (`44 px`) stay fixed at `44 px` touch targets (`88 px` total); `Previous` (`min 4.0rem`), `Weight` (`min 3.875rem` / `4.5ch`), `Reps` (`min 3.125rem` / `3.5ch`), and `RIR` (`min 2.75rem`) scale with `rem`.
-  - **6-column arithmetic (default `> 20.5rem`):** `88 px + 5×5 px gaps + (4.0 + 3.875 + 3.125 + 2.75)rem = 113 px + 13.75rem`. At `390 px` 1× (`16 px/rem`), `113 + 220 = 333 px ≤ 334 px` (fits cleanly on one line; `Previous` would clip around ~`1.23×` without reflow).
-  - **Stage 1 (`@container set-list (max-width: 20.5rem)`):** Triggers well before `1.23×` at `390 px` (at ~`1.02×`) and at all viewports `< 384 px`, moving `Previous` onto a sub-line beneath the set number (`Prev 80×10`). At `320 px` 1× with RIR on: `44 + 44 + 4×4 gaps + 9.375rem (150 px) = 254 px ≤ 280 px`.
-  - **Stage 2 (`@container set-list (max-width: 15.5rem)`):** Moves `RIR` onto the sub-line beside `Previous`, leaving `Set + Weight + Reps + ✓` (`100 px + 6.625rem = 312 px ≤ 334 px` at `200%` zoom on `390 px`).
-  - **Stage 3 (beyond ~2× text scale, `@container set-list (max-width: 11.5rem)`):** Wraps into a 2-row flex-wrap layout so the row **never scrolls sideways** at any Dynamic Type size.
-  - **Unverified on device:** whether `rem` container queries respond automatically to iOS Dynamic Type scaling is tracked under Unverified for the real-iPhone checklist (K5).
+- **Responsive & Dynamic Type reflow:** The set list uses `container-type: inline-size; container-name: set-list;` with the four-stage `rem` container-query rules (`> 20.25rem` → `≤ 20.25rem` → `≤ 16.75rem` → `≤ 13.75rem` flex-wrap) defined in [`components.md`](../components.md) §4.5 (single source of truth for column minimums, container widths `332 px` at `390 px` and `280 px` at `320 px`, and stage engage scales; verified to 0 px overflow across `0.875×`–`3.0×`). Real-iPhone Dynamic Type response to `rem` container queries remains **unverified** until K5.
 
 ### Layout — Desktop (`1440×900` Split Pane)
 ```text

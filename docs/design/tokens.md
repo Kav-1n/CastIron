@@ -121,6 +121,8 @@ CVD separation (linearised Machado 2009 severity 1.0, CIE76 ΔE; protan & deutan
 Static assertions: theme block parity IDENTICAL; 1 font shorthand rule(s) restate tabular-nums; 14 data-ui tokens matched in components.md.
 Checked 72 contrast pairs across 4 themes + 84 CVD pairs (protan & deutan) (456 checks): ALL PASS.
 
+> **Thin CVD margins note (recheck if retuning tokens):** Every enforced pair meets ΔE76 ≥ 10, but three high-contrast pairs sit close to the floor — **Light HC chart `1/5` protan `10.2`**, **Light HC macro `energy/carbs` protan `10.9`**, and **Dark HC chart `5/6` deutan `11.1`**. Always re-run `node docs/design/tools/contrast.mjs` after any palette adjustment.
+
 ### Colour-vision deficiency (CVD) & non-colour cues
 Chart series 1–6 (`15` pairs per theme) and the 4 core macro colours (`--macro-energy`, `--macro-protein`, `--macro-carbs`, `--macro-fat`; `6` pairs per theme) are verified by converting sRGB to **linear RGB**, applying the **Machado, Oliveira & Fernandes (2009)** severity 1.0 matrices (`protan`, `deutan`, `tritan`), and computing CIE76 L*a*b* ΔE. Every single pair across all four themes achieves **ΔE76 ≥ 10 under both protanopia and deuteranopia** (and ≥ 11.2 under tritanopia) with zero contrast compromises. **Hard rule in `ChartContainer` and `MacroSummary`: no series or macro may ever rely on colour alone.** Every chart series pairs colour with a distinct dash pattern or marker shape plus a plain-English summary and data-table toggle, and every macro bar/ring segment/total always displays its explicit text label (`P`, `C`, `F`, or energy unit):
 
