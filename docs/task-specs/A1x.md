@@ -90,7 +90,7 @@ rather than renumbering, because other docs cite them.
    - lockouts: 15 min × 2^(k−1), capped at 1 h, and unknown usernames count too; plus the A3 lockout scope;
    - full resync with `mode=full` and `minValidSeq`;
    - the error precedence: framing, media type and shape (400) → size (413) → authorization (401) → stored-batch
-     hash (422) → stale key (409) → conflicts. There is no 415 code;
+     hash (422) → stale key (409) → quota (507) → conflicts. There is no 415 code;
    - pull limits of 2 MiB and 500 rows;
    - Argon2id m=65536, t=3, p=1;
    - device names of 1–100 characters;
