@@ -1091,4 +1091,105 @@ describe('[PG-8] Movement-pattern fixes (Deliverable 6)', () => {
     expect(byId.get('fx:Drag_Curl')?.movementPattern).toBe('horizontalPull');
     expect(byId.get('fx:Wrist_Rotations_Sample')?.movementPattern).toBe('isolationUpper');
   });
+
+  it('[PG-8] applies curation/exercises.csv movementPattern overrides with matching restClass and increments (Deliverable 6c)', async () => {
+    const [overridesCsv, needsCsv] = await Promise.all([
+      readFile(path.join(CURATION_DIR, 'exercises.csv'), 'utf8'),
+      readFile(path.join(CURATION_DIR, 'needs.csv'), 'utf8'),
+    ]);
+
+    const samples = [
+      {
+        id: 'Wide-Grip_Decline_Barbell_Pullover',
+        name: 'Wide-Grip Decline Barbell Pullover',
+        force: 'pull',
+        level: 'intermediate',
+        mechanic: 'compound',
+        equipment: 'barbell',
+        primaryMuscles: ['chest'],
+        secondaryMuscles: ['lats', 'triceps'],
+        instructions: ['Lie on a decline bench and lower the barbell in an arc behind your head.'],
+        category: 'strength',
+      },
+      {
+        id: 'Calf_Press_On_The_Leg_Press_Machine',
+        name: 'Calf Press On The Leg Press Machine',
+        force: 'push',
+        level: 'beginner',
+        mechanic: 'isolation',
+        equipment: 'machine',
+        primaryMuscles: ['calves'],
+        secondaryMuscles: [],
+        instructions: ['Lower the safety bars and press with the balls of your feet.'],
+        category: 'strength',
+      },
+      {
+        id: 'Flutter_Kicks',
+        name: 'Flutter Kicks',
+        force: 'pull',
+        level: 'beginner',
+        mechanic: 'compound',
+        equipment: 'body only',
+        primaryMuscles: ['glutes'],
+        secondaryMuscles: ['hamstrings'],
+        instructions: ['On a flat bench lie facedown with hips on the edge and alternate kicks.'],
+        category: 'strength',
+      },
+      {
+        id: 'Wide_Stance_Stiff_Legs',
+        name: 'Wide Stance Stiff Legs',
+        force: 'pull',
+        level: 'intermediate',
+        mechanic: 'compound',
+        equipment: 'barbell',
+        primaryMuscles: ['hamstrings'],
+        secondaryMuscles: ['glutes', 'lower back'],
+        instructions: ['Hinge at the hips with a wide stance and neutral spine.'],
+        category: 'powerlifting',
+      },
+    ];
+
+    const sampleIds = new Set(samples.map((s) => s.id));
+    const filteredOverrides = overridesCsv
+      .split(/\r?\n/)
+      .filter((line, idx) => idx === 0 || sampleIds.has(line.split(',')[0]?.trim() ?? ''))
+      .join('\n');
+    const filteredNeeds = needsCsv
+      .split(/\r?\n/)
+      .filter((line, idx) => idx === 0 || sampleIds.has(line.split(',')[0]?.trim() ?? ''))
+      .join('\n');
+
+    const built = await transformExercisesCatalog(
+      samples,
+      filteredOverrides,
+      EMPTY_ADDITIONS,
+      filteredNeeds,
+    );
+    const byId = new Map(built.exercises.map((e) => [e.id, e]));
+
+    expect(byId.get('fx:Wide-Grip_Decline_Barbell_Pullover')).toMatchObject({
+      movementPattern: 'isolationUpper',
+      restClass: 'isolation',
+      defaultIncrement: { kg: 1.25, lb: 2.5 },
+      needs: ['bench'],
+    });
+    expect(byId.get('fx:Calf_Press_On_The_Leg_Press_Machine')).toMatchObject({
+      movementPattern: 'isolationLower',
+      restClass: 'isolation',
+      defaultIncrement: { kg: 5, lb: 10 },
+      needs: [],
+    });
+    expect(byId.get('fx:Flutter_Kicks')).toMatchObject({
+      movementPattern: 'core',
+      restClass: 'isolation',
+      defaultIncrement: { kg: 0, lb: 0 },
+      needs: ['bench'],
+    });
+    expect(byId.get('fx:Wide_Stance_Stiff_Legs')).toMatchObject({
+      movementPattern: 'hinge',
+      restClass: 'heavyCompound',
+      defaultIncrement: { kg: 2.5, lb: 5 },
+      needs: [],
+    });
+  });
 });
