@@ -23,7 +23,7 @@ export const waterLogs = defineTable({
   fields: WaterLogFields,
   record: WaterLog,
   fieldNames: Object.keys(waterLogShape),
-  writeGroups: { placement: ['day', 'loggedAt'] },
+  writeGroups: { 'g:placement': ['day', 'loggedAt'] },
   logicalKey: null,
   defaults: {},
 });

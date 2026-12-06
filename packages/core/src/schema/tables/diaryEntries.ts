@@ -34,7 +34,7 @@ export const diaryEntryShape = {
 
 const DiaryEntryFieldsBase = z.looseObject(diaryEntryShape);
 export type DiaryEntryFields = z.infer<typeof DiaryEntryFieldsBase>;
-/** All snapshot fields sit in the `nutrition` write group, so the snapshot rules stay inside one unit. */
+/** All snapshot fields sit in the `g:nutrition` write group, so the snapshot rules stay inside one unit. */
 export const DiaryEntryFields = DiaryEntryFieldsBase.superRefine(checkNutritionSnapshot);
 
 export const DiaryEntry = withEnvelope(diaryEntryShape).superRefine(checkNutritionSnapshot);
@@ -47,8 +47,8 @@ export const diaryEntries = defineTable({
   record: DiaryEntry,
   fieldNames: Object.keys(diaryEntryShape),
   writeGroups: {
-    placement: ['day', 'loggedAt', 'sectionId'],
-    nutrition: [
+    'g:placement': ['day', 'loggedAt', 'sectionId'],
+    'g:nutrition': [
       'foodKey',
       'source',
       'name',

@@ -1,6 +1,7 @@
 /**
  * Merge units and write groups (ARCHITECTURE §4.4). `fieldHlc` keys are merge-unit names: the write-group name
- * for a field in a group, otherwise the field name. Unknown fields (from newer clients) are units named after
+ * (always `g:` prefixed, for example `g:placement`) for a field in a group, otherwise the field name. Field names
+ * never contain `:`, so the two never collide. Unknown fields (from newer clients) are units named after
  * themselves, and `deleted` is always its own unit. Envelope fields other than `deleted` are not units.
  */
 import { DELETED_UNIT, isEnvelopeKey } from './envelope.ts';

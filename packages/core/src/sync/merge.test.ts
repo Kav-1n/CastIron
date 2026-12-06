@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { parseRecord, TABLE_NAMES, type Envelope, type WaterLog } from '../schema/index.ts';
+import {
+  parseRecord,
+  TABLE_NAMES,
+  type BodyMetric,
+  type Envelope,
+  type WaterLog,
+} from '../schema/index.ts';
 import {
   epochMsArb,
   fieldsArb,
@@ -103,17 +109,17 @@ describe('merge laws on generated records of every table', () => {
 describe('merge', () => {
   it('takes each unit from the side with the larger HLC', () => {
     const a = water(
-      { deleted: h(1), placement: h(5), amount: h(1) },
+      { deleted: h(1), 'g:placement': h(5), amount: h(1) },
       { day: '2026-12-07', loggedAt: 7, amount: { value: 1, unit: 'ml' } },
     );
     const b = water(
-      { deleted: h(2), placement: h(1), amount: h(6) },
+      { deleted: h(2), 'g:placement': h(1), amount: h(6) },
       { day: '2026-12-05', loggedAt: 5, amount: { value: 2, unit: 'floz' } },
     );
     const m = merge('waterLogs', a, b);
-    // The placement group moves whole: day and loggedAt both come from a.
+    // The g:placement group moves whole: day and loggedAt both come from a.
     expect(m).toMatchObject({ day: '2026-12-07', loggedAt: 7, amount: { value: 2, unit: 'floz' } });
-    expect(m.fieldHlc).toEqual({ deleted: h(2), placement: h(5), amount: h(6) });
+    expect(m.fieldHlc).toEqual({ deleted: h(2), 'g:placement': h(5), amount: h(6) });
     expect(m.hlc).toBe(h(6));
   });
 
@@ -130,7 +136,7 @@ describe('merge', () => {
     const b = water({ deleted: h(1), x_note: h(0) }, { x_note: 'b' });
     expect(merge('waterLogs', a, b)['x_note']).toBe('b');
     expect(merge('waterLogs', b, a)['x_note']).toBe('b');
-    // Neither side has an HLC for placement: the larger value wins.
+    // Neither side has an HLC for 'g:placement': the larger value wins.
     const p = water({ deleted: h(1) }, { loggedAt: 2 });
     const q = water({ deleted: h(1) }, { loggedAt: 3 });
     expect(merge('waterLogs', p, q)['loggedAt']).toBe(3);
@@ -196,7 +202,7 @@ describe('merge', () => {
   });
 
   it('converges when concurrent edits from two devices are merged in any order', () => {
-    const base = water({ deleted: h(1), placement: h(1), amount: h(1) }, {}) as WaterLog;
+    const base = water({ deleted: h(1), 'g:placement': h(1), amount: h(1) }, {}) as WaterLog;
     const onA = stamp('waterLogs', base, { ...base, loggedAt: 99 }, h(2), NODE_A, 1).record;
     const onB = stamp(
       'waterLogs',
@@ -209,5 +215,79 @@ describe('merge', () => {
     const ab = merge('waterLogs', onA, onB);
     expect(c(ab)).toBe(c(merge('waterLogs', onB, onA)));
     expect(ab).toMatchObject({ loggedAt: 99, amount: { value: 1, unit: 'floz' } });
+  });
+});
+
+describe('bodyMetrics: kind and measure merge as one g:metric unit', () => {
+  const T0 = h(1);
+  const BASE: BodyMetric = {
+    id: ID,
+    v: 1,
+    deleted: false,
+    kind: 'weight',
+    day: '2026-12-06',
+    loggedAt: 1,
+    measure: { value: 80, unit: 'kg' },
+    note: '',
+    excludeFromTrend: false,
+    fieldHlc: { deleted: T0, 'g:placement': T0, 'g:metric': T0, note: T0, excludeFromTrend: T0 },
+    hlc: T0,
+    updatedAt: 10,
+  };
+  const pair = (r: Envelope) => ({ kind: r['kind'], measure: r['measure'] });
+  /** Stamps an edit made on one device from BASE; a later clock gives a later stamp. */
+  const edit = (changes: Partial<BodyMetric>, clockMs: number, node: string): BodyMetric =>
+    stamp('bodyMetrics', BASE, { ...BASE, ...changes }, h(clockMs), node, 20).record;
+
+  it('two devices each changing one of the pair converge on one whole pair, never a mix', () => {
+    const base: BodyMetric = { ...BASE, kind: 'waist', measure: { value: 80, unit: 'cm' } };
+    // Device A changes only the kind; device B, later, changes only the measure.
+    const onA = stamp('bodyMetrics', base, { ...base, kind: 'hips' }, h(2), NODE_A, 20).record;
+    const onB = stamp(
+      'bodyMetrics',
+      base,
+      { ...base, measure: { value: 32, unit: 'in' } },
+      h(3),
+      NODE_B,
+      20,
+    ).record;
+    const ab = merge('bodyMetrics', onA, onB);
+    expect(c(ab)).toBe(c(merge('bodyMetrics', onB, onA)));
+    // B's whole pair wins: waist 32 in, not the per-field mix hips 32 in.
+    expect(pair(ab)).toEqual({ kind: 'waist', measure: { value: 32, unit: 'in' } });
+    expect(ab.fieldHlc['g:metric']).toBe(onB.fieldHlc['g:metric']);
+    const parsed = parseRecord('bodyMetrics', ab);
+    if (!parsed.ok) throw parsed.error;
+  });
+
+  it("never pairs a kind with the other device's unit (no weight in cm)", () => {
+    // A switches the entry to a waist measurement; B corrects the weight value.
+    const toWaist = { kind: 'waist', measure: { value: 80, unit: 'cm' } } as const;
+    const fixWeight = { measure: { value: 81, unit: 'kg' } } as const;
+    for (const [aMs, bMs, winner] of [
+      [2, 3, 'b'],
+      [3, 2, 'a'],
+    ] as const) {
+      const onA = edit(toWaist, aMs, NODE_A);
+      const onB = edit(fixWeight, bMs, NODE_B);
+      const ab = merge('bodyMetrics', onA, onB);
+      expect(c(ab)).toBe(c(merge('bodyMetrics', onB, onA)));
+      expect(pair(ab)).toEqual(pair(winner === 'a' ? onA : onB));
+      const parsed = parseRecord('bodyMetrics', ab);
+      if (!parsed.ok) throw parsed.error;
+    }
+  });
+
+  it("on generated records, the merged pair is always one side's whole pair", () => {
+    fc.assert(
+      fc.property(sameIdRecordsArb('bodyMetrics', 2), ([a, b]) => {
+        const m = merge('bodyMetrics', a, b);
+        const merged = c(pair(m));
+        expect([c(pair(a)), c(pair(b))]).toContain(merged);
+        const parsed = parseRecord('bodyMetrics', m);
+        if (!parsed.ok) throw parsed.error;
+      }),
+      { numRuns: 100 },
+    );
   });
 });

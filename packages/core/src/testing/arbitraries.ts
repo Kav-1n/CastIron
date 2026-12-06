@@ -31,7 +31,7 @@ import {
   type TableName,
   type TableRecord,
 } from '../schema/index.ts';
-import { BODY_METRIC_KINDS } from '../schema/tables/bodyMetrics.ts';
+import { BODY_METRIC_KIND_UNITS, BODY_METRIC_KINDS } from '../schema/tables/bodyMetrics.ts';
 import { CHECK_IN_KINDS, TDEE_SOURCES } from '../schema/tables/checkIns.ts';
 import { PAUSED_REASONS } from '../schema/tables/exercisePrefs.ts';
 import { PROGRAM_TEMPLATES } from '../schema/tables/programs.ts';
@@ -258,19 +258,24 @@ const dayStatusArb: fc.Arbitrary<Json> = fc.record({
 // Targets and body
 // ------------------------------------------------------------------------------------------------------------
 
-const bodyMeasureArb = fc.oneof(
-  measureArb([...MASS_UNITS, ...LENGTH_UNITS], positive(500)),
-  measureArb(['percent'] as const, positive(100)),
-);
+/** A kind with a measure in one of its units (the `g:metric` pairing). */
+const bodyKindMeasureArb = fc
+  .constantFrom(...BODY_METRIC_KINDS)
+  .chain((kind) =>
+    measureArb(BODY_METRIC_KIND_UNITS[kind], positive(kind === 'bodyFat' ? 100 : 500)).map(
+      (measure) => ({ kind, measure }),
+    ),
+  );
 
-const bodyMetricArb: fc.Arbitrary<Json> = fc.record({
-  kind: fc.constantFrom(...BODY_METRIC_KINDS),
-  day: dayArb,
-  loggedAt: epochMsArb,
-  measure: bodyMeasureArb,
-  note: noteArb,
-  excludeFromTrend: fc.boolean(),
-});
+const bodyMetricArb: fc.Arbitrary<Json> = fc
+  .record({
+    metric: bodyKindMeasureArb,
+    day: dayArb,
+    loggedAt: epochMsArb,
+    note: noteArb,
+    excludeFromTrend: fc.boolean(),
+  })
+  .map(({ metric, ...rest }) => ({ ...metric, ...rest }));
 
 const dailyTargetsArb = fc.record({
   energyKcal: nonNeg(10_000),
@@ -357,6 +362,7 @@ const settingsArb: fc.Arbitrary<Json> = fc.record({
     haptics: fc.boolean(),
     sound: fc.boolean(),
     weekStart: fc.constantFrom(0, 1),
+    readinessPrompt: fc.boolean(),
   }),
   restDefaults: fc.record({
     heavyCompound: intIn(0, 3600),

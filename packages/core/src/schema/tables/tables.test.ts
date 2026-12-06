@@ -237,8 +237,20 @@ const RULES: readonly Rule[] = [
   {
     table: 'bodyMetrics',
     rule: 'a measure is positive',
-    accept: (b) => ({ ...b, measure: { value: 0.1, unit: 'kg' } }),
-    reject: (b) => ({ ...b, measure: { value: 0, unit: 'kg' } }),
+    accept: (b) => ({ ...b, kind: 'weight', measure: { value: 0.1, unit: 'kg' } }),
+    reject: (b) => ({ ...b, kind: 'weight', measure: { value: 0, unit: 'kg' } }),
+  },
+  {
+    table: 'bodyMetrics',
+    rule: "a measure's unit fits its kind",
+    accept: (b) => ({ ...b, kind: 'waist', measure: { value: 80, unit: 'cm' } }),
+    reject: (b) => ({ ...b, kind: 'weight', measure: { value: 80, unit: 'cm' } }),
+  },
+  {
+    table: 'bodyMetrics',
+    rule: 'body fat is measured in percent',
+    accept: (b) => ({ ...b, kind: 'bodyFat', measure: { value: 18, unit: 'percent' } }),
+    reject: (b) => ({ ...b, kind: 'bodyFat', measure: { value: 18, unit: 'kg' } }),
   },
   // checkIns
   {
@@ -484,6 +496,34 @@ const RULES: readonly Rule[] = [
     accept: (b) => ({ ...b, freshnessResets: {} }),
     reject: (b) => ({ ...b, freshnessResets: { chest: -1 } }),
   },
+  {
+    table: 'settings',
+    rule: 'the readiness prompt is a boolean',
+    accept: (b) => {
+      const x = s(b);
+      x.training.readinessPrompt = true;
+      return x;
+    },
+    reject: (b) => {
+      const x = s(b);
+      (x.training as Json)['readinessPrompt'] = 'yes';
+      return x;
+    },
+  },
+  {
+    table: 'settings',
+    rule: 'the readiness prompt is required',
+    accept: (b) => {
+      const x = s(b);
+      x.training.readinessPrompt = false;
+      return x;
+    },
+    reject: (b) => {
+      const x = s(b);
+      delete (x.training as Json)['readinessPrompt'];
+      return x;
+    },
+  },
   // workouts
   {
     table: 'workouts',
@@ -681,6 +721,25 @@ describe('record-level rules', () => {
       id: id(1),
     });
     if (!ok.success) throw ok.error;
+  });
+
+  it('the bodyMetrics kind/unit check also runs on the record schema', () => {
+    const fields = { ...base('bodyMetrics'), kind: 'weight', measure: { value: 80, unit: 'cm' } };
+    const bad = TABLES.bodyMetrics.record.safeParse({ ...fields, ...envelope, id: id(1) });
+    expect(bad.success).toBe(false);
+    expect(bad.error?.issues[0]?.path).toEqual(['measure', 'unit']);
+    expect(bad.error?.issues[0]?.message).toBe('A weight is measured in kg or lb');
+    const ok = TABLES.bodyMetrics.record.safeParse({
+      ...fields,
+      measure: { value: 80, unit: 'kg' },
+      ...envelope,
+      id: id(1),
+    });
+    if (!ok.success) throw ok.error;
+  });
+
+  it('the readiness prompt is off by default', () => {
+    expect(SETTINGS_DEFAULTS.training.readinessPrompt).toBe(false);
   });
 
   it('keeps unknown fields at the top level and in nested objects', () => {

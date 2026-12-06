@@ -26,6 +26,22 @@ export const DELETED_UNIT = 'deleted';
 /** Longest merge-unit name accepted as a `fieldHlc` key. Field and group names are short camelCase words. */
 export const UNIT_NAME_MAX = 64;
 
+/**
+ * Every write-group name starts with `g:` (for example `g:placement`), and no field name may contain a `:`, so a
+ * present or future field can never share a `fieldHlc` key with a group (§4.4).
+ */
+export const GROUP_PREFIX = 'g:';
+
+/** True for a write-group name: the {@link GROUP_PREFIX} followed by a valid field-style name (`g:placement`). */
+export function isGroupName(name: string): boolean {
+  return name.startsWith(GROUP_PREFIX) && isFieldName(name.slice(GROUP_PREFIX.length));
+}
+
+/** True for a valid record key: non-empty and without `:`, which is reserved for group names. */
+export function isFieldName(name: string): boolean {
+  return name.length > 0 && !name.includes(':');
+}
+
 /** A table's schema version: an integer ≥ 1 (§4.7). */
 export const TableVersion = z.int().min(1);
 export type TableVersion = z.infer<typeof TableVersion>;
@@ -63,10 +79,20 @@ const EnvelopeBase = z.looseObject(envelopeShape);
 export type Envelope = z.infer<typeof EnvelopeBase>;
 
 /**
- * Envelope invariants: the `deleted` unit is always stamped (every write stamps it, §4.5), and `hlc` equals the
- * largest `fieldHlc` value. Merge keeps both: it takes the larger HLC per unit and the larger `hlc`.
+ * Envelope invariants: the `deleted` unit is always stamped (every write stamps it, §4.5), `hlc` equals the
+ * largest `fieldHlc` value, and no top-level key contains `:` (reserved for group names, {@link GROUP_PREFIX}).
+ * Merge keeps all three: it takes the larger HLC per unit and the larger `hlc`, and adds no keys.
  */
 export function checkEnvelope(envelope: Envelope, ctx: z.RefinementCtx<Envelope>): void {
+  for (const key of Object.keys(envelope)) {
+    if (!isFieldName(key)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: 'A field name may not contain ":" (reserved for write groups)',
+      });
+    }
+  }
   if (!Object.hasOwn(envelope.fieldHlc, DELETED_UNIT)) {
     ctx.addIssue({
       code: 'custom',

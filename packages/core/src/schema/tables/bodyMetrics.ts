@@ -22,9 +22,8 @@ export type BodyMetricKind = z.infer<typeof BodyMetricKind>;
 export const BODY_METRIC_UNITS = [...MASS_UNITS, ...PERCENT_UNITS, ...LENGTH_UNITS] as const;
 
 /**
- * The unit family each kind expects. `kind` and `measure` are separate merge units (§4.4), so the schema does not
- * enforce this pairing (a merge could combine them from two writes); readers skip a record whose unit doesn't
- * fit its kind. See docs/notes/B1.md.
+ * The unit family each kind expects. `kind` and `measure` form the `g:metric` write group (§4.4), so they always
+ * change and merge together, and the record schema enforces the pairing.
  */
 export const BODY_METRIC_KIND_UNITS: Readonly<
   Record<BodyMetricKind, readonly (typeof BODY_METRIC_UNITS)[number][]>
@@ -58,10 +57,25 @@ export const bodyMetricShape = {
   excludeFromTrend: z.boolean(),
 };
 
-export const BodyMetricFields = z.looseObject(bodyMetricShape);
-export type BodyMetricFields = z.infer<typeof BodyMetricFields>;
+type BodyMetricShaped = z.infer<z.ZodObject<typeof bodyMetricShape>>;
 
-export const BodyMetric = withEnvelope(bodyMetricShape);
+/** The measure's unit fits the kind, for example `weight` in kg or lb. Both fields are in `g:metric`. */
+function checkBodyMetric(metric: BodyMetricShaped, ctx: z.RefinementCtx<BodyMetricShaped>): void {
+  const units: readonly string[] = BODY_METRIC_KIND_UNITS[metric.kind];
+  if (!units.includes(metric.measure.unit)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['measure', 'unit'],
+      message: `A ${metric.kind} is measured in ${units.join(' or ')}`,
+    });
+  }
+}
+
+const BodyMetricFieldsBase = z.looseObject(bodyMetricShape);
+export type BodyMetricFields = z.infer<typeof BodyMetricFieldsBase>;
+export const BodyMetricFields = BodyMetricFieldsBase.superRefine(checkBodyMetric);
+
+export const BodyMetric = withEnvelope(bodyMetricShape).superRefine(checkBodyMetric);
 export type BodyMetric = z.infer<typeof BodyMetric>;
 
 export const bodyMetrics = defineTable({
@@ -70,7 +84,7 @@ export const bodyMetrics = defineTable({
   fields: BodyMetricFields,
   record: BodyMetric,
   fieldNames: Object.keys(bodyMetricShape),
-  writeGroups: { placement: ['day', 'loggedAt'] },
+  writeGroups: { 'g:placement': ['day', 'loggedAt'], 'g:metric': ['kind', 'measure'] },
   logicalKey: null,
   defaults: { note: '', excludeFromTrend: false },
 });

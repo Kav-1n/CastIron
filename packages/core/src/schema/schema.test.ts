@@ -13,7 +13,10 @@ import {
   Envelope,
   ENVELOPE_KEYS,
   FieldHlc,
+  GROUP_PREFIX,
   isEnvelopeKey,
+  isFieldName,
+  isGroupName,
   maxFieldHlc,
   TableVersion,
   UNIT_NAME_MAX,
@@ -85,6 +88,31 @@ describe('envelope', () => {
     expect(FieldHlc.safeParse({ ['a'.repeat(UNIT_NAME_MAX + 1)]: H1 }).success).toBe(false);
     expect(FieldHlc.safeParse({ '': H1 }).success).toBe(false);
     expect(FieldHlc.safeParse({ amount: 'later' }).success).toBe(false);
+    expect(FieldHlc.safeParse({ 'g:placement': H1, deleted: H1 }).success).toBe(true);
+  });
+
+  it('tells group names from field names by the g: prefix', () => {
+    expect(GROUP_PREFIX).toBe('g:');
+    for (const name of ['g:placement', 'g:a', 'g:x_1']) expect(isGroupName(name)).toBe(true);
+    for (const name of ['placement', 'g:', 'g:a:b', 'G:a', ':a', '']) {
+      expect(isGroupName(name)).toBe(false);
+    }
+    for (const name of ['day', 'x_future', 'gx']) expect(isFieldName(name)).toBe(true);
+    for (const name of ['', 'g:placement', 'a:b', ':']) expect(isFieldName(name)).toBe(false);
+  });
+
+  it('rejects a top-level key containing a colon, which only group names may use', () => {
+    for (const key of ['g:placement', 'a:b']) {
+      const result = Envelope.safeParse({ ...envelope, [key]: 1 });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.path).toEqual([key]);
+      expect(result.error?.issues[0]?.message).toBe(
+        'A field name may not contain ":" (reserved for write groups)',
+      );
+    }
+    expect(Envelope.safeParse({ ...envelope, '': 1 }).success).toBe(false);
+    const schema = withEnvelope({ day: z.string() });
+    expect(schema.safeParse({ ...envelope, day: 'x', 'g:day': 'y' }).success).toBe(false);
   });
 
   it('finds the largest fieldHlc value', () => {
@@ -108,7 +136,7 @@ describe('defineTable', () => {
     fields: z.looseObject({}),
     record: z.looseObject({}),
     fieldNames: ['a', 'b', 'c'],
-    writeGroups: { ab: ['a', 'b'] },
+    writeGroups: { 'g:ab': ['a', 'b'] },
     logicalKey: 'c',
     defaults: { c: { nested: [1] } },
   };
@@ -129,21 +157,37 @@ describe('defineTable', () => {
       'field "hlc" is an envelope name',
     ],
     [
+      'a field containing a colon',
+      { fieldNames: ['a', 'b', 'c', 'x:y'] },
+      'field "x:y" contains ":" (reserved for group names)',
+    ],
+    [
+      'a group without the g: prefix',
+      { writeGroups: { ab: ['a', 'b'] } },
+      'group "ab" must be named "g:<name>"',
+    ],
+    [
       'a group named like a field',
       { writeGroups: { a: ['b'] } },
-      'group "a" collides with a field name',
+      'group "a" must be named "g:<name>"',
     ],
-    ['a group named deleted', { writeGroups: { deleted: ['a'] } }, 'group "deleted" collides'],
-    ['a group named like an envelope key', { writeGroups: { v: ['a'] } }, 'group "v" collides'],
-    ['an empty group', { writeGroups: { g: [] } }, 'group "g" is empty'],
+    ['a group named deleted', { writeGroups: { deleted: ['a'] } }, 'group "deleted" must be named'],
+    [
+      'a group named like an envelope key',
+      { writeGroups: { v: ['a'] } },
+      'group "v" must be named',
+    ],
+    ['a bare g: group', { writeGroups: { 'g:': ['a'] } }, 'group "g:" must be named'],
+    ['a group with a second colon', { writeGroups: { 'g:a:b': ['a'] } }, 'group "g:a:b" must be'],
+    ['an empty group', { writeGroups: { 'g:g': [] } }, 'group "g:g" is empty'],
     [
       'a group with an unknown field',
-      { writeGroups: { g: ['zz'] } },
-      'group "g" names unknown field "zz"',
+      { writeGroups: { 'g:g': ['zz'] } },
+      'group "g:g" names unknown field "zz"',
     ],
     [
       'a field in two groups',
-      { writeGroups: { g: ['a'], h: ['a'] } },
+      { writeGroups: { 'g:g': ['a'], 'g:h': ['a'] } },
       'field "a" is in two groups',
     ],
     ['an unknown logical key', { logicalKey: 'zz' }, 'logical key "zz" is not a field'],
@@ -198,8 +242,8 @@ describe('write groups and merge units', () => {
   it('matches the §4.4 table', () => {
     expect(WRITE_GROUPS).toEqual({
       diaryEntries: {
-        placement: ['day', 'loggedAt', 'sectionId'],
-        nutrition: [
+        'g:placement': ['day', 'loggedAt', 'sectionId'],
+        'g:nutrition': [
           'foodKey',
           'source',
           'name',
@@ -216,13 +260,13 @@ describe('write groups and merge units', () => {
       customFoods: {},
       recipes: {},
       savedMeals: {},
-      waterLogs: { placement: ['day', 'loggedAt'] },
+      waterLogs: { 'g:placement': ['day', 'loggedAt'] },
       dayStatus: {},
-      bodyMetrics: { placement: ['day', 'loggedAt'] },
+      bodyMetrics: { 'g:placement': ['day', 'loggedAt'], 'g:metric': ['kind', 'measure'] },
       checkIns: {},
       targets: {},
       settings: {},
-      workouts: { placement: ['day', 'startedAt'], lifecycle: ['status', 'endedAt'] },
+      workouts: { 'g:placement': ['day', 'startedAt'], 'g:lifecycle': ['status', 'endedAt'] },
       sets: {},
       routines: {},
       programs: {},
@@ -230,10 +274,18 @@ describe('write groups and merge units', () => {
       exercisePrefs: {},
     });
     expect(Object.keys(WRITE_GROUPS).sort()).toEqual([...TABLE_NAMES].sort());
+    for (const groups of Object.values(WRITE_GROUPS)) {
+      for (const group of Object.keys(groups)) expect(isGroupName(group)).toBe(true);
+    }
+    for (const name of TABLE_NAMES) {
+      for (const field of TABLES[name].fieldNames) expect(isFieldName(field)).toBe(true);
+    }
   });
 
   it('maps a field to its group, itself, deleted, or no unit', () => {
-    expect(mergeUnitOf('diaryEntries', 'qty')).toBe('nutrition');
+    expect(mergeUnitOf('diaryEntries', 'qty')).toBe('g:nutrition');
+    expect(mergeUnitOf('bodyMetrics', 'kind')).toBe('g:metric');
+    expect(mergeUnitOf('bodyMetrics', 'measure')).toBe('g:metric');
     expect(mergeUnitOf('diaryEntries', 'note')).toBe('note');
     expect(mergeUnitOf('diaryEntries', 'x_future')).toBe('x_future');
     expect(mergeUnitOf('diaryEntries', 'deleted')).toBe(DELETED_UNIT);
@@ -245,10 +297,11 @@ describe('write groups and merge units', () => {
   });
 
   it('lists group fields and unit keys', () => {
-    expect(groupFields('workouts', 'lifecycle')).toEqual(['status', 'endedAt']);
+    expect(groupFields('workouts', 'g:lifecycle')).toEqual(['status', 'endedAt']);
+    expect(groupFields('workouts', 'lifecycle')).toBeNull();
     expect(groupFields('workouts', 'status')).toBeNull();
     expect(groupFields('workouts', 'toString')).toBeNull();
-    expect(unitKeys('workouts', 'lifecycle')).toEqual(['status', 'endedAt']);
+    expect(unitKeys('workouts', 'g:lifecycle')).toEqual(['status', 'endedAt']);
     expect(unitKeys('workouts', 'notes')).toEqual(['notes']);
   });
 
@@ -256,19 +309,19 @@ describe('write groups and merge units', () => {
     const record = { ...envelope, day: 'd', loggedAt: 1, amount: {}, x_new: 1 };
     expect([...unitsOf('waterLogs', record)]).toEqual([
       ['deleted', ['deleted']],
-      ['placement', ['day', 'loggedAt']],
+      ['g:placement', ['day', 'loggedAt']],
       ['amount', ['amount']],
       ['x_new', ['x_new']],
     ]);
   });
 
   it('reads a unit value, with ABSENT for missing fields', () => {
-    expect(unitValue('waterLogs', { day: 'd' }, 'placement')).toEqual({ day: 'd' });
-    expect(unitValue('waterLogs', { day: 'd', loggedAt: null }, 'placement')).toEqual({
+    expect(unitValue('waterLogs', { day: 'd' }, 'g:placement')).toEqual({ day: 'd' });
+    expect(unitValue('waterLogs', { day: 'd', loggedAt: null }, 'g:placement')).toEqual({
       day: 'd',
       loggedAt: null,
     });
-    expect(unitValue('waterLogs', {}, 'placement')).toBe(ABSENT);
+    expect(unitValue('waterLogs', {}, 'g:placement')).toBe(ABSENT);
     expect(unitValue('waterLogs', { amount: null }, 'amount')).toBeNull();
     expect(unitValue('waterLogs', {}, 'amount')).toBe(ABSENT);
     expect(unitValue('waterLogs', Object.create({ amount: 1 }) as object, 'amount')).toBe(ABSENT);

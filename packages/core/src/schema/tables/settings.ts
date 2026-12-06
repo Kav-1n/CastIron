@@ -98,6 +98,8 @@ export const TrainingPrefs = z.looseObject({
   sound: z.boolean(),
   /** First day of the week: 0 = Sunday, 1 = Monday. */
   weekStart: z.union([z.literal(0), z.literal(1)]),
+  /** Ask for a quick readiness check before a workout (PRD TR-10). Off by default. */
+  readinessPrompt: z.boolean(),
 });
 export type TrainingPrefs = z.infer<typeof TrainingPrefs>;
 
@@ -220,6 +222,7 @@ export const SETTINGS_DEFAULTS = {
     haptics: true,
     sound: false,
     weekStart: 1,
+    readinessPrompt: false,
   },
   restDefaults: { ...REST_DEFAULTS_SEC },
   equipment: {

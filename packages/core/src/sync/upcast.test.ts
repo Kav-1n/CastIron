@@ -44,13 +44,13 @@ describe('upcast', () => {
   });
 
   it('moves a field and its fieldHlc key together, without stamping', () => {
-    const record = waterV1({ deleted: h(1), placement: h(2), amount: h(3) });
+    const record = waterV1({ deleted: h(1), 'g:placement': h(2), amount: h(3) });
     const before = structuredCloneJson(record);
     const up = upcast('waterLogs', record, V2);
     expect(up.v).toBe(2);
     expect(up['volume']).toEqual({ value: 250, unit: 'ml' });
     expect(Object.hasOwn(up, 'amount')).toBe(false);
-    expect(up.fieldHlc).toEqual({ deleted: h(1), placement: h(2), volume: h(3) });
+    expect(up.fieldHlc).toEqual({ deleted: h(1), 'g:placement': h(2), volume: h(3) });
     expect(up.hlc).toBe(h(3));
     expect(up).toMatchObject({ id: ID, deleted: false, updatedAt: 42, day: '2026-12-06' });
     // The input is never changed.

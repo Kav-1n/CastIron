@@ -38,7 +38,7 @@ function water(fieldHlc: Record<string, string>, fields: Record<string, unknown>
   };
 }
 
-const LIVE = water({ deleted: h(1), placement: h(1), amount: h(1) });
+const LIVE = water({ deleted: h(1), 'g:placement': h(1), amount: h(1) });
 const put = (record: Envelope, changes: Record<string, unknown> = {}): StampInput<'waterLogs'> =>
   ({ ...record, ...changes, deleted: false }) as unknown as StampInput<'waterLogs'>;
 
@@ -114,7 +114,7 @@ describe('stamp', () => {
       BASE_MS,
     );
     expect(clock).toBe(h(5, 1, NODE_B));
-    expect(record.fieldHlc).toEqual({ deleted: clock, placement: clock, amount: h(1) });
+    expect(record.fieldHlc).toEqual({ deleted: clock, 'g:placement': clock, amount: h(1) });
     expect(record.hlc).toBe(clock);
     expect(record.loggedAt).toBe(2);
     expect(record.day).toBe('2026-12-06');
@@ -123,13 +123,13 @@ describe('stamp', () => {
   it('stamps a unit the previous record has no HLC for', () => {
     const prev = water({ deleted: h(1), amount: h(1) });
     const { record, clock } = stamp('waterLogs', prev, put(prev), h(2), NODE_A, BASE_MS);
-    expect(record.fieldHlc).toEqual({ deleted: clock, placement: clock, amount: h(1) });
+    expect(record.fieldHlc).toEqual({ deleted: clock, 'g:placement': clock, amount: h(1) });
   });
 
   it('gives a change to a future-dated unit the causal stamp, which wins the merge', () => {
     const DAY = 86_400_000;
     const future = h(30 * DAY, 7, NODE_B);
-    const prev = water({ deleted: h(1), placement: h(1), amount: future });
+    const prev = water({ deleted: h(1), 'g:placement': h(1), amount: future });
     const changed = put(prev, { amount: { value: 1, unit: 'floz' } });
     const { record, clock } = stamp('waterLogs', prev, changed, h(10), NODE_A, BASE_MS + 10);
     expect(clock).toBe(h(10, 1));
@@ -157,7 +157,7 @@ describe('stamp', () => {
     );
     expect(record.v).toBe(1);
     expect(record.hlc).toBe(clock);
-    expect(record.fieldHlc['placement']).toBe(h(1));
+    expect(record.fieldHlc['g:placement']).toBe(h(1));
   });
 
   it('deletes: keeps the fields and stamps only deleted', () => {

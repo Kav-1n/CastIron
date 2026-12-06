@@ -70,8 +70,8 @@ export const workoutShape = {
 type WorkoutShaped = z.infer<z.ZodObject<typeof workoutShape>>;
 
 /**
- * Rules inside one merge unit only (§4.4): slot keys are unique (`exercises`), and the lifecycle group agrees
- * with itself (an active workout has no end; a completed one has).
+ * Rules inside one merge unit only (§4.4): slot keys are unique (`exercises`), and the `g:lifecycle` group
+ * agrees with itself (an active workout has no end; a completed one has).
  */
 function checkWorkout(workout: WorkoutShaped, ctx: z.RefinementCtx<WorkoutShaped>): void {
   checkUnique(workout.exercises, (slot) => slot.key, ctx, ['exercises'], 'slot key');
@@ -97,8 +97,8 @@ export const workouts = defineTable({
   record: Workout,
   fieldNames: Object.keys(workoutShape),
   writeGroups: {
-    placement: ['day', 'startedAt'],
-    lifecycle: ['status', 'endedAt'],
+    'g:placement': ['day', 'startedAt'],
+    'g:lifecycle': ['status', 'endedAt'],
   },
   logicalKey: null,
   defaults: {

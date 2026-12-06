@@ -3,9 +3,9 @@
  * a definition's internal consistency when the module loads) and small refinement helpers.
  */
 import type { z } from 'zod';
-import { DELETED_UNIT, isEnvelopeKey } from './envelope.ts';
+import { GROUP_PREFIX, isEnvelopeKey, isFieldName, isGroupName } from './envelope.ts';
 
-/** Write groups of one table: group name → the fields that change together (§4.4). */
+/** Write groups of one table: group name (`g:` prefixed) → the fields that change together (§4.4). */
 export type WriteGroups = Readonly<Record<string, readonly string[]>>;
 
 /** Everything the data layer and the sync primitives need to know about one synced table (§4.9). */
@@ -46,8 +46,9 @@ export function deepFreeze<T>(value: T): T {
 
 /**
  * Declares a table. Checks, when the module loads, that the write groups, the logical key and the defaults
- * only name known fields, that no field sits in two groups, and that no group name collides with a field or
- * envelope name (they share the `fieldHlc` namespace).
+ * only name known fields, that no field sits in two groups, that every group name has the `g:` prefix and no
+ * field name contains `:` (so groups and fields never share a `fieldHlc` key, now or in a later version), and
+ * that no field is named like an envelope key.
  */
 export function defineTable<N extends string, F extends z.ZodType, R extends z.ZodType>(
   def: TableDef<N, F, R>,
@@ -60,11 +61,12 @@ export function defineTable<N extends string, F extends z.ZodType, R extends z.Z
   if (fields.size !== def.fieldNames.length) fail('duplicate field name');
   for (const field of fields) {
     if (isEnvelopeKey(field)) fail(`field "${field}" is an envelope name`);
+    if (!isFieldName(field)) fail(`field "${field}" contains ":" (reserved for group names)`);
   }
   const grouped = new Set<string>();
   for (const [group, members] of Object.entries(def.writeGroups)) {
-    if (fields.has(group) || isEnvelopeKey(group) || group === DELETED_UNIT) {
-      fail(`group "${group}" collides with a field name`);
+    if (!isGroupName(group)) {
+      fail(`group "${group}" must be named "${GROUP_PREFIX}<name>"`);
     }
     if (members.length === 0) fail(`group "${group}" is empty`);
     for (const member of members) {

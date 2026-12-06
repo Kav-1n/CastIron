@@ -116,7 +116,7 @@ describe('every table schema', () => {
 
 describe('parseRecord', () => {
   const water = { day: '2026-12-06', loggedAt: 1, amount: { value: 250, unit: 'ml' } };
-  const waterHlc = { deleted: HLC, placement: HLC, amount: HLC };
+  const waterHlc = { deleted: HLC, 'g:placement': HLC, amount: HLC };
 
   it('accepts a valid record', () => {
     const result = parseRecord('waterLogs', envelope({ ...water, fieldHlc: waterHlc }));
