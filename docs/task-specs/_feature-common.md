@@ -59,9 +59,10 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
    - If a component you need is missing, build it in your feature's `components/` folder and list it in your note as a
      candidate for `ui/`. Don't edit `ui/`.
    - Icons come from `lucide-react`. Charts go only through U1's chart wrapper.
-   - **Bundle:** the initial-route budget is 200 KB gzip (checked by `npm run ci`), and a feature task never raises
-     it. A feature's `index.ts` holds only metadata and `lazy()` components; screens, heavy libraries and data load
-     on demand. Your hand-off note reports the initial-route gzip size before and after your change.
+   - **Bundle:** the initial-route budget is 200 KB gzip (`npm run check:bundle`, part of `npm run ci`), and a
+     feature task never raises it. A feature's `index.ts` holds only metadata and `lazy()` components; screens,
+     heavy libraries and data load on demand. Your hand-off note reports the initial-route gzip size before and after
+     your change.
 7. **Words and numbers.**
    - Every string follows `docs/design/content.md`. WB-1 applies everywhere: no good or bad foods, no "earn/burn", no
      red over-target alarms, no failure streaks, no weight projections.
