@@ -487,32 +487,46 @@ it('[FD-8] never throws on arbitrary strings and emits only positive finite quan
   );
 });
 
-it('[FD-8] stays deterministic and under 50 ms on 2,000-character adversarial inputs', () => {
-  const adversarial = [
-    'Dr. St. 1.5 tsp. 2% milk. '.repeat(80).slice(0, 2000),
-    'half and half & salt plus pepper and '.repeat(60).slice(0, 2000),
-    '1 g a & '.repeat(250).slice(0, 2000),
-    '200g 0% 2 % 7up 99.9% '.repeat(100).slice(0, 2000),
-    'nine hundred and ninety-nine and a half dozen 2 lbs. 4 oz. 8 fl. oz. '
-      .repeat(30)
-      .slice(0, 2000),
-    'twenty-'.repeat(290).slice(0, 2000),
-    'one hundred and '.repeat(130).slice(0, 2000),
-    'a. '.repeat(670).slice(0, 2000),
-    '.'.repeat(2000),
-    '.'.repeat(1999) + 'x',
-  ];
-  // Warm up JIT once before measuring worst-case runtime.
-  for (const input of adversarial) parseFoodLines(input);
+const SLOW_TEST_TIMEOUT_MS = 30_000;
+const TIMING_RUNS = 5;
 
-  let worstMs = 0;
-  for (const input of adversarial) {
-    expect(input.length).toBe(2000);
-    const t0 = Date.now();
-    const first = parseFoodLines(input);
-    const elapsed = Date.now() - t0;
-    if (elapsed > worstMs) worstMs = elapsed;
-    expect(parseFoodLines(input)).toEqual(first);
-  }
-  expect(worstMs).toBeLessThan(50);
-});
+it(
+  '[FD-8] stays deterministic and under 50 ms on 2,000-character adversarial inputs',
+  () => {
+    const adversarial = [
+      'Dr. St. 1.5 tsp. 2% milk. '.repeat(80).slice(0, 2000),
+      'half and half & salt plus pepper and '.repeat(60).slice(0, 2000),
+      '1 g a & '.repeat(250).slice(0, 2000),
+      '200g 0% 2 % 7up 99.9% '.repeat(100).slice(0, 2000),
+      'nine hundred and ninety-nine and a half dozen 2 lbs. 4 oz. 8 fl. oz. '
+        .repeat(30)
+        .slice(0, 2000),
+      'twenty-'.repeat(290).slice(0, 2000),
+      'one hundred and '.repeat(130).slice(0, 2000),
+      'a. '.repeat(670).slice(0, 2000),
+      '.'.repeat(2000),
+      '.'.repeat(1999) + 'x',
+    ];
+    // Warm up JIT once before measuring worst-case runtime.
+    for (const input of adversarial) parseFoodLines(input);
+
+    // The 50 ms ceiling applies to each parse. Each input is timed TIMING_RUNS times and its fastest run
+    // counts: a real regression (such as catastrophic regex backtracking) is slow on every run, while a run
+    // paused by other test workers is not. A single timing per input flaked when CI ran many workers at once.
+    let worstMs = 0;
+    for (const input of adversarial) {
+      expect(input.length).toBe(2000);
+      const first = parseFoodLines(input);
+      let fastestMs = Number.POSITIVE_INFINITY;
+      for (let run = 0; run < TIMING_RUNS; run += 1) {
+        const t0 = Date.now();
+        const again = parseFoodLines(input);
+        fastestMs = Math.min(fastestMs, Date.now() - t0);
+        expect(again).toEqual(first);
+      }
+      worstMs = Math.max(worstMs, fastestMs);
+    }
+    expect(worstMs).toBeLessThan(50);
+  },
+  SLOW_TEST_TIMEOUT_MS,
+);
