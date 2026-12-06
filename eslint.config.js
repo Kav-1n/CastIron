@@ -99,16 +99,24 @@ const CORE_MODULES = [
 /**
  * Builds the `no-restricted-imports` options for one core module: the CORE_IMPORT_RULES bans, plus
  * - every bare specifier except `allowedBare` (this also bans `@castiron/core/*`; core imports itself relatively);
- * - relative imports into the core modules not in `allowedModules`.
+ * - relative imports into the core modules not in `allowedModules`;
+ * - for `allowedFiles` (`'<module>/<file>.ts'`): relative imports into that module other than those files.
  * `testing/` holds the fast-check arbitraries: only tests and `testing/` itself may import it.
  */
-function coreImportRules({ module, allowedBare, allowedModules }) {
+function coreImportRules({ module, allowedBare, allowedModules, allowedFiles = [] }) {
   const [, base] = CORE_IMPORT_RULES;
   const escape = '(\\.\\./)+';
+  const reEscape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  // Modules reachable only through single files: banned as a whole, then the files are carved out below.
+  const fileModules = [...new Set(allowedFiles.map((file) => file.split('/')[0]))];
   const forbidden = CORE_MODULES.filter(
-    (name) => name !== module && !allowedModules.includes(name),
+    (name) => name !== module && !allowedModules.includes(name) && !fileModules.includes(name),
   );
-  const bare = allowedBare.map((name) => `${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(/|$)`);
+  const bare = allowedBare.map((name) => `${reEscape(name)}(/|$)`);
+  const allowedCore = [
+    ...allowedModules.map((name) => `core/${name}`),
+    ...allowedFiles.map((file) => `core/${file}`),
+  ];
   const patterns = [
     ...base.patterns,
     {
@@ -122,7 +130,16 @@ function coreImportRules({ module, allowedBare, allowedModules }) {
   if (forbidden.length > 0) {
     patterns.push({
       regex: `^${escape}(${forbidden.join('|')})(/|$)`,
-      message: `core/${module} may import only ${allowedModules.length === 0 ? 'its own files' : `core/${allowedModules.join(', core/')}`} from core (ARCHITECTURE §2.1).`,
+      message: `core/${module} may import only ${allowedCore.length === 0 ? 'its own files' : allowedCore.join(', ')} from core (ARCHITECTURE §2.1).`,
+    });
+  }
+  for (const name of fileModules) {
+    const files = allowedFiles
+      .filter((file) => file.startsWith(`${name}/`))
+      .map((file) => reEscape(file.slice(name.length + 1)));
+    patterns.push({
+      regex: `^${escape}${name}(/(?!(${files.join('|')})$)|$)`,
+      message: `core/${module} may import only ${allowedCore.join(', ')} from core (ARCHITECTURE §2.1).`,
     });
   }
   if (module === 'units') {
@@ -140,10 +157,15 @@ const CORE_MODULE_RULES = [
   { module: 'units', allowedBare: [], allowedModules: [] },
   { module: 'schema', allowedBare: ['zod'], allowedModules: ['units'] },
   { module: 'sync', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
-  { module: 'nutrition', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
+  { module: 'nutrition', allowedBare: ['zod'], allowedModules: ['schema', 'units', 'body'] },
   { module: 'training', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
   { module: 'body', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
-  { module: 'text', allowedBare: ['zod'], allowedModules: ['units'] },
+  {
+    module: 'text',
+    allowedBare: ['zod'],
+    allowedModules: ['units'],
+    allowedFiles: ['schema/common.ts'],
+  },
 ];
 
 export default defineConfig(
