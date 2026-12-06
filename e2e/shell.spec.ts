@@ -345,7 +345,11 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
 
       await page.keyboard.press('Control+k');
       await expect(page.getByLabel('Search commands and actions')).toBeVisible({ timeout: 10_000 });
-      await expectNoAxeViolations(page);
+      // React Aria marks `#root` inert while the modal is open, so the page-level main landmark and
+      // h1 are intentionally unreachable in this scan; every other best-practice rule still runs.
+      await expectNoAxeViolations(page, {
+        disableRules: ['landmark-one-main', 'page-has-heading-one'],
+      });
     });
 
     test(`axe clean with Keyboard Shortcuts overlay open (${colorScheme})`, async ({ page }) => {
@@ -360,7 +364,11 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
       await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible({
         timeout: 10_000,
       });
-      await expectNoAxeViolations(page);
+      // React Aria marks `#root` inert while the modal is open, so the page-level main landmark and
+      // h1 are intentionally unreachable in this scan; every other best-practice rule still runs.
+      await expectNoAxeViolations(page, {
+        disableRules: ['landmark-one-main', 'page-has-heading-one'],
+      });
     });
   }
 });

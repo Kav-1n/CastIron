@@ -7,10 +7,9 @@ declare global {
   }
 }
 
-// WCAG 2.0–2.2 A/AA tags only: `best-practice` is omitted because Chromium flags
-// `landmark-one-main` and `page-has-heading-one` (moderate) while the Command Palette modal
-// is open and React Aria properly marks `#root` `inert`.
-const WCAG_AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+// WCAG 2.0–2.2 A/AA tags plus axe `best-practice` rules. Scans taken while a modal overlay is open
+// must disable `landmark-one-main` and `page-has-heading-one` (see the call sites in shell.spec.ts).
+const WCAG_AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
 const CSP_CONSOLE_PATTERN = /content security policy|securitypolicyviolation/i;
 

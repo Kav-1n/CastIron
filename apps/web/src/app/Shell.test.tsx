@@ -383,6 +383,9 @@ describe('app shell, Today, More, and SettingsHost', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole('main'));
     });
+    // Deferred focus restoration (nested requestAnimationFrame) must not steal focus back.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(document.activeElement).toBe(screen.getByRole('main'));
   }, 20_000);
 
   it('renders NotFound for unknown URLs and unknown /settings/$section slugs', async () => {
