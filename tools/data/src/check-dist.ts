@@ -116,9 +116,17 @@ export async function checkDistData(distDir: string = WEB_DIST_DIR): Promise<Cat
   return manifest;
 }
 
+function readDistDirArg(): string {
+  const idx = process.argv.indexOf('--dist-dir');
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1] ?? WEB_DIST_DIR;
+  }
+  return WEB_DIST_DIR;
+}
+
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
-    const manifest = await checkDistData();
+    const manifest = await checkDistData(readDistDirArg());
     console.log(
       `[data:check-dist] OK: source=${manifest.source}, foods=${manifest.foods.count}, exercises=${manifest.exercises.count}, upcShards=${manifest.upc.shardCount} (release ${manifest.upc.release})`,
     );

@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import {
@@ -14,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { promisify } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   UPC_SHARD_COUNT,
@@ -67,6 +69,9 @@ import {
   openZipEntryStream,
   parseCsvRows,
   parseEffWordlistLines,
+  readManifestSourceIfPresent,
+  rebuildManifestPreservingSource,
+  refreshStandaloneManifest,
   resolveUsdaNutrients,
   sha256Hex,
   stagingSlugForTarget,
@@ -74,6 +79,8 @@ import {
   withStagedOutputDir,
   writeHashedBundle,
 } from './index.ts';
+
+const execFileAsync = promisify(execFile);
 
 const tempDirs: string[] = [];
 
@@ -1209,6 +1216,150 @@ describe('R1, Deploy guard, R6a, R6b, R6g, Issues #2 & #3: staging recovery, che
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringMatching(/WARNING: replacing an incomplete or forced full-dataset manifest/),
     );
+  }, 30_000);
+
+  it('data:ensure restores an interrupted full-data swap (S1) and cleans stale staging dirs on no-op runs (S5)', async () => {
+    const root = await makeTempDir('s1-s5-ensure');
+    const publicDir = path.join(root, 'public');
+    const outDir = path.join(publicDir, 'data');
+    const stagingRoot = path.join(root, 'staging');
+    const slug = stagingSlugForTarget(outDir);
+
+    await buildDataFromFixtures({
+      outDir,
+      fixturesDir: FIXTURES_DIR,
+      stagingOptions: { stagingRoot },
+    });
+    const manifestPath = path.join(outDir, 'manifest.json');
+    const rawManifest = JSON.parse(await readFile(manifestPath, 'utf8')) as Record<string, unknown>;
+    await writeFile(manifestPath, canonicalBundleJson({ ...rawManifest, source: 'full' }), 'utf8');
+
+    // S1: Recreate Re-review 2's interrupted-swap state: move full `public/data` to `<slug>-backup-…`
+    // and add legacy `public/data.staging-x/` and `public/data.old-x/` directories.
+    const backup = path.join(stagingRoot, `${slug}-backup-0000000000000-1-000001`);
+    await rename(outDir, backup);
+    const legacyStaging = path.join(publicDir, 'data.staging-x');
+    const legacyOld = path.join(publicDir, 'data.old-x');
+    await mkdir(legacyStaging, { recursive: true });
+    await writeFile(path.join(legacyStaging, 'orphan.json'), '{}', 'utf8');
+    await mkdir(legacyOld, { recursive: true });
+    await writeFile(path.join(legacyOld, 'stale.txt'), 'older-legacy', 'utf8');
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const res = await ensureDataBundles({
+      outDir,
+      fixturesDir: FIXTURES_DIR,
+      stagingOptions: { stagingRoot },
+    });
+
+    expect(res.builtFromFixtures).toBe(false);
+    expect(await readManifestSourceIfPresent(outDir)).toBe('full');
+    expect(existsSync(backup)).toBe(false);
+    expect(existsSync(legacyStaging)).toBe(false);
+    expect(existsSync(legacyOld)).toBe(false);
+    expect(await readdir(stagingRoot)).toEqual([]);
+    expect(await readdir(publicDir)).toEqual(['data']);
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    // S5: With complete full data in place, a no-op `ensureDataBundles` removes stale staging dirs!
+    const staleStaging = path.join(stagingRoot, `${slug}-staging-9999999999999-1-000099`);
+    const staleLegacyStaging = path.join(publicDir, 'data.staging-crash-99');
+    await mkdir(staleStaging, { recursive: true });
+    await writeFile(path.join(staleStaging, 'foods-generic.deadbeef1234.json'), '{}', 'utf8');
+    await mkdir(staleLegacyStaging, { recursive: true });
+
+    const resNoOp = await ensureDataBundles({
+      outDir,
+      fixturesDir: FIXTURES_DIR,
+      stagingOptions: { stagingRoot },
+    });
+    expect(resNoOp.builtFromFixtures).toBe(false);
+    expect(await readManifestSourceIfPresent(outDir)).toBe('full');
+    expect(existsSync(staleStaging)).toBe(false);
+    expect(existsSync(staleLegacyStaging)).toBe(false);
+    expect(await readdir(stagingRoot)).toEqual([]);
+    expect(await readdir(publicDir)).toEqual(['data']);
+  }, 30_000);
+
+  it('data:manifest and standalone refresh preserve fixture source without writing reports, so data:check-dist exits non-zero (S2 & S3)', async () => {
+    const root = await makeTempDir('s2-s3-manifest');
+    const stagingRoot = path.join(root, 'staging');
+    const distDir = path.join(root, 'dist');
+    const distDataDir = path.join(distDir, 'data');
+    const reportsDir = path.join(root, 'reports');
+
+    await buildDataFromFixtures({
+      outDir: distDataDir,
+      fixturesDir: FIXTURES_DIR,
+      stagingOptions: { stagingRoot },
+    });
+
+    // S2 programmatic check: rebuildManifestPreservingSource keeps source="fixtures" and writes no report
+    const rebuilt1 = await rebuildManifestPreservingSource(distDataDir, reportsDir);
+    expect(rebuilt1.source).toBe('fixtures');
+    expect(existsSync(path.join(reportsDir, 'manifest.json'))).toBe(false);
+
+    // S2 fail-closed check when manifest.json is missing: defaults to source="fixtures", writes no report
+    await rm(path.join(distDataDir, 'manifest.json'));
+    const rebuilt2 = await rebuildManifestPreservingSource(distDataDir, reportsDir);
+    expect(rebuilt2.source).toBe('fixtures');
+    expect(existsSync(path.join(reportsDir, 'manifest.json'))).toBe(false);
+
+    // S2 end-to-end CLI regression test: fixture dist + `data:manifest` CLI, then `data:check-dist` CLI exits non-zero
+    const manifestCli = await execFileAsync(process.execPath, [
+      path.join(REPO_ROOT, 'tools/data/src/manifest.ts'),
+      '--out-dir',
+      distDataDir,
+      '--reports-dir',
+      reportsDir,
+    ]);
+    expect(manifestCli.stdout).toContain('source=fixtures');
+    expect(existsSync(path.join(reportsDir, 'manifest.json'))).toBe(false);
+
+    const checkDistExit = await execFileAsync(process.execPath, [
+      path.join(REPO_ROOT, 'tools/data/src/check-dist.ts'),
+      '--dist-dir',
+      distDir,
+    ]).then(
+      () => ({ code: 0, stderr: '' }),
+      (err: unknown) => {
+        const e = err as { code?: number; stderr?: string };
+        return { code: e.code ?? 1, stderr: e.stderr ?? '' };
+      },
+    );
+    expect(checkDistExit.code).toBe(1);
+    expect(checkDistExit.stderr).toMatch(/has source="fixtures" \(expected "full"\)/);
+
+    // S3: standalone refresh on fixture data (and with missing manifest + no preferredSource) never writes reports/manifest.json
+    const standaloneFixture = await refreshStandaloneManifest({
+      outDir: distDataDir,
+      reportsDir,
+      preferredSource: 'fixtures',
+      scriptName: 'words',
+    });
+    expect(standaloneFixture?.source).toBe('fixtures');
+    expect(existsSync(path.join(reportsDir, 'manifest.json'))).toBe(false);
+
+    await rm(path.join(distDataDir, 'manifest.json'));
+    const standaloneMissing = await refreshStandaloneManifest({
+      outDir: distDataDir,
+      reportsDir,
+      preferredSource: null,
+      scriptName: 'words',
+    });
+    expect(standaloneMissing?.source).toBe('fixtures');
+    expect(existsSync(path.join(reportsDir, 'manifest.json'))).toBe(false);
+
+    // Conversely, when source is "full", refreshStandaloneManifest preserves "full" AND writes reports/manifest.json
+    await buildManifest({ outDir: distDataDir, reportsDir: null, source: 'full' });
+    const standaloneFull = await refreshStandaloneManifest({
+      outDir: distDataDir,
+      reportsDir,
+      preferredSource: 'full',
+      scriptName: 'words',
+    });
+    expect(standaloneFull?.source).toBe('full');
+    expect(existsSync(path.join(reportsDir, 'manifest.json'))).toBe(true);
   }, 30_000);
 
   it('builds 1,000 shard files deterministically, refreshes standalone manifests (R6b), and guards crash/report atomicity (Issue #3 & R6a)', async () => {

@@ -178,22 +178,16 @@ export interface StagedOutputOptions {
 }
 
 /**
- * Builds into `tools/data/.cache/staging/<slug>-staging-<nonce>` (outside `apps/web/public`) and
- * swaps into `outDir` via same-volume directory renames, keeping the previous dataset backup in
- * `tools/data/.cache/staging/<slug>-backup-<nonce>` during the two-step swap.
- *
- * At the start of every run (before any work):
- * 1. Cleans legacy siblings (`<base>.staging-*` and `<base>.old-*`) in `dirname(outDir)`: deletes
- *    `<base>.staging-*`, and restores the newest `<base>.old-*` when `outDir` is missing (otherwise
- *    deletes `<base>.old-*`).
- * 2. Cleans stale `<slug>-staging-*` directories in `stagingRoot`, and restores the newest
- *    `<slug>-backup-*` when `outDir` is missing (otherwise deletes `<slug>-backup-*`).
+ * Steps 1–2 of `withStagedOutputDir`: removes legacy `<base>.staging-*` siblings and stale
+ * `<slug>-staging-*` directories, and restores the newest `<slug>-backup-*` (or legacy
+ * `<base>.old-*` if no current backup exists) when `outDir` is missing; otherwise removes all stale
+ * backups. Exported so `ensureDataBundles` can clean stale staging directories on no-op runs (S5)
+ * and restore an interrupted swap before judging completeness (S1).
  */
-export async function withStagedOutputDir<T>(
+export async function recoverStagedOutputDir(
   outDir: string,
-  fn: (stagingDir: string) => Promise<T>,
   options: StagedOutputOptions = {},
-): Promise<T> {
+): Promise<void> {
   const resolvedOut = path.resolve(outDir);
   const parentDir = path.dirname(resolvedOut);
   const baseName = path.basename(resolvedOut);
@@ -201,11 +195,10 @@ export async function withStagedOutputDir<T>(
   const renameImpl = options.renameImpl ?? rename;
   const slug = stagingSlugForTarget(resolvedOut);
 
-  // 1. Recover / clean legacy sibling layout (`<baseName>.staging-*`, `<baseName>.old-*`)
+  const legacyStaging: string[] = [];
+  const legacyBackups: string[] = [];
   if (existsSync(parentDir)) {
     const parentEntries = await readdir(parentDir, { withFileTypes: true });
-    const legacyStaging: string[] = [];
-    const legacyBackups: string[] = [];
     for (const entry of parentEntries) {
       if (!entry.isDirectory()) continue;
       if (entry.name.startsWith(`${baseName}.staging-`)) {
@@ -214,31 +207,13 @@ export async function withStagedOutputDir<T>(
         legacyBackups.push(path.join(parentDir, entry.name));
       }
     }
-    for (const p of legacyStaging) {
-      await rm(p, { recursive: true, force: true });
-    }
-    if (legacyBackups.length > 0) {
-      const sortedLegacy = await sortDirsNewestFirst(legacyBackups);
-      const newestLegacy = sortedLegacy[0];
-      if (!existsSync(resolvedOut) && newestLegacy !== undefined) {
-        await renameSameVolume(newestLegacy, resolvedOut, renameImpl);
-        for (const older of sortedLegacy.slice(1)) {
-          await rm(older, { recursive: true, force: true });
-        }
-      } else {
-        for (const p of sortedLegacy) {
-          await rm(p, { recursive: true, force: true });
-        }
-      }
-    }
   }
 
-  // 2. Recover / clean current layout in `stagingRoot` (`<slug>-staging-*`, `<slug>-backup-*`)
   await mkdir(stagingRoot, { recursive: true });
+  const staleStaging: string[] = [];
+  const staleBackups: string[] = [];
   {
     const rootEntries = await readdir(stagingRoot, { withFileTypes: true });
-    const staleStaging: string[] = [];
-    const staleBackups: string[] = [];
     for (const entry of rootEntries) {
       if (!entry.isDirectory()) continue;
       if (entry.name.startsWith(`${slug}-staging-`)) {
@@ -247,25 +222,53 @@ export async function withStagedOutputDir<T>(
         staleBackups.push(path.join(stagingRoot, entry.name));
       }
     }
-    for (const p of staleStaging) {
-      await rm(p, { recursive: true, force: true });
-    }
-    if (staleBackups.length > 0) {
-      const sortedBackups = await sortDirsNewestFirst(staleBackups);
-      const newestBackup = sortedBackups[0];
-      if (!existsSync(resolvedOut) && newestBackup !== undefined) {
-        await mkdir(parentDir, { recursive: true });
-        await renameSameVolume(newestBackup, resolvedOut, renameImpl);
-        for (const older of sortedBackups.slice(1)) {
-          await rm(older, { recursive: true, force: true });
-        }
-      } else {
-        for (const p of sortedBackups) {
-          await rm(p, { recursive: true, force: true });
-        }
+  }
+
+  for (const p of [...legacyStaging, ...staleStaging]) {
+    await rm(p, { recursive: true, force: true });
+  }
+
+  if (staleBackups.length > 0 || legacyBackups.length > 0) {
+    const sortedCurrent = await sortDirsNewestFirst(staleBackups);
+    const sortedLegacy = await sortDirsNewestFirst(legacyBackups);
+    // Prefer current `<slug>-backup-*` layout over legacy `<base>.old-*` siblings.
+    const candidates = [...sortedCurrent, ...sortedLegacy];
+    const winner = candidates[0];
+    if (!existsSync(resolvedOut) && winner !== undefined) {
+      await mkdir(parentDir, { recursive: true });
+      await renameSameVolume(winner, resolvedOut, renameImpl);
+      for (const older of candidates.slice(1)) {
+        await rm(older, { recursive: true, force: true });
+      }
+    } else {
+      for (const p of candidates) {
+        await rm(p, { recursive: true, force: true });
       }
     }
   }
+}
+
+/**
+ * Builds into `tools/data/.cache/staging/<slug>-staging-<nonce>` (outside `apps/web/public`) and
+ * swaps into `outDir` via same-volume directory renames, keeping the previous dataset backup in
+ * `tools/data/.cache/staging/<slug>-backup-<nonce>` during the two-step swap.
+ *
+ * At the start of every run (before any work), calls `recoverStagedOutputDir` to clean stale
+ * staging directories and restore any interrupted swap backup.
+ */
+export async function withStagedOutputDir<T>(
+  outDir: string,
+  fn: (stagingDir: string) => Promise<T>,
+  options: StagedOutputOptions = {},
+): Promise<T> {
+  const resolvedOut = path.resolve(outDir);
+  const parentDir = path.dirname(resolvedOut);
+  const stagingRoot = path.resolve(options.stagingRoot ?? STAGING_DIR);
+  const renameImpl = options.renameImpl ?? rename;
+  const slug = stagingSlugForTarget(resolvedOut);
+
+  // 1–2. Recover / clean legacy siblings and stale staging/backup directories
+  await recoverStagedOutputDir(resolvedOut, options);
 
   // 3. Build into fresh staging directory and swap
   const nonce = nextNonce();

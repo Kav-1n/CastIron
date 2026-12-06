@@ -179,8 +179,9 @@ async function hasCompleteSiblingOutputs(outDir: string): Promise<boolean> {
 /**
  * Rewrites `manifest.json` after a standalone stage (`data:foods`, `data:upc`, `data:exercises`,
  * `data:words`, `data:blocklist`) when the sibling bundles and 1,000 shards already exist in
- * `outDir`, preserving the previous `manifest.source` (`"full"` or `"fixtures"`). When sibling
- * bundles are absent, logs a clear warning that the next web build will fall back to fixtures (R6b).
+ * `outDir`, preserving the previous `manifest.source` (`"full"` or `"fixtures"`; `"fixtures"` if
+ * none, and reports are written only for `"full"`). When sibling bundles are absent, logs a clear
+ * warning that the next web build will fall back to fixtures (R6b, S3).
  */
 export async function refreshStandaloneManifest(options: {
   readonly outDir: string;
@@ -195,16 +196,39 @@ export async function refreshStandaloneManifest(options: {
     return null;
   }
   const existingSource = await readManifestSourceIfPresent(options.outDir);
-  const source: ManifestSource = existingSource ?? options.preferredSource ?? 'full';
+  const source: ManifestSource = existingSource ?? options.preferredSource ?? 'fixtures';
   return buildManifest({
     outDir: options.outDir,
-    reportsDir: options.reportsDir,
+    reportsDir: source === 'full' ? options.reportsDir : null,
     source,
   });
 }
 
+/**
+ * `data:manifest` CLI: rewrites `manifest.json` for `outDir`, preserving its existing `source` (or
+ * `"fixtures"` when there is no readable manifest, so `data:check-dist` fails closed). Reports are
+ * written only for full data sets (B2 re-review 2, S2).
+ */
+export async function rebuildManifestPreservingSource(
+  outDir: string = PUBLIC_DATA_DIR,
+  reportsDir: string = REPORTS_DIR,
+): Promise<CatalogManifest> {
+  const source: ManifestSource = (await readManifestSourceIfPresent(outDir)) ?? 'fixtures';
+  return buildManifest({ outDir, reportsDir: source === 'full' ? reportsDir : null, source });
+}
+
+function readCliFlagValue(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1];
+  }
+  return undefined;
+}
+
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const manifest = await buildManifest();
+  const cliOutDir = readCliFlagValue('--out-dir') ?? PUBLIC_DATA_DIR;
+  const cliReportsDir = readCliFlagValue('--reports-dir') ?? REPORTS_DIR;
+  const manifest = await rebuildManifestPreservingSource(cliOutDir, cliReportsDir);
   console.log(
     `[data:manifest] wrote manifest.json (source=${manifest.source}, foods=${manifest.foods.count}, exercises=${manifest.exercises.count}, upcShards=${manifest.upc.shardCount})`,
   );

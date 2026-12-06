@@ -23,6 +23,7 @@ import {
   type StagedOutputOptions,
   canonicalBundleJson,
   readManifestSourceIfPresent,
+  recoverStagedOutputDir,
   withStagedOutputDir,
   writeHashedBundle,
 } from './lib/deterministic.ts';
@@ -172,6 +173,11 @@ export async function ensureDataBundles(
 ): Promise<{ builtFromFixtures: boolean; manifestPath: string }> {
   const outDir = options.outDir ?? PUBLIC_DATA_DIR;
   const manifestPath = path.join(outDir, 'manifest.json');
+
+  // Clean stale staging directories (including on no-op runs, S5) and restore an interrupted swap
+  // (backup present, target missing) before judging completeness so a full dataset is never
+  // overwritten with fixtures (B2 re-review 2, S1).
+  await recoverStagedOutputDir(outDir, options.stagingOptions);
 
   if (!options.force && (await isDataOutputComplete(outDir))) {
     return { builtFromFixtures: false, manifestPath };
