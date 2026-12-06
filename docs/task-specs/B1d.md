@@ -275,6 +275,25 @@ Functions and constants:
 - The training `CALC_VERSION` (`training/version.ts`) does not change: nothing cached depends on these functions.
   Say so in your note.
 
+### 6. `workouts.gymAdapt` (coordinator addendum, 2026-12-06, additive)
+B6b-1's `Adapt for <gym>` swaps exercises in one session (keeping slot keys) and leaves out slots the gym can't do.
+B6b-2's `Update routine template` must keep those swaps out of the routine, so the workout records them. In
+`schema/tables/workouts.ts`:
+- Import `ROUTINE_EXERCISES_MAX` from `./routines.ts` (no cycle). Export `GymAdapt` (schema and type):
+  `z.looseObject({ gymId: Uuid, swappedKeys: z.array(Uuid).max(ROUTINE_EXERCISES_MAX), leftOutKeys:
+  z.array(Uuid).max(ROUTINE_EXERCISES_MAX) })` with a `superRefine`: `checkUnique` on each array (`'slot key'`); an
+  issue at `['leftOutKeys', i]` for a key that is also in `swappedKeys`; an issue at `['leftOutKeys']` when the two
+  lengths add up to more than `ROUTINE_EXERCISES_MAX`.
+- Doc comment: `gymId` is the gym profile the session was fitted to; `swappedKeys` are the workout slot keys whose
+  exercise the fit replaced; `leftOutKeys` are the routine slot keys it left out; null when the session was not
+  adapted. Its own merge unit; never checked against `exercises`, because the user can still edit the session.
+- Append `gymAdapt: GymAdapt.nullable()` to `workoutShape` and `gymAdapt: null` to the table `defaults` (§4.7
+  additive field: no version bump, no write group, no migration).
+- Tests: valid and null values parse; a stored workout without it reads null through `parseRecord`; a key twice in
+  one array or in both arrays fails; 31 keys in total fail and 30 pass; a non-uuid key or `gymId` fails. Every
+  full-workout fixture, helper and arbitrary carries it. The realistic-size test in `stamp.test.ts` fills it with 30
+  keys; recompute the numbers in the `WORKOUT_EXERCISES_MAX` doc comment if they move.
+
 ## Rules
 - **Pure and deterministic.** No `Date`, randomness, I/O or globals. Inputs are never mutated; results are new
   objects; exported constants are deep-frozen (`deepFreeze`). Scores are always finite.
@@ -285,9 +304,9 @@ Functions and constants:
   floor and ceiling (science.md §10).
 - **Imports.** `training/` imports only `../schema/…` and `../units/…` (ARCH §2.1; ESLint enforces it). Don't import
   `schema/catalog.ts`.
-- **Ownership.** `schema/common.ts` and `schema/tables/settings.ts` belong to B1 (ARCH §2.2). Your edits there are
-  additive: new lines only, no renames or reformatting of existing lines. List them in your note so the coordinator
-  can record the exception.
+- **Ownership.** `schema/common.ts`, `schema/tables/settings.ts` and `schema/tables/workouts.ts` belong to B1 (ARCH
+  §2.2). Your edits there are additive: new lines only, no renames or reformatting of existing lines. List them in
+  your note so the coordinator can record the exception.
 - Scale: `rankSubstitutes` sorts once (O(n log n)). A test with 2,000 synthetic candidates must finish quickly; don't
   assert timings.
 
@@ -345,14 +364,15 @@ Follow `_build-common.md`. Your note also contains:
 - a table: **export → spec section → tests**;
 - the input mapping: `CatalogExercise` (B2, plus B2b's `needs`) → `SubstitutionCandidate` field by field, a
   `customExercises` record → `customExerciseCandidate`, `GymProfile` → `GymLike`;
-- the additive lines you added to B1's `common.ts` and `settings.ts` (the ownership exception);
-- ARCH additions for the coordinator: the `APPARATUS` and `GymEquipment` enums (§4.8), the `settings.gyms` row
-  (§4.9), the ownership note (§2.2);
+- the additive lines you added to B1's `common.ts`, `settings.ts` and `workouts.ts` (the ownership exception);
+- ARCH additions for the coordinator: the `APPARATUS` and `GymEquipment` enums (§4.8), the `settings.gyms` row and
+  the workouts `gymAdapt` field (§4.9), any moved `WORKOUT_EXERCISES_MAX` size numbers, the ownership note (§2.2);
 - a KNOWN_ISSUES proposal: `gyms` is one merge unit, so concurrent gym edits on two devices keep only one;
 - anything in this spec you changed or could not do, and why.
 
 ## Allowed paths
-- `packages/core/**`. Expected files: `schema/common.ts` and `schema/tables/settings.ts` (additive),
-  `training/gym-fit.ts`, `training/substitution.ts` and their tests, `training/index.ts` (export lines),
-  `testing/arbitraries.ts` (`settingsArb`), and the existing schema/sync tests that list settings fields.
+- `packages/core/**`. Expected files: `schema/common.ts`, `schema/tables/settings.ts` and
+  `schema/tables/workouts.ts` (additive), `training/gym-fit.ts`, `training/substitution.ts` and their tests,
+  `training/index.ts` (export lines), `testing/arbitraries.ts` (`settingsArb`, the workout arbitrary), and the
+  existing schema/sync tests and fixtures that list settings or workout fields.
 - `docs/notes/B1d.md`.

@@ -99,7 +99,7 @@ rather than renumbering, because other docs cite them.
    Settings host orders sections by their index in `SETTINGS_SECTION_IDS`, and an id outside that list throws in dev
    and test and is skipped with a console warning in production (U1 fix round 1).
 
-### C. Sync, server and crypto (§7–§10, ADR-0003, ADR-0005, ADR-0007)
+### C. Sync, server and crypto (§7–§10, ADR-0003, ADR-0004, ADR-0005, ADR-0007)
 1. **§8–§9: every wire-contract change and divergence recorded in `docs/notes/B3.md`** (fix round 1, addendum A1–A7,
    fix rounds 2 and 3, and its "Precedence: pipeline order and handler order" section) and its reviews. This includes
    at least:
@@ -108,11 +108,12 @@ rather than renumbering, because other docs cite them.
    - lockouts: 15 min × 2^(k−1), capped at 1 h, and unknown usernames count too; plus the A3 lockout scope;
    - full resync with `mode=full` and `minValidSeq`;
    - the error precedence in two layers (B3.md "Precedence: pipeline order and handler order"; B4b.md follow-up
-     6). The pipeline, before any handler, runs the 426 client-version gate, the `originCheck` CSRF rule (403
-     `forbidden`), the media-type check (400) and the 1 MiB body cap (413, before JSON parsing). Then the handler
-     runs authorization (401, before `readJson`), JSON and shape (400), count and blob limits (413), the stored-batch
-     hash (422), stale key (409), quota (507) and conflicts. There is no 415 code. Take the exact order of 426, 403
-     and 400 inside the pipeline from `apps/server/src/pipeline.ts`;
+     6). After the 404 matcher and, when enabled, the Host check (403), the pipeline runs before any handler, in
+     this order (`apps/server/src/app.ts:92`, `pipeline.ts`): the 426 client-version gate; the media-type check
+     (400); the 1 MiB body cap (413, judged by `Content-Length` here, or while the handler streams the body); then
+     the `originCheck` CSRF rule (403 `forbidden`). Then the handler runs authorization (401, before `readJson`),
+     JSON and shape (400), count and blob limits (413), the stored-batch hash (422), stale key (409), quota (507) and
+     conflicts. There is no 415 code;
    - pull limits of 2 MiB and 500 rows;
    - Argon2id m=65536, t=3, p=1;
    - device names of 1–100 characters;
@@ -125,6 +126,10 @@ rather than renumbering, because other docs cite them.
      (`docs/KNOWN_ISSUES.md` K12);
    - the push guard: after a failed guard, the user and the session are re-checked at a fresh `now`, and 401 comes
      before 409 `stale_key` (fix round 3 #2);
+   - client IP on Node (B3 F7): in ARCHITECTURE.md:915–916, the Node part becomes "On Node it is the socket address,
+     unless that peer is listed in `TRUSTED_PROXIES` (exact IPs, comma-separated); then `X-Forwarded-For` is walked
+     right to left past the trusted proxies. The server refuses to start if the retired `TRUST_PROXY` is set."
+     ARCHITECTURE.md:940: `TRUST_PROXY` → `TRUSTED_PROXIES` (unset: trust no proxy);
    - `MIN_CLIENT_VERSION` 0.1.0.
 
    Where B3.md (as reviewed) and ARCH disagree, B3.md wins unless a checkpoint decision says otherwise. List each
@@ -147,16 +152,30 @@ rather than renumbering, because other docs cite them.
 4. **ADR-0005 and §10.**
    - The passphrase separator is a single space.
    - Update ARCHITECTURE.md:951 ("joined with hyphens" → "joined with single spaces") and the example at
-     `docs/design/screens/account-settings-data.md:71` to `copper lantern marrow orbit velvet cedar`, because the
+     `docs/design/screens/account-settings-data.md:75` to `copper lantern marrow orbit velvet cedar`, because the
      EFF list has 4 hyphenated words (B2-review.md:206).
    - The KDF parameters and the recovery kit as built.
    - The trade-offs B3 recorded: A3, and a recovery start racing a passphrase change.
+   - §5 CSRF (ADR-0005:97, "Hono `csrf()`"): amend it. The server's own `originCheck` (`apps/server/src/pipeline.ts`)
+     requires, on every non-GET/HEAD `/api/*` request, `Origin` equal to `ORIGIN`, or `Sec-Fetch-Site: same-origin`
+     when `Origin` is absent. Hono's `csrf()` is not used because it lets JSON through. In ARCHITECTURE.md:768,
+     replace "Hono `csrf()`" with "the server's own `originCheck`, not Hono `csrf()`".
 5. **§17 Diagnostics, "Clear caches"** (A1v 14.3).
    - It never deletes the Workbox precache while the service worker controls the page.
    - Define what it clears: runtime caches and `foodCache`.
    - The precache changes only through a service-worker update, or an unregister followed by a reload.
+6. **ADR-0004 amendment.** Append a dated Amendments section; do not rewrite the decision text:
+   - lines 23–24: `apps/server/wrangler.jsonc:29-30` has `"run_worker_first": ["/api", "/api/*"]` and
+     `"not_found_handling": "none"`; the Worker serves the SPA through `spa.ts` (C.1);
+   - line 60: pull is bounded by 2 MiB and 500 rows (C.1), not `LIMIT 501`;
+   - item 9 (line 82): `PEPPER` and `WRAP_KEY` are 32 bytes as unpadded base64url, 43 characters
+     (`apps/server/src/config.ts:53`), not "base64";
+   - item 10 (line 85): `npm run dev:node` → `npm run dev:server` (`npm run dev` also starts Vite);
+   - item 11 (lines 87–91): Node backups are automated by B3b (coordinator decision, 2026-12-06): a nightly
+     `VACUUM INTO` copy in `BACKUP_DIR` (default: a `backups` folder next to the database file), keeping
+     `BACKUP_KEEP` copies (default 7; `0` turns backups off), run off the main thread. Litestream stays optional.
 
-### D. Data pipeline and delivery (§11, §12, §15, §18)
+### D. Data pipeline and delivery (§11–§16, §18)
 1. **§11: the B2 decisions.**
    - The energy fallback applies only when all three macros are present.
    - The plausibility drops happen in the ETL; copy the rules from B2.md.
@@ -183,6 +202,14 @@ rather than renumbering, because other docs cite them.
    `shardCount` is 1000, every file it names is present and nothing else is left in `apps/web/public/data/`. Every
    deploy path runs it first, and L1's deploy guide documents it. Add `MIN_CLIENT_VERSION` against the package
    version.
+   - First deploy, ARCHITECTURE.md:1176 → "3. Add `ORIGIN` to `vars` in `wrangler.jsonc` (the server refuses to
+     start without it), run `npm run data:check-dist` and `wrangler d1 migrations apply castiron --remote`, then
+     `wrangler deploy`." (`apps/server/wrangler.jsonc:10-15`.)
+   - Self-hosting, ARCHITECTURE.md:1179: "replicated by Litestream" → "backed up as below".
+   - Backups, ARCHITECTURE.md:1180–1181 → "**Backups:** Workers: D1 Time Travel plus a documented
+     `wrangler d1 export`. Node: a nightly `VACUUM INTO` copy, 7 kept by default (B3b; `BACKUP_DIR`, `BACKUP_KEEP`),
+     or Litestream if the operator prefers. Backups hold only ciphertext; each user also has their own JSON export."
+     (Coordinator decision, 2026-12-06; the ADR-0004 side is item C.6.)
 4. **§5.5 export.** The zip uses `fflate`, or a STORE zip for photos (B8).
 5. **§13 CSP as built** (`apps/web/public/_headers`: `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'`, no
    `unsafe-inline` or `unsafe-eval`).
@@ -190,15 +217,48 @@ rather than renumbering, because other docs cite them.
      `core/schema/zod.ts` (B1 fix round 3).
    - React Aria's `usePress` injects an inline `<style>` unless a node with id `react-aria-pressable-style` exists:
      `index.html` carries that `<meta>` sentinel and the rule lives in `styles.css` (U1; see `docs/notes/U1.md`).
-   - The Playwright `trackCspViolations` check must report zero violations on every route; feature specs keep it.
+   - The Playwright `cspGuard` fixture (`e2e/support/test.ts`) must report zero violations on every route; feature
+     specs keep it.
    - Caching rules in `_headers`: `/` gets the shell's `Cache-Control: no-cache` like `/index.html`, so the Worker
      and the Node entry agree on it (coordinator, after B3 re-review 3; `test/routing.ts` case "the root /").
+   - Also in §13: ARCHITECTURE.md:1130, "Lost or stolen device": `(AC-6)` → `(AC-4)`. AC-4 lists and revokes
+     sessions; AC-6 is the 90-day recovery-kit check.
 6. **§18 task graph.**
    - B4a depends on B1, B1b, B2 and U1.
    - B7a reads `nutritionDaily` from B4a.
    - B8 also depends on B6a, for `useActiveWorkout`.
    - Add the tasks that now exist (B1c, U1, S1/S2 drafts, A1x, Q1–Q4, and B5b and B6b split into B5b-1/B5b-2 and
      B6b-1/B6b-2 as in `docs/TASKS.md`) without changing the existing rows' meaning.
+7. **§14 Testing** (table columns: layer | owner | what). ARCHITECTURE.md:1107 says "Q2 verifies each one (§14)",
+   but the table has no Q2 or Q4 row.
+   - E2E row (ARCHITECTURE.md:1153): replace ", and a global hook that fails a test on any console error or
+     `securitypolicyviolation`" with "; U1's auto fixture `cspGuard` (`e2e/support/test.ts`, extended by U1f) fails
+     any test on a CSP violation, a `console.error` or an uncaught page error unless the test declares that error;
+     Q1's `e2e/support/journey.ts` adds journey checks" (coordinator decision, 2026-12-06).
+   - New row: Security | Q2 | Every §13 control and ADR-0005 checked against OWASP ASVS 5.0 L2: `*.security.test.ts`
+     next to the code, `e2e/security/`, `docs/security/Q2-report.md` with a first-deploy checklist.
+   - New row: Performance and accessibility | Q4 | §16 budgets (`perf:*`, `e2e/perf/`), the axe sweep, keyboard and
+     reflow specs in `e2e/a11y/`, `docs/qa/Q4-report.md`, `docs/qa/iphone-checklist.md`.
+8. **§12, updates during a workout** (S1 review issue 14). In ARCHITECTURE.md:1101–1102, replace "During an active
+   workout the toast becomes 'Update installs after your workout' in the workout bar." with "During an active
+   workout the shell suppresses the update toast (B8's `useUpdateDeferral`, §3.4), `applyUpdate()` does nothing, and
+   the ActiveWorkoutBar subtext reads 'Update installs after your workout' (`useUpdateWaiting()` from U1f's
+   `lib/updateStatus.ts`, components.md §4.6)." Keep "Nothing reloads until the workout ends."
+9. **§16 budgets as Q4 measures them** (table columns: budget | measured by | owner; sources: PRD §9 and FD-1,
+   ADR-0002, `docs/task-specs/Q4.md`). Replace the rows at ARCHITECTURE.md:1189–1191 with the first three rows below,
+   and add the last two:
+   - LCP < 2.0 s | Lighthouse on `/today`, production build: default mobile profile and the iPhone 15 Pro
+     descriptor (4G), cold and warm | Q4
+   - Food search p95 < 50 ms per keystroke | Full-bundle benchmark: desktop-chromium in CI with fixtures;
+     desktop-chromium and iphone-webkit for release (PRD FD-1) | B5a, Q4
+   - Today and diary queries p95 < 50 ms | Seeded heavy profile (2 years, ~15k diary entries, 20k sets):
+     `e2e/db-perf.spec.ts` on desktop-chromium; all three projects for release | B4a (helpers), Q4
+   - Interactions p95 < 100 ms | Input to the frame that shows the result: tick a set, log a recent food, switch
+     tabs, open Add Food, open the number pad (`perf:interactions`) | Q4 measures; a miss goes to the screen's
+     feature task
+   - Startup, no budget | Report-only (coordinator decision, 2026-12-06): median and p95 for cold and warm start
+     (navigation start to Today showing data) on desktop-chromium and iphone-webkit; a finding with an owner task
+     if warm-start p95 exceeds 1 s | Q4
 
 ### E. PRD and design docs (decisions already recorded in specs)
 1. **`returnTo`.** `docs/design/screens/food.md` Route 4: add the optional `returnTo` search parameter, its rule and
@@ -208,12 +268,17 @@ rather than renumbering, because other docs cite them.
    `docs/design/screens/train.md` lines 18 and 71 ("stall/fatigue signals on 2 lifts"): a deload is suggested when
    the program's cadence is due or when at least 2 of core's 3 fatigue signals fire over the last 14 days; stalls only
    drive the per-exercise reset. Use the copy in `docs/task-specs/B6b-2.md` deliverable 2 ("Banner copy").
-3. **Passphrase example.** The `docs/design/screens/account-settings-data.md:71` change in item C.4.
+3. **Passphrase example.** The `docs/design/screens/account-settings-data.md:75` change in item C.4.
 4. **Dark only (user decision, 2026-12-06; `docs/task-specs/D2.md`).** Append a dated amendment to ADR-0002: the
    styling row (line 66, "Light/dark via `prefers-color-scheme` plus a manual override (`data-theme`)") is replaced by
    one dark theme with no theme setting, no `castiron.theme` key and no `theme-init.js`; increased contrast comes from
    `prefers-contrast: more` plus the `[data-contrast='more']` mirror, and forced colours are kept. The axe line (line
    93, "in light and dark") becomes "on every primary screen". Do not rewrite the decision text.
+5. **Axe gate.** `docs/PRD.md` §10 #2 (lines 340–341): replace "axe (no serious or critical issues on primary screens,
+   in the dark theme)" with "axe (no violations of any impact, WCAG 2.2 A/AA tags plus best-practice, on every primary
+   screen and open dialog)", as `e2e/support/test.ts` enforces. The app is dark only (E.4).
+6. **Time targets.** Add one line to `docs/design/README.md` §3, which lists only tap counts: "Time targets: PRD §9
+   (interactions < 100 ms, LCP < 2.0 s) and ON-2 (setup under 2 minutes); Q4 measures them."
 
 ## Rules
 - Keep ARCH's voice and structure. Prefer exact names and values over prose.
@@ -225,7 +290,7 @@ rather than renumbering, because other docs cite them.
 
 ## Output
 - `docs/ARCHITECTURE.md`, and the amendment sections of `docs/adr/0002-*.md` (item E.4), `docs/adr/0003-*.md`,
-  `docs/adr/0005-*.md` and `docs/adr/0007-*.md`.
+  `docs/adr/0004-*.md` (item C.6), `docs/adr/0005-*.md` and `docs/adr/0007-*.md`.
 - The section E edits in `docs/PRD.md` and `docs/design/**`.
 - `docs/notes/A1x.md`:
   - one row per item above, giving the section changed and the source;
@@ -236,5 +301,6 @@ rather than renumbering, because other docs cite them.
   hash, and the counts of open questions and mismatches.
 
 ## Allowed paths
-`docs/ARCHITECTURE.md`, `docs/adr/0002-*.md` (amendment section only), `docs/adr/0003-*.md`, `docs/adr/0005-*.md`,
-`docs/adr/0007-*.md`, `docs/notes/A1x.md`; for section E only, `docs/PRD.md` and `docs/design/**`.
+`docs/ARCHITECTURE.md`, `docs/adr/0002-*.md` and `docs/adr/0004-*.md` (amendment sections only), `docs/adr/0003-*.md`,
+`docs/adr/0005-*.md`, `docs/adr/0007-*.md`, `docs/notes/A1x.md`; for section E only, `docs/PRD.md` and
+`docs/design/**`.

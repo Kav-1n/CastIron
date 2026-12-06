@@ -114,7 +114,9 @@ All paths under `apps/web/src/` unless stated.
    - **Input.** On a coarse pointer, tapping weight, reps or effort opens the docked `WorkoutNumberPad` (no OS
      keyboard): digits and decimal, ± the exercise's increment (`exercisePrefs.increment`, else the catalog's
      `defaultIncrement` in the user's unit), D1's unit switch, a plates shortcut, and "Done & ✓". On desktop, type in
-     the cells; Tab and Enter move between them.
+     the cells (typed numbers follow the numeric-input rule in `_feature-common.md` §7; steppers elsewhere, such as
+     the rest defaults, use `NumberField` with `formatOptions={{ useGrouping: false }}`); Tab and Enter move between
+     them.
    - **Units.** Weights are stored as entered (`Measure`) and converted only with `core/units`.
    - **States** per D1: loading skeletons, read-only records (`v` newer than this app knows, §4.7), long workouts with
      a sticky header. If a write fails (for example a full quota), show an assertive banner with links to `/data` and
@@ -137,7 +139,9 @@ All paths under `apps/web/src/` unless stated.
    - Announce only at start, at 10 s left and at completion (§16, D1).
    - The copy says alerts work while the app is open; background alerts wait for B9.
    - **Shell slot:** the floating active-workout bar (name, elapsed time, rest countdown and its controls), visible on
-     every screen during a workout, above the iPhone tabs. Tapping it returns to the logger.
+     every screen during a workout, above the iPhone tabs. Tapping it returns to the logger. While U1f's
+     `useUpdateWaiting()` (`lib/updateStatus.ts`) is true, its subtext reads "Update installs after your workout"
+     (components.md §4.6; B8 defers the update itself).
 7. **Supersets (TR-5).**
    - Group and ungroup exercises (`supersetGroup`), with D1's badge.
    - A round is set n of each exercise in the group. Completing a set starts no rest until the last exercise of the
@@ -199,7 +203,11 @@ All paths under `apps/web/src/` unless stated.
       "Update routine template" and the share card. A routine holds at most `ROUTINE_EXERCISES_MAX` (30) slots: for a
       longer workout, disable the action and say why.
     - An active workout resumes after an app restart: the hub and Today show Resume, and the rest timer is restored.
-      (Seeing it on another device needs sync; Q1 tests that.)
+      A workout started on another device appears after sync: Today, the Train hub and the ActiveWorkoutBar show it
+      with Resume. The rest timer is device-local and doesn't carry over. `useActiveWorkout()` returns the most
+      recently started (`startedAt`) workout with `status: 'active'`, whichever device started it. Unit test: write
+      an active workout with B4a's `putMerged('workouts', record)` (as B4b's pull does) and assert that the bar and
+      Today show Resume. Q1 tests the two-device path end to end.
 12. **Wake lock.** While a workout is active and `settings.training.wakeLock` is on, hold
     `navigator.wakeLock.request('screen')`. Re-acquire it on `visibilitychange → visible` and release it on finish or
     discard. Feature-detect, and do nothing where it is unsupported.
@@ -242,7 +250,8 @@ All paths under `apps/web/src/` unless stated.
     `useExerciseStats`, `getExerciseStats`, `useExercise`, `exerciseName`, `searchExercises`, `MuscleMap`,
     `ExerciseHistoryPanel`, `useActiveWorkout()` (B8 uses it so an app update never reloads during a workout), the
     Strength Score mapping `toScoredSets` of deliverable 13, `worstCaseWorkoutBytes` of deliverable 20, and
-    `useGyms`, `writeGyms`, `useSubstitutionLookup`, `GymSwitcher` and `GymEquipmentChecklist` of deliverable 21.
+    `useGyms`, `writeGyms`, `prepareGyms`, `useSubstitutionLookup`, `getSubstitutionLookup`, `GymSwitcher` and
+    `GymEquipmentChecklist` of deliverable 21.
 19. **Core.** If you need a pure function that B1b didn't write, add it as a new file in
     `packages/core/src/training/` with tests.
 20. **Record size guards** (KNOWN_ISSUES K17). A workout record holds at most `WORKOUT_EXERCISES_MAX` (40) slots,
@@ -252,20 +261,25 @@ All paths under `apps/web/src/` unless stated.
     it with B1's schema and `canonicalByteLength`. If it would not fit, disable the action and explain why in D1's
     voice (`content.md`); D1 has no copy for this yet, so add yours to your note. A write must never fail on size.
     Show a character counter on slot notes near the limit. New workouts have `programId` and `programDayIndex`
-    both null (the schema requires both or neither).
+    both null (the schema requires both or neither) and `gymAdapt` null (B1d; only B6b-1's `Adapt for <gym>`
+    sets it).
     - "Save as new routine" checks the worst case of the workout it will later start: every slot carrying a
-      32-character suggestion reason, and a header with `programDayIndex` 100,000. Put that check in one exported
-      function, `worstCaseWorkoutBytes(routineDraft)` in `features/training/index.ts`, so B6b's routine editor
-      reuses it and only one implementation exists (S2 review).
+      32-character suggestion reason, a header with `programDayIndex` 100,000, and a `gymAdapt` holding
+      `ROUTINE_EXERCISES_MAX` (30) keys. Put that check in one exported function,
+      `worstCaseWorkoutBytes(routineDraft)` in `features/training/index.ts`, so B6b's routine editor reuses it and
+      only one implementation exists (S2 review).
 21. **Gym profiles and equipment fit (PG-8).** Design: `screens/train.md` "Gyms and equipment fit (PG-8)",
     `screens/account-settings-data.md` and `content.md` §6.
     - **State:** `useGyms()` returns `{ gyms, active }`, where `active` is `activeGym(settings.gyms)` (total: a
-      settings record without `gyms` reads the default profile). `writeGyms(next)` is the only writer of
-      `settings.gyms`: it applies `canonicalGym` to every profile, validates the result with `GymSettings` and
-      writes the `gyms` field alone (one merge unit; `docs/task-specs/B1d.md`). B6b uses both.
-    - **Lookup:** `useSubstitutionLookup()` returns a `ReadonlyMap<string, SubstitutionCandidate>` of the loaded
-      catalog plus the live, non-archived custom exercises (`customExerciseCandidate`), rebuilt only when that data
-      changes.
+      settings record without `gyms` reads the default profile). `prepareGyms(next): GymSettings` is pure: it
+      applies `canonicalGym` to every profile, validates the result with `GymSettings` and throws if it is invalid.
+      `writeGyms(next)` puts `prepareGyms(next)` as the `gyms` field over the current settings record (one merge
+      unit; `docs/task-specs/B1d.md`). It is the only writer of `settings.gyms` outside onboarding, where B6b-1's
+      step slot returns `{ gyms: prepareGyms(next) }` from `settingsPatch` (B7a1 deliverable 3). B6b uses all three.
+    - **Lookup:** `getSubstitutionLookup(): Promise<ReadonlyMap<string, SubstitutionCandidate>>` builds the map of
+      the loaded catalog plus the live, non-archived custom exercises (`customExerciseCandidate`) outside React
+      (B6b-1's onboarding `commit` uses it); `useSubstitutionLookup()` returns the same map, rebuilt only when that
+      data changes.
     - **`GymSwitcher`:** a button reading "Training at: \<gym\>" that opens the list of gyms (a React Aria menu,
       complete by keyboard and screen reader); picking one writes `activeId` through `writeGyms`. It renders only
       with 2 or more gyms: on the hub and in the add-exercise sheet's header. B6b adds it to Up next and Today.
@@ -323,7 +337,8 @@ Everything in `_feature-common.md`, plus:
   workout's other exercise ids; "Show all equipment" adds rows that don't fit, with their "Needs …" line. Settings:
   add from a preset, rename (trimmed; empty is rejected), a checklist edit stores canonical order, the last gym
   can't be deleted, deleting the active gym activates the first remaining one and Undo restores both, a sixth gym
-  is disabled, and a settings record without `gyms` reads the default profile.
+  is disabled, and a settings record without `gyms` reads the default profile. `prepareGyms` returns canonical
+  profiles and throws on an invalid set (six gyms, an unknown `activeId`).
 - **E2E (PG-8):** with a "Dumbbells & bench" gym active, Replace on Barbell Bench Press lists Dumbbell Bench Press
   under "Suggested for Dumbbells & bench" and no barbell exercise until "Show all equipment" is on.
 

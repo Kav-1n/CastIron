@@ -50,6 +50,10 @@ planned one, so check the behaviour, not just the code.
      and merging treat `gyms` as one merge unit like other top-level fields (look at the stamp/merge tests).
    - `DEFAULT_GYM_ID` collides with no other fixed id in `packages/core`.
    - `settingsArb` now generates valid `gyms` values, and property tests that use it still exercise the rest.
+   - **`workouts.gymAdapt` (spec §6, coordinator addendum):** additive in `workouts.ts`; `gymAdapt: null` in
+     `defaults` with no version bump or write group; a stored workout without it reads null; duplicates within or
+     across the two arrays, more than 30 keys in total and non-uuid values fail; the realistic-size test fills it,
+     and the `WORKOUT_EXERCISES_MAX` doc comment's numbers still match what the test measures.
 6. **Chains.** Compare `SUBSTITUTION_CHAINS` and `TEMPLATE_EXERCISE_IDS` with the spec's lists entry by entry
    (script it). Every id matches `EXERCISE_ID_RE`; no head is in its own chain; no duplicates. If the B2 worktree
    (`C:/Users/kav1n/orca/workspaces/fitnessAppAttempt/b2-data-pipeline/apps/web/public/data/`) holds the full

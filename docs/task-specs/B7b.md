@@ -6,7 +6,7 @@ repeat what they cover).
 - Worktree: new child of `Kav1n/feat-fitness-nutrition-app`; commit there.
 - Setup: `. .\scripts\env.ps1; npm ci` in your worktree, then build the fixture data bundles as `docs/notes/B2.md`
   describes (`npm run data:ensure`). Worktrees don't share `node_modules`.
-- Depends on B5a, B6a and B7a (and through them U1, B4a, B1, B1b and B2), all merged into your base.
+- Depends on B5a, B6a, B7a1 and B7a2 (and through them U1, B4a, B1, B1b and B2), all merged into your base.
 - Area: `apps/web/src/features/progress/` (plus one link wire-up in B6a's `ExerciseHistoryPanel` / exercise detail).
 
 ## Goal
@@ -17,7 +17,7 @@ Progress body-trends summary, and the 12-week training calendar. Every chart pai
 plain-English summary and a data-table toggle, and every screen honours WB-1 and WB-2 Numbers-light.
 
 ## Read
-- `docs/design/screens/progress.md` Routes 1–5 in full (`/targets` belongs to B7a; link to it, don't rebuild it),
+- `docs/design/screens/progress.md` Routes 1–5 in full (`/targets` belongs to B7a1; link to it, don't rebuild it),
   `screens/today.md` (slot `50` Weekly Summary / Strength snapshot card), `screens/body.md` Route 1, `components.md`
   §§4.7, 4.8 and 5.1 (`ChartContainer`, `MuscleMapSVG`, `data-ui` hooks), `tokens.md` §2 (series 1–6 strokes/markers
   and `--muscle-0..4`), and `content.md` §§1–3 (rounding, `±`/`−`, WB-1, WB-2 Numbers-light).
@@ -26,7 +26,7 @@ plain-English summary and a data-table toggle, and every screen honours WB-1 and
   `settings.training.weekStart`), §6 (derived caches: you own `strengthHistory` and `weeklyVolume`, and read
   `nutritionDaily`, `exerciseStats` and `weightTrend`), §16.
 - `docs/KNOWN_ISSUES.md` K6, K7, K15, K18; `docs/research/science.md` §§2, 5, 8, 9, 11 and 13.
-- Core and feature APIs you call (`docs/notes/B1.md`, `B1b.md`, `B4a.md`, `B6a.md`, `B7a.md`):
+- Core and feature APIs you call (`docs/notes/B1.md`, `B1b.md`, `B4a.md`, `B6a.md`, `B7a1.md`, `B7a2.md`):
   - `@castiron/core/training`: `strengthScore`, `anchorScore`, `dotsPolynomial`, `strengthDecay`, `strengthLevel`,
     `STRENGTH_RULE`, `STRENGTH_THRESHOLDS`, `DOTS`, `ANCHOR_VARIATIONS` (`strength-score.ts`), `weeklyVolume`,
     `muscleFreshness`, `VOLUME_RULE` (`volume.ts`), `e1rm`, `E1RM_RULE` (`e1rm.ts`), `CALC_VERSION`;
@@ -40,11 +40,11 @@ plain-English summary and a data-table toggle, and every screen honours WB-1 and
     `getTargetsRange`, `useSettings`, `useTargets`, `put`);
   - `apps/web/src/features/training/index.ts` (B6a: `toScoredSets`, `useExerciseStats`, `getExerciseStats`,
     `useExercise`, `exerciseName`, `MuscleMap`);
-  - `apps/web/src/features/body/index.ts` (B7a: `useWeightTrend()` for React reads, using core `weightTrend`'s return
-    type directly). Non-React computes (the `strengthHistory` derived cache and `adaptiveExpenditure.ts`) read
-    `bodyMetrics` rows of `kind: 'weight'` through `db/`. They drop rows with `excludeFromTrend: true` and tombstones
-    exactly as B7a does, then call core `weightTrend`. Read Numbers-light with B7a's `useNumbersLight()` from
-    `features/targets/index.ts`.
+  - `apps/web/src/features/body/index.ts` (B7a2: `useWeightTrend(): { points, latest, weeklyRateKg } | undefined` for
+    React reads; `points` is core `weightTrend`'s result). Non-React computes (the `strengthHistory` derived cache and
+    `adaptiveExpenditure.ts`) read `bodyMetrics` rows of `kind: 'weight'` through `db/`. They drop rows with
+    `excludeFromTrend: true` and tombstones exactly as B7a2 does, then call core `weightTrend`. Read Numbers-light
+    with B7a1's `useNumbersLight()` from `features/targets/index.ts`.
 
 ## Deliverables
 All paths under `apps/web/src/` unless stated.
@@ -52,7 +52,7 @@ All paths under `apps/web/src/` unless stated.
 1. **Routes & sub-navigation** (`features/progress/routes.tsx`; PR-1–PR-7, PL-6, `screens/progress.md` Routes 1–5,
    ARCHITECTURE §3.3):
    - `/progress` (Overview; desktop sub-nav `Tabs` `Overview | Strength Score | Volume & Freshness | Nutrition |
-     Targets`, linking `Targets` to B7a's `/targets`);
+     Targets`, linking `Targets` to B7a1's `/targets`);
    - `/progress/strength` (`?range=3m|6m|1y|all`, default `'6m'`);
    - `/progress/exercise/$id` (`?metric=e1rm|topSet|volume&range=3m|6m|1y|all`; resolves `fx:…` and `custom:…` via
      B6a's `useExercise`, not-found on unknown/tombstoned ID);
@@ -131,8 +131,8 @@ All paths under `apps/web/src/` unless stated.
      `features/progress/nutrition/adaptiveExpenditure.ts` that calls core `adaptiveTdee` with the inputs of ARCHITECTURE
      §6's `tdee` row (`nutritionDaily`, trend weight with `excludeFromTrend` honoured, `checkIns`, `targets`,
      `settings`), showing `estimate ± sd` (`±` U+00B1), warm-up progress, or the pregnancy/lactation formula note. It
-     registers no `'tdee'` derived key, because B7c owns it. Follow-up recorded in `docs/notes/B7b.md`: after B7b and
-     B7c both merge, switch the card to B7c's exported `tdee` reader.
+     registers no `'tdee'` derived key, because B7c owns it. If B7c has merged when you start, read `useTdee` from
+     `features/targets/index.ts` instead of writing this function.
    - **Micronutrient averages (PR-7 Should):** 11 label nutrients vs core `micronutrientReferences` (graceful when
      `goal === null`), always reporting `"Based on {knownDays} of {daysLogged} logged days"` (missing never = `0`).
    - **Numbers-light (`useNumbersLight()`, WB-2, `content.md` §3.3):** omit the Daily Calories chart, Energy average
@@ -142,7 +142,8 @@ All paths under `apps/web/src/` unless stated.
    WB-1, WB-2, `screens/progress.md` Route 1, `screens/today.md` Route 2, ARCH §3.4, §4.9, §16, `content.md` §§2.1,
    3.1, 3.3):
    - On `/progress`, assemble Strength Score, Weekly Volume, Nutrition (7d), **Body trends** (`PR-5`: raw dots
-     `--chart-6` + EWMA trend `--chart-1` from B7a's `useWeightTrend()` & `bodyMetrics`, signed `weeklyWeightRate` with
+     `--chart-6` + EWMA trend `--chart-1` from the `points` of B7a2's `useWeightTrend()`
+     (`{ points, latest, weeklyRateKg } | undefined`) & `bodyMetrics`, signed `weeklyWeightRate` with
      U+2212 `−`, latest non-weight measurement, data table, link to `/body` — **zero weight projections** per WB-1, and
      **card hidden** when `useNumbersLight()` is on per `screens/progress.md` Route 1), and the **12-week training
      calendar** (`PR-7` Should: SVG grid + summary + data table, plus recent PRs on desktop).

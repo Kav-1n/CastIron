@@ -31,6 +31,11 @@ macros, food database), and **improves on both** (do not clone them).
 | `docs/adr/NNNN-*.md` | Architecture Decision Records — the source of truth for decisions |
 | `docs/design/` | Design system, IA, screen specs |
 | `docs/notes/<TASK-ID>.md` | One hand-off note per task (written by the worker) |
+| `docs/task-specs/` | Task specs (`_build-common.md`, `_feature-common.md`, `<TASK-ID>.md`); review tasks in `reviews/` |
+| `docs/DATA_LICENSES.md` | License and attribution of every dataset (B2) |
+| `docs/security/` | Q2 security report and first-deploy checklist (planned) |
+| `docs/qa/` | Q3 audits, Q4 report, real-iPhone checklist (planned) |
+| `docs/guide/`, `docs/self-hosting.md`, `docs/deploy-cloudflare.md` | User guide and operator docs (L1, planned) |
 
 ## Rules for workers
 1. **Scope:** do only your task. Edit only files your task spec allows.
