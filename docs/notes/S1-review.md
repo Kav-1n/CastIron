@@ -420,3 +420,47 @@ It is the largest spec in the repo (`B5a` 11.2 KB, `B7c` 13.1 KB, `B7b` 14.0 KB,
 2. **Real-iPhone camera / 48 MP HEIC `createImageBitmap` memory & orientation (`B7a.md:198`):** `{ imageOrientation: 'from-image' }` is in the HTML spec and MDN, but peak canvas memory on iPhone Safari/standalone is **unverified** locally (`K5`); Issue #17 requires `bitmap.close()` in `finally`.
 3. **Eating-disorder helpline URLs and phone numbers (`B7a.md:225-227`):** Offline sandbox has no live phone/URL verification for ANAD (US), Beat (UK), Butterfly (AU), and NEDIC (CA) — **unverified**, gated by `KNOWN_ISSUES` K6 before release.
 4. **Primary-source check of Hodgdon & Beckett (1984) US Navy circumference constants (`B7a.md:189-191`):** Standard published metric Siri constants are given in Issue #20, but primary-report verification against NHRC Report No. 84-29 is **unverified** (`K6`).
+
+
+---
+
+## Re-review 1
+
+VERDICT: FIX NEEDED
+
+Reviewed `b505265..55dff92` (`B7a1.md`, `B7a2.md`, `B7c.md`, `B8.md`, `_feature-common.md`, `S1.md`, and deletion of `B7a.md`) against `s1-fix1.txt`, `b4a-data-layer` (`fe1769b`/`7deecd2`), merged U1 (`apps/web/src/app/*`, `lib/*`), merged S2 (`B5b-1`, `B5b-2`, `B6b-1`, `B7b`), `A1x.md`, and `@castiron/core` subpath exports. All 31 round-0 issues and coordinator overrides, the `B7a1`/`B7a2` parallel split (no cross-imports or shared feature paths), and the dark-only sweep (zero light-theme or `castiron.theme` references in the specs) are properly applied, except for the **7 issues** below (**1 blocker, 2 major, 3 minor, 1 nit**).
+
+### 1. [blocker] `docs/notes/S1.md:125-130` (`B7a1.md:173`, `B7a2.md:103`, `B7c.md:136`) — Follow-up #1 (`CommandContribution.keys?: string`) omits `apps/web/src/app/commands.tsx`, breaking `tsc`, keydown handling, and `KeyboardShortcutsDialog`
+
+- **What is wrong:** Follow-up #1 updates only `app/contributions.ts`, `app/registry.ts`, and `app/CommandOverlays.tsx`. In `apps/web/src/app/commands.tsx`, `cmd.keys` is passed unguarded to `normalizeKeyCombo(keys: string)` at lines `490`, `559`, `579`, and `592` (`TS2345` compile errors + `TypeError` on every keydown), assigned as `keys: cmd.keys` into `PaletteEntry` at line `649` (`TS2375` under `exactOptionalPropertyTypes: true`), and passed unfiltered via `globalCommands` / `scopedCommands` (`lines 669-676`) into `KeyboardShortcutsDialog` (`CommandOverlays.tsx:190-228`), listing palette-only commands as keyboard shortcuts with no `<kbd>`.
+- **Exact fix:** Expand `docs/notes/S1.md:125-130` (Follow-up #1) to include `apps/web/src/app/commands.tsx`: guard `cmd.keys !== undefined` before `normalizeKeyCombo(cmd.keys)` at lines `490, 559, 579, 592`; spread `...(cmd.keys ? { keys: cmd.keys } : {})` at line `649`; and filter `cmd.keys !== undefined` (narrowing to `CommandContribution & { readonly keys: string }`) in `globalCommands` and `scopedCommands` (`lines 669-676`) so palette-only commands appear in the Command Palette (`Mod+K`) and never in the Keyboard Shortcuts modal (`?`).
+
+### 2. [major] `docs/task-specs/B7a2.md:52-55` vs `docs/task-specs/B7b.md:43-44, 145` & `docs/notes/S1.md:124-171` — `useWeightTrend()` return-type clash with merged `B7b.md` and missing `B7b.md` follow-up
+
+- **What is wrong:** `B7a2.md:52` exports `useWeightTrend(): { points, latest, weeklyRateKg } | undefined`, whereas merged `docs/task-specs/B7b.md:43-44` specifies `useWeightTrend()` `"using core weightTrend's return type directly"` (`WeightTrendPoint[] | undefined`) and still names `B7a` on lines `9, 20, 29, 43-47, 55, 145` — yet `S1.md` has no follow-up bullet for `B7b.md`. Also `B7a2.md:53` says `"for B6a, B7b and B7c"`, but Wave-F1 `B6a` does not depend on `B7a2`.
+- **Exact fix:** Add a coordinator follow-up in `docs/notes/S1.md` for `docs/task-specs/B7b.md`: line `9` `"B7a"` → `"B7a1 and B7a2"`; lines `20, 29, 43-47, 55, 145` rename `B7a` → `B7a1` (`useNumbersLight`, `/targets`) or `B7a2` (`useWeightTrend`), and update line `43-44` + `145` to read `{ points, latest, weeklyRateKg } | undefined` from `B7a2`'s `useWeightTrend()`. In `docs/task-specs/B7a2.md:53`, change `"for B6a, B7b and B7c"` to `"for B7b and B7c"`.
+
+### 3. [major] `docs/task-specs/B8.md:152-153` — Diagnostics `"Clear SW caches"` omits the binding precache protection rule (`A1x.md:154-158`, A1v 14.3)
+
+- **What is wrong:** `B8.md:152-153` says `Clear SW caches (confirm user data is untouched; disabled offline)` without forbidding deletion of Workbox's active precache (`workbox-precache-*`). Deleting the precache while the service worker controls the page breaks lazy-route and offline asset loads; `docs/task-specs/A1x.md:154-158` (A1v 14.3) binds §17 `"Clear caches"` to keep the Workbox precache intact while controlled and clear only runtime caches plus `foodCache`.
+- **Exact fix:** Replace `Clear SW caches (confirm user data is untouched; disabled offline),` in `docs/task-specs/B8.md:152-153` with: `Clear caches (confirm user data is untouched; disabled offline; deletes only non-precache runtime SW caches — never workbox-precache-* while a service worker controls the page, per A1v 14.3 — plus foodCache once B4a phase 2 exports clearFoodCache),` and add `clearFoodCache()` to `docs/notes/S1.md` Follow-up #14 (`B4a` phase 2).
+
+### 4. [minor] `docs/task-specs/B7c.md:9, 139, 165` & `docs/task-specs/B7a1.md:109, 138` — Unnamed file path for `B7c`'s cross-task link on `/targets`
+
+- **What is wrong:** `B7c.md:9, 139, 165` grants `B7c` an edit to `"B7a1's /targets page"` without `B7a1.md` naming that component's path (or simply rendering the `/check-in` link in `B7a1` directly).
+- **Exact fix:** Either have `B7a1.md:138` render a `"Weekly check-in"` link to `/check-in` beside `Check-in weekday` when `mode === 'adaptive'` (removing the cross-task edit from `B7c.md:9, 139, 165`), or name `apps/web/src/features/targets/TargetsPage.tsx` in both `B7a1.md:109` and `B7c.md:165`.
+
+### 5. [minor] `docs/task-specs/B7a1.md:41, 98-101` — `PutInput<'targets'>` requires full `TargetFields` + `SINGLETON_IDS.targets`
+
+- **What is wrong:** `B7a1.md:98` states `settings merged over the current value`, whereas `B7a1.md:41` (`Skip setup`) and `B7a1.md:99-101` (`Finish`) list only a subset of `targets` fields. `B4a`'s `PutInput<'targets'>` (`write.ts:61`) requires `id: SINGLETON_IDS.targets` plus all `TargetFields` (`goalWeight`, `staticExercise`, `manual`, `trainingDayShift`, `belowFloorAck`).
+- **Exact fix:** In `B7a1.md:41` and `B7a1.md:99-101`, state that `targets` is merged over `await getTargets()` with `id: SINGLETON_IDS.targets` (resetting `belowFloorAck: false` on Finish).
+
+### 6. [minor] `docs/notes/S1.md:131-139, 145-146` — Missed lines in Follow-ups #2 (`B6b-1.md`) and #5 (`U1.md`)
+
+- **What is wrong:** Follow-up #2 (`S1.md:131-139`) misses `B6b-1.md:9` needing `B1d, B2b` (cf. Follow-up #12) and misses `B6b-1.md:38-39` and `100-101` (which still say `"B7a's onboardingSteps entry point in features/onboarding/index.ts"` instead of `B7a1`'s `features/onboarding/slots.ts` literal array). Follow-up #5 (`S1.md:145-146`) misses `U1.md:41` (`light/dark`) and `U1.md:77` (`units, energy, theme, storage`). (Note: Follow-up #6 is already satisfied on integration by D2.)
+- **Exact fix:** Add `B6b-1.md` lines `9` (`+ B1d, B2b`), `38-39`, and `100-101` to Follow-up #2, and add `U1.md` lines `41` and `77` to Follow-up #5.
+
+### 7. [nit] `docs/task-specs/B7c.md:109` & `docs/task-specs/_feature-common.md:1` — `RecordTooLargeError` export module and `_feature-common.md` title list
+
+- **What is wrong:** `B7c.md:109` calls it `"B4a's RecordTooLargeError"`, but `b4a-data-layer/apps/web/src/db/index.ts` does not re-export `RecordTooLargeError` (`put` throws `RecordTooLargeError` from `@castiron/core/sync`). Also `_feature-common.md:1` still lists `(B5a, B5b, B6a, B6b, B7a, B7b, B7c, B8)` instead of the split task IDs.
+- **Exact fix:** In `B7c.md:109` (and `B7a1.md:147`), write `` `RecordTooLargeError` (from `@castiron/core/sync`, thrown by `put`/`putMany`) ``; update `_feature-common.md:1` to `(B5a, B5b-1, B5b-2, B5c, B6a, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8)`.
