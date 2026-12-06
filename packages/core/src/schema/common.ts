@@ -549,3 +549,38 @@ export const REST_DEFAULTS_SEC: Readonly<Record<RestClass, number>> = {
 export const ANCHORS = ['squat', 'bench', 'deadlift', 'ohp', 'pullup', 'row', 'curl'] as const;
 export const Anchor = z.enum(ANCHORS);
 export type Anchor = z.infer<typeof Anchor>;
+
+/**
+ * Fixed kit an exercise needs beyond its equipment: `rack` is a squat or power rack, stands or safety pins
+ * (barbell lifts taken from a rack); `bench` is a flat or adjustable bench; `pullUpBar` is a bar to hang
+ * from; `dipBars` are parallel bars.
+ *
+ * Stored as an enum array in `settings.gyms`, so adding a member is a breaking change for `settings` (older
+ * clients can't validate a record that holds it): bump `v` and add an upcaster (§4.7). A new `APPARATUS`
+ * member is also a catalog `format` bump (B2b).
+ */
+export const APPARATUS = ['rack', 'bench', 'pullUpBar', 'dipBars'] as const;
+export const Apparatus = z.enum(APPARATUS);
+export type Apparatus = z.infer<typeof Apparatus>;
+
+/**
+ * Equipment items a gym profile can tick: every `EQUIPMENT` member except `bodyweight`, in `EQUIPMENT` order
+ * (bodyweight is always available, so a gym never lists it).
+ *
+ * Stored as an enum array in `settings.gyms`, so adding a member is a breaking change for `settings` (older
+ * clients can't validate a record that holds it): bump `v` and add an upcaster (§4.7). Adding an `EQUIPMENT`
+ * member already needs a `customExercises` bump.
+ */
+export const GYM_EQUIPMENT = [
+  'barbell',
+  'ezBar',
+  'dumbbell',
+  'kettlebell',
+  'cable',
+  'machine',
+  'smith',
+  'band',
+  'other',
+] as const;
+export const GymEquipment = z.enum(GYM_EQUIPMENT);
+export type GymEquipment = z.infer<typeof GymEquipment>;

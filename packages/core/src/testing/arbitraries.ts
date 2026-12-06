@@ -8,11 +8,13 @@
 import fc from 'fast-check';
 import {
   addDays,
+  APPARATUS,
   BASIS_UNITS,
   DISTANCE_UNITS,
   ENERGY_UNITS,
   EQUIPMENT,
   FOOD_SOURCES,
+  GYM_EQUIPMENT,
   LENGTH_UNITS,
   LOAD_TYPES,
   MASS_UNITS,
@@ -37,7 +39,7 @@ import { CHECK_IN_KINDS, TDEE_SOURCES } from '../schema/tables/checkIns.ts';
 import { PAUSED_REASONS } from '../schema/tables/exercisePrefs.ts';
 import { PROGRAM_TEMPLATES } from '../schema/tables/programs.ts';
 import { PROGRESSION_RULES } from '../schema/tables/routines.ts';
-import { EQUATION_SEXES, LIFE_STAGES } from '../schema/tables/settings.ts';
+import { EQUATION_SEXES, GYM_NAME_MAX, GYMS_MAX, LIFE_STAGES } from '../schema/tables/settings.ts';
 import { SET_KINDS } from '../schema/tables/slots.ts';
 import {
   GOALS,
@@ -340,6 +342,26 @@ const targetsArb: fc.Arbitrary<Json> = fc.record({
 
 const massArb = (value: fc.Arbitrary<number>) => measureArb(MASS_UNITS, value);
 
+const gymNameArb: fc.Arbitrary<string> = fc.oneof(
+  fc.string({ minLength: 1, maxLength: GYM_NAME_MAX }),
+  fc
+    .string({ unit: 'grapheme', minLength: 1, maxLength: 6 })
+    .filter((value) => value.length >= 1 && value.length <= GYM_NAME_MAX),
+);
+
+const gymProfileArb = fc.record({
+  id: uuidArb,
+  name: gymNameArb,
+  equipment: fc.shuffledSubarray([...GYM_EQUIPMENT]),
+  apparatus: fc.shuffledSubarray([...APPARATUS]),
+});
+
+const gymsArb = fc
+  .uniqueArray(gymProfileArb, { minLength: 1, maxLength: GYMS_MAX, selector: (g) => g.id })
+  .chain((list) =>
+    fc.constantFrom(...list.map((g) => g.id)).map((activeId) => ({ activeId, list })),
+  );
+
 const settingsArb: fc.Arbitrary<Json> = fc.record({
   profile: fc.record({
     equationSex: nullable(fc.constantFrom(...EQUATION_SEXES)),
@@ -401,6 +423,7 @@ const settingsArb: fc.Arbitrary<Json> = fc.record({
     epochMsArb,
     { maxKeys: 4, noNullPrototype: true },
   ),
+  gyms: gymsArb,
 });
 
 // ------------------------------------------------------------------------------------------------------------

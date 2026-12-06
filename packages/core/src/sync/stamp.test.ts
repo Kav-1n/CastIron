@@ -523,6 +523,57 @@ describe('untouched additive defaults (A1v §5)', () => {
     );
   });
 
+  it('[PG-8] fills default gyms on a pre-gyms settings record without stamping it and merges gyms as one unit', () => {
+    const old = predating(fresh, 'gyms');
+    expect(Object.hasOwn(old, 'gyms')).toBe(false);
+    const parsed = parseRecord('settings', old);
+    if (!parsed.ok) throw parsed.error;
+    if (parsed.newer) throw new Error('expected a current-version record');
+    expect(parsed.record.gyms).toEqual(SETTINGS_DEFAULTS.gyms);
+    expect(Object.hasOwn(parsed.record.fieldHlc, 'gyms')).toBe(false);
+
+    const homeGym = {
+      activeId: ID,
+      list: [
+        { id: ID, name: 'Home', equipment: ['dumbbell'] as const, apparatus: ['bench'] as const },
+      ],
+    };
+    const onB = stamp(
+      'settings',
+      old,
+      asInput<'settings'>({ ...applyDefaults('settings', old), gyms: homeGym }),
+      h(2),
+      NODE_B,
+      BASE_MS + 2,
+    ).record;
+    const onA = editUnits(old);
+    expect(Object.hasOwn(onA.fieldHlc, 'gyms')).toBe(false);
+    for (const merged of [merge('settings', onA, onB), merge('settings', onB, onA)] as Settings[]) {
+      expect(merged.gyms).toEqual(homeGym);
+      expect(merged.units.mass).toBe('lb');
+    }
+
+    // Concurrent edits to gyms on two devices keep the one with the larger HLC (one merge unit).
+    const bwGym = {
+      activeId: ID,
+      list: [{ id: ID, name: 'Travel', equipment: [] as const, apparatus: [] as const }],
+    };
+    const laterOnA = stamp(
+      'settings',
+      onA,
+      asInput<'settings'>({ ...onA, gyms: bwGym }),
+      h(12),
+      NODE_A,
+      BASE_MS + 12,
+    ).record;
+    for (const merged of [
+      merge('settings', laterOnA, onB),
+      merge('settings', onB, laterOnA),
+    ] as Settings[]) {
+      expect(merged.gyms).toEqual(bwGym);
+    }
+  });
+
   /** Every top-level field with a default that is its own merge unit: the fields a release may add. */
   const ADDITIVE: readonly (readonly [TableName, string])[] = TABLE_NAMES.flatMap((table) =>
     Object.keys(TABLES[table].defaults)
