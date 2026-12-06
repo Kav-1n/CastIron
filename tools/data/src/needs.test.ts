@@ -1,0 +1,760 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  APPARATUS,
+  CatalogExercise,
+  CatalogExercisesFile,
+  type Equipment,
+  type MovementPattern,
+} from '@castiron/core/schema';
+import {
+  AUDIT_KEYWORDS,
+  CURATION_DIR,
+  FIXTURES_DIR,
+  NEEDS_RULES,
+  NOT_A_RACK,
+  type NeedsRuleId,
+  applyNeedsAndAudit,
+  assertNoUnresolvedInstructionHits,
+  canonicalNeeds,
+  inferNeeds,
+  needsMatchText,
+  parseNeedsCsv,
+  stripNotARackPhrases,
+  transformExercisesCatalog,
+} from './index.ts';
+
+function sampleExercise(
+  overrides: {
+    id?: string;
+    name?: string;
+    equipment?: Equipment;
+    movementPattern?: MovementPattern;
+    instructions?: string[];
+  } = {},
+): CatalogExercise {
+  return CatalogExercise.parse({
+    id: overrides.id ?? 'fx:Sample_Exercise',
+    name: overrides.name ?? 'Sample Exercise',
+    aliases: [],
+    equipment: overrides.equipment ?? 'barbell',
+    loadType: 'barbell',
+    trackingMode: 'weightReps',
+    movementPattern: overrides.movementPattern ?? 'horizontalPush',
+    primaryMuscles: ['chest'],
+    secondaryMuscles: ['triceps'],
+    unilateral: false,
+    anchor: null,
+    kx: null,
+    restClass: 'compound',
+    defaultIncrement: { kg: 2.5, lb: 5 },
+    bodyweightFraction: 0,
+    instructions: overrides.instructions ?? ['Perform the exercise under control.'],
+    level: 'beginner',
+    mechanic: 'compound',
+    force: 'push',
+  });
+}
+
+function ruleById(id: NeedsRuleId) {
+  const found = NEEDS_RULES.find((r) => r.id === id);
+  if (found === undefined) throw new Error(`Missing rule ${id}`);
+  return found;
+}
+
+describe('[PG-8] Apparatus inference rules (NEEDS_RULES) and match text', () => {
+  it('[PG-8] formats match text with display name, separator, and id words, omitting id words for additions', () => {
+    expect(
+      needsMatchText({
+        id: 'fx:Barbell_Squat',
+        name: 'Barbell Back Squat',
+      }),
+    ).toBe('barbell back squat | barbell squat');
+
+    expect(
+      needsMatchText({
+        id: 'fx:cs-bulgarian-split-squat',
+        name: 'Bulgarian Split Squat',
+      }),
+    ).toBe('bulgarian split squat | ');
+
+    expect(
+      needsMatchText({
+        id: 'Plain_Id_No_Prefix',
+        name: 'Custom Label',
+      }),
+    ).toBe('custom label | plain id no prefix');
+  });
+
+  it('[PG-8] unions matching rules in canonical APPARATUS order without mutating inputs', () => {
+    expect(canonicalNeeds(['dipBars', 'bench', 'rack', 'bench'])).toEqual([
+      'rack',
+      'bench',
+      'dipBars',
+    ]);
+
+    // Matches B1/B2/B3 ('bench') before K2 ('rack'); output must be ['rack', 'bench']
+    const inclineBench = Object.freeze(
+      sampleExercise({
+        id: 'fx:Barbell_Incline_Bench_Press_-_Medium_Grip',
+        name: 'Incline Barbell Bench Press',
+        equipment: 'barbell',
+        movementPattern: 'horizontalPush',
+      }),
+    );
+    expect(inferNeeds(inclineBench)).toEqual(['rack', 'bench']);
+  });
+
+  it('[PG-8] tests every NEEDS_RULES entry (B1–B6, K1–K5, P1–P2, D1–D2) with matches and exclusions', () => {
+    expect(NEEDS_RULES.map((r) => r.id)).toEqual([
+      'B1',
+      'B2',
+      'B3',
+      'B4',
+      'B5',
+      'B6',
+      'K1',
+      'K2',
+      'K3',
+      'K4',
+      'K5',
+      'P1',
+      'P2',
+      'D1',
+      'D2',
+    ]);
+
+    // B1: bench keyword; excludes machine, conditioning, mobility
+    const b1 = ruleById('B1');
+    expect(
+      b1.test(
+        sampleExercise({
+          id: 'fx:Bench_Dips',
+          name: 'Bench Dips',
+          equipment: 'bodyweight',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      b1.test(
+        sampleExercise({
+          id: 'fx:Machine_Bench_Press',
+          name: 'Machine Bench Press',
+          equipment: 'machine',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      b1.test(
+        sampleExercise({
+          id: 'fx:Bench_Jump',
+          name: 'Bench Jump',
+          equipment: 'bodyweight',
+          movementPattern: 'conditioning',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      b1.test(
+        sampleExercise({
+          id: 'fx:Bench_Stretch',
+          name: 'Bench Stretch',
+          equipment: 'bodyweight',
+          movementPattern: 'mobility',
+        }),
+      ),
+    ).toBe(false);
+
+    // B2: incline/decline on FREE, cable, smith, band; excludes push-ups
+    const b2 = ruleById('B2');
+    expect(
+      b2.test(
+        sampleExercise({
+          id: 'fx:Incline_Cable_Flye',
+          name: 'Incline Cable Flye',
+          equipment: 'cable',
+          movementPattern: 'isolationUpper',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      b2.test(
+        sampleExercise({
+          id: 'fx:Decline_Push-Up',
+          name: 'Decline Push-Up',
+          equipment: 'bodyweight',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      b2.test(
+        sampleExercise({
+          id: 'fx:Incline_Pushups_Band',
+          name: 'Band Incline Pushups',
+          equipment: 'band',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(false);
+
+    // B3: horizontalPush on FREE or smith; excludes floor, standing, push-up, squeeze, svend
+    const b3 = ruleById('B3');
+    expect(
+      b3.test(
+        sampleExercise({
+          id: 'fx:Close-Grip_Dumbbell_Press',
+          name: 'Close-Grip Dumbbell Press',
+          equipment: 'dumbbell',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      b3.test(
+        sampleExercise({
+          id: 'fx:Dumbbell_Floor_Press',
+          name: 'Dumbbell Floor Press',
+          equipment: 'dumbbell',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      b3.test(
+        sampleExercise({
+          id: 'fx:Plyo_Kettlebell_Pushups',
+          name: 'Plyo Kettlebell Pushups',
+          equipment: 'kettlebell',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      b3.test(
+        sampleExercise({
+          id: 'fx:Squeeze_Press_Standing',
+          name: 'Standing Squeeze Press',
+          equipment: 'dumbbell',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      b3.test(
+        sampleExercise({
+          id: 'fx:Svend_Dumbbell_Press',
+          name: 'Svend Dumbbell Press',
+          equipment: 'dumbbell',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(false);
+
+    // B4: seated/lying/prone/supine on FREE; excludes floor, ball, on the ground
+    const b4 = ruleById('B4');
+    expect(
+      b4.test(
+        sampleExercise({
+          id: 'fx:Lying_Dumbbell_Tricep_Extension',
+          name: 'Lying Dumbbell Tricep Extension',
+          equipment: 'dumbbell',
+          movementPattern: 'isolationUpper',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      b4.test(
+        sampleExercise({
+          id: 'fx:Lying_Ball_Press',
+          name: 'Lying Dumbbell Press on Exercise Ball',
+          equipment: 'dumbbell',
+          movementPattern: 'isolationUpper',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      b4.test(
+        sampleExercise({
+          id: 'fx:Lying_Ground_Curl',
+          name: 'Supine Curl on the Ground',
+          equipment: 'dumbbell',
+          movementPattern: 'isolationUpper',
+        }),
+      ),
+    ).toBe(false);
+
+    // B5: hip thrust, bulgarian, rear-foot-elevated, preacher, spider curl, pullover; excludes machine
+    const b5 = ruleById('B5');
+    expect(
+      b5.test(
+        sampleExercise({
+          id: 'fx:cs-bulgarian-split-squat',
+          name: 'Bulgarian Split Squat',
+          equipment: 'dumbbell',
+          movementPattern: 'lunge',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      b5.test(
+        sampleExercise({
+          id: 'fx:cs-machine-hip-thrust',
+          name: 'Hip Thrust Machine',
+          equipment: 'machine',
+          movementPattern: 'hinge',
+        }),
+      ),
+    ).toBe(false);
+
+    // B6: decline + core
+    const b6 = ruleById('B6');
+    expect(
+      b6.test(
+        sampleExercise({
+          id: 'fx:Decline_Crunch',
+          name: 'Decline Crunch',
+          equipment: 'bodyweight',
+          movementPattern: 'core',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      b6.test(
+        sampleExercise({
+          id: 'fx:Reverse_Crunch',
+          name: 'Reverse Crunch',
+          equipment: 'bodyweight',
+          movementPattern: 'core',
+        }),
+      ),
+    ).toBe(false);
+
+    // K1: barbell squat or lunge; excludes hack, jefferson, sissy, thruster, from the floor
+    const k1 = ruleById('K1');
+    expect(
+      k1.test(
+        sampleExercise({
+          id: 'fx:Barbell_Squat',
+          name: 'Barbell Back Squat',
+          equipment: 'barbell',
+          movementPattern: 'squat',
+        }),
+      ),
+    ).toBe(true);
+    for (const excluded of [
+      'Barbell Hack Squat',
+      'Jefferson Squat',
+      'Weighted Sissy Squat',
+      'Barbell Thruster',
+      'Squat From The Floor',
+    ]) {
+      expect(
+        k1.test(
+          sampleExercise({
+            id: 'fx:Excluded_Squat',
+            name: excluded,
+            equipment: 'barbell',
+            movementPattern: 'squat',
+          }),
+        ),
+      ).toBe(false);
+    }
+
+    // K2: barbell horizontalPush or bench/floor/board press; excludes pullover
+    const k2 = ruleById('K2');
+    expect(
+      k2.test(
+        sampleExercise({
+          id: 'fx:Floor_Press',
+          name: 'Floor Press',
+          equipment: 'barbell',
+          movementPattern: 'horizontalPull',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      k2.test(
+        sampleExercise({
+          id: 'fx:Wide-Grip_Decline_Barbell_Pullover',
+          name: 'Wide-Grip Decline Barbell Pullover',
+          equipment: 'barbell',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(false);
+
+    // K3: barbell verticalPush matching press/jerk keywords
+    const k3 = ruleById('K3');
+    expect(
+      k3.test(
+        sampleExercise({
+          id: 'fx:Standing_Military_Press',
+          name: 'Barbell Overhead Press',
+          equipment: 'barbell',
+          movementPattern: 'verticalPush',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      k3.test(
+        sampleExercise({
+          id: 'fx:Landmine_Linear_Jammer',
+          name: 'Landmine Linear Jammer',
+          equipment: 'barbell',
+          movementPattern: 'verticalPush',
+        }),
+      ),
+    ).toBe(false);
+
+    // K4: barbell good morning, rack pull, pin press, standing calf
+    const k4 = ruleById('K4');
+    expect(
+      k4.test(
+        sampleExercise({
+          id: 'fx:Rack_Pulls',
+          name: 'Rack Pulls',
+          equipment: 'barbell',
+          movementPattern: 'hinge',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      k4.test(
+        sampleExercise({
+          id: 'fx:Barbell_Deadlift',
+          name: 'Barbell Deadlift',
+          equipment: 'barbell',
+          movementPattern: 'hinge',
+        }),
+      ),
+    ).toBe(false);
+
+    // K5: bodyweight inverted row
+    const k5 = ruleById('K5');
+    expect(
+      k5.test(
+        sampleExercise({
+          id: 'fx:Inverted_Row',
+          name: 'Inverted Row',
+          equipment: 'bodyweight',
+          movementPattern: 'horizontalPull',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      k5.test(
+        sampleExercise({
+          id: 'fx:Inverted_Row_with_Straps',
+          name: 'Inverted Row with Straps',
+          equipment: 'other',
+          movementPattern: 'horizontalPull',
+        }),
+      ),
+    ).toBe(false);
+
+    // P1: pull-up/chin-up/muscle-up; excludes machine and chin to chest
+    const p1 = ruleById('P1');
+    expect(
+      p1.test(
+        sampleExercise({
+          id: 'fx:Band_Assisted_Pull-Up',
+          name: 'Band Assisted Pull-Up',
+          equipment: 'band',
+          movementPattern: 'verticalPull',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      p1.test(
+        sampleExercise({
+          id: 'fx:Chin_To_Chest_Crunch',
+          name: 'Chin To Chest Crunch',
+          equipment: 'bodyweight',
+          movementPattern: 'core',
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      p1.test(
+        sampleExercise({
+          id: 'fx:Machine_Assisted_Pullup',
+          name: 'Machine Assisted Pull-Up',
+          equipment: 'other',
+          movementPattern: 'verticalPull',
+        }),
+      ),
+    ).toBe(false);
+
+    // P2: bodyweight or other hanging
+    const p2 = ruleById('P2');
+    expect(
+      p2.test(
+        sampleExercise({
+          id: 'fx:Hanging_Leg_Raise',
+          name: 'Hanging Leg Raise',
+          equipment: 'bodyweight',
+          movementPattern: 'core',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      p2.test(
+        sampleExercise({
+          id: 'fx:Hang_Clean',
+          name: 'Hanging Barbell Clean',
+          equipment: 'barbell',
+          movementPattern: 'hinge',
+        }),
+      ),
+    ).toBe(false);
+
+    // D1: bodyweight or other dips; excludes bench, machine, ring, rings, jerk, squat
+    const d1 = ruleById('D1');
+    expect(
+      d1.test(
+        sampleExercise({
+          id: 'fx:Dips_-_Chest_Version',
+          name: 'Chest Dip',
+          equipment: 'bodyweight',
+          movementPattern: 'horizontalPush',
+        }),
+      ),
+    ).toBe(true);
+    for (const excluded of ['Ring Dips', 'Bench Dips', 'Machine Dip', 'Jerk Dip Squat']) {
+      expect(
+        d1.test(
+          sampleExercise({
+            id: 'fx:Excluded_Dip',
+            name: excluded,
+            equipment: 'other',
+            movementPattern: 'horizontalPush',
+          }),
+        ),
+      ).toBe(false);
+    }
+
+    // D2: parallel bars
+    const d2 = ruleById('D2');
+    expect(
+      d2.test(
+        sampleExercise({
+          id: 'fx:Knee_Hip_Raise_On_Parallel_Bars',
+          name: 'Knee/Hip Raise On Parallel Bars',
+          equipment: 'bodyweight',
+          movementPattern: 'core',
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      d2.test(
+        sampleExercise({
+          id: 'fx:Plank',
+          name: 'Forearm Plank',
+          equipment: 'bodyweight',
+          movementPattern: 'core',
+        }),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('[PG-8] curation/needs.csv parser and override application', () => {
+  it('[PG-8] replaces rule results (including empty needs), canonicalizes order, and handles prototype keys safely', () => {
+    const ex1 = sampleExercise({
+      id: 'fx:Dumbbell_Bench_Press',
+      name: 'Dumbbell Bench Press',
+      equipment: 'dumbbell',
+      movementPattern: 'horizontalPush',
+    });
+    const ex2 = sampleExercise({
+      id: 'fx:Cable_Seated_Crunch',
+      name: 'Cable Seated Crunch',
+      equipment: 'cable',
+      movementPattern: 'core',
+    });
+    const exCtor = sampleExercise({
+      id: 'fx:constructor',
+      name: 'Constructor Test Lift',
+      equipment: 'barbell',
+      movementPattern: 'hinge',
+    });
+
+    const validIds = new Set([ex1.id, ex2.id, exCtor.id]);
+    const csv = [
+      '\uFEFFid,needs,reason',
+      'Dumbbell_Bench_Press,,Cleared in test',
+      'Cable_Seated_Crunch,bench|rack,Out of order list canonicalized',
+      'constructor,pullUpBar,Prototype key safety check',
+      '',
+    ].join('\r\n');
+
+    const parsed = parseNeedsCsv(csv, validIds);
+    expect(parsed.get('fx:Dumbbell_Bench_Press')?.needs).toEqual([]);
+    expect(parsed.get('fx:Cable_Seated_Crunch')?.needs).toEqual(['rack', 'bench']);
+    expect(parsed.get('fx:constructor')?.needs).toEqual(['pullUpBar']);
+    expect(parsed.get('fx:toString')).toBeUndefined();
+
+    const { exercises, audit } = applyNeedsAndAudit([ex1, ex2, exCtor], parsed);
+    expect(exercises.map((e) => e.needs)).toEqual([[], ['rack', 'bench'], ['pullUpBar']]);
+    expect(audit.changed).toEqual(['Cable_Seated_Crunch', 'Dumbbell_Bench_Press', 'constructor']);
+    expect(audit.confirmed).toEqual([]);
+  });
+
+  it('[PG-8] fails with row-identifying messages on unknown id, unknown/repeated apparatus, duplicate id, empty reason, comma in reason, and bad header', () => {
+    const validIds = new Set(['fx:Pullups', 'fx:Pushups']);
+
+    expect(() => parseNeedsCsv('', validIds)).toThrow(/Empty curation\/needs\.csv/);
+    expect(() => parseNeedsCsv('wrong,header\n', validIds)).toThrow(/row 1/);
+    expect(() => parseNeedsCsv('id,needs,reason\nPullups,pullUpBar\n', validIds)).toThrow(
+      /row 2 \("Pullups"\): expected 3 columns/,
+    );
+    expect(() =>
+      parseNeedsCsv('id,needs,reason\nPullups,pullUpBar,Has, extra comma\n', validIds),
+    ).toThrow(/row 2 \("Pullups"\): reason must not contain commas/);
+    expect(() => parseNeedsCsv('id,needs,reason\n,pullUpBar,Some reason\n', validIds)).toThrow(
+      /row 2: empty exercise id/,
+    );
+    expect(() =>
+      parseNeedsCsv('id,needs,reason\nUnknown_Lift,bench,Some reason\n', validIds),
+    ).toThrow(/row 2 \("Unknown_Lift"\): unknown exercise id/);
+    expect(() =>
+      parseNeedsCsv('id,needs,reason\nfx:constructor,bench,Some reason\n', validIds),
+    ).toThrow(/row 2 \("fx:constructor"\): unknown exercise id/);
+    expect(() => parseNeedsCsv('id,needs,reason\nPullups,sled,Some reason\n', validIds)).toThrow(
+      /row 2 \("Pullups"\): unknown apparatus "sled"/,
+    );
+    expect(() =>
+      parseNeedsCsv('id,needs,reason\nPullups,bench|bench,Some reason\n', validIds),
+    ).toThrow(/row 2 \("Pullups"\): repeated apparatus "bench"/);
+    expect(() =>
+      parseNeedsCsv(
+        'id,needs,reason\nPullups,pullUpBar,First\nPullups,pullUpBar,Second\n',
+        validIds,
+      ),
+    ).toThrow(/row 3 \("Pullups"\): duplicate exercise id/);
+    expect(() => parseNeedsCsv('id,needs,reason\nPullups,pullUpBar,   \n', validIds)).toThrow(
+      /row 2 \("Pullups"\): empty reason/,
+    );
+  });
+});
+
+describe('[PG-8] Instruction keyword audit and NOT_A_RACK phrase deletion', () => {
+  it('[PG-8] strips every NOT_A_RACK whole-word phrase before the rack audit check without masking real rack hits', () => {
+    expect(NOT_A_RACK).toHaveLength(11);
+    for (const phrase of NOT_A_RACK) {
+      const sentence = `hold the bar in ${phrase} while bracing your core.`;
+      const stripped = stripNotARackPhrases(sentence);
+      expect(AUDIT_KEYWORDS.rack.test(stripped), `phrase "${phrase}" should be stripped`).toBe(
+        false,
+      );
+
+      const withPowerRack = `step out of the power rack in ${phrase}.`;
+      expect(AUDIT_KEYWORDS.rack.test(stripNotARackPhrases(withPowerRack))).toBe(true);
+    }
+  });
+
+  it('[PG-8] handles resolved hits, skips mobility exercises, respects needs.csv coverage, and fails build on unresolved hits', async () => {
+    // 1. Resolved hit: bench already inferred by rule B1
+    const resolvedBench = sampleExercise({
+      id: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+      name: 'Barbell Bench Press',
+      equipment: 'barbell',
+      movementPattern: 'horizontalPush',
+      instructions: ['Lie on a flat bench inside the power rack.'],
+    });
+
+    // 2. Mobility exercise: skipped even when instructions mention a bench and pull-up bar
+    const mobilityStretch = sampleExercise({
+      id: 'fx:One_Handed_Hang',
+      name: 'One Handed Hang',
+      equipment: 'other',
+      movementPattern: 'mobility',
+      instructions: ['Lie on a flat bench or hang from a pull-up bar in a squat rack.'],
+    });
+
+    // 3. Hit covered by a confirming empty needs.csv row
+    const coveredByCsv = sampleExercise({
+      id: 'fx:Crunches',
+      name: 'Crunches',
+      equipment: 'bodyweight',
+      movementPattern: 'core',
+      instructions: ['Lie on the floor or rest your calves on a bench.'],
+    });
+
+    // 4. Unresolved hit: cable curl mentioning a flat bench with no needs.csv entry
+    const unresolvedEx = sampleExercise({
+      id: 'fx:Unresolved_Cable_Curl',
+      name: 'Cable Curl',
+      equipment: 'cable',
+      movementPattern: 'isolationUpper',
+      instructions: ['Lie supine on a flat bench facing the low pulley.'],
+    });
+
+    const overrides = parseNeedsCsv(
+      'id,needs,reason\nCrunches,,Floor exercise; bench is optional\n',
+      new Set([resolvedBench.id, mobilityStretch.id, coveredByCsv.id, unresolvedEx.id]),
+    );
+
+    const okRun = applyNeedsAndAudit([resolvedBench, mobilityStretch, coveredByCsv], overrides);
+    expect(okRun.audit.unresolvedHits).toEqual([]);
+    expect(okRun.audit.confirmed).toEqual(['Crunches']);
+    expect(() => {
+      assertNoUnresolvedInstructionHits(okRun.audit);
+    }).not.toThrow();
+
+    const failRun = applyNeedsAndAudit(
+      [resolvedBench, mobilityStretch, coveredByCsv, unresolvedEx],
+      overrides,
+    );
+    expect(failRun.audit.unresolvedInstructionHits).toEqual({
+      rack: 0,
+      bench: 1,
+      pullUpBar: 0,
+      dipBars: 0,
+    });
+    expect(() => {
+      assertNoUnresolvedInstructionHits(failRun.audit);
+    }).toThrow(/fx:Unresolved_Cable_Curl \(bench: "bench"\)/);
+
+    // Also verify transformExercisesCatalog fails when needsCsvText leaves an instruction hit unresolved
+    await expect(
+      transformExercisesCatalog(
+        [
+          {
+            id: 'Unresolved_Rack_Deadlift',
+            name: 'Unresolved Deadlift',
+            force: 'pull',
+            level: 'intermediate',
+            mechanic: 'compound',
+            equipment: 'barbell',
+            primaryMuscles: ['hamstrings'],
+            secondaryMuscles: ['glutes'],
+            instructions: ['Set the bar inside a power rack and pull from the floor.'],
+            category: 'powerlifting',
+          },
+        ],
+        'id,name,aliases,equipment,loadType,trackingMode,movementPattern,unilateral,anchor,kx,restClass,defaultIncrementKg,defaultIncrementLb,bodyweightFraction,instructions\n',
+        'slug,name,aliases,equipment,loadType,trackingMode,movementPattern,primaryMuscles,secondaryMuscles,unilateral,anchor,kx,restClass,defaultIncrementKg,defaultIncrementLb,bodyweightFraction,level,mechanic,force,instructions\n',
+        'id,needs,reason\n',
+      ),
+    ).rejects.toThrow(/fx:Unresolved_Rack_Deadlift \(rack: "power rack"\)/);
+  });
+
+  it('[PG-8] validates committed curation/needs.csv format and fixture exercises canonical needs', async () => {
+    const needsCsv = await readFile(path.join(CURATION_DIR, 'needs.csv'), 'utf8');
+    const lines = needsCsv.trim().split(/\r?\n/);
+    expect(lines[0]).toBe('id,needs,reason');
+
+    const fixtureBundle = CatalogExercisesFile.parse(
+      JSON.parse(await readFile(path.join(FIXTURES_DIR, 'exercises.json'), 'utf8')),
+    );
+    for (const ex of fixtureBundle.exercises) {
+      const canonical = APPARATUS.filter((a) => ex.needs.includes(a));
+      expect(ex.needs).toEqual(canonical);
+    }
+  });
+});

@@ -33,6 +33,12 @@ import {
 import { CURATION_DIR, PUBLIC_DATA_DIR, REPORTS_DIR } from './lib/paths.ts';
 import { ensureCachedSource } from './lib/sources.ts';
 import { refreshStandaloneManifest } from './manifest.ts';
+import {
+  type NeedsAuditSummary,
+  applyNeedsAndAudit,
+  assertNoUnresolvedInstructionHits,
+  parseNeedsCsv,
+} from './needs.ts';
 
 export interface UpstreamExercise {
   readonly id: string;
@@ -373,12 +379,14 @@ export interface ExercisesBuildResult {
   readonly additionsCount: number;
   readonly invalidIdMismatches: string[];
   readonly exercises: CatalogExercise[];
+  readonly needsAudit: NeedsAuditSummary;
 }
 
 export async function transformExercisesCatalog(
   upstream: readonly UpstreamExercise[],
   overridesCsvText: string,
   additionsCsvText: string,
+  needsCsvText?: string,
 ): Promise<ExercisesBuildResult> {
   const { records: overrideRows } = await parseCsvStringRecords(overridesCsvText);
   const { records: additionRows } = await parseCsvStringRecords(additionsCsvText);
@@ -584,12 +592,24 @@ export async function transformExercisesCatalog(
 
   exercises.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
+  const needsOverrides =
+    needsCsvText !== undefined ? parseNeedsCsv(needsCsvText, seenIds) : new Map();
+  const { exercises: exercisesWithNeeds, audit: needsAudit } = applyNeedsAndAudit(
+    exercises,
+    needsOverrides,
+  );
+  if (needsCsvText !== undefined) {
+    assertNoUnresolvedInstructionHits(needsAudit);
+  }
+  const validatedExercises = exercisesWithNeeds.map((ex) => CatalogExercise.parse(ex));
+
   return {
     upstreamCount: upstream.length,
     overridesApplied,
-    additionsCount: exercises.length - upstream.length,
+    additionsCount: validatedExercises.length - upstream.length,
     invalidIdMismatches,
-    exercises,
+    exercises: validatedExercises,
+    needsAudit,
   };
 }
 
@@ -610,14 +630,15 @@ export async function buildExercises(
     ...(options.cacheDir !== undefined ? { cacheDir: options.cacheDir } : {}),
   });
 
-  const [rawJson, overridesCsv, additionsCsv] = await Promise.all([
+  const [rawJson, overridesCsv, additionsCsv, needsCsv] = await Promise.all([
     readFile(jsonPath, 'utf8'),
     readFile(path.join(curationDir, 'exercises.csv'), 'utf8'),
     readFile(path.join(curationDir, 'additions.csv'), 'utf8'),
+    readFile(path.join(curationDir, 'needs.csv'), 'utf8'),
   ]);
 
   const upstream = JSON.parse(rawJson) as UpstreamExercise[];
-  const built = await transformExercisesCatalog(upstream, overridesCsv, additionsCsv);
+  const built = await transformExercisesCatalog(upstream, overridesCsv, additionsCsv, needsCsv);
 
   if (built.invalidIdMismatches.length > 0) {
     throw new Error(
