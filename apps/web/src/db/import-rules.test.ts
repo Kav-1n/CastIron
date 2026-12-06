@@ -44,6 +44,9 @@ const DEEP_UI = 'apps/web/src/ui/chart/probe.tsx';
 const DB = 'apps/web/src/db/probe.ts';
 const DEEP_DB = 'apps/web/src/db/derived/probe.ts';
 const SYNC = 'apps/web/src/sync/probe.ts';
+const ROOT_FEATURE = 'apps/web/src/features/probe.ts';
+const VERY_DEEP_FEATURE = 'apps/web/src/features/a/b/c/d/e/f/g/h/probe.ts';
+const WORKER_TEST = 'apps/web/src/workers/search.worker.test.ts';
 
 const CASES: { file: string; code: string; banned: boolean }[] = [
   // dexie: only db/ and sync/.
@@ -197,6 +200,40 @@ const CASES: { file: string; code: string; banned: boolean }[] = [
   { file: FEATURE, code: "import { status } from '@/sync';", banned: false },
   { file: FEATURE, code: "import { Button } from '@/ui/Button';", banned: false },
   { file: FEATURE, code: "import { training } from '@/features/training';", banned: false },
+
+  // B4a re-review 1, new issue 1: the reviewer's 10 probes, each now an error.
+  { file: FEATURE, code: "import { put } from './../../db/write.ts';", banned: true },
+  { file: FEATURE, code: "import { put } from '@/lib/../db/write';", banned: true },
+  { file: FEATURE, code: "import { boot } from '@/lib/../app/boot';", banned: true },
+  { file: FEATURE, code: "import { s } from './../training/secret.ts';", banned: true },
+  { file: ROOT_FEATURE, code: "import { put } from '../db/write.ts';", banned: true },
+  { file: ROOT_FEATURE, code: "import { router } from '../app/router.ts';", banned: true },
+  { file: WORKER_TEST, code: "import { Button } from '@/ui/Button';", banned: true },
+  { file: WORKER_TEST, code: "import { router } from '@/app/router';", banned: true },
+  { file: WORKER_TEST, code: "import { s } from '@/sync';", banned: true },
+  { file: WORKER_TEST, code: "import { f } from '@/features/nutrition';", banned: true },
+  // More of the same gaps: a root-level feature, a feature deeper than the per-depth blocks, relative worker tests.
+  { file: ROOT_FEATURE, code: "import { s } from '../sync/status.ts';", banned: true },
+  { file: ROOT_FEATURE, code: "import { put } from '@/db/write';", banned: true },
+  { file: ROOT_FEATURE, code: "import { boot } from '@/app/boot';", banned: true },
+  { file: ROOT_FEATURE, code: "import { put } from './../db/write.ts';", banned: true },
+  {
+    file: VERY_DEEP_FEATURE,
+    code: "import { put } from '../../../../../../../../../db/write.ts';",
+    banned: true,
+  },
+  { file: WORKER_TEST, code: "import { Button } from '../ui/Button.tsx';", banned: true },
+  { file: WORKER_TEST, code: "import { s } from '../sync/engine.ts';", banned: true },
+  { file: WORKER_TEST, code: "import { x } from './../app/boot.ts';", banned: true },
+  // Allowed controls.
+  { file: FEATURE, code: "import { put } from '@/db';", banned: false },
+  { file: FEATURE, code: "import { s } from '@/sync';", banned: false },
+  { file: ROOT_FEATURE, code: "import { put } from '@/db';", banned: false },
+  { file: ROOT_FEATURE, code: "import { s } from '@/sync';", banned: false },
+  { file: ROOT_FEATURE, code: "import { log } from '../lib/log.ts';", banned: false },
+  { file: WORKER_TEST, code: "import { put } from '@/db';", banned: false },
+  { file: WORKER_TEST, code: "import { put } from '../db/write.ts';", banned: false },
+  { file: WORKER_TEST, code: "import { log } from '@/lib/log';", banned: false },
 ];
 
 describe('web import rules (ARCHITECTURE §2.1)', () => {
