@@ -12,6 +12,8 @@ export default defineConfig({
         '**/test/**',
         // Declarations and compile-time proofs only.
         '**/*.typecheck.ts',
+        // fast-check arbitraries for tests (B1); never imported by production code.
+        'packages/core/src/testing/**',
         // Process entry points and the service worker run only in a browser/server process; the E2E suite
         // (Playwright against the production build) is what exercises them.
         'apps/web/src/main.tsx',
@@ -21,10 +23,10 @@ export default defineConfig({
       ],
       reporter: ['text-summary', 'text', 'html'],
       reportsDirectory: 'coverage',
-      // ADR-0002 §3: core >= 90% lines, web >= 70% lines. (Sync branch coverage >= 90% is added by the
-      // sync task, once packages/core/src/sync has logic.)
+      // ADR-0002 §3: core >= 90% lines, web >= 70% lines; core/sync >= 90% branches (ARCHITECTURE §14).
       thresholds: {
         'packages/core/src/**': { lines: 90 },
+        'packages/core/src/sync/**': { branches: 90 },
         'apps/web/src/**': { lines: 70 },
       },
     },

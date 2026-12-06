@@ -1,0 +1,14 @@
+{
+  // Test-only Wrangler config: just a local D1 binding for the adapter conformance suite (src/db/*.test.ts).
+  // Used through wrangler's getPlatformProxy() with persist: false and remoteBindings: false, so it never
+  // touches Cloudflare and needs no login.
+  "name": "castiron-d1-test",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "castiron-test",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+    },
+  ],
+}

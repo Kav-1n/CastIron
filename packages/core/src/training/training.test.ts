@@ -553,7 +553,9 @@ describe('Training calculations', () => {
     ];
     const start = Date.now();
     const result = present(plateLoad({ value: 500, unit: 'kg' }, { value: 20, unit: 'kg' }, stock));
-    expect(Date.now() - start).toBeLessThan(250);
+    // The state cap below is the real bound on work. The wall-clock ceiling only catches a pathological regression;
+    // it is loose because CI machines run many test workers at once (a 250 ms ceiling flaked under load).
+    expect(Date.now() - start).toBeLessThan(2000);
     expect(result.stateCount).toBeLessThanOrEqual(PLATE_SEARCH.maxStates);
     expect(result).toMatchObject({ exact: true, searchCapped: false, load: { value: 500 } });
     const capped = present(

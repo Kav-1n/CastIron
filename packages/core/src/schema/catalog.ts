@@ -7,7 +7,7 @@
  * - Object schemas use `z.looseObject` so future additive fields survive parsing.
  * - Cross-field checks also export their plain shape and check function.
  */
-import { z } from 'zod';
+import { z } from './zod.ts';
 import {
   Anchor,
   Day,

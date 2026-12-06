@@ -1,6 +1,6 @@
 {
   "name": "@castiron/data",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Offline data-pipeline ETL and fixtures for food, UPC, exercise, wordlist and blocklist bundles (ARCHITECTURE §11, ADR-0006).",

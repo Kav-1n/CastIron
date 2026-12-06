@@ -87,8 +87,15 @@ test.describe('smoke', () => {
   test('GET /api/health is ok', async ({ request }) => {
     const res = await request.get('/api/health');
     expect(res.status()).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, version: '0.0.0', protocol: 1 });
+    expect(await res.json()).toEqual({
+      ok: true,
+      version: '0.1.0',
+      protocol: 1,
+      minClientVersion: '0.1.0',
+      limits: { maxChanges: 200, maxBodyBytes: 1048576, maxBlobBytes: 65536, pullLimit: 500 },
+    });
     expect(res.headers()['content-security-policy']).toContain("default-src 'self'");
+    expect(res.headers()['cache-control']).toBe('no-store');
   });
 
   test('web manifest and icons are served', async ({ request }) => {
