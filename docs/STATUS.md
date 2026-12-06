@@ -1,20 +1,24 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 12:30 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 14:15 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
-**Phase 3, build wave 2 (B4a, B2 fix 3, D2) plus specs for three user-requested additions.**
+**Phase 3, build wave 2 (B4a phase 2) plus spec rounds for S1, the plan maker, Ask your AI and the QA gaps.**
 - Research (R1–R7), PRD, ARCHITECTURE v1 and ADRs 0001–0007 are done. The ARCH/ADR text amendments (A1x) are still
   to do.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
-  B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3 (`4e69a39`), B3 sync server (`20deef3`, `317e82d`),
-  S2 specs (`0c2fdff`) and **U1 app shell (`3667dcc`)**. Full CI is green at `3667dcc`.
-- Running (Orca): **B4a** phase 3 (`ctx_b78ac4e3844b`), **B2 fix 3** (`ctx_6f85bc791efb`; re-review 2 passed),
-  **D2** dark-only theme with a lavender accent (`ctx_addb16c25d8e`).
-- Running (local spec writers in this worktree, no commits): the dark-only sweep of task specs, ARCHITECTURE and
-  design docs; the plan-maker specs (B1d, B2b, PRD PG-8); the Ask-your-AI specs (B5c, ADR-0008, PRD FD-11).
-- Specs ready: A1x, B4b, B5a, B6a, B5b-1, B5b-2, B6b-1, B6b-2, B7b, D2; Q1–Q4 and L1 (coordinator review pending).
-  S1 (B7a, B7c, B8) reviewed, fix round next. Being written: B1d, B2b, B5c.
+  B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
+  **B2 data pipeline (`c30a714`)** and **D2 dark-only lavender theme (`6d13007`)**. Full CI is green at `6d13007`
+  (1,657 unit tests, 75 E2E, initial route 123.96 KB gzip of 200).
+- Model policy (user, 13:32): no ChatGPT (Codex) or GitHub Copilot plans. Workers run on the Antigravity account
+  (Gemini and Claude); Claude Code on Claude Pro is the only fallback. Reviewers come from the other model family.
+- Running (Orca): **B4a** phase 2 (`ctx_231417923d18`, claude-opus), **S1 re-review 1** (`ctx_bc3c9639a1fe`,
+  gemini-carbon; worktree `specs-s1`).
+- Running (local writers in this worktree, no commits): plan-maker specs (B1d, B2b, PRD PG-8, B6a/B6b-1 inserts);
+  Ask-your-AI specs (B5c, ADR-0008, PRD FD-11); QA-gap fixes to A1x, B4b, B5b-1, B7b, L1, Q1, Q3, Q4 and AGENTS.md;
+  new specs U1f (shell follow-ups) and B3b (Node nightly backups).
+- Specs ready: A1x, B4b, B5a, B6a, B5b-1, B5b-2, B6b-1, B6b-2, B7b; Q1–Q4 and L1. S1 (B7a1, B7a2, B7c, B8) fixed
+  once, in re-review.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -49,18 +53,17 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
-2. **B2 fix 3** (`ctx_6f85bc791efb`): diff check → `git merge-tree` → merge `Kav1n/b2-data-pipeline` → `npm install`
-   → lint → full CI → release `ctx_6f85bc791efb` and `ctx_4e1253cdfa61` → tell B4a to do phase 2. Check that B5b-1's
-   `restrictedCirculationClass` name matches the merged `gtin.ts`.
-3. **D2** (`ctx_addb16c25d8e`): review by claude-sonnet-5-5 high per `reviews/D2-review.md` (worktree
-   `d2-dark-lavender`) → fixes → merge → tell B4a to merge integration (`castiron.theme` is gone).
-4. **Local writers:** check and commit the dark-only sweep; the plan-maker specs (then dispatch B1d; B2b after B1d and
-   the B2 merge; B1d joins B6a's and B6b-1's dependencies); the Ask-your-AI specs (B5c runs after B5a and D2).
-5. **S1 fix round** to `ctx_4773c86da4f9` (split B7a into B7a1 and B7a2, the triaged items, dark-only wording), focused
-   re-review by `ctx_dd6bcc0e6ceb`, merge, then review specs for B7a1, B7a2, B7c and B8.
-6. **QA-gap triage** (29 items from the Q-spec pass) before any Q or L1 dispatch; ARCH/ADR items go to A1x.
-7. **A1x** after B2, S1 and the plan-maker specs merge. **B4b** after B4a.
-8. Feature waves: F1 (B5a, B6a after B1d, B7a1, B7a2) after B4a and D2; then B8, B7c, B5c, B5b-1 ∥ B5b-2,
+2. **S1 re-review 1** → fix round 2 to the S1 author (`ctx_432e3c595a6a` reopens) with the re-review issues plus the
+   QA items for specs-s1 (Setup-line backslashes, B7c/B7b `useTdee` switch-over, B8 update deferral and E2E client
+   IP, `_feature-common.md` seeding/console-guard/axe/test-title text, bundle rule, K25) → merge `specs-s1` → apply
+   S1 follow-ups 2–5 and 8–13 → TASKS rows (B7a → B7a1 + B7a2) → review specs for B7a1, B7a2, B7c and B8.
+3. **Local writers:** check and commit the plan-maker specs (fix B1d.md's "until B2 merges" lines; then dispatch B1d,
+   gemini-4-neon-high, reviewer claude-sonnet; B2b after B1d), the Ask-your-AI specs (B5c after B5a), the QA-gap
+   edits, and U1f/B3b (then dispatch U1f, which must land before B7a1, B7a2, B7c and B6a; B3b any time).
+4. **B4a phase 2** → final review (gemini-4-carbon-high, `reviews/B4a-review.md`) → fixes → merge → release.
+5. **A1x** after the S1 and plan-maker merges (collects the ARCH/ADR items from S1, the plan maker, Ask your AI and
+   the QA gaps). **B4b** after B4a.
+6. Feature waves: F1 (B5a, B6a after B1d and U1f, B7a1, B7a2) after B4a; then B8, B7c, B5c, B5b-1 ∥ B5b-2,
    B6b-1 → B6b-2, B7b. Then Q1–Q4, optional B9, then L1.
 
 ## Blockers / needs user (ask only when the work reaches them)
@@ -69,5 +72,5 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 - **Real-iPhone checks** (K4, K5, K19): Open Food Facts from Safari, Argon2id timing, `-apple-system-body` with
   tabular figures, rem container queries with Dynamic Type, the `switch` attribute, VoiceOver, camera focus,
   `OffscreenCanvas` in workers, Web Share with files (also for Ask your AI), dictation punctuation, the dark status bar.
-- **WB-5 support resources** (K6): the list must be verified before release.
+- **WB-5 support resources and science figures** (K6, K9): verified by the Q3-4 content audit before release.
 - **App licence:** the PRD says free and open source, but `package.json` is `UNLICENSED` and there is no LICENSE file.
