@@ -5,12 +5,12 @@ import {
   AccountResponse,
   BLOB_FORMAT_VERSION,
   Base64url,
-  DEFAULT_KDF,
   DeleteAccountRequest,
   DeviceName,
   ERROR_STATUS,
   ErrorCode,
   ErrorResponse,
+  GoneErrorResponse,
   HealthResponse,
   Kdf,
   LIMITS,
@@ -40,6 +40,8 @@ import {
   Salt,
   SessionResponse,
   SessionsResponse,
+  UpdateRequiredResponse,
+  V1_KDF,
   WrappedDek,
   base64urlByteLength,
   base64urlByteRange,
@@ -81,7 +83,7 @@ const BLOB = bytesOf(MIN_BLOB_BYTES + 10);
 describe('versions and limits', () => {
   it('pins the protocol and minimum client version', () => {
     expect(PROTOCOL_VERSION).toBe(1);
-    expect(MIN_CLIENT_VERSION).toBe('1.0.0');
+    expect(MIN_CLIENT_VERSION).toBe('0.1.0');
     expect(BLOB_FORMAT_VERSION).toBe(1);
   });
 
@@ -124,6 +126,19 @@ describe('errors', () => {
     ).toBe(4);
     expect(ErrorResponse.safeParse({ error: { code: 'nope', message: '' } }).success).toBe(false);
   });
+
+  it('requires minValidSeq and reason on 410 and minClientVersion on 426', () => {
+    const gone = { error: { code: 'gone', message: '' }, minValidSeq: 4, reason: 'purged' };
+    expect(GoneErrorResponse.parse(gone).reason).toBe('purged');
+    expect(GoneErrorResponse.parse({ ...gone, reason: 'cursorAhead' }).reason).toBe('cursorAhead');
+    expect(GoneErrorResponse.safeParse({ ...gone, reason: 'other' }).success).toBe(false);
+    expect(GoneErrorResponse.safeParse({ ...gone, reason: undefined }).success).toBe(false);
+    expect(GoneErrorResponse.safeParse({ ...gone, minValidSeq: undefined }).success).toBe(false);
+    const update = { error: { code: 'update_required', message: '' }, minClientVersion: '0.1.0' };
+    expect(UpdateRequiredResponse.parse(update).minClientVersion).toBe('0.1.0');
+    expect(UpdateRequiredResponse.safeParse({ error: update.error }).success).toBe(false);
+    expect(ErrorResponse.parse(gone).reason).toBe('purged');
+  });
 });
 
 describe('base64url', () => {
@@ -160,16 +175,22 @@ describe('base64url', () => {
     expect(range.safeParse(bytesOf(5)).success).toBe(false);
     expect(WrappedDek.safeParse(WRAPPED).success).toBe(true);
     expect(WrappedDek.safeParse(bytesOf(43)).success).toBe(false);
+    expect(WrappedDek.safeParse(bytesOf(59)).success).toBe(false);
+    expect(WrappedDek.safeParse(bytesOf(61)).success).toBe(false);
+    expect(WrappedDek.safeParse(bytesOf(76)).success).toBe(false);
   });
 });
 
 describe('Kdf', () => {
-  it('accepts the default and rejects weak or unknown parameters', () => {
-    expect(Kdf.parse(DEFAULT_KDF)).toEqual({ alg: 'argon2id', v: 19, m: 65_536, t: 3, p: 1 });
-    expect(Kdf.safeParse({ ...DEFAULT_KDF, m: 1024 }).success).toBe(false);
-    expect(Kdf.safeParse({ ...DEFAULT_KDF, alg: 'scrypt' }).success).toBe(false);
-    expect(Kdf.safeParse({ ...DEFAULT_KDF, t: 0 }).success).toBe(false);
-    expect(Kdf.safeParse({ ...DEFAULT_KDF, extra: 1 }).success).toBe(false);
+  it('accepts exactly the v1 parameters', () => {
+    expect(Kdf.parse(V1_KDF)).toEqual({ alg: 'argon2id', v: 19, m: 65_536, t: 3, p: 1 });
+    expect(Kdf.safeParse({ ...V1_KDF, m: 1024 }).success).toBe(false);
+    expect(Kdf.safeParse({ ...V1_KDF, m: 131_072 }).success).toBe(false);
+    expect(Kdf.safeParse({ ...V1_KDF, alg: 'scrypt' }).success).toBe(false);
+    expect(Kdf.safeParse({ ...V1_KDF, t: 4 }).success).toBe(false);
+    expect(Kdf.safeParse({ ...V1_KDF, p: 2 }).success).toBe(false);
+    expect(Kdf.safeParse({ ...V1_KDF, v: 16 }).success).toBe(false);
+    expect(Kdf.safeParse({ ...V1_KDF, extra: 1 }).success).toBe(false);
   });
 });
 
@@ -212,13 +233,24 @@ describe('compareSemver', () => {
     expect(compareSemver('1.0.0', '01.0.0')).toBeNull();
     expect(compareSemver('1.0.0-alpha.1', '1.0.0-alpha.1')).toBe(0);
   });
+
+  it('rejects non-canonical pre-releases and numbers beyond MAX_SAFE_INTEGER', () => {
+    expect(compareSemver('1.0.1-01', '1.0.0')).toBeNull();
+    expect(compareSemver('1.0.0-rc.01', '1.0.0')).toBeNull();
+    expect(compareSemver('1.0.0-0', '1.0.0')).toBe(-1);
+    expect(compareSemver('1.0.0-0a', '1.0.0-0')).toBe(1);
+    expect(compareSemver('9007199254740992.0.0', '9007199254740993.0.0')).toBeNull();
+    expect(compareSemver('1.9007199254740992.0', '1.0.0')).toBeNull();
+    expect(compareSemver('1.0.0-9007199254740992', '1.0.0-1')).toBeNull();
+    expect(compareSemver('9007199254740991.0.0', '1.0.0')).toBe(1);
+  });
 });
 
 describe('auth schemas', () => {
   const register = {
     username: 'Alice',
     salt: SALT,
-    kdf: DEFAULT_KDF,
+    kdf: V1_KDF,
     authKey: KEY,
     recoveryAuthKey: KEY,
     wrappedDekPw: WRAPPED,
@@ -235,7 +267,7 @@ describe('auth schemas', () => {
       RecoverFinishRequest.parse({
         token: KEY,
         salt: SALT,
-        kdf: DEFAULT_KDF,
+        kdf: V1_KDF,
         authKey: KEY,
         wrappedDekPw: WRAPPED,
         recoveryAuthKey: KEY,
@@ -253,7 +285,7 @@ describe('auth schemas', () => {
   });
 
   it('parses responses loosely', () => {
-    expect(PreloginResponse.parse({ salt: SALT, kdf: DEFAULT_KDF, later: 1 }).salt).toBe(SALT);
+    expect(PreloginResponse.parse({ salt: SALT, kdf: V1_KDF, later: 1 }).salt).toBe(SALT);
     expect(RegisterResponse.parse({ userId: UUID, dekGen: 1 }).dekGen).toBe(1);
     expect(RegisterResponse.safeParse({ userId: UUID, dekGen: 2 }).success).toBe(false);
     expect(LoginResponse.parse({ userId: UUID, wrappedDekPw: WRAPPED, dekGen: 3 }).dekGen).toBe(3);
@@ -290,14 +322,13 @@ describe('account schemas', () => {
       }).quotaBytes,
     ).toBe(5);
     expect(
-      AccountKeysResponse.parse({ salt: SALT, kdf: DEFAULT_KDF, wrappedDekPw: WRAPPED, dekGen: 1 })
-        .salt,
+      AccountKeysResponse.parse({ salt: SALT, kdf: V1_KDF, wrappedDekPw: WRAPPED, dekGen: 1 }).salt,
     ).toBe(SALT);
     expect(
       PassphraseChangeRequest.parse({
         oldAuthKey: KEY,
         salt: SALT,
-        kdf: DEFAULT_KDF,
+        kdf: V1_KDF,
         authKey: KEY,
         wrappedDekPw: WRAPPED,
       }).oldAuthKey,
@@ -311,7 +342,7 @@ describe('account schemas', () => {
       ResetRequest.parse({
         confirm: 'RESET alice',
         salt: SALT,
-        kdf: DEFAULT_KDF,
+        kdf: V1_KDF,
         authKey: KEY,
         wrappedDekPw: WRAPPED,
         recoveryAuthKey: KEY,
@@ -337,19 +368,36 @@ describe('sync schemas', () => {
     expect(PullQuery.safeParse({ since: '1.5' }).success).toBe(false);
     expect(PullQuery.safeParse({ since: '99999999999999999' }).success).toBe(false);
     expect(PullQuery.safeParse({}).success).toBe(false);
+    expect(PullQuery.parse({ since: '0', mode: 'full' })).toEqual({ since: 0, mode: 'full' });
+    expect(PullQuery.parse({ since: '7' }).mode).toBeUndefined();
+    expect(PullQuery.safeParse({ since: '0', mode: 'bogus' }).success).toBe(false);
+    expect(PullQuery.safeParse({ since: '0', mode: '' }).success).toBe(false);
+    expect(PullQuery.safeParse({ since: '0', limit: '5' }).success).toBe(false);
   });
 
   it('parses pull and push responses', () => {
-    expect(
-      PullResponse.parse({
-        changes: [{ id: UUID, seq: 1, deleted: false, blob: BLOB }],
-        nextSeq: 1,
-        hasMore: false,
-      }).changes,
-    ).toHaveLength(1);
+    const page = {
+      changes: [{ id: UUID, seq: 1, deleted: false, blob: BLOB }],
+      nextSeq: 1,
+      hasMore: false,
+      dekGen: 2,
+      minValidSeq: 0,
+    };
+    expect(PullResponse.parse(page).changes).toHaveLength(1);
+    expect(PullResponse.safeParse({ ...page, dekGen: undefined }).success).toBe(false);
+    expect(PullResponse.safeParse({ ...page, minValidSeq: undefined }).success).toBe(false);
     expect(PushResult.parse({ id: UUID, status: 'ok', seq: 3 }).status).toBe('ok');
     expect(PushResult.parse({ id: UUID, status: 'conflict', current: null }).status).toBe(
       'conflict',
+    );
+    expect(PushResult.parse({ id: UUID, status: 'conflict', refetch: true })).toEqual({
+      id: UUID,
+      status: 'conflict',
+      refetch: true,
+    });
+    expect(PushResult.safeParse({ id: UUID, status: 'conflict' }).success).toBe(false);
+    expect(PushResult.safeParse({ id: UUID, status: 'conflict', refetch: false }).success).toBe(
+      false,
     );
     expect(
       PushResponse.parse({

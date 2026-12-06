@@ -4,7 +4,7 @@ import { Buffer } from 'node:buffer';
 import { randomBytes } from 'node:crypto';
 import {
   CLIENT_VERSION_HEADER,
-  DEFAULT_KDF,
+  V1_KDF,
   MIN_CLIENT_VERSION,
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
@@ -69,7 +69,7 @@ export function newCredentials(username: string, deviceName = 'Test iPhone'): Cr
   return {
     username,
     salt: rand(16),
-    kdf: DEFAULT_KDF,
+    kdf: V1_KDF,
     authKey: rand(32),
     recoveryAuthKey: rand(32),
     wrappedDekPw: rand(60),

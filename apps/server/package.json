@@ -1,6 +1,6 @@
 {
   "name": "@castiron/server",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Hono API with two thin entry points: Cloudflare Worker (src/worker.ts) and Node + node:sqlite (src/node.ts).",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KDF, PreloginResponse, Salt } from '@castiron/core/sync';
+import { V1_KDF, PreloginResponse, Salt } from '@castiron/core/sync';
 import { BACKENDS, useDb } from '../test/backends.ts';
 import {
   DAY,
@@ -78,7 +78,7 @@ describe.each(BACKENDS)('POST /api/auth/prelogin (%s)', (backend) => {
     expect(Object.keys(fake.body).sort()).toEqual(Object.keys(real.body).sort());
     expect(Salt.safeParse(fake.body.salt).success).toBe(true);
     expect(fake.body.salt).toHaveLength(real.body.salt.length);
-    expect(fake.body.kdf).toEqual(DEFAULT_KDF);
+    expect(fake.body.kdf).toEqual(V1_KDF);
     // Same answer every time, and for every spelling that normalizes to the same name.
     expect((await prelogin(h.client(), 'ghost')).body).toEqual(fake.body);
     expect((await prelogin(h.client(), ' GHOST ')).body).toEqual(fake.body);

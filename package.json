@@ -1,6 +1,6 @@
 {
   "name": "castiron",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Castiron: a free, private, offline-first strength-training and nutrition app.",

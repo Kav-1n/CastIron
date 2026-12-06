@@ -27,7 +27,7 @@ export const PROTOCOL_VERSION = 1;
  * The oldest client the server accepts (§9.8). Raised only by breaking schema or protocol changes (§4.7),
  * never by an ordinary deploy. The server's `MIN_CLIENT_VERSION` variable can raise it, never lower it.
  */
-export const MIN_CLIENT_VERSION = '1.0.0';
+export const MIN_CLIENT_VERSION = '0.1.0';
 
 export const PROTOCOL_HEADER = 'X-Castiron-Protocol';
 export const CLIENT_VERSION_HEADER = 'X-Castiron-Client';
@@ -82,16 +82,37 @@ export const ERROR_STATUS = {
 export type ErrorCode = keyof typeof ERROR_STATUS;
 export const ErrorCode = z.enum(Object.keys(ERROR_STATUS) as [ErrorCode, ...ErrorCode[]]);
 
+/** Why a pull cursor is `gone` (410): it predates purged or reset data, or it is ahead of the account. */
+export const GoneReason = z.enum(['purged', 'cursorAhead']);
+export type GoneReason = z.infer<typeof GoneReason>;
+
 /**
- * Every error response. `minClientVersion` accompanies `update_required` (426) and `minValidSeq` accompanies
- * `gone` (410). A `rate_limited` response also carries the `Retry-After` header, in seconds.
+ * Every error response. `minClientVersion` accompanies `update_required` (426); `minValidSeq` and `reason`
+ * accompany `gone` (410). A `rate_limited` response also carries the `Retry-After` header, in seconds. Use
+ * {@link GoneErrorResponse} and {@link UpdateRequiredResponse} to read those two strictly.
  */
 export const ErrorResponse = z.looseObject({
   error: z.looseObject({ code: ErrorCode, message: z.string() }),
   minClientVersion: z.string().optional(),
   minValidSeq: z.int().min(0).optional(),
+  reason: GoneReason.optional(),
 });
 export type ErrorResponse = z.infer<typeof ErrorResponse>;
+
+/** `410 gone` from a pull: restart with `GET /api/sync/pull?since=0&mode=full` (§7.2). */
+export const GoneErrorResponse = z.looseObject({
+  error: z.looseObject({ code: z.literal('gone'), message: z.string() }),
+  minValidSeq: z.int().min(0),
+  reason: GoneReason,
+});
+export type GoneErrorResponse = z.infer<typeof GoneErrorResponse>;
+
+/** `426 update_required`: the client is older than `minClientVersion` or speaks another protocol. */
+export const UpdateRequiredResponse = z.looseObject({
+  error: z.looseObject({ code: z.literal('update_required'), message: z.string() }),
+  minClientVersion: z.string(),
+});
+export type UpdateRequiredResponse = z.infer<typeof UpdateRequiredResponse>;
 
 // ----------------------------------------------------------------------------------------------------------
 // Value schemas
@@ -147,29 +168,28 @@ export function base64urlByteRange(min: number, max: number) {
 export const Salt = base64urlBytes(16);
 /** `authKey` and `recoveryAuthKey`: 32-byte HKDF outputs (ADR-0005 §2). */
 export const AuthKey = base64urlBytes(32);
-/**
- * A client-wrapped DEK: `iv12 ‖ AES-GCM(kek, DEK)` is 60 bytes for a 256-bit DEK. The range leaves room for
- * a future format prefix without a server change.
- */
-export const WrappedDek = base64urlByteRange(44, 256);
+/** A client-wrapped DEK: `iv12 ‖ AES-GCM(kek, DEK)`, exactly 60 bytes for a 256-bit DEK (ADR-0005 §2). */
+export const WRAPPED_DEK_BYTES = 12 + 32 + 16;
+export const WrappedDek = base64urlBytes(WRAPPED_DEK_BYTES);
 /** Opaque 32-byte tokens (recovery tokens). */
 export const Token = base64urlBytes(32);
 
 /**
- * KDF parameters (§8.1). Stored per user so they can be raised later; the bounds keep a client from storing
- * nonsense. `m` is memory in KiB.
+ * The only KDF parameters protocol v1 accepts (§8.1, ADR-0005 §2); `m` is memory in KiB. Every user has the
+ * same parameters, so `prelogin` answers with this constant for known and unknown usernames alike and the
+ * response reveals nothing. Raising them later is a protocol change.
  */
+export const V1_KDF = { alg: 'argon2id', v: 19, m: 65_536, t: 3, p: 1 } as const;
+
+/** KDF parameters on the wire: exactly {@link V1_KDF}; anything else is a `bad_request`. */
 export const Kdf = z.strictObject({
-  alg: z.literal('argon2id'),
-  v: z.literal(19),
-  m: z.int().min(19_456).max(1_048_576),
-  t: z.int().min(1).max(16),
-  p: z.int().min(1).max(16),
+  alg: z.literal(V1_KDF.alg),
+  v: z.literal(V1_KDF.v),
+  m: z.literal(V1_KDF.m),
+  t: z.literal(V1_KDF.t),
+  p: z.literal(V1_KDF.p),
 });
 export type Kdf = z.infer<typeof Kdf>;
-
-/** The default KDF parameters (ADR-0005 §2); also what `prelogin` returns for unknown users. */
-export const DEFAULT_KDF: Kdf = { alg: 'argon2id', v: 19, m: 65_536, t: 3, p: 1 };
 
 /**
  * A username as typed. The server normalizes and validates it with `core/text/username.ts`; this schema only
@@ -200,38 +220,61 @@ export const RecordBlob = Base64url.refine(
 /** A key generation, as in the blob header (uint32). */
 export const DekGen = z.int().min(1).max(0xffff_ffff);
 
-/** Semantic version `MAJOR.MINOR.PATCH` with an optional pre-release and build suffix. */
+/**
+ * Canonical SemVer 2.0 `MAJOR.MINOR.PATCH[-pre][+build]`: no leading zeros in numeric fields or numeric
+ * pre-release identifiers (the grammar of semver.org §9–§10).
+ */
 export const SEMVER_RE =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
+const NUMERIC_RE = /^\d+$/;
+
+interface ParsedSemver {
+  core: [number, number, number];
+  pre: string[] | undefined;
+}
+
+/**
+ * Parses a canonical version, or `null`. Numeric fields and numeric pre-release identifiers above
+ * `Number.MAX_SAFE_INTEGER` are rejected: they would compare wrongly as JavaScript numbers.
+ */
+function parseSemver(value: string): ParsedSemver | null {
+  const match = SEMVER_RE.exec(value);
+  if (match === null) return null;
+  const core = [Number(match[1]), Number(match[2]), Number(match[3])] as [number, number, number];
+  if (!core.every(Number.isSafeInteger)) return null;
+  const pre = match[4]?.split('.');
+  if (pre?.some((id) => NUMERIC_RE.test(id) && !Number.isSafeInteger(Number(id)))) return null;
+  return { core, pre };
+}
 
 /**
  * Compares two semantic versions: negative if `a < b`, 0 if equal, positive if `a > b`. A pre-release sorts
  * before its release (`1.0.0-rc.1 < 1.0.0`); pre-release identifiers compare as in SemVer 2.0 §11. Returns
- * `null` if either is not a valid version.
+ * `null` if either is not a canonical version (see {@link SEMVER_RE}) or has a number above
+ * `Number.MAX_SAFE_INTEGER`.
  */
 export function compareSemver(a: string, b: string): number | null {
-  const ma = SEMVER_RE.exec(a);
-  const mb = SEMVER_RE.exec(b);
-  if (ma === null || mb === null) return null;
-  for (let i = 1; i <= 3; i++) {
-    const diff = Number(ma[i]) - Number(mb[i]);
-    if (diff !== 0) return Math.sign(diff);
+  const va = parseSemver(a);
+  const vb = parseSemver(b);
+  if (va === null || vb === null) return null;
+  const coreDiff = [va.core[0] - vb.core[0], va.core[1] - vb.core[1], va.core[2] - vb.core[2]].find(
+    (diff) => diff !== 0,
+  );
+  if (coreDiff !== undefined) return Math.sign(coreDiff);
+  const ia = va.pre;
+  const ib = vb.pre;
+  if (ia === undefined || ib === undefined) {
+    if (ia === ib) return 0;
+    return ia === undefined ? 1 : -1;
   }
-  const pa = ma[4];
-  const pb = mb[4];
-  if (pa === undefined || pb === undefined) {
-    if (pa === pb) return 0;
-    return pa === undefined ? 1 : -1;
-  }
-  const ia = pa.split('.');
-  const ib = pb.split('.');
   for (let i = 0; i < Math.max(ia.length, ib.length); i++) {
     const x = ia[i];
     const y = ib[i];
     if (x === undefined) return -1;
     if (y === undefined) return 1;
-    const xn = /^\d+$/.test(x);
-    const yn = /^\d+$/.test(y);
+    const xn = NUMERIC_RE.test(x);
+    const yn = NUMERIC_RE.test(y);
     if (xn && yn) {
       const diff = Number(x) - Number(y);
       if (diff !== 0) return Math.sign(diff);
@@ -412,13 +455,18 @@ export type SessionInfo = z.infer<typeof SessionInfo>;
 export const SessionsResponse = z.looseObject({ sessions: z.array(SessionInfo) });
 export type SessionsResponse = z.infer<typeof SessionsResponse>;
 
-/** `GET /api/sync/pull?since=<seq>`: the query string. */
+/**
+ * `GET /api/sync/pull?since=<seq>[&mode=full]`: the query string. `mode=full` marks every page of a full resync
+ * (§7.2), including the first at `since=0`; it lets a resync continue past cursors that later purges or a
+ * reset made `gone`. `full` is the only legal mode.
+ */
 export const PullQuery = z.strictObject({
   since: z
     .string()
     .regex(/^(0|[1-9]\d{0,15})$/, 'Expected a non-negative integer')
     .transform(Number)
     .pipe(Seq),
+  mode: z.literal('full').optional(),
 });
 export type PullQuery = z.output<typeof PullQuery>;
 
@@ -431,10 +479,17 @@ export const ServerChange = z.looseObject({
 });
 export type ServerChange = z.infer<typeof ServerChange>;
 
+/**
+ * One pull page. `nextSeq` is the last returned seq while `hasMore`; on the last page it is the account's
+ * high-water mark (at least the last returned seq), so a later incremental pull starts past anything purged.
+ * `dekGen` and `minValidSeq` are the account's values in the same snapshot as the page.
+ */
 export const PullResponse = z.looseObject({
   changes: z.array(ServerChange),
   nextSeq: Seq,
   hasMore: z.boolean(),
+  dekGen: DekGen,
+  minValidSeq: Seq,
 });
 export type PullResponse = z.infer<typeof PullResponse>;
 
@@ -460,13 +515,19 @@ export const PushRequest = z
   });
 export type PushRequest = z.infer<typeof PushRequest>;
 
-export const PushResult = z.discriminatedUnion('status', [
+/**
+ * One push result. A conflict carries the server's `current` row (or `null` if the record doesn't exist)
+ * while the response stays within the 2 MiB pull-page budget; later conflicts say `refetch: true` and the
+ * client pulls those rows instead.
+ */
+export const PushResult = z.union([
   z.looseObject({ id: Uuid, status: z.literal('ok'), seq: Seq }),
   z.looseObject({
     id: Uuid,
     status: z.literal('conflict'),
     current: z.looseObject({ seq: Seq, deleted: z.boolean(), blob: RecordBlob }).nullable(),
   }),
+  z.looseObject({ id: Uuid, status: z.literal('conflict'), refetch: z.literal(true) }),
 ]);
 export type PushResult = z.infer<typeof PushResult>;
 

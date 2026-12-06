@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import {
-  DEFAULT_KDF,
+  V1_KDF,
   Kdf,
   LoginRequest,
   PreloginRequest,
@@ -90,7 +90,7 @@ export function authRoutes(services: Services): Hono<AppEnv> {
     ]);
     const response: PreloginResponse = user
       ? { salt: user.salt, kdf: Kdf.parse(JSON.parse(user.kdf)) }
-      : { salt: fake, kdf: DEFAULT_KDF };
+      : { salt: fake, kdf: V1_KDF };
     return c.json(response);
   });
 
