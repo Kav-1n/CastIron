@@ -87,9 +87,7 @@ All paths under `apps/web/src/` unless stated.
    up to 30 items." D1 has no copy for this case yet; add yours to your note.
 10. **Add food (FD-1, FD-2, FD-8, FD-10).**
     - Tabs search, recent, frequent, mine and quick. "Mine" lists custom foods, recipes and saved meals.
-    - **Number fields** everywhere in this task read with `parseDecimal` and the locale's separator. When a field is
-      pre-filled from a stored number, format it with `Intl.NumberFormat(locale, {useGrouping: false})`, so the
-      value always parses back unchanged (B1c guidance).
+    - **Number fields** follow the numeric-input rule in `_feature-common.md` §7.
     - Each result row has a one-tap `+` that logs the default serving (D1's speed target). Tapping the row opens the
       serving picker: the food's portions, grams, ml only when the food has `gPerMl`, number of servings, and cooked
       weight for recipes that have `cookedWeightG`. It previews the nutrients before logging.
