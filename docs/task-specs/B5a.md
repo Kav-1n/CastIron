@@ -1,0 +1,120 @@
+# B5a — Food diary, add food, food search, water
+
+Common rules: `docs/task-specs/_build-common.md` and `docs/task-specs/_feature-common.md` (read both first).
+- Model: claude-opus-5-5-high (fallback: claude-sonnet-5-5-high).
+- Worktree: your own child worktree; commit there.
+- Setup: `. .\scripts\env.ps1; npm ci` in your worktree, then build the fixture data bundles as `docs/notes/B2.md`
+  describes. Worktrees don't share `node_modules`.
+- Depends on U1, B4a, B1b and B2, all merged into your base.
+- Area: `apps/web/src/features/nutrition/`. **B5b** extends the same area later with the scanner, Open Food Facts
+  and the food library. Keep `features/nutrition/scan/` and `features/nutrition/library/` free for it.
+
+## Goal
+Build the everyday nutrition loop: the diary day, adding food in a few taps from an offline search over the bundled
+catalog and the user's own foods, quick add, natural-text multi-add, water, day completeness and the micronutrient
+drawer. It must beat MyFitnessPal on speed and calm: no ads, no paywalled barcode or search, honest data badges, and
+no judgement words (WB-1).
+
+## Read
+- `docs/design/screens/food.md` (diary and add food in full; skim scan and library, which are B5b's),
+  `screens/today.md` (the nutrition and water cards, quick actions), design `README.md` §3 (speed targets).
+- PRD §6.3 NU-1–NU-8, §6.4 FD-1, FD-2, FD-8, FD-10 (the rest of §6.4 is B5b's), §6.13 WB-1 and WB-2.
+- ARCHITECTURE §3.1 (`search.worker`), §3.3 (the `/food` routes), §4.8 (NutritionSnapshot), §4.9 (nutrition tables
+  and `dayStatus`), §6 (`nutritionDaily`, `foodUsage`), §11 (catalog bundles), §16 (the search budget).
+- `docs/adr/0006-data-sources-and-licensing.md` §2 (source tiers and how results rank).
+- `docs/research/data-and-libs.md`: Executive summary and the MiniSearch section.
+- Core you call: B1b's `nutrition/` (snapshot scaling, nutrient math, `completeness.ts`, reference intakes) and
+  `text/quick-add.ts`; B2's `text/normalize.ts` and `schema/catalog.ts`; B4a's `db/index.ts` (including the
+  day-targets helper and `db/read/*`).
+
+## Deliverables
+All paths under `apps/web/src/` unless stated.
+
+1. **Routes** (`features/nutrition/routes.tsx`), paths exactly as ARCHITECTURE §3.3:
+   - `/food` redirects to `/food/<today>` (the local day, through `lib/dates.ts`);
+   - `/food/$day`: an invalid `$day` renders the not-found page; `?mode=sections|timeline` overrides
+     `settings.diary.mode` for that view;
+   - `/food/$day/add` with `?section=&q=&tab=search|recent|frequent|mine|quick`, nested under `/food/$day`: on
+     desktop it renders in the diary's secondary pane (`SplitPane`, as D1's IA §1.3 specifies), on iPhone as a
+     full-screen sub-route.
+   - Build the route tree so B5b can add `/food/$day/scan` and `/food/library/*` with small, additive edits. Say how in
+     your note.
+2. **Diary day view (NU-1).**
+   - Date strip: previous, next, today; `[`, `]` and `t` on desktop.
+   - Totals against the day's targets from B4a's day-targets helper: energy, protein, carbs, fat, fiber, and a
+     "remaining" view controlled by `settings.diary.showRemaining`. When targets are `off`, show totals only.
+   - Sections (from `settings.diary.sections`) or a timeline, with per-section totals.
+   - Empty, partially logged and long days all look intentional (D1).
+3. **Entry editing (NU-2).** Change the amount or serving, move to another section or day, delete with Undo, and show
+   the `checkLabel` and `estimated` flags as badges with plain explanations.
+4. **Copy (NU-3).** Copy yesterday, another day, or one section to the selected day as one `putMany` with one Undo.
+5. **Quick add (NU-4).** Energy and/or protein, carbs and fat, plus an optional label, from the diary, `tab=quick`,
+   the Today quick action and the `q` command. At least one value is required. Blank energy is derived as
+   4P + 4C + 9F, stored, and marked as derived; in numbers-light mode the energy field is not shown at all, so the
+   user enters macros only (D1 `content.md` Numbers-light rule).
+6. **Water (NU-5).**
+   - One-tap presets from `settings.diary.waterPresets`, plus a custom amount. Every add can be undone.
+   - Progress against `targets.waterMl` when it is set.
+   - A Today water card, the "+ Water" quick action (1 tap) and the `w` command.
+7. **Day completeness (NU-6).**
+   - The automatic "looks incomplete" state comes from B1b's `completeness.ts`.
+   - The user can mark a day complete or incomplete with `upsertByKey` on `dayStatus`. B7c reads it to leave
+     incomplete days out of the adaptive TDEE, so the wording must explain that.
+8. **Micronutrient drawer (NU-7).**
+   - The day's micronutrients against B1b's reference intakes; `settings.diary.microsShown` picks the rows.
+   - Missing data is shown honestly, for example "Not recorded for 3 of 9 items". Never treat missing as zero.
+   - `u` opens it on desktop.
+9. **Multi-select (NU-8).** Select entries, then delete (one Undo), move, copy, or save them as a meal
+   (`savedMeals`). B5b builds the meal library and editor.
+10. **Add food (FD-1, FD-2, FD-8, FD-10).**
+    - Tabs search, recent, frequent, mine and quick. "Mine" lists custom foods, recipes and saved meals.
+    - Each result row has a one-tap `+` that logs the default serving (D1's speed target). Tapping the row opens the
+      serving picker: the food's portions, grams or ml, number of servings, and cooked weight for recipes that have
+      `cookedWeightG`. It previews the nutrients before logging.
+    - **Smart recents (FD-10):** ranked by section and time of day from `foodUsage`.
+    - **Natural-text multi-add (FD-8):** parse with B1b's `text/quick-add.ts`, match each item through the search
+      worker, and show a review list where every match and amount can be changed before one `putMany`.
+    - Logging writes a NutritionSnapshot, so later edits to a food never change past entries.
+    - While the catalog is loading, show "Food database is loading" with the user's own foods still searchable.
+11. **Search worker.**
+    - `workers/search.worker.ts`: a MiniSearch index over `catalogFoods`, `customFoods`, `recipes`, `savedMeals` and
+      `foodCache`, read through `db/read/*` only. Tokenize with B2's `normalize`.
+    - Update the index incrementally on `castiron-data` table messages; never rebuild it per keystroke.
+    - Rank by personal frequency and recency (`foodUsage`), then by the source tiers of ADR-0006 §2.
+    - Client: `features/nutrition/search/client.ts` over `comlink`, with typed results and cancellation of stale
+      queries.
+12. **Derived data.** `nutritionDaily` (per day: energy, macros, fiber, micronutrients with a known/unknown count,
+    entry count, water total) and `foodUsage` (per food: count, last used, usual serving, section and hour
+    histogram), each with an exported `calcVersion`.
+13. **Contributions.**
+    - Today cards: nutrition (numbers-light hides energy) and water.
+    - Quick actions: Log food (`/food/<today>/add?tab=recent`), Quick add, + Water.
+    - Commands scoped to `/food` (U1's command scopes): `[`, `]`, `t` (date strip), `m` (sections or timeline),
+      `c` (copy yesterday), `u` (micronutrients), `n` (focus the add-food search). Global, as the quick actions'
+      `shortcut`s: `q` (Quick add) and `w` (+ Water).
+    - Settings section `diary`: mode, sections (add, rename, reorder, remove), show remaining, micronutrients shown,
+      water presets.
+14. **Exports for other features** (in `features/nutrition/index.ts`): `useNutritionDaily(from, to)` and
+    `getNutritionDaily(from, to)`. B7b and B7c depend on them, so document their return types.
+15. **Core.** If you need a pure function that B1b didn't write (for example, copying entries to another day), add it
+    as a new file in `packages/core/src/nutrition/` with tests.
+
+## Tests
+Everything in `_feature-common.md`, plus:
+- **Search performance (§16):** a Playwright test on Chromium that loads a deterministic synthetic catalog of 13,600
+  foods in a real browser and asserts p95 < 50 ms over at least 200 mixed queries. Also run it once locally against
+  the real bundle and record the numbers in your note.
+- Search quality: an exact-name match beats a fuzzy one; typos within one edit still match; personal usage boosts a
+  result; the incremental update shows a new custom food without a rebuild.
+- Unit tests for each derived compute: totals, unknown-micronutrient counts, and that tombstoned entries are excluded.
+- E2E for D1's speed target: log a recent food from Today in at most 3 taps.
+- E2E for natural-text multi-add with a correction in the review list.
+
+## Allowed paths
+- `apps/web/src/features/nutrition/**`, except `scan/` and `library/`.
+- `apps/web/src/workers/search.worker.ts` and its test.
+- New files in `packages/core/src/nutrition/` with tests, and their export lines in
+  `packages/core/src/nutrition/index.ts`.
+- `e2e/nutrition-*.spec.ts`; `e2e/fixtures/nutrition/**` (generated fixtures must be deterministic and small, or
+  generated at test time).
+- The shared files listed in `_feature-common.md`.

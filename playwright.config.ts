@@ -1,6 +1,21 @@
+import { createHash } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4310;
+// Each checkout gets its own default port (4310–4809, derived from its path) so parallel worktrees can run E2E at
+// the same time without colliding. Set E2E_PORT to choose a port yourself.
+function e2ePort(): number {
+  const override = process.env.E2E_PORT;
+  if (override !== undefined && override !== '') {
+    const port = Number(override);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+      throw new Error(`E2E_PORT must be an integer from 1024 to 65535, got "${override}"`);
+    }
+    return port;
+  }
+  return 4310 + (createHash('sha256').update(process.cwd()).digest().readUInt16BE(0) % 500);
+}
+
+const PORT = e2ePort();
 const baseURL = `http://localhost:${String(PORT)}`;
 
 // E2E runs against the production build served by the Node entry (apps/server/src/node.ts), so the real

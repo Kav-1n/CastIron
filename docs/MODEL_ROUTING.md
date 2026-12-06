@@ -38,3 +38,5 @@ Rules:
 - If a provider hits its limit: switch to the fallback column; for Antigravity, the gmail account can be selected
   after its window resets (`orca account select`); Claude Code and Codex reset on the times shown above.
 - Record every dispatch (task, agent, model) in `docs/TASKS.md`.
+- Dispatch flags that bit us (05:15): `--effort` requires `--model` (Codex: `--agent codex --model gpt-6.2-sol
+  --effort high`); `--worktree current` rejects creation flags (`--name`, `--base-branch`, `--setup`, …).
