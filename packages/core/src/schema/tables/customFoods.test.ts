@@ -18,6 +18,12 @@ const withDensity = (gPerMl: unknown, unit: 'g' | 'ml' = 'g'): Json => {
 };
 const valid = (fields: Json): boolean => customFoods.fields.safeParse(fields).success;
 
+/**
+ * Timeout for the slowest property test here (about 0.3-0.8 s idle): about 10 times that and at least 30 s, so it
+ * passes while other CI jobs load the machine (B1 follow-up 2). The global Vitest timeout stays unchanged.
+ */
+const SLOW_TEST_TIMEOUT_MS = 30_000;
+
 const without = (object: object, key: string): Json =>
   Object.fromEntries(Object.entries(object).filter(([k]) => k !== key));
 
@@ -72,26 +78,30 @@ describe('customFoods.gPerMl', () => {
 });
 
 describe('a customFoods record stored before gPerMl', () => {
-  it('reads as gPerMl null through applyDefaults and parseRecord, without stamping the default', () => {
-    fc.assert(
-      fc.property(recordArb('customFoods'), (fresh) => {
-        const old = predating(fresh);
-        expect(Object.hasOwn(old, 'gPerMl')).toBe(false);
+  it(
+    'reads as gPerMl null through applyDefaults and parseRecord, without stamping the default',
+    () => {
+      fc.assert(
+        fc.property(recordArb('customFoods'), (fresh) => {
+          const old = predating(fresh);
+          expect(Object.hasOwn(old, 'gPerMl')).toBe(false);
 
-        const read = applyDefaults<Json>('customFoods', old);
-        expect(read['gPerMl']).toBeNull();
+          const read = applyDefaults<Json>('customFoods', old);
+          expect(read['gPerMl']).toBeNull();
 
-        const parsed = parseRecord('customFoods', old);
-        if (!parsed.ok) throw parsed.error;
-        if (parsed.newer) throw new Error('expected a current-version record');
-        expect(parsed.record.gPerMl).toBeNull();
-        expect(Object.hasOwn(parsed.record.fieldHlc, 'gPerMl')).toBe(false);
-        expect(parsed.record.hlc).toBe(old.hlc);
-        expect(Object.hasOwn(old, 'gPerMl')).toBe(false);
-      }),
-      { numRuns: 100 },
-    );
-  });
+          const parsed = parseRecord('customFoods', old);
+          if (!parsed.ok) throw parsed.error;
+          if (parsed.newer) throw new Error('expected a current-version record');
+          expect(parsed.record.gPerMl).toBeNull();
+          expect(Object.hasOwn(parsed.record.fieldHlc, 'gPerMl')).toBe(false);
+          expect(parsed.record.hlc).toBe(old.hlc);
+          expect(Object.hasOwn(old, 'gPerMl')).toBe(false);
+        }),
+        { numRuns: 100 },
+      );
+    },
+    SLOW_TEST_TIMEOUT_MS,
+  );
 });
 
 describe('merge and canonical size treat gPerMl like any other field', () => {

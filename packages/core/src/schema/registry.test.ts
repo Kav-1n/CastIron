@@ -85,23 +85,33 @@ describe('TABLES', () => {
   });
 });
 
+/**
+ * Timeout for the slowest property test here (about 0.4-0.7 s idle): about 10 times that and at least 30 s, so it
+ * passes while other CI jobs load the machine (B1 follow-up 2). The global Vitest timeout stays unchanged.
+ */
+const SLOW_TEST_TIMEOUT_MS = 30_000;
+
 describe('every table schema', () => {
   for (const table of TABLE_NAMES) {
-    it(`${table}: generated records parse, and round-trip through canonical JSON`, () => {
-      fc.assert(
-        fc.property(recordArb(table), (record) => {
-          const first = parseRecord(table, record);
-          if (!first.ok) throw first.error;
-          const text = canonicalJson(first.record);
-          const second = parseRecord(table, JSON.parse(text));
-          if (!second.ok) throw second.error;
-          expect(canonicalJson(second.record)).toBe(text);
-          // Unknown fields from newer clients survive the parse.
-          expect(canonicalJson(first.record)).toBe(canonicalJson(record));
-        }),
-        { numRuns: 60 },
-      );
-    });
+    it(
+      `${table}: generated records parse, and round-trip through canonical JSON`,
+      () => {
+        fc.assert(
+          fc.property(recordArb(table), (record) => {
+            const first = parseRecord(table, record);
+            if (!first.ok) throw first.error;
+            const text = canonicalJson(first.record);
+            const second = parseRecord(table, JSON.parse(text));
+            if (!second.ok) throw second.error;
+            expect(canonicalJson(second.record)).toBe(text);
+            // Unknown fields from newer clients survive the parse.
+            expect(canonicalJson(first.record)).toBe(canonicalJson(record));
+          }),
+          { numRuns: 60 },
+        );
+      },
+      SLOW_TEST_TIMEOUT_MS,
+    );
 
     it(`${table}: generated fields satisfy the fields schema`, () => {
       fc.assert(
