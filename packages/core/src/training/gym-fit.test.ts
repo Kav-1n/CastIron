@@ -12,6 +12,7 @@ import {
   type Equipment,
   type GymEquipment,
   type GymProfile,
+  type GymSettings,
   type LoadType,
   type Muscle,
 } from '../schema/index.ts';
@@ -445,6 +446,8 @@ describe('[PG-8] gym presets, canonicalGym, activeGym and requirements', () => {
       g1,
     );
     expect(activeGym({ activeId: g1.id, list: [] })).toEqual(SETTINGS_DEFAULTS.gyms.list[0]);
+    const missingList = { activeId: 'x' } as unknown as GymSettings;
+    expect(activeGym(missingList)).toEqual(SETTINGS_DEFAULTS.gyms.list[0]);
     expect(activeGym(null)).toEqual(SETTINGS_DEFAULTS.gyms.list[0]);
     expect(activeGym(undefined)).toEqual(SETTINGS_DEFAULTS.gyms.list[0]);
   });
@@ -777,7 +780,12 @@ describe('[PG-8] bodyweightRepTarget', () => {
     expect(bodyweightRepTarget(5)).toEqual({ min: 8, max: 15 });
     expect(bodyweightRepTarget(10)).toEqual({ min: 10, max: 15 });
     expect(bodyweightRepTarget(20)).toEqual({ min: 15, max: 15 });
+    expect(bodyweightRepTarget(Number.POSITIVE_INFINITY)).toEqual({ min: 15, max: 15 });
+    expect(bodyweightRepTarget(Number.NEGATIVE_INFINITY)).toEqual({ min: 8, max: 15 });
     expect(bodyweightRepTarget(Number.NaN)).toEqual({ min: 8, max: 15 });
+    expect(bodyweightRepTarget(8.5)).toEqual({ min: 9, max: 15 });
+    expect(bodyweightRepTarget(14.4)).toEqual({ min: 14, max: 15 });
+    expect(bodyweightRepTarget(14.6)).toEqual({ min: 15, max: 15 });
   });
 });
 

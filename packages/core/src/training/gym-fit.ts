@@ -267,9 +267,9 @@ function cloneGymProfile(profile: {
  * from `SETTINGS_DEFAULTS`. Returns a fresh copy so callers cannot mutate inputs or shared defaults.
  */
 export function activeGym(
-  gyms: Readonly<{ activeId: string; list: readonly GymProfile[] }> | null | undefined,
+  gyms: Readonly<{ activeId?: string; list?: readonly GymProfile[] }> | null | undefined,
 ): GymProfile {
-  const chosen = gyms?.list.find((profile) => profile.id === gyms.activeId) ?? gyms?.list[0];
+  const chosen = gyms?.list?.find((profile) => profile.id === gyms.activeId) ?? gyms?.list?.[0];
   return cloneGymProfile(chosen ?? SETTINGS_DEFAULTS.gyms.list[0]);
 }
 
@@ -284,7 +284,10 @@ export function canonicalGym<T extends GymLike>(gym: T): T {
   };
 }
 
-/** Builds a `GymProfile` from a preset plus any `extras` listed in the preset's `offered` array. */
+/**
+ * Builds a `GymProfile` from a preset plus any `extras` listed in the preset's `offered` array.
+ * Throws `RangeError` for an unknown preset id.
+ */
 export function gymFromPreset(presetId: GymPresetId, options: GymFromPresetOptions): GymProfile {
   if (!Object.hasOwn(GYM_PRESETS, presetId)) {
     throw new RangeError(`Unknown gym preset: ${presetId}`);
@@ -455,15 +458,15 @@ export function rankSubstitutes(
 }
 
 /**
- * Rep range for a weighted slot adapted into a reps-only bodyweight exercise: `min` clamped to
- * `[BODYWEIGHT_REP_MIN, BODYWEIGHT_REP_MAX]` (default `BODYWEIGHT_REP_MIN`), `max = BODYWEIGHT_REP_MAX`.
+ * Rep range for a weighted slot adapted into a reps-only bodyweight exercise: rounds `slotMin` to the nearest
+ * whole rep (`null`, `undefined` and `NaN` read as `BODYWEIGHT_REP_MIN`), clamps `min` to
+ * `[BODYWEIGHT_REP_MIN, BODYWEIGHT_REP_MAX]`, and sets `max = BODYWEIGHT_REP_MAX`.
  */
 export function bodyweightRepTarget(slotMin: number | null | undefined): {
   min: number;
   max: number;
 } {
-  const raw =
-    slotMin != null && Number.isFinite(slotMin) ? Math.round(slotMin) : BODYWEIGHT_REP_MIN;
+  const raw = slotMin == null || Number.isNaN(slotMin) ? BODYWEIGHT_REP_MIN : Math.round(slotMin);
   const min = Math.min(BODYWEIGHT_REP_MAX, Math.max(BODYWEIGHT_REP_MIN, raw));
   return { min, max: BODYWEIGHT_REP_MAX };
 }
