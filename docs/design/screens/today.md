@@ -29,7 +29,7 @@ The calm daily starting point combining training and nutrition at a glance, with
 ├─────────────────────────────────────┤
 │ Quick actions (horizontal/2×3 grid) │
 │ [Log food] [Scan] [Quick add]       │ ← 44–52px tactile buttons (TD-2)
-│ [+250 ml]  [Train] [Log weight]     │
+│ [+250 ml] [Start workout] [Weight]  │ ← Switches to [Resume workout] when active
 ├─────────────────────────────────────┤
 │ ┌─ Weekly check-in due ───────────┐ │ ← Conditional highlight card (TG-3)
 │ │ Your Sunday check-in is ready.  │ │
@@ -43,9 +43,9 @@ The calm daily starting point combining training and nutrition at a glance, with
 │ │  Water: 1,500 / 2,500 ml [+250] │ │
 │ └─────────────────────────────────┘ │
 │ ┌─ Today's workout ──── [Train ›] ┐ │ ← Contributed by B6 (PG-3)
-│ │ Upper A · Upper/Lower 4-day     │ │
-│ │ 5 exercises · ~45 min           │ │
-│ │ [ Start workout ]  [Skip today] │ │ ← 1 tap to start (Speed target!)
+│ │ Upper A · Upper/Lower 4-day     │ │   (Shows "Workout in progress" +
+│ │ 5 exercises · ~45 min           │ │    [Resume workout] when active —
+│ │ [ Start workout ]  [Skip today] │ │    never offers a second start)
 │ └─────────────────────────────────┘ │
 │ ┌─ Weight trend ──────── [Body ›] ┐ │ ← Contributed by B7 (Hidden WB-2)
 │ │ 78.4 kg trend · −0.35 kg/wk     │ │
@@ -88,7 +88,14 @@ The calm daily starting point combining training and nutrition at a glance, with
 2. `20` — **Nutrition & Water card** (B5).
 3. `30` — **Today's Workout card** (B6).
 4. `40` — **Weight Trend sparkline card** (B7; automatically omitted when `settings.wellbeing.numbersLight === true`).
-5. `50` — **Weekly Summary / Strength snapshot card** (B7, optional/customisable via `"Customize"` sheet for TD-1 Should: show/hide & reorder cards locally).
+5. `50` — **Weekly Summary / Strength snapshot card** (B7).
+- **Card customisation storage (TD-1 Should):** The `"Customize"` sheet lets users show, hide, and reorder contributed cards using accessible Move Up / Move Down buttons. Card order and hidden state are stored **device-locally** in `localStorage['castiron.today.cards']` (`{ order: string[], hidden: string[] }`) through `apps/web/src/lib/storage.ts` — never synced and no schema change required.
+- **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):**
+  - **Nutrition card:** Energy ring and all kcal/kJ figures are omitted and replaced by the **Protein** progress bar (`--macro-protein`), alongside Carbs, Fat, and Water.
+  - **Weekly check-in card:** Hidden while Numbers-light is on (adaptive check-ins are paused).
+  - **Weight trend card:** Hidden completely (no body-weight numbers or sparkline).
+  - **Quick actions:** `Log weight` remains available so users can log quietly if desired, saving with a value-free `"Weigh-in saved"` toast.
+  - **Workout card:** Unchanged (weights lifted remain visible; no calorie burn estimates).
 
 ### States
 - **First run (post-onboarding, zero logs):** Nutrition card shows `0 / 2,200 kcal` with calm prompt `"Log your first meal to start tracking today"`; Workout card shows `"Start Upper A"` (if program chosen in ON-3) or `"Choose a program or start an empty workout"`; Weight card shows `"Log your first weigh-in to start your trend line"`.
@@ -104,7 +111,7 @@ The calm daily starting point combining training and nutrition at a glance, with
 - **Tap `+250 ml` (NU-5):** Immediately increments water total via Dexie write (< 100 ms) and triggers an UndoToast (`"+250 ml water added · Undo"` for 5 s).
 - **Tap `Quick add` (NU-4):** Opens Quick Add sheet directly over Today (`Calories`, optional `Protein / Carbs / Fat`, `Label`, `Section` defaulted by current time of day) → submit in 2 interactions.
 - **Tap `Log food`:** Navigates to `/food/<today>/add?tab=recent` (recent food logged in 2–3 taps total).
-- **Tap `Start workout`:** Immediately creates an active workout from today's scheduled routine and opens `/train/workout/$id` (1 tap; 2 taps if readiness check-in TR-10 is enabled).
+- **Tap `Start workout` / `Resume workout`:** If no workout is active, immediately creates an active workout from today's scheduled routine and opens `/train/workout/$id` (1 tap; 2 taps if readiness check-in TR-10 is enabled). Whenever a workout is already `active`, both the Quick Action and Today's Workout card switch to **`Resume workout`** (navigating straight to the active `/train/workout/$id`) and never offer starting a second workout.
 - **Tap `Log weight`:** Opens compact Weigh-in sheet (`Weight` input with unit toggle + optional note + `Save`).
 - **Tap Energy ring:** Toggles `settings.diary.showRemaining` between `"640 kcal left"` and `"1,560 / 2,200 kcal"`.
 - **iOS Safari non-standalone Install Card (ON-4):** Title `"Add Castiron to your Home Screen"`, copy `"Installing keeps your data safe from Safari's 7-day cleanup and enables full-screen workouts. Tap Share, then Add to Home Screen."`, actions `"How to install"` (expands 2-step graphic) and `"Dismiss"`.
@@ -119,7 +126,7 @@ The calm daily starting point combining training and nutrition at a glance, with
 ## Route 3: `/more` (iPhone More Hub)
 
 ### Purpose
-Provides clean mobile access to secondary destinations without overcrowding the 5-tab bar (PRD PL-6, ARCH §3.3). On desktop (`≥ 1024 px`), every destination sits directly in the left sidebar; visiting `/more` directly on desktop renders the same grouped hub cards cleanly in a 2-column grid.
+Provides clean mobile access to secondary destinations without overcrowding the 5-tab bar (PRD PL-6, ARCH §3.3). **`/more` always renders the More hub at every viewport width (no redirect):** single-column grouped lists on `< 1024 px`, and a 2-column grouped card grid on desktop `≥ 1024 px` alongside the sidebar.
 
 ### Layout — iPhone (`390×844`)
 ```text

@@ -83,6 +83,21 @@ Values entered by the user are **stored as entered** (`Measure = { value, unit }
 - **Numbers-light mode description (WB-2 — `/settings/wellbeing`):**
   > `"Hide calories, daily energy bars, and body weight numbers across the app. Your food log, protein, water, and workouts stay right where they are."`
 
+### 3.3 Numbers-light mode rules (PRD WB-2 — single source of truth)
+
+Every screen spec references these normative rules when `settings.wellbeing.numbersLight === true`:
+
+| Aspect | Rule |
+|---|---|
+| **Hidden everywhere** | Every energy figure (`kcal` or `kJ`: diary row energy, meal-section totals, daily totals, remaining energy, energy targets, adaptive TDEE, exercise burn estimates, food search-result energy, serving-sheet energy preview, custom food/recipe/meal energy previews) AND every body-weight figure on every screen (weigh-in values, EWMA trend numbers, weight charts, goal weight). |
+| **Still visible** | Weights lifted, sets, reps, RIR/RPE, macros (protein, carbs, fat), fibre, water, micronutrients, and non-weight body measurements/notes. |
+| **Visual replacement** | Energy rings and energy progress bars are replaced by the **protein bar** (`--macro-protein`). Hidden figures are simply **omitted** (never replaced with placeholder dashes `—` or blurred text). Section and daily totals rows display macros only (e.g., `"Breakfast · P 26 g · C 37 g · F 3 g"`). |
+| **Quick Add (NU-4)** | Accepts either energy or protein/carbs/fat (at least one field required; energy field is hidden or optional in Numbers-light). When only P/C/F is entered, energy is derived internally as `4P + 4C + 9F` and stored in the entry snapshot without being displayed. |
+| **Weekly adaptive check-ins** | Paused while Numbers-light is on (coordinator-amended PRD WB-2): the Today check-in card is hidden, and `/check-in` plus `/targets` show: `"Weekly check-ins are paused while Numbers-light is on. Turn it off in Settings to resume."` |
+| **Weigh-in logging** | Still available so users can continue logging quietly if desired, but the confirmation toast never echoes the number (`"Weigh-in saved"`), and weight charts/trend figures remain hidden. |
+| **Onboarding summary** | Shows the protein target and the text `"Energy target set (hidden)"` instead of the kcal figure when Numbers-light was ticked on `/onboarding/focus`. |
+| **Training** | Unchanged except hiding body-weight figures (e.g., bodyweight-exercise load notes showing the user's body weight) and any exercise energy burn estimate. |
+
 ---
 
 ## 4. Error message patterns & sync copy

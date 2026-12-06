@@ -78,7 +78,7 @@ Fast, calm daily food log supporting both **configurable meal sections** and a *
 
 ### Key Sub-surfaces on `/food/$day`
 - **Entry Edit Sheet (NU-2):** Tapping any diary row opens a `Sheet` showing Food name + `ProvenancePill`, editable `Quantity` + `Unit` (`g`, `oz`, `ml`, `fl oz`, food portions — recomputes live offline from entry's `NutritionSnapshot`), `Time`, `Section`, optional `Note`, and `Delete entry` (triggers 5 s `UndoToast`). If `flags.checkLabel` is true, displays `"Check the label"` warning + `"Fix → save as my food"` (FD-4).
-- **Micronutrient Drawer (NU-7):** Collapsible drawer/sheet showing 12 nutrients (`Fiber`, `Sugars`, `Added sugars`, `Sodium`, `Saturated fat`, `Cholesterol`, `Potassium`, `Calcium`, `Iron`, `Vitamin C`, `Vitamin D`) against reference values (`science.md` §5). Any nutrient missing from one or more logged entries displays a subtle badge: `"Data incomplete (2 of 6 entries missing)"`.
+- **Micronutrient Drawer (NU-7):** Collapsible drawer/sheet showing **11 nutrients** (`Fiber`, `Sugars`, `Added sugars`, `Sodium`, `Saturated fat`, `Cholesterol`, `Potassium`, `Calcium`, `Iron`, `Vitamin C`, `Vitamin D`) against reference values (`science.md` §5). Any nutrient missing from one or more logged entries displays a subtle badge: `"Data incomplete (2 of 6 entries missing)"`.
 - **Day Completeness Control (NU-6):** Pill button showing `"Day complete"`, `"Marked incomplete"`, or auto-flagged `"Looks incomplete · Confirm?"` (when intake < 50% of 28-day median). One tap toggles status; tooltip explains `"Used by Adaptive TDEE so partial days don't skew your expenditure estimate."`
 - **Copy Yesterday / Copy To (NU-3):** Overflow `•••` on day header or section header offers `"Copy yesterday's Breakfast"`, `"Copy all of yesterday"`, or `"Copy to another day…"`.
 - **Multi-select Bulk Bar (NU-8):** Tapping `"Select"` enters multi-select mode with checkboxes on each entry and a sticky bottom bar: `"3 selected · [Copy to…] [Move] [Save as meal] [Delete]"`.
@@ -91,6 +91,7 @@ Fast, calm daily food log supporting both **configurable meal sections** and a *
 - **Syncing:** Live-updates silently via `useLiveQuery`.
 - **Read-only (`v > known`):** Affected diary entry displays a lock badge; tapping opens read-only detail with `"Update Castiron to edit this"` banner.
 - **Long content:** Long product names wrap up to 2 lines; large diaries virtualize smoothly above 100 entries.
+- **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):** Omits energy from every diary row, meal-section header total, daily total, and remaining display (no placeholder dashes or blurred text). The `MacroSummary` energy ring is replaced by the **Protein** bar (`--macro-protein`), and section/day totals show macros only (e.g., `"Breakfast · P 26 g · C 37 g · F 3 g"`). Micronutrients and water stay visible.
 
 ### Accessibility
 - Focus order: DateStrip → MacroSummary → View toggle → Sections (`h2`) & rows → Water card.
@@ -137,7 +138,7 @@ Sub-50 ms offline food search (FD-1), time-of-day smart recents (FD-10), serving
 3. **Frequent (`tab=frequent`):** Most logged items over the past 90 days.
 4. **Mine (`tab=mine`):** Filter chips (`All · Custom foods · Recipes · Saved meals`) + `"+ New"` shortcut.
 5. **Quick (`tab=quick`):** Two modes via segmented toggle:
-   - **Quick Add (NU-4):** `Calories` (required, auto-focused `inputMode="decimal"`), optional `Protein (g)`, `Carbs (g)`, `Fat (g)`, `Label` (e.g. `"Cafeteria lunch"`), `Section` → **`Add`** button (2 interactions total!).
+   - **Quick Add (NU-4):** `Calories` (required in standard mode, auto-focused `inputMode="decimal"`), optional `Protein (g)`, `Carbs (g)`, `Fat (g)`, `Label` (e.g. `"Cafeteria lunch"`), `Section` → **`Add`** button (2 interactions total). **Numbers-light mode:** accepts either energy or protein/carbs/fat (at least one required; energy input omitted or optional); when only P/C/F is entered, energy is derived internally as `4P + 4C + 9F` and stored in the snapshot without being displayed.
    - **Multi-Add text (FD-8):** Multi-line input (`"200g chicken breast, 150 g cooked rice, 1 banana"` — works cleanly with iOS keyboard dictation) → deterministic `Parse` produces editable matched rows with swap/quantity controls → **`Add all (3)`**.
 6. **Serving Selector Sheet (FD-2):** Tapping any food row (instead of `+`) opens the Serving panel: `Quantity` `NumberField` + quick fraction chips (`0.5`, `1`, `1.5`, `2`) + `Unit` `Select` (`g`, `oz`, `ml`, `fl oz`, food portions, or `servings`/`grams` for cooked-weight recipes), live Energy + P/C/F + key micros preview, `Section` picker, `"Check the label"` warning + `"Fix → save as my food"` if flagged (FD-4), and primary **`Add to Lunch`** button.
 
@@ -148,6 +149,7 @@ Sub-50 ms offline food search (FD-1), time-of-day smart recents (FD-10), serving
 - **Loading (OFF explicit submit):** Spinner on the OFF button + `"Searching Open Food Facts…"`.
 - **Error (OFF timeout/rate limit):** `"Couldn't reach Open Food Facts. Try again in a moment or create a custom food."`
 - **Read-only / Long content:** Food names wrap cleanly; unit dropdown scrolls smoothly.
+- **Numbers-light mode (WB-2):** Omits energy (`kcal`/`kJ`) from all search/recent/frequent/mine result rows and from the Serving Selector live nutrient preview; Protein, Carbs, Fat, Fiber, and provenance pills remain visible.
 
 ### Accessibility
 - Search results announce count via polite live region (`"12 local foods found"`).
@@ -175,6 +177,7 @@ Free, instant, privacy-respecting barcode scanner (FD-3, FD-4) with 3-tier looku
 5. **Camera denied / unavailable:** Replaces viewfinder with calm explanation (`"Camera access is off. Enable camera access in Safari/browser settings, or enter the barcode below."`) and focuses the manual barcode field.
 6. **Offline:** Tiers 1 and cached Tier 2 shards work offline; uncached shard or OFF shows `"You're offline — couldn't check remote databases. Create a custom food instead?"` with barcode prefilled.
 7. **Lifecycle (ADR-0001):** Camera tracks immediately stop on `visibilitychange → hidden` and unmount; returning shows a `"Resume camera"` tap if stream was released by iOS.
+8. **Numbers-light mode (WB-2):** The Serving Selector Sheet opened after a scan omits energy preview figures while keeping macros, serving size, provenance pill, and `"Check the label"` alerts visible.
 
 ### Accessibility
 - Successful scan plays optional subtle chime/tick, stops decoding loop, moves focus into the Serving sheet heading, and announces `"Found Greek Yogurt, Chobani"`.
@@ -192,7 +195,14 @@ Create and manage custom foods (FD-5) using either a **Nutrition Facts label lay
 
 ### Editor Form & States
 - **Fields:** `Name` (required), `Brand` (optional), `Barcode` (optional, with inline `[Scan]` button), `Entry mode` (`Per serving (label)` | `Per 100 g / ml`), `Serving size` + unit (`g`/`ml`) + `Household label` (e.g. `"1 scoop"`), `Calories` (auto-derived from `4P+4C+9F` if left blank, clearly labelled `"Calculated from macros"`), `Fat`, `Saturated fat`, `Trans fat`, `Cholesterol`, `Sodium`, `Carbs`, `Fiber`, `Sugars`, `Added sugars`, `Protein`, collapsible `Vitamins & Minerals` (`Vitamin D`, `Calcium`, `Iron`, `Potassium`, `Vitamin C`), `Additional portions` (up to 20), `Notes`, `Archive` action.
-- **States:** Empty (`"No custom foods yet. Create one for homemade staples or local brands."`), validation errors inline (`"Enter calories or at least one macro"`), read-only (`"Update Castiron to edit this"`), offline (works 100% offline).
+- **States:**
+  - **Empty:** `"No custom foods yet. Create one for homemade staples or local brands."` + `"+ New custom food"`.
+  - **Loading:** List row skeletons while reading Dexie; form disables Save with inline spinner during write.
+  - **Error:** Inline `FieldError` (`"Enter calories or at least one macro"`) or storage failure toast with `"Try again"`.
+  - **Offline / Syncing:** Works 100% offline; live-updates silently via `useLiveQuery`.
+  - **Read-only (`v > known`):** Renders top `"Update Castiron to edit this"` banner and sets all inputs read-only.
+  - **Long content:** Long names/notes wrap cleanly; portions list scrolls vertically with add/remove controls ≥ 44 px.
+  - **Numbers-light mode (WB-2):** Omits the calculated energy preview; macro inputs and previews remain visible (energy may be left blank and is derived internally as `4P + 4C + 9F`).
 
 ---
 
@@ -204,7 +214,14 @@ Build multi-ingredient recipes with optional **Final cooked weight (g)** (FD-6) 
 ### Layout & Editor
 - **iPhone (`390×844`):** List → full-screen Recipe Editor (`Name`, `Servings`, optional **`Final cooked weight (g)`** with helper `"Weigh the finished dish to log by grams instead of guessing fractions"`, `Ingredients` list with `[+ Add ingredient]` opening inline food search, live per-serving & per-100 g cooked nutrition card, `Notes`, `[Save recipe]` & `[Save & log]`).
 - **Desktop (`1440×900`):** Split pane — left Recipe list (or Recipe Editor); right live Nutrition preview + inline Ingredient search panel.
-- **States:** Empty (`"No recipes yet"`), Record size guard (`MAX_RECORD_BYTES` 40 KB / > 100 ingredients shows `"This recipe is too large; split it into two"` per ARCH §4.1), offline (100% offline), read-only (`v > known`), edit note (`"Editing updates future logs only—past diary entries stay unchanged."`).
+- **States:**
+  - **Empty:** `"No recipes yet. Build a recipe once and log it by servings or cooked grams."` + `"+ New recipe"`.
+  - **Loading:** Skeleton rows in list; live totals recalculate synchronously without flicker.
+  - **Error:** Record size guard (`MAX_RECORD_BYTES` 40 KB / > 100 ingredients shows `"This recipe is too large; split it into two"` per ARCH §4.1); invalid servings/weight shows inline `FieldError`.
+  - **Offline / Syncing:** 100% offline; edit banner reminds `"Editing updates future logs only—past diary entries stay unchanged."`
+  - **Read-only (`v > known`):** Top `"Update Castiron to edit this"` banner disables edits.
+  - **Long content:** Recipes with 30–100 ingredients scroll smoothly with sticky header and totals footer.
+  - **Numbers-light mode (WB-2):** Per-serving and per-100 g cooked previews omit energy figures and display Protein, Carbs, Fat, and Fiber only.
 
 ---
 
@@ -217,4 +234,11 @@ Group recurring food combinations (e.g., `"Post-workout shake"`) for 1-tap loggi
 - **iPhone & Desktop:** Follows the exact same Library list + split-pane editor pattern as Recipes.
 - **Fields:** `Meal name`, `Default section hint` (optional), `Items` list (up to 50 items, `[+ Add food]`), live total nutrition preview, **`[Log meal now]`** (1-tap logs all items into today's diary with group link & Undo toast) and `[Save]`.
 - **Also reachable from:** Food Diary multi-select bar → `"Save as meal"`.
-- **States:** Empty (`"Save a group of foods you often eat together for 1-tap logging."`), offline, read-only (`v > known`), long list (scrollable).
+- **States:**
+  - **Empty:** `"Save a group of foods you often eat together for 1-tap logging."` + `"+ New saved meal"`.
+  - **Loading:** List row skeletons while reading Dexie; logging button shows pending state if needed.
+  - **Error:** Rejects > 50 items or > 40 KB with inline banner (`"Saved meals hold up to 50 items"`).
+  - **Offline / Syncing:** 100% offline.
+  - **Read-only (`v > known`):** `"Update Castiron to edit this"` banner disables edits while preserving `[Log meal now]` if readable.
+  - **Long content:** Long item lists scroll smoothly with sticky `[Save]` and `[Log meal now]` footer.
+  - **Numbers-light mode (WB-2):** Meal list rows and editor preview omit energy totals and show item count + macros only.

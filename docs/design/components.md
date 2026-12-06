@@ -4,9 +4,9 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 
 ### Universal rules across all components
 - **Touch targets:** Every interactive control has a minimum hit area of `44×44 px` (`--target-min`). Compact visual pills expand hit space with invisible padding or `::after` hit slop.
-- **Focus visibility:** Never remove `:focus-visible`. Use `outline: 3px solid var(--focus-ring); outline-offset: 2px;` (uses React Aria `data-focus-visible`).
+- **Focus visibility:** One consistent focus style everywhere — `outline: 3px solid var(--focus-ring); outline-offset: 2px;` (uses React Aria `data-focus-visible`), including `TextField`, `NumberField`, `Select`, and `SetCompleteSwitch`. Never suppress `outline` or drop to a thinner `2px` border-only focus indicator.
 - **Reduced motion:** All transitions use `--duration-*` tokens that collapse to `0.01ms` under `prefers-reduced-motion: reduce`.
-- **Disabled state:** Use React Aria `isDisabled` (`data-disabled`), opacity `0.55`, `cursor: not-allowed`, never dropping text contrast below legibility when still readable or clearly marked `aria-disabled`.
+- **Disabled state:** Use React Aria `isDisabled` (`data-disabled`) styled consistently with semantic tokens (`color: var(--text-disabled); background-color: var(--surface-sunken); border-color: var(--border-subtle); cursor: not-allowed;`) rather than dimming whole components with `opacity`. Opacity reduction (`0.6`) is reserved strictly for decorative icons inside disabled buttons. Per WCAG 2.2 SC 1.4.3, disabled controls are exempt from minimum contrast requirements.
 - **Loading state:** Inline 16 px CSS spinner (static icon under reduced motion) + `aria-busy="true"`; button retains its width to prevent layout shift.
 
 ---
@@ -42,7 +42,7 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 ### 2.1 `TextField` & `TextArea`
 - **Anatomy:** Visible `<Label>` (always above input, never placeholder-only) + optional description + input container (optional leading icon, `<Input>`/`<TextArea>`, optional clear `IconButton` or trailing suffix) + inline `<FieldError>`.
 - **Variants:** `default`, `search` (rounded `--radius-full` or `--radius-md` with leading `Search` icon + trailing clear button), `password` (with show/hide `ToggleButton`, `aria-label="Show passphrase"`), `multiline` (`TextArea`, auto-grow up to 6 rows).
-- **States:** `default` (`--surface-raised`, `1px solid var(--border-control)`), `hover` (`--border-strong`), `pressed` (n/a), `focus` (`2px solid var(--focus-ring)`), `disabled` (`--surface-sunken`, `--text-disabled`), `loading` (trailing spinner for search/prelogin), `error` (`2px solid var(--status-danger)`, error icon + red `--status-danger-text` message below).
+- **States:** `default` (`--surface-raised`, `1px solid var(--border-control)`), `hover` (`--border-strong`), `pressed` (n/a), `focus` (unified `outline: 3px solid var(--focus-ring); outline-offset: 2px;`), `disabled` (`--surface-sunken`, `--text-disabled`, `--border-subtle`), `loading` (trailing spinner for search/prelogin), `error` (`2px solid var(--status-danger)`, error icon + `--status-danger-text` message below).
 - **React Aria primitive:** `TextField`, `Label`, `Input` / `TextArea`, `Text slot="description"`, `FieldError` (or `SearchField` for search bars).
 - **Keyboard & SR:** `FieldError` automatically wired via `aria-describedby` and `aria-invalid="true"`; `SearchField` clears on `Escape`. Font size is always `≥ 1rem` (16 px) to prevent iOS Safari zoom.
 - **Touch target:** Input height `44–48 px`; clear/toggle buttons inside are `44×44 px`.
@@ -65,7 +65,7 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
     - RIR/RPE: direct chips `0`, `1`, `2`, `3`, `4+` (or `6`–`10` in 0.5 steps for RPE)
   - 3×4 large keypad grid: `1–9`, `.` (weight only) / `±` (bodyweight assistance), `0`, `⌫`, plus right-column primary actions `Next field` (Weight → Reps → RIR) and `Done & ✓` (saves and completes the set in one tap!).
 - **States:** `default`, `hover`, `pressed` (instant 75 ms surface darken), `focus`, `disabled` (e.g. `.` disabled for integer reps), `loading` (n/a), `error` (inline shake-free notice if negative on non-bodyweight lift).
-- **React Aria primitive:** `Dialog` inside non-modal bottom `Popover`/docked tray (keeps set row visible above it!) with `Button` keys; on desktop `≥ 1024 px`, direct keyboard typing in set cells is default and this pad is optional.
+- **Primitive & focus management:** **Hand-rolled bottom-docked tray with `role="group"`** (`aria-label="Set value keypad"`), **not** a React Aria `Popover` (RAC `Popover` anchors beside a trigger rather than docking to the viewport edge). On open, focus moves into the tray (first logical control / close); `Tab` order stays scoped within the active set row and tray; `Escape` or `Done` closes the tray and returns focus to the originating weight/reps cell. The logger container adds dynamic bottom padding equal to the tray height and scrolls the active set row into view so it always stays visible above the tray. On desktop `≥ 1024 px`, direct keyboard typing in set cells is default and this tray is optional.
 - **Keyboard & SR:** Full physical keyboard support (digits, Backspace, Tab, Enter); each key has explicit label (`aria-label="Add 2.5 kg"`, `"Backspace"`).
 - **Touch target:** Keypad buttons `≥ 52 px` tall, full column width; nudge chips `≥ 44 px` tall.
 
@@ -81,7 +81,13 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **Anatomy:**
   - Standard `Switch`: 48×28 px pill track + 22 px thumb inside a 44 px tall label row.
   - Standard `Checkbox`: 22×22 px rounded box (`--radius-xs`) inside a 44×44 px hit area + label.
-  - **iOS Taptic Set-Complete Switch (`SetCompleteSwitch`):** Per ADR-0001 §4 and ARCH §3.6, uses native `<input type="checkbox" switch>` wrapped in a `44×44 px` `<label>` visually styled as the crisp `✓` completion button (`appearance: none` breaks iOS Taptic in some builds, so style via visually-hidden / opacity-0 overlaid `<input type="checkbox" switch>` linked by `htmlFor` to the styled `44×44 px` `<label>` — verify in B6 real-device test §19 #10!).
+  - **iOS Taptic Set-Complete Switch (`SetCompleteSwitch`):** Per ADR-0001 §4 and ARCH §3.6, uses **one unambiguous structure**:
+    - A `<label class="relative inline-flex h-[44px] w-[44px] items-center justify-center ...">` styled as the `✓` box (with the visual check glyph marked `<span aria-hidden="true">✓</span>` so screen readers never read `"check mark"`).
+    - Inside it, a native `<input type="checkbox" switch>` **absolutely positioned** over the full `44×44 px` hit area (`position: absolute; inset: 0; width: 44px; height: 44px; opacity: 0; margin: 0; cursor: pointer;`).
+    - Focus ring is drawn on the `<label>` via `label:has(input:focus-visible)` using the unified `outline: 3px solid var(--focus-ring); outline-offset: 2px;`.
+    - Accessible name comes solely from `aria-label` on the `<input>` (e.g., `aria-label="Complete set 2, 80 kg by 8 reps"`).
+    - Announces as `"switch"` where the HTML `switch` attribute is supported (iOS/Safari 18+) and as `"checkbox"` elsewhere — both are acceptable.
+    - **Unverified:** whether tapping the overlaid `<input type="checkbox" switch>` / `<label>` fires iOS Taptic feedback reliably in standalone mode remains **unverified** (ARCH §19 #10; B6 verifies on a real iPhone).
 - **States:** `default`, `hover`, `pressed`, `selected` (`--status-success` for set complete, `--accent` for settings switches), `focus`, `disabled`, `loading` (n/a), `error` (red border + `FieldError` for required acknowledgements like below-floor consent).
 - **React Aria primitive:** `Switch` and `Checkbox` for all standard forms; native `<input type="checkbox" switch>` + `<label>` specifically for `SetCompleteSwitch` (with `aria-label="Complete set 2, 80 kg by 8 reps"`).
 - **Keyboard & SR:** `Space` toggles; announces checked/unchecked state clearly.
@@ -120,10 +126,10 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 
 ### 3.4 `Toast` & `UndoToast`
 - **Anatomy:** High-contrast floating pill/card (`--surface-overlay`, `1px solid var(--border-strong)`, `--shadow-md`, `z-index: var(--z-toast)`) with status icon, concise 1-line message (`"Entry deleted"`), optional action button (`Undo`, `Restart`), and dismiss `×` button.
-- **Variants:** `neutral`, `success`, `undo` (visible **≥ 5 seconds**, pauses countdown on hover/focus, PRD NU-2 & TR-3), `update` (`"Update ready"` + `Restart`, persistent until acted on or dismissed, suppressed during active workout).
-- **States:** `default`, `hover` (pauses auto-dismiss), `focus` (pauses auto-dismiss), `pressed`, `loading` (n/a), `error` (assertive toast for failed write).
+- **Variants:** `neutral`, `success`, `undo` (default auto-dismiss **≥ 8 seconds** with a hard floor of **5 seconds** per PRD NU-2; timer pauses on pointer hover AND while focus is inside the toast; a device-local setting **"Keep undo messages until I dismiss them"** stored in `localStorage['castiron.toast.persist']` via `apps/web/src/lib/storage.ts` — hook in U1, toggle rendered in Settings → General by B8 — disables auto-dismiss entirely for touch and screen-reader users per WCAG 2.2.1), `update` (`"Update ready"` + `Restart`, persistent until acted on or dismissed, suppressed during active workout).
+- **States:** `default`, `hover` (pauses auto-dismiss), `focus` (pauses auto-dismiss while focus is inside the toast), `pressed`, `loading` (n/a), `error` (assertive toast for failed write).
 - **React Aria primitive:** Custom lightweight queue backed by `aria-live="polite"` (or `assertive` for errors) + React Aria `Button` for Undo/Close (avoids extra bundle weight; keeps initial JS ≤ 200 KB).
-- **Keyboard & SR:** Never steals focus on appear; desktop `⌘/Ctrl + Z` invokes active Undo action; `Escape` dismisses.
+- **Keyboard & SR:** Never steals focus on appear; desktop `Cmd/Ctrl + Z` invokes the visible Undo toast action when not editing text; `Escape` dismisses.
 - **Touch target:** Action and dismiss buttons `44×44 px`.
 
 ### 3.5 `Banner`
@@ -138,16 +144,16 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 ## 4. Domain Components (Castiron-Specific)
 
 ### 4.1 `SyncBadge` (TD-3, ARCH §7.6)
-- **Anatomy:** Compact clickable pill showing state icon (16 px) + short label (hidden to icon+sr-only only below 360 px if crowded; always text+icon at ≥ 390 px).
-- **Variants / All 8 states from `useSyncStatus()`:**
-  - `localOnly`: `HardDrive` icon, `--text-secondary`, `"Local only"`
-  - `upToDate`: `CloudCheck` icon, `--status-success-text`, `"Synced"`
-  - `syncing`: `RefreshCw` icon (rotates unless reduced motion), `--status-info-text`, `"Syncing…"`
-  - `offline`: `CloudOff` icon, `--text-secondary`, `"Offline"` (with pending badge if > 0)
-  - `retrying`: `RefreshCw` icon, `--status-warning-text`, `"Retrying"`
-  - `signedOut`: `LogIn` icon, `--status-warning-text`, `"Sign in"`
-  - `needsAttention`: `AlertTriangle` icon, `--status-danger-text`, `"Sync issue"`
-  - `updateRequired`: `ArrowUpCircle` icon, `--status-warning-text`, `"Update app"`
+- **Anatomy:** Compact clickable pill showing state icon (16 px) + short label. **[`content.md`](./content.md) §4.1 is the single source of truth for all 8 state labels and expanded copy** — never duplicate or diverge from those strings here.
+- **Visual mapping (`useSyncStatus().state`):**
+  - `localOnly`: `HardDrive` icon, `--text-secondary`
+  - `upToDate`: `CloudCheck` icon, `--status-success-text`
+  - `syncing`: `RefreshCw` icon (rotates unless reduced motion), `--status-info-text`
+  - `offline`: `CloudOff` icon, `--text-secondary`
+  - `retrying`: `RefreshCw` icon, `--status-warning-text`
+  - `signedOut`: `LogIn` icon, `--status-warning-text`
+  - `needsAttention`: `AlertTriangle` icon, `--status-danger-text`
+  - `updateRequired`: `ArrowUpCircle` icon, `--status-warning-text`
 - **States:** `default`, `hover`, `pressed`, `focus`, `disabled` (n/a), `loading` (`syncing`), `error` (`needsAttention`).
 - **React Aria primitive:** `Button` + `Popover` (shows last sync time, pending outbox count, `"Sync now"` button, and link to `/account` or `/diagnostics`).
 - **Keyboard & SR:** `aria-live="polite"` region announces transitions (`"Sync up to date"`, `"Offline, 2 changes saved locally"`); errors announce politely unless user-triggered.
@@ -165,11 +171,11 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
   - **Standard mode:**
     - Left/Top: **Energy ring** (hand-rolled SVG, `88px` diameter, `8px` stroke, `--macro-energy` fill, switching to `--nutrition-over` neutral slate when intake > target) with center tabular figure (`640` + `"kcal left"` or `"1,560 / 2,200 kcal"` — tapping toggles Remaining ↔ Consumed per TD-1).
     - Right/Below: 3 horizontal progress bars for **Protein** (`--macro-protein`), **Carbs** (`--macro-carbs`), and **Fat** (`--macro-fat`), each showing label + `142 / 165 g` + `23 g left` (or `+12 g above` in `--nutrition-over-text`).
-  - **Numbers-light mode (WB-2):** Hides the Energy ring and calorie numbers completely; shows only Protein progress (or qualitative `"Protein logged today"`), Water progress, and meal count.
-  - **Targets Off mode (TG-4):** Shows consumed totals cleanly with no target bars or remaining subtractions (`"1,840 kcal · 148 g P · 190 g C · 56 g F"`).
+  - **Numbers-light mode (WB-2):** Follows [`content.md`](./content.md) §3.3 — omits the Energy ring and all energy figures; replaces the energy hero with the **Protein** bar (`--macro-protein`), alongside Carbs/Fat/Water bars and meal count.
+  - **Targets Off mode (TG-4):** Shows consumed totals cleanly with no target bars or remaining subtractions (`"1,840 kcal · 148 g P · 190 g C · 56 g F"`, or macros-only in Numbers-light).
 - **States:** `default`, `hover` (on Remaining/Consumed toggle), `pressed`, `focus`, `disabled`, `loading` (skeleton bar), `error` (n/a).
-- **React Aria primitive:** `ToggleButton` for Remaining/Consumed switch; native `<div role="progressbar" aria-valuenow aria-valuemax aria-label>` for each bar.
-- **Keyboard & SR:** Single summary `aria-label` on the energy ring (`"Calories: 1,560 of 2,200 kilocalories consumed, 640 remaining"`).
+- **React Aria primitive:** `ToggleButton` for Remaining/Consumed switch; **React Aria `Meter` (or `ProgressBar`)** for each macro/energy bar with `value={Math.min(consumed, target)}` and `maxValue={target}` so `aria-valuenow` **never exceeds `aria-valuemax`**. When over target, the bar renders full in calm `--nutrition-over` slate while visible text states the real totals (`"2,300 / 2,100 kcal · Over by 200 kcal"`, hidden in Numbers-light).
+- **Keyboard & SR:** Single summary `aria-label` on the energy ring (`"Calories: 1,560 of 2,200 kilocalories consumed, 640 remaining"`, or `"2,300 of 2,100 kilocalories consumed, over by 200 kilocalories"`).
 - **Touch target:** Toggle button `min-h-[44px]`.
 
 ### 4.4 `FoodRow` & `ProvenancePill` (FD-1, FD-4, NU-1, NU-8)
@@ -183,16 +189,20 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **Touch target:** Row `min-h-[56px]`; quick-log `+` button `44×44 px`.
 
 ### 4.5 `SetRow` (TR-3, TR-5, TR-6, TR-7, PG-6)
-- **Anatomy:** Horizontal grid row inside an exercise card in `/train/workout/$id`:
-  - **Col 1 (44 px):** Set badge button (`W` warm-up, `1..N` working, `D` drop, `F` failure; plus small pain dot if `pain: true`) — tap opens set-type & pain popover (PG-6).
-  - **Col 2 (flexible):** `Previous` (`"80 × 8"` or `"—"` in `--text-tertiary`, `--text-sm`). Tap copies Previous into this row if empty.
-  - **Col 3 (76–88 px):** Weight cell button (or inline input on desktop) showing prefilled load (`"82.5"` ghosted at 65% opacity if unedited suggestion, solid `--text-primary` once edited/completed). Tap opens `WorkoutNumberPad` on mobile.
-  - **Col 4 (64–72 px):** Reps (or Time/Distance per `TrackingMode`, TR-7) cell.
-  - **Col 5 (optional, 56 px):** RIR or RPE cell (shown only when `settings.training.effort !== 'off'`).
-  - **Col 6 (44 px):** `SetCompleteSwitch` (`<input type="checkbox" switch>` styled as `✓`).
-- **States:** `default` (planned/prefilled), `completed` (`--status-success-soft` row tint, solid `--status-success` ✓), `active-editing` (`2px solid var(--focus-ring)` on active cell), `hover`, `pressed`, `focus`, `disabled` (read-only newer schema `v`), `loading` (n/a — optimistic local write < 100 ms), `error` (inline validation tint on invalid negative/NaN).
-- **React Aria primitive:** Set badge uses `MenuTrigger` + `Menu`; Weight/Reps/RIR cells use `Button` (mobile pad trigger) or `Input` (desktop); completion uses native `<input type="checkbox" switch>` + `<label>`. Swipe-left (mobile) or row menu deletes set with 5 s UndoToast.
-- **Keyboard & SR:** Logical tab order: Set Type → Weight → Reps → [RIR/RPE] → Complete Set. Each cell announces context (`"Set 2 weight in kilograms, suggested 82.5"`).
+- **Anatomy:** Horizontal grid row inside an exercise card in `/train/workout/$id` (`data-ui="set-row"`, `data-completed="true|false"` for forced-colors support):
+  - **Col 1 (`44px`):** Set badge button (`W` warm-up, `1..N` working, `D` drop, `F` failure; plus small pain dot if `pain: true`) — tap opens set-type & pain popover (PG-6).
+  - **Col 2 (flexible at `≥ 360px`):** `Previous` (`"80×8"` or `"—"` in `--text-tertiary`, `--text-sm`). Tap copies Previous into this row if empty.
+  - **Col 3 (`min-w-[4.5ch]` / `minmax(3.625rem, 1fr)`):** Weight cell button (or inline input on desktop) showing prefilled load (`"82.5"` in `--text-secondary` when unedited suggestion, `--text-primary` once edited/completed). Tap opens `WorkoutNumberPad` on mobile.
+  - **Col 4 (`min-w-[3.5ch]` / `minmax(3rem, 1fr)`):** Reps (or Time/Distance per `TrackingMode`, TR-7) cell.
+  - **Col 5 (optional, `min-w-[2.75rem]`):** RIR or RPE cell (shown only when `settings.training.effort !== 'off'`).
+  - **Col 6 (`44px`):** `SetCompleteSwitch` (native `<input type="checkbox" switch>` overlaid at `44×44 px` per §2.5).
+- **Narrow viewport & Dynamic Type reflow rule (WCAG 1.4.10):**
+  - **Below `360 px` viewport width, or when text scale exceeds `1.3` (Dynamic Type / browser zoom):** `Previous` moves onto a compact sub-line directly beneath the set number (`"Prev 80×8"`), and Weight/Reps cells size using `ch`/`rem` minimums (`min-w-[4.5ch]` / `min-w-[3.5ch]`) instead of fixed pixel widths so values never clip.
+  - **320 px arithmetic check (with RIR enabled):** `320 px` viewport − `24 px` outer padding (`12 px × 2` on `< 360 px`) − `16 px` card padding (`8 px × 2`) = **`280 px`** available row width. Primary line columns: Set badge (`44 px`) + Weight (`58 px`, `4.5ch` + padding) + Reps (`48 px`, `3.5ch` + padding) + RIR (`44 px`) + Complete switch (`44 px`) + four `4 px` gaps (`16 px`) = **`254 px` ≤ `280 px`** (26 px margin, zero horizontal scroll).
+  - **Overflow fallback (extreme Dynamic Type / 200% zoom):** If expanded `rem`/`ch` cells still exceed available row width, **RIR moves onto the sub-line next** (beside `Previous`), leaving only Set badge + Weight + Reps + `✓` on the primary line.
+- **States:** `default` (planned/prefilled), `completed` (`--status-success-soft` row tint, solid `--status-success` ✓, forced-colors `Highlight`), `active-editing` (unified `3px` `--focus-ring` with `2px` offset on active cell), `hover`, `pressed`, `focus`, `disabled` (read-only newer schema `v`), `loading` (n/a — optimistic local write < 100 ms), `error` (inline validation tint on invalid negative/NaN).
+- **React Aria primitive:** Set badge uses `MenuTrigger` + `Menu`; Weight/Reps/RIR cells use `Button` (mobile tray trigger) or `Input` (desktop); completion uses `SetCompleteSwitch` (§2.5). Swipe-left (mobile) or row menu deletes set with UndoToast.
+- **Keyboard & SR:** Logical tab order: Set Type → Weight → Reps → [RIR/RPE] → Complete Set. `Cmd/Ctrl + Enter` inside Weight/Reps/RIR completes the focused set directly. Each cell announces context (`"Set 2 weight in kilograms, suggested 82.5"`).
 - **Touch target:** Row height `min-h-[48px]`; every interactive column `≥ 44 px` tall and wide.
 
 ### 4.6 `ActiveWorkoutBar` & `RestTimerBar` (TR-4, ARCH §3.4 & §3.6)
@@ -209,8 +219,9 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **Anatomy:**
   - Header: Chart title + optional `"Estimate"` badge + time-range `SegmentedControl` (`7D | 30D | 90D | 1Y | All`).
   - Plain-English **Text Summary** directly above or below the plot (e.g., `"30-day average: 2,185 kcal/day (target 2,200 kcal). 26 of 30 days logged."`).
-  - Plot canvas (`uPlot` 1.6 for dense time-series ≥ 14 points; lightweight hand-rolled SVG for 7-day bars, rings, and sparklines) with interactive hover/touch crosshair readout bar (never floating tooltips that obscure fingers on mobile).
-  - Legend with distinct line style + marker + colour swatch.
+  - Plot canvas (`uPlot` 1.6 for dense time-series ≥ 14 points; lightweight hand-rolled SVG for 7-day bars, rings, and sparklines; marked `data-ui="chart-canvas"`) with interactive hover/touch crosshair readout bar (never floating tooltips that obscure fingers on mobile).
+  - **Hard non-colour rule:** No series may ever rely on colour alone. Every plotted series must pair its token colour with a distinct stroke dash pattern or point marker shape (per [`tokens.md`](./tokens.md) §2), plus the plain-English text summary and data-table view.
+  - Legend showing matching line dash pattern + marker shape + colour swatch.
   - Footer control: **`Show data table`** `ToggleButton` (`Table` icon) that swaps or expands an accessible React Aria `Table` of exact date/value rows.
 - **States:** `default`, `empty` (calm illustration-free message explaining what data unlocks the chart, e.g., `"Log 2 weigh-ins to see your weight trend"`), `loading` (fixed-height skeleton to avoid CLS), `error` (fallback to data table), `focus` (keyboard-accessible table toggle & range selector).
 - **React Aria primitive:** `ToggleButtonGroup` (range), `ToggleButton` (table toggle), `Table` / `TableHeader` / `Column` / `TableBody` / `Row` / `Cell` for the data table.
@@ -232,7 +243,9 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **ErrorState:** Clear plain-language cause + `"Try again"` button + subtle `"Open diagnostics"` link for unexpected storage/worker errors.
 - **ReadOnlyGuard (ARCH §4.7):** Wraps any synced record whose schema version `v` exceeds this client's known version. Renders a top `Banner` (`variant="readonly"`): `"Update Castiron to edit this — this item was saved by a newer version of Castiron."` with a `"Check for update"` button, and sets all edit inputs to `isReadOnly` / `isDisabled`.
 
-### 4.10 `KeyboardShortcutsDialog` (PL-7)
-- **Anatomy:** Centered `ModalDialog` opened by `?` or sidebar footer button. Two-column grouped table of shortcuts (`Global`, `Navigation`, `Food Diary`, `Workout Logger`) rendered with styled `<kbd>` badges (`--surface-sunken`, `1px solid var(--border-control)`, `--font-mono`).
-- **React Aria primitive:** `ModalOverlay`, `Modal`, `Dialog`.
-- **Keyboard & SR:** Opens on `?` (outside inputs), closes on `Escape` or `?` again; focus trapped inside dialog.
+### 4.10 `KeyboardShortcutsDialog` (PL-7, WCAG 2.1.4)
+- **Anatomy:** Centered `ModalDialog` opened by `?` or sidebar footer button.
+  - **Top control (WCAG 2.1.4):** A React Aria `Switch` labelled **"Keyboard shortcuts"** (default on, stored device-locally in `localStorage['castiron.shortcuts.enabled']` via `apps/web/src/lib/storage.ts`, synchronized with Settings → General) with helper text: `"Turn off single-key and g-chord shortcuts. Modifier shortcuts (Cmd/Ctrl+K, Cmd/Ctrl+Enter, Cmd/Ctrl+Z) and Escape stay active."`
+  - **Shortcut list:** Grouped table showing **Global** commands plus the **current route scope** (`/food` or `/train`) rendered with styled `<kbd>` badges (`--surface-sunken`, `1px solid var(--border-control)`, `--font-mono`), showing `⌘` on macOS and `Ctrl` on Windows.
+- **React Aria primitive:** `ModalOverlay`, `Modal`, `Dialog`, `Switch`.
+- **Keyboard & SR:** Opens on `?` (when single-key shortcuts are enabled and focus is outside an input), closes on `Escape` or `?` again; focus trapped inside dialog.

@@ -89,7 +89,7 @@ Every route from `docs/ARCHITECTURE.md` §3.3 maps to its shell region, lazy fea
 | `/check-in` | Today card / More | Today card / Targets | Weekly check-in review (Accept / Keep current) | [`screens/body.md`](./screens/body.md) |
 | `/body` | More → Body | Sidebar → Body | Weigh-ins, EWMA trend chart, measurements | [`screens/body.md`](./screens/body.md) |
 | `/body/photos` | More → Body → Photos | Body sub-nav | Device-only photos grid + side-by-side compare | [`screens/body.md`](./screens/body.md) |
-| `/more` | Tab 5 (More) | Redirects or renders hub | iPhone hub (desktop uses sidebar directly) | [`screens/today.md`](./screens/today.md) |
+| `/more` | Tab 5 (More) | Sidebar / direct link | Always renders the More hub (never redirects; 2-col cards on desktop) | [`screens/today.md`](./screens/today.md) |
 | `/settings[/$section]` | More → Settings | Sidebar → Settings | Master-detail settings registry | [`screens/account-settings-data.md`](./screens/account-settings-data.md) |
 | `/account` | More → Account | Sidebar → Account | Status, privacy copy, manage links | [`screens/account-settings-data.md`](./screens/account-settings-data.md) |
 | `/account/$flow` | Sub-route of Account | Focused card in main | `signup`, `signin`, `recover`, `passphrase`, `kit`, `sessions`, `reset`, `delete`, `signout` | [`screens/account-settings-data.md`](./screens/account-settings-data.md) |
@@ -109,10 +109,10 @@ Users must reach every logging action with minimal friction from anywhere:
    - **Scan barcode** → `/food/<today>/scan`
    - **Quick add** → opens Quick Add sheet (kcal + optional P/C/F + label)
    - **+ Water** → adds default preset (`+250 ml` or `+8 fl oz`) in **1 tap** with Undo toast; long-press / overflow opens custom amount
-   - **Start workout** → starts today's planned workout (or opens `/train` picker if none scheduled)
-   - **Log weight** → opens Weigh-in sheet (hidden in Numbers-light mode)
-2. **Global `+` Add trigger:**
-   - **Desktop sidebar:** `+ Add` button at top of sidebar (also `⌘K` / `Ctrl+K` command/add palette) lists all 6 actions with their single-key shortcuts.
+   - **Start workout** (switches to **Resume workout** whenever a workout is already active — never offers a second start) → starts today's planned workout (or opens `/train` picker if none scheduled; opens active `/train/workout/$id` when resuming)
+   - **Log weight** → opens Weigh-in sheet (still reachable in Numbers-light mode; confirmation omits value per [`content.md`](./content.md) §3.3)
+2. **Global `+` Add & Command Palette trigger:**
+   - **Desktop sidebar:** `+ Add` button at top of sidebar (also `⌘K` / `Ctrl+K` **Command Palette**) lists every quick and global action (Log food, Scan barcode, Quick add, + Water, Start/Resume workout, Finish workout when active, Log weight) with single-key shortcut hints.
    - **Mobile Food Diary (`/food/$day`):** Sticky section `+ Add` buttons plus header Scan and Quick Add buttons keep logging 1 tap away without covering list rows with a floating FAB that blocks the last food row.
 3. **Contributions registry (`ARCH §3.4`):** U1 renders quick actions from `contributions.quickActions` (`{id, label, icon, to | run, shortcut}`) so B5, B6, and B7 register their own actions cleanly.
 
@@ -166,32 +166,40 @@ On a 390×844 iPhone screen, vertical space is precious. Never stack 3–4 indep
 
 ---
 
-## 5. Desktop keyboard shortcuts (PRD PL-7)
+## 5. Keyboard shortcuts (PRD PL-7, WCAG 2.1.4)
 
-Shortcuts are active on viewports `≥ 1024 px` **only when focus is NOT inside an `<input>`, `<textarea>`, `<select>`, or `[contenteditable]` element** (except `Escape` and `⌘/Ctrl+K`, which work globally). Pressing `?` opens the **KeyboardShortcutsDialog**.
+### Accessibility & scope rules
+- **WCAG 2.1.4 Character Key Shortcuts (Level A):** A device-local **Keyboard shortcuts** switch (`localStorage['castiron.shortcuts.enabled']` via `apps/web/src/lib/storage.ts`, default **on**) disables every single-character shortcut and `g`-chord so speech-input and voice-dictation users never trigger actions accidentally. Modifier shortcuts (`Cmd/Ctrl+K`, `Cmd/Ctrl+Enter`, `Cmd/Ctrl+Z`) and `Escape` keep working when the switch is off. The switch is exposed in two places:
+  1. At the top of `KeyboardShortcutsDialog` opened with `?` (`components.md`, owned by U1).
+  2. In **Settings → General** (`screens/account-settings-data.md`, rendered by B8).
+- **Viewport & hint visibility:** Keyboard commands are active at **any viewport width** (U1 does not gate execution by width — hardware keyboards on iPad/iPhone work too). Inline `<kbd>` shortcut hints may be shown only at `≥ 1024 px` to keep mobile layouts calm.
+- **Scoped commands (U1 registry):** Each command registers a `scope` (`'global'`, `'/food'`, or `'/train'`). A scoped command fires only while the current route path starts with its scope. There is **no `/` (slash) shortcut** and **no `n` shortcut outside `/food`** in v1.
+- **Input exemption rule:** Single-character shortcuts and `g`-chords do not fire while focus is inside an `<input>`, `<textarea>`, `<select>`, or `[contenteditable]` element. **`Escape`, `Cmd/Ctrl+K`, `Cmd/Ctrl+Enter`, and `Cmd/Ctrl+Z` (when not actively editing text inside an input) are exempt** — in particular, `Cmd/Ctrl+Enter` must work directly from a weight or reps field to complete the focused set.
 
-| Scope | Shortcut | Action |
-|---|---|---|
-| **Global** | `?` | Open Keyboard Shortcuts help overlay |
-| **Global** | `Cmd/Ctrl + K` or `/` | Focus Food / Exercise search (context-aware; on Today opens Quick Add / Search palette) |
-| **Global** | `n` | New entry for current screen (Food: focus Add Food search; Train: start workout; Body: log weigh-in) |
-| **Global** | `q` | Open Quick Add calories/macros sheet |
-| **Global** | `w` | Add default water preset (`+250 ml` / `+8 fl oz`) with Undo toast |
-| **Global** | `Escape` | Close open sheet, dialog, popover, or clear search |
-| **Navigation (chord)** | `g` then `t` | Go to **Today** (`/today`) |
-| **Navigation (chord)** | `g` then `f` | Go to **Food** (`/food`) |
-| **Navigation (chord)** | `g` then `w` | Go to **Train** (`/train`) |
-| **Navigation (chord)** | `g` then `p` | Go to **Progress** (`/progress`) |
-| **Navigation (chord)** | `g` then `b` | Go to **Body** (`/body`) |
-| **Navigation (chord)** | `g` then `s` | Go to **Settings** (`/settings`) |
-| **Date screens** | `[` or `ArrowLeft` (on date strip) | Previous day |
-| **Date screens** | `]` or `ArrowRight` (on date strip) | Next day |
-| **Date screens** | `t` | Jump to Today |
-| **Food diary** | `m` | Toggle Sections / Timeline view |
-| **Food diary** | `c` | Copy Yesterday dialog |
-| **Food diary** | `u` | Open Micronutrient drawer |
-| **Active logger** | `a` | Add exercise to workout |
-| **Active logger** | `r` | Skip or restart active rest timer |
-| **Active logger** | `p` | Open Plate Calculator for focused exercise |
-| **Active logger** | `⌘/Ctrl + Enter` | Finish workout (opens confirmation summary) |
-| **Undo** | `⌘/Ctrl + Z` | Trigger active Undo toast action (when not editing text) |
+### Command map (canonical for U1, B5a, B6a)
+
+| Scope | Shortcut | Action | Disabled by 2.1.4 switch? |
+|---|---|---|---|
+| **Global** | `?` | Open Keyboard Shortcuts dialog (shows global + current scope commands and the 2.1.4 switch) | Yes |
+| **Global** | `Cmd/Ctrl + K` | Open Command Palette (lists every action including Start/Resume workout, Log weight, and Finish workout; never just focuses a page search) | No (modifier) |
+| **Global** | `g` then `t` | Go to **Today** (`/today`) | Yes |
+| **Global** | `g` then `f` | Go to **Food** (`/food`) | Yes |
+| **Global** | `g` then `w` | Go to **Train** (`/train`) | Yes |
+| **Global** | `g` then `p` | Go to **Progress** (`/progress`) | Yes |
+| **Global** | `g` then `b` | Go to **Body** (`/body`) | Yes |
+| **Global** | `g` then `s` | Go to **Settings** (`/settings`) | Yes |
+| **Global** | `q` | Open Quick Add calories/macros sheet | Yes |
+| **Global** | `w` | Add default water preset (`+250 ml` / `+8 fl oz`) with Undo toast | Yes |
+| **Global** | `Escape` | Close open sheet, dialog, popover, or command palette | No |
+| **Global** | `Cmd/Ctrl + Z` | Trigger visible Undo toast action (when not editing text) | No (modifier) |
+| **`/food`** | `[` | Previous day | Yes |
+| **`/food`** | `]` | Next day | Yes |
+| **`/food`** | `t` | Jump to Today | Yes |
+| **`/food`** | `m` | Toggle Sections / Timeline view | Yes |
+| **`/food`** | `c` | Open Copy Yesterday dialog | Yes |
+| **`/food`** | `u` | Open Micronutrient drawer | Yes |
+| **`/food`** | `n` | Focus the Add Food search input | Yes |
+| **`/train`** (active logger) | `a` | Add exercise to workout | Yes |
+| **`/train`** (active logger) | `r` | Skip active rest timer | Yes |
+| **`/train`** (active logger) | `p` | Open Plate Calculator for focused exercise | Yes |
+| **`/train`** (active logger) | `Cmd/Ctrl + Enter` | Complete the focused set (works from weight/reps inputs; finishing a workout always uses the Finish button + confirmation or the Command Palette) | No (modifier) |

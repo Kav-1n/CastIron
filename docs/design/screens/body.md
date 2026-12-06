@@ -48,7 +48,7 @@ Split pane: left `1fr` holds the Weight Trend `ChartContainer` (with raw dots, E
 - **Log Weigh-in Sheet (BD-1):** `Weight` (`NumberField`, `inputMode="decimal"`, metric/imperial per setting), `Date & time` (multiple per day allowed), optional `Note`, and checkbox `"Exclude from trend"` (for post-travel/illness anomalies).
 - **Outlier prompt (BD-1, `science.md` §2):** If a new weigh-in differs sharply from the current trend (e.g., > 2.5 kg / 5 lb jump in 24 h), shows a calm inline check before saving: `"84.2 kg is 5.8 kg above your recent trend (78.4 kg). Is this right, or would you like to exclude it from your trend?"` with `[Save normally]`, `[Save & exclude from trend]`, `[Edit value]`.
 - **Measurements (BD-2):** Supports `Body fat %` (feeds Katch-McArdle BMR when present), `Waist`, `Hips`, `Chest`, `Neck`, `Arm`, `Thigh`, `Calf`. Optional **Body-fat entry assist** (Should: Navy circumference formula calculator inside the BF% sheet, clearly labelled `"Estimate from waist/neck/hips"`).
-- **Numbers-light mode (WB-2):** Hides weight numbers, trend chart, and weigh-in quick button; displays `"Numbers-light mode hides body weight. Your measurements and notes remain available below."`
+- **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):** Hides all body-weight values, EWMA trend numbers, recent weigh-in value rows, and the weight chart. **`+ Log weigh-in` stays available** so users who want quiet continuity can still record weigh-ins; saving shows `"Weigh-in saved"` without echoing the number. Non-weight measurements (waist, chest, etc.) and notes remain visible.
 
 ### States & Accessibility
 - **Empty / First run:** `"Log your first weigh-in. Once you have a few days logged, Castiron draws a smooth trend line so normal daily water shifts don't distract you."`
@@ -126,7 +126,9 @@ Centered 2-column comparison layout (`max-w-[920px]`): left card shows `"This we
    - `"12 weeks in a deficit — consider a 1–2 week maintenance break to support recovery and training output."`
    - Actions: **`Switch to maintain`** | **`Continue current goal`**.
 3. **Low-intake gentle check-in (WB-5, Must):** When 7-day average intake has stayed below the safety floor for 14 days, displays the calm check-in card from [`content.md`](./content.md) §3.2 (`"Turn on Numbers-light mode"`, `"Support resources"`, `"Dismiss"`) and does **not** suggest lowering calories further.
-4. **Targets Off / Static / Manual / Numbers-light mode:** Explains clearly why weekly adaptive check-ins are paused (`"Adaptive check-ins run when Target Mode is set to Adaptive"`) with a link to `/targets`.
+4. **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3) / Targets Off / Static / Manual:**
+   - **When Numbers-light is on:** Omits all energy and body-weight numbers and displays the calm notice: `"Weekly check-ins are paused while Numbers-light is on. Turn it off in Settings to resume."` with a link to `/settings/wellbeing`.
+   - **When Target Mode is Off / Static / Manual:** Explains `"Adaptive check-ins run when Target Mode is set to Adaptive"` with a link to `/targets`.
 5. **Already checked in this week:** Shows `"Last check-in: Sun, Dec 6 (Accepted · 2,260 kcal)"`, next check-in date (`Sun, Dec 13`), and `"Undo last check-in"` (deletes latest `checkIns` record cleanly per ARCH §4.9).
 6. **Offline / Loading / Error / Read-only (`v > known`):** Computed 100% locally in `packages/core/src/nutrition`; zero network required.
 

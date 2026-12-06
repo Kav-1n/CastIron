@@ -105,6 +105,7 @@ Castiron's signature single-scroll strength logger (TR-3 through TR-11, PG-4, PG
 │ ██████████░░░░░ Alerts while app open │   (or WorkoutNumberPad when editing)
 └───────────────────────────────────────┘
 ```
+- **Narrow viewport & Dynamic Type reflow rule (`< 360 px` or text scale > `1.3`):** `Previous` moves onto a compact sub-line directly beneath the set number (`Prev 80×10`), and Weight/Reps cells use `min-w-[4.5ch]` / `min-w-[3.5ch]` instead of fixed `px` widths (`254 px ≤ 280 px` available at `320 px` with RIR on; see [`components.md`](../components.md) §4.5 for full arithmetic). If extreme Dynamic Type/zoom still overflows, RIR moves onto the sub-line next beside `Previous`.
 
 ### Layout — Desktop (`1440×900` Split Pane)
 ```text
@@ -140,7 +141,8 @@ Castiron's signature single-scroll strength logger (TR-3 through TR-11, PG-4, PG
   - `bodyweight` load type shows `BW (+added)` or `BW (−assist)` using latest trend weight for system load; negative numbers allowed cleanly.
   - `time`, `distanceTime`, `weightTime` modes swap columns to `Duration (m:ss)` and `Distance (km/mi)` with an inline stopwatch button.
 - **Edit Flow (TR-8):** Exercise `•••` menu provides `Reorder exercises` (move up/down accessible buttons + drag handle), `Replace exercise` (preserves logged sets), `Group into superset`, `Rest timer duration`, `Add note`, `Remove exercise` (Undo toast). Past workouts open on the same route in view/edit mode (`Save changes` / immediate local persist).
-- **Finish Summary (TR-9, TR-11):** Tapping **`Finish`** opens the Workout Summary view/sheet: duration, total working sets, total volume (`kg`/`lb`), **PRs hit** (e1RM/rep/volume badges), **Strength Score change** (`352 → 356, +4 pts`, recomputed immediately), optional `"Save as new routine"` or `"Update routine template"`, and **`Share summary card`** (TR-11, generates clean high-contrast PNG on `<canvas>` with zero third-party deps and opens Web Share / download).
+- **Finish Summary (TR-9, TR-11, PR-1):** Tapping **`Finish`** opens the Workout Summary view/sheet: duration, total working sets, total volume (`kg`/`lb`), **PRs hit** (e1RM/rep/volume badges), **Strength Score change** (recomputed immediately; names any newly scored muscle groups when building toward 5/5 coverage per amended PR-1), optional `"Save as new routine"` or `"Update routine template"`, and **`Share summary card`** (TR-11, generates clean high-contrast PNG on `<canvas>` with zero third-party deps and opens Web Share / download).
+- **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):** Changes nothing in training (weights lifted, sets, reps, RIR/RPE, PRs, volume, and Strength Score remain fully visible) **except** hiding body-weight figures (such as bodyweight-exercise load notes displaying the user's trend body weight) and hiding any estimated exercise energy burn if shown.
 - **Dual-Active-Workout Conflict (ARCH §4.9):** If two `active` workouts arrive via sync from two devices, a top warning banner lists the other active workout with **`Finish other`** and **`Discard other`** buttons.
 
 ### States
@@ -165,7 +167,13 @@ Browse, search, filter, and reopen past completed workouts (TR-8).
 ### Layout
 - **iPhone (`390×844`):** Sticky search/filter bar (search by workout or exercise name, filter by program/date), grouped month headers (`December 2026`), workout cards (`Upper A · Sun, Dec 6 · 48 min · 18 sets · 1 PR` + top 3 exercises snippet). Tap opens `/train/workout/$id`.
 - **Desktop (`1440×900`):** Split pane — left searchable workout list; right live preview of the selected workout with `"Edit workout"` button.
-- **States:** Empty (`"Your completed workouts will appear here."` + `"Start workout"`), loading skeletons, offline (full local access), read-only badge on newer-schema workouts, long history paginated/windowed cleanly.
+- **States:**
+  - **Empty:** `"Your completed workouts will appear here."` + `"Start workout"`.
+  - **Loading:** Month header + 4 workout card skeletons.
+  - **Error:** Inline error banner (`"Couldn't load workout history"`) with `"Retry"` button.
+  - **Offline / Syncing:** Full local access offline; live-updates via `useLiveQuery`.
+  - **Read-only (`v > known`):** Read-only lock pill on newer-schema workouts; opening shows `"Update Castiron to edit this"`.
+  - **Long content:** Long history paginates/virtualizes smoothly past 500+ workouts without scroll lag.
 
 ---
 
@@ -176,8 +184,14 @@ Create, organise (with optional folders, PG-7), and edit unlimited free workout 
 
 ### Layout
 - **iPhone (`390×844`):** Folder filter chips (`All`, user folders, `+ Folder`), routine cards with `[Start]` and `[Edit]` actions, `"+ New routine"` button. Routine Editor (`$id` or `new`): `Name`, `Folder`, `Notes`, reorderable exercise cards showing target sets (`3 × 8–12 · RIR 2`), rest duration, superset badge, and **Progression rule picker** (`Double progression` [default], `Linear`, `RIR/RPE-based`, `None` + load increment).
-- **Desktop (`1440×900`):** Split pane — left Routine Editor; right live **Estimated Session Volume & Muscle Preview** (total sets, primary/secondary hard sets per muscle, estimated duration).
-- **States:** Empty (`"Save workouts you repeat as routines."` + `"+ New routine"` / `"Browse program templates"`), offline, read-only (`v > known`), unsaved-changes guard on navigation.
+- **Desktop (`1440×900`):** Split pane — **left pane (`340px`)** holds the folder filter chips, `"+ New routine"` button, and scrollable **Routine list**; **right pane (`1fr`)** renders the selected Routine Editor with a tabbed/collapsible **Session Volume & Muscle Preview** drawer/panel at the top or side so users can switch routines without losing list context.
+- **States:**
+  - **Empty:** `"Save workouts you repeat as routines."` + `"+ New routine"` / `"Browse program templates"`.
+  - **Loading:** Routine list skeletons; editor loads synchronously from Dexie.
+  - **Error:** Inline validation errors (`"Routine name is required"`, max 30 exercises / 20 sets guard) and write-failure toast with `"Retry"`.
+  - **Offline / Syncing:** 100% offline; unsaved-changes confirmation guard on navigation.
+  - **Read-only (`v > known`):** `"Update Castiron to edit this"` banner disables edits while allowing `"Start workout"` if readable.
+  - **Long content:** Routines with 15–30 exercises scroll cleanly with sticky save header.
 
 ---
 
@@ -189,7 +203,13 @@ Choose from 5 evidence-based templates (PG-2: PPL 6d, Upper/Lower 4d, Full Body 
 ### Layout
 - **iPhone (`390×844`):** Active program card at top (shows schedule, current week, next workout, `"Edit"` / `"End program"`), followed by `"Starter templates"` cards (each shows days/wk, split summary, progression style, `"Preview & start"`). Editor (`$id` or `new?template=`): `Program name`, ordered routines list, `Schedule type` (`Weekdays` Mon–Sun toggles OR `Rotation` sequential), `Scheduled deload` (`Off` or `Every 4 / 5 / 6 weeks`), template-specific inputs (e.g. 5/3/1 Training Maxes or GZCLP starting weights).
 - **Desktop (`1440×900`):** Split pane — left Program & Schedule Editor; right **Weekly Schedule & Muscle Volume Preview** (shows weekly hard sets per muscle against the 6–20 band so users see balance before starting!).
-- **States:** Empty (`"Pick a template or link your routines into a schedule."`), offline, read-only (`v > known`).
+- **States:**
+  - **Empty:** `"Pick a template or link your routines into a schedule."`
+  - **Loading:** Active program + template card skeletons.
+  - **Error:** Inline validation (`"Select at least one weekday"`, positive Training Max validation for 5/3/1) + storage error toast with `"Retry"`.
+  - **Offline / Syncing:** 100% offline; templates instantiate locally in one write transaction.
+  - **Read-only (`v > known`):** `"Update Castiron to edit this"` banner on newer-schema programs.
+  - **Long content:** Multi-day schedules (6-day PPL) wrap day pills cleanly at 320 px / 200% zoom.
 
 ---
 
@@ -202,4 +222,11 @@ Search and filter ~880 offline exercises (TR-1), inspect muscle maps, instructio
 - **iPhone (`390×844`):** Search bar (`name` & `aliases`, main-thread instant search) + filter chips (`Muscle`, `Equipment`, `Custom only`), list rows showing exercise name, primary muscle, equipment pill, and `"Custom"` badge. Tapping opens Detail (`/train/exercises/$id`) with `MuscleMapSVG`, `Equipment` & `Load type` (`Barbell · total including bar` or `Dumbbell · per hand`), numbered instructions, personal `History & PRs` link (`/progress/exercise/$id`), and `Exercise preferences` (`Rest timer`, `Load increment`, `Default bar`, `Resume progression` if pain-paused, `Notes`).
 - **Custom Exercise Editor (`/train/exercises/new`):** `Name`, `Aliases`, `Equipment`, `Load type`, `Tracking mode` (`Weight × reps`, `Reps`, `Time`, `Distance + time`, `Weight × time`), `Primary muscles`, `Secondary muscles`, `Unilateral` switch, `Default increment`, `Bodyweight fraction` (when bodyweight), `Rest class`, plus calm note: `"Custom exercises track full PRs and history; v1 Strength Score uses standard catalog anchors."`
 - **Desktop (`1440×900`):** Split pane — left searchable/filterable exercise list + `"+ Custom exercise"`; right selected Exercise Detail or Custom Editor.
-- **States:** First run (catalog loading notice if opened within first second), empty filter (`"No exercises match these filters · Clear filters"`), offline (100% offline), read-only (`v > known` on custom exercise).
+- **States:**
+  - **First run:** If catalog hasn't finished initial load, shows `"Exercise library is loading…"` with skeleton rows.
+  - **Empty filter:** `"No exercises match these filters · Clear filters"` + `"+ Create custom exercise"`.
+  - **Loading:** Skeleton list rows while Dexie opens; main-thread search responds synchronously once loaded.
+  - **Error:** Inline validation on custom exercise editor (`"Name and at least one primary muscle are required"`) or storage error toast with `"Retry"`.
+  - **Offline / Syncing:** 100% offline.
+  - **Read-only (`v > known`):** `"Update Castiron to edit this"` banner on newer-schema custom exercises.
+  - **Long content:** Long instruction checklists and alias lists wrap cleanly; exercise list virtualizes smoothly across ~880+ items.

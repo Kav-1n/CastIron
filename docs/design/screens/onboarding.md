@@ -103,6 +103,7 @@ Centered card (`max-w-[520px]`) on `--surface-canvas` with identical hierarchy, 
      - **Strength training** (focuses onboarding on program; targets optional)
      - **Nutrition tracking** (skips `/onboarding/program` unless user wants it)
    - Subtle checkbox at bottom: `"Turn on Numbers-light mode (hide calories and weight)"` (WB-2).
+   - **Persistence note:** The `focus` selection is **not persisted** as a schema field; it only seeds `targets.mode` (`Strength training` sets `mode: 'off'`), seeds the initial device-local Today card order (`localStorage['castiron.today.cards']`), and determines which subsequent onboarding steps display.
 
 3. **`/onboarding/profile` — Profile (ON-2, WB-3)**
    - **Equation sex:** `Female` | `Male` | `Neither` — inline explanation: `"Used strictly for the Mifflin-St Jeor metabolic equation (not gender identity). Choosing Neither averages both equation constants."`
@@ -127,11 +128,12 @@ Centered card (`max-w-[520px]`) on `--surface-canvas` with identical hierarchy, 
    - Live recommended template card (maps to PG-2: Full Body 3d, Upper/Lower 4d, PPL 6d, GZCLP, or 5/3/1) showing routine names and weekly schedule.
    - Footer actions: **`Use this program`** (creates routines + active program) and **`Not now`** (skips).
 
-6. **`/onboarding/summary` — Targets Summary & Disclaimer (ON-2, TG-1, WB-6)**
+6. **`/onboarding/summary` — Targets Summary & Disclaimer (ON-2, TG-1, WB-2, WB-6)**
    - Shows calculated starting targets clearly labelled **`Initial estimate (±15%)`**:
      - Daily Energy (`2,140 kcal`, adaptive TDEE note: `"After 14 days of logging, Castiron will calibrate this to your real expenditure."`)
      - Protein (`165 g`), Carbs (`218 g`), Fat (`68 g`), Fiber (`30 g`), Water (`2,500 ml`)
      - Selected starter program (if accepted)
+   - **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):** When Numbers-light was ticked on `/onboarding/focus`, omits the kcal figure and instead shows the **Protein target** prominently alongside the calm line **`Energy target set (hidden)`**, plus Carbs, Fat, Fiber, and Water.
    - If profile/goal was skipped: `"Targets are off for now — you can set them anytime in Targets."`
    - Prominent calm **Medical disclaimer card (WB-6):** `"Not medical advice. Targets and scores are general wellness estimates, not clinical guidance…"`
    - Primary CTA: **`Start using Castiron`** → writes `settings`, `targets`, initial `checkIns` (if targets set), `onboardingCompletedAt`, and navigates to `/today`.
