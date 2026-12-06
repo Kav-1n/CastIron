@@ -34,7 +34,7 @@ Orca Run: `run_2b3b26c74f4e` (every dispatch passes `--run run_2b3b26c74f4e`). I
 | A1 | Architecture + ADRs 0001–0007 | docs/ARCHITECTURE.md, docs/adr/* | coordinator | done (`71067a4`, `0778d72`); review amendments in A1x |
 | A1v | Independent architecture review | docs/notes/A1v.md | antigravity · gemini-4-carbon high · `ctx_d5a8fe23fa68` (sixgill, no commits) | done (`ae55259`): FIX NEEDED, 14 issues (6 blocker, 6 major, 2 minor), all triaged to B1/B2/B3/D1/A1x |
 | A1x | ARCH + ADR-0003/0005/0007 amendment pass (A1v, B1 review §4.4/§4.7/§4.9 items, limits table, B1b, B1c, B2, B3 decisions, custom macro split, derived owners, sync triggers) | docs/ARCHITECTURE.md, docs/adr/0003, 0005, 0007 amendments, docs/notes/A1x.md | gemini-4-carbon high, verified by another family | todo (spec ready `4abd80b`; dispatch after B1 + B2 + B3 merge) |
-| S1 | Draft feature specs B7a, B7c, B8 (+ PRD coverage gaps in the note) | docs/task-specs/B7a.md, B7c.md, B8.md, docs/notes/S1.md | antigravity · claude-opus-5-5 high · `ctx_4773c86da4f9`; worktree `specs-s1` | running |
+| S1 | Draft feature specs B7a, B7c, B8 (+ PRD coverage gaps in the note) | docs/task-specs/B7a.md, B7c.md, B8.md, docs/notes/S1.md | antigravity · claude-opus-5-5 high · `ctx_4773c86da4f9` done (`301fe9f`: 22 drafter decisions, 10 proposed changes to B4a/B4b/ARCH/content.md/B5a/B6a/B6b); reviewer gemini-4-carbon high `ctx_dd6bcc0e6ceb`; worktree `specs-s1` | in review |
 | S2 | Draft feature specs B5b, B6b, B7b (+ PRD coverage gaps in the note) | docs/task-specs/B5b.md, B6b.md, B7b.md, docs/notes/S2.md | antigravity · gemini-4-carbon high · `ctx_9c48a90ea76d`; worktree `specs-s2` (correction sent: `Suggestion.reason` is one 32-character code) | running |
 | D1 | Design system, IA, screen specs (not Cloudflare D1) | docs/design/* | antigravity · gemini-4-neon high · author `ctx_4d479f251643`, fix 1 `ctx_5d4f4dab3f19`, fix 2 `ctx_3c6c7440128d` (`0a15c43`); reviewer claude-sonnet-5-5 high `ctx_55bfd9697edb`, re-review 1 `ctx_23adafbaebf9`, re-review 2 `ctx_8fe2292fa2bb` (FIX NEEDED, minor-only: 3 minor, 4 nit); fix 3 `ctx_aecc0c4c971b` done (`7899b3f`, SetRow model 0 px overflow, contrast 456/456); re-review 3 `ctx_be650e823103` PASS (0 blocker, 0 major, 1 minor, 4 nit → B6a spec + A1x); workers released | done (merged `2cd1fda`, CI green) |
 
@@ -55,10 +55,10 @@ Orca Run: `run_2b3b26c74f4e` (every dispatch passes `--run run_2b3b26c74f4e`). I
 | B5b | Food search worker, barcode scan, custom foods, recipes, saved meals | B5a | claude-sonnet-5-5-high / gemini-4-neon-high | todo (spec drafting in S2) |
 | B6a | Exercise library, workout logger, rest timer | U1, B4a, B1b | gemini-4-neon-high / claude-opus-5-5-high (review spec `reviews/B6a-review.md`) | todo (spec ready) |
 | B6b | Routines, programs, progression | B6a, B7a | gemini-4-neon-high / claude-sonnet-5-5-high | todo (spec drafting in S2) |
-| B7a | Onboarding, targets, body metrics, wellbeing | U1, B4a, B1b | claude-sonnet-5-5-high / gemini-4-neon-high | todo (spec drafting in S1) |
+| B7a | Onboarding, targets, body metrics, wellbeing | U1, B4a, B1b, B1c fix 1 (`customSplitMinimumKcal`) | claude-sonnet-5-5-high / gemini-4-neon-high | todo (spec drafted `301fe9f`, in S1 review) |
 | B7b | Progress screens (strength score, volume, freshness, trends) | B5a, B6a, B7a | claude-sonnet-5-5-high / gemini-4-neon-high | todo (spec drafting in S2) |
-| B7c | Weekly check-in flow | B5a, B7a | claude-sonnet-5-5-high / gemini-4-neon-high | todo (spec drafting in S1) |
-| B8 | Account, settings, data, about, diagnostics, install/update UX | U1, B4b, B7a, B6a | gemini-4-carbon-high / claude-sonnet-5-5-high | todo (spec drafting in S1) |
+| B7c | Weekly check-in flow | B5a, B7a | claude-sonnet-5-5-high / gemini-4-neon-high | todo (spec drafted `301fe9f`, in S1 review) |
+| B8 | Account, settings, data, about, diagnostics, install/update UX | U1, B4b, B7a, B6a | gemini-4-carbon-high / claude-sonnet-5-5-high | todo (spec drafted `301fe9f`, in S1 review) |
 | B9 | Web Push for the rest timer (Should) | B6, B3 | chosen at dispatch | todo |
 
 ## Phase 4 — Quality
