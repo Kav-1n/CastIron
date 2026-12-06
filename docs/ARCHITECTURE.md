@@ -1231,14 +1231,14 @@ from a different family reviews each task's output before the coordinator merges
 | B3 | Server (§8–9) | B0 | claude-opus-5-5-high / codex high |
 | U1 | Shell, design-system components, registry, Today, More, bundle check | D1 | gemini-4-neon-high / claude-sonnet-5-5-high |
 | B4a | Web data layer, catalog loader, service worker (§5, §6, §12) | B1, B2 | claude-opus-5-5-high / gemini-4-carbon-high |
-| B4b | Sync engine, crypto worker, account logic (§7, §10) | B4a, B3 | claude-opus-5-5-high / codex high |
+| B4b | Sync engine, crypto worker, account logic (§7, §10) | B4a, B3 | claude-opus-5-5-high / Claude via `--agent claude` |
 | B5 | Nutrition: diary, search worker, scanner, foods, recipes, meals | U1, B4a, B1b, B2 | claude-sonnet-5-5-high / gemini-4-neon-high |
 | B6 | Training: logger, routines, programs, exercises, rest timer | U1, B4a, B1b | gemini-4-neon-high / claude-sonnet-5-5-high |
 | B7 | Onboarding, targets, check-ins, body, progress, wellbeing | U1, B4a, B1b | claude-sonnet-5-5-high / gemini-4-neon-high |
 | B8 | Account, settings, data, about, diagnostics, install and update UX | U1, B4b | gemini-4-carbon-high / claude-sonnet-5-5-high |
 | B9 | Web Push for the rest timer (Should) | B6, B3 | chosen at dispatch |
 | Q1 | E2E journeys across all features | B5–B8 | gemini-4-hydrogen-high |
-| Q2 | Security review (§13) | B4b, B8 | codex high |
+| Q2 | Security review (§13) | B4b, B8 | gemini-4-carbon-high, verified by claude-opus-5-5-high |
 | Q3 | UX review with screenshots | B5–B8 | chosen at dispatch |
 | Q4 | Performance and accessibility (§16) | B5–B8 | gemini-4-carbon-high |
 | L1 | User guide, self-hosting and deploy docs | Q1–Q4 | chosen at dispatch |

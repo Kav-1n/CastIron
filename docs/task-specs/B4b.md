@@ -1,7 +1,7 @@
 # B4b — Sync engine, crypto worker, account logic
 
 Common rules: `docs/task-specs/_build-common.md` (read it first).
-- Model: claude-opus-5-5-high (fallback: codex high).
+- Model: claude-opus-5-5-high (fallback: Claude through `--agent claude`); reviewer: gemini-4-carbon-high.
 - Worktree: your own child worktree; commit there.
 - Setup: `. .\scripts\env.ps1; npm ci` in your worktree. Worktrees don't share `node_modules`.
 - Depends on B4a (web data layer) and B3 (server + `core/sync/protocol.ts`), both merged into your base.
