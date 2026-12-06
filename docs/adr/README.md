@@ -11,6 +11,7 @@ amendment) in your task note; the coordinator accepts it and marks the old one `
 | [0004](0004-backend-and-hosting.md) | Backend: Hono on one Cloudflare Worker + D1; Node + SQLite self-host | Accepted |
 | [0005](0005-auth-and-e2e-encryption.md) | Accounts, sessions and end-to-end encryption | Accepted |
 | [0006](0006-data-sources-and-licensing.md) | Food & exercise data sources, lookup tiers and licensing | Accepted |
+| [0007](0007-sync-refinements.md) | Sync refinements: device clock, causal stamping, tombstones, leader election (amends 0003 §5, §8, §11) | Accepted |
 
 ## Template
 
