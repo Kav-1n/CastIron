@@ -22,9 +22,10 @@ import { timingSafeEqual } from '../auth/crypto.ts';
 import {
   clearSessionCookie,
   hashToken,
-  newSession,
   newToken,
+  prepareSession,
   requireSession,
+  sessionInsert,
   sessionLoader,
   setSessionCookie,
 } from '../auth/session.ts';
@@ -111,16 +112,18 @@ export function authRoutes(services: Services): Hono<AppEnv> {
     const count = (await userCount(db))?.n ?? 0;
     if (!config.allowSignup || count >= config.maxUsers) throw new ApiError('signup_closed');
     if ((await saltByUsername(db, username)) !== null) throw new ApiError('username_taken');
-    const now = services.now();
     const userId = crypto.randomUUID();
-    const [authHash, recoveryHash, wrappedDekPw, wrappedDekRec, limitKeys] = await Promise.all([
-      secrets.authHash(body.authKey),
-      secrets.authHash(body.recoveryAuthKey),
-      secrets.wrap(userId, 'pw', body.wrappedDekPw),
-      secrets.wrap(userId, 'rec', body.wrappedDekRec),
-      lock.keys(username),
-    ]);
-    const created = await newSession(userId, body.deviceName, now, {
+    const [authHash, recoveryHash, wrappedDekPw, wrappedDekRec, limitKeys, prepared] =
+      await Promise.all([
+        secrets.authHash(body.authKey),
+        secrets.authHash(body.recoveryAuthKey),
+        secrets.wrap(userId, 'pw', body.wrappedDekPw),
+        secrets.wrap(userId, 'rec', body.wrappedDekRec),
+        lock.keys(username),
+        prepareSession(hooks),
+      ]);
+    const now = services.now();
+    const created = sessionInsert(prepared, userId, body.deviceName, now, {
       sql: 'EXISTS (SELECT 1 FROM users WHERE id = ?9)',
       params: [userId],
     });
@@ -164,7 +167,9 @@ export function authRoutes(services: Services): Hono<AppEnv> {
     await hooks.pause('login');
     // Issue the session and read the wrapped DEK only if the verified hash and key generation are still
     // current (F2): a passphrase change, reset or recovery committed meanwhile makes this a 401.
-    const created = await newSession(
+    const prepared = await prepareSession(hooks);
+    const created = sessionInsert(
+      prepared,
       user.id,
       body.deviceName,
       services.now(),
@@ -238,9 +243,12 @@ export function authRoutes(services: Services): Hono<AppEnv> {
       secrets.wrap(userId, 'rec', body.wrappedDekRec),
     ]);
     await hooks.pause('recoverFinish');
-    // The token must still be valid when the batch commits, so expiry is judged after the crypto work (F4).
+    const prepared = await prepareSession(hooks);
+    // The token must still be valid when the batch commits, so expiry is judged at a time read after all the
+    // crypto work, including the new session token's hash (F4, fix round 2 M1).
     const now = services.now();
-    const created = await newSession(
+    const created = sessionInsert(
+      prepared,
       userId,
       body.deviceName,
       now,

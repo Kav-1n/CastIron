@@ -20,11 +20,11 @@ import { clearSessionCookie, requireSession, sessionLoader } from '../auth/sessi
 import {
   accountSummary,
   deleteAccountBatch,
-  deleteSession,
   listSessions,
   passphraseChangeBatch,
   recoveryKitBatch,
   resetBatch,
+  revokeSessionBatch,
   userById,
   type Actor,
   type UserRow,
@@ -68,7 +68,10 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
     return user;
   }
 
-  /** The acting session at commit time: taken after the crypto work and the test pause point. */
+  /**
+   * The acting session at commit time. Called synchronously while building a batch, after the crypto work and
+   * the test pause point, so its `now` is read right before the guarded batch is sent (fix round 2 M1).
+   */
   const actor = (session: SessionContext): Actor => ({
     userId: session.userId,
     sessionId: session.id,
@@ -206,8 +209,10 @@ export function accountRoutes(services: Services): Hono<AppEnv> {
   app.delete('/sessions/:id', async (c) => {
     const session = requireSession(c);
     const id = c.req.param('id');
-    const { changes } = await deleteSession(db, session.userId, id);
-    if (changes === 0) throw new ApiError('not_found');
+    // Guarded by the acting session at a time read right before the batch (fix round 2 M1).
+    const [probe, deleted] = await db.batch(revokeSessionBatch(actor(session), id));
+    if ((probe?.rows.length ?? 0) === 0) throw unauthorized();
+    if ((deleted?.rows.length ?? 0) === 0) throw new ApiError('not_found');
     if (id === session.id) clearSessionCookie(c, services);
     log({ level: 'info', event: 'session_revoked', userId: session.userId });
     return c.json({ ok: true });

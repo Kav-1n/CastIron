@@ -13,7 +13,12 @@ export function syncRoutes(services: Services): Hono<AppEnv> {
 
   app.get('/pull', async (c) => {
     const session = requireSession(c);
-    return c.json(await pull(services.db, session.userId, c.req.query()));
+    return c.json(
+      await pull(
+        { db: services.db, userId: session.userId, sessionId: session.id, now: services.now },
+        c.req.query(),
+      ),
+    );
   });
 
   app.post('/push', async (c) => {
@@ -25,7 +30,7 @@ export function syncRoutes(services: Services): Hono<AppEnv> {
         userId: session.userId,
         sessionId: session.id,
         quotaBytes: services.config.quotaBytes,
-        now: services.now(),
+        now: services.now,
         hooks: services.hooks,
       },
       body,

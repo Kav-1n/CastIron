@@ -1,7 +1,7 @@
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { MiddlewareHandler } from 'hono';
 import type { Config } from '../config.ts';
-import type { AppContext, AppEnv, SessionContext, Services } from '../context.ts';
+import type { AppContext, AppEnv, Hooks, SessionContext, Services } from '../context.ts';
 import { unauthorized } from '../errors.ts';
 import type { Statement } from '../db/types.ts';
 import { base64urlEncode, randomBytes, sha256, utf8 } from './crypto.ts';
@@ -15,9 +15,10 @@ export const SESSION_TOUCH_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * The cookie name (B3 review F12). `__Host-sid` (Secure, host-only, Path=/) everywhere except a development
- * server on a plain-http loopback origin, which uses `sid` without `Secure` because browsers reject `Secure`
- * and `__Host-` cookies there. Config already allows http only for loopback in development; checking both
- * here keeps a production server on `__Host-sid` whatever its origin.
+ * server on a plain-http loopback origin, which uses `sid` without `Secure`: a `__Host-` cookie must be
+ * `Secure`, and a plain-http origin is only a secure context in some clients, so the development cookie
+ * doesn't depend on that. Config already allows http only for loopback in development; checking both here
+ * keeps a production server on `__Host-sid` whatever its origin.
  */
 export function cookieName(config: Pick<Config, 'origin' | 'environment'>): '__Host-sid' | 'sid' {
   if (config.environment !== 'development') return '__Host-sid';
@@ -36,6 +37,22 @@ export function newToken(): string {
   return base64urlEncode(randomBytes(32));
 }
 
+/** A session's id, token and token hash: the asynchronous half of issuing a session. */
+export interface PreparedSession {
+  id: string;
+  token: string;
+  tokenHash: string;
+}
+
+/** Draws a session id and token and hashes the token. Stops at the `sessionHash` test seam afterwards. */
+export async function prepareSession(hooks: Hooks): Promise<PreparedSession> {
+  const id = crypto.randomUUID();
+  const token = newToken();
+  const tokenHash = await hashToken(token);
+  await hooks.pause('sessionHash');
+  return { id, token, tokenHash };
+}
+
 export interface NewSession {
   id: string;
   token: string;
@@ -45,22 +62,24 @@ export interface NewSession {
 }
 
 /**
- * Prepares a session row for `userId`. `onlyIf` is an SQL boolean expression over `?9`, `?10`, … appended
- * as a `WHERE` (its parameters follow the eight of the insert), so the insert can join a conditional batch.
+ * The insert for a prepared session. Synchronous on purpose (fix round 2 M1): the caller reads `now` right
+ * before calling it, after every await, and sends the batch right after, so an `onlyIf` guard over `now`
+ * judges expiry at the time the batch is sent. `onlyIf` is an SQL boolean expression over `?9`, `?10`, …
+ * appended as a `WHERE` (its parameters follow the eight of the insert), so the insert can join a
+ * conditional batch.
  */
-export async function newSession(
+export function sessionInsert(
+  prepared: PreparedSession,
   userId: string,
   deviceName: string,
   now: number,
   onlyIf?: { sql: string; params: unknown[] },
-): Promise<NewSession> {
-  const id = crypto.randomUUID();
-  const token = newToken();
+): NewSession {
   const expiresAt = now + SESSION_SLIDING_MS;
   const params = [
-    id,
+    prepared.id,
     userId,
-    await hashToken(token),
+    prepared.tokenHash,
     deviceName,
     now,
     now,
@@ -69,8 +88,8 @@ export async function newSession(
   ];
   const select = 'SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8';
   return {
-    id,
-    token,
+    id: prepared.id,
+    token: prepared.token,
     expiresAt,
     statement: {
       sql:
@@ -108,36 +127,45 @@ interface SessionRow {
   username: string;
   dek_gen: number;
   last_used_at: number;
-  expires_at: number;
   absolute_expires_at: number;
 }
 
+/** The session of a token hash `?1` if it is valid at `?2`. */
+const SESSION_BY_TOKEN = `SELECT s.id, s.user_id, u.username, u.dek_gen, s.last_used_at, s.absolute_expires_at
+  FROM sessions s JOIN users u ON u.id = s.user_id
+  WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND s.absolute_expires_at > ?2`;
+
+/** Slides session `?1` to `?3` as of `?2`, only while it is still valid at `?2` (never revives one). */
+const SESSION_TOUCH =
+  'UPDATE sessions SET last_used_at = ?2, expires_at = ?3 WHERE id = ?1 AND expires_at > ?2 AND absolute_expires_at > ?2';
+
 /**
  * Loads the session from the cookie into `c.var.session` (or leaves it undefined). Slides the expiry and
- * re-sends the cookie at most once an hour. Never fails the request by itself: routes that need a session
- * call {@link requireSession}.
+ * re-sends the cookie at most once an hour. Each query judges expiry at a time read right before it, after
+ * the token hash (M1). Never fails the request by itself: routes that need a session call
+ * {@link requireSession}, and every guarded batch re-checks the session itself.
  */
 export function sessionLoader(services: Services): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set('session', undefined);
     const token = getCookie(c, cookieName(services.config));
     if (token !== undefined && token.length > 0 && token.length <= 64) {
-      const now = services.now();
-      const row = await services.db.first<SessionRow>(
-        `SELECT s.id, s.user_id, u.username, u.dek_gen, s.last_used_at, s.expires_at, s.absolute_expires_at
-         FROM sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ?1`,
-        [await hashToken(token)],
-      );
-      if (row !== null && row.expires_at > now && row.absolute_expires_at > now) {
+      const tokenHash = await hashToken(token);
+      const row = await services.db.first<SessionRow>(SESSION_BY_TOKEN, [
+        tokenHash,
+        services.now(),
+      ]);
+      let valid = row !== null;
+      if (row !== null) {
+        const now = services.now();
         if (now - row.last_used_at >= SESSION_TOUCH_INTERVAL_MS) {
           const expiresAt = Math.min(now + SESSION_SLIDING_MS, row.absolute_expires_at);
-          await services.db.run(
-            'UPDATE sessions SET last_used_at = ?2, expires_at = ?3 WHERE id = ?1',
-            [row.id, now, expiresAt],
-          );
-          setSessionCookie(c, services, token, expiresAt);
+          const { changes } = await services.db.run(SESSION_TOUCH, [row.id, now, expiresAt]);
+          valid = changes === 1;
+          if (valid) setSessionCookie(c, services, token, expiresAt);
         }
+      }
+      if (row !== null && valid) {
         const session: SessionContext = {
           id: row.id,
           userId: row.user_id,

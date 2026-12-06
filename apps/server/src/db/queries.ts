@@ -16,13 +16,21 @@ import type { Db, Statement } from './types.ts';
 
 /**
  * A statement with exactly the parameters its SQL references: the first `max(?N)` of `params`. Lets one
- * batch share a single numbered parameter list; SQLite and D1 reject surplus bindings, and allow gaps.
+ * batch share a single numbered parameter list; SQLite and D1 reject surplus bindings. Numbering must be
+ * dense (fix round 2 X1): every index from `?1` to the highest one appears, so no bound value goes unused
+ * and D1, which counts parameters by the highest index, binds exactly what the SQL reads.
  */
 export function bound(sql: string, params: readonly unknown[]): Statement {
-  let max = 0;
-  for (const match of sql.matchAll(/\?(\d+)/g)) max = Math.max(max, Number(match[1]));
+  const used = paramIndexes(sql);
+  const max = used.size === 0 ? 0 : Math.max(...used);
   if (max > params.length) throw new Error(`bound: the SQL uses ?${String(max)}`);
+  if (used.size !== max) throw new Error('bound: the SQL skips a parameter number');
   return { sql, params: params.slice(0, max) };
+}
+
+/** The distinct `?N` parameter numbers an SQL string references. */
+export function paramIndexes(sql: string): Set<number> {
+  return new Set(Array.from(sql.matchAll(/\?(\d+)/g), (match) => Number(match[1])));
 }
 
 /**
@@ -414,10 +422,19 @@ export function listSessions(db: Db, userId: string, now: number): Promise<Sessi
   );
 }
 
-export function deleteSession(
-  db: Db,
-  userId: string,
-  sessionId: string,
-): Promise<{ changes: number }> {
-  return db.run('DELETE FROM sessions WHERE id = ?1 AND user_id = ?2', [sessionId, userId]);
+/**
+ * Session revocation (fix round 2 M1), one batch: a probe that the acting session (`actor`) is still valid at
+ * `actor.now`, then the delete of the user's session `targetId` under the same guard. An empty probe is
+ * `401`; a delete returning no row is `404`. Revoking the acting session itself works: the guard is
+ * evaluated before the row goes.
+ */
+export function revokeSessionBatch(actor: Actor, targetId: string): Statement[] {
+  const params = [actor.userId, actor.sessionId, actor.now, targetId];
+  return [
+    bound(`SELECT 1 AS ok WHERE ${SESSION_VALID}`, params),
+    bound(
+      `DELETE FROM sessions WHERE id = ?4 AND user_id = ?1 AND ${SESSION_VALID} RETURNING id`,
+      params,
+    ),
+  ];
 }

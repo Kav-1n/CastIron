@@ -441,7 +441,35 @@ describe.each(BACKENDS)('account recovery (%s)', (backend) => {
     expect((await start(h, creds)).status).toBe(429);
     expect((await h.client().login(creds)).status).toBe(429);
   });
+
+  it('M1: a token that expires while the new session token is hashed is 401 and changes nothing', async () => {
+    const h = makeHarness(db());
+    const { creds } = await signedIn(h, 'alice');
+    const { token } = (await start(h, creds)).body;
+    h.clock.advance(9 * MINUTE);
+    const before = await everyTable(h);
+    // A slow hash: the clock passes the token's expiry after the pre-checks and the crypto work.
+    h.onPause('sessionHash', () => {
+      h.clock.advance(2 * MINUTE);
+      return Promise.resolve();
+    });
+    const res = await h
+      .client()
+      .call('POST', '/api/auth/recover/finish', recoverFinishBody(token, newCredentials('alice')));
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual(UNAUTHORIZED);
+    expect(sessionCookie(res)).toBeUndefined();
+    expect(await everyTable(h)).toEqual(before);
+  });
 });
+
+/** Every row of every table, to prove a request changed nothing. */
+async function everyTable(h: Harness): Promise<Record<string, unknown[]>> {
+  const tables = ['users', 'sessions', 'recovery_tokens', 'rate_limits', 'records', 'push_batches'];
+  const rows: Record<string, unknown[]> = {};
+  for (const table of tables) rows[table] = await h.db.all(`SELECT * FROM ${table} ORDER BY 1`);
+  return rows;
+}
 
 describe.each(BACKENDS)('auth logging (%s)', (backend) => {
   const db = useDb(backend);

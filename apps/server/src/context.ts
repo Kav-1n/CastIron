@@ -22,8 +22,15 @@ export type AppContext = Context<AppEnv>;
 /**
  * Where an operation pauses between reading its snapshot (and doing its crypto work) and committing its
  * guarded batch. Tests use {@link Hooks.pause} to run a competing request exactly there.
+ *
+ * Two points sit right after a hash, the slow step before a guarded batch (fix round 2 M1): `pushHash` after
+ * the push's request hash, before its snapshot; `sessionHash` after a new session token is hashed, before
+ * the batch that inserts it (register, login, recovery finish). A test that moves the clock there acts as a
+ * slow hasher.
  */
 export type PausePoint =
+  | 'pushHash'
+  | 'sessionHash'
   | 'login'
   | 'recoverStart'
   | 'recoverFinish'
@@ -46,7 +53,10 @@ export interface Services {
   config: Config;
   secrets: Secrets;
   log: Logger;
-  /** Epoch ms; injectable so tests can move time. */
+  /**
+   * Epoch ms; injectable so tests can move time. Authorization guards read it immediately before each guarded
+   * database call, never before an await (fix round 2 M1).
+   */
   now: () => number;
   /** The client IP for rate limiting, or `''` if unknown. Only ever used as an HMAC input. */
   clientIp: (c: Context) => string;

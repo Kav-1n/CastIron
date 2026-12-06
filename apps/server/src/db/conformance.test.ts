@@ -8,9 +8,10 @@ import { migrate } from './migrate.ts';
 import { loadMigrations, MIGRATIONS_DIR } from './migrations-fs.ts';
 import type { Db } from './types.ts';
 import {
-  CONFLICT_ROWS,
+  FRESH_CONFLICTS,
   LAST_RECORD_BATCH,
   QUOTA_DELTA,
+  REPLAY_CONFLICTS,
   S0_RESERVE,
   SI_UPSERT,
 } from '../sync/push.ts';
@@ -134,7 +135,7 @@ describe.each(BACKENDS)('storage adapter conformance (%s)', (backend) => {
     );
     expect(first[0]?.rows).toEqual([{ seq: 2 }]);
     expect(first.slice(1, 3).map((r) => r.changes)).toEqual([1, 1]);
-    expect(await db().all(PULL_ROWS, ['u1', 0, 0])).toEqual([
+    expect(await db().all(PULL_ROWS, ['u1', 0, 0, sessionOf('u1'), T])).toEqual([
       { id: 'r1', seq: 1, deleted: 0, blob: 'aaaa', total: 2 },
       { id: 'r2', seq: 2, deleted: 0, blob: 'bbbbbb', total: 2 },
     ]);
@@ -313,7 +314,9 @@ describe.each(BACKENDS)('storage adapter conformance (%s)', (backend) => {
     );
     await db().run('UPDATE users SET min_valid_seq = 2 WHERE id = ?1', ['u1']);
     const ids = async (since: number, full: number) =>
-      (await db().all<{ id: string }>(PULL_ROWS, ['u1', since, full])).map((r) => r.id);
+      (await db().all<{ id: string }>(PULL_ROWS, ['u1', since, full, sessionOf('u1'), T])).map(
+        (r) => r.id,
+      );
     expect(await ids(4, 0)).toEqual([]);
     expect(await ids(4, 1)).toEqual([]);
     expect(await ids(1, 0)).toEqual([]);
@@ -321,9 +324,12 @@ describe.each(BACKENDS)('storage adapter conformance (%s)', (backend) => {
     expect(await ids(0, 0)).toEqual(['r1', 'r2', 'r3']);
     expect(await ids(2, 0)).toEqual(['r3']);
     expect(await ids(3, 0)).toEqual([]);
+    // [M1] Only while the pulling session is valid at the given time.
+    expect(await db().all(PULL_ROWS, ['u1', 0, 0, sessionOf('u1'), T + HOUR])).toEqual([]);
+    expect(await db().all(PULL_ROWS, ['u1', 0, 0, 'nope', T])).toEqual([]);
   });
 
-  it('[F5] CONFLICT_ROWS carries blobs only while the running size is within one pull page', async () => {
+  it('[F5] FRESH_CONFLICTS carries blobs only while the running size is within one pull page', async () => {
     await addUser(db(), 'u1');
     const insert = (id: string, seq: number, size: number) =>
       db().run(
@@ -336,17 +342,71 @@ describe.each(BACKENDS)('storage adapter conformance (%s)', (backend) => {
     await insert('b', 2, 100);
     await insert('c', 3, 1);
     await insert('d', 4, 0);
-    // Request order, not seq order, decides; a missing id costs nothing and is absent.
-    const rows = await db().all<{ id: string; seq: number; blob: string | null }>(CONFLICT_ROWS, [
-      'u1',
-      JSON.stringify(['b', 'missing', 'a', 'c', 'd']),
-    ]);
+    await db().run('UPDATE users SET seq = 4 WHERE id = ?1', ['u1']);
+    // Request order, not seq order, decides; a missing id costs nothing and is absent. n = 0: every row is
+    // below the (empty) reserved range, so every row is a conflict.
+    const conflicts = (sid: string, gen: number, at: number) =>
+      db().all<{ id: string; seq: number; blob: string | null }>(FRESH_CONFLICTS, [
+        'u1',
+        JSON.stringify(['b', 'missing', 'a', 'c', 'd']),
+        0,
+        gen,
+        sid,
+        at,
+      ]);
+    const rows = await conflicts(sessionOf('u1'), 1, T);
     expect(rows.map((r) => [r.id, r.seq, r.blob])).toEqual([
       ['b', 2, 'blob-b'],
       ['a', 1, 'blob-a'],
       ['c', 3, null],
       ['d', 4, null],
     ]);
+    // [M2] The read is guarded like the batch it ends: another key generation, an unknown session or an
+    // expired one reads nothing.
+    expect(await conflicts(sessionOf('u1'), 2, T)).toEqual([]);
+    expect(await conflicts('nope', 1, T)).toEqual([]);
+    expect(await conflicts(sessionOf('u1'), 1, T + HOUR)).toEqual([]);
+  });
+
+  it('[M2] FRESH_CONFLICTS inside the push batch returns exactly the ids that did not apply', async () => {
+    await addUser(db(), 'u1');
+    await db().batch(pushBatch('u1', 'b1', [['r1', 0, 'aaaa']]));
+    const batch = pushBatch('u1', 'b2', [
+      ['r1', 0, 'stale'],
+      ['r2', 0, 'new'],
+      ['r3', 9, 'missing'],
+    ]);
+    const results = await db().batch([
+      ...batch,
+      {
+        sql: FRESH_CONFLICTS,
+        params: ['u1', JSON.stringify(['r1', 'r2', 'r3']), 3, 1, sessionOf('u1'), T],
+      },
+    ]);
+    expect(results.slice(1, 4).map((r) => r.changes)).toEqual([0, 1, 0]);
+    expect(results[5]?.rows).toEqual([{ id: 'r1', seq: 1, deleted: 0, blob: 'aaaa' }]);
+  });
+
+  it('[M2] REPLAY_CONFLICTS reads the current rows of the stored batch’s conflicts, only for its hash', async () => {
+    await addUser(db(), 'u1');
+    await db().batch(pushBatch('u1', 'b1', [['r1', 0, 'aaaa']]));
+    await db().batch(
+      pushBatch('u1', 'b2', [
+        ['r1', 0, 'stale'],
+        ['r2', 0, 'new'],
+      ]),
+    );
+    // r1 changes after b2: a replay of b2 carries r1 as it is now.
+    await db().batch(pushBatch('u1', 'b3', [['r1', 1, 'later']]));
+    const replay = (hash: string, gen: number, sid: string, at: number) =>
+      db().all(REPLAY_CONFLICTS, ['u1', JSON.stringify(['r1', 'r2']), 'b2', hash, gen, sid, at]);
+    expect(await replay('hash', 1, sessionOf('u1'), T)).toEqual([
+      { id: 'r1', seq: 4, deleted: 0, blob: 'later' },
+    ]);
+    expect(await replay('other', 1, sessionOf('u1'), T)).toEqual([]);
+    expect(await replay('hash', 2, sessionOf('u1'), T)).toEqual([]);
+    expect(await replay('hash', 1, 'nope', T)).toEqual([]);
+    expect(await replay('hash', 1, sessionOf('u1'), T + HOUR)).toEqual([]);
   });
 
   it('[F1] reset keeps min_valid_seq ≤ seq: both become seq + 1', async () => {

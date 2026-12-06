@@ -15,6 +15,7 @@ import {
 } from '../test/harness.ts';
 import { USER_FAILURE_LIMIT } from '../rate-limit.ts';
 import type { PausePoint } from '../context.ts';
+import type { Db } from '../db/types.ts';
 import { RECOVERY_TOKEN_MS } from './auth.ts';
 
 const session = (client: Client) => client.call('GET', '/api/auth/session');
@@ -495,5 +496,41 @@ describe.each(BACKENDS)('F4: account operations under concurrency (%s)', (backen
     expect(res.status).toBe(401);
     expect(device.cookie).toBeUndefined();
     expect(await rows(h, userId)).toEqual(before);
+  });
+
+  it('M1: a revoke whose acting session logs out just before the revoke batch is 401; the target stays', async () => {
+    const inner = db();
+    let logout: (() => Promise<unknown>) | undefined;
+    // Commits the competing logout right before the first revoke batch reaches the database.
+    const gated: Db = {
+      all: (sql, params) => inner.all(sql, params),
+      first: (sql, params) => inner.first(sql, params),
+      run: (sql, params) => inner.run(sql, params),
+      batch: async (stmts) => {
+        const fn = logout;
+        if (
+          fn !== undefined &&
+          stmts.some((s) => s.sql.includes('DELETE FROM sessions WHERE id = ?4'))
+        ) {
+          logout = undefined;
+          await fn();
+        }
+        return inner.batch(stmts);
+      },
+    };
+    const h = makeHarness(gated);
+    const { client, creds } = await signedIn(h, 'alice');
+    const other = await secondDevice(h, creds);
+    const target = ((await session(other)).body as { sessionId: string }).sessionId;
+    const twin = h.client();
+    twin.cookie = client.cookie;
+    logout = async () => {
+      expect((await twin.call('POST', '/api/auth/logout')).status).toBe(200);
+    };
+    const res = await client.call('DELETE', `/api/account/sessions/${target}`);
+    expect(logout).toBeUndefined();
+    expect(res.status).toBe(401);
+    expect(res.body).toMatchObject({ error: { code: 'unauthorized' } });
+    expect((await session(other)).status).toBe(200);
   });
 });

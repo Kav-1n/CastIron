@@ -2,12 +2,17 @@ import { LIMITS, PullQuery, type PullResponse, type ServerChange } from '@castir
 import { ApiError, unauthorized } from '../errors.ts';
 import { parseWith } from '../http.ts';
 import type { Db } from '../db/types.ts';
-
-/** The account values a page is read against, from the same snapshot as the page. */
-export const PULL_USER = 'SELECT seq, min_valid_seq, dek_gen FROM users WHERE id = ?1';
+import { sessionValid } from './push.ts';
 
 /**
- * One pull page (§9.4, B3 review F1/F5). `?1` user · `?2` since · `?3` 1 for `mode=full`, else 0.
+ * The account values a page is read against, from the same snapshot as the page, while the pulling session
+ * `?2` is valid at `?3` (fix round 2 M1): no row means `401`.
+ */
+export const PULL_USER = `SELECT seq, min_valid_seq, dek_gen FROM users WHERE id = ?1 AND ${sessionValid('?2', '?3')}`;
+
+/**
+ * One pull page (§9.4, B3 review F1/F5). `?1` user · `?2` since · `?3` 1 for `mode=full`, else 0 ·
+ * `?4` session · `?5` now: the page is read only while the session is valid, like {@link PULL_USER}.
  *
  * - `head` reads at most `pullLimit + 1` rows' ids, seqs and sizes; no blobs. It returns nothing when the
  *   request will be a `410` (cursor ahead of the account, or purged without full mode), so a doomed request
@@ -22,6 +27,7 @@ export const PULL_ROWS = `WITH head AS (
   WHERE user_id = ?1 AND seq > ?2
     AND ?2 <= (SELECT seq FROM users WHERE id = ?1)
     AND (?3 = 1 OR ?2 = 0 OR ?2 >= (SELECT min_valid_seq FROM users WHERE id = ?1))
+    AND ${sessionValid('?4', '?5')}
   ORDER BY seq LIMIT ${String(LIMITS.pullLimit + 1)}
 ),
 ranked AS (
@@ -59,12 +65,23 @@ interface Row {
  * - `nextSeq` is the last returned seq while `hasMore`; on the last page it is the account's high-water mark
  *   `max(last seq or since, users.seq)`, so the next incremental pull starts past anything purged.
  */
-export async function pull(db: Db, userId: string, query: unknown): Promise<PullResponse> {
+export interface PullContext {
+  db: Db;
+  userId: string;
+  /** The pulling session; the batch reads nothing unless it is still valid. */
+  sessionId: string;
+  /** The clock (epoch ms), read immediately before the batch (M1). */
+  now: () => number;
+}
+
+export async function pull(ctx: PullContext, query: unknown): Promise<PullResponse> {
+  const { db, userId, sessionId } = ctx;
   const { since, mode } = parseWith(PullQuery, query);
   const full = mode === 'full';
+  const now = ctx.now();
   const [userResult, pageResult] = await db.batch([
-    { sql: PULL_USER, params: [userId] },
-    { sql: PULL_ROWS, params: [userId, since, full ? 1 : 0] },
+    { sql: PULL_USER, params: [userId, sessionId, now] },
+    { sql: PULL_ROWS, params: [userId, since, full ? 1 : 0, sessionId, now] },
   ]);
   const user = userResult?.rows[0] as UserRow | undefined;
   if (user === undefined) throw unauthorized();

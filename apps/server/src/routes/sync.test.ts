@@ -8,7 +8,9 @@ import {
 } from '@castiron/core/sync';
 import { ERROR_MESSAGES } from '../errors.ts';
 import { runDailyJob } from '../jobs/daily.ts';
-import type { BatchResult, Db } from '../db/types.ts';
+import type { BatchResult, Db, Statement } from '../db/types.ts';
+import { GUARD_PROBE } from '../sync/push.ts';
+import { PULL_USER } from '../sync/pull.ts';
 import { BACKENDS, useDb } from '../test/backends.ts';
 import {
   DAY,
@@ -21,6 +23,7 @@ import {
   signedIn,
   uuid,
   type Client,
+  type Credentials,
   type Harness,
 } from '../test/harness.ts';
 
@@ -153,6 +156,113 @@ function blobSpy(inner: Db): { db: Db; maxPerCall: () => number; reset: () => vo
     },
   };
 }
+
+/**
+ * Wraps a Db so a competing request can commit exactly before or after one batch of the request under test
+ * (fix round 2 M2). `arm` fires once, around the first batch that `match` accepts; the competitor's own
+ * adapter calls pass straight through. `callsAfter` counts the adapter calls made after the competitor
+ * finished: a request whose response comes only from guarded reads makes none.
+ */
+function gatedDb(inner: Db): {
+  db: Db;
+  arm: (
+    when: 'before' | 'after',
+    match: (stmts: Statement[]) => boolean,
+    fn: () => Promise<unknown>,
+  ) => void;
+  fired: () => boolean;
+  callsAfter: () => number;
+} {
+  let gate:
+    | {
+        when: 'before' | 'after';
+        match: (stmts: Statement[]) => boolean;
+        fn: () => Promise<unknown>;
+      }
+    | undefined;
+  let competing = false;
+  let done = false;
+  let after = 0;
+  const count = () => {
+    if (done && !competing) after += 1;
+  };
+  const compete = async (fn: () => Promise<unknown>) => {
+    competing = true;
+    try {
+      await fn();
+    } finally {
+      competing = false;
+      done = true;
+    }
+  };
+  const db: Db = {
+    all: (sql, params) => {
+      count();
+      return inner.all(sql, params);
+    },
+    first: (sql, params) => {
+      count();
+      return inner.first(sql, params);
+    },
+    run: (sql, params) => {
+      count();
+      return inner.run(sql, params);
+    },
+    batch: async (stmts) => {
+      count();
+      const armed = !competing && gate !== undefined && gate.match(stmts) ? gate : undefined;
+      if (armed === undefined) return inner.batch(stmts);
+      gate = undefined;
+      if (armed.when === 'before') await compete(armed.fn);
+      const results = await inner.batch(stmts);
+      if (armed.when === 'after') await compete(armed.fn);
+      return results;
+    },
+  };
+  return {
+    db,
+    arm: (when, match, fn) => {
+      gate = { when, match, fn };
+    },
+    fired: () => done,
+    callsAfter: () => after,
+  };
+}
+
+const hasSql =
+  (fragment: string) =>
+  (stmts: Statement[]): boolean =>
+    stmts.some((s) => s.sql.includes(fragment));
+
+/** The id of the session `client` is signed in with. */
+async function sessionIdOf(client: Client): Promise<string> {
+  const res = await client.call<{ sessionId: string }>('GET', '/api/auth/session');
+  expect(res.status).toBe(200);
+  return res.body.sessionId;
+}
+
+/**
+ * A competitor that revokes `client`'s session from a second device of the same account: logs the second
+ * device in now, and returns the request to run later.
+ */
+async function revoker(h: Harness, client: Client, creds: Credentials) {
+  const sid = await sessionIdOf(client);
+  const device = h.client();
+  expect((await device.login(creds)).status).toBe(200);
+  return async () => {
+    expect((await device.call('DELETE', `/api/account/sessions/${sid}`)).status).toBe(200);
+  };
+}
+
+/** A competitor that resets the account (new key generation) from `client`'s own session. */
+const resetter = (client: Client) => async () => {
+  const res = await client.call(
+    'POST',
+    '/api/account/reset',
+    resetBody('alice', newCredentials('alice')),
+  );
+  expect(res.status).toBe(200);
+};
 
 /** Writes a record row directly, with any `size`, to reach page sizes a real push can't produce. */
 async function insertRecord(h: Harness, userId: string, seq: number, size: number): Promise<void> {
@@ -404,6 +514,160 @@ describe.each(BACKENDS)('POST /api/sync/push (%s)', (backend) => {
     });
   });
 
+  describe('M1: the session guard judges expiry at the time of each batch', () => {
+    it.each(['pushHash', 'push'] as const)(
+      'a session that expires at the %s pause is 401 and nothing is written',
+      async (point) => {
+        const h = makeHarness(db());
+        const { client, userId } = await signedIn(h);
+        await seed(client, 2);
+        const before = await accountState(h.db, userId);
+        h.onPause(point, () => {
+          h.clock.advance(61 * DAY);
+          return Promise.resolve();
+        });
+        const res = await push(client, pushBody([change(uuid()), change(uuid())]));
+        expect(res.status).toBe(401);
+        expect(res.body).toMatchObject({ error: { code: 'unauthorized' } });
+        expect(await accountState(h.db, userId)).toEqual(before);
+      },
+    );
+
+    it('a replay whose session expires while its request is hashed is 401', async () => {
+      const h = makeHarness(db());
+      const { client, userId } = await signedIn(h);
+      const body = pushBody([change(uuid())]);
+      expect((await push(client, body)).status).toBe(200);
+      const before = await accountState(h.db, userId);
+      h.onPause('pushHash', () => {
+        h.clock.advance(61 * DAY);
+        return Promise.resolve();
+      });
+      const res = await push(client, body);
+      expect(res.status).toBe(401);
+      expect(await accountState(h.db, userId)).toEqual(before);
+    });
+
+    it('over the quota, a session that expires between the snapshot and the quota read is 401', async () => {
+      const gated = gatedDb(db());
+      const h = makeHarness(gated.db, { quotaBytes: 1 });
+      const { client, userId } = await signedIn(h);
+      await seed(client, 1);
+      const before = await accountState(h.db, userId);
+      // Expires after the snapshot read the session as valid, so only the quota read's fresh time sees it.
+      gated.arm('after', hasSql('SELECT request_hash'), () => {
+        h.clock.advance(61 * DAY);
+        return Promise.resolve();
+      });
+      const res = await push(client, pushBody([change(uuid())]));
+      expect(gated.fired()).toBe(true);
+      expect(res.status).toBe(401);
+      expect(await accountState(h.db, userId)).toEqual(before);
+    });
+  });
+
+  describe('M2: every response value comes from a read guarded with the authorization', () => {
+    /** Seeds record `r` at seq 1 and returns it with the body of a push that conflicts on it. */
+    async function setup(h: Harness, client: Client) {
+      const seeded = change(uuid());
+      expect((await push(client, pushBody([seeded]))).status).toBe(200);
+      const fresh = uuid();
+      return { seeded, fresh, body: pushBody([change(seeded.id, 0), change(fresh)]) };
+    }
+
+    const expected = (seeded: PushChange, fresh: string) => [
+      { id: seeded.id, status: 'conflict', current: { seq: 1, deleted: false, blob: seeded.blob } },
+      { id: fresh, status: 'ok', seq: 3 },
+    ];
+
+    it.each(['reset', 'revoke'] as const)(
+      'a %s committed right after the write batch: the conflict rows come from inside that batch',
+      async (kind) => {
+        const gated = gatedDb(db());
+        const h = makeHarness(gated.db);
+        const { client, creds } = await signedIn(h);
+        const { seeded, fresh, body } = await setup(h, client);
+        const competitor = kind === 'reset' ? resetter(client) : await revoker(h, client, creds);
+        gated.arm('after', hasSql('INSERT INTO push_batches'), competitor);
+        const res = await push(client, body);
+        expect(gated.fired()).toBe(true);
+        expect(res.status).toBe(200);
+        expect(res.body.results).toEqual(expected(seeded, fresh));
+        expect(gated.callsAfter()).toBe(0);
+      },
+    );
+
+    it.each(['reset', 'revoke'] as const)(
+      'a %s committed right after a replay snapshot: the replay answers from that snapshot',
+      async (kind) => {
+        const gated = gatedDb(db());
+        const h = makeHarness(gated.db);
+        const { client, creds } = await signedIn(h);
+        const { seeded, fresh, body } = await setup(h, client);
+        const first = await push(client, body);
+        expect(first.body.results).toEqual(expected(seeded, fresh));
+        const competitor = kind === 'reset' ? resetter(client) : await revoker(h, client, creds);
+        gated.arm('after', hasSql('SELECT request_hash'), competitor);
+        const again = await push(client, body);
+        expect(gated.fired()).toBe(true);
+        expect(again.status).toBe(200);
+        expect(again.body).toEqual(first.body);
+        expect(gated.callsAfter()).toBe(0);
+      },
+    );
+
+    it.each([
+      ['reset', 409, 'stale_key'],
+      ['revoke', 401, 'unauthorized'],
+    ] as const)(
+      'a %s committed right before a replay snapshot wins (%i)',
+      async (kind, status, code) => {
+        const gated = gatedDb(db());
+        const h = makeHarness(gated.db);
+        const { client, creds } = await signedIn(h);
+        const { body } = await setup(h, client);
+        expect((await push(client, body)).status).toBe(200);
+        const competitor = kind === 'reset' ? resetter(client) : await revoker(h, client, creds);
+        gated.arm('before', hasSql('SELECT request_hash'), competitor);
+        const res = await push(client, body);
+        expect(gated.fired()).toBe(true);
+        expect(res.status).toBe(status);
+        expect(res.body).toMatchObject({ error: { code } });
+      },
+    );
+
+    it('a revoke committed right before the quota read is 401 and nothing is written', async () => {
+      const gated = gatedDb(db());
+      const h = makeHarness(gated.db, { quotaBytes: 1 });
+      const { client, creds, userId } = await signedIn(h);
+      await seed(client, 1);
+      gated.arm(
+        'before',
+        (stmts) => stmts[0]?.sql === GUARD_PROBE,
+        await revoker(h, client, creds),
+      );
+      const before = await accountState(h.db, userId);
+      const res = await push(client, pushBody([change(uuid())]));
+      expect(gated.fired()).toBe(true);
+      expect(res.status).toBe(401);
+      expect(await accountState(h.db, userId)).toEqual(before);
+    });
+  });
+
+  it('m8: a replay that changes only the body dekGen is 400 (blob headers first), not 422 or 409', async () => {
+    const h = makeHarness(db());
+    const { client, userId } = await signedIn(h);
+    const body = pushBody([change(uuid())]);
+    expect((await push(client, body)).status).toBe(200);
+    const before = await accountState(h.db, userId);
+    const res = await push(client, { ...body, dekGen: 2 });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      error: { code: 'bad_request', message: `${ERROR_MESSAGES.bad_request} (changes.0.blob)` },
+    });
+    expect(await accountState(h.db, userId)).toEqual(before);
+  });
+
   it('accepts a blob of exactly maxBlobBytes', async () => {
     const h = makeHarness(db());
     const { client } = await signedIn(h);
@@ -641,6 +905,25 @@ describe.each(BACKENDS)('POST /api/sync/push (%s)', (backend) => {
       const again = await push(client, body);
       expect(again.body).toEqual(res.body);
       expect(spy.maxPerCall()).toBeLessThanOrEqual(LIMITS.pullPageBytes);
+    });
+
+    it('X2: a missing row stays current: null after the blob budget is spent', async () => {
+      const h = makeHarness(db());
+      const { client } = await signedIn(h);
+      const ids = await seedMaxBlobs(client);
+      const missing = uuid();
+      const res = await push(
+        client,
+        pushBody([...ids.map((id) => change(id, 0)), change(missing, 5)]),
+      );
+      expect(res.status).toBe(200);
+      expect(res.body.results).toHaveLength(31);
+      expect(res.body.results[MAX_BLOBS_PER_PAGE]).toEqual({
+        id: ids[MAX_BLOBS_PER_PAGE],
+        status: 'conflict',
+        refetch: true,
+      });
+      expect(res.body.results[30]).toEqual({ id: missing, status: 'conflict', current: null });
     });
 
     it('a pull of the same rows also reads at most one page of blob text per call', async () => {
@@ -884,6 +1167,18 @@ describe.each(BACKENDS)('GET /api/sync/pull (%s)', (backend) => {
     const { client } = await signedIn(h);
     expect((await client.call('GET', '/api/sync/pull')).status).toBe(400);
     expect((await client.call('GET', '/api/sync/pull?since=0&limit=5')).status).toBe(400);
+  });
+
+  it('M1/M2: a revoke committed right before the page read is 401, with no rows', async () => {
+    const gated = gatedDb(db());
+    const h = makeHarness(gated.db);
+    const { client, creds } = await signedIn(h);
+    await seed(client, 2);
+    gated.arm('before', (stmts) => stmts[0]?.sql === PULL_USER, await revoker(h, client, creds));
+    const res = await pullSince(client, 0);
+    expect(gated.fired()).toBe(true);
+    expect(res.status).toBe(401);
+    expect(res.body).not.toHaveProperty('changes');
   });
 
   it('needs a session (401)', async () => {
