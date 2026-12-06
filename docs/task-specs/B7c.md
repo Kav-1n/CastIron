@@ -6,8 +6,8 @@ Common rules: `docs/task-specs/_build-common.md` and `docs/task-specs/_feature-c
 - Setup: `. .\scripts\env.ps1; npm ci`, then build the fixture bundles as `docs/notes/B2.md` describes.
 - Depends on B7a1 and B7a2 (and through them U1, B4a, B1b with B1c and C1, and B2), all merged into your base.
 - Area: `apps/web/src/features/targets/checkin/`, your export and contribution lines in `features/targets/index.ts`
-  and one link on B7a1's `/targets` page. Everything else in `features/targets/` is B7a1's; ask the coordinator if
-  an export you need is missing.
+  and one link in B7a1's `features/targets/TargetsPage.tsx`. Everything else in `features/targets/` is B7a1's; ask
+  the coordinator if an export you need is missing.
 
 ## Goal
 Build the weekly adaptive check-in: a calm, once-a-week review of trend weight, logged intake and the adaptive
@@ -49,6 +49,8 @@ routes, so the barrel would be circular); import `useWeightTrend` from `features
      (aliasing the two core `CALC_VERSION`s). `compute(db)` maps `await buildCheckInInput(day)` to
      `AdaptiveTdeeInput` (`previous` = its `previousTdee`) and returns `adaptiveTdee(...)`, or `null` when the
      profile is incomplete. Export `useTdee(day)` (`useDerived` with the same arguments); B7b reads it.
+   - If B7b has merged when you start, switch its Adaptive Expenditure card to `useTdee` and delete
+     `features/progress/nutrition/adaptiveExpenditure.ts` and its test (allowed for this change only).
    - No profile: the page shows B7a1's incomplete-profile line with a link to `/targets`.
 
 3. **Due logic and the Today card** (`checkin/due.ts`, `checkin/CheckInDueCard.tsx`; TG-3).
@@ -106,8 +108,8 @@ routes, so the barrel would be circular); import `useWeightTrend` from `features
      (`adultTargetsOnly`, `invalidTargets`, `belowMinimum`, `lifeStage`, `adaptiveOnly`) and writes nothing.
      Otherwise `const { status, ...fields } = decision;` then `put('checkIns', { id: crypto.randomUUID(), ...fields,
      note })`; announce "Targets updated to {energy} starting today" (Numbers-light can't reach this path), go to
-     `/today` and show the Undo toast (≥ 5 s) that removes that record. B4a's `RecordTooLargeError` shows the
-     generic save error; add no size guard of your own.
+     `/today` and show the Undo toast (≥ 5 s) that removes that record. `RecordTooLargeError` (from
+     `@castiron/core/sync`, thrown by `put`/`putMany`) shows the generic save error; add no size guard of your own.
    - Keep current: `decideCheckIn(proposal, 'keepCurrent')`; `null` (no earlier targets) disables the button with
      "There are no earlier targets to keep."; `unsafe` as above; otherwise write it like Accept and return to
      `/today` with "Kept your current targets".
@@ -133,10 +135,11 @@ routes, so the barrel would be circular); import `useWeightTrend` from `features
 11. **Exports and contributions** (`features/targets/index.ts`): the route, the Today card `checkin.due`, `useTdee`,
     `useCheckInDue`; palette commands "Weekly check-in" (global, → `/check-in`), "Accept check-in" and "Keep current
     targets" (scoped to `/check-in`, calling the page's handlers through a module-level ref the page sets on mount;
-    a no-op with an announcement when the button is disabled), all with `keys` omitted (needs U1's optional
-    `keys`, a `docs/notes/S1.md` follow-up; ask the coordinator if it hasn't landed). No quick action and no
-    `moreLinks`: `/check-in` is reached from the Today card, MoreHub's static "Targets & Check-in" row, the palette
-    and a "Weekly check-in" link you add on `/targets`.
+    a no-op with an announcement when the button is disabled), all with `keys` omitted (U1f, merged before
+    this task, makes `keys` optional). No quick action and no `moreLinks`: `/check-in` is reached from the Today
+    card, MoreHub's static "Targets & Check-in" row, the palette and one "Weekly check-in" link (to `/check-in`) you
+    add beside "Check-in weekday" in B7a1's `apps/web/src/features/targets/TargetsPage.tsx`, shown when
+    `mode === 'adaptive'`; touch nothing else in that file.
 
 12. **Note** `docs/notes/B7c.md`, including the measured proposal time.
 
@@ -162,7 +165,11 @@ Everything in `_feature-common.md`, plus:
 
 ## Allowed paths
 - `apps/web/src/features/targets/checkin/**`, your export and contribution lines in
-  `apps/web/src/features/targets/index.ts`, and the one "Weekly check-in" link on B7a1's `/targets` page.
+  `apps/web/src/features/targets/index.ts`, and the one "Weekly check-in" link in
+  `apps/web/src/features/targets/TargetsPage.tsx` (deliverable 11).
+- Only if B7b has merged when you start (deliverable 2): B7b's Adaptive Expenditure card file under
+  `apps/web/src/features/progress/nutrition/` (B7b.md names no file; it is the component that imports
+  `adaptiveExpenditure.ts`), and deleting `features/progress/nutrition/adaptiveExpenditure.ts` and its test.
 - `e2e/checkin-*.spec.ts`; `e2e/fixtures/checkin/**` (the seeded vector, small and deterministic).
 - `docs/notes/B7c.md`; the shared files listed in `_feature-common.md`. No coverage line (B7a1's `targets` line
   covers `checkin/`).
