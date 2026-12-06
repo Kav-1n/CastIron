@@ -7,3 +7,5 @@ export * from './warmups.ts';
 export * from './plates.ts';
 export * from './rest.ts';
 export * from './stats.ts';
+export * from './gym-fit.ts';
+export * from './substitution.ts';

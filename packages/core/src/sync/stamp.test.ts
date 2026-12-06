@@ -7,6 +7,7 @@ import {
   mergeUnitOf,
   parseRecord,
   PLANNED_SETS_MAX,
+  ROUTINE_EXERCISES_MAX,
   SETTINGS_DEFAULTS,
   SINGLETON_IDS,
   SINGLETON_TABLES,
@@ -355,6 +356,16 @@ describe('stamp', () => {
           },
         },
       })),
+      gymAdapt: {
+        gymId: slotId(9003),
+        swappedKeys: Array.from({ length: Math.floor(ROUTINE_EXERCISES_MAX / 2) }, (_, i) =>
+          slotId(1000 + i),
+        ),
+        leftOutKeys: Array.from(
+          { length: ROUTINE_EXERCISES_MAX - Math.floor(ROUTINE_EXERCISES_MAX / 2) },
+          (_, i) => slotId(2000 + i),
+        ),
+      },
     });
     /** The stamped record's canonical size, also when it is over the limit. */
     const bytesOf = (slots: number, perSlot: number, slotNote = 200): number => {
@@ -385,16 +396,16 @@ describe('stamp', () => {
         BASE_MS,
       );
       const bytes = canonicalByteLength(record);
-      expect(bytes).toBe(19_237);
+      expect(bytes).toBe(20_548);
       expect(bytes).toBeLessThanOrEqual(MAX_RECORD_BYTES);
       const parsed = parseRecord('workouts', record);
       if (!parsed.ok) throw parsed.error;
     });
 
     it(
-      'with 200-character slot notes fits at most 20, 12, 6 and 4 planned sets per slot with 12, 20, 30 and 40 slots; past that the write throws',
+      'with 200-character slot notes fits at most 20, 11, 6 and 4 planned sets per slot with 12, 20, 30 and 40 slots; past that the write throws',
       () => {
-        expect([12, 20, 30, 40].map((slots) => mostSetsPerSlot(slots))).toEqual([20, 12, 6, 4]);
+        expect([12, 20, 30, 40].map((slots) => mostSetsPerSlot(slots))).toEqual([20, 11, 6, 4]);
         // Within the array maximums, yet over the byte limit: the write path gets RecordTooLargeError.
         expect(() => stamp('workouts', null, workout(40, 5), h(1), NODE_A, BASE_MS)).toThrow(
           RecordTooLargeError,
@@ -521,6 +532,57 @@ describe('untouched additive defaults (A1v §5)', () => {
     expect(canonicalJson(merge('settings', parsed.record, parsed.record))).toBe(
       canonicalJson(parsed.record),
     );
+  });
+
+  it('[PG-8] fills default gyms on a pre-gyms settings record without stamping it and merges gyms as one unit', () => {
+    const old = predating(fresh, 'gyms');
+    expect(Object.hasOwn(old, 'gyms')).toBe(false);
+    const parsed = parseRecord('settings', old);
+    if (!parsed.ok) throw parsed.error;
+    if (parsed.newer) throw new Error('expected a current-version record');
+    expect(parsed.record.gyms).toEqual(SETTINGS_DEFAULTS.gyms);
+    expect(Object.hasOwn(parsed.record.fieldHlc, 'gyms')).toBe(false);
+
+    const homeGym = {
+      activeId: ID,
+      list: [
+        { id: ID, name: 'Home', equipment: ['dumbbell'] as const, apparatus: ['bench'] as const },
+      ],
+    };
+    const onB = stamp(
+      'settings',
+      old,
+      asInput<'settings'>({ ...applyDefaults('settings', old), gyms: homeGym }),
+      h(2),
+      NODE_B,
+      BASE_MS + 2,
+    ).record;
+    const onA = editUnits(old);
+    expect(Object.hasOwn(onA.fieldHlc, 'gyms')).toBe(false);
+    for (const merged of [merge('settings', onA, onB), merge('settings', onB, onA)] as Settings[]) {
+      expect(merged.gyms).toEqual(homeGym);
+      expect(merged.units.mass).toBe('lb');
+    }
+
+    // Concurrent edits to gyms on two devices keep the one with the larger HLC (one merge unit).
+    const bwGym = {
+      activeId: ID,
+      list: [{ id: ID, name: 'Travel', equipment: [] as const, apparatus: [] as const }],
+    };
+    const laterOnA = stamp(
+      'settings',
+      onA,
+      asInput<'settings'>({ ...onA, gyms: bwGym }),
+      h(12),
+      NODE_A,
+      BASE_MS + 12,
+    ).record;
+    for (const merged of [
+      merge('settings', laterOnA, onB),
+      merge('settings', onB, laterOnA),
+    ] as Settings[]) {
+      expect(merged.gyms).toEqual(bwGym);
+    }
   });
 
   /** Every top-level field with a default that is its own merge unit: the fields a release may add. */

@@ -3,6 +3,7 @@ import { z } from '../zod.ts';
 import { Day, EpochMs, ExerciseId, MASS_UNITS, Name, Note, Uuid, measure } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
+import { ROUTINE_EXERCISES_MAX } from './routines.ts';
 import {
   Load,
   PLANNED_SETS_MAX,
@@ -15,9 +16,9 @@ import {
 /**
  * Most exercise slots in one workout (§4.9). Being within this and `PLANNED_SETS_MAX` does not guarantee a
  * workout fits: the write path throws `RecordTooLargeError` when the stamped record is over `MAX_RECORD_BYTES`
- * (40,960). With the longest suggestion reason code (32 characters) and 500-character slot notes, 12 slots × 6
- * planned sets is about 19.2 kB; with 200-character slot notes, 12, 20, 30 and 40 slots fit at most 20, 12, 6 and 4
- * planned sets each (`stamp.test.ts`, realistic workout sizes).
+ * (40,960). With the longest suggestion reason code (32 characters), a full `gymAdapt` (30 keys) and
+ * 500-character slot notes, 12 slots × 6 planned sets is about 20.5 kB; with 200-character slot notes, 12, 20,
+ * 30 and 40 slots fit at most 20, 11, 6 and 4 planned sets each (`stamp.test.ts`, realistic workout sizes).
  */
 export const WORKOUT_EXERCISES_MAX = 40;
 
@@ -67,6 +68,43 @@ export const WorkoutExercise = z.looseObject({
 });
 export type WorkoutExercise = z.infer<typeof WorkoutExercise>;
 
+/**
+ * How Adapt for <gym> (PRD PG-8) changed this session from its routine. `gymId` is the gym profile it was
+ * fitted to. `swappedKeys` are the workout slot keys whose exercise the fit replaced (Adapt keeps slot keys,
+ * so they are also routine slot keys). `leftOutKeys` are the routine slot keys the fit left out of the
+ * session. B6b-2's "Update routine template" keeps those routine slots exactly as they are. Null when the
+ * session was not adapted. Its own merge unit. Never checked against `exercises` or the session's slots,
+ * because the user can still edit the session and the routine can change later.
+ */
+export const GymAdapt = z
+  .looseObject({
+    gymId: Uuid,
+    swappedKeys: z.array(Uuid).max(ROUTINE_EXERCISES_MAX),
+    leftOutKeys: z.array(Uuid).max(ROUTINE_EXERCISES_MAX),
+  })
+  .superRefine((adapt, ctx) => {
+    checkUnique(adapt.swappedKeys, (key) => key, ctx, ['swappedKeys'], 'slot key');
+    checkUnique(adapt.leftOutKeys, (key) => key, ctx, ['leftOutKeys'], 'slot key');
+    const swapped = new Set(adapt.swappedKeys);
+    adapt.leftOutKeys.forEach((key, index) => {
+      if (swapped.has(key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['leftOutKeys', index],
+          message: 'A slot key is either swapped or left out, not both',
+        });
+      }
+    });
+    if (adapt.swappedKeys.length + adapt.leftOutKeys.length > ROUTINE_EXERCISES_MAX) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['leftOutKeys'],
+        message: `At most ${String(ROUTINE_EXERCISES_MAX)} adapted slot keys in total`,
+      });
+    }
+  });
+export type GymAdapt = z.infer<typeof GymAdapt>;
+
 export const workoutShape = {
   day: Day,
   startedAt: EpochMs,
@@ -83,6 +121,7 @@ export const workoutShape = {
   readiness: z.int().min(1).max(5).nullable(),
   bodyweight: measure(MASS_UNITS, { gt: 0 }).nullable(),
   exercises: z.array(WorkoutExercise).max(WORKOUT_EXERCISES_MAX),
+  gymAdapt: GymAdapt.nullable(),
 };
 
 type WorkoutShaped = z.infer<z.ZodObject<typeof workoutShape>>;
@@ -139,5 +178,6 @@ export const workouts = defineTable({
     readiness: null,
     bodyweight: null,
     exercises: [],
+    gymAdapt: null,
   },
 });
