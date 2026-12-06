@@ -39,9 +39,16 @@ const NO_DEXIE = {
     'Only src/db/ and src/sync/ may import dexie. Read data with useLiveQuery from dexie-react-hooks via a db/ repository (ADR-0002).',
 };
 
+// Zod runs a `new Function('')` probe unless `jitless` is set first, which the CSP reports (ADR-0005). Only
+// core/schema/zod.ts imports Zod; it sets `jitless` and re-exports `z` (B1 fix round 3).
+const ZOD_MESSAGE_APPS =
+  'Import z from @castiron/core/schema, never from zod: core sets Zod to jitless there, so the CSP never sees an eval probe (ADR-0005).';
+const NO_ZOD = [{ name: 'zod', message: ZOD_MESSAGE_APPS }];
+const NO_ZOD_SUBPATHS = [{ regex: '^zod/', message: ZOD_MESSAGE_APPS }];
+
 /** Builds the web `no-restricted-imports` options for one kind of file. */
 function webImportRules({ allowDexie = false, featureEscapeDepth = null } = {}) {
-  const patterns = [...NO_SERVER_FROM_WEB, NO_FEATURE_INTERNALS];
+  const patterns = [...NO_SERVER_FROM_WEB, NO_FEATURE_INTERNALS, ...NO_ZOD_SUBPATHS];
   if (featureEscapeDepth !== null) {
     // Inside src/features/<area>/..., relative imports may not leave the area folder. Cross-area and
     // shared imports use the "@/" alias, which the NO_FEATURE_INTERNALS rule then constrains to index files.
@@ -51,7 +58,7 @@ function webImportRules({ allowDexie = false, featureEscapeDepth = null } = {}) 
         'A feature must not reach outside its own folder with a relative import. Use "@/ui", "@/db", "@/lib" or "@/features/<other>" (index only).',
     });
   }
-  return ['error', { paths: allowDexie ? [] : [NO_DEXIE], patterns }];
+  return ['error', { paths: [...(allowDexie ? [] : [NO_DEXIE]), ...NO_ZOD], patterns }];
 }
 
 const NODE_BUILTINS = builtinModules.flatMap((name) => [name, `node:${name}`]);
@@ -73,9 +80,18 @@ const CORE_IMPORT_RULES = [
         name: 'fast-check',
         message: 'fast-check is test tooling: only core tests and core/testing may import it (B1).',
       },
+      {
+        name: 'zod',
+        message:
+          'Import z from core/schema/zod.ts, never from zod: it sets Zod to jitless before any schema is built, for the CSP (ADR-0005).',
+      },
     ],
     patterns: [
       { group: ['node:*'], message: '@castiron/core must not use Node APIs (ADR-0002).' },
+      {
+        regex: '^zod/',
+        message: 'Import z from core/schema/zod.ts, never from a zod subpath (ADR-0005 CSP).',
+      },
       {
         group: ['@castiron/web', '@castiron/web/**', '@castiron/server', '@castiron/server/**'],
         message: '@castiron/core is a leaf package; apps depend on it, never the reverse.',
@@ -199,16 +215,16 @@ function coreBlocks(catchAll, glob, rules) {
 const CORE_SRC = 'packages/core/src';
 const CORE_MODULE_RULES = [
   { module: 'units', allowedBare: [], allowedModules: [] },
-  { module: 'schema', allowedBare: ['zod'], allowedModules: ['units'] },
-  { module: 'sync', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
-  { module: 'nutrition', allowedBare: ['zod'], allowedModules: ['schema', 'units', 'body'] },
-  { module: 'training', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
-  { module: 'body', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
+  { module: 'schema', allowedBare: [], allowedModules: ['units'] },
+  { module: 'sync', allowedBare: [], allowedModules: ['schema', 'units'] },
+  { module: 'nutrition', allowedBare: [], allowedModules: ['schema', 'units', 'body'] },
+  { module: 'training', allowedBare: [], allowedModules: ['schema', 'units'] },
+  { module: 'body', allowedBare: [], allowedModules: ['schema', 'units'] },
   {
     module: 'text',
-    allowedBare: ['zod'],
+    allowedBare: [],
     allowedModules: ['units'],
-    allowedFiles: ['schema/common.ts'],
+    allowedFiles: ['schema/common.ts', 'schema/zod.ts'],
   },
 ];
 
@@ -257,6 +273,12 @@ export default defineConfig(
     },
   },
 
+  // Apps: no direct Zod import (the web and server blocks below repeat this ban, since they replace the options).
+  {
+    files: ['apps/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: NO_ZOD, patterns: NO_ZOD_SUBPATHS }] },
+  },
+
   // Web app: browser globals, React hooks rules, import boundaries.
   {
     files: [`${WEB_SRC}/**/*.{ts,tsx}`],
@@ -303,10 +325,22 @@ export default defineConfig(
     ],
     {
       module: 'testing',
-      allowedBare: ['vitest', 'fast-check', 'zod'],
+      allowedBare: ['vitest', 'fast-check'],
       allowedModules: CORE_MODULES,
     },
   ),
+  {
+    // The one core file that imports Zod: it sets `jitless` before any schema exists (ADR-0005 CSP).
+    files: [`${CORE_SRC}/schema/zod.ts`],
+    rules: {
+      'no-restricted-imports': coreImportRules({
+        module: 'schema',
+        allowedBare: ['zod'],
+        allowedModules: [],
+        depth: 0,
+      }),
+    },
+  },
   {
     // The import-rule test drives ESLint itself, and imports nothing from core.
     files: [`${CORE_SRC}/testing/import-rules.test.ts`],
@@ -331,12 +365,14 @@ export default defineConfig(
       'no-restricted-imports': [
         'error',
         {
+          paths: NO_ZOD,
           patterns: [
             {
               group: ['@castiron/web', '@castiron/web/**'],
               message: 'apps/server must not import apps/web.',
             },
             { regex: '(^|/)apps/web(/|$)', message: 'apps/server must not import apps/web.' },
+            ...NO_ZOD_SUBPATHS,
           ],
         },
       ],

@@ -2,7 +2,7 @@
  * `dayStatus`: whether a diary day is complete, for adaptive TDEE (ARCHITECTURE §4.9 Nutrition, NU-6).
  * Logical key `day`: one live record per day (§4.10).
  */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { Day, Note } from '../common.ts';
 import { defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

@@ -1,5 +1,5 @@
 /** `settings`: the singleton holding the user's preferences (ARCHITECTURE §4.9 Targets and body). */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import {
   ENERGY_UNITS,
   EpochMs,

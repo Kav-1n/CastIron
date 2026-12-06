@@ -1,5 +1,5 @@
 /** `waterLogs`: one record per water tap (ARCHITECTURE §4.9 Nutrition, NU-5). */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { Day, EpochMs, VOLUME_UNITS, measure } from '../common.ts';
 import { defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

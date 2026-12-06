@@ -1,5 +1,5 @@
 /** `diaryEntries`: one logged food (ARCHITECTURE §4.9 Nutrition). */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import {
   Day,
   EpochMs,

@@ -1,5 +1,5 @@
 /** `programs`: a schedule of routines over weeks (ARCHITECTURE §4.9 Training). */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { Day, Name, Uuid, Weekday } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

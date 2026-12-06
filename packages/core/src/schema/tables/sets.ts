@@ -2,7 +2,7 @@
  * `sets`: one performed set (ARCHITECTURE §4.9 Training). A set record is created on its first edit or
  * completion; untouched planned sets are never stored.
  */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { DISTANCE_UNITS, EpochMs, ExerciseId, Note, Uuid, measure } from '../common.ts';
 import { defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

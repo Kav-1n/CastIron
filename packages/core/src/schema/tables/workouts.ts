@@ -1,5 +1,5 @@
 /** `workouts`: one training session (ARCHITECTURE §4.9 Training). Its sets live in `sets`. */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { Day, EpochMs, ExerciseId, MASS_UNITS, Name, Note, Uuid, measure } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

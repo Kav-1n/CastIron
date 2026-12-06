@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { z } from 'zod';
+import type { z } from '../schema/zod.ts';
 import { CustomMacros, MACRO_PRESETS, MacroSettings } from '../schema/tables/targets.ts';
 import {
   CUSTOM_MACRO_LIMITS,

@@ -6,7 +6,7 @@
  * object, an array, or a write group. Merge combines units from different writes, so a rule spanning two units
  * could reject a record that merge produced from two valid ones, and a pulled record would then land in `foreign`.
  */
-import { z } from 'zod';
+import { z } from './zod.ts';
 import { EpochMs, Hlc, Uuid } from './common.ts';
 
 /** The envelope field names, in the order of §4.2. None of them is a merge unit except `deleted`. */

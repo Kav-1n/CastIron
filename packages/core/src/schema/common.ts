@@ -16,7 +16,7 @@
  * - An object schema with a cross-field check (`NutritionSnapshot`) also exports its plain shape and the check
  *   function. `.extend()` with new keys keeps the check, but `.pick()` and `.omit()` throw on refined objects.
  */
-import { z } from 'zod';
+import { z } from './zod.ts';
 import { CM_PER_IN, KG_PER_LB, ML_PER_US_FL_OZ, M_PER_MI } from '../units/index.ts';
 
 // ----------------------------------------------------------------------------------------------------------

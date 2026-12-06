@@ -1,5 +1,5 @@
 /** `targets`: the singleton holding the user's nutrition-target settings (ARCHITECTURE §4.9, TG-1–TG-6). */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { DailyTargets, MASS_UNITS, SINGLETON_IDS, Weekday, measure } from '../common.ts';
 import { checkSingletonId, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

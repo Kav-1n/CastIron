@@ -2,7 +2,7 @@
  * `exercisePrefs`: per-exercise preferences (ARCHITECTURE §4.9 Training). Logical key `exerciseId`: one live
  * record per exercise (§4.10).
  */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { ExerciseId, MASS_UNITS, Note, Uuid, measure } from '../common.ts';
 import { defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

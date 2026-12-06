@@ -1,5 +1,5 @@
 /** `savedMeals`: a reusable set of food snapshots logged in one tap (ARCHITECTURE §4.9 Nutrition, FD-7). */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { Name, SnapshotItem, Uuid } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

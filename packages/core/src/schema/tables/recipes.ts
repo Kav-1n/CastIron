@@ -1,5 +1,5 @@
 /** `recipes`: a recipe built from ingredient snapshots (ARCHITECTURE §4.9 Nutrition, FD-6). */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { Name, Note, SnapshotItem } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

@@ -1,5 +1,5 @@
 /** `routines`: a reusable workout template (ARCHITECTURE §4.9 Training). */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { ExerciseId, MASS_UNITS, Name, Note, Uuid, measure } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

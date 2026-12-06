@@ -3,7 +3,7 @@
  * and `sets` (performed sets) (ARCHITECTURE §4.9 Training). One module, so the table modules import it and not
  * each other.
  */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { DISTANCE_UNITS, MASS_UNITS, measure } from '../common.ts';
 
 export const SET_KINDS = ['warmup', 'working', 'drop', 'failure'] as const;

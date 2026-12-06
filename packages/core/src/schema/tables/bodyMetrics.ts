@@ -1,5 +1,5 @@
 /** `bodyMetrics`: one weigh-in or body measurement (ARCHITECTURE §4.9 Targets and body). */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { Day, EpochMs, LENGTH_UNITS, MASS_UNITS, Note, PERCENT_UNITS, measure } from '../common.ts';
 import { defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

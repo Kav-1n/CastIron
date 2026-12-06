@@ -1,7 +1,7 @@
 /**
  * The registry of synced tables (ARCHITECTURE §4.9): name → definition, record parsing and read-time defaults.
  */
-import type { z } from 'zod';
+import type { z } from './zod.ts';
 import { SINGLETON_IDS } from './common.ts';
 import { Envelope } from './envelope.ts';
 import { bodyMetrics } from './tables/bodyMetrics.ts';

@@ -2,7 +2,7 @@
  * Building blocks for the table modules in `schema/tables/`: the table definition type, `defineTable` (which checks
  * a definition's internal consistency when the module loads) and small refinement helpers.
  */
-import type { z } from 'zod';
+import type { z } from './zod.ts';
 import { GROUP_PREFIX, isEnvelopeKey, isFieldName, isGroupName } from './envelope.ts';
 
 /** Write groups of one table: group name (`g:` prefixed) → the fields that change together (§4.4). */

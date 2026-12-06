@@ -3,7 +3,7 @@
  * is a new record; deleting one is an undo. The targets for a day come from the last live check-in with
  * `effectiveFrom ≤ day`, ordered by `(effectiveFrom, hlc, id)`.
  */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { DailyTargets, Day, Note } from '../common.ts';
 import { defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

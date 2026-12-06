@@ -1,5 +1,5 @@
 /** `customFoods`: a food the user created, stored per 100 g or 100 ml (ARCHITECTURE §4.9 Nutrition, FD-5). */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import { Gtin14, Name, Note, Nutrients, PORTIONS_MAX, Portion } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';

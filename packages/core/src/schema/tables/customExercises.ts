@@ -2,7 +2,7 @@
  * `customExercises`: an exercise the user added to the library (ARCHITECTURE §4.9 Training). Custom exercises
  * are not scored in the v1 Strength Score. Their ids in other tables are `custom:<record id>`.
  */
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import {
   Equipment,
   LoadType,
