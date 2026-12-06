@@ -812,6 +812,92 @@ const RULES: readonly Rule[] = [
       exercises: [{ ...slot(1), notes: 'n'.repeat(501) }],
     }),
   },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt accepts null or a valid object with a UUID gymId',
+    accept: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2)], leftOutKeys: [id(3)] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: 'not-a-uuid', swappedKeys: [], leftOutKeys: [] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt accepts null and rejects a non-UUID slot key in swappedKeys',
+    accept: (b) => ({ ...b, gymAdapt: null }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: ['bad-key'], leftOutKeys: [] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt rejects a non-UUID slot key in leftOutKeys',
+    accept: (b) => ({ ...b, gymAdapt: { gymId: id(1), swappedKeys: [], leftOutKeys: [id(2)] } }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [], leftOutKeys: ['bad-key'] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt swappedKeys are unique',
+    accept: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2), id(3)], leftOutKeys: [] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2), id(2)], leftOutKeys: [] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt leftOutKeys are unique',
+    accept: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [], leftOutKeys: [id(2), id(3)] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [], leftOutKeys: [id(2), id(2)] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt rejects a key in both swappedKeys and leftOutKeys',
+    accept: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2)], leftOutKeys: [id(3)] },
+    }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2)], leftOutKeys: [id(2)] },
+    }),
+  },
+  {
+    table: 'workouts',
+    rule: '[PG-8] gymAdapt allows at most 30 keys in total (30 accepted, 31 rejected)',
+    accept: (b) => ({
+      ...b,
+      gymAdapt: {
+        gymId: id(1),
+        swappedKeys: times(15, (i) => id(100 + i)),
+        leftOutKeys: times(15, (i) => id(200 + i)),
+      },
+    }),
+    reject: (b) => ({
+      ...b,
+      gymAdapt: {
+        gymId: id(1),
+        swappedKeys: times(16, (i) => id(100 + i)),
+        leftOutKeys: times(15, (i) => id(200 + i)),
+      },
+    }),
+  },
   // sets
   {
     table: 'sets',
@@ -1050,6 +1136,33 @@ describe('record-level rules', () => {
     const defaulted = applyDefaults('settings', older);
     expect(defaulted['gyms']).toEqual(SETTINGS_DEFAULTS.gyms);
     expect(TABLES.settings.fields.safeParse(defaulted).success).toBe(true);
+  });
+
+  it('[PG-8] workouts.gymAdapt reports path/message for overlap, keeps unknown keys, and defaults to null', () => {
+    const overlap = {
+      ...base('workouts'),
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2)], leftOutKeys: [id(3), id(2)] },
+    };
+    const bad = TABLES.workouts.fields.safeParse(overlap);
+    expect(bad.success).toBe(false);
+    expect(bad.error?.issues[0]?.path).toEqual(['gymAdapt', 'leftOutKeys', 1]);
+    expect(bad.error?.issues[0]?.message).toBe(
+      'A slot key is either swapped or left out, not both',
+    );
+
+    const withUnknown = {
+      ...base('workouts'),
+      gymAdapt: { gymId: id(1), swappedKeys: [id(2)], leftOutKeys: [], x_source: 'auto' },
+    };
+    const parsed = TABLES.workouts.fields.safeParse(withUnknown);
+    if (!parsed.success) throw parsed.error;
+    expect(parsed.data.gymAdapt).toMatchObject({ gymId: id(1), x_source: 'auto' });
+
+    const older: Json = { ...base('workouts') };
+    delete older['gymAdapt'];
+    const defaulted = applyDefaults('workouts', older);
+    expect(defaulted['gymAdapt']).toBeNull();
+    expect(TABLES.workouts.fields.safeParse(defaulted).success).toBe(true);
   });
 
   it('keeps unknown fields at the top level and in nested objects', () => {

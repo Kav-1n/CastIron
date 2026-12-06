@@ -302,6 +302,7 @@ describe('write groups and merge units', () => {
     for (const field of ['routineId', 'programId', 'programDayIndex']) {
       expect(mergeUnitOf('workouts', field)).toBe('g:source');
     }
+    expect(mergeUnitOf('workouts', 'gymAdapt')).toBe('gymAdapt');
     expect(mergeUnitOf('exercisePrefs', 'progressionPaused')).toBe('g:pause');
     expect(mergeUnitOf('exercisePrefs', 'pausedReason')).toBe('g:pause');
     expect(mergeUnitOf('exercisePrefs', 'restSec')).toBe('restSec');

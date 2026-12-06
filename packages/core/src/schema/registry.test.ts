@@ -251,9 +251,11 @@ describe('parseRecord', () => {
     });
     const result = parseRecord('workouts', old);
     if (!result.ok) throw result.error;
-    expect(result.record).toMatchObject({ exercises: [], notes: '' });
+    expect(result.record).toMatchObject({ exercises: [], notes: '', gymAdapt: null });
     expect(Object.hasOwn(result.record.fieldHlc, 'notes')).toBe(false);
+    expect(Object.hasOwn(result.record.fieldHlc, 'gymAdapt')).toBe(false);
     expect(Object.hasOwn(old, 'notes')).toBe(false);
+    expect(Object.hasOwn(old, 'gymAdapt')).toBe(false);
   });
 });
 
@@ -264,6 +266,7 @@ describe('applyDefaults', () => {
     expect(filled).not.toBe(stored);
     expect(filled['exercises']).toEqual([]);
     expect(filled['notes']).toBe('');
+    expect(filled['gymAdapt']).toBeNull();
     expect(filled['day']).toBe('2026-12-06');
     expect(Object.isFrozen(filled['exercises'])).toBe(false);
     expect(filled['exercises']).not.toBe(TABLES.workouts.defaults['exercises']);

@@ -471,6 +471,13 @@ const workoutSourceArb = fc.record({
   program: nullable(fc.record({ id: uuidArb, dayIndex: intIn(0, 100_000) })),
 });
 
+const gymAdaptArb = fc
+  .tuple(uuidArb, fc.uniqueArray(uuidArb, { maxLength: 6 }), fc.nat())
+  .map(([gymId, keys, cut]) => {
+    const split = keys.length === 0 ? 0 : cut % (keys.length + 1);
+    return { gymId, swappedKeys: keys.slice(0, split), leftOutKeys: keys.slice(split) };
+  });
+
 const workoutArb: fc.Arbitrary<Json> = fc.constantFrom(...WORKOUT_STATUSES).chain((status) =>
   fc
     .record({
@@ -490,6 +497,7 @@ const workoutArb: fc.Arbitrary<Json> = fc.constantFrom(...WORKOUT_STATUSES).chai
       readiness: nullable(intIn(1, 5)),
       bodyweight: nullable(massArb(positive(400))),
       exercises: fc.uniqueArray(workoutExerciseArb, { maxLength: 3, selector: (e) => e.key }),
+      gymAdapt: nullable(gymAdaptArb),
     })
     .map(({ source, ...rest }) => ({
       ...rest,

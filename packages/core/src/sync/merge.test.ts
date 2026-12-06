@@ -568,6 +568,7 @@ describe('exercisePrefs g:pause and workouts g:source merge as whole groups', ()
       readiness: null,
       bodyweight: null,
       exercises: [],
+      gymAdapt: null,
     },
     h(1),
     NODE_A,
