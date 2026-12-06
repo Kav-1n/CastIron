@@ -60,4 +60,3 @@ macros, food database), and **improves on both** (do not clone them).
 - Never deploy or publish anything publicly without the user's explicit OK.
 - Respect data licenses (e.g. Open Food Facts is ODbL → attribution + share-alike for the DB;
   USDA FoodData Central is public domain/CC0). Record the license of every dataset/asset you add.
-- Never scrape sites that forbid it, and never use paywalled or pirated content.
