@@ -27,6 +27,9 @@ You are a build worker on **Castiron**, a free, private, offline-first strength-
 - Start every shell with `. .\scripts\env.ps1` from the repo root (puts Node 26.14 / npm 11 on PATH).
 - No `&&`/`||` (use `;` and check `$LASTEXITCODE`), no heredocs (write files), no POSIX tools.
 - Python 3.12 is available. Playwright browsers live in `%LOCALAPPDATA%\ms-playwright`.
+- Other worktrees run Playwright at the same time. E2E picks a port from 4310–4809 based on the checkout path; if
+  `npm run e2e` still reports the port in use, set your own first (`$env:E2E_PORT = 4900; npm run ci`). Branches cut
+  before this rule existed use the fixed port 4310: wait a few minutes and rerun.
 - No Docker, WSL, Mac, Rust/MSVC. No Cloudflare login: never run anything that needs one (`wrangler login`,
   `wrangler deploy`, remote D1). Local `wrangler dev` is fine.
 

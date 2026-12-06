@@ -112,7 +112,9 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   **Undo** (toast, ≥ 5 s). *AC:* edits recompute from the entry's nutrient snapshot without network.
 - **NU-3 (M) Copy.** "Copy yesterday" (whole day or one section) and "Copy to…" for selected entries. *AC:* copies
   create new entries with the same snapshots at the target day/section.
-- **NU-4 (M) Quick add** calories with optional protein/carbs/fat and a label.
+- **NU-4 (M) Quick add** energy and/or protein/carbs/fat, with an optional label. *AC:* at least one value is
+  required; blank energy is derived as 4P + 4C + 9F and marked as derived; in numbers-light mode (WB-2) the energy is
+  stored but never shown.
 - **NU-5 (M) Water.** Tap-to-add presets (default 250 ml / 8 fl oz, editable), daily total vs target (§6), undo.
 - **NU-6 (M) Day completeness.** A day can be marked complete/incomplete; days with intake < 50% of the median are
   auto-flagged "looks incomplete" with a one-tap confirm (§2). *AC:* the flag feeds adaptive TDEE.
@@ -207,8 +209,10 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
 ### 6.8 Progress (PR)
 - **PR-1 (M) Strength Score** 0–600 overall and per group (Legs, Back, Chest, Shoulders, Arms) with level labels,
   coverage ("4/5 groups"), history chart, and an explanation page showing the method and all thresholds, labelled
-  as estimates (§9). Recomputed after every workout. *AC:* adding load with fewer reps or swapping exercises never
-  lowers the score; worked examples in §9 pass as unit tests.
+  as estimates (§9). Recomputed after every workout. *AC:* adding load with fewer reps, swapping exercises, or
+  training a group for the first time never lowers any group score or the overall score (a group with no scored data
+  counts as 0 in the overall); until all five groups are scored the overall shows "Building · n/5 groups" with no
+  level label, and the finish summary names newly scored groups; worked examples in §9 pass as unit tests.
 - **PR-2 (M) PRs and exercise history:** e1RM (RTS table when RPE/RIR logged, else Epley; ≤ 12 reps; §8), best weight
   per rep count, best volume; charts of e1RM/top set/volume; session table.
 - **PR-3 (M) Weekly volume** per muscle (hard sets, secondary = 0.5; §11) against the 10-set target and 6–20 band,
@@ -261,7 +265,11 @@ Implements ADR-0003/0005; flows listed in ADR-0005 §4.
 ### 6.13 Wellbeing and safety (WB)
 - **WB-1 (M)** Language and visuals per science §13: no good/bad foods, no "earn/burn", no red over-budget alarms,
   no failure streaks, no weight projections; weight shown as a trend.
-- **WB-2 (M) Numbers-light mode** hides calories and weight (habits, protein and training remain).
+- **WB-2 (M) Numbers-light mode** hides every energy value (intake, targets, remaining, expenditure, burn) and every
+  body-weight value (weigh-ins, trend, charts, goal weight); habits, macros, micronutrients and training remain.
+  Energy rings and bars give way to the protein bar. Weigh-ins can still be logged, without echoing the value. Weekly
+  adaptive check-ins (TG-3) pause while it is on, with a calm note, and resume when it is turned off. *(Amended
+  2026-12-06 after the D1 design review: the pause and the Quick add rule in NU-4 were previously unstated.)*
 - **WB-3 (M) Minors:** age from birth year/month; under 18 → no deficits, BMI goals or rates.
 - **WB-4 (M) Pregnancy/lactation mode** disables deficits and applies IOM increments (§13).
 - **WB-5 (M) Low-intake check-in:** 7-day average below the floor for 14 days → gentle message with support resources

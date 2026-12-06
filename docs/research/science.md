@@ -356,11 +356,16 @@ Women (bw clamped to 40–150 kg): a −57.96288,  b 13.6175032, c −0.11266554
    - R ≥ t₅ → `min(600, 500 + 100·(R − t₅)/(t₅ − t₄))`.
 5. **Muscle-group score** = max over the group's scored exercises. Groups: Legs (quads/hams sub-scores), Back, Chest,
    Shoulders, Arms.
-6. **Overall** = Σ wg·Sg / Σ wg over groups that have data, with weights Legs 0.40, Back 0.20, Chest 0.15,
-   Shoulders 0.13, Arms 0.12.
+6. **Overall** = Σ wg·Sg over all five groups (Σ wg = 1), with weights Legs 0.40, Back 0.20, Chest 0.15,
+   Shoulders 0.13, Arms 0.12. A group with no scored data counts as Sg = 0.
    - Weighting follows muscle mass: the lower body holds about 55% of skeletal muscle (Janssen 2000,
      [doi](https://doi.org/10.1152/jappl.2000.89.1.81)). The exact numbers are a heuristic.
-   - Show coverage, e.g. "4/5 groups".
+   - Show coverage, e.g. "4/5 groups". Until all five groups are scored, show the overall as "Building · n/5
+     groups" with no level label, and name newly scored groups after a workout.
+   - **Amended 2026-12-06 (B1b review, coordinator decision):** the first draft divided by the weights of the groups
+     that have data. That made the overall drop when a group was trained for the first time (squat only 351.6 →
+     300.2 after a first curl), which breaks the PR-1 promise and rewards skipping muscle groups. Counting unscored
+     groups as 0 keeps the overall monotone in every set the user logs.
 7. **Update cadence:** recompute after every workout. No weekly batch.
 
 **Seed thresholds, as ratios of e1RM to bodyweight at the reference weight (heuristic, NOT from literature):**
