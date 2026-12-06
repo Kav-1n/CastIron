@@ -1,57 +1,59 @@
 import { expect, it } from 'vitest';
-import fc from 'fast-check';
-import { parseQuickAdd } from './index.ts';
+import { quickAddEntry, type QuickAddInput } from './index.ts';
 
-it('[NU-4] parses energy, preserves blank macros and accepts a label', () => {
-  expect(parseQuickAdd('450')).toEqual({
+const empty: QuickAddInput = { energy: null, proteinG: null, carbsG: null, fatG: null, label: '' };
+
+it('[NU-4] builds form entries and derives energy when only macros are given', () => {
+  expect(
+    quickAddEntry({ ...empty, proteinG: 30, carbsG: 40, fatG: 15, label: '  Cafe\u0301 lunch  ' }),
+  ).toEqual({
     ok: true,
-    label: '',
-    totals: { energyKcal: 450 },
-    energy: { value: 450, unit: 'kcal' },
+    label: 'Café lunch',
+    totals: { energyKcal: 415, proteinG: 30, carbsG: 40, fatG: 15 },
+    energy: { value: 415, unit: 'kcal', derived: true },
+    warnings: [],
   });
-  expect(parseQuickAdd(' 450 kcal 30p 40c 15f : lunch ')).toMatchObject({
-    ok: true,
-    label: 'lunch',
-    totals: { energyKcal: 450, proteinG: 30, carbsG: 40, fatG: 15 },
+  expect(quickAddEntry({ ...empty, proteinG: 30 })).toMatchObject({
+    totals: { energyKcal: 120, proteinG: 30 },
   });
-  const converted = parseQuickAdd('418.4 kJ 0f Meal');
-  expect(converted).toMatchObject({ ok: true, label: 'Meal', totals: { fatG: 0 } });
-  if (converted.ok) expect(converted.totals.energyKcal).toBeCloseTo(100, 12);
-  expect(parseQuickAdd('418.4 kJ: 2p breakfast')).toMatchObject({
-    ok: true,
-    label: '2p breakfast',
+  expect(quickAddEntry({ ...empty, proteinG: 0 })).toMatchObject({
+    totals: { energyKcal: 0, proteinG: 0 },
   });
-  expect(parseQuickAdd('300 vanilla coffee')).toMatchObject({ ok: true, label: 'vanilla coffee' });
 });
 
-it('[NU-4] returns typed parse errors and handles arbitrary Unicode', () => {
-  expect(parseQuickAdd('lunch')).toEqual({ ok: false, error: 'missingEnergy' });
-  expect(parseQuickAdd('-450')).toEqual({ ok: false, error: 'invalidAmount' });
-  expect(parseQuickAdd('450 -1p')).toEqual({ ok: false, error: 'invalidAmount' });
-  expect(parseQuickAdd('450 1p 2P')).toEqual({ ok: false, error: 'duplicateMacro' });
-  expect(parseQuickAdd('450 ' + 'a'.repeat(201))).toEqual({ ok: false, error: 'labelTooLong' });
-  fc.assert(
-    fc.property(fc.string(), (value) => {
-      const result = parseQuickAdd(value);
-      if (result.ok) expect(Object.values(result.totals).every(Number.isFinite)).toBe(true);
-    }),
-  );
+it('[NU-4] preserves entered energy and flags only macros that exceed it', () => {
+  const kj = quickAddEntry({ ...empty, energy: { value: 418.4, unit: 'kj' }, proteinG: 5 });
+  if (!kj.ok) throw new Error('Expected a quick entry');
+  expect(kj.energy).toEqual({ value: 418.4, unit: 'kj', derived: false });
+  expect(kj.totals.energyKcal).toBeCloseTo(100);
+  expect(kj.warnings).toEqual([]);
+  expect(
+    quickAddEntry({ ...empty, energy: { value: 0, unit: 'kcal' }, proteinG: 30 }),
+  ).toMatchObject({
+    warnings: ['zeroEnergyWithMacros', 'macrosExceedEnergy'],
+  });
+  expect(
+    quickAddEntry({ ...empty, energy: { value: 96, unit: 'kcal' }, proteinG: 30 }),
+  ).toMatchObject({ warnings: [] });
+  expect(
+    quickAddEntry({ ...empty, energy: { value: 95, unit: 'kcal' }, proteinG: 30 }),
+  ).toMatchObject({ warnings: ['macrosExceedEnergy'] });
+  expect(
+    quickAddEntry({ ...empty, energy: { value: 0, unit: 'kcal' }, proteinG: 0 }),
+  ).toMatchObject({ warnings: [] });
 });
 
-it('[NU-4] accepts food-calorie aliases and comma amounts and warns for macros with zero energy', () => {
-  expect(parseQuickAdd('450 Cal')).toMatchObject({
-    ok: true,
-    label: '',
-    energy: { value: 450, unit: 'kcal' },
+it('[NU-4] rejects empty, non-finite, negative and overlong form values', () => {
+  expect(quickAddEntry(empty)).toEqual({ ok: false, error: 'noValue' });
+  for (const proteinG of [-1, NaN, Infinity, Number.MAX_VALUE]) {
+    expect(quickAddEntry({ ...empty, proteinG })).toEqual({ ok: false, error: 'invalidAmount' });
+  }
+  expect(quickAddEntry({ ...empty, energy: { value: -12, unit: 'kj' } })).toEqual({
+    ok: false,
+    error: 'invalidAmount',
   });
-  expect(parseQuickAdd('450 cal')).toMatchObject({ ok: true, label: '' });
-  expect(parseQuickAdd('1,200 kcal 12,5 g protein')).toMatchObject({
-    ok: true,
-    totals: { energyKcal: 1200, proteinG: 12.5 },
+  expect(quickAddEntry({ ...empty, proteinG: 30, label: 'x'.repeat(201) })).toEqual({
+    ok: false,
+    error: 'labelTooLong',
   });
-  expect(parseQuickAdd('12,5 g protein')).toMatchObject({
-    ok: true,
-    energy: { value: 12.5, unit: 'kcal' },
-  });
-  expect(parseQuickAdd('0 kcal 30p')).toMatchObject({ ok: true, warning: 'zeroEnergyWithMacros' });
 });

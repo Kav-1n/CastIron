@@ -1,6 +1,8 @@
 import { bmi, bodyComposition } from '../body/composition.ts';
 
-export const KCAL_PER_GRAM = { proteinG: 4, carbsG: 4, fatG: 9, alcoholG: 7 } as const;
+import { KCAL_PER_GRAM } from '../units/units.ts';
+
+export { KCAL_PER_GRAM };
 /** Macro prescription estimates (science.md §4). */
 export const MACRO_RULE = {
   proteinFloor: 0.8,

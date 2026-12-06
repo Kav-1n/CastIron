@@ -1,9 +1,9 @@
 import type { NutrientBasis, Nutrients } from '../schema/common.ts';
-import { KCAL_PER_GRAM } from './macros.ts';
+import { KCAL_PER_GRAM, LABEL_ENERGY_TOLERANCE } from '../units/units.ts';
 import { nutrientAmount } from './totals.ts';
 
 /** Approximate label plausibility tolerance (PRD nutrition label validation). */
-export const LABEL_ENERGY_TOLERANCE = 0.25;
+export { LABEL_ENERGY_TOLERANCE };
 
 export function labelPlausibility(nutrients: Readonly<Nutrients>) {
   const energy = nutrientAmount(nutrients, 'energyKcal');

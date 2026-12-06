@@ -96,4 +96,29 @@ For B7c, surface `adaptiveSuspended: 'lifeStage'` from the proposal. Postpartum 
 
 The mixed 10-pair 500 kg plate search retained 5,285 states and completed in 14.50–42.78 ms across four local Node runs. The test allows up to 250 ms on CI. The bounded grid can coalesce distinct mixed-unit configurations into one state, so the reported nearest candidate is an estimate for mixed inventory.
 
+## Fix round 2
+
+Merged integration at `3c90238`. The integration branch's tracked review is byte-identical to the untracked review that was backed up before the merge. The changes below supersede the earlier one-line Quick Add grammar and first-check-in rules. Nutrition calculation version is now 3.
+
+| Item | Change | File under `packages/core/src` | Test |
+| --- | --- | --- | --- |
+| A1 | Replace free-text Quick Add with the NU-4 form helper. Derive energy when blank, preserve absent nutrients, and return typed errors and warnings | `text/quick-add.ts` | NU-4 builds form entries and derives energy when only macros are given, preserves entered energy and flags only macros that exceed it, and rejects empty, non-finite, negative and overlong form values |
+| A2 | Parse numeric fields with locale disambiguation, strict grouping, and optional negative input | `text/decimal.ts` | Parses locale-sensitive decimals and validated digit grouping, and rejects malformed grouping, decimals, and signs without rereading |
+| A3 | Read the locale decimal marker from Intl | `text/decimal.ts` | Round-trips hundredths through en-US, de-DE and fr-FR formatting |
+| A4 | Parse FD-8 text to query and quantity rows or line-specific errors, including dictation, fractions, aliases, and limits | `text/food-lines.ts` | FD-8 PRD example and dictation, fraction, unit, error/limit, and arbitrary-string property tests |
+| A5 | Cover the original form and numeric regressions and use fast-check for the locale round trip | `text/quick-add.test.ts`, `text/decimal.test.ts`, `text/food-lines.test.ts` | NU-4 form vectors, numerical round trips, and positive finite FD-8 quantities |
+| A6 | Export all four APIs. Share the existing energy constants through core/units and preserve their nutrition exports | `text/index.ts`, `units/units.ts`, `nutrition/macros.ts`, `nutrition/validate.ts` | Tests import the APIs from the text subpath index. Lint and core typecheck exercise the boundary |
+| B1 | Clamp expenditure only in unsuspended adaptive mode. Static and manual mode publish the full formula | `nutrition/checkin.ts` | TG-4 publishes the unclamped formula on static and manual switches |
+| B2 | Return the life-stage formula minimum on a manual target shortfall | `nutrition/checkin.ts` | WB-4 returns the formula minimum for a pregnancy manual target below it |
+| B3 | Keep the proposal's TDEE if no prior point exists, preserving the deficit start | `nutrition/checkin.ts` | TG-3 records the goal on accept and keep, and preserves deficit history without a prior TDEE |
+| B4 | Preserve non-ok proposals. Use unsafe for an actual keep-current refusal, with belowMinimum as the floor reason | `nutrition/checkin.ts` | TG-3/TG-5 refuses unsafe keep-current decisions and keeps TDEE smoothing on goal changes, plus TG-3 passthrough in the history test |
+| B5 | Document the 0.05 grid and mixed-inventory estimate. Standard single-unit results are exact when the search completes | `training/plates.ts` | Existing TR-6 exact, brute-force, and mixed search bound tests |
+| B6 | Schedule the first check-in on the first chosen weekday at least seven days after targets start. A missed date remains due | `nutrition/checkin.ts` | TG-3 waits a week before the first scheduled weekday and catches up after it |
+| B7 | Document the explicit life-stage suspension flag for B7c | `nutrition/checkin.ts` | Existing TG-2/WB-4 suspension test verifies the field and formula source |
+| B8 | Include the current goal on successful accepted and kept records | `nutrition/checkin.ts` | TG-3 records the goal on accept and keep, and preserves deficit history without a prior TDEE |
+
+**B5a** should parse each numeric form field with `parseDecimal(value, { decimalSeparator: decimalSeparatorFor(locale) })`. Treat `empty` as null for optional fields and `invalid` as a field error. Pass form values to `quickAddEntry` and save the returned `totals`. Numbers-light passes `energy: null`. Explicit zero with positive macros meets both warning conditions, so the UI can prioritize the zero-energy warning. Use `parseFoodLines` only for FD-8 and match successful row queries through the search worker. Keep item errors attached to their original `source` for the review list.
+
+**B7c** should pass the initial effective date as `targetsStartDay` and omit `lastDecisionDay` until the first actual weekly decision. A Monday start can first be due the following Monday. A Tuesday start skips the immediate Monday and is first due the Monday after that. Read `adaptiveSuspended` to explain why an adaptive-mode proposal uses the formula. The check-in `kind` describes the decision record. `decideCheckIn` passes through non-ok proposals, and only successful decisions include the fields for a new record, including `goal`. Manual life-stage shortfalls include `minimumKcal`. Postpartum weight loss would inflate an adaptive estimate.
+
 B7 should integrate data joins and derived cache invalidation. B6 should connect the curated mapping to real exercise IDs and round to actual gym equipment. The stride factor is unverified and the training/energy estimates retain the product labels specified in the PRD. No new dependencies were installed.

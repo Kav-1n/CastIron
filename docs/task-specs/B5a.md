@@ -24,8 +24,9 @@ no judgement words (WB-1).
 - `docs/adr/0006-data-sources-and-licensing.md` §2 (source tiers and how results rank).
 - `docs/research/data-and-libs.md`: Executive summary and the MiniSearch section.
 - Core you call: B1b's `nutrition/` (snapshot scaling, nutrient math, `completeness.ts`, reference intakes) and
-  `text/quick-add.ts`; B2's `text/normalize.ts` and `schema/catalog.ts`; B4a's `db/index.ts` (including the
-  day-targets helper and `db/read/*`).
+  `text/` (`parseDecimal`, `decimalSeparatorFor`, `quickAddEntry`, and `parseFoodLines` in `text/food-lines.ts`);
+  B2's `text/normalize.ts` and `schema/catalog.ts`; B4a's `db/index.ts` (including the day-targets helper and
+  `db/read/*`).
 
 ## Deliverables
 All paths under `apps/web/src/` unless stated.
@@ -52,6 +53,11 @@ All paths under `apps/web/src/` unless stated.
    the Today quick action and the `q` command. At least one value is required. Blank energy is derived as
    4P + 4C + 9F, stored, and marked as derived; in numbers-light mode the energy field is not shown at all, so the
    user enters macros only (D1 `content.md` Numbers-light rule).
+   - It is a form (D1 `food.md`, Quick tab), not a text line. Read each number field with B1b's `parseDecimal` and
+     the separator from `decimalSeparatorFor(locale)`, then build the entry with `quickAddEntry`, which returns the
+     totals, the energy with its `derived` flag, and the non-blocking warnings (`zeroEnergyWithMacros`,
+     `macrosExceedEnergy`) or an error (`noValue`, `invalidAmount`, `labelTooLong`). Show the warnings and errors
+     with D1's copy; a warning never blocks Add.
 6. **Water (NU-5).**
    - One-tap presets from `settings.diary.waterPresets`, plus a custom amount. Every add can be undone.
    - Progress against `targets.waterMl` when it is set.
@@ -72,8 +78,10 @@ All paths under `apps/web/src/` unless stated.
       serving picker: the food's portions, grams or ml, number of servings, and cooked weight for recipes that have
       `cookedWeightG`. It previews the nutrients before logging.
     - **Smart recents (FD-10):** ranked by section and time of day from `foodUsage`.
-    - **Natural-text multi-add (FD-8):** parse with B1b's `text/quick-add.ts`, match each item through the search
-      worker, and show a review list where every match and amount can be changed before one `putMany`.
+    - **Natural-text multi-add (FD-8):** parse with B1b's `parseFoodLines` (`text/food-lines.ts`), match each item
+      through the search worker, and show a review list where every match and amount can be changed before one
+      `putMany`. Items the parser rejects (`missingFood`, `invalidQuantity`) stay in the list as editable rows with
+      D1's copy; `tooLong` and `tooManyItems` are shown before parsing anything.
     - Logging writes a NutritionSnapshot, so later edits to a food never change past entries.
     - While the catalog is loading, show "Food database is loading" with the user's own foods still searchable.
 11. **Search worker.**
