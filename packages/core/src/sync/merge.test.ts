@@ -1,17 +1,22 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
   groupFields,
+  maxFieldHlc,
   mergeUnitOf,
   parseRecord,
   TABLE_NAMES,
+  TABLES,
   type BodyMetric,
   type Envelope,
+  type TableName,
   type WaterLog,
 } from '../schema/index.ts';
 import {
   epochMsArb,
+  farFutureHlcArb,
   fieldsArb,
+  hlcArb,
   nearHlcArb,
   nodeIdArb,
   recordArb,
@@ -61,7 +66,7 @@ describe('merge laws on generated records of every table', () => {
         );
       });
 
-      it('merge(a, stamp(a, …)) = stamp(a, …), for puts and deletes, and the result parses', () => {
+      it('merge(a, stamp(a, â€¦)) = stamp(a, â€¦), for puts and deletes, and the result parses', () => {
         fc.assert(
           fc.property(
             recordArb(table),
@@ -218,6 +223,221 @@ describe('merge', () => {
     expect(c(ab)).toBe(c(merge('waterLogs', onB, onA)));
     expect(ab).toMatchObject({ loggedAt: 99, amount: { value: 1, unit: 'floz' } });
   });
+});
+
+describe('fieldHlc keys that are not merge units (review Â§2)', () => {
+  it('(a) an envelope key in fieldHlc: rejected by parseRecord, ignored by merge and stamp', () => {
+    const a = water({ deleted: h(1), 'g:placement': h(1), amount: h(1), id: h(99) }, {});
+    const b = water({ deleted: h(2), 'g:placement': h(2), amount: h(2) }, { loggedAt: 2 });
+    expect(a.hlc).toBe(h(99));
+    const bad = parseRecord('waterLogs', a);
+    expect(bad.ok).toBe(false);
+    if (!bad.ok)
+      expect(bad.error.issues.map((i) => i.path.map(String).join('.'))).toContain('fieldHlc.id');
+    expect(parseRecord('waterLogs', b).ok).toBe(true);
+
+    const ab = merge('waterLogs', a, b);
+    expect(ab.hlc).toBe(h(2));
+    expect(ab.fieldHlc).toEqual({ deleted: h(2), 'g:placement': h(2), amount: h(2) });
+    expect(c(merge('waterLogs', b, a))).toBe(c(ab));
+    const parsed = parseRecord('waterLogs', ab);
+    if (!parsed.ok) throw parsed.error;
+
+    const clean: Envelope = {
+      ...a,
+      fieldHlc: { deleted: h(1), 'g:placement': h(1), amount: h(1) },
+      hlc: h(1),
+    };
+    expect(c(merge('waterLogs', a, a))).toBe(c(clean));
+    const next = { ...(clean as WaterLog), amount: { value: 300, unit: 'ml' as const } };
+    const stamped = stamp('waterLogs', a, next, h(5), NODE_A, 30).record;
+    expect(Object.hasOwn(stamped.fieldHlc, 'id')).toBe(false);
+    expect(c(merge('waterLogs', a, stamped))).toBe(c(stamped));
+    expect(c(stamped)).toBe(c(stamp('waterLogs', clean, next, h(5), NODE_A, 30).record));
+  });
+
+  it("(b) a grouped field's own name in fieldHlc: rejected, and it can't split the group in a merge", () => {
+    const base = {
+      id: ID,
+      v: 1,
+      deleted: false,
+      day: '2026-12-06',
+      loggedAt: 1,
+      note: '',
+      excludeFromTrend: false,
+      updatedAt: 10,
+    };
+    const units = (metric: string) => ({
+      deleted: h(1),
+      'g:placement': h(1),
+      'g:metric': metric,
+      note: h(1),
+      excludeFromTrend: h(1),
+    });
+    const a: Envelope = {
+      ...base,
+      kind: 'weight',
+      measure: { value: 80, unit: 'kg' },
+      fieldHlc: { ...units(h(1)), measure: h(99) },
+      hlc: h(99),
+    };
+    const b: Envelope = {
+      ...base,
+      kind: 'waist',
+      measure: { value: 80, unit: 'cm' },
+      fieldHlc: units(h(50)),
+      hlc: h(50),
+    };
+    const bad = parseRecord('bodyMetrics', a);
+    expect(bad.ok).toBe(false);
+    if (!bad.ok)
+      expect(bad.error.issues.map((i) => i.path.map(String).join('.'))).toContain(
+        'fieldHlc.measure',
+      );
+    for (const m of [merge('bodyMetrics', a, b), merge('bodyMetrics', b, a)] as BodyMetric[]) {
+      expect({ kind: m.kind, measure: m.measure }).toEqual({
+        kind: 'waist',
+        measure: { value: 80, unit: 'cm' },
+      });
+      expect(m.hlc).toBe(h(50));
+      const parsed = parseRecord('bodyMetrics', m);
+      if (!parsed.ok) throw parsed.error;
+    }
+  });
+
+  /** Keys a hand-made or corrupted record may put in fieldHlc that are never merge units of a current record. */
+  const dirtyKeys = (table: TableName): string[] => [
+    'id',
+    'hlc',
+    'v',
+    'updatedAt',
+    'fieldHlc',
+    'a:b',
+    'g:',
+    'g:nope',
+    ...Object.values(TABLES[table].writeGroups as Record<string, readonly string[]>).flat(),
+  ];
+  const dirty = (table: TableName, record: Envelope, keys: readonly string[], clock: string) => {
+    const fieldHlc: Record<string, string> = { ...record.fieldHlc };
+    for (const key of keys) fieldHlc[key] = clock;
+    return { ...record, fieldHlc, hlc: maxFieldHlc(fieldHlc) ?? record.hlc };
+  };
+
+  for (const table of TABLE_NAMES) {
+    it(`${table}: dirty fieldHlc keys fail parsing and change nothing in merge or stamp`, () => {
+      fc.assert(
+        fc.property(
+          sameIdRecordsArb(table, 2),
+          fc.subarray(dirtyKeys(table), { minLength: 1 }),
+          fc.subarray(dirtyKeys(table), { minLength: 1 }),
+          farFutureHlcArb,
+          fc.option(fieldsArb(table), { nil: null }),
+          nearHlcArb,
+          ([a, b], keysA, keysB, clock, nextFields, stampClock) => {
+            const da = dirty(table, a, keysA, clock);
+            const db = dirty(table, b, keysB, clock);
+            expect(parseRecord(table, da).ok).toBe(false);
+            expect(parseRecord(table, db).ok).toBe(false);
+            expect(c(merge(table, da, db))).toBe(c(merge(table, a, b)));
+            expect(c(merge(table, da, da))).toBe(c(a));
+            const next =
+              nextFields === null
+                ? { id: a.id, deleted: true as const }
+                : { ...nextFields, id: a.id };
+            expect(c(stamp(table, da, next, stampClock, NODE_A, 1).record)).toBe(
+              c(stamp(table, a, next, stampClock, NODE_A, 1).record),
+            );
+          },
+        ),
+        { numRuns: 30 },
+      );
+    });
+  }
+});
+
+describe('merge laws on records with partial fieldHlc, stray units and far-future HLCs', () => {
+  const options = {
+    partialFieldHlc: true,
+    strayUnits: true,
+    hlc: fc.oneof(nearHlcArb, farFutureHlcArb),
+  } as const;
+  /** Records the generator produced are valid: this asserts it, so the laws below are about valid inputs. */
+  const valid = <T extends Envelope>(table: TableName, record: T): T => {
+    const parsed = parseRecord(table, record);
+    if (!parsed.ok) throw parsed.error;
+    return record;
+  };
+
+  for (const table of TABLE_NAMES) {
+    describe(table, () => {
+      it('the merge parses and is commutative, associative and idempotent', () => {
+        fc.assert(
+          fc.property(sameIdRecordsArb(table, 3, options), ([a, b, x]) => {
+            for (const r of [a, b, x]) valid(table, r);
+            const ab = merge(table, a, b);
+            const parsed = parseRecord(table, ab);
+            if (!parsed.ok) throw parsed.error;
+            expect(c(ab)).toBe(c(merge(table, b, a)));
+            expect(c(merge(table, ab, x))).toBe(c(merge(table, a, merge(table, b, x))));
+            expect(c(merge(table, a, a))).toBe(c(a));
+            expect(ab.hlc).toBe(maxFieldHlc(ab.fieldHlc));
+          }),
+          { numRuns: 40 },
+        );
+      });
+
+      it('merge(a, stamp(a, â€¦)) = stamp(a, â€¦) for puts and deletes, also when a is stamped far in the future', () => {
+        fc.assert(
+          fc.property(
+            recordArb(table, options),
+            fc.option(fieldsArb(table), { nil: null }),
+            unknownFieldsArb,
+            fc.oneof(nearHlcArb, hlcArb),
+            nodeIdArb,
+            epochMsArb,
+            (a, nextFields, extra, clock, nodeId, now) => {
+              valid(table, a);
+              const next =
+                nextFields === null
+                  ? { id: a.id, deleted: true as const }
+                  : { ...nextFields, ...extra, id: a.id };
+              const { record } = stamp(table, a, next, clock, nodeId, now);
+              expect(c(merge(table, a, record))).toBe(c(record));
+              expect(c(merge(table, record, a))).toBe(c(record));
+              const parsed = parseRecord(table, record);
+              if (!parsed.ok) throw parsed.error;
+            },
+          ),
+          { numRuns: 40 },
+        );
+      });
+
+      it('merges records from a newer client raw: commutative, associative, idempotent, and still newer', () => {
+        const v = TABLES[table].version + 1;
+        const either = (id: string) =>
+          fc.oneof(
+            recordArb(table, { ...options, id: fc.constant(id), v }),
+            recordArb(table, { ...options, id: fc.constant(id) }),
+          );
+        const arb = recordArb(table, { ...options, v }).chain((first) =>
+          fc.tuple(fc.constant(first as Envelope), either(first.id), either(first.id)),
+        );
+        fc.assert(
+          fc.property(arb, ([a, b, x]) => {
+            const ab = merge(table, a, b);
+            expect(c(ab)).toBe(c(merge(table, b, a)));
+            expect(c(merge(table, ab, x))).toBe(c(merge(table, a, merge(table, b, x))));
+            expect(c(merge(table, a, a))).toBe(c(a));
+            expect(ab.v).toBe(v);
+            const parsed = parseRecord(table, ab);
+            if (!parsed.ok) throw parsed.error;
+            expect(parsed.newer).toBe(true);
+          }),
+          { numRuns: 40 },
+        );
+      });
+    });
+  }
 });
 
 describe('bodyMetrics: kind and measure merge as one g:metric unit', () => {

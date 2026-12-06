@@ -4,7 +4,7 @@
  * never contain `:`, so the two never collide. Unknown fields (from newer clients) are units named after
  * themselves, and `deleted` is always its own unit. Envelope fields other than `deleted` are not units.
  */
-import { DELETED_UNIT, isEnvelopeKey } from './envelope.ts';
+import { DELETED_UNIT, isEnvelopeKey, isGroupName, isUnitName } from './envelope.ts';
 import type { WriteGroups } from './define.ts';
 import { TABLES, TABLE_NAMES, type TableName, type Tables } from './registry.ts';
 
@@ -39,6 +39,17 @@ export function mergeUnitOf(table: TableName, field: string): string | null {
 export function groupFields(table: TableName, unit: string): readonly string[] | null {
   const groups: WriteGroups = TABLES[table].writeGroups;
   return Object.hasOwn(groups, unit) ? (groups[unit] ?? null) : null;
+}
+
+/**
+ * True when `key` names a merge unit of `table`'s current version: `deleted`, one of its write groups, or a field
+ * name outside every group (known or unknown). False for envelope keys, malformed names, unknown groups and a
+ * grouped field's own name, which the current record schema rejects as `fieldHlc` keys (§4.4).
+ */
+export function isMergeUnit(table: TableName, key: string): boolean {
+  if (!isUnitName(key)) return false;
+  if (isGroupName(key)) return groupFields(table, key) !== null;
+  return mergeUnitOf(table, key) === key;
 }
 
 /** The record keys that make up a merge unit: a group's fields, or the unit name itself. */

@@ -79,9 +79,21 @@ const EnvelopeBase = z.looseObject(envelopeShape);
 export type Envelope = z.infer<typeof EnvelopeBase>;
 
 /**
+ * True for a well-formed `fieldHlc` key (§4.4): `deleted`, a field name that is not an envelope key, or a group
+ * name. Whether the key is a merge unit of a given table is checked by the table's record schema
+ * (`defineTable`), since newer clients may add fields and groups.
+ */
+export function isUnitName(key: string): boolean {
+  if (key === DELETED_UNIT) return true;
+  if (isEnvelopeKey(key)) return false;
+  return isFieldName(key) || isGroupName(key);
+}
+
+/**
  * Envelope invariants: the `deleted` unit is always stamped (every write stamps it, §4.5), `hlc` equals the
- * largest `fieldHlc` value, and no top-level key contains `:` (reserved for group names, {@link GROUP_PREFIX}).
- * Merge keeps all three: it takes the larger HLC per unit and the larger `hlc`, and adds no keys.
+ * largest `fieldHlc` value, no top-level key contains `:` (reserved for group names, {@link GROUP_PREFIX}), and
+ * every `fieldHlc` key is a well-formed unit name ({@link isUnitName}). Merge keeps all of them: it takes the
+ * larger HLC per unit, sets `hlc` to the largest merged `fieldHlc` value, and adds no keys.
  */
 export function checkEnvelope(envelope: Envelope, ctx: z.RefinementCtx<Envelope>): void {
   for (const key of Object.keys(envelope)) {
@@ -90,6 +102,15 @@ export function checkEnvelope(envelope: Envelope, ctx: z.RefinementCtx<Envelope>
         code: 'custom',
         path: [key],
         message: 'A field name may not contain ":" (reserved for write groups)',
+      });
+    }
+  }
+  for (const key of Object.keys(envelope.fieldHlc)) {
+    if (!isUnitName(key)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fieldHlc', key],
+        message: 'A fieldHlc key must be "deleted", a field name or a write-group name',
       });
     }
   }

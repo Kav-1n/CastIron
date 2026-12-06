@@ -6,7 +6,10 @@
 import {
   ABSENT,
   DELETED_UNIT,
-  isEnvelopeKey,
+  isMergeUnit,
+  isUnitName,
+  maxFieldHlc,
+  TABLES,
   unitKeys,
   unitsOf,
   unitValue,
@@ -51,11 +54,21 @@ export function canonicalUnitValue(value: unknown): string {
   return value === ABSENT ? '' : canonicalJson(value);
 }
 
-/** Every merge unit a record has a value or an HLC for, `deleted` included. */
+/**
+ * True when merge and stamp honour `record.fieldHlc[key]`: for a record of the current version or older, a merge
+ * unit of the table ({@link isMergeUnit}); for a record from a newer client, any well-formed unit name, since its
+ * fields and groups may be ones this client doesn't know (§4.7). Other keys (an envelope key, a grouped field's
+ * own name, an unknown group) are ignored, so they can't split a group or skew `hlc` (§4.4).
+ */
+export function honoursUnit(table: TableName, record: Envelope, key: string): boolean {
+  return record.v > TABLES[table].version ? isUnitName(key) : isMergeUnit(table, key);
+}
+
+/** Every merge unit a record has a value or an honoured HLC for, `deleted` included. */
 export function unitNames(table: TableName, record: Envelope): string[] {
   const names = [...unitsOf(table, record).keys()];
   for (const unit of Object.keys(record.fieldHlc)) {
-    if (unit === DELETED_UNIT || !isEnvelopeKey(unit)) names.push(unit);
+    if (honoursUnit(table, record, unit)) names.push(unit);
   }
   return names;
 }
@@ -79,8 +92,8 @@ function pickSide(table: TableName, a: Envelope, b: Envelope, unit: string): Env
  * 1. Upcasts both to the table's current version. A record from a newer client (`v` above the current one) is
  *    merged raw, unit by unit, with this client's write groups (§4.7).
  * 2. Takes each merge unit, `deleted` included, from the side that wins it. Unknown fields are units of their
- *    own, so they survive.
- * 3. `hlc`, `updatedAt` and `v` take the max of both sides.
+ *    own, so they survive. `fieldHlc` keys that are not merge units ({@link honoursUnit}) are dropped.
+ * 3. `hlc` is the largest merged `fieldHlc` value; `updatedAt` and `v` take the max of both sides.
  *
  * Throws {@link MergeIdMismatchError} when the ids differ, and `UpcastError` when a side can't be upcast. Does not
  * validate the result: the caller parses it before storing it (§4.1).
@@ -103,7 +116,7 @@ export function merge(
       if (Object.hasOwn(winner, key)) setOwn(fields, key, winner[key]);
     }
     const hlc = unitHlc(winner, unit);
-    if (hlc !== undefined) fieldHlc[unit] = hlc;
+    if (hlc !== undefined) setOwn(fieldHlc, unit, hlc);
   }
   return {
     ...fields,
@@ -111,8 +124,9 @@ export function merge(
     v: Math.max(ua.v, ub.v),
     deleted: fields[DELETED_UNIT] === true,
     fieldHlc,
-    // Equal to the largest merged fieldHlc value whenever both sides keep the envelope invariant.
-    hlc: maxHlc(ua.hlc, ub.hlc),
+    // The envelope invariant: `hlc` is the largest merged fieldHlc value (never empty for valid inputs, whose
+    // `deleted` unit is always stamped).
+    hlc: maxFieldHlc(fieldHlc) ?? maxHlc(ua.hlc, ub.hlc),
     updatedAt: Math.max(ua.updatedAt, ub.updatedAt),
   };
 }

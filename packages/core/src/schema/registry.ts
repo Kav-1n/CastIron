@@ -102,7 +102,8 @@ export type ParseRecordResult<T extends TableName> =
 /**
  * Validates a local write, a pulled record after decryption, or an imported record (§4.1 "Validation").
  * Returns a typed result; it never throws for bad input. The returned record is Zod's copy, with unknown keys
- * preserved.
+ * preserved and, for a current-version record, the table's defaults filled in for fields it lacks
+ * ({@link applyDefaults}, unstamped). Compare against that defaulted record, not the input, to detect a change.
  */
 export function parseRecord<T extends TableName>(table: T, value: unknown): ParseRecordResult<T> {
   const def = TABLES[table];
@@ -116,7 +117,9 @@ export function parseRecord<T extends TableName>(table: T, value: unknown): Pars
   }
   // `record` is the table's own schema; the union over all tables is too wide for TypeScript to narrow.
   const schema = def.record as unknown as z.ZodType<TableRecord<T>>;
-  const parsed = schema.safeParse(value);
+  // A current-version record may predate an additive field (§4.7): fill its default first. Defaults stay
+  // unstamped (no fieldHlc entry), so an explicit write from another device still wins the merge.
+  const parsed = schema.safeParse(applyDefaults(table, value as object));
   if (!parsed.success) {
     return { ok: false, error: new RecordParseError(table, 'invalid', parsed.error.issues) };
   }

@@ -22,14 +22,26 @@ export interface HlcParts {
   readonly nodeId: string;
 }
 
+/**
+ * Why an HLC operation failed: `malformed` (a bad HLC string, node id, `now` or part) or `overflow` (the clock would
+ * pass {@link HLC_MAX_MS}).
+ */
+export type HlcErrorReason = 'malformed' | 'overflow';
+
 /** A malformed HLC, node id or `now`, or a clock that would pass {@link HLC_MAX_MS}. */
 export class HlcError extends RangeError {
   override readonly name = 'HlcError';
+  readonly reason: HlcErrorReason;
+
+  constructor(reason: HlcErrorReason, message: string) {
+    super(message);
+    this.reason = reason;
+  }
 }
 
 /** Splits an HLC string into its parts. Throws {@link HlcError} when it is malformed. */
 export function parseHlc(hlc: string): HlcParts {
-  if (!HLC_RE.test(hlc)) throw new HlcError(`Malformed HLC: ${JSON.stringify(hlc)}`);
+  if (!HLC_RE.test(hlc)) throw new HlcError('malformed', `Malformed HLC: ${JSON.stringify(hlc)}`);
   return {
     ms: Number(hlc.slice(0, 13)),
     counter: Number.parseInt(hlc.slice(14, 18), 16),
@@ -41,10 +53,10 @@ export function parseHlc(hlc: string): HlcParts {
 export function formatHlc(parts: HlcParts): Hlc {
   const { ms, counter, nodeId } = parts;
   if (!Number.isSafeInteger(ms) || ms < 0 || ms > HLC_MAX_MS) {
-    throw new HlcError(`HLC ms out of range: ${String(ms)}`);
+    throw new HlcError('malformed', `HLC ms out of range: ${String(ms)}`);
   }
   if (!Number.isSafeInteger(counter) || counter < 0 || counter > HLC_MAX_COUNTER) {
-    throw new HlcError(`HLC counter out of range: ${String(counter)}`);
+    throw new HlcError('malformed', `HLC counter out of range: ${String(counter)}`);
   }
   assertNodeId(nodeId);
   return `${String(ms).padStart(13, '0')}-${counter.toString(16).padStart(4, '0')}-${nodeId}`;
@@ -52,12 +64,14 @@ export function formatHlc(parts: HlcParts): Hlc {
 
 /** Throws {@link HlcError} unless `nodeId` is 16 lowercase hex digits. */
 export function assertNodeId(nodeId: string): void {
-  if (!NODE_ID_RE.test(nodeId)) throw new HlcError(`Malformed node id: ${JSON.stringify(nodeId)}`);
+  if (!NODE_ID_RE.test(nodeId))
+    throw new HlcError('malformed', `Malformed node id: ${JSON.stringify(nodeId)}`);
 }
 
 function assertNow(now: number): void {
   if (!Number.isSafeInteger(now) || now < 0 || now > HLC_MAX_MS) {
     throw new HlcError(
+      'malformed',
       `now must be an integer epoch-ms in 0…${String(HLC_MAX_MS)}: ${String(now)}`,
     );
   }
@@ -81,7 +95,8 @@ export function initialClock(nodeId: string): Hlc {
 /** `(ms, counter + 1)`, carrying a counter past `ffff` into `ms + 1`. */
 function increment(ms: number, counter: number, nodeId: string): Hlc {
   if (counter < HLC_MAX_COUNTER) return formatHlc({ ms, counter: counter + 1, nodeId });
-  if (ms >= HLC_MAX_MS) throw new HlcError('HLC overflow: ms would pass the 13-digit maximum');
+  if (ms >= HLC_MAX_MS)
+    throw new HlcError('overflow', 'HLC overflow: ms would pass the 13-digit maximum');
   return formatHlc({ ms: ms + 1, counter: 0, nodeId });
 }
 

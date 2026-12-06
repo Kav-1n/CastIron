@@ -10,6 +10,8 @@ import {
   SETTINGS_DEFAULTS,
   SINGLETON_IDS,
   SINGLETON_TABLES,
+  SLOT_NOTE_MAX,
+  SUGGESTION_REASON_MAX,
   TABLE_NAMES,
   TABLES,
   unitsOf,
@@ -303,11 +305,16 @@ describe('stamp', () => {
   });
 
   describe('realistic workout sizes (A1v §7)', () => {
-    const note = (label: string): string => `${label} `.padEnd(200, 'x');
+    const note = (label: string, length = 200): string => `${label} `.padEnd(length, 'x');
+    /** The longest suggestion reason code (`SUGGESTION_REASON_MAX` characters). */
+    const longReason = 'increaseLoad'.padEnd(SUGGESTION_REASON_MAX, 'X');
     const slotId = (n: number): string =>
       `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
-    /** A workout of `slots` slots with `perSlot` planned sets each, every field filled as fully as the app does. */
-    const workout = (slots: number, perSlot: number): StampInput<'workouts'> => ({
+    /**
+     * A workout of `slots` slots with `perSlot` planned sets each, every field filled as fully as the app does:
+     * slot notes of `slotNote` characters and the longest suggestion reason code.
+     */
+    const workout = (slots: number, perSlot: number, slotNote = 200): StampInput<'workouts'> => ({
       id: ID,
       day: '2026-12-06',
       startedAt: BASE_MS,
@@ -326,7 +333,7 @@ describe('stamp', () => {
         exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
         supersetGroup: 'A',
         restSec: 180,
-        notes: note(`Slot ${String(i)} notes.`),
+        notes: note(`Slot ${String(i)} notes.`, slotNote),
         target: {
           sets: Array.from({ length: perSlot }, () => ({
             kind: 'working' as const,
@@ -339,18 +346,16 @@ describe('stamp', () => {
           suggestion: {
             load: { value: 105, unit: 'kg' as const },
             reps: 10,
-            reason: note(
-              'All sets reached the top of the rep range at RIR 2, so the load goes up.',
-            ),
+            reason: longReason,
           },
         },
       })),
     });
     /** The stamped record's canonical size, also when it is over the limit. */
-    const bytesOf = (slots: number, perSlot: number): number => {
+    const bytesOf = (slots: number, perSlot: number, slotNote = 200): number => {
       try {
         return canonicalByteLength(
-          stamp('workouts', null, workout(slots, perSlot), h(1), NODE_A, BASE_MS).record,
+          stamp('workouts', null, workout(slots, perSlot, slotNote), h(1), NODE_A, BASE_MS).record,
         );
       } catch (error) {
         if (error instanceof RecordTooLargeError) return error.bytes;
@@ -365,20 +370,26 @@ describe('stamp', () => {
       return most;
     };
 
-    it('12 slots × 6 planned sets with 200-character notes fit, and the record parses', () => {
-      const { record } = stamp('workouts', null, workout(12, 6), h(1), NODE_A, BASE_MS);
+    it('12 slots × 6 planned sets with 500-character slot notes fit, and the record parses', () => {
+      const { record } = stamp(
+        'workouts',
+        null,
+        workout(12, 6, SLOT_NOTE_MAX),
+        h(1),
+        NODE_A,
+        BASE_MS,
+      );
       const bytes = canonicalByteLength(record);
-      expect(bytes).toBe(17_653);
+      expect(bytes).toBe(19_237);
       expect(bytes).toBeLessThanOrEqual(MAX_RECORD_BYTES);
       const parsed = parseRecord('workouts', record);
       if (!parsed.ok) throw parsed.error;
     });
 
-    it('fits at most 2 planned sets per slot with 40 slots and 11 with 20 slots; past that the write throws', () => {
-      expect(mostSetsPerSlot(40)).toBe(2);
-      expect(mostSetsPerSlot(20)).toBe(11);
+    it('with 200-character slot notes fits at most 20, 12, 6 and 4 planned sets per slot with 12, 20, 30 and 40 slots; past that the write throws', () => {
+      expect([12, 20, 30, 40].map((slots) => mostSetsPerSlot(slots))).toEqual([20, 12, 6, 4]);
       // Within the array maximums, yet over the byte limit: the write path gets RecordTooLargeError.
-      expect(() => stamp('workouts', null, workout(40, 3), h(1), NODE_A, BASE_MS)).toThrow(
+      expect(() => stamp('workouts', null, workout(40, 5), h(1), NODE_A, BASE_MS)).toThrow(
         RecordTooLargeError,
       );
       expect(bytesOf(WORKOUT_EXERCISES_MAX, PLANNED_SETS_MAX)).toBeGreaterThan(MAX_RECORD_BYTES);
@@ -485,6 +496,22 @@ describe('untouched additive defaults (A1v §5)', () => {
     expect(Object.hasOwn(onA, 'freshnessResets')).toBe(true);
     const parsed = parseRecord('settings', onA);
     if (!parsed.ok) throw parsed.error;
+  });
+
+  it('parses a record from before an additive field with the default filled in and no fieldHlc entry (review §3)', () => {
+    const oldRemote = predating(fresh, 'freshnessResets');
+    expect(Object.hasOwn(oldRemote, 'freshnessResets')).toBe(false);
+    const parsed = parseRecord('settings', oldRemote);
+    if (!parsed.ok) throw parsed.error;
+    if (parsed.newer) throw new Error('expected a current-version record');
+    expect(parsed.record.freshnessResets).toEqual({});
+    expect(Object.hasOwn(parsed.record.fieldHlc, 'freshnessResets')).toBe(false);
+    expect(parsed.record.hlc).toBe(oldRemote.hlc);
+    // The input is not mutated, and the parsed record is what a merge with it produces (B4b compares the two).
+    expect(Object.hasOwn(oldRemote, 'freshnessResets')).toBe(false);
+    expect(canonicalJson(merge('settings', parsed.record, parsed.record))).toBe(
+      canonicalJson(parsed.record),
+    );
   });
 
   /** Every top-level field with a default that is its own merge unit: the fields a release may add. */

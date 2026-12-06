@@ -5,6 +5,7 @@ import { fieldsArb, recordArb } from '../testing/arbitraries.ts';
 import { canonicalJson } from './canonical.ts';
 import { dedupeLogicalKeys } from './logical-keys.ts';
 import { merge } from './merge.ts';
+import { renameField, type UpcastOptions } from './upcast.ts';
 
 const h = (ms: number, counter = 0): string =>
   `${String(1_765_000_000_000 + ms)}-${counter.toString(16).padStart(4, '0')}-000000000000000a`;
@@ -149,5 +150,127 @@ describe('dedupeLogicalKeys', () => {
     const before = canonicalJson(records);
     dedupeLogicalKeys('dayStatus', records);
     expect(canonicalJson(records)).toBe(before);
+  });
+
+  describe('entries sharing an id (review §8)', () => {
+    it('folds them with merge first, so the winner is never among the losers', () => {
+      const early = day(1, '2026-12-06', h(2));
+      const late = { ...day(1, '2026-12-06', h(2), { note: 'later' }), hlc: h(9) };
+      late.fieldHlc = { ...late.fieldHlc, note: h(9) };
+      const other = day(2, '2026-12-06', h(5));
+      for (const records of [
+        [early, late, other],
+        [other, late, early],
+        [late, other, early],
+      ]) {
+        const [group] = dedupeLogicalKeys('dayStatus', records);
+        expect(group?.winner.id).toBe(id(1));
+        expect(group?.losers.map((r) => r.id)).toEqual([id(2)]);
+        expect(group?.winner).toMatchObject({ note: 'later', hlc: h(9) });
+        expect(group?.changed).toBe(true);
+      }
+    });
+
+    it('lists a losing id once, however many entries it had', () => {
+      const a = day(1, '2026-12-06', h(1));
+      const b = day(2, '2026-12-06', h(5));
+      const [group] = dedupeLogicalKeys('dayStatus', [a, b, { ...a }, { ...a }]);
+      expect(group?.winner.id).toBe(id(2));
+      expect(group?.losers.map((r) => r.id)).toEqual([id(1)]);
+      expect(group?.changed).toBe(false);
+    });
+
+    it('a duplicated id alone on its key makes no group', () => {
+      const a = day(1, '2026-12-06', h(1));
+      const a2 = { ...day(1, '2026-12-06', h(3), { note: 'x' }) };
+      expect(dedupeLogicalKeys('dayStatus', [a, a2])).toEqual([]);
+    });
+
+    it('property: with duplicate entries, the winner id is never a loser and the result ignores order', () => {
+      fc.assert(
+        fc.property(
+          keyedRecordsArb('dayStatus', 'day', ['2026-12-06', '2026-12-07']).chain((records) =>
+            fc.tuple(
+              fc.constant(records),
+              fc.shuffledSubarray([...records, ...records.slice(0, 3)], {
+                minLength: records.length + Math.min(3, records.length),
+              }),
+            ),
+          ),
+          ([records, withDuplicates]) => {
+            const result = dedupeLogicalKeys('dayStatus', withDuplicates);
+            for (const group of result) {
+              expect(group.losers.map((r) => r.id)).not.toContain(group.winner.id);
+              expect(new Set(group.losers.map((r) => r.id)).size).toBe(group.losers.length);
+            }
+            // Exact duplicates fold to themselves, so the groups match the deduplicated input's.
+            const plain = dedupeLogicalKeys('dayStatus', records);
+            expect(result.map((g) => [g.key, g.winner.id, g.losers.map((r) => r.id)])).toEqual(
+              plain.map((g) => [g.key, g.winner.id, g.losers.map((r) => r.id)]),
+            );
+          },
+        ),
+        { numRuns: 60 },
+      );
+    });
+  });
+
+  describe('upcasts before reading the key, ordering and comparing (review §8)', () => {
+    /** A dayStatus v1 record as a hypothetical older schema stored it: the key field was called `date`. */
+    const dated = (n: number, d: string, hlc: string): Envelope => {
+      const r = day(n, d, hlc);
+      const { day: key, ...rest } = r;
+      const { day: keyHlc, ...fieldHlc } = r.fieldHlc;
+      return { ...rest, date: key, fieldHlc: { ...fieldHlc, date: keyHlc ?? hlc } };
+    };
+    const RENAME_DATE: UpcastOptions = {
+      chain: [{ from: 1, up: (record) => renameField(record, 'date', 'day') }],
+      targetVersion: 2,
+    };
+    const v2 = (r: Envelope): Envelope => ({ ...r, v: 2 });
+
+    it('reads the logical key from the upcast record', () => {
+      const old = dated(1, '2026-12-06', h(1));
+      const current = v2(day(2, '2026-12-06', h(2)));
+      const [group] = dedupeLogicalKeys('dayStatus', [old, current], RENAME_DATE);
+      expect(group?.key).toBe('"2026-12-06"');
+      expect(group?.winner.id).toBe(id(2));
+      expect(group?.losers.map((r) => r.id)).toEqual([id(1)]);
+      expect(group?.losers[0]).toMatchObject({ v: 2, day: '2026-12-06' });
+    });
+
+    it('orders by the upcast hlc', () => {
+      // The upcaster drops a removed field whose HLC was the old record's largest.
+      const old = { ...day(1, '2026-12-06', h(1), { x_gone: 1 }), hlc: h(9) };
+      old.fieldHlc = { ...old.fieldHlc, x_gone: h(9) };
+      const current = v2(day(2, '2026-12-06', h(5)));
+      const drop: UpcastOptions = {
+        chain: [
+          {
+            from: 1,
+            up: (record) => {
+              const keep = ([key]: [string, unknown]) => key !== 'x_gone';
+              const rest = Object.fromEntries(Object.entries(record).filter(keep));
+              const fieldHlc = Object.fromEntries(Object.entries(record.fieldHlc).filter(keep));
+              return { ...(rest as Envelope), fieldHlc };
+            },
+          },
+        ],
+        targetVersion: 2,
+      };
+      const [group] = dedupeLogicalKeys('dayStatus', [old, current], drop);
+      expect(group?.winner.id).toBe(id(2));
+      expect(group?.losers.map((r) => r.id)).toEqual([id(1)]);
+      expect(group?.changed).toBe(false);
+    });
+
+    it('reports a change when the winner was stored at an older version, even if nothing is absorbed', () => {
+      const old = dated(1, '2026-12-06', h(9));
+      const current = v2(day(2, '2026-12-06', h(1)));
+      const [group] = dedupeLogicalKeys('dayStatus', [old, current], RENAME_DATE);
+      expect(group?.winner).toMatchObject({ id: id(1), v: 2, day: '2026-12-06' });
+      expect(Object.hasOwn(group?.winner ?? {}, 'date')).toBe(false);
+      expect(group?.changed).toBe(true);
+    });
   });
 });

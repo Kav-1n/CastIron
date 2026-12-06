@@ -20,7 +20,7 @@ import {
 } from '../schema/index.ts';
 import { canonicalByteLength } from './canonical.ts';
 import { assertNodeId, maxHlc, succ, tick, withNodeId } from './hlc.ts';
-import { canonicalUnitValue, setOwn, unitHlc } from './merge.ts';
+import { canonicalUnitValue, honoursUnit, setOwn, unitHlc } from './merge.ts';
 import { upcast } from './upcast.ts';
 
 /**
@@ -126,7 +126,8 @@ export function stamp<T extends TableName>(
       throw new StampError(table, 'deleteWithoutRecord', `nothing to delete for ${next.id}`);
     }
     fields = withoutEnvelope(p);
-    fieldHlc = { ...p.fieldHlc, [DELETED_UNIT]: stampUnit(DELETED_UNIT) };
+    fieldHlc = honouredFieldHlc(table, p);
+    setOwn(fieldHlc, DELETED_UNIT, stampUnit(DELETED_UNIT));
     deleted = true;
   } else {
     const known = new Set(def.fieldNames);
@@ -137,7 +138,7 @@ export function stamp<T extends TableName>(
       }
     }
     for (const [key, value] of Object.entries(withoutEnvelope(next))) setOwn(fields, key, value);
-    fieldHlc = p === null ? {} : { ...p.fieldHlc };
+    fieldHlc = p === null ? {} : honouredFieldHlc(table, p);
     const units = new Set([
       ...unitsOf(table, fields).keys(),
       ...(p ? unitsOf(table, p).keys() : []),
@@ -151,9 +152,9 @@ export function stamp<T extends TableName>(
         before === null ||
         canonicalUnitValue(unitValue(table, before, unit)) !==
           canonicalUnitValue(unitValue(table, fields, unit));
-      if (changed) fieldHlc[unit] = stampUnit(unit);
+      if (changed) setOwn(fieldHlc, unit, stampUnit(unit));
     }
-    fieldHlc[DELETED_UNIT] = stampUnit(DELETED_UNIT);
+    setOwn(fieldHlc, DELETED_UNIT, stampUnit(DELETED_UNIT));
     deleted = false;
   }
 
@@ -176,6 +177,15 @@ function withoutEnvelope(record: object): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
     if (!isEnvelopeKey(key)) setOwn(out, key, value);
+  }
+  return out;
+}
+
+/** A copy of `record.fieldHlc` without the keys merge ignores ({@link honoursUnit}), as merge would see it. */
+function honouredFieldHlc(table: TableName, record: Envelope): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(record.fieldHlc)) {
+    if (honoursUnit(table, record, key)) setOwn(out, key, value);
   }
   return out;
 }

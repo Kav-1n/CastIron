@@ -11,6 +11,7 @@ import {
   SINGLETON_TABLES,
   TABLE_NAMES,
   TABLES,
+  type TableName,
 } from './registry.ts';
 
 const HLC = '1765000000000-0000-0123456789abcdef';
@@ -172,6 +173,77 @@ describe('parseRecord', () => {
     const error = new RecordParseError('sets', 'outdated', []);
     expect(error.message).toBe('sets: record version is below the current one; upcast it first');
     expect(error.name).toBe('RecordParseError');
+  });
+
+  it('rejects a malformed or envelope fieldHlc key in every version, a newer record included', () => {
+    for (const key of ['id', 'v', 'fieldHlc', 'hlc', 'updatedAt', 'a:b', 'g:', 'g:a:b']) {
+      const fieldHlc = { ...waterHlc, [key]: HLC };
+      const current = parseRecord('waterLogs', envelope({ ...water, fieldHlc }));
+      expect(current.ok, key).toBe(false);
+      if (!current.ok) expect(current.error.issues[0]?.path).toEqual(['fieldHlc', key]);
+      expect(parseRecord('waterLogs', envelope({ v: 2, fieldHlc })).ok, key).toBe(false);
+    }
+  });
+
+  it("rejects, in a current record, a fieldHlc key that is not one of the table's merge units", () => {
+    const cases: [TableName, string][] = [
+      ['bodyMetrics', 'measure'],
+      ['bodyMetrics', 'kind'],
+      ['workouts', 'status'],
+      ['workouts', 'programDayIndex'],
+      ['diaryEntries', 'totals'],
+      ['waterLogs', 'day'],
+      ['waterLogs', 'g:nope'],
+      ['settings', 'g:metric'],
+    ];
+    for (const [table, key] of cases) {
+      fc.assert(
+        fc.property(recordArb(table), (record) => {
+          const bad = { ...record, fieldHlc: { ...record.fieldHlc, [key]: record.hlc } };
+          const result = parseRecord(table, bad);
+          expect(result.ok, `${table} ${key}`).toBe(false);
+          if (!result.ok)
+            expect(result.error.issues.map((i) => i.path)).toContainEqual(['fieldHlc', key]);
+          // The table schema itself rejects it, not only parseRecord.
+          expect(TABLES[table].record.safeParse(bad).success).toBe(false);
+          // A newer client may have regrouped its fields: its record is merged raw and kept.
+          expect(parseRecord(table, { ...bad, v: 2 })).toMatchObject({ ok: true, newer: true });
+        }),
+        { numRuns: 5 },
+      );
+    }
+  });
+
+  it('keeps a fieldHlc key for an unknown plain field, with or without a value', () => {
+    const fieldHlc = { ...waterHlc, x_gone: HLC, x_mood: HLC };
+    const result = parseRecord('waterLogs', envelope({ ...water, x_mood: 3, fieldHlc }));
+    expect(result).toMatchObject({ ok: true, newer: false });
+  });
+
+  it('fills the defaults of fields a current record predates, unstamped, and returns the defaulted record', () => {
+    // A workout stored before `notes` and `exercises` existed (additive fields, §4.7).
+    const old = envelope({
+      day: '2026-12-06',
+      startedAt: 1,
+      endedAt: null,
+      status: 'active',
+      name: 'Push',
+      routineId: null,
+      programId: null,
+      programDayIndex: null,
+      fieldHlc: {
+        deleted: HLC,
+        'g:placement': HLC,
+        'g:lifecycle': HLC,
+        'g:source': HLC,
+        name: HLC,
+      },
+    });
+    const result = parseRecord('workouts', old);
+    if (!result.ok) throw result.error;
+    expect(result.record).toMatchObject({ exercises: [], notes: '' });
+    expect(Object.hasOwn(result.record.fieldHlc, 'notes')).toBe(false);
+    expect(Object.hasOwn(old, 'notes')).toBe(false);
   });
 });
 

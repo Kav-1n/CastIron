@@ -48,7 +48,8 @@ export function deepFreeze<T>(value: T): T {
  * Declares a table. Checks, when the module loads, that the write groups, the logical key and the defaults
  * only name known fields, that no field sits in two groups, that every group name has the `g:` prefix and no
  * field name contains `:` (so groups and fields never share a `fieldHlc` key, now or in a later version), and
- * that no field is named like an envelope key.
+ * that no field is named like an envelope key. The returned definition's `record` schema also rejects a
+ * `fieldHlc` key that is not one of the table's merge units: a grouped field's own name or an unknown group.
  */
 export function defineTable<N extends string, F extends z.ZodType, R extends z.ZodType>(
   def: TableDef<N, F, R>,
@@ -82,7 +83,27 @@ export function defineTable<N extends string, F extends z.ZodType, R extends z.Z
     if (!fields.has(key)) fail(`default for unknown field "${key}"`);
   }
   deepFreeze(def.defaults);
-  return Object.freeze(def);
+  const groups = def.writeGroups;
+  // In a current-version record, a fieldHlc key must be one of this table's merge units: a grouped field is
+  // stamped under its group's name only, and a group must exist. Unknown plain names stay allowed (fields from a
+  // newer client keep their own HLC). Otherwise merge would split a group or invent one (§4.4).
+  const record = def.record.superRefine((value: unknown, ctx: IssueSink) => {
+    const fieldHlc = (value as { fieldHlc?: unknown }).fieldHlc;
+    if (typeof fieldHlc !== 'object' || fieldHlc === null) return;
+    for (const key of Object.keys(fieldHlc)) {
+      const unknownGroup = isGroupName(key) && !Object.hasOwn(groups, key);
+      if (unknownGroup || grouped.has(key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['fieldHlc', key],
+          message: unknownGroup
+            ? `"${key}" is not a write group of ${def.name}`
+            : `"${key}" is in a write group; its HLC belongs under the group's name`,
+        });
+      }
+    }
+  });
+  return Object.freeze({ ...def, record });
 }
 
 /** The minimal context `superRefine` passes that the helpers below need. */

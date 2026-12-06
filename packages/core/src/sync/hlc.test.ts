@@ -20,6 +20,17 @@ const NODE = '0123456789abcdef';
 const OTHER = 'fedcba9876543210';
 const T0 = 1_765_000_000_000;
 
+/** Runs `fn`, which must throw an HlcError, and returns the error. */
+function catchHlcError(fn: () => unknown): HlcError {
+  try {
+    fn();
+  } catch (error) {
+    if (error instanceof HlcError) return error;
+    throw error;
+  }
+  throw new Error('expected an HlcError');
+}
+
 describe('parseHlc / formatHlc', () => {
   it('round-trip every well-formed HLC', () => {
     fc.assert(
@@ -55,6 +66,27 @@ describe('parseHlc / formatHlc', () => {
     );
     expect(() => formatHlc({ ms: 0, counter: -1, nodeId: NODE })).toThrow(HlcError);
     expect(() => formatHlc({ ms: 0, counter: 0, nodeId: 'ABCDEF0123456789' })).toThrow(/node id/);
+  });
+
+  it('give every malformed-input error the reason malformed', () => {
+    const throwers: (() => unknown)[] = [
+      () => parseHlc('junk'),
+      () => formatHlc({ ms: HLC_MAX_MS + 1, counter: 0, nodeId: NODE }),
+      () => formatHlc({ ms: 0, counter: 0x10000, nodeId: NODE }),
+      () => formatHlc({ ms: 0, counter: 0, nodeId: 'x' }),
+      () => tick(initialClock(NODE), -1),
+      () => recv(initialClock(NODE), 'bad', T0),
+      () => succ(initialClock(NODE), 'nope'),
+    ];
+    for (const thrower of throwers) expect(catchHlcError(thrower).reason).toBe('malformed');
+  });
+
+  it('hlcArb leaves headroom: its ms is always below HLC_MAX_MS', () => {
+    fc.assert(
+      fc.property(hlcArb, (hlc) => {
+        expect(parseHlc(hlc).ms).toBeLessThan(HLC_MAX_MS);
+      }),
+    );
   });
 
   it('order HLCs as clock order: string order equals (ms, counter, nodeId) order', () => {
@@ -96,6 +128,9 @@ describe('tick', () => {
 
   it('throws on overflow past the 13-digit maximum', () => {
     expect(() => tick(`${String(HLC_MAX_MS)}-ffff-${NODE}`, 0)).toThrow(/overflow/);
+    expect(catchHlcError(() => tick(`${String(HLC_MAX_MS)}-ffff-${NODE}`, 0)).reason).toBe(
+      'overflow',
+    );
   });
 
   it('rejects a bad now', () => {
@@ -196,9 +231,17 @@ describe('succ', () => {
   it('is always larger than its input', () => {
     fc.assert(
       fc.property(hlcArb, nodeIdArb, (h, node) => {
-        fc.pre(!h.startsWith(`${String(HLC_MAX_MS)}-ffff`));
         expect(succ(h, node) > h).toBe(true);
       }),
+    );
+  });
+
+  it('throws an overflow HlcError past the 13-digit maximum', () => {
+    const error = catchHlcError(() => succ(`${String(HLC_MAX_MS)}-ffff-${OTHER}`, NODE));
+    expect(error.reason).toBe('overflow');
+    // The largest ms with a full counter still has one step: hlcArb draws ms below HLC_MAX_MS for this headroom.
+    expect(succ(`${String(HLC_MAX_MS - 1)}-ffff-${OTHER}`, NODE)).toBe(
+      `${String(HLC_MAX_MS)}-0000-${NODE}`,
     );
   });
 
