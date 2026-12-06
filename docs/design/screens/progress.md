@@ -65,7 +65,7 @@ Transparent, non-volatile relative Strength Score (0–600 overall + 5 groups: L
      - Plain-language reassurance: `"Recomputed after every workout. Moving up in weight, swapping lifts, or training a new group never lowers your score."`
   2. **History Chart (`ChartContainer`):** uPlot line (`--chart-1`, range `3M | 6M | 1Y | All`), text summary, **`Show data table`** toggle.
   3. **Muscle Group Breakdown (5 rows):** `Legs 388`, `Back 364`, `Chest 342`, `Shoulders 314`, `Arms — (Log a curl variation to score)`. Tapping a group expands the contributing anchor lift, its best decayed e1RM, and bodyweight DOTS factor.
-  4. **How Strength Score works (collapsible/dedicated section):** Explains DOTS bodyweight normalisation, 180-day decay window, `k_x` exercise conversion factors, and the full 0–600 level threshold table (`Untrained 0–99`, `Novice 100–199`, `Beginner 200–299`, `Intermediate 300–399`, `Advanced 400–499`, `Elite 500–600`), explicitly marked **`Heuristic estimates`**.
+  4. **How Strength Score works (collapsible/dedicated section):** Explains DOTS bodyweight normalisation, 180-day decay window, `k_x` exercise conversion factors, and the full 0–600 level threshold table (`Beginner 0–199`, `Novice 200–299`, `Intermediate 300–399`, `Advanced 400–499`, `Elite 500–600`, the labels core `strengthLevel()` returns), explicitly marked **`Heuristic estimates`**.
 - **Desktop (`1440×900`):** Left column (`1fr`) holds Hero + History Chart + Method/Thresholds; right column (`420px`) holds the 5 Group Breakdown cards with direct links to each contributing exercise's `/progress/exercise/$id`.
 
 ### States & Accessibility
