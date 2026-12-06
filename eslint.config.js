@@ -69,6 +69,10 @@ const CORE_IMPORT_RULES = [
         message:
           '@castiron/core must not use Node APIs (ADR-0002). Web Crypto is a global, not an import.',
       })),
+      {
+        name: 'fast-check',
+        message: 'fast-check is test tooling: only core tests and core/testing may import it (B1).',
+      },
     ],
     patterns: [
       { group: ['node:*'], message: '@castiron/core must not use Node APIs (ADR-0002).' },
@@ -100,10 +104,13 @@ const CORE_MODULES = [
  * Builds the `no-restricted-imports` options for one core module: the CORE_IMPORT_RULES bans, plus
  * - every bare specifier except `allowedBare` (this also bans `@castiron/core/*`; core imports itself relatively);
  * - relative imports into the core modules not in `allowedModules`;
- * - for `allowedFiles` (`'<module>/<file>.ts'`): relative imports into that module other than those files.
+ * - for `allowedFiles` (`'<module>/<file>.ts'`): relative imports into that module other than those files;
+ * - relative paths not in normal form (`./..`, `/./`, `//`, `dir/..`), which could dodge the rules above;
+ * - relative paths through a `src/` or `packages/` folder, and any that climb out of `packages/core/src`: more
+ *   than `depth + 1` leading `../` for a file `depth` folders below its module folder.
  * `testing/` holds the fast-check arbitraries: only tests and `testing/` itself may import it.
  */
-function coreImportRules({ module, allowedBare, allowedModules, allowedFiles = [] }) {
+function coreImportRules({ module, allowedBare, allowedModules, allowedFiles = [], depth }) {
   const [, base] = CORE_IMPORT_RULES;
   const escape = '(\\.\\./)+';
   const reEscape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
@@ -125,6 +132,20 @@ function coreImportRules({ module, allowedBare, allowedModules, allowedFiles = [
         allowedBare.length === 0
           ? `core/${module} imports no packages (ARCHITECTURE §2.1).`
           : `core/${module} may import only ${allowedBare.join(', ')} from outside core (ARCHITECTURE §2.1).`,
+    },
+    {
+      regex: '^\\./\\.\\.(/|$)|/\\.(/|$)|//|(^|/)(?!\\.\\.?(/|$))[^/]+/\\.\\.(/|$)',
+      message:
+        'Write relative imports in normal form (no "./..", "/./", "//" or "folder/.."), so the core import rules apply (ARCHITECTURE §2.1).',
+    },
+    {
+      regex: '^\\.\\.?/(.*/)?(src|packages)(/|$)',
+      message:
+        'Import a core module by its path inside packages/core/src, never through "src/" or "packages/" (ARCHITECTURE §2.1).',
+    },
+    {
+      regex: `^(\\.\\./){${String(depth + 2)},}`,
+      message: 'No relative import may leave packages/core/src (ARCHITECTURE §2.1).',
     },
   ];
   if (forbidden.length > 0) {
@@ -149,7 +170,30 @@ function coreImportRules({ module, allowedBare, allowedModules, allowedFiles = [
       message: 'core/units imports nothing (ARCHITECTURE §2.1).',
     });
   }
-  return ['error', { paths: base.paths, patterns }];
+  return [
+    'error',
+    { paths: base.paths.filter((path) => !allowedBare.includes(path.name)), patterns },
+  ];
+}
+
+/**
+ * Folder levels below a module folder that get their own block: ESLint globs do not cross "/", and the climb-out
+ * rule depends on the depth. A deeper file keeps the depth-0 (strictest) rules of the module's catch-all block.
+ */
+const CORE_DEPTHS = 6;
+
+/** The `no-restricted-imports` blocks for files matching `glob(depth)`: a depth-0 catch-all, then one per depth. */
+function coreBlocks(catchAll, glob, rules) {
+  return [
+    {
+      files: [catchAll],
+      rules: { 'no-restricted-imports': coreImportRules({ ...rules, depth: 0 }) },
+    },
+    ...Array.from({ length: CORE_DEPTHS + 1 }, (_, depth) => ({
+      files: glob(depth),
+      rules: { 'no-restricted-imports': coreImportRules({ ...rules, depth }) },
+    })),
+  ];
 }
 
 const CORE_SRC = 'packages/core/src';
@@ -243,18 +287,35 @@ export default defineConfig(
   },
   // Core modules: ARCHITECTURE §2.1. A later block replaces an earlier block's options, so each block
   // carries the full CORE_IMPORT_RULES bans.
-  ...CORE_MODULE_RULES.map((rules) => ({
-    files: [`${CORE_SRC}/${rules.module}/**/*.ts`],
-    rules: { 'no-restricted-imports': coreImportRules(rules) },
-  })),
+  ...CORE_MODULE_RULES.flatMap((rules) =>
+    coreBlocks(
+      `${CORE_SRC}/${rules.module}/**/*.ts`,
+      (depth) => [`${CORE_SRC}/${rules.module}/${'*/'.repeat(depth)}*.ts`],
+      rules,
+    ),
+  ),
   // Core's tests and test support may use the test tooling and any core module, but nothing else changes.
+  ...coreBlocks(
+    `${CORE_SRC}/**/*.test.ts`,
+    (depth) => [
+      `${CORE_SRC}/*/${'*/'.repeat(depth)}*.test.ts`,
+      `${CORE_SRC}/testing/${'*/'.repeat(depth)}*.ts`,
+    ],
+    {
+      module: 'testing',
+      allowedBare: ['vitest', 'fast-check', 'zod'],
+      allowedModules: CORE_MODULES,
+    },
+  ),
   {
-    files: [`${CORE_SRC}/**/*.test.ts`, `${CORE_SRC}/testing/**/*.ts`],
+    // The import-rule test drives ESLint itself, and imports nothing from core.
+    files: [`${CORE_SRC}/testing/import-rules.test.ts`],
     rules: {
       'no-restricted-imports': coreImportRules({
         module: 'testing',
-        allowedBare: ['vitest', 'fast-check', 'zod'],
-        allowedModules: CORE_MODULES,
+        allowedBare: ['vitest', 'eslint'],
+        allowedModules: [],
+        depth: 0,
       }),
     },
   },
