@@ -10,6 +10,9 @@
       name="description"
       content="Castiron: private, offline-first strength training and nutrition tracking."
     />
+    <!-- Satisfies React Aria usePress's external style sentinel so it never injects an inline <style> under strict CSP; the matching rule lives in src/app/styles.css. -->
+    <meta id="react-aria-pressable-style" name="react-aria-pressable-style" content="external" />
+    <script src="/theme-init.js"></script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Castiron</title>

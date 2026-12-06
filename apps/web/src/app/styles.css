@@ -2,32 +2,169 @@
 @import '../ui/tokens.css';
 
 @theme inline {
-  --color-surface: var(--surface);
+  --color-surface: var(--surface-canvas);
   --color-surface-raised: var(--surface-raised);
-  --color-fg: var(--text);
-  --color-fg-muted: var(--text-muted);
-  --color-line: var(--border);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-overlay: var(--surface-overlay);
+  --color-surface-interactive: var(--surface-interactive);
+  --color-surface-interactive-hover: var(--surface-interactive-hover);
+  --color-surface-interactive-pressed: var(--surface-interactive-pressed);
+  --color-surface-selected: var(--surface-selected);
+
+  --color-fg: var(--text-primary);
+  --color-fg-muted: var(--text-secondary);
+  --color-fg-tertiary: var(--text-tertiary);
+  --color-fg-on-accent: var(--text-on-accent);
+  --color-fg-on-status: var(--text-on-status);
+  --color-fg-disabled: var(--text-disabled);
+
+  --color-line: var(--border-default);
+  --color-line-subtle: var(--border-subtle);
+  --color-line-control: var(--border-control);
+  --color-line-strong: var(--border-strong);
+  --color-focus: var(--focus-ring);
+
   --color-accent: var(--accent);
-  --font-sans: var(--font-sans);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-pressed: var(--accent-pressed);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+
+  --color-success: var(--status-success);
+  --color-success-soft: var(--status-success-soft);
+  --color-success-text: var(--status-success-text);
+  --color-warning: var(--status-warning);
+  --color-warning-soft: var(--status-warning-soft);
+  --color-warning-text: var(--status-warning-text);
+  --color-danger: var(--status-danger);
+  --color-danger-soft: var(--status-danger-soft);
+  --color-danger-text: var(--status-danger-text);
+  --color-info: var(--status-info);
+  --color-info-soft: var(--status-info-soft);
+  --color-info-text: var(--status-info-text);
+
+  --color-macro-energy: var(--macro-energy);
+  --color-macro-energy-soft: var(--macro-energy-soft);
+  --color-macro-energy-text: var(--macro-energy-text);
+  --color-macro-protein: var(--macro-protein);
+  --color-macro-protein-soft: var(--macro-protein-soft);
+  --color-macro-protein-text: var(--macro-protein-text);
+  --color-macro-carbs: var(--macro-carbs);
+  --color-macro-carbs-soft: var(--macro-carbs-soft);
+  --color-macro-carbs-text: var(--macro-carbs-text);
+  --color-macro-fat: var(--macro-fat);
+  --color-macro-fat-soft: var(--macro-fat-soft);
+  --color-macro-fat-text: var(--macro-fat-text);
+  --color-macro-fiber: var(--macro-fiber);
+  --color-macro-fiber-soft: var(--macro-fiber-soft);
+  --color-macro-fiber-text: var(--macro-fiber-text);
+  --color-macro-water: var(--macro-water);
+  --color-macro-water-soft: var(--macro-water-soft);
+  --color-macro-water-text: var(--macro-water-text);
+  --color-nutrition-over: var(--nutrition-over);
+  --color-nutrition-over-soft: var(--nutrition-over-soft);
+  --color-nutrition-over-text: var(--nutrition-over-text);
 }
 
 @layer base {
   html {
-    background-color: var(--surface);
-    color: var(--text);
-    font-family: var(--font-sans);
-    font-variant-numeric: tabular-nums;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
     -webkit-text-size-adjust: 100%;
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
   }
 
-  :focus-visible {
-    outline: 3px solid var(--accent);
+  /* Keep focused inputs clear of sticky bars and the iOS software keyboard. */
+  input,
+  select,
+  textarea {
+    font-size: var(--text-base);
+    scroll-margin-bottom: 88px;
+  }
+
+  /* Unified WCAG 2.2 AA focus indicator across all interactive controls. */
+  :focus-visible,
+  [data-focus-visible] {
+    outline: 3px solid var(--focus-ring);
     outline-offset: 2px;
+  }
+
+  /* Programmatic focus on landmark main container avoids visual distraction while preserving SR announcement. */
+  main[tabindex='-1']:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  /* React Aria usePress touch-action rule served from external stylesheet (strict CSP). */
+  [data-react-aria-pressable] {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+
+  /* Native iOS Taptic set-complete switch focus ring on its styled label wrapper. */
+  label[data-set-complete]:has(input:focus-visible) {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* SetRow responsive container query hooks (D1 components.md §4.5). */
+  .set-list-container {
+    container-type: inline-size;
+    container-name: set-list;
+  }
+
+  .set-row-grid {
+    display: grid;
+    grid-template-columns:
+      44px minmax(4rem, 1fr) minmax(3.875rem, 1fr) minmax(3.125rem, 1fr)
+      minmax(2.75rem, auto) 44px;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .set-row-grid[data-effort='off'] {
+    grid-template-columns: 44px minmax(4rem, 1fr) minmax(3.875rem, 1fr) minmax(3.125rem, 1fr) 44px;
+  }
+
+  @container set-list (max-width: 20.5rem) {
+    .set-row-grid {
+      grid-template-columns:
+        44px minmax(3.875rem, 1fr) minmax(3.125rem, 1fr) minmax(2.75rem, auto)
+        44px;
+    }
+
+    .set-row-grid[data-effort='off'] {
+      grid-template-columns: 44px minmax(3.875rem, 1fr) minmax(3.125rem, 1fr) 44px;
+    }
+
+    .set-row-prev {
+      grid-column: 1 / -1;
+      order: 10;
+    }
+  }
+
+  @container set-list (max-width: 15.5rem) {
+    .set-row-grid {
+      grid-template-columns: 44px minmax(3.5rem, 1fr) minmax(3rem, 1fr) 44px;
+    }
+
+    .set-row-rir {
+      grid-column: 1 / -1;
+      order: 11;
+    }
+  }
+
+  @container set-list (max-width: 11.5rem) {
+    .set-row-grid,
+    .set-row-grid[data-effort='off'] {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -40,4 +177,26 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/* Visually hidden skip link that becomes prominent on keyboard focus. */
+.skip-link {
+  position: fixed;
+  top: calc(var(--space-2) + var(--safe-top));
+  left: calc(var(--space-2) + var(--safe-left));
+  z-index: var(--z-tooltip);
+  padding: var(--space-2) var(--space-4);
+  min-height: var(--target-min);
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-md);
+  background-color: var(--accent);
+  color: var(--text-on-accent);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
 }
