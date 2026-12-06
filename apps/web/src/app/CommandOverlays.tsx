@@ -15,7 +15,7 @@ import { IconButton } from '@/ui/Button';
 import { ModalDialog } from '@/ui/Dialog';
 import { Switch } from '@/ui/Switch';
 import { SearchInput } from '@/ui/TextField';
-import type { CommandContribution } from './contributions';
+import type { KeyedCommandContribution } from './contributions';
 import { formatShortcutParts } from './commands';
 
 export interface PaletteEntry {
@@ -54,8 +54,8 @@ export interface CommandOverlaysProps {
   readonly shortcutsOpener: HTMLElement | null;
   readonly shortcutsEnabled: boolean;
   readonly onShortcutsEnabledChange: (enabled: boolean) => void;
-  readonly globalCommands: readonly CommandContribution[];
-  readonly scopedCommands: readonly CommandContribution[];
+  readonly globalCommands: readonly KeyedCommandContribution[];
+  readonly scopedCommands: readonly KeyedCommandContribution[];
   readonly isMac: boolean;
 }
 

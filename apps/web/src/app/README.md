@@ -53,9 +53,10 @@ export const contributions: FeatureContributions = {
   duplicate ids throw in `buildRegistry()`.
 - **`shellSlots`:** `{ id, area: 'floating' | 'banner', order?, Component }`. Use `'floating'` for the unified active
   workout + rest timer bar (`B6`).
-- **`commands`:** `{ id, keys, label, scope, run }`. `scope` is `'global'` or a route prefix (`'/food'`, `'/train'`).
-  Keys may be reused only across non-overlapping scopes (`/food` and `/train` may both use `'n'`; `'global'` and
-  `'/food'` may not).
+- **`commands`:** `{ id, keys?, label, scope, run }`. Omit `keys` for a palette-only command (listed in the command
+  palette; no shortcut; not in the `?` dialog). `scope` is `'global'` or a route prefix (`'/food'`, `'/train'`). Keys
+  may be reused only across non-overlapping scopes (`/food` and `/train` may both use `'n'`; `'global'` and `'/food'`
+  may not).
 - **`moreLinks` (optional):** contributes dynamic subtitles or extra items to `/more`. Any feature route that
   belongs to the iPhone `More` tab must either be a registered `moreLinks` destination (prefix-matched
   automatically) or be added to `MORE_STATIC_PATHS` in `apps/web/src/app/morePaths.ts` in that feature's task
