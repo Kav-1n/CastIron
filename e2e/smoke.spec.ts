@@ -139,11 +139,7 @@ test.describe('smoke', () => {
     });
   }
 
-  test('registers a service worker that controls the page', async ({ page, browserName }) => {
-    test.skip(
-      browserName !== 'chromium',
-      'Service worker registration is asserted on Chromium (see docs/notes/B0.md).',
-    );
+  test('registers a service worker that controls the page', async ({ page }) => {
     await page.goto('/');
     const scope = await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.ready;
