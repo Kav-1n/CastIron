@@ -1,9 +1,9 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 02:50 EST by coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 03:08 EST by coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
-**Phase 1 — Research** (wave 1 dispatched as Orca workers).
+**Phase 1 — Research.** Done + committed: R1 Caliber, R2 MyFitnessPal, R6 sync/backend. Running: R3, R4, R5, R7.
 
 ## Decided so far
 - Platforms: **iOS + desktop only; Android out of scope** (user, 2026-12-06).
@@ -18,7 +18,7 @@ See `docs/TASKS.md` (status column). Orca Run: see TASKS.md header.
 
 ## Exact next steps
 1. When research workers report: read each doc's Executive summary, update TASKS.md, commit the docs.
-2. Dispatch wave 2 research (R3, R5, R7) as slots free up (max ~4 concurrent workers).
+2. (All research dispatched.) While waiting, draft ADRs that depend only on R6 (sync, backend, auth/E2E).
 3. After R4+R6+R7: write ADRs 0001–0006 (platform, frontend stack, local data+sync, backend/hosting, auth/E2E,
    data sources) and `docs/ARCHITECTURE.md`.
 4. After R1+R2+R3+R5: write `docs/PRD.md` (MVP scope + differentiators) and dispatch D1 (design system) + B0

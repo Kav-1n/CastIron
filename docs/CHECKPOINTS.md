@@ -16,3 +16,11 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - AGENTS.md: the line "Never scrape sites that forbid it…" was removed at 02:51 by someone outside the agent
   system (transcripts of all workers checked: no edits). Treated as an owner edit and kept; licence/safety rules
   remain in AGENTS.md.
+
+## 2026-12-06 03:08 EST — R1 + R6 done; wave 2 fully dispatched
+- R1 Caliber deep-dive (docs/research/caliber.md) and R6 sync/backend/auth/privacy (docs/research/sync-backend.md)
+  reviewed and committed with their notes. R6 confirms: Dexie + custom seq-cursor/CAS/per-field-HLC sync, Hono on
+  one free Cloudflare Worker + D1 (Node + SQLite + Litestream for self-host), username + password with client-side
+  Argon2id, recovery kit, E2E (AES-256-GCM DEK) on by default.
+- R3 dispatched 03:05 (`ctx_aa3295515fc4`), R5 dispatched 03:06 (`ctx_d55bfe37f1b8`). Running: R3, R4, R5, R7.
+- Quotas 03:06: Antigravity buckets 0% used; Claude Code session 7% (resets 08:00), weekly 28%; Codex session 68%.

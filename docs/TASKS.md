@@ -14,12 +14,12 @@ Orca Run: `run_2b3b26c74f4e` (all dispatches pass `--run run_2b3b26c74f4e`). Ins
 ## Phase 1 — Research
 | ID | Task | Deliverable | Owner / model | Status |
 |---|---|---|---|---|
-| R1 | Caliber deep-dive | docs/research/caliber.md | antigravity · gemini-4-neon-high · `ctx_93cdcb684d6d` | running |
+| R1 | Caliber deep-dive | docs/research/caliber.md | antigravity · gemini-4-neon-high · `ctx_93cdcb684d6d` | done — reviewed (App Store v5.18.0, 100 reviews, Freshdesk guides) |
 | R2 | MyFitnessPal deep-dive | docs/research/myfitnesspal.md | antigravity · gemini-4-neon-high · `ctx_db0ec5165396` | done — reviewed; some citations homepage-level (treat Cal AI acquisition & sale rumours as unverified; not decision-critical) |
 | R4 | Platform & delivery (iOS PWA limits, desktop, testing) | docs/research/platform.md | antigravity · gemini-4-carbon-high · `ctx_ba7bc4239591` | running |
-| R6 | Sync, hosting, auth & privacy | docs/research/sync-backend.md | antigravity · claude-opus-5-5-high · `ctx_6c6561070cc4` | running |
-| R3 | Competitors & opportunity map | docs/research/competitors.md | antigravity · gemini-4-neon-high | todo (wave 2) |
-| R5 | Domain science (nutrition & training algorithms) | docs/research/science.md | antigravity · claude-opus-5-5-high | todo (wave 2) |
+| R6 | Sync, hosting, auth & privacy | docs/research/sync-backend.md | antigravity · claude-opus-5-5-high · `ctx_6c6561070cc4` | done — reviewed (note: custom domain likely NOT required — verify workers.dev on PSL in A1) |
+| R3 | Competitors & opportunity map | docs/research/competitors.md | antigravity · gemini-4-neon-high · `ctx_aa3295515fc4` | running (03:05) |
+| R5 | Domain science (nutrition & training algorithms) | docs/research/science.md | antigravity · claude-opus-5-5-high · `ctx_d55bfe37f1b8` | running (03:06) |
 | R7 | Open data sources & client libraries | docs/research/data-and-libs.md | antigravity · gemini-4-neon-high · `ctx_d55e78fcf3f4` (upgraded from hydrogen: license/version precision) | running |
 
 ## Phase 2 — Product, architecture, design
