@@ -4,12 +4,12 @@
  * for `docs/design/tokens.css`.
  *
  * Audits:
- * 1. Every semantic text, UI control, macro, chart, and muscle-map pair across Light, Dark,
- *    Light HC, and Dark HC (both media-query and `[data-contrast='more']` testing hooks).
- * 2. Exact property identity across duplicated theme blocks (media vs `[data-theme='dark']`,
- *    media vs `[data-contrast='more']`, and all four Dark HC variants) so blocks cannot drift.
+ * 1. Every semantic text, UI control, macro, chart, and muscle-map pair across Dark and Dark HC
+ *    (both `@media (prefers-contrast: more)` and `[data-contrast='more']` testing hooks).
+ * 2. Exact property identity between `@media (prefers-contrast: more) { :root }` and
+ *    `:root[data-contrast='more']` so blocks cannot drift.
  * 3. Linearised Machado, Oliveira & Fernandes (2009) severity 1.0 CVD CIE76 ΔE separation
- *    across all four themes:
+ *    across both themes:
  *    - all 15 pairs of `--chart-1`..`--chart-6` must reach ΔE76 >= 10 under protan AND deutan;
  *    - all 6 pairs of `--macro-energy`, `--macro-protein`, `--macro-carbs`, `--macro-fat` must
  *      reach ΔE76 >= 10 under protan AND deutan;
@@ -197,80 +197,26 @@ function assertDataUiContract(css, componentsMd) {
   return values.size;
 }
 
-/** Parse all theme blocks and verify duplicated media / attribute copies match identically. */
+/** Parse Dark and Dark HC theme blocks and verify media / attribute HC copies match identically. */
 function parseThemes(css) {
-  const lightBaseBody = findBlock(css, /(?:^|\n):root\s*\{/);
+  const darkBaseBody = findBlock(css, /(?:^|\n):root\s*\{/);
 
-  // Dark blocks: media query vs [data-theme='dark']
-  const darkMediaOuter = findBlock(css, /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{/);
-  const darkMediaBody = findBlock(darkMediaOuter, /:root:not\(\[data-theme='light'\]\)\s*\{/);
-  const darkAttrBody = findBlock(css, /(?:^|\n):root\[data-theme='dark'\]\s*\{/);
-  assertPropsIdentical(
-    'media(dark)',
-    extractAllCustomProps(darkMediaBody),
-    "[data-theme='dark']",
-    extractAllCustomProps(darkAttrBody),
-  );
-
-  // Light HC blocks: media(prefers-contrast: more) vs [data-contrast='more']
+  // Dark HC blocks: media(prefers-contrast: more) vs :root[data-contrast='more']
   const hcMediaOuter = findBlock(css, /@media\s*\(prefers-contrast:\s*more\)\s*\{/);
-  const lightHcMediaBody = findBlock(hcMediaOuter, /:root\s*\{/);
-  const lightHcAttrBody = findBlock(css, /(?:^|\n):root\[data-contrast='more'\]\s*\{/);
+  const darkHcMediaBody = findBlock(hcMediaOuter, /:root\s*\{/);
+  const darkHcAttrBody = findBlock(css, /(?:^|\n):root\[data-contrast='more'\]\s*\{/);
   assertPropsIdentical(
     'media(prefers-contrast:more) :root',
-    extractAllCustomProps(lightHcMediaBody),
+    extractAllCustomProps(darkHcMediaBody),
     ":root[data-contrast='more']",
-    extractAllCustomProps(lightHcAttrBody),
+    extractAllCustomProps(darkHcAttrBody),
   );
 
-  // Dark HC blocks (4 combinations):
-  const darkHcFromHcMedia = findBlock(hcMediaOuter, /:root\[data-theme='dark'\]\s*\{/);
-  const darkHcCombinedOuter = findBlock(
-    css,
-    /@media\s*\(prefers-color-scheme:\s*dark\)\s*and\s*\(prefers-contrast:\s*more\)\s*\{/,
-  );
-  const darkHcFromCombined = findBlock(
-    darkHcCombinedOuter,
-    /:root:not\(\[data-theme='light'\]\)\s*\{/,
-  );
-  const darkHcMediaAttrBody = findBlock(
-    css,
-    /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\[data-contrast='more'\]:not\(\[data-theme='light'\]\)\s*\{/,
-  );
-  const darkHcBothAttrs = findBlock(
-    css,
-    /(?:^|\n):root\[data-theme='dark'\]\[data-contrast='more'\]\s*\{/,
-  );
-
-  const darkHcRef = extractAllCustomProps(darkHcFromHcMedia);
-  assertPropsIdentical(
-    "media(HC) [data-theme='dark']",
-    darkHcRef,
-    'media(dark and HC)',
-    extractAllCustomProps(darkHcFromCombined),
-  );
-  assertPropsIdentical(
-    "media(HC) [data-theme='dark']",
-    darkHcRef,
-    "media(dark) [data-contrast='more']",
-    extractAllCustomProps(darkHcMediaAttrBody),
-  );
-  assertPropsIdentical(
-    "media(HC) [data-theme='dark']",
-    darkHcRef,
-    "[data-theme='dark'][data-contrast='more']",
-    extractAllCustomProps(darkHcBothAttrs),
-  );
-
-  const light = extractHexVars(lightBaseBody);
-  const dark = { ...light, ...extractHexVars(darkAttrBody) };
-  const lightHc = { ...light, ...extractHexVars(lightHcAttrBody) };
-  const darkHc = { ...dark, ...extractHexVars(darkHcBothAttrs) };
+  const dark = extractHexVars(darkBaseBody);
+  const darkHc = { ...dark, ...extractHexVars(darkHcAttrBody) };
 
   return {
-    Light: light,
     Dark: dark,
-    'Light HC': lightHc,
     'Dark HC': darkHc,
   };
 }
@@ -364,8 +310,11 @@ const PAIRS = [
   // Accent & interactive controls
   { fg: '--text-on-accent', bg: '--accent', kind: 'Text', min: 4.5, hcMin: 7.0 },
   { fg: '--text-on-accent', bg: '--accent-hover', kind: 'Text', min: 4.5, hcMin: 7.0 },
+  { fg: '--text-on-accent', bg: '--accent-pressed', kind: 'Text', min: 4.5, hcMin: 7.0 },
   { fg: '--accent-text', bg: '--surface-canvas', kind: 'Text', min: 4.5, hcMin: 7.0 },
   { fg: '--accent-text', bg: '--surface-raised', kind: 'Text', min: 4.5, hcMin: 7.0 },
+  { fg: '--accent-text', bg: '--surface-overlay', kind: 'Text', min: 4.5, hcMin: 7.0 },
+  { fg: '--accent-text', bg: '--surface-selected', kind: 'Text', min: 4.5, hcMin: 7.0 },
   { fg: '--accent-text', bg: '--accent-soft', kind: 'Text', min: 4.5, hcMin: 7.0 },
   { fg: '--accent', bg: '--surface-canvas', kind: 'UI', min: 3.0, hcMin: 4.5 },
   { fg: '--accent', bg: '--surface-raised', kind: 'UI', min: 3.0, hcMin: 4.5 },
@@ -474,10 +423,8 @@ function main() {
   let totalChecks = 0;
 
   const lines = [];
-  lines.push(
-    '| Foreground | Background | Role | Min | Light | Dark | Light HC | Dark HC | Status |',
-  );
-  lines.push('|---|---|---|---:|---:|---:|---:|---:|---|');
+  lines.push('| Foreground | Background | Role | Min | Dark | Dark HC | Status |');
+  lines.push('|---|---|---|---:|---:|---:|---|');
 
   for (const pair of PAIRS) {
     const cells = [];
@@ -510,7 +457,7 @@ function main() {
     );
   }
 
-  // Pairwise linearised Machado (2009) CVD checks across all 4 themes
+  // Pairwise linearised Machado (2009) CVD checks across both themes
   const cvdSummaryRows = [];
   cvdSummaryRows.push(
     '| Group | Theme | Min protan ΔE (worst pair) | Min deutan ΔE (worst pair) | Min tritan ΔE (info) | Status |',

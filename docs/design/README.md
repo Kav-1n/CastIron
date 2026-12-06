@@ -17,7 +17,7 @@ This folder (`docs/design/`) is the single visual and interaction source of trut
 2. **Calm, neutral, and honest with numbers.** Never use red alarms, guilt streaks, or moralising labels for food or weight. Show uncertainty (± ranges, `"Estimate"` badges), provenance pills (`USDA`, `OFF`, `Custom`), and "why this number" math behind every score and target.
 3. **Zero ads, zero paywalls, zero dark patterns.** Every utility is free and immediate—no locked icons, no trial banners, no quiz-to-paywall onboarding walls, and no account required before logging.
 4. **Offline is the normal state, not an error.** Screens never block on a spinner waiting for a server. Local IndexedDB writes render immediately (< 100 ms); network banners appear only when the user invokes an online-only action (account, sync, or consented Open Food Facts lookup).
-5. **Accessible from the first pixel.** WCAG 2.2 AA contrast in light, dark, and increased-contrast themes; 44×44 px minimum touch targets; iOS Dynamic Type via `-apple-system-body`; colour is never the sole indicator; every chart pairs with a plain-English summary and a data-table view.
+5. **Accessible from the first pixel.** Dark-only palette with soft lavender accent (`#b8a6f8`) meeting WCAG 2.2 AA in the default dark theme and AAA text in increased-contrast mode; 44×44 px minimum touch targets; iOS Dynamic Type via `-apple-system-body`; colour is never the sole indicator; every chart pairs with a plain-English summary and a data-table view.
 6. **One unified mental model across training and nutrition.** Body weight trends, training-day macro shifts, recovery heatmaps, and daily intake live side-by-side without brittle third-party bridges or exercise-calorie double-counting.
 
 ---
@@ -179,7 +179,7 @@ Every **Must (M)** and **Should (S)** story from `docs/PRD.md` §6 is mapped bel
 | PL-5 | M | About & licences page (USDA, OFF ODbL, free-exercise-db, EFF, SecLists, OSS) | `/about`, `/about/licenses` | [`screens/account-settings-data.md`](./screens/account-settings-data.md) | B8 |
 | PL-6 | M | Responsive iPhone bottom nav + Desktop sidebar & split panes + safe areas | Shell, `/more`, all split-pane screens | [`ia.md`](./ia.md), all `screens/*.md` | U1, B5–B8 |
 | PL-7 | S | Desktop keyboard shortcuts + `?` help overlay | Shell + KeyboardShortcutsDialog | [`ia.md`](./ia.md), [`components.md`](./components.md) | U1 |
-| PL-8 | M | Full Settings (units, diary, targets, training, equipment, theme, wellbeing, OFF) | `/settings`, `/settings/$section` | [`screens/account-settings-data.md`](./screens/account-settings-data.md) | B8 |
+| PL-8 | M | Full Settings (units, diary, targets, training, equipment, wellbeing, OFF) | `/settings`, `/settings/$section` | [`screens/account-settings-data.md`](./screens/account-settings-data.md) | B8 |
 
 ### 4.13 Wellbeing and safety (WB)
 | Story | Pri | Summary | Route(s) | Screen spec | Task |
