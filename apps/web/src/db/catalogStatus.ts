@@ -1,0 +1,112 @@
+/**
+ * The catalog's status for the UI and the entry points of the catalog loader (ARCHITECTURE §3.2, §11).
+ *
+ * Kept small on purpose: the loader and B2's bundle schemas (`catalog.ts`) load with a dynamic `import()` the first
+ * time a load runs, at idle after the first render, so they never weigh on the initial route (§16).
+ */
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useSyncExternalStore } from 'react';
+import { errorCode, log } from '../lib/log.ts';
+import type { CatalogLoadOptions, CatalogLoadResult } from './catalog.ts';
+import { getMeta, type CatalogMeta } from './meta.ts';
+import { getDb } from './open.ts';
+
+export type { CatalogLoadOptions, CatalogLoadResult } from './catalog.ts';
+
+/**
+ * - `loading`: no catalog has been loaded on this device yet, and a load is pending or running. Search shows "Food
+ *   database is loading".
+ * - `ready`: a catalog is stored and usable (a newer release may be loading in the background).
+ * - `error`: no catalog is stored and the last load failed; `reloadCatalog()` retries.
+ */
+export type CatalogStatus = 'loading' | 'ready' | 'error';
+
+export interface CatalogStatusValue {
+  readonly status: CatalogStatus;
+  /** The stored catalog's release (`manifest.upc.release`), or null before the first load. */
+  readonly release: string | null;
+  /** The stored catalog's source: `full` or `fixtures`; null before the first load. */
+  readonly source: string | null;
+}
+
+/** This context's load state. Other tabs see the stored catalog through `meta.catalog`. */
+export interface CatalogLoadState {
+  readonly running: boolean;
+  /** The last load's result in this context, or null before one finished. */
+  readonly lastResult: CatalogLoadResult | null;
+}
+
+const INITIAL_STATE: CatalogLoadState = { running: false, lastResult: null };
+let loadState: CatalogLoadState = INITIAL_STATE;
+const listeners = new Set<() => void>();
+let inflight: Promise<CatalogLoadResult> | null = null;
+
+function setLoadState(next: CatalogLoadState): void {
+  loadState = next;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** This context's load state, for code outside React. */
+export function getCatalogLoadState(): CatalogLoadState {
+  return loadState;
+}
+
+/**
+ * Runs the catalog load (see `catalog.ts`) and resolves with its result. Never rejects. While a load is running in
+ * this context, a second call joins it instead of starting another.
+ */
+export function loadCatalog(options: CatalogLoadOptions = {}): Promise<CatalogLoadResult> {
+  if (inflight !== null) return inflight;
+  setLoadState({ ...loadState, running: true });
+  const run = import('./catalog.ts')
+    .then((loader) => loader.runCatalogLoad(options))
+    .catch((err: unknown): CatalogLoadResult => {
+      // The loader chunk itself failed to load (offline before it was cached, or a stale deploy).
+      log('error', 'catalog', 'failed', { reason: 'chunk', error: errorCode(err) });
+      return 'failed';
+    })
+    .then((result) => {
+      inflight = null;
+      setLoadState({ running: false, lastResult: result });
+      return result;
+    });
+  inflight = run;
+  return run;
+}
+
+/** B8's Diagnostics "Reload data bundles": runs the same load now. */
+export function reloadCatalog(options: CatalogLoadOptions = {}): Promise<CatalogLoadResult> {
+  return loadCatalog(options);
+}
+
+/** The status shown for a stored catalog row and this context's load state. Pure, for tests and the hook. */
+export function catalogStatusOf(
+  catalog: CatalogMeta | null | undefined,
+  state: CatalogLoadState,
+): CatalogStatusValue {
+  if (catalog !== null && catalog !== undefined) {
+    return { status: 'ready', release: catalog.release, source: catalog.source };
+  }
+  const failed = !state.running && state.lastResult === 'failed';
+  return { status: failed ? 'error' : 'loading', release: null, source: null };
+}
+
+/** The catalog status, live: it follows `meta.catalog` in every tab and this context's load. */
+export function useCatalogStatus(): CatalogStatusValue {
+  const state = useSyncExternalStore(subscribe, getCatalogLoadState, getCatalogLoadState);
+  const catalog = useLiveQuery(async () => (await getMeta(getDb(), 'catalog')) ?? null, []);
+  return catalogStatusOf(catalog, state);
+}
+
+/** Forgets this context's load state. For tests. */
+export function resetCatalogLoadState(): void {
+  inflight = null;
+  setLoadState(INITIAL_STATE);
+}

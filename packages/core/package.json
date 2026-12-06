@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "./src/schema/zod.ts"
+  ],
   "description": "Pure TypeScript domain and sync logic shared by web and server. No DOM, no Dexie, no Node APIs.",
   "exports": {
     "./schema": "./src/schema/index.ts",
