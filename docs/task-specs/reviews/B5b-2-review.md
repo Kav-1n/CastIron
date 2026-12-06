@@ -63,7 +63,8 @@ specifics and the focus items.
     an existing food with a label energy while Numbers-light is on and say whether Save keeps or replaces it.
 12. **`ReadOnlyGuard`.** A `v: 2` food, recipe and meal open read-only with the `content.md` §4.2 copy and nothing
     writable, while a `v: 2` meal whose items parse can still use `[Log meal now]`.
-13. **Shared files.** `features/nutrition/index.ts` changes only `routes` (B5a's factory plus `libraryRoutes`),
-    `commands` and `moreLinks`, all imported from `library/contributions.ts`, and adds no `quickActions` entry.
+13. **Shared files.** `features/nutrition/index.ts` changes only `routes` (B5a's factory plus `libraryRoutes`) and
+    `commands`, imported from `library/contributions.ts`, and adds no `quickActions` or `moreLinks` entry (U1's static
+    `/more` rows already cover the library, so a contributed link would be a duplicate row).
     `features/nutrition/routes.tsx` and `tab=search` are untouched; picker and entry-edit edits use B5a's props or
     slot and are listed in the note. Multi-add's "Create food" opens `foods/new?name=…` with the name filled in.
