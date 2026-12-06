@@ -16,7 +16,7 @@ export const recipeShape = {
   servings: z.number().positive(),
   /** Final cooked weight in grams, or null; enables logging by cooked weight. */
   cookedWeightG: z.number().positive().nullable(),
-  /** Up to 100 snapshots, each with its own id. Totals are computed from them, never stored. */
+  /** Up to `RECIPE_INGREDIENTS_MAX` snapshots, each with its own id. Totals are computed from them, never stored. */
   ingredients: z.array(SnapshotItem).max(RECIPE_INGREDIENTS_MAX),
   notes: Note,
   archived: z.boolean(),
