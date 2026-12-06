@@ -28,6 +28,7 @@ export interface ActionContext {
 export interface TodayCardContribution {
   readonly id: string;
   readonly title: string;
+  /** Below 20 is the notice tier, always shown first and never reordered by the user. */
   readonly order: number;
   readonly Component: ComponentType;
 }

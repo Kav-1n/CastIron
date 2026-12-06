@@ -44,7 +44,8 @@ export const contributions: FeatureContributions = {
 ## Contributing Today cards, Quick Actions, Settings sections, Shell slots & Commands
 
 - **`todayCards`:** `{ id, title, order, Component }`. Standard orders from `docs/design/screens/today.md`:
-  `10` notices · `20` Nutrition & Water · `30` Today's Workout · `40` Weight Trend · `50` Weekly Summary.
+  `10` notices · `20` Nutrition & Water · `30` Today's Workout · `40` Weight Trend · `50` Weekly Summary. Below 20 is
+  the notice tier, always shown first and never reordered by the user.
 - **`quickActions`:** `{ id, label, icon, order?, to?, run?, shortcut?, variant? }`. A `shortcut` registers as a
   global command and is checked for key clashes automatically.
 - **`settingsSections`:** `{ id, title, description?, Component }`. `id` must be one of `SettingsSectionId`
