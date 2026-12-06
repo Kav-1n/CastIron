@@ -25,8 +25,9 @@ no judgement words (WB-1).
 - `docs/research/data-and-libs.md`: Executive summary and the MiniSearch section.
 - Core you call: B1b's `nutrition/` (snapshot scaling, nutrient math, `completeness.ts`, reference intakes) and
   `text/` (`parseDecimal`, `decimalSeparatorFor`, `quickAddEntry`, and `parseFoodLines` in `text/food-lines.ts`);
-  B2's `text/normalize.ts` and `schema/catalog.ts`; B4a's `db/index.ts` (including the day-targets helper and
-  `db/read/*`).
+  B2's `text/normalize.ts` and `schema/catalog.ts`; B4a's `db/index.ts` (including the day-targets helper,
+  `getNutritionDaily`/`useNutritionDaily` and `db/read/*`).
+- `docs/notes/B1c.md` and `docs/notes/B1b.md`: the call-site guidance for B5a (number fields, Quick Add, FD-8).
 
 ## Deliverables
 All paths under `apps/web/src/` unless stated.
@@ -71,13 +72,20 @@ All paths under `apps/web/src/` unless stated.
    - Missing data is shown honestly, for example "Not recorded for 3 of 9 items". Never treat missing as zero.
    - `u` opens it on desktop.
 9. **Multi-select (NU-8).** Select entries, then delete (one Undo), move, copy, or save them as a meal
-   (`savedMeals`). B5b builds the meal library and editor.
+   (`savedMeals`). B5b builds the meal library and editor. A saved meal holds at most `SAVED_MEAL_ITEMS_MAX` (30)
+   items and must fit `MAX_RECORD_BYTES`: check the would-be record with `canonicalByteLength` before writing, and
+   when it would not fit, disable Save and explain why in D1's voice (`content.md`), for example "A saved meal holds
+   up to 30 items." D1 has no copy for this case yet; add yours to your note.
 10. **Add food (FD-1, FD-2, FD-8, FD-10).**
     - Tabs search, recent, frequent, mine and quick. "Mine" lists custom foods, recipes and saved meals.
+    - **Number fields** everywhere in this task read with `parseDecimal` and the locale's separator. When a field is
+      pre-filled from a stored number, format it with `Intl.NumberFormat(locale, {useGrouping: false})`, so the
+      value always parses back unchanged (B1c guidance).
     - Each result row has a one-tap `+` that logs the default serving (D1's speed target). Tapping the row opens the
-      serving picker: the food's portions, grams or ml, number of servings, and cooked weight for recipes that have
-      `cookedWeightG`. It previews the nutrients before logging.
-    - **Smart recents (FD-10):** ranked by section and time of day from `foodUsage`.
+      serving picker: the food's portions, grams, ml only when the food has `gPerMl`, number of servings, and cooked
+      weight for recipes that have `cookedWeightG`. It previews the nutrients before logging.
+    - **Smart recents (FD-10):** ranked by section and time of day from `foodUsage`. A food that a newer catalog
+      release removed no longer resolves: leave it out of recent and frequent, and never fail on it.
     - **Natural-text multi-add (FD-8):** parse with B1b's `parseFoodLines` (`text/food-lines.ts`), match each item
       through the search worker, and show a review list where every match and amount can be changed before one
       `putMany`. Items the parser rejects (`missingFood`, `invalidQuantity`) stay in the list as editable rows with
@@ -91,9 +99,9 @@ All paths under `apps/web/src/` unless stated.
     - Rank by personal frequency and recency (`foodUsage`), then by the source tiers of ADR-0006 §2.
     - Client: `features/nutrition/search/client.ts` over `comlink`, with typed results and cancellation of stale
       queries.
-12. **Derived data.** `nutritionDaily` (per day: energy, macros, fiber, micronutrients with a known/unknown count,
-    entry count, water total) and `foodUsage` (per food: count, last used, usual serving, section and hour
-    histogram), each with an exported `calcVersion`.
+12. **Derived data.** `foodUsage` (per food: count, last used, usual serving, section and hour histogram) with an
+    exported `calcVersion`. `nutritionDaily` is B4a's (`getNutritionDaily` / `useNutritionDaily` in `db/index.ts`):
+    use it for the day totals, the micronutrient drawer and the Today card, and don't build a second one.
 13. **Contributions.**
     - Today cards: nutrition (numbers-light hides energy) and water.
     - Quick actions: Log food (`/food/<today>/add?tab=recent`), Quick add, + Water.
@@ -102,8 +110,9 @@ All paths under `apps/web/src/` unless stated.
       `shortcut`s: `q` (Quick add) and `w` (+ Water).
     - Settings section `diary`: mode, sections (add, rename, reorder, remove), show remaining, micronutrients shown,
       water presets.
-14. **Exports for other features** (in `features/nutrition/index.ts`): `useNutritionDaily(from, to)` and
-    `getNutritionDaily(from, to)`. B7b and B7c depend on them, so document their return types.
+14. **Exports for other features** (in `features/nutrition/index.ts`): anything B5b needs from this task (for
+    example the serving picker and the add-food result row), with documented types. B7b and B7c read daily
+    nutrition from B4a's `nutritionDaily`, not from this feature.
 15. **Core.** If you need a pure function that B1b didn't write (for example, copying entries to another day), add it
     as a new file in `packages/core/src/nutrition/` with tests.
 
@@ -114,7 +123,10 @@ Everything in `_feature-common.md`, plus:
   the real bundle and record the numbers in your note.
 - Search quality: an exact-name match beats a fuzzy one; typos within one edit still match; personal usage boosts a
   result; the incremental update shows a new custom food without a rebuild.
-- Unit tests for each derived compute: totals, unknown-micronutrient counts, and that tombstoned entries are excluded.
+- Unit tests for the `foodUsage` compute (counts, usual serving, section and hour histogram) and that tombstoned
+  entries are excluded.
+- Saving a selection as a meal: 30 items save; a selection that exceeds the item cap or the record size disables
+  Save with the explanation and writes nothing.
 - E2E for D1's speed target: log a recent food from Today in at most 3 taps.
 - E2E for natural-text multi-add with a correction in the review list.
 

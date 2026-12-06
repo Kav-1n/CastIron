@@ -57,3 +57,151 @@ Newest last. One entry per milestone: what changed, where, and verification.
   - Antigravity (purdue) all buckets 0 %;
   - Codex session 0 %, weekly 50 %;
   - Claude Code session 18 %, weekly 30 %.
+
+## 2026-12-06 06:16 EST — feature specs, E2E port fix, PRD amendments
+- Specs committed:
+  - U1 and B4a (`9b0be6e`), B4b (`59239e2`);
+  - feature common rules, B5a and the D1/B1b review specs (`a8b65d1`);
+  - B6a, with command scopes, settings slugs and Today customisation (`9cf8f1a`);
+  - the B3 security review (`60c36c2`).
+- `48c50c7`: Playwright derives a per-checkout E2E port (4310–4809) and honours `E2E_PORT` (K8).
+- `54e7c86`: the overall Strength Score is monotone. Until all five groups are scored it shows "Building · n/5 groups"
+  (B1b review issue 5).
+- `8aa3985`:
+  - WB-2 Numbers-light hides every energy and body-weight value and pauses weekly adaptive check-ins;
+  - NU-4 Quick Add accepts energy and/or P/C/F, and derives a blank energy as 4P + 4C + 9F, marked as derived;
+  - U1 gets a device-local keyboard-shortcuts switch (WCAG 2.1.4) and Undo toasts of at least 8 s with a persist
+    preference (WCAG 2.2.1).
+
+## 2026-12-06 06:54 EST — B1b round 1 merged; A1v FIX NEEDED triaged; Mod+Z rule
+- B1b round 1 (Codex) passed review (claude-opus-5-5-high) and was merged `--no-ff` (`2626841`); notes in `ac27e49`.
+- A1v architecture review (`ae55259`): FIX NEEDED, 14 issues (6 blocker, 6 major, 2 minor). Triage:
+  - #1, #2, #9 → B3 fix round 1 and its addendum A1–A7. The causes: node:sqlite named binds, the `applied`
+    serialization, no atomic dek_gen guard, and hono/csrf skipping JSON requests (now a custom CSRF check).
+  - #3 → B3 F1 (full resync with `mode=full`, dekGen/minValidSeq).
+  - #4–#7 → B1 fix rounds; #8 and #13 → B2; #10 → MIN_CLIENT_VERSION 0.1.0; #11, #12, #14 → the A1x ARCH pass.
+- Decisions:
+  - ARCH §4.7: after release, add only top-level fields (each its own merge unit), or bump `v` with an upcaster.
+  - The manifest `shardCount` is the literal 1000, and all 1,000 shards are written.
+  - SecLists (MIT) ships with its full notice.
+- `39c66ff`: Mod+Z keeps native undo inside text-entry controls and runs the app's Undo everywhere else (U1). B5a gets
+  the form Quick Add and the FD-8 multi-line parser APIs.
+
+## 2026-12-06 07:30 EST — B1b round 2 merged; reviews running; B3 re-review, D1 fix 3 and U1 dispatched
+- B1b fix round 2 (form Quick Add, locale decimals, FD-8, check-in fixes) passed re-review (0 blocker, 0 major, 5 minor,
+  6 nit) and was merged `--no-ff` (`b80124d`). `npm run ci` exit 0: 269 unit tests, 27 E2E, coverage
+  97.85/92.78/99.64/99.6.
+- B1c (`ea3407c`) takes the B1b minors and nits:
+  - `decimalSeparatorFor` never throws;
+  - apostrophe and Indian lakh grouping (coordinator decision: both are unambiguous);
+  - "half and half"; a number followed by `%` is not a quantity; dictation sentence splits;
+  - `1 lb 2 oz`; number words up to 999.
+- B1 fix round 2 (`bba08a1`):
+  - `g:pause` and `g:source` write groups;
+  - `checkIns.goal`, and PlannedSet snapshots in `workouts.target.sets`;
+  - realistic size tests (a 12×6 workout is 17,653 B).
+  The independent B1 review is running.
+- B2 is complete (`2617df6`): 13,428 generic foods, and 429,420 UPC items in 1,000 shards. Its review is running.
+- Record-size policy:
+  - WORKOUT_EXERCISES_MAX 40, PLANNED_SETS_MAX 20, MAX_RECORD_BYTES 40,960;
+  - B6a guards every edit so a record never overflows;
+  - `Suggestion.reason` becomes a code of at most 32 characters.
+- WB-5 low-intake card: a per-user floor of 1,200, 1,350 or 1,500 kcal; a 14-day device-local snooze; not paused by
+  Numbers-light.
+- D1 fix round 2 (`e0b0a93`, `0a15c43`):
+  - linearised Machado CVD: all 84 chart and macro pairs have ΔE76 ≥ 10 under protan and deutan in 4 themes;
+  - `tabular-nums` restated after the `font:` shorthand;
+  - the data-ui contract table;
+  - rem container queries for SetRow.
+  Re-review 2: FIX NEEDED, minor-only (SetRow arithmetic, input scope vs U1, Quick Add warning rules). Fix round 3
+  (`ctx_aecc0c4c971b`) is the last round.
+- U1 dispatched (`ctx_6e8421808d37`, gemini-4-neon high, worktree `u1-shell`). It merges `Kav1n/d1-design` at step 0,
+  because the open D1 items are doc-only and U1.md already states the winning input rule (`f3d9bf7`).
+- B3 fix round 1 and addendum A1–A7 are done (`c60282a`; 794 unit tests, CI green). Recorded trade-offs:
+  - A3 lets a stolen session lock the owner out for up to 1 h, but a known username already allows that through
+    login;
+  - a recovery start racing a passphrase change succeeds, because the kit stays valid.
+  The Codex re-review is running (`ctx_4853e704ae0d`).
+- Quotas ~07:20:
+  - Claude Code session 18 % (resets 08:00), weekly 30 %;
+  - Codex session 71 % (resets 10:15), weekly 61 %;
+  - Antigravity: the purdue account is active.
+
+## 2026-12-06 08:00 EST — D1 merged; B1 review triaged; B1c done, C1 dispatched; B3 fix 2 and B2 fix 1 running
+- D1 final re-review 3 PASS (0 blocker, 0 major, 1 minor, 4 nit). Merged `--no-ff` (`2cd1fda`); `npm run ci` exit 0.
+  D1 workers released. Follow-ups for the B6a spec and A1x:
+  - the SetRow stage 1–3 CSS in `docs/design/tools/setrow-reflow.mjs` and components.md §4.5 is normative (the
+    mockup shows stage 0 only);
+  - `.set-list` declares `container-type`;
+  - the D1.md §9 sample content is wrong (the tool uses 100 × 10, 102.5, 12, 2.5).
+- U1 shortcut cases from the D1 review: a Ctrl/Meta shortcut during a pending `g` chord runs and cancels the chord;
+  Ctrl+Alt (AltGr) never triggers single keys or chords. U1 scope answers: update the smoke assertion, add
+  `scripts/**/*.ts` to the root tsconfig and the ESLint Node block, run `/settings` axe on the empty host plus Vitest axe.
+- B1c done (`adb3354`): 276 unit + 27 E2E; `text/` 100 % lines and 99.3 % branches; 17-locale decimal round trips;
+  FD-8 adversarial inputs under 50 ms.
+- B1 review (gemini-4-carbon high): FIX NEEDED, 1 blocker, 3 major, 5 minor, 1 nit. Decisions (fix round 3):
+  - **Custom macro split** = `{proteinGPerKg 0.8–4, fatPct 20–80}`, following science.md §4 and PRD §4. Protein per kg
+    stays stable when check-ins change calories, there are two inputs instead of three, and carbs are the remainder.
+    B1b changes via follow-up C1 (`CUSTOM_MACRO_LIMITS`; `lowFat` removed). B1 adds a schema/math contract test once
+    C1 is merged. The B7a editor shows g/kg (g/kg lean mass in lean-mass mode), g/day and fat %, with carbs computed.
+    A null result (the split does not fit the energy) prompts the user and falls back to balanced.
+  - fieldHlc keys are validated for all versions. Current-version records accept only merge units or unknown plain
+    fields. Merge sets `hlc` to the max of the merged fieldHlc.
+  - parseRecord applies unstamped defaults to current-version records. B4b's outbox compares against the defaulted
+    record.
+  - Size caps:
+    - `Suggestion.reason` is a code of at most 32 characters (`SUGGESTION_REASON_MAX`);
+    - slot notes are at most 500 characters (`SLOT_NOTE_MAX`);
+    - RECIPE_INGREDIENTS_MAX is 50 and SAVED_MEAL_ITEMS_MAX is 30;
+    - `programDayIndex` is at most 100,000.
+    B5's recipe and saved-meal editors and B6a's routine editor check `canonicalByteLength` before every write.
+  - `freshnessResets` keys use the slug pattern (at most 64 entries), so a newer muscle list never quarantines
+    settings.
+  - ARCH items for A1x:
+    - §4.4: changing write groups needs a `v` bump and a fieldHlc upcaster;
+    - §4.7: the additive rule applies only to new top-level ungrouped fields;
+    - §4.9 additions;
+    - the constant name `HLC_MAX_MS`;
+    - `table` is the first parameter of stamp, merge, upcast and dedupeLogicalKeys.
+- B3 re-review 1 (Codex, `130b2cd`): both blockers resolved. FIX NEEDED, 0 blocker, 3 major, 5 minor: push expiry
+  and replay snapshot gaps, and Worker asset routing returning HTML 200 for a missing shard and for the bare API root.
+  Fix round 2 rules:
+  - read the clock after every await, immediately before each guarded DB call;
+  - a body-required endpoint checks the media type before reading the stream, so the result is 400 `bad_request`,
+    never 413. No 415 code is added.
+- B2 review (claude-opus-5-5 high): FIX NEEDED, 1 blocker, 3 major, 5 minor. Fix round 1 decisions:
+  - the 4P + 4C + 9F energy fallback applies only when all three macros are present;
+  - the manifest `shardCount` is the literal 1000 in every build;
+  - staging is crash-safe, and the manifest records `source` (the deploy step refuses `fixtures`);
+  - ambiguous 8-digit codes prefer UPC-E, and 11-digit codes are recovered;
+  - plausibility drops happen in the ETL;
+  - every dataset gets its licence URL and notice.
+  The full build took 420 s with a 1.16 GB peak and is reproducible.
+- Quotas ~07:50:
+  - Claude Code session 18 % (resets 08:00), weekly 30 %;
+  - Codex session 88 % (resets 10:15), weekly 64 %, so the B3 re-review 2 goes to gemini-4-carbon-high;
+  - Antigravity gmail: Gemini five-hour 100 %, weekly 29 % (workers run on the purdue account);
+  - Copilot chat 57 %.
+
+## 2026-12-06 08:05 EST — derived-cache owners refined; B4a, B5a and B6a specs updated
+
+- Derived-cache ownership (refines the earlier note that both caches go to B4a):
+  - B4a writes `nutritionDaily`, because B5a, B7a (the WB-5 low-intake card), B7b and B7c read it and B5a and B7a
+    run in parallel;
+  - `exerciseStats` stays with B6a, because B7b already depends on B6a and the Strength Score mapping lives in
+    `features/training/strength.ts`.
+- B4a spec:
+  - `putMerged(table, record, {enqueue}?)` writes only when the record canonically differs;
+  - `enqueue` is for import and logical-key dedupe only, and pull or conflict apply never pass it (A1v issue 12);
+  - the catalog loader deletes rows missing from a new bundle before the `meta.catalog` swap.
+- B5a spec:
+  - number fields use B1c's `parseDecimal`;
+  - ml servings appear only when the food has `gPerMl`;
+  - recents hide removed foods;
+  - save-as-meal is capped at 30 items and checked with `canonicalByteLength`.
+- B6a spec:
+  - the SetRow stage 0–3 CSS is normative (`docs/design/tools/setrow-reflow.mjs` models the documented grid, and
+    the mockup is stage 0 only);
+  - new size guards: 40 exercises, 500-character slot notes, 2,000-character notes, 40,960 bytes per record;
+  - Save as routine is disabled above 30 slots.
+- B3 fix 2 question answered: a missing or wrong `Content-Type` stays 400 `bad_request`, and no 415 code is added.
