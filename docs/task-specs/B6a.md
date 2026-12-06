@@ -170,6 +170,9 @@ All paths under `apps/web/src/` unless stated.
       - the muscles worked, on the MuscleMap;
       - Strength Score before → after, computed on demand through deliverable 13. If the profile lacks what the score
         needs (equation sex, bodyweight), say so calmly and link to `/targets`, where B7a keeps the profile fields.
+        Unscored groups count as 0 (PRD PR-1, science §9 item 6), so the score never drops for training more. Name
+        groups scored for the first time ("Arms now counts toward your score") from core's change helper, and while
+        coverage is below 5/5 show the overall as "Building · n/5 groups" with no level label.
     - "Save as new routine": `features/training/logger/saveAsRoutine.ts` writes a `routines` record from the workout
       (exercises, set count, rep range from what was done, rest, superset groups, progression rule `double`). B6b adds
       "Update routine template" and the share card.
