@@ -250,20 +250,80 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     }
   });
 
-  test('persists manual theme via theme-init.js without CSP violations', async ({ page }) => {
+  test('pads --safe-top exactly once with and without a shell banner and on NotFound', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/today');
+    await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible();
 
     await page.evaluate(() => {
-      window.localStorage.setItem('castiron.theme', 'dark');
+      document.documentElement.style.setProperty('--safe-top', '47px');
     });
-    await page.reload();
-    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
 
-    await page.evaluate(() => {
-      window.localStorage.setItem('castiron.theme', 'light');
+    // Without a banner, the page sticky header absorbs the 47px inset once (12px + 47px = 59px),
+    // and the unfocused skip link stays completely off-screen above the viewport.
+    const withoutBanner = await page.evaluate(() => {
+      const header = document.querySelector('main header');
+      const h1 = document.querySelector('main h1');
+      const skipLink = document.querySelector('.skip-link');
+      if (!header || !h1 || !skipLink) throw new Error('Expected header, h1, and skip-link');
+      return {
+        headerPaddingTop: Number.parseFloat(getComputedStyle(header).paddingTop),
+        h1Top: h1.getBoundingClientRect().top,
+        skipLinkBottom: skipLink.getBoundingClientRect().bottom,
+      };
     });
-    await page.reload();
-    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
+    expect(withoutBanner.headerPaddingTop).toBeCloseTo(59, 0);
+    expect(withoutBanner.h1Top).toBeGreaterThanOrEqual(47);
+    expect(withoutBanner.skipLinkBottom).toBeLessThanOrEqual(0);
+
+    // With a non-empty .shell-banners region before <main>, the banner region absorbs the 47px inset
+    // and `.shell-banners:not(:empty) + main { --safe-top: 0px; }` keeps the header at 12px.
+    const withBanner = await page.evaluate(() => {
+      const main = document.getElementById('main-content');
+      if (!main || !main.parentElement) throw new Error('Expected #main-content');
+      const region = document.createElement('div');
+      region.setAttribute('data-shell-banners', '');
+      region.className = 'shell-banners';
+      const banner = document.createElement('div');
+      banner.setAttribute('role', 'status');
+      banner.setAttribute('data-ui', 'banner');
+      banner.className =
+        'rounded-[var(--radius-md)] border border-line-subtle border-l-4 border-l-info bg-info-soft px-4 py-3 text-[length:var(--text-sm)] text-info-text';
+      banner.textContent = 'Offline mode: changes stay on this device.';
+      region.appendChild(banner);
+      main.parentElement.insertBefore(region, main);
+
+      const header = main.querySelector('header');
+      if (!header) throw new Error('Expected header inside main');
+      return {
+        bannerRegionPaddingTop: Number.parseFloat(getComputedStyle(region).paddingTop),
+        bannerTop: banner.getBoundingClientRect().top,
+        headerPaddingTop: Number.parseFloat(getComputedStyle(header).paddingTop),
+      };
+    });
+    expect(withBanner.bannerRegionPaddingTop).toBeCloseTo(59, 0);
+    expect(withBanner.bannerTop).toBeGreaterThanOrEqual(47);
+    expect(withBanner.headerPaddingTop).toBeCloseTo(12, 0);
+
+    // NotFound route also pads --safe-top once (48px + 47px = 95px).
+    await page.goto('/does-not-exist');
+    await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--safe-top', '47px');
+    });
+    const notFound = await page.evaluate(() => {
+      const wrap = document.querySelector('#main-content > div');
+      const h1 = document.querySelector('#main-content h1');
+      if (!wrap || !h1) throw new Error('Expected NotFound wrapper and heading');
+      return {
+        paddingTop: Number.parseFloat(getComputedStyle(wrap).paddingTop),
+        h1Top: h1.getBoundingClientRect().top,
+      };
+    });
+    expect(notFound.paddingTop).toBeCloseTo(95, 0);
+    expect(notFound.h1Top).toBeGreaterThanOrEqual(47);
   });
 
   test('has no horizontal overflow at 320 px and 720 px (200% zoom reflow) on /today, /more, and /settings', async ({
@@ -323,52 +383,62 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     expect(durationsMs).toEqual([]);
   });
 
-  for (const colorScheme of ['light', 'dark'] as const) {
-    for (const route of ['/today', '/more', '/settings', '/settings/unknown-section'] as const) {
-      test(`axe clean on ${route} (${colorScheme})`, async ({ page }) => {
-        test.slow();
-        await page.emulateMedia({ colorScheme });
-        await page.goto(route);
-        await expect(page.getByRole('main')).toBeVisible();
-        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-        await expectNoAxeViolations(page);
-      });
-    }
-
-    test(`axe clean with Command Palette open (${colorScheme})`, async ({ page }) => {
+  for (const route of ['/today', '/more', '/settings', '/settings/unknown-section'] as const) {
+    test(`axe clean on ${route} (dark)`, async ({ page }) => {
       test.slow();
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.emulateMedia({ colorScheme });
-      await page.goto('/today');
+      await page.goto(route);
+      await expect(page.getByRole('main')).toBeVisible();
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await page.getByRole('main').focus();
-
-      await page.keyboard.press('Control+k');
-      await expect(page.getByLabel('Search commands and actions')).toBeVisible({ timeout: 10_000 });
-      // React Aria marks `#root` inert while the modal is open, so the page-level main landmark and
-      // h1 are intentionally unreachable in this scan; every other best-practice rule still runs.
-      await expectNoAxeViolations(page, {
-        disableRules: ['landmark-one-main', 'page-has-heading-one'],
-      });
-    });
-
-    test(`axe clean with Keyboard Shortcuts overlay open (${colorScheme})`, async ({ page }) => {
-      test.slow();
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.emulateMedia({ colorScheme });
-      await page.goto('/today');
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await page.getByRole('main').focus();
-
-      await page.keyboard.press('?');
-      await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible({
-        timeout: 10_000,
-      });
-      // React Aria marks `#root` inert while the modal is open, so the page-level main landmark and
-      // h1 are intentionally unreachable in this scan; every other best-practice rule still runs.
-      await expectNoAxeViolations(page, {
-        disableRules: ['landmark-one-main', 'page-has-heading-one'],
-      });
+      await expectNoAxeViolations(page);
     });
   }
+
+  test('axe clean on /today in increased contrast (prefers-contrast: more)', async ({ page }) => {
+    test.slow();
+    await page.emulateMedia({ contrast: 'more' });
+    await page.goto('/today');
+    await expect(page.getByRole('main')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    // Verify increased-contrast tokens actually activated (`#0b0d0f` canvas).
+    const canvasBg = await page.evaluate(
+      () => getComputedStyle(document.documentElement).backgroundColor,
+    );
+    expect(canvasBg).toBe('rgb(11, 13, 15)');
+    await expectNoAxeViolations(page);
+  });
+
+  test('axe clean with Command Palette open (dark)', async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/today');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.getByRole('main').focus();
+
+    await page.keyboard.press('Control+k');
+    await expect(page.getByLabel('Search commands and actions')).toBeVisible({ timeout: 10_000 });
+    // React Aria marks `#root` inert while the modal is open, so the page-level main landmark and
+    // h1 are intentionally unreachable in this scan; every other best-practice rule still runs.
+    await expectNoAxeViolations(page, {
+      disableRules: ['landmark-one-main', 'page-has-heading-one'],
+    });
+  });
+
+  test('axe clean with Keyboard Shortcuts overlay open (dark)', async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/today');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.getByRole('main').focus();
+
+    await page.keyboard.press('?');
+    await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible({
+      timeout: 10_000,
+    });
+    // React Aria marks `#root` inert while the modal is open, so the page-level main landmark and
+    // h1 are intentionally unreachable in this scan; every other best-practice rule still runs.
+    await expectNoAxeViolations(page, {
+      disableRules: ['landmark-one-main', 'page-has-heading-one'],
+    });
+  });
 });

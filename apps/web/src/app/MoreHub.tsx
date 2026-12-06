@@ -105,7 +105,7 @@ const STATIC_MORE_ITEMS: readonly StaticMoreItem[] = [
     id: 'more.settings',
     group: 'app',
     title: 'Settings',
-    defaultSubtitle: 'Units, diary, training and theme',
+    defaultSubtitle: 'Units, diary and training',
     to: '/settings',
     icon: Settings,
     order: 10,

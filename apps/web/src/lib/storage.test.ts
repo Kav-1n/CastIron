@@ -17,9 +17,8 @@ describe('lib/storage', () => {
     vi.restoreAllMocks();
   });
 
-  it('enumerates all five device-local keys', () => {
+  it('enumerates all four device-local keys', () => {
     expect(DEVICE_KEYS).toEqual([
-      'castiron.theme',
       'castiron.today.cards',
       'castiron.shortcuts.enabled',
       'castiron.toast.persist',
@@ -28,11 +27,11 @@ describe('lib/storage', () => {
   });
 
   it('reads, writes, and removes strings safely', () => {
-    expect(readStorage('castiron.theme')).toBeNull();
-    expect(writeStorage('castiron.theme', 'dark')).toBe(true);
-    expect(readStorage('castiron.theme')).toBe('dark');
-    expect(removeStorage('castiron.theme')).toBe(true);
-    expect(readStorage('castiron.theme')).toBeNull();
+    expect(readStorage('castiron.lowIntake.snoozedUntil')).toBeNull();
+    expect(writeStorage('castiron.lowIntake.snoozedUntil', '2026-12-20')).toBe(true);
+    expect(readStorage('castiron.lowIntake.snoozedUntil')).toBe('2026-12-20');
+    expect(removeStorage('castiron.lowIntake.snoozedUntil')).toBe(true);
+    expect(readStorage('castiron.lowIntake.snoozedUntil')).toBeNull();
   });
 
   it('handles booleans and JSON with fallbacks on malformed values', () => {
@@ -64,9 +63,9 @@ describe('lib/storage', () => {
       throw new Error('blocked');
     });
 
-    expect(readStorage('castiron.theme')).toBeNull();
-    expect(writeStorage('castiron.theme', 'light')).toBe(false);
-    expect(removeStorage('castiron.theme')).toBe(false);
+    expect(readStorage('castiron.lowIntake.snoozedUntil')).toBeNull();
+    expect(writeStorage('castiron.lowIntake.snoozedUntil', '2026-12-20')).toBe(false);
+    expect(removeStorage('castiron.lowIntake.snoozedUntil')).toBe(false);
   });
 
   it('notifies subscribers on same-tab writes and cross-tab storage events', () => {

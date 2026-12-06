@@ -1,18 +1,17 @@
 # Design Tokens
 
-- **Source of truth:** [`tokens.css`](./tokens.css) (U1 copies it verbatim into `apps/web/src/ui/tokens.css` and maps the non-cyclic `--color-*` `@theme inline` bridge in `apps/web/src/app/styles.css`).
-- **Verification tool:** `node docs/design/tools/contrast.mjs` (zero dependencies; verifies all 72 semantic pairs across 4 themes, enforces linearised Machado 2009 protan & deutan ΔE76 ≥ 10 across all 15 chart pairs and all 6 core macro pairs with tritan printed as info, asserts duplicated media vs attribute theme blocks are property-identical, asserts every `font:` shorthand restates `font-variant-numeric: tabular-nums`, asserts every `data-ui` hook is documented in `components.md`, and exits non-zero on any failure).
+- **Source of truth:** [`tokens.css`](./tokens.css) (copied verbatim into `apps/web/src/ui/tokens.css`, guarded by `tokens.contrast.test.ts`, with non-cyclic `--color-*` `@theme inline` aliases in `apps/web/src/app/styles.css`).
+- **Verification tool:** `node docs/design/tools/contrast.mjs` (zero dependencies; verifies all 75 semantic pairs across 2 themes — Dark and Dark HC — enforces linearised Machado 2009 protan & deutan ΔE76 ≥ 10 across all 15 chart pairs and all 6 core macro pairs with tritan printed as info, asserts `@media (prefers-contrast: more)` and `[data-contrast='more']` blocks are property-identical, asserts every `font:` shorthand restates `font-variant-numeric: tabular-nums`, asserts every `data-ui` hook is documented in `components.md`, and exits non-zero on any failure).
 
 ---
 
 ## 1. Visual identity & theme resolution
 
-Castiron's palette is built around **warm cast-iron stone** surfaces and a **burnt ember terracotta** primary accent (`#a3380a` in light, `#ff8a4c` in dark) — calm, grounded, and unmistakable without neon gym clichés or ad-tech clutter.
+By user decision (2026-12-06), Castiron is a **dark-only** app (there is no light theme and no theme selector) built around **cool forged-iron slate** surfaces (`#16191d` canvas, `#1f2328` raised, `#101316` sunken) and a **soft lavender** primary accent (`#b8a6f8` fill with `#141619` dark ink, `#c4b5fd` text, `#29223f` soft tint) — calm, deliberate, and legible without neon gym clichés or ad-tech clutter.
 
-### Theme switching
-- **Default (`system`):** follows OS `prefers-color-scheme`.
-- **Manual override:** `settings` stores theme per device in `localStorage['castiron.theme']` (`system | light | dark`; never synced per ARCH §3.5). `public/theme-init.js` sets `data-theme="light"` or `data-theme="dark"` on `<html>` before first paint to prevent flashes.
-- **Increased contrast:** `@media (prefers-contrast: more)` automatically upgrades both light and dark themes to AAA text contrast (≥ 7.0:1), stronger structural borders (≥ 4.5:1), and enhanced muscle-map contrast. Identical `:root[data-contrast='more']` selectors mirror every media block as an automated testing hook (`contrast.mjs` asserts all duplicated blocks stay property-identical).
+### Theme resolution
+- **Single dark theme:** `:root` declares `color-scheme: dark` and defines the dark palette directly. OS light-mode preferences are intentionally ignored so the visual experience stays consistent across iPhone and desktop. There is no per-device theme storage key and no pre-paint theme script.
+- **Increased contrast:** `@media (prefers-contrast: more)` automatically upgrades the dark palette to AAA text contrast (≥ 7.0:1, including `--accent-text: #d4c8ff` on every surface), stronger structural borders (≥ 4.5:1), and enhanced muscle-map contrast. An identical `:root[data-contrast='more']` selector mirrors the media block as an automated testing hook (`contrast.mjs` asserts both blocks stay property-identical).
 - **Forced colors (Windows High Contrast):** `@media (forced-colors: active)` is implemented directly in `tokens.css`:
   - Interactive controls (`button`, `input`, `select`, `textarea`, `[role='button'|'switch'|'tab']`, `[data-ui='control']`) receive `border: 1px solid ButtonText`; cards, sheets, dialogs, toasts, and banners (`[data-ui='card'|'sheet'|'dialog'|'toast'|'banner']`) receive `border: 1px solid CanvasText`.
   - Selected and active states (`[aria-selected='true']`, `[aria-current='page']`, `[data-selected]`, `[data-ui='segmented-item'][aria-pressed='true']`, `[data-ui='switch'][data-selected]`, `[data-ui='set-row'][data-completed='true']`) switch to `Highlight` / `HighlightText` (and `SelectedItem` / `SelectedItemText` on list/table rows) so no state disappears when background colours are stripped.
@@ -26,105 +25,102 @@ Castiron's palette is built around **warm cast-iron stone** surfaces and a **bur
 
 ## 2. Colour tokens & verified contrast table
 
-Every text/background pair meets WCAG 2.2 AA (≥ 4.5:1) in Light and Dark, and WCAG AAA (≥ 7.0:1) in Light HC and Dark HC. Every interactive UI boundary, icon, macro bar fill, and chart line meets ≥ 3.0:1 in Light and Dark, and ≥ 4.5:1 in HC. Adjacent muscle-map steps and step 0 vs `surface-raised` meet ≥ 1.5:1, with end-to-end span ≥ 3.0:1 (7.6:1–9.9:1 achieved). Per WCAG 2.2 SC 1.4.3, disabled controls (`--text-disabled`) are exempt from minimum contrast requirements.
+Every text/background pair meets WCAG 2.2 AA (≥ 4.5:1) in Dark and WCAG AAA (≥ 7.0:1) in Dark HC. Every interactive UI boundary, icon, macro bar fill, and chart line meets ≥ 3.0:1 in Dark and ≥ 4.5:1 in Dark HC. Adjacent muscle-map steps and step 0 vs `surface-raised` meet ≥ 1.5:1, with end-to-end span ≥ 3.0:1 (7.64:1–9.03:1 achieved). Per WCAG 2.2 SC 1.4.3, disabled controls (`--text-disabled`) are exempt from minimum contrast requirements.
 
 _Output of `node docs/design/tools/contrast.mjs`:_
 
-| Foreground | Background | Role | Min | Light | Dark | Light HC | Dark HC | Status |
-|---|---|---|---:|---:|---:|---:|---:|---|
-| `--text-primary` | `--surface-canvas` | Text | 4.5:1 | 15.87:1 | 15.58:1 | 21.00:1 | 19.47:1 | PASS |
-| `--text-primary` | `--surface-raised` | Text | 4.5:1 | 16.58:1 | 13.96:1 | 21.00:1 | 17.99:1 | PASS |
-| `--text-primary` | `--surface-sunken` | Text | 4.5:1 | 14.76:1 | 16.47:1 | 18.57:1 | 21.00:1 | PASS |
-| `--text-primary` | `--surface-interactive` | Text | 4.5:1 | 15.06:1 | 12.42:1 | 18.05:1 | 15.24:1 | PASS |
-| `--text-primary` | `--surface-selected` | Text | 4.5:1 | 14.39:1 | 12.80:1 | 17.03:1 | 13.56:1 | PASS |
-| `--text-secondary` | `--surface-canvas` | Text | 4.5:1 | 7.73:1 | 8.50:1 | 15.07:1 | 14.77:1 | PASS |
-| `--text-secondary` | `--surface-raised` | Text | 4.5:1 | 8.08:1 | 7.61:1 | 15.07:1 | 13.65:1 | PASS |
-| `--text-tertiary` | `--surface-canvas` | Text | 4.5:1 | 5.85:1 | 6.24:1 | 10.69:1 | 11.51:1 | PASS |
-| `--text-tertiary` | `--surface-raised` | Text | 4.5:1 | 6.11:1 | 5.59:1 | 10.69:1 | 10.64:1 | PASS |
-| `--text-on-accent` | `--accent` | Text | 4.5:1 | 6.71:1 | 7.76:1 | 9.32:1 | 10.80:1 | PASS |
-| `--text-on-accent` | `--accent-hover` | Text | 4.5:1 | 8.72:1 | 9.07:1 | 11.93:1 | 12.50:1 | PASS |
-| `--accent-text` | `--surface-canvas` | Text | 4.5:1 | 7.40:1 | 8.56:1 | 10.04:1 | 11.26:1 | PASS |
-| `--accent-text` | `--surface-raised` | Text | 4.5:1 | 7.72:1 | 7.67:1 | 10.04:1 | 10.41:1 | PASS |
-| `--accent-text` | `--accent-soft` | Text | 4.5:1 | 6.71:1 | 7.29:1 | 8.37:1 | 8.46:1 | PASS |
-| `--accent` | `--surface-canvas` | UI | 3.0:1 | 6.43:1 | 7.55:1 | 9.32:1 | 10.01:1 | PASS |
-| `--accent` | `--surface-raised` | UI | 3.0:1 | 6.71:1 | 6.76:1 | 9.32:1 | 9.25:1 | PASS |
-| `--focus-ring` | `--surface-canvas` | UI | 3.0:1 | 6.11:1 | 8.46:1 | 9.81:1 | 11.45:1 | PASS |
-| `--focus-ring` | `--surface-raised` | UI | 3.0:1 | 6.39:1 | 7.58:1 | 9.81:1 | 10.58:1 | PASS |
-| `--border-control` | `--surface-canvas` | UI | 3.0:1 | 3.58:1 | 4.77:1 | 15.07:1 | 12.21:1 | PASS |
-| `--border-control` | `--surface-raised` | UI | 3.0:1 | 3.74:1 | 4.28:1 | 15.07:1 | 11.29:1 | PASS |
-| `--border-strong` | `--surface-canvas` | UI | 3.0:1 | 5.67:1 | 7.07:1 | 21.00:1 | 19.47:1 | PASS |
-| `--text-on-status` | `--status-success` | Text | 4.5:1 | 6.15:1 | 8.18:1 | 8.64:1 | 12.85:1 | PASS |
-| `--status-success-text` | `--surface-raised` | Text | 4.5:1 | 8.00:1 | 8.59:1 | 10.36:1 | 12.38:1 | PASS |
-| `--status-success-text` | `--status-success-soft` | Text | 4.5:1 | 7.05:1 | 7.71:1 | 8.84:1 | 8.96:1 | PASS |
-| `--status-success` | `--surface-raised` | UI | 3.0:1 | 6.15:1 | 7.13:1 | 8.64:1 | 11.01:1 | PASS |
-| `--text-on-status` | `--status-warning` | Text | 4.5:1 | 6.39:1 | 9.01:1 | 9.18:1 | 13.03:1 | PASS |
-| `--status-warning-text` | `--surface-raised` | Text | 4.5:1 | 8.06:1 | 9.07:1 | 10.30:1 | 12.51:1 | PASS |
-| `--status-warning-text` | `--status-warning-soft` | Text | 4.5:1 | 7.31:1 | 8.19:1 | 8.76:1 | 9.33:1 | PASS |
-| `--status-warning` | `--surface-raised` | UI | 3.0:1 | 6.39:1 | 7.85:1 | 9.18:1 | 11.17:1 | PASS |
-| `--text-on-status` | `--status-danger` | Text | 4.5:1 | 6.57:1 | 7.19:1 | 9.03:1 | 10.22:1 | PASS |
-| `--status-danger-text` | `--surface-raised` | Text | 4.5:1 | 8.08:1 | 7.37:1 | 10.05:1 | 10.54:1 | PASS |
-| `--status-danger-text` | `--status-danger-soft` | Text | 4.5:1 | 7.02:1 | 7.11:1 | 8.08:1 | 8.50:1 | PASS |
-| `--status-danger` | `--surface-raised` | UI | 3.0:1 | 6.57:1 | 6.27:1 | 9.03:1 | 8.75:1 | PASS |
-| `--text-on-status` | `--status-info` | Text | 4.5:1 | 6.47:1 | 8.16:1 | 9.16:1 | 11.58:1 | PASS |
-| `--status-info-text` | `--surface-raised` | Text | 4.5:1 | 8.29:1 | 8.26:1 | 10.86:1 | 11.63:1 | PASS |
-| `--status-info-text` | `--status-info-soft` | Text | 4.5:1 | 7.27:1 | 7.53:1 | 8.89:1 | 8.96:1 | PASS |
-| `--status-info` | `--surface-raised` | UI | 3.0:1 | 6.47:1 | 7.11:1 | 9.16:1 | 9.92:1 | PASS |
-| `--nutrition-over-text` | `--surface-raised` | Text | 4.5:1 | 9.60:1 | 9.05:1 | 15.07:1 | 13.65:1 | PASS |
-| `--nutrition-over-text` | `--nutrition-over-soft` | Text | 4.5:1 | 8.10:1 | 7.74:1 | 12.02:1 | 10.69:1 | PASS |
-| `--nutrition-over` | `--surface-raised` | UI | 3.0:1 | 6.72:1 | 6.31:1 | 12.08:1 | 10.64:1 | PASS |
-| `--macro-energy-text` | `--surface-raised` | Text | 4.5:1 | 7.72:1 | 7.67:1 | 10.04:1 | 10.41:1 | PASS |
-| `--macro-energy-text` | `--macro-energy-soft` | Text | 4.5:1 | 6.71:1 | 7.29:1 | 8.37:1 | 8.46:1 | PASS |
-| `--macro-energy` | `--surface-raised` | UI | 3.0:1 | 4.87:1 | 6.10:1 | 6.75:1 | 7.72:1 | PASS |
-| `--macro-protein-text` | `--surface-raised` | Text | 4.5:1 | 8.29:1 | 8.26:1 | 10.86:1 | 11.63:1 | PASS |
-| `--macro-protein-text` | `--macro-protein-soft` | Text | 4.5:1 | 7.20:1 | 7.53:1 | 8.89:1 | 8.96:1 | PASS |
-| `--macro-protein` | `--surface-raised` | UI | 3.0:1 | 6.47:1 | 6.97:1 | 9.16:1 | 9.64:1 | PASS |
-| `--macro-carbs-text` | `--surface-raised` | Text | 4.5:1 | 9.60:1 | 11.10:1 | 10.81:1 | 13.80:1 | PASS |
-| `--macro-carbs-text` | `--macro-carbs-soft` | Text | 4.5:1 | 8.62:1 | 10.05:1 | 9.09:1 | 10.27:1 | PASS |
-| `--macro-carbs` | `--surface-raised` | UI | 3.0:1 | 9.60:1 | 11.10:1 | 10.81:1 | 13.80:1 | PASS |
-| `--macro-fat-text` | `--surface-raised` | Text | 4.5:1 | 10.24:1 | 8.43:1 | 13.80:1 | 12.16:1 | PASS |
-| `--macro-fat-text` | `--macro-fat-soft` | Text | 4.5:1 | 8.76:1 | 8.20:1 | 10.80:1 | 10.02:1 | PASS |
-| `--macro-fat` | `--surface-raised` | UI | 3.0:1 | 10.24:1 | 5.52:1 | 13.80:1 | 5.76:1 | PASS |
-| `--macro-fiber-text` | `--surface-raised` | Text | 4.5:1 | 8.51:1 | 8.91:1 | 10.36:1 | 12.38:1 | PASS |
-| `--macro-fiber-text` | `--macro-fiber-soft` | Text | 4.5:1 | 7.50:1 | 7.99:1 | 8.84:1 | 8.96:1 | PASS |
-| `--macro-fiber` | `--surface-raised` | UI | 3.0:1 | 6.60:1 | 7.65:1 | 8.64:1 | 11.01:1 | PASS |
-| `--macro-water-text` | `--surface-raised` | Text | 4.5:1 | 8.08:1 | 8.98:1 | 10.65:1 | 12.67:1 | PASS |
-| `--macro-water-text` | `--macro-water-soft` | Text | 4.5:1 | 7.15:1 | 8.12:1 | 8.90:1 | 9.51:1 | PASS |
-| `--macro-water` | `--surface-raised` | UI | 3.0:1 | 6.17:1 | 7.76:1 | 9.08:1 | 11.25:1 | PASS |
-| `--chart-1` | `--surface-raised` | Chart | 3.0:1 | 7.10:1 | 8.12:1 | 8.75:1 | 9.98:1 | PASS |
-| `--chart-2` | `--surface-raised` | Chart | 3.0:1 | 4.30:1 | 5.74:1 | 5.54:1 | 7.09:1 | PASS |
-| `--chart-3` | `--surface-raised` | Chart | 3.0:1 | 5.16:1 | 8.28:1 | 6.24:1 | 10.64:1 | PASS |
-| `--chart-4` | `--surface-raised` | Chart | 3.0:1 | 9.50:1 | 11.49:1 | 12.69:1 | 13.80:1 | PASS |
-| `--chart-5` | `--surface-raised` | Chart | 3.0:1 | 6.82:1 | 4.82:1 | 8.28:1 | 7.39:1 | PASS |
-| `--chart-6` | `--surface-raised` | Chart | 3.0:1 | 14.68:1 | 8.56:1 | 17.67:1 | 9.32:1 | PASS |
-| `--chart-axis` | `--surface-raised` | Text | 4.5:1 | 6.72:1 | 6.31:1 | 15.07:1 | 13.65:1 | PASS |
-| `--muscle-0` | `--surface-raised` | Ramp | 1.5:1 | 1.64:1 | 1.73:1 | 1.81:1 | 1.74:1 | PASS |
-| `--muscle-1` | `--muscle-0` | Ramp | 1.5:1 | 1.51:1 | 1.67:1 | 1.55:1 | 1.70:1 | PASS |
-| `--muscle-2` | `--muscle-1` | Ramp | 1.5:1 | 1.98:1 | 1.83:1 | 2.08:1 | 1.94:1 | PASS |
-| `--muscle-3` | `--muscle-2` | Ramp | 1.5:1 | 1.90:1 | 1.66:1 | 1.90:1 | 1.76:1 | PASS |
-| `--muscle-4` | `--muscle-3` | Ramp | 1.5:1 | 1.71:1 | 1.51:1 | 1.61:1 | 1.56:1 | PASS |
-| `--muscle-4` | `--muscle-0` | Ramp span | 3.0:1 | 9.78:1 | 7.64:1 | 9.88:1 | 9.03:1 | PASS |
-| `--muscle-stroke` | `--surface-raised` | UI | 3.0:1 | 6.11:1 | 5.33:1 | 15.07:1 | 13.65:1 | PASS |
+| Foreground | Background | Role | Min | Dark | Dark HC | Status |
+|---|---|---|---:|---:|---:|---|
+| `--text-primary` | `--surface-canvas` | Text | 4.5:1 | 15.78:1 | 19.47:1 | PASS |
+| `--text-primary` | `--surface-raised` | Text | 4.5:1 | 14.14:1 | 17.99:1 | PASS |
+| `--text-primary` | `--surface-sunken` | Text | 4.5:1 | 16.68:1 | 21.00:1 | PASS |
+| `--text-primary` | `--surface-interactive` | Text | 4.5:1 | 12.58:1 | 15.24:1 | PASS |
+| `--text-primary` | `--surface-selected` | Text | 4.5:1 | 13.11:1 | 14.31:1 | PASS |
+| `--text-secondary` | `--surface-canvas` | Text | 4.5:1 | 8.50:1 | 14.77:1 | PASS |
+| `--text-secondary` | `--surface-raised` | Text | 4.5:1 | 7.61:1 | 13.65:1 | PASS |
+| `--text-tertiary` | `--surface-canvas` | Text | 4.5:1 | 6.24:1 | 11.51:1 | PASS |
+| `--text-tertiary` | `--surface-raised` | Text | 4.5:1 | 5.59:1 | 10.64:1 | PASS |
+| `--text-on-accent` | `--accent` | Text | 4.5:1 | 8.50:1 | 11.76:1 | PASS |
+| `--text-on-accent` | `--accent-hover` | Text | 4.5:1 | 10.45:1 | 14.61:1 | PASS |
+| `--text-on-accent` | `--accent-pressed` | Text | 4.5:1 | 6.33:1 | 9.28:1 | PASS |
+| `--accent-text` | `--surface-canvas` | Text | 4.5:1 | 9.55:1 | 12.52:1 | PASS |
+| `--accent-text` | `--surface-raised` | Text | 4.5:1 | 8.56:1 | 11.57:1 | PASS |
+| `--accent-text` | `--surface-overlay` | Text | 4.5:1 | 7.72:1 | 10.78:1 | PASS |
+| `--accent-text` | `--surface-selected` | Text | 4.5:1 | 7.93:1 | 9.20:1 | PASS |
+| `--accent-text` | `--accent-soft` | Text | 4.5:1 | 8.15:1 | 9.57:1 | PASS |
+| `--accent` | `--surface-canvas` | UI | 3.0:1 | 8.27:1 | 10.90:1 | PASS |
+| `--accent` | `--surface-raised` | UI | 3.0:1 | 7.41:1 | 10.07:1 | PASS |
+| `--focus-ring` | `--surface-canvas` | UI | 3.0:1 | 8.46:1 | 11.45:1 | PASS |
+| `--focus-ring` | `--surface-raised` | UI | 3.0:1 | 7.58:1 | 10.58:1 | PASS |
+| `--border-control` | `--surface-canvas` | UI | 3.0:1 | 4.77:1 | 12.21:1 | PASS |
+| `--border-control` | `--surface-raised` | UI | 3.0:1 | 4.28:1 | 11.29:1 | PASS |
+| `--border-strong` | `--surface-canvas` | UI | 3.0:1 | 7.07:1 | 19.47:1 | PASS |
+| `--text-on-status` | `--status-success` | Text | 4.5:1 | 8.18:1 | 12.85:1 | PASS |
+| `--status-success-text` | `--surface-raised` | Text | 4.5:1 | 8.59:1 | 12.38:1 | PASS |
+| `--status-success-text` | `--status-success-soft` | Text | 4.5:1 | 7.71:1 | 8.96:1 | PASS |
+| `--status-success` | `--surface-raised` | UI | 3.0:1 | 7.13:1 | 11.01:1 | PASS |
+| `--text-on-status` | `--status-warning` | Text | 4.5:1 | 9.01:1 | 13.03:1 | PASS |
+| `--status-warning-text` | `--surface-raised` | Text | 4.5:1 | 9.07:1 | 12.51:1 | PASS |
+| `--status-warning-text` | `--status-warning-soft` | Text | 4.5:1 | 8.19:1 | 9.33:1 | PASS |
+| `--status-warning` | `--surface-raised` | UI | 3.0:1 | 7.85:1 | 11.17:1 | PASS |
+| `--text-on-status` | `--status-danger` | Text | 4.5:1 | 7.19:1 | 10.22:1 | PASS |
+| `--status-danger-text` | `--surface-raised` | Text | 4.5:1 | 7.37:1 | 10.54:1 | PASS |
+| `--status-danger-text` | `--status-danger-soft` | Text | 4.5:1 | 7.11:1 | 8.50:1 | PASS |
+| `--status-danger` | `--surface-raised` | UI | 3.0:1 | 6.27:1 | 8.75:1 | PASS |
+| `--text-on-status` | `--status-info` | Text | 4.5:1 | 8.16:1 | 11.58:1 | PASS |
+| `--status-info-text` | `--surface-raised` | Text | 4.5:1 | 8.26:1 | 11.63:1 | PASS |
+| `--status-info-text` | `--status-info-soft` | Text | 4.5:1 | 7.53:1 | 8.96:1 | PASS |
+| `--status-info` | `--surface-raised` | UI | 3.0:1 | 7.11:1 | 9.92:1 | PASS |
+| `--nutrition-over-text` | `--surface-raised` | Text | 4.5:1 | 9.05:1 | 13.65:1 | PASS |
+| `--nutrition-over-text` | `--nutrition-over-soft` | Text | 4.5:1 | 7.74:1 | 10.69:1 | PASS |
+| `--nutrition-over` | `--surface-raised` | UI | 3.0:1 | 6.31:1 | 10.64:1 | PASS |
+| `--macro-energy-text` | `--surface-raised` | Text | 4.5:1 | 8.56:1 | 11.57:1 | PASS |
+| `--macro-energy-text` | `--macro-energy-soft` | Text | 4.5:1 | 8.15:1 | 9.57:1 | PASS |
+| `--macro-energy` | `--surface-raised` | UI | 3.0:1 | 7.41:1 | 10.07:1 | PASS |
+| `--macro-protein-text` | `--surface-raised` | Text | 4.5:1 | 8.26:1 | 11.63:1 | PASS |
+| `--macro-protein-text` | `--macro-protein-soft` | Text | 4.5:1 | 7.53:1 | 8.96:1 | PASS |
+| `--macro-protein` | `--surface-raised` | UI | 3.0:1 | 5.46:1 | 7.03:1 | PASS |
+| `--macro-carbs-text` | `--surface-raised` | Text | 4.5:1 | 11.10:1 | 13.80:1 | PASS |
+| `--macro-carbs-text` | `--macro-carbs-soft` | Text | 4.5:1 | 10.05:1 | 10.27:1 | PASS |
+| `--macro-carbs` | `--surface-raised` | UI | 3.0:1 | 11.10:1 | 13.80:1 | PASS |
+| `--macro-fat-text` | `--surface-raised` | Text | 4.5:1 | 8.33:1 | 10.41:1 | PASS |
+| `--macro-fat-text` | `--macro-fat-soft` | Text | 4.5:1 | 7.65:1 | 8.46:1 | PASS |
+| `--macro-fat` | `--surface-raised` | UI | 3.0:1 | 6.74:1 | 8.39:1 | PASS |
+| `--macro-fiber-text` | `--surface-raised` | Text | 4.5:1 | 8.91:1 | 12.38:1 | PASS |
+| `--macro-fiber-text` | `--macro-fiber-soft` | Text | 4.5:1 | 7.99:1 | 8.96:1 | PASS |
+| `--macro-fiber` | `--surface-raised` | UI | 3.0:1 | 7.65:1 | 11.01:1 | PASS |
+| `--macro-water-text` | `--surface-raised` | Text | 4.5:1 | 8.98:1 | 12.67:1 | PASS |
+| `--macro-water-text` | `--macro-water-soft` | Text | 4.5:1 | 8.12:1 | 9.51:1 | PASS |
+| `--macro-water` | `--surface-raised` | UI | 3.0:1 | 7.76:1 | 11.25:1 | PASS |
+| `--chart-1` | `--surface-raised` | Chart | 3.0:1 | 5.46:1 | 7.03:1 | PASS |
+| `--chart-2` | `--surface-raised` | Chart | 3.0:1 | 7.41:1 | 10.07:1 | PASS |
+| `--chart-3` | `--surface-raised` | Chart | 3.0:1 | 8.28:1 | 10.64:1 | PASS |
+| `--chart-4` | `--surface-raised` | Chart | 3.0:1 | 11.49:1 | 13.80:1 | PASS |
+| `--chart-5` | `--surface-raised` | Chart | 3.0:1 | 6.74:1 | 8.39:1 | PASS |
+| `--chart-6` | `--surface-raised` | Chart | 3.0:1 | 6.38:1 | 7.43:1 | PASS |
+| `--chart-axis` | `--surface-raised` | Text | 4.5:1 | 6.31:1 | 13.65:1 | PASS |
+| `--muscle-0` | `--surface-raised` | Ramp | 1.5:1 | 1.73:1 | 1.74:1 | PASS |
+| `--muscle-1` | `--muscle-0` | Ramp | 1.5:1 | 1.67:1 | 1.70:1 | PASS |
+| `--muscle-2` | `--muscle-1` | Ramp | 1.5:1 | 1.83:1 | 1.94:1 | PASS |
+| `--muscle-3` | `--muscle-2` | Ramp | 1.5:1 | 1.66:1 | 1.76:1 | PASS |
+| `--muscle-4` | `--muscle-3` | Ramp | 1.5:1 | 1.51:1 | 1.56:1 | PASS |
+| `--muscle-4` | `--muscle-0` | Ramp span | 3.0:1 | 7.64:1 | 9.03:1 | PASS |
+| `--muscle-stroke` | `--surface-raised` | UI | 3.0:1 | 5.33:1 | 13.65:1 | PASS |
 
 CVD separation (linearised Machado 2009 severity 1.0, CIE76 ΔE; protan & deutan >= 10 enforced, tritan informational):
 
 | Group | Theme | Min protan ΔE (worst pair) | Min deutan ΔE (worst pair) | Min tritan ΔE (info) | Status |
 |---|---|---|---|---|---|
-| Chart series 1–6 (15 pairs) | Light | 12.5 (1/5) | 17.2 (3/5) | 14.2 (1/3) | PASS |
-| Chart series 1–6 (15 pairs) | Dark | 23.8 (1/5) | 19.6 (5/6) | 11.6 (1/3) | PASS |
-| Chart series 1–6 (15 pairs) | Light HC | 10.2 (1/5) | 18.0 (3/5) | 14.2 (1/3) | PASS |
-| Chart series 1–6 (15 pairs) | Dark HC | 16.5 (1/5) | 11.1 (5/6) | 11.2 (1/3) | PASS |
-| Core macros (6 pairs) | Light | 16.8 (energy/carbs) | 16.5 (protein/fat) | 17.2 (carbs/fat) | PASS |
-| Core macros (6 pairs) | Dark | 13.3 (protein/fat) | 12.8 (protein/fat) | 28.0 (carbs/fat) | PASS |
-| Core macros (6 pairs) | Light HC | 10.9 (energy/carbs) | 16.7 (protein/fat) | 15.6 (carbs/fat) | PASS |
-| Core macros (6 pairs) | Dark HC | 30.5 (protein/fat) | 14.8 (protein/fat) | 35.0 (carbs/fat) | PASS |
+| Chart series 1–6 (15 pairs) | Dark | 14.1 (1/2) | 22.1 (3/6) | 10.7 (2/6) | PASS |
+| Chart series 1–6 (15 pairs) | Dark HC | 16.3 (1/2) | 20.8 (4/5) | 14.2 (2/6) | PASS |
+| Core macros (6 pairs) | Dark | 14.1 (energy/protein) | 26.8 (carbs/fat) | 32.4 (energy/carbs) | PASS |
+| Core macros (6 pairs) | Dark HC | 16.3 (energy/protein) | 20.8 (carbs/fat) | 25.4 (energy/carbs) | PASS |
 
 Static assertions: theme block parity IDENTICAL; 1 font shorthand rule(s) restate tabular-nums; 14 data-ui tokens matched in components.md.
-Checked 72 contrast pairs across 4 themes + 84 CVD pairs (protan & deutan) (456 checks): ALL PASS.
-
-> **Thin CVD margins note (recheck if retuning tokens):** Every enforced pair meets ΔE76 ≥ 10, but three high-contrast pairs sit close to the floor — **Light HC chart `1/5` protan `10.2`**, **Light HC macro `energy/carbs` protan `10.9`**, and **Dark HC chart `5/6` deutan `11.1`**. Always re-run `node docs/design/tools/contrast.mjs` after any palette adjustment.
+Checked 75 contrast pairs across 2 themes + 42 CVD pairs (protan & deutan) (234 checks): ALL PASS.
 
 ### Colour-vision deficiency (CVD) & non-colour cues
-Chart series 1–6 (`15` pairs per theme) and the 4 core macro colours (`--macro-energy`, `--macro-protein`, `--macro-carbs`, `--macro-fat`; `6` pairs per theme) are verified by converting sRGB to **linear RGB**, applying the **Machado, Oliveira & Fernandes (2009)** severity 1.0 matrices (`protan`, `deutan`, `tritan`), and computing CIE76 L*a*b* ΔE. Every single pair across all four themes achieves **ΔE76 ≥ 10 under both protanopia and deuteranopia** (and ≥ 11.2 under tritanopia) with zero contrast compromises. **Hard rule in `ChartContainer` and `MacroSummary`: no series or macro may ever rely on colour alone.** Every chart series pairs colour with a distinct dash pattern or marker shape plus a plain-English summary and data-table toggle, and every macro bar/ring segment/total always displays its explicit text label (`P`, `C`, `F`, or energy unit):
+Chart series 1–6 (`15` pairs per theme) and the 4 core macro colours (`--macro-energy`, `--macro-protein`, `--macro-carbs`, `--macro-fat`; `6` pairs per theme) are verified by converting sRGB to **linear RGB**, applying the **Machado, Oliveira & Fernandes (2009)** severity 1.0 matrices (`protan`, `deutan`, `tritan`), and computing CIE76 L*a*b* ΔE. Every single pair across both Dark and Dark HC achieves **ΔE76 ≥ 14.1 under protanopia and ≥ 20.8 under deuteranopia** (and ≥ 10.7 under tritanopia) with zero contrast compromises. Because `--macro-energy` and `--chart-2` adopted Castiron's soft lavender accent (`#b8a6f8` / `#c8b8ff`), the fat / tertiary series (`--macro-fat`, `--chart-5`) moved from plum to warm apricot (`#f29157` / `#ff9661`) and the primary blue (`--macro-protein`, `--chart-1`) deepened to vivid azure (`#3b9aff` / `#4ca6ff`) so lavender and blue stay well separated under protanopia and deuteranopia. **Hard rule in `ChartContainer` and `MacroSummary`: no series or macro may ever rely on colour alone.** Every chart series pairs colour with a distinct dash pattern or marker shape plus a plain-English summary and data-table toggle, and every macro bar/ring segment/total always displays its explicit text label (`P`, `C`, `F`, or energy unit):
 
 | Series / Role | Token | Line style / stroke | Point marker | Non-colour cue |
 |---|---|---|---|---|
@@ -173,7 +169,7 @@ Chart series 1–6 (`15` pairs per theme) and the 4 core macro colours (`--macro
 ### Spacing & radii
 - **Base rhythm:** 4 px increments (`--space-1` = 4 px through `--space-16` = 64 px). Page outer padding is `--space-4` (16 px) on phone and `--space-6` (24 px) on desktop. Card internal padding is `--space-4` (16 px; `--space-3` = 12 px on compact phone cards such as logger exercise cards); gap between stacked cards is `--space-3` (12 px) on phone and `--space-4` (16 px) on desktop.
 - **Radii:** Inputs & buttons `--radius-md` (10 px), cards `--radius-lg` (14 px), bottom sheets & modals `--radius-xl` (20 px top corners on sheets), pills/badges `--radius-full`.
-- **Elevation:** Light theme pairs `--border-subtle` (1 px) with `--shadow-sm` on cards and `--shadow-lg` on sheets/modals. Dark theme relies primarily on surface step luminance (`--surface-canvas` → `--surface-raised` → `--surface-overlay`) plus 1 px `--border-default` hairlines.
+- **Elevation:** Relies primarily on surface step luminance (`--surface-canvas` → `--surface-raised` → `--surface-overlay`) paired with 1 px `--border-subtle` / `--border-default` hairlines and subtle dark shadows (`--shadow-sm` on cards, `--shadow-lg` on sheets/modals).
 
 ### Touch targets & safe areas
 - **Minimum interactive target:** `--target-min: 44px` (`min-height: 44px; min-width: 44px`). Compact visual elements expand their hit area to `44×44 px` via padding or overlaid hit targets.

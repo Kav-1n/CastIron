@@ -4,7 +4,6 @@
  */
 
 export const DEVICE_KEYS = [
-  'castiron.theme',
   'castiron.today.cards',
   'castiron.shortcuts.enabled',
   'castiron.toast.persist',
