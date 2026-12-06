@@ -506,10 +506,16 @@ describe('Nutrition target calculations', () => {
     );
   });
 
-  it('[TG-3] catches up a missed first scheduled weekday', () => {
-    expect(
-      isCheckInDue({ today: day(6), weekday: 1, targetsStartDay: start, lastDecisionDay: null }),
-    ).toBe(true);
+  it('[TG-3] waits a week before the first scheduled weekday and catches up after it', () => {
+    const monday = { weekday: 1, targetsStartDay: '2026-01-05', lastDecisionDay: null };
+    expect(isCheckInDue({ ...monday, today: '2026-01-05' })).toBe(false);
+    expect(isCheckInDue({ ...monday, today: '2026-01-11' })).toBe(false);
+    expect(isCheckInDue({ ...monday, today: '2026-01-12' })).toBe(true);
+    expect(isCheckInDue({ ...monday, today: '2026-01-13' })).toBe(true);
+    const tuesday = { ...monday, targetsStartDay: '2026-01-06' };
+    expect(isCheckInDue({ ...tuesday, today: '2026-01-12' })).toBe(false);
+    expect(isCheckInDue({ ...tuesday, today: '2026-01-18' })).toBe(false);
+    expect(isCheckInDue({ ...tuesday, today: '2026-01-19' })).toBe(true);
   });
 
   it('[TG-2] [WB-4] suspends gestational and postpartum adaptation and keeps the formula minimum', () => {
@@ -597,7 +603,7 @@ describe('Nutrition target calculations', () => {
       ),
     ).toMatchObject({
       status: 'unsafe',
-      reasons: ['belowMinimum', 'ackRequired'],
+      reasons: ['belowMinimum'],
     });
     expect(
       decideCheckIn(
@@ -605,8 +611,7 @@ describe('Nutrition target calculations', () => {
         'keepCurrent',
       ),
     ).toMatchObject({
-      status: 'unsafe',
-      reasons: ['adultTargetsOnly'],
+      status: 'adultTargetsOnly',
     });
     const proposal = proposeCheckIn(input);
     expect(proposal).toMatchObject({
@@ -619,10 +624,59 @@ describe('Nutrition target calculations', () => {
       kind: 'adaptive',
       inputs: { decision: 'keepCurrent' },
     });
-    expect(proposeCheckIn({ ...input, mode: 'static' })).toMatchObject({
+  });
+
+  it('[TG-4] publishes the unclamped formula on static and manual switches', () => {
+    const profile = { weightKg: 65, heightCm: 165, ageYears: 30, equationSex: 'female' } as const;
+    const base = {
+      ...adaptiveInput,
+      profile,
+      trendWeightKg: 66.8,
+      activityPal: 1.55,
+      staticExercise: 'palIncludesExercise',
+      goal: 'maintain',
+      goalChange: true,
+      lifeStage: 'none',
+      previousTdee: { estimateKcal: 1700, sdKcal: 100, source: 'adaptive' },
+      macros: { preset: 'balanced' },
+    } as const;
+    const result = proposeCheckIn({ ...base, mode: 'static' });
+    if (result.status !== 'ok') throw new Error('Expected a static proposal');
+    expect(result.tdee.source).toBe('formula');
+    expect(result.tdee.estimateKcal).toBeCloseTo(2123.9, 1);
+    expect(result.inputs.goalResult.energyKcal).toBe(2124);
+    expect(result.targets.energyKcal).toBe(2127); // Whole-gram macros determine the published energy.
+    const manual = proposeCheckIn({ ...base, mode: 'manual', manual: result.targets });
+    expect(manual).toMatchObject({ status: 'ok', tdee: result.tdee });
+  });
+
+  it('[TG-3] records the goal on accept and keep, and preserves deficit history without a prior TDEE', () => {
+    const previousTargets = { energyKcal: 1700, proteinG: 100, carbsG: 145, fatG: 80, fiberG: 24 };
+    const input = {
+      ...adaptiveInput,
+      mode: 'adaptive',
+      lifeStage: 'none',
+      goal: 'lose',
+      activityPal: 1.55,
+      staticExercise: 'palIncludesExercise',
+      macros: { preset: 'balanced' },
+      previousTargets,
+    } as const;
+    const proposal = proposeCheckIn(input);
+    if (proposal.status !== 'ok') throw new Error('Expected a check-in proposal');
+    expect(decideCheckIn(proposal, 'accept')).toMatchObject({
       status: 'ok',
-      tdee: { estimateKcal: 2100, source: 'formula' },
+      goal: 'lose',
+      targets: proposal.targets,
     });
+    const kept = decideCheckIn(proposal, 'keepCurrent');
+    if (kept?.status !== 'ok') throw new Error('Expected a keep-current record');
+    expect(kept).toMatchObject({ goal: 'lose', targets: previousTargets, tdee: proposal.tdee });
+    const earlier = { effectiveFrom: start, targets: previousTargets, tdee: proposal.tdee };
+    expect(continuousDeficitStart(input.today, [earlier, kept])).toBe(start);
+    const tracking = proposeCheckIn({ ...input, mode: 'off' });
+    expect(decideCheckIn(tracking, 'accept')).toBe(tracking);
+    expect(decideCheckIn(tracking, 'keepCurrent')).toEqual({ status: 'tracking' });
   });
 
   it('[TG-5] validates manual targets with typed macro warnings and independent hard energy rules', () => {
@@ -642,13 +696,33 @@ describe('Nutrition target calculations', () => {
     });
     expect(
       proposeCheckIn({ ...input, lifeStage: 'lactation7to12', belowFloorAck: true }).status,
-    ).toBe('invalid');
+    ).toBe('lifeStage');
     expect(
       proposeCheckIn({
         ...input,
         manual: { ...input.manual, proteinG: 500, fatG: 200, carbsG: 500 },
       }),
     ).toMatchObject({ status: 'ok', warnings: ['macroEnergyMismatch'] });
+  });
+
+  it('[WB-4] returns the formula minimum for a pregnancy manual target below it', () => {
+    const input = {
+      ...adaptiveInput,
+      mode: 'manual',
+      profile: { weightKg: 65, heightCm: 165, ageYears: 30, equationSex: 'female' },
+      trendWeightKg: 66.8,
+      goal: 'maintain',
+      lifeStage: 'pregnancyT2',
+      activityPal: 1.55,
+      staticExercise: 'palIncludesExercise',
+      macros: { preset: 'balanced' },
+      belowFloorAck: true,
+      manual: { energyKcal: 1700, proteinG: 100, carbsG: 200, fatG: 55, fiberG: 24 },
+    } as const;
+    const result = proposeCheckIn(input);
+    if (result.status !== 'lifeStage' || !('minimumKcal' in result))
+      throw new Error('Expected a life-stage minimum');
+    expect(result.minimumKcal).toBeCloseTo(2463.9, 1);
   });
 
   it('[WB-5] detects a sudden logged drop and tolerates a missing log each week', () => {
