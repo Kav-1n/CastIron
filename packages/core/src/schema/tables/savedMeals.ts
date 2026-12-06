@@ -4,8 +4,11 @@ import { Name, SnapshotItem, Uuid } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
 
-/** Most items one saved meal holds (§4.9). */
-export const SAVED_MEAL_ITEMS_MAX = 50;
+/**
+ * Most items one saved meal holds (§4.9). Being within this does not guarantee a meal fits: the write path throws
+ * RecordTooLargeError when the record is over MAX_RECORD_BYTES.
+ */
+export const SAVED_MEAL_ITEMS_MAX = 30;
 
 export const savedMealShape = {
   name: Name.min(1),

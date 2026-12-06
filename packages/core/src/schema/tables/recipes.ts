@@ -4,8 +4,11 @@ import { Name, Note, SnapshotItem } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
 
-/** Most ingredients one recipe holds (§4.9). */
-export const RECIPE_INGREDIENTS_MAX = 100;
+/**
+ * Most ingredients one recipe holds (§4.9). Being within this does not guarantee a recipe fits: about 30 typical
+ * USDA snapshots fill MAX_RECORD_BYTES, and the write path throws RecordTooLargeError past it.
+ */
+export const RECIPE_INGREDIENTS_MAX = 50;
 
 export const recipeShape = {
   name: Name.min(1),

@@ -72,6 +72,13 @@ const routineSlot = (n: number, sets: unknown[] = []) => ({
   sets,
   progression: { rule: 'double', increment: null },
 });
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+const muscle = (i: number) => `m${LETTERS.charAt(i % 26)}${LETTERS.charAt(Math.floor(i / 26))}`;
+const reason = (length: number) => `r${'x'.repeat(length - 1)}`;
+const suggested = (n: number, code: string) => ({
+  ...slot(n),
+  target: { sets: [], suggestion: { load: null, reps: 8, reason: code } },
+});
 const plannedSet = (min: number, max: number) => ({
   kind: 'working',
   reps: { min, max },
@@ -191,9 +198,9 @@ const RULES: readonly Rule[] = [
   },
   {
     table: 'recipes',
-    rule: 'at most 100 ingredients',
-    accept: (b) => ({ ...b, ingredients: times(100, item) }),
-    reject: (b) => ({ ...b, ingredients: times(101, item) }),
+    rule: 'at most 50 ingredients',
+    accept: (b) => ({ ...b, ingredients: times(50, item) }),
+    reject: (b) => ({ ...b, ingredients: times(51, item) }),
   },
   {
     table: 'recipes',
@@ -210,9 +217,9 @@ const RULES: readonly Rule[] = [
   },
   {
     table: 'savedMeals',
-    rule: 'at most 50 items',
-    accept: (b) => ({ ...b, items: times(50, item) }),
-    reject: (b) => ({ ...b, items: times(51, item) }),
+    rule: 'at most 30 items',
+    accept: (b) => ({ ...b, items: times(30, item) }),
+    reject: (b) => ({ ...b, items: times(31, item) }),
   },
   // waterLogs
   {
@@ -322,6 +329,42 @@ const RULES: readonly Rule[] = [
     reject: (b) => ({
       ...b,
       macros: { preset: 'custom', custom: { proteinGPerKg: 4.1, fatPct: 30 }, leanMassMode: true },
+    }),
+  },
+  {
+    table: 'targets',
+    rule: 'custom protein is at least 0.8 g/kg',
+    accept: (b) => ({
+      ...b,
+      macros: { preset: 'custom', custom: { proteinGPerKg: 4, fatPct: 30 }, leanMassMode: true },
+    }),
+    reject: (b) => ({
+      ...b,
+      macros: { preset: 'custom', custom: { proteinGPerKg: 0.79, fatPct: 30 }, leanMassMode: true },
+    }),
+  },
+  {
+    table: 'targets',
+    rule: 'custom fat is at least 20% of energy',
+    accept: (b) => ({
+      ...b,
+      macros: { preset: 'custom', custom: { proteinGPerKg: 2, fatPct: 20 }, leanMassMode: false },
+    }),
+    reject: (b) => ({
+      ...b,
+      macros: { preset: 'custom', custom: { proteinGPerKg: 2, fatPct: 19.9 }, leanMassMode: false },
+    }),
+  },
+  {
+    table: 'targets',
+    rule: 'custom fat is at most 80% of energy',
+    accept: (b) => ({
+      ...b,
+      macros: { preset: 'custom', custom: { proteinGPerKg: 2, fatPct: 80 }, leanMassMode: false },
+    }),
+    reject: (b) => ({
+      ...b,
+      macros: { preset: 'custom', custom: { proteinGPerKg: 2, fatPct: 80.1 }, leanMassMode: false },
     }),
   },
   // settings
@@ -499,9 +542,30 @@ const RULES: readonly Rule[] = [
   },
   {
     table: 'settings',
-    rule: 'freshness resets map known muscles to epoch ms',
-    accept: (b) => ({ ...b, freshnessResets: { chest: 1_765_000_000_000, quadriceps: 0 } }),
-    reject: (b) => ({ ...b, freshnessResets: { wings: 1_765_000_000_000 } }),
+    rule: 'freshness resets are keyed by muscle slugs, including ones this build does not know',
+    accept: (b) => ({
+      ...b,
+      freshnessResets: { chest: 1_765_000_000_000, quadriceps: 0, 'hip-flexors': 1, wings: 2 },
+    }),
+    reject: (b) => ({ ...b, freshnessResets: { Chest: 1_765_000_000_000 } }),
+  },
+  {
+    table: 'settings',
+    rule: 'a freshness reset key is at most 32 characters',
+    accept: (b) => ({ ...b, freshnessResets: { [`a${'b'.repeat(31)}`]: 1 } }),
+    reject: (b) => ({ ...b, freshnessResets: { [`a${'b'.repeat(32)}`]: 1 } }),
+  },
+  {
+    table: 'settings',
+    rule: 'at most 64 freshness resets',
+    accept: (b) => ({
+      ...b,
+      freshnessResets: Object.fromEntries(times(64, (i) => [muscle(i), i])),
+    }),
+    reject: (b) => ({
+      ...b,
+      freshnessResets: Object.fromEntries(times(65, (i) => [muscle(i), i])),
+    }),
   },
   {
     table: 'settings',
@@ -598,6 +662,54 @@ const RULES: readonly Rule[] = [
     accept: (b) => ({ ...b, status: 'discarded', readiness: 5 }),
     reject: (b) => ({ ...b, status: 'discarded', readiness: 6 }),
   },
+  {
+    table: 'workouts',
+    rule: 'a program day is set exactly when the program is',
+    accept: (b) => ({ ...b, programId: id(5), programDayIndex: 0 }),
+    reject: (b) => ({ ...b, programId: id(5), programDayIndex: null }),
+  },
+  {
+    table: 'workouts',
+    rule: 'a program day needs a program',
+    accept: (b) => ({ ...b, programId: null, programDayIndex: null }),
+    reject: (b) => ({ ...b, programId: null, programDayIndex: 3 }),
+  },
+  {
+    table: 'workouts',
+    rule: 'a program day index is at most 100000',
+    accept: (b) => ({ ...b, programId: id(5), programDayIndex: 100_000 }),
+    reject: (b) => ({ ...b, programId: id(5), programDayIndex: 100_001 }),
+  },
+  {
+    table: 'workouts',
+    rule: 'a suggestion reason is a code, including codes this build does not know',
+    accept: (b) => ({
+      ...b,
+      status: 'discarded',
+      exercises: [suggested(1, 'increaseLoad'), suggested(2, 'futureCode2')],
+    }),
+    reject: (b) => ({ ...b, status: 'discarded', exercises: [suggested(1, 'Has space')] }),
+  },
+  {
+    table: 'workouts',
+    rule: 'a suggestion reason is at most 32 characters',
+    accept: (b) => ({ ...b, status: 'discarded', exercises: [suggested(1, reason(32))] }),
+    reject: (b) => ({ ...b, status: 'discarded', exercises: [suggested(1, reason(33))] }),
+  },
+  {
+    table: 'workouts',
+    rule: 'slot notes are at most 500 characters',
+    accept: (b) => ({
+      ...b,
+      status: 'discarded',
+      exercises: [{ ...slot(1), notes: 'n'.repeat(500) }],
+    }),
+    reject: (b) => ({
+      ...b,
+      status: 'discarded',
+      exercises: [{ ...slot(1), notes: 'n'.repeat(501) }],
+    }),
+  },
   // sets
   {
     table: 'sets',
@@ -657,6 +769,12 @@ const RULES: readonly Rule[] = [
         ),
       ],
     }),
+  },
+  {
+    table: 'routines',
+    rule: 'slot notes are at most 500 characters',
+    accept: (b) => ({ ...b, exercises: [{ ...routineSlot(1), notes: 'n'.repeat(500) }] }),
+    reject: (b) => ({ ...b, exercises: [{ ...routineSlot(1), notes: 'n'.repeat(501) }] }),
   },
   {
     table: 'routines',
@@ -720,6 +838,18 @@ const RULES: readonly Rule[] = [
     rule: 'the exercise id is fx: or custom:',
     accept: (b) => ({ ...b, exerciseId: `custom:${id(1)}` }),
     reject: (b) => ({ ...b, exerciseId: 'Deadlift' }),
+  },
+  {
+    table: 'exercisePrefs',
+    rule: 'a running progression has no pause reason',
+    accept: (b) => ({ ...b, progressionPaused: false, pausedReason: null }),
+    reject: (b) => ({ ...b, progressionPaused: false, pausedReason: 'pain' }),
+  },
+  {
+    table: 'exercisePrefs',
+    rule: 'a paused progression may omit its reason',
+    accept: (b) => ({ ...b, progressionPaused: true, pausedReason: null }),
+    reject: (b) => ({ ...b, progressionPaused: 'yes', pausedReason: null }),
   },
 ];
 

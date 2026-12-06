@@ -33,6 +33,14 @@ export const SLOT_REST_SEC_MAX = 3600;
  * record fits: the write path throws `RecordTooLargeError` when the stamped record is over `MAX_RECORD_BYTES`.
  */
 export const PLANNED_SETS_MAX = 20;
+/**
+ * Longest note on one exercise slot (routines and workouts), shorter than a whole-record note (`NOTE_MAX`) so that
+ * 40 slots of notes can't fill a record on their own (A1v §7).
+ */
+export const SLOT_NOTE_MAX = 500;
+
+/** A note on one exercise slot. */
+export const SlotNote = z.string().max(SLOT_NOTE_MAX);
 
 /** A superset label shared by the slots done back to back, or null. */
 export const SupersetGroup = z.string().min(1).max(SUPERSET_GROUP_MAX).nullable();

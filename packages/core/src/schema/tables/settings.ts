@@ -6,7 +6,6 @@ import {
   LENGTH_UNITS,
   MASS_UNITS,
   MassUnit,
-  Muscle,
   Name,
   NutrientName,
   REST_DEFAULTS_SEC,
@@ -34,6 +33,10 @@ export const PLATES_MAX = 30;
 export const DUMBBELLS_MAX = 100;
 /** Longest rest default, in seconds. */
 export const REST_SEC_MAX = 3600;
+/** Most entries in `freshnessResets`: room for every muscle, present and future. */
+export const FRESHNESS_RESETS_MAX = 64;
+/** A muscle slug as a `freshnessResets` key: lowercase words joined by `-`, such as `lower-back`. */
+export const MUSCLE_SLUG_RE = /^[a-z][a-z-]{0,31}$/;
 
 export const EQUATION_SEXES = ['female', 'male', 'neither'] as const;
 export const EquationSex = z.enum(EQUATION_SEXES);
@@ -154,10 +157,17 @@ export const settingsShape = {
   onboardingCompletedAt: EpochMs.nullable(),
   recoveryKitCheckedAt: EpochMs.nullable(),
   /**
-   * When the user last reset a muscle to 100% freshness (PRD PR-3, science §11), per muscle.
-   * Muscles never reset are absent. A top-level field, so it is its own merge unit.
+   * When the user last reset a muscle to 100% freshness (PRD PR-3, science §11): muscle slug → epoch ms. Muscles
+   * never reset are absent. A top-level field, so it is its own merge unit. Keys are checked by pattern, not
+   * against `MUSCLES`, so a muscle added later parses on older clients: adding a `MUSCLES` member needs a `v` bump
+   * on `customExercises` (whose muscle lists are enums), not on `settings`. At most
+   * {@link FRESHNESS_RESETS_MAX} entries.
    */
-  freshnessResets: z.partialRecord(Muscle, EpochMs),
+  freshnessResets: z
+    .record(z.string().regex(MUSCLE_SLUG_RE), EpochMs)
+    .refine((resets) => Object.keys(resets).length <= FRESHNESS_RESETS_MAX, {
+      error: `At most ${String(FRESHNESS_RESETS_MAX)} freshness resets`,
+    }),
 };
 
 export const SettingsFields = z.looseObject(settingsShape);

@@ -23,6 +23,7 @@ import {
   SERVING_UNITS,
   SINGLETON_TABLES,
   TABLE_NAMES,
+  TABLES,
   TRACKING_MODES,
   unitsOf,
   VOLUME_UNITS,
@@ -45,6 +46,7 @@ import {
   TARGET_MODES,
 } from '../schema/tables/targets.ts';
 import { WORKOUT_STATUSES } from '../schema/tables/workouts.ts';
+import { HLC_MAX_MS } from '../sync/hlc.ts';
 
 type Json = Record<string, unknown>;
 
@@ -66,10 +68,13 @@ export const dayArb: fc.Arbitrary<string> = fc
 /** Epoch milliseconds up to the year 2100. */
 export const epochMsArb: fc.Arbitrary<number> = fc.integer({ min: 0, max: 4_102_444_800_000 });
 
-/** Any well-formed HLC over the full range. */
+/**
+ * Any well-formed HLC with `ms` below {@link HLC_MAX_MS}, so `succ` and `tick` always have headroom (A1v #4.2):
+ * even `(HLC_MAX_MS - 1, ffff)` can still advance once, into `HLC_MAX_MS`.
+ */
 export const hlcArb: fc.Arbitrary<string> = fc
   .tuple(
-    fc.integer({ min: 0, max: 9_999_999_999_999 }),
+    fc.integer({ min: 0, max: HLC_MAX_MS - 1 }),
     fc.integer({ min: 0, max: 0xffff }),
     nodeIdArb,
   )
@@ -303,7 +308,7 @@ const checkInArb: fc.Arbitrary<Json> = fc.record({
 
 const customMacrosArb = fc.record({
   proteinGPerKg: fc.double({ min: 0.8, max: 4, noNaN: true }),
-  fatPct: fc.double({ min: 0, max: 100, noNaN: true }),
+  fatPct: fc.double({ min: 20, max: 80, noNaN: true }),
 });
 
 const targetsArb: fc.Arbitrary<Json> = fc.record({
@@ -386,10 +391,12 @@ const settingsArb: fc.Arbitrary<Json> = fc.record({
   privacy: fc.record({ offLookups: fc.constantFrom('ask', 'allow', 'deny') }),
   onboardingCompletedAt: nullable(epochMsArb),
   recoveryKitCheckedAt: nullable(epochMsArb),
-  freshnessResets: fc.dictionary(fc.constantFrom(...MUSCLES), epochMsArb, {
-    maxKeys: 4,
-    noNullPrototype: true,
-  }),
+  // Mostly real muscles, sometimes a slug from a newer client's muscle list.
+  freshnessResets: fc.dictionary(
+    fc.oneof(fc.constantFrom(...MUSCLES), fc.stringMatching(/^[a-z][a-z-]{0,31}$/)),
+    epochMsArb,
+    { maxKeys: 4, noNullPrototype: true },
+  ),
 });
 
 // ------------------------------------------------------------------------------------------------------------
@@ -411,6 +418,12 @@ const plannedSetArb = fc.record({
   distance: nullable(measureArb(DISTANCE_UNITS, positive(100_000))),
 });
 
+/** Progression-engine reason codes: today's, and an unknown one a newer client might send. */
+const reasonArb = fc.oneof(
+  fc.constantFrom('reset', 'targetRpe', 'repeat', 'increaseLoad', 'capped', 'increaseReps'),
+  fc.stringMatching(/^[a-z][A-Za-z0-9]{0,31}$/),
+);
+
 const workoutExerciseArb = fc.record({
   key: uuidArb,
   exerciseId: exerciseIdArb,
@@ -420,32 +433,43 @@ const workoutExerciseArb = fc.record({
   target: fc.record({
     sets: fc.array(plannedSetArb, { maxLength: 3 }),
     suggestion: nullable(
-      fc.record({ load: nullable(loadArb), reps: nullable(intIn(0, 1000)), reason: noteArb }),
+      fc.record({ load: nullable(loadArb), reps: nullable(intIn(0, 1000)), reason: reasonArb }),
     ),
   }),
 });
 
+/** A workout's `g:source`: a program day index exactly when there is a program. */
+const workoutSourceArb = fc.record({
+  routineId: nullable(uuidArb),
+  program: nullable(fc.record({ id: uuidArb, dayIndex: intIn(0, 100_000) })),
+});
+
 const workoutArb: fc.Arbitrary<Json> = fc.constantFrom(...WORKOUT_STATUSES).chain((status) =>
-  fc.record({
-    day: dayArb,
-    startedAt: epochMsArb,
-    endedAt:
-      status === 'active'
-        ? fc.constant(null)
-        : status === 'completed'
-          ? epochMsArb
-          : nullable(epochMsArb),
-    status: fc.constant(status),
-    name: nameArb(),
-    routineId: nullable(uuidArb),
-    programId: nullable(uuidArb),
-    programDayIndex: nullable(intIn(0, 1000)),
-    isDeload: fc.boolean(),
-    notes: noteArb,
-    readiness: nullable(intIn(1, 5)),
-    bodyweight: nullable(massArb(positive(400))),
-    exercises: fc.uniqueArray(workoutExerciseArb, { maxLength: 3, selector: (e) => e.key }),
-  }),
+  fc
+    .record({
+      day: dayArb,
+      startedAt: epochMsArb,
+      endedAt:
+        status === 'active'
+          ? fc.constant(null)
+          : status === 'completed'
+            ? epochMsArb
+            : nullable(epochMsArb),
+      status: fc.constant(status),
+      name: nameArb(),
+      source: workoutSourceArb,
+      isDeload: fc.boolean(),
+      notes: noteArb,
+      readiness: nullable(intIn(1, 5)),
+      bodyweight: nullable(massArb(positive(400))),
+      exercises: fc.uniqueArray(workoutExerciseArb, { maxLength: 3, selector: (e) => e.key }),
+    })
+    .map(({ source, ...rest }) => ({
+      ...rest,
+      routineId: source.routineId,
+      programId: source.program?.id ?? null,
+      programDayIndex: source.program?.dayIndex ?? null,
+    })),
 );
 
 const workoutSetArb: fc.Arbitrary<Json> = fc.record({
@@ -527,15 +551,23 @@ const customExerciseArb: fc.Arbitrary<Json> = fc.record({
   archived: fc.boolean(),
 });
 
-const exercisePrefArb: fc.Arbitrary<Json> = fc.record({
-  exerciseId: exerciseIdArb,
-  restSec: slotRestArb,
-  increment: nullable(massArb(positive(20))),
-  progressionPaused: fc.boolean(),
-  pausedReason: nullable(fc.constantFrom(...PAUSED_REASONS)),
-  barId: nullable(uuidArb),
-  notes: noteArb,
-});
+const exercisePrefArb: fc.Arbitrary<Json> = fc
+  .record({
+    exerciseId: exerciseIdArb,
+    restSec: slotRestArb,
+    increment: nullable(massArb(positive(20))),
+    // A running progression has no pause reason; a paused one may have one.
+    pause: fc.oneof(
+      fc.constant({ progressionPaused: false, pausedReason: null }),
+      fc.record({
+        progressionPaused: fc.constant(true),
+        pausedReason: nullable(fc.constantFrom(...PAUSED_REASONS)),
+      }),
+    ),
+    barId: nullable(uuidArb),
+    notes: noteArb,
+  })
+  .map(({ pause, ...rest }) => ({ ...rest, ...pause }));
 
 // ------------------------------------------------------------------------------------------------------------
 // Tables and records
@@ -570,13 +602,29 @@ export function fieldsArb<T extends TableName>(table: T): fc.Arbitrary<TableFiel
 
 /**
  * Fields a newer client might have added: 0–2 keys prefixed `x_` (so they never collide with a known field,
- * group or envelope name) holding arbitrary JSON.
+ * group or envelope name) holding arbitrary JSON. Keys come often from a pool of three (`x_a`, `x_b`, `x_c`), so
+ * two records of one id often share an unknown field.
  */
 export const unknownFieldsArb: fc.Arbitrary<Json> = fc.dictionary(
-  fc.stringMatching(/^[a-z]{1,6}$/).map((s) => `x_${s}`),
+  fc.oneof(
+    fc.constantFrom('x_a', 'x_b', 'x_c'),
+    fc.stringMatching(/^[a-z]{1,6}$/).map((s) => `x_${s}`),
+  ),
   fc.jsonValue({ maxDepth: 2 }),
   { maxKeys: 2, noNullPrototype: true },
 );
+
+/** HLCs more than 24 h past any `epochMsArb` value: future-dated clocks from a device with a wrong date (§4.3). */
+export const farFutureHlcArb: fc.Arbitrary<string> = fc
+  .tuple(
+    fc.integer({ min: 5_000_000_000_000, max: 5_000_000_000_002 }),
+    fc.integer({ min: 0, max: 2 }),
+    fc.constantFrom(...NODE_POOL),
+  )
+  .map(([ms, counter, nodeId]) => formatHlcParts(ms, counter, nodeId));
+
+/** Unknown units a record may hold an HLC for without a value: a field a newer client removed (§4.6). */
+const STRAY_UNITS = ['x_a', 'x_b', 'x_gone'] as const;
 
 /** Options for {@link recordArb}. */
 export interface RecordArbOptions {
@@ -590,11 +638,23 @@ export interface RecordArbOptions {
   readonly deleted?: boolean;
   /** Overrides the table fields, for example to share a logical key. */
   readonly fields?: fc.Arbitrary<Json>;
+  /**
+   * Lets present units other than `deleted` lack an HLC (default: false), as in a record that predates an
+   * additive field or was never stamped field by field.
+   */
+  readonly partialFieldHlc?: boolean;
+  /** Adds HLCs for 0–2 unknown units with no value ({@link STRAY_UNITS}; default: false). */
+  readonly strayUnits?: boolean;
+  /**
+   * Sets `v` (default: the table's version). A larger `v` makes a record from a newer client, which may also
+   * stamp a write group this client doesn't know (`g:x_new`).
+   */
+  readonly v?: number;
 }
 
 /**
- * Valid records of `table`: valid fields, possibly unknown fields, and a consistent envelope in which every merge
- * unit present, `deleted` included, has an HLC and `hlc` is the largest of them.
+ * Valid records of `table`: valid fields, possibly unknown fields, and a consistent envelope in which `deleted`
+ * always has an HLC and `hlc` is the largest of them. By default every merge unit present has an HLC.
  */
 export function recordArb<T extends TableName>(
   table: T,
@@ -604,6 +664,9 @@ export function recordArb<T extends TableName>(
   const idArb = options.id ?? (singletonId === undefined ? uuidArb : fc.constant(singletonId));
   const hlc = options.hlc ?? nearHlcArb;
   const extra = options.unknownFields === false ? fc.constant({}) : unknownFieldsArb;
+  const v = options.v ?? TABLES[table].version;
+  const strayPool: readonly string[] =
+    v > TABLES[table].version ? [...STRAY_UNITS, 'g:x_new'] : STRAY_UNITS;
   return fc
     .record({
       id: idArb,
@@ -611,20 +674,31 @@ export function recordArb<T extends TableName>(
       extra,
       deleted: options.deleted === undefined ? fc.boolean() : fc.constant(options.deleted),
       updatedAt: epochMsArb,
+      stray:
+        options.strayUnits === true || v > TABLES[table].version
+          ? fc.subarray([...strayPool], { maxLength: 2 })
+          : fc.constant<string[]>([]),
     })
-    .chain(({ id, fields, extra: unknown, deleted, updatedAt }) => {
+    .chain(({ id, fields, extra: unknown, deleted, updatedAt, stray }) => {
       const body: Json = { ...fields, ...unknown, deleted };
       const units = [...unitsOf(table, body).keys()];
-      return fc.tuple(...units.map(() => hlc)).map((hlcs) => {
+      for (const unit of stray) if (!units.includes(unit)) units.push(unit);
+      const keep =
+        options.partialFieldHlc === true
+          ? fc.tuple(
+              ...units.map((unit) => (unit === 'deleted' ? fc.constant(true) : fc.boolean())),
+            )
+          : fc.constant(units.map(() => true));
+      return fc.tuple(fc.tuple(...units.map(() => hlc)), keep).map(([hlcs, kept]) => {
         const fieldHlc: Record<string, string> = {};
         units.forEach((unit, i) => {
           const value = hlcs[i];
-          if (value !== undefined) fieldHlc[unit] = value;
+          if (value !== undefined && kept[i] === true) fieldHlc[unit] = value;
         });
         return {
           ...body,
           id,
-          v: 1,
+          v,
           fieldHlc,
           hlc: maxFieldHlc(fieldHlc) ?? '0000000000000-0000-0000000000000000',
           updatedAt,
@@ -633,7 +707,6 @@ export function recordArb<T extends TableName>(
     });
 }
 
-/** `count` records of `table` sharing one id: concurrent versions of the same record. */
 /** A tuple of `N` values of `E` (an array when `N` isn't a literal). */
 export type Tuple<E, N extends number, Acc extends E[] = []> = number extends N
   ? E[]
@@ -641,6 +714,7 @@ export type Tuple<E, N extends number, Acc extends E[] = []> = number extends N
     ? Acc
     : Tuple<E, N, [...Acc, E]>;
 
+/** `count` records of `table` sharing one id: concurrent versions of the same record. */
 export function sameIdRecordsArb<T extends TableName, N extends number>(
   table: T,
   count: N,

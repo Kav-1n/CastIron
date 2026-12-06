@@ -3,25 +3,49 @@ import { z } from 'zod';
 import { Day, EpochMs, ExerciseId, MASS_UNITS, Name, Note, Uuid, measure } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
-import { Load, PLANNED_SETS_MAX, PlannedSet, SlotRestSec, SupersetGroup } from './slots.ts';
+import {
+  Load,
+  PLANNED_SETS_MAX,
+  PlannedSet,
+  SlotNote,
+  SlotRestSec,
+  SupersetGroup,
+} from './slots.ts';
 
 /**
  * Most exercise slots in one workout (§4.9). Being within this and `PLANNED_SETS_MAX` does not guarantee a
  * workout fits: the write path throws `RecordTooLargeError` when the stamped record is over `MAX_RECORD_BYTES`
- * (40,960). With 200-character notes and suggestion reasons, 12 slots × 6 planned sets is about 17.7 kB, 20 slots
- * fit at most 11 planned sets each and 40 slots at most 2 (`stamp.test.ts`, realistic workout sizes).
+ * (40,960). With the longest suggestion reason code (32 characters) and 500-character slot notes, 12 slots × 6
+ * planned sets is about 19.2 kB; with 200-character slot notes, 12, 20, 30 and 40 slots fit at most 20, 12, 6 and 4
+ * planned sets each (`stamp.test.ts`, realistic workout sizes).
  */
 export const WORKOUT_EXERCISES_MAX = 40;
+
+/** Largest program day index: a generous bound on how many days a program runs. */
+export const PROGRAM_DAY_INDEX_MAX = 100_000;
 
 export const WORKOUT_STATUSES = ['active', 'completed', 'discarded'] as const;
 export const WorkoutStatus = z.enum(WORKOUT_STATUSES);
 export type WorkoutStatus = z.infer<typeof WorkoutStatus>;
 
-/** The progression engine's suggestion for the next set, with the reason shown to the user. */
+/** Longest suggestion reason code, such as `increaseLoad` (`[a-z][A-Za-z0-9]*`). */
+export const SUGGESTION_REASON_MAX = 32;
+
+/**
+ * Why the progression engine suggested a set, as a short camelCase code the UI turns into text: today `reset`,
+ * `targetRpe`, `repeat`, `increaseLoad`, `capped` or `increaseReps`. A pattern, not an enum, so a code from a newer
+ * client still parses (§4.1); the UI shows a generic text for a code it doesn't know.
+ */
+export const SuggestionReason = z
+  .string()
+  .regex(new RegExp(`^[a-z][A-Za-z0-9]{0,${String(SUGGESTION_REASON_MAX - 1)}}$`));
+export type SuggestionReason = z.infer<typeof SuggestionReason>;
+
+/** The progression engine's suggestion for the next set, with the reason code shown to the user as text. */
 export const Suggestion = z.looseObject({
   load: Load.nullable(),
   reps: z.int().min(0).max(1000).nullable(),
-  reason: Note,
+  reason: SuggestionReason,
 });
 export type Suggestion = z.infer<typeof Suggestion>;
 
@@ -31,7 +55,7 @@ export const WorkoutExercise = z.looseObject({
   exerciseId: ExerciseId,
   supersetGroup: SupersetGroup,
   restSec: SlotRestSec,
-  notes: Note,
+  notes: SlotNote,
   /**
    * The prescription snapshotted when the workout started (from the routine or program, or as the user planned
    * it), so later edits to the routine don't rewrite history, and the progression engine's suggestion.
@@ -51,8 +75,8 @@ export const workoutShape = {
   name: Name,
   routineId: Uuid.nullable(),
   programId: Uuid.nullable(),
-  /** Which day of the program this workout is, or null. */
-  programDayIndex: z.int().min(0).max(1000).nullable(),
+  /** Which day of the program this workout is, or null; set exactly when `programId` is. */
+  programDayIndex: z.int().min(0).max(PROGRAM_DAY_INDEX_MAX).nullable(),
   isDeload: z.boolean(),
   notes: Note,
   /** How ready the user felt, 1–5, or null. */
@@ -64,8 +88,9 @@ export const workoutShape = {
 type WorkoutShaped = z.infer<z.ZodObject<typeof workoutShape>>;
 
 /**
- * Rules inside one merge unit only (§4.4): slot keys are unique (`exercises`), and the `g:lifecycle` group
- * agrees with itself (an active workout has no end; a completed one has).
+ * Rules inside one merge unit only (§4.4): slot keys are unique (`exercises`), the `g:lifecycle` group agrees with
+ * itself (an active workout has no end; a completed one has), and so does `g:source` (a program day index exactly
+ * when there is a program).
  */
 function checkWorkout(workout: WorkoutShaped, ctx: z.RefinementCtx<WorkoutShaped>): void {
   checkUnique(workout.exercises, (slot) => slot.key, ctx, ['exercises'], 'slot key');
@@ -74,6 +99,13 @@ function checkWorkout(workout: WorkoutShaped, ctx: z.RefinementCtx<WorkoutShaped
   }
   if (workout.status === 'completed' && workout.endedAt === null) {
     ctx.addIssue({ code: 'custom', path: ['endedAt'], message: 'A completed workout has an end' });
+  }
+  if ((workout.programId === null) !== (workout.programDayIndex === null)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['programDayIndex'],
+      message: 'A program day index is set exactly when the workout has a program',
+    });
   }
 }
 

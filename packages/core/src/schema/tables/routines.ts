@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ExerciseId, MASS_UNITS, Name, Note, Uuid, measure } from '../common.ts';
 import { checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
-import { PLANNED_SETS_MAX, PlannedSet, SlotRestSec, SupersetGroup } from './slots.ts';
+import { PLANNED_SETS_MAX, PlannedSet, SlotNote, SlotRestSec, SupersetGroup } from './slots.ts';
 
 /** Most exercise slots in one routine (§4.9). */
 export const ROUTINE_EXERCISES_MAX = 30;
@@ -24,7 +24,7 @@ export const RoutineExercise = z.looseObject({
   exerciseId: ExerciseId,
   supersetGroup: SupersetGroup,
   restSec: SlotRestSec,
-  notes: Note,
+  notes: SlotNote,
   sets: z.array(PlannedSet).max(PLANNED_SETS_MAX),
   progression: Progression,
 });

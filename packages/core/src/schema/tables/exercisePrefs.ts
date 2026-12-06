@@ -26,10 +26,30 @@ export const exercisePrefShape = {
   notes: Note,
 };
 
-export const ExercisePrefFields = z.looseObject(exercisePrefShape);
-export type ExercisePrefFields = z.infer<typeof ExercisePrefFields>;
+type ExercisePrefShaped = z.infer<z.ZodObject<typeof exercisePrefShape>>;
 
-export const ExercisePref = withEnvelope(exercisePrefShape);
+/**
+ * Rules inside one merge unit only (§4.4): the `g:pause` group agrees with itself, so a running progression has
+ * no pause reason. (A paused one may lack a reason: pausing by hand before reasons existed.)
+ */
+function checkExercisePref(
+  pref: ExercisePrefShaped,
+  ctx: z.RefinementCtx<ExercisePrefShaped>,
+): void {
+  if (!pref.progressionPaused && pref.pausedReason !== null) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['pausedReason'],
+      message: 'A running progression has no pause reason',
+    });
+  }
+}
+
+const ExercisePrefFieldsBase = z.looseObject(exercisePrefShape);
+export type ExercisePrefFields = z.infer<typeof ExercisePrefFieldsBase>;
+export const ExercisePrefFields = ExercisePrefFieldsBase.superRefine(checkExercisePref);
+
+export const ExercisePref = withEnvelope(exercisePrefShape).superRefine(checkExercisePref);
 export type ExercisePref = z.infer<typeof ExercisePref>;
 
 export const exercisePrefs = defineTable({
