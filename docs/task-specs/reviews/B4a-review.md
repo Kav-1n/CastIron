@@ -56,7 +56,9 @@ defect here spreads everywhere: review it as the foundation it is.
    validated with B2's schemas before anything is written; bulk puts in transactions of 2,000; keys absent from the
    new bundle are deleted after the bundle is fully written and before the `meta.catalog` swap; `meta.catalog` is
    written last; a failure at any point (fetch, JSON, validation, mid-write) leaves the previous catalog fully
-   usable and logs a diagnostic. Say what happens when two tabs load at the same time.
+   usable and logs a diagnostic. Say what happens when two tabs load at the same time. The swap transaction bumps
+   `meta.tableVersions` for every catalog store it changed and posts a `tables` message (D6): after a catalog load, a
+   derived cache that reads `catalogExercises` recomputes.
 5. **Import and export (§5.5).** Export format exactly as §5.5 (envelopes included, tombstones excluded, and nothing
    from `syncState`, keys or other secrets). Import: every record Zod-validated, `merge` by id in transactions of
    500, no new stamps, logical-key dedupe, outbox only when signed in, **importing the same file twice changes
@@ -75,7 +77,8 @@ defect here spreads everywhere: review it as the foundation it is.
    days; `getTargetsRange` equals the per-day results and does not query once per day.
 8. **Housekeeping (§5.4).** Purge boundaries (89 vs 91 days, with and without an outbox row), `recordSeq` dropped
    with the purge, `foodCache` LRU at 5,000, diagnostics trim, the Web Lock and its unlocked fallback,
-   `setForeignRetry` no-op until registered, `meta.housekeepingAt`.
+   `setForeignRetry` no-op until registered, `meta.housekeepingAt`. Every `foodCache` write, LRU eviction included,
+   bumps `meta.tableVersions.foodCache` and posts a `tables` message (D4).
 9. **Service worker (§12).** Precache includes `data/*.json` and excludes `data/upc/**`; 8 MiB limit; UPC shards
    `CacheFirst` in `upc-<release>` with `maxEntries: 200`; `__UPC_RELEASE__` really reaches the SW bundle (run
    `npm run build` and grep the emitted SW); `activate` deletes other `upc-*` caches and nothing else; navigation
@@ -83,8 +86,9 @@ defect here spreads everywhere: review it as the foundation it is.
    prompt-mode update messages still work.
 10. **Lint rules and coverage.** Prove each new `no-restricted-imports` rule fires with `--stdin` probes: a feature
     importing `dexie`; a worker importing `db/write`; a feature importing a value (not a type) from
-    `app/contributions.ts`; `lib/` importing `db/`. The `apps/web/src/db/**` threshold (lines 90, branches 85) is
-    configured and met.
+    `app/contributions.ts`; `lib/` importing `db/`. A worker importing `comlink`, `minisearch`, `hash-wasm`,
+    `zxing-wasm`, a `?url` asset, `lib/**`, `db/read/**`, `db/keys.ts` or `@castiron/core/*` passes (D13). The
+    `apps/web/src/db/**` threshold (lines 90, branches 85) is configured and met.
 11. **Startup and banners.** `boot()` order per §3.2; `blocked`/`versionchange` emit typed events and never reload by
     themselves; `meta.nodeId`/`meta.clock` created once (format §4.5); the `main.tsx` diff is minimal.
 12. **Query budget (§16).** The seed is deterministic and as heavy as specified; `e2e/db-perf.spec.ts` measures the
@@ -94,7 +98,16 @@ defect here spreads everywhere: review it as the foundation it is.
     or usernames reach diagnostics.
 14. **Scope.** Only B4a's allowed paths changed (not `db/keys.ts`, `app/` other than `boot.ts`, `ui/`, `features/`,
     `sync/`, `workers/` or `packages/core`); only `workbox-expiration@7.4.1` added unless justified in the note.
-15. Where you claim a bug, prove it: a failing input, a quoted line, or a short script you ran (put its essential
+15. **CSP guard (D11).** `e2e/db-csp.spec.ts` uses `e2e/support/test.ts` on the production build: `/today` boots,
+    parses settings with Zod and validates a catalog bundle with no `securitypolicyviolation`. Remove the `jitless`
+    line from `core/schema/zod.ts` locally and confirm the test fails, then restore it.
+16. **S1 helpers (D4, D6, D7, D11).** Photo and diagnostics helpers behave as specified (filters, newest-first
+    order, delete then `restorePhoto` round-trips exactly, `photoCount`). Diff the outbox and `meta.clock` around
+    every local-only write: both must be unchanged. Force a `QuotaExceededError` and confirm the typed error with
+    nothing written. `getBootSnapshot()` is synchronous, filled before the first render, ignores the `settings` row,
+    counts a tombstone and costs one `limit(1)` read per store. `reloadCatalog()` returns each of its three results;
+    `retryForeign()` resolves `false` with no registered callback.
+17. Where you claim a bug, prove it: a failing input, a quoted line, or a short script you ran (put its essential
     lines in the review).
 
 ## Output: `docs/notes/B4a-review.md`

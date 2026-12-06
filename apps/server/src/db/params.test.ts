@@ -111,6 +111,23 @@ describe('dense parameter numbering (B3 fix round 2 X1)', () => {
     expect(denseMax('SELECT ?1, ?1, ?2')).toBe(2);
   });
 
+  it('bound and denseMax reject ?0 and leading zeros (fix round 3 #4)', () => {
+    expect(() => denseMax('SELECT ?0')).toThrow(/\?0 or a leading zero/);
+    expect(() => denseMax('SELECT ?0, ?1')).toThrow(/\?0 or a leading zero/);
+    expect(() => denseMax('SELECT ?01')).toThrow(/\?0 or a leading zero/);
+    expect(() => denseMax('SELECT ?01, ?2')).toThrow(/\?0 or a leading zero/);
+    expect(() => denseMax('SELECT ?1, ?02')).toThrow(/\?0 or a leading zero/);
+    expect(() => bound('SELECT ?0', ['a'])).toThrow(/\?0 or a leading zero/);
+    expect(() => bound('SELECT ?01, ?2', ['a', 'b'])).toThrow(/\?0 or a leading zero/);
+    const ten = Array.from({ length: 10 }, (_, i) => `?${String(i + 1)}`).join(', ');
+    expect(denseMax(`SELECT ${ten}`)).toBe(10);
+    expect(
+      denseMax(
+        'SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?20, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19',
+      ),
+    ).toBe(20);
+  });
+
   it('the test backends refuse a gapped or mis-bound statement before it reaches the database', async () => {
     const reached: string[] = [];
     const record = (sql: string): void => {

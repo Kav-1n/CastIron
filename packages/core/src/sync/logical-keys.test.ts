@@ -38,6 +38,12 @@ function keyedRecordsArb(
   return fc.uniqueArray(recordArb(table, { fields }), { selector: (r) => r.id, maxLength: 7 });
 }
 
+/**
+ * Timeout for the slowest property test here (about 0.2-0.5 s idle): about 10 times that and at least 30 s, so it
+ * passes while other CI jobs load the machine (B1 follow-up 2). The global Vitest timeout stays unchanged.
+ */
+const SLOW_TEST_TIMEOUT_MS = 30_000;
+
 describe('dedupeLogicalKeys', () => {
   it('returns nothing for a table without a logical key', () => {
     const a = { ...day(1, '2026-12-06', h(1)) };
@@ -49,51 +55,57 @@ describe('dedupeLogicalKeys', () => {
     ['exercisePrefs', 'exerciseId', ['fx:Barbell_Squat', 'fx:Pushups']],
   ] as const;
   for (const [table, key, pool] of cases) {
-    it(`${table}: is deterministic and independent of input order`, () => {
-      fc.assert(
-        fc.property(
-          keyedRecordsArb(table, key, pool).chain((records) =>
-            fc.tuple(
-              fc.constant(records),
-              fc.shuffledSubarray(records, { minLength: records.length }),
+    it(
+      `${table}: is deterministic and independent of input order`,
+      () => {
+        fc.assert(
+          fc.property(
+            keyedRecordsArb(table, key, pool).chain((records) =>
+              fc.tuple(
+                fc.constant(records),
+                fc.shuffledSubarray(records, { minLength: records.length }),
+              ),
             ),
+            ([records, shuffled]) => {
+              const result = dedupeLogicalKeys(table, records);
+              expect(canonicalJson(dedupeLogicalKeys(table, shuffled))).toBe(canonicalJson(result));
+              for (const group of result) {
+                const live = records.filter(
+                  (r) => !r.deleted && canonicalJson(r[key]) === group.key,
+                );
+                expect(live.length).toBeGreaterThan(1);
+                const best = [...live].sort((a, b) =>
+                  a.hlc === b.hlc ? (a.id < b.id ? 1 : -1) : a.hlc < b.hlc ? 1 : -1,
+                )[0];
+                expect(group.winner.id).toBe(best?.id);
+                expect(group.losers.map((r) => r.id)).toEqual(
+                  live
+                    .map((r) => r.id)
+                    .filter((x) => x !== best?.id)
+                    .sort(),
+                );
+                expect(group.winner.deleted).toBe(false);
+                const parsed = parseRecord(table, group.winner);
+                if (!parsed.ok) throw parsed.error;
+              }
+              // Every key held by two or more live records has a group, in key order.
+              const counts = new Map<string, number>();
+              for (const r of records) {
+                if (!r.deleted)
+                  counts.set(canonicalJson(r[key]), (counts.get(canonicalJson(r[key])) ?? 0) + 1);
+              }
+              const expected = [...counts]
+                .filter(([, n]) => n > 1)
+                .map(([k]) => k)
+                .sort();
+              expect(result.map((g) => g.key)).toEqual(expected);
+            },
           ),
-          ([records, shuffled]) => {
-            const result = dedupeLogicalKeys(table, records);
-            expect(canonicalJson(dedupeLogicalKeys(table, shuffled))).toBe(canonicalJson(result));
-            for (const group of result) {
-              const live = records.filter((r) => !r.deleted && canonicalJson(r[key]) === group.key);
-              expect(live.length).toBeGreaterThan(1);
-              const best = [...live].sort((a, b) =>
-                a.hlc === b.hlc ? (a.id < b.id ? 1 : -1) : a.hlc < b.hlc ? 1 : -1,
-              )[0];
-              expect(group.winner.id).toBe(best?.id);
-              expect(group.losers.map((r) => r.id)).toEqual(
-                live
-                  .map((r) => r.id)
-                  .filter((x) => x !== best?.id)
-                  .sort(),
-              );
-              expect(group.winner.deleted).toBe(false);
-              const parsed = parseRecord(table, group.winner);
-              if (!parsed.ok) throw parsed.error;
-            }
-            // Every key held by two or more live records has a group, in key order.
-            const counts = new Map<string, number>();
-            for (const r of records) {
-              if (!r.deleted)
-                counts.set(canonicalJson(r[key]), (counts.get(canonicalJson(r[key])) ?? 0) + 1);
-            }
-            const expected = [...counts]
-              .filter(([, n]) => n > 1)
-              .map(([k]) => k)
-              .sort();
-            expect(result.map((g) => g.key)).toEqual(expected);
-          },
-        ),
-        { numRuns: 60 },
-      );
-    });
+          { numRuns: 60 },
+        );
+      },
+      SLOW_TEST_TIMEOUT_MS,
+    );
   }
 
   it('picks the max hlc as the winner and absorbs newer units from the losers', () => {
