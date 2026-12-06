@@ -29,6 +29,7 @@
     "data:build": "node tools/data/src/build.ts",
     "data:fixtures": "node tools/data/src/fixtures.ts",
     "data:ensure": "node tools/data/src/ensure.ts",
+    "data:check-dist": "node tools/data/src/check-dist.ts",
     "build": "npm run data:ensure && npm run build -w @castiron/web",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",

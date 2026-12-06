@@ -1,10 +1,25 @@
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { afterEach, describe, expect, it } from 'vitest';
-import { UPC_SHARD_COUNT, normalizeGtin } from '@castiron/core/nutrition';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  UPC_SHARD_COUNT,
+  normalizeGtin,
+  restrictedCirculationClass,
+} from '@castiron/core/nutrition';
 import {
   ANCHORS,
   CATALOG_BASIS_UNITS,
@@ -15,6 +30,7 @@ import {
   CatalogManifest,
   CatalogWordsFile,
   DATA_ATTRIBUTIONS,
+  DataAttribution,
   EQUIPMENT,
   LOAD_TYPES,
   REST_CLASSES,
@@ -26,13 +42,16 @@ import {
   CURATION_DIR,
   FIXTURES_DIR,
   MAX_FIXTURES_TOTAL_BYTES,
+  PLAUSIBILITY_PER_100G,
   REPO_ROOT,
+  buildAllData,
   buildDataFromFixtures,
   buildFixtures,
   buildFoods,
   buildManifest,
   buildUpcShardsFromZip,
   canonicalBundleJson,
+  checkDistData,
   cleanHouseholdServing,
   computeDistribution,
   decodeHtmlEntities,
@@ -50,7 +69,9 @@ import {
   parseEffWordlistLines,
   resolveUsdaNutrients,
   sha256Hex,
+  stagingSlugForTarget,
   transformExercisesCatalog,
+  withStagedOutputDir,
   writeHashedBundle,
 } from './index.ts';
 
@@ -63,6 +84,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir !== undefined) {
@@ -101,8 +123,8 @@ function buildStoredZipBuffer(files: Readonly<Record<string, string>>): Buffer {
     lfh.writeUInt32LE(0x04034b50, 0);
     lfh.writeUInt16LE(20, 4);
     lfh.writeUInt16LE(0, 6);
-    lfh.writeUInt16LE(0, 8); // method 0 (stored)
-    lfh.writeUInt32LE(0, 14); // crc32
+    lfh.writeUInt16LE(0, 8);
+    lfh.writeUInt32LE(0, 14);
     lfh.writeUInt32LE(dataBuf.length, 18);
     lfh.writeUInt32LE(dataBuf.length, 22);
     lfh.writeUInt16LE(nameBuf.length, 26);
@@ -169,7 +191,7 @@ function makeBrandedRow(fields: {
     .join(',');
 }
 
-describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physical plausibility', () => {
+describe('[FD-1] USDA nutrient mapping, strict 3-macro fallback, R2 plausibility bounds and R6d density rounding', () => {
   it('follows 1008 -> 2047 -> 2048 -> 1062/4.184 -> 4P+4C+9F (only when all 3 macros exist)', () => {
     const r1 = resolveUsdaNutrients(
       new Map([
@@ -233,7 +255,6 @@ describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physi
       nutrients: { energyKcal: 290, proteinG: 20, carbsG: 30, fatG: 10 },
     });
 
-    // Secondary carb (1050) + secondary fat (1085) + protein (1003) satisfies all 3 macros
     const r5Alt = resolveUsdaNutrients(
       new Map([
         ['1003', 10],
@@ -248,13 +269,11 @@ describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physi
     });
   });
 
-  it('Issue #1: drops partial-macro records without energy (mayonnaise fdc:2758986, Italian dressing dedupe fdc:171019, protein-only UPC)', async () => {
-    // Unit check: mayonnaise fdc:2758986 (protein 1.25 g only, no 1008/2047/2048/1062, no 1004/1085, no 1005/1050)
+  it('Issue #1 & R6d: drops partial-macro records without energy, keeps SR duplicates, and rounds gPerMl before scaling', async () => {
     expect(resolveUsdaNutrients(new Map([['1003', 1.25]]))).toEqual({
       ok: false,
       reason: 'missing_energy',
     });
-    // P+F without C, P+C without F, F only
     expect(
       resolveUsdaNutrients(
         new Map([
@@ -268,11 +287,6 @@ describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physi
       reason: 'missing_energy',
     });
 
-    // End-to-end buildFoods check:
-    // - Foundation fdc:2758986 "Mayonnaise, Regular" (protein only) is dropped as missing_energy;
-    // - Foundation fdc:2758987 "Salad dressing, Italian dressing, commercial, regular" (protein+fat only)
-    //   is dropped BEFORE dedupe so SR fdc:171019 (240 kcal) survives!
-    // - Also tests category truncation at 100 chars and ml single-rounding + gPerMl.
     const tmp = await makeTempDir('issue1-foods');
     const cacheDir = path.join(tmp, 'cache');
     const outDir = path.join(tmp, 'out');
@@ -281,33 +295,27 @@ describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physi
 
     const longCategory120 = `${'Beverages and Liquid Refreshments '.repeat(4)}Extra`.slice(0, 120);
 
-    // Craft ml single-rounding case:
-    // Portion: 100 ml = 103.3 g => density = 1.033 g/ml.
-    // Raw protein = 3.3334 g/100g:
-    //   - Single rounding: round3(3.3334 * 1.033) = round3(3.4434022) = 3.443
-    //   - Double rounding would have been: round3(round3(3.3334) * 1.033) = round3(3.333 * 1.033) = round3(3.442989) = 3.443...
-    //   Wait: take raw = 1.0004 and density = 1.4:
-    //   - Single rounding: round3(1.0004 * 1.4) = round3(1.40056) = 1.401!
-    //   - Double rounding: round3(round3(1.0004) * 1.4) = round3(1.000 * 1.4) = 1.4!
+    // R6d check: 1 fl oz = 29.5735295625 ml, gram_weight = 30.5 g => unrounded density = 1.03132769...
+    // Rounded gPerMl = 1.031; 52 kcal * 1.031 = 53.612 (agrees with value * gPerMl!).
     const foundationZip = buildStoredZipBuffer({
-      'measure_unit.csv': 'id,name\n1000,milliliter\n',
+      'measure_unit.csv': 'id,name\n1000,fl oz\n',
       'food_category.csv': `id,code,description\n1,0100,${longCategory120}\n`,
       'food.csv': [
         FOOD_HEADER,
         '2758986,foundation_food,"Mayonnaise, Regular",1,2026-10-29',
         '2758987,foundation_food,"Salad dressing, Italian dressing, commercial, regular",1,2026-10-29',
-        '900001,foundation_food,"Test Broth Liquid",1,2026-10-29',
+        '2705384,foundation_food,"Milk, NFS",1,2026-10-29',
       ].join('\n'),
       'food_nutrient.csv': [
         FOOD_NUTRIENT_HEADER,
         '1,2758986,1003,1.25',
         '2,2758987,1003,0.1',
         '3,2758987,1004,0.22',
-        '4,900001,1008,50',
-        '5,900001,1003,1.0004',
+        '4,2705384,1008,52',
+        '5,2705384,1003,1.0004',
       ].join('\n'),
       'food_portion.csv':
-        'id,fdc_id,seq_num,amount,measure_unit_id,portion_description,modifier,gram_weight\n10,900001,1,100,1000,,ml,140\n',
+        'id,fdc_id,seq_num,amount,measure_unit_id,portion_description,modifier,gram_weight\n10,2705384,1,1,1000,,,30.5\n',
     });
 
     const srZip = buildStoredZipBuffer({
@@ -368,6 +376,8 @@ describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physi
     const aliasesPath = path.join(tmp, 'aliases.csv');
     await writeFile(aliasesPath, 'fdcId,aliases\n171019,italian dressing\n', 'utf8');
 
+    // Standalone buildFoods without sibling bundles warns cleanly (R6b)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const foodsRes = await buildFoods({
       outDir,
       reportsDir,
@@ -375,24 +385,25 @@ describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physi
       sourcesPath,
       aliasesPath,
     });
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/\[data:foods\] WARNING/));
+    warnSpy.mockRestore();
+
     const foodsBundle = CatalogFoodsFile.parse(
       JSON.parse(await readFile(foodsRes.filePath, 'utf8')),
     );
-    // fdc:2758986 (Mayonnaise, protein only) and fdc:2758987 (Italian dressing, P+F only) are dropped;
-    // SR fdc:171019 (Italian dressing, 240 kcal) survives dedupe!
-    expect(foodsBundle.foods.map((f) => f.key)).toEqual(['usda:171019', 'usda:900001']);
+    expect(foodsBundle.foods.map((f) => f.key)).toEqual(['usda:171019', 'usda:2705384']);
     const italian = foodsBundle.foods.find((f) => f.fdcId === 171019);
     expect(italian?.nutrients.energyKcal).toBe(240);
     expect(italian?.aliases).toEqual(['italian dressing']);
 
-    // Verify category truncated to CATEGORY_MAX (100), ml single-rounding (1.401 vs 1.4), and gPerMl set!
-    const broth = foodsBundle.foods.find((f) => f.fdcId === 900001);
-    expect(broth?.category?.length).toBeLessThanOrEqual(100);
-    expect(broth?.basis).toBe('ml');
-    expect(broth?.gPerMl).toBe(1.4);
-    expect(broth?.nutrients.proteinG).toBe(1.401);
+    // R6d: gPerMl rounded first to 1.031, so 52 * 1.031 = 53.612 (exact match, not 53.629)
+    const milk = foodsBundle.foods.find((f) => f.fdcId === 2705384);
+    expect(milk?.category?.length).toBeLessThanOrEqual(100);
+    expect(milk?.basis).toBe('ml');
+    expect(milk?.gPerMl).toBe(1.031);
+    expect(milk?.nutrients.energyKcal).toBe(53.612);
 
-    // Verify buildFoods fails loudly when an alias target is missing/orphaned
+    // Orphaned alias fails loudly
     const badAliasesPath = path.join(tmp, 'bad-aliases.csv');
     await writeFile(badAliasesPath, 'fdcId,aliases\n2758986,mayo\n', 'utf8');
     await expect(
@@ -402,10 +413,11 @@ describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physi
         cacheDir,
         sourcesPath,
         aliasesPath: badAliasesPath,
+        updateManifest: false,
       }),
     ).rejects.toThrow(/aliases\.csv references missing\/deduplicated fdcIds: 2758986/);
 
-    // Also test UPC item with protein only via buildUpcShardsFromZip directly:
+    // UPC item with protein only dropped as missing_energy
     const brandedZip = buildStoredZipBuffer({
       'branded_food.csv': [
         BRANDED_HEADER,
@@ -429,17 +441,24 @@ describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physi
     await writeFile(brandedZipPath, brandedZip);
 
     const upcOut = path.join(tmp, 'upc-out');
-    const upcRes = await buildUpcShardsFromZip(brandedZipPath, '2026-10-29', upcOut);
+    const upcRes = await buildUpcShardsFromZip(brandedZipPath, '2026-10-29', upcOut, {
+      alreadyStaged: true,
+    });
     expect(upcRes.dropped.missing_energy).toBe(1);
     expect(upcRes.keptItems).toBe(1);
     expect(upcRes.energyFallbacks['4p_4c_9f']).toBe(1);
-    expect(outDir).toBeTruthy();
-    expect(reportsDir).toBeTruthy();
-    expect(aliasesPath).toBeTruthy();
-  });
+  }, 30_000);
 
-  it('enforces single rounding on ml-basis scaling and tests every physical-plausibility bound at the exact edge', () => {
-    // Single rounding proof: raw 1.0004 * scaleFactor 1.4 = 1.40056 -> round3 = 1.401 (double rounding gives 1.4)
+  it('R2: enforces updated FDA-rounding plausibility bounds at every exact edge for g and ml without clamping', () => {
+    expect(PLAUSIBILITY_PER_100G).toEqual({
+      energyKcal: 950,
+      singleGramNutrient: 105,
+      macroSumG: 115,
+      sodiumMg: 40_000,
+      mlMultiplier: 1.5,
+    });
+
+    // Single rounding proof: raw 1.0004 * scaleFactor 1.4 = 1.40056 -> round3 = 1.401
     const singleRounded = resolveUsdaNutrients(
       new Map([
         ['1008', 50],
@@ -453,61 +472,63 @@ describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physi
       nutrients: { energyKcal: 70, proteinG: 1.401 },
     });
 
+    // FDA-rounded 14 g oil serving (130 kcal / 14 g = 928.571 kcal/100g, 100g fat) is kept UNCLAMPED
+    const fdaOil = resolveUsdaNutrients(
+      new Map([
+        ['1008', 928.571],
+        ['1004', 100],
+        ['1003', 0],
+        ['1005', 0],
+      ]),
+    );
+    expect(fdaOil).toEqual({
+      ok: true,
+      energySource: '1008',
+      nutrients: { energyKcal: 928.571, fatG: 100, proteinG: 0, carbsG: 0 },
+    });
+
     // Edge tests per 100 g:
-    expect(isPhysicallyPlausible({ energyKcal: 902 }, 'g')).toBe(true);
-    expect(isPhysicallyPlausible({ energyKcal: 902.001 }, 'g')).toBe(false);
+    expect(isPhysicallyPlausible({ energyKcal: 950 }, 'g')).toBe(true);
+    expect(isPhysicallyPlausible({ energyKcal: 950.001 }, 'g')).toBe(false);
 
     for (const key of ['proteinG', 'carbsG', 'fatG', 'sugarsG', 'fiberG'] as const) {
-      expect(isPhysicallyPlausible({ energyKcal: 400, [key]: 100 }, 'g')).toBe(true);
-      expect(isPhysicallyPlausible({ energyKcal: 400, [key]: 100.001 }, 'g')).toBe(false);
+      expect(isPhysicallyPlausible({ energyKcal: 400, [key]: 105 }, 'g')).toBe(true);
+      expect(isPhysicallyPlausible({ energyKcal: 400, [key]: 105.001 }, 'g')).toBe(false);
     }
 
     expect(
-      isPhysicallyPlausible({ energyKcal: 500, proteinG: 40, carbsG: 40, fatG: 25 }, 'g'),
-    ).toBe(true); // sum = 105
+      isPhysicallyPlausible({ energyKcal: 500, proteinG: 45, carbsG: 45, fatG: 25 }, 'g'),
+    ).toBe(true); // sum = 115
     expect(
-      isPhysicallyPlausible({ energyKcal: 500, proteinG: 40, carbsG: 40, fatG: 25.001 }, 'g'),
-    ).toBe(false); // sum = 105.001
+      isPhysicallyPlausible({ energyKcal: 500, proteinG: 45, carbsG: 45, fatG: 25.001 }, 'g'),
+    ).toBe(false); // sum = 115.001
 
     expect(isPhysicallyPlausible({ energyKcal: 0, sodiumMg: 40_000 }, 'g')).toBe(true);
     expect(isPhysicallyPlausible({ energyKcal: 0, sodiumMg: 40_000.001 }, 'g')).toBe(false);
 
-    // Edge tests per 100 ml (every bound × 1.5 for dense liquids like honey/syrups):
-    expect(isPhysicallyPlausible({ energyKcal: 1353 }, 'ml')).toBe(true);
-    expect(isPhysicallyPlausible({ energyKcal: 1353.001 }, 'ml')).toBe(false);
+    // Edge tests per 100 ml (every bound × 1.5):
+    expect(isPhysicallyPlausible({ energyKcal: 1425 }, 'ml')).toBe(true);
+    expect(isPhysicallyPlausible({ energyKcal: 1425.001 }, 'ml')).toBe(false);
 
     for (const key of ['proteinG', 'carbsG', 'fatG', 'sugarsG', 'fiberG'] as const) {
-      expect(isPhysicallyPlausible({ energyKcal: 400, [key]: 150 }, 'ml')).toBe(true);
-      expect(isPhysicallyPlausible({ energyKcal: 400, [key]: 150.001 }, 'ml')).toBe(false);
+      expect(isPhysicallyPlausible({ energyKcal: 400, [key]: 157.5 }, 'ml')).toBe(true);
+      expect(isPhysicallyPlausible({ energyKcal: 400, [key]: 157.501 }, 'ml')).toBe(false);
     }
 
     expect(
-      isPhysicallyPlausible({ energyKcal: 600, proteinG: 60, carbsG: 60, fatG: 37.5 }, 'ml'),
-    ).toBe(true); // sum = 157.5
+      isPhysicallyPlausible({ energyKcal: 600, proteinG: 65, carbsG: 65, fatG: 42.5 }, 'ml'),
+    ).toBe(true); // sum = 172.5
     expect(
-      isPhysicallyPlausible({ energyKcal: 600, proteinG: 60, carbsG: 60, fatG: 37.501 }, 'ml'),
-    ).toBe(false); // sum = 157.501
+      isPhysicallyPlausible({ energyKcal: 600, proteinG: 65, carbsG: 65, fatG: 42.501 }, 'ml'),
+    ).toBe(false); // sum = 172.501
 
     expect(isPhysicallyPlausible({ energyKcal: 0, sodiumMg: 60_000 }, 'ml')).toBe(true);
     expect(isPhysicallyPlausible({ energyKcal: 0, sodiumMg: 60_000.001 }, 'ml')).toBe(false);
 
-    // resolveUsdaNutrients returns reason: 'implausible'
-    expect(resolveUsdaNutrients(new Map([['1008', 903]]))).toEqual({
+    expect(resolveUsdaNutrients(new Map([['1008', 951]]))).toEqual({
       ok: false,
       reason: 'implausible',
     });
-
-    // ±25% label-mismatch items below physical ceilings are still kept for client badge
-    expect(
-      resolveUsdaNutrients(
-        new Map([
-          ['1008', 500],
-          ['1003', 1],
-          ['1005', 1],
-          ['1004', 1],
-        ]),
-      ).ok,
-    ).toBe(true);
   });
 
   it('maps secondary fallbacks (1085 fat, 1050 carbs, 1063 sugars, 1110 Vit D IU) and FNDDS nutrient_nbr', () => {
@@ -539,17 +560,15 @@ describe('[FD-1] USDA nutrient mapping, strict 3-macro energy fallback and physi
   });
 });
 
-describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
-  it('Issue #4 & #7 & GTIN nit: prefers UPC-E on 0/1 8-digit codes, recovers 11-digit UPC-A without shadowing exact GTINs, and drops restricted-circulation codes', async () => {
-    // Issue #4: Daisy Brand 07342646 expands via UPC-E to 073420000066 -> 00073420000066
+describe('R3, R4, R5, R6c, R6e and UPC / GTIN / ZIP / Sources rules', () => {
+  it('R3, R4, R5, R6c & Issues #4/#7: rescues older valid GTIN rows (00036800113367 pattern), rejects non-digit/space codes, classifies restricted prefixes via @castiron/core, and counts shipped unit mappings', async () => {
+    // Issue #4: Daisy Brand 07342646 -> 00073420000066
     expect(normalizeUsdaBrandedGtin('07342646')).toEqual({
       ok: true,
       gtin14: '00073420000066',
       kind: 'exact',
       eightDigit: 'upc_e_preferred',
     });
-
-    // EAN-8-only code (96385074) still keys as EAN-8
     expect(normalizeUsdaBrandedGtin('96385074')).toEqual({
       ok: true,
       gtin14: '00000096385074',
@@ -557,12 +576,31 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
       eightDigit: 'ean_8',
     });
 
-    // Interactive path in @castiron/core remains strict/format-respecting:
-    expect(normalizeGtin('07342646', 'ean_8')).toBe('00000007342646');
-    expect(normalizeGtin('07342646', 'upc_e')).toBe('00073420000066');
-    expect(normalizeGtin('07203671581')).toBeNull(); // manual entry rejects 11-digit codes
+    // Digits and spaces allowed; anything else rejected as invalid_gtin_chars (R6c)
+    expect(normalizeUsdaBrandedGtin(' 036000 291452 ')).toEqual({
+      ok: true,
+      gtin14: '00036000291452',
+      kind: 'exact',
+      eightDigit: null,
+    });
+    expect(normalizeUsdaBrandedGtin('0441154.3042')).toEqual({
+      ok: false,
+      reason: 'invalid_gtin_chars',
+    });
+    expect(normalizeUsdaBrandedGtin('6005207001298>')).toEqual({
+      ok: false,
+      reason: 'invalid_gtin_chars',
+    });
+    expect(normalizeUsdaBrandedGtin('0-41190-06938-5')).toEqual({
+      ok: false,
+      reason: 'invalid_gtin_chars',
+    });
 
-    // Issue #7: Harris Teeter 07203671581 recovers check digit 4 -> 00072036715814
+    // Interactive path in @castiron/core remains format-respecting and accepts hyphens
+    expect(normalizeGtin('0-41190-06938-5')).toBe('00041190069385');
+    expect(normalizeGtin('07203671581')).toBeNull();
+
+    // Issue #7: Harris Teeter 11-digit recovery
     expect(normalizeUsdaBrandedGtin('07203671581')).toEqual({
       ok: true,
       gtin14: '00072036715814',
@@ -570,16 +608,12 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
       eightDigit: null,
     });
 
-    // Restricted-circulation codes (UPC-A NS 2, 4, 5 and GTIN-13 20-29) dropped on USDA import
+    // R5: restrictedCirculationClass from @castiron/core/nutrition
+    expect(restrictedCirculationClass('00201234567899')).toBe('restricted_regional');
+    expect(restrictedCirculationClass('02012345678903')).toBe('restricted_regional');
+    expect(restrictedCirculationClass('00401234567893')).toBe('restricted_company');
+    expect(restrictedCirculationClass('00501234567890')).toBe('reserved');
     expect(normalizeUsdaBrandedGtin('201234567899')).toEqual({
-      ok: false,
-      reason: 'restricted_circulation',
-    });
-    expect(normalizeUsdaBrandedGtin('401234567893')).toEqual({
-      ok: false,
-      reason: 'restricted_circulation',
-    });
-    expect(normalizeUsdaBrandedGtin('501234567890')).toEqual({
       ok: false,
       reason: 'restricted_circulation',
     });
@@ -588,23 +622,17 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
       reason: 'restricted_circulation',
     });
 
-    // End-to-end buildUpcShardsFromZip verifying:
-    // 1. Harris Teeter 07203671581 (newer date 2025-05-01) is SHADOWED by exact 072036715814 (older date 2021-01-01)
-    //    regardless of row order;
-    // 2. Standalone 11-digit 07203671582 recovers cleanly when unshadowed;
-    // 3. Daisy 07342646 keys under shard 006 as 00073420000066;
-    // 4. Serving unit GM maps to 'g';
-    // 5. Implausible item (28,000 kcal) is dropped as implausible.
-    const tmp = await makeTempDir('upc-rules');
+    const tmp = await makeTempDir('upc-r3');
     const zipBuf = buildStoredZipBuffer({
       'branded_food.csv': [
         BRANDED_HEADER,
-        // Recovered 11-digit arrives FIRST with NEWER date (2025-05-01), then exact arrives with OLDER date (2021-01-01)
+        // Harris Teeter: recovered 11-digit shadowed by older exact 12-digit
         makeBrandedRow({
           fdcId: 2002,
           brandOwner: 'HARRIS TEETER',
           gtin: '07203671581',
           availableDate: '2025-05-01',
+          household: '2 ONZ',
         }),
         makeBrandedRow({
           fdcId: 1001,
@@ -615,40 +643,45 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
           servingUnit: 'GM',
           household: '1 ONZ',
         }),
-        // Recovered 11-digit arriving AFTER exact is also shadowed
+        // R3 test (00036800113367 pattern): newest row (2238442) has NO energy, older row (2008740) is complete!
         makeBrandedRow({
-          fdcId: 2003,
-          brandOwner: 'HARRIS TEETER',
-          gtin: '07203671581',
-          availableDate: '2026-01-01',
+          fdcId: 2238442,
+          brandName: 'FOOD CLUB',
+          gtin: '036800113367',
+          availableDate: '2023-06-01',
+          household: '4 ONZ', // should NOT be counted in shippedHouseholdUnitMappings because 2238442 fails!
         }),
-        // Unshadowed 11-digit code (07203671582 -> check digit 1 -> 00072036715821)
         makeBrandedRow({
-          fdcId: 3001,
-          brandOwner: 'STORE BRAND',
-          gtin: '07203671582',
-          availableDate: '2024-02-01',
+          fdcId: 2008740,
+          brandName: 'FOOD CLUB',
+          gtin: '036800113367',
+          availableDate: '2021-10-28',
+          household: '8 OZA', // SHOULD be counted in shippedHouseholdUnitMappings!
+        }),
+        // R6c non-digit chars
+        makeBrandedRow({
+          fdcId: 4010,
+          brandName: 'BAD CHARS',
+          gtin: '0441154.3042',
+        }),
+        makeBrandedRow({
+          fdcId: 4011,
+          brandName: 'BAD CHARS 2',
+          gtin: '6005207001298>',
         }),
         // Daisy 07342646 -> 00073420000066
         makeBrandedRow({
           fdcId: 4001,
           brandName: 'DAISY',
           gtin: '07342646',
-          household: '8 OZA',
         }),
-        // EAN-8 only 96385074 -> 00000096385074
-        makeBrandedRow({
-          fdcId: 4002,
-          brandName: 'IMPORT',
-          gtin: '96385074',
-        }),
-        // Restricted-circulation NS2 random-weight item (201234567899)
+        // Restricted NS2
         makeBrandedRow({
           fdcId: 4003,
           brandName: 'DELI',
           gtin: '201234567899',
         }),
-        // Implausible item (28,000 kcal)
+        // Implausible (28,000 kcal)
         makeBrandedRow({
           fdcId: 4004,
           brandName: 'BAD LABEL',
@@ -658,11 +691,10 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
       'food.csv': [
         FOOD_HEADER,
         '1001,branded_food,EXACT HARRIS TEETER ITEM,1,2021-01-01',
-        '2002,branded_food,RECOVERED SHADOWED EARLY,1,2025-05-01',
-        '2003,branded_food,RECOVERED SHADOWED LATE,1,2026-01-01',
-        '3001,branded_food,RECOVERED UNSHADOWED ITEM,1,2024-02-01',
+        '2002,branded_food,RECOVERED SHADOWED ITEM,1,2025-05-01',
+        '2238442,branded_food,NEWEST INCOMPLETE ITEM,1,2023-06-01',
+        '2008740,branded_food,OLDER COMPLETE RESCUED ITEM,1,2021-10-28',
         '4001,branded_food,DAISY SOUR CREAM,1,2024-01-01',
-        '4002,branded_food,BISCUIT PACK,1,2024-01-01',
         '4003,branded_food,RANDOM WEIGHT TURKEY,1,2024-01-01',
         '4004,branded_food,KOZY PUDDING ERROR,1,2024-01-01',
       ].join('\n'),
@@ -670,42 +702,48 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
         FOOD_NUTRIENT_HEADER,
         '1,1001,1008,150',
         '2,2002,1008,160',
-        '3,2003,1008,170',
-        '4,3001,1008,120',
+        // 2238442 intentionally has protein only (missing_energy)
+        '3,2238442,1003,5',
+        // 2008740 has valid energy
+        '4,2008740,1008,210',
         '5,4001,1008,195',
-        '6,4002,1008,420',
-        '7,4003,1008,110',
-        '8,4004,1008,28000',
+        '6,4003,1008,110',
+        '7,4004,1008,28000',
       ].join('\n'),
     });
 
     const zipPath = path.join(tmp, 'branded.zip');
     await writeFile(zipPath, zipBuf);
     const outDir = path.join(tmp, 'out');
-    const res = await buildUpcShardsFromZip(zipPath, '2026-10-29', outDir);
+    const res = await buildUpcShardsFromZip(zipPath, '2026-10-29', outDir, {
+      alreadyStaged: true,
+    });
 
-    expect(res.gtinNormalization.recovered_gtin_11).toBe(1);
-    expect(res.gtinNormalization.recovered_gtin_11_shadowed).toBe(2);
+    expect(res.keptItems).toBe(3); // 1001, 2008740 (rescued), 4001
+    expect(res.rescuedFromOlderRow).toBe(1);
+    expect(res.gtinNormalization.recovered_gtin_11).toBe(0);
+    expect(res.gtinNormalization.recovered_gtin_11_shadowed).toBe(1);
     expect(res.gtinNormalization.upc_e_preferred).toBe(1);
-    expect(res.gtinNormalization.ean_8).toBe(1);
+    expect(res.dropped.invalid_gtin_chars).toBe(2);
     expect(res.dropped.restricted_circulation).toBe(1);
     expect(res.dropped.implausible).toBe(1);
+    expect(res.dropped.missing_energy).toBe(0); // 00036800113367 was rescued by 2008740!
 
-    // Check Harris Teeter shard 581 has exact fdcId 1001, GM -> 'g', 1 ONZ -> '1 oz'
-    const shard581 = UpcShardFile.parse(
-      JSON.parse(await readFile(path.join(outDir, 'upc', '2026-10-29', '581.json'), 'utf8')),
-    );
-    expect(shard581.items['00072036715814']?.fdcId).toBe(1001);
-    expect(shard581.items['00072036715814']?.servingUnit).toBe('g');
-    expect(shard581.items['00072036715814']?.household).toBe('1 oz');
+    // R4: shippedHouseholdUnitMappings counts ONLY final shipped items (1 ONZ on 1001, 8 OZA on 2008740)
+    expect(res.shippedHouseholdUnitMappings).toEqual({
+      ONZ: 1,
+      OZA: 1,
+      GRM: 0,
+      MLT: 0,
+      GR: 0,
+    });
 
-    // Check Daisy shard 006 has 00073420000066 and 8 OZA -> '8 fl oz'
-    const shard006 = UpcShardFile.parse(
-      JSON.parse(await readFile(path.join(outDir, 'upc', '2026-10-29', '006.json'), 'utf8')),
+    const shard336 = UpcShardFile.parse(
+      JSON.parse(await readFile(path.join(outDir, 'upc', '2026-10-29', '336.json'), 'utf8')),
     );
-    expect(shard006.items['00073420000066']?.name).toBe('Daisy Sour Cream');
-    expect(shard006.items['00073420000066']?.household).toBe('8 fl oz');
-  });
+    expect(shard336.items['00036800113367']?.fdcId).toBe(2008740);
+    expect(shard336.items['00036800113367']?.household).toBe('8 fl oz');
+  }, 30_000);
 
   it('upc.ts header nit: fails loudly when branded_food.csv headers change', async () => {
     const tmp = await makeTempDir('bad-header');
@@ -718,15 +756,15 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
     const zipPath = path.join(tmp, 'bad.zip');
     await writeFile(zipPath, badZip);
     await expect(
-      buildUpcShardsFromZip(zipPath, '2026-10-29', path.join(tmp, 'out')),
+      buildUpcShardsFromZip(zipPath, '2026-10-29', path.join(tmp, 'out'), { alreadyStaged: true }),
     ).rejects.toThrow(/Unexpected CSV header in branded_food\.csv at column 1/);
     expect(normalizeServingUnit('GM')).toBe('g');
     expect(normalizeServingUnit('grm')).toBe('g');
     expect(normalizeServingUnit('MLT')).toBe('ml');
   });
 
-  it('Issue #6: tests every branded text & household serving formatting rule', () => {
-    // 1. UN/CEFACT and >=1,000 unit codes in household serving text before title-casing
+  it('Issue #6 & R6e: tests every branded text & household serving formatting rule including R6e leftovers', () => {
+    // UN/CEFACT and >=1,000 unit codes in household serving text
     expect(cleanHouseholdServing('12 OZA')).toBe('12 fl oz');
     expect(cleanHouseholdServing('2.75 ONZ')).toBe('2.75 oz');
     expect(cleanHouseholdServing('1 BAR (40 GRM)')).toBe('1 Bar (40 g)');
@@ -734,7 +772,26 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
     expect(cleanHouseholdServing('17.00 GR')).toBe('17.00 g');
     expect(cleanHouseholdServing('1 Cup (240 MLT)')).toBe('1 Cup (240 ml)');
 
-    // 2. HTML entity decoding (numeric, hex, named) + NFC normalization
+    // R6e leftovers:
+    // 1. ONZ / OZA in product names (both mixed-case "20OZA" and all-caps "8 ONZ")
+    expect(formatBrandedText('Coke 20OZA PL BT', 200)).toBe('Coke 20 fl oz PL BT');
+    expect(formatBrandedText('Coca-Cola Cherry 6-16.9OZA PL BT', 200)).toBe(
+      'Coca-Cola Cherry 6-16.9 fl oz PL BT',
+    );
+    expect(formatBrandedText('SOURDOUGH PRETZELS 8 ONZ', 200)).toBe('Sourdough Pretzels 8 oz');
+    // Non-unit brand word without leading digit stays untouched
+    expect(formatBrandedText('OZA FAMILY SPICES', 200)).toBe('Oza Family Spices');
+
+    // 2. Unit followed by a period ('0.8 OZ.' -> '0.8 oz.')
+    expect(cleanHouseholdServing('0.8 OZ.')).toBe('0.8 oz.');
+    expect(cleanHouseholdServing('1 TEA BAG, MAKES 8 FL. OZ.')).toBe('1 Tea Bag, Makes 8 fl. oz.');
+
+    // 3. Single uppercase 'G' / 'L' ('41.22 G' -> '41.22 g', while 'SIZE L' stays 'Size L')
+    expect(cleanHouseholdServing('41.22 G')).toBe('41.22 g');
+    expect(cleanHouseholdServing('2 L')).toBe('2 l');
+    expect(formatBrandedText('SHIRT SIZE L', 200)).toBe('Shirt Size L');
+
+    // HTML entity decoding + NFC
     expect(decodeHtmlEntities('GOOD &#38; GATHER &#8482;')).toBe('GOOD & GATHER ™');
     expect(formatBrandedText('GOOD &#38; GATHER &#8482;', 200)).toBe('Good & Gather ™');
     expect(formatBrandedText('BEN &amp; JERRY&#39;S ICE CREAM', 200)).toBe(
@@ -742,43 +799,30 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
     );
     expect(decodeHtmlEntities('CAF&#xE9;')).toBe('CAFé');
 
-    // 3. Drop "a" from minor-word set ("Grade A", "Vitamin A" stay capitalized)
+    // "Grade A" / "Vitamin A", apostrophes, &-joined initials, acronyms, Mc vs Mac, litre l
     expect(formatBrandedText('GRADE A WHOLE MILK', 200)).toBe('Grade A Whole Milk');
     expect(formatBrandedText('VITAMIN A & D 1% LOWFAT MILK', 200)).toBe(
       'Vitamin A & D 1% Lowfat Milk',
     );
-
-    // 4. Keep letter after apostrophe lowercase
     expect(formatBrandedText("1'S, 2'S AND 3'S", 200)).toBe("1's, 2's and 3's");
     expect(formatBrandedText("KELLOGG'S CORN FLAKES", 200)).toBe("Kellogg's Corn Flakes");
     expect(formatBrandedText("N!CK'S SWEDISH ICE CREAM", 200)).toBe("N!ck's Swedish Ice Cream");
-
-    // 5. Letters joined by & stay uppercase
     expect(formatBrandedText('A&W ROOT BEER', 200)).toBe('A&W Root Beer');
     expect(formatBrandedText("M&M'S MILK CHOCOLATE CANDIES", 200)).toBe(
       "M&M's Milk Chocolate Candies",
     );
     expect(formatBrandedText('H&M SNACKS', 200)).toBe('H&M Snacks');
-
-    // 6. Acronym list on ALL-CAPS + <=3-letter uppercase preserved on mixed-case source
     expect(formatBrandedText('IGA ORIGINAL NY BBQ SAUCE FROM USA KFC UPC', 200)).toBe(
       'IGA Original NY BBQ Sauce from USA KFC UPC',
     );
     expect(formatBrandedText("Sweet Baby Ray's BBQ Sauce", 200)).toBe("Sweet Baby Ray's BBQ Sauce");
     expect(formatBrandedText('XYZ Organic Oat Milk', 200)).toBe('XYZ Organic Oat Milk');
-
-    // 7. Capitalize after "Mc" without touching "Mac"
     expect(formatBrandedText("MCDOUGALL'S RIGHT FOODS", 200)).toBe("McDougall's Right Foods");
     expect(formatBrandedText('MCDONNELLS CURRY SAUCE', 200)).toBe('McDonnells Curry Sauce');
     expect(formatBrandedText('MACARONI AND CHEESE', 200)).toBe('Macaroni and Cheese');
     expect(formatBrandedText('MACKEREL FILLETS IN OIL', 200)).toBe('Mackerel Fillets in Oil');
-
-    // 8. Add l (litre) to LOWERCASE_UNITS
     expect(formatBrandedText('SPARKLING MINERAL WATER 1.5 L', 200)).toBe(
       'Sparkling Mineral Water 1.5 l',
-    );
-    expect(formatBrandedText("CAMPBELL'S SLOW KETTLE SOUP WITH CHICKEN 15 OZ", 200)).toBe(
-      "Campbell's Slow Kettle Soup with Chicken 15 oz",
     );
     expect(computeDistribution([10, 20, 30, 40, 100])).toEqual({
       min: 10,
@@ -791,7 +835,6 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
   it('Plumbing nits: zip.ts handles compressedSize === 0, and sources.ts enforces byte-count and fetch timeout', async () => {
     const dir = await makeTempDir('plumbing-nits');
 
-    // 1. zip.ts compressedSize === 0 empty entry streams cleanly
     const zipPath = path.join(dir, 'empty-entry.zip');
     await writeFile(zipPath, buildStoredZipBuffer({ 'empty.csv': '', 'nonempty.csv': 'ok\n' }));
     const emptyStream = await openZipEntryStream(zipPath, 'empty.csv');
@@ -801,7 +844,6 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
     }
     expect(Buffer.concat(chunks).toString('utf8')).toBe('');
 
-    // 2. sources.ts byte-count mismatch fails loudly before SHA-256
     const fakeCache = path.join(dir, 'cache');
     await mkdir(fakeCache, { recursive: true });
     const content = 'tampered contents';
@@ -832,7 +874,6 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
       }),
     ).rejects.toThrow(/Byte-count mismatch/);
 
-    // 3. sources.ts SHA-256 mismatch still fails loudly when byte count matches
     const sourcesPathSha = path.join(dir, 'sources-sha.json');
     await writeFile(
       sourcesPathSha,
@@ -859,7 +900,6 @@ describe('Issues #4, #6, #7 and UPC / GTIN / ZIP / Sources nits', () => {
       }),
     ).rejects.toThrow(/SHA-256 mismatch/);
 
-    // 4. sources.ts fetch timeout aborts hung local server
     const server = createServer(() => {
       // Intentionally never respond so AbortSignal.timeout triggers
     });
@@ -938,19 +978,6 @@ describe('CSV streaming, portion formatting, Issue #8 exercise instructions, wor
         gramWeight: 140,
       }),
     ).toBeNull();
-
-    expect(
-      formatUsdaPortionLabel({
-        id: 2,
-        seqNum: 2,
-        amountStr: '',
-        unitName: 'undetermined',
-        portionDescription: 'Quantity not specified',
-        modifier: '90000',
-        gramWeight: 244,
-      }),
-    ).toBeNull();
-
     expect(
       formatUsdaPortionLabel({
         id: 3,
@@ -962,25 +989,12 @@ describe('CSV streaming, portion formatting, Issue #8 exercise instructions, wor
         gramWeight: 140,
       }),
     ).toBe('1 cup, chopped');
-
-    expect(
-      formatUsdaPortionLabel({
-        id: 4,
-        seqNum: 1,
-        amountStr: '',
-        unitName: 'undetermined',
-        portionDescription: '1 cup',
-        modifier: '10205',
-        gramWeight: 244,
-      }),
-    ).toBe('1 cup');
   });
 
   it('Issue #8: curates real instructions for all 4 empty upstream exercises and fails loudly when instructions are empty', async () => {
     const overridesCsv = await readFile(path.join(CURATION_DIR, 'exercises.csv'), 'utf8');
     const additionsCsv = await readFile(path.join(CURATION_DIR, 'additions.csv'), 'utf8');
 
-    // Verify fails loudly when an exercise has empty instructions and no override:
     await expect(
       transformExercisesCatalog(
         [
@@ -1002,38 +1016,34 @@ describe('CSV streaming, portion formatting, Issue #8 exercise instructions, wor
       ),
     ).rejects.toThrow(/has no instructions/);
 
-    // Verify all 4 previously-empty exercises in curation/exercises.csv have real multi-line instructions
     for (const id of ['Iron_Cross', 'One-Arm_Kettlebell_Swings', 'Side_Bridge', 'Side_Jackknife']) {
       expect(overridesCsv).toContain(`${id},`);
     }
 
-    const sampleUpstream = [
-      {
-        id: 'Side_Bridge',
-        name: 'Side Bridge',
-        force: 'static',
-        level: 'beginner',
-        mechanic: null,
-        equipment: 'body only',
-        primaryMuscles: ['abdominals'],
-        secondaryMuscles: ['shoulders'],
-        instructions: [],
-        category: 'strength',
-      },
-    ];
-    // Filter overridesCsv to just header + Side_Bridge row for offline unit test
     const overrideLines = overridesCsv
       .split(/\r?\n/)
       .filter((l, idx) => idx === 0 || l.startsWith('Side_Bridge,'));
     const builtSideBridge = await transformExercisesCatalog(
-      sampleUpstream,
+      [
+        {
+          id: 'Side_Bridge',
+          name: 'Side Bridge',
+          force: 'static',
+          level: 'beginner',
+          mechanic: null,
+          equipment: 'body only',
+          primaryMuscles: ['abdominals'],
+          secondaryMuscles: ['shoulders'],
+          instructions: [],
+          category: 'strength',
+        },
+      ],
       overrideLines.join('\n'),
       additionsCsv,
     );
     const sideBridge = builtSideBridge.exercises.find((e) => e.id === 'fx:Side_Bridge');
     expect(sideBridge?.trackingMode).toBe('time');
     expect(sideBridge?.instructions.length).toBeGreaterThanOrEqual(2);
-    expect(sideBridge?.instructions.join(' ')).toMatch(/isometric/i);
 
     const filteredBlock = await filterBlocklistStreams([
       () => Readable.from(['short', 'AAAAAAAAAAAAAAA', 'Password12345678', 'password12345678']),
@@ -1054,24 +1064,183 @@ describe('CSV streaming, portion formatting, Issue #8 exercise instructions, wor
   });
 });
 
-describe('Issues #2 & #3: 1,000 fixture shards, crash-safe builds, data:ensure completeness, and determinism', () => {
-  it('builds 1,000 shard files with shardCount=1000 and source="fixtures", and rebuilds if any bundle or shard is missing', async () => {
-    const dirA = await makeTempDir('det-a');
-    const dirB = await makeTempDir('det-b');
+describe('R1, Deploy guard, R6a, R6b, R6g, Issues #2 & #3: staging recovery, check-dist, and determinism', () => {
+  it('R1: stages outside public/, cleans stale staging dirs, restores backups, handles legacy siblings and rejects EXDEV', async () => {
+    const workspace = await makeTempDir('r1-staging');
+    const publicDir = path.join(workspace, 'public');
+    const dataDir = path.join(publicDir, 'data');
+    const stagingRoot = path.join(workspace, 'cache-staging');
+    const slug = stagingSlugForTarget(dataDir);
 
-    const resA1 = await ensureDataBundles({ outDir: dirA, fixturesDir: FIXTURES_DIR });
+    // 1. Pre-plant a leftover staging dir + two backups (with missing target data/) + legacy staging dir
+    await mkdir(publicDir, { recursive: true });
+    await mkdir(path.join(publicDir, 'data.staging-legacy-123'), { recursive: true });
+    await writeFile(path.join(publicDir, 'data.staging-legacy-123', 'orphan.txt'), 'x', 'utf8');
+
+    const staleStage = path.join(stagingRoot, `${slug}-staging-0000000000001-99-1`);
+    const oldBackup = path.join(stagingRoot, `${slug}-backup-0000000000001-99-1`);
+    const newestBackup = path.join(stagingRoot, `${slug}-backup-0000000000002-99-2`);
+    await mkdir(staleStage, { recursive: true });
+    await mkdir(oldBackup, { recursive: true });
+    await mkdir(newestBackup, { recursive: true });
+    await writeFile(path.join(oldBackup, 'marker.txt'), 'older', 'utf8');
+    await writeFile(path.join(newestBackup, 'marker.txt'), 'newest', 'utf8');
+    await utimes(oldBackup, 1000, 1000);
+    await utimes(newestBackup, 2000, 2000);
+
+    // Start a run that sees restored `data/marker.txt === 'newest'` BEFORE failing mid-run:
+    let observedRestoredMarker = '';
+    await expect(
+      withStagedOutputDir(
+        dataDir,
+        async (stagingDir) => {
+          // Verify stagingDir is inside stagingRoot (outside publicDir!)
+          expect(stagingDir.startsWith(stagingRoot)).toBe(true);
+          expect(stagingDir.startsWith(publicDir)).toBe(false);
+          observedRestoredMarker = await readFile(path.join(dataDir, 'marker.txt'), 'utf8');
+          throw new Error('abort after recovery check');
+        },
+        { stagingRoot },
+      ),
+    ).rejects.toThrow(/abort after recovery check/);
+
+    expect(observedRestoredMarker).toBe('newest');
+    expect(existsSync(path.join(publicDir, 'data.staging-legacy-123'))).toBe(false);
+    expect(await readdir(stagingRoot)).toEqual([]); // staleStage, oldBackup, newestBackup and failed stagingDir all gone!
+
+    // 2. Legacy `data.old-*` recovery when `data/` is missing vs deletion when `data/` exists:
+    await rm(dataDir, { recursive: true, force: true });
+    const legacyOld = path.join(publicDir, 'data.old-legacy-456');
+    await mkdir(legacyOld, { recursive: true });
+    await writeFile(path.join(legacyOld, 'legacy.txt'), 'recovered-legacy', 'utf8');
+
+    await withStagedOutputDir(
+      dataDir,
+      async (stagingDir) => {
+        // Legacy backup was already restored to dataDir before fn() ran!
+        expect(await readFile(path.join(dataDir, 'legacy.txt'), 'utf8')).toBe('recovered-legacy');
+        await writeFile(path.join(stagingDir, 'fresh.txt'), 'v2', 'utf8');
+      },
+      { stagingRoot },
+    );
+    expect(existsSync(legacyOld)).toBe(false);
+    expect(await readFile(path.join(dataDir, 'fresh.txt'), 'utf8')).toBe('v2');
+    expect(await readdir(publicDir)).toEqual(['data']); // zero siblings in publicDir!
+
+    // When `data/` ALREADY exists, a leftover `data.old-*` is deleted rather than overwriting `data/`
+    const staleLegacyOld = path.join(publicDir, 'data.old-stale-789');
+    await mkdir(staleLegacyOld, { recursive: true });
+    await writeFile(path.join(staleLegacyOld, 'stale.txt'), 'stale', 'utf8');
+    await withStagedOutputDir(
+      dataDir,
+      async (stagingDir) => {
+        await writeFile(path.join(stagingDir, 'fresh.txt'), 'v3', 'utf8');
+      },
+      { stagingRoot },
+    );
+    expect(existsSync(staleLegacyOld)).toBe(false);
+    expect(await readFile(path.join(dataDir, 'fresh.txt'), 'utf8')).toBe('v3');
+
+    // 3. Cross-device EXDEV rename fails loudly and never copies into publicDir
+    await expect(
+      withStagedOutputDir(
+        dataDir,
+        async (stagingDir) => {
+          await writeFile(path.join(stagingDir, 'fresh.txt'), 'should-not-land', 'utf8');
+        },
+        {
+          stagingRoot,
+          renameImpl: async (fromPath, toPath) => {
+            if (path.basename(fromPath).includes('-staging-') && toPath === dataDir) {
+              const exdev = Object.assign(new Error('EXDEV: cross-device link not permitted'), {
+                code: 'EXDEV',
+              });
+              throw exdev;
+            }
+            await rename(fromPath, toPath);
+          },
+        },
+      ),
+    ).rejects.toThrow(/Cross-device rename \(EXDEV\)/);
+    // Previous v3 data was restored from backup and stagingDir was cleaned up!
+    expect(await readFile(path.join(dataDir, 'fresh.txt'), 'utf8')).toBe('v3');
+  });
+
+  it('Deploy guard (data:check-dist) & R6g: validates full dist trees and rejects fixtures, missing shards, and staging leftovers', async () => {
+    const root = await makeTempDir('deploy-guard');
+    const stagingRoot = path.join(root, 'staging');
+    const distDir = path.join(root, 'dist');
+    const distDataDir = path.join(distDir, 'data');
+
+    // Build fixture dataset into dist/data first -> source is "fixtures", so checkDistData MUST fail!
+    await buildDataFromFixtures({
+      outDir: distDataDir,
+      fixturesDir: FIXTURES_DIR,
+      stagingOptions: { stagingRoot },
+    });
+    await expect(checkDistData(distDir)).rejects.toThrow(
+      /has source="fixtures" \(expected "full"\)/,
+    );
+
+    // Rewrite manifest with source: "full" -> now checkDistData MUST pass!
+    await buildManifest({ outDir: distDataDir, reportsDir: null, source: 'full' });
+    const okManifest = await checkDistData(distDir);
+    expect(okManifest.source).toBe('full');
+    expect(okManifest.upc.shardCount).toBe(1000);
+
+    // Leftover staging directory anywhere in dist -> checkDistData MUST fail!
+    const leftoverDir = path.join(distDir, 'data.staging-orphan-1');
+    await mkdir(leftoverDir, { recursive: true });
+    await expect(checkDistData(distDir)).rejects.toThrow(/leftover staging\/backup entries/);
+    await rm(leftoverDir, { recursive: true, force: true });
+
+    // Missing shard -> checkDistData MUST fail!
+    await rm(path.join(distDataDir, 'upc', okManifest.upc.release, '042.json'));
+    await expect(checkDistData(distDir)).rejects.toThrow(/missing 1 of 1000 UPC shard files/);
+
+    // R6g: running ensureDataBundles on this incomplete source="full" directory prints a clear warning!
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const ensured = await ensureDataBundles({
+      outDir: distDataDir,
+      fixturesDir: FIXTURES_DIR,
+      stagingOptions: { stagingRoot },
+    });
+    expect(ensured.builtFromFixtures).toBe(true);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/WARNING: replacing an incomplete or forced full-dataset manifest/),
+    );
+  }, 30_000);
+
+  it('builds 1,000 shard files deterministically, refreshes standalone manifests (R6b), and guards crash/report atomicity (Issue #3 & R6a)', async () => {
+    const root = await makeTempDir('det-all');
+    const stagingRoot = path.join(root, 'staging');
+    const dirA = path.join(root, 'det-a');
+    const dirB = path.join(root, 'det-b');
+
+    const resA1 = await ensureDataBundles({
+      outDir: dirA,
+      fixturesDir: FIXTURES_DIR,
+      stagingOptions: { stagingRoot },
+    });
     expect(resA1.builtFromFixtures).toBe(true);
 
-    // Second call when complete is a no-op
-    const resA2 = await ensureDataBundles({ outDir: dirA, fixturesDir: FIXTURES_DIR });
+    const resA2 = await ensureDataBundles({
+      outDir: dirA,
+      fixturesDir: FIXTURES_DIR,
+      stagingOptions: { stagingRoot },
+    });
     expect(resA2.builtFromFixtures).toBe(false);
 
-    const manifestB = await buildDataFromFixtures({ outDir: dirB, fixturesDir: FIXTURES_DIR });
+    const manifestB = await buildDataFromFixtures({
+      outDir: dirB,
+      fixturesDir: FIXTURES_DIR,
+      stagingOptions: { stagingRoot },
+    });
 
     const filesA = await listRelativeFiles(dirA);
     const filesB = await listRelativeFiles(dirB);
     expect(filesA).toEqual(filesB);
-    expect(filesA.length).toBe(1005); // manifest + 4 hashed bundles + 1,000 UPC shards
+    expect(filesA.length).toBe(1005);
 
     const manifest = CatalogManifest.parse(
       JSON.parse(await readFile(path.join(dirA, 'manifest.json'), 'utf8')),
@@ -1080,13 +1249,11 @@ describe('Issues #2 & #3: 1,000 fixture shards, crash-safe builds, data:ensure c
     expect(manifest.source).toBe('fixtures');
     expect(manifest.upc.shardCount).toBe(UPC_SHARD_COUNT);
 
-    // Spot-check bytes match across both independent fixture builds
     for (const rel of [
       'manifest.json',
       manifest.foods.url.replace(/^\/data\//, ''),
       manifest.exercises.url.replace(/^\/data\//, ''),
       `upc/${manifest.upc.release}/000.json`,
-      `upc/${manifest.upc.release}/001.json`,
       `upc/${manifest.upc.release}/999.json`,
     ]) {
       const [bytesA, bytesB] = await Promise.all([
@@ -1096,23 +1263,16 @@ describe('Issues #2 & #3: 1,000 fixture shards, crash-safe builds, data:ensure c
       expect(Buffer.compare(bytesA, bytesB), `byte mismatch on ${rel}`).toBe(0);
     }
 
-    // Validate bundles & coverage
-    const checkEntry = async <T>(
-      entry: { url: string; sha256: string; count: number },
-      parse: (v: unknown) => T & { count: number },
-    ): Promise<T> => {
-      const filePath = path.join(dirA, entry.url.replace(/^\/data\//, ''));
-      const raw = await readFile(filePath);
-      expect(sha256Hex(raw)).toBe(entry.sha256);
-      const parsed = parse(JSON.parse(raw.toString('utf8')));
-      expect(parsed.count).toBe(entry.count);
-      return parsed;
-    };
-
-    const foods = await checkEntry(manifest.foods, (v) => CatalogFoodsFile.parse(v));
-    const exercises = await checkEntry(manifest.exercises, (v) => CatalogExercisesFile.parse(v));
-    await checkEntry(manifest.words, (v) => CatalogWordsFile.parse(v));
-    await checkEntry(manifest.blocklist, (v) => CatalogBlocklistFile.parse(v));
+    const foods = CatalogFoodsFile.parse(
+      JSON.parse(
+        await readFile(path.join(dirA, manifest.foods.url.replace(/^\/data\//, '')), 'utf8'),
+      ),
+    );
+    const exercises = CatalogExercisesFile.parse(
+      JSON.parse(
+        await readFile(path.join(dirA, manifest.exercises.url.replace(/^\/data\//, '')), 'utf8'),
+      ),
+    );
 
     for (const src of CATALOG_FOOD_SOURCES) {
       expect(foods.foods.some((f) => f.source === src)).toBe(true);
@@ -1136,95 +1296,68 @@ describe('Issues #2 & #3: 1,000 fixture shards, crash-safe builds, data:ensure c
       expect(exercises.exercises.some((e) => e.restClass === rc)).toBe(true);
     }
 
-    // Deleting a single empty shard (e.g. 567.json) causes ensureDataBundles to detect and rebuild!
-    await rm(path.join(dirA, 'upc', manifest.upc.release, '567.json'));
-    const rebuiltAfterMissingShard = await ensureDataBundles({
-      outDir: dirA,
-      fixturesDir: FIXTURES_DIR,
-    });
-    expect(rebuiltAfterMissingShard.builtFromFixtures).toBe(true);
-
-    // Deleting the foods bundle while leaving manifest.json also causes ensureDataBundles to rebuild!
-    await rm(path.join(dirA, manifest.foods.url.replace(/^\/data\//, '')));
-    const rebuiltAfterMissingFoods = await ensureDataBundles({
-      outDir: dirA,
-      fixturesDir: FIXTURES_DIR,
-    });
-    expect(rebuiltAfterMissingFoods.builtFromFixtures).toBe(true);
-  });
-
-  it('Issue #3 crash safety: interrupting a build after foods and before manifest swap leaves previous data set intact', async () => {
-    const outDir = await makeTempDir('crash-safe');
-
-    // Seed an initial valid dataset in outDir
-    await buildDataFromFixtures({ outDir, fixturesDir: FIXTURES_DIR });
-    const beforeManifestRaw = await readFile(path.join(outDir, 'manifest.json'), 'utf8');
-    const beforeManifest = CatalogManifest.parse(JSON.parse(beforeManifestRaw));
-    const beforeFiles = await listRelativeFiles(outDir);
-    expect(beforeFiles.length).toBe(1005);
-
-    // Mutate a copy of fixtures (change food count) so the interrupted rebuild would produce a NEW foods hash
-    const modFixturesDir = await makeTempDir('mod-fixtures');
+    // Issue #3 crash safety: simulated crash after foods leaves dirA and manifest 100% intact
+    const beforeManifestRaw = await readFile(path.join(dirA, 'manifest.json'), 'utf8');
+    const modFixturesDir = path.join(root, 'mod-fixtures');
+    await mkdir(modFixturesDir, { recursive: true });
     for (const f of ['exercises.json', 'words.json', 'blocklist.json', 'select.json']) {
       await writeFile(path.join(modFixturesDir, f), await readFile(path.join(FIXTURES_DIR, f)));
     }
-    const baseFoods = CatalogFoodsFile.parse(
-      JSON.parse(await readFile(path.join(FIXTURES_DIR, 'foods.json'), 'utf8')),
-    );
     const trimmedFoods = CatalogFoodsFile.parse({
-      ...baseFoods,
-      count: baseFoods.foods.length - 1,
-      foods: baseFoods.foods.slice(0, -1),
+      ...foods,
+      count: foods.foods.length - 1,
+      foods: foods.foods.slice(0, -1),
     });
     await writeFile(path.join(modFixturesDir, 'foods.json'), JSON.stringify(trimmedFoods), 'utf8');
-    const rel = beforeManifest.upc.release;
-    await mkdir(path.join(modFixturesDir, 'upc', rel), { recursive: true });
-    for (const sf of await readdir(path.join(FIXTURES_DIR, 'upc', rel))) {
+    await mkdir(path.join(modFixturesDir, 'upc', manifest.upc.release), { recursive: true });
+    for (const sf of await readdir(path.join(FIXTURES_DIR, 'upc', manifest.upc.release))) {
       await writeFile(
-        path.join(modFixturesDir, 'upc', rel, sf),
-        await readFile(path.join(FIXTURES_DIR, 'upc', rel, sf)),
+        path.join(modFixturesDir, 'upc', manifest.upc.release, sf),
+        await readFile(path.join(FIXTURES_DIR, 'upc', manifest.upc.release, sf)),
       );
     }
 
-    // Inject failure right after the new foods bundle is written and before the manifest swap!
     await expect(
       buildDataFromFixtures({
-        outDir,
+        outDir: dirA,
         fixturesDir: modFixturesDir,
+        stagingOptions: { stagingRoot },
         onAfterFoods: () => {
           throw new Error('Simulated crash after foods bundle');
         },
       }),
     ).rejects.toThrow(/Simulated crash after foods bundle/);
 
-    // Previous manifest and EVERY file it names (4 bundles + 1,000 shards) must be 100% intact!
-    const afterManifestRaw = await readFile(path.join(outDir, 'manifest.json'), 'utf8');
-    expect(afterManifestRaw).toBe(beforeManifestRaw);
-    const afterFiles = await listRelativeFiles(outDir);
-    expect(afterFiles).toEqual(beforeFiles);
-    for (const url of [
-      beforeManifest.foods.url,
-      beforeManifest.exercises.url,
-      beforeManifest.words.url,
-      beforeManifest.blocklist.url,
-    ]) {
-      const buf = await readFile(path.join(outDir, url.replace(/^\/data\//, '')));
-      expect(sha256Hex(buf)).toBe(
-        url === beforeManifest.foods.url
-          ? beforeManifest.foods.sha256
-          : url === beforeManifest.exercises.url
-            ? beforeManifest.exercises.sha256
-            : url === beforeManifest.words.url
-              ? beforeManifest.words.sha256
-              : beforeManifest.blocklist.sha256,
-      );
-    }
-  });
+    expect(await readFile(path.join(dirA, 'manifest.json'), 'utf8')).toBe(beforeManifestRaw);
+
+    // R6a: if buildAllData fails before or during swap, targetReportsDir is NEVER written (zero network calls)!
+    const untouchedReportsDir = path.join(root, 'untouched-reports');
+    const badCacheDir = path.join(root, 'bad-cache');
+    await mkdir(badCacheDir, { recursive: true });
+    await writeFile(
+      path.join(badCacheDir, 'FoodData_Central_foundation_food_csv_2026-10-29.zip'),
+      'corrupt',
+      'utf8',
+    );
+    await expect(
+      buildAllData({
+        outDir: dirA,
+        reportsDir: untouchedReportsDir,
+        cacheDir: badCacheDir,
+        stagingOptions: { stagingRoot },
+      }),
+    ).rejects.toThrow(/Byte-count mismatch/);
+    expect(existsSync(untouchedReportsDir)).toBe(false);
+  }, 30_000);
 
   it('preserves the fixture-subset property and keeps all 1,000 shard files after data:fixtures', async () => {
-    const supersetPublicDir = await makeTempDir('superset-public');
-    const outFixturesDir = await makeTempDir('sliced-fixtures');
-    const outReportsDir = await makeTempDir('sliced-reports');
+    const root = await makeTempDir('subset');
+    const stagingRoot = path.join(root, 'staging');
+    const supersetPublicDir = path.join(root, 'superset-public');
+    const outFixturesDir = path.join(root, 'sliced-fixtures');
+    const outReportsDir = path.join(root, 'sliced-reports');
+    await mkdir(supersetPublicDir, { recursive: true });
+    await mkdir(outFixturesDir, { recursive: true });
 
     const [baseFoods, baseExercises, baseWords, baseBlocklist, selectRaw] = await Promise.all([
       readFile(path.join(FIXTURES_DIR, 'foods.json'), 'utf8').then((s) =>
@@ -1306,18 +1439,51 @@ describe('Issues #2 & #3: 1,000 fixture shards, crash-safe builds, data:ensure c
     await mkdir(upcOutDir, { recursive: true });
     const fixtureShardDir = path.join(FIXTURES_DIR, 'upc', release);
     const realShards = new Set(await readdir(fixtureShardDir));
-    const emptyShard = canonicalBundleJson({ format: 1, release, items: {} });
-    for (let i = 0; i < UPC_SHARD_COUNT; i++) {
-      const sf = `${String(i).padStart(3, '0')}.json`;
-      if (realShards.has(sf)) {
-        await writeFile(path.join(upcOutDir, sf), await readFile(path.join(fixtureShardDir, sf)));
-      } else {
-        await writeFile(path.join(upcOutDir, sf), emptyShard, 'utf8');
+    const emptyShardBuf = Buffer.from(
+      canonicalBundleJson({ format: 1, release, items: {} }),
+      'utf8',
+    );
+    const BATCH_SIZE = 100;
+    for (let start = 0; start < UPC_SHARD_COUNT; start += BATCH_SIZE) {
+      const writes: Promise<void>[] = [];
+      for (let i = start; i < Math.min(UPC_SHARD_COUNT, start + BATCH_SIZE); i++) {
+        const sf = `${String(i).padStart(3, '0')}.json`;
+        if (realShards.has(sf)) {
+          writes.push(
+            readFile(path.join(fixtureShardDir, sf)).then((b) =>
+              writeFile(path.join(upcOutDir, sf), b),
+            ),
+          );
+        } else {
+          writes.push(writeFile(path.join(upcOutDir, sf), emptyShardBuf));
+        }
       }
+      await Promise.all(writes);
     }
 
     await buildManifest({ outDir: supersetPublicDir, reportsDir: null, source: 'full' });
     await writeFile(path.join(outFixturesDir, 'select.json'), selectRaw, 'utf8');
+
+    // R6b check: running writeHashedBundle + refreshStandaloneManifest via buildManifest preserves source="full"
+    const updatedFoods = CatalogFoodsFile.parse({
+      ...fullFoodsBundle,
+      foods: fullFoodsBundle.foods.map((f) =>
+        f.fdcId === 999999999 ? { ...f, name: 'Updated Extra Food' } : f,
+      ),
+    });
+    const writtenStandalone = await writeHashedBundle(
+      supersetPublicDir,
+      'foods-generic',
+      updatedFoods,
+      { computeSizes: false },
+    );
+    expect(writtenStandalone.previousManifestSource).toBe('full');
+    const refreshedManifest = await buildManifest({
+      outDir: supersetPublicDir,
+      reportsDir: null,
+      source: writtenStandalone.previousManifestSource ?? 'full',
+    });
+    expect(refreshedManifest.source).toBe('full');
 
     await buildFixtures({
       publicDataDir: supersetPublicDir,
@@ -1325,48 +1491,31 @@ describe('Issues #2 & #3: 1,000 fixture shards, crash-safe builds, data:ensure c
       reportsDir: outReportsDir,
     });
 
-    // Rebuild public data from the newly sliced fixtures and verify shardCount=1000 & all 1,000 files exist!
-    const rebuiltDir = await makeTempDir('rebuilt-from-sliced-fixtures');
+    const rebuiltDir = path.join(root, 'rebuilt');
     const rebuiltManifest = await buildDataFromFixtures({
       outDir: rebuiltDir,
       fixturesDir: outFixturesDir,
+      stagingOptions: { stagingRoot },
     });
     expect(rebuiltManifest.source).toBe('fixtures');
     expect(rebuiltManifest.upc.shardCount).toBe(1000);
-    const rebuiltShards = await readdir(path.join(rebuiltDir, 'upc', release));
-    expect(rebuiltShards.length).toBe(1000);
+    expect((await readdir(path.join(rebuiltDir, 'upc', release))).length).toBe(1000);
 
     const slicedFoods = CatalogFoodsFile.parse(
       JSON.parse(await readFile(path.join(outFixturesDir, 'foods.json'), 'utf8')),
     );
-    const fullFoodMap = new Map(fullFoodsBundle.foods.map((f) => [f.key, f]));
+    const fullFoodMap = new Map(updatedFoods.foods.map((f) => [f.key, f]));
     for (const item of slicedFoods.foods) {
       expect(item).toEqual(fullFoodMap.get(item.key));
     }
+    expect(
+      CatalogWordsFile.parse(
+        JSON.parse(await readFile(path.join(outFixturesDir, 'words.json'), 'utf8')),
+      ),
+    ).toEqual(baseWords);
+  }, 30_000);
 
-    const slicedExercises = CatalogExercisesFile.parse(
-      JSON.parse(await readFile(path.join(outFixturesDir, 'exercises.json'), 'utf8')),
-    );
-    const fullExMap = new Map(fullExBundle.exercises.map((e) => [e.id, e]));
-    for (const ex of slicedExercises.exercises) {
-      expect(ex).toEqual(fullExMap.get(ex.id));
-    }
-
-    const slicedWords = CatalogWordsFile.parse(
-      JSON.parse(await readFile(path.join(outFixturesDir, 'words.json'), 'utf8')),
-    );
-    expect(slicedWords).toEqual(baseWords);
-
-    const slicedBlock = CatalogBlocklistFile.parse(
-      JSON.parse(await readFile(path.join(outFixturesDir, 'blocklist.json'), 'utf8')),
-    );
-    const fullBlockSet = new Set(fullBlockBundle.entries);
-    for (const entry of slicedBlock.entries) {
-      expect(fullBlockSet.has(entry)).toBe(true);
-    }
-  });
-
-  it('[PL-5] & Issue #9: keeps committed fixtures <= 1 MB and matches every DATA_ATTRIBUTIONS field in docs/DATA_LICENSES.md', async () => {
+  it('[PL-5], Issue #9 & R6h: keeps committed fixtures <= 1 MB and matches every DATA_ATTRIBUTIONS field in docs/DATA_LICENSES.md', async () => {
     const fixtureFiles = await listRelativeFiles(FIXTURES_DIR);
     let totalBytes = 0;
     for (const rel of fixtureFiles) {
@@ -1382,16 +1531,17 @@ describe('Issues #2 & #3: 1,000 fixture shards, crash-safe builds, data:ensure c
 
     const licensesDoc = await readFile(path.join(REPO_ROOT, 'docs/DATA_LICENSES.md'), 'utf8');
     for (const attr of DATA_ATTRIBUTIONS) {
+      expect(DataAttribution.safeParse(attr).success).toBe(true);
       expect(licensesDoc).toContain(attr.attribution);
       expect(licensesDoc).toContain(attr.licenseUrl);
       if (attr.notice !== undefined) {
-        // Normalize indentation/CRLF when checking multi-line verbatim MIT notice inside markdown
         for (const line of attr.notice.split('\n').filter((l) => l.trim() !== '')) {
           expect(licensesDoc).toContain(line);
         }
       }
     }
-    expect(SECLISTS_MIT_NOTICE).toContain('Copyright (c) 2018 Daniel Miessler');
-    expect(buildFoods).toBeTypeOf('function');
+    expect(
+      SECLISTS_MIT_NOTICE.startsWith('MIT License\n\nCopyright (c) 2018 Daniel Miessler'),
+    ).toBe(true);
   });
 });

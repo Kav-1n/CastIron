@@ -112,22 +112,30 @@ export type ResolvedNutrientsResult =
 
 const IU_PER_MCG_VITAMIN_D = 40;
 
-/** Physical upper bounds per 100 g (multiplied by 1.5 when `basis === 'ml'`). */
+/**
+ * Per-100-unit physical + FDA label-rounding upper bounds (multiplied by 1.5 when `basis === 'ml'`,
+ * coordinator decision in B2 fix round 2 R2):
+ * - `energyKcal`: 950 kcal (keeps FDA-rounded oils/shortenings such as 130 kcal / 14 g = 928.571 kcal);
+ * - `singleGramNutrient`: 105 g on each of protein, carbs, fat, sugars and fiber;
+ * - `macroSumG`: 115 g on `round3(protein + carbs + fat)`;
+ * - `sodiumMg`: 40,000 mg.
+ */
 export const PLAUSIBILITY_PER_100G = {
-  energyKcal: 902,
-  singleGramNutrient: 100,
-  macroSumG: 105,
+  energyKcal: 950,
+  singleGramNutrient: 105,
+  macroSumG: 115,
   sodiumMg: 40_000,
   mlMultiplier: 1.5,
 } as const;
 
 /**
- * Returns `true` when `nutrients` (per 100 `basis` units) stay within physical ceilings:
- * - energy ≤ 902 kcal;
- * - each of protein, carbs, fat, sugars and fiber ≤ 100 g;
- * - protein + carbs + fat ≤ 105 g;
+ * Returns `true` when `nutrients` (per 100 `basis` units) stay within `PLAUSIBILITY_PER_100G`:
+ * - energy ≤ 950 kcal;
+ * - each of protein, carbs, fat, sugars and fiber ≤ 105 g;
+ * - protein + carbs + fat ≤ 115 g;
  * - sodium ≤ 40,000 mg;
  * with every bound multiplied by 1.5 when `basis === 'ml'` (for dense liquids such as honey/syrups).
+ * Shipped values are never clamped or rewritten.
  */
 export function isPhysicallyPlausible(
   nutrients: Nutrients,

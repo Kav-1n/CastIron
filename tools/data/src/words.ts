@@ -9,6 +9,7 @@ import { CatalogWordsFile, EFF_WORDLIST_COUNT } from '@castiron/core/schema';
 import { type WrittenBundle, writeHashedBundle, writeReportFile } from './lib/deterministic.ts';
 import { PUBLIC_DATA_DIR, REPORTS_DIR } from './lib/paths.ts';
 import { ensureCachedSource } from './lib/sources.ts';
+import { refreshStandaloneManifest } from './manifest.ts';
 
 const EFF_LINE_RE = /^([1-6]{5})\t([a-z-]+)$/;
 
@@ -64,7 +65,12 @@ export async function parseEffWordlistLines(
 }
 
 export async function buildWords(
-  options: { outDir?: string; reportsDir?: string; cacheDir?: string } = {},
+  options: {
+    outDir?: string;
+    reportsDir?: string;
+    cacheDir?: string;
+    updateManifest?: boolean;
+  } = {},
 ): Promise<WrittenBundle & { count: number }> {
   const outDir = options.outDir ?? PUBLIC_DATA_DIR;
   const reportsDir = options.reportsDir ?? REPORTS_DIR;
@@ -104,6 +110,15 @@ export async function buildWords(
       sizes: written.sizes,
     },
   });
+
+  if (options.updateManifest !== false) {
+    await refreshStandaloneManifest({
+      outDir,
+      reportsDir,
+      preferredSource: written.previousManifestSource,
+      scriptName: 'words',
+    });
+  }
 
   return { ...written, count: payload.count };
 }

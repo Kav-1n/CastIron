@@ -32,6 +32,7 @@ import {
 } from './lib/deterministic.ts';
 import { CURATION_DIR, PUBLIC_DATA_DIR, REPORTS_DIR } from './lib/paths.ts';
 import { ensureCachedSource } from './lib/sources.ts';
+import { refreshStandaloneManifest } from './manifest.ts';
 
 export interface UpstreamExercise {
   readonly id: string;
@@ -598,6 +599,7 @@ export async function buildExercises(
     reportsDir?: string;
     cacheDir?: string;
     curationDir?: string;
+    updateManifest?: boolean;
   } = {},
 ): Promise<WrittenBundle & { count: number }> {
   const outDir = options.outDir ?? PUBLIC_DATA_DIR;
@@ -678,6 +680,15 @@ export async function buildExercises(
       sizes: written.sizes,
     },
   });
+
+  if (options.updateManifest !== false) {
+    await refreshStandaloneManifest({
+      outDir,
+      reportsDir,
+      preferredSource: written.previousManifestSource,
+      scriptName: 'exercises',
+    });
+  }
 
   return { ...written, count: payload.count };
 }

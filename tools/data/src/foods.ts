@@ -44,6 +44,7 @@ import {
 import { ALIASES_CSV_PATH, PUBLIC_DATA_DIR, REPORTS_DIR } from './lib/paths.ts';
 import { type SourceId, ensureCachedSource } from './lib/sources.ts';
 import { listZipEntries, openZipEntryStream } from './lib/zip.ts';
+import { refreshStandaloneManifest } from './manifest.ts';
 
 interface RawPortionRow {
   readonly id: number;
@@ -377,6 +378,7 @@ export async function buildFoods(
     cacheDir?: string;
     sourcesPath?: string;
     aliasesPath?: string;
+    updateManifest?: boolean;
   } = {},
 ): Promise<WrittenBundle & { count: number; release: string }> {
   const outDir = options.outDir ?? PUBLIC_DATA_DIR;
@@ -444,15 +446,16 @@ export async function buildFoods(
         continue;
       }
 
-      // Sort portions in USDA seq_num order before inferring liquid density so ml scaling
-      // happens once from unrounded raw nutrient values (no double rounding).
+      // Sort portions in USDA seq_num order before inferring liquid density, then round gPerMl
+      // first (R6d) so `value * gPerMl` agrees with the stored per-100-ml nutrient values.
       const sortedPortions = [...raw.rawPortions].sort((a, b) =>
         a.seqNum !== b.seqNum ? a.seqNum - b.seqNum : a.id - b.id,
       );
       const { basis, gramsPerMl } = inferLiquidDensity(raw.name, raw.category, sortedPortions);
+      const gPerMl = basis === 'ml' ? round3(gramsPerMl) : undefined;
 
       const resolved = resolveUsdaNutrients(raw.rawNutrients, {
-        scaleFactor: basis === 'ml' ? gramsPerMl : 1,
+        scaleFactor: gPerMl ?? 1,
         basis,
       });
       if (!resolved.ok) {
@@ -488,7 +491,7 @@ export async function buildFoods(
           droppedPortions.duplicate_label++;
           continue;
         }
-        const amount = round3(basis === 'ml' ? p.gramWeight / gramsPerMl : p.gramWeight);
+        const amount = round3(gPerMl !== undefined ? p.gramWeight / gPerMl : p.gramWeight);
         if (amount <= 0) {
           droppedPortions.non_positive_weight++;
           continue;
@@ -515,7 +518,7 @@ export async function buildFoods(
           aliases,
           category: raw.category,
           basis,
-          ...(basis === 'ml' ? { gPerMl: round3(gramsPerMl) } : {}),
+          ...(gPerMl !== undefined ? { gPerMl } : {}),
           nutrients: resolved.nutrients,
           portions,
         }),
@@ -561,6 +564,15 @@ export async function buildFoods(
       sizes: written.sizes,
     },
   });
+
+  if (options.updateManifest !== false) {
+    await refreshStandaloneManifest({
+      outDir,
+      reportsDir,
+      preferredSource: written.previousManifestSource,
+      scriptName: 'foods',
+    });
+  }
 
   return { ...written, count: payload.count, release: usdaRelease };
 }

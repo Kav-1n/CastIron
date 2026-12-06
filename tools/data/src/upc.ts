@@ -5,17 +5,14 @@
  * Stream-parses `branded_food.csv` (~960 MB), `food.csv` (~378 MB) and `food_nutrient.csv`
  * (~1.5 GB) in three linear passes without loading any file into memory:
  * 1. `branded_food.csv`: assert expected header columns, normalize USDA-import GTIN-14
- *    (`normalizeUsdaBrandedGtin`: prefers UPC-E on 0/1-prefixed 8-digit codes, recovers 11-digit
- *    UPC-A missing check digits at lower priority than exact GTINs, drops restricted-circulation
- *    codes) and keep only the latest record per GTIN by `(available_date, fdcId)`.
- * 2. `food.csv`: assert expected header columns and attach formatted descriptions to winning `fdcId`s.
+ *    (`normalizeUsdaBrandedGtin`: rejects codes containing characters other than digits and spaces,
+ *    prefers UPC-E on 0/1-prefixed 8-digit codes, recovers 11-digit UPC-A missing check digits at
+ *    lower priority than exact GTINs, drops restricted-circulation codes via `@castiron/core`) and
+ *    keep a bounded ordered candidate list per GTIN (newest first by `(available_date, fdcId)`).
+ * 2. `food.csv`: assert expected header columns and attach raw descriptions to candidate `fdcId`s.
  * 3. `food_nutrient.csv`: assert expected header columns and collect only the 17 mapped nutrients
- *    for winning `fdcId`s, dropping missing-energy and physically implausible records.
- *
- * Note: the ±25% macro-energy agreement check is intentionally NOT applied here (§11.3);
- * the client runs it and displays a "Check the label" badge. Hard physical ceilings (902 kcal,
- * 100 g single gram nutrient, 105 g macro sum, 40,000 mg sodium per 100 g; ×1.5 per 100 ml) ARE
- * enforced here (`dropped.implausible`).
+ *    for candidate `fdcId`s, then ship the newest candidate per GTIN that resolves energy and passes
+ *    `PLAUSIBILITY_PER_100G` (rescuing GTINs whose newest revision is incomplete or implausible, R3).
  */
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -26,6 +23,7 @@ import {
   computeGtinCheckDigit,
   expandUpcE,
   isValidGtinCheckDigit,
+  restrictedCirculationClass,
   shardKey,
 } from '@castiron/core/nutrition';
 import {
@@ -40,6 +38,7 @@ import { parseCsvRows } from './lib/csv.ts';
 import {
   canonicalBundleJson,
   measureBundleSizes,
+  readManifestSourceIfPresent,
   round3,
   withStagedOutputDir,
   writeReportFile,
@@ -53,6 +52,7 @@ import {
 import { PUBLIC_DATA_DIR, REPORTS_DIR } from './lib/paths.ts';
 import { ensureCachedSource } from './lib/sources.ts';
 import { listZipEntries, openZipEntryStream } from './lib/zip.ts';
+import { refreshStandaloneManifest } from './manifest.ts';
 
 const LOWERCASE_MINOR_WORDS = new Set([
   'an',
@@ -138,8 +138,11 @@ const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
 };
 
 const HTML_ENTITY_RE = /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z][a-zA-Z0-9]{1,15}));/g;
-
+const NAME_ONZ_RE = /(?<=\d)\s*ONZ(?![A-Za-z])/gi;
+const NAME_OZA_RE = /(?<=\d)\s*OZA(?![A-Za-z])/gi;
 const JUNK_HOUSEHOLD_RE = /^(?:amount per serving|none|n\/a|null|undefined|-+)$/i;
+
+const EMPTY_NUTRIENTS: ReadonlyMap<CanonicalUsdaNutrientId, number> = new Map();
 
 /**
  * Decodes numeric (`&#38;`, `&#x2122;`) and common named (`&amp;`, `&reg;`, `&trade;`, `&eacute;`)
@@ -172,7 +175,6 @@ export function decodeHtmlEntities(raw: string): string {
         const lower = named.toLowerCase();
         const mapped = NAMED_HTML_ENTITIES[lower];
         if (mapped !== undefined) {
-          // Preserve uppercase accented entity if written e.g. `&Eacute;` or `&Ntilde;`
           if (
             named[0] !== undefined &&
             named[0] === named[0].toUpperCase() &&
@@ -199,7 +201,8 @@ function isAllCaps(text: string): boolean {
       if (ch !== upper) return false;
     }
   }
-  return casedCount >= 2;
+  // Single-cased-letter strings such as "41.22 G" or "2 L" are uppercase source strings (R6e).
+  return casedCount >= 1;
 }
 
 function looksLikeNumericOrPerToken(token: string | undefined): boolean {
@@ -210,10 +213,12 @@ function looksLikeNumericOrPerToken(token: string | undefined): boolean {
 /**
  * Deterministic formatting for USDA Branded names, brand strings and household serving labels (§11.3):
  * - Decodes HTML entities and NFC-normalizes.
+ * - Maps `<digit> ONZ` → `<digit> oz` and `<digit> OZA` → `<digit> fl oz` before title-casing (R6e).
  * - Preserves mixed-case strings as written (including all-caps tokens of ≤ 3 letters).
- * - Title-cases ALL-CAPS source strings while handling acronyms, units (`l` included), `"Grade A"`,
- *   apostrophes (`"1's"`, `"Kellogg's"`), `&`-joined initials (`"A&W"`, `"M&M's"`, `"H&M"`), and
- *   `"Mc"` names (`"McDougall's"` without altering `"Macaroni"` or `"Mackerel"`).
+ * - Title-cases ALL-CAPS source strings while handling acronyms, units (including trailing periods
+ *   such as `"0.8 oz."` and single-letter `"41.22 g"` / `"1.5 l"`), `"Grade A"`, apostrophes
+ *   (`"1's"`, `"Kellogg's"`), `&`-joined initials (`"A&W"`, `"M&M's"`, `"H&M"`), and `"Mc"` names
+ *   (`"McDougall's"` without altering `"Macaroni"` or `"Mackerel"`).
  */
 export function formatBrandedText(
   raw: string,
@@ -221,11 +226,17 @@ export function formatBrandedText(
   options?: { forceTitleCase?: boolean; skipDecode?: boolean },
 ): string {
   const decoded = options?.skipDecode ? raw.normalize('NFC') : decodeHtmlEntities(raw);
-  const cleaned = decoded.replace(/\s+/g, ' ').trim();
-  if (cleaned === '') return '';
+  const preCleaned = decoded.replace(/\s+/g, ' ').trim();
+  if (preCleaned === '') return '';
+
+  const shouldTitleCase = options?.forceTitleCase ?? isAllCaps(preCleaned);
+  const cleaned = preCleaned
+    .replace(NAME_ONZ_RE, ' oz')
+    .replace(NAME_OZA_RE, ' fl oz')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   let result = cleaned;
-  const shouldTitleCase = options?.forceTitleCase ?? isAllCaps(cleaned);
   if (shouldTitleCase) {
     const spaceTokens = cleaned.toLowerCase().split(' ');
     const lastIdx = spaceTokens.length - 1;
@@ -244,9 +255,8 @@ export function formatBrandedText(
             }
 
             if (tokenIdx > 0 && suffix === '' && LOWERCASE_UNITS.has(word)) {
-              const isPeriodAbbrev = spaceToken.startsWith(`${prefix}${word}.`);
               const isAmpJoined = prevToken === '&' || nextToken === '&' || prefix === '&';
-              if (!isPeriodAbbrev && !isAmpJoined) {
+              if (!isAmpJoined) {
                 if (!SINGLE_LETTER_UNITS.has(word) || looksLikeNumericOrPerToken(prevToken)) {
                   return `${prefix}${word}`;
                 }
@@ -344,15 +354,6 @@ export function cleanHouseholdServing(
   return cleaned;
 }
 
-/**
- * Returns `true` for GS1 restricted-circulation / coupon prefixes that collide across retailers:
- * - UPC-A number systems `2`, `4`, and `5` (`002...`, `004...`, `005...` in GTIN-14);
- * - GTIN-13 prefixes `20`–`29` (`020...`–`029...` in GTIN-14).
- */
-export function isRestrictedCirculationGtin14(gtin14: string): boolean {
-  return /^(?:00[245]|02[0-9])/.test(gtin14);
-}
-
 export type UsdaBrandedGtinResult =
   | {
       readonly ok: true;
@@ -362,22 +363,30 @@ export type UsdaBrandedGtinResult =
     }
   | {
       readonly ok: false;
-      readonly reason: 'invalid_gtin' | 'restricted_circulation';
+      readonly reason: 'invalid_gtin' | 'invalid_gtin_chars' | 'restricted_circulation';
     };
 
 /**
- * USDA Branded import-only GTIN normalizer (Issues #4, #7, and restricted-circulation nit):
- * - Strips non-digits and rejects empty or all-zero strings.
+ * USDA Branded import-only GTIN normalizer (Issues #4, #7, R5 and R6c):
+ * - Rejects empty strings (`invalid_gtin`) and strings containing characters other than digits and
+ *   ASCII/Unicode whitespace (`invalid_gtin_chars`, e.g. `'0441154.3042'` or `'6005207001298>'`).
  * - 8-digit codes starting with `0` or `1` that are valid UPC-E expand to UPC-A → GTIN-14
  *   (`eightDigit: 'upc_e_preferred'`); other valid 8-digit codes pad as EAN-8 (`eightDigit: 'ean_8'`).
  * - 11-digit codes are treated as UPC-A missing their trailing check digit (`kind: 'recovered_11'`).
  * - 12-, 13-, and 14-digit codes validate their GS1 check digit (`kind: 'exact'`).
- * - Drops restricted-circulation prefixes (`reason: 'restricted_circulation'`).
- *
- * Interactive scanner and manual user entry continue to use strict `normalizeGtin` in `@castiron/core`.
+ * - Drops restricted-circulation and GS1 US reserved prefixes via `restrictedCirculationClass`
+ *   from `@castiron/core/nutrition` (`reason: 'restricted_circulation'`).
  */
 export function normalizeUsdaBrandedGtin(rawCode: string): UsdaBrandedGtinResult {
-  const digits = rawCode.replace(/\D+/g, '');
+  const trimmed = rawCode.trim();
+  if (trimmed === '') {
+    return { ok: false, reason: 'invalid_gtin' };
+  }
+  if (!/^[\d\s]+$/.test(rawCode)) {
+    return { ok: false, reason: 'invalid_gtin_chars' };
+  }
+
+  const digits = rawCode.replace(/\s+/g, '');
   if (digits.length === 0 || /^0+$/.test(digits)) {
     return { ok: false, reason: 'invalid_gtin' };
   }
@@ -387,7 +396,7 @@ export function normalizeUsdaBrandedGtin(rawCode: string): UsdaBrandedGtinResult
       const upcA = expandUpcE(digits);
       if (upcA !== null) {
         const gtin14 = upcA.padStart(14, '0');
-        if (isRestrictedCirculationGtin14(gtin14)) {
+        if (restrictedCirculationClass(gtin14) !== null) {
           return { ok: false, reason: 'restricted_circulation' };
         }
         return { ok: true, gtin14, kind: 'exact', eightDigit: 'upc_e_preferred' };
@@ -395,7 +404,7 @@ export function normalizeUsdaBrandedGtin(rawCode: string): UsdaBrandedGtinResult
     }
     if (isValidGtinCheckDigit(digits)) {
       const gtin14 = digits.padStart(14, '0');
-      if (isRestrictedCirculationGtin14(gtin14)) {
+      if (restrictedCirculationClass(gtin14) !== null) {
         return { ok: false, reason: 'restricted_circulation' };
       }
       return { ok: true, gtin14, kind: 'exact', eightDigit: 'ean_8' };
@@ -409,7 +418,7 @@ export function normalizeUsdaBrandedGtin(rawCode: string): UsdaBrandedGtinResult
       return { ok: false, reason: 'invalid_gtin' };
     }
     const gtin14 = `00${digits}${String(check)}`;
-    if (isRestrictedCirculationGtin14(gtin14)) {
+    if (restrictedCirculationClass(gtin14) !== null) {
       return { ok: false, reason: 'restricted_circulation' };
     }
     return { ok: true, gtin14, kind: 'recovered_11', eightDigit: null };
@@ -420,7 +429,7 @@ export function normalizeUsdaBrandedGtin(rawCode: string): UsdaBrandedGtinResult
       return { ok: false, reason: 'invalid_gtin' };
     }
     const gtin14 = digits.padStart(14, '0');
-    if (isRestrictedCirculationGtin14(gtin14)) {
+    if (restrictedCirculationClass(gtin14) !== null) {
       return { ok: false, reason: 'restricted_circulation' };
     }
     return { ok: true, gtin14, kind: 'exact', eightDigit: null };
@@ -471,19 +480,53 @@ const FOOD_NUTRIENT_EXPECTED_HEADERS: Readonly<Record<number, string>> = {
   3: 'amount',
 };
 
-interface WinningBrandedCandidate {
-  readonly gtin14: string;
+interface BrandedCandidate {
   readonly fdcId: number;
   readonly availableDate: string;
-  readonly isRecovered11: boolean;
   readonly eightDigit: 'upc_e_preferred' | 'ean_8' | null;
-  readonly brand: string | null;
+  readonly rawBrand: string;
   readonly servingSize: number | null;
   readonly servingUnit: CatalogBasisUnit | null;
-  readonly household: string | null;
+  readonly rawHousehold: string;
   readonly discontinued: boolean;
-  name: string;
-  readonly rawNutrients: Map<CanonicalUsdaNutrientId, number>;
+  rawName: string;
+  rawNutrients: Map<CanonicalUsdaNutrientId, number> | null;
+}
+
+interface PrimaryGtinSlot {
+  isRecovered11: boolean;
+  totalRows: number;
+  newest: BrandedCandidate;
+}
+
+type CandidateFailureReason =
+  'empty_name' | 'missing_energy' | 'invalid_nutrient_value' | 'implausible';
+
+interface LoserRescueBucket {
+  readonly isRecovered11: boolean;
+  readonly totalRows: number;
+  readonly failedNewestFdcId: number;
+  readonly firstFailure: CandidateFailureReason;
+  readonly olderCandidates: BrandedCandidate[];
+}
+
+function isCandidateNewer(a: BrandedCandidate, b: BrandedCandidate): boolean {
+  if (a.availableDate !== b.availableDate) {
+    return a.availableDate > b.availableDate;
+  }
+  return a.fdcId > b.fdcId;
+}
+
+function insertOrderedCandidate(list: BrandedCandidate[], cand: BrandedCandidate): void {
+  let insertAt = list.length;
+  for (let i = 0; i < list.length; i++) {
+    const existing = list[i];
+    if (existing !== undefined && isCandidateNewer(cand, existing)) {
+      insertAt = i;
+      break;
+    }
+  }
+  list.splice(insertAt, 0, cand);
 }
 
 export interface DistributionStats {
@@ -529,14 +572,16 @@ export async function buildUpcShardsFromZip(
   zipPath: string,
   release: string,
   outDir: string,
+  options: { alreadyStaged?: boolean } = {},
 ): Promise<{
   inputBrandedRows: number;
   uniqueGtins: number;
   keptItems: number;
+  rescuedFromOlderRow: number;
   shardCount: number;
   dropped: Record<string, number>;
   gtinNormalization: UpcGtinNormalizationStats;
-  householdUnitMappings: Record<MappedHouseholdUnitKey, number>;
+  shippedHouseholdUnitMappings: Record<MappedHouseholdUnitKey, number>;
   energyFallbacks: Record<EnergySource, number>;
   totals: { rawBytes: number; gzipBytes: number; brotliBytes: number };
   shardStats: {
@@ -550,6 +595,7 @@ export async function buildUpcShardsFromZip(
 
   const dropped = {
     invalid_fdc_id: 0,
+    invalid_gtin_chars: 0,
     invalid_gtin: 0,
     restricted_circulation: 0,
     duplicate_gtin_older: 0,
@@ -564,17 +610,10 @@ export async function buildUpcShardsFromZip(
   let inputRecovered11Rows = 0;
   let recoveredGtin11Shadowed = 0;
 
-  const householdUnitMappings: Record<MappedHouseholdUnitKey, number> = {
-    ONZ: 0,
-    OZA: 0,
-    GRM: 0,
-    MLT: 0,
-    GR: 0,
-  };
-
-  // Pass 1: stream `branded_food.csv` and keep latest `(available_date, fdcId)` per GTIN-14,
-  // with exact GTINs always taking precedence over recovered 11-digit GTINs regardless of date.
-  const winnerByGtin = new Map<string, WinningBrandedCandidate>();
+  // Stage A (Passes 1-3): keep only the single newest candidate per GTIN (~437k entries, keeping
+  // peak working set ~1.1-1.3 GB well below R3's 2 GB budget), then run a targeted rescue pass
+  // strictly for the ~1.5% of GTINs whose newest row fails validation and has older rows.
+  const primaryByGtin = new Map<string, PrimaryGtinSlot>();
   let inputBrandedRows = 0;
   {
     const stream = await openZipEntryStream(zipPath, 'branded_food.csv', entries);
@@ -605,31 +644,27 @@ export async function buildUpcShardsFromZip(
       if (isRecovered11) inputRecovered11Rows++;
 
       const availableDate = (row[14] ?? '').trim();
-      const prev = winnerByGtin.get(gtin14);
-      if (prev !== undefined) {
-        if (!prev.isRecovered11 && isRecovered11) {
+      const slot = primaryByGtin.get(gtin14);
+
+      if (slot !== undefined) {
+        if (!slot.isRecovered11 && isRecovered11) {
           recoveredGtin11Shadowed++;
           continue;
         }
-        if (prev.isRecovered11 && !isRecovered11) {
-          recoveredGtin11Shadowed++;
-        } else {
-          const isNewer =
-            availableDate > prev.availableDate ||
-            (availableDate === prev.availableDate && fdcId > prev.fdcId);
-          if (!isNewer) {
-            dropped.duplicate_gtin_older++;
+        if (slot.isRecovered11 === isRecovered11) {
+          slot.totalRows++;
+          const beatsCurrent =
+            availableDate > slot.newest.availableDate ||
+            (availableDate === slot.newest.availableDate && fdcId > slot.newest.fdcId);
+          if (!beatsCurrent) {
             continue;
           }
-          dropped.duplicate_gtin_older++;
         }
       }
 
       const rawBrandName = (row[2] ?? '').trim();
       const rawBrandOwner = (row[1] ?? '').trim();
-      const chosenBrand = rawBrandName !== '' ? rawBrandName : rawBrandOwner;
-      const formattedBrand = formatBrandedText(chosenBrand, NAME_MAX);
-      const brand = formattedBrand === '' ? null : formattedBrand;
+      const rawBrand = rawBrandName !== '' ? rawBrandName : rawBrandOwner;
 
       const parsedUnit = normalizeServingUnit(row[8] ?? '');
       const parsedSizeNum = Number((row[7] ?? '').trim());
@@ -638,97 +673,100 @@ export async function buildUpcShardsFromZip(
       const servingSize = hasValidServing ? round3(parsedSizeNum) : null;
       const servingUnit = hasValidServing ? parsedUnit : null;
 
-      const household = cleanHouseholdServing(row[9] ?? '', householdUnitMappings);
-      const discontinued = (row[16] ?? '').trim() !== '';
-
-      winnerByGtin.set(gtin14, {
-        gtin14,
+      const cand: BrandedCandidate = {
         fdcId,
         availableDate,
-        isRecovered11,
         eightDigit,
-        brand,
+        rawBrand,
         servingSize,
         servingUnit,
-        household,
-        discontinued,
-        name: '',
-        rawNutrients: new Map(),
-      });
+        rawHousehold: row[9] ?? '',
+        discontinued: (row[16] ?? '').trim() !== '',
+        rawName: '',
+        rawNutrients: null,
+      };
+
+      if (slot === undefined) {
+        primaryByGtin.set(gtin14, { isRecovered11, totalRows: 1, newest: cand });
+      } else if (slot.isRecovered11 && !isRecovered11) {
+        recoveredGtin11Shadowed += slot.totalRows;
+        slot.isRecovered11 = false;
+        slot.totalRows = 1;
+        slot.newest = cand;
+      } else {
+        slot.newest = cand;
+      }
     }
     if (!headerChecked) {
       throw new Error('Empty CSV file: branded_food.csv');
     }
   }
 
-  // Re-count mapped household units specifically on winning candidates (or keep clean counts)
-  // Actually let's count mapped household units across winning items below or re-run cleanHouseholdServing?
-  // Wait: `household` was already computed on winning candidates, and we can also record raw-winner unit mappings!
-  // Even simpler: pass `householdUnitMappings` during Pass 1 or on winning rows. Wait: in Pass 1 some rows get replaced later,
-  // so counting on winning candidates (or keeping `rawHousehold`? No, storing `rawHousehold` on 430k winners is tiny, ~6 MB, OR counting in Pass 1!).
-  // Wait: counting on Pass 1 raw rows matches `B2-review.md` line 120 ("ONZ in 266,167 rows, OZA in 95,878"), so let's count in Pass 1!
-  // Let's re-check: above we didn't pass `householdUnitMappings` into `cleanHouseholdServing` yet — let's pass `householdUnitMappings` right there!
-
-  // Index winning candidates by fdcId for O(1) lookup during Pass 2 and Pass 3.
-  const byFdcId = new Map<number, WinningBrandedCandidate[]>();
-  for (const cand of winnerByGtin.values()) {
-    const bucket = byFdcId.get(cand.fdcId);
-    if (bucket === undefined) {
-      byFdcId.set(cand.fdcId, [cand]);
-    } else {
-      bucket.push(cand);
-    }
-  }
-  const uniqueGtins = winnerByGtin.size;
-
-  // Pass 2: stream `food.csv` for descriptions
-  {
-    const stream = await openZipEntryStream(zipPath, 'food.csv', entries);
-    let headerChecked = false;
-    for await (const row of parseCsvRows(stream)) {
+  const populateNamesAndNutrients = async (
+    byFdcId: ReadonlyMap<number, BrandedCandidate[]>,
+  ): Promise<void> => {
+    {
+      const stream = await openZipEntryStream(zipPath, 'food.csv', entries);
+      let headerChecked = false;
+      for await (const row of parseCsvRows(stream)) {
+        if (!headerChecked) {
+          assertCsvHeaderColumns('food.csv', row, FOOD_EXPECTED_HEADERS);
+          headerChecked = true;
+          continue;
+        }
+        const fdcId = Number(row[0] ?? '0');
+        const targets = byFdcId.get(fdcId);
+        if (targets === undefined) continue;
+        const rawDesc = row[2] ?? '';
+        for (const t of targets) {
+          t.rawName = rawDesc;
+        }
+      }
       if (!headerChecked) {
-        assertCsvHeaderColumns('food.csv', row, FOOD_EXPECTED_HEADERS);
-        headerChecked = true;
-        continue;
-      }
-      const fdcId = Number(row[0] ?? '0');
-      const targets = byFdcId.get(fdcId);
-      if (targets === undefined) continue;
-      const formattedName = formatBrandedText(row[2] ?? '', NAME_MAX);
-      for (const t of targets) {
-        t.name = formattedName;
+        throw new Error('Empty CSV file: food.csv');
       }
     }
-    if (!headerChecked) {
-      throw new Error('Empty CSV file: food.csv');
-    }
-  }
-
-  // Pass 3: stream `food_nutrient.csv` for mapped nutrients
-  {
-    const stream = await openZipEntryStream(zipPath, 'food_nutrient.csv', entries);
-    let headerChecked = false;
-    for await (const row of parseCsvRows(stream)) {
+    {
+      const stream = await openZipEntryStream(zipPath, 'food_nutrient.csv', entries);
+      let headerChecked = false;
+      for await (const row of parseCsvRows(stream)) {
+        if (!headerChecked) {
+          assertCsvHeaderColumns('food_nutrient.csv', row, FOOD_NUTRIENT_EXPECTED_HEADERS);
+          headerChecked = true;
+          continue;
+        }
+        const fdcId = Number(row[1] ?? '0');
+        const targets = byFdcId.get(fdcId);
+        if (targets === undefined) continue;
+        const canonicalId = normalizeUsdaNutrientId(row[2] ?? '');
+        if (canonicalId === null) continue;
+        const amtStr = (row[3] ?? '').trim();
+        if (amtStr === '') continue;
+        const val = Number(amtStr);
+        for (const t of targets) {
+          t.rawNutrients ??= new Map();
+          t.rawNutrients.set(canonicalId, val);
+        }
+      }
       if (!headerChecked) {
-        assertCsvHeaderColumns('food_nutrient.csv', row, FOOD_NUTRIENT_EXPECTED_HEADERS);
-        headerChecked = true;
-        continue;
-      }
-      const fdcId = Number(row[1] ?? '0');
-      const targets = byFdcId.get(fdcId);
-      if (targets === undefined) continue;
-      const canonicalId = normalizeUsdaNutrientId(row[2] ?? '');
-      if (canonicalId === null) continue;
-      const amtStr = (row[3] ?? '').trim();
-      if (amtStr === '') continue;
-      const val = Number(amtStr);
-      for (const t of targets) {
-        t.rawNutrients.set(canonicalId, val);
+        throw new Error('Empty CSV file: food_nutrient.csv');
       }
     }
-    if (!headerChecked) {
-      throw new Error('Empty CSV file: food_nutrient.csv');
+  };
+
+  const uniqueGtins = primaryByGtin.size;
+  {
+    const primaryByFdc = new Map<number, BrandedCandidate[]>();
+    for (const slot of primaryByGtin.values()) {
+      const list = primaryByFdc.get(slot.newest.fdcId);
+      if (list === undefined) {
+        primaryByFdc.set(slot.newest.fdcId, [slot.newest]);
+      } else {
+        list.push(slot.newest);
+      }
     }
+    await populateNamesAndNutrients(primaryByFdc);
+    primaryByFdc.clear();
   }
 
   // Group into 1,000 shards (`000`..`999`)
@@ -745,44 +783,160 @@ export async function buildUpcShardsFromZip(
     '4p_4c_9f': 0,
   };
 
+  // Count UN/CEFACT unit replacements strictly over the final shipped items (R4).
+  const shippedHouseholdUnitMappings: Record<MappedHouseholdUnitKey, number> = {
+    ONZ: 0,
+    OZA: 0,
+    GRM: 0,
+    MLT: 0,
+    GR: 0,
+  };
+
   let keptItems = 0;
+  let rescuedFromOlderRow = 0;
   let keptUpcEPreferred = 0;
   let keptEan8 = 0;
   let keptRecovered11 = 0;
 
-  for (const cand of winnerByGtin.values()) {
-    if (cand.name === '') {
-      dropped.empty_name++;
-      continue;
+  const tryCommitCandidate = (
+    gtin14: string,
+    cand: BrandedCandidate,
+    isRecovered11: boolean,
+  ): CandidateFailureReason | null => {
+    const formattedName = formatBrandedText(cand.rawName, NAME_MAX);
+    if (formattedName === '') {
+      return 'empty_name';
     }
     const basis: CatalogBasisUnit = cand.servingUnit === 'ml' ? 'ml' : 'g';
-    const resolved = resolveUsdaNutrients(cand.rawNutrients, { basis });
+    const resolved = resolveUsdaNutrients(cand.rawNutrients ?? EMPTY_NUTRIENTS, { basis });
     if (!resolved.ok) {
-      dropped[resolved.reason]++;
-      continue;
+      return resolved.reason;
     }
 
+    const formattedBrand = formatBrandedText(cand.rawBrand, NAME_MAX);
+    const brand = formattedBrand === '' ? null : formattedBrand;
+    const household = cleanHouseholdServing(cand.rawHousehold, shippedHouseholdUnitMappings);
+
     const food = UpcFood.parse({
-      name: cand.name,
-      brand: cand.brand,
+      name: formattedName,
+      brand,
       basis,
       nutrients: resolved.nutrients,
       servingSize: cand.servingSize,
       servingUnit: cand.servingUnit,
-      household: cand.household,
+      household,
       discontinued: cand.discontinued,
       fdcId: cand.fdcId,
     });
 
-    const sKey = shardKey(cand.gtin14);
-    const bucket = shardMaps.get(sKey);
-    if (bucket !== undefined) {
-      bucket[cand.gtin14] = food;
+    const sKey = shardKey(gtin14);
+    const shardBucket = shardMaps.get(sKey);
+    if (shardBucket !== undefined) {
+      shardBucket[gtin14] = food;
       keptItems++;
       energyFallbacks[resolved.energySource]++;
       if (cand.eightDigit === 'upc_e_preferred') keptUpcEPreferred++;
       else if (cand.eightDigit === 'ean_8') keptEan8++;
-      if (cand.isRecovered11) keptRecovered11++;
+      if (isRecovered11) keptRecovered11++;
+    }
+    return null;
+  };
+
+  const rescueMap = new Map<string, LoserRescueBucket>();
+  for (const [gtin14, slot] of primaryByGtin.entries()) {
+    primaryByGtin.delete(gtin14);
+    const failure = tryCommitCandidate(gtin14, slot.newest, slot.isRecovered11);
+    if (failure === null) {
+      dropped.duplicate_gtin_older += slot.totalRows - 1;
+    } else if (slot.totalRows === 1) {
+      dropped[failure]++;
+    } else {
+      rescueMap.set(gtin14, {
+        isRecovered11: slot.isRecovered11,
+        totalRows: slot.totalRows,
+        failedNewestFdcId: slot.newest.fdcId,
+        firstFailure: failure,
+        olderCandidates: [],
+      });
+    }
+  }
+
+  // Stage B: targeted rescue pass for the small set of GTINs whose newest row failed validation
+  // and has older revisions (R3).
+  if (rescueMap.size > 0) {
+    {
+      const stream = await openZipEntryStream(zipPath, 'branded_food.csv', entries);
+      let headerSkipped = false;
+      for await (const row of parseCsvRows(stream)) {
+        if (!headerSkipped) {
+          headerSkipped = true;
+          continue;
+        }
+        const fdcId = Number(row[0] ?? '0');
+        if (!Number.isInteger(fdcId) || fdcId <= 0) continue;
+        const gtinRes = normalizeUsdaBrandedGtin(row[4] ?? '');
+        if (!gtinRes.ok) continue;
+
+        const rescue = rescueMap.get(gtinRes.gtin14);
+        if (rescue === undefined) continue;
+        const isRec = gtinRes.kind === 'recovered_11';
+        if (rescue.isRecovered11 !== isRec) continue;
+        if (fdcId === rescue.failedNewestFdcId) continue;
+
+        const rawBrandName = (row[2] ?? '').trim();
+        const rawBrandOwner = (row[1] ?? '').trim();
+        const rawBrand = rawBrandName !== '' ? rawBrandName : rawBrandOwner;
+        const parsedUnit = normalizeServingUnit(row[8] ?? '');
+        const parsedSizeNum = Number((row[7] ?? '').trim());
+        const hasValidServing =
+          parsedUnit !== null && Number.isFinite(parsedSizeNum) && parsedSizeNum > 0;
+
+        insertOrderedCandidate(rescue.olderCandidates, {
+          fdcId,
+          availableDate: (row[14] ?? '').trim(),
+          eightDigit: gtinRes.eightDigit,
+          rawBrand,
+          servingSize: hasValidServing ? round3(parsedSizeNum) : null,
+          servingUnit: hasValidServing ? parsedUnit : null,
+          rawHousehold: row[9] ?? '',
+          discontinued: (row[16] ?? '').trim() !== '',
+          rawName: '',
+          rawNutrients: null,
+        });
+      }
+    }
+
+    const rescueByFdc = new Map<number, BrandedCandidate[]>();
+    for (const rescue of rescueMap.values()) {
+      for (const cand of rescue.olderCandidates) {
+        const list = rescueByFdc.get(cand.fdcId);
+        if (list === undefined) {
+          rescueByFdc.set(cand.fdcId, [cand]);
+        } else {
+          list.push(cand);
+        }
+      }
+    }
+    if (rescueByFdc.size > 0) {
+      await populateNamesAndNutrients(rescueByFdc);
+      rescueByFdc.clear();
+    }
+
+    for (const [gtin14, rescue] of rescueMap.entries()) {
+      rescueMap.delete(gtin14);
+      let rescued = false;
+      for (const cand of rescue.olderCandidates) {
+        if (tryCommitCandidate(gtin14, cand, rescue.isRecovered11) === null) {
+          rescuedFromOlderRow++;
+          dropped.duplicate_gtin_older += rescue.totalRows - 1;
+          rescued = true;
+          break;
+        }
+      }
+      if (!rescued) {
+        dropped[rescue.firstFailure]++;
+        dropped.duplicate_gtin_older += rescue.totalRows - 1;
+      }
     }
   }
 
@@ -796,55 +950,75 @@ export async function buildUpcShardsFromZip(
 
   await mkdir(outDir, { recursive: true });
 
-  // If standalone `data:upc` is switching releases on a live `outDir`, remove any stale manifest
-  // that pointed at a different release before swapping `upc/`.
-  const existingManifestPath = path.join(outDir, 'manifest.json');
-  if (existsSync(existingManifestPath)) {
-    try {
-      const parsed = CatalogManifest.safeParse(
-        JSON.parse(await readFile(existingManifestPath, 'utf8')),
-      );
-      if (!parsed.success || parsed.data.upc.release !== release) {
-        await rm(existingManifestPath, { force: true });
-      }
-    } catch {
-      await rm(existingManifestPath, { force: true });
-    }
-  }
+  const emptyShardJson = canonicalBundleJson(UpcShardFile.parse({ format: 1, release, items: {} }));
+  const emptyShardBuf = Buffer.from(emptyShardJson, 'utf8');
+  const emptyShardSizes = measureBundleSizes(emptyShardBuf);
 
-  // Stage all 1,000 shards into a sibling directory before swapping `<outDir>/upc`
-  const upcRoot = path.join(outDir, 'upc');
-  await withStagedOutputDir(upcRoot, async (stagingUpcRoot) => {
-    const releaseDir = path.join(stagingUpcRoot, release);
+  const writeAllShardsToDir = async (upcDir: string): Promise<void> => {
+    const releaseDir = path.join(upcDir, release);
     await mkdir(releaseDir, { recursive: true });
 
-    for (let i = 0; i < UPC_SHARD_COUNT; i++) {
-      const sKey = String(i).padStart(3, '0');
-      const items = shardMaps.get(sKey) ?? {};
-      const shardPayload = UpcShardFile.parse({
-        format: 1,
-        release,
-        items,
-      });
-      const json = canonicalBundleJson(shardPayload);
-      const buf = Buffer.from(json, 'utf8');
-      await writeFile(path.join(releaseDir, `${sKey}.json`), buf);
-
-      const sizes = measureBundleSizes(buf);
-      itemCounts.push(Object.keys(items).length);
-      rawSizes.push(sizes.rawBytes);
-      gzipSizes.push(sizes.gzipBytes);
-      brotliSizes.push(sizes.brotliBytes);
-      totalRaw += sizes.rawBytes;
-      totalGzip += sizes.gzipBytes;
-      totalBrotli += sizes.brotliBytes;
+    const BATCH_SIZE = 25;
+    for (let start = 0; start < UPC_SHARD_COUNT; start += BATCH_SIZE) {
+      const writes: Promise<void>[] = [];
+      const end = Math.min(UPC_SHARD_COUNT, start + BATCH_SIZE);
+      for (let i = start; i < end; i++) {
+        const sKey = String(i).padStart(3, '0');
+        const items = shardMaps.get(sKey) ?? {};
+        shardMaps.delete(sKey);
+        const count = Object.keys(items).length;
+        if (count === 0) {
+          writes.push(writeFile(path.join(releaseDir, `${sKey}.json`), emptyShardBuf));
+          itemCounts.push(0);
+          rawSizes.push(emptyShardSizes.rawBytes);
+          gzipSizes.push(emptyShardSizes.gzipBytes);
+          brotliSizes.push(emptyShardSizes.brotliBytes);
+          totalRaw += emptyShardSizes.rawBytes;
+          totalGzip += emptyShardSizes.gzipBytes;
+          totalBrotli += emptyShardSizes.brotliBytes;
+        } else {
+          const shardPayload = UpcShardFile.parse({ format: 1, release, items });
+          const buf = Buffer.from(canonicalBundleJson(shardPayload), 'utf8');
+          const sizes = measureBundleSizes(buf);
+          writes.push(writeFile(path.join(releaseDir, `${sKey}.json`), buf));
+          itemCounts.push(count);
+          rawSizes.push(sizes.rawBytes);
+          gzipSizes.push(sizes.gzipBytes);
+          brotliSizes.push(sizes.brotliBytes);
+          totalRaw += sizes.rawBytes;
+          totalGzip += sizes.gzipBytes;
+          totalBrotli += sizes.brotliBytes;
+        }
+      }
+      await Promise.all(writes);
     }
-  });
+  };
+
+  const upcRoot = path.join(outDir, 'upc');
+  if (options.alreadyStaged) {
+    await writeAllShardsToDir(upcRoot);
+  } else {
+    const existingManifestPath = path.join(outDir, 'manifest.json');
+    if (existsSync(existingManifestPath)) {
+      try {
+        const parsed = CatalogManifest.safeParse(
+          JSON.parse(await readFile(existingManifestPath, 'utf8')),
+        );
+        if (!parsed.success || parsed.data.upc.release !== release) {
+          await rm(existingManifestPath, { force: true });
+        }
+      } catch {
+        await rm(existingManifestPath, { force: true });
+      }
+    }
+    await withStagedOutputDir(upcRoot, writeAllShardsToDir);
+  }
 
   return {
     inputBrandedRows,
     uniqueGtins,
     keptItems,
+    rescuedFromOlderRow,
     shardCount: UPC_SHARD_COUNT,
     dropped,
     gtinNormalization: {
@@ -858,7 +1032,7 @@ export async function buildUpcShardsFromZip(
         recovered_gtin_11: inputRecovered11Rows,
       },
     },
-    householdUnitMappings,
+    shippedHouseholdUnitMappings,
     energyFallbacks,
     totals: {
       rawBytes: totalRaw,
@@ -875,10 +1049,17 @@ export async function buildUpcShardsFromZip(
 }
 
 export async function buildUpc(
-  options: { outDir?: string; reportsDir?: string; cacheDir?: string } = {},
+  options: {
+    outDir?: string;
+    reportsDir?: string;
+    cacheDir?: string;
+    alreadyStaged?: boolean;
+    updateManifest?: boolean;
+  } = {},
 ): Promise<{ release: string; shardCount: number; keptItems: number }> {
   const outDir = options.outDir ?? PUBLIC_DATA_DIR;
   const reportsDir = options.reportsDir ?? REPORTS_DIR;
+  const previousSource = await readManifestSourceIfPresent(outDir);
 
   const {
     path: zipPath,
@@ -889,7 +1070,9 @@ export async function buildUpc(
   });
 
   const release = config.usdaRelease;
-  const res = await buildUpcShardsFromZip(zipPath, release, outDir);
+  const res = await buildUpcShardsFromZip(zipPath, release, outDir, {
+    ...(options.alreadyStaged !== undefined ? { alreadyStaged: options.alreadyStaged } : {}),
+  });
 
   await writeReportFile(reportsDir, 'upc', {
     script: 'upc',
@@ -901,14 +1084,24 @@ export async function buildUpc(
     inputCount: res.inputBrandedRows,
     uniqueGtinsAfterDedupe: res.uniqueGtins,
     outputItemCount: res.keptItems,
+    rescuedFromOlderRow: res.rescuedFromOlderRow,
     shardCount: res.shardCount,
     gtinNormalization: res.gtinNormalization,
-    householdUnitMappings: res.householdUnitMappings,
+    shippedHouseholdUnitMappings: res.shippedHouseholdUnitMappings,
     energyFallbacks: res.energyFallbacks,
     dropped: res.dropped,
     totals: res.totals,
     shardDistribution: res.shardStats,
   });
+
+  if (options.updateManifest !== false) {
+    await refreshStandaloneManifest({
+      outDir,
+      reportsDir,
+      preferredSource: previousSource,
+      scriptName: 'upc',
+    });
+  }
 
   return { release, shardCount: res.shardCount, keptItems: res.keptItems };
 }

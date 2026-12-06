@@ -130,6 +130,33 @@
       "servingSize": 56,
       "servingUnit": "g"
     },
+    "00011150159593": {
+      "basis": "ml",
+      "brand": "Roundy's",
+      "discontinued": false,
+      "fdcId": 1890465,
+      "household": "1 cup",
+      "name": "1% Low Fat Milk",
+      "nutrients": {
+        "calciumMg": 127,
+        "carbsG": 5.51,
+        "cholesterolMg": 4,
+        "energyKcal": 47,
+        "fatG": 1.06,
+        "fiberG": 0,
+        "ironMg": 0,
+        "potassiumMg": 174,
+        "proteinG": 3.39,
+        "satFatG": 0.64,
+        "sodiumMg": 57,
+        "sugarsG": 5.08,
+        "transFatG": 0,
+        "vitaminCMg": 1,
+        "vitaminDMcg": 1.05
+      },
+      "servingSize": 236,
+      "servingUnit": "ml"
+    },
     "00011225119590": {
       "basis": "g",
       "brand": "Over the Top",
@@ -1931,7 +1958,7 @@
       "brand": "Kool-Aid",
       "discontinued": false,
       "fdcId": 1728021,
-      "household": "0.125 Packet (Makes 8 Fl. Oz.)",
+      "household": "0.125 Packet (Makes 8 fl. oz.)",
       "name": "Tropical Punch Zero Calorie Drink Mix, Tropical Punch",
       "nutrients": {
         "calciumMg": 2000,

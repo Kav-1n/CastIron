@@ -35,12 +35,12 @@
     "sr": 7793
   },
   "output": {
-    "filename": "foods-generic.6a5b80d2c271.json",
-    "sha256": "6a5b80d2c2714d939a93715eee2fea4a72c276a942d6c6ee3d83a9ead7b0a009",
+    "filename": "foods-generic.9ae73419584f.json",
+    "sha256": "9ae73419584f76c9a8836eeb08e567b96840e884f234fd4918e6634f806b46e4",
     "sizes": {
-      "brotliBytes": 517334,
-      "gzipBytes": 790072,
-      "rawBytes": 6782542
+      "brotliBytes": 517827,
+      "gzipBytes": 790251,
+      "rawBytes": 6782072
     }
   },
   "outputCount": 13390,

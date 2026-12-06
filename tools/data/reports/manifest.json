@@ -12,8 +12,8 @@
     },
     "foods": {
       "count": 13390,
-      "sha256": "6a5b80d2c2714d939a93715eee2fea4a72c276a942d6c6ee3d83a9ead7b0a009",
-      "url": "/data/foods-generic.6a5b80d2c271.json"
+      "sha256": "9ae73419584f76c9a8836eeb08e567b96840e884f234fd4918e6634f806b46e4",
+      "url": "/data/foods-generic.9ae73419584f.json"
     },
     "format": 1,
     "source": "full",

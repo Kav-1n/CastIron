@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Offline data-pipeline ETL and fixtures for food, UPC, exercise, wordlist and blocklist bundles (ARCHITECTURE §11, ADR-0006).",
   "scripts": {
+    "data:check-dist": "node src/check-dist.ts",
     "typecheck": "tsc -p tsconfig.json"
   }
 }

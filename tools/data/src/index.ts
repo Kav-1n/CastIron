@@ -1,5 +1,6 @@
 export * from './blocklist.ts';
 export * from './build.ts';
+export * from './check-dist.ts';
 export * from './ensure.ts';
 export * from './exercises.ts';
 export * from './fixtures.ts';

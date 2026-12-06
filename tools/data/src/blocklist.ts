@@ -13,6 +13,7 @@ import { CatalogBlocklistFile } from '@castiron/core/schema';
 import { type WrittenBundle, writeHashedBundle, writeReportFile } from './lib/deterministic.ts';
 import { PUBLIC_DATA_DIR, REPORTS_DIR } from './lib/paths.ts';
 import { type SourceId, ensureCachedSource } from './lib/sources.ts';
+import { refreshStandaloneManifest } from './manifest.ts';
 
 export const BLOCKLIST_SOURCE_IDS: readonly SourceId[] = [
   'seclists-ncsc-100k',
@@ -122,7 +123,12 @@ export async function filterBlocklistStreams(
 }
 
 export async function buildBlocklist(
-  options: { outDir?: string; reportsDir?: string; cacheDir?: string } = {},
+  options: {
+    outDir?: string;
+    reportsDir?: string;
+    cacheDir?: string;
+    updateManifest?: boolean;
+  } = {},
 ): Promise<WrittenBundle & { count: number }> {
   const outDir = options.outDir ?? PUBLIC_DATA_DIR;
   const reportsDir = options.reportsDir ?? REPORTS_DIR;
@@ -178,6 +184,15 @@ export async function buildBlocklist(
       sizes: written.sizes,
     },
   });
+
+  if (options.updateManifest !== false) {
+    await refreshStandaloneManifest({
+      outDir,
+      reportsDir,
+      preferredSource: written.previousManifestSource,
+      scriptName: 'blocklist',
+    });
+  }
 
   return { ...written, count: payload.count };
 }

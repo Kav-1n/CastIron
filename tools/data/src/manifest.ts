@@ -4,6 +4,7 @@
  * `CatalogBlocklistFile`, `UpcShardFile`), verifies filename `<hash12>` prefixes against SHA-256,
  * and writes `manifest.json` (ARCHITECTURE §3.2, §11.1, §11.5).
  */
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,7 @@ import {
 } from '@castiron/core/schema';
 import {
   canonicalPrettyJson,
+  readManifestSourceIfPresent,
   sha256Hex,
   shortHash12,
   writeFileAtomic,
@@ -91,7 +93,6 @@ export async function buildManifest(
     );
   }
 
-  // Spot-validate boundary and midpoint shards (builders already validated all 1,000 shards)
   const shardsToCheck = [
     shardFiles[0] ?? '',
     shardFiles[Math.floor(shardFiles.length / 2)] ?? '',
@@ -151,9 +152,60 @@ export async function buildManifest(
   return manifest;
 }
 
+async function hasCompleteSiblingOutputs(outDir: string): Promise<boolean> {
+  if (!existsSync(outDir)) return false;
+  try {
+    const entries = await readdir(outDir);
+    for (const prefix of ['foods-generic', 'exercises', 'words', 'blocklist']) {
+      const re = new RegExp(`^${prefix}\\.[0-9a-f]{12}\\.json$`);
+      if (entries.filter((e) => re.test(e)).length !== 1) return false;
+    }
+    const upcBaseDir = path.join(outDir, 'upc');
+    if (!existsSync(upcBaseDir)) return false;
+    const releaseDirs = (await readdir(upcBaseDir, { withFileTypes: true })).filter((d) =>
+      d.isDirectory(),
+    );
+    if (releaseDirs.length !== 1) return false;
+    const rel = releaseDirs[0]?.name ?? '';
+    const shardFiles = (await readdir(path.join(upcBaseDir, rel))).filter((f) =>
+      /^\d{3}\.json$/.test(f),
+    );
+    return shardFiles.length === UPC_SHARD_COUNT;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Rewrites `manifest.json` after a standalone stage (`data:foods`, `data:upc`, `data:exercises`,
+ * `data:words`, `data:blocklist`) when the sibling bundles and 1,000 shards already exist in
+ * `outDir`, preserving the previous `manifest.source` (`"full"` or `"fixtures"`). When sibling
+ * bundles are absent, logs a clear warning that the next web build will fall back to fixtures (R6b).
+ */
+export async function refreshStandaloneManifest(options: {
+  readonly outDir: string;
+  readonly reportsDir: string | null;
+  readonly preferredSource?: ManifestSource | null;
+  readonly scriptName: string;
+}): Promise<CatalogManifest | null> {
+  if (!(await hasCompleteSiblingOutputs(options.outDir))) {
+    console.warn(
+      `[data:${options.scriptName}] WARNING: manifest.json was not written because sibling data bundles in ${options.outDir} are incomplete; the next web build will fall back to fixtures until all bundles exist.`,
+    );
+    return null;
+  }
+  const existingSource = await readManifestSourceIfPresent(options.outDir);
+  const source: ManifestSource = existingSource ?? options.preferredSource ?? 'full';
+  return buildManifest({
+    outDir: options.outDir,
+    reportsDir: options.reportsDir,
+    source,
+  });
+}
+
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {
   const manifest = await buildManifest();
   console.log(
-    `[data:manifest] wrote manifest.json (foods=${manifest.foods.count}, exercises=${manifest.exercises.count}, upcShards=${manifest.upc.shardCount})`,
+    `[data:manifest] wrote manifest.json (source=${manifest.source}, foods=${manifest.foods.count}, exercises=${manifest.exercises.count}, upcShards=${manifest.upc.shardCount})`,
   );
 }

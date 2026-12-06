@@ -1,19 +1,22 @@
 /**
- * Deterministic JSON serialization, SHA-256 hashing, compression sizing and bundle writing
- * (ARCHITECTURE §11.1).
+ * Deterministic JSON serialization, SHA-256 hashing, compression sizing, crash-safe staging swaps
+ * and bundle writing (ARCHITECTURE §11.1).
  *
  * Rules:
  * - Object keys sorted in UTF-16 code-unit order (`a < b ? -1 : a > b ? 1 : 0`).
  * - Numbers rounded to at most 3 decimal places via `round3`, with `-0` normalized to `0`.
  * - Content hash `<hash>` in bundle filenames is the first 12 lowercase hex chars of SHA-256.
- * - Old hashed files matching `<prefix>.*.json` in the target directory are cleaned before writing.
+ * - Staging and backup directories live outside `apps/web/public` under `tools/data/.cache/staging/`
+ *   so interrupted builds never leave untracked or Vite-published orphans inside `public/` (R1).
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
+import type { ManifestSource } from '@castiron/core/schema';
 import { roundToStep } from '@castiron/core/units';
+import { STAGING_DIR } from './paths.ts';
 
 /** Rounds a finite number to at most 3 decimal places without float noise (`-0` becomes `0`). */
 export function round3(value: number): number {
@@ -89,12 +92,35 @@ export interface WrittenBundle {
   readonly sha256: string;
   readonly hash12: string;
   readonly sizes: BundleSizeStats;
+  readonly previousManifestSource: ManifestSource | null;
 }
 
 let atomicNonceCounter = 0;
 
 function nextNonce(): string {
-  return `${String(process.pid)}-${String(Date.now())}-${String(++atomicNonceCounter)}`;
+  const ts = String(Date.now()).padStart(13, '0');
+  const seq = String(++atomicNonceCounter).padStart(6, '0');
+  return `${ts}-${String(process.pid)}-${seq}`;
+}
+
+export type RenameFn = (fromPath: string, toPath: string) => Promise<void>;
+
+async function renameSameVolume(
+  fromPath: string,
+  toPath: string,
+  renameImpl: RenameFn = rename,
+): Promise<void> {
+  try {
+    await renameImpl(fromPath, toPath);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | undefined)?.code === 'EXDEV') {
+      throw new Error(
+        `Cross-device rename (EXDEV) from "${fromPath}" to "${toPath}" is not supported; staging directory must reside on the same volume as the target directory (never falls back to copying into public/).`,
+        { cause: err },
+      );
+    }
+    throw err;
+  }
 }
 
 /**
@@ -120,24 +146,131 @@ export async function writeFileAtomic(
   }
 }
 
+export function stagingSlugForTarget(targetOutDir: string): string {
+  const resolved = path.resolve(targetOutDir);
+  const safeBase = path.basename(resolved).replace(/[^A-Za-z0-9_-]/g, '_') || 'out';
+  return `${safeBase}-${shortHash12(sha256Hex(resolved))}`;
+}
+
+async function sortDirsNewestFirst(dirPaths: readonly string[]): Promise<string[]> {
+  const withMeta = await Promise.all(
+    dirPaths.map(async (p) => {
+      try {
+        const s = await stat(p);
+        return { p, mtimeMs: s.mtimeMs };
+      } catch {
+        return { p, mtimeMs: 0 };
+      }
+    }),
+  );
+  withMeta.sort((a, b) => {
+    if (b.mtimeMs !== a.mtimeMs) return b.mtimeMs - a.mtimeMs;
+    return a.p < b.p ? 1 : a.p > b.p ? -1 : 0;
+  });
+  return withMeta.map((x) => x.p);
+}
+
+export interface StagedOutputOptions {
+  /** Override staging root directory (defaults to `tools/data/.cache/staging`). */
+  readonly stagingRoot?: string;
+  /** Injectable rename implementation for testing `EXDEV` handling. */
+  readonly renameImpl?: RenameFn;
+}
+
 /**
- * Executes `fn(stagingDir)` in a fresh sibling directory next to `outDir`, then swaps `stagingDir`
- * into `outDir` (moving any previous `outDir` aside to `.old-<nonce>` first, renaming `stagingDir`
- * into `outDir`, and deleting `.old-<nonce>`).
+ * Builds into `tools/data/.cache/staging/<slug>-staging-<nonce>` (outside `apps/web/public`) and
+ * swaps into `outDir` via same-volume directory renames, keeping the previous dataset backup in
+ * `tools/data/.cache/staging/<slug>-backup-<nonce>` during the two-step swap.
  *
- * If `fn` throws or is interrupted before the swap, `outDir` and every file inside it remain
- * completely untouched.
+ * At the start of every run (before any work):
+ * 1. Cleans legacy siblings (`<base>.staging-*` and `<base>.old-*`) in `dirname(outDir)`: deletes
+ *    `<base>.staging-*`, and restores the newest `<base>.old-*` when `outDir` is missing (otherwise
+ *    deletes `<base>.old-*`).
+ * 2. Cleans stale `<slug>-staging-*` directories in `stagingRoot`, and restores the newest
+ *    `<slug>-backup-*` when `outDir` is missing (otherwise deletes `<slug>-backup-*`).
  */
 export async function withStagedOutputDir<T>(
   outDir: string,
   fn: (stagingDir: string) => Promise<T>,
+  options: StagedOutputOptions = {},
 ): Promise<T> {
   const resolvedOut = path.resolve(outDir);
   const parentDir = path.dirname(resolvedOut);
   const baseName = path.basename(resolvedOut);
+  const stagingRoot = path.resolve(options.stagingRoot ?? STAGING_DIR);
+  const renameImpl = options.renameImpl ?? rename;
+  const slug = stagingSlugForTarget(resolvedOut);
+
+  // 1. Recover / clean legacy sibling layout (`<baseName>.staging-*`, `<baseName>.old-*`)
+  if (existsSync(parentDir)) {
+    const parentEntries = await readdir(parentDir, { withFileTypes: true });
+    const legacyStaging: string[] = [];
+    const legacyBackups: string[] = [];
+    for (const entry of parentEntries) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name.startsWith(`${baseName}.staging-`)) {
+        legacyStaging.push(path.join(parentDir, entry.name));
+      } else if (entry.name.startsWith(`${baseName}.old-`)) {
+        legacyBackups.push(path.join(parentDir, entry.name));
+      }
+    }
+    for (const p of legacyStaging) {
+      await rm(p, { recursive: true, force: true });
+    }
+    if (legacyBackups.length > 0) {
+      const sortedLegacy = await sortDirsNewestFirst(legacyBackups);
+      const newestLegacy = sortedLegacy[0];
+      if (!existsSync(resolvedOut) && newestLegacy !== undefined) {
+        await renameSameVolume(newestLegacy, resolvedOut, renameImpl);
+        for (const older of sortedLegacy.slice(1)) {
+          await rm(older, { recursive: true, force: true });
+        }
+      } else {
+        for (const p of sortedLegacy) {
+          await rm(p, { recursive: true, force: true });
+        }
+      }
+    }
+  }
+
+  // 2. Recover / clean current layout in `stagingRoot` (`<slug>-staging-*`, `<slug>-backup-*`)
+  await mkdir(stagingRoot, { recursive: true });
+  {
+    const rootEntries = await readdir(stagingRoot, { withFileTypes: true });
+    const staleStaging: string[] = [];
+    const staleBackups: string[] = [];
+    for (const entry of rootEntries) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name.startsWith(`${slug}-staging-`)) {
+        staleStaging.push(path.join(stagingRoot, entry.name));
+      } else if (entry.name.startsWith(`${slug}-backup-`)) {
+        staleBackups.push(path.join(stagingRoot, entry.name));
+      }
+    }
+    for (const p of staleStaging) {
+      await rm(p, { recursive: true, force: true });
+    }
+    if (staleBackups.length > 0) {
+      const sortedBackups = await sortDirsNewestFirst(staleBackups);
+      const newestBackup = sortedBackups[0];
+      if (!existsSync(resolvedOut) && newestBackup !== undefined) {
+        await mkdir(parentDir, { recursive: true });
+        await renameSameVolume(newestBackup, resolvedOut, renameImpl);
+        for (const older of sortedBackups.slice(1)) {
+          await rm(older, { recursive: true, force: true });
+        }
+      } else {
+        for (const p of sortedBackups) {
+          await rm(p, { recursive: true, force: true });
+        }
+      }
+    }
+  }
+
+  // 3. Build into fresh staging directory and swap
   const nonce = nextNonce();
-  const stagingDir = path.join(parentDir, `${baseName}.staging-${nonce}`);
-  const backupDir = path.join(parentDir, `${baseName}.old-${nonce}`);
+  const stagingDir = path.join(stagingRoot, `${slug}-staging-${nonce}`);
+  const backupDir = path.join(stagingRoot, `${slug}-backup-${nonce}`);
 
   await mkdir(stagingDir, { recursive: true });
   let result: T;
@@ -148,15 +281,21 @@ export async function withStagedOutputDir<T>(
     throw err;
   }
 
+  await mkdir(parentDir, { recursive: true });
   const hadExisting = existsSync(resolvedOut);
   if (hadExisting) {
-    await rename(resolvedOut, backupDir);
+    try {
+      await renameSameVolume(resolvedOut, backupDir, renameImpl);
+    } catch (err) {
+      await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
+      throw err;
+    }
   }
   try {
-    await rename(stagingDir, resolvedOut);
+    await renameSameVolume(stagingDir, resolvedOut, renameImpl);
   } catch (err) {
     if (hadExisting && existsSync(backupDir) && !existsSync(resolvedOut)) {
-      await rename(backupDir, resolvedOut).catch(() => undefined);
+      await renameImpl(backupDir, resolvedOut).catch(() => undefined);
     }
     await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
     throw err;
@@ -169,10 +308,25 @@ export async function withStagedOutputDir<T>(
   return result;
 }
 
+export async function readManifestSourceIfPresent(outDir: string): Promise<ManifestSource | null> {
+  const manifestPath = path.join(outDir, 'manifest.json');
+  if (!existsSync(manifestPath)) return null;
+  try {
+    const raw = JSON.parse(await readFile(manifestPath, 'utf8')) as { source?: unknown };
+    if (raw.source === 'full' || raw.source === 'fixtures') {
+      return raw.source;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Serializes `payload` deterministically, writes `<prefix>.<hash12>.json` atomically first, and
  * only afterwards removes any superseded `<prefix>.*.json` siblings (invalidating any pre-existing
- * `manifest.json` first so `manifest.json` never points at a deleted bundle).
+ * `manifest.json` first while recording its `source` so standalone callers can rewrite a fresh
+ * manifest).
  */
 export async function writeHashedBundle(
   outDir: string,
@@ -188,6 +342,7 @@ export async function writeHashedBundle(
   const filename = `${prefix}.${hash12}.json`;
   const filePath = path.join(outDir, filename);
 
+  const previousManifestSource = await readManifestSourceIfPresent(outDir);
   await writeFileAtomic(filePath, buf);
 
   const staleRe = new RegExp(
@@ -214,6 +369,7 @@ export async function writeHashedBundle(
     sha256,
     hash12,
     sizes,
+    previousManifestSource,
   };
 }
 

@@ -1348,6 +1348,31 @@
       "servingSize": 30,
       "servingUnit": "g"
     },
+    "00030684009563": {
+      "basis": "g",
+      "brand": "Tree of Life",
+      "discontinued": false,
+      "fdcId": 2042891,
+      "household": "1 oz",
+      "name": "Tree of Life, Roasted & Salted Soy Nuts",
+      "nutrients": {
+        "calciumMg": 143,
+        "carbsG": 32.14,
+        "cholesterolMg": 0,
+        "energyKcal": 464,
+        "fatG": 21.43,
+        "fiberG": 7.1,
+        "ironMg": 3.86,
+        "proteinG": 42.86,
+        "satFatG": 3.57,
+        "sodiumMg": 321,
+        "sugarsG": 0,
+        "transFatG": 0,
+        "vitaminCMg": 0
+      },
+      "servingSize": 28,
+      "servingUnit": "g"
+    },
     "00031200039569": {
       "basis": "ml",
       "brand": "Ocean Spray",
@@ -1675,6 +1700,33 @@
         "vitaminCMg": 14.6
       },
       "servingSize": 41,
+      "servingUnit": "g"
+    },
+    "00036800469563": {
+      "basis": "g",
+      "brand": "Full Circle Market",
+      "discontinued": false,
+      "fdcId": 2147198,
+      "household": "2/3 cup",
+      "name": "Strawberry with Chocolate Flakes Oatmilk Non-Dairy Frozen Dessert, Strawberry with Chocolate Flakes",
+      "nutrients": {
+        "addedSugarsG": 14.2,
+        "calciumMg": 9,
+        "carbsG": 29.25,
+        "cholesterolMg": 0,
+        "energyKcal": 189,
+        "fatG": 8.49,
+        "fiberG": 3.8,
+        "ironMg": 0.47,
+        "potassiumMg": 38,
+        "proteinG": 0,
+        "satFatG": 7.55,
+        "sodiumMg": 42,
+        "sugarsG": 18.87,
+        "transFatG": 0,
+        "vitaminDMcg": 0
+      },
+      "servingSize": 106,
       "servingUnit": "g"
     },
     "00038718709564": {
@@ -2626,7 +2678,7 @@
       "brand": "Kool-Aid",
       "discontinued": false,
       "fdcId": 1728022,
-      "household": "0.125 Packet (Makes 8 Fl. Oz.)",
+      "household": "0.125 Packet (Makes 8 fl. oz.)",
       "name": "Cherry Zero Calorie Drink Mix, Cherry",
       "nutrients": {
         "calciumMg": 2000,
@@ -2887,6 +2939,24 @@
       },
       "servingSize": 360,
       "servingUnit": "ml"
+    },
+    "00049022939561": {
+      "basis": "g",
+      "brand": "Chick It Out",
+      "discontinued": false,
+      "fdcId": 2287221,
+      "household": "1 Lollipop",
+      "name": "Bubble Gum & Cotton Candy, Lollipop",
+      "nutrients": {
+        "carbsG": 104.76,
+        "energyKcal": 381,
+        "fatG": 0,
+        "proteinG": 0,
+        "sodiumMg": 0,
+        "sugarsG": 76.19
+      },
+      "servingSize": 10.5,
+      "servingUnit": "g"
     },
     "00050100459567": {
       "basis": "g",

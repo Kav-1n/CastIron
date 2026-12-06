@@ -4,13 +4,13 @@
     "exercises": 68,
     "foods": 200,
     "upcShards": {
-      "956": 231,
-      "959": 208,
-      "967": 224
+      "956": 234,
+      "959": 209,
+      "967": 227
     },
     "words": 7776
   },
   "release": "2026-10-29",
   "script": "fixtures",
-  "totalFixturesBytes": 800203
+  "totalFixturesBytes": 804720
 }

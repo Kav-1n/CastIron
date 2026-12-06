@@ -325,6 +325,32 @@
       "servingSize": 30,
       "servingUnit": "g"
     },
+    "00011225019678": {
+      "basis": "ml",
+      "brand": "Wide Awake Coffee Co.",
+      "discontinued": false,
+      "fdcId": 2122099,
+      "household": "1 Bottle",
+      "name": "Vanilla Coffee Drink, Vanilla",
+      "nutrients": {
+        "calciumMg": 99,
+        "carbsG": 10.37,
+        "cholesterolMg": 4,
+        "energyKcal": 62,
+        "fatG": 0.86,
+        "fiberG": 0.7,
+        "ironMg": 0.09,
+        "potassiumMg": 188,
+        "proteinG": 2.72,
+        "satFatG": 0.62,
+        "sodiumMg": 32,
+        "sugarsG": 8.64,
+        "transFatG": 0,
+        "vitaminCMg": 1.5
+      },
+      "servingSize": 405,
+      "servingUnit": "ml"
+    },
     "00011822289672": {
       "basis": "g",
       "brand": "Ello Market",
@@ -426,6 +452,33 @@
         "transFatG": 0
       },
       "servingSize": 255,
+      "servingUnit": "g"
+    },
+    "00013800779670": {
+      "basis": "g",
+      "brand": "Lean Cuisine",
+      "discontinued": false,
+      "fdcId": 2086674,
+      "household": "1 Package",
+      "name": "Spicy Beef & Bean Enchilada Shredded Beef & Bean Enchilada in A Spicy Chile Sauce with Mexican-Style Rice, Spicy Beef & Bean",
+      "nutrients": {
+        "addedSugarsG": 1.5,
+        "calciumMg": 48,
+        "carbsG": 19.12,
+        "cholesterolMg": 7,
+        "energyKcal": 114,
+        "fatG": 2.21,
+        "fiberG": 1.1,
+        "ironMg": 0.92,
+        "potassiumMg": 261,
+        "proteinG": 4.41,
+        "satFatG": 0.92,
+        "sodiumMg": 246,
+        "sugarsG": 3.31,
+        "transFatG": 0,
+        "vitaminDMcg": 0
+      },
+      "servingSize": 272,
       "servingUnit": "g"
     },
     "00015700209677": {
@@ -1352,7 +1405,7 @@
       "discontinued": false,
       "fdcId": 2703725,
       "household": "1 Package (1.66 oz / 47 g)",
-      "name": "Shearer's Taco in a Bag Nacho 1.66 ONZ",
+      "name": "Shearer's Taco in a Bag Nacho 1.66 oz",
       "nutrients": {
         "addedSugarsG": 0.2,
         "calciumMg": 41,
@@ -1573,6 +1626,31 @@
       },
       "servingSize": 125,
       "servingUnit": "ml"
+    },
+    "00039978009678": {
+      "basis": "g",
+      "brand": "Bob's Red Mill",
+      "discontinued": false,
+      "fdcId": 2014744,
+      "household": "0.25 cup",
+      "name": "Bob's Red Mill, Organic Stone Ground White Rice Flour",
+      "nutrients": {
+        "calciumMg": 0,
+        "carbsG": 80,
+        "cholesterolMg": 0,
+        "energyKcal": 375,
+        "fatG": 1.25,
+        "fiberG": 2.5,
+        "ironMg": 0,
+        "proteinG": 5,
+        "satFatG": 0,
+        "sodiumMg": 0,
+        "sugarsG": 0,
+        "transFatG": 0,
+        "vitaminCMg": 0
+      },
+      "servingSize": 40,
+      "servingUnit": "g"
     },
     "00039978029676": {
       "basis": "g",
@@ -2882,7 +2960,7 @@
       "brand": "The Hain Celestial Group, Inc.",
       "discontinued": false,
       "fdcId": 469763,
-      "household": "1 Tea Bag Makes 8 Fl. Oz.",
+      "household": "1 Tea Bag Makes 8 fl. oz.",
       "name": "Celestial Seasonings, Sleepytime, Herbal Tea, Honey",
       "nutrients": {
         "carbsG": 0,
