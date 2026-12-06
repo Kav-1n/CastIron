@@ -67,7 +67,7 @@ const CORE_IMPORT_RULES = [
       ...NODE_BUILTINS.map((name) => ({
         name,
         message:
-          '@castiron/core must not use Node APIs (ADR-0002). Only crypto.randomUUID/getRandomValues are allowed.',
+          '@castiron/core must not use Node APIs (ADR-0002). Web Crypto is a global, not an import.',
       })),
     ],
     patterns: [
@@ -82,6 +82,68 @@ const CORE_IMPORT_RULES = [
       },
     ],
   },
+];
+
+// ARCHITECTURE §2.1: which core module may import which. Core modules import each other with relative paths.
+const CORE_MODULES = [
+  'units',
+  'schema',
+  'sync',
+  'nutrition',
+  'training',
+  'body',
+  'text',
+  'testing',
+];
+
+/**
+ * Builds the `no-restricted-imports` options for one core module: the CORE_IMPORT_RULES bans, plus
+ * - every bare specifier except `allowedBare` (this also bans `@castiron/core/*`; core imports itself relatively);
+ * - relative imports into the core modules not in `allowedModules`.
+ * `testing/` holds the fast-check arbitraries: only tests and `testing/` itself may import it.
+ */
+function coreImportRules({ module, allowedBare, allowedModules }) {
+  const [, base] = CORE_IMPORT_RULES;
+  const escape = '(\\.\\./)+';
+  const forbidden = CORE_MODULES.filter(
+    (name) => name !== module && !allowedModules.includes(name),
+  );
+  const bare = allowedBare.map((name) => `${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(/|$)`);
+  const patterns = [
+    ...base.patterns,
+    {
+      regex: bare.length === 0 ? '^[^./]' : `^(?!(${bare.join('|')}))[^./]`,
+      message:
+        allowedBare.length === 0
+          ? `core/${module} imports no packages (ARCHITECTURE §2.1).`
+          : `core/${module} may import only ${allowedBare.join(', ')} from outside core (ARCHITECTURE §2.1).`,
+    },
+  ];
+  if (forbidden.length > 0) {
+    patterns.push({
+      regex: `^${escape}(${forbidden.join('|')})(/|$)`,
+      message: `core/${module} may import only ${allowedModules.length === 0 ? 'its own files' : `core/${allowedModules.join(', core/')}`} from core (ARCHITECTURE §2.1).`,
+    });
+  }
+  if (module === 'units') {
+    // "core/units imports nothing": no relative import may leave the folder.
+    patterns.push({
+      regex: `^${escape}`,
+      message: 'core/units imports nothing (ARCHITECTURE §2.1).',
+    });
+  }
+  return ['error', { paths: base.paths, patterns }];
+}
+
+const CORE_SRC = 'packages/core/src';
+const CORE_MODULE_RULES = [
+  { module: 'units', allowedBare: [], allowedModules: [] },
+  { module: 'schema', allowedBare: ['zod'], allowedModules: ['units'] },
+  { module: 'sync', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
+  { module: 'nutrition', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
+  { module: 'training', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
+  { module: 'body', allowedBare: ['zod'], allowedModules: ['schema', 'units'] },
+  { module: 'text', allowedBare: ['zod'], allowedModules: ['units'] },
 ];
 
 export default defineConfig(
@@ -157,7 +219,23 @@ export default defineConfig(
     files: ['packages/core/**/*.ts'],
     rules: { 'no-restricted-imports': CORE_IMPORT_RULES },
   },
-  // Core's test files may use the test tooling, but nothing else changes.
+  // Core modules: ARCHITECTURE §2.1. A later block replaces an earlier block's options, so each block
+  // carries the full CORE_IMPORT_RULES bans.
+  ...CORE_MODULE_RULES.map((rules) => ({
+    files: [`${CORE_SRC}/${rules.module}/**/*.ts`],
+    rules: { 'no-restricted-imports': coreImportRules(rules) },
+  })),
+  // Core's tests and test support may use the test tooling and any core module, but nothing else changes.
+  {
+    files: [`${CORE_SRC}/**/*.test.ts`, `${CORE_SRC}/testing/**/*.ts`],
+    rules: {
+      'no-restricted-imports': coreImportRules({
+        module: 'testing',
+        allowedBare: ['vitest', 'fast-check', 'zod'],
+        allowedModules: CORE_MODULES,
+      }),
+    },
+  },
 
   // Server and tooling run on Node.
   {
