@@ -490,3 +490,31 @@ Newest last. One entry per milestone: what changed, where, and verification.
   `invalid_characters` reason; onboarding.md and today.md match the new copy; `reviews/B8-review.md` accepted.
 - KNOWN_ISSUES K5 gains the install steps for the real-iPhone check (the ⋯ menu and iOS 26's "Open as Web App"
   switch).
+
+## 2026-12-06 17:18 EST — Network outage recovered; U1f done; B4a fix 1 done; B3b dispatched
+
+- A network outage at about 16:47 stopped all three Orca workers and the local B3b spec writer ("network issue").
+  Each was resumed with a hand-off. B2b and the B4a re-reviewer later stalled waiting for background-command
+  notifications that never came; both were nudged to check the output themselves and set timers, and new briefs
+  say so up front.
+- B4a fix 1 done (`ctx_ca0f7345c7ec`, `3a8582f`…`94dd3e5`): all 8 review issues fixed with regression tests
+  (`nutritionDaily` completeness from core's full history; `importData` never rejects and reports
+  `IMPORT_KEY_TOO_LARGE` per record; newer-version records enqueued after a size check; the §2.1 web ESLint rules;
+  `wipeSyncedStores` clears `foreign`; sensitive log keys redacted; precache deduped from 28 to 24 entries). CI exit
+  0: 2,105 unit + 97 E2E (2 skipped by design), db 99.71 % lines / 94.57 % branches, initial route 191.83 KB gzip.
+  Re-review 1: gemini-4-carbon-high `ctx_61e6fa473e67`, E2E_PORT 4950.
+- U1f done (`ctx_2e1ad570d32f`, `f8fc6e6`…`59b5cf3`): keyless palette commands, the pinned Today notice tier
+  (`TODAY_NOTICE_ORDER_LIMIT = 20`), `useUpdateWaiting` in `lib/updateStatus.ts`, and the E2E console and page-error
+  guard (`allowedConsoleErrors`, default `[]`; no existing spec needed an allowance). CI exit 0: 1,720 unit + 90
+  E2E; initial route 123.96 → 124.08 KB gzip. Review: claude-sonnet-5-5-high `ctx_3728e89560ed`, E2E_PORT 4930.
+  Coordinator doc follow-ups (`10d3b11`): Q1 reuses the guard, today.md describes the notice tier, content.md §7
+  has the Customize Today copy.
+- B3b spec and review spec reviewed and committed (`0150ea3`, 13 binding decisions). The coordinator accepted the
+  writer's 8 open points: the worktree name, `castiron-YYYYMMDD.sqlite` copy names, the privacy correction, the
+  defensive additions, the command form, retention by the date in the name, `nodeDbPath` in backup.ts and the
+  stale-WAL restore warning in L1. A1x now also corrects ADR-0004 item 11 and the ARCHITECTURE §15 row: a backup
+  holds plaintext usernames, device names, auth hashes and wrapped keys besides ciphertext. B3b dispatched at 17:16:
+  `ctx_29a11c990a4a`, gemini-4-neon high, child worktree `b3b-node-backups`, E2E_PORT 4990.
+- F1 briefs prepared (B5a, B6a, B7a1, B7a2). B5a uses keyed commands and no notice tier, so it starts right after
+  B4a merges; B6a, B7a1 and B7a2 wait for U1f.
+- Quota (16:55): Antigravity 0 % used in every bucket; Claude Pro session 2 %, weekly 33 %.
