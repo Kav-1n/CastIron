@@ -1,7 +1,7 @@
 # Design Tokens
 
-- **Source of truth:** [`tokens.css`](./tokens.css) (U1 copies it verbatim into `apps/web/src/ui/tokens.css` and maps the `@theme inline` bridge in `apps/web/src/app/styles.css`).
-- **Verification tool:** `node docs/design/tools/contrast.mjs` (zero dependencies; exits non-zero if any semantic pair drops below WCAG 2.2 AA or the increased-contrast AAA/AA targets).
+- **Source of truth:** [`tokens.css`](./tokens.css) (U1 copies it verbatim into `apps/web/src/ui/tokens.css` and maps the non-cyclic `--color-*` `@theme inline` bridge in `apps/web/src/app/styles.css`).
+- **Verification tool:** `node docs/design/tools/contrast.mjs` (zero dependencies; verifies all 72 semantic pairs across 4 themes, asserts duplicated media vs attribute theme blocks are property-identical, checks Machado 2009 protanopia ΔE for `--chart-2` vs `--chart-4`, and exits non-zero on any failure).
 
 ---
 
@@ -12,8 +12,12 @@ Castiron's palette is built around **warm cast-iron stone** surfaces and a **bur
 ### Theme switching
 - **Default (`system`):** follows OS `prefers-color-scheme`.
 - **Manual override:** `settings` stores theme per device in `localStorage['castiron.theme']` (`system | light | dark`; never synced per ARCH §3.5). `public/theme-init.js` sets `data-theme="light"` or `data-theme="dark"` on `<html>` before first paint to prevent flashes.
-- **Increased contrast:** `@media (prefers-contrast: more)` automatically upgrades both light and dark themes to AAA text contrast (≥ 7.0:1) and stronger structural borders (≥ 4.5:1).
-- **Forced colors (Windows High Contrast):** `@media (forced-colors: active)` lets OS system colors (`Canvas`, `CanvasText`, `Highlight`, `ButtonBorder`) take over borders and focus outlines; components must never suppress `outline` or replace borders solely with `box-shadow`.
+- **Increased contrast:** `@media (prefers-contrast: more)` automatically upgrades both light and dark themes to AAA text contrast (≥ 7.0:1), stronger structural borders (≥ 4.5:1), and enhanced muscle-map contrast. Identical `:root[data-contrast='more']` selectors mirror every media block as an automated testing hook (`contrast.mjs` asserts all duplicated blocks stay property-identical).
+- **Forced colors (Windows High Contrast):** `@media (forced-colors: active)` is implemented directly in `tokens.css`:
+  - Interactive controls (`button`, `input`, `select`, `textarea`, `[role='button'|'switch'|'tab']`, `[data-ui='control']`) receive `border: 1px solid ButtonText`; cards, sheets, dialogs, toasts, and banners (`[data-ui='card'|'sheet'|'dialog'|'toast'|'banner']`) receive `border: 1px solid CanvasText`.
+  - Selected and active states (`[aria-selected='true']`, `[aria-current='page']`, `[data-selected]`, `[data-ui='segmented-item'][aria-pressed='true']`, `[data-ui='switch'][data-selected]`, `[data-ui='set-row'][data-completed='true']`) switch to `Highlight` / `HighlightText` (and `SelectedItem` / `SelectedItemText` on list/table rows) so no state disappears when background colours are stripped.
+  - Progress bars, meters, and energy rings draw with explicit `ButtonText` borders/strokes and `Highlight` fills.
+  - `forced-color-adjust: none` is restricted strictly to `[data-ui='chart-canvas']` and `[data-ui='muscle-map']`, both of which always ship an accessible text summary and data table.
 
 ### Calm nutrition colour rule (PRD WB-1)
 `--status-danger` is reserved strictly for **destructive actions** (deleting an account or record), **system/validation errors**, and **injury/pain flags** during training. It is **never** used when a user exceeds a calorie or macro target. Over-target nutrition bars and labels switch to `--nutrition-over` / `--nutrition-over-soft` (neutral slate) with plain numeric copy (`+140 kcal above target`).
@@ -22,11 +26,11 @@ Castiron's palette is built around **warm cast-iron stone** surfaces and a **bur
 
 ## 2. Colour tokens & verified contrast table
 
-Every text/background pair meets WCAG 2.2 AA (≥ 4.5:1) in Light and Dark, and WCAG AAA (≥ 7.0:1) in Light HC and Dark HC. Every interactive UI boundary, icon, macro bar fill, and chart line meets ≥ 3.0:1 in Light and Dark, and ≥ 4.5:1 in HC.
+Every text/background pair meets WCAG 2.2 AA (≥ 4.5:1) in Light and Dark, and WCAG AAA (≥ 7.0:1) in Light HC and Dark HC. Every interactive UI boundary, icon, macro bar fill, and chart line meets ≥ 3.0:1 in Light and Dark, and ≥ 4.5:1 in HC. Adjacent muscle-map steps and step 0 vs `surface-raised` meet ≥ 1.5:1, with end-to-end span ≥ 3.0:1 (7.6:1–9.9:1 achieved). Per WCAG 2.2 SC 1.4.3, disabled controls (`--text-disabled`) are exempt from minimum contrast requirements.
 
 _Output of `node docs/design/tools/contrast.mjs`:_
 
-| Foreground | Background | Role | Min AA | Light | Dark | Light HC | Dark HC | Status |
+| Foreground | Background | Role | Min | Light | Dark | Light HC | Dark HC | Status |
 |---|---|---|---:|---:|---:|---:|---:|---|
 | `--text-primary` | `--surface-canvas` | Text | 4.5:1 | 15.87:1 | 15.58:1 | 21.00:1 | 19.47:1 | PASS |
 | `--text-primary` | `--surface-raised` | Text | 4.5:1 | 16.58:1 | 13.96:1 | 21.00:1 | 17.99:1 | PASS |
@@ -87,17 +91,29 @@ _Output of `node docs/design/tools/contrast.mjs`:_
 | `--macro-water-text` | `--macro-water-soft` | Text | 4.5:1 | 7.15:1 | 8.12:1 | 8.90:1 | 9.51:1 | PASS |
 | `--macro-water` | `--surface-raised` | UI | 3.0:1 | 6.17:1 | 7.76:1 | 9.08:1 | 11.25:1 | PASS |
 | `--chart-1` | `--surface-raised` | Chart | 3.0:1 | 6.47:1 | 7.15:1 | 9.07:1 | 10.05:1 | PASS |
-| `--chart-2` | `--surface-raised` | Chart | 3.0:1 | 5.50:1 | 6.76:1 | 8.28:1 | 9.25:1 | PASS |
+| `--chart-2` | `--surface-raised` | Chart | 3.0:1 | 7.19:1 | 6.76:1 | 9.33:1 | 9.25:1 | PASS |
 | `--chart-3` | `--surface-raised` | Chart | 3.0:1 | 5.64:1 | 8.03:1 | 8.06:1 | 11.13:1 | PASS |
-| `--chart-4` | `--surface-raised` | Chart | 3.0:1 | 6.16:1 | 9.55:1 | 8.73:1 | 12.71:1 | PASS |
+| `--chart-4` | `--surface-raised` | Chart | 3.0:1 | 6.25:1 | 9.55:1 | 8.46:1 | 12.71:1 | PASS |
 | `--chart-5` | `--surface-raised` | Chart | 3.0:1 | 7.16:1 | 6.63:1 | 10.50:1 | 9.80:1 | PASS |
 | `--chart-6` | `--surface-raised` | Chart | 3.0:1 | 7.56:1 | 6.31:1 | 12.08:1 | 11.29:1 | PASS |
 | `--chart-axis` | `--surface-raised` | Text | 4.5:1 | 6.72:1 | 6.31:1 | 15.07:1 | 13.65:1 | PASS |
+| `--muscle-0` | `--surface-raised` | Ramp | 1.5:1 | 1.64:1 | 1.73:1 | 1.81:1 | 1.74:1 | PASS |
+| `--muscle-1` | `--muscle-0` | Ramp | 1.5:1 | 1.51:1 | 1.67:1 | 1.55:1 | 1.70:1 | PASS |
+| `--muscle-2` | `--muscle-1` | Ramp | 1.5:1 | 1.98:1 | 1.83:1 | 2.08:1 | 1.94:1 | PASS |
+| `--muscle-3` | `--muscle-2` | Ramp | 1.5:1 | 1.90:1 | 1.66:1 | 1.90:1 | 1.76:1 | PASS |
+| `--muscle-4` | `--muscle-3` | Ramp | 1.5:1 | 1.71:1 | 1.51:1 | 1.61:1 | 1.56:1 | PASS |
+| `--muscle-4` | `--muscle-0` | Ramp span | 3.0:1 | 9.78:1 | 7.64:1 | 9.88:1 | 9.03:1 | PASS |
+| `--muscle-stroke` | `--surface-raised` | UI | 3.0:1 | 6.11:1 | 5.33:1 | 15.07:1 | 13.65:1 | PASS |
 
-Checked 65 semantic pairs across 4 themes (260 checks): ALL PASS.
+CVD separation (Machado 2009, CIE76 ΔE):
+- Light `--chart-2` (`#a8240c`) vs `--chart-4` (`#755e00`): protan ΔE = 28.7 (min 10), deutan ΔE = 16.9 — PASS
+- Light HC `--chart-2` (`#8a1c08`) vs `--chart-4` (`#5e4b00`): protan ΔE = 25.0 (min 10), deutan ΔE = 13.7 — PASS
+
+Theme block parity: media vs `[data-theme]`/`[data-contrast]` copies verified IDENTICAL.
+Checked 72 semantic pairs across 4 themes + 2 CVD checks (290 checks): ALL PASS.
 
 ### Colour-vision deficiency (CVD) & non-colour cues
-Chart series 1–6 follow an Okabe-Ito-derived hue progression (deep blue, vermilion, bluish green, deep ochre, reddish purple, neutral slate) separated in both hue and luminance across protanopia, deuteranopia, and tritanopia. **Colour is never the sole channel:**
+Chart series 1–6 follow an Okabe-Ito-derived hue progression verified with Machado, Oliveira & Fernandes (2009) severity 1.0 protanopia and deuteranopia simulation matrices in CIE76 L*a*b* (`--chart-2` vs `--chart-4` achieves protan ΔE = 28.7 in Light and 25.0 in Light HC). **Hard rule in `ChartContainer`: no series may ever rely on colour alone.** Every series combines colour with a distinct dash pattern or marker shape, plus a plain-English summary and a data-table toggle:
 
 | Series / Role | Token | Line style / stroke | Point marker | Non-colour cue |
 |---|---|---|---|---|
@@ -108,22 +124,22 @@ Chart series 1–6 follow an Okabe-Ito-derived hue progression (deep blue, vermi
 | Series 5 | `--chart-5` | Long dash `10 4`, 2 px | Hollow circle | Legend + table column |
 | Series 6 (raw points / baseline) | `--chart-6` | Raw dots (3 px radius) or thin solid 1.5 px | Cross / dot | Legend + table column |
 | Macros | `--macro-*` | Always paired with explicit label (`Protein`, `Carbs`, `Fat`, `Energy`) and unit (`g`, `kcal`/`kJ`) | — | Never icon/bar only |
-| Muscle-map heatmap | `--muscle-0..4` | Blue luminance ramp + numeric badge/table | — | Every muscle lists set count / `%` in an accessible table below the SVG |
+| Muscle-map heatmap | `--muscle-0..4` | Monotonic blue luminance ramp (≥ 1.5:1 per step, ≥ 7.6:1 span) + numeric table | — | Every muscle lists set count / `%` in an accessible table below the SVG |
 
 ---
 
 ## 3. Typography & Dynamic Type
 
 - **System fonts only (ADR-0002):** `--font-sans` resolves to SF Pro on Apple devices and Segoe UI Variable on Windows; `--font-mono` is reserved for recovery kits (`XXXXX-XXXXX-…`), barcodes, and diagnostics logs. Zero web fonts, zero font CDNs.
-- **iOS Dynamic Type:** `@supports (font: -apple-system-body) { html { font: -apple-system-body; } }` roots the `rem` unit to the user's iOS Text Size setting. Every text size token uses `rem`; never set pixel font sizes on body text or controls.
-- **Tabular numerals:** `html` sets `font-variant-numeric: tabular-nums` so calorie counters, rest countdowns, weights, reps, and table columns align vertically and never jitter when ticking.
-- **Reflow & 200% zoom:** Avoid fixed heights on text containers; allow button labels and metric rows to wrap cleanly at 320 px width and 200% browser zoom. Line length on prose/help screens is capped at `--measure-prose` (`65ch`).
+- **iOS Dynamic Type (real-device effect unverified until K5):** Inside `@layer base`, `tokens.css` sets `html { line-height: 1.5; font-family: var(--font-sans); font-variant-numeric: tabular-nums; }` followed by `@supports (font: -apple-system-body) { html { font: -apple-system-body; line-height: 1.5; font-family: var(--font-sans); } }` so iOS scales `rem` with the user's Dynamic Type setting without resetting `line-height` to `normal` or dropping `--font-sans`.
+- **Tabular numerals:** `html { font-variant-numeric: tabular-nums; }` is declared in `tokens.css` so calorie counters, rest countdowns, weights, reps, and table columns align vertically without jitter.
+- **Reflow & 200% zoom:** Avoid fixed heights on text containers; use `ch`/`rem` minimums on numeric cells where layouts narrow (`SetRow` narrow rule in `components.md`); allow button labels and metric rows to wrap cleanly at 320 px width and 200% browser zoom. Line length on prose/help screens is capped at `--measure-prose` (`65ch`).
 
 | Token | Size | Line height | Weight | Use |
 |---|---|---|---|---|
 | `--text-xs` | `0.75rem` | `1.35` | `500` | Provenance pills, table column labels, chart axis ticks, timestamps |
 | `--text-sm` | `0.875rem` | `1.4` | `400/500` | Secondary metadata, logger `Previous` column, helper text, error hints |
-| `--text-base` | `1rem` | `1.5` | `400/500` | Primary body copy, list rows, form inputs (≥ 16 px prevents iOS Safari auto-zoom!) |
+| `--text-base` | `1rem` | `1.5` | `400/500` | Primary body copy, list rows, form inputs (≥ 16 px prevents iOS Safari auto-zoom) |
 | `--text-lg` | `1.125rem` | `1.35` | `600` | Card headings, meal section headers, exercise titles in logger |
 | `--text-xl` | `1.375rem` | `1.25` | `600` | Mobile screen titles, prominent summary numbers |
 | `--text-2xl` | `1.75rem` | `1.2` | `700` | Desktop page headings, daily kcal remaining, Strength Score headline |
@@ -144,14 +160,14 @@ Chart series 1–6 follow an Okabe-Ito-derived hue progression (deep blue, vermi
 | Wide (`--bp-wide`) | `1440px` (tested up to `2560px`) | Centered shell max `1440px` (`--shell-max-w`) so reading widths never over-stretch |
 
 ### Spacing & radii
-- **Base rhythm:** 4 px increments (`--space-1` = 4 px through `--space-16` = 64 px). Page outer padding is `--space-4` (16 px) on phone and `--space-6` (24 px) on desktop. Card internal padding is `--space-4` (16 px); gap between stacked cards is `--space-3` (12 px) on phone and `--space-4` (16 px) on desktop.
+- **Base rhythm:** 4 px increments (`--space-1` = 4 px through `--space-16` = 64 px). Page outer padding is `--space-4` (16 px) on phone and `--space-6` (24 px) on desktop. Card internal padding is `--space-4` (16 px; `--space-3` = 12 px on compact phone cards such as logger exercise cards); gap between stacked cards is `--space-3` (12 px) on phone and `--space-4` (16 px) on desktop.
 - **Radii:** Inputs & buttons `--radius-md` (10 px), cards `--radius-lg` (14 px), bottom sheets & modals `--radius-xl` (20 px top corners on sheets), pills/badges `--radius-full`.
 - **Elevation:** Light theme pairs `--border-subtle` (1 px) with `--shadow-sm` on cards and `--shadow-lg` on sheets/modals. Dark theme relies primarily on surface step luminance (`--surface-canvas` → `--surface-raised` → `--surface-overlay`) plus 1 px `--border-default` hairlines.
 
 ### Touch targets & safe areas
-- **Minimum interactive target:** `--target-min: 44px` (`min-height: 44px; min-width: 44px`). Compact visual elements (like a `28px` set-type pill) expand their hit area to `44×44 px` via padding or pseudo-element hit slops.
+- **Minimum interactive target:** `--target-min: 44px` (`min-height: 44px; min-width: 44px`). Compact visual elements expand their hit area to `44×44 px` via padding or overlaid hit targets.
 - **Safe areas (ADR-0001):** `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`. Top sticky headers pad by `--safe-top`; bottom tab bar and bottom sheets pad by `--safe-bottom`. Landscape left/right notches pad by `--safe-left` / `--safe-right`.
-- **Keyboard inset (`--keyboard-inset`):** U1 binds a `window.visualViewport` listener on iOS that updates `--keyboard-inset` (`max(0, window.innerHeight - vv.height - vv.offsetTop)`) so sticky action bars and custom number-pad toolbars float cleanly above the software keyboard without clipping inputs.
+- **Keyboard inset (`--keyboard-inset`):** U1 binds a `window.visualViewport` listener on iOS that updates `--keyboard-inset` (`max(0, window.innerHeight - vv.height - vv.offsetTop)`) so sticky action bars and toolbars float cleanly above the software keyboard without clipping inputs.
 
 ### Z-index layers
 | Token | Value | Residents |
@@ -169,4 +185,12 @@ Chart series 1–6 follow an Okabe-Ito-derived hue progression (deep blue, vermi
 ### Motion & reduced motion
 - **CSS transitions first (ADR-0002):** No heavy animation library on the critical path. Use GPU-composited properties (`transform`, `opacity`) only.
 - **Durations:** `--duration-instant` (75 ms: button press, set check), `--duration-fast` (140 ms: hover, toggle, tab indicator), `--duration-normal` (220 ms: sheet slide, toast enter), `--duration-slow` (320 ms: modal fade, chart update).
-- **`prefers-reduced-motion: reduce`:** All duration tokens collapse to `0.01ms` (matching `styles.css` global override), slide transitions become instant opacity swaps, and auto-scrolling uses `behavior: auto`.
+- **`prefers-reduced-motion: reduce`:** All duration tokens collapse to `0.01ms`, slide transitions become instant opacity swaps, and auto-scrolling uses `behavior: auto`.
+
+---
+
+## 5. Tailwind CSS v4 namespace & `@theme inline` rules
+
+Tailwind CSS v4 reserves several CSS custom property namespaces (`--text-*`, `--radius-*`, `--font-*`, `--ease-*`, `--color-*`) inside `@theme`:
+- **Never write self-referential aliases** such as `--font-sans: var(--font-sans)` or `--radius-md: var(--radius-md)` inside `@theme inline`. Those produce cyclic custom properties inside `@layer theme` that resolve to invalid if the base token ever moves into `@layer base`. Keep `@theme inline` strictly to non-cyclic `--color-*` semantic aliases (e.g., `--color-fg: var(--text-primary)`).
+- **Namespace overlap caution:** Because `:root` in `tokens.css` defines `--text-xs`..`--text-3xl`, `--radius-xs`..`--radius-full`, `--font-sans`/`--font-display`/`--font-mono`, and `--ease-*` directly, Tailwind's utility classes (`text-xl`, `rounded-md`, `font-mono`) automatically read those values from `:root`. Builders **must not** redefine `--text-*--line-height` inconsistently (always pair explicit leading utilities like `leading-tight` / `leading-snug` when overriding Tailwind's default `--text-xl` size) and **must not** re-declare `--font-*`, `--radius-*`, or `--ease-*` inside `@theme inline`.
