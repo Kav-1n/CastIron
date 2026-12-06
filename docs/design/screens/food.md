@@ -1,7 +1,7 @@
 # Screen Specs — Food & Nutrition (`/food/*`)
 
 **Owner:** B5 (Nutrition).
-**Stories:** NU-1 through NU-8, FD-1 through FD-10, WB-1, WB-2.
+**Stories:** NU-1 through NU-8, FD-1 through FD-11, WB-1, WB-2.
 
 ---
 
@@ -137,7 +137,8 @@ Sub-50 ms offline food search (FD-1), time-of-day smart recents (FD-10), serving
 2. **Recent (`tab=recent`, default when opened from Today):** Smart recents ranked by time-of-day proximity (FD-10) + recent frequency, with 1-tap `+` quick-log.
 3. **Frequent (`tab=frequent`):** Most logged items over the past 90 days.
 4. **Mine (`tab=mine`):** Filter chips (`All · Custom foods · Recipes · Saved meals`) + `"+ New"` shortcut.
-5. **Quick (`tab=quick`):** Two modes via segmented toggle:
+5. **Quick (`tab=quick`):** Two modes via segmented toggle, plus the **`Ask AI`** entry (FD-11) at the end of the
+   same row:
    - **Quick Add (NU-4):**
      - **Fields in order:** `Energy` (labelled for the user's energy unit per [`content.md`](../content.md) §2: `"Calories (kcal)"` or `"Energy (kJ)"`), `Protein (g)`, `Carbs (g)`, `Fat (g)`, `Label` (optional, max 200 characters, e.g. `"Cafeteria lunch"`), `Section`. Each numeric field is optional on its own; **at least one of the four is required**.
      - **Focus & Numbers-light mode:** In standard mode, `Energy` is auto-focused; the energy-only path stays **2 interactions** (type energy → tap **`Add`** or press `Cmd/Ctrl + Enter`). In **Numbers-light mode (WB-2)**, the `Energy` field is **not rendered at all (hidden, not optional)**, `Protein` is auto-focused, no energy figure or preview appears anywhere, and derived energy (`4P + 4C + 9F`) is still stored in the snapshot.
@@ -163,6 +164,10 @@ Sub-50 ms offline food search (FD-1), time-of-day smart recents (FD-10), serving
        - `invalidQuantity` (amount is `0` or unreadable): `"Amount must be greater than 0 (for example, 150 g or 1.5 cups)."`
        - Rows with `missingFood` or `invalidQuantity` remain editable inline and are **excluded from the `Add all (n)` count** until fixed or removed.
        - **No search match row state:** Shows `"No match found for '{query}'"` with two inline actions: **`Search again`** (opens food search picker for that row) and **`Create food`** (opens custom food editor with the name prefilled).
+   - **Ask AI entry (FD-11):** An **`Ask AI`** button (accessible name `"Ask AI about a meal photo"`) sits at the end of
+     the `Quick Add | Multi-Add` toggle row, on iPhone and in the desktop pane. It opens
+     `/food/$day/ask-ai?section=<id>` (Route 8) with the current section. Route 8's `Describe instead` comes back here
+     with Multi-Add selected (router state `{ quickMode: 'multi' }`, no URL param) and focus in the Multi-Add text box.
 6. **Serving Selector Sheet (FD-2):** Tapping any food row (instead of `+`) opens the Serving panel: `Quantity` `NumberField` + quick fraction chips (`0.5`, `1`, `1.5`, `2`) + `Unit` `Select` (`g`, `oz`, `ml`, `fl oz`, food portions, or `servings`/`grams` for cooked-weight recipes), live Energy + P/C/F + key micros preview, `Section` picker, `"Check the label"` warning + `"Fix → save as my food"` if flagged (FD-4), and primary **`Add to Lunch`** button.
 
 ### States
@@ -265,3 +270,237 @@ Group recurring food combinations (e.g., `"Post-workout shake"`) for 1-tap loggi
   - **Read-only (`v > known`):** `"Update Castiron to edit this"` banner disables edits while preserving `[Log meal now]` if readable.
   - **Long content:** Long item lists scroll smoothly with sticky `[Save]` and `[Log meal now]` footer.
   - **Numbers-light mode (WB-2):** Meal list rows and editor preview omit energy totals and show item count + macros only.
+
+---
+
+## Route 8: `/food/$day/ask-ai` (Ask your AI, FD-11)
+
+### Purpose
+Log a meal from a photo through the assistant the user already has (ChatGPT, Claude or Gemini; free plans work),
+without Castiron calling any AI service ([ADR-0008](../../adr/0008-ask-your-ai.md)). Castiron prepares the photo and a
+prompt, the user sends both to their assistant and pastes the answer back, and nothing is saved until the user has
+checked every row. The AI only names foods and estimates amounts; energy and nutrients come from Castiron's food
+database.
+- **URL params:** `?section=<id>`, validated like Route 3; a missing or unknown id falls back to Route 3's default
+  section.
+- **Entry:** Route 3 → Quick tab → `Ask AI`. **Back** (`‹`) returns to `/food/$day/add?section=<id>&tab=quick`.
+- **Desktop:** Embedded in the right-hand split pane of `/food/$day`, like Route 3 (and directly routable).
+- **Copy:** every string is in [`content.md`](../content.md) §5; the quoted strings below come from there.
+- **One page, no saved state:** all steps sit on one page, so pasting still works if iOS reloads Castiron while the
+  user is in the AI app. The photo is then gone, by design.
+
+### Layout — iPhone (`390×844`, share flow, photo ready)
+```text
+┌─────────────────────────────────────┐
+│ [‹] Ask your AI                     │ ← h1; Back returns to Add Food → Quick
+│     Lunch · Today                   │
+├─────────────────────────────────────┤
+│ Get a food list from ChatGPT,       │
+│ Claude or Gemini, then check it     │
+│ here.                               │
+│                                     │
+│ (1) Photo                           │
+│ ┌───────┐ Photo ready. Location     │
+│ │ thumb │ data removed.             │
+│ └───────┘ [Change photo] [Remove]   │
+│                                     │
+│ (2) Ask your AI                     │
+│ [    Copy prompt & share photo    ] │ ← Primary, full width (share flow only)
+│ [Copy prompt]          [Save photo] │
+│ Pick ChatGPT, Claude or Gemini,     │
+│ then paste the prompt there.        │
+│ If your AI app isn't listed, tap    │
+│ Save Image, then attach the photo   │
+│ in the app.                         │
+│ Open: ChatGPT ↗  Claude ↗  Gemini ↗ │ ← Plain links, new tab, no query string
+│ [See the prompt ▾]                  │ ← Disclosure: the exact prompt, read-only
+│                                     │
+│ (3) Paste the answer                │
+│ Your AI's answer                    │
+│ ┌─────────────────────────────────┐ │
+│ │                                 │ │ ← Textarea, 6 rows, no maxlength
+│ └─────────────────────────────────┘ │
+│ [Paste]                [Find foods] │
+│                                     │
+│ Rather type it? [Describe instead]  │ ← Opens Multi-Add (FD-8)
+└─────────────────────────────────────┘
+```
+
+Review, below the steps after `Find foods` (same page):
+```text
+┌─────────────────────────────────────┐
+│ Check the foods (4)                 │ ← h2; focus lands here after Find foods
+│ ┌─────────────────────────────────┐ │ ← Banner, shown in every mode
+│ │ AI photo estimates are often    │ │
+│ │ off by about a third. Check the │ │
+│ │ grams before you add them.      │ │
+│ └─────────────────────────────────┘ │
+│ Rice, white, cooked  [AI estimate]  │
+│ [120] [g ▾]    156 kcal  [Remove]   │ ← kcal hidden in numbers-light (WB-2)
+│ Chicken breast, grilled             │
+│ [AI estimate]                       │
+│ [150] [g ▾]    248 kcal  [Remove]   │
+│ Olive oil            [AI estimate]  │
+│ [10] [ml ▾]     80 kcal  [Remove]   │
+│ chili crisp          [AI estimate]  │
+│ No match found for 'chili crisp'    │ ← Unmatched row: B5a's row state
+│ [Search again]       [Create food]  │
+│ Skipped 1 line.                     │
+│ [Show skipped lines]                │ ← Disclosure: each line + reason, plain text
+├─────────────────────────────────────┤
+│ [           Add all (3)           ] │ ← Sticky; counts matched rows only
+└─────────────────────────────────────┘
+```
+
+### Layout — Desktop (`1440×900`, copy flow)
+```text
+┌────────────────────────────────────┐
+│ [‹] Ask your AI     Lunch · Today  │ ← Right-hand pane of /food/$day, same width as Add Food
+├────────────────────────────────────┤
+│ (1) Photo                          │
+│ [thumb] Photo ready. Location data │
+│         removed.                   │
+│         [Change photo] [Remove]    │
+│                                    │
+│ (2) Copy the photo                 │
+│ [Copy photo]  Paste it into a new  │ ← ClipboardItem image/png
+│               chat: ChatGPT ↗      │
+│               Claude ↗  Gemini ↗   │
+│ [Save photo]  [Share photo]        │ ← Share photo only when canShare({ files }) passes
+│                                    │
+│ (3) Copy the prompt                │
+│ [Copy prompt] Paste it with the    │
+│               photo, then send.    │
+│ [See the prompt ▾]                 │
+│                                    │
+│ (4) Paste the answer               │
+│ Your AI's answer                   │
+│ ┌────────────────────────────────┐ │
+│ │                                │ │
+│ └────────────────────────────────┘ │
+│ [Paste]        [Find foods ⌘/Ctrl↵]│ ← Cmd/Ctrl+Enter in the textarea = Find foods
+│ [Describe instead]                 │
+└────────────────────────────────────┘
+```
+- The diary column stays visible on the left (Route 2 desktop layout). The review list appears in the pane under the
+  last step, with `Add all (n)` sticky at the pane's bottom edge.
+- The step numbers are visible badges; each step is a `section` with an `h2` whose accessible name includes the step
+  ("Step 2 of 4: Copy the photo").
+
+### Choosing the ask step
+Castiron picks the ask step from what the browser can do, never from its name. It checks when the page opens and
+again when a photo is ready (`canShare` is called with the real file):
+- **Share flow** (iPhone Safari tab and home-screen app): `matchMedia('(pointer: coarse)')` matches and
+  `navigator.canShare({ files: [photo] })` returns `true`. Steps: 1 Photo, 2 Ask your AI, 3 Paste the answer.
+  - `Copy prompt & share photo` starts `navigator.clipboard.writeText(prompt)` without awaiting it, then calls
+    `navigator.share({ files: [photo] })` in the same tap. Copy first, share second: `share()` uses up the tap
+    (transient activation), and the clipboard write needs it too (ADR-0008 §8).
+  - `Copy prompt` and `Save photo` stay visible as separate buttons, so every part also works as its own tap.
+- **Copy-photo flow** (desktop Chrome, Edge and Safari; Firefox 127+): not the share flow, and `window.ClipboardItem`
+  and `navigator.clipboard.write` exist. Steps: 1 Photo, 2 Copy the photo, 3 Copy the prompt, 4 Paste the answer
+  (desktop layout above).
+  - `Copy photo` writes one `ClipboardItem` of `image/png`, made from the re-encoded photo's pixels. The item gets a
+    `Promise<Blob>` so the write starts inside the tap, which Safari requires.
+  - `Share photo` appears next to `Save photo` only when `canShare({ files })` passes (Chrome and Edge on Windows,
+    and on macOS since Chrome 128; Safari on macOS).
+- **Basic flow** (anything else, for example Firefox before 127): steps 1 Photo, 2 Ask your AI, 3 Paste the answer,
+  where step 2 has `Copy prompt`, `Save photo`, the save-and-attach hint and the three links.
+- **In every flow:** the three links (`ChatGPT`, `Claude`, `Gemini`) go to `https://chatgpt.com`, `https://claude.ai`
+  and `https://gemini.google.com` with `target="_blank"` and `rel="noopener noreferrer"`, and never carry a query
+  string: a prefilled prompt could be sent before the photo is attached. `See the prompt` (a disclosure next to
+  `Copy prompt`) shows the exact prompt read-only and selectable, so the user can see what is sent and copy it by
+  hand if the clipboard fails. `Describe instead` is always on the page.
+- **Before a photo is ready:** step 1's `Choose photo` is the primary button. Step 2 shows the text `Choose a photo
+  first.` in place of the buttons that need the photo (`Copy prompt & share photo`, `Copy photo`, `Share photo`,
+  `Save photo`); `Copy prompt`, `See the prompt` and the links work without a photo. The paste step always works, so
+  an answer can be pasted after iOS has reloaded Castiron.
+
+### States
+- **First use on this device (notice):** before anything else, a modal dialog shows the privacy notice
+  ([`content.md`](../content.md) §5.3). `Continue` saves `castiron.askAi.noticeSeen = 'true'` (a registered device
+  key) and closes it; `Not now` and Escape go back to Route 3's Quick tab without saving anything. The page behind
+  the dialog is inert. On later visits the dialog doesn't appear.
+- **No photo yet:** step 1 shows `Choose photo` (primary), which opens the file picker (`accept="image/*"`, no
+  `capture`, so iOS offers Photo Library, Take Photo and Choose File). Step 2 shows `Choose a photo first.` instead
+  of the photo buttons.
+- **Preparing:** the photo button reads `Preparing photo…` and is busy (`aria-disabled`, keeps focus) while
+  Castiron decodes, rotates, scales and re-encodes the photo in memory (usually well under a second).
+- **Photo ready:** a thumbnail (`blob:` URL, alt `Your meal photo`), the status `Photo ready. Location data removed.`,
+  and `Change photo` (same button, new label) plus `Remove`. `Remove` drops the photo and revokes the URL, and the
+  button goes back to `Choose photo`. Choosing another photo replaces the first one.
+- **Photo can't be opened** (for example a HEIC photo in a desktop browser, a damaged file or not an image): the
+  message `Castiron couldn't open this photo. Choose a JPEG or PNG, or describe the meal instead.` appears under the
+  button, which reads `Choose another`, with `Describe instead` next to the message. No partial photo is kept.
+- **Share sheet:** if the user closes it without choosing an app (`AbortError`), the share adds no message and no
+  announcement (the copy's own `Prompt copied.` still shows). Any other failure shows `Couldn't open the share
+  sheet. Save the photo instead, then attach it in your AI app.` and the fallback buttons stay where they are.
+- **Copying:** success shows the status `Prompt copied.` or `Photo copied.` next to the button for 4 s. A failed
+  prompt copy shows `Couldn't copy the prompt. Try again, or copy it from See the prompt.`; a failed photo copy
+  shows `Couldn't copy the photo. Save it instead, then attach it in the chat.` Failures stay until the next action.
+- **Save photo:** downloads the re-encoded photo as `castiron-meal.jpg` (an `<a download>` that reuses the
+  thumbnail's object URL, so it is revoked with the thumbnail). No status: the browser shows its own download prompt.
+- **Paste button:** `navigator.clipboard.readText()` puts the text in the box (replacing what was there) and runs
+  `Find foods` at once. When reading is blocked or unsupported (`NotAllowedError`, no API, Safari's paste callout
+  dismissed), focus moves to the box and a quiet hint says how to paste by hand (iPhone: `Touch and hold in the box,
+  then tap Paste.`; otherwise: `Click in the box and press Ctrl+V (⌘V on a Mac).`). An empty clipboard shows
+  `Your clipboard is empty. Copy the answer in your AI app first.`
+- **Answer problems** (shown under the box as a `FieldError`; focus moves to the box; nothing below changes):
+  - empty: `There's no answer to read yet. Paste your AI's answer into the box.`
+  - over 10,000 characters (`tooLong`): `That answer is over 10,000 characters. Copy just the food list and paste it
+    again.`
+  - no usable line (`noFoods`): `No foods with grams or ml found in this answer. Ask your AI to answer in the
+    format from the prompt, or describe the meal instead.`, with `Describe instead` next to it.
+  - over 50 foods (`tooManyItems`): `That answer lists more than 50 foods. Paste up to 50 at a time.`
+- **Review:** appears under the steps after `Find foods` (layout above): heading `Check the foods ({n})`, the banner,
+  then B5a's Multi-Add review rows, each with the `AI estimate` chip. Rows that didn't match show B5a's
+  `No match found for '{query}'` with `Search again` and `Create food`. Lines that look like foods but have no grams
+  or ml, or can't be read, are counted (`Skipped 1 line.` / `Skipped {n} lines.`), and `Show skipped lines` lists
+  each one as plain text with its reason (`No grams or ml` or `Couldn't read this line`). Headings, totals and chat
+  around the list are dropped without comment. `Add all ({n})` counts only rows that are ready to save and is
+  disabled at 0. Running `Find foods` again replaces the whole review.
+- **Saving:** `Add all ({n})` saves every ready row in one write (B5a's Multi-Add save, one Undo), with
+  `flags.estimated: true` and one shared `group` labelled `AI estimate` (ADR-0008 §6), then returns to the diary
+  (`/food/$day`; on desktop the pane closes) and shows B5a's Undo toast. A failed write keeps the review and shows
+  B5a's save error.
+- **Offline:** the whole page works offline; only the assistants need a connection, inside their own apps. Castiron
+  makes no network request on this page (searching Open Food Facts from a review row follows Route 3's consent
+  rules).
+- **After iOS reloads Castiron** while the user is in the AI app: the page opens again from the URL; the photo is
+  gone (memory only, by design) and step 1 is back to `Choose photo`, but pasting and the review work as usual.
+- **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):** the review shows no energy (`kcal`/`kJ`) on
+  any row or total, as in Multi-Add; macros stay. Nothing else on the page shows energy. The banner and the chips are
+  about grams and stay in both modes.
+- **Long content:** long food names wrap to two lines; the review holds up to 50 rows and scrolls with `Add all ({n})`
+  sticky; the skipped list wraps each line and never scrolls sideways at 320 px.
+- **Leaving the page** (Back, another tab, closing the app) discards the photo, revokes its object URL and drops the
+  pasted answer. Nothing from this page is stored except the saved entries and the notice key.
+
+### Accessibility
+- **Focus order (share flow):** Back → `Choose photo`/`Change photo` → `Remove` → `Copy prompt & share photo` →
+  `Copy prompt` → `Save photo` → `ChatGPT` → `Claude` → `Gemini` → `See the prompt` → answer box → `Paste` →
+  `Find foods` → `Describe instead` → review (heading, rows in B5a's order, `Show skipped lines`) → `Add all ({n})`.
+- **Focus order (copy-photo flow):** Back → photo buttons → `Copy photo` → the three links → `Save photo` →
+  `Share photo` (when shown) → `Copy prompt` → `See the prompt` → answer box → `Paste` → `Find foods` →
+  `Describe instead` → review.
+- **Focus moves:** on arrival, focus goes to the `h1` (the usual route rule), or to the notice dialog's `Continue`
+  when the notice shows; after `Continue` it goes to the `h1`. `Not now` and Back return to Route 3 with focus on its
+  `Ask AI` button. After `Find foods`, focus moves to the review heading `Check the foods ({n})` (`tabindex="-1"`).
+  After an answer problem, it moves to the answer box. The photo button keeps focus while it changes label
+  (`Choose photo` → `Preparing photo…` → `Change photo`); after `Remove`, focus goes to that same button.
+- **Keyboard:** every control is a native button, link or text box reached with Tab. The photo picker opens from a
+  real button (React Aria `FileTrigger`). In the answer box, Enter adds a new line and Cmd/Ctrl+Enter runs
+  `Find foods`. Escape closes the notice like `Not now`. The page adds no single-key shortcuts of its own (the
+  `/food` ones in [`ia.md`](../ia.md) §5 still apply outside text boxes).
+- **Screen readers:** each step is a `section` named by its `h2`; the visible number badge is `aria-hidden`, and the
+  heading carries visually hidden text so it reads "Step 2 of 4: Copy the photo" (or "Step 2 of 3: Ask your AI").
+  Statuses (`Preparing photo…`, `Photo ready. Location data removed.`, `Photo removed.`, `Prompt copied.`,
+  `Photo copied.`) go through U1's polite live-region helper; share and copy failures use the assertive one. A closed
+  share sheet announces nothing. Answer problems are `FieldError`s tied to the box with `aria-describedby`.
+- **Names:** the thumbnail's alt text is `Your meal photo`; each assistant link reads "ChatGPT, opens in a new tab"
+  (visually hidden suffix, the `↗` icon is `aria-hidden`); `Ask AI` on Route 3 is named `Ask AI about a meal photo`.
+- **Review:** the banner is a `role="note"` directly after the heading, so it is read before the rows. Each row's
+  accessible name includes the chip text ("Rice, white, cooked, 120 grams, AI estimate"); the chip is never the only
+  cue (text, not colour). `Show skipped lines` is a disclosure button with `aria-expanded`.
+- **Touch and layout:** every button and link is at least 44 × 44 px, including the three links in the `Open:` row.
+  The page reflows at 320 px and at 200% zoom with no sideways scrolling. With `prefers-reduced-motion: reduce`, the
+  jump to the review scrolls without animation.

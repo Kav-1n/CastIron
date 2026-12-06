@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 15:35 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 15:55 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: core data layer (B4a) in review fixes; B2b (exercise `needs`) building; spec rounds for U1f, B3b, Ask
@@ -17,10 +17,10 @@ your AI and the four S1 review specs. Feature wave F1 starts once B4a and U1f me
   (Gemini and Claude); Claude Code on Claude Pro is the only fallback. Reviewers come from the other model family.
 - Running (Orca): **B4a fix 1** (`ctx_ca0f7345c7ec`, claude-opus; worktree `b4a-data-layer`; review FIX NEEDED
   `b75dba0`), **B2b** (`ctx_71a7f95a1013`, gemini-carbon; worktree `b2b-apparatus`).
-- Running (local, in this worktree, no commits): U1f and B3b spec writer; B5c spec checker (the Ask-your-AI drafts
-  are written: B5c + review spec, ADR-0008, PRD FD-11, food/ia/content screens); review-spec writer (B7a1, B7a2 and
-  B7c written, B8 next).
-- Specs ready: A1x, B2b, B4b, B5a, B6a, B5b-1, B5b-2, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1.
+- Running (local, in this worktree, no commits): U1f and B3b spec writer (U1f and its review spec written, B3b
+  next); review-spec writer (`reviews/B8-review.md` written, coordinator review pending).
+- Specs ready: A1x, B2b, B4b, B5a, B6a, B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1.
+  Ask your AI (ADR-0008, PRD FD-11, B5c and its review spec) is committed.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -59,14 +59,12 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    `ctx_5f6cdfefe06f` (base `b75dba0`) → merge `--no-ff` with CI green → lint + typecheck → release → **B4b**
    (claude-opus, reviewer gemini-4-carbon-high).
 3. **B2b** → review (claude-opus, `reviews/B2b-review.md`, base `729f6b2`) → fixes → merge → release.
-4. **B5c spec check** → apply fixes and "Photo estimate" → "AI estimate" (B5c.md, content.md, food.md, ADR-0008) →
-   commit the Ask-your-AI docs with the pending Q2, B8, A1x, KNOWN_ISSUES and review-common edits → S1 #8 content
-   strings.
+4. **S1 follow-up 8:** the content.md §4.2, §3.2 and §4.3 strings listed in `docs/notes/S1.md` (lines 174–178).
 5. **Local writers:** review and commit U1f + B3b (then dispatch U1f, gemini-4-neon-high / claude-sonnet; it must
-   merge before B6a, B7a1, B7a2 and B7c; B3b any time) and the four review specs.
+   merge before B6a, B7a1, B7a2, B7c and B5c; B3b any time) and the B8 review spec.
 6. **A1x** (gemini-4-carbon-high, verified by Claude) after B4a merges and the Ask-your-AI docs are committed.
-7. Feature waves: F1 (B5a, B6a, B7a1, B7a2) after B4a and U1f; then B8, B7c, B5c, B5b-1 ∥ B5b-2,
-   B6b-1 → B6b-2 (needs B2b), B7b. Then Q1–Q4, optional B9, then L1.
+7. Feature waves: F1 (B5a, B6a, B7a1, B7a2) after B4a and U1f; then B8, B7c, B5c (after B5a and U1f; check
+   B5a's seams first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b), B7b. Then Q1–Q4, optional B9, then L1.
 
 ## Blockers / needs user (ask only when the work reaches them)
 - **Deploy:** needs the user's Cloudflare login, an origin name, and explicit approval (ARCH §15, §19 #14).

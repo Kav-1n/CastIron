@@ -457,3 +457,20 @@ Newest last. One entry per milestone: what changed, where, and verification.
   B4a/B8 on partial imports (a bad record is reported and the rest imports; nothing makes `importData` throw); B8
   "Clear caches" leaves Workbox's `workbox-expiration` store alone; A1x gains the gym, import-rule, ownership, B7a
   split, import-as-built, `needs` and Ask-your-AI items.
+
+## 2026-12-06 15:55 EST — Ask your AI specs committed; B5c spec check applied; three review specs accepted
+
+- B5c spec check (local research subagent): no blocker, 3 major, 6 minor and 6 nits, all applied. Among them: the
+  quick-add section fallback, the extractor's unit boundary and digit-grouping rules, the golden-table notation, the
+  Banner roles, the `apps/web/src/workers/` path, the import merge with B5b-1, and the E2E rules (U1f's console guard
+  with no `allowedConsoleErrors` except a narrow offline `Failed to load resource` pattern; the share flow runs with
+  the coarse-pointer mock; a WebKit offline skip only with coordinator approval). B5c now depends on U1f.
+- "Photo estimate" became "AI estimate" everywhere (B5c, its review spec, ADR-0008, food.md, content.md).
+- Photo inputs carry no `capture` attribute (B7a2, body.md): on iOS any `capture` value opens only the camera and
+  hides the photo library.
+- Committed: ADR-0008 and its README row, PRD FD-11 (with the non-goals and plan-maker hunks), food.md Route 8,
+  ia.md, content.md §§5–6, body.md, B5c and `reviews/B5c-review.md` (line refs remapped to the fixed spec), the
+  accepted `reviews/B7a1-review.md`, `B7a2-review.md` and `B7c-review.md`, `_feature-review-common.md`, and the
+  pending edits to B7a1, B7a2, B8 (Clear caches leaves `workbox-expiration`; the storage key list), Q2, A1x and
+  KNOWN_ISSUES (K5 device checks for Ask your AI).
+- Still local until reviewed: U1f and `reviews/U1f-review.md`, `reviews/B8-review.md`; B3b is being written.

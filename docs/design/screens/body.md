@@ -65,7 +65,7 @@ Private, **on-device-only** progress photos with pose tags and side-by-side comp
 ### Layout — iPhone (`390×844`) & Desktop (`1440×900`)
 - **Top privacy callout (always visible when photos exist or on first run):**
   > `"Stored on this device only. Progress photos are never uploaded to the sync server. Include them in backups via Export & Import."`
-- **Toolbar:** Pose filter chips (`All | Front | Side | Back | Other`), **`Compare`** toggle button, **`+ Add photo`** primary button (`<input type="file" accept="image/*" capture="environment">`).
+- **Toolbar:** Pose filter chips (`All | Front | Side | Back | Other`), **`Compare`** toggle button, **`+ Add photo`** primary button (`<input type="file" accept="image/*">` with no `capture` attribute, so iOS offers the Photo Library as well as the camera).
 - **Grid:** 3-column thumbnail grid (mobile) / 5-column grid (desktop), each showing date + pose tag (`"Dec 1 · Front"`).
 - **Side-by-side Compare Mode:** Select any 2 photos → opens split compare view (`Left: Sep 1 · 81.2 kg` vs `Right: Dec 1 · 78.4 kg` — weights hidden in Numbers-light mode) with date/pose swap dropdowns and zoom/fit toggle.
 - **Single Photo View:** Full image, date, pose editor, optional note, delete (with confirmation dialog since binary blobs aren't synced).
