@@ -1,5 +1,6 @@
 import { Sun } from 'lucide-react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { SETTINGS_SECTION_IDS, type SettingsSectionId } from './contributions';
 import { appRegistry, buildRegistry, normalizeKeyCombo, scopesOverlap } from './registry';
 
 const Dummy = () => null;
@@ -26,8 +27,8 @@ describe('app/registry', () => {
   it('throws on duplicate settings section, Today card, quick action, shell slot, and command ids', () => {
     expect(() =>
       buildRegistry([
-        { settingsSections: [{ id: 'general', title: 'General', order: 1, Component: Dummy }] },
-        { settingsSections: [{ id: 'general', title: 'Other', order: 2, Component: Dummy }] },
+        { settingsSections: [{ id: 'general', title: 'General', Component: Dummy }] },
+        { settingsSections: [{ id: 'general', title: 'Other', Component: Dummy }] },
       ]),
     ).toThrow(/Duplicate settings section id "general"/);
 
@@ -58,6 +59,64 @@ describe('app/registry', () => {
         { commands: [{ id: 'cmd.a', keys: 'y', label: 'B', scope: '/train', run: noop }] },
       ]),
     ).toThrow(/Duplicate command id "cmd.a"/);
+  });
+
+  it('orders settings sections strictly by SETTINGS_SECTION_IDS and rejects unknown ids', () => {
+    const ordered = buildRegistry([
+      {
+        settingsSections: [
+          { id: 'storage', title: 'Storage', Component: Dummy },
+          { id: 'diary', title: 'Diary', Component: Dummy },
+          { id: 'general', title: 'General', Component: Dummy },
+          { id: 'training', title: 'Training', Component: Dummy },
+        ],
+      },
+    ]);
+    expect(ordered.settingsSections.map((s) => s.id)).toEqual([
+      'general',
+      'diary',
+      'training',
+      'storage',
+    ]);
+    expect(SETTINGS_SECTION_IDS).toEqual([
+      'general',
+      'diary',
+      'training',
+      'equipment',
+      'wellbeing',
+      'privacy',
+      'storage',
+    ]);
+
+    const bogusId = 'not-a-real-section' as SettingsSectionId;
+    // Dev/test mode throws loudly on unknown section ids
+    expect(() =>
+      buildRegistry([{ settingsSections: [{ id: bogusId, title: 'Bogus', Component: Dummy }] }], {
+        isProd: false,
+      }),
+    ).toThrow(/Unknown settings section id "not-a-real-section"/);
+
+    // Production mode warns and skips the invalid entry while keeping valid ones
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const prodRegistry = buildRegistry(
+        [
+          {
+            settingsSections: [
+              { id: bogusId, title: 'Bogus', Component: Dummy },
+              { id: 'privacy', title: 'Privacy', Component: Dummy },
+            ],
+          },
+        ],
+        { isProd: true },
+      );
+      expect(prodRegistry.settingsSections.map((s) => s.id)).toEqual(['privacy']);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Unknown settings section id "not-a-real-section"'),
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('allows reusing the same key across disjoint scopes, and throws on overlapping clashes', () => {

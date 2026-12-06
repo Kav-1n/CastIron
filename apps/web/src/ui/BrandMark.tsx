@@ -3,7 +3,11 @@ export interface BrandMarkProps {
   readonly decorative?: boolean;
 }
 
-/** Castiron forged-plate emblem (`docs/design/assets/mark.svg`). */
+/**
+ * Castiron forged-plate emblem (`docs/design/assets/mark.svg`).
+ * Brand artwork fills (`#1b1f23`, `#ff8a4c`, `#f1f1ee`) are intentionally fixed across light
+ * and dark themes to match the published app icon and favicon verbatim.
+ */
 export function BrandMark({ className = 'h-7 w-7', decorative = true }: BrandMarkProps) {
   return (
     <svg

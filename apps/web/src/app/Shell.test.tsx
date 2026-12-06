@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { RouterProvider } from '@tanstack/react-router';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,6 +6,7 @@ import axe from 'axe-core';
 import { Droplets, Dumbbell } from 'lucide-react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetSyncStatusForTests, setSyncStatus } from '@/sync';
+import { ModalDialog } from '@/ui/Dialog';
 import { resetToastsForTests } from '@/ui/Toast';
 import { ErrorBoundary, setDiagnosticsLogger } from './ErrorBoundary';
 import { resetUpdateStateForTests } from './pwa';
@@ -25,9 +27,15 @@ function stubDesktopMatchMedia(isDesktop: boolean) {
 
 describe('app shell, Today, More, and SettingsHost', () => {
   beforeAll(async () => {
-    // Pre-warm lazy overlay modules so Vite transform time never races Testing Library's findBy timeout under load.
-    await Promise.all([import('@/ui/Dialog'), import('@/ui/Switch')]);
-  });
+    // Pre-warm lazy shell and overlay modules so Vite transform time never races hook or findBy timeouts under host load.
+    await Promise.all([
+      import('@/ui/Dialog'),
+      import('@/ui/Switch'),
+      import('./MoreHub'),
+      import('./SettingsHost'),
+      import('@/features/today/CustomizeTodaySheet'),
+    ]);
+  }, 60_000);
 
   afterEach(() => {
     window.localStorage.clear();
@@ -131,11 +139,22 @@ describe('app shell, Today, More, and SettingsHost', () => {
       'Nutrition card body',
     ]);
 
-    // Open Customize sheet, move Nutrition up, and hide Today's workout
+    // Open Customize sheet, verify axe-core clean (all impacts), move Nutrition up, and hide Today's workout
     await user.click(screen.getByRole('button', { name: 'Customize' }));
     expect(
       await screen.findByRole('heading', { name: 'Customize Today' }, { timeout: 15_000 }),
     ).toBeInTheDocument();
+
+    const sheetAxe = await axe.run(document.body, {
+      rules: {
+        // jsdom has no layout/CSS cascade; colour contrast is verified by D1's checker and E2E pages.
+        'color-contrast': { enabled: false },
+      },
+    });
+    expect(
+      sheetAxe.violations.map((v) => `${v.impact ?? 'unknown'}:${v.id}: ${v.help}`),
+      JSON.stringify(sheetAxe.violations, null, 2),
+    ).toEqual([]);
 
     await user.click(screen.getByRole('button', { name: 'Move Nutrition up' }));
     await user.click(screen.getByRole('switch', { name: "Today's workout" }));
@@ -180,14 +199,12 @@ describe('app shell, Today, More, and SettingsHost', () => {
             id: 'diary',
             title: 'Food Diary',
             description: 'Meal sections and water presets',
-            order: 20,
             Component: () => <p>Diary settings panel content</p>,
           },
           {
             id: 'general',
             title: 'Units & Display',
             description: 'Units, energy, theme and shortcuts',
-            order: 10,
             Component: () => <p>General settings panel content</p>,
           },
         ],
@@ -204,7 +221,7 @@ describe('app shell, Today, More, and SettingsHost', () => {
     );
 
     const navLinks = await screen.findAllByRole('link', { name: /Units & Display|Food Diary/i });
-    // Sorted by contributed `order` (10 before 20)
+    // Sorted strictly by canonical `SETTINGS_SECTION_IDS` order (`general` before `diary`)
     expect(navLinks[0]).toHaveTextContent('Units & Display');
     expect(navLinks[1]).toHaveTextContent('Food Diary');
 
@@ -229,13 +246,93 @@ describe('app shell, Today, More, and SettingsHost', () => {
 
     const results = await axe.run(container, {
       rules: {
+        // jsdom has no layout/CSS cascade; colour contrast is verified by D1's checker and E2E pages.
         'color-contrast': { enabled: false },
       },
     });
     expect(
-      results.violations.map((v) => `${v.id}: ${v.help}`),
+      results.violations.map((v) => `${v.impact ?? 'unknown'}:${v.id}: ${v.help}`),
       JSON.stringify(results.violations, null, 2),
     ).toEqual([]);
+  });
+
+  it('marks the iPhone More tab active on /more, /settings, /settings/general, and contributed moreLinks routes', async () => {
+    stubDesktopMatchMedia(false);
+    const registry = buildRegistry([
+      {
+        settingsSections: [
+          {
+            id: 'general',
+            title: 'Units & Display',
+            Component: () => <p>General section</p>,
+          },
+        ],
+        moreLinks: [
+          {
+            id: 'more.custom-hub',
+            group: 'tracking',
+            title: 'Custom Hub',
+            to: '/custom-more-route',
+            order: 99,
+          },
+        ],
+      },
+    ]);
+
+    for (const path of ['/more', '/settings', '/settings/general', '/custom-more-route']) {
+      const router = createTestRouter(path, registry);
+      const { unmount } = render(
+        <RegistryContext.Provider value={registry}>
+          <RouterProvider router={router} />
+        </RegistryContext.Provider>,
+      );
+
+      await waitFor(() => {
+        const bottomNav = screen.getByRole('navigation', { name: 'Bottom navigation' });
+        const moreTab = within(bottomNav).getByRole('link', { name: 'More' });
+        expect(moreTab).toHaveAttribute('aria-current', 'page');
+      });
+      unmount();
+    }
+  });
+
+  it('falls back focus to <main> when a modal opener is removed before the dialog closes', async () => {
+    const user = userEvent.setup();
+
+    function DisappearingOpenerHarness() {
+      const [showOpener, setShowOpener] = useState(true);
+      const [open, setOpen] = useState(false);
+      const [opener, setOpener] = useState<HTMLElement | null>(null);
+
+      return (
+        <main id="main-content" tabIndex={-1}>
+          {showOpener ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                setOpener(e.currentTarget);
+                setOpen(true);
+                setShowOpener(false);
+              }}
+            >
+              Temporary opener
+            </button>
+          ) : null}
+          <ModalDialog isOpen={open} onOpenChange={setOpen} opener={opener} title="Confirm action">
+            <p>Modal body</p>
+          </ModalDialog>
+        </main>
+      );
+    }
+
+    render(<DisappearingOpenerHarness />);
+    await user.click(screen.getByRole('button', { name: 'Temporary opener' }));
+    expect(await screen.findByRole('heading', { name: 'Confirm action' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Close Confirm action' }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('main'));
+    });
   });
 
   it('renders NotFound for unknown URLs and unknown /settings/$section slugs', async () => {

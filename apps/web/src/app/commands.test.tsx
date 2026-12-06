@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Sun } from 'lucide-react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Sheet } from '@/ui/Dialog';
 import { SetCompleteSwitch } from '@/ui/Switch';
 import { ToastRegion, pushToast, resetToastsForTests } from '@/ui/Toast';
 import {
@@ -14,6 +15,10 @@ import {
 import { RegistryContext, buildRegistry } from './registry';
 
 describe('app/commands (PL-7, WCAG 2.1.4)', () => {
+  beforeAll(async () => {
+    await Promise.all([import('./CommandOverlays'), import('@/ui/Dialog')]);
+  }, 60_000);
+
   afterEach(() => {
     vi.useRealTimers();
     resetToastsForTests();
@@ -306,5 +311,185 @@ describe('app/commands (PL-7, WCAG 2.1.4)', () => {
     expect(foodAction).toHaveBeenCalledTimes(1);
 
     setShortcutsEnabled(true);
+  });
+
+  it('honours event.defaultPrevented, ARIA widget roles, modal dialog guards, and Escape overlay guards', async () => {
+    const navigate = vi.fn();
+    const quickAdd = vi.fn();
+    const undoSpy = vi.fn();
+    const registry = buildRegistry([
+      {
+        commands: [
+          { id: 'global.q', keys: 'q', label: 'Quick add', scope: 'global', run: quickAdd },
+        ],
+      },
+    ]);
+
+    const { rerender } = render(
+      <RegistryContext.Provider value={registry}>
+        <CommandProvider pathname="/today" navigate={navigate}>
+          <ToastRegion />
+          <div role="textbox" tabIndex={0} aria-label="Custom editor" />
+          <div role="listbox" tabIndex={0} aria-label="Custom list" />
+          <button
+            type="button"
+            onKeyDown={(e) => {
+              e.preventDefault();
+            }}
+          >
+            Consumes keydown
+          </button>
+        </CommandProvider>
+      </RegistryContext.Provider>,
+    );
+
+    // 1. event.defaultPrevented prevents any global shortcut from firing
+    const consumer = screen.getByRole('button', { name: 'Consumes keydown' });
+    fireEvent.keyDown(consumer, { key: 'q' });
+    fireEvent.keyDown(consumer, { key: 'k', ctrlKey: true });
+    expect(quickAdd).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument();
+
+    // 2. ARIA widget roles (`textbox`, `listbox`, etc.) block single keys and g chords
+    const customEditor = screen.getByRole('textbox', { name: 'Custom editor' });
+    fireEvent.keyDown(customEditor, { key: 'q' });
+    fireEvent.keyDown(customEditor, { key: 'g' });
+    fireEvent.keyDown(customEditor, { key: 't' });
+    expect(quickAdd).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+
+    // 3. Escape does not dismiss a visible toast when an open popup/listbox is present
+    act(() => {
+      pushToast({
+        message: 'Item removed',
+        variant: 'undo',
+        action: { label: 'Undo', onAction: undoSpy },
+      });
+    });
+    expect(document.querySelector('[data-ui="toast"]')).toHaveTextContent('Item removed');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    // Still visible because `role="listbox"` is mounted in the document
+    expect(document.querySelector('[data-ui="toast"]')).toHaveTextContent('Item removed');
+
+    // 4. With another modal dialog (e.g. Customize sheet) open, single keys, `g` chords, `?`, and `Mod+K`
+    //    are suppressed, while `Mod+Z` still fires outside text-entry controls.
+    rerender(
+      <RegistryContext.Provider value={registry}>
+        <CommandProvider pathname="/today" navigate={navigate}>
+          <ToastRegion />
+          <Sheet isOpen onOpenChange={() => {}} title="Customize Today">
+            <button type="button">Sheet action</button>
+          </Sheet>
+        </CommandProvider>
+      </RegistryContext.Provider>,
+    );
+
+    const sheetButton = await screen.findByRole('button', { name: 'Sheet action' });
+    fireEvent.keyDown(sheetButton, { key: 'g' });
+    fireEvent.keyDown(sheetButton, { key: 't' });
+    fireEvent.keyDown(sheetButton, { key: '?' });
+    fireEvent.keyDown(sheetButton, { key: 'k', ctrlKey: true });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument();
+
+    // Escape does not dismiss the toast while the sheet modal is open
+    fireEvent.keyDown(sheetButton, { key: 'Escape' });
+    expect(document.querySelector('[data-ui="toast"]')).toHaveTextContent('Item removed');
+
+    // Mod+Z still triggers visible Undo from a non-text button inside the modal
+    fireEvent.keyDown(sheetButton, { key: 'z', ctrlKey: true });
+    expect(undoSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a pending g chord without preventing Tab navigation', () => {
+    const navigate = vi.fn();
+    render(
+      <CommandProvider pathname="/today" navigate={navigate}>
+        <button type="button">First</button>
+        <button type="button">Second</button>
+      </CommandProvider>,
+    );
+
+    fireEvent.keyDown(window, { key: 'g' });
+    const tabEvent = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true, bubbles: true });
+    window.dispatchEvent(tabEvent);
+
+    // Tab must NOT have preventDefault called so native keyboard navigation moves focus normally
+    expect(tabEvent.defaultPrevented).toBe(false);
+
+    // Chord was cancelled, so pressing `t` does not navigate
+    fireEvent.keyDown(window, { key: 't' });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('closes the Command Palette on the first Escape even when query is non-empty and reopens empty', async () => {
+    const user = userEvent.setup();
+    render(
+      <CommandProvider pathname="/today" navigate={() => {}}>
+        <button type="button">Trigger</button>
+      </CommandProvider>,
+    );
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const searchBox = await screen.findByLabelText('Search commands and actions');
+    await user.type(searchBox, 'Settings');
+    expect(searchBox).toHaveValue('Settings');
+
+    // First Escape immediately closes the palette (does not merely clear the SearchField)
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument();
+    });
+
+    // Reopening starts with an empty query
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const reopenedSearch = await screen.findByLabelText('Search commands and actions');
+    expect(reopenedSearch).toHaveValue('');
+  });
+
+  it('matches Mod+K and Mod+Z on non-Latin layouts via code without breaking Dvorak', async () => {
+    const undoSpy = vi.fn();
+    render(
+      <CommandProvider pathname="/today" navigate={() => {}}>
+        <ToastRegion />
+        <button type="button">Page</button>
+      </CommandProvider>,
+    );
+
+    // Dvorak: physical KeyK produces 'v' — must NOT open Command Palette
+    fireEvent.keyDown(window, { key: 'v', code: 'KeyK', ctrlKey: true });
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument();
+
+    // Dvorak: physical KeyV produces 'k' — MUST open Command Palette
+    fireEvent.keyDown(window, { key: 'k', code: 'KeyV', ctrlKey: true });
+    expect(await screen.findByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+
+    // Close palette via Cyrillic key 'л' on physical KeyK (non-Latin fallback uses event.code)
+    fireEvent.keyDown(window, { key: 'л', code: 'KeyK', ctrlKey: true });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument();
+    });
+
+    // Cyrillic 'л' on KeyK opens it again
+    fireEvent.keyDown(window, { key: 'л', code: 'KeyK', ctrlKey: true });
+    expect(await screen.findByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+
+    // Non-Latin Mod+Z: Cyrillic 'я' on KeyZ triggers visible Undo, while Dvorak ';' on KeyZ does not
+    act(() => {
+      pushToast({
+        message: 'Workout deleted',
+        variant: 'undo',
+        action: { label: 'Undo', onAction: undoSpy },
+      });
+    });
+
+    fireEvent.keyDown(window, { key: ';', code: 'KeyZ', ctrlKey: true });
+    expect(undoSpy).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: 'я', code: 'KeyZ', ctrlKey: true });
+    expect(undoSpy).toHaveBeenCalledTimes(1);
   });
 });

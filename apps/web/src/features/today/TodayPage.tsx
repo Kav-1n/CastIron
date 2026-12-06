@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import type { QuickActionContribution, TodayCardContribution } from '@/app/contributions';
-import { formatDayHeading, todayDay } from '@/lib/dates';
+import { formatDayHeading, todayDay, type Day } from '@/lib/dates';
 import { useSyncStatus } from '@/sync';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/Feedback';
@@ -29,6 +29,65 @@ export interface TodayPageProps {
 }
 
 /**
+ * Tracks the local calendar day and refreshes it at local midnight (accounting for DST via
+ * `new Date(y, m, d + 1, 0, 0, 0, 50)`) and whenever the tab becomes visible or regains focus.
+ */
+function useCurrentDay(): Day {
+  const [today, setToday] = useState<Day>(() => todayDay());
+
+  useEffect(() => {
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+
+    const syncDay = () => {
+      const next = todayDay();
+      setToday((prev) => (prev === next ? prev : next));
+    };
+
+    const scheduleNextMidnight = () => {
+      if (timerId !== undefined) clearTimeout(timerId);
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        0,
+        0,
+        50,
+      );
+      const delayMs = Math.max(50, nextMidnight.getTime() - now.getTime());
+      timerId = setTimeout(() => {
+        syncDay();
+        scheduleNextMidnight();
+      }, delayMs);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      syncDay();
+      scheduleNextMidnight();
+    };
+
+    const handleFocus = () => {
+      syncDay();
+      scheduleNextMidnight();
+    };
+
+    scheduleNextMidnight();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      if (timerId !== undefined) clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, []);
+
+  return today;
+}
+
+/**
  * Today hub (`/today`, PRD TD-1 & TD-2, D1 `screens/today.md`):
  * Renders contributed quick actions and ordered Today cards with device-local customization.
  */
@@ -40,6 +99,7 @@ export function TodayPage({
 }: TodayPageProps) {
   const syncStatus = useSyncStatus();
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [customizeOpener, setCustomizeOpener] = useState<HTMLElement | null>(null);
   const [pref, setPref] = useState<TodayCardsPreference>(() => readTodayCardsPreference());
 
   useEffect(() => {
@@ -48,9 +108,15 @@ export function TodayPage({
     });
   }, []);
 
-  const today = todayDay();
+  const today = useCurrentDay();
   const headingShort = formatDayHeading(today, { today, style: 'short' });
   const headingLong = formatDayHeading(today, { today, style: 'long' });
+
+  const openCustomize = useCallback((explicitOpener?: HTMLElement | null) => {
+    const active = document.activeElement;
+    setCustomizeOpener(explicitOpener ?? (active instanceof HTMLElement ? active : null));
+    setCustomizeOpen(true);
+  }, []);
 
   const resolvedCards = useMemo(() => resolveTodayCards(todayCards, pref), [todayCards, pref]);
   const visibleCards = useMemo(
@@ -111,8 +177,8 @@ export function TodayPage({
               variant="ghost"
               size="sm"
               leadingIcon={<SlidersHorizontal className="h-4 w-4" />}
-              onPress={() => {
-                setCustomizeOpen(true);
+              onPress={(event) => {
+                openCustomize(event.target instanceof HTMLElement ? event.target : null);
               }}
             >
               Customize
@@ -171,8 +237,8 @@ export function TodayPage({
               <Button
                 variant="secondary"
                 size="sm"
-                onPress={() => {
-                  setCustomizeOpen(true);
+                onPress={(event) => {
+                  openCustomize(event.target instanceof HTMLElement ? event.target : null);
                 }}
               >
                 Customize Today
@@ -192,6 +258,7 @@ export function TodayPage({
           <LazyCustomizeTodaySheet
             isOpen={customizeOpen}
             onOpenChange={setCustomizeOpen}
+            opener={customizeOpener}
             cards={resolvedCards}
             onMove={handleMove}
             onToggleVisible={handleToggleVisible}

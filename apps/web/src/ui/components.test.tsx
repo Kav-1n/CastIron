@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Plus } from 'lucide-react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   ActionMenu,
   AlertDialog,
@@ -48,6 +48,11 @@ import {
 } from './index';
 
 describe('ui design-system components', () => {
+  beforeAll(async () => {
+    // Pre-warm lazy SyncBadge popover so Vite transform time never races findBy under host load.
+    await import('./SyncBadgePopover');
+  }, 60_000);
+
   it('renders BrandMark, Button, IconButton, and ToggleButton with accessible states', async () => {
     const user = userEvent.setup();
     const onPress = vi.fn();

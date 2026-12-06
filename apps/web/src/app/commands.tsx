@@ -37,6 +37,36 @@ const NON_TEXT_INPUT_TYPES = new Set([
   'hidden',
 ]);
 
+/** Interactive ARIA widget roles where single keys and `g` chords must not hijack typing or navigation. */
+const GUARDED_WIDGET_ROLES = new Set([
+  'textbox',
+  'searchbox',
+  'combobox',
+  'spinbutton',
+  'listbox',
+  'menu',
+  'menubar',
+  'grid',
+  'treegrid',
+  'tree',
+]);
+
+/** Navigation keys that cancel a pending `g` chord while keeping their browser default action. */
+const CHORD_PASSTHROUGH_KEYS = new Set([
+  'Tab',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+  'Enter',
+  ' ',
+  'Spacebar',
+]);
+
 // --- Device-local WCAG 2.1.4 Keyboard shortcuts switch ---
 
 function getShortcutsEnabledSnapshot(): boolean {
@@ -125,6 +155,19 @@ export function isInputLike(target: EventTarget | null): boolean {
   return isEditableElement(el);
 }
 
+/** True when focus is inside an ARIA composite/input widget role where single keys must not fire. */
+export function isInsideGuardedRole(target: EventTarget | null): boolean {
+  let node: HTMLElement | null = asElement(target);
+  while (node) {
+    const role = node.getAttribute('role');
+    if (role && GUARDED_WIDGET_ROLES.has(role.toLowerCase())) {
+      return true;
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
 /**
  * True for a text-entry control (`<textarea>`, `[contenteditable]`, or an `<input>` taking typed text
  * or `inputMode="decimal"|"numeric"`). `Mod+Z` is never intercepted inside a text-entry control so
@@ -146,6 +189,47 @@ export function isTextEntryControl(target: EventTarget | null): boolean {
   return false;
 }
 
+/**
+ * Matches a `Mod+<letter>` shortcut (`k` or `z`):
+ * - On Latin/ASCII layouts (`event.key` is a single printable ASCII character such as `a-z` or
+ *   Dvorak `;`), matches strictly on `event.key` so Dvorak/Colemak/AZERTY users press the labelled key.
+ * - On non-Latin layouts (`event.key` is non-ASCII, e.g. Cyrillic `л`/`я`), falls back to physical
+ *   `event.code` (`KeyK` / `KeyZ`).
+ */
+export function matchesModLetter(event: KeyboardEvent, letter: 'k' | 'z'): boolean {
+  if (/^[ -~]$/.test(event.key)) {
+    return event.key.toLowerCase() === letter;
+  }
+  const expectedCode = letter === 'k' ? 'KeyK' : 'KeyZ';
+  return event.code === expectedCode;
+}
+
+const MODAL_SELECTOR = '[aria-modal="true"], [data-ui="dialog"], [data-ui="sheet"]';
+
+function hasOtherModalOpen(allowedMarkerAttr?: string): boolean {
+  if (typeof document === 'undefined') return false;
+  const modals = document.querySelectorAll(MODAL_SELECTOR);
+  for (const modal of modals) {
+    if (
+      allowedMarkerAttr &&
+      (modal.hasAttribute(allowedMarkerAttr) || modal.querySelector(`[${allowedMarkerAttr}]`))
+    ) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+function hasOpenOverlayOrPopup(): boolean {
+  if (typeof document === 'undefined') return false;
+  return (
+    document.querySelector(
+      `${MODAL_SELECTOR}, [role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]`,
+    ) !== null
+  );
+}
+
 export function scopeMatchesPath(scope: CommandScope, pathname: string): boolean {
   if (scope === 'global') return true;
   const normalizedScope = scope.length > 1 && scope.endsWith('/') ? scope.slice(0, -1) : scope;
@@ -160,14 +244,20 @@ function normalizeEventSingleKey(key: string): string {
   return key;
 }
 
+function captureActiveOpener(): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  const active = document.activeElement;
+  return active instanceof HTMLElement ? active : null;
+}
+
 // --- Command Overlay Context ---
 
 export interface CommandsContextValue {
   readonly isPaletteOpen: boolean;
-  readonly openPalette: () => void;
+  readonly openPalette: (opener?: HTMLElement | null) => void;
   readonly closePalette: () => void;
   readonly isShortcutsOpen: boolean;
-  readonly openShortcuts: () => void;
+  readonly openShortcuts: (opener?: HTMLElement | null) => void;
   readonly closeShortcuts: () => void;
 }
 
@@ -198,6 +288,9 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
   const [isPaletteOpen, setPaletteOpen] = useState(false);
   const [isShortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
+  const [paletteOpener, setPaletteOpener] = useState<HTMLElement | null>(null);
+  const [shortcutsOpener, setShortcutsOpener] = useState<HTMLElement | null>(null);
+  const [paletteSkipFocusRestore, setPaletteSkipFocusRestore] = useState(false);
 
   const chordTimerRef = useRef<number | null>(null);
   const chordPrefixRef = useRef<string | null>(null);
@@ -210,17 +303,28 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
     chordPrefixRef.current = null;
   }, []);
 
-  const openPalette = useCallback(() => {
+  const openPalette = useCallback((explicitOpener?: HTMLElement | null) => {
+    setPaletteOpener(explicitOpener ?? captureActiveOpener());
+    setPaletteSkipFocusRestore(false);
     setShortcutsOpen(false);
     setPaletteQuery('');
     setPaletteOpen(true);
   }, []);
 
   const closePalette = useCallback(() => {
+    setPaletteQuery('');
     setPaletteOpen(false);
   }, []);
 
-  const openShortcuts = useCallback(() => {
+  const handlePaletteOpenChange = useCallback((open: boolean) => {
+    if (!open) {
+      setPaletteQuery('');
+    }
+    setPaletteOpen(open);
+  }, []);
+
+  const openShortcuts = useCallback((explicitOpener?: HTMLElement | null) => {
+    setShortcutsOpener(explicitOpener ?? captureActiveOpener());
     setPaletteOpen(false);
     setShortcutsOpen(true);
   }, []);
@@ -254,7 +358,10 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         label: 'Keyboard shortcuts',
         scope: 'global',
         run: () => {
-          setShortcutsOpen((prev) => !prev);
+          setShortcutsOpen((prev) => {
+            if (!prev) setShortcutsOpener(captureActiveOpener());
+            return !prev;
+          });
         },
       },
       {
@@ -313,10 +420,10 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
     [allCommands, pathname],
   );
 
-  // Cancel any pending chord whenever focus enters an input-like element.
+  // Cancel any pending chord whenever focus enters an input-like element or guarded widget role.
   useEffect(() => {
     const handleFocusIn = (event: FocusEvent) => {
-      if (isInputLike(event.target)) {
+      if (isInputLike(event.target) || isInsideGuardedRole(event.target)) {
         clearPendingChord();
       }
     };
@@ -328,28 +435,36 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
 
   useEffect(() => clearPendingChord, [clearPendingChord]);
 
-  // Global keyboard handler implementing D1 `ia.md` §5 and U1 deliverable #7.
+  // Global keyboard handler implementing D1 `ia.md` §5 and U1 fix-round guards.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || event.isComposing) return;
+      if (event.defaultPrevented || event.repeat || event.isComposing) return;
 
       const hasMod = (event.metaKey || event.ctrlKey) && !event.altKey;
-      const lowerKey = event.key.toLowerCase();
 
-      // 1. Mod+K opens the Command Palette everywhere (runs normally & cancels any pending g chord).
-      if (hasMod && !event.shiftKey && lowerKey === 'k') {
+      // 1. Mod+K opens/toggles the Command Palette (blocked while another aria-modal dialog is open).
+      if (hasMod && !event.shiftKey && matchesModLetter(event, 'k')) {
+        if (!isPaletteOpen && hasOtherModalOpen('data-command-palette')) {
+          return;
+        }
         event.preventDefault();
         clearPendingChord();
         setShortcutsOpen(false);
         setPaletteOpen((prev) => {
-          if (!prev) setPaletteQuery('');
+          if (!prev) {
+            setPaletteOpener(captureActiveOpener());
+            setPaletteSkipFocusRestore(false);
+            setPaletteQuery('');
+          } else {
+            setPaletteQuery('');
+          }
           return !prev;
         });
         return;
       }
 
-      // 2. Mod+Z runs visible Undo everywhere except inside text-entry controls (and cancels pending chord).
-      if (hasMod && !event.shiftKey && lowerKey === 'z') {
+      // 2. Mod+Z runs visible Undo everywhere except inside text-entry controls (even with a dialog open).
+      if (hasMod && !event.shiftKey && matchesModLetter(event, 'z')) {
         clearPendingChord();
         if (!isTextEntryControl(event.target) && triggerActiveUndo()) {
           event.preventDefault();
@@ -368,14 +483,14 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         return;
       }
 
-      // 4. Escape cancels a pending chord, or dismisses an open toast when no modal is open.
+      // 4. Escape cancels a pending chord, or dismisses an open toast ONLY when no dialog/popup is open.
       if (event.key === 'Escape') {
         if (chordPrefixRef.current !== null) {
           event.preventDefault();
           clearPendingChord();
           return;
         }
-        if (!isPaletteOpen && !isShortcutsOpen) {
+        if (!isPaletteOpen && !isShortcutsOpen && !hasOpenOverlayOrPopup()) {
           dismissLatestToast();
         }
         return;
@@ -396,9 +511,9 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         return;
       }
 
-      // 6. Single-key shortcuts and g-chords respect WCAG 2.1.4 switch and input focus.
+      // 6. Single-key shortcuts and g-chords respect WCAG 2.1.4 switch, inputs, widget roles, and modals.
       if (!shortcutsEnabled) return;
-      if (isInputLike(event.target)) return;
+      if (isInputLike(event.target) || isInsideGuardedRole(event.target)) return;
 
       // Ignore bare modifier key presses so Shift+? works naturally.
       if (
@@ -411,10 +526,21 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         return;
       }
 
+      // Block single keys and g-chords while any aria-modal dialog other than the shortcuts overlay is open.
+      if (hasOtherModalOpen('data-shortcuts-dialog')) {
+        clearPendingChord();
+        return;
+      }
+
       const normalized = normalizeEventSingleKey(event.key);
 
-      // 6a. Pending chord window (`g` + second key): always consume the key.
+      // 6a. Pending chord window (`g` + second key):
+      // Navigation keys cancel the chord and keep their browser default action; other keys are consumed.
       if (chordPrefixRef.current !== null) {
+        if (CHORD_PASSTHROUGH_KEYS.has(event.key)) {
+          clearPendingChord();
+          return;
+        }
         const chordCombo = `${chordPrefixRef.current} ${normalized}`;
         clearPendingChord();
         event.preventDefault();
@@ -475,6 +601,12 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
     const entries: PaletteEntry[] = [];
     const seenIds = new Set<string>();
 
+    const trackedNavigate = (to: string) => {
+      setPaletteSkipFocusRestore(true);
+      return navigate(to);
+    };
+    const trackedContext: ActionContext = { navigate: trackedNavigate };
+
     for (const action of registry.quickActions) {
       const id = `quickAction.${action.id}`;
       seenIds.add(id);
@@ -485,9 +617,9 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         group: 'Actions',
         run: async () => {
           if (action.run) {
-            await action.run(actionContext);
+            await action.run(trackedContext);
           } else if (action.to) {
-            await actionContext.navigate(action.to);
+            await trackedNavigate(action.to);
           }
         },
       });
@@ -501,12 +633,21 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         label: cmd.label,
         keys: cmd.keys,
         group: cmd.scope === 'global' ? 'Navigation' : 'This page',
-        run: () => cmd.run(actionContext),
+        run: () => {
+          if (cmd.id === 'shell.shortcuts') {
+            // Preserve the palette's original opener when switching from palette to shortcuts overlay.
+            setPaletteSkipFocusRestore(true);
+            setShortcutsOpener(paletteOpener);
+            setShortcutsOpen(true);
+            return;
+          }
+          return cmd.run(trackedContext);
+        },
       });
     }
 
     return entries;
-  }, [actionContext, activeCommands, registry.quickActions]);
+  }, [activeCommands, navigate, paletteOpener, registry.quickActions]);
 
   const isMac = isMacPlatform();
 
@@ -522,10 +663,11 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
   const handlePaletteAction = useCallback(
     (key: Key) => {
       const entry = paletteEntries.find((e) => e.id === String(key));
-      setPaletteOpen(false);
+      setPaletteQuery('');
       if (entry) {
         void entry.run();
       }
+      setPaletteOpen(false);
     },
     [paletteEntries],
   );
@@ -549,13 +691,16 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         <Suspense fallback={null}>
           <LazyCommandOverlays
             isPaletteOpen={isPaletteOpen}
-            onPaletteOpenChange={setPaletteOpen}
+            onPaletteOpenChange={handlePaletteOpenChange}
+            paletteOpener={paletteOpener}
+            paletteSkipFocusRestore={paletteSkipFocusRestore}
             paletteQuery={paletteQuery}
             onPaletteQueryChange={setPaletteQuery}
             paletteEntries={paletteEntries}
             onPaletteAction={handlePaletteAction}
             isShortcutsOpen={isShortcutsOpen}
             onShortcutsOpenChange={setShortcutsOpen}
+            shortcutsOpener={shortcutsOpener}
             shortcutsEnabled={shortcutsEnabled}
             onShortcutsEnabledChange={setShortcutsEnabledState}
             globalCommands={globalCommands}

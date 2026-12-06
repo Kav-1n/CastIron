@@ -53,6 +53,11 @@ export interface ChartContainerProps<R extends string = string> {
   readonly className?: string;
 }
 
+/**
+ * Reads a resolved CSS custom property for uPlot's canvas API (which does not accept `var(...)`).
+ * The hex fallback matches the light-mode token in `tokens.css` and is used only when custom
+ * properties resolve empty (for example in unstyled headless test environments).
+ */
 function readCssColor(token: string, fallback: string): string {
   if (typeof window === 'undefined') return fallback;
   const val = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
@@ -113,6 +118,8 @@ export function ChartContainer<R extends string = string>({
         if (cancelled || !container) return;
 
         const UPlotCtor = mod.default;
+        // Fallback hex values mirror light-mode tokens (`--chart-axis`, `--chart-grid`, `--chart-1`)
+        // and apply only if CSS custom properties resolve empty.
         const axisColor = readCssColor('--chart-axis', '#525d68');
         const gridColor = readCssColor('--chart-grid', '#e2e5e8');
         const width = Math.max(260, Math.floor(container.clientWidth) || 320);

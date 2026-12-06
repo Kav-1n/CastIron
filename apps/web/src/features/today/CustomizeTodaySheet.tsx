@@ -7,6 +7,7 @@ import type { ResolvedTodayCard } from './todayCardsStorage';
 export interface CustomizeTodaySheetProps {
   readonly isOpen: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  readonly opener?: HTMLElement | null;
   readonly cards: readonly ResolvedTodayCard[];
   readonly onMove: (id: string, direction: 'up' | 'down') => void;
   readonly onToggleVisible: (id: string, visible: boolean) => void;
@@ -20,6 +21,7 @@ export interface CustomizeTodaySheetProps {
 export function CustomizeTodaySheet({
   isOpen,
   onOpenChange,
+  opener,
   cards,
   onMove,
   onToggleVisible,
@@ -29,6 +31,7 @@ export function CustomizeTodaySheet({
     <Sheet
       isOpen={isOpen}
       onOpenChange={onOpenChange}
+      {...(opener !== undefined ? { opener } : {})}
       title="Customize Today"
       description="Choose which cards appear on this device and set their order."
       footer={

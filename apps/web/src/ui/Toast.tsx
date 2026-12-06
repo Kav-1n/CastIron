@@ -9,6 +9,8 @@ export const DEFAULT_UNDO_DURATION_MS = 8_000;
 export const MIN_UNDO_DURATION_MS = 5_000;
 export const DEFAULT_TOAST_DURATION_MS = 4_000;
 
+const DESKTOP_TOAST_QUERY = '(min-width: 1024px)';
+
 export interface ToastAction {
   readonly label: string;
   readonly onAction: () => void | Promise<void>;
@@ -27,11 +29,32 @@ export interface ToastInput {
 
 export interface ToastItem {
   readonly id: string;
+  readonly revision: number;
   readonly message: string;
   readonly variant: ToastVariant;
   readonly action?: ToastAction;
   readonly durationMs: number | null;
   readonly assertive: boolean;
+}
+
+function getIsDesktopToastViewport(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia(DESKTOP_TOAST_QUERY).matches;
+}
+
+function subscribeDesktopToastViewport(listener: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {};
+  }
+  const mql = window.matchMedia(DESKTOP_TOAST_QUERY);
+  mql.addEventListener('change', listener);
+  return () => {
+    mql.removeEventListener('change', listener);
+  };
+}
+
+function getMaxVisibleToasts(): number {
+  return getIsDesktopToastViewport() ? 3 : 1;
 }
 
 // --- Device-local Undo toast persistence preference (WCAG 2.2.1) ---
@@ -69,6 +92,7 @@ interface LiveAnnouncements {
 }
 
 let toastCounter = 0;
+let toastRevision = 0;
 let toasts: ToastItem[] = [];
 let announcements: LiveAnnouncements = { polite: '', assertive: '', seq: 0 };
 const toastListeners = new Set<() => void>();
@@ -116,10 +140,11 @@ export function announceAssertive(message: string): void {
   emitAnnouncements();
 }
 
-/** Enqueues a toast and announces it to screen readers. Returns its id. */
+/** Enqueues a toast and announces it to screen readers. Re-pushing the same `id` restarts its timer. */
 export function pushToast(input: ToastInput): string {
   const variant: ToastVariant = input.variant ?? (input.action ? 'undo' : 'neutral');
   const id = input.id ?? `toast-${String(++toastCounter)}`;
+  const revision = ++toastRevision;
   const assertive = input.assertive ?? variant === 'error';
 
   let durationMs: number | null;
@@ -138,6 +163,7 @@ export function pushToast(input: ToastInput): string {
 
   const item: ToastItem = {
     id,
+    revision,
     message: input.message,
     variant,
     durationMs,
@@ -173,12 +199,13 @@ export function dismissLatestToast(): boolean {
 }
 
 /**
- * Triggers the most recent visible Undo toast action (used by `Mod+Z` outside text-entry controls).
- * Returns `true` if an undo toast was active and triggered.
+ * Triggers the most recent **currently visible** Undo toast action (used by `Mod+Z` outside
+ * text-entry controls). Never triggers a queued/hidden Undo toast (WCAG 2.2.1).
  */
 export function triggerActiveUndo(): boolean {
-  for (let i = toasts.length - 1; i >= 0; i -= 1) {
-    const item = toasts[i];
+  const visibleSlice = toasts.slice(-getMaxVisibleToasts());
+  for (let i = visibleSlice.length - 1; i >= 0; i -= 1) {
+    const item = visibleSlice[i];
     if (item && item.variant === 'undo' && item.action) {
       const run = item.action.onAction;
       dismissToast(item.id);
@@ -229,14 +256,17 @@ function ToastCard({ item, persistUndo }: ToastCardProps) {
   const [paused, setPaused] = useState(false);
   const remainingRef = useRef<number | null>(item.durationMs);
   const startedAtRef = useRef<number | null>(null);
+  const lastRevisionRef = useRef<number>(item.revision);
 
   const shouldPersist = item.durationMs === null || (item.variant === 'undo' && persistUndo);
 
   useEffect(() => {
-    remainingRef.current = item.durationMs;
-  }, [item.id, item.durationMs]);
+    if (lastRevisionRef.current !== item.revision) {
+      lastRevisionRef.current = item.revision;
+      remainingRef.current = item.durationMs;
+      startedAtRef.current = null;
+    }
 
-  useEffect(() => {
     if (shouldPersist || paused) {
       if (startedAtRef.current !== null && remainingRef.current !== null) {
         const elapsed = Date.now() - startedAtRef.current;
@@ -261,7 +291,7 @@ function ToastCard({ item, persistUndo }: ToastCardProps) {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [item.id, paused, shouldPersist]);
+  }, [item.id, item.revision, item.durationMs, paused, shouldPersist]);
 
   return (
     <div
@@ -315,7 +345,8 @@ function ToastCard({ item, persistUndo }: ToastCardProps) {
 /**
  * Global toast region + polite/assertive live regions.
  * Positioned in fixed overlay (`--z-toast`) above the mobile tab bar so it never shifts page layout.
- * Displays at most 1 toast on narrow viewports (`< 1024px`) and up to 3 on desktop.
+ * Mounts only the currently visible slice (max 1 on `< 1024px`, max 3 on `>= 1024px`) so queued/hidden
+ * toasts do not run their timers until shown (WCAG 2.2.1).
  */
 export function ToastRegion() {
   const items = useSyncExternalStore(subscribeToasts, getToastsSnapshot, () => []);
@@ -324,10 +355,15 @@ export function ToastRegion() {
     getAnnouncementsSnapshot,
     () => announcements,
   );
+  const isDesktop = useSyncExternalStore(
+    subscribeDesktopToastViewport,
+    getIsDesktopToastViewport,
+    () => false,
+  );
   const [persistUndo] = useToastPersistence();
 
-  // Keep up to 3 in DOM on desktop; hide older ones on mobile (`< 1024px`) so max 1 shows on iPhone.
-  const visible = items.slice(-3);
+  const maxVisible = isDesktop ? 3 : 1;
+  const visible = items.slice(-maxVisible);
 
   return (
     <>
@@ -339,24 +375,15 @@ export function ToastRegion() {
       </div>
       {visible.length > 0 ? (
         <div
+          role="region"
           aria-label="Notifications"
           className="pointer-events-none fixed right-4 bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+16px)] left-4 z-[var(--z-toast)] flex flex-col items-center gap-2 lg:right-6 lg:bottom-6 lg:left-auto lg:items-end"
         >
-          {visible.map((item, idx) => {
-            const isLatest = idx === visible.length - 1;
-            return (
-              <div
-                key={item.id}
-                className={
-                  isLatest
-                    ? 'flex w-full justify-center lg:justify-end'
-                    : 'hidden lg:flex lg:w-full lg:justify-end'
-                }
-              >
-                <ToastCard item={item} persistUndo={persistUndo} />
-              </div>
-            );
-          })}
+          {visible.map((item) => (
+            <div key={item.id} className="flex w-full justify-center lg:justify-end">
+              <ToastCard item={item} persistUndo={persistUndo} />
+            </div>
+          ))}
         </div>
       ) : null}
     </>

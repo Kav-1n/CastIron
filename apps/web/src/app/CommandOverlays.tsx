@@ -1,3 +1,4 @@
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   Autocomplete,
   Dialog,
@@ -11,7 +12,7 @@ import {
 } from 'react-aria-components';
 import { X } from 'lucide-react';
 import { IconButton } from '@/ui/Button';
-import { ModalDialog } from '@/ui/Dialog';
+import { ModalDialog, useRestoreFocus } from '@/ui/Dialog';
 import { Switch } from '@/ui/Switch';
 import { SearchInput } from '@/ui/TextField';
 import type { CommandContribution } from './contributions';
@@ -44,12 +45,15 @@ function KbdCombo({ keys, isMac }: { readonly keys: string; readonly isMac: bool
 export interface CommandOverlaysProps {
   readonly isPaletteOpen: boolean;
   readonly onPaletteOpenChange: (open: boolean) => void;
+  readonly paletteOpener: HTMLElement | null;
+  readonly paletteSkipFocusRestore: boolean;
   readonly paletteQuery: string;
   readonly onPaletteQueryChange: (query: string) => void;
   readonly paletteEntries: readonly PaletteEntry[];
   readonly onPaletteAction: (key: Key) => void;
   readonly isShortcutsOpen: boolean;
   readonly onShortcutsOpenChange: (open: boolean) => void;
+  readonly shortcutsOpener: HTMLElement | null;
   readonly shortcutsEnabled: boolean;
   readonly onShortcutsEnabledChange: (enabled: boolean) => void;
   readonly globalCommands: readonly CommandContribution[];
@@ -64,12 +68,15 @@ export interface CommandOverlaysProps {
 export function CommandOverlays({
   isPaletteOpen,
   onPaletteOpenChange,
+  paletteOpener,
+  paletteSkipFocusRestore,
   paletteQuery,
   onPaletteQueryChange,
   paletteEntries,
   onPaletteAction,
   isShortcutsOpen,
   onShortcutsOpenChange,
+  shortcutsOpener,
   shortcutsEnabled,
   onShortcutsEnabledChange,
   globalCommands,
@@ -77,6 +84,20 @@ export function CommandOverlays({
   isMac,
 }: CommandOverlaysProps) {
   const { contains } = useFilter({ sensitivity: 'base' });
+
+  useRestoreFocus(isPaletteOpen, {
+    opener: paletteOpener,
+    skipRestore: paletteSkipFocusRestore,
+  });
+
+  // First Escape closes the palette immediately even when the search query is non-empty (ia.md §5).
+  const handlePaletteKeyDownCapture = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      onPaletteOpenChange(false);
+    }
+  };
 
   return (
     <>
@@ -90,52 +111,62 @@ export function CommandOverlays({
           data-ui="dialog"
           className="flex max-h-[70dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-[var(--radius-xl)] border border-line bg-surface-overlay shadow-[var(--shadow-lg)] outline-none"
         >
-          <Dialog aria-label="Command palette" className="flex max-h-[70dvh] flex-col outline-none">
-            {({ close }) => (
-              <Autocomplete
-                inputValue={paletteQuery}
-                onInputChange={onPaletteQueryChange}
-                filter={contains}
-              >
-                <div className="flex items-center gap-2 border-b border-line-subtle px-4 py-3">
-                  <Heading slot="title" className="sr-only">
-                    Command palette
-                  </Heading>
-                  <SearchInput
-                    aria-label="Search commands and actions"
-                    placeholder="Type a command or action…"
-                    autoFocus
-                    className="flex-1"
-                  />
-                  <IconButton aria-label="Close command palette" onPress={close}>
-                    <X className="h-5 w-5" aria-hidden="true" />
-                  </IconButton>
-                </div>
-                <ListBox
-                  aria-label="Available commands"
-                  items={paletteEntries}
-                  onAction={onPaletteAction}
-                  renderEmptyState={() => (
-                    <p className="m-0 px-4 py-6 text-center text-[length:var(--text-sm)] text-fg-muted">
-                      No matching commands.
-                    </p>
-                  )}
-                  className="max-h-[50dvh] overflow-y-auto p-2 outline-none"
+          <div
+            onKeyDownCapture={handlePaletteKeyDownCapture}
+            className="flex max-h-[70dvh] flex-col"
+          >
+            <Dialog
+              aria-modal="true"
+              data-command-palette="true"
+              aria-label="Command palette"
+              className="flex max-h-[70dvh] flex-col outline-none"
+            >
+              {({ close }) => (
+                <Autocomplete
+                  inputValue={paletteQuery}
+                  onInputChange={onPaletteQueryChange}
+                  filter={contains}
                 >
-                  {(entry) => (
-                    <ListBoxItem
-                      id={entry.id}
-                      textValue={entry.label}
-                      className="flex min-h-[44px] items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2 text-[length:var(--text-base)] text-fg outline-none cursor-pointer data-[focused]:bg-surface-interactive data-[hovered]:bg-surface-interactive"
-                    >
-                      <span className="truncate">{entry.label}</span>
-                      {entry.keys ? <KbdCombo keys={entry.keys} isMac={isMac} /> : null}
-                    </ListBoxItem>
-                  )}
-                </ListBox>
-              </Autocomplete>
-            )}
-          </Dialog>
+                  <div className="flex items-center gap-2 border-b border-line-subtle px-4 py-3">
+                    <Heading slot="title" className="sr-only">
+                      Command palette
+                    </Heading>
+                    <SearchInput
+                      aria-label="Search commands and actions"
+                      placeholder="Type a command or action…"
+                      autoFocus
+                      className="flex-1"
+                    />
+                    <IconButton aria-label="Close command palette" onPress={close}>
+                      <X className="h-5 w-5" aria-hidden="true" />
+                    </IconButton>
+                  </div>
+                  <ListBox
+                    aria-label="Available commands"
+                    items={paletteEntries}
+                    onAction={onPaletteAction}
+                    renderEmptyState={() => (
+                      <p className="m-0 px-4 py-6 text-center text-[length:var(--text-sm)] text-fg-muted">
+                        No matching commands.
+                      </p>
+                    )}
+                    className="max-h-[50dvh] overflow-y-auto p-2 outline-none"
+                  >
+                    {(entry) => (
+                      <ListBoxItem
+                        id={entry.id}
+                        textValue={entry.label}
+                        className="flex min-h-[44px] items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2 text-[length:var(--text-base)] text-fg outline-none cursor-pointer data-[focused]:bg-surface-interactive data-[hovered]:bg-surface-interactive"
+                      >
+                        <span className="truncate">{entry.label}</span>
+                        {entry.keys ? <KbdCombo keys={entry.keys} isMac={isMac} /> : null}
+                      </ListBoxItem>
+                    )}
+                  </ListBox>
+                </Autocomplete>
+              )}
+            </Dialog>
+          </div>
         </Modal>
       </ModalOverlay>
 
@@ -143,6 +174,8 @@ export function CommandOverlays({
         isOpen={isShortcutsOpen}
         onOpenChange={onShortcutsOpenChange}
         title="Keyboard shortcuts"
+        opener={shortcutsOpener}
+        dialogDataAttr={{ 'data-shortcuts-dialog': 'true' }}
       >
         <div className="flex flex-col gap-5">
           <div className="rounded-[var(--radius-md)] border border-line-subtle bg-surface-canvas p-3">

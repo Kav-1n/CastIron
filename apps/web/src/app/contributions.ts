@@ -53,7 +53,6 @@ export interface SettingsSectionContribution {
   readonly id: SettingsSectionId;
   readonly title: string;
   readonly description?: string;
-  readonly order: number;
   readonly Component: ComponentType;
 }
 

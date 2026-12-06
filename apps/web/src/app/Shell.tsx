@@ -24,6 +24,7 @@ import { SyncBadge } from '@/ui/SyncBadge';
 import { ToastRegion, pushToast } from '@/ui/Toast';
 import { CommandProvider, isMacPlatform, useCommandsOverlay } from './commands';
 import { ErrorBoundary } from './ErrorBoundary';
+import { isMoreTabPath } from './morePaths';
 import { applyUpdate, useUpdateAvailable } from './pwa';
 import { useAppRegistry } from './registry';
 
@@ -193,10 +194,12 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
           variant="primary"
           fullWidth
           leadingIcon={<Plus className="h-4 w-4" />}
-          onPress={openPalette}
+          onPress={(event) => {
+            openPalette(event.target instanceof HTMLElement ? event.target : null);
+          }}
           className="justify-between"
           trailingIcon={
-            <kbd className="rounded-[var(--radius-xs)] bg-black/15 px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] font-medium">
+            <kbd className="rounded-[var(--radius-xs)] bg-[color-mix(in_srgb,var(--text-on-accent)_18%,transparent)] px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] font-medium">
               {isMac ? '⌘K' : 'Ctrl+K'}
             </kbd>
           }
@@ -271,7 +274,9 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
             variant="ghost"
             size="sm"
             leadingIcon={<Keyboard className="h-4 w-4" />}
-            onPress={openShortcuts}
+            onPress={(event) => {
+              openShortcuts(event.target instanceof HTMLElement ? event.target : null);
+            }}
             aria-label="Keyboard shortcuts"
             className="text-fg-muted"
           >
@@ -292,6 +297,8 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
 }
 
 function MobileTabBar({ pathname }: { readonly pathname: string }) {
+  const registry = useAppRegistry();
+
   return (
     <nav
       aria-label="Bottom navigation"
@@ -299,7 +306,10 @@ function MobileTabBar({ pathname }: { readonly pathname: string }) {
     >
       {MOBILE_TABS.map((item) => {
         const Icon = item.icon;
-        const active = isPathActive(pathname, item.to);
+        const active =
+          item.to === '/more'
+            ? isMoreTabPath(pathname, registry.moreLinks)
+            : isPathActive(pathname, item.to);
         return (
           <ShellLink
             key={item.to}

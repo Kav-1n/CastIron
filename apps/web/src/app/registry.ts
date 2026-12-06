@@ -9,17 +9,22 @@ import { contributions as settingsContributions } from '@/features/settings';
 import { contributions as targetsContributions } from '@/features/targets';
 import { contributions as todayContributions } from '@/features/today';
 import { contributions as trainingContributions } from '@/features/training';
-import type {
-  CommandContribution,
-  CommandScope,
-  FeatureContributions,
-  InitialRouteRedirect,
-  MoreLinkContribution,
-  QuickActionContribution,
-  SettingsSectionContribution,
-  ShellSlotContribution,
-  TodayCardContribution,
+import {
+  SETTINGS_SECTION_IDS,
+  type CommandContribution,
+  type CommandScope,
+  type FeatureContributions,
+  type InitialRouteRedirect,
+  type MoreLinkContribution,
+  type QuickActionContribution,
+  type SettingsSectionContribution,
+  type ShellSlotContribution,
+  type TodayCardContribution,
 } from './contributions';
+
+const SETTINGS_SECTION_ORDER = new Map<string, number>(
+  SETTINGS_SECTION_IDS.map((id, index) => [id, index]),
+);
 
 /** Built-in global shortcut keys reserved by the shell (checked for clashes with feature commands). */
 export const SHELL_RESERVED_SHORTCUTS: readonly {
@@ -104,13 +109,14 @@ function assertUniqueId(seen: Set<string>, id: string, kind: string): void {
 /**
  * Builds and validates a registry from an array of feature contributions.
  * Throws when two contributions register the same id (settings section, Today card, quick action,
- * command, or shell slot) or register conflicting command keys in overlapping scopes.
+ * command, or shell slot), when a settings section uses an unknown id in dev/test (warns and skips
+ * in production), or when two commands register conflicting keys in overlapping scopes.
  */
 export function buildRegistry(
   contributionsList: readonly FeatureContributions[],
-  options: { readonly includeShellReserved?: boolean } = {},
+  options: { readonly includeShellReserved?: boolean; readonly isProd?: boolean } = {},
 ): AppRegistry {
-  const { includeShellReserved = true } = options;
+  const { includeShellReserved = true, isProd = import.meta.env.PROD } = options;
 
   const routeFactories: ((parent: AnyRoute) => readonly AnyRoute[])[] = [];
   const todayCards: TodayCardContribution[] = [];
@@ -190,6 +196,15 @@ export function buildRegistry(
     }
 
     for (const section of contrib.settingsSections ?? []) {
+      const id = section.id as string;
+      if (!SETTINGS_SECTION_ORDER.has(id)) {
+        const message = `Unknown settings section id "${id}". Expected one of: ${SETTINGS_SECTION_IDS.join(', ')}.`;
+        if (!isProd) {
+          throw new Error(message);
+        }
+        console.warn(message);
+        continue;
+      }
       assertUniqueId(seenSettingsSections, section.id, 'settings section');
       settingsSections.push(section);
     }
@@ -213,7 +228,11 @@ export function buildRegistry(
 
   todayCards.sort((a, b) => a.order - b.order);
   quickActions.sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
-  settingsSections.sort((a, b) => a.order - b.order);
+  settingsSections.sort(
+    (a, b) =>
+      (SETTINGS_SECTION_ORDER.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+      (SETTINGS_SECTION_ORDER.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+  );
   shellSlots.sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
   moreLinks.sort((a, b) => a.order - b.order);
 

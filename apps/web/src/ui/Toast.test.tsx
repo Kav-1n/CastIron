@@ -1,4 +1,5 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_UNDO_DURATION_MS,
@@ -20,6 +21,7 @@ function getVisibleToast(): HTMLElement | null {
 describe('ui/Toast', () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     resetToastsForTests();
     window.localStorage.clear();
   });
@@ -155,5 +157,135 @@ describe('ui/Toast', () => {
     });
     expect(screen.getByRole('status')).toHaveTextContent('Synced');
     expect(screen.getByRole('alert')).toHaveTextContent('Could not save entry');
+  });
+
+  it('restarts the timer when re-pushing the same id and exposes a labelled notifications region', () => {
+    vi.useFakeTimers();
+    render(<ToastRegion />);
+
+    act(() => {
+      pushToast({
+        id: 'water.add',
+        message: '+250 ml water',
+        variant: 'undo',
+        durationMs: 5_000,
+        action: { label: 'Undo', onAction: () => {} },
+      });
+    });
+
+    expect(screen.getByRole('region', { name: 'Notifications' })).toBeInTheDocument();
+
+    // Advance 4 seconds, then re-push the same id — the timer must reset for a full 5 seconds
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+    act(() => {
+      pushToast({
+        id: 'water.add',
+        message: '+500 ml water',
+        variant: 'undo',
+        durationMs: 5_000,
+        action: { label: 'Undo', onAction: () => {} },
+      });
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+    expect(getVisibleToast()).toHaveTextContent('+500 ml water');
+
+    act(() => {
+      vi.advanceTimersByTime(2_100);
+    });
+    expect(getVisibleToast()).toBeNull();
+  });
+
+  it('mounts only visible toasts on mobile so queued toasts wait to start their timer and Mod+Z targets only visible Undo', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    );
+
+    const hiddenUndoSpy = vi.fn();
+    render(<ToastRegion />);
+
+    act(() => {
+      pushToast({
+        id: 'first.undo',
+        message: 'First undo (queued)',
+        variant: 'undo',
+        durationMs: 5_000,
+        action: { label: 'Undo', onAction: hiddenUndoSpy },
+      });
+      pushToast({
+        id: 'second.neutral',
+        message: 'Second neutral (visible)',
+        variant: 'neutral',
+        durationMs: 4_000,
+      });
+    });
+
+    // Only the latest toast is mounted on mobile (< 1024px)
+    const mounted = document.querySelectorAll('[data-ui="toast"]');
+    expect(mounted).toHaveLength(1);
+    expect(mounted[0]).toHaveTextContent('Second neutral (visible)');
+
+    // Mod+Z must NOT fire the hidden Undo toast while the visible toast has no Undo action
+    act(() => {
+      expect(triggerActiveUndo()).toBe(false);
+    });
+    expect(hiddenUndoSpy).not.toHaveBeenCalled();
+
+    // After 4s the second toast dismisses, revealing the first Undo toast with a fresh full 5s timer
+    act(() => {
+      vi.advanceTimersByTime(4_100);
+    });
+    expect(getVisibleToast()).toHaveTextContent('First undo (queued)');
+
+    // Still present 4.5s later because its timer started only when it became visible
+    act(() => {
+      vi.advanceTimersByTime(4_500);
+    });
+    expect(getVisibleToast()).toHaveTextContent('First undo (queued)');
+
+    // Now that it IS visible, Mod+Z triggers its Undo handler
+    act(() => {
+      expect(triggerActiveUndo()).toBe(true);
+    });
+    expect(hiddenUndoSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes axe-core with a visible Undo toast across all impact levels', async () => {
+    const { container } = render(
+      <main>
+        <h1>Notifications check</h1>
+        <ToastRegion />
+      </main>,
+    );
+
+    act(() => {
+      pushToast({
+        message: 'Food entry deleted',
+        variant: 'undo',
+        action: { label: 'Undo', onAction: () => {} },
+      });
+    });
+
+    const results = await axe.run(container, {
+      rules: {
+        // jsdom has no layout/CSS cascade; colour contrast is verified by D1's checker and E2E pages.
+        'color-contrast': { enabled: false },
+      },
+    });
+    expect(
+      results.violations.map((v) => `${v.impact ?? 'unknown'}:${v.id}: ${v.help}`),
+      JSON.stringify(results.violations, null, 2),
+    ).toEqual([]);
   });
 });

@@ -19,7 +19,7 @@ bundle (ADR-0002), and validate every search parameter with Zod:
 
 ```ts
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { z } from 'zod';
+import { z } from '@castiron/core/schema';
 import type { FeatureContributions } from '@/app/contributions';
 
 const diarySearchSchema = z.object({
@@ -47,8 +47,10 @@ export const contributions: FeatureContributions = {
   `10` notices · `20` Nutrition & Water · `30` Today's Workout · `40` Weight Trend · `50` Weekly Summary.
 - **`quickActions`:** `{ id, label, icon, order?, to?, run?, shortcut?, variant? }`. A `shortcut` registers as a
   global command and is checked for key clashes automatically.
-- **`settingsSections`:** `id` must be one of `SettingsSectionId` (`general`, `diary`, `training`, `equipment`,
-  `wellbeing`, `privacy`, `storage`). Duplicate ids throw in `buildRegistry()` and fail unit tests.
+- **`settingsSections`:** `{ id, title, description?, Component }`. `id` must be one of `SettingsSectionId`
+  (`general`, `diary`, `training`, `equipment`, `wellbeing`, `privacy`, `storage`). Sections always render in
+  canonical `SETTINGS_SECTION_IDS` order; unknown ids throw in dev/test (warn and skip in production), and
+  duplicate ids throw in `buildRegistry()`.
 - **`shellSlots`:** `{ id, area: 'floating' | 'banner', order?, Component }`. Use `'floating'` for the unified active
   workout + rest timer bar (`B6`).
 - **`commands`:** `{ id, keys, label, scope, run }`. `scope` is `'global'` or a route prefix (`'/food'`, `'/train'`).
@@ -60,10 +62,12 @@ export const contributions: FeatureContributions = {
 
 ## Strict CSP notes (ADR-0005)
 
-- **Zod 4 JIT probe:** Zod 4 calls `Function('')` at schema construction time unless `z.config({ jitless: true })` is set
-  before schemas evaluate, which triggers a `script-src` CSP violation. Keep runtime Zod imports out of the initial
-  shell bundle (lazy feature chunks only) and configure `z.config({ jitless: true })` before constructing Zod schemas in
-  the browser (B4a boot).
+- **Zod 4 JIT probe:** `packages/core/src/schema/zod.ts` is the single place that imports `zod` and calls
+  `z.config({ jitless: true })` at module evaluation before any schema is constructed, avoiding Zod 4's
+  `new Function('')` probe under strict CSP (`script-src 'self' 'wasm-unsafe-eval'`). ESLint bans direct `zod`
+  imports elsewhere, so features must import `z` from `@castiron/core/schema` and keep runtime Zod imports in
+  lazy feature chunks (not the initial shell bundle). `B4a` owns the first E2E CSP guard covering a real core schema.
 - **React Aria `usePress`:** `apps/web/index.html` includes `<meta id="react-aria-pressable-style">` and
   `src/app/styles.css` defines `[data-react-aria-pressable] { touch-action: pan-x pan-y pinch-zoom; }` so React Aria
-  never injects an inline `<style>` element.
+  never injects an inline `<style>` element. Guarded on dependency upgrades by
+  `apps/web/src/app/react-aria-csp.test.ts` and verified in production builds by `e2e/shell.spec.ts`.
