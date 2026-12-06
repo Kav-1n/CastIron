@@ -182,3 +182,26 @@ Newest last. One entry per milestone: what changed, where, and verification.
   - Codex session 88 % (resets 10:15), weekly 64 %, so the B3 re-review 2 goes to gemini-4-carbon-high;
   - Antigravity gmail: Gemini five-hour 100 %, weekly 29 % (workers run on the purdue account);
   - Copilot chat 57 %.
+
+## 2026-12-06 08:05 EST — derived-cache owners refined; B4a, B5a and B6a specs updated
+
+- Derived-cache ownership (refines the earlier note that both caches go to B4a):
+  - B4a writes `nutritionDaily`, because B5a, B7a (the WB-5 low-intake card), B7b and B7c read it and B5a and B7a
+    run in parallel;
+  - `exerciseStats` stays with B6a, because B7b already depends on B6a and the Strength Score mapping lives in
+    `features/training/strength.ts`.
+- B4a spec:
+  - `putMerged(table, record, {enqueue}?)` writes only when the record canonically differs;
+  - `enqueue` is for import and logical-key dedupe only, and pull or conflict apply never pass it (A1v issue 12);
+  - the catalog loader deletes rows missing from a new bundle before the `meta.catalog` swap.
+- B5a spec:
+  - number fields use B1c's `parseDecimal`;
+  - ml servings appear only when the food has `gPerMl`;
+  - recents hide removed foods;
+  - save-as-meal is capped at 30 items and checked with `canonicalByteLength`.
+- B6a spec:
+  - the SetRow stage 0–3 CSS is normative (`docs/design/tools/setrow-reflow.mjs` models the documented grid, and
+    the mockup is stage 0 only);
+  - new size guards: 40 exercises, 500-character slot notes, 2,000-character notes, 40,960 bytes per record;
+  - Save as routine is disabled above 30 slots.
+- B3 fix 2 question answered: a missing or wrong `Content-Type` stays 400 `bad_request`, and no 415 code is added.

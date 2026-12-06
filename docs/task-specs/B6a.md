@@ -21,6 +21,11 @@ force-quit.
 - `docs/design/screens/train.md` in full (the hub, logger, history and exercises are yours; routines and programs are
   B6b's), `screens/today.md` (the training card and quick actions), design `README.md` §3 (speed targets), and
   `components.md` for the components you build (SetCompleteSwitch, WorkoutNumberPad, RestTimerBar, MuscleMapSVG).
+- **SetRow reflow is normative in two places:** `components.md` §4.5 and the stage 1–3 CSS inside
+  `docs/design/tools/setrow-reflow.mjs`, a Playwright model that renders the documented grid (not your component)
+  in four container widths across root font scales 0.875×–3×. The mockup shows stage 0 only. Port stages 0–3 into
+  SetRow, and declare `container-type: inline-size` on the `.set-list` container, because the rem container queries
+  need it (D1 final review).
 - PRD §6.6 TR-1–TR-9, §6.7 PG-6 (the pain flag; the rest of §6.7 is B6b's), §6.13 WB-1 and WB-2, §7.
 - ARCHITECTURE §3.3 (the `/train` routes), §3.6 (timers, wake lock, feedback), §4.8 (exercise types, `Measure`),
   §4.9 (training tables, `settings.training`, `settings.restDefaults`, `settings.equipment`), §4.10 (the
@@ -154,7 +159,8 @@ All paths under `apps/web/src/` unless stated.
       - set `pain: true` on the set;
       - pause progression with `upsertByKey` on `exercisePrefs`: `{progressionPaused: true, pausedReason: 'pain'}`;
       - show D1's calm banner with the safety wording of science §13 and the content guide.
-      - "Resume progression" in exercise preferences clears the pause.
+      - "Resume progression" in exercise preferences clears the pause: `{progressionPaused: false, pausedReason:
+        null}` (the schema rejects a reason without a pause).
     - Past workouts open on the same route in view and edit mode; edits persist immediately.
     - **Delete** a completed workout (from history or its page): `remove` the workout and all its sets, with Undo.
     - **Discard** an active workout: set `status: 'discarded'` and `endedAt`, keeping its sets, with Undo back to
@@ -175,7 +181,8 @@ All paths under `apps/web/src/` unless stated.
         coverage is below 5/5 show the overall as "Building · n/5 groups" with no level label.
     - "Save as new routine": `features/training/logger/saveAsRoutine.ts` writes a `routines` record from the workout
       (exercises, set count, rep range from what was done, rest, superset groups, progression rule `double`). B6b adds
-      "Update routine template" and the share card.
+      "Update routine template" and the share card. A routine holds at most `ROUTINE_EXERCISES_MAX` (30) slots: for a
+      longer workout, disable the action and say why.
     - An active workout resumes after an app restart: the hub and Today show Resume, and the rest timer is restored.
       (Seeing it on another device needs sync; Q1 tests that.)
 12. **Wake lock.** While a workout is active and `settings.training.wakeLock` is on, hold
@@ -216,6 +223,14 @@ All paths under `apps/web/src/` unless stated.
     Strength Score mapping of deliverable 13.
 19. **Core.** If you need a pure function that B1b didn't write, add it as a new file in
     `packages/core/src/training/` with tests.
+20. **Record size guards** (KNOWN_ISSUES K17). A workout record holds at most `WORKOUT_EXERCISES_MAX` (40) slots,
+    slot notes of at most `SLOT_NOTE_MAX` (500) characters, workout notes of at most `NOTE_MAX` (2,000), and its
+    canonical JSON must stay within `MAX_RECORD_BYTES` (40,960). Before every write that grows a workout or a routine
+    (add or replace an exercise, add a note, group a superset, save as routine), build the would-be record and check
+    it with B1's schema and `canonicalByteLength`. If it would not fit, disable the action and explain why in D1's
+    voice (`content.md`); D1 has no copy for this yet, so add yours to your note. A write must never fail on size.
+    Show a character counter on slot notes near the limit. New workouts have `programId` and `programDayIndex`
+    both null (the schema requires both or neither).
 
 ## Tests
 Everything in `_feature-common.md`, plus:
@@ -234,6 +249,12 @@ Everything in `_feature-common.md`, plus:
   Strength Score mapping (dumbbell doubling, bodyweight load, unscored custom exercises); the `exerciseStats` compute
   ignoring warm-ups, discarded and deleted workouts and orphan sets.
 - **Wake lock:** a unit test with a mocked `navigator.wakeLock` (acquire, re-acquire on visible, release on finish).
+- **Size guards:** adding the 41st exercise is disabled with the explanation; a slot note stops at 500 characters;
+  a workout padded close to `MAX_RECORD_BYTES` disables the next growing action and writes nothing; save as routine
+  is disabled for a 31-slot workout.
+- **SetRow:** a Playwright test that renders the real SetRow in the tool's four container widths (722, 332, 306 and
+  280 px) at root font scales 0.875× to 3× (at least every 0.125×) and asserts zero horizontal overflow of every row
+  and cell.
 
 ## Allowed paths
 - `apps/web/src/features/training/**`, except `routines/` and `programs/`.
