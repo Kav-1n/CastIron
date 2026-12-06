@@ -1,0 +1,80 @@
+# B1c hand-off — Text parser hardening
+
+## Outcome
+
+Hardened `@castiron/core/text` (`decimal.ts`, `food-lines.ts`, `quick-add.ts`, and `index.ts`) to resolve all 11 re-review items from `docs/notes/B1b-review.md` ("Re-review (fix round 2)", issues 1–11) ahead of B5a food logging. Exported symbol names and return shapes are unchanged, zero dependencies were added, `packages/core/src/text` achieves 100% line/statement/function coverage and 99.3% branch coverage, and `npm run ci` passes with exit code 0.
+
+## Files changed
+
+- `packages/core/src/text/decimal.ts` — POSIX/iOS locale tag normalization and fallback in `decimalSeparatorFor`; apostrophe and Indian lakh grouping; single-grouping-kind and grouped-integer non-locale ambiguity checks; 64-char and `Number.MAX_SAFE_INTEGER` bounds; `+0` normalization; module header comment.
+- `packages/core/src/text/decimal.test.ts` — unit vectors for A1–A6 and fast-check hundredths round-trip across 17 locale configurations with and without grouping (A7).
+- `packages/core/src/text/food-lines.ts` — conjunction splitting guards (`half and half`); percentage food-name preservation (`0%`, `2 %`); dictation sentence punctuation splitting with unit/abbreviation exceptions and trailing punctuation stripping; `fl. oz` / `fl. ounces`, attached unit-only digits (`7up`), misread remainder errors (`1 200 g`, `2-3`, `1/2/3`), compound `<n> lb <m> oz`, extended English number words (13–99, hundreds, `dozen`); module header comment.
+- `packages/core/src/text/food-lines.test.ts` — unit vectors for B1–B4, fast-check arbitrary binary-string property, and 2,000-character adversarial latency/determinism test (<50 ms) for B5.
+- `packages/core/src/text/quick-add.ts` — `+0` normalization on energy and macros; `1e-9` float-tolerance epsilon on `macrosExceedEnergy`; module header comment.
+- `packages/core/src/text/quick-add.test.ts` — negative-zero (`-0` kcal/kJ/macros) and kJ +25% float boundary tests (C1–C2).
+- `packages/core/src/text/index.ts` — module header comment.
+- `docs/notes/B1b.md` — replaced stale `parseQuickAdd` table entry with `quickAddEntry`, documented `{ useGrouping: false }` numeric pre-fill for B5a, and documented both `{ status: 'lifeStage' }` shapes (with and without `minimumKcal`) for B7c.
+- `docs/notes/B1c.md` — this hand-off note.
+
+## Item-by-item summary
+
+| Item | Change | Test names |
+| --- | --- | --- |
+| A1 | Trim locale tag, cut at first `.` or `@`, map `_` to `-`, treat empty as `undefined`, and fall back to runtime default then `'.'` on `Intl` errors so `decimalSeparatorFor` never throws | `normalizes POSIX/iOS locale tags and never throws in decimalSeparatorFor` |
+| A2 | Accept U+0027 `'` and U+2019 `’` as 3-digit grouping characters (never as decimal marks) | `parses locale-sensitive decimals, apostrophe grouping, and Indian lakh grouping`; `rejects malformed grouping, mixed grouping kinds, unsafe integers, non-Latin digits, and bad signs` |
+| A3 | Accept Indian lakh grouping (`^[1-9]\d?(?:,\d{2})+,\d{3}$`) under both decimal separators | `parses locale-sensitive decimals, apostrophe grouping, and Indian lakh grouping`; `rejects malformed grouping, mixed grouping kinds, unsafe integers, non-Latin digits, and bad signs` |
+| A4 | Enforce one grouping kind per integer part (space-like, `.`, `,`, or apostrophe-like) and reject a lone non-locale separator followed by 3 digits when the preceding integer part is already grouped (`1 000.000` with `,`) | `parses locale-sensitive decimals, apostrophe grouping, and Indian lakh grouping`; `rejects malformed grouping, mixed grouping kinds, unsafe integers, non-Latin digits, and bad signs` |
+| A5 | Reject trimmed inputs over 64 characters and integer parts exceeding `Number.MAX_SAFE_INTEGER` via `BigInt` comparison | `parses locale-sensitive decimals, apostrophe grouping, and Indian lakh grouping`; `rejects malformed grouping, mixed grouping kinds, unsafe integers, non-Latin digits, and bad signs` |
+| A6 | Normalize `-0` (including `-0,0`, `−0.00`, `-.0`) to `+0` (`Object.is(v, 0)`) | `normalizes negative zero to +0` |
+| A7 | Fast-check round-trip over `[0, 99_999_999]` cents with grouping on and `useGrouping: false` across `en-US`, `en-GB`, `de-DE`, `fr-FR`, `es-ES`, `it-IT`, `pt-BR`, `nl-NL`, `sv-SE`, `pl-PL`, `de-CH`, `it-CH`, `fr-CH`, `en-IN`, `hi-IN`, `ja-JP`, and `ar-EG` (`-u-nu-latn`), while keeping non-Latin digit scripts `invalid` | `round-trips hundredths across target locales with and without grouping`; `rejects malformed grouping, mixed grouping kinds, unsafe integers, non-Latin digits, and bad signs` |
+| B1 | Split at `and`/`plus`/`&` only when preceded by food text beyond a bare quantity+unit and followed by a quantity plus non-empty food text; treat quantities whose remainder starts with a conjunction (`half and half`) as plain food text (`amount: null`) | `[FD-8] preserves conjunctions inside food names while splitting real item lists` |
+| B2 | Reject numbers followed by `\s*%` as quantities so leading percentages (`0% greek yogurt`, `2 % milk`) stay in the query and post-unit percentages (`1 cup 2% milk`) do not trigger misread-quantity errors | `[FD-8] keeps percentages attached to the food name` |
+| B3 | Split on `.`, `!`, `?`, `…` before whitespace or end-of-segment except `.` after unit tokens or fixed abbreviations (`dr, mr, mrs, ms, st, mt, jr, sr, vs, approx, no, pkg, pc, pcs, lg, med, sm, fl`), strip trailing sentence punctuation from queries, and count resulting rows toward `FOOD_LINES_MAX` | `[FD-8] splits dictation sentence punctuation while preserving unit and title periods` |
+| B4 | Accept `fl. oz` / `fl. ounces`; treat digits directly before non-unit letters as queries (`7up`); return `invalidQuantity` when post-quantity/unit text starts with a non-percentage/non-brand digit, `-`, `−`, or `/`; combine `<n> lb <m> oz` into `oz`; support English words 13–99, `<a\|one..nine> hundred [and 1..99]`, and `dozen` | `[FD-8] accepts vulgar, mixed, slash, extended number words, and dozen quantities`; `[FD-8] converts measures, compound lb/oz, attached units, and preserves brand names`; `[FD-8] reports line errors and document limits without losing the source` |
+| B5 | Keep binary-string fast-check property and add 2,000-character adversarial latency (<50 ms) and determinism suite covering punctuation, conjunctions, percentages, and long number words | `[FD-8] never throws on arbitrary strings and emits only positive finite quantities`; `[FD-8] stays deterministic and under 50 ms on 2,000-character adversarial inputs` |
+| C1 | Normalize `-0` to `+0` on entered/derived energy and every macro in `quickAddEntry` | `[NU-4] normalizes negative zero to +0 in energy and every macro` |
+| C2 | Add `1e-9` tolerance epsilon to `macrosExceedEnergy` so exact +25% entries converted from kJ (`418.4 kJ` with `31.25 g` protein) do not warn | `[NU-4] preserves entered energy and flags only macros that exceed +25% beyond float epsilon` |
+| D | Update `docs/notes/B1b.md` (`quickAddEntry` row, B5a `useGrouping: false`, B7c `{ status: 'lifeStage' }` shapes), add module header comments to all 4 `core/src/text` modules, and write `docs/notes/B1c.md` | Verified by `npm run ci` (format, lint, typecheck, coverage, build, e2e, audit) |
+
+## Decisions made
+
+1. **Updated B1b's `'1,20,000'` negative test vector to `'1,0,000'` / `'100,00,000'`.** In B1b fix round 2 (before Indian lakh grouping existed), `decimal.test.ts` and `food-lines.test.ts` listed `'1,20,000'` as `invalid`. Under A3 and A7 (`en-IN` / `hi-IN` round-trip), `'1,20,000'` is valid Indian lakh formatting for `120000` (1 digit + 2 digits + 3 digits). Moved `'1,20,000'` to the valid suite (`120000`) and replaced the negative cases with A3's malformed lakh vectors (`'1,0,000'`, `'1,00,00'`, `'100,00,000'`).
+2. **Exact integer range check with `BigInt`.** Comparing `BigInt(digits) > BigInt(Number.MAX_SAFE_INTEGER)` after validating ASCII digits and the 64-character trimmed cap avoids IEEE-754 rounding near $2^{53}$ (`9007199254740991` passes; `9007199254740992` fails).
+3. **Percentage and brand-token exemptions in B4's remainder check.** B4 flags remainders starting with a digit, `-`, `−`, or `/` as `invalidQuantity` (`1 200 g rice`, `2-3 eggs`, `1/2/3 eggs`), while B2 and B4 require `1 cup 2% milk`, `200 g 0% greek yogurt`, and `1 can 7up` to succeed. `isMisreadRemainder` therefore exempts leading percentages (`^\d+(?:[.,]\d+)?\s*%`) and digits attached directly to non-unit letters (`7up`), while still catching `1 200g rice` (where `g` is a unit token).
+4. **Abbreviation protection applies only to single `.`, not `!`, `?`, `…`, or `...`.** Unit tokens and title/size abbreviations only take a single period (`tsp.`, `oz.`, `Dr.`); exclamation marks, question marks, and ellipses always act as sentence separators.
+5. **Token-by-token English number-word parser.** Implemented `underHundredAtStart` and `wordQuantityAtStart` with anchored linear token steps rather than nested alternation regexes, guaranteeing zero backtracking and near-100% branch coverage.
+
+## Commands and test results
+
+- `git merge Kav1n/feat-fitness-nutrition-app` — fast-forward `6d8f942..ea3407c`.
+- `. .\scripts\env.ps1; npx vitest run packages/core/src/text` — 3 files, 18 tests passed (`quick-add` 4, `decimal` 5, `food-lines` 9).
+- `. .\scripts\env.ps1; npm run ci` — **exit 0** (`format:check`, `lint`, `typecheck`, `test:coverage`, `build`, `e2e`, `audit`).
+
+```text
+ Test Files  18 passed (18)
+      Tests  276 passed (276)
+
+=============================== Coverage summary ===============================
+Statements   : 98.06% ( 1622/1654 )
+Branches     : 93.64% ( 1694/1809 )
+Functions    : 99.65% ( 293/294 )
+Lines        : 99.64% ( 1418/1423 )
+================================================================================
+ .../core/src/text |     100 |     99.3 |     100 |     100 |
+  decimal.ts       |     100 |     98.5 |     100 |     100 | 95
+  food-lines.ts    |     100 |      100 |     100 |     100 |
+  index.ts         |       0 |        0 |       0 |       0 |
+  quick-add.ts     |     100 |    97.77 |     100 |     100 | 55
+
+PWA v2.0.0 — built in 608ms (precache 13 entries, 341.28 KiB)
+Playwright: 27 passed (19.9s)
+npm audit --audit-level=high: exit 0 (4 pre-existing moderate advisories in glob/minimatch)
+```
+
+## Open issues and follow-ups
+
+- **Open issues:** None in `core/text`. The 4 pre-existing moderate `npm audit` advisories in `workbox-build → glob → minimatch` remain unchanged (`npm audit --audit-level=high` exits 0).
+- **Follow-ups:**
+  - **B5a:** Pre-fill editable numeric inputs with `Intl.NumberFormat(locale, { useGrouping: false })`, parse fields via `parseDecimal(raw, { decimalSeparator: decimalSeparatorFor(locale) })`, and keep `invalidQuantity` / `missingFood` rows editable in the FD-8 review list.
+  - **B7c:** Handle both `{ status: 'lifeStage', minimumKcal }` (from manual shortfall checks) and `{ status: 'lifeStage' }` without `minimumKcal` (from `energyGoal` when `goal === 'lose'` during pregnancy/lactation).
+  - **Coordinator / B1:** ARCHITECTURE §2.1 import table amendment (`core/text → schema/common`, `core/nutrition → body`), already tracked from B1b review issue 11.
