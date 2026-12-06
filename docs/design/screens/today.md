@@ -102,7 +102,9 @@ The calm daily starting point combining training and nutrition at a glance, with
 - **First run (post-onboarding, zero logs):**
   - **Standard mode:** Nutrition card shows `0 / 2,200 kcal` with calm prompt `"Log your first meal to start tracking today"`; Workout card shows **`Start workout`** for the chosen routine (if program accepted in ON-3) or `"Choose a program or start an empty workout"`; Weight card shows `"Log your first weigh-in to start your trend line"`.
   - **Numbers-light mode (WB-2):** Nutrition card replaces `0 / 2,200 kcal` with the **Protein** bar (`"Protein 0 / 165 g"`) and the calm prompt `"Log your first meal to start tracking today"`; Weight trend card is hidden.
-- **Empty (onboarding skipped, targets off):** Nutrition card shows consumed totals only (`"0 kcal logged today"`) plus a calm inline link `"Set nutrition targets"` → `/targets`.
+- **Empty (onboarding skipped, targets off):**
+  - **Standard mode:** Nutrition card shows consumed totals only (`"0 kcal logged today"`) plus a calm inline link `"Set nutrition targets"` → `/targets`.
+  - **Numbers-light mode (WB-2):** Nutrition card shows **`"0 g protein logged today"`** (never invents a target) plus the calm inline link `"Set nutrition targets"` → `/targets`.
 - **Loading:** Fixed-height `LoadingSkeleton` cards matching each card's approximate height (`CLS = 0`).
 - **Offline:** Renders identically from Dexie with zero blocking banners. `SyncBadge` shows `"Offline"` (if signed in) or `"Local only"`.
 - **Syncing:** `SyncBadge` shows `"Syncing…"` with gentle spinner; cards update reactively via `useLiveQuery` without scroll jump.

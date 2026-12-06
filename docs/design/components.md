@@ -190,23 +190,32 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **Touch target:** Row `min-h-[56px]`; quick-log `+` button `44×44 px`.
 
 ### 4.5 `SetRow` (TR-3, TR-5, TR-6, TR-7, PG-6)
-- **Anatomy:** Horizontal grid row inside an exercise card in `/train/workout/$id` (`data-ui="set-row"`, `data-completed="true|false"` for forced-colors support):
-  - **Col 1 (`44px`):** Set badge button (`W` warm-up, `1..N` working, `D` drop, `F` failure; plus small pain dot if `pain: true`) — tap opens set-type & pain popover (PG-6).
-  - **Col 2 (flexible at `≥ 360px`):** `Previous` (`"80×8"` or `"—"` in `--text-tertiary`, `--text-sm`). Tap copies Previous into this row if empty.
-  - **Col 3 (`min-w-[4.5ch]` / `minmax(3.625rem, 1fr)`):** Weight cell button (or inline input on desktop) showing prefilled load (`"82.5"` in `--text-secondary` when unedited suggestion, `--text-primary` once edited/completed). Tap opens `WorkoutNumberPad` on mobile.
-  - **Col 4 (`min-w-[3.5ch]` / `minmax(3rem, 1fr)`):** Reps (or Time/Distance per `TrackingMode`, TR-7) cell.
-  - **Col 5 (optional, `min-w-[2.75rem]`):** RIR or RPE cell (shown only when `settings.training.effort !== 'off'`).
-  - **Col 6 (`44px`):** `SetCompleteSwitch` (native `<input type="checkbox" switch>` overlaid at `44×44 px` per §2.5).
-- **Narrow viewport & Dynamic Type reflow rule (CSS container queries, WCAG 1.4.10):**
-  - The set list container declares `container-type: inline-size; container-name: set-list;` so breakpoints are evaluated purely in CSS using **`rem`** (moving automatically as root font size grows under browser zoom or Dynamic Type; real-iPhone Dynamic Type behaviour of `rem` container queries is marked **unverified** for K5).
-  - **Fixed vs. scaling columns:** Set badge (`44 px`) and `SetCompleteSwitch` (`44 px`) stay fixed at the 44 px minimum touch target; `Previous` (`min 4.0rem`), `Weight` (`min 3.875rem` / `4.5ch`), `Reps` (`min 3.125rem` / `3.5ch`), and `RIR` (`min 2.75rem`) scale with `rem`.
-  - **Stage 0 (default, `> 20.5rem`):** Full 6-column row (`Set · Previous · Weight · Reps · RIR · ✓`). At `390 px` viewport (`16 px × 2` outer padding + `12 px × 2` card padding → `334 px` container = `20.875rem` at 1×), all 6 columns fit (`88 + 25 + 220 = 333 px ≤ 334 px`).
-  - **Stage 1 (`@container set-list (max-width: 20.5rem)`):** Triggers below ~`384 px` at 1× OR above ~`1.02×` text scale at `390 px` (well before `Previous` would clip around `1.23×`). Moves `Previous` onto a sub-line under the set number (`Prev 80×10`). At `320 px` (`12 px × 2` outer padding + `8 px × 2` card padding → `280 px` = `17.5rem`), remaining primary line is `44 + 44 + 4×4 gaps + 9.375rem (150 px) = 254 px ≤ 280 px`.
-  - **Stage 2 (`@container set-list (max-width: 15.5rem)`):** Moves **`RIR` onto the sub-line** beside `Previous`, leaving `Set + Weight + Reps + ✓` (`100 px + 6.625rem` → `312 px ≤ 334 px` at 200% zoom on `390 px`).
-  - **Stage 3 (beyond ~2× text scale, `@container set-list (max-width: 11.5rem)`):** Switches the row to a 2-row flex-wrap layout (`Set badge · Weight · Reps` wrapping cleanly above `Previous · RIR · ✓`) so the row **never scrolls sideways** even at extreme accessibility text sizes.
+- **Anatomy:** Horizontal grid row inside an exercise card's set list (`container-type: inline-size; container-name: set-list;` on the list; `data-ui="set-row"`, `data-completed="true|false"` for forced-colors support). Every stage uses **one single set of column minimums and one gap (`0.25rem`)**:
+  - **Col 1 (`44px` fixed):** Set badge button (`W` warm-up, `1..N` working, `D` drop, `F` failure; plus small pain dot if `pain: true`) — tap opens set-type & pain popover (PG-6).
+  - **Col 2 (`minmax(3.25rem, 1fr)` in Stage 0):** `Previous` (`"100×10"` or `"—"` in `--text-tertiary`, `--text-sm`). Tap copies Previous into this row if empty.
+  - **Col 3 (`minmax(3.5rem, 1fr)`):** Weight cell button (or inline input on desktop) showing prefilled load (`"102.5"` in `--text-secondary` when unedited suggestion, `--text-primary` once edited/completed). Tap opens `WorkoutNumberPad` on mobile.
+  - **Col 4 (`minmax(3rem, 1fr)`):** Reps (or Time/Distance per `TrackingMode`, TR-7) cell.
+  - **Col 5 (optional, `minmax(2.75rem, 1fr)`):** RIR or RPE cell (shown only when `settings.training.effort !== 'off'`).
+  - **Col 6 (`44px` fixed):** `SetCompleteSwitch` (native `<input type="checkbox" switch>` overlaid at `44×44 px` per §2.5).
+- **Container widths & single-source reflow arithmetic (WCAG 1.4.10):**
+  - **Real set-list container widths** (confirmed against `docs/design/mockups/workout-logger.html`):
+    - **iPhone `390 px`:** `390 − 32` (`16 px × 2` content padding) `− 24` (`12 px × 2` card padding) `− 2` (`1 px × 2` card borders) = **`332 px`**.
+    - **Narrow `320 px` (`< 360 px` tightened padding):** `320 − 24` (`12 px × 2` content padding) `− 14` (`7 px × 2` card padding) `− 2` (`1 px × 2` card borders) = **`280 px`**.
+    - **Desktop `1440 px` logger pane:** `1440 − 240` (sidebar) `− 420` (inspector) `− 32 − 26` = **`722 px`** (`306 px` at `1024 px` desktop split).
+  - **Threshold formula:** Each stage engages before the layout it replaces can overflow, even at iOS xSmall (`14 px` root = `0.875×`): `threshold = (replaced rem total) + (fixed px parts / 14)`, rounded up to the next `0.25rem`.
+  - **At `390 px` 1× (`16 px` root):** Stage 0 needs `88 px + 13.75rem (220 px) = 308 px ≤ 332 px` (**24 px to spare**), and `332 / 16 = 20.75rem > 20.25rem`, so the full 6-column row displays cleanly at default iPhone text size.
+
+  | Stage | Columns on primary line | Sum of column minimums | Gaps (`0.25rem` each) | Total (`px + rem`) | Container-query threshold | Engage at `332 px` | Engage at `280 px` |
+  |---|---|---|---|---|---|---:|---:|
+  | **0** (default) | Set, Prev, Weight, Reps, RIR, ✓ | `88 px + 12.5rem` (`3.25 + 3.5 + 3 + 2.75`) | `5 × 0.25 = 1.25rem` | `88 px + 13.75rem` (`308 px` @ 1×) | `> 20.25rem` | `0.875×` (default) | — |
+  | **1** (`Prev` → sub-line) | Set, Weight, Reps, RIR, ✓ | `88 px + 9.25rem` (`3.5 + 3 + 2.75`) | `4 × 0.25 = 1.00rem` | `88 px + 10.25rem` (`252 px` @ 1×) | `≤ 20.25rem` (`13.75 + 88/14 = 20.04`) | `1.025×` | `0.875×` (default) |
+  | **2** (`Prev` + `RIR` → sub-line) | Set, Weight, Reps, ✓ | `88 px + 6.50rem` (`3.5 + 3`) | `3 × 0.25 = 0.75rem` | `88 px + 7.25rem` (`204 px` @ 1×) | `≤ 16.75rem` (`10.25 + 88/14 = 16.54`) | `1.240×` | `1.045×` |
+  | **3** (wrapping) | `display: flex; flex-wrap: wrap` (never overflows sideways) | `min(col, 100%)` | `0.25rem` | Wraps across lines | `≤ 13.75rem` (`7.25 + 88/14 = 13.54`) | `1.510×` | `1.275×` |
+
+  - Verified with `node docs/design/tools/setrow-reflow.mjs` across `722 / 332 / 306 / 280 px` from `0.875×` to `3.0×` (`0.005` steps): **0 px overflow** on every row, cell, and page. Real iPhone Dynamic Type response to `rem` container queries remains **unverified** until K5.
 - **States:** `default` (planned/prefilled), `completed` (`--status-success-soft` row tint, solid `--status-success` ✓, forced-colors `Highlight`), `active-editing` (unified `3px` `--focus-ring` with `2px` offset on active cell), `hover`, `pressed`, `focus`, `disabled` (read-only newer schema `v`), `loading` (n/a — optimistic local write < 100 ms), `error` (inline validation tint on invalid negative/NaN).
 - **React Aria primitive:** Set badge uses `MenuTrigger` + `Menu`; Weight/Reps/RIR cells use `Button` (mobile tray trigger) or `Input` (desktop); completion uses `SetCompleteSwitch` (§2.5). Swipe-left (mobile) or row menu deletes set with UndoToast.
-- **Keyboard & SR:** Logical tab order: Set Type → Weight → Reps → [RIR/RPE] → Complete Set. `Cmd/Ctrl + Enter` inside Weight/Reps/RIR completes the focused set directly. Pressing `Cmd/Ctrl + Z` while focused on `SetCompleteSwitch` (a checkbox, not a text-entry control) runs the visible Undo toast. Each cell announces context (`"Set 2 weight in kilograms, suggested 82.5"`).
+- **Keyboard & SR:** Logical tab order: Set Type → Weight → Reps → [RIR/RPE] → Complete Set. `Cmd/Ctrl + Enter` inside Weight/Reps/RIR completes the focused set directly. While focus is on `SetCompleteSwitch` (a native `<input type="checkbox" switch>`), single-key shortcuts and `g`-chords are suppressed per [`ia.md`](./ia.md) §5, while `Cmd/Ctrl + Z` still runs the visible Undo toast (because a checkbox is not a text-entry control). Each cell announces context (`"Set 2 weight in kilograms, suggested 82.5"`).
 - **Touch target:** Row height `min-h-[48px]`; every interactive column `≥ 44 px` tall and wide.
 
 ### 4.6 `ActiveWorkoutBar` & `RestTimerBar` (TR-4, ARCH §3.4 & §3.6)
@@ -252,7 +261,7 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
   - **Top control (WCAG 2.1.4):** A React Aria `Switch` labelled **"Keyboard shortcuts"** (default on, stored device-locally in `localStorage['castiron.shortcuts.enabled']` via `apps/web/src/lib/storage.ts`, synchronized with Settings → General) with helper text: `"Turn off single-key and g-chord shortcuts. Modifier shortcuts (Cmd/Ctrl+K, Cmd/Ctrl+Enter, Cmd/Ctrl+Z) and Escape stay active."`
   - **Shortcut list:** Grouped table showing **Global** commands plus the **current route scope** (`/food` or `/train`) rendered with styled `<kbd>` badges (`--surface-sunken`, `1px solid var(--border-control)`, `--font-mono`), showing `⌘` on macOS and `Ctrl` on Windows.
 - **React Aria primitive:** `ModalOverlay`, `Modal`, `Dialog`, `Switch`.
-- **Keyboard & SR:** Opens on `?` (when single-key shortcuts are enabled and focus is outside a text-entry control), closes on `Escape` or `?` again; focus trapped inside dialog.
+- **Keyboard & SR:** Opens on `?` (when single-key shortcuts are enabled and focus is outside any `<input>`, `<textarea>`, `<select>`, or `[contenteditable]` element), closes on `Escape` or `?` again; focus trapped inside dialog.
 
 ---
 

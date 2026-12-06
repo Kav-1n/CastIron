@@ -143,15 +143,18 @@ Sub-50 ms offline food search (FD-1), time-of-day smart recents (FD-10), serving
      - **Focus & Numbers-light mode:** In standard mode, `Energy` is auto-focused; the energy-only path stays **2 interactions** (type energy → tap **`Add`** or press `Cmd/Ctrl + Enter`). In **Numbers-light mode (WB-2)**, the `Energy` field is **not rendered at all (hidden, not optional)**, `Protein` is auto-focused, no energy figure or preview appears anywhere, and derived energy (`4P + 4C + 9F`) is still stored in the snapshot.
      - **Decimal input:** All number fields use `inputMode="decimal"` and accept both `12.5` and `12,5` (parsed via core `parseDecimal` with `decimalSeparatorFor(locale)`).
      - **Derived energy marker (standard mode):** When `Energy` is left blank and at least one macro is filled, a live helper under `Energy` reads `"About 415 kcal from macros"` (`4P + 4C + 9F`, formatted per `content.md` §2). Once logged, the diary row displays its energy paired with the visible text marker **`from macros`** (screen-reader name `"415 kilocalories, energy estimated from macros"` — never a colour-only cue).
-     - **Non-blocking warnings (standard mode only; inline under `Energy`, `aria-live="polite"`, `Add` stays enabled):**
-       - `macrosExceedEnergy`: `"These macros add up to about {derived}, which is higher than the {entered} you entered. Double-check or add as typed."`
-       - `zeroEnergyWithMacros`: `"Energy is 0, while the macros add up to about {derived}. Double-check or add as typed."`
+     - **Non-blocking warnings (standard mode only; inline under `Energy`, `aria-live="polite"`, `Add` stays enabled; matches `packages/core/src/text/quick-add.ts`):**
+       - `zeroEnergyWithMacros` (fires when entered energy is `0` and macro energy `4P + 4C + 9F > 0`): `"Energy is 0, while the macros add up to about {derived}. Double-check or add as typed."`
+       - `macrosExceedEnergy` (fires when macro energy minus entered energy — with `kJ` converted to `kcal` — exceeds `LABEL_ENERGY_TOLERANCE` = `0.25` × entered energy in `packages/core/src/units/units.ts`, i.e., macros add up to more than 25% above entered energy): `"These macros add up to about {derived}, which is more than 25% above the {entered} you entered. Double-check or add as typed."`
+       - **Precedence:** Because core returns both warnings when entered energy is `0` and macros are present, the UI displays **only `zeroEnergyWithMacros`** in that case (never both stacked).
      - **Blocking errors (inline `FieldError` + focus moves to first invalid field):**
        - `noValue`: Standard: `"Enter energy or at least one macro."` · Numbers-light: `"Enter at least one macro (protein, carbs, or fat)."`
-       - `invalidAmount`: `"Enter a valid number (for example, {localeExample})"` (e.g., `12.5` or `12,5`).
+       - `invalidAmount` (value is negative or not a finite number): `"Enter a number of 0 or more (for example, {localeExample})."` (e.g., `12.5` or `12,5`).
        - `labelTooLong`: `"Keep the label under 200 characters."`
-   - **Multi-Add text (FD-8, backed by `core/text/food-lines.ts` `parseFoodLines`):**
-     - Multi-line input (works cleanly with iOS dictation) with one-line helper beneath it: `"Enter one food per line or separate with commas — for example: 200 g chicken breast, 1 1/2 cups cooked rice, 2 large eggs."`
+   - **Multi-Add text (FD-8, backed by `packages/core/src/text/food-lines.ts` `parseFoodLines`):**
+     - Multi-line input (works cleanly with iOS dictation) with short helper beneath it: `"Enter one food per line or separate foods with commas — for example: 200 g chicken breast, 1 1/2 cups cooked rice, 2 large eggs."`
+     - **Splitting rules (`food-lines.ts`):** splits items on **new lines** (`\r`, `\n`), **semicolons** (`;`), **commas not between two digits** (so numeric commas like `1,250` or `12,5` stay intact), and the conjunctions **`and`**, **`plus`**, and **`&`** when followed by a quantity (while preserving `"one and a half"` as a single quantity).
+     - **B1c extension (in progress):** extends `parseFoodLines` so sentence periods from dictation split items, `"half and half"` stays one food, and a number followed by `%` is kept as part of the food name (`"2% milk"`), not parsed as a quantity.
      - **Pre-parse blocking errors:**
        - `tooLong` (> 2,000 characters): `"That text is over 2,000 characters. Split it into two smaller lists and add them one at a time."`
        - `tooManyItems` (> 50 foods): `"You can parse up to 50 foods at once. Split the list into smaller batches."`
