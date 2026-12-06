@@ -4,8 +4,8 @@ Common rules: `docs/task-specs/_build-common.md` (read it first).
 - Model: claude-opus-5-5-high (fallback: gemini-4-carbon-high).
 - Worktree: your own child worktree; commit there.
 - Setup: `. .\scripts\env.ps1; npm ci` in your worktree. Worktrees don't share `node_modules`.
-- Depends on B1 (schemas + sync primitives), B2 (catalog schemas + data bundles) and B1b (domain math, used only by
-  the day-targets helper), all merged into your base.
+- Depends on B1 (schemas + sync primitives), B2 (catalog schemas + data bundles), B1b (domain math, used only by
+  the day-targets helper) and U1 (shell, `app/ErrorBoundary.tsx`, `e2e/shell.spec.ts`), all merged into your base.
 
 ## Goal
 Implement ARCHITECTURE §5 (local database), §6 (derived data and caches) and §12 (service worker) in `apps/web`,
@@ -22,7 +22,8 @@ plus the data parts of startup (§3.2) and diagnostics logging (§17). Every fea
     §16 (the query budget), §17 (diagnostics), §19 #6, #7, #9.
 - `docs/adr/0001-*.md`, `0003-*.md`, `0006-data-sources-and-licensing.md`, `0007-*.md` (binding).
 - The code you build on: `packages/core/src/schema/**`, `packages/core/src/sync/**` (B1), `schema/catalog.ts` (B2),
-  `apps/web/src/{main.tsx,sw.ts,app/pwa.ts}` and `apps/web/vite.config.ts` (B0), and `docs/notes/B1.md`, `B2.md`.
+  `apps/web/src/{main.tsx,sw.ts,app/pwa.ts}` and `apps/web/vite.config.ts` (B0), `apps/web/src/app/**` and
+  `apps/web/src/app/README.md` (U1), and `docs/notes/B1.md`, `B2.md`, `U1.md`.
 
 ## Deliverables
 All under `apps/web/src/` unless stated.
@@ -108,6 +109,12 @@ All under `apps/web/src/` unless stated.
     before the first render and schedules the idle steps (catalog, housekeeping, rest-timer restore hook for B6). Add
     only the minimal `main.tsx` change to await it and to render the blocked/reload banners from deliverable 2
     (U1 owns the shell; keep your `main.tsx` diff small so the merge is trivial).
+    - Wire U1's `setDiagnosticsLogger()` (`app/ErrorBoundary.tsx`) to `lib/log.ts` in `boot()`, so render errors
+      caught by `ErrorBoundary` and `CardErrorBoundary` reach diagnostics as codes, never as user content.
+    - **CSP:** U1's E2E (`e2e/shell.spec.ts`, `trackCspViolations`) asserts zero `securitypolicyviolation` events.
+      Keep it green once the data layer loads core schemas, in every realm you add (main thread, workers, SW). B1 sets
+      Zod's `jitless` in `packages/core/src/schema/zod.ts`; import `z` only through `@castiron/core/schema`, never
+      from `zod`.
 12. **Service worker, §12 exactly.** Precache adds `data/*.json`; `globIgnores: ['data/upc/**']`;
     `maximumFileSizeToCacheInBytes` 8 MiB; UPC shards `CacheFirst` in `upc-<release>` with
     `ExpirationPlugin({maxEntries: 200})`; `__UPC_RELEASE__` injected at build from `public/data/manifest.json`
