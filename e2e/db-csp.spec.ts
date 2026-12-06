@@ -5,51 +5,64 @@ import { assertNoCspViolations, expect, test } from './support/test';
 
 /**
  * The data layer's CSP guard (B4a deliverable 11). Every project, production build, real CSP: the app boots, opens
- * IndexedDB and Zod-parses the stored settings row in the page realm without a single `securitypolicyviolation`
- * (the shared fixture fails the test on any). Zod runs `jitless` (B1); this proves no schema falls back to `eval`.
- *
- * Phase 2 extends it: the wait will also cover the catalog load validating a bundle.
+ * IndexedDB, Zod-parses the stored settings row and, at idle, loads the catalog (hash check plus B2's bundle schemas)
+ * in the page realm without a single `securitypolicyviolation` (the shared fixture fails the test on any). Zod runs
+ * `jitless` (B1); this proves no schema falls back to `eval`.
  */
 
 const DB_NAME = 'castiron';
 
-interface BootLine {
+interface DiagnosticLine {
   readonly code: string;
   readonly data: Readonly<Record<string, unknown>> | null;
 }
 
-/** The `boot` lines in the diagnostics store, oldest first, read with the raw IndexedDB API (no test hooks ship). */
-function bootLines(page: Page): Promise<BootLine[]> {
-  return page.evaluate(async (name) => {
-    const names = (await indexedDB.databases()).map((d) => d.name);
-    if (!names.includes(name)) return [];
-    return new Promise<BootLine[]>((resolve) => {
-      const request = indexedDB.open(name);
-      request.onerror = () => {
-        resolve([]);
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains('diagnostics')) {
-          db.close();
-          resolve([]);
-          return;
-        }
-        const read = db.transaction('diagnostics', 'readonly').objectStore('diagnostics').getAll();
-        read.onsuccess = () => {
-          const rows = read.result as { area: string; code: string; data: BootLine['data'] }[];
-          db.close();
-          resolve(
-            rows.filter((r) => r.area === 'boot').map((r) => ({ code: r.code, data: r.data })),
-          );
-        };
-        read.onerror = () => {
-          db.close();
+/** The lines of one area in the diagnostics store, oldest first, read with the raw IndexedDB API (no test hooks ship). */
+function diagnosticLines(page: Page, area: string): Promise<DiagnosticLine[]> {
+  return page.evaluate(
+    async ({ name, area }) => {
+      const names = (await indexedDB.databases()).map((d) => d.name);
+      if (!names.includes(name)) return [];
+      return new Promise<DiagnosticLine[]>((resolve) => {
+        const request = indexedDB.open(name);
+        request.onerror = () => {
           resolve([]);
         };
-      };
-    });
-  }, DB_NAME);
+        request.onsuccess = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains('diagnostics')) {
+            db.close();
+            resolve([]);
+            return;
+          }
+          const read = db
+            .transaction('diagnostics', 'readonly')
+            .objectStore('diagnostics')
+            .getAll();
+          read.onsuccess = () => {
+            const rows = read.result as {
+              area: string;
+              code: string;
+              data: DiagnosticLine['data'];
+            }[];
+            db.close();
+            resolve(
+              rows.filter((r) => r.area === area).map((r) => ({ code: r.code, data: r.data })),
+            );
+          };
+          read.onerror = () => {
+            db.close();
+            resolve([]);
+          };
+        };
+      });
+    },
+    { name: DB_NAME, area },
+  );
+}
+
+function bootLines(page: Page): Promise<DiagnosticLine[]> {
+  return diagnosticLines(page, 'boot');
 }
 
 /** Stores a valid, stamped settings row (built with core in Node) with the raw IndexedDB API. */
@@ -118,6 +131,20 @@ test.describe('data layer under CSP', () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible();
     await expectBootReady(page, 'none', 1);
 
+    // The idle catalog load fetched the bundles, checked their SHA-256 and validated them with Zod.
+    await expect
+      .poll(
+        async () => {
+          const lines = await diagnosticLines(page, 'catalog');
+          const updated = lines.find((line) => line.code === 'updated');
+          return updated === undefined
+            ? lines.map((line) => line.code).join(',')
+            : Number(updated.data?.validated);
+        },
+        { timeout: 30_000, message: 'catalog/updated with validated >= 1' },
+      )
+      .toBeGreaterThanOrEqual(1);
+
     // Second launch with a stored settings row: boot Zod-parses it in the page realm.
     await storeSettingsRow(page);
     await page.reload();
@@ -127,6 +154,9 @@ test.describe('data layer under CSP', () => {
     const lines = await bootLines(page);
     expect(lines.map((line) => line.code)).not.toContain('open.failed');
     expect(lines.map((line) => line.code)).not.toContain('settings.invalid');
+    expect((await diagnosticLines(page, 'catalog')).map((line) => line.code)).not.toContain(
+      'failed',
+    );
     expect(pageErrors).toEqual([]);
     await assertNoCspViolations(page);
   });

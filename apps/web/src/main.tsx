@@ -4,7 +4,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { boot } from '@/app/boot';
 import { registerServiceWorker } from '@/app/pwa';
 import { router } from '@/app/router';
-import { DbEventBanner } from '@/db';
+import { DbEventBanner, loadCatalog } from '@/db';
 import { ErrorState } from '@/ui/Feedback';
 import { version } from '../package.json';
 import '@/app/styles.css';
@@ -25,7 +25,7 @@ root.render(
 /** Boots, then renders the app (or the storage error screen). A function rather than a top-level await. */
 async function start(): Promise<void> {
   try {
-    await boot({ appVersion: version });
+    await boot({ appVersion: version, loadCatalog: () => loadCatalog() });
   } catch {
     // boot() has logged the failure code. Without local storage the app cannot run, so say so and offer a retry.
     root.render(

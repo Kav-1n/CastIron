@@ -16,7 +16,7 @@ import {
   type CastironDb,
 } from './schema.ts';
 import { put, remove, type PutInput } from './write.ts';
-import { freshDb, resetDatabase, signIn, water, weight } from './test/helpers.ts';
+import { catalogFood, freshDb, resetDatabase, signIn, water, weight } from './test/helpers.ts';
 import { DEVICE_KEYS, subscribeDeviceKey } from '../lib/storage.ts';
 
 const DAY = 86_400_000;
@@ -266,7 +266,7 @@ describe('account helpers', () => {
         height: 1,
       });
       await db.foodCache.put({ key: 'off:1', gtin: null, food: {}, fetchedAt: 0, lastUsedAt: 0 });
-      await db.catalogFoods.put({ key: 'usda:1' });
+      await db.catalogFoods.put(catalogFood(1));
       await db.diagnostics.add({ at: 0, level: 'info', area: 'a', code: 'c', data: null });
       const clock = await getMeta(db, 'clock');
       const versionsBefore = await getTableVersions(db);

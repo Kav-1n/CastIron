@@ -25,6 +25,7 @@ import {
 } from './transfer.ts';
 import { put, remove, type PutInput } from './write.ts';
 import {
+  catalogExercise,
   dumpStores,
   freshDb,
   resetDatabase,
@@ -584,7 +585,7 @@ describe('CSV', () => {
     async () => {
       const seeded = await seedHeavyProfile({ scale: 0.01, seed: 5 });
       await setUnits({ mass: 'lb', length: 'cm', volume: 'ml', energy: 'kcal' });
-      await db.catalogExercises.put({ id: 'fx:Barbell_Squat', name: 'Back squat' });
+      await db.catalogExercises.put(catalogExercise('fx:Barbell_Squat', { name: 'Back squat' }));
       const totalSets = seeded.counts.sets ?? 0;
 
       const csv = await exportCsv('sets');
@@ -671,7 +672,7 @@ describe('CSV', () => {
       { id: 'c2', name: 'Deleted one', deleted: true },
     ] as never);
     // A catalog row without a name is ignored: the id's readable name part is used.
-    await db.catalogExercises.put({ id: 'fx:Nameless_Row' });
+    await db.catalogExercises.put({ id: 'fx:Nameless_Row' } as never);
 
     const csv = await exportCsv('sets');
     const rows = csv.text

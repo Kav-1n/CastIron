@@ -9,7 +9,13 @@ import { resetBootSnapshot } from '../bootSnapshot.ts';
 import { resetDiagnosticsForTests } from '../diagnostics.ts';
 import { setForeignRetry } from '../housekeeping.ts';
 import { closeDb, ensureMeta, getDb } from '../open.ts';
-import { DB_NAME, type CastironDb, type SyncIdentity } from '../schema.ts';
+import {
+  DB_NAME,
+  type CastironDb,
+  type CatalogExerciseRow,
+  type CatalogFoodRow,
+  type SyncIdentity,
+} from '../schema.ts';
 import { resetPersistenceRequest, type PutInput } from '../write.ts';
 
 /** Closes every handle and deletes the database, then resets module state. */
@@ -93,4 +99,53 @@ export async function dumpStores(
   const out: Record<string, unknown[]> = {};
   for (const name of stores) out[name] = await db.table(name).toArray();
   return out;
+}
+
+/** A valid catalog food row (`key` is always `usda:<fdcId>`); see the parse check in catalog.test.ts. */
+export function catalogFood(
+  fdcId: number,
+  overrides: Partial<CatalogFoodRow> = {},
+): CatalogFoodRow {
+  const key: CatalogFoodRow['key'] = `usda:${fdcId.toString()}` as CatalogFoodRow['key'];
+  return {
+    key,
+    fdcId,
+    source: 'foundation',
+    name: `Food ${fdcId.toString()}`,
+    aliases: [],
+    category: null,
+    basis: 'g',
+    nutrients: { energyKcal: 100, proteinG: 10, fatG: 5, carbsG: 8, fiberG: 1 },
+    portions: [],
+    ...overrides,
+  };
+}
+
+/** A valid catalog exercise row; see the parse check in catalog.test.ts. */
+export function catalogExercise(
+  id: string,
+  overrides: Partial<CatalogExerciseRow> = {},
+): CatalogExerciseRow {
+  return {
+    id,
+    name: id.replace(/^fx:/, '').replace(/_/g, ' '),
+    aliases: [],
+    equipment: 'barbell',
+    loadType: 'barbell',
+    trackingMode: 'weightReps',
+    movementPattern: 'squat',
+    primaryMuscles: ['quadriceps'],
+    secondaryMuscles: [],
+    unilateral: false,
+    anchor: null,
+    kx: null,
+    restClass: 'heavyCompound',
+    defaultIncrement: { kg: 2.5, lb: 5 },
+    bodyweightFraction: 0,
+    instructions: ['Lift the weight.'],
+    level: 'intermediate',
+    mechanic: 'compound',
+    force: 'push',
+    ...overrides,
+  };
 }

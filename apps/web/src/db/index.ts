@@ -6,7 +6,8 @@
  * - Writes (§5.2): `put`, `remove`/`restore` (Undo), `putMany`, `upsertByKey`, `putMerged`/`putMergedMany`.
  * - Reads: generic tombstone-filtering reads and their `useLiveQuery` hooks, settings/targets with defaults, day
  *   targets, foods, `meta`.
- * - Local-only stores (never synced): photos, diagnostics.
+ * - Local-only stores (never synced): photos, diagnostics, the food cache.
+ * - The catalog (§11): lazy loader entry points, status hook and read helpers.
  * - Derived caches (§6): `getDerived`/`useDerived`, and `nutritionDaily`.
  * - Housekeeping (§5.4), export/import and CSV (§5.5), account data helpers (§5.3), the boot snapshot.
  */
@@ -22,6 +23,7 @@ export {
   type CatalogFoodRow,
   type DerivedRow,
   type DiagnosticRow,
+  type FoodCacheFood,
   type FoodCacheRow,
   type ForeignRow,
   type KeyRow,
@@ -113,6 +115,17 @@ export {
   type Recipe,
   type SavedMeal,
 } from './read/foods.ts';
+export { getFoodCache, getFoodCacheByGtin } from './read/foods.ts';
+export {
+  countCatalogExercises,
+  countCatalogFoods,
+  getCatalogExercise,
+  getCatalogExercises,
+  getCatalogFood,
+  getCatalogFoods,
+  listCatalogExercises,
+  listCatalogFoods,
+} from './read/catalog.ts';
 export {
   getDayTargets,
   getTargetsRange,
@@ -146,6 +159,14 @@ export {
   type ListPhotosOptions,
 } from './photos.ts';
 export {
+  clearFoodCache,
+  deleteFoodCache,
+  putFoodCache,
+  touchFoodCache,
+  type FoodCacheInput,
+  type FoodCacheWriteOptions,
+} from './foodCache.ts';
+export {
   clearDiagnostics,
   DIAGNOSTICS_MAX,
   flushDiagnostics,
@@ -171,6 +192,20 @@ export {
   type NutritionDay,
   type NutritionDayCompleteness,
 } from './derived/nutritionDaily.ts';
+
+// Catalog (§3.2, §11): the loader itself loads lazily (`catalog.ts`), behind these entry points.
+export {
+  catalogStatusOf,
+  getCatalogLoadState,
+  loadCatalog,
+  reloadCatalog,
+  useCatalogStatus,
+  type CatalogLoadOptions,
+  type CatalogLoadResult,
+  type CatalogLoadState,
+  type CatalogStatus,
+  type CatalogStatusValue,
+} from './catalogStatus.ts';
 
 // Housekeeping (§5.4)
 export {

@@ -4,7 +4,16 @@
  * upcaster (§4.7); a new index goes through a new Dexie version.
  */
 import Dexie, { type Table } from 'dexie';
-import { TABLE_NAMES, type Hlc, type TableName, type TableRecord } from '@castiron/core/schema';
+import {
+  TABLE_NAMES,
+  type CatalogExercise,
+  type CatalogFood,
+  type CatalogGtin14,
+  type Hlc,
+  type TableName,
+  type TableRecord,
+  type UpcFood,
+} from '@castiron/core/schema';
 
 export const DB_NAME = 'castiron';
 export const DB_VERSION = 1;
@@ -103,27 +112,25 @@ export interface MetaRow {
   readonly value: unknown;
 }
 
+/** A catalog food row (§11.2): B2's `CatalogFood`, stored as validated from the foods bundle, keyed by `key`. */
+export type CatalogFoodRow = CatalogFood;
+
+/** A catalog exercise row (§11.4): B2's `CatalogExercise`, stored as validated, keyed by `id`. */
+export type CatalogExerciseRow = CatalogExercise;
+
 /**
- * A catalog food row (§11). The full type comes from B2's `core/schema/catalog.ts` once it is merged (phase 2); the
- * store and its key path are final.
+ * The food a `foodCache` row holds: a UPC-shard item (B2's `UpcFood`, §11.3), or an Open Food Facts product as B5
+ * maps it (B5 owns that shape; core has no OFF schema yet, so it is an open object here).
  */
-export interface CatalogFoodRow {
-  readonly key: string;
-  readonly [field: string]: unknown;
-}
+export type FoodCacheFood = UpcFood | Readonly<Record<string, unknown>>;
 
-/** A catalog exercise row (§11). See {@link CatalogFoodRow}. */
-export interface CatalogExerciseRow {
-  readonly id: string;
-  readonly [field: string]: unknown;
-}
-
-/** A food from a UPC shard or Open Food Facts, kept as an LRU of 5,000 (§5.1). */
+/** A food from a UPC shard or Open Food Facts, kept as an LRU of 5,000 by `lastUsedAt` (§5.1). */
 export interface FoodCacheRow {
+  /** The cache key, for example `upc:<gtin14>` or `off:<gtin14>` (the caller chooses; unique per food). */
   readonly key: string;
   /** The GTIN-14 the food was found by, or null for a food reached another way. */
-  readonly gtin: string | null;
-  readonly food: unknown;
+  readonly gtin: CatalogGtin14 | null;
+  readonly food: FoodCacheFood;
   readonly fetchedAt: number;
   readonly lastUsedAt: number;
 }
