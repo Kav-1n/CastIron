@@ -22,7 +22,9 @@ function waterV1(fieldHlc: Record<string, string>, fields: Record<string, unknow
 }
 
 /** Test-only fixture: waterLogs v1 → v2 renames `amount` to `volume`. */
-const RENAME_AMOUNT: UpcasterChain = [{ from: 1, up: (record) => renameField(record, 'amount', 'volume') }];
+const RENAME_AMOUNT: UpcasterChain = [
+  { from: 1, up: (record) => renameField(record, 'amount', 'volume') },
+];
 const V2 = { chain: RENAME_AMOUNT, targetVersion: 2 } as const;
 
 describe('upcast', () => {
@@ -65,7 +67,10 @@ describe('upcast', () => {
 
   it('recomputes hlc from what is left, falling back to the old hlc when nothing is', () => {
     const dropAmount: UpcasterChain = [
-      { from: 1, up: (record) => ({ ...record, fieldHlc: { deleted: record.fieldHlc['deleted'] ?? '' } }) },
+      {
+        from: 1,
+        up: (record) => ({ ...record, fieldHlc: { deleted: record.fieldHlc['deleted'] ?? '' } }),
+      },
     ];
     const record = waterV1({ deleted: h(1), amount: h(5) });
     expect(upcast('waterLogs', record, { chain: dropAmount, targetVersion: 2 }).hlc).toBe(h(1));
@@ -78,7 +83,10 @@ describe('upcast', () => {
       { from: 2, up: (record) => renameField(record, 'volume', 'drink') },
       ...RENAME_AMOUNT,
     ];
-    const up = upcast('waterLogs', waterV1({ deleted: h(1), amount: h(3) }), { chain, targetVersion: 3 });
+    const up = upcast('waterLogs', waterV1({ deleted: h(1), amount: h(3) }), {
+      chain,
+      targetVersion: 3,
+    });
     expect(up.v).toBe(3);
     expect(up['drink']).toEqual({ value: 250, unit: 'ml' });
     expect(up.fieldHlc).toEqual({ deleted: h(1), drink: h(3) });
@@ -88,7 +96,11 @@ describe('upcast', () => {
     const record = waterV1({ deleted: h(1) });
     expect(() => upcast('waterLogs', record, { chain: [], targetVersion: 2 })).toThrow(UpcastError);
     expect(() => upcast('waterLogs', record, { chain: [], targetVersion: 2 })).toThrow(
-      expect.objectContaining({ table: 'waterLogs', from: 1, message: 'waterLogs: no upcaster from version 1' }),
+      expect.objectContaining({
+        table: 'waterLogs',
+        from: 1,
+        message: 'waterLogs: no upcaster from version 1',
+      }),
     );
   });
 

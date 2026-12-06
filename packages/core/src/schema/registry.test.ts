@@ -17,7 +17,15 @@ const HLC = '1765000000000-0000-0123456789abcdef';
 const ID = '3f2b8c1e-5d4a-4b6c-9e7f-0a1b2c3d4e5f';
 
 function envelope(extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { id: ID, v: 1, fieldHlc: { deleted: HLC }, hlc: HLC, deleted: false, updatedAt: 0, ...extra };
+  return {
+    id: ID,
+    v: 1,
+    fieldHlc: { deleted: HLC },
+    hlc: HLC,
+    deleted: false,
+    updatedAt: 0,
+    ...extra,
+  };
 }
 
 describe('TABLES', () => {
@@ -139,7 +147,10 @@ describe('parseRecord', () => {
   it('rejects an envelope whose hlc is not the max fieldHlc', () => {
     const result = parseRecord(
       'waterLogs',
-      envelope({ ...water, fieldHlc: { ...waterHlc, amount: '1765000000001-0000-0123456789abcdef' } }),
+      envelope({
+        ...water,
+        fieldHlc: { ...waterHlc, amount: '1765000000001-0000-0123456789abcdef' },
+      }),
     );
     expect(result.ok).toBe(false);
   });
@@ -167,7 +178,7 @@ describe('parseRecord', () => {
 describe('applyDefaults', () => {
   it('fills missing fields with fresh copies of the defaults', () => {
     const stored = envelope({ day: '2026-12-06', loggedAt: 1 });
-    const filled = applyDefaults('workouts', stored) as Record<string, unknown>;
+    const filled = applyDefaults<Record<string, unknown>>('workouts', stored);
     expect(filled).not.toBe(stored);
     expect(filled['exercises']).toEqual([]);
     expect(filled['notes']).toBe('');
@@ -183,7 +194,7 @@ describe('applyDefaults', () => {
   });
 
   it('deep-copies nested defaults', () => {
-    const filled = applyDefaults('settings', envelope()) as Record<string, unknown>;
+    const filled = applyDefaults<Record<string, unknown>>('settings', envelope());
     const diary = filled['diary'] as { sections: unknown[] };
     diary.sections.push('changed');
     expect((TABLES.settings.defaults['diary'] as { sections: unknown[] }).sections).toHaveLength(4);

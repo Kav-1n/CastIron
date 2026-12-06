@@ -33,7 +33,12 @@ export class MergeIdMismatchError extends Error {
  * prototype. Records are untrusted JSON, so copies use this.
  */
 export function setOwn(target: Record<string, unknown>, key: string, value: unknown): void {
-  Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
 }
 
 /** The HLC a record holds for a unit, or undefined. Only own keys count (`fieldHlc` is untrusted JSON). */

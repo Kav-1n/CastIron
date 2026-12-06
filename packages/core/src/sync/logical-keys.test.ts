@@ -26,7 +26,11 @@ function day(n: number, d: string, hlc: string, fields: Record<string, unknown> 
 }
 
 /** Records of `table` whose logical key comes from a pool of two values, so groups are common. */
-function keyedRecordsArb(table: 'dayStatus' | 'exercisePrefs', key: string, pool: readonly string[]) {
+function keyedRecordsArb(
+  table: 'dayStatus' | 'exercisePrefs',
+  key: string,
+  pool: readonly string[],
+) {
   const fields = fc
     .tuple(fieldsArb(table), fc.constantFrom(...pool))
     .map(([f, value]) => ({ ...f, [key]: value }));
@@ -48,7 +52,10 @@ describe('dedupeLogicalKeys', () => {
       fc.assert(
         fc.property(
           keyedRecordsArb(table, key, pool).chain((records) =>
-            fc.tuple(fc.constant(records), fc.shuffledSubarray(records, { minLength: records.length })),
+            fc.tuple(
+              fc.constant(records),
+              fc.shuffledSubarray(records, { minLength: records.length }),
+            ),
           ),
           ([records, shuffled]) => {
             const result = dedupeLogicalKeys(table, records);
@@ -61,7 +68,10 @@ describe('dedupeLogicalKeys', () => {
               )[0];
               expect(group.winner.id).toBe(best?.id);
               expect(group.losers.map((r) => r.id)).toEqual(
-                live.map((r) => r.id).filter((x) => x !== best?.id).sort(),
+                live
+                  .map((r) => r.id)
+                  .filter((x) => x !== best?.id)
+                  .sort(),
               );
               expect(group.winner.deleted).toBe(false);
               const parsed = parseRecord(table, group.winner);
@@ -70,9 +80,13 @@ describe('dedupeLogicalKeys', () => {
             // Every key held by two or more live records has a group, in key order.
             const counts = new Map<string, number>();
             for (const r of records) {
-              if (!r.deleted) counts.set(canonicalJson(r[key]), (counts.get(canonicalJson(r[key])) ?? 0) + 1);
+              if (!r.deleted)
+                counts.set(canonicalJson(r[key]), (counts.get(canonicalJson(r[key])) ?? 0) + 1);
             }
-            const expected = [...counts].filter(([, n]) => n > 1).map(([k]) => k).sort();
+            const expected = [...counts]
+              .filter(([, n]) => n > 1)
+              .map(([k]) => k)
+              .sort();
             expect(result.map((g) => g.key)).toEqual(expected);
           },
         ),

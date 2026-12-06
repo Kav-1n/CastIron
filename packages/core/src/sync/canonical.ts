@@ -38,7 +38,8 @@ function write(value: unknown, path: string, stack: Set<object>, out: string[]):
       out.push(value ? 'true' : 'false');
       return;
     case 'number':
-      if (!Number.isFinite(value)) throw new CanonicalJsonError(path, `${String(value)} is not finite`);
+      if (!Number.isFinite(value))
+        throw new CanonicalJsonError(path, `${String(value)} is not finite`);
       // JSON.stringify writes the shortest round-trip form and writes -0 as 0.
       out.push(JSON.stringify(value));
       return;
@@ -56,7 +57,8 @@ function write(value: unknown, path: string, stack: Set<object>, out: string[]):
   if (Array.isArray(value)) {
     out.push('[');
     for (let i = 0; i < value.length; i++) {
-      if (!Object.hasOwn(value, i)) throw new CanonicalJsonError(`${path}[${String(i)}]`, 'sparse array');
+      if (!Object.hasOwn(value, i))
+        throw new CanonicalJsonError(`${path}[${String(i)}]`, 'sparse array');
       if (i > 0) out.push(',');
       write(value[i], `${path}[${String(i)}]`, stack, out);
     }

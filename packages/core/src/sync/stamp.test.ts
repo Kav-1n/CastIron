@@ -46,38 +46,57 @@ describe('stamp on generated records of every table', () => {
   for (const table of TABLE_NAMES) {
     it(`${table}: a create stamps every unit with one tick, and the result parses`, () => {
       fc.assert(
-        fc.property(fieldsArb(table), hlcArb, nodeIdArb, epochMsArb, (fields, clock, nodeId, now) => {
-          const id = (SINGLETON_TABLES as Partial<Record<string, string>>)[table] ?? ID;
-          const next = { ...fields, id } as StampInput;
-          const { record, clock: t } = stamp(table, null, next, clock, nodeId, now);
-          expect(compareHlc(t, clock)).toBeGreaterThan(0);
-          expect(parseHlc(t).nodeId).toBe(nodeId);
-          expect(record.hlc).toBe(t);
-          expect(record.v).toBe(1);
-          expect(record.updatedAt).toBe(now);
-          expect(record.deleted).toBe(false);
-          expect(Object.keys(record.fieldHlc).sort()).toEqual(
-            [...unitsOf(table, record).keys()].sort(),
-          );
-          for (const hlc of Object.values(record.fieldHlc)) expect(hlc).toBe(t);
-          const parsed = parseRecord(table, record);
-          if (!parsed.ok) throw parsed.error;
-        }),
+        fc.property(
+          fieldsArb(table),
+          hlcArb,
+          nodeIdArb,
+          epochMsArb,
+          (fields, clock, nodeId, now) => {
+            const id = (SINGLETON_TABLES as Partial<Record<string, string>>)[table] ?? ID;
+            const next = { ...fields, id } as StampInput;
+            const { record, clock: t } = stamp(table, null, next, clock, nodeId, now);
+            expect(compareHlc(t, clock)).toBeGreaterThan(0);
+            expect(parseHlc(t).nodeId).toBe(nodeId);
+            expect(record.hlc).toBe(t);
+            expect(record.v).toBe(1);
+            expect(record.updatedAt).toBe(now);
+            expect(record.deleted).toBe(false);
+            expect(Object.keys(record.fieldHlc).sort()).toEqual(
+              [...unitsOf(table, record).keys()].sort(),
+            );
+            for (const hlc of Object.values(record.fieldHlc)) expect(hlc).toBe(t);
+            const parsed = parseRecord(table, record);
+            if (!parsed.ok) throw parsed.error;
+          },
+        ),
         { numRuns: 30 },
       );
     });
 
     it(`${table}: re-putting the same record stamps only deleted`, () => {
       fc.assert(
-        fc.property(recordArb(table, { deleted: false }), hlcArb, nodeIdArb, epochMsArb, (prev, clock, nodeId, now) => {
-          // Give every unit an HLC, so none counts as changed for lacking one.
-          const { record: full } = stamp(table, null, { ...prev, deleted: false } as StampInput, clock, nodeId, now);
-          const { record } = stamp(table, full, { ...full, deleted: false } as StampInput, clock, nodeId, now);
-          const { deleted: before, ...restBefore } = full.fieldHlc;
-          const { deleted: after, ...restAfter } = record.fieldHlc;
-          expect(restAfter).toEqual(restBefore);
-          expect(compareHlc(after ?? '', before ?? '')).toBeGreaterThan(0);
-        }),
+        fc.property(
+          recordArb(table, { deleted: false }),
+          hlcArb,
+          nodeIdArb,
+          epochMsArb,
+          (prev, clock, nodeId, now) => {
+            // Give every unit an HLC, so none counts as changed for lacking one.
+            const { record: full } = stamp(
+              table,
+              null,
+              { ...prev, deleted: false },
+              clock,
+              nodeId,
+              now,
+            );
+            const { record } = stamp(table, full, { ...full, deleted: false }, clock, nodeId, now);
+            const { deleted: before, ...restBefore } = full.fieldHlc;
+            const { deleted: after, ...restAfter } = record.fieldHlc;
+            expect(restAfter).toEqual(restBefore);
+            expect(compareHlc(after ?? '', before ?? '')).toBeGreaterThan(0);
+          },
+        ),
         { numRuns: 20 },
       );
     });
@@ -86,7 +105,14 @@ describe('stamp on generated records of every table', () => {
 
 describe('stamp', () => {
   it('stamps only the units whose value changed, and the whole group of a changed field', () => {
-    const { record, clock } = stamp('waterLogs', LIVE, put(LIVE, { loggedAt: 2 }), h(5), NODE_B, BASE_MS);
+    const { record, clock } = stamp(
+      'waterLogs',
+      LIVE,
+      put(LIVE, { loggedAt: 2 }),
+      h(5),
+      NODE_B,
+      BASE_MS,
+    );
     expect(clock).toBe(h(5, 1, NODE_B));
     expect(record.fieldHlc).toEqual({ deleted: clock, placement: clock, amount: h(1) });
     expect(record.hlc).toBe(clock);
@@ -115,8 +141,20 @@ describe('stamp', () => {
   });
 
   it('ignores envelope keys in the write', () => {
-    const next = { ...put(LIVE, { amount: { value: 3, unit: 'ml' } }), v: 9, hlc: 'junk', fieldHlc: {} };
-    const { record, clock } = stamp('waterLogs', LIVE, next as StampInput<'waterLogs'>, h(2), NODE_A, 5);
+    const next = {
+      ...put(LIVE, { amount: { value: 3, unit: 'ml' } }),
+      v: 9,
+      hlc: 'junk',
+      fieldHlc: {},
+    };
+    const { record, clock } = stamp(
+      'waterLogs',
+      LIVE,
+      next as StampInput<'waterLogs'>,
+      h(2),
+      NODE_A,
+      5,
+    );
     expect(record.v).toBe(1);
     expect(record.hlc).toBe(clock);
     expect(record.fieldHlc['placement']).toBe(h(1));
@@ -135,7 +173,14 @@ describe('stamp', () => {
   it('restores (undo of a delete) with a put that changes no field', () => {
     const deleted = stamp('waterLogs', LIVE, { id: ID, deleted: true }, h(3), NODE_A, 7);
     const tombstone = deleted.record;
-    const { record, clock } = stamp('waterLogs', tombstone, put(tombstone), deleted.clock, NODE_A, 8);
+    const { record, clock } = stamp(
+      'waterLogs',
+      tombstone,
+      put(tombstone),
+      deleted.clock,
+      NODE_A,
+      8,
+    );
     expect(record.deleted).toBe(false);
     expect(record.fieldHlc).toEqual({ ...LIVE.fieldHlc, deleted: clock });
     expect(merge('waterLogs', tombstone, record).deleted).toBe(false);
@@ -192,7 +237,9 @@ describe('stamp', () => {
   it("rejects an edit of a newer client's record", () => {
     const newer = { ...LIVE, v: 2 };
     expect(() => stamp('waterLogs', newer, put(newer), h(1), NODE_A, 1)).toThrow(StampError);
-    expect(() => stamp('waterLogs', newer, put(newer), h(1), NODE_A, 1)).toThrow(/newer app version/);
+    expect(() => stamp('waterLogs', newer, put(newer), h(1), NODE_A, 1)).toThrow(
+      /newer app version/,
+    );
   });
 
   it('rejects a bad node id, clock or now, and non-JSON values', () => {
@@ -233,9 +280,9 @@ describe('stamp', () => {
       const fits = stamp('waterLogs', null, put(LIVE, { x_pad: pad }), h(1), NODE_A, 1).record;
       expect(canonicalByteLength(fits)).toBe(MAX_RECORD_BYTES);
       expect(canonicalJson(fits).length).toBeLessThan(MAX_RECORD_BYTES);
-      expect(() => stamp('waterLogs', null, put(LIVE, { x_pad: `${pad}é` }), h(1), NODE_A, 1)).toThrow(
-        expect.objectContaining({ bytes: MAX_RECORD_BYTES + 2 }),
-      );
+      expect(() =>
+        stamp('waterLogs', null, put(LIVE, { x_pad: `${pad}é` }), h(1), NODE_A, 1),
+      ).toThrow(expect.objectContaining({ bytes: MAX_RECORD_BYTES + 2 }));
     });
   });
 });

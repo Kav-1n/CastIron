@@ -101,7 +101,11 @@ export function stamp<T extends TableName>(
     throw new StampError(table, 'idMismatch', `write for ${next.id} given record ${prev.id}`);
   }
   if (prev !== null && prev.v > def.version) {
-    throw new StampError(table, 'newerRecord', 'record is from a newer app version; update to edit it');
+    throw new StampError(
+      table,
+      'newerRecord',
+      'record is from a newer app version; update to edit it',
+    );
   }
   const p = prev === null ? null : upcast(table, prev);
   const t = tick(withNodeId(clock, nodeId), now);
@@ -130,7 +134,10 @@ export function stamp<T extends TableName>(
     }
     for (const [key, value] of Object.entries(withoutEnvelope(next))) setOwn(fields, key, value);
     fieldHlc = p === null ? {} : { ...p.fieldHlc };
-    const units = new Set([...unitsOf(table, fields).keys(), ...(p ? unitsOf(table, p).keys() : [])]);
+    const units = new Set([
+      ...unitsOf(table, fields).keys(),
+      ...(p ? unitsOf(table, p).keys() : []),
+    ]);
     units.delete(DELETED_UNIT);
     for (const unit of units) {
       const changed =

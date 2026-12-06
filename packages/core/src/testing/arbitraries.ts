@@ -68,7 +68,11 @@ export const epochMsArb: fc.Arbitrary<number> = fc.integer({ min: 0, max: 4_102_
 
 /** Any well-formed HLC over the full range. */
 export const hlcArb: fc.Arbitrary<string> = fc
-  .tuple(fc.integer({ min: 0, max: 9_999_999_999_999 }), fc.integer({ min: 0, max: 0xffff }), nodeIdArb)
+  .tuple(
+    fc.integer({ min: 0, max: 9_999_999_999_999 }),
+    fc.integer({ min: 0, max: 0xffff }),
+    nodeIdArb,
+  )
   .map(([ms, counter, nodeId]) => formatHlcParts(ms, counter, nodeId));
 
 const NODE_POOL = ['0000000000000001', '00000000000000aa', 'ffffffffffffffff'] as const;
@@ -129,8 +133,14 @@ const nutrientKeyArb = fc.oneof(
   { weight: 4, arbitrary: fc.constantFrom(...NUTRIENT_KEYS) },
   { weight: 1, arbitrary: fc.stringMatching(/^[a-z][A-Za-z0-9]{0,10}$/) },
 );
-const nutrientsArb = fc.dictionary(nutrientKeyArb, nonNeg(10_000), { maxKeys: 5, noNullPrototype: true });
-const portionArb = fc.record({ label: fc.string({ minLength: 1, maxLength: 20 }), amount: positive(1000) });
+const nutrientsArb = fc.dictionary(nutrientKeyArb, nonNeg(10_000), {
+  maxKeys: 5,
+  noNullPrototype: true,
+});
+const portionArb = fc.record({
+  label: fc.string({ minLength: 1, maxLength: 20 }),
+  amount: positive(1000),
+});
 
 // ------------------------------------------------------------------------------------------------------------
 // Nutrition
@@ -305,7 +315,10 @@ const targetsArb: fc.Arbitrary<Json> = fc.record({
   staticExercise: fc.constantFrom(...STATIC_EXERCISE_MODES),
   manual: nullable(dailyTargetsArb),
   checkInWeekday: intIn(0, 6),
-  trainingDayShift: fc.record({ enabled: fc.boolean(), pct: fc.double({ min: 0, max: 50, noNaN: true }) }),
+  trainingDayShift: fc.record({
+    enabled: fc.boolean(),
+    pct: fc.double({ min: 0, max: 50, noNaN: true }),
+  }),
   waterMl: nullable(positive(10_000)),
   belowFloorAck: fc.boolean(),
 });
@@ -328,10 +341,11 @@ const settingsArb: fc.Arbitrary<Json> = fc.record({
   }),
   diary: fc.record({
     mode: fc.constantFrom('sections', 'timeline'),
-    sections: fc.uniqueArray(
-      fc.record({ id: uuidArb, name: nameArb(1), startsAt: timeOfDayArb }),
-      { minLength: 1, maxLength: 4, selector: (s) => s.id },
-    ),
+    sections: fc.uniqueArray(fc.record({ id: uuidArb, name: nameArb(1), startsAt: timeOfDayArb }), {
+      minLength: 1,
+      maxLength: 4,
+      selector: (s) => s.id,
+    }),
     showRemaining: fc.boolean(),
     microsShown: fc.uniqueArray(fc.constantFrom(...NUTRIENT_KEYS), { maxLength: 5 }),
     waterPresets: fc.array(measureArb(VOLUME_UNITS, positive(2000)), { maxLength: 3 }),
@@ -393,30 +407,28 @@ const workoutExerciseArb = fc.record({
   }),
 });
 
-const workoutArb: fc.Arbitrary<Json> = fc
-  .constantFrom(...WORKOUT_STATUSES)
-  .chain((status) =>
-    fc.record({
-      day: dayArb,
-      startedAt: epochMsArb,
-      endedAt:
-        status === 'active'
-          ? fc.constant(null)
-          : status === 'completed'
-            ? epochMsArb
-            : nullable(epochMsArb),
-      status: fc.constant(status),
-      name: nameArb(),
-      routineId: nullable(uuidArb),
-      programId: nullable(uuidArb),
-      programDayIndex: nullable(intIn(0, 1000)),
-      isDeload: fc.boolean(),
-      notes: noteArb,
-      readiness: nullable(intIn(1, 5)),
-      bodyweight: nullable(massArb(positive(400))),
-      exercises: fc.uniqueArray(workoutExerciseArb, { maxLength: 3, selector: (e) => e.key }),
-    }),
-  );
+const workoutArb: fc.Arbitrary<Json> = fc.constantFrom(...WORKOUT_STATUSES).chain((status) =>
+  fc.record({
+    day: dayArb,
+    startedAt: epochMsArb,
+    endedAt:
+      status === 'active'
+        ? fc.constant(null)
+        : status === 'completed'
+          ? epochMsArb
+          : nullable(epochMsArb),
+    status: fc.constant(status),
+    name: nameArb(),
+    routineId: nullable(uuidArb),
+    programId: nullable(uuidArb),
+    programDayIndex: nullable(intIn(0, 1000)),
+    isDeload: fc.boolean(),
+    notes: noteArb,
+    readiness: nullable(intIn(1, 5)),
+    bodyweight: nullable(massArb(positive(400))),
+    exercises: fc.uniqueArray(workoutExerciseArb, { maxLength: 3, selector: (e) => e.key }),
+  }),
+);
 
 const workoutSetArb: fc.Arbitrary<Json> = fc.record({
   workoutId: uuidArb,
@@ -633,7 +645,9 @@ export function sameIdRecordsArb<T extends TableName, N extends number>(
   return (singletonId === undefined ? uuidArb : fc.constant(singletonId)).chain(
     (id) =>
       fc.tuple(
-        ...Array.from({ length: count }, () => recordArb(table, { ...options, id: fc.constant(id) })),
+        ...Array.from({ length: count }, () =>
+          recordArb(table, { ...options, id: fc.constant(id) }),
+        ),
       ) as unknown as fc.Arbitrary<Tuple<TableRecord<T>, N>>,
   );
 }

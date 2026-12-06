@@ -57,7 +57,9 @@ export function assertNodeId(nodeId: string): void {
 
 function assertNow(now: number): void {
   if (!Number.isSafeInteger(now) || now < 0 || now > HLC_MAX_MS) {
-    throw new HlcError(`now must be an integer epoch-ms in 0…${String(HLC_MAX_MS)}: ${String(now)}`);
+    throw new HlcError(
+      `now must be an integer epoch-ms in 0…${String(HLC_MAX_MS)}: ${String(now)}`,
+    );
   }
 }
 

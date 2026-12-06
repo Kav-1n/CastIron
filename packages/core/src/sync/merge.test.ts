@@ -198,8 +198,14 @@ describe('merge', () => {
   it('converges when concurrent edits from two devices are merged in any order', () => {
     const base = water({ deleted: h(1), placement: h(1), amount: h(1) }, {}) as WaterLog;
     const onA = stamp('waterLogs', base, { ...base, loggedAt: 99 }, h(2), NODE_A, 1).record;
-    const onB = stamp('waterLogs', base, { ...base, amount: { value: 1, unit: 'floz' } }, h(2), NODE_B, 1)
-      .record;
+    const onB = stamp(
+      'waterLogs',
+      base,
+      { ...base, amount: { value: 1, unit: 'floz' } },
+      h(2),
+      NODE_B,
+      1,
+    ).record;
     const ab = merge('waterLogs', onA, onB);
     expect(c(ab)).toBe(c(merge('waterLogs', onB, onA)));
     expect(ab).toMatchObject({ loggedAt: 99, amount: { value: 1, unit: 'floz' } });

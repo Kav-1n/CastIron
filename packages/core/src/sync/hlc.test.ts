@@ -39,13 +39,20 @@ describe('parseHlc / formatHlc', () => {
   });
 
   it('reject malformed input', () => {
-    for (const bad of ['', `1765000000000-FFFF-${NODE}`, `176500000000-0000-${NODE}`, `1765000000000-0000-xyz`]) {
+    for (const bad of [
+      '',
+      `1765000000000-FFFF-${NODE}`,
+      `176500000000-0000-${NODE}`,
+      `1765000000000-0000-xyz`,
+    ]) {
       expect(() => parseHlc(bad)).toThrow(HlcError);
     }
     expect(() => formatHlc({ ms: -1, counter: 0, nodeId: NODE })).toThrow(/ms out of range/);
     expect(() => formatHlc({ ms: HLC_MAX_MS + 1, counter: 0, nodeId: NODE })).toThrow(HlcError);
     expect(() => formatHlc({ ms: 1.5, counter: 0, nodeId: NODE })).toThrow(HlcError);
-    expect(() => formatHlc({ ms: 0, counter: 0x10000, nodeId: NODE })).toThrow(/counter out of range/);
+    expect(() => formatHlc({ ms: 0, counter: 0x10000, nodeId: NODE })).toThrow(
+      /counter out of range/,
+    );
     expect(() => formatHlc({ ms: 0, counter: -1, nodeId: NODE })).toThrow(HlcError);
     expect(() => formatHlc({ ms: 0, counter: 0, nodeId: 'ABCDEF0123456789' })).toThrow(/node id/);
   });
@@ -123,10 +130,9 @@ describe('tick', () => {
   it('stays monotonic when ticks and recvs interleave', () => {
     fc.assert(
       fc.property(
-        fc.array(
-          fc.tuple(fc.boolean(), fc.integer({ min: T0 - 1000, max: T0 + 1000 }), hlcArb),
-          { maxLength: 40 },
-        ),
+        fc.array(fc.tuple(fc.boolean(), fc.integer({ min: T0 - 1000, max: T0 + 1000 }), hlcArb), {
+          maxLength: 40,
+        }),
         (steps) => {
           let clock = initialClock(NODE);
           for (const [isTick, now, remote] of steps) {
@@ -156,7 +162,10 @@ describe('recv', () => {
     expect(recv(clock, `1764999999999-ffff-${OTHER}`, T0)).toEqual({ clock, future: false });
     expect(recv(clock, clock, T0)).toEqual({ clock, future: false });
     // Larger only by node id: (ms, counter) are equal, so the clock stays ours.
-    expect(recv(clock, `1765000000000-0003-ffffffffffffffff`, T0)).toEqual({ clock, future: false });
+    expect(recv(clock, `1765000000000-0003-ffffffffffffffff`, T0)).toEqual({
+      clock,
+      future: false,
+    });
   });
 
   it('accepts a remote HLC exactly 24 h ahead, and flags one beyond as future without adopting it', () => {

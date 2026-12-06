@@ -119,14 +119,12 @@ export type TimeOfDay = z.infer<typeof TimeOfDay>;
 
 /** A calendar month `'YYYY-MM'` in the years 1900–2999, for example `settings.profile.birthYearMonth`. */
 export const YEAR_MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
-export const YearMonth = z
-  .string()
-  .refine((value) => {
-    const match = YEAR_MONTH_RE.exec(value);
-    if (match === null) return false;
-    const year = Number(match[1]);
-    return year >= MIN_YEAR && year <= MAX_YEAR;
-  }, 'Expected a month YYYY-MM (years 1900–2999)');
+export const YearMonth = z.string().refine((value) => {
+  const match = YEAR_MONTH_RE.exec(value);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  return year >= MIN_YEAR && year <= MAX_YEAR;
+}, 'Expected a month YYYY-MM (years 1900–2999)');
 export type YearMonth = z.infer<typeof YearMonth>;
 
 /** Maximum length of a name (§4.1). */

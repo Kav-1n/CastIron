@@ -45,7 +45,11 @@ export const MacroSettings = z
   })
   .superRefine((macros, ctx) => {
     if (macros.preset === 'custom' && macros.custom === null) {
-      ctx.addIssue({ code: 'custom', path: ['custom'], message: 'The custom preset needs a split' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['custom'],
+        message: 'The custom preset needs a split',
+      });
     }
   });
 export type MacroSettings = z.infer<typeof MacroSettings>;

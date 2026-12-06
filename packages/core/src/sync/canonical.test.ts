@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { canonicalByteLength, canonicalJson, CanonicalJsonError, utf8ByteLength } from './canonical.ts';
+import {
+  canonicalByteLength,
+  canonicalJson,
+  CanonicalJsonError,
+  utf8ByteLength,
+} from './canonical.ts';
 
 /** A reference implementation: recursive, with the default (code-unit) sort and JSON.stringify for leaves. */
 function reference(value: unknown): string {
@@ -93,7 +98,7 @@ describe('canonicalJson', () => {
     for (const [value, path] of cases) {
       try {
         canonicalJson(value);
-        expect.unreachable(`accepted ${String(path)}`);
+        expect.unreachable(`accepted ${path}`);
       } catch (error) {
         expect(error).toBeInstanceOf(CanonicalJsonError);
         expect((error as CanonicalJsonError).path).toBe(path);

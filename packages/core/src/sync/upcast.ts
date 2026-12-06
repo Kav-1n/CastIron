@@ -5,7 +5,13 @@
  *
  * Version 1 of every table ships with an empty chain.
  */
-import { maxFieldHlc, TABLE_NAMES, TABLES, type Envelope, type TableName } from '../schema/index.ts';
+import {
+  maxFieldHlc,
+  TABLE_NAMES,
+  TABLES,
+  type Envelope,
+  type TableName,
+} from '../schema/index.ts';
 
 /** One step of a table's chain: turns a record of version `from` into version `from + 1`. */
 export interface Upcaster {
