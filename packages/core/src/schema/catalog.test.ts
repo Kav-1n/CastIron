@@ -9,6 +9,7 @@ import {
   CatalogManifest,
   CatalogWordsFile,
   DATA_ATTRIBUTIONS,
+  DataAttribution,
   EFF_WORDLIST_COUNT,
   SECLISTS_MIT_NOTICE,
   UpcFood,
@@ -332,6 +333,7 @@ describe('CatalogWordsFile, CatalogBlocklistFile, CatalogManifest and DATA_ATTRI
       'seclists',
     ]);
     for (const entry of DATA_ATTRIBUTIONS) {
+      expect(DataAttribution.safeParse(entry).success).toBe(true);
       expect(entry.licenseUrl).toMatch(/^https:\/\//);
     }
     const off = DATA_ATTRIBUTIONS.find((d) => d.id === 'open-food-facts');
@@ -344,7 +346,17 @@ describe('CatalogWordsFile, CatalogBlocklistFile, CatalogManifest and DATA_ATTRI
     const seclists = DATA_ATTRIBUTIONS.find((d) => d.id === 'seclists');
     expect(seclists?.licenseUrl).toBe('https://opensource.org/licenses/MIT');
     expect(seclists?.notice).toBe(SECLISTS_MIT_NOTICE);
-    expect(seclists?.notice).toContain('Copyright (c) 2018 Daniel Miessler');
+    expect(seclists?.notice?.startsWith('MIT License\n\nCopyright (c) 2018 Daniel Miessler')).toBe(
+      true,
+    );
     expect(seclists?.notice).toContain('Permission is hereby granted, free of charge');
+
+    // R6h: MIT license requires non-empty notice
+    if (seclists !== undefined) {
+      const { notice: _omitted, ...withoutNotice } = seclists;
+      expect(_omitted).toBeDefined();
+      expect(DataAttribution.safeParse(withoutNotice).success).toBe(false);
+      expect(DataAttribution.safeParse({ ...seclists, notice: '   ' }).success).toBe(false);
+    }
   });
 });

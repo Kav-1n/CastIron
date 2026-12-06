@@ -3,11 +3,13 @@ import fc from 'fast-check';
 import {
   BARCODE_FORMATS,
   GTIN14_RE,
+  RESTRICTED_CIRCULATION_CLASSES,
   UPC_SHARD_COUNT,
   computeGtinCheckDigit,
   expandUpcE,
   isValidGtinCheckDigit,
   normalizeGtin,
+  restrictedCirculationClass,
   shardKey,
 } from './index.ts';
 
@@ -157,5 +159,38 @@ describe('shardKey', () => {
     expect(() => shardKey('036000291452')).toThrow(RangeError);
     expect(() => shardKey('0002700061232a')).toThrow(RangeError);
     expect(() => shardKey('')).toThrow(RangeError);
+  });
+});
+
+describe('restrictedCirculationClass', () => {
+  it('classifies GS1 restricted-circulation and GS1 US reserved GTIN-14 prefixes accurately', () => {
+    expect(RESTRICTED_CIRCULATION_CLASSES).toEqual([
+      'restricted_regional',
+      'restricted_company',
+      'reserved',
+    ]);
+
+    // 002... (UPC-A NS 2 = GS1 020-029) and 020...-029... (GTIN-13 20-29 = GS1 200-299)
+    expect(restrictedCirculationClass('00201234567899')).toBe('restricted_regional');
+    expect(restrictedCirculationClass('02012345678903')).toBe('restricted_regional');
+    expect(restrictedCirculationClass('02912345678906')).toBe('restricted_regional');
+
+    // 004... (UPC-A NS 4 = GS1 040-049)
+    expect(restrictedCirculationClass('00401234567893')).toBe('restricted_company');
+
+    // 005... (UPC-A NS 5 = GS1 050-059)
+    expect(restrictedCirculationClass('00501234567890')).toBe('reserved');
+
+    // Standard globally unique GTINs (including NS 0, 1, 3, 6-9, EAN-8 padded 000000..., EAN-13)
+    expect(restrictedCirculationClass('00036000291452')).toBeNull();
+    expect(restrictedCirculationClass('00123450000550')).toBeNull();
+    expect(restrictedCirculationClass('00301234567896')).toBeNull();
+    expect(restrictedCirculationClass('00000096385074')).toBeNull();
+    expect(restrictedCirculationClass('04006381333931')).toBeNull();
+  });
+
+  it('throws RangeError if given anything other than a 14-digit string', () => {
+    expect(() => restrictedCirculationClass('201234567899')).toThrow(RangeError);
+    expect(() => restrictedCirculationClass('')).toThrow(RangeError);
   });
 });

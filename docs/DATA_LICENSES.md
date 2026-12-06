@@ -61,6 +61,8 @@ text rendered on **Settings → About → Data sources & licences** (`/about/lic
 - **Where used:** `crypto.worker.ts` (`checkPassphrase()` NIST SP 800-63B-4 blocklist screening).
 - **Verbatim SecLists MIT copyright and permission notice (`SECLISTS_MIT_NOTICE`):**
   ```text
+  MIT License
+
   Copyright (c) 2018 Daniel Miessler
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -105,6 +107,8 @@ The strings below match `DATA_ATTRIBUTIONS` in `packages/core/src/schema/catalog
 
    Rendered offline alongside `SECLISTS_MIT_NOTICE` (`DataAttribution.notice`):
    ```text
+   MIT License
+
    Copyright (c) 2018 Daniel Miessler
 
    Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -159,3 +159,38 @@ export function shardKey(gtin14: string): string {
   }
   return gtin14.slice(10, 13);
 }
+
+export const RESTRICTED_CIRCULATION_CLASSES = [
+  'restricted_regional',
+  'restricted_company',
+  'reserved',
+] as const;
+export type RestrictedCirculationClass = (typeof RESTRICTED_CIRCULATION_CLASSES)[number];
+
+/**
+ * Classifies a canonical 14-digit `gtin14` when its GS1 prefix falls in a restricted-circulation or
+ * GS1 US reserved range (`https://www.gs1.org/standards/id-keys/company-prefix`), or returns `null`
+ * for standard globally unique trade items:
+ * - `'restricted_regional'`: `002…` (UPC-A number system 2 = GS1 prefixes `020`–`029`) and `020…`–`029…`
+ *   (GTIN-13 prefixes `20`–`29` = GS1 prefixes `200`–`299`) — Restricted Circulation Numbers within a
+ *   geographic region (variable-measure / random-weight store items in US retail).
+ * - `'restricted_company'`: `004…` (UPC-A number system 4 = GS1 prefixes `040`–`049`) — Restricted
+ *   Circulation Numbers within a company (in-store numbers).
+ * - `'reserved'`: `005…` (UPC-A number system 5 = GS1 prefixes `050`–`059`) — GS1 US reserved for
+ *   future use (historically coupons).
+ */
+export function restrictedCirculationClass(gtin14: string): RestrictedCirculationClass | null {
+  if (!GTIN14_RE.test(gtin14)) {
+    throw new RangeError(`Expected a 14-digit GTIN-14 string, got "${gtin14}"`);
+  }
+  if (gtin14.startsWith('002') || /^02[0-9]/.test(gtin14)) {
+    return 'restricted_regional';
+  }
+  if (gtin14.startsWith('004')) {
+    return 'restricted_company';
+  }
+  if (gtin14.startsWith('005')) {
+    return 'reserved';
+  }
+  return null;
+}

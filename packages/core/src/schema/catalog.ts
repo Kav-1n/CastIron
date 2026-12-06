@@ -446,18 +446,48 @@ export type CatalogManifest = z.infer<typeof CatalogManifest>;
 // Data attributions for Settings -> About -> Data sources & licences (ADR-0006 §5)
 // ----------------------------------------------------------------------------------------------------------
 
-export interface DataAttribution {
-  readonly id: 'usda-fdc' | 'open-food-facts' | 'free-exercise-db' | 'eff-wordlist' | 'seclists';
-  readonly name: string;
-  readonly license: string;
-  readonly licenseUrl: string;
-  readonly sourceUrl: string;
-  readonly redistributed: boolean;
-  readonly attribution: string;
-  readonly notice?: string;
+export const DATA_ATTRIBUTION_IDS = [
+  'usda-fdc',
+  'open-food-facts',
+  'free-exercise-db',
+  'eff-wordlist',
+  'seclists',
+] as const;
+export const DataAttributionId = z.enum(DATA_ATTRIBUTION_IDS);
+export type DataAttributionId = z.infer<typeof DataAttributionId>;
+
+export const dataAttributionShape = {
+  id: DataAttributionId,
+  name: z.string().min(1),
+  license: z.string().min(1),
+  licenseUrl: z.url(),
+  sourceUrl: z.url(),
+  redistributed: z.boolean(),
+  attribution: z.string().min(1),
+  notice: z.string().min(1).optional(),
+};
+
+const DataAttributionBase = z.looseObject(dataAttributionShape);
+export type DataAttribution = z.infer<typeof DataAttributionBase>;
+
+export function checkDataAttribution(
+  attr: DataAttribution,
+  ctx: z.RefinementCtx<DataAttribution>,
+): void {
+  if (attr.license === 'MIT' && (attr.notice === undefined || attr.notice.trim() === '')) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['notice'],
+      message: 'MIT-licensed attributions must include a non-empty copyright and permission notice',
+    });
+  }
 }
 
-export const SECLISTS_MIT_NOTICE = `Copyright (c) 2018 Daniel Miessler
+export const DataAttribution = DataAttributionBase.superRefine(checkDataAttribution);
+
+export const SECLISTS_MIT_NOTICE = `MIT License
+
+Copyright (c) 2018 Daniel Miessler
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
