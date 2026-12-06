@@ -225,6 +225,10 @@ const customFoodArb: fc.Arbitrary<Json> = fc.record({
     unit: fc.constantFrom('g', 'ml'),
     nutrients: nutrientsArb,
   }),
+  // A density on either basis, including the cap (5) and values just above 0.
+  gPerMl: nullable(
+    fc.oneof(fc.constantFrom(0.91, 1, 1.03, 5), fc.double({ min: 1e-6, max: 5, noNaN: true })),
+  ),
   portions: fc.uniqueArray(portionArb, { maxLength: 4, selector: (p) => p.label }),
   category: nameArb(),
   notes: noteArb,
