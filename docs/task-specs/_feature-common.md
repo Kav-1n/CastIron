@@ -64,6 +64,11 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
      and every body-weight value, exactly as the Numbers-light rule in `docs/design/content.md` says (the single
      source). Habits, macros, micronutrients and training stay; weekly check-ins pause.
    - Format numbers and units only with `lib/format.ts`, in the user's units (kg/lb, kcal/kJ, ml/fl oz).
+   - **Numeric input:** every free-typed number uses U1's `TextField` with `inputMode="decimal"`, reads the text
+     with `parseDecimal(text, { decimalSeparator: decimalSeparatorFor(locale) })` from `@castiron/core/text`
+     (grouped or mixed strings such as `1.234,5` are rejected) and pre-fills with
+     `new Intl.NumberFormat(locale, { useGrouping: false })`. U1's `NumberField` is only for steppers and sliders,
+     with `formatOptions={{ useGrouping: false }}`, and works on numbers directly.
 8. **Offline.** Everything works offline. The only network calls a feature makes are consented Open Food Facts
    lookups (B5b) and the sync/account API through `sync/` (B8).
 9. **Layouts.**
@@ -92,7 +97,7 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
   impact) passes on each of your primary screens and with each dialog or sheet you add open. Disable
   a rule only for a confirmed false positive, with a code comment giving the reason.
 - **Coverage:** add `'apps/web/src/features/<area>/**': { lines: 80 }` to the thresholds in the root
-  `vitest.config.ts`, if your area has no line yet. Touch only that line.
+  `vitest.config.ts` for each area your spec's Allowed paths name, if it has no line yet. Touch only those lines.
 - **Screenshots for the reviewer:** save PNGs of each primary screen at 390×844 and 1440×900 to
   `.shots/<ID>/` in your worktree (gitignored). List them in your note.
 - `npm run ci` is green at your final commit.
@@ -107,7 +112,7 @@ Besides the hand-off items in `_build-common.md`, `docs/notes/<ID>.md` must incl
 Every feature task may also edit, beyond its spec's paths:
 - its own `apps/web/src/features/<area>/index.ts`;
 - new `e2e/<area>-*.spec.ts` files;
-- the one coverage line in the root `vitest.config.ts`;
+- the coverage line(s) your spec's Allowed paths name, in the root `vitest.config.ts`;
 - `docs/notes/<ID>.md`.
 
 Never edit these unless your spec says so: `app/`, `ui/`, `db/`, `sync/`, `lib/`, `sw.ts`, other features' folders,
