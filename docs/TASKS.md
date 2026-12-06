@@ -44,9 +44,9 @@ Orca Run: `run_2b3b26c74f4e` (every dispatch passes `--run run_2b3b26c74f4e`). I
 | B1b | Core domain math: nutrition, training, body, quick add | C0 | codex high / claude-opus-5-5-high | running (`ctx_d72d6c160125`, codex gpt-6.2-sol high, worktree `b1b-domain-math`, 05:15) |
 | B2 | Data pipeline (ARCH §11) | C0 | gemini-4-carbon-high / gemini-4-neon-high | running (`ctx_7e9fa91760c1`, gemini-4-carbon high, worktree `b2-data-pipeline`, 05:14) |
 | B3 | Server: auth, account, sync (ARCH §8–9) | B0 | claude-opus-5-5-high / codex high | running (`ctx_d43d2de4083f`, claude-opus-5-5 high, worktree `b3-server`, 05:14) |
-| U1 | Shell, design-system components, registry, Today, More, bundle check | D1 | gemini-4-neon-high / claude-sonnet-5-5-high | todo |
-| B4a | Web data layer, catalog loader, service worker (ARCH §5, §6, §12) | B1, B2 | claude-opus-5-5-high / gemini-4-carbon-high | todo |
-| B4b | Sync engine, crypto worker, account logic (ARCH §7, §10) | B4a, B3 | claude-opus-5-5-high / codex high | todo |
+| U1 | Shell, design-system components, registry, Today, More, bundle check | D1 | gemini-4-neon-high / claude-sonnet-5-5-high | todo (spec ready; dispatch after D1 merges) |
+| B4a | Web data layer, catalog loader, service worker (ARCH §5, §6, §12) | B1, B2 | claude-opus-5-5-high / gemini-4-carbon-high | todo (spec ready; dispatch after B1 + B2 merge) |
+| B4b | Sync engine, crypto worker, account logic (ARCH §7, §10) | B4a, B3 | claude-opus-5-5-high / codex high | todo (spec ready; dispatch after B4a + B3 merge) |
 | B5 | Nutrition: diary, search worker, scanner, foods, recipes, meals | U1, B4a, B1b, B2 | claude-sonnet-5-5-high / gemini-4-neon-high | todo |
 | B6 | Training: logger, routines, programs, exercises, rest timer | U1, B4a, B1b | gemini-4-neon-high / claude-sonnet-5-5-high | todo |
 | B7 | Onboarding, targets, check-ins, body, progress, wellbeing | U1, B4a, B1b | claude-sonnet-5-5-high / gemini-4-neon-high | todo |
