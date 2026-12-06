@@ -157,9 +157,19 @@ Implemented in commit `fa6cdd1`:
 - **`settings.gyms` is one merge unit:** two devices editing gym profiles concurrently keep only the edit with the larger HLC (§4.6), rather than merging individual profiles. Acceptable for v1 (at most 5 profiles, rarely edited concurrently); per-profile merge or per-gym plate inventories remain post-v1 follow-ups.
 
 ## Deviations, open issues and follow-ups
-- **Deviations from spec:** None. Everything in `docs/task-specs/B1d.md` and the coordinator addendum was implemented as specified.
+- **Deviations from spec:** Two small additions to the `bodyweightRepTarget` formula (`clamp(slotMin ?? 8, 8, 15)`), both approved by the coordinator during review fix round 1:
+  1. `slotMin` is rounded to the nearest whole rep (`Math.round`), because rep targets are integers (`RepRange` uses `z.int()`).
+  2. `NaN` reads as the default `BODYWEIGHT_REP_MIN` (`8`), while `+Infinity` clamps to `15` and `-Infinity` clamps to `8`.
 - **Open issues:** None. Real-catalog verification of `TEMPLATE_EXERCISE_IDS` and `SUBSTITUTION_CHAINS` (via `missingChainIds` and `unreachableChainMembers`) is deferred to B2b by design, as the full 900-exercise bundle is built there.
 - **Recommended follow-ups:**
   - **B2b:** add `needs` to `CatalogExercise`, add compile-time assignability test `CatalogExercise → SubstitutionCandidate`, and fail the data build if `missingChainIds` or `unreachableChainMembers` is non-empty.
   - **B4a merge:** add `gymAdapt: null` to any B4a seed helpers in `apps/web` that construct full workout records (per coordinator addendum).
   - **B6a / B6b-1 / B6b-2:** consume `gym-fit.ts`, `substitution.ts`, `settings.gyms`, and `workouts.gymAdapt` directly from `@castiron/core`.
+
+## Review fixes
+Addressed the three coordinator-selected items from `docs/notes/B1d-review.md` (`04631b4`) in commit `b85a202` (`fix(core): B1d review fixes - bodyweightRepTarget infinities, total activeGym, gymFromPreset doc`):
+1. **Issue 1 (`bodyweightRepTarget`):** kept `Math.round` and `NaN` → `8`, fixed infinities to clamp (`+Infinity` → `15–15`, `-Infinity` → `8–15`), updated doc comment, and added tests for `Infinity`, `-Infinity`, `NaN`, `8.5`, `14.4`, and `14.6` alongside `null`, `undefined`, `5`, `10`, and `20`.
+2. **Issue 2 (`activeGym`):** made `activeGym` total for corrupt objects missing `list` using `gyms?.list?.find(...)` and `gyms?.list?.[0]`, and added a test passing `{ activeId: 'x' }` cast through `unknown`.
+3. **Issue 3 (`gymFromPreset`):** documented in its JSDoc that it throws `RangeError` for an unknown preset id (already covered by `gym-fit.test.ts`).
+
+**CI result (`$env:E2E_PORT = 4970; npm run ci`):** `CI EXIT: 0` — `format:check`, `lint`, `typecheck`, `test:coverage` (67 files, 1,707 tests passed; 100% lines & 100% branches on `gym-fit.ts` and `substitution.ts`; overall 96.34% lines), `build`, `check:bundle` (123.96 KB gzip / 200 KB), `e2e` (75 passed), `audit` (0 high/critical).
