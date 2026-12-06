@@ -211,3 +211,14 @@ All under `apps/web/src/` unless stated.
 
 Nothing else. In particular, not `app/` files other than `boot.ts`, `ui/`, `features/`, `sync/`, `workers/`, or
 `packages/core` (propose core changes in your note).
+
+## Amendment (coordinator, 2026-12-06, phase 2)
+- **E2E seeding helper** (QA gap check). `apps/web/src/db/testing/e2eSeed.ts` is built by Vite into an IIFE and
+  served on a routed same-origin page, `/__e2e/seed.html`, the way `e2e/db-perf.spec.ts` serves its page. It runs
+  `importData()` on an export file passed in by the test and returns the `ImportReport`. `e2e/support/seed.ts`
+  exports `seedRecords(page, records)`: it wraps the records in an export file with valid, deterministic stamps,
+  imports it in a fresh context before the first app navigation, and throws if any record is rejected.
+  `e2e/db-seed.spec.ts` proves it in all three projects. Nothing reaches the app bundle and the app CSP is unchanged.
+- `packages/core/package.json`: `"sideEffects": false` only, after confirming that no core module relies on a
+  module-level side effect; record the initial-route size before and after. The 200 KB budget does not change.
+- Allowed paths gain `e2e/support/seed.ts` and that one `packages/core/package.json` change.
