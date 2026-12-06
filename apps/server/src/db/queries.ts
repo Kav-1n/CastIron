@@ -28,10 +28,13 @@ export function bound(sql: string, params: readonly unknown[]): Statement {
 
 /**
  * The highest `?N` an SQL string uses, after checking the numbering is dense (`?1`..`?max`, each at least
- * once) and that it uses no bare `?`. Throws otherwise. The test backends run every statement through it.
+ * once), that it uses no bare `?`, and that no number is `0` or written with a leading zero (`?0`, `?01`:
+ * fix round 3 #4, so each parameter has one spelling and `?01` cannot pass as `?1`). Throws otherwise. The
+ * test backends run every statement through it.
  */
 export function denseMax(sql: string): number {
   if (/\?(?!\d)/.test(sql)) throw new Error('SQL uses an unnumbered parameter');
+  if (/\?0/.test(sql)) throw new Error('SQL uses parameter ?0 or a leading zero');
   const used = paramIndexes(sql);
   const max = used.size === 0 ? 0 : Math.max(...used);
   if (used.size !== max) throw new Error('SQL skips a parameter number');

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 import { createNodeSqliteDb } from './db/node-sqlite.ts';
 import { cacheControlFor, createStaticHandler } from './static.ts';
+import { removeDotSegments, staticPath } from './spa.ts';
 import { testConfig, TEST_ORIGIN } from './test/harness.ts';
 import { ROUTING_CASES, expectRoutingCase, makeAssetsFixture } from './test/routing.ts';
 
@@ -81,8 +82,46 @@ describe('static handler', () => {
   it('refuses path traversal and malformed paths', async () => {
     expect((await get('/%2e%2e/%2e%2e/package.json', nav)).status).not.toBe(200);
     expect((await get('/..%2f..%2fpackage.json')).status).not.toBe(200);
-    expect((await get('/%E0%A4%A')).status).toBe(400);
-    expect((await get('/a%00b')).status).toBe(400);
+    expect((await get('/..%5c..%5cpackage.json')).status).not.toBe(200);
+    for (const path of ['/%E0%A4%A', '/a%00b', '/%zz']) {
+      const res = await get(path, nav);
+      expect(res.status, path).toBe(400);
+      expect(res.headers.get('cache-control'), path).toBe('no-store');
+      expect(res.headers.get('content-type'), path).toBe('text/plain; charset=utf-8');
+      expect(await res.text(), path).toBe('Bad request');
+    }
+  });
+
+  it('routes by the decoded, dot-segment-free path (B3 fix round 3 #3)', async () => {
+    // An encoded file name is the file; a name that only exists after dot-segment removal is not.
+    expect((await get('/%64ata/manifest.json')).status).toBe(200);
+    expect((await get('/data/x%2F..%2Fmanifest.json')).status).toBe(404);
+    // Caching follows the routed path, not the raw one.
+    const shard = await get('/%64ata/upc/2026-12-01/123.json');
+    expect(shard.headers.get('cache-control')).toBe(IMMUTABLE);
+    // `…/index.html` redirects to its directory, keeping the query, as Workers Static Assets does.
+    const index = await get('/index.html?x=1', nav);
+    expect(index.status).toBe(307);
+    expect(index.headers.get('location')).toBe('/?x=1');
+    expect(index.headers.get('cache-control')).toBe('no-cache');
+    // A HEAD request to the shell route keeps working.
+    expect((await get('/', nav, 'HEAD')).status).toBe(200);
+  });
+
+  it('staticPath decodes, reads backslashes as slashes and removes dot segments', () => {
+    expect(staticPath('/%64ata/foo')).toEqual({ path: '/data/foo', canonical: true });
+    expect(staticPath('/today%2F..%2Fdata%2Ffoo')).toEqual({ path: '/data/foo', canonical: false });
+    expect(staticPath('/a%5C..%5Cb')).toEqual({ path: '/b', canonical: false });
+    expect(staticPath('/%2e%2e%2F%2e%2e%2Fetc')).toEqual({ path: '/etc', canonical: false });
+    expect(staticPath('/%zz')).toBeNull();
+    expect(staticPath('/%E0%A4%A')).toBeNull();
+    expect(staticPath('/a%00b')).toBeNull();
+    expect(removeDotSegments('/')).toBe('/');
+    expect(removeDotSegments('/..')).toBe('/');
+    expect(removeDotSegments('/a/b/../c')).toBe('/a/c');
+    expect(removeDotSegments('/a/./b/.')).toBe('/a/b/');
+    expect(removeDotSegments('/a/b/..')).toBe('/a/');
+    expect(removeDotSegments('/a//b')).toBe('/a//b');
   });
 
   it('supports conditional requests via ETag', async () => {
