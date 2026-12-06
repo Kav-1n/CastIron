@@ -197,14 +197,30 @@ export type Kdf = z.infer<typeof Kdf>;
  */
 export const UsernameInput = z.string().min(1).max(128);
 
-/** A device label shown in the session list: 1–64 characters, no control characters. */
+/** Most characters (Unicode code points) a device label may have once normalized. */
+export const DEVICE_NAME_MAX = 100;
+
+/**
+ * A device label shown in the session list: NFC-normalized, then trimmed, then 1–100 characters (code
+ * points, so an emoji or accented letter counts once), with no control characters.
+ */
 export const DeviceName = z
   .string()
-  .trim()
-  .min(1)
-  .max(64)
-  // eslint-disable-next-line no-control-regex -- the point is to reject C0/C1 control characters.
-  .refine((value) => !/[\u0000-\u001f\u007f-\u009f]/.test(value), 'No control characters');
+  .max(DEVICE_NAME_MAX * 8)
+  .transform((value) => value.normalize('NFC').trim())
+  .pipe(
+    z
+      .string()
+      .refine(
+        (value) => {
+          const length = Array.from(value).length;
+          return length >= 1 && length <= DEVICE_NAME_MAX;
+        },
+        `1–${String(DEVICE_NAME_MAX)} characters`,
+      )
+      // eslint-disable-next-line no-control-regex -- the point is to reject C0/C1 control characters.
+      .refine((value) => !/[\u0000-\u001f\u007f-\u009f]/.test(value), 'No control characters'),
+  );
 
 /** A sequence number: a non-negative safe integer. */
 export const Seq = z.int().min(0);

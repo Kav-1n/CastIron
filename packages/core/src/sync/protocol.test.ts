@@ -198,9 +198,19 @@ describe('DeviceName', () => {
   it('trims and bounds the label', () => {
     expect(DeviceName.parse('  iPhone  ')).toBe('iPhone');
     expect(DeviceName.safeParse('   ').success).toBe(false);
-    expect(DeviceName.safeParse('x'.repeat(65)).success).toBe(false);
+    expect(DeviceName.safeParse('x'.repeat(101)).success).toBe(false);
+    expect(DeviceName.parse('x'.repeat(100))).toHaveLength(100);
     expect(DeviceName.safeParse('a\u0007b').success).toBe(false);
     expect(DeviceName.safeParse('a\u0085b').success).toBe(false);
+  });
+
+  it('NFC-normalizes before trimming and counts code points', () => {
+    // "e" + combining acute becomes the single code point "é".
+    expect(DeviceName.parse(' Ame\u0301lie ')).toBe('Am\u00e9lie');
+    // 100 decomposed letters are 200 UTF-16 units but 100 characters after NFC.
+    expect(DeviceName.safeParse('e\u0301'.repeat(100)).success).toBe(true);
+    expect(DeviceName.safeParse('😀'.repeat(100)).success).toBe(true);
+    expect(DeviceName.safeParse('😀'.repeat(101)).success).toBe(false);
   });
 });
 
