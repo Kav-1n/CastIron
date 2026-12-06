@@ -38,6 +38,12 @@ const FEATURE = 'apps/web/src/features/nutrition/Diary.tsx';
 const DEEP_FEATURE = 'apps/web/src/features/nutrition/diary/Row.tsx';
 const LIB = 'apps/web/src/lib/format.ts';
 const DB_READ = 'apps/web/src/db/read/catalog.ts';
+const DB_READ_TEST = 'apps/web/src/db/read/catalog.test.ts';
+const UI = 'apps/web/src/ui/probe.tsx';
+const DEEP_UI = 'apps/web/src/ui/chart/probe.tsx';
+const DB = 'apps/web/src/db/probe.ts';
+const DEEP_DB = 'apps/web/src/db/derived/probe.ts';
+const SYNC = 'apps/web/src/sync/probe.ts';
 
 const CASES: { file: string; code: string; banned: boolean }[] = [
   // dexie: only db/ and sync/.
@@ -132,6 +138,65 @@ const CASES: { file: string; code: string; banned: boolean }[] = [
   { file: DB_READ, code: "import { listAll } from './records.ts';", banned: false },
   { file: DB_READ, code: "import { log } from '../../lib/log.ts';", banned: false },
   { file: DB_READ, code: "import Dexie from 'dexie';", banned: false },
+
+  // ui imports only lib, core and its packages (B4a review issue 4; the first two are the reviewer's probes).
+  { file: UI, code: "import { put } from '@/db';", banned: true },
+  { file: UI, code: "import { router } from '@/app/router';", banned: true },
+  { file: UI, code: "import { x } from '@/sync';", banned: true },
+  { file: UI, code: "import { x } from '@/features/nutrition';", banned: true },
+  { file: UI, code: "import { x } from '@/workers/search.worker';", banned: true },
+  { file: UI, code: "import { getDb } from '../db/open.ts';", banned: true },
+  { file: DEEP_UI, code: "import { x } from '../../sync/index.ts';", banned: true },
+  { file: UI, code: "import { log } from '@/lib/log';", banned: false },
+  { file: UI, code: "import { log } from '../lib/log.ts';", banned: false },
+  { file: UI, code: "import { Button } from 'react-aria-components';", banned: false },
+  { file: UI, code: "import { Plus } from 'lucide-react';", banned: false },
+  { file: UI, code: "import { kgToLb } from '@castiron/core/units';", banned: false },
+  { file: DEEP_UI, code: "import { Icon } from '../Icon.tsx';", banned: false },
+
+  // db imports only lib, core and dexie.
+  { file: DB, code: "import { Button } from '@/ui/Button';", banned: true },
+  { file: DB, code: "import { x } from '@/sync';", banned: true },
+  { file: DB, code: "import { x } from '@/features/nutrition';", banned: true },
+  { file: DB, code: "import { x } from '@/app/boot';", banned: true },
+  { file: DB, code: "import { x } from '@/workers/search.worker';", banned: true },
+  { file: DB, code: "import { x } from '../sync/engine.ts';", banned: true },
+  { file: DEEP_DB, code: "import { x } from '../../ui/Button.tsx';", banned: true },
+  { file: DB_READ_TEST, code: "import { x } from '../../sync/engine.ts';", banned: true },
+  { file: DB, code: "import { log } from '../lib/log.ts';", banned: false },
+  { file: DB, code: "import { liveQuery } from 'dexie';", banned: false },
+  { file: DB, code: "import { useLiveQuery } from 'dexie-react-hooks';", banned: false },
+  { file: DB, code: "import { getMeta } from './meta.ts';", banned: false },
+  { file: DEEP_DB, code: "import { getDb } from '../open.ts';", banned: false },
+  { file: DB_READ_TEST, code: "import { put } from '../write.ts';", banned: false },
+
+  // sync imports db, lib and core; workers only as types.
+  { file: SYNC, code: "import { Button } from '@/ui/Button';", banned: true },
+  { file: SYNC, code: "import { x } from '@/features/nutrition';", banned: true },
+  { file: SYNC, code: "import { x } from '@/app/boot';", banned: true },
+  { file: SYNC, code: "import { x } from '../ui/Button.tsx';", banned: true },
+  { file: SYNC, code: "import { deriveKeys } from '@/workers/crypto.worker';", banned: true },
+  { file: SYNC, code: "import { deriveKeys } from '../workers/crypto.worker.ts';", banned: true },
+  { file: SYNC, code: "import type { CryptoApi } from '@/workers/crypto.worker';", banned: false },
+  { file: SYNC, code: "import { putMerged } from '@/db/write';", banned: false },
+  { file: SYNC, code: "import { putMerged } from '../db/write.ts';", banned: false },
+  { file: SYNC, code: "import { log } from '@/lib/log';", banned: false },
+  { file: SYNC, code: "import Dexie from 'dexie';", banned: false },
+
+  // Features use db and sync through their public entries only, and workers only as types.
+  { file: FEATURE, code: "import { put } from '@/db/write';", banned: true },
+  { file: FEATURE, code: "import { s } from '@/sync/status';", banned: true },
+  { file: FEATURE, code: "import { w } from '@/workers/search.worker';", banned: true },
+  { file: DEEP_FEATURE, code: "import { put } from '@/db/write.ts';", banned: true },
+  { file: DEEP_FEATURE, code: "import { w } from '@/workers/search.worker.ts';", banned: true },
+  {
+    file: FEATURE,
+    code: "import type { SearchApi } from '@/workers/search.worker';",
+    banned: false,
+  },
+  { file: FEATURE, code: "import { status } from '@/sync';", banned: false },
+  { file: FEATURE, code: "import { Button } from '@/ui/Button';", banned: false },
+  { file: FEATURE, code: "import { training } from '@/features/training';", banned: false },
 ];
 
 describe('web import rules (ARCHITECTURE §2.1)', () => {

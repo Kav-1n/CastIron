@@ -93,16 +93,61 @@ const NO_APP_FROM_FEATURES = {
   message:
     'Features must not import from src/app, except types from "@/app/contributions" (ARCHITECTURE §2.1, §3.4).',
 };
-const CONTRIBUTIONS_TYPES_ONLY = [
-  'error',
+const CONTRIBUTIONS_TYPES_ONLY_PATHS = ['@/app/contributions', '@/app/contributions.ts'].map(
+  (name) => ({
+    name,
+    allowTypeImports: true,
+    message:
+      'Features may import only types from app/contributions.ts (use `import type`); register contributions from the feature index instead (ARCHITECTURE §3.4).',
+  }),
+);
+
+/**
+ * Layer bans of one src folder (ARCHITECTURE §2.1): `@/<layer>` and relative `../<layer>` imports of the listed
+ * src folders. `(\.\./)+` matches any climb, so a file at any depth is covered.
+ */
+function layerBans(folders, message) {
+  const names = `(${folders.join('|')})`;
+  return [
+    { regex: `^@/${names}(/|$)`, message },
+    { regex: `^(\\.\\./)+${names}(/|$)`, message },
+    WEB_NORMAL_FORM,
+  ];
+}
+
+// ui/ imports only lib, core and its packages (react-aria-components, lucide-react, uplot).
+const UI_RULES = layerBans(
+  ['db', 'sync', 'features', 'app', 'workers'],
+  'src/ui imports only lib, @castiron/core and its UI packages, never db, sync, features, app or workers (ARCHITECTURE §2.1). Pass data in through props.',
+);
+// db/ imports only lib, core, dexie and dexie-react-hooks.
+const DB_RULES = layerBans(
+  ['ui', 'sync', 'features', 'app', 'workers'],
+  'src/db imports only lib, @castiron/core, dexie and dexie-react-hooks, never ui, sync, features, app or workers (ARCHITECTURE §2.1).',
+);
+// sync/ imports db, lib and core; workers only as types (the typescript-eslint rule below).
+const SYNC_RULES = layerBans(
+  ['ui', 'features', 'app'],
+  'src/sync imports only db, lib and @castiron/core, never ui, features or app (ARCHITECTURE §2.1).',
+);
+// Features use db and sync only through their public entries (§5), and never a worker module's values.
+const FEATURE_LAYER_RULES = [
   {
-    paths: ['@/app/contributions', '@/app/contributions.ts'].map((name) => ({
-      name,
-      allowTypeImports: true,
-      message:
-        'Features may import only types from app/contributions.ts (use `import type`); register contributions from the feature index instead (ARCHITECTURE §3.4).',
-    })),
+    regex: '^@/(db|sync)/',
+    message:
+      'Features import db and sync only through their public entries ("@/db", "@/sync"), never their internals (ARCHITECTURE §2.1, §5).',
   },
+];
+const WORKERS_TYPES_ONLY_MESSAGE =
+  'Import only types from src/workers (use `import type`); spawn workers through their public entry (ARCHITECTURE §2.1).';
+const WORKERS_TYPES_ONLY = [
+  { regex: '^@/workers(/|$)', allowTypeImports: true, message: WORKERS_TYPES_ONLY_MESSAGE },
+  { regex: '^(\\.\\./)+workers(/|$)', allowTypeImports: true, message: WORKERS_TYPES_ONLY_MESSAGE },
+];
+const SYNC_TYPE_RULES = ['error', { patterns: WORKERS_TYPES_ONLY }];
+const FEATURE_TYPE_RULES = [
+  'error',
+  { paths: CONTRIBUTIONS_TYPES_ONLY_PATHS, patterns: WORKERS_TYPES_ONLY },
 ];
 
 /** Builds the web `no-restricted-imports` options for one kind of file. */
@@ -360,10 +405,25 @@ export default defineConfig(
     languageOptions: { globals: globals.serviceworker },
   },
   {
-    files: [`${WEB_SRC}/db/**/*.{ts,tsx}`, `${WEB_SRC}/sync/**/*.{ts,tsx}`],
-    rules: { 'no-restricted-imports': webImportRules({ allowDexie: true }) },
+    files: [`${WEB_SRC}/ui/**/*.{ts,tsx}`],
+    rules: { 'no-restricted-imports': webImportRules({ extraPatterns: UI_RULES }) },
   },
   {
+    files: [`${WEB_SRC}/db/**/*.{ts,tsx}`],
+    rules: {
+      'no-restricted-imports': webImportRules({ allowDexie: true, extraPatterns: DB_RULES }),
+    },
+  },
+  {
+    files: [`${WEB_SRC}/sync/**/*.{ts,tsx}`],
+    rules: {
+      'no-restricted-imports': webImportRules({ allowDexie: true, extraPatterns: SYNC_RULES }),
+      '@typescript-eslint/no-restricted-imports': SYNC_TYPE_RULES,
+    },
+  },
+  {
+    // DB_READ_RULES already ban every `@/` path but lib and every `../` path but schema, open and ../lib, so they
+    // include the db layer bans.
     files: [`${WEB_SRC}/db/read/**/*.{ts,tsx}`],
     rules: {
       'no-restricted-imports': webImportRules({ allowDexie: true, extraPatterns: DB_READ_RULES }),
@@ -383,10 +443,12 @@ export default defineConfig(
     files: [`${WEB_SRC}/workers/${'*/'.repeat(depth)}*.{ts,tsx}`],
     rules: { 'no-restricted-imports': webImportRules({ extraPatterns: workerRules(depth) }) },
   })),
-  // Tests of the read helpers and workers may seed data through the write path.
+  // Tests of the read helpers and workers may seed data through the write path (their folder's layer bans stay).
   {
     files: [`${WEB_SRC}/db/read/**/*.test.{ts,tsx}`],
-    rules: { 'no-restricted-imports': webImportRules({ allowDexie: true }) },
+    rules: {
+      'no-restricted-imports': webImportRules({ allowDexie: true, extraPatterns: DB_RULES }),
+    },
   },
   {
     files: [`${WEB_SRC}/workers/**/*.test.{ts,tsx}`],
@@ -397,8 +459,10 @@ export default defineConfig(
   {
     files: [`${WEB_SRC}/features/**/*.{ts,tsx}`],
     rules: {
-      'no-restricted-imports': webImportRules({ extraPatterns: [NO_APP_FROM_FEATURES] }),
-      '@typescript-eslint/no-restricted-imports': CONTRIBUTIONS_TYPES_ONLY,
+      'no-restricted-imports': webImportRules({
+        extraPatterns: [NO_APP_FROM_FEATURES, ...FEATURE_LAYER_RULES],
+      }),
+      '@typescript-eslint/no-restricted-imports': FEATURE_TYPE_RULES,
     },
   },
   ...Array.from({ length: 7 }, (_, depth) => ({
@@ -406,7 +470,7 @@ export default defineConfig(
     rules: {
       'no-restricted-imports': webImportRules({
         featureEscapeDepth: depth,
-        extraPatterns: [NO_APP_FROM_FEATURES],
+        extraPatterns: [NO_APP_FROM_FEATURES, ...FEATURE_LAYER_RULES],
       }),
     },
   })),
