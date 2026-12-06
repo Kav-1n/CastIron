@@ -159,11 +159,11 @@ async function writeModel(target: CastironDb, model: readonly ModelDay[]): Promi
       if (m.status.deleted) deleted.add(id);
     }
   }
-  const file = buildSeedFile({ diaryEntries, dayStatus } as never);
+  const file = buildSeedFile({ diaryEntries, dayStatus });
   const tomb = (rows: readonly Envelope[]): Envelope[] =>
     rows.map((r) => (deleted.has(r.id) ? { ...r, deleted: true } : r));
-  await target.diaryEntries.bulkPut(tomb(file.tables.diaryEntries ?? []) as never);
-  await target.dayStatus.bulkPut(tomb(file.tables.dayStatus ?? []) as never);
+  await target.diaryEntries.bulkPut(tomb(file.tables.diaryEntries) as never);
+  await target.dayStatus.bulkPut(tomb(file.tables.dayStatus) as never);
 }
 
 /** Core `dayCompleteness` of `day` over the model's full history (the oracle). */
