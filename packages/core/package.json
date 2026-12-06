@@ -11,7 +11,8 @@
     "./body": "./src/body/index.ts",
     "./sync": "./src/sync/index.ts",
     "./units": "./src/units/index.ts",
-    "./text": "./src/text/index.ts"
+    "./text": "./src/text/index.ts",
+    "./testing": "./src/testing/arbitraries.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
