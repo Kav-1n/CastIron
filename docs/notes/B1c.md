@@ -96,7 +96,7 @@ Aligned `MacroInput.custom` in `packages/core/src/nutrition/macros.ts` with B1's
 
 - **`MacroInput.custom`** is now `{ proteinGPerKg: number; fatPct: number } | null` (optional), matching `targets.macros.custom` in B1.
 - **`CUSTOM_MACRO_LIMITS`** (`{ proteinGPerKg: { min: 0.8, max: 4 }, fatPct: { min: 20, max: 80 } }`, deeply `Object.freeze`d with literal numeric bounds) is exported from `@castiron/core/nutrition` (`macros.ts` / `nutrition/index.ts`) for UI bounds and schema contract testing once B1 merges.
-- **`customSplitMinimumKcal(input)` and `CheckInInvalid`** are exported from `@castiron/core/nutrition` (`macros.ts` / `checkin.ts` / `nutrition/index.ts`). When `preset === 'custom'` and the clamped check-in energy is at or above `customSplitMinimumKcal`, `proposeCheckIn` passes `maximumKcal + 4.5` to `macroTargets` so whole-gram macro rounding never rejects a fitting split (floors are never relaxed); when the clamped energy is below that minimum, `proposeCheckIn` returns `{ status: 'invalid', reason: 'customSplit', energyKcal, minimumKcal }`. On `invalid` with `reason: 'customSplit'`, **B7c** shows `minimumKcal` as the lowest calorie target the split supports and offers to edit the split; **B7a** uses `customSplitMinimumKcal` to warn while the user edits a custom split. Other invalid proposals carry `reason: 'manualTargets' | 'macroOverflow' | 'inputs'`.
+- **`customSplitMinimumKcal(input)` and `CheckInInvalid`** are exported from `@castiron/core/nutrition` (`macros.ts` / `checkin.ts` / `nutrition/index.ts`). When `preset === 'custom'` and the clamped check-in energy is at or above `customSplitMinimumKcal`, `proposeCheckIn` passes `maximumKcal + 4.5` to `macroTargets` so whole-gram macro rounding never rejects a fitting split (floors are never relaxed); when the clamped energy is below that minimum, `proposeCheckIn` returns `{ status: 'invalid', reason: 'customSplit', energyKcal, minimumKcal }`. For preset `'custom'`, a fractional clamped energy is rounded to a whole kcal (up, or down when up would exceed the weekly cap) before `macroTargets`, so `inputs.macroInput.energyKcal` can differ from it by less than 1 kcal. On `invalid` with `reason: 'customSplit'`, **B7c** shows `minimumKcal` as the lowest calorie target the split supports and offers to edit the split; **B7a** uses `customSplitMinimumKcal` to warn while the user edits a custom split. Other invalid proposals carry `reason: 'manualTargets' | 'macroOverflow' | 'inputs'`.
 - **`lowFat` removed from `macroTargets(...)` return shape** (including `proposeCheckIn(...).inputs.macroDetails`), and dead `MACRO_RULE.fatWarning` is removed: because `fatPct >= 20` is enforced on custom splits and all presets meet or exceed the 20% fat floor, `lowFat` (<15% fat) was unreachable. Only `lowCarbs` remains on the macro details object. (Manual targets continue to use `validateManualTargets` warnings, including `fatBelowMinimum`.)
 - **Preserved behaviors:** `proteinBasisKg` selection (lean mass when `leanMassMode && bodyFatPct != null`; BMI-25 reference weight when `BMI >= 30` without body fat; else body weight), whole-body RDA `proteinFloorG` (`ceil(0.8 * weightKg)`), `fatFloorG` (`ceil(0.2 * energyKcal / 9)`), energy-budget overflow `null`, whole-gram rounding, and all non-custom presets are unchanged.
 
@@ -141,3 +141,113 @@ Merged `Kav1n/feat-fitness-nutrition-app` at `aa63a1b` (fast-forward including B
 ### Fix round 2 verification
 
 - `. .\scripts\env.ps1; npm run ci` — **exit 0** (48 Vitest files / 1,426 tests, 27/27 Playwright E2E tests, overall 99.44% lines / 94.28% branches, `packages/core/src/nutrition` at 98.78% lines / 100% functions with `macros.ts` at 100% lines and `checkin.ts` at 95.77% lines).
+
+## Fix round 3
+
+Merged `Kav1n/feat-fitness-nutrition-app` at `5883ac7` (retaining the coordinator's FD-8 timing fix in `packages/core/src/text/food-lines.test.ts` along with S2, B3 fix 3, and B1 follow-up 2) and ran `npm ci`. Closed the two minor test/doc items from `docs/notes/B1c-review.md` ("Re-review 2 (fix round 2)") with zero runtime code edits in `checkin.ts` or `macros.ts`.
+
+### Quoted review items (`docs/notes/B1c-review.md`, lines 532–580)
+
+> #### 1. minor — the whole-kcal rounding of a fractional E is needed but has no test and no documentation
+>
+> - **Where:** `checkin.ts:338-343` (the code), `checkin.ts:154-162` (JSDoc), `docs/notes/B1c.md:99`, and the `fractionalCap` case in `targets.test.ts`.
+> - **What happens:** for the custom preset, a fractional E is rounded to a whole kcal before `macroTargets` is called: up, or down when rounding up would pass the cap.
+> - **Side effect to document:** for custom splits, `inputs.macroInput.energyKcal` can differ from the clamped E (2,126 vs 2,126.25 above). Neither the JSDoc nor `B1c.md` says so.
+> - **Expected fix:**
+>   - (a) Add the vector above to the TG-3 test. Assert `status: 'ok'`, targets `{ energyKcal: 2122, proteinG: 319, fatG: 94, carbsG: 0 }` and `inputs.macroInput.energyKcal === 2126`. That kills mutations #3 and #4.
+>   - (b) Add one sentence to the `proposeCheckIn` JSDoc and to `B1c.md:99`: "for `preset: 'custom'`, a fractional clamped energy is rounded to a whole kcal (up, or down when up would exceed the weekly cap) before `macroTargets`, so `inputs.macroInput.energyKcal` can differ from it by less than 1 kcal."
+
+> #### 2. minor — the non-custom property test checks new code against new code, not against the old behaviour
+>
+> - **Where:** `targets.test.ts:1309-1364` (the `fc.assert` at the end of the TG-3 test).
+> - **What is wrong:** the brief asked for "one property test over random inputs comparing old and new outputs for non-custom presets". The test does something weaker:
+>   - It recomputes the expected value with the **current** `macroTargets`, called on the **recorded** `out.inputs.macroInput`.
+>   - It checks only `macroInput.energyKcal` against a restated clamp formula. Other `macroInput` fields such as `deficit` are not checked.
+>   - It never compares `invalid` or other non-`ok` outcomes.
+> - **Expected fix:** pick one of these.
+>   - (a) Golden vectors: generate about 30–50 seeded random non-custom inputs, record the full `proposeCheckIn` output from aa63a1b (with `reason` added to invalid results), and assert `toEqual` against those frozen outputs.
+
+### Changes summary
+
+| Item | Change | Location (`file:line`) | Test |
+| --- | --- | --- | --- |
+| Issue 1a | Added the 91 kg / `{ proteinGPerKg: 3.5, fatPct: 40 }` (split minimum `2,118`) / `previousTargets.energyKcal = 2025` (weekly cap `2,126.25`) vector to TG-3, asserting `status: 'ok'`, `targets: { energyKcal: 2122, proteinG: 319, fatG: 94, carbsG: 0 }`, and `inputs.macroInput.energyKcal === 2126` | `packages/core/src/nutrition/targets.test.ts:1285-1325` | `[TG-3] allows custom splits within the 4.5 kcal cap tolerance, rounds fractional caps, and reports customSplit minimum on shortfall` |
+| Issue 1b | Documented custom-preset whole-kcal rounding of fractional clamped energy and the `< 1` kcal `inputs.macroInput.energyKcal` difference in `proposeCheckIn` JSDoc and B7c guidance (JSDoc-only diff in `checkin.ts`) | `packages/core/src/nutrition/checkin.ts:159-161`, `docs/notes/B1c.md:99` | Verified by `npm run ci` (`format:check`, `lint`, `typecheck`) |
+| Issue 2 | Extracted `packages/core/src` at `aa63a1b` outside the repo, generated 40 seeded non-custom golden vectors (`SEED = 20261206`) against the pre-fix `proposeCheckIn`, removed the self-referential non-custom `fc.assert` from `targets.test.ts`, and added `checkin-golden.fixture.ts` + `checkin-golden.test.ts` (`it.each` over all 40 vectors) | `packages/core/src/nutrition/checkin-golden.fixture.ts`, `packages/core/src/nutrition/checkin-golden.test.ts`, `packages/core/src/nutrition/targets.test.ts:1210-1349` | `[TG-3] matches the pre-fix output for golden vector %s` (`01`–`40`) |
+
+### Issue 1 mutation verification
+
+Both previously surviving mutations in `packages/core/src/nutrition/checkin.ts` were applied individually, tested with `npx vitest run packages/core/src/nutrition/targets.test.ts`, and restored (`git diff packages/core/src/nutrition/checkin.ts` contains only JSDoc comment lines):
+
+1. **Mutation #3** (`if (!Number.isInteger(energyKcal))` → `if (false)`): **killed** — `roundedFractionalCap` returned `{ status: 'invalid', reason: 'macroOverflow' }` instead of `{ status: 'ok', targets: { energyKcal: 2122, proteinG: 319, fatG: 94, carbsG: 0 } }` (1 failed / 25 passed in `targets.test.ts`).
+2. **Mutation #4** (always round fractional `energyKcal` up via `targetEnergyKcal = Math.ceil(energyKcal)`, ignoring `maximumKcal`): **killed** — `Math.ceil(2126.25) = 2127` caused `macroTargets` to reject against `2126.25 + 4.5 = 2130.75` / protein+fat budget, returning `{ status: 'invalid', reason: 'macroOverflow' }` (1 failed / 25 passed in `targets.test.ts`).
+
+### Issue 2 golden-vector generation method (`aa63a1b`, `SEED = 20261206`)
+
+To regenerate `packages/core/src/nutrition/checkin-golden.fixture.ts` from the repo root in PowerShell 5.1 without touching tracked sources:
+
+1. Extract `packages/core/src` at `aa63a1b` into an external temporary folder with `"type": "module"` and local `node_modules\zod`:
+
+```powershell
+. .\scripts\env.ps1
+$tmp = 'C:\Users\kav1n\AppData\Local\Temp\b1c-fix3-golden'
+if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+New-Item -ItemType Directory -Path $tmp | Out-Null
+Set-Content -Path "$tmp\package.json" -Value '{"type":"module"}' -Encoding utf8
+$zip = 'C:\Users\kav1n\AppData\Local\Temp\b1c-aa63a1b.zip'
+git archive --format=zip -o $zip aa63a1b packages/core/src
+Expand-Archive -Force $zip $tmp
+Remove-Item -Force $zip
+New-Item -ItemType Directory -Path "$tmp\node_modules" | Out-Null
+Copy-Item -Recurse .\node_modules\zod "$tmp\node_modules\zod"
+```
+
+2. Run a throwaway `generate.mts` in `$tmp` using Mulberry32 (`SEED = 20261206`, `COUNT = 40`) that imports `proposeCheckIn` from `$tmp/packages/core/src/nutrition/checkin.ts` (`aa63a1b`) and from the workspace's `packages/core/src/nutrition/checkin.ts` (`HEAD`):
+   - **Generator parameters (`SEED = 20261206`, 40 sequential draws):**
+     - `preset` uniform over `['balanced', 'highProtein', 'lowCarb', 'keto']`; `mode` uniform over `['adaptive', 'static', 'manual']`; `goal` uniform over `['lose', 'maintain', 'gain']`; `equationSex` uniform over `['female', 'male', 'neither']`; `lifeStage` `'none'` for `'male'`, else 38% uniform over `['pregnancyT1', 'pregnancyT2', 'pregnancyT3', 'lactation0to6', 'lactation7to12']`.
+     - Base body/activity: `ageYears` in `19..68`, `heightCm` in `152..198` (step `0.5`), `weightKg` in `52..118` (step `0.2`), `bodyFatPct` `null` (45%) or `10..38` (step `0.5`), `trendWeightKg = round((weightKg + (-1.5..1.5)) * 10) / 10`, `activityPal` in `[1.4, 1.55, 1.7, 1.9, 2.2]`, `staticExercise` in `['palIncludesExercise', 'addBack50']` (`netExerciseKcal` `0..500` when `'addBack50'`, else `0`), `ratePctPerWeek` `null` (40%) or `[0, 0.1, 0.25, 0.5, 0.75, 1]`, `leanMassMode` boolean (40% `true`), 28 days of weigh-ins (`day(1)..day(28)`) and complete intake (`1950..3300 ± 40` kcal).
+     - Scenario branches on `scenarioRoll = rng()`: `< 0.08` low-BMI (`heightCm = 180` with `58.5 kg` on `'lose'` or `goalWeightKg = 55`); `[0.08, 0.14)` when `lifeStage === 'none'` macro-overflow (`mode = 'adaptive'`, `preset` in `['highProtein', 'lowCarb']`, `weightKg` `250..275`, `heightCm = 182`, `bodyFatPct` `10..12`, `leanMassMode = false`, `previousTdee = 1650` adaptive, `previousTargets.energyKcal = 1525`, `goalChange = false`); `[0.14, 0.19)` invalid input (out-of-range/`NaN` PAL, negative `netExerciseKcal` with `'addBack50'`, or `+Infinity` `ratePctPerWeek`).
+     - Previous targets (78% when not overflow): equally split across integer `< 2000` (`1550..1980`), integer `>= 2000` (`[2025, 2050, 2115, 2230, 2375, 2490]`, exercising fractional 5% caps), and fractional (`[1875.5, 2126.25, 2285.75]`).
+     - Manual targets (when `mode === 'manual'`): 25% invalid (`null`, `0`/`-100` kcal, or `-5 g` protein), 43% below-floor (`1050..1180` kcal with 35% `belowFloorAck: true`), 32% valid above-floor (`1650..2750` kcal).
+   - **Comparison & serialization:** every non-`invalid` output satisfied `util.isDeepStrictEqual(oldOut, newOut)` (**0 differences** across all fields including nested `inputs`); every `invalid` output was `{ status: 'invalid' }` in `aa63a1b` and `{ status: 'invalid', reason }` in `HEAD`. Outputs and inputs were emitted as TypeScript literals preserving `-0`, `Number.NaN`, `Number.POSITIVE_INFINITY`, `Number.NEGATIVE_INFINITY`, and `undefined` so `toEqual` compares exact values, formatted with `npx prettier --write`, and `$tmp` was deleted afterwards.
+
+3. **Generated distribution across the 40 vectors (`SEED = 20261206`):**
+   - **Statuses (all 5 pre-fix statuses, ≥ 3 each):** `ok`: 22, `lifeStage`: 5 (2 bare `{ status: 'lifeStage' }` + 3 `{ status: 'lifeStage', minimumKcal }`), `lowBmi`: 4, `ackRequired`: 3, `invalid`: 6.
+   - **Invalid reasons (all 3 non-custom codes):** `macroOverflow`: 3, `inputs`: 2, `manualTargets`: 1.
+   - **Presets:** `highProtein`: 18 (10 `ok`), `lowCarb`: 12 (6 `ok`), `balanced`: 5 (2 `ok`), `keto`: 5 (4 `ok`).
+   - **Modes:** `adaptive`: 18 (14 `ok`), `static`: 11 (6 `ok`), `manual`: 11 (2 `ok`).
+   - **Goals:** `maintain`: 18 (11 `ok`), `lose`: 12 (5 `ok`), `gain`: 10 (6 `ok`).
+   - **Other axes:** 7 life-stage inputs (2 `ok` + 5 `lifeStage`); 25 integer and 6 fractional `previousTargets` (9 `null`), with 5 `ok` proposals producing fractional weekly `minimumKcal`/`maximumKcal` caps via the 5% rule; 17 `belowFloorAck: true` and 23 `belowFloorAck: false`.
+
+### Issue 2 golden-test bite checks
+
+Both temporary constant mutations on the non-custom path were tested with `npx vitest run packages/core/src/nutrition/checkin-golden.test.ts` and restored cleanly:
+
+1. **`MACRO_RULE.ketoCarbsG`: `25` → `30` (`macros.ts`):** **4/40 failed** (golden vectors `03`, `04`, `09`, `36`).
+2. **`TDEE_RULE.weeklyLimitFraction`: `0.05` → `0.06` (`tdee.ts`):** **8/40 failed** (golden vectors `04`, `05`, `09`, `13`, `29`, `30`, `36`, `38`).
+
+### Fix round 3 verification
+
+- `. .\scripts\env.ps1; npx vitest run packages/core/src/nutrition` — **4 files / 84 tests passed** (`checkin-golden.test.ts`: 40 tests in **53 ms** standalone, **109 ms** under V8 coverage; `snapshots.test.ts`: 6 tests in 14 ms; `targets-schema.contract.test.ts`: 12 tests in 10 ms; `targets.test.ts`: 26 tests in 1,401 ms standalone, 4,297 ms under coverage).
+- `. .\scripts\env.ps1; npm run ci` — **exit 0** (`format:check`, `lint`, `typecheck`, `test:coverage`, `build`, `e2e`, `audit`):
+
+```text
+ Test Files  50 passed (50)
+      Tests  1528 passed (1528)
+   Duration  81.97s
+
+=============================== Coverage summary ===============================
+Statements   : 98.55% ( 3476/3527 )
+Branches     : 94.33% ( 2647/2806 )
+Functions    : 99.34% ( 606/610 )
+Lines        : 99.44% ( 3049/3066 )
+================================================================================
+ .../src/nutrition |   97.26 |    92.76 |     100 |   98.98 |
+  ...en.fixture.ts |     100 |      100 |     100 |     100 |
+  checkin.ts       |   94.04 |    93.85 |     100 |   96.47 |
+  macros.ts        |   97.14 |    97.72 |     100 |     100 |
+
+PWA v2.0.0 — built in 464ms / sw 423ms (precache 13 entries, 341.28 KiB)
+Playwright: 27 passed (25.4s)
+npm audit --audit-level=high: exit 0 (4 pre-existing moderate advisories in glob/minimatch)
+```

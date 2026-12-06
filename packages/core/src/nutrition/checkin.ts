@@ -156,7 +156,9 @@ export type CheckInInvalid =
  *
  * When `macros.preset === 'custom'` and the clamped energy `E` is at or above `customSplitMinimumKcal`,
  * `macroTargets` receives `maximumKcal + 4.5` (`KCAL_PER_GRAM.fatG / 2`) so whole-gram macro rounding
- * cannot reject a fitting split; `minimumKcal` (WB-5 and life-stage floors) is never relaxed.
+ * cannot reject a fitting split; `minimumKcal` (WB-5 and life-stage floors) is never relaxed. For preset
+ * `'custom'`, a fractional clamped energy is rounded to a whole kcal (up, or down when up would exceed the
+ * weekly cap) before `macroTargets`, so `inputs.macroInput.energyKcal` can differ from it by less than 1 kcal.
  *
  * Invalid proposals always include a `reason` (`'customSplit'`, `'manualTargets'`, `'macroOverflow'`, or `'inputs'`).
  */
