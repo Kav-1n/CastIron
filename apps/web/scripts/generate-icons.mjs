@@ -12,7 +12,8 @@ const svg = readFileSync(resolve(root, 'icons/mark.svg'), 'utf8');
 const outputs = [
   ['public/icons/icon-192.png', 192],
   ['public/icons/icon-512.png', 512],
-  // The mark already sits inside the central 60%, so the same art serves as the maskable icon.
+  // The open-C mark sits inside the 80% maskable safe zone (outer stroke radius ~178 px <= 205 px),
+  // so the same art serves as the maskable icon.
   ['public/icons/icon-maskable-512.png', 512],
   ['public/apple-touch-icon.png', 180],
 ];
