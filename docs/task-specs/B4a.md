@@ -94,7 +94,9 @@ All under `apps/web/src/` unless stated.
     never opens IndexedDB. Keep B0's prompt-mode update messages working (B8 owns the update UX).
 13. **Lint and coverage.** Add the web rows of §2.1 to the root `eslint.config.js` as `no-restricted-imports`
     overrides (only `db/` and `sync/` import `dexie`; workers may import only `lib`, `core/*`, `db/read/*` and
-    `db/keys.ts`; features never import `dexie` directly). Add `'apps/web/src/db/**': {lines: 90, branches: 85}` to
+    `db/keys.ts`; features never import `dexie` directly; features may import **types only** from
+    `app/contributions.ts` and nothing else from `app/`, using `@typescript-eslint/no-restricted-imports` with
+    `allowTypeImports`). Add `'apps/web/src/db/**': {lines: 90, branches: 85}` to
     the root `vitest.config.ts` thresholds.
 14. **Seed + query budget (§16).** `db/testing/seed.ts`: a deterministic heavy profile (2 years: ~15k diary entries,
     ~20k sets, body metrics, workouts) that Q4 will reuse. A Playwright test (`e2e/db-perf.spec.ts`, Chromium) that

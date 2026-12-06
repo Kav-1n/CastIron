@@ -87,8 +87,10 @@ All paths under `apps/web/src/` unless stated.
 13. **Contributions.**
     - Today cards: nutrition (numbers-light hides energy) and water.
     - Quick actions: Log food (`/food/<today>/add?tab=recent`), Quick add, + Water.
-    - Commands: `m` (sections or timeline), `c` (copy yesterday), `u`, `q`, `w`, `n` (focus the add-food search).
-    - Settings section "Diary": mode, sections (add, rename, reorder, remove), show remaining, micronutrients shown,
+    - Commands scoped to `/food` (U1's command scopes): `[`, `]`, `t` (date strip), `m` (sections or timeline),
+      `c` (copy yesterday), `u` (micronutrients), `n` (focus the add-food search). Global, as the quick actions'
+      `shortcut`s: `q` (Quick add) and `w` (+ Water).
+    - Settings section `diary`: mode, sections (add, rename, reorder, remove), show remaining, micronutrients shown,
       water presets.
 14. **Exports for other features** (in `features/nutrition/index.ts`): `useNutritionDaily(from, to)` and
     `getNutritionDaily(from, to)`. B7b and B7c depend on them, so document their return types.
