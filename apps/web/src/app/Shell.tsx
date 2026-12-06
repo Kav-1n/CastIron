@@ -139,7 +139,7 @@ export function ShellLink({ to, active = false, className, children }: ShellLink
 /** Accessible fallback for unknown URLs (D1 `screens/account-settings-data.md` Route 7). */
 export function NotFound() {
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-12 lg:px-6">
+    <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 pt-[calc(var(--space-12)+var(--safe-top))] pb-12 lg:px-6">
       <div
         data-ui="card"
         className="flex flex-col gap-4 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-6 shadow-[var(--shadow-sm)]"
@@ -402,7 +402,7 @@ function ShellFrame() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           {bannerSlots.length > 0 ? (
-            <div className="px-4 pt-3 lg:px-6">
+            <div data-shell-banners="" className="shell-banners">
               {bannerSlots.slice(0, 1).map((slot) => {
                 const SlotComponent = slot.Component;
                 return <SlotComponent key={slot.id} />;

@@ -104,15 +104,30 @@ test.describe('smoke', () => {
     }
   });
 
-  for (const colorScheme of ['light', 'dark'] as const) {
-    test(`has no axe violations (${colorScheme})`, async ({ page }) => {
-      test.slow();
-      await page.emulateMedia({ colorScheme });
-      await page.goto('/');
-      await expect(page.getByRole('main')).toBeVisible();
-      await expectNoAxeViolations(page);
+  test('has no axe violations (dark)', async ({ page }) => {
+    test.slow();
+    await page.goto('/');
+    await expect(page.getByRole('main')).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+
+  test('ignores OS light color scheme and stores no castiron.theme key', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/');
+    await expect(page.getByRole('main')).toBeVisible();
+
+    const state = await page.evaluate(() => {
+      const rootStyle = getComputedStyle(document.documentElement);
+      return {
+        bg: rootStyle.backgroundColor,
+        colorScheme: rootStyle.colorScheme,
+        themeKey: window.localStorage.getItem('castiron.theme'),
+      };
     });
-  }
+    expect(state.bg).toBe('rgb(22, 25, 29)');
+    expect(state.colorScheme).toBe('dark');
+    expect(state.themeKey).toBeNull();
+  });
 
   test('registers a service worker that controls the page', async ({ page }) => {
     await page.goto('/');
