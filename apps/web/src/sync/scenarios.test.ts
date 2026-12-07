@@ -3,12 +3,13 @@
  * follow-ups): real engine, real transport, real crypto API, one fake-indexeddb database per device.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { canonicalJson, initialClock, stamp, type StampInput } from '@castiron/core/sync';
+import { canonicalJson, initialClock, LIMITS, stamp, type StampInput } from '@castiron/core/sync';
 import { defaultSettings } from '../db/read/settings.ts';
 import { put, remove, type PutInput } from '../db/write.ts';
 import { resetDatabase, testId, water, weight } from '../db/test/helpers.ts';
 import { SYNCED_TABLES, syncedTable, type CastironDb } from '../db/schema.ts';
-import { STATUS_COPY } from './engine.ts';
+import { pendingLogEntries } from '../lib/log.ts';
+import { MAX_PUSH_ROUNDS, STATUS_COPY } from './engine.ts';
 import {
   getCursor,
   getFlag,
@@ -801,5 +802,318 @@ describe('foreign rows', () => {
     const pushes = statusesOf(server, PUSH).length;
     await sync(b);
     expect(statusesOf(server, PUSH)).toHaveLength(pushes);
+  });
+});
+
+/** Records the query string of every pull request (`since=…&mode=…`) without changing the response. */
+function pullQueries(server: ReferenceServer): string[] {
+  const seen: string[] = [];
+  server.intercept((request) => {
+    if (isRoute(request, PULL[0], PULL[1])) seen.push(request.query.toString());
+    return null;
+  });
+  return seen;
+}
+
+/** A device whose next push runs `hook` first (once), or whose push responses are lost while `lose` says so. */
+function hookedFetch(state: {
+  beforePush: (() => Promise<void>) | null;
+  losePush: number;
+  cutPullAfter: number | null;
+}): NonNullable<DeviceOptions['wrapFetch']> {
+  return (inner) => async (input, init) => {
+    if (input.startsWith('/api/sync/push')) {
+      const hook = state.beforePush;
+      if (hook !== null) {
+        state.beforePush = null;
+        await hook();
+      }
+      const response = await inner(input, init);
+      if (state.losePush > 0) {
+        state.losePush -= 1;
+        throw new TypeError('Failed to fetch');
+      }
+      return response;
+    }
+    if (input.startsWith('/api/sync/pull') && state.cutPullAfter !== null) {
+      if (state.cutPullAfter <= 0) {
+        state.cutPullAfter = null;
+        throw new TypeError('Failed to fetch');
+      }
+      state.cutPullAfter -= 1;
+    }
+    return inner(input, init);
+  };
+}
+
+describe('engine and push branches', () => {
+  it('keeps an outbox row edited while its push is in flight, and delivers the edit next', async () => {
+    const server = createReferenceServer();
+    const state = {
+      beforePush: null as (() => Promise<void>) | null,
+      losePush: 0,
+      cutPullAfter: null,
+    };
+    const a = await makeDevice(server, 'a', { wrapFetch: hookedFetch(state) });
+    const b = await makeDevice(server, 'b');
+    devices = [a, b];
+    const account = await signUpDirect(a, 'lifter');
+    const id = testId();
+    await put('waterLogs', water(amount(100), id), a.db);
+    state.beforePush = async () => {
+      await put('waterLogs', water(amount(200), id), a.db);
+    };
+    const engine = engineFor(a);
+    engine.start();
+    await engine.requestSync();
+    expect(state.beforePush).toBeNull();
+    // The ok was for rev 1: the row (now rev 2) survived it (§7.7 invariant 1), so a second round pushed the edit.
+    expect(statusesOf(server, PUSH)).toEqual([200, 200]);
+    expect(await a.db.outbox.count()).toBe(0);
+    await signInDirect(b, account);
+    await sync(b);
+    expect((await b.db.waterLogs.get(id))?.amount.value).toBe(200);
+  });
+
+  it('follows nextSeq across pull pages', async () => {
+    const { server, a, b, account } = await setup({ pullLimit: 2 });
+    for (let i = 0; i < 5; i += 1) await put('waterLogs', water(), a.db);
+    await sync(a);
+    await signInDirect(b, account);
+    const queries = pullQueries(server);
+    await sync(b);
+    // Three pages (the later run of `sync` starts at the new cursor).
+    expect(queries.slice(0, 3)).toEqual(['since=0', 'since=2', 'since=4']);
+    expect(queries.slice(3).every((q) => q === 'since=5')).toBe(true);
+    expect(await b.db.waterLogs.count()).toBe(5);
+    expect(await getCursor(b.db)).toBe(5);
+  });
+
+  it('holds a record whose blob alone is over the limit without sending it', async () => {
+    const { server, a } = await setup();
+    const stored = await put('waterLogs', water(), a.db);
+    await sync(a);
+    // A record whose blob can never pass the server's 413 check (core pushLimitError).
+    const huge = { ...stored, filler: 'x'.repeat(LIMITS.maxBlobBytes + 1024) };
+    await a.db.waterLogs.put(huge);
+    await a.db.outbox.put({ id: stored.id, table: 'waterLogs', rev: 7, queuedAt: 1 });
+    const pushes = statusesOf(server, PUSH).length;
+    await sync(a);
+    expect(statusesOf(server, PUSH)).toHaveLength(pushes);
+    expect((await getHeld(a.db))[stored.id]).toEqual({ rev: 7, reason: 'tooLarge' });
+    expect(getSyncStatus()).toMatchObject({
+      state: 'needsAttention',
+      message: STATUS_COPY.tooLarge,
+    });
+  });
+
+  it('restarts an interrupted full resync from 0 with mode=full', async () => {
+    const server = createReferenceServer({ pullLimit: 2 });
+    const state = { beforePush: null, losePush: 0, cutPullAfter: null as number | null };
+    const a = await makeDevice(server, 'a');
+    const b = await makeDevice(server, 'b', { wrapFetch: hookedFetch(state) });
+    devices = [a, b];
+    const account = await signUpDirect(a, 'lifter');
+    for (let i = 0; i < 5; i += 1) await put('waterLogs', water(), a.db);
+    await sync(a);
+    await signInDirect(b, account);
+    await sync(b);
+    await setCursor(b.db, 1000);
+    const queries = pullQueries(server);
+    // The 410 pull, then page 1 of the full resync; page 2 never arrives (the tab died).
+    state.cutPullAfter = 2;
+    await sync(b);
+    expect(queries).toEqual(['since=1000', 'since=0&mode=full']);
+    expect(await getFlag(b.db, STATE.fullResync)).toBe(true);
+    await b.engine?.stop();
+    b.engine = null;
+    queries.length = 0;
+    await sync(b);
+    expect(queries[0]).toBe('since=0&mode=full');
+    expect(await getFlag(b.db, STATE.fullResync)).toBe(false);
+    expect(await data(b.db)).toBe(await data(a.db));
+  });
+
+  it.each([
+    ['without a reason', {}, 'unknown'],
+    ['with a reason this client does not know', { reason: 'compacted' }, 'compacted'],
+  ])('runs a full resync after a 410 %s', async (_name, extra: Record<string, unknown>, logged) => {
+    const { server, a } = await setup();
+    await put('waterLogs', water(), a.db);
+    await sync(a);
+    const queries = pullQueries(server);
+    fault(
+      server,
+      PULL,
+      () =>
+        Response.json(
+          { error: { code: 'gone', message: 'Gone' }, minValidSeq: 0, ...extra },
+          { status: 410 },
+        ),
+      1,
+    );
+    await engineFor(a).requestSync();
+    expect(queries).toEqual(['since=1', 'since=0&mode=full']);
+    expect(
+      pendingLogEntries().some((e) => e.code === 'pull.gone' && e.data?.['reason'] === logged),
+    ).toBe(true);
+    expect(getSyncStatus().state).toBe('upToDate');
+  });
+
+  it('adds no outbox row on two devices pulling a record that lacks a defaulted field', async () => {
+    const server = createReferenceServer();
+    const [a, b, c] = [
+      await makeDevice(server, 'a'),
+      await makeDevice(server, 'b'),
+      await makeDevice(server, 'c'),
+    ];
+    devices = [a, b, c];
+    const account = await signUpDirect(a, 'lifter');
+    const id = testId();
+    const node = 'dddddddddddddddd';
+    const full = stamp(
+      'bodyMetrics',
+      null,
+      weight(80, {}, id) as unknown as StampInput,
+      initialClock(node),
+      node,
+      Date.now(),
+    ).record as unknown as Record<string, unknown>;
+    // An older client's record: no `note` (the table defaults it to '').
+    const older: Record<string, unknown> = { ...full };
+    delete older['note'];
+    await pushRaw(a, account, id, await blobFor(account, id, 'bodyMetrics', older));
+    const seq = server.user('lifter')?.seq;
+    await signInDirect(b, account, { merge: false });
+    await signInDirect(c, account, { merge: false });
+    await sync(b);
+    await sync(c);
+    expect(await b.db.outbox.count()).toBe(0);
+    expect(await c.db.outbox.count()).toBe(0);
+    expect(server.user('lifter')?.seq).toBe(seq);
+    expect((await b.db.bodyMetrics.get(id))?.note).toBe('');
+    expect(await data(b.db)).toBe(await data(c.db));
+  });
+});
+
+describe('replays and stops', () => {
+  it('never lowers recordSeq for a replayed ok older than a later pull', async () => {
+    const server = createReferenceServer();
+    const state = { beforePush: null, losePush: 99, cutPullAfter: null };
+    const a = await makeDevice(server, 'a', { wrapFetch: hookedFetch(state) });
+    const b = await makeDevice(server, 'b');
+    devices = [a, b];
+    const account = await signUpDirect(a, 'lifter');
+    const id = testId();
+    await put('waterLogs', water(amount(100), id), a.db);
+    await sync(a);
+    // The server stored A's push at seq 1, but A never heard back (nor from its replays in that run).
+    expect(server.records('lifter').get(id)?.seq).toBe(1);
+    expect(await getPendingBatch(a.db)).not.toBeNull();
+    state.losePush = 0;
+    await a.engine?.stop();
+    a.engine = null;
+    await signInDirect(b, account);
+    await sync(b);
+    await put('waterLogs', water(amount(300), id), b.db);
+    await sync(b);
+    expect(server.records('lifter').get(id)?.seq).toBe(2);
+    // A pulls seq 2 first, then replays the batch: its stored result says seq 1.
+    await sync(a);
+    expect(statusesOf(server, PUSH).length).toBeGreaterThanOrEqual(3);
+    expect((await a.db.recordSeq.get(id))?.seq).toBe(2);
+    expect((await a.db.waterLogs.get(id))?.amount.value).toBe(300);
+    expect(await data(a.db)).toBe(await data(b.db));
+  });
+
+  it('applies a replayed conflict row older than a later pull without going back', async () => {
+    const server = createReferenceServer();
+    const state = {
+      beforePush: null as (() => Promise<void>) | null,
+      losePush: 0,
+      cutPullAfter: null,
+    };
+    const a = await makeDevice(server, 'a', { wrapFetch: hookedFetch(state) });
+    const b = await makeDevice(server, 'b');
+    devices = [a, b];
+    const account = await signUpDirect(a, 'lifter');
+    const id = testId();
+    await put('waterLogs', water(amount(100), id), a.db);
+    await sync(a);
+    await signInDirect(b, account);
+    await sync(b);
+    // B wins a race (seq 2); A's push conflicts against it and A loses the response.
+    state.beforePush = async () => {
+      await put('waterLogs', water(amount(200), id), b.db);
+      await sync(b);
+      state.losePush = 99;
+    };
+    await put('waterLogs', water(amount(150), id), a.db);
+    await sync(a);
+    expect(server.user('lifter')?.seq).toBe(2);
+    expect(await getPendingBatch(a.db)).not.toBeNull();
+    state.losePush = 0;
+    await a.engine?.stop();
+    a.engine = null;
+    // B writes again (seq 3); A pulls it, then the replayed result hands back the seq 2 row.
+    await put('waterLogs', water(amount(400), id), b.db);
+    await sync(b);
+    await sync(a);
+    expect((await a.db.recordSeq.get(id))?.seq).toBeGreaterThanOrEqual(3);
+    expect((await a.db.waterLogs.get(id))?.amount.value).toBe(400);
+    await sync(b);
+    expect(await data(a.db)).toBe(await data(b.db));
+    expect(await a.db.outbox.count()).toBe(0);
+  });
+
+  it('keeps pulling on later runs after a 507', async () => {
+    const { server, a, b, account } = await setup();
+    await signInDirect(b, account, { merge: false });
+    const quota = () => errorResponse('quota_exceeded');
+    let removeQuota = fault(server, PUSH, quota);
+    await put('waterLogs', water(), a.db);
+    await sync(a);
+    expect(getSyncStatus().message).toBe(STATUS_COPY.quota);
+    removeQuota();
+    const fromB = await put('waterLogs', water(amount(900)), b.db);
+    await sync(b);
+    removeQuota = fault(server, PUSH, quota);
+    await engineFor(a).requestSync();
+    expect((await a.db.waterLogs.get(fromB.id))?.amount.value).toBe(900);
+    expect(getSyncStatus().message).toBe(STATUS_COPY.quota);
+    expect(await a.db.outbox.count()).toBe(1);
+    removeQuota();
+  });
+
+  it('makes no request on later triggers after a 426', async () => {
+    const { server, a } = await setup();
+    fault(server, PULL, () => errorResponse('update_required', { minClientVersion: '9.0.0' }), 1);
+    await sync(a);
+    expect(getSyncStatus().state).toBe('updateRequired');
+    const requests = server.log.length;
+    await put('waterLogs', water(), a.db);
+    await engineFor(a).requestSync();
+    await engineFor(a).requestSync();
+    expect(server.log).toHaveLength(requests);
+  });
+
+  it(`stops after ${String(MAX_PUSH_ROUNDS)} push rounds in one run`, async () => {
+    const { server, a } = await setup();
+    // Every push conflicts with `refetch`: without the cap a run would loop forever.
+    fault(server, PUSH, (request) => {
+      const body = request.body as { changes: { id: string }[] };
+      return Response.json({
+        results: body.changes.map((c) => ({ id: c.id, status: 'conflict', refetch: true })),
+      });
+    });
+    await put('waterLogs', water(), a.db);
+    await sync(a);
+    // One run (`sync` may run twice: start and the request).
+    const before = { push: statusesOf(server, PUSH).length, pull: statusesOf(server, PULL).length };
+    await engineFor(a).requestSync();
+    expect(statusesOf(server, PUSH).length - before.push).toBe(MAX_PUSH_ROUNDS);
+    // One pull, then one after each refetch round.
+    expect(statusesOf(server, PULL).length - before.pull).toBe(MAX_PUSH_ROUNDS + 1);
+    expect(await a.db.outbox.count()).toBe(1);
   });
 });
