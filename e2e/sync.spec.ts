@@ -32,8 +32,11 @@ const OFFLINE_FETCH = [
 
 const PASSPHRASE = 'quiet orbit lantern maple drift';
 const DB_NAME = 'castiron';
-/** Lazily loaded sync code: never fetched by a signed-out visit (ARCHITECTURE §10). */
-const SYNC_CHUNK = /\/assets\/(engine|account|crypto\.worker)-[\w-]+\.js$/;
+/**
+ * Lazily loaded sync code: never fetched by a local-only visit (ARCHITECTURE §10). `state`, `keys` and `statusShare`
+ * load only when an identity exists, the rest only when it is signed in or an account operation runs.
+ */
+const SYNC_CHUNK = /\/assets\/(engine|account|crypto\.worker|state|keys|statusShare)-[\w-]+\.js$/;
 
 function uniqueAccount(deviceName: string): AccountInput {
   const suffix = Math.random().toString(16).slice(2, 12).padEnd(10, '0');
@@ -294,12 +297,15 @@ test.describe('B4b sync', () => {
 
       // Ordinary pushes fail (pulls still work), so the engine keeps its persisted batch; only a keepalive gets through.
       let failedPushes = 0;
+      let pushFailed: (() => void) | undefined;
       const keepalives: { bytes: number; status: number }[] = [];
       await page.route('**/api/sync/push', async (route) => {
         const request = route.request();
         if ((await request.headerValue(KEEPALIVE_MARK)) === null) {
           failedPushes += 1;
           await route.abort('internetdisconnected');
+          pushFailed?.();
+          pushFailed = undefined;
           return;
         }
         const headers = Object.fromEntries(
@@ -319,6 +325,12 @@ test.describe('B4b sync', () => {
       await expect.poll(() => failedPushes, { timeout: SYNC_TIMEOUT }).toBeGreaterThan(0);
       expect(await outboxCount(page)).toBe(1);
 
+      // Leave right after a failed push. That push ends the engine's run, and the retry waits at least about 1.6 s
+      // (BACKOFF_BASE_MS with jitter), so no pull is in flight when the page goes: WebKit reports a fetch cancelled by
+      // navigation as "Fetch API cannot load … due to access control checks", which the console guard would catch.
+      await new Promise<void>((resolve) => {
+        pushFailed = resolve;
+      });
       // Leaving the page (a real pagehide) sends the batch with keepalive; the server accepts it.
       await page.goto('/today');
       await expect.poll(() => keepalives.length, { timeout: SYNC_TIMEOUT }).toBeGreaterThan(0);
