@@ -1,0 +1,515 @@
+/**
+ * The food diary for one day (`/food/$day`, NU-1, NU-3, NU-6, NU-7, NU-8). It reads only local data: the day's entries
+ * and water, the day's targets, and the derived completeness. Add Food opens beside it on desktop (≥ 1024 px) and in
+ * its place on iPhone.
+ */
+import { Component, useState, type ReactNode } from 'react';
+import { Outlet, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { CalendarRange, Ellipsis, ListChecks, Microscope, Plus, Zap } from 'lucide-react';
+import { useByDay, useDayTargets, useNutritionDaily, useSettings, useTargets } from '@/db';
+import { addDays, formatDayHeading, type Day } from '@/lib/dates';
+import { errorCode, log } from '@/lib/log';
+import { Button, IconButton } from '@/ui/Button';
+import { DateStrip } from '@/ui/DateStrip';
+import { EmptyState, ErrorState, LoadingSkeleton } from '@/ui/Feedback';
+import { ActionMenu } from '@/ui/Menu';
+import { SegmentedControl } from '@/ui/RadioGroup';
+import { SplitPane } from '@/ui/SplitPane';
+import { pushToast } from '@/ui/Toast';
+import { useDiaryCommand } from '../commandChannel';
+import { MacroSummary } from '../components/MacroSummary';
+import {
+  copyEntries,
+  deleteEntries,
+  sectionAt,
+  sectionName,
+  updateDiarySettings,
+  type DiaryEntryRecord,
+} from '../data';
+import { daySummary } from '../format';
+import { parseDiarySearch, type DiaryMode, type FoodChildLayout } from '../routes';
+import { useCurrentDay } from '../useCurrentDay';
+import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
+import { BulkBar } from './BulkBar';
+import { CompletenessPill } from './CompletenessPill';
+import { DayPickerDialog } from './DayPickerDialog';
+import { EntryEditSheet } from './EntryEditSheet';
+import { EntryList, type EntryGroup, type SectionAction } from './EntryList';
+import { MicrosSheet } from './MicrosSheet';
+import { WaterPanel } from './WaterPanel';
+
+export const DIARY_ERROR_TITLE = "Couldn't show this day";
+export const DIARY_ERROR_TEXT = 'Your entries are safe on this device. Try again.';
+
+interface BoundaryProps {
+  readonly children: ReactNode;
+}
+
+interface BoundaryState {
+  readonly failed: boolean;
+}
+
+/** Keeps a rendering fault inside the diary: the rest of the app stays usable and Retry re-renders. */
+export class DiaryErrorBoundary extends Component<BoundaryProps, BoundaryState> {
+  override state: BoundaryState = { failed: false };
+
+  static getDerivedStateFromError(): BoundaryState {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown): void {
+    log('warn', 'nutrition', 'diary.render.failed', { error: errorCode(error) });
+  }
+
+  override render(): ReactNode {
+    if (this.state.failed) {
+      return (
+        <ErrorState
+          title={DIARY_ERROR_TITLE}
+          description={DIARY_ERROR_TEXT}
+          onRetry={() => {
+            this.setState({ failed: false });
+          }}
+          className="m-4"
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
+
+type CopyTarget =
+  { readonly kind: 'day' } | { readonly kind: 'section'; readonly group: EntryGroup };
+
+/** Moves focus after a delete: the next row in the same section, else the previous one, else the section heading. */
+function focusAfterDelete(entryId: string): () => void {
+  const rows = [...document.querySelectorAll<HTMLElement>('[data-entry-row]')];
+  const index = rows.findIndex((row) => row.dataset['entryRow'] === entryId);
+  const row = rows[index];
+  const section = row?.dataset['section'];
+  const sameSection = (candidate: HTMLElement | undefined) =>
+    candidate && candidate.dataset['section'] === section ? candidate : undefined;
+  const sibling = sameSection(rows[index + 1]) ?? sameSection(rows[index - 1]);
+  const siblingId = sibling?.dataset['entryRow'];
+  return () => {
+    const target =
+      (siblingId
+        ? document.querySelector<HTMLElement>(`[data-entry-row="${CSS.escape(siblingId)}"] button`)
+        : null) ??
+      (section
+        ? document.querySelector<HTMLElement>(`[data-section-heading="${CSS.escape(section)}"]`)
+        : null) ??
+      document.querySelector<HTMLElement>('[data-diary-heading]');
+    target?.focus();
+  };
+}
+
+export interface DiaryPageProps {
+  readonly day: Day;
+  readonly modeOverride?: DiaryMode;
+}
+
+export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
+  const navigate = useNavigate();
+  const today = useCurrentDay();
+  const settings = useSettings();
+  const targets = useTargets();
+  const dayTargets = useDayTargets(day);
+  const entries = useByDay('diaryEntries', day);
+  const yesterday = addDays(day, -1);
+  const yesterdayEntries = useByDay('diaryEntries', yesterday);
+  const water = useByDay('waterLogs', day);
+  const daily = useNutritionDaily(day, day);
+  // The day's sums (header, micros) come from `nutritionDaily`, like every other screen; the section headers sum
+  // their own entries with the same core rules.
+  const dayRow = daily.value?.find((item) => item.day === day);
+  const completeness = dayRow?.completeness;
+
+  const diary = settings.diary;
+  const mode: DiaryMode = modeOverride ?? diary.mode;
+  const sections = diary.sections;
+  const energyUnit = settings.units.energy;
+  const numbersLight = settings.wellbeing.numbersLight;
+  const dayLabel = formatDayHeading(day, { today, style: 'long' });
+  // The h1 uses the short form on phones, so it never clips next to its actions (390 px).
+  const isDesktopLayout = useMediaQuery(DESKTOP_QUERY);
+  const headingLabel = formatDayHeading(day, {
+    today,
+    style: isDesktopLayout ? 'long' : 'short',
+  });
+
+  const [isSelecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [editing, setEditing] = useState<{
+    readonly id: string;
+    readonly opener: HTMLElement;
+  } | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [microsOpen, setMicrosOpen] = useState(false);
+  const [copyTarget, setCopyTarget] = useState<CopyTarget | null>(null);
+  const [showRemaining, setShowRemaining] = useState<boolean | null>(null);
+
+  const go = (href: string): void => {
+    void navigate({ href });
+  };
+  const addPath = (sectionId: string | null, tab?: string): string => {
+    const params = new URLSearchParams();
+    if (sectionId) params.set('section', sectionId);
+    if (tab) params.set('tab', tab);
+    const query = params.toString();
+    return `/food/${day}/add${query ? `?${query}` : ''}`;
+  };
+  const defaultSection = (): string | null =>
+    mode === 'timeline' ? null : sectionAt(sections, Date.now());
+
+  const setMode = (next: DiaryMode): void => {
+    go(`/food/${day}?mode=${next}`);
+  };
+
+  const copyYesterday = async (sectionId?: string | null): Promise<void> => {
+    const source = (yesterdayEntries ?? []).filter(
+      (entry) => sectionId === undefined || entry.sectionId === sectionId,
+    );
+    const name = sectionId === undefined ? null : sectionName(sections, sectionId);
+    if (source.length === 0) {
+      pushToast({
+        message: name
+          ? `Nothing was logged in ${name} the day before.`
+          : 'Nothing was logged the day before.',
+        variant: 'neutral',
+      });
+      return;
+    }
+    await copyEntries(source, { day }, name ? `${name}, ${dayLabel}` : dayLabel);
+  };
+
+  useDiaryCommand((command) => {
+    switch (command) {
+      case 'toggleMode':
+        setMode(mode === 'sections' ? 'timeline' : 'sections');
+        return true;
+      case 'copyYesterday':
+        void copyYesterday();
+        return true;
+      case 'openMicros':
+        setMicrosOpen(true);
+        return true;
+      default:
+        return false;
+    }
+  });
+
+  const list = entries ?? [];
+  const editingEntry = editing ? (list.find((entry) => entry.id === editing.id) ?? null) : null;
+  const selected = list.filter((entry) => selectedIds.has(entry.id));
+
+  const openEntry = (entry: DiaryEntryRecord, opener: HTMLElement): void => {
+    setEditing({ id: entry.id, opener });
+    setSheetOpen(true);
+  };
+
+  const removeEntry = (entry: DiaryEntryRecord): void => {
+    const refocus = focusAfterDelete(entry.id);
+    void deleteEntries([entry]).then(() => {
+      window.setTimeout(refocus, 0);
+    });
+  };
+
+  const onSectionAction = (group: EntryGroup, action: SectionAction): void => {
+    if (action === 'copyYesterday') void copyYesterday(group.sectionId);
+    else setCopyTarget({ kind: 'section', group });
+  };
+
+  const toggleSelecting = (): void => {
+    setSelecting((value) => !value);
+    setSelectedIds(new Set());
+  };
+
+  const remaining = showRemaining ?? diary.showRemaining;
+  const energyTargetKcal = dayTargets?.targets.energyKcal ?? null;
+
+  return (
+    <div className="flex flex-col" data-testid="diary-page">
+      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
+        <div className="flex items-center justify-between gap-2">
+          <h1
+            data-diary-heading
+            tabIndex={-1}
+            className="m-0 min-w-0 break-words text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none lg:text-[length:var(--text-2xl)] lg:font-bold"
+          >
+            <span className="sr-only">Food diary, </span>
+            {headingLabel}
+          </h1>
+          <div className="flex shrink-0 items-center gap-1">
+            <CompletenessPill day={day} completeness={completeness} />
+            <ActionMenu
+              trigger={
+                <IconButton aria-label="More actions for this day">
+                  <Ellipsis aria-hidden="true" className="size-5" />
+                </IconButton>
+              }
+              items={[
+                {
+                  id: 'copyYesterday',
+                  label: 'Copy all of yesterday',
+                  icon: <CalendarRange aria-hidden="true" className="size-4" />,
+                },
+                { id: 'copyTo', label: 'Copy to another day…', isDisabled: list.length === 0 },
+                {
+                  id: 'micros',
+                  label: 'Micronutrients',
+                  icon: <Microscope aria-hidden="true" className="size-4" />,
+                },
+              ]}
+              onAction={(id) => {
+                if (id === 'copyYesterday') void copyYesterday();
+                else if (id === 'copyTo') setCopyTarget({ kind: 'day' });
+                else setMicrosOpen(true);
+              }}
+            />
+          </div>
+        </div>
+        <DateStrip
+          day={day}
+          today={today}
+          onChange={(next) => {
+            go(modeOverride ? `/food/${next}?mode=${modeOverride}` : `/food/${next}`);
+          }}
+        />
+      </header>
+
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 lg:p-6">
+        {dayRow === undefined ? (
+          <LoadingSkeleton lines={2} label="Loading this day's totals" />
+        ) : (
+          <MacroSummary
+            totals={daySummary(dayRow)}
+            targets={dayTargets?.targets ?? null}
+            energyUnit={energyUnit}
+            numbersLight={numbersLight}
+            showRemaining={remaining}
+            onShowRemainingChange={(next) => {
+              setShowRemaining(next);
+              void updateDiarySettings(settings, { showRemaining: next });
+            }}
+          />
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SegmentedControl<DiaryMode>
+            aria-label="Diary view"
+            options={[
+              { value: 'sections', label: 'Sections' },
+              { value: 'timeline', label: 'Timeline' },
+            ]}
+            value={mode}
+            onChange={setMode}
+          />
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              leadingIcon={<Microscope aria-hidden="true" className="size-4" />}
+              onPress={() => {
+                setMicrosOpen(true);
+              }}
+            >
+              Micronutrients
+            </Button>
+            {list.length > 0 ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                leadingIcon={<ListChecks aria-hidden="true" className="size-4" />}
+                onPress={toggleSelecting}
+                aria-pressed={isSelecting}
+              >
+                {isSelecting ? 'Done' : 'Select'}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        {entries === undefined ? (
+          <LoadingSkeleton lines={6} label="Loading this day" />
+        ) : list.length === 0 ? (
+          <EmptyState
+            title={day === today ? 'Nothing logged yet today' : `Nothing logged on ${dayLabel}`}
+            description={
+              numbersLight
+                ? 'Add a food, or quick add macros.'
+                : 'Add a food, or quick add calories and macros.'
+            }
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button
+                  variant="primary"
+                  leadingIcon={<Plus aria-hidden="true" className="size-4" />}
+                  onPress={() => {
+                    go(addPath(defaultSection()));
+                  }}
+                >
+                  Add food
+                </Button>
+                <Button
+                  variant="secondary"
+                  leadingIcon={<Zap aria-hidden="true" className="size-4" />}
+                  onPress={() => {
+                    go(addPath(defaultSection(), 'quick'));
+                  }}
+                >
+                  Quick add
+                </Button>
+                {yesterdayEntries && yesterdayEntries.length > 0 ? (
+                  <Button
+                    variant="ghost"
+                    onPress={() => {
+                      void copyYesterday();
+                    }}
+                  >
+                    Copy all of yesterday
+                  </Button>
+                ) : null}
+              </div>
+            }
+          />
+        ) : (
+          <EntryList
+            day={day}
+            entries={list}
+            sections={sections}
+            mode={mode}
+            energyUnit={energyUnit}
+            numbersLight={numbersLight}
+            isSelecting={isSelecting}
+            selectedIds={selectedIds}
+            onToggleSelected={(id, isSelected) => {
+              setSelectedIds((current) => {
+                const next = new Set(current);
+                if (isSelected) next.add(id);
+                else next.delete(id);
+                return next;
+              });
+            }}
+            onOpenEntry={openEntry}
+            onAddToSection={(sectionId) => {
+              go(addPath(sectionId ?? defaultSection()));
+            }}
+            onSectionAction={onSectionAction}
+          />
+        )}
+
+        <WaterPanel day={day} logs={water} settings={settings} targetMl={targets.waterMl} />
+      </div>
+
+      {isSelecting ? (
+        <BulkBar
+          selected={selected}
+          day={day}
+          today={today}
+          sections={sections}
+          onDone={() => {
+            setSelecting(false);
+            setSelectedIds(new Set());
+          }}
+        />
+      ) : null}
+
+      <EntryEditSheet
+        entry={editingEntry}
+        isOpen={sheetOpen && editingEntry !== null}
+        onOpenChange={setSheetOpen}
+        opener={editing?.opener ?? null}
+        sections={sections}
+        today={today}
+        energyUnit={energyUnit}
+        numbersLight={numbersLight}
+        onDelete={removeEntry}
+      />
+
+      <MicrosSheet
+        isOpen={microsOpen}
+        onOpenChange={setMicrosOpen}
+        day={day}
+        dayLabel={dayLabel}
+        sums={dayRow ?? null}
+        settings={settings}
+        energyTargetKcal={energyTargetKcal}
+      />
+
+      <DayPickerDialog
+        isOpen={copyTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setCopyTarget(null);
+        }}
+        title={
+          copyTarget?.kind === 'section'
+            ? `Copy ${copyTarget.group.name} to another day`
+            : 'Copy this day to another day'
+        }
+        confirmLabel="Copy"
+        day={day}
+        today={today}
+        {...(copyTarget?.kind === 'section' && mode === 'sections'
+          ? { sections, initialSectionId: copyTarget.group.sectionId }
+          : {})}
+        onConfirm={(target) => {
+          const source = copyTarget?.kind === 'section' ? copyTarget.group.entries : list;
+          const label = formatDayHeading(target.day, { today, style: 'long' });
+          setCopyTarget(null);
+          void copyEntries(
+            source,
+            copyTarget?.kind === 'section'
+              ? { day: target.day, sectionId: target.sectionId }
+              : { day: target.day },
+            copyTarget?.kind === 'section' && target.sectionId
+              ? `${sectionName(sections, target.sectionId)}, ${label}`
+              : label,
+          );
+        }}
+      />
+    </div>
+  );
+}
+
+/** The layout of the screen open under the day (from its route's `staticData`), or null on the diary's own path. */
+export function childLayoutOf(
+  matches: readonly {
+    readonly fullPath: string;
+    readonly staticData?: { readonly foodLayout?: FoodChildLayout };
+  }[],
+): FoodChildLayout | null {
+  const child = matches.find((match) => match.fullPath.startsWith('/food/$day/'));
+  if (!child) return null;
+  return child.staticData?.foodLayout ?? 'pane';
+}
+
+/**
+ * The `/food/$day` route component: the diary, with a `pane` child (Add Food) beside it on desktop, or a `modal` child
+ * over it. On iPhone a child takes the whole screen.
+ */
+export function DiaryRoute() {
+  const params: { readonly day?: string } = useParams({ strict: false });
+  // Parsed, never cast: the merged search still carries raw URL values for keys a parser leaves out (routes.tsx).
+  const search = parseDiarySearch(useSearch({ strict: false }));
+  const layout = useMatches({ select: childLayoutOf });
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const day: Day = params.day ?? '';
+
+  if (layout !== null && !isDesktop) return <Outlet />;
+  const diary = (
+    <DiaryErrorBoundary key={day}>
+      <DiaryPage day={day} {...(search.mode ? { modeOverride: search.mode } : {})} />
+    </DiaryErrorBoundary>
+  );
+  if (layout === null) return diary;
+  if (layout === 'modal') {
+    return (
+      <>
+        {diary}
+        <Outlet />
+      </>
+    );
+  }
+  return <SplitPane variant="main-inspector" primary={diary} secondary={<Outlet />} />;
+}

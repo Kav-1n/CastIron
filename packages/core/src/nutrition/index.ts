@@ -13,3 +13,5 @@ export * from './completeness.ts';
 export * from './checkin.ts';
 export * from './trends.ts';
 export * from './gtin.ts';
+export * from './serving.ts';
+export * from './usage.ts';
