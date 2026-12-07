@@ -361,3 +361,156 @@ B6a's palette commands:
 - **Two devices:** syncing the active workout across two devices (B4b isn't in the base).
 - **Rest timer probe:** my own probe's `getByRole('timer')` selector found nothing, so for restore after reload I rely
   on the author's E2E plus the "Rest complete" status I saw.
+
+## Re-review 1
+
+Reviewed `b9b6f0d..8e453e6` on `Kav1n/b6a-training`: the fix commits fd4c9dc, cfcb46a, 1a0218b, b4a900c and ea17889,
+the note 8e453e6, and the two integration merges 176734f and 7909502 (each compared against its first parent).
+The coordinator's fix brief (`docs/notes/server-handoff/b6a-fix-round.txt` on the integration branch) is the yardstick
+for items 3, 7, 10 and 12.
+
+VERDICT: FIX NEEDED
+
+One major issue remains. On the iPhone pad, tapping fast after **Next** writes the wrong numbers into a completed set.
+Two minor issues from the item 3 design are also left: a deleted Add-set row comes back, and the Previous column
+shifts after a dismissal. All 12 original items are fixed or fixed in substance, and every check passes.
+
+### Item by item
+
+| # | Item | Verdict | Evidence |
+|---|---|---|---|
+| 1 | Pad writes a record per keystroke, drops typed values on stored rows | FIXED (see new issue 1) | `WorkoutLoggerPage.tsx:716-760` commits only on Next, Done and close. Rows are keyed by slot and order, `ExerciseSlotCard.tsx:985` (ea17889), so a planned row that becomes stored doesn't remount. **Probe F** (coarse pointer, suggested row): 0 records while typing; 1 record after Next (order 1000, 82.5×10, not done); after Done & ✓ still 1 record, 82.5×6, done. Same after a reload. **Probe G** (stored 100×5): 105×5 after Next, 105×6 done after Done & ✓, same after a reload. |
+| 2 | Desktop type then ✓ or Mod+Enter duplicates or drops | FIXED | **C**: type 62.5 then ✓ gives 1 record, order 1000, 62.5×10, done; same after a reload. **D** (Ctrl+Enter): the same. **E** (stored row): 105×5 done. **E2**: Ctrl+Enter in row 3 while row 2 is unchecked completes only row 3 (order 3000). Ticking two rows fast gives 2 records (1000, 2000), both done. Typing in row 1, then ticking row 2, leaves row 1 at 65×10 not done and row 2 done. A pad sequence with 30 ms gaps stored 85×6 done. |
+| 3 | Suggested rows matched to stored sets by position | FIXED (gaps: new issues 2, 3, 5, 6) | Reserved orders (`order.ts`, `ORDER_STEP` 1000 per suggested row) plus a per-slot dismissed list (`dismissedOrders.ts`). **A**: tick row 3 first; rows stay 60, 80, 100 ✓ (stored at 3000), also after a reload. **B**: delete suggested row 3 (dismissed `[3000]`), then mark row 2 as a warm-up; it is stored at 2000 as `warmup`, and row 3 stays dismissed after a reload. Warm-ups before any stored set: orders 600-900, then 200-500 on a second run, then working row 1 at 1000. All orders were unique and no suggestion vanished. Add set after a dismissal: new row at 4000. Delete stored 1000, then Undo: the record is restored and the dismissal cleared. Finish, discard, delete and remove-exercise clear the dismissed state, and their Undo restores it (`actions.ts:118, 144-154, 181-192, 254-267`; read, plus the unit test at `training-core.test.ts:1131`, not probed). |
+| 4 | URL parsers not what the pages read | FIXED (leftover: new issue 4) | `routes.tsx:92-112` returns every owned key. `ExercisesPage.tsx:44-50` and `HistoryPage.tsx:38` call the same parsers. Probe: `q` of 300 characters shows 200 on both pages. `muscle=foo&equipment=bar` shows "All muscles" and "All equipment". `custom=maybe` is dropped. `q=1234` shows 1234 on both pages, `q=true` shows "true". `/train/history?selected=nonexistent` renders the list normally. |
+| 5 | Rest timer starts after a failed put | FIXED | `ExerciseSlotCard.tsx:467-470` calls `onSetCompleted` only when `res.ok`. Probe (the `sets` put throws QuotaExceededError): `meta.restTimer` stays null, 0 set records, the checkbox stays unchecked, and the "Could not save your change" toast offers Export data and Open diagnostics. |
+| 6 | Pad not locale-aware | FIXED | `WorkoutNumberPad.tsx:20, 85` uses `getDecimalSeparator(locale)`. Probe (de-DE context, coarse pointer): the key is labelled "Decimal comma" and shows ","; the step keys read "−2,5" and "+2,5". Typing 8, 2, comma, 5 then Done & ✓ stores 82.5 (kg); the cell shows "82,5". |
+| 7 | Duration and distance open the OS keyboard | FIXED (per the brief: masked numeric duration) | `SetRow.tsx:104-138` (`applyDurationMask`), `:680-699`. Probe (plank, desktop): typing 1, 3, 0, 0 shows 1, 13, then 13:00, and stores 780 s. Typed "1:30" is kept and stores 90. A filled "2:05" is kept. Mid-string edit (caret after the 1 in 1:30, type 2) gives "12:30" with the caret at 2, and stores 750. `inputmode=numeric` appears only on reps and the masked duration inputs. Distance keeps `inputMode="decimal"` (OS decimal keyboard), which the brief accepts. |
+| 8 | Inline pound conversion | FIXED | No `0.4535` or `2.2046` left in `features/training`. It uses `kgToLb`, `lbToKg`, `roundKg` and `roundLb` from `@castiron/core/units`. |
+| 9 | Raw exercise IDs before the catalog loads | FIXED | `ExerciseSlotCard.tsx:258-261`: skeleton plus a neutral "Exercise N" while loading, `humanizeExerciseId` after. Both training specs wait with `waitForCatalogReady`. The fix-round tests render the real components against fake IDB. |
+| 10 | `index.ts` statically re-exports `@/db` and zod modules | FIXED (the brief asked for no change; verified) | The eager modules `index.ts` (1.83 KB), `routes.tsx` (2.76 KB), `hosts.tsx` (3.10 KB) and `logger/commands.ts` (0.30 KB) import only types from `@castiron/core/schema`. Actions, search and gymWrite load through dynamic `import()`. `check:bundle` enforces no zod and no `schema/tables` module in the initial route, and passes. |
+| 11 | Palette commands that do nothing | FIXED (leftover: new issue 7) | `index.ts:65, 83, 92` scope Add exercise, Open plate calculator and Complete focused set to `/train/workout`; Skip rest is global (`:74`) and handled in `ActiveWorkoutSlot.tsx:31-40`. `complete-set` is handled at `WorkoutLoggerPage.tsx:365-368`. Probe: the logger palette lists all four; history and /today list only Skip rest. Skip rest from the palette on /train/history clears the timer the rest bar shows, and `r` clears it on /today and on the logger. |
+| 12 | Smaller items | FIXED | `q=1234` (item 4 probe). Previous uses `getLastSessionSets(exerciseId, workoutId, beforeStartedAt)` (`ExerciseSlotCard.tsx:240-254`). The background timer is unchanged, as the brief decided (B9). |
+
+### New issues (most severe first)
+
+#### 1. MAJOR: tapping fast after Next on the pad writes the wrong numbers
+
+- **Where:** `WorkoutLoggerPage.tsx:1335-1401` (`onNextField`).
+- **What happens:** Next awaits `commitKeypadSession` (and, for a clean stored row, `getRecord`) before it switches
+  the pad to the reps field. Until that resolves, the pad is still on the weight field. Digits, Backspace and Done &
+  ✓ tapped in that window apply to the weight. When the commit resolves, the field switch overwrites the text.
+- **Probe:** real separate taps on a 390×844 coarse-pointer page: Backspace×3, 8, 5, **Next**, Backspace×2, 6,
+  **Done & ✓**, with gaps of 0, 1, 5 and 15 ms between taps.
+  - Suggested row (60×10): every gap stored **6×10, done**. The intended set is 85×6.
+  - Stored row (100×5): gaps of 0-5 ms stored **6×5, done**. A gap of 15 ms stored **85×56, done**.
+- **Why it's realistic:** on iphone-webkit the Next-to-reps switch took 148, 26 and 85 ms in three runs. A lifter
+  typing reps right after Next is well within that.
+- **Fix:**
+  - Switch the field synchronously in `onNextField`. Compute the next field's text from
+    `slotControllersRef.current.get(slotKey)?.getRow(rowId, rowOrder)?.values`, merged with the session's pending
+    patch. Call `setKeypad({ ...prev, field: next, rawText, dirty: false })` at once.
+  - Then run `commitKeypadSession(currentSession)` in the background. When `res.setId` arrives, set `rowId` only if
+    `prev.rowOrder === currentSession.rowOrder`. `enqueueRowWrite` already serializes writes per order and falls back
+    to lookup by order, so a later Done & ✓ for the same row queues behind the first commit.
+  - Add a fix-round test with a deferred `put('sets')`: tap Next, type reps and tap Done & ✓ before the put
+    resolves; expect one record with the typed weight and reps, done.
+
+#### 2. MINOR: deleting a stored Add-set row brings its suggested row back
+
+- **Where:** `ExerciseSlotCard.tsx:577-600` (the stored branch of `handleDeleteRow`).
+- **Probe:** Add set (order 4000), tick it, delete it. The row reappears as a suggested row (100×5). After a reload
+  it is gone, because `extraPlanned` is component state.
+- **Fix:** in the stored branch, when `!wasReserved`, call
+  `setExtraPlanned((prev) => prev.filter((e) => e.order !== removedOrder))`, and on Undo restore the record only
+  (the stored row then shows again). Add a test: add set, tick, delete; expect no row at that order.
+
+#### 3. MINOR: the Previous column shifts after a dismissal
+
+- **Where:** `ExerciseSlotCard.tsx:980`. `matchPreviousSet(lastSessionSets, kind, row.kindIndex)` uses the visible
+  position.
+- **Probe:** last session 60×10, 80×8, 100×5. Delete suggested row 1. The row suggesting 80×8 now shows Previous
+  60×10, and the row suggesting 100×5 shows 80×8.
+- **Fix:** for a row on a reserved order, pass the reserved index (`row.order / ORDER_STEP - 1`, counted within its
+  kind) instead of `kindIndex`. Keep `kindIndex` for rows outside the reserved range. Add a test that deletes
+  suggested row 1 and checks the Previous text of the remaining rows.
+
+#### 4. NIT: `?custom=1` and `?fits=1` are dropped
+
+- **Where:** `routes.tsx:75-79` (`optionalBool`).
+- **What happens:** TanStack's default search parser turns `1` into the number 1, so the `'1'` and `'0'` string
+  branches never match a real URL. The unit test passes the string `'1'`, so it doesn't catch this. Probe:
+  `?custom=1` is dropped from the URL; `?custom="1"` and `?custom=true` keep it.
+- **Fix:** also accept `value === 1` and `value === 0`, and add the number case to the test at
+  `training-core.test.ts:987`.
+
+#### 5. NIT: the dismissed-orders write is not atomic, and its meta key is untyped
+
+- **Where:** `dismissedOrders.ts:33-61`.
+- **What happens:** `dismissPlannedOrder` reads the map, then writes it, through raw `getDb().meta`. Two quick
+  dismissals in different slots can interleave and lose one. `training.dismissedOrders.<workoutId>` is not in
+  `MetaValues` or ARCHITECTURE §5.1. Keys for workouts deleted on another device are never cleaned up.
+- **Fix:** wrap the read-modify-write in `getDb().transaction('rw', getDb().meta, ...)`. Follow-up for db/ (outside
+  B6a's scope): add a typed key to `MetaValues` and ARCHITECTURE §5.1, and sweep orphan keys in housekeeping.
+
+#### 6. NIT: duplicate React keys if two stored sets share an order
+
+- **Where:** `ExerciseSlotCard.tsx:985` (the row key is the slot key plus the order).
+- **What happens:** two devices that each tap Add set offline both write order 4000. After sync, two rows get the
+  same key, React warns and may reuse one row's state for the other.
+- **Fix:** append the stored id when an order repeats within the slot (for example, key the second and later rows
+  as `${slot.key}:${order}:${row.stored.id}`). The first row keeps the order-only key, so ea17889's no-remount
+  behaviour stays.
+
+#### 7. NIT: commands with nothing to do give no feedback
+
+- **Where:** `ActiveWorkoutSlot.tsx:31-40` and `WorkoutLoggerPage.tsx:346-364`.
+- **What happens:** Skip rest timer (palette or `r`) with no timer running, and Open plate calculator (`p`) on an
+  exercise that isn't barbell or plate-loaded, do nothing silently. Probe: `r` on /today with no timer shows no
+  toast.
+- **Fix:** show a neutral toast ("No rest timer running", "Plates are for barbell and plate-loaded exercises").
+
+### Checks (HEAD 8e453e6)
+
+| Check | Result |
+|---|---|
+| `npm run format:check` | PASS |
+| `npm run lint` | PASS |
+| `npm run typecheck` | PASS |
+| `npm run test:scripts` | PASS (8 tests, 5 suites) |
+| `npm audit --audit-level=high` | exit 0. 4 moderate advisories (glob and minimatch through workbox-build and vite-plugin-pwa, build-time only, already there) |
+| `vitest --coverage --maxWorkers=2` | 132 files, 2578 passed, 3 skipped (platform skips in server `backup.test.ts` and `dev-secrets.test.ts`). Every threshold passes. Overall 91.45 statements, 82.94 branches, 92.75 lines. |
+| Training coverage | 83.23 % lines, 68.33 % branches. Lowest: `WorkoutLoggerPage.tsx` 75.31 / 58.43, `ExerciseSlotCard.tsx` 78.22 / 66.4, `dismissedOrders.ts` 83.33 / 69.04, `order.ts` 89.02 / 64.93. |
+| Build (after `rm -rf apps/web/dist`) | PASS |
+| `npm run check:bundle` | **TOTAL 183.28 KB gzip**, "PASS: Within 200 KB gzip budget (16.72 KB headroom)". This matches the author's figure. B6a modules in the initial route: `hosts.tsx` 3.10 KB, `routes.tsx` 2.76 KB, `index.ts` 1.83 KB, `logger/commands.ts` 0.30 KB (rendered sizes from `chunk-modules.json`). None imports a value from zod, `schema/tables` or `@/db`. |
+| E2E: `training-*`, `shell`, `smoke` (3 projects, `--workers=2`, through `heavy.sh`) | 111 tests: **107 passed, 2 skipped, 2 failed**. desktop-chromium 37 of 37. iphone-webkit 35 passed, 1 skipped (the TR-1 p95 timing test, skipped in WebKit by design), 1 failed. desktop-webkit the same. Every `training-*` test passed in all three projects. |
+| E2E failures | Both are in `shell.spec.ts`, which B6a doesn't touch (it only arrives through the integration merges). **iphone-webkit** `shell.spec.ts:133` (palette focus return): failed in the full run, then passed alone with `--workers=1`. That counts as machine load (K24). **desktop-webkit** `shell.spec.ts:92` (Keyboard Shortcuts focus return): failed in the full run at line 124, failed again alone at line 124, then passed 2 of 3 with `--repeat-each=3`. The failing repeat broke at line 119, where the test itself calls `addBtn.focus()` and WebKit didn't report it focused. Load average was 33-35 on 8 cores during these runs. This is intermittent WebKit focus timing under load, not a B6a regression, but it isn't a timeout either. The coordinator's merge-gate E2E should recheck it; if it repeats at low load, K24 should list the shell focus tests. |
+
+### Merges and scope
+
+- **176734f** (bf6a391) and **7909502** (cb8df77): every file keeps both sides. The one conflict, `Shell.test.tsx`
+  in 7909502, resolves to integration's blob `ee6454d`, the approved state. Nothing was lost.
+- `vitest.config.ts` keeps every threshold line. `git merge-tree --write-tree` against integration `ecef149` shows
+  only the expected `vitest.config.ts` conflict (both sides add a threshold line).
+- B6a's own commits touch only `features/training`, `e2e/training-*` and `docs/notes/B6a.md`. Nothing in ui/,
+  app/, lib/, db/, core schema, ESLint config or package.json.
+
+### Screenshots
+
+`.shots/B6a/workout-logger-pad-390.png`, `workout-logger-1440.png`, `exercises-390.png`, `exercises-1440.png` and
+`.shots/B6a-rr/de-pad.png` (all gitignored). They match `docs/design/screens/train.md`:
+- the pad docks at the bottom without the OS keyboard;
+- stored values are bright and suggestions are dimmed;
+- the desktop logger has the inspector with PRs, the last session and the muscle map;
+- the exercise library has search, muscle and equipment selects, and the Fits and Custom toggles.
+
+One small thing, not counted as an issue: on the desktop logger route with no rest timer, the floating bar repeats
+"Active Bench · 10:01" under the inspector, next to the same information in the header.
+
+### Method
+
+The probes run under the gitignored `.shots/B6a-rr/`: a Playwright config per project and the specs `items12`,
+`race`, `latency`, `item3`, `misc`, `misc2` and `shots`. They seed IndexedDB, drive the UI with real clicks and key
+presses, and read the `sets` and `meta` stores directly (values, order, `completedAt`), before and after a reload.
+Coarse pointer means a 390×844 touch context. One unrealistic sequence (every tap in one JS task) lost a typed
+weight through a stale closure. It is not reported, because real taps are separate tasks.
