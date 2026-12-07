@@ -8,9 +8,15 @@ import {
   createRootRoute,
   createRouter,
 } from '@tanstack/react-router';
-import { render } from '@testing-library/react';
+import { configure, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { vi } from 'vitest';
 import { bodyRoutes } from '../routes';
+
+// The default 1 s findBy timeout is shorter than a lazy route plus the first fake-indexeddb open on a loaded host
+// (docs/KNOWN_ISSUES.md K24, K28). A passing test never waits this long.
+configure({ asyncUtilTimeout: 15_000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 export function renderBody(path = '/body') {
   const root = createRootRoute({ component: () => <Outlet /> });
