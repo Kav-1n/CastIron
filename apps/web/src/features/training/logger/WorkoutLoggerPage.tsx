@@ -60,6 +60,7 @@ import {
   type ExerciseRecord,
 } from '../data';
 import { checkWorkoutSize } from '../sizeGuards';
+import { advanceProgramOnWorkoutFinish } from '../programs/actions';
 import { AddExerciseSheet } from './AddExerciseSheet';
 import { subscribeTrainingCommands } from './commands';
 import {
@@ -162,6 +163,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   const navigate = useNavigate();
   const settings = useSettings();
   const workout = useRecord('workouts', id ?? null);
+  const workoutRoutine = useRecord('routines', workout?.routineId ?? null);
   const storedSets = useWorkoutSets(id ?? null);
   const activeWorkouts = useActiveWorkouts();
   const { byId: exercisesById, loading: exercisesLoading } = useAllExercises();
@@ -564,6 +566,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   const handleFinish = async () => {
     try {
       const completed = await finishWorkout(workout);
+      await advanceProgramOnWorkoutFinish(completed, storedSets);
       setFinishedSnapshot(completed);
       setSummaryOpen(true);
     } catch (err) {
@@ -957,6 +960,9 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
           const ex = exercisesById.get(slot.exerciseId) ?? null;
           const pref = prefsMap.get(slot.exerciseId) ?? null;
           const slotSets = setsBySlotKey.get(slot.key) ?? [];
+          const routineSlot =
+            workoutRoutine?.exercises.find((rs) => rs.key === slot.key) ??
+            workoutRoutine?.exercises.find((rs) => rs.exerciseId === slot.exerciseId);
           const slotExerciseLoading =
             ex === null && !slot.exerciseId.startsWith('custom:') && isCatalogLoading;
           const slotFallbackName = slotExerciseLoading
@@ -973,6 +979,12 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
               exerciseLoading={slotExerciseLoading}
               pref={pref}
               storedSets={slotSets}
+              {...(routineSlot
+                ? {
+                    progressionRule: routineSlot.progression.rule,
+                    progressionIncrement: routineSlot.progression.increment,
+                  }
+                : {})}
               massUnit={massUnit}
               distanceUnit={distanceUnit}
               isCoarsePointer={isCoarsePointer}
