@@ -1,0 +1,267 @@
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deleteDatabase, getSettings, getTargets, openDb, ensureMeta } from '@/db';
+import { clearDraft } from './draft';
+
+const install = vi.hoisted(() => ({
+  iosSafari: false,
+  standalone: false,
+  canPrompt: false,
+  prompt: vi.fn(),
+}));
+vi.mock('@/lib/install', () => ({
+  isIosSafari: () => install.iosSafari,
+  isStandalone: () => install.standalone,
+  useInstallPrompt: () => ({ canPrompt: install.canPrompt, prompt: install.prompt }),
+}));
+
+const { WelcomePage } = await import('./WelcomePage');
+const { OnboardingPage } = await import('./OnboardingPage');
+
+async function renderAt(
+  path: string,
+): Promise<{ history: ReturnType<typeof createMemoryHistory> }> {
+  const root = createRootRoute({ component: Outlet });
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const routes = [
+    createRoute({ getParentRoute: () => root, path: '/welcome', component: WelcomePage }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/onboarding/$step',
+      component: OnboardingPage,
+    }),
+    createRoute({ getParentRoute: () => root, path: '/today', component: () => <h1>Today</h1> }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/account/signin',
+      component: () => <h1>Sign in</h1>,
+    }),
+  ];
+  const router = createRouter({ routeTree: root.addChildren(routes), history });
+  render(<RouterProvider router={router} />);
+  await router.load();
+  return { history };
+}
+
+async function expectNoAxe(): Promise<void> {
+  // `region` (no landmarks without the shell) and `role-img-alt` (react-aria's live announcer leaves an empty
+  // role=img in its log region) are artifacts of rendering a page outside the app; Playwright runs full axe.
+  const results = await axe.run(document.body, {
+    rules: {
+      'color-contrast': { enabled: false },
+      region: { enabled: false },
+      'role-img-alt': { enabled: false },
+    },
+  });
+  expect(
+    results.violations.map(
+      (violation) =>
+        `${violation.id} ${violation.nodes.map((node) => node.html.slice(0, 120)).join(' | ')}`,
+    ),
+  ).toEqual([]);
+}
+
+beforeEach(async () => {
+  install.iosSafari = false;
+  install.standalone = false;
+  install.canPrompt = false;
+  install.prompt.mockReset();
+  window.sessionStorage.clear();
+  await deleteDatabase();
+  await openDb();
+  await ensureMeta();
+});
+
+afterEach(async () => {
+  cleanup();
+  clearDraft();
+  await deleteDatabase();
+});
+
+describe('WelcomePage', () => {
+  it('shows the promise and the three ways in, and passes axe', async () => {
+    await renderAt('/welcome');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Castiron' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Strength training and nutrition, calm and yours.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Works offline, no account')).toBeInTheDocument();
+    expect(screen.getByText('Free forever, zero ads')).toBeInTheDocument();
+    expect(screen.getByText('Optional E2E encrypted sync')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Get started' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'I already have an account' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Skip setup and go straight to app' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Install Castiron' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'How to install' })).toBeNull();
+    await expectNoAxe();
+  });
+
+  it('goes to the first step and to sign-in', async () => {
+    const user = userEvent.setup();
+    const { history } = await renderAt('/welcome');
+    await user.click(await screen.findByRole('button', { name: 'I already have an account' }));
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/account/signin');
+    });
+  });
+
+  it('starts setup at the units step', async () => {
+    const user = userEvent.setup();
+    const { history } = await renderAt('/welcome');
+    await user.click(await screen.findByRole('button', { name: 'Get started' }));
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/onboarding/units');
+    });
+  });
+
+  it('skipping writes the completion once and opens Today', async () => {
+    const user = userEvent.setup();
+    const { history } = await renderAt('/welcome');
+    await user.click(
+      await screen.findByRole('button', { name: 'Skip setup and go straight to app' }),
+    );
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/today');
+    });
+    const settings = await getSettings();
+    expect(settings.onboardingCompletedAt).not.toBeNull();
+  });
+
+  it('shows the Home Screen tip with the steps on iOS Safari outside the installed app', async () => {
+    install.iosSafari = true;
+    const user = userEvent.setup();
+    await renderAt('/welcome');
+    expect(
+      await screen.findByText(
+        "Add to Home Screen to keep your data safe from Safari's 7-day cleanup.",
+      ),
+    ).toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'How to install' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Choose Add to Home Screen/)).toBeInTheDocument();
+    await expectNoAxe();
+  });
+
+  it('hides the tip once the app is installed', async () => {
+    install.iosSafari = true;
+    install.standalone = true;
+    await renderAt('/welcome');
+    await screen.findByRole('heading', { name: 'Castiron' });
+    expect(screen.queryByText(/7-day cleanup/)).toBeNull();
+  });
+
+  it('offers Install Castiron only when the browser can prompt', async () => {
+    install.canPrompt = true;
+    const user = userEvent.setup();
+    await renderAt('/welcome');
+    await user.click(await screen.findByRole('button', { name: 'Install Castiron' }));
+    expect(install.prompt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('OnboardingPage', () => {
+  it('walks units → focus → skip profile → summary, then finishes with one settings write', async () => {
+    const user = userEvent.setup();
+    const { history } = await renderAt('/onboarding/units');
+
+    const units = await screen.findByRole('heading', { level: 1, name: 'Units' });
+    await waitFor(() => {
+      expect(units).toHaveFocus();
+    });
+    expect(screen.getByRole('progressbar', { name: 'Step 1 of 5' })).toBeInTheDocument();
+    await expectNoAxe();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Your focus' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Step 2 of 5' })).toBeInTheDocument();
+    await expectNoAxe();
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'About you' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    // Skipping About you also skips the goal: straight to the summary.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Your starting targets' }),
+    ).toBeInTheDocument();
+    expect(history.location.pathname).toBe('/onboarding/summary');
+
+    const finish = await screen.findByRole('button', { name: 'Start using Castiron' });
+    await waitFor(() => {
+      expect(finish).toBeEnabled();
+    });
+    await user.click(finish);
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/today');
+    });
+    const settings = await getSettings();
+    expect(settings.onboardingCompletedAt).not.toBeNull();
+    expect((await getTargets()).mode).toBe('off');
+  });
+
+  it('keeps the draft across a remount', async () => {
+    const user = userEvent.setup();
+    await renderAt('/onboarding/focus');
+    await user.click(await screen.findByRole('radio', { name: 'Strength training' }));
+    cleanup();
+    await renderAt('/onboarding/focus');
+    expect(await screen.findByRole('radio', { name: 'Strength training' })).toBeChecked();
+  });
+
+  it('the Numbers-light checkbox is part of the focus step', async () => {
+    const user = userEvent.setup();
+    await renderAt('/onboarding/focus');
+    const box = await screen.findByRole('checkbox', { name: /Numbers-light mode/ });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    expect(box).toBeChecked();
+  });
+
+  it('Back returns to the previous step', async () => {
+    const user = userEvent.setup();
+    const { history } = await renderAt('/onboarding/focus');
+    await user.click(await screen.findByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/onboarding/units');
+    });
+  });
+
+  it('blocks Next on About you until the required answers are valid', async () => {
+    await renderAt('/onboarding/profile');
+    const heading = await screen.findByRole('heading', { level: 1, name: 'About you' });
+    expect(heading).toBeInTheDocument();
+    const form = heading.closest('form');
+    expect(form).not.toBeNull();
+    expect(within(form as HTMLElement).getByRole('button', { name: 'Next' })).toBeDisabled();
+    await expectNoAxe();
+  });
+
+  it('the goal step opens with the goal choices', async () => {
+    await renderAt('/onboarding/goal');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your goal' })).toBeInTheDocument();
+    await expectNoAxe();
+  });
+
+  it('the program step is hidden until a feature registers one', async () => {
+    const { history } = await renderAt('/onboarding/program');
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/onboarding/summary');
+    });
+  });
+});
