@@ -116,6 +116,44 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
     - Focus moves to the page heading on route change, and back to the trigger when a dialog or sheet closes.
     - Announcements per §16 through U1's live-region helpers.
 
+## Pitfalls from the F1 reviews
+Each of these failed an F1 review (`docs/notes/<ID>-review.md`). Check your work against the list before you send
+worker_done; reviewers check it too.
+- **Clock and duration fields:** the iPhone keypad that `inputMode="numeric"` opens has no `:` or `.`, so a field
+  that needs one (a clock time, mm:ss) doesn't use it, unless the field inserts the colon itself. A clock field
+  accepts `H:MM`, `HH:MM`, `H.MM`, `HH.MM` and 3 or 4 bare digits (`730` is 07:30), and shows `HH:MM` on blur (B5a
+  issue 1, B6a issue 7).
+- **Heading order:** a sheet or section continues the page's heading levels without skipping one (no h1 → h3), and
+  the levels can differ between the iPhone and desktop layouts. Run axe with each sheet open at both sizes (B5a
+  issue 2).
+- **Lazy chunks:** `React.lazy` keeps a rejected import, so an error boundary's "Try again" must create a fresh lazy
+  component to load the chunk again (or reload the page where the browser keeps the failed import). Test it with
+  the network off, then on (B5a issue 3).
+- **One write per user action:** never write a record on every keystroke. Keep a draft and write once when the user
+  commits it. Serialize writes to the same record, find records by id (never by list position), and include a
+  typed but unsaved value in the write that a ✓ button or a shortcut makes (B6a issues 1–3).
+- **Side effects after a write:** start a timer, toast, sound or navigation only after the write succeeded (B6a
+  issue 5).
+- **Validate before storing:** an empty or invalid value (a cleared date field) never reaches IndexedDB, and a page
+  still renders when a stored row is malformed (B7a2 issue 1).
+- **Every async state ends:** a load or computation that fails shows an error state with a retry, never a skeleton
+  forever (B7a2 issue 5). While the catalog loads, show a skeleton and a neutral accessible name, never raw ids (B6a
+  issue 9).
+- **Reuse shared reads and math:** day totals come from B4a's `nutritionDaily` and unit conversions from
+  `@castiron/core/units`; never a second aggregation or an inline conversion constant (B5a issue 6, B6a issue 8).
+- **Numbers-light on every screen:** goal words (Lose, Gain) and energy units go too, not only the numbers; test
+  each of your screens with it on (B7a1 issue 1).
+- **Multi-step flows:** when an earlier step changes, recompute what later steps derived from it; finishing or
+  skipping steps never keeps a stale value (B7a1 issues 2 and 3).
+- **Charts and controls:** axis labels, series styles and excluded points match the table or list next to the
+  chart, and a control does what its label says (B7a2 issues 2 and 3).
+- **Public exports:** everything your note calls public is exported from `features/<area>/index.ts` (B7a2 issue 4).
+- **Busy buttons:** use `isDisabled`, not `isPending`, on a button that navigates away or closes a modal
+  (`docs/KNOWN_ISSUES.md` K33).
+- **E2E:** Playwright serves the production build, so run `npm run build` before you run E2E on its own. In WebKit,
+  wait for `networkidle` before navigating away from a page that just loaded: navigating cancels the idle catalog
+  fetch, and WebKit reports that as an error (see `e2e/shell.spec.ts`).
+
 ## Tests (definition of done)
 - **Unit and component (Vitest + Testing Library).**
   - Every query and pure helper you write.
