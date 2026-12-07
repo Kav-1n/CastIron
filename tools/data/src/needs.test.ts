@@ -753,6 +753,48 @@ describe('[PG-8] Instruction keyword audit and NOT_A_RACK phrase deletion', () =
     ).rejects.toThrow(/fx:Unresolved_Rack_Deadlift \(rack: "power rack"\)/);
   });
 
+  it('[PG-8] fails the build when an apparatus keyword appears only in upstream instructions and is hidden by a curated rewrite without a needs.csv row', async () => {
+    const upstreamItem = {
+      id: 'Dumbbell_Flyes',
+      name: 'Dumbbell Flyes',
+      force: 'push' as const,
+      level: 'beginner' as const,
+      mechanic: 'isolation' as const,
+      equipment: 'dumbbell',
+      primaryMuscles: ['chest'],
+      secondaryMuscles: ['shoulders'],
+      instructions: [
+        'Lie down on a flat bench with a dumbbell on each hand resting on top of your thighs.',
+      ],
+      category: 'strength',
+    };
+    const overridesRewritingInstructions = [
+      'id,name,aliases,equipment,loadType,trackingMode,movementPattern,unilateral,anchor,kx,restClass,defaultIncrementKg,defaultIncrementLb,bodyweightFraction,instructions',
+      'Dumbbell_Flyes,Flat Dumbbell Chest Fly,,,,,,,,,,,,,Lower the dumbbells in a wide arc with a soft elbow bend until you feel a stretch across your chest.|Squeeze your chest to bring the dumbbells back together.',
+    ].join('\n');
+    const emptyAdditions =
+      'slug,name,aliases,equipment,loadType,trackingMode,movementPattern,primaryMuscles,secondaryMuscles,unilateral,anchor,kx,restClass,defaultIncrementKg,defaultIncrementLb,bodyweightFraction,level,mechanic,force,instructions\n';
+
+    await expect(
+      transformExercisesCatalog(
+        [upstreamItem],
+        overridesRewritingInstructions,
+        emptyAdditions,
+        'id,needs,reason\n',
+      ),
+    ).rejects.toThrow(/fx:Dumbbell_Flyes \(upstream bench: "bench"\)/);
+
+    const resolved = await transformExercisesCatalog(
+      [upstreamItem],
+      overridesRewritingInstructions,
+      emptyAdditions,
+      'id,needs,reason\nDumbbell_Flyes,bench,Lying on a flat bench\n',
+    );
+    expect(resolved.exercises[0]?.needs).toEqual(['bench']);
+    expect(resolved.needsAudit.unresolvedInstructionHits.bench).toBe(0);
+    expect(resolved.needsAudit.unresolvedUpstreamInstructionHits.bench).toBe(0);
+  });
+
   it('[PG-8] validates committed curation/needs.csv format and fixture exercises canonical needs', async () => {
     const needsCsv = await readFile(path.join(CURATION_DIR, 'needs.csv'), 'utf8');
     const lines = needsCsv.trim().split(/\r?\n/);

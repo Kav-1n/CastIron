@@ -702,6 +702,12 @@
       "dipBars": 0,
       "pullUpBar": 0,
       "rack": 0
+    },
+    "unresolvedUpstreamInstructionHits": {
+      "bench": 0,
+      "dipBars": 0,
+      "pullUpBar": 0,
+      "rack": 0
     }
   },
   "output": {

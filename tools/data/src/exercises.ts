@@ -421,6 +421,7 @@ export async function transformExercisesCatalog(
 
   const invalidIdMismatches: string[] = [];
   const seenIds = new Set<string>();
+  const upstreamInstructionsById = new Map<string, readonly string[]>();
   const exercises: CatalogExercise[] = [];
   let overridesApplied = 0;
 
@@ -433,6 +434,7 @@ export async function transformExercisesCatalog(
       throw new Error(`Duplicate upstream exercise id "${fullId}"`);
     }
     seenIds.add(fullId);
+    upstreamInstructionsById.set(fullId, raw.instructions);
 
     const primaryMuscles: Muscle[] = [];
     const primarySet = new Set<Muscle>();
@@ -614,6 +616,7 @@ export async function transformExercisesCatalog(
   const { exercises: exercisesWithNeeds, audit: needsAudit } = applyNeedsAndAudit(
     exercises,
     needsOverrides,
+    upstreamInstructionsById,
   );
   if (needsCsvText !== undefined) {
     assertNoUnresolvedInstructionHits(needsAudit);
@@ -756,6 +759,7 @@ export async function buildExercises(
       confirmed: built.needsAudit.confirmed,
       ruleHits: built.needsAudit.ruleHits,
       unresolvedInstructionHits: built.needsAudit.unresolvedInstructionHits,
+      unresolvedUpstreamInstructionHits: built.needsAudit.unresolvedUpstreamInstructionHits,
     },
     substitutionPreview: computeSubstitutionPreview(payload.exercises),
     fallback: computeFallbackReport(payload.exercises),

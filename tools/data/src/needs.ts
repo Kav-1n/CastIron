@@ -65,11 +65,21 @@ export interface UnresolvedInstructionHit {
   readonly keyword: string;
 }
 
-/** Summary produced by applying `NEEDS_RULES`, `needs.csv` overrides, and the instruction audit. */
+/**
+ * Summary produced by applying `NEEDS_RULES`, `needs.csv` overrides, and the instruction audit.
+ *
+ * `unresolvedInstructionHits` / `unresolvedHits` record keyword hits in the curated
+ * `CatalogExercise.instructions` (matching B2b's 84 pre-triage hits on 81 exercises), while
+ * `unresolvedUpstreamInstructionHits` / `unresolvedUpstreamHits` record keyword hits in the raw
+ * upstream `free-exercise-db` instructions (94 pre-triage hits on 91 exercises) so a curated
+ * instruction rewrite in `curation/exercises.csv` cannot hide an upstream apparatus mention.
+ */
 export interface NeedsAuditSummary {
   readonly ruleHits: Record<NeedsRuleId, number>;
   readonly unresolvedInstructionHits: Record<Apparatus, number>;
+  readonly unresolvedUpstreamInstructionHits: Record<Apparatus, number>;
   readonly unresolvedHits: readonly UnresolvedInstructionHit[];
+  readonly unresolvedUpstreamHits: readonly UnresolvedInstructionHit[];
   readonly changed: readonly string[];
   readonly confirmed: readonly string[];
 }
@@ -497,13 +507,42 @@ function sameNeeds(a: readonly Apparatus[], b: readonly Apparatus[]): boolean {
   return a.length === b.length && a.every((val, i) => val === b[i]);
 }
 
+function findUnmatchedInstructionKeywords(
+  instructions: readonly string[],
+  finalNeeds: readonly Apparatus[],
+): UnresolvedInstructionHit[] {
+  const hits: UnresolvedInstructionHit[] = [];
+  const joined = instructions.join(' ').toLowerCase();
+  for (const app of APPARATUS) {
+    if (finalNeeds.includes(app)) continue;
+    const targetText = app === 'rack' ? stripNotARackPhrases(joined) : joined;
+    const m = AUDIT_KEYWORDS[app].exec(targetText);
+    if (m !== null) {
+      hits.push({
+        id: '',
+        apparatus: app,
+        keyword: m[0],
+      });
+    }
+  }
+  return hits;
+}
+
 /**
  * Purely applies `NEEDS_RULES` and `needs.csv` overrides to `exercises` (returning new exercise
- * objects without mutating inputs) and audits instructions on every non-`mobility` exercise.
+ * objects without mutating inputs) and audits both curated `CatalogExercise.instructions` and raw
+ * upstream `free-exercise-db` instructions (when supplied via `upstreamInstructionsById`) on every
+ * non-`mobility` exercise without a `needs.csv` row.
+ *
+ * Auditing both text sources keeps `unresolvedInstructionHits` aligned with the curated catalog
+ * text (B2b's 84 pre-triage hits on 81 exercises) while reporting upstream hits separately under
+ * `unresolvedUpstreamInstructionHits` (94 pre-triage hits on 91 exercises) so a curated instruction
+ * rewrite in `curation/exercises.csv` cannot mask an upstream apparatus mention from the build guard.
  */
 export function applyNeedsAndAudit(
   exercises: readonly CatalogExercise[],
   overrides: ReadonlyMap<string, NeedsOverride> = new Map(),
+  upstreamInstructionsById?: ReadonlyMap<string, readonly string[]>,
 ): {
   readonly exercises: CatalogExercise[];
   readonly audit: NeedsAuditSummary;
@@ -531,7 +570,14 @@ export function applyNeedsAndAudit(
     pullUpBar: 0,
     dipBars: 0,
   };
+  const unresolvedUpstreamInstructionHits: Record<Apparatus, number> = {
+    rack: 0,
+    bench: 0,
+    pullUpBar: 0,
+    dipBars: 0,
+  };
   const unresolvedHits: UnresolvedInstructionHit[] = [];
+  const unresolvedUpstreamHits: UnresolvedInstructionHit[] = [];
   const changed: string[] = [];
   const confirmed: string[] = [];
 
@@ -556,19 +602,23 @@ export function applyNeedsAndAudit(
         changed.push(override.csvId);
       }
     } else if (ex.movementPattern !== 'mobility') {
-      const joined = ex.instructions.join(' ').toLowerCase();
-      for (const app of APPARATUS) {
-        if (finalNeeds.includes(app)) continue;
-        const targetText = app === 'rack' ? stripNotARackPhrases(joined) : joined;
-        const m = AUDIT_KEYWORDS[app].exec(targetText);
-        if (m !== null) {
-          unresolvedInstructionHits[app]++;
-          unresolvedHits.push({
-            id: ex.id,
-            apparatus: app,
-            keyword: m[0],
-          });
-        }
+      for (const hit of findUnmatchedInstructionKeywords(ex.instructions, finalNeeds)) {
+        unresolvedInstructionHits[hit.apparatus]++;
+        unresolvedHits.push({
+          id: ex.id,
+          apparatus: hit.apparatus,
+          keyword: hit.keyword,
+        });
+      }
+
+      const rawInstructions = upstreamInstructionsById?.get(ex.id) ?? ex.instructions;
+      for (const hit of findUnmatchedInstructionKeywords(rawInstructions, finalNeeds)) {
+        unresolvedUpstreamInstructionHits[hit.apparatus]++;
+        unresolvedUpstreamHits.push({
+          id: ex.id,
+          apparatus: hit.apparatus,
+          keyword: hit.keyword,
+        });
       }
     }
 
@@ -586,20 +636,29 @@ export function applyNeedsAndAudit(
     audit: {
       ruleHits,
       unresolvedInstructionHits,
+      unresolvedUpstreamInstructionHits,
       unresolvedHits,
+      unresolvedUpstreamHits,
       changed,
       confirmed,
     },
   };
 }
 
-/** Throws an Error listing every unresolved instruction audit hit if any exist. */
+/**
+ * Throws an Error listing every unresolved instruction audit hit across both curated and upstream
+ * instructions if any exist, so a curated rewrite cannot hide an upstream apparatus mention.
+ */
 export function assertNoUnresolvedInstructionHits(audit: NeedsAuditSummary): void {
-  if (audit.unresolvedHits.length === 0) return;
-  const details = audit.unresolvedHits
-    .map((h) => `${h.id} (${h.apparatus}: "${h.keyword}")`)
-    .join(', ');
+  if (audit.unresolvedHits.length === 0 && audit.unresolvedUpstreamHits.length === 0) return;
+  const curatedKeys = new Set(audit.unresolvedHits.map((h) => `${h.id}\0${h.apparatus}`));
+  const details = [
+    ...audit.unresolvedHits.map((h) => `${h.id} (${h.apparatus}: "${h.keyword}")`),
+    ...audit.unresolvedUpstreamHits
+      .filter((h) => !curatedKeys.has(`${h.id}\0${h.apparatus}`))
+      .map((h) => `${h.id} (upstream ${h.apparatus}: "${h.keyword}")`),
+  ];
   throw new Error(
-    `Unresolved exercise instruction apparatus hits (${audit.unresolvedHits.length}; triage in curation/needs.csv): ${details}`,
+    `Unresolved exercise instruction apparatus hits (${details.length}; triage in curation/needs.csv): ${details.join(', ')}`,
   );
 }
