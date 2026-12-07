@@ -62,10 +62,11 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
      candidate for `ui/`. Don't edit `ui/`.
    - Icons come from `lucide-react`. Charts go only through U1's chart wrapper.
    - **Bundle:** the initial-route budget is 200 KB gzip (`npm run check:bundle`, part of `npm run ci`), and a
-     feature task never raises it. About 8 KB of headroom (191.61 KB at `74d0181`) is shared by every remaining
-     feature, so keep eager code small. A feature's `index.ts` holds only metadata, `lazy()` components and
-     re-exports for other features; screens, Today cards, settings sections, heavy libraries and data load on
-     demand. Your hand-off note reports the initial-route gzip size before and after your change.
+     feature task never raises it. B4c cut the initial route to 165.31 KB (`62b9778`); the five F1 features add
+     roughly 17 KB as they merge, and what is left is shared by every remaining feature, so keep eager code small. A
+     feature's `index.ts` holds only metadata, `lazy()` components and re-exports for other features; screens, Today
+     cards, settings sections, heavy libraries and data load on demand. Your hand-off note reports the initial-route
+     gzip size before and after your change.
      - The bundler (Rolldown) puts a module in the entry chunk when code the entry runs imports it statically, as
        soon as any lazy chunk uses it. The entry runs your `contributions` (through `app/registry.ts`) and
        everything they reference statically: commands, Today cards, settings sections and route definitions. None
@@ -76,8 +77,8 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
        (search `apps/web/dist/assets/index-*.js` for a string only they contain, or use a sourcemap build).
      - Eager code, and any module whose exports eager code calls or reads, imports no values from
        `@castiron/core/schema` or `zod`: the schema barrel loads Zod and every table schema. Type-only imports are
-       fine, and so is a re-export that eager code doesn't use. Once B4c merges, take constants such as table names
-       and defaults from the Zod-free `@castiron/core/schema/base`; only lazy validation code imports
+       fine, and so is a re-export that eager code doesn't use. Take constants such as table names and defaults from
+       the Zod-free `@castiron/core/schema/base` (B4c); only lazy validation code imports
        `@castiron/core/schema`. B4c's `check:bundle` guard fails the build, naming the modules, if Zod or any
        `packages/core/src/schema/tables` module reaches the initial route. A synchronous `initialRouteRedirect` may
        call `getBootSnapshot` from `@/db` (it is in the entry already).

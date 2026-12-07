@@ -2,8 +2,8 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { readFileSync } from 'node:fs';
-import { relative } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -27,18 +27,26 @@ function upcRelease(): string {
   return release;
 }
 
-/** Where {@link chunkModules} writes its report, relative to `dist/`. `scripts/check-bundle.ts` reads it. */
-const CHUNK_MODULES_FILE = '.vite/chunk-modules.json';
+/**
+ * Where {@link chunkModules} writes its report: Vite's cache folder (`apps/web/node_modules/.vite/`), which git ignores
+ * and nothing serves. Inside `dist/` the Node server and Cloudflare would publish it. `scripts/check-bundle.ts` reads
+ * it from the same path.
+ */
+const CHUNK_MODULES_FILE = fileURLToPath(
+  new URL('./node_modules/.vite/chunk-modules.json', import.meta.url),
+);
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 /**
- * Writes `dist/.vite/chunk-modules.json`: for every JS chunk (by file name), the modules Rolldown put in it and the
- * rendered length of each (before minification). `npm run check:bundle` uses it to fail when Zod or a table schema
- * reaches the initial route, and to list what the initial route costs (B4c). Module ids are relative to the repo
- * root with `/` separators (virtual modules keep their id), so the file names no local path. Rolldown 1.3.4's
- * `OutputChunk` has `moduleIds` and `modules[id].renderedLength`.
+ * Writes `apps/web/node_modules/.vite/chunk-modules.json`: for every JS chunk (by file name, relative to `dist/`), the
+ * modules Rolldown put in it and the rendered length of each (before minification). `npm run check:bundle` uses it to
+ * fail when Zod or a table schema reaches the initial route, and to list what the initial route costs (B4c). Module
+ * ids are relative to the repo root with `/` separators (virtual modules keep their id), so the file names no local
+ * path. Rolldown 1.3.4's `OutputChunk` has `moduleIds` and `modules[id].renderedLength`. The report is collected in
+ * `generateBundle` and written in `writeBundle`, so a build that writes nothing writes no report either.
  */
 function chunkModules(): Plugin {
+  let report: string | undefined;
   return {
     name: 'castiron:chunk-modules',
     apply: 'build',
@@ -53,11 +61,12 @@ function chunkModules(): Plugin {
         }
         chunks[output.fileName] = modules;
       }
-      this.emitFile({
-        type: 'asset',
-        fileName: CHUNK_MODULES_FILE,
-        source: `${JSON.stringify({ chunks }, null, 1)}\n`,
-      });
+      report = `${JSON.stringify({ chunks }, null, 1)}\n`;
+    },
+    writeBundle() {
+      if (report === undefined) return;
+      mkdirSync(dirname(CHUNK_MODULES_FILE), { recursive: true });
+      writeFileSync(CHUNK_MODULES_FILE, report);
     },
   };
 }
