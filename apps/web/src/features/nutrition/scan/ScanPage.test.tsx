@@ -356,6 +356,72 @@ describe('ScanPage check label, Numbers-light and the unavailable reader', () =>
   });
 });
 
+describe('ScanPage camera states and cards', () => {
+  const desktop = (): void => {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: true,
+      media,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  };
+
+  it('says why the camera is off inside the viewfinder, once, instead of leaving it empty', async () => {
+    render(<ScanPage day={DAY} search={{}} />);
+    const note = await screen.findByText(/Camera access is off/);
+    expect(screen.getAllByText(/Camera access is off/)).toHaveLength(1);
+    const viewfinder = screen.getByLabelText('Camera preview').parentElement;
+    expect(viewfinder).toContainElement(note);
+  });
+
+  it.each([
+    ['a phone', false, 2],
+    ['a desktop', true, 3],
+  ])('puts the unavailable heading at the right level on %s', async (_name, isDesktop, level) => {
+    if (isDesktop) desktop();
+    setScanClientForTests(fakeClient(false));
+    render(<ScanPage day={DAY} search={{}} />);
+    expect(
+      await screen.findByRole('heading', { name: 'Scanner unavailable', level }),
+    ).toBeInTheDocument();
+  });
+
+  it('a coupon code gets "Scan again" and "Search foods", never "Create custom food", and search opens the search tab', async () => {
+    const user = userEvent.setup();
+    render(<ScanPage day={DAY} search={{ section: 'snacks' }} />);
+    await enterManually('9812345678902');
+    const card = await screen.findByTestId('scan-card');
+    expect(within(card).getByRole('heading', { name: 'Not a food barcode' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Scan again' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Create custom food' })).toBeNull();
+    await user.click(within(card).getByRole('button', { name: 'Search foods' }));
+    const url = new URL(lastHref(), 'http://localhost');
+    expect(url.pathname).toBe(`/food/${DAY}/add`);
+    expect(url.searchParams.get('tab')).toBe('search');
+    expect(url.searchParams.get('section')).toBe('snacks');
+  });
+
+  it('"Look up once" covers a retry of the same code, but another code asks again', async () => {
+    const user = userEvent.setup();
+    offReply = () => json({}, 503);
+    render(<ScanPage day={DAY} search={{}} />);
+    await enterManually('011110869562');
+    const dialog = await screen.findByRole('dialog', { name: 'Look up on Open Food Facts?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Look up once' }));
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(offRequests).toHaveLength(2);
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Scan again' }));
+    await enterManually('011110869562');
+    expect(
+      await screen.findByRole('dialog', { name: 'Look up on Open Food Facts?' }),
+    ).toBeInTheDocument();
+    expect(offRequests).toHaveLength(2);
+  });
+});
+
 describe('ScanPage from a form (returnTo)', () => {
   const returnTo = '/food/library/foods/new?name=Oat%20bar&returnTo=%2Ffood%2F2026-12-07';
 

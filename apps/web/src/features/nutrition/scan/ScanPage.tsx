@@ -120,6 +120,8 @@ export function ScanPage({ day, search }: ScanPageProps) {
   const manualHost = useRef<HTMLDivElement | null>(null);
   const abort = useRef<AbortController | null>(null);
   const last = useRef<{ gtin14: string; format: BarcodeFormat | undefined } | null>(null);
+  // The code the user chose "Look up once" for: that consent covers retries of the same lookup on this screen.
+  const consentedFor = useRef<string | null>(null);
 
   const cameraOn = stage.kind === 'scan' && !unavailable;
   const camera = useCamera(videoRef, cameraOn);
@@ -288,6 +290,7 @@ export function ScanPage({ day, search }: ScanPageProps) {
 
   const scanAgain = (): void => {
     abort.current?.abort();
+    consentedFor.current = null;
     setManualError(null);
     setManualText('');
     setStage({ kind: 'scan' });
@@ -299,14 +302,17 @@ export function ScanPage({ day, search }: ScanPageProps) {
 
   const searchFoods = (): void => {
     const params = new URLSearchParams();
+    params.set('tab', 'search');
     if (search.section) params.set('section', search.section);
-    const text = params.toString();
-    void navigate({ href: `/food/${day}/add${text === '' ? '' : `?${text}`}`, replace: true });
+    void navigate({ href: `/food/${day}/add?${params.toString()}`, replace: true });
   };
 
   const retry = (): void => {
     const previous = last.current;
-    if (previous) run(previous.gtin14, previous.format, offGate(settings.privacy.offLookups));
+    if (!previous) return;
+    const gate = offGate(settings.privacy.offLookups);
+    const consented = gate === 'ask' && consentedFor.current === previous.gtin14;
+    run(previous.gtin14, previous.format, consented ? 'go' : gate);
   };
 
   const fromConsent = (always: boolean): void => {
@@ -314,6 +320,7 @@ export function ScanPage({ day, search }: ScanPageProps) {
     const { gtin14, format } = stage;
     setConsentBusy(true);
     const go = (): void => {
+      if (!always) consentedFor.current = gtin14;
       run(gtin14, format, 'off-only');
     };
     if (always) void allowOffLookups(settings).then(go);
@@ -321,6 +328,7 @@ export function ScanPage({ day, search }: ScanPageProps) {
   };
 
   const headingLevel: 2 | 3 = isDesktop ? 3 : 2;
+  const UnavailableHeading = headingLevel === 2 ? 'h2' : 'h3';
   const busy = stage.kind === 'looking';
 
   const cameraControls = (
@@ -350,7 +358,8 @@ export function ScanPage({ day, search }: ScanPageProps) {
     else if (camera.status === 'live') statusText = SCAN_STATUS_POINT;
     else if (camera.status === 'starting' || camera.status === 'idle')
       statusText = SCAN_STATUS_STARTING;
-    else if (camera.status === 'denied') statusText = SCAN_CAMERA_OFF_TEXT;
+    else if (camera.status === 'denied')
+      statusText = null; // said inside the viewfinder instead
     else statusText = SCAN_RESUME_TEXT;
   }
 
@@ -407,7 +416,7 @@ export function ScanPage({ day, search }: ScanPageProps) {
             {cameraControls}
           </div>
         ) : null}
-        <div className="relative min-h-[240px] flex-1 overflow-hidden rounded-[var(--radius-lg)] bg-surface-sunken lg:aspect-[4/3] lg:flex-none">
+        <div className="relative min-h-[240px] flex-1 overflow-hidden rounded-[var(--radius-lg)] bg-surface-sunken lg:aspect-video lg:flex-none">
           <video
             ref={videoRef}
             playsInline
@@ -424,11 +433,18 @@ export function ScanPage({ day, search }: ScanPageProps) {
           ) : null}
           {unavailable && stage.kind === 'scan' ? (
             <div className="absolute inset-0 flex flex-col justify-center gap-1 bg-surface-sunken p-5">
-              <h2 className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">
+              <UnavailableHeading className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">
                 {SCAN_UNAVAILABLE_TITLE}
-              </h2>
+              </UnavailableHeading>
               <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
                 {SCAN_UNAVAILABLE_TEXT}
+              </p>
+            </div>
+          ) : null}
+          {camera.status === 'denied' && stage.kind === 'scan' && !unavailable ? (
+            <div className="absolute inset-0 flex flex-col justify-center bg-surface-sunken p-5">
+              <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+                {SCAN_CAMERA_OFF_TEXT}
               </p>
             </div>
           ) : null}
