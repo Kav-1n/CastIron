@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 01:30 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 02:10 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
@@ -47,7 +47,8 @@ B5a, B6a and B7a1 are merging them. The `db-csp` WebKit budget fix (K24, `220c7b
   lost. With five or six CIs at once, WebKit E2E timed out in `db-csp`, `db-locks`, `db-liveupdate` and `shell`
   (K24): `db-csp` got a budget that covers its own waits (`220c7be`); the rest is machine load (gate under
   Toolchain). Orca was force-stopped at 00:39 and the server restarted at 01:19; every worker exited, and the
-  user's monitoring chat resumed all six at 01:20.
+  user's monitoring chat resumed all six at 01:20. It happened again (force-stop at 01:28, server restart at
+  02:06): the monitoring chat resumed all six at 02:07 and the coordinator recreated its hourly cron.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
