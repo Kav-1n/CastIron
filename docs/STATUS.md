@@ -1,12 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 21:53 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 22:52 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`) and B2b (exercise
 `needs`, `4214004`) are merged. Building: B4b (sync engine), B5a (food diary), the F1 wave (B6a training, B7a1
-onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substitutes and catalog fixes).**
+onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substitutes and catalog fixes). The
+shared bundle fix (`74d0181`, K29) is on integration; B5a, B6a and B7a1 are merging it.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
@@ -39,6 +40,8 @@ onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substi
   worker; each time they resumed with a hand-off (last at 19:28). Orca restarted at 16:03 and 16:22 (cron
   recreated). Workers are told to set timers for background commands. Gemini 4 Neon was "temporarily at
   capacity" from about 21:37 to 21:50: B6a resumed with a hand-off, and B2c (no work yet) moved to claude-sonnet.
+  At about 22:00, B5a, B6a and B7a1 went over the 200 KB initial-route budget because shared db and ui code was
+  moved into the entry chunk (K29); fixed on integration in `74d0181` (entry 191.61 KB gzip).
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -65,6 +68,9 @@ onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substi
   `core/schema/zod.ts`, the only module allowed to import `zod`; ESLint enforces it in core and apps).
 - **Web layers (ARCH §2.1):** features import db and sync only through `@/db` and `@/sync`; ESLint enforces the layer
   rules (tightened for `features/**` and worker tests by the B4a follow-up round).
+- **Bundle (K29):** `apps/web` declares `sideEffects` (CSS only); `main.tsx` and `app/boot.ts` import db modules by
+  file; a feature's `index.ts` imports nothing from `@/db`, and ui components are imported by file
+  (`_feature-common.md`).
 - **Toolchain:** Node 26.14.0 LTS user-local. Every PowerShell session runs `. .\scripts\env.ps1`. `npm run ci` is the
   merge gate; run lint right after every merge, before committing it.
 - **Estimate given to the user (11:42):** about 30–40 h of agent work, ready to deploy around Tue Dec 8; the three
@@ -77,8 +83,11 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
 2. **F1 wave** (from the U1f merge): B6a (gemini-neon, review claude-opus), B7a1 (claude-sonnet, review
    gemini-neon) and B7a2 (claude-sonnet from `8db2ea7`, review gemini-neon on 4952) are running. B4b and B5a
-   merge integration and rerun CI under the guard first (told 20:19).
-3. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
+   merge integration and rerun CI under the guard first (told 20:19). B5a, B6a and B7a1 merge the bundle fix
+   `74d0181`, fix their ToggleButton imports (now `@/ui/ToggleButton`) and report check:bundle before and after
+   (told 22:46); B7a2, B2c and B4b got an FYI.
+3. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge. When B4b merges, keep the by-file db
+   imports in `app/boot.ts` and `main.tsx` and add its `startSync` changes.
 4. **B2c** (spec `8386343`): running (claude-sonnet `ctx_e9f72dcf68b1` since 21:53, from `76253a2`; child
    `b2c-bodyweight`, E2E_PORT 4930) → cross-family review (gemini-carbon, port 4935; the review brief only
    needs `{HEAD}` and `{TODAY}`) → fixes → merge before B6b-1.
