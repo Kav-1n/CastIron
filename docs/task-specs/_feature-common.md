@@ -60,13 +60,18 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
      candidate for `ui/`. Don't edit `ui/`.
    - Icons come from `lucide-react`. Charts go only through U1's chart wrapper.
    - **Bundle:** the initial-route budget is 200 KB gzip (`npm run check:bundle`, part of `npm run ci`), and a
-     feature task never raises it. A feature's `index.ts` holds only metadata and `lazy()` components; screens,
-     heavy libraries and data load on demand. Your hand-off note reports the initial-route gzip size before and after
-     your change.
-     - The bundler (Rolldown) puts a module in the entry chunk when the entry's static imports reach it, barrel
-       re-exports included, as soon as any lazy chunk uses it. So your `index.ts`, and everything it imports
-       statically, imports nothing from `@/db`: commands and contributions that need data call
-       `await import('@/db')` or live in a lazy chunk.
+     feature task never raises it. About 8 KB of headroom (191.61 KB at `74d0181`) is shared by every remaining
+     feature, so keep eager code small. A feature's `index.ts` holds only metadata, `lazy()` components and
+     re-exports for other features; screens, Today cards, settings sections, heavy libraries and data load on
+     demand. Your hand-off note reports the initial-route gzip size before and after your change.
+     - The bundler (Rolldown) puts a module in the entry chunk when code the entry runs imports it statically, as
+       soon as any lazy chunk uses it. The entry runs your `contributions` (through `app/registry.ts`) and
+       everything they reference statically: commands, Today cards, settings sections and route definitions. None
+       of that imports from `@/db`; commands and contributions that need data call `await import('@/db')` or live
+       in a lazy chunk. Pure re-exports in `index.ts` for other features and type-only imports are fine, for
+       example `export { useWeightTrend } from './data'`: `apps/web` declares `sideEffects`, so the entry skips
+       re-exports it doesn't use. Check it in your build: none of your data modules may appear in the entry chunk
+       (search `apps/web/dist/assets/index-*.js` for a string only they contain, or use a sourcemap build).
      - Import `ui/` components by file (`@/ui/Button`), never through the `@/ui` barrel.
      - If `check:bundle` fails although your own eager code is small, find which shared modules moved into the
        entry chunk and ask the coordinator. Don't edit `ui/`, `db/`, `main.tsx` or `app/boot.ts` to fix it.
