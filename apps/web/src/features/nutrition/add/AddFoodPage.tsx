@@ -582,6 +582,7 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
         energyUnit={energyUnit}
         numbersLight={numbersLight}
         isPending={pending}
+        headingLevel={isDesktop ? 3 : 2}
         onCancel={closePicker}
         onSubmit={(snapshot, id) => {
           void log([{ snapshot, placement: placement(id) }], id).then((ok) => {
