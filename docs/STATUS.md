@@ -1,13 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 04:04 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 04:27 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`), B2b (exercise
 `needs`, `4214004`) and B2c (bodyweight substitutes and catalog fixes, `6f60c10`) are merged. Building: B6a
-(training) and B4c (entry bundle diet). Fixing after review: B4b (sync engine). In review: B5a (food diary), B7a1
-(onboarding, targets and wellbeing) and B7a2 (body metrics). The shared bundle fix (`74d0181`, K29) and its rule clarification
+(training) and B4c (entry bundle diet). Fixing after review: B4b (sync engine), B7a1 (onboarding, targets and
+wellbeing) and B7a2 (body metrics). In review: B5a (food diary). The shared bundle fix (`74d0181`, K29) and its rule clarification
 (`5f32c3c`) are on integration; B5a, B6a and B7a1 merged them. The `db-csp` WebKit budget fix (K24, `220c7be`) is on
 integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
@@ -33,8 +33,8 @@ integration.**
   | B4b fix round (review gemini-carbon `ctx_56e2315a4890`: FIX NEEDED) | `ctx_9235e045944a` (follow-up of `ctx_7662c23c4666`) | claude-opus | `b4b-sync` | 4910 |
   | B5a review (built by claude-opus `ctx_b2d06ee4f1e3`) | `ctx_d9cf817b5135` | gemini-carbon | `b5a-food-diary` | 4955 |
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
-  | B7a1 review (built by claude-sonnet `ctx_21b4881fd4b0`) | `ctx_55a96b58dc98` | gemini-neon | `b7a1-onboarding` | 4950 |
-  | B7a2 review (built by claude-sonnet `ctx_64bbafe2abcc`) | `ctx_9f70f7137610` | gemini-neon | `b7a2-body` | 4952 |
+  | B7a1 fix round (review gemini-neon `ctx_55a96b58dc98`: FIX NEEDED) | `ctx_d9e3ef1bbd5d` (follow-up of `ctx_21b4881fd4b0`) | claude-sonnet | `b7a1-onboarding` | 4975 |
+  | B7a2 fix round (review gemini-neon `ctx_9f70f7137610`: FIX NEEDED) | `ctx_aab3d4fc9f54` (follow-up of `ctx_64bbafe2abcc`) | claude-sonnet | `b7a2-body` | 4980 |
   | B4c entry bundle diet | `ctx_3aaf085002f2` | claude-opus | `b4c-bundle` | 4960 |
 
 - Specs ready, not yet dispatched: B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs
@@ -82,7 +82,12 @@ integration.**
   rules (tightened for `features/**` and worker tests by the B4a follow-up round).
 - **Bundle (K29):** `apps/web` declares `sideEffects` (CSS only); `main.tsx` and `app/boot.ts` import db modules by
   file; a feature's `index.ts` imports nothing from `@/db`, and ui components are imported by file
-  (`_feature-common.md`).
+  (`_feature-common.md`). Eager feature code (`index.ts`, route definitions and their `validateSearch`, commands,
+  Today card and settings entries), and any module whose exports it uses, imports no values from
+  `@castiron/core/schema` or `zod`: the schema barrel loads Zod and every table schema. Search params use plain
+  parsers (B5a's `parseDiarySearch` is the model); constants come from the Zod-free `@castiron/core/schema/base`
+  once B4c merges, and B4c's `check:bundle` guard names offenders. Core keeps its `sideEffects` list: `false` would
+  drop Zod's jitless setting (B4c).
 - **Toolchain:** Node 26.14.0 LTS user-local. Every PowerShell session runs `. .\scripts\env.ps1`. `npm run ci` is the
   merge gate; run lint right after every merge, before committing it. WebKit-only timeouts in specs a task doesn't
   touch (K24): the worker reruns those files once alone with `--workers=1` and reports any that still time out; the
@@ -95,10 +100,13 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
-2. **F1 wave** (from the U1f merge): B6a (gemini-neon, review claude-opus) is running. **B7a2** is built (HEAD
-   `c3339a2`) and in review (gemini-neon `ctx_9f70f7137610`, E2E_PORT 4952). **B7a1** is built (worker_done 03:51,
-   HEAD `60fa2b1`, 195.45 KB gzip) and in review (gemini-neon `ctx_55a96b58dc98` since 03:56, E2E_PORT 4950); fixes
-   go to `dispatch:ctx_21b4881fd4b0`. B7a1 also changed `e2e/shell.spec.ts`, `smoke.spec.ts` and `db-sw.spec.ts`
+2. **F1 wave** (from the U1f merge): B6a (gemini-neon, review claude-opus) is running. **B7a2**: built (HEAD
+   `c3339a2`) → review FIX NEEDED (0 blocker, 5 major, 6 minor, 3 nit; `5269000`) → fix round sent at 04:22
+   (follow-up dispatch `ctx_aab3d4fc9f54`, E2E_PORT 4980; all 14 issues plus a Zod-free `search.ts`) → re-review by
+   `ctx_9f70f7137610` → merge. **B7a1**: built (HEAD `60fa2b1`, 195.45 KB gzip) → review FIX NEEDED (0 blocker, 3
+   major, 6 minor, 1 nit; `7f0ebc5`) → fix round sent at 04:24 (follow-up dispatch `ctx_d9e3ef1bbd5d`, E2E_PORT
+   4975; all issues plus bundle trims: eager `steps.ts`, a split `lib/install.ts` so `main.tsx` imports only the
+   listener, `loadTargetsKit`) → re-review by `ctx_55a96b58dc98` → merge. B7a1 also changed `e2e/shell.spec.ts`, `smoke.spec.ts` and `db-sw.spec.ts`
    (a returning-user seed or `/today`, because first-run users now go from `/` to `/welcome`); `git merge-tree`
    shows no conflict with integration. B5a, B6a and B7a1 merged the bundle fix `74d0181` (told 22:46).
    `Shell.test.tsx`: B5a and B7a2 use the same registry lines and B7a1 adds a returning-user seed; at merge keep the

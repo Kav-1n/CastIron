@@ -908,3 +908,37 @@ Newest last. One entry per milestone: what changed, where, and verification.
   stays on it and the barrel's heavy parts load lazily, while Shell and MoreHub may import by file; `main.tsx` and
   `boot.ts` changes stay small because B4c edits them; `sync.spec.ts` three times over in all projects, then a full
   CI. A quick re-review by the same reviewer follows, then the merge.
+
+## 2026-12-07 04:27 EST — B7a2 and B7a1 reviews: fix needed; fix rounds sent
+
+- **B7a2 review** (gemini-4-neon high `ctx_9f70f7137610`) finished at 04:13: FIX NEEDED, 0 blocker, 5 major, 6 minor,
+  3 nit (`docs/notes/B7a2-review.md`, `5269000` on `Kav1n/b7a2-body`). Its CI: every stage passes except E2E (237
+  passed, 18 skipped, 3 failed, all the known `shell.spec.ts:411`, fixed on integration in `ec06a91`); initial route
+  193.70 KB gzip. Majors: an empty photo date saves `day: ''` and breaks `/body/photos` for good; the weight chart
+  has a blank date axis (epoch-second x values on an index axis), leaves out excluded weigh-ins, draws the trend
+  dashed and sits in a double card; the compare slider's clip is inverted; `getWeightTrend` isn't exported; a trend
+  error leaves the skeleton up forever. Minors and nits: `@/ui` barrel imports, focus return, `autoFocus` hiding the
+  sheet for 600 ms, filters not in the URL, Navy decimals and height bounds, note normalization and length, a
+  locale example, axe reason comments, missing note sections. `dexie-react-hooks` reaches the entry through
+  `index.ts` → data → `@/db`; that stays with B4c and the merge.
+- Fix round sent to the author at 04:22 (follow-up dispatch `ctx_aab3d4fc9f54`, E2E_PORT 4980, brief
+  `b7a2-fix-round.txt`): all 14 issues, plus a Zod-free `search.ts` (its `z` import from the schema barrel keeps Zod
+  in the initial route, which B4c's guard will reject).
+- **B7a1 review** (gemini-4-neon high `ctx_55a96b58dc98`) finished at 04:22: FIX NEEDED, 0 blocker, 3 major, 6 minor,
+  1 nit (`docs/notes/B7a1-review.md`, `7f0ebc5` on `Kav1n/b7a1-onboarding`). Its CI passes; E2E 197 passed with 2
+  untouched `shell.spec.ts` iphone-webkit timeouts that pass 16 of 16 alone; 195.45 KB gzip. Majors: Numbers-light on
+  `/targets` still offers Lose and Gain and shows an energy figure in the Manual below-floor banner; a stale goal
+  turns targets off on Summary after pregnancy or lactation is picked; Finish in off mode keeps an old water target
+  and floor acknowledgement, and skipping Units saves metric although the user saw imperial. The reviewer accepted
+  all of the author's deviations.
+- Fix round sent to the author at 04:24 (follow-up dispatch `ctx_d9e3ef1bbd5d`, E2E_PORT 4975, brief
+  `b7a1-fix-round.txt`): all issues, plus bundle trims from the review (only `isStepId` eager in `steps.ts`, a split
+  `lib/install.ts` so `main.tsx` imports only the listener, `loadTargetsKit` out of the entry if it can be done).
+- Rule written down: eager feature code, and any module whose exports it uses, imports no values from
+  `@castiron/core/schema` or `zod`, and search params use plain parsers (`_feature-common.md`,
+  `apps/web/src/app/README.md`, K29). B6a was told the same at 04:16.
+- B4c (status at 04:26) did not set `sideEffects: false` for `@castiron/core`: in its experiment Zod stayed in the
+  entry either way (35 modules, 197.87 KB), and the build lost `z.config({ jitless: true })`, which the CSP needs.
+  Modules go to the entry by static reachability once eager code uses a binding, so the fix is importing from the
+  Zod-free `@castiron/core/schema/base` (165.68 KB in the same experiment); a bare re-export is fine (165.41 KB).
+  The `dexie-react-hooks` `moduleSideEffects` rule saved only 0.09 KB and was left out.

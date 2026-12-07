@@ -52,7 +52,9 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
    `calcVersion` constant. Bump it whenever its algorithm changes.
 5. **URLs.**
    - Paths exactly as ARCHITECTURE §3.3.
-   - Every search param is validated with Zod.
+   - Every search param is validated in the route's `validateSearch` with a plain parser, not Zod (route definitions
+     are eager code, see Bundle below). The parser never throws, drops unknown values and caps string length, so a
+     hand-edited link still opens the page; unit-test it. `apps/web/src/app/README.md` has an example.
    - The selected day, tab and filters live in the URL, so reload and back/forward keep them.
 6. **UI.**
    - Build from U1's `ui/` components and tokens. No hard-coded colours, sizes or font stacks.
@@ -72,6 +74,13 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
        example `export { useWeightTrend } from './data'`: `apps/web` declares `sideEffects`, so the entry skips
        re-exports it doesn't use. Check it in your build: none of your data modules may appear in the entry chunk
        (search `apps/web/dist/assets/index-*.js` for a string only they contain, or use a sourcemap build).
+     - Eager code, and any module whose exports eager code calls or reads, imports no values from
+       `@castiron/core/schema` or `zod`: the schema barrel loads Zod and every table schema. Type-only imports are
+       fine, and so is a re-export that eager code doesn't use. Once B4c merges, take constants such as table names
+       and defaults from the Zod-free `@castiron/core/schema/base`; only lazy validation code imports
+       `@castiron/core/schema`. B4c's `check:bundle` guard fails the build, naming the modules, if Zod or any
+       `packages/core/src/schema/tables` module reaches the initial route. A synchronous `initialRouteRedirect` may
+       call `getBootSnapshot` from `@/db` (it is in the entry already).
      - Import `ui/` components by file (`@/ui/Button`), never through the `@/ui` barrel.
      - If `check:bundle` fails although your own eager code is small, find which shared modules moved into the
        entry chunk and ask the coordinator. Don't edit `ui/`, `db/`, `main.tsx` or `app/boot.ts` to fix it.
