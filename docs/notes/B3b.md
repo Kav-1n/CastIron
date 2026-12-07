@@ -58,7 +58,7 @@ Run on Windows 11 (Node 26.14.0) with `PORT=4991`, temporary `.dev.vars` from `n
 ### Settings, defaults and rules
 - **`BACKUP_DIR`** (Node entry only; ignored by the Cloudflare Worker): folder where copies are written.
   - Default: a `backups` subfolder next to the database file (`join(dirname(resolve(DB_PATH)), 'backups')`, i.e. `apps/server/data/backups` when `DB_PATH` is unset).
-  - A relative path resolves from the process's current working directory (same as a relative `DB_PATH`).
+  - A relative `DB_PATH` or `BACKUP_DIR` resolves from the process working directory, so run the server and `npm run backup` from the same directory (both `npm -w` scripts run in `apps/server`) or use absolute paths.
   - Must **not** be the database's own folder (checked case-insensitively on Windows and macOS). Setting it to the database folder fails startup with a `ConfigError` (`BACKUP_DIR must not be the database's own folder; use a subfolder (the default is "backups")`) and exits 1 in the on-demand command.
 - **`BACKUP_KEEP`** (Node entry only; ignored by the Cloudflare Worker): number of daily copies to retain.
   - Default: `7`. Blank or whitespace means the default.
@@ -68,8 +68,8 @@ Run on Windows 11 (Node 26.14.0) with `PORT=4991`, temporary `.dev.vars` from `n
 
 ### Copy names, temporary files and retention
 - Completed copies are named **`castiron-YYYYMMDD.sqlite`** using the **UTC date** at the start of the run (never local time), matched by `/^castiron-(\d{8})\.sqlite$/`.
-- While a backup runs, `VACUUM INTO` writes to a temporary file in `BACKUP_DIR` named **`castiron-YYYYMMDD-<pid>-<8 hex>.tmp`** (matched by `/^castiron-\d{8}-\d+-[0-9a-f]{8}\.tmp$/`), created empty with mode `0600` (`wx`). Only after `PRAGMA quick_check` returns a single `ok` row is the temporary file atomically renamed to `castiron-YYYYMMDD.sqlite`.
-- Stale temporary files matching the temp pattern whose mtime is **more than 1 hour old** (left behind by a crash or shutdown mid-copy) are swept best-effort at the start of the next backup run; newer temporary files are left untouched.
+- While a backup runs, `VACUUM INTO` writes to a temporary file in `BACKUP_DIR` named **`castiron-YYYYMMDD-<pid>-<8 hex>.tmp`** and SQLite may also create a sibling rollback journal **`castiron-YYYYMMDD-<pid>-<8 hex>.tmp-journal`** (both matched by `/^castiron-\d{8}-\d+-[0-9a-f]{8}\.tmp(-journal)?$/`). The temporary file is created empty with mode `0600` (`wx`), and only after `PRAGMA quick_check` returns a single `ok` row is it atomically renamed to `castiron-YYYYMMDD.sqlite`. On failure, both `.tmp` and `.tmp-journal` are removed.
+- Stale temporary files and orphan `-journal` files matching `/^castiron-\d{8}-\d+-[0-9a-f]{8}\.tmp(-journal)?$/` whose mtime is **more than 1 hour old** (left behind by a crash or hard kill mid-copy) are swept best-effort at the start of the next backup run; newer temporary and journal files are left untouched.
 - Retention deletes the oldest copies beyond `BACKUP_KEEP`, ordered strictly by the **date in the filename** (`YYYYMMDD`), never by mtime (so a copy dated in the future counts as the newest). Unrelated files, non-matching `castiron-*` files, directories, and temporary files are never pruned.
 
 ### Schedule
@@ -101,20 +101,20 @@ Run on Windows 11 (Node 26.14.0) with `PORT=4991`, temporary `.dev.vars` from `n
 
 ### Privacy and permissions (decision 11)
 - **What a backup copy contains:** a backup is a full copy of the SQLite database. While workout/nutrition records (`records.blob`) are end-to-end encrypted ciphertext, the database also contains **plaintext usernames** (`users.username`), **plaintext device names** (`sessions.device_name`), server-side auth/recovery hashes (`auth_hash`, `recovery_hash`), wrapped DEKs (`wrapped_dek_pw`, `wrapped_dek_rec`), session token hashes, rate-limit keys, and row metadata/sizes.
-- **How to protect copies:** on POSIX, `BACKUP_DIR` is created `0700` and each copy is created `0600` from its first byte (`wx`, then `chmodSync(0o600)`). Under systemd, set `UMask=0077` in the service unit and keep `BACKUP_DIR` owned by the dedicated service user. On Windows, Node ignores POSIX mode bits and files inherit the parent folder's ACL (no `icacls` step is run), so operators must restrict the ACL on `BACKUP_DIR` itself.
+- **How to protect copies:** on POSIX, `BACKUP_DIR` is created `0700` and each copy is created `0600` from its first byte (`wx`, then `chmodSync(0o600)`). The `0700` and `0600` modes were not verified on Windows and must be checked on a POSIX host during L1. Under systemd, set `UMask=0077` in the service unit and keep `BACKUP_DIR` owned by the dedicated service user. On Windows, Node ignores POSIX mode bits and files inherit the parent folder's ACL (no `icacls` step is run), so operators must restrict the ACL on `BACKUP_DIR` itself.
 
 ### E2E and `.gitignore`
 - E2E runs with `DB_PATH=:memory:` (`playwright.config.ts`), so Playwright runs never create backup files.
-- `.gitignore` ignores `*.sqlite*` everywhere, but ignores `.tmp` files only inside `apps/server/data/` (via the `apps/server/data/` directory ignore). Operators and developers putting custom `BACKUP_DIR` paths elsewhere should keep them outside the repo.
+- `.gitignore` ignores `*.sqlite*` and `castiron-*.tmp*` everywhere, plus everything under `apps/server/data/`. Operators and developers putting custom `BACKUP_DIR` paths elsewhere should still keep them outside the repo.
 
 ### ADR-0004 item 11 & ARCHITECTURE §15 corrections (for A1x)
 1. **Copy filename (ADR-0004 line 89):** ADR-0004 says `VACUUM INTO 'backup-YYYYMMDD.sqlite'`. As built (coordinator decision 2026-12-06), copies are named **`castiron-YYYYMMDD.sqlite`** by UTC date.
 2. **"Backups contain only ciphertext" (ADR-0004 line 91 and ARCHITECTURE §15):** this statement is **inaccurate** — copies contain the entire SQLite database, which includes plaintext `users.username` and `sessions.device_name` alongside ciphertext blobs, auth hashes, and wrapped keys (see *Privacy and permissions* above).
 
 ## Open issues & follow-ups
-- **POSIX `0700`/`0600` modes unverified on Windows:** verified by code inspection and covered by `it.skipIf(process.platform === 'win32')` in `apps/server/src/jobs/backup.test.ts`; will execute automatically on Linux/macOS CI or self-host verification.
+- **POSIX `0700`/`0600` modes not verified on Windows:** the `0700` folder mode and `0600` file mode were not verified on Windows and must be checked on a POSIX host during L1 (covered by `it.skipIf(process.platform === 'win32')` in `apps/server/src/jobs/backup.test.ts`).
 - **A1x** to update ADR-0004 item 11 and ARCHITECTURE §15 with the two corrections above.
-- **L1** to document `BACKUP_DIR`, `BACKUP_KEEP`, `npm run backup -w @castiron/server`, restore steps (including the stale `-wal`/`-shm` warning), and privacy guidance in `docs/self-hosting.md`.
+- **L1** to document `BACKUP_DIR`, `BACKUP_KEEP`, `npm run backup -w @castiron/server`, restore steps (including the stale `-wal`/`-shm` warning), relative-path behaviour, and privacy guidance in `docs/self-hosting.md`, and verify the `0700`/`0600` modes on a POSIX host.
 
 ## Commands and results
 - `git grep -n "node:" -- apps/server/src/config.ts`: exit 1 (no matches).
@@ -144,3 +144,28 @@ Tail of `npm run ci`:
 ...
 4 moderate severity vulnerabilities
 ```
+
+## Review fixes
+
+Addressed all findings from `docs/notes/B3b-review.md` (commit `a4e3cab`) on `Kav1n/b3b-node-backups`:
+- **`43488c7`** `Merge branch 'Kav1n/feat-fitness-nutrition-app' into Kav1n/b3b-node-backups` (clean merge of integration `0315872`; `npm ls workbox-expiration idb` exited 0 without rerunning `npm ci`).
+- **`e82a5f8`** `fix(server): sweep and remove orphan .tmp-journal files and add quick_check verify hook`:
+  - **Issue 1 (orphan journal):** widened `BACKUP_TEMP_PATTERN` to `/^castiron-\d{8}-\d+-[0-9a-f]{8}\.tmp(-journal)?$/` so the >1 h stale sweep deletes both `.tmp` and `.tmp-journal` files, and updated `runBackup`'s failure cleanup to remove both `tmp` and `${tmp}-journal` with `{ force: true }`. Spec correction: the B3b spec's claim that a killed run leaves only a `.tmp` file was wrong — SQLite also leaves a rollback `-journal` file (`*.tmp-journal`) when hard-killed mid-`VACUUM INTO`.
+  - **Issue 2 (`quick_check` guard seam):** added an internal optional `hooks?: BackupHooks` (`beforeVerify`) parameter on `runBackup` (not a config setting; production callers pass nothing and behaviour is unchanged).
+  - **Issue 4 (relative paths):** added a comment line to the Node block of `apps/server/.dev.vars.example` and a sentence in *For A1x and L1* explaining that relative `DB_PATH` and `BACKUP_DIR` resolve from the process working directory (both `npm -w` scripts run in `apps/server`), so run both from the same directory or use absolute paths.
+  - **Issue 5 (`.gitignore`):** added `castiron-*.tmp*` to the root `.gitignore`.
+- **`9f4be5e`** `test(server): cover orphan .tmp-journal cleanup and non-ok quick_check verification`:
+  - **Issue 1 tests:** extended the retention test with stale and fresh `.tmp-journal` decoys (stale swept, fresh kept) and added `removes both .tmp and .tmp-journal when a backup fails`.
+  - **Issue 2 test & tamper check:** added `fails at stage verify on non-ok quick_check, removes .tmp, preserves older copies, and logs backup_failed` using `beforeVerify` to append an unreferenced page and bump the SQLite header page count so real `PRAGMA quick_check` returns a non-`ok` row without throwing. Asserts stage `verify`, exact `BackupFailure` fields (`code: null, errcode: null, errstr: null`), no `.tmp` or `.tmp-journal` left, older copies unchanged, and a path-free `backup_failed` log entry with `stage: 'verify'`. Tamper check: removing `throw new Error('quick_check failed')` caused the new test to fail (`AssertionError: expected undefined to be an instance of BackupFailedError`); restored and verified green.
+- **Issue 3 (POSIX `0700`/`0600` modes):** no code change; documented above that `0700` and `0600` modes were not verified on Windows and must be checked on a POSIX host during L1.
+- **`docs(notes): B3b review fixes`** (this commit).
+
+### Review-fix CI verification (`E2E_PORT=4990`)
+- **`npm run ci`:** exited 1 under heavy host CPU load on a single unrelated web load flake (`apps/web/src/app/commands.test.tsx > runs Mod+K normally while a g chord is pending and cancels the chord`, 1047 ms `findByRole` timeout); `format:check` EXIT 0, `lint` EXIT 0, `typecheck` EXIT 0, `test:coverage` 98/99 files passed (2185 passed, 1 skipped; all B3b server tests passed).
+- **Flaking file rerun alone:** `npx vitest run apps/web/src/app/commands.test.tsx` → **EXIT 0** (14/14 passed in 6.25 s).
+- **`apps/server/src/jobs/backup.ts` coverage** (`npx vitest run --coverage --coverage.include="apps/server/src/jobs/backup.ts" apps/server/src/jobs/backup.test.ts apps/server/src/backup-cli.test.ts`): **EXIT 0** (31 passed, 1 skipped) — **94.35% Stmts | 89.28% Branch | 100% Funcs | 96.98% Lines** (uncovered lines: 112, 264, 322, 345–346).
+- **Skipped CI stages run one by one:**
+  - `npm run build`: **EXIT 0**.
+  - `npm run check:bundle`: **EXIT 0** (191.94 KB gzip, 8.06 KB headroom).
+  - `npm run e2e` (`E2E_PORT=4990`): **EXIT 0** (118 passed, 2 skipped, 3.5 m).
+  - `npm run audit`: **EXIT 0** (0 high/critical; 4 pre-existing moderate in `workbox-build` → `glob`/`minimatch`).
