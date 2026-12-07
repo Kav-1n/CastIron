@@ -130,7 +130,7 @@ function fakeSource(data: FakeData): SearchSource & { calls: Record<string, numb
     listCustomFoods: () => (count('custom'), Promise.resolve(data.custom)),
     listRecipes: () => (count('recipes'), Promise.resolve(data.recipes)),
     listSavedMeals: () => (count('meals'), Promise.resolve(data.meals)),
-    getFoodCache: (key) => (count('cache'), Promise.resolve(data.cache.get(key))),
+    listFoodCache: () => (count('cache'), Promise.resolve([...data.cache.values()])),
   };
 }
 
@@ -140,6 +140,25 @@ function emptyData(): FakeData {
 
 const names = (hits: readonly SearchHit[]) =>
   hits.map((hit) => (hit.kind === 'meal' ? hit.meal.name : hit.food.name));
+
+/** A UPC-shard item as `foodCache` stores it. */
+function upcFood(name: string, brand: string | null = null): Record<string, unknown> {
+  return {
+    name,
+    brand,
+    basis: 'g',
+    nutrients: { energyKcal: 450, proteinG: 9 },
+    servingSize: 50,
+    servingUnit: 'g',
+    household: null,
+    discontinued: false,
+    fdcId: 1,
+  };
+}
+
+function cacheRow(data: FakeData, key: string, food: unknown): void {
+  data.cache.set(key, { key, food });
+}
 
 function usageOf(
   foodKey: string,
@@ -158,6 +177,9 @@ function usageOf(
       source: 'usda',
       name: 'x',
       brand: null,
+      qty: 100,
+      unit: 'g',
+      resolvedQty: 100,
       per: { amount: 100, unit: 'g', nutrients: { energyKcal: 50 } },
       portions: [],
       ...latest,
@@ -227,13 +249,8 @@ describe('FoodSearchEngine', () => {
     const fndds = catalog('Oatmeal', 'fndds');
     const sr = catalog('Oatmeal', 'sr');
     data.catalog.push(fndds, sr);
+    cacheRow(data, 'upc:00000000000017', upcFood('Oatmeal'));
     const engine = new FoodSearchEngine(fakeSource(data));
-    await engine.setUsage({
-      'upc:00000000000017': usageOf('upc:00000000000017', 0, {
-        name: 'Oatmeal',
-        source: 'usdaBranded',
-      }),
-    });
     await engine.init();
     const ids = engine.search('oatmeal').hits.map((hit) => hit.id);
     expect(ids).toEqual([sr.key, fndds.key, 'upc:00000000000017']);
@@ -252,35 +269,91 @@ describe('FoodSearchEngine', () => {
     expect(engine.search('rice').hits[0]?.id).toBe(fndds.key);
   });
 
-  it('indexes a logged cached food from the cache or from its latest snapshot', async () => {
+  it('indexes every cached UPC and Open Food Facts food, logged or not', async () => {
     const data = emptyData();
-    data.cache.set('upc:00012345678905', {
-      key: 'upc:00012345678905',
-      food: {
-        name: 'Crunchy granola',
-        brand: 'Hillside',
-        basis: 'g',
-        nutrients: { energyKcal: 450, proteinG: 9 },
-        servingSize: 50,
-        servingUnit: 'g',
-        household: null,
-      },
+    cacheRow(data, 'upc:00012345678905', upcFood('Crunchy granola', 'Hillside'));
+    // B5b-1 may store an OFF product in the UPC item's per-100 shape or as a ready loggable food.
+    cacheRow(data, 'off:00099999999999', { ...upcFood('Sparkling lemon water'), basis: 'ml' });
+    cacheRow(data, 'off:00088888888888', {
+      name: 'Seed crackers',
+      brand: 'Nordic',
+      per: { amount: 100, unit: 'g', nutrients: { energyKcal: 480, fatG: 30, fiberG: Number.NaN } },
+      portions: [
+        { label: 'cracker', amount: 12 },
+        { label: '', amount: 3 },
+      ],
+      gPerMl: null,
     });
     const engine = new FoodSearchEngine(fakeSource(data));
-    await engine.init();
-    expect(engine.search('granola').total).toBe(0);
-    await engine.setUsage({
-      'upc:00012345678905': usageOf('upc:00012345678905', 2, { source: 'usdaBranded' }),
-      'off:00099999999999': usageOf('off:00099999999999', 1, {
-        name: 'Sparkling lemon water',
-        source: 'off',
-      }),
-    });
+    expect(await engine.init()).toBe(3);
     const granola = engine.search('granola').hits[0];
     expect(granola?.kind).toBe('cached');
-    expect(granola?.kind === 'cached' && granola.food.brand).toBe('Hillside');
+    expect(granola?.kind === 'cached' && granola.food).toMatchObject({
+      foodKey: 'upc:00012345678905',
+      source: 'usdaBranded',
+      brand: 'Hillside',
+      portions: [{ label: 'serving', amount: 50 }],
+    });
     expect(names(engine.search('hillside').hits)).toEqual(['Crunchy granola']);
-    expect(engine.search('lemon').hits[0]?.kind).toBe('cached');
+    const lemon = engine.search('lemon').hits[0];
+    expect(lemon?.kind === 'cached' && lemon.food).toMatchObject({
+      foodKey: 'off:00099999999999',
+      source: 'off',
+      per: { amount: 100, unit: 'ml' },
+    });
+    const crackers = engine.search('nordic').hits[0];
+    expect(crackers?.kind === 'cached' && crackers.food).toEqual({
+      foodKey: 'off:00088888888888',
+      source: 'off',
+      name: 'Seed crackers',
+      brand: 'Nordic',
+      per: { amount: 100, unit: 'g', nutrients: { energyKcal: 480, fatG: 30 } },
+      portions: [{ label: 'cracker', amount: 12 }],
+      gPerMl: null,
+    });
+  });
+
+  it('follows foodCache writes and clears, never bringing a cleared food back from usage', async () => {
+    const data = emptyData();
+    const source = fakeSource(data);
+    const engine = new FoodSearchEngine(source);
+    await engine.init();
+    expect(engine.search('granola').total).toBe(0);
+    cacheRow(data, 'upc:00012345678905', upcFood('Crunchy granola'));
+    await engine.refresh(['foodCache']);
+    expect(engine.search('granola').total).toBe(1);
+    await engine.setUsage({
+      'upc:00012345678905': usageOf('upc:00012345678905', 3, {
+        name: 'Crunchy granola',
+        source: 'usdaBranded',
+      }),
+    });
+    // Usage only changes the boost; it never re-reads the cache.
+    expect(source.calls['cache']).toBe(2);
+    data.cache.clear();
+    await engine.refresh(['foodCache']);
+    expect(engine.search('granola').total).toBe(0);
+    expect(engine.size()).toBe(0);
+  });
+
+  it('skips cache rows it cannot read, and keeps the index when the cache read fails', async () => {
+    const data = emptyData();
+    cacheRow(data, 'upc:00000000000001', { ...upcFood('Bad basis'), basis: 'oz' });
+    cacheRow(data, 'off:00000000000002', { brand: 'No name' });
+    cacheRow(data, 'off:00000000000003', {
+      name: 'No per',
+      per: { amount: 0, unit: 'g', nutrients: {} },
+    });
+    cacheRow(data, 'off:00000000000004', 'not an object');
+    cacheRow(data, 'usda:5', upcFood('Wrong prefix'));
+    cacheRow(data, 'upc:00000000000006', upcFood('Good bar'));
+    const source = fakeSource(data);
+    const engine = new FoodSearchEngine(source);
+    expect(await engine.init()).toBe(1);
+    expect(names(engine.search('bar').hits)).toEqual(['Good bar']);
+    source.listFoodCache = () => Promise.reject(new Error('IndexedDB closed'));
+    await engine.refresh(['foodCache']);
+    expect(names(engine.search('bar').hits)).toEqual(['Good bar']);
   });
 
   it('updates a custom food incrementally without rebuilding the catalog', async () => {

@@ -2,7 +2,8 @@
  * Food search worker (ADR-0006 §2, ARCHITECTURE §11.2, B5a spec "Search worker").
  *
  * MiniSearch 7.2 indexes the bundled USDA generics (`catalogFoods`), the user's custom foods, recipes and saved meals,
- * and the cached remote foods the user has logged (`foodCache`, `upc:`/`off:` keys). Every read goes through
+ * and the cached remote foods (`foodCache`: UPC-shard items under `upc:` and Open Food Facts products under `off:`).
+ * Every read goes through
  * `db/read/*`, so this worker never writes. Index terms and queries both pass through B2's `normalizeSearchText`, so
  * `Crème brûlée`, `creme brulee` and `CREME BRULEE` are the same search.
  *
@@ -23,7 +24,6 @@ import {
   catalogLoggable,
   customLoggable,
   recipeLoggable,
-  snapshotLoggable,
   upcLoggable,
   usageBoost,
   type FoodUsageMap,
@@ -32,14 +32,14 @@ import {
 import type { CatalogFood, TableRecord, UpcFood } from '@castiron/core/schema';
 import { normalizeSearchText, tokenizeSearchText } from '@castiron/core/text';
 import { listCatalogFoods } from '@/db/read/catalog';
-import { getFoodCache, listCustomFoods, listRecipes, listSavedMeals } from '@/db/read/foods';
+import { listCustomFoods, listFoodCache, listRecipes, listSavedMeals } from '@/db/read/foods';
 import { subscribeData } from '@/lib/broadcast';
 
 type CustomFoodRecord = TableRecord<'customFoods'>;
 type RecipeRecord = TableRecord<'recipes'>;
 type SavedMealRecord = TableRecord<'savedMeals'>;
 
-/** The kinds of searchable item. `cached` is a UPC-shard or Open Food Facts food the user has logged before. */
+/** The kinds of searchable item. `cached` is a UPC-shard or Open Food Facts food from `foodCache`. */
 export const SEARCH_KINDS = ['catalog', 'custom', 'recipe', 'meal', 'cached'] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
@@ -91,7 +91,8 @@ export interface SearchSource {
   listCustomFoods(): Promise<readonly CustomFoodRecord[]>;
   listRecipes(): Promise<readonly RecipeRecord[]>;
   listSavedMeals(): Promise<readonly SavedMealRecord[]>;
-  getFoodCache(key: string): Promise<{ readonly key: string; readonly food: unknown } | undefined>;
+  /** Every `foodCache` row (at most the 5,000-row LRU). */
+  listFoodCache(): Promise<readonly { readonly key: string; readonly food: unknown }[]>;
 }
 
 /** The comlink API the client sees. */
@@ -204,9 +205,88 @@ function isUpcFood(value: unknown): value is UpcFood {
   const food = value as { name?: unknown; basis?: unknown; nutrients?: unknown };
   return (
     typeof food.name === 'string' &&
-    typeof food.basis === 'string' &&
+    (food.basis === 'g' || food.basis === 'ml') &&
     typeof food.nutrients === 'object'
   );
+}
+
+type Nutrients = LoggableFood['per']['nutrients'];
+
+const isAmount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+const textOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+
+/** The finite, non-negative nutrient amounts of an untrusted object; others are dropped, never read as 0. */
+function cleanNutrients(value: unknown): Nutrients | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const nutrients: Record<string, number> = {};
+  for (const [key, amount] of Object.entries(value)) {
+    if (typeof amount === 'number' && Number.isFinite(amount) && amount >= 0)
+      nutrients[key] = amount;
+  }
+  return nutrients;
+}
+
+function cleanPortions(value: unknown): LoggableFood['portions'] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown) => {
+    if (typeof item !== 'object' || item === null) return [];
+    const portion = item as { label?: unknown; amount?: unknown };
+    const label = textOrNull(portion.label);
+    return label !== null && isAmount(portion.amount) ? [{ label, amount: portion.amount }] : [];
+  });
+}
+
+/**
+ * The loggable food behind a `foodCache` row, or null for a row this version can't read (it is skipped, never
+ * fatal). The cache is written by other features, so the row is untrusted:
+ * - `upc:<gtin14>` holds a UPC-shard item (`UpcFood`, §11.3).
+ * - `off:<gtin14>` holds an Open Food Facts product as B5b-1 maps it: either the same per-100 shape as a UPC item
+ *   (`name`, `brand`, `basis`, `nutrients`, `servingSize`, `servingUnit`, `household`) or a `LoggableFood`-like
+ *   object (`name`, `brand`, `per`, `portions`, `gPerMl`).
+ */
+export function cachedLoggable(key: string, food: unknown): LoggableFood | null {
+  const prefix = key.startsWith('upc:') ? 'upc:' : key.startsWith('off:') ? 'off:' : null;
+  if (prefix === null || typeof food !== 'object' || food === null) return null;
+  const value = food as Record<string, unknown>;
+  const name = textOrNull(value['name']);
+  if (name === null) return null;
+  const identity = {
+    foodKey: key,
+    source: prefix === 'upc:' ? ('usdaBranded' as const) : ('off' as const),
+    name,
+    brand: textOrNull(value['brand']),
+  };
+  if (isUpcFood(food)) {
+    const nutrients = cleanNutrients(food.nutrients);
+    if (nutrients === null) return null;
+    const servingUnit =
+      food.servingUnit === 'g' || food.servingUnit === 'ml' ? food.servingUnit : null;
+    const servingSize = isAmount(food.servingSize) ? food.servingSize : null;
+    const upc = upcLoggable(key.slice(prefix.length), {
+      ...food,
+      nutrients,
+      servingSize: servingUnit === null ? null : servingSize,
+      servingUnit: servingSize === null ? null : servingUnit,
+      household: textOrNull(food.household),
+    });
+    return { ...upc, ...identity };
+  }
+  const perValue: unknown = value['per'];
+  if (typeof perValue !== 'object' || perValue === null) return null;
+  const per = perValue as { amount?: unknown; unit?: unknown; nutrients?: unknown };
+  if (!isAmount(per.amount)) return null;
+  if (per.unit !== 'g' && per.unit !== 'ml' && per.unit !== 'serving') return null;
+  const nutrients = cleanNutrients(per.nutrients);
+  if (nutrients === null) return null;
+  return {
+    ...identity,
+    per: { amount: per.amount, unit: per.unit, nutrients },
+    portions: cleanPortions(value['portions']),
+    gPerMl: isAmount(value['gPerMl']) ? value['gPerMl'] : null,
+  };
 }
 
 function kindOfKey(id: string): SearchKind {
@@ -296,10 +376,10 @@ export class FoodSearchEngine {
     await Promise.all(work);
   }
 
-  /** Replaces the usage map (recency and frequency boosts) and indexes newly used cached foods. */
-  async setUsage(usage: FoodUsageMap): Promise<void> {
+  /** Replaces the usage map: the recency and frequency boosts apply from the next search. */
+  setUsage(usage: FoodUsageMap): Promise<void> {
     this.usage = usage;
-    await this.syncCached();
+    return Promise.resolve();
   }
 
   /** Number of indexed documents. */
@@ -356,25 +436,21 @@ export class FoodSearchEngine {
     this.apply('meal', rows.filter((row) => !row.archived && row.items.length > 0).map(mealEntry));
   }
 
-  /** Cached remote foods are indexed only once the user has logged them (they appear in the usage map). */
+  /**
+   * Every readable `foodCache` row, straight from the cache: a food cached before it was ever logged is searchable,
+   * and a row that was deleted or cleared (`tables: ['foodCache']`) leaves the index rather than coming back from a
+   * past diary entry. The cache keeps no expiry (it is an LRU), so every row present is current.
+   */
   private async syncCached(): Promise<void> {
-    const keys = Object.keys(this.usage).filter(
-      (key) => key.startsWith('upc:') || key.startsWith('off:'),
-    );
-    const foods = await Promise.all(
-      keys.map(async (key): Promise<LoggableFood | null> => {
-        const usage = this.usage[key];
-        if (key.startsWith('upc:')) {
-          const row = await this.source.getFoodCache(key).catch(() => undefined);
-          if (row && isUpcFood(row.food)) return upcLoggable(key.slice('upc:'.length), row.food);
-        }
-        return usage ? snapshotLoggable(usage.latest) : null;
-      }),
-    );
-    this.apply(
-      'cached',
-      foods.filter((food): food is LoggableFood => food !== null).map(cachedEntry),
-    );
+    const rows = await this.source.listFoodCache().catch(() => null);
+    // A failed read keeps what is indexed; the next `foodCache` message tries again.
+    if (rows === null) return;
+    const next: Entry[] = [];
+    for (const row of rows) {
+      const food = cachedLoggable(row.key, row.food);
+      if (food) next.push(cachedEntry(food));
+    }
+    this.apply('cached', next);
   }
 
   private hitFor(id: string, score: number): SearchHit | null {
@@ -475,7 +551,7 @@ export function dbSearchSource(): SearchSource {
     listCustomFoods: () => listCustomFoods(),
     listRecipes: () => listRecipes(),
     listSavedMeals: () => listSavedMeals(),
-    getFoodCache: (key) => getFoodCache(key),
+    listFoodCache: () => listFoodCache(),
   };
 }
 

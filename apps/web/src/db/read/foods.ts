@@ -62,6 +62,14 @@ export function getFoodCache(
 }
 
 /**
+ * Every cached food, for the search index (the cache is an LRU of at most 5,000 rows, §5.1). Like every read it never
+ * touches `lastUsedAt`.
+ */
+export function listFoodCache(db: CastironDb = getDb()): Promise<FoodCacheRow[]> {
+  return db.foodCache.toArray();
+}
+
+/**
  * The cached food found by this GTIN-14, or `undefined`. When several rows share the GTIN (a UPC-shard item and an
  * Open Food Facts product), the most recently used one wins.
  */
