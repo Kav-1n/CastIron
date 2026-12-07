@@ -19,7 +19,12 @@ import {
 import { todayDay } from '@/lib/dates';
 import { announcePolite } from '@/ui/Toast';
 import { contributions } from './index';
-import { DiarySettingsSection, moveItem, nextStartsAt } from './settings/DiarySettingsSection';
+import {
+  DiarySettingsSection,
+  SECTION_TIME_ERROR,
+  moveItem,
+  nextStartsAt,
+} from './settings/DiarySettingsSection';
 import { WaterPanel } from './diary/WaterPanel';
 import { NutritionCard } from './today/NutritionCard';
 import { WaterCard } from './today/WaterCard';
@@ -176,6 +181,51 @@ describe('nutrition/DiarySettingsSection', () => {
     await waitFor(() => {
       expect(lastDiary()?.sections[0]?.startsAt).toBe('06:15');
     });
+  });
+
+  it('puts its group headings one level below the Diary title (h2 on iPhone, h3 on desktop)', () => {
+    render(<DiarySettingsSection />);
+    for (const name of ['View', 'Sections', 'Water presets']) {
+      expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
+    }
+    cleanup();
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: true,
+      media,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    try {
+      render(<DiarySettingsSection />);
+      for (const name of ['View', 'Sections', 'Water presets']) {
+        expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('takes a bare start time from the standard keyboard and shows it as HH:MM', async () => {
+    const user = userEvent.setup();
+    render(<DiarySettingsSection />);
+    const [row] = screen.getAllByTestId('diary-section-row');
+    if (!row) throw new Error('no section rows');
+    const time = within(row).getByRole('textbox', { name: 'Starts at' });
+    expect(time).not.toHaveAttribute('inputmode');
+    await user.clear(time);
+    await user.type(time, '545');
+    await user.tab();
+    expect(time).toHaveValue('05:45');
+    await waitFor(() => {
+      expect(lastDiary()?.sections[0]?.startsAt).toBe('05:45');
+    });
+    await user.clear(time);
+    await user.type(time, '6.5');
+    expect(within(row).getByText(SECTION_TIME_ERROR)).toBeInTheDocument();
+    const writes = vi.mocked(put).mock.calls.length;
+    await user.tab();
+    expect(time).toHaveValue('6.5');
+    expect(vi.mocked(put).mock.calls.length).toBe(writes);
   });
 
   it('adds and removes water presets', async () => {

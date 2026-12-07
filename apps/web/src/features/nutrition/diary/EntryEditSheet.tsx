@@ -24,6 +24,7 @@ import {
 } from '../data';
 import { EntryBadgeNotes, entryBadgeKinds } from '../components/EntryBadges';
 import { ProvenancePill } from '../components/ProvenancePill';
+import { clockText, normalizeClockText, parseClock, type Clock } from '../clock';
 import { isEnergyDerived } from '../format';
 import { formatInputNumber } from '../numbers';
 import { QuickAddForm, type QuickAddSubmit } from '../add/QuickAddForm';
@@ -34,29 +35,8 @@ import { OTHER_SECTION_NAME } from './EntryList';
 
 export const TIME_ERROR_TEXT = 'Enter a time as hours and minutes, for example 08:30 or 19:05.';
 
-/** "08:05": the 24-hour clock text the time field edits. */
-export function clockText(epochMs: number): string {
-  const date = new Date(epochMs);
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-}
-
-/** Hours and minutes from "8:05", "08:05" or "8.05", or null. */
-export function parseClock(
-  text: string,
-): { readonly hours: number; readonly minutes: number } | null {
-  const match = /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(text);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours > 23 || minutes > 59) return null;
-  return { hours, minutes };
-}
-
 /** The epoch ms of `day` at `clock`, local time. */
-export function loggedAtFor(
-  day: Day,
-  clock: { readonly hours: number; readonly minutes: number },
-): number {
+export function loggedAtFor(day: Day, clock: Clock): number {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return new Date(y, m - 1, d, clock.hours, clock.minutes).getTime();
 }
@@ -105,10 +85,13 @@ function DetailFields({ details, onChange, today, showErrors }: DetailFieldsProp
         <TextField
           label="Time"
           description="24-hour, for example 13:30"
-          inputMode="numeric"
           value={details.time}
           onChange={(time) => {
             onChange({ ...details, time });
+          }}
+          onBlur={() => {
+            const time = normalizeClockText(details.time);
+            if (time !== details.time) onChange({ ...details, time });
           }}
           isInvalid={timeInvalid}
           {...(timeInvalid ? { errorMessage: TIME_ERROR_TEXT } : {})}

@@ -5,14 +5,7 @@ import type { NutritionSnapshot } from '@castiron/core/schema';
 import { defaultSettings } from '@/db';
 import { entryInput, updateEntry, type DiaryEntryRecord } from '../data';
 import { EMPTY_QUICK_ADD } from '../add/quickAdd';
-import {
-  EntryEditSheet,
-  TIME_ERROR_TEXT,
-  clockText,
-  loggedAtFor,
-  parseClock,
-  quickDraftOf,
-} from './EntryEditSheet';
+import { EntryEditSheet, TIME_ERROR_TEXT, loggedAtFor, quickDraftOf } from './EntryEditSheet';
 
 // These jsdom suites render full screens with React Aria; under a loaded CI machine a single
 // interaction test can exceed the 5 s default, so allow more time per test in this file.
@@ -102,13 +95,7 @@ afterEach(() => {
 });
 
 describe('nutrition/EntryEditSheet helpers', () => {
-  it('formats and parses 24-hour clock text', () => {
-    expect(clockText(new Date(2026, 0, 1, 8, 5).getTime())).toBe('08:05');
-    expect(parseClock('8:05')).toEqual({ hours: 8, minutes: 5 });
-    expect(parseClock(' 19.30 ')).toEqual({ hours: 19, minutes: 30 });
-    expect(parseClock('24:00')).toBeNull();
-    expect(parseClock('12:60')).toBeNull();
-    expect(parseClock('noon')).toBeNull();
+  it('places a clock on the day', () => {
     expect(loggedAtFor(DAY, { hours: 8, minutes: 30 })).toBe(AT_0830);
   });
 
@@ -165,6 +152,42 @@ describe('nutrition/EntryEditSheet (NU-2)', () => {
     });
     expect((saved['totals'] as Record<string, number>)['energyKcal']).toBe(330);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('takes a bare 24-hour time from the standard keyboard and shows it as HH:MM', async () => {
+    const user = userEvent.setup();
+    renderSheet(record({}));
+    const sheet = await screen.findByTestId('entry-sheet');
+    const time = within(sheet).getByRole('textbox', { name: 'Time' });
+    // iPhone's numeric pad has no ":" key, so the field must not ask for it.
+    expect(time).not.toHaveAttribute('inputmode');
+    await user.clear(time);
+    await user.type(time, '1345');
+    await user.tab();
+    expect(time).toHaveValue('13:45');
+    await user.clear(time);
+    await user.type(time, '730');
+    await user.tab();
+    expect(time).toHaveValue('07:30');
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(updateEntry).toHaveBeenCalledTimes(1);
+    });
+    expect(lastSaved()['loggedAt']).toBe(new Date(2026, 11, 6, 7, 30).getTime());
+  });
+
+  it('keeps an invalid time as typed on blur', async () => {
+    const user = userEvent.setup();
+    renderSheet(record({}));
+    const sheet = await screen.findByTestId('entry-sheet');
+    const time = within(sheet).getByRole('textbox', { name: 'Time' });
+    await user.clear(time);
+    await user.type(time, '2460');
+    await user.tab();
+    expect(time).toHaveValue('2460');
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+    expect(within(sheet).getByText(TIME_ERROR_TEXT)).toBeInTheDocument();
+    expect(updateEntry).not.toHaveBeenCalled();
   });
 
   it('explains a bad time and an empty amount instead of saving', async () => {

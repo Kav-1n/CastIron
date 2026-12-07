@@ -22,9 +22,13 @@ import { announcePolite } from '@/ui/Toast';
 import { updateDiarySettings, type DiarySection, type DiarySettings } from '../data';
 import { WATER_ML_MAX, waterMl } from '../diary/WaterPanel';
 import { MICRO_KEYS, microLabel } from '../diary/micros';
+import { normalizeClockText, parseClock } from '../clock';
 import { readDecimal } from '../numbers';
+import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Settings shows "Diary" as the page h1 on iPhone and as an h2 under "Settings" on desktop; groups sit one below. */
+type GroupHeading = 'h2' | 'h3';
+
 export const SECTION_NAME_ERROR = 'Give the section a name.';
 export const SECTION_TIME_ERROR = 'Enter a start time as hours and minutes, for example 07:30.';
 
@@ -66,7 +70,7 @@ function SectionRow({
   const [name, setName] = useState(section.name);
   const [time, setTime] = useState(section.startsAt);
   const nameError = name.trim() === '' ? SECTION_NAME_ERROR : null;
-  const timeError = TIME_RE.test(time) ? null : SECTION_TIME_ERROR;
+  const timeError = parseClock(time) === null ? SECTION_TIME_ERROR : null;
 
   return (
     <li
@@ -90,11 +94,13 @@ function SectionRow({
         <TextField
           label="Starts at"
           value={time}
-          inputMode="numeric"
           maxLength={5}
           onChange={setTime}
           onBlur={() => {
-            if (!timeError && time !== section.startsAt) onChange({ ...section, startsAt: time });
+            if (timeError) return;
+            const startsAt = normalizeClockText(time);
+            setTime(startsAt);
+            if (startsAt !== section.startsAt) onChange({ ...section, startsAt });
           }}
           isInvalid={timeError !== null}
           {...(timeError ? { errorMessage: timeError } : {})}
@@ -135,9 +141,11 @@ function SectionRow({
 function WaterPresets({
   settings,
   save,
+  Heading,
 }: {
   readonly settings: SettingsValue;
   readonly save: (patch: Partial<DiarySettings>) => void;
+  readonly Heading: GroupHeading;
 }) {
   const display = settings.units.volume;
   const presets = settings.diary.waterPresets;
@@ -164,9 +172,12 @@ function WaterPresets({
 
   return (
     <section aria-labelledby="diary-water-presets" className="flex flex-col gap-3">
-      <h3 id="diary-water-presets" className="text-[length:var(--text-base)] font-semibold text-fg">
+      <Heading
+        id="diary-water-presets"
+        className="text-[length:var(--text-base)] font-semibold text-fg"
+      >
         Water presets
-      </h3>
+      </Heading>
       {presets.length === 0 ? (
         <p className="text-[length:var(--text-sm)] text-fg-muted">
           No presets. Add one for one-tap water logging.
@@ -231,13 +242,14 @@ export function DiarySettingsSection() {
   };
   const sections = diary.sections;
   const shown = new Set(diary.microsShown);
+  const Heading: GroupHeading = useMediaQuery(DESKTOP_QUERY) ? 'h3' : 'h2';
 
   return (
     <div className="flex flex-col gap-6" data-testid="diary-settings">
       <section aria-labelledby="diary-view" className="flex flex-col gap-3">
-        <h3 id="diary-view" className="text-[length:var(--text-base)] font-semibold text-fg">
+        <Heading id="diary-view" className="text-[length:var(--text-base)] font-semibold text-fg">
           View
-        </h3>
+        </Heading>
         <SegmentedControl<DiarySettings['mode']>
           aria-label="Diary view"
           options={[
@@ -261,9 +273,12 @@ export function DiarySettingsSection() {
       </section>
 
       <section aria-labelledby="diary-sections" className="flex flex-col gap-3">
-        <h3 id="diary-sections" className="text-[length:var(--text-base)] font-semibold text-fg">
+        <Heading
+          id="diary-sections"
+          className="text-[length:var(--text-base)] font-semibold text-fg"
+        >
           Sections
-        </h3>
+        </Heading>
         <p className="text-[length:var(--text-sm)] text-fg-muted">
           New entries go to the section whose start time has most recently passed. Entries in a
           removed section stay in your diary under Other.
@@ -339,7 +354,7 @@ export function DiarySettingsSection() {
         </div>
       </fieldset>
 
-      <WaterPresets settings={settings} save={save} />
+      <WaterPresets settings={settings} save={save} Heading={Heading} />
     </div>
   );
 }
