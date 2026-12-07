@@ -6,8 +6,8 @@
  *
  * B5c builds on {@link MultiAddReview} and {@link resolveLines} for its own review step.
  */
-import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { CircleHelp, X } from 'lucide-react';
 import { buildSnapshot, type LoggableFood } from '@castiron/core/nutrition';
 import type { EnergyUnit, NutritionSnapshot } from '@castiron/core/schema';
 import { FOOD_LINES_MAX, type FoodLineAmount } from '@castiron/core/text';
@@ -110,6 +110,11 @@ export interface MultiAddReviewProps {
   readonly onChange: (lines: ReviewLine[]) => void;
   /** BCP 47 locale for decimal commas; the runtime default when omitted. */
   readonly locale?: string;
+  /**
+   * B5c: a chip with this text on every row (`AI estimate`). It is also part of each row's accessible name
+   * ("Line 1, AI estimate"), and stays after the row is edited. Unset: no chip, the review is unchanged.
+   */
+  readonly estimateChip?: string;
 }
 
 /** The editable review list. Leaving a changed field re-matches that row. */
@@ -119,7 +124,9 @@ export function MultiAddReview({
   numbersLight,
   onChange,
   locale,
+  estimateChip,
 }: MultiAddReviewProps) {
+  const chipId = useId();
   const latest = useRef(lines);
   useEffect(() => {
     latest.current = lines;
@@ -172,7 +179,20 @@ export function MultiAddReview({
               }}
               isInvalid={line.error !== null}
               {...(line.error ? { errorMessage: line.error } : {})}
+              {...(estimateChip ? { 'aria-labelledby': `${chipId}-${line.key}` } : {})}
             />
+            {estimateChip ? (
+              <span
+                data-estimate-chip
+                className="inline-flex w-fit shrink-0 items-center gap-1 rounded-[var(--radius-full)] border border-line-subtle px-2 py-0.5 text-[length:var(--text-xs)] font-medium text-fg-muted"
+              >
+                <CircleHelp aria-hidden="true" className="size-3.5" />
+                <span aria-hidden="true">{estimateChip}</span>
+                <span id={`${chipId}-${line.key}`} className="sr-only">
+                  {`, ${estimateChip}`}
+                </span>
+              </span>
+            ) : null}
             {line.snapshot ? (
               <p className="text-[length:var(--text-sm)] text-fg-muted">
                 <span className="font-medium text-fg">{line.snapshot.name}</span>

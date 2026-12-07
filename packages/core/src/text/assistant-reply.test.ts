@@ -12,8 +12,6 @@ import {
 } from './index.ts';
 
 // Compile-time check: an extracted line is a FoodLine, so B5a's review takes it as is.
-const assignable: FoodLine = {} as AssistantFoodLine;
-void assignable;
 expectTypeOf<AssistantFoodLine>().toExtend<FoodLine>();
 
 function fenced(...lines: string[]): string {

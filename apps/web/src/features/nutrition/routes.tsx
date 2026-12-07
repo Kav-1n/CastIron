@@ -23,6 +23,7 @@ import {
   type AnyRoute,
 } from '@tanstack/react-router';
 import { isDay, todayDay } from '@/lib/dates';
+import { askAiRoute } from './ask-ai/routes';
 import { parseReturnTo } from './returnTo';
 
 export const DIARY_MODES = ['sections', 'timeline'] as const;
@@ -52,6 +53,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** Add Food's Quick tab opens with Multi-Add selected and the text box focused (`screens/food.md` Route 3). */
     quickMode?: 'multi';
+    /** Add Food's Quick tab puts focus on its Ask AI button: set when Ask your AI closes or goes back (B5c). */
+    focusAskAi?: boolean;
   }
 }
 
@@ -119,8 +122,8 @@ function addRoute(dayRoute: AnyRoute): AnyRoute {
   });
 }
 
-/** Screens under one diary day. B5b adds `scan` here. */
-export const DAY_CHILD_ROUTES: readonly RouteFactory[] = [addRoute];
+/** Screens under one diary day. B5b adds `scan` here; `ask-ai` is B5c's (`ask-ai/routes.tsx`). */
+export const DAY_CHILD_ROUTES: readonly RouteFactory[] = [addRoute, askAiRoute];
 
 function foodIndexRoute(parent: AnyRoute): AnyRoute {
   return createRoute({
