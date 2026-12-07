@@ -119,7 +119,7 @@ describe('boot', () => {
     expect(JSON.stringify(lines)).not.toContain('typed by the user');
   });
 
-  it('runs the idle steps in order: rest timer, settings check, catalog, housekeeping', async () => {
+  it('runs the idle steps in order: rest timer, settings check, catalog, sync, housekeeping', async () => {
     const db = getDb();
     await db.open();
     await setMeta(db, 'restTimer', TIMER);
@@ -137,10 +137,15 @@ describe('boot', () => {
         order.push('catalog');
         log('info', 'test', 'catalog');
       },
+      startSync: async () => {
+        expect(await getMeta(db, 'housekeepingAt')).toBeUndefined();
+        order.push('sync');
+        log('info', 'test', 'sync');
+      },
     });
     expect(order).toEqual([]);
     await idleDone;
-    expect(order).toEqual(['restTimer', 'catalog']);
+    expect(order).toEqual(['restTimer', 'catalog', 'sync']);
     expect(await getMeta(db, 'housekeepingAt')).toEqual(expect.any(Number));
     expect(await getMeta(db, 'lastAppVersion')).toBe('1.0.0');
     const steps = new Set([
@@ -148,12 +153,14 @@ describe('boot', () => {
       'test:restTimer',
       'boot:settings.checked',
       'test:catalog',
+      'test:sync',
     ]);
     expect((await codes()).filter((c) => steps.has(c) || c === 'housekeeping:done')).toEqual([
       'boot:ready',
       'test:restTimer',
       'boot:settings.checked',
       'test:catalog',
+      'test:sync',
       'housekeeping:done',
     ]);
   });
@@ -178,6 +185,46 @@ describe('boot', () => {
       area: 'boot',
       code: 'catalog.failed',
       data: { error: 'TypeError' },
+    });
+    expect(JSON.stringify(lines)).not.toContain('secret');
+    expect(await getMeta(getDb(), 'housekeepingAt')).toEqual(expect.any(Number));
+  });
+
+  it('starts sync at idle after the catalog step and before housekeeping', async () => {
+    const db = getDb();
+    const order: string[] = [];
+    const { idleDone } = await boot({
+      appVersion: '1.0.0',
+      idleTimeout: 10,
+      loadCatalog: () => {
+        order.push('catalog');
+        return Promise.resolve();
+      },
+      startSync: async (appVersion) => {
+        expect(appVersion).toBe('1.0.0');
+        expect(await getMeta(db, 'housekeepingAt')).toBeUndefined();
+        order.push('sync');
+      },
+    });
+    expect(order).toEqual([]);
+    await idleDone;
+    expect(order).toEqual(['catalog', 'sync']);
+    expect(await getMeta(db, 'housekeepingAt')).toEqual(expect.any(Number));
+  });
+
+  it('logs a failed sync start as boot/sync.failed and still runs housekeeping', async () => {
+    const { idleDone } = await boot({
+      appVersion: '1.0.0',
+      idleTimeout: 10,
+      startSync: () => Promise.reject(new RangeError('user secret')),
+    });
+    await idleDone;
+    const lines = await stored();
+    expect(lines).toContainEqual({
+      level: 'error',
+      area: 'boot',
+      code: 'sync.failed',
+      data: { error: 'RangeError' },
     });
     expect(JSON.stringify(lines)).not.toContain('secret');
     expect(await getMeta(getDb(), 'housekeepingAt')).toEqual(expect.any(Number));
