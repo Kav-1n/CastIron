@@ -255,6 +255,61 @@ describe('triggers', () => {
     expect(getSyncStatus().state).toBe('upToDate');
   });
 
+  it('still retries after a 429 when the retry timer fires 1 ms early', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let clock = 1_000_000;
+    let limited = true;
+    server.intercept((request) => {
+      if (request.path !== PULL || !limited) return null;
+      limited = false;
+      return errorResponse('rate_limited', {}, { 'Retry-After': '10' });
+    });
+    const engine = engineFor(device, { now: () => clock });
+    engine.start();
+    await engine.requestSync();
+    expect(getSyncStatus().state).toBe('retrying');
+    const before = requests(PULL);
+    // The timer fires after 10 s of timer time, but the engine's clock has moved only 9.999 s.
+    clock += 9_999;
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    expect(requests(PULL)).toBe(before);
+    // The engine rescheduled for the 1 ms left instead of stalling until the next trigger.
+    clock += 1;
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    await engine.stop();
+    expect(requests(PULL)).toBe(before + 1);
+    expect(getSyncStatus().state).toBe('upToDate');
+  });
+
+  it('computes the 429 delay once: one jitter draw sets both the wait and the timer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let clock = 1_000_000;
+    let limited = true;
+    server.intercept((request) => {
+      if (request.path !== PULL || !limited) return null;
+      limited = false;
+      return errorResponse('rate_limited', {}, { 'Retry-After': '1' });
+    });
+    // The first draw (0) gives 1.6 s of backoff, over the 1 s Retry-After. A second draw (0.999, 2.4 s) must not
+    // push the timer past the 1.6 s wait.
+    const draws = [0, 0.999];
+    let draw = 0;
+    const engine = engineFor(device, {
+      now: () => clock,
+      random: () => draws[draw++ % draws.length] ?? 0,
+    });
+    engine.start();
+    await engine.requestSync();
+    const before = requests(PULL);
+    clock += 1_600;
+    await vi.advanceTimersByTimeAsync(1_600);
+    await settle();
+    await engine.stop();
+    expect(requests(PULL)).toBe(before + 1);
+  });
+
   it('logs and retries when a run throws', async () => {
     const engine = engineFor(device, {
       crypto: () => {

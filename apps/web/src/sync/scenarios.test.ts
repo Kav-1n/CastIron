@@ -112,6 +112,11 @@ function statusesOf(server: ReferenceServer, route: readonly [string, string]): 
     .map((e) => e.status);
 }
 
+/** A schema-valid error body with any code at any status (a misbehaving proxy or server). */
+function coded(status: number, code: string): Response {
+  return Response.json({ error: { code, message: 'Refused' } }, { status });
+}
+
 function amount(value: number): Pick<PutInput<'waterLogs'>, 'amount'> {
   return { amount: { value, unit: 'ml' } };
 }
@@ -514,7 +519,11 @@ describe('§7.4 error rows', () => {
     ['offline', PULL, () => 'offline', 'offline'],
     ['a 401', PULL, () => errorResponse('unauthorized'), 'signedOut'],
     ['a non-JSON 401', PULL, () => new Response('<html>', { status: 401 }), 'signedOut'],
-    ['a 426', PULL, () => errorResponse('update_required'), 'updateRequired'],
+    ['a 426', PULL, () => errorResponse('update_required', { minClientVersion: '9.0.0' }), 'updateRequired'],
+    ['a 426 without minClientVersion', PULL, () => errorResponse('update_required'), 'retrying'],
+    // A 426 must be `update_required` with `minClientVersion` (transport), so this one is unreadable: retry.
+    ['a 426 with another code', PULL, () => coded(426, 'bad_request'), 'retrying'],
+    ['a 507 with another code', PUSH, () => coded(507, 'server_error'), 'retrying'],
     ['a 500', PULL, () => errorResponse('server_error'), 'retrying'],
     ['a non-JSON 502', PULL, () => new Response('<html>', { status: 502 }), 'offline'],
     ['a non-JSON 400', PULL, () => new Response('<html>', { status: 400 }), 'retrying'],
@@ -535,8 +544,10 @@ describe('§7.4 error rows', () => {
 
   it.each([
     ['a 400', () => errorResponse('bad_request')],
-    ['a 403', () => errorResponse('forbidden')],
+    ['a 403 signup_closed', () => errorResponse('signup_closed')],
+    ['a forbidden code at 400', () => coded(400, 'forbidden')],
     ['a 404', () => errorResponse('not_found')],
+    ['a 429 with another code', () => coded(429, 'bad_request')],
   ])(
     'shows badRequest for %s with a good session, without a retry loop',
     async (_name, respond) => {
@@ -550,6 +561,20 @@ describe('§7.4 error rows', () => {
       });
     },
   );
+
+  it('shows the forbidden copy for a 403 forbidden, without a retry loop', async () => {
+    const { server, a } = await setup();
+    fault(server, PUSH, () => errorResponse('forbidden'));
+    await put('waterLogs', water(), a.db);
+    await sync(a);
+    expect(getSyncStatus()).toMatchObject({
+      state: 'needsAttention',
+      message: STATUS_COPY.forbidden,
+    });
+    const pushes = statusesOf(server, PUSH).length;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(statusesOf(server, PUSH)).toHaveLength(pushes);
+  });
 
   it('treats a 400 before an expired session as signed out', async () => {
     const { server, a } = await setup();

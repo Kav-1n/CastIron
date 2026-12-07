@@ -369,8 +369,8 @@ describe('createTransport', () => {
     expect(!missing.ok && missing.kind === 'http' ? missing.retryAfterSec : -1).toBeNull();
   });
 
-  it('reads 410 reason and minValidSeq, and tolerates an unknown reason', async () => {
-    const gone = (reason: string) => () =>
+  it('reads 410 reason and minValidSeq, and keeps an unknown reason as a short token', async () => {
+    const gone = (reason: unknown) => () =>
       json(410, { error: { code: 'gone', message: 'Gone' }, minValidSeq: 40, reason });
     expect(await fake(gone('purged')).transport.pull(3, false)).toMatchObject({
       kind: 'http',
@@ -386,8 +386,50 @@ describe('createTransport', () => {
       kind: 'http',
       code: 'gone',
       minValidSeq: 40,
-      reason: null,
+      reason: 'somethingNew',
     });
+    for (const odd of ['has spaces', 'x'.repeat(33), '', 7, null, { nested: true }]) {
+      expect(await fake(gone(odd)).transport.pull(3, false)).toMatchObject({
+        kind: 'http',
+        code: 'gone',
+        reason: 'unknown',
+      });
+    }
+    const noReason = await fake(() =>
+      json(410, { error: { code: 'gone', message: 'Gone' }, minValidSeq: 40 }),
+    ).transport.pull(3, false);
+    expect(noReason).toMatchObject({ kind: 'http', status: 410, reason: 'unknown' });
+  });
+
+  it('rejects a 410 without minValidSeq or with another code, and a 426 without minClientVersion', async () => {
+    const invalid = (status: number) => ({ ok: false, kind: 'invalid', status });
+    expect(
+      await fake(() =>
+        json(410, { error: { code: 'gone', message: 'Gone' }, reason: 'purged' }),
+      ).transport.pull(3, false),
+    ).toEqual(invalid(410));
+    expect(
+      await fake(() =>
+        json(410, { error: { code: 'not_found', message: 'Gone' }, minValidSeq: 4 }),
+      ).transport.pull(3, false),
+    ).toEqual(invalid(410));
+    expect(
+      await fake(() =>
+        json(426, { error: { code: 'update_required', message: 'Update' } }),
+      ).transport.pull(0, false),
+    ).toEqual(invalid(426));
+    expect(
+      await fake(() =>
+        json(426, { error: { code: 'bad_request', message: 'Update' }, minClientVersion: '1.0.0' }),
+      ).transport.pull(0, false),
+    ).toEqual(invalid(426));
+  });
+
+  it('gives no reason on statuses other than 410', async () => {
+    const result = await fake(() =>
+      json(409, { error: { code: 'stale_key', message: 'Stale' }, reason: 'purged' }),
+    ).transport.pull(3, false);
+    expect(result).toMatchObject({ kind: 'http', status: 409, reason: null });
   });
 
   it('reads 426 minClientVersion', async () => {

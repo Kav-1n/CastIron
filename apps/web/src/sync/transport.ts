@@ -12,7 +12,7 @@ import {
   AccountResponse,
   CLIENT_VERSION_HEADER,
   ErrorResponse,
-  GoneReason,
+  GoneErrorResponse,
   HealthResponse,
   LoginResponse,
   OkResponse,
@@ -27,6 +27,7 @@ import {
   ResetResponse,
   SessionResponse,
   SessionsResponse,
+  UpdateRequiredResponse,
   type DeleteAccountRequest,
   type ErrorCode,
   type LoginRequest,
@@ -58,8 +59,12 @@ export type TransportError =
       readonly minClientVersion: string | null;
       /** With 410 `gone`. */
       readonly minValidSeq: number | null;
-      /** With 410 `gone`; null when the server gave none (treated like any other `gone`). */
-      readonly reason: GoneReason | null;
+      /**
+       * With 410 `gone`: the server's reason token (`purged`, `cursorAhead`, or one a newer server added), or
+       * `unknown` when it is missing or not a short token. Every reason is handled alike (§7.2); it is only logged.
+       * Null on every other status.
+       */
+      readonly reason: string | null;
     }
   /** The response (success or error) did not match the protocol schema, or was not JSON. */
   | { readonly ok: false; readonly kind: 'invalid'; readonly status: number };
@@ -90,14 +95,26 @@ export interface TransportDeps {
 
 /**
  * Error bodies with `reason` read separately: a reason this client does not know (a newer server) must still be
- * a `gone` (§7.2 treats it like the others) instead of making the whole error `invalid`.
+ * a `gone` (§7.2 treats it like the others) instead of making the whole error `invalid`. A 426 and a 410 are read
+ * strictly otherwise: a 426 must carry `minClientVersion` and a 410 `minValidSeq`.
  */
 const LenientErrorResponse = ErrorResponse.omit({ reason: true });
+const LenientGoneResponse = GoneErrorResponse.omit({ reason: true });
 
-function readGoneReason(json: unknown): GoneReason | null {
-  if (typeof json !== 'object' || json === null || !('reason' in json)) return null;
-  const parsed = GoneReason.safeParse(json.reason);
-  return parsed.success ? parsed.data : null;
+/** A reason is logged, so only a short token is kept; anything else becomes `unknown`. */
+const REASON_TOKEN = /^[a-z0-9_-]{1,32}$/iu;
+
+export function readGoneReason(json: unknown): string {
+  if (typeof json !== 'object' || json === null || !('reason' in json)) return 'unknown';
+  const reason = json.reason;
+  return typeof reason === 'string' && REASON_TOKEN.test(reason) ? reason : 'unknown';
+}
+
+/** The strict schema for an error status, when it has one. */
+function strictErrorSchema(status: number): Schema<unknown> | null {
+  if (status === 426) return UpdateRequiredResponse;
+  if (status === 410) return LenientGoneResponse;
+  return null;
 }
 
 interface Schema<T> {
@@ -178,7 +195,8 @@ export function createTransport(deps: TransportDeps = {}) {
       return { ok: false, kind: 'invalid', status: response.status };
     }
     const error = LenientErrorResponse.safeParse(json);
-    if (!error.success) {
+    const strict = strictErrorSchema(response.status);
+    if (!error.success || (strict !== null && !strict.safeParse(json).success)) {
       log('warn', 'sync', 'transport.invalid', { route, status: response.status });
       return { ok: false, kind: 'invalid', status: response.status };
     }
@@ -191,7 +209,7 @@ export function createTransport(deps: TransportDeps = {}) {
       retryAfterSec: parseRetryAfter(response.headers.get('Retry-After')),
       minClientVersion: data.minClientVersion ?? null,
       minValidSeq: data.minValidSeq ?? null,
-      reason: readGoneReason(json),
+      reason: response.status === 410 ? readGoneReason(json) : null,
     };
   }
 

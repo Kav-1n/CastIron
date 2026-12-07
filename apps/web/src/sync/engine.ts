@@ -12,6 +12,7 @@
  * This module, the crypto client and the worker are loaded only when a signed-in identity with a stored DEK
  * exists (`sync/index.ts`), so a signed-out visit never downloads them.
  */
+import { LIMITS } from '@castiron/core/sync';
 import { clearKeys } from '../db/keys.ts';
 import { getDb } from '../db/open.ts';
 import type { CastironDb, SyncIdentity } from '../db/schema.ts';
@@ -45,7 +46,6 @@ export const JITTER = 0.2;
 export const MAX_PUSH_ROUNDS = 5;
 /** 413 halving (200 → 1 is 8 steps) and a 422 rebuild don't use up rounds; this caps the loop regardless. */
 const MAX_PUSH_ITERATIONS = MAX_PUSH_ROUNDS + 9;
-const BATCH_LIMIT = 200;
 
 /** Status copy (docs/design/content.md). Other states have fixed copy in the badge, so their `message` is null. */
 export const STATUS_COPY = {
@@ -58,6 +58,7 @@ export const STATUS_COPY = {
   clock: 'Device clock differs by over 24 hours',
   badRequest:
     "Castiron sent something the server couldn't read. Try again; if it keeps happening, copy a report from Diagnostics.",
+  forbidden: 'The server blocked this request for security. Reload Castiron and try again.',
 } as const;
 
 /** The part of `navigator.locks` the engine uses. */
@@ -161,9 +162,9 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     retryTimer = null;
   }
 
-  function scheduleRetry(minDelayMs = 0): void {
+  /** Schedules the next attempt after `delay` ms (a backoff delay, or a 429's wait computed once by the caller). */
+  function scheduleRetry(delay: number = backoffDelay(attempt, random)): void {
     clearRetry();
-    const delay = Math.max(backoffDelay(attempt, random), minDelayMs);
     attempt += 1;
     retryTimer = setTimeout(() => {
       retryTimer = null;
@@ -235,22 +236,22 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       await signedOut(db, identity);
     } else if (code === 'stale_key') {
       await staleKey(db);
-    } else if (status === 426) {
+    } else if (status === 426 && code === 'update_required') {
       halt();
       await publish(db, { state: 'updateRequired', lastSyncAt, message: null });
-    } else if (status === 429) {
+    } else if (status === 429 && code === 'rate_limited') {
       const wait = (failure.retryAfterSec ?? 0) * 1000;
       const delay = Math.max(wait, backoffDelay(attempt, random));
       rateLimitedUntil = now() + delay;
       await publish(db, { state: 'retrying', lastSyncAt, message: null });
       scheduleRetry(delay);
-    } else if (status >= 500 && status !== 507) {
-      await publish(db, { state: 'retrying', lastSyncAt, message: null });
-      scheduleRetry();
-    } else if (status === 507) {
+    } else if (status === 507 && code === 'quota_exceeded') {
       // Pulls continue on the next run; pushing stops for this one. No backoff loop.
       attempt = 0;
       await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.quota });
+    } else if (status >= 500) {
+      await publish(db, { state: 'retrying', lastSyncAt, message: null });
+      scheduleRetry();
     } else {
       // 400, 403, 404 and anything unexpected: not retryable by waiting (follow-up 6). No backoff loop. The server
       // may answer these before it checks the session, so a 401 from a session check still means signed out.
@@ -260,7 +261,9 @@ export function createEngine(deps: EngineDeps = {}): Engine {
         return;
       }
       attempt = 0;
-      await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.badRequest });
+      const message =
+        status === 403 && code === 'forbidden' ? STATUS_COPY.forbidden : STATUS_COPY.badRequest;
+      await publish(db, { state: 'needsAttention', lastSyncAt, message });
     }
   }
 
@@ -314,7 +317,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
 
     const deps = pushDeps(db);
     let rounds = 0;
-    let limit = BATCH_LIMIT;
+    let limit: number = LIMITS.maxChanges;
     for (let i = 0; i < MAX_PUSH_ITERATIONS && rounds < MAX_PUSH_ROUNDS; i += 1) {
       const result = await pushRound(deps, identity, limit, cache);
       if (result.ok) {
@@ -360,7 +363,20 @@ export function createEngine(deps: EngineDeps = {}): Engine {
 
   function run(mode: Mode): Promise<void> {
     if (!active()) return Promise.resolve();
-    if (now() < rateLimitedUntil) return Promise.resolve();
+    if (now() < rateLimitedUntil) {
+      // A trigger inside the 429 wait. If the retry timer is gone (it fired a little early, or a stop/start dropped
+      // it), schedule one for the end of the wait so the engine never stalls.
+      if (retryTimer === null) {
+        retryTimer = setTimeout(
+          () => {
+            retryTimer = null;
+            void run('full');
+          },
+          Math.max(1, rateLimitedUntil - now()),
+        );
+      }
+      return Promise.resolve();
+    }
     if (running !== null) {
       if (rerun !== 'full') rerun = mode;
       return running;
