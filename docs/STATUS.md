@@ -1,12 +1,15 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 21:53 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 06:12 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
-guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`) and B2b (exercise
-`needs`, `4214004`) are merged. Building: B4b (sync engine), B5a (food diary), the F1 wave (B6a training, B7a1
-onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substitutes and catalog fixes).**
+guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`), B2b (exercise
+`needs`, `4214004`), B2c (bodyweight substitutes and catalog fixes, `6f60c10`) and B4c (entry bundle diet:
+initial route 191.61 → 165.31 KB gzip, `62b9778`; merge gate passed 05:55) are merged. Fixing after review: B4b (sync engine), B5a (food
+diary) and B6a (training; review FIX NEEDED 05:57); each merges integration (B4c) before its final CI. In
+re-review: B7a2 (body metrics; fix round done 05:54) and B7a1 (onboarding, targets and wellbeing; fix round done
+06:08). The `db-csp` WebKit budget fix (K24, `220c7be`) is on integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
@@ -17,20 +20,22 @@ onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substi
   200), and **U1f shell follow-ups (`ce06003`)**: optional command keys, the Today notice tier, `useUpdateWaiting`
   and the E2E console and CSP guard on every page a test opens (CI 2,118 unit, 117 E2E + 2 skipped, 191.94 KB gzip),
   **A1x** (ARCH §4.11 size limits and the §20 Changelog, ADR amendments, PRD and design updates; `04de921`),
-  **B3b** (nightly SQLite backups and a backup command for the Node self-host entry; `8b9da90`) and **B2b**
-  (exercise `needs` for the plan maker: rack 81, bench 165, pull-up bar 19, dip bars 4, none 655; `4214004`).
+  **B3b** (nightly SQLite backups and a backup command for the Node self-host entry; `8b9da90`), **B2b**
+  (exercise `needs` for the plan maker: rack 81, bench 165, pull-up bar 19, dip bars 4, none 655; `4214004`),
+  **B2c** (bodyweight substitutes and catalog fixes: catalog 900 → 903, empty bodyweight preview cells 15 → 7;
+  `6f60c10`) and **B4c** (entry bundle diet: Zod and the table schemas out of the initial route, 191.61 → 165.31 KB
+  gzip, and a `check:bundle` guard that fails if they come back; `62b9778`, follow-ups `c1e8529`).
 - Model policy (user, 13:32): no ChatGPT (Codex) or GitHub Copilot plans. Workers run on the Antigravity account
   (Gemini and Claude); Claude Code on Claude Pro is the only fallback. Reviewers come from the other model family.
 - Running (Orca), with worktree and E2E port:
 
   | Task | Dispatch | Model | Worktree | E2E_PORT |
   |---|---|---|---|---|
-  | B4b sync engine | `ctx_7662c23c4666` | claude-opus | `b4b-sync` | 4910 |
-  | B5a food diary | `ctx_b2d06ee4f1e3` | claude-opus | `b5a-food-diary` | 4940 |
-  | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
-  | B7a1 onboarding, targets, wellbeing | `ctx_21b4881fd4b0` | claude-sonnet | `b7a1-onboarding` | 4975 |
-  | B7a2 body metrics, weight trend, photos | `ctx_64bbafe2abcc` | claude-sonnet | `b7a2-body` | 4980 |
-  | B2c bodyweight substitutes, catalog fixes | `ctx_e9f72dcf68b1` | claude-sonnet | `b2c-bodyweight` | 4930 |
+  | B4b fix round (review gemini-carbon `ctx_56e2315a4890`: FIX NEEDED) | `ctx_9235e045944a` (follow-up of `ctx_7662c23c4666`) | claude-opus | `b4b-sync` | 4910 |
+  | B5a fix round (review gemini-carbon `ctx_d9cf817b5135`: FIX NEEDED) | `ctx_6fd6eeceb137` (follow-up of `ctx_b2d06ee4f1e3`) | claude-opus | `b5a-food-diary` | 4940 |
+  | B6a fix round (review claude-opus `ctx_acc5b38f8920`: FIX NEEDED) | being sent (follow-up of `ctx_941427a86dee`) | gemini-neon | `b6a-training` | 4945 |
+  | B7a1 re-review 1 (fix round by claude-sonnet `ctx_d9e3ef1bbd5d` done 06:08, HEAD `0f3d52a`; author idle) | `ctx_c9f033bb76bf` (follow-up of `ctx_55a96b58dc98`) | gemini-neon | `b7a1-onboarding` | 4950 |
+  | B7a2 re-review 1 (fix round by claude-sonnet `ctx_aab3d4fc9f54` done 05:54, HEAD `6913204`; author idle) | `ctx_f0deb01a1915` (follow-up of `ctx_9f70f7137610`) | gemini-neon | `b7a2-body` | 4952 |
 
 - Specs ready, not yet dispatched: B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs
   came from the coordinator's `mk_f1.py`; F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) come from
@@ -39,6 +44,16 @@ onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substi
   worker; each time they resumed with a hand-off (last at 19:28). Orca restarted at 16:03 and 16:22 (cron
   recreated). Workers are told to set timers for background commands. Gemini 4 Neon was "temporarily at
   capacity" from about 21:37 to 21:50: B6a resumed with a hand-off, and B2c (no work yet) moved to claude-sonnet.
+  At about 22:00, B5a, B6a and B7a1 went over the 200 KB initial-route budget because shared db and ui code was
+  moved into the entry chunk (K29); fixed on integration in `74d0181` (entry 191.61 KB gzip). The coordinator
+  session crashed and restarted at 23:49 (Antigravity could not start); the workers kept running and nothing was
+  lost. With five or six CIs at once, WebKit E2E timed out in `db-csp`, `db-locks`, `db-liveupdate` and `shell`
+  (K24): `db-csp` got a budget that covers its own waits (`220c7be`); the rest is machine load (gate under
+  Toolchain). Orca was force-stopped at 00:39 and the server restarted at 01:19; every worker exited, and the
+  user's monitoring chat resumed all six at 01:20. It happened again (force-stop at 01:28, server restart at
+  02:06): the monitoring chat resumed all six at 02:07 and the coordinator recreated its hourly cron. B4c's agent
+  did not start at 03:17 and started once the task was resent to the same dispatch (03:19). Orca restarted again at
+  about 03:35; at 03:41 every running worker was still live, so none needed resuming.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -65,8 +80,22 @@ onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substi
   `core/schema/zod.ts`, the only module allowed to import `zod`; ESLint enforces it in core and apps).
 - **Web layers (ARCH §2.1):** features import db and sync only through `@/db` and `@/sync`; ESLint enforces the layer
   rules (tightened for `features/**` and worker tests by the B4a follow-up round).
+- **Bundle (K29):** `apps/web` declares `sideEffects` (CSS only); `main.tsx` and `app/boot.ts` import db modules by
+  file; a feature's `index.ts` imports nothing from `@/db`, and ui components are imported by file
+  (`_feature-common.md`). Eager feature code (`index.ts`, route definitions and their `validateSearch`, commands,
+  Today card and settings entries), and any module whose exports it uses, imports no values from
+  `@castiron/core/schema` or `zod`: the schema barrel loads Zod and every table schema. Search params use plain
+  parsers (B5a's `parseDiarySearch` is the model); constants come from the Zod-free `@castiron/core/schema/base`
+  (B4c, merged), and `check:bundle` fails on any Zod or table-schema module in the initial route. Core keeps its
+  `sideEffects` list: `false` would drop Zod's jitless setting (B4c).
+- **Search params (B6a review, issue 4):** TanStack Router merges a route's validated search over the raw URL
+  search, so a key the parser leaves out keeps its raw value. Parsers return every key the route owns (`undefined`
+  when invalid), accept numbers and booleans for string params, and pages read the parsed value, never a cast of
+  `useSearch({ strict: false })` (`apps/web/src/app/README.md`, `_feature-common.md` §5, ARCHITECTURE §3.3).
 - **Toolchain:** Node 26.14.0 LTS user-local. Every PowerShell session runs `. .\scripts\env.ps1`. `npm run ci` is the
-  merge gate; run lint right after every merge, before committing it.
+  merge gate; run lint right after every merge, before committing it. WebKit-only timeouts in specs a task doesn't
+  touch (K24): the worker reruns those files once alone with `--workers=1` and reports any that still time out; the
+  coordinator reruns WebKit on the merged code before committing the merge.
 - **Estimate given to the user (11:42):** about 30–40 h of agent work, ready to deploy around Tue Dec 8; the three
   additions add about 4–6 h.
 
@@ -75,22 +104,66 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
-2. **F1 wave** (from the U1f merge): B6a (gemini-neon, review claude-opus), B7a1 (claude-sonnet, review
-   gemini-neon) and B7a2 (claude-sonnet from `8db2ea7`, review gemini-neon on 4952) are running. B4b and B5a
-   merge integration and rerun CI under the guard first (told 20:19).
-3. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
-4. **B2c** (spec `8386343`): running (claude-sonnet `ctx_e9f72dcf68b1` since 21:53, from `76253a2`; child
-   `b2c-bodyweight`, E2E_PORT 4930) → cross-family review (gemini-carbon, port 4935; the review brief only
-   needs `{HEAD}` and `{TODAY}`) → fixes → merge before B6b-1.
+2. **F1 wave** (from the U1f merge): **B6a**: built (worker_done 05:01, HEAD `b0b763e`, 195.86 KB gzip, zod-free
+   route search parsers, the approved `Shell.test.tsx` blob `f93b59c`) → review FIX NEEDED (2 blocker, 2 major, 6
+   minor, 2 nit; `b9b6f0d`, `docs/notes/B6a-review.md`: the iPhone number pad and desktop ✓ lose or duplicate sets,
+   suggested rows are matched by position, the pages don't read the search parsers' output; merged with B4c it is
+   175.81 KB gzip with no Zod or table modules in the initial route) → fix round to the author (E2E_PORT 4945) →
+   re-review by `ctx_acc5b38f8920` → merge. **B7a2**: built (HEAD
+   `c3339a2`) → review FIX NEEDED (0 blocker, 5 major, 6 minor, 3 nit; `5269000`) → fix round done 05:54
+   (`ctx_aab3d4fc9f54`, HEAD `6913204`: all 15 items, integration merged through `c1e8529`, `npm run ci` exit 0,
+   169.67 KB gzip) → re-review 1 by gemini-neon `ctx_f0deb01a1915` (follow-up of `ctx_9f70f7137610`, E2E_PORT 4952,
+   since 05:56) → merge. **B7a1**: built (HEAD `60fa2b1`, 195.45 KB gzip) → review FIX NEEDED (0 blocker, 3
+   major, 6 minor, 1 nit; `7f0ebc5`) → fix round done 06:08 (`ctx_d9e3ef1bbd5d`, HEAD `0f3d52a`: all items and the
+   bundle trims except the optional `targets/index.ts` one; integration merged through `62b9778`; 173.40 KB gzip,
+   PASS; 3 WebKit specs it doesn't touch still failed on its one-worker rerun) → re-review 1 by gemini-neon
+   `ctx_c9f033bb76bf` (follow-up of `ctx_55a96b58dc98`, E2E_PORT 4950, since 06:09) → merge. B7a1 also changed `e2e/shell.spec.ts`, `smoke.spec.ts` and `db-sw.spec.ts`
+   (a returning-user seed or `/today`, because first-run users now go from `/` to `/welcome`); `git merge-tree`
+   shows no conflict with integration. B5a, B6a and B7a1 merged the bundle fix `74d0181` (told 22:46).
+   `Shell.test.tsx`: B5a and B7a2 use the same registry lines and B7a1 adds a returning-user seed; at merge keep the
+   registry lines plus B7a1's seed. **Palette axe failure:** once a branch's commands make the palette list overflow,
+   `e2e/shell.spec.ts:411` fails on axe `scrollable-region-focusable` (React Aria's Autocomplete field has no combobox
+   role, so axe's combobox-popup exemption doesn't apply). Fixed on integration in `ec06a91` (the palette scans
+   exempt that rule with a reason, and a new test checks that arrow keys reach and reveal the last command); B5a, B6a
+   and B7a1 were told at 03:38 not to change the shell for it.
+3. **B4b**: built (worker_done 02:33, HEAD `6b7003a`) → review FIX NEEDED (0 blocker, 5 major, 5 minor, 3 nit;
+   `c9e8107`, `docs/notes/B4b-review.md`) → fix round sent to the author at 04:03 (follow-up dispatch `ctx_9235e045944a`,
+   E2E_PORT 4910; all 13 issues, fast-check simulation, the bundle split within the features-only-`@/sync` lint
+   rule) → quick re-review by the same reviewer (`ctx_56e2315a4890`) → merge. When B4b merges, keep the by-file db
+   imports in `app/boot.ts` and `main.tsx` and add its `startSync` changes. **B5a**:
+   built (worker_done 03:42, HEAD `3b9c7a4`, 195.63 KB gzip) → review FIX NEEDED (2 blocker, 9 major, 3 minor, 1
+   nit; `4cfcc0f`, `docs/notes/B5a-review.md`) → fix round sent at 04:51 (follow-up dispatch `ctx_6fd6eeceb137`,
+   E2E_PORT 4940; all 15 issues plus a zod-free `returnTo.ts`, plain route search parsers and a typed `staticData`
+   layout seam so B5b-1's `/scan` modal and B5c's `/ask-ai` pane never edit `DiaryPage.tsx`) → re-review by
+   `ctx_d9cf817b5135` → merge. Its `Shell.test.tsx`
+   edit uses B7a2's exact lines. `e2e/shell.spec.ts:329` fails in WebKit when the test's next `page.goto` cancels
+   the boot catalog fetch (WebKit reports it as a page error; `db-sw.spec.ts:57` waits for networkidle for the same
+   reason): fixed on integration in `ec06a91` (the reflow test waits for network idle before each navigation).
+   - **Bundle:** on their own branches B4b reaches 194.24 KB gzip, B5a 195.63 and B7a2 193.70 (base 191.61), and
+     their Today cards, settings and data load lazily as the rule asks. **B4c is merged** (`62b9778`, review PASS
+     `981fe49`, follow-ups `c1e8529`: the module report moved out of `dist/`, `test:scripts` joined `npm run ci`):
+     integration's initial route is 165.31 KB gzip, so the F1 branches fit together. Its `check:bundle` guard fails
+     on any Zod or table-schema module in the initial route; each F1 author merges integration before its final CI
+     and fixes what the guard names (told 05:25). B4b resolves the `app/boot.ts` conflict itself: B4c's version
+     plus its `startSync` option and a `sync` idle step after the catalog (idle order: rest timer, settings check,
+     catalog, sync, housekeeping; ARCHITECTURE §3.2). The coordinator's merge gate for B4c passed on `aab01eb`
+     (05:55): lint, format, typecheck, build, check:bundle 165.31 KB, E2E in all projects (121 passed, 2 skipped)
+     and audit; vitest ran 103 of 104 files (2,173 passed), and the one file whose worker failed to start under
+     load (`db/transfer.test.ts`) passed alone, 58 of 58.
+4. **B2c merged** (`6f60c10`, 03:15): review PASS `76070d3`, fix round `05b50a9` and `2dd2e67`. Merge gate: lint,
+   format, typecheck, 2,216 unit tests (1 skipped), build, check:bundle 191.61 KB gzip, desktop-chromium E2E 40 of
+   40; WebKit and audit were skipped because the merged code equals the reviewed CI run except one test line and
+   integration's `db-csp` budget. Follow-ups in K31 (`inferDefaults`, the pike push-up's level).
 5. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
-   first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b and B2c), B7b. Then Q1–Q4, optional B9, then L1.
+   first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (B2b and B2c are merged), B7b. Then Q1–Q4, optional B9, then L1.
 
 ## Blockers / needs user (ask only when the work reaches them)
 - **Deploy:** needs the user's Cloudflare login, an origin name, and explicit approval (ARCH §15, §19 #14).
 - **iPhone HTTPS testing:** mkcert on the LAN vs Tailscale Serve vs a `workers.dev` preview (user decision).
-- **Real-iPhone checks** (K4, K5, K19): Open Food Facts from Safari, Argon2id timing, `-apple-system-body` with
+- **Real-iPhone checks** (K4, K5, K19, K30): Open Food Facts from Safari, Argon2id timing, `-apple-system-body` with
   tabular figures, rem container queries with Dynamic Type, the `switch` attribute, VoiceOver, camera focus,
-  `OffscreenCanvas` in workers, Web Share with files (also for Ask your AI), dictation punctuation, the dark status bar.
+  `OffscreenCanvas` in workers, Web Share with files (also for Ask your AI), dictation punctuation, the dark status bar,
+  progress photos saved, compared and deleted in the Home Screen app and still there after a restart.
 - **WB-5 support resources and science figures** (K6, K9): verified by the Q3-4 content audit before release.
 - **App licence:** the PRD says free and open source, but `package.json` is `UNLICENSED` and there is no LICENSE file.
 - **Exercise animations** (asked 20:12, not blocking): our own looping figures per movement type (recommended),

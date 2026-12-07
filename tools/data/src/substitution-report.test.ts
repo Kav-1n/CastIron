@@ -1,10 +1,16 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CatalogExercisesFile } from '@castiron/core/schema';
-import type { SubstitutionCandidate } from '@castiron/core/training';
+import { CatalogExercisesFile, EXERCISE_LEVELS, type CatalogExercise } from '@castiron/core/schema';
+import {
+  SUBSTITUTION_CHAINS,
+  fitsGym,
+  substituteFor,
+  type SubstitutionCandidate,
+} from '@castiron/core/training';
 import {
   FIXTURES_DIR,
+  REPORT_GYMS,
   REPORT_GYM_IDS,
   SCORE_BUCKETS,
   type SubstitutionPreviewReport,
@@ -45,8 +51,8 @@ const EXPECTED_SUBSTITUTION_PREVIEW: SubstitutionPreviewReport = {
     fullGym: 'fits',
     homeGym: 'fits',
     dumbbellsBench: chainPick('fx:Dumbbell_Shoulder_Press'),
-    bodyweight: null,
-    bodyweightPullUpBar: null,
+    bodyweight: chainPick('fx:cs-pike-push-up'),
+    bodyweightPullUpBar: chainPick('fx:cs-pike-push-up'),
   },
   'fx:Bent_Over_Barbell_Row': {
     fullGym: 'fits',
@@ -108,8 +114,8 @@ const EXPECTED_SUBSTITUTION_PREVIEW: SubstitutionPreviewReport = {
     fullGym: 'fits',
     homeGym: 'fits',
     dumbbellsBench: 'fits',
-    bodyweight: null,
-    bodyweightPullUpBar: null,
+    bodyweight: chainPick('fx:cs-pike-push-up'),
+    bodyweightPullUpBar: chainPick('fx:cs-pike-push-up'),
   },
   'fx:Leg_Press': {
     fullGym: 'fits',
@@ -143,8 +149,8 @@ const EXPECTED_SUBSTITUTION_PREVIEW: SubstitutionPreviewReport = {
     fullGym: 'fits',
     homeGym: chainPick('fx:Band_Pull_Apart'),
     dumbbellsBench: chainPick('fx:Reverse_Flyes'),
-    bodyweight: null,
-    bodyweightPullUpBar: null,
+    bodyweight: chainPick('fx:cs-prone-y-t-w-raise'),
+    bodyweightPullUpBar: chainPick('fx:cs-prone-y-t-w-raise'),
   },
   'fx:Barbell_Curl': {
     fullGym: 'fits',
@@ -164,8 +170,8 @@ const EXPECTED_SUBSTITUTION_PREVIEW: SubstitutionPreviewReport = {
     fullGym: 'fits',
     homeGym: chainPick('fx:Barbell_Seated_Calf_Raise'),
     dumbbellsBench: chainPick('fx:Dumbbell_Seated_One-Leg_Calf_Raise'),
-    bodyweight: null,
-    bodyweightPullUpBar: null,
+    bodyweight: chainPick('fx:cs-single-leg-calf-raise'),
+    bodyweightPullUpBar: chainPick('fx:cs-single-leg-calf-raise'),
   },
   'fx:Hanging_Leg_Raise': {
     fullGym: 'fits',
@@ -430,5 +436,125 @@ describe('[PG-8] Substitution preview and report helpers (Deliverable 9)', () =>
       { from: 'fx:Custom_Edge_30_B', to: 'fx:Bodyweight_Squat', score: 30 },
       { from: 'fx:Custom_Chest_Isolation', to: 'fx:Pushups', score: 75 },
     ]);
+  });
+});
+
+/** B2c: the bodyweight substitutes added to the catalog, with the heads they serve and the declared job. */
+const B2C_SUBSTITUTES = {
+  'fx:cs-pike-push-up': {
+    heads: ['fx:Barbell_Shoulder_Press', 'fx:Dumbbell_Shoulder_Press'],
+    movementPattern: 'verticalPush',
+    primaryMuscles: ['shoulders'],
+  },
+  'fx:cs-single-leg-calf-raise': {
+    heads: ['fx:Seated_Calf_Raise'],
+    movementPattern: 'isolationLower',
+    primaryMuscles: ['calves'],
+  },
+  'fx:cs-prone-y-t-w-raise': {
+    heads: ['fx:Face_Pull'],
+    movementPattern: 'isolationUpper',
+    primaryMuscles: ['shoulders', 'traps'],
+  },
+} as const;
+
+/** The cells that stay empty because no candidate passed the five tests (see docs/notes/B2c.md). */
+const B2C_EMPTY_CELLS: readonly (readonly [string, 'bodyweight' | 'bodyweightPullUpBar'])[] = [
+  ['fx:Side_Lateral_Raise', 'bodyweight'],
+  ['fx:Side_Lateral_Raise', 'bodyweightPullUpBar'],
+  ['fx:Bent_Over_Barbell_Row', 'bodyweight'],
+  ['fx:Seated_Cable_Rows', 'bodyweight'],
+  ['fx:Pullups', 'bodyweight'],
+  ['fx:Close-Grip_Front_Lat_Pulldown', 'bodyweight'],
+  ['fx:Barbell_Curl', 'bodyweight'],
+];
+
+async function loadFixtureCatalog() {
+  const bundle = CatalogExercisesFile.parse(
+    JSON.parse(await readFile(path.join(FIXTURES_DIR, 'exercises.json'), 'utf8')),
+  );
+  return {
+    exercises: bundle.exercises,
+    lookup: new Map<string, SubstitutionCandidate>(bundle.exercises.map((e) => [e.id, e])),
+    byId: new Map<string, CatalogExercise>(bundle.exercises.map((e) => [e.id, e])),
+  };
+}
+
+describe('[PG-8] B2c bodyweight substitutes on committed fixtures', () => {
+  it('[PG-8] fills each target cell with the new member, reason chain, in both bodyweight gyms', async () => {
+    const { lookup } = await loadFixtureCatalog();
+    for (const [member, spec] of Object.entries(B2C_SUBSTITUTES)) {
+      for (const head of spec.heads) {
+        for (const gymId of ['bodyweight', 'bodyweightPullUpBar'] as const) {
+          expect(substituteFor(head, REPORT_GYMS[gymId], lookup), `${head} @ ${gymId}`).toEqual({
+            id: member,
+            reason: 'chain',
+          });
+        }
+      }
+    }
+  });
+
+  it('[PG-8] returns each new member directly when it is the only fitting chain entry', async () => {
+    const { lookup } = await loadFixtureCatalog();
+    for (const [member, spec] of Object.entries(B2C_SUBSTITUTES)) {
+      for (const head of spec.heads) {
+        const chain = Object.hasOwn(SUBSTITUTION_CHAINS, head)
+          ? (SUBSTITUTION_CHAINS[head] ?? [])
+          : [];
+        expect(chain.at(-1), `${head} chain ends with ${member}`).toBe(member);
+        const only = lookup.get(member);
+        expect(only, member).toBeDefined();
+        // Restrict the lookup to the head and the new member: the member must still be picked.
+        const narrow = new Map<string, SubstitutionCandidate>([
+          [head, lookup.get(head) as SubstitutionCandidate],
+          [member, only as SubstitutionCandidate],
+        ]);
+        expect(substituteFor(head, REPORT_GYMS.bodyweight, narrow)).toEqual({
+          id: member,
+          reason: 'chain',
+        });
+      }
+    }
+  });
+
+  it('[PG-8] keeps each new member only at the end of the chains of the heads it serves', () => {
+    for (const [member, spec] of Object.entries(B2C_SUBSTITUTES)) {
+      const containing = Object.entries(SUBSTITUTION_CHAINS)
+        .filter(([, chain]) => chain.includes(member))
+        .map(([head]) => head)
+        .sort();
+      expect(containing).toEqual([...spec.heads].sort());
+    }
+  });
+
+  it('[PG-8] leaves the seven cells without a safe equipment-free substitute empty', async () => {
+    const { lookup } = await loadFixtureCatalog();
+    for (const [head, gymId] of B2C_EMPTY_CELLS) {
+      expect(substituteFor(head, REPORT_GYMS[gymId], lookup), `${head} @ ${gymId}`).toBeNull();
+    }
+  });
+
+  it('[PG-8] stores the new members as bodyweight, needing nothing, no harder than the heads they serve', async () => {
+    const { byId: lookup } = await loadFixtureCatalog();
+    const rank = (level: string) => (EXERCISE_LEVELS as readonly string[]).indexOf(level);
+    for (const [member, spec] of Object.entries(B2C_SUBSTITUTES)) {
+      const ex = lookup.get(member);
+      expect(ex, member).toBeDefined();
+      if (ex === undefined) continue;
+      expect(ex.equipment).toBe('bodyweight');
+      expect(ex.needs).toEqual([]);
+      expect(ex.movementPattern).toBe(spec.movementPattern);
+      expect([...ex.primaryMuscles]).toEqual([...spec.primaryMuscles]);
+      expect(ex.anchor).toBeNull();
+      expect(ex.kx).toBeNull();
+      expect(rank(ex.level)).toBeLessThanOrEqual(rank('intermediate'));
+      for (const head of spec.heads) {
+        const headEx = lookup.get(head);
+        expect(headEx, head).toBeDefined();
+        expect(rank(ex.level)).toBeLessThanOrEqual(rank(headEx?.level ?? 'beginner'));
+      }
+      expect(fitsGym(ex, REPORT_GYMS.bodyweight)).toBe(true);
+    }
   });
 });

@@ -52,7 +52,17 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
    `calcVersion` constant. Bump it whenever its algorithm changes.
 5. **URLs.**
    - Paths exactly as ARCHITECTURE §3.3.
-   - Every search param is validated with Zod.
+   - Every search param is validated in the route's `validateSearch` with a plain parser, not Zod (route definitions
+     are eager code, see Bundle below). The parser never throws, drops unknown values and caps string length, so a
+     hand-edited link still opens the page; unit-test it. `apps/web/src/app/README.md` has an example.
+     - It returns every key the route owns, as `undefined` when missing or invalid (fields typed `key?: T | undefined`).
+       TanStack Router builds a route's search as `{ ...parentSearch, ...validated }` and the root route's search is
+       the raw URL search, so a key the parser leaves out keeps its raw value (B6a review, issue 4).
+     - Values arrive typed (`?q=1234` is the number 1234, `true` a boolean, a repeated key an array): a string param
+       accepts a string, or a finite number or boolean converted with `String()`.
+     - Pages read the parsed value (`useSearch()` on the route, or the parser applied to `useSearch({ strict: false })`),
+       never a cast of the raw object. Add an E2E check that opens hand-edited URLs (an over-long string, an unknown
+       enum value) and sees them dropped.
    - The selected day, tab and filters live in the URL, so reload and back/forward keep them.
 6. **UI.**
    - Build from U1's `ui/` components and tokens. No hard-coded colours, sizes or font stacks.
@@ -60,13 +70,26 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
      candidate for `ui/`. Don't edit `ui/`.
    - Icons come from `lucide-react`. Charts go only through U1's chart wrapper.
    - **Bundle:** the initial-route budget is 200 KB gzip (`npm run check:bundle`, part of `npm run ci`), and a
-     feature task never raises it. A feature's `index.ts` holds only metadata and `lazy()` components; screens,
-     heavy libraries and data load on demand. Your hand-off note reports the initial-route gzip size before and after
-     your change.
-     - The bundler (Rolldown) puts a module in the entry chunk when the entry's static imports reach it, barrel
-       re-exports included, as soon as any lazy chunk uses it. So your `index.ts`, and everything it imports
-       statically, imports nothing from `@/db`: commands and contributions that need data call
-       `await import('@/db')` or live in a lazy chunk.
+     feature task never raises it. B4c cut the initial route to 165.31 KB (`62b9778`); the five F1 features add
+     roughly 17 KB as they merge, and what is left is shared by every remaining feature, so keep eager code small. A
+     feature's `index.ts` holds only metadata, `lazy()` components and re-exports for other features; screens, Today
+     cards, settings sections, heavy libraries and data load on demand. Your hand-off note reports the initial-route
+     gzip size before and after your change.
+     - The bundler (Rolldown) puts a module in the entry chunk when code the entry runs imports it statically, as
+       soon as any lazy chunk uses it. The entry runs your `contributions` (through `app/registry.ts`) and
+       everything they reference statically: commands, Today cards, settings sections and route definitions. None
+       of that imports from `@/db`; commands and contributions that need data call `await import('@/db')` or live
+       in a lazy chunk. Pure re-exports in `index.ts` for other features and type-only imports are fine, for
+       example `export { useWeightTrend } from './data'`: `apps/web` declares `sideEffects`, so the entry skips
+       re-exports it doesn't use. Check it in your build: none of your data modules may appear in the entry chunk
+       (search `apps/web/dist/assets/index-*.js` for a string only they contain, or use a sourcemap build).
+     - Eager code, and any module whose exports eager code calls or reads, imports no values from
+       `@castiron/core/schema` or `zod`: the schema barrel loads Zod and every table schema. Type-only imports are
+       fine, and so is a re-export that eager code doesn't use. Take constants such as table names and defaults from
+       the Zod-free `@castiron/core/schema/base` (B4c); only lazy validation code imports
+       `@castiron/core/schema`. B4c's `check:bundle` guard fails the build, naming the modules, if Zod or any
+       `packages/core/src/schema/tables` module reaches the initial route. A synchronous `initialRouteRedirect` may
+       call `getBootSnapshot` from `@/db` (it is in the entry already).
      - Import `ui/` components by file (`@/ui/Button`), never through the `@/ui` barrel.
      - If `check:bundle` fails although your own eager code is small, find which shared modules moved into the
        entry chunk and ask the coordinator. Don't edit `ui/`, `db/`, `main.tsx` or `app/boot.ts` to fix it.

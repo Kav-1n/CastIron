@@ -1,8 +1,9 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -26,6 +27,50 @@ function upcRelease(): string {
   return release;
 }
 
+/**
+ * Where {@link chunkModules} writes its report: Vite's cache folder (`apps/web/node_modules/.vite/`), which git ignores
+ * and nothing serves. Inside `dist/` the Node server and Cloudflare would publish it. `scripts/check-bundle.ts` reads
+ * it from the same path.
+ */
+const CHUNK_MODULES_FILE = fileURLToPath(
+  new URL('./node_modules/.vite/chunk-modules.json', import.meta.url),
+);
+const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+
+/**
+ * Writes `apps/web/node_modules/.vite/chunk-modules.json`: for every JS chunk (by file name, relative to `dist/`), the
+ * modules Rolldown put in it and the rendered length of each (before minification). `npm run check:bundle` uses it to
+ * fail when Zod or a table schema reaches the initial route, and to list what the initial route costs (B4c). Module
+ * ids are relative to the repo root with `/` separators (virtual modules keep their id), so the file names no local
+ * path. Rolldown 1.3.4's `OutputChunk` has `moduleIds` and `modules[id].renderedLength`. The report is collected in
+ * `generateBundle` and written in `writeBundle`, so a build that writes nothing writes no report either.
+ */
+function chunkModules(): Plugin {
+  let report: string | undefined;
+  return {
+    name: 'castiron:chunk-modules',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const chunks: Record<string, Record<string, number>> = {};
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') continue;
+        const modules: Record<string, number> = {};
+        for (const id of output.moduleIds) {
+          const name = id.startsWith('\0') ? id : relative(REPO_ROOT, id).replace(/\\/g, '/');
+          modules[name] = output.modules[id]?.renderedLength ?? 0;
+        }
+        chunks[output.fileName] = modules;
+      }
+      report = `${JSON.stringify({ chunks }, null, 1)}\n`;
+    },
+    writeBundle() {
+      if (report === undefined) return;
+      mkdirSync(dirname(CHUNK_MODULES_FILE), { recursive: true });
+      writeFileSync(CHUNK_MODULES_FILE, report);
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
   // Only the production build compiles the service worker; the dev server never reads the value.
   define: {
@@ -37,6 +82,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    chunkModules(),
     VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src',

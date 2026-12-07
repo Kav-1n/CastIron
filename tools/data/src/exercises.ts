@@ -159,12 +159,28 @@ function inferUnilateral(name: string): boolean {
   );
 }
 
+/**
+ * Heuristic name matcher for exercises whose load is "body weight plus added weight": pull-ups,
+ * chin-ups (including the bare words "chin" and "chins" used by some upstream names) and dips,
+ * singular or plural. It is applied only to exercises whose effective equipment is `bodyweight`
+ * (see `inferDefaults`) and then yields `loadType: 'bodyweight'`, `trackingMode: 'weightReps'`
+ * and `bodyweightFraction: 1`.
+ *
+ * The negative lookahead keeps three families out: bench dips (the trailing word boundary is
+ * deliberately absent so "Bench Dips" is excluded too; they are tracked as plain reps), chin
+ * crunches (a core exercise hung from a bar) and stretches that merely mention a chin. Curated
+ * rows in `curation/exercises.csv` always win over this heuristic.
+ */
+export const WEIGHTED_BODYWEIGHT_NAME_HEURISTIC =
+  /^(?!.*(?:bench dip|crunch|stretch)).*\b(?:pull-ups?|pullups?|chin-ups?|chins?|dips?)\b/i;
+
 function inferDefaults(
   raw: UpstreamExercise,
   equipment: Equipment,
   primaryMuscles: readonly Muscle[],
   mechanic: ExerciseMechanic | null,
   force: ExerciseForce | null,
+  effectiveEquipment: Equipment = equipment,
 ): {
   loadType: LoadType;
   trackingMode: TrackingMode;
@@ -259,10 +275,10 @@ function inferDefaults(
   }
 
   // Tracking mode, loadType & bodyweightFraction
+  // `effectiveEquipment` is the equipment after curation overrides, so a bar exercise that
+  // curation reclassifies from `other` to `bodyweight` gets the same weighted tracking.
   const isWeightedDipOrPullup =
-    equipment === 'bodyweight' &&
-    /\b(pull-up|pullup|chin-up|dip)\b/i.test(name) &&
-    !/bench dip/i.test(name);
+    effectiveEquipment === 'bodyweight' && WEIGHTED_BODYWEIGHT_NAME_HEURISTIC.test(name);
 
   let loadType: LoadType;
   let trackingMode: TrackingMode;
@@ -309,7 +325,11 @@ function inferDefaults(
       trackingMode = 'reps';
       break;
     case 'other':
-      if (
+      if (isWeightedDipOrPullup) {
+        loadType = 'bodyweight';
+        trackingMode = 'weightReps';
+        bodyweightFraction = 1;
+      } else if (
         category === 'strongman' ||
         /\b(weighted|trap bar|rickshaw|axle|car|sled)\b/i.test(name)
       ) {
@@ -467,19 +487,25 @@ export async function transformExercisesCatalog(
         : ExerciseForce.parse(raw.force.trim().toLowerCase());
 
     const baseEquipment = mapEquipment(raw.equipment, raw.id, raw.name);
-    const defaults = inferDefaults(raw, baseEquipment, primaryMuscles, mechanic, force);
-
     const ov = overridesById.get(raw.id);
+    const overrideEquipment =
+      ov?.equipment && ov.equipment.trim() !== '' ? Equipment.parse(ov.equipment.trim()) : null;
+    const defaults = inferDefaults(
+      raw,
+      baseEquipment,
+      primaryMuscles,
+      mechanic,
+      force,
+      overrideEquipment ?? baseEquipment,
+    );
+
     if (ov !== undefined) {
       overridesApplied++;
     }
 
     const name = ov?.name && ov.name.trim() !== '' ? ov.name.trim() : raw.name.trim();
     const aliases = ov?.aliases ? splitPipeList(ov.aliases) : [];
-    const equipment =
-      ov?.equipment && ov.equipment.trim() !== ''
-        ? Equipment.parse(ov.equipment.trim())
-        : baseEquipment;
+    const equipment = overrideEquipment ?? baseEquipment;
     const loadType =
       ov?.loadType && ov.loadType.trim() !== ''
         ? LoadType.parse(ov.loadType.trim())

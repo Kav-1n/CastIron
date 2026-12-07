@@ -8,6 +8,7 @@ import {
   type Equipment,
   type MovementPattern,
 } from '@castiron/core/schema';
+import { SUBSTITUTION_CHAINS, TEMPLATE_EXERCISE_IDS, fitsGym } from '@castiron/core/training';
 import {
   AUDIT_KEYWORDS,
   CURATION_DIR,
@@ -26,6 +27,7 @@ import {
   parseNeedsCsv,
   stripNotARackPhrases,
   transformExercisesCatalog,
+  WEIGHTED_BODYWEIGHT_NAME_HEURISTIC,
 } from './index.ts';
 
 function sampleExercise(
@@ -1321,5 +1323,320 @@ describe('[PG-8] Substitution chain and template guards (Deliverables 7 & 8)', (
     } finally {
       await rm(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('[PG-8] B2c weighted-bodyweight heuristic and bar-exercise reclassification', () => {
+  it('[PG-8] matches singular and plural pull-ups, chin-ups, bare chins and dips but not bench dips, chin crunches or chin stretches', () => {
+    for (const name of [
+      'Pull-Ups',
+      'Pull-Up',
+      'Pullups',
+      'Pullup',
+      'Chin-Ups',
+      'Chin-Up',
+      'Chins',
+      'Chin',
+      'Dips',
+      'Dip',
+      'Side To Side Chins',
+      'Parallel Bar Dip',
+      'Rocky Pull-Ups/Pulldowns',
+      'Triceps Dip',
+    ]) {
+      expect(WEIGHTED_BODYWEIGHT_NAME_HEURISTIC.test(name), name).toBe(true);
+    }
+    for (const name of [
+      'Bench Dips',
+      'Bench Dip',
+      'Weighted Bench Dip',
+      'Gorilla Chin Crunch',
+      'Chin To Chest Stretch',
+      'Push-Up',
+      'Bodyweight Mid Row',
+      'One Handed Hang',
+      'Muscle Up',
+    ]) {
+      expect(WEIGHTED_BODYWEIGHT_NAME_HEURISTIC.test(name), name).toBe(false);
+    }
+  });
+
+  it('[PG-8] turns a partial exercises.csv row into bodyweight tracking for bar and dip-bar exercises, keeps the other cases, and fits only gyms with the apparatus', async () => {
+    const [overridesCsv, additionsCsv, needsCsv] = await Promise.all([
+      readFile(path.join(CURATION_DIR, 'exercises.csv'), 'utf8'),
+      readFile(path.join(CURATION_DIR, 'additions.csv'), 'utf8'),
+      readFile(path.join(CURATION_DIR, 'needs.csv'), 'utf8'),
+    ]);
+    const upstream = (
+      id: string,
+      name: string,
+      extra: {
+        equipment: string;
+        category?: string;
+        force?: string;
+        mechanic?: string;
+        primaryMuscles?: string[];
+        instructions: string[];
+      },
+    ) => ({
+      id,
+      name,
+      force: extra.force ?? 'pull',
+      level: 'intermediate',
+      mechanic: extra.mechanic ?? 'compound',
+      equipment: extra.equipment,
+      primaryMuscles: extra.primaryMuscles ?? ['lats'],
+      secondaryMuscles: ['biceps'],
+      instructions: extra.instructions,
+      category: extra.category ?? 'strength',
+    });
+    const sampleUpstream = [
+      upstream('One_Arm_Chin-Up', 'One Arm Chin-Up', {
+        equipment: 'other',
+        instructions: [
+          'Hang from the chin-up bar with one hand and pull until the chin clears it.',
+        ],
+      }),
+      upstream('Side_To_Side_Chins', 'Side To Side Chins', {
+        equipment: 'other',
+        instructions: ['Hang from the pull-up bar and pull toward one hand, then the other.'],
+      }),
+      upstream('Parallel_Bar_Dip', 'Parallel Bar Dip', {
+        equipment: 'other',
+        force: 'push',
+        primaryMuscles: ['triceps'],
+        instructions: ['Support yourself on the parallel bars and lower until the elbows bend.'],
+      }),
+      upstream('One_Handed_Hang', 'One Handed Hang', {
+        equipment: 'other',
+        category: 'strength',
+        mechanic: 'isolation',
+        instructions: ['Hold the chinup bar with one hand for a timed hang.'],
+      }),
+      upstream('Bodyweight_Mid_Row', 'Bodyweight Mid Row', {
+        equipment: 'other',
+        instructions: ['Row up from a hang on the pull-up bar.'],
+      }),
+      upstream('Muscle_Up', 'Muscle Up', {
+        equipment: 'other',
+        instructions: ['Grip the rings and pull and press above them.'],
+      }),
+      upstream('Weighted_Pull_Ups', 'Weighted Pull Ups', {
+        equipment: 'other',
+        instructions: ['Hang from the pull-up bar with a belt-mounted plate.'],
+      }),
+      upstream('Bench_Dips', 'Bench Dips', {
+        equipment: 'body only',
+        force: 'push',
+        primaryMuscles: ['triceps'],
+        instructions: ['Lower your hips toward the floor with hands on the bench.'],
+      }),
+      upstream('Gorilla_Chin_Crunch', 'Gorilla Chin Crunch', {
+        equipment: 'body only',
+        mechanic: 'isolation',
+        primaryMuscles: ['abdominals'],
+        instructions: ['Hang from the pull-up bar and curl the knees toward the chest.'],
+      }),
+    ];
+    const sampleIds = new Set(sampleUpstream.map((u) => u.id));
+    const keepRows = (csv: string, keepAdditions = false) =>
+      csv
+        .split(/\r?\n/)
+        .filter((line, idx) => {
+          if (idx === 0) return true;
+          const id = line.split(',')[0]?.trim() ?? '';
+          return sampleIds.has(id) || (keepAdditions && id.startsWith('cs-'));
+        })
+        .join('\n');
+
+    const built = await transformExercisesCatalog(
+      sampleUpstream,
+      keepRows(overridesCsv),
+      additionsCsv,
+      keepRows(needsCsv, true),
+    );
+    const byId = new Map(built.exercises.map((e) => [e.id, e]));
+    const weighted = {
+      equipment: 'bodyweight',
+      loadType: 'bodyweight',
+      trackingMode: 'weightReps',
+      bodyweightFraction: 1,
+      defaultIncrement: { kg: 2.5, lb: 5 },
+      restClass: 'compound',
+    } as const;
+
+    expect(byId.get('fx:One_Arm_Chin-Up')).toMatchObject({ ...weighted, needs: ['pullUpBar'] });
+    expect(byId.get('fx:Side_To_Side_Chins')).toMatchObject({ ...weighted, needs: ['pullUpBar'] });
+    expect(byId.get('fx:Parallel_Bar_Dip')).toMatchObject({ ...weighted, needs: ['dipBars'] });
+    expect(byId.get('fx:One_Handed_Hang')).toMatchObject({
+      equipment: 'bodyweight',
+      needs: ['pullUpBar'],
+    });
+    // Bodyweight_Mid_Row is deliberately left as it was: it is an inverted hang with the legs
+    // hooked over the bar, which is not a safe pick for a beginner training alone.
+    expect(byId.get('fx:Bodyweight_Mid_Row')).toMatchObject({
+      equipment: 'other',
+      loadType: 'none',
+      trackingMode: 'reps',
+      needs: ['pullUpBar'],
+    });
+    // Rings, plate-loaded and bench-based or core variants stay as they were.
+    expect(byId.get('fx:Muscle_Up')).toMatchObject({
+      equipment: 'other',
+      loadType: 'none',
+      trackingMode: 'reps',
+    });
+    expect(byId.get('fx:Weighted_Pull_Ups')).toMatchObject({
+      equipment: 'other',
+      loadType: 'plateLoaded',
+    });
+    expect(byId.get('fx:Bench_Dips')).toMatchObject({ loadType: 'none', trackingMode: 'reps' });
+    expect(byId.get('fx:Gorilla_Chin_Crunch')).toMatchObject({
+      equipment: 'bodyweight',
+      loadType: 'none',
+      trackingMode: 'reps',
+      needs: ['pullUpBar'],
+    });
+
+    const bodyweightGym = { equipment: [], apparatus: [] } as const;
+    const barGym = { equipment: [], apparatus: ['pullUpBar'] } as const;
+    const dipGym = { equipment: [], apparatus: ['dipBars'] } as const;
+    for (const id of ['fx:One_Arm_Chin-Up', 'fx:Side_To_Side_Chins', 'fx:One_Handed_Hang']) {
+      const ex = byId.get(id);
+      if (ex === undefined) throw new Error(`Missing ${id}`);
+      expect(fitsGym(ex, bodyweightGym), id).toBe(false);
+      expect(fitsGym(ex, dipGym), id).toBe(false);
+      expect(fitsGym(ex, barGym), id).toBe(true);
+    }
+    const dip = byId.get('fx:Parallel_Bar_Dip');
+    if (dip === undefined) throw new Error('Missing Parallel_Bar_Dip');
+    expect(fitsGym(dip, bodyweightGym)).toBe(false);
+    expect(fitsGym(dip, barGym)).toBe(false);
+    expect(fitsGym(dip, dipGym)).toBe(true);
+  });
+
+  it('[PG-8] leaves equipment-free exercises and non-bodyweight equipment on the old tracking rules', async () => {
+    const built = await transformExercisesCatalog(
+      [
+        {
+          id: 'Chin_Up_Machine_Row',
+          name: 'Chin Up Machine Row',
+          force: 'pull',
+          level: 'beginner',
+          mechanic: 'compound',
+          equipment: 'machine',
+          primaryMuscles: ['lats'],
+          secondaryMuscles: ['biceps'],
+          instructions: ['Pull the handles toward the torso.'],
+          category: 'strength',
+        },
+      ],
+      'id,name,aliases,equipment,loadType,trackingMode,movementPattern,unilateral,anchor,kx,restClass,defaultIncrementKg,defaultIncrementLb,bodyweightFraction,instructions\n',
+      'slug,name,aliases,equipment,loadType,trackingMode,movementPattern,primaryMuscles,secondaryMuscles,unilateral,anchor,kx,restClass,defaultIncrementKg,defaultIncrementLb,bodyweightFraction,level,mechanic,force,instructions\n',
+      'id,needs,reason\n',
+    );
+    expect(built.exercises.find((e) => e.id === 'fx:Chin_Up_Machine_Row')).toMatchObject({
+      equipment: 'machine',
+      loadType: 'stack',
+      trackingMode: 'weightReps',
+      bodyweightFraction: 0,
+    });
+  });
+});
+
+describe('[PG-8] B2c follow-up overrides for Snatch_Balance, Chair_Squat and the EZ-bar pair', () => {
+  it('[PG-8] applies the committed overrides: snatch balance needs a rack, the EZ-bar pair is ezBar, the chair squat is a Smith lift', async () => {
+    const [overridesCsv, needsCsv] = await Promise.all([
+      readFile(path.join(CURATION_DIR, 'exercises.csv'), 'utf8'),
+      readFile(path.join(CURATION_DIR, 'needs.csv'), 'utf8'),
+    ]);
+    const base = {
+      level: 'intermediate',
+      mechanic: 'compound',
+      secondaryMuscles: [] as string[],
+      category: 'strength',
+    };
+    const sampleUpstream = [
+      {
+        ...base,
+        id: 'Snatch_Balance',
+        name: 'Snatch Balance',
+        force: 'push',
+        equipment: 'barbell',
+        primaryMuscles: ['quadriceps'],
+        instructions: [
+          'Start with the bar racked across the back of the shoulders in a wide grip.',
+        ],
+      },
+      {
+        ...base,
+        id: 'Chair_Squat',
+        name: 'Chair Squat',
+        force: 'push',
+        equipment: 'machine',
+        primaryMuscles: ['quadriceps'],
+        instructions: ['Set the bar height, unlock it and squat with the feet forward.'],
+      },
+      {
+        ...base,
+        id: 'Close-Grip_EZ_Bar_Curl',
+        name: 'Close-Grip EZ Bar Curl',
+        force: 'pull',
+        mechanic: 'isolation',
+        equipment: 'barbell',
+        primaryMuscles: ['biceps'],
+        instructions: ['Curl the bar with a close grip.'],
+      },
+      {
+        ...base,
+        id: 'Decline_EZ_Bar_Triceps_Extension',
+        name: 'Decline EZ Bar Triceps Extension',
+        force: 'push',
+        mechanic: 'isolation',
+        equipment: 'barbell',
+        primaryMuscles: ['triceps'],
+        instructions: ['Lie on the decline bench and extend the arms with the bar.'],
+      },
+    ];
+    const sampleIds = new Set(sampleUpstream.map((u) => u.id));
+    const keepRows = (csv: string) =>
+      csv
+        .split(/\r?\n/)
+        .filter((line, idx) => idx === 0 || sampleIds.has(line.split(',')[0]?.trim() ?? ''))
+        .join('\n');
+    const built = await transformExercisesCatalog(
+      sampleUpstream,
+      keepRows(overridesCsv),
+      'slug,name,aliases,equipment,loadType,trackingMode,movementPattern,primaryMuscles,secondaryMuscles,unilateral,anchor,kx,restClass,defaultIncrementKg,defaultIncrementLb,bodyweightFraction,level,mechanic,force,instructions\n',
+      keepRows(needsCsv),
+    );
+    const byId = new Map(built.exercises.map((e) => [e.id, e]));
+
+    expect(byId.get('fx:Snatch_Balance')).toMatchObject({ equipment: 'barbell', needs: ['rack'] });
+    expect(byId.get('fx:Chair_Squat')).toMatchObject({
+      equipment: 'smith',
+      loadType: 'plateLoaded',
+      trackingMode: 'weightReps',
+      defaultIncrement: { kg: 5, lb: 10 },
+      needs: [],
+    });
+    expect(byId.get('fx:Close-Grip_EZ_Bar_Curl')).toMatchObject({
+      equipment: 'ezBar',
+      loadType: 'barbell',
+      trackingMode: 'weightReps',
+    });
+    expect(byId.get('fx:Decline_EZ_Bar_Triceps_Extension')).toMatchObject({
+      equipment: 'ezBar',
+      loadType: 'barbell',
+      trackingMode: 'weightReps',
+      needs: ['rack', 'bench'],
+    });
+
+    const chainMembers = new Set([
+      ...Object.keys(SUBSTITUTION_CHAINS),
+      ...Object.values(SUBSTITUTION_CHAINS).flat(),
+      ...TEMPLATE_EXERCISE_IDS,
+    ]);
+    for (const id of byId.keys()) expect(chainMembers.has(id), id).toBe(false);
   });
 });

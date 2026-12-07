@@ -4,14 +4,13 @@
  * A missing or tombstoned singleton reads as the table's defaults, so a fresh install renders with sensible units,
  * sections and targets before onboarding writes anything.
  */
+import type { TableFields, TableRecord } from '@castiron/core/schema';
 import {
-  applyDefaults,
+  applyDefaultsFrom,
   SETTINGS_DEFAULTS,
   SINGLETON_IDS,
   TARGETS_DEFAULTS,
-  type TableFields,
-  type TableRecord,
-} from '@castiron/core/schema';
+} from '@castiron/core/schema/base';
 import { getDb } from '../open.ts';
 import type { CastironDb } from '../schema.ts';
 
@@ -33,13 +32,13 @@ export function defaultTargets(): TargetsValue {
 /** The settings view of a stored row (or of none). */
 export function settingsFrom(row: TableRecord<'settings'> | undefined): SettingsValue {
   if (row === undefined || row.deleted) return defaultSettings();
-  return applyDefaults('settings', row);
+  return applyDefaultsFrom(SETTINGS_DEFAULTS, row);
 }
 
 /** The targets view of a stored row (or of none). */
 export function targetsFrom(row: TableRecord<'targets'> | undefined): TargetsValue {
   if (row === undefined || row.deleted) return defaultTargets();
-  return applyDefaults('targets', row);
+  return applyDefaultsFrom(TARGETS_DEFAULTS, row);
 }
 
 export async function getSettings(db: CastironDb = getDb()): Promise<SettingsValue> {
