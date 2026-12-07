@@ -72,7 +72,6 @@ export const COPY = {
   loading: 'Loading your progress',
   estimateBadge: 'Heuristic estimates',
   seeDetails: 'See details',
-  openBody: 'Open Body',
   openTargets: 'Open Targets',
   cardError: {
     title: (name: string) => `${name} couldn't load`,
@@ -148,8 +147,6 @@ export const COPY = {
     tableWeek: 'Week ending',
     tableScore: 'Score',
     tableGroups: 'Groups scored',
-    todayLine: (score: number, scored: number, level: string | null) =>
-      level === null ? `${String(score)} · Building · ${String(scored)}/5 groups` : `${String(score)} · ${level}`,
   },
   exercise: {
     notFoundTitle: 'Exercise not found',
@@ -203,7 +200,6 @@ export const COPY = {
     prevWeek: 'Previous week',
     nextWeek: 'Next week',
     thisWeek: 'This week',
-    weekOf: (label: string) => `Week of ${label}`,
     heading: { muscle: 'Muscle', sets: 'Hard sets', band: 'Against 6–20', fresh: 'Fresh (est.)', action: 'Reset' },
     emptyTitle: 'No sets this week yet',
     empty: 'Complete working sets this week to see volume by muscle',
@@ -240,9 +236,7 @@ export const COPY = {
     resetFailed: "Couldn't save that reset. Your freshness estimates are unchanged. Try again.",
     undoFailed: "Couldn't undo that reset. Try again.",
     mapLabel: 'Muscle map',
-    mapHeatSummary: (n: number) => `${String(n)} ${n === 1 ? 'muscle has' : 'muscles have'} hard sets this week.`,
     tableLabel: 'Hard sets and freshness by muscle',
-    selected: (muscle: string) => `${muscle} selected`,
   },
   nutrition: {
     pageTitle: 'Nutrition trends',
@@ -272,7 +266,6 @@ export const COPY = {
     perDay: 'per logged day',
     notRecorded: 'Not recorded',
     expenditureTitle: 'Adaptive expenditure',
-    expenditureEstimate: (text: string) => text,
     expenditureUnit: 'kcal/day',
     expenditureConfidence: {
       adaptive: 'Estimated from your intake and weight trend over recent weeks.',
@@ -335,7 +328,6 @@ export const COPY = {
       protein === null
         ? `${String(logged)} of 7 days logged`
         : `${String(logged)} of 7 days logged · protein ${protein} per day`,
-    nutritionLineLight: (logged: number) => `${String(logged)} of 7 days logged`,
     bodyEmpty: 'Log a weigh-in and Castiron will draw your trend here.',
     bodyChartTitle: 'Weight trend',
     bodyTrend: 'Trend',

@@ -6,7 +6,7 @@
 import type { CatalogExercise, MassUnit, TableRecord } from '@castiron/core/schema';
 import { vi } from 'vitest';
 import { addDays, todayDay, type Day } from '@/lib/dates';
-import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
+import { DEFAULT_SECTION_IDS, SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 import {
   clearDerived,
   closeDb,
@@ -323,4 +323,39 @@ export async function seedFullStrength(): Promise<void> {
   await putSession(ago(8), BENCH_ID, 100, 5);
   await putSession(ago(7), PRESS_ID, 60, 5);
   await putSession(ago(6), CURL_ID, 45, 8);
+}
+
+/** One diary entry on `day` with the given stored totals (a missing nutrient is unknown, never 0). */
+export async function putDiaryEntry(day: string, totals: Record<string, number>) {
+  return put('diaryEntries', {
+    id: uuid(),
+    foodKey: 'usda:171705',
+    source: 'usda',
+    name: 'Chicken breast, roasted',
+    brand: null,
+    qty: 200,
+    unit: 'g',
+    portionLabel: null,
+    per: { amount: 100, unit: 'g', nutrients: { energyKcal: 165, proteinG: 31 } },
+    resolvedQty: 200,
+    portions: [],
+    totals,
+    day,
+    loggedAt: Date.parse(`${day}T12:00:00Z`),
+    sectionId: DEFAULT_SECTION_IDS.lunch,
+    group: null,
+    note: '',
+    flags: { checkLabel: false, estimated: false },
+  });
+}
+
+/** Logs food on the `count` days ending `endAgo` days ago (oldest first), one entry per day. */
+export async function putDiaryDays(
+  count: number,
+  totals: Record<string, number>,
+  endAgo = 0,
+): Promise<void> {
+  for (let i = count - 1; i >= 0; i -= 1) {
+    await putDiaryEntry(ago(i + endAgo), totals);
+  }
 }
