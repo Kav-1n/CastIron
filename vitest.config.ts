@@ -29,6 +29,7 @@ export default defineConfig({
         'packages/core/src/sync/**': { branches: 90 },
         'apps/web/src/**': { lines: 70 },
         'apps/web/src/db/**': { lines: 90, branches: 85 },
+        'apps/web/src/features/training/**': { lines: 80 },
       },
     },
   },

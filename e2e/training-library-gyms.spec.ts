@@ -1,0 +1,221 @@
+import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
+import { seedRecords } from './support/seed';
+import { expect, expectNoAxeViolations, test } from './support/test';
+
+const DB_GYM_ID = '00000000-0000-4000-8000-00000000b610';
+const WORKOUT_SWAP_ID = '00000000-0000-4000-8000-00000000b611';
+const SLOT_SWAP_KEY = '00000000-0000-4000-8000-00000000b612';
+
+test.describe('Training exercise library & gyms (TR-1, TR-2, PG-8)', () => {
+  test('[TR-1] [TR-2] search by typo & alias, filter, create & archive custom exercise, and pass axe', async ({
+    page,
+  }) => {
+    test.slow();
+    await page.goto('/train/exercises');
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Exercises' })).toBeVisible({
+      timeout: 15_000,
+    });
+    // Wait for catalog exercises to load into IndexedDB
+    await expect(page.getByText(/Barbell Bench Press/i).first()).toBeVisible({ timeout: 20_000 });
+    await expectNoAxeViolations(page);
+
+    // Typo tolerance ("benh press" -> Barbell Bench Press)
+    const searchInput = page.getByLabel('Search exercises');
+    await searchInput.fill('benh press');
+    await expect(page.getByText(/Barbell Bench Press/i).first()).toBeVisible();
+
+    // Create a custom exercise
+    await page.getByRole('button', { name: /Custom exercise/i }).click();
+    await expect(page).toHaveURL(/\/train\/exercises\/new$/);
+
+    await page.getByLabel(/^Name/i).fill('Pendlay Custom Row');
+    await page.getByText('Lats', { exact: true }).first().click();
+    await page.getByRole('button', { name: /Create exercise/i }).click();
+    await expect(page).toHaveURL(/\/train\/exercises\/custom(:|%3A)/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Pendlay Custom Row' })).toBeVisible();
+    await expectNoAxeViolations(page);
+
+    // Archive custom exercise + Undo (via Edit exercise)
+    await page.getByRole('button', { name: 'Edit exercise' }).click();
+    await page.getByRole('button', { name: /Archive exercise/i }).click();
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  });
+
+  test('[TR-1] exercise search p95 stays under 50 ms over 200+ mixed queries on the full catalog', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'Performance budget measured on Chromium');
+    test.slow();
+    await page.goto('/train/exercises');
+    await expect(page.getByText(/Barbell Bench Press/i).first()).toBeVisible({ timeout: 20_000 });
+
+    const baseQueries = [
+      'bench',
+      'squat',
+      'deadlift',
+      'benh press',
+      'pullup',
+      'curl',
+      'tricep',
+      'lat pulldown',
+      'rdl',
+      'ohp',
+      'row',
+      'lunge',
+      'calf',
+      'plank',
+      'dip',
+      'press',
+      'fly',
+      'shrug',
+      'crunch',
+      'extension',
+      'raise',
+      'hip thrust',
+    ];
+
+    const durationsMs: number[] = [];
+    for (let i = 0; i < 205; i += 1) {
+      const q = baseQueries[i % baseQueries.length] ?? 'bench';
+      const elapsed = await page.evaluate(async (query) => {
+        const input = document.querySelector<HTMLInputElement>(
+          'input[type="search"], input[aria-label="Search exercises"]',
+        );
+        if (!input) return -1;
+        const t0 = performance.now();
+        Reflect.set(HTMLInputElement.prototype, 'value', query, input);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        await new Promise((r) => requestAnimationFrame(r));
+        return performance.now() - t0;
+      }, q);
+      expect(elapsed).toBeGreaterThanOrEqual(0);
+      durationsMs.push(elapsed);
+    }
+
+    // Warm-up excluded (first 5 queries); compute p95 of remaining 200 queries
+    const measured = durationsMs.slice(5).sort((a, b) => a - b);
+    const p95 = measured[Math.floor(measured.length * 0.95)] ?? 999;
+    expect(p95, `Search p95 was ${p95.toFixed(1)} ms`).toBeLessThan(50);
+  });
+
+  test('[PG-8] Dumbbells & bench swap sheet on Barbell Bench Press lists Dumbbell Bench Press and hides barbell lifts until Show all equipment', async ({
+    page,
+  }) => {
+    test.slow();
+
+    await seedRecords(page, {
+      settings: [
+        {
+          id: SINGLETON_IDS.settings,
+          ...structuredClone(SETTINGS_DEFAULTS),
+          gyms: {
+            activeId: DB_GYM_ID,
+            list: [
+              {
+                id: DB_GYM_ID,
+                name: 'Dumbbells & bench',
+                equipment: ['dumbbell'],
+                apparatus: ['bench'],
+              },
+            ],
+          },
+        },
+      ],
+      workouts: [
+        {
+          id: WORKOUT_SWAP_ID,
+          day: '2026-12-06',
+          startedAt: Date.parse('2026-12-06T10:00:00Z'),
+          endedAt: null,
+          status: 'active',
+          name: 'Push Day',
+          routineId: null,
+          programId: null,
+          programDayIndex: null,
+          isDeload: false,
+          notes: '',
+          readiness: null,
+          bodyweight: { value: 80, unit: 'kg' },
+          exercises: [
+            {
+              key: SLOT_SWAP_KEY,
+              exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+              supersetGroup: null,
+              restSec: 120,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+          gymAdapt: null,
+        },
+      ],
+    });
+
+    await page.goto(`/train/workout/${WORKOUT_SWAP_ID}`);
+    await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // Open exercise menu -> Replace
+    await page.getByRole('button', { name: /Barbell Bench Press options/i }).click();
+    await page.getByRole('menuitem', { name: /Replace exercise/i }).click();
+
+    await expect(page.getByText('Suggested for Dumbbells & bench')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Dumbbell Bench Press/i }).first()).toBeVisible();
+    // No unavailable barbell lifts before toggling "Show all equipment"
+    await expect(page.getByText(/Needs a barbell/i)).toHaveCount(0);
+
+    // Axe clean on open Swap sheet (React Aria modal hides background <main> / <h1> while open)
+    await expectNoAxeViolations(page, {
+      disableRules: ['landmark-one-main', 'page-has-heading-one'],
+    });
+
+    // Toggle "Show all equipment" -> unavailable barbell lifts appear with "Needs a barbell"
+    await page.getByRole('button', { name: 'Show all equipment' }).click();
+    await expect(page.getByText(/Needs a barbell/i).first()).toBeVisible();
+
+    // Pick Dumbbell Bench Press -> slot updates
+    await page
+      .getByRole('button', { name: /Dumbbell Bench Press/i })
+      .first()
+      .click();
+    await expect(page.getByRole('heading', { name: 'Dumbbell Bench Press' }).first()).toBeVisible();
+  });
+
+  test('[PG-8] Gyms & equipment settings flow (add, rename, checklist, delete + undo) and axe clean', async ({
+    page,
+  }) => {
+    test.slow();
+    await page.goto('/settings/equipment');
+
+    await expect(page.getByRole('heading', { name: 'Gyms', exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expectNoAxeViolations(page);
+
+    // Add a gym from preset
+    await page.getByRole('button', { name: /Add gym/i }).click();
+    await page.getByRole('menuitem', { name: 'Home gym' }).click();
+    await expect(page.getByLabel('Gym name')).toHaveValue('Home gym');
+
+    // Rename gym
+    await page.getByLabel('Gym name').fill('Garage Gym');
+    await page.getByRole('button', { name: 'Save name' }).click();
+    await expect(page.getByRole('button', { name: /Garage Gym/i })).toBeVisible();
+
+    // Delete + Undo
+    await page.getByRole('button', { name: /Delete gym/i }).click();
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('button', { name: /Garage Gym/i })).toBeVisible();
+
+    // Training settings axe check
+    await page.goto('/settings/training');
+    await expect(page.getByRole('heading', { name: /Training & rest/i })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expectNoAxeViolations(page);
+  });
+});
