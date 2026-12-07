@@ -128,4 +128,13 @@ Follow-ups from the round:
 
 ## CI tail and exit codes
 
-CI_RESULT_PENDING
+Fix round 1, HEAD before this note commit `a08442c`/`0a6136a` plus the first note commit; one full `heavy.sh timeout 3600 npm run ci` on the server (Linux, Node 26.14.0):
+
+- `format:check`, `lint`, `typecheck`: pass.
+- `test:coverage`: 174 test files, 3172 passed, 3 skipped; all files 94.72% statements, 96.13% lines; `features/targets/checkin` 90.41% statements, 92.7% lines (above the 80% bar).
+- `test:scripts`, `build`: pass. `check:bundle`: PASS, 184.82 KB gzip (15.18 KB headroom).
+- `e2e` (546 tests, 3 projects, 2 workers, 15.4 min): 507 passed, 38 skipped, **1 failed**: `[iphone-webkit] e2e/shell.spec.ts:133` "returns focus to opener on Escape and Close for Command Palette", the known K24 flake (the K24-shell task owns it; B7c touches neither the shell nor that spec). Rerun alone with `--workers=1 --project=iphone-webkit`: it failed again, so it is deterministic on this server for that project, not caused by B7c. All 22 check-in tests passed in all three projects in that run.
+- `audit` did not run inside the CI chain (it comes after `e2e`); run on its own: `npm audit --audit-level=high` exit 0.
+- Overall `npm run ci` exit code: 1, only because of that one shell spec.
+- Before the gate I also ran the two check-in specs in `desktop-chromium` alone: 10 and 12 passed, exit 0.
+
