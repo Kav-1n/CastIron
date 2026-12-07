@@ -21,7 +21,9 @@ test.describe('Food search performance', () => {
     test.setTimeout(120_000);
   });
 
-  test('[NU-2] p95 under 50 ms over 240 mixed queries on 13,600 foods', async ({ page }, info) => {
+  test('[FD-1] performance: p95 under 50 ms over 240 mixed queries on 13,600 foods', async ({
+    page,
+  }, info) => {
     await openSearchPerfPage(page);
     const result = await measureSearch(page, null, QUERY_COUNT);
     info.annotations.push({ type: 'search-perf (synthetic)', description: JSON.stringify(result) });
@@ -31,7 +33,7 @@ test.describe('Food search performance', () => {
     expect(result.p95Ms).toBeLessThan(P95_BUDGET_MS);
   });
 
-  test('[NU-2] measures the served food bundle', async ({ page, request }, info) => {
+  test('[FD-1] performance: measures the served food bundle', async ({ page, request }, info) => {
     const manifest = (await (await request.get('/data/manifest.json')).json()) as {
       readonly source?: string;
       readonly foods: { readonly url: string; readonly count: number };

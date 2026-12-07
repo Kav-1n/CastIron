@@ -41,13 +41,15 @@ test.describe('Add food', () => {
     await expectAxeClean(page);
 
     // Tap 2: the row's + logs the usual serving (60 g, from yesterday) at once, with Undo.
-    await recent.getByRole('button', { name: /^Log 60 grams Rolled oats/ }).click();
-    await expect(toast(page, /^Added Rolled oats to /)).toBeVisible();
+    await recent.getByRole('button', { name: new RegExp(`^Log 60 grams ${OATS.name}`) }).click();
+    await expect(toast(page, new RegExp(`^Added ${OATS.name} to `))).toBeVisible();
 
     // Tap 3: close Add Food; today's diary has the entry.
     await page.getByRole('button', { name: 'Close Add food' }).click();
     await expect(page).toHaveURL(new RegExp(`/food/${today}$`));
-    await expect(page.getByRole('button', { name: /^Edit Rolled oats\b.*\b60 g\b/ })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: new RegExp(`^Edit ${OATS.name}\\b.*\\b60 g\\b`) }),
+    ).toBeVisible();
   });
 
   test('[NU-2] multi-add matches typed lines and takes a correction', async ({ page }) => {

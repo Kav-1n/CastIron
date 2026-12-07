@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { buildSnapshot, type LoggableFood } from '@castiron/core/nutrition';
-import { SETTINGS_DEFAULTS } from '@castiron/core/schema';
+import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 
 /**
  * Records for the B5a nutrition E2E specs, built with the app's own snapshot code (`buildSnapshot`), so a seeded
@@ -47,7 +47,11 @@ export const SECTION_IDS: Readonly<Record<'breakfast' | 'lunch' | 'dinner' | 'sn
 
 type Nutrients = LoggableFood['per']['nutrients'];
 
-/** A USDA-style food with nutrients per 100 g. Its key is not in the shipped catalog, so it resolves from snapshots. */
+/**
+ * A USDA food with nutrients per 100 g. The two below copy real records of the fixture catalog bundle (B2,
+ * `foods-generic`), so a seeded entry resolves to the same food before and after the catalog loads; Recents drop a
+ * `usda:` key the stored catalog doesn't have (FD-10).
+ */
 export function food(fdcId: number, name: string, per100g: Nutrients): LoggableFood {
   return {
     foodKey: `usda:${String(fdcId)}`,
@@ -60,19 +64,19 @@ export function food(fdcId: number, name: string, per100g: Nutrients): LoggableF
   };
 }
 
-export const OATS = food(9_900_001, 'Rolled oats', {
+export const OATS = food(173_904, 'Cereals, oats, regular and quick, not fortified, dry', {
   energyKcal: 379,
-  proteinG: 13.2,
+  proteinG: 13.15,
   carbsG: 67.7,
-  fatG: 6.5,
+  fatG: 6.52,
   fiberG: 10.1,
 });
 
-export const YOGURT = food(9_900_002, 'Greek yogurt, plain', {
-  energyKcal: 97,
-  proteinG: 9,
-  carbsG: 3.9,
-  fatG: 5,
+export const YOGURT = food(2_259_794, 'Yogurt, Greek, plain, whole milk', {
+  energyKcal: 93.678,
+  proteinG: 8.779,
+  carbsG: 4.754,
+  fatG: 4.394,
 });
 
 export interface EntryOptions {
@@ -101,4 +105,14 @@ export function diaryEntry(item: LoggableFood, options: EntryOptions): Record<st
 /** A water log record (no envelope) of `ml` millilitres. */
 export function waterLog(day: string, ml: number, loggedAt = atNoon(day)): Record<string, unknown> {
   return { id: randomUUID(), day, loggedAt, amount: { value: ml, unit: 'ml' } };
+}
+
+/** The settings singleton (no envelope): the defaults with Numbers-light on (WB-2). */
+export function numbersLightSettings(): Record<string, unknown> {
+  const defaults = structuredClone(SETTINGS_DEFAULTS);
+  return {
+    id: SINGLETON_IDS.settings,
+    ...defaults,
+    wellbeing: { ...defaults.wellbeing, numbersLight: true },
+  };
 }

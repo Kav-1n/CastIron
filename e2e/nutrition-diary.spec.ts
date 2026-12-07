@@ -53,11 +53,11 @@ test.describe('Food diary', () => {
     });
     await openDiary(page);
 
-    await expect(entryButton(page, 'Rolled oats')).toBeVisible();
-    await expect(entryButton(page, 'Greek yogurt, plain')).toBeVisible();
+    await expect(entryButton(page, OATS.name)).toBeVisible();
+    await expect(entryButton(page, YOGURT.name)).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Breakfast/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Lunch/ })).toBeVisible();
-    // 50 g oats (6.6 g) + 150 g yogurt (13.5 g) = 20.1 g protein; day totals show whole grams.
+    // 50 g oats (6.6 g) + 150 g yogurt (13.2 g) = 19.7 g protein; day totals show whole grams.
     await expect(page.getByTestId('macro-summary').first()).toContainText(/\b20 g\b/);
     await expect(page.getByTestId('water-panel')).toContainText('500 ml');
     await expectAxeClean(page);
@@ -65,7 +65,7 @@ test.describe('Food diary', () => {
     // Timeline view lists the same entries by time.
     await page.getByRole('radio', { name: 'Timeline' }).click();
     await expect(page).toHaveURL(/mode=timeline/);
-    await expect(entryButton(page, 'Rolled oats')).toBeVisible();
+    await expect(entryButton(page, OATS.name)).toBeVisible();
     await expectAxeClean(page);
   });
 
@@ -131,7 +131,7 @@ test.describe('Food diary', () => {
     await expect(pill).toHaveText(/Day complete/);
     await expect(pill).toBeFocused();
 
-    await page.getByRole('button', { name: 'Micros' }).click();
+    await page.getByRole('button', { name: 'Micronutrients' }).click();
     const sheet = page.getByRole('dialog', { name: 'Micronutrients' });
     await expect(sheet).toBeVisible();
     // Oats carry fibre, the yogurt has none recorded: the sum says so instead of counting it as zero.
@@ -149,8 +149,8 @@ test.describe('Food diary', () => {
     await openDiary(page);
 
     await page.getByRole('button', { name: 'Select', exact: true }).click();
-    await page.getByRole('button', { name: /^Select Rolled oats/ }).click();
-    await page.getByRole('button', { name: /^Select Greek yogurt/ }).click();
+    await page.getByRole('button', { name: new RegExp(`^Select ${OATS.name}`) }).click();
+    await page.getByRole('button', { name: new RegExp(`^Select ${YOGURT.name}`) }).click();
     const bar = page.getByRole('region', { name: 'Selected foods' });
     await expect(bar).toContainText('2 selected');
     await expectAxeClean(page);
@@ -171,37 +171,37 @@ test.describe('Food diary', () => {
     );
   });
 
-  test('[NU-3] delete shows an Undo toast; Undo and Mod+Z both restore', async ({ page }) => {
+  test('[NU-2] delete shows an Undo toast; Undo and Mod+Z both restore', async ({ page }) => {
     await seedRecords(page, { diaryEntries: [diaryEntry(OATS, { day: today, grams: 50 })] });
     await openDiary(page);
 
     // Delete from the edit sheet, then the toast's Undo button.
-    await entryButton(page, 'Rolled oats').click();
-    const sheet = page.getByRole('dialog', { name: 'Rolled oats' });
+    await entryButton(page, OATS.name).click();
+    const sheet = page.getByRole('dialog', { name: OATS.name });
     await expect(sheet).toBeVisible();
     await sheet.getByRole('button', { name: 'Delete' }).click();
-    const deleted = toast(page, 'Deleted Rolled oats. Press Undo to restore.');
+    const deleted = toast(page, `Deleted ${OATS.name}. Press Undo to restore.`);
     await expect(deleted).toBeVisible();
     // Announced: the shell mirrors the toast into its polite live region.
     await expect(
-      page.getByRole('status').filter({ hasText: 'Deleted Rolled oats. Press Undo to restore.' }),
+      page.getByRole('status').filter({ hasText: `Deleted ${OATS.name}. Press Undo to restore.` }),
     ).toHaveCount(1);
-    await expect(entryButton(page, 'Rolled oats')).toHaveCount(0);
+    await expect(entryButton(page, OATS.name)).toHaveCount(0);
     // Focus on the toast pauses its 8 s timer (WCAG 2.2.1), as for a keyboard user; an axe pass can take longer.
     const undo = page.getByRole('button', { name: 'Undo', exact: true });
     await undo.focus();
     await expectAxeClean(page);
     await expect(deleted).toBeVisible();
     await undo.click();
-    await expect(entryButton(page, 'Rolled oats')).toBeVisible();
+    await expect(entryButton(page, OATS.name)).toBeVisible();
 
     // Delete again, then Mod+Z (Ctrl or Cmd) with focus outside any text field.
-    await entryButton(page, 'Rolled oats').click();
+    await entryButton(page, OATS.name).click();
     await expect(sheet).toBeVisible();
     await sheet.getByRole('button', { name: 'Delete' }).click();
-    await expect(entryButton(page, 'Rolled oats')).toHaveCount(0);
+    await expect(entryButton(page, OATS.name)).toHaveCount(0);
     await expect(deleted).toBeVisible();
     await page.keyboard.press('Control+z');
-    await expect(entryButton(page, 'Rolled oats')).toBeVisible();
+    await expect(entryButton(page, OATS.name)).toBeVisible();
   });
 });
