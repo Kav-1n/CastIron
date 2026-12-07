@@ -15,7 +15,6 @@ export const NAV_COPY = {
   chunkError: {
     title: "Progress couldn't load",
     description: 'Your data is still stored on this device. Check your connection and try again.',
-    retry: 'Retry',
     diagnostics: 'Open diagnostics',
   },
 } as const;
