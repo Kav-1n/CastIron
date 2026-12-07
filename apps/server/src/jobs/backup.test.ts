@@ -1,6 +1,7 @@
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   statSync,
@@ -310,27 +311,132 @@ describe('backup', () => {
       mkdirSync(join(dir, decoyFolder));
 
       const freshTmp = 'castiron-20261206-100-deadbeef.tmp';
+      const freshJournal = 'castiron-20261206-100-deadbeef.tmp-journal';
       const staleTmp = 'castiron-20261205-100-cafebabe.tmp';
-      expect(BACKUP_TEMP_PATTERN.test(freshTmp)).toBe(true);
-      expect(BACKUP_TEMP_PATTERN.test(staleTmp)).toBe(true);
+      const staleJournal = 'castiron-20261205-100-cafebabe.tmp-journal';
+      for (const name of [freshTmp, freshJournal, staleTmp, staleJournal]) {
+        expect(BACKUP_TEMP_PATTERN.test(name)).toBe(true);
+      }
       writeFileSync(join(dir, freshTmp), 'in-progress');
+      writeFileSync(join(dir, freshJournal), 'in-progress-journal');
       writeFileSync(join(dir, staleTmp), 'abandoned');
+      writeFileSync(join(dir, staleJournal), 'abandoned-journal');
       const twoHoursAgo = new Date(now - 2 * HOUR);
       utimesSync(join(dir, staleTmp), twoHoursAgo, twoHoursAgo);
+      utimesSync(join(dir, staleJournal), twoHoursAgo, twoHoursAgo);
 
-      // Keep 3: leaves today's copy + 2 newest older copies by name; sweeps staleTmp only.
+      // Keep 3: leaves today's copy + 2 newest older copies by name; sweeps staleTmp and staleJournal only.
       const keep3 = runBackup({ dbPath, dir, keep: 3, now });
       expect(keep3.deleted).toBe(3);
       expect(readdirSync(dir).sort()).toEqual(
-        [todayFile, ...older.slice(-2), ...decoyFiles, decoyFolder, freshTmp].sort(),
+        [todayFile, ...older.slice(-2), ...decoyFiles, decoyFolder, freshTmp, freshJournal].sort(),
       );
 
-      // Keep 1: leaves only today's copy among matching backups; decoys and freshTmp survive.
+      // Keep 1: leaves only today's copy among matching backups; decoys and fresh temp files survive.
       const keep1 = runBackup({ dbPath, dir, keep: 1, now });
       expect(keep1.deleted).toBe(2);
       expect(readdirSync(dir).sort()).toEqual(
-        [todayFile, ...decoyFiles, decoyFolder, freshTmp].sort(),
+        [todayFile, ...decoyFiles, decoyFolder, freshTmp, freshJournal].sort(),
       );
+    });
+
+    it('fails at stage verify on non-ok quick_check, removes .tmp, preserves older copies, and logs backup_failed', async () => {
+      const { dbPath } = await makeSampleDb();
+      const dir = join(root, 'backups');
+      mkdirSync(dir, { recursive: true });
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      const existingCopy = backupFileName(now - DAY);
+      const existingContent = 'older-copy-must-stay-intact';
+      writeFileSync(join(dir, existingCopy), existingContent);
+
+      // Append an unreferenced zero page and bump the SQLite header page count so PRAGMA quick_check
+      // returns a non-"ok" row without throwing, exercising the explicit quick_check guard.
+      const appendUnusedPage = (tmpPath: string): void => {
+        const buf = readFileSync(tmpPath);
+        const pageSize = buf.readUInt16BE(16);
+        const pages = buf.readUInt32BE(28);
+        const extended = Buffer.concat([buf, Buffer.alloc(pageSize)]);
+        extended.writeUInt32BE(pages + 1, 28);
+        writeFileSync(tmpPath, extended);
+      };
+
+      let caught: unknown;
+      try {
+        runBackup({ dbPath, dir, keep: 7, now }, { beforeVerify: appendUnusedPage });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(BackupFailedError);
+      const err = caught as BackupFailedError;
+      expect(err.message).toBe('Backup failed at stage verify');
+      expect(err.failure).toEqual({
+        stage: 'verify',
+        name: 'Error',
+        code: null,
+        errcode: null,
+        errstr: null,
+      });
+      expect(JSON.stringify(err.failure)).not.toContain(dbPath);
+      expect(JSON.stringify(err.failure)).not.toContain(dir);
+      expect(readdirSync(dir)).toEqual([existingCopy]);
+      expect(readFileSync(join(dir, existingCopy), 'utf8')).toBe(existingContent);
+
+      // Verify the schedule logs backup_failed with stage verify and no leaked paths.
+      vi.useFakeTimers();
+      const logs: LogEntry[] = [];
+      const handle = startBackups({
+        dbPath,
+        dir,
+        keep: 7,
+        log: (entry) => logs.push(entry),
+        now: () => now,
+        run: (job) =>
+          Promise.resolve().then(() => runBackup(job, { beforeVerify: appendUnusedPage })),
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      handle.stop();
+
+      const failures = logs.filter((entry) => entry.event === 'backup_failed');
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toEqual({
+        level: 'error',
+        event: 'backup_failed',
+        stage: 'verify',
+        name: 'Error',
+        code: null,
+        errcode: null,
+        errstr: null,
+      });
+      expectNoSecretsInLogs(failures, [dbPath, dir]);
+      expect(readdirSync(dir)).toEqual([existingCopy]);
+      expect(readFileSync(join(dir, existingCopy), 'utf8')).toBe(existingContent);
+    });
+
+    it('removes both .tmp and .tmp-journal when a backup fails', async () => {
+      const { dbPath } = await makeSampleDb();
+      const dir = join(root, 'backups');
+      mkdirSync(dir, { recursive: true });
+      const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+      const existingCopy = backupFileName(now - DAY);
+      writeFileSync(join(dir, existingCopy), 'older-copy');
+
+      let caught: unknown;
+      try {
+        runBackup(
+          { dbPath, dir, keep: 7, now },
+          {
+            beforeVerify: (tmpPath) => {
+              // Presence of a rollback journal causes read-only verify to fail; cleanup must remove both files.
+              writeFileSync(`${tmpPath}-journal`, 'orphan-journal');
+            },
+          },
+        );
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(BackupFailedError);
+      expect((caught as BackupFailedError).failure.stage).toBe('verify');
+      expect(readdirSync(dir)).toEqual([existingCopy]);
     });
 
     it('treats a future-dated copy as the newest during retention', async () => {
