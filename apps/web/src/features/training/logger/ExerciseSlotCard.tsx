@@ -978,9 +978,11 @@ export function ExerciseSlotCard({
 
         {displayRows.map((row) => {
           const prev = matchPreviousSet(lastSessionSets, row.values.kind, row.kindIndex);
+          // Key by `(slot.key, row.order)` so a planned row transitioning to a stored set at the
+          // same reserved order stays mounted without losing focus or in-progress sibling cell edits.
           return (
             <SetRow
-              key={row.rowId}
+              key={`${slot.key}:${String(row.order)}`}
               rowId={row.rowId}
               workingIndex={row.workingIndex}
               exerciseName={accessibleName}

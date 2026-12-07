@@ -498,6 +498,56 @@ describe('B6a fix round integration tests (Probes A–H & items 1–12)', () => 
         });
       },
     );
+
+    it(
+      '[TR-3] typing weight then tabbing to reps and clicking ✓ on an empty suggested row keeps SetRow mounted and saves both values',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const workoutId = makeUuid(540);
+        const slotKey = makeUuid(541);
+        await put(
+          'workouts',
+          makeWorkoutInput({
+            id: workoutId,
+            day: '2026-12-06',
+            startedAt: Date.parse('2026-12-06T10:00:00Z'),
+            status: 'active',
+            name: 'Empty Suggested Flow',
+            exercises: [
+              {
+                key: slotKey,
+                exerciseId: BENCH_ID,
+                supersetGroup: null,
+                restSec: 90,
+                notes: '',
+                target: { sets: [], suggestion: null },
+              },
+            ],
+          }),
+        );
+
+        renderRealLogger(workoutId, 'en-US');
+        await screen.findByRole('heading', { name: 'Barbell Bench Press' }, { timeout: 5_000 });
+
+        const weightInput = await screen.findByLabelText(/Set 1 weight in kg/i);
+        const repsInput = screen.getByLabelText(/Set 1 reps/i);
+        await user.type(weightInput, '82.5');
+        await user.type(repsInput, '6');
+        await user.click(
+          screen.getByRole('checkbox', { name: /Complete Set 1, Barbell Bench Press/i }),
+        );
+
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(workoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.order).toBe(1000);
+          expect(rows[0]?.weight?.value).toBe(82.5);
+          expect(rows[0]?.reps).toBe(6);
+          expect(rows[0]?.completedAt).not.toBeNull();
+        });
+      },
+    );
   });
 
   // ----------------------------------------------------------------------------------------------------------
