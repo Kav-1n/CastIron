@@ -1,4 +1,4 @@
-import { test } from './support/test';
+import { expect, test } from './support/test';
 
 test.describe('console guard self-test', () => {
   test('fails on an unexpected console.error', async ({ page }) => {
@@ -74,5 +74,30 @@ test.describe('console guard self-test', () => {
         }),
       ]);
     });
+
+    test('fails on a CSP violation in a page opened with context.newPage() even with [/.*/]', async ({
+      context,
+    }) => {
+      test.fail();
+      const secondPage = await context.newPage();
+      await secondPage.goto('/today');
+      await Promise.all([
+        secondPage.waitForEvent('console', (message) => message.type() === 'error'),
+        secondPage.evaluate(() => {
+          const script = document.createElement('script');
+          script.textContent = 'window.__castironGuardProbeNewPage = true;';
+          document.head.appendChild(script);
+        }),
+      ]);
+    });
+  });
+
+  test('installs the securitypolicyviolation init script on pages opened with context.newPage()', async ({
+    context,
+  }) => {
+    const secondPage = await context.newPage();
+    await secondPage.goto('/today');
+    const installed = await secondPage.evaluate(() => Array.isArray(window.__cspViolations));
+    expect(installed).toBe(true);
   });
 });

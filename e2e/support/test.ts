@@ -67,9 +67,11 @@ export function unexpectedErrors(errors: readonly string[], allowed: readonly Re
  * `test.use({ allowedConsoleErrors: [/…/] })` at file level or inside a `test.describe(() => { … })`
  * block for a single test. The default allowance list stays empty (`[]`).
  *
- * Listeners attach to the test's `BrowserContext`, so pages opened with `context.newPage()` are
- * covered automatically. Additional contexts created via `browser.newContext()` are not covered
- * by this fixture; call `watchConsoleErrors(otherContext)` and assert `watch.csp` and
+ * Listeners and the `securitypolicyviolation` init script attach to the test's `BrowserContext`,
+ * so pages opened with `context.newPage()` are covered automatically (`__cspViolations` is checked
+ * across every open page in `context.pages()` at teardown, and console/page errors are tracked for
+ * the lifetime of the context). Additional contexts created via `browser.newContext()` are not
+ * covered by this fixture; call `watchConsoleErrors(otherContext)` and assert `watch.csp` and
  * `unexpectedErrors(watch.errors, allowed)` on them explicitly (e.g. in multi-device sync helpers).
  */
 export const test = base.extend<{
@@ -78,8 +80,8 @@ export const test = base.extend<{
 }>({
   allowedConsoleErrors: [[], { option: true }],
   cspGuard: [
-    async ({ page, context, allowedConsoleErrors }, use) => {
-      await page.addInitScript(() => {
+    async ({ context, allowedConsoleErrors }, use) => {
+      await context.addInitScript(() => {
         window.__cspViolations = [];
         document.addEventListener('securitypolicyviolation', (event) => {
           window.__cspViolations?.push(
@@ -93,13 +95,16 @@ export const test = base.extend<{
       await use(undefined);
 
       expect(watch.csp, 'CSP console errors detected').toEqual([]);
-      if (!page.isClosed()) {
-        const url = page.url();
+      const violations: string[] = [];
+      for (const openPage of context.pages()) {
+        if (openPage.isClosed()) continue;
+        const url = openPage.url();
         if (url.startsWith('http://') || url.startsWith('https://')) {
-          const violations = await page.evaluate(() => window.__cspViolations ?? []);
-          expect(violations, 'securitypolicyviolation events detected').toEqual([]);
+          const pageViolations = await openPage.evaluate(() => window.__cspViolations ?? []);
+          violations.push(...pageViolations);
         }
       }
+      expect(violations, 'securitypolicyviolation events detected').toEqual([]);
       expect(
         unexpectedErrors(watch.errors, allowedConsoleErrors),
         'Unexpected console errors or page errors',

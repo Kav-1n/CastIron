@@ -53,10 +53,14 @@ test.describe('service worker data caching', () => {
     await expect
       .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
       .toBe(true);
+    // Let the idle catalog load settle before navigating away so WebKit does not abort an in-flight
+    // service-worker fetch mid-unload ("Fetch API cannot load ... due to access control checks.").
+    await page.waitForLoadState('networkidle');
 
     // A path the shell owns is answered with the precached index.html.
     const shell = await page.goto('/progress');
     expect(shell?.headers()['content-type']).toContain('text/html');
+    await page.waitForLoadState('networkidle');
 
     // Navigating to a JSON file opens the browser's JSON viewer. WebKit's viewer applies an inline stylesheet that the
     // app's CSP (sent with every response) refuses, which the CSP guard would report, so these two navigations run
@@ -70,9 +74,12 @@ test.describe('service worker data caching', () => {
 
       const health = await page.goto('/api/health');
       expect(health?.headers()['content-type']).toContain('json');
+
+      // Return to a shell page controlled by the service worker after leaving for the JSON routes.
+      await page.goto('/');
+      await page.waitForLoadState('networkidle');
     }
 
-    await page.goto('/');
     await expect
       .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
       .toBe(true);
