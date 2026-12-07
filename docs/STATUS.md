@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 21:35 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-07 22:00 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -8,10 +8,12 @@ google-cloud-orca-server)._
 (`docs/notes/server-handoff.md`, attachments in `docs/notes/server-handoff/`); its history is in
 `docs/CHECKPOINTS.md` and in git (this file before the hand-off). Everything now runs on google-cloud-orca-server
 (8 cores, 31 GB RAM, 64 GB disk shared with NotEnoughNotes). No fixed worker cap (owner, 2026-12-07 21:25 UTC): add
-a worker whenever the schedule needs it, preferring workers that run no browser (specs, reviews, unit-only fixes) while
-the load is high. Every full CI, full E2E or multi-file Playwright run goes through `heavy.sh`, which starts it only at
-a 1-minute load of 12 or less (AGENTS.md, "Server load rule"); keep `df -h /home` above 10 GB free and release
-finished workers. Orca Run `run_a371e6a90e1a`; Antigravity only.
+a worker whenever the schedule needs it. The server is not being upgraded; both projects follow the server CPU rules
+(owner, 2026-12-07 21:42 UTC; AGENTS.md): heavy runs wait in one shared queue for both projects
+(`/home/kav1nraavii/orca/shared/heavy.sh`, two at a time, first come first served, niced), Playwright and Vitest are
+capped at 2 workers in their configs, workers check only what changed while building (`npm run lint:changed`,
+incremental `npm run typecheck`), WebKit runs only where Safari behaviour matters, and E2E runs against one production
+build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Run `run_a371e6a90e1a`; Antigravity only.
 - Merged on integration (`Kav1n/feat-fitness-nutrition-app`): everything through B4b and B5a with their polish
   rounds (see TASKS), the hand-off note (`eb62b28`), and the server fixes: K30 skip on Linux WebKit and K34 (the
   crypto worker now recovers from a failed load, and the engine and lifecycle chunks load again after a dropped

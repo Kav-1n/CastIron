@@ -364,6 +364,8 @@ export default defineConfig(
     '**/test-results/**',
     'apps/web/dev-dist/**',
     'apps/web/public/**',
+    // Screenshots and reviewers' probe scripts (gitignored).
+    '**/.shots/**',
   ]),
 
   // Plain JS (config files, scripts): recommended rules, Node globals, no type information.
