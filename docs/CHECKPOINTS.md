@@ -1061,3 +1061,100 @@ Newest last. One entry per milestone: what changed, where, and verification.
   §5 and ARCHITECTURE §3.3 (§20 row): parsers return every key they own, `undefined` when invalid; string params
   accept numbers and booleans; pages read the parsed value. B5a's `DiaryRoute` and `AddFoodRoute` cast
   `useSearch({ strict: false })` and get a hand-off; B7a2 re-parses and is safe; B7a1 and B4b have no search params.
+
+## 2026-12-07 07:45 EST — B7a1 and B7a2 merged with their polish rounds; B4b and B5a in re-review; central WebKit E2E fixes
+- B5a fix round done 06:57 (claude-opus `ctx_6fd6eeceb137`, HEAD `13aac73`): items 1–17, integration merged at
+  `62cc2fd` (`f1bb44f`), 174.83 KB gzip PASS, 2,474 unit tests; one approved test-scoped console allowance for the
+  chunk-retry E2E. Re-review 1 sent to gemini-carbon (`ctx_21015db963b1`, E2E_PORT 4955).
+- B7a1 re-review 1 PASS (gemini-neon `ctx_c9f033bb76bf`, `4d0734a`: 0 blocker, 0 major, 1 minor, 2 nit) → merged as
+  `f47931a` (74 files). Merge gate: lint, format, typecheck, 2,375 unit tests (1 skipped), build, check:bundle
+  173.40 KB gzip PASS, audit exit 0, `test:scripts` 8 of 8; E2E 208 passed, 2 skipped, 3 failed (db-perf p95 60.9 ms
+  of 50 under load; WebKit cancelled catalog fetch in `shell.spec.ts:341`; a 30 s timeout in `targets-editor` [WB-2]
+  on iphone-webkit). Rerun alone with one worker: targets-editor 30 of 30 in all projects, shell 17 of 17 on
+  iphone-webkit, db-perf 1 of 1. Treated as a pass (K24).
+- B7a1 polish round (claude-sonnet `ctx_668d2c6e64e5`, `932d222`): a cleared required Shift size or Daily water shows
+  `aria-invalid` and the range message; the radio-group label hide selector targets the span (new E2E assertion,
+  screenshots checked); a test rename. Diff checked by the coordinator and merged as `1c63500`; author released.
+- B4b fix round done 07:07 (claude-opus `ctx_9235e045944a`, HEAD `0d875cd`): all 13 issues; integration merged at
+  `aab01eb`; 2,513 unit tests (sync 98.71% lines, 91.55% branches); 166.75 KB gzip PASS; `sync.spec` repeat-each 3
+  with 0 failures. Merging current integration conflicts only in `vitest.config.ts`. Re-review 1 sent to
+  gemini-carbon (`ctx_54c2bd9f33c9`, E2E_PORT 4915).
+- Central WebKit E2E fixes (K24, `2165899`): `db-liveupdate.spec.ts` no longer counts the app's own catalog
+  announcement on `castiron-data` (a fresh context's idle catalog load could post after the counter was installed);
+  `e2e/support/test.ts` allows, in WebKit only, "Fetch API cannot load <origin>/data/<file>.json due to access control
+  checks." (a same-origin catalog fetch cancelled by navigation, which Playwright's WebKit reports as a page error
+  although the app handles the rejection), with self-tests in `console-guard.spec.ts`; both WebKit projects get a
+  60 s test timeout. Retries stay 0. Targeted run: console-guard and db-liveupdate 30 passed in all projects, shell
+  34 passed in both WebKit projects.
+- B7a2 re-review 1 PASS (gemini-neon `ctx_f0deb01a1915`, `8dfefdc`: 0 blocker, 0 major, 3 minor, 1 nit); polish round
+  (claude-sonnet `ctx_32edbfab16c4`, `44fed85`): the metric sheet is visible from its first frame (the mount focus
+  effect is gone), `longDate` shows Undated for a corrupt photo day, the story-to-test table, chart screenshots wait
+  for the canvas. Diff checked by the coordinator; merged as `6b075ae` (conflicts: `vitest.config.ts` threshold
+  union, `Shell.test.tsx` kept at integration's `ee6454d`). A stray TAB in a `PhotosPage.test.tsx` comment (a
+  PowerShell backtick-t) fixed in `cb8df77`; control-character scan of HEAD clean.
+  Merge gate on `cb8df77`: format, typecheck (lint ran right after the merge), 128 unit files with 2,526
+  tests passed (1 skipped), build, check:bundle 176.03 KB gzip PASS (23.97 KB headroom), E2E 354 passed and 18
+  skipped in all three projects with no failure and no rerun (the first fully clean run since the K24 central
+  fixes), `test:scripts` 8 of 8, audit exit 0. B7a2 author released.
+- B6a (fix round running, `ctx_4962484036f8`) told at 07:30 to merge integration (`cb8df77`) before its final CI:
+  `Shell.test.tsx` → integration's `ee6454d`, `vitest.config.ts` union; a plumbing simulation of B6a, B4b and B5a on
+  `cb8df77` finds no other conflict.
+  It merged integration at 07:32 (`7909502`: `Shell.test.tsx` at `ee6454d`, threshold union) and is running its CI.
+- B7c dispatched 07:45 (claude-sonnet `ctx_0316d8aae544`, child worktree `b7c-checkin`, E2E_PORT 4935, from
+  `cb8df77`; brief from `mk_f2.py` with B7b open, so deliverable 2 is skipped; the "Weekly check-in" link goes
+  beside the weekday Select in B7a1's `sections/ScheduleSections.tsx`, which the brief allows instead of
+  `TargetsPage.tsx`).
+
+## 2026-12-07 08:50 EST — B5a and B4b merged (B4b polish too); F2 nutrition wave dispatched; 1.5 KB eager budget per branch
+- B5a re-review 1 PASS (gemini-carbon `ctx_21015db963b1`, `5311dd0`: all 17 fix-round items fixed; 0 blocker, 0 major,
+  1 minor, 1 nit; 174.83 KB gzip, nutrition 93.78% lines) → merged as `c1377bc` (08:19): `vitest.config.ts` keeps
+  every coverage threshold (union), `Shell.test.tsx` keeps integration's `ee6454d`; diff, control-character and TAB
+  scans clean, lint exit 0. Reviewer released. Polish round sent 08:20 to the author (claude-opus, follow-up dispatch
+  `ctx_fb600f6223a8`, E2E_PORT 4940; brief `b5a-polish.txt`): error states for four `useDerived` users, `isDisabled`
+  instead of `isPending` on four buttons (then try dropping the K33 axe mask), E2E story-ID prefixes, a JSDoc fix in
+  `routes.tsx`. The coordinator checks the diff; no re-review.
+- B4b re-review 1 PASS (gemini-carbon `ctx_54c2bd9f33c9`, `8ce9824`: 13 of 13 fixed; 0 blocker, 0 major, 0 minor,
+  2 nit) → merged as `a35f56c` (08:25): `vitest.config.ts` adds the sync coverage line; `main.tsx` (passes
+  `startSync` to `boot`) and `playwright.config.ts` auto-merged; `app/boot.ts` is B4c's plus the sync idle step.
+  Reviewer released. Polish round (claude-opus `ctx_98ed4e8a0837`, `e8a1fd1`, `918be1a`): a fresh device's cursor
+  moves to nextSeq past a purged tombstone so its next pull is 200 (mutating `pull.ts:212` fails exactly that test),
+  and the current 403 mapping in `docs/notes/B4b.md`. Diff checked, eslint and prettier on the changed files exit 0;
+  merged as `bebb9a5` (08:43); author released.
+- One merge gate covers both merges, on `a35f56c` (the B5a-only gate was stopped mid-vitest): format, typecheck,
+  166 unit files with 3,051 tests passed (1 skipped), build, check:bundle 183.89 KB gzip PASS (16.11 KB headroom);
+  E2E, `test:scripts` and audit running.
+- Bundle: integration's initial route went from 176.03 to 183.89 KB gzip. An attribution of the initial-route
+  modules (`chunk-modules.json`, rendered size scaled to gzip) puts each feature's own eager code at 0.2–1.6 KB; the
+  rest is shared code (react-dom about 81 KB, Dexie 31, the router 24, React Aria 14, `app/` 7.5, `ui/` 3.8).
+  B6a's branch on `cb8df77` measures about 183 KB with the same shared modules, so its net addition after merging
+  should be small (measured at merge). Every new F2 brief now caps a branch's addition at 1.5 KB gzip (screens,
+  sheets, icons and page-only ui stay lazy; ask before going over); B7c was sent the same cap.
+- F2 nutrition wave dispatched 08:45–08:48 from `bebb9a5` (claude-sonnet, briefs from `mk_f2.py`, base bundle
+  183.89 KB): B5c `ctx_e509363fd6ed` (child worktree `b5c-ask-ai`, E2E_PORT 4920; B5a's seams in its note were
+  checked against B5c.md:35–36, all present, so no stop-and-ask), B5b-1 `ctx_422639148fa0` (`b5b1-scan`, 4900;
+  `/scan` per the B5a review's section 3 with `foodLayout: 'modal'`), B5b-2 `ctx_8ff2a10992f2` (`b5b2-library`,
+  4905; registers `/food/library/*` from the feature's `index.ts`, which its spec says and the B5a review's aside
+  doesn't; Create food on no-match rows is B5b-2's).
+- B6a fix round still running (merged integration `cb8df77` in `7909502`; last commit `b4a900c`; running WebKit E2E
+  with one worker). B7c building.
+
+## 2026-12-07 20:50 UTC — server takeover, K30 and K34 fixed, gate green
+
+- The laptop coordinator handed over (`docs/notes/server-handoff.md`, `eb62b28`). The new coordinator (Claude Opus
+  5.5 via Antigravity) runs on google-cloud-orca-server with Orca Run `run_a371e6a90e1a`; Linux bash setup is in
+  AGENTS.md and README.md.
+- `f3af312`: K30 — `e2e/body-photos.spec.ts` skips the Blob-saving tests in WebKit on Linux as well as Windows. K34
+  part 1 — `crypto-client.ts` listens for worker `error`/`messageerror`, needs a ready handshake within 30 s
+  (`lib/cryptoProtocol.ts`), and on failure terminates the worker and rejects calls in flight, so the next run gets a
+  fresh worker.
+- The full gate on `f3af312` still failed `sync.spec.ts:211` in desktop-webkit. Its trace showed the second cause:
+  the reconnect toggle aborted the lazy `engine`/`comlink` chunk downloads after a reload, and nothing loaded them
+  again. K34 part 2: `retryLoadLater` (`sync/shared.ts`, 2 s doubling to 60 s or the next `online` event) in
+  `lifecycle.ts` and `start.ts`, with unit tests; the test's console allowance covers `/assets/*.js` loads aborted
+  by the deliberate outage. Sync E2E in all three projects, repeat-each 3: 42 passed.
+- Full gate on the result: format, lint, typecheck, 166 unit files (3,071 passed, 3 skipped), `test:scripts`, build,
+  check:bundle (15.91 KB headroom), audit exit 0; E2E 443 passed, 36 skipped, 1 failed: the K24 load flake
+  `nutrition-today.spec.ts:83` (desktop-webkit), which passed alone with `--workers=1` (3 of 3). Peak RSS of the
+  run 3.4 GB.
+- Task branches B7c, B5b-1, B5c and B5b-2 were fast-forwarded to their `origin/wip/*` snapshots and pushed; server
+  worktrees for them and B6a are ready. Next: B6a re-review 1, B7c branch CI, and the F2 nutrition re-dispatch.

@@ -15,7 +15,9 @@
  *    (`boot/settings.invalid`) and still read with defaults, like `useSettings()` does. `boot/settings.checked`
  *    reports `settings: none | valid | invalid`; the CSP guard (`e2e/db-csp.spec.ts`) waits for it;
  * 3. the catalog load (§11);
- * 4. housekeeping (§5.4), loaded on demand.
+ * 4. the sync start (§7: starts the engine only when signed in; resolves once it has started or decided not to, never
+ *    after a sync run);
+ * 5. housekeeping (§5.4), loaded on demand.
  */
 // Zod-free values only: the parser is loaded at idle (`checkSettings`).
 import { SINGLETON_IDS } from '@castiron/core/schema/base';
@@ -36,6 +38,12 @@ export interface BootOptions {
   readonly loadCatalog?: () => Promise<unknown>;
   /** B6's hook: called at idle with the stored running rest timer, when there is one. */
   readonly restoreRestTimer?: (timer: RestTimerMeta) => void | Promise<void>;
+  /**
+   * B4b's sync start (`startSync` from `@/sync`), run at idle after the catalog step. It must resolve as soon as the
+   * engine has started or decided not to start, so housekeeping never waits on the network. It receives `appVersion`
+   * (sent as `X-Castiron-Client`). Omitted in tests.
+   */
+  readonly startSync?: (appVersion: string) => Promise<unknown>;
   /** Longest wait for each idle step, in ms. Default 2,000. */
   readonly idleTimeout?: number;
 }
@@ -163,7 +171,7 @@ export async function boot(options: BootOptions): Promise<BootResult> {
 
   // In run order. Each step is [code, run]; a failure is logged as `boot/<code>.failed`.
   const steps: Step[] = [];
-  const { restoreRestTimer, loadCatalog } = options;
+  const { restoreRestTimer, loadCatalog, startSync } = options;
   if (restoreRestTimer !== undefined) {
     steps.push([
       'restTimer',
@@ -180,6 +188,7 @@ export async function boot(options: BootOptions): Promise<BootResult> {
     },
   ]);
   if (loadCatalog !== undefined) steps.push(['catalog', loadCatalog]);
+  if (startSync !== undefined) steps.push(['sync', () => startSync(options.appVersion)]);
   steps.push([
     'housekeeping',
     async () => {

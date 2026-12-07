@@ -52,7 +52,17 @@ macros, food database), and **improves on both** (do not clone them).
    responsive (iPhone 390×844 through desktop 1440+). No placeholder/lorem content in shipped UI.
 7. **Never** commit secrets, `.env` files, large raw datasets, or `node_modules`.
 
-## Environment (Windows, PowerShell 5.1)
+## Environment (Linux build server, bash) — where agents run since 2026-12-07
+- The project runs on google-cloud-orca-server (8 cores, 31 GB RAM, shared with another project). Node 26.14.0 is
+  installed through nvm. **Every bash session must first run**
+  `source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false`.
+  `scripts/env.ps1` is Windows-only; ignore it here.
+- Playwright Chromium and WebKit and their system libraries are installed. Every worktree that runs Playwright uses
+  its own port: `export E2E_PORT=NNNN`. Run long commands (CI, E2E) under `timeout`; a Playwright worker can hang on
+  teardown after the last test.
+- Laptop-era briefs say `. .\scripts\env.ps1` and `$env:E2E_PORT = 'NNNN'`: use the bash lines above instead.
+
+## Environment (Windows laptop, PowerShell 5.1) — no longer runs agents
 - Node.js 26 LTS is installed user-locally. **Every PowerShell session must first run** `. .\scripts\env.ps1`
   (from the repo root) to put `node`/`npm` on PATH. Example: `. .\scripts\env.ps1; npm test`.
 - No `&&`/`||` in PowerShell 5.1 — use `;` and check `$LASTEXITCODE`.

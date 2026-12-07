@@ -12,7 +12,7 @@ import {
   User,
   UtensilsCrossed,
 } from 'lucide-react';
-import { useSyncStatus } from '@/sync';
+import { useSyncStatus } from '@/sync/status';
 import { ListGroup, ListRowContent } from '@/ui/Card';
 import { SyncBadge, getSyncBadgeCopy } from '@/ui/SyncBadge';
 import type { MoreLinkContribution, MoreLinkGroup } from './contributions';

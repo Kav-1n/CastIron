@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearFoodCache, deleteFoodCache, putFoodCache, touchFoodCache } from './foodCache.ts';
 import { FOOD_CACHE_MAX } from './housekeeping.ts';
 import { getTableVersions } from './meta.ts';
-import { getFoodCache, getFoodCacheByGtin } from './read/foods.ts';
+import { getFoodCache, getFoodCacheByGtin, listFoodCache } from './read/foods.ts';
 import type { CastironDb } from './schema.ts';
 import { freshDb, resetDatabase } from './test/helpers.ts';
 
@@ -88,6 +88,20 @@ describe('foodCache writes and reads', () => {
       'off:3',
       'off:4',
     ]);
+  });
+
+  it('lists every cached food without touching lastUsedAt', async () => {
+    await putFoodCache({ key: 'off:1', gtin: null, food: FOOD }, { now: 100 }, db);
+    await putFoodCache({ key: `upc:${GTIN}`, gtin: GTIN, food: FOOD }, { now: 200 }, db);
+    const version = await foodCacheVersion();
+    const rows = await listFoodCache(db);
+    expect(rows.map((row) => [row.key, row.lastUsedAt]).sort()).toEqual([
+      ['off:1', 100],
+      [`upc:${GTIN}`, 200],
+    ]);
+    expect(await foodCacheVersion()).toBe(version);
+    await clearFoodCache(db);
+    expect(await listFoodCache(db)).toEqual([]);
   });
 
   it('defaults the LRU size to 5,000', () => {

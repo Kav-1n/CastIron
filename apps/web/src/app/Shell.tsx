@@ -17,7 +17,7 @@ import {
   User,
   Utensils,
 } from 'lucide-react';
-import { useSyncStatus } from '@/sync';
+import { useSyncStatus } from '@/sync/status';
 import { BrandMark } from '@/ui/BrandMark';
 import { Button } from '@/ui/Button';
 import { SyncBadge } from '@/ui/SyncBadge';
