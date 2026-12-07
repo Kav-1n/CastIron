@@ -10,6 +10,7 @@ import {
   type AssistantReplyResult,
   type FoodLine,
 } from './index.ts';
+import { UNIT_TABLE_FOR_TESTS } from './assistant-reply.ts';
 
 // Compile-time check: an extracted line is a FoodLine, so B5a's review takes it as is.
 expectTypeOf<AssistantFoodLine>().toExtend<FoodLine>();
@@ -539,6 +540,65 @@ describe('nutrition notes and hedges', () => {
     }
   });
 
+  it('[FD-11][WB-2] a labelled energy note goes whole, with its unit, from items and from skipped lines', () => {
+    const notes = [
+      'kcal: 180 kcal',
+      'calories: 250 kcal',
+      'energy: 690 kJ',
+      'Energy: 690 KJ',
+      'kcal: 150-180 kcal',
+      'calories: 150 to 180 calories',
+      'energy: ~690 kilojoules',
+      'energy: 690 kJ / 165 kcal',
+      'kcal: 1,200.5 kcal',
+      'calories: 165',
+    ];
+    for (const note of notes) {
+      expect(lines(fenced(`Chicken 150 g (${note})`)), note).toEqual(['150 g Chicken']);
+      const result = ok(extractAssistantFoodLines(fenced(`Soup (${note})`, '40 g rice')));
+      expect(
+        result.skipped.map((entry) => entry.text),
+        note,
+      ).toEqual(['Soup']);
+      for (const text of [...result.items.map((item) => item.line), 'Soup']) {
+        expect(text, note).not.toMatch(/kcal|kj|calorie|energy|\d{3}/iu);
+      }
+    }
+  });
+
+  it('[FD-11][WB-2] the three leaks of the review: kcal, calories and energy stay out of names', () => {
+    const result = ok(
+      extractAssistantFoodLines(
+        fenced(
+          'Chicken 150 g (kcal: 250 kcal)',
+          'Soup (kcal: 180 kcal)',
+          'Carrots 80 g (calories: 35 kcal)',
+          'Steamed carrots (calories: 35 kcal)',
+          'Rice 100 g (energy: 690 kJ)',
+          'Beans (energy: 150 kJ)',
+        ),
+      ),
+    );
+    expect(result.items.map((item) => item.line)).toEqual([
+      '150 g Chicken',
+      '80 g Carrots',
+      '100 g Rice',
+    ]);
+    expect(result.skipped.map((entry) => entry.text)).toEqual(['Soup', 'Steamed carrots', 'Beans']);
+  });
+
+  it('[FD-11] an energy label that is not followed by a number is left alone', () => {
+    expect(lines(fenced('150 g energy bar'))).toEqual(['150 g energy bar']);
+    expect(lines(fenced('150 g calories: none'))).toEqual(['150 g calories none']);
+  });
+
+  it('[FD-11] nested empty brackets are peeled from the inside out', () => {
+    expect(lines(fenced('100 g rice (( ))'))).toEqual(['100 g rice']);
+    expect(lines(fenced('100 g rice ([ (-) ])'))).toEqual(['100 g rice']);
+    expect(lines(fenced('100 g rice ((165 kcal))'))).toEqual(['100 g rice']);
+    expect(lines(fenced('100 g rice (a)'))).toEqual(['100 g rice']);
+  });
+
   it('[FD-11] drops milligrams and the word after them', () => {
     expect(lines(fenced('150 g chicken (450 mg sodium)'))).toEqual(['150 g chicken']);
   });
@@ -753,6 +813,41 @@ describe('items', () => {
 });
 
 describe('drift against food-lines.ts (the copied unit table)', () => {
+  it('[FD-11] the unit table is exactly the one these spellings cover', () => {
+    // A unit added to (or changed in) UNIT_DEFS alone fails here; add its spellings below and to this table.
+    expect(UNIT_TABLE_FOR_TESTS).toEqual([
+      { key: 'g', pattern: 'g|gm|gr|grams?|grammes?', out: 'g', factor: 1, metric: true },
+      { key: 'kg', pattern: 'kg|kilos?|kilograms?', out: 'g', factor: 1000, metric: true },
+      {
+        key: 'floz',
+        pattern: 'fl\\.?\\s*(?:oz|ounces?)|fluid\\s+ounces?',
+        out: 'ml',
+        factor: 29.5735295625,
+        metric: false,
+      },
+      { key: 'oz', pattern: 'oz|ounces?', out: 'g', factor: 28.349523125, metric: false },
+      { key: 'lb', pattern: 'lbs?|pounds?', out: 'g', factor: 453.59237, metric: false },
+      { key: 'ml', pattern: 'ml|milliliters?|millilitres?', out: 'ml', factor: 1, metric: true },
+      { key: 'l', pattern: 'l|liters?|litres?', out: 'ml', factor: 1000, metric: true },
+    ]);
+  });
+
+  it('[FD-11] every spelling below belongs to exactly one unit of the table, and every unit has spellings', () => {
+    const owners = new Map<string, number>();
+    for (const [word] of spellings) {
+      const matching = UNIT_TABLE_FOR_TESTS.filter((unit) =>
+        new RegExp(`^(?:${unit.pattern})$`, 'iu').test(word),
+      );
+      expect(
+        matching.map((unit) => unit.key),
+        word,
+      ).toHaveLength(1);
+      const [unit] = matching;
+      if (unit) owners.set(unit.key, (owners.get(unit.key) ?? 0) + 1);
+    }
+    expect([...owners.keys()].sort()).toEqual(UNIT_TABLE_FOR_TESTS.map((unit) => unit.key).sort());
+  });
+
   const spellings: [string, number, 'g' | 'ml'][] = [
     ['g', 1, 'g'],
     ['gm', 1, 'g'],
@@ -812,6 +907,70 @@ describe('drift against food-lines.ts (the copied unit table)', () => {
   );
 });
 
+describe('running time on the longest answer (no regex may backtrack quadratically)', () => {
+  const FULL = ASK_AI_REPLY_MAX;
+  const block = (text: string): string => `\`\`\`\n${text}\n\`\`\``;
+  const repeated = (unit: string, length = FULL): string =>
+    unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
+
+  // Runs of brackets (the empty-bracket and link scans) and of digits with separators (the energy, milligram
+  // and macro amounts). Before the fix all but '(((x', ') (' and '[x](' took 0.6 to 2.4 s in this test on the
+  // loaded server (100 to 540 ms outside Vitest); after it, 0 to 20 ms.
+  const quadraticBefore: Record<string, string> = {
+    '(': repeated('('),
+    '[': repeated('['),
+    '( ': repeated('( '),
+    '(((x': repeated('(((x'),
+    ') (': repeated(') ('),
+    '[x](': repeated('[x]('),
+    'fenced (': block(repeated('(', FULL - 10)),
+    'fenced [': block(repeated('[', FULL - 10)),
+    'fenced ( ': block(repeated('( ', FULL - 10)),
+    '1.1.1.': repeated('1.'),
+    '1,1,1,': repeated('1,'),
+    '1,2,3 ': repeated('1,2,3'),
+    'a1.1.1.': `a${repeated('1.', FULL - 1)}`,
+    '1.,1.,': repeated('1.,'),
+    '.,.,1': `${repeated('.,', FULL - 1)}1`,
+    'energy: 1.1.': `energy: ${repeated('1.', FULL - 8)}`,
+    '~ then spaces': `~${repeated('\u00a0', FULL - 2)}1`,
+  };
+  // Linear before and after; a guard that the inputs themselves are not what makes the others slow.
+  const linearAlways: Record<string, string> = {
+    spaces: ' '.repeat(FULL),
+    'many lines': repeated('rice 1 g\n'),
+    'nested pairs': repeated('(', FULL / 2) + repeated(')', FULL / 2),
+  };
+
+  function medianMs(reply: string): number {
+    extractAssistantFoodLines(reply);
+    const runs: number[] = [];
+    for (let run = 0; run < 5; run++) {
+      const start = Date.now();
+      extractAssistantFoodLines(reply);
+      runs.push(Date.now() - start);
+    }
+    return runs.sort((a, b) => a - b)[2] ?? Infinity;
+  }
+
+  // The bound is the review's 100 ms budget. The quadratic scans cost at least that much under load, and the
+  // linear ones about a fifth of it, the median of five runs steadies it when the server's load is 25 or more.
+  it.each([...Object.entries(quadraticBefore), ...Object.entries(linearAlways)])(
+    '[FD-11] 10,000 characters of %s take under 100 ms (median of five runs)',
+    (_name, reply) => {
+      expect(reply.length).toBeLessThanOrEqual(FULL);
+      expect(medianMs(reply)).toBeLessThan(100);
+    },
+  );
+
+  it('[FD-11] the same shapes still give an answer, never a throw', () => {
+    for (const reply of Object.values(quadraticBefore)) {
+      const result = extractAssistantFoodLines(reply);
+      expect(typeof result.ok).toBe('boolean');
+    }
+  });
+});
+
 describe('property: any answer', () => {
   const food = fc.constantFrom(
     'rice',
@@ -831,6 +990,7 @@ describe('property: any answer', () => {
     '## Lunch',
     'Here is the list:',
     '(35 kcal)',
+    'Soup (kcal: 180 kcal)',
     '- steamed carrots',
     'Portions are estimates.',
     '---',
@@ -843,7 +1003,15 @@ describe('property: any answer', () => {
       amount,
       unit,
       fc.constantFrom('', '- ', '* ', '1. ', '**'),
-      fc.constantFrom('', ' (about 2 tsp)', ' (165 kcal)', '.'),
+      fc.constantFrom(
+        '',
+        ' (about 2 tsp)',
+        ' (165 kcal)',
+        ' (kcal: 180 kcal)',
+        ' (calories: 250 kcal)',
+        ' (energy: 690 kJ)',
+        '.',
+      ),
     )
     .map(([name, quantity, u, bullet, tail]) => `${bullet}${name} – ~${quantity} ${u}${tail}`);
   const answer = fc
@@ -867,7 +1035,7 @@ describe('property: any answer', () => {
           ...(first.ok ? first.items : []).map((item) => item.line),
           ...shown.map((entry) => entry.text),
         ];
-        for (const text of found) expect(text).not.toMatch(/\b(?:kcal|kj)\b/iu);
+        for (const text of found) expect(text).not.toMatch(/\b(?:kcal|kj|calories|energy)\b/iu);
         if (!first.ok) return;
         for (const item of first.items) {
           expect(parseFoodLines(item.line)).toEqual({ ok: true, items: [item.parsed] });

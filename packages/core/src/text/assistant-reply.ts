@@ -125,6 +125,18 @@ const UNIT_DEFS: readonly UnitDef[] = [
   { key: 'l', pattern: 'l|liters?|litres?', out: 'ml', factor: 1000, metric: true },
 ];
 
+/**
+ * For the drift test only (assistant-reply.test.ts imports it from this file; index.ts re-exports by name, so
+ * it is not public): the unit table as data, so a unit added to `UNIT_DEFS` alone fails the test.
+ */
+export const UNIT_TABLE_FOR_TESTS = UNIT_DEFS.map(({ key, pattern, out, factor, metric }) => ({
+  key,
+  pattern,
+  out,
+  factor,
+  metric,
+}));
+
 const UNIT_RES: readonly { def: UnitDef; re: RegExp }[] = UNIT_DEFS.map((def) => ({
   def,
   re: new RegExp('(?:' + def.pattern + ')' + END_WORD + '\\.?', 'iuy'),
@@ -287,7 +299,9 @@ const HORIZONTAL_RULE = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){
 const LIST_MARKER = /^(?:[-*+•·–—](?=\s)|\d+[.)](?=\s)|\(\d+\)(?=\s))\s*/u;
 const BLOCKQUOTE = /^(?:>\s?)+/u;
 const TASK_BOX = /^\[[ xX]\]\s*/u;
-const MARKDOWN_LINK = /\[([^\]]*)\]\([^)]*\)/gu;
+// Neither the label nor the address holds another bracket: a scan over `[[[[` would otherwise read to the
+// end of the line from each one (quadratic).
+const MARKDOWN_LINK = /\[([^[\]]*)\]\([^()]*\)/gu;
 const EMPHASIS_PAIRS = /\*\*|__|~~/gu;
 const EMPHASIS_EDGE = /(?<![\p{L}\p{N}])[*_]+|[*_]+(?![\p{L}\p{N}])/gu;
 
@@ -304,27 +318,49 @@ const TOTAL_PHRASE =
   /(?<![\p{L}\p{N}_])(?:grand total|meal total|in total|total weight|total calories|total energy|altogether|overall)(?![\p{L}\p{N}_])/iu;
 const TOTAL_TABLE_ROW = /^\|\s*totals?\s*(?:\||$)/iu;
 
-const RANGE_NUMBER = '[~≈]?\\s*\\d[\\d.,]*(?:\\s*(?:[-–—]|to)\\s*\\d[\\d.,]*)?';
+/** A number: digits, then groups after a single `.` or `,` (`1,200.5`); never two separators in a row. */
+const NUMBER = '\\d+(?:[.,]\\d+)*';
+const RANGE_NUMBER = '[~≈]?\\s{0,2}' + NUMBER + '(?:\\s*(?:[-–—]|to)\\s*' + NUMBER + ')?';
 const LEFT = '(?<![\\p{L}\\p{N}_])';
-const ENERGY_AMOUNT = new RegExp(
-  LEFT + RANGE_NUMBER + '\\s*(?:kcal|cals?|calories?|kj|kilojoules?)' + END_WORD,
+/**
+ * A number never starts inside another one (`1.2.3`): a scan that began at each digit of a long number
+ * would read to its end every time, which is quadratic. The match that began at its first digit has already
+ * tried every end the later ones could. The spaces before a number are bounded for the same reason.
+ */
+const LEFT_NUMBER = LEFT + '(?<!\\d[.,])';
+const ENERGY_UNIT = '(?:kcal|cals?|calories?|kj|kilojoules?)' + END_WORD;
+const ENERGY_AMOUNT = new RegExp(LEFT_NUMBER + RANGE_NUMBER + '\\s*' + ENERGY_UNIT, 'giu');
+/** `kcal: 180`, `calories: 250 kcal`, `energy: 690 kJ`: the label goes with its number and its unit. */
+const ENERGY_LABEL = new RegExp(
+  LEFT + '(?:calories|kcal|energy)\\s*:\\s*' + RANGE_NUMBER + '(?:\\s*' + ENERGY_UNIT + ')?',
   'giu',
 );
-const ENERGY_LABEL = new RegExp(LEFT + '(?:calories|kcal|energy)\\s*:\\s*' + RANGE_NUMBER, 'giu');
-const MILLIGRAMS = new RegExp(LEFT + '\\d[\\d.,]*\\s*mg' + END_WORD + '(?:\\s+\\p{L}+)?', 'giu');
+const MILLIGRAMS = new RegExp(
+  LEFT_NUMBER + NUMBER + '\\s*mg' + END_WORD + '(?:\\s+\\p{L}+)?',
+  'giu',
+);
 const MACRO_NAMES = '(?:proteins?|carbs?|carbohydrates?|fats?|fiber|fibre)';
 const MACRO_AMOUNT = new RegExp(
-  LEFT +
-    '\\d[\\d.,]*\\s*g\\s*(?:of\\s+)?' +
+  LEFT_NUMBER +
+    NUMBER +
+    '\\s*g\\s*(?:of\\s+)?' +
     MACRO_NAMES +
     '(?![\\p{L}\\p{N}_-])(?=\\.?\\s*(?:[,;|()\\[\\]]|$))',
   'giu',
 );
 const MACRO_LABEL = new RegExp(
-  LEFT + '(?:' + MACRO_NAMES + '|[pcf])\\s*:\\s*\\d[\\d.,]*\\s*g' + END_WORD,
+  LEFT + '(?:' + MACRO_NAMES + '|[pcf])\\s*:\\s*' + NUMBER + '\\s*g' + END_WORD,
   'giu',
 );
-const EMPTY_BRACKETS = /\(\s*[\p{P}\p{S}\s]*\)|\[\s*[\p{P}\p{S}\s]*\]/gu;
+/**
+ * A pair of brackets with only punctuation, symbols and spaces inside. The inside never holds a bracket, so
+ * a scan stops at the next one instead of reading to the end of the line from every opening bracket
+ * (quadratic); `dropNotes` peels nested pairs from the inside out by running this until nothing changes.
+ */
+const EMPTY_BRACKETS = /\((?:(?![()[\]])[\p{P}\p{S}\s])*\)|\[(?:(?![()[\]])[\p{P}\p{S}\s])*\]/gu;
+
+/** Each pass peels one level of nested empty pairs; sixteen levels is far past any note, and bounds the cost. */
+const EMPTY_BRACKET_PASSES = 16;
 
 function collapse(text: string): string {
   return text.replace(/[ \t]+/gu, ' ').trim();
@@ -362,13 +398,13 @@ function cleanMarkdown(line: string): Cleaned {
 /** Rule 5: nothing the AI says about nutrition is kept, and neither are hedges. */
 function dropNotes(text: string): string {
   let next = text
-    .replace(ENERGY_AMOUNT, ' ')
     .replace(ENERGY_LABEL, ' ')
+    .replace(ENERGY_AMOUNT, ' ')
     .replace(MILLIGRAMS, ' ')
     .replace(MACRO_AMOUNT, ' ')
     .replace(MACRO_LABEL, ' ')
     .replace(HEDGES, ' ');
-  for (;;) {
+  for (let pass = 0; pass < EMPTY_BRACKET_PASSES; pass++) {
     const before = next;
     next = next.replace(EMPTY_BRACKETS, ' ');
     if (next === before) break;

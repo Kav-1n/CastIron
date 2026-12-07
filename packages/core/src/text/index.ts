@@ -11,5 +11,17 @@ export * from './username.ts';
 export * from './quick-add.ts';
 export * from './decimal.ts';
 export * from './food-lines.ts';
-export * from './assistant-reply.ts';
+export {
+  ASK_AI_PROMPT,
+  ASK_AI_PROMPT_VERSION,
+  ASK_AI_REPLY_MAX,
+  extractAssistantFoodLines,
+} from './assistant-reply.ts';
+export type {
+  AssistantFoodItem,
+  AssistantFoodLine,
+  AssistantReplyResult,
+  AssistantSkippedLine,
+  AssistantSkipReason,
+} from './assistant-reply.ts';
 export * from './normalize.ts';
