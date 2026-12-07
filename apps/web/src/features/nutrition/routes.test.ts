@@ -4,7 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { todayDay } from '@/lib/dates';
 import { dayFromPath, diaryPath, emitDiaryCommand, useDiaryCommand } from './commandChannel';
 import { nutritionCommands } from './commands';
-import { parseAddFoodSearch, parseDiarySearch, nutritionRoutes, SEARCH_PARAM_MAX } from './routes';
+import {
+  parseAddFoodSearch,
+  parseDiarySearch,
+  parseScanFoodSearch,
+  nutritionRoutes,
+  SEARCH_PARAM_MAX,
+} from './routes';
 
 /** Runs one contributed command and waits for its lazily loaded body. */
 async function runCommand(id: string, navigate: (to: string) => void): Promise<void> {
@@ -51,6 +57,42 @@ describe('nutrition/routes search params', () => {
       empty,
     );
     expect(parseAddFoodSearch({ q: Number.NaN, section: Infinity })).toStrictEqual(empty);
+  });
+
+  it('keeps a valid scanner section and returnTo (512 characters is the limit)', () => {
+    const longest = `/food/${'a'.repeat(506)}`;
+    expect(longest).toHaveLength(512);
+    expect(
+      parseScanFoodSearch({ section: 'abc', returnTo: '/food/2026-12-05/add?q=oats' }),
+    ).toStrictEqual({
+      section: 'abc',
+      returnTo: '/food/2026-12-05/add?q=oats',
+    });
+    expect(parseScanFoodSearch({ returnTo: longest }).returnTo).toBe(longest);
+  });
+
+  it('drops an unsafe scanner returnTo and bad section text', () => {
+    const bad = [
+      '//evil.example',
+      'https://evil.example',
+      '/food/\\evil',
+      '/food/a b',
+      '/food/a\nb',
+      `/food/${'a'.repeat(507)}`,
+      '/settings',
+      '',
+    ];
+    for (const returnTo of bad) {
+      expect(parseScanFoodSearch({ returnTo }).returnTo).toBeUndefined();
+    }
+    expect(
+      parseScanFoodSearch({ section: 'x'.repeat(SEARCH_PARAM_MAX + 1) }).section,
+    ).toBeUndefined();
+    // Only the scanner's two keys come back.
+    expect(Object.keys(parseScanFoodSearch({ tab: 'quick', q: 'a' })).sort()).toEqual([
+      'returnTo',
+      'section',
+    ]);
   });
 
   it('caps a long query and reads the typed values the URL parser produces', () => {

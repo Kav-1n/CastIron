@@ -9,6 +9,7 @@ import { resetUpcBaseUrlForTests } from './lookup';
 import { createOffLimiter } from '../off/limiter';
 import { setOffLimiterForTests } from '../off/limiter';
 import { setScanClientForTests, type ScanClient } from './client';
+import { parseScanFoodSearch } from '../routes';
 import { ScanPage, hrefWithBarcode } from './ScanPage';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -420,4 +421,17 @@ describe('hrefWithBarcode', () => {
     expect(hrefWithBarcode(hrefWithBarcode(base, GTIN), null)).toContain('fixEntryId=e1');
     expect(hrefWithBarcode(hrefWithBarcode(base, GTIN), null)).not.toContain('barcode');
   });
+});
+
+describe('ScanPage with a hand-edited returnTo', () => {
+  it.each(['//evil.example', 'https://evil.example', '/food/\\evil'])(
+    'ignores %s and opens the serving picker as usual',
+    async (returnTo) => {
+      shard = 'hit';
+      render(<ScanPage day={DAY} search={parseScanFoodSearch({ returnTo })} />);
+      await enterManually('011110869562');
+      expect(await screen.findByTestId('scan-result')).toBeInTheDocument();
+      expect(navigateMock).not.toHaveBeenCalled();
+    },
+  );
 });

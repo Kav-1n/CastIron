@@ -21,7 +21,6 @@ import { expect, test } from './support/test';
 test.use({ serviceWorkers: 'block' });
 
 const today = localDay();
-const OFF_BUTTON = /^Search Open Food Facts for /;
 
 async function openSearch(page: Page, q = ''): Promise<void> {
   await page.goto(`/food/${today}/add?tab=search${q === '' ? '' : `&q=${q}`}`);
