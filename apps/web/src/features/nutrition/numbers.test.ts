@@ -16,6 +16,13 @@ describe('readDecimal', () => {
     expect(readDecimal('abc', { locale: 'en-US' })).toEqual({ ok: false, error: 'invalid' });
     expect(readDecimal('  ', { locale: 'en-US' })).toEqual({ ok: false, error: 'empty' });
   });
+  it('rejects a single grouping mark before three digits instead of reading a thousand', () => {
+    expect(readDecimal('1,500', { locale: 'en-US' })).toEqual({ ok: false, error: 'invalid' });
+    expect(readDecimal('1.500', { locale: 'de-DE' })).toEqual({ ok: false, error: 'invalid' });
+    expect(readDecimal('1.500', { locale: 'en-US' })).toEqual({ ok: true, value: 1.5 });
+    expect(readDecimal('1,500', { locale: 'de-DE' })).toEqual({ ok: true, value: 1.5 });
+    expect(readDecimal('1,25', { locale: 'en-US' })).toEqual({ ok: true, value: 1.25 });
+  });
   it('applies max and positive', () => {
     expect(readDecimal('0', { locale: 'en-US', positive: true }).ok).toBe(false);
     expect(readDecimal('0', { locale: 'en-US' }).ok).toBe(true);
@@ -27,8 +34,19 @@ describe('readDecimal', () => {
 describe('formatInputNumber', () => {
   it('pre-fills without grouping', () => {
     expect(formatInputNumber(1500.25, 'en-US')).toBe('1500.25');
-    expect(formatInputNumber(1500.256, 'de-DE')).toBe('1500,26');
+    expect(formatInputNumber(1500.256, 'de-DE', 2)).toBe('1500,26');
     expect(formatInputNumber(2.5, 'en-US', 0)).toBe('3');
     expect(localeExample('de-DE')).toBe('1,5');
+  });
+  it('keeps stored values exact by default, so a re-save changes nothing', () => {
+    expect(formatInputNumber(31.25, 'en-US')).toBe('31.25');
+    expect(formatInputNumber(1.375, 'de-DE')).toBe('1,375');
+    expect(formatInputNumber(0.1 + 0.2, 'en-US')).toBe('0.3');
+    for (const value of [31.25, 1.375, 0.125, 2.5]) {
+      expect(readDecimal(formatInputNumber(value, 'de-DE'), { locale: 'de-DE' })).toEqual({
+        ok: true,
+        value,
+      });
+    }
   });
 });

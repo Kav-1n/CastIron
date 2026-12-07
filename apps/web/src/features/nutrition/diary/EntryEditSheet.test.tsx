@@ -1,5 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NutritionSnapshot } from '@castiron/core/schema';
 import { defaultSettings } from '@/db';
@@ -63,7 +64,11 @@ function quick(flags: Record<string, unknown> = {}): DiaryEntryRecord {
 const onOpenChange = vi.fn();
 const onDelete = vi.fn();
 
-function renderSheet(entry: DiaryEntryRecord | null, numbersLight = false) {
+function renderSheet(
+  entry: DiaryEntryRecord | null,
+  numbersLight = false,
+  extraActions?: ReactNode,
+) {
   return render(
     <EntryEditSheet
       entry={entry}
@@ -76,6 +81,7 @@ function renderSheet(entry: DiaryEntryRecord | null, numbersLight = false) {
       numbersLight={numbersLight}
       locale="en-US"
       onDelete={onDelete}
+      {...(extraActions ? { extraActions } : {})}
     />,
   );
 }
@@ -112,6 +118,15 @@ describe('nutrition/EntryEditSheet helpers', () => {
     expect(quickDraftOf(quick(), 'kj', 'en-US').energy).toBe('836.8');
     const unnamed = { ...quick(), name: 'Quick add' } as DiaryEntryRecord;
     expect(quickDraftOf(unnamed, 'kcal').label).toBe('');
+  });
+
+  it('pre-fills stored decimals exactly, so saving unchanged keeps them', () => {
+    const entry = { ...quick(), totals: { energyKcal: 212.5, proteinG: 31.25, fatG: 1.375 } };
+    expect(quickDraftOf(entry as DiaryEntryRecord, 'kcal', 'en-US')).toMatchObject({
+      energy: '212.5',
+      proteinG: '31.25',
+      fatG: '1.375',
+    });
   });
 });
 
@@ -243,6 +258,18 @@ describe('nutrition/EntryEditSheet (NU-2)', () => {
     expect(onDelete).toHaveBeenCalledWith(entry);
   });
 
+  it('shows caller actions beside Delete in both editors (the B5b-2 slot)', async () => {
+    const extra = <button type="button">Fix food values</button>;
+    renderSheet(record({}), false, extra);
+    let sheet = await screen.findByTestId('entry-sheet');
+    expect(within(sheet).getByRole('button', { name: 'Fix food values' })).toBeInTheDocument();
+    cleanup();
+    renderSheet(quick(), false, extra);
+    sheet = await screen.findByTestId('entry-sheet');
+    expect(within(sheet).getByRole('button', { name: 'Fix food values' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+  });
+
   it('opens an entry from a newer app version read-only', async () => {
     renderSheet(record({}, { v: 999 }));
     const sheet = await screen.findByTestId('entry-sheet');
@@ -285,5 +312,45 @@ describe('nutrition/EntryEditSheet (NU-2)', () => {
       expect(updateEntry).toHaveBeenCalledTimes(1);
     });
     expect(lastSaved()['flags']).not.toHaveProperty('energyDerived');
+  });
+
+  it('keeps a Timeline quick entry out of every section unless one is picked', async () => {
+    const user = userEvent.setup();
+    renderSheet({ ...quick(), sectionId: null });
+    const sheet = await screen.findByTestId('entry-sheet');
+    expect(within(sheet).getByRole('button', { name: /No section/ })).toBeInTheDocument();
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(updateEntry).toHaveBeenCalledTimes(1);
+    });
+    expect(lastSaved()['sectionId']).toBeNull();
+  });
+
+  it('keeps a Timeline food entry out of every section, and can move it into one', async () => {
+    const user = userEvent.setup();
+    renderSheet(record({}, { sectionId: null }));
+    const sheet = await screen.findByTestId('entry-sheet');
+    await user.click(within(sheet).getByRole('button', { name: /No section/ }));
+    await user.click(await screen.findByRole('option', { name: sections[2]?.name ?? '' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(updateEntry).toHaveBeenCalledTimes(1);
+    });
+    expect(lastSaved()['sectionId']).toBe(sections[2]?.id);
+  });
+
+  it('saves a quick entry with unchanged decimals exactly as stored', async () => {
+    const user = userEvent.setup();
+    renderSheet({ ...quick(), totals: { energyKcal: 212.5, proteinG: 31.25, carbsG: 1.375 } });
+    const sheet = await screen.findByTestId('entry-sheet');
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(updateEntry).toHaveBeenCalledTimes(1);
+    });
+    expect(lastSaved()['totals']).toMatchObject({
+      energyKcal: 212.5,
+      proteinG: 31.25,
+      carbsG: 1.375,
+    });
   });
 });

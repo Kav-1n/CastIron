@@ -1,17 +1,23 @@
 /**
  * Quick add (NU-4): energy and macros without a food. Energy is focused first (Protein in numbers-light, where energy
  * is never shown); Cmd/Ctrl+Enter adds from any field. When only macros are typed, energy is worked out from them and
- * the entry is marked "from macros". A soft warning never blocks: the button becomes "Add as typed".
+ * the entry is marked "from macros". A soft warning shows live under Energy while typing and never blocks: the first
+ * press of Add saves the numbers as typed.
  *
  * B5c reuses this form for its review step (`initial`, `submitLabel`), so it owns no write.
  */
 import { useState, type SyntheticEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { EnergyUnit, NutritionSnapshot } from '@castiron/core/schema';
-import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
-import { sectionName, type DiarySection } from '../data';
+import {
+  NO_SECTION_KEY,
+  sectionIdOfKey,
+  sectionName,
+  sectionPickerOptions,
+  type DiarySection,
+} from '../data';
 import {
   EMPTY_QUICK_ADD,
   checkQuickAdd,
@@ -69,14 +75,17 @@ export function QuickAddForm({
   secondaryActions,
 }: QuickAddFormProps) {
   const [draft, setDraft] = useState<QuickAddDraft>(initial);
-  const [section, setSection] = useState<string | null>(sectionId ?? sections[0]?.id ?? null);
+  // Editing keeps the entry where it is, including "No section" for a Timeline entry; adding defaults to a section.
+  const withNone = mode === 'edit' && sectionId === null;
+  const [section, setSection] = useState<string | null>(
+    withNone ? null : (sectionId ?? sections[0]?.id ?? null),
+  );
   const [submitted, setSubmitted] = useState(false);
-  /** The draft the user already saw a warning for; adding it again means "as typed". */
-  const [warnedFor, setWarnedFor] = useState<QuickAddDraft | null>(null);
   const options = { energyUnit, numbersLight, ...(locale ? { locale } : {}) };
   const result = checkQuickAdd(draft, options);
   const helper = derivedHelper(draft, options);
-  const warningShown = warnedFor === draft && result.ok && result.warningText !== null;
+  /** Energy warnings only: numbers-light never shows energy, so it never warns about it. */
+  const warningText = !numbersLight && result.ok ? result.warningText : null;
   const errors: Partial<Record<QuickAddField, string>> =
     submitted && !result.ok ? result.fieldErrors : {};
   const formError = submitted && !result.ok ? result.formError : null;
@@ -89,10 +98,6 @@ export function QuickAddForm({
     event?.preventDefault();
     setSubmitted(true);
     if (!result.ok) return;
-    if (result.warningText !== null && warnedFor !== draft) {
-      setWarnedFor(draft);
-      return;
-    }
     const saved = await onSubmit({
       snapshot: result.snapshot,
       energyDerived: result.energyDerived,
@@ -101,7 +106,6 @@ export function QuickAddForm({
     if (saved) {
       setDraft(EMPTY_QUICK_ADD);
       setSubmitted(false);
-      setWarnedFor(null);
     }
   };
 
@@ -133,15 +137,29 @@ export function QuickAddForm({
         </p>
       ) : null}
       {numbersLight ? null : (
-        <TextField
-          label={energyFieldLabel(energyUnit)}
-          inputMode="decimal"
-          value={draft.energy}
-          onChange={set('energy')}
-          autoFocus={autoFocus}
-          {...(helper ? { description: helper } : {})}
-          {...fieldError('energy')}
-        />
+        <div className="flex flex-col gap-2">
+          <TextField
+            label={energyFieldLabel(energyUnit)}
+            inputMode="decimal"
+            value={draft.energy}
+            onChange={set('energy')}
+            autoFocus={autoFocus}
+            {...(helper ? { description: helper } : {})}
+            {...fieldError('energy')}
+          />
+          {/* Always mounted so screen readers hear the warning when it appears (food.md Route 3). */}
+          <p
+            aria-live="polite"
+            data-quick-add-warning
+            className={
+              warningText
+                ? 'rounded-md bg-warning-soft px-3 py-2 text-[length:var(--text-sm)] text-warning-text'
+                : 'sr-only'
+            }
+          >
+            {warningText ?? ''}
+          </p>
+        </div>
       )}
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-3">
         <TextField
@@ -177,17 +195,14 @@ export function QuickAddForm({
       {sections.length > 0 ? (
         <Select
           label="Section"
-          options={sections.map((item) => ({ id: item.id, label: item.name }))}
-          selectedKey={section}
-          onSelectionChange={setSection}
+          options={sectionPickerOptions(sections, withNone)}
+          selectedKey={section ?? (withNone ? NO_SECTION_KEY : null)}
+          onSelectionChange={(key) => {
+            setSection(sectionIdOfKey(key));
+          }}
         />
       ) : null}
       {extraFields}
-      {warningShown ? (
-        <Banner variant="warning" title="Double-check these numbers">
-          {result.warningText}
-        </Banner>
-      ) : null}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {secondaryActions}
         <span className="mr-auto hidden text-[length:var(--text-xs)] text-fg-muted min-[700px]:inline">
@@ -199,11 +214,7 @@ export function QuickAddForm({
           </Button>
         ) : null}
         <Button type="submit" variant="primary" isPending={isPending}>
-          {warningShown
-            ? mode === 'edit'
-              ? 'Save as typed'
-              : 'Add as typed'
-            : (submitLabel ?? `Add to ${sectionName(sections, section)}`)}
+          {submitLabel ?? `Add to ${sectionName(sections, section)}`}
         </Button>
       </div>
     </form>

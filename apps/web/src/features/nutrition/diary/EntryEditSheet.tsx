@@ -3,7 +3,7 @@
  * works offline and never looks the food up again), the time, section, day and note; delete with Undo. Quick-add
  * entries edit their typed numbers instead. An entry saved by a newer app version opens read-only.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Trash2 } from 'lucide-react';
 import { snapshotLoggable, type LoggableFood } from '@castiron/core/nutrition';
 import { NOTE_MAX, type DiaryEntryFields, type EnergyUnit } from '@castiron/core/schema';
@@ -16,7 +16,10 @@ import { Sheet } from '@/ui/Dialog';
 import { Select } from '@/ui/Select';
 import { TextAreaField, TextField } from '@/ui/TextField';
 import {
+  NO_SECTION_KEY,
   entryFieldsOf,
+  sectionIdOfKey,
+  sectionPickerOptions,
   snapshotFields,
   updateEntry,
   type DiaryEntryRecord,
@@ -48,7 +51,7 @@ export function quickDraftOf(
   locale?: string,
 ): QuickAddDraft {
   const number = (value: number | undefined): string =>
-    value === undefined ? '' : formatInputNumber(value, locale, 1);
+    value === undefined ? '' : formatInputNumber(value, locale);
   const kcal = entry.totals['energyKcal'];
   const energy =
     kcal === undefined || isEnergyDerived(entry)
@@ -131,6 +134,7 @@ interface EditorProps {
   readonly isReadOnly: boolean;
   readonly onSaved: () => void;
   readonly onDelete: () => void;
+  readonly extraActions?: ReactNode;
 }
 
 /** The user's sections, plus "Other" when the entry's section was removed, so the picker shows where it is. */
@@ -144,10 +148,7 @@ function sectionsWithOther(
 }
 
 function sectionOptions(sections: readonly DiarySection[], sectionId: string | null) {
-  return sectionsWithOther(sections, sectionId).map((section) => ({
-    id: section.id,
-    label: section.name,
-  }));
+  return sectionPickerOptions(sectionsWithOther(sections, sectionId), sectionId === null);
 }
 
 function placement(details: Details, sectionId: string | null) {
@@ -180,6 +181,26 @@ function DeleteButton({
   );
 }
 
+/** Delete, then any caller actions (B5b-2's "Fix food values"), on the left of the editor's button row. */
+function SecondaryActions({
+  onDelete,
+  isDisabled,
+  extraActions,
+  className = '',
+}: {
+  readonly onDelete: () => void;
+  readonly isDisabled: boolean;
+  readonly extraActions?: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <span className={`flex flex-wrap items-center gap-2 ${className}`}>
+      <DeleteButton onDelete={onDelete} isDisabled={isDisabled} />
+      {extraActions}
+    </span>
+  );
+}
+
 function FoodEntryEditor({
   entry,
   food,
@@ -191,6 +212,7 @@ function FoodEntryEditor({
   isReadOnly,
   onSaved,
   onDelete,
+  extraActions,
 }: EditorProps & { readonly food: LoggableFood }) {
   const draft = useServingDraft(
     food,
@@ -244,15 +266,20 @@ function FoodEntryEditor({
         <Select
           label="Section"
           options={sectionOptions(sections, entry.sectionId)}
-          selectedKey={sectionId}
-          onSelectionChange={setSectionId}
+          selectedKey={sectionId ?? NO_SECTION_KEY}
+          onSelectionChange={(key) => {
+            setSectionId(sectionIdOfKey(key));
+          }}
         />
       ) : null}
       <DetailFields details={details} onChange={setDetails} today={today} showErrors={showErrors} />
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <span className="mr-auto">
-          <DeleteButton onDelete={onDelete} isDisabled={isReadOnly} />
-        </span>
+        <SecondaryActions
+          onDelete={onDelete}
+          isDisabled={isReadOnly}
+          extraActions={extraActions}
+          className="mr-auto"
+        />
         <Button type="submit" variant="primary" isPending={isPending} isDisabled={isReadOnly}>
           Save
         </Button>
@@ -271,6 +298,7 @@ function QuickEntryEditor({
   isReadOnly,
   onSaved,
   onDelete,
+  extraActions,
 }: EditorProps) {
   const [details, setDetails] = useState<Details>({
     day: entry.day,
@@ -320,7 +348,9 @@ function QuickEntryEditor({
           showErrors={showErrors}
         />
       }
-      secondaryActions={<DeleteButton onDelete={onDelete} isDisabled={isReadOnly} />}
+      secondaryActions={
+        <SecondaryActions onDelete={onDelete} isDisabled={isReadOnly} extraActions={extraActions} />
+      }
       {...(locale ? { locale } : {})}
     />
   );
@@ -338,6 +368,8 @@ export interface EntryEditSheetProps {
   readonly locale?: string;
   /** Delete was chosen: the sheet closes without returning focus, and the diary deletes and moves focus. */
   readonly onDelete: (entry: DiaryEntryRecord) => void;
+  /** Extra buttons beside Delete in both editors (B5b-2 passes "Fix food values" here). */
+  readonly extraActions?: ReactNode;
 }
 
 export function EntryEditSheet({
@@ -351,6 +383,7 @@ export function EntryEditSheet({
   numbersLight,
   locale,
   onDelete,
+  extraActions,
 }: EntryEditSheetProps) {
   const [deletedId, setDeletedId] = useState<string | null>(null);
   if (!entry) return null;
@@ -365,6 +398,7 @@ export function EntryEditSheet({
     numbersLight,
     ...(locale ? { locale } : {}),
     isReadOnly,
+    ...(extraActions ? { extraActions } : {}),
     onSaved: () => {
       onOpenChange(false);
     },
