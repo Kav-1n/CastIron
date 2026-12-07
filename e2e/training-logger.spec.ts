@@ -1,6 +1,49 @@
+import type { Page } from '@playwright/test';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS, TARGETS_DEFAULTS } from '@castiron/core/schema';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+
+async function waitForCatalogReady(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(
+          () =>
+            new Promise<boolean>((resolve) => {
+              const req = indexedDB.open('castiron');
+              req.onerror = () => {
+                resolve(false);
+              };
+              req.onsuccess = () => {
+                const db = req.result;
+                try {
+                  if (!db.objectStoreNames.contains('meta')) {
+                    db.close();
+                    resolve(false);
+                    return;
+                  }
+                  const tx = db.transaction('meta', 'readonly');
+                  const getReq = tx.objectStore('meta').get('catalog');
+                  getReq.onsuccess = () => {
+                    const row = getReq.result as { value?: unknown } | undefined;
+                    db.close();
+                    resolve(row?.value != null);
+                  };
+                  getReq.onerror = () => {
+                    db.close();
+                    resolve(false);
+                  };
+                } catch {
+                  db.close();
+                  resolve(false);
+                }
+              };
+            }),
+        ),
+      { timeout: 45_000, intervals: [200, 500, 1_000] },
+    )
+    .toBe(true);
+}
 
 const W_SINGLE = '00000000-0000-4000-8000-00000000b621';
 const SLOT_BENCH = '00000000-0000-4000-8000-00000000b622';
@@ -83,6 +126,7 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
     });
 
     await page.goto(`/train/workout/${W_SINGLE}`);
+    await waitForCatalogReady(page);
     await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
       timeout: 20_000,
     });
@@ -251,6 +295,7 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
     });
 
     await page.goto(`/train/workout/${W_SUPERSET}`);
+    await waitForCatalogReady(page);
     await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
       timeout: 20_000,
     });
@@ -322,6 +367,7 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
     });
 
     await page.goto(`/train/workout/${W_SINGLE}`);
+    await waitForCatalogReady(page);
     await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
       timeout: 20_000,
     });
@@ -408,6 +454,7 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
     });
 
     await page.goto(`/train/workout/${W_BW_CARDIO}`);
+    await waitForCatalogReady(page);
     await expect(page.getByRole('heading', { name: 'Pull-Up' }).first()).toBeVisible({
       timeout: 20_000,
     });
@@ -539,6 +586,7 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
     });
 
     await page.goto(`/train/workout/${W_FINISH}`);
+    await waitForCatalogReady(page);
     await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
       timeout: 20_000,
     });

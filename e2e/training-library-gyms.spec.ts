@@ -1,6 +1,49 @@
+import type { Page } from '@playwright/test';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+
+async function waitForCatalogReady(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(
+          () =>
+            new Promise<boolean>((resolve) => {
+              const req = indexedDB.open('castiron');
+              req.onerror = () => {
+                resolve(false);
+              };
+              req.onsuccess = () => {
+                const db = req.result;
+                try {
+                  if (!db.objectStoreNames.contains('meta')) {
+                    db.close();
+                    resolve(false);
+                    return;
+                  }
+                  const tx = db.transaction('meta', 'readonly');
+                  const getReq = tx.objectStore('meta').get('catalog');
+                  getReq.onsuccess = () => {
+                    const row = getReq.result as { value?: unknown } | undefined;
+                    db.close();
+                    resolve(row?.value != null);
+                  };
+                  getReq.onerror = () => {
+                    db.close();
+                    resolve(false);
+                  };
+                } catch {
+                  db.close();
+                  resolve(false);
+                }
+              };
+            }),
+        ),
+      { timeout: 45_000, intervals: [200, 500, 1_000] },
+    )
+    .toBe(true);
+}
 
 const DB_GYM_ID = '00000000-0000-4000-8000-00000000b610';
 const WORKOUT_SWAP_ID = '00000000-0000-4000-8000-00000000b611';
@@ -12,6 +55,7 @@ test.describe('Training exercise library & gyms (TR-1, TR-2, PG-8)', () => {
   }) => {
     test.slow();
     await page.goto('/train/exercises');
+    await waitForCatalogReady(page);
 
     await expect(page.getByRole('heading', { level: 1, name: 'Exercises' })).toBeVisible({
       timeout: 15_000,
@@ -49,6 +93,7 @@ test.describe('Training exercise library & gyms (TR-1, TR-2, PG-8)', () => {
     test.skip(browserName !== 'chromium', 'Performance budget measured on Chromium');
     test.slow();
     await page.goto('/train/exercises');
+    await waitForCatalogReady(page);
     await expect(page.getByText(/Barbell Bench Press/i).first()).toBeVisible({ timeout: 20_000 });
 
     const baseQueries = [
@@ -154,6 +199,7 @@ test.describe('Training exercise library & gyms (TR-1, TR-2, PG-8)', () => {
     });
 
     await page.goto(`/train/workout/${WORKOUT_SWAP_ID}`);
+    await waitForCatalogReady(page);
     await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
       timeout: 20_000,
     });
@@ -217,5 +263,34 @@ test.describe('Training exercise library & gyms (TR-1, TR-2, PG-8)', () => {
       timeout: 15_000,
     });
     await expectNoAxeViolations(page);
+  });
+
+  test('[TR-1] [TR-8] hand-edited search URLs cap over-long q at 200, drop invalid filters, and keep numeric q=1234', async ({
+    page,
+  }) => {
+    test.slow();
+
+    // 1. Over-long q (300 chars) on /train/exercises is capped at 200 chars in the search field.
+    const longQ = 'x'.repeat(300);
+    await page.goto(`/train/exercises?q=${longQ}`);
+    await waitForCatalogReady(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Exercises' })).toBeVisible();
+    await expect(page.getByLabel('Search exercises')).toHaveValue('x'.repeat(200));
+
+    // 2. Invalid muscle=foo and custom=maybe are dropped, and the library still lists exercises.
+    await page.goto('/train/exercises?muscle=foo&custom=maybe');
+    await expect(page.getByText(/Barbell Bench Press/i).first()).toBeVisible({ timeout: 15_000 });
+
+    // 3. Numeric q=1234 is preserved as "1234".
+    await page.goto('/train/exercises?q=1234');
+    await expect(page.getByLabel('Search exercises')).toHaveValue('1234');
+
+    // 4. Same guarantees on /train/history.
+    await page.goto(`/train/history?q=${'y'.repeat(300)}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
+    await expect(page.getByLabel('Search workouts')).toHaveValue('y'.repeat(200));
+
+    await page.goto('/train/history?q=1234');
+    await expect(page.getByLabel('Search workouts')).toHaveValue('1234');
   });
 });

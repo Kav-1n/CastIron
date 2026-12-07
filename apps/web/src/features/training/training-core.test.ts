@@ -28,10 +28,23 @@ import {
   startEmptyWorkout,
 } from './actions';
 import { formatNeedsLine } from './copy';
-import { exerciseName, getLastSessionSets } from './data';
+import { exerciseName, getLastSessionSets, humanizeExerciseId } from './data';
 import { getSubstitutionLookup, prepareGyms } from './gyms';
 import { writeGyms } from './gymWrite';
-import { insertOrderWithRebalance, orderBetween } from './logger/order';
+import {
+  clearDismissedOrders,
+  dismissPlannedOrder,
+  getDismissedOrdersMap,
+  undismissPlannedOrder,
+} from './logger/dismissedOrders';
+import {
+  insertOrderWithRebalance,
+  nextAppendOrder,
+  ORDER_STEP,
+  orderBetween,
+  reservedOrderForIndex,
+  warmupOrdersBefore,
+} from './logger/order';
 import { matchPreviousSet, prefillExerciseSlot } from './logger/prefill';
 import {
   adjustRestTimer,
@@ -42,8 +55,9 @@ import {
   startRestTimer,
 } from './logger/restTimer';
 import { canSaveWorkoutAsRoutine, saveWorkoutAsRoutine } from './logger/saveAsRoutine';
-import { parseDurationInput } from './logger/SetRow';
+import { applyDurationMask, parseDurationInput } from './logger/SetRow';
 import { createWakeLockController } from './logger/wakeLock';
+import { getDecimalSeparator } from './logger/WorkoutNumberPad';
 import {
   parseExercisesSearch,
   parseHistorySearch,
@@ -960,8 +974,8 @@ describe('Training core logic', () => {
     expect(hits.some((e) => e.id === 'fx:No_Needs_Lift')).toBe(true);
   });
 
-  describe('Zod-free route search validation (B4c bundle guard)', () => {
-    it('[TR-1] [TR-8] keeps ROUTE_MUSCLES and ROUTE_EQUIPMENT equal to core schema options and parses valid/malformed params without throwing', () => {
+  describe('Zod-free route search validation (B4c bundle guard & fix round item 4)', () => {
+    it('[TR-1] [TR-8] keeps ROUTE_MUSCLES and ROUTE_EQUIPMENT equal to core schema options, returns every owned key explicitly, caps long strings at 200, and accepts numeric/boolean q', () => {
       expect(ROUTE_MUSCLES).toEqual(Muscle.options);
       expect(ROUTE_EQUIPMENT).toEqual(Equipment.options);
 
@@ -984,30 +998,63 @@ describe('Training core logic', () => {
         selected: 'fx:Barbell_Bench_Press_-_Medium_Grip',
       });
 
-      expect(
-        parseExercisesSearch({
-          q: '',
-          muscle: 'not-a-muscle',
-          equipment: 'laser-beam',
-          custom: '0',
-          fits: false,
-          selected: 'x'.repeat(SEARCH_PARAM_MAX + 1),
-        }),
-      ).toEqual({
+      // Every owned key is returned explicitly (as undefined when invalid) so TanStack Router
+      // never leaks raw parent URL params through.
+      const invalidEx = parseExercisesSearch({
+        q: '',
+        muscle: 'not-a-muscle',
+        equipment: 'laser-beam',
+        custom: '0',
+        fits: false,
+        selected: 'x'.repeat(SEARCH_PARAM_MAX + 50),
+      });
+      expect(Object.keys(invalidEx).sort()).toEqual([
+        'custom',
+        'equipment',
+        'fits',
+        'muscle',
+        'q',
+        'selected',
+      ]);
+      expect(invalidEx).toEqual({
+        q: undefined,
+        muscle: undefined,
+        equipment: undefined,
         custom: false,
         fits: false,
+        selected: 'x'.repeat(SEARCH_PARAM_MAX),
       });
 
+      // Numeric & boolean query values convert via String() (`?q=1234` -> '1234'); invalid values become undefined.
       expect(
         parseExercisesSearch({
-          q: 123,
+          q: 1234,
           muscle: null,
           equipment: {},
           custom: 'maybe',
           fits: 42,
           selected: [],
         }),
-      ).toEqual({});
+      ).toEqual({
+        q: '1234',
+        muscle: undefined,
+        equipment: undefined,
+        custom: undefined,
+        fits: undefined,
+        selected: undefined,
+      });
+
+      expect(
+        parseExercisesSearch({
+          q: true,
+        }).q,
+      ).toBe('true');
+
+      expect(
+        parseExercisesSearch({
+          q: Number.NaN,
+        }).q,
+      ).toBeUndefined();
 
       expect(
         parseHistorySearch({
@@ -1020,12 +1067,252 @@ describe('Training core logic', () => {
         selected: '00000000-0000-4000-8000-000000000010',
       });
 
-      expect(
-        parseHistorySearch({
-          q: 'a'.repeat(SEARCH_PARAM_MAX + 5),
-          selected: '',
+      const cappedHistory = parseHistorySearch({
+        q: 'a'.repeat(SEARCH_PARAM_MAX + 100),
+        selected: '',
+      });
+      expect(Object.keys(cappedHistory).sort()).toEqual(['q', 'selected']);
+      expect(cappedHistory).toEqual({
+        q: 'a'.repeat(SEARCH_PARAM_MAX),
+        selected: undefined,
+      });
+      expect(parseHistorySearch({ q: 1234 })).toEqual({
+        q: '1234',
+        selected: undefined,
+      });
+    });
+  });
+
+  describe('Fix round helpers: gap-only rebalance, dismissed meta, duration mask, locale sep, humanized id, past-workout Previous', () => {
+    it('[TR-3] preserves reserved orders during 70 consecutive gap insertions and places warm-ups before first visible row', () => {
+      const reserved = new Set([
+        reservedOrderForIndex(0),
+        reservedOrderForIndex(1),
+        reservedOrderForIndex(2),
+      ]);
+      expect([...reserved]).toEqual([ORDER_STEP, 2 * ORDER_STEP, 3 * ORDER_STEP]);
+      expect(warmupOrdersBefore(1000, 3)).toEqual([700, 800, 900]);
+      expect(nextAppendOrder([700, 1000, 2000])).toBe(3000);
+
+      let items: { id: string; order: number }[] = [
+        { id: 'r1', order: 1000 },
+        { id: 'r2', order: 2000 },
+        { id: 'r3', order: 3000 },
+      ];
+      for (let i = 0; i < 70; i += 1) {
+        const res = insertOrderWithRebalance(items, 1, reserved);
+        const rebalMap = new Map(res.rebalanced.map((r) => [r.id, r.order]));
+        // Reserved records must NEVER be moved.
+        expect(rebalMap.has('r1')).toBe(false);
+        expect(rebalMap.has('r2')).toBe(false);
+        expect(rebalMap.has('r3')).toBe(false);
+        items = [
+          ...items.map((it) => ({ ...it, order: rebalMap.get(it.id) ?? it.order })),
+          { id: `mid-${String(i)}`, order: res.newOrder },
+        ].sort((a, b) => a.order - b.order);
+      }
+
+      expect(items.find((it) => it.id === 'r1')?.order).toBe(1000);
+      expect(items.find((it) => it.id === 'r2')?.order).toBe(2000);
+      expect(items.find((it) => it.id === 'r3')?.order).toBe(3000);
+      const uniqueOrders = new Set(items.map((it) => it.order));
+      expect(uniqueOrders.size).toBe(items.length);
+      for (let i = 1; i < items.length; i += 1) {
+        const cur = items[i];
+        const prev = items[i - 1];
+        expect(cur).toBeDefined();
+        expect(prev).toBeDefined();
+        if (cur && prev) {
+          expect(cur.order).toBeGreaterThan(prev.order);
+        }
+      }
+    });
+
+    it('[TR-3] [TR-8] persists dismissed orders in local meta and clears/restores them on finish, discard, and delete', async () => {
+      const w = await startEmptyWorkout({ name: 'Meta Test' });
+      await dismissPlannedOrder(w.id, 'slot-1', 3000);
+      await dismissPlannedOrder(w.id, 'slot-1', 2000);
+      expect(await getDismissedOrdersMap(w.id)).toEqual({ 'slot-1': [2000, 3000] });
+
+      await undismissPlannedOrder(w.id, 'slot-1', 2000);
+      expect(await getDismissedOrdersMap(w.id)).toEqual({ 'slot-1': [3000] });
+
+      // Discard clears dismissed orders; Undo restores them.
+      const { undo: undoDiscard } = await discardWorkout(w);
+      expect(await getDismissedOrdersMap(w.id)).toEqual({});
+      await undoDiscard();
+      expect(await getDismissedOrdersMap(w.id)).toEqual({ 'slot-1': [3000] });
+
+      // Finish clears dismissed orders.
+      const finished = await finishWorkout(w);
+      expect(await getDismissedOrdersMap(w.id)).toEqual({});
+
+      // Delete clears dismissed orders; Undo restores them.
+      await dismissPlannedOrder(finished.id, 'slot-1', 1000);
+      const { undo: undoDelete } = await deleteWorkoutAndSets(finished.id);
+      expect(await getDismissedOrdersMap(finished.id)).toEqual({});
+      await undoDelete();
+      expect(await getDismissedOrdersMap(finished.id)).toEqual({ 'slot-1': [1000] });
+      await clearDismissedOrders(finished.id);
+      expect(await getDismissedOrdersMap(finished.id)).toEqual({});
+    });
+
+    it('[TR-7] applies right-to-left mm:ss duration mask while preserving typed/pasted colons', () => {
+      let state = applyDurationMask('', '1', false);
+      expect(state).toEqual({ text: '1', manualColon: false });
+      state = applyDurationMask(state.text, '13', state.manualColon);
+      expect(state).toEqual({ text: '13', manualColon: false });
+      state = applyDurationMask(state.text, '130', state.manualColon);
+      expect(state).toEqual({ text: '1:30', manualColon: false });
+      expect(parseDurationInput(state.text)).toBe(90);
+      state = applyDurationMask(state.text, '1:300', state.manualColon);
+      expect(state).toEqual({ text: '13:00', manualColon: false });
+      expect(parseDurationInput(state.text)).toBe(780);
+      // Backspace steps back cleanly
+      state = applyDurationMask(state.text, '13:0', state.manualColon);
+      expect(state).toEqual({ text: '1:30', manualColon: false });
+      state = applyDurationMask(state.text, '1:3', state.manualColon);
+      expect(state).toEqual({ text: '13', manualColon: false });
+
+      // Explicit colon typing & paste
+      let colon = applyDurationMask('', '1', false);
+      colon = applyDurationMask(colon.text, '1:', colon.manualColon);
+      expect(colon).toEqual({ text: '1:', manualColon: true });
+      colon = applyDurationMask(colon.text, '1:3', colon.manualColon);
+      expect(colon).toEqual({ text: '1:3', manualColon: true });
+      colon = applyDurationMask(colon.text, '1:30', colon.manualColon);
+      expect(colon).toEqual({ text: '1:30', manualColon: true });
+      expect(parseDurationInput(colon.text)).toBe(90);
+
+      const pasted = applyDurationMask('', '1:02:05', false);
+      expect(pasted).toEqual({ text: '1:02:05', manualColon: true });
+      expect(parseDurationInput(pasted.text)).toBe(3725);
+    });
+
+    it('[TR-3] [TR-1] derives locale decimal separator (en-US, de-DE) and humanizes unresolved exercise IDs', () => {
+      expect(getDecimalSeparator('en-US')).toBe('.');
+      expect(getDecimalSeparator('de-DE')).toBe(',');
+      expect(humanizeExerciseId('fx:Barbell_Bench_Press_-_Medium_Grip')).toBe(
+        'Barbell Bench Press - Medium Grip',
+      );
+      expect(humanizeExerciseId('Custom_Lift')).toBe('Custom Lift');
+    });
+
+    it('[TR-8] getLastSessionSets with beforeStartedAt returns the session prior to a past workout, not a newer one', async () => {
+      const exId = 'fx:Barbell_Bench_Press_-_Medium_Grip';
+      const t1 = Date.parse('2026-12-01T10:00:00Z');
+      const t2 = Date.parse('2026-12-03T10:00:00Z');
+      const t3 = Date.parse('2026-12-05T10:00:00Z');
+      const w1 = makeUuid(201);
+      const w2 = makeUuid(202);
+      const w3 = makeUuid(203);
+      const s1 = makeUuid(204);
+      const s2 = makeUuid(205);
+      const s3 = makeUuid(206);
+
+      await put(
+        'workouts',
+        makeWorkoutInput({
+          id: w1,
+          day: '2026-12-01',
+          startedAt: t1,
+          endedAt: t1 + 1800_000,
+          status: 'completed',
+          exercises: [
+            {
+              key: s1,
+              exerciseId: exId,
+              supersetGroup: null,
+              restSec: null,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
         }),
-      ).toEqual({});
+      );
+      await put(
+        'sets',
+        makeSetInput(w1, s1, exId, {
+          order: 1000,
+          weight: { value: 70, unit: 'kg' },
+          reps: 10,
+          completedAt: t1 + 600_000,
+        }),
+      );
+
+      await put(
+        'workouts',
+        makeWorkoutInput({
+          id: w2,
+          day: '2026-12-03',
+          startedAt: t2,
+          endedAt: t2 + 1800_000,
+          status: 'completed',
+          exercises: [
+            {
+              key: s2,
+              exerciseId: exId,
+              supersetGroup: null,
+              restSec: null,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+        }),
+      );
+      await put(
+        'sets',
+        makeSetInput(w2, s2, exId, {
+          order: 1000,
+          weight: { value: 80, unit: 'kg' },
+          reps: 8,
+          completedAt: t2 + 600_000,
+        }),
+      );
+
+      await put(
+        'workouts',
+        makeWorkoutInput({
+          id: w3,
+          day: '2026-12-05',
+          startedAt: t3,
+          endedAt: t3 + 1800_000,
+          status: 'completed',
+          exercises: [
+            {
+              key: s3,
+              exerciseId: exId,
+              supersetGroup: null,
+              restSec: null,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+        }),
+      );
+      await put(
+        'sets',
+        makeSetInput(w3, s3, exId, {
+          order: 1000,
+          weight: { value: 95, unit: 'kg' },
+          reps: 5,
+          completedAt: t3 + 600_000,
+        }),
+      );
+
+      // Editing past workout w2: Previous must come from w1 (70 kg), NOT newer w3 (95 kg).
+      const prevForW2 = await getLastSessionSets(exId, w2, t2);
+      expect(prevForW2).toHaveLength(1);
+      expect(prevForW2[0]?.weight?.value).toBe(70);
+
+      // Editing earliest workout w1: no prior session exists.
+      const prevForW1 = await getLastSessionSets(exId, w1, t1);
+      expect(prevForW1).toHaveLength(0);
+
+      // New workout after w3 (no beforeStartedAt): Previous comes from w3 (95 kg).
+      const prevForNew = await getLastSessionSets(exId, makeUuid(299));
+      expect(prevForNew).toHaveLength(1);
+      expect(prevForNew[0]?.weight?.value).toBe(95);
     });
   });
 });

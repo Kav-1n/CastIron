@@ -1,0 +1,799 @@
+/**
+ * Integration tests covering all B6a review probes (Probes A–H) and fix-round items 1–12.
+ *
+ * Renders the REAL `WorkoutLoggerPage`, `ExerciseSlotCard`, `ActiveWorkoutSlot`, and
+ * `WorkoutNumberPad` against fake IndexedDB — zero mocked keypad or set-write callbacks.
+ */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+} from '@tanstack/react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
+import { getDb, getMeta, listByIndex, put } from '@/db';
+import { ToastRegion, resetToastsForTests } from '@/ui/Toast';
+import { ActiveWorkoutSlot } from './components/ActiveWorkoutSlot';
+import { contributions } from './index';
+import { dispatchTrainingCommand } from './logger/commands';
+import { ExerciseSlotCard } from './logger/ExerciseSlotCard';
+import { startRestTimer } from './logger/restTimer';
+import { WorkoutLoggerPage } from './logger/WorkoutLoggerPage';
+import {
+  makeSetInput,
+  makeUuid,
+  makeWorkoutInput,
+  resetTrainingTestDb,
+  SAMPLE_CATALOG,
+  seedCatalogExercises,
+} from './test/fixtures';
+
+const BENCH_ID = 'fx:Barbell_Bench_Press_-_Medium_Grip';
+
+function stubCoarsePointer(isCoarse: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: query.includes('pointer: coarse') ? isCoarse : false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
+}
+
+function renderRealLogger(workoutId: string, locale?: string) {
+  const rootRoute = createRootRoute({
+    component: () => (
+      <>
+        <Outlet />
+        <ToastRegion />
+      </>
+    ),
+  });
+  const workoutRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/train/workout/$id',
+    component: () => <WorkoutLoggerPage {...(locale ? { locale } : {})} />,
+  });
+  const trainRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/train',
+    component: () => <div>Train Hub</div>,
+  });
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([workoutRoute, trainRoute]),
+    history: createMemoryHistory({ initialEntries: [`/train/workout/${workoutId}`] }),
+  });
+  return render(<RouterProvider router={router} />);
+}
+
+async function seedThreeRowHistoryAndActiveWorkout(
+  options: {
+    readonly storedFirstRow?: boolean;
+  } = {},
+) {
+  const priorWorkoutId = makeUuid(501);
+  const priorSlotKey = makeUuid(502);
+  const activeWorkoutId = makeUuid(503);
+  const activeSlotKey = makeUuid(504);
+
+  const tPrior = Date.parse('2026-12-04T10:00:00Z');
+  const tActive = Date.parse('2026-12-06T10:00:00Z');
+
+  await put('settings', {
+    ...SETTINGS_DEFAULTS,
+    id: SINGLETON_IDS.settings,
+    training: {
+      ...SETTINGS_DEFAULTS.training,
+      effort: 'rir',
+      autoStartRest: true,
+      sound: false,
+      haptics: false,
+    },
+  });
+
+  await put(
+    'workouts',
+    makeWorkoutInput({
+      id: priorWorkoutId,
+      day: '2026-12-04',
+      startedAt: tPrior,
+      endedAt: tPrior + 3600_000,
+      status: 'completed',
+      name: 'Prior Bench',
+      exercises: [
+        {
+          key: priorSlotKey,
+          exerciseId: BENCH_ID,
+          supersetGroup: null,
+          restSec: 90,
+          notes: '',
+          target: { sets: [], suggestion: null },
+        },
+      ],
+    }),
+  );
+
+  // Previous completed session: 60×10, 80×8, 100×5
+  const priorSets = [
+    { order: 1000, weight: 60, reps: 10 },
+    { order: 2000, weight: 80, reps: 8 },
+    { order: 3000, weight: 100, reps: 5 },
+  ];
+  for (let i = 0; i < priorSets.length; i += 1) {
+    const item = priorSets[i];
+    if (!item) continue;
+    await put(
+      'sets',
+      makeSetInput(priorWorkoutId, priorSlotKey, BENCH_ID, {
+        id: makeUuid(510 + i),
+        order: item.order,
+        weight: { value: item.weight, unit: 'kg' },
+        reps: item.reps,
+        rir: 2,
+        completedAt: tPrior + (i + 1) * 60_000,
+      }),
+    );
+  }
+
+  await put(
+    'workouts',
+    makeWorkoutInput({
+      id: activeWorkoutId,
+      day: '2026-12-06',
+      startedAt: tActive,
+      endedAt: null,
+      status: 'active',
+      name: 'Active Bench',
+      exercises: [
+        {
+          key: activeSlotKey,
+          exerciseId: BENCH_ID,
+          supersetGroup: null,
+          restSec: 90,
+          notes: '',
+          target: { sets: [], suggestion: null },
+        },
+      ],
+    }),
+  );
+
+  let storedSetId: string | null = null;
+  if (options.storedFirstRow) {
+    storedSetId = makeUuid(520);
+    await put(
+      'sets',
+      makeSetInput(activeWorkoutId, activeSlotKey, BENCH_ID, {
+        id: storedSetId,
+        order: 1000,
+        weight: { value: 100, unit: 'kg' },
+        reps: 5,
+        rir: 2,
+        completedAt: null,
+      }),
+    );
+  }
+
+  return { activeWorkoutId, activeSlotKey, storedSetId };
+}
+
+async function getLiveWorkoutSets(workoutId: string) {
+  const rows = await listByIndex('sets', 'workoutId', { equals: workoutId });
+  return rows.filter((r) => !r.deleted).sort((a, b) => a.order - b.order);
+}
+
+describe('B6a fix round integration tests (Probes A–H & items 1–12)', () => {
+  beforeEach(async () => {
+    await resetTrainingTestDb();
+    await seedCatalogExercises(SAMPLE_CATALOG);
+    resetToastsForTests();
+    stubCoarsePointer(false);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  // ----------------------------------------------------------------------------------------------------------
+  // Item 1 (Blocker) & Item 6 (Minor): Mobile WorkoutNumberPad draft commits (Probes F & G) + de-DE / en-US
+  // ----------------------------------------------------------------------------------------------------------
+  describe('Item 1 & Item 6: WorkoutNumberPad draft commits (Probes F & G) and locale-aware decimal', () => {
+    it(
+      '[TR-3] Probe F: coarse-pointer pad on suggested row 1 writes 0 records while typing, promotes set id on Next, and writes 1 completed record (82.5x6) on Done & checkmark',
+      { timeout: 15_000 },
+      async () => {
+        stubCoarsePointer(true);
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByRole('heading', { name: 'Barbell Bench Press' }, { timeout: 5_000 });
+
+        // Wait for suggested row 1 (60 kg) to appear from prior session
+        const weightBtn = await screen.findByRole(
+          'button',
+          { name: /Set 1 weight in kg, 60 suggested/i },
+          { timeout: 5_000 },
+        );
+        await user.click(weightBtn);
+
+        const pad = await screen.findByRole('group', { name: 'Set value keypad' });
+        const backspace = within(pad).getByRole('button', { name: 'Backspace' });
+        // Clear "60" and type "82.5"
+        await user.click(backspace);
+        await user.click(backspace);
+        await user.click(within(pad).getByRole('button', { name: /^8$/ }));
+        await user.click(within(pad).getByRole('button', { name: /^2$/ }));
+        await user.click(within(pad).getByRole('button', { name: 'Decimal point' }));
+        await user.click(within(pad).getByRole('button', { name: /^5$/ }));
+
+        // Zero IndexedDB writes while typing!
+        expect(await getLiveWorkoutSets(activeWorkoutId)).toHaveLength(0);
+
+        // Press Next -> single write creating set at order 1000 (82.5 x 10, incomplete)
+        await user.click(within(pad).getByRole('button', { name: 'Next' }));
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.order).toBe(1000);
+          expect(rows[0]?.weight?.value).toBe(82.5);
+          expect(rows[0]?.reps).toBe(10);
+          expect(rows[0]?.completedAt).toBeNull();
+        });
+
+        // Clear "10" and type "6" -> still 1 record, reps not yet persisted mid-typing
+        await user.click(backspace);
+        await user.click(backspace);
+        await user.click(within(pad).getByRole('button', { name: /^6$/ }));
+        const midRows = await getLiveWorkoutSets(activeWorkoutId);
+        expect(midRows).toHaveLength(1);
+        expect(midRows[0]?.reps).toBe(10);
+
+        // Press Done & ✓ -> single write storing 82.5 x 6 AND completedAt !== null
+        await user.click(within(pad).getByRole('button', { name: /Done &/i }));
+        await waitFor(async () => {
+          const finalRows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(finalRows).toHaveLength(1);
+          expect(finalRows[0]?.order).toBe(1000);
+          expect(finalRows[0]?.weight?.value).toBe(82.5);
+          expect(finalRows[0]?.reps).toBe(6);
+          expect(finalRows[0]?.completedAt).not.toBeNull();
+        });
+      },
+    );
+
+    it(
+      '[TR-3] Probe G: coarse-pointer pad on stored row (100x5) preserves both typed weight (105) and typed reps (6) on Next + Done & checkmark',
+      { timeout: 15_000 },
+      async () => {
+        stubCoarsePointer(true);
+        const user = userEvent.setup();
+        const { activeWorkoutId, storedSetId } = await seedThreeRowHistoryAndActiveWorkout({
+          storedFirstRow: true,
+        });
+
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByRole('heading', { name: 'Barbell Bench Press' }, { timeout: 5_000 });
+
+        const weightBtn = await screen.findByRole(
+          'button',
+          { name: /Set 1 weight in kg, 100$/i },
+          { timeout: 5_000 },
+        );
+        await user.click(weightBtn);
+
+        const pad = await screen.findByRole('group', { name: 'Set value keypad' });
+        const backspace = within(pad).getByRole('button', { name: 'Backspace' });
+        await user.click(backspace);
+        await user.click(backspace);
+        await user.click(backspace);
+        await user.click(within(pad).getByRole('button', { name: /^1$/ }));
+        await user.click(within(pad).getByRole('button', { name: /^0$/ }));
+        await user.click(within(pad).getByRole('button', { name: /^5$/ }));
+
+        await user.click(within(pad).getByRole('button', { name: 'Next' }));
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.id).toBe(storedSetId);
+          expect(rows[0]?.weight?.value).toBe(105);
+          expect(rows[0]?.reps).toBe(5);
+        });
+
+        await user.click(backspace);
+        await user.click(within(pad).getByRole('button', { name: /^6$/ }));
+        await user.click(within(pad).getByRole('button', { name: /Done &/i }));
+
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.id).toBe(storedSetId);
+          expect(rows[0]?.weight?.value).toBe(105);
+          expect(rows[0]?.reps).toBe(6);
+          expect(rows[0]?.completedAt).not.toBeNull();
+        });
+      },
+    );
+
+    it(
+      '[TR-3] Locale-aware number pad uses comma in de-DE and persists 82.5 cleanly on Hide/Close',
+      { timeout: 15_000 },
+      async () => {
+        stubCoarsePointer(true);
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        renderRealLogger(activeWorkoutId, 'de-DE');
+        await screen.findByRole('heading', { name: 'Barbell Bench Press' }, { timeout: 5_000 });
+
+        const weightBtn = await screen.findByRole(
+          'button',
+          { name: /Set 1 weight in kg, 60 suggested/i },
+          { timeout: 5_000 },
+        );
+        await user.click(weightBtn);
+
+        const pad = await screen.findByRole('group', { name: 'Set value keypad' });
+        const decBtn = within(pad).getByRole('button', { name: 'Decimal comma' });
+        expect(decBtn).toHaveTextContent(',');
+
+        const backspace = within(pad).getByRole('button', { name: 'Backspace' });
+        await user.click(backspace);
+        await user.click(backspace);
+        await user.click(within(pad).getByRole('button', { name: /^8$/ }));
+        await user.click(within(pad).getByRole('button', { name: /^2$/ }));
+        await user.click(decBtn);
+        await user.click(within(pad).getByRole('button', { name: /^5$/ }));
+
+        // Closing the pad commits the draft once (without completing).
+        await user.click(within(pad).getByRole('button', { name: 'Hide keypad' }));
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.weight?.value).toBe(82.5);
+          expect(rows[0]?.completedAt).toBeNull();
+        });
+      },
+    );
+  });
+
+  // ----------------------------------------------------------------------------------------------------------
+  // Item 2 (Blocker): Desktop typing + ✓ (blur then click) and Mod+Enter (Probes C, D, E)
+  // ----------------------------------------------------------------------------------------------------------
+  describe('Item 2: Desktop ✓ and Mod+Enter atomic writes (Probes C, D, E)', () => {
+    it(
+      '[TR-3] Probe C: typing 62.5 in suggested row 1 then clicking ✓ creates exactly 1 record (62.5x10 done) that survives reload',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        const view = renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByRole('heading', { name: 'Barbell Bench Press' }, { timeout: 5_000 });
+
+        const weightInput = await screen.findByLabelText(
+          /Set 1 weight in kg, suggested 60/i,
+          {},
+          { timeout: 5_000 },
+        );
+        await user.clear(weightInput);
+        await user.type(weightInput, '62.5');
+        const check1 = screen.getByRole('checkbox', {
+          name: /Complete Set 1, Barbell Bench Press/i,
+        });
+        await user.click(check1);
+
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.order).toBe(1000);
+          expect(rows[0]?.weight?.value).toBe(62.5);
+          expect(rows[0]?.reps).toBe(10);
+          expect(rows[0]?.completedAt).not.toBeNull();
+        });
+
+        // Simulate reload: unmount and remount against the same IndexedDB
+        view.unmount();
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByRole('heading', { name: 'Barbell Bench Press' }, { timeout: 5_000 });
+        const reloadedInput = await screen.findByLabelText(
+          /Set 1 weight in kg/i,
+          {},
+          { timeout: 5_000 },
+        );
+        expect(reloadedInput).toHaveValue('62.5');
+        expect(
+          screen.getByRole('checkbox', { name: /Mark Set 1 incomplete, Barbell Bench Press/i }),
+        ).toBeChecked();
+      },
+    );
+
+    it(
+      '[TR-3] Probe D: typing 62.5 in suggested row 1 then pressing Ctrl+Enter creates exactly 1 record (62.5x10 done)',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByRole('heading', { name: 'Barbell Bench Press' }, { timeout: 5_000 });
+
+        const weightInput = await screen.findByLabelText(
+          /Set 1 weight in kg, suggested 60/i,
+          {},
+          { timeout: 5_000 },
+        );
+        await user.clear(weightInput);
+        await user.type(weightInput, '62.5');
+        fireEvent.keyDown(weightInput, { key: 'Enter', ctrlKey: true });
+
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.order).toBe(1000);
+          expect(rows[0]?.weight?.value).toBe(62.5);
+          expect(rows[0]?.reps).toBe(10);
+          expect(rows[0]?.completedAt).not.toBeNull();
+        });
+      },
+    );
+
+    it(
+      '[TR-3] Probe E: typing 105 in stored row (100x5) then clicking ✓ preserves 105 and completes the same record; Ctrl+Enter preserves 110',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const { activeWorkoutId, storedSetId } = await seedThreeRowHistoryAndActiveWorkout({
+          storedFirstRow: true,
+        });
+
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByRole('heading', { name: 'Barbell Bench Press' }, { timeout: 5_000 });
+
+        const weightInput = await screen.findByLabelText(
+          /Set 1 weight in kg/i,
+          {},
+          { timeout: 5_000 },
+        );
+        await waitFor(() => {
+          expect(weightInput).toHaveValue('100');
+        });
+        await user.clear(weightInput);
+        await user.type(weightInput, '105');
+        await user.click(
+          screen.getByRole('checkbox', { name: /Complete Set 1, Barbell Bench Press/i }),
+        );
+
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.id).toBe(storedSetId);
+          expect(rows[0]?.weight?.value).toBe(105);
+          expect(rows[0]?.completedAt).not.toBeNull();
+        });
+
+        // Now type 110 and press Ctrl+Enter to toggle incomplete with 110 preserved
+        await user.clear(weightInput);
+        await user.type(weightInput, '110');
+        fireEvent.keyDown(weightInput, { key: 'Enter', ctrlKey: true });
+
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.id).toBe(storedSetId);
+          expect(rows[0]?.weight?.value).toBe(110);
+          expect(rows[0]?.completedAt).toBeNull();
+        });
+      },
+    );
+  });
+
+  // ----------------------------------------------------------------------------------------------------------
+  // Item 3 (Major): Reserved order identity (Probes A, B), warm-ups before stored, reload after dismissing
+  // ----------------------------------------------------------------------------------------------------------
+  describe('Item 3: Suggested row reserved order identity (Probes A & B, warm-ups, reload)', () => {
+    it(
+      '[TR-3] Probe A: ticking suggested row 3 (100) keeps rows 1 (60) and 2 (80) intact and stores row 3 at order 3000',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByLabelText(/Set 3 weight in kg, suggested 100/i, {}, { timeout: 5_000 });
+
+        await user.click(
+          screen.getByRole('checkbox', { name: /Complete Set 3, Barbell Bench Press/i }),
+        );
+
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.order).toBe(3000);
+          expect(rows[0]?.weight?.value).toBe(100);
+          expect(rows[0]?.completedAt).not.toBeNull();
+        });
+
+        // All 3 visible rows keep their exact values in order: 60, 80, 100
+        const weightInputs = screen.getAllByLabelText(/weight in kg/i);
+        expect(weightInputs.map((el) => (el as HTMLInputElement).value)).toEqual([
+          '60',
+          '80',
+          '100',
+        ]);
+      },
+    );
+
+    it(
+      '[TR-3] Probe B: deleting suggested row 3 then changing row 2 to Warm-up never brings row 3 back, and dismissal survives reload',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        const view = renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByLabelText(/Set 3 weight in kg, suggested 100/i, {}, { timeout: 5_000 });
+
+        // Delete suggested row 3
+        await user.click(screen.getByRole('button', { name: 'Set 3 options' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Delete set' }));
+
+        await waitFor(() => {
+          const weights = screen.getAllByLabelText(/weight in kg/i);
+          expect(weights.map((el) => (el as HTMLInputElement).value)).toEqual(['60', '80']);
+        });
+
+        // Change row 2 (80 kg) to Warm-up
+        await user.click(screen.getByRole('button', { name: 'Set 2 options' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Warm-up (W)' }));
+
+        await waitFor(async () => {
+          const stored = await getLiveWorkoutSets(activeWorkoutId);
+          expect(stored).toHaveLength(1);
+          expect(stored[0]?.order).toBe(2000);
+          expect(stored[0]?.kind).toBe('warmup');
+        });
+
+        // Only 2 rows remain (60 suggested, 80 warm-up) — dismissed 100 NEVER returns
+        const afterWarmup = screen.getAllByLabelText(/weight in kg/i);
+        expect(afterWarmup.map((el) => (el as HTMLInputElement).value)).toEqual(['60', '80']);
+
+        // Reload (unmount + remount): row 3 stays dismissed from meta!
+        view.unmount();
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByRole('heading', { name: 'Barbell Bench Press' }, { timeout: 5_000 });
+        await waitFor(() => {
+          const afterReload = screen.getAllByLabelText(/weight in kg/i);
+          expect(afterReload.map((el) => (el as HTMLInputElement).value)).toEqual(['60', '80']);
+        });
+      },
+    );
+
+    it(
+      '[TR-6] warm-ups generated before any set is stored are placed strictly before suggested row 1 (order < 1000) with distinct orders',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByLabelText(/Set 1 weight in kg, suggested 60/i, {}, { timeout: 5_000 });
+
+        await user.click(screen.getByRole('button', { name: 'Warm-ups' }));
+
+        await waitFor(async () => {
+          const stored = await getLiveWorkoutSets(activeWorkoutId);
+          expect(stored.length).toBeGreaterThan(0);
+          for (const s of stored) {
+            expect(s.kind).toBe('warmup');
+            expect(s.order).toBeLessThan(1000);
+          }
+          expect(new Set(stored.map((s) => s.order)).size).toBe(stored.length);
+        });
+
+        // Warm-ups appear BEFORE suggested row 1 (60)
+        const allBadges = screen.getAllByRole('button', {
+          name: /(Warm-up set|Set \d+) options$/i,
+        });
+        expect(allBadges[0]).toHaveTextContent('W');
+      },
+    );
+  });
+
+  // ----------------------------------------------------------------------------------------------------------
+  // Item 5 (Minor): Rest timer does NOT start when put('sets') fails
+  // ----------------------------------------------------------------------------------------------------------
+  describe('Item 5: Failing set write never starts rest timer', () => {
+    it(
+      '[TR-4] shows assertive write-error banner and does not write meta.restTimer when sets.put throws',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByLabelText(/Set 1 weight in kg, suggested 60/i, {}, { timeout: 5_000 });
+
+        // Force the next IndexedDB write to `sets` to fail with QuotaExceededError
+        const origPut = Reflect.get(IDBObjectStore.prototype, 'put') as (
+          value: unknown,
+          key?: IDBValidKey,
+        ) => IDBRequest<IDBValidKey>;
+        let failedOnce = false;
+        const putSpy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+          this: IDBObjectStore,
+          value: unknown,
+          key?: IDBValidKey,
+        ) {
+          if (!failedOnce && this.name === 'sets') {
+            failedOnce = true;
+            throw new DOMException('Quota exceeded', 'QuotaExceededError');
+          }
+          return Reflect.apply(origPut, this, [value, key]);
+        });
+
+        await user.click(
+          screen.getByRole('checkbox', { name: /Complete Set 1, Barbell Bench Press/i }),
+        );
+
+        await waitFor(
+          () => {
+            expect(failedOnce).toBe(true);
+            expect(screen.getByText(/Could not save your change/i)).toBeInTheDocument();
+          },
+          { timeout: 5_000 },
+        );
+        putSpy.mockRestore();
+
+        expect(await getMeta(getDb(), 'restTimer')).toBeUndefined();
+      },
+    );
+  });
+
+  // ----------------------------------------------------------------------------------------------------------
+  // Item 9 (Minor): Catalog loading skeleton + neutral accessible name & humanized fallback
+  // ----------------------------------------------------------------------------------------------------------
+  describe('Item 9: Catalog loading skeleton and humanized exercise id fallback', () => {
+    it('[TR-1] [TR-3] renders skeleton and neutral Exercise 1 accessible name while loading, and humanized id when missing after load', async () => {
+      const { activeWorkoutId, activeSlotKey } = await seedThreeRowHistoryAndActiveWorkout();
+      const workout = await getDb().workouts.get(activeWorkoutId);
+      expect(workout).toBeDefined();
+      const slot = workout?.exercises[0];
+      expect(slot).toBeDefined();
+      if (!workout || !slot) return;
+
+      const { rerender } = render(
+        <ExerciseSlotCard
+          workout={workout}
+          slot={slot}
+          slotIndex={0}
+          totalSlots={1}
+          exercise={null}
+          exerciseLoading={true}
+          pref={null}
+          storedSets={[]}
+          massUnit="kg"
+          distanceUnit="km"
+          isCoarsePointer={false}
+          isFocused={true}
+          activeKeypadTarget={null}
+          readOnly={false}
+          onFocusSlot={() => {}}
+          onMoveSlot={() => {}}
+          onOpenReplace={() => {}}
+          onToggleSuperset={() => {}}
+          onUpdateSlotMeta={() => Promise.resolve(true)}
+          onRemoveSlot={() => {}}
+          onOpenPlates={() => {}}
+          onOpenKeypad={() => {}}
+          onSetCompleted={() => {}}
+          onWriteError={() => {}}
+        />,
+      );
+
+      expect(screen.getByRole('region', { name: 'Exercise 1' })).toBeInTheDocument();
+      expect(screen.getByRole('status', { name: 'Loading Exercise 1' })).toBeInTheDocument();
+      expect(
+        screen.getAllByRole('checkbox', { name: /Complete Set \d+, Exercise 1/i }).length,
+      ).toBeGreaterThan(0);
+      expect(document.body.textContent).not.toContain('fx:');
+
+      // Once catalog finishes loading and exercise isn't found, shows humanized id (still no `fx:`).
+      rerender(
+        <ExerciseSlotCard
+          workout={workout}
+          slot={{ ...slot, key: activeSlotKey }}
+          slotIndex={0}
+          totalSlots={1}
+          exercise={null}
+          exerciseLoading={false}
+          pref={null}
+          storedSets={[]}
+          massUnit="kg"
+          distanceUnit="km"
+          isCoarsePointer={false}
+          isFocused={true}
+          activeKeypadTarget={null}
+          readOnly={false}
+          onFocusSlot={() => {}}
+          onMoveSlot={() => {}}
+          onOpenReplace={() => {}}
+          onToggleSuperset={() => {}}
+          onUpdateSlotMeta={() => Promise.resolve(true)}
+          onRemoveSlot={() => {}}
+          onOpenPlates={() => {}}
+          onOpenKeypad={() => {}}
+          onSetCompleted={() => {}}
+          onWriteError={() => {}}
+        />,
+      );
+
+      expect(
+        screen.getByRole('heading', { name: 'Barbell Bench Press - Medium Grip' }),
+      ).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain('fx:');
+    });
+  });
+
+  // ----------------------------------------------------------------------------------------------------------
+  // Item 11 (Nit): Palette scopes & handlers
+  // ----------------------------------------------------------------------------------------------------------
+  describe('Item 11: Training command scopes, global skip-rest, and complete-set handler', () => {
+    it('[TR-3] [TR-4] scopes logger commands to /train/workout, handles skip-rest globally in ActiveWorkoutSlot, and handles complete-set in WorkoutLoggerPage', async () => {
+      const cmds = contributions.commands ?? [];
+      expect(cmds.find((c) => c.id === 'training.addExercise')?.scope).toBe('/train/workout');
+      expect(cmds.find((c) => c.id === 'training.openPlates')?.scope).toBe('/train/workout');
+      expect(cmds.find((c) => c.id === 'training.completeSet')?.scope).toBe('/train/workout');
+      expect(cmds.find((c) => c.id === 'training.skipRest')?.scope).toBe('global');
+
+      // 1. Global skip-rest handled by ActiveWorkoutSlot even outside WorkoutLoggerPage
+      const { activeWorkoutId, activeSlotKey } = await seedThreeRowHistoryAndActiveWorkout();
+      await startRestTimer({
+        workoutId: activeWorkoutId,
+        exerciseKey: activeSlotKey,
+        durationSec: 90,
+      });
+      expect(await getMeta(getDb(), 'restTimer')).not.toBeNull();
+
+      const rootRoute = createRootRoute({ component: () => <ActiveWorkoutSlot /> });
+      const router = createRouter({
+        routeTree: rootRoute,
+        history: createMemoryHistory({ initialEntries: ['/today'] }),
+      });
+      const slotView = render(<RouterProvider router={router} />);
+      await screen.findByRole('region', { name: 'Active workout and rest timer' });
+
+      dispatchTrainingCommand('skip-rest');
+      await waitFor(async () => {
+        expect(await getMeta(getDb(), 'restTimer')).toBeNull();
+      });
+      slotView.unmount();
+
+      // 2. complete-set command completes the focused slot's first unchecked row in WorkoutLoggerPage
+      renderRealLogger(activeWorkoutId, 'en-US');
+      await screen.findByLabelText(/Set 1 weight in kg, suggested 60/i, {}, { timeout: 5_000 });
+
+      dispatchTrainingCommand('complete-set');
+      await waitFor(async () => {
+        const rows = await getLiveWorkoutSets(activeWorkoutId);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]?.order).toBe(1000);
+        expect(rows[0]?.weight?.value).toBe(60);
+        expect(rows[0]?.reps).toBe(10);
+        expect(rows[0]?.completedAt).not.toBeNull();
+      });
+    });
+  });
+});

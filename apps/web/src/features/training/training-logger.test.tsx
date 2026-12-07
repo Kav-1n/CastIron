@@ -102,6 +102,7 @@ function renderTrainingRoutes(initialPath: string) {
     component: () => (
       <>
         <Outlet />
+        <ActiveWorkoutSlot />
         <ToastRegion />
       </>
     ),
@@ -466,7 +467,7 @@ describe('Training logger, rest timer, history, library & settings interactions 
         await user.click(screen.getByRole('button', { name: 'Next' }));
         await user.click(screen.getByRole('button', { name: /Done/i }));
         await user.click(screen.getByRole('button', { name: 'Hide keypad' }));
-        expect(onClose).toHaveBeenCalledTimes(2);
+        expect(onClose).toHaveBeenCalledTimes(1);
 
         // Effort mode chips
         rerender(
@@ -1051,7 +1052,7 @@ describe('Training logger, rest timer, history, library & settings interactions 
         // TrainHubPage with completed & active workouts
         await router.navigate({ to: '/train' });
         expect(await screen.findByRole('heading', { level: 1, name: 'Train' })).toBeInTheDocument();
-        expect(await screen.findByText(/Rest Bar Test/i)).toBeInTheDocument();
+        expect((await screen.findAllByText(/Rest Bar Test/i)).length).toBeGreaterThan(0);
       },
     );
   });
