@@ -5,7 +5,7 @@
 Done (`docs/task-specs/B2b.md`, PRD PG-8, ON-3, TR-8). Every catalog exercise now carries canonical `needs` apparatus tags (`rack`, `bench`, `pullUpBar`, `dipBars`), equipment and movement-pattern misclassifications affecting substitution are fixed in dedicated revertible commits, build-time guards enforce zero unresolved instruction hits and zero missing or unreachable chain/template IDs, committed fixtures cover all 108 template and chain exercises (`139` exercises, `899,485` B total < 1 MB), and `tools/data/reports/exercises.json` records apparatus breakdowns, audit counts, the 22×5 substitution preview, and automatic fallback diagnostics.
 
 - **Line coverage of new pure modules** (`npx vitest run tools/data/src/needs.test.ts tools/data/src/substitution-report.test.ts --coverage --coverage.include="tools/data/src/{needs,substitution-report}.ts"`):
-  - `tools/data/src/needs.ts`: **100% lines** (`99.35%` statements, `94.07%` branches, `97.14%` functions)
+  - `tools/data/src/needs.ts`: **100% lines** (`99.41%` statements, `94.23%` branches, `97.43%` functions)
   - `tools/data/src/substitution-report.ts`: **100% lines** (`100%` statements, `81.39%` branches, `100%` functions)
 
 ---
@@ -24,7 +24,7 @@ Base commit on `Kav1n/feat-fitness-nutrition-app`: `729f6b2`. Branch: `Kav1n/b2b
 | 6 | `a00de22` | D6c | `feat(data): add movement-pattern curation overrides for pullovers and misclassified lifts` | Striking D6c removes the 12 pattern/restClass/increment rows in `curation/exercises.csv` (`Wide-Grip_Decline_Barbell_Pullover` regains `rack` from rule K2). `needs.csv` still passes with 0 unresolved hits; requires regenerating fixtures (`Back_Flyes_-_With_Bands` is in `select.json`) and reports. Pinned preview is unchanged. |
 | 7 | `b5310e7` | D7–D8 | `feat(data): add substitution chain guards and expand exercise fixtures` | Build guards, Prettier-compatible fixture/report JSON writer, `select.json` (`139` exercises), `fixtures/exercises.json`, `reports/fixtures.json` |
 | 8 | `efa26eb` | D9 | `feat(data): add substitution preview and fallback diagnostics to exercises report` | `substitution-report.ts`, `substitution-report.test.ts`, `reports/exercises.json`, `reports/manifest.json` |
-| 9 | `(this commit)` | Hand-off | `docs(notes): add B2b hand-off note` | Documentation only (`docs/notes/B2b.md`) |
+| 9 | `f015121` | Hand-off | `docs(notes): add B2b hand-off note` | Documentation only (`docs/notes/B2b.md`) |
 
 ---
 
@@ -81,9 +81,10 @@ Base commit on `Kav1n/feat-fitness-nutrition-app`: `729f6b2`. Branch: `Kav1n/b2b
   - `changed`: **10** vs spec **10** (exact match: `Band_Skull_Crusher`, `Body_Tricep_Press`, `Bodyweight_Mid_Row`, `Cable_Lying_Triceps_Extension`, `Cable_Seated_Crunch`, `EZ-Bar_Skullcrusher`, `Seated_Cable_Shoulder_Press`, `Seated_Good_Mornings`, `Smith_Machine_Overhead_Shoulder_Press`, `cs-copenhagen-plank`).
   - `confirmed`: **13** vs spec **13** (exact match: `Board_Press`, `Close-Grip_Dumbbell_Press`, `Close-Grip_EZ-Bar_Press`, `Concentration_Curls`, `Decline_Push-Up`, `Dumbbell_Shoulder_Press`, `Floor_Press`, `Floor_Press_with_Chains`, `Incline_Push-Up`, `JM_Press`, `One-Arm_Dumbbell_Row`, `Pin_Presses`, `Spider_Crawl`).
   - **Pre-triage unresolved hits on built `CatalogExercise.instructions`:** **84 hits on 81 exercises** (`rack: 32, bench: 48, pullUpBar: 4, dipBars: 0`) — **exact match** with spec (`84` on `81`: `rack 32, bench 48, pullUpBar 4, dipBars 0`).
-  - *Note on raw upstream vs curated instructions:* Running the same keyword regexes over raw `free-exercise-db` instructions (before B2's `exercises.csv` instruction rewrites) produces **94 hits on 91 exercises** (`rack: 37, bench: 53, pullUpBar: 4, dipBars: 0`) — the same 84 hits plus 10 curated exercises (`Arnold_Dumbbell_Press`, `Barbell_Shoulder_Press`, `Cable_Seated_Lateral_Raise`, `Dumbbell_Flyes`, `Hack_Squat`, `Leg_Press`, `Lying_Leg_Curls`, `Smith_Machine_Bench_Press`, `Smith_Machine_Incline_Bench_Press`, `Smith_Machine_Squat`). All 10 were reviewed and added to `needs.csv` (`Dumbbell_Flyes` needed `bench`; the other 9 confirmed their rule results), so **both** instruction sources have **0 unresolved hits** after triage.
+  - **Pre-triage unresolved hits on raw upstream `free-exercise-db` instructions:** **94 hits on 91 exercises** (`rack: 37, bench: 53, pullUpBar: 4, dipBars: 0`) — the same 84 hits plus 10 curated exercises whose `curation/exercises.csv` instruction rewrites omitted apparatus words (`Arnold_Dumbbell_Press`, `Barbell_Shoulder_Press`, `Cable_Seated_Lateral_Raise`, `Dumbbell_Flyes`, `Hack_Squat`, `Leg_Press`, `Lying_Leg_Curls`, `Smith_Machine_Bench_Press`, `Smith_Machine_Incline_Bench_Press`, `Smith_Machine_Squat`). All 10 were reviewed and added to `needs.csv` (`Dumbbell_Flyes` needed `bench`; the other 9 confirmed their rule results), and `applyNeedsAndAudit` / `assertNoUnresolvedInstructionHits` audit **both** curated and upstream text so a curated instruction rewrite can never mask an upstream hit.
 - **After triage (`tools/data/reports/exercises.json`):**
-  - `unresolvedInstructionHits`: **`{ bench: 0, dipBars: 0, pullUpBar: 0, rack: 0 }`** (**0** total).
+  - `unresolvedInstructionHits` (curated text): **`{ bench: 0, dipBars: 0, pullUpBar: 0, rack: 0 }`** (**0** total).
+  - `unresolvedUpstreamInstructionHits` (upstream text): **`{ bench: 0, dipBars: 0, pullUpBar: 0, rack: 0 }`** (**0** total).
   - `needs.csv` rows: **115** total (`45` `changed`, `70` `confirmed`).
 
 ### 4. Movement-Pattern Breakdown (`breakdown.byMovementPattern`)
@@ -124,10 +125,10 @@ Generated by script across all 900 exercises and all fields (`equipment`, `movem
 |---|---|---|---|
 | `fx:cs-assisted-dip-machine` | D5 | `equipment`: `bodyweight` → `machine` | `absent` → `[]` (D2 left `[]`; machine station replaces `dipBars`) |
 | `fx:cs-assisted-pull-up-machine` | D5 | `equipment`: `bodyweight` → `machine` | `absent` → `[]` (P1 only matches `bodyweight`/`other`) |
-| `fx:Band_Assisted_Pull-Up` | D5 | `equipment`: `other` → `band` | `absent` → `['pullUpBar']` (P2 matches `"assisted pull"`) |
+| `fx:Band_Assisted_Pull-Up` | D5 | `equipment`: `other` → `band` | `absent` → `['pullUpBar']` (P1 matches pull-up after `equipment`: `other` → `band`) |
 | `fx:Seated_Band_Hamstring_Curl` | D5 | `equipment`: `other` → `band` | `absent` → `['bench']` (`inferNeeds` `[]`; `bench` added in triage) |
 | `fx:Knee_Hip_Raise_On_Parallel_Bars` | D5 | `equipment`: `other` → `bodyweight` | `absent` → `['dipBars']` (D2 matches `"parallel bars"`, confirmed in triage) |
-| `fx:Barbell_Step_Ups` | D6a | `movementPattern`: `squat` → `lunge`; `restClass`: `heavyCompound` → `compound` | `absent` → `['rack']` (K1 → K3, stays `['rack']`, confirmed in triage) |
+| `fx:Barbell_Step_Ups` | D6a | `movementPattern`: `squat` → `lunge`; `restClass`: `heavyCompound` → `compound` | `absent` → `['rack']` (K1 gives `rack`; `needs.csv` row confirms it) |
 | `fx:Dumbbell_Step_Ups` | D6a | `movementPattern`: `squat` → `lunge` | `absent` → `[]` |
 | `fx:Bench_Dips` | D6a | `movementPattern`: `horizontalPull` → `horizontalPush` | `absent` → `['bench']` (B1) |
 | `fx:Ring_Dips` | D6a | `movementPattern`: `horizontalPull` → `horizontalPush` | `absent` → `[]` (D1 excludes `"ring"`) |
@@ -135,7 +136,7 @@ Generated by script across all 900 exercises and all fields (`equipment`, `movem
 | `fx:One-Arm_Kettlebell_Swings` | D6a | `movementPattern`: `squat` → `hinge` | `absent` → `[]` |
 | `fx:Pull_Through` | D6a | `movementPattern`: `squat` → `hinge` | `absent` → `[]` |
 | `fx:Physioball_Hip_Bridge` | D6a | `movementPattern`: `squat` → `hinge` | `absent` → `[]` |
-| `fx:Seated_Good_Mornings` | D6a | `movementPattern`: `horizontalPull` → `hinge` | `absent` → `['rack', 'bench']` (K5 `['rack']`, seed row adds `bench`) |
+| `fx:Seated_Good_Mornings` | D6a | `movementPattern`: `horizontalPull` → `hinge` | `absent` → `['rack', 'bench']` (K4 gives `['rack']`; seed row adds `bench`) |
 | `fx:Mixed_Grip_Chin` | D6a | `movementPattern`: `horizontalPull` → `verticalPull` | `absent` → `['pullUpBar']` (P1) |
 | `fx:Cable_Rope_Rear-Delt_Rows` | D6a | `movementPattern`: `verticalPush` → `horizontalPull` | `absent` → `[]` |
 | `fx:Hyperextensions_Back_Extensions` | D6a | `movementPattern`: `isolationUpper` → `hinge` | `absent` → `[]` (confirmed in triage) |
@@ -254,7 +255,7 @@ Generated by script across all 900 exercises and all fields (`equipment`, `movem
      - `Hip_Lift_with_Band` (`rack` hit → ``: Floor glute bridge; band can anchor to heavy weights besides a rack)
      - `Inverted_Row_with_Straps` (`rack` + `hanging from` hits → ``: Suspension straps can anchor to a door or overhead support; hanging refers to the straps)
      - `Leg_Lift` (`squat rack` hit → ``: Any chair or wall works for balance)
-     - `Natural_Glute_Ham_Raise` (`bench` hit → ``: Nordic curl setup; ankles anchor under a partner or padded roller rather than a flat bench)
+     - `Natural_Glute_Ham_Raise` (`bench` hit → ``: Upstream uses a pulldown pad or preacher bench; a partner or any ankle anchor works (Nordic curl))
      - `One-Arm_Side_Laterals` (`bench` hit → ``: Any sturdy post or doorframe works for balance)
      - `Push-Ups_With_Feet_Elevated` (`bench` hit → ``: Feet can rest on any sturdy box or step)
      - `Speed_Band_Overhead_Triceps` (`bench` hit → ``: Can be done standing on the band without a bench)
@@ -355,7 +356,7 @@ Sampled 40 exercises across the sorted 900-exercise catalog with Python `random.
 ## Decisions Made, Spec Deviations & Open Issues
 
 - **Prettier-formatted output in `writeReportFile` and `buildFixtures` (`canonicalPrettierJson`):** `JSON.stringify(..., null, 2)` wrote short numeric/string arrays one element per line, whereas committed `tools/data/fixtures/*.json` and `tools/data/reports/*.json` are checked by `npm run format:check` (`prettier --check .`, `printWidth: 100`, LF). Running a manual Prettier pass *after* `data:fixtures` would invalidate `reports/fixtures.json`'s `totalFixturesBytes` assertion in `pipeline.test.ts:1681`. Adding `canonicalPrettierJson` in `tools/data/src/lib/deterministic.ts` and calling it in `writeReportFile` and `buildFixtures` before measuring bytes keeps `data:build` and `data:fixtures` 100% reproducible, leaves non-exercise fixtures (`foods.json`, `words.json`, `blocklist.json`, `upc/*.json`) with zero diff, and passes `npm run format:check` directly.
-- **Triaging both curated and raw upstream instruction hits:** B2's `exercises.csv` rewrote instructions on 24 exercises, dropping `"flat bench"` from `Dumbbell_Flyes` ("Flat Dumbbell Chest Fly") and machine/rack phrases from 9 other curated lifts. All 10 upstream-only hits were reviewed and added to `needs.csv` alongside the 81 curated-instruction exercises, so both `CatalogExercise.instructions` and raw `free-exercise-db` instructions produce `0` unresolved hits.
+- **Auditing and guarding both curated and raw upstream instruction hits:** B2's `exercises.csv` rewrote instructions on 24 exercises, dropping `"flat bench"` from `Dumbbell_Flyes` ("Flat Dumbbell Chest Fly") and machine/rack phrases from 9 other curated lifts. `applyNeedsAndAudit` and `assertNoUnresolvedInstructionHits` audit **both** `CatalogExercise.instructions` (curated, reported under `needsAudit.unresolvedInstructionHits`: `84` pre-triage hits on `81` exercises → `0` post-triage) and raw `free-exercise-db` instructions (reported under `needsAudit.unresolvedUpstreamInstructionHits`: `94` pre-triage hits on `91` exercises → `0` post-triage), so a future curated rewrite cannot hide an upstream apparatus mention.
 - **Spec deviations / items not done:** None. Every deliverable (1–9) and every acceptance check was completed as specified without touching any ADR or `packages/core/src/training/**` implementation file.
 - **Open issues:** None blocking B2b; out-of-scope catalog items are listed under Follow-Ups below.
 
@@ -425,3 +426,21 @@ Running 75 tests using 6 workers
 > npm audit --audit-level=high
 4 moderate severity vulnerabilities (0 high, 0 critical — exit code 0)
 ```
+
+---
+
+## Review Fixes (`docs/notes/B2b-review.md`, `2d9f98a`)
+
+| Review Issue | Severity | Resolution & Commit(s) |
+|---|---|---|
+| **1. Merge semantic conflict (`apps/web/src/db/test/helpers.ts:129`)** | Major | Merged `Kav1n/feat-fitness-nutrition-app` (`b39b028`, containing B4a + B4a follow-up + U1f) in `b687b2e`, ran `npm ci`, added `needs: []` to `catalogExercise()` in `4a8e328`, and verified `npm run typecheck` passes across all workspaces. |
+| **2. `Natural_Glute_Ham_Raise` reason in `curation/needs.csv:68`** | Minor | Kept `needs` empty and updated the reason in `5ccca77` to `"Upstream uses a pulldown pad or preacher bench; a partner or any ankle anchor works (Nordic curl)"` so it reflects the upstream setup and why no bench apparatus is required. |
+| **3. `Snatch_Balance` (`barbell`) missing `rack`** | Minor | **Deferred to `B2c`** per coordinator instruction (`docs/task-specs/B2c.md` §3 already owns the `Snatch_Balance` row alongside the other small catalog fixes). Final apparatus counts stay `rack: 81, bench: 165, pullUpBar: 19, dipBars: 4, none: 655`, and the `22×5` substitution preview and all 5 fallback tables are unchanged. |
+| **4. Audit guard over upstream text (`needs.ts` / `exercises.ts`)** | Minor | Updated `applyNeedsAndAudit` and `assertNoUnresolvedInstructionHits` in `fccbf76` to audit **both** curated `CatalogExercise.instructions` and raw upstream `free-exercise-db` instructions. Kept `needsAudit.unresolvedInstructionHits` on curated text (`84` pre-triage hits on `81` exercises: `rack: 32, bench: 48, pullUpBar: 4, dipBars: 0` → `0` post-triage), added `needsAudit.unresolvedUpstreamInstructionHits` on upstream text (`94` pre-triage hits on `91` exercises: `rack: 37, bench: 53, pullUpBar: 4, dipBars: 0` → `0` post-triage) in `tools/data/reports/exercises.json`, documented the choice in `needs.ts` and above, and added a `[PG-8]` test in `needs.test.ts` where an upstream-only hit hidden by a curated rewrite fails the build without a `needs.csv` row. |
+| **5. `parseNeedsCsv` accepted `fx:`-prefixed ids (`needs.ts:438`)** | Nit | Updated `parseNeedsCsv` in `5ccca77` to reject any `fx:`-prefixed id with a row-numbered error, with `[PG-8]` tests in `needs.test.ts`. |
+| **6. Three rule attributions in field-diff prose (`B2b.md`)** | Nit | Fixed in this commit: `fx:Band_Assisted_Pull-Up` credits `P1` (not `P2`); `fx:Barbell_Step_Ups` credits `K1` with `needs.csv` confirmation (replacing `"K1 → K3"`); `fx:Seated_Good_Mornings` credits `K4` (not `K5`). |
+
+- **Post-fix final counts (`tools/data/reports/exercises.json`):**
+  - `breakdown.byNeeds`: `rack: 81`, `bench: 165`, `pullUpBar: 19`, `dipBars: 4`, `none: 655` (unchanged; `/data/exercises.6f6fe7558daa.json` SHA-256 `6f6fe7558daa3c470d445e3520f79ffc221d7ecf9c0a9628f471853ba63558b9` and `tools/data/fixtures/exercises.json` unchanged).
+  - `needsAudit`: `changed: 45`, `confirmed: 70` (`115` rows), `unresolvedInstructionHits: { bench: 0, dipBars: 0, pullUpBar: 0, rack: 0 }` (pre-triage `84` on `81`), `unresolvedUpstreamInstructionHits: { bench: 0, dipBars: 0, pullUpBar: 0, rack: 0 }` (pre-triage `94` on `91`).
+  - `substitutionPreview` & `fallback`: **0 changes** across all 110 preview cells and all 5 fallback gym tables.
