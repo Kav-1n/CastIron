@@ -1201,3 +1201,28 @@ Newest last. One entry per milestone: what changed, where, and verification.
   server move. Main risk: fix rounds on the critical path (B6a → B6b-1 → B6b-2 → Q1 fixes), then queue waits.
 - **Bundle watch:** integration is at 184.09 KB of 200 KB. B6a adds about 5.4 KB, and the open allowances leave about
   2 KB or less for the Q phase, so a project-wide trim of the preload-dependency lists is planned after B8 merges.
+
+## 2026-12-07 23:05 UTC — B5c and B7c fix rounds, preload-list trim started, review CI rule
+- **B7c** review (gemini-4-neon, `600f622`): FIX NEEDED, 0 blocker, 2 major (K33 `isPending` on buttons that close a
+  dialog or unmount their card; palette Accept/Keep writing duplicate check-ins), 6 minor, 4 nit. Integration
+  `b594681` merged as `e972327`; fix round 1 (claude-sonnet-5-5, `ctx_7fb8f7b9b86c`) committed its fixes by 22:51
+  and is in its final gate.
+- **B5b-1** built (`a3ffa1d`; gate on `4ce70dc`: unit 3,190 passed, E2E 506 passed with 3 K24 failures that pass
+  alone or are `shell:133`, bundle 185.30 KB, +1.21 KB). Review (gemini-4-neon, `ce27d0a`, targeted checks under the
+  new rule): FIX NEEDED, 1 blocker (a live shape check found that search.openfoodfacts.org returns `brands` as an
+  array of taxonomy tags, so every branded search hit was dropped; the composed fixture had a string), 3 major, 4
+  minor, 4 nit. Fix round 1 by claude-sonnet-5-5 (`ctx_674d148cc4f2`).
+- **B5c** review (gemini-4-neon, `8effd6e`): FIX NEEDED, 0 blocker, 2 major (a quadratic regex in the extractor,
+  120–287 ms on 10,000-character answers; energy labels left in food names, breaking Numbers-light), 3 minor, 2 nit;
+  its full CI was green. Fix round 1 by claude-sonnet-5-5 (`ctx_14349df2557f`).
+- **B7b** bundle: about +3.15 KB accepted (a 1.70 KB floor plus 1.45 KB from Rolldown moving `training/hosts.tsx`
+  into its own initial chunk once another feature's lazy chunk imports MuscleMap or ExerciseHistoryPanel).
+- **BND-preload** (gemini-4-carbon, `ctx_3f76a6fe735f`, worktree `bundle-preload`): Vite's preload-dependency lists
+  cost about 5.15 KB gzip of the 184.09 KB initial route, and 30–60% of their entries are chunks already in it.
+  The open allowances would otherwise reach about 200.6 KB. Until it merges, growth from those lists or the hosts
+  split doesn't count against a task's cap.
+- **Review CI rule:** with 8 runs in the shared queue at 22:52 (about 2 hours to drain), a reviewer skips the full
+  CI when the author's final gate ran on the same app code, and runs targeted checks instead. The coordinator's
+  full gate after each merge stays, so every merged tree still passes one independent full CI.
+- **K24-shell:** fix `2acdaaf` (focus return no longer depends on frames; Escape closes the palette before focus
+  arrives) is in its `--repeat-each=5` check.

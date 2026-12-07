@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 22:40 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-07 23:05 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -19,18 +19,25 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   worker recovers from a failed load and the sync chunks load again after a dropped download), and the CPU rules
   (`bb16001`: 2-worker caps, `npm run lint:changed`, incremental typecheck; `5afbc45`: `scripts/heavy.sh` wraps the
   shared queue).
-- In flight (details in TASKS): **B7c** fix round 1 (the review found 2 major and 6 minor issues); **B5b-1** in review;
-  **B5c** in review; **B5b-2** in its final gate (+2.18 KB bundle approved); **B6a** fix round 2 (re-review 1 found 1
-  major and 6 smaller new issues; all 12 first-round items are fixed); **B8, B6b-1, B7b** building, stacked on B6a's
-  branch at `2fc94e0` (started early to cut about 5 hours from the critical path; B6a's open issues are inside its
-  logger, not in the parts they build on); **K24-shell** fixing the WebKit focus tests in `e2e/shell.spec.ts`.
+- In flight (details in TASKS): **B7c** fix round 1 done, in its final gate; **B5c** fix round 1 (the review found 2
+  major and 3 minor issues in the extractor and the Ask AI screens); **B5b-1** fix round 1 (the review found a blocker:
+  the live Open Food Facts search returns brands as an array, so every branded hit was dropped; plus 3 major); **B5b-2**
+  in its final gate (+2.18 KB bundle approved); **B6a** fix round 2 done, its final CI first in the heavy queue; **B8,
+  B6b-1, B7b** building, stacked on B6a's branch at `2fc94e0` (started early to cut about 5 hours from the critical
+  path; B6a's open issues are inside its logger, not in the parts they build on); **K24-shell** fix in its repeat check;
+  **BND-preload** trimming Vite's preload-dependency lists (about 5.15 KB of the initial route).
+- Review rule (coordinator, 2026-12-07 22:55 UTC): the shared queue is the bottleneck (8 runs in line at 22:52), so a
+  reviewer skips the full CI when the author's final gate ran on the same app code and runs targeted checks instead
+  (lint:changed, typecheck, the changed unit tests, one build with check:bundle, the task's specs one file per run).
+  The coordinator's full gate after every merge stays.
 - Reporting: Kavin's questions, decision gates and status updates go to `bot:Elilarasi` (since 2026-12-07 22:00 UTC);
   Arasan still sends instructions.
-- Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca and `npm ci`'d), with
-  E2E ports: `b5b1-scan` 4958 (reviewer), `b5b2-library` 4905, `b5c-ask-ai` 4960 (reviewer), `b6a-training` 4945 (fix
-  round 2; re-review 2 will use 4985), `b7c-checkin` 4935 (fix round 1; its re-review will use 4955), `b6b1-programs`
-  4930, `b8-settings` 4995, `b7b-progress` 4970, `k24-shell-focus` 4957; `server-verify` is not ours to change. The
-  coordinator uses 4925 in the main checkout. Free for new work: 4900, 4956, 4959, 4961–4969; B6b-2 will use 4990.
+- Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca and `npm ci`'d), with E2E
+  ports: `b5b1-scan` 4958 (fix round 1; its re-review will use 4959), `b5b2-library` 4905, `b5c-ask-ai` 4960 (fix round
+  1; its re-review will use 4961), `b6a-training` 4945 (fix round 2; re-review 2 will use 4985), `b7c-checkin` 4935 (fix
+  round 1; its re-review will use 4955), `b6b1-programs` 4930, `b8-settings` 4995, `b7b-progress` 4970,
+  `k24-shell-focus` 4957, `bundle-preload` 4956; `server-verify` is not ours to change. The coordinator uses 4925 in the
+  main checkout. Free for new work: 4900, 4962–4969; B6b-2 will use 4990.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -82,14 +89,16 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps (hand-off note §12; merge gate §9)
-1. **B7c** fix round 1 done (claude-sonnet-5-5, `ctx_7fb8f7b9b86c`) → re-review by gemini-4-neon high (port 4955; BASE
-   `e972327`, the fix commits against `600f622`) → merge (own merge commit, lint right after, full gate through
-   `heavy.sh`, K24 reruns alone, push, status to Elilarasi).
-2. **B5b-1** review result (gemini-4-neon, `ctx_fa3c1eed8d90`, port 4958): PASS → merge; FIX NEEDED → claude-sonnet-5-5
-   follow-up in `b5b1-scan`. **B5b-2** worker_done → merge the latest integration into the branch, lint and typecheck,
-   push, then a gemini-4-neon high review (port 4956, 4959 or 4961–4969). Merge order: B6a, B7c, B5b-1 before B5b-2,
-   B5c when ready; the second of B5b-1 and B5c keeps both sides in nutrition `routes.tsx` and `AddFoodPage.tsx`.
-3. **B5c** review result: PASS → merge; FIX NEEDED → claude-sonnet-5-5 follow-up in `b5c-ask-ai`.
+1. **B7c** fix round 1 (claude-sonnet-5-5, `ctx_7fb8f7b9b86c`; fixes at `3e2611b`, final gate queued) → re-review by
+   gemini-4-neon high (port 4955; BASE `e972327`, the fix commits against `600f622`) → merge (own merge commit, lint
+   right after, full gate through `heavy.sh`, K24 reruns alone, push, status to Elilarasi).
+2. **B5b-1** fix round 1 (claude-sonnet-5-5, `ctx_674d148cc4f2`, port 4958) done → re-review by gemini-4-neon high (port
+   4959; the fix commits against `ce27d0a`; skip-CI rule) → merge. **B5b-2** worker_done → merge the latest integration
+   into the branch, lint and typecheck, push, then a gemini-4-neon high review (a port from 4962–4969). Merge order:
+   B6a, B7c, B5b-1 before B5b-2, B5c when ready; the second of B5b-1 and B5c keeps both sides in nutrition `routes.tsx`
+   and `AddFoodPage.tsx`.
+3. **B5c** fix round 1 (claude-sonnet-5-5, `ctx_14349df2557f`, port 4960) done → re-review by gemini-4-neon high
+   (port 4961; the fix commits against `8effd6e`; skip-CI rule) → merge.
 4. **B6a** fix round 2 done → re-review 2 by claude-opus-5-5 high (port 4985, BASE `2fc94e0`, fix commits against
    `bd96b2a`) → merge. Then tell B8, B6b-1 and B7b to merge integration and rerun their checks, and tell B7b whether
    B7c is in (switch the card to `useTdee`, delete `adaptiveExpenditure.ts` and its test).
@@ -98,13 +107,16 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    `mk_f2.py` (eager about 1.0 KB; the deload banner goes through B6b-1's hub sections array), dispatch gemini-4-neon;
    reviewer claude-sonnet. Reviewers: claude-sonnet for B8 and B6b-1, gemini-4-neon for B7b.
 7. **Bundle headroom:** integration is 184.09 KB of 200 KB; B6a adds about 5.4 KB, and the open allowances (B5c 0.41,
-   B5b-2 2.18, B8 1.5, B6b-1 1.0, B7b 1.0, B6b-2 1.0, plus B5b-1 and B7c) leave about 2 KB or less for the Q phase.
-   B5b-2 found that every lazy route adds about 1 KB of Vite preload-dependency list to the initial route; after its
-   note lands, dispatch a small task to trim those lists project-wide (after B8, which edits `vite.config.ts`).
-8. **Q phase:** refresh Q1's spec first (bash lines, CPU rules, B8's harness removal, "Q1 two-device workout sync",
-   the db follow-ups: typed meta key, ARCH §5.1, orphan sweep). Q2 after B8 merges (gemini-4-carbon, claude-opus
-   verifier); Q1 gemini-4-hydrogen with a claude-sonnet reviewer; Q3-0 then Q3-1…4; Q4 gemini-4-carbon. Then L1,
-   including the licence question to Kavin. Deploy only with Kavin's OK and the Cloudflare login.
+   B5b-1 1.21, B5b-2 2.18, B7c about 0.7, B8 1.5, B6b-1 1.0, B7b about 3.15, B6b-2 1.0) sum to about 200.6 KB.
+   Vite's preload-dependency lists cost about 5.15 KB of the initial route; **BND-preload** (gemini-4-carbon,
+   `ctx_3f76a6fe735f`, port 4956) trims them. When it is done: review by claude-sonnet-5-5 high, merge (B8 edits
+   `define` in the same `vite.config.ts`), record the new baseline, and tell the workers to remeasure after merging
+   integration.
+8. **Q phase:** refresh Q1's spec first (bash lines, CPU rules, B8's harness removal, "Q1 two-device workout sync";
+   notes in the coordinator's scratch). B6a's db follow-ups (a typed meta key, ARCH §5.1, an orphan-key sweep) go to a
+   polish task, not Q1. Q2 after B8 merges (gemini-4-carbon, claude-opus verifier); Q1 gemini-4-hydrogen with a
+   claude-sonnet reviewer; Q3-0 then Q3-1…4; Q4 gemini-4-carbon. Then L1, including the licence question to Kavin.
+   Deploy only with Kavin's OK and the Cloudflare login.
 9. After each merge: status to Elilarasi, update TASKS, STATUS and CHECKPOINTS, remove the task's worktree (or its
    `node_modules`), delete `apps/web/public/data` after fixture changes, keep `df -h /home` above 10 GB free.
 
