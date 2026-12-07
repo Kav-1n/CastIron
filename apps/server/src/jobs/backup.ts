@@ -17,8 +17,8 @@ import type { Logger } from '../log.ts';
 /** Matches a completed nightly backup copy (`castiron-YYYYMMDD.sqlite`), capturing the UTC date. */
 export const BACKUP_FILE_PATTERN = /^castiron-(\d{8})\.sqlite$/;
 
-/** Matches a temporary backup file written before verification and atomic rename. */
-export const BACKUP_TEMP_PATTERN = /^castiron-\d{8}-\d+-[0-9a-f]{8}\.tmp$/;
+/** Matches a temporary backup file or its SQLite rollback journal written before verification and rename. */
+export const BACKUP_TEMP_PATTERN = /^castiron-\d{8}-\d+-[0-9a-f]{8}\.tmp(-journal)?$/;
 
 /** Outcome of resolving the Node backup configuration for a database path. */
 export type BackupPlan =
@@ -175,12 +175,18 @@ function sweepStaleTemps(dir: string, now: number): void {
   }
 }
 
+/** Internal test hooks for {@link runBackup}; omitted in production. */
+export interface BackupHooks {
+  /** Runs after `VACUUM INTO` and `chmodSync`, immediately before `PRAGMA quick_check`. */
+  readonly beforeVerify?: (tmpPath: string) => void;
+}
+
 /**
  * Runs one synchronous SQLite backup: creates the directory, sweeps stale temporary files, copies with
  * `VACUUM INTO` into a private temporary file, verifies with `PRAGMA quick_check`, atomically renames into
  * place, and prunes older copies beyond `job.keep`.
  */
-export function runBackup(job: BackupJob): BackupResult {
+export function runBackup(job: BackupJob, hooks?: BackupHooks): BackupResult {
   const started = performance.now();
 
   try {
@@ -213,6 +219,7 @@ export function runBackup(job: BackupJob): BackupResult {
     chmodSync(tmp, 0o600);
 
     stage = 'verify';
+    hooks?.beforeVerify?.(tmp);
     const checkDb = new DatabaseSync(tmp, { readOnly: true });
     try {
       const rows = checkDb.prepare('PRAGMA quick_check').all() as Record<string, unknown>[];
@@ -230,10 +237,12 @@ export function runBackup(job: BackupJob): BackupResult {
     stage = 'rename';
     renameSync(tmp, finalPath);
   } catch (error) {
-    try {
-      rmSync(tmp, { force: true });
-    } catch {
-      // Ignore cleanup errors so the original stage failure is preserved.
+    for (const fileToRemove of [tmp, `${tmp}-journal`]) {
+      try {
+        rmSync(fileToRemove, { force: true });
+      } catch {
+        // Ignore cleanup errors so the original stage failure is preserved.
+      }
     }
     throw new BackupFailedError(failureFrom(stage, error));
   }
