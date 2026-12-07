@@ -942,3 +942,23 @@ Newest last. One entry per milestone: what changed, where, and verification.
   Modules go to the entry by static reachability once eager code uses a binding, so the fix is importing from the
   Zod-free `@castiron/core/schema/base` (165.68 KB in the same experiment); a bare re-export is fine (165.41 KB).
   The `dexie-react-hooks` `moduleSideEffects` rule saved only 0.09 KB and was left out.
+
+## 2026-12-07 04:40 EST — B4c built: initial route 191.61 → 165.31 KB; review dispatched
+
+- **B4c** (claude-opus `ctx_3aaf085002f2`) finished at 04:35: HEAD `4495e36` on `Kav1n/b4c-bundle`, five commits,
+  nothing merged since `6f60c10`. Zod and the 16 table schemas are out of the initial route: 191.61 → 165.31 KB gzip
+  (26.30 KB saved, 34.69 KB headroom), now 12 initial chunks, all modulepreloaded and all counted by
+  `check:bundle`. New zod-free `@castiron/core/schema/base` (values, `TABLE_NAMES`, defaults); the settings check is
+  an idle step; a `castiron:chunk-modules` build plugin writes `dist/.vite/chunk-modules.json`, and `check:bundle`
+  lists the largest initial-route modules and fails on any zod or table-schema module there (shown with a temporary
+  `Settings.safeParse` in `boot.ts`: 35 modules named, 197.66 KB).
+- CI on 4960: format, lint, typecheck, build, check:bundle and audit pass; 2,229 unit tests pass and 1 is skipped
+  (two load timeouts pass alone); E2E 116 passed, 2 skipped, 2 failed (`shell.spec.ts:329` in WebKit, from the base;
+  fixed on integration in `ec06a91`); `db-csp` passes alone 3 of 3.
+- Open for the review and the merge: `scripts/check-bundle.test.ts` runs on `node --test` and no CI step runs it;
+  `chunk-modules.json` ships in dist. The F1 branches' new settings and targets defaults move into
+  `packages/core/src/schema/defaults.ts` at merge, and B4b's sync idle step goes after the catalog.
+- Review dispatched at 04:39: gemini-4-carbon high `ctx_0baa8801bbf2` (E2E_PORT 4965). Brief: the spec's review
+  checks plus the jitless claim (one throwaway `sideEffects: false` build), lazy schema paths through `zod.ts`, the
+  initial-chunk list against `dist/index.html`, the guard, verbatim moves, merge-tree against the five F1 branches,
+  `chunk-modules.json` placement, wiring the script test into CI, and 12 preloaded chunks on iOS Safari.

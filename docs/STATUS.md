@@ -1,13 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 04:27 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 04:40 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`), B2b (exercise
 `needs`, `4214004`) and B2c (bodyweight substitutes and catalog fixes, `6f60c10`) are merged. Building: B6a
-(training) and B4c (entry bundle diet). Fixing after review: B4b (sync engine), B7a1 (onboarding, targets and
-wellbeing) and B7a2 (body metrics). In review: B5a (food diary). The shared bundle fix (`74d0181`, K29) and its rule clarification
+(training). Fixing after review: B4b (sync engine), B7a1 (onboarding, targets and wellbeing) and B7a2 (body
+metrics). In review: B5a (food diary) and B4c (entry bundle diet: 191.61 → 165.31 KB gzip). The shared bundle fix (`74d0181`, K29) and its rule clarification
 (`5f32c3c`) are on integration; B5a, B6a and B7a1 merged them. The `db-csp` WebKit budget fix (K24, `220c7be`) is on
 integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
@@ -35,7 +35,7 @@ integration.**
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 fix round (review gemini-neon `ctx_55a96b58dc98`: FIX NEEDED) | `ctx_d9e3ef1bbd5d` (follow-up of `ctx_21b4881fd4b0`) | claude-sonnet | `b7a1-onboarding` | 4975 |
   | B7a2 fix round (review gemini-neon `ctx_9f70f7137610`: FIX NEEDED) | `ctx_aab3d4fc9f54` (follow-up of `ctx_64bbafe2abcc`) | claude-sonnet | `b7a2-body` | 4980 |
-  | B4c entry bundle diet | `ctx_3aaf085002f2` | claude-opus | `b4c-bundle` | 4960 |
+  | B4c review (built by claude-opus `ctx_3aaf085002f2`) | `ctx_0baa8801bbf2` | gemini-carbon | `b4c-bundle` | 4965 |
 
 - Specs ready, not yet dispatched: B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs
   came from the coordinator's `mk_f1.py`; F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) come from
@@ -127,11 +127,12 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    reason): fixed on integration in `ec06a91` (the reflow test waits for network idle before each navigation).
    - **Bundle:** on their own branches B4b reaches 194.24 KB gzip, B5a 195.49 and B7a2 193.70 (base 191.61), and
      their Today cards, settings and data load lazily as the rule asks. Together the F1 branches will pass 200 KB.
-     **B4c** (spec `a9a8d91`; claude-opus `ctx_3aaf085002f2`, child `b4c-bundle` from `6f60c10`, E2E_PORT 4960)
-     takes zod and the table schemas out of the initial route and adds a `check:bundle` guard (at 03:43 it was
-     allowed an import-only change in `packages/core/src/sync/hlc.ts`, whose full schema-barrel import kept zod in
-     the entry; `HLC_RE` moves to the zod-free `schema/values.ts`); review
-     gemini-carbon on 4965; it merges before the F1 merges pass 200 KB (B7a1 and B6a at the latest). B4b's own
+     **B4c** (spec `a9a8d91`; claude-opus `ctx_3aaf085002f2`, child `b4c-bundle` from `6f60c10`): built (done
+     04:35, HEAD `4495e36`): zod and the table schemas are out of the initial route (191.61 → 165.31 KB gzip, 12
+     initial chunks) and a `check:bundle` guard fails on any zod or table-schema module there → review by
+     gemini-carbon `ctx_0baa8801bbf2` (E2E_PORT 4965, since 04:39) → fixes by the author → **merge first**, then
+     gate. At merge, decide where `chunk-modules.json` lives and whether to add a root `test:scripts` step; the F1
+     branches' new settings and targets defaults move into core's zod-free `schema/defaults.ts`. B4b's own
      `boot.ts`/`main.tsx` change is small (a `startSync` option and a `sync` idle step after the catalog); when both
      have merged, the idle order is rest timer, settings check, catalog, sync, housekeeping.
 4. **B2c merged** (`6f60c10`, 03:15): review PASS `76070d3`, fix round `05b50a9` and `2dd2e67`. Merge gate: lint,
