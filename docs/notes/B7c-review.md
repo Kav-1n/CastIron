@@ -229,3 +229,76 @@ Warm Chromium (`31.1 ms` median, including React live-query startup and table re
 
 1. **Real-iPhone behaviour (K5):** Proposal timing on a real iPhone Safari/Home Screen PWA, VoiceOver announcements (`"Targets updated to …"`), focus move to `/today` `<h1>` on iOS Safari, and iOS Full Keyboard Access Tab order are **unverified** (tested in Linux Playwright Chromium & WebKit only).
 2. **Real-iPhone / macOS Safari `shell.spec.ts:133` focus behaviour:** The unrelated `desktop-webkit` focus `"inactive"` failure under Linux server load (K24) was not verified on macOS Safari.
+
+
+---
+
+## Re-review 1
+
+VERDICT: PASS
+
+- **Reviewer:** Gemini 4 Neon (High) — independent model family from author (`claude-sonnet-5-5`)
+- **Branch / HEAD reviewed:** `Kav1n/b7c-checkin` at `2cc4ea7` (fix round 1 commits `a08442c` + `0a6136a`, note updates `3e2611b` + `2cc4ea7`, after coordinator integration merge `e972327` from `b594681`)
+- **Diff reviewed:** `git diff 600f622..HEAD -- apps/web/src e2e docs/notes/B7c.md` (20 files, +714 / −105 lines; all 19 changed code/test files and `docs/notes/B7c.md` read in full)
+- **Merge check:** `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` exited `0` (clean tree `1160c361cf3c49d51ed7a702161b6513b1f1ec05`, zero conflicts)
+- **Issue counts (new / remaining):** 0 blocker, 0 major, 0 minor, 1 nit (**12 / 12 prior issues FIXED**)
+
+### Issue-by-Issue Verification
+
+| # | Prior Sev | Status | Evidence (`file:line` + verification) |
+|---:|---|---|---|
+| 1 | major | **FIXED** | `LastCheckInCard.tsx:112` and `MaintenanceBreakCard.tsx:78` now use `isDisabled={busy}`; grep across `apps/web/src/features/targets/checkin/` confirms 0 `isPending` usages on any `<Button>` in production code. `CheckInPage.test.tsx:110-118` removed `'role-img-alt': { enabled: false }`. Component tests (`CheckInPage.test.tsx:574, 663`), E2E (`e2e/checkin-flow.spec.ts:177, 215`), and independent Playwright probes (`Issue 1a`, `1b`) all confirmed 0 orphaned `[role="img"]` nodes and clean `expectNoAxeViolations(page)` after Undo confirm and Switch to maintain. |
+| 2 | major | **FIXED** | `CheckInPage.tsx:66-90, 98-119` gates `acceptProposal` and `keepProposal` on `decidable` (`checkIns !== undefined && !(last !== null && !scheduleDue)`), checks `current.busy` first, and politely announces `ALREADY_CHECKED_IN_COPY`, `CHECK_IN_LOADING_COPY`, or `CHECK_IN_BUSY_COPY` while writing nothing and staying on `/check-in`. Verified by `CheckInPage.test.tsx:597-616`, `e2e/checkin-flow.spec.ts:180-200`, and independent Playwright probes (`Issue 2a` already-checked-in: `"You've already checked in this week."`, 2 rows, `/check-in`; `Issue 2b` check-ins loading: `"Your weekly check-in is still loading."`, 1 row, `/check-in`; `Issue 2c` busy: `"Your check-in is being saved."`, `checkIns.put` called once). |
+| 3 | minor | **FIXED** | `WhyThisNumber.tsx:35-36, 66-67` reads `Math.abs(inputs.goalResult.ratePctPerWeek)` and displays the weekly percentage only for `lose`/`gain` when `rate > 0`. Verified by `CheckInPage.test.tsx:206-215`, independent Playwright probes (`Issues 3a, 3b`: `Maintain` with stored `ratePctPerWeek: 0.5` renders `"Maintain"`; `Lose` renders `"Lose weight · 0.75% a week"`), and screenshots `.shots/B7c-rr/ready-{390,1440}.png`. |
+| 4 | minor | **FIXED** | Extracted `DecisionFeedback.tsx:5-29` (`role="alert"` list for `unsafeLines` and `role="alert"` paragraph for `saveFailed`), shared by `decisionControls` (`CheckInPage.tsx:162`) and the `customSplit` `StateCard` (`CheckInPage.tsx:235`, `StateCards.tsx:141`). Verified by `CheckInPage.test.tsx:506-537` (failed save + retry, and `unsafe` lines) and independent Playwright probe (`Issue 4`: simulated `QuotaExceededError` on `"Accept balanced split"` shows `role="alert"` error, stays on `/check-in`, writes nothing). |
+| 5 | minor | **FIXED** | Added `useToday.ts:12-59` (DST-safe next-midnight `setTimeout` + `visibilitychange` and `focus` listeners + unmount cleanup), used in `CheckInPage.tsx:36` and `due.ts:53`. `useProposal.ts:87-88` returns `LOADING` while `state.input.today !== today` so stale yesterday proposals can never be accepted. Verified by `useToday.test.ts` (3 tests), `CheckInPage.test.tsx:735-779` (midnight rollover + Accept stamps tomorrow + due card appears), and independent Playwright probe (`Issue 5`: `page.clock` at `23:59:50` fast-forwarded 20 s updated the effective date and stamped `effectiveFrom === tomorrow`). Follow-up for one shared `useCurrentDay` in `lib/` is listed in `docs/notes/B7c.md:125`. |
+| 6 | minor | **FIXED** | Added `TitledCard.tsx:13-30` (`<section data-ui="card" aria-labelledby={titleId}>` with wrapping `break-words` `<h2>`, `ui/Card.tsx` untouched), used across `StateCards.tsx` (including warm-up at line 42) and `LastCheckInCard.tsx:67`. Verified by `e2e/checkin-flow.spec.ts:55-74` (Chromium + iPhone WebKit), independent Playwright probes (`Issues 6a, 6b, 6c`: zero clipping, zero ellipsis, zero horizontal overflow, and accessible `region` names preserved at both 390 px and 320 px across warm-up, `LastCheckInCard`, `MaintenanceBreakCard`, `InputsCard`, and `ProposedCard`), and `.shots/B7c-rr/warm-up-390.png`. Wrapping-title `ui/Card` candidate is listed in `docs/notes/B7c.md:126`. |
+| 7 | minor | **FIXED** | `ProposalCards.tsx:53-57, 148` formats the effective date via `effectiveDayText(today, locale?)` using `new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(dateFromDay(today))` instead of regex-stripping `plainDay(today)`. Verified by `format.test.ts:6-15` (`en-US`, `de-DE`, `fr-FR`), `e2e/checkin-states.spec.ts:195-209` (`de-DE`), and independent Playwright probes (`Issue 7`) across `en-US`, `de-DE`, and `fr-FR` (no weekday in any locale). |
+| 8 | minor | **FIXED** | `view.test.ts:123-145` now passes a real in-bounds overflowing split (`{ proteinGPerKg: 4, fatPct: 80 }`) with unconditional assertions (`proposal` matches `{ status: 'invalid', reason: 'customSplit' }`, `fallback?.status === 'ok'`, `fallback` equals balanced `proposeCheckIn(...)`), plus a second test verifying non-`customSplit` invalid inputs (`heightCm: 0`) return `fallback === null`. Both assertions demonstrably fail if `useProposal.ts:37-39` is mutated to omit or mis-scope the fallback. |
+| 9 | nit | **FIXED** | `ProposalCards.tsx:35-50` formats `weeklyRateText` signed with `{ minimumFractionDigits: 2, maximumFractionDigits: 2 }` and `${unit}/wk`, matching `content.md` §2.1 and B7a2's unexported `features/body/text.ts:17`. Verified by `format.test.ts:17-29`, `CheckInPage.test.tsx:226-233`, independent Playwright probes (`Issues 9a, 9b`: `−0.36 kg/wk`, `−0.80 lb/wk`), and `.shots/B7c-rr/ready-{390,1440}.png`. |
+| 10 | nit | **FIXED** | `copy.ts:30-32` (`clampCopy(unit)`) formats `TDEE_RULE.minWeeklyLimitKcal` via `formatEnergy(..., unit)` (`100 kcal` / `418 kJ`), used in `WhyThisNumber.tsx:95`. Verified by `format.test.ts:31-38`, `CheckInPage.test.tsx:217-224`, and independent Playwright probe (`Issue 10`: `"Changes are limited to ±max(418 kJ, 5%) a week."`, zero `"kcal"` in disclosure). |
+| 11 | nit | **FIXED** | `CheckInPage.tsx:3, 160` imports `NOTE_MAX` (`2000`) from `@castiron/core/schema` in the lazy `CheckInPage` chunk and passes `maxLength={NOTE_MAX}`. Fresh build + `npm run check:bundle` passes (`184.82 KB` gzip, zero Zod / `NOTE_MAX` / schema/tables in the initial route). Independent Playwright probe (`Issue 11`) confirmed `maxLength === 2000` and saved a 1,500-character note cleanly. |
+| 12 | nit | **FIXED** | `docs/notes/B7c.md` corrected all four items: line 47 (`useCheckInDue()` gates, noting complete profile is not a gate), line 92 (`tdee-cache.ts` calls `buildCheckInInput(day)` and does not read `getWeightTrend`), line 96 (clarifies `2.4–5.1 ms` is jsdom `fake-indexeddb` compute time only), and lines 102–140 (`Fix round 1` table, required follow-ups, and real CI numbers replacing `CI_PLACEHOLDER`). |
+
+### New Issues
+
+#### 1. [nit] `apps/web/src/features/targets/checkin/CheckInPage.tsx:86-90` — Palette `idleReason` announces `"still loading"` when proposal loading ended in `state.status === 'error'`
+
+- **What is wrong:** `idleReason` returns `CHECK_IN_LOADING_COPY` (`"Your weekly check-in is still loading."`) whenever `!decidable || view === null`. If `useProposal` fails (`state.status === 'error'`, so `<ErrorState />` is shown and `view === null`), running `"Accept check-in"` or `"Keep current targets"` from the palette announces `"Your weekly check-in is still loading."` rather than falling through to `"There is no check-in to accept/keep right now."` (it still safely writes nothing and does not navigate).
+- **Evidence:** `CheckInPage.tsx:50-60, 86-90, 130-139`.
+- **Proposed fix (non-blocking):** Guard the loading fallback on `state.status !== 'error'`:
+  ```ts
+  const idleReason = showingLast
+    ? ALREADY_CHECKED_IN_COPY
+    : state.status === 'error'
+      ? null
+      : !decidable || view === null
+        ? CHECK_IN_LOADING_COPY
+        : null;
+  ```
+
+### Check Results (`E2E_PORT=4955`, Linux build server, Node 26.14.0)
+
+**Why full `npm run ci` was skipped:** Per coordinator ruling (2026-12-07 22:55), full CI was skipped in re-review 1 because the author's full `npm run ci` already ran on the server against the identical app code (`0a6136a`, at `3e2611b`: format, lint, typecheck, coverage with 174 files / 3,172 passed / `features/targets/checkin` `92.7%` lines, `test:scripts`, `build`, `check:bundle` `184.82 KB`, E2E 507 passed / 38 skipped / only the known unrelated K24 `iphone-webkit` `shell.spec.ts:133` failure, and `npm audit --audit-level=high` exit 0), and the coordinator runs full CI on the merged result.
+
+| Check | Result | Details |
+|---|---|---|
+| `npm run format:check` | PASS (0) | All matched files clean |
+| `npm run lint:changed` | PASS (0) | 37 changed files since `Kav1n/feat-fitness-nutrition-app`, 0 errors / 0 warnings |
+| `npm run typecheck` | PASS (0) | All workspaces (`server`, `web`, `core`, `data`) + root + `e2e/tsconfig.json` |
+| `npx vitest run apps/web/src/features/targets` | PASS (0) | **17 / 17** test files, **184 / 184** tests passed (22.81 s); covers all 101 `checkin/` unit/component tests |
+| `rm -rf apps/web/dist && npm run build && npm run check:bundle` | PASS (0) | **184.82 KB gzip** (`537.78 KB` raw); `PASS: Within 200 KB gzip budget (15.18 KB headroom).` (`+0.73 KB` over integration `b594681`'s `184.09 KB`, well within `1.5 KB` limit; `+0.01 KB` over `fde6e09`). Entry chunk `index-HKfm7ym2.js` has zero Zod, zero `NOTE_MAX`, zero schema/tables, zero check-in copy, zero `tdee:`; `NOTE_MAX` lands in lazy `CheckInPage-Dli3gfax.js`. |
+| `e2e/checkin-flow.spec.ts` (`desktop-chromium`) | PASS (0) | **10 / 10** passed (24.0 s) |
+| `e2e/checkin-states.spec.ts` (`desktop-chromium`) | PASS (0) | **12 / 12** passed (19.5 s) |
+| `e2e/checkin-flow.spec.ts` (`iphone-webkit`, `nice -n 10`) | PASS (0) | **10 / 10** passed (57.7 s) |
+| `e2e/checkin-states.spec.ts` (`iphone-webkit`, `nice -n 10`) | PASS (0) | **11 passed, 1 skipped** (Tab-order skip in WebKit as documented) (46.7 s) |
+| Independent Playwright regression probes (`/tmp/b7c-probe`, `desktop-chromium`) | PASS (0) | **17 / 17** probes passed covering Issues 1–11 (including loading/busy palette gating, simulated IDB write failure on `customSplit`, real-browser `page.clock` midnight rollover, `en-US`/`de-DE`/`fr-FR`, 390/320 px wrapping & accessible section names, `kJ`/`lb`, `NOTE_MAX=2000`) |
+
+### Scope, Coverage & Visual Verification
+
+- **Scope (`git diff --stat Kav1n/feat-fitness-nutrition-app...HEAD`):** 39 files total — only `apps/web/src/features/targets/checkin/**`, `features/targets/index.ts` (13 lines), `features/targets/sections/ScheduleSections.tsx` (6 lines), `e2e/checkin-{flow,states}.spec.ts`, `e2e/fixtures/checkin/data.ts`, and `docs/notes/B7c{,-review}.md`. Zero changes in `ui/`, `app/`, `lib/`, `db/`, `packages/core/`, `features/progress/`, `eslint.config.js`, `vitest.config.ts`, or `package.json`. Deliverable 2 (`features/progress/`) remains intentionally deferred to B7b.
+- **Coverage:** Targets threshold (`80%` lines) holds comfortably (`features/targets/checkin` `92.7%` lines / `90.41%` statements in author's server coverage run on identical app code `0a6136a`, up from `88.91%`, with new tests covering `DecisionFeedback`, `useToday`, `format`, `useProposal.ts:37`, `LastCheckInCard` undo errors, and `MaintenanceBreakCard` error/refusal paths).
+- **Screenshots (`.shots/B7c-rr/`):** Captured and visually inspected:
+  - `warm-up-390.png` (390×844): matches design system and `body.md` Route 3; `"Adaptive expenditure is warming up"` wraps cleanly across two lines with zero clipping or ellipsis, coverage checklist and calm copy clear, no Accept button.
+  - `ready-390.png` (390×844, `"Why this number?"` expanded): single-column stack matches `body.md` Route 3; signed 2-decimal `−0.36 kg/wk`, `2,251 kcal`, `2,721 ± 123 kcal`, `Goal Maintain` (no percentage), `Rule version 3`, clamp copy, neutral diff table, optional note, full-width primary/secondary buttons.
+  - `ready-1440.png` (1440×900, `"Why this number?"` expanded): centered `max-w-[920px]` two-column comparison layout matches `body.md` Route 3 desktop spec with clean dark tokens, tabular numerals, zero clipping, and zero horizontal overflow.
