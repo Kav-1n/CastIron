@@ -8,7 +8,14 @@
 import { getDb, onDbEvent } from '../db/open.ts';
 import { subscribeSync } from '../lib/broadcast.ts';
 import { errorCode, log } from '../lib/log.ts';
-import { setClientVersion } from './version.ts';
+import { DELETING_STATUS } from './statusStore.ts';
+import {
+  hasBootListeners,
+  holdBootListeners,
+  noteBoot,
+  releaseBootListeners,
+  resetBootForTests,
+} from './version.ts';
 
 type LifecycleModule = typeof import('./lifecycle.ts');
 
@@ -18,25 +25,9 @@ type LifecycleModule = typeof import('./lifecycle.ts');
  */
 export const IDENTITY_KEY = 'identity';
 
-/** The `castiron-sync` status code a tab posts right before it deletes the database. */
-export const DELETING_STATUS = 'deleting';
-
 const loadLifecycle = (): Promise<LifecycleModule> => import('./lifecycle.ts');
 
 let load = loadLifecycle;
-let bootVersion: string | null = null;
-let stopListening: (() => void) | null = null;
-
-/** The app version the boot step ran with, or null before it ran. */
-export function bootedVersion(): string | null {
-  return bootVersion;
-}
-
-/** Drops the boot listeners. The lifecycle calls it when it subscribes itself, and when sync stops for good. */
-export function releaseBootListeners(): void {
-  stopListening?.();
-  stopListening = null;
-}
 
 /** Starts the lifecycle (`closing`: the database is going away, so stop it for good instead). Never rejects. */
 async function handOver(appVersion: string, closing: boolean): Promise<void> {
@@ -55,8 +46,7 @@ async function handOver(appVersion: string, closing: boolean): Promise<void> {
  * account. Never rejects.
  */
 export async function startSync(appVersion: string): Promise<void> {
-  setClientVersion(appVersion);
-  bootVersion = appVersion;
+  noteBoot(appVersion);
   // A failed read hands over too: the lifecycle reads again and logs what went wrong.
   const known = await getDb()
     .syncState.get(IDENTITY_KEY)
@@ -68,22 +58,21 @@ export async function startSync(appVersion: string): Promise<void> {
     await handOver(appVersion, false);
     return;
   }
-  if (stopListening !== null) return;
+  if (hasBootListeners()) return;
   const unsubscribeSync = subscribeSync((message) => {
     if (message.type === 'status') void handOver(appVersion, message.status === DELETING_STATUS);
   });
   const unsubscribeDb = onDbEvent((event) => {
     if (event.type === 'versionchange') void handOver(appVersion, true);
   });
-  stopListening = () => {
+  holdBootListeners(() => {
     unsubscribeSync();
     unsubscribeDb();
-  };
+  });
 }
 
 /** Test seam: replaces the lifecycle loader (`null` restores it) and forgets the boot. */
 export function setStartForTests(next: (() => Promise<LifecycleModule>) | null): void {
-  releaseBootListeners();
-  bootVersion = null;
+  resetBootForTests();
   load = next ?? loadLifecycle;
 }

@@ -18,11 +18,15 @@ import { getDb, onDbEvent } from '../db/open.ts';
 import type { CastironDb } from '../db/schema.ts';
 import { postSync, subscribeSync } from '../lib/broadcast.ts';
 import { errorCode, log } from '../lib/log.ts';
-import { bootedVersion, DELETING_STATUS, releaseBootListeners } from './start.ts';
 import { getIdentity } from './state.ts';
-import { DEFAULT_SYNC_STATUS, getSyncStatus, setSyncStatus } from './status.ts';
 import { refreshSyncStatus } from './statusShare.ts';
-import { setClientVersion } from './version.ts';
+import {
+  DEFAULT_SYNC_STATUS,
+  DELETING_STATUS,
+  getSyncStatus,
+  setSyncStatus,
+} from './statusStore.ts';
+import { bootedVersion, releaseBootListeners, setClientVersion } from './version.ts';
 
 type EngineModule = typeof import('./engine.ts');
 

@@ -1,8 +1,10 @@
 /**
  * The public sync API (B4b deliverable 6). Everything else in `sync/` is internal.
  *
- * Today imports this file, so it is in the entry chunk with what it imports statically: `status.ts` (the store only),
- * `start.ts` (the boot step) and `version.ts`. Keep it that way: everything else loads on demand. The account
+ * Today imports this file, so it is in the entry chunk with what it imports statically: `status.ts` (the hook) and
+ * `statusStore.ts`, `start.ts` (the boot step) and `version.ts`. Keep it that way: everything else loads on demand.
+ * The lazy lifecycle and engine import `statusStore.ts` and `version.ts`, never `status.ts` (React) or `start.ts`,
+ * so they share no other module with the initial route. The account
  * operations load `account.ts` (and with it the crypto worker client) on first call. The boot step loads
  * `lifecycle.ts` (with `state.ts`, `db/keys.ts` and `statusShare.ts`) only when an identity row exists or an account
  * notice arrives, and the lifecycle loads the engine only when that identity is signed in with a stored key, so a

@@ -13,16 +13,16 @@ import { pendingLogEntries, resetLog } from '../lib/log.ts';
 import type * as EngineModule from './engine.ts';
 import type * as LifecycleModule from './lifecycle.ts';
 import { pauseSync, resumeSync, setLifecycleForTests } from './lifecycle.ts';
-import {
-  bootedVersion,
-  IDENTITY_KEY,
-  releaseBootListeners,
-  setStartForTests,
-  startSync,
-} from './start.ts';
+import { IDENTITY_KEY, setStartForTests, startSync } from './start.ts';
 import { STATE } from './state.ts';
 import { resetSyncStatusForTests } from './status.ts';
-import { getClientVersion, resetClientVersionForTests } from './version.ts';
+import {
+  bootedVersion,
+  getClientVersion,
+  hasBootListeners,
+  releaseBootListeners,
+  resetClientVersionForTests,
+} from './version.ts';
 
 function fakeLifecycle() {
   return {
@@ -73,6 +73,7 @@ describe('boot sync step', () => {
     expect(loader).toHaveBeenCalledTimes(1);
     expect(lifecycle.startSync).toHaveBeenCalledWith('1.0.0');
     // The boot listeners are gone: a later notice is the lifecycle's business.
+    expect(hasBootListeners()).toBe(false);
     postSync({ type: 'status', status: 'account' });
     await settle();
     expect(loader).toHaveBeenCalledTimes(1);
@@ -131,7 +132,9 @@ describe('boot sync step', () => {
 
   it('stops listening once the boot listeners are released', async () => {
     await startSync('1.0.0');
+    expect(hasBootListeners()).toBe(true);
     releaseBootListeners();
+    expect(hasBootListeners()).toBe(false);
     postSync({ type: 'status', status: 'account' });
     await settle();
     expect(loader).not.toHaveBeenCalled();

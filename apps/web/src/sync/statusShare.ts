@@ -9,7 +9,7 @@
 import type { CastironDb } from '../db/schema.ts';
 import { postSync } from '../lib/broadcast.ts';
 import { log } from '../lib/log.ts';
-import { SYNC_STATES, setSyncStatus, type SyncState, type SyncStatus } from './status.ts';
+import { SYNC_STATES, setSyncStatus, type SyncState, type SyncStatus } from './statusStore.ts';
 
 const STATUS_KEY = 'status';
 const MESSAGE_MAX = 300;
