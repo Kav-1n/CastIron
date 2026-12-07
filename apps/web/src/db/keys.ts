@@ -16,7 +16,14 @@ export type { CastironDb };
 
 /** A database handle for a worker that reads and writes only `keys` (the crypto worker). */
 export function createKeysDb(name?: string): CastironDb {
-  return name === undefined ? createDb() : createDb(name);
+  const db = name === undefined ? createDb() : createDb(name);
+  // Another context is deleting or upgrading the database (sign out removing data, account deletion): close for good
+  // so this worker never blocks the deletion or silently re-creates an empty database.
+  db.on('versionchange', () => {
+    db.close({ disableAutoOpen: true });
+    return false;
+  });
+  return db;
 }
 
 /** The id of the one DEK row. */
@@ -153,5 +160,7 @@ export function fromBase64url(text: string): Uint8Array<ArrayBuffer> {
       value &= (1 << bits) - 1;
     }
   }
+  // The unused low bits of the last symbol must be zero (RFC 4648 §3.5), so each byte string has one encoding.
+  if (value !== 0) throw new TypeError('Non-canonical base64url');
   return out;
 }

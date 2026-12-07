@@ -494,13 +494,28 @@ describe('recovery', () => {
       const other = createCryptoApi({ getDb: () => local, fetch: dataFetch() });
       const rec = await other.prepareRecovery(signup.recoveryKey);
       if (!rec.ok) throw new Error(rec.error);
-      expect(await other.completeRecovery(rec.handle, signup.body.wrappedDekRec, 'tiny')).toEqual({
+      expect(
+        await other.completeRecovery(rec.handle, signup.body.wrappedDekRec, 'tiny', USERNAME),
+      ).toEqual({
         ok: false,
         error: 'weakPassphrase',
         reason: 'tooShort',
       });
+      expect(
+        await other.completeRecovery(
+          rec.handle,
+          signup.body.wrappedDekRec,
+          'my lifter_01 secret phrase',
+          USERNAME,
+        ),
+      ).toEqual({ ok: false, error: 'weakPassphrase', reason: 'containsUsername' });
       const newPass = 'copper willow anthem quiet harbor';
-      const done = await other.completeRecovery(rec.handle, signup.body.wrappedDekRec, newPass);
+      const done = await other.completeRecovery(
+        rec.handle,
+        signup.body.wrappedDekRec,
+        newPass,
+        USERNAME,
+      );
       if (!done.ok) throw new Error(done.error);
       expect(done.recoveryKey).not.toBe(signup.recoveryKey);
       expect(await other.commitRecovery(rec.handle, USER, 1)).toEqual({ ok: true });
@@ -528,7 +543,9 @@ describe('recovery', () => {
 
       const wrongWrap = await other.prepareRecovery(signup.recoveryKey);
       if (!wrongWrap.ok) throw new Error(wrongWrap.error);
-      expect(await other.completeRecovery(wrongWrap.handle, keys.wrappedDekPw, newPass)).toEqual({
+      expect(
+        await other.completeRecovery(wrongWrap.handle, keys.wrappedDekPw, newPass, USERNAME),
+      ).toEqual({
         ok: false,
         error: 'unwrapFailed',
       });
@@ -542,17 +559,22 @@ describe('passphrase change and kit rotation', () => {
     'rewraps the same DEK under the new passphrase and proves the old one',
     async () => {
       const newPass = 'saffron pebble tundra violin cobalt';
-      expect(await api.preparePassphraseChange(PASSPHRASE, 'aaaaaaaaaaaaaaaaaaaa', keys)).toEqual({
+      expect(
+        await api.preparePassphraseChange(PASSPHRASE, 'aaaaaaaaaaaaaaaaaaaa', keys, USERNAME),
+      ).toEqual({
         ok: false,
         error: 'weakPassphrase',
         reason: 'repeated',
       });
+      expect(
+        await api.preparePassphraseChange(PASSPHRASE, 'my LIFTER_01 secret phrase', keys, USERNAME),
+      ).toEqual({ ok: false, error: 'weakPassphrase', reason: 'containsUsername' });
       const bad = { ...keys, kdf: { ...keys.kdf, t: 2 } } as unknown as AccountKeys;
-      expect(await api.preparePassphraseChange(PASSPHRASE, newPass, bad)).toEqual({
+      expect(await api.preparePassphraseChange(PASSPHRASE, newPass, bad, USERNAME)).toEqual({
         ok: false,
         error: 'invalidKdf',
       });
-      const change = await api.preparePassphraseChange(PASSPHRASE, newPass, keys);
+      const change = await api.preparePassphraseChange(PASSPHRASE, newPass, keys, USERNAME);
       if (!change.ok) throw new Error(change.error);
       expect(change.body.oldAuthKey).toBe(signup.body.authKey);
       expect(change.body.salt).not.toBe(keys.salt);
@@ -561,7 +583,9 @@ describe('passphrase change and kit rotation', () => {
       expect(nodeUnwrap(nodeHkdf(ikm, INFO.kek), change.body.wrappedDekPw).equals(dekRaw)).toBe(
         true,
       );
-      expect(await api.preparePassphraseChange('wrong passphrase entirely', newPass, keys)).toEqual(
+      expect(
+        await api.preparePassphraseChange('wrong passphrase entirely', newPass, keys, USERNAME),
+      ).toEqual(
         {
           ok: false,
           error: 'unwrapFailed',
@@ -606,11 +630,16 @@ describe('reset', () => {
       const local = freshDb();
       const other = createCryptoApi({ getDb: () => local, fetch: dataFetch() });
       const newPass = 'marble falcon ripple sequoia ember';
-      expect(await other.prepareReset(newPass)).toEqual({ ok: false, error: 'noKey' });
-      expect(await other.prepareReset('x')).toEqual({
+      expect(await other.prepareReset(newPass, USERNAME)).toEqual({ ok: false, error: 'noKey' });
+      expect(await other.prepareReset('x', USERNAME)).toEqual({
         ok: false,
         error: 'weakPassphrase',
         reason: 'tooShort',
+      });
+      expect(await other.prepareReset('my lifter_01 secret phrase', USERNAME)).toEqual({
+        ok: false,
+        error: 'weakPassphrase',
+        reason: 'containsUsername',
       });
 
       const before = await loadDek(db);
@@ -619,7 +648,7 @@ describe('reset', () => {
       const oldBlob = await other.encryptBatch(USER, 1, [RECORD]);
       if (!oldBlob.ok) throw new Error(oldBlob.error);
 
-      const reset = await other.prepareReset(newPass);
+      const reset = await other.prepareReset(newPass, USERNAME);
       if (!reset.ok) throw new Error(reset.error);
       const ikm = nodeArgon2(newPass, fromBase64url(reset.body.salt));
       const newRaw = nodeUnwrap(nodeHkdf(ikm, INFO.kek), reset.body.wrappedDekPw);

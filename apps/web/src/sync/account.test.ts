@@ -467,6 +467,25 @@ describe('passphrase change', () => {
   });
 });
 
+describe('passphrase rules with the username (ADR-0005 §1)', () => {
+  const WITH_NAME = 'my LIFTER secret phrase';
+  const refused = { ok: false, error: 'weakPassphrase', reason: 'containsUsername' };
+
+  it('refuses a new passphrase that contains the username on change, reset and recovery', async () => {
+    const { kit } = await created('a');
+    expect(await changePassphrase(PASS, WITH_NAME)).toEqual(refused);
+    expect(await resetAccount('RESET lifter', WITH_NAME)).toEqual(refused);
+    // Nothing changed: the old passphrase still opens the account.
+    expect(await changePassphrase(PASS, NEW_PASS)).toEqual({ ok: true });
+
+    const b = await switchToDevice('b');
+    expect(await recover('lifter', kit, WITH_NAME, 'b', choices())).toEqual(refused);
+    expect(await getIdentity(b.db)).toBeNull();
+    expect(await b.crypto.pendingCount()).toBe(0);
+    expect(await verifyRecoveryKit('lifter', kit)).toEqual({ ok: true });
+  });
+});
+
 describe('account reset', () => {
   it('clears the pending batch, seqs, cursor and quarantine before queueing every record', async () => {
     const { device } = await created('a');

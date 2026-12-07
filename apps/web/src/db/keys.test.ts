@@ -173,4 +173,35 @@ describe('base64url', () => {
     expect(() => fromBase64url('Z')).toThrow(TypeError);
     expect(() => fromBase64url('Zm9vY')).toThrow(TypeError);
   });
+
+  it('rejects non-canonical trailing bits, so each byte string has exactly one encoding', () => {
+    expect([...fromBase64url('Zg')]).toEqual([102]);
+    expect(() => fromBase64url('Zh')).toThrow('Non-canonical base64url');
+    expect([...fromBase64url('Zm8')]).toEqual([102, 111]);
+    expect(() => fromBase64url('Zm9')).toThrow('Non-canonical base64url');
+    fc.assert(
+      fc.property(fc.uint8Array({ minLength: 1, maxLength: 40 }), fc.nat(15), (bytes, flip) => {
+        const text = toBase64url(bytes);
+        const spare = text.length % 4 === 2 ? 4 : text.length % 4 === 3 ? 2 : 0;
+        fc.pre(spare > 0 && flip % (1 << spare) !== 0);
+        const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+        const last = B64.indexOf(text.charAt(text.length - 1));
+        const altered = text.slice(0, -1) + B64.charAt(last | flip % (1 << spare));
+        expect(() => fromBase64url(altered)).toThrow(TypeError);
+      }),
+    );
+  });
+});
+
+describe('createKeysDb', () => {
+  it('closes for good when another connection deletes the database', async () => {
+    const name = `keys-vc-${String(counter)}`;
+    const worker = createKeysDb(name);
+    await worker.open();
+    const other = createKeysDb(name);
+    await other.delete();
+    expect(worker.isOpen()).toBe(false);
+    // Auto-open is off: a late read fails instead of re-creating an empty database.
+    await expect(worker.keys.get(DEK_ID)).rejects.toThrow();
+  });
 });

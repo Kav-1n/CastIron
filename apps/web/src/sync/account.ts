@@ -470,7 +470,7 @@ export function recover(
       return fromTransport(started, 'wrongKey');
     }
     const { userId, wrappedDekRec, dekGen, token } = started.value;
-    const material = await crypto().completeRecovery(handle, wrappedDekRec, newPassphrase);
+    const material = await crypto().completeRecovery(handle, wrappedDekRec, newPassphrase, name);
     if (!material.ok) {
       await crypto().release(handle);
       return fromCrypto(material, 'wrongKey');
@@ -545,6 +545,7 @@ export function changePassphrase(
       currentPassphrase,
       newPassphrase,
       keys.value,
+      identity.username,
     );
     if (!prepared.ok) return fromCrypto(prepared, 'credentials');
     const changed = await transport.changePassphrase(prepared.body);
@@ -590,7 +591,7 @@ export function resetAccount(
     const confirm = resetConfirmation(identity.username);
     if (confirmText.trim() !== confirm) return fail('confirmMismatch');
     return paused(async () => {
-      const prepared = await crypto().prepareReset(newPassphrase);
+      const prepared = await crypto().prepareReset(newPassphrase, identity.username);
       if (!prepared.ok) return fromCrypto(prepared, 'credentials');
       const reset = await transport.reset({ confirm, ...prepared.body });
       if (!reset.ok) {

@@ -730,10 +730,11 @@ export function createCryptoApi(deps: CryptoDeps = {}) {
       handle: string,
       wrappedDekRec: string,
       newPassphrase: string,
+      username: string,
     ): Promise<CryptoResult<{ body: KeyMaterialBody; recoveryKey: string }>> {
       const found = peek(handle, 'recovery');
       if (found === null) return fail('expired');
-      const check = checkPassphraseRules(newPassphrase, null, await blocklistOrNull());
+      const check = checkPassphraseRules(newPassphrase, username, await blocklistOrNull());
       if (!check.ok) return weak(check.reason);
       const wrapped = decodeWrapped(wrappedDekRec);
       const dek = wrapped === null ? null : await unwrapDek(wrapped, found.value.kek, true);
@@ -764,9 +765,10 @@ export function createCryptoApi(deps: CryptoDeps = {}) {
       oldPassphrase: string,
       newPassphrase: string,
       keys: AccountKeys,
+      username: string,
     ): Promise<CryptoResult<{ body: PassphraseMaterial & { oldAuthKey: string } }>> {
       if (!isV1Kdf(keys.kdf)) return fail('invalidKdf');
-      const check = checkPassphraseRules(newPassphrase, null, await blocklistOrNull());
+      const check = checkPassphraseRules(newPassphrase, username, await blocklistOrNull());
       if (!check.ok) return weak(check.reason);
       const opened = await openWithPassphrase(oldPassphrase, keys, true);
       if (opened === null) return fail('unwrapFailed');
@@ -787,8 +789,9 @@ export function createCryptoApi(deps: CryptoDeps = {}) {
 
     async prepareReset(
       newPassphrase: string,
+      username: string,
     ): Promise<CryptoResult<{ handle: string; body: KeyMaterialBody; recoveryKey: string }>> {
-      const check = checkPassphraseRules(newPassphrase, null, await blocklistOrNull());
+      const check = checkPassphraseRules(newPassphrase, username, await blocklistOrNull());
       if (!check.ok) return weak(check.reason);
       const current = await loadDek(getDb());
       if (current === null) return fail('noKey');
