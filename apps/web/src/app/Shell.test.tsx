@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import { RouterProvider } from '@tanstack/react-router';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { Droplets, Dumbbell } from 'lucide-react';
+import type { Workbox } from 'workbox-window';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deleteDatabase, ensureMeta, fillBootSnapshot, getSettings, openDb, put } from '@/db';
+import { pendingLogEntries, resetLog } from '@/lib/log';
+import { setUpdateWaiting } from '@/lib/updateStatus';
 import { resetSyncStatusForTests, setSyncStatus } from '@/sync';
 import { ModalDialog } from '@/ui/Dialog';
 import { resetToastsForTests } from '@/ui/Toast';
 import { ErrorBoundary, setDiagnosticsLogger } from './ErrorBoundary';
-import { resetUpdateStateForTests } from './pwa';
+import { applyUpdate, resetUpdateStateForTests, setServiceWorkerRegistrationForTests } from './pwa';
 import { ALL_FEATURE_CONTRIBUTIONS, RegistryContext, buildRegistry } from './registry';
 import { createTestRouter } from './router';
 
@@ -44,6 +47,7 @@ describe('app shell, Today, More, and SettingsHost', () => {
     resetSyncStatusForTests();
     resetToastsForTests();
     resetUpdateStateForTests();
+    resetLog();
     setDiagnosticsLogger(null);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -501,5 +505,134 @@ describe('app shell, Today, More, and SettingsHost', () => {
     await waitFor(() => {
       expect(screen.getByText('Recovered content')).toBeInTheDocument();
     });
+  });
+
+  it('defers the Restart toast while loadUpdateDeferral is pending, shows it on null, suppresses with polite announcement on a message, and never blocks on a rejected loader', async () => {
+    const messageSkipWaiting = vi.fn();
+    setServiceWorkerRegistrationForTests(
+      { waiting: null, update: vi.fn().mockResolvedValue(undefined) } as unknown as ServiceWorkerRegistration,
+      { messageSkipWaiting } as unknown as Workbox,
+    );
+
+    // 1. Pending loader: not called while updateWaiting is false; once waiting, suppresses toast and applyUpdate().
+    let resolveLoader!: (hook: () => string | null) => void;
+    const loaderSpy = vi.fn(
+      () =>
+        new Promise<() => string | null>((resolve) => {
+          resolveLoader = resolve;
+        }),
+    );
+
+    let activeReason: string | null = 'Update installs after your workout';
+    const listeners = new Set<() => void>();
+    function useControllableDeferral(): string | null {
+      const [, setTick] = useState(0);
+      useState(() => {
+        const cb = () => {
+          setTick((n) => n + 1);
+        };
+        listeners.add(cb);
+        return undefined;
+      });
+      return activeReason;
+    }
+
+    const registry1 = buildRegistry([{ loadUpdateDeferral: loaderSpy }]);
+    const router1 = createTestRouter('/more', registry1);
+    const view1 = render(
+      <RegistryContext.Provider value={registry1}>
+        <RouterProvider router={router1} />
+      </RegistryContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'More' })).toBeInTheDocument();
+    expect(loaderSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      setUpdateWaiting(true);
+    });
+
+    await waitFor(() => {
+      expect(loaderSpy).toHaveBeenCalledTimes(1);
+    });
+    // Still pending: no toast and applyUpdate() is a no-op.
+    expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
+    applyUpdate();
+    expect(messageSkipWaiting).not.toHaveBeenCalled();
+
+    // 2. Resolved hook returning a message: suppresses toast and announces politely once.
+    act(() => {
+      resolveLoader(useControllableDeferral);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Update installs after your workout');
+    });
+    expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
+    applyUpdate();
+    expect(messageSkipWaiting).not.toHaveBeenCalled();
+
+    // 3. Once the hook resolves to null (workout finished), shows the Update ready toast and enables Restart.
+    act(() => {
+      activeReason = null;
+      for (const cb of listeners) cb();
+    });
+    const region1 = await screen.findByRole('region', { name: 'Notifications' });
+    expect(within(region1).getByText('Update ready')).toBeInTheDocument();
+    expect(within(region1).getByRole('button', { name: 'Restart' })).toBeInTheDocument();
+    applyUpdate();
+    expect(messageSkipWaiting).toHaveBeenCalledTimes(1);
+    view1.unmount();
+
+    // 4. Loader resolving immediately to () => null shows the toast directly.
+    resetToastsForTests();
+    resetUpdateStateForTests();
+    const nullRegistry = buildRegistry([
+      { loadUpdateDeferral: () => Promise.resolve(() => null) },
+    ]);
+    const router2 = createTestRouter('/more', nullRegistry);
+    const view2 = render(
+      <RegistryContext.Provider value={nullRegistry}>
+        <RouterProvider router={router2} />
+      </RegistryContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'More' })).toBeInTheDocument();
+    act(() => {
+      setUpdateWaiting(true);
+    });
+    const region2 = await screen.findByRole('region', { name: 'Notifications' });
+    expect(within(region2).getByText('Update ready')).toBeInTheDocument();
+    expect(within(region2).getByRole('button', { name: 'Restart' })).toBeInTheDocument();
+    view2.unmount();
+
+    // 5. Rejected import logs an error and does not block updates.
+    resetToastsForTests();
+    resetUpdateStateForTests();
+    resetLog();
+    const rejectRegistry = buildRegistry([
+      {
+        loadUpdateDeferral: () => Promise.reject(new TypeError('ChunkLoadError')),
+      },
+    ]);
+    const router3 = createTestRouter('/more', rejectRegistry);
+    const view3 = render(
+      <RegistryContext.Provider value={rejectRegistry}>
+        <RouterProvider router={router3} />
+      </RegistryContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'More' })).toBeInTheDocument();
+    act(() => {
+      setUpdateWaiting(true);
+    });
+    const region3 = await screen.findByRole('region', { name: 'Notifications' });
+    expect(within(region3).getByText('Update ready')).toBeInTheDocument();
+    expect(within(region3).getByRole('button', { name: 'Restart' })).toBeInTheDocument();
+    expect(pendingLogEntries()).toContainEqual(
+      expect.objectContaining({
+        level: 'error',
+        area: 'pwa',
+        code: 'deferral.loadFailed',
+        data: { error: 'TypeError' },
+      }),
+    );
+    view3.unmount();
   });
 });

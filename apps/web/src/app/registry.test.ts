@@ -210,4 +210,15 @@ describe('app/registry', () => {
       ]),
     ).toThrow('Command "checkin.empty" has blank keys; omit keys for a palette-only command.');
   });
+
+  it('collects synchronous useUpdateDeferral hooks and lazy loadUpdateDeferral loaders', () => {
+    const syncHook = () => 'Update installs after your workout';
+    const lazyLoader = () => Promise.resolve(() => null);
+    const built = buildRegistry([
+      { useUpdateDeferral: syncHook },
+      { loadUpdateDeferral: lazyLoader },
+    ]);
+    expect(built.updateDeferrals).toEqual([syncHook]);
+    expect(built.updateDeferralLoaders).toEqual([lazyLoader]);
+  });
 });

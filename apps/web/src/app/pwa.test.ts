@@ -1,130 +1,118 @@
-import { act, renderHook } from '@testing-library/react';
+import type { Workbox } from 'workbox-window';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getUpdateWaiting } from '@/lib/updateStatus';
+import { pendingLogEntries, resetLog } from '@/lib/log';
+import { setUpdateWaiting } from '@/lib/updateStatus';
+import {
+  UPDATE_CHECK_INTERVAL_MS,
+  applyUpdate,
+  checkForUpdate,
+  getUpdateAvailable,
+  isUpdateDeferred,
+  resetUpdateStateForTests,
+  setServiceWorkerRegistrationForTests,
+  setUpdateDeferred,
+} from './pwa';
 
-type Handler = (event: unknown) => void;
-
-class FakeWorkbox {
-  static last: FakeWorkbox | undefined;
-  static failRegister = false;
-  handlers = new Map<string, Handler>();
-  register = vi.fn(() =>
-    FakeWorkbox.failRegister ? Promise.reject(new Error('nope')) : Promise.resolve(undefined),
-  );
-  messageSkipWaiting = vi.fn();
-  url: string;
-  constructor(url: string) {
-    this.url = url;
-    FakeWorkbox.last = this;
-  }
-  addEventListener(name: string, handler: Handler): void {
-    this.handlers.set(name, handler);
-  }
-  emit(name: string): void {
-    this.handlers.get(name)?.({});
-  }
+function makeRegistration(overrides: Partial<ServiceWorkerRegistration> = {}) {
+  return {
+    waiting: null,
+    update: vi.fn().mockResolvedValue(undefined),
+    ...overrides,
+  } as unknown as ServiceWorkerRegistration;
 }
 
-vi.mock('workbox-window', () => ({ Workbox: FakeWorkbox }));
-
-const pwa = await import('./pwa.ts');
-
-beforeEach(() => {
-  pwa.resetUpdateStateForTests();
-  FakeWorkbox.last = undefined;
-  FakeWorkbox.failRegister = false;
-  vi.stubGlobal('navigator', { serviceWorker: {} });
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-describe('service worker registration', () => {
-  it('registers /sw.js', () => {
-    const wb = pwa.registerServiceWorker();
-    expect(wb).toBeDefined();
-    expect(FakeWorkbox.last?.url).toBe('/sw.js');
-    expect(FakeWorkbox.last?.register).toHaveBeenCalledOnce();
+describe('app/pwa', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-07T12:00:00Z'));
+    resetLog();
+    resetUpdateStateForTests();
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: vi.fn().mockResolvedValue(undefined),
+      },
+    });
   });
 
-  it('does nothing where service workers are unsupported', () => {
-    vi.stubGlobal('navigator', {});
-    expect(pwa.registerServiceWorker()).toBeUndefined();
+  afterEach(() => {
+    resetUpdateStateForTests();
+    resetLog();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it('logs and survives a registration failure', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    FakeWorkbox.failRegister = true;
-    pwa.registerServiceWorker();
+  it('throttles automatic update checks to at most once per hour while allowing forced checks', async () => {
+    const updateMock = vi.fn().mockResolvedValue(undefined);
+    const reg = makeRegistration({ update: updateMock });
+    setServiceWorkerRegistrationForTests(reg);
+
+    expect(await checkForUpdate()).toBe('upToDate');
+    expect(updateMock).toHaveBeenCalledTimes(1);
+
+    // Within the hour: throttled on manual unforced call and on visibilitychange -> visible.
+    vi.advanceTimersByTime(UPDATE_CHECK_INTERVAL_MS - 1_000);
+    expect(await checkForUpdate()).toBe('throttled');
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await Promise.resolve();
+    expect(updateMock).toHaveBeenCalledTimes(1);
+
+    // Forced check from Diagnostics bypasses the hourly throttle.
+    expect(await checkForUpdate({ force: true })).toBe('upToDate');
+    expect(updateMock).toHaveBeenCalledTimes(2);
+
+    // Advancing a full hour allows visibilitychange -> visible to check again.
+    vi.advanceTimersByTime(UPDATE_CHECK_INTERVAL_MS);
+    document.dispatchEvent(new Event('visibilitychange'));
     await vi.waitFor(() => {
-      expect(warn).toHaveBeenCalled();
+      expect(updateMock).toHaveBeenCalledTimes(3);
     });
   });
-});
 
-describe('update signal (prompt mode)', () => {
-  it('is false until a worker is waiting, then true', () => {
-    const { result } = renderHook(() => pwa.useUpdateAvailable());
-    expect(result.current).toBe(false);
-    pwa.registerServiceWorker();
-    act(() => {
-      FakeWorkbox.last?.emit('waiting');
+  it('marks an update waiting when registration.waiting is present and logs failed checks without throwing', async () => {
+    const waitingReg = makeRegistration({
+      waiting: {} as ServiceWorker,
+      update: vi.fn().mockResolvedValue(undefined),
     });
-    expect(result.current).toBe(true);
-    expect(pwa.getUpdateAvailable()).toBe(true);
+    setServiceWorkerRegistrationForTests(waitingReg);
+
+    expect(await checkForUpdate({ force: true })).toBe('waiting');
+    expect(getUpdateAvailable()).toBe(true);
+
+    resetUpdateStateForTests();
+    const failingReg = makeRegistration({
+      update: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+    });
+    setServiceWorkerRegistrationForTests(failingReg);
+
+    expect(await checkForUpdate({ force: true })).toBe('failed');
+    expect(pendingLogEntries()).toContainEqual(
+      expect.objectContaining({
+        level: 'warn',
+        area: 'pwa',
+        code: 'update.checkFailed',
+        data: { error: 'TypeError' },
+      }),
+    );
   });
 
-  it('applyUpdate asks the waiting worker to take over, and only then', () => {
-    pwa.registerServiceWorker();
-    pwa.applyUpdate();
-    expect(FakeWorkbox.last?.messageSkipWaiting).not.toHaveBeenCalled();
-    act(() => {
-      FakeWorkbox.last?.emit('waiting');
-    });
-    pwa.applyUpdate();
-    expect(FakeWorkbox.last?.messageSkipWaiting).toHaveBeenCalledOnce();
-  });
+  it('keeps applyUpdate as a no-op while update deferral is active', () => {
+    const messageSkipWaiting = vi.fn();
+    const wb = { messageSkipWaiting } as unknown as Workbox;
+    setServiceWorkerRegistrationForTests(makeRegistration(), wb);
+    setUpdateWaiting(true);
 
-  it('applyUpdate is a no-op before registration', () => {
-    expect(() => {
-      pwa.applyUpdate();
-    }).not.toThrow();
-  });
+    setUpdateDeferred(true);
+    expect(isUpdateDeferred()).toBe(true);
+    applyUpdate();
+    expect(messageSkipWaiting).not.toHaveBeenCalled();
 
-  it('reloads on controlling only after the user applied the update', () => {
-    const reload = vi.fn();
-    vi.stubGlobal('location', { reload });
-    pwa.registerServiceWorker();
-    FakeWorkbox.last?.emit('controlling');
-    expect(reload).not.toHaveBeenCalled();
-    act(() => {
-      FakeWorkbox.last?.emit('waiting');
-    });
-    pwa.applyUpdate();
-    FakeWorkbox.last?.emit('controlling');
-    expect(reload).toHaveBeenCalledOnce();
-  });
-
-  it('unsubscribes listeners', () => {
-    const listener = vi.fn();
-    const off = pwa.subscribeToUpdate(listener);
-    off();
-    pwa.registerServiceWorker();
-    act(() => {
-      FakeWorkbox.last?.emit('waiting');
-    });
-    expect(listener).not.toHaveBeenCalled();
-  });
-
-  it('updates the shared lib/updateStatus store on waiting and clears it on reset', () => {
-    expect(getUpdateWaiting()).toBe(false);
-    pwa.registerServiceWorker();
-    act(() => {
-      FakeWorkbox.last?.emit('waiting');
-    });
-    expect(getUpdateWaiting()).toBe(true);
-
-    pwa.resetUpdateStateForTests();
-    expect(getUpdateWaiting()).toBe(false);
+    setUpdateDeferred(false);
+    applyUpdate();
+    expect(messageSkipWaiting).toHaveBeenCalledTimes(1);
   });
 });
