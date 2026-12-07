@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { gtinFromScan } from '@castiron/core/nutrition';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
-import { writeBarcode } from 'zxing-wasm/writer';
+import { writeBarcode, type WriteInputBarcodeFormat } from 'zxing-wasm/writer';
 import { BarcodeDecoder, createBarcodeApi, type BarcodeReader } from './barcode.worker.ts';
 
 /** The reader the app uses, but with the wasm bytes read from disk (a worker has fetch; this test has fs). */
@@ -34,14 +34,14 @@ function pixels(symbol: { data: Uint8ClampedArray; width: number; height: number
   return { data, width, height, colorSpace: 'srgb' } as unknown as ImageData;
 }
 
-async function render(format: string, text: string) {
+async function render(format: WriteInputBarcodeFormat, text: string) {
   const result = await writeBarcode(text, {
     format,
     scale: 4,
-    withQuietZones: true,
-    withHRT: false,
-  } as Parameters<typeof writeBarcode>[1]);
-  if (result.error || !result.symbol) throw new Error(`writer failed: ${result.error}`);
+    addQuietZones: true,
+    addHRT: false,
+  });
+  if (result.error !== '') throw new Error(`writer failed: ${result.error}`);
   return pixels(result.symbol);
 }
 
@@ -54,7 +54,7 @@ describe('BarcodeDecoder', () => {
 
   // zxing-wasm reports a UPC-A as EAN13 (13 digits, leading 0), a UPC-E as UPCE with the 13-digit EAN form of the
   // UPC-A expansion, and an ITF-14 as ITF. `gtinFromScan` turns each into the same GTIN-14 the printed digits give.
-  it.each([
+  it.each<[string, WriteInputBarcodeFormat, string, string, string, string]>([
     ['EAN-13', 'EAN-13', '4006381333931', 'EAN13', '4006381333931', '04006381333931'],
     ['UPC-A', 'UPC-A', '012345678905', 'EAN13', '0012345678905', '00012345678905'],
     ['UPC-E', 'UPC-E', '01234565', 'UPCE', '0012345000065', '00012345000065'],

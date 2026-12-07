@@ -8,7 +8,7 @@
  */
 import type { Limited, OffLimiter } from './limiter';
 import { getOffLimiter } from './limiter';
-import { gtin14OfCode, mapOffProduct, offCode, type OffFood, type OffProductData } from './map';
+import { gtin14OfCode, mapOffProduct, offCode, type OffFood } from './map';
 import { OffProduct, OffProductResponse, OffSearchResponse } from './schema';
 
 export const OFF_PRODUCT_ORIGIN = 'https://world.openfoodfacts.org';
@@ -114,7 +114,7 @@ export async function lookupOffProduct(
         throw new OffError('unavailable', 'Open Food Facts sent an unexpected answer');
       const { status, product } = parsed.data;
       if (status === 0 || !product) return { status: 'notFound' };
-      const food = mapOffProduct(product as OffProductData);
+      const food = mapOffProduct(product);
       return food === null ? { status: 'notFound' } : { status: 'found', gtin14, food };
     },
     {
@@ -148,7 +148,7 @@ export async function searchOffProducts(
         if (!product.success) continue;
         const gtin14 = gtin14OfCode(product.data.code);
         if (gtin14 === null || seen.has(gtin14)) continue;
-        const food = mapOffProduct(product.data as OffProductData);
+        const food = mapOffProduct(product.data);
         if (food === null) continue;
         seen.add(gtin14);
         matches.push({ gtin14, food });

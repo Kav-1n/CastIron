@@ -13,7 +13,7 @@ describe('reticleCrop', () => {
 });
 
 function frame(): ImageData {
-  return { data: new Uint8ClampedArray(4), width: 1, height: 1, colorSpace: 'srgb' } as ImageData;
+  return { data: new Uint8ClampedArray(4), width: 1, height: 1, colorSpace: 'srgb' };
 }
 
 function connection(
@@ -61,8 +61,10 @@ describe('createScanClient', () => {
     expect(decode).toHaveBeenCalledTimes(1);
     finish({ text: '012345678905', format: 'UPCA' });
     await expect(first).resolves.toEqual({ text: '012345678905', format: 'UPCA' });
-    await client.decodeFrame(frame());
+    const third = client.decodeFrame(frame());
     expect(decode).toHaveBeenCalledTimes(2);
+    finish(null);
+    await expect(third).resolves.toBeNull();
   });
 
   it('is failed (and stays failed) when the factory throws, init rejects or a decode throws', async () => {

@@ -122,7 +122,9 @@ describe('useCamera', () => {
     const { result, rerender } = renderHook(({ on }) => useCamera(ref, on), {
       initialProps: { on: true },
     });
-    await waitFor(() => expect(result.current.status).toBe('live'));
+    await waitFor(() => {
+      expect(result.current.status).toBe('live');
+    });
     expect(result.current.torchSupported).toBe(true);
     expect(result.current.devices).toEqual([
       { id: 'cam-1', label: 'Back' },
@@ -131,13 +133,17 @@ describe('useCamera', () => {
     rerender({ on: false });
     expect(stop).toHaveBeenCalled();
     expect(ref.current.srcObject).toBeNull();
-    await waitFor(() => expect(result.current.status).toBe('idle'));
+    await waitFor(() => {
+      expect(result.current.status).toBe('idle');
+    });
   });
 
   it('pauses (and never reopens the camera on its own) when the page is hidden', async () => {
     const ref = videoRef();
     const { result } = renderHook(() => useCamera(ref, true));
-    await waitFor(() => expect(result.current.status).toBe('live'));
+    await waitFor(() => {
+      expect(result.current.status).toBe('live');
+    });
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
@@ -153,18 +159,26 @@ describe('useCamera', () => {
     act(() => {
       result.current.start();
     });
-    await waitFor(() => expect(result.current.status).toBe('live'));
+    await waitFor(() => {
+      expect(result.current.status).toBe('live');
+    });
     expect(getUserMedia).toHaveBeenCalledTimes(2);
   });
 
   it('is denied when permission is refused or there is no camera API', async () => {
     getUserMedia.mockRejectedValueOnce(new DOMException('no', 'NotAllowedError'));
-    const refused = renderHook(() => useCamera(videoRef(), true));
-    await waitFor(() => expect(refused.result.current.status).toBe('denied'));
+    const refusedRef = videoRef();
+    const refused = renderHook(() => useCamera(refusedRef, true));
+    await waitFor(() => {
+      expect(refused.result.current.status).toBe('denied');
+    });
     refused.unmount();
     Reflect.deleteProperty(navigator, 'mediaDevices');
-    const missing = renderHook(() => useCamera(videoRef(), true));
-    await waitFor(() => expect(missing.result.current.status).toBe('denied'));
+    const missingRef = videoRef();
+    const missing = renderHook(() => useCamera(missingRef, true));
+    await waitFor(() => {
+      expect(missing.result.current.status).toBe('denied');
+    });
   });
 
   it('stops the stream that arrives after the page already closed', async () => {
@@ -174,9 +188,12 @@ describe('useCamera', () => {
         resolve = r;
       }),
     );
-    const { unmount } = renderHook(() => useCamera(videoRef(), true));
+    const closingRef = videoRef();
+    const { unmount } = renderHook(() => useCamera(closingRef, true));
     unmount();
     resolve(stream);
-    await waitFor(() => expect(stop).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(stop).toHaveBeenCalled();
+    });
   });
 });

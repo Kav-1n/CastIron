@@ -35,6 +35,11 @@ const SHARD_ITEM = {
   servingUnit: 'g',
 };
 
+function urlOf(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input;
+  return input instanceof URL ? input.href : input.url;
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -55,7 +60,7 @@ function net(options: {
 }): Net {
   const calls: string[] = [];
   const impl = async (input: RequestInfo | URL): Promise<Response> => {
-    const url = String(input);
+    const url = urlOf(input);
     calls.push(url);
     if (url === '/data/manifest.json') return json({ upc: { baseUrl: '/data/upc/2026-10-29/' } });
     if (url.startsWith('/data/upc/')) {
@@ -70,7 +75,7 @@ function net(options: {
     throw new Error(`unstubbed request ${url}`);
   };
   return {
-    fetch: impl as typeof fetch,
+    fetch: impl,
     calls,
     off: () => calls.filter((url) => url.includes('openfoodfacts.org')),
   };
@@ -220,8 +225,8 @@ describe('runLookup tiers', () => {
 
   it('shows a calm card for a store or variable-measure code with zero requests', async () => {
     for (const [gtin, format, codeClass] of [
-      ['00212345000003', 'ean_13', 'variableMeasure'],
-      ['00412345000008', 'upc_a', 'storeItem'],
+      ['00212345000007', 'ean_13', 'variableMeasure'],
+      ['00412345000001', 'upc_a', 'storeItem'],
       ['00000020000011', 'ean_8', 'storeItem'],
     ] as const) {
       const fetchStub = vi.fn();
@@ -243,7 +248,8 @@ describe('runLookup tiers', () => {
     broken.mockRestore();
     resetUpcBaseUrlForTests();
     const aborting = (async (input: RequestInfo | URL) => {
-      if (String(input) === '/data/manifest.json')
+      await Promise.resolve();
+      if (urlOf(input) === '/data/manifest.json')
         return json({ upc: { baseUrl: '/data/upc/2026-10-29/' } });
       throw new DOMException('aborted', 'AbortError');
     }) as typeof fetch;

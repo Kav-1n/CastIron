@@ -2,7 +2,7 @@
  * Zod schemas for the two Open Food Facts responses (B5b-1). Loaded only with the lookup code, never with the first
  * screen. Open Food Facts is crowd-sourced, so every field is optional and a hit that doesn't parse is skipped.
  */
-import { z } from 'zod';
+import { z } from '@castiron/core/schema';
 
 const Scalar = z.union([z.string(), z.number()]);
 

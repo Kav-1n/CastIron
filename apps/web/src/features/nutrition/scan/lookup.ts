@@ -102,7 +102,7 @@ export function loggableFromCacheRow(row: Pick<FoodCacheRow, 'key' | 'food'>): L
     name,
     brand: textOrNull(food['brand']),
     basis,
-    nutrients: nutrients as OffFood['nutrients'],
+    nutrients: nutrients,
     servingSize: servingUnit === null ? null : servingSize,
     servingUnit: servingSize === null ? null : servingUnit,
     household: textOrNull(food['household']),
@@ -112,7 +112,7 @@ export function loggableFromCacheRow(row: Pick<FoodCacheRow, 'key' | 'food'>): L
         ...offFood,
         discontinued: food['discontinued'] === true,
         fdcId: 1,
-      } as UpcFood)
+      })
     : offLoggable(gtin14, offFood);
 }
 

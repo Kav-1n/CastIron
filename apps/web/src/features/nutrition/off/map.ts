@@ -136,7 +136,7 @@ export function mapOffNutrients(
   milligrams('vitamin-c_100g', 'vitaminCMg');
   const vitaminD = amountOf(nutriments, 'vitamin-d_100g');
   if (vitaminD !== undefined) out['vitaminDMcg'] = round(vitaminD * 1_000_000, 3);
-  return out as Nutrients;
+  return out;
 }
 
 const LIQUID_RE =

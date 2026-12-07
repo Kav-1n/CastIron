@@ -81,7 +81,9 @@ export function useCamera(
   videoRef: RefObject<HTMLVideoElement | null>,
   enabled: boolean,
 ): CameraControls {
-  const [state, setState] = useState<CameraState>(INITIAL);
+  const [state, setState] = useState<CameraState>(() =>
+    enabled ? { ...INITIAL, status: 'starting' } : INITIAL,
+  );
   const streamRef = useRef<MediaStream | null>(null);
   const runRef = useRef(0);
   const deviceRef = useRef<string | null>(null);
@@ -94,18 +96,19 @@ export function useCamera(
     if (video) video.srcObject = null;
   }, [videoRef]);
 
-  const start = useCallback(
-    (deviceId: string | null = deviceRef.current) => {
+  // `begin` opens the stream and never sets state before its first await, so an effect can call it; `start` (an event
+  // handler's entry) also shows "starting" at once.
+  const begin = useCallback(
+    (deviceId: string | null) => {
       release();
       const run = runRef.current;
       deviceRef.current = deviceId;
       const media = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
-      if (typeof media?.getUserMedia !== 'function') {
-        setState((current) => ({ ...current, status: 'denied' }));
-        return;
-      }
-      setState((current) => ({ ...current, status: 'starting', torchOn: false }));
       void (async () => {
+        if (typeof media?.getUserMedia !== 'function') {
+          setState((current) => ({ ...current, status: 'denied' }));
+          return;
+        }
         let stream: MediaStream;
         try {
           stream = await media.getUserMedia(videoConstraints(deviceId));
@@ -119,7 +122,9 @@ export function useCamera(
         }
         streamRef.current = stream;
         const [track] = stream.getVideoTracks();
-        const capabilities = (track?.getCapabilities?.() ?? {}) as ExtendedCapabilities;
+        const capabilities = ((
+          track as Partial<MediaStreamTrack> | undefined
+        )?.getCapabilities?.call(track) ?? {}) as ExtendedCapabilities;
         if (track && capabilities.focusMode?.includes('continuous') === true) {
           try {
             await track.applyConstraints({
@@ -160,18 +165,35 @@ export function useCamera(
     [release, videoRef],
   );
 
-  // Starts when enabled, stops when disabled or unmounted.
+  const start = useCallback(
+    (deviceId: string | null = deviceRef.current) => {
+      setState((current) => ({ ...current, status: 'starting', torchOn: false }));
+      begin(deviceId);
+    },
+    [begin],
+  );
+
+  // Turning the camera on or off is a state change made while rendering (not in an effect): "starting" when it comes
+  // on, "idle" (or still "denied") when it goes off.
+  const [wasEnabled, setWasEnabled] = useState(enabled);
+  if (wasEnabled !== enabled) {
+    setWasEnabled(enabled);
+    setState((current) =>
+      enabled
+        ? { ...current, status: 'starting', torchOn: false }
+        : current.status === 'denied'
+          ? current
+          : { ...current, status: 'idle', torchOn: false },
+    );
+  }
+
+  // Opens the stream when enabled, stops it when disabled or unmounted.
   useEffect(() => {
-    if (enabled) start();
-    else {
-      release();
-      setState((current) =>
-        current.status === 'denied' ? current : { ...current, status: 'idle', torchOn: false },
-      );
-    }
+    if (enabled) begin(deviceRef.current);
+    else release();
     return release;
-    // `start` and `release` are stable; the device is read from a ref.
-  }, [enabled, start, release]);
+    // `begin` and `release` are stable; the device is read from a ref.
+  }, [enabled, begin, release]);
 
   // iOS releases the camera in the background: stop now and offer "Resume camera" on return.
   useEffect(() => {

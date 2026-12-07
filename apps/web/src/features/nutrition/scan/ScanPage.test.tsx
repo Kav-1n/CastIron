@@ -26,7 +26,9 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   },
 }));
 
-const cacheRows = vi.hoisted(() => new Map<string, { key: string; gtin: string | null; food: unknown }>());
+const cacheRows = vi.hoisted(
+  () => new Map<string, { key: string; gtin: string | null; food: unknown }>(),
+);
 const customFoods = vi.hoisted((): { current: unknown[] } => ({ current: [] }));
 
 vi.mock('@/db', async (importOriginal) => ({
@@ -69,8 +71,16 @@ const SHARD_ITEM = {
   servingUnit: 'g',
 };
 
+function urlOf(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input;
+  return input instanceof URL ? input.href : input.url;
+}
+
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
 }
 
 let settings: SettingsValue;
@@ -111,7 +121,8 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+      await Promise.resolve();
+      const url = urlOf(input);
       if (url === '/data/manifest.json') return json({ upc: { baseUrl: '/data/upc/2026-10-29/' } });
       if (url.startsWith('/data/upc/')) {
         return shard === 'hit'
@@ -177,8 +188,12 @@ describe('ScanPage manual entry (the keyboard path)', () => {
     await enterManually('011110869562');
     const result = await screen.findByTestId('scan-result');
     await user.click(within(result).getByRole('button', { name: /^(add|log)/i }));
-    await waitFor(() => expect(vi.mocked(logEntries)).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(lastHref()).toBe(`/food/${DAY}`));
+    await waitFor(() => {
+      expect(vi.mocked(logEntries)).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(lastHref()).toBe(`/food/${DAY}`);
+    });
     const [entries] = vi.mocked(logEntries).mock.calls[0] ?? [];
     expect(entries).toHaveLength(1);
     expect(entries?.[0]?.placement.flags).toBeUndefined();
@@ -191,7 +206,12 @@ describe('ScanPage consent and Open Food Facts', () => {
     offReply = () =>
       json({
         status: 1,
-        product: { code: '0011110869562', product_name: 'Open Bar', brands: 'Acme', nutriments: { 'energy-kcal_100g': 300 } },
+        product: {
+          code: '0011110869562',
+          product_name: 'Open Bar',
+          brands: 'Acme',
+          nutriments: { 'energy-kcal_100g': 300 },
+        },
       });
     render(<ScanPage day={DAY} search={{}} />);
     await enterManually('011110869562');
@@ -213,7 +233,9 @@ describe('ScanPage consent and Open Food Facts', () => {
     await enterManually('011110869562');
     const dialog = await screen.findByRole('dialog', { name: 'Look up on Open Food Facts?' });
     await user.click(within(dialog).getByRole('button', { name: 'Always allow' }));
-    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      expect(put).toHaveBeenCalledTimes(1);
+    });
     expect(vi.mocked(put).mock.calls[0]?.[1]).toMatchObject({ privacy: { offLookups: 'allow' } });
     expect(await screen.findByText(/wasn't found/)).toBeInTheDocument();
     expect(offRequests).toHaveLength(1);
@@ -235,7 +257,9 @@ describe('ScanPage consent and Open Food Facts', () => {
     setSettings((value) => ({ ...value, privacy: { ...value.privacy, offLookups: 'deny' } }));
     render(<ScanPage day={DAY} search={{}} />);
     await enterManually('011110869562');
-    expect(await screen.findByText('Open Food Facts lookups are off in your privacy settings.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Open Food Facts lookups are off in your privacy settings.'),
+    ).toBeInTheDocument();
     expect(offRequests).toEqual([]);
   });
 
@@ -253,18 +277,25 @@ describe('ScanPage consent and Open Food Facts', () => {
 
   it('shows a calm store-code card with zero requests', async () => {
     render(<ScanPage day={DAY} search={{}} />);
-    await enterManually('00412345000008');
+    await enterManually('00412345000001');
     expect(await screen.findByText('Store barcode')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create custom food' })).toBeInTheDocument();
     expect(offRequests).toEqual([]);
-    expect(vi.mocked(fetch)).not.toHaveBeenCalledWith(expect.stringContaining('/data/upc/'), expect.anything());
+    expect(vi.mocked(fetch)).not.toHaveBeenCalledWith(
+      expect.stringContaining('/data/upc/'),
+      expect.anything(),
+    );
   });
 });
 
 describe('ScanPage check label, Numbers-light and the unavailable reader', () => {
   const odd = {
     status: 1,
-    product: { code: '0011110869562', product_name: 'Odd Bar', nutriments: { 'energy-kcal_100g': 1500 } },
+    product: {
+      code: '0011110869562',
+      product_name: 'Odd Bar',
+      nutriments: { 'energy-kcal_100g': 1500 },
+    },
   };
 
   it('warns "Check the label" and records the flag when logged', async () => {
@@ -276,7 +307,9 @@ describe('ScanPage check label, Numbers-light and the unavailable reader', () =>
     const result = await screen.findByTestId('scan-result');
     expect(within(result).getByText(/Check the label/)).toBeInTheDocument();
     await user.click(within(result).getByRole('button', { name: /^(add|log)/i }));
-    await waitFor(() => expect(vi.mocked(logEntries)).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      expect(vi.mocked(logEntries)).toHaveBeenCalledTimes(1);
+    });
     const [entries] = vi.mocked(logEntries).mock.calls[0] ?? [];
     expect(entries?.[0]?.placement.flags).toEqual({ checkLabel: true });
   });
@@ -290,7 +323,10 @@ describe('ScanPage check label, Numbers-light and the unavailable reader', () =>
     await enterManually('011110869562');
     const result = await screen.findByTestId('scan-result');
     await user.click(within(result).getByRole('button', { name: /Fix/ }));
-    const call = navigateMock.mock.calls.at(-1)?.[0] as { href: string; state: { prefillCustomFood: { name: string } } };
+    const call = navigateMock.mock.calls.at(-1)?.[0] as {
+      href: string;
+      state: { prefillCustomFood: { name: string } };
+    };
     expect(call.href).toBe(
       `/food/library/foods/new?barcode=${GTIN}&returnTo=${encodeURIComponent(`/food/${DAY}/scan?section=lunch`)}`,
     );
@@ -303,7 +339,7 @@ describe('ScanPage check label, Numbers-light and the unavailable reader', () =>
     render(<ScanPage day={DAY} search={{}} />);
     await enterManually('011110869562');
     const result = await screen.findByTestId('scan-result');
-    const text = result.textContent ?? '';
+    const text = result.textContent;
     expect(text).not.toMatch(/\b417\b/);
     expect(text).not.toMatch(/\d\s*(kcal|cal|kJ)\b/i);
   });
@@ -313,7 +349,9 @@ describe('ScanPage check label, Numbers-light and the unavailable reader', () =>
     render(<ScanPage day={DAY} search={{}} />);
     expect(await screen.findByText('Scanner unavailable')).toBeInTheDocument();
     expect(screen.getByLabelText('Barcode number')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByLabelText('Barcode number')).toHaveFocus());
+    await waitFor(() => {
+      expect(screen.getByLabelText('Barcode number')).toHaveFocus();
+    });
   });
 });
 
@@ -323,7 +361,9 @@ describe('ScanPage from a form (returnTo)', () => {
   it('hands a valid barcode back with no lookup, keeping the form address intact', async () => {
     render(<ScanPage day={DAY} search={{ returnTo }} />);
     await enterManually('011110869562');
-    await waitFor(() => expect(navigateMock).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(navigateMock).toHaveBeenCalled();
+    });
     const href = lastHref();
     const url = new URL(href, 'http://localhost');
     expect(url.pathname).toBe('/food/library/foods/new');
@@ -336,18 +376,26 @@ describe('ScanPage from a form (returnTo)', () => {
   it('shows only "Back to form" for a variable-measure code, and hands a store code straight back', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<ScanPage day={DAY} search={{ returnTo }} />);
-    await enterManually('00212345000003');
+    await enterManually('00212345000007');
     expect(await screen.findByText('Store barcode')).toBeInTheDocument();
     const card = screen.getByTestId('scan-card');
-    expect(within(card).getAllByRole('button').map((button) => button.textContent)).toEqual(['Back to form']);
+    expect(
+      within(card)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Back to form']);
     await user.click(within(card).getByRole('button', { name: 'Back to form' }));
     expect(new URL(lastHref(), 'http://localhost').searchParams.has('barcode')).toBe(false);
     unmount();
     navigateMock.mockClear();
     render(<ScanPage day={DAY} search={{ returnTo }} />);
-    await enterManually('00412345000008');
-    await waitFor(() => expect(navigateMock).toHaveBeenCalled());
-    expect(new URL(lastHref(), 'http://localhost').searchParams.get('barcode')).toBe('00412345000008');
+    await enterManually('00412345000001');
+    await waitFor(() => {
+      expect(navigateMock).toHaveBeenCalled();
+    });
+    expect(new URL(lastHref(), 'http://localhost').searchParams.get('barcode')).toBe(
+      '00412345000001',
+    );
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 
@@ -363,7 +411,8 @@ describe('ScanPage from a form (returnTo)', () => {
 
 describe('hrefWithBarcode', () => {
   it('sets or removes barcode and keeps nested encoded returnTo and fixEntryId', () => {
-    const base = '/food/library/foods/new?returnTo=%2Ffood%2F2026-12-07%2Fadd%3Fq%3Doats&fixEntryId=e1';
+    const base =
+      '/food/library/foods/new?returnTo=%2Ffood%2F2026-12-07%2Fadd%3Fq%3Doats&fixEntryId=e1';
     const withCode = new URL(hrefWithBarcode(base, GTIN), 'http://localhost');
     expect(withCode.searchParams.get('barcode')).toBe(GTIN);
     expect(withCode.searchParams.get('returnTo')).toBe('/food/2026-12-07/add?q=oats');

@@ -57,7 +57,9 @@ export function createOffLimiter(options: OffLimiterOptions = {}): OffLimiter {
   const setTimer = options.setTimer ?? ((run, ms) => globalThis.setTimeout(run, ms));
   const clearTimer =
     options.clearTimer ??
-    ((handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>));
+    ((handle) => {
+      globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>);
+    });
   const queue: Entry[] = [];
   let lastStart = Number.NEGATIVE_INFINITY;
   let timer: unknown = null;
@@ -115,7 +117,9 @@ export function createOffLimiter(options: OffLimiterOptions = {}): OffLimiter {
           start: () => {
             runOptions.signal?.removeEventListener('abort', onAbort);
             task().then(
-              (value) => resolve({ status: 'done', value }),
+              (value) => {
+                resolve({ status: 'done', value });
+              },
               (error: unknown) => {
                 reject(error instanceof Error ? error : new Error(String(error)));
               },

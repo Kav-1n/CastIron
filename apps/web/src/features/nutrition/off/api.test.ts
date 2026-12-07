@@ -35,16 +35,18 @@ describe('productUrl / searchUrl', () => {
 
 describe('lookupOffProduct', () => {
   it('sends a plain credential-free GET and maps a found product', async () => {
-    const fetchStub = vi.fn(async () =>
-      json({
-        code: '0011110869562',
-        status: 1,
-        product: {
+    const fetchStub = vi.fn(() =>
+      Promise.resolve(
+        json({
           code: '0011110869562',
-          product_name: 'Bar',
-          nutriments: { 'energy-kcal_100g': 400 },
-        },
-      }),
+          status: 1,
+          product: {
+            code: '0011110869562',
+            product_name: 'Bar',
+            nutriments: { 'energy-kcal_100g': 400 },
+          },
+        }),
+      ),
     );
     const result = await lookupOffProduct(GTIN14, {
       fetch: fetchStub as unknown as typeof fetch,
@@ -69,7 +71,7 @@ describe('lookupOffProduct', () => {
       () => json({ status: 0 }),
       () => json({ status: 1, product: { code: '1', product_name: 'No energy', nutriments: {} } }),
     ]) {
-      const fetchStub = vi.fn(async () => response());
+      const fetchStub = vi.fn(() => Promise.resolve(response()));
       await expect(
         lookupOffProduct(GTIN14, {
           fetch: fetchStub as unknown as typeof fetch,
@@ -80,9 +82,7 @@ describe('lookupOffProduct', () => {
   });
 
   it('maps a TypeError from fetch to an offline OffError', async () => {
-    const fetchStub = vi.fn(async () => {
-      throw new TypeError('Failed to fetch');
-    });
+    const fetchStub = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
     const error = await lookupOffProduct(GTIN14, {
       fetch: fetchStub as unknown as typeof fetch,
       limiter: limiter(),
@@ -93,12 +93,10 @@ describe('lookupOffProduct', () => {
 
   it('maps a server error, a timeout and an unreadable body to unavailable', async () => {
     const cases: (() => Promise<Response>)[] = [
-      async () => json({}, 503),
-      async () => {
-        throw new DOMException('timeout', 'TimeoutError');
-      },
-      async () => new Response('<html>', { status: 200 }),
-      async () => json({ status: 'x' }),
+      () => Promise.resolve(json({}, 503)),
+      () => Promise.reject(new DOMException('timeout', 'TimeoutError')),
+      () => Promise.resolve(new Response('<html>', { status: 200 })),
+      () => Promise.resolve(json({ status: 'x' })),
     ];
     for (const make of cases) {
       const error = await lookupOffProduct(GTIN14, {
@@ -126,27 +124,29 @@ describe('lookupOffProduct', () => {
 
 describe('searchOffProducts', () => {
   it('maps hits, skipping malformed ones, hits without energy and duplicates', async () => {
-    const fetchStub = vi.fn(async () =>
-      json({
-        count: 57,
-        hits: [
-          {
-            code: '0011110869562',
-            product_name: 'Bar',
-            brands: 'Kroger',
-            nutriments: { 'energy-kcal_100g': 400 },
-          },
-          { code: '11110869562', product_name: 'Dupe', nutriments: { 'energy-kcal_100g': 1 } },
-          { code: '4006381333931', product_name: 'No energy', nutriments: {} },
-          { code: 'abc', product_name: 'Bad code', nutriments: { 'energy-kcal_100g': 1 } },
-          'garbage',
-          {
-            code: '4006381333931',
-            product_name: 'Highlighter',
-            nutriments: { 'energy-kcal_100g': 90 },
-          },
-        ],
-      }),
+    const fetchStub = vi.fn(() =>
+      Promise.resolve(
+        json({
+          count: 57,
+          hits: [
+            {
+              code: '0011110869562',
+              product_name: 'Bar',
+              brands: 'Kroger',
+              nutriments: { 'energy-kcal_100g': 400 },
+            },
+            { code: '11110869562', product_name: 'Dupe', nutriments: { 'energy-kcal_100g': 1 } },
+            { code: '4006381333931', product_name: 'No energy', nutriments: {} },
+            { code: 'abc', product_name: 'Bad code', nutriments: { 'energy-kcal_100g': 1 } },
+            'garbage',
+            {
+              code: '4006381333931',
+              product_name: 'Highlighter',
+              nutriments: { 'energy-kcal_100g': 90 },
+            },
+          ],
+        }),
+      ),
     );
     const result = await searchOffProducts('bar', {
       fetch: fetchStub as unknown as typeof fetch,
@@ -166,7 +166,7 @@ describe('searchOffProducts', () => {
   it('throws on a failing status and supersedes a queued older search', async () => {
     await expect(
       searchOffProducts('x', {
-        fetch: vi.fn(async () => json({}, 500)) as unknown as typeof fetch,
+        fetch: vi.fn(() => Promise.resolve(json({}, 500))) as unknown as typeof fetch,
         limiter: limiter(),
       }),
     ).rejects.toMatchObject({ problem: 'unavailable' });
@@ -174,7 +174,7 @@ describe('searchOffProducts', () => {
     vi.useFakeTimers();
     try {
       const shared = createOffLimiter();
-      const fetchStub = vi.fn(async () => json({ hits: [] }));
+      const fetchStub = vi.fn(() => Promise.resolve(json({ hits: [] })));
       const deps = { fetch: fetchStub as unknown as typeof fetch, limiter: shared };
       await searchOffProducts('first', deps);
       const older = searchOffProducts('older', deps);

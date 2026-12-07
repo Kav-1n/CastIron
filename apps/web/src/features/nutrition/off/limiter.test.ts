@@ -17,16 +17,16 @@ describe('createOffLimiter', () => {
   it('starts the first request at once and queues the second for the rest of the window', async () => {
     const limiter = createOffLimiter();
     const starts: string[] = [];
-    const first = limiter.run(async () => {
+    const first = limiter.run(() => {
       starts.push('a');
-      return 1;
+      return Promise.resolve(1);
     });
     await expect(first).resolves.toEqual({ status: 'done', value: 1 });
     const onWait = vi.fn();
     const second = limiter.run(
-      async () => {
+      () => {
         starts.push('b');
-        return 2;
+        return Promise.resolve(2);
       },
       { onWait },
     );
@@ -46,9 +46,9 @@ describe('createOffLimiter', () => {
     const at: number[] = [];
     const t0 = Date.now();
     const run = (): Promise<unknown> =>
-      limiter.run(async () => {
+      limiter.run(() => {
         at.push(Date.now() - t0);
-        return null;
+        return Promise.resolve(null);
       });
     const all = Promise.all([run(), run(), run()]);
     await vi.advanceTimersByTimeAsync(12_000);
@@ -58,10 +58,10 @@ describe('createOffLimiter', () => {
 
   it('a newer search replaces a queued one; the older resolves as superseded', async () => {
     const limiter = createOffLimiter();
-    await limiter.run(async () => 0);
+    await limiter.run(() => Promise.resolve(0));
     const ran: string[] = [];
-    const older = limiter.run(async () => ran.push('old'), { supersede: 'search' });
-    const newer = limiter.run(async () => ran.push('new'), { supersede: 'search' });
+    const older = limiter.run(() => Promise.resolve(ran.push('old')), { supersede: 'search' });
+    const newer = limiter.run(() => Promise.resolve(ran.push('new')), { supersede: 'search' });
     await expect(older).resolves.toEqual({ status: 'superseded' });
     await vi.advanceTimersByTimeAsync(6000);
     await expect(newer).resolves.toMatchObject({ status: 'done' });
@@ -70,9 +70,9 @@ describe('createOffLimiter', () => {
 
   it('a product lookup is never superseded by a search', async () => {
     const limiter = createOffLimiter();
-    await limiter.run(async () => 0);
-    const product = limiter.run(async () => 'product');
-    const search = limiter.run(async () => 'search', { supersede: 'search' });
+    await limiter.run(() => Promise.resolve(0));
+    const product = limiter.run(() => Promise.resolve('product'));
+    const search = limiter.run(() => Promise.resolve('search'), { supersede: 'search' });
     await vi.advanceTimersByTimeAsync(12_000);
     await expect(product).resolves.toEqual({ status: 'done', value: 'product' });
     await expect(search).resolves.toEqual({ status: 'done', value: 'search' });
@@ -80,9 +80,9 @@ describe('createOffLimiter', () => {
 
   it('aborting a queued request removes it and stops the timer when the queue empties', async () => {
     const limiter = createOffLimiter();
-    await limiter.run(async () => 0);
+    await limiter.run(() => Promise.resolve(0));
     const controller = new AbortController();
-    const task = vi.fn(async () => 1);
+    const task = vi.fn(() => Promise.resolve(1));
     const queued = limiter.run(task, { signal: controller.signal });
     controller.abort();
     await expect(queued).resolves.toEqual({ status: 'superseded' });
@@ -96,7 +96,7 @@ describe('createOffLimiter', () => {
     const limiter = createOffLimiter();
     const controller = new AbortController();
     controller.abort();
-    const task = vi.fn(async () => 1);
+    const task = vi.fn(() => Promise.resolve(1));
     await expect(limiter.run(task, { signal: controller.signal })).resolves.toEqual({
       status: 'superseded',
     });
@@ -105,11 +105,7 @@ describe('createOffLimiter', () => {
 
   it('rejects when the task rejects, and reports the remaining wait', async () => {
     const limiter = createOffLimiter();
-    await expect(
-      limiter.run(async () => {
-        throw new Error('boom');
-      }),
-    ).rejects.toThrow('boom');
+    await expect(limiter.run(() => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
     expect(limiter.waitMs()).toBe(6000);
     await vi.advanceTimersByTimeAsync(2500);
     expect(limiter.waitMs()).toBe(3500);

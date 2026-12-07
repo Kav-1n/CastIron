@@ -137,8 +137,8 @@ describe('offLoggable', () => {
       serving_size: '1 bar (40 g)',
       serving_quantity: 40,
     });
-    expect(food).not.toBeNull();
-    const loggable = offLoggable('00011110869562', food!);
+    if (food === null) throw new Error('expected a food');
+    const loggable = offLoggable('00011110869562', food);
     expect(loggable).toMatchObject({
       foodKey: 'off:00011110869562',
       source: 'off',
