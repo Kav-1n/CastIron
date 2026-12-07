@@ -115,3 +115,4 @@ Smith_Machine_Bench_Press,bench,Lying on a bench in the Smith machine; bar hooks
 Smith_Machine_Incline_Bench_Press,bench,Lying on an incline bench in the Smith machine; bar hooks belong to the Smith machine
 Smith_Machine_Squat,,Bar hooks belong to the Smith machine
 One_Handed_Hang,pullUpBar,Hangs from a pull-up bar with one hand
+Snatch_Balance,rack,Bar taken from a rack across the back of the shoulders

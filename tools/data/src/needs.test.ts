@@ -8,7 +8,7 @@ import {
   type Equipment,
   type MovementPattern,
 } from '@castiron/core/schema';
-import { fitsGym } from '@castiron/core/training';
+import { SUBSTITUTION_CHAINS, TEMPLATE_EXERCISE_IDS, fitsGym } from '@castiron/core/training';
 import {
   AUDIT_KEYWORDS,
   CURATION_DIR,
@@ -1496,9 +1496,9 @@ describe('[PG-8] B2c weighted-bodyweight heuristic and bar-exercise reclassifica
       needs: ['pullUpBar'],
     });
 
-    const bodyweightGym = { equipment: ['bodyweight'], apparatus: [] } as const;
-    const barGym = { equipment: ['bodyweight'], apparatus: ['pullUpBar'] } as const;
-    const dipGym = { equipment: ['bodyweight'], apparatus: ['dipBars'] } as const;
+    const bodyweightGym = { equipment: [], apparatus: [] } as const;
+    const barGym = { equipment: [], apparatus: ['pullUpBar'] } as const;
+    const dipGym = { equipment: [], apparatus: ['dipBars'] } as const;
     for (const id of ['fx:One_Arm_Chin-Up', 'fx:Side_To_Side_Chins', 'fx:One_Handed_Hang']) {
       const ex = byId.get(id);
       if (ex === undefined) throw new Error(`Missing ${id}`);
@@ -1539,5 +1539,102 @@ describe('[PG-8] B2c weighted-bodyweight heuristic and bar-exercise reclassifica
       trackingMode: 'weightReps',
       bodyweightFraction: 0,
     });
+  });
+});
+
+describe('[PG-8] B2c follow-up overrides for Snatch_Balance, Chair_Squat and the EZ-bar pair', () => {
+  it('[PG-8] applies the committed overrides: snatch balance needs a rack, the EZ-bar pair is ezBar, the chair squat is a Smith lift', async () => {
+    const [overridesCsv, needsCsv] = await Promise.all([
+      readFile(path.join(CURATION_DIR, 'exercises.csv'), 'utf8'),
+      readFile(path.join(CURATION_DIR, 'needs.csv'), 'utf8'),
+    ]);
+    const base = {
+      level: 'intermediate',
+      mechanic: 'compound',
+      secondaryMuscles: [] as string[],
+      category: 'strength',
+    };
+    const sampleUpstream = [
+      {
+        ...base,
+        id: 'Snatch_Balance',
+        name: 'Snatch Balance',
+        force: 'push',
+        equipment: 'barbell',
+        primaryMuscles: ['quadriceps'],
+        instructions: [
+          'Start with the bar racked across the back of the shoulders in a wide grip.',
+        ],
+      },
+      {
+        ...base,
+        id: 'Chair_Squat',
+        name: 'Chair Squat',
+        force: 'push',
+        equipment: 'machine',
+        primaryMuscles: ['quadriceps'],
+        instructions: ['Set the bar height, unlock it and squat with the feet forward.'],
+      },
+      {
+        ...base,
+        id: 'Close-Grip_EZ_Bar_Curl',
+        name: 'Close-Grip EZ Bar Curl',
+        force: 'pull',
+        mechanic: 'isolation',
+        equipment: 'barbell',
+        primaryMuscles: ['biceps'],
+        instructions: ['Curl the bar with a close grip.'],
+      },
+      {
+        ...base,
+        id: 'Decline_EZ_Bar_Triceps_Extension',
+        name: 'Decline EZ Bar Triceps Extension',
+        force: 'push',
+        mechanic: 'isolation',
+        equipment: 'barbell',
+        primaryMuscles: ['triceps'],
+        instructions: ['Lie on the decline bench and extend the arms with the bar.'],
+      },
+    ];
+    const sampleIds = new Set(sampleUpstream.map((u) => u.id));
+    const keepRows = (csv: string) =>
+      csv
+        .split(/\r?\n/)
+        .filter((line, idx) => idx === 0 || sampleIds.has(line.split(',')[0]?.trim() ?? ''))
+        .join('\n');
+    const built = await transformExercisesCatalog(
+      sampleUpstream,
+      keepRows(overridesCsv),
+      'slug,name,aliases,equipment,loadType,trackingMode,movementPattern,primaryMuscles,secondaryMuscles,unilateral,anchor,kx,restClass,defaultIncrementKg,defaultIncrementLb,bodyweightFraction,level,mechanic,force,instructions\n',
+      keepRows(needsCsv),
+    );
+    const byId = new Map(built.exercises.map((e) => [e.id, e]));
+
+    expect(byId.get('fx:Snatch_Balance')).toMatchObject({ equipment: 'barbell', needs: ['rack'] });
+    expect(byId.get('fx:Chair_Squat')).toMatchObject({
+      equipment: 'smith',
+      loadType: 'plateLoaded',
+      trackingMode: 'weightReps',
+      defaultIncrement: { kg: 5, lb: 10 },
+      needs: [],
+    });
+    expect(byId.get('fx:Close-Grip_EZ_Bar_Curl')).toMatchObject({
+      equipment: 'ezBar',
+      loadType: 'barbell',
+      trackingMode: 'weightReps',
+    });
+    expect(byId.get('fx:Decline_EZ_Bar_Triceps_Extension')).toMatchObject({
+      equipment: 'ezBar',
+      loadType: 'barbell',
+      trackingMode: 'weightReps',
+      needs: ['rack', 'bench'],
+    });
+
+    const chainMembers = new Set([
+      ...Object.keys(SUBSTITUTION_CHAINS),
+      ...Object.values(SUBSTITUTION_CHAINS).flat(),
+      ...TEMPLATE_EXERCISE_IDS,
+    ]);
+    for (const id of byId.keys()) expect(chainMembers.has(id), id).toBe(false);
   });
 });
