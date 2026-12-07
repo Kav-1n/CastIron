@@ -45,7 +45,7 @@ import {
   setPendingBatch,
   STATE,
 } from './state.ts';
-import { resetSyncStatusForTests } from './status.ts';
+import { DEFAULT_SYNC_STATUS, getSyncStatus, resetSyncStatusForTests } from './status.ts';
 import {
   createCryptoApi,
   dataFetch,
@@ -68,6 +68,7 @@ const NOT_A_KIT = 'ABCDEFGHJKMNPQRSTVWXYZ01234567';
 
 let server: ReferenceServer;
 let devices: Device[] = [];
+let engine: ReturnType<typeof fakeEngine>;
 
 function fakeEngine() {
   return {
@@ -83,7 +84,7 @@ beforeEach(async () => {
   await resetDatabase();
   resetSyncStatusForTests();
   server = createReferenceServer();
-  const engine = fakeEngine();
+  engine = fakeEngine();
   await setLifecycleForTests({
     loadEngine: () => Promise.resolve(engine as unknown as typeof EngineModule),
   });
@@ -373,6 +374,38 @@ describe('sign out', () => {
     expect(await signOut({ removeData: true })).toEqual({ ok: true, serverSignedOut: true });
     expect(await Dexie.exists(DB_NAME)).toBe(false);
   });
+
+  it('starts sync again when this tab signs in after removing data', async () => {
+    await useDefaultDb();
+    expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
+    expect(engine.startEngine).toHaveBeenCalledTimes(1);
+    expect(await signOut({ removeData: true })).toEqual({ ok: true, serverSignedOut: true });
+    expect(engine.stopEngine).toHaveBeenCalled();
+    expect(getSyncStatus()).toEqual(DEFAULT_SYNC_STATUS);
+    expect(await signIn('lifter', PASS, 'a', choices())).toEqual({ ok: true });
+    expect(engine.startEngine).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the other tabs to stop before deleting the database', async () => {
+    await useDefaultDb();
+    expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
+    const seen: string[] = [];
+    const sibling = new BroadcastChannel('castiron-sync');
+    const deletingSeen = new Promise<void>((resolve) => {
+      sibling.onmessage = (event: MessageEvent<{ type: string; status?: string }>) => {
+        if (event.data.type !== 'status' || event.data.status === undefined) return;
+        seen.push(event.data.status);
+        if (event.data.status === 'deleting') resolve();
+      };
+    });
+    try {
+      expect(await signOut({ removeData: true })).toMatchObject({ ok: true });
+      await deletingSeen;
+    } finally {
+      sibling.close();
+    }
+    expect(seen).toContain('deleting');
+  });
 });
 
 describe('recovery kit', () => {
@@ -460,10 +493,23 @@ describe('passphrase change', () => {
       calls += 1;
       return calls === 1 ? errorResponse('forbidden') : errorResponse('unauthorized');
     });
-    expect(await changePassphrase(PASS, NEW_PASS)).toEqual({ ok: false, error: 'server' });
+    expect(await changePassphrase(PASS, NEW_PASS)).toEqual({ ok: false, error: 'forbidden' });
     expect(await getIdentity(device.db)).toMatchObject({ signedIn: true });
     expect(await changePassphrase(PASS, NEW_PASS)).toEqual({ ok: false, error: 'notSignedIn' });
     expect(await getIdentity(device.db)).toMatchObject({ signedIn: false });
+  });
+
+  it('reads a forbidden code at another status as a server error', async () => {
+    await created('a');
+    server.intercept((request) =>
+      request.path === '/api/account/passphrase'
+        ? new Response(JSON.stringify({ error: { code: 'forbidden', message: 'No' } }), {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        : null,
+    );
+    expect(await changePassphrase(PASS, NEW_PASS)).toEqual({ ok: false, error: 'server' });
   });
 });
 
@@ -599,6 +645,15 @@ describe('account deletion', () => {
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     expect(await deleteAccount(PASS, { keepLocalCopy: false })).toEqual({ ok: true });
     expect(await Dexie.exists(DB_NAME)).toBe(false);
+  });
+
+  it('starts sync again when this tab creates an account after deleting without a local copy', async () => {
+    await useDefaultDb();
+    expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
+    expect(await deleteAccount(PASS, { keepLocalCopy: false })).toEqual({ ok: true });
+    expect(getSyncStatus()).toEqual(DEFAULT_SYNC_STATUS);
+    expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
+    expect(engine.startEngine).toHaveBeenCalledTimes(2);
   });
 
   it('reports an expired session from the delete request', async () => {

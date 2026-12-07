@@ -2,14 +2,17 @@
  * When the engine runs (ARCHITECTURE §7): the eager lifecycle loads the engine module only for a signed-in identity
  * with a stored DEK, registers the foreign retry with it, and restarts it when the identity changes.
  */
+import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { retryForeign as housekeepingRetryForeign } from '../db/housekeeping.ts';
 import { clearKeys, storeDek } from '../db/keys.ts';
 import { getDb } from '../db/open.ts';
+import { DB_NAME } from '../db/schema.ts';
 import { IDENTITY, resetDatabase, signIn } from '../db/test/helpers.ts';
 import { postSync } from '../lib/broadcast.ts';
 import type * as EngineModule from './engine.ts';
 import {
+  DELETING_STATUS,
   evaluateSync,
   isEngineLoaded,
   pauseSync,
@@ -20,7 +23,12 @@ import {
   syncNow,
 } from './lifecycle.ts';
 import { setIdentity } from './state.ts';
-import { getSyncStatus, resetSyncStatusForTests } from './status.ts';
+import {
+  DEFAULT_SYNC_STATUS,
+  getSyncStatus,
+  resetSyncStatusForTests,
+  setSyncStatus,
+} from './status.ts';
 import { getClientVersion, resetClientVersionForTests } from './version.ts';
 
 function fakeEngine() {
@@ -136,5 +144,51 @@ describe('lifecycle', () => {
     });
     await expect(evaluateSync()).resolves.toBeUndefined();
     await stopSync();
+  });
+
+  it('clears a pause and resets the status on stop, so a later evaluation starts again', async () => {
+    await signIn();
+    await storeKey();
+    await evaluateSync();
+    setSyncStatus({ state: 'needsAttention', pending: 2, lastSyncAt: 5, message: 'x' });
+    await pauseSync();
+    await stopSync();
+    expect(getSyncStatus()).toEqual(DEFAULT_SYNC_STATUS);
+    await evaluateSync();
+    expect(engine.startEngine).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops for good when another tab announces it is deleting the database', async () => {
+    await startSync('1.0.0');
+    await signIn();
+    await storeKey();
+    await evaluateSync();
+    expect(engine.startEngine).toHaveBeenCalledTimes(1);
+    postSync({ type: 'status', status: DELETING_STATUS });
+    await vi.waitFor(() => {
+      expect(engine.stopEngine).toHaveBeenCalled();
+    });
+    expect(getSyncStatus()).toEqual(DEFAULT_SYNC_STATUS);
+    // Later notices don't restart it: the database is going away under this tab.
+    postSync({ type: 'status', status: 'account' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await evaluateSync();
+    expect(engine.startEngine).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops when another tab deletes the database (versionchange)', async () => {
+    await startSync('1.0.0');
+    await signIn();
+    await storeKey();
+    await evaluateSync();
+    expect(engine.startEngine).toHaveBeenCalledTimes(1);
+    // Another tab's deletion: this tab's open connection gets `versionchange` and db/open.ts emits it.
+    await Dexie.delete(DB_NAME);
+    await vi.waitFor(() => {
+      expect(engine.stopEngine).toHaveBeenCalled();
+    });
+    await evaluateSync();
+    expect(engine.startEngine).toHaveBeenCalledTimes(1);
+    expect(await housekeepingRetryForeign()).toBe(false);
   });
 });

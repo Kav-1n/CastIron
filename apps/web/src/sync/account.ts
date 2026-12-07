@@ -18,10 +18,11 @@ import { deleteDatabase, enqueueAllSynced, wipeSyncedStores } from '../db/accoun
 import { clearKeys } from '../db/keys.ts';
 import { getDb } from '../db/open.ts';
 import { SYNCED_TABLES, syncedTable, type CastironDb, type SyncIdentity } from '../db/schema.ts';
+import { postSync } from '../lib/broadcast.ts';
 import { log } from '../lib/log.ts';
 import type { CryptoFailure, PassphraseCheck, PassphraseReason } from '../workers/crypto.worker.ts';
 import { getCrypto, terminateCrypto, type CryptoClient } from './crypto-client.ts';
-import { pauseSync, resumeSync, stopSync } from './lifecycle.ts';
+import { DELETING_STATUS, pauseSync, resumeSync, stopSync } from './lifecycle.ts';
 import {
   clearTransitionState,
   getIdentity,
@@ -49,6 +50,11 @@ export type AccountErrorCode =
   | 'rateLimited'
   | 'usernameTaken'
   | 'signupClosed'
+  /**
+   * The server refused the request for this session (403 `forbidden`), for example a cross-origin request or a
+   * session the server will not use for this action. Not a wrong secret and not retryable by waiting.
+   */
+  | 'forbidden'
   /** The username breaks `checkUsername` (`@castiron/core/text`), checked before any request. */
   | 'invalidUsername'
   /** The server refused the request as malformed (for example an over-long device name). */
@@ -165,6 +171,8 @@ function fromTransport(err: TransportError, on401: On401): AccountFailure {
       return fail('usernameTaken');
     case 'signup_closed':
       return fail('signupClosed');
+    case 'forbidden':
+      return fail(err.status === 403 ? 'forbidden' : 'server');
     case 'update_required':
       return fail('updateRequired');
     case 'bad_request':
@@ -292,9 +300,14 @@ async function becomeLocalOnly(db: CastironDb): Promise<void> {
   await clearKeys(db);
 }
 
-/** Deletes the database and device keys (§5.3 "Sign out, remove data"). The engine stays stopped; reload next. */
+/**
+ * Deletes the database and device keys (§5.3 "Sign out, remove data"). The engine stays stopped (a sign-in in this
+ * tab starts it again); the app should reload next. Other tabs are told to stop first, so no engine there writes while
+ * the database goes away.
+ */
 async function removeAllData(): Promise<void> {
   await stopSync();
+  postSync({ type: 'status', status: DELETING_STATUS });
   terminateCrypto();
   await deleteDatabase();
 }
@@ -422,7 +435,14 @@ export function signOut(options: {
     const serverSignedOut = out.ok || (out.kind === 'http' && out.status === 401);
     if (options.removeData) {
       await pauseSync();
-      await removeAllData();
+      let removed = false;
+      try {
+        await removeAllData();
+        removed = true;
+      } finally {
+        // A failed removal resumes sync over whatever is left; after a removal it stays stopped until a sign-in.
+        if (!removed) await resumeSync();
+      }
       log('info', 'account', 'signOut.removed');
       return { ok: true, serverSignedOut };
     }
