@@ -258,6 +258,12 @@ Follow-ups: B5a's `MultiAddPanel.tsx:302` still says "1 foods ready" for a singl
 The reviewer-endorsed `ui/` `Banner` role option (`'status' | 'alert' | 'note'`) and a `lib/` `isMacPlatform()` helper
 (dedupe `app/commands.tsx` and `PasteStep.tsx`) remain for the coordinator.
 
-Checks before the full gate: `npx vitest run packages/core/src/text apps/web/src/features/nutrition/ask-ai` 324 passed;
-`npm run typecheck`, `npm run lint:changed` clean; `e2e/nutrition-ask-ai.spec.ts` desktop-chromium 17 passed,
-iphone-webkit 13 passed, 4 skipped (by design).
+Checks (targeted; the full CI is not run in this round, the coordinator runs it on the merged result), all on the final
+code (`ddce140`; `4a6a180` and this note only change docs):
+- `npm run format:check`: clean. `npm run lint:changed`: clean. `npm run typecheck`: clean (all workspaces).
+- `npx vitest run apps/web/src/features/nutrition packages/core/src/text`: 31 files, 524 passed.
+- `npm run build` once, then `npm run check:bundle`: PASS, 15.70 KB headroom of 200 KB (initial route 184.30 KB gzip,
+  the same as before this round; `headingLevel.ts` and `SectionHeading.tsx` are in the lazy Ask AI chunk).
+- `e2e/nutrition-ask-ai.spec.ts`, one project per run: desktop-chromium 17 passed; iphone-webkit 13 passed, 4 skipped
+  (by design, as above). The ARIA-tree check of the estimate helper passed in both engines.
+- Ran earlier and not repeated: the 16-test failure of the old source against the new tests (section 1).
