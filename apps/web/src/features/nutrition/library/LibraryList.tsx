@@ -123,13 +123,21 @@ function LoggableItemRow({
       isLogDisabled={context.disabled || record.archived || snapshot === null}
       onLog={() => {
         if (!snapshot) return;
-        context.run(() => logEntries([{ snapshot, placement: placementFor(context, sectionId) }], where));
+        context.run(() =>
+          logEntries([{ snapshot, placement: placementFor(context, sectionId) }], where),
+        );
       }}
     />
   );
 }
 
-function MealItemRow({ meal, context }: { readonly meal: SavedMeal; readonly context: RowContext }) {
+function MealItemRow({
+  meal,
+  context,
+}: {
+  readonly meal: SavedMeal;
+  readonly context: RowContext;
+}) {
   const sectionId = context.timeline
     ? null
     : (effectiveHint(meal.sectionHint, context.sections) ?? context.sectionNow);
@@ -155,7 +163,13 @@ function MealItemRow({ meal, context }: { readonly meal: SavedMeal; readonly con
   );
 }
 
-function ItemRows({ tab, query, showArchived, context, onNew }: {
+function ItemRows({
+  tab,
+  query,
+  showArchived,
+  context,
+  onNew,
+}: {
   readonly tab: LibraryTab;
   readonly query: string;
   readonly showArchived: boolean;
@@ -168,7 +182,8 @@ function ItemRows({ tab, query, showArchived, context, onNew }: {
   const meals = useLibraryRecords('savedMeals');
   const copy = COPY_BY_TAB[tab];
   const records = tab === 'foods' ? foods : tab === 'recipes' ? recipes : meals;
-  if (records === undefined) return <LoadingSkeleton lines={4} label={LIBRARY_COPY.pickerSearching} />;
+  if (records === undefined)
+    return <LoadingSkeleton lines={4} label={LIBRARY_COPY.pickerSearching} />;
   const any = records.some((record) => showArchived || !record.archived);
   if (!any) {
     return (
@@ -267,7 +282,13 @@ export function LibraryList({
       <Switch isSelected={showArchived} onChange={onShowArchivedChange}>
         {LIBRARY_COPY.showArchived}
       </Switch>
-      <ItemRows tab={tab} query={query} showArchived={showArchived} context={context} onNew={onNew} />
+      <ItemRows
+        tab={tab}
+        query={query}
+        showArchived={showArchived}
+        context={context}
+        onNew={onNew}
+      />
     </div>
   );
 }

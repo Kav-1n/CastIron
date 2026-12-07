@@ -145,7 +145,9 @@ function RecipeForm({
   const visibleMissing = preview
     ? SUMMARY_KEYS.filter(
         (key) => (preview.missing[key] ?? 0) > 0 && !(numbersLight && key === 'energyKcal'),
-      ).map((key) => LIBRARY_COPY.missingNote(preview.missing[key] ?? 0, NUTRIENT_LABEL[key].toLowerCase()))
+      ).map((key) =>
+        LIBRARY_COPY.missingNote(preview.missing[key] ?? 0, NUTRIENT_LABEL[key].toLowerCase()),
+      )
     : [];
 
   return (
@@ -286,7 +288,11 @@ function RecipeForm({
                 if (stored.archived) {
                   void unarchiveItem('recipes', stored, LIBRARY_COPY.restoredFood(stored.name));
                 } else {
-                  void archiveItem('recipes', stored, LIBRARY_COPY.archivedRecipe(stored.name)).then((ok) => {
+                  void archiveItem(
+                    'recipes',
+                    stored,
+                    LIBRARY_COPY.archivedRecipe(stored.name),
+                  ).then((ok) => {
                     if (ok) onClose();
                   });
                 }

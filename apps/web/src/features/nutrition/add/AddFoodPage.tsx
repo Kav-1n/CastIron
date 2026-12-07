@@ -733,7 +733,8 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
         numbersLight={numbersLight}
         isPending={pending}
         headingLevel={isDesktop ? 3 : 2}
-        {...(picking.food.source !== 'custom' && foodLabelPlausibility(picking.food.per)?.checkLabel === true
+        {...(picking.food.source !== 'custom' &&
+        foodLabelPlausibility(picking.food.per)?.checkLabel === true
           ? {
               banner: (
                 <CheckLabelBanner

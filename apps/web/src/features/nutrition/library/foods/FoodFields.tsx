@@ -202,12 +202,18 @@ export function FoodFields({
               trailingSuffix={energySuffix}
               value={draft.nutrients.energy ?? ''}
               onChange={(text) => {
-                update((current) => ({ ...current, nutrients: { ...current.nutrients, energy: text } }));
+                update((current) => ({
+                  ...current,
+                  nutrients: { ...current.nutrients, energy: text },
+                }));
               }}
               {...(energyError ? { errorMessage: energyError } : {})}
             />
             {derivedText !== null ? (
-              <p className="m-0 text-[length:var(--text-sm)] text-fg-muted" data-testid="energy-derived">
+              <p
+                className="m-0 text-[length:var(--text-sm)] text-fg-muted"
+                data-testid="energy-derived"
+              >
                 {derivedText}
               </p>
             ) : null}
@@ -334,7 +340,9 @@ export function FoodFields({
             {LIBRARY_COPY.addPortion}
           </Button>
           {draft.portions.length >= PORTIONS_MAX ? (
-            <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">{LIBRARY_COPY.portionsMax}</p>
+            <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+              {LIBRARY_COPY.portionsMax}
+            </p>
           ) : null}
         </div>
       </fieldset>

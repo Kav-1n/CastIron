@@ -43,7 +43,12 @@ export interface CheckLabelFixProps {
 }
 
 /** The "Fix → save as my food" button on its own (the entry sheet puts it beside Delete). */
-export function CheckLabelFixButton({ source, entryId, returnTo, isDisabled = false }: CheckLabelFixProps) {
+export function CheckLabelFixButton({
+  source,
+  entryId,
+  returnTo,
+  isDisabled = false,
+}: CheckLabelFixProps) {
   const navigate = useNavigate();
   return (
     <Button

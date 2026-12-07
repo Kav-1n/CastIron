@@ -395,7 +395,10 @@ describe('FoodSearchEngine', () => {
     const data = emptyData();
     data.custom.push(customFood(1, 'Oat bar', 'h1', { archived: true }), customFood(2, 'Oat cake'));
     data.recipes.push({ ...recipe(3, 'Oat porridge'), archived: true }, recipe(4, 'Oat soup'));
-    data.meals.push({ ...meal(5, 'Oat breakfast', ['Oats']), archived: true }, meal(6, 'Oat snack', ['Oats']));
+    data.meals.push(
+      { ...meal(5, 'Oat breakfast', ['Oats']), archived: true },
+      meal(6, 'Oat snack', ['Oats']),
+    );
     const engine = new FoodSearchEngine(fakeSource(data));
     expect(await engine.init()).toBe(3);
     expect(names(engine.search('oat').hits).sort()).toEqual(['Oat cake', 'Oat snack', 'Oat soup']);
@@ -421,7 +424,11 @@ describe('FoodSearchEngine', () => {
     data.recipes[0] = recipe(2, 'Hemp pesto');
     data.meals[0] = meal(3, 'Hemp salad', ['Hemp']);
     await engine.refresh(['customFoods', 'recipes', 'savedMeals']);
-    expect(names(engine.search('hemp').hits).sort()).toEqual(['Hemp pesto', 'Hemp salad', 'Hemp seeds']);
+    expect(names(engine.search('hemp').hits).sort()).toEqual([
+      'Hemp pesto',
+      'Hemp salad',
+      'Hemp seeds',
+    ]);
     expect(source.calls['catalog']).toBe(1);
   });
 

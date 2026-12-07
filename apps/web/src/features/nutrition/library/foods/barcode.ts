@@ -9,8 +9,7 @@
 import { computeGtinCheckDigit, normalizeGtin } from '@castiron/core/nutrition';
 
 export type BarcodeResult =
-  | { readonly ok: true; readonly gtin14: string | null }
-  | { readonly ok: false };
+  { readonly ok: true; readonly gtin14: string | null } | { readonly ok: false };
 
 const NON_DIGITS = /\D/gu;
 

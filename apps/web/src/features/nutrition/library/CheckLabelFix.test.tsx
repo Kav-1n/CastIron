@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LIBRARY_COPY } from './copy';
-import { CheckLabelBanner, CheckLabelFixButton, CheckLabelNotice, type FixSource } from './CheckLabelFix';
+import {
+  CheckLabelBanner,
+  CheckLabelFixButton,
+  CheckLabelNotice,
+  type FixSource,
+} from './CheckLabelFix';
 
 const navigateMock = vi.hoisted(() => vi.fn());
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
@@ -56,7 +61,11 @@ describe('CheckLabelFixButton', () => {
 
   it('drops an unsafe returnTo and leaves out a missing entry or barcode', async () => {
     render(
-      <CheckLabelFixButton source={{ ...SOURCE, barcode: null }} entryId={null} returnTo="https://evil.example" />,
+      <CheckLabelFixButton
+        source={{ ...SOURCE, barcode: null }}
+        entryId={null}
+        returnTo="https://evil.example"
+      />,
     );
     await userEvent.click(screen.getByRole('button', { name: LIBRARY_COPY.checkLabelFix }));
     expect(lastCall().href).toBe('/food/library/foods/new');
@@ -73,7 +82,9 @@ describe('CheckLabelFixButton', () => {
 
 describe('banners', () => {
   it('CheckLabelBanner shows the calm warning with the Fix button and passes axe', async () => {
-    const { container } = render(<CheckLabelBanner source={SOURCE} entryId={null} returnTo={null} />);
+    const { container } = render(
+      <CheckLabelBanner source={SOURCE} entryId={null} returnTo={null} />,
+    );
     expect(screen.getByText(LIBRARY_COPY.checkLabelBanner)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: LIBRARY_COPY.checkLabelFix })).toBeEnabled();
     const results = await axe.run(container);

@@ -46,7 +46,8 @@ function item(n: number): SnapshotItem {
   return { ...snap, id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}` };
 }
 
-const items = (count: number): SnapshotItem[] => Array.from({ length: count }, (_, i) => item(i + 1));
+const items = (count: number): SnapshotItem[] =>
+  Array.from({ length: count }, (_, i) => item(i + 1));
 
 function Harness({
   initial,
@@ -124,29 +125,45 @@ describe('ItemsSection', () => {
   it('opens the picker from Add', async () => {
     render(<Harness initial={[]} max={RECIPE_INGREDIENTS_MAX} />);
     await userEvent.click(screen.getByRole('button', { name: 'Add ingredient' }));
-    expect(await screen.findByRole('dialog', { name: LIBRARY_COPY.pickerTitleIngredient })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('dialog', { name: LIBRARY_COPY.pickerTitleIngredient }),
+    ).toBeInTheDocument();
   });
 
   it('moves an item with the buttons, announces it and keeps focus on the pressed button', async () => {
     const seen: string[][] = [];
     render(
-      <Harness initial={items(3)} max={RECIPE_INGREDIENTS_MAX} onItems={(next) => seen.push(next.map((i) => i.name))} />,
+      <Harness
+        initial={items(3)}
+        max={RECIPE_INGREDIENTS_MAX}
+        onItems={(next) => seen.push(next.map((i) => i.name))}
+      />,
     );
     const down = screen.getByRole('button', { name: LIBRARY_COPY.moveDown('Food 1') });
     expect(screen.getByRole('button', { name: LIBRARY_COPY.moveUp('Food 1') })).toBeDisabled();
     await userEvent.click(down);
     expect(seen.at(-1)).toEqual(['Food 2', 'Food 1', 'Food 3']);
     expect(announcePolite).toHaveBeenCalledWith(LIBRARY_COPY.movedTo('Food 1', 2, 3));
-    const rows = within(screen.getByRole('list', { name: LIBRARY_COPY.ingredientsHeading })).getAllByRole('listitem');
+    const rows = within(
+      screen.getByRole('list', { name: LIBRARY_COPY.ingredientsHeading }),
+    ).getAllByRole('listitem');
     await waitFor(() => {
-      expect(within(rows[1] as HTMLElement).getByRole('button', { name: LIBRARY_COPY.moveDown('Food 1') })).toHaveFocus();
+      expect(
+        within(rows[1] as HTMLElement).getByRole('button', {
+          name: LIBRARY_COPY.moveDown('Food 1'),
+        }),
+      ).toHaveFocus();
     });
   });
 
   it('removes an item with an Undo that puts it back at its place', async () => {
     const seen: string[][] = [];
     render(
-      <Harness initial={items(3)} max={RECIPE_INGREDIENTS_MAX} onItems={(next) => seen.push(next.map((i) => i.name))} />,
+      <Harness
+        initial={items(3)}
+        max={RECIPE_INGREDIENTS_MAX}
+        onItems={(next) => seen.push(next.map((i) => i.name))}
+      />,
     );
     await userEvent.click(screen.getByRole('button', { name: LIBRARY_COPY.removeItem('Food 2') }));
     expect(seen.at(-1)).toEqual(['Food 1', 'Food 3']);
@@ -167,11 +184,15 @@ describe('ItemsSection', () => {
 
   it('shows energy normally when Numbers-light is off', () => {
     render(<Harness initial={items(1)} max={RECIPE_INGREDIENTS_MAX} />);
-    expect(screen.getByRole('list', { name: LIBRARY_COPY.ingredientsHeading }).textContent).toMatch(/kcal/iu);
+    expect(screen.getByRole('list', { name: LIBRARY_COPY.ingredientsHeading }).textContent).toMatch(
+      /kcal/iu,
+    );
   });
 
   it('passes axe with items and at the limit', async () => {
-    const { container } = render(<Harness initial={items(RECIPE_INGREDIENTS_MAX)} max={RECIPE_INGREDIENTS_MAX} />);
+    const { container } = render(
+      <Harness initial={items(RECIPE_INGREDIENTS_MAX)} max={RECIPE_INGREDIENTS_MAX} />,
+    );
     const results = await axe.run(container);
     expect(results.violations).toEqual([]);
   });

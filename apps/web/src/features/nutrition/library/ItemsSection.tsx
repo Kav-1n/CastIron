@@ -66,7 +66,9 @@ export function ItemsSection({
       id: (index === null ? undefined : items[index]?.id) ?? crypto.randomUUID(),
     };
     const next =
-      index === null ? [...items, item] : items.map((existing, at) => (at === index ? item : existing));
+      index === null
+        ? [...items, item]
+        : items.map((existing, at) => (at === index ? item : existing));
     if (!fits(next)) {
       pushToast({ message: tooLargeText, variant: 'error' });
       return;

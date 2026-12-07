@@ -14,7 +14,9 @@ import { ProvenancePill } from '../components/ProvenancePill';
 import { LIBRARY_COPY } from './copy';
 import { pickedFromItem } from './ItemPicker';
 
-export type ItemsUpdate = (update: (items: readonly SnapshotItem[]) => readonly SnapshotItem[]) => void;
+export type ItemsUpdate = (
+  update: (items: readonly SnapshotItem[]) => readonly SnapshotItem[],
+) => void;
 
 export interface ItemListProps {
   readonly label: string;
@@ -30,7 +32,14 @@ interface FocusRequest {
   readonly direction: 'up' | 'down';
 }
 
-export function ItemList({ label, items, onChange, onEdit, energyUnit, numbersLight }: ItemListProps) {
+export function ItemList({
+  label,
+  items,
+  onChange,
+  onEdit,
+  energyUnit,
+  numbersLight,
+}: ItemListProps) {
   const host = useRef<HTMLUListElement | null>(null);
   const focus = useRef<FocusRequest | null>(null);
 
@@ -93,7 +102,10 @@ export function ItemList({ label, items, onChange, onEdit, energyUnit, numbersLi
       {items.map((item, index) => (
         // Rows have no stable identity of their own (the same food can appear twice), so the position is the key;
         // focus follows an item by index after a move.
-        <li key={`${String(index)}-${item.name}`} className="flex items-center gap-1 py-1 pr-1 pl-3">
+        <li
+          key={`${String(index)}-${item.name}`}
+          className="flex items-center gap-1 py-1 pr-1 pl-3"
+        >
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-1">
             <span className="flex flex-wrap items-center gap-2">
               <span className="break-words font-medium text-fg">{item.name}</span>
@@ -128,7 +140,10 @@ export function ItemList({ label, items, onChange, onEdit, energyUnit, numbersLi
               <IconButton
                 aria-label={LIBRARY_COPY.editItem(item.name)}
                 onPress={() => {
-                  onEdit(index, document.activeElement instanceof HTMLElement ? document.activeElement : null);
+                  onEdit(
+                    index,
+                    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+                  );
                 }}
               >
                 <Pencil aria-hidden="true" className="size-5" />

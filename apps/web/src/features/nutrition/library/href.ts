@@ -1,5 +1,6 @@
 /** The in-app URLs of the library. Pure (type imports only) so any library file can build one without a cycle. */
-import type { FoodsSearch, LibraryTab } from './routes';
+import type { LibraryTab } from './routes';
+import type { FoodsSearch } from './search';
 
 const KEYS = ['q', 'archived', 'name', 'barcode', 'fixEntryId', 'returnTo'] as const;
 

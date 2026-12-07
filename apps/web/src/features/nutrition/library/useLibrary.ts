@@ -16,7 +16,8 @@ export interface LibraryRecords {
 export function useLibraryRecords<T extends LibraryTable>(
   table: T,
 ): readonly LibraryRecords[T][] | undefined {
-  return useByIndex(table, 'id', { between: ['', '\uffff'] }) as readonly LibraryRecords[T][] | undefined;
+  return useByIndex(table, 'id', { between: ['', '\uffff'] }) as
+    readonly LibraryRecords[T][] | undefined;
 }
 
 /** One record by id: `undefined` while loading, `null` when it does not exist (or was deleted). */

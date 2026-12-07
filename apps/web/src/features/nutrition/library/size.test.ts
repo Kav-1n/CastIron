@@ -18,7 +18,10 @@ function item(n: number, nameLength: number): SnapshotItem {
     portionLabel: null,
     per: { amount: 100, unit: 'g', nutrients: { energyKcal: 100 } },
     resolvedQty: 100,
-    portions: Array.from({ length: 20 }, (_, i) => ({ label: `${String(i).padStart(2, '0')}${'p'.repeat(97)}`, amount: 10 + i })),
+    portions: Array.from({ length: 20 }, (_, i) => ({
+      label: `${String(i).padStart(2, '0')}${'p'.repeat(97)}`,
+      amount: 10 + i,
+    })),
     totals: { energyKcal: 100 },
   } as unknown as SnapshotItem;
 }
@@ -45,7 +48,8 @@ function sizeOf(items: readonly SnapshotItem[]): number {
 /** Items (each with 20 long portions) whose stamped record is exactly `target` bytes, padded through the names. */
 function itemsOfSize(target: number): SnapshotItem[] {
   let count = 1;
-  while (sizeOf(Array.from({ length: count }, (_, i) => item(i + 1, 1))) < target - 2000) count += 1;
+  while (sizeOf(Array.from({ length: count }, (_, i) => item(i + 1, 1))) < target - 2000)
+    count += 1;
   const items = Array.from({ length: count }, (_, i) => item(i + 1, 1));
   let remaining = target - sizeOf(items);
   for (let i = 0; remaining > 0; i = (i + 1) % count) {

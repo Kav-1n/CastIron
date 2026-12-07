@@ -24,7 +24,7 @@ import { EditorShell, NotFoundPanel } from '../EditorShell';
 import { libraryHref } from '../href';
 import { fitsRecord } from '../size';
 import { useLibraryRecord, useLibraryRecords } from '../useLibrary';
-import type { FoodsSearch } from '../routes';
+import type { FoodsSearch } from '../search';
 import { barcodeText, parseBarcode } from './barcode';
 import { dropDraft, recallDraft, rememberDraft } from './draftStore';
 import { FoodFields, type DraftUpdate } from './FoodFields';
@@ -87,7 +87,10 @@ function FoodForm({
   const locationState: unknown = useLocation({ select: (location) => location.state });
   const energyUnit = settings.units.energy;
   const numbersLight = settings.wellbeing.numbersLight;
-  const ctx: FormContext = useMemo(() => ({ energyUnit, numbersLight }), [energyUnit, numbersLight]);
+  const ctx: FormContext = useMemo(
+    () => ({ energyUnit, numbersLight }),
+    [energyUnit, numbersLight],
+  );
 
   // The starting draft: a stored food, else the draft kept across a scan, else a prefill, else empty.
   const [draft, setDraft] = useState<FoodDraft>(() => {
@@ -99,7 +102,9 @@ function FoodForm({
         ? { ...kept, barcode: barcodeText(scanned.gtin14) }
         : kept;
     }
-    const prefill = readPrefill(isRecord(locationState) ? locationState['prefillCustomFood'] : undefined);
+    const prefill = readPrefill(
+      isRecord(locationState) ? locationState['prefillCustomFood'] : undefined,
+    );
     const base = prefill ? draftFromPrefill(prefill, ctx) : emptyDraft();
     return fillEmpty(base, { name: search.name, barcode: search.barcode });
   });
@@ -125,7 +130,9 @@ function FoodForm({
   const barcode = parseBarcode(draft.barcode);
   const duplicate =
     barcode.ok && barcode.gtin14 !== null
-      ? foods?.find((food) => food.id !== stored?.id && !food.archived && food.barcode === barcode.gtin14)
+      ? foods?.find(
+          (food) => food.id !== stored?.id && !food.archived && food.barcode === barcode.gtin14,
+        )
       : undefined;
 
   const derivedText = useMemo(() => {
@@ -152,7 +159,8 @@ function FoodForm({
     // Come back to this form with its fixEntryId and outer returnTo; a URL the scanner would refuse drops the latter.
     const own: FoodsSearch = { fixEntryId: search.fixEntryId, returnTo: search.returnTo };
     let back = libraryHref('foods', 'new', own);
-    if (back.length > RETURN_TO_MAX) back = libraryHref('foods', 'new', { fixEntryId: search.fixEntryId });
+    if (back.length > RETURN_TO_MAX)
+      back = libraryHref('foods', 'new', { fixEntryId: search.fixEntryId });
     void navigate({ href: `/food/${today}/scan?returnTo=${encodeURIComponent(back)}` });
   };
 
@@ -167,7 +175,10 @@ function FoodForm({
       return;
     }
     if (!fits) return;
-    const record = { ...result.fields, id: stored?.id ?? crypto.randomUUID() } as PutInput<'customFoods'>;
+    const record = {
+      ...result.fields,
+      id: stored?.id ?? crypto.randomUUID(),
+    } as PutInput<'customFoods'>;
     const name = draft.name.trim();
     setSaving(true);
     const write = stored
@@ -247,11 +258,13 @@ function FoodForm({
                 if (stored.archived) {
                   void unarchiveItem('customFoods', stored, LIBRARY_COPY.restoredFood(stored.name));
                 } else {
-                  void archiveItem('customFoods', stored, LIBRARY_COPY.archivedFood(stored.name)).then(
-                    (ok) => {
-                      if (ok) onClose();
-                    },
-                  );
+                  void archiveItem(
+                    'customFoods',
+                    stored,
+                    LIBRARY_COPY.archivedFood(stored.name),
+                  ).then((ok) => {
+                    if (ok) onClose();
+                  });
                 }
               }}
             >

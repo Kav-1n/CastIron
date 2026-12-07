@@ -8,9 +8,7 @@
  *   is neither is not found; a well-formed id nothing stores is a not-found panel inside the page.
  *
  * This module is eager (the contributions import it), so it imports no zod, schema value or database code. The page
- * loads lazily. Search parsers are plain functions: they never throw, drop unknown values, cap lengths, and return
- * every key their route owns (`undefined` when invalid) so a raw URL value can never reach a page. Pages apply the
- * parser to `useSearch({ strict: false })` and never cast it.
+ * loads lazily, with the search parsers (`search.ts`).
  */
 import {
   createRoute,
@@ -19,16 +17,12 @@ import {
   redirect,
   type AnyRoute,
 } from '@tanstack/react-router';
-import { parseReturnTo } from '../returnTo';
-
-/** Longest text param accepted from a link. */
-export const LIBRARY_PARAM_MAX = 200;
 
 export const LIBRARY_TABS = ['foods', 'recipes', 'meals'] as const;
 export type LibraryTab = (typeof LIBRARY_TABS)[number];
+export type { FoodsSearch, LibraryListSearch } from './search';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const DIGITS_RE = /^\d{1,32}$/u;
 
 /** True for `new` or a UUID: the only ids the `$id` segment accepts. */
 export function isLibraryId(value: unknown): value is string {
@@ -40,45 +34,23 @@ export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value);
 }
 
-/** A string param: a string, or a finite number or boolean through `String()`; empty is missing. */
-function textParam(value: unknown): string | undefined {
-  const typed = typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value));
-  const text = typed ? String(value) : value;
-  return typeof text === 'string' && text.length > 0 ? text : undefined;
-}
+const SEARCH_KEYS = ['q', 'archived', 'name', 'barcode', 'fixEntryId', 'returnTo'] as const;
 
-export interface LibraryListSearch {
-  readonly q?: string | undefined;
-  /** `1` shows archived items too; any other value is ignored. */
-  readonly archived?: '1' | undefined;
-}
-
-export interface FoodsSearch extends LibraryListSearch {
-  readonly name?: string | undefined;
-  readonly barcode?: string | undefined;
-  readonly fixEntryId?: string | undefined;
-  readonly returnTo?: string | undefined;
-}
-
-/** `?q=&archived=` of the recipes and meals lists. */
-export function parseLibraryListSearch(search: Record<string, unknown>): LibraryListSearch {
-  return {
-    q: textParam(search['q'])?.slice(0, LIBRARY_PARAM_MAX),
-    archived: textParam(search['archived']) === '1' ? '1' : undefined,
-  };
-}
-
-/** `?q=&archived=` plus the creator's `?name=&barcode=&fixEntryId=&returnTo=` (`foods/new`). */
-export function parseFoodsSearch(search: Record<string, unknown>): FoodsSearch {
-  const barcode = textParam(search['barcode']);
-  const fixEntryId = textParam(search['fixEntryId']);
-  return {
-    ...parseLibraryListSearch(search),
-    name: textParam(search['name'])?.slice(0, LIBRARY_PARAM_MAX),
-    barcode: barcode !== undefined && DIGITS_RE.test(barcode) ? barcode : undefined,
-    fixEntryId: isUuid(fixEntryId) ? fixEntryId : undefined,
-    returnTo: parseReturnTo(search['returnTo']),
-  };
+/**
+ * The route's `validateSearch`: keeps the keys the library owns as strings (a number or boolean through `String()`)
+ * and drops everything else. It never throws. The page runs `parseFoodsSearch` over this, so no unchecked value
+ * reaches a component; the checks live in the lazy `search.ts`.
+ */
+function keepSearch(search: Record<string, unknown>): Record<string, string | undefined> {
+  const kept: Record<string, string | undefined> = {};
+  for (const key of SEARCH_KEYS) {
+    const value = search[key];
+    kept[key] =
+      typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+        ? String(value)
+        : undefined;
+  }
+  return kept;
 }
 
 function libraryIndexRoute(parent: AnyRoute): AnyRoute {
@@ -95,12 +67,11 @@ function tabRoute(
   parent: AnyRoute,
   tab: LibraryTab,
   exportName: 'FoodsRoute' | 'RecipesRoute' | 'MealsRoute',
-  validateSearch: (search: Record<string, unknown>) => LibraryListSearch,
 ): AnyRoute {
   const route = createRoute({
     getParentRoute: () => parent,
     path: `/food/library/${tab}`,
-    validateSearch,
+    validateSearch: keepSearch,
     component: lazyRouteComponent(() => import('./LibraryPage'), exportName),
   });
   const editor = createRoute({
@@ -117,8 +88,8 @@ function tabRoute(
 export function libraryRoutes(parent: AnyRoute): readonly AnyRoute[] {
   return [
     libraryIndexRoute(parent),
-    tabRoute(parent, 'foods', 'FoodsRoute', parseFoodsSearch),
-    tabRoute(parent, 'recipes', 'RecipesRoute', parseLibraryListSearch),
-    tabRoute(parent, 'meals', 'MealsRoute', parseLibraryListSearch),
+    tabRoute(parent, 'foods', 'FoodsRoute'),
+    tabRoute(parent, 'recipes', 'RecipesRoute'),
+    tabRoute(parent, 'meals', 'MealsRoute'),
   ];
 }

@@ -17,12 +17,7 @@ import type { DiaryEntry, NutritionSnapshot } from '@castiron/core/schema';
 import { getRecord, isReadOnlyRecord, put, putMany, type PutInput, type WriteOp } from '@/db';
 import { errorCode, log } from '@/lib/log';
 import { DEFAULT_UNDO_DURATION_MS, pushToast } from '@/ui/Toast';
-import {
-  entryFieldsOf,
-  entryInput,
-  snapshotFields,
-  type EntryPlacement,
-} from '../data';
+import { entryFieldsOf, entryInput, snapshotFields, type EntryPlacement } from '../data';
 import { LIBRARY_COPY } from './copy';
 import { fieldsOf } from './fields';
 import type { LibraryTable } from './size';
@@ -141,7 +136,8 @@ export async function saveFoodFixingEntry(
       entry = undefined;
     }
   }
-  const usable = entry !== undefined && !isReadOnlyRecord('diaryEntries', entry) ? entry : undefined;
+  const usable =
+    entry !== undefined && !isReadOnlyRecord('diaryEntries', entry) ? entry : undefined;
   const snapshot = usable ? snapshotForFix(customLoggable(food), usable) : null;
   const ops: WriteOp[] = [{ op: 'put', table: 'customFoods', record: food }];
   let undoOps: WriteOp[] = [{ op: 'remove', table: 'customFoods', id: food.id }];

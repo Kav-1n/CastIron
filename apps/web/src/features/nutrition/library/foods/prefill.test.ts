@@ -71,7 +71,10 @@ describe('readPrefill', () => {
   });
 
   it('caps the portions list', () => {
-    const portions = Array.from({ length: PORTIONS_MAX + 5 }, (_, i) => ({ label: `p${String(i)}`, amount: 1 }));
+    const portions = Array.from({ length: PORTIONS_MAX + 5 }, (_, i) => ({
+      label: `p${String(i)}`,
+      amount: 1,
+    }));
     expect(readPrefill({ name: 'x', portions })?.portions).toHaveLength(PORTIONS_MAX);
   });
 });
@@ -92,7 +95,10 @@ describe('draftFromPrefill', () => {
   });
 
   it('shows the energy in kJ when the person uses kJ', () => {
-    const prefill = must({ name: 'x', per: { amount: 100, unit: 'g', nutrients: { energyKcal: 100 } } });
+    const prefill = must({
+      name: 'x',
+      per: { amount: 100, unit: 'g', nutrients: { energyKcal: 100 } },
+    });
     const draft = draftFromPrefill(prefill, { ...CTX, energyUnit: 'kj' });
     expect(Number(draft.nutrients.energy)).toBeCloseTo(418.4, 0);
   });

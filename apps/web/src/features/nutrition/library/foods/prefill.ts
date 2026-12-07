@@ -28,7 +28,11 @@ export interface Prefill {
   readonly brand: string | null;
   readonly barcode: string | null;
   /** Values per `amount` of `unit` (100 g or 100 ml for a stored food; anything above 0 is scaled to 100). */
-  readonly per: { readonly amount: number; readonly unit: 'g' | 'ml'; readonly nutrients: Nutrients } | null;
+  readonly per: {
+    readonly amount: number;
+    readonly unit: 'g' | 'ml';
+    readonly nutrients: Nutrients;
+  } | null;
   readonly portions: readonly { readonly label: string; readonly amount: number }[];
   readonly gPerMl: number | null;
 }
@@ -36,7 +40,8 @@ export interface Prefill {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const finite = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
 
 function readNutrients(value: unknown): Nutrients | null {
   if (!isRecord(value)) return null;
@@ -102,7 +107,8 @@ export function draftFromPrefill(prefill: Prefill, ctx: FormContext): FoodDraft 
     const scale = 100 / prefill.per.amount;
     const text = (value: number): string => formatInputNumber(round4(value * scale), ctx.locale, 4);
     const kcal = prefill.per.nutrients['energyKcal'];
-    if (kcal !== undefined) nutrients.energy = text(ctx.energyUnit === 'kj' ? kcalToKj(kcal) : kcal);
+    if (kcal !== undefined)
+      nutrients.energy = text(ctx.energyUnit === 'kj' ? kcalToKj(kcal) : kcal);
     for (const key of [...MAIN_KEYS, ...MORE_KEYS]) {
       const value = prefill.per.nutrients[key];
       if (value !== undefined) nutrients[key] = text(value);

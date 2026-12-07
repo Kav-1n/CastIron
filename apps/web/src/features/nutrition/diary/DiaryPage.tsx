@@ -6,7 +6,14 @@
 import { Component, useState, type ReactNode } from 'react';
 import { Outlet, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { CalendarRange, Ellipsis, ListChecks, Microscope, Plus, Zap } from 'lucide-react';
-import { isReadOnlyRecord, useByDay, useDayTargets, useNutritionDaily, useSettings, useTargets } from '@/db';
+import {
+  isReadOnlyRecord,
+  useByDay,
+  useDayTargets,
+  useNutritionDaily,
+  useSettings,
+  useTargets,
+} from '@/db';
 import { addDays, formatDayHeading, type Day } from '@/lib/dates';
 import { errorCode, log } from '@/lib/log';
 import { Button, IconButton } from '@/ui/Button';

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { SAVED_MEAL_ITEMS_MAX, type NutritionSnapshot, type SnapshotItem } from '@castiron/core/schema';
+import {
+  SAVED_MEAL_ITEMS_MAX,
+  type NutritionSnapshot,
+  type SnapshotItem,
+} from '@castiron/core/schema';
 import { LIBRARY_COPY } from '../copy';
-import { draftFromMeal, effectiveHint, emptyMealDraft, validateMeal, type MealDraft } from './mealForm';
+import {
+  draftFromMeal,
+  effectiveHint,
+  emptyMealDraft,
+  validateMeal,
+  type MealDraft,
+} from './mealForm';
 
 function item(n: number): SnapshotItem {
   const snap = {
@@ -20,7 +30,8 @@ function item(n: number): SnapshotItem {
   return { ...snap, id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}` };
 }
 
-const items = (count: number): SnapshotItem[] => Array.from({ length: count }, (_, i) => item(i + 1));
+const items = (count: number): SnapshotItem[] =>
+  Array.from({ length: count }, (_, i) => item(i + 1));
 const draft = (overrides: Partial<MealDraft> = {}): MealDraft => ({
   ...emptyMealDraft(),
   name: 'Usual breakfast',
@@ -32,7 +43,11 @@ describe('validateMeal', () => {
   it('accepts a named meal with items', () => {
     const result = validateMeal(draft({ sectionHint: 'breakfast-id' }), null);
     expect(result.errors).toEqual({});
-    expect(result.fields).toMatchObject({ name: 'Usual breakfast', sectionHint: 'breakfast-id', archived: false });
+    expect(result.fields).toMatchObject({
+      name: 'Usual breakfast',
+      sectionHint: 'breakfast-id',
+      archived: false,
+    });
     expect(result.fields?.items).toHaveLength(2);
   });
 
@@ -53,7 +68,15 @@ describe('validateMeal', () => {
   it('round-trips a stored meal through the draft', () => {
     const first = validateMeal(draft(), null).fields;
     if (!first) throw new Error('expected fields');
-    const stored = { ...first, id: 'x', v: 1, fieldHlc: {}, hlc: 'h', deleted: false, updatedAt: 1 };
+    const stored = {
+      ...first,
+      id: 'x',
+      v: 1,
+      fieldHlc: {},
+      hlc: 'h',
+      deleted: false,
+      updatedAt: 1,
+    };
     const again = draftFromMeal(stored as never);
     expect(again).toEqual({ name: 'Usual breakfast', sectionHint: null, items: first.items });
   });

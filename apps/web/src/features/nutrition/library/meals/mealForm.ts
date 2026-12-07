@@ -3,7 +3,12 @@
  * it into one `savedMeals` record. `sectionHint` is an id; one naming a section that was removed is treated as no
  * hint everywhere it is read (`effectiveHint`), and is never an error.
  */
-import { SAVED_MEAL_ITEMS_MAX, NAME_MAX, type SavedMeal, type SnapshotItem } from '@castiron/core/schema';
+import {
+  SAVED_MEAL_ITEMS_MAX,
+  NAME_MAX,
+  type SavedMeal,
+  type SnapshotItem,
+} from '@castiron/core/schema';
 import { LIBRARY_COPY } from '../copy';
 import { fieldsOf } from '../fields';
 

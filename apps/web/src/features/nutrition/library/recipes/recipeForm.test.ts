@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { recipeTotals } from '@castiron/core/nutrition';
-import { RECIPE_INGREDIENTS_MAX, type NutritionSnapshot, type SnapshotItem } from '@castiron/core/schema';
+import {
+  RECIPE_INGREDIENTS_MAX,
+  type NutritionSnapshot,
+  type SnapshotItem,
+} from '@castiron/core/schema';
 import { LIBRARY_COPY } from '../copy';
 import { emptyRecipeDraft, previewRecipe, validateRecipe, type RecipeDraft } from './recipeForm';
 
@@ -30,11 +34,18 @@ describe('validateRecipe', () => {
   it('accepts a minimal recipe with no cooked weight', () => {
     const result = validateRecipe(draft(), 'en-US', null);
     expect(result.errors).toEqual({});
-    expect(result.fields).toMatchObject({ name: 'Stew', servings: 1, cookedWeightG: null, archived: false });
+    expect(result.fields).toMatchObject({
+      name: 'Stew',
+      servings: 1,
+      cookedWeightG: null,
+      archived: false,
+    });
   });
 
   it('keeps a cooked weight', () => {
-    expect(validateRecipe(draft({ cookedWeight: '1200' }), 'en-US', null).fields?.cookedWeightG).toBe(1200);
+    expect(
+      validateRecipe(draft({ cookedWeight: '1200' }), 'en-US', null).fields?.cookedWeightG,
+    ).toBe(1200);
   });
 
   it('refuses zero servings and a zero cooked weight', () => {
@@ -51,15 +62,26 @@ describe('validateRecipe', () => {
   });
 
   it('accepts 50 ingredients and refuses the 51st with the copy', () => {
-    const many = (count: number): SnapshotItem[] => Array.from({ length: count }, (_, i) => ingredient(i + 1));
-    expect(validateRecipe(draft({ ingredients: many(RECIPE_INGREDIENTS_MAX) }), 'en-US', null).errors).toEqual({});
-    const over = validateRecipe(draft({ ingredients: many(RECIPE_INGREDIENTS_MAX + 1) }), 'en-US', null);
+    const many = (count: number): SnapshotItem[] =>
+      Array.from({ length: count }, (_, i) => ingredient(i + 1));
+    expect(
+      validateRecipe(draft({ ingredients: many(RECIPE_INGREDIENTS_MAX) }), 'en-US', null).errors,
+    ).toEqual({});
+    const over = validateRecipe(
+      draft({ ingredients: many(RECIPE_INGREDIENTS_MAX + 1) }),
+      'en-US',
+      null,
+    );
     expect(over.fields).toBeNull();
     expect(over.errors['ingredients']).toBe(LIBRARY_COPY.recipeFull);
   });
 
   it('trims the name and the end of the notes', () => {
-    const fields = validateRecipe(draft({ name: '  Stew  ', notes: 'slow cook  \n' }), 'en-US', null).fields;
+    const fields = validateRecipe(
+      draft({ name: '  Stew  ', notes: 'slow cook  \n' }),
+      'en-US',
+      null,
+    ).fields;
     expect(fields?.name).toBe('Stew');
     expect(fields?.notes).toBe('slow cook');
   });

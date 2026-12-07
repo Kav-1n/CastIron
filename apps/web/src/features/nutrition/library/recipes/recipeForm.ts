@@ -36,7 +36,8 @@ export function draftFromRecipe(recipe: Recipe, locale?: string): RecipeDraft {
   return {
     name: recipe.name,
     servings: formatInputNumber(recipe.servings, locale),
-    cookedWeight: recipe.cookedWeightG === null ? '' : formatInputNumber(recipe.cookedWeightG, locale),
+    cookedWeight:
+      recipe.cookedWeightG === null ? '' : formatInputNumber(recipe.cookedWeightG, locale),
     notes: recipe.notes,
     ingredients: recipe.ingredients,
   };
@@ -66,7 +67,11 @@ export interface RecipeResult {
 }
 
 /** Validates the draft into the fields of one record; `base` keeps unknown fields of a stored recipe. */
-export function validateRecipe(draft: RecipeDraft, locale: string | undefined, base: Recipe | null): RecipeResult {
+export function validateRecipe(
+  draft: RecipeDraft,
+  locale: string | undefined,
+  base: Recipe | null,
+): RecipeResult {
   const errors: Record<string, string> = {};
   const name = draft.name.trim();
   if (name === '') errors['name'] = LIBRARY_COPY.nameRequired;
@@ -76,8 +81,13 @@ export function validateRecipe(draft: RecipeDraft, locale: string | undefined, b
   if (read.servings === null) errors['servings'] = LIBRARY_COPY.servingsInvalid;
   if (read.cookedWeightG === undefined) errors['cookedWeight'] = LIBRARY_COPY.cookedWeightInvalid;
   if (draft.ingredients.length === 0) errors['ingredients'] = LIBRARY_COPY.ingredientsNeeded;
-  if (draft.ingredients.length > RECIPE_INGREDIENTS_MAX) errors['ingredients'] = LIBRARY_COPY.recipeFull;
-  if (Object.keys(errors).length > 0 || read.servings === null || read.cookedWeightG === undefined) {
+  if (draft.ingredients.length > RECIPE_INGREDIENTS_MAX)
+    errors['ingredients'] = LIBRARY_COPY.recipeFull;
+  if (
+    Object.keys(errors).length > 0 ||
+    read.servings === null ||
+    read.cookedWeightG === undefined
+  ) {
     return { fields: null, errors };
   }
   const kept = base ? fieldsOf<'recipes'>(base) : { archived: false };

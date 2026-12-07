@@ -48,7 +48,13 @@ export const MAIN_KEYS = [
   'addedSugarsG',
   'proteinG',
 ] as const;
-export const MORE_KEYS = ['vitaminDMcg', 'calciumMg', 'ironMg', 'potassiumMg', 'vitaminCMg'] as const;
+export const MORE_KEYS = [
+  'vitaminDMcg',
+  'calciumMg',
+  'ironMg',
+  'potassiumMg',
+  'vitaminCMg',
+] as const;
 export const MACRO_KEYS = ['proteinG', 'carbsG', 'fatG'] as const;
 export type FormKey = 'energy' | (typeof MAIN_KEYS)[number] | (typeof MORE_KEYS)[number];
 const EDITABLE_KEYS: readonly FormKey[] = ['energy', ...MAIN_KEYS, ...MORE_KEYS];
@@ -180,7 +186,10 @@ export type FoodErrors = Readonly<Record<string, string>>;
 
 export interface FoodResult {
   /** The record fields (without `id`), or null when something needs fixing. */
-  readonly fields: Omit<CustomFood, 'id' | 'v' | 'fieldHlc' | 'hlc' | 'deleted' | 'updatedAt'> | null;
+  readonly fields: Omit<
+    CustomFood,
+    'id' | 'v' | 'fieldHlc' | 'hlc' | 'deleted' | 'updatedAt'
+  > | null;
   readonly errors: FoodErrors;
   /** True when the saved energy is worked out from the macros (the editor says so). */
   readonly energyDerived: boolean;
@@ -271,7 +280,8 @@ export function validateFood(
   }
 
   const factor = perHundredFactor(draft, ctx);
-  if (draft.mode === 'serving' && factor === null) errors['servingSize'] = LIBRARY_COPY.servingSizeInvalid;
+  if (draft.mode === 'serving' && factor === null)
+    errors['servingSize'] = LIBRARY_COPY.servingSizeInvalid;
 
   // Typed numbers to per-100 values.
   const typed: Partial<Record<FormKey, number>> = {};
@@ -280,13 +290,17 @@ export function validateFood(
     if (text.trim() === '') continue;
     const read = readDecimal(text, readOptions(ctx, TYPED_MAX));
     if (!read.ok) {
-      errors[errorKey.nutrient(key)] = LIBRARY_COPY.numberInvalid(formatInputNumber(1.5, ctx.locale));
+      errors[errorKey.nutrient(key)] = LIBRARY_COPY.numberInvalid(
+        formatInputNumber(1.5, ctx.locale),
+      );
       continue;
     }
     if (factor === null) continue;
     const per100 = round4(read.value * factor);
     if (per100 > PER100_MAX) {
-      errors[errorKey.nutrient(key)] = LIBRARY_COPY.numberInvalid(formatInputNumber(1.5, ctx.locale));
+      errors[errorKey.nutrient(key)] = LIBRARY_COPY.numberInvalid(
+        formatInputNumber(1.5, ctx.locale),
+      );
       continue;
     }
     typed[key] = per100;
@@ -323,7 +337,9 @@ export function validateFood(
   }
   const nutrientProblem = Object.keys(errors).some((key) => key.startsWith('nutrient:'));
   if (energyKcal === undefined && !nutrientProblem) {
-    errors['energy'] = ctx.numbersLight ? LIBRARY_COPY.energyNeededLight : LIBRARY_COPY.energyNeeded;
+    errors['energy'] = ctx.numbersLight
+      ? LIBRARY_COPY.energyNeededLight
+      : LIBRARY_COPY.energyNeeded;
   }
   // Portions: the label-mode serving first, then the additional rows.
   const portions: Portion[] = [];
@@ -339,13 +355,17 @@ export function validateFood(
       }
     }
   }
-  portions.push(...portionProblems(draft.portions, ctx, servingLabel === null ? [] : [servingLabel], errors));
+  portions.push(
+    ...portionProblems(draft.portions, ctx, servingLabel === null ? [] : [servingLabel], errors),
+  );
   if (portions.length > PORTIONS_MAX) errors['portions'] = LIBRARY_COPY.portionsMax;
 
   if (Object.keys(errors).length > 0) return { fields: null, errors, energyDerived };
 
   // Nutrients: keep what the form does not edit (alcohol, a newer client's keys), then set what it does.
-  const editable = new Set<string>(EDITABLE_KEYS.map((key) => (key === 'energy' ? 'energyKcal' : key)));
+  const editable = new Set<string>(
+    EDITABLE_KEYS.map((key) => (key === 'energy' ? 'energyKcal' : key)),
+  );
   const nutrients: Record<string, number> = Object.fromEntries(
     Object.entries(base?.per.nutrients ?? {}).filter(
       (entry): entry is [string, number] => typeof entry[1] === 'number' && !editable.has(entry[0]),

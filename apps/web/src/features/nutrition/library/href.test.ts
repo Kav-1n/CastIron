@@ -31,13 +31,11 @@ describe('libraryHref', () => {
       archived: '1',
       q: 'oat',
     });
-    expect(href.split('?')[1]?.split('&').map((part) => part.split('=')[0])).toEqual([
-      'q',
-      'archived',
-      'name',
-      'barcode',
-      'fixEntryId',
-      'returnTo',
-    ]);
+    expect(
+      href
+        .split('?')[1]
+        ?.split('&')
+        .map((part) => part.split('=')[0]),
+    ).toEqual(['q', 'archived', 'name', 'barcode', 'fixEntryId', 'returnTo']);
   });
 });

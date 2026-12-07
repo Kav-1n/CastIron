@@ -2,8 +2,21 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CustomFood, NutritionSnapshot, Recipe, SavedMeal, SnapshotItem } from '@castiron/core/schema';
-import { defaultSettings, putMany, useByIndex, useRecord, useSettings, type SettingsValue } from '@/db';
+import type {
+  CustomFood,
+  NutritionSnapshot,
+  Recipe,
+  SavedMeal,
+  SnapshotItem,
+} from '@castiron/core/schema';
+import {
+  defaultSettings,
+  putMany,
+  useByIndex,
+  useRecord,
+  useSettings,
+  type SettingsValue,
+} from '@/db';
 import { pushToast } from '@/ui/Toast';
 import { useMediaQuery } from '../useMediaQuery';
 import { LIBRARY_COPY } from './copy';
@@ -13,7 +26,11 @@ vi.setConfig({ testTimeout: 20_000 });
 
 const navigateMock = vi.hoisted(() => vi.fn());
 const routerState = vi.hoisted(
-  (): { params: Record<string, string>; search: Record<string, unknown>; state: Record<string, unknown> } => ({
+  (): {
+    params: Record<string, string>;
+    search: Record<string, unknown>;
+    state: Record<string, unknown>;
+  } => ({
     params: {},
     search: {},
     state: {},
@@ -60,7 +77,17 @@ vi.mock('../useMediaQuery', async (importOriginal) => ({
 const ID = '11111111-1111-4111-8111-111111111111';
 const ID2 = '22222222-2222-4222-8222-222222222222';
 
-function envelope(id: string, v = 1): { id: string; v: number; fieldHlc: Record<string, string>; hlc: string; deleted: false; updatedAt: number } {
+function envelope(
+  id: string,
+  v = 1,
+): {
+  id: string;
+  v: number;
+  fieldHlc: Record<string, string>;
+  hlc: string;
+  deleted: false;
+  updatedAt: number;
+} {
   return { id, v, fieldHlc: {}, hlc: 'h1', deleted: false, updatedAt: 1 };
 }
 
@@ -244,7 +271,9 @@ describe('custom food editor', () => {
   it('starts empty for new and shows the creator title as h2', () => {
     routerState.params = { id: 'new' };
     render(<FoodsRoute />);
-    expect(screen.getByRole('heading', { level: 2, name: LIBRARY_COPY.foodNew })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: LIBRARY_COPY.foodNew }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /^Name/u })).toHaveValue('');
   });
 

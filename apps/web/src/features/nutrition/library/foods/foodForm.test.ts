@@ -72,7 +72,12 @@ describe('validateFood: label basis', () => {
 
   it('uses the household label for the serving portion', () => {
     const result = validateFood(
-      draft({ mode: 'serving', servingSize: '45', household: '1 scoop', nutrients: { energy: '90' } }),
+      draft({
+        mode: 'serving',
+        servingSize: '45',
+        household: '1 scoop',
+        nutrients: { energy: '90' },
+      }),
       CTX,
       null,
     );
@@ -97,7 +102,11 @@ describe('validateFood: label basis', () => {
     expect(label.servingSize).toBe('100');
     expect(label.nutrients).toEqual({ energy: '400', proteinG: '10' });
     const sized = { ...label, servingSize: '30' };
-    const back = switchMode({ ...sized, nutrients: { energy: '120', proteinG: '3' } }, 'per100', CTX);
+    const back = switchMode(
+      { ...sized, nutrients: { energy: '120', proteinG: '3' } },
+      'per100',
+      CTX,
+    );
     expect(back.nutrients).toEqual({ energy: '400', proteinG: '10' });
     expect(switchMode(per100, 'per100', CTX)).toBe(per100);
   });
@@ -130,7 +139,9 @@ describe('validateFood: nutrients', () => {
     );
     expect(result.energyDerived).toBe(true);
     expect(perOf(result).nutrients['energyKcal']).toBe(4 * 10 + 4 * 20 + 9 * 5);
-    expect(derivedEnergyKcal(draft({ nutrients: { proteinG: '10', carbsG: '20', fatG: '5' } }), CTX)).toBe(165);
+    expect(
+      derivedEnergyKcal(draft({ nutrients: { proteinG: '10', carbsG: '20', fatG: '5' } }), CTX),
+    ).toBe(165);
   });
 
   it('reads kJ as typed and stores kcal', () => {
@@ -143,7 +154,11 @@ describe('validateFood: nutrients', () => {
   });
 
   it('refuses an unreadable number with the locale example and a mixed separator', () => {
-    const result = validateFood(draft({ nutrients: { energy: '100', fatG: '1,234.5' } }), CTX, null);
+    const result = validateFood(
+      draft({ nutrients: { energy: '100', fatG: '1,234.5' } }),
+      CTX,
+      null,
+    );
     expect(result.fields).toBeNull();
     expect(result.errors[errorKey.nutrient('fatG')]).toBe(LIBRARY_COPY.numberInvalid('1.5'));
     const de = validateFood(draft({ nutrients: { energy: '100', fatG: 'x' } }), DE, null);
@@ -185,7 +200,11 @@ describe('validateFood: density', () => {
   });
 
   it('is independent of the basis unit', () => {
-    const ml = validateFood(draft({ unit: 'ml', gPerMl: '1.03', nutrients: { energy: '50' } }), CTX, null);
+    const ml = validateFood(
+      draft({ unit: 'ml', gPerMl: '1.03', nutrients: { energy: '50' } }),
+      CTX,
+      null,
+    );
     expect(perOf(ml).unit).toBe('ml');
     expect(ml.fields?.gPerMl).toBe(1.03);
   });
@@ -194,15 +213,25 @@ describe('validateFood: density', () => {
 describe('validateFood: portions, names, barcode', () => {
   it('keeps unique portions up to 20 and refuses the 21st', () => {
     const rows = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({ key: newRowKey(), label: `Portion ${String(i)}`, amount: '10' }));
-    expect(validateFood(draft({ portions: rows(20), nutrients: { energy: '1' } }), CTX, null).fields).not.toBeNull();
+      Array.from({ length: n }, (_, i) => ({
+        key: newRowKey(),
+        label: `Portion ${String(i)}`,
+        amount: '10',
+      }));
+    expect(
+      validateFood(draft({ portions: rows(20), nutrients: { energy: '1' } }), CTX, null).fields,
+    ).not.toBeNull();
     const over = validateFood(draft({ portions: rows(21), nutrients: { energy: '1' } }), CTX, null);
     expect(over.fields).toBeNull();
     expect(over.errors['portions']).toBe(LIBRARY_COPY.portionsMax);
   });
 
   it('counts the label serving as one of the 20', () => {
-    const rows = Array.from({ length: 20 }, (_, i) => ({ key: newRowKey(), label: `P${String(i)}`, amount: '10' }));
+    const rows = Array.from({ length: 20 }, (_, i) => ({
+      key: newRowKey(),
+      label: `P${String(i)}`,
+      amount: '10',
+    }));
     const result = validateFood(
       draft({ mode: 'serving', servingSize: '30', portions: rows, nutrients: { energy: '1' } }),
       CTX,
@@ -246,27 +275,43 @@ describe('validateFood: portions, names, barcode', () => {
   });
 
   it('requires a name of at most 200 characters and notes of at most 2,000', () => {
-    expect(validateFood(draft({ name: '  ', nutrients: { energy: '1' } }), CTX, null).errors['name']).toBe(
-      LIBRARY_COPY.nameRequired,
-    );
     expect(
-      validateFood(draft({ name: 'x'.repeat(201), nutrients: { energy: '1' } }), CTX, null).errors['name'],
+      validateFood(draft({ name: '  ', nutrients: { energy: '1' } }), CTX, null).errors['name'],
+    ).toBe(LIBRARY_COPY.nameRequired);
+    expect(
+      validateFood(draft({ name: 'x'.repeat(201), nutrients: { energy: '1' } }), CTX, null).errors[
+        'name'
+      ],
     ).toBe(LIBRARY_COPY.nameTooLong);
     expect(
-      validateFood(draft({ notes: 'n'.repeat(2001), nutrients: { energy: '1' } }), CTX, null).errors['notes'],
+      validateFood(draft({ notes: 'n'.repeat(2001), nutrients: { energy: '1' } }), CTX, null)
+        .errors['notes'],
     ).toBe(LIBRARY_COPY.notesTooLong);
     expect(
-      validateFood(draft({ name: 'x'.repeat(200), notes: 'n'.repeat(2000), nutrients: { energy: '1' } }), CTX, null)
-        .fields,
+      validateFood(
+        draft({ name: 'x'.repeat(200), notes: 'n'.repeat(2000), nutrients: { energy: '1' } }),
+        CTX,
+        null,
+      ).fields,
     ).not.toBeNull();
   });
 
   it('stores a validated barcode as a GTIN-14 and refuses a bad one', () => {
-    const ok = validateFood(draft({ barcode: '4006381333931', nutrients: { energy: '1' } }), CTX, null);
+    const ok = validateFood(
+      draft({ barcode: '4006381333931', nutrients: { energy: '1' } }),
+      CTX,
+      null,
+    );
     expect(ok.fields?.barcode).toBe('04006381333931');
-    const bad = validateFood(draft({ barcode: '4006381333932', nutrients: { energy: '1' } }), CTX, null);
+    const bad = validateFood(
+      draft({ barcode: '4006381333932', nutrients: { energy: '1' } }),
+      CTX,
+      null,
+    );
     expect(bad.errors['barcode']).toBe(LIBRARY_COPY.barcodeInvalid);
-    expect(validateFood(draft({ barcode: '', nutrients: { energy: '1' } }), CTX, null).fields?.barcode).toBeNull();
+    expect(
+      validateFood(draft({ barcode: '', nutrients: { energy: '1' } }), CTX, null).fields?.barcode,
+    ).toBeNull();
   });
 });
 
@@ -288,7 +333,11 @@ describe('editing a stored food', () => {
     const food = stored();
     const form = draftFromFood(food, LIGHT);
     expect(perOf(validateFood(form, LIGHT, food)).nutrients['energyKcal']).toBe(450);
-    expect(perOf(validateFood({ ...form, nutrients: { ...form.nutrients, proteinG: '20' } }, LIGHT, food)).nutrients['energyKcal']).toBe(450);
+    expect(
+      perOf(
+        validateFood({ ...form, nutrients: { ...form.nutrients, proteinG: '20' } }, LIGHT, food),
+      ).nutrients['energyKcal'],
+    ).toBe(450);
     const edited = validateFood(
       { ...form, nutrients: { ...form.nutrients, proteinG: '20' }, macrosEdited: true },
       LIGHT,

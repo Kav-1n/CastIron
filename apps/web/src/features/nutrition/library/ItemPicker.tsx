@@ -68,9 +68,10 @@ function Search({
   readonly numbersLight: boolean;
   readonly onPick: (picked: Picked) => void;
 }) {
-  const [found, setFound] = useState<{ readonly text: string; readonly hits: readonly FoodHit[] } | null>(
-    null,
-  );
+  const [found, setFound] = useState<{
+    readonly text: string;
+    readonly hits: readonly FoodHit[];
+  } | null>(null);
   const [failed, setFailed] = useState(false);
   const text = query.trim();
   const excluded = excludeKeys.join('|');
@@ -91,7 +92,9 @@ function Search({
         setFound({
           text,
           hits: result.hits
-            .filter((hit): hit is FoodHit => hit.kind !== 'meal' && !excluded.split('|').includes(hit.id))
+            .filter(
+              (hit): hit is FoodHit => hit.kind !== 'meal' && !excluded.split('|').includes(hit.id),
+            )
             .slice(0, RESULT_LIMIT),
         });
       });
@@ -121,7 +124,10 @@ function Search({
         </p>
       ) : null}
       {hits !== null && hits.length > 0 ? (
-        <ul aria-label={LIBRARY_COPY.pickerSearch} className="m-0 flex list-none flex-col gap-1 p-0">
+        <ul
+          aria-label={LIBRARY_COPY.pickerSearch}
+          className="m-0 flex list-none flex-col gap-1 p-0"
+        >
           {hits.map((hit) => {
             const preview = buildSnapshot(hit.food, defaultServing(hit.food));
             return (
@@ -130,7 +136,6 @@ function Search({
                   variant="ghost"
                   fullWidth
                   className="h-auto justify-start py-2 text-left"
-                  aria-label={`Choose ${hit.food.name}${hit.food.brand ? `, ${hit.food.brand}` : ''}`}
                   onPress={() => {
                     onPick({ food: hit.food, choice: defaultServing(hit.food) });
                   }}
@@ -180,6 +185,8 @@ function Amount({
   const [showErrors, setShowErrors] = useState(false);
   const submit = (event: SyntheticEvent): void => {
     event.preventDefault();
+    // The sheet is portalled, but React still bubbles this submit to the editor's own <form> around it.
+    event.stopPropagation();
     if (!draft.snapshot) {
       setShowErrors(true);
       return;
@@ -228,7 +235,9 @@ function Body({
   readonly onCancel: () => void;
 }) {
   const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState<Picked | null>(() => (editing ? pickedFromItem(editing) : null));
+  const [picked, setPicked] = useState<Picked | null>(() =>
+    editing ? pickedFromItem(editing) : null,
+  );
   if (picked === null) {
     return (
       <Search

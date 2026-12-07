@@ -3,7 +3,14 @@ import type { DiaryEntry, NutritionSnapshot } from '@castiron/core/schema';
 import { getRecord, put, putMany, type PutInput, type WriteOp } from '@/db';
 import { pushToast } from '@/ui/Toast';
 import { entryInput } from '../data';
-import { archiveItem, logMealNow, saveFoodFixingEntry, saveItem, saveRecipeAndLog, unarchiveItem } from './data';
+import {
+  archiveItem,
+  logMealNow,
+  saveFoodFixingEntry,
+  saveItem,
+  saveRecipeAndLog,
+  unarchiveItem,
+} from './data';
 
 vi.mock('@/db', () => ({
   put: vi.fn(() => Promise.resolve()),
@@ -61,7 +68,12 @@ function snapshot(name: string, extra: Partial<NutritionSnapshot> = {}): Nutriti
 function storedEntry(overrides: Record<string, unknown> = {}): DiaryEntry {
   const input = entryInput(
     snapshot('Label oops'),
-    { day: '2026-12-05', sectionId: null, loggedAt: 1_000, flags: { checkLabel: true, estimated: true } },
+    {
+      day: '2026-12-05',
+      sectionId: null,
+      loggedAt: 1_000,
+      flags: { checkLabel: true, estimated: true },
+    },
     ENTRY_ID,
   );
   return { ...input, v: 1, hlc: 'h', fieldHlc: {}, deleted: false, updatedAt: 1, ...overrides };
@@ -168,9 +180,7 @@ describe('saveFoodFixingEntry', () => {
   });
 
   it('keeps the entry on its own amount when the food cannot log that unit', async () => {
-    getRecordMock.mockResolvedValueOnce(
-      storedEntry({ unit: 'ml', qty: 100, resolvedQty: 50 }),
-    );
+    getRecordMock.mockResolvedValueOnce(storedEntry({ unit: 'ml', qty: 100, resolvedQty: 50 }));
     expect(await saveFoodFixingEntry(food(), ENTRY_ID)).toBe(true);
     const written = (lastOps()[1] as { record: Record<string, unknown> }).record;
     expect(written['unit']).toBe('g');
@@ -188,7 +198,10 @@ describe('logMealNow', () => {
   const items = [snapshot('Eggs'), snapshot('Toast')];
 
   it('writes every item in one putMany sharing one group, with one Undo', async () => {
-    const ids = await logMealNow({ name: 'Usual breakfast', items }, { day: '2026-12-05', sectionId: 'b', loggedAt: 5 });
+    const ids = await logMealNow(
+      { name: 'Usual breakfast', items },
+      { day: '2026-12-05', sectionId: 'b', loggedAt: 5 },
+    );
     expect(putManyMock).toHaveBeenCalledTimes(1);
     expect(ids).toHaveLength(2);
     const records = lastOps().map((op) => (op as { record: Record<string, unknown> }).record);
@@ -203,18 +216,32 @@ describe('logMealNow', () => {
 
   it('uses a fresh group id each time', async () => {
     await logMealNow({ name: 'Lunch', items }, { day: '2026-12-05', sectionId: null, loggedAt: 5 });
-    const first = lastOps().map((op) => (op as { record: { group: { id: string } } }).record.group.id)[0];
+    const first = lastOps().map(
+      (op) => (op as { record: { group: { id: string } } }).record.group.id,
+    )[0];
     await logMealNow({ name: 'Lunch', items }, { day: '2026-12-05', sectionId: null, loggedAt: 6 });
-    const second = lastOps().map((op) => (op as { record: { group: { id: string } } }).record.group.id)[0];
+    const second = lastOps().map(
+      (op) => (op as { record: { group: { id: string } } }).record.group.id,
+    )[0];
     expect(first).not.toBe(second);
   });
 
   it('returns null and shows an error when the write fails; an empty meal writes nothing', async () => {
     putManyMock.mockRejectedValueOnce(new Error('disk'));
-    expect(await logMealNow({ name: 'Lunch', items }, { day: '2026-12-05', sectionId: null, loggedAt: 5 })).toBeNull();
+    expect(
+      await logMealNow(
+        { name: 'Lunch', items },
+        { day: '2026-12-05', sectionId: null, loggedAt: 5 },
+      ),
+    ).toBeNull();
     expect(lastToast()?.variant).toBe('error');
     putManyMock.mockClear();
-    expect(await logMealNow({ name: 'Empty', items: [] }, { day: '2026-12-05', sectionId: null, loggedAt: 5 })).toEqual([]);
+    expect(
+      await logMealNow(
+        { name: 'Empty', items: [] },
+        { day: '2026-12-05', sectionId: null, loggedAt: 5 },
+      ),
+    ).toEqual([]);
     expect(putManyMock).not.toHaveBeenCalled();
   });
 });
@@ -249,6 +276,10 @@ describe('saveRecipeAndLog', () => {
     const previous = { ...recipe, name: 'Old stew' } as PutInput<'recipes'>;
     await saveRecipeAndLog(recipe, previous, placement, 'Dinner');
     await pressUndo();
-    expect(lastOps()[1]).toMatchObject({ op: 'put', table: 'recipes', record: { name: 'Old stew' } });
+    expect(lastOps()[1]).toMatchObject({
+      op: 'put',
+      table: 'recipes',
+      record: { name: 'Old stew' },
+    });
   });
 });

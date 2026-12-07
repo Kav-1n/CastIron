@@ -129,7 +129,9 @@ export const LIBRARY_COPY = {
   per100CookedHeading: 'Per 100 g cooked',
   previewHeading: 'Nutrition',
   missingNote: (count: number, name: string) =>
-    count === 1 ? `1 ingredient has no ${name} data` : `${String(count)} ingredients have no ${name} data`,
+    count === 1
+      ? `1 ingredient has no ${name} data`
+      : `${String(count)} ingredients have no ${name} data`,
   saveRecipe: 'Save recipe',
   saveAndLog: 'Save & log',
   savedRecipe: (name: string) => `Saved ${name}`,
@@ -177,9 +179,10 @@ export const LIBRARY_COPY = {
   pickerCantLog: "This food can't be added with that amount.",
 } as const;
 
-
 /** Label and unit of each nutrient field of the custom-food form (keys of `FormKey` except energy). */
-export const NUTRIENT_FIELD: Readonly<Record<string, { readonly label: string; readonly unit: string }>> = {
+export const NUTRIENT_FIELD: Readonly<
+  Record<string, { readonly label: string; readonly unit: string }>
+> = {
   fatG: { label: 'Fat', unit: 'g' },
   satFatG: { label: 'Saturated fat', unit: 'g' },
   transFatG: { label: 'Trans fat', unit: 'g' },

@@ -13,12 +13,7 @@ import { Select } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { totalsLine } from '../../components/MacroSummary';
-import {
-  NO_SECTION_KEY,
-  sectionAt,
-  sectionIdOfKey,
-  sectionPickerOptions,
-} from '../../data';
+import { NO_SECTION_KEY, sectionAt, sectionIdOfKey, sectionPickerOptions } from '../../data';
 import { foodCount, summarize } from '../../format';
 import { useCurrentDay } from '../../useCurrentDay';
 import { LIBRARY_COPY } from '../copy';
@@ -28,7 +23,13 @@ import { fieldsOf } from '../fields';
 import { ItemsSection } from '../ItemsSection';
 import { fitsRecord } from '../size';
 import { useLibraryRecord } from '../useLibrary';
-import { draftFromMeal, effectiveHint, emptyMealDraft, validateMeal, type MealDraft } from './mealForm';
+import {
+  draftFromMeal,
+  effectiveHint,
+  emptyMealDraft,
+  validateMeal,
+  type MealDraft,
+} from './mealForm';
 
 const FORM_ID = 'saved-meal-form';
 const MEAL_ITEMS_LIMIT = 30;
@@ -67,7 +68,9 @@ function MealForm({
   const timeline = settings.diary.mode === 'timeline';
   const [newId] = useState(() => crypto.randomUUID());
   const mealId = stored?.id ?? newId;
-  const [draft, setDraft] = useState<MealDraft>(() => (stored ? draftFromMeal(stored) : emptyMealDraft()));
+  const [draft, setDraft] = useState<MealDraft>(() =>
+    stored ? draftFromMeal(stored) : emptyMealDraft(),
+  );
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
   const [logging, setLogging] = useState(false);
@@ -105,12 +108,14 @@ function MealForm({
     if (!fits) return;
     const name = draft.name.trim();
     setSaving(true);
-    void saveItem('savedMeals', { ...result.fields, id: mealId } as PutInput<'savedMeals'>).then((ok) => {
-      setSaving(false);
-      if (!ok) return;
-      pushToast({ message: LIBRARY_COPY.savedMeal(name), variant: 'success' });
-      onClose();
-    });
+    void saveItem('savedMeals', { ...result.fields, id: mealId } as PutInput<'savedMeals'>).then(
+      (ok) => {
+        setSaving(false);
+        if (!ok) return;
+        pushToast({ message: LIBRARY_COPY.savedMeal(name), variant: 'success' });
+        onClose();
+      },
+    );
   };
 
   const submit = (event: SyntheticEvent): void => {
@@ -123,7 +128,10 @@ function MealForm({
     setLogging(true);
     const sectionId = timeline ? null : (hint ?? sectionAt(sections, Date.now()));
     void logMealNow(
-      { name: draft.name.trim() === '' ? (stored?.name ?? '') : draft.name.trim(), items: draft.items },
+      {
+        name: draft.name.trim() === '' ? (stored?.name ?? '') : draft.name.trim(),
+        items: draft.items,
+      },
       { day: today, sectionId, loggedAt: Date.now() },
     ).then(() => {
       setLogging(false);
@@ -230,7 +238,11 @@ function MealForm({
                 if (stored.archived) {
                   void unarchiveItem('savedMeals', stored, LIBRARY_COPY.restoredFood(stored.name));
                 } else {
-                  void archiveItem('savedMeals', stored, LIBRARY_COPY.archivedMeal(stored.name)).then((ok) => {
+                  void archiveItem(
+                    'savedMeals',
+                    stored,
+                    LIBRARY_COPY.archivedMeal(stored.name),
+                  ).then((ok) => {
                     if (ok) onClose();
                   });
                 }

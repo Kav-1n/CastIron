@@ -19,7 +19,8 @@ import { LibraryBoundary } from './LibraryBoundary';
 import { LibraryList } from './LibraryList';
 import { MealEditor } from './meals/MealEditor';
 import { RecipeEditor } from './recipes/RecipeEditor';
-import { LIBRARY_TABS, isLibraryId, parseFoodsSearch, type FoodsSearch, type LibraryTab } from './routes';
+import { LIBRARY_TABS, isLibraryId, type LibraryTab } from './routes';
+import { parseFoodsSearch, type FoodsSearch } from './search';
 
 const TAB_LABEL: Readonly<Record<LibraryTab, string>> = {
   foods: LIBRARY_COPY.tabFoods,
@@ -109,10 +110,7 @@ function LibraryPage({ tab, id, search }: LibraryPageProps) {
                   onQueryChange={setQuery}
                   showArchived={showArchived}
                   onShowArchivedChange={(show) => {
-                    go(
-                      libraryHref(tab, id, { ...search, archived: show ? '1' : undefined }),
-                      true,
-                    );
+                    go(libraryHref(tab, id, { ...search, archived: show ? '1' : undefined }), true);
                   }}
                   sections={settings.diary.sections}
                   timeline={settings.diary.mode === 'timeline'}
@@ -133,7 +131,9 @@ function LibraryPage({ tab, id, search }: LibraryPageProps) {
         {editing ? (
           <div className="min-w-0">{editor}</div>
         ) : isDesktop ? (
-          <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">{LIBRARY_COPY.pickPrompt}</p>
+          <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+            {LIBRARY_COPY.pickPrompt}
+          </p>
         ) : null}
       </div>
     </div>
@@ -144,7 +144,13 @@ function LibraryRoute({ tab }: { readonly tab: LibraryTab }) {
   const params: { readonly id?: string } = useParams({ strict: false });
   // Parsed here: the merged search can still carry raw URL values for keys a route's parser leaves out.
   const raw: unknown = useSearch({ strict: false });
-  const search = useMemo(() => parseFoodsSearch(typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}), [raw]);
+  const search = useMemo(
+    () =>
+      parseFoodsSearch(
+        typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {},
+      ),
+    [raw],
+  );
   const id = isLibraryId(params.id) ? params.id : null;
   return (
     <LibraryBoundary>

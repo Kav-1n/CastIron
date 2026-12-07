@@ -16,7 +16,11 @@ const rows: Row[] = [
 
 describe('listItems', () => {
   it('hides archived items unless asked and sorts by name', () => {
-    expect(listItems(rows, '', false).map((r) => r.name)).toEqual(['Apple pie', 'banana loaf', 'Zucchini bread']);
+    expect(listItems(rows, '', false).map((r) => r.name)).toEqual([
+      'Apple pie',
+      'banana loaf',
+      'Zucchini bread',
+    ]);
     expect(listItems(rows, '', true).map((r) => r.name)).toEqual([
       'Apple pie',
       'banana loaf',
