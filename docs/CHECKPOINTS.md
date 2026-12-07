@@ -865,3 +865,26 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - K31 adds the pike push-up's level (NASM rates it advanced; the catalog says intermediate). B7a1's watchdog alerts
   came while it ran its staged CI; no action. Orca restarted at about 03:35; at 03:41 every running worker was still
   live, so none needed resuming.
+
+## 2026-12-07 03:53 EST — Palette and reflow test fix on integration
+
+- `ec06a91` (`e2e/shell.spec.ts`): the palette axe scans exempt `scrollable-region-focusable` with the reason above; a
+  new test at 1440 × 420 checks that the command list scrolls, that arrow keys move the search field's
+  `aria-activedescendant` to the last command, and that the last command is then in view (axe clean with the same
+  exemptions); the reflow test (`:329`) waits for network idle on each page before the next navigation. Prettier,
+  ESLint and `tsc -p e2e` pass; the five palette and reflow tests pass in all three projects (15 of 15, one worker).
+  B5a and B7a2 get it at merge time.
+
+## 2026-12-07 03:57 EST — B7a1 built and in review
+
+- **B7a1** (claude-sonnet `ctx_21b4881fd4b0`) finished at 03:51: HEAD `60fa2b1` (merging integration `f7a384a`);
+  onboarding (welcome, steps, summary), the targets editor, wellbeing and `lib/install.ts`. Staged CI on `5ba5f84`:
+  format, lint, typecheck, 115 unit files with 2,325 passed and 1 skipped (targets 91% lines), build, initial route
+  191.9 → 195.45 KB gzip; no console-guard allowances. E2E under load had 22 WebKit failures, all passing alone except
+  the reflow test (1 of 3 alone, the cancelled catalog fetch fixed on integration in `ec06a91`); the palette axe test
+  passed. It also changed `e2e/shell.spec.ts`, `smoke.spec.ts` and `db-sw.spec.ts` (a returning-user seed or
+  `/today`, because first-run users now go from `/` to `/welcome`) and the `Shell.test.tsx` empty-hub test (B7a2's
+  hunks plus a seed); `git merge-tree` shows no conflict with integration. Its scratch CI files are gone.
+- Cross-family review by gemini-4-neon high (`ctx_55a96b58dc98`, E2E_PORT 4950) since 03:56. The brief adds checks of
+  the spec edits for the first-run redirect, the entry contents (ProgressBar pulls React Aria's number hooks into
+  it), the per-file 30 s vitest timeouts, the Switch's accessible name, and first-run deep links.

@@ -1,13 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 03:45 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 03:57 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`), B2b (exercise
-`needs`, `4214004`) and B2c (bodyweight substitutes and catalog fixes, `6f60c10`) are merged. Building: the F1 wave
-(B6a training, B7a1 onboarding, targets and wellbeing) and B4c (entry bundle diet). In review: B4b (sync engine),
-B5a (food diary) and B7a2 (body metrics). The shared bundle fix (`74d0181`, K29) and its rule clarification
+`needs`, `4214004`) and B2c (bodyweight substitutes and catalog fixes, `6f60c10`) are merged. Building: B6a
+(training) and B4c (entry bundle diet). In review: B4b (sync engine), B5a (food diary), B7a1 (onboarding, targets
+and wellbeing) and B7a2 (body metrics). The shared bundle fix (`74d0181`, K29) and its rule clarification
 (`5f32c3c`) are on integration; B5a, B6a and B7a1 merged them. The `db-csp` WebKit budget fix (K24, `220c7be`) is on
 integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
@@ -33,7 +33,7 @@ integration.**
   | B4b review (built by claude-opus `ctx_7662c23c4666`) | `ctx_56e2315a4890` | gemini-carbon | `b4b-sync` | 4915 |
   | B5a review (built by claude-opus `ctx_b2d06ee4f1e3`) | `ctx_d9cf817b5135` | gemini-carbon | `b5a-food-diary` | 4955 |
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
-  | B7a1 onboarding, targets, wellbeing | `ctx_21b4881fd4b0` | claude-sonnet | `b7a1-onboarding` | 4975 |
+  | B7a1 review (built by claude-sonnet `ctx_21b4881fd4b0`) | `ctx_55a96b58dc98` | gemini-neon | `b7a1-onboarding` | 4950 |
   | B7a2 review (built by claude-sonnet `ctx_64bbafe2abcc`) | `ctx_9f70f7137610` | gemini-neon | `b7a2-body` | 4952 |
   | B4c entry bundle diet | `ctx_3aaf085002f2` | claude-opus | `b4c-bundle` | 4960 |
 
@@ -95,14 +95,18 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
-2. **F1 wave** (from the U1f merge): B6a (gemini-neon, review claude-opus) and B7a1 (claude-sonnet, review
-   gemini-neon) are running. **B7a2** is built (HEAD `c3339a2`) and in review (gemini-neon `ctx_9f70f7137610`,
-   E2E_PORT 4952). B5a, B6a and B7a1 merged the bundle fix `74d0181` (told 22:46). `Shell.test.tsx`: B5a and B7a2
-   use the same registry lines and B7a1 adds a returning-user seed; at merge keep the registry lines plus B7a1's
-   seed. **Palette axe failure:** once a branch's commands make the palette list overflow, `e2e/shell.spec.ts:411`
-   fails on axe `scrollable-region-focusable` (React Aria's Autocomplete field has no combobox role, so axe's
-   combobox-popup exemption doesn't apply). The coordinator fixes the test on integration; B5a, B6a and B7a1 were
-   told at 03:38 not to change the shell for it.
+2. **F1 wave** (from the U1f merge): B6a (gemini-neon, review claude-opus) is running. **B7a2** is built (HEAD
+   `c3339a2`) and in review (gemini-neon `ctx_9f70f7137610`, E2E_PORT 4952). **B7a1** is built (worker_done 03:51,
+   HEAD `60fa2b1`, 195.45 KB gzip) and in review (gemini-neon `ctx_55a96b58dc98` since 03:56, E2E_PORT 4950); fixes
+   go to `dispatch:ctx_21b4881fd4b0`. B7a1 also changed `e2e/shell.spec.ts`, `smoke.spec.ts` and `db-sw.spec.ts`
+   (a returning-user seed or `/today`, because first-run users now go from `/` to `/welcome`); `git merge-tree`
+   shows no conflict with integration. B5a, B6a and B7a1 merged the bundle fix `74d0181` (told 22:46).
+   `Shell.test.tsx`: B5a and B7a2 use the same registry lines and B7a1 adds a returning-user seed; at merge keep the
+   registry lines plus B7a1's seed. **Palette axe failure:** once a branch's commands make the palette list overflow,
+   `e2e/shell.spec.ts:411` fails on axe `scrollable-region-focusable` (React Aria's Autocomplete field has no combobox
+   role, so axe's combobox-popup exemption doesn't apply). Fixed on integration in `ec06a91` (the palette scans
+   exempt that rule with a reason, and a new test checks that arrow keys reach and reveal the last command); B5a, B6a
+   and B7a1 were told at 03:38 not to change the shell for it.
 3. **B4b**: built (worker_done 02:33, HEAD `6b7003a`) → review running (gemini-4-carbon high `ctx_56e2315a4890`
    since 02:35, E2E_PORT 4915) → fixes by the author (send to `dispatch:ctx_7662c23c4666`) → merge. When B4b
    merges, keep the by-file db imports in `app/boot.ts` and `main.tsx` and add its `startSync` changes. **B5a**:
@@ -110,7 +114,7 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    since 03:44, E2E_PORT 4955) → fixes by the author (`dispatch:ctx_b2d06ee4f1e3`) → merge. Its `Shell.test.tsx`
    edit uses B7a2's exact lines. `e2e/shell.spec.ts:329` fails in WebKit when the test's next `page.goto` cancels
    the boot catalog fetch (WebKit reports it as a page error; `db-sw.spec.ts:57` waits for networkidle for the same
-   reason): the coordinator fixes that test on integration together with the palette test.
+   reason): fixed on integration in `ec06a91` (the reflow test waits for network idle before each navigation).
    - **Bundle:** on their own branches B4b reaches 194.24 KB gzip, B5a 195.49 and B7a2 193.70 (base 191.61), and
      their Today cards, settings and data load lazily as the rule asks. Together the F1 branches will pass 200 KB.
      **B4c** (spec `a9a8d91`; claude-opus `ctx_3aaf085002f2`, child `b4c-bundle` from `6f60c10`, E2E_PORT 4960)
