@@ -1,7 +1,8 @@
 /**
- * When the engine runs (ARCHITECTURE §7: only while `identity.signedIn` is true and the DEK is in `keys`). This part
- * is eager and small: it reads the identity and, only when sync can run, imports the engine (and with it the crypto
- * client, the worker and hash-wasm). A signed-out or local-only visit never downloads them.
+ * When the engine runs (ARCHITECTURE §7: only while `identity.signedIn` is true and the DEK is in `keys`). It loads
+ * on demand: the boot step (`start.ts`) hands over to it when an `identity` row exists or an account notice arrives,
+ * and `account.ts` imports it. It loads the engine only when sync can run (and with it the crypto client, the worker
+ * and hash-wasm).
  *
  * Every tab re-evaluates when a `status` message arrives on `castiron-sync` (the leader's status updates, and the
  * `account` notice `account.ts` posts after a transition), so a sign-in, sign-out or reset in one tab starts, stops
@@ -17,14 +18,15 @@ import { getDb, onDbEvent } from '../db/open.ts';
 import type { CastironDb } from '../db/schema.ts';
 import { postSync, subscribeSync } from '../lib/broadcast.ts';
 import { errorCode, log } from '../lib/log.ts';
+import { bootedVersion, DELETING_STATUS, releaseBootListeners } from './start.ts';
 import { getIdentity } from './state.ts';
-import { DEFAULT_SYNC_STATUS, getSyncStatus, refreshSyncStatus, setSyncStatus } from './status.ts';
+import { DEFAULT_SYNC_STATUS, getSyncStatus, setSyncStatus } from './status.ts';
+import { refreshSyncStatus } from './statusShare.ts';
 import { setClientVersion } from './version.ts';
 
 type EngineModule = typeof import('./engine.ts');
 
-/** The `castiron-sync` status code a tab posts right before it deletes the database. */
-export const DELETING_STATUS = 'deleting';
+export { DELETING_STATUS };
 
 export interface LifecycleDeps {
   readonly db: () => CastironDb;
@@ -115,7 +117,13 @@ function stopForClosedDb(): Promise<void> {
   });
 }
 
+/** The boot listener's hand-over when the database goes away before the lifecycle loaded (`start.ts`). */
+export function closeSync(): Promise<void> {
+  return stopForClosedDb();
+}
+
 function subscribe(): void {
+  releaseBootListeners();
   unsubscribe ??= subscribeSync((message) => {
     if (message.type !== 'status') return;
     if (message.status === DELETING_STATUS) void stopForClosedDb();
@@ -134,8 +142,8 @@ function unsubscribeAll(): void {
 }
 
 /**
- * The boot step (§3.2): takes the running app version (sent in `X-Castiron-Client` and stored on `foreign` rows),
- * subscribes to cross-tab notices and database events once, then evaluates.
+ * Starts the lifecycle in this tab (`start.ts` hands over to it): takes the running app version, subscribes to
+ * cross-tab notices and database events once, then evaluates.
  */
 export function startSync(appVersion: string): Promise<void> {
   setClientVersion(appVersion);
@@ -149,6 +157,7 @@ export function startSync(appVersion: string): Promise<void> {
  * status to local-only whatever happens, so a later sign-in in this tab starts sync again.
  */
 export function stopSync(): Promise<void> {
+  releaseBootListeners();
   unsubscribeAll();
   return enqueue(async () => {
     try {
@@ -168,11 +177,11 @@ export function pauseSync(): Promise<void> {
 
 /**
  * Ends a `pauseSync`, re-evaluates here and tells the other tabs to re-evaluate. After a `stopSync` (the database was
- * deleted and this tab signs in again) it subscribes again.
+ * deleted and this tab signs in again, or the boot step ran but had not handed over yet) it subscribes.
  */
 export function resumeSync(): Promise<void> {
   paused = Math.max(0, paused - 1);
-  if (booted) subscribe();
+  if (booted || bootedVersion() !== null) subscribe();
   postSync({ type: 'status', status: 'account' });
   return evaluateSync();
 }

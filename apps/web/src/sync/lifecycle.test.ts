@@ -1,5 +1,5 @@
 /**
- * When the engine runs (ARCHITECTURE §7): the eager lifecycle loads the engine module only for a signed-in identity
+ * When the engine runs (ARCHITECTURE §7): the lifecycle loads the engine module only for a signed-in identity
  * with a stored DEK, registers the foreign retry with it, and restarts it when the identity changes.
  */
 import Dexie from 'dexie';
@@ -22,7 +22,7 @@ import {
   stopSync,
   syncNow,
 } from './lifecycle.ts';
-import { setIdentity } from './state.ts';
+import { setIdentity, STATE } from './state.ts';
 import {
   DEFAULT_SYNC_STATUS,
   getSyncStatus,
@@ -73,6 +73,14 @@ describe('lifecycle', () => {
     expect(isEngineLoaded()).toBe(false);
     expect(getSyncStatus().state).toBe('localOnly');
     expect(await housekeepingRetryForeign()).toBe(false);
+  });
+
+  it('treats a damaged identity row as no identity', async () => {
+    setSyncStatus({ ...DEFAULT_SYNC_STATUS, state: 'signedOut' });
+    await getDb().syncState.put({ key: STATE.identity, value: { userId: 7 } });
+    await evaluateSync();
+    expect(getSyncStatus()).toEqual(DEFAULT_SYNC_STATUS);
+    expect(loadEngine).not.toHaveBeenCalled();
   });
 
   it('shows signed out without loading the engine when the session or the key is gone', async () => {

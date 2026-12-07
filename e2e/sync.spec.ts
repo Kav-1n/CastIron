@@ -33,10 +33,12 @@ const OFFLINE_FETCH = [
 const PASSPHRASE = 'quiet orbit lantern maple drift';
 const DB_NAME = 'castiron';
 /**
- * Lazily loaded sync code: never fetched by a local-only visit (ARCHITECTURE §10). `state`, `keys` and `statusShare`
- * load only when an identity exists, the rest only when it is signed in or an account operation runs.
+ * Lazily loaded sync code: never fetched by a local-only visit (ARCHITECTURE §10). The lifecycle (with `state`, `keys`
+ * and `statusShare`, in its own chunk or split out) loads only when an identity exists or an account notice arrives,
+ * the rest only when it is signed in or an account operation runs.
  */
-const SYNC_CHUNK = /\/assets\/(engine|account|crypto\.worker|state|keys|statusShare)-[\w-]+\.js$/;
+const SYNC_CHUNK =
+  /\/assets\/(engine|account|crypto\.worker|lifecycle|state|keys|statusShare)-[\w-]+\.js$/;
 
 function uniqueAccount(deviceName: string): AccountInput {
   const suffix = Math.random().toString(16).slice(2, 12).padEnd(10, '0');

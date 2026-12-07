@@ -1,11 +1,17 @@
 /**
  * The public sync API (B4b deliverable 6). Everything else in `sync/` is internal.
  *
- * Only this file, `status.ts` and `lifecycle.ts` are in the initial bundle. The account operations load
- * `account.ts` (and with it the crypto worker client) on first call, and the lifecycle loads the engine only when a
- * signed-in identity with a stored key exists, so a local-only visit never downloads either.
+ * Today imports this file, so it is in the entry chunk with what it imports statically: `status.ts` (the store only),
+ * `start.ts` (the boot step) and `version.ts`. Keep it that way: everything else loads on demand. The account
+ * operations load `account.ts` (and with it the crypto worker client) on first call. The boot step loads
+ * `lifecycle.ts` (with `state.ts`, `db/keys.ts` and `statusShare.ts`) only when an identity row exists or an account
+ * notice arrives, and the lifecycle loads the engine only when that identity is signed in with a stored key, so a
+ * local-only visit downloads none of them. The account wrappers and `normalizeRecoveryKey` are tree-shaken from the
+ * entry chunk while no code uses them; a lazy route that imports them from here would pull them (and `db/keys.ts`)
+ * into it, so import those through the wrappers only.
  */
 import type * as Account from './account.ts';
+import type * as Lifecycle from './lifecycle.ts';
 
 export type { ErrorCode } from '@castiron/core/sync';
 export type { PassphraseCheck, PassphraseReason } from '../workers/crypto.worker.ts';
@@ -34,7 +40,14 @@ export {
 } from './status.ts';
 
 // Engine start/stop and Sync now.
-export { startSync, stopSync, syncNow } from './lifecycle.ts';
+export { startSync } from './start.ts';
+
+function lifecycle(): Promise<typeof Lifecycle> {
+  return import('./lifecycle.ts');
+}
+
+export const stopSync: typeof Lifecycle.stopSync = async () => (await lifecycle()).stopSync();
+export const syncNow: typeof Lifecycle.syncNow = async () => (await lifecycle()).syncNow();
 
 export { normalizeRecoveryKey } from '../db/keys.ts';
 

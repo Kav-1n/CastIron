@@ -29,7 +29,8 @@ import {
   type PushDeps,
 } from './push.ts';
 import { clearPendingBatch, getFlag, getIdentity, setIdentity, STATE } from './state.ts';
-import { getSyncStatus, publishSyncStatus, setStatusLeader, type SyncStatus } from './status.ts';
+import { getSyncStatus, type SyncStatus } from './status.ts';
+import { publishSyncStatus, setStatusLeader } from './statusShare.ts';
 import {
   createTransport,
   isUnauthorized,

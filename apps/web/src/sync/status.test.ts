@@ -7,15 +7,18 @@ import { pendingLogEntries } from '../lib/log.ts';
 import {
   DEFAULT_SYNC_STATUS,
   getSyncStatus,
-  parseSyncStatus,
-  publishSyncStatus,
-  refreshSyncStatus,
   resetSyncStatusForTests,
-  setStatusLeader,
   setSyncStatus,
   useSyncStatus,
   type SyncStatus,
 } from './status';
+import {
+  parseSyncStatus,
+  publishSyncStatus,
+  refreshSyncStatus,
+  resetStatusShareForTests,
+  setStatusLeader,
+} from './statusShare.ts';
 
 const UP_TO_DATE: SyncStatus = { state: 'upToDate', pending: 0, lastSyncAt: 1000, message: null };
 
@@ -26,6 +29,7 @@ function logged(code: string): boolean {
 describe('sync/status', () => {
   afterEach(async () => {
     resetSyncStatusForTests();
+    resetStatusShareForTests();
     await resetDatabase();
   });
 

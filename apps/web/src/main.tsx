@@ -9,6 +9,9 @@ import { router } from '@/app/router';
 import { DbEventBanner } from '@/db/DbEventBanner';
 import { loadCatalog } from '@/db/catalogStatus';
 import { ErrorState } from '@/ui/Feedback';
+// Statically: Today imports `@/sync`, so it is in the entry chunk anyway (a dynamic import here would be ineffective).
+// It is small; the engine and the account code load on demand.
+import { startSync } from '@/sync';
 import { version } from '../package.json';
 import '@/app/styles.css';
 
@@ -31,7 +34,7 @@ async function start(): Promise<void> {
     await boot({
       appVersion: version,
       loadCatalog: () => loadCatalog(),
-      startSync: (appVersion) => import('@/sync').then((sync) => sync.startSync(appVersion)),
+      startSync: (appVersion) => startSync(appVersion),
     });
   } catch {
     // boot() has logged the failure code. Without local storage the app cannot run, so say so and offer a retry.
