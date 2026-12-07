@@ -103,7 +103,8 @@ apps/server/                 Hono app; src/worker.ts (Workers + D1), src/node.ts
 packages/core/src/           pure TypeScript shared by web, server and tools (no DOM, Dexie or Node APIs)
   units/                     exact conversions, display rounding (B0)
   schema/                    zod.ts, Zod schemas of every synced table, envelope, ids, WRITE_GROUPS, catalog and
-                             bundle schemas
+                             bundle schemas; base.ts (`@castiron/core/schema/base`, Zod-free: values.ts,
+                             tableNames.ts, defaults.ts; B4c)
   sync/                      hlc, canonical JSON, stamp, merge, upcast, logical keys, protocol (wire schemas)
   nutrition/                 targets, adaptive TDEE, nutrient math, validation, recipes, GTIN, barcode
   training/                  e1RM, RPE table, Strength Score, progression, volume, freshness, warm-ups, plates,
@@ -128,6 +129,17 @@ web rules.
   `z.config({ jitless: true })` (`packages/core/package.json` `"sideEffects": ["./src/schema/zod.ts"]`) and re-exports
   `z` through `@castiron/core/schema`. ESLint bans direct `zod` and `zod/*` imports everywhere else in
   `packages/core/src` and `apps/**` (§13).
+- **Zod-free first render (B4c):** code the entry chunk runs (`main.tsx`, `app/boot.ts`, the `db/` modules on the boot
+  path, and every feature's contributions: route definitions and `validateSearch`, commands, Today cards, settings
+  entries, shell slots), and any module whose exports that code uses, imports values only from
+  `@castiron/core/schema/base` (§4.8). It imports the `@castiron/core/schema` barrel, which loads Zod and every table
+  schema, as `import type` only; validation code loads the barrel lazily. `getBootSnapshot` (`@/db`) is the one
+  allowed boot-path read for a synchronous `initialRouteRedirect`. `npm run check:bundle` fails, naming each module,
+  when a `node_modules/zod/` or `packages/core/src/schema/tables/` module is in an initial-route chunk. It reads the
+  report that the `castiron:chunk-modules` plugin (`apps/web/vite.config.ts`) writes to
+  `apps/web/node_modules/.vite/chunk-modules.json`, outside `dist/` so it is never served. Keep core's
+  `"sideEffects": ["./src/schema/zod.ts"]`: with `false`, Rolldown drops `zod.ts` and its `z.config({ jitless: true })`
+  call, because `zod.ts` only re-exports an imported binding (K29).
 - **Logging sink (`lib/log.ts`):** `web/lib` never imports `db`; `db/diagnostics.ts` registers the persistent Dexie
   sink at boot via `setLogSink(...)` (§17).
 
@@ -204,12 +216,13 @@ sequenceDiagram
   M->>M: register SW in prompt mode (workbox-window)
   M->>D: openDb() runs upgrades if needed
   D-->>M: ready, or blocked by an old tab
-  M->>D: ensure meta.nodeId and meta.clock
-  M->>M: read settings and targets (defaults applied at read)
+  M->>D: ensure meta.nodeId and meta.clock, read settings with defaults and fill the boot snapshot (no Zod)
   M->>M: render shell and the first route
+  M->>M: idle - restore rest timer and wake lock
+  M->>M: idle - settings check (loads Zod and the table schemas, validates the settings row)
   M->>M: idle - check catalog manifest, load changed bundles in chunks
   M->>S: idle - startSync hook (B4b) registers setForeignRetry; if syncIdentity exists, join leader election
-  M->>M: idle - housekeeping if due, restore rest timer and wake lock
+  M->>M: idle - housekeeping if due (loaded on demand)
 ```
 
 - **Theme:** dark only (user decision, 2026-12-06), with no theme setting, stored key or script. `index.html` has
@@ -227,12 +240,22 @@ sequenceDiagram
   the first load completes.
 - Call `navigator.storage.persist()` after the first meaningful write and store the result in `meta.storagePersisted`
   (ADR-0001).
-- **Sync startup (`app/boot.ts`):** B4b adds an optional `startSync` hook in `app/boot.ts` and registers
-  `setForeignRetry` when the sync engine starts (§5.4, §7.1).
+- **Sync startup (`app/boot.ts`):** B4b adds an optional `startSync` hook in `app/boot.ts`, run as the idle step after
+  the catalog load, and registers `setForeignRetry` when the sync engine starts (§5.4, §7.1).
+- **No Zod before the first render (B4c):** `ensureMeta` and `fillBootSnapshot` run in parallel and take their values
+  from `@castiron/core/schema/base`. The idle `settings` step imports `@castiron/core/schema` on every boot, before it
+  reads the row, so every boot also proves that Zod runs under the production CSP (`e2e/db-csp.spec.ts`). It
+  Zod-checks the stored settings row and logs `boot/settings.checked` with `{settings: 'none' | 'valid' | 'invalid'}`;
+  an invalid row is logged as `boot/settings.invalid` and still read with defaults, as `useSettings()` does. Idle order:
+  rest timer, settings, catalog, sync (B4b), housekeeping; each failure is logged as `boot/<step>.failed` and the next
+  step still runs.
 
 ### 3.3 Routes
-TanStack Router with a code-based tree. Every search param is validated with Zod. **Paths are stable once U1 ships**
-(deep links, bookmarks). Screens are lazy-loaded per feature (`lazyRouteComponent`) to keep the initial JS budget.
+TanStack Router with a code-based tree. Every search param is validated in the route's `validateSearch` with a plain
+parser, not Zod, because route definitions are eager code (§2.1): it never throws, drops unknown values and caps
+string length, so a hand-edited link still opens the page (`apps/web/src/app/README.md` has an example). **Paths are
+stable once U1 ships** (deep links, bookmarks). Screens are lazy-loaded per feature (`lazyRouteComponent`) to keep the
+initial JS budget.
 
 | Path | Screen | Feature (task) | Stories |
 |---|---|---|---|
@@ -300,7 +323,7 @@ the accessible not-found page owned by U1.
 ### 3.5 State
 - **Persisted state is Dexie.** Components read through `useLiveQuery` hooks exported by `db/` repositories. There is
   no global store library.
-- **Navigational state is the URL:** the selected day, tabs and filters, as Zod-validated search params.
+- **Navigational state is the URL:** the selected day, tabs and filters, as validated search params (§3.3).
 - **Ephemeral UI state** uses React state and context.
 - **Settings and targets** come from `useSettings()` / `useTargets()`, with defaults applied at read time.
 - **Theme** is dark only: no setting, no `localStorage` key. Increased contrast and forced colours adapt it (§16).
@@ -493,6 +516,14 @@ shortest round-trip form, `-0` written as `0`. Merge is commutative, associative
 - **Muscles** (the 17 of free-exercise-db, kebab-case): `abdominals`, `abductors`, `adductors`, `biceps`, `calves`,
   `chest`, `forearms`, `glutes`, `hamstrings`, `lats`, `lower-back`, `middle-back`, `neck`, `quadriceps`,
   `shoulders`, `traps`, `triceps`.
+- **Zod-free values (B4c):** `SINGLETON_IDS`, `HLC_RE`, `REST_DEFAULTS_SEC`, `APPARATUS` and `GYM_EQUIPMENT` live in
+  `core/schema/values.ts`; the table-name tuple (`TABLE_NAMES`) in `tableNames.ts`; `deepFreeze`, the default ids,
+  `SETTINGS_DEFAULTS`, `TARGETS_DEFAULTS` and `applyDefaultsFrom(defaults, row)` in `defaults.ts`. `base.ts`
+  (`@castiron/core/schema/base`) exports them, plus the types `TableFields`, `TableName` and `TableRecord`, without
+  loading Zod. `common.ts`, `define.ts`, `registry.ts` and the `settings` and `targets` table modules re-export the
+  same objects, so the barrel's API is unchanged; `applyDefaultsFrom` is the one addition, and
+  `registry.applyDefaults` delegates to it. `base.test.ts` proves `base.ts` loads with Zod blocked;
+  `base-values.test.ts` proves the barrel and `base` export the same frozen objects.
 
 ### 4.9 Synced tables
 Each table lives in `core/schema/tables/<table>.ts` with its Zod schema, `v`, write groups and logical key, if any.
@@ -1498,7 +1529,7 @@ Rules for every task:
 
 | Budget | Measured by | Owner |
 |---|---|---|
-| Initial JS ≤ 200 KB gzip | `scripts/check-bundle.ts` after `npm run build`, in CI | U1 creates; every task keeps it green |
+| Initial JS ≤ 200 KB gzip | `scripts/check-bundle.ts` after `npm run build`, in CI; it also fails when Zod or a table schema reaches the initial route (B4c, §2.1) | U1 creates; every task keeps it green |
 | LCP < 2.0 s | Lighthouse on `/today`, production build: default mobile profile and the iPhone 15 Pro descriptor (4G), cold and warm | Q4 |
 | Food search p95 < 50 ms per keystroke | Full-bundle benchmark: desktop-chromium in CI with fixtures; desktop-chromium and iphone-webkit for release (PRD FD-1) | B5a, Q4 |
 | Today and diary queries p95 < 50 ms | Seeded heavy profile (2 years, ~15k diary entries, 20k sets): `e2e/db-perf.spec.ts` on desktop-chromium; all three projects for release | B4a (helpers), Q4 |
@@ -1714,3 +1745,4 @@ Numbers are stable; other sections cite them.
 | §17 | Documented `setLogSink` & log redaction, and specified that `"Clear caches"` preserves the active Workbox precache while clearing runtime caches and `foodCache` | `apps/web/src/lib/log.ts:15-46`, `docs/notes/A1v.md` issue 14.3, `docs/CHECKPOINTS.md` 06:54, `docs/notes/B4a.md` phase 2, `docs/task-specs/B8.md` |
 | §18 | Expanded build plan table and Mermaid dependency graph with `A1x`, `S1`, `S2`, `D2`, `B1c`, `B1d`, `B2b`, `B3b`, `U1f`, split `B5`/`B6`/`B7` tasks, `B4a` and `B8` dependencies, and `Q1–Q4` | `docs/TASKS.md:30-86` |
 | §19 | Recorded local verification status on #1–#11, updated task splits on #8/#10, and added #15–#19 for the unverified / partly-verified rows of ADR-0008 §8 | `docs/notes/{B2,B3,B4a}.md`, `docs/adr/0008-ask-your-ai.md:140-148` |
+| §2, §2.1, §3.2, §3.3, §3.5, §4.8, §16 | B4c: Zod-free `@castiron/core/schema/base` (`values.ts`, `tableNames.ts`, `defaults.ts`, `applyDefaultsFrom`), the Zod-free first-render import rule and the `check:bundle` module guard (report in `apps/web/node_modules/.vite/chunk-modules.json`, outside `dist/`), the idle `settings` check and idle order, and plain-parser search params | `docs/notes/B4c.md` (`4495e36`), `docs/notes/B4c-review.md` (`981fe49`), merge `62b9778` |

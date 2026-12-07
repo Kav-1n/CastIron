@@ -1013,3 +1013,24 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - Prepared for the next steps: re-review briefs for B7a2, B7a1 and B5a, and the F2 brief generator (now in this
   session's scratch folder) with the eager-code rule, the B5a layout seam for B5b-1 and B5c, and new E2E ports
   (B6b-1 4930, B7c 4935, B8 4995) clear of the review and merge-gate ports.
+
+## 2026-12-07 05:30 EST — B4c review PASS and merged; follow-ups; F1 authors told to merge integration
+- Review by gemini-carbon `ctx_0baa8801bbf2` (worker_done 05:07, note `981fe49`): PASS, 0 blocker, 0 major, 2 minor,
+  2 nit. Fresh CI: 2,231 unit tests, 165.31 KB gzip across 12 initial chunks, `db-csp` 3 of 3, `node --test` 8 of 8;
+  E2E failures only in untouched WebKit `shell.spec.ts` (`:80` K24 and `:329`, fixed on integration in `ec06a91`).
+  It verified the verbatim moves, public API parity, live CSP in Chromium and WebKit, both guards and that
+  `sideEffects: false` drops the jitless call.
+- Merged into integration at `62b9778` (no conflicts). Coordinator follow-ups `c1e8529`: the `castiron:chunk-modules`
+  report is written in `writeBundle` to `apps/web/node_modules/.vite/chunk-modules.json` instead of `dist/.vite/`
+  (which the Node server served and Wrangler would upload); `npm run ci` runs `npm run test:scripts` after
+  `test:coverage`; the `tableNames.ts` comment names `base-values.test.ts`. Checked: prettier, eslint, typecheck,
+  test:scripts 8 of 8, build, check:bundle 165.31 KB gzip PASS (34.69 KB headroom), no report in `dist/`, the cache
+  report is git-ignored.
+- Docs: ARCHITECTURE §2, §2.1 (Zod-free first-render rule, guard, `sideEffects`), §3.2 (pre-render step, idle order
+  rest timer, settings, catalog, sync, housekeeping), §3.3 and §3.5 (plain-parser search params), §4.8 (Zod-free
+  values in `@castiron/core/schema/base`), §16 and a §20 row; `_feature-common.md` bundle numbers and the `base` rule;
+  K29 status.
+- 05:25: B4b, B5a, B7a1 and B7a2 were told to merge integration before their final CI, fix whatever the guard
+  names by taking values from `@castiron/core/schema/base`, and report the check:bundle total. B4b resolves the
+  `app/boot.ts` conflict itself (B4c's version plus its `startSync` option and a `sync` step after the catalog).
+- Next: the B4c merge gate on integration (`gate.ps1 -Name b4c`, all projects).
