@@ -162,9 +162,9 @@
   (`U+0020`, e.g. `copper lantern marrow orbit velvet cedar`), not hyphens, because the EFF large wordlist contains 4
   hyphenated words (`drop-down`, `felt-tip`, `t-shirt`, `yo-yo`; `docs/notes/B2-review.md:206`,
   `docs/task-specs/B4b.md:33-37`). User-entered passphrases are NFKC-normalized with no separator rewriting.
-- **§2 KDF parameters and recovery kit (lines 36–43):** `V1_KDF` is pinned in
-  `packages/core/src/sync/protocol.ts:182-188` to `{ alg: 'argon2id', v: 19, m: 65536, t: 3, p: 1 }` (`WrappedDek` is
-  60 bytes = 80 unpadded base64url characters, `protocol.ts:169-179`). Recovery-key input strips spaces and hyphens,
+- **§2 KDF parameters and recovery kit (lines 36–43):** `V1_KDF` and `Kdf` are pinned in
+  `packages/core/src/sync/protocol.ts:171-190` to `{ alg: 'argon2id', v: 19, m: 65536, t: 3, p: 1 }` (`WrappedDek` is
+  60 bytes = 80 unpadded base64url characters, `protocol.ts:171-173`). Recovery-key input strips spaces and hyphens,
   uppercases, maps `I`/`L → 1` and `O → 0`, and feeds the 30-character canonical string with empty HKDF salt into
   `HKDF-SHA256` (`docs/ARCHITECTURE.md` §10, `docs/task-specs/B4b.md:28-31`).
 - **§4 Lockouts, reset watermark and recorded race trade-offs (lines 66 and 79–83):**
