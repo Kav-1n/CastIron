@@ -15,6 +15,7 @@ import {
   noteBoot,
   releaseBootListeners,
   resetBootForTests,
+  retryLoadLater,
 } from './shared.ts';
 
 type LifecycleModule = typeof import('./lifecycle.ts');
@@ -28,15 +29,36 @@ export const IDENTITY_KEY = 'identity';
 const loadLifecycle = (): Promise<LifecycleModule> => import('./lifecycle.ts');
 
 let load = loadLifecycle;
+/** Consecutive failed loads of the lifecycle chunk, and the pending retry after one. */
+let loadFailures = 0;
+let cancelLoadRetry: (() => void) | null = null;
 
-/** Starts the lifecycle (`closing`: the database is going away, so stop it for good instead). Never rejects. */
+/**
+ * Starts the lifecycle (`closing`: the database is going away, so stop it for good instead). Never rejects. A chunk
+ * that fails to download is loaded again later (`retryLoadLater`), so a dropped connection during boot doesn't leave
+ * sync stopped until a reload.
+ */
 async function handOver(appVersion: string, closing: boolean): Promise<void> {
   releaseBootListeners();
+  cancelLoadRetry?.();
+  cancelLoadRetry = null;
+  let lifecycle: LifecycleModule;
   try {
-    const lifecycle = await load();
-    await (closing ? lifecycle.closeSync() : lifecycle.startSync(appVersion));
+    lifecycle = await load();
   } catch (err) {
     log('error', 'sync', 'lifecycle.loadFailed', { error: errorCode(err) });
+    cancelLoadRetry = retryLoadLater(loadFailures, () => {
+      cancelLoadRetry = null;
+      void handOver(appVersion, closing);
+    });
+    loadFailures += 1;
+    return;
+  }
+  loadFailures = 0;
+  try {
+    await (closing ? lifecycle.closeSync() : lifecycle.startSync(appVersion));
+  } catch (err) {
+    log('error', 'sync', 'lifecycle.startFailed', { error: errorCode(err) });
   }
 }
 
@@ -74,5 +96,8 @@ export async function startSync(appVersion: string): Promise<void> {
 /** Test seam: replaces the lifecycle loader (`null` restores it) and forgets the boot. */
 export function setStartForTests(next: (() => Promise<LifecycleModule>) | null): void {
   resetBootForTests();
+  cancelLoadRetry?.();
+  cancelLoadRetry = null;
+  loadFailures = 0;
   load = next ?? loadLifecycle;
 }
