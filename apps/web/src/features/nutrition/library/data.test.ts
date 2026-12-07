@@ -76,7 +76,7 @@ async function pressUndo(): Promise<void> {
 }
 
 beforeEach(() => {
-  putMock.mockReset().mockImplementation(() => Promise.resolve());
+  putMock.mockReset().mockImplementation(() => Promise.resolve(undefined as never));
   putManyMock.mockReset().mockImplementation(() => Promise.resolve([]));
   getRecordMock.mockReset().mockImplementation(() => Promise.resolve(undefined));
   toastMock.mockClear();
@@ -108,7 +108,8 @@ describe('saveItem, archiveItem, unarchiveItem', () => {
   });
 
   it('restores an archived record', async () => {
-    expect(await unarchiveItem('savedMeals', { id: FOOD_ID, archived: true }, 'Restored')).toBe(true);
+    const archived = { id: FOOD_ID, archived: true };
+    expect(await unarchiveItem('savedMeals', archived, 'Restored')).toBe(true);
     expect(putMock.mock.calls[0]?.[1]).toMatchObject({ archived: false });
     expect(lastToast()).toMatchObject({ message: 'Restored', variant: 'success' });
   });

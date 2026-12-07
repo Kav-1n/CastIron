@@ -56,7 +56,13 @@ export function NotFoundPanel({ onBack }: { readonly onBack: () => void }) {
       title={LIBRARY_COPY.notFoundTitle}
       description={LIBRARY_COPY.notFoundBody}
       action={
-        <Button variant="secondary" onPress={onBack}>
+        <Button
+          variant="secondary"
+          onPress={() => {
+            // A press event must not reach `onBack` (an editor's close takes an optional path).
+            onBack();
+          }}
+        >
           {LIBRARY_COPY.backToLibrary}
         </Button>
       }

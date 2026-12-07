@@ -101,7 +101,7 @@ describe('ItemsSection', () => {
     expect(screen.queryByTestId('items-limit')).toBeNull();
   });
 
-  it('allows the 50th ingredient and disables the 51st with the calm copy', async () => {
+  it('allows the 50th ingredient and disables the 51st with the calm copy', () => {
     render(<Harness initial={items(RECIPE_INGREDIENTS_MAX - 1)} max={RECIPE_INGREDIENTS_MAX} />);
     expect(screen.getByRole('button', { name: 'Add ingredient' })).toBeEnabled();
     cleanup();
@@ -154,7 +154,7 @@ describe('ItemsSection', () => {
     expect(toast).toMatchObject({ message: LIBRARY_COPY.removedItem('Food 2'), variant: 'undo' });
     expect(toast && 'durationMs' in toast ? toast.durationMs : 0).toBeGreaterThanOrEqual(5000);
     act(() => {
-      if (toast && 'action' in toast) toast.action?.onAction();
+      if (toast && 'action' in toast) void toast.action.onAction();
     });
     expect(seen.at(-1)).toEqual(['Food 1', 'Food 2', 'Food 3']);
   });
