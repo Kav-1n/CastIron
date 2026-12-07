@@ -16,7 +16,16 @@ const DAY_MS = 86_400_000;
 /** The fields of a diary entry usage needs. */
 export type UsageEntry = Pick<
   NutritionSnapshot,
-  'foodKey' | 'source' | 'name' | 'brand' | 'qty' | 'unit' | 'portionLabel' | 'per' | 'portions'
+  | 'foodKey'
+  | 'source'
+  | 'name'
+  | 'brand'
+  | 'qty'
+  | 'unit'
+  | 'resolvedQty'
+  | 'portionLabel'
+  | 'per'
+  | 'portions'
 > & {
   readonly loggedAt: number;
   readonly sectionId: string | null;
@@ -33,11 +42,30 @@ export interface FoodUsage {
   readonly sections: Readonly<Record<string, number>>;
   /** How often the food was logged in each local hour 0–23. */
   readonly hours: readonly number[];
-  /** The latest logged snapshot, without its totals, so the food can be re-logged offline. */
-  readonly latest: Pick<
-    NutritionSnapshot,
-    'foodKey' | 'source' | 'name' | 'brand' | 'per' | 'portions'
-  >;
+  /**
+   * The latest logged snapshot, without its totals, so the food can be re-logged offline. `qty`, `unit` and
+   * `resolvedQty` are kept so `snapshotLoggable` can recover the density of a cross-unit entry.
+   */
+  readonly latest: FoodUsageLatest;
+}
+
+export type FoodUsageLatest = Pick<
+  NutritionSnapshot,
+  'foodKey' | 'source' | 'name' | 'brand' | 'qty' | 'unit' | 'resolvedQty' | 'per' | 'portions'
+>;
+
+function latestOf(entry: UsageEntry): FoodUsageLatest {
+  return {
+    foodKey: entry.foodKey,
+    source: entry.source,
+    name: entry.name,
+    brand: entry.brand,
+    qty: entry.qty,
+    unit: entry.unit,
+    resolvedQty: entry.resolvedQty,
+    per: entry.per,
+    portions: entry.portions,
+  };
 }
 
 export type FoodUsageMap = Readonly<Record<string, FoodUsage>>;
@@ -77,28 +105,14 @@ export function computeFoodUsage(
         servings: new Map(),
         sections: {},
         hours: Array.from({ length: 24 }, () => 0),
-        latest: {
-          foodKey: entry.foodKey,
-          source: entry.source,
-          name: entry.name,
-          brand: entry.brand,
-          per: entry.per,
-          portions: entry.portions,
-        },
+        latest: latestOf(entry),
       };
       acc.set(entry.foodKey, item);
     }
     item.count += 1;
     if (entry.loggedAt >= item.lastUsedAt) {
       item.lastUsedAt = entry.loggedAt;
-      item.latest = {
-        foodKey: entry.foodKey,
-        source: entry.source,
-        name: entry.name,
-        brand: entry.brand,
-        per: entry.per,
-        portions: entry.portions,
-      };
+      item.latest = latestOf(entry);
     }
     const key = servingKey(entry.unit, entry.qty, entry.portionLabel);
     const serving = item.servings.get(key);

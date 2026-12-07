@@ -16,8 +16,11 @@ import {
 } from '@castiron/core/nutrition';
 import {
   getCatalogFoods,
+  getDb,
+  getMeta,
   getRecords,
   listByDayRange,
+  useCatalogStatus,
   useDerived,
   type CastironDb,
   type DerivedState,
@@ -25,8 +28,8 @@ import {
 import { addDays, todayDay } from '@/lib/dates';
 import { getSearchClient } from './search/client';
 
-/** Bump when the computation changes, so stored values are recomputed (§6). */
-export const FOOD_USAGE_CALC_VERSION = 1;
+/** Bump when the computation changes, so stored values are recomputed (§6). 2: `latest` keeps qty, unit, resolvedQty. */
+export const FOOD_USAGE_CALC_VERSION = 2;
 export const FOOD_USAGE_KEY = 'foodUsage';
 export const FOOD_USAGE_INPUTS = ['diaryEntries'] as const;
 
@@ -74,16 +77,24 @@ function idOf(foodKey: string): string {
 }
 
 /**
- * Resolves usage rows to loggable foods: USDA foods from the catalog (the logged snapshot while the catalog loads),
- * custom foods and recipes from their current records (dropped when deleted), barcode and OFF foods from the
- * logged snapshot. Order is kept.
+ * Resolves usage rows to loggable foods, keeping their order:
+ * - USDA foods from the catalog. Until a catalog is stored on this device (`catalogReady` false: loading, or the
+ *   first load failed) the logged snapshot stands in, so Recents work offline from the first launch. Once a catalog
+ *   is stored, a food the current release no longer has is dropped (FD-10), never shown from its old snapshot.
+ * - Custom foods and recipes from their current records (dropped when deleted or archived).
+ * - Barcode and OFF foods from the logged snapshot (density included, so ml/g switching still works).
+ *
+ * `catalogReady` defaults to whether `meta.catalog` is stored now.
  */
-export async function resolveUsage(rows: readonly FoodUsage[]): Promise<ResolvedUsage[]> {
+export async function resolveUsage(
+  rows: readonly FoodUsage[],
+  catalogReady?: boolean,
+): Promise<ResolvedUsage[]> {
   const usda = rows.filter((row) => row.foodKey.startsWith('usda:'));
   const custom = rows.filter((row) => row.foodKey.startsWith('custom:'));
   const recipes = rows.filter((row) => row.foodKey.startsWith('recipe:'));
 
-  const [catalogRows, customRows, recipeRows] = await Promise.all([
+  const [catalogRows, customRows, recipeRows, ready] = await Promise.all([
     usda.length ? getCatalogFoods(usda.map((row) => row.foodKey)) : Promise.resolve([]),
     custom.length
       ? getRecords(
@@ -97,12 +108,16 @@ export async function resolveUsage(rows: readonly FoodUsage[]): Promise<Resolved
           recipes.map((row) => idOf(row.foodKey)),
         )
       : Promise.resolve([]),
+    catalogReady ??
+      (usda.length
+        ? getMeta(getDb(), 'catalog').then((catalog) => catalog !== undefined && catalog !== null)
+        : Promise.resolve(false)),
   ]);
 
   const resolved = new Map<string, LoggableFood>();
   usda.forEach((row, index) => {
     const food = catalogRows[index];
-    const loggable = food ? catalogLoggable(food) : snapshotLoggable(row.latest);
+    const loggable = food ? catalogLoggable(food) : ready ? null : snapshotLoggable(row.latest);
     if (loggable) resolved.set(row.foodKey, loggable);
   });
   custom.forEach((row, index) => {
@@ -129,10 +144,14 @@ export async function resolveUsage(rows: readonly FoodUsage[]): Promise<Resolved
   return out;
 }
 
-/** Resolves usage rows as they change; `undefined` while resolving. */
+/**
+ * Resolves usage rows as they change, and again when a catalog becomes stored (so snapshot stand-ins for foods the
+ * release dropped disappear); `undefined` while resolving.
+ */
 export function useResolvedUsage(
   rows: readonly FoodUsage[] | undefined,
 ): ResolvedUsage[] | undefined {
+  const catalogReady = useCatalogStatus().status === 'ready';
   const [state, setState] = useState<{
     rows: readonly FoodUsage[];
     resolved: ResolvedUsage[];
@@ -140,7 +159,7 @@ export function useResolvedUsage(
   useEffect(() => {
     if (!rows) return;
     let live = true;
-    resolveUsage(rows)
+    resolveUsage(rows, catalogReady)
       .then((resolved) => {
         if (live) setState({ rows, resolved });
       })
@@ -150,7 +169,7 @@ export function useResolvedUsage(
     return () => {
       live = false;
     };
-  }, [rows]);
+  }, [rows, catalogReady]);
   if (!rows) return undefined;
   return state?.rows === rows ? state.resolved : undefined;
 }

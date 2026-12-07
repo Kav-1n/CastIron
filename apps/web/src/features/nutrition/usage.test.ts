@@ -1,7 +1,15 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FoodUsage } from '@castiron/core/nutrition';
-import { getCatalogFoods, getRecords, listByDayRange, useDerived, type CastironDb } from '@/db';
+import {
+  getCatalogFoods,
+  getMeta,
+  getRecords,
+  listByDayRange,
+  useCatalogStatus,
+  useDerived,
+  type CastironDb,
+} from '@/db';
 import { getSearchClient } from './search/client';
 import {
   FOOD_USAGE_CALC_VERSION,
@@ -26,8 +34,11 @@ vi.mock('@castiron/core/nutrition', async (importOriginal) => ({
 vi.mock('@/db', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getCatalogFoods: vi.fn(),
+  getDb: () => ({}),
+  getMeta: vi.fn(),
   getRecords: vi.fn(),
   listByDayRange: vi.fn(),
+  useCatalogStatus: vi.fn(),
   useDerived: vi.fn(),
 }));
 
@@ -53,6 +64,10 @@ beforeEach(() => {
   vi.mocked(getRecords).mockReset();
   vi.mocked(listByDayRange).mockReset();
   vi.mocked(useDerived).mockReset();
+  vi.mocked(getMeta).mockReset();
+  vi.mocked(getMeta).mockResolvedValue(undefined);
+  vi.mocked(useCatalogStatus).mockReset();
+  vi.mocked(useCatalogStatus).mockReturnValue({ status: 'loading', release: null, source: null });
   setUsage.mockClear();
 });
 
@@ -95,6 +110,35 @@ describe('nutrition/usage', () => {
     ]);
     expect(getRecords).toHaveBeenCalledWith('customFoods', ['c1', 'c2', 'c3']);
     expect(getRecords).toHaveBeenCalledWith('recipes', ['r1', 'r2']);
+  });
+
+  it('drops catalog foods the stored release no longer has, and stands in snapshots until one is stored', async () => {
+    vi.mocked(getCatalogFoods).mockResolvedValue([{ id: 'usda:1' }, undefined] as never);
+    const rows = [row('usda:1'), row('usda:2', 'Pear'), row('upc:5', 'Bar')];
+    const names = async (ready?: boolean) =>
+      (await resolveUsage(rows, ready)).map((item) => item.food.name);
+
+    expect(await names(true)).toEqual(['catalog usda:1', 'snapshot Bar']);
+    expect(await names(false)).toEqual(['catalog usda:1', 'snapshot Pear', 'snapshot Bar']);
+
+    // Without a flag it reads `meta.catalog`.
+    expect(await names()).toEqual(['catalog usda:1', 'snapshot Pear', 'snapshot Bar']);
+    vi.mocked(getMeta).mockResolvedValue({ release: '2026-12', source: 'fixtures' } as never);
+    expect(await names()).toEqual(['catalog usda:1', 'snapshot Bar']);
+  });
+
+  it('re-resolves when a catalog becomes stored', async () => {
+    vi.mocked(getCatalogFoods).mockResolvedValue([undefined] as never);
+    const rows = [row('usda:2', 'Pear')];
+    const { result, rerender } = renderHook(() => useResolvedUsage(rows));
+    await waitFor(() => {
+      expect(result.current?.map((item) => item.food.name)).toEqual(['snapshot Pear']);
+    });
+    vi.mocked(useCatalogStatus).mockReturnValue({ status: 'ready', release: 'r', source: 'full' });
+    rerender();
+    await waitFor(() => {
+      expect(result.current).toEqual([]);
+    });
   });
 
   it('skips lookups it does not need', async () => {

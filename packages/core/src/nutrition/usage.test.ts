@@ -5,6 +5,7 @@ import {
   rankFrequent,
   rankRecent,
   recentScore,
+  snapshotLoggable,
   usageBoost,
   usualHour,
   type UsageEntry,
@@ -25,6 +26,7 @@ function entry(foodKey: string, loggedAt: number, overrides: Partial<UsageEntry>
     brand: null,
     qty: 100,
     unit: 'g',
+    resolvedQty: 100,
     portionLabel: null,
     per: { amount: 100, unit: 'g', nutrients: { energyKcal: 100 } },
     portions: [],
@@ -74,6 +76,18 @@ describe('computeFoodUsage', () => {
     );
     expect(reversed['usda:1']?.usual.qty).toBe(50);
     expect(reversed['usda:1']?.latest.name).toBe('New');
+  });
+  it('keeps the latest serving so a cross-unit snapshot keeps its density', () => {
+    const usage = computeFoodUsage(
+      [
+        entry('usda:1', NOW - 2 * DAY),
+        entry('usda:1', NOW - DAY, { qty: 250, unit: 'ml', resolvedQty: 257.5 }),
+      ],
+      NOW,
+    );
+    const latest = usage['usda:1']?.latest;
+    expect(latest).toMatchObject({ qty: 250, unit: 'ml', resolvedQty: 257.5 });
+    expect(latest && snapshotLoggable(latest)?.gPerMl).toBeCloseTo(1.03);
   });
   it('skips quick adds and entries older than 90 days', () => {
     const usage = computeFoodUsage(
