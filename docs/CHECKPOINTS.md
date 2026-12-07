@@ -756,3 +756,155 @@ Newest last. One entry per milestone: what changed, where, and verification.
   check:bundle before and after. B7a1 keeps `useNutritionDaily` and goes back to the `@castiron/core` floors and
   `ageInYears` unless that breaks the budget. FYIs to B7a2, B2c and B4b; B4b keeps the by-file imports in
   `boot.ts` and `main.tsx` when it merges.
+
+## 2026-12-07 01:30 EST — Coordinator and Orca restarts; B2c built and in review; WebKit E2E timeouts (K24)
+- `5f32c3c` (22:57) clarified the Bundle rule in `_feature-common.md`: it covers the code the entry runs (a
+  feature's `contributions` through `app/registry.ts`: commands, Today cards, settings sections and route
+  definitions). Pure re-exports in a feature's `index.ts` for other features are fine because `apps/web` declares
+  `sideEffects`, and every build checks that no data module lands in the entry chunk. So B7a2 keeps its plain
+  `useWeightTrend` re-export.
+- The coordinator session crashed and restarted at 23:49 (Antigravity could not start). The workers kept running;
+  the state was rebuilt from the docs and the Orca inbox.
+- **B2c built** by claude-sonnet (`ctx_e9f72dcf68b1`): HEAD `cfa8452` (merges integration `5f32c3c`). Catalog 900 →
+  903 (Pike Push-Up, Prone Y-T-W Raise, Single-Leg Calf Raise), 11 existing ids changed, none removed; 7 bar and
+  dip moves reclassified `other` → `bodyweight`; empty bodyweight preview cells 15 → 7 (the other 7 left empty for
+  safety, reasons in `docs/notes/B2c.md`); fixtures 142 exercises, 902,963 B. CI: format, lint, typecheck, 2,216
+  unit tests (1 skipped), build, check:bundle and audit pass; E2E 113 passed, 2 skipped and 5 failed, all WebKit
+  timeouts that also fail on the base.
+- **B2c review** dispatched at 23:54 on gemini-4-carbon high (`ctx_12cb279d500f`, same worktree, E2E_PORT 4935). It
+  reports the WebKit timeouts briefly and judges B2c on everything else.
+- **WebKit E2E (K24):** on integration `5f32c3c`, `db-csp` timed out in both WebKit projects under heavy load
+  ("Test timeout of 30000ms exceeded" while waiting for the Today heading after the reload) and passed with a
+  longer budget (about 11.5 s in WebKit vs 3.2 s in Chromium at 46% CPU). Its waits add up to about 80 s, but it
+  ran with the default 30 s budget. Fixed in `220c7be` (90 s budget): both WebKit projects, `--repeat-each=3`, 6
+  workers at 100% CPU, 6 of 6 passed (49–56 s each). The same trial for `db-locks` and `db-liveupdate` with 90 s
+  budgets failed 12 of 12 (six on the 15 s Today-heading wait, five on the 90 s budget and one on a 10 s lock
+  poll; in one trace the page load alone took 26.5 s), so that change was dropped: at that load WebKit is too slow
+  whatever the budget. Run alone with one worker while the other CIs kept the CPU at 100%, 3 of 4 passed (38–50 s)
+  and `db-liveupdate` in desktop-webkit hit its 60 s budget waiting for the first liveQuery emission.
+- **Gate (K24),** sent to B4b, B5a, B6a, B7a1 and B7a2 as a hand-off at 01:23 (the B2c review brief already
+  covers it): when the only CI failures are WebKit timeouts in specs a task doesn't touch, the worker reruns those
+  files once alone with one worker; if they still time out, it reports file, project and error line and finishes,
+  and the coordinator rechecks WebKit on the merged code. Specs a task adds or changes must pass at least once
+  alone. Possible follow-up after the F1 merges: `retries: 1` for the WebKit projects.
+- B7a1 asked twice about `apps/web/src/app/Shell.test.tsx`: its first-run redirect sends a fresh database to
+  `/welcome`, and its two Today cards hide the empty state the test checks. Answer: it may edit that one test. It
+  seeds a returning user and applies B7a2's registry change from `d2abcf5` (`todayCards: []`,
+  `createTestRouter('/', registry)` inside `RegistryContext.Provider`). Expect a small conflict when both merge:
+  keep B7a2's registry lines and B7a1's seed lines.
+- B4b's CI run 6 had two unit-test timeouts under load (`server` `sync.test.ts` pull paging at 30 s, `web`
+  `CustomizeTodaySheet.test.tsx` at 5 s); the worker is rerunning them.
+- Orca was force-stopped at 00:39 and the server restarted at 01:19, so every worker exited. The user's monitoring
+  chat resumed all six (B2c review, B4b, B5a, B6a, B7a1 and B7a2) at 01:20, telling them to rerun anything that
+  was interrupted. The coordinator's hourly update cron was recreated.
+
+## 2026-12-07 02:58 EST — Second restart; B4b built and in review; B2c review passed, small fix round
+
+- Orca was force-stopped again at 01:28 and the server restarted at 02:06. The user's monitoring chat resumed all six
+  workers at about 02:07; the coordinator checked that every one was live and recreated its hourly cron.
+- **B4b** (claude-opus `ctx_7662c23c4666`) finished at 02:33: HEAD `6b7003a`, merging integration `74d0181`; 2,416
+  unit tests pass and 1 is skipped; `apps/web/src/sync` at 97.32% lines and 90.42% branches; initial route 191.83 →
+  194.24 KB gzip; E2E 129 passed and 3 skipped, with 3 WebKit failures under load in `shell` and `console-guard`
+  (files B4b doesn't touch) that passed 46 of 46 alone. Cross-family review by gemini-4-carbon high
+  (`ctx_56e2315a4890`, E2E_PORT 4915) since 02:35.
+- **Bundle:** B4b, B5a and B7a2 each stay under 200 KB on their own branches (194.24, 195.49 and 193.70 KB gzip), but
+  together they would not. The bundle diet (a `TABLE_NAMES` tuple without zod, settings parsing off the boot path)
+  lands on integration right after the B4b merge.
+- **B5a** asked about `apps/web/src/app/Shell.test.tsx` (its Nutrition and Water cards hide Today's empty state).
+  Answer: edit that one test on its branch with exactly B7a2's registry lines (`todayCards: []` for every
+  contribution, `createTestRouter('/', registry)` inside `RegistryContext.Provider`), so the three branches that touch
+  it merge cleanly.
+- **B7a2** found that Playwright's WebKit on Windows cannot store a `Blob` in IndexedDB. Answer: photos stay Blobs
+  (file-backed, unlike ArrayBuffers); the photo tests that save, compare and delete skip only in WebKit on Windows;
+  the real-iPhone check is K30.
+- **B2c review PASS** (gemini-4-carbon high `ctx_12cb279d500f`, `docs/notes/B2c-review.md` at `76070d3`): 0 blockers,
+  0 majors, 3 minors, 3 nits. CI passed apart from the known WebKit timeouts (102 unit files with 2,216 tests,
+  191.61 KB gzip, desktop-chromium E2E 39 of 39, smoke and db-sw 33 of 33 in every project); two full data builds
+  were byte-identical; every new exercise, override and reclassification was audited, and the 22 × 5 preview and
+  the 5 fallback tables were recomputed independently in Python and Node. The reviewer also found that a
+  full-dataset `apps/web/public/data` left by a data build slows every WebKit boot (added to K24).
+- **B2c fix round** (claude-sonnet `ctx_83af3120150b`, from 02:56): review issues 1, 3 and 4 (source URLs and
+  one table row in `docs/notes/B2c.md`, an `Object.hasOwn` lookup in a test), checked with format, lint, typecheck
+  and the `tools/data` unit tests; no data build and no E2E. Issue 2 (`inferDefaults` should see the curated
+  equipment) is outside B2c's spec and could change older overrides, so it is deferred as K31.
+
+## 2026-12-07 03:46 EST — B2c merged; B4c started; B5a and B7a2 built and in review; palette axe failure
+
+- **B2c merged** (`6f60c10`, 03:15). Merge gate: lint, format and typecheck exit 0; vitest (`--maxWorkers=2`) 2,216
+  passed and 1 skipped; build; check:bundle 191.61 KB gzip; desktop-chromium E2E 40 of 40. WebKit and audit were
+  skipped because the merged code equals the reviewed CI run plus one test line (`05b50a9`) and integration's `db-csp`
+  budget (`220c7be`). The stale fixture-based `apps/web/public/data` was deleted first, because `data:ensure` keeps any
+  complete copy (K24 now says to do this after every merge that changes `tools/data/fixtures`).
+- **B4c** (entry bundle diet, spec `a9a8d91`) was dispatched at 03:17 to claude-opus high (`ctx_3aaf085002f2`, child
+  `b4c-bundle` from `6f60c10`, E2E_PORT 4960). Its agent did not start within 60 s; the task was resent to the same
+  dispatch at 03:19, as the CLI said, and it started. At 03:40 it found that the entry still loads zod and all 16
+  table schemas through `packages/core/src/sync/hlc.ts`, which imports `HLC_RE` from the full schema barrel (197.62 KB
+  gzip with only the web-side changes). Approved at 03:43: `HLC_RE` moves verbatim to the zod-free `schema/values.ts`,
+  `common.ts` re-exports it, and only hlc.ts's import lines change (the same import-only change is allowed in other
+  `core/sync` modules on the first-render path). No open branch touches those files.
+- **B7a2** (claude-sonnet `ctx_64bbafe2abcc`) finished at 03:30: HEAD `c3339a2` (merging integration `5f32c3c`); 110
+  unit files with 2,320 passed and 1 skipped; 193.70 KB gzip; audit passed; body E2E in Chromium 46 passed, in WebKit
+  75 passed and 16 skipped (the photo specs that save a Blob, skipped only in WebKit on Windows; K30). Cross-family
+  review by gemini-4-neon high (`ctx_9f70f7137610`, E2E_PORT 4952) since 03:36.
+- **B5a** (claude-opus `ctx_b2d06ee4f1e3`) finished at 03:42: HEAD `3b9c7a4`; 121 unit files with 2,410 passed and 1
+  skipped (nutrition 94.58% lines); 195.63 KB gzip; no console-guard allowances. Under load its E2E had 19 failures (18
+  WebKit timeouts and `db-perf` in Chromium), all passing alone, except `shell.spec.ts:329` in WebKit: the test's
+  next `page.goto` cancels the boot catalog fetch, which WebKit reports as a page error (`db-sw.spec.ts:57` waits for
+  networkidle for the same reason). It added `quietChunk`, so a Today card chunk cancelled by navigation stays pending
+  instead of reaching an error boundary. Cross-family review by gemini-4-carbon high (`ctx_d9cf817b5135`, E2E_PORT
+  4955) since 03:44.
+- **Palette axe failure:** on B7a2, `e2e/shell.spec.ts:411` (axe with the Command Palette open) fails in all three
+  projects with `scrollable-region-focusable`. Cause (checked in node_modules): axe-core 4.14.1 exempts a combobox's
+  popup only when an element with `role=combobox` controls it, and React Aria 1.23's Autocomplete gives the search
+  field `aria-controls` and `aria-activedescendant` but no combobox role, so the list, which scrolls once there are
+  more than about 10 commands, is flagged. Keyboard users reach every option from the field (active descendant), so
+  the coordinator fixes the test on integration: the palette scans exempt that rule with a reason, and a new test
+  checks that arrow keys reach and reveal the last command. Adding `role=combobox` (it would override React Aria's
+  semantics) or an extra tab stop was rejected. B5a, B6a and B7a1 were told at 03:38 not to change the shell for it.
+  The same commit fixes `shell.spec.ts:329` (wait for the network to settle before the next navigation).
+- K31 adds the pike push-up's level (NASM rates it advanced; the catalog says intermediate). B7a1's watchdog alerts
+  came while it ran its staged CI; no action. Orca restarted at about 03:35; at 03:41 every running worker was still
+  live, so none needed resuming.
+
+## 2026-12-07 03:53 EST — Palette and reflow test fix on integration
+
+- `ec06a91` (`e2e/shell.spec.ts`): the palette axe scans exempt `scrollable-region-focusable` with the reason above; a
+  new test at 1440 × 420 checks that the command list scrolls, that arrow keys move the search field's
+  `aria-activedescendant` to the last command, and that the last command is then in view (axe clean with the same
+  exemptions); the reflow test (`:329`) waits for network idle on each page before the next navigation. Prettier,
+  ESLint and `tsc -p e2e` pass; the five palette and reflow tests pass in all three projects (15 of 15, one worker).
+  B5a and B7a2 get it at merge time.
+
+## 2026-12-07 03:57 EST — B7a1 built and in review
+
+- **B7a1** (claude-sonnet `ctx_21b4881fd4b0`) finished at 03:51: HEAD `60fa2b1` (merging integration `f7a384a`);
+  onboarding (welcome, steps, summary), the targets editor, wellbeing and `lib/install.ts`. Staged CI on `5ba5f84`:
+  format, lint, typecheck, 115 unit files with 2,325 passed and 1 skipped (targets 91% lines), build, initial route
+  191.9 → 195.45 KB gzip; no console-guard allowances. E2E under load had 22 WebKit failures, all passing alone except
+  the reflow test (1 of 3 alone, the cancelled catalog fetch fixed on integration in `ec06a91`); the palette axe test
+  passed. It also changed `e2e/shell.spec.ts`, `smoke.spec.ts` and `db-sw.spec.ts` (a returning-user seed or
+  `/today`, because first-run users now go from `/` to `/welcome`) and the `Shell.test.tsx` empty-hub test (B7a2's
+  hunks plus a seed); `git merge-tree` shows no conflict with integration. Its scratch CI files are gone.
+- Cross-family review by gemini-4-neon high (`ctx_55a96b58dc98`, E2E_PORT 4950) since 03:56. The brief adds checks of
+  the spec edits for the first-run redirect, the entry contents (ProgressBar pulls React Aria's number hooks into
+  it), the per-file 30 s vitest timeouts, the Switch's accessible name, and first-run deep links.
+
+## 2026-12-07 04:04 EST — B4b review: fix needed; fix round sent
+
+- **B4b review** (gemini-4-carbon high `ctx_56e2315a4890`) finished at 03:58: FIX NEEDED, 0 blocker, 5 major, 5 minor,
+  3 nit (`docs/notes/B4b-review.md`, `c9e8107` on `Kav1n/b4b-sync`). Its CI: format, lint, typecheck, build and audit
+  pass; full E2E 132 passed and 3 skipped; `e2e/sync.spec.ts` three times over failed twice in iphone-webkit (the
+  keepalive test); initial route 194.24 KB gzip. Majors: no 2–4 device property simulation (dropping push.ts's rev
+  check passes all 55 scenario tests; `dedupeTable`, multi-page pull and the held too-large batch are untested);
+  `expectedTables` ignores the synced tables, so a cross-table id swap strands local records on a Merge sign-in; the
+  passphrase username rule is skipped in recovery, passphrase change and reset; sign-out with data removal leaves
+  sync paused for the tab (and sibling tabs aren't told); the keepalive E2E test meets WebKit's page error for a
+  pull cancelled by navigation. Minors: reference-server `minValidSeq` and pipeline order, the 429 timer, a
+  `forbidden` error code, dedupe after a push conflict, and the entry chunk (+2.41 KB, an ineffective dynamic import
+  because Shell, MoreHub and TodayPage import `@/sync`). The reviewer accepted the author's other deviations and
+  rejected "no fast-check" (fast-check is already installed).
+- Fix round sent to the author at 04:03 (follow-up dispatch `ctx_9235e045944a`, E2E_PORT 4910, brief
+  `b4b-fix-round.txt`): all 13 issues; for the bundle split, features may import only `@/sync` (ESLint), so TodayPage
+  stays on it and the barrel's heavy parts load lazily, while Shell and MoreHub may import by file; `main.tsx` and
+  `boot.ts` changes stay small because B4c edits them; `sync.spec.ts` three times over in all projects, then a full
+  CI. A quick re-review by the same reviewer follows, then the merge.

@@ -350,6 +350,9 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
       for (const path of ['/today', '/more', '/settings'] as const) {
         await page.goto(path);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        // Let the idle catalog load settle before the next navigation: WebKit reports a fetch that page.goto
+        // cancels as a page error ("Fetch API cannot load ... due to access control checks"), as in db-sw.spec.ts.
+        await page.waitForLoadState('networkidle');
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - window.innerWidth,
         );
@@ -420,6 +423,18 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     await expectNoAxeViolations(page);
   });
 
+  // React Aria marks `#root` inert while the palette is open, so the page-level main landmark and h1 are
+  // intentionally unreachable in these scans. The command list scrolls once it outgrows 50dvh, and axe exempts a
+  // listbox from scrollable-region-focusable only when a `role=combobox` element controls it; React Aria's
+  // Autocomplete keeps the search field a searchbox (aria-controls and aria-activedescendant, no combobox role).
+  // Keyboard users reach every command from the search field, which the keyboard test below checks. Every other
+  // rule still runs.
+  const PALETTE_AXE_EXEMPT = [
+    'landmark-one-main',
+    'page-has-heading-one',
+    'scrollable-region-focusable',
+  ];
+
   test('axe clean with Command Palette open (dark)', async ({ page }) => {
     test.slow();
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -429,11 +444,41 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
 
     await page.keyboard.press('Control+k');
     await expect(page.getByLabel('Search commands and actions')).toBeVisible({ timeout: 10_000 });
-    // React Aria marks `#root` inert while the modal is open, so the page-level main landmark and
-    // h1 are intentionally unreachable in this scan; every other best-practice rule still runs.
-    await expectNoAxeViolations(page, {
-      disableRules: ['landmark-one-main', 'page-has-heading-one'],
-    });
+    await expectNoAxeViolations(page, { disableRules: PALETTE_AXE_EXEMPT });
+  });
+
+  test('Command Palette reaches and reveals every command by keyboard', async ({ page }) => {
+    test.slow();
+    // A short viewport makes the command list (capped at 50dvh) scroll.
+    await page.setViewportSize({ width: 1440, height: 420 });
+    await page.goto('/today');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.getByRole('main').focus();
+
+    await page.keyboard.press('Control+k');
+    const search = page.getByLabel('Search commands and actions');
+    await expect(search).toBeVisible({ timeout: 10_000 });
+    await expect(search).toBeFocused();
+    const list = page.getByRole('listbox', { name: 'Available commands' });
+    const options = list.getByRole('option');
+    const count = await options.count();
+    expect(count).toBeGreaterThan(1);
+    expect(
+      await list.evaluate((el) => el.scrollHeight > el.clientHeight),
+      'the command list should scroll at this viewport height',
+    ).toBe(true);
+    const last = options.last();
+    await expect(last).not.toBeInViewport();
+    const lastId = await last.getAttribute('id');
+    expect(lastId, 'every option needs an id for aria-activedescendant').toBeTruthy();
+
+    for (let presses = 0; presses <= count; presses += 1) {
+      if ((await search.getAttribute('aria-activedescendant')) === lastId) break;
+      await page.keyboard.press('ArrowDown');
+    }
+    await expect(search).toHaveAttribute('aria-activedescendant', lastId ?? '');
+    await expect(last).toBeInViewport();
+    await expectNoAxeViolations(page, { disableRules: PALETTE_AXE_EXEMPT });
   });
 
   test('axe clean with Keyboard Shortcuts overlay open (dark)', async ({ page }) => {

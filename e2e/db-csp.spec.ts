@@ -124,6 +124,9 @@ async function expectBootReady(
 
 test.describe('data layer under CSP', () => {
   test('boots, opens IndexedDB and Zod-parses settings with no CSP violation', async ({ page }) => {
+    // Two launches plus the idle catalog load: the waits below add up to about 80 s, so the default 30 s test budget
+    // ran out in WebKit under parallel load before the 30 s catalog poll could finish (KNOWN_ISSUES K24).
+    test.setTimeout(90_000);
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.name));
 
