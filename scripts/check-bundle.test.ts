@@ -4,11 +4,15 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   FORBIDDEN_INITIAL_MODULES,
+  MAX_INITIAL_PRELOAD_GZIP_BYTES,
+  checkInitialPreloadLists,
   findStaticImports,
   forbiddenModules,
   initialModules,
   largestModules,
   parseChunkModulesReport,
+  preloadListGzipBytes,
+  stripPreloadLists,
 } from './check-bundle.ts';
 
 const report = parseChunkModulesReport({
@@ -122,5 +126,67 @@ void describe('findStaticImports', () => {
     assert.ok(found.includes('./open-b.js'));
     assert.ok(found.includes('./side.js'));
     assert.ok(!found.includes('./schema-c.js'));
+  });
+});
+
+void describe('preload-dependency list guard (BND-preload)', () => {
+  void it('leaves chunks with emptied [] preload lists unchanged and counts 0 gzip bytes', () => {
+    const code =
+      'import{t as e}from"./preload-helper-abc.js";const load=()=>e(()=>import("./LazyPage-xyz.js"),[]);export{load};';
+    assert.equal(stripPreloadLists(code, 'assets/routes.js'), code);
+    assert.equal(preloadListGzipBytes(code, 'assets/routes.js'), 0);
+  });
+
+  void it('strips Vite __vite__mapDeps tables and call sites to match the emptied output', () => {
+    const header =
+      'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/LazyPage-xyz.js","assets/Dialog-123.js","assets/schema-456.js"])))=>i.map(i=>d[i]);\n';
+    const withPreload = `${header}import{t as e}from"./preload-helper-abc.js";const a=()=>e(()=>import("./LazyPage-xyz.js"),__vite__mapDeps([0,1,2])),b=()=>e(()=>import("./Other-789.js"),__vite__mapDeps([1]));export{a,b};`;
+    const expected =
+      'import{t as e}from"./preload-helper-abc.js";const a=()=>e(()=>import("./LazyPage-xyz.js"),[]),b=()=>e(()=>import("./Other-789.js"),[]);export{a,b};';
+    assert.equal(stripPreloadLists(withPreload, 'assets/commands.js'), expected);
+    assert.ok(preloadListGzipBytes(withPreload, 'assets/commands.js') > 0);
+  });
+
+  void it('fails loudly if a future Vite version emits an unrecognized __vite__mapDeps shape', () => {
+    const changedShape =
+      'const __vite__mapDeps = (idx) => table[idx];\nexport const a = () => __vite__mapDeps(0);';
+    assert.throws(
+      () => stripPreloadLists(changedShape, 'assets/index-new.js'),
+      /Unrecognized __vite__mapDeps format in assets\/index-new\.js/,
+    );
+  });
+
+  void it('passes under the 1 KB budget and fails with per-chunk details when preload lists regress', () => {
+    const clean = checkInitialPreloadLists([
+      {
+        chunk: 'assets/index-a.js',
+        code: 'import{t as e}from"./preload-helper.js";export const p=()=>e(()=>import("./Lazy.js"),[]);',
+      },
+    ]);
+    assert.equal(clean.totalGzipBytes, 0);
+    assert.deepEqual(clean.perChunk, []);
+    assert.equal(clean.exceeded, false);
+
+    // Build realistic hashed asset names so gzip cannot collapse identical strings into a few bytes.
+    const deps = Array.from(
+      { length: 90 },
+      (_, idx) =>
+        `"assets/chunk-${idx.toString(36)}-${(((idx + 1) * 2654435761) >>> 0).toString(16)}.js"`,
+    ).join(',');
+    const indexList = Array.from({ length: 90 }, (_, idx) => String(idx)).join(',');
+    const bloatedChunk = `const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=[${deps}])))=>i.map(i=>d[i]);\nimport{t as e}from"./preload-helper.js";export const load=()=>e(()=>import("./Page.js"),__vite__mapDeps([${indexList}]));`;
+
+    const bloated = checkInitialPreloadLists([
+      { chunk: 'assets/commands-1.js', code: bloatedChunk },
+      { chunk: 'assets/routes-2.js', code: bloatedChunk },
+    ]);
+    assert.ok(
+      bloated.totalGzipBytes > MAX_INITIAL_PRELOAD_GZIP_BYTES,
+      `expected > ${String(MAX_INITIAL_PRELOAD_GZIP_BYTES)}, got ${String(bloated.totalGzipBytes)}`,
+    );
+    assert.equal(bloated.exceeded, true);
+    assert.equal(bloated.perChunk.length, 2);
+    assert.equal(bloated.perChunk[0]?.chunk, 'assets/commands-1.js');
+    assert.equal(bloated.perChunk[1]?.chunk, 'assets/routes-2.js');
   });
 });

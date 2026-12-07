@@ -4,6 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 export const MAX_INITIAL_GZIP_BYTES = 200 * 1024;
+/**
+ * Maximum gzip bytes that Vite's `__vite__mapDeps` / `m.f=[...]` lazy-import preload lists may occupy across all
+ * initial-route JS chunks (BND-preload). `apps/web/vite.config.ts` drops `hostType === 'js'` preload lists while
+ * keeping `index.html` `<link rel="modulepreload">` tags (`hostType === 'html'`), so the expected cost is 0 B.
+ */
+export const MAX_INITIAL_PRELOAD_GZIP_BYTES = 1024;
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST_DIR = join(REPO_ROOT, 'apps', 'web', 'dist');
 const INDEX_HTML = join(DIST_DIR, 'index.html');
@@ -178,6 +184,72 @@ export function largestModules(modules: readonly InitialModule[], count: number)
     .slice(0, count);
 }
 
+const VITE_MAP_DEPS_DECL_RE =
+  /const __vite__mapDeps=\(i,m=__vite__mapDeps,d=\(m\.f\|\|\(m\.f=\[[^\n]*?\]\)\)\)=>i\.map\(i=>d\[i\]\);\n?/g;
+const VITE_MAP_DEPS_CALL_RE = /__vite__mapDeps\(\[[0-9,\s]*\]\)/g;
+
+/**
+ * Removes Vite's `vite:build-import-analysis` preload-dependency table (`const __vite__mapDeps=...m.f=[...]`) and
+ * replaces each `__vite__mapDeps([...])` call with `[]` (the exact form Vite emits when `resolveDependencies` returns
+ * `[]`). Throws if `__vite__mapDeps` remains so a Vite output-format change fails loudly instead of silently passing.
+ */
+export function stripPreloadLists(code: string, chunkName = 'chunk'): string {
+  if (!code.includes('__vite__mapDeps')) return code;
+  const stripped = code.replace(VITE_MAP_DEPS_DECL_RE, '').replace(VITE_MAP_DEPS_CALL_RE, '[]');
+  if (stripped.includes('__vite__mapDeps')) {
+    throw new Error(
+      `Unrecognized __vite__mapDeps format in ${chunkName}; update stripPreloadLists in scripts/check-bundle.ts.`,
+    );
+  }
+  return stripped;
+}
+
+/** Gzip bytes attributable to Vite's preload-dependency lists in one bundled JS chunk. */
+export function preloadListGzipBytes(
+  code: string,
+  chunkName = 'chunk',
+  fullGzipBytes?: number,
+): number {
+  const stripped = stripPreloadLists(code, chunkName);
+  if (stripped === code) return 0;
+  const before = fullGzipBytes ?? gzipSync(Buffer.from(code, 'utf8'), { level: 9 }).byteLength;
+  const after = gzipSync(Buffer.from(stripped, 'utf8'), { level: 9 }).byteLength;
+  return Math.max(0, before - after);
+}
+
+export interface InitialChunkSource {
+  readonly chunk: string;
+  readonly code: string;
+  readonly gzipBytes?: number;
+}
+
+export interface InitialPreloadListReport {
+  readonly totalGzipBytes: number;
+  readonly perChunk: readonly { readonly chunk: string; readonly gzipBytes: number }[];
+  readonly exceeded: boolean;
+}
+
+/** Measures preload-dependency list gzip cost across initial-route chunks against {@link MAX_INITIAL_PRELOAD_GZIP_BYTES}. */
+export function checkInitialPreloadLists(
+  chunks: readonly InitialChunkSource[],
+  maxBytes = MAX_INITIAL_PRELOAD_GZIP_BYTES,
+): InitialPreloadListReport {
+  let totalGzipBytes = 0;
+  const perChunk: { chunk: string; gzipBytes: number }[] = [];
+  for (const { chunk, code, gzipBytes } of chunks) {
+    const bytes = preloadListGzipBytes(code, chunk, gzipBytes);
+    if (bytes > 0) {
+      totalGzipBytes += bytes;
+      perChunk.push({ chunk, gzipBytes: bytes });
+    }
+  }
+  return {
+    totalGzipBytes,
+    perChunk,
+    exceeded: totalGzipBytes > maxBytes,
+  };
+}
+
 function formatKb(bytes: number): string {
   return `${(bytes / 1024).toFixed(2)} KB`;
 }
@@ -187,6 +259,7 @@ function main(): void {
   let totalRaw = 0;
   let totalGzip = 0;
   let failed = false;
+  const initialChunkSources: InitialChunkSource[] = [];
 
   console.log('Initial route JS bundle check (budget: 200.00 KB gzip):');
   for (const filePath of files) {
@@ -195,6 +268,7 @@ function main(): void {
     totalRaw += buf.byteLength;
     totalGzip += gz;
     const rel = filePath.slice(DIST_DIR.length + 1).replace(/\\/g, '/');
+    initialChunkSources.push({ chunk: rel, code: buf.toString('utf8'), gzipBytes: gz });
     console.log(
       `  ${rel.padEnd(42)} raw ${formatKb(buf.byteLength).padStart(9)} | gzip ${formatKb(gz).padStart(9)}`,
     );
@@ -203,6 +277,20 @@ function main(): void {
   console.log(
     `  ${'TOTAL'.padEnd(42)} raw ${formatKb(totalRaw).padStart(9)} | gzip ${formatKb(totalGzip).padStart(9)}`,
   );
+
+  const preloadReport = checkInitialPreloadLists(initialChunkSources);
+  console.log(
+    `Initial-route preload-dependency lists: ${formatKb(preloadReport.totalGzipBytes)} gzip (budget: ${formatKb(MAX_INITIAL_PRELOAD_GZIP_BYTES)} gzip)`,
+  );
+  for (const { chunk, gzipBytes } of preloadReport.perChunk) {
+    console.log(`  ${chunk.padEnd(42)} preload gzip ${formatKb(gzipBytes).padStart(9)}`);
+  }
+  if (preloadReport.exceeded) {
+    console.error(
+      `FAIL: Initial-route preload-dependency lists are ${formatKb(preloadReport.totalGzipBytes)} gzip, exceeding the ${formatKb(MAX_INITIAL_PRELOAD_GZIP_BYTES)} budget (BND-preload; check build.modulePreload in apps/web/vite.config.ts).`,
+    );
+    failed = true;
+  }
 
   if (!existsSync(CHUNK_MODULES_JSON)) {
     console.error(
