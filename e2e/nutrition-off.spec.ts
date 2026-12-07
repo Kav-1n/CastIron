@@ -117,6 +117,9 @@ test.describe('Open Food Facts name search', () => {
     await openSearch(page, 'oats');
     const button = page.getByRole('button', { name: "Search Open Food Facts for 'oats'" });
     await expect(button).toBeEnabled();
+    // Let the app's own background loads (such as the exercise data) finish first: WebKit logs a console error for a
+    // load that the switch to offline cuts off, and that is not what this test is about.
+    await page.waitForLoadState('networkidle');
     await context.setOffline(true);
     await expect(button).toBeDisabled();
     await expect(page.getByText('Offline — connect to search Open Food Facts')).toBeVisible();
