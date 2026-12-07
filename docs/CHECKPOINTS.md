@@ -1226,3 +1226,19 @@ Newest last. One entry per milestone: what changed, where, and verification.
   full gate after each merge stays, so every merged tree still passes one independent full CI.
 - **K24-shell:** fix `2acdaaf` (focus return no longer depends on frames; Escape closes the palette before focus
   arrives) is in its `--repeat-each=5` check.
+
+## 2026-12-07 23:35 UTC — B5b-2 in review; a pkill killed every Playwright run on the server
+- **Incident:** at 23:11:43 the B7b worker ran `pkill -f "playwright test"` in its worktree. It matched every Playwright
+  process on the server and killed B6a's final CI during E2E (format, lint, typecheck, coverage with 3,131 tests and
+  93.77% lines, test:scripts, build, check:bundle at 189.48 KB, audit and all desktop-chromium E2E had passed), the
+  K24-shell repeat check waiting in the queue, a NotEnoughNotes recheck and B5b-2's WebKit rerun. Two minutes later the
+  B5b-1 fixer killed by a narrower pattern and by port. About an hour of shared queue time was lost. AGENTS.md now says
+  to kill only processes you started (`82475f6`); every running worker, the review template and the NotEnoughNotes
+  coordinator have the rule. B6a's passed stages plus an E2E rerun on the same commit count as its final gate; K24-shell
+  re-queued its check.
+- **B5b-2** built (`612d241`; gate on `6336bb9`: unit 3,233 passed, bundle +2.18 KB as approved, audit clean; E2E 485
+  passed, 54 skipped, 4 WebKit failures outside its specs that pass alone, except `shell:133` on iphone-webkit, which
+  fails the same way on plain integration). Review by gemini-4-neon (`ctx_3ca065aa7243`, port 4962, targeted checks).
+- **Merge note:** B5b-1 types `HistoryState.prefillCustomFood` as `PrefillCustomFood` and B5b-2 as `unknown`; TypeScript
+  rejects two types for one merged interface property (TS2717), so the B5b-2 merge makes both `unknown` (B5b-2 validates
+  the router state anyway). The reviewer checks that what B5b-1 writes is what B5b-2 reads.
