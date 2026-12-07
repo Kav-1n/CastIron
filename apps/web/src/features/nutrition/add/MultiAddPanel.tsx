@@ -322,8 +322,7 @@ export function MultiAdd({
           </Button>
           <Button
             variant="primary"
-            isPending={busy}
-            isDisabled={text.trim() === ''}
+            isDisabled={busy || text.trim() === ''}
             onPress={() => {
               void review();
             }}
@@ -369,8 +368,7 @@ export function MultiAdd({
         </Button>
         <Button
           variant="primary"
-          isPending={busy}
-          isDisabled={valid.length === 0}
+          isDisabled={busy || valid.length === 0}
           aria-label={`Add all (${String(valid.length)}) to ${sectionName(sections, section)}`}
           onPress={() => {
             void addAll();
