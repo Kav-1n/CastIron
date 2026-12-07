@@ -44,6 +44,13 @@ export function subscribeTodayCardsPreference(listener: () => void): () => void 
   return subscribeDeviceKey('castiron.today.cards', listener);
 }
 
+export const TODAY_NOTICE_ORDER_LIMIT = 20;
+
+/** True when a Today card belongs to the pinned notice tier (`order < 20`). */
+export function isTodayNoticeCard(card: Pick<TodayCardContribution, 'order'>): boolean {
+  return card.order < TODAY_NOTICE_ORDER_LIMIT;
+}
+
 export interface ResolvedTodayCard {
   readonly card: TodayCardContribution;
   readonly hidden: boolean;
@@ -51,9 +58,12 @@ export interface ResolvedTodayCard {
 
 /**
  * Resolves contributed Today cards against device-local `{ order, hidden }` preferences (TD-1):
+ * - Notice cards (`order < 20`) always resolve ahead of all other cards, sorted stably by `order`
+ *   (ties keep contributed order); their saved positions in `pref.order` are ignored.
  * - Unknown card ids in `pref.order` / `pref.hidden` are ignored.
- * - Cards present in `pref.order` keep their saved relative order.
- * - Cards missing from `pref.order` are placed after ordered cards in their contributed `order`.
+ * - Non-notice cards present in `pref.order` keep their saved relative order.
+ * - Non-notice cards missing from `pref.order` are placed after ordered cards in their contributed `order`.
+ * - Hidden flags are kept as stored for every card, including notices.
  */
 export function resolveTodayCards(
   contributed: readonly TodayCardContribution[],
@@ -65,8 +75,12 @@ export function resolveTodayCards(
   }
 
   const hiddenSet = new Set(pref.hidden.filter((id) => byId.has(id)));
-  const ordered: TodayCardContribution[] = [];
-  const placed = new Set<string>();
+  const notices = contributed
+    .filter((card) => isTodayNoticeCard(card))
+    .sort((a, b) => a.order - b.order);
+
+  const ordered: TodayCardContribution[] = [...notices];
+  const placed = new Set<string>(notices.map((card) => card.id));
 
   for (const id of pref.order) {
     const card = byId.get(id);

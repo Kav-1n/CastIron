@@ -28,6 +28,7 @@ export interface ActionContext {
 export interface TodayCardContribution {
   readonly id: string;
   readonly title: string;
+  /** Below 20 is the notice tier, always shown first and never reordered by the user. */
   readonly order: number;
   readonly Component: ComponentType;
 }
@@ -67,11 +68,14 @@ export type CommandScope = 'global' | `/${string}`;
 
 export interface CommandContribution {
   readonly id: string;
-  readonly keys: string;
+  /** Absent: palette only, no shortcut. */
+  readonly keys?: string;
   readonly label: string;
   readonly scope: CommandScope;
   readonly run: (ctx: ActionContext) => void | Promise<void>;
 }
+
+export type KeyedCommandContribution = CommandContribution & { readonly keys: string };
 
 export type MoreLinkGroup = 'tracking' | 'account' | 'app';
 

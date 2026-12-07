@@ -110,7 +110,9 @@ function assertUniqueId(seen: Set<string>, id: string, kind: string): void {
  * Builds and validates a registry from an array of feature contributions.
  * Throws when two contributions register the same id (settings section, Today card, quick action,
  * command, or shell slot), when a settings section uses an unknown id in dev/test (warns and skips
- * in production), or when two commands register conflicting keys in overlapping scopes.
+ * in production), when a command specifies blank keys, or when two keyed commands register
+ * conflicting keys in overlapping scopes. Commands that omit `keys` are palette-only (no shortcut
+ * binding or clash check).
  */
 export function buildRegistry(
   contributionsList: readonly FeatureContributions[],
@@ -216,7 +218,14 @@ export function buildRegistry(
 
     for (const cmd of contrib.commands ?? []) {
       assertUniqueId(seenCommands, cmd.id, 'command');
-      registerBinding(cmd.id, cmd.keys, cmd.scope);
+      if (cmd.keys !== undefined) {
+        if (cmd.keys.trim() === '') {
+          throw new Error(
+            `Command "${cmd.id}" has blank keys; omit keys for a palette-only command.`,
+          );
+        }
+        registerBinding(cmd.id, cmd.keys, cmd.scope);
+      }
       commands.push(cmd);
     }
 
