@@ -177,8 +177,14 @@ test.describe('B4b sync', () => {
     await createAccount(page, uniqueAccount('Phone'));
     await openToday(page);
     await expectSynced(page, [id]);
-    // A signed-in boot does load the lazy sync code (the pattern above matches real chunk names).
-    expect(requested.some((path) => /\/assets\/engine-[\w-]+\.js$/.test(path))).toBe(true);
+    // A signed-in boot does load the lazy sync code (the pattern above matches real chunk names). Polled: the harness's
+    // own engine copy can already have pushed the seeded record while creating the account, so the app can look synced before its idle boot
+    // step has fetched the lifecycle and then the engine chunk.
+    await expect
+      .poll(() => requested.some((path) => /\/assets\/engine-[\w-]+\.js$/.test(path)), {
+        timeout: SYNC_TIMEOUT,
+      })
+      .toBe(true);
 
     expect(await signOutRemoveData(page)).toBe(true);
     const names = await page.evaluate(async () =>
