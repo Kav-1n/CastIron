@@ -1,78 +1,24 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { addDays, isDay, todayDay, type Day } from './dates';
+import {
+  canPromptInstall,
+  promptInstall,
+  subscribeInstall,
+  type InstallOutcome,
+} from './installPrompt';
 import { readStorage, removeStorage, writeStorage } from './storage';
 
 /**
- * Install-to-Home-Screen helpers shared by onboarding (B7a1) and the Today install card (B8).
+ * Install-to-Home-Screen helpers shared by onboarding (B7a1) and the Today install card (B8). This is the one public
+ * path: the boot listener lives in `installPrompt.ts` (so `main.tsx` does not pull the hooks into the entry chunk) and
+ * is re-exported here.
  *
  * Chromium-family browsers fire `beforeinstallprompt`; Safari (iOS and macOS) never does, so
  * `initInstallPrompt()` is a harmless no-op there and `isIosSafari()` drives the manual Share steps.
  */
 
-export type InstallOutcome = 'accepted' | 'dismissed' | 'unavailable';
-
-/** The non-standard Chromium event (not in `lib.dom`). */
-interface BeforeInstallPromptEvent extends Event {
-  prompt(): Promise<void>;
-  readonly userChoice: Promise<{ readonly outcome: 'accepted' | 'dismissed' }>;
-}
-
-let deferredPrompt: BeforeInstallPromptEvent | null = null;
-let initialized = false;
-const listeners = new Set<() => void>();
-
-function emit(): void {
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function getSnapshot(): boolean {
-  return deferredPrompt !== null;
-}
-
-function onBeforeInstallPrompt(event: Event): void {
-  // Keep the event so a visible button (not the browser mini-infobar) decides when to ask.
-  event.preventDefault();
-  deferredPrompt = event as BeforeInstallPromptEvent;
-  emit();
-}
-
-function onAppInstalled(): void {
-  deferredPrompt = null;
-  emit();
-}
-
-/**
- * Starts listening for `beforeinstallprompt` and `appinstalled`. Idempotent: call it once at module
- * start, before the app renders, so an early event is not missed.
- */
-export function initInstallPrompt(): void {
-  if (initialized || typeof window === 'undefined') return;
-  initialized = true;
-  window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
-  window.addEventListener('appinstalled', onAppInstalled);
-}
-
-async function promptInstall(): Promise<InstallOutcome> {
-  const event = deferredPrompt;
-  if (event === null) return 'unavailable';
-  // A kept event can only be used once, accepted or not.
-  deferredPrompt = null;
-  emit();
-  try {
-    await event.prompt();
-    const choice = await event.userChoice;
-    return choice.outcome;
-  } catch {
-    return 'unavailable';
-  }
-}
+export { initInstallPrompt } from './installPrompt';
+export type { InstallOutcome };
 
 export interface InstallPromptState {
   /** True while a native install prompt is available (never on Safari or when already installed). */
@@ -82,7 +28,7 @@ export interface InstallPromptState {
 }
 
 export function useInstallPrompt(): InstallPromptState {
-  const canPrompt = useSyncExternalStore(subscribe, getSnapshot, () => false);
+  const canPrompt = useSyncExternalStore(subscribeInstall, canPromptInstall, () => false);
   const prompt = useCallback(() => promptInstall(), []);
   return useMemo(() => ({ canPrompt, prompt }), [canPrompt, prompt]);
 }
