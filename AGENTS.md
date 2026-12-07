@@ -60,6 +60,26 @@ macros, food database), and **improves on both** (do not clone them).
 - Playwright Chromium and WebKit and their system libraries are installed. Every worktree that runs Playwright uses
   its own port: `export E2E_PORT=NNNN`. Run long commands (CI, E2E) under `timeout`; a Playwright worker can hang on
   teardown after the last test.
+- **Server CPU rules (owner, 2026-12-07 21:42 UTC).** RAM is not the limit; load spikes come from several whole-repo
+  runs starting at once, each using every core. There is no fixed worker count, but every worker follows these rules:
+  1. **Heavy runs wait in one shared queue for both projects:** `/home/kav1nraavii/orca/shared/heavy.sh`, also
+     reached as `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh` and `scripts/heavy.sh`. It runs at most
+     two heavy runs at a time on the server, first come first served, under `nice -n 10`, and refuses to start (exit
+     75) while `/home` has less than 10 GB free. Heavy means a full `npm run ci`, a full E2E run, a Playwright run of
+     more than one spec file, a coverage run, and repeat or flake loops. Example: `heavy.sh timeout 3600 npm run ci`;
+     `heavy.sh --status` shows the slots and the line.
+  2. **Thread caps are in the configs:** Playwright runs 2 workers and Vitest 2. `--workers=1` or `--maxWorkers=1` may
+     lower them; never raise them.
+  3. **While building, check only what changed:** `npm run lint:changed` (ESLint with its cache on the files changed
+     against the integration branch, plus uncommitted and untracked files), `npm run typecheck` (incremental after the
+     first run), the unit tests of the files you touch, and single E2E specs. Full lint, typecheck and CI run once, at
+     the pre-merge gate, through the queue.
+  4. **Long loops and long WebKit runs run under `nice -n 10`** (the queue does this). Run WebKit only where a check
+     needs Safari behaviour, and `--project=desktop-chromium` otherwise; the full CI still runs all three projects.
+  5. **E2E runs against one production build:** run `npm run build` once, then the specs (Playwright starts the Node
+     server on that build); never start a dev server for E2E.
+
+  The coordinator keeps `df -h /home` above 10 GB free and releases finished workers.
 - Laptop-era briefs say `. .\scripts\env.ps1` and `$env:E2E_PORT = 'NNNN'`: use the bash lines above instead.
 
 ## Environment (Windows laptop, PowerShell 5.1) — no longer runs agents
