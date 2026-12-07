@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { askAiCalls, installAskAiMocks, setAskAiMocks } from './fixtures/nutrition/ask-ai/mocks';
 import { jpegProblems } from './fixtures/nutrition/ask-ai/jpeg';
 import {
@@ -31,6 +31,14 @@ import { expect, test } from './support/test';
 // page.route can't see requests a service worker makes; keep the worker out so the seed page is always routed. The
 // offline test below turns it back on.
 test.use({ serviceWorkers: 'block' });
+
+/**
+ * The visible copy of a message. Every status the page shows is also spoken through a polite live region (role
+ * status, sr-only) with the same words, so a bare `getByText` finds two elements; this one leaves the live region out.
+ */
+function shown(page: Page, text: string, options?: { exact?: boolean }): Locator {
+  return page.getByText(text, options).and(page.locator(':not([aria-live])'));
+}
 
 const today = localDay();
 const ASK_AI_URL = `/food/${today}/ask-ai`;
@@ -79,7 +87,7 @@ async function pick(page: Page, file: PhotoFile, button = 'Choose photo'): Promi
 
 async function pickMeal(page: Page, photo: Buffer, button = 'Choose photo'): Promise<void> {
   await pick(page, mealFile(photo), button);
-  await expect(page.getByText('Photo ready. Location data removed.')).toBeVisible({
+  await expect(shown(page, 'Photo ready. Location data removed.')).toBeVisible({
     timeout: 45_000,
   });
 }
@@ -352,7 +360,7 @@ test.describe('Ask your AI: share flow', () => {
       files: [{ name: 'castiron-meal.jpg', type: 'image/jpeg' }],
     });
     await expectShareable(page, 'share');
-    await expect(page.getByText('Prompt copied.')).toBeVisible();
+    await expect(shown(page, 'Prompt copied.')).toBeVisible();
 
     await reachReview(page);
     await expect(answerBox(page)).toHaveValue(ANSWER);
@@ -371,7 +379,7 @@ test.describe('Ask your AI: share flow', () => {
     await expect(rows(page).nth(4).getByRole('textbox')).toHaveValue(/Gochujang/);
     await expect(rows(page).nth(4).getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
 
-    await expect(page.getByText('Skipped 1 line.')).toBeVisible();
+    await expect(shown(page, 'Skipped 1 line.')).toBeVisible();
     await page.getByRole('button', { name: 'Show skipped lines' }).click();
     const skipped = page.getByRole('list', { name: 'Skipped lines' });
     await expect(skipped).toContainText('Steamed carrots');
@@ -398,12 +406,12 @@ test.describe('Ask your AI: share flow', () => {
     const photo = await buildMealPhoto(page);
     await openAskAi(page);
     await pickMeal(page, photo);
-    const assertive = page.locator('[aria-live="assertive"]');
+    const assertive = page.locator('[role="alert"][aria-live="assertive"]');
     const share = page.getByRole('button', { name: 'Copy prompt & share photo' });
 
     await setAskAiMocks(page, { shareReject: 'AbortError' });
     await share.click();
-    await expect(page.getByText('Prompt copied.')).toBeVisible();
+    await expect(shown(page, 'Prompt copied.')).toBeVisible();
     await expect.poll(async () => (await askAiCalls(page)).length).toBe(2);
     await expect(page.locator('[data-ask-ai-status="fail"]')).toHaveCount(0);
     await expect(assertive).toHaveText('');
@@ -412,13 +420,13 @@ test.describe('Ask your AI: share flow', () => {
     await share.click();
     const failure =
       "Couldn't open the share sheet. Save the photo instead, then attach it in your AI app.";
-    await expect(page.getByText(failure)).toBeVisible();
+    await expect(shown(page, failure)).toBeVisible();
     await expect(assertive).toHaveText(failure);
 
     await setAskAiMocks(page, { shareReject: null, writeTextReject: 'NotAllowedError' });
     await share.click();
     await expect(
-      page.getByText("Couldn't copy the prompt. Try again, or copy it from See the prompt."),
+      shown(page, "Couldn't copy the prompt. Try again, or copy it from See the prompt."),
     ).toBeVisible();
   });
 
@@ -429,12 +437,12 @@ test.describe('Ask your AI: share flow', () => {
     await setAskAiMocks(page, { readTextReject: 'NotAllowedError' });
     await paste(page);
     await expect(answerBox(page)).toBeFocused();
-    await expect(page.getByText('Touch and hold in the box, then tap Paste.')).toBeVisible();
+    await expect(shown(page, 'Touch and hold in the box, then tap Paste.')).toBeVisible();
 
     await setAskAiMocks(page, { readTextReject: null, clipboardText: '   ' });
     await paste(page);
     await expect(
-      page.getByText('Your clipboard is empty. Copy the answer in your AI app first.'),
+      shown(page, 'Your clipboard is empty. Copy the answer in your AI app first.'),
     ).toBeVisible();
   });
 });
@@ -488,13 +496,13 @@ test.describe('Ask your AI: copy-photo flow', () => {
     await expect(page.getByRole('button', { name: 'Share photo' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Copy photo' }).click();
-    await expect(page.getByText('Photo copied.')).toBeVisible();
+    await expect(shown(page, 'Photo copied.')).toBeVisible();
     const writes = (await askAiCalls(page)).filter((call) => call.call === 'write');
     expect(writes).toEqual([{ call: 'write', count: 1, types: ['image/png'], promise: true }]);
     await expectShareable(page, 'write');
 
     await page.getByRole('button', { name: 'Copy prompt', exact: true }).click();
-    await expect(page.getByText('Prompt copied.')).toBeVisible();
+    await expect(shown(page, 'Prompt copied.')).toBeVisible();
     const texts = (await askAiCalls(page)).filter((call) => call.call === 'writeText');
     expect(texts).toEqual([{ call: 'writeText', text: PROMPT }]);
 
@@ -528,7 +536,7 @@ test.describe('Ask your AI: copy-photo flow', () => {
     await setAskAiMocks(page, { readTextReject: 'NotAllowedError' });
     await paste(page);
     await expect(answerBox(page)).toBeFocused();
-    await expect(page.getByText('Click in the box and press Ctrl+V (⌘V on a Mac).')).toBeVisible();
+    await expect(shown(page, 'Click in the box and press Ctrl+V (⌘V on a Mac).')).toBeVisible();
   });
 });
 
@@ -544,7 +552,8 @@ test.describe('Ask your AI: photo that cannot be opened, and answer problems', (
     await openAskAi(page);
     await pick(page, heicFile());
     await expect(
-      page.getByText(
+      shown(
+        page,
         "Castiron couldn't open this photo. Choose a JPEG or PNG, or describe the meal instead.",
       ),
     ).toBeVisible({ timeout: 30_000 });
@@ -572,7 +581,7 @@ test.describe('Ask your AI: photo that cannot be opened, and answer problems', (
     for (const [text, message] of cases) {
       await answerBox(page).fill(text);
       await findFoods(page);
-      await expect(page.getByText(message)).toBeVisible();
+      await expect(shown(page, message)).toBeVisible();
       await expect(answerBox(page)).toBeFocused();
       await expect(answerBox(page)).toHaveAttribute('aria-invalid', 'true');
       await expect(page.getByRole('heading', { level: 2, name: /^Check the foods/ })).toHaveCount(
@@ -648,7 +657,11 @@ test.describe('Ask your AI: offline, and nothing kept', () => {
     expect(changedKeys(before.local, reviewing.local)).toEqual(['castiron.askAi.noticeSeen']);
     expect(changedKeys(before.session, reviewing.session)).toEqual([]);
     expect(changedKeys(before.caches, reviewing.caches)).toEqual([]);
-    expect(changedKeys(before.idb, reviewing.idb)).toEqual([]);
+    // The app's own diagnostics ring (ARCHITECTURE §17) may take a background line while the browser is offline;
+    // Ask your AI writes nothing to it (it never logs). Every other store must be untouched.
+    expect(
+      changedKeys(before.idb, reviewing.idb).filter((name) => !name.endsWith('/diagnostics')),
+    ).toEqual([]);
 
     await page.getByRole('button', { name: 'Add all (4)' }).click();
     await expect(toast(page, /^Added 4 foods to /)).toBeVisible();
@@ -697,9 +710,7 @@ for (const phone of [false, true]) {
       await askAiShot(page, info, 'photo-ready');
 
       await findFoods(page);
-      await expect(
-        page.getByText("There's no answer to read yet.", { exact: false }),
-      ).toBeVisible();
+      await expect(shown(page, "There's no answer to read yet.", { exact: false })).toBeVisible();
       await expectAxeClean(page);
       await askAiShot(page, info, 'answer-problem');
 
