@@ -135,7 +135,7 @@ describe('triggers', () => {
     const send = (message: SyncMessage): void => {
       listener?.(message);
     };
-    send({ type: 'status', status: 'account' } as SyncMessage);
+    send({ type: 'status', status: 'account' });
     send({ type: 'dirty' });
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 500);
     send({ type: 'dirty' });
@@ -285,7 +285,7 @@ describe('triggers', () => {
     await engine.requestSync();
     await engine.stop();
     expect(server.log.filter((e) => e.path === PULL)).toHaveLength(0);
-    expect(await engine.retryForeign()).toBeUndefined();
+    await expect(engine.retryForeign()).resolves.toBeUndefined();
   });
 });
 

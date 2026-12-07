@@ -1,6 +1,5 @@
 /** The worker handle (§10): one module worker, started on first use, terminated before a database delete. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createCryptoApi } from '../workers/crypto.worker.ts';
 import {
   getCrypto,
   isCryptoRunning,
@@ -8,6 +7,7 @@ import {
   terminateCrypto,
   type CryptoClient,
 } from './crypto-client.ts';
+import { createCryptoApi } from './test/harness.ts';
 
 class FakeWorker {
   static created: FakeWorker[] = [];

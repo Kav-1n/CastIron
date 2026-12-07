@@ -10,7 +10,6 @@ import { getDb } from '../db/open.ts';
 import { DB_NAME, SYNCED_TABLES, syncedTable, type CastironDb } from '../db/schema.ts';
 import { resetDatabase, testId, water } from '../db/test/helpers.ts';
 import { put } from '../db/write.ts';
-import { createCryptoApi } from '../workers/crypto.worker.ts';
 import {
   changePassphrase,
   checkPassphrase,
@@ -47,7 +46,13 @@ import {
   STATE,
 } from './state.ts';
 import { resetSyncStatusForTests } from './status.ts';
-import { dataFetch, disposeDevices, makeDevice, type Device } from './test/harness.ts';
+import {
+  createCryptoApi,
+  dataFetch,
+  disposeDevices,
+  makeDevice,
+  type Device,
+} from './test/harness.ts';
 import {
   createReferenceServer,
   errorResponse,
@@ -92,7 +97,7 @@ afterEach(async () => {
 });
 
 /** A new device whose database, session and crypto the account API uses from now on. */
-async function useDevice(
+async function switchToDevice(
   name: string,
   wrap?: (api: CryptoClient) => CryptoClient,
 ): Promise<Device> {
@@ -131,7 +136,7 @@ async function created(
   name: string,
   username = 'lifter',
 ): Promise<{ device: Device; kit: string }> {
-  const device = await useDevice(name);
+  const device = await switchToDevice(name);
   const result = await createAccount(username, PASS, name);
   if (!result.ok) throw new Error(`createAccount failed: ${result.error}`);
   return { device, kit: result.recoveryKey };
@@ -139,7 +144,7 @@ async function created(
 
 describe('create account', () => {
   it('stores the key and identity and queues every local record', async () => {
-    const device = await useDevice('a');
+    const device = await switchToDevice('a');
     await put('waterLogs', water(), device.db);
     await device.db.foreign.put({
       id: testId(),
@@ -169,7 +174,7 @@ describe('create account', () => {
   });
 
   it('refuses a second account while signed in, and runs one operation at a time', async () => {
-    await useDevice('a');
+    await switchToDevice('a');
     const [first, second] = await Promise.all([
       createAccount('lifter', PASS, 'a'),
       createAccount('other', PASS, 'a'),
@@ -179,7 +184,7 @@ describe('create account', () => {
   });
 
   it('maps every refusal before and after the request', async () => {
-    const device = await useDevice('a');
+    const device = await switchToDevice('a');
     expect(await createAccount('a', PASS, 'a')).toEqual({ ok: false, error: 'invalidUsername' });
     expect(await createAccount('lifter', 'short', 'a')).toEqual({
       ok: false,
@@ -198,12 +203,12 @@ describe('create account', () => {
 
   it('reports a taken username', async () => {
     await created('a');
-    await useDevice('b');
+    await switchToDevice('b');
     expect(await createAccount('lifter', PASS, 'b')).toEqual({ ok: false, error: 'usernameTaken' });
   });
 
   it('reports an expired handle when the prompt took too long', async () => {
-    const device = await useDevice('a');
+    const device = await switchToDevice('a');
     let clock = Date.now();
     const api = createCryptoApi({ getDb: () => device.db, fetch: dataFetch(), now: () => clock });
     setAccountDepsForTests({
@@ -225,7 +230,7 @@ describe('create account', () => {
 describe('sign in', () => {
   it('signs a new device in without asking, then refuses a wrong passphrase', async () => {
     await created('a');
-    const b = await useDevice('b');
+    const b = await switchToDevice('b');
     expect(await signIn('lifter', `${PASS}x`, 'b', choices())).toEqual({
       ok: false,
       error: 'credentials',
@@ -248,7 +253,7 @@ describe('sign in', () => {
 
   it('asks about local data: cancel changes nothing and signs the session out', async () => {
     await created('a');
-    const b = await useDevice('b');
+    const b = await switchToDevice('b');
     await put('waterLogs', water(), b.db);
     const asked = choices('cancel');
     expect(await signIn('lifter', PASS, 'b', asked)).toEqual({ ok: false, error: 'cancelled' });
@@ -261,7 +266,7 @@ describe('sign in', () => {
 
   it('replaces local data on request, asking about photos', async () => {
     await created('a');
-    const b = await useDevice('b');
+    const b = await switchToDevice('b');
     await put('waterLogs', water(), b.db);
     await setCursor(b.db, 4);
     const asked = choices('replace', true);
@@ -306,7 +311,7 @@ describe('sign in', () => {
 
   it('maps rate limits, an update requirement and a failed unwrap', async () => {
     await created('a');
-    const b = await useDevice('b');
+    const b = await switchToDevice('b');
     const removeLimit = server.intercept((request) =>
       request.path === '/api/auth/prelogin'
         ? errorResponse('rate_limited', {}, { 'Retry-After': '30' })
@@ -337,7 +342,7 @@ describe('sign in', () => {
 
   it('stays uniform when the server sends unsupported key parameters', async () => {
     await created('a');
-    await useDevice('b');
+    await switchToDevice('b');
     server.intercept((request) =>
       request.path === '/api/auth/prelogin'
         ? Response.json({ salt: 'A'.repeat(22), kdf: { alg: 'argon2id', v: 1, m: 1, t: 1, p: 1 } })
@@ -386,7 +391,7 @@ describe('recovery kit', () => {
     expect(await verifyRecoveryKit('lifter', kit)).toEqual({ ok: false, error: 'wrongKey' });
     expect(await rotateRecoveryKit(NEW_PASS)).toEqual({ ok: false, error: 'credentials' });
 
-    const b = await useDevice('b');
+    const b = await switchToDevice('b');
     expect(await recover('lifter', rotated.recoveryKey, 'short', 'b', choices())).toEqual({
       ok: false,
       error: 'weakPassphrase',
@@ -405,7 +410,7 @@ describe('recovery kit', () => {
 
   it('refuses a wrong kit and a cancelled data choice without changing the account', async () => {
     const { kit } = await created('a');
-    const b = await useDevice('b');
+    const b = await switchToDevice('b');
     expect(await recover('lifter', NOT_A_KIT, NEW_PASS, 'b', choices())).toEqual({
       ok: false,
       error: 'wrongKey',
@@ -430,7 +435,7 @@ describe('passphrase change', () => {
       reason: 'tooShort',
     });
     expect(await changePassphrase(PASS, NEW_PASS)).toEqual({ ok: true });
-    await useDevice('b');
+    await switchToDevice('b');
     expect(await signIn('lifter', PASS, 'b', choices())).toEqual({
       ok: false,
       error: 'credentials',
@@ -516,7 +521,7 @@ describe('account reset', () => {
     expect(server.records('lifter').size).toBe(0);
 
     // The new passphrase opens the new key on another device.
-    await useDevice('b');
+    await switchToDevice('b');
     expect(await signIn('lifter', NEW_PASS, 'b', choices())).toEqual({ ok: true });
   });
 
@@ -531,7 +536,7 @@ describe('account reset', () => {
   });
 
   it('needs a signed-in account and a stored key', async () => {
-    const device = await useDevice('a', (api) => ({
+    const device = await switchToDevice('a', (api) => ({
       ...api,
       prepareReset: () => Promise.resolve({ ok: false, error: 'noKey' } as const),
     }));
@@ -596,7 +601,7 @@ describe('account deletion', () => {
 describe('sessions and summary', () => {
   it('lists and revokes sessions and reads the summary', async () => {
     const { device: a } = await created('a');
-    await useDevice('b');
+    await switchToDevice('b');
     expect((await signIn('lifter', PASS, 'b', choices())).ok).toBe(true);
     const listed = await listSessions();
     if (!listed.ok) throw new Error(listed.error);
@@ -637,7 +642,7 @@ describe('sessions and summary', () => {
 
 describe('pass-throughs', () => {
   it('checks and generates passphrases in the worker', async () => {
-    await useDevice('a');
+    await switchToDevice('a');
     expect(await checkPassphrase('short', null)).toEqual({ ok: false, reason: 'tooShort' });
     expect(await checkPassphrase('lifter lifter lifter lifter', 'lifter')).toMatchObject({
       ok: false,

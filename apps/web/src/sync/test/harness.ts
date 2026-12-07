@@ -12,7 +12,10 @@ import wordsRaw from '../../../../../tools/data/fixtures/words.json?raw';
 import { storeDek, toBase64url } from '../../db/keys.ts';
 import { ensureMeta } from '../../db/open.ts';
 import { createDb, type CastironDb, type SyncIdentity } from '../../db/schema.ts';
-import { createCryptoApi } from '../../workers/crypto.worker.ts';
+// Tests run the real worker module in-process (Node has no module Worker); production code spawns it only through
+// crypto-client.ts. This file is the one place sync tests reach it, and re-exports what they need.
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- test-only in-process worker, see above
+import { createCryptoApi, encryptRecord } from '../../workers/crypto.worker.ts';
 import type { CryptoClient } from '../crypto-client.ts';
 import { createEngine, type Engine, type EngineDeps } from '../engine.ts';
 import { setFlag, setIdentity, STATE } from '../state.ts';
@@ -20,6 +23,9 @@ import { createTransport, type Transport } from '../transport.ts';
 import type { ReferenceClient, ReferenceServer } from './referenceServer.ts';
 
 export const TEST_CLIENT_VERSION = '1.0.0';
+
+/** The real worker API, run in-process (see the import above). */
+export { createCryptoApi, encryptRecord };
 
 const encoder = new TextEncoder();
 const WORDS_BYTES = encoder.encode(wordsRaw);

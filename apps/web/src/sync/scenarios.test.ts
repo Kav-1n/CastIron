@@ -3,13 +3,11 @@
  * follow-ups): real engine, real transport, real crypto API, one fake-indexeddb database per device.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TableName } from '@castiron/core/schema';
 import { canonicalJson, initialClock, stamp, type StampInput } from '@castiron/core/sync';
 import { defaultSettings } from '../db/read/settings.ts';
 import { put, remove, type PutInput } from '../db/write.ts';
 import { resetDatabase, testId, water } from '../db/test/helpers.ts';
 import { SYNCED_TABLES, syncedTable, type CastironDb } from '../db/schema.ts';
-import { encryptRecord } from '../workers/crypto.worker.ts';
 import { STATUS_COPY } from './engine.ts';
 import {
   getCursor,
@@ -25,6 +23,7 @@ import { getSyncStatus, resetSyncStatusForTests } from './status.ts';
 import {
   accountKey,
   disposeDevices,
+  encryptRecord,
   engineFor,
   makeDevice,
   signInDirect,
@@ -148,8 +147,8 @@ async function blobFor(
   const key = await accountKey(account.userId, account.dekGen);
   return encryptRecord(key, userId, account.dekGen, {
     id,
-    table: table as TableName,
-    record: record as never,
+    table,
+    record,
   });
 }
 
@@ -254,7 +253,7 @@ describe('merge flow (§5.3)', () => {
 
     // B's local data, written signed out (not enqueued), and newer than A's settings.
     await put('waterLogs', water(amount(300)), b.db);
-    await put('settings', { ...settings } as PutInput<'settings'>, b.db);
+    await put('settings', { ...settings }, b.db);
     await signInDirect(b, account, { merge: true });
     await sync(b);
     expect(await getFlag(b.db, STATE.firstSyncPending)).toBe(false);

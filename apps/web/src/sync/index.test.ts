@@ -5,13 +5,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb } from '../db/open.ts';
 import { resetDatabase } from '../db/test/helpers.ts';
-import { createCryptoApi } from '../workers/crypto.worker.ts';
 import { setAccountDepsForTests } from './account.ts';
 import type { CryptoClient } from './crypto-client.ts';
 import type * as EngineModule from './engine.ts';
 import * as sync from './index.ts';
 import { setLifecycleForTests } from './lifecycle.ts';
-import { dataFetch, TEST_CLIENT_VERSION } from './test/harness.ts';
+import { createCryptoApi, dataFetch, TEST_CLIENT_VERSION } from './test/harness.ts';
 import { createTransport } from './transport.ts';
 
 const choices = { chooseData: () => 'cancel' as const, keepPhotos: () => false };
