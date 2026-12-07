@@ -7,8 +7,11 @@ export const MAX_INITIAL_GZIP_BYTES = 200 * 1024;
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST_DIR = join(REPO_ROOT, 'apps', 'web', 'dist');
 const INDEX_HTML = join(DIST_DIR, 'index.html');
-/** Written by the `castiron:chunk-modules` plugin in `apps/web/vite.config.ts`. */
-const CHUNK_MODULES_JSON = join(DIST_DIR, '.vite', 'chunk-modules.json');
+/**
+ * Written by the `castiron:chunk-modules` plugin in `apps/web/vite.config.ts`, outside `dist/` (Vite's cache folder) so
+ * it is never served.
+ */
+const CHUNK_MODULES_JSON = join(REPO_ROOT, 'apps/web/node_modules/.vite/chunk-modules.json');
 /** How many of the largest initial-route modules to print. */
 export const LARGEST_COUNT = 15;
 
@@ -102,7 +105,7 @@ function collectInitialJsFiles(): string[] {
   return [...visited].sort();
 }
 
-/** `dist/.vite/chunk-modules.json`: chunk file name (relative to `dist/`) → module id → rendered length. */
+/** `chunk-modules.json`: chunk file name (relative to `dist/`) → module id → rendered length. */
 export interface ChunkModulesReport {
   readonly chunks: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
