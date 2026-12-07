@@ -59,8 +59,11 @@ export interface ServerRequest {
   readonly method: string;
   readonly path: string;
   readonly query: URLSearchParams;
+  /** The parsed JSON body; undefined when there is none or it is not JSON (`jsonInvalid`). */
   readonly body: unknown;
   readonly bodyBytes: number;
+  /** A non-empty body that is not JSON. */
+  readonly jsonInvalid: boolean;
   readonly headers: Headers;
   readonly keepalive: boolean;
 }
@@ -108,6 +111,31 @@ export function blobDekGen(blob: string): number | null {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const METHODS_WITH_BODY = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/** The routes served without a session; every other route answers `401` before it reads the body. */
+const PUBLIC_ROUTES = new Set([
+  'GET /api/health',
+  'POST /api/auth/prelogin',
+  'POST /api/auth/register',
+  'POST /api/auth/login',
+  'POST /api/auth/recover/start',
+  'POST /api/auth/recover/finish',
+]);
+
+function isJsonContentType(value: string | null): boolean {
+  return value?.split(';')[0]?.trim().toLowerCase() === 'application/json';
+}
+
+/** Whether a blob carries format version 1 and the batch's key generation (B3's header check, a 400). */
+function blobHeaderOk(blob: string, dekGen: number): boolean {
+  try {
+    return fromBase64url(blob)[0] === 0x01 && blobDekGen(blob) === dekGen;
+  } catch {
+    return false;
+  }
 }
 
 function str(body: unknown, key: string): string {
@@ -216,11 +244,17 @@ export function createReferenceServer(options: ReferenceServerOptions = {}) {
     });
   }
 
+  /**
+   * B3's push order after the pipeline (426, Content-Type 400, body 413, session 401, JSON 400): schema and blob
+   * header 400 → protocol limits 413 → replay or 422 → `stale_key` 409 → quota 507.
+   */
   function push(user: User, request: ServerRequest): Response {
-    if (request.bodyBytes > maxBodyBytes) return errorResponse('payload_too_large');
     const parsed = PushRequest.safeParse(request.body);
     if (!parsed.success) return errorResponse('bad_request');
     const body = parsed.data;
+    if (!body.changes.every((c) => blobHeaderOk(c.blob, body.dekGen))) {
+      return errorResponse('bad_request');
+    }
     if (pushLimitError(body) !== null) return errorResponse('payload_too_large');
     const ids = body.changes.map((c) => c.id);
     const hash = JSON.stringify(body);
@@ -229,12 +263,7 @@ export function createReferenceServer(options: ReferenceServerOptions = {}) {
       if (replay.hash !== hash) return errorResponse('batch_id_reused');
       return Response.json({ results: pushResults(user, ids, replay.applied) });
     }
-    if (
-      body.dekGen !== user.dekGen ||
-      body.changes.some((c) => blobDekGen(c.blob) !== user.dekGen)
-    ) {
-      return errorResponse('stale_key');
-    }
+    if (body.dekGen !== user.dekGen) return errorResponse('stale_key');
     const adds = body.changes.reduce((sum, c) => {
       const old = user.records.get(c.id)?.blob.length ?? 0;
       return sum + c.blob.length - old;
@@ -272,7 +301,15 @@ export function createReferenceServer(options: ReferenceServerOptions = {}) {
       const client = request.headers.get(CLIENT_VERSION_HEADER) ?? '';
       const cmp = compareSemver(client, minClientVersion);
       if (cmp === null || cmp < 0) return errorResponse('update_required', { minClientVersion });
+      // Body rules (B3 review item 5): an unlabelled or non-JSON body is 400, then an oversize one is 413.
+      if (METHODS_WITH_BODY.has(method) && request.bodyBytes > 0) {
+        if (!isJsonContentType(request.headers.get('Content-Type'))) {
+          return errorResponse('bad_request');
+        }
+        if (request.bodyBytes > maxBodyBytes) return errorResponse('payload_too_large');
+      }
     }
+    if (request.jsonInvalid && PUBLIC_ROUTES.has(route)) return errorResponse('bad_request');
     const session = sessionId === null ? undefined : sessions.get(sessionId);
     const user = session === undefined ? undefined : usersById.get(session.userId);
     if (session !== undefined) session.lastUsedAt = now();
@@ -367,6 +404,7 @@ export function createReferenceServer(options: ReferenceServerOptions = {}) {
     }
 
     if (session === undefined || user === undefined) return errorResponse('unauthorized');
+    if (request.jsonInvalid) return errorResponse('bad_request');
 
     switch (route) {
       case 'POST /api/auth/logout':
@@ -412,7 +450,9 @@ export function createReferenceServer(options: ReferenceServerOptions = {}) {
         }
         user.records.clear();
         user.batches.clear();
-        user.minValidSeq = user.seq + 1;
+        // B3: the reset takes a sequence number of its own and makes it the floor (`minValidSeq <= seq`).
+        user.seq += 1;
+        user.minValidSeq = user.seq;
         user.dekGen += 1;
         user.bytesUsed = 0;
         user.salt = str(body, 'salt');
@@ -469,12 +509,22 @@ export function createReferenceServer(options: ReferenceServerOptions = {}) {
       if (!online) throw new TypeError('Failed to fetch');
       const url = new URL(input, 'https://castiron.test');
       const text = typeof init.body === 'string' ? init.body : '';
+      let body: unknown;
+      let jsonInvalid = false;
+      if (text !== '') {
+        try {
+          body = JSON.parse(text) as unknown;
+        } catch {
+          jsonInvalid = true;
+        }
+      }
       const request: ServerRequest = {
         method: init.method ?? 'GET',
         path: url.pathname,
         query: url.searchParams,
-        body: text === '' ? undefined : (JSON.parse(text) as unknown),
+        body,
         bodyBytes: new TextEncoder().encode(text).length,
+        jsonInvalid,
         headers: new Headers(init.headers),
         keepalive: init.keepalive === true,
       };
@@ -534,14 +584,22 @@ export function createReferenceServer(options: ReferenceServerOptions = {}) {
     records(username: string): ReadonlyMap<string, ServerRecord> {
       return users.get(normalizeUsername(username))?.records ?? new Map();
     },
-    /** Purges tombstones with `seq <= upTo` and raises `minValidSeq` past them (§5.4 server side). */
+    /**
+     * Purges tombstones with `seq <= upTo` (§5.4 server side). As B3's daily job, `minValidSeq` rises to the highest
+     * purged seq (never past `seq`): a cursor at that seq has seen the tombstone, so it stays valid.
+     */
     purgeTombstones(username: string, upTo: number): void {
       const found = users.get(normalizeUsername(username));
       if (found === undefined) return;
+      let purged = 0;
       for (const [id, r] of found.records) {
-        if (r.deleted && r.seq <= upTo) found.records.delete(id);
+        if (r.deleted && r.seq <= upTo) {
+          found.records.delete(id);
+          found.bytesUsed -= r.blob.length;
+          purged = Math.max(purged, r.seq);
+        }
       }
-      found.minValidSeq = Math.max(found.minValidSeq, upTo + 1);
+      found.minValidSeq = Math.max(found.minValidSeq, purged);
     },
     /** Revokes every session of a user (a reset or passphrase change elsewhere). */
     revokeAll(username: string): void {
