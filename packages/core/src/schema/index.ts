@@ -5,6 +5,7 @@ export * from './envelope.ts';
 export * from './define.ts';
 export * from './groups.ts';
 export * from './registry.ts';
+export { applyDefaultsFrom } from './defaults.ts';
 export * from './tables/diaryEntries.ts';
 export * from './tables/customFoods.ts';
 export * from './tables/recipes.ts';
