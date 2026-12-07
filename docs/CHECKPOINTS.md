@@ -662,3 +662,19 @@ Newest last. One entry per milestone: what changed, where, and verification.
   the ADR rule and scope pass.
 - A1x fix round 1 `ctx_61407998e0f7` (gemini-4-carbon): all 14 issues plus the coordinator answers of 20:10 (the
   review lists them); open question 1 (B2b counts) is left to B2c, so only the licence question stays open.
+
+## 2026-12-06 20:58 EST — A1x merged
+- A1x fix round 1 `2f48a01` (gemini-4-carbon `ctx_61407998e0f7`, released): all 14 review issues and the
+  coordinator answers of 20:10. Coordinator check: `/api/health` now lists only the four keys `app.ts:82-87`
+  returns (`maxBlobChars` and `pullPageBytes` named as client-side `LIMITS` constants); the real
+  `ImportErrorCode` values replace the invented `IMPORT_*` codes; `worstCaseWorkoutBytes` (B6a),
+  `__APP_VERSION__` and `useUpdateDeferral` (B8) are marked as not built yet; the citations `package.json:32`,
+  `contributions.ts:105-113`, `B5b-1.md:48` with `food.md:193-207`, `protocol.ts:171-190` and `stamp.ts:148-169`
+  are right; axe reads "every primary screen and open dialog"; the 401/403/413 sentence is in §8.1 and §9.3;
+  the `startSync` hook and `setForeignRetry` are in §3.2 and §5.4. The five ADRs changed by additions only
+  (+14, +11, +28, +34, +18 lines since `04beb0b`), files are LF with no trailing spaces, and the only lines over
+  120 columns are table rows (prose `ARCHITECTURE.md:307` predates A1x). Merge-tree clean; docs are outside
+  Prettier, so no CI run was needed.
+- **Merged `04de921`** (`--no-ff`). One open question remains: the app licence (UNLICENSED vs open source), a
+  user decision before L1. B2c records B2b's final counts in ARCH §2.1, §11.1 and §11.4 and now waits only for
+  B2b.

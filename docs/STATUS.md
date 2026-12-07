@@ -1,14 +1,14 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 20:40 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 20:58 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`) and U1f (shell follow-ups and the E2E console
 guard, `ce06003`) are merged. Building: B4b (sync engine), B5a (food diary) and the F1 wave: B6a (training) and
 B7a1 (onboarding, targets, wellbeing) now, B7a2 (body metrics) once load allows. In fix rounds: B2b (exercise
-`needs`), B3b (Node backups; review PASS) and A1x (ARCH/ADR amendments; review FIX NEEDED, 2 major). B2c
-(bodyweight substitutes; spec `8386343`) starts after B2b and A1x merge.**
-- Research (R1–R7), PRD, ARCHITECTURE v1 and ADRs 0001–0007 are done. The ARCH/ADR amendments (A1x) are in a fix round.
+`needs`) and B3b (Node backups; review PASS). A1x (ARCH/ADR amendments) is merged (`04de921`). B2c
+(bodyweight substitutes; spec `8386343`) starts after B2b merges.**
+- Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
   B2 data pipeline (`c30a714`), D2 dark-only lavender theme (`6d13007`), S1 specs (`80b4a6f`), the plan-maker
@@ -16,7 +16,8 @@ B7a1 (onboarding, targets, wellbeing) now, B7a2 (body metrics) once load allows.
   follow-up round (`d4db8bc`: ESLint layer rules for features and worker tests, 2,135 unit tests). B4a's branch CI
   was green on the merged code (2,105 unit tests, 97 E2E with 2 skipped by design, initial route 191.83 KB gzip of
   200), and **U1f shell follow-ups (`ce06003`)**: optional command keys, the Today notice tier, `useUpdateWaiting`
-  and the E2E console and CSP guard on every page a test opens (CI 2,118 unit, 117 E2E + 2 skipped, 191.94 KB gzip).
+  and the E2E console and CSP guard on every page a test opens (CI 2,118 unit, 117 E2E + 2 skipped, 191.94 KB gzip),
+  and **A1x** (ARCH §4.11 size limits and the §20 Changelog, ADR amendments, PRD and design updates; `04de921`).
 - Model policy (user, 13:32): no ChatGPT (Codex) or GitHub Copilot plans. Workers run on the Antigravity account
   (Gemini and Claude); Claude Code on Claude Pro is the only fallback. Reviewers come from the other model family.
 - Running (Orca), with worktree and E2E port:
@@ -27,7 +28,6 @@ B7a1 (onboarding, targets, wellbeing) now, B7a2 (body metrics) once load allows.
   | B5a food diary | `ctx_b2d06ee4f1e3` | claude-opus | `b5a-food-diary` | 4940 |
   | B2b fix round (review FIX NEEDED `2d9f98a`) | `ctx_65d71e824427` | gemini-carbon | `b2b-apparatus` | 4985 |
   | B3b fix round 1 (review PASS `a4e3cab`) | `ctx_7305a8d81fbc` | gemini-neon | `b3b-node-backups` | 4990 |
-  | A1x fix round 1 (review FIX NEEDED `f53eb8d`) | `ctx_61407998e0f7` | gemini-carbon | `a1x-arch-amend` | none |
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 onboarding, targets, wellbeing | `ctx_21b4881fd4b0` | claude-sonnet | `b7a1-onboarding` | 4975 |
 
@@ -47,7 +47,7 @@ B7a1 (onboarding, targets, wellbeing) now, B7a2 (body metrics) once load allows.
 - **Data:** local-first Dexie with per-field HLC merge and a seq-cursor/CAS sync protocol (ADR-0003, ADR-0007).
 - **Server:** Hono on one free Cloudflare Worker + D1; Node + SQLite for self-hosting (ADR-0004).
 - **Accounts and encryption:** username + passphrase, client-side Argon2id, E2E AES-GCM on by default, recovery kit
-  (ADR-0005; amendments from the B3 reviews pending in A1x). "Sign out and remove data" deletes the database and every
+  (ADR-0005 and its A1x amendment). "Sign out and remove data" deletes the database and every
   registered `castiron.*` device key.
 - **Data sources:** bundled USDA FDC (CC0), UPC shards from USDA Branded, live Open Food Facts lookups with consent,
   client-direct (CORS verified 2026-12-06), free-exercise-db metadata (ADR-0006).
@@ -79,13 +79,11 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    `ctx_65d71e824427`: merge integration, `needs: []` in a B4a test helper, small fixes) → verify → merge.
 4. **B3b** → review PASS (`a4e3cab`: 2 minor, 3 nit) → fix round 1 running (author `ctx_7305a8d81fbc`: merge
    integration, `.tmp-journal` sweep, `quick_check` failure test) → coordinator verifies → merge → release.
-5. **A1x** → review FIX NEEDED (`f53eb8d`: 2 major, 8 minor, 4 nit) → fix round 1 running (author
-   `ctx_61407998e0f7`, with the coordinator's answers of 20:10) → coordinator verifies → merge (docs only).
-6. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
-7. **B2c** (spec `8386343`): dispatch after B2b and A1x merge (child `b2c-bodyweight`, E2E_PORT 4930; fill the
+5. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
+6. **B2c** (spec `8386343`): dispatch after B2b merges (A1x is in; child `b2c-bodyweight`, E2E_PORT 4930; fill the
    review spec's `{AUTHOR}`, `{DATE}` and `{BASE}` in the review brief) → cross-family review (port 4935) → merge
    before B6b-1.
-8. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
+7. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
    first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b and B2c), B7b. Then Q1–Q4, optional B9, then L1.
 
 ## Blockers / needs user (ask only when the work reaches them)
