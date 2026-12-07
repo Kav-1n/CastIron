@@ -3,7 +3,6 @@
  * (`apps/web/src/features/settings/index.ts`, B8 deliverables 1–4, 8–13).
  */
 import type { FeatureContributions } from '@/app/contributions';
-import type { DownloadOutcome } from './download';
 import {
   GeneralSettingsHost,
   InstallTodayCardHost,
@@ -47,9 +46,4 @@ export const contributions: FeatureContributions = {
 };
 
 /** Shared file-download helper (`saveDownloadFile`) used by `/data` exports and `account` recovery kits. */
-export async function saveDownloadFile(file: File): Promise<DownloadOutcome> {
-  const mod = await import('./download');
-  return mod.saveDownloadFile(file);
-}
-
-export type { DownloadOutcome };
+export { saveDownloadFile, type DownloadOutcome } from './download';

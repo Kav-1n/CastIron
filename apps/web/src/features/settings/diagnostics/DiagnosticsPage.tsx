@@ -30,7 +30,7 @@ import { Select, type SelectOption } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { APP_VERSION, BUILD_HASH } from '../buildInfo';
-import { parseDiagnosticsSearch } from '../routes';
+import { parseDiagnosticsSearch } from '../diagnosticsSearch';
 import { formatByteSize } from '../sections/StorageSettingsSection';
 import {
   buildDiagnosticsReport,
