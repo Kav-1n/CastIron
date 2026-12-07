@@ -51,8 +51,8 @@ const EXPECTED_SUBSTITUTION_PREVIEW: SubstitutionPreviewReport = {
     fullGym: 'fits',
     homeGym: 'fits',
     dumbbellsBench: chainPick('fx:Dumbbell_Shoulder_Press'),
-    bodyweight: null,
-    bodyweightPullUpBar: null,
+    bodyweight: chainPick('fx:cs-pike-push-up'),
+    bodyweightPullUpBar: chainPick('fx:cs-pike-push-up'),
   },
   'fx:Bent_Over_Barbell_Row': {
     fullGym: 'fits',
@@ -114,8 +114,8 @@ const EXPECTED_SUBSTITUTION_PREVIEW: SubstitutionPreviewReport = {
     fullGym: 'fits',
     homeGym: 'fits',
     dumbbellsBench: 'fits',
-    bodyweight: null,
-    bodyweightPullUpBar: null,
+    bodyweight: chainPick('fx:cs-pike-push-up'),
+    bodyweightPullUpBar: chainPick('fx:cs-pike-push-up'),
   },
   'fx:Leg_Press': {
     fullGym: 'fits',
@@ -149,8 +149,8 @@ const EXPECTED_SUBSTITUTION_PREVIEW: SubstitutionPreviewReport = {
     fullGym: 'fits',
     homeGym: chainPick('fx:Band_Pull_Apart'),
     dumbbellsBench: chainPick('fx:Reverse_Flyes'),
-    bodyweight: null,
-    bodyweightPullUpBar: null,
+    bodyweight: chainPick('fx:cs-prone-y-t-w-raise'),
+    bodyweightPullUpBar: chainPick('fx:cs-prone-y-t-w-raise'),
   },
   'fx:Barbell_Curl': {
     fullGym: 'fits',
@@ -170,8 +170,8 @@ const EXPECTED_SUBSTITUTION_PREVIEW: SubstitutionPreviewReport = {
     fullGym: 'fits',
     homeGym: chainPick('fx:Barbell_Seated_Calf_Raise'),
     dumbbellsBench: chainPick('fx:Dumbbell_Seated_One-Leg_Calf_Raise'),
-    bodyweight: null,
-    bodyweightPullUpBar: null,
+    bodyweight: chainPick('fx:cs-single-leg-calf-raise'),
+    bodyweightPullUpBar: chainPick('fx:cs-single-leg-calf-raise'),
   },
   'fx:Hanging_Leg_Raise': {
     fullGym: 'fits',
@@ -541,16 +541,16 @@ describe('[PG-8] B2c bodyweight substitutes on committed fixtures', () => {
       expect(ex, member).toBeDefined();
       if (ex === undefined) continue;
       expect(ex.equipment).toBe('bodyweight');
-      expect(ex.needs ?? []).toEqual([]);
+      expect(ex.needs).toEqual([]);
       expect(ex.movementPattern).toBe(spec.movementPattern);
       expect([...ex.primaryMuscles]).toEqual([...spec.primaryMuscles]);
-      expect(ex.anchor ?? null).toBeNull();
-      expect(ex.kx ?? null).toBeNull();
-      expect(rank(ex.level ?? 'beginner')).toBeLessThanOrEqual(rank('intermediate'));
+      expect(ex.anchor).toBeNull();
+      expect(ex.kx).toBeNull();
+      expect(rank(ex.level)).toBeLessThanOrEqual(rank('intermediate'));
       for (const head of spec.heads) {
         const headEx = lookup.get(head);
         expect(headEx, head).toBeDefined();
-        expect(rank(ex.level ?? 'beginner')).toBeLessThanOrEqual(rank(headEx?.level ?? 'beginner'));
+        expect(rank(ex.level)).toBeLessThanOrEqual(rank(headEx?.level ?? 'beginner'));
       }
       expect(fitsGym(ex, REPORT_GYMS.bodyweight)).toBe(true);
     }

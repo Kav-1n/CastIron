@@ -1472,8 +1472,10 @@ describe('[PG-8] B2c weighted-bodyweight heuristic and bar-exercise reclassifica
       equipment: 'bodyweight',
       needs: ['pullUpBar'],
     });
+    // Bodyweight_Mid_Row is deliberately left as it was: it is an inverted hang with the legs
+    // hooked over the bar, which is not a safe pick for a beginner training alone.
     expect(byId.get('fx:Bodyweight_Mid_Row')).toMatchObject({
-      equipment: 'bodyweight',
+      equipment: 'other',
       loadType: 'none',
       trackingMode: 'reps',
       needs: ['pullUpBar'],
