@@ -123,7 +123,11 @@ describe('buildSnapshot', () => {
     });
     expect(oil.foodKey).toBe(`custom:${uuid(3)}`);
     const snap = buildSnapshot(oil, { qty: 15, unit: 'ml', portionLabel: null });
-    expect(snap?.per).toEqual({ amount: 100, unit: 'g', nutrients: { energyKcal: 884, fatG: 100 } });
+    expect(snap?.per).toEqual({
+      amount: 100,
+      unit: 'g',
+      nutrients: { energyKcal: 884, fatG: 100 },
+    });
     expect(snap?.resolvedQty).toBeCloseTo(13.5);
     expect(snap?.portions).toEqual([{ label: '1 tbsp', amount: 13.5 }]);
     expect(snap?.totals.fatG).toBeCloseTo(13.5);
@@ -289,8 +293,16 @@ describe('rescaleSnapshot', () => {
     const stored = JSON.parse(JSON.stringify(snap)) as typeof snap;
     expect(snapshotDensity(stored)).toBeCloseTo(0.9);
     const food = snapshotLoggable(stored);
-    expect(food && servingOptionsFor(food).map((o) => o.unit)).toEqual(['g', 'oz', 'ml', 'floz', 'portion']);
-    expect(rescaleSnapshot(stored, { qty: 30, unit: 'ml', portionLabel: null })?.totals.fatG).toBeCloseTo(27);
+    expect(food && servingOptionsFor(food).map((o) => o.unit)).toEqual([
+      'g',
+      'oz',
+      'ml',
+      'floz',
+      'portion',
+    ]);
+    expect(
+      rescaleSnapshot(stored, { qty: 30, unit: 'ml', portionLabel: null })?.totals.fatG,
+    ).toBeCloseTo(27);
     const grams = rescaleSnapshot(stored, { qty: 27, unit: 'g', portionLabel: null });
     expect(grams?.resolvedQty).toBeCloseTo(27);
     expect(grams?.totals.energyKcal).toBeCloseTo(238.68);
@@ -298,22 +310,21 @@ describe('rescaleSnapshot', () => {
     expect(flOz?.totals.fatG).toBeCloseTo(29.5735 * 0.9, 2);
     // A re-edited entry keeps its density for the next edit.
     expect(flOz && snapshotDensity(flOz)).toBeCloseTo(0.9);
-    expect(rescaleSnapshot(stored, { qty: 1, unit: 'portion', portionLabel: '1 tbsp' })?.totals.fatG).toBeCloseTo(
-      13.5,
-    );
+    expect(
+      rescaleSnapshot(stored, { qty: 1, unit: 'portion', portionLabel: '1 tbsp' })?.totals.fatG,
+    ).toBeCloseTo(13.5);
   });
 
   it('re-edits a g entry of an ml-basis food offline in ml and fl oz', () => {
     const snap = buildSnapshot(milk, { qty: 206, unit: 'g', portionLabel: null });
     if (!snap) throw new Error('setup');
     expect(snapshotDensity(snap)).toBeCloseTo(1.03);
-    expect(rescaleSnapshot(snap, { qty: 100, unit: 'ml', portionLabel: null })?.totals.energyKcal).toBeCloseTo(
-      62,
-    );
-    expect(rescaleSnapshot(snap, { qty: 2, unit: 'oz', portionLabel: null })?.resolvedQty).toBeCloseTo(
-      (2 * 28.349523125) / 1.03,
-      3,
-    );
+    expect(
+      rescaleSnapshot(snap, { qty: 100, unit: 'ml', portionLabel: null })?.totals.energyKcal,
+    ).toBeCloseTo(62);
+    expect(
+      rescaleSnapshot(snap, { qty: 2, unit: 'oz', portionLabel: null })?.resolvedQty,
+    ).toBeCloseTo((2 * 28.349523125) / 1.03, 3);
   });
 
   it('finds no density in same-family or quick snapshots', () => {

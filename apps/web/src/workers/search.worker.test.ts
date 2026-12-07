@@ -15,7 +15,11 @@ type SavedMeal = TableRecord<'savedMeals'>;
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let fdc = 100;
 
-function catalog(name: string, source: CatalogFood['source'] = 'sr', extra: Partial<CatalogFood> = {}): CatalogFood {
+function catalog(
+  name: string,
+  source: CatalogFood['source'] = 'sr',
+  extra: Partial<CatalogFood> = {},
+): CatalogFood {
   fdc += 1;
   const food: CatalogFood = {
     key: `usda:${fdc}`,
@@ -36,7 +40,12 @@ function envelope(n: number, hlc = 'h1') {
   return { id: uuid(n), v: 1, fieldHlc: {}, hlc, deleted: false, updatedAt: 0 };
 }
 
-function customFood(n: number, name: string, hlc = 'h1', extra: Partial<CustomFood> = {}): CustomFood {
+function customFood(
+  n: number,
+  name: string,
+  hlc = 'h1',
+  extra: Partial<CustomFood> = {},
+): CustomFood {
   return {
     ...envelope(n, hlc),
     name,
@@ -132,7 +141,11 @@ function emptyData(): FakeData {
 const names = (hits: readonly SearchHit[]) =>
   hits.map((hit) => (hit.kind === 'meal' ? hit.meal.name : hit.food.name));
 
-function usageOf(foodKey: string, count: number, latest: Partial<FoodUsage['latest']> = {}): FoodUsage {
+function usageOf(
+  foodKey: string,
+  count: number,
+  latest: Partial<FoodUsage['latest']> = {},
+): FoodUsage {
   return {
     foodKey,
     count,
@@ -199,9 +212,11 @@ describe('FoodSearchEngine', () => {
 
   it('matches aliases', async () => {
     const data = emptyData();
-    data.catalog.push(catalog('Chicken, broilers or fryers, breast, meat only, cooked', 'sr', {
-      aliases: ['chicken breast, cooked'],
-    }));
+    data.catalog.push(
+      catalog('Chicken, broilers or fryers, breast, meat only, cooked', 'sr', {
+        aliases: ['chicken breast, cooked'],
+      }),
+    );
     const engine = new FoodSearchEngine(fakeSource(data));
     await engine.init();
     expect(engine.search('chicken breast cooked').total).toBe(1);
@@ -213,7 +228,12 @@ describe('FoodSearchEngine', () => {
     const sr = catalog('Oatmeal', 'sr');
     data.catalog.push(fndds, sr);
     const engine = new FoodSearchEngine(fakeSource(data));
-    await engine.setUsage({ 'upc:00000000000017': usageOf('upc:00000000000017', 0, { name: 'Oatmeal', source: 'usdaBranded' }) });
+    await engine.setUsage({
+      'upc:00000000000017': usageOf('upc:00000000000017', 0, {
+        name: 'Oatmeal',
+        source: 'usdaBranded',
+      }),
+    });
     await engine.init();
     const ids = engine.search('oatmeal').hits.map((hit) => hit.id);
     expect(ids).toEqual([sr.key, fndds.key, 'upc:00000000000017']);
@@ -251,7 +271,10 @@ describe('FoodSearchEngine', () => {
     expect(engine.search('granola').total).toBe(0);
     await engine.setUsage({
       'upc:00012345678905': usageOf('upc:00012345678905', 2, { source: 'usdaBranded' }),
-      'off:00099999999999': usageOf('off:00099999999999', 1, { name: 'Sparkling lemon water', source: 'off' }),
+      'off:00099999999999': usageOf('off:00099999999999', 1, {
+        name: 'Sparkling lemon water',
+        source: 'off',
+      }),
     });
     const granola = engine.search('granola').hits[0];
     expect(granola?.kind).toBe('cached');

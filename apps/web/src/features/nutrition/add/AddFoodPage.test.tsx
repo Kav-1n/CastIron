@@ -1,0 +1,403 @@
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { catalogLoggable, type FoodUsage } from '@castiron/core/nutrition';
+import type { CustomFood, SavedMeal } from '@castiron/core/schema';
+import {
+  defaultSettings,
+  listCustomFoods,
+  listRecipes,
+  listSavedMeals,
+  putMany,
+  useCatalogStatus,
+  useSettings,
+  type SettingsValue,
+} from '@/db';
+import { addDays, todayDay } from '@/lib/dates';
+import { announcePolite, pushToast } from '@/ui/Toast';
+import { emitDiaryCommand } from '../commandChannel';
+import { setSearchClientForTests, type SearchClient, type SearchHit } from '../search/client';
+import { useFoodUsage, useResolvedUsage, type ResolvedUsage } from '../usage';
+import {
+  AddFoodPage,
+  AddFoodRoute,
+  CATALOG_LOADING_TEXT,
+  foundText,
+  noMatchesText,
+} from './AddFoodPage';
+
+// These jsdom suites render full screens with React Aria; under a loaded CI machine a single
+// interaction test can exceed the 5 s default, so allow more time per test in this file.
+vi.setConfig({ testTimeout: 20_000 });
+
+const navigateMock = vi.hoisted(() => vi.fn());
+
+/** The `href` of the last `navigate({ href })` call, or an empty string. */
+function lastHref(): string {
+  const call: unknown = navigateMock.mock.calls.at(-1)?.[0];
+  return typeof call === 'object' && call !== null && 'href' in call ? String(call.href) : '';
+}
+
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useNavigate: () => navigateMock,
+  useParams: vi.fn(() => ({ day: todayDay() })),
+  useSearch: vi.fn(() => ({})),
+}));
+
+vi.mock('@/db', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useSettings: vi.fn(),
+  useCatalogStatus: vi.fn(),
+  listCustomFoods: vi.fn(() => Promise.resolve([])),
+  listRecipes: vi.fn(() => Promise.resolve([])),
+  listSavedMeals: vi.fn(() => Promise.resolve([])),
+  put: vi.fn(() => Promise.resolve()),
+  putMany: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock('@/ui/Toast', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  pushToast: vi.fn(),
+  announcePolite: vi.fn(),
+}));
+
+vi.mock('../usage', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useFoodUsage: vi.fn(),
+  useResolvedUsage: vi.fn(),
+}));
+
+const DAY = todayDay();
+
+const chicken = catalogLoggable({
+  key: 'usda:171477',
+  fdcId: 171477,
+  source: 'sr',
+  name: 'Chicken breast, grilled',
+  aliases: [],
+  category: 'Poultry',
+  basis: 'g',
+  nutrients: { energyKcal: 165, proteinG: 31 },
+  portions: [{ label: '1 breast', amount: 172 }],
+});
+
+const chickenHit = {
+  kind: 'catalog',
+  id: chicken.foodKey,
+  food: chicken,
+  category: 'Poultry',
+  score: 1,
+} as unknown as SearchHit;
+
+const mealHit = {
+  kind: 'meal',
+  id: 'meal:m1',
+  meal: {
+    id: 'm1',
+    name: 'Usual breakfast',
+    items: [
+      {
+        foodKey: chicken.foodKey,
+        source: 'usda',
+        name: chicken.name,
+        brand: null,
+        qty: 100,
+        unit: 'g',
+        portionLabel: null,
+        per: { amount: 100, unit: 'g', nutrients: { energyKcal: 165 } },
+        resolvedQty: 100,
+        portions: [],
+        totals: { energyKcal: 165 },
+      },
+    ],
+    sectionHint: null,
+  },
+  score: 0.5,
+} as unknown as SearchHit;
+
+let settings: SettingsValue;
+let resolved: ResolvedUsage[] | undefined;
+let searchMock: ReturnType<typeof vi.fn>;
+let matchMock: ReturnType<typeof vi.fn>;
+
+function usageRow(count: number): FoodUsage {
+  return {
+    foodKey: chicken.foodKey,
+    count,
+    lastUsedAt: Date.now() - 86_400_000,
+    usual: { qty: 150, unit: 'g', portionLabel: null },
+    sections: {},
+    hours: Array.from({ length: 24 }, (_, hour) => (hour === 12 ? count : 0)),
+    latest: {
+      foodKey: chicken.foodKey,
+      source: 'usda',
+      name: chicken.name,
+      brand: null,
+      per: { amount: 100, unit: 'g', nutrients: { energyKcal: 165 } },
+      portions: [],
+    },
+  } as unknown as FoodUsage;
+}
+
+async function expectAccessible(container: HTMLElement): Promise<void> {
+  const results = await axe.run(container, {
+    runOnly: {
+      type: 'tag',
+      values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'],
+    },
+    // jsdom has no layout, so colours can't be computed here; the Playwright axe suites check contrast.
+    rules: { 'color-contrast': { enabled: false }, region: { enabled: false } },
+  });
+  expect(results.violations.map((v) => v.id)).toEqual([]);
+}
+
+beforeEach(() => {
+  settings = defaultSettings();
+  resolved = [];
+  vi.mocked(useSettings).mockImplementation(() => settings);
+  vi.mocked(useCatalogStatus).mockReturnValue({
+    status: 'ready',
+  } as unknown as ReturnType<typeof useCatalogStatus>);
+  vi.mocked(useFoodUsage).mockReturnValue({ value: {} } as unknown as ReturnType<
+    typeof useFoodUsage
+  >);
+  vi.mocked(useResolvedUsage).mockImplementation(() => resolved);
+  searchMock = vi.fn((query: string) =>
+    Promise.resolve(
+      query === 'zzz'
+        ? { query, hits: [], total: 0 }
+        : { query, hits: [chickenHit, mealHit], total: 2 },
+    ),
+  );
+  matchMock = vi.fn((queries: readonly string[]) =>
+    Promise.resolve(queries.map((query) => (query.includes('chicken') ? chickenHit : null))),
+  );
+  const client: SearchClient = {
+    ready: () => Promise.resolve(1),
+    search: searchMock as unknown as SearchClient['search'],
+    matchLines: matchMock as unknown as SearchClient['matchLines'],
+    setUsage: () => Promise.resolve(),
+    refresh: () => Promise.resolve(),
+    failed: false,
+    dispose: () => undefined,
+  };
+  setSearchClientForTests(client);
+  navigateMock.mockClear();
+  vi.mocked(putMany).mockClear();
+  vi.mocked(pushToast).mockClear();
+  vi.mocked(announcePolite).mockClear();
+});
+
+afterEach(() => {
+  cleanup();
+  setSearchClientForTests(null);
+});
+
+describe('nutrition/AddFoodPage search', () => {
+  it('searches locally, announces the count and logs a food in one tap', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <AddFoodPage day={DAY} search={{ section: settings.diary.sections[1]?.id ?? '' }} />,
+    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Add to Lunch');
+    await user.type(screen.getByRole('searchbox', { name: 'Search foods' }), 'chicken');
+    expect(await screen.findByText(foundText(2))).toBeInTheDocument();
+    expect(announcePolite).toHaveBeenCalledWith(foundText(2));
+    const list = screen.getByRole('list', { name: 'Search results' });
+    await expectAccessible(container);
+
+    await user.click(within(list).getByRole('button', { name: /^Log 1 breast Chicken/ }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+    expect(vi.mocked(putMany).mock.calls[0]?.[0]).toHaveLength(1);
+
+    await user.click(within(list).getByRole('button', { name: /^Log saved meal Usual breakfast/ }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('shows no matches with a quick add way out, and the catalog-loading note', async () => {
+    vi.mocked(useCatalogStatus).mockReturnValue({
+      status: 'loading',
+    } as unknown as ReturnType<typeof useCatalogStatus>);
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{ q: 'zzz' }} />);
+    expect(screen.getByText(CATALOG_LOADING_TEXT)).toBeInTheDocument();
+    expect(await screen.findByText(noMatchesText('zzz'))).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Quick add' }));
+    expect(lastHref()).toContain('tab=quick');
+  });
+
+  it('warns when search is unavailable', async () => {
+    searchMock.mockRejectedValue(new Error('down'));
+    render(<AddFoodPage day={DAY} search={{ q: 'oats' }} />);
+    expect(await screen.findByText(/Search isn't available right now/)).toBeInTheDocument();
+  });
+
+  it('opens the serving picker from a row and adds the chosen amount', async () => {
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+    const list = await screen.findByRole('list', { name: 'Search results' });
+    const [row] = within(list).getAllByRole('button', { name: /Chicken breast, grilled/ });
+    if (!row) throw new Error('no Chicken breast row');
+    await user.click(row);
+    const form = await screen.findByRole('form', { name: 'Serving of Chicken breast, grilled' });
+    await user.click(within(form).getByRole('button', { name: /^Add to / }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('form', { name: /^Serving of/ })).not.toBeInTheDocument();
+    });
+  });
+
+  it('closes back to the diary or the return path, and the focus command focuses search', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<AddFoodPage day={DAY} search={{ tab: 'recent' }} />);
+    act(() => {
+      emitDiaryCommand('focusSearch');
+    });
+    expect(navigateMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ href: `/food/${DAY}/add?tab=search`, replace: true }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Close Add food' }));
+    expect(navigateMock).toHaveBeenLastCalledWith({ href: `/food/${DAY}` });
+    unmount();
+    render(<AddFoodPage day={addDays(DAY, -1)} search={{ returnTo: '/food/2026-12-01' }} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('·');
+    await user.click(screen.getByRole('button', { name: 'Close Add food' }));
+    expect(navigateMock).toHaveBeenLastCalledWith({ href: '/food/2026-12-01' });
+  });
+});
+
+describe('nutrition/AddFoodPage tabs', () => {
+  it('switches tabs through the URL', async () => {
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{}} />);
+    await user.click(screen.getByRole('tab', { name: 'Mine' }));
+    expect(navigateMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ href: `/food/${DAY}/add?tab=mine`, replace: true }),
+    );
+  });
+
+  it('lists recent foods with their usual time, and frequent foods with their count', async () => {
+    resolved = [{ usage: usageRow(3), food: chicken }];
+    const user = userEvent.setup();
+    const { unmount } = render(<AddFoodPage day={DAY} search={{ tab: 'recent' }} />);
+    const recent = screen.getByRole('list', { name: 'Recent foods' });
+    expect(within(recent).getByText(/Usual around/)).toBeInTheDocument();
+    await user.click(within(recent).getByRole('button', { name: /^Log 150 grams Chicken/ }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+    unmount();
+    render(<AddFoodPage day={DAY} search={{ tab: 'frequent' }} />);
+    expect(screen.getByText('Logged 3 times')).toBeInTheDocument();
+  });
+
+  it('shows the empty usage state and the loading state', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<AddFoodPage day={DAY} search={{ tab: 'recent' }} />);
+    expect(screen.getByText('Nothing logged yet')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Search foods' }));
+    expect(lastHref()).toContain('tab=search');
+    unmount();
+    resolved = undefined;
+    render(<AddFoodPage day={DAY} search={{ tab: 'frequent' }} />);
+    expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
+  });
+
+  it('lists my custom foods and saved meals, filtered', async () => {
+    vi.mocked(listCustomFoods).mockResolvedValue([
+      {
+        id: 'c1',
+        name: 'Protein bar',
+        brand: 'Acme',
+        archived: false,
+        per: { amount: 100, unit: 'g', nutrients: { energyKcal: 380 } },
+        gPerMl: null,
+        portions: [{ label: '1 bar', amount: 60 }],
+      } as unknown as CustomFood,
+    ]);
+    vi.mocked(listSavedMeals).mockResolvedValue([
+      { id: 'm1', name: 'Usual breakfast', archived: false, items: [] } as unknown as SavedMeal,
+    ]);
+    vi.mocked(listRecipes).mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{ tab: 'mine' }} />);
+    const list = await screen.findByRole('list', { name: 'Your foods' });
+    expect(within(list).getByText('Protein bar')).toBeInTheDocument();
+    expect(within(list).getByText('Usual breakfast')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Saved meals' }));
+    expect(
+      within(screen.getByRole('list', { name: 'Your foods' })).queryByText('Protein bar'),
+    ).toBeNull();
+    await user.click(screen.getByRole('radio', { name: 'Recipes' }));
+    expect(screen.getByText('Nothing saved here yet')).toBeInTheDocument();
+  });
+
+  it('quick adds energy with Ctrl+Enter', async () => {
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+    await user.type(screen.getByRole('textbox', { name: 'Calories (kcal)' }), '250');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
+describe('nutrition/AddFoodPage multi-add', () => {
+  it('reviews a list, fixes a line and adds all valid lines in one write', async () => {
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{}} />);
+    await user.click(screen.getByRole('button', { name: 'Add several at once' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Foods' }),
+      '150 g chicken{Enter}2 cups mystery',
+    );
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    const lines = await screen.findAllByTestId('multi-add-line');
+    expect(lines).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /^Add all \(1\)/ })).toBeEnabled();
+
+    const second = screen.getByRole('textbox', { name: 'Line 2' });
+    await user.clear(second);
+    await user.type(second, '100 g chicken');
+    await user.tab();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Add all \(2\)/ })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: /^Add all \(2\)/ }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+    expect(vi.mocked(putMany).mock.calls[0]?.[0]).toHaveLength(2);
+  });
+
+  it('removes a line, edits the list again and cancels', async () => {
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{}} />);
+    await user.click(screen.getByRole('button', { name: 'Add several at once' }));
+    await user.type(screen.getByRole('textbox', { name: 'Foods' }), 'chicken{Enter}mystery');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await screen.findAllByTestId('multi-add-line');
+    await user.click(screen.getByRole('button', { name: 'Remove line 2' }));
+    expect(screen.getAllByTestId('multi-add-line')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Edit list' }));
+    expect(screen.getByRole('textbox', { name: 'Foods' })).toHaveValue('chicken');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('searchbox', { name: 'Search foods' })).toBeInTheDocument();
+  });
+});
+
+describe('nutrition/AddFoodRoute', () => {
+  it('renders the page for the route day', () => {
+    render(<AddFoodRoute />);
+    expect(screen.getByTestId('add-food-page')).toBeInTheDocument();
+  });
+});
