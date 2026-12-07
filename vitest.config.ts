@@ -31,6 +31,7 @@ export default defineConfig({
         'apps/web/src/db/**': { lines: 90, branches: 85 },
         'apps/web/src/features/onboarding/**': { lines: 80 },
         'apps/web/src/features/targets/**': { lines: 80 },
+        'apps/web/src/features/body/**': { lines: 80 },
       },
     },
   },
