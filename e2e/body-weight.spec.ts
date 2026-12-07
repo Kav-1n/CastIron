@@ -150,6 +150,7 @@ for (const vp of VIEWPORTS) {
       await expect(excluded).toContainText('Excluded');
       // The trend did not move.
       await expect(page.getByText(/^Trend 80\.0 kg/).first()).toBeVisible();
+      await expect(page.locator('[data-ui="chart-canvas"] canvas').first()).toBeVisible();
       await shoot(page, 'body-weight', vp.width);
 
       // Include it again through the row menu, then Undo.
@@ -258,6 +259,7 @@ for (const vp of VIEWPORTS) {
 
       await range.getByRole('radio', { name: '90D' }).click({ force: true });
       await expect.poll(() => pathOf(page)).toBe('/body?range=90d');
+      await expect(page.locator('[data-ui="chart-canvas"] canvas').first()).toBeVisible();
       await shoot(page, 'body-weight-chart', vp.width);
 
       // An unknown value falls back to the default range (30D).
