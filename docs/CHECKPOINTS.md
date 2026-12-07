@@ -888,3 +888,23 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - Cross-family review by gemini-4-neon high (`ctx_55a96b58dc98`, E2E_PORT 4950) since 03:56. The brief adds checks of
   the spec edits for the first-run redirect, the entry contents (ProgressBar pulls React Aria's number hooks into
   it), the per-file 30 s vitest timeouts, the Switch's accessible name, and first-run deep links.
+
+## 2026-12-07 04:04 EST — B4b review: fix needed; fix round sent
+
+- **B4b review** (gemini-4-carbon high `ctx_56e2315a4890`) finished at 03:58: FIX NEEDED, 0 blocker, 5 major, 5 minor,
+  3 nit (`docs/notes/B4b-review.md`, `c9e8107` on `Kav1n/b4b-sync`). Its CI: format, lint, typecheck, build and audit
+  pass; full E2E 132 passed and 3 skipped; `e2e/sync.spec.ts` three times over failed twice in iphone-webkit (the
+  keepalive test); initial route 194.24 KB gzip. Majors: no 2–4 device property simulation (dropping push.ts's rev
+  check passes all 55 scenario tests; `dedupeTable`, multi-page pull and the held too-large batch are untested);
+  `expectedTables` ignores the synced tables, so a cross-table id swap strands local records on a Merge sign-in; the
+  passphrase username rule is skipped in recovery, passphrase change and reset; sign-out with data removal leaves
+  sync paused for the tab (and sibling tabs aren't told); the keepalive E2E test meets WebKit's page error for a
+  pull cancelled by navigation. Minors: reference-server `minValidSeq` and pipeline order, the 429 timer, a
+  `forbidden` error code, dedupe after a push conflict, and the entry chunk (+2.41 KB, an ineffective dynamic import
+  because Shell, MoreHub and TodayPage import `@/sync`). The reviewer accepted the author's other deviations and
+  rejected "no fast-check" (fast-check is already installed).
+- Fix round sent to the author at 04:03 (follow-up dispatch `ctx_9235e045944a`, E2E_PORT 4910, brief
+  `b4b-fix-round.txt`): all 13 issues; for the bundle split, features may import only `@/sync` (ESLint), so TodayPage
+  stays on it and the barrel's heavy parts load lazily, while Shell and MoreHub may import by file; `main.tsx` and
+  `boot.ts` changes stay small because B4c edits them; `sync.spec.ts` three times over in all projects, then a full
+  CI. A quick re-review by the same reviewer follows, then the merge.

@@ -1,13 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 03:57 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 04:04 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`), B2b (exercise
 `needs`, `4214004`) and B2c (bodyweight substitutes and catalog fixes, `6f60c10`) are merged. Building: B6a
-(training) and B4c (entry bundle diet). In review: B4b (sync engine), B5a (food diary), B7a1 (onboarding, targets
-and wellbeing) and B7a2 (body metrics). The shared bundle fix (`74d0181`, K29) and its rule clarification
+(training) and B4c (entry bundle diet). Fixing after review: B4b (sync engine). In review: B5a (food diary), B7a1
+(onboarding, targets and wellbeing) and B7a2 (body metrics). The shared bundle fix (`74d0181`, K29) and its rule clarification
 (`5f32c3c`) are on integration; B5a, B6a and B7a1 merged them. The `db-csp` WebKit budget fix (K24, `220c7be`) is on
 integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
@@ -30,7 +30,7 @@ integration.**
 
   | Task | Dispatch | Model | Worktree | E2E_PORT |
   |---|---|---|---|---|
-  | B4b review (built by claude-opus `ctx_7662c23c4666`) | `ctx_56e2315a4890` | gemini-carbon | `b4b-sync` | 4915 |
+  | B4b fix round (review gemini-carbon `ctx_56e2315a4890`: FIX NEEDED) | `ctx_9235e045944a` (follow-up of `ctx_7662c23c4666`) | claude-opus | `b4b-sync` | 4910 |
   | B5a review (built by claude-opus `ctx_b2d06ee4f1e3`) | `ctx_d9cf817b5135` | gemini-carbon | `b5a-food-diary` | 4955 |
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 review (built by claude-sonnet `ctx_21b4881fd4b0`) | `ctx_55a96b58dc98` | gemini-neon | `b7a1-onboarding` | 4950 |
@@ -107,9 +107,11 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    role, so axe's combobox-popup exemption doesn't apply). Fixed on integration in `ec06a91` (the palette scans
    exempt that rule with a reason, and a new test checks that arrow keys reach and reveal the last command); B5a, B6a
    and B7a1 were told at 03:38 not to change the shell for it.
-3. **B4b**: built (worker_done 02:33, HEAD `6b7003a`) → review running (gemini-4-carbon high `ctx_56e2315a4890`
-   since 02:35, E2E_PORT 4915) → fixes by the author (send to `dispatch:ctx_7662c23c4666`) → merge. When B4b
-   merges, keep the by-file db imports in `app/boot.ts` and `main.tsx` and add its `startSync` changes. **B5a**:
+3. **B4b**: built (worker_done 02:33, HEAD `6b7003a`) → review FIX NEEDED (0 blocker, 5 major, 5 minor, 3 nit;
+   `c9e8107`, `docs/notes/B4b-review.md`) → fix round sent to the author at 04:03 (follow-up dispatch `ctx_9235e045944a`,
+   E2E_PORT 4910; all 13 issues, fast-check simulation, the bundle split within the features-only-`@/sync` lint
+   rule) → quick re-review by the same reviewer (`ctx_56e2315a4890`) → merge. When B4b merges, keep the by-file db
+   imports in `app/boot.ts` and `main.tsx` and add its `startSync` changes. **B5a**:
    built (worker_done 03:42, HEAD `3b9c7a4`, 195.63 KB gzip) → review running (gemini-carbon `ctx_d9cf817b5135`
    since 03:44, E2E_PORT 4955) → fixes by the author (`dispatch:ctx_b2d06ee4f1e3`) → merge. Its `Shell.test.tsx`
    edit uses B7a2's exact lines. `e2e/shell.spec.ts:329` fails in WebKit when the test's next `page.goto` cancels
