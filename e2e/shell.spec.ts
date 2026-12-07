@@ -1,4 +1,15 @@
+import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+
+// A returning user (onboarding done), so the first-run redirect from '/' to '/welcome' (B7a1) does not apply.
+const RETURNING_USER = {
+  settings: [
+    {
+      id: '00000000-0000-4000-8000-000000000001',
+      onboardingCompletedAt: Date.UTC(2026, 11, 1, 12),
+    },
+  ],
+};
 
 test.describe('app shell (PL-6, PL-7, TD-3)', () => {
   test('renders bottom tab bar at 390x844 and navigates Today -> More -> Settings with More tab active', async ({
@@ -6,6 +17,7 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
+    await seedRecords(page, RETURNING_USER);
     await page.goto('/');
     await expect(page).toHaveURL(/\/today$/);
 

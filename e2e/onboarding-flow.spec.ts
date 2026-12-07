@@ -1,0 +1,230 @@
+import type { Page } from '@playwright/test';
+import { expect, expectNoAxeViolations, test } from './support/test';
+
+/** Picks Metric on the units step and continues, so the profile fields are plain centimetres and kilograms. */
+async function chooseMetric(page: Page): Promise<void> {
+  await page.goto('/onboarding/units');
+  await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeVisible();
+  await page
+    .locator('label')
+    .filter({ has: page.getByRole('radio', { name: /^Metric/ }) })
+    .click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page).toHaveURL(/\/onboarding\/focus$/);
+}
+
+/** Reads every row of one IndexedDB store, through the platform API so the spec needs no app imports. */
+async function readTable(page: Page, table: string): Promise<Record<string, unknown>[]> {
+  return page.evaluate<Record<string, unknown>[], string>(
+    (name) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('castiron');
+        open.onerror = () => {
+          reject(new Error('open failed'));
+        };
+        open.onsuccess = () => {
+          const db = open.result;
+          const request = db.transaction(name).objectStore(name).getAll();
+          request.onsuccess = () => {
+            db.close();
+            resolve(request.result as Record<string, unknown>[]);
+          };
+          request.onerror = () => {
+            reject(new Error('read failed'));
+          };
+        };
+      }),
+    table,
+  );
+}
+
+/** Presses Next with the keyboard (focus, then Enter), as a keyboard-only user would. */
+async function nextByKeyboard(page: Page, label = 'Next'): Promise<void> {
+  await page.getByRole('button', { name: label, exact: true }).focus();
+  await page.keyboard.press('Enter');
+}
+
+interface Answers {
+  readonly sex: string;
+  readonly month: string;
+  readonly year: string;
+  readonly height: string;
+  readonly weight: string;
+}
+
+const ANSWERS: Answers = {
+  sex: 'Female',
+  month: 'March',
+  year: '1990',
+  height: '165',
+  weight: '70',
+};
+
+/** Answers the four required profile questions with the keyboard only. */
+async function answerProfileByKeyboard(page: Page, answers: Answers = ANSWERS): Promise<void> {
+  await page.getByRole('radio', { name: answers.sex, exact: true }).focus();
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: /^Month/ }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(answers.month);
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Year', { exact: true }).focus();
+  await page.keyboard.type(answers.year);
+  await page.getByLabel('Height', { exact: true }).focus();
+  await page.keyboard.type(answers.height);
+  await page.getByLabel('Weight', { exact: true }).focus();
+  await page.keyboard.type(answers.weight);
+}
+
+test.describe('onboarding flow (ON-1, ON-2)', () => {
+  test('[ON-1] a fresh install opens the welcome screen with no app chrome and three ways in', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/welcome$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Castiron' })).toBeVisible();
+    await expect(page.getByText('Works offline, no account')).toBeVisible();
+    await expect(page.getByText('Free forever, zero ads')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Get started' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'I already have an account' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Skip setup and go straight to app' }),
+    ).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Bottom navigation' })).toBeHidden();
+    await expect(page.getByRole('complementary', { name: 'Sidebar navigation' })).toBeHidden();
+    await expectNoAxeViolations(page);
+  });
+
+  test('[ON-1] Skip setup lands on Today with targets off and does not show the welcome screen again', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Skip setup and go straight to app' }).click();
+    await expect(page).toHaveURL(/\/today$/);
+    await expect.poll(async () => (await readTable(page, 'settings')).length).toBe(1);
+    const settings = (await readTable(page, 'settings'))[0];
+    expect(typeof settings?.onboardingCompletedAt).toBe('number');
+    const targets = await readTable(page, 'targets');
+    expect(targets).toHaveLength(1);
+    expect(['off', 'track']).toContain(targets[0]?.mode);
+
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/today$/);
+  });
+
+  test('[ON-2] five steps, at most four required questions each, focus on the heading, and a keyboard-only run writes targets, a check-in and a weight', async ({
+    page,
+  }) => {
+    test.slow();
+    await page.goto('/');
+    await nextByKeyboard(page, 'Get started');
+
+    // Step 1 of 5: units.
+    await expect(page).toHaveURL(/\/onboarding\/units$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeFocused();
+    await expect(page.getByRole('progressbar', { name: 'Step 1 of 5' })).toBeVisible();
+    await expect(page.getByTestId('units-example')).toContainText('176.37 lb');
+    await page.getByRole('radio', { name: /^Metric/ }).focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('units-example')).toContainText('80 kg');
+    await nextByKeyboard(page);
+
+    // Step 2 of 5: focus.
+    await expect(page).toHaveURL(/\/onboarding\/focus$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Your focus' })).toBeFocused();
+    await expect(page.getByRole('progressbar', { name: 'Step 2 of 5' })).toBeVisible();
+    await nextByKeyboard(page);
+
+    // Step 3 of 5: the profile, with at most four required questions.
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'About you' })).toBeFocused();
+    await expect(page.getByRole('progressbar', { name: 'Step 3 of 5' })).toBeVisible();
+    expect(await page.locator('[data-required-question]').count()).toBeLessThanOrEqual(4);
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
+    await answerProfileByKeyboard(page);
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled();
+    await nextByKeyboard(page);
+
+    // Step 4 of 5: the goal (Maintain is the default).
+    await expect(page).toHaveURL(/\/onboarding\/goal$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Your goal' })).toBeFocused();
+    await expect(page.getByRole('progressbar', { name: 'Step 4 of 5' })).toBeVisible();
+    await nextByKeyboard(page);
+
+    // Step 5 of 5: the summary and the disclaimer.
+    await expect(page).toHaveURL(/\/onboarding\/summary$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Your starting targets' }),
+    ).toBeFocused();
+    await expect(page.getByRole('progressbar', { name: 'Step 5 of 5' })).toBeVisible();
+    await expect(page.getByTestId('summary-energy')).toContainText(/kcal/);
+    await expect(page.getByText(/not medical advice/i)).toBeVisible();
+    await nextByKeyboard(page, 'Start using Castiron');
+
+    await expect(page).toHaveURL(/\/today$/);
+    await expect.poll(async () => (await readTable(page, 'targets')).length).toBe(1);
+    const targets = (await readTable(page, 'targets'))[0];
+    expect(targets?.mode).toBe('adaptive');
+    const checkIns = await readTable(page, 'checkIns');
+    expect(checkIns).toHaveLength(1);
+    const weights = (await readTable(page, 'bodyMetrics')).filter((row) => row.kind === 'weight');
+    expect(weights).toHaveLength(1);
+    const settings = (await readTable(page, 'settings'))[0];
+    expect(typeof settings?.onboardingCompletedAt).toBe('number');
+    expect((settings?.profile as { heightCm?: number } | undefined)?.heightCm).toBe(165);
+    expect((settings?.profile as { equationSex?: string } | undefined)?.equationSex).toBe('female');
+  });
+
+  test('[ON-2] the draft survives a reload', async ({ page }) => {
+    await chooseMetric(page);
+    await page.goto('/onboarding/profile');
+    await expect(page.getByRole('heading', { level: 1, name: 'About you' })).toBeVisible();
+    await page.getByLabel('Height', { exact: true }).fill('171');
+    await page.getByLabel('Weight', { exact: true }).fill('64');
+    await page.reload();
+    await expect(page.getByLabel('Height', { exact: true })).toHaveValue('171');
+    await expect(page.getByLabel('Weight', { exact: true })).toHaveValue('64');
+  });
+
+  test('[ON-2] age under 13 blocks Next with a calm note', async ({ page }) => {
+    await chooseMetric(page);
+    await page.goto('/onboarding/profile');
+    await expect(page.getByRole('heading', { level: 1, name: 'About you' })).toBeVisible();
+    await page
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: 'Male', exact: true }) })
+      .click();
+    await page.getByRole('button', { name: /^Month/ }).click();
+    await page.getByRole('option', { name: 'June' }).click();
+    const year = String(new Date().getFullYear() - 10);
+    await page.getByLabel('Year', { exact: true }).fill(year);
+    await page.getByLabel('Height', { exact: true }).fill('140');
+    await page.getByLabel('Weight', { exact: true }).fill('35');
+    await expect(
+      page.getByText('Castiron is designed for people aged 13 and older.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
+  });
+
+  test('[ON-2] a route that is not a step is not found', async ({ page }) => {
+    await page.goto('/onboarding/nope');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeHidden();
+  });
+
+  test('[ON-2] axe is clean on every step', async ({ page }) => {
+    test.slow();
+    for (const [step, heading] of [
+      ['units', 'Units'],
+      ['focus', 'Your focus'],
+      ['profile', 'About you'],
+      ['goal', 'Your goal'],
+      ['summary', 'Your starting targets'],
+    ] as const) {
+      await page.goto(`/onboarding/${step}`);
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await expectNoAxeViolations(page);
+    }
+  });
+});
