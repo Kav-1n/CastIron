@@ -274,6 +274,24 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
     await expect.poll(async () => (await readTable(page, 'targets'))[0]?.goal).toBe('maintain');
   });
 
+  test('[TG-1] Target mode and Goal show their name once, as the card heading, and keep it as the group name', async ({
+    page,
+  }) => {
+    await seedRecords(page, returningUser());
+    await openTargets(page);
+    for (const name of ['Target mode', 'Goal']) {
+      await expect(page.getByRole('heading', { name })).toHaveCount(1);
+      const group = page.getByRole('radiogroup', { name });
+      await expect(group).toBeVisible();
+      // The group's own label stays for assistive technology only: out of the layout, one pixel, clipped.
+      const label = group.locator('> span:first-child');
+      await expect(label).toHaveText(name);
+      await expect(label).toHaveCSS('position', 'absolute');
+      await expect(label).toHaveCSS('width', '1px');
+      await expect(label).toHaveCSS('height', '1px');
+    }
+  });
+
   test('[TG-1] axe is clean on the editor, with and without the manual card open', async ({
     page,
   }) => {
