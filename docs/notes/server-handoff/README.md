@@ -50,3 +50,18 @@ Default ports: B6b-1 4930, B6b-2 4990, B7b 4970, B7c 4935, B8 4995.
 - Lines to change: `b6a-rereview1-brief.txt` lines 3 (worktree path), 5–10 (port and load), 73 and 75 (env and port).
   The four dispatch briefs: steps 1 (`npm ci`) and 3 (`E2E_PORT`) under "Setup, in this order". `f2-brief-template.txt`
   lines 13 and 15.
+
+## Server-era briefs (`server/`)
+The server coordinator's briefs, as sent, kept here so reviewers and any later coordinator can read them from the
+integration branch: `git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/<file>`. They already
+use the server's bash lines, ports and CPU rules.
+
+| File | What it is |
+|---|---|
+| `review-server-template.txt` | The review brief template. Fill `{ID}`, `{TITLE}`, `{AUTHOR_NOTE}`, `{WTNAME}`, `{HEAD}`, `{BASE}`, `{BASE_NOTE}`, `{PORT}`, `{KNOW}`, `{EAGER}` and `{BUNDLE_NOTE}`. It has the 2026-12-07 22:55 rule: a reviewer skips the full CI when the author's final gate ran on the same app code. |
+| `b6a-rereview1-server.txt`, `b6a-fix-round2.txt` | B6a re-review 1 (claude-opus), then fix round 2 (gemini-4-neon) with the coordinator's rulings on its 7 issues. |
+| `b7c-review-server.txt`, `b7c-fix-round1.txt` | B7c review (gemini-4-neon), then fix round 1 (claude-sonnet) with rulings on its 12 issues. |
+| `b5c-review-server.txt`, `b5c-fix-round1.txt` | B5c review (gemini-4-neon), then fix round 1 (claude-sonnet) with rulings on its 7 issues. |
+| `b5b1-review-server.txt`, `b5b1-fix-round1.txt` | B5b-1 review (gemini-4-neon), then fix round 1 (claude-sonnet) with rulings on its 12 issues. |
+| `b8-dispatch.txt`, `b6b-1-dispatch.txt`, `b7b-dispatch.txt` | The three F2 tasks dispatched stacked on B6a's branch at `2fc94e0` (from `mk_f2.py`). |
+| `k24-shell-brief.txt`, `bnd-preload-brief.txt`, `srv-heavy-queue.txt` | K24-shell (WebKit focus tests), BND-preload (Vite preload lists) and SRV-heavy-queue (the shared heavy-run queue). |
