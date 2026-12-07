@@ -5,8 +5,8 @@ _Last updated: 2026-12-06 19:35 EST by the coordinator (Claude Opus 5.5 Max via 
 ## Current phase
 **Phase 3: B4a (web data layer) and its follow-up round are merged (`d4db8bc`). Building: B4b (sync engine), B5a
 (food diary, first F1 feature), B2b (exercise `needs`), B3b (Node backups), A1x (ARCH/ADR amendments) and the U1f
-integration round (merge B4a, rerun E2E under the console guard). B6a, B7a1 and B7a2 start when U1f merges. The
-B2c spec (bodyweight gap fill, from B2b's follow-ups) is being drafted.**
+integration round (merge B4a, rerun E2E under the console guard). B6a, B7a1 and B7a2 start when U1f merges. B2c
+(bodyweight substitutes and catalog fixes, from B2b's follow-ups; spec `8386343`) starts after B2b and A1x merge.**
 - Research (R1–R7), PRD, ARCHITECTURE v1 and ADRs 0001–0007 are done. The ARCH/ADR text amendments (A1x) are running.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
@@ -28,7 +28,7 @@ B2c spec (bodyweight gap fill, from B2b's follow-ups) is being drafted.**
   | A1x ARCH/ADR amendments | `ctx_c45389661885` | gemini-carbon | `a1x-arch-amend` | none (docs) |
   | U1f integration round | `ctx_65f0e8e20a2e` | gemini-neon | `u1f-shell-followups` | 4920 |
 
-- Specs ready: B6a, B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs are generated
+- Specs ready: B2c, B6a, B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs are generated
   by the coordinator's `mk_f1.py` (scratch folder).
 - Incidents: network outages at about 16:47 and again 18:44–19:11 (DNS failures on the model API host) stopped every
   worker; each time they resumed with a hand-off (last at 19:28). Orca restarted at 16:03 and 16:22 (cron
@@ -78,8 +78,9 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    `ctx_29a11c990a4a`) → merge → release.
 5. **A1x** → review by Claude → fixes → merge.
 6. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
-7. **B2c** (bodyweight gap fill): coordinator reviews the spec → commit → dispatch after B2b and A1x merge (child
-   `b2c-bodyweight`, E2E_PORT 4930) → cross-family review (port 4935) → merge before B6b-1.
+7. **B2c** (spec `8386343`): dispatch after B2b and A1x merge (child `b2c-bodyweight`, E2E_PORT 4930; fill the
+   review spec's `{AUTHOR}`, `{DATE}` and `{BASE}` in the review brief) → cross-family review (port 4935) → merge
+   before B6b-1.
 8. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
    first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b and B2c), B7b. Then Q1–Q4, optional B9, then L1.
 

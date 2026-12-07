@@ -574,3 +574,10 @@ Newest last. One entry per milestone: what changed, where, and verification.
   unit with 1 POSIX-only skip, 75 E2E); manual, restore-drill and 6 tamper checks in `docs/notes/B3b.md`. Review
   dispatched: claude-sonnet-5-5-high `ctx_2959e0a31f78`, E2E_PORT 4995, PORT 4996. The ADR-0004 item 11
   corrections are already in A1x's spec.
+- B2c spec and review spec committed (`8386343`, coordinator-reviewed): 15 empty preview cells across 10 template
+  exercises (B2b's note counted exercises); five tests per substitute (same job, safe alone, two sources, no harder
+  than the head, needs nothing the gym lacks); expected additions `cs-pike-push-up`, `cs-single-leg-calf-raise`,
+  `cs-prone-y-t-w-raise`, maybe `cs-doorframe-row`; `fx:Side_Lateral_Raise` probably stays empty. The
+  weighted-bodyweight name heuristic becomes a named constant with plurals and bare `chin`/`chins` (traps:
+  `Chin_To_Chest_Stretch`, `Bench_Dips`, `Gorilla_Chin_Crunch`). The ARCH edits (§2.1, §11.1, §11.4) are assigned
+  to B2c as an exception to `_build-common.md`. B6b-1.md now points at the B2b/B2c preview.
