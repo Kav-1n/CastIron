@@ -8,6 +8,7 @@ import { router } from '@/app/router';
 // imports reach, once a lazy chunk uses it. (`sideEffects` in package.json also lets it skip unused re-exports.)
 import { DbEventBanner } from '@/db/DbEventBanner';
 import { loadCatalog } from '@/db/catalogStatus';
+import { initInstallPrompt } from '@/lib/installPrompt';
 import { ErrorState } from '@/ui/Feedback';
 import { version } from '../package.json';
 import '@/app/styles.css';
@@ -55,4 +56,5 @@ async function start(): Promise<void> {
   );
 }
 
+initInstallPrompt();
 void start();
