@@ -670,7 +670,10 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
     );
   } else {
     body = (
+      // React Aria marks the Tabs root data-focus-visible while any field inside has keyboard focus, and the global
+      // focus rule would then ring the whole panel; the focused control keeps its own ring.
       <Tabs
+        className="outline-none"
         selectedKey={tab}
         onSelectionChange={(key) => {
           setTab(String(key) as AddTab);
