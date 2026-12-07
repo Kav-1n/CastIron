@@ -7,11 +7,12 @@ import { Hono } from 'hono';
 import pkg from '../../../package.json' with { type: 'json' };
 import { createApp } from './app.ts';
 import { parseTrustedProxies, resolveClientIp } from './client-ip.ts';
-import { ConfigError, loadConfig, type Config } from './config.ts';
+import { ConfigError, loadBackupSettings, loadConfig, type Config } from './config.ts';
 import { migrate } from './db/migrate.ts';
 import { loadMigrations, MIGRATIONS_DIR } from './db/migrations-fs.ts';
 import { createNodeSqliteDb } from './db/node-sqlite.ts';
 import { withHttp1Framing } from './http.ts';
+import { nodeDbPath, planBackups, startBackups, type BackupPlan } from './jobs/backup.ts';
 import { runDailyJob } from './jobs/daily.ts';
 import { consoleLogger } from './log.ts';
 import { createStaticHandler } from './static.ts';
@@ -28,16 +29,25 @@ import { createStaticHandler } from './static.ts';
 //   TRUSTED_PROXIES  comma-separated IPs of the reverse proxies in front of this server. Only requests from
 //                    these peers have X-Forwarded-For honoured (walked right to left, skipping the proxies);
 //                    each proxy must append the address it saw. Unset: the socket address is the client.
+//   BACKUP_DIR       folder for nightly SQLite copies (default: a "backups" folder next to the database;
+//                    never the database's own folder; a relative path resolves from the current directory).
+//                    Copies are named castiron-YYYYMMDD.sqlite by UTC date.
+//   BACKUP_KEEP      nightly copies to keep (default 7; 0 turns backups off; always off with
+//                    DB_PATH=:memory:). `npm run backup -w @castiron/server` makes a copy now.
 const port = Number(process.env['PORT'] ?? 8787);
 const hostname = process.env['HOST'] ?? '127.0.0.1';
-const dbPath = process.env['DB_PATH'] ?? resolve(import.meta.dirname, '../data/castiron.sqlite');
+const dbPath = nodeDbPath(process.env);
 const staticDir = process.env['STATIC_DIR'] ?? resolve(import.meta.dirname, '../../web/dist');
 
 let config: Config;
 let trustedProxies: ReadonlySet<string>;
+let backupPlan: BackupPlan;
 try {
   config = loadConfig(process.env);
   trustedProxies = parseTrustedProxies(process.env['TRUSTED_PROXIES']);
+  const backupSettings = loadBackupSettings(process.env);
+  backupPlan = planBackups(dbPath, backupSettings);
+  if (backupPlan.kind === 'invalid') throw new ConfigError([backupPlan.problem]);
 } catch (error) {
   if (error instanceof ConfigError) {
     console.error(error.message);
@@ -51,6 +61,18 @@ const db = createNodeSqliteDb(dbPath);
 const applied = await migrate(db, loadMigrations(MIGRATIONS_DIR));
 if (applied.length > 0) {
   consoleLogger({ level: 'info', event: 'migrations_applied', names: applied.join(',') });
+}
+
+let backups: { stop(): void } | undefined;
+if (backupPlan.kind === 'on') {
+  backups = startBackups({
+    dbPath,
+    dir: backupPlan.dir,
+    keep: backupPlan.keep,
+    log: consoleLogger,
+  });
+} else {
+  consoleLogger({ level: 'info', event: 'backups_off', reason: backupPlan.reason });
 }
 
 const api = createApp({
@@ -98,6 +120,7 @@ setTimeout(() => {
 }, 60_000).unref();
 
 function shutdown(): void {
+  backups?.stop();
   server.close(() => {
     db.close();
     process.exit(0);
