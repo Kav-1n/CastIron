@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 07:45 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 07:55 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
@@ -8,7 +8,7 @@ guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9
 `needs`, `4214004`), B2c (bodyweight substitutes and catalog fixes, `6f60c10`) and B4c (entry bundle diet:
 initial route 191.61 → 165.31 KB gzip, `62b9778`; merge gate passed 05:55) are merged. B7a1 (onboarding, targets
 and wellbeing; `f47931a`, polish `1c63500`) and B7a2 (body metrics, weight trend and progress photos; `6b075ae`,
-polish included) are merged; B7a1's merge gate passed (three load failures passed alone, K24) and B7a2's is running.
+polish included) are merged, and both merge gates passed (B7a2's on `cb8df77`: 354 E2E tests passed, none failed).
 Building: B7c (weekly check-in). In re-review: B4b (sync engine, `0d875cd`) and B5a (food diary, `13aac73`). Fixing
 after review: B6a (training). Central WebKit E2E fixes (K24: the cancelled catalog fetch, the live-update post
 count, a 60 s WebKit test budget) are on integration (`2165899`).**
@@ -39,7 +39,6 @@ count, a 60 s WebKit test budget) are on integration (`2165899`).**
   | B5a re-review 1 (fix round done 06:57, HEAD `13aac73`) | `ctx_21015db963b1` (follow-up of `ctx_d9cf817b5135`) | gemini-carbon | `b5a-food-diary` | 4955 |
   | B6a fix round (review claude-opus `ctx_acc5b38f8920`: FIX NEEDED; told 07:30 to merge integration `cb8df77` before its final CI) | `ctx_4962484036f8` (follow-up of `ctx_941427a86dee`) | gemini-neon | `b6a-training` | 4945 |
   | B7c build (weekly check-in; from `cb8df77`, B7b not merged so deliverable 2 is skipped) | `ctx_0316d8aae544` | claude-sonnet | `b7c-checkin` | 4935 |
-  | Coordinator: B7a2 merge gate on `cb8df77` (`b7a2-gate.log` in the scratch folder) | — | — | `sixgill` | 4925 |
 
 - Specs ready, not yet dispatched: B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs
   came from the coordinator's `mk_f1.py`; F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) come from
@@ -123,7 +122,8 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    the coordinator) → **merged as `6b075ae`** (07:24; `vitest.config.ts` keeps every coverage threshold,
    `Shell.test.tsx` keeps integration's blob `ee6454d`; a stray TAB in a test comment fixed in `cb8df77`) → merge
    gate on `cb8df77`: lint, format, typecheck, 128 unit files with 2,526 tests passed (1 skipped), build,
-   check:bundle 176.03 KB gzip PASS; E2E and audit running. A plumbing simulation of B6a, B4b and B5a on `cb8df77`
+   check:bundle 176.03 KB gzip PASS, E2E 354 passed and 18 skipped with no failure or rerun, `test:scripts` 8 of
+   8, audit exit 0 (07:51; author released). A plumbing simulation of B6a, B4b and B5a on `cb8df77`
    finds conflicts only in `vitest.config.ts` (all three) and `Shell.test.tsx` (B6a and B5a; resolve to `ee6454d`).
    **B7a1**: built (HEAD `60fa2b1`, 195.45 KB gzip) → review FIX NEEDED (0 blocker, 3 major,
    6 minor, 1 nit; `7f0ebc5`) → fix round done 06:08 (`ctx_d9e3ef1bbd5d`, HEAD `0f3d52a`) → re-review 1 PASS
