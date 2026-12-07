@@ -1,0 +1,366 @@
+/**
+ * Engine scheduling (ARCHITECTURE §7.1, §7.4 backoff, §7.5 keepalive, ADR-0007 leader election): triggers, timers,
+ * the leader lock and the module-level app engine. Data paths are covered by `scenarios.test.ts`.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SyncMessage } from '../lib/broadcast.ts';
+import { pendingLogEntries, resetLog } from '../lib/log.ts';
+import { put } from '../db/write.ts';
+import { resetDatabase, water, weight } from '../db/test/helpers.ts';
+import {
+  BACKOFF_BASE_MS,
+  BACKOFF_MAX_MS,
+  backoffDelay,
+  createEngine,
+  DEBOUNCE_MS,
+  INTERVAL_MS,
+  isEngineRunning,
+  requestSync,
+  retryForeign,
+  startEngine,
+  stopEngine,
+  type Engine,
+  type LockManagerLike,
+} from './engine.ts';
+import { getSyncStatus, resetSyncStatusForTests } from './status.ts';
+import {
+  disposeDevices,
+  engineFor,
+  makeDevice,
+  signUpDirect,
+  type Device,
+} from './test/harness.ts';
+import {
+  createReferenceServer,
+  errorResponse,
+  type ReferenceServer,
+} from './test/referenceServer.ts';
+
+/** A minimal in-order Web Locks stand-in: one holder at a time, abortable while queued. */
+function fakeLocks(): LockManagerLike {
+  let tail: Promise<void> = Promise.resolve();
+  return {
+    request(_name, options, callback) {
+      const previous = tail;
+      let release = (): void => undefined;
+      tail = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return new Promise((resolve, reject) => {
+        const onAbort = (): void => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        };
+        options.signal?.addEventListener('abort', onAbort);
+        void previous.then(async () => {
+          options.signal?.removeEventListener('abort', onAbort);
+          if (options.signal?.aborted === true) {
+            release();
+            return;
+          }
+          try {
+            resolve(await callback({}));
+          } finally {
+            release();
+          }
+        });
+      });
+    },
+  };
+}
+
+function setVisibility(state: DocumentVisibilityState): void {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+}
+
+let server: ReferenceServer;
+let device: Device;
+const extraEngines: Engine[] = [];
+
+function requests(path: string, keepalive?: boolean): number {
+  return server.log.filter(
+    (e) => e.path === path && (keepalive === undefined || e.keepalive === keepalive),
+  ).length;
+}
+const PULL = '/api/sync/pull';
+const PUSH = '/api/sync/push';
+
+/** Lets fake-indexeddb (setImmediate, not faked) and promise chains settle. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+beforeEach(async () => {
+  await resetDatabase();
+  resetSyncStatusForTests();
+  resetLog();
+  setVisibility('visible');
+  server = createReferenceServer();
+  device = await makeDevice(server, 'engine');
+  await signUpDirect(device, 'lifter');
+});
+
+afterEach(async () => {
+  for (const engine of extraEngines.splice(0)) await engine.stop();
+  await stopEngine();
+  vi.useRealTimers();
+  await disposeDevices([device]);
+});
+
+describe('backoffDelay', () => {
+  it('doubles from 2 s to 5 min with ±20 % jitter', () => {
+    expect(backoffDelay(0, () => 0.5)).toBe(BACKOFF_BASE_MS);
+    expect(backoffDelay(0, () => 0)).toBe(1600);
+    expect(backoffDelay(0, () => 0.999999)).toBe(2400);
+    expect(backoffDelay(3, () => 0.5)).toBe(16000);
+    expect(backoffDelay(20, () => 0.5)).toBe(BACKOFF_MAX_MS);
+    expect(backoffDelay(10_000, () => 1)).toBe(BACKOFF_MAX_MS * 1.2);
+  });
+});
+
+describe('triggers', () => {
+  it('debounces dirty messages by 2 s and ignores other messages', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let listener: ((message: SyncMessage) => void) | null = null;
+    const engine = engineFor(device, {
+      subscribeSync: (fn) => {
+        listener = fn;
+        return () => {
+          listener = null;
+        };
+      },
+    });
+    engine.start();
+    await engine.requestSync();
+    const before = requests(PULL);
+    const send = (message: SyncMessage): void => {
+      listener?.(message);
+    };
+    send({ type: 'status', status: 'account' } as SyncMessage);
+    send({ type: 'dirty' });
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 500);
+    send({ type: 'dirty' });
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 1);
+    await settle();
+    expect(requests(PULL)).toBe(before);
+    await vi.advanceTimersByTimeAsync(1);
+    await engine.stop();
+    expect(requests(PULL)).toBe(before + 1);
+    expect(listener).toBeNull();
+  });
+
+  it('syncs every 5 minutes only while visible', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    const before = requests(PULL);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS);
+    await settle();
+    await engine.requestSync();
+    expect(requests(PULL)).toBe(before + 2);
+
+    setVisibility('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    const hidden = requests(PULL);
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS * 2);
+    await settle();
+    expect(requests(PULL)).toBe(hidden);
+
+    setVisibility('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    await engine.stop();
+    expect(requests(PULL)).toBe(hidden + 1);
+  });
+
+  it('syncs when the browser comes back online', async () => {
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    const before = requests(PULL);
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    await engine.stop();
+    expect(requests(PULL)).toBe(before + 1);
+  });
+
+  it('pushes once without pulling when the page is hidden with unsent changes', async () => {
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    await put('waterLogs', water(), device.db);
+    const pulls = requests(PULL);
+    setVisibility('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    await engine.stop();
+    expect(requests(PULL)).toBe(pulls);
+    expect(requests(PUSH)).toBe(1);
+    expect(await device.db.outbox.count()).toBe(0);
+  });
+
+  it('resends the pending batch with keepalive when the page is hidden or leaving', async () => {
+    const removeFault = server.intercept((request) =>
+      request.path === PUSH && !request.keepalive ? errorResponse('server_error') : null,
+    );
+    const engine = engineFor(device);
+    engine.start();
+    await put('waterLogs', water(), device.db);
+    await engine.requestSync();
+    expect(getSyncStatus().state).toBe('retrying');
+
+    window.dispatchEvent(new Event('pagehide'));
+    await settle();
+    expect(requests(PUSH, true)).toBe(1);
+    setVisibility('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(requests(PUSH, true)).toBe(2);
+    removeFault();
+  });
+
+  it('does not keepalive a batch over 60 KiB', async () => {
+    server.intercept((request) =>
+      request.path === PUSH && !request.keepalive ? errorResponse('server_error') : null,
+    );
+    // 40 records with full-length notes: about 110 KB of body, well past the keepalive cap. They are written before
+    // the engine starts, so its first run can't persist a smaller batch of the first few.
+    for (let i = 0; i < 40; i += 1) {
+      await put('bodyMetrics', weight(80, { note: 'n'.repeat(2000) }), device.db);
+    }
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    expect(requests(PUSH, false)).toBeGreaterThan(0);
+    window.dispatchEvent(new Event('pagehide'));
+    await settle();
+    expect(requests(PUSH, true)).toBe(0);
+  });
+
+  it('retries with backoff after a failure', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const removeFault = server.intercept((request) =>
+      request.path === PULL ? errorResponse('server_error') : null,
+    );
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    const before = requests(PULL);
+    removeFault();
+    await vi.advanceTimersByTimeAsync(BACKOFF_BASE_MS * 2);
+    await settle();
+    await engine.stop();
+    expect(requests(PULL)).toBeGreaterThan(before);
+    expect(getSyncStatus().state).toBe('upToDate');
+  });
+
+  it('logs and retries when a run throws', async () => {
+    const engine = engineFor(device, {
+      crypto: () => {
+        throw new Error('boom');
+      },
+    });
+    await put('waterLogs', water(), device.db);
+    engine.start();
+    await engine.requestSync();
+    await engine.stop();
+    expect(pendingLogEntries().some((e) => e.code === 'engine.runFailed')).toBe(true);
+  });
+
+  it('coalesces requests made during a run into one rerun', async () => {
+    const engine = engineFor(device);
+    engine.start();
+    const before = requests(PULL);
+    await Promise.all([engine.requestSync(), engine.requestSync(), engine.requestSync()]);
+    await engine.stop();
+    // The start-up run plus one rerun.
+    expect(requests(PULL) - before).toBe(2);
+  });
+
+  it('does nothing when signed out', async () => {
+    const other = await makeDevice(server, 'signed-out');
+    const engine = engineFor(other);
+    engine.start();
+    await engine.requestSync();
+    await engine.stop();
+    expect(server.log.filter((e) => e.path === PULL)).toHaveLength(0);
+    expect(await engine.retryForeign()).toBeUndefined();
+  });
+});
+
+describe('leader election (ADR-0007)', () => {
+  it('runs only in the lock holder and hands over when it stops', async () => {
+    const locks = fakeLocks();
+    const posted: SyncMessage[] = [];
+    const make = (): Engine =>
+      createEngine({
+        db: () => device.db,
+        transport: device.transport,
+        crypto: () => device.crypto,
+        locks,
+        subscribeSync: () => () => undefined,
+        postSync: (message) => posted.push(message),
+        random: () => 0.5,
+      });
+    const first = make();
+    const second = make();
+    extraEngines.push(first, second);
+    first.start();
+    first.start();
+    await settle();
+    second.start();
+    await settle();
+    expect(first.isLeader()).toBe(true);
+    expect(second.isLeader()).toBe(false);
+
+    await second.requestSync();
+    expect(posted).toEqual([{ type: 'dirty' }]);
+
+    await first.stop();
+    await settle();
+    expect(second.isLeader()).toBe(true);
+  });
+
+  it('withdraws a queued lock request on stop', async () => {
+    const locks = fakeLocks();
+    const holder = createEngine({ ...baseDeps(), locks });
+    const queued = createEngine({ ...baseDeps(), locks });
+    extraEngines.push(holder);
+    holder.start();
+    queued.start();
+    await settle();
+    await queued.stop();
+    await queued.stop();
+    await holder.stop();
+    await settle();
+    expect(queued.isLeader()).toBe(false);
+  });
+});
+
+function baseDeps() {
+  return {
+    db: () => device.db,
+    transport: device.transport,
+    crypto: () => device.crypto,
+    subscribeSync: () => () => undefined,
+    postSync: () => undefined,
+    random: () => 0.5,
+  };
+}
+
+describe('the app engine', () => {
+  it('starts once, syncs, retries foreign rows and stops', async () => {
+    expect(isEngineRunning()).toBe(false);
+    await requestSync();
+    await retryForeign();
+    startEngine({ ...baseDeps(), locks: null });
+    startEngine();
+    expect(isEngineRunning()).toBe(true);
+    await requestSync();
+    await retryForeign();
+    expect(requests(PULL)).toBeGreaterThan(0);
+    await stopEngine();
+    expect(isEngineRunning()).toBe(false);
+  });
+});
