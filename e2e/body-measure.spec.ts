@@ -54,6 +54,21 @@ async function openMeasureSheet(page: Page): Promise<Locator> {
   return dialog;
 }
 
+/** Waits until the sheet's enter animation is over: the dialog and every ancestor are fully opaque. */
+async function sheetOpaque(dialog: Locator) {
+  await expect
+    .poll(() =>
+      dialog.evaluate((el) => {
+        let alpha = 1;
+        for (let node: Element | null = el; node; node = node.parentElement) {
+          alpha *= Number(getComputedStyle(node).opacity);
+        }
+        return alpha;
+      }),
+    )
+    .toBe(1);
+}
+
 async function shoot(page: Page, name: string, width: number) {
   // WebKit's screenshot injects an inline style that the app's strict CSP blocks, and the console guard reports it.
   // The images are review evidence only, so they are taken in Chromium.
@@ -116,6 +131,7 @@ for (const vp of VIEWPORTS) {
       await expect(bodyFat).toHaveValue('');
       await shoot(page, 'body-navy-estimate', vp.width);
 
+      // React Aria marks #root inert while the sheet is open, so the page's own landmark and heading are hidden.
       await expectNoAxeViolations(page, {
         disableRules: ['landmark-one-main', 'page-has-heading-one'],
       });
@@ -156,8 +172,10 @@ for (const vp of VIEWPORTS) {
 
     test(`[BD-2] axe: /body?sheet=measure (${vp.name})`, async ({ page }) => {
       await seedRecords(page, { settings: [settingsRow(ADULT_MALE)] });
-      await openMeasureSheet(page);
+      const sheet = await openMeasureSheet(page);
+      await sheetOpaque(sheet);
       await shoot(page, 'body-measure-sheet', vp.width);
+      // React Aria marks #root inert while the sheet is open, so the page's own landmark and heading are hidden.
       await expectNoAxeViolations(page, {
         disableRules: ['landmark-one-main', 'page-has-heading-one'],
       });

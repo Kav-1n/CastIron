@@ -61,6 +61,21 @@ function pathOf(page: Page): string {
   return new URL(page.url()).pathname + new URL(page.url()).search;
 }
 
+/** Waits until the sheet's enter animation is over: the dialog and every ancestor are fully opaque. */
+async function sheetOpaque(dialog: Locator) {
+  await expect
+    .poll(() =>
+      dialog.evaluate((el) => {
+        let alpha = 1;
+        for (let node: Element | null = el; node; node = node.parentElement) {
+          alpha *= Number(getComputedStyle(node).opacity);
+        }
+        return alpha;
+      }),
+    )
+    .toBe(1);
+}
+
 async function shoot(page: Page, name: string, width: number) {
   // WebKit's screenshot injects an inline style that the app's strict CSP blocks, and the console guard reports it.
   // The images are review evidence only, so they are taken in Chromium.
@@ -229,6 +244,28 @@ for (const vp of VIEWPORTS) {
       await expect.poll(() => pathOf(page)).toBe('/body');
     });
 
+    test(`[BD-1] the trend range lives in the URL and survives a reload (${vp.name})`, async ({
+      page,
+    }) => {
+      await seedRecords(page, { bodyMetrics: flatSeries() });
+      await page.goto('/body?range=1y');
+      const range = page.getByRole('radiogroup', { name: 'Weight trend time range' });
+      await expect(range.getByRole('radio', { name: '1Y' })).toBeChecked();
+      // Let the app's background fetches finish: WebKit reports one aborted by a navigation as a page error.
+      await page.waitForLoadState('networkidle');
+      await page.reload();
+      await expect(range.getByRole('radio', { name: '1Y' })).toBeChecked();
+
+      await range.getByRole('radio', { name: '90D' }).click({ force: true });
+      await expect.poll(() => pathOf(page)).toBe('/body?range=90d');
+      await shoot(page, 'body-weight-chart', vp.width);
+
+      // An unknown value falls back to the default range (30D).
+      await page.waitForLoadState('networkidle');
+      await page.goto('/body?range=forever');
+      await expect(range.getByRole('radio', { name: '30D' })).toBeChecked();
+    });
+
     test(`[BD-1] axe: /body and /body?sheet=weight (${vp.name})`, async ({ page }) => {
       await seedRecords(page, { bodyMetrics: flatSeries() });
       await page.goto('/body');
@@ -236,8 +273,11 @@ for (const vp of VIEWPORTS) {
       await expectNoAxeViolations(page);
 
       await page.goto('/body?sheet=weight');
-      await expect(page.getByRole('dialog', { name: 'Log weigh-in' })).toBeVisible();
+      const sheet = page.getByRole('dialog', { name: 'Log weigh-in' });
+      await expect(sheet).toBeVisible();
+      await sheetOpaque(sheet);
       await shoot(page, 'body-weight-sheet', vp.width);
+      // React Aria marks #root inert while the sheet is open, so the page's own landmark and heading are hidden.
       await expectNoAxeViolations(page, {
         disableRules: ['landmark-one-main', 'page-has-heading-one'],
       });
