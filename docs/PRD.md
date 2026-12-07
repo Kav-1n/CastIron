@@ -216,8 +216,9 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   penalty.
 - **PG-4 (M) Progression suggestions** prefilled in the logger with a one-line reason ("All sets hit 12 → +2.5 kg,
   aim for 8"), per §10; automatic jumps capped at +10%; the user can always override.
-- **PG-5 (M) Deloads:** scheduled every N weeks (default off; 4–6 configurable) and suggested on stall or fatigue
-  signals (§10); deload prescription sets −50%, load −10%.
+- **PG-5 (M) Deloads:** scheduled every N weeks (default off; 4–6 configurable) and suggested when the program's
+  cadence is due or when at least 2 of core's 3 fatigue signals fire over the last 14 days (§10; stalls only drive
+  the per-exercise reset); deload prescription sets −50%, load −10%.
 - **PG-6 (M) Pain flag** on a set/exercise pauses progression for that exercise until cleared (§13).
 - **PG-7 (S) Routine folders.**
 - **PG-8 (M) Gym profiles & equipment-aware plans.** As a lifter who trains in more than one place, I save up to 5
@@ -337,8 +338,9 @@ Implements ADR-0003/0005; flows listed in ADR-0005 §4.
 
 ## 10. MVP release criteria (definition of done)
 1. Every **Must** story has passing automated tests (unit/component/E2E as appropriate), mapped by story ID.
-2. `npm run ci` green: lint, typecheck, unit + coverage gates, build, Playwright Chromium + WebKit, axe (no serious
-   or critical issues on primary screens, in the dark theme), no CSP violations, audit clean.
+2. `npm run ci` green: lint, typecheck, unit + coverage gates, build, Playwright Chromium + WebKit, axe (no violations
+   of any impact, WCAG 2.2 A/AA tags plus best-practice, on every primary screen and open dialog), no CSP violations,
+   audit clean.
 3. Budgets in §9 measured and recorded (Q4).
 4. Security review (Q2) has no open high/critical findings.
 5. Data licences register and in-app attributions complete; K6 primary-source checks done or the affected values
