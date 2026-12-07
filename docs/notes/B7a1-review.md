@@ -172,3 +172,104 @@ Full `npm run ci` ran on port `4950` (first full CI run on `60fa2b1`):
 - **Real iPhone hardware (`KNOWN_ISSUES` K5):** iOS Safari `"Add to Home Screen"` two-step flow, iOS 26 `"Open as Web App"` switch, standalone `navigator.standalone` / safe-area insets, Dynamic Type scaling, and VoiceOver announcements on iOS.
 - **DST transition days & live midnight rollover** during an active `/onboarding` or `/targets` session (dates use `todayDay()` captured once in `useState`, so a tab left open across midnight keeps the mount day until reloaded).
 - **Concurrent two-tab edits** on `/targets` or `/settings/wellbeing` (Dexie serializes writes per `B4a`, and `TargetsPage` loads once on mount; cross-tab live conflict UX was not exercised live).
+
+---
+
+## Re-review 1
+
+VERDICT: PASS
+
+- **Reviewer:** Gemini 4 Neon (High) — independent model family from author (`claude-sonnet-5-5-high`)
+- **Branch / HEAD:** `Kav1n/b7a1-onboarding` @ `0f3d52a` (6 fix commits after Review 1 `7f0ebc5`: `9d92739`, `feaf98e`, `06065d9`, `8b69e39`, `6067f0c`, `0f3d52a`; merged integration through B4c in `386f87b`)
+- **Merge check (`git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD`):** Exit `0` against current integration `62cc2fd` (tree `0962fcdf77188291cd4f4abe68948c78149d10be`) — **zero conflicts**.
+- **Scope check:** All fix-round edits stay inside B7a1 allowed paths, plus one justified import-path update in `apps/web/src/main.tsx:11` (`@/lib/installPrompt`). Earlier approved test edits (`Shell.test.tsx`, `e2e/shell.spec.ts`, `smoke.spec.ts`, `db-sw.spec.ts`) are unchanged; diffs in `e2e/shell.spec.ts` and `e2e/db-csp.spec.ts` since `7f0ebc5` came solely from integration merges (`ec06a91`, B4c).
+- **Date:** 2026-12-07
+
+### Fix-Round Verification (All 11 Items)
+
+| # | Item | Status | Evidence |
+| --- | --- | --- | --- |
+| 1 | `[major]` Numbers-light on `/targets` (Lose/Gain disabled, rate/goal weight hidden, Off kept, stored `lose` normalized on view without mutating before Save, number-free below-floor banner) | **FIXED** | `TargetsEditor.tsx:163, 462-466`, `ModeGoalSections.tsx:161, 189`; live Playwright probe `item1a_numbersLightTargets` (`storedGoalBeforeSave: 'lose'`, `maintainChecked: true`, `loseDisabled: true`, `gainDisabled: true`, `offEnabled: true`, `rateCount: 0`, `goalWeightCount: 0`, `leaksEnergy: false`, `leaksWeight: false`, `storedGoalAfterSave: 'maintain'`) and `item1b_numbersLightManualBelowFloor` (`leaksKcalOrKj: false`, `leaksFloorDigits: false`, `saveDisabled: true`). |
+| 2 | `[major]` Stale `draft.goal` when pregnancy/lactation restricts a prior Lose/Gain choice | **FIXED** | `onboarding/goal.ts:1-38`, `ProfileStep.tsx:23-33`, `finish.ts:46-73`; live probe `item2a_pregnancyAfterLose` (`Lose -> Back -> pregnancyT2 -> Next -> Summary`: `maintainChecked: true`, `loseCount: 0`, `summaryEnergy: "2,495 kcal a day"`, `savedMode: 'adaptive'`, `savedGoal: 'maintain'`, `checkInCount: 1`) and `item2b_rerunSavedLoseEnablePregnancy` (`rerunMaintainChecked: true`, `rerunSummaryEnergy: "2,495 kcal a day"`). |
+| 3 | `[major]` `finish.ts` off branch (`waterMl: null`, `belowFloorAck: false`) and skipping Units (`en-US` saves imperial) | **FIXED** | `finish.ts:166, 172`; live probe `item3a_usSkipUnits` (clicking `Skip` on Units in `en-US`: `imperialChecked: true`, `savedUnits: { mass: 'lb', length: 'in', volume: 'floz', energy: 'kcal' }`) and `item3b_rerunJustTrack` (`mode: 'off'`, `goal: 'track'`, `waterMl: null`, `belowFloorAck: false`, prior `goalWeight` and `trainingDayShift` preserved). |
+| 4 | `[minor]` `ProfileFields` out-of-range confirmation hidden until blur + imperial feet/inches reset | **FIXED** | `ProfileFields.tsx:293, 341` (blur gating removed completely); live probe `item4_and_item8_year` (`Weight = 350` without blur: `nextDisabled: true`, `confirmVisibleBeforeBlur: true`); `ProfileFields.test.tsx:106-134`. |
+| 5 | `[minor]` Inline domain math / constants instead of `@castiron/core` imports | **FIXED** | `TargetsEditor.tsx:6, 381` (`bmi` from `@castiron/core/body`), `ScheduleSections.tsx:2, 60` (`GOAL_RULE.defaultShiftPct`), `ManualMacroSections.tsx:1, 49, 137` (`MACRO_RULE.fiberPerKcal`, `MACRO_RULE.obesityBmi`). |
+| 6 | `[minor]` `WellbeingSettings` read-only guard for `settings` `v > known` | **FIXED** | `WellbeingSettings.tsx:25-37, 64-92` reads raw `settings`, checks `isReadOnlyRecord('settings', stored)`, renders `READ_ONLY_NOTICE`, disables Switch & Select, guards `save()`; live probe `item6_wellbeingReadOnly` (`bannerVisible: true`, `switchDisabled: true`, `selectDisabled: true`); `components.test.tsx:211-233`. |
+| 7 | `[minor]` `WelcomePage` `Skip setup` clears abandoned `sessionStorage` draft | **FIXED** | `WelcomePage.tsx:35` calls `clearDraft()` after `skipSetup()`; live probe `item7_skipClearsDraft` (`hadDraftBefore: true`, `draftAfter: null`); `pages.test.tsx:146-158`. |
+| 8 | `[minor]` `NumericInput` integer validation + Shift size / Daily water validation blocking Save with field error | **PARTLY FIXED** | Non-integer (`1990.5`, `12.5`, `2000.5`) and out-of-range (`60`, `100`) now reject fractions (`numeric.ts:36`), show `rangeMessage` with `aria-invalid="true"` and danger border, do not silently round on blur (`NumericInput.tsx:82-96, 121`), and disable Save. **Remaining gap (Issue #1 below):** clearing Shift size or Daily water to empty `""` disables Save and displays `"Fix the highlighted fields to save your targets."` in the preview, but leaves the empty field with `aria-invalid: null`, no danger border, and no field error. |
+| 9 | `[minor]` `.shots/B7a1/` screenshots + test assertion gaps + `decideCheckIn` `unsafe` handling | **FIXED** | All 20 PNGs exist in `.shots/B7a1/` and are listed in `docs/notes/B7a1.md:193-196`; `finish.test.ts:186` uses `restDefaults.compound` (see Nit #3 for pure mock lines `346-364`); re-run test seeds weekdays program + `trainingDayShift` and verifies `previousTargets === base` and `goalChange: true` (`finish.test.ts:242-286`); `save.ts:78-80` throws `UnsafeTargetsError` before any DB write and `TargetsEditor.tsx:368-370, 571-579` renders reasons without Retry (`save.test.ts`, `TargetsEditor.test.tsx:332-345`); `onboarding-install.spec.ts:12-26` dispatches `beforeinstallprompt` from a `DOMContentLoaded` `addInitScript`; `wellbeing-wellbeing.spec.ts:81-86` seeds a 2,200 → 800 kcal drop. |
+| 10 | `[nit]` Copy, `--text-base`, `%` suffix, Numbers-light calibration note, duplicate `Target mode`/`Goal` labels, `refreshBase` after save | **PARTLY FIXED** | `--text-base` (`LowIntakeCard.tsx:55`), `"energy targets"` (`ModeGoalSections.tsx:76`, `GoalStep.tsx:31`, `copy.ts:22`), `"%"` unit suffix (`GoalStep.tsx:94`, `ModeGoalSections.tsx:212`, confirmed on one line in `.shots/B7a1/onboarding-4-goal-390.png`), calibration line hidden in Numbers-light (`SummaryStep.tsx:107`), and `refreshBase` (`TargetsEditor.tsx:201-208, 366`) are fixed. **Remaining gap (Issue #2 below):** `GROUP_LABEL_HIDDEN = '[&>label]:sr-only'` (`ModeGoalSections.tsx:29`) does not match React Aria's `<span>` label inside `<RadioGroup>`, so duplicate `"Target mode"` and `"Goal"` labels remain visibly stacked in all four `/targets` screenshots. |
+| 11 | `[coordinator]` Bundle trims (`onboarding/steps.ts`, `lib/installPrompt.ts`, `targets/index.ts`) and B4c Zod-free check | **FIXED** | `onboarding/steps.ts` is eager-minimal (`183 B` rendered; `stepList.ts` moved into lazy `OnboardingPage-*.js`); `lib/installPrompt.ts` split out for `main.tsx:11` (`lib/install.ts` moved into lazy `WelcomePage-*.js`, public API for B8 preserved and documented in `docs/notes/B7a1.md:179`); skipping `targets/index.ts` is genuinely justified by `eslint.config.js:30-34` (`NO_FEATURE_INTERNALS`, only ~250 B gzip lazy wrappers remain in `targets/index.ts`). Fresh clean `check:bundle` passes at `173.40 KB` gzip (`26.60 KB` headroom) with zero `zod` or `schema/tables` in the initial route. |
+
+### Remaining Issues (0 blockers, 0 majors, 1 minor, 2 nits)
+
+#### 1. [minor] `apps/web/src/features/targets/fields/NumericInput.tsx:89-97` & `apps/web/src/features/targets/sections/ScheduleSections.tsx:68-80, 127-141` — Clearing Shift size or Daily water to empty blocks Save without highlighting the field or showing a field error
+
+- **What is wrong:** When a user clears `Shift size` (with Training-day shift enabled) or `Daily water` (with Water target enabled) to empty `""` and blurs, `ScheduleSections.tsx:77, 138` correctly marks `invalid = true` so `Save targets` is disabled and the preview card shows `"Fix the highlighted fields to save your targets."` (`TargetsEditor.tsx:68`). However, `NumericInput.tsx:90` skips `read.error === 'empty'` (`touched && !read.ok && read.error !== 'empty'`), and neither `Shift size` nor `Daily water` passes `isRequired` or `errorMessage`. The cleared input therefore renders with `aria-invalid: null`, no red danger border, and no `<FieldError>` message.
+- **Evidence:** Live Playwright probe `item8_shiftAndWater` against the built app:
+  - `Shift size` `""` + blur: `{ valAfterBlur: "", ariaInvalid: null, saveDisabled: true, fieldError: null }` (whereas `12.5` and `60` correctly set `ariaInvalid: "true"`, retain `"12.5"` / `"60"` without silent rounding, and show `rangeMessage`).
+  - `Daily water` `""` + blur: `{ valAfterBlur: "", ariaInvalid: null, saveDisabled: true, fieldError: null }` (whereas `2000.5` and `100` correctly set `ariaInvalid: "true"` and retain `"2000.5"` / `"100"`).
+- **Proposed fix:** In `NumericInput.tsx:90`, treat `isRequired && read.error === 'empty'` as invalid once `touched` (returning `rangeMessage(min, max, locale, whole)`), and pass `isRequired` on the `Shift size` (`ScheduleSections.tsx:68`) and `Daily water` (`ScheduleSections.tsx:127`) `NumericInput` elements.
+
+#### 2. [nit] `apps/web/src/features/targets/sections/ModeGoalSections.tsx:29` — `GROUP_LABEL_HIDDEN = '[&>label]:sr-only'` does not hide React Aria `<RadioGroup>`'s `<span>` label
+
+- **What is wrong:** `apps/web/src/ui/RadioGroup.tsx:41` renders React Aria `<Label>` inside `<AriaRadioGroup>`, which emits a `<span>` element rather than `<label>`. The selector `[&>label]:sr-only` therefore matches nothing, leaving both `"Target mode"` and `"Goal"` visibly duplicated right beneath their card `<h2>` headings. (`TargetsEditor.test.tsx:251` only asserted `getAllByRole('heading', { name })` = 1, which does not detect a visible `<span>`.)
+- **Evidence:**
+  - Visually confirmed in `.shots/B7a1/targets-standard-390.png`, `targets-standard-1440.png`, `targets-manual-390.png`, and `targets-manual-1440.png`.
+  - Live DOM probe `item10_duplicateLabelDom`: both elements render as `<span class="text-[length:var(--text-sm)] font-medium text-fg">` inside `flex flex-col gap-2 [&>label]:sr-only` with `width: 574, height: 21, position: "static"`.
+- **Proposed fix:** Change `ModeGoalSections.tsx:29` from `'[&>label]:sr-only'` to `'[&>span:first-child]:sr-only'` (matching the first direct child `<Label>` `<span>` rendered by `ui/RadioGroup.tsx:41`) and assert in `TargetsEditor.test.tsx` that the group's label element has `sr-only` / is visually hidden.
+
+#### 3. [nit] `apps/web/src/features/onboarding/finish.test.ts:346-364` — Residual `compoundSec` mock key in pure `settingsWithSlotPatches` unit tests
+
+- **What is wrong:** Line `186` (the real DB `finishOnboarding` test) was updated to `restDefaults.compound`, while lines `346-364` (`settingsWithSlotPatches` pure mock objects cast `as never`) still use `compoundSec`.
+- **Evidence:** `apps/web/src/features/onboarding/finish.test.ts:346-364`.
+- **Proposed fix:** Rename `compoundSec` → `compound` in lines `346-364` for schema consistency.
+
+---
+
+### CI, Coverage, Bundle, E2E & Screenshot Audit (`E2E_PORT=4950`, HEAD `0f3d52a`)
+
+Clean rebuild (`apps/web/dist` deleted before `npm run build`), full CI run with `npx vitest run --coverage --maxWorkers=2`:
+
+| Stage | Result | Details |
+| --- | --- | --- |
+| `format:check` | PASS | Prettier clean across all files |
+| `lint` | PASS | ESLint clean (`--max-warnings 0`) |
+| `typecheck` | PASS | All 4 workspaces + root + `e2e/tsconfig.json` |
+| `test:coverage` | PASS | **119 files passed**, **2,375 passed**, 1 skipped (`307.84 s`) |
+| `build` | PASS | Fresh clean build: Vite client (`3,905` modules, `13.17 s`), SW precache `89` entries (`1,400.60 KiB`, `1.08 s`) |
+| `check:bundle` | PASS | **`173.40 KB` gzip** (`515.24 KB` raw across 28 initial chunks); exact line: `PASS: Within 200 KB gzip budget (26.60 KB headroom).` Zero `node_modules/zod/` or `packages/core/src/schema/tables/` modules in initial route. |
+| `e2e` (full, 6 workers) | PASS | **211 passed, 2 skipped, 0 failed** (`5.7 m`). All B7a1 specs (`onboarding-flow`, `onboarding-install`, `targets-editor`, `wellbeing-wellbeing`) and all 3 author-reported WebKit specs passed in every project. |
+| `audit` | PASS | Exit `0` (`--audit-level=high`; 4 moderate `glob`/`minimatch` advisories per K20) |
+
+**Area coverage (threshold: 80% lines):**
+- `apps/web/src/features/onboarding`: **87.85% lines**, **72.43% branches** (`85.91%` stmts, `79.56%` funcs)
+- `apps/web/src/features/targets` (root): **92.42% lines**, **84.82% branches** (`91.09%` stmts, `82.79%` funcs)
+- `apps/web/src/features/targets/fields`: **92.42% lines**, **86.22% branches** (`91.27%` stmts, `96.42%` funcs)
+- `apps/web/src/features/targets/sections`: **97.59% lines**, **88.69% branches** (`96.70%` stmts, `97.29%` funcs)
+- `apps/web/src/features/targets/wellbeing`: **93.84% lines**, **90.24% branches** (`91.89%` stmts, `86.66%` funcs)
+- `apps/web/src/lib/installPrompt.ts`: **100% lines**, **100% branches**; `apps/web/src/lib/install.ts`: **100% lines**, **88.88% branches**
+
+**Initial-route B7a1 modules (`apps/web/dist/.vite/chunk-modules.json`):**
+- Only **5 tiny B7a1 modules** remain in the initial route, totaling `4,937 B` rendered before minification (~`1.5 KB` gzip):
+  - `apps/web/src/features/targets/index.ts` (`1,362 B`, in `assets/targets-D4fxaZxJ.js`)
+  - `apps/web/src/features/targets/lazyParts.tsx` (`1,328 B`, in `assets/targets-D4fxaZxJ.js`)
+  - `apps/web/src/features/onboarding/index.ts` (`1,032 B`, in `assets/commands-Br5DD3Dm.js`)
+  - `apps/web/src/lib/installPrompt.ts` (`1,032 B`, in `assets/installPrompt-BDZgKeyW.js`)
+  - `apps/web/src/features/onboarding/steps.ts` (`183 B`, in `assets/steps-DL5y7mJ6.js`)
+- Confirmed **lazy** (out of initial route): `onboarding/stepList.ts` (`431 B`, in `OnboardingPage-*.js`), `lib/install.ts` (`1,047 B`, in `WelcomePage-*.js`), `targets/kit.ts`, `ProfileFields.tsx`, `TargetsPage.tsx`, `TodayCards.tsx`, `WellbeingSettings.tsx`, `checkInInput.ts`, `save.ts`, `finish.ts`.
+- Note on the `+8.09 KB` over integration (`165.31 KB` → `173.40 KB`): `assets/targets-D4fxaZxJ.js` (`24.43 KB` gzip) is 97% `@tanstack/router-core` / `@tanstack/react-router` named by Rolldown; most of the `+8.09 KB` delta is Rolldown splitting the initial route into 28 smaller chunks (extra gzip headers/dictionaries + inter-chunk glue) rather than B7a1 source bytes.
+
+**Isolated `--workers=1` WebKit reruns & root-cause analysis of the 3 author-reported failures (K24):**
+All 3 passed in the full 6-worker CI run (`db-liveupdate.spec.ts:45` `20.5 s`, `shell.spec.ts:133` `10.0 s`, `shell.spec.ts:265` `6.2 s`). In isolated `--workers=1` reruns on `E2E_PORT=4950`:
+1. `e2e/db-liveupdate.spec.ts` (`desktop-webkit`, `--workers=1`): **1 failed** at `:103` (`Expected: 0, Received: 1` on `castiron-data` post count). **Not caused by B7a1:** `runCatalogLoad` (`apps/web/src/db/catalog.ts:237`) posts `{ type: 'tables', tables: ['catalogFoods', 'catalogExercises'] }` on `castiron-data` when its idle catalog load commits. `e2e/db-liveupdate.spec.ts` opens `/today` in two pages without waiting for the idle catalog load before patching `BroadcastChannel.prototype.postMessage` at `:56`, so whenever WebKit's idle catalog load finishes between lines `56` and `100`, `posts` is `1`. On `/today`, B7a1's `LowIntakeCard` and `TargetsSetupToday` never write to synced tables or post to `castiron-data` (`useDerived` writes only to `db.derived` without broadcasting).
+2. `e2e/shell.spec.ts` (`iphone-webkit` & `desktop-webkit`, `--workers=1`): **31 passed, 3 failed** (`3.2 m`):
+   - `shell.spec.ts:265` passed on `iphone-webkit` (`3.1 s`), failed on `desktop-webkit` (`4.0 s`) with `pageerror: Fetch API cannot load .../data/foods-generic.93c38237a5f6.json due to access control checks.` — the exact same WebKit idle-catalog fetch-abort race fixed in `shell.spec.ts:355` (`ec06a91`) that `:265` does not yet await (`waitForLoadState('networkidle')`) before `goto('/not-a-real-route')`. B7a1 issues zero network fetches on `/today`.
+   - `shell.spec.ts:92` and `:133` passed on `desktop-webkit` (`4.8 s`, `4.9 s`), failed on `iphone-webkit` (`toBeFocused()` timeout on the sidebar opener button after Escape) — pre-existing WebKit focus-restore flake under K24 (`Shell.tsx`/`Dialog.tsx`/`focusRestore.ts`, untouched by B7a1).
+
+**Screenshot audit (all 20 PNGs in `.shots/B7a1/`):**
+Visually inspected every file (`welcome`, `onboarding-1-units`, `onboarding-2-focus`, `onboarding-3-profile`, `onboarding-4-goal`, `onboarding-5-summary`, `targets-standard`, `targets-manual`, `settings-wellbeing`, `today-low-intake-card` at `390×844` and `1440×900`):
+- All 20 match `onboarding.md`, `progress.md` Route 6, `account-settings-data.md`, and the dark lavender theme cleanly with zero overflow or clipped text.
+- `onboarding-4-goal-390.png` confirms `"0.5"` and `"%"` now sit cleanly on one line.
+- `targets-standard-{390,1440}.png` and `targets-manual-{390,1440}.png` visibly show the duplicate `"Target mode"` / `"Goal"` `<span>` labels tracked in Nit #2 above.
+- Sticky `Next` bar (`onboarding-3-profile-*`) and fixed bottom nav (`targets-*-390`) appear mid-image solely as standard Playwright `fullPage: true` capture artifacts.
