@@ -3,6 +3,7 @@
  */
 import type { z } from './zod.ts';
 import { SINGLETON_IDS } from './common.ts';
+import { applyDefaultsFrom } from './defaults.ts';
 import { Envelope } from './envelope.ts';
 import { bodyMetrics } from './tables/bodyMetrics.ts';
 import { checkIns } from './tables/checkIns.ts';
@@ -20,6 +21,9 @@ import { settings } from './tables/settings.ts';
 import { targets } from './tables/targets.ts';
 import { waterLogs } from './tables/waterLogs.ts';
 import { workouts } from './tables/workouts.ts';
+
+// The table names live in the zod-free `tableNames.ts`, so the first render can open Dexie without Zod (B4c).
+export { TABLE_NAMES } from './tableNames.ts';
 
 /** Every synced table, by name (§4.9). */
 export const TABLES = Object.freeze({
@@ -48,9 +52,6 @@ export type TableName = keyof Tables;
 export type TableRecord<T extends TableName> = z.infer<Tables[T]['record']>;
 /** A table's fields, envelope excluded. */
 export type TableFields<T extends TableName> = z.infer<Tables[T]['fields']>;
-
-/** All table names, in §4.9 order. */
-export const TABLE_NAMES = Object.freeze(Object.keys(TABLES)) as readonly TableName[];
 
 /** True when `name` is a synced table (for example a table name read from decrypted ciphertext). */
 export function isTableName(name: string): name is TableName {
@@ -126,29 +127,11 @@ export function parseRecord<T extends TableName>(table: T, value: unknown): Pars
   return { ok: true, newer: false, record: parsed.data };
 }
 
-function cloneJson<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(cloneJson) as T;
-  if (typeof value === 'object' && value !== null) {
-    const out: Record<string, unknown> = {};
-    for (const [key, child] of Object.entries(value)) out[key] = cloneJson(child);
-    return out as T;
-  }
-  return value;
-}
-
 /**
  * Fills the fields a stored record lacks with the table's defaults (§4.7), for reads, which don't parse.
  * Present keys are never changed, including `null`s. Returns `record` itself when nothing is missing, otherwise
- * a shallow copy with fresh copies of the defaults.
+ * a shallow copy with fresh copies of the defaults. The algorithm is the zod-free {@link applyDefaultsFrom} (B4c).
  */
 export function applyDefaults<R extends object>(table: TableName, record: R): R {
-  let out: Record<string, unknown> | null = null;
-  for (const [key, value] of Object.entries(TABLES[table].defaults)) {
-    if (!Object.hasOwn(record, key)) {
-      const copy: Record<string, unknown> = out ?? { ...(record as Record<string, unknown>) };
-      copy[key] = cloneJson(value);
-      out = copy;
-    }
-  }
-  return (out ?? record) as R;
+  return applyDefaultsFrom(TABLES[table].defaults, record);
 }

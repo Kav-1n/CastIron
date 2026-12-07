@@ -44,7 +44,8 @@ All paths under `apps/web/src/` unless stated.
    - Build the route tree so B5b can add `/food/$day/scan` and `/food/library/*` with small, additive edits. Say how in
      your note.
    - **`returnTo` validator for B5b-1 and B5b-2** (`features/nutrition/returnTo.ts`, `Decision (coordinator)`): export
-     `safeReturnTo(value: unknown): string | null` and an optional Zod search field built on it. A value is valid only
+     `safeReturnTo(value: unknown): string | null` and an optional plain search-param parser built on it (no Zod:
+     route definitions are eager code; coordinator, 2026-12-07). A value is valid only
      if it is a string of at most 512 characters that starts with `/food/` and contains no `//`, no backslash and no
      whitespace or control characters; it is returned unchanged and never decoded. Unit tests: `/food/2026-12-06`
      and `/food/library/foods/new?fixEntryId=x&returnTo=%2Ffood%2F2026-12-06` pass; `//evil.example`,

@@ -4,16 +4,16 @@
  * upcaster (§4.7); a new index goes through a new Dexie version.
  */
 import Dexie, { type Table } from 'dexie';
-import {
-  TABLE_NAMES,
-  type CatalogExercise,
-  type CatalogFood,
-  type CatalogGtin14,
-  type Hlc,
-  type TableName,
-  type TableRecord,
-  type UpcFood,
+import type {
+  CatalogExercise,
+  CatalogFood,
+  CatalogGtin14,
+  Hlc,
+  TableName,
+  TableRecord,
+  UpcFood,
 } from '@castiron/core/schema';
+import { TABLE_NAMES } from '@castiron/core/schema/base';
 
 export const DB_NAME = 'castiron';
 export const DB_VERSION = 1;

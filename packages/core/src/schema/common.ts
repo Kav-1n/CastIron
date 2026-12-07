@@ -18,6 +18,10 @@
  */
 import { z } from './zod.ts';
 import { CM_PER_IN, KG_PER_LB, ML_PER_US_FL_OZ, M_PER_MI } from '../units/index.ts';
+import { APPARATUS, GYM_EQUIPMENT, HLC_RE } from './values.ts';
+
+// Zod-free values that moved to `values.ts` so the first render can load them without Zod (B4c).
+export { APPARATUS, GYM_EQUIPMENT, HLC_RE, REST_DEFAULTS_SEC, SINGLETON_IDS } from './values.ts';
 
 // ----------------------------------------------------------------------------------------------------------
 // Ids, days, timestamps, text
@@ -29,12 +33,6 @@ const UUID_SOURCE = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 export const UUID_RE = new RegExp(`^${UUID_SOURCE}$`);
 export const Uuid = z.string().regex(UUID_RE, 'Expected a lowercase UUIDv4');
 export type Uuid = z.infer<typeof Uuid>;
-
-/** Fixed ids of the singleton records (§4.1). */
-export const SINGLETON_IDS = {
-  settings: '00000000-0000-4000-8000-000000000001',
-  targets: '00000000-0000-4000-8000-000000000002',
-} as const;
 
 /** Epoch milliseconds: a non-negative safe integer. Used for ordering within a day and for display. */
 export const EpochMs = z.int().min(0);
@@ -147,11 +145,7 @@ export function normalizeText(text: string): string {
  */
 export const MAX_RECORD_BYTES = 40_960;
 
-/**
- * Hybrid logical clock `<ms: 13 digits>-<counter: 4 hex>-<nodeId: 16 hex>`, zero-padded and lowercase, so
- * string order is clock order (§4.3). The clock operations live in `core/sync/hlc.ts`.
- */
-export const HLC_RE = /^\d{13}-[0-9a-f]{4}-[0-9a-f]{16}$/;
+/** Hybrid logical clock; `HLC_RE` and its docs live in `values.ts` (B4c). */
 export const Hlc = z
   .string()
   .regex(HLC_RE, 'Expected an HLC like 1765000000000-0000-0123456789abcdef');
@@ -537,50 +531,15 @@ export const REST_CLASSES = ['heavyCompound', 'compound', 'isolation', 'highRep'
 export const RestClass = z.enum(REST_CLASSES);
 export type RestClass = z.infer<typeof RestClass>;
 
-/** Default rest per class in seconds (science.md §11): 3:00, 2:00, 1:30, 1:00. */
-export const REST_DEFAULTS_SEC: Readonly<Record<RestClass, number>> = {
-  heavyCompound: 180,
-  compound: 120,
-  isolation: 90,
-  highRep: 60,
-};
-
 /** The lifts the Strength Score anchors on (science.md §9). */
 export const ANCHORS = ['squat', 'bench', 'deadlift', 'ohp', 'pullup', 'row', 'curl'] as const;
 export const Anchor = z.enum(ANCHORS);
 export type Anchor = z.infer<typeof Anchor>;
 
-/**
- * Fixed kit an exercise needs beyond its equipment: `rack` is a squat or power rack, stands or safety pins
- * (barbell lifts taken from a rack); `bench` is a flat or adjustable bench; `pullUpBar` is a bar to hang
- * from; `dipBars` are parallel bars.
- *
- * Stored as an enum array in `settings.gyms`, so adding a member is a breaking change for `settings` (older
- * clients can't validate a record that holds it): bump `v` and add an upcaster (§4.7). A new `APPARATUS`
- * member is also a catalog `format` bump (B2b).
- */
-export const APPARATUS = ['rack', 'bench', 'pullUpBar', 'dipBars'] as const;
+/** Fixed kit an exercise needs beyond its equipment; `APPARATUS` and its docs live in `values.ts` (B4c). */
 export const Apparatus = z.enum(APPARATUS);
 export type Apparatus = z.infer<typeof Apparatus>;
 
-/**
- * Equipment items a gym profile can tick: every `EQUIPMENT` member except `bodyweight`, in `EQUIPMENT` order
- * (bodyweight is always available, so a gym never lists it).
- *
- * Stored as an enum array in `settings.gyms`, so adding a member is a breaking change for `settings` (older
- * clients can't validate a record that holds it): bump `v` and add an upcaster (§4.7). Adding an `EQUIPMENT`
- * member already needs a `customExercises` bump.
- */
-export const GYM_EQUIPMENT = [
-  'barbell',
-  'ezBar',
-  'dumbbell',
-  'kettlebell',
-  'cable',
-  'machine',
-  'smith',
-  'band',
-  'other',
-] as const;
+/** Equipment items a gym profile can tick; `GYM_EQUIPMENT` and its docs live in `values.ts` (B4c). */
 export const GymEquipment = z.enum(GYM_EQUIPMENT);
 export type GymEquipment = z.infer<typeof GymEquipment>;
