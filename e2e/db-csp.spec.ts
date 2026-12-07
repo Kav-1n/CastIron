@@ -5,9 +5,9 @@ import { assertNoCspViolations, expect, test } from './support/test';
 
 /**
  * The data layer's CSP guard (B4a deliverable 11). Every project, production build, real CSP: the app boots, opens
- * IndexedDB, Zod-parses the stored settings row and, at idle, loads the catalog (hash check plus B2's bundle schemas)
- * in the page realm without a single `securitypolicyviolation` (the shared fixture fails the test on any). Zod runs
- * `jitless` (B1); this proves no schema falls back to `eval`.
+ * IndexedDB and, at idle, Zod-parses the stored settings row (B4c moved that check off the first render) and loads
+ * the catalog (hash check plus B2's bundle schemas) in the page realm without a single `securitypolicyviolation` (the
+ * shared fixture fails the test on any). Zod runs `jitless` (B1); this proves no schema falls back to `eval`.
  */
 
 const DB_NAME = 'castiron';
@@ -106,7 +106,11 @@ async function storeSettingsRow(page: Page): Promise<void> {
   );
 }
 
-async function expectBootReady(
+/**
+ * Waits for launch number `count` to be ready and for its idle settings check, which loads Zod and the table schemas
+ * and parses the stored row, to report `settings`.
+ */
+async function expectSettingsChecked(
   page: Page,
   settings: 'none' | 'valid',
   count: number,
@@ -114,10 +118,17 @@ async function expectBootReady(
   await expect
     .poll(
       async () => {
-        const ready = (await bootLines(page)).filter((line) => line.code === 'ready');
-        return ready.length >= count ? (ready.at(-1)?.data?.settings ?? null) : null;
+        const lines = await bootLines(page);
+        const ready = lines.filter((line) => line.code === 'ready');
+        const checked = lines.filter((line) => line.code === 'settings.checked');
+        return ready.length >= count && checked.length >= count
+          ? (checked.at(-1)?.data?.settings ?? null)
+          : null;
       },
-      { timeout: 15_000, message: `boot/ready #${String(count)} with settings ${settings}` },
+      {
+        timeout: 15_000,
+        message: `boot/ready and boot/settings.checked #${String(count)} with settings ${settings}`,
+      },
     )
     .toBe(settings);
 }
@@ -132,7 +143,7 @@ test.describe('data layer under CSP', () => {
 
     await page.goto('/today');
     await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible();
-    await expectBootReady(page, 'none', 1);
+    await expectSettingsChecked(page, 'none', 1);
 
     // The idle catalog load fetched the bundles, checked their SHA-256 and validated them with Zod.
     await expect
@@ -148,15 +159,16 @@ test.describe('data layer under CSP', () => {
       )
       .toBeGreaterThanOrEqual(1);
 
-    // Second launch with a stored settings row: boot Zod-parses it in the page realm.
+    // Second launch with a stored settings row: the idle settings check Zod-parses it in the page realm.
     await storeSettingsRow(page);
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible();
-    await expectBootReady(page, 'valid', 2);
+    await expectSettingsChecked(page, 'valid', 2);
 
     const lines = await bootLines(page);
     expect(lines.map((line) => line.code)).not.toContain('open.failed');
     expect(lines.map((line) => line.code)).not.toContain('settings.invalid');
+    expect(lines.map((line) => line.code)).not.toContain('settings.failed');
     expect((await diagnosticLines(page, 'catalog')).map((line) => line.code)).not.toContain(
       'failed',
     );
