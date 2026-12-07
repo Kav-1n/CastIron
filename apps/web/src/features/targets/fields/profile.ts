@@ -2,26 +2,8 @@
  * The profile answers onboarding and the targets editor collect (equation sex, birth month, height, weight,
  * activity, life stage). Pure and small: `features/targets/index.ts` exports these for onboarding.
  */
-// Types only: a value import from `@castiron/core/nutrition` would pull the whole nutrition barrel into the initial
-// route chunk (this file is reachable from `features/targets/index.ts`, which the registry loads eagerly).
-import type { EquationSex, LifeStage } from '@castiron/core/nutrition';
+import { ageInYears, type EquationSex, type LifeStage } from '@castiron/core/nutrition';
 import type { SettingsFields } from '@castiron/core/schema';
-
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
-
-/**
- * Whole years between a `YYYY-MM` birth month and a `YYYY-MM-DD` day, the same rule as core's `ageInYears` (a test
- * pins the two together); `null` for malformed input or a birth month after today.
- */
-export function ageInYears(birthYearMonth: string, today: string): number | null {
-  if (!MONTH.test(birthYearMonth) || !DAY.test(today)) return null;
-  const age =
-    Number(today.slice(0, 4)) -
-    Number(birthYearMonth.slice(0, 4)) -
-    Number(today.slice(5, 7) < birthYearMonth.slice(5, 7));
-  return age >= 0 ? age : null;
-}
 
 export interface ProfileDraft {
   readonly equationSex: EquationSex | null;
