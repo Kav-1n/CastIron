@@ -718,3 +718,17 @@ Newest last. One entry per milestone: what changed, where, and verification.
   samples), so **B2c was dispatched** at 21:26: gemini-4-neon high `ctx_eb73ed066104`, child worktree
   `b2c-bodyweight` (branch `Kav1n/b2c-bodyweight`) from `76253a2`, E2E_PORT 4930. Review: claude-sonnet on
   4935. It copies `tools/data/.cache` from `b2b-apparatus`, so that worktree stays until B2c has the cache.
+
+## 2026-12-06 21:53 EST — Gemini Neon capacity errors; B2c moved to claude-sonnet
+- From about 21:37 Gemini 4 Neon answered "temporarily at capacity" (high demand). B6a and B2c stopped without
+  reporting. B6a resumed after a hand-off at 21:45 (its large training change is still uncommitted; it is
+  cutting the initial route from 211.43 KB back under the 200 KB gzip budget).
+- B2c failed again after its hand-off, before any change, so it was stopped (`ctx_eb73ed066104`) and
+  re-dispatched in the same worktree on claude-sonnet-5-5 high (`ctx_e9f72dcf68b1`), which B2c.md allows. Its
+  finished `npm ci` and the full `.cache` copy (644 files, 591 MB) are reused. The review moves to the other
+  family: gemini-4-carbon high on port 4935.
+- B7a1 asked about its first-run redirect ('/' → `/welcome` while onboarding is not complete and there are no
+  records), which breaks base specs that open '/'. Answer: it may edit `e2e/shell.spec.ts`, `e2e/smoke.spec.ts`
+  and `e2e/db-sw.spec.ts` minimally (open `/today` where the redirect is not under test; seed a returning user
+  where '/' → `/today` is asserted) and list the lines in its note. The hook runs only on the index route.
+  B4b, B5a, B6a and B7a2 were told to open their own routes, not '/', in new specs.
