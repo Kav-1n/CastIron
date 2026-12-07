@@ -6,7 +6,7 @@
 import { Component, useState, type ReactNode } from 'react';
 import { Outlet, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { CalendarRange, Ellipsis, ListChecks, Microscope, Plus, Zap } from 'lucide-react';
-import { useByDay, useDayTargets, useNutritionDaily, useSettings, useTargets } from '@/db';
+import { isReadOnlyRecord, useByDay, useDayTargets, useNutritionDaily, useSettings, useTargets } from '@/db';
 import { addDays, formatDayHeading, type Day } from '@/lib/dates';
 import { errorCode, log } from '@/lib/log';
 import { Button, IconButton } from '@/ui/Button';
@@ -17,6 +17,7 @@ import { SegmentedControl } from '@/ui/RadioGroup';
 import { SplitPane } from '@/ui/SplitPane';
 import { pushToast } from '@/ui/Toast';
 import { useDiaryCommand } from '../commandChannel';
+import { CheckLabelFixButton, CheckLabelNotice, type FixSource } from '../library/CheckLabelFix';
 import { MacroSummary } from '../components/MacroSummary';
 import {
   copyEntries,
@@ -107,6 +108,31 @@ function focusAfterDelete(entryId: string): () => void {
 export interface DiaryPageProps {
   readonly day: Day;
   readonly modeOverride?: DiaryMode;
+}
+
+/** The \"Check the label\" notice and \"Fix → save as my food\" action for an entry flagged by a plausibility check. */
+function checkLabelSlots(
+  entry: DiaryEntryRecord | null,
+  day: Day,
+): { readonly banner?: ReactNode; readonly extraActions?: ReactNode } {
+  if (!entry || !entry.flags.checkLabel || entry.per === null) return {};
+  const source: FixSource = {
+    name: entry.name,
+    brand: entry.brand,
+    per: entry.per,
+    portions: entry.portions,
+  };
+  return {
+    banner: <CheckLabelNotice />,
+    extraActions: (
+      <CheckLabelFixButton
+        source={source}
+        entryId={entry.id}
+        returnTo={`/food/${day}`}
+        isDisabled={isReadOnlyRecord('diaryEntries', entry)}
+      />
+    ),
+  };
 }
 
 export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
@@ -431,6 +457,7 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
         energyUnit={energyUnit}
         numbersLight={numbersLight}
         onDelete={removeEntry}
+        {...checkLabelSlots(editingEntry, day)}
       />
 
       <MicrosSheet

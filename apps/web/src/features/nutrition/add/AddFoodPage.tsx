@@ -12,6 +12,7 @@ import {
   buildSnapshot,
   customLoggable,
   defaultServing,
+  foodLabelPlausibility,
   rankFrequent,
   rankRecent,
   recipeLoggable,
@@ -50,6 +51,7 @@ import {
 } from '../routes';
 import { getSearchClient, type SearchHit } from '../search/client';
 import { useFoodUsage, useResolvedUsage, type ResolvedUsage } from '../usage';
+import { CheckLabelBanner } from '../library/CheckLabelFix';
 import { LIBRARY_COPY } from '../library/copy';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
@@ -731,6 +733,23 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
         numbersLight={numbersLight}
         isPending={pending}
         headingLevel={isDesktop ? 3 : 2}
+        {...(picking.food.source !== 'custom' && foodLabelPlausibility(picking.food.per)?.checkLabel === true
+          ? {
+              banner: (
+                <CheckLabelBanner
+                  source={{
+                    name: picking.food.name,
+                    brand: picking.food.brand,
+                    per: picking.food.per,
+                    portions: picking.food.portions,
+                    gPerMl: picking.food.gPerMl,
+                  }}
+                  entryId={null}
+                  returnTo={addHref({ q: search.q, tab })}
+                />
+              ),
+            }
+          : {})}
         onCancel={closePicker}
         onSubmit={(snapshot, id) => {
           void log([{ snapshot, placement: placement(id) }], id).then((ok) => {
