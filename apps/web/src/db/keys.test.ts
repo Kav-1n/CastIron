@@ -186,7 +186,7 @@ describe('base64url', () => {
         fc.pre(spare > 0 && flip % (1 << spare) !== 0);
         const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
         const last = B64.indexOf(text.charAt(text.length - 1));
-        const altered = text.slice(0, -1) + B64.charAt(last | flip % (1 << spare));
+        const altered = text.slice(0, -1) + B64.charAt(last | (flip % (1 << spare)));
         expect(() => fromBase64url(altered)).toThrow(TypeError);
       }),
     );

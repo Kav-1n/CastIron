@@ -585,12 +585,10 @@ describe('passphrase change and kit rotation', () => {
       );
       expect(
         await api.preparePassphraseChange('wrong passphrase entirely', newPass, keys, USERNAME),
-      ).toEqual(
-        {
-          ok: false,
-          error: 'unwrapFailed',
-        },
-      );
+      ).toEqual({
+        ok: false,
+        error: 'unwrapFailed',
+      });
     },
     SLOW,
   );
