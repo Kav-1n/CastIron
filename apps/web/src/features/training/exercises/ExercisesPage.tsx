@@ -23,6 +23,7 @@ import { SearchInput } from '@/ui/TextField';
 import { EQUIPMENT_LABELS, formatNeedsLine, GYM_COPY, MUSCLE_LABELS, TRAINING_COPY } from '../copy';
 import { useAllExercises } from '../data';
 import { useGyms } from '../gyms';
+import { parseExercisesSearch, type ExercisesSearch } from '../routes';
 import { getExerciseSearchIndex } from '../search';
 import { ExerciseDetailView } from './ExerciseDetailView';
 
@@ -38,32 +39,14 @@ const EQUIPMENT_OPTIONS: readonly SelectOption[] = [
   ...EQUIPMENT.map((e) => ({ id: e, label: EQUIPMENT_LABELS[e] })),
 ];
 
-export interface ExercisesSearchParams {
-  readonly q?: string | undefined;
-  readonly muscle?: Muscle | undefined;
-  readonly equipment?: Equipment | undefined;
-  readonly custom?: boolean | undefined;
-  readonly fits?: boolean | undefined;
-  readonly selected?: string | undefined;
-}
-
-function readExercisesSearch(raw: unknown): ExercisesSearchParams {
-  if (typeof raw !== 'object' || raw === null) return {};
-  const obj = raw as Record<string, unknown>;
-  return {
-    q: typeof obj.q === 'string' ? obj.q : undefined,
-    muscle: typeof obj.muscle === 'string' ? (obj.muscle as Muscle) : undefined,
-    equipment: typeof obj.equipment === 'string' ? (obj.equipment as Equipment) : undefined,
-    custom: obj.custom === true ? true : undefined,
-    fits: obj.fits === true ? true : undefined,
-    selected: typeof obj.selected === 'string' ? obj.selected : undefined,
-  };
-}
-
 export function ExercisesPage() {
   const navigate = useNavigate();
   const rawSearch: unknown = useSearch({ strict: false });
-  const search = readExercisesSearch(rawSearch);
+  const search: ExercisesSearch = parseExercisesSearch(
+    typeof rawSearch === 'object' && rawSearch !== null
+      ? (rawSearch as Record<string, unknown>)
+      : {},
+  );
   const catalogStatus = useCatalogStatus();
   const { exercises, byId, loading } = useAllExercises();
   const { active: activeGym } = useGyms();
@@ -76,7 +59,7 @@ export function ExercisesPage() {
   const fitsOnly = search.fits === true;
   const selectedId = search.selected ?? null;
 
-  const updateSearch = (patch: Partial<ExercisesSearchParams>) => {
+  const updateSearch = (patch: Partial<ExercisesSearch>) => {
     setVisibleLimit(PAGE_SIZE);
     const merged: Record<string, unknown> = {
       ...search,

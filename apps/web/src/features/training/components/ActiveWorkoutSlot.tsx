@@ -3,10 +3,14 @@
  *
  * When no workout is active and no rest timer exists in `meta.restTimer`, renders `null`
  * without loading the `ActiveWorkoutBar` chunk or any training feature module.
+ *
+ * Also handles the global `skip-rest` training command (`r` / Command Palette) so skipping
+ * rest works on every page that displays the floating rest bar (B6a fix round, item 11).
  */
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { getDb, useMeta } from '@/db';
+import { getDb, getMeta, setMeta, useMeta } from '@/db';
+import { subscribeTrainingCommands } from '../logger/commands';
 
 const LazyActiveWorkoutBar = lazy(() =>
   import('./ActiveWorkoutBar').then((mod) => ({ default: mod.ActiveWorkoutBar })),
@@ -23,6 +27,18 @@ export function ActiveWorkoutSlot() {
     [],
   );
   const restTimer = useMeta('restTimer');
+
+  useEffect(() => {
+    return subscribeTrainingCommands((action) => {
+      if (action === 'skip-rest') {
+        void getMeta(getDb(), 'restTimer').then((timer) => {
+          if (timer) {
+            void setMeta(getDb(), 'restTimer', null);
+          }
+        });
+      }
+    });
+  }, []);
 
   if (!activeCount && !restTimer) {
     return null;

@@ -51,22 +51,25 @@ export const ROUTE_EQUIPMENT: readonly Equipment[] = [
 ] as const;
 
 export interface ExercisesSearch {
-  readonly q?: string;
-  readonly muscle?: Muscle;
-  readonly equipment?: Equipment;
-  readonly custom?: boolean;
-  readonly fits?: boolean;
-  readonly selected?: string;
+  readonly q?: string | undefined;
+  readonly muscle?: Muscle | undefined;
+  readonly equipment?: Equipment | undefined;
+  readonly custom?: boolean | undefined;
+  readonly fits?: boolean | undefined;
+  readonly selected?: string | undefined;
 }
 
 export interface HistorySearch {
-  readonly q?: string;
-  readonly selected?: string;
+  readonly q?: string | undefined;
+  readonly selected?: string | undefined;
 }
 
 function optionalString(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  return value.length > 0 && value.length <= SEARCH_PARAM_MAX ? value : undefined;
+  const text =
+    typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))
+      ? String(value)
+      : value;
+  return typeof text === 'string' && text.length > 0 ? text.slice(0, SEARCH_PARAM_MAX) : undefined;
 }
 
 function optionalBool(value: unknown): boolean | undefined {
@@ -81,31 +84,30 @@ function oneOf<T extends string>(values: readonly T[], value: unknown): T | unde
     : undefined;
 }
 
-/** Parses `/train/exercises` search params without Zod; never throws, drops unknown or malformed values. */
+/**
+ * Parses `/train/exercises` search params without Zod; never throws, caps string params at
+ * `SEARCH_PARAM_MAX`, and explicitly returns every owned key (with `undefined` when invalid)
+ * so TanStack Router's `{ ...parentSearch, ...validated }` merge never leaks raw URL values.
+ */
 export function parseExercisesSearch(search: Record<string, unknown>): ExercisesSearch {
-  const q = optionalString(search['q']);
-  const muscle = oneOf(ROUTE_MUSCLES, search['muscle']);
-  const equipment = oneOf(ROUTE_EQUIPMENT, search['equipment']);
-  const custom = optionalBool(search['custom']);
-  const fits = optionalBool(search['fits']);
-  const selected = optionalString(search['selected']);
   return {
-    ...(q !== undefined ? { q } : {}),
-    ...(muscle !== undefined ? { muscle } : {}),
-    ...(equipment !== undefined ? { equipment } : {}),
-    ...(custom !== undefined ? { custom } : {}),
-    ...(fits !== undefined ? { fits } : {}),
-    ...(selected !== undefined ? { selected } : {}),
+    q: optionalString(search['q']),
+    muscle: oneOf(ROUTE_MUSCLES, search['muscle']),
+    equipment: oneOf(ROUTE_EQUIPMENT, search['equipment']),
+    custom: optionalBool(search['custom']),
+    fits: optionalBool(search['fits']),
+    selected: optionalString(search['selected']),
   };
 }
 
-/** Parses `/train/history` search params without Zod; never throws, drops unknown or malformed values. */
+/**
+ * Parses `/train/history` search params without Zod; explicitly returns every owned key
+ * (with `undefined` when invalid) so malformed raw URL params never leak through.
+ */
 export function parseHistorySearch(search: Record<string, unknown>): HistorySearch {
-  const q = optionalString(search['q']);
-  const selected = optionalString(search['selected']);
   return {
-    ...(q !== undefined ? { q } : {}),
-    ...(selected !== undefined ? { selected } : {}),
+    q: optionalString(search['q']),
+    selected: optionalString(search['selected']),
   };
 }
 

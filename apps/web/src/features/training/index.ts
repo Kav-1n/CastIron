@@ -62,7 +62,7 @@ export const contributions: FeatureContributions = {
       id: 'training.addExercise',
       keys: 'a',
       label: 'Add exercise',
-      scope: '/train',
+      scope: '/train/workout',
       run: () => {
         dispatchTrainingCommand('add-exercise');
       },
@@ -71,7 +71,7 @@ export const contributions: FeatureContributions = {
       id: 'training.skipRest',
       keys: 'r',
       label: 'Skip rest timer',
-      scope: '/train',
+      scope: 'global',
       run: () => {
         dispatchTrainingCommand('skip-rest');
       },
@@ -80,7 +80,7 @@ export const contributions: FeatureContributions = {
       id: 'training.openPlates',
       keys: 'p',
       label: 'Open plate calculator',
-      scope: '/train',
+      scope: '/train/workout',
       run: () => {
         dispatchTrainingCommand('open-plates');
       },
@@ -89,7 +89,7 @@ export const contributions: FeatureContributions = {
       id: 'training.completeSet',
       keys: 'Mod+Enter',
       label: 'Complete focused set',
-      scope: '/train',
+      scope: '/train/workout',
       run: () => {
         dispatchTrainingCommand('complete-set');
       },

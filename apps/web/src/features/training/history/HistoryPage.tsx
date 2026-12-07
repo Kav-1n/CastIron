@@ -24,32 +24,23 @@ import { SearchInput } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { deleteWorkoutAndSets, startEmptyWorkout } from '../actions';
 import { useAllExercises, useCompletedWorkouts } from '../data';
+import { parseHistorySearch, type HistorySearch } from '../routes';
 
 const PAGE_SIZE = 40;
-
-export interface HistorySearchParams {
-  readonly q?: string | undefined;
-  readonly selected?: string | undefined;
-}
 
 function monthHeadingFor(day: string): string {
   const date = dateFromDay(day);
   return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(date);
 }
 
-function readHistorySearch(raw: unknown): HistorySearchParams {
-  if (typeof raw !== 'object' || raw === null) return {};
-  const obj = raw as Record<string, unknown>;
-  return {
-    q: typeof obj.q === 'string' ? obj.q : undefined,
-    selected: typeof obj.selected === 'string' ? obj.selected : undefined,
-  };
-}
-
 export function HistoryPage() {
   const navigate = useNavigate();
   const rawSearch: unknown = useSearch({ strict: false });
-  const search = readHistorySearch(rawSearch);
+  const search: HistorySearch = parseHistorySearch(
+    typeof rawSearch === 'object' && rawSearch !== null
+      ? (rawSearch as Record<string, unknown>)
+      : {},
+  );
   const completed = useCompletedWorkouts();
   const allSets = useLiveQuery(() => listAll('sets'), []);
   const { byId: exercisesById } = useAllExercises();
@@ -60,7 +51,7 @@ export function HistoryPage() {
   const query = search.q ?? '';
   const selectedId = search.selected ?? null;
 
-  const updateSearch = (patch: Partial<HistorySearchParams>) => {
+  const updateSearch = (patch: Partial<HistorySearch>) => {
     const merged: Record<string, unknown> = { ...search, ...patch };
     const cleaned = Object.fromEntries(Object.entries(merged).filter(([, val]) => Boolean(val)));
     void navigate({ to: '/train/history', search: cleaned, replace: true });
