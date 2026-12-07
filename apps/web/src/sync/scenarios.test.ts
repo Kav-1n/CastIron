@@ -364,6 +364,29 @@ describe('410 gone', () => {
     expect(getSyncStatus().state).toBe('upToDate');
   });
 
+  it('moves the cursor to nextSeq past a purged tombstone, so the next pull is not 410', async () => {
+    const { server, a, b, account } = await setup();
+    const [live, gone] = [testId(), testId()];
+    await put('waterLogs', water({}, live), a.db);
+    await put('waterLogs', water({}, gone), a.db);
+    await remove('waterLogs', gone, a.db);
+    await sync(a);
+    // One live row at seq 1 and one tombstone at seq 2, then the tombstone is purged (minValidSeq 2).
+    expect(server.records('lifter').get(live)).toMatchObject({ seq: 1, deleted: false });
+    expect(server.records('lifter').get(gone)).toMatchObject({ seq: 2, deleted: true });
+    server.purgeTombstones('lifter', 2);
+    expect(server.user('lifter')).toMatchObject({ seq: 2, minValidSeq: 2 });
+
+    // B has no local rows: its first pull returns only seq 1, with nextSeq 2 (the high-water mark).
+    await signInDirect(b, account);
+    await sync(b);
+    expect(await b.db.waterLogs.get(live)).toBeDefined();
+    expect(await getCursor(b.db)).toBe(2);
+    await sync(b);
+    expect(statusesOf(server, PULL).at(-1)).toBe(200);
+    expect(statusesOf(server, PULL)).not.toContain(410);
+  });
+
   it('pushes a record again as new when the server answers current: null', async () => {
     const { server, a } = await setup();
     const id = testId();
