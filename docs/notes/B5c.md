@@ -60,7 +60,7 @@ None (none expected).
 - `ask-ai/routes.tsx` has its own search parser (`SECTION_MAX = 200`, the same cap as `SEARCH_PARAM_MAX`) instead of
   importing from `../routes`, because `../routes` imports `ask-ai/routes` (it would be a cycle).
 - The page title is the page `h1` on iPhone and an `h2` in the desktop pane (the diary's `h1` is beside it); the steps
-  continue the levels.
+  sit one level below it: `h2` on iPhone, `h3` in the desktop pane (`SectionHeadingLevelContext`, fix round 1).
 - Router flag is `HistoryState.focusAskAi` (the spec did not fix a name).
 - A review row's accessible name is `Line N , AI estimate` (B5a's row label and the chip; the space before the comma
   comes from B5a's label).
@@ -116,7 +116,9 @@ Strings the docs don't give (all in `ask-ai/copy.ts`):
 - `Matching foods…` (while the search worker matches).
 - `Couldn't match these foods. Choose Find foods to try again.` (search worker failed).
 - Polite announcement when matching finishes: `{n} foods ready to add` or
-  `{ready} of {total} foods ready. {n} need a fix.` (`reviewReadyAnnouncement`).
+  `{ready} of {total} foods ready. {n} need a fix.` (`reviewReadyAnnouncement`; singular `1 food ready to add` and
+  `0 of 1 food ready…` when the total is 1).
+- `Skipped lines` (`SKIPPED_LIST_LABEL`, the accessible name of the skipped-lines list).
 
 ## Results
 - **Unit (final CI, merged code):** 174 files, 3,325 passed, 3 skipped. Ask AI's own: 8 files in `ask-ai/` plus core's
@@ -173,7 +175,7 @@ Strings the docs don't give (all in `ask-ai/copy.ts`):
   basic before that.
 
 ## Pitfalls from the F1 reviews (checked)
-- Clock/duration fields: none. Heading order: h1/h2 page title, steps one level below, axe at both sizes.
+- Clock/duration fields: none. Heading order: h1/h2 page title, steps one level below (h2/h3), axe at both sizes.
 - Lazy chunks: `lazyRouteComponent`, like Add Food; the offline test loads the chunk from the precache.
 - One write per action: one `logEntries` call per Add all; a second tap saves once; side effects (navigation, toast)
   only after the write succeeds; a failed write keeps the review.
@@ -190,3 +192,72 @@ Strings the docs don't give (all in `ask-ai/copy.ts`):
   not touched by this branch. Worth a check on integration when the machine is quiet.
 - The `ui/` and `lib/` candidates above.
 - Integration has moved on since my merge (`bb16001`, `5afbc45`: server CPU rules, config caps); no conflict expected.
+
+## Fix round 1 (review `B5c-review.md`, 0 blocker, 2 major, 3 minor, 2 nit)
+Commits: `be0c14f` (core), `ddce140` (ask-ai, tests); this note after them. All on `Kav1n/b5c-ask-ai`.
+
+1. **[major] Regex backtracking** (`assistant-reply.ts`). `EMPTY_BRACKETS` now has no bracket inside the pair
+   (`\((?:(?![()[\]])[\p{P}\p{S}\s])*\)` and the `[` form); `dropNotes` still peels nested empty pairs from the
+   inside out, capped at 16 passes (`EMPTY_BRACKET_PASSES`; an unbounded loop is quadratic on `((((…))))`). The audit
+   of every regex found three more quadratic families, now fixed:
+   - `MARKDOWN_LINK` on `[[[…`: label and address no longer contain brackets (`\[([^[\]]*)\]\([^()]*\)`).
+   - Number-run (`ENERGY_AMOUNT`, `MILLIGRAMS`, `MACRO_AMOUNT`, `MACRO_LABEL`) on `1,1,1…`, `a1.1.1…`, `1.,1.,…`:
+     a new strict `NUMBER` grammar (`\d+(?:[.,]\d+)*`, never two separators in a row) and `LEFT_NUMBER`
+     (`LEFT` + fixed-width `(?<!\d[.,])`, so a number never starts inside another number). A variable-width
+     lookbehind `(?<!\d[.,]+)` is itself quadratic; I tried it first.
+   - Space run before a number (`~` + nbsp run + `1`): `\s*` became `\s{0,2}` (collapse only handles space and tab).
+
+   Timings, `extractAssistantFoodLines` on 10,000 characters, median / max of 5 runs after a warm-up, outside Vitest, on
+   this server at a load of 25–33 (`/tmp` probes, not committed):
+
+   | Family | Worst input | Before | After |
+   |---|---|---|---|
+   | Empty brackets and link scan | fenced `[` | 480 / 538 ms | 5–10 ms (`fence open` 5 / 10) |
+   | Empty brackets | `(`, `[`, `( `, `(((x`, `) (`, fenced variants | 139–353 / 156–440 ms | ≤ 10 / 20 ms |
+   | Number-run | `1,` | 467 / 504 ms | ≤ 9 / 21 ms (`digits` 8.5 / 20.9) |
+   | Number-run | `a1.1.`, `1.,`, `1,2,3`, `energy:1.` | 188–395 / 193–404 ms | ≤ 6 / 16 ms |
+   | Space run before a number | `~` + nbsp + `1` | 106 / 113 ms | ≤ 5 / 12 ms |
+   | Slowest overall (linear: 1,100 short lines) | `rice 1 g` × 1,100 | not measured | 31 / 57 ms |
+
+   Regression test: `describe('running time on the longest answer')` in `assistant-reply.test.ts`: 17 hostile and 3
+   always-linear inputs of at most 10,000 characters, a warm-up, the median of 5 runs, bound `< 100 ms`. Under Vitest on
+   this server the old source took 0.6–2.4 s on the quadratic cases, the new one is a few ms to ~35 ms, so the margin is
+   ×6 or more on both sides. Checked by swapping the old source in: 16 tests fail. Timing uses `Date.now()` (`core` has
+   no DOM lib, so no `performance`).
+   Behaviour changes (all in noise handling): a stray `)` is no longer swallowed by an empty-bracket pair; a link whose
+   label or address contains brackets is no longer a Markdown link; a number that starts right after another number
+   and separator is not matched as its own start; nested empty brackets are peeled at most 16 deep.
+2. **[major] Labelled energy** (`ENERGY_LABEL` first). `dropNotes` runs `ENERGY_LABEL` before `ENERGY_AMOUNT`, and
+   `ENERGY_LABEL` takes an optional trailing energy unit. Tests (`assistant-reply.test.ts`, "nutrition notes and
+   hedges"): `(kcal: 180 kcal)`, `(calories: 250 kcal)`, `(energy: 690 kJ)` as items and as skipped lines, plus
+   `(kcal: 150-180 kcal)`, `(energy: 690 kJ / 165 kcal)`, `1,200.5`, and a label with no number left alone. The property
+   test now includes labelled-energy tails and forbids `calories|energy`. Numbers-light: `AskAiPage.test.tsx` "shows no
+   energy word or number in the review rows or the skipped list for labelled energy notes" and the E2E "a labelled energy
+   note shows no energy word in the rows or the skipped list" (`ANSWER_LABELLED_ENERGY`). Both check units on the whole
+   page and words on the rows and the skipped list only, because the prompt step says "No calories" on purpose.
+3. **[minor] Heading levels.** `headingLevel.ts` (`SectionHeadingLevelContext`, 2 by default) and `SectionHeading.tsx`
+   (renders `h2` or `h3`); `AskAiPage` provides 3 in the desktop pane. `StepSection` and `AskAiReview` use it. Tests: the
+   "heading levels" unit test (iPhone h1/h2, desktop h2/h3, four-step flow) and `expectHeadingLevels` in the E2E share
+   and copy-photo tests; the `Check the foods` queries follow the level.
+4. **[minor] One label.** `AssistantLinks` takes `showLabel` (default true); the copy-photo step with a photo ready
+   passes `false`, so only "Paste it into a new chat:" shows. The "Choose a photo first" state and the basic flow keep
+   "Open:". Tests: "with a photo ready the step has one label…" (unit) and the copy-photo E2E (no "Open:", the label, then
+   the three links). Screenshot: `.shots/B5c/copy-photo-ready-1440x900-desktop-chromium.png` (gitignored, on disk).
+5. **[minor] Estimate helper.** `add/MultiAddPanel.tsx`: the helper span is `hidden` instead of `sr-only` (only that
+   span; B5b-2's Create food lines untouched). The name stays `Line N , AI estimate`. E2E `expectEstimateChipsQuiet`
+   asserts on an ARIA snapshot of the review that every textbox is named `Line N , AI estimate` and no text node starts
+   with a comma; it runs in the share-flow test on desktop-chromium and iphone-webkit (both passed).
+6. **[nit] Chevron:** `motion-reduce:transition-none` added on the skipped-lines chevron.
+7. **[nit] Gaps.** `SKIPPED_LIST_LABEL` listed under Copy for content.md. `reviewReadyAnnouncement(1, 1)` says
+   `1 food ready to add` (new `copy.test.ts`). The unit drift test now compares `UNIT_DEFS` with the test's list through
+   `UNIT_TABLE_FOR_TESTS`, exported from `assistant-reply.ts` and imported straight from there; to keep it out of the
+   public index, `text/index.ts` now lists its exports by name (`ASK_AI_PROMPT`, `ASK_AI_PROMPT_VERSION`,
+   `ASK_AI_REPLY_MAX`, `extractAssistantFoodLines` and the five types) instead of `export *`. Screenshot: as in 4.
+
+Follow-ups: B5a's `MultiAddPanel.tsx:302` still says "1 foods ready" for a single food (B5a's file; left alone).
+The reviewer-endorsed `ui/` `Banner` role option (`'status' | 'alert' | 'note'`) and a `lib/` `isMacPlatform()` helper
+(dedupe `app/commands.tsx` and `PasteStep.tsx`) remain for the coordinator.
+
+Checks before the full gate: `npx vitest run packages/core/src/text apps/web/src/features/nutrition/ask-ai` 324 passed;
+`npm run typecheck`, `npm run lint:changed` clean; `e2e/nutrition-ask-ai.spec.ts` desktop-chromium 17 passed,
+iphone-webkit 13 passed, 4 skipped (by design).
