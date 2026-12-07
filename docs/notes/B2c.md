@@ -124,9 +124,9 @@ Instruction text is written in my own words with a safety cue; no source wording
 
 | Id | Level | Pattern / primary | Chain entry appended to | Sources |
 |---|---|---|---|---|
-| `fx:cs-pike-push-up` | intermediate | vertical push / delts | Barbell_Shoulder_Press, Dumbbell_Shoulder_Press | 0 opened, 3 search-summary only (NASM, ISSA, Fitbod / mpcalisthenics; pages blocked or erroring) → **unverified, domain knowledge** |
-| `fx:cs-prone-y-t-w-raise` | intermediate | horizontal pull / rear delts + lower traps | Face_Pull | 2 opened papers + 1 extra paper + 1 summary-only (below) |
-| `fx:cs-single-leg-calf-raise` | beginner | calf raise / calves | Seated_Calf_Raise | 1 opened (Wikipedia), 1 summary-only (ACE) |
+| `fx:cs-pike-push-up` | intermediate | vertical push / delts | Barbell_Shoulder_Press, Dumbbell_Shoulder_Press | 2 opened in the fix round (NASM exercise library, Hinge Health), see "Fix round"; the original draft had 0 opened |
+| `fx:cs-prone-y-t-w-raise` | intermediate | `isolationUpper` / shoulders, traps (same job as chain members `fx:Band_Pull_Apart` and `fx:Reverse_Flyes`) | Face_Pull | 2 opened papers + 1 extra paper + 1 summary-only (below) |
+| `fx:cs-single-leg-calf-raise` | beginner | calf raise / calves | Seated_Calf_Raise | 2 opened (Wikipedia, NASM blog), 1 summary-only (ACE) |
 
 Sources (access dates 2026-12-06 and 2026-12-07):
 
@@ -134,11 +134,18 @@ Sources (access dates 2026-12-06 and 2026-12-07):
 - Cools AM et al. Rehabilitation of scapular muscle balance: which exercises to prescribe? Am J Sports Med 2007;35(10):1744-51. PMID 17606671, DOI 10.1177/0363546507303560 (opened). Used for: Y/T/W-style prone raises as scapular-balance work, low load.
 - Braz J Phys Ther 2022, PMID 35636062 (search summary only, unverified).
 - ACE "Prone Scapular (Shoulder) Stabilization Series" (search summary only; the ACE site returned 403, unverified).
-- Wikipedia "Calf raises", https://en.wikipedia.org/wiki/Calf_raises (opened 2026-12-07): single-leg variant increases load without added weight.
+- Wikipedia "Calf raises", https://en.wikipedia.org/wiki/Calf_raises (opened 2026-12-07): bodyweight calf raises are effective, one leg can load the calf with more of the body weight, and balance can be a problem on one leg (supports the wall-for-balance cue).
+- NASM blog "calf workouts", https://blog.nasm.org/calf-workouts (opened 2026-12-07 and again in the fix round): lists the single-leg calf raise as a way to expose side-to-side differences while adding ankle-stability demand.
 - ACE "Standing Calf Raises – Wall" (search summary only, unverified).
-- Blocked and not retried, no workaround attempted: ExRx 403, ACE 403, Physiopedia 403, r/bodyweightfitness wiki (empty render), PubMed (cookie wall), Verywell 402, Healthline and NHS 404, fitbod 403, ISSA connection closed, NASM 404.
+- Blocked and not retried, no workaround attempted: ExRx 403, ACE 403, Physiopedia 403, r/bodyweightfitness wiki (empty render), PubMed (cookie wall), Verywell 402, Healthline and NHS 404, fitbod 403, ISSA connection closed, and an earlier NASM URL that returned 404 (the NASM exercise-library page given by the reviewer opens fine; see "Fix round").
 
-Rejected candidates (not added): doorframe, towel and table rows (tests 2 and 3); prone floor pulldowns and self-resisted towel pulls (test 1); Kneeling_Arm_Drill for Side_Lateral_Raise (sprint drill, test 1); pike for lateral raise (vertical press); prone T alone (rear delt, not a side raise).
+Rejected candidates (not added). No source was opened for these; each rejection is my own safety or fit reasoning against the spec's tests, stated here so a reviewer can disagree:
+
+- Doorframe, towel and table rows (tests 2 and 3): they hang the body weight from furniture or a door that was not built for it, so a beginner training alone can slip, tip the table or pull the door off its hinges, and the load cannot be repeated from one session to the next.
+- Prone floor pulldowns and self-resisted towel pulls (test 1): there is no real external load, so they do not train the same pattern as a pulldown or row.
+- Kneeling_Arm_Drill for Side_Lateral_Raise (test 1): in the catalog it is a sprint arm-swing drill, not a shoulder abduction movement.
+- Pike push-up for Side_Lateral_Raise (test 1): a vertical press, not abduction.
+- Prone T alone for Side_Lateral_Raise (test 1): it works the rear delt, not the side delt.
 
 ## Reclassification (Deliverable 2)
 
@@ -184,7 +191,7 @@ Not picked by anything: One_Arm_Chin-Up (expert), One_Handed_Hang, Rocky_Pull-Up
 
 ## Deliverable 3 (B2b follow-ups)
 
-- `Chair_Squat` → `equipment smith`, `loadType plateLoaded` (was machine/stack). Upstream steps set a bar height, unlock the bar off the rack and place the feet about 18 in forward: a Smith-machine chair squat. Increments stay 5 kg / 10 lb (equal for both load types). Evidence is thin: only search summaries (gymnation, repfitness), no page opened — **unverified**, and no images offline.
+- `Chair_Squat` → `equipment smith`, `loadType plateLoaded` (was machine/stack). Upstream steps set a bar height, unlock the bar off the rack and place the feet about 18 in forward: a Smith-machine chair squat. Increments stay 5 kg / 10 lb (equal for both load types). Sources (both opened 2026-12-07, HTTP 200): GymNation, "Smith Chair Squat", https://gymnation.com/en-bh/exercise-library/smith-chair-squat/ (the exercise is a squat on the Smith machine's fixed bar path that mimics a chair squat, with the feet stepped slightly forward); REP Fitness, "Smith machine squat" guide, https://ca.repfitness.com/blogs/guides/smith-machine-squat (a Smith machine squat is a back squat on a bar with a fixed vertical path, with the feet set slightly in front). Together with the upstream steps they support `smith` / `plateLoaded`. Increments stay as above. Still unverified: no images offline.
 - `Close-Grip_EZ_Bar_Curl`, `Decline_EZ_Bar_Triceps_Extension` → `equipment ezBar` (were barbell).
 - `Snatch_Balance` → `needs.csv` row `rack` (bar taken from a rack across the shoulders).
 
@@ -215,14 +222,32 @@ Needs arithmetic: pullUpBar +1 (One_Handed_Hang), rack +1 (Snatch_Balance), none
 
 ## Open issues and follow-ups
 
-- Pike push-up fraction and level are unverified (sources blocked); a reviewer with ExRx/ACE access could confirm.
-- Chair_Squat Smith classification is unverified beyond the instructions.
+- Pike push-up level and fraction: NASM's exercise page (opened) labels it advanced and lists push-up and incline push-up strength as prerequisites, while Hinge Health (opened) says it can be scaled down by shortening the range of motion. The catalog keeps `intermediate`; the `bodyweightFraction 0.65` has no source. A level or fraction change needs a data rebuild, so it is left for a follow-up catalog review.
+- Chair_Squat Smith classification now rests on two opened vendor pages plus the upstream steps, no image check.
 - Bodyweight_Mid_Row remains unreachable for bar gyms; a later task could add a safe rewrite of its instructions.
 - Scapular_Pull-Up weighted tracking is a pre-existing quirk.
 - cs-pendlay-row → Gironda_Sternum_Chins and Alternating_Renegade_Row → Mixed_Grip_Chin are weak (sharedPrimary) fallback matches.
+- Review issue 2 (deferred): `inferDefaults` receives the override equipment only for the weighted-bodyweight heuristic. Passing it for every inference would be cleaner but could change inferred values of older overrides, so it needs a full `data:build` and a fresh catalog review.
+- Reviewer catalog follow-ups (not done): `One_Arm_Chin-Up` upstream instructions mention towel assistance and contain the "position.v" typo; `Muscle_Up` and `Kipping_Muscle_Up` needs (rings); pre-existing alias collisions.
 
 ## ARCHITECTURE changes
 
 - §2.1: tools/data row now lists the specific `@castiron/core/training` imports.
 - §11.1: reports bullet describes the `substitutionPreview` and `fallback` sections of `reports/exercises.json` and `canonicalPrettierJson` (replacing the wrong `reports/substitution.json` reference); fixtures bullet describes the guards and B2c.
 - §11.4: B2b bullet rewritten; new B2c bullet.
+
+## Fix round
+
+Applied on top of `76070d3` after the cross-family review (0 blockers, 0 majors).
+
+- **Review issue 1 (minor):** the pike push-up, single-leg calf raise and `Chair_Squat` evidence now names publisher, URL, access date and what each page supports. All six pages were opened on 2026-12-07 (HTTP 200, no login or anti-bot check):
+  - Pike push-up: NASM exercise library, https://www.nasm.org/resource-center/exercise-library/pike-push-up (vertical press that shifts load to the deltoids; labelled advanced, with push-up strength as a prerequisite); Hinge Health, https://www.hingehealth.com/resources/articles/pike-push-up/ (bodyweight shoulder exercise, can be scaled by shortening the range of motion).
+  - Single-leg calf raise: NASM blog, https://blog.nasm.org/calf-workouts (single-leg raise adds ankle-stability demand); Wikipedia, https://en.wikipedia.org/wiki/Calf_raises (bodyweight is enough, one leg raises the load, balance can be hard).
+  - `Chair_Squat`: GymNation, https://gymnation.com/en-bh/exercise-library/smith-chair-squat/ and REP Fitness, https://ca.repfitness.com/blogs/guides/smith-machine-squat (a squat on the Smith machine's fixed bar path).
+  - Rejected candidates now carry their safety or fit reasoning (no source was opened for them).
+  - The new pike evidence shows NASM rates the exercise advanced while the catalog says `intermediate`; kept as is (a catalog change needs a data rebuild) and listed under follow-ups.
+- **Review issue 3 (minor):** `fx:cs-prone-y-t-w-raise` is described as `isolationUpper` / shoulders, traps, the same job as `fx:Band_Pull_Apart` and `fx:Reverse_Flyes`.
+- **Review issue 4 (nit):** `substitution-report.test.ts` now looks the chain up with `Object.hasOwn` before indexing.
+- **Review issue 2 (deferred):** the `inferDefaults` equipment cleanup is recorded under "Open issues and follow-ups" with the reviewer's catalog follow-ups.
+- **Not run on purpose:** `data:build`, `data:fixtures`, E2E; no `apps/web/public/data`. The catalog and fixtures are unchanged.
+- **Checks:** `npm run format:check` exit 0 (first run flagged the new test line, rewrapped, rerun clean); `npm run lint` exit 0; `npm run typecheck` exit 0; `npx vitest run tools/data --maxWorkers=2`: 3 files passed, exit 0 (and `substitution-report.test.ts` alone passed again after the rewrap).
