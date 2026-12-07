@@ -1,13 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 02:40 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 02:58 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`) and B2b (exercise
 `needs`, `4214004`) are merged. Building: B5a (food diary) and the F1 wave (B6a training, B7a1 onboarding,
-targets and wellbeing, B7a2 body metrics). B4b (sync engine) and B2c (bodyweight substitutes and catalog fixes) are
-built and in review. The shared bundle fix (`74d0181`, K29) and its rule clarification (`5f32c3c`) are on integration;
+targets and wellbeing, B7a2 body metrics). B4b (sync engine) is built and in review. B2c (bodyweight substitutes and
+catalog fixes) passed review and is in a small fix round. The shared bundle fix (`74d0181`, K29) and its rule clarification (`5f32c3c`) are on integration;
 B5a, B6a and B7a1 are merging them. The `db-csp` WebKit budget fix (K24, `220c7be`) is on integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
@@ -32,7 +32,7 @@ B5a, B6a and B7a1 are merging them. The `db-csp` WebKit budget fix (K24, `220c7b
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 onboarding, targets, wellbeing | `ctx_21b4881fd4b0` | claude-sonnet | `b7a1-onboarding` | 4975 |
   | B7a2 body metrics, weight trend, photos | `ctx_64bbafe2abcc` | claude-sonnet | `b7a2-body` | 4980 |
-  | B2c review (built by claude-sonnet `ctx_e9f72dcf68b1`) | `ctx_12cb279d500f` | gemini-carbon | `b2c-bodyweight` | 4935 |
+  | B2c fix round (docs and one test line; no E2E) | `ctx_83af3120150b` | claude-sonnet | `b2c-bodyweight` | — |
 
 - Specs ready, not yet dispatched: B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs
   came from the coordinator's `mk_f1.py`; F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) come from
@@ -107,17 +107,21 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
      so the bundle diet (old scratch `bundle-diet-notes.md`: `TABLE_NAMES` without zod, settings parse off the
      boot path) lands on integration right after the B4b merge, before the later F1 merges.
 4. **B2c** (spec `8386343`): built by claude-sonnet `ctx_e9f72dcf68b1` (HEAD `cfa8452`; child `b2c-bodyweight`)
-   → review running (gemini-4-carbon high `ctx_12cb279d500f` since 23:54, E2E_PORT 4935) → fixes by the author
-   (send to `dispatch:ctx_e9f72dcf68b1`) → merge before B6b-1.
+   → review **PASS** (gemini-4-carbon high, `docs/notes/B2c-review.md` at `76070d3`: 0 blockers, 0 majors, 3 minors,
+   3 nits; CI green apart from the known WebKit timeouts; data build deterministic) → fix round for review issues 1, 3
+   and 4 (source URLs and one table row in the note, one test lookup; claude-sonnet `ctx_83af3120150b` since 02:56,
+   light checks) → merge before B6b-1, possibly together with B4b to share one CI run. Review issue 2 (the
+   `inferDefaults` cleanup) is deferred as K31.
 5. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
    first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b and B2c), B7b. Then Q1–Q4, optional B9, then L1.
 
 ## Blockers / needs user (ask only when the work reaches them)
 - **Deploy:** needs the user's Cloudflare login, an origin name, and explicit approval (ARCH §15, §19 #14).
 - **iPhone HTTPS testing:** mkcert on the LAN vs Tailscale Serve vs a `workers.dev` preview (user decision).
-- **Real-iPhone checks** (K4, K5, K19): Open Food Facts from Safari, Argon2id timing, `-apple-system-body` with
+- **Real-iPhone checks** (K4, K5, K19, K30): Open Food Facts from Safari, Argon2id timing, `-apple-system-body` with
   tabular figures, rem container queries with Dynamic Type, the `switch` attribute, VoiceOver, camera focus,
-  `OffscreenCanvas` in workers, Web Share with files (also for Ask your AI), dictation punctuation, the dark status bar.
+  `OffscreenCanvas` in workers, Web Share with files (also for Ask your AI), dictation punctuation, the dark status bar,
+  progress photos saved, compared and deleted in the Home Screen app and still there after a restart.
 - **WB-5 support resources and science figures** (K6, K9): verified by the Q3-4 content audit before release.
 - **App licence:** the PRD says free and open source, but `package.json` is `UNLICENSED` and there is no LICENSE file.
 - **Exercise animations** (asked 20:12, not blocking): our own looping figures per movement type (recommended),

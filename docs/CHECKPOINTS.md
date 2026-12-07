@@ -797,3 +797,33 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - Orca was force-stopped at 00:39 and the server restarted at 01:19, so every worker exited. The user's monitoring
   chat resumed all six (B2c review, B4b, B5a, B6a, B7a1 and B7a2) at 01:20, telling them to rerun anything that
   was interrupted. The coordinator's hourly update cron was recreated.
+
+## 2026-12-07 02:58 EST — Second restart; B4b built and in review; B2c review passed, small fix round
+
+- Orca was force-stopped again at 01:28 and the server restarted at 02:06. The user's monitoring chat resumed all six
+  workers at about 02:07; the coordinator checked that every one was live and recreated its hourly cron.
+- **B4b** (claude-opus `ctx_7662c23c4666`) finished at 02:33: HEAD `6b7003a`, merging integration `74d0181`; 2,416
+  unit tests pass and 1 is skipped; `apps/web/src/sync` at 97.32% lines and 90.42% branches; initial route 191.83 →
+  194.24 KB gzip; E2E 129 passed and 3 skipped, with 3 WebKit failures under load in `shell` and `console-guard`
+  (files B4b doesn't touch) that passed 46 of 46 alone. Cross-family review by gemini-4-carbon high
+  (`ctx_56e2315a4890`, E2E_PORT 4915) since 02:35.
+- **Bundle:** B4b, B5a and B7a2 each stay under 200 KB on their own branches (194.24, 195.49 and 193.70 KB gzip), but
+  together they would not. The bundle diet (a `TABLE_NAMES` tuple without zod, settings parsing off the boot path)
+  lands on integration right after the B4b merge.
+- **B5a** asked about `apps/web/src/app/Shell.test.tsx` (its Nutrition and Water cards hide Today's empty state).
+  Answer: edit that one test on its branch with exactly B7a2's registry lines (`todayCards: []` for every
+  contribution, `createTestRouter('/', registry)` inside `RegistryContext.Provider`), so the three branches that touch
+  it merge cleanly.
+- **B7a2** found that Playwright's WebKit on Windows cannot store a `Blob` in IndexedDB. Answer: photos stay Blobs
+  (file-backed, unlike ArrayBuffers); the photo tests that save, compare and delete skip only in WebKit on Windows;
+  the real-iPhone check is K30.
+- **B2c review PASS** (gemini-4-carbon high `ctx_12cb279d500f`, `docs/notes/B2c-review.md` at `76070d3`): 0 blockers,
+  0 majors, 3 minors, 3 nits. CI passed apart from the known WebKit timeouts (102 unit files with 2,216 tests,
+  191.61 KB gzip, desktop-chromium E2E 39 of 39, smoke and db-sw 33 of 33 in every project); two full data builds
+  were byte-identical; every new exercise, override and reclassification was audited, and the 22 × 5 preview and
+  the 5 fallback tables were recomputed independently in Python and Node. The reviewer also found that a
+  full-dataset `apps/web/public/data` left by a data build slows every WebKit boot (added to K24).
+- **B2c fix round** (claude-sonnet `ctx_83af3120150b`, from 02:56): review issues 1, 3 and 4 (source URLs and
+  one table row in `docs/notes/B2c.md`, an `Object.hasOwn` lookup in a test), checked with format, lint, typecheck
+  and the `tools/data` unit tests; no data build and no E2E. Issue 2 (`inferDefaults` should see the curated
+  equipment) is outside B2c's spec and could change older overrides, so it is deferred as K31.
