@@ -143,6 +143,31 @@ describe('lifecycle', () => {
     });
   });
 
+  it('loads the engine again after its chunk failed to download, at the next reconnect', async () => {
+    loadEngine.mockRejectedValueOnce(new Error('chunk failed'));
+    await signIn();
+    await storeKey();
+    await evaluateSync();
+    expect(engine.startEngine).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => {
+      expect(engine.startEngine).toHaveBeenCalledTimes(1);
+    });
+    expect(loadEngine).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops a pending engine load retry when sync stops', async () => {
+    loadEngine.mockRejectedValueOnce(new Error('chunk failed'));
+    await signIn();
+    await storeKey();
+    await evaluateSync();
+    await stopSync();
+    window.dispatchEvent(new Event('online'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(loadEngine).toHaveBeenCalledTimes(1);
+    expect(engine.startEngine).not.toHaveBeenCalled();
+  });
+
   it('logs a failed evaluation and keeps going', async () => {
     await setLifecycleForTests({
       loadEngine,

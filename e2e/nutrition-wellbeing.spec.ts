@@ -68,7 +68,7 @@ for (const phone of [false, true]) {
       await shot(page, info, 'add-quick-numbers-light');
     });
 
-    test(`the Diary settings section passes axe${size}`, async ({ page }, info) => {
+    test(`[WB-2] the Diary settings section passes axe${size}`, async ({ page }, info) => {
       await page.goto('/settings/diary');
       await expect(page.getByRole('heading', { name: 'Sections', exact: true })).toBeVisible({
         timeout: 15_000,

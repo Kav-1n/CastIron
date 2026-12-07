@@ -1,0 +1,83 @@
+Task: B6a re-review 1 (independent; read-only except docs/notes/B6a-review.md).
+
+You run in C:/Users/kav1n/orca/workspaces/fitnessAppAttempt/b6a-training on branch Kav1n/b6a-training (HEAD
+8e453e6). The author (gemini-4-neon) has finished the fix round and is idle; change no file except
+docs/notes/B6a-review.md. Set $env:E2E_PORT = '4985' before npm run e2e or npx playwright test, because other
+worktrees run Playwright at the same time. The machine is heavily loaded (about 100% CPU from six workers): run vitest
+with --maxWorkers=2 and Playwright with --workers=2. If any WebKit test times out, rerun that test alone with
+--workers=1 and report both runs: a timeout that passes alone counts as machine load (K24 in docs/KNOWN_ISSUES.md); a
+failure that repeats alone is a finding. Start long commands in the background and schedule a one-shot timer of about
+10 minutes to check the log.
+
+What changed since the first review (b9b6f0d):
+- The author fixed the 12 items and found one more bug while checking screenshots: a SetRow remount when a planned
+  row becomes a stored one (ea17889, rows keyed by slot and order). Review that commit together with items 1 and 2.
+- The author merged integration twice, each as its own commit: bf6a391 in 176734f (B2c's catalog data, the shell.spec
+  palette fix, B4c and the search-param rule in apps/web/src/app/README.md, "Search params") and cb8df77 in 7909502
+  (B7a1 onboarding and targets, B7a2 body metrics and photos, and the central K24 WebKit fixes in e2e/). npm run ci
+  now also runs npm run test:scripts, and check:bundle fails if any node_modules/zod/ or
+  packages/core/src/schema/tables/ module is in the initial route.
+- Integration has moved on since (B5a food diary c1377bc, B4b sync a35f56c, polish merges bebb9a5 and 971576a).
+  git merge-tree shows one conflict, in vitest.config.ts (each side adds a coverage threshold line); the coordinator
+  resolves it at merge time by keeping both lines. Don't merge integration into this branch. The coordinator's merge
+  gate runs the full E2E suite on the merged result.
+
+Read first:
+- docs/notes/B6a-review.md: the first review (commit b9b6f0d, VERDICT FIX NEEDED: 2 blocker, 2 major, 6 minor, 2 nit).
+  Its probes A to H are the regression cases.
+- The fix brief the coordinator gave the author, which records the coordinator's decisions on each item (notably: no
+  core change for item 3, with reserved order values for suggested rows recommended; a masked numeric duration field;
+  no change for index.ts re-exports; the background timer stays as it is until B9):
+  docs/notes/server-handoff/b6a-fix-round.txt on the integration branch (your branch doesn't have it; read it with
+  git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/b6a-fix-round.txt)
+- docs/notes/B6a.md, section "Fix round".
+
+Review the delta b9b6f0d..HEAD (git log --oneline b9b6f0d..HEAD). Part of the diff is the two integration merges; to
+see only B6a's own changes, compare each merge commit against its first parent and use git diff b9b6f0d..HEAD --
+apps/web/src/features/training e2e/training-* plus the note. For each of the 12 items, decide FIXED, PARTLY FIXED or
+NOT FIXED, with evidence (file:line, and a test or probe you ran). Re-run each original probe against the new code;
+don't rely only on the author's tests. In particular:
+1. Items 1 and 2: rerun probes C, D, E, F and G (coarse-pointer pad on a suggested and a stored row; desktop type then
+   ✓, and type then Mod+Enter). Count the set records in IndexedDB and check their values, order and completedAt,
+   before and after a reload. Also try fast sequences: type, Next, type, Done & ✓ quickly; tick two rows quickly.
+2. Item 3: rerun probes A and B, add warm-ups before any set is stored, dismiss a suggestion and reload, and delete a
+   stored set then Undo. No two records may share an order, and no suggestion may come back or vanish wrongly. Judge
+   the author's design (reserved orders or an alternative) for edge cases: Add set after a dismissal, many inserts in
+   one gap, the Previous column, finish, discard and delete clearing the dismissed state.
+3. Item 4: hand-edited URLs (a q of 300 characters, muscle=foo, custom=maybe, q=1234) on /train/exercises and
+   /train/history: the page shows the parsed value, and the parsers return every key they own.
+4. Items 5 to 9: a failed put starts no rest timer; de-DE shows and accepts a comma on the pad; the duration cell's
+   mask (1, 13, 1:30, 13:00, a typed or pasted colon) and that it never uses inputMode="numeric" without the mask;
+   core unit helpers instead of 0.45359237; the catalog-loading skeleton and humanized fallback, and the training E2E
+   waiting for the catalog.
+5. Item 11: the palette commands' scopes, Skip rest timer working on every page that shows the rest bar, and no
+   command that does nothing.
+6. The bundle: delete apps/web/dist, build fresh, and report npm run check:bundle (total and the PASS line) and which
+   B6a modules remain in the initial route, with their sizes if the report shows them. For reference: the branch's
+   base cb8df77 measured 176.03 KB, current integration measures 183.89 KB, and the author measured 183.28 KB on this
+   branch, mostly shared modules that current integration already loads eagerly. Eager modules (index.ts, routes.tsx,
+   hosts.tsx, logger/commands.ts) import no values from @castiron/core/schema, zod or @/db (type-only imports are
+   fine).
+7. Both integration merges came in as their own commits and their conflicts were resolved correctly:
+   apps/web/src/app/Shell.test.tsx equals integration's blob ee6454d (the approved B6a edit f93b59c plus 9 lines from
+   other branches), vitest.config.ts keeps every threshold line, and nothing from either side was lost. Run git
+   merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD and confirm vitest.config.ts is the only conflict.
+8. Regressions: read every changed file in full, not only the hunks. New code needs tests; report
+   apps/web/src/features/training line and branch coverage.
+9. Scope: changes stay inside B6a's allowed paths, the three training E2E specs and the approved Shell.test.tsx edit.
+   Nothing in ui/, app/, lib/, db/, packages/core/src/schema, eslint.config.js or package.json except what the
+   integration merges brought in.
+10. Screenshots: look at the recaptured images in .shots/B6a/ (the phone logger with the pad, the desktop logger, the
+    exercises page at 390 and 1440) and say whether each matches train.md and the design system.
+
+Checks to run yourself (. .\scripts\env.ps1 first; the full E2E suite is left to the coordinator's merge gate):
+npm run format:check; npm run lint; npm run typecheck; npx vitest run --coverage --maxWorkers=2; npm run test:scripts;
+npm run build; npm run check:bundle; npm run audit; then $env:E2E_PORT='4985'; npx playwright test training- shell
+smoke --workers=2 (all three projects). E2E serves the production build, so rebuild dist after any source change
+before an E2E run. Report each result and the totals (unit files and tests, training line and branch coverage, E2E
+passed, skipped and failed per project, bundle gzip KB; the budget is 200 KB).
+
+Output: append a section "## Re-review 1" to docs/notes/B6a-review.md with "VERDICT: PASS | FIX NEEDED", the
+item-by-item table (item, status, evidence), new issues numbered with severity (blocker, major, minor, nit), file:line
+and the exact fix you propose, and the check results. Commit only that file as "docs(notes): B6a re-review 1", then
+send worker_done with the verdict, issue counts by severity, the top 3 issues in one line each, and the commit hash.

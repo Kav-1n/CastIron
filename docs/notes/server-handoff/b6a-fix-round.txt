@@ -1,0 +1,53 @@
+B6a fix round. The review (docs/notes/B6a-review.md, commit b9b6f0d on your branch Kav1n/b6a-training) says FIX NEEDED: 2 blocker, 2 major, 6 minor, 2 nit. Fix all 12 issues. Read the review note in full first; each issue has Where, Evidence (the reviewer's probes A to H) and a Fix, and the sections after the issues cover the bundle, seams, ui/ candidates and your four design deviations (all four are accepted). Work in your existing worktree on Kav1n/b6a-training and commit there.
+
+Step 0: merge the integration branch first: git merge Kav1n/feat-fitness-nutrition-app (now bf6a391). It brings:
+- B2c (6f60c10): bodyweight substitutes and catalog fixes (903 exercises). It changed the exercise data, so delete apps/web/public/data after the merge; npm run build regenerates it through data:ensure.
+- The shell.spec palette axe and reflow fix (ec06a91).
+- B4c, the entry bundle diet (62b9778, follow-ups c1e8529): constants come from the Zod-free @castiron/core/schema/base, the first render is Zod-free, npm run ci also runs npm run test:scripts, and check:bundle now fails if any node_modules/zod/ or packages/core/src/schema/tables/ module is in the initial route. The reviewer's trial merge had no conflicts and passed at 175.81 KB gzip.
+- The search-param rule for item 4 (apps/web/src/app/README.md, "Search params", with an example; _feature-common.md section 5).
+Keep apps/web/src/app/Shell.test.tsx exactly as it is (the approved edit, blob f93b59c).
+
+What to fix (checklist; details are in the review note):
+1. [blocker] Number pad (WorkoutLoggerPage.tsx:609-630, 895-929 and 1195-1221; ExerciseSlotCard.tsx:300-347):
+   - Keep the typed text as a draft in the pad's state. Write once, on Next, on "Done & ✓" or when the pad closes; never one write per keystroke.
+   - At write time, find the row by rowId among the current rows; never use the row object or the closures captured when the pad opened. Merge the draft into the row's current values.
+   - When the first write creates a record for a suggested row, point the open pad at the new set id, so later writes update that record.
+   - "Done & ✓" writes the draft and the completion together, as one write.
+   - Add an integration test that renders the real logger with a coarse pointer and fake IndexedDB, uses the pad on a suggested row and on a stored row (the review's probes F and G), and checks the stored records: count, values and completedAt. Tests that mock onOpenKeypad or onDoneAndComplete don't count for this.
+2. [blocker] Desktop ✓ and Mod+Enter (SetRow.tsx:405-411 and the cells' blur commit; ExerciseSlotCard.tsx:344-361):
+   - Pass the pending cell values into the complete call (for example onToggleComplete(completed, pendingPatch)), so one write stores both the typed values and the completion.
+   - Serialize writes per row (a promise chain keyed by rowId) and read the stored record by id at write time, so a blur write and a click write can never both create a record.
+   - Test both event orders (type, then click ✓ so the blur fires first; type, then Mod+Enter) on a suggested row and on a stored row (probes C, D and E): exactly one record, the typed values kept, and still there after a reload.
+3. [major] Suggested rows matched by position (ExerciseSlotCard.tsx:222-293, 316 and 381-385; warm-ups at 464-477). Do not change packages/core. The design I recommend:
+   - A planned row's identity is a reserved order value: suggested row i gets (i + 1) × ORDER_STEP, and "Add set" adds a planned row at the next multiple of ORDER_STEP above every visible row.
+   - Writing a planned row creates its record with exactly that order. A planned row is hidden once a live stored set in the slot has that order, whatever its kind (so changing a set to Warm-up never brings a suggestion back).
+   - Show stored and planned rows together, sorted by order, so a row keeps its place when it is ticked or edited.
+   - Deleting a suggestion, or a stored set that holds a reserved order, records that order as dismissed. Keep the dismissed orders in local meta, keyed by workout id, and clear them on finish, discard and delete, so they survive a reload.
+   - Rows inserted between others take the midpoint between their visible neighbours. Warm-ups go before the first visible row, planned or stored (today they are placed before the first stored set, which would put them between planned rows). If precision runs out, spread only the records inside that one gap; records on reserved orders keep them.
+   - Tests: the review's probes A and B (tick row 3 first; delete suggestion 3, then make row 2 a warm-up), warm-ups added before any set is stored, a reload after dismissing, and no two records ever sharing an order.
+   If you find a simpler design that passes the same tests without a core change, use it and explain it in the note.
+4. [major] Search params (ExercisesPage.tsx:50-66, HistoryPage.tsx:40-52). TanStack Router merges the validated search over the raw URL search, so a key your parser leaves out keeps its raw value. Make parseExercisesSearch and parseHistorySearch return every key they own (undefined when invalid; type the fields key?: T | undefined), accept finite numbers and booleans for string params through String() (this fixes ?q=1234, nit 12), and make the pages read the parsed value: call the parsers on useSearch({ strict: false }) and delete readExercisesSearch and the History equivalent. Add unit tests and an E2E test with hand-edited URLs: a q of 300 characters (shown capped at 200), muscle=foo and custom=maybe (dropped, and the page still works) and q=1234 (shown as 1234).
+5. [minor] persistRow returns whether the write succeeded, and the rest timer starts only when it did. Test it with a failing put, as in the review.
+6. [minor] Locale-aware decimal key: derive the separator from Intl.NumberFormat(locale).formatToParts(1.1) and pass it to WorkoutNumberPad and to parseDecimal. Test en-US and de-DE.
+7. [minor] Duration cell (SetRow.tsx:583): use inputMode="numeric" only together with an mm:ss mask where digits fill from the right (1, 13, 1:30, 13:00), and keep accepting a typed or pasted colon ("1:30"). Never use inputMode="numeric" without the mask: the iPhone number pad has no colon key (this was a blocker in B5a's review). Distance stays decimal. Opening the docked pad for these cells is optional.
+8. [minor] Use lbToKg and kgToLb (or KG_PER_LB) from @castiron/core/units instead of the inline 0.45359237 (WorkoutLoggerPage.tsx:730 and the incrementKg in ExerciseSlotCard.tsx:443). @castiron/core/units imports no Zod.
+9. [minor] While the catalog loads, show a skeleton for the exercise name, and give the slot region and the set checkboxes a neutral name meanwhile (for example "Exercise 1"). If the exercise isn't in the catalog, show a humanized id (strip fx:, turn _ into spaces). Make the training E2E specs wait for the catalog to be ready (the loaded name or a ready state) instead of racing 20-second heading waits.
+10. [minor] index.ts re-exports: no change needed. Unused re-exports are allowed, and the reviewer showed that tree-shaking adds no module. Just make sure no eager module (index.ts, routes.tsx, hosts.tsx, logger/commands.ts) uses them when it loads.
+11. [nit] Palette: scope Add exercise and Open plate calculator to /train/workout. Handle skip-rest where the rest timer lives (the floating host), so it works on every page that shows the rest bar. For Complete focused set, either implement it (the first unchecked row of the slot that last had focus, through the same single-write path as item 2) or remove it from the palette and keep Mod+Enter in the shortcut list. Never leave a command that does nothing. Update the palette tests.
+12. [nit] ?q=1234 is covered by item 4. "Previous", when you edit a past workout, uses the latest completed session before that workout's start, not the latest overall; add a test. The rest timer in the background is expected until B9: no change.
+
+Scope: the Allowed paths in docs/task-specs/B6a.md (apps/web/src/features/training/** except routines/ and programs/, new files in packages/core/src/training/, and the shared files listed in _feature-common.md), the three training E2E specs and the approved Shell.test.tsx edit (leave it unchanged). Nothing in ui/, app/, lib/, db/, packages/core/src/schema, eslint.config.js or package.json. If a fix truly needs a file outside scope, ask me first.
+
+Testing (machine is shared and busy):
+- Use $env:E2E_PORT = '4945' and vitest with --maxWorkers=2. Never run two Playwright runs in this worktree at once. Start long commands in the background and set a timer to check the log.
+- First run the training E2E specs (e2e/training-*.spec.ts) in all three projects; they must pass.
+- Then run the full npm run ci once, at the end (it now includes test:scripts). If only WebKit load timeouts in non-training specs fail (known K24), rerun just those specs alone with --workers=1 and report both runs. Console-guard allowances: none.
+- Report npm run check:bundle after the Step 0 merge (about 175.81 KB expected) and after your fixes. The guard must pass: no Zod and no schema/tables module in the initial route.
+- Recapture the Chromium screenshots the fixes change (the phone logger with the pad open at 390, the logger at 1440, the exercises page).
+
+Hand-off:
+- Update docs/notes/B6a.md with a "Fix round" section: for each of the 12 items, the commit, the test name(s) and what changed (for item 3, the design and its invariants); the bundle before and after; the CI numbers; and the ui/ candidates (MuscleMap for B7b; NumberPad once items 1 and 6 are done, taking a draft value plus onCommit and a locale-aware decimal key).
+- Note isDisabled instead of isPending on buttons that navigate away (your deviation 3) as a follow-up for ui/Button; do not edit ui/.
+- Commit with clear messages (fix(training): ..., test(training): ..., docs(notes): ...). Leave the tree clean.
+- Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or docs/MODEL_ROUTING.md.
+- Finish with worker_done: commits, HEAD, CI numbers, the bundle number, and anything left unresolved and why.

@@ -29,7 +29,7 @@ test.describe('Hand-edited food links', () => {
     test.setTimeout(60_000);
   });
 
-  test('Add food ignores an off-site returnTo and an unknown tab, and caps a long query', async ({
+  test('[NU-1] Add food ignores an off-site returnTo and an unknown tab, and caps a long query', async ({
     page,
   }) => {
     const long = 'x'.repeat(300);
@@ -45,20 +45,20 @@ test.describe('Hand-edited food links', () => {
     await expect(page).toHaveURL(diaryUrl);
   });
 
-  test('Add food ignores a protocol-relative returnTo', async ({ page }) => {
+  test('[NU-1] Add food ignores a protocol-relative returnTo', async ({ page }) => {
     await openAdd(page, `?returnTo=${encodeURIComponent('//evil.example')}`);
     await close(page);
     await expect(page).toHaveURL(diaryUrl);
   });
 
-  test('Add food still honours a same-app returnTo', async ({ page }) => {
+  test('[NU-1] Add food still honours a same-app returnTo', async ({ page }) => {
     const yesterday = shiftDay(today, -1);
     await openAdd(page, `?returnTo=${encodeURIComponent(`/food/${yesterday}`)}`);
     await close(page);
     await expect(page).toHaveURL(new RegExp(`/food/${yesterday}$`));
   });
 
-  test('the diary ignores an unknown mode and keeps a known one', async ({ page }) => {
+  test('[NU-1] the diary ignores an unknown mode and keeps a known one', async ({ page }) => {
     await page.goto(`/food/${today}?mode=grid`);
     await expect(page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
       timeout: 15_000,

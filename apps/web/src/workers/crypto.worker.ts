@@ -34,6 +34,7 @@ import {
   toBase64url,
   type CastironDb,
 } from '../db/keys.ts';
+import { CRYPTO_READY_MESSAGE } from '../lib/cryptoProtocol.ts';
 
 // --- Constants (ADR-0005) ---------------------------------------------------------------------------------------
 
@@ -873,4 +874,8 @@ const workerScope = (globalThis as { WorkerGlobalScope?: abstract new () => unkn
   .WorkerGlobalScope;
 if (workerScope !== undefined && globalThis instanceof workerScope) {
   Comlink.expose(createCryptoApi());
+  // The client drops a worker that never says it is ready (crypto-client.ts, K34).
+  (globalThis as unknown as { postMessage(message: unknown): void }).postMessage({
+    type: CRYPTO_READY_MESSAGE,
+  });
 }

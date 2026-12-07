@@ -130,6 +130,25 @@ describe('boot sync step', () => {
     expect(pendingLogEntries().some((e) => e.code === 'lifecycle.loadFailed')).toBe(true);
   });
 
+  it('loads a lifecycle that failed to download again at the next reconnect', async () => {
+    loader.mockRejectedValueOnce(new Error('chunk failed'));
+    await signIn();
+    await startSync('1.0.0');
+    expect(lifecycle.startSync).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => {
+      expect(lifecycle.startSync).toHaveBeenCalledWith('1.0.0');
+    });
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs a lifecycle that fails to start, and never rejects', async () => {
+    lifecycle.startSync.mockRejectedValueOnce(new Error('start failed'));
+    await signIn();
+    await expect(startSync('1.0.0')).resolves.toBeUndefined();
+    expect(pendingLogEntries().some((e) => e.code === 'lifecycle.startFailed')).toBe(true);
+  });
+
   it('stops listening once the boot listeners are released', async () => {
     await startSync('1.0.0');
     expect(hasBootListeners()).toBe(true);
