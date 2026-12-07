@@ -85,9 +85,7 @@ export function gtinFromManualEntry(input: string): ManualBarcodeResult {
       const format: BarcodeFormat =
         digits.length === 12 ? 'upc_a' : digits.length === 13 ? 'ean_13' : 'gtin_14';
       const gtin14 = normalizeGtin(digits, format);
-      return gtin14 === null
-        ? { ok: false, problem: 'checkDigit' }
-        : { ok: true, gtin14, format };
+      return gtin14 === null ? { ok: false, problem: 'checkDigit' } : { ok: true, gtin14, format };
     }
     default:
       return { ok: false, problem: 'length' };
