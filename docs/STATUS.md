@@ -1,14 +1,14 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 20:20 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 20:40 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`) and U1f (shell follow-ups and the E2E console
 guard, `ce06003`) are merged. Building: B4b (sync engine), B5a (food diary) and the F1 wave: B6a (training) and
-B7a1 (onboarding, targets, wellbeing) now, B7a2 (body metrics) once load allows. B2b (exercise `needs`) is in its
-fix round; B3b (Node backups) and A1x (ARCH/ADR amendments) are in review. B2c (bodyweight substitutes; spec
-`8386343`) starts after B2b and A1x merge.**
-- Research (R1–R7), PRD, ARCHITECTURE v1 and ADRs 0001–0007 are done. The ARCH/ADR amendments (A1x) are in review.
+B7a1 (onboarding, targets, wellbeing) now, B7a2 (body metrics) once load allows. In fix rounds: B2b (exercise
+`needs`), B3b (Node backups; review PASS) and A1x (ARCH/ADR amendments; review FIX NEEDED, 2 major). B2c
+(bodyweight substitutes; spec `8386343`) starts after B2b and A1x merge.**
+- Research (R1–R7), PRD, ARCHITECTURE v1 and ADRs 0001–0007 are done. The ARCH/ADR amendments (A1x) are in a fix round.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
   B2 data pipeline (`c30a714`), D2 dark-only lavender theme (`6d13007`), S1 specs (`80b4a6f`), the plan-maker
@@ -26,8 +26,8 @@ fix round; B3b (Node backups) and A1x (ARCH/ADR amendments) are in review. B2c (
   | B4b sync engine | `ctx_7662c23c4666` | claude-opus | `b4b-sync` | 4910 |
   | B5a food diary | `ctx_b2d06ee4f1e3` | claude-opus | `b5a-food-diary` | 4940 |
   | B2b fix round (review FIX NEEDED `2d9f98a`) | `ctx_65d71e824427` | gemini-carbon | `b2b-apparatus` | 4985 |
-  | B3b review (author done) | `ctx_2959e0a31f78` | claude-sonnet | `b3b-node-backups` | 4995 (PORT 4996) |
-  | A1x review (author done `6ee2d26`) | `ctx_4f38891cddc9` | claude-sonnet | `a1x-arch-amend` | none (docs) |
+  | B3b fix round 1 (review PASS `a4e3cab`) | `ctx_7305a8d81fbc` | gemini-neon | `b3b-node-backups` | 4990 |
+  | A1x fix round 1 (review FIX NEEDED `f53eb8d`) | `ctx_61407998e0f7` | gemini-carbon | `a1x-arch-amend` | none |
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 onboarding, targets, wellbeing | `ctx_21b4881fd4b0` | claude-sonnet | `b7a1-onboarding` | 4975 |
 
@@ -77,10 +77,10 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    `mk_f1.py <base> 04beb0b B7a2`. B4b and B5a merge integration and rerun CI under the guard first (told 20:19).
 3. **B2b** → review FIX NEEDED (`2d9f98a`: one merge typecheck break; data exact) → fix round running (author
    `ctx_65d71e824427`: merge integration, `needs: []` in a B4a test helper, small fixes) → verify → merge.
-4. **B3b** → review running (claude-sonnet `ctx_2959e0a31f78`, base `0150ea3`) → fixes (author
-   `ctx_29a11c990a4a`) → merge → release.
-5. **A1x** (author done `6ee2d26`) → review running (claude-sonnet `ctx_4f38891cddc9`, on `1c13ead`) → fixes
-   (author `ctx_c45389661885`; apply the coordinator's answers in CHECKPOINTS 2026-12-06 20:10) → merge.
+4. **B3b** → review PASS (`a4e3cab`: 2 minor, 3 nit) → fix round 1 running (author `ctx_7305a8d81fbc`: merge
+   integration, `.tmp-journal` sweep, `quick_check` failure test) → coordinator verifies → merge → release.
+5. **A1x** → review FIX NEEDED (`f53eb8d`: 2 major, 8 minor, 4 nit) → fix round 1 running (author
+   `ctx_61407998e0f7`, with the coordinator's answers of 20:10) → coordinator verifies → merge (docs only).
 6. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
 7. **B2c** (spec `8386343`): dispatch after B2b and A1x merge (child `b2c-bodyweight`, E2E_PORT 4930; fill the
    review spec's `{AUTHOR}`, `{DATE}` and `{BASE}` in the review brief) → cross-family review (port 4935) → merge

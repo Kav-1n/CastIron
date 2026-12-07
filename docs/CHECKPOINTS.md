@@ -638,3 +638,27 @@ Newest last. One entry per milestone: what changed, where, and verification.
   photos have unverified provenance, paid packs are out). Options offered: our own looping line figures per
   movement type (recommended, one task after B6a, a sample first), CC BY-SA Everkinetic/wger drawings for part of
   the catalog, or keep the muscle map only. Awaiting the user's pick; nothing is blocked.
+
+## 2026-12-06 20:40 EST — B3b review PASS, A1x review FIX NEEDED; both fix rounds dispatched
+- **B3b review: PASS** (`a4e3cab`, claude-sonnet `ctx_2959e0a31f78`, released): 0 blocker, 0 major, 2 minor,
+  3 nit. It ran the first scheduled backup, the command while the server runs, watch mode, a restore drill,
+  failure and retention cases and 9 tamper tests (7 caught). Minor: a hard kill during `VACUUM INTO` leaves an
+  orphan `.tmp-journal` (SQLite's journal next to the `.tmp`) that the sweep never removes; deleting the
+  `quick_check` throw leaves every test green. Nits: the 0700/0600 modes are unverified on Windows (check them on
+  a POSIX host in L1), relative `DB_PATH`/`BACKUP_DIR` resolve from the working directory, and `.tmp` files
+  outside `apps/server/data/` are not gitignored. CI never went fully green on the loaded machine (K28
+  worker-routing, pipeline R1 5 s, a K24 WebKit goto); each failing test passed alone, and build, bundle and
+  audit passed.
+- B3b fix round 1 `ctx_7305a8d81fbc` (gemini-4-neon): merge integration `0315872` (merge-tree clean; no `npm ci`,
+  the lockfile only flips `dev` flags on installed packages), widen `BACKUP_TEMP_PATTERN` to `\.tmp(-journal)?$`
+  and remove the journal on failure, a `quick_check` failure test with a tamper proof, the relative-path
+  sentence, `castiron-*.tmp*` in `.gitignore`, then `npm run ci` on E2E_PORT 4990 (known load flakes rerun
+  alone).
+- **A1x review: FIX NEEDED** (`f53eb8d`, claude-sonnet `ctx_4f38891cddc9`, released): 0 blocker, 2 major,
+  8 minor, 4 nit. Major: ARCH §8.2 `/api/health` lists `maxBlobChars` and `pullPageBytes`, which the server does
+  not return; ARCH §5.5 names five `IMPORT_*` codes that do not exist (code: `'tooLarge'`, `'notJson'`,
+  `'notExport'`, `'unsupportedVersion'`, `'badTables'`). Minor: `worstCaseWorkoutBytes`, `__APP_VERSION__` and
+  `useUpdateDeferral` stated as built; four citations; axe wording; stale note items. Coverage (43 of 43 items),
+  the ADR rule and scope pass.
+- A1x fix round 1 `ctx_61407998e0f7` (gemini-4-carbon): all 14 issues plus the coordinator answers of 20:10 (the
+  review lists them); open question 1 (B2b counts) is left to B2c, so only the licence question stays open.
