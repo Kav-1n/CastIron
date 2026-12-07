@@ -253,7 +253,9 @@ sequenceDiagram
 ### 3.3 Routes
 TanStack Router with a code-based tree. Every search param is validated in the route's `validateSearch` with a plain
 parser, not Zod, because route definitions are eager code (§2.1): it never throws, drops unknown values and caps
-string length, so a hand-edited link still opens the page (`apps/web/src/app/README.md` has an example). **Paths are
+string length, so a hand-edited link still opens the page (`apps/web/src/app/README.md` has an example). The parser
+returns every key its route owns, as `undefined` when invalid, because TanStack builds a route's search as
+`{ ...parentSearch, ...validated }` on top of the raw URL search, and pages read only the parsed value. **Paths are
 stable once U1 ships** (deep links, bookmarks). Screens are lazy-loaded per feature (`lazyRouteComponent`) to keep the
 initial JS budget.
 
@@ -1746,3 +1748,4 @@ Numbers are stable; other sections cite them.
 | §18 | Expanded build plan table and Mermaid dependency graph with `A1x`, `S1`, `S2`, `D2`, `B1c`, `B1d`, `B2b`, `B3b`, `U1f`, split `B5`/`B6`/`B7` tasks, `B4a` and `B8` dependencies, and `Q1–Q4` | `docs/TASKS.md:30-86` |
 | §19 | Recorded local verification status on #1–#11, updated task splits on #8/#10, and added #15–#19 for the unverified / partly-verified rows of ADR-0008 §8 | `docs/notes/{B2,B3,B4a}.md`, `docs/adr/0008-ask-your-ai.md:140-148` |
 | §2, §2.1, §3.2, §3.3, §3.5, §4.8, §16 | B4c: Zod-free `@castiron/core/schema/base` (`values.ts`, `tableNames.ts`, `defaults.ts`, `applyDefaultsFrom`), the Zod-free first-render import rule and the `check:bundle` module guard (report in `apps/web/node_modules/.vite/chunk-modules.json`, outside `dist/`), the idle `settings` check and idle order, and plain-parser search params | `docs/notes/B4c.md` (`4495e36`), `docs/notes/B4c-review.md` (`981fe49`), merge `62b9778` |
+| §3.3 | Search parsers return every key their route owns (`undefined` when missing or invalid), because TanStack builds a route's search as `{ ...parentSearch, ...validated }` on top of the raw URL search; string params accept numbers and booleans (the default parser types them); pages read only the parsed value. Example in `apps/web/src/app/README.md`, rule in `_feature-common.md` | `docs/notes/B6a-review.md` (`b9b6f0d`, issue 4) |

@@ -1,15 +1,15 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 05:30 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 06:12 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`), B2b (exercise
 `needs`, `4214004`), B2c (bodyweight substitutes and catalog fixes, `6f60c10`) and B4c (entry bundle diet:
-initial route 191.61 → 165.31 KB gzip, `62b9778`) are merged. Fixing after review: B4b (sync engine), B5a (food
-diary), B7a1 (onboarding, targets and wellbeing) and B7a2 (body metrics); all four were told at 05:25 to merge
-integration (B4c) before their final CI. In review: B6a (training). The `db-csp` WebKit budget fix (K24,
-`220c7be`) is on integration.**
+initial route 191.61 → 165.31 KB gzip, `62b9778`; merge gate passed 05:55) are merged. Fixing after review: B4b (sync engine), B5a (food
+diary) and B6a (training; review FIX NEEDED 05:57); each merges integration (B4c) before its final CI. In
+re-review: B7a2 (body metrics; fix round done 05:54) and B7a1 (onboarding, targets and wellbeing; fix round done
+06:08). The `db-csp` WebKit budget fix (K24, `220c7be`) is on integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
@@ -33,9 +33,9 @@ integration (B4c) before their final CI. In review: B6a (training). The `db-csp`
   |---|---|---|---|---|
   | B4b fix round (review gemini-carbon `ctx_56e2315a4890`: FIX NEEDED) | `ctx_9235e045944a` (follow-up of `ctx_7662c23c4666`) | claude-opus | `b4b-sync` | 4910 |
   | B5a fix round (review gemini-carbon `ctx_d9cf817b5135`: FIX NEEDED) | `ctx_6fd6eeceb137` (follow-up of `ctx_b2d06ee4f1e3`) | claude-opus | `b5a-food-diary` | 4940 |
-  | B6a review (built by gemini-neon `ctx_941427a86dee`) | `ctx_acc5b38f8920` | claude-opus | `b6a-training` | 4985 |
-  | B7a1 fix round (review gemini-neon `ctx_55a96b58dc98`: FIX NEEDED) | `ctx_d9e3ef1bbd5d` (follow-up of `ctx_21b4881fd4b0`) | claude-sonnet | `b7a1-onboarding` | 4975 |
-  | B7a2 fix round (review gemini-neon `ctx_9f70f7137610`: FIX NEEDED) | `ctx_aab3d4fc9f54` (follow-up of `ctx_64bbafe2abcc`) | claude-sonnet | `b7a2-body` | 4980 |
+  | B6a fix round (review claude-opus `ctx_acc5b38f8920`: FIX NEEDED) | being sent (follow-up of `ctx_941427a86dee`) | gemini-neon | `b6a-training` | 4945 |
+  | B7a1 re-review 1 (fix round by claude-sonnet `ctx_d9e3ef1bbd5d` done 06:08, HEAD `0f3d52a`; author idle) | `ctx_c9f033bb76bf` (follow-up of `ctx_55a96b58dc98`) | gemini-neon | `b7a1-onboarding` | 4950 |
+  | B7a2 re-review 1 (fix round by claude-sonnet `ctx_aab3d4fc9f54` done 05:54, HEAD `6913204`; author idle) | `ctx_f0deb01a1915` (follow-up of `ctx_9f70f7137610`) | gemini-neon | `b7a2-body` | 4952 |
 
 - Specs ready, not yet dispatched: B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs
   came from the coordinator's `mk_f1.py`; F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) come from
@@ -88,6 +88,10 @@ integration (B4c) before their final CI. In review: B6a (training). The `db-csp`
   parsers (B5a's `parseDiarySearch` is the model); constants come from the Zod-free `@castiron/core/schema/base`
   (B4c, merged), and `check:bundle` fails on any Zod or table-schema module in the initial route. Core keeps its
   `sideEffects` list: `false` would drop Zod's jitless setting (B4c).
+- **Search params (B6a review, issue 4):** TanStack Router merges a route's validated search over the raw URL
+  search, so a key the parser leaves out keeps its raw value. Parsers return every key the route owns (`undefined`
+  when invalid), accept numbers and booleans for string params, and pages read the parsed value, never a cast of
+  `useSearch({ strict: false })` (`apps/web/src/app/README.md`, `_feature-common.md` §5, ARCHITECTURE §3.3).
 - **Toolchain:** Node 26.14.0 LTS user-local. Every PowerShell session runs `. .\scripts\env.ps1`. `npm run ci` is the
   merge gate; run lint right after every merge, before committing it. WebKit-only timeouts in specs a task doesn't
   touch (K24): the worker reruns those files once alone with `--workers=1` and reports any that still time out; the
@@ -101,14 +105,19 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 ## Exact next steps
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
 2. **F1 wave** (from the U1f merge): **B6a**: built (worker_done 05:01, HEAD `b0b763e`, 195.86 KB gzip, zod-free
-   route search parsers, the approved `Shell.test.tsx` blob `f93b59c`) → review by claude-opus `ctx_acc5b38f8920`
-   (E2E_PORT 4985, since 05:05) → merge. **B7a2**: built (HEAD
-   `c3339a2`) → review FIX NEEDED (0 blocker, 5 major, 6 minor, 3 nit; `5269000`) → fix round sent at 04:22
-   (follow-up dispatch `ctx_aab3d4fc9f54`, E2E_PORT 4980; all 14 issues plus a Zod-free `search.ts`) → re-review by
-   `ctx_9f70f7137610` → merge. **B7a1**: built (HEAD `60fa2b1`, 195.45 KB gzip) → review FIX NEEDED (0 blocker, 3
-   major, 6 minor, 1 nit; `7f0ebc5`) → fix round sent at 04:24 (follow-up dispatch `ctx_d9e3ef1bbd5d`, E2E_PORT
-   4975; all issues plus bundle trims: eager `steps.ts`, a split `lib/install.ts` so `main.tsx` imports only the
-   listener, `loadTargetsKit`) → re-review by `ctx_55a96b58dc98` → merge. B7a1 also changed `e2e/shell.spec.ts`, `smoke.spec.ts` and `db-sw.spec.ts`
+   route search parsers, the approved `Shell.test.tsx` blob `f93b59c`) → review FIX NEEDED (2 blocker, 2 major, 6
+   minor, 2 nit; `b9b6f0d`, `docs/notes/B6a-review.md`: the iPhone number pad and desktop ✓ lose or duplicate sets,
+   suggested rows are matched by position, the pages don't read the search parsers' output; merged with B4c it is
+   175.81 KB gzip with no Zod or table modules in the initial route) → fix round to the author (E2E_PORT 4945) →
+   re-review by `ctx_acc5b38f8920` → merge. **B7a2**: built (HEAD
+   `c3339a2`) → review FIX NEEDED (0 blocker, 5 major, 6 minor, 3 nit; `5269000`) → fix round done 05:54
+   (`ctx_aab3d4fc9f54`, HEAD `6913204`: all 15 items, integration merged through `c1e8529`, `npm run ci` exit 0,
+   169.67 KB gzip) → re-review 1 by gemini-neon `ctx_f0deb01a1915` (follow-up of `ctx_9f70f7137610`, E2E_PORT 4952,
+   since 05:56) → merge. **B7a1**: built (HEAD `60fa2b1`, 195.45 KB gzip) → review FIX NEEDED (0 blocker, 3
+   major, 6 minor, 1 nit; `7f0ebc5`) → fix round done 06:08 (`ctx_d9e3ef1bbd5d`, HEAD `0f3d52a`: all items and the
+   bundle trims except the optional `targets/index.ts` one; integration merged through `62b9778`; 173.40 KB gzip,
+   PASS; 3 WebKit specs it doesn't touch still failed on its one-worker rerun) → re-review 1 by gemini-neon
+   `ctx_c9f033bb76bf` (follow-up of `ctx_55a96b58dc98`, E2E_PORT 4950, since 06:09) → merge. B7a1 also changed `e2e/shell.spec.ts`, `smoke.spec.ts` and `db-sw.spec.ts`
    (a returning-user seed or `/today`, because first-run users now go from `/` to `/welcome`); `git merge-tree`
    shows no conflict with integration. B5a, B6a and B7a1 merged the bundle fix `74d0181` (told 22:46).
    `Shell.test.tsx`: B5a and B7a2 use the same registry lines and B7a1 adds a returning-user seed; at merge keep the
@@ -137,8 +146,10 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
      on any Zod or table-schema module in the initial route; each F1 author merges integration before its final CI
      and fixes what the guard names (told 05:25). B4b resolves the `app/boot.ts` conflict itself: B4c's version
      plus its `startSync` option and a `sync` idle step after the catalog (idle order: rest timer, settings check,
-     catalog, sync, housekeeping; ARCHITECTURE §3.2). The coordinator's merge gate for B4c on integration is
-     running (`gate.ps1 -Name b4c`).
+     catalog, sync, housekeeping; ARCHITECTURE §3.2). The coordinator's merge gate for B4c passed on `aab01eb`
+     (05:55): lint, format, typecheck, build, check:bundle 165.31 KB, E2E in all projects (121 passed, 2 skipped)
+     and audit; vitest ran 103 of 104 files (2,173 passed), and the one file whose worker failed to start under
+     load (`db/transfer.test.ts`) passed alone, 58 of 58.
 4. **B2c merged** (`6f60c10`, 03:15): review PASS `76070d3`, fix round `05b50a9` and `2dd2e67`. Merge gate: lint,
    format, typecheck, 2,216 unit tests (1 skipped), build, check:bundle 191.61 KB gzip, desktop-chromium E2E 40 of
    40; WebKit and audit were skipped because the merged code equals the reviewed CI run except one test line and

@@ -55,6 +55,14 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
    - Every search param is validated in the route's `validateSearch` with a plain parser, not Zod (route definitions
      are eager code, see Bundle below). The parser never throws, drops unknown values and caps string length, so a
      hand-edited link still opens the page; unit-test it. `apps/web/src/app/README.md` has an example.
+     - It returns every key the route owns, as `undefined` when missing or invalid (fields typed `key?: T | undefined`).
+       TanStack Router builds a route's search as `{ ...parentSearch, ...validated }` and the root route's search is
+       the raw URL search, so a key the parser leaves out keeps its raw value (B6a review, issue 4).
+     - Values arrive typed (`?q=1234` is the number 1234, `true` a boolean, a repeated key an array): a string param
+       accepts a string, or a finite number or boolean converted with `String()`.
+     - Pages read the parsed value (`useSearch()` on the route, or the parser applied to `useSearch({ strict: false })`),
+       never a cast of the raw object. Add an E2E check that opens hand-edited URLs (an over-long string, an unknown
+       enum value) and sees them dropped.
    - The selected day, tab and filters live in the URL, so reload and back/forward keep them.
 6. **UI.**
    - Build from U1's `ui/` components and tokens. No hard-coded colours, sizes or font stacks.

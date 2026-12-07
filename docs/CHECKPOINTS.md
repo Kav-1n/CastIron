@@ -1034,3 +1034,30 @@ Newest last. One entry per milestone: what changed, where, and verification.
   names by taking values from `@castiron/core/schema/base`, and report the check:bundle total. B4b resolves the
   `app/boot.ts` conflict itself (B4c's version plus its `startSync` option and a `sync` step after the catalog).
 - Next: the B4c merge gate on integration (`gate.ps1 -Name b4c`, all projects).
+
+## 2026-12-07 06:15 EST — B4c gate passed; B7a2 and B7a1 in re-review; B6a review FIX NEEDED; search-param rule
+- B4c merge gate on `aab01eb` (05:55): lint, format, typecheck, build, check:bundle 165.31 KB gzip PASS, E2E in all
+  three projects (121 passed, 2 skipped) and audit (4 moderate glob/minimatch advisories, below the high threshold)
+  pass. Vitest ran 103 of 104 files (2,173 passed, 1 skipped): the forks pool timed out starting the worker for
+  `db/transfer.test.ts` under load, which also pulled `db/**` coverage under its threshold; that file passed alone
+  (58 of 58), and B4c's own review run had all 104 files. Treated as a pass.
+- B7a2 fix round done 05:54 (claude-sonnet `ctx_aab3d4fc9f54`, HEAD `6913204`): all 15 items; integration merged
+  through `c1e8529`; `npm run ci` exit 0 (2,374 unit tests, E2E 255 passed and 18 skipped); 169.67 KB gzip. Re-review
+  1 sent at 05:56 to gemini-neon (`ctx_f0deb01a1915`, E2E_PORT 4952).
+- B7a1 fix round done 06:08 (claude-sonnet `ctx_d9e3ef1bbd5d`, HEAD `0f3d52a`): all 10 items and the bundle trims
+  except the optional `targets/index.ts` one (ADR-0002's import rule forbids the deep import); integration merged
+  through `62b9778`; 173.40 KB gzip, PASS; 3 WebKit failures in specs it doesn't touch after a one-worker rerun.
+  Re-review 1 sent at 06:09 to gemini-neon (`ctx_c9f033bb76bf`, E2E_PORT 4950).
+- B6a review by claude-opus `ctx_acc5b38f8920` (05:57, `b9b6f0d`): FIX NEEDED, 2 blocker, 2 major, 6 minor, 2 nit.
+  The iPhone number pad and the desktop ✓ / Mod+Enter path lose or duplicate sets (stale row snapshots and a write
+  per keystroke); suggested rows are matched by position; the pages don't read the search parsers' output. Merged
+  with B4c its initial route is 175.81 KB gzip with no Zod or table modules. Fix round to the author next (brief
+  `b6a-fix-round.txt`: draft-then-commit pad, one write per row with a per-row queue, reserved `order` values for
+  suggested rows with no core change, a masked duration field, core unit helpers, a catalog-loading skeleton,
+  palette scopes).
+- Search params: TanStack Router (router-core 1.172) builds `match.search` as `{ ...parentSearch, ...strictSearch }`
+  and the root route's search is the raw URL search, so a key a parser omits keeps its raw (possibly
+  number-converted) value. Rule added to `apps/web/src/app/README.md` (with a typed example), `_feature-common.md`
+  §5 and ARCHITECTURE §3.3 (§20 row): parsers return every key they own, `undefined` when invalid; string params
+  accept numbers and booleans; pages read the parsed value. B5a's `DiaryRoute` and `AddFoodRoute` cast
+  `useSearch({ strict: false })` and get a hand-off; B7a2 re-parses and is safe; B7a1 and B4b have no search params.
