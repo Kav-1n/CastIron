@@ -1,13 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 21:11 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 21:23 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
-guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`) and B3b (Node backups, `8b9da90`) are merged. Building:
-B4b (sync engine), B5a (food diary) and the F1 wave: B6a (training) and B7a1 (onboarding, targets, wellbeing)
-now, B7a2 (body metrics) once load allows. In a fix round: B2b (exercise `needs`). B2c (bodyweight substitutes;
-spec `8386343`) starts after B2b merges.**
+guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`) and B2b (exercise
+`needs`, `4214004`) are merged. Building: B4b (sync engine), B5a (food diary), the F1 wave (B6a training, B7a1
+onboarding, targets and wellbeing, B7a2 body metrics). B2c (bodyweight substitutes and catalog fixes) starts
+once load allows.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
@@ -17,8 +17,9 @@ spec `8386343`) starts after B2b merges.**
   was green on the merged code (2,105 unit tests, 97 E2E with 2 skipped by design, initial route 191.83 KB gzip of
   200), and **U1f shell follow-ups (`ce06003`)**: optional command keys, the Today notice tier, `useUpdateWaiting`
   and the E2E console and CSP guard on every page a test opens (CI 2,118 unit, 117 E2E + 2 skipped, 191.94 KB gzip),
-  **A1x** (ARCH §4.11 size limits and the §20 Changelog, ADR amendments, PRD and design updates; `04de921`) and
-  **B3b** (nightly SQLite backups and a backup command for the Node self-host entry; `8b9da90`).
+  **A1x** (ARCH §4.11 size limits and the §20 Changelog, ADR amendments, PRD and design updates; `04de921`),
+  **B3b** (nightly SQLite backups and a backup command for the Node self-host entry; `8b9da90`) and **B2b**
+  (exercise `needs` for the plan maker: rack 81, bench 165, pull-up bar 19, dip bars 4, none 655; `4214004`).
 - Model policy (user, 13:32): no ChatGPT (Codex) or GitHub Copilot plans. Workers run on the Antigravity account
   (Gemini and Claude); Claude Code on Claude Pro is the only fallback. Reviewers come from the other model family.
 - Running (Orca), with worktree and E2E port:
@@ -27,9 +28,9 @@ spec `8386343`) starts after B2b merges.**
   |---|---|---|---|---|
   | B4b sync engine | `ctx_7662c23c4666` | claude-opus | `b4b-sync` | 4910 |
   | B5a food diary | `ctx_b2d06ee4f1e3` | claude-opus | `b5a-food-diary` | 4940 |
-  | B2b fix round (review FIX NEEDED `2d9f98a`) | `ctx_65d71e824427` | gemini-carbon | `b2b-apparatus` | 4985 |
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 onboarding, targets, wellbeing | `ctx_21b4881fd4b0` | claude-sonnet | `b7a1-onboarding` | 4975 |
+  | B7a2 body metrics, weight trend, photos | `ctx_64bbafe2abcc` | claude-sonnet | `b7a2-body` | 4980 |
 
 - Specs ready: B2c, B6a, B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs come
   from the coordinator's `mk_f1.py`, F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) from `mk_f2.py`
@@ -73,16 +74,14 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
-2. **F1 wave** (from the U1f merge): B6a (gemini-neon, review claude-opus) and B7a1 (claude-sonnet, review
-   gemini-neon) dispatched; **B7a2** (claude-sonnet, review gemini-neon) follows when load allows with
-   `mk_f1.py <base> 04beb0b B7a2`. B4b and B5a merge integration and rerun CI under the guard first (told 20:19).
-3. **B2b** → review FIX NEEDED (`2d9f98a`: one merge typecheck break; data exact) → fix round running (author
-   `ctx_65d71e824427`: merge integration, `needs: []` in a B4a test helper, small fixes) → verify → merge.
-4. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
-5. **B2c** (spec `8386343`): dispatch after B2b merges (A1x is in; child `b2c-bodyweight`, E2E_PORT 4930; fill the
-   review spec's `{AUTHOR}`, `{DATE}` and `{BASE}` in the review brief) → cross-family review (port 4935) → merge
-   before B6b-1.
-6. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
+2. **F1 wave** (from the U1f merge): B6a (gemini-neon, review claude-opus), B7a1 (claude-sonnet, review
+   gemini-neon) and B7a2 (claude-sonnet from `8db2ea7`, review gemini-neon on 4952) are running. B4b and B5a
+   merge integration and rerun CI under the guard first (told 20:19).
+3. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
+4. **B2c** (spec `8386343`): dispatch gemini-neon once free memory is back above about 3 GB (child
+   `b2c-bodyweight`, E2E_PORT 4930) → cross-family review (claude-sonnet, port 4935; fill the review spec's
+   `{AUTHOR}`, `{DATE}` and `{BASE}` in the review brief) → fixes → merge before B6b-1.
+5. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
    first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b and B2c), B7b. Then Q1–Q4, optional B9, then L1.
 
 ## Blockers / needs user (ask only when the work reaches them)
