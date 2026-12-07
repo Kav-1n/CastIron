@@ -1,16 +1,15 @@
 import { useMemo } from 'react';
-import { CALC_VERSION, weeklyWeightRate, weightTrend, type WeighIn } from '@castiron/core/body';
+import { CALC_VERSION, weeklyWeightRate } from '@castiron/core/body';
 import type { BodyMetricKind, TableRecord } from '@castiron/core/schema';
 import {
   getDerived,
   isReadOnlyRecord,
-  listByDayRange,
   useByDayRange,
   useDerived,
   type CastironDb,
+  type DerivedCompute,
 } from '@/db';
 import { addDays, type Day } from '@/lib/dates';
-import { massToKg } from './entry';
 
 export type BodyMetricRow = TableRecord<'bodyMetrics'>;
 
@@ -48,33 +47,16 @@ export interface WeightTrend {
   readonly weeklyRateKg: number | null;
 }
 
-/** A stored weigh-in as the trend maths wants it, or `null` for a row it cannot read (for example a newer shape). */
-export function weighInOf(row: BodyMetricRow): WeighIn | null {
-  if (row.kind !== 'weight') return null;
-  const value: unknown = row.measure.value;
-  const unit: unknown = row.measure.unit;
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
-  if (unit !== 'kg' && unit !== 'lb') return null;
-  return { day: row.day, weightKg: massToKg(value, unit), excludeFromTrend: row.excludeFromTrend };
-}
-
-/** Reads every live weigh-in and smooths it (the compute step of the cached trend). */
-export async function computeWeightTrend(db: CastironDb): Promise<WeightTrendValue> {
-  const rows = await listByDayRange('bodyMetrics', ALL_DAYS_FROM, ALL_DAYS_TO, {}, db);
-  const entries: WeighIn[] = [];
-  for (const row of rows) {
-    const entry = weighInOf(row);
-    if (entry) entries.push(entry);
-  }
-  return { points: weightTrend(entries) };
-}
+/** The compute step, loaded on first use so the smoothing maths stays out of the initial route. */
+const lazyCompute: DerivedCompute<WeightTrendValue> = async (db) =>
+  (await import('./trendCompute')).computeWeightTrend(db);
 
 /** The trend from the derived cache: recomputed when `bodyMetrics` changed or the calc version moved. */
 export function getWeightTrend(
   db?: CastironDb,
   calcVersion: number = BODY_CALC_VERSION,
 ): Promise<WeightTrendValue> {
-  return getDerived(WEIGHT_TREND_KEY, ['bodyMetrics'], calcVersion, computeWeightTrend, db);
+  return getDerived(WEIGHT_TREND_KEY, ['bodyMetrics'], calcVersion, lazyCompute, db);
 }
 
 /**
@@ -107,12 +89,7 @@ export interface WeightTrendState {
 
 /** The trend with its cache status, for screens that show a loading or an error state. */
 export function useWeightTrendState(): WeightTrendState {
-  const state = useDerived(
-    WEIGHT_TREND_KEY,
-    ['bodyMetrics'],
-    BODY_CALC_VERSION,
-    computeWeightTrend,
-  );
+  const state = useDerived(WEIGHT_TREND_KEY, ['bodyMetrics'], BODY_CALC_VERSION, lazyCompute);
   const value = state.value;
   const trend = useMemo(() => (value ? toWeightTrend(value.points) : undefined), [value]);
   return { trend, status: state.status };
