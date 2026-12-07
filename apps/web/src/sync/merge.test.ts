@@ -1,12 +1,12 @@
-import { SINGLETON_IDS } from '@castiron/core/schema';
+import { SINGLETON_IDS, type TableRecord } from '@castiron/core/schema';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { CastironDb, CheckInRow } from '../db/schema.ts';
+import type { CastironDb } from '../db/schema.ts';
 import { freshDb, resetDatabase, testId } from '../db/test/helpers.ts';
 import { dropLocalCheckIns } from './merge.ts';
 
 /** `dropLocalCheckIns` reads only primary keys, so a minimal row is enough here. */
-function checkIn(id: string): CheckInRow {
-  return { id } as unknown as CheckInRow;
+function checkIn(id: string): TableRecord<'checkIns'> {
+  return { id } as unknown as TableRecord<'checkIns'>;
 }
 
 describe('sync/merge dropLocalCheckIns', () => {
