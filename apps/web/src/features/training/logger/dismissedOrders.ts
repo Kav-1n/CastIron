@@ -53,11 +53,14 @@ export async function dismissPlannedOrder(
   slotKey: string,
   order: number,
 ): Promise<void> {
-  const map = await getDismissedOrdersMap(workoutId);
-  const existing = map[slotKey] ?? [];
-  if (existing.includes(order)) return;
-  map[slotKey] = [...existing, order].sort((a, b) => a - b);
-  await setDismissedOrdersMap(workoutId, map);
+  const db = getDb();
+  await db.transaction('rw', db.meta, async () => {
+    const map = await getDismissedOrdersMap(workoutId);
+    const existing = map[slotKey] ?? [];
+    if (existing.includes(order)) return;
+    map[slotKey] = [...existing, order].sort((a, b) => a - b);
+    await setDismissedOrdersMap(workoutId, map);
+  });
 }
 
 export async function undismissPlannedOrder(
@@ -65,34 +68,40 @@ export async function undismissPlannedOrder(
   slotKey: string,
   order: number,
 ): Promise<void> {
-  const map = await getDismissedOrdersMap(workoutId);
-  const existing = map[slotKey];
-  if (!existing || !existing.includes(order)) return;
-  const next = existing.filter((n) => n !== order);
-  const updated: Record<string, number[]> = {};
-  for (const [key, val] of Object.entries(map)) {
-    if (key === slotKey) {
-      if (next.length > 0) updated[key] = next;
-    } else {
-      updated[key] = val;
+  const db = getDb();
+  await db.transaction('rw', db.meta, async () => {
+    const map = await getDismissedOrdersMap(workoutId);
+    const existing = map[slotKey];
+    if (!existing || !existing.includes(order)) return;
+    const next = existing.filter((n) => n !== order);
+    const updated: Record<string, number[]> = {};
+    for (const [key, val] of Object.entries(map)) {
+      if (key === slotKey) {
+        if (next.length > 0) updated[key] = next;
+      } else {
+        updated[key] = val;
+      }
     }
-  }
-  await setDismissedOrdersMap(workoutId, updated);
+    await setDismissedOrdersMap(workoutId, updated);
+  });
 }
 
 export async function clearDismissedOrdersForSlot(
   workoutId: string,
   slotKey: string,
 ): Promise<readonly number[]> {
-  const map = await getDismissedOrdersMap(workoutId);
-  const prev = map[slotKey] ?? [];
-  if (prev.length === 0) return [];
-  const updated: Record<string, number[]> = {};
-  for (const [key, val] of Object.entries(map)) {
-    if (key !== slotKey) updated[key] = val;
-  }
-  await setDismissedOrdersMap(workoutId, updated);
-  return prev;
+  const db = getDb();
+  return db.transaction('rw', db.meta, async () => {
+    const map = await getDismissedOrdersMap(workoutId);
+    const prev = map[slotKey] ?? [];
+    if (prev.length === 0) return [];
+    const updated: Record<string, number[]> = {};
+    for (const [key, val] of Object.entries(map)) {
+      if (key !== slotKey) updated[key] = val;
+    }
+    await setDismissedOrdersMap(workoutId, updated);
+    return prev;
+  });
 }
 
 export async function restoreDismissedOrdersForSlot(
@@ -101,17 +110,23 @@ export async function restoreDismissedOrdersForSlot(
   orders: readonly number[],
 ): Promise<void> {
   if (orders.length === 0) return;
-  const map = await getDismissedOrdersMap(workoutId);
-  map[slotKey] = [...new Set([...(map[slotKey] ?? []), ...orders])].sort((a, b) => a - b);
-  await setDismissedOrdersMap(workoutId, map);
+  const db = getDb();
+  await db.transaction('rw', db.meta, async () => {
+    const map = await getDismissedOrdersMap(workoutId);
+    map[slotKey] = [...new Set([...(map[slotKey] ?? []), ...orders])].sort((a, b) => a - b);
+    await setDismissedOrdersMap(workoutId, map);
+  });
 }
 
 export async function clearDismissedOrders(workoutId: string): Promise<Record<string, number[]>> {
-  const prev = await getDismissedOrdersMap(workoutId);
-  if (Object.keys(prev).length > 0) {
-    await getDb().meta.delete(dismissedOrdersMetaKey(workoutId));
-  }
-  return prev;
+  const db = getDb();
+  return db.transaction('rw', db.meta, async () => {
+    const prev = await getDismissedOrdersMap(workoutId);
+    if (Object.keys(prev).length > 0) {
+      await db.meta.delete(dismissedOrdersMetaKey(workoutId));
+    }
+    return prev;
+  });
 }
 
 export function useDismissedOrders(workoutId: string, slotKey: string): ReadonlySet<number> {

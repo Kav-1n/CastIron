@@ -18,7 +18,6 @@ import {
 import { parseDecimal } from '@castiron/core/text';
 import { lbToKg } from '@castiron/core/units';
 import {
-  getRecord,
   getSettings,
   isReadOnlyRecord,
   put,
@@ -123,6 +122,7 @@ interface KeypadSession {
   readonly rawText: string;
   readonly dirty: boolean;
   readonly unit: MassUnit;
+  readonly optimisticValues?: Partial<SetRowValues>;
 }
 
 export interface WorkoutLoggerPageProps {
@@ -360,6 +360,11 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
             target: w,
             barId: focusedPref?.barId ?? null,
             loadType: focusedExercise.loadType,
+          });
+        } else {
+          pushToast({
+            variant: 'neutral',
+            message: 'Plates are for barbell and plate-loaded exercises',
           });
         }
       } else if (action === 'complete-set') {
@@ -1319,6 +1324,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                         rawText: formatPadNumber(applied.value, 2, locale),
                         unit: applied.unit,
                         dirty: false,
+                        optimisticValues: { ...prev.optimisticValues, weight: applied },
                       }
                     : null,
                 );
@@ -1326,7 +1332,13 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                   forcePatch: { weight: applied },
                 }).then((res) => {
                   if (res.ok && res.setId) {
-                    setKeypad((prev) => (prev ? { ...prev, rowId: res.setId as string } : null));
+                    setKeypad((prev) =>
+                      prev &&
+                      prev.slotKey === currentSession.slotKey &&
+                      prev.rowOrder === currentSession.rowOrder
+                        ? { ...prev, rowId: res.setId as string }
+                        : prev,
+                    );
                   }
                 });
               },
@@ -1334,70 +1346,58 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
           }}
           onNextField={() => {
             const currentSession = keypad;
-            void (async () => {
-              const res = currentSession.dirty
-                ? await commitKeypadSession(currentSession)
-                : { ok: true, setId: undefined, record: undefined };
-              const nextRowId = res.setId ?? currentSession.rowId;
-              const order: EditableCellField[] =
-                settings.training.effort !== 'off'
-                  ? ['weight', 'reps', 'effort']
-                  : ['weight', 'reps'];
-              const idx = order.indexOf(currentSession.field);
-              const nextField = order[(idx + 1) % order.length] ?? 'reps';
+            const order: EditableCellField[] =
+              settings.training.effort !== 'off'
+                ? ['weight', 'reps', 'effort']
+                : ['weight', 'reps'];
+            const idx = order.indexOf(currentSession.field);
+            const nextField = order[(idx + 1) % order.length] ?? 'reps';
 
-              // Read live values (from newly written record, live IndexedDB, or current row).
-              let nextValues: SetRowValues | null = res.record
+            // Switch the keypad field synchronously so rapid taps after Next never hit the prior field.
+            const pendingPatch: Partial<SetRowValues> = currentSession.dirty
+              ? (parseKeypadDraft(currentSession, keypadLoadType) ?? {})
+              : {};
+            const accumulatedPatch: Partial<SetRowValues> = {
+              ...currentSession.optimisticValues,
+              ...pendingPatch,
+            };
+            const baseValues =
+              slotControllersRef.current
+                .get(currentSession.slotKey)
+                ?.getRow(currentSession.rowId, currentSession.rowOrder)?.values ?? null;
+            const mergedValues: SetRowValues | null = baseValues
+              ? { ...baseValues, ...accumulatedPatch }
+              : null;
+            const nextVal = mergedValues
+              ? formatFieldForKeypad(mergedValues, nextField, settings.training.effort, locale)
+              : '';
+
+            setKeypad((prev) =>
+              prev
                 ? {
-                    kind: res.record.kind,
-                    weight: res.record.weight,
-                    reps: res.record.reps,
-                    rir: res.record.rir,
-                    rpe: res.record.rpe,
-                    durationSec: res.record.durationSec,
-                    distance: res.record.distance,
-                    completedAt: res.record.completedAt,
-                    pain: res.record.pain,
+                    ...prev,
+                    field: nextField,
+                    rawText: nextVal,
+                    dirty: false,
+                    unit: mergedValues?.weight?.unit ?? prev.unit,
+                    optimisticValues: accumulatedPatch,
                   }
-                : null;
-              if (!nextValues && !nextRowId.startsWith('planned-')) {
-                const stored = await getRecord('sets', nextRowId);
-                if (stored && !stored.deleted) {
-                  nextValues = {
-                    kind: stored.kind,
-                    weight: stored.weight,
-                    reps: stored.reps,
-                    rir: stored.rir,
-                    rpe: stored.rpe,
-                    durationSec: stored.durationSec,
-                    distance: stored.distance,
-                    completedAt: stored.completedAt,
-                    pain: stored.pain,
-                  };
+                : null,
+            );
+
+            if (currentSession.dirty) {
+              void commitKeypadSession(currentSession, { forcePatch: pendingPatch }).then((res) => {
+                if (res.ok && res.setId) {
+                  setKeypad((prev) =>
+                    prev &&
+                    prev.slotKey === currentSession.slotKey &&
+                    prev.rowOrder === currentSession.rowOrder
+                      ? { ...prev, rowId: res.setId as string }
+                      : prev,
+                  );
                 }
-              }
-              if (!nextValues) {
-                nextValues =
-                  slotControllersRef.current
-                    .get(currentSession.slotKey)
-                    ?.getRow(nextRowId, currentSession.rowOrder)?.values ?? null;
-              }
-              const nextVal = nextValues
-                ? formatFieldForKeypad(nextValues, nextField, settings.training.effort, locale)
-                : '';
-              setKeypad((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      rowId: nextRowId,
-                      field: nextField,
-                      rawText: nextVal,
-                      dirty: false,
-                      unit: nextValues?.weight?.unit ?? prev.unit,
-                    }
-                  : null,
-              );
-            })();
+              });
+            }
           }}
           onDoneAndComplete={() => {
             const currentSession = keypad;

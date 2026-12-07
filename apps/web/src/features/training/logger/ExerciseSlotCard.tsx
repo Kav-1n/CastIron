@@ -71,6 +71,7 @@ import { SetRow, type EditableCellField, type SetRowValues } from './SetRow';
 
 export interface DisplaySetRow {
   readonly rowId: string;
+  readonly rowKey: string;
   readonly order: number;
   readonly stored: TableRecord<'sets'> | null;
   readonly values: SetRowValues;
@@ -284,6 +285,19 @@ export function ExerciseSlotCard({
     [basePlannedEntries],
   );
 
+  // Stable reserved index (counted within each set kind) so deleting/dismissing an earlier
+  // suggested row never shifts the Previous column of remaining reserved rows.
+  const reservedPrevIndexByOrder = useMemo(() => {
+    const map = new Map<number, { readonly kind: SetKind; readonly index: number }>();
+    const counts = new Map<SetKind, number>();
+    for (const entry of basePlannedEntries) {
+      const idx = counts.get(entry.prefill.kind) ?? 0;
+      counts.set(entry.prefill.kind, idx + 1);
+      map.set(entry.order, { kind: entry.prefill.kind, index: idx });
+    }
+    return map;
+  }, [basePlannedEntries]);
+
   const sortedStored = useMemo(
     () => [...storedSets].filter((s) => !s.deleted).sort((a, b) => a.order - b.order),
     [storedSets],
@@ -352,12 +366,22 @@ export function ExerciseSlotCard({
 
     let workingCounter = 0;
     const kindCounts = new Map<SetKind, number>();
+    const seenOrders = new Set<number>();
     return combined.map((item) => {
       if (item.values.kind === 'working') workingCounter += 1;
       const kIdx = kindCounts.get(item.values.kind) ?? 0;
       kindCounts.set(item.values.kind, kIdx + 1);
+      // Keep `${slot.key}:${item.order}` for the first row at an order so a planned row
+      // transitioning to a stored set never remounts; disambiguate duplicate-order rows
+      // (e.g. offline Add set on two devices) with the stored id.
+      const isDuplicateOrder = seenOrders.has(item.order);
+      seenOrders.add(item.order);
+      const rowKey = isDuplicateOrder
+        ? `${slot.key}:${String(item.order)}:${item.stored ? item.stored.id : item.rowId}`
+        : `${slot.key}:${String(item.order)}`;
       return {
         ...item,
+        rowKey,
         workingIndex: workingCounter,
         kindIndex: kIdx,
       };
@@ -506,6 +530,7 @@ export function ExerciseSlotCard({
         };
         const targetRow: DisplaySetRow = current ?? {
           rowId,
+          rowKey: `${slot.key}:${String(rowOrder)}`,
           order: rowOrder,
           stored: null,
           values: fallbackValues,
@@ -580,6 +605,8 @@ export function ExerciseSlotCard({
       const ref = await remove('sets', row.stored.id);
       if (wasReserved) {
         await dismissPlannedOrder(workout.id, slot.key, removedOrder);
+      } else {
+        setExtraPlanned((prev) => prev.filter((item) => item.order !== removedOrder));
       }
       pushToast({
         variant: 'undo',
@@ -977,12 +1004,13 @@ export function ExerciseSlotCard({
         </div>
 
         {displayRows.map((row) => {
-          const prev = matchPreviousSet(lastSessionSets, row.values.kind, row.kindIndex);
-          // Key by `(slot.key, row.order)` so a planned row transitioning to a stored set at the
-          // same reserved order stays mounted without losing focus or in-progress sibling cell edits.
+          const reserved = reservedPrevIndexByOrder.get(row.order);
+          const prevIndex =
+            reserved && reserved.kind === row.values.kind ? reserved.index : row.kindIndex;
+          const prev = matchPreviousSet(lastSessionSets, row.values.kind, prevIndex);
           return (
             <SetRow
-              key={`${slot.key}:${String(row.order)}`}
+              key={row.rowKey}
               rowId={row.rowId}
               workingIndex={row.workingIndex}
               exerciseName={accessibleName}
