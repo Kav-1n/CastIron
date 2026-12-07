@@ -79,7 +79,7 @@ export async function inspectImage(
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
-          resolve(String(reader.result));
+          resolve(typeof reader.result === 'string' ? reader.result : '');
         };
         reader.onerror = () => {
           reject(new Error('read failed'));

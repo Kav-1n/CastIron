@@ -32,7 +32,8 @@ export function probeFile(): File {
 export function probeCanShareFiles(file: File): boolean {
   if (typeof navigator === 'undefined' || typeof navigator.canShare !== 'function') return false;
   try {
-    return navigator.canShare({ files: [file] });
+    const result: unknown = navigator.canShare({ files: [file] });
+    return result === true;
   } catch {
     return false;
   }

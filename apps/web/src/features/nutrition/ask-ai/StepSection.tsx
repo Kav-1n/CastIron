@@ -28,6 +28,7 @@ export function StepSection({ index, total, title, children }: StepSectionProps)
         </span>
         <span>
           <span className="sr-only">{stepPrefix(index, total)}</span>
+          {/* A real space: an absolutely positioned span's own trailing space is dropped from the name. */}{' '}
           {title}
         </span>
       </h2>

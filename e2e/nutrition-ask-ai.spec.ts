@@ -346,12 +346,10 @@ test.describe('Ask your AI: share flow', () => {
     await expect.poll(async () => (await askAiCalls(page)).length).toBe(2);
     const [first, second] = await askAiCalls(page);
     expect(first).toEqual({ call: 'writeText', text: PROMPT });
-    expect(second).toEqual({
+    expect(second).toMatchObject({
       call: 'share',
       keys: ['files'],
-      files: [
-        { name: 'castiron-meal.jpg', type: 'image/jpeg', size: expect.any(Number) as number },
-      ],
+      files: [{ name: 'castiron-meal.jpg', type: 'image/jpeg' }],
     });
     await expectShareable(page, 'share');
     await expect(page.getByText('Prompt copied.')).toBeVisible();

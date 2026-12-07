@@ -136,3 +136,10 @@ export function addAllLabel(count: number): string {
 export const LEFT_OUT_NOTE = 'Lines that need a fix are left out until they match a food.';
 export const MATCHING_FOODS = 'Matching foods…';
 export const MATCH_FAILED = "Couldn't match these foods. Choose Find foods to try again.";
+
+/** Polite announcement when matching finishes: every line matched, or some need a fix. */
+export function reviewReadyAnnouncement(ready: number, total: number): string {
+  return ready === total
+    ? `${formatNumber(total)} foods ready to add`
+    : `${formatNumber(ready)} of ${formatNumber(total)} foods ready. ${formatNumber(total - ready)} need a fix.`;
+}

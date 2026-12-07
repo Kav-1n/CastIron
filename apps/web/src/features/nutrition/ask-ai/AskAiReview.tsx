@@ -27,6 +27,7 @@ import {
   SKIP_REASON_UNREADABLE,
   addAllLabel,
   reviewHeading,
+  reviewReadyAnnouncement,
   skippedSummary,
 } from './copy';
 import type { FoundAnswer } from './PasteStep';
@@ -89,11 +90,7 @@ export function AskAiReview({
         if (!current) return;
         setLines(resolved);
         const ready = resolved.filter(isReady).length;
-        announcePolite(
-          ready === resolved.length
-            ? `${String(resolved.length)} foods ready to add`
-            : `${String(ready)} of ${String(resolved.length)} foods ready. ${String(resolved.length - ready)} need a fix.`,
-        );
+        announcePolite(reviewReadyAnnouncement(ready, resolved.length));
       },
       () => {
         if (current) setFailed(true);

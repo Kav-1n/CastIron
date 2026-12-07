@@ -130,16 +130,15 @@ function installMocks(initial: AskAiMockConfig): void {
   const realMatchMedia = window.matchMedia.bind(window);
   window.matchMedia = (query: string): MediaQueryList => {
     if (config.coarse && /\(\s*pointer\s*:\s*coarse\s*\)/.test(query)) {
-      return {
-        matches: true,
-        media: query,
-        onchange: null,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        dispatchEvent: () => false,
-      };
+      // The real list with `matches` forced on: its listeners and `media` keep working.
+      const real = realMatchMedia(query);
+      return new Proxy(real, {
+        get: (target, property) => {
+          if (property === 'matches') return true;
+          const value: unknown = Reflect.get(target, property, target);
+          return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
+        },
+      });
     }
     return realMatchMedia(query);
   };
