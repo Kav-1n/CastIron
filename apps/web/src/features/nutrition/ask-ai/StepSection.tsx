@@ -1,9 +1,10 @@
 /**
- * One numbered step of Ask your AI: a `section` named by its `h2`, which starts with the visually hidden
+ * One numbered step of Ask your AI: a `section` named by its heading (`h2`, or `h3` in the desktop pane), which starts with the visually hidden
  * `Step {i} of {total}: ` (food.md Route 8 Accessibility). The visible number badge is `aria-hidden`.
  */
 import { useId, type ReactNode } from 'react';
 import { stepPrefix } from './copy';
+import { SectionHeading } from './SectionHeading';
 
 export interface StepSectionProps {
   readonly index: number;
@@ -16,7 +17,7 @@ export function StepSection({ index, total, title, children }: StepSectionProps)
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3" data-ask-ai-step={index}>
-      <h2
+      <SectionHeading
         id={headingId}
         className="m-0 flex items-center gap-2 text-[length:var(--text-lg)] font-semibold text-fg"
       >
@@ -31,7 +32,7 @@ export function StepSection({ index, total, title, children }: StepSectionProps)
           {/* A real space: an absolutely positioned span's own trailing space is dropped from the name. */}{' '}
           {title}
         </span>
-      </h2>
+      </SectionHeading>
       {children}
     </section>
   );

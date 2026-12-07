@@ -30,6 +30,7 @@ import {
   reviewReadyAnnouncement,
   skippedSummary,
 } from './copy';
+import { SectionHeading } from './SectionHeading';
 import type { FoundAnswer } from './PasteStep';
 
 export interface AskAiReviewProps {
@@ -141,14 +142,14 @@ export function AskAiReview({
       className="flex flex-col gap-3"
       data-ask-ai-review
     >
-      <h2
+      <SectionHeading
         id={`${skippedId}-heading`}
         ref={heading}
         tabIndex={-1}
         className="m-0 text-[length:var(--text-lg)] font-semibold text-fg outline-none"
       >
         {reviewHeading(count)}
-      </h2>
+      </SectionHeading>
       <div
         role="note"
         className="flex items-start gap-3 rounded-[var(--radius-md)] border border-line-subtle border-l-4 border-l-info bg-info-soft px-4 py-3 text-info-text"
@@ -192,7 +193,7 @@ export function AskAiReview({
             trailingIcon={
               <ChevronDown
                 aria-hidden="true"
-                className={`size-4 transition-transform ${showSkipped ? 'rotate-180' : ''}`}
+                className={`size-4 transition-transform motion-reduce:transition-none ${showSkipped ? 'rotate-180' : ''}`}
               />
             }
             onPress={() => {

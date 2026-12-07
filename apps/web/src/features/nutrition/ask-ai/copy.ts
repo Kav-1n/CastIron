@@ -140,6 +140,6 @@ export const MATCH_FAILED = "Couldn't match these foods. Choose Find foods to tr
 /** Polite announcement when matching finishes: every line matched, or some need a fix. */
 export function reviewReadyAnnouncement(ready: number, total: number): string {
   return ready === total
-    ? `${formatNumber(total)} foods ready to add`
-    : `${formatNumber(ready)} of ${formatNumber(total)} foods ready. ${formatNumber(total - ready)} need a fix.`;
+    ? `${formatNumber(total)} ${total === 1 ? 'food' : 'foods'} ready to add`
+    : `${formatNumber(ready)} of ${formatNumber(total)} ${total === 1 ? 'food' : 'foods'} ready. ${formatNumber(total - ready)} need a fix.`;
 }

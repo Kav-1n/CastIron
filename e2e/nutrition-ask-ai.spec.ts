@@ -4,6 +4,7 @@ import { askAiCalls, installAskAiMocks, setAskAiMocks } from './fixtures/nutriti
 import { jpegProblems } from './fixtures/nutrition/ask-ai/jpeg';
 import {
   ANSWER,
+  ANSWER_LABELLED_ENERGY,
   buildMealPhoto,
   heicFile,
   inspectImage,
@@ -50,8 +51,37 @@ const ENERGY = /kcal|kJ/i;
 
 const heading = (page: Page) => page.locator('[data-ask-ai-heading]');
 const answerBox = (page: Page) => page.getByRole('textbox', { name: "Your AI's answer" });
+/** The step and review headings sit one level below the page title: h2 on iPhone (h1 title), h3 in the desktop pane (h2 title). */
+const isDesktop = (page: Page): boolean => (page.viewportSize()?.width ?? 0) >= 1024;
+const sectionLevel = (page: Page): 2 | 3 => (isDesktop(page) ? 3 : 2);
 const reviewHeading = (page: Page, count: number) =>
-  page.getByRole('heading', { level: 2, name: `Check the foods (${String(count)})` });
+  page.getByRole('heading', {
+    level: sectionLevel(page),
+    name: `Check the foods (${String(count)})`,
+  });
+
+/** The page title and every step heading are on their levels; nothing else in the page sits at the steps' level. */
+async function expectHeadingLevels(page: Page, steps: number): Promise<void> {
+  const ask = page.getByTestId('ask-ai-page');
+  await expect(
+    ask.getByRole('heading', { level: isDesktop(page) ? 2 : 1, name: 'Ask your AI' }),
+  ).toBeVisible();
+  await expect(
+    ask.getByRole('heading', { level: sectionLevel(page), name: /^\d?Step \d of \d:/ }),
+  ).toHaveCount(steps);
+  await expect(ask.getByRole('heading', { level: sectionLevel(page) })).toHaveCount(steps);
+}
+
+/**
+ * The review rows in the ARIA tree: each text box is named `Line N , AI estimate`, and the helper that supplies the
+ * ", AI estimate" part is not a text node of its own, which browse mode would read after the box.
+ */
+async function expectEstimateChipsQuiet(page: Page, rowCount: number): Promise<void> {
+  const tree = await page.locator('[data-ask-ai-review]').ariaSnapshot();
+  expect(tree.match(/textbox "Line \d+\s*,\s*AI estimate"/g) ?? []).toHaveLength(rowCount);
+  expect(tree).not.toMatch(/text: "?\s*,\s*AI estimate/);
+  expect(tree.match(/AI estimate/g) ?? []).toHaveLength(rowCount);
+}
 const rows = (page: Page) => page.getByTestId('multi-add-line');
 
 /** Loads the app and waits until the food database has finished loading (a search finds olive oil). */
@@ -348,6 +378,7 @@ test.describe('Ask your AI: share flow', () => {
         }),
       ).toBeVisible();
     }
+    await expectHeadingLevels(page, 3);
     await pickMeal(page, photo);
 
     await page.getByRole('button', { name: 'Copy prompt & share photo' }).click();
@@ -371,6 +402,7 @@ test.describe('Ask your AI: share flow', () => {
     await expect(page.getByRole('textbox', { name: /^Line \d+\s*,\s*AI estimate$/ })).toHaveCount(
       5,
     );
+    await expectEstimateChipsQuiet(page, 5);
     for (const index of [0, 1, 2, 3]) {
       const row = rows(page).nth(index);
       await expect(row.getByRole('textbox')).not.toHaveAttribute('aria-invalid', 'true');
@@ -471,7 +503,7 @@ test.describe('Ask your AI: copy-photo flow', () => {
 
   test('[FD-11] copies a PNG photo and the prompt, saves the JPEG and links to the assistants', async ({
     page,
-  }) => {
+  }, info) => {
     const photo = await buildMealPhoto(page);
     await openAskAi(page);
     for (const [index, title] of [
@@ -487,7 +519,17 @@ test.describe('Ask your AI: copy-photo flow', () => {
         }),
       ).toBeVisible();
     }
+    await expectHeadingLevels(page, 4);
     await pickMeal(page, photo);
+    await askAiShot(page, info, 'copy-photo-ready');
+
+    // One label over the three assistant links: "Paste it into a new chat:", no second "Open:".
+    await expect(shown(page, 'Open:')).toHaveCount(0);
+    const pasteLabel = shown(page, 'Paste it into a new chat:');
+    await expect(pasteLabel).toBeVisible();
+    await expect(
+      pasteLabel.locator('xpath=following::a[position() <= 3]').filter({ hasText: /./ }),
+    ).toHaveCount(3);
 
     // Share photo shows only while canShare says it can; the probe runs again for each new photo.
     await expect(page.getByRole('button', { name: 'Share photo' })).toHaveCount(0);
@@ -584,9 +626,9 @@ test.describe('Ask your AI: photo that cannot be opened, and answer problems', (
       await expect(shown(page, message)).toBeVisible();
       await expect(answerBox(page)).toBeFocused();
       await expect(answerBox(page)).toHaveAttribute('aria-invalid', 'true');
-      await expect(page.getByRole('heading', { level: 2, name: /^Check the foods/ })).toHaveCount(
-        0,
-      );
+      await expect(
+        page.getByRole('heading', { level: sectionLevel(page), name: /^Check the foods/ }),
+      ).toHaveCount(0);
     }
     await expect(page.getByRole('button', { name: 'Describe instead' }).first()).toBeVisible();
   });
@@ -604,6 +646,34 @@ test.describe('Ask your AI: Numbers-light', () => {
     await page.getByRole('button', { name: 'Show skipped lines' }).click();
     const text = await pageTextWithoutAnswer(page);
     expect(text).not.toMatch(ENERGY);
+  });
+
+  test('[FD-11] a labelled energy note shows no energy word in the rows or the skipped list', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    await installAskAiMocks(context, {
+      coarse: true,
+      canShare: true,
+      clipboardText: ANSWER_LABELLED_ENERGY,
+    });
+    await seedRecords(page, { settings: [numbersLightSettings()] });
+    await waitForFoodDb(page);
+    await openAskAi(page);
+    await paste(page);
+    await expect(reviewHeading(page, 3)).toBeFocused({ timeout: 45_000 });
+    await expect(rows(page)).toHaveCount(3);
+    await page.getByRole('button', { name: 'Show skipped lines' }).click();
+    const skipped = page.getByRole('list', { name: 'Skipped lines' });
+    await expect(skipped).toContainText('Steamed carrots');
+    await expect(skipped).toContainText('Soup');
+    // The prompt's own words ("No calories") are on the page by design: the page is checked for units, the lists for words.
+    expect(await pageTextWithoutAnswer(page)).not.toMatch(ENERGY);
+    expect(await skipped.innerText()).not.toMatch(/kcal|kJ|calorie|energy|\d{2}/i);
+    for (const box of await rows(page).getByRole('textbox').all()) {
+      expect(await box.inputValue()).not.toMatch(/kcal|kJ|calorie|energy|\(/i);
+    }
   });
 });
 

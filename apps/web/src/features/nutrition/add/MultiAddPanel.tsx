@@ -188,7 +188,8 @@ export function MultiAddReview({
               >
                 <CircleHelp aria-hidden="true" className="size-3.5" />
                 <span aria-hidden="true">{estimateChip}</span>
-                <span id={`${chipId}-${line.key}`} className="sr-only">
+                {/* `hidden`: aria-labelledby still reads it, and browse mode doesn't meet a stray ", AI estimate". */}
+                <span id={`${chipId}-${line.key}`} hidden>
                   {`, ${estimateChip}`}
                 </span>
               </span>

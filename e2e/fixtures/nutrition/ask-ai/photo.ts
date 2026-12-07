@@ -149,3 +149,14 @@ export const ANSWER = [
   '',
   'Total: ~710 kcal. Portions are estimates from the photo.',
 ].join('\n');
+
+/** Like ANSWER, but the notes carry labelled energy (`kcal: 230 kcal`, `energy: 120 kJ`) that must not reach the page. */
+export const ANSWER_LABELLED_ENERGY = [
+  '```text',
+  'Cooked white rice – 200 g (kcal: 230 kcal)',
+  'Roasted chicken breast – 150 g (calories: 260 kcal)',
+  'Olive oil – 14 g (energy: 120 kJ)',
+  'Steamed carrots (calories: 35 kcal)',
+  'Soup (energy: 690 kJ)',
+  '```',
+].join('\n');

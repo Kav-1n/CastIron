@@ -105,10 +105,13 @@ function StatusLine({ message }: { readonly message: Message | null }) {
   );
 }
 
-function AssistantLinks() {
+/** The three assistants; `showLabel={false}` when the step's own text ends in a colon that leads into them. */
+function AssistantLinks({ showLabel = true }: { readonly showLabel?: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
-      <span className="text-[length:var(--text-sm)] text-fg-muted">{ASK_OPEN}</span>
+      {showLabel ? (
+        <span className="text-[length:var(--text-sm)] text-fg-muted">{ASK_OPEN}</span>
+      ) : null}
       <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
         {ASSISTANT_LINKS.map((link) => (
           <li key={link.href}>
@@ -289,7 +292,7 @@ export function AskSteps({ flow, photo, photoUrl, canShareFiles, total }: AskSte
                   <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
                     {ASK_PASTE_PHOTO_INTO}
                   </p>
-                  <AssistantLinks />
+                  <AssistantLinks showLabel={false} />
                 </div>
               </div>
               <StatusLine message={messages.photo} />

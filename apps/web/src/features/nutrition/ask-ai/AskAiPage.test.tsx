@@ -27,6 +27,7 @@ import {
 import { preparePhoto, toPng } from './photo';
 import {
   ANSWER,
+  LABELLED_ANSWER,
   installBrowser,
   installFakeSearch,
   preparedPhoto,
@@ -539,6 +540,23 @@ describe('Ask your AI: copy-photo flow (desktop browsers that can write images)'
     expect(screen.queryByRole('button', { name: 'Share photo' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Save photo' })).toBeInTheDocument();
     expectAssistantLinks();
+  });
+
+  it('with a photo ready the step has one label, "Paste it into a new chat:", straight before the links', async () => {
+    const { user, container } = open({ canShare: false });
+    expect(screen.getByText('Open:')).toBeInTheDocument();
+    await pickPhoto(user, container);
+    expect(screen.queryByText('Open:')).not.toBeInTheDocument();
+    const label = screen.getByText('Paste it into a new chat:');
+    const links = within(label.parentElement as HTMLElement).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      'ChatGPT, opens in a new tab',
+      'Claude, opens in a new tab',
+      'Gemini, opens in a new tab',
+    ]);
+    expect(
+      label.compareDocumentPosition(links[0] as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('Copy photo writes one ClipboardItem with an image/png promise inside the tap', async () => {
@@ -1107,6 +1125,36 @@ describe('Ask your AI: page', () => {
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
 
+  it('puts the step and review headings one level below the page title: h2 on iPhone, h3 in the desktop pane', async () => {
+    async function headingLevels(options: BrowserOptions) {
+      const { user } = open(options);
+      await user.click(box());
+      await user.paste(ANSWER);
+      await user.click(screen.getByRole('button', { name: 'Find foods' }));
+      await screen.findByRole('heading', { name: /^Check the foods/ });
+      const entries = screen
+        .getAllByRole('heading')
+        .map((heading) => `${heading.tagName}:${heading.textContent}`);
+      cleanup();
+      restoreBrowser();
+      return entries;
+    }
+    const names = [
+      'Ask your AI',
+      '1Step 1 of 4:  Photo',
+      '2Step 2 of 4:  Copy the photo',
+      '3Step 3 of 4:  Copy the prompt',
+      '4Step 4 of 4:  Paste the answer',
+      'Check the foods (4)',
+    ];
+    const levelled = (levels: readonly string[]) =>
+      levels.map((level, index) => `${level}:${names[index] ?? ''}`);
+    expect(await headingLevels({})).toEqual(levelled(['H1', 'H2', 'H2', 'H2', 'H2', 'H2']));
+    expect(await headingLevels({ desktop: true })).toEqual(
+      levelled(['H2', 'H3', 'H3', 'H3', 'H3', 'H3']),
+    );
+  });
+
   it('Describe instead opens Multi-Add on the Quick tab', async () => {
     const { user } = open();
     await user.click(screen.getByRole('button', { name: 'Describe instead' }));
@@ -1146,6 +1194,31 @@ describe('Ask your AI: Numbers-light and nothing sent or kept', () => {
     restoreBrowser();
     const kj = open({}).user;
     expect(kj).toBeTruthy();
+    expect(visibleText()).not.toMatch(/kcal|kJ/i);
+  });
+
+  it('shows no energy word or number in the review rows or the skipped list for labelled energy notes', async () => {
+    settings = { ...settings, wellbeing: { ...settings.wellbeing, numbersLight: true } };
+    const { user } = open();
+    await user.click(box());
+    await user.paste(LABELLED_ANSWER);
+    await user.click(screen.getByRole('button', { name: 'Find foods' }));
+    await screen.findByRole('button', { name: 'Add all (3)' });
+    await user.click(screen.getByRole('button', { name: 'Show skipped lines' }));
+    const review = document.querySelector<HTMLElement>('[data-ask-ai-review]');
+    if (!review) throw new Error('no review');
+    const rowText = [...review.querySelectorAll('textarea, input')].map(
+      (field) => (field as HTMLInputElement).value,
+    );
+    const skipped = within(screen.getByRole('list', { name: 'Skipped lines' }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(skipped).toEqual(['Steamed carrots · No grams or ml', 'Soup · No grams or ml']);
+    expect(rowText.some((value) => /rice/i.test(value))).toBe(true);
+    for (const text of [...rowText, ...skipped]) {
+      expect(text).not.toMatch(/kcal|kJ|calorie|energy|\b(?:230|260|35|180|690|120)\b/i);
+    }
+    // The prompt step says "No calories" on purpose, so the page as a whole is checked for units only.
     expect(visibleText()).not.toMatch(/kcal|kJ/i);
   });
 

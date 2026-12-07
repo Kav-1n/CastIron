@@ -17,6 +17,7 @@ import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { AskSteps } from './AskStep';
 import { AskAiReview } from './AskAiReview';
+import { SectionHeadingLevelContext } from './headingLevel';
 import {
   BACK_LABEL,
   DESCRIBE_INSTEAD,
@@ -98,95 +99,97 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
   const HeadingTag = isDesktop ? 'h2' : 'h1';
 
   return (
-    <div className="flex min-h-full flex-col" data-testid="ask-ai-page">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
-        <IconButton
-          aria-label={BACK_LABEL}
-          onPress={() => {
-            goToQuick({ focusAskAi: true });
-          }}
-        >
-          <ChevronLeft aria-hidden="true" className="size-5" />
-        </IconButton>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <HeadingTag
-            ref={heading}
-            tabIndex={-1}
-            data-ask-ai-heading
-            className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none"
-          >
-            {PAGE_HEADING}
-          </HeadingTag>
-          <p className="m-0 min-w-0 truncate text-[length:var(--text-sm)] text-fg-muted">
-            {sectionLine(where, dayLabel)}
-          </p>
-        </div>
-      </header>
-      <div className="flex min-w-0 flex-col gap-5 px-4 py-4 lg:px-6">
-        <p className="m-0 text-[length:var(--text-base)] text-fg-muted">{PAGE_INTRO}</p>
-        <PhotoStep
-          photo={photo}
-          total={total}
-          onDescribe={() => {
-            goToQuick({ quickMode: 'multi' });
-          }}
-        />
-        <AskSteps
-          flow={flow}
-          photo={photoFile}
-          photoUrl={photoUrl}
-          canShareFiles={inputs.canShareFiles}
-          total={total}
-        />
-        <PasteStep
-          index={total}
-          total={total}
-          onFound={(answer) => {
-            setReview((current) => ({ answer, seq: (current?.seq ?? 0) + 1 }));
-          }}
-          onDescribe={() => {
-            goToQuick({ quickMode: 'multi' });
-          }}
-        />
-        <p className="m-0 flex flex-wrap items-center gap-x-2 text-[length:var(--text-sm)] text-fg-muted">
-          <span>{RATHER_TYPE_IT}</span>
-          <Button
-            variant="ghost"
+    <SectionHeadingLevelContext value={isDesktop ? 3 : 2}>
+      <div className="flex min-h-full flex-col" data-testid="ask-ai-page">
+        <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
+          <IconButton
+            aria-label={BACK_LABEL}
             onPress={() => {
+              goToQuick({ focusAskAi: true });
+            }}
+          >
+            <ChevronLeft aria-hidden="true" className="size-5" />
+          </IconButton>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <HeadingTag
+              ref={heading}
+              tabIndex={-1}
+              data-ask-ai-heading
+              className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none"
+            >
+              {PAGE_HEADING}
+            </HeadingTag>
+            <p className="m-0 min-w-0 truncate text-[length:var(--text-sm)] text-fg-muted">
+              {sectionLine(where, dayLabel)}
+            </p>
+          </div>
+        </header>
+        <div className="flex min-w-0 flex-col gap-5 px-4 py-4 lg:px-6">
+          <p className="m-0 text-[length:var(--text-base)] text-fg-muted">{PAGE_INTRO}</p>
+          <PhotoStep
+            photo={photo}
+            total={total}
+            onDescribe={() => {
               goToQuick({ quickMode: 'multi' });
             }}
-          >
-            {DESCRIBE_INSTEAD}
-          </Button>
-        </p>
-        {review === null ? null : (
-          <AskAiReview
-            key={review.seq}
-            answer={review.answer}
-            day={day}
-            today={today}
-            sectionId={sectionId}
-            where={toastWhere}
-            energyUnit={settings.units.energy}
-            numbersLight={settings.wellbeing.numbersLight}
-            onSaved={() => {
-              void navigate({ href: `/food/${day}` });
+          />
+          <AskSteps
+            flow={flow}
+            photo={photoFile}
+            photoUrl={photoUrl}
+            canShareFiles={inputs.canShareFiles}
+            total={total}
+          />
+          <PasteStep
+            index={total}
+            total={total}
+            onFound={(answer) => {
+              setReview((current) => ({ answer, seq: (current?.seq ?? 0) + 1 }));
+            }}
+            onDescribe={() => {
+              goToQuick({ quickMode: 'multi' });
             }}
           />
-        )}
+          <p className="m-0 flex flex-wrap items-center gap-x-2 text-[length:var(--text-sm)] text-fg-muted">
+            <span>{RATHER_TYPE_IT}</span>
+            <Button
+              variant="ghost"
+              onPress={() => {
+                goToQuick({ quickMode: 'multi' });
+              }}
+            >
+              {DESCRIBE_INSTEAD}
+            </Button>
+          </p>
+          {review === null ? null : (
+            <AskAiReview
+              key={review.seq}
+              answer={review.answer}
+              day={day}
+              today={today}
+              sectionId={sectionId}
+              where={toastWhere}
+              energyUnit={settings.units.energy}
+              numbersLight={settings.wellbeing.numbersLight}
+              onSaved={() => {
+                void navigate({ href: `/food/${day}` });
+              }}
+            />
+          )}
+        </div>
+        <PrivacyNotice
+          isOpen={noticeOpen}
+          onContinue={() => {
+            writeBooleanStorage('castiron.askAi.noticeSeen', true);
+            setNoticeOpen(false);
+          }}
+          onNotNow={() => {
+            setNoticeOpen(false);
+            goToQuick({ focusAskAi: true });
+          }}
+        />
       </div>
-      <PrivacyNotice
-        isOpen={noticeOpen}
-        onContinue={() => {
-          writeBooleanStorage('castiron.askAi.noticeSeen', true);
-          setNoticeOpen(false);
-        }}
-        onNotNow={() => {
-          setNoticeOpen(false);
-          goToQuick({ focusAskAi: true });
-        }}
-      />
-    </div>
+    </SectionHeadingLevelContext>
   );
 }
 

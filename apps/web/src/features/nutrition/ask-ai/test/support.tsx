@@ -245,3 +245,15 @@ export const ANSWER = [
   '',
   'Total: ~710 kcal. Portions are estimates from the photo.',
 ].join('\n');
+
+/** An answer whose notes carry labelled energy, with and without a unit, in kcal and in kJ. */
+export const LABELLED_ANSWER = [
+  '```text',
+  'Cooked white rice – 200 g (kcal: 230 kcal)',
+  'Roasted chicken breast – 150 g (calories: 260 kcal)',
+  'Olive oil – 14 g (energy: 120 kJ)',
+  'Steamed carrots (calories: 35 kcal)',
+  'Soup (kcal: 180 kcal)',
+  'Total: ~690 kJ',
+  '```',
+].join('\n');
