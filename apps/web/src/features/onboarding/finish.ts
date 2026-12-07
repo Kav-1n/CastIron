@@ -14,6 +14,7 @@ import { todayDay, weekdayOf } from '@/lib/dates';
 import { wantsTargets, type OnboardingDraft } from './draft';
 import { shownGoal } from './goal';
 import { onboardingSteps, type OnboardingStepSlot } from './slots';
+import { visibleSteps } from './stepList';
 
 export const SETUP_FAILED_NOTICE = "Setup couldn't be saved. Your answers are kept, so try again.";
 
@@ -87,6 +88,15 @@ export interface FinishOptions {
   readonly slots?: readonly OnboardingStepSlot[];
 }
 
+/** Active slots for this draft's focus: drops hidden steps (e.g. `program` under `nutrition` focus). */
+function activeSlotsForDraft(
+  draft: OnboardingDraft,
+  slots: readonly OnboardingStepSlot[],
+): readonly OnboardingStepSlot[] {
+  const visible = new Set<string>(visibleSteps(slots, draft.focus));
+  return slots.filter((slot) => visible.has(slot.id));
+}
+
 /** Settings after the slots' patches, in array order. Throws when a patch throws. */
 export function settingsWithSlotPatches(
   current: SettingsFields,
@@ -94,7 +104,7 @@ export function settingsWithSlotPatches(
   slots: readonly OnboardingStepSlot[],
 ): SettingsFields {
   let merged = current;
-  for (const slot of slots) {
+  for (const slot of activeSlotsForDraft(draft, slots)) {
     const patch = slot.settingsPatch?.(draft.slots[slot.id], merged);
     if (patch !== undefined) merged = { ...merged, ...patch };
   }
@@ -106,7 +116,7 @@ async function slotOps(
   slots: readonly OnboardingStepSlot[],
 ): Promise<readonly WriteOp[]> {
   const ops: WriteOp[] = [];
-  for (const slot of slots) {
+  for (const slot of activeSlotsForDraft(draft, slots)) {
     if (slot.commit === undefined) continue;
     const slotWrites = await slot.commit(draft.slots[slot.id]);
     for (const op of slotWrites) {

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
 import { assessProfile } from '@/features/targets';
@@ -125,9 +125,9 @@ function StepProgress({ step, total }: { readonly step: number; readonly total: 
 function OnboardingFlow({ step, initial }: FlowProps) {
   const navigate = useNavigate();
   const slots = onboardingSteps;
-  const steps = visibleSteps(slots);
   const [today] = useState(() => todayDay());
   const [draft, setDraft] = useState(initial);
+  const steps = visibleSteps(slots, draft.focus);
   // Per-step state is keyed by the step it belongs to, so moving on resets it without an effect.
   const [slotState, setSlotState] = useState<{ step: StepId; valid: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -151,12 +151,29 @@ function OnboardingFlow({ step, initial }: FlowProps) {
       : { status: 'loading' };
 
   const update = (patch: Partial<OnboardingDraft>) => {
-    setDraft((current) => ({ ...current, ...patch }));
+    setDraft((current) => {
+      const merged = { ...current, ...patch };
+      // If switching focus to 'nutrition' hides the program step, drop any stale program choice.
+      if (merged.focus === 'nutrition' && 'program' in merged.slots) {
+        return {
+          ...merged,
+          slots: Object.fromEntries(
+            Object.entries(merged.slots).filter(([key]) => key !== 'program'),
+          ),
+        };
+      }
+      return merged;
+    });
     setFailedAt(null);
   };
-  const setSlotValid = (valid: boolean) => {
-    setSlotState({ step, valid });
-  };
+  const setSlotValid = useCallback(
+    (valid: boolean) => {
+      setSlotState((prev) =>
+        prev?.step === step && prev.valid === valid ? prev : { step, valid },
+      );
+    },
+    [step],
+  );
 
   // A reload keeps the draft.
   useEffect(() => {
@@ -227,6 +244,9 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     }
   };
 
+  const activeSlot = slots.find((candidate) => candidate.id === step);
+  const slotFooter = activeSlot?.footer;
+
   const advance = async () => {
     if (busy || !canContinue) return;
     if (step === 'summary') {
@@ -239,12 +259,25 @@ function OnboardingFlow({ step, initial }: FlowProps) {
       if (step === 'units') await saveUnits(draft.units);
       if (step === 'profile') update({ skippedProfile: false, skippedGoal: false });
       if (step === 'goal') update({ skippedGoal: false });
+      if (activeSlot && slotFooter?.onPrimary) {
+        const nextVal = slotFooter.onPrimary(draft.slots[activeSlot.id]);
+        update({ slots: { ...draft.slots, [activeSlot.id]: nextVal } });
+      }
       if (next !== undefined) go(next);
     } catch {
       setFailedAt(step);
     } finally {
       setBusy(false);
     }
+  };
+
+  const secondaryAction = () => {
+    if (busy || !activeSlot || !slotFooter) return;
+    if (slotFooter.onSecondary) {
+      const nextVal = slotFooter.onSecondary(draft.slots[activeSlot.id]);
+      update({ slots: { ...draft.slots, [activeSlot.id]: nextVal } });
+    }
+    if (next !== undefined) go(next);
   };
 
   const skip = async () => {
@@ -272,7 +305,14 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   };
 
   const isSummary = step === 'summary';
-  const SlotComponent = slots.find((candidate) => candidate.id === step)?.Component;
+  const SlotComponent = activeSlot?.Component;
+  const visibleSlotIds = new Set<string>(steps);
+  const slotSummaryLines = isSummary
+    ? slots
+        .filter((s) => visibleSlotIds.has(s.id))
+        .map((s) => s.summaryLine?.(draft.slots[s.id]) ?? null)
+        .filter((line): line is string => line !== null && line.length > 0)
+    : [];
 
   return (
     <form
@@ -345,22 +385,57 @@ function OnboardingFlow({ step, initial }: FlowProps) {
           />
         ) : null}
         {isSummary && plan.status === 'ready' ? (
-          <SummaryStep plan={plan.plan} units={draft.units} numbersLight={draft.numbersLight} />
+          <>
+            <SummaryStep plan={plan.plan} units={draft.units} numbersLight={draft.numbersLight} />
+            {slotSummaryLines.map((line) => (
+              <p
+                key={line}
+                data-testid="onboarding-slot-summary"
+                className="m-0 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised px-3.5 py-2.5 text-[length:var(--text-sm)] font-medium text-fg"
+              >
+                {line}
+              </p>
+            ))}
+          </>
         ) : null}
         {failed ? <Banner variant="danger">{SETUP_FAILED_NOTICE}</Banner> : null}
       </div>
 
       <footer className="sticky bottom-0 border-t border-line-subtle bg-surface px-4 pt-3 pb-[calc(var(--space-3)+var(--safe-bottom))] lg:rounded-b-[var(--radius-lg)]">
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          fullWidth
-          isPending={busy}
-          isDisabled={!canContinue}
-        >
-          {isSummary ? 'Start using Castiron' : 'Next'}
-        </Button>
+        {slotFooter ? (
+          <div className="flex flex-col gap-2 sm:flex-row-reverse">
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              fullWidth
+              isDisabled={busy || !canContinue}
+            >
+              {slotFooter.primaryLabel}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              fullWidth
+              isDisabled={busy}
+              onPress={secondaryAction}
+            >
+              {slotFooter.secondaryLabel}
+            </Button>
+          </div>
+        ) : (
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            fullWidth
+            isPending={busy}
+            isDisabled={!canContinue}
+          >
+            {isSummary ? 'Start using Castiron' : 'Next'}
+          </Button>
+        )}
       </footer>
     </form>
   );
