@@ -581,3 +581,34 @@ Newest last. One entry per milestone: what changed, where, and verification.
   weighted-bodyweight name heuristic becomes a named constant with plurals and bare `chin`/`chins` (traps:
   `Chin_To_Chest_Stretch`, `Bench_Dips`, `Gorilla_Chin_Crunch`). The ARCH edits (§2.1, §11.1, §11.4) are assigned
   to B2c as an exception to `_build-common.md`. B6b-1.md now points at the B2b/B2c preview.
+
+## 2026-12-06 20:10 EST — U1f merged; A1x author done; F1 wave starting
+- **U1f merged** (`ce06003`): the integration round `ctx_65f0e8e20a2e` (gemini-4-neon) merged B4a `04beb0b` keeping
+  both sides of `lib/index.ts`, made the CSP listener context-wide (`context.addInitScript` + `context.pages()`,
+  review minor 2) and settled `e2e/db-sw.spec.ts` navigations (`95f02b4`, test-only, coordinator-reviewed). CI on
+  the branch: 2,118 unit, 117 E2E passed + 2 skipped, one K24 WebKit `shell.spec.ts` timeout rerun green (16/16),
+  console guard `--repeat-each=3` 63/63, 191.94 KB gzip, 0 allowances. Lockfile unchanged; lint and typecheck exit
+  0 after the merge.
+- **A1x author done** (`6ee2d26`, gemini-4-carbon): ARCH §4.11 and a 32-row §20 Changelog, dated Amendments in
+  ADR-0002/0003/0004/0005/0007, PRD and design updates for section E and the B7a split. Coordinator answers to
+  `docs/notes/A1x.md`:
+  - Open question 1 (D.10, B2b `needs` unmerged): B2c records B2b's final counts in ARCH §2.1/§11.1/§11.4 (already
+    assigned to B2c, `8386343`).
+  - Open question 2 (inside `push()`, `400`/`413` can come before the session re-check's `401`): accepted as built.
+    ARCH says so; clients treat `401` as session expiry wherever it appears and never rely on `401`/`403`/`413`
+    precedence (B4b told).
+  - Open question 3 (licence): a user decision before L1 (STATUS blockers).
+  - Mismatches: 1 (`G_PER_OZ`) code is the truth (oz → g as `lbToKg(qty / 16) * 1000`, 28.349523125 g), so ARCH
+    must not name a `G_PER_OZ` export; 2 (`parseRecord`) code is the truth: it rejects older versions with
+    `outdated`, and callers (pull, import) upcast first with `core/sync/upcast.ts`; 3 (`__APP_VERSION__`) B4b reads
+    the version that `boot()` already receives and B8 switches to `__APP_VERSION__` (B8.md:141-143); 4 the
+    `contributions.ts` comment now says B7a1 (coordinator); 5 was already fixed by the B4a follow-up (`60e69ef`);
+    6 the `wrangler.jsonc` deploy steps now include `npm run data:check-dist` (coordinator).
+  - Spec gaps: 1 (boot wiring) was settled at 18:15: B4b's optional `startSync` hook in `app/boot.ts`, and B4b
+    registers `setForeignRetry` when the engine starts; 2 as mismatch 3; 3 and 4 sent to B4b (no precedence; on
+    account reset clear `pendingBatch`, `recordSeq`, `cursor` and `foreign` before `enqueueAllSynced()`); 5 sent
+    to B5a (its serving math has `gPerMl`; confirm an ml entry re-edits offline from its snapshot); 6 fixed in
+    B6a.md item 15 (`exerciseStats` inputs include `bodyMetrics`); 7 is already a B5c proposal (B5c.md:607-609);
+    8 fixed in Q1.md.
+  - The A1x branch gets integration merged in before its review, so code-truth checks use current code.
+- Quota (20:05): Antigravity usage unavailable (CLI timeout); Claude Pro session 1 %, weekly 34 %.

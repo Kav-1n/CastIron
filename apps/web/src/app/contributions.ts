@@ -7,7 +7,7 @@ import type { AnyRoute } from '@tanstack/react-router';
  * - `general`, `privacy`, `storage`: B8
  * - `diary`: B5a
  * - `training`, `equipment`: B6a
- * - `wellbeing`: B7a
+ * - `wellbeing`: B7a1
  */
 export const SETTINGS_SECTION_IDS = [
   'general',
