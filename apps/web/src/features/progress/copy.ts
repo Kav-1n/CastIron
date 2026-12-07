@@ -229,7 +229,7 @@ export const COPY = {
     freshnessTableLabel: 'Estimated freshness by muscle',
     freshnessLegend: { 0: 'Fully fresh', 1: '76 to 99% fresh', 2: '51 to 75% fresh', 3: '26 to 50% fresh', 4: '25% fresh or less' },
     resetLabel: 'Reset to 100%',
-    resetAria: (muscle: string) => `Reset ${muscle} to 100%`,
+    resetAria: (muscle: string) => `Reset to 100%: ${muscle}`,
     resetDone: (muscle: string) => `Reset ${muscle} to 100% fresh`,
     undo: 'Undo',
     undone: 'Restored your previous freshness',

@@ -105,7 +105,7 @@ function VolumeBody({ value, mode, week, onModeChange, onWeekChange }: VolumeDet
           onChange={onModeChange}
         />
         {mode === 'volume' ? (
-          <div className="flex items-center gap-2" role="group" aria-label={COPY.volume.weekLabel}>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={COPY.volume.weekLabel}>
             <Button
               variant="secondary"
               size="sm"
