@@ -23,11 +23,13 @@ test.use({ serviceWorkers: 'block' });
 /**
  * The offline phases abort `/api/` requests the way a dropped connection fails them, and the browser logs each one
  * as a failed resource load. Reconnecting toggles the context offline for a moment to fire a real `online` event,
- * which WebKit reports for an API request in flight as an internal error. Only those lines, only for `/api/` URLs,
- * are allowed (they are the deliberate outage).
+ * which WebKit reports for an API request in flight as an internal error. On a loaded machine the toggle can also
+ * catch a lazy sync chunk (engine, comlink, crypto worker) still downloading after the reload before it; the app
+ * loads it again (`retryLoadLater`, `crypto-client.ts`), and this test proves it by converging. Only those lines,
+ * only for `/api/` URLs and the app's own `/assets/*.js` chunks, are allowed (they are the deliberate outage).
  */
 const OFFLINE_FETCH = [
-  /^console\.error: Failed to load resource: (net::ERR_INTERNET_DISCONNECTED|The Internet connection appears to be offline\.|WebKit encountered an internal error) \(https?:\/\/[^/]+\/api\//,
+  /^console\.error: Failed to load resource: (net::ERR_INTERNET_DISCONNECTED|The Internet connection appears to be offline\.|WebKit encountered an internal error) \(https?:\/\/[^/]+\/(api\/|assets\/[\w.-]+\.js:)/,
 ];
 
 const PASSPHRASE = 'quiet orbit lantern maple drift';

@@ -131,8 +131,8 @@ The fix round's figure after the B4c merge is under "Fix round": **174.83 KB**.
   The would-be record is measured with `canonicalByteLength` against `MAX_RECORD_BYTES` minus
   `ENVELOPE_ALLOWANCE_BYTES` (1 KB) before the write, and Save is disabled with the reason when it would not fit.
 - **E2E helpers.** `e2e/fixtures/nutrition/toast.ts` `toast(page, text)` scopes toast lookups to the "Notifications"
-  region (the live announcer repeats the text). `e2e/fixtures/nutrition/axe.ts` `expectAxeClean(page)` waits until
-  React Aria's live-announcer nodes have their labels, then runs the shared `expectNoAxeViolations`. NU-3 focuses Undo
+  region (the live announcer repeats the text). `e2e/fixtures/nutrition/axe.ts` `expectAxeClean(page)` runs the shared
+  `expectNoAxeViolations` directly (the K33 live-announcer mask was removed in the polish round). NU-3 focuses Undo
   before the axe pass, which pauses the 8 s toast timer (`ui/Toast.tsx` pauses on focus and hover), so the toast is
   still there for the assertion on slow WebKit runs.
 - **Offline re-edit of an ml entry.** An entry logged in millilitres can be re-edited offline from its snapshot alone,
@@ -243,18 +243,17 @@ stay: "Create food" on no-match rows (B5b-2), the D1 copy for saved-meal limits 
 
 | Story | Tests (E2E unless marked) |
 |---|---|
-| NU-1 diary and Today | `nutrition-diary.spec.ts:46`; `nutrition-today.spec.ts` (card totals, targets link, chunk retry) |
-| NU-2 edit and delete | `nutrition-edit.spec.ts` [NU-2] amount, section and time; `nutrition-diary.spec.ts` [NU-2] delete with Undo; `nutrition-add.spec.ts`; `nutrition-search.spec.ts` [NU-2] pane follows the section |
+| NU-1 diary and Today | `nutrition-diary.spec.ts:46`; `nutrition-today.spec.ts` (card totals, targets link, chunk retry); `nutrition-links.spec.ts` [NU-1] (4 tests, hand-edited links, item 17) |
+| NU-2 edit and delete | `nutrition-edit.spec.ts` [NU-2] amount, section and time; `nutrition-diary.spec.ts` [NU-2] delete with Undo; `nutrition-search.spec.ts` [NU-2] pane follows the section |
 | NU-3 copy a day | `nutrition-edit.spec.ts` [NU-3] copy yesterday, Undo |
 | NU-4 quick add | `nutrition-diary.spec.ts:72`; `nutrition-search.spec.ts` [FD-8][NU-4] live warning |
 | NU-5 water | `nutrition-diary.spec.ts` water |
 | NU-6, NU-7 completeness and micros | `nutrition-diary.spec.ts:112` |
 | NU-8 multi-select | `nutrition-diary.spec.ts:142` |
 | FD-1, FD-2 search and serving | `nutrition-search.spec.ts` [FD-1][FD-2] (worker search, unit g → oz, live preview, add); `nutrition-search-perf.spec.ts` [FD-1] performance |
-| FD-8 multi-add | `nutrition-add.spec.ts` multi-add; `nutrition-search.spec.ts` [FD-8][NU-4] toggle |
-| FD-10 smart recents | `nutrition-search.spec.ts` [FD-10] |
-| WB-2 numbers-light | `nutrition-wellbeing.spec.ts` [WB-2] (Today, diary, Quick add, each with axe) |
-| Item 17 hand-edited links | `nutrition-links.spec.ts` (4 tests) |
+| FD-8 multi-add | `nutrition-add.spec.ts` [FD-8] multi-add; `nutrition-search.spec.ts` [FD-8][NU-4] toggle |
+| FD-10 smart recents | `nutrition-add.spec.ts` [FD-10] recent food from Today in three taps; `nutrition-search.spec.ts` [FD-10] |
+| WB-2 numbers-light | `nutrition-wellbeing.spec.ts` [WB-2] (Today, diary, Quick add, each with axe; the Diary settings section passes axe) |
 
 Each Must story above runs at 390×844 and at the project's desktop size: iPhone WebKit is 390×844, and desktop
 Chromium runs the phone size as well (`addsPhoneRun`). The fixture foods (`e2e/fixtures/nutrition/records.ts`) are real
@@ -332,3 +331,55 @@ it already had the 1cace84 change (committed after the run, same code).
   `nutrition-edit`, `nutrition-search`, `nutrition-wellbeing` and `nutrition-today` passed in all three projects; the
   Add Food "Quick tab" test passed 2/2 on Chromium after 1cace84, and the `add-quick-390x844` screenshot shows no
   panel ring.
+
+## Polish round
+The four items from `docs/notes/B5a-review.md` (lines 487-497), on top of 5311dd0. Integration is not merged in
+(the coordinator merges these commits).
+
+### Items
+1. **[minor] Error states for a failed first derive.** `useDerived` returns status `'error'` with no value and stops
+   retrying when the first derive fails; until now each place showed its skeleton forever.
+   - `diary/DiaryPage.tsx` and `today/NutritionCard.tsx` throw after their last hook, so the route and card error
+     boundaries show `ErrorState`, and their Try again remounts (a remount derives again).
+   - `diary/MicrosSheet.tsx` derives the day itself (`useNutritionDaily`, the cached `nutritionDaily` row) in an inner
+     `MicrosRows`; on error it shows `ErrorState` ("Couldn't add up this day") inside the sheet, and Try again bumps a
+     key that remounts the rows. The `sums` prop is gone: DiaryPage now throws before the sheet could see the error.
+   - `add/AddFoodPage.tsx` `UsageTab` is a wrapper holding a retry key around `UsageList`, which shows `ErrorState`
+     ("Couldn't list your recent foods" or "Couldn't list your frequent foods", with a "Search foods" button).
+   - Tests (the first derive rejects, ErrorState shows, Try again recovers; the mocks fail for the life of a mount,
+     like `useDerived`):
+     - `DiaryPage.test.tsx` "nutrition/day derive failures": "shows the diary error instead of a skeleton forever, and
+       Try again derives again" and "shows an error inside the micronutrients sheet, and Try again derives again".
+     - `widgets.test.tsx` "hands a failed first derive to the card boundary, whose Try again derives again" (a local
+       boundary, because features cannot import `@/app`).
+     - `AddFoodPage.test.tsx` "shows an error when the first usage derive fails, and Try again derives again".
+2. **[nit] K33.** Buttons that unmount when the save finishes use `isDisabled` instead of `isPending`:
+   `add/ServingPicker.tsx` (Add), `diary/EntryEditSheet.tsx` (`isDisabled={isReadOnly || isPending}`) and both submit
+   buttons in `add/MultiAddPanel.tsx`. `QuickAddForm` keeps `isPending`: its button stays mounted, and the review did
+   not list it.
+   - **Mask decision: removed.** `e2e/fixtures/nutrition/axe.ts` `expectAxeClean` now calls `expectNoAxeViolations`
+     directly (the export stays for its call sites). No nutrition axe check failed in any project without the mask,
+     and no run logged `role-img-alt`.
+3. **[nit] E2E titles.** `nutrition-links.spec.ts` (4 tests) get `[NU-1]`, `nutrition-wellbeing.spec.ts:71` gets
+   `[WB-2]`, and `nutrition-add.spec.ts` uses `[FD-10]` (line 30) and `[FD-8]` (line 55). The story table above
+   matches.
+4. **[nit] `routes.tsx` JSDoc.** B5c's Ask AI is listed as a pane child; the modal bullet keeps B5b's scanner.
+
+### Checks
+Every session ran `. .\scripts\env.ps1; $env:E2E_PORT = '4940'` first, on a machine at 100% CPU (other worktrees).
+- `npm run format:check`, `npm run lint`, `npm run typecheck`: pass.
+- `npx vitest run apps/web/src/features/nutrition packages/core/src/nutrition apps/web/src/workers --maxWorkers=2`:
+  **25 files, 351 passed**.
+- `npm run build`: pass. `npm run check:bundle`: **TOTAL gzip 174.85 KB**, "PASS: Within 200 KB gzip budget (25.15 KB
+  headroom)."
+- `npx playwright test e2e/nutrition-` (all 3 projects): **61 passed, 17 skipped, 15 failed**. Chromium passed
+  everything, axe included. All 15 failures were WebKit timeouts (60 s test timeout or 10-15 s expect timeouts).
+- WebKit rerun of the diary, add, edit and search specs with `--workers=1`: **23 passed, 9 skipped, 4 failed**, a
+  different set, all 60 s test timeouts.
+- Those 4 rerun alone: iphone-webkit `nutrition-diary.spec.ts:142` passed; desktop-webkit `nutrition-add.spec.ts:55`
+  and `nutrition-diary.spec.ts:72` passed; desktop-webkit `nutrition-diary.spec.ts:112` ([NU-6][NU-7]) failed twice
+  more, once at `page.goto` and once with a test timeout.
+  - Its trace shows no stuck step: navigation took 5.5 s and each axe evaluate took 2-3 s. The sheet had rendered
+    "Data incomplete (1 of 2 entries missing)", and the test ran out of time during its second axe pass. It passed on
+    Chromium and on iphone-webkit. I count it as a load timeout (K24), not a regression; worth a rerun on a quiet
+    machine.

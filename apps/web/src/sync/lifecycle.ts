@@ -26,6 +26,7 @@ import {
   DELETING_STATUS,
   getSyncStatus,
   releaseBootListeners,
+  retryLoadLater,
   setClientVersion,
   setSyncStatus,
 } from './shared.ts';
@@ -56,6 +57,37 @@ let unsubscribeDb: (() => void) | null = null;
 let booted = false;
 /** The database is closed or going away under this tab (`versionchange`, or another tab deleting it). */
 let closed = false;
+/** Consecutive failed loads of the engine chunk, and the pending re-evaluation after one. */
+let engineLoadFailures = 0;
+let cancelEngineRetry: (() => void) | null = null;
+
+function cancelEngineLoadRetry(): void {
+  cancelEngineRetry?.();
+  cancelEngineRetry = null;
+}
+
+/**
+ * Loads the engine module once. A chunk that fails to download (the connection dropped meanwhile) is tried again by
+ * a later evaluation (`retryLoadLater`); otherwise sync would stay stopped in this tab until a reload.
+ */
+async function loadEngineModule(): Promise<EngineModule> {
+  if (engineModule !== null) return engineModule;
+  try {
+    engineModule = await deps.loadEngine();
+  } catch (err) {
+    if (cancelEngineRetry === null) {
+      cancelEngineRetry = retryLoadLater(engineLoadFailures, () => {
+        cancelEngineRetry = null;
+        void evaluateSync();
+      });
+      engineLoadFailures += 1;
+    }
+    throw err;
+  }
+  engineLoadFailures = 0;
+  cancelEngineLoadRetry();
+  return engineModule;
+}
 
 function enqueue(step: () => Promise<void>): Promise<void> {
   chain = chain.then(step).catch((err: unknown) => {
@@ -94,8 +126,7 @@ async function evaluateNow(): Promise<void> {
   await refreshSyncStatus(db);
   if (engineKey === key) return;
   await stopLoadedEngine();
-  engineModule ??= await deps.loadEngine();
-  const loaded = engineModule;
+  const loaded = await loadEngineModule();
   loaded.startEngine();
   // Registered here, synchronously with the start, so the boot's housekeeping step (which runs right after this
   // one) already finds it after an app update.
@@ -114,6 +145,7 @@ export function evaluateSync(): Promise<void> {
 /** Stops for good in this tab: the database is closed or being deleted elsewhere. */
 function stopForClosedDb(): Promise<void> {
   closed = true;
+  cancelEngineLoadRetry();
   return enqueue(async () => {
     try {
       await stopLoadedEngine();
@@ -164,6 +196,7 @@ export function startSync(appVersion: string): Promise<void> {
  */
 export function stopSync(): Promise<void> {
   releaseBootListeners();
+  cancelEngineLoadRetry();
   unsubscribeAll();
   return enqueue(async () => {
     try {
@@ -202,6 +235,7 @@ export async function syncNow(): Promise<void> {
 /** Test seam: replaces the database and engine loader, and resets the module state (`null` restores them). */
 export async function setLifecycleForTests(next: Partial<LifecycleDeps> | null): Promise<void> {
   await stopSync();
+  engineLoadFailures = 0;
   engineModule = null;
   engineKey = null;
   paused = 0;

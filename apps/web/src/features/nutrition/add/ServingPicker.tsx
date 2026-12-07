@@ -94,7 +94,7 @@ export function ServingPicker({
         <Button variant="ghost" onPress={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" isPending={isPending}>
+        <Button type="submit" variant="primary" isDisabled={isPending}>
           {`Add to ${where}`}
         </Button>
       </div>
