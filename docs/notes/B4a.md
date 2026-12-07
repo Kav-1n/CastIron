@@ -139,6 +139,33 @@ Fixes for `docs/notes/B4a-review.md` (FIX NEEDED, 8 issues). Each review evidenc
   - Initial route: 191.83 KB gzip (8.17 KB headroom; budget unchanged at 200 KB).
   - `npm audit --audit-level=high`: passes. It reports 4 moderate findings from the minimatch, glob and workbox-build chain, all pre-existing.
 
+## Follow-up round
+
+For `docs/notes/B4a-review.md` re-review 1 (new issues 1 and 2) and the optional core `sideEffects` test. I fast-forwarded to the integration merge `04beb0b`. No dependency files changed, so `npm ci` was not needed.
+
+- **New issue 1: feature and worker-test import rules (`60e69ef`).**
+  - `FEATURE_LAYER_RULES` bans db and sync internals through both the alias and relative paths, with `^(@/|(\.\./)+)(db|sync)/`. The reviewer proposed `^(@|…)`, but that would also match a bare `@db/` package, so I used `@/`. It also bans relative `../app` (`^(\.\./)+app(/|$)`), and it includes `WEB_NORMAL_FORM`, so `./../db/write.ts`-style paths can't dodge the rules.
+  - These rules also apply to files directly in `features/` and to files deeper than the per-depth blocks: both fall back to the catch-all `features/**` block, which carries `FEATURE_LAYER_RULES`.
+  - Worker tests (`workers/**/*.test.{ts,tsx}`) get the new `WORKER_TEST_RULES`: no `ui`, `sync`, `features` or `app`. db stays allowed, so they can seed test data.
+  - `db/import-rules.test.ts` has 26 new cases, 137 in total:
+    - the reviewer's 10 probes;
+    - 8 more banned cases: root-level and very deep features, and relative or normal-form escapes from worker tests;
+    - 8 allowed controls: a feature importing `@/db` or `@/sync`; a root-level feature importing `@/db`, `@/sync` or `../lib/log.ts`; a worker test importing `@/db`, `../db/write.ts` or `@/lib/log`.
+  - No existing feature or worker file was flagged by the new rules.
+- **New issue 2: uncovered guard paths (`33a56c3`).**
+  - `write.test.ts`: a stored row holding NaN (`storedJson` throws, `write.ts:348`) is replaced by the incoming record.
+  - `transfer.test.ts`, two cases:
+    - Two same-id dayStatus records whose merge is over the limit: the `foldIncoming` size branch (`:288`) and the skip (`:366`). The second record fails and the first is imported and enqueued.
+    - Corrupt `v: 0` stored rows: one with the same id as an incoming record, so `mergeRecords` throws (`:291`, reported as no upcaster); and one with the same key but a different id, so the dedupe check throws (`:372`, reported as `IMPORT_KEY_TOO_LARGE`). The import writes nothing.
+  - `transfer.ts` and `write.ts` are now at 100 % lines. Some branches are still uncovered, as before.
+- **Core `sideEffects` (`f8ad13f`).** `packages/core/src/schema/side-effects.test.ts` imports core's `package.json` (a JSON import, since core has no Node types) and asserts that `sideEffects` is an array containing `./src/schema/zod.ts`. A one-file `eslint.config.js` block lets that test climb one folder above `src`; the core bans are otherwise unchanged.
+- **Results:**
+  - `npm run lint`: clean.
+  - `npm run typecheck`: exit 0.
+  - `npm run test:coverage`: exit 0, 94 files and 2,135 tests (30 new).
+  - `apps/web/src/db` coverage: 99.67 % statements, 94.86 % branches, 100 % functions, 100 % lines.
+  - Run alone under this machine's load, vitest twice failed to start a fork worker ("Timeout waiting for worker to respond"). `--maxWorkers=1` worked around it; the full run was unaffected.
+
 ## Open issues
 
 - **ESLint `--fix` vs tsc.** `@typescript-eslint/no-unnecessary-type-assertion` with `--fix` removed casts in test files that `tsc -p apps/web/tsconfig.json` needs (settings partials passed to `put`, `initialProps`, `.id` on spreads). I fixed them with annotations or `as unknown as X`, which satisfy both. Likely cause: ESLint's project service resolves some test files with different compiler options; **not verified**. Do not run `eslint --fix` on web tests blindly.

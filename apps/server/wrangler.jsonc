@@ -12,7 +12,9 @@
 //   2. `wrangler d1 migrations apply castiron --remote`.
 //   3. `wrangler secret put PEPPER` and `wrangler secret put WRAP_KEY` (see .dev.vars.example).
 //   4. Add "ORIGIN": "https://<your worker host>" to "vars" (the server refuses to start without it).
-//   5. `wrangler deploy`.
+//   5. From the repo root: `npm run data:build`, `npm run build`, then `npm run data:check-dist` (B2's deploy guard:
+//      it fails on fixture data, a missing shard or a leftover staging folder).
+//   6. `wrangler deploy`.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "castiron",
