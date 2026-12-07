@@ -63,5 +63,6 @@ use the server's bash lines, ports and CPU rules.
 | `b7c-review-server.txt`, `b7c-fix-round1.txt` | B7c review (gemini-4-neon), then fix round 1 (claude-sonnet) with rulings on its 12 issues. |
 | `b5c-review-server.txt`, `b5c-fix-round1.txt` | B5c review (gemini-4-neon), then fix round 1 (claude-sonnet) with rulings on its 7 issues. |
 | `b5b1-review-server.txt`, `b5b1-fix-round1.txt` | B5b-1 review (gemini-4-neon), then fix round 1 (claude-sonnet) with rulings on its 12 issues. |
+| `b5b-1-server.txt`, `b5b-2-server.txt`, `b5c-server.txt` | The server re-dispatches of the three F2 nutrition tasks after the laptop restart (resume from each WIP snapshot), sent with the laptop dispatch briefs above. |
 | `b8-dispatch.txt`, `b6b-1-dispatch.txt`, `b7b-dispatch.txt` | The three F2 tasks dispatched stacked on B6a's branch at `2fc94e0` (from `mk_f2.py`). |
 | `k24-shell-brief.txt`, `bnd-preload-brief.txt`, `srv-heavy-queue.txt` | K24-shell (WebKit focus tests), BND-preload (Vite preload lists) and SRV-heavy-queue (the shared heavy-run queue). |
