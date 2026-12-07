@@ -13,8 +13,8 @@ import type { Table } from 'dexie';
 import { SYNCED_TABLES, syncedTable, type CastironDb, type SyncIdentity } from '../db/schema.ts';
 import { log } from '../lib/log.ts';
 import type { DecryptedItem } from '../workers/crypto.worker.ts';
-import { APPLY_LOCAL_STORES, applyServerRow } from './apply.ts';
-import type { PullDeps } from './pull.ts';
+import { APPLY_LOCAL_STORES, applyServerRow, heldTables } from './apply.ts';
+import { dedupeTables, type PullDeps } from './pull.ts';
 import {
   clearPendingBatch,
   getHeld,
@@ -281,6 +281,10 @@ async function applyResults(
     let refetch = false;
     let future = false;
     const tables = new Set<TableName>();
+    const conflictHeld = await heldTables(
+      db,
+      conflicts.map((c) => c.id),
+    );
     for (const [i, change] of batch.changes.entries()) {
       const outcome = outcomes[i];
       if (outcome === null || outcome === undefined) continue;
@@ -300,6 +304,7 @@ async function applyResults(
         const row = { id: change.id, ...outcome.current };
         const result = await applyServerRow(db, row, decrypted.get(change.id), {
           now: at,
+          held: conflictHeld,
           pushedRev: change.rev,
         });
         if (result.kind === 'foreign') {
@@ -342,6 +347,10 @@ export async function pushRound(
   if (res.ok) {
     const result = await applyResults(deps, batch, res.value.results);
     if (result.ok) cache.current = null;
+    // Conflicts stored server rows: a logical key can now be held twice, as after a pull (§4.10).
+    if (result.ok && result.kind === 'pushed' && result.tables.size > 0) {
+      await dedupeTables(db, result.tables);
+    }
     return result;
   }
   // A 413 also arrives as a proxy's non-JSON page (`invalid`).

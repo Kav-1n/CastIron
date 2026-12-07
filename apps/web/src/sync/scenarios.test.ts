@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canonicalJson, initialClock, stamp, type StampInput } from '@castiron/core/sync';
 import { defaultSettings } from '../db/read/settings.ts';
 import { put, remove, type PutInput } from '../db/write.ts';
-import { resetDatabase, testId, water } from '../db/test/helpers.ts';
+import { resetDatabase, testId, water, weight } from '../db/test/helpers.ts';
 import { SYNCED_TABLES, syncedTable, type CastironDb } from '../db/schema.ts';
 import { STATUS_COPY } from './engine.ts';
 import {
@@ -242,6 +242,49 @@ describe('convergence', () => {
     // A's write is the later one.
     expect((await a.db.waterLogs.get(id))?.amount.value).toBe(600);
   });
+
+  it('dedupes logical keys after a push conflict stores the server row', async () => {
+    const server = createReferenceServer();
+    let beforePush: (() => Promise<void>) | null = null;
+    const a = await makeDevice(server, 'a');
+    const b = await makeDevice(server, 'b', {
+      wrapFetch: (inner) => async (input, init) => {
+        const hook = beforePush;
+        if (hook !== null && input.startsWith('/api/sync/push')) {
+          beforePush = null;
+          await hook();
+        }
+        return inner(input, init);
+      },
+    });
+    devices = [a, b];
+    const account = await signUpDirect(a, 'lifter');
+    const [y, z] = [testId(), testId()];
+    const day = (id: string, d: string, note = ''): PutInput<'dayStatus'> => ({
+      id,
+      day: d,
+      complete: null,
+      note,
+    });
+    await put('dayStatus', day(y, '2026-12-01'), a.db);
+    await sync(a);
+    await signInDirect(b, account);
+    await sync(b);
+    // A moves Y to the 2nd between B's pull and B's push; B edits Y and logs Z for the 2nd.
+    beforePush = async () => {
+      await put('dayStatus', day(y, '2026-12-02'), a.db);
+      await sync(a);
+    };
+    await put('dayStatus', day(z, '2026-12-02', 'rest day'), b.db);
+    await put('dayStatus', day(y, '2026-12-01', 'edited'), b.db);
+    await sync(b);
+    expect(beforePush).toBeNull();
+    const live = (await b.db.dayStatus.toArray()).filter((r) => !r.deleted);
+    expect(live.map((r) => r.day)).toEqual(['2026-12-02']);
+    await sync(a);
+    await sync(b);
+    expect(await data(a.db)).toBe(await data(b.db));
+  });
 });
 
 describe('merge flow (§5.3)', () => {
@@ -266,6 +309,28 @@ describe('merge flow (§5.3)', () => {
     await sync(a);
     expect(await data(a.db)).toBe(await data(b.db));
     expect(await a.db.waterLogs.count()).toBe(2);
+  });
+
+  it('quarantines a server row whose id this device holds in another table, never applying it', async () => {
+    const { a, b, account } = await setup();
+    const sharedId = testId();
+    // B's local record, written signed out: no recordSeq and no outbox row, only the bodyMetrics table has it.
+    const local = await put('bodyMetrics', weight(80, {}, sharedId), b.db);
+    const node = 'cccccccccccccccc';
+    const forged = stamp(
+      'waterLogs',
+      null,
+      water({}, sharedId) as unknown as StampInput,
+      initialClock(node),
+      node,
+      Date.now(),
+    ).record;
+    await pushRaw(a, account, sharedId, await blobFor(account, sharedId, 'waterLogs', forged));
+    await signInDirect(b, account, { merge: true });
+    await sync(b);
+    expect(await b.db.foreign.get(sharedId)).toMatchObject({ error: 'decrypt' });
+    expect(await b.db.waterLogs.get(sharedId)).toBeUndefined();
+    expect(await b.db.bodyMetrics.get(sharedId)).toEqual(local);
   });
 });
 
@@ -519,7 +584,12 @@ describe('§7.4 error rows', () => {
     ['offline', PULL, () => 'offline', 'offline'],
     ['a 401', PULL, () => errorResponse('unauthorized'), 'signedOut'],
     ['a non-JSON 401', PULL, () => new Response('<html>', { status: 401 }), 'signedOut'],
-    ['a 426', PULL, () => errorResponse('update_required', { minClientVersion: '9.0.0' }), 'updateRequired'],
+    [
+      'a 426',
+      PULL,
+      () => errorResponse('update_required', { minClientVersion: '9.0.0' }),
+      'updateRequired',
+    ],
     ['a 426 without minClientVersion', PULL, () => errorResponse('update_required'), 'retrying'],
     // A 426 must be `update_required` with `minClientVersion` (transport), so this one is unreadable: retry.
     ['a 426 with another code', PULL, () => coded(426, 'bad_request'), 'retrying'],

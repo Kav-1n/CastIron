@@ -16,7 +16,7 @@ import { postData } from '../lib/broadcast.ts';
 import { log } from '../lib/log.ts';
 import type { DecryptedItem } from '../workers/crypto.worker.ts';
 import type { CryptoClient } from './crypto-client.ts';
-import { APPLY_LOCAL_STORES, applyServerRow, expectedTables } from './apply.ts';
+import { APPLY_LOCAL_STORES, applyServerRow, expectedTables, heldTables } from './apply.ts';
 import { getFlag, setCursor, setFlag, STATE, getCursor } from './state.ts';
 import type { Transport, TransportError } from './transport.ts';
 
@@ -81,6 +81,18 @@ export async function dedupeTable(db: CastironDb, table: TableName): Promise<num
     await putMany(removes, db);
     return removes.length;
   });
+}
+
+/**
+ * Logical-key dedupe (§4.10) of each table in `tables` that has a logical key, after a pull, a `foreign` retry or a
+ * push round whose conflicts stored server rows. Returns how many losers were removed.
+ */
+export async function dedupeTables(db: CastironDb, tables: Iterable<TableName>): Promise<number> {
+  let removed = 0;
+  for (const table of tables) {
+    if (LOGICAL_KEY_TABLES.has(table)) removed += await dedupeTable(db, table);
+  }
+  return removed;
 }
 
 /**
@@ -176,12 +188,17 @@ export async function pullAll(
       let pageForeign = 0;
       let pageFuture = false;
       const pageTables = new Set<TableName>();
+      const held = await heldTables(
+        db,
+        page.changes.map((c) => c.id),
+      );
       for (const [i, change] of page.changes.entries()) {
         if (full) seen.add(change.id);
         const stored = await db.recordSeq.get(change.id);
         if (stored !== undefined && stored.seq >= change.seq) continue;
         const result = await applyServerRow(db, change, items[i], {
           now: at,
+          held,
           replaceLocal: options.replaceSingletons === true && isSingletonItem(items[i]),
         });
         if (result.kind === 'foreign') {
@@ -211,9 +228,7 @@ export async function pullAll(
     since = page.nextSeq;
   }
 
-  for (const table of tables) {
-    if (LOGICAL_KEY_TABLES.has(table)) await dedupeTable(db, table);
-  }
+  await dedupeTables(db, tables);
   if (future) log('warn', 'sync', 'hlc.future');
   if (full) log('info', 'sync', 'pull.fullResync', { seen: seen.size });
   return { ok: true, applied, foreign: quarantined, future, tables };
@@ -246,13 +261,17 @@ export async function retryForeignRows(deps: PullDeps, identity: SyncIdentity): 
   const tables = new Set<TableName>();
   const applied = await db.transaction('rw', APPLY_STORES, async () => {
     let count = 0;
+    const held = await heldTables(
+      db,
+      serverRows.map((r) => r.id),
+    );
     for (const [i, row] of serverRows.entries()) {
       const stored = await db.recordSeq.get(row.id);
       if (stored !== undefined && stored.seq >= row.seq) {
         await db.foreign.delete(row.id);
         continue;
       }
-      const result = await applyServerRow(db, row, decrypted.items[i], { now: at });
+      const result = await applyServerRow(db, row, decrypted.items[i], { now: at, held });
       if (result.kind === 'applied') {
         count += 1;
         tables.add(result.table);
@@ -260,9 +279,7 @@ export async function retryForeignRows(deps: PullDeps, identity: SyncIdentity): 
     }
     return count;
   });
-  for (const table of tables) {
-    if (LOGICAL_KEY_TABLES.has(table)) await dedupeTable(db, table);
-  }
+  await dedupeTables(db, tables);
   log('info', 'sync', 'foreign.retry', { rows: rows.length, applied });
   return applied;
 }

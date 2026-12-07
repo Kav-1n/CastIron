@@ -3,8 +3,9 @@
  * apply and the `foreign` retry. Runs inside the caller's transaction, which must cover every synced store plus
  * `outbox`, `recordSeq`, `syncState`, `meta` and `foreign`.
  *
- * A row that can't be read (decrypt failure, unknown table, id mismatch, a record that can't be upcast, merged or
- * validated) goes to `foreign` with its blob, to be retried after an app update. A readable row is merged with the
+ * A row that can't be read (decrypt failure, unknown table, an id this device holds in another table, id mismatch, a
+ * record that can't be upcast, merged or validated) goes to `foreign` with its blob, to be retried after an app
+ * update. A readable row is merged with the
  * local record and stored with `putMerged` (no `enqueue`: the outbox is managed here), its `recordSeq` advances,
  * any `foreign` row for it is dropped, and the outbox follows B3 follow-up 5: the row is deleted when the merged
  * record canonically equals the **parsed** remote record, and added when it differs and none exists.
@@ -13,7 +14,7 @@ import { isTableName, parseRecord, type Envelope, type TableName } from '@castir
 import { canonicalJson, merge, upcast } from '@castiron/core/sync';
 import type { Table } from 'dexie';
 import { fromBase64url } from '../db/keys.ts';
-import { syncedTable, type CastironDb } from '../db/schema.ts';
+import { SYNCED_TABLES, syncedTable, type CastironDb } from '../db/schema.ts';
 import { putMerged } from '../db/write.ts';
 import type { DecryptedItem } from '../workers/crypto.worker.ts';
 import { getClientVersion } from './version.ts';
@@ -45,9 +46,18 @@ export interface ApplyOptions {
    * replace local ones" (§5.3).
    */
   readonly replaceLocal?: boolean;
+  /**
+   * `heldTables` for the rows being applied, computed in the caller's transaction (one query set per page). Without
+   * it the row's id is looked up on its own.
+   */
+  readonly held?: HeldTables;
 }
 
-/** The table each id is known in locally (`recordSeq`, then `outbox`), for the decrypt `expectedTable` check. */
+/**
+ * The table each id is known in locally, for the decrypt `expectedTable` check: `recordSeq`, then `outbox`, then the
+ * synced tables themselves by primary key (a local record that was never synced has neither, e.g. a Merge sign-in's
+ * local data). A server that moves a blob to an id this device holds in another table then fails closed.
+ */
 export async function expectedTables(
   db: CastironDb,
   ids: readonly string[],
@@ -61,6 +71,55 @@ export async function expectedTables(
   ids.forEach((id, i) => {
     const table = seqs[i]?.table ?? rows[i]?.table;
     if (table !== undefined) out.set(id, table);
+  });
+  const unresolved = ids.filter((id) => !out.has(id));
+  if (unresolved.length === 0) return out;
+  const found = await Promise.all(
+    SYNCED_TABLES.map((table) =>
+      syncedTable(db, table).where(':id').anyOf(unresolved).primaryKeys(),
+    ),
+  );
+  found.forEach((keys, i) => {
+    const table = SYNCED_TABLES[i];
+    if (table === undefined) return;
+    for (const key of keys) {
+      if (typeof key === 'string' && !out.has(key)) out.set(key, table);
+    }
+  });
+  return out;
+}
+
+/** Every table each id is held under locally: its `recordSeq` and `outbox` rows and the synced tables holding it. */
+export type HeldTables = ReadonlyMap<string, ReadonlySet<TableName>>;
+
+/**
+ * The tables each id is held under locally (`recordSeq`, `outbox` and every synced table, by primary key), for the
+ * in-transaction re-check of `expectedTables`: callers compute it once per page inside the apply transaction, since
+ * `expectedTables` ran before it, outside any transaction.
+ */
+export async function heldTables(db: CastironDb, ids: readonly string[]): Promise<HeldTables> {
+  const out = new Map<string, Set<TableName>>();
+  if (ids.length === 0) return out;
+  const add = (id: string, table: TableName): void => {
+    const set = out.get(id);
+    if (set === undefined) out.set(id, new Set([table]));
+    else set.add(table);
+  };
+  const [seqs, rows, found] = await Promise.all([
+    db.recordSeq.bulkGet([...ids]),
+    db.outbox.bulkGet([...ids]),
+    Promise.all(SYNCED_TABLES.map((t) => syncedTable(db, t).where(':id').anyOf(ids).primaryKeys())),
+  ]);
+  ids.forEach((id, i) => {
+    const seq = seqs[i];
+    const queued = rows[i];
+    if (seq !== undefined) add(id, seq.table);
+    if (queued !== undefined) add(id, queued.table);
+  });
+  found.forEach((keys, i) => {
+    const table = SYNCED_TABLES[i];
+    if (table === undefined) return;
+    for (const key of keys) if (typeof key === 'string') add(key, table);
   });
   return out;
 }
@@ -137,6 +196,12 @@ export async function applyServerRow(
     return { kind: 'foreign', error: 'unknownTable' };
   }
   const table = decrypted.table;
+  const held = (options.held ?? (await heldTables(db, [row.id]))).get(row.id);
+  if (held !== undefined && [...held].some((t) => t !== table)) {
+    // Looks exactly like a forged blob (the worker's `expectedTable` failure): quarantined, never applied.
+    await putForeign(db, row, 'decrypt', options.now);
+    return { kind: 'foreign', error: 'decrypt' };
+  }
   const tbl = syncedTable(db, table) as unknown as Table<Envelope, string>;
   const local = await tbl.get(row.id);
   const read = readRemote(table, row.id, decrypted.record, local, options.replaceLocal === true);
