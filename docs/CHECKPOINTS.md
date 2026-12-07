@@ -712,3 +712,9 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **B2c waits for load:** free memory fell to 1.0–1.8 GB (CPU 97–100 %, 21 node processes) once B7a2
   started `npm ci`; retry in about 20 minutes. Its brief is filled for `4214004` and now carries the
   K24/K28 load-flake rule.
+
+## 2026-12-06 21:26 EST — B2c dispatched
+- Docs for the B2b merge committed (`76253a2`). Free memory recovered (3.0–4.2 GB, CPU 0–28 % in three
+  samples), so **B2c was dispatched** at 21:26: gemini-4-neon high `ctx_eb73ed066104`, child worktree
+  `b2c-bodyweight` (branch `Kav1n/b2c-bodyweight`) from `76253a2`, E2E_PORT 4930. Review: claude-sonnet on
+  4935. It copies `tools/data/.cache` from `b2b-apparatus`, so that worktree stays until B2c has the cache.

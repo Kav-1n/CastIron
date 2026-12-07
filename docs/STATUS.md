@@ -1,13 +1,12 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 21:23 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 21:26 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`) and B2b (exercise
 `needs`, `4214004`) are merged. Building: B4b (sync engine), B5a (food diary), the F1 wave (B6a training, B7a1
-onboarding, targets and wellbeing, B7a2 body metrics). B2c (bodyweight substitutes and catalog fixes) starts
-once load allows.**
+onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substitutes and catalog fixes).**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
@@ -31,10 +30,11 @@ once load allows.**
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 onboarding, targets, wellbeing | `ctx_21b4881fd4b0` | claude-sonnet | `b7a1-onboarding` | 4975 |
   | B7a2 body metrics, weight trend, photos | `ctx_64bbafe2abcc` | claude-sonnet | `b7a2-body` | 4980 |
+  | B2c bodyweight substitutes, catalog fixes | `ctx_eb73ed066104` | gemini-neon | `b2c-bodyweight` | 4930 |
 
-- Specs ready: B2c, B6a, B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs come
-  from the coordinator's `mk_f1.py`, F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) from `mk_f2.py`
-  (scratch folder).
+- Specs ready, not yet dispatched: B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs
+  came from the coordinator's `mk_f1.py`; F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) come from
+  `mk_f2.py` (scratch folder).
 - Incidents: network outages at about 16:47 and again 18:44–19:11 (DNS failures on the model API host) stopped every
   worker; each time they resumed with a hand-off (last at 19:28). Orca restarted at 16:03 and 16:22 (cron
   recreated). Workers are told to set timers for background commands.
@@ -78,7 +78,7 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    gemini-neon) and B7a2 (claude-sonnet from `8db2ea7`, review gemini-neon on 4952) are running. B4b and B5a
    merge integration and rerun CI under the guard first (told 20:19).
 3. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
-4. **B2c** (spec `8386343`): dispatch gemini-neon once free memory is back above about 3 GB (child
+4. **B2c** (spec `8386343`): running (gemini-neon `ctx_eb73ed066104`, dispatched 21:26 from `76253a2`; child
    `b2c-bodyweight`, E2E_PORT 4930) → cross-family review (claude-sonnet, port 4935; fill the review spec's
    `{AUTHOR}`, `{DATE}` and `{BASE}` in the review brief) → fixes → merge before B6b-1.
 5. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
