@@ -5,6 +5,7 @@ import { boot } from '@/app/boot';
 import { registerServiceWorker } from '@/app/pwa';
 import { router } from '@/app/router';
 import { DbEventBanner, loadCatalog } from '@/db';
+import { initInstallPrompt } from '@/lib/install';
 import { ErrorState } from '@/ui/Feedback';
 import { version } from '../package.json';
 import '@/app/styles.css';
@@ -52,4 +53,5 @@ async function start(): Promise<void> {
   );
 }
 
+initInstallPrompt();
 void start();

@@ -17,12 +17,14 @@ describe('lib/storage', () => {
     vi.restoreAllMocks();
   });
 
-  it('enumerates all four device-local keys', () => {
+  it('enumerates all six device-local keys', () => {
     expect(DEVICE_KEYS).toEqual([
       'castiron.today.cards',
       'castiron.shortcuts.enabled',
       'castiron.toast.persist',
       'castiron.lowIntake.snoozedUntil',
+      'castiron.targetsSetup.dismissed',
+      'castiron.install.dismissedUntil',
     ]);
   });
 
