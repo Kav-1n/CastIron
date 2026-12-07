@@ -73,7 +73,7 @@ export const OFF_SEARCH_NONE = 'Open Food Facts has no matches for that name';
 export const OFF_RESULTS_LABEL = 'Open Food Facts results';
 export const SCAN_TRIGGER = 'Scan';
 export const SCAN_TRIGGER_LABEL = 'Scan a barcode';
-export const SCAN_QUICK_ACTION = 'Scan barcode';
+export { SCAN_QUICK_ACTION } from './eagerCopy';
 
 export function consentBody(gtin14: string): string {
   return `Barcode ${gtin14} wasn't found in your local foods or the bundled USDA database. Castiron can check Open Food Facts—this sends the barcode and your IP address to openfoodfacts.org.`;

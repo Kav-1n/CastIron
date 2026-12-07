@@ -5,7 +5,7 @@
 import { ScanBarcode } from 'lucide-react';
 import type { FeatureContributions } from '@/app/contributions';
 import { todayDay } from '@/lib/dates';
-import { SCAN_QUICK_ACTION } from './copy';
+import { SCAN_QUICK_ACTION } from './eagerCopy';
 
 type QuickAction = NonNullable<FeatureContributions['quickActions']>[number];
 
