@@ -82,6 +82,7 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     const paletteSearch = page.getByLabel('Search commands and actions');
     await expect(paletteSearch).toBeVisible({ timeout: 10_000 });
     await expect(paletteSearch).toBeFocused();
+    await expect(paletteSearch).toBeFocused();
     await page.keyboard.type('Settings');
     await expect(page.getByRole('option', { name: /Go to Settings/i })).toBeVisible();
     await page.keyboard.press('ArrowDown');
@@ -147,12 +148,14 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     await expect(main).toBeFocused();
     await page.keyboard.press('Control+k');
     await expect(paletteSearch).toBeVisible({ timeout: 10_000 });
+    await expect(paletteSearch).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(paletteSearch).toBeHidden();
     await expect(main).toBeFocused();
 
     await page.keyboard.press('Control+k');
     await expect(paletteSearch).toBeVisible();
+    await expect(paletteSearch).toBeFocused();
     await page.getByRole('button', { name: 'Close command palette' }).click();
     await expect(paletteSearch).toBeHidden();
     await expect(main).toBeFocused();
@@ -162,6 +165,7 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     await expect(addBtn).toBeFocused();
     await page.keyboard.press('Control+k');
     await expect(paletteSearch).toBeVisible();
+    await expect(paletteSearch).toBeFocused();
     await page.keyboard.type('Today');
     await page.keyboard.press('Escape');
     await expect(paletteSearch).toBeHidden();
@@ -169,6 +173,7 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
 
     await page.keyboard.press('Control+k');
     await expect(paletteSearch).toBeVisible();
+    await expect(paletteSearch).toBeFocused();
     await expect(paletteSearch).toHaveValue('');
     await page.getByRole('button', { name: 'Close command palette' }).click();
     await expect(paletteSearch).toBeHidden();
@@ -199,6 +204,7 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     await page.keyboard.press('Control+k');
     const paletteSearch = page.getByLabel('Search commands and actions');
     await expect(paletteSearch).toBeVisible({ timeout: 10_000 });
+    await expect(paletteSearch).toBeFocused();
     await page.keyboard.type('Go to Settings');
     await expect(page.getByRole('option', { name: /Go to Settings/i })).toBeVisible();
     await page.keyboard.press('ArrowDown');
@@ -215,6 +221,7 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     await expect(main).toBeFocused();
     await page.keyboard.press('Control+k');
     await expect(paletteSearch).toBeVisible({ timeout: 10_000 });
+    await expect(paletteSearch).toBeFocused();
     await page.keyboard.type('Go to Today');
     await expect(page.getByRole('option', { name: /Go to Today/i })).toBeVisible();
     await page.keyboard.press('ArrowDown');
