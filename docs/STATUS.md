@@ -1,13 +1,14 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 22:52 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 01:30 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`) and B2b (exercise
-`needs`, `4214004`) are merged. Building: B4b (sync engine), B5a (food diary), the F1 wave (B6a training, B7a1
-onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substitutes and catalog fixes). The
-shared bundle fix (`74d0181`, K29) is on integration; B5a, B6a and B7a1 are merging it.**
+`needs`, `4214004`) are merged. Building: B4b (sync engine), B5a (food diary) and the F1 wave (B6a training, B7a1
+onboarding, targets and wellbeing, B7a2 body metrics). B2c (bodyweight substitutes and catalog fixes) is built
+and in review. The shared bundle fix (`74d0181`, K29) and its rule clarification (`5f32c3c`) are on integration;
+B5a, B6a and B7a1 are merging them. The `db-csp` WebKit budget fix (K24, `220c7be`) is on integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
@@ -31,7 +32,7 @@ shared bundle fix (`74d0181`, K29) is on integration; B5a, B6a and B7a1 are merg
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 onboarding, targets, wellbeing | `ctx_21b4881fd4b0` | claude-sonnet | `b7a1-onboarding` | 4975 |
   | B7a2 body metrics, weight trend, photos | `ctx_64bbafe2abcc` | claude-sonnet | `b7a2-body` | 4980 |
-  | B2c bodyweight substitutes, catalog fixes | `ctx_e9f72dcf68b1` | claude-sonnet | `b2c-bodyweight` | 4930 |
+  | B2c review (built by claude-sonnet `ctx_e9f72dcf68b1`) | `ctx_12cb279d500f` | gemini-carbon | `b2c-bodyweight` | 4935 |
 
 - Specs ready, not yet dispatched: B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs
   came from the coordinator's `mk_f1.py`; F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) come from
@@ -41,7 +42,12 @@ shared bundle fix (`74d0181`, K29) is on integration; B5a, B6a and B7a1 are merg
   recreated). Workers are told to set timers for background commands. Gemini 4 Neon was "temporarily at
   capacity" from about 21:37 to 21:50: B6a resumed with a hand-off, and B2c (no work yet) moved to claude-sonnet.
   At about 22:00, B5a, B6a and B7a1 went over the 200 KB initial-route budget because shared db and ui code was
-  moved into the entry chunk (K29); fixed on integration in `74d0181` (entry 191.61 KB gzip).
+  moved into the entry chunk (K29); fixed on integration in `74d0181` (entry 191.61 KB gzip). The coordinator
+  session crashed and restarted at 23:49 (Antigravity could not start); the workers kept running and nothing was
+  lost. With five or six CIs at once, WebKit E2E timed out in `db-csp`, `db-locks`, `db-liveupdate` and `shell`
+  (K24): `db-csp` got a budget that covers its own waits (`220c7be`); the rest is machine load (gate under
+  Toolchain). Orca was force-stopped at 00:39 and the server restarted at 01:19; every worker exited, and the
+  user's monitoring chat resumed all six at 01:20.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -72,7 +78,9 @@ shared bundle fix (`74d0181`, K29) is on integration; B5a, B6a and B7a1 are merg
   file; a feature's `index.ts` imports nothing from `@/db`, and ui components are imported by file
   (`_feature-common.md`).
 - **Toolchain:** Node 26.14.0 LTS user-local. Every PowerShell session runs `. .\scripts\env.ps1`. `npm run ci` is the
-  merge gate; run lint right after every merge, before committing it.
+  merge gate; run lint right after every merge, before committing it. WebKit-only timeouts in specs a task doesn't
+  touch (K24): the worker reruns those files once alone with `--workers=1` and reports any that still time out; the
+  coordinator reruns WebKit on the merged code before committing the merge.
 - **Estimate given to the user (11:42):** about 30–40 h of agent work, ready to deploy around Tue Dec 8; the three
   additions add about 4–6 h.
 
@@ -85,12 +93,14 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    gemini-neon) and B7a2 (claude-sonnet from `8db2ea7`, review gemini-neon on 4952) are running. B4b and B5a
    merge integration and rerun CI under the guard first (told 20:19). B5a, B6a and B7a1 merge the bundle fix
    `74d0181`, fix their ToggleButton imports (now `@/ui/ToggleButton`) and report check:bundle before and after
-   (told 22:46); B7a2, B2c and B4b got an FYI.
+   (told 22:46); B7a2, B2c and B4b got an FYI. B7a1 may edit `apps/web/src/app/Shell.test.tsx` (seed a returning
+   user plus B7a2's registry change from `d2abcf5`); when both merge, keep B7a2's registry lines and B7a1's seed
+   lines.
 3. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge. When B4b merges, keep the by-file db
    imports in `app/boot.ts` and `main.tsx` and add its `startSync` changes.
-4. **B2c** (spec `8386343`): running (claude-sonnet `ctx_e9f72dcf68b1` since 21:53, from `76253a2`; child
-   `b2c-bodyweight`, E2E_PORT 4930) → cross-family review (gemini-carbon, port 4935; the review brief only
-   needs `{HEAD}` and `{TODAY}`) → fixes → merge before B6b-1.
+4. **B2c** (spec `8386343`): built by claude-sonnet `ctx_e9f72dcf68b1` (HEAD `cfa8452`; child `b2c-bodyweight`)
+   → review running (gemini-4-carbon high `ctx_12cb279d500f` since 23:54, E2E_PORT 4935) → fixes by the author
+   (send to `dispatch:ctx_e9f72dcf68b1`) → merge before B6b-1.
 5. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
    first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b and B2c), B7b. Then Q1–Q4, optional B9, then L1.
 

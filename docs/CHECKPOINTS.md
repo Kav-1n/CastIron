@@ -756,3 +756,44 @@ Newest last. One entry per milestone: what changed, where, and verification.
   check:bundle before and after. B7a1 keeps `useNutritionDaily` and goes back to the `@castiron/core` floors and
   `ageInYears` unless that breaks the budget. FYIs to B7a2, B2c and B4b; B4b keeps the by-file imports in
   `boot.ts` and `main.tsx` when it merges.
+
+## 2026-12-07 01:30 EST — Coordinator and Orca restarts; B2c built and in review; WebKit E2E timeouts (K24)
+- `5f32c3c` (22:57) clarified the Bundle rule in `_feature-common.md`: it covers the code the entry runs (a
+  feature's `contributions` through `app/registry.ts`: commands, Today cards, settings sections and route
+  definitions). Pure re-exports in a feature's `index.ts` for other features are fine because `apps/web` declares
+  `sideEffects`, and every build checks that no data module lands in the entry chunk. So B7a2 keeps its plain
+  `useWeightTrend` re-export.
+- The coordinator session crashed and restarted at 23:49 (Antigravity could not start). The workers kept running;
+  the state was rebuilt from the docs and the Orca inbox.
+- **B2c built** by claude-sonnet (`ctx_e9f72dcf68b1`): HEAD `cfa8452` (merges integration `5f32c3c`). Catalog 900 →
+  903 (Pike Push-Up, Prone Y-T-W Raise, Single-Leg Calf Raise), 11 existing ids changed, none removed; 7 bar and
+  dip moves reclassified `other` → `bodyweight`; empty bodyweight preview cells 15 → 7 (the other 7 left empty for
+  safety, reasons in `docs/notes/B2c.md`); fixtures 142 exercises, 902,963 B. CI: format, lint, typecheck, 2,216
+  unit tests (1 skipped), build, check:bundle and audit pass; E2E 113 passed, 2 skipped and 5 failed, all WebKit
+  timeouts that also fail on the base.
+- **B2c review** dispatched at 23:54 on gemini-4-carbon high (`ctx_12cb279d500f`, same worktree, E2E_PORT 4935). It
+  reports the WebKit timeouts briefly and judges B2c on everything else.
+- **WebKit E2E (K24):** on integration `5f32c3c`, `db-csp` timed out in both WebKit projects under heavy load
+  ("Test timeout of 30000ms exceeded" while waiting for the Today heading after the reload) and passed with a
+  longer budget (about 11.5 s in WebKit vs 3.2 s in Chromium at 46% CPU). Its waits add up to about 80 s, but it
+  ran with the default 30 s budget. Fixed in `220c7be` (90 s budget): both WebKit projects, `--repeat-each=3`, 6
+  workers at 100% CPU, 6 of 6 passed (49–56 s each). The same trial for `db-locks` and `db-liveupdate` with 90 s
+  budgets failed 12 of 12 (six on the 15 s Today-heading wait, five on the 90 s budget and one on a 10 s lock
+  poll; in one trace the page load alone took 26.5 s), so that change was dropped: at that load WebKit is too slow
+  whatever the budget. Run alone with one worker while the other CIs kept the CPU at 100%, 3 of 4 passed (38–50 s)
+  and `db-liveupdate` in desktop-webkit hit its 60 s budget waiting for the first liveQuery emission.
+- **Gate (K24),** sent to B4b, B5a, B6a, B7a1 and B7a2 as a hand-off at 01:23 (the B2c review brief already
+  covers it): when the only CI failures are WebKit timeouts in specs a task doesn't touch, the worker reruns those
+  files once alone with one worker; if they still time out, it reports file, project and error line and finishes,
+  and the coordinator rechecks WebKit on the merged code. Specs a task adds or changes must pass at least once
+  alone. Possible follow-up after the F1 merges: `retries: 1` for the WebKit projects.
+- B7a1 asked twice about `apps/web/src/app/Shell.test.tsx`: its first-run redirect sends a fresh database to
+  `/welcome`, and its two Today cards hide the empty state the test checks. Answer: it may edit that one test. It
+  seeds a returning user and applies B7a2's registry change from `d2abcf5` (`todayCards: []`,
+  `createTestRouter('/', registry)` inside `RegistryContext.Provider`). Expect a small conflict when both merge:
+  keep B7a2's registry lines and B7a1's seed lines.
+- B4b's CI run 6 had two unit-test timeouts under load (`server` `sync.test.ts` pull paging at 30 s, `web`
+  `CustomizeTodaySheet.test.tsx` at 5 s); the worker is rerunning them.
+- Orca was force-stopped at 00:39 and the server restarted at 01:19, so every worker exited. The user's monitoring
+  chat resumed all six (B2c review, B4b, B5a, B6a, B7a1 and B7a2) at 01:20, telling them to rerun anything that
+  was interrupted. The coordinator's hourly update cron was recreated.
