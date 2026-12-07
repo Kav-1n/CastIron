@@ -678,3 +678,18 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Merged `04de921`** (`--no-ff`). One open question remains: the app licence (UNLICENSED vs open source), a
   user decision before L1. B2c records B2b's final counts in ARCH §2.1, §11.1 and §11.4 and now waits only for
   B2b.
+
+## 2026-12-06 21:11 EST — B3b merged
+- B3b fix round 1 (gemini-4-neon `ctx_7305a8d81fbc`, released): merged integration `0315872` (`43488c7`);
+  `e82a5f8` widens `BACKUP_TEMP_PATTERN` to also match `.tmp-journal`, removes the journal on failure and adds
+  an internal `beforeVerify` test hook; `9f4be5e` tests the stale and fresh journal sweep, journal cleanup on
+  failure and a real non-ok `quick_check`; `4525655` adds the note's review-fix section. Worker CI: format, lint,
+  typecheck, build, bundle (191.94 KB gzip), E2E (118 passed, 2 skipped) and audit exit 0; test:coverage failed
+  only on the K28 `commands.test.tsx` Mod+K flake, which passed alone (14/14); `backup.ts` 96.98 % lines.
+- Coordinator check: the diff touches only `apps/server/**`, `.gitignore` and notes; merge-tree clean against
+  `edfc146`; deleting the `quick_check failed` throw makes the new test fail (1 failed, 23 passed) and the file
+  was restored byte for byte. Coordinator commit `e373765` wraps the new `.dev.vars.example` comment (213
+  columns) and drops its repeated relative-path sentence.
+- **Merged `8b9da90`** (`--no-ff`); lint and typecheck exit 0 after the merge and the server backup, CLI and
+  config tests pass on the merged tree. L1 checks the 0700/0600 modes on a POSIX host and uses absolute backup
+  paths (`352baca`). Ports 4990, 4991, 4995 and 4996 are free.
