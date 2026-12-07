@@ -159,4 +159,55 @@ describe('app/registry', () => {
       ]),
     ).toThrow(/Shortcut key clash/);
   });
+
+  it('supports palette-only commands without keys while still rejecting duplicate ids and blank keys', () => {
+    const valid = buildRegistry([
+      {
+        commands: [
+          { id: 'checkin.accept', label: 'Accept check-in', scope: '/check-in', run: noop },
+          { id: 'checkin.keep', label: 'Keep current targets', scope: '/check-in', run: noop },
+          { id: 'checkin.help', keys: 'h', label: 'Check-in help', scope: '/check-in', run: noop },
+          { id: 'global.keyless', label: 'Global palette action', scope: 'global', run: noop },
+        ],
+      },
+    ]);
+    expect(valid.commands.map((c) => c.id)).toEqual([
+      'checkin.accept',
+      'checkin.keep',
+      'checkin.help',
+      'global.keyless',
+    ]);
+    expect(valid.commands[0]?.keys).toBeUndefined();
+    expect(valid.commands[1]?.keys).toBeUndefined();
+    expect(valid.commands[2]?.keys).toBe('h');
+
+    // Duplicate keyless command id still throws
+    expect(() =>
+      buildRegistry([
+        { commands: [{ id: 'checkin.accept', label: 'Accept', scope: '/check-in', run: noop }] },
+        { commands: [{ id: 'checkin.accept', label: 'Accept 2', scope: '/targets', run: noop }] },
+      ]),
+    ).toThrow(/Duplicate command id "checkin\.accept"/);
+
+    // Blank keys throw explicitly instead of registering an empty shortcut
+    expect(() =>
+      buildRegistry([
+        {
+          commands: [
+            { id: 'checkin.blank', keys: '  ', label: 'Blank', scope: '/check-in', run: noop },
+          ],
+        },
+      ]),
+    ).toThrow('Command "checkin.blank" has blank keys; omit keys for a palette-only command.');
+
+    expect(() =>
+      buildRegistry([
+        {
+          commands: [
+            { id: 'checkin.empty', keys: '', label: 'Empty', scope: '/check-in', run: noop },
+          ],
+        },
+      ]),
+    ).toThrow('Command "checkin.empty" has blank keys; omit keys for a palette-only command.');
+  });
 });

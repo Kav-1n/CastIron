@@ -232,7 +232,10 @@ All paths under `apps/web/src/` unless stated.
 15. **Derived data.** `exerciseStats` (§6) through `getDerived` / `useDerived`, computed by core `exerciseStats` from
     `sets` and `workouts`, with an exported `calcVersion`. Per exercise: best e1RM, PRs (weight, reps at a weight,
     e1RM, volume), last session. Its `inputTables` also include `customExercises` and `catalogExercises`: B4a bumps
-    the catalog stores' table versions after a catalog load, so the cache recomputes once the catalog arrives.
+    the catalog stores' table versions after a catalog load, so the cache recomputes once the catalog arrives. They
+    include `bodyMetrics` too (ARCHITECTURE §6, A1x): a bodyweight set in a workout whose `bodyweight` is null uses
+    the trend weight on that workout's date, so a new weigh-in can change its stats. With no weigh-in at all, that
+    set's load-based stats (e1RM, weight PRs, volume) are skipped.
 16. **`ExerciseHistoryPanel`.** The last 3 sessions, PRs and best e1RM from `exerciseStats`. It appears in the desktop
     logger's inspector (D1) and on the exercise detail. B7b later links it to `/progress/exercise/$id`.
 17. **Contributions.**

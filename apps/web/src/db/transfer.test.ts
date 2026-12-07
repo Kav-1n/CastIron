@@ -613,6 +613,42 @@ describe('importData never rejects for bad input (B4a review, issue 2)', () => {
     );
   });
 
+  it('skips a same-id record whose merge with the one before it is too large (B4a re-review 1, new issue 2)', async () => {
+    const first = dayStatusSized(DAY, 25_434, 'x_a');
+    const second = { ...dayStatusSized(DAY, 25_435, 'x_b'), id: first.id };
+    const report = await importData(file({ dayStatus: [first, second] }));
+    expect(report).toMatchObject({ ok: true, imported: 1, failedTotal: 1, deduped: 0 });
+    expect(report.failed[0]).toMatchObject({ table: 'dayStatus', index: 1, id: first.id });
+    expect(await liveForDay(DAY)).toEqual([first]);
+    expect((await db.outbox.toArray()).map((r) => r.id)).toEqual([first.id]);
+  });
+
+  it('skips a record whose stored row cannot merge, by id or by key (B4a re-review 1, new issue 2)', async () => {
+    // Corrupt stored rows at a version no upcaster starts from: one shares an incoming id, one an incoming key.
+    const sameId = remote('dayStatus', { id: testId(), day: DAY, complete: true, note: '' });
+    const sameKey = remote('dayStatus', {
+      id: testId(),
+      day: '2026-12-07',
+      complete: true,
+      note: '',
+    });
+    const storedById = { ...sameId, v: 0 };
+    const storedByKey = { ...sameKey, id: testId(), v: 0 };
+    await db.dayStatus.bulkPut([storedById, storedByKey] as never);
+    const before = await dumpStores(db, KEY_FOOTPRINT);
+    const report = await importData(file({ dayStatus: [sameId, sameKey] }));
+    expect(report).toMatchObject({ ok: true, imported: 0, failedTotal: 2 });
+    // The id clash fails in the merge; the key clash fails the dedupe check before it is written.
+    expect(report.failed).toHaveLength(2);
+    const byId = report.failed.find((f) => f.index === 0);
+    expect(byId?.id).toBe(sameId.id);
+    expect(byId?.message).toMatch(/no upcaster/);
+    expect(report.failed).toContainEqual(
+      expect.objectContaining({ index: 1, id: sameKey.id, message: IMPORT_KEY_TOO_LARGE }),
+    );
+    expect(await dumpStores(db, KEY_FOOTPRINT)).toEqual(before);
+  });
+
   const cyclic: Record<string, unknown> = {};
   cyclic['self'] = cyclic;
   let deep: unknown = [];
