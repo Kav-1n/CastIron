@@ -75,7 +75,7 @@ describe('/body/photos', () => {
 
   it('opens a stored row whose day is not a valid day, labelled Undated', async () => {
     await putPhoto(photo('a', '2026-12-01', 'front'));
-    // Written straight to the table (with a finite 	akenAt, the index key): the write path would refuse this row, a corrupt or older one may exist.
+    // Written straight to the table (with a finite `takenAt`, the index key): the write path would refuse this row, a corrupt or older one may exist.
     await getDb().photos.put({
       ...photo('bad', '', 'side'),
       takenAt: Date.parse('2026-11-01T09:00:00Z'),
