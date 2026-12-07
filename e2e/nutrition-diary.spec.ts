@@ -1,0 +1,196 @@
+import type { Page } from '@playwright/test';
+import {
+  OATS,
+  SECTION_IDS,
+  YOGURT,
+  atNoon,
+  diaryEntry,
+  localDay,
+  waterLog,
+} from './fixtures/nutrition/records';
+import { seedRecords } from './support/seed';
+import { expect, expectNoAxeViolations, test } from './support/test';
+
+/**
+ * B5a: the food diary (`/food/$day`) on every project. Records are seeded through the import path before the first
+ * navigation (e2e/support/seed.ts), so each test starts from a known day.
+ */
+
+// page.route can't see requests a service worker makes; keep the worker out so the seed page is always routed.
+test.use({ serviceWorkers: 'block' });
+
+// Modal scans: the inert page behind an open sheet or dialog has no visible main landmark or h1.
+const MODAL_AXE = { disableRules: ['landmark-one-main', 'page-has-heading-one'] };
+
+const today = localDay();
+
+async function openDiary(page: Page, day = today): Promise<void> {
+  await page.goto(`/food/${day}`);
+  await expect(page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
+    timeout: 15_000,
+  });
+}
+
+function entryButton(page: Page, name: string) {
+  return page.getByRole('button', { name: new RegExp(`^Edit ${name}`) });
+}
+
+test.describe('Food diary', () => {
+  // Each test seeds first; the seed helper bundles its browser entry with Vite once per worker.
+  test.beforeEach(() => {
+    test.setTimeout(60_000);
+  });
+
+  test('[NU-1] shows the seeded day in sections with totals and water', async ({ page }) => {
+    await seedRecords(page, {
+      diaryEntries: [
+        diaryEntry(OATS, { day: today, grams: 50, loggedAt: atNoon(today, -240) }),
+        diaryEntry(YOGURT, { day: today, grams: 150, sectionId: SECTION_IDS.lunch }),
+      ],
+      waterLogs: [waterLog(today, 500)],
+    });
+    await openDiary(page);
+
+    await expect(entryButton(page, 'Rolled oats')).toBeVisible();
+    await expect(entryButton(page, 'Greek yogurt, plain')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Breakfast/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Lunch/ })).toBeVisible();
+    // 50 g oats (6.6 g) + 150 g yogurt (13.5 g) = 20.1 g protein.
+    await expect(page.getByText(/20\.1\s?g/).first()).toBeVisible();
+    await expect(page.getByTestId('water-panel')).toContainText('500 ml');
+    await expectNoAxeViolations(page);
+
+    // Timeline view lists the same entries by time.
+    await page.getByRole('radio', { name: 'Timeline' }).click();
+    await expect(page).toHaveURL(/mode=timeline/);
+    await expect(entryButton(page, 'Rolled oats')).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+
+  test('[NU-4] quick add saves with Ctrl+Enter', async ({ page }) => {
+    await page.goto(`/food/${today}/add?tab=quick&section=${SECTION_IDS.lunch}`);
+    const form = page.getByRole('form', { name: 'Quick add' });
+    await expect(form).toBeVisible({ timeout: 15_000 });
+    await form.getByRole('textbox', { name: /^Calories/ }).fill('290');
+    await form.getByRole('textbox', { name: 'Protein (g)' }).fill('20');
+    await form.getByRole('textbox', { name: 'Carbs (g)' }).fill('30');
+    await form.getByRole('textbox', { name: 'Fat (g)' }).fill('10');
+    await form.getByRole('textbox', { name: /^Label/ }).fill('Office cake');
+    await expectNoAxeViolations(page);
+    await form.getByRole('textbox', { name: 'Fat (g)' }).press('Control+Enter');
+
+    await expect(page.getByText(/^Added Office cake to Lunch/)).toBeVisible();
+    await expect(form.getByRole('textbox', { name: /^Label/ })).toHaveValue('');
+
+    await page.getByRole('button', { name: 'Close Add food' }).click();
+    await expect(page).toHaveURL(new RegExp(`/food/${today}$`));
+    await expect(entryButton(page, 'Office cake')).toBeVisible();
+  });
+
+  test('[NU-5] logs water from a preset and a custom amount', async ({ page }) => {
+    await openDiary(page);
+    const water = page.getByTestId('water-panel');
+
+    await water.getByRole('button', { name: 'Add 250 ml water' }).click();
+    await expect(page.getByText('+250 ml water added')).toBeVisible();
+
+    await water.getByRole('button', { name: 'Custom amount' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add water' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Amount (ml)' }).fill('400');
+    await expectNoAxeViolations(page, MODAL_AXE);
+    await dialog.getByRole('button', { name: 'Add water' }).click();
+    await expect(dialog).toBeHidden();
+
+    const logged = water.getByRole('list', { name: 'Water logged' });
+    await expect(logged.getByRole('listitem')).toHaveCount(2);
+    await expect(water).toContainText('650 ml');
+  });
+
+  test('[NU-6][NU-7] confirms the day and shows honest micronutrient gaps', async ({ page }) => {
+    await seedRecords(page, {
+      diaryEntries: [
+        diaryEntry(OATS, { day: today, grams: 50 }),
+        diaryEntry(YOGURT, { day: today, grams: 150 }),
+      ],
+    });
+    await openDiary(page);
+
+    const pill = page.getByTestId('completeness-pill');
+    await expect(pill).toBeVisible();
+    await pill.click();
+    const dialog = page.getByRole('dialog', { name: 'Is this day complete?' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('radio', { name: /^Complete/ }).check();
+    await expectNoAxeViolations(page, MODAL_AXE);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(pill).toHaveText(/Day complete/);
+    await expect(pill).toBeFocused();
+
+    await page.getByRole('button', { name: 'Micros' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Micronutrients' });
+    await expect(sheet).toBeVisible();
+    // Oats carry fibre, the yogurt has none recorded: the sum says so instead of counting it as zero.
+    await expect(sheet.getByText('Data incomplete (1 of 2 entries missing)').first()).toBeVisible();
+    await expectNoAxeViolations(page, MODAL_AXE);
+  });
+
+  test('[NU-8] selects several entries and saves them as a meal', async ({ page }) => {
+    await seedRecords(page, {
+      diaryEntries: [
+        diaryEntry(OATS, { day: today, grams: 50 }),
+        diaryEntry(YOGURT, { day: today, grams: 150 }),
+      ],
+    });
+    await openDiary(page);
+
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+    await page.getByRole('button', { name: /^Select Rolled oats/ }).click();
+    await page.getByRole('button', { name: /^Select Greek yogurt/ }).click();
+    const bar = page.getByRole('region', { name: 'Selected foods' });
+    await expect(bar).toContainText('2 selected');
+    await expectNoAxeViolations(page);
+
+    await bar.getByRole('button', { name: 'Save as meal' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Save as meal' });
+    await dialog.getByRole('textbox', { name: 'Meal name' }).fill('Usual breakfast');
+    await expectNoAxeViolations(page, MODAL_AXE);
+    await dialog.getByRole('button', { name: 'Save meal' }).click();
+    await expect(page.getByText('Saved meal Usual breakfast')).toBeVisible();
+
+    await page.goto(`/food/${today}/add?tab=mine`);
+    const mine = page.getByRole('list', { name: 'Your foods' });
+    await expect(mine.getByRole('button', { name: /^Log saved meal Usual breakfast/ })).toBeVisible(
+      {
+        timeout: 15_000,
+      },
+    );
+  });
+
+  test('[NU-3] delete shows an Undo toast; Undo and Mod+Z both restore', async ({ page }) => {
+    await seedRecords(page, { diaryEntries: [diaryEntry(OATS, { day: today, grams: 50 })] });
+    await openDiary(page);
+
+    // Delete from the edit sheet, then the toast's Undo button.
+    await entryButton(page, 'Rolled oats').click();
+    const sheet = page.getByRole('dialog', { name: 'Rolled oats' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Delete' }).click();
+    const toast = page.getByText('Deleted Rolled oats. Press Undo to restore.');
+    await expect(toast).toBeVisible();
+    await expect(entryButton(page, 'Rolled oats')).toHaveCount(0);
+    await expectNoAxeViolations(page);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(entryButton(page, 'Rolled oats')).toBeVisible();
+
+    // Delete again, then Mod+Z (Ctrl or Cmd) with focus outside any text field.
+    await entryButton(page, 'Rolled oats').click();
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Delete' }).click();
+    await expect(entryButton(page, 'Rolled oats')).toHaveCount(0);
+    await expect(toast).toBeVisible();
+    await page.keyboard.press('Control+z');
+    await expect(entryButton(page, 'Rolled oats')).toBeVisible();
+  });
+});
