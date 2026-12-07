@@ -67,6 +67,7 @@ export function ScheduleSection({
       {shift.enabled ? (
         <NumericInput
           label="Shift size"
+          isRequired
           unit="%"
           value={shift.pct}
           min={0}
@@ -127,6 +128,7 @@ export function WaterSection({
       <MeasureInput
         key={resetKey}
         label="Daily water"
+        isRequired
         unit={volumeUnit}
         canonical={waterMl}
         maximumFractionDigits={volumeUnit === 'ml' ? 0 : 1}
