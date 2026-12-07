@@ -46,9 +46,135 @@ const ZOD_MESSAGE_APPS =
 const NO_ZOD = [{ name: 'zod', message: ZOD_MESSAGE_APPS }];
 const NO_ZOD_SUBPATHS = [{ regex: '^zod/', message: ZOD_MESSAGE_APPS }];
 
+// --- Web layers (ARCHITECTURE §2.1 web rows, B4a) ------------------------------------------------------
+
+/** Relative paths not in normal form (`./..`, `/./`, `//`, `dir/..`) could dodge the layer rules below. */
+const WEB_NORMAL_FORM = {
+  regex: '^\\./\\.\\.(/|$)|/\\.(/|$)|//|(^|/)(?!\\.\\.?(/|$))[^/]+/\\.\\.(/|$)',
+  message:
+    'Write import paths in normal form (no "./..", "/./", "//" or "folder/.."), so the layer import rules apply (ARCHITECTURE §2.1).',
+};
+
+const LIB_FORBIDDEN = '(db|sync|ui|features|app|workers)';
+const LIB_MESSAGE =
+  'src/lib imports only @castiron/core and packages, never db, sync, ui, features, app or workers (ARCHITECTURE §2.1). Register a callback instead (e.g. db/diagnostics.ts registers the log sink).';
+const LIB_RULES = [
+  { regex: `^@/${LIB_FORBIDDEN}(/|$)`, message: LIB_MESSAGE },
+  { regex: `^(\\.\\./)+${LIB_FORBIDDEN}(/|$)`, message: LIB_MESSAGE },
+  WEB_NORMAL_FORM,
+];
+
+// Workers may reach into src only for lib/**, db/read/** and db/keys.ts (never the db write path). Packages
+// (comlink, minisearch, hash-wasm, zxing-wasm, ...), `?url` assets and @castiron/core/* stay allowed.
+const WORKER_ALLOWED = '(lib|db/read)(/|$)|db/keys(\\.ts)?$';
+const WORKER_MESSAGE =
+  'A worker may import from src only lib/**, db/read/** and db/keys.ts, never the db write path (ARCHITECTURE §2.1).';
+function workerRules(depth) {
+  return [
+    { regex: `^@/(?!${WORKER_ALLOWED})`, message: WORKER_MESSAGE },
+    { regex: `^(\\.\\./){${String(depth + 1)}}(?!${WORKER_ALLOWED})`, message: WORKER_MESSAGE },
+    WEB_NORMAL_FORM,
+  ];
+}
+
+// db/read/* is what workers import, so it must not pull in the write path: siblings, ../schema, ../open,
+// lib, core and dexie only.
+const DB_READ_MESSAGE =
+  'db/read/* may import only its siblings, ../schema.ts, ../open.ts, lib, core and dexie, never the write path, because workers import it (ARCHITECTURE §2.1).';
+const DB_READ_RULES = [
+  { regex: '^\\.\\./(?!(schema|open)(\\.ts)?$|\\.\\./lib(/|$))', message: DB_READ_MESSAGE },
+  { regex: '^@/(?!lib(/|$))', message: DB_READ_MESSAGE },
+  WEB_NORMAL_FORM,
+];
+
+// Features may import only types from app/contributions.ts (the value ban is the typescript-eslint rule below).
+const NO_APP_FROM_FEATURES = {
+  regex: '^@/app(/(?!contributions(\\.ts)?$)|$)',
+  message:
+    'Features must not import from src/app, except types from "@/app/contributions" (ARCHITECTURE §2.1, §3.4).',
+};
+const CONTRIBUTIONS_TYPES_ONLY_PATHS = ['@/app/contributions', '@/app/contributions.ts'].map(
+  (name) => ({
+    name,
+    allowTypeImports: true,
+    message:
+      'Features may import only types from app/contributions.ts (use `import type`); register contributions from the feature index instead (ARCHITECTURE §3.4).',
+  }),
+);
+
+/**
+ * Layer bans of one src folder (ARCHITECTURE §2.1): `@/<layer>` and relative `../<layer>` imports of the listed
+ * src folders. `(\.\./)+` matches any climb, so a file at any depth is covered.
+ */
+function layerBans(folders, message) {
+  const names = `(${folders.join('|')})`;
+  return [
+    { regex: `^@/${names}(/|$)`, message },
+    { regex: `^(\\.\\./)+${names}(/|$)`, message },
+    WEB_NORMAL_FORM,
+  ];
+}
+
+// ui/ imports only lib, core and its packages (react-aria-components, lucide-react, uplot).
+const UI_RULES = layerBans(
+  ['db', 'sync', 'features', 'app', 'workers'],
+  'src/ui imports only lib, @castiron/core and its UI packages, never db, sync, features, app or workers (ARCHITECTURE §2.1). Pass data in through props.',
+);
+// db/ imports only lib, core, dexie and dexie-react-hooks.
+const DB_RULES = layerBans(
+  ['ui', 'sync', 'features', 'app', 'workers'],
+  'src/db imports only lib, @castiron/core, dexie and dexie-react-hooks, never ui, sync, features, app or workers (ARCHITECTURE §2.1).',
+);
+// sync/ imports db, lib and core; workers only as types (the typescript-eslint rule below).
+const SYNC_RULES = layerBans(
+  ['ui', 'features', 'app'],
+  'src/sync imports only db, lib and @castiron/core, never ui, features or app (ARCHITECTURE §2.1).',
+);
+// Features use db and sync only through their public entries (§5), and never a worker module's values. The relative
+// bans cover files the per-depth escape rule misses (directly in features/, or deeper than its blocks), and the
+// normal form stops "./.." and "@/lib/.." paths from dodging every feature rule (B4a re-review 1, new issue 1).
+const FEATURE_LAYER_RULES = [
+  {
+    regex: '^(@/|(\\.\\./)+)(db|sync)/',
+    message:
+      'Features import db and sync only through their public entries ("@/db", "@/sync"), never their internals (ARCHITECTURE §2.1, §5).',
+  },
+  {
+    regex: '^(\\.\\./)+app(/|$)',
+    message:
+      'Features must not import from src/app, except types from "@/app/contributions" (ARCHITECTURE §2.1, §3.4).',
+  },
+  WEB_NORMAL_FORM,
+];
+// Worker tests may seed data through db (the write path included), but keep the other worker layer bans.
+const WORKER_TEST_RULES = layerBans(
+  ['ui', 'sync', 'features', 'app'],
+  'Worker tests may import db to seed test data, never ui, sync, features or app (ARCHITECTURE §2.1).',
+);
+const WORKERS_TYPES_ONLY_MESSAGE =
+  'Import only types from src/workers (use `import type`); spawn workers through their public entry (ARCHITECTURE §2.1).';
+const WORKERS_TYPES_ONLY = [
+  { regex: '^@/workers(/|$)', allowTypeImports: true, message: WORKERS_TYPES_ONLY_MESSAGE },
+  { regex: '^(\\.\\./)+workers(/|$)', allowTypeImports: true, message: WORKERS_TYPES_ONLY_MESSAGE },
+];
+const SYNC_TYPE_RULES = ['error', { patterns: WORKERS_TYPES_ONLY }];
+const FEATURE_TYPE_RULES = [
+  'error',
+  { paths: CONTRIBUTIONS_TYPES_ONLY_PATHS, patterns: WORKERS_TYPES_ONLY },
+];
+
 /** Builds the web `no-restricted-imports` options for one kind of file. */
-function webImportRules({ allowDexie = false, featureEscapeDepth = null } = {}) {
-  const patterns = [...NO_SERVER_FROM_WEB, NO_FEATURE_INTERNALS, ...NO_ZOD_SUBPATHS];
+function webImportRules({
+  allowDexie = false,
+  featureEscapeDepth = null,
+  extraPatterns = [],
+} = {}) {
+  const patterns = [
+    ...NO_SERVER_FROM_WEB,
+    NO_FEATURE_INTERNALS,
+    ...NO_ZOD_SUBPATHS,
+    ...extraPatterns,
+  ];
   if (featureEscapeDepth !== null) {
     // Inside src/features/<area>/..., relative imports may not leave the area folder. Cross-area and
     // shared imports use the "@/" alias, which the NO_FEATURE_INTERNALS rule then constrains to index files.
@@ -292,14 +418,74 @@ export default defineConfig(
     languageOptions: { globals: globals.serviceworker },
   },
   {
-    files: [`${WEB_SRC}/db/**/*.{ts,tsx}`, `${WEB_SRC}/sync/**/*.{ts,tsx}`],
-    rules: { 'no-restricted-imports': webImportRules({ allowDexie: true }) },
+    files: [`${WEB_SRC}/ui/**/*.{ts,tsx}`],
+    rules: { 'no-restricted-imports': webImportRules({ extraPatterns: UI_RULES }) },
+  },
+  {
+    files: [`${WEB_SRC}/db/**/*.{ts,tsx}`],
+    rules: {
+      'no-restricted-imports': webImportRules({ allowDexie: true, extraPatterns: DB_RULES }),
+    },
+  },
+  {
+    files: [`${WEB_SRC}/sync/**/*.{ts,tsx}`],
+    rules: {
+      'no-restricted-imports': webImportRules({ allowDexie: true, extraPatterns: SYNC_RULES }),
+      '@typescript-eslint/no-restricted-imports': SYNC_TYPE_RULES,
+    },
+  },
+  {
+    // DB_READ_RULES already ban every `@/` path but lib and every `../` path but schema, open and ../lib, so they
+    // include the db layer bans.
+    files: [`${WEB_SRC}/db/read/**/*.{ts,tsx}`],
+    rules: {
+      'no-restricted-imports': webImportRules({ allowDexie: true, extraPatterns: DB_READ_RULES }),
+    },
+  },
+  {
+    files: [`${WEB_SRC}/lib/**/*.{ts,tsx}`],
+    rules: { 'no-restricted-imports': webImportRules({ extraPatterns: LIB_RULES }) },
+  },
+  // Workers: one block per folder depth, because the relative climb to src depends on it. A deeper file keeps
+  // the depth-0 (strictest) rules of the catch-all block.
+  {
+    files: [`${WEB_SRC}/workers/**/*.{ts,tsx}`],
+    rules: { 'no-restricted-imports': webImportRules({ extraPatterns: workerRules(0) }) },
+  },
+  ...Array.from({ length: 7 }, (_, depth) => ({
+    files: [`${WEB_SRC}/workers/${'*/'.repeat(depth)}*.{ts,tsx}`],
+    rules: { 'no-restricted-imports': webImportRules({ extraPatterns: workerRules(depth) }) },
+  })),
+  // Tests of the read helpers and workers may seed data through the write path (their folder's layer bans stay).
+  {
+    files: [`${WEB_SRC}/db/read/**/*.test.{ts,tsx}`],
+    rules: {
+      'no-restricted-imports': webImportRules({ allowDexie: true, extraPatterns: DB_RULES }),
+    },
+  },
+  {
+    files: [`${WEB_SRC}/workers/**/*.test.{ts,tsx}`],
+    rules: { 'no-restricted-imports': webImportRules({ extraPatterns: WORKER_TEST_RULES }) },
   },
   // Features: no relative imports out of the area folder. One block per folder depth (eslint globs do not
   // cross "/"), because a later block replaces an earlier block's options for the same rule.
+  {
+    files: [`${WEB_SRC}/features/**/*.{ts,tsx}`],
+    rules: {
+      'no-restricted-imports': webImportRules({
+        extraPatterns: [NO_APP_FROM_FEATURES, ...FEATURE_LAYER_RULES],
+      }),
+      '@typescript-eslint/no-restricted-imports': FEATURE_TYPE_RULES,
+    },
+  },
   ...Array.from({ length: 7 }, (_, depth) => ({
     files: [`${WEB_SRC}/features/*/${'*/'.repeat(depth)}*.{ts,tsx}`],
-    rules: { 'no-restricted-imports': webImportRules({ featureEscapeDepth: depth }) },
+    rules: {
+      'no-restricted-imports': webImportRules({
+        featureEscapeDepth: depth,
+        extraPatterns: [NO_APP_FROM_FEATURES, ...FEATURE_LAYER_RULES],
+      }),
+    },
   })),
 
   // Core: pure.
@@ -350,6 +536,18 @@ export default defineConfig(
         allowedBare: ['vitest', 'eslint'],
         allowedModules: [],
         depth: 0,
+      }),
+    },
+  },
+  {
+    // The sideEffects test reads core's own package.json: it may climb one folder above src, nothing else changes.
+    files: [`${CORE_SRC}/schema/side-effects.test.ts`],
+    rules: {
+      'no-restricted-imports': coreImportRules({
+        module: 'testing',
+        allowedBare: ['vitest'],
+        allowedModules: [],
+        depth: 1,
       }),
     },
   },

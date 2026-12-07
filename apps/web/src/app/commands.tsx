@@ -20,7 +20,12 @@ import {
 } from '@/ui/focusRestore';
 import { dismissLatestToast, triggerActiveUndo } from '@/ui/Toast';
 import type { PaletteEntry } from './CommandOverlays';
-import type { ActionContext, CommandContribution, CommandScope } from './contributions';
+import type {
+  ActionContext,
+  CommandContribution,
+  CommandScope,
+  KeyedCommandContribution,
+} from './contributions';
 import { normalizeKeyCombo, useAppRegistry } from './registry';
 
 const LazyCommandOverlays = lazy(() =>
@@ -432,6 +437,11 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
     [allCommands, pathname],
   );
 
+  const keyedActiveCommands = useMemo<readonly KeyedCommandContribution[]>(
+    () => activeCommands.filter((cmd): cmd is KeyedCommandContribution => cmd.keys !== undefined),
+    [activeCommands],
+  );
+
   // Cancel any pending chord whenever focus enters an input-like element or guarded widget role.
   useEffect(() => {
     const handleFocusIn = (event: FocusEvent) => {
@@ -487,7 +497,9 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
       // 3. Mod+Enter runs any scoped Mod+Enter command (works inside inputs and when 2.1.4 switch is off).
       if (hasMod && !event.shiftKey && event.key === 'Enter') {
         clearPendingChord();
-        const match = activeCommands.find((cmd) => normalizeKeyCombo(cmd.keys) === 'mod+enter');
+        const match = keyedActiveCommands.find(
+          (cmd) => normalizeKeyCombo(cmd.keys) === 'mod+enter',
+        );
         if (match) {
           event.preventDefault();
           void match.run(actionContext);
@@ -556,7 +568,7 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         const chordCombo = `${chordPrefixRef.current} ${normalized}`;
         clearPendingChord();
         event.preventDefault();
-        const match = activeCommands.find((cmd) => normalizeKeyCombo(cmd.keys) === chordCombo);
+        const match = keyedActiveCommands.find((cmd) => normalizeKeyCombo(cmd.keys) === chordCombo);
         if (match) {
           void match.run(actionContext);
         }
@@ -575,7 +587,7 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
       if (isPaletteOpen) return;
 
       // 6c. Start a `g` chord if any active command uses `g <key>`.
-      const hasChord = activeCommands.some((cmd) =>
+      const hasChord = keyedActiveCommands.some((cmd) =>
         normalizeKeyCombo(cmd.keys).startsWith(`${normalized} `),
       );
       if (hasChord) {
@@ -589,7 +601,7 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
       }
 
       // 6d. Direct single-key match.
-      const match = activeCommands.find((cmd) => normalizeKeyCombo(cmd.keys) === normalized);
+      const match = keyedActiveCommands.find((cmd) => normalizeKeyCombo(cmd.keys) === normalized);
       if (match) {
         event.preventDefault();
         void match.run(actionContext);
@@ -602,10 +614,10 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
     };
   }, [
     actionContext,
-    activeCommands,
     clearPendingChord,
     isPaletteOpen,
     isShortcutsOpen,
+    keyedActiveCommands,
     shortcutsEnabled,
   ]);
 
@@ -646,7 +658,7 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
       entries.push({
         id: cmd.id,
         label: cmd.label,
-        keys: cmd.keys,
+        ...(cmd.keys ? { keys: cmd.keys } : {}),
         group: cmd.scope === 'global' ? 'Navigation' : 'This page',
         run: () => {
           if (cmd.id === 'shell.shortcuts') {
@@ -666,13 +678,13 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
 
   const isMac = isMacPlatform();
 
-  const globalCommands = useMemo(
-    () => activeCommands.filter((cmd) => cmd.scope === 'global'),
-    [activeCommands],
+  const globalCommands = useMemo<readonly KeyedCommandContribution[]>(
+    () => keyedActiveCommands.filter((cmd) => cmd.scope === 'global'),
+    [keyedActiveCommands],
   );
-  const scopedCommands = useMemo(
-    () => activeCommands.filter((cmd) => cmd.scope !== 'global'),
-    [activeCommands],
+  const scopedCommands = useMemo<readonly KeyedCommandContribution[]>(
+    () => keyedActiveCommands.filter((cmd) => cmd.scope !== 'global'),
+    [keyedActiveCommands],
   );
 
   const handlePaletteAction = useCallback(
