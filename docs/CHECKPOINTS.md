@@ -827,3 +827,41 @@ Newest last. One entry per milestone: what changed, where, and verification.
   one table row in `docs/notes/B2c.md`, an `Object.hasOwn` lookup in a test), checked with format, lint, typecheck
   and the `tools/data` unit tests; no data build and no E2E. Issue 2 (`inferDefaults` should see the curated
   equipment) is outside B2c's spec and could change older overrides, so it is deferred as K31.
+
+## 2026-12-07 03:46 EST — B2c merged; B4c started; B5a and B7a2 built and in review; palette axe failure
+
+- **B2c merged** (`6f60c10`, 03:15). Merge gate: lint, format and typecheck exit 0; vitest (`--maxWorkers=2`) 2,216
+  passed and 1 skipped; build; check:bundle 191.61 KB gzip; desktop-chromium E2E 40 of 40. WebKit and audit were
+  skipped because the merged code equals the reviewed CI run plus one test line (`05b50a9`) and integration's `db-csp`
+  budget (`220c7be`). The stale fixture-based `apps/web/public/data` was deleted first, because `data:ensure` keeps any
+  complete copy (K24 now says to do this after every merge that changes `tools/data/fixtures`).
+- **B4c** (entry bundle diet, spec `a9a8d91`) was dispatched at 03:17 to claude-opus high (`ctx_3aaf085002f2`, child
+  `b4c-bundle` from `6f60c10`, E2E_PORT 4960). Its agent did not start within 60 s; the task was resent to the same
+  dispatch at 03:19, as the CLI said, and it started. At 03:40 it found that the entry still loads zod and all 16
+  table schemas through `packages/core/src/sync/hlc.ts`, which imports `HLC_RE` from the full schema barrel (197.62 KB
+  gzip with only the web-side changes). Approved at 03:43: `HLC_RE` moves verbatim to the zod-free `schema/values.ts`,
+  `common.ts` re-exports it, and only hlc.ts's import lines change (the same import-only change is allowed in other
+  `core/sync` modules on the first-render path). No open branch touches those files.
+- **B7a2** (claude-sonnet `ctx_64bbafe2abcc`) finished at 03:30: HEAD `c3339a2` (merging integration `5f32c3c`); 110
+  unit files with 2,320 passed and 1 skipped; 193.70 KB gzip; audit passed; body E2E in Chromium 46 passed, in WebKit
+  75 passed and 16 skipped (the photo specs that save a Blob, skipped only in WebKit on Windows; K30). Cross-family
+  review by gemini-4-neon high (`ctx_9f70f7137610`, E2E_PORT 4952) since 03:36.
+- **B5a** (claude-opus `ctx_b2d06ee4f1e3`) finished at 03:42: HEAD `3b9c7a4`; 121 unit files with 2,410 passed and 1
+  skipped (nutrition 94.58% lines); 195.63 KB gzip; no console-guard allowances. Under load its E2E had 19 failures (18
+  WebKit timeouts and `db-perf` in Chromium), all passing alone, except `shell.spec.ts:329` in WebKit: the test's
+  next `page.goto` cancels the boot catalog fetch, which WebKit reports as a page error (`db-sw.spec.ts:57` waits for
+  networkidle for the same reason). It added `quietChunk`, so a Today card chunk cancelled by navigation stays pending
+  instead of reaching an error boundary. Cross-family review by gemini-4-carbon high (`ctx_d9cf817b5135`, E2E_PORT
+  4955) since 03:44.
+- **Palette axe failure:** on B7a2, `e2e/shell.spec.ts:411` (axe with the Command Palette open) fails in all three
+  projects with `scrollable-region-focusable`. Cause (checked in node_modules): axe-core 4.14.1 exempts a combobox's
+  popup only when an element with `role=combobox` controls it, and React Aria 1.23's Autocomplete gives the search
+  field `aria-controls` and `aria-activedescendant` but no combobox role, so the list, which scrolls once there are
+  more than about 10 commands, is flagged. Keyboard users reach every option from the field (active descendant), so
+  the coordinator fixes the test on integration: the palette scans exempt that rule with a reason, and a new test
+  checks that arrow keys reach and reveal the last command. Adding `role=combobox` (it would override React Aria's
+  semantics) or an extra tab stop was rejected. B5a, B6a and B7a1 were told at 03:38 not to change the shell for it.
+  The same commit fixes `shell.spec.ts:329` (wait for the network to settle before the next navigation).
+- K31 adds the pike push-up's level (NASM rates it advanced; the catalog says intermediate). B7a1's watchdog alerts
+  came while it ran its staged CI; no action. Orca restarted at about 03:35; at 03:41 every running worker was still
+  live, so none needed resuming.
