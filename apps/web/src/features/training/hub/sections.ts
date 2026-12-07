@@ -1,11 +1,17 @@
 /**
- * Ordered section descriptors for the `/train` hub (B6a deliverable 2).
+ * Ordered section descriptors for the `/train` hub (B6a deliverable 2, B6b-1 deliverable 4).
  *
- * B6b appends Up next, Routines, Programs, "Choose a starter program" and the deload banner
- * here without rewriting `TrainHubPage.tsx`.
+ * B6b-1 exports `EXTRA_HUB_SECTIONS` (Up next / Choose a starter program, Equipment notice,
+ * desktop My Routines and Active Program cards). B6b-2 appends its deload banner here without
+ * touching `TrainHubPage.tsx`.
  */
 import type { ComponentType } from 'react';
 import type { TableRecord } from '@castiron/core/schema';
+import {
+  HubDesktopActiveProgramSection,
+  HubDesktopRoutinesSection,
+  HubUpNextSection,
+} from '../programs/TrainHubProgramSections';
 
 export interface TrainHubSectionContext {
   readonly activeWorkout: TableRecord<'workouts'> | null;
@@ -22,6 +28,18 @@ export interface TrainHubSectionDescriptor {
   readonly column: 'full' | 'left' | 'right';
   readonly Component: ComponentType<{ readonly ctx: TrainHubSectionContext }>;
 }
+
+/** Extra hub sections contributed by B6b-1 (and later B6b-2 deload banner). */
+export const EXTRA_HUB_SECTIONS: readonly TrainHubSectionDescriptor[] = [
+  { id: 'up-next', order: 15, column: 'left', Component: HubUpNextSection },
+  { id: 'desktop-routines', order: 35, column: 'left', Component: HubDesktopRoutinesSection },
+  {
+    id: 'desktop-active-program',
+    order: 45,
+    column: 'right',
+    Component: HubDesktopActiveProgramSection,
+  },
+];
 
 /**
  * Sorts hub sections stably by ascending `order`.

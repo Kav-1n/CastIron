@@ -11,7 +11,7 @@
  * and `/train/programs/$id` directly into the array returned by `createTrainingRoutes(parent)`.
  */
 import { createRoute, lazyRouteComponent, type AnyRoute } from '@tanstack/react-router';
-import type { Equipment, Muscle } from '@castiron/core/schema';
+import type { Equipment, Muscle, ProgramTemplate } from '@castiron/core/schema';
 
 export const SEARCH_PARAM_MAX = 200;
 
@@ -111,6 +111,52 @@ export function parseHistorySearch(search: Record<string, unknown>): HistorySear
   };
 }
 
+/** Local mirror of `PROGRAM_TEMPLATES` (verified equal in tests) to keep routes.tsx Zod-free. */
+export const ROUTE_PROGRAM_TEMPLATES: readonly ProgramTemplate[] = [
+  'ppl6',
+  'upperLower4',
+  'fullBody3',
+  '531',
+  'gzclp',
+] as const;
+
+export interface RoutinesSearch {
+  readonly folder?: string | undefined;
+  readonly q?: string | undefined;
+  readonly archived?: boolean | undefined;
+  readonly selected?: string | undefined;
+}
+
+export interface ProgramDetailSearch {
+  readonly template?: ProgramTemplate | undefined;
+}
+
+/**
+ * Parses `/train/routines` search params without Zod; returns every owned key explicitly.
+ */
+export function parseRoutinesSearch(search: Record<string, unknown>): RoutinesSearch {
+  return {
+    folder: optionalString(search['folder']),
+    q: optionalString(search['q']),
+    archived:
+      optionalBool(search['archived']) ??
+      (search['archived'] === 1 ? true : search['archived'] === 0 ? false : undefined),
+    selected: optionalString(search['selected']),
+  };
+}
+
+/**
+ * Parses `/train/programs/$id` search params (`?template=`) without Zod; drops unknown templates.
+ * Handles TanStack Router coercing numeric query values like `?template=531` into numbers.
+ */
+export function parseProgramDetailSearch(search: Record<string, unknown>): ProgramDetailSearch {
+  const raw = search['template'];
+  const normalized = typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : raw;
+  return {
+    template: oneOf(ROUTE_PROGRAM_TEMPLATES, normalized),
+  };
+}
+
 export function createTrainingRoutes(parent: AnyRoute): readonly AnyRoute[] {
   const trainHubRoute = createRoute({
     getParentRoute: () => parent,
@@ -147,5 +193,47 @@ export function createTrainingRoutes(parent: AnyRoute): readonly AnyRoute[] {
     ),
   });
 
-  return [trainHubRoute, workoutRoute, historyRoute, exercisesRoute, exerciseDetailRoute];
+  const routinesRoute = createRoute({
+    getParentRoute: () => parent,
+    path: '/train/routines',
+    validateSearch: parseRoutinesSearch,
+    component: lazyRouteComponent(() => import('./routines/RoutinesPage'), 'RoutinesPage'),
+  });
+
+  const routineDetailRoute = createRoute({
+    getParentRoute: () => parent,
+    path: '/train/routines/$id',
+    component: lazyRouteComponent(
+      () => import('./routines/RoutineDetailPage'),
+      'RoutineDetailPage',
+    ),
+  });
+
+  const programsRoute = createRoute({
+    getParentRoute: () => parent,
+    path: '/train/programs',
+    component: lazyRouteComponent(() => import('./programs/ProgramsPage'), 'ProgramsPage'),
+  });
+
+  const programDetailRoute = createRoute({
+    getParentRoute: () => parent,
+    path: '/train/programs/$id',
+    validateSearch: parseProgramDetailSearch,
+    component: lazyRouteComponent(
+      () => import('./programs/ProgramDetailPage'),
+      'ProgramDetailPage',
+    ),
+  });
+
+  return [
+    trainHubRoute,
+    workoutRoute,
+    historyRoute,
+    exercisesRoute,
+    exerciseDetailRoute,
+    routinesRoute,
+    routineDetailRoute,
+    programsRoute,
+    programDetailRoute,
+  ];
 }

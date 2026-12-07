@@ -1,0 +1,855 @@
+/**
+ * Program creator / editor route (`/train/programs/$id` & `/train/programs/new?template=`,
+ * PRD PG-2, PG-3, PG-8; `screens/train.md` Route 5; B6b-1 deliverables 1, 3 & 6).
+ *
+ * - `$id === 'new'` with valid `?template=` previews and instantiates a starter template fitted to
+ *   the active gym (collecting 5/3/1 Training Maxes or GZCLP T1/T2 starting loads).
+ * - `$id === 'new'` without `?template=` (or with an unknown `?template=`) creates a custom program.
+ * - Live UUID edits an existing program (preserving any synced `deloadEveryWeeks` such as 8 as
+ *   `"Every 8 weeks"` and offering `Adapt program` even after `Not now`).
+ * - Unknown or tombstoned UUID renders `"Program not found"`.
+ * - Desktop uses `SplitPane` (`1fr` editor on left + `420px` Weekly Schedule & Muscle Volume Preview).
+ */
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { ArrowDown, ArrowUp, ChevronLeft, Plus, Trash2 } from 'lucide-react';
+import {
+  NAME_MAX,
+  PROGRAM_ROUTINES_MAX,
+  type MassUnit,
+  type Measure,
+  type ProgramSchedule,
+  type RoutineExercise,
+  type TableRecord,
+} from '@castiron/core/schema';
+import { decimalSeparatorFor, parseDecimal } from '@castiron/core/text';
+import { isReadOnlyRecord, useRecord, useSettings, type PutInput } from '@/db';
+import { isDay, todayDay } from '@/lib/dates';
+import { Banner, ReadOnlyGuard } from '@/ui/Banner';
+import { Button, IconButton } from '@/ui/Button';
+import { Card } from '@/ui/Card';
+import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { SegmentedControl } from '@/ui/RadioGroup';
+import { Select, type SelectOption } from '@/ui/Select';
+import { SplitPane } from '@/ui/SplitPane';
+import { Switch } from '@/ui/Switch';
+import { TextField } from '@/ui/TextField';
+import { ToggleButton } from '@/ui/ToggleButton';
+import { pushToast } from '@/ui/Toast';
+import { GymSwitcher } from '../components/GymSwitcher';
+import { useAllExercises } from '../data';
+import { useGyms, useSubstitutionLookup } from '../gyms';
+import { PG8_PROGRAM_COPY, PROGRAM_COPY } from '../progression/copy';
+import {
+  default531TrainingMaxes,
+  defaultGzclpState,
+  MAIN_LIFT_LABELS,
+  MAIN_LIFTS,
+  readSchemeState531,
+  readSchemeStateGzclp,
+  type MainLift,
+} from '../progression/schemes';
+import { computeProgramWeeklyVolume, useRoutines } from '../routines/data';
+import { VolumePreviewPanel } from '../routines/VolumePreviewPanel';
+import { parseProgramDetailSearch } from '../routes';
+import { instantiateProgramTemplate, saveProgramWithSingleActive } from './actions';
+import { evaluateTemplateForGym } from './adapt';
+import { ProgramEquipmentNotice } from './ProgramEquipmentNotice';
+
+const WEEKDAYS = [
+  { day: 1, label: 'Mon', full: 'Monday' },
+  { day: 2, label: 'Tue', full: 'Tuesday' },
+  { day: 3, label: 'Wed', full: 'Wednesday' },
+  { day: 4, label: 'Thu', full: 'Thursday' },
+  { day: 5, label: 'Fri', full: 'Friday' },
+  { day: 6, label: 'Sat', full: 'Saturday' },
+  { day: 0, label: 'Sun', full: 'Sunday' },
+] as const;
+
+const STANDARD_DELOAD_WEEKS = [4, 5, 6] as const;
+
+function formatInputNum(val: number): string {
+  return new Intl.NumberFormat(undefined, {
+    useGrouping: false,
+    maximumFractionDigits: 2,
+  }).format(val);
+}
+
+function buildDeloadOptions(currentWeeks: number | null): SelectOption[] {
+  const opts: SelectOption[] = [{ id: 'off', label: 'Off' }];
+  const values = new Set<number>(STANDARD_DELOAD_WEEKS);
+  if (currentWeeks !== null && Number.isInteger(currentWeeks) && currentWeeks >= 1) {
+    values.add(currentWeeks);
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  for (const w of sorted) {
+    opts.push({ id: String(w), label: PROGRAM_COPY.deloadEveryNWeeks(w) });
+  }
+  return opts;
+}
+
+function init531DraftTexts(
+  existing: TableRecord<'programs'> | null,
+  unit: MassUnit,
+): Record<MainLift, string> {
+  const existing531 = readSchemeState531(existing?.schemeState);
+  const tms = existing531?.trainingMaxes ?? default531TrainingMaxes(unit);
+  return {
+    squat: formatInputNum(tms.squat.value),
+    bench: formatInputNum(tms.bench.value),
+    deadlift: formatInputNum(tms.deadlift.value),
+    ohp: formatInputNum(tms.ohp.value),
+  };
+}
+
+function initGzclpDraftTexts(
+  existing: TableRecord<'programs'> | null,
+  unit: MassUnit,
+): { readonly t1: Record<MainLift, string>; readonly t2: Record<MainLift, string> } {
+  const existingGzclp = readSchemeStateGzclp(existing?.schemeState) ?? defaultGzclpState(unit);
+  return {
+    t1: {
+      squat: formatInputNum(existingGzclp.t1.squat.load.value),
+      bench: formatInputNum(existingGzclp.t1.bench.load.value),
+      deadlift: formatInputNum(existingGzclp.t1.deadlift.load.value),
+      ohp: formatInputNum(existingGzclp.t1.ohp.load.value),
+    },
+    t2: {
+      squat: formatInputNum(existingGzclp.t2.squat.load.value),
+      bench: formatInputNum(existingGzclp.t2.bench.load.value),
+      deadlift: formatInputNum(existingGzclp.t2.deadlift.load.value),
+      ohp: formatInputNum(existingGzclp.t2.ohp.load.value),
+    },
+  };
+}
+
+export function ProgramDetailPage() {
+  const rawParams: unknown = useParams({ strict: false });
+  const id =
+    typeof rawParams === 'object' &&
+    rawParams !== null &&
+    'id' in rawParams &&
+    typeof rawParams.id === 'string'
+      ? rawParams.id
+      : undefined;
+
+  const rawSearch: Record<string, unknown> = useSearch({ strict: false });
+  const { template: templateParam } = parseProgramDetailSearch(rawSearch);
+
+  const navigate = useNavigate();
+  const settings = useSettings();
+  const massUnit = settings.units.mass;
+  const sep = decimalSeparatorFor();
+  const today = todayDay();
+
+  const isNew = id === 'new';
+  const existing = useRecord('programs', isNew || !id ? null : id);
+  const routines = useRoutines();
+  const { byId: exercisesById } = useAllExercises();
+  const { active: activeGym } = useGyms();
+  const lookup = useSubstitutionLookup();
+
+  const readOnly = !isNew && existing != null && isReadOnlyRecord('programs', existing);
+
+  const templateEval = useMemo(() => {
+    if (!isNew || !templateParam) return null;
+    return evaluateTemplateForGym(templateParam, activeGym, lookup);
+  }, [activeGym, isNew, lookup, templateParam]);
+
+  const effectiveTemplateId = isNew ? (templateParam ?? null) : (existing?.templateId ?? null);
+
+  const syncKey = isNew
+    ? `new:${templateParam ?? 'custom'}:${massUnit}`
+    : existing
+      ? `${existing.id}:${existing.hlc}`
+      : 'loading';
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+
+  const [name, setName] = useState(
+    isNew ? (templateEval?.spec.name ?? '') : (existing?.name ?? ''),
+  );
+  const [scheduleType, setScheduleType] = useState<'weekdays' | 'rotation'>(
+    isNew
+      ? (templateEval?.spec.defaultSchedule.type ?? 'weekdays')
+      : (existing?.schedule.type ?? 'weekdays'),
+  );
+  const [weekdays, setWeekdays] = useState<number[]>(() => {
+    if (isNew) {
+      return templateEval?.spec.defaultSchedule.type === 'weekdays'
+        ? [...templateEval.spec.defaultSchedule.days]
+        : [1, 3, 5];
+    }
+    return existing?.schedule.type === 'weekdays' ? [...existing.schedule.days] : [1, 3, 5];
+  });
+  const [startDay, setStartDay] = useState<string>(isNew ? today : (existing?.startDay ?? today));
+  const [deloadWeeks, setDeloadWeeks] = useState<number | null>(
+    isNew
+      ? (templateEval?.spec.defaultDeloadEveryWeeks ?? null)
+      : (existing?.deloadEveryWeeks ?? null),
+  );
+  const [routineIds, setRoutineIds] = useState<string[]>(
+    isNew ? [] : [...(existing?.routineIds ?? [])],
+  );
+  const [active, setActive] = useState<boolean>(isNew ? true : (existing?.active ?? false));
+  const [pickRoutineId, setPickRoutineId] = useState<string>('');
+
+  const [tmTexts, setTmTexts] = useState<Record<MainLift, string>>(() =>
+    init531DraftTexts(isNew ? null : (existing ?? null), massUnit),
+  );
+  const [gzclpTexts, setGzclpTexts] = useState(() =>
+    initGzclpDraftTexts(isNew ? null : (existing ?? null), massUnit),
+  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (prevSyncKey !== syncKey) {
+    setPrevSyncKey(syncKey);
+    if (isNew) {
+      setName(templateEval?.spec.name ?? '');
+      setScheduleType(templateEval?.spec.defaultSchedule.type ?? 'weekdays');
+      setWeekdays(
+        templateEval?.spec.defaultSchedule.type === 'weekdays'
+          ? [...templateEval.spec.defaultSchedule.days]
+          : [1, 3, 5],
+      );
+      setStartDay(today);
+      setDeloadWeeks(templateEval?.spec.defaultDeloadEveryWeeks ?? null);
+      setRoutineIds([]);
+      setActive(true);
+      setTmTexts(init531DraftTexts(null, massUnit));
+      setGzclpTexts(initGzclpDraftTexts(null, massUnit));
+    } else if (existing) {
+      setName(existing.name);
+      setScheduleType(existing.schedule.type);
+      setWeekdays(existing.schedule.type === 'weekdays' ? [...existing.schedule.days] : [1, 3, 5]);
+      setStartDay(existing.startDay);
+      setDeloadWeeks(existing.deloadEveryWeeks);
+      setRoutineIds([...existing.routineIds]);
+      setActive(existing.active);
+      setTmTexts(init531DraftTexts(existing, massUnit));
+      setGzclpTexts(initGzclpDraftTexts(existing, massUnit));
+    }
+    setErrorMsg(null);
+  }
+
+  const routinesById = useMemo(() => new Map((routines ?? []).map((r) => [r.id, r])), [routines]);
+
+  const activeRoutineOptions = useMemo<readonly SelectOption[]>(() => {
+    return (routines ?? []).filter((r) => !r.archived).map((r) => ({ id: r.id, label: r.name }));
+  }, [routines]);
+
+  const deloadOptions = useMemo(() => buildDeloadOptions(deloadWeeks), [deloadWeeks]);
+
+  // Weekly volume preview across scheduled sessions.
+  const weeklyVolumeMap = useMemo(() => {
+    const slotLists: (readonly RoutineExercise[])[] =
+      isNew && templateEval
+        ? templateEval.routines.map((r) => r.adapted.slots)
+        : routineIds
+            .map((rid) => routinesById.get(rid)?.exercises)
+            .filter((list): list is RoutineExercise[] => list !== undefined);
+
+    const sessionsPerWeek =
+      scheduleType === 'weekdays' ? weekdays.length : Math.min(7, slotLists.length);
+    return computeProgramWeeklyVolume(slotLists, sessionsPerWeek, exercisesById);
+  }, [exercisesById, isNew, routineIds, routinesById, scheduleType, templateEval, weekdays.length]);
+
+  const toggleWeekday = (dayNum: number) => {
+    setWeekdays((prev) =>
+      prev.includes(dayNum) ? prev.filter((d) => d !== dayNum) : [...prev, dayNum].sort(),
+    );
+    setErrorMsg(null);
+  };
+
+  const parse531Scheme = (): Record<string, unknown> | null => {
+    const existing531 = readSchemeState531(existing?.schemeState);
+    const out: Record<MainLift, Measure<MassUnit>> = {} as Record<MainLift, Measure<MassUnit>>;
+    for (const lift of MAIN_LIFTS) {
+      const parsed = parseDecimal(tmTexts[lift].trim(), {
+        decimalSeparator: sep,
+        allowNegative: false,
+      });
+      if (!parsed.ok || !(parsed.value > 0)) {
+        setErrorMsg(PROGRAM_COPY.positiveTrainingMaxRequired);
+        return null;
+      }
+      const unit = existing531?.trainingMaxes[lift].unit ?? massUnit;
+      out[lift] = { value: parsed.value, unit };
+    }
+    return {
+      ...(existing?.schemeState ?? {}),
+      kind: '531',
+      cycle: existing531?.cycle ?? 1,
+      trainingMaxes: out,
+      completedWeek3Lifts: existing531?.completedWeek3Lifts ?? [],
+    };
+  };
+
+  const parseGzclpScheme = (): Record<string, unknown> | null => {
+    const existingGzclp = readSchemeStateGzclp(existing?.schemeState);
+    const t1: Record<string, unknown> = {};
+    const t2: Record<string, unknown> = {};
+    for (const lift of MAIN_LIFTS) {
+      const p1 = parseDecimal(gzclpTexts.t1[lift].trim(), {
+        decimalSeparator: sep,
+        allowNegative: false,
+      });
+      const p2 = parseDecimal(gzclpTexts.t2[lift].trim(), {
+        decimalSeparator: sep,
+        allowNegative: false,
+      });
+      if (!p1.ok || !(p1.value > 0) || !p2.ok || !(p2.value > 0)) {
+        setErrorMsg(PROGRAM_COPY.positiveStartingLoadRequired);
+        return null;
+      }
+      const u1 = existingGzclp?.t1[lift].load.unit ?? massUnit;
+      const u2 = existingGzclp?.t2[lift].load.unit ?? massUnit;
+      t1[lift] = {
+        load: { value: p1.value, unit: u1 },
+        stage: existingGzclp?.t1[lift].stage ?? 0,
+      };
+      t2[lift] = {
+        load: { value: p2.value, unit: u2 },
+        stage: existingGzclp?.t2[lift].stage ?? 0,
+        baseLoad: existingGzclp?.t2[lift].baseLoad ?? { value: p2.value, unit: u2 },
+      };
+    }
+    return {
+      ...(existing?.schemeState ?? {}),
+      kind: 'gzclp',
+      t1,
+      t2,
+    };
+  };
+
+  const handleSave = async () => {
+    if (readOnly || saving) return;
+    const trimmedName = name.trim();
+    if (trimmedName.length === 0) {
+      setErrorMsg(PROGRAM_COPY.nameRequired);
+      return;
+    }
+    if (!isDay(startDay)) {
+      setErrorMsg('Enter a valid start date (YYYY-MM-DD).');
+      return;
+    }
+    if (scheduleType === 'weekdays' && weekdays.length === 0) {
+      setErrorMsg(PROGRAM_COPY.selectAtLeastOneWeekday);
+      return;
+    }
+    const schedule: ProgramSchedule =
+      scheduleType === 'weekdays'
+        ? { type: 'weekdays', days: [...weekdays].sort((a, b) => a - b) }
+        : { type: 'rotation' };
+
+    let nextSchemeState: Record<string, unknown> = { ...(existing?.schemeState ?? {}) };
+    if (effectiveTemplateId === '531') {
+      const parsed = parse531Scheme();
+      if (!parsed) return;
+      nextSchemeState = parsed;
+    } else if (effectiveTemplateId === 'gzclp') {
+      const parsed = parseGzclpScheme();
+      if (!parsed) return;
+      nextSchemeState = parsed;
+    }
+
+    setErrorMsg(null);
+    setSaving(true);
+    try {
+      if (isNew && templateParam && templateEval) {
+        if (!templateEval.offered) {
+          setErrorMsg(
+            templateEval.disabledReason ?? PG8_PROGRAM_COPY.disabledNotEnough(activeGym.name),
+          );
+          setSaving(false);
+          return;
+        }
+        await instantiateProgramTemplate(templateParam, {
+          startDay,
+          gym: activeGym,
+          name: trimmedName.slice(0, NAME_MAX),
+          schedule,
+          deloadEveryWeeks: deloadWeeks,
+          schemeState: nextSchemeState,
+        });
+        pushToast({ variant: 'success', message: PROGRAM_COPY.activatedToast(trimmedName) });
+        void navigate({ to: '/train' });
+        return;
+      }
+
+      if (routineIds.length === 0) {
+        setErrorMsg(PROGRAM_COPY.selectAtLeastOneRoutine);
+        setSaving(false);
+        return;
+      }
+
+      const candidate: PutInput<'programs'> = {
+        id: existing?.id ?? crypto.randomUUID(),
+        name: trimmedName.slice(0, NAME_MAX),
+        templateId: existing?.templateId ?? null,
+        routineIds: routineIds.slice(0, PROGRAM_ROUTINES_MAX),
+        schedule,
+        startDay,
+        deloadEveryWeeks: deloadWeeks,
+        active,
+        endedDay: active ? null : (existing?.endedDay ?? null),
+        schemeState: nextSchemeState,
+      };
+      await saveProgramWithSingleActive(candidate, today);
+      pushToast({ variant: 'success', message: `Saved ${trimmedName}` });
+      if (isNew) {
+        void navigate({ to: '/train/programs/$id', params: { id: candidate.id }, replace: true });
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not save program.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!isNew && existing === undefined) {
+    return (
+      <div className="flex flex-col gap-4 p-4 lg:p-6">
+        <LoadingSkeleton className="h-14 w-full" label="Loading program" />
+        <LoadingSkeleton lines={5} label="Loading program details" />
+      </div>
+    );
+  }
+
+  if (!isNew && (!existing || existing.deleted)) {
+    return (
+      <div className="mx-auto max-w-2xl p-4 lg:p-6">
+        <EmptyState
+          title={PROGRAM_COPY.notFoundTitle}
+          description={PROGRAM_COPY.notFoundDescription}
+          action={
+            <Button
+              variant="secondary"
+              onPress={() => {
+                void navigate({ to: '/train/programs' });
+              }}
+            >
+              Back to programs
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  const primaryEditor = (
+    <div className="flex flex-col gap-4">
+      {!isNew && existing ? (
+        <ProgramEquipmentNotice program={existing} routinesById={routinesById} showEvenIfHidden />
+      ) : null}
+
+      {isNew && templateEval ? (
+        <Card title={`Template fit for ${activeGym.name}`} headingLevel={2}>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={`text-[length:var(--text-sm)] font-medium ${
+                  templateEval.offered ? 'text-accent-text' : 'text-warning-text'
+                }`}
+              >
+                {templateEval.fitLine}
+              </span>
+              <GymSwitcher />
+            </div>
+
+            {templateEval.allSwaps.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                <span className="text-[length:var(--text-xs)] font-semibold text-fg-muted">
+                  Substitutions applied on start
+                </span>
+                <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-xs)] text-fg">
+                  {templateEval.allSwaps.map((s, idx) => (
+                    <li key={`${s.slotKey}-${String(idx)}`}>
+                      {PG8_PROGRAM_COPY.swapPreviewLine(s.fromName, s.toName)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {templateEval.allLeftOutNames.length > 0 ? (
+              <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+                {PG8_PROGRAM_COPY.leftOutList(activeGym.name, templateEval.allLeftOutNames)}
+              </p>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
+
+      {errorMsg ? <Banner variant="danger">{errorMsg}</Banner> : null}
+
+      <ReadOnlyGuard isReadOnly={readOnly}>
+        <div className="flex flex-col gap-4">
+          <Card title="Program settings" headingLevel={2}>
+            <div className="flex flex-col gap-4">
+              <TextField
+                label="Program name"
+                value={name}
+                maxLength={NAME_MAX}
+                isRequired
+                isDisabled={readOnly}
+                placeholder="e.g. Upper/Lower 4-day"
+                onChange={(val) => {
+                  setName(val.slice(0, NAME_MAX));
+                  setErrorMsg(null);
+                }}
+              />
+
+              <div className="flex flex-col gap-2">
+                <span className="text-[length:var(--text-sm)] font-medium text-fg">
+                  Schedule type
+                </span>
+                <SegmentedControl<'weekdays' | 'rotation'>
+                  aria-label="Schedule type"
+                  isDisabled={readOnly}
+                  value={scheduleType}
+                  onChange={setScheduleType}
+                  options={[
+                    { value: 'weekdays', label: 'Weekdays' },
+                    { value: 'rotation', label: 'Rotation' },
+                  ]}
+                />
+              </div>
+
+              {scheduleType === 'weekdays' ? (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[length:var(--text-sm)] font-medium text-fg">
+                    Training days
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Training weekdays"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {WEEKDAYS.map((wd) => (
+                      <ToggleButton
+                        key={wd.day}
+                        isDisabled={readOnly}
+                        isSelected={weekdays.includes(wd.day)}
+                        onChange={() => {
+                          toggleWeekday(wd.day);
+                        }}
+                      >
+                        {wd.label}
+                      </ToggleButton>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+                  Rotation runs your routines in order on whichever days you train.
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <TextField
+                  label="Start date"
+                  value={startDay}
+                  isDisabled={readOnly}
+                  placeholder="YYYY-MM-DD"
+                  description="Local calendar day (YYYY-MM-DD)"
+                  onChange={(val) => {
+                    setStartDay(val);
+                    setErrorMsg(null);
+                  }}
+                />
+
+                <Select
+                  label="Scheduled deload"
+                  options={deloadOptions}
+                  selectedKey={deloadWeeks === null ? 'off' : String(deloadWeeks)}
+                  isDisabled={readOnly}
+                  onSelectionChange={(key) => {
+                    if (key === 'off') {
+                      setDeloadWeeks(null);
+                    } else {
+                      const n = Number(key);
+                      if (Number.isInteger(n) && n >= 1) setDeloadWeeks(n);
+                    }
+                  }}
+                />
+              </div>
+
+              {!(isNew && templateParam) ? (
+                <Switch
+                  isSelected={active}
+                  isDisabled={readOnly}
+                  onChange={setActive}
+                  description="Only one program can be active at a time."
+                >
+                  Active program
+                </Switch>
+              ) : null}
+            </div>
+          </Card>
+
+          {/* 5/3/1 Training Max inputs */}
+          {effectiveTemplateId === '531' ? (
+            <Card title={`5/3/1 Training Maxes (${massUnit})`} headingLevel={2}>
+              <div className="flex flex-col gap-3">
+                <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+                  Enter a positive Training Max (typically 90% of a 1RM) for each main lift. Weeks
+                  1–3 run 65/75/85%, 70/80/90%, and 75/85/95%, followed by a Week 4 deload
+                  (40/50/60%).
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {MAIN_LIFTS.map((lift) => (
+                    <TextField
+                      key={lift}
+                      label={`${MAIN_LIFT_LABELS[lift]} TM (${massUnit})`}
+                      inputMode="decimal"
+                      isDisabled={readOnly}
+                      value={tmTexts[lift]}
+                      onChange={(val) => {
+                        setTmTexts((prev) => ({ ...prev, [lift]: val }));
+                        setErrorMsg(null);
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </Card>
+          ) : null}
+
+          {/* GZCLP starting T1 / T2 weights */}
+          {effectiveTemplateId === 'gzclp' ? (
+            <Card title={`GZCLP starting weights (${massUnit})`} headingLevel={2}>
+              <div className="flex flex-col gap-4">
+                <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+                  T1 starts at 5×3+ and T2 starts at 3×10. Enter positive starting loads for each
+                  main lift.
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {MAIN_LIFTS.map((lift) => (
+                    <TextField
+                      key={`t1-${lift}`}
+                      label={`${MAIN_LIFT_LABELS[lift]} T1 (${massUnit})`}
+                      inputMode="decimal"
+                      isDisabled={readOnly}
+                      value={gzclpTexts.t1[lift]}
+                      onChange={(val) => {
+                        setGzclpTexts((prev) => ({
+                          ...prev,
+                          t1: { ...prev.t1, [lift]: val },
+                        }));
+                        setErrorMsg(null);
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {MAIN_LIFTS.map((lift) => (
+                    <TextField
+                      key={`t2-${lift}`}
+                      label={`${MAIN_LIFT_LABELS[lift]} T2 (${massUnit})`}
+                      inputMode="decimal"
+                      isDisabled={readOnly}
+                      value={gzclpTexts.t2[lift]}
+                      onChange={(val) => {
+                        setGzclpTexts((prev) => ({
+                          ...prev,
+                          t2: { ...prev.t2, [lift]: val },
+                        }));
+                        setErrorMsg(null);
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </Card>
+          ) : null}
+
+          {/* Template routine preview OR editable custom routine list */}
+          {isNew && templateEval ? (
+            <Card title={`Routines (${String(templateEval.routines.length)})`} headingLevel={2}>
+              <ul className="m-0 flex list-none flex-col divide-y divide-line-subtle p-0">
+                {templateEval.routines.map((r) => (
+                  <li key={r.name} className="flex flex-col gap-1 py-2.5">
+                    <span className="text-[length:var(--text-sm)] font-semibold text-fg">
+                      {r.name}
+                    </span>
+                    <span className="text-[length:var(--text-xs)] text-fg-muted">
+                      {r.adapted.slots
+                        .map(
+                          (slot) =>
+                            exercisesById.get(slot.exerciseId)?.name ??
+                            slot.exerciseId.replace(/^fx:/, '').replace(/_/g, ' '),
+                        )
+                        .join(' · ')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : (
+            <Card
+              title={`Program routines (${String(routineIds.length)} / ${String(PROGRAM_ROUTINES_MAX)})`}
+              headingLevel={2}
+            >
+              <div className="flex flex-col gap-3">
+                {routineIds.length === 0 ? (
+                  <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+                    Add up to {PROGRAM_ROUTINES_MAX} routines in schedule order.
+                  </p>
+                ) : (
+                  <ol className="m-0 flex list-none flex-col gap-2 p-0">
+                    {routineIds.map((rid, idx) => {
+                      const routine = routinesById.get(rid);
+                      const label = routine?.name ?? 'Routine';
+                      return (
+                        <li
+                          key={`${rid}-${String(idx)}`}
+                          className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken px-3 py-2"
+                        >
+                          <span className="min-w-0 truncate text-[length:var(--text-sm)] font-medium text-fg">
+                            {idx + 1}. {label}
+                          </span>
+                          {!readOnly ? (
+                            <div className="flex items-center gap-1">
+                              <IconButton
+                                aria-label={`Move ${label} up`}
+                                isDisabled={idx === 0}
+                                onPress={() => {
+                                  setRoutineIds((prev) => {
+                                    const next = [...prev];
+                                    const [m] = next.splice(idx, 1);
+                                    if (m) next.splice(idx - 1, 0, m);
+                                    return next;
+                                  });
+                                }}
+                              >
+                                <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                              </IconButton>
+                              <IconButton
+                                aria-label={`Move ${label} down`}
+                                isDisabled={idx === routineIds.length - 1}
+                                onPress={() => {
+                                  setRoutineIds((prev) => {
+                                    const next = [...prev];
+                                    const [m] = next.splice(idx, 1);
+                                    if (m) next.splice(idx + 1, 0, m);
+                                    return next;
+                                  });
+                                }}
+                              >
+                                <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                              </IconButton>
+                              <IconButton
+                                aria-label={`Remove ${label} from program`}
+                                onPress={() => {
+                                  setRoutineIds((prev) => prev.filter((_, i) => i !== idx));
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4 text-danger-text" aria-hidden="true" />
+                              </IconButton>
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+
+                {!readOnly ? (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="min-w-[200px] flex-1">
+                      <Select
+                        label="Add routine to schedule"
+                        options={activeRoutineOptions}
+                        selectedKey={pickRoutineId || (activeRoutineOptions[0]?.id ?? '')}
+                        isDisabled={
+                          activeRoutineOptions.length === 0 ||
+                          routineIds.length >= PROGRAM_ROUTINES_MAX
+                        }
+                        onSelectionChange={setPickRoutineId}
+                      />
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leadingIcon={<Plus className="h-4 w-4" />}
+                      isDisabled={
+                        activeRoutineOptions.length === 0 ||
+                        routineIds.length >= PROGRAM_ROUTINES_MAX
+                      }
+                      onPress={() => {
+                        const target = pickRoutineId || activeRoutineOptions[0]?.id;
+                        if (target && routineIds.length < PROGRAM_ROUTINES_MAX) {
+                          setRoutineIds((prev) => [...prev, target]);
+                          setErrorMsg(null);
+                        }
+                      }}
+                    >
+                      Add
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            </Card>
+          )}
+        </div>
+      </ReadOnlyGuard>
+
+      {!readOnly ? (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            variant="ghost"
+            onPress={() => {
+              void navigate({ to: '/train/programs' });
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            isDisabled={saving || (isNew && templateEval !== null && !templateEval.offered)}
+            onPress={() => {
+              void handleSave();
+            }}
+          >
+            {isNew && templateParam ? 'Start program' : 'Save program'}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const volumeInspector = (
+    <VolumePreviewPanel
+      mode="weekly"
+      title="Weekly schedule & muscle volume"
+      volumes={weeklyVolumeMap}
+      headingLevel={2}
+    />
+  );
+
+  return (
+    <div className="flex flex-col">
+      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
+        <Link
+          to="/train/programs"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
+        >
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+          <span>Programs</span>
+        </Link>
+        <h1 className="m-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg">
+          {isNew
+            ? templateEval
+              ? templateEval.spec.name
+              : 'New custom program'
+            : existing?.name || 'Program'}
+        </h1>
+      </header>
+
+      <div className="p-4 lg:p-6">
+        <SplitPane variant="main-inspector" primary={primaryEditor} secondary={volumeInspector} />
+      </div>
+    </div>
+  );
+}

@@ -8,7 +8,7 @@
  *   `getSubstitutionLookup`) dynamically import their implementation so `MiniSearch` and training
  *   business modules never enter the initial bundle.
  */
-import type { GymSettings, TableRecord } from '@castiron/core/schema';
+import type { GymSettings, ProgramTemplate, TableRecord } from '@castiron/core/schema';
 import { Dumbbell } from 'lucide-react';
 import type { FeatureContributions } from '@/app/contributions';
 import {
@@ -24,6 +24,7 @@ import {
 import { dispatchTrainingCommand } from './logger/commands';
 import { createTrainingRoutes } from './routes';
 import type { ExerciseRecord } from './data';
+import type { InstantiateProgramTemplateOptions } from './programs/actions';
 import type { ExerciseSearchFilters } from './search';
 
 export const contributions: FeatureContributions = {
@@ -43,9 +44,13 @@ export const contributions: FeatureContributions = {
       icon: Dumbbell,
       order: 40,
       run: async (ctx) => {
-        const { startOrResumeWorkout } = await import('./actions');
-        const workout = await startOrResumeWorkout();
-        await ctx.navigate(`/train/workout/${workout.id}`);
+        const { startOrResumeScheduledWorkout } = await import('./programs/actions');
+        const result = await startOrResumeScheduledWorkout();
+        if (result.kind === 'started') {
+          await ctx.navigate(`/train/workout/${result.workout.id}`);
+        } else {
+          await ctx.navigate('/train');
+        }
       },
     },
   ],
@@ -178,3 +183,36 @@ export {
   getSubstitutionLookup,
   type UseGymsResult,
 } from './gyms';
+
+// --- Public exports for B6b-1, B6b-2, and ON-3 ---
+
+export async function instantiateProgramTemplate(
+  templateId: ProgramTemplate,
+  options?: InstantiateProgramTemplateOptions,
+): Promise<{ readonly programId: string; readonly routineIds: readonly string[] }> {
+  const mod = await import('./programs/actions');
+  return mod.instantiateProgramTemplate(templateId, options);
+}
+
+export {
+  programTemplateOps,
+  type ProgramTemplateOpsInput,
+  type ProgramTemplateOpsResult,
+} from './programs/adapt';
+export type { InstantiateProgramTemplateOptions } from './programs/actions';
+
+export {
+  formatSuggestionReason,
+  targetRpeFromPlannedSets,
+  type FormatSuggestionReasonOptions,
+} from './progression/copy';
+
+export { ProgramOnboardingStep } from './programs/onboardingHost';
+export {
+  applyOnboardingProgramPrimary,
+  applyOnboardingProgramSecondary,
+  commitOnboardingProgram,
+  onboardingProgramSummaryLine,
+  patchOnboardingProgramSettings,
+  type OnboardingProgramDraft,
+} from './programs/onboarding';

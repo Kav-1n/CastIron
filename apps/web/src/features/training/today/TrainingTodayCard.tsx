@@ -1,29 +1,56 @@
 /**
- * Today's Workout card contributed to `/today` (order 30, B6a deliverable 17, `screens/today.md`).
+ * Today's Workout card contributed to `/today` (order 30, B6a D17, B6b-1 D4 & D6; `screens/today.md`).
  *
- * - When a workout is active: `"Workout in progress · <name> (<elapsed>)"` with `"Resume workout"`.
- * - Otherwise: `"Start empty workout"` CTA + last completed workout's summary.
- * - Unchanged in Numbers-light mode (WB-2: weights lifted and sessions stay visible; no burn estimates).
+ * - Active workout → `"Workout in progress · <name> (<elapsed>)"` with `"Resume workout"`.
+ * - Active program → `"Up next · <program>"` with 1-tap `"Start <routine>"` (opens PG-8 Start sheet
+ *   only when an exercise doesn't fit the active gym), guilt-free `"Skip day"` + Undo, and `GymSwitcher`
+ *   when 2+ gyms exist.
+ * - Otherwise → `"Ready to train..."` + `"Start empty workout"` + last completed workout summary.
+ * - Unchanged in Numbers-light mode (WB-2).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Play, Plus } from 'lucide-react';
+import { Play, Plus, SkipForward } from 'lucide-react';
+import type { TableRecord } from '@castiron/core/schema';
 import { isReadOnlyRecord } from '@/db';
-import { formatDayHeading } from '@/lib/dates';
+import { formatDayHeading, todayDay } from '@/lib/dates';
 import { formatDuration } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { LoadingSkeleton } from '@/ui/Feedback';
+import { announcePolite, pushToast } from '@/ui/Toast';
 import { startEmptyWorkout } from '../actions';
+import { GymSwitcher } from '../components/GymSwitcher';
 import { useActiveWorkout, useCompletedWorkouts } from '../data';
+import { useGyms, useSubstitutionLookup } from '../gyms';
+import { skipProgramDay, startWorkoutFromRoutine } from '../programs/actions';
+import { findUnfittingRoutineSlots } from '../programs/adapt';
+import { resolveUpNext } from '../programs/schedule';
+import { StartRoutineSheet } from '../programs/StartRoutineSheet';
+import { PROGRAM_COPY } from '../progression/copy';
+import { useActiveProgram, useRoutines } from '../routines/data';
 
 export function TrainingTodayCard() {
   const navigate = useNavigate();
   const activeWorkout = useActiveWorkout();
   const completedWorkouts = useCompletedWorkouts();
+  const activeProgram = useActiveProgram();
+  const routines = useRoutines();
+  const { active: activeGym } = useGyms();
+  const lookup = useSubstitutionLookup();
+  const today = todayDay();
+
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [starting, setStarting] = useState(false);
+  const [skipping, setSkipping] = useState(false);
+  const [startSheet, setStartSheet] = useState<{
+    readonly open: boolean;
+    readonly routine: TableRecord<'routines'> | null;
+    readonly program: TableRecord<'programs'> | null;
+    readonly programDayIndex: number | null;
+    readonly opener: HTMLElement | null;
+  }>({ open: false, routine: null, program: null, programDayIndex: null, opener: null });
 
   useEffect(() => {
     if (!activeWorkout) return;
@@ -35,7 +62,16 @@ export function TrainingTodayCard() {
     };
   }, [activeWorkout]);
 
-  if (activeWorkout === undefined || completedWorkouts === undefined) {
+  const routinesById = useMemo(() => new Map((routines ?? []).map((r) => [r.id, r])), [routines]);
+
+  const upNext = useMemo(() => resolveUpNext(activeProgram, today), [activeProgram, today]);
+
+  if (
+    activeWorkout === undefined ||
+    completedWorkouts === undefined ||
+    activeProgram === undefined ||
+    routines === undefined
+  ) {
     return (
       <Card title="Today's workout">
         <LoadingSkeleton lines={2} label="Loading workout status" />
@@ -82,6 +118,123 @@ export function TrainingTodayCard() {
     );
   }
 
+  const nextRoutine = upNext ? (routinesById.get(upNext.routineId) ?? null) : null;
+
+  if (activeProgram && upNext && nextRoutine) {
+    const handleStartScheduled = async (opener: HTMLElement | null) => {
+      if (starting) return;
+      const unfitting = findUnfittingRoutineSlots(nextRoutine.exercises, activeGym, lookup);
+      if (unfitting.length > 0) {
+        setStartSheet({
+          open: true,
+          routine: nextRoutine,
+          program: upNext.program,
+          programDayIndex: upNext.programDayIndex,
+          opener,
+        });
+        return;
+      }
+      setStarting(true);
+      try {
+        const created = await startWorkoutFromRoutine({
+          routine: nextRoutine,
+          program: upNext.program,
+          programDayIndex: upNext.programDayIndex,
+        });
+        void navigate({ to: '/train/workout/$id', params: { id: created.id } });
+      } catch (err) {
+        pushToast({
+          variant: 'error',
+          message: err instanceof Error ? err.message : 'Could not start workout.',
+        });
+      } finally {
+        setStarting(false);
+      }
+    };
+
+    const handleSkipDay = async () => {
+      if (skipping) return;
+      setSkipping(true);
+      try {
+        const { undo } = await skipProgramDay(upNext.program, upNext.scheduledDay, today);
+        const msg = PROGRAM_COPY.skipDayToast(nextRoutine.name);
+        announcePolite(msg);
+        pushToast({
+          variant: 'undo',
+          message: msg,
+          action: {
+            label: 'Undo',
+            onAction: async () => {
+              await undo();
+            },
+          },
+        });
+      } finally {
+        setSkipping(false);
+      }
+    };
+
+    return (
+      <Card title="Today's workout" headerAction={headerAction}>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-[length:var(--text-xs)] font-medium text-fg-muted">
+              {upNext.badgeLabel} · {activeProgram.name}
+            </span>
+            <span className="text-[length:var(--text-base)] font-semibold text-fg">
+              {nextRoutine.name}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              isDisabled={starting}
+              leadingIcon={<Play className="h-4 w-4" />}
+              onPress={(e) => {
+                void handleStartScheduled(e.target instanceof HTMLElement ? e.target : null);
+              }}
+            >
+              Start {nextRoutine.name}
+            </Button>
+            <Button
+              variant="secondary"
+              aria-label={PROGRAM_COPY.skipDayLabel}
+              isDisabled={skipping}
+              leadingIcon={<SkipForward className="h-4 w-4" />}
+              onPress={() => {
+                void handleSkipDay();
+              }}
+            >
+              {PROGRAM_COPY.skipDayLabel}
+            </Button>
+            <GymSwitcher />
+          </div>
+        </div>
+
+        <StartRoutineSheet
+          isOpen={startSheet.open}
+          onOpenChange={(open) => {
+            setStartSheet((prev) => ({ ...prev, open }));
+          }}
+          routine={startSheet.routine}
+          program={startSheet.program}
+          programDayIndex={startSheet.programDayIndex}
+          opener={startSheet.opener}
+          onStarted={(workout) => {
+            void navigate({ to: '/train/workout/$id', params: { id: workout.id } });
+          }}
+          onError={(err) => {
+            pushToast({
+              variant: 'error',
+              message: err instanceof Error ? err.message : 'Could not start workout.',
+            });
+          }}
+        />
+      </Card>
+    );
+  }
+
   const last = completedWorkouts[0] ?? null;
   const lastDuration =
     last && last.endedAt !== null ? Math.max(0, (last.endedAt - last.startedAt) / 1000) : 0;
@@ -99,7 +252,7 @@ export function TrainingTodayCard() {
             Ready to train. Start an empty workout whenever you&apos;re set.
           </p>
         )}
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="primary"
             isDisabled={starting}
@@ -121,6 +274,7 @@ export function TrainingTodayCard() {
           >
             Start empty workout
           </Button>
+          <GymSwitcher />
         </div>
       </div>
     </Card>
