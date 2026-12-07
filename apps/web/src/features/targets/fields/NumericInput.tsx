@@ -86,9 +86,10 @@ export function NumericInput({
     ...(whole ? { integer: true } : {}),
   };
   const read = readNumeric(text, range, locale);
+  // An empty field is only an error when a value is required; an optional one may simply be left blank.
   const ownError =
-    touched && !read.ok && read.error !== 'empty'
-      ? read.error === 'range' || read.error === 'fraction'
+    touched && !read.ok && (read.error !== 'empty' || isRequired === true)
+      ? read.error === 'range' || read.error === 'fraction' || read.error === 'empty'
         ? rangeMessage(min, max, locale, whole)
         : whole
           ? 'Enter a whole number, for example 72.'

@@ -343,24 +343,23 @@ describe('finishOnboarding', () => {
 
 describe('settingsWithSlotPatches', () => {
   it('applies patches in array order', () => {
-    const current = { restDefaults: { compoundSec: 1 } } as never;
+    const current = { restDefaults: { compound: 1 } } as never;
     const patched = settingsWithSlotPatches(current, answered(), [
-      slot({ settingsPatch: () => ({ restDefaults: { compoundSec: 2 } }) as never }),
+      slot({ settingsPatch: () => ({ restDefaults: { compound: 2 } }) as never }),
       slot({
         settingsPatch: (_value, merged) =>
           ({
             restDefaults: {
-              compoundSec:
-                (merged.restDefaults as unknown as { compoundSec: number }).compoundSec + 1,
+              compound: (merged.restDefaults as unknown as { compound: number }).compound + 1,
             },
           }) as never,
       }),
     ]);
-    expect((patched.restDefaults as unknown as { compoundSec: number }).compoundSec).toBe(3);
+    expect((patched.restDefaults as unknown as { compound: number }).compound).toBe(3);
   });
 
   it('leaves settings alone for slots without a patch', () => {
-    const current = { restDefaults: { compoundSec: 1 } } as never;
+    const current = { restDefaults: { compound: 1 } } as never;
     expect(settingsWithSlotPatches(current, answered(), [slot({})])).toBe(current);
   });
 });

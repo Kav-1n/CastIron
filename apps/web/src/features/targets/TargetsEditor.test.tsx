@@ -368,4 +368,54 @@ describe('TargetsEditor', () => {
       expect(screen.getByRole('button', { name: 'Save targets' })).toBeEnabled();
     });
   });
+
+  describe('a required number that is cleared and left', () => {
+    async function clearAndBlur(user: User, field: RegExp): Promise<HTMLInputElement> {
+      const input = screen
+        .getAllByLabelText(field)
+        .find((element): element is HTMLInputElement => element instanceof HTMLInputElement);
+      if (input === undefined) throw new Error(`No input labelled ${String(field)}`);
+      await user.clear(input);
+      await user.tab();
+      return input;
+    }
+
+    async function expectBlocked(
+      user: User,
+      input: HTMLInputElement,
+      message: RegExp,
+    ): Promise<void> {
+      await waitFor(() => {
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+      });
+      expect(screen.getByText(message)).toBeInTheDocument();
+      const save = screen.getByRole('button', { name: 'Save targets' });
+      expect(save).toBeDisabled();
+      expect(screen.getByText(/Fix the highlighted fields/)).toBeInTheDocument();
+      await user.click(save);
+      expect(await listAll('checkIns')).toHaveLength(0);
+    }
+
+    it('marks Shift size invalid, says what is allowed and writes nothing', async () => {
+      await seed();
+      const user = await renderEditor();
+      await user.click(screen.getByRole('switch', { name: /Training-day shift/ }));
+      const input = await clearAndBlur(user, /Shift size/);
+      await expectBlocked(user, input, /Enter a whole number between 0 and 50\./);
+      expect((await getTargets()).trainingDayShift.enabled).toBe(false);
+    });
+
+    it('marks Daily water invalid, says what is allowed and writes nothing', async () => {
+      await seed();
+      await put('targets', {
+        ...(await getTargets()),
+        id: SINGLETON_IDS.targets,
+        waterMl: 2000,
+      });
+      const user = await renderEditor();
+      const input = await clearAndBlur(user, /Daily water/);
+      await expectBlocked(user, input, /Enter a whole number between 250 and 10[,.\s\u00a0]?000\./);
+      expect((await getTargets()).waterMl).toBe(2000);
+    });
+  });
 });

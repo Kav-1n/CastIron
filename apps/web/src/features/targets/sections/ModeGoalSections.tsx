@@ -26,7 +26,8 @@ export const INCOMPLETE_PROFILE_NOTICE =
  * The Card above each group already shows the group's name as its heading, so the group's own label stays for assistive
  * technology only (the radio group keeps its accessible name).
  */
-const GROUP_LABEL_HIDDEN = '[&>label]:sr-only';
+// ui/RadioGroup renders the React Aria group label as a first-child <span>, not a <label>.
+const GROUP_LABEL_HIDDEN = '[&>span:first-child]:sr-only';
 
 const MODE_OPTIONS = [
   {
