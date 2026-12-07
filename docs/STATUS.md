@@ -24,7 +24,7 @@ B2c spec (bodyweight gap fill, from B2b's follow-ups) is being drafted.**
   | B4b sync engine | `ctx_7662c23c4666` | claude-opus | `b4b-sync` | 4910 |
   | B5a food diary | `ctx_b2d06ee4f1e3` | claude-opus | `b5a-food-diary` | 4940 |
   | B2b review (author done) | `ctx_348b325dcff2` | claude-opus | `b2b-apparatus` | 4960 |
-  | B3b Node backups | `ctx_29a11c990a4a` | gemini-neon | `b3b-node-backups` | 4990 (PORT 4991) |
+  | B3b review (author done) | `ctx_2959e0a31f78` | claude-sonnet | `b3b-node-backups` | 4995 (PORT 4996) |
   | A1x ARCH/ADR amendments | `ctx_c45389661885` | gemini-carbon | `a1x-arch-amend` | none (docs) |
   | U1f integration round | `ctx_65f0e8e20a2e` | gemini-neon | `u1f-shell-followups` | 4920 |
 
@@ -74,7 +74,8 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    `mk_f1.py <U1F_MERGE> 04beb0b B6a B7a1 B7a2`; tell B5a and B4b to merge integration and rerun CI under the guard.
 3. **B2b** → review running (claude-opus `ctx_348b325dcff2`, base `729f6b2`) → fixes (author `ctx_71a7f95a1013`;
    merge integration and rerun CI) → merge → release.
-4. **B3b** → review (claude-sonnet, `reviews/B3b-review.md`, base `0150ea3`) → fixes → merge → release.
+4. **B3b** → review running (claude-sonnet `ctx_2959e0a31f78`, base `0150ea3`) → fixes (author
+   `ctx_29a11c990a4a`) → merge → release.
 5. **A1x** → review by Claude → fixes → merge.
 6. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
 7. **B2c** (bodyweight gap fill): coordinator reviews the spec → commit → dispatch after B2b and A1x merge (child

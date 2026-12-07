@@ -569,3 +569,8 @@ Newest last. One entry per milestone: what changed, where, and verification.
   unit + 75 E2E); merge-tree with integration clean. Review dispatched: claude-opus-5-5-high `ctx_348b325dcff2`,
   E2E_PORT 4960, also asked to look for semantic conflicts with B4a (`needs` is optional on input, required on the
   output type).
+- B3b author done (`cdbbfbe`, 3 commits, server files only): nightly `VACUUM INTO` copies in a worker with
+  `quick_check` and rename, retention by date, `npm run backup -w @castiron/server` (exit 0/1/2). CI exit 0 (1,743
+  unit with 1 POSIX-only skip, 75 E2E); manual, restore-drill and 6 tamper checks in `docs/notes/B3b.md`. Review
+  dispatched: claude-sonnet-5-5-high `ctx_2959e0a31f78`, E2E_PORT 4995, PORT 4996. The ADR-0004 item 11
+  corrections are already in A1x's spec.
