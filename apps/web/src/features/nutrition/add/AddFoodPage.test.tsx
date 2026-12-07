@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useSearch } from '@tanstack/react-router';
+import { useState } from 'react';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { catalogLoggable, type FoodUsage } from '@castiron/core/nutrition';
@@ -31,6 +32,7 @@ import {
   CATALOG_LOADING_TEXT,
   QUERY_URL_DELAY_MS,
   SEARCH_UNAVAILABLE_TEXT,
+  USAGE_ERROR_TEXT,
   foundText,
   noMatchesText,
 } from './AddFoodPage';
@@ -390,6 +392,31 @@ describe('nutrition/AddFoodPage tabs', () => {
     resolved = undefined;
     render(<AddFoodPage day={DAY} search={{ tab: 'frequent' }} />);
     expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
+  });
+
+  it('shows an error when the first usage derive fails, and Try again derives again', async () => {
+    let deriveOk = false;
+    // Like useDerived: a first derive that fails keeps status 'error' with no value for the life of the component
+    // that hit it; only a new mount derives again.
+    vi.mocked(useFoodUsage).mockImplementation(function useUsageMock() {
+      const [failed] = useState(() => !deriveOk);
+      return (failed
+        ? { value: undefined, status: 'error', stale: true }
+        : {
+            value: { [chicken.foodKey]: usageRow(3) },
+            status: 'fresh',
+            stale: false,
+          }) as unknown as ReturnType<typeof useFoodUsage>;
+    });
+    resolved = [{ usage: usageRow(3), food: chicken }];
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{ tab: 'recent' }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't list your recent foods");
+    expect(screen.getByText(USAGE_ERROR_TEXT)).toBeInTheDocument();
+    deriveOk = true;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByRole('list', { name: 'Recent foods' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('lists my custom foods and saved meals, filtered', async () => {
