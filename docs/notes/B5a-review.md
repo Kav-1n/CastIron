@@ -343,3 +343,155 @@ The following areas were verified through code reading, unit/component tests, an
 ## 6. Unverified
 
 - **Real iPhone hardware behavior (K5 / K19):** Physical iOS Safari / Home Screen PWA software keyboard layouts (`inputMode="decimal"` comma vs dot keycap by regional keyboard, dictation punctuation insertion in Multi-Add, VoiceOver rotor/announcement cadence, and standalone Dynamic Island / home-indicator safe-area insets) could only be inspected via code and Playwright `iphone-webkit` emulation, not on a physical iPhone.
+
+
+---
+
+## Re-review 1
+
+VERDICT: PASS
+
+- **Branch / HEAD reviewed:** `Kav1n/b5a-food-diary` at `13aac73` (`4cfcc0f..13aac73`, including integration merges `fd6e9a9` at `188411b` and `f1bb44f` at `62cc2fd`)
+- **Fix-round verdict:** **All 17 items (Issues 1–15 + Coordinator Items 16 and 17) are FIXED.**
+- **New issue totals:** **0 blockers, 0 majors, 1 minor, 1 nit** (non-blocking follow-ups)
+
+### 1. CI, Coverage, Bundle, Merges & Scope Summary
+
+All commands ran with `. .\scripts\env.ps1` and `$env:E2E_PORT = '4955'` (`vitest --maxWorkers=2`).
+
+- **Format, lint & typecheck:** `npm run format:check` **PASS**, `npm run lint` (`--max-warnings 0`) **PASS**, `npm run typecheck` **PASS**.
+- **Unit & component tests (`npx vitest run --coverage --maxWorkers=2`):** **124/124 files passed, 2,474 passed, 1 skipped** (`323.18s`).
+- **Coverage (v8):**
+  - All files: `95.40%` stmts | `88.40%` branches | `94.13%` funcs | `96.57%` lines.
+  - `apps/web/src/features/nutrition` (root module directory, previously `94.58%` lines / `89.88%` branches): **`96.27%` lines (`413/429`)** | **`91.72%` branches (`277/302`)** | `94.00%` stmts (`486/517`) | `89.83%` funcs (`159/177`).
+  - `apps/web/src/features/nutrition/**` (recursive rollup across root + `add`, `components`, `diary`, `search`, `settings`, `today`): **`93.78%` lines (`1,509/1,609`)** | **`82.12%` branches (`1,148/1,398`)** | `92.20%` stmts (`1,714/1,859`) | `90.28%` funcs (`539/597`) — well above the `80%` line threshold.
+  - `packages/core/src/nutrition`: `99.30%` lines | `92.91%` branches; `apps/web/src/db/read`: `100%` lines | `100%` branches; `apps/web/src/workers`: `94.21%` lines | `82.95%` branches.
+- **Script tests (`npm run test:scripts`):** **8/8 passed**.
+- **Fresh build & bundle guard (`Remove-Item -Recurse -Force apps/web/dist`, `npm run build`, `npm run check:bundle`):**
+  - **TOTAL initial-route JS:** `517.88 KB` raw | **`174.83 KB` gzip — PASS (`25.17 KB` headroom under the `200.00 KB` budget)**.
+  - **B4c forbidden-module guard:** **PASS** — zero `node_modules/zod/` and zero `packages/core/src/schema/tables/` modules in initial-route chunks (only `@castiron/core` `schema/values.ts`, `schema/defaults.ts`, `schema/tableNames.ts`, and `sync/hlc.ts`).
+  - **B5a modules in initial-route chunks (`chunk-modules.json`):** `commands.ts` (`1,053 B`), `lazyChunk.ts` (`1,597 B`), `lazy.tsx` (`1,450 B`), `index.ts` (`1,301 B`) in `assets/commands-*.js`, and `returnTo.ts` (`470 B`), `routes.tsx` (`2,155 B`) in `assets/routes-*.js` (`8,026 B` rendered total before minification/gzip). None imports runtime values from `@castiron/core/schema`, `zod`, or `@/db`.
+- **Playwright E2E (`npm run e2e`):**
+  - **6-worker full run:** **196 passed, 19 skipped, 1 failed** (`6.6m`). **Every nutrition spec passed in all 3 projects** (`desktop-chromium`, `iphone-webkit`, `desktop-webkit`), and `e2e/db-liveupdate.spec.ts:45` also passed in all 3 projects (`B5a` did not change when or how the boot catalog loads). Search perf (`nutrition-search-perf.spec.ts`, Chromium): 13,600 synthetic foods / 240 queries `buildMs: 207.4`, `p50Ms: 4.50 ms`, **`p95Ms: 13.40 ms`** (`< 50 ms`), `maxMs: 26.90 ms`; served 200-food fixture bundle `p95Ms: 0.30 ms`.
+  - **Single failure & `--workers=1` rerun:** `[desktop-webkit] › e2e/shell.spec.ts:329` failed in the 6-worker run on the pre-known WebKit cancelled idle catalog fetch (`pageerror: Fetch API cannot load http://localhost:4955/data/foods-generic.93c38237a5f6.json due to access control checks`). Rerun alone (`npx playwright test e2e/shell.spec.ts --project=desktop-webkit --workers=1`): **17/17 passed (`3.4m`)**.
+- **Audit (`npm run audit`):** **Exit 0** (`0` high/critical; 4 pre-existing moderate `glob`/`minimatch` dev advisories, K20).
+- **Integration merges & `git merge-tree`:**
+  - `fd6e9a9` (merged `188411b`) and `f1bb44f` (merged `62cc2fd`, after `bf6a391` B4c + search-param rule) are both clean merges with empty combined diffs (`git log -n 1 --cc -p` is empty on both), and `git diff f0b88ed HEAD -- apps/web/src/app/Shell.test.tsx` is empty.
+  - `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` against current integration (`4cb7fa3`, post-B7a1 `f47931a`) reports conflicts **only** in the two expected files: `apps/web/src/app/Shell.test.tsx` (integration `ee6454d` vs B5a `f93b59c`) and `vitest.config.ts` (`af21894` vs `17e98b5`). Zero other conflicts.
+- **Scope (`git diff --name-status 62cc2fd..HEAD`):** Strictly within B5a's allowed paths (`apps/web/src/features/nutrition/**` with no `scan/` or `library/`, `apps/web/src/workers/search.worker*`, `packages/core/src/nutrition/*`, `e2e/nutrition-*`, `e2e/fixtures/nutrition/*`, `vitest.config.ts`, `docs/notes/B5a*.md`), plus the two coordinator-approved exceptions: `apps/web/src/app/Shell.test.tsx` (`f0b88ed`) and additive read-only `listFoodCache` in `apps/web/src/db/read/foods.ts` + test in `apps/web/src/db/foodCache.test.ts`. Zero other edits in `ui/`, `app/`, `db/`, `packages/core`, `eslint.config.js`, or `package.json`.
+
+### 2. Item-by-Item Fix Verification (`4cfcc0f..13aac73`)
+
+| Item | Status | Evidence (`file:line`, tests & live browser probes) |
+|---|---|---|
+| **1** [blocker] Clock fields (`inputMode` & shared parser) | **FIXED** | `clock.ts:16-35` (`parseClock`, `normalizeClockText`) accepts `H:MM`, `HH:MM`, `H.MM`, `HH.MM`, and bare 3–4 digits (`730` → `07:30`, `1330` → `13:30`) and rejects everything else; neither `EntryEditSheet.tsx:88-100` nor `DiarySettingsSection.tsx:94-108` sets `inputMode="numeric"`, and both normalize to `HH:MM` on blur. Verified in `clock.test.ts:1-51`, `EntryEditSheet.test.tsx:172-206`, `widgets.test.tsx:234-255`, `e2e/nutrition-edit.spec.ts:70-75`, and live probe (`entryTimeInputMode: null`, `730 → 07:30`, `9.05 → 09:05`, `24:00` rejected with `TIME_ERROR_TEXT`, `startsAtInputMode: null`, `645 → 06:45`). |
+| **2** [blocker] Live axe `heading-order` at `390×844` | **FIXED** | `ServingPicker.tsx:28,44,49,68` takes `headingLevel?: 2 \| 3` and `AddFoodPage.tsx:648,662` passes `isDesktop ? 3 : 2` (`h2` under iPhone `h1`, `h3` under desktop `h2`); `DiarySettingsSection.tsx:245,250,276,175` uses `useMediaQuery(DESKTOP_QUERY) ? 'h3' : 'h2'`. Verified in `widgets.test.tsx:212-232`, `e2e/nutrition-search.spec.ts:75`, `e2e/nutrition-wellbeing.spec.ts:76`, and live `@axe-core/playwright` probe across `ServingPicker` and `/settings/diary` at both `390×844` and `1440×900` (`axeViolations: []`). |
+| **3** [major] `lazyChunk.ts` / `lazy.tsx` retry & lifecycle | **FIXED** | `lazyChunk.ts:33-43` removed `beforeunload`, holds `pagehide` failures in `held` (`:28,61`) and rejects them on `pageshow` when `event.persisted` is true (`:39-42`), and `retryableLazy` (`:76-104`, wired in `lazy.tsx:10-12`) swaps in a fresh `React.lazy` on `setTimeout(0)` after error capture. Verified in `lazyChunk.test.tsx:18-172`, `e2e/nutrition-today.spec.ts:75-105` (all 3 projects; single approved `allowedConsoleErrors` regex `/\/assets\/NutritionCard-[\w-]+\.js\|Importing a module script failed/` scoped via `test.use` to `test.describe('Today offline', ...)` containing only that test), and live probe in **both Chromium and WebKit** (`context.setOffline(true)` → open `/today` → `setOffline(false)` → press `Try again` → `nutritionCardLoaded: true, waterCardLoaded: true` in both browsers). |
+| **4** [major] Zod-free `returnTo.ts` | **FIXED** | `returnTo.ts:1-37` has zero imports; `returnToSearchField` is deleted and replaced by `parseReturnTo(value: unknown): string \| undefined` (`:35-37`, `returnTo.test.ts:41-48`). Fresh build + `check:bundle` confirmed zero `zod` or `schema/tables` modules in initial chunks. |
+| **5** [major] Desktop `SplitPane` `?section=` & `?q=` sync | **FIXED** | `AddFoodPage.tsx:520-526,535,739,757` derives `sectionId` live from `askedSection` while mounted (closing any picker opened for the old section and re-keying `QuickAddForm`/`MultiAdd`), and `SearchTab` (`:218-219,258-268`) + `setTab` (`:568-571`) sync `q` via debounced `replace: true` and keep it across tabs, reload, and back/forward. Verified in `AddFoodPage.test.tsx:275-320`, `e2e/nutrition-search.spec.ts:51,115-128`, and live `1440×900` probe (`Breakfast → Dinner` showed `"Add to Dinner"` and logged Spinach to Dinner; `q="spinach"` survived `Mine` tab, reload, Close, and `goBack()`). |
+| **6** [major] `nutritionDaily` single source of truth | **FIXED** | `DiaryPage.tsx:122-125,285-286,435`, `MicrosSheet.tsx:36` (`micros.ts:106-121`), and `today/NutritionCard.tsx:20-21,45-46` all read `useNutritionDaily(day, day)` (`daySummary` / `daySum` in `format.ts:146-166`). Section headers in `EntryList.tsx:101,110` use `sumNutrient` (`format.ts:130-143`), which calls core `nutrientAmount` identically to `nutritionDaily.ts:134`. Verified in `DiaryPage.test.tsx:254-280,318-335`, `format.test.ts:90-109`, and live probe injecting raw IndexedDB `proteinG: NaN`, `carbsG: -10`, `sodiumMg: -50`, and a missing nutrient (`headersMatch: true`, `450 kcal · 35 g P · — C · — F · — fiber`, `Breakfast, total 450 kcal`, and `Sodium: 300 mg` with `Data incomplete (2 of 3 entries missing)`). |
+| **7** [major] Quick Add non-blocking live warnings | **FIXED** | `QuickAddForm.tsx:88,97-110,151-161` removed `warnedFor` and the submit gate, mounts `<p aria-live="polite" data-quick-add-warning>` inline under Energy (standard mode only), and saves on the first press. Verified in `AddFoodPage.test.tsx:434-450`, `e2e/nutrition-search.spec.ts:97-104`, and live probe (`warnLiveAttr: "polite"`, live warning visible before click, `savedOnFirstClick: true`). |
+| **8** [major] `tab=quick` toggle & `DiaryRoute` layout seam | **FIXED** | `AddFoodPage.tsx:542-553,724-768` renders the `Quick Add \| Multi-Add` `SegmentedControl` inside `[data-quick-mode-row]` (with flex room at row end for `B5c`'s `Ask AI` link), honors router state `{ quickMode: 'multi' }` (focusing `Foods`), and routes Search's `"Add several at once"` there. `routes.tsx:45-56,116` types `StaticDataRouteOption.foodLayout?: 'pane' \| 'modal'` and `HistoryState.quickMode?: 'multi'`, and `DiaryPage.tsx:476-515` (`DiaryRoute`) renders `'modal'` children over the full-width diary without `SplitPane` and `'pane'` children inside `SplitPane` (`routes.test.ts:66-76`, `DiaryPage.test.tsx:374-412`). Exact `routes.tsx` additions for `B5b-1` and `B5c` are given in §3 below. |
+| **9** [major] Smart Recents drops removed catalog foods & keeps density | **FIXED** | `features/nutrition/usage.ts:32,90-122,151-175` bumps `FOOD_USAGE_CALC_VERSION = 2` and omits `usda:*` rows absent from `catalogFoods` once `catalogReady` is true (re-resolving on `useCatalogStatus().status === 'ready'`); `packages/core/src/nutrition/usage.ts:52-69` keeps `qty`, `unit`, and `resolvedQty` in `FoodUsage.latest` so `ml`/`floz` density survives (`serving.ts:171-175`); `e2e/fixtures/nutrition/records.ts:67-80` uses real fixture catalog `fdcId`s (`173904`, `2259794`). Verified in core & web `usage.test.ts`, `e2e/nutrition-search.spec.ts:136-158`, and live probe (`oatsVisible: true, retiredVisible: false`). |
+| **10** [major] Search client contract & `foodCache` indexing | **FIXED** | `AddFoodPage.tsx:232-247` and `RowSearch.tsx:53-68` keep `result === null` silent (cancelled query) and check `client.failed` to display `SEARCH_UNAVAILABLE_TEXT` / `ROW_SEARCH_UNAVAILABLE_TEXT` (`AddFoodPage.test.tsx:250-273` uses real `createSearchClient` with a throwing worker factory). `db/read/foods.ts:68-70` adds additive read-only `listFoodCache` (`db/foodCache.test.ts:93-105`), and `workers/search.worker.ts:250-290,444-454` indexes `upc:` and `off:` cache rows directly, refreshes on `tables: ['foodCache']`, and drops cleared rows (`search.worker.test.ts:272-357`). |
+| **11** [major] Must-story E2E, `.shots/B5a/`, & `story → test` table | **FIXED** | Added `e2e/nutrition-edit.spec.ts` (`[NU-2]` edit, `[NU-3]` copy + Undo), `e2e/nutrition-search.spec.ts` (`[FD-1][FD-2]` real worker + unit change + live preview + axe), `e2e/nutrition-wellbeing.spec.ts` (`[WB-2]` Numbers-light + `/settings/diary` axe), and `e2e/nutrition-links.spec.ts`, fixed test titles, ran green across all 3 projects, added the `Story → test` table in `docs/notes/B5a.md:242-262`, and saved 23 PNGs in `.shots/B5a/` across `390×844` and `1440×900` (visually inspected; all match `food.md`, `today.md`, and D2 dark lavender tokens). |
+| **12** [minor] Exact pre-fill, `"No section"`, & grouped-thousand rejection | **FIXED** | `numbers.ts:13,33-34,48-54` sets `EXACT_FRACTION_DIGITS = 10` (`31.25` → `'31.25'`, `1.375` → `'1.375'`) and rejects single-separator 3-digit grouping (`1,500` in `en-US`, `1.500` in `de-DE`); `EntryEditSheet.tsx:53-54` preserves full decimals; `QuickAddForm.tsx:79-82,198-199` and `data.ts:164-182` preserve `"No section"` (`null`) on Timeline entries (`numbers.test.ts:19-51`, `EntryEditSheet.test.tsx:123-130,317-355`). |
+| **13** [minor] Numbers-light fiber, section macros, copy & `NutritionCard` | **FIXED** | `MacroSummary.tsx:65-77,171` keeps `fiberG` in `totalsLine` and `BARS`; `EntryList.tsx:100-109` shows macro subtotals without energy; `DiaryPage.tsx:339-341` and `AddFoodPage.tsx:310-312` say `"quick add macros"`; `NutritionCard.tsx:51-53,60-67` wires `onShowRemainingChange` and links `"Set nutrition targets"` to `/targets` when targets are off (`summary.test.tsx:76-83,153-173`, `widgets.test.tsx:343-360`, `e2e/nutrition-wellbeing.spec.ts:34-69`, `e2e/nutrition-today.spec.ts:62-73`). |
+| **14** [minor] Two-line food name wrap & `390 px` day heading | **FIXED** | `FoodRow.tsx:66,71` and `EntryList.tsx:167` wrap to two lines (`line-clamp-2 break-words`); `DiaryPage.tsx:135-139,238` uses `style: isDesktopLayout ? 'long' : 'short'` with `break-words`. Confirmed visually in `.shots/B5a/add-search-390x844-desktop-chromium.png` and `.shots/B5a/diary-copied-390x844-desktop-chromium.png`. |
+| **15** [nit] Focus rings, `"Micronutrients"`, `tooLarge` copy & B5b slots | **FIXED** | Custom 2 px focus classes dropped from `CompletenessPill.tsx:82` and `EntryList.tsx:163`, plus `outline-none` on `AddFoodPage.tsx:676` `<Tabs>` root (`1cace84`); drawer button reads `"Micronutrients"` (`DiaryPage.tsx:260,317`); `data.ts:387` matches `B5b-2.md:126` verbatim; `ServingPicker.tsx:30,77` exposes `banner?: ReactNode` and `EntryEditSheet.tsx:137,199,372` exposes `extraActions?: ReactNode` (`EntryEditSheet.test.tsx:261-271`). |
+| **16** [coordinator] Bundle & Zod-free eager code rule | **FIXED** | Verified all 6 eager modules (`index.ts`, `routes.tsx`, `commands.ts`, `lazy.tsx`, `lazyChunk.ts`, `returnTo.ts`) import zero runtime values from `@castiron/core/schema`, `zod`, or `@/db`; fresh build is **`174.83 KB` gzip** (`25.17 KB` headroom) and B4c's guard passes cleanly. |
+| **17** [coordinator] Search parsers own every key & no `useSearch` casts | **FIXED** | `routes.tsx:67-108` (`parseDiarySearch`, `parseAddFoodSearch`) returns every owned key (`undefined` when invalid/missing, typed `key?: T \| undefined`, finite numbers/booleans via `String()`, `q` sliced to `200`, `section > 200` dropped, `returnTo` via `parseReturnTo`); `DiaryPage.tsx:494` and `AddFoodPage.tsx:805` parse `useSearch({ strict: false })` with zero casts. Verified in `routes.test.ts:16-64`, `AddFoodPage.test.tsx:562-574`, `e2e/nutrition-links.spec.ts`, and live probe (`?returnTo=https://evil.example`, `?returnTo=//evil.example`, `?tab=x`, `?mode=grid`, 300-char `q` → capped to 200 and Close navigates to `/food/<day>`). |
+
+### 3. Exact `routes.tsx` Additions for `B5b-1` and `B5c`
+
+`DiaryRoute` (`apps/web/src/features/nutrition/diary/DiaryPage.tsx:476-515`) reads `childLayout` from the matched child route's `staticData.foodLayout` (`'pane'` by default, `'modal'` when set), so **neither `B5b-1`, `B5b-2`, nor `B5c` needs to touch `DiaryPage.tsx`**.
+
+1. **`B5b-1` (`/food/$day/scan` — `560 px` `ModalDialog` over the single-column diary at `≥ 1024 px`, full-screen `100dvh` below `1024 px`, `?section=<uuid>&returnTo=<path>`):**
+   In `apps/web/src/features/nutrition/routes.tsx`, add a plain search parser that returns every owned key (`undefined` when missing or invalid, reusing `parseAddFoodSearch`) and register `scanRoute` in `DAY_CHILD_ROUTES` with `staticData: { foodLayout: 'modal' }`:
+
+   ```ts
+   export interface ScanFoodSearch {
+     readonly section?: string | undefined;
+     readonly returnTo?: string | undefined;
+   }
+
+   export function parseScanFoodSearch(search: Record<string, unknown>): ScanFoodSearch {
+     const { section, returnTo } = parseAddFoodSearch(search);
+     return { section, returnTo };
+   }
+
+   function scanRoute(dayRoute: AnyRoute): AnyRoute {
+     return createRoute({
+       getParentRoute: () => dayRoute,
+       path: 'scan',
+       staticData: { foodLayout: 'modal' },
+       validateSearch: parseScanFoodSearch,
+       component: lazyRouteComponent(() => import('./scan/ScanPage'), 'ScanRoute'),
+     });
+   }
+
+   export const DAY_CHILD_ROUTES: readonly RouteFactory[] = [addRoute, scanRoute];
+   ```
+
+   (`B5b-2` appends its `/food/library/*` factory to `FOOD_ROUTES` at `routes.tsx:149`; static segments rank above `$day`, so `/food/library/*` never matches `dayRoute`.)
+
+2. **`B5c` (`/food/$day/ask-ai` — right-hand `SplitPane` beside `/food/$day` at `≥ 1024 px`, full-screen below `1024 px`, `?section=<uuid>` only per `B5c.md` decision 2, plus `focusAskAi` history state per `B5c.md` decision 13):**
+   In `apps/web/src/features/nutrition/routes.tsx` (or `ask-ai/routes.tsx` imported into `DAY_CHILD_ROUTES`), add `focusAskAi?: boolean` to `HistoryState`, define `parseAskAiSearch` returning `{ section }`, and register `askAiRoute` with `staticData: { foodLayout: 'pane' }`:
+
+   ```ts
+   // Inside `declare module '@tanstack/react-router' { interface HistoryState { ... } }`:
+   focusAskAi?: boolean;
+
+   export interface AskAiSearch {
+     readonly section?: string | undefined;
+   }
+
+   export function parseAskAiSearch(search: Record<string, unknown>): AskAiSearch {
+     return { section: parseAddFoodSearch(search).section };
+   }
+
+   function askAiRoute(dayRoute: AnyRoute): AnyRoute {
+     return createRoute({
+       getParentRoute: () => dayRoute,
+       path: 'ask-ai',
+       staticData: { foodLayout: 'pane' },
+       validateSearch: parseAskAiSearch,
+       component: lazyRouteComponent(() => import('./ask-ai/AskAiPage'), 'AskAiRoute'),
+     });
+   }
+
+   // With both B5b-1 and B5c merged:
+   export const DAY_CHILD_ROUTES: readonly RouteFactory[] = [addRoute, scanRoute, askAiRoute];
+   ```
+
+### 4. Visual Check (`.shots/B5a/`) & F1 Pitfalls Audit
+
+- **Visual inspection (`.shots/B5a/`, all 23 PNGs across `390×844` and `1440×900` + live verification screenshots):**
+  - **Diary (`diary-*.png`):** Dark-only D2 lavender surfaces and contrast (`#0B0D12`–`#1C2130`, `#9B8CFF` accent, neutral slate when over target), crisp `MacroSummary` ring and macro bars, `"Micronutrients"` button label, two-line food name wrap without horizontal clipping, short date heading at `390×844` and long date heading at `1440×900`, clean Timeline / Multi-select bulk bar / Micronutrients sheet layouts, and Numbers-light replacing the energy ring with the Protein bar while keeping Protein, Carbs, Fat, and Fiber and hiding all `kcal`/`kJ` figures.
+  - **Add Food (`add-*.png`):** `Quick Add | Multi-Add` `SegmentedControl` inside `[data-quick-mode-row]` with trailing space for `B5c`'s `Ask AI` link, non-blocking inline Quick Add plausibility warning directly under Energy, two-line food row wrap on long USDA descriptions, and `≥ 44×44 px` controls across mobile and desktop `SplitPane`.
+  - **Today & Settings (`today-cards-*.png`, `settings-diary-*.png`):** Clean `NutritionCard` and `WaterCard` hierarchy, Remaining/Consumed toggle, `+250 ml` / `+500 ml` / `Custom` water buttons, and aligned section start-time inputs on `/settings/diary`.
+- **F1 Pitfalls checklist (`docs/task-specs/_feature-common.md:119-156`):**
+  - Clock fields (`inputMode` omitted, shared `parseClock` for `7:30`, `07:30`, `7.30`, `730`, `1330`): **PASS**.
+  - Heading order (`h1 → h2` at `< 1024 px`, `h2 → h3` in desktop pane/section): **PASS** (0 axe violations live).
+  - Retryable lazy chunks & no `beforeunload` (`retryableLazy` + `pagehide`/`pageshow(persisted)`): **PASS** (verified offline → online retry in Chromium & WebKit).
+  - One write per user action (`putMany` / `put` per batch/save): **PASS**.
+  - Side effects only after write succeeds: **PASS**.
+  - Validate before storing (`parseClock`, `parseLocaleDecimal`, `DIARY_SECTIONS_MAX`, `FOOD_LINES_MAX`, `MAX_RECORD_BYTES` / `isRecordTooLargeError`): **PASS**.
+  - Every async state handled (`useLiveQuery` / `useDerived`): **1 minor follow-up** (`useDerived` `status === 'error'` when `value === undefined`; see New Issue 1).
+  - Shared code stays shared (`useNutritionDaily` across Diary, MicrosSheet, and Today `NutritionCard`; `@castiron/core/units` conversions): **PASS**.
+  - Numbers-light on every screen: **PASS**.
+  - Public exports in `index.ts` & Zod-free initial bundle (`174.83 KB` gzip): **PASS**.
+  - `isPending` on unmounting `@/ui/Button` (K33): **1 nit follow-up** (see New Issue 2).
+  - Plain search-param parsers owning every key & zero `useSearch` casts: **PASS**.
+
+### 5. New Issues (Non-Blocking)
+
+1. **`[minor]` `useDerived` error state (`status === 'error'` with `value === undefined`) leaves `<LoadingSkeleton>` mounted indefinitely**
+   - **Where:** `apps/web/src/features/nutrition/diary/DiaryPage.tsx:122-125,282-284`, `apps/web/src/features/nutrition/diary/MicrosSheet.tsx:36,49-51`, `apps/web/src/features/nutrition/today/NutritionCard.tsx:20-21,41-42`, and `apps/web/src/features/nutrition/add/AddFoodPage.tsx:354-364` (`UsageTab`).
+   - **What is wrong:** When `getDerived` rejects before any value has been cached (`value === undefined`), `useDerived` (`apps/web/src/db/derived.ts:150,169`) sets `status: 'error'` and stops retrying (`failed = true`). All four call sites check only `dayRow === undefined` / `sums === null` / `!usage.value` without checking `status === 'error'`, which leaves `<LoadingSkeleton>` mounted indefinitely (`_feature-common.md:139`). Practical impact is low because `readNutritionDaily` and `computeUsage` fail only if local IndexedDB itself fails.
+   - **Exact proposed fix:** In `DiaryPage` and `NutritionCard`, throw when `daily.status === 'error' && dayRow === undefined` (`if (daily.status === 'error' && dayRow === undefined) throw new Error('Failed to derive daily nutrition');`) so `DiaryErrorBoundary` / `CardErrorBoundary` renders `<ErrorState>` with `"Try again"` (remounting the component and resetting `useDerived`). In `MicrosSheet`, render `<ErrorState>` inside the sheet when `daily.status === 'error' && daily.value === undefined`, and in `UsageTab` (`AddFoodPage.tsx:354-364`), render `<ErrorState>` with a local retry key remounting `UsageTab` when `usage.status === 'error' && usage.value === undefined`.
+
+2. **`[nit]` Unmounting `isPending` submit buttons trigger K33's 7 s live-announcer `role="img"`, five E2E titles omit `[STORY-ID]`, and `routes.tsx:41` JSDoc lists Ask AI under `modal`**
+   - **Where:** `apps/web/src/features/nutrition/add/ServingPicker.tsx:97`, `apps/web/src/features/nutrition/diary/EntryEditSheet.tsx:283`, `apps/web/src/features/nutrition/add/MultiAddPanel.tsx:325,372`; `e2e/nutrition-links.spec.ts:32,48,54,61`, `e2e/nutrition-wellbeing.spec.ts:71` (plus `[NU-2]` on `FD-10`/`FD-8` in `e2e/nutrition-add.spec.ts:30,55`); and `apps/web/src/features/nutrition/routes.tsx:41`.
+   - **What is wrong:** Passing `isPending` to `@/ui/Button` on submit buttons that unmount immediately on save leaves React Aria's `[data-live-announcer] [role="img"]` referencing the unmounted button's `aria-labelledby` ID for ~7 s (`KNOWN_ISSUES.md` K33, `_feature-common.md:151-152`, currently masked in nutrition E2E by `e2e/fixtures/nutrition/axe.ts:14-25`). Separately, five E2E test titles omit a `[STORY-ID]` prefix (`_feature-common.md:166`) and `routes.tsx:41` lists `"B5c's Ask AI"` under `modal` instead of `pane` (`screens/food.md:303`, `B5c.md:55`).
+   - **Exact proposed fix:** Use `isDisabled={isPending}` / `isDisabled={busy}` instead of `isPending` on those four unmounting submit buttons until K33 is fixed in `ui/Button`; prefix the five E2E test titles in `nutrition-links.spec.ts` and `nutrition-wellbeing.spec.ts` with `[NU-1]` / `[WB-2]` (and update `nutrition-add.spec.ts:30,55` to `[FD-10]` / `[FD-8]`); and move `"B5c's Ask AI"` from the `modal` bullet (`routes.tsx:41`) to the `pane` bullet (`routes.tsx:39`).
