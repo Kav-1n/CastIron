@@ -131,6 +131,7 @@ export function catalogExercise(
     name: id.replace(/^fx:/, '').replace(/_/g, ' '),
     aliases: [],
     equipment: 'barbell',
+    needs: [],
     loadType: 'barbell',
     trackingMode: 'weightReps',
     movementPattern: 'squat',

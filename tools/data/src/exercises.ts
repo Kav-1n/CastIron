@@ -23,6 +23,12 @@ import {
   RestClass,
   TrackingMode,
 } from '@castiron/core/schema';
+import {
+  SUBSTITUTION_CHAINS,
+  TEMPLATE_EXERCISE_IDS,
+  missingChainIds,
+  unreachableChainMembers,
+} from '@castiron/core/training';
 import { parseCsvStringRecords } from './lib/csv.ts';
 import {
   type WrittenBundle,
@@ -33,6 +39,18 @@ import {
 import { CURATION_DIR, PUBLIC_DATA_DIR, REPORTS_DIR } from './lib/paths.ts';
 import { ensureCachedSource } from './lib/sources.ts';
 import { refreshStandaloneManifest } from './manifest.ts';
+import {
+  type NeedsAuditSummary,
+  applyNeedsAndAudit,
+  assertNoUnresolvedInstructionHits,
+  parseNeedsCsv,
+} from './needs.ts';
+import {
+  computeFallbackReport,
+  computeMovementPatternBreakdown,
+  computeNeedsBreakdown,
+  computeSubstitutionPreview,
+} from './substitution-report.ts';
 
 export interface UpstreamExercise {
   readonly id: string;
@@ -77,6 +95,24 @@ const LOWER_BODY_MUSCLES = new Set<Muscle>([
   'adductors',
   'abductors',
 ]);
+
+/**
+ * Heuristic plural-tolerant name regexes for movement-pattern classification in `inferDefaults`
+ * (`yuhonas/free-exercise-db` has no movement-pattern field, and upstream names mix singular and
+ * plural words such as "Step Ups", "Bench Dips", "Rows", and "Swings"). Curation overrides in
+ * `curation/exercises.csv` correct lifts whose names or primary muscles mislead these heuristics.
+ */
+export const PATTERN_NAME_REGEXES = Object.freeze({
+  lunge: /\b(lunges?|split squats?|step-ups?|step ups?)\b/i,
+  squat: /\b(squats?|leg press(es)?|thrusters?)\b/i,
+  hinge:
+    /\b(deadlifts?|good mornings?|hip thrusts?|(glute|hip) bridges?|hyperextensions?|pull-throughs?|pull throughs?|swings?|cleans?|snatch(es)?)\b/i,
+  verticalPull: /\b(pulldowns?|pull-ups?|pullups?|chin-ups?|chins?)\b/i,
+  horizontalPull: /\brows?\b/i,
+  verticalPush:
+    /\b(shoulder press(es)?|military press(es)?|overhead press(es)?|push press(es)?|arnold|jerks?|handstand)\b/i,
+  horizontalPush: /\b(bench press(es)?|push-ups?|pushups?|dips?|chest press(es)?)\b/i,
+});
 
 function mapMuscle(raw: string): Muscle {
   const mapped = MUSCLE_MAP[raw.trim().toLowerCase()];
@@ -192,47 +228,34 @@ function inferDefaults(
   const firstPrimary = primaryMuscles[0] ?? 'chest';
   if (category === 'plyometrics' && (equipment === 'bodyweight' || equipment === 'other')) {
     movementPattern = 'conditioning';
-  } else if (/\b(lunge|split squat|step-up|step up)\b/i.test(name)) {
+  } else if (PATTERN_NAME_REGEXES.lunge.test(name)) {
     movementPattern = 'lunge';
-  } else if (/\b(squat|leg press|thruster)\b/i.test(name)) {
+  } else if (PATTERN_NAME_REGEXES.squat.test(name)) {
     movementPattern = 'squat';
-  } else if (
-    /\b(deadlift|good morning|hip thrust|glute bridge|hyperextension|pull-through|swing|clean|snatch)\b/i.test(
-      name,
-    )
-  ) {
+  } else if (PATTERN_NAME_REGEXES.hinge.test(name)) {
     movementPattern = 'hinge';
   } else if (firstPrimary === 'abdominals') {
     movementPattern = 'core';
   } else if (mechanic === 'isolation') {
     movementPattern = LOWER_BODY_MUSCLES.has(firstPrimary) ? 'isolationLower' : 'isolationUpper';
-  } else if (
-    primaryMuscles.includes('lats') ||
-    /\b(pulldown|pull-up|pullup|chin-up)\b/i.test(name)
-  ) {
+  } else if (primaryMuscles.includes('lats') || PATTERN_NAME_REGEXES.verticalPull.test(name)) {
     movementPattern = 'verticalPull';
   } else if (
     primaryMuscles.includes('middle-back') ||
     primaryMuscles.includes('traps') ||
-    /\brow\b/i.test(name)
+    PATTERN_NAME_REGEXES.horizontalPull.test(name)
   ) {
     movementPattern = 'horizontalPull';
-  } else if (
-    primaryMuscles.includes('shoulders') ||
-    /\b(shoulder press|military press|overhead press|push press|arnold|jerk|handstand)\b/i.test(
-      name,
-    )
-  ) {
+  } else if (primaryMuscles.includes('shoulders') || PATTERN_NAME_REGEXES.verticalPush.test(name)) {
     movementPattern = 'verticalPush';
-  } else if (
-    primaryMuscles.includes('chest') ||
-    /\b(bench press|push-up|pushup|dip|chest press)\b/i.test(name)
-  ) {
+  } else if (primaryMuscles.includes('chest') || PATTERN_NAME_REGEXES.horizontalPush.test(name)) {
     movementPattern = 'horizontalPush';
   } else if (LOWER_BODY_MUSCLES.has(firstPrimary)) {
     movementPattern = mechanic === 'compound' ? 'squat' : 'isolationLower';
+  } else if (mechanic === 'compound') {
+    movementPattern = force === 'push' ? 'horizontalPush' : 'horizontalPull';
   } else {
-    movementPattern = mechanic === 'compound' ? 'horizontalPull' : 'isolationUpper';
+    movementPattern = 'isolationUpper';
   }
 
   // Tracking mode, loadType & bodyweightFraction
@@ -373,12 +396,14 @@ export interface ExercisesBuildResult {
   readonly additionsCount: number;
   readonly invalidIdMismatches: string[];
   readonly exercises: CatalogExercise[];
+  readonly needsAudit: NeedsAuditSummary;
 }
 
 export async function transformExercisesCatalog(
   upstream: readonly UpstreamExercise[],
   overridesCsvText: string,
   additionsCsvText: string,
+  needsCsvText?: string,
 ): Promise<ExercisesBuildResult> {
   const { records: overrideRows } = await parseCsvStringRecords(overridesCsvText);
   const { records: additionRows } = await parseCsvStringRecords(additionsCsvText);
@@ -396,6 +421,7 @@ export async function transformExercisesCatalog(
 
   const invalidIdMismatches: string[] = [];
   const seenIds = new Set<string>();
+  const upstreamInstructionsById = new Map<string, readonly string[]>();
   const exercises: CatalogExercise[] = [];
   let overridesApplied = 0;
 
@@ -408,6 +434,7 @@ export async function transformExercisesCatalog(
       throw new Error(`Duplicate upstream exercise id "${fullId}"`);
     }
     seenIds.add(fullId);
+    upstreamInstructionsById.set(fullId, raw.instructions);
 
     const primaryMuscles: Muscle[] = [];
     const primarySet = new Set<Muscle>();
@@ -584,13 +611,61 @@ export async function transformExercisesCatalog(
 
   exercises.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
+  const needsOverrides =
+    needsCsvText !== undefined ? parseNeedsCsv(needsCsvText, seenIds) : new Map();
+  const { exercises: exercisesWithNeeds, audit: needsAudit } = applyNeedsAndAudit(
+    exercises,
+    needsOverrides,
+    upstreamInstructionsById,
+  );
+  if (needsCsvText !== undefined) {
+    assertNoUnresolvedInstructionHits(needsAudit);
+  }
+  const validatedExercises = exercisesWithNeeds.map((ex) => CatalogExercise.parse(ex));
+
   return {
     upstreamCount: upstream.length,
     overridesApplied,
-    additionsCount: exercises.length - upstream.length,
+    additionsCount: validatedExercises.length - upstream.length,
     invalidIdMismatches,
-    exercises,
+    exercises: validatedExercises,
+    needsAudit,
   };
+}
+
+/**
+ * Verifies that every exercise in `templateIds` and `chains` (heads and members) is present in
+ * `exercises` and that no chain member is unreachable (its equipment + `needs` is a superset of its
+ * head's). Throws an Error listing every offending id or `head -> member` pair.
+ */
+export function assertValidSubstitutionCatalog(
+  exercises: readonly CatalogExercise[],
+  chains: Readonly<Record<string, readonly string[]>> = SUBSTITUTION_CHAINS,
+  templateIds: readonly string[] = TEMPLATE_EXERCISE_IDS,
+): void {
+  const lookup = new Map<string, CatalogExercise>(exercises.map((e) => [e.id, e]));
+  const missingTemplates = [...new Set(templateIds.filter((id) => !lookup.has(id)))].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  const missingChains = missingChainIds(chains, (id) => lookup.has(id));
+  const unreachable = unreachableChainMembers(chains, lookup);
+
+  if (missingTemplates.length === 0 && missingChains.length === 0 && unreachable.length === 0) {
+    return;
+  }
+
+  const parts: string[] = [];
+  if (missingTemplates.length > 0) {
+    parts.push(`missing template ids (${missingTemplates.length}): ${missingTemplates.join(', ')}`);
+  }
+  if (missingChains.length > 0) {
+    parts.push(`missing chain ids (${missingChains.length}): ${missingChains.join(', ')}`);
+  }
+  if (unreachable.length > 0) {
+    const pairs = unreachable.map((u) => `${u.head} -> ${u.member}`);
+    parts.push(`unreachable chain members (${pairs.length}): ${pairs.join(', ')}`);
+  }
+  throw new Error(`Substitution catalog guard failed — ${parts.join('; ')}`);
 }
 
 export async function buildExercises(
@@ -610,20 +685,23 @@ export async function buildExercises(
     ...(options.cacheDir !== undefined ? { cacheDir: options.cacheDir } : {}),
   });
 
-  const [rawJson, overridesCsv, additionsCsv] = await Promise.all([
+  const [rawJson, overridesCsv, additionsCsv, needsCsv] = await Promise.all([
     readFile(jsonPath, 'utf8'),
     readFile(path.join(curationDir, 'exercises.csv'), 'utf8'),
     readFile(path.join(curationDir, 'additions.csv'), 'utf8'),
+    readFile(path.join(curationDir, 'needs.csv'), 'utf8'),
   ]);
 
   const upstream = JSON.parse(rawJson) as UpstreamExercise[];
-  const built = await transformExercisesCatalog(upstream, overridesCsv, additionsCsv);
+  const built = await transformExercisesCatalog(upstream, overridesCsv, additionsCsv, needsCsv);
 
   if (built.invalidIdMismatches.length > 0) {
     throw new Error(
       `Upstream exercise IDs failed EXERCISE_ID_RE: ${built.invalidIdMismatches.join(', ')}`,
     );
   }
+
+  assertValidSubstitutionCatalog(built.exercises);
 
   const commit = source.commit;
   if (commit === undefined) {
@@ -671,9 +749,20 @@ export async function buildExercises(
     dropped: {},
     breakdown: {
       byAnchor,
-      byTrackingMode,
       byLoadType,
+      byMovementPattern: computeMovementPatternBreakdown(payload.exercises),
+      byNeeds: computeNeedsBreakdown(payload.exercises),
+      byTrackingMode,
     },
+    needsAudit: {
+      changed: built.needsAudit.changed,
+      confirmed: built.needsAudit.confirmed,
+      ruleHits: built.needsAudit.ruleHits,
+      unresolvedInstructionHits: built.needsAudit.unresolvedInstructionHits,
+      unresolvedUpstreamInstructionHits: built.needsAudit.unresolvedUpstreamInstructionHits,
+    },
+    substitutionPreview: computeSubstitutionPreview(payload.exercises),
+    fallback: computeFallbackReport(payload.exercises),
     output: {
       filename: written.filename,
       sha256: written.sha256,

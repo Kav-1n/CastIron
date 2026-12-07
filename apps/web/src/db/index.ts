@@ -137,13 +137,13 @@ export {
   useByDayRange,
   useByIndex,
   useDayTargets,
-  useDbEvent,
   useMeta,
   usePhotos,
   useRecord,
   useSettings,
   useTargets,
 } from './hooks.ts';
+export { useDbEvent } from './dbEvents.ts';
 export { DbEventBanner, type DbEventBannerProps } from './DbEventBanner.tsx';
 
 // Local-only stores

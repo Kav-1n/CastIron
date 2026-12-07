@@ -1,0 +1,116 @@
+id,needs,reason
+Seated_Good_Mornings,rack|bench,Bar taken from a rack; seated on a box or bench inside it
+Floor_Press,rack,Bar set low in a rack; you lie on the floor
+Floor_Press_with_Chains,rack,Bar set low in a rack; you lie on the floor
+Board_Press,rack|bench,Bench press from the rack with a board on the chest
+JM_Press,rack|bench,Lying on a bench; bar taken from the rack
+Pin_Presses,rack|bench,Bench press from the rack's safety pins
+Close-Grip_Dumbbell_Press,bench,Lying on a flat bench
+Close-Grip_EZ-Bar_Press,bench,Lying on a flat bench
+Cable_Lying_Triceps_Extension,bench,Lying on a flat bench at a low pulley
+Cable_Seated_Crunch,bench,Seated on a bench facing away from a high pulley
+Seated_Cable_Shoulder_Press,bench,Seated on a bench between two pulleys
+EZ-Bar_Skullcrusher,bench,Lying on a flat bench
+Band_Skull_Crusher,bench,Lying on a flat bench
+Smith_Machine_Overhead_Shoulder_Press,bench,Seated on a bench placed in the Smith machine
+cs-copenhagen-plank,bench,Top leg rests on a bench
+Body_Tricep_Press,rack,Leaning on a bar set in a rack at chest height
+Bodyweight_Mid_Row,pullUpBar,Rows from a hang on a pull-up bar
+Decline_Push-Up,,Feet on any box or step
+Incline_Push-Up,,Hands on any sturdy raised surface
+Concentration_Curls,,Any seat works
+One-Arm_Dumbbell_Row,,Brace on any sturdy support or your knee
+Dumbbell_Shoulder_Press,,Can be done standing
+Spider_Crawl,,A floor exercise
+Anti-Gravity_Press,bench,Lying chest-down on an incline bench
+Back_Flyes_-_With_Bands,,Any sturdy post or door anchor works; squat rack is only an example
+Barbell_Incline_Shoulder_Raise,rack|bench,Lying on an incline bench; bar taken from a rack
+Barbell_Rear_Delt_Row,,Standing bent-over row; bench press is only a movement comparison
+Barbell_Step_Ups,rack,Bar taken from a rack; any sturdy box or step platform works
+Bench_Jump,,Any plyo box or step works; conditioning jump
+Bench_Sprint,,Any sturdy box or step works
+Bent_Over_Low-Pulley_Side_Lateral,,Standing at a low pulley; hanging refers to your arm from the shoulder
+Bradford_Rocky_Presses,rack|bench,Seated on a bench; bar taken from a rack
+Cable_Deadlifts,,Uprights belong to the cable crossover station
+Cable_Internal_Rotation,,Seated on the floor at a low pulley; bench is optional
+Cable_Shoulder_Press,,Standing press; uprights belong to the cable crossover station
+Cable_Wrist_Curl,bench,Seated on a bench placed in front of a low pulley
+Calf_Press_On_The_Leg_Press_Machine,,Safety bars belong to the leg press machine
+Chain_Handle_Extension,bench,Lying on a flat bench
+Chain_Press,bench,Lying on a flat bench
+Chair_Squat,,Bar hooks belong to the machine
+Clean_and_Press,,Pulled from the floor; rack is the verb for catching on the shoulders
+Crunches,,Floor exercise; feet on the ground works without a bench
+Deadlift_with_Bands,,Pulled from the floor; bands can loop under feet or around dumbbells
+Decline_Close-Grip_Bench_To_Skull_Crusher,rack|bench,Lying on a decline bench; bar taken from a rack
+Decline_EZ_Bar_Triceps_Extension,rack|bench,Lying on a decline bench; bar taken from a rack
+Decline_Smith_Press,bench,Lying on a bench in the Smith machine; bar hooks belong to the Smith machine
+Dumbbell_One-Arm_Shoulder_Press,,Can be done standing
+Dumbbell_One-Arm_Triceps_Extension,,Can be done standing
+Dumbbell_Tricep_Extension_-Pronated_Grip,bench,Lying on a flat bench
+External_Rotation,bench,Lying sideways on a flat bench
+Flutter_Kicks,bench,Lying prone with hips at the edge of a flat bench
+Full_Range-Of-Motion_Lat_Pulldown,,Can be done standing at high pulleys; bench is optional
+Hip_Lift_with_Band,,Floor glute bridge; band can anchor to heavy weights besides a rack
+Hyperextensions_Back_Extensions,,Uses a dedicated hyperextension station rather than a flat or adjustable bench
+Inverted_Row_with_Straps,,Suspension straps can anchor to a door or overhead support; hanging refers to the straps
+Knee_Hip_Raise_On_Parallel_Bars,dipBars,Performed on parallel dip bars or captain's chair rather than a flat bench
+Kneeling_Cable_Triceps_Extension,bench,Kneeling with upper arms braced on a bench at a high pulley
+Leg_Lift,,Any chair or wall works for balance
+Low_Cable_Triceps_Extension,,Uses the built-in seat bench of a seated cable row station
+Lying_Close-Grip_Bar_Curl_On_High_Pulley,bench,Lying on a flat bench placed at a high pulley
+Lying_Face_Down_Plate_Neck_Resistance,bench,Lying prone on a flat bench with head off the edge
+Lying_Face_Up_Plate_Neck_Resistance,bench,Lying supine on a flat bench with head off the edge
+Lying_T-Bar_Row,,Bar catch belongs to the T-bar row machine
+Middle_Back_Shrug,bench,Lying chest-down on an incline bench
+Narrow_Stance_Hack_Squats,,Safety bars belong to the hack squat machine
+Narrow_Stance_Leg_Press,,Safety bars belong to the leg press machine
+Natural_Glute_Ham_Raise,,Upstream uses a pulldown pad or preacher bench; a partner or any ankle anchor works (Nordic curl)
+One-Arm_Side_Laterals,,Any sturdy post or doorframe works for balance
+One_Arm_Floor_Press,rack,Performed lying on the floor; bench press is only a position comparison
+One_Arm_Pronated_Dumbbell_Triceps_Extension,bench,Lying on a flat bench
+One_Arm_Supinated_Dumbbell_Triceps_Extension,bench,Lying on a flat bench
+One_Leg_Barbell_Squat,rack|bench,Barbell rear-foot-elevated split squat with rear foot on a bench
+Power_Clean,,Pulled from the floor; rack is the verb for catching on the shoulders
+Press_Sit-Up,bench,Performed lying on an abdominal or decline bench
+Push-Ups_With_Feet_Elevated,,Feet can rest on any sturdy box or step
+Reverse_Band_Deadlift,rack,Bands suspend the barbell from the top of a power rack
+Reverse_Band_Sumo_Deadlift,rack,Bands suspend the barbell from the top of a power rack
+Reverse_Flyes,bench,Lying chest-down on an incline bench
+Reverse_Flyes_With_External_Rotation,bench,Lying chest-down on an incline bench
+Seated_Band_Hamstring_Curl,bench,Seated on a bench facing a low band anchor
+Seated_Head_Harness_Neck_Resistance,bench,Seated at the end of a flat bench
+Seated_Leg_Tucks,bench,Seated crosswise on a bench leaning back 45 degrees with legs below hip level
+Seated_Two-Arm_Palms-Up_Low-Pulley_Wrist_Curl,bench,Seated on a bench placed in front of a low pulley
+Single-Leg_High_Box_Squat,rack,Box set inside a rack with a band or rope hung overhead for support
+Smith_Incline_Shoulder_Raise,bench,Lying on an incline bench in the Smith machine; bar hooks belong to the Smith machine
+Smith_Machine_Behind_the_Back_Shrug,,Bar hooks belong to the Smith machine
+Smith_Machine_Close-Grip_Bench_Press,bench,Lying on a bench in the Smith machine; bar hooks belong to the Smith machine
+Smith_Machine_Decline_Press,bench,Lying on a decline bench in the Smith machine; bar hooks belong to the Smith machine
+Smith_Machine_Hip_Raise,bench,Lying on a bench placed in the Smith machine; bar hooks belong to the Smith machine
+Smith_Machine_One-Arm_Upright_Row,,Bar hooks belong to the Smith machine
+Smith_Machine_Pistol_Squat,,Bar hooks belong to the Smith machine
+Smith_Single-Leg_Split_Squat,bench,Rear foot rests on a bench behind the Smith machine; bar hooks belong to the Smith machine
+Speed_Band_Overhead_Triceps,,Can be done standing on the band without a bench
+Standing_Palm-In_One-Arm_Dumbbell_Press,,Standing press; any sturdy post or wall works for balance
+Standing_Palms-Up_Barbell_Behind_The_Back_Wrist_Curl,,Bar can be picked up from and lowered to the floor
+Step-up_with_Knee_Raise,,Any sturdy box or step works
+Suspended_Push-Up,,Suspension straps can anchor to a door or other overhead point
+Suspended_Reverse_Crunch,,Suspension straps can anchor to a door or other sturdy support
+Tate_Press,bench,Lying on a flat bench
+Weighted_Ball_Side_Bend,,Performed on a stability ball; hanging refers to legs over the ball
+Weighted_Crunches,,Floor exercise; feet on the ground works without a bench
+Weighted_Sissy_Squat,,Holds a plate at the chest; any doorframe or sturdy post works for one-hand balance
+Weighted_Sit-Ups_-_With_Bands,bench,Performed on a decline bench with bands anchored to its base
+Weighted_Squat,bench,Belt squat standing across flat benches so the weight hangs below
+Wind_Sprints,pullUpBar,Hanging knee sprints from a pull-up bar
+Arnold_Dumbbell_Press,,Can be done standing
+Barbell_Shoulder_Press,rack,Standing overhead press; bar taken from a rack
+Cable_Seated_Lateral_Raise,,Curated as a standing low-pulley lateral raise
+Dumbbell_Flyes,bench,Lying on a flat bench
+Hack_Squat,,Safety bars belong to the hack squat machine
+Leg_Press,,Safety bars belong to the leg press machine
+Lying_Leg_Curls,,Pad belongs to the leg curl machine
+Smith_Machine_Bench_Press,bench,Lying on a bench in the Smith machine; bar hooks belong to the Smith machine
+Smith_Machine_Incline_Bench_Press,bench,Lying on an incline bench in the Smith machine; bar hooks belong to the Smith machine
+Smith_Machine_Squat,,Bar hooks belong to the Smith machine

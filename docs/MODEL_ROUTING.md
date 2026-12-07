@@ -13,12 +13,17 @@ Coordinator policy for choosing an agent/model per task. Update the quota snapsh
 | `claude` | Claude Pro | Claude Code models | session 2%, weekly 33% (16:55; weekly resets Sat 14:59). Barely used: `--agent claude` is the only fallback author or reviewer (whether to keep it is a pending user question) |
 | `copilot` | GitHub Free | — | **Do not use** (user decision 2026-12-06 13:32) |
 
+Capacity note (2026-12-06 21:37–21:50): Gemini 4 Neon returned "temporarily at capacity" for about 15 minutes
+while Claude kept working. A worker that has not changed anything yet moves to the fallback column at once
+(B2c → claude-sonnet); a worker with work in progress gets a continue hand-off after a few minutes (B6a).
+
 Since 2026-12-06 13:32 the user does not allow the ChatGPT (Codex) or GitHub Copilot plans for this project. Every
 worker runs on `antigravity` (Gemini + Claude); `claude` (Claude Pro through Claude Code) is the only fallback agent.
 
 Antigravity model ids (pass verbatim to `--model`): `gemini-4-carbon-{low,medium,high}`,
 `gemini-4-neon-{low,medium,high,xhigh}`, `gemini-4-hydrogen-{low,medium,high}`, `gemini-4-argon-{low,medium,high}`,
-`gemini-3.8-flash-{low,medium,high}`, `claude-opus-5-5-{low,medium,high,max}`, `claude-sonnet-5-5-{low,medium,high,max}`.
+`gemini-3.8-flash-{low,medium,high}`, `claude-opus-5-5-{low,medium,high,max}`,
+`claude-sonnet-5-5-{low,medium,high,max}`.
 
 ## Routing policy (strengths → task types)
 | Task type | Primary | Fallback | Why |

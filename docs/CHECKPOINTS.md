@@ -693,3 +693,42 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Merged `8b9da90`** (`--no-ff`); lint and typecheck exit 0 after the merge and the server backup, CLI and
   config tests pass on the merged tree. L1 checks the 0700/0600 modes on a POSIX host and uses absolute backup
   paths (`352baca`). Ports 4990, 4991, 4995 and 4996 are free.
+
+## 2026-12-06 21:23 EST — B7a2 dispatched, B2b merged
+- **B7a2 dispatched** at 21:12 (claude-sonnet-5-5 high `ctx_64bbafe2abcc`, child worktree `b7a2-body` from
+  `8db2ea7`, E2E_PORT 4980) once free memory stayed above 3 GB (3.2–3.9 GB in three samples).
+- B2b fix round 1 (gemini-4-carbon `ctx_65d71e824427`, released): `b687b2e` merges integration `b39b028`;
+  `4a8e328` adds `needs: []` to B4a's `catalogExercise()` test helper; `5ccca77` rewords the
+  `Natural_Glute_Ham_Raise` reason and rejects `fx:` ids in `needs.csv`; `fccbf76` audits the raw upstream
+  instructions besides the curated text (report key `unresolvedUpstreamInstructionHits`: 94 hits on 91 before
+  triage, 0 after) so a curated rewrite cannot hide an apparatus mention; `6b6cbab` fixes three note rule
+  attributions. `Snatch_Balance` `rack` stays with B2c (B2c.md §3). Worker CI in two runs: format, lint,
+  typecheck, build, bundle and audit green, 100 unit files and 2,169 tests, 117 E2E + 2 skipped with one K24
+  iphone-webkit timeout per run (`shell.spec.ts`, `smoke.spec.ts`), each green alone.
+- Coordinator check: counts unchanged (rack 81, bench 165, pullUpBar 19, dipBars 4, none 655; `changed` 45,
+  `confirmed` 70), both audits at 0 unresolved, the new tests read correctly, merge-tree clean against `8db2ea7`.
+  **Merged `4214004`** (`--no-ff`); lint and typecheck exit 0 after the merge and the data and core schema tests
+  pass on the merged tree.
+- **B2c waits for load:** free memory fell to 1.0–1.8 GB (CPU 97–100 %, 21 node processes) once B7a2
+  started `npm ci`; retry in about 20 minutes. Its brief is filled for `4214004` and now carries the
+  K24/K28 load-flake rule.
+
+## 2026-12-06 21:26 EST — B2c dispatched
+- Docs for the B2b merge committed (`76253a2`). Free memory recovered (3.0–4.2 GB, CPU 0–28 % in three
+  samples), so **B2c was dispatched** at 21:26: gemini-4-neon high `ctx_eb73ed066104`, child worktree
+  `b2c-bodyweight` (branch `Kav1n/b2c-bodyweight`) from `76253a2`, E2E_PORT 4930. Review: claude-sonnet on
+  4935. It copies `tools/data/.cache` from `b2b-apparatus`, so that worktree stays until B2c has the cache.
+
+## 2026-12-06 21:53 EST — Gemini Neon capacity errors; B2c moved to claude-sonnet
+- From about 21:37 Gemini 4 Neon answered "temporarily at capacity" (high demand). B6a and B2c stopped without
+  reporting. B6a resumed after a hand-off at 21:45 (its large training change is still uncommitted; it is
+  cutting the initial route from 211.43 KB back under the 200 KB gzip budget).
+- B2c failed again after its hand-off, before any change, so it was stopped (`ctx_eb73ed066104`) and
+  re-dispatched in the same worktree on claude-sonnet-5-5 high (`ctx_e9f72dcf68b1`), which B2c.md allows. Its
+  finished `npm ci` and the full `.cache` copy (644 files, 591 MB) are reused. The review moves to the other
+  family: gemini-4-carbon high on port 4935.
+- B7a1 asked about its first-run redirect ('/' → `/welcome` while onboarding is not complete and there are no
+  records), which breaks base specs that open '/'. Answer: it may edit `e2e/shell.spec.ts`, `e2e/smoke.spec.ts`
+  and `e2e/db-sw.spec.ts` minimally (open `/today` where the redirect is not under test; seed a returning user
+  where '/' → `/today` is asserted) and list the lines in its note. The hook runs only on the index route.
+  B4b, B5a, B6a and B7a2 were told to open their own routes, not '/', in new specs.
