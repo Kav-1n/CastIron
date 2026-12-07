@@ -9,6 +9,7 @@
   "description": "Pure TypeScript domain and sync logic shared by web and server. No DOM, no Dexie, no Node APIs.",
   "exports": {
     "./schema": "./src/schema/index.ts",
+    "./schema/base": "./src/schema/base.ts",
     "./nutrition": "./src/nutrition/index.ts",
     "./training": "./src/training/index.ts",
     "./body": "./src/body/index.ts",
