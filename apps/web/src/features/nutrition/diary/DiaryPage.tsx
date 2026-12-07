@@ -199,6 +199,12 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
     }
   });
 
+  // A first derive that fails leaves no value and useDerived stops retrying, so hand it to DiaryErrorBoundary: its
+  // Try again remounts the page, which derives again.
+  if (daily.status === 'error' && dayRow === undefined) {
+    throw new Error('Failed to derive daily nutrition');
+  }
+
   const list = entries ?? [];
   const editingEntry = editing ? (list.find((entry) => entry.id === editing.id) ?? null) : null;
   const selected = list.filter((entry) => selectedIds.has(entry.id));
@@ -432,7 +438,6 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
         onOpenChange={setMicrosOpen}
         day={day}
         dayLabel={dayLabel}
-        sums={dayRow ?? null}
         settings={settings}
         energyTargetKcal={energyTargetKcal}
       />

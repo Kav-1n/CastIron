@@ -1,4 +1,5 @@
 import type React from 'react';
+import { useState } from 'react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -29,6 +30,7 @@ import {
   DiaryRoute,
   childLayoutOf,
 } from './DiaryPage';
+import { MICROS_ERROR_TITLE, MicrosSheet } from './MicrosSheet';
 
 // These jsdom suites render full screens with React Aria; under a loaded CI machine a single
 // interaction test can exceed the 5 s default, so allow more time per test in this file.
@@ -355,6 +357,72 @@ describe('nutrition/DiaryErrorBoundary', () => {
     await user.click(screen.getByRole('button', { name: /try again|retry/i }));
     expect(screen.getByText('Recovered')).toBeInTheDocument();
     spy.mockRestore();
+  });
+});
+
+describe('nutrition/day derive failures', () => {
+  /** False until the test lets the next derive succeed. */
+  let deriveOk = false;
+
+  beforeEach(() => {
+    deriveOk = false;
+    entries = [entry('e1', 'Rice', 1, 200)];
+    // Like useDerived: a first derive that fails keeps status 'error' with no value for the life of the component
+    // that hit it (it stops retrying); only a new mount derives again.
+    vi.mocked(useNutritionDaily).mockImplementation(function useDailyMock(from: string) {
+      const [failed] = useState(() => !deriveOk);
+      return (failed
+        ? { value: undefined, status: 'error', stale: true }
+        : {
+            value: [
+              {
+                day: from,
+                entryCount: 1,
+                nutrients: { sodiumMg: { sum: 480, known: 1, unknown: 0 } },
+              },
+            ],
+            status: 'fresh',
+            stale: false,
+          }) as unknown as ReturnType<typeof useNutritionDaily>;
+    });
+  });
+
+  it('shows the diary error instead of a skeleton forever, and Try again derives again', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    render(
+      <DiaryErrorBoundary>
+        <DiaryPage day={DAY} />
+      </DiaryErrorBoundary>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(DIARY_ERROR_TITLE);
+    expect(screen.queryByRole('status', { name: "Loading this day's totals" })).toBeNull();
+    deriveOk = true;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByTestId('macro-summary')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    spy.mockRestore();
+  });
+
+  it('shows an error inside the micronutrients sheet, and Try again derives again', async () => {
+    const user = userEvent.setup();
+    render(
+      <MicrosSheet
+        isOpen
+        onOpenChange={() => undefined}
+        day={DAY}
+        dayLabel="Today"
+        settings={settings}
+        energyTargetKcal={null}
+      />,
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(MICROS_ERROR_TITLE);
+    expect(within(dialog).queryByRole('status', { name: 'Loading micronutrients' })).toBeNull();
+    deriveOk = true;
+    await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    expect(dialog).toHaveTextContent('480 mg');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 });
 

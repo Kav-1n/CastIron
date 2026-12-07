@@ -20,6 +20,11 @@ export function NutritionCard() {
   const daily = useNutritionDaily(today, today);
   const day = daily.value?.find((item) => item.day === today);
   const dayTargets = useDayTargets(today);
+  // A first derive that fails leaves no value and useDerived stops retrying, so hand it to the shell's card
+  // boundary: its Try again remounts the card, which derives again.
+  if (daily.status === 'error' && day === undefined) {
+    throw new Error('Failed to derive daily nutrition');
+  }
 
   return (
     <Card

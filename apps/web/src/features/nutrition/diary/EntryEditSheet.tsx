@@ -280,7 +280,7 @@ function FoodEntryEditor({
           extraActions={extraActions}
           className="mr-auto"
         />
-        <Button type="submit" variant="primary" isPending={isPending} isDisabled={isReadOnly}>
+        <Button type="submit" variant="primary" isDisabled={isReadOnly || isPending}>
           Save
         </Button>
       </div>

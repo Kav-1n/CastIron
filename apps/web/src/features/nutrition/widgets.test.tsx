@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ReactNode } from 'react';
+import { Component, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiaryEntry, WaterLog } from '@castiron/core/schema';
 import {
@@ -20,6 +21,7 @@ import {
 } from '@/db';
 import { todayDay } from '@/lib/dates';
 import { announcePolite } from '@/ui/Toast';
+import { ErrorState } from '@/ui/Feedback';
 import { contributions } from './index';
 import { sumNutrient } from './format';
 import {
@@ -368,6 +370,54 @@ describe('nutrition/Today cards', () => {
   it('shows the water card', () => {
     render(<WaterCard />);
     expect(screen.getByRole('heading', { level: 2, name: 'Water' })).toBeInTheDocument();
+  });
+
+  it('hands a failed first derive to the card boundary, whose Try again derives again', async () => {
+    /** Stands in for the shell's CardErrorBoundary (features can't import src/app): Try again remounts the card. */
+    class CardBoundary extends Component<{ readonly children: ReactNode }, { failed: boolean }> {
+      override state = { failed: false };
+      static getDerivedStateFromError() {
+        return { failed: true };
+      }
+      override render() {
+        return this.state.failed ? (
+          <ErrorState
+            title="Couldn't load this card"
+            onRetry={() => {
+              this.setState({ failed: false });
+            }}
+          />
+        ) : (
+          this.props.children
+        );
+      }
+    }
+    let deriveOk = false;
+    // Like useDerived: a first derive that fails keeps status 'error' with no value for the life of the component
+    // that hit it; only a new mount derives again.
+    vi.mocked(useNutritionDaily).mockImplementation(function useDailyMock(from: string) {
+      const [failed] = useState(() => !deriveOk);
+      return (failed
+        ? { value: undefined, status: 'error', stale: true }
+        : {
+            value: [{ day: from, entryCount: 0, nutrients: {} }],
+            status: 'fresh',
+            stale: false,
+          }) as unknown as ReturnType<typeof useNutritionDaily>;
+    });
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    render(
+      <CardBoundary>
+        <NutritionCard />
+      </CardBoundary>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load this card");
+    expect(screen.queryByRole('status', { name: "Loading today's nutrition" })).toBeNull();
+    deriveOk = true;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText('Nothing logged yet today.')).toBeInTheDocument();
+    spy.mockRestore();
   });
 });
 

@@ -25,7 +25,7 @@ import { formatDayHeading, type Day } from '@/lib/dates';
 import { formatEnergy } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
-import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { EmptyState, ErrorState, LoadingSkeleton } from '@/ui/Feedback';
 import { SegmentedControl } from '@/ui/RadioGroup';
 import { Tab, TabList, TabPanel, Tabs } from '@/ui/Tabs';
 import { SearchInput } from '@/ui/TextField';
@@ -340,16 +340,39 @@ function SearchTab({
   );
 }
 
-function UsageTab({
+/** Recent or Frequent. A first usage derive that fails shows an error whose Try again remounts the list. */
+function UsageTab(props: {
+  readonly kind: 'recent' | 'frequent';
+  readonly sectionId: string | null;
+  readonly context: ListContext;
+  readonly onSearch: () => void;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <UsageList
+      key={attempt}
+      {...props}
+      onRetry={() => {
+        setAttempt((value) => value + 1);
+      }}
+    />
+  );
+}
+
+export const USAGE_ERROR_TEXT = 'Your diary is safe on this device. Try again, or search instead.';
+
+function UsageList({
   kind,
   sectionId,
   context,
   onSearch,
+  onRetry,
 }: {
   readonly kind: 'recent' | 'frequent';
   readonly sectionId: string | null;
   readonly context: ListContext;
   readonly onSearch: () => void;
+  readonly onRetry: () => void;
 }) {
   const usage = useFoodUsage();
   const [now] = useState(() => Date.now());
@@ -361,6 +384,25 @@ function UsageTab({
   }, [usage.value, kind, now, sectionId]);
   const resolved = useResolvedUsage(rows);
 
+  // useDerived stops retrying after a first derive fails, so the skeleton would never go away.
+  if (usage.status === 'error' && usage.value === undefined) {
+    return (
+      <ErrorState
+        title={
+          kind === 'recent'
+            ? "Couldn't list your recent foods"
+            : "Couldn't list your frequent foods"
+        }
+        description={USAGE_ERROR_TEXT}
+        onRetry={onRetry}
+        secondaryAction={
+          <Button variant="ghost" size="sm" onPress={onSearch}>
+            Search foods
+          </Button>
+        }
+      />
+    );
+  }
   if (resolved === undefined) return <LoadingSkeleton lines={3} />;
   if (resolved.length === 0) {
     return (
