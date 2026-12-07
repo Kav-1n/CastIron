@@ -1,0 +1,21 @@
+{
+  "code": "5000159407236",
+  "status": 1,
+  "status_verbose": "product found",
+  "product": {
+    "code": "5000159407236",
+    "product_name": "Chocolate bar, caramel",
+    "brands": "Example Confectioners",
+    "serving_size": "45 g",
+    "serving_quantity": 45,
+    "nutrition_data_per": "100g",
+    "nutriments": {
+      "energy-kcal_100g": 1210,
+      "proteins_100g": 4.5,
+      "carbohydrates_100g": 62,
+      "sugars_100g": 57,
+      "fat_100g": 19,
+      "sodium_100g": 0.12
+    }
+  }
+}
