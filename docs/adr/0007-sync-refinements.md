@@ -64,3 +64,21 @@ convergence, undo, or failover:
 | B1 | fast-check: `merge` is commutative, associative and idempotent; `succ(h) > h`; stamping with a far-future existing HLC yields a winning HLC without advancing the clock. |
 | B1/B4 | Convergence simulation (ADR-0003 verification) includes a device with a +3-day clock, deletes, undo and resurrection. |
 | B4 | Two tabs writing concurrently (fake-indexeddb, two Dexie instances) never produce duplicate HLCs; leader failover test with a queued lock. |
+
+## Amendments
+
+### 2026-12-06 — HLC ceiling, table-scoped helpers, `g:` write-group keys and additive defaults (A1x)
+- **HLC ceiling (`packages/core/src/sync/hlc.ts:9,29-40,96-100`):** The 13-digit millisecond ceiling is
+  `HLC_MAX_MS = 9_999_999_999_999`; `tick` or `succ` carry past `HLC_MAX_MS` throws `HlcError` (`reason: 'overflow'`).
+- **Table-scoped signatures (`packages/core/src/sync/{stamp,merge,upcast,logical-keys}.ts`):** `table: TableName` is
+  the first parameter of `stamp`, `merge`, `upcast` and `dedupeLogicalKeys` (`docs/notes/B1.md:74`).
+- **Write-group keys and `fieldHlc` validation (`packages/core/src/schema/{envelope,groups}.ts`):** Write-group keys
+  use the `g:` prefix (`g:placement`, `g:nutrition`, `g:metric`, `g:lifecycle`, `g:source`, `g:pause`), while field
+  names never contain `:`. On current-version records, `fieldHlc` keys are restricted to valid merge units of that
+  table (`isMergeUnit`; `docs/notes/B1-review.md` issue 2). Changing a table's write groups requires a `v` bump and a
+  `fieldHlc` upcaster.
+- **Untouched additive defaults and monotonic `updatedAt` (`packages/core/src/sync/stamp.ts:148-169`):** In `stamp`, a
+  merge unit with no HLC in `prev` is compared against `applyDefaults(table, prev)` so an untouched additive top-level
+  field stays unstamped (losing to any explicit remote write in `merge`), and
+  `updatedAt = prev ? Math.max(now, prev.updatedAt) : now` (`docs/notes/A1v.md` issue 4.1). The post-release additive
+  rule without a `v` bump applies only to new top-level ungrouped fields (`docs/notes/B1-review.md:380`).

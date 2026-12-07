@@ -84,3 +84,14 @@
 | B4 | Spike: Dexie `liveQuery` refreshes across tabs. |
 | B3 | Spike: D1 `batch()` is atomic, and each statement's `meta.changes` is reported (see ADR-0004). |
 | Q1 | E2E test: offline logging on WebKit (iPhone viewport), then reconnect, then a second context sees the data. |
+
+## Amendments
+
+### 2026-12-06 — Sync triggers and cadence (§12, lines 57–62; A1x)
+- **§12 Sync triggers:** The sync leader runs on start-up, a debounced local write (2 s), `online`,
+  `visibilitychange` → `visible`, every **5 minutes** while visible (replacing 60 s and dropping separate `focus`),
+  sign-in and manual `"Sync now"`. On leaving the page (`pagehide` and `visibilitychange` → `hidden`), it makes a
+  best-effort push (`keepalive` resend of a `pendingBatch` ≤ 60 KiB, or one immediate push round on
+  `visibilitychange` → `hidden` when no `pendingBatch` exists and the outbox has rows) (`docs/ARCHITECTURE.md` §7.1
+  and §7.5; `docs/notes/A1v.md` issue 14.1; `docs/CHECKPOINTS.md` 06:54; `docs/task-specs/B4b.md` deliverable 3 and
+  follow-up 7). See also ADR-0007 for earlier amendments to §5, §8 and §11.

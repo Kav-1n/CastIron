@@ -1,9 +1,10 @@
 # Castiron — System architecture
 
-- Status: **Accepted v1** (2026-12-06). Coordinator-owned: workers propose changes in their task note.
+- Status: **Accepted v1** (2026-12-06; amended by A1x, 2026-12-06). Coordinator-owned: workers propose changes in
+  their task note.
 - ADRs decide; this document specifies how. If this document and an accepted ADR disagree, that is a bug: report it
   in your note instead of silently picking one.
-- Inputs: `docs/PRD.md`, ADR-0001…0007, `docs/research/*.md`, the B0 scaffold (commit `7491783`).
+- Inputs: `docs/PRD.md`, ADR-0001…0008, `docs/research/*.md`, the B0 scaffold (commit `7491783`).
 
 ## Executive summary
 Castiron is an installable PWA (React 19 + TypeScript + Vite) for the iPhone Home Screen (iOS 18.4+) and desktop
@@ -12,10 +13,11 @@ fully usable with no account and no network. An optional account turns on **end-
 encrypts each record (AES-256-GCM; keys derived on the device with Argon2id) and pushes opaque blobs to one Hono
 server. That server runs either on a free Cloudflare Worker + D1 or on Node + SQLite for self-hosting. The server
 orders changes with a per-user sequence number and never sees content. Conflicts merge per field with hybrid logical
-clocks (HLC), deterministically. Foods (≈13.6k USDA generics) and exercises (880, free-exercise-db) ship as static data
-bundles. Barcodes resolve locally first, then from static USDA Branded shards on our own origin, then (with consent)
-from Open Food Facts. All domain math lives in `packages/core` as pure functions: targets, adaptive TDEE, e1RM,
-Strength Score, progression and volume. Each device recomputes it, and the results are never synced.
+clocks (HLC), deterministically. Foods (≈13.4k USDA generics) and exercises (900 curated, free-exercise-db + Castiron
+additions) ship as static data bundles. Barcodes resolve locally first, then from static USDA Branded shards on our own
+origin, then (with consent) from Open Food Facts. All domain math lives in `packages/core` as pure functions: targets,
+adaptive TDEE, e1RM, Strength Score, progression and volume. Each device recomputes it, and the results are never
+synced.
 
 | § | Specifies |
 |---|---|
@@ -33,6 +35,7 @@ Strength Score, progression and volume. Each device recomputes it, and the resul
 | 14–17 | Testing, dev/build/deploy, budgets and a11y, diagnostics |
 | 18 | Build plan: tasks, owners, models, dependencies |
 | 19 | Open items and claims still to verify |
+| 20 | Changelog |
 
 ## 1. System context and principles
 
@@ -88,64 +91,90 @@ apps/web/                    PWA (Vite 8, React 19)
   src/db/                    Dexie schema and versions, write path, repositories, read helpers, export/import
   src/sync/                  engine, transport, leader election, account flows, crypto client
   src/workers/               search.worker.ts, crypto.worker.ts, barcode.worker.ts
-  src/features/<area>/       today, nutrition, training, progress, body, onboarding, settings, account
-  src/lib/                   small shared helpers (dates, formatting, broadcast, storage, ids)
+  src/features/<area>/       today, nutrition, training, progress, body, targets, onboarding, settings, account
+  src/lib/                   small shared helpers (dates, formatting, broadcast, storage, ids, log, updateStatus,
+                             install)
   src/sw.ts                  service worker (vite-plugin-pwa injectManifest)
 apps/server/                 Hono app; src/worker.ts (Workers + D1), src/node.ts (Node + node:sqlite)
   migrations/                NNNN_name.sql, forward-only
-  src/                       app.ts, routes/, auth/, sync/, db/{types,d1,node-sqlite,queries,migrate}.ts,
-                             jobs/, config.ts, rate-limit.ts, security-headers.ts, static.ts
+  src/                       app.ts, pipeline.ts, spa.ts, client-ip.ts, misconfigured.ts, routes/, auth/, sync/,
+                             db/{types,d1,node-sqlite,migrate}.ts, jobs/, config.ts, rate-limit.ts,
+                             security-headers.ts, static.ts
 packages/core/src/           pure TypeScript shared by web, server and tools (no DOM, Dexie or Node APIs)
   units/                     exact conversions, display rounding (B0)
-  schema/                    Zod schemas of every synced table, envelope, ids, WRITE_GROUPS, upcasters,
-                             catalog and bundle schemas
-  sync/                      hlc, canonical JSON, stamp, merge, logical keys, protocol (wire schemas)
-  nutrition/                 targets, adaptive TDEE, nutrient math, validation, recipes, GTIN
-  training/                  e1RM, RPE table, Strength Score, progression, volume, freshness, warm-ups, plates
-  body/                      trend weight, body-composition helpers
-  text/                      search normalization, quick-add parser, username normalization
+  schema/                    zod.ts, Zod schemas of every synced table, envelope, ids, WRITE_GROUPS, catalog and
+                             bundle schemas
+  sync/                      hlc, canonical JSON, stamp, merge, upcast, logical keys, protocol (wire schemas)
+  nutrition/                 targets, adaptive TDEE, nutrient math, validation, recipes, GTIN, barcode
+  training/                  e1RM, RPE table, Strength Score, progression, volume, freshness, warm-ups, plates,
+                             gym-fit, substitution
+  body/                      trend weight, body-composition helpers (navy.ts in B7a2)
+  text/                      search normalization, decimal & food-lines parsers, quick-add builder, username
+                             normalization, assistant-reply.ts (`extractAssistantFoodLines`, `ASK_AI_PROMPT`,
+                             `ASK_AI_PROMPT_VERSION` = 1, `ASK_AI_REPLY_MAX` = 10,000)
 tools/data/                  ETL scripts, curation CSVs, committed fixtures, .cache/ (gitignored)
 e2e/                         Playwright specs
 ```
 
-`features/today/` is added to the ADR-0002 §2 area list. It renders the Today screen from cards that other features
-contribute (§3.4).
+`features/today/` and `features/targets/` are added to the ADR-0002 §1 area list. `features/today/` renders the Today
+screen from cards that other features contribute (§3.4); `features/targets/` owns `/targets` (B7a1) and `/check-in`
+(B7c).
 
 ### 2.1 Import rules
-Enforced with ESLint `no-restricted-imports` overrides: B1 adds the core rules and B4a adds the web rules.
+Enforced with ESLint `no-restricted-imports` overrides (`eslint.config.js`): B1 adds the core rules and B4a adds the
+web rules.
+
+- **Zod `jitless` gate:** `zod` is imported **only** in `packages/core/src/schema/zod.ts`, which calls
+  `z.config({ jitless: true })` (`packages/core/package.json` `"sideEffects": ["./src/schema/zod.ts"]`) and re-exports
+  `z` through `@castiron/core/schema`. ESLint bans direct `zod` and `zod/*` imports everywhere else in
+  `packages/core/src` and `apps/**` (§13).
+- **Logging sink (`lib/log.ts`):** `web/lib` never imports `db`; `db/diagnostics.ts` registers the persistent Dexie
+  sink at boot via `setLogSink(...)` (§17).
 
 | Module | May import |
 |---|---|
 | `core/units` | nothing |
-| `core/schema` | `zod`, `core/units` |
-| `core/sync` | `zod`, `core/schema`, `core/units` |
-| `core/nutrition`, `core/training`, `core/body` | `zod`, `core/schema`, `core/units` |
-| `core/text` | `zod`, `core/units` |
-| `web/lib` | `core/*` |
-| `web/ui` | `lib`, `core/*`, `react-aria-components`, `lucide-react`, `uplot` |
-| `web/db` | `lib`, `core/*`, `dexie`, `dexie-react-hooks` |
-| `web/sync` | `db`, `lib`, `core/*` (talks to `crypto.worker` through `comlink`) |
-| `web/workers` | `lib`, `core/*`, `db/read/*` and `db/keys.ts` only (never the write path) |
-| `web/features/<a>` | `ui`, `db`, `lib`, `core/*`, `sync/index.ts`, and another feature's `index.ts` only |
-| `web/app` | anything in `apps/web/src` |
-| `apps/server` | `hono`, `@hono/node-server`, `zod`, `@castiron/core/sync` (protocol only), `@castiron/core/text` (username only) |
-| `tools/data` | `zod`, `@castiron/core/schema` (catalog), `@castiron/core/nutrition` (GTIN), `@castiron/core/text` (normalize), `@castiron/core/units` |
+| `core/schema` | `./zod.ts` (`zod`), `core/units` |
+| `core/sync` | `core/schema` (including `z`), `core/units` |
+| `core/nutrition` | `core/schema`, `core/units`, `core/body` |
+| `core/training`, `core/body` | `core/schema`, `core/units` |
+| `core/text` | `core/schema/common.ts`, `core/schema/zod.ts`, `core/units` |
+| `web/lib` | `@castiron/core/*`, `react`, `date-fns` (never `db`, `sync`, `ui`, `features`, `app` or `workers`) |
+| `web/ui` | `lib`, `@castiron/core/*`, `react`, `react-dom`, `react-aria-components`, `lucide-react`, `uplot` (never `db`, `sync`, `features`, `app` or `workers`) |
+| `web/db` | `lib`, `@castiron/core/*`, `dexie`, `dexie-react-hooks`, `react` (never `ui`, `sync`, `features`, `app` or `workers`; `db/read/*` imports only siblings, `../schema.ts`, `../open.ts`, `lib`, `@castiron/core/*` and `dexie`, never the write path) |
+| `web/sync` | `db`, `lib`, `@castiron/core/*`, `dexie`, `comlink`, `react` (never `ui`, `features` or `app`; imports `workers/*` as `import type` only and starts workers via `new Worker(new URL(…, import.meta.url), { type: 'module' })`) |
+| `web/workers` | installed npm packages (`comlink`, `minisearch`, `hash-wasm`, `zxing-wasm`, `barcode-detector`) and `?url` assets, plus `lib/**`, `db/read/**`, `db/keys.ts` and `@castiron/core/*` (never the write path; B4a D13) |
+| `web/features/<a>` | `ui`, `db/index.ts` (`@/db`), `sync/index.ts` (`@/sync`), `lib`, `@castiron/core/*`, another feature's `index.ts` only, `app/contributions.ts` as `import type` only, `workers/*` as `import type` only (starting workers via `new Worker(new URL(…, import.meta.url), { type: 'module' })`), plus `@tanstack/react-router`, `react-aria-components`, `lucide-react`, `minisearch`, `fflate` |
+| `web/app` | anything in `apps/web/src`, `@tanstack/react-router`, `workbox-window`, `lucide-react` |
+| `apps/server` | `hono`, `@hono/node-server`, `@castiron/core/schema` (`z`), `@castiron/core/sync` (protocol only), `@castiron/core/text` (username only), `node:*` (Node entry, adapter and jobs only) |
+| `tools/data` | `zod`, `@castiron/core/schema` (catalog), `@castiron/core/nutrition` (GTIN), `@castiron/core/training` (B2b substitution check), `@castiron/core/text` (normalize), `@castiron/core/units` |
 
 Only `db/` and `sync/` import `dexie`. Nothing imports from `apps/server`. Prefer the contributions registry (§3.4)
 over feature-to-feature imports, so feature tasks can run in parallel.
 
-### 2.2 Code ownership in `packages/core`
+### 2.2 Code ownership in `packages/core` and shared `apps/web` seams
 Parallel tasks own separate files. Each owner adds its own export line to the subpath `index.ts`, and the coordinator
 resolves those one-line conflicts at merge.
 
 | Files | Owner task |
 |---|---|
-| `schema/common.ts` (§4.8) | C0 (coordinator) writes it before wave 1 so B1, B1b and B2 share it; B1 owns it afterwards |
-| `schema/*` except `common.ts` and `catalog.ts`; `sync/{hlc,canonical,stamp,merge,logical-keys,upcast}.ts` | B1 |
-| `schema/catalog.ts`, `nutrition/gtin.ts`, `text/normalize.ts` | B2 |
+| `schema/common.ts` (§4.8) | C0 (coordinator) writes it before wave 1 so B1, B1b and B2 share it; B1 owns it afterwards (B1d adds `APPARATUS` and `GYM_EQUIPMENT`) |
+| `schema/zod.ts`, `schema/*` except `common.ts` and `catalog.ts`; `sync/{hlc,canonical,stamp,merge,logical-keys,upcast}.ts` | B1 (B1d adds `settings.gyms` in `schema/tables/settings.ts` and `workouts.gymAdapt` in `schema/tables/workouts.ts`) |
+| `schema/catalog.ts`, `nutrition/gtin.ts`, `text/normalize.ts` | B2 (`needs` in `schema/catalog.ts`, `training/substitution-catalog.test.ts` and `tools/data/**` owned by B2b) |
 | `sync/protocol.ts` (wire schemas; B0 created it with `PROTOCOL_VERSION`), `text/username.ts` | B3 |
-| everything else in `nutrition/`, `training/`, `body/`, `text/quick-add.ts` | B1b |
+| `nutrition/*` (except `gtin.ts` and `barcode.ts`), `training/*` (except `gym-fit.ts` and `substitution.ts`), `body/trend.ts`, `text/{decimal,food-lines,quick-add}.ts` | B1b, hardened + custom macro split (`CUSTOM_MACRO_LIMITS`) in B1c |
+| `training/gym-fit.ts`, `training/substitution.ts` | B1d |
+| `nutrition/barcode.ts` | B5b-1 |
+| `text/assistant-reply.ts` (pure, exported from `@castiron/core/text`: `extractAssistantFoodLines`, `ASK_AI_PROMPT`, `ASK_AI_PROMPT_VERSION` = 1, `ASK_AI_REPLY_MAX` = 10,000) | B5c |
+| `body/navy.ts` | B7a2 |
 | `units/*` | B0 (done); later changes go to whoever needs them, with tests |
+
+In `apps/web/src/`, **B6a** owns gym state (`useGyms`, `prepareGyms`, `writeGyms`), the `equipment` Settings section,
+the `"Fits <gym>"` chip, the swap sheet, `GymSwitcher` and `GymEquipmentChecklist`; **B6b-1** owns
+`features/training/programs/adapt.ts`, the workout start sheet, the program equipment notice and the `ON-3` onboarding
+equipment row. Under the B7 split, **B7a1** owns `features/onboarding/`, `features/targets/` (except `checkin/`, owned
+by **B7c**), wellbeing, `lib/install.ts` and the low-intake notice; **B7a2** owns `features/body/`; **B7b** owns
+`features/progress/`.
 
 ## 3. Web runtime
 
@@ -154,10 +183,10 @@ resolves those one-line conflicts at merge.
 | Thread | Owns | Talks to |
 |---|---|---|
 | Main | React UI, router, Dexie (through `db/`), sync engine (leader tab only), rest timer, wake lock | workers via `comlink`; SW via `workbox-window` |
-| `search.worker` | Food search: MiniSearch index over `catalogFoods` + `customFoods` + `recipes` + `savedMeals` + `foodCache`, usage boosts (B5). Exercise search (≈900 items) runs on the main thread (B6) | Dexie read helpers |
+| `search.worker` | Food search: MiniSearch index over `catalogFoods` + `customFoods` + `recipes` + `savedMeals` + `foodCache`, usage boosts (B5a, B5b-2). Exercise search (≈900 items) runs on the main thread (B6a) | Dexie read helpers |
 | `crypto.worker` | Argon2id (hash-wasm), HKDF, key wrap/unwrap, record encrypt/decrypt, the `keys` store (§10) | `db/keys.ts` |
 | `barcode.worker` | zxing-wasm decoding of `ImageBitmap` frames (transferred) | main only |
-| Service worker | precache, runtime caches, update lifecycle (§12) | never touches IndexedDB |
+| Service worker | precache, runtime caches, update lifecycle (§12) | never opens the app's `castiron` database (Workbox's `ExpirationPlugin` keeps its own `workbox-expiration` metadata store) |
 
 Every context that opens Dexie imports the same schema declaration (`db/schema.ts`), so they always agree on the
 version.
@@ -187,12 +216,15 @@ sequenceDiagram
   `<meta name="color-scheme" content="dark">` and `:root` sets `color-scheme: dark`, so the first paint is dark.
 - **`blocked` upgrade:** show "Close other Castiron windows to finish updating." A tab that receives `versionchange`
   closes its connection and shows a reload banner. It never reloads by itself during an active workout.
-- **First route:** `/welcome` if `settings.onboardingCompletedAt` is null and no synced table has records. Otherwise
-  `/today`.
-- **Catalog load:** fetch `/data/manifest.json`. If its hashes differ from `meta.catalog`, fetch the changed bundles,
-  validate them with the `core/schema/catalog.ts` schemas and bulk-put them in transactions of 2,000. Swap
-  `meta.catalog` last. The UI stays usable meanwhile: search shows "Food database is loading" until the first load
-  completes.
+- **First route:** `/welcome` if `settings.onboardingCompletedAt` is null and no synced table has records (`boot()`
+  captures `getBootSnapshot()`, read synchronously via `initialRouteRedirect`). Otherwise `/today`.
+- **Catalog load:** only `catalogFoods` and `catalogExercises` are Dexie stores; the EFF word list and passphrase
+  blocklist are fetched through `/data/manifest.json` by B4b's `db/keys.ts` (`crypto.worker`, §10). At idle, the
+  loader fetches `/data/manifest.json`; if the `foods` or `exercises` hash differs from `meta.catalog`, it fetches the
+  changed bundle, verifies SHA-256, validates with `core/schema/catalog.ts`, bulk-puts in transactions of 2,000, and
+  deletes store rows missing from the new bundle before swapping `meta.catalog`, bumping `meta.tableVersions` and
+  posting `tables` on `castiron-data`. The UI stays usable meanwhile: search shows "Food database is loading" until
+  the first load completes.
 - Call `navigator.storage.persist()` after the first meaningful write and store the result in `meta.storagePersisted`
   (ADR-0001).
 
@@ -203,40 +235,43 @@ TanStack Router with a code-based tree. Every search param is validated with Zod
 | Path | Screen | Feature (task) | Stories |
 |---|---|---|---|
 | `/` | redirect to `/welcome` or `/today` | app (U1) | ON-1 |
-| `/welcome` | privacy promise, Get started, sign in | onboarding (B7) | ON-1, ON-4 |
-| `/onboarding/$step` | steps `units`, `focus`, `profile`, `goal`, `program`, `summary` | onboarding (B7) | ON-2, ON-3 |
-| `/today` | Today cards and quick actions | today (U1 + cards from B5–B7) | TD-1, TD-2 |
-| `/food` | redirect to `/food/<today>` | nutrition (B5) | |
-| `/food/$day` | diary day view (`?mode=sections\|timeline` overrides the setting) | nutrition (B5) | NU-1–8 |
-| `/food/$day/add` | add food (`?section=&q=&tab=search\|recent\|frequent\|mine\|quick`) | nutrition (B5) | FD-1, FD-2, NU-4, FD-8–10 |
-| `/food/$day/scan` | barcode scanner (`?section=`) | nutrition (B5) | FD-3, FD-4 |
-| `/food/library/foods[/$id]` | custom foods list and editor (`$id` = `new` to create) | nutrition (B5) | FD-5 |
-| `/food/library/recipes[/$id]` | recipes | nutrition (B5) | FD-6 |
-| `/food/library/meals[/$id]` | saved meals | nutrition (B5) | FD-7 |
-| `/train` | next planned workout, start, recent workouts | training (B6) | PG-3 |
-| `/train/workout/$id` | logger (active) or past workout (view and edit) | training (B6) | TR-3–11 |
-| `/train/history` | workout history | training (B6) | TR-8 |
-| `/train/routines[/$id]` | routines and editor (`$id` = `new`) | training (B6) | PG-1, PG-7 |
-| `/train/programs[/$id]` | programs, templates (`$id` = `new?template=`), schedule | training (B6) | PG-2, PG-3, PG-5 |
-| `/train/exercises[/$id]` | exercise library and detail; custom exercise editor (`$id` = `new`) | training (B6) | TR-1, TR-2 |
-| `/progress` | overview: Strength Score, volume, nutrition and body summaries | progress (B7) | PR-1–6 |
-| `/progress/strength` | Strength Score detail, history, method and thresholds | progress (B7) | PR-1 |
-| `/progress/exercise/$id` | e1RM, PRs and session history for one exercise | progress (B7) | PR-2 |
-| `/progress/volume` | weekly volume per muscle, muscle-map heatmap, freshness | progress (B7) | PR-3 |
-| `/progress/nutrition` | 7/30/90-day averages vs targets | progress (B7) | PR-4, PR-7 |
-| `/targets` | targets mode, goal, rate, macros, manual values, check-in weekday | progress (B7) | TG-1, TG-4–6 |
-| `/check-in` | weekly check-in (Accept or Keep current) | progress (B7) | TG-2, TG-3, TG-7, WB-5 |
-| `/body` | weigh-ins, trend, measurements | body (B7) | BD-1, BD-2, PR-5 |
-| `/body/photos` | progress photos, compare | body (B7) | BD-3 |
-| `/more` | iPhone "More" hub: body, library, settings, account, data, about | app (U1) | PL-6 |
-| `/settings` and `/settings/$section` | settings sections from the registry (§3.4) | settings (B8) | PL-8, PL-3 |
+| `/welcome` | privacy promise, Get started, sign in | onboarding (B7a1) | ON-1, ON-4 |
+| `/onboarding/$step` | steps `units`, `focus`, `profile`, `goal`, `program`, `summary` | onboarding (B7a1; `program` slot B6b-1) | ON-2, ON-3 |
+| `/today` | Today cards and quick actions | today (U1 + cards from B5a, B6a, B6b-1, B7a1, B7a2, B7b, B7c, B8) | TD-1, TD-2 |
+| `/food` | redirect to `/food/<today>` | nutrition (B5a) | |
+| `/food/$day` | diary day view (`?mode=sections\|timeline` overrides the setting) | nutrition (B5a) | NU-1–8 |
+| `/food/$day/add` | add food (`?section=&q=&tab=search\|recent\|frequent\|mine\|quick`) | nutrition (B5a, B5b-1, B5b-2) | FD-1, FD-2, NU-4, FD-8–10 |
+| `/food/$day/scan` | barcode scanner (`?section=&returnTo=`) | nutrition (B5b-1) | FD-3, FD-4 |
+| `/food/$day/ask-ai` | Ask your AI: photo, prompt, paste, review (`?section=`) | nutrition (B5c) | FD-11, ADR-0008 |
+| `/food/library/foods[/$id]` | custom foods list and editor (`$id` = `new` to create; `/food/library` redirects here) | nutrition (B5b-2) | FD-5 |
+| `/food/library/recipes[/$id]` | recipes | nutrition (B5b-2) | FD-6 |
+| `/food/library/meals[/$id]` | saved meals | nutrition (B5b-2) | FD-7 |
+| `/train` | next planned workout, start, recent workouts | training (B6a, B6b-1, B6b-2) | PG-3, PG-5, PG-8 |
+| `/train/workout/$id` | logger (active) or past workout (view and edit) | training (B6a, B6b-2) | TR-3–11, PG-4, PG-6 |
+| `/train/history` | workout history | training (B6a) | TR-8 |
+| `/train/routines[/$id]` | routines and editor (`$id` = `new`) | training (B6b-1) | PG-1, PG-7 |
+| `/train/programs[/$id]` | programs, templates (`$id` = `new?template=`), schedule | training (B6b-1, B6b-2) | PG-2, PG-3, PG-5, PG-8 |
+| `/train/exercises[/$id]` | exercise library and detail; custom exercise editor (`$id` = `new`) | training (B6a) | TR-1, TR-2, PG-8 |
+| `/progress` | overview: Strength Score, volume, nutrition and body summaries | progress (B7b) | PR-1–7 |
+| `/progress/strength` | Strength Score detail, history, method and thresholds | progress (B7b) | PR-1 |
+| `/progress/exercise/$id` | e1RM, PRs and session history for one exercise | progress (B7b) | PR-2 |
+| `/progress/volume` | weekly volume per muscle, muscle-map heatmap, freshness | progress (B7b) | PR-3 |
+| `/progress/nutrition` | 7/30/90-day averages vs targets | progress (B7b) | PR-4, PR-7 |
+| `/targets` | targets mode, goal, rate, macros, manual values, check-in weekday | targets (B7a1) | TG-1, TG-4–6 |
+| `/check-in` | weekly check-in (Accept or Keep current) | targets (B7c) | TG-2, TG-3, TG-7, WB-5 |
+| `/body` | weigh-ins, trend, measurements | body (B7a2) | BD-1, BD-2, PR-5 |
+| `/body/photos` | progress photos, compare | body (B7a2) | BD-3 |
+| `/more` | iPhone "More" hub: body, targets, library, settings, account, data, about, diagnostics | app (U1) | PL-6 |
+| `/settings` and `/settings/$section` | settings host (U1) mounting sections from the registry (§3.4) | app host (U1) + sections from B5a, B6a, B7a1, B8 | PL-8, PL-3 |
 | `/account` | account status; sign up, sign in, recover, manage | account (B8) | AC-1–6 |
 | `/account/$flow` | `signup`, `signin`, `recover`, `passphrase`, `kit`, `sessions`, `reset`, `delete`, `signout` | account (B8) | AC-1–6 |
 | `/data` | export and import | settings (B8) | DP-1–3 |
 | `/about` and `/about/licenses` | version, privacy, data sources and licences | settings (B8) | PL-5, AC-5 |
 | `/diagnostics` | diagnostics drawer as a page | settings (B8) | PL-4 |
 
-Unknown paths render the accessible not-found page from B0.
+Canonical `/settings/$section` slugs (`docs/design/ia.md`): `general`, `privacy` and `storage` (B8); `diary` (B5a);
+`training` and `equipment` (B6a, plus the `readinessPrompt` row from B6b-2); `wellbeing` (B7a1). Unknown paths render
+the accessible not-found page owned by U1.
 
 ### 3.4 Shell and contributions registry
 - **iPhone (< 1024 px):** bottom tab bar Today · Food · Train · Progress · More. Safe-area insets are respected in
@@ -251,11 +286,14 @@ Unknown paths render the accessible not-found page from B0.
 | Field | Purpose |
 |---|---|
 | `routes(parent)` | Returns the feature's route subtree |
-| `todayCards` | `{id, order, Component}`; rendered by `features/today` in order |
+| `todayCards` | `{id, title, order, Component}`; rendered by `features/today` in order (`order < 20` is the non-reorderable notice tier, U1f) |
 | `quickActions` | `{id, label, icon, to or run, shortcut}` for Today, the add menu and keyboard shortcuts (TD-2, PL-7) |
-| `settingsSections` | `{id, title, order, Component}` mounted at `/settings/$section` |
+| `settingsSections` | `{id, title, description?, Component}` mounted at `/settings/$section` (no `order`: ordered by index in `SETTINGS_SECTION_IDS`; an id outside that list throws in dev/test and is skipped with a console warning in production) |
 | `shellSlots` | Floating components, such as the training feature's active-workout bar and rest timer |
-| `commands` | Desktop keyboard commands (PL-7) |
+| `commands` | `{id, keys?, label, scope, run}` for desktop keyboard shortcuts and the command palette (`keys` optional for palette-only commands, U1f; PL-7) |
+| `moreLinks` | Optional extra destinations on `/more` (`{id, label, description?, to, icon, group}`) |
+| `initialRouteRedirect` | `() => '/welcome' \| '/today'`; wired at boot from `getBootSnapshot()` |
+| `useUpdateDeferral` | `() => string \| null`; one `<UpdateDeferralProbe>` per hook in `Shell.tsx` (§12) |
 
 ### 3.5 State
 - **Persisted state is Dexie.** Components read through `useLiveQuery` hooks exported by `db/` repositories. There is
@@ -294,10 +332,12 @@ JSON object; the device encrypts it whole (§10), so nothing here is visible to 
 - **Ids.** `crypto.randomUUID()` (UUIDv4), unique across all tables: the server stores records by id alone and the
   table name travels inside the ciphertext (ADR-0003). Singletons have fixed ids: `settings` =
   `00000000-0000-4000-8000-000000000001`, `targets` = `00000000-0000-4000-8000-000000000002`.
-- **Text.** Names ≤ 200 characters, notes ≤ 2,000; NFC-normalized and trimmed on write.
-- **Size.** A record's canonical JSON, envelope included, is at most `MAX_RECORD_BYTES` = 40,960 bytes, so its
-  encrypted plaintext stays under 48 KiB (§8.2). The write path rejects a bigger record with a clear error, for
-  example "This recipe is too large; split it into two".
+- **Text.** Names ≤ 200 characters (`NAME_MAX`), notes ≤ 2,000 (`NOTE_MAX`), slot notes ≤ 500 (`SLOT_NOTE_MAX`);
+  NFC-normalized and trimmed on write.
+- **Size.** A record's canonical JSON, envelope included, is at most `MAX_RECORD_BYTES` = 40,960 bytes (§4.11).
+  Before every write that grows a record, features check the schema bounds and `canonicalByteLength`, disable the
+  growing action and explain why, and never fail a write on size; the write path enforces `MAX_RECORD_BYTES` as a hard
+  guard.
 - **No optional properties.** A missing value is `null`, `[]` or `''`, never an absent key. The one exception is
   `Nutrients` (§4.8), where an absent key means "unknown".
 - **Forward compatibility.** Record schemas use `z.looseObject`, so fields written by a newer client survive a round
@@ -319,62 +359,82 @@ Every synced record carries these fields next to its table fields:
 
 ### 4.3 Hybrid logical clock
 - Format `<ms: 13 digits>-<counter: 4 hex>-<nodeId: 16 hex>`, zero-padded and lowercase, so string order is clock
-  order. The regex lives in `core/schema`.
+  order. The regex lives in `core/schema`; the 13-digit ceiling is `HLC_MAX_MS` = `9_999_999_999_999`
+  (`core/sync/hlc.ts:9`). Carrying past `HLC_MAX_MS` throws `HlcError` (`reason: 'overflow'`).
 - **One clock per device**, in `meta.clock`, shared by all tabs and read and written inside every write transaction
   (ADR-0007). `meta.nodeId` is 8 random bytes per install; "sign out and remove data" makes a new one.
 - Operations in `core/sync/hlc.ts` are pure; `now` is passed in:
 
 | Operation | Result |
 |---|---|
-| `tick(clock, now)` | `(now, 0)` if `now > clock.ms`, else `(clock.ms, counter + 1)`. A counter past `ffff` carries into `ms + 1` |
+| `tick(clock, now)` | `(now, 0)` if `now > clock.ms`, else `(clock.ms, counter + 1)`. A counter past `ffff` carries into `ms + 1` (bounded by `HLC_MAX_MS`) |
 | `recv(clock, remote, now)` | If `remote > clock` and `remote.ms ≤ now + 24 h`, the clock becomes `(remote.ms, remote.counter)` with our nodeId; otherwise it is unchanged. A remote HLC beyond `now + 24 h` still merges normally, but logs `hlc.future` and sets `needsAttention` (ADR-0007) |
-| `succ(h, nodeId)` | `(h.ms, h.counter + 1, nodeId)` with the same carry. It does **not** advance the clock |
+| `succ(h, nodeId)` | `(h.ms, h.counter + 1, nodeId)` with the same carry (bounded by `HLC_MAX_MS`). It does **not** advance the clock |
 
 ### 4.4 Merge units and write groups
-- `fieldHlc` keys are **merge-unit names**: the write-group name for fields in a group, otherwise the field name.
-  Unknown fields (from newer clients) are units named after themselves. `deleted` is always its own unit.
+- `fieldHlc` keys are **merge-unit names**: the `'g:'`-prefixed write-group key for fields in a group, otherwise the
+  field name (field names never contain `':'`). Unknown fields from newer clients (`v > current`) are units named
+  after themselves; on current-version records (`v === current`), `fieldHlc` keys are restricted to valid merge units
+  of that table (`isMergeUnit`, `core/schema/groups.ts`). `deleted` is always its own unit.
 - A unit's value is replaced whole on merge. Nested objects and arrays (for example `workouts.exercises` or
-  `settings.training`) are single units.
-- `WRITE_GROUPS` in `core/schema/groups.ts` bind fields that must change together:
+  `settings.training`) are single units, and cross-field refinements stay inside one merge unit so field-level merges
+  never assemble an invalid record. Changing a table's write groups requires a `v` bump and a `fieldHlc` upcaster
+  (§4.7).
+- `WRITE_GROUPS` (`core/schema/groups.ts` and `core/schema/tables/*.ts`) bind fields that must change together:
 
-| Table | Group | Fields |
+| Table | Group key | Fields |
 |---|---|---|
-| `diaryEntries` | `placement` | `day`, `loggedAt`, `sectionId` |
-| `diaryEntries` | `nutrition` | `foodKey`, `source`, `name`, `brand`, `qty`, `unit`, `portionLabel`, `per`, `resolvedQty`, `portions`, `totals` |
-| `waterLogs`, `bodyMetrics` | `placement` | `day`, `loggedAt` |
-| `workouts` | `placement` | `day`, `startedAt` |
-| `workouts` | `lifecycle` | `status`, `endedAt` |
+| `diaryEntries` | `g:placement` | `day`, `loggedAt`, `sectionId` |
+| `diaryEntries` | `g:nutrition` | `foodKey`, `source`, `name`, `brand`, `qty`, `unit`, `portionLabel`, `per`, `resolvedQty`, `portions`, `totals` |
+| `waterLogs` | `g:placement` | `day`, `loggedAt` |
+| `bodyMetrics` | `g:placement` | `day`, `loggedAt` |
+| `bodyMetrics` | `g:metric` | `kind`, `measure` |
+| `workouts` | `g:placement` | `day`, `startedAt` |
+| `workouts` | `g:lifecycle` | `status`, `endedAt` |
+| `workouts` | `g:source` | `routineId`, `programId`, `programDayIndex` |
+| `exercisePrefs` | `g:pause` | `progressionPaused`, `pausedReason` |
 
 ### 4.5 Stamping
-`stamp(prev | null, next, clock, nodeId, now)` in `core/sync/stamp.ts` returns `{record, clock}`. One write is one
-`tick`:
-1. `t = tick(clock, now)`. The returned clock is `t`.
+`stamp(table, prev | null, next, clock, nodeId, now)` in `core/sync/stamp.ts` returns `{record, clock}`. One write is
+one `tick`:
+1. `t = tick(clock, now)`. The returned clock is `t` (upcasting `prev` first if `prev.v < current`).
 2. Every merge unit whose canonical value differs from `prev` (every unit when `prev` is null) gets
-   `fieldHlc[unit] = max(t, succ(prev.fieldHlc[unit]))`; a missing previous HLC gives `t`. This **causal stamp**
-   guarantees a local edit beats the value it replaced, even when that value carries a future-dated HLC (ADR-0007).
+   `fieldHlc[unit] = max(t, succ(prev.fieldHlc[unit]))`; a missing previous HLC gives `t`. When `prev` is non-null
+   and `prev.fieldHlc[unit]` is absent, `next` is compared against `applyDefaults(table, prev)` so an untouched
+   additive top-level field stays unstamped (`stamp.ts:148-156`). This **causal stamp** guarantees a local edit beats
+   the value it replaced, even when that value carries a future-dated HLC (ADR-0007).
 3. A non-delete write sets `deleted: false` and stamps the `deleted` unit the same way, even when nothing else
    changed. So an edit newer than a delete resurrects the record, and a delete newer than every edit wins.
 4. A delete sets `deleted: true` and stamps only the `deleted` unit. Tombstones keep their fields (ADR-0007).
    **Restore** (undo) is a non-delete write with no field changes.
-5. `hlc = max(fieldHlc)`, `updatedAt = now`, `v` = the table's current version.
+5. `hlc = max(fieldHlc)`, `updatedAt = prev ? Math.max(now, prev.updatedAt) : now`, `v` = the table's current version.
 
 ### 4.6 Merge
-`merge(a, b)` in `core/sync/merge.ts` serves pull, push conflicts, import and logical-key dedupe:
+`merge(table, a, b, options?)` in `core/sync/merge.ts` serves pull, push conflicts, import and logical-key dedupe:
 1. Upcast both sides to the current `v` (§4.7). The ids must match; otherwise it throws.
-2. For each merge unit present on either side, take the side with the larger unit HLC; a missing HLC is lowest. On an
-   equal HLC with different values, take the value whose canonical JSON is larger.
-3. `hlc`, `updatedAt` and `v` take the max of both sides.
+2. For each honoured merge unit present on either side (dropping non-merge-unit `fieldHlc` keys when `v <= current`),
+   take the side with the larger unit HLC; a missing HLC is lowest. On an equal HLC with different values, take the
+   value whose canonical JSON is larger.
+3. `hlc` is the max of the merged `fieldHlc` (or `maxHlc(a.hlc, b.hlc)` if empty); `updatedAt` and `v` take the max of
+   both sides.
 
 Canonical JSON (`core/sync/canonical.ts`): keys sorted by UTF-16 code unit, no whitespace, numbers in JavaScript's
 shortest round-trip form, `-0` written as `0`. Merge is commutative, associative and idempotent, and
-`merge(a, stamp(a, …)) = stamp(a, …)`. B1 proves these with fast-check (§14).
+`merge(table, a, stamp(table, a, …).record) = stamp(table, a, …).record`. B1 proves these with fast-check (§14).
 
 ### 4.7 Schema evolution
-- **Additive change** (a new field with a default): no `v` bump. Repositories apply table defaults when they read
-  (`applyDefaults(table, record)`), because reads don't parse.
-- **Breaking change** (rename, retype, split): bump the table's `v` and add an upcaster `n → n + 1` in
-  `core/sync/upcast.ts`. Upcasters transform the fields **and** the matching `fieldHlc` keys consistently and never
-  stamp. The same release raises `MIN_CLIENT_VERSION` (§8). A shipped upcaster never changes.
+- **Additive change:** covers **only** new top-level ungrouped fields, each its own merge unit with a default in
+  `TABLES[table].defaults` (no `v` bump). Anything else — renaming, retyping, splitting, changing write groups or
+  adding fields inside nested objects — bumps `v` with an upcaster. Repositories apply `applyDefaults(table, record)`
+  on read, and `parseRecord(table, value)` (`core/schema/registry.ts`) applies `applyDefaults` on current-version
+  records before Zod validation while leaving missing `fieldHlc` keys unstamped so an explicit remote write wins in
+  `merge`.
+- **Breaking change:** bump the table's `v` and add an upcaster `n → n + 1` in `core/sync/upcast.ts`
+  (`upcast(table, record, options?)`). Callers (`stamp`, `merge`, `dedupeLogicalKeys`, pull decrypt and import) upcast
+  `v < current` records before calling `parseRecord` (`parseRecord` rejects un-upcast `v < current` records with
+  `kind: 'outdated'` because `core/schema` does not import `core/sync`). Upcasters transform fields **and** matching
+  `fieldHlc` keys consistently and never stamp. The same release raises `MIN_CLIENT_VERSION` (§8). A shipped upcaster
+  never changes.
 - **A record newer than this client** (`v` above the known version): merge it raw, unit by unit, and store it. The UI
   shows it read-only ("Update Castiron to edit this"), the sync status becomes `updateRequired`, and the record is
   **not pushed**: its outbox row waits until the app updates.
@@ -401,10 +461,25 @@ shortest round-trip form, `-0` written as `0`. Merge is commutative, associative
 | `portions` | up to 20 `{label, amount}` in `per.unit`, copied so the entry can be re-edited offline |
 | `totals` | Nutrients for this entry: `per.nutrients × resolvedQty / per.amount`, or as typed for quick add |
 
+- **Energy constants and `(unit, per.unit)` conversion:** `KCAL_PER_GRAM` (`{proteinG: 4, carbsG: 4, fatG: 9,
+  alcoholG: 7}`) and `LABEL_ENERGY_TOLERANCE` (`0.25`) live in `core/units/units.ts` (re-exported from
+  `core/nutrition`). The `4P + 4C + 9F` energy fallback applies only when all three macros (`proteinG`, `carbsG`,
+  `fatG`) are present; NU-4 Quick Add (`quickAddEntry` in `core/text/quick-add.ts`) derives blank energy from the
+  entered macros and returns `derived: true`. In `resolveQuantity(qty, unit, per, portions, portionLabel)`
+  (`core/nutrition/totals.ts`), `'portion'` (matched by `portionLabel`) and `'serving'` when `per.unit !== 'serving'`
+  look up `portions` and return `qty * portion.amount`; `unit === per.unit` returns `qty`; `'oz'` with
+  `per.unit === 'g'` converts via `lbToKg(qty / 16) * 1000` (`28.349523125` g/oz); `'floz'` with `per.unit === 'ml'`
+  converts via `flOzToMl(qty)` (`29.5735295625` ml/fl oz); cross-dimensional mass/volume pairs without a matching
+  portion return `null`.
 - **Exercise ids**: `fx:<free-exercise-db id>`, `fx:cs-<slug>` (Castiron additions to the catalog), `custom:<uuid>`.
-- **Exercise enums**, shared by the catalog (§11.4) and `customExercises`:
+- **Exercise and gym enums**, shared by the catalog (§11.4), `customExercises` and `settings.gyms`:
   - `Equipment`: `barbell`, `ezBar`, `dumbbell`, `kettlebell`, `cable`, `machine`, `smith`, `band`, `bodyweight`,
     `other`.
+  - `GYM_EQUIPMENT` (`GymEquipment`, B1d): `EQUIPMENT` without `bodyweight` (`barbell`, `ezBar`, `dumbbell`,
+    `kettlebell`, `cable`, `machine`, `smith`, `band`, `other`); `bodyweight` is always available.
+  - `APPARATUS` (`Apparatus`, B1d): `rack`, `bench`, `pullUpBar`, `dipBars`. Adding a value to `GYM_EQUIPMENT` or
+    `APPARATUS` later requires a `settings` `v` bump and upcaster; adding to `APPARATUS` also requires a catalog
+    `format` bump (§11.4).
   - `LoadType`, which says how load is entered: `barbell` (total including the bar; plate math applies), `dumbbell`
     (per hand), `stack` (machine or cable stack), `plateLoaded` (plates on a machine, no bar), `bodyweight`
     (bodyweight × `bodyweightFraction` + added load; negative means assistance), `none` (no external load).
@@ -426,81 +501,141 @@ Fields below exclude the envelope. Every top-level field that isn't in a write g
   id, or null in timeline mode); `group` (`{id, label}` linking the entries of one logged meal, or null); `note`;
   `flags` `{checkLabel: boolean, estimated: boolean}`.
 - **`customFoods`**: `name`; `brand`; `barcode` (GTIN-14 or null); `per` `{amount: 100, unit: g|ml, nutrients}`;
-  `portions` (≤ 20, the first is the default); `category`; `notes`; `archived`.
+  `portions` (≤ 20, the first is the default); `gPerMl` (finite number `> 0` and `≤ G_PER_ML_MAX` [5], or `null`,
+  default `null`, allowed with either `'g'` or `'ml'` basis; the catalog allows `gPerMl` only on `'ml'` foods);
+  `category` (`Name`, default `''`); `notes`; `archived`.
 - **`recipes`**: `name`; `servings` (> 0); `cookedWeightG` (number or null; enables logging by cooked weight);
-  `ingredients` (≤ 100 NutritionSnapshots, each with its own `id`); `notes`; `archived`. Totals are computed from the
-  ingredients, never stored.
-- **`savedMeals`**: `name`; `items` (≤ 50 NutritionSnapshots with `id`); `sectionHint` (section id or null);
-  `archived`.
+  `ingredients` (≤ `RECIPE_INGREDIENTS_MAX` = 50 NutritionSnapshots, each with its own `id`); `notes`; `archived`.
+  Totals are computed from the ingredients, never stored.
+- **`savedMeals`**: `name`; `items` (≤ `SAVED_MEAL_ITEMS_MAX` = 30 NutritionSnapshots with `id`); `sectionHint`
+  (section id or null); `archived`.
 - **`waterLogs`**: `day`; `loggedAt`; `amount` (Measure `ml|floz`).
 - **`dayStatus`**, logical key `day`: `complete` (true, false, or null for automatic, where the day "looks
   incomplete" when its energy is below half the median of the previous 28 logged days; B1b owns the exact rule);
   `note`.
 
 **Targets and body**
-- **`bodyMetrics`**: `kind` (`weight|bodyFat|waist|hips|chest|neck|arm|thigh|calf`); `day`; `loggedAt`; `measure`
-  (Measure `kg|lb|percent|cm|in`); `note`; `excludeFromTrend`.
+- **`bodyMetrics`**: `kind` (`weight|bodyFat|waist|hips|chest|neck|arm|thigh|calf`) and `measure` (Measure
+  `kg|lb|percent|cm|in`) in `g:metric`; `day` and `loggedAt` in `g:placement`; `note`; `excludeFromTrend`.
 - **`checkIns`**, append-only (a new decision is a new record; deleting one is an undo): `effectiveFrom` (day);
-  `kind` (`initial|adaptive|static|manual|goalChange`); `targets` `{energyKcal, proteinG, fatG, carbsG, fiberG}`;
-  `tdee` (`{estimateKcal, sdKcal, source}` or null); `inputs` (loose object with `ruleVersion` and the numbers used,
-  for "why this number"); `note`. The targets for a day come from the last live check-in with
-  `effectiveFrom ≤ day`, ordered by `(effectiveFrom, hlc, id)`.
+  `kind` (`initial|adaptive|static|manual|goalChange`); `goal` (`lose|maintain|gain|track`); `targets` `{energyKcal,
+  proteinG, fatG, carbsG, fiberG}`; `tdee` (`{estimateKcal, sdKcal, source}` or null); `inputs` (loose object with
+  `ruleVersion` and the numbers used, for "why this number"); `note`. The targets for a day come from the last live
+  check-in with `effectiveFrom ≤ day`, ordered by `(effectiveFrom, hlc, id)`.
 - **`targets`** (singleton): `mode` (`adaptive|static|manual|off`); `goal` (`lose|maintain|gain|track`);
-  `ratePctPerWeek`; `goalWeight` (Measure or null); `macros` `{preset, custom, leanMassMode}`; `staticExercise`
-  (`palIncludesExercise|addBack50`); `manual` (targets object or null); `checkInWeekday` (0–6); `trainingDayShift`
-  `{enabled, pct}`; `waterMl` (number or null); `belowFloorAck` (boolean).
+  `ratePctPerWeek`; `goalWeight` (Measure or null); `macros` `{preset: balanced|highProtein|lowCarb|keto|custom,
+  custom: {proteinGPerKg, fatPct}|null, leanMassMode}` (`lowFat` was removed; `custom` bounds are `0.8–4` g/kg and
+  `20–80` %, exported as `CUSTOM_MACRO_LIMITS` in `core/nutrition/macros.ts` and verified against the B1 schema by a
+  contract test); `staticExercise` (`palIncludesExercise|addBack50`); `manual` (targets object or null);
+  `checkInWeekday` (0–6); `trainingDayShift` `{enabled, pct}` (`pct` 0–50); `waterMl` (number or null);
+  `belowFloorAck` (boolean).
 - **`settings`** (singleton):
   - `profile` `{equationSex: female|male|neither|null, birthYearMonth: 'YYYY-MM'|null, heightCm|null,
     activityPal|null, lifeStage: none|pregnancyT1|pregnancyT2|pregnancyT3|lactation0to6|lactation7to12}`;
   - `units` `{mass: kg|lb, length: cm|in, volume: ml|floz, energy: kcal|kj}`;
   - `diary` `{mode: sections|timeline, sections: [{id, name, startsAt: 'HH:MM'}], showRemaining, microsShown:
     string[], waterPresets: Measure[]}`;
-  - `training` `{effort: rir|rpe|off, autoStartRest, wakeLock, haptics, sound, weekStart: 0|1}`;
+  - `training` `{effort: rir|rpe|off, autoStartRest, wakeLock, haptics, sound, weekStart: 0|1, readinessPrompt:
+    boolean}` (`readinessPrompt` defaults to `false`);
   - `restDefaults` `{heavyCompound, compound, isolation, highRep}` in seconds;
   - `equipment` `{bars: [{id, name, weight: Measure}], plates: [{weight: Measure, pairs}], collars: Measure|null,
     dumbbells: Measure[]}`;
+  - `gyms` `{activeId: Uuid, list: GymProfile[]}` (1–`GYMS_MAX` [5] profiles with unique ids, `activeId` in `list`;
+    `GymProfile = {id, name: 1..GYM_NAME_MAX [40], equipment: GymEquipment[], apparatus: Apparatus[]}` with unique
+    items in both lists; one merge unit added without a `v` bump, defaulting to one `'Gym'` profile with
+    `DEFAULT_GYM_ID` = `'00000000-0000-4000-8000-000000000301'` and all equipment and apparatus; UI presets
+    `GYM_PRESETS` / `GYM_PRESET_IDS` [`fullGym`, `homeGym`, `dumbbellsBench`, `bodyweight`] are never stored;
+    `settings.equipment` stays shared across gyms in v1, and concurrent `gyms` edits behave per K27);
+  - `freshnessResets` (`Record<string, EpochMs>`, slug keys matching `/^[a-z][a-z0-9-]{0,31}$/`, at most
+    `FRESHNESS_RESETS_MAX` = 64 entries, default `{}`, one merge unit per K15);
   - `wellbeing` `{numbersLight}`; `privacy` `{offLookups: ask|allow|deny}`;
   - `onboardingCompletedAt` and `recoveryKitCheckedAt` (epoch ms or null).
 
 **Training**
-- **`workouts`**: `day`; `startedAt`; `endedAt` (or null); `status` (`active|completed|discarded`); `name`;
-  `routineId`, `programId`, `programDayIndex` (each or null); `isDeload`; `notes`; `readiness` (1–5 or null);
-  `bodyweight` (Measure or null); `exercises`, up to 40 of `{key, exerciseId, supersetGroup: string|null,
-  restSec: number|null, notes, target: {sets, suggestion: {load: Measure|null, reps: number|null, reason}|null}}`.
-  `key` is a slot id (UUID), so one exercise can appear twice in a workout.
+- **`workouts`**: `day` and `startedAt` (`g:placement`); `status` (`active|completed|discarded`) and `endedAt` (or
+  null) (`g:lifecycle`); `name`; `routineId`, `programId` and `programDayIndex` (`g:source`, where `programId` and
+  `programDayIndex` [0..`PROGRAM_DAY_INDEX_MAX` = 100,000] are both `null` or both set); `isDeload`; `notes`;
+  `readiness` (1–5 or null); `bodyweight` (Measure or null); `exercises`, up to `WORKOUT_EXERCISES_MAX` = 40 of
+  `{key, exerciseId, supersetGroup: string|null, restSec: number|null, notes (≤ 500), target: {sets: PlannedSet[]
+  (≤ 20 snapshot), suggestion: {load: Measure|null, reps: number|null, reason}|null}}`, where `Suggestion.reason` is
+  one code of 1–`SUGGESTION_REASON_MAX` (32) characters matching `/^[a-z][A-Za-z0-9]{0,31}$/` (unknown codes are
+  valid); `gymAdapt` (`{gymId: Uuid, swappedKeys: Uuid[], leftOutKeys: Uuid[]} | null`, default `null`, its own merge
+  unit, unique and disjoint key lists with combined length ≤ `ROUTINE_EXERCISES_MAX` = 30). `key` is a slot id (UUID),
+  so one exercise can appear twice in a workout.
 - **`sets`**: `workoutId`; `exerciseKey`; `exerciseId`; `order` (float; an insert takes the midpoint of its
   neighbours); `kind` (`warmup|working|drop|failure`); `weight` (Measure or null; negative means assistance); `reps`,
   `rir`, `rpe`, `durationSec` (each number or null); `distance` (Measure or null); `side` (`left|right|null`);
   `completedAt` (epoch ms or null); `pain` (boolean); `note`. A set record is created on its first edit or completion;
   untouched planned sets are never stored.
-- **`routines`**: `name`; `folder`; `notes`; `archived`; `exercises`, up to 30 of `{key, exerciseId, supersetGroup,
-  restSec, notes, sets, progression}`. `sets` holds up to 20 of `{kind, reps: {min, max}|null, load: Measure|null,
-  rir: number|null, durationSec: number|null}`, and `progression` is `{rule: double|linear|rpe|none,
+- **`routines`**: `name`; `folder`; `notes`; `archived`; `exercises`, up to `ROUTINE_EXERCISES_MAX` = 30 of `{key,
+  exerciseId, supersetGroup, restSec, notes (≤ SLOT_NOTE_MAX = 500), sets, progression}`. `sets` holds up to
+  `PLANNED_SETS_MAX` = 20 `PlannedSet` rows of `{kind, reps: {min, max}|null, load: Measure|null, rir: number|null,
+  durationSec: number|null, distance: Measure(m|km|mi)|null}`, and `progression` is `{rule: double|linear|rpe|none,
   increment: Measure|null}`.
-- **`programs`**: `name`; `templateId` (`ppl6|upperLower4|fullBody3|531|gzclp|null`); `routineIds`; `schedule`
-  (`{type: 'weekdays', days: number[]}` or `{type: 'rotation'}`); `startDay`; `deloadEveryWeeks` (or null); `active`;
-  `endedDay` (or null); `schemeState` (loose per-template state, such as 5/3/1 training maxes or GZCLP stages).
+- **`programs`**: `name`; `templateId` (`ppl6|upperLower4|fullBody3|531|gzclp|null`); `routineIds` (≤
+  `PROGRAM_ROUTINES_MAX` = 14); `schedule` (`{type: 'weekdays', days: number[]}` or `{type: 'rotation'}`); `startDay`;
+  `deloadEveryWeeks` (or null); `active`; `endedDay` (or null); `schemeState` (loose per-template state, such as 5/3/1
+  training maxes, GZCLP stages, `skippedDays?: Day[]`, `rotationCursor?: number`, `deloadDismissedUntil?: Day` and
+  `hiddenGymNotices?: Uuid[]`).
 - **`customExercises`**: `name`; `aliases`; `equipment`; `loadType`; `trackingMode`
   (`weightReps|reps|time|distanceTime|weightTime`); `muscles` `{primary, secondary}`; `unilateral`; `increment`
   (Measure or null); `bodyweightFraction` (0–1); `restClass` (`heavyCompound|compound|isolation|highRep`); `archived`.
   Custom exercises are not scored in the v1 Strength Score.
-- **`exercisePrefs`**, logical key `exerciseId`: `restSec`; `increment`; `progressionPaused`; `pausedReason`
-  (`pain|manual|null`); `barId`; `notes`.
+- **`exercisePrefs`**, logical key `exerciseId`: `restSec`; `increment`; `progressionPaused` and `pausedReason`
+  (`pain|manual|null`, in write group `g:pause`, with `!progressionPaused => pausedReason === null`); `barId`; `notes`.
 - Progression misses (stalls) are derived from sets, never stored. If two workouts are `active` at once (two devices),
   the logger offers to finish or discard one.
 
 ### 4.10 Logical keys
 `dayStatus` (key `day`) and `exercisePrefs` (key `exerciseId`) allow one live record per key, but two offline devices
-can each create one. After every pull and import, `core/sync/logical-keys.ts` dedupes them deterministically:
+can each create one. After every pull and import, `dedupeLogicalKeys(table, records, options?)` in
+`core/sync/logical-keys.ts` upcasts every record, folds duplicate entries sharing an `id` with `merge`, skips any key
+group containing a `v > current` record, and dedupes the rest deterministically:
 - Among the live records sharing a key, the one with the max `hlc` wins; a tie goes to the larger id.
 - The winner absorbs each loser's units through `merge` (the loser's id is rewritten first; absorbed units keep their
   HLCs). The losers are deleted with a normal stamp. Both writes go through the write path and the outbox.
 
 Deterministic ids, such as a hash of the day, were rejected: they would leak dates to the server.
 
+### 4.11 Record and protocol size limits
+All record-size, collection and wire bounds are exported from `@castiron/core/schema` or `@castiron/core/sync`:
+
+| Constant | Value | Defining module | Notes |
+|---|---|---|---|
+| `MAX_RECORD_BYTES` | `40,960` | `core/schema/common.ts` | Canonical UTF-8 JSON bytes per synced record, envelope included |
+| `NAME_MAX` | `200` | `core/schema/common.ts` | NFC-normalized, trimmed name strings |
+| `NOTE_MAX` | `2,000` | `core/schema/common.ts` | Record-level notes |
+| `SLOT_NOTE_MAX` | `500` | `core/schema/tables/slots.ts` | Exercise-slot `notes` on `workouts` and `routines` |
+| `PORTIONS_MAX` / `PORTION_LABEL_MAX` | `20` / `100` | `core/schema/common.ts` | Portions per food/snapshot; label characters |
+| `WORKOUT_EXERCISES_MAX` | `40` | `core/schema/tables/workouts.ts` | Exercise slots per workout (realistic 12 × 6 workout with 32-char reason, 30-key `gymAdapt` and 500-char slot notes is `20,548` B ≈ 20.5 kB; at 12 / 20 / 30 / 40 slots with 200-char slot notes, at most `20 / 11 / 6 / 4` planned sets fit within `MAX_RECORD_BYTES`, B1d) |
+| `ROUTINE_EXERCISES_MAX` | `30` | `core/schema/tables/routines.ts` | Exercise slots per routine (also caps `workouts.gymAdapt` combined keys) |
+| `PLANNED_SETS_MAX` | `20` | `core/schema/tables/slots.ts` | `PlannedSet` items per workout or routine slot |
+| `SUGGESTION_REASON_MAX` | `32` | `core/schema/tables/workouts.ts` | `Suggestion.reason` code (`[a-z][A-Za-z0-9]{0,31}`) |
+| `PROGRAM_DAY_INDEX_MAX` | `100,000` | `core/schema/tables/workouts.ts` | `workouts.programId` and `programDayIndex` are both `null` or both set |
+| `PROGRAM_ROUTINES_MAX` | `14` | `core/schema/tables/programs.ts` | `programs.routineIds` length |
+| `RECIPE_INGREDIENTS_MAX` | `50` | `core/schema/tables/recipes.ts` | `recipes.ingredients` length |
+| `SAVED_MEAL_ITEMS_MAX` | `30` | `core/schema/tables/savedMeals.ts` | `savedMeals.items` length |
+| `G_PER_ML_MAX` | `5` | `core/schema/tables/customFoods.ts` | Upper bound on `customFoods.gPerMl` (`> 0`) |
+| `FRESHNESS_RESETS_MAX` | `64` | `core/schema/tables/settings.ts` | `settings.freshnessResets` entries |
+| `GYMS_MAX` / `GYM_NAME_MAX` | `5` / `40` | `core/schema/tables/settings.ts` | `settings.gyms.list` count; gym profile name length |
+| `DEVICE_NAME_MAX` | `100` | `core/sync/protocol.ts` | `1–100` code points after NFC + trim, no C0/C1 control characters |
+| `LIMITS.maxChanges` | `200` | `core/sync/protocol.ts` | Max changes per `POST /api/sync/push` batch |
+| `LIMITS.maxBodyBytes` | `1,048,576` | `core/sync/protocol.ts` | 1 MiB raw HTTP body limit on `/api/*` |
+| `LIMITS.maxBlobBytes` / `LIMITS.maxBlobChars` | `65,536` / `87,382` | `core/sync/protocol.ts` | 64 KiB ciphertext per record (87,382 unpadded base64url chars) |
+| `LIMITS.pullLimit` / `LIMITS.pullPageBytes` | `500` / `2,097,152` | `core/sync/protocol.ts` | Max rows and blob-text bytes per pull page (and push conflict-blob budget) |
+
+- **Feature write-size rule:** before every write that grows a record, features check the schema bounds and
+  `canonicalByteLength` (for routines, also `worstCaseWorkoutBytes`), disable the growing action and explain why, and
+  never fail a write on size.
+- **Client 413 handling (`B4b.md` follow-up 10):** before sending a push batch, the sync engine checks
+  `pushLimitError(changes)`; any single record whose encrypted blob exceeds `LIMITS.maxBlobChars` is held locally with
+  `needsAttention` and a Diagnostics entry (never retried in a loop), while a multi-record `413` drops `pendingBatch`
+  and halves the batch size down to 1.
+
 ## 5. Local database
-B4a implements this section in `apps/web/src/db/`. Features read and write only through the `db/` public API
-(`db/index.ts`); feature-specific queries live in `features/<area>/data.ts` and use that API.
+B4a implements this section in `apps/web/src/db/`, except `db/keys.ts`, which B4b owns (§10). Features read and write
+only through the `db/` public API (`db/index.ts`); feature-specific queries live in `features/<area>/data.ts` and use
+that API.
 
 ### 5.1 Dexie schema, version 1
 `db/schema.ts` declares version 1. A shipped Dexie version is never edited: a record-shape change goes through `v` and
@@ -528,15 +663,15 @@ Local-only stores (never synced):
 |---|---|---|
 | `outbox` | `id, queuedAt` | `{id, table, rev, queuedAt}`: one row per record with unpushed changes |
 | `recordSeq` | `id` | `{id, table, seq}`: the server seq this device last saw for each record |
-| `syncState` | `key` | `identity` `{userId, username, dekGen, deviceName, signedIn}`, `cursor`, `pendingBatch`, `status`, `firstSyncPending` |
-| `keys` | `id` | `{id: 'dek', userId, dekGen, key, storedAt}`; `key` is a non-extractable `CryptoKey` |
+| `syncState` | `key` | `identity` `{userId, username, dekGen, deviceName, signedIn}`, `cursor`, `pendingBatch` (`{batchId, userId, dekGen, changes}`), `status`, `firstSyncPending`, `fullResync` |
+| `keys` | `id` | `{id: 'dek', userId, dekGen, key, storedAt}`; `key` is a non-extractable `CryptoKey` (`db/keys.ts`, owned by B4b) |
 | `meta` | `key` | `nodeId`, `clock`, `tableVersions`, `catalog`, `restTimer`, `housekeepingAt`, `storagePersisted`, `lastAppVersion` |
 | `catalogFoods` | `key` | CatalogFood (§11) |
 | `catalogExercises` | `id` | CatalogExercise (§11) |
 | `foodCache` | `key, lastUsedAt, gtin` | `{key, gtin, food, fetchedAt, lastUsedAt}` for UPC-shard and OFF foods; LRU of 5,000 |
 | `photos` | `id, day, takenAt` | `{id, day, takenAt, pose: front\|side\|back\|other, blob, thumb, width, height}` (photos never sync, ADR-0004) |
 | `derived` | `key` | `{key, calcVersion, inputs: Record<table, version>, value, computedAt}` (§6) |
-| `foreign` | `id` | `{id, seq, deleted, blob, error, receivedAt, appVersion}`: pulled rows this client can't read yet |
+| `foreign` | `id` | `{id, seq, deleted, blob: Uint8Array, error, receivedAt, appVersion}`: pulled rows this client can't read yet |
 | `diagnostics` | `++seq, at` | `{seq, at, level, area, code, data}`, a ring of 500 (§17) |
 
 There are no HLC indexes. Repositories filter tombstones in JavaScript, and derived data checks staleness with
@@ -544,28 +679,39 @@ There are no HLC indexes. Repositories filter tombstones in JavaScript, and deri
 
 ### 5.2 Write path (`db/write.ts`)
 API: `put(table, next)`, `remove(table, id)`, `restore(table, id)`, `putMany(ops)`, `upsertByKey(table, key, patch)`
-(logical-key tables), and `putMerged(table, record)` (sync, import and dedupe; it stores an already-merged record
-without stamping). Each call runs **one read-write transaction** over the touched tables plus `outbox`, `meta` and
-`syncState`, with no non-IndexedDB `await` inside (no fetch, crypto or timers):
+(logical-key tables), and `putMerged(table, record, {enqueue}?)` (plus batch `putMergedMany`; used by sync, import and
+dedupe to store an already-merged record without stamping). Each call runs **one read-write transaction** over the
+touched tables plus `outbox`, `meta` and `syncState`, with no non-IndexedDB `await` inside (no fetch, crypto or
+timers):
 1. Read the previous record, `meta.clock` and `meta.nodeId`.
 2. `stamp` (§4.5); write the new clock.
-3. Zod-parse the result; a failure aborts the transaction.
+3. Zod-parse the result and check `MAX_RECORD_BYTES`; a failure aborts the transaction.
 4. Put the record and bump `meta.tableVersions[table]`.
 5. If `syncState.identity` exists, upsert the outbox row: `rev` + 1, keeping the existing `queuedAt`.
 
-After commit, post `{type: 'dirty'}` on `castiron-sync` and `{type: 'tables', tables}` on `castiron-data`. Deletes
-show an Undo toast that calls `restore`.
+`putMerged(table, record, {enqueue}?)` parses `record` (accepting `v > current` raw records), compares its
+`canonicalJson` against the stored row, and writes nothing (no put, no clock change, no `tableVersions` bump, no
+`castiron-data` message, no outbox row) when equal. When changed, it advances `meta.clock` via `recv(clock, record.hlc,
+now)`, puts the record and bumps `meta.tableVersions[table]`. With `enqueue: true` (import and logical-key dedupe
+only; pull and push-conflict apply omit it), it rejects records over `MAX_RECORD_BYTES` and upserts the outbox when
+`syncState.identity` exists — including `v > current` records, whose outbox rows wait until the app updates (§4.7).
+
+After commit, post `{type: 'dirty'}` on `castiron-sync` (when the outbox changed) and `{type: 'tables', tables}` on
+`castiron-data`. Deletes show an Undo toast that calls `restore`.
 
 ### 5.3 Account transitions
+Every account transition below except re-signing in with the same `userId` and `dekGen` clears `syncState.pendingBatch`
+(§7.3).
 
 | Transition | Local effect |
 |---|---|
-| Create account | Keys and registration (§10). Store `identity`, enqueue every synced record (tombstones younger than 90 days included), push |
-| Sign in with local data, choose **Merge** | Set `firstSyncPending` and pull everything first. Remote singletons replace local ones (their outbox rows are dropped). If the account already has `targets`, local `checkIns` are hard-deleted so the account's targets history wins. Then enqueue every local record without a `recordSeq` |
-| Sign in, choose **Use the account's data** | Wipe the synced stores and the outbox, ask whether to keep local photos, then pull |
+| Create account | Keys and registration (§10). Store `identity`, clear `pendingBatch`, enqueue every synced record (tombstones younger than 90 days included), push |
+| Sign in with local data, choose **Merge** | Set `firstSyncPending`, clear `pendingBatch`, and pull everything first. Remote singletons replace local ones (their outbox rows are dropped). If the account already has `targets`, local `checkIns` are hard-deleted so the account's targets history wins. Then enqueue every local record without a `recordSeq` |
+| Sign in, choose **Use the account's data** | Wipe the synced stores, `outbox`, `recordSeq`, `derived`, `foreign` and `pendingBatch`, ask whether to keep local photos, then pull |
 | Sign in again as the same user with the same `dekGen` | Keep everything and resume from the cursor |
-| Different user, or `dekGen` changed (account reset elsewhere) | Ask: merge this device's data into the account (clear `recordSeq` and the cursor, then the Merge flow) or discard it |
-| Sign out, keep data | Clear `keys` and call the crypto worker's `forget()`. Keep `identity` (with `signedIn: false`), the cursor, `recordSeq` and the outbox, and keep enqueueing writes, so the next sign-in pushes them |
+| Different user, or `dekGen` changed (account reset elsewhere) | Clear `pendingBatch`. Ask: merge this device's data into the account (clear `recordSeq`, `cursor` and `foreign`, then the Merge flow) or discard it |
+| Reset account on this device | Server wipes records and increments `dek_gen` (§9.5); clear `pendingBatch`, `recordSeq`, `cursor` and `foreign`, store the new DEK and `dekGen`, then re-enqueue every local synced record |
+| Sign out, keep data | Clear `keys` and `pendingBatch` and call the crypto worker's `forget()`. Keep `identity` (with `signedIn: false`), the cursor, `recordSeq` and the outbox, and keep enqueueing writes, so the next sign-in pushes them |
 | Sign out, remove data | Delete the whole database (including photos, `foodCache`, `derived`, `diagnostics` and `keys`) and every registered `castiron.*` device key (`lib/storage.ts`). The next start creates a new `nodeId` |
 
 ### 5.4 Housekeeping
@@ -573,18 +719,28 @@ Daily, at idle, in one tab (Web Lock `castiron-housekeeping`):
 - Hard-delete tombstones whose `deleted` unit HLC is more than 90 days old and that have no outbox row; drop their
   `recordSeq` rows.
 - Trim `foodCache` to 5,000 rows by `lastUsedAt` and `diagnostics` to 500.
-- After an app version change, retry the `foreign` rows through the pull apply step (§7.2).
+- After an app version change, retry the `foreign` rows through the pull apply step (`setForeignRetry`, §7.2).
 - Write `meta.housekeepingAt`.
 
 ### 5.5 Export and import
-B4a implements the data functions; B8 builds the screens (DP-1–3).
+B4a implements the data functions (`db/transfer.ts`); B8 builds the screens (DP-1–3).
 - **JSON export:** `{format: 'castiron-export', version: 1, exportedAt, app: {version}, tables: {<table>: records}}`,
-  envelopes included so an import can merge, tombstones excluded. File `castiron-export-YYYY-MM-DD.json`.
-- **Import:** validate every record with Zod, then `merge` by id into local records in transactions of 500, with no
-  new stamps. Changed records go to the outbox when signed in, then logical keys are deduped. Importing the same file
-  twice changes nothing.
-- **CSV exports:** `sets.csv`, `diary.csv`, `body.csv` with ISO dates and the user's display units.
-- **Photos:** a separate ZIP export built with `fflate` (B8).
+  where `app.version` comes from `__APP_VERSION__` (root `package.json`), envelopes included so an import can merge,
+  tombstones excluded. File `castiron-export-YYYY-MM-DD.json`.
+- **Import (`importData`):** never throws for bad input — files exceeding `IMPORT_MAX_CHARS` (`100,000,000`) or
+  failing top-level shape checks return an `ImportErrorCode` report (`IMPORT_TOO_LARGE`, `IMPORT_INVALID_JSON`,
+  `IMPORT_UNSUPPORTED_FORMAT`, `IMPORT_UNSUPPORTED_VERSION`, `IMPORT_INVALID_TABLES`). Per record, invalid schemas,
+  records exceeding `MAX_RECORD_BYTES`, cross-table duplicate IDs (within the file or against another local synced
+  table, live or tombstoned) and logical-key records whose merged winner would exceed `MAX_RECORD_BYTES`
+  (`IMPORT_KEY_TOO_LARGE`) write nothing and are listed in `report.failed` (capped at `1,000` entries, with all
+  counted in `failedTotal`), while valid records merge by id in transactions of 500 via `putMergedMany(..., {enqueue:
+  true, mergeStored: true, onInvalid: 'skip'})` with no new stamps. Logical keys are deduped afterwards and never end
+  with two live rows. A record from a newer client (`v > current`) is size-checked and stored raw, and its outbox row
+  waits until the app updates (§4.7). Importing the same valid file twice changes nothing.
+- **CSV exports:** `sets.csv`, `diary.csv`, `body.csv` with ISO dates, the user's display units and spreadsheet
+  formula-injection prefixing (`'` before leading `=`, `+`, `-`, `@`, tab or CR).
+- **Photos:** a separate ZIP export built with `fflate`, or a STORE zip (`ZipPassThrough` in `fflate`) for already
+  compressed photos (B8).
 
 ## 6. Derived data and caches
 Derived values are recomputed on each device and never synced (principle 5).
@@ -597,17 +753,17 @@ Derived values are recomputed on each device and never synced (principle 5).
 
 | Key | Inputs | Value | Owner (consumers) |
 |---|---|---|---|
-| `nutritionDaily` | `diaryEntries`, `dayStatus`, `waterLogs` | per day: totals, entry count, water, completeness | B5 (B7) |
-| `foodUsage` | `diaryEntries` | per FoodKey: count, `lastUsedAt`, hour-of-day histogram over 90 days (Recent, Frequent, search boosts) | B5 |
-| `exerciseStats` | `sets`, `workouts` | per exercise: best e1RM, PRs (weight, reps at weight, e1RM, volume), last session | B6 (B7) |
-| `weightTrend` | `bodyMetrics` | daily trend-weight series (science.md) | B7 |
-| `tdee` | `nutritionDaily` inputs, `bodyMetrics`, `checkIns`, `targets`, `settings` | adaptive TDEE estimate and SD | B7 |
-| `strengthHistory` | `sets`, `workouts`, `settings`, `bodyMetrics`, `exercisePrefs` | weekly Strength Score and per-anchor scores | B7 |
-| `weeklyVolume` | `sets`, `workouts`, `customExercises` | hard sets per muscle per week, freshness | B7 |
+| `nutritionDaily` | `diaryEntries`, `dayStatus`, `waterLogs` | per day: totals, entry count, water, completeness (28 prior logged days) | B4a (B5a, B7a1, B7b, B7c) |
+| `foodUsage` | `diaryEntries` | per FoodKey: count, `lastUsedAt`, hour-of-day histogram over 90 days (Recent, Frequent, search boosts) | B5a |
+| `exerciseStats` | `sets`, `workouts`, `bodyMetrics`, `customExercises`, `catalogExercises` | per exercise: best e1RM, PRs (weight, reps at weight, e1RM, volume), last session | B6a (B7b) |
+| `weightTrend` | `bodyMetrics` | daily trend-weight series (science.md) | B7a2 (B7b, B7c) |
+| `tdee` | `nutritionDaily` inputs, `bodyMetrics`, `checkIns`, `targets`, `settings` | adaptive TDEE estimate and SD | B7c (B7b) |
+| `strengthHistory` | `sets`, `workouts`, `settings`, `bodyMetrics`, `exercisePrefs`, `customExercises`, `catalogExercises` | weekly Strength Score and per-anchor scores | B7b |
+| `weeklyVolume` | `sets`, `workouts`, `customExercises`, `catalogExercises`, `settings` | hard sets per muscle per week, freshness | B7b |
 
 Computed on demand and not cached: the logger's Previous column (through the `[exerciseId+completedAt]` index),
-progression suggestions, whether a check-in is due, the low-intake prompt (WB-5) and the maintenance-break prompt
-(TG-7).
+progression suggestions, deload fatigue signals (B6b-2), whether a check-in is due, the low-intake prompt (WB-5) and
+the maintenance-break prompt (TG-7).
 
 ## 7. Sync engine
 B4b implements this section in `apps/web/src/sync/`. It runs only while `syncState.identity.signedIn` is true and the
@@ -619,41 +775,53 @@ DEK is in `keys`.
   in-memory mutex stops overlapping runs inside the leader.
 - Other tabs post `dirty` on `castiron-sync` after their writes; the leader posts `status`.
 - **A run** is: pull every page, then push (at most 5 rounds).
-- **Triggers:** start-up, a local write (debounced 2 s), `online`, `visibilitychange` to visible, every 5 minutes while
-  visible, sign-in, and "Sync now".
+- **Triggers:** start-up, a local write (debounced 2 s), `online`, `visibilitychange` to `visible`, every 5 minutes
+  while visible (amending ADR-0003 §12), sign-in and "Sync now", plus a best-effort push on `visibilitychange` to
+  `hidden` and `pagehide` (§7.5).
 
 ### 7.2 Pull
-1. `GET /api/sync/pull?since=<cursor>`.
+1. `GET /api/sync/pull?since=<cursor>` (with `&mode=full` on every page during a full resync, §7.4). Each `200` page
+   returns `{changes, nextSeq, hasMore, dekGen, minValidSeq}`; if `dekGen !== identity.dekGen`, apply nothing and
+   enter `needsAttention` (§5.3).
 2. Decrypt the page in the crypto worker, **outside** any transaction. Each change becomes `{table, record}` or an
    error. The decrypted record is authoritative; the wire `deleted` flag is only a purge hint (ADR-0005 §6).
 3. Apply the page in **one** transaction over the synced stores, `outbox`, `recordSeq`, `syncState`, `meta` and
    `foreign`. For each change, in seq order:
    - Skip it if `recordSeq[id] ≥ seq` (our own push coming back).
    - Undecryptable, unknown table or invalid record: upsert it into `foreign` and continue.
-   - Otherwise `merged = local ? merge(local, remote) : remote`; `clock = recv(clock, remote.hlc, now)`; put
-     `merged`; set `recordSeq[id] = seq`; bump the table version.
-   - If `merged` canonically equals `remote`, delete any outbox row: the server already has everything. If it
-     differs and there is no outbox row, add one, so the server converges too.
-   - Finally set `cursor = nextSeq`.
+   - Otherwise upcast and parse `remote` (with `applyDefaults`), compute `merged = local ? merge(table, local,
+     remote) : remote`, `putMerged(table, merged)` (without `enqueue`, advancing `clock` via `recv`), and set
+     `recordSeq[id] = seq`.
+   - Compare `canonicalJson(merged)` against the parsed `remote`: if equal, delete any outbox row (the server already
+     has everything); if different and there is no outbox row, add one so the server converges too.
+   - Store the page's `nextSeq` verbatim as `cursor` (on the final page `!hasMore`, `nextSeq = max(lastSeq ?? since,
+     users.seq)`, which can exceed every returned `seq`).
 4. Dedupe logical keys in the touched tables (§4.10).
 5. Repeat while `hasMore`.
 
 ### 7.3 Push
 Each round:
-1. If `syncState.pendingBatch` exists, resend it unchanged (same `batchId`).
+1. If `syncState.pendingBatch` exists and its `userId` and `dekGen` match `identity`, resend it unchanged (same
+   `batchId`); if either mismatches, drop `pendingBatch` and build a fresh batch with a new `batchId`.
 2. Otherwise build a batch from outbox rows in `queuedAt` order: at most 200 changes and about 900 KiB of body. Each
    change takes the current record, `baseSeq = recordSeq[id]` (0 if none) and the outbox `rev`. Records with a `v`
-   newer than this client are skipped (§4.7). Encrypt in the crypto worker, then **persist
-   `pendingBatch = {batchId, dekGen, changes: [{id, baseSeq, deleted, blob, rev}]}` before sending**.
-3. `POST /api/sync/push` (without the `rev` fields).
-4. Decrypt every conflict's `current` blob, outside any transaction.
+   newer than this client are skipped (§4.7). Encrypt in the crypto worker, check `pushLimitError` (holding any single
+   record over `LIMITS.maxBlobChars` locally with `needsAttention`, §4.11), then **persist
+   `pendingBatch = {batchId, userId, dekGen, changes: [{id, baseSeq, deleted, blob, rev}]}` before sending**.
+3. `POST /api/sync/push` (without `userId` or `rev`).
+4. Decrypt every conflict's `current` blob, outside any transaction (replayed responses also carry current conflict
+   rows).
 5. Apply the results in one transaction, then clear `pendingBatch` in it:
-   - `ok`: set `recordSeq[id] = seq`; delete the outbox row if its `rev` still equals the pushed `rev`.
-   - `conflict` with `current`: `putMerged(merge(local, current))` and set `recordSeq[id] = current.seq`. Delete the
-     outbox row only if the merged record canonically equals `current` and `rev` is unchanged; otherwise the next
-     round pushes the merged record against the new base.
+   - `ok`: set `recordSeq[id] = Math.max(recordSeq[id] ?? 0, seq)`; delete the outbox row if its `rev` still equals
+     the pushed `rev`.
+   - `conflict` with `current`: `putMerged(table, merge(table, local, current))` (without `enqueue`) and set
+     `recordSeq[id] = Math.max(recordSeq[id] ?? 0, current.seq)`. Delete the outbox row only if the merged record
+     canonically equals the parsed `current` and `rev` is unchanged; otherwise the next round pushes the merged record
+     against the new base.
    - `conflict` with `current: null` (the server has no such record, for example a purged tombstone): set
      `recordSeq[id] = 0` and keep the outbox row.
+   - `conflict` with `{refetch: true}` (conflicts exceeded the 2 MiB response budget): keep the outbox row and
+     `recordSeq`, finish this push round, and run a pull before the next push round.
 6. Stop when the outbox is empty, after 5 rounds, or on an error.
 
 ### 7.4 Errors and backoff
@@ -663,21 +831,26 @@ Each round:
 | Network error, 5xx | Keep `pendingBatch`; retry with backoff from 2 s doubling to 5 min, ±20% jitter. Status `offline` or `retrying` |
 | 429 | As above, waiting at least `Retry-After` |
 | 401 | Status `signedOut` (session expired or revoked, including by an account reset). Keep the outbox; the shell offers sign-in |
-| 409 `stale_key` | `needsAttention`: the account was reset on another device (§5.3) |
-| 410 on pull | Call `GET /api/auth/session`. A changed `dekGen` means a reset: `needsAttention`. Otherwise run a full resync |
-| 413 | Drop `pendingBatch` (the server applied nothing) and rebuild at half the size. A single change that is still too large → `needsAttention` |
+| 403 `forbidden` | Non-retryable `needsAttention` error surfaced in sync status and Diagnostics (`originCheck` or `hostCheck` mismatch); never loop |
+| 409 `stale_key` | Clear `pendingBatch`; `needsAttention`: the account was reset on another device (§5.3) |
+| 410 on pull (`purged` or `cursorAhead`) | Call `GET /api/auth/session`. A changed `dekGen` means a reset: `needsAttention`. Otherwise run a full resync |
+| 413 | Drop `pendingBatch` (the server applied nothing) and rebuild at half the count down to 1. A single change over `LIMITS.maxBlobChars` is held locally → `needsAttention` (§4.11) |
 | 422 `batch_id_reused` | Drop `pendingBatch`, rebuild with a new `batchId`, log it |
 | 426 | `updateRequired`: no syncing until the app updates |
 | 507 | `needsAttention` ("Your sync storage is full"); pulls continue |
 
-**Full resync:** set the cursor to 0 and pull everything, tracking the seen ids in memory. Then each local record with
-`recordSeq > 0` that wasn't seen is handled: a tombstone is hard-deleted; a live record gets `recordSeq = 0` and an
-outbox row.
+**Full resync:** persist `syncState.fullResync` (and clear `pendingBatch`), set `cursor = 0`, and pull every page with
+`mode=full` until `!hasMore`, tracking seen ids in memory (if interrupted while `fullResync` is set, restart from
+`since = 0` with `mode=full`). Once `!hasMore`, in one transaction handle each local record with `recordSeq > 0` that
+wasn't seen — hard-delete tombstones (and drop their `recordSeq`), set `recordSeq = 0` and add an outbox row on live
+records — and clear `fullResync`.
 
 ### 7.5 Leaving the page
-On `pagehide`, if a `pendingBatch` exists and its body is ≤ 60 KiB, send it with `fetch(…, {keepalive: true})`; the
-keepalive body limit is 64 KiB. No new batch is built then, because encryption is asynchronous. The next start resends
-`pendingBatch`, and `batchId` idempotency makes a double send harmless.
+On `pagehide`, if a `pendingBatch` exists and its body is ≤ 60 KiB, resend it with `fetch(…, {keepalive: true})` (the
+keepalive body limit is 64 KiB; no new batch is encrypted inside `pagehide`). On `visibilitychange` to `hidden`,
+resend an existing `pendingBatch` ≤ 60 KiB with `keepalive: true`, or start one best-effort push round when no
+`pendingBatch` exists and the outbox has rows. The next start resends `pendingBatch`, and `batchId` idempotency makes
+a double send harmless.
 
 ### 7.6 Status
 `useSyncStatus()` in `sync/index.ts` returns `{state, pending, lastSyncAt, message}`. `state` is one of `localOnly`,
@@ -699,37 +872,50 @@ B3 owns `packages/core/src/sync/protocol.ts`: the Zod schemas of every request a
 and client.
 
 ### 8.1 Conventions
-- Same origin as the app, under `/api`. Bodies are JSON with `Content-Type: application/json`; anything else is
-  `bad_request`. Binary values are base64url without padding; times are epoch ms.
-- Every `/api` request except `GET /api/health` sends `X-Castiron-Protocol: 1` and `X-Castiron-Client: <semver>`. A
-  missing header, another protocol or a client below `MIN_CLIENT_VERSION` gets **426**
+- Same origin as the app, under `/api`. Every `/api` response sets `Cache-Control: no-store`. Bodies are JSON with
+  `Content-Type: application/json`; missing or wrong `Content-Type` on a body route returns `400 bad_request` before
+  the stream is read (there is no `415` code). Binary values are unpadded base64url; times are epoch ms; `DeviceName`
+  is `1–100` code points after NFC + trim with no C0/C1 control characters (`DEVICE_NAME_MAX` = 100).
+- Every `/api` request on a matched route except `GET /api/health` sends `X-Castiron-Protocol: 1` and
+  `X-Castiron-Client: <semver>`. A missing header, another protocol or a client below `MIN_CLIENT_VERSION` gets **426**
   `{error: {code: 'update_required', message}, minClientVersion}`.
-- `kdf` is `{alg: 'argon2id', v: 19, m: 65536, t: 3, p: 1}` (memory in KiB). `salt` is 16 bytes.
+- `kdf` is pinned to `V1_KDF` = `{alg: 'argon2id', v: 19, m: 65536, t: 3, p: 1}` (memory in KiB); `salt` is 16 bytes;
+  `WrappedDek` is 60 bytes (80 base64url chars).
 - Errors are `{error: {code, message}}`. `message` is for logs and diagnostics; the client maps `code` to its own copy.
 
 | Code | HTTP | When |
 |---|---|---|
-| `bad_request` | 400 | Not JSON, schema failure, duplicate ids in one push |
+| `bad_request` | 400 | Wrong/missing `Content-Type`, invalid JSON, schema failure, duplicate ids in one push, malformed blob header or blob header `dekGen !== body.dekGen` |
 | `unauthorized` | 401 | No valid session, or wrong credentials (one uniform response) |
-| `forbidden` | 403 | Origin or `Sec-Fetch-Site` check failed |
+| `forbidden` | 403 | `originCheck` (`Origin` / `Sec-Fetch-Site`) or Node `hostCheck` failed |
 | `signup_closed` | 403 | `ALLOW_SIGNUP` is off or `MAX_USERS` is reached |
-| `not_found` | 404 | Unknown route or session id |
+| `not_found` | 404 | Unknown `/api` route (including bare `/api`), unsupported method on an `/api` route, or unknown session id |
 | `username_taken` | 409 | Register with an existing username |
-| `stale_key` | 409 | `dekGen` in the push (body or blob header) differs from the account's |
-| `gone` | 410 | `0 < since < min_valid_seq`; body includes `minValidSeq` |
-| `payload_too_large` | 413 | Body over 1 MiB, over 200 changes, or a blob over the limit |
+| `stale_key` | 409 | `body.dekGen` in the push differs from `users.dek_gen` |
+| `gone` | 410 | `0 < since < min_valid_seq` (without `mode=full`) or `since > users.seq`; body is `{error, minValidSeq, reason: 'purged' \| 'cursorAhead'}` |
+| `payload_too_large` | 413 | Body over 1 MiB, over 200 changes, or a blob over `LIMITS.maxBlobChars` (87,382 chars / 64 KiB) |
 | `batch_id_reused` | 422 | Known `batchId` with a different request hash |
 | `update_required` | 426 | See above |
 | `rate_limited` | 429 | With `Retry-After` in seconds |
 | `quota_exceeded` | 507 | The user's stored bytes exceed `QUOTA_BYTES` and the push adds bytes |
 | `server_error` | 500 | Anything else; details only in server logs |
 
+**Error precedence in two layers** (`apps/server/src/app.ts:92`, `pipeline.ts`):
+1. **Pipeline (before any handler):** `404` route/method matcher (`GET /api/health` skips the rest) → Node `hostCheck`
+   (`403`) → `426` client-version/protocol gate → `bodyRules`: media-type check (`400`, from headers before reading
+   the stream) then 1 MiB body cap (`413`, from `Content-Length` here, or while the handler streams the body) →
+   `originCheck` CSRF rule (`403 forbidden`).
+2. **Handler:** authorization (`401`, before `readJson`) → JSON, schema and blob-header framing (`400`) → count and
+   blob limits (`413`, `pushLimitError`) → stored-batch hash (`422`) → stale key (`409`, re-checking user and session
+   at a fresh `now` so `401` precedes `409`) → quota (`507`) → `200` with per-record conflicts.
+
 ### 8.2 Endpoints
-"Session" means the `__Host-sid` cookie (ADR-0005 §5). Every query is scoped by the session's user id.
+"Session" means the `__Host-sid` cookie (`sid` on HTTP loopback in `ENVIRONMENT=development`; ADR-0005 §5). Every
+query is scoped by the session's user id.
 
 | Endpoint | Auth | Request → response |
 |---|---|---|
-| `GET /api/health` | none | → `{ok, version, protocol, minClientVersion, limits: {maxChanges: 200, maxBodyBytes: 1048576, maxBlobBytes: 65536, pullLimit: 500}}` |
+| `GET /api/health` | none | → `{ok, version, protocol, minClientVersion, limits: {maxChanges: 200, maxBodyBytes: 1048576, maxBlobBytes: 65536, maxBlobChars: 87382, pullLimit: 500, pullPageBytes: 2097152}}` |
 | `POST /api/auth/prelogin` | none | `{username}` → `{salt, kdf}`. Unknown users get the deterministic fake salt (ADR-0005 §3) |
 | `POST /api/auth/register` | none | `{username, salt, kdf, authKey, recoveryAuthKey, wrappedDekPw, wrappedDekRec, deviceName}` → `{userId, dekGen: 1}` + cookie. The server generates `userId` |
 | `POST /api/auth/login` | none | `{username, authKey, deviceName}` → `{userId, wrappedDekPw, dekGen}` + cookie (new session id) |
@@ -741,20 +927,22 @@ and client.
 | `GET /api/account/keys` | session | → `{salt, kdf, wrappedDekPw, dekGen}` (re-unlock after a passphrase change on another device) |
 | `POST /api/account/passphrase` | session | `{oldAuthKey, salt, kdf, authKey, wrappedDekPw}` → `{ok: true}`; revokes the other sessions |
 | `POST /api/account/recovery-kit` | session | `{authKey, recoveryAuthKey, wrappedDekRec}` → `{ok: true}` (`authKey` proves the passphrase) |
-| `POST /api/account/reset` | session | `{confirm: 'RESET <username>', salt, kdf, authKey, wrappedDekPw, recoveryAuthKey, wrappedDekRec}` (all new material) → `{dekGen}`. Wipes records, sets `min_valid_seq = seq + 1`, increments `dek_gen`, revokes the other sessions (§9.5) |
-| `DELETE /api/account` | session | `{authKey}` → `{ok: true}`; hard-deletes the user, records and sessions, clears the cookie |
+| `POST /api/account/reset` | session | `{confirm: 'RESET <username>', salt, kdf, authKey, wrappedDekPw, recoveryAuthKey, wrappedDekRec}` (all new material) → `{dekGen}`. Wipes records, increments `seq = seq + 1` and sets `min_valid_seq = seq + 1`, increments `dek_gen`, revokes the other sessions (§9.5) |
+| `DELETE /api/account` | session | `{authKey}` → `{ok: true}`; hard-deletes the user (`DELETE … RETURNING`), records and sessions, clears the cookie |
 | `GET /api/account/sessions` | session | → `{sessions: [{id, deviceName, createdAt, lastUsedAt, current}]}` |
 | `DELETE /api/account/sessions/:id` | session | → `{ok: true}` |
-| `GET /api/sync/pull?since=<seq>` | session | → `{changes: [{id, seq, deleted, blob}], nextSeq, hasMore}`. At most 500 rows and 2 MiB of blob text per page, but always at least one row if any exist. `nextSeq` is the last returned seq, or `since` when empty |
-| `POST /api/sync/push` | session | `{batchId, dekGen, changes: [{id, baseSeq, deleted, blob}]}` → `{results: [{id, status: 'ok', seq} \| {id, status: 'conflict', current: {seq, deleted, blob} \| null}]}`, in request order |
+| `GET /api/sync/pull?since=<seq>[&mode=full]` | session | → `{changes: [{id, seq, deleted, blob}], nextSeq, hasMore, dekGen, minValidSeq}`. At most 500 rows and 2 MiB of blob text per page, always returning at least one row when any match. `nextSeq` is the last returned `seq` while `hasMore` is true, and `max(lastSeq ?? since, users.seq)` when `hasMore` is false |
+| `POST /api/sync/push` | session | `{batchId, dekGen, changes: [{id, baseSeq, deleted, blob}]}` → `{results: [{id, status: 'ok', seq} \| {id, status: 'conflict', current: {seq, deleted, blob} \| null} \| {id, status: 'conflict', refetch: true}]}`, in request order |
 
-Push rules: ids must be unique within a batch. A blob is at most 87,382 base64url characters (64 KiB decoded); its
-first bytes must be `0x01` and the account's `dekGen`, otherwise `stale_key`. On the client, `MAX_RECORD_BYTES` (§4.1)
-keeps every plaintext under 48 KiB.
+Push rules: ids must be unique within a batch. A blob is at most `LIMITS.maxBlobChars` = 87,382 base64url characters
+(64 KiB decoded); its 5-byte header must carry version `0x01` and `body.dekGen` (else `400 bad_request`), and
+`body.dekGen` must equal `users.dek_gen` (else `409 stale_key`). On the client, `MAX_RECORD_BYTES` = 40,960 plaintext
+bytes of canonical JSON (§4.1, §4.11).
 
-Open Food Facts is called directly from the client; the CSP already allows it, so v1 has no proxy endpoint. If B5's
-real-device test shows that Safari refuses the direct call, B5 and B3 add ADR-0006's `GET /api/off/product/:code`
-(forwards with an app User-Agent, caches nothing, rate-limited per user) and record it here.
+Open Food Facts is called directly from the client; the CSP already allows it (`Access-Control-Allow-Origin: *`
+verified in S2), so v1 has no proxy endpoint. If B5b-1's real-device test shows that Safari refuses the direct call,
+B5b-1 and B3 add ADR-0006's `GET /api/off/product/:code` (forwards with an app User-Agent, caches nothing,
+rate-limited per user) and record it here.
 
 ## 9. Server
 B3 implements this section in `apps/server/`. The same Hono app runs on Cloudflare Workers + D1 (`src/worker.ts`) and
@@ -762,10 +950,20 @@ on Node + `node:sqlite` (`src/node.ts`); only the `Db` adapter differs (ADR-0004
 
 ### 9.1 Request pipeline
 1. `securityHeaders()` (B0) on every response.
-2. Static assets: on Workers the platform serves them with `_headers`; on Node, `static.ts` (B0).
-3. For `/api/*`, in order: protocol gate (§8.1, skipped for health) → body limit 1 MiB and JSON content type on
-   requests with a body → Origin check on non-GET requests (`Origin` equals `ORIGIN`, or `Sec-Fetch-Site:
-   same-origin`; Hono `csrf()`) → session loader → rate limits → route handler with Zod validation.
+2. **Static assets and SPA routing parity (`apps/server/src/spa.ts`):** `apps/server/wrangler.jsonc:29-30` sets
+   `"not_found_handling": "none"` and `"run_worker_first": ["/api", "/api/*"]`. On Workers, Static Assets serves
+   existing files with `_headers` and hands misses to the Worker; the Worker and the Node entry (`static.ts`) share
+   `spa.ts` and route by the same decoded, dot-segment-free `staticPath`. A malformed percent-escape or NUL byte is a
+   plain `no-store` `400`; an existing `…/index.html` redirects with `307` to its directory; a missing file under
+   `/data` (such as an unbuilt shard) or `/assets` is a plain `no-store` `404`, never HTML `200`. The one accepted
+   difference: an encoded name for an existing file (`/%64ata/manifest.json`) is a `307` to the canonical path on
+   Workers and served directly on Node (K12).
+3. **For `/api/*`, in order (`app.ts`, `pipeline.ts`):** `Cache-Control: no-store` → `404` route/method matcher (the
+   bare `/api` root returns JSON `404`; `GET /api/health` skips the gates below) → Node `hostCheck` (`403` when `Host`
+   differs from `ORIGIN`) → `426` protocol/client-version gate (§8.1) → `bodyRules`: JSON `Content-Type` check (`400`,
+   before reading the stream) and 1 MiB body limit (`413`) → Origin check on every non-`GET`/`HEAD` request (`Origin`
+   equals `ORIGIN`, or `Sec-Fetch-Site: same-origin` when `Origin` is absent; the server's own `originCheck`, not Hono
+   `csrf()`) → session loader (`requireSession`) → rate limits → route handler with Zod validation.
 4. Errors become `{error: {code, message}}`; anything unexpected is a 500 `server_error` plus one log line.
 
 **Sessions** (ADR-0005 §5): the cookie token is 32 random bytes, stored as `SHA-256(token)`. The session loader
@@ -841,14 +1039,22 @@ CREATE TABLE rate_limits (
 ```
 
 ### 9.3 Push
-**Before the batch:**
-1. Look up `push_batches (user, batchId)`. If found with the same `request_hash`, rebuild the response from `result`
-   (ids not in `applied` are re-read as conflicts). A different hash → 422.
-2. Read the user row: `dekGen` must match the body and every blob header (else 409 `stale_key`). If `bytes_used`
-   already exceeds `QUOTA_BYTES` and the batch adds bytes, return 507 (a soft quota).
+All SQL in `apps/server` uses dense positional `?1..?N` binds (D1 does not support named `:param` binds, and the Node
+adapter enforces dense `?1..?N` numbering).
 
-**One `db.batch()`** (a single transaction; it counts as one D1 query). `:meta` is a JSON array of
-`[id, baseSeq, size]`, one per change, and `n` is the change count:
+**Before the write batch (`snapshot`, one read `db.batch()` at a fresh `now`):**
+1. Validate `PushRequest` (`400`), each blob's 5-byte header (`0x01` and `body.dekGen`, else `400`), and
+   `pushLimitError` (`413`). Compute `requestHash` = SHA-256 of canonical `{batchId, dekGen, changes}`.
+2. In one `db.batch()`, read the user row, verify the session is still valid at `now` (else `401`), look up
+   `push_batches (user_id, batch_id)` and fetch `REPLAY_CONFLICTS`. If `push_batches` matches `requestHash`, rebuild
+   the response from `result` (`parseStored` accepts `applied` as either a parsed JSON array or a JSON-encoded string
+   from `json_group_array`) and current conflict rows; a different `requestHash` → `422 batch_id_reused`.
+3. Check `users.dek_gen === body.dekGen` (else `409 stale_key`). If `bytes_used` already exceeds `QUOTA_BYTES` and the
+   batch adds bytes, return `507 quota_exceeded` (a soft quota).
+
+**One write `db.batch()`** (a single transaction; it counts as one D1 query). Every statement carries an atomic guard
+checking `users.dek_gen = ?2` and `sessionValid(userId, sessionId, now)` at a fresh `now` (the pseudo-binds `:u`,
+`:dekGen`, `:sid`, `:now`, `:meta`, `:n` below denote dense `?1..?N` positional parameters):
 
 ```sql
 -- S0: reserve n sequence numbers and account for the bytes of the changes that will apply
@@ -862,58 +1068,77 @@ UPDATE users SET
        OR (json_extract(c.value, '$[1]') > 0 AND r.seq = json_extract(c.value, '$[1]'))
   ), 0),
   updated_at = :now
-WHERE id = :u
+WHERE id = :u AND dek_gen = :dekGen
+  AND EXISTS (SELECT 1 FROM sessions WHERE id = :sid AND user_id = :u AND expires_at > :now)
 RETURNING seq;
 
--- S1..Sn: change i (0-based) gets seq = hi - k with k = n - 1 - i; it applies only if baseSeq matches
+-- S1..Sn: change i (0-based) gets seq = hi - k with k = n - 1 - i; it applies only if the guard and baseSeq match
 INSERT INTO records (user_id, id, seq, deleted, blob, size, updated_at)
-SELECT :u, :id, (SELECT seq FROM users WHERE id = :u) - :k, :deleted, :blob, :size, :now
-WHERE :base = 0 OR EXISTS (SELECT 1 FROM records WHERE user_id = :u AND id = :id AND seq = :base)
+SELECT :u, :id, u.seq - :k, :deleted, :blob, :size, :now
+FROM users u
+WHERE u.id = :u AND u.dek_gen = :dekGen
+  AND EXISTS (SELECT 1 FROM sessions WHERE id = :sid AND user_id = :u AND expires_at > :now)
+  AND (:base = 0 OR EXISTS (SELECT 1 FROM records WHERE user_id = :u AND id = :id AND seq = :base))
 ON CONFLICT (user_id, id) DO UPDATE SET
   seq = excluded.seq, deleted = excluded.deleted, blob = excluded.blob,
   size = excluded.size, updated_at = excluded.updated_at
 WHERE records.seq = :base;
 
--- Last: record the outcome for idempotent replays
+-- Last: record the outcome for idempotent replays (followed by FRESH_CONFLICTS SELECT in the same batch)
 INSERT INTO push_batches (user_id, batch_id, request_hash, result, created_at)
 SELECT :u, :batchId, :hash,
   json_object('hi', u.seq, 'n', :n, 'applied',
     (SELECT json_group_array(json_array(r.id, r.seq)) FROM records r
      WHERE r.user_id = :u AND r.seq > u.seq - :n AND r.seq <= u.seq)),
   :now
-FROM users u WHERE u.id = :u;
+FROM users u
+WHERE u.id = :u AND u.dek_gen = :dekGen
+  AND EXISTS (SELECT 1 FROM sessions WHERE id = :sid AND user_id = :u AND expires_at > :now);
 ```
 
-**After the batch:** changes listed in `applied` are `ok` with their seq. The rest are conflicts: read their current
-rows with `SELECT id, seq, deleted, blob FROM records WHERE user_id = :u AND id IN (SELECT value FROM
-json_each(:ids))`; a missing row is `current: null`. Skipped seqs leave gaps, which are harmless. If the final
-`push_batches` insert hits its primary key (the same batch arrived twice at once), the whole batch rolls back and the
-server answers as a replay (step 1). A change with `baseSeq = 0` for an existing record never applies, because no row
-has seq 0.
+**After the batch:** if `S0` matched 0 rows (concurrent session revocation, user delete or key reset), the server
+re-checks the user and session at a fresh `now` and returns **`401` before `409 stale_key`**. Otherwise changes listed
+in `applied` are `ok` with their `seq`, and unapplied ids take their current rows from `FRESH_CONFLICTS` (`null` if
+absent), capped at `LIMITS.pullPageBytes` (2 MiB) of conflict blobs before remaining conflicts become `{id, status:
+'conflict', refetch: true}`. Skipped seqs leave harmless gaps. If the `push_batches` insert hits its primary key (two
+identical batches raced), the batch rolls back and the server answers as a replay. A change with `baseSeq = 0` for an
+existing record never applies, because no row has `seq = 0`.
 
 ### 9.4 Pull
-- If `0 < since < users.min_valid_seq`, return 410 with `minValidSeq`. A pull from 0 is always valid.
-- `SELECT id, seq, deleted, blob FROM records WHERE user_id = :u AND seq > :since ORDER BY seq LIMIT 501`. Return rows
-  until 500 rows or 2 MiB of blob text (at least one row); `hasMore` is true if any row was held back.
+In one guarded `db.batch()` at a fresh `now` (`PULL_USER` verifying the session, plus `PULL_ROWS`):
+- If `since > users.seq`, return `410 gone` with `{minValidSeq, reason: 'cursorAhead'}`.
+- If `0 < since < users.min_valid_seq` and `mode !== 'full'`, return `410 gone` with `{minValidSeq, reason:
+  'purged'}`. A pull from `0` or with `mode=full` bypasses `min_valid_seq`.
+- `PULL_ROWS` scans `LIMIT 501` metadata rows `(id, seq, deleted, size)` ordered by `seq` before joining `blob`,
+  accumulating rows until `LIMITS.pullLimit` (500 rows) or `LIMITS.pullPageBytes` (2 MiB of blob text), always
+  returning at least one row when any match. `hasMore` is true if any row was held back; `nextSeq` is the last
+  returned `seq` while `hasMore` is true, and `max(lastSeq ?? since, users.seq)` when `hasMore` is false.
 - Writes are serialized (D1 and SQLite have one writer) and a push is one transaction, so a reader never sees seq
   `N + 1` committed without `N`.
 
 ### 9.5 Account operations
-- **Reset** (one batch): delete the user's records and push batches; set new key material, `dek_gen = dek_gen + 1`,
-  `min_valid_seq = seq + 1` (so every other device's cursor is invalid), `bytes_used = 0`; delete the other sessions.
-  The client then clears its cursor and `recordSeq` and re-uploads (§5.3).
-- **Delete:** check `authKey`, then `DELETE FROM users WHERE id = :u`; the foreign keys cascade.
-- **Passphrase change and recovery finish:** check the old secret (or token), swap the material, delete the other
-  sessions (recovery: all sessions, then create the new one), in one batch.
+- **Reset** (one guarded batch): delete the user's records and push batches; set new key material, `dek_gen = dek_gen
+  + 1`, `seq = seq + 1`, `min_valid_seq = seq + 1` (so every other device's cursor is invalid, even when no records
+  were pushed since the previous reset), `bytes_used = 0`; delete the other sessions. The client then clears its
+  `pendingBatch`, cursor, `recordSeq` and `foreign` and re-uploads (§5.3).
+- **Delete:** check `authKey` (counted under the username lockout), then run `DELETE FROM users WHERE id = ?1 AND …
+  RETURNING id` in a guarded batch (returning `401` if no row was deleted); foreign keys cascade, and the cookie is
+  cleared.
+- **Passphrase change, recovery finish and recovery-kit rotation:** check the old secret (`authKey`, counted under the
+  username lockout) or single-use recovery token, swap the material and revoke sessions (`passphrase`: other sessions;
+  `recover/finish`: every session, then create the new one) in one guarded batch.
 
 ### 9.6 Rate limits
 - Auth limits live in `rate_limits`, using fixed windows:
   `INSERT … ON CONFLICT (key, window_start) DO UPDATE SET count = count + 1 RETURNING count`.
   - `ip:<hmac>`: 10 requests per 60 s across prelogin, login, register and recovery start.
-  - `user:<hmac>`: 10 failed logins or recovery attempts per 15 min. Each further lockout of the same username within
-    24 h doubles the wait (15 min, 30 min, … capped at 24 h), tracked under `lock:<hmac>`.
-  - The IP comes from `CF-Connecting-IP` on Workers; on Node, from the socket, or from the first `X-Forwarded-For` hop
-    when `TRUST_PROXY=1`.
+  - `user:<hmac>`: 10 failed attempts per 15 min across `login`, `recover/start` (unknown usernames count identically,
+    A2) and authenticated `authKey` checks on `passphrase`, `recovery-kit` and `DELETE /api/account` (A3). Each
+    further lockout of the same username within 24 h doubles the wait (`15 min × 2^(k−1)`: 15 min, 30 min, **capped at
+    1 h**), tracked atomically under `lock:<hmac>`.
+  - The IP comes from `CF-Connecting-IP` on Workers. On Node it is the socket address, unless that peer is listed in
+    `TRUSTED_PROXIES` (exact IPs, comma-separated); then `X-Forwarded-For` is walked right to left past the trusted
+    proxies. The server refuses to start if the retired `TRUST_PROXY` is set.
 - Sync: 120 requests per minute per user, counted in memory per isolate or process. This is best effort; D1 writes
   are too scarce to count every sync request.
 
@@ -928,28 +1153,30 @@ Workers: a Cron Trigger once a day. Node: 60 s after start, then every 24 h. Eac
 ### 9.8 Configuration
 | Variable | Default | Notes |
 |---|---|---|
-| `PEPPER` | required | 32 random bytes, base64url; secret |
-| `WRAP_KEY` | required | 32 random bytes, base64url; secret |
+| `PEPPER` | required | 32 random bytes, unpadded base64url (43 chars); secret |
+| `WRAP_KEY` | required | 32 random bytes, unpadded base64url (43 chars); secret |
 | `ORIGIN` | required | e.g. `https://castiron.<account>.workers.dev` |
-| `ENVIRONMENT` | `production` | `development` allows the plain `sid` cookie on `http://localhost` |
+| `ENVIRONMENT` | `production` | `development` allows the plain `sid` cookie on HTTP loopback (`localhost`, `127.0.0.1`, `[::1]`) |
 | `ALLOW_SIGNUP` | `true` | |
 | `MAX_USERS` | `500` | sign-ups stop at this count (ADR-0004) |
 | `QUOTA_BYTES` | `52428800` | 50 MiB per user, soft |
 | `SYNC_RATE_PER_MIN` | `120` | |
-| `MIN_CLIENT_VERSION` | `MIN_CLIENT_VERSION` constant in `core/sync/protocol.ts` (`1.0.0`) | Raised only by breaking schema or protocol changes (§4.7), never by an ordinary deploy. The variable can raise it, never lower it |
-| `DB_PATH`, `PORT`, `HOST`, `STATIC_DIR`, `TRUST_PROXY` | B0 defaults | Node only |
+| `MIN_CLIENT_VERSION` | `MIN_CLIENT_VERSION` constant in `core/sync/protocol.ts` (`0.1.0`) | Raised only by breaking schema or protocol changes (§4.7), never by an ordinary deploy. The variable can raise it, never lower it |
+| `DB_PATH`, `PORT`, `HOST`, `STATIC_DIR`, `TRUSTED_PROXIES`, `BACKUP_DIR`, `BACKUP_KEEP` | B0 / B3 / B3b defaults (`TRUSTED_PROXIES` unset: trust no proxy; `BACKUP_KEEP` = `7`, `0` = off) | Node only |
 
-`npm run dev:secrets` writes a gitignored `.dev.vars` (used by `wrangler dev`); Node reads the same file with
-`--env-file-if-exists`. Logs are JSON lines of auth events and errors only, without bodies, IPs or usernames.
+`npm run dev:secrets` writes a gitignored `.dev.vars` (used by `wrangler dev`, preserving non-inherited Windows user
+ACEs on reruns); Node reads the same file with `--env-file-if-exists`. Logs are JSON lines of auth events and errors
+only, without bodies, IPs or usernames.
 
 ## 10. Crypto worker
-B4b implements `apps/web/src/workers/crypto.worker.ts` and its typed client `sync/crypto-client.ts` (comlink). Raw key
-material never leaves the worker; the main thread sees only request bodies, blobs, and the recovery key to display.
+B4b implements `apps/web/src/db/keys.ts`, `apps/web/src/workers/crypto.worker.ts` and its typed client
+`sync/crypto-client.ts` (comlink). Raw key material never leaves the worker; the main thread sees only request bodies,
+blobs, and the recovery key to display.
 
 | Function | Does |
 |---|---|
-| `generatePassphrase()` | 6 words from the EFF large list (`/data/words.*.json`), uniform by rejection sampling, joined with hyphens |
-| `checkPassphrase(passphrase, username)` | 15–128 characters after NFKC, not in the blocklist, doesn't contain the username, not one repeated character → `{ok, reason}` |
+| `generatePassphrase()` | 6 words from the EFF large list (`/data/words.*.json`, verified via `/data/manifest.json`), uniform by rejection sampling, joined with single spaces |
+| `checkPassphrase(passphrase, username)` | 15–128 characters after NFKC, not in the blocklist (`/data/blocklist.*.json`), doesn't contain the username, not one repeated character → `{ok, reason}` |
 | `prepareSignup(username, passphrase)` | salt, Argon2id, HKDF, a new DEK, a recovery key, both wraps → `{handle, body, recoveryKey}` |
 | `commitSignup(handle, userId)` | store the DEK (non-extractable) with `userId` and `dekGen: 1` |
 | `deriveLogin(passphrase, salt, kdf)` | → `{handle, authKey}` |
@@ -962,17 +1189,24 @@ material never leaves the worker; the main thread sees only request bodies, blob
 | `prepareReset(newPassphrase)`, `commitReset(handle, dekGen)` | new DEK, passphrase material and kit for `/api/account/reset` |
 | `encryptBatch(userId, dekGen, items)` | `[{id, table, record}]` → `[{id, blob}]` (ADR-0005 §6) |
 | `decryptBatch(userId, items)` | `[{id, blob}]` → `[{id, table, record} \| {id, error}]` |
+| `benchmarkKdf()` | runs one `V1_KDF` Argon2id derivation and returns elapsed ms (Diagnostics / K5 check) |
 | `forget()` | drop pending material and cached keys |
 
-- **Argon2id:** hash-wasm `argon2id` with `memorySize 65536`, `iterations 3`, `parallelism 1`, `hashLength 32`,
-  `outputType 'binary'`. The passphrase is NFKC-normalized and otherwise used as typed.
+- **Argon2id:** hash-wasm `argon2id` pinned to `V1_KDF` (`memorySize 65536`, `iterations 3`, `parallelism 1`,
+  `hashLength 32`, `outputType 'binary'`; `protocol.ts:182-188`). The passphrase is NFKC-normalized and otherwise used
+  as typed (single spaces separate generated words because the EFF list contains 4 hyphenated words).
 - **HKDF-SHA-256** with an empty salt and the ADR-0005 info strings: `castiron/auth/v1` (32-byte `authKey`) and
   `castiron/kek/v1` (AES-GCM-256 KEK); for the kit, `castiron/recovery-auth/v1` and `castiron/recovery-kek/v1`.
-- **Recovery key:** 30 Crockford base32 symbols from `crypto.getRandomValues`. The canonical form is the 30 uppercase
-  symbols; input is normalized (uppercase; spaces and hyphens removed; `I`/`L` → `1`, `O` → `0`). The HKDF input key
-  material is the UTF-8 of the canonical string.
-- **DEK:** generated extractable only to wrap it twice (`iv12 ‖ AES-GCM(kek, rawDek)`), then re-imported
-  non-extractable and stored in `keys` through `db/keys.ts`.
+- **Recovery key:** 30 Crockford base32 symbols from `crypto.getRandomValues` (displayed as 6 groups of 5). The
+  canonical form is the 30 uppercase symbols; input is normalized (uppercase; spaces and hyphens removed; `I`/`L` →
+  `1`, `O` → `0`). The HKDF input key material is the UTF-8 of the canonical string.
+- **DEK:** generated extractable only to wrap it twice (`iv12 ‖ AES-GCM(kek, rawDek)` = 60 bytes, 80 base64url chars),
+  then re-imported non-extractable and stored in `keys` through `db/keys.ts`.
+- **Recorded auth trade-offs (`B3.md:285-288`, ADR-0005 amendment, K14):** under A3, a stolen session cookie lets an
+  attacker fail `authKey` re-entry 10 times to trigger a 1 h username lockout without knowing the passphrase (accepted
+  to cap online guessing if a cookie leaks); and a `recover/start` that races a concurrent `passphrase` change still
+  succeeds at `recover/finish` (rotating both credentials and revoking all sessions), because `passphrase` leaves
+  `recovery_hash` and `dek_gen` unchanged.
 - Pending material behind a `handle` expires after 10 minutes.
 
 ## 11. Data pipeline
@@ -992,55 +1226,76 @@ stripping (`node tools/data/src/<script>.ts`), like the server.
 | `data:manifest` | the outputs above | `manifest.json` |
 | `data:build` | runs all of the above in order | |
 | `data:fixtures` | the full outputs | committed `tools/data/fixtures/` |
-| `data:ensure` | runs before every web build: does nothing if `manifest.json` exists, otherwise builds every output from the fixtures | |
+| `data:ensure` | runs before every web build: recovers an interrupted full-data swap if staged, does nothing if `manifest.json` exists, otherwise builds every output from the fixtures | |
+| `data:check-dist` | `apps/web/public/data/` | deploy guard (§15): verifies `manifest.source === 'full'`, `shardCount === 1000`, every named bundle and shard exists, and no extra files remain |
 
 - **Pinned inputs.** `tools/data/sources.json` lists every download: URL, SHA-256, licence and retrieval date.
   Downloads are cached in `tools/data/.cache/` (gitignored) and verified; a mismatch fails the script.
+- **Crash-safe staging.** Builds stage outputs under `tools/data/.cache/staging/`, an interrupted full-data swap
+  recovers from staging on the next run (`data:manifest` never labels fixture outputs as `full`), and
+  `apps/web/public/data.*/` is gitignored.
 - **Deterministic.** The same inputs give byte-identical outputs: keys sorted, arrays in a documented order, numbers
   rounded to 3 decimal places, no timestamps. `<hash>` is the first 12 hex digits of the file's SHA-256. A test builds
   the fixtures twice and compares the bytes.
 - **Validated.** Every output is parsed with the `core/schema/catalog.ts` schemas before it is written.
 - **Reports.** Each script writes `tools/data/reports/<script>.json` (committed, small): input counts, items dropped
-  per reason, output sizes raw/gzip/Brotli and, for UPC, the shard size distribution (min, median, p95, max).
+  per reason, output sizes raw/gzip/Brotli, for UPC the shard size distribution (min, median, p95, max), and (B2b) a
+  substitution report (`tools/data/reports/substitution.json`).
 - **Fixtures** are a strict subset of the full outputs (same keys, same content), chosen by
-  `tools/data/fixtures/select.json`: about 200 foods covering every source and edge case, 3 UPC shards, about 60
-  exercises (every anchor, tracking mode and load type), the full word list and about 1,000 blocklist entries. Unit
+  `tools/data/fixtures/select.json`: about 200 foods covering every source and edge case, 3 UPC shards, every exercise
+  id named in `SUBSTITUTION_CHAINS` or `TEMPLATE_EXERCISE_IDS` plus every anchor, tracking mode and load type (up to
+  160 exercise ids, B2b), the full word list and about 1,000 blocklist entries. In B2b, the build fails on a missing
+  or unreachable substitution/template exercise id, a fixture lacking one, or an unresolved instruction-audit hit. Unit
   tests and E2E specs rely only on fixture items, so they pass on both the fixture build and the full build.
-- **Licences.** B2 writes `docs/DATA_LICENSES.md` and the attribution strings that About shows (ADR-0006 §5).
+- **Licences.** B2 writes `docs/DATA_LICENSES.md` and `DATA_ATTRIBUTIONS` in `core/schema/catalog.ts` (each entry
+  carries `licenseUrl` and `notice`, including `SECLISTS_MIT_NOTICE`; ADR-0006 §5).
 
 ### 11.2 Foods
-- Deduplicate on the normalized name (`core/text/normalize.ts`), preferring Foundation > SR Legacy > FNDDS.
-- **Nutrient ids.** Verify each against the release's `nutrient.csv` and record the final mapping in the B2 note:
-  - energy `1008` → `2047` → `2048` → `1062 ÷ 4.184` → `4P + 4C + 9F` (ADR-0006 §1);
+- **Nutrient ids** (verified against the 2026-10-29 `nutrient.csv` in `docs/notes/B2.md`):
+  - energy `1008` → `2047` → `2048` → `1062 ÷ 4.184` → `4P + 4C + 9F`, where the `4P + 4C + 9F` fallback applies
+    **only when all three macros (`proteinG`, `carbsG`, `fatG`) are present** (ADR-0006 §1);
   - protein `1003`; fat `1004` (else `1085`); carbs `1005` (else `1050`); fiber `1079`; sugars `2000` (else `1063`);
     added sugars `1235`;
   - saturated fat `1258`; trans fat `1257`; cholesterol `1253`; sodium `1093`; potassium `1092`; calcium `1087`;
     iron `1089`; vitamin D `1114` (else IU `1110` ÷ 40); vitamin C `1162`; alcohol `1018`.
   - A nutrient USDA doesn't report is absent, never 0.
-- **Portions** come from `food_portion`: the label as USDA writes it (amount, unit, modifier), gram weight > 0, at most
-  20 in USDA order. `RACC` and `undetermined` portions are dropped.
-- Foods without a usable energy value are dropped and reported.
+- **ETL plausibility drops (validated before deduplication; coordinator decision, B2 fix round 2):** drop foods
+  without usable energy, with negative or non-finite values, or exceeding per-100 g bounds: `energyKcal ≤ 950`,
+  `proteinG`, `carbsG`, `fatG`, `sugarsG` and `fiberG` each `≤ 105` g, `P + C + F ≤ 115` g, `sodiumMg ≤ 40,000` mg,
+  scaled `×1.5` (`1,425` kcal) for `'ml'`-basis foods. Energy is never clamped.
+- Deduplicate surviving rows on the normalized name (`core/text/normalize.ts`), preferring Foundation > SR Legacy >
+  FNDDS.
+- **Portions** come from `food_portion`: the label as USDA writes it (amount, unit, modifier), weight > 0, at most 20
+  in USDA order (`RACC` and `undetermined` dropped); density `gPerMl` (`> 0` and `≤ 5`) is recorded on `'ml'`-basis
+  foods (`null` on `'g'` foods).
 
 ```ts
 type CatalogFood = {
   key: `usda:${number}`; fdcId: number; source: 'foundation' | 'sr' | 'fndds';
-  name: string; aliases: string[]; category: string | null;
-  basis: 'g' | 'ml'; nutrients: Nutrients;         // per 100 g or per 100 ml
-  portions: { label: string; amount: number }[];   // amount in basis units
+  name: string; aliases: string[]; category: string | null;       // category ≤ 100 chars
+  basis: 'g' | 'ml'; gPerMl: number | null; nutrients: Nutrients; // per 100 g or per 100 ml
+  portions: { label: string; amount: number }[];                  // amount in basis units
 };
 // file: { format: 1, release: '2026-10-29', count, foods: CatalogFood[] }, sorted by key
 ```
 
 ### 11.3 UPC shards
 - `normalizeGtin(code, format?)` in `core/nutrition/gtin.ts` keeps digits only, expands UPC-E to UPC-A, left-pads
-  EAN-8, UPC-A and EAN-13 to 14 digits and validates the check digit. It returns `null` for an invalid code. The scanner
-  (B5) passes the detected format; an 8-digit code without a format is tried as EAN-8 first, then as UPC-E.
-- Keep the latest record per GTIN (by `available_date`, then the highest `fdcId`). The shard key is
-  `shardKey(gtin14) = gtin14.slice(10, 13)`: the three digits before the check digit (ADR-0006 §3).
-- Names and brands written in capitals become title case by a fixed, documented rule. Nutrients are the per-100 g or
-  per-100 ml values; the basis is `ml` when the serving unit is a volume.
-- Drop items without usable energy or with negative or non-finite values. The ±25% plausibility rule is **not** applied
-  here: the client runs `core/nutrition/validate.ts` (B1b) and shows "Check the label" (ADR-0006 §3).
+  EAN-8, UPC-A and EAN-13 to 14 digits and validates the check digit (`null` when invalid). Ambiguous **8-digit**
+  codes without a format are read as **UPC-E first**, then EAN-8; **11-digit** codes (UPC-A missing check digit) are
+  recovered via `computeGtinCheckDigit` when no exact 12–14-digit row holds that GTIN.
+- **Restricted-circulation codes are dropped.** Core `restrictedCirculationClass(gtin14)` in
+  `packages/core/src/nutrition/gtin.ts` (`'restricted_regional' | 'restricted_company' | 'reserved' | null`) is the
+  single GS1 classifier: the ETL drops those codes, and B5b-1's `scanCodeClass` builds on it so a scanned restricted
+  code gets a calm card and never fetches. UPC number system 9 is a normal product code.
+- **Plausibility before dedupe:** rows are validated against the §11.2 plausibility bounds (per 100 g, `×1.5` per
+  100 ml, no energy clamping) **before** deduplicating on GTIN (preferring latest `available_date`, then highest
+  `fdcId`), so an older valid FDC row survives if a newer submission is corrupt. The ±25% macro-vs-label check is not
+  dropped in the ETL: B5b-1's `shouldCheckLabel` runs `foodLabelPlausibility` (±25%) together with the same `950` /
+  `1,425` kcal ceiling and shows "Check the label" (ADR-0006 §3).
+- `UPC_SHARD_COUNT` is the literal `1000` in every build (`shardKey(gtin14) = gtin14.slice(10, 13)`), and `data:upc`
+  writes all 1,000 shards (empty shards carry `items: {}`), so an HTTP `404` for a shard is a clean miss. Names and
+  brands in all-caps become title case by a fixed rule; basis is `'ml'` when the serving unit is a volume.
 
 ```ts
 type UpcFood = {
@@ -1057,14 +1312,19 @@ type UpcFood = {
 - `tools/data/curation/exercises.csv` sets or overrides, per id: name, aliases, equipment, load type, tracking mode,
   movement pattern, unilateral, anchor and `kx` (seeds in science.md §9, such as DB bench → bench 0.80), rest class,
   default increment (science.md §10), bodyweight fraction and rewritten instructions. Machines have no anchor in v1.
-- Every catalog exercise must have at least one primary muscle. No images or videos (ADR-0006 §4).
+- In B2b (`docs/task-specs/B2b.md`), each catalog exercise carries `needs: Apparatus[]` in canonical `APPARATUS` order
+  (default `[]`, inferred by `tools/data/src/needs.ts` with overrides in `tools/data/curation/needs.csv`); the catalog
+  `format` stays `1`.
+- Every catalog exercise must have at least one primary muscle and at least one instruction step. No images or videos
+  (ADR-0006 §4).
 
 ```ts
 type CatalogExercise = {
   id: string; name: string; aliases: string[];
-  equipment: Equipment; loadType: LoadType; trackingMode: TrackingMode; movementPattern: MovementPattern;
+  equipment: Equipment; needs: Apparatus[];             // canonical APPARATUS order, default [] (B2b)
+  loadType: LoadType; trackingMode: TrackingMode; movementPattern: MovementPattern;
   primaryMuscles: Muscle[]; secondaryMuscles: Muscle[]; unilateral: boolean;
-  anchor: Anchor | null; kx: number | null;                  // both null, or both set
+  anchor: Anchor | null; kx: number | null;             // both null, or both set
   restClass: RestClass; defaultIncrement: { kg: number; lb: number }; bodyweightFraction: number;  // 0–1
   instructions: string[]; level: 'beginner' | 'intermediate' | 'expert';
   mechanic: 'compound' | 'isolation' | null; force: 'push' | 'pull' | 'static' | null;
@@ -1076,32 +1336,40 @@ type CatalogExercise = {
 - `words`: `{format: 1, source, count: 7776, words: string[]}` in list order.
 - `blocklist`: `{format: 1, source, count, entries: string[]}`, sorted and deduplicated, at most 200 KB Brotli. The
   crypto worker checks membership with binary search.
-- `manifest.json`: `{format: 1, foods, exercises, words, blocklist, upc}`, where each bundle entry is
-  `{url, sha256, count}` and `upc` is `{release, shardCount: 1000, baseUrl: '/data/upc/<release>/'}`. The catalog
-  loader (§3.2) verifies each bundle's SHA-256 before loading it.
+- `manifest.json`: `{format: 1, source: 'full' | 'fixtures', foods, exercises, words, blocklist, upc}`, where each
+  bundle entry is `{url, sha256, count}` and `upc` is `{release, shardCount: 1000, baseUrl: '/data/upc/<release>/'}`.
+  The catalog loader (§3.2) and `db/keys.ts` (§10) verify each bundle's SHA-256 before loading it.
 
 ## 12. Service worker
-B4a owns `src/sw.ts` and the `VitePWA` options. B8 owns the update UX in `app/pwa.ts`, whose hooks B0 created.
-- **Precache** (`precacheAndRoute(self.__WB_MANIFEST)`): the app shell (B0's globs) plus `data/*.json`, meaning the data
-  manifest and the hashed foods, exercises, words and blocklist bundles. Set `globIgnores: ['data/upc/**']` and raise
-  `maximumFileSizeToCacheInBytes` to 8 MiB, because the raw foods bundle exceeds Workbox's 2 MiB default.
+B4a owns `src/sw.ts`, `db/dataRoutes.ts` and the `VitePWA` options (`workbox-expiration` is a runtime dependency in
+`apps/web/package.json`). B8 owns the update UX in `app/pwa.ts`, whose hooks B0 created.
+- **HTTP `Cache-Control` for `/data/*` (`apps/web/public/_headers`):** content-hashed `/data/*` bundles and
+  `/data/upc/<release>/*` shards carry `Cache-Control: public, max-age=31536000, immutable`; `/data/manifest.json`
+  overrides that rule (`! Cache-Control`) with `Cache-Control: no-cache` so updates are detected immediately.
+- **Precache** (`precacheAndRoute(self.__WB_MANIFEST)`): the app shell
+  (`**/*.{js,css,html,ico,png,svg,webmanifest,wasm}`) plus `data/*.json` (the manifest and the four hashed
+  `foods-generic`, `exercises`, `words` and `blocklist` bundles), with `globIgnores: ['data/upc/**']` and
+  `maximumFileSizeToCacheInBytes` set to 8 MiB because the raw foods bundle exceeds Workbox's 2 MiB default.
   - Precaching ties each data release to an app release. A new worker activates only once its bundles are
     downloaded, and the app can load them from the cache offline (ADR-0006 §1).
-- **zxing:** B5 imports `zxing_reader.wasm` with Vite `?url` (hashed, so the `wasm` glob precaches it) and passes it
-  to `setZXingModuleOverrides({locateFile})`, because the CSP blocks the default CDN URL.
-- **UPC shards:** `CacheFirst` for same-origin `/data/upc/<release>/…` in the cache `upc-<release>`, with
-  `ExpirationPlugin({maxEntries: 200})`. The build injects the release from `public/data/manifest.json` as
-  `__UPC_RELEASE__`; `activate` deletes the other `upc-*` caches.
+- **zxing:** B5b-1 imports `zxing_reader.wasm` with Vite `?url` (hashed, so the `wasm` glob precaches it) and passes
+  it to `prepareZXingModule({overrides: {locateFile: () => wasmUrl}, fireImmediately: true})` (`zxing-wasm` 3.1.8,
+  replacing the deprecated `setZXingModuleOverrides`), because the CSP blocks the default CDN URL.
+- **UPC shards:** `CacheFirst` for same-origin `/data/upc/<release>/<ddd>.json` (`isUpcShardPath`) in the cache
+  `upc-<release>`, with `ExpirationPlugin({maxEntries: 200})`. Vite injects `manifest.upc.release` as
+  `__UPC_RELEASE__`; on `activate`, `staleUpcCacheNames` deletes every `upc-*` cache other than `upc-<release>`.
 - **Navigation:** a `NavigationRoute` to the precached `/index.html`, with a denylist of `/api/` and `/data/`.
 - **Not handled:** `/api/*` and every cross-origin request (Open Food Facts). They are network-only and never cached.
 - **Updates** (ADR-0001), prompt mode:
   - `registration.update()` runs at start, on `visibilitychange → visible` at most once an hour, and from Diagnostics.
   - When a new worker is waiting, `useUpdateAvailable()` shows "Update ready · Restart". `applyUpdate()` posts
     `SKIP_WAITING` and reloads on `controlling`.
-  - During an active workout the toast becomes "Update installs after your workout" in the workout bar. Nothing
-    reloads until the workout ends.
+  - During an active workout the shell suppresses the update toast (B8's `useUpdateDeferral`, §3.4), `applyUpdate()`
+    does nothing, and the ActiveWorkoutBar subtext reads 'Update installs after your workout' (`useUpdateWaiting()`
+    from U1f's `lib/updateStatus.ts`, components.md §4.6). Nothing reloads until the workout ends.
   - `clientsClaim()` matters only for the first install (B0).
-- The service worker never opens IndexedDB and handles no other requests. B9 adds a `push` handler.
+- The service worker never opens the app's `castiron` database (Workbox's `ExpirationPlugin` keeps its own
+  `workbox-expiration` metadata store) and handles no other requests. B9 adds a `push` handler.
 
 ## 13. Security and privacy
 Build tasks implement these controls; Q2 verifies each one (§14).
@@ -1114,20 +1382,36 @@ Build tasks implement these controls; Q2 verifies each one (§14).
 | Our server | Requests for static files, including which UPC shard was fetched (3 digits of a barcode, 1 of 1,000) | Normal use |
 | Our server, transiently | The IP address: rate limits store only `HMAC(PEPPER, ip)`, rows deleted within a day; IPs are never logged | Account actions |
 | Open Food Facts | The barcode or search text, and the IP | Only after consent (`settings.privacy.offLookups`) |
+| User's chosen AI assistant (`FD-11`, ADR-0008) | Only what the user explicitly shares or pastes outside Castiron: a device-re-encoded JPEG (long edge ≤ 2,048 px, EXIF and GPS stripped) and `ASK_AI_PROMPT`. Castiron itself makes zero network requests | Only when the user runs Ask your AI |
 | Anyone else | Nothing: no analytics, telemetry, crash reporting, third-party fonts, CDNs or OFF images | Never |
+
+**CSP and static `_headers` as built (`apps/web/public/_headers`):**
+- `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'` with **no `unsafe-inline` and no `unsafe-eval`**.
+- Zod 4 probes `new Function("")` when building object schemas unless `jitless` is enabled, so `packages/core` sets
+  `z.config({ jitless: true })` once in `core/schema/zod.ts` (§2.1).
+- React Aria's `usePress` injects an inline `<style>` unless a node with id `react-aria-pressable-style` exists:
+  `apps/web/index.html` carries `<meta id="react-aria-pressable-style">` and the rule lives in `src/ui/styles.css`.
+- The Playwright `cspGuard` auto fixture (`e2e/support/test.ts`) fails on any `securitypolicyviolation` on every route.
+- In `_headers`, `/` gets `Cache-Control: no-cache` alongside `/index.html`, `/sw.js` and `/manifest.webmanifest`, so
+  Workers Static Assets and the Node entry agree on root caching (`apps/server/test/routing.ts`, `"the root /"`).
+- **Ask your AI privacy (`FD-11`, ADR-0008):** the photo is re-encoded on the device (EXIF and GPS dropped), held in
+  memory only, and never stored, synced or uploaded; the flow makes no network request; the pasted answer is untrusted
+  plain text and is dropped after saving; only the saved `diaryEntries` and the device key `castiron.askAi.noticeSeen`
+  persist. CSP and `Permissions-Policy` are unchanged, and the assistant links open with `target="_blank"
+  rel="noopener noreferrer"` and no query string.
 
 **Threat model**
 
 | Threat | Mitigation |
 |---|---|
-| Server database stolen | Ciphertext only. Guessing a passphrase also needs `WRAP_KEY` and `PEPPER` (Worker secrets) and costs one Argon2id (64 MiB, t = 3) per guess (ADR-0005) |
+| Server database stolen | Ciphertext (plus plaintext usernames and session device names; §15 Backups). Guessing a passphrase also needs `WRAP_KEY` and `PEPPER` (Worker secrets) and costs one Argon2id (64 MiB, t = 3) per guess (ADR-0005) |
 | Malicious server operator | Can't read or forge records: AES-GCM with AAD `castiron:rec:v1\|userId\|recordId\|dekGen` binds each blob to its user, id and key generation, so a swapped blob fails to decrypt and goes to `foreign`. It can replay old blobs (merge ignores older HLCs) or withhold data (availability only) |
 | Malicious deploy of the app itself | The known limit of E2E on the web. Mitigated by open source, self-hosting, user-applied prompt-mode updates and a strict CSP |
-| XSS | React escaping. No `dangerouslySetInnerHTML`, `eval` or `new Function` (lint-enforced). CSP `script-src 'self' 'wasm-unsafe-eval'` with no inline scripts. Remote text (OFF, USDA) is rendered as plain text |
-| CSRF | `__Host-sid` cookie with `SameSite=Strict`; Origin or `Sec-Fetch-Site` check on every non-GET; JSON-only bodies |
+| XSS | React escaping. No `dangerouslySetInnerHTML`, `eval` or `new Function` (lint-enforced). CSP `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'` with no inline scripts or styles. Remote and pasted text (OFF, USDA, AI reply) is rendered as plain text |
+| CSRF | `__Host-sid` cookie with `SameSite=Strict`; the server's own `originCheck` (`Origin` equal to `ORIGIN`, or `Sec-Fetch-Site: same-origin` when `Origin` is absent; plus Node `hostCheck`) on every non-`GET`/`HEAD` `/api/*` request; JSON-only bodies |
 | Account enumeration | Deterministic fake salt for unknown users; one uniform `unauthorized`; rate limits on prelogin and register |
-| Online guessing | Per-IP and per-username limits with doubling lockouts (§9.6) |
-| Lost or stolen device | The OS protects data at rest (passcode, disk encryption). The DEK is a non-extractable `CryptoKey`. Sessions can be revoked from another device (AC-6) |
+| Online guessing | Per-IP and per-username limits with doubling lockouts capped at 1 h (§9.6) |
+| Lost or stolen device | The OS protects data at rest (passcode, disk encryption). The DEK is a non-extractable `CryptoKey`. Sessions can be revoked from another device (AC-4) |
 | Weak passphrase | 15–128 characters, blocklist, and a generated 6-word default (§10) |
 | Supply chain | Lockfile with exact versions, `npm audit` in CI, `allowScripts` (esbuild and workerd only), no third-party code at runtime |
 
@@ -1149,23 +1433,31 @@ Rules for every task:
 | Server | B3 | One adapter conformance suite run on `node:sqlite` and on D1 (wrangler/Miniflare); `app.request()` tests for every endpoint and error code in §8; push edge cases (base mismatch, replay, a concurrent duplicate batch, 413, 507, stale key); auth (fake salt, lockouts, session sliding, revocation); the daily job |
 | Web data layer | B4a | Dexie on `fake-indexeddb`: write-path atomicity and the outbox, `putMerged`, housekeeping, export/import idempotency, the catalog loader (hash mismatch, resuming a partial load), derived-cache staleness |
 | Sync engine | B4b | A seeded simulation: 3 devices against an in-memory server with random edits, deletes, restores, offline periods, ±3-day clock skew, duplicated and dropped responses, and pagehide resends; asserts the §7.7 invariants once quiet. Plus crypto worker vectors (HKDF, wrap/unwrap, AAD mismatch) |
-| UI | U1, B5–B8 | Testing Library with `fake-indexeddb`; axe on each screen; keyboard paths |
-| E2E | Q1; each feature task adds its journeys | Playwright on `desktop-chromium`, `iphone-webkit` and `desktop-webkit`: the PRD journeys, offline use (context offline after load), two-context sync against the local Node server, axe on every main screen, and a global hook that fails a test on any console error or `securitypolicyviolation` |
+| UI | U1, B5a–B8 | Testing Library with `fake-indexeddb`; axe on each screen; keyboard paths |
+| E2E | Q1; each feature task adds its journeys | Playwright on `desktop-chromium`, `iphone-webkit` and `desktop-webkit`: the PRD journeys, offline use (context offline after load), two-context sync against the local Node server, axe on every main screen; U1's auto fixture `cspGuard` (`e2e/support/test.ts`, extended by U1f) fails any test on a CSP violation, a `console.error` or an uncaught page error unless the test declares that error; Q1's `e2e/support/journey.ts` adds journey checks |
+| Security | Q2 | Every §13 control and ADR-0005 checked against OWASP ASVS 5.0 L2: `*.security.test.ts` next to the code, `e2e/security/`, `docs/security/Q2-report.md` with a first-deploy checklist |
 | Visual | Q3 | Screenshots of every main screen at 390×844 and 1440×900, dark theme only |
+| Performance and accessibility | Q4 | §16 budgets (`perf:*`, `e2e/perf/`), the axe sweep, keyboard and reflow specs in `e2e/a11y/`, `docs/qa/Q4-report.md`, `docs/qa/iphone-checklist.md` |
 
 ## 15. Development, build and deploy
 
 | Command | Does |
 |---|---|
-| `npm run dev` | Vite on 5173 (proxies `/api`) and the Node server on 8787 (B0) |
+| `npm run dev` | Vite on 5173 (proxies `/api`) and `dev:server` on 8787 (B0) |
+| `npm run dev:server` | Node server (`apps/server/src/node.ts`) on 8787 (B0) |
 | `npm run dev:worker` | `wrangler dev --local` on 8787 with a local D1 (needs a build) (B0) |
 | `npm run dev:secrets` | Writes a gitignored `apps/server/.dev.vars` with random `PEPPER` and `WRAP_KEY` (B3) |
-| `npm run data:build`, `data:ensure` | §11 |
+| `npm run backup -w @castiron/server` | Runs one on-demand SQLite `VACUUM INTO` backup into `BACKUP_DIR` (B3b) |
+| `npm run data:build`, `data:ensure`, `data:check-dist` | §11 (`data:check-dist` guards full-data deploys) |
 | `npm run ci` | format → lint → typecheck → coverage → build → e2e → audit (B0) |
 
-- **Versions.** The root `package.json` version is the app version. Vite defines `__APP_VERSION__`, and the server
-  reports its version in `/api/health`.
-- **Production build:** `npm run data:build` (full data, about 450 MB of cached downloads), then `npm run build`.
+- **Versions.** The root `package.json` version (`0.1.0`) is the app version (`__APP_VERSION__`), and the server
+  reports its version in `/api/health`. `MIN_CLIENT_VERSION` (`0.1.0` in `core/sync/protocol.ts`, §9.8) gates `/api/*`
+  against `X-Castiron-Client` and is raised only on breaking schema or protocol changes, never on ordinary deploys.
+- **Production build and deploy guard:** `npm run data:build` (full data, about 450 MB of cached downloads), then
+  `npm run build`, then `npm run data:check-dist` (`manifest.source === 'full'`, `shardCount === 1000`, every file it
+  names present, and nothing else left in `apps/web/public/data/`). Every deploy path runs `data:check-dist` first, and
+  L1's deploy guide documents it.
 - **iPhone testing** needs HTTPS for the service worker and `crypto.subtle`. The options are mkcert with its root CA
   installed on the iPhone, Tailscale Serve, or a `workers.dev` preview (needs the user's Cloudflare login). This is a
   user decision (§19 #14). Until then, iPhone checks run on Playwright WebKit (`iphone-webkit`).
@@ -1173,22 +1465,27 @@ Rules for every task:
   1. `wrangler d1 create castiron`, then put the id in `wrangler.jsonc`.
   2. Generate `PEPPER` and `WRAP_KEY` locally and set them with `wrangler secret put`. The operator must keep an
      offline copy: losing `WRAP_KEY` makes every account unrecoverable.
-  3. `wrangler d1 migrations apply castiron --remote`, then `wrangler deploy`, then set `ORIGIN`.
+  3. Add `ORIGIN` to `vars` in `wrangler.jsonc` (the server refuses to start without it), run `npm run data:check-dist`
+     and `wrangler d1 migrations apply castiron --remote`, then `wrangler deploy`.
   4. Smoke test: `/api/health`, sign-up, sync between two browsers.
 - **Self-hosting:** Node 26 runs `apps/server/src/node.ts` behind Caddy (automatic TLS), with the SQLite file
-  replicated by Litestream and the §9.8 variables in an env file. L1 writes the guide.
-- **Backups:** D1 Time Travel (point-in-time restore within the plan's retention window), plus each user's own JSON
-  export.
+  backed up as below and the §9.8 variables in an env file. L1 writes the guide.
+- **Backups:** Workers: D1 Time Travel plus a documented `wrangler d1 export`. Node: a nightly `VACUUM INTO` copy, 7
+  kept by default (B3b; `BACKUP_DIR`, `BACKUP_KEEP`), or Litestream if the operator prefers. Records stay ciphertext,
+  but a backup also holds plaintext usernames, device names, auth hashes and wrapped keys, so keep backup files
+  private. Each user also has their own JSON export.
 
 ## 16. Performance budgets and accessibility
-**Budgets** (ADR-0002):
+**Budgets** (ADR-0002, PRD §9 and FD-1, `docs/task-specs/Q4.md`):
 
 | Budget | Measured by | Owner |
 |---|---|---|
 | Initial JS ≤ 200 KB gzip | `scripts/check-bundle.ts` after `npm run build`, in CI | U1 creates; every task keeps it green |
-| LCP < 2 s | Lighthouse mobile profile on `/today` against the production build | Q4 |
-| Food search p95 < 50 ms | Benchmark over the full 13.6k-food bundle on desktop Chromium; fixtures in CI | B5 |
-| Today and diary queries < 50 ms | A seeded heavy profile (2 years: about 15k diary entries, 20k sets) | B4a (helpers), Q4 |
+| LCP < 2.0 s | Lighthouse on `/today`, production build: default mobile profile and the iPhone 15 Pro descriptor (4G), cold and warm | Q4 |
+| Food search p95 < 50 ms per keystroke | Full-bundle benchmark: desktop-chromium in CI with fixtures; desktop-chromium and iphone-webkit for release (PRD FD-1) | B5a, Q4 |
+| Today and diary queries p95 < 50 ms | Seeded heavy profile (2 years, ~15k diary entries, 20k sets): `e2e/db-perf.spec.ts` on desktop-chromium; all three projects for release | B4a (helpers), Q4 |
+| Interactions p95 < 100 ms | Input to the frame that shows the result: tick a set, log a recent food, switch tabs, open Add Food, open the number pad (`perf:interactions`) | Q4 measures; a miss goes to the screen's feature task |
+| Startup, no budget | Report-only (coordinator decision, 2026-12-06): median and p95 for cold and warm start (navigation start to Today showing data) on desktop-chromium and iphone-webkit; a finding with an owner task if warm-start p95 exceeds 1 s | Q4 |
 
 **Accessibility** (WCAG 2.2 AA):
 - React Aria components for every interactive control, visible focus, and targets of at least 44 × 44 px.
@@ -1202,8 +1499,9 @@ Rules for every task:
 - Forms: visible labels, inline errors tied with `aria-describedby`, and `inputMode="decimal"` for numbers.
 
 ## 17. Diagnostics
-- `lib/log.ts` exports `log(level, area, code, data?)`. It writes to the `diagnostics` ring (500 rows) and, in
-  development, to the console. `data` holds only numbers, codes and ids.
+- `lib/log.ts` exports `log(level, area, code, data?)` and `setLogSink(...)` (`db/diagnostics.ts` registers the
+  persistent `diagnostics` 500-row ring sink at boot, so `lib/` never imports `db/`). In development it also logs to
+  the console. `data` holds only numbers, codes and ids; sensitive keys and free-form strings are redacted.
 - Captured automatically: `window.onerror`, `unhandledrejection`, the React error boundary, worker `error` events, sync
   errors, service worker lifecycle events and the `persist()` result.
 - `/diagnostics` (B8, PL-4) shows:
@@ -1211,37 +1509,57 @@ Rules for every task:
   - storage estimate and `persisted`; Dexie version and row counts per store; catalog release and hashes;
   - sync status, cursor, outbox count, `pendingBatch` size, last error and the `needsAttention` reason;
   - `meta.clock`, the first 4 hex digits of the nodeId, the `foreign` count, and the last 100 log lines.
-- Actions: Copy report, Sync now, Reload data bundles, Clear caches (service worker caches only), Check for update,
-  Retry unreadable records.
+- Actions: Copy report, Sync now, Reload data bundles (`reloadCatalog`), Clear caches, Check for update, Retry
+  unreadable records (`retryForeign`).
+  - **Clear caches:** never deletes the Workbox precache (`workbox-precache-*`) while the service worker controls the
+    page. It clears runtime caches (`upc-<release>`) and `foodCache` (`clearFoodCache()`). The precache changes only
+    through a service-worker update, or an unregister followed by a reload.
 - The report never includes record contents, keys, the passphrase, the recovery key, cookies or the username.
 
 ## 18. Build plan
-Each task gets `docs/task-specs/<ID>.md` (shared rules in `_build-common.md`) and writes `docs/notes/<ID>.md`. A model
-from a different family reviews each task's output before the coordinator merges it.
+Each task gets `docs/task-specs/<ID>.md` (shared rules in `_build-common.md` and `_feature-common.md`) and writes
+`docs/notes/<ID>.md`. A model from a different family reviews each task's output before the coordinator merges it.
 
 | Task | Scope | Depends on | Primary model / fallback |
 |---|---|---|---|
 | B0 | Monorepo scaffold, CI, headers, adapters | — | done (`7491783`) |
 | C0 | Coordinator: `core/schema/common.ts` from §4.8, so wave 1 shares one set of types | B0 | coordinator |
 | A1v | Independent review of this document against the ADRs, PRD and research | — | gemini-4-carbon-high / codex high |
+| A1x | Architecture and ADR amendment pass from merged code, notes, reviews and specs | B1–B4a, U1, D2, S1, S2 | gemini-4-carbon-high / claude-opus-5-5-high |
+| S1 | Draft feature specs `B7a1`, `B7a2`, `B7c`, `B8` and `_feature-common.md` | PRD, ARCH, D1 | claude-opus-5-5-high / gemini-4-carbon-high |
+| S2 | Draft feature specs `B5b-1`, `B5b-2`, `B6b-1`, `B6b-2`, `B7b` | PRD, ARCH, D1 | gemini-4-carbon-high / claude-opus-5-5-high |
 | D1 | Design system, information architecture and screen specs in `docs/design/` | PRD | gemini-4-neon-high / claude-sonnet-5-5-high |
+| D2 | Dark-only theme with lavender accent, tokens, contrast gate, icons and mockups | D1, U1 | gemini-4-neon-high / claude-sonnet-5-5-high |
 | B1 | Core schemas and sync primitives (§4) | C0 | claude-opus-5-5-high / codex high |
 | B1b | Core domain math: nutrition, training, body, quick-add (science.md) | C0 | codex high / claude-opus-5-5-high |
+| B1c | Text parser hardening (locales, FD-8, quick-add) and custom macro split (`CUSTOM_MACRO_LIMITS`) | B1b | gemini-4-carbon-high / claude-opus-5-5-high |
+| B1d | Gym profiles, equipment-aware substitution and `gymAdapt` in core (PG-8) | B1, B1b | gemini-4-neon-high / claude-sonnet-5-5-high |
 | B2 | Data pipeline (§11) | C0 | gemini-4-carbon-high / gemini-4-neon-high |
+| B2b | Exercise catalog `needs` apparatus tags and substitution/fixture audit (PG-8) | B2, B1d | gemini-4-carbon-high / claude-opus-5-5-high |
 | B3 | Server (§8–9) | B0 | claude-opus-5-5-high / codex high |
+| B3b | Self-host Node backups: nightly off-thread `VACUUM INTO` and backup CLI | B3 | gemini-4-neon-high / claude-sonnet-5-5-high |
 | U1 | Shell, design-system components, registry, Today, More, bundle check | D1 | gemini-4-neon-high / claude-sonnet-5-5-high |
-| B4a | Web data layer, catalog loader, service worker (§5, §6, §12) | B1, B2 | claude-opus-5-5-high / gemini-4-carbon-high |
-| B4b | Sync engine, crypto worker, account logic (§7, §10) | B4a, B3 | claude-opus-5-5-high / Claude via `--agent claude` |
-| B5 | Nutrition: diary, search worker, scanner, foods, recipes, meals | U1, B4a, B1b, B2 | claude-sonnet-5-5-high / gemini-4-neon-high |
-| B6 | Training: logger, routines, programs, exercises, rest timer | U1, B4a, B1b | gemini-4-neon-high / claude-sonnet-5-5-high |
-| B7 | Onboarding, targets, check-ins, body, progress, wellbeing | U1, B4a, B1b | claude-sonnet-5-5-high / gemini-4-neon-high |
-| B8 | Account, settings, data, about, diagnostics, install and update UX | U1, B4b | gemini-4-carbon-high / claude-sonnet-5-5-high |
-| B9 | Web Push for the rest timer (Should) | B6, B3 | chosen at dispatch |
-| Q1 | E2E journeys across all features | B5–B8 | gemini-4-hydrogen-high |
+| U1f | Shell follow-ups: optional command `keys`, Today notice tier (`order < 20`), `useUpdateWaiting` | U1, D2 | gemini-4-neon-high / claude-sonnet-5-5-high |
+| B4a | Web data layer, `nutritionDaily`, catalog loader, service worker (§5, §6, §12) | B1, B1b, B2, U1 | claude-opus-5-5-high / gemini-4-carbon-high |
+| B4b | Sync engine, crypto worker, `db/keys.ts`, account logic (§7, §10) | B4a, B3 | claude-opus-5-5-high / Claude via `--agent claude` |
+| B5a | Food diary, `search.worker`, Quick Add, Multi-Add, water, Today nutrition card | U1, B4a, B1b, B1c, B2 | claude-opus-5-5-high / gemini-4-carbon-high |
+| B5b-1 | Barcode scan (`barcode.worker`) and Open Food Facts lookups | B5a | claude-sonnet-5-5-high / gemini-4-neon-high |
+| B5b-2 | Food library: custom foods, recipes, saved meals | B5a | claude-sonnet-5-5-high / gemini-4-neon-high |
+| B5c | Ask your AI: meal photo share, prompt, paste and review (`FD-11`, ADR-0008) | B5a, D2, U1f | claude-sonnet-5-5-high / gemini-4-neon-high |
+| B6a | Exercise library, workout logger, rest timer, gym state and swap sheet | U1, U1f, B4a, B1b, B1d | gemini-4-neon-high / claude-opus-5-5-high |
+| B6b-1 | Routines, programs, schedule, onboarding program step, "Adapt for `<gym>`" | B6a, B7a1, B1d, B2b | gemini-4-neon-high / claude-sonnet-5-5-high |
+| B6b-2 | Readiness check-in, deloads, routine template update, share card | B6b-1 | gemini-4-neon-high / claude-sonnet-5-5-high |
+| B7a1 | Onboarding, targets (reads `nutritionDaily` from B4a), wellbeing, `lib/install.ts`, low-intake notice | U1, U1f, B4a, B1b, B1c, B2 | claude-sonnet-5-5-high / gemini-4-neon-high |
+| B7a2 | Body metrics, `core/body/navy.ts`, weight trend and progress photos | U1, U1f, B4a, B1b, B2 | claude-sonnet-5-5-high / gemini-4-neon-high |
+| B7b | Progress screens (Strength Score, volume, freshness, nutrition & body trends) | B5a, B6a, B7a1, B7a2 | claude-sonnet-5-5-high / gemini-4-neon-high |
+| B7c | Weekly check-in flow and `tdee` derived cache | B7a1, B7a2, U1f, B1c | claude-sonnet-5-5-high / gemini-4-neon-high |
+| B8 | Account, settings, data, about, diagnostics, install/update UX (`useActiveWorkout` from B6a) | U1, U1f, B4a, B4b, B6a, B7a1 | gemini-4-carbon-high / claude-sonnet-5-5-high |
+| B9 | Web Push for the rest timer (Should) | B6a, B3 | chosen at dispatch |
+| Q1 | E2E journeys across all features | B4b, B5a–B5c, B6a–B6b-2, B7a1–B7c, B8 | gemini-4-hydrogen-high |
 | Q2 | Security review (§13) | B4b, B8 | gemini-4-carbon-high, verified by claude-opus-5-5-high |
-| Q3 | UX review with screenshots | B5–B8 | chosen at dispatch |
-| Q4 | Performance and accessibility (§16) | B5–B8 | gemini-4-carbon-high |
-| L1 | User guide, self-hosting and deploy docs | Q1–Q4 | chosen at dispatch |
+| Q3 | UX review with screenshots | B4b, B5a–B5c, B6a–B6b-2, B7a1–B7c, B8 | chosen at dispatch |
+| Q4 | Performance and accessibility (§16) | B4b, B5a–B5c, B6a–B6b-2, B7a1–B7c, B8 | gemini-4-carbon-high |
+| L1 | User guide, self-hosting and deploy docs (`data:check-dist` in deploy pipeline) | Q1–Q4 | chosen at dispatch |
 
 ```mermaid
 flowchart LR
@@ -1249,30 +1567,70 @@ flowchart LR
   C0 --> B1
   C0 --> B1b
   C0 --> B2
+  B1b --> B1c
+  B1 --> B1d
+  B1b --> B1d
+  B2 --> B2b
+  B1d --> B2b
   B0 --> B3
+  B3 --> B3b
   PRD --> D1
   D1 --> U1
+  D1 --> D2
+  U1 --> D2
+  U1 --> U1f
+  D2 --> U1f
   B1 --> B4a
+  B1b --> B4a
   B2 --> B4a
+  U1 --> B4a
   B4a --> B4b
   B3 --> B4b
-  U1 --> B5
-  U1 --> B6
-  U1 --> B7
-  B4a --> B5
-  B4a --> B6
-  B4a --> B7
-  B1b --> B5
-  B1b --> B6
-  B1b --> B7
-  B2 --> B5
-  U1 --> B8
+  U1 --> B5a
+  B4a --> B5a
+  B1c --> B5a
+  B2 --> B5a
+  B5a --> B5b1["B5b-1"]
+  B5a --> B5b2["B5b-2"]
+  B5a --> B5c
+  U1f --> B5c
+  U1f --> B6a
+  B4a --> B6a
+  B1d --> B6a
+  U1f --> B7a1
+  B4a --> B7a1
+  B1c --> B7a1
+  B2 --> B7a1
+  U1f --> B7a2
+  B4a --> B7a2
+  B1b --> B7a2
+  B2 --> B7a2
+  B6a --> B6b1["B6b-1"]
+  B7a1 --> B6b1
+  B2b --> B6b1
+  B6b1 --> B6b2["B6b-2"]
+  B5a --> B7b
+  B6a --> B7b
+  B7a1 --> B7b
+  B7a2 --> B7b
+  B7a1 --> B7c
+  B7a2 --> B7c
+  U1f --> B7c
+  B1c --> B7c
+  U1f --> B8
+  B4a --> B8
   B4b --> B8
-  B6 --> B9
+  B6a --> B8
+  B7a1 --> B8
+  B6a --> B9
   B3 --> B9
-  B5 --> Q["Q1-Q4"]
-  B6 --> Q
-  B7 --> Q
+  B4b --> Q["Q1-Q4"]
+  B5b1 --> Q
+  B5b2 --> Q
+  B5c --> Q
+  B6b2 --> Q
+  B7b --> Q
+  B7c --> Q
   B8 --> Q
   Q --> L1
 ```
@@ -1282,17 +1640,59 @@ Numbers are stable; other sections cite them.
 
 | # | Item | Who checks |
 |---|---|---|
-| 1 | D1 and `node:sqlite` both run the §9.3 SQL as written (`UPDATE … RETURNING`, `json_each`, the upsert `WHERE`) | B3 |
-| 2 | D1 `batch()` is atomic: one failing statement rolls back the whole batch | B3 |
-| 3 | Argon2id (64 MiB, t = 3) takes under 1.5 s on a real iPhone | B4b; needs the user's iPhone |
-| 4 | `workers.dev` is on the Public Suffix List, so `__Host-` cookies are isolated without a custom domain | B3 |
-| 5 | The 64 KiB `keepalive` body limit and `pagehide` behaviour in an iOS Home Screen app | B4b |
-| 6 | Dexie `liveQuery` refreshes across tabs on its own (fallback: the `castiron-data` channel) | B4a |
-| 7 | Web Locks work in iOS 18.4+ standalone mode | B4a |
-| 8 | Self-hosted zxing-wasm runs under the CSP; whether camera permission persists in standalone mode | B5 |
-| 9 | iOS `persist()`, quota and the Home Screen exemption from the 7-day storage wipe | B4a |
-| 10 | iOS 18 `<input type="checkbox" switch>` haptics fire from script | B6 |
-| 11 | UPC shard sizes stay within Workers static asset limits (file count and per-file size) | B2 |
+| 1 | D1 and `node:sqlite` both run the §9.3 SQL as written (`UPDATE … RETURNING`, `json_each`, the upsert `WHERE`) | B3 (verified locally on `node:sqlite` and Miniflare D1, `docs/notes/B3.md`) |
+| 2 | D1 `batch()` is atomic: one failing statement rolls back the whole batch | B3 (verified locally on Miniflare D1, `docs/notes/B3.md`) |
+| 3 | Argon2id (64 MiB, t = 3) takes under 1.5 s on a real iPhone | B4b (`benchmarkKdf`); needs the user's iPhone (K5) |
+| 4 | `workers.dev` is on the Public Suffix List, so `__Host-` cookies are isolated without a custom domain | B3 (verified in PSL, `docs/research/sync-backend.md` / `docs/notes/B3.md`) |
+| 5 | The 64 KiB `keepalive` body limit and `pagehide` behaviour in an iOS Home Screen app | B4b; needs the user's iPhone (K5) |
+| 6 | Dexie `liveQuery` refreshes across tabs on its own (fallback: the `castiron-data` channel) | B4a (verified in Playwright Chromium & WebKit, `docs/notes/B4a.md`) |
+| 7 | Web Locks work in iOS 18.4+ standalone mode | B4a (verified in Playwright WebKit; real-iPhone standalone check in K5) |
+| 8 | Self-hosted zxing-wasm runs under the CSP; whether camera permission persists in standalone mode | B5b-1; real-iPhone standalone check in K5 |
+| 9 | iOS `persist()`, quota and the Home Screen exemption from the 7-day storage wipe | B4a (verified in Playwright; real-iPhone check in K5) |
+| 10 | iOS 18 `<input type="checkbox" switch>` haptics fire from script | B6a; real-iPhone check in K5 |
+| 11 | UPC shard sizes stay within Workers static asset limits (file count and per-file size) | B2 (verified: 1,000 shards, max shard 518 KB raw, `docs/notes/B2.md`) |
 | 12 | iOS Web Push for the rest timer | B9 |
-| 13 | Science heuristics flagged in science.md (strength thresholds, `kx`, freshness constants) | product; calibrate after launch |
+| 13 | Science heuristics flagged in science.md (strength thresholds, `kx`, freshness constants) | product; calibrate after launch (K7) |
 | 14 | User decisions before deploy: Cloudflare login, origin name, iPhone HTTPS test method | user |
+| 15 | Web Share with files (`navigator.canShare` / `navigator.share`) works in an iOS Home Screen web app as in Safari (ADR-0008 §8, partly verified from secondary source) | B5c fallback + user on a real iPhone (K5) |
+| 16 | Single-tap `clipboard.writeText` started synchronously before `navigator.share({ files })` preserves transient user activation on a real iPhone (ADR-0008 §8, spec-verified only) | B5c (`Copy prompt` fallback) + user on a real iPhone (K5) |
+| 17 | Whether ChatGPT, Claude and Gemini iOS apps register as image share-sheet targets (`Save Image` fallback always shown; `?q=` URL prefill is unofficial/undocumented and intentionally unused; ADR-0008 §8) | B5c + user on a real iPhone (K5) |
+| 18 | Whether iOS's own `canvas.toBlob('image/jpeg')` encoder omits APP1/EXIF/GPS metadata like desktop Chromium and WebKit (ADR-0008 §8, locally verified in Playwright Chromium & WebKit) | B5c E2E + user on a real iPhone (K5) |
+| 19 | Whether iOS Safari `<input type="file" accept="image/*">` reliably hands a decodable JPEG copy of HEIC camera-roll photos (ADR-0008 §8, partly verified from community reports; no HEIC decoder bundled) | B5c (`Choose another` / `Describe instead` fallback) + user on a real iPhone (K5) |
+
+## 20. Changelog
+
+| Section | Change | Source |
+|---|---|---|
+| Header, Summary | Marked A1x amendment pass, added ADR-0008 input, updated bundle counts (`13,390` generic foods, `900` curated exercises) and TOC §20 | `docs/task-specs/A1x.md:5-6,358`, `docs/notes/B2.md:62-65` (`c30a714`) |
+| §2 | Added `features/targets`, `lib/{log,updateStatus,install}`, server `pipeline/spa/client-ip/misconfigured`, `core/schema/zod.ts`, `core/sync/upcast`, `core/training/{gym-fit,substitution}` and `core/text/assistant-reply.ts` | `docs/notes/A1v.md` issue 6.1, `docs/notes/B1.md` (`dc0998e`), `docs/notes/B1d.md` (`729f6b2`), `docs/notes/B3.md` (`317e82d`), `docs/task-specs/B5c.md:148-156` |
+| §2.1 | Recorded Zod `jitless` single-entry import gate (`core/schema/zod.ts`), `lib/log.ts` `setLogSink` rule, `core/text` imports, `tools/data` `@castiron/core/training` import, and web ESLint layer rules (`db/index.ts`, `sync/index.ts`, `import type` for `workers/*` and `app/contributions.ts`, worker npm/`?url` allowances) | `packages/core/src/schema/zod.ts:1-8`, `packages/core/package.json:26`, `apps/web/src/lib/log.ts:39-46`, `eslint.config.js:44-47,329-516`, `docs/notes/B1.md` fix 3 (`922bb8e`), `docs/notes/B4a.md` D13 & fix 1 #4 (`94dd3e5`), `docs/notes/B4a-review.md` issue 4, `docs/task-specs/B2b.md` |
+| §2.2 | Added `packages/core` and `apps/web` ownership for `B1c`, `B1d`, `B2b`, `B5b-1`, `B5c` (`text/assistant-reply.ts`), `B6a`/`B6b-1` gym UI and `B7a1`/`B7a2`/`B7b`/`B7c` split | `docs/notes/B1c.md` (`4e69a39`), `docs/notes/B1d.md` (`729f6b2`), `docs/task-specs/B2b.md`, `docs/task-specs/B5b-1.md:68-88`, `docs/task-specs/B5c.md:148-156`, `docs/task-specs/B6a.md`, `docs/task-specs/B6b-1.md`, `docs/notes/S1.md` issue 11 (`80b4a6f`) |
+| §3.1, §12 | Clarified that the service worker never opens the app's `castiron` database while Workbox's `ExpirationPlugin` keeps its own `workbox-expiration` metadata store | `docs/notes/B4a.md` phase 2, `docs/notes/B4a-review.md` |
+| §3.2 | Specified `getBootSnapshot` initial redirect, `catalogFoods`/`catalogExercises` as the only catalog Dexie stores (`words`/`blocklist` fetched by B4b's `db/keys.ts`), and stale-row deletion before swapping `meta.catalog` | `apps/web/src/db/catalog.ts`, `docs/notes/A1v.md` issue 14.2, `docs/CHECKPOINTS.md` 06:54, `docs/notes/B4a.md` phases 2–3 (`25902f5`, `75d6be3`) |
+| §3.3 | Aligned route owners with task splits (`B5a`/`B5b-1`/`B5b-2`/`B5c`, `B6a`/`B6b-1`/`B6b-2`, `B7a1`/`B7a2`/`B7b`/`B7c`), moved `/targets` and `/check-in` to `targets (B7a1, B7c)`, added `/food/$day/ask-ai` and `?returnTo=` on scan, and recorded U1's `/settings` host and canonical section slugs | `docs/design/ia.md`, `docs/notes/U1.md` (`3667dcc`), `docs/notes/S1.md:179-183` follow-up 9 & issue 11, `docs/notes/S2.md` (`0c2fdff`), `docs/adr/0008-ask-your-ai.md` §2, `docs/task-specs/B5c.md:50` |
+| §3.4 | Updated `FeatureContributions`: `settingsSections` without `order` (ordered by `SETTINGS_SECTION_IDS`), Today notice tier (`order < 20`), optional command `keys`, `moreLinks`, `initialRouteRedirect` and `useUpdateDeferral` | `apps/web/src/app/contributions.ts:1-95`, `docs/notes/U1.md` fix 1 (`aae4ea9`), `docs/task-specs/U1f.md` (`17e98ab`), `docs/notes/S1.md:179-183` follow-up 9 |
+| §4.1, §4.11 | Added §4.11 record and protocol size limits table (`MAX_RECORD_BYTES` = 40,960, collection/note caps, B1d workout bound `20,548` B and `20/11/6/4` sets, `DEVICE_NAME_MAX` = 100, `LIMITS.*`), feature pre-write check rule and client 413 handling | `packages/core/src/schema/common.ts:131-148,339-341`, `packages/core/src/schema/tables/*.ts`, `packages/core/src/sync/protocol.ts:40-47,201`, `docs/notes/B1.md` fix 3 S1–S3 (`922bb8e`), `docs/notes/B1d.md:136-139`, `docs/task-specs/B4b.md` follow-up 10 |
+| §4.3 | Recorded `HLC_MAX_MS` (`9_999_999_999_999`) overflow ceiling | `packages/core/src/sync/hlc.ts:9,29-40,96-100`, `docs/notes/B1.md` |
+| §4.4 | Listed all `'g:'`-prefixed `WRITE_GROUPS` (`g:placement`, `g:nutrition`, `g:metric`, `g:lifecycle`, `g:source`, `g:pause`), restricted current-version `fieldHlc` keys to valid merge units (`isMergeUnit`), and required a `v` bump + upcaster to change write groups | `packages/core/src/schema/groups.ts:12-14`, `packages/core/src/schema/envelope.ts`, `packages/core/src/schema/tables/*.ts`, `docs/notes/B1-review.md` issue 2 (`922bb8e`) |
+| §4.5, §4.6, §4.10 | Added `table` as first parameter of `stamp`, `merge`, `upcast` and `dedupeLogicalKeys`; documented untouched additive-default comparison in `stamp`, monotonic `updatedAt = prev ? max(now, prev.updatedAt) : now`, and `v <= current` unit filtering in `merge` | `packages/core/src/sync/{stamp,merge,upcast,logical-keys}.ts`, `docs/notes/A1v.md` issue 4.1, `docs/notes/B1.md:74` (`dc0998e`) |
+| §4.7 | Restricted non-breaking additive changes to new top-level ungrouped fields; documented `upcast` before `parseRecord` and `applyDefaults` during `parseRecord` | `packages/core/src/schema/registry.ts:108-127`, `packages/core/src/sync/upcast.ts`, `docs/notes/B1-review.md` issue 3 & line 380 (`922bb8e`) |
+| §4.8 | Documented `KCAL_PER_GRAM` in `core/units/units.ts`, 3-macro requirement on `4P + 4C + 9F`, Quick Add `derived: true`, `resolveQuantity` `(unit, per.unit)` rules, and B1d's `APPARATUS` and `GYM_EQUIPMENT` enums with version/format bump rules | `packages/core/src/units/units.ts:18-21`, `packages/core/src/nutrition/totals.ts:12-30`, `packages/core/src/text/quick-add.ts`, `packages/core/src/schema/common.ts:562-586`, `docs/notes/A1v.md` issue 8, `docs/notes/B2.md` fix 1 (`83ed609`), `docs/notes/B1d.md` (`729f6b2`) |
+| §4.9 | Updated table fields: `customFoods.{category,gPerMl}`, `recipes` ≤ 50, `savedMeals` ≤ 30, `checkIns.goal`, `targets.macros` (`lowFat` removed, `CUSTOM_MACRO_LIMITS` 0.8–4 & 20–80), `settings.{training.readinessPrompt,freshnessResets,gyms}`, `workouts` (`g:source`, `PlannedSet[]` snapshot with `distance`, `Suggestion.reason` ≤ 32, `gymAdapt`), `programs.schemeState.hiddenGymNotices` and `exercisePrefs` `g:pause` | `packages/core/src/schema/tables/*.ts`, `packages/core/src/nutrition/macros.ts:30-33`, `docs/notes/B1.md` fix 3 (`922bb8e`) & follow-up 1 (`8c77f76`), `docs/notes/B1c.md` (`6b86f1e`), `docs/notes/B1d.md` (`729f6b2`), `docs/task-specs/B6b-1.md`, `docs/KNOWN_ISSUES.md` K15 & K27 |
+| §5.1–§5.4 | Assigned `db/keys.ts` to B4b; documented `syncState.{pendingBatch,fullResync}`, `foreign.blob: Uint8Array`, `putMerged(table, record, {enqueue}?)` (including `enqueue: true` on `v > current`), `pendingBatch` clearing on account transitions, `wipeSyncedStores` clearing `foreign`, and `setForeignRetry` | `apps/web/src/db/{schema,write,account,housekeeping}.ts`, `docs/task-specs/B4a.md` deliverable 3, `docs/notes/B4a.md` & fix 1 #3 & #5 (`94dd3e5`), `docs/notes/A1v.md` issue 11 |
+| §5.5 | Recorded `__APP_VERSION__` in exports, B4a's non-throwing `importData` per-record failure report (`IMPORT_KEY_TOO_LARGE`, cross-table ID guard, logical-key dedupe, `v > current` size check + outbox wait), CSV formula-injection prefixing, and `fflate` / STORE photo ZIP export | `apps/web/src/db/transfer.ts`, `docs/notes/B4a.md` fix 1 #2 (`94dd3e5`), `docs/notes/S1.md:183` follow-up 9, `docs/task-specs/B8.md` |
+| §6 | Updated derived-cache owners (`nutritionDaily` B4a, `foodUsage` B5a, `exerciseStats` B6a, `weightTrend` B7a2, `tdee` B7c, `strengthHistory` & `weeklyVolume` B7b), added missing catalog/body/settings inputs, and listed deload signals as computed on demand | `apps/web/src/db/nutritionDaily.ts`, `docs/notes/B4a.md` fix 1 #1, `docs/notes/S2-review.md` issue 4, `docs/task-specs/{B5a,B6a,B6b-2,B7a1,B7a2,B7b,B7c}.md` |
+| §7.1, §7.5 | Updated sync triggers (5 min visible interval, `visibilitychange` → `hidden` best-effort push alongside `pagehide`) | `docs/notes/A1v.md` issue 14.1, `docs/CHECKPOINTS.md` 06:54, `docs/task-specs/B4b.md` deliverable 3 & follow-up 7 |
+| §7.2–§7.4 | Added `pendingBatch.{userId,dekGen}`, `Math.max` `recordSeq` on replay, replayed current conflicts, conflict `{refetch: true}`, verbatim `nextSeq` cursor, parsed-remote canonical comparison, non-retryable `403`, `410` `purged`/`cursorAhead` reasons, and persisted `fullResync` with `mode=full` on every page | `apps/server/src/sync/{push,pull}.ts`, `docs/notes/A1v.md` issue 11, `docs/notes/B3.md` F1–F7, `docs/task-specs/B4b.md` deliverables 3–4 & follow-ups 1–10 |
+| §8.1, §8.2 | Synced wire contract with B3: `no-store` `/api`, no `415` code, `DeviceName` 1–100 chars, pinned `V1_KDF`, two-layer error precedence, `400` vs `409` `dekGen` checks, `410` `{minValidSeq, reason}`, `pull` `mode=full` & `nextSeq` watermark, `push` `refetch: true`, reset `seq = seq + 1`, `DELETE … RETURNING`, and `MAX_RECORD_BYTES` = 40,960 B | `packages/core/src/sync/protocol.ts:30-223`, `apps/server/src/{app,pipeline}.ts`, `apps/server/src/sync/{push,pull}.ts`, `apps/server/src/routes/account.ts`, `docs/notes/B3.md` (`20deef3`, `317e82d`), `docs/notes/S1.md:182` |
+| §9.1, §9.3–§9.6, §9.8 | Recorded `spa.ts` Worker/Node static parity (K12), custom `originCheck` replacing Hono `csrf()`, dense `?1..?N` binds, guarded push/pull/account batches (`401` before `409`), 1 h lockout cap + A2/A3 scope, `TRUSTED_PROXIES`, unpadded base64url secrets, dev loopback `sid`, `MIN_CLIENT_VERSION` = `0.1.0` and Node backup vars | `apps/server/wrangler.jsonc:29-30`, `apps/server/src/{spa,pipeline,config,rate-limit,client-ip}.ts`, `apps/server/src/sync/{push,pull}.ts`, `docs/notes/B3.md` fix 1–3 & A1–A7 (`317e82d`), `docs/notes/S1.md:181`, `docs/task-specs/B3b.md` (`0150ea3`), `docs/KNOWN_ISSUES.md` K12 |
+| §10 | Assigned `db/keys.ts` to B4b, changed generated EFF passphrase separator to single spaces, added `benchmarkKdf()`, and recorded B3's A3 and recovery-vs-passphrase race trade-offs | `docs/notes/B2-review.md:206`, `docs/task-specs/B4b.md:22-37`, `docs/notes/B3.md:285-288`, `docs/KNOWN_ISSUES.md` K14 |
+| §11.1–§11.5 | Recorded B2 & B2b decisions: `data:check-dist`, crash-safe staging, `DATA_ATTRIBUTIONS`, 3-macro energy fallback, pre-dedupe plausibility bounds (`950`/`1,425` kcal, `105` g, `P+C+F ≤ 115` g, `40,000` mg Na), `gPerMl`, `UPC_SHARD_COUNT = 1000`, UPC-E first & 11-digit recovery, `restrictedCirculationClass`, `manifest.source`, and B2b `CatalogExercise.needs` + substitution/fixture checks | `packages/core/src/schema/catalog.ts`, `packages/core/src/nutrition/gtin.ts`, `tools/data/src/check-dist.ts`, `docs/notes/B2.md` fixes 1–3 (`c30a714`), `docs/task-specs/B2b.md` |
+| §12 | Added `workbox-expiration`, `/data/*` `Cache-Control` rules, `prepareZXingModule` (`zxing-wasm` 3.1.8), SW `/data` precache + `upc-<release>` expiry and `activate` cleanup, and active-workout update deferral (`useUpdateDeferral` + `useUpdateWaiting`) | `apps/web/package.json:30`, `apps/web/public/_headers:34-39`, `apps/web/src/sw.ts`, `apps/web/src/db/dataRoutes.ts`, `docs/notes/A1v.md` issue 13, `docs/notes/S2-review.md` issue 25, `docs/notes/S1-review.md` issue 14, `docs/task-specs/U1f.md` (`17e98ab`), `docs/notes/B4a.md` phase 2 |
+| §13 | Documented CSP as built (no `unsafe-inline`/`unsafe-eval`, Zod `jitless`, React Aria `<meta id="react-aria-pressable-style">` sentinel, `cspGuard`, `/` `no-cache`), `originCheck` CSRF, `(AC-4)` session revocation ref, plaintext metadata note on DB theft, and Ask your AI (`FD-11`) privacy rules | `apps/web/public/_headers:5,19-20`, `apps/web/index.html:14`, `e2e/support/test.ts`, `docs/notes/B1.md` fix 3 (`922bb8e`), `docs/notes/U1.md` (`97f8485`), `docs/notes/B3.md` fix 3 (`317e82d`), `docs/PRD.md` AC-4, `docs/adr/0008-ask-your-ai.md` §§3–7, `docs/task-specs/B5c.md`, `docs/task-specs/B3b.md` decision 11 |
+| §14 | Updated E2E row (`cspGuard` + `journey.ts`) and added `Q2` Security and `Q4` Performance and accessibility rows | `e2e/support/test.ts`, `docs/task-specs/U1f.md` (`17e98ab`), `docs/task-specs/{Q1,Q2,Q4}.md` (`5123cb8`) |
+| §15 | Added `dev:server`, `data:check-dist` and `backup` scripts, `MIN_CLIENT_VERSION` vs app version, updated First deploy step 3, and updated Self-hosting and Backups for B3b's `VACUUM INTO` rotation and backup privacy warning | `package.json:18-28`, `tools/data/src/check-dist.ts`, `apps/server/wrangler.jsonc:10-15`, `docs/notes/B2.md` fix 2 (`ede20e1`), `docs/task-specs/B3b.md` decisions 2–12 (`0150ea3`) |
+| §16 | Replaced and expanded performance budget rows (`LCP`, `Food search`, `Today and diary queries`, `Interactions p95 < 100 ms`, report-only `Startup`) to match Q4 | `docs/PRD.md` §9 & FD-1, `docs/adr/0002-frontend-stack.md` §4, `docs/task-specs/Q4.md` (`5123cb8`) |
+| §17 | Documented `setLogSink` & log redaction, and specified that `"Clear caches"` preserves the active Workbox precache while clearing runtime caches and `foodCache` | `apps/web/src/lib/log.ts:15-46`, `docs/notes/A1v.md` issue 14.3, `docs/CHECKPOINTS.md` 06:54, `docs/notes/B4a.md` phase 2, `docs/task-specs/B8.md` |
+| §18 | Expanded build plan table and Mermaid dependency graph with `A1x`, `S1`, `S2`, `D2`, `B1c`, `B1d`, `B2b`, `B3b`, `U1f`, split `B5`/`B6`/`B7` tasks, `B4a` and `B8` dependencies, and `Q1–Q4` | `docs/TASKS.md:30-86` |
+| §19 | Recorded local verification status on #1–#11, updated task splits on #8/#10, and added #15–#19 for the unverified / partly-verified rows of ADR-0008 §8 | `docs/notes/{B2,B3,B4a}.md`, `docs/adr/0008-ask-your-ai.md:140-148` |

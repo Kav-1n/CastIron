@@ -154,3 +154,37 @@
 | B4/B8 | Full flows E2E: signup with kit confirmation, second device sign-in, passphrase change, recovery with kit rotation, account reset, delete. |
 | Q2 | Independent security review against this ADR and ASVS L2. |
 | User (K5) | Argon2id 64 MiB, t=3 timing on a real iPhone (target < 1.5 s); passkey + PRF spike before v1.1. |
+
+## Amendments
+
+### 2026-12-06 — Passphrase separator, KDF/recovery format, lockouts, reset watermark and `originCheck` CSRF (A1x)
+- **§1 Passphrase separator (lines 25–26):** Generated 6-word EFF passphrases join words with **single spaces**
+  (`U+0020`, e.g. `copper lantern marrow orbit velvet cedar`), not hyphens, because the EFF large wordlist contains 4
+  hyphenated words (`drop-down`, `felt-tip`, `t-shirt`, `yo-yo`; `docs/notes/B2-review.md:206`,
+  `docs/task-specs/B4b.md:33-37`). User-entered passphrases are NFKC-normalized with no separator rewriting.
+- **§2 KDF parameters and recovery kit (lines 36–43):** `V1_KDF` is pinned in
+  `packages/core/src/sync/protocol.ts:182-188` to `{ alg: 'argon2id', v: 19, m: 65536, t: 3, p: 1 }` (`WrappedDek` is
+  60 bytes = 80 unpadded base64url characters, `protocol.ts:169-179`). Recovery-key input strips spaces and hyphens,
+  uppercases, maps `I`/`L → 1` and `O → 0`, and feeds the 30-character canonical string with empty HKDF salt into
+  `HKDF-SHA256` (`docs/ARCHITECTURE.md` §10, `docs/task-specs/B4b.md:28-31`).
+- **§4 Lockouts, reset watermark and recorded race trade-offs (lines 66 and 79–83):**
+  - Per-username lockouts (`apps/server/src/rate-limit.ts:10-23,64-121`) trigger at 10 failures per 15 min and double
+    (`15 min × 2^(k−1)`) up to a **1 h cap** (`LOCK_MAX_MS = 3_600_000`) over a 24 h memory window. Unknown usernames
+    count identically on `login` and `recover/start` (`docs/notes/B3.md` F6 and A2), and lockouts also cover
+    authenticated `authKey` checks on `passphrase`, `recovery-kit` and `DELETE /api/account` (`B3.md` A3).
+  - Account reset (`POST /api/account/reset`, `apps/server/src/routes/account.ts`) increments `seq = seq + 1` and sets
+    `min_valid_seq = seq + 1` (amending line 81's `min_valid_seq = seq`), so a device at the pre-reset `seq` gets
+    `410` on its next pull (`docs/notes/B3.md` F1).
+  - **Trade-offs recorded in B3 (`docs/notes/B3.md:285-288`, `docs/KNOWN_ISSUES.md` K14):** (a) Under A3, a stolen
+    session cookie lets an attacker fail `authKey` re-entry 10 times to trigger a 1 h username lockout without knowing
+    the passphrase (accepted to bound online guessing if a cookie leaks). (b) A `recover/start` that races a
+    concurrent `passphrase` change still succeeds at `recover/finish`, because `passphrase` leaves `recovery_hash` and
+    `dek_gen` unchanged and `recover/finish` rotates both credentials and revokes every session.
+- **§5 Cookie dev loopback and CSRF (lines 91 and 97):** Plain `sid` without `Secure` is allowed in
+  `ENVIRONMENT=development` on HTTP loopback origins (`localhost`, `127.0.0.1`, `[::1]`;
+  `apps/server/src/config.ts:79-81,118`). Line 97 (`"Hono csrf()"`): Hono's `csrf()` middleware is **not** used
+  because in Hono 4.13 it checks only form, multipart and `text/plain` requests and lets `application/json` through
+  (`docs/notes/A1v.md` issue 2, `docs/notes/B3.md` item 1). Instead, the server's own `originCheck`
+  (`apps/server/src/pipeline.ts:157-170`) requires on every non-`GET`/`HEAD` `/api/*` request (`OPTIONS` included)
+  `Origin` equal to `ORIGIN` when present, or `Sec-Fetch-Site: same-origin` when `Origin` is absent (`403 forbidden`),
+  and Node's `hostCheck` (`pipeline.ts:81-106`) requires `Host` to match `ORIGIN` (`B3.md` F12).

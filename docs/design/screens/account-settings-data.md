@@ -72,7 +72,9 @@ Every flow renders inside a focused single-column card (`max-w-[520px]` on deskt
 ### 3.1 `/account/signup` — Create Account (AC-1, AC-5)
 - **Step 1 — Credentials:**
   - `Username` (`3–32 chars, a–z 0–9 _ . -`, live format validation; no email field!).
-  - `Passphrase`: pre-filled or 1-tap **`Generate 6-word passphrase`** (EFF wordlist, e.g. `copper-lantern-marrow-orbit-velvet-cedar`, with Copy button), or user-typed `15–128 chars` checked live against blocklist/username rules (`ARCH §10`).
+  - `Passphrase`: pre-filled or 1-tap **`Generate 6-word passphrase`** (EFF wordlist, e.g.
+    `copper lantern marrow orbit velvet cedar`, with Copy button), or user-typed `15–128 chars` checked live against
+    blocklist/username rules (`ARCH §10`).
   - `Device name` (prefilled e.g. `"iPhone"` or `"Windows Chrome"`, editable).
   - Plain-language note: `"If you lose both your passphrase and recovery kit with no signed-in device left, your cloud data cannot be recovered."`
   - CTA: **`Continue to recovery kit`** (runs Argon2id in `crypto.worker` with non-blocking `"Securing your keys…"` button spinner).

@@ -6,7 +6,12 @@ This folder (`docs/design/`) is the single visual and interaction source of trut
 - **U1 (Shell & Components):** [`tokens.css`](./tokens.css), [`tokens.md`](./tokens.md), [`ia.md`](./ia.md), [`components.md`](./components.md), [`screens/today.md`](./screens/today.md)
 - **B5 (Nutrition):** [`screens/food.md`](./screens/food.md), [`content.md`](./content.md)
 - **B6 (Training):** [`screens/train.md`](./screens/train.md), [`content.md`](./content.md)
-- **B7 (Onboarding, Targets, Body, Progress):** [`screens/onboarding.md`](./screens/onboarding.md), [`screens/progress.md`](./screens/progress.md), [`screens/body.md`](./screens/body.md), [`content.md`](./content.md)
+- **B7a1 (Onboarding, Targets, Wellbeing):** [`screens/onboarding.md`](./screens/onboarding.md),
+  [`screens/progress.md`](./screens/progress.md) (`/targets`), [`content.md`](./content.md)
+- **B7a2 (Body & Photos):** [`screens/body.md`](./screens/body.md) (`/body`, `/body/photos`),
+  [`content.md`](./content.md)
+- **B7b (Progress) & B7c (Weekly Check-in):** [`screens/progress.md`](./screens/progress.md),
+  [`screens/body.md`](./screens/body.md) (`/check-in`), [`content.md`](./content.md)
 - **B8 (Account, Settings, Data, Diagnostics):** [`screens/account-settings-data.md`](./screens/account-settings-data.md), [`content.md`](./content.md)
 
 ---
@@ -50,6 +55,8 @@ This folder (`docs/design/`) is the single visual and interaction source of trut
 | **Quick add (NU-4)** | **≤ 2 interactions** | From `/food/$day` or `/today`: 1. Tap **Quick add** quick action (opens Quick Add sheet with Energy auto-focused; in Numbers-light Energy is hidden and Protein is auto-focused). 2. Type energy (or any macro) and tap **Add** (or `Mod+Enter`). **2 interactions.** | Press `q` → type energy (or any macro) → press `Add` / `Cmd/Ctrl + Enter`. **2 interactions.** |
 | **Start today's programmed workout from Today** | **≤ 2 taps** | On `/today`, Today's Workout card shows the scheduled routine (e.g., *"Upper A · Upper/Lower 4-day"*) with a primary **Start workout** button (switching to **Resume workout** if a workout is already active): 1. Tap **Start workout** (opens `/train/workout/$id` — **1 tap!** If optional Readiness check-in TR-10 is enabled, tap rating 1–5 or Skip → logger — **2 taps.**) | Click **Start workout** quick action or Today card button (or press `g` `w` then activate **Start workout**, or `Cmd/Ctrl + K` → Start workout). **1–2 interactions.** |
 
+Time targets: PRD §9 (interactions < 100 ms, LCP < 2.0 s) and ON-2 (setup under 2 minutes); Q4 measures them.
+
 ---
 
 ## 4. PRD story → screen coverage table
@@ -59,15 +66,15 @@ Every **Must (M)** and **Should (S)** story from `docs/PRD.md` §6 is mapped bel
 ### 4.1 Onboarding and profile (ON)
 | Story | Pri | Summary | Route(s) | Screen spec | Task |
 |---|---|---|---|---|---|
-| ON-1 | M | Start without an account | `/`, `/welcome` | [`screens/onboarding.md`](./screens/onboarding.md) | U1, B7 |
-| ON-2 | M | Set up in < 2 min (units, focus, profile, goal, summary; Skip all) | `/onboarding/$step` | [`screens/onboarding.md`](./screens/onboarding.md) | B7 |
-| ON-3 | S | Program suggestion from experience/days/equipment | `/onboarding/program` | [`screens/onboarding.md`](./screens/onboarding.md) | B7 |
-| ON-4 | M | iOS Add to Home Screen & desktop install guidance | `/welcome`, `/today`, `/settings/app` | [`screens/onboarding.md`](./screens/onboarding.md), [`screens/today.md`](./screens/today.md), [`screens/account-settings-data.md`](./screens/account-settings-data.md) | B7, B8 |
+| ON-1 | M | Start without an account | `/`, `/welcome` | [`screens/onboarding.md`](./screens/onboarding.md) | U1, B7a1 |
+| ON-2 | M | Set up in < 2 min (units, focus, profile, goal, summary; Skip all) | `/onboarding/$step` | [`screens/onboarding.md`](./screens/onboarding.md) | B7a1 |
+| ON-3 | S | Program suggestion from experience/days/equipment | `/onboarding/program` | [`screens/onboarding.md`](./screens/onboarding.md) | B7a1, B6b-1 |
+| ON-4 | M | iOS Add to Home Screen & desktop install guidance | `/welcome`, `/today`, `/settings/app` | [`screens/onboarding.md`](./screens/onboarding.md), [`screens/today.md`](./screens/today.md), [`screens/account-settings-data.md`](./screens/account-settings-data.md) | B7a1, B8 |
 
 ### 4.2 Today (TD)
 | Story | Pri | Summary | Route(s) | Screen spec | Task |
 |---|---|---|---|---|---|
-| TD-1 | M | Remaining/consumed kcal & macros, water, workout, weight sparkline, check-in card | `/today` | [`screens/today.md`](./screens/today.md) | U1, B5–B7 |
+| TD-1 | M | Remaining/consumed kcal & macros, water, workout, weight sparkline, check-in card | `/today` | [`screens/today.md`](./screens/today.md) | U1, B5, B6, B7a1, B7a2, B7b, B7c |
 | TD-2 | M | 1-tap quick actions (food, scan, quick add, water, workout, weight) | `/today` (+ global add sheet) | [`screens/today.md`](./screens/today.md), [`ia.md`](./ia.md) | U1 |
 | TD-3 | M | Sync status visible in shell | Shell header / sidebar | [`ia.md`](./ia.md), [`components.md`](./components.md) | U1, B4b |
 
@@ -100,13 +107,13 @@ Every **Must (M)** and **Should (S)** story from `docs/PRD.md` §6 is mapped bel
 ### 4.5 Targets and adaptive expenditure (TG)
 | Story | Pri | Summary | Route(s) | Screen spec | Task |
 |---|---|---|---|---|---|
-| TG-1 | M | Formula targets (Mifflin/Katch × PAL, presets, fiber, water) | `/targets`, `/onboarding/summary` | [`screens/progress.md`](./screens/progress.md), [`screens/onboarding.md`](./screens/onboarding.md) | B7 |
-| TG-2 | M | Adaptive TDEE ± SD after warm-up (or `"log N more days"`) | `/check-in`, `/targets`, `/progress/nutrition` | [`screens/body.md`](./screens/body.md), [`screens/progress.md`](./screens/progress.md) | B7 |
-| TG-3 | M | Weekly check-in (Accept or Keep current; preserves past days) | `/check-in`, `/today` (card) | [`screens/body.md`](./screens/body.md), [`screens/today.md`](./screens/today.md) | B7 |
-| TG-4 | M | Target modes (adaptive / static / manual / off) | `/targets` | [`screens/progress.md`](./screens/progress.md) | B7 |
-| TG-5 | M | Safety limits (floors, rate caps, BMI ≥ 18.5, BMR warning, ack) | `/targets`, `/onboarding/goal` | [`screens/progress.md`](./screens/progress.md), [`screens/onboarding.md`](./screens/onboarding.md) | B7 |
-| TG-6 | S | Training-day calorie shift (default 10%, mostly carbs) | `/targets` | [`screens/progress.md`](./screens/progress.md) | B7 |
-| TG-7 | S | Maintenance break suggestion after 12 weeks continuous deficit | `/check-in`, `/today` (card) | [`screens/body.md`](./screens/body.md), [`screens/today.md`](./screens/today.md) | B7 |
+| TG-1 | M | Formula targets (Mifflin/Katch × PAL, presets, fiber, water) | `/targets`, `/onboarding/summary` | [`screens/progress.md`](./screens/progress.md), [`screens/onboarding.md`](./screens/onboarding.md) | B7a1 |
+| TG-2 | M | Adaptive TDEE ± SD after warm-up (or `"log N more days"`) | `/check-in`, `/targets`, `/progress/nutrition` | [`screens/body.md`](./screens/body.md), [`screens/progress.md`](./screens/progress.md) | B7c, B7b |
+| TG-3 | M | Weekly check-in (Accept or Keep current; preserves past days) | `/check-in`, `/today` (card) | [`screens/body.md`](./screens/body.md), [`screens/today.md`](./screens/today.md) | B7c |
+| TG-4 | M | Target modes (adaptive / static / manual / off) | `/targets` | [`screens/progress.md`](./screens/progress.md) | B7a1 |
+| TG-5 | M | Safety limits (floors, rate caps, BMI ≥ 18.5, BMR warning, ack) | `/targets`, `/onboarding/goal` | [`screens/progress.md`](./screens/progress.md), [`screens/onboarding.md`](./screens/onboarding.md) | B7a1 |
+| TG-6 | S | Training-day calorie shift (default 10%, mostly carbs) | `/targets` | [`screens/progress.md`](./screens/progress.md) | B7a1 |
+| TG-7 | S | Maintenance break suggestion after 12 weeks continuous deficit | `/check-in`, `/today` (card) | [`screens/body.md`](./screens/body.md), [`screens/today.md`](./screens/today.md) | B7c |
 
 ### 4.6 Training: library and logger (TR)
 | Story | Pri | Summary | Route(s) | Screen spec | Task |
@@ -130,27 +137,27 @@ Every **Must (M)** and **Should (S)** story from `docs/PRD.md` §6 is mapped bel
 | PG-2 | M | 5 Templates (PPL 6d, Upper/Lower 4d, Full Body 3d, 5/3/1, GZCLP) | `/train/programs`, `/train/programs/new` | [`screens/train.md`](./screens/train.md) | B6 |
 | PG-3 | M | Program schedule (weekdays or rotation), next workout on Today, skip without penalty | `/train`, `/train/programs/$id`, `/today` | [`screens/train.md`](./screens/train.md), [`screens/today.md`](./screens/today.md) | B6 |
 | PG-4 | M | Progression suggestions prefilled with 1-line reason, +10% cap, overridable | `/train/workout/$id` | [`screens/train.md`](./screens/train.md) | B6 |
-| PG-5 | M | Deloads (scheduled every N weeks + stall/fatigue prompt; sets −50%, load −10%) | `/train/programs/$id`, `/train`, `/train/workout/$id` | [`screens/train.md`](./screens/train.md) | B6 |
+| PG-5 | M | Deloads (scheduled every N weeks + fatigue prompt; sets −50%, load −10%) | `/train/programs/$id`, `/train`, `/train/workout/$id` | [`screens/train.md`](./screens/train.md) | B6 |
 | PG-6 | M | Pain flag on set/exercise pauses progression until cleared | `/train/workout/$id`, `/train/exercises/$id` | [`screens/train.md`](./screens/train.md) | B6 |
 | PG-7 | S | Routine folders | `/train/routines` | [`screens/train.md`](./screens/train.md) | B6 |
 
 ### 4.8 Progress (PR)
 | Story | Pri | Summary | Route(s) | Screen spec | Task |
 |---|---|---|---|---|---|
-| PR-1 | M | Strength Score 0–600 overall & 5 groups, coverage, chart, explanation & thresholds | `/progress`, `/progress/strength` | [`screens/progress.md`](./screens/progress.md) | B7 |
-| PR-2 | M | PRs & exercise history (e1RM, best weight/reps, best volume, charts, table) | `/progress/exercise/$id`, `/train/exercises/$id` | [`screens/progress.md`](./screens/progress.md), [`screens/train.md`](./screens/train.md) | B7, B6 |
-| PR-3 | M | Weekly volume per muscle (10-set target, 6–20 band), muscle-map heatmap, freshness | `/progress/volume` | [`screens/progress.md`](./screens/progress.md) | B7 |
-| PR-4 | M | Nutrition trends (7/30/90-day averages vs targets, days logged) | `/progress/nutrition` | [`screens/progress.md`](./screens/progress.md) | B7 |
-| PR-5 | M | Body trends (weight raw dots + EWMA trend + weekly rate, measurements) | `/body`, `/progress` | [`screens/body.md`](./screens/body.md), [`screens/progress.md`](./screens/progress.md) | B7 |
-| PR-6 | M | Accessible charts (text summary + data-table toggle on every chart) | All chart screens | [`components.md`](./components.md), [`screens/progress.md`](./screens/progress.md), [`screens/body.md`](./screens/body.md) | U1, B7 |
-| PR-7 | S | Micronutrient averages; calendar heatmap of training days | `/progress/nutrition`, `/progress` | [`screens/progress.md`](./screens/progress.md) | B7 |
+| PR-1 | M | Strength Score 0–600 overall & 5 groups, coverage, chart, explanation & thresholds | `/progress`, `/progress/strength` | [`screens/progress.md`](./screens/progress.md) | B7b |
+| PR-2 | M | PRs & exercise history (e1RM, best weight/reps, best volume, charts, table) | `/progress/exercise/$id`, `/train/exercises/$id` | [`screens/progress.md`](./screens/progress.md), [`screens/train.md`](./screens/train.md) | B7b, B6 |
+| PR-3 | M | Weekly volume per muscle (10-set target, 6–20 band), muscle-map heatmap, freshness | `/progress/volume` | [`screens/progress.md`](./screens/progress.md) | B7b |
+| PR-4 | M | Nutrition trends (7/30/90-day averages vs targets, days logged) | `/progress/nutrition` | [`screens/progress.md`](./screens/progress.md) | B7b |
+| PR-5 | M | Body trends (weight raw dots + EWMA trend + weekly rate, measurements) | `/body`, `/progress` | [`screens/body.md`](./screens/body.md), [`screens/progress.md`](./screens/progress.md) | B7a2, B7b |
+| PR-6 | M | Accessible charts (text summary + data-table toggle on every chart) | All chart screens | [`components.md`](./components.md), [`screens/progress.md`](./screens/progress.md), [`screens/body.md`](./screens/body.md) | U1, B7a2, B7b |
+| PR-7 | S | Micronutrient averages; calendar heatmap of training days | `/progress/nutrition`, `/progress` | [`screens/progress.md`](./screens/progress.md) | B7b |
 
 ### 4.9 Body (BD)
 | Story | Pri | Summary | Route(s) | Screen spec | Task |
 |---|---|---|---|---|---|
-| BD-1 | M | Weigh-ins (multiple/day, outlier prompt, EWMA trend) | `/body`, `/today` (quick log sheet) | [`screens/body.md`](./screens/body.md), [`screens/today.md`](./screens/today.md) | B7 |
-| BD-2 | M | Measurements (body fat %, waist, hips, chest, neck, arm, thigh, calf) | `/body` | [`screens/body.md`](./screens/body.md) | B7 |
-| BD-3 | M | Local-only progress photos (pose tags, side-by-side compare, never synced) | `/body/photos` | [`screens/body.md`](./screens/body.md) | B7 |
+| BD-1 | M | Weigh-ins (multiple/day, outlier prompt, EWMA trend) | `/body`, `/today` (quick log sheet) | [`screens/body.md`](./screens/body.md), [`screens/today.md`](./screens/today.md) | B7a2 |
+| BD-2 | M | Measurements (body fat %, waist, hips, chest, neck, arm, thigh, calf) | `/body` | [`screens/body.md`](./screens/body.md) | B7a2 |
+| BD-3 | M | Local-only progress photos (pose tags, side-by-side compare, never synced) | `/body/photos` | [`screens/body.md`](./screens/body.md) | B7a2 |
 
 ### 4.10 Account, sync and security (AC)
 | Story | Pri | Summary | Route(s) | Screen spec | Task |
@@ -185,10 +192,10 @@ Every **Must (M)** and **Should (S)** story from `docs/PRD.md` §6 is mapped bel
 | Story | Pri | Summary | Route(s) | Screen spec | Task |
 |---|---|---|---|---|---|
 | WB-1 | M | Neutral language & colours (no good/bad foods, no red over-budget, no streaks) | All nutrition/body/today screens | [`content.md`](./content.md), [`tokens.md`](./tokens.md) | All |
-| WB-2 | M | Numbers-light mode (hides calories & weight; keeps habits, protein, training) | `/settings/wellbeing`, `/today`, `/food/$day`, `/body`, `/progress` | [`screens/today.md`](./screens/today.md), [`screens/food.md`](./screens/food.md), [`screens/account-settings-data.md`](./screens/account-settings-data.md) | B5, B7, B8 |
-| WB-3 | M | Minors (< 18): no deficits, BMI goals, or loss/gain rates | `/onboarding/profile`, `/onboarding/goal`, `/targets` | [`screens/onboarding.md`](./screens/onboarding.md), [`screens/progress.md`](./screens/progress.md) | B7 |
-| WB-4 | M | Pregnancy/lactation mode (disables deficits, IOM increments) | `/settings/wellbeing`, `/targets` | [`screens/account-settings-data.md`](./screens/account-settings-data.md), [`screens/progress.md`](./screens/progress.md) | B7, B8 |
-| WB-5 | M | Low-intake gentle check-in (7-day avg < floor for 14 days → support resources) | `/today` (card), `/check-in` | [`screens/today.md`](./screens/today.md), [`screens/body.md`](./screens/body.md), [`content.md`](./content.md) | B7 |
-| WB-6 | M | Disclaimers (`"Not medical advice"` + clinician guidance notes) | `/onboarding/summary`, `/targets`, `/about` | [`screens/onboarding.md`](./screens/onboarding.md), [`screens/progress.md`](./screens/progress.md), [`content.md`](./content.md) | B7, B8 |
+| WB-2 | M | Numbers-light mode (hides calories & weight; keeps habits, protein, training) | `/settings/wellbeing`, `/today`, `/food/$day`, `/body`, `/progress` | [`screens/today.md`](./screens/today.md), [`screens/food.md`](./screens/food.md), [`screens/account-settings-data.md`](./screens/account-settings-data.md) | B5, B7a1, B7a2, B7b, B7c, B8 |
+| WB-3 | M | Minors (< 18): no deficits, BMI goals, or loss/gain rates | `/onboarding/profile`, `/onboarding/goal`, `/targets` | [`screens/onboarding.md`](./screens/onboarding.md), [`screens/progress.md`](./screens/progress.md) | B7a1, B7a2, B7c |
+| WB-4 | M | Pregnancy/lactation mode (disables deficits, IOM increments) | `/settings/wellbeing`, `/targets` | [`screens/account-settings-data.md`](./screens/account-settings-data.md), [`screens/progress.md`](./screens/progress.md) | B7a1, B7c, B8 |
+| WB-5 | M | Low-intake gentle check-in (7-day avg < floor for 14 days → support resources) | `/today` (card), `/check-in` | [`screens/today.md`](./screens/today.md), [`screens/body.md`](./screens/body.md), [`content.md`](./content.md) | B7a1, B7c |
+| WB-6 | M | Disclaimers (`"Not medical advice"` + clinician guidance notes) | `/onboarding/summary`, `/targets`, `/about` | [`screens/onboarding.md`](./screens/onboarding.md), [`screens/progress.md`](./screens/progress.md), [`content.md`](./content.md) | B7a1, B8 |
 
 **Coverage check:** 83/83 PRD Must and Should stories mapped.

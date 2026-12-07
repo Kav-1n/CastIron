@@ -125,3 +125,17 @@ tools/data      @castiron/data    ETL that builds the food/UPC/exercise bundles 
 | B0 | `npm run ci` green on the empty scaffold (lint, typecheck, unit, build, Playwright Chromium + WebKit smoke with axe). |
 | B0 | TypeScript/typescript-eslint compatibility decision recorded. Node runs `apps/server` TS source via type stripping through workspace symlinks, or the fallback is in place. |
 | Q4 | Budgets in §4 measured and recorded. |
+
+## Amendments
+
+### 2026-12-06 — Dark-only theme, axe gate and feature areas (A1x)
+- **§2 Styling (line 66):** Replaced `"Light/dark via prefers-color-scheme plus a manual override (data-theme)"` with
+  one dark theme (`color-scheme: dark` on `:root`, lavender accent `#b8a6f8`) with no theme setting, no
+  `castiron.theme` storage key and no `theme-init.js`. Increased contrast comes from `prefers-contrast: more` plus
+  the `[data-contrast='more']` mirror, and `forced-colors: active` rules are kept (user decision, 2026-12-06;
+  `docs/task-specs/D2.md`, `docs/notes/D2.md`, commit `6d13007`).
+- **§3 E2E axe check (line 93):** `"on every primary screen in light and dark"` becomes `"on every primary screen"`,
+  enforced with zero violations at any impact level across WCAG 2.0–2.2 A/AA tags plus `best-practice` on primary
+  screens and open dialogs (`e2e/support/test.ts:12,75`, `docs/notes/U1.md`, commit `c760e94`).
+- **§1 Web layout (line 39):** `src/features/<area>/` also includes `today` and `targets` (`docs/ARCHITECTURE.md` §2,
+  `docs/notes/A1v.md` issue 6, `docs/notes/S1.md:74`).
