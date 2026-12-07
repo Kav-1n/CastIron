@@ -98,6 +98,22 @@ Fix round (review `docs/notes/B4b-review.md`, FIX NEEDED), on top of `adb607d`, 
 two tests: the scenario 'keeps an outbox row edited while its push is in flight, and delivers the edit next' and the
 simulation (seed 20261207). Removing the issue 9 dedupe fails its test. Both mutations were reverted.
 
+## Polish round (re-review 1 nits, on top of `8ce9824`)
+1. **Cursor past a purged tombstone** (`e8a1fd1`). New test in `scenarios.test.ts` under '410 gone': 'moves the cursor to nextSeq past a purged tombstone, so the next pull is not 410'.
+   - Device a pushes one live row (seq 1) and one tombstone (seq 2); the test asserts both seqs on the server. Then `server.purgeTombstones('lifter', 2)`.
+   - Fresh device b (no local rows) signs in and runs `sync(b)`. `getCursor(b.db)` is 2, not 1.
+   - A second `sync(b)` ends with a 200 pull, and no pull in the test is a 410.
+   - **Mutation:** with `pull.ts:212` changed to `await setCursor(db, page.changes.at(-1)?.seq ?? since)`, `scenarios.test.ts` fails exactly this test (1 failed, 61 passed). Reverted; `git diff -- apps/web/src/sync/pull.ts` is empty.
+2. **403 mapping in this note** (this commit). The stale "A 403 maps to `server`" under "Decisions and deviations" → "Error mapping" now gives the current mapping:
+   - 403 `forbidden` maps to `forbidden` in `account.ts`, and to `STATUS_COPY.forbidden` in the engine.
+   - 403 `signup_closed` maps to `signupClosed` in `account.ts`.
+   - Any other 403 code maps to `server` in `account.ts`, and to `STATUS_COPY.badRequest` in the engine.
+
+**Checks** (after `. .\scripts\env.ps1`):
+- `npm run format:check`, `npm run lint` and `npm run typecheck` exit 0.
+- `npx vitest run apps/web/src/sync --maxWorkers=2`: 17 files, 234 passed, exit 0.
+- Before each commit, `git grep --cached -n -I -P '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]' -- '*.ts' '*.tsx' '*.md'` printed nothing.
+
 ## Commands and results
 Fix round (HEAD after `440d307`, `$env:E2E_PORT = '4910'`, vitest with `--maxWorkers=2`):
 
@@ -286,7 +302,10 @@ Without the `hlc.ts` growth that B4b can't fix in its scope, B4b adds about 0.98
 - **Merge choice.** A device with no identity and no local data merges silently; there is no Merge prompt.
 - **Error mapping.**
   - `invalidKdf` maps to `credentials` in `signIn` and to `server` everywhere else.
-  - A 403 maps to `server`.
+  - A 403 is read by its code, together with the status:
+    - 403 `forbidden` maps to `forbidden` in `account.ts`. In the engine it shows `STATUS_COPY.forbidden` (`needsAttention`, no retry loop).
+    - 403 `signup_closed` maps to `signupClosed` in `account.ts`.
+    - Any other 403 code maps to `server` in `account.ts`, and to `STATUS_COPY.badRequest` in the engine. A `forbidden` code at a status other than 403 also maps to `server` in `account.ts`, and to `STATUS_COPY.badRequest` in the engine.
 
 ## Open issues and follow-ups
 - **Integration moved after my merge.** This branch has integration up to `aab01eb`. Integration is now at `4cb7fa3` (B7a1 merged). `git merge-tree` shows one conflict, in `vitest.config.ts`: both sides add coverage thresholds after the `apps/web/src/db/**` line. Keep all three lines (`apps/web/src/sync/**` from B4b; `features/onboarding/**` and `features/targets/**` from B7a1). I didn't merge it, because it would have invalidated the CI run above.
