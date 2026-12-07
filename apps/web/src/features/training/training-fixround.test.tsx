@@ -603,11 +603,13 @@ describe('B6a fix round integration tests (Probes A–H & items 1–12)', () => 
           expect(new Set(stored.map((s) => s.order)).size).toBe(stored.length);
         });
 
-        // Warm-ups appear BEFORE suggested row 1 (60)
-        const allBadges = screen.getAllByRole('button', {
-          name: /(Warm-up set|Set \d+) options$/i,
+        // Warm-ups appear BEFORE suggested row 1 (60) once liveQuery renders them
+        await waitFor(() => {
+          const allBadges = screen.getAllByRole('button', {
+            name: /(Warm-up set|Set \d+) options$/i,
+          });
+          expect(allBadges[0]).toHaveTextContent('W');
         });
-        expect(allBadges[0]).toHaveTextContent('W');
       },
     );
   });
