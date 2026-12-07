@@ -1,4 +1,4 @@
-import { CUSTOM_MACRO_LIMITS } from '@castiron/core/nutrition';
+import { CUSTOM_MACRO_LIMITS, MACRO_RULE } from '@castiron/core/nutrition';
 import type { DailyTargets } from '@castiron/core/schema';
 import type { EnergyUnit } from '@castiron/core/schema';
 import { Radio, RadioGroup } from '@/ui/RadioGroup';
@@ -44,9 +44,9 @@ export function manualTargetsFrom(inputs: ManualInputs): DailyTargets | null {
   return { energyKcal, proteinG, carbsG, fatG, fiberG };
 }
 
-/** The pre-filled fiber for an energy target (14 g per 1,000 kcal). */
+/** The pre-filled fiber for an energy target (`MACRO_RULE.fiberPerKcal`: 14 g per 1,000 kcal). */
 export function defaultFiberG(energyKcal: number): number {
-  return Math.round(energyKcal * 0.014);
+  return Math.round(energyKcal * MACRO_RULE.fiberPerKcal);
 }
 
 export interface ManualSectionProps {
@@ -134,7 +134,8 @@ export function proteinBasis(args: {
   readonly bmi: number;
 }): ProteinBasis {
   if (args.leanMassMode && args.bodyFatPct !== null) return 'lean mass';
-  if (!args.leanMassMode && args.bodyFatPct === null && args.bmi >= 30) return 'reference weight';
+  if (!args.leanMassMode && args.bodyFatPct === null && args.bmi >= MACRO_RULE.obesityBmi)
+    return 'reference weight';
   return 'body weight';
 }
 

@@ -18,4 +18,6 @@ export const INVALID_TARGETS_NOTICE =
   "Castiron couldn't compute targets from your current data. Check your details above.";
 
 export const NUMBERS_LIGHT_GOAL_NOTICE =
-  'Numbers-light mode is on, so weight and calorie goals are off. You can maintain or just track.';
+  'Numbers-light mode is on, so weight and energy goals are off. You can maintain or just track.';
+
+export const READ_ONLY_NOTICE = 'Update Castiron to edit this';

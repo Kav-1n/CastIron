@@ -6,7 +6,7 @@ import { Banner } from '@/ui/Banner';
 import { NumberField } from '@/ui/NumberField';
 import { Radio, RadioGroup } from '@/ui/RadioGroup';
 import { MeasureInput } from '../fields/MeasureInput';
-import { UNDER_18_NOTICE } from '../copy';
+import { NUMBERS_LIGHT_GOAL_NOTICE, UNDER_18_NOTICE } from '../copy';
 import type { TargetGuards, TargetsDraft } from '../proposal';
 
 export interface SectionProps {
@@ -21,6 +21,12 @@ export { UNDER_18_NOTICE };
 
 export const INCOMPLETE_PROFILE_NOTICE =
   'Complete your profile (height, age, activity) to enable Adaptive or Static targets';
+
+/**
+ * The Card above each group already shows the group's name as its heading, so the group's own label stays for assistive
+ * technology only (the radio group keeps its accessible name).
+ */
+const GROUP_LABEL_HIDDEN = '[&>label]:sr-only';
 
 const MODE_OPTIONS = [
   {
@@ -69,7 +75,7 @@ export function ModeSection({
   };
   const note = (option: (typeof MODE_OPTIONS)[number]): string => {
     if (option.id === 'manual' && numbersLight && !guards.under18) {
-      return 'Turn off Numbers-light to enter calorie targets.';
+      return 'Turn off Numbers-light to enter energy targets.';
     }
     return option.note;
   };
@@ -77,6 +83,7 @@ export function ModeSection({
     <div className="flex flex-col gap-4">
       <RadioGroup
         label="Target mode"
+        className={GROUP_LABEL_HIDDEN}
         value={draft.mode}
         isDisabled={isDisabled}
         onChange={(next) => {
@@ -150,18 +157,21 @@ export function GoalSection({
   if (guards.under18) {
     return <Banner variant="wellbeing">{UNDER_18_NOTICE}</Banner>;
   }
-  const goal = draft.goal === 'track' ? 'maintain' : draft.goal;
+  // Numbers-light offers Maintain only: a weekly rate and goal weight are numbers the mode hides (WB-2).
+  const goal = numbersLight || draft.goal === 'track' ? 'maintain' : draft.goal;
   const directional = goal === 'lose' || goal === 'gain';
   const limits = goal === 'lose' ? RATE_LIMITS.lose : RATE_LIMITS.gain;
   const weekly =
     directional && Number.isFinite(trendWeightKg)
       ? (draft.ratePctPerWeek / 100) * trendWeightKg
       : null;
-  const showRate = directional && !guards.lifeStage;
+  const showRate = directional && !guards.lifeStage && !numbersLight;
   return (
     <div className="flex flex-col gap-4">
+      {numbersLight ? <Banner variant="wellbeing">{NUMBERS_LIGHT_GOAL_NOTICE}</Banner> : null}
       <RadioGroup
         label="Goal"
+        className={GROUP_LABEL_HIDDEN}
         value={goal}
         isDisabled={isDisabled}
         onChange={(next) => {
@@ -176,7 +186,7 @@ export function GoalSection({
           <Radio
             key={option.id}
             value={option.id}
-            isDisabled={guards.lifeStage && option.id !== 'maintain'}
+            isDisabled={(guards.lifeStage || numbersLight) && option.id !== 'maintain'}
           >
             {option.label}
           </Radio>
@@ -185,16 +195,18 @@ export function GoalSection({
       {showRate ? (
         <NumberField
           label="Weekly rate"
-          unit="% of body weight"
+          unit="%"
           value={draft.ratePctPerWeek}
           minValue={limits.min}
           maxValue={limits.max}
           step={0.05}
           formatOptions={{ useGrouping: false, maximumFractionDigits: 2 }}
           isDisabled={isDisabled}
-          {...(weekly !== null && !numbersLight
-            ? { description: `About ${formatMass(weekly, massUnit)} a week` }
-            : {})}
+          description={
+            weekly === null
+              ? 'Percent of body weight per week'
+              : `Percent of body weight per week. About ${formatMass(weekly, massUnit)} a week`
+          }
           onChange={(next) => {
             if (Number.isFinite(next)) onDraft({ ratePctPerWeek: next });
           }}

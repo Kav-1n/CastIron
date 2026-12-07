@@ -8,11 +8,13 @@ import { decimalSeparatorFor, parseDecimal } from '@castiron/core/text';
 
 export type NumericRead =
   | { readonly ok: true; readonly value: number }
-  | { readonly ok: false; readonly error: 'empty' | 'invalid' | 'range' };
+  | { readonly ok: false; readonly error: 'empty' | 'invalid' | 'range' | 'fraction' };
 
 export interface NumericRange {
   readonly min?: number;
   readonly max?: number;
+  /** Whole numbers only: a fraction is an error, never rounded. */
+  readonly integer?: boolean;
 }
 
 /** The locale numbers are typed in: the browser's language, `en-US` when there is none (tests, workers). */
@@ -23,7 +25,7 @@ export function inputLocale(): string {
 /** Read typed text. Grouped or mixed strings that parse to a value still go through the range check. */
 export function readNumeric(
   text: string,
-  { min, max }: NumericRange = {},
+  { min, max, integer }: NumericRange = {},
   locale: string = inputLocale(),
 ): NumericRead {
   const parsed = parseDecimal(text, { decimalSeparator: decimalSeparatorFor(locale) });
@@ -32,6 +34,7 @@ export function readNumeric(
   if ((min !== undefined && parsed.value < min) || (max !== undefined && parsed.value > max)) {
     return { ok: false, error: 'range' };
   }
+  if (integer === true && !Number.isInteger(parsed.value)) return { ok: false, error: 'fraction' };
   return { ok: true, value: parsed.value };
 }
 

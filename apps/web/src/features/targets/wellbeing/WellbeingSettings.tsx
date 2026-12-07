@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { getSettings, put, useSettings } from '@/db';
+import { useEffect, useState } from 'react';
+import { SINGLETON_IDS } from '@castiron/core/schema';
+import { getRecord, getSettings, isReadOnlyRecord, put, useSettings } from '@/db';
 import { formatEnergyDelta } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Select } from '@/ui/Select';
@@ -10,6 +11,7 @@ import {
   lifeStageIncrementKcal,
 } from '../fields/lifeStage';
 import type { LifeStage } from '@castiron/core/nutrition';
+import { READ_ONLY_NOTICE } from '../copy';
 import { RouteLink } from '../nav';
 
 /**
@@ -19,6 +21,20 @@ import { RouteLink } from '../nav';
 export function WellbeingSettings() {
   const settings = useSettings();
   const [error, setError] = useState<string | null>(null);
+  // A settings record written by a newer Castiron is shown but never written back, as on the targets screen.
+  const [readOnly, setReadOnly] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    getRecord('settings', SINGLETON_IDS.settings).then(
+      (stored) => {
+        if (!cancelled) setReadOnly(stored !== undefined && isReadOnlyRecord('settings', stored));
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [settings]);
   const numbersLight = settings.wellbeing.numbersLight;
   const stage = settings.profile.lifeStage;
   const energyUnit = settings.units.energy;
@@ -27,6 +43,7 @@ export function WellbeingSettings() {
     change: (current: Awaited<ReturnType<typeof getSettings>>) => typeof settings,
   ) => {
     setError(null);
+    if (readOnly) return;
     try {
       await put('settings', change(await getSettings()));
     } catch {
@@ -44,8 +61,10 @@ export function WellbeingSettings() {
 
   return (
     <div role="group" aria-label="Wellbeing" className="flex flex-col gap-5">
+      {readOnly ? <Banner variant="readonly">{READ_ONLY_NOTICE}</Banner> : null}
       <Switch
         isSelected={numbersLight}
+        isDisabled={readOnly}
         onChange={(next) =>
           void save((current) => ({
             ...current,
@@ -70,6 +89,7 @@ export function WellbeingSettings() {
           };
         })}
         selectedKey={stage}
+        isDisabled={readOnly}
         onSelectionChange={(next) =>
           void save((current) => ({ ...current, profile: { ...current.profile, lifeStage: next } }))
         }

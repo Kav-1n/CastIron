@@ -22,6 +22,20 @@ export interface SaveTargetsArgs {
   readonly now?: () => number;
 }
 
+/** Why `decideCheckIn` refused (`status: 'unsafe'`); nothing is written when it does. */
+export type UnsafeReason =
+  'adultTargetsOnly' | 'invalidTargets' | 'belowMinimum' | 'lifeStage' | 'adaptiveOnly';
+
+/** Thrown before any write when the core says the targets are unsafe, so the screen can show the reasons. */
+export class UnsafeTargetsError extends Error {
+  readonly reasons: readonly UnsafeReason[];
+  constructor(reasons: readonly UnsafeReason[]) {
+    super(`Targets were not saved: ${reasons.join(', ')}`);
+    this.name = 'UnsafeTargetsError';
+    this.reasons = reasons;
+  }
+}
+
 export interface SaveTargetsResult {
   /** The check-in the save wrote, `null` for mode Off or when the proposal wrote none. */
   readonly checkInId: string | null;
@@ -60,6 +74,10 @@ export async function saveTargets(args: SaveTargetsArgs): Promise<SaveTargetsRes
   if (draft.mode !== 'off') {
     const { proposal } = proposeForSave(input);
     const decision = decideCheckIn(proposal, 'accept');
+    // Defensive: accepting never returns this today, but a refusal from the core must never be written over.
+    if (decision !== null && decision.status === 'unsafe') {
+      throw new UnsafeTargetsError(decision.reasons);
+    }
     if (decision !== null && decision.status === 'ok') {
       const { effectiveFrom, kind, goal, targets, tdee, inputs } = decision;
       checkInId = crypto.randomUUID();

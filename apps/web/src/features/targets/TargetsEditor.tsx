@@ -3,6 +3,7 @@
  * a live preview from `proposeCheckIn`, the safety guards that come from its statuses and ONE Save.
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { bmi } from '@castiron/core/body';
 import { waterTargetMl, type CheckInInput } from '@castiron/core/nutrition';
 import type { SettingsFields, TargetsFields } from '@castiron/core/schema';
 import { useSettings } from '@/db';
@@ -13,7 +14,8 @@ import { Card } from '@/ui/Card';
 import { Checkbox } from '@/ui/Switch';
 import { SplitPane } from '@/ui/SplitPane';
 import { announcePolite, pushToast } from '@/ui/Toast';
-import { LOW_BMI_NOTICE, WB6_DISCLAIMER } from './copy';
+import { buildCheckInInput } from './checkInInput';
+import { LOW_BMI_NOTICE, READ_ONLY_NOTICE, UNDER_18_NOTICE, WB6_DISCLAIMER } from './copy';
 import { ProfileFields } from './fields/ProfileFields';
 import { assessProfile, profileDraftFromSettings, type ProfileDraft } from './fields/profile';
 import {
@@ -25,7 +27,7 @@ import {
   type TargetsDraft,
   targetsDraftFrom,
 } from './proposal';
-import { saveTargets } from './save';
+import { saveTargets, UnsafeTargetsError, type UnsafeReason } from './save';
 import {
   DEFAULT_CUSTOM,
   MacrosSection,
@@ -54,8 +56,7 @@ export interface LoadedTargets {
   readonly hasBodyFat: boolean;
 }
 
-export { LOW_BMI_NOTICE, WB6_DISCLAIMER };
-export const READ_ONLY_NOTICE = 'Update Castiron to edit this';
+export { LOW_BMI_NOTICE, READ_ONLY_NOTICE, WB6_DISCLAIMER };
 export const NUMBERS_LIGHT_TARGETS_NOTICE =
   'Weekly check-ins are paused while Numbers-light is on. Turn it off in Settings to resume.';
 export const SAVE_FAILED_NOTICE = "Targets couldn't be saved. Your changes are kept, so try again.";
@@ -64,9 +65,22 @@ const INVALID_NOTICE =
 const MANUAL_INVALID_NOTICE =
   'Enter energy, protein, carbs, fat and fiber as numbers of 0 or more to save manual targets.';
 const CUSTOM_INVALID_NOTICE = 'Enter protein and fat for your custom split, or choose a preset.';
+const FIELDS_INVALID_NOTICE = 'Fix the highlighted fields to save your targets.';
 const K22_NOTICE =
   "Your custom split doesn't fit your current energy target, so Castiron is using Balanced for now.";
 export const BELOW_FLOOR_ACK_LABEL = 'I understand and want to use this target';
+/** The below-floor warning without its figure, for Numbers-light (WB-2: no energy number is shown). */
+const BELOW_FLOOR_NUMBERS_LIGHT_NOTICE =
+  'This target is lower than the general safe floor. Very low energy targets carry health risks and should only be used under clinician supervision.';
+const UNSAFE_COPY: Readonly<Record<UnsafeReason, string>> = {
+  adultTargetsOnly: UNDER_18_NOTICE,
+  invalidTargets: INVALID_NOTICE,
+  belowMinimum:
+    'This target is below the safe minimum, so Castiron didn’t save it. Raise it to save.',
+  lifeStage:
+    'While pregnant or breastfeeding, energy targets can’t go below the formula estimate, so Castiron didn’t save this. Raise your energy target to save.',
+  adaptiveOnly: 'Keeping your current targets only works in Adaptive mode.',
+};
 const BELOW_BMR_NOTICE =
   'This target is lower than the energy your body uses at rest. Consider a higher target or talk to a clinician.';
 
@@ -76,11 +90,19 @@ const WARNING_COPY = {
   fatBelowMinimum: 'Your fat is below the usual minimum for your energy target.',
 } as const;
 
-/** The draft after the guards: under 18 is Off, pregnancy or lactation is Maintain, a directional mode never tracks. */
-function normalize(draft: TargetsDraft, under18: boolean, lifeStage: boolean): TargetsDraft {
+/**
+ * The draft after the guards: under 18 is Off, pregnancy or lactation is Maintain, Numbers-light is Maintain (the mode
+ * hides the weekly rate and goal weight, WB-2), a directional mode never tracks. Nothing stored is rewritten until Save.
+ */
+function normalize(
+  draft: TargetsDraft,
+  under18: boolean,
+  lifeStage: boolean,
+  numbersLight: boolean,
+): TargetsDraft {
   if (under18 || draft.mode === 'off') return { ...draft, mode: 'off', goal: 'track' };
   let goal = draft.goal === 'track' ? 'maintain' : draft.goal;
-  if (lifeStage) goal = 'maintain';
+  if (lifeStage || numbersLight) goal = 'maintain';
   return { ...draft, goal };
 }
 
@@ -96,7 +118,8 @@ export interface TargetsEditorProps {
 }
 
 export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
-  const { base, targets, settings: loadedSettings, readOnly, hasTrendWeight, hasBodyFat } = loaded;
+  const { targets, settings: loadedSettings, readOnly, hasTrendWeight, hasBodyFat } = loaded;
+  const [base, setBase] = useState(loaded.base);
   const { units } = useSettings();
   const numbersLight = useNumbersLight();
 
@@ -118,6 +141,9 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
   const [understood, setUnderstood] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [unsafeReasons, setUnsafeReasons] = useState<readonly UnsafeReason[]>([]);
+  /** Fields whose typed text is empty or invalid, so Save stays off until they are fixed. */
+  const [invalidFields, setInvalidFields] = useState<ReadonlySet<'shift' | 'water'>>(new Set());
 
   // ---- derived: the guards, the effective draft, the live input and the proposal ----
   const profileInput = useMemo(
@@ -134,14 +160,14 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
     [custom],
   );
   const finalDraft = useMemo<TargetsDraft>(() => {
-    const effective = normalize(draft, guards.under18, guards.lifeStage);
+    const effective = normalize(draft, guards.under18, guards.lifeStage, numbersLight);
     const manual = effective.mode === 'manual' ? manualTargetsFrom(manualInputs) : effective.manual;
     const macros: TargetsDraft['macros'] =
       effective.macros.preset === 'custom'
         ? { ...effective.macros, custom: customValue }
         : effective.macros;
     return { ...effective, manual, macros };
-  }, [draft, guards.under18, guards.lifeStage, manualInputs, customValue]);
+  }, [draft, guards.under18, guards.lifeStage, numbersLight, manualInputs, customValue]);
   const input = useMemo(
     () => applyTargetsDraft(profileInput, finalDraft),
     [profileInput, finalDraft],
@@ -163,6 +189,9 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
     manualInputs.energyKcal !== null &&
     manualInputs.energyKcal < floorKcal;
   if (assessment.under13) blockers.push('Castiron is designed for people aged 13 and older.');
+  const shiftInvalid = invalidFields.has('shift') && finalDraft.trainingDayShift.enabled;
+  const waterInvalid = invalidFields.has('water') && finalDraft.waterMl !== null;
+  if (shiftInvalid || waterInvalid) blockers.push(FIELDS_INVALID_NOTICE);
   if (finalDraft.mode !== 'off') {
     if (
       finalDraft.macros.preset === 'custom' &&
@@ -273,12 +302,35 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
     setCustom(state.custom);
     setProfileTouched(false);
     setUnderstood(false);
+    setUnsafeReasons([]);
+    setInvalidFields(new Set());
+  };
+
+  const onFieldInvalid = (field: 'shift' | 'water', invalid: boolean) => {
+    setInvalidFields((current) => {
+      if (current.has(field) === invalid) return current;
+      const next = new Set(current);
+      if (invalid) next.add(field);
+      else next.delete(field);
+      return next;
+    });
+    setSaveFailed(false);
+  };
+
+  /** After a write the stored check-ins changed, so the next save must start from them (its previous targets). */
+  const refreshBase = async () => {
+    try {
+      setBase(await buildCheckInInput(today));
+    } catch {
+      // Keep the last base: the write itself succeeded, and a later save re-reads the stored targets anyway.
+    }
   };
 
   const onSave = async () => {
     if (readOnly || blockers.length > 0 || saving) return;
     setSaving(true);
     setSaveFailed(false);
+    setUnsafeReasons([]);
     const previous = committed.current;
     const logWeight =
       profileTouched && !hasTrendWeight && !weightLogged.current ? profile.weightKg : null;
@@ -293,6 +345,7 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
       committed.current = { draft: finalDraft, profile, manual: manualInputs, custom };
       if (logWeight !== null) weightLogged.current = true;
       setProfileTouched(false);
+      await refreshBase();
       pushToast({
         message: 'Targets updated',
         variant: 'undo',
@@ -304,26 +357,32 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
               committed.current = previous;
               if (logWeight !== null) weightLogged.current = false;
               restore(previous);
+              void refreshBase();
               announcePolite('Targets restored');
             });
           },
         },
       });
       announcePolite('Targets updated');
-    } catch {
-      // Any failed write (a record over the sync limit included) keeps the draft and offers a retry.
-      setSaveFailed(true);
+    } catch (error) {
+      if (error instanceof UnsafeTargetsError) {
+        // The core refused: nothing was written. Say why instead of offering a retry that cannot work.
+        setUnsafeReasons(error.reasons);
+      } else {
+        // Any failed write (a record over the sync limit included) keeps the draft and offers a retry.
+        setSaveFailed(true);
+      }
     } finally {
       setSaving(false);
     }
   };
 
   const trendWeightKg = profileInput.trendWeightKg;
-  const bmi = profileInput.profile.weightKg / (profileInput.profile.heightCm / 100) ** 2;
+  const bmiValue = bmi(profileInput.profile.weightKg, profileInput.profile.heightCm) ?? 0;
   const basis = proteinBasis({
     leanMassMode: finalDraft.macros.leanMassMode,
     bodyFatPct: profileInput.profile.bodyFatPct ?? null,
-    bmi,
+    bmi: bmiValue,
   });
   const showGoal = guards.under18 || finalDraft.mode !== 'off';
   const showMacros = directionalMode;
@@ -401,7 +460,9 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
             >
               <div className="flex flex-col gap-2">
                 <p>
-                  {`This target is below the general floor of ${formatEnergy(floorKcal, units.energy)}/day. Very low energy targets carry health risks and should only be used under clinician supervision.`}
+                  {numbersLight
+                    ? BELOW_FLOOR_NUMBERS_LIGHT_NOTICE
+                    : `This target is below the general floor of ${formatEnergy(floorKcal, units.energy)}/day. Very low energy targets carry health risks and should only be used under clinician supervision.`}
                 </p>
                 {finalDraft.belowFloorAck ? null : (
                   <Checkbox
@@ -438,7 +499,11 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
         </Card>
       ) : null}
       <Card title="Schedule">
-        <ScheduleSection {...sectionProps} canShift={finalDraft.mode !== 'off'} />
+        <ScheduleSection
+          {...sectionProps}
+          canShift={finalDraft.mode !== 'off'}
+          onInvalid={onFieldInvalid}
+        />
       </Card>
       <Card title="Water">
         <WaterSection
@@ -446,6 +511,7 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
           defaultMl={defaultWaterMl ?? 0}
           volumeUnit={volumeUnit}
           isDisabled={isDisabled}
+          onInvalid={onFieldInvalid}
           onChange={(ml) => {
             patchDraft({ waterMl: ml });
           }}
@@ -502,6 +568,15 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
           {text}
         </p>
       ))}
+      {unsafeReasons.length > 0 ? (
+        <Banner variant="danger">
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {unsafeReasons.map((reason) => (
+              <li key={reason}>{UNSAFE_COPY[reason]}</li>
+            ))}
+          </ul>
+        </Banner>
+      ) : null}
       {saveFailed ? (
         <Banner
           variant="danger"

@@ -25,13 +25,19 @@ export interface NumericInputProps {
   readonly onBlur?: () => void;
 }
 
-function rangeMessage(min: number | undefined, max: number | undefined, locale: string): string {
+function rangeMessage(
+  min: number | undefined,
+  max: number | undefined,
+  locale: string,
+  whole: boolean,
+): string {
   const fmt = (value: number) => numberToText(value, locale, 2);
+  const noun = whole ? 'a whole number' : 'a number';
   if (min !== undefined && max !== undefined)
-    return `Enter a number between ${fmt(min)} and ${fmt(max)}.`;
-  if (min !== undefined) return `Enter a number of at least ${fmt(min)}.`;
-  if (max !== undefined) return `Enter a number of at most ${fmt(max)}.`;
-  return 'Enter a number.';
+    return `Enter ${noun} between ${fmt(min)} and ${fmt(max)}.`;
+  if (min !== undefined) return `Enter ${noun} of at least ${fmt(min)}.`;
+  if (max !== undefined) return `Enter ${noun} of at most ${fmt(max)}.`;
+  return whole ? 'Enter a whole number.' : 'Enter a number.';
 }
 
 /**
@@ -72,13 +78,21 @@ export function NumericInput({
     }
   }, [value, locale, maximumFractionDigits]);
 
-  const range = { ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}) };
+  // A field that shows no decimals takes whole numbers only; a fraction is an error, never silently rounded.
+  const whole = maximumFractionDigits === 0;
+  const range = {
+    ...(min !== undefined ? { min } : {}),
+    ...(max !== undefined ? { max } : {}),
+    ...(whole ? { integer: true } : {}),
+  };
   const read = readNumeric(text, range, locale);
   const ownError =
     touched && !read.ok && read.error !== 'empty'
-      ? read.error === 'range'
-        ? rangeMessage(min, max, locale)
-        : 'Enter a number, for example 72.5.'
+      ? read.error === 'range' || read.error === 'fraction'
+        ? rangeMessage(min, max, locale, whole)
+        : whole
+          ? 'Enter a whole number, for example 72.'
+          : 'Enter a number, for example 72.5.'
       : undefined;
   const shownError = errorMessage ?? ownError;
 

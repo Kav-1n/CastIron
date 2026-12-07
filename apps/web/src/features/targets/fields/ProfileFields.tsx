@@ -94,13 +94,11 @@ function HeightImperial({
   heightCm,
   onChange,
   isDisabled,
-  onBlur,
 }: {
   readonly idPrefix: string;
   readonly heightCm: number | null;
   readonly onChange: (cm: number | null) => void;
   readonly isDisabled: boolean;
-  readonly onBlur: () => void;
 }) {
   const split = (cm: number | null): { ft: number | null; inch: number | null } => {
     if (cm === null) return { ft: null, inch: null };
@@ -144,7 +142,6 @@ function HeightImperial({
           onChange={(ft) => {
             update({ ft, inch: parts.inch });
           }}
-          onBlur={onBlur}
         />
         <NumericInput
           id={`${idPrefix}-height-in`}
@@ -159,7 +156,6 @@ function HeightImperial({
           onChange={(inch) => {
             update({ ft: parts.ft, inch });
           }}
-          onBlur={onBlur}
         />
       </div>
     </fieldset>
@@ -189,8 +185,6 @@ export function ProfileFields({
 }: ProfileFieldsProps) {
   const generated = useId();
   const prefix = idPrefix ?? `profile${generated.replace(/:/g, '')}`;
-  const [heightBlurred, setHeightBlurred] = useState(false);
-  const [weightBlurred, setWeightBlurred] = useState(false);
   const assessment = assessProfile(value, today, { requireWeight: showWeight });
   const currentYear = Number(today.slice(0, 4));
   const required = markRequired ? { 'data-required-question': '' } : {};
@@ -279,9 +273,6 @@ export function ProfileFields({
             onChange={(heightCm) => {
               patch({ heightCm });
             }}
-            onBlur={() => {
-              setHeightBlurred(true);
-            }}
           />
         ) : (
           <MeasureInput
@@ -295,15 +286,11 @@ export function ProfileFields({
             isRequired
             isDisabled={isDisabled}
             onCanonicalChange={(heightCm) => {
-              setHeightBlurred(false);
               patch({ heightCm });
-            }}
-            onBlur={() => {
-              setHeightBlurred(true);
             }}
           />
         )}
-        {assessment.heightNeedsConfirm && heightBlurred && value.heightCm !== null ? (
+        {assessment.heightNeedsConfirm && value.heightCm !== null ? (
           <Banner
             variant="info"
             className="mt-3"
@@ -322,7 +309,6 @@ export function ProfileFields({
                   size="sm"
                   variant="ghost"
                   onPress={() => {
-                    setHeightBlurred(false);
                     focusField(units.length === 'in' ? `${prefix}-height-ft` : `${prefix}-height`);
                   }}
                 >
@@ -349,14 +335,10 @@ export function ProfileFields({
             isRequired
             isDisabled={isDisabled}
             onCanonicalChange={(weightKg) => {
-              setWeightBlurred(false);
               patch({ weightKg });
             }}
-            onBlur={() => {
-              setWeightBlurred(true);
-            }}
           />
-          {assessment.weightNeedsConfirm && weightBlurred && value.weightKg !== null ? (
+          {assessment.weightNeedsConfirm && value.weightKg !== null ? (
             <Banner
               variant="info"
               className="mt-3"
@@ -375,7 +357,6 @@ export function ProfileFields({
                     size="sm"
                     variant="ghost"
                     onPress={() => {
-                      setWeightBlurred(false);
                       focusField(`${prefix}-weight`);
                     }}
                   >

@@ -52,7 +52,7 @@ export function LowIntakeCard() {
 
   return (
     <Card title="Checking in on your intake" variant="default">
-      <p className="m-0 text-[length:var(--text-md)] leading-relaxed text-fg">{body}</p>
+      <p className="m-0 text-[length:var(--text-base)] leading-relaxed text-fg">{body}</p>
       <div className="flex flex-wrap gap-2">
         {numbersLight ? null : (
           <Button variant="secondary" isDisabled={busy} onPress={() => void turnOnNumbersLight()}>

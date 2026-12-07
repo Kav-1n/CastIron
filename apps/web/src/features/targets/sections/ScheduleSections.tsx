@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { GOAL_RULE } from '@castiron/core/nutrition';
 import { Button } from '@/ui/Button';
 import { Select } from '@/ui/Select';
 import { Switch } from '@/ui/Switch';
@@ -16,15 +18,20 @@ const WEEKDAYS = [
   'Saturday',
 ] as const;
 
-/** The training-day shift a switch turns on with (`GOAL_RULE.defaultShiftPct`). */
-export const DEFAULT_SHIFT_PCT = 10;
-
 export interface ScheduleSectionProps extends SectionProps {
   /** Training-day shift moves energy between training and rest days; with no energy target it has nothing to move. */
   readonly canShift: boolean;
+  /** The Shift size text is empty or out of range (`true`), or fine again (`false`): Save waits for it. */
+  readonly onInvalid: (field: 'shift', invalid: boolean) => void;
 }
 
-export function ScheduleSection({ draft, onDraft, isDisabled, canShift }: ScheduleSectionProps) {
+export function ScheduleSection({
+  draft,
+  onDraft,
+  isDisabled,
+  canShift,
+  onInvalid,
+}: ScheduleSectionProps) {
   const shift = draft.trainingDayShift;
   return (
     <div className="flex flex-col gap-4">
@@ -46,10 +53,11 @@ export function ScheduleSection({ draft, onDraft, isDisabled, canShift }: Schedu
         isDisabled={isDisabled || !canShift}
         description="Eat a little more on training days and a little less on rest days; the week's total stays the same."
         onChange={(enabled) => {
+          onInvalid('shift', false);
           onDraft({
             trainingDayShift: {
               enabled,
-              pct: shift.pct > 0 ? shift.pct : DEFAULT_SHIFT_PCT,
+              pct: shift.pct > 0 ? shift.pct : GOAL_RULE.defaultShiftPct,
             },
           });
         }}
@@ -66,6 +74,7 @@ export function ScheduleSection({ draft, onDraft, isDisabled, canShift }: Schedu
           maximumFractionDigits={0}
           isDisabled={isDisabled || !canShift}
           onChange={(value) => {
+            onInvalid('shift', value === null);
             if (value !== null) onDraft({ trainingDayShift: { enabled: true, pct: value } });
           }}
         />
@@ -81,6 +90,8 @@ export interface WaterSectionProps {
   readonly volumeUnit: 'ml' | 'floz';
   readonly isDisabled: boolean;
   readonly onChange: (ml: number | null) => void;
+  /** The Daily water text is empty or out of range (`true`), or fine again (`false`): Save waits for it. */
+  readonly onInvalid: (field: 'water', invalid: boolean) => void;
 }
 
 export function WaterSection({
@@ -89,7 +100,11 @@ export function WaterSection({
   volumeUnit,
   isDisabled,
   onChange,
+  onInvalid,
 }: WaterSectionProps) {
+  // Bumped by "Use default", so the field shows the default again even when the stored value already equals it.
+  const [resetKey, setResetKey] = useState(0);
+  const [typedInvalid, setTypedInvalid] = useState(false);
   if (waterMl === null) {
     return (
       <div className="flex flex-col items-start gap-3">
@@ -98,6 +113,7 @@ export function WaterSection({
           variant="secondary"
           isDisabled={isDisabled}
           onPress={() => {
+            onInvalid('water', false);
             onChange(defaultMl);
           }}
         >
@@ -109,6 +125,7 @@ export function WaterSection({
   return (
     <div className="flex flex-col items-start gap-3">
       <MeasureInput
+        key={resetKey}
         label="Daily water"
         unit={volumeUnit}
         canonical={waterMl}
@@ -117,14 +134,19 @@ export function WaterSection({
         maxCanonical={10000}
         isDisabled={isDisabled}
         onCanonicalChange={(ml) => {
+          setTypedInvalid(ml === null);
+          onInvalid('water', ml === null);
           if (ml !== null) onChange(Math.round(ml));
         }}
       />
       <div className="flex flex-wrap gap-2">
         <Button
           variant="secondary"
-          isDisabled={isDisabled || waterMl === defaultMl}
+          isDisabled={isDisabled || (waterMl === defaultMl && !typedInvalid)}
           onPress={() => {
+            onInvalid('water', false);
+            setTypedInvalid(false);
+            setResetKey((key) => key + 1);
             onChange(defaultMl);
           }}
         >
@@ -134,6 +156,7 @@ export function WaterSection({
           variant="ghost"
           isDisabled={isDisabled}
           onPress={() => {
+            onInvalid('water', false);
             onChange(null);
           }}
         >
