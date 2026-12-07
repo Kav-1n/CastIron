@@ -30,9 +30,9 @@ ENVIRONMENT=development
 # proxy must append the address it saw. Unset: the socket address is the client. (TRUST_PROXY is retired.)
 # TRUSTED_PROXIES=
 # BACKUP_DIR: folder for nightly SQLite copies. Default: a "backups" folder next to the database file. Never
-# set this to the database's own folder; a relative path resolves from the current directory. Copies are named
-# castiron-YYYYMMDD.sqlite by UTC date.
-# Relative DB_PATH and BACKUP_DIR values resolve from the process working directory, so run the server and `npm run backup` from the same directory (both `npm -w` scripts run in apps/server) or use absolute paths.
+# set this to the database's own folder. Copies are named castiron-YYYYMMDD.sqlite by UTC date.
+# Relative DB_PATH and BACKUP_DIR values resolve from the process working directory, so run the server and
+# `npm run backup` from the same directory (both `npm -w` scripts run in apps/server) or use absolute paths.
 # BACKUP_DIR=
 # BACKUP_KEEP: number of nightly copies to keep (default 7; 0 turns backups off; always off with
 # DB_PATH=:memory:). Run `npm run backup -w @castiron/server` to make a copy now.
