@@ -1,7 +1,7 @@
 /**
  * Workout History screen (`/train/history`, PRD TR-8; B6a deliverable 1, `screens/train.md` Route 3).
  *
- * - Search by workout or exercise name (URL param `q` validated with Zod).
+ * - Search by workout or exercise name (URL param `q` validated without Zod in `routes.tsx`).
  * - Grouped under month headers (`December 2026`).
  * - Shows duration, working sets, read-only badge (`v > known`), and top 3 exercises snippet.
  * - Delete completed workout with Undo (`deleteWorkoutAndSets`).

@@ -1,7 +1,7 @@
 /**
  * Exercise Library screen (`/train/exercises`, PRD TR-1, TR-2, PG-8; `screens/train.md` Route 6).
  *
- * - URL search params validated with Zod (`q`, `muscle`, `equipment`, `custom`, `fits`, `selected`).
+ * - URL search params validated without Zod in `routes.tsx` (`q`, `muscle`, `equipment`, `custom`, `fits`, `selected`).
  * - Instant main-thread MiniSearch over name & aliases with prefix + 1-edit fuzzy matching.
  * - Filters: muscle, equipment, custom only, and `"Fits <gym>"` (starts OFF in the library).
  * - Shows D1's catalog loading notice while initial catalog load runs; custom exercises stay usable.

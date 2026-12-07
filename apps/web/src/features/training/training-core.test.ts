@@ -4,8 +4,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_GYM_ID,
+  Equipment,
   GYM_EQUIPMENT,
   MAX_RECORD_BYTES,
+  Muscle,
   NOTE_MAX,
   PROGRAM_DAY_INDEX_MAX,
   ROUTINE_EXERCISES_MAX,
@@ -42,6 +44,13 @@ import {
 import { canSaveWorkoutAsRoutine, saveWorkoutAsRoutine } from './logger/saveAsRoutine';
 import { parseDurationInput } from './logger/SetRow';
 import { createWakeLockController } from './logger/wakeLock';
+import {
+  parseExercisesSearch,
+  parseHistorySearch,
+  ROUTE_EQUIPMENT,
+  ROUTE_MUSCLES,
+  SEARCH_PARAM_MAX,
+} from './routes';
 import { searchExercises } from './search';
 import { checkWorkoutSize, worstCaseWorkoutBytes } from './sizeGuards';
 import { getExerciseStats } from './stats';
@@ -949,5 +958,74 @@ describe('Training core logic', () => {
       fitsGym: { equipment: ['barbell'], apparatus: [] },
     });
     expect(hits.some((e) => e.id === 'fx:No_Needs_Lift')).toBe(true);
+  });
+
+  describe('Zod-free route search validation (B4c bundle guard)', () => {
+    it('[TR-1] [TR-8] keeps ROUTE_MUSCLES and ROUTE_EQUIPMENT equal to core schema options and parses valid/malformed params without throwing', () => {
+      expect(ROUTE_MUSCLES).toEqual(Muscle.options);
+      expect(ROUTE_EQUIPMENT).toEqual(Equipment.options);
+
+      expect(
+        parseExercisesSearch({
+          q: 'bench',
+          muscle: 'chest',
+          equipment: 'barbell',
+          custom: '1',
+          fits: 'true',
+          selected: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+          unknownKey: 'ignored',
+        }),
+      ).toEqual({
+        q: 'bench',
+        muscle: 'chest',
+        equipment: 'barbell',
+        custom: true,
+        fits: true,
+        selected: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+      });
+
+      expect(
+        parseExercisesSearch({
+          q: '',
+          muscle: 'not-a-muscle',
+          equipment: 'laser-beam',
+          custom: '0',
+          fits: false,
+          selected: 'x'.repeat(SEARCH_PARAM_MAX + 1),
+        }),
+      ).toEqual({
+        custom: false,
+        fits: false,
+      });
+
+      expect(
+        parseExercisesSearch({
+          q: 123,
+          muscle: null,
+          equipment: {},
+          custom: 'maybe',
+          fits: 42,
+          selected: [],
+        }),
+      ).toEqual({});
+
+      expect(
+        parseHistorySearch({
+          q: 'Push Day',
+          selected: '00000000-0000-4000-8000-000000000010',
+          extra: 'drop',
+        }),
+      ).toEqual({
+        q: 'Push Day',
+        selected: '00000000-0000-4000-8000-000000000010',
+      });
+
+      expect(
+        parseHistorySearch({
+          q: 'a'.repeat(SEARCH_PARAM_MAX + 5),
+          selected: '',
+        }),
+      ).toEqual({});
+    });
   });
 });
