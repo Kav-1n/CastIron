@@ -1,5 +1,5 @@
 {
-  "count": 139,
+  "count": 142,
   "exercises": [
     {
       "aliases": [],
@@ -4025,6 +4025,93 @@
       "secondaryMuscles": ["biceps", "traps", "lower-back"],
       "trackingMode": "weightReps",
       "unilateral": false
+    },
+    {
+      "aliases": ["pike pushup", "pike press"],
+      "anchor": null,
+      "bodyweightFraction": 0.65,
+      "defaultIncrement": {
+        "kg": 0,
+        "lb": 0
+      },
+      "equipment": "bodyweight",
+      "force": "push",
+      "id": "fx:cs-pike-push-up",
+      "instructions": [
+        "Start on the floor with your hands a little wider than your shoulders, straighten your legs and lift your hips high so your body makes an upside-down V.",
+        "Bend your elbows to lower the top of your head toward the floor in a short arc in front of your hands, keeping your hips high and stopping about a hand's width above the floor.",
+        "Press the floor away to return to the upside-down V, and end the set if you cannot press back up or your neck starts to take weight."
+      ],
+      "kx": null,
+      "level": "intermediate",
+      "loadType": "none",
+      "mechanic": "compound",
+      "movementPattern": "verticalPush",
+      "name": "Pike Push-Up",
+      "needs": [],
+      "primaryMuscles": ["shoulders"],
+      "restClass": "highRep",
+      "secondaryMuscles": ["triceps", "chest"],
+      "trackingMode": "reps",
+      "unilateral": false
+    },
+    {
+      "aliases": ["prone ytw raise", "ytw raise"],
+      "anchor": null,
+      "bodyweightFraction": 0,
+      "defaultIncrement": {
+        "kg": 0,
+        "lb": 0
+      },
+      "equipment": "bodyweight",
+      "force": "pull",
+      "id": "fx:cs-prone-y-t-w-raise",
+      "instructions": [
+        "Lie face down on the floor with your legs straight, your arms reaching overhead in a Y and your thumbs pointing up.",
+        "Lift both arms a few inches without arching your lower back, lower them under control, then repeat with your arms out to the sides in a T and bent into a W; one rep is one lift in each of the three positions.",
+        "Keep the movements small and slow, and stop if you feel pinching at the front of either shoulder."
+      ],
+      "kx": null,
+      "level": "intermediate",
+      "loadType": "none",
+      "mechanic": "isolation",
+      "movementPattern": "isolationUpper",
+      "name": "Prone Y-T-W Raise",
+      "needs": [],
+      "primaryMuscles": ["shoulders", "traps"],
+      "restClass": "highRep",
+      "secondaryMuscles": ["middle-back"],
+      "trackingMode": "reps",
+      "unilateral": false
+    },
+    {
+      "aliases": ["one leg calf raise", "single-leg heel raise"],
+      "anchor": null,
+      "bodyweightFraction": 0,
+      "defaultIncrement": {
+        "kg": 0,
+        "lb": 0
+      },
+      "equipment": "bodyweight",
+      "force": "push",
+      "id": "fx:cs-single-leg-calf-raise",
+      "instructions": [
+        "Stand on flat floor beside a wall with your fingertips resting on it for balance, then lift one foot off the floor.",
+        "Rise onto the ball of the standing foot as high as you can, pause briefly, then lower the heel back to the floor slowly.",
+        "Finish all reps on one leg before switching, and use the wall for balance only rather than pulling on it."
+      ],
+      "kx": null,
+      "level": "beginner",
+      "loadType": "none",
+      "mechanic": "isolation",
+      "movementPattern": "isolationLower",
+      "name": "Single-Leg Calf Raise",
+      "needs": [],
+      "primaryMuscles": ["calves"],
+      "restClass": "highRep",
+      "secondaryMuscles": [],
+      "trackingMode": "reps",
+      "unilateral": true
     },
     {
       "aliases": ["sled push", "prowler push"],

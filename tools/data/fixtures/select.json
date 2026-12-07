@@ -342,6 +342,9 @@
     "fx:cs-machine-lateral-raise",
     "fx:cs-overhead-cable-triceps-extension",
     "fx:cs-pendlay-row",
+    "fx:cs-pike-push-up",
+    "fx:cs-prone-y-t-w-raise",
+    "fx:cs-single-leg-calf-raise",
     "fx:cs-sled-push"
   ],
   "words": "all",

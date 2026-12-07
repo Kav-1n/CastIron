@@ -147,7 +147,7 @@ web rules.
 | `web/features/<a>` | `ui`, `db/index.ts` (`@/db`), `sync/index.ts` (`@/sync`), `lib`, `@castiron/core/*`, another feature's `index.ts` only, `app/contributions.ts` as `import type` only, `workers/*` as `import type` only (starting workers via `new Worker(new URL(…, import.meta.url), { type: 'module' })`), plus `@tanstack/react-router`, `react-aria-components`, `lucide-react`, `minisearch`, `fflate` |
 | `web/app` | anything in `apps/web/src`, `@tanstack/react-router`, `workbox-window`, `lucide-react` |
 | `apps/server` | `hono`, `@hono/node-server`, `@castiron/core/schema` (`z`), `@castiron/core/sync` (protocol only), `@castiron/core/text` (username only), `node:*` (Node entry, adapter and jobs only) |
-| `tools/data` | `zod`, `@castiron/core/schema` (catalog), `@castiron/core/nutrition` (GTIN), `@castiron/core/training` (B2b substitution check), `@castiron/core/text` (normalize), `@castiron/core/units` |
+| `tools/data` | `zod`, `@castiron/core/schema` (catalog), `@castiron/core/nutrition` (GTIN), `@castiron/core/training` (`SUBSTITUTION_CHAINS`, `TEMPLATE_EXERCISE_IDS`, `missingChainIds`, `unreachableChainMembers`, `fitsGym`, `gymFromPreset`, `rankSubstitutes`, `substituteFor`: the chain/template build checks and the preview and fallback reports of B2b and B2c), `@castiron/core/text` (normalize), `@castiron/core/units` |
 
 Only `db/` and `sync/` import `dexie`. Nothing imports from `apps/server`. Prefer the contributions registry (§3.4)
 over feature-to-feature imports, so feature tasks can run in parallel.
@@ -1244,14 +1244,18 @@ stripping (`node tools/data/src/<script>.ts`), like the server.
   the fixtures twice and compares the bytes.
 - **Validated.** Every output is parsed with the `core/schema/catalog.ts` schemas before it is written.
 - **Reports.** Each script writes `tools/data/reports/<script>.json` (committed, small): input counts, items dropped
-  per reason, output sizes raw/gzip/Brotli, for UPC the shard size distribution (min, median, p95, max), and (B2b) a
-  substitution report (`tools/data/reports/substitution.json`).
+  per reason, output sizes raw/gzip/Brotli, for UPC the shard size distribution (min, median, p95, max), and for
+  exercises (B2b) two sections in `reports/exercises.json`: `substitutionPreview` (what `substituteFor` returns for
+  each template exercise in five preset gyms) and `fallback` (how `rankSubstitutes` fares over the whole catalog per
+  gym). Reports and fixture files are written through `canonicalPrettierJson`, so reruns give no diff.
 - **Fixtures** are a strict subset of the full outputs (same keys, same content), chosen by
   `tools/data/fixtures/select.json`: about 200 foods covering every source and edge case, 3 UPC shards, every exercise
   id named in `SUBSTITUTION_CHAINS` or `TEMPLATE_EXERCISE_IDS` plus every anchor, tracking mode and load type (up to
-  160 exercise ids, B2b), the full word list and about 1,000 blocklist entries. In B2b, the build fails on a missing
-  or unreachable substitution/template exercise id, a fixture lacking one, or an unresolved instruction-audit hit. Unit
-  tests and E2E specs rely only on fixture items, so they pass on both the fixture build and the full build.
+  160 exercise ids, B2b; every `fx:cs-*` bodyweight substitute that a chain names is in the list too, B2c), the full
+  word list and about 1,000 blocklist entries. `data:exercises` fails on a missing template or chain id, on an
+  unreachable chain member (one whose requirements include the head's, so it can never be picked) and on an unresolved instruction-audit hit;
+  `data:fixtures` fails on a fixture lacking a chain or template id or holding an unreachable member. Unit tests and
+  E2E specs rely only on fixture items, so they pass on both the fixture build and the full build.
 - **Licences.** B2 writes `docs/DATA_LICENSES.md` and `DATA_ATTRIBUTIONS` in `core/schema/catalog.ts` (each entry
   carries `licenseUrl` and `notice`, including `SECLISTS_MIT_NOTICE`; ADR-0006 §5).
 
@@ -1318,8 +1322,15 @@ type UpcFood = {
   movement pattern, unilateral, anchor and `kx` (seeds in science.md §9, such as DB bench → bench 0.80), rest class,
   default increment (science.md §10), bodyweight fraction and rewritten instructions. Machines have no anchor in v1.
 - In B2b (`docs/task-specs/B2b.md`), each catalog exercise carries `needs: Apparatus[]` in canonical `APPARATUS` order
-  (default `[]`, inferred by `tools/data/src/needs.ts` with overrides in `tools/data/curation/needs.csv`); the catalog
-  `format` stays `1`.
+  (default `[]`, no duplicates; the union of the rules in `NEEDS_RULES` and the rows of
+  `tools/data/curation/needs.csv`, which replace the rule result for that id); the catalog `format` stays `1`.
+- In B2c (`docs/task-specs/B2c.md`), a bar or dip-bar exercise that is done with body weight is `equipment:
+  'bodyweight'` plus the matching `needs` (`pullUpBar`, `dipBars`), set by a partial row in `exercises.csv` where
+  upstream calls it `other` (rings stay `other`). Weighted-bodyweight tracking (`loadType: 'bodyweight'`,
+  `weightReps`, `bodyweightFraction: 1`) comes from a name heuristic, `WEIGHTED_BODYWEIGHT_NAME_HEURISTIC` in
+  `tools/data/src/exercises.ts`, applied to the equipment after overrides; it matches pull-ups, chin-ups, chins and
+  dips and skips bench dips, crunches and stretches, and a curated row always wins. Bodyweight substitutes for
+  heads that otherwise have none are additions (`fx:cs-*`) appended to the end of the head's chain.
 - Every catalog exercise must have at least one primary muscle and at least one instruction step. No images or videos
   (ADR-0006 §4).
 

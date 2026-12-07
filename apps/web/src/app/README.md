@@ -12,26 +12,33 @@ Features may import **only types** from `app/`, and only from `app/contributions
 import type { FeatureContributions } from '@/app/contributions';
 ```
 
-## Contributing lazy routes with Zod search params
+## Contributing lazy routes with search params
 
 Use TanStack Router's `createRoute` + `lazyRouteComponent` so every feature screen stays out of the initial 200 KB gzip
-bundle (ADR-0002), and validate every search parameter with Zod:
+bundle (ADR-0002). Route definitions run in the entry chunk, so validate search params with a small plain parser, not
+Zod: a value import from `@castiron/core/schema` there pulls Zod and every table schema into the initial route. The
+parser never throws and drops unknown values, so a hand-edited link still opens the page:
 
 ```ts
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
-import { z } from '@castiron/core/schema';
 import type { FeatureContributions } from '@/app/contributions';
 
-const diarySearchSchema = z.object({
-  mode: z.enum(['sections', 'timeline']).optional(),
-});
+const DIARY_MODES = ['sections', 'timeline'] as const;
+type DiaryMode = (typeof DIARY_MODES)[number];
+
+export function parseDiarySearch(search: Record<string, unknown>): { mode?: DiaryMode } {
+  const mode = search['mode'];
+  return typeof mode === 'string' && (DIARY_MODES as readonly string[]).includes(mode)
+    ? { mode: mode as DiaryMode }
+    : {};
+}
 
 export const contributions: FeatureContributions = {
   routes: (parent) => [
     createRoute({
       getParentRoute: () => parent,
       path: '/food/$day',
-      validateSearch: (search) => diarySearchSchema.parse(search),
+      validateSearch: parseDiarySearch,
       component: lazyRouteComponent(() => import('./DiaryPage'), 'DiaryPage'),
     }),
   ],
