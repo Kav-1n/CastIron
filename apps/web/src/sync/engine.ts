@@ -137,6 +137,11 @@ export function createEngine(deps: EngineDeps = {}): Engine {
   let rerun: Mode | null = null;
   let attempt = 0;
   let rateLimitedUntil = 0;
+  /**
+   * A future-dated record was applied (§4.3). Sticky for the engine's life: the record is stored after the first run,
+   * so a later run can't see it again and must not quietly report "up to date" over the clock warning.
+   */
+  let clockWarning = false;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let intervalTimer: ReturnType<typeof setInterval> | null = null;
@@ -338,9 +343,10 @@ export function createEngine(deps: EngineDeps = {}): Engine {
 
     attempt = 0;
     clearRetry();
+    if (future) clockWarning = true;
     if ((await heldTooLargeCount(db)) > 0) {
       await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.tooLarge });
-    } else if (future) {
+    } else if (clockWarning) {
       await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.clock });
     } else {
       await publish(db, { state: 'upToDate', lastSyncAt: now(), message: null });
@@ -361,7 +367,8 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     }
     const current = (async () => {
       let next: Mode | null = mode;
-      while (next !== null && active()) {
+      // A rerun requested during a 429 waits for the retry like any other trigger.
+      while (next !== null && active() && now() >= rateLimitedUntil) {
         rerun = null;
         try {
           await runOnce(next);
