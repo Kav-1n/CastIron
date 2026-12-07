@@ -8,8 +8,8 @@ import {
   type PhotoPose,
   type PhotoRow,
 } from '@/db';
-import { pushToast } from '@/ui';
-import type { Day } from '@/lib/dates';
+import { pushToast } from '@/ui/Toast';
+import { isDay, type Day } from '@/lib/dates';
 import { ImageReadError, processImage } from './image';
 
 export type AddPhotoResult =
@@ -21,6 +21,9 @@ export type AddPhotoResult =
  * nothing (the `photos` store is untouched). Photos never go through the outbox or the network.
  */
 export async function addPhoto(file: Blob, pose: PhotoPose, day: Day): Promise<AddPhotoResult> {
+  // An empty or partial date (a cleared date input) must never reach the store: a row without a valid `day`
+  // would break the photos list and every read that sorts by it.
+  if (!isDay(day)) return { ok: false, reason: 'failed' };
   let processed;
   try {
     processed = await processImage(file);

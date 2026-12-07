@@ -97,6 +97,8 @@ export const COPY = {
     "Log your first weigh-in. Once you have a few days logged, Castiron draws a smooth trend line so normal daily water shifts don't distract you.",
   numbersLightWeight:
     'Weight numbers are hidden while Numbers-light is on. You can still log a weigh-in.',
+  allExcluded:
+    'All weigh-ins are excluded from your trend. Include one from the list below and the trend line will appear.',
   readOnly: 'Update Castiron to edit this',
   weighInSaved: 'Weigh-in saved',
   photosPrivacy:

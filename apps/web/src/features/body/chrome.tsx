@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import type { MouseEvent } from 'react';
-import { ErrorState } from '@/ui';
+import { ErrorState } from '@/ui/Feedback';
 
 interface BoundaryProps {
   readonly children: ReactNode;
@@ -83,3 +83,13 @@ export const LINK_BUTTON_CLASS =
 /** Class list for an in-text link. */
 export const TEXT_LINK_CLASS =
   'rounded-sm text-accent-text underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-focus';
+
+/**
+ * The button or link a press came from, so a sheet or dialog it opens can return focus to it on close. The press
+ * target can be an icon or label inside the control, so walk up to the control itself.
+ */
+export function openerOf(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  const control = target.closest('button, a, [role="button"]');
+  return control instanceof HTMLElement ? control : target instanceof HTMLElement ? target : null;
+}

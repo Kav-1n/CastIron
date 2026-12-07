@@ -2,13 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Camera, Plus } from 'lucide-react';
 import { useSettings } from '@/db';
-import { Banner, Button, Card, EmptyState, LoadingSkeleton, SplitPane } from '@/ui';
-import { BodyErrorBoundary, LINK_BUTTON_CLASS, RouterLink } from './chrome';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { Card } from '@/ui/Card';
+import { EmptyState, ErrorState, LoadingSkeleton } from '@/ui/Feedback';
+import { SplitPane } from '@/ui/SplitPane';
+import { BodyErrorBoundary, LINK_BUTTON_CLASS, RouterLink, openerOf } from './chrome';
 import { useBodyMetrics, useWeightTrendState, type BodyMetricRow } from './data';
 import { type MeasureKind } from './entry';
 import { MeasurementsPanel } from './MeasurementsPanel';
 import { MetricSheet, type SheetMode } from './MetricSheet';
-import { validateBodySearch } from './search';
+import { DEFAULT_RANGE, bodyHref, validateBodySearch, type Range } from './search';
 import { COPY } from './text';
 import { WeighInHistory } from './WeighInHistory';
 import { WeightTrendCard } from './WeightTrendCard';
@@ -22,38 +26,44 @@ interface SheetState {
 
 /** `/body`: weight trend, weigh-ins, measurements and a link to progress photos (BD-1, BD-2, WB-2). */
 export function BodyPage() {
+  // Retrying the trend remounts the content, which restarts the derived-trend computation.
+  const [attempt, setAttempt] = useState(0);
   return (
     <BodyErrorBoundary area="Body">
-      <BodyContent />
+      <BodyContent
+        key={attempt}
+        onRetryTrend={() => {
+          setAttempt((current) => current + 1);
+        }}
+      />
     </BodyErrorBoundary>
   );
 }
 
-function openerOf(target: EventTarget | null): HTMLElement | null {
-  return target instanceof HTMLElement ? target : null;
-}
-
-function BodyContent() {
+function BodyContent({ onRetryTrend }: { readonly onRetryTrend: () => void }) {
   const settings = useSettings();
   const numbersLight = settings.wellbeing.numbersLight;
   const units = settings.units;
   const rows = useBodyMetrics();
-  const { trend } = useWeightTrendState();
+  const { trend, status: trendStatus } = useWeightTrendState();
   const search: Record<string, unknown> = useSearch({ strict: false });
   const navigate = useNavigate();
   const [sheet, setSheet] = useState<SheetState | null>(null);
 
   // `/body?sheet=weight` (Today card, quick action, palette) opens the sheet once and then drops the param, so a
   // reload or the Back button does not reopen it. An unknown value is ignored.
-  const requested = validateBodySearch(search).sheet;
+  const { sheet: requested, range = DEFAULT_RANGE } = validateBodySearch(search);
   const [seenRequest, setSeenRequest] = useState<SheetMode | undefined>(undefined);
   if (requested !== seenRequest) {
     setSeenRequest(requested);
     if (requested !== undefined) setSheet({ mode: requested, opener: null });
   }
   useEffect(() => {
-    if (requested !== undefined) void navigate({ href: '/body', replace: true });
-  }, [requested, navigate]);
+    if (requested !== undefined) void navigate({ href: bodyHref(range), replace: true });
+  }, [requested, range, navigate]);
+  const changeRange = (next: Range) => {
+    void navigate({ href: bodyHref(next), replace: true });
+  };
 
   const weighIns = useMemo(() => (rows ?? []).filter((row) => row.kind === 'weight'), [rows]);
 
@@ -63,11 +73,14 @@ function BodyContent() {
   const openMeasure = (opener: HTMLElement | null) => {
     setSheet({ mode: 'measure', opener });
   };
-  const edit = (row: BodyMetricRow) => {
-    setSheet({ mode: row.kind === 'weight' ? 'weight' : 'measure', editing: row, opener: null });
+  const edit = (row: BodyMetricRow, opener: HTMLElement | null) => {
+    setSheet({ mode: row.kind === 'weight' ? 'weight' : 'measure', editing: row, opener });
   };
 
-  const loading = rows === undefined || trend === undefined;
+  // A failed trend computation must not leave the page on a skeleton: the history and measurements stay usable
+  // and only the trend slot reports the problem.
+  const trendFailed = trend === undefined && trendStatus === 'error';
+  const loading = rows === undefined || (trend === undefined && !trendFailed);
 
   const main = loading ? (
     <LoadingSkeleton label="Loading your body data" lines={5} />
@@ -82,8 +95,8 @@ function BodyContent() {
       action={
         <Button
           variant="primary"
-          onPress={() => {
-            openWeight(null);
+          onPress={(event) => {
+            openWeight(openerOf(event.target));
           }}
         >
           Log weigh-in
@@ -92,11 +105,28 @@ function BodyContent() {
     />
   ) : (
     <div className="flex flex-col gap-5">
-      <Card>
-        <WeightTrendCard trend={trend} unit={units.mass} />
-      </Card>
+      {trend ? (
+        <WeightTrendCard
+          trend={trend}
+          weighIns={weighIns}
+          unit={units.mass}
+          range={range}
+          onRangeChange={changeRange}
+        />
+      ) : (
+        <ErrorState
+          title="The trend couldn't load"
+          description="Your weigh-ins are still stored on this device and listed below. Try again."
+          onRetry={onRetryTrend}
+        />
+      )}
       <Card title="Recent weigh-ins" headingLevel={2}>
-        <WeighInHistory rows={weighIns} points={trend.points} unit={units.mass} onEdit={edit} />
+        <WeighInHistory
+          rows={weighIns}
+          points={trend?.points ?? []}
+          unit={units.mass}
+          onEdit={edit}
+        />
       </Card>
     </div>
   );
@@ -104,14 +134,7 @@ function BodyContent() {
   const aside = (
     <div className="flex flex-col gap-5">
       {rows ? (
-        <MeasurementsPanel
-          rows={rows}
-          units={units}
-          onAdd={() => {
-            openMeasure(null);
-          }}
-          onEdit={edit}
-        />
+        <MeasurementsPanel rows={rows} units={units} onAdd={openMeasure} onEdit={edit} />
       ) : null}
       <Card title="Progress photos" headingLevel={2}>
         <p className="m-0 mb-3 text-[length:var(--text-sm)] text-fg-muted">

@@ -1,8 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState, type SyntheticEvent } from 'react';
-import type { BodyMetricKind } from '@castiron/core/schema';
+import { NOTE_MAX, normalizeText, type BodyMetricKind } from '@castiron/core/schema';
 import { useSettings } from '@/db';
 import { todayDay } from '@/lib/dates';
-import { Banner, Button, Checkbox, Select, Sheet, TextField } from '@/ui';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { Sheet } from '@/ui/Dialog';
+import { Select } from '@/ui/Select';
+import { Checkbox } from '@/ui/Switch';
+import { TextField } from '@/ui/TextField';
 import { getWeightTrend, useBodyMetrics, type BodyMetricRow } from './data';
 import {
   KIND_LABELS,
@@ -19,7 +24,7 @@ import {
   type OutlierCheck,
 } from './entry';
 import { deviceLocale } from './locale';
-import { estimateNavy, navyEligibility } from './navyAssist';
+import { estimateNavy, navyEligibility, navyPctText } from './navyAssist';
 import { announceSaved, saveMetric } from './writes';
 import { outlierMessage } from './text';
 
@@ -86,6 +91,7 @@ export function MetricSheet({
   const [note, setNote] = useState(editing?.note ?? '');
   const [exclude, setExclude] = useState(editing?.excludeFromTrend ?? false);
   const [error, setError] = useState<string | null>(null);
+  const [noteError, setNoteError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [outlier, setOutlier] = useState<OutlierCheck | null>(null);
   const [saving, setSaving] = useState(false);
@@ -103,6 +109,18 @@ export function MetricSheet({
   const close = () => {
     onOpenChange(false);
   };
+
+  // Focus the value field once the sheet has mounted. utoFocus on the field makes React Aria wait for the sheet
+  // to become visible (about 600 ms, with the sheet still at opacity 0), so focus it directly instead.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const form = document.getElementById(formId);
+      form?.querySelector<HTMLInputElement>('input:not([type="hidden"])')?.focus();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [formId]);
 
   /** Writes the entry. `forceExclude` is the outlier prompt's "Save & exclude from trend". */
   async function commit(value: number, forceExclude: boolean) {
@@ -147,6 +165,11 @@ export function MetricSheet({
       return;
     }
     setError(null);
+    if (normalizeText(note).length > NOTE_MAX) {
+      setNoteError(`Keep the note under ${NOTE_MAX.toLocaleString(locale)} characters.`);
+      return;
+    }
+    setNoteError(null);
     if (day > todayDay()) {
       setFormError('Pick today or an earlier day.');
       return;
@@ -254,7 +277,6 @@ export function MetricSheet({
             autoComplete="off"
             trailingSuffix={<UnitSuffix unit={entryUnit} />}
             {...(error ? { errorMessage: error } : {})}
-            autoFocus
           />
           {kind === 'bodyFat' ? (
             <NavyAssist
@@ -271,7 +293,15 @@ export function MetricSheet({
             <TextField label="Date" type="date" value={day} onChange={setDay} />
             <TextField label="Time" type="time" value={time} onChange={setTime} />
           </div>
-          <TextField label="Note (optional)" value={note} onChange={setNote} />
+          <TextField
+            label="Note (optional)"
+            value={note}
+            onChange={(next) => {
+              setNote(next);
+              if (noteError) setNoteError(null);
+            }}
+            {...(noteError ? { errorMessage: noteError } : {})}
+          />
           {isWeight ? (
             <Checkbox isSelected={exclude} onChange={setExclude}>
               Exclude from trend
@@ -411,7 +441,7 @@ function NavyAssist({ unit, rows, onUse }: NavyAssistProps) {
       ) : null}
       {pct !== null ? (
         <p role="status" className="m-0 text-[length:var(--text-sm)] text-fg">
-          {`Estimate: ${formatForInput(pct, locale)}%. This is a rough US Navy estimate from tape measurements, not a measured value.`}
+          {`Estimate: ${navyPctText(pct, locale)}%. This is a rough US Navy estimate from tape measurements, not a measured value.`}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
@@ -426,7 +456,7 @@ function NavyAssist({ unit, rows, onUse }: NavyAssistProps) {
               setOpen(false);
             }}
           >
-            {`Use ${formatForInput(pct, locale)}%`}
+            {`Use ${navyPctText(pct, locale)}%`}
           </Button>
         ) : null}
         <Button

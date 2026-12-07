@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Plus } from 'lucide-react';
 import { useSettings } from '@/db';
-import { Card } from '@/ui';
+import { Card } from '@/ui/Card';
 import { LINK_BUTTON_CLASS, RouterLink } from './chrome';
 import { useWeightTrend } from './data';
 import { deviceLocale } from './locale';

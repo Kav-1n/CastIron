@@ -128,6 +128,109 @@ describe('/body/photos', () => {
     expect(await getDb().photos.count()).toBe(1);
   });
 
+  it('reads the pose filter from the URL, drops an unknown pose and keeps a change in the URL', async () => {
+    await putPhoto(photo('a', '2026-12-01', 'front'));
+    await putPhoto(photo('b', '2026-12-02', 'side'));
+    const user = userEvent.setup();
+    const { router } = renderBody('/body/photos?pose=side');
+    await screen.findByRole('button', { name: 'Side photo, December 2, 2026' });
+    expect(screen.getByRole('radio', { name: 'Side' })).toBeChecked();
+    expect(within(screen.getByTestId('photo-grid')).getAllByRole('listitem')).toHaveLength(1);
+    await user.click(screen.getByRole('radio', { name: 'All' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({});
+    });
+    await user.click(screen.getByRole('radio', { name: 'Front' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ pose: 'front' });
+    });
+  });
+
+  it('ignores an unknown pose in the URL and shows every photo', async () => {
+    await putPhoto(photo('a', '2026-12-01', 'front'));
+    renderBody('/body/photos?pose=sideways');
+    await screen.findByRole('button', { name: 'Front photo, December 1, 2026' });
+    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
+  });
+
+  it('opens Compare from the URL and writes it back when toggled', async () => {
+    await putPhoto(photo('a', '2026-12-01'));
+    await putPhoto(photo('b', '2026-12-08'));
+    const user = userEvent.setup();
+    const { router } = renderBody('/body/photos?compare=true');
+    expect(await screen.findByTestId('compare-panel')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Compare' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('compare-panel')).toBeNull();
+    });
+    expect(router.state.location.search).toEqual({});
+    await user.click(screen.getByRole('button', { name: 'Compare' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ compare: true });
+    });
+  });
+
+  /** The left inset of the element's clip-path (jsdom rewrites inset(0 0 0 N%) as inset(0px 0px 0px N%)). */
+  function clipLeft(el: HTMLElement): string | undefined {
+    return /inset\(\S+ \S+ \S+ (\S+?)\)/.exec(el.getAttribute('style') ?? '')?.[1];
+  }
+
+  it('reveals none of the right photo at 0% and all of it at 100% (Home and End)', async () => {
+    await putPhoto(photo('a', '2026-12-01'));
+    await putPhoto(photo('b', '2026-12-08'));
+    const user = userEvent.setup();
+    renderBody('/body/photos?compare=true');
+    await user.click(await screen.findByRole('radio', { name: 'Slider' }));
+    const slider = await screen.findByRole('slider', { name: 'Reveal the right photo' });
+    const right = screen.getByRole('img', { name: /December 8, 2026/ });
+    const panel = screen.getByTestId('compare-panel');
+    expect(clipLeft(right)).toBe('50%');
+    slider.focus();
+    await user.keyboard('{End}');
+    expect(within(panel).getByText('100%')).toBeInTheDocument();
+    expect(clipLeft(right)).toMatch(/^0(%|px)$/);
+    await user.keyboard('{Home}');
+    expect(within(panel).getByText('0%')).toBeInTheDocument();
+    expect(clipLeft(right)).toBe('100%');
+  });
+
+  it('returns focus to the thumbnail when the viewer closes', async () => {
+    await putPhoto(photo('a', '2026-12-01'));
+    const user = userEvent.setup();
+    renderBody('/body/photos');
+    const thumb = await screen.findByRole('button', { name: 'Front photo, December 1, 2026' });
+    await user.click(thumb);
+    expect(await screen.findByRole('dialog', { name: 'Front photo' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(thumb).toHaveFocus();
+    });
+  });
+
+  it('rejects an empty date with a field message, writes no row and keeps the page working', async () => {
+    processImage.mockResolvedValue({
+      blob: fakeJpeg(16),
+      thumb: fakeJpeg(8),
+      width: 900,
+      height: 1200,
+    });
+    const { dialog, input } = await openAddSheet();
+    fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: '' } });
+    fireEvent.change(input, {
+      target: { files: [new File(['x'], 'p.jpg', { type: 'image/jpeg' })] },
+    });
+    expect(await within(dialog).findByText('Choose a date for this photo.')).toBeInTheDocument();
+    expect(processImage).not.toHaveBeenCalled();
+    expect(await getDb().photos.count()).toBe(0);
+    // The page behind the sheet is inert, so its heading is only reachable with `hidden`.
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Progress photos', hidden: true }),
+    ).toBeInTheDocument();
+  });
+
   async function openAddSheet() {
     const user = userEvent.setup();
     renderBody('/body/photos');

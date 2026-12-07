@@ -1,6 +1,7 @@
 import { navyBodyFatPct, NAVY_BODY_FAT } from '@castiron/core/body';
 import type { EquationSex, LengthUnit } from '@castiron/core/schema';
 import { ageInYears } from '@castiron/core/nutrition';
+import { formatNumber } from '@/lib/format';
 import { parseEntry, lengthToCm } from './entry';
 
 export interface NavyProfile {
@@ -33,6 +34,9 @@ export function navyEligibility(profile: NavyProfile, today: string): NavyEligib
   const { equationSex, birthYearMonth, heightCm } = profile;
   if (equationSex !== 'female' && equationSex !== 'male') return none;
   if (birthYearMonth === null || heightCm === null) return none;
+  // A profile height outside the equation's range (a typo such as 17 or 1800) is never fed to it.
+  const { min, max } = NAVY_BODY_FAT.heightCm;
+  if (!Number.isFinite(heightCm) || heightCm < min || heightCm > max) return none;
   const age = ageInYears(birthYearMonth, today);
   if (age === null || age < NAVY_BODY_FAT.minAgeYears) return none;
   return {
@@ -42,6 +46,15 @@ export function navyEligibility(profile: NavyProfile, today: string): NavyEligib
     ageYears: age,
     heightCm,
   };
+}
+
+/** An estimate for display: always one decimal ("20.0"), in the device's number format. */
+export function navyPctText(pct: number, locale?: string): string {
+  return formatNumber(pct, {
+    ...(locale ? { locale } : {}),
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
 }
 
 export type NavyEstimate =

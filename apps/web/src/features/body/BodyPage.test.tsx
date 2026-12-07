@@ -18,11 +18,16 @@ import { renderBody } from './test/render';
 
 vi.mock('./data', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./data')>();
-  return { ...actual, useBodyMetrics: vi.fn(actual.useBodyMetrics) };
+  return {
+    ...actual,
+    useBodyMetrics: vi.fn(actual.useBodyMetrics),
+    useWeightTrendState: vi.fn(actual.useWeightTrendState),
+  };
 });
 
-const actualUseBodyMetrics = (await vi.importActual<typeof import('./data')>('./data'))
-  .useBodyMetrics;
+const actualData = await vi.importActual<typeof import('./data')>('./data');
+const actualUseBodyMetrics = actualData.useBodyMetrics;
+const actualUseWeightTrendState = actualData.useWeightTrendState;
 
 function stubMatchMedia() {
   vi.stubGlobal(
@@ -52,6 +57,7 @@ describe('/body', () => {
     stubCanvas();
     stubMatchMedia();
     vi.mocked(data.useBodyMetrics).mockImplementation(actualUseBodyMetrics);
+    vi.mocked(data.useWeightTrendState).mockImplementation(actualUseWeightTrendState);
     await freshDb();
   });
 
@@ -137,6 +143,75 @@ describe('/body', () => {
     vi.mocked(data.useBodyMetrics).mockImplementation(actualUseBodyMetrics);
     await user.click(screen.getByRole('button', { name: /try again|retry/i }));
     expect(await screen.findByText('No weigh-ins yet')).toBeInTheDocument();
+  });
+
+  it('keeps the history and measurements usable when only the trend fails, and retries it', async () => {
+    await seedSeries();
+    vi.mocked(data.useWeightTrendState).mockReturnValue({ trend: undefined, status: 'error' });
+    const user = userEvent.setup();
+    renderBody();
+    // Never stuck on the skeleton: the trend slot reports the problem and the rest of the page works.
+    expect(await screen.findByText("The trend couldn't load")).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /loading your body data/i })).toBeNull();
+    expect(screen.getByRole('table', { name: 'Recent weigh-ins' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Measurements' })).toBeInTheDocument();
+    vi.mocked(data.useWeightTrendState).mockImplementation(actualUseWeightTrendState);
+    await user.click(screen.getByRole('button', { name: /try again|retry/i }));
+    expect((await screen.findAllByText(/^Trend \d+\.\d kg/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("The trend couldn't load")).toBeNull();
+  });
+
+  it('reads the chart range from the URL and keeps it when it changes', async () => {
+    await seedSeries();
+    const user = userEvent.setup();
+    const { router } = renderBody('/body?range=90d');
+    const group = await screen.findByRole('radiogroup', { name: 'Weight trend time range' });
+    expect(within(group).getByRole('radio', { name: '90D' })).toBeChecked();
+    await user.click(within(group).getByRole('radio', { name: '1Y' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ range: '1y' });
+    });
+    await user.click(within(group).getByRole('radio', { name: '30D' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({});
+    });
+  });
+
+  it('ignores an unknown range and shows 30D', async () => {
+    await seedSeries();
+    renderBody('/body?range=forever');
+    const group = await screen.findByRole('radiogroup', { name: 'Weight trend time range' });
+    expect(within(group).getByRole('radio', { name: '30D' })).toBeChecked();
+  });
+
+  it('returns focus to + Measure when the measurement sheet closes', async () => {
+    await seedSeries();
+    const user = userEvent.setup();
+    renderBody();
+    const trigger = await screen.findByRole('button', { name: 'Measure' });
+    await user.click(trigger);
+    expect(await screen.findByRole('dialog', { name: 'Log measurement' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
+  });
+
+  it('returns focus to the empty state button when its sheet closes', async () => {
+    const user = userEvent.setup();
+    renderBody();
+    await screen.findByText('No weigh-ins yet');
+    const buttons = screen.getAllByRole('button', { name: 'Log weigh-in' });
+    const trigger = buttons[buttons.length - 1] as HTMLElement;
+    await user.click(trigger);
+    expect(await screen.findByRole('dialog', { name: 'Log weigh-in' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
   });
 
   it('opens the weigh-in sheet once for ?sheet=weight and then drops the param', async () => {

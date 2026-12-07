@@ -158,6 +158,42 @@ describe('weigh-in sheet', () => {
     expect(prompt.textContent).not.toMatch(/\d/);
   });
 
+  it('focuses the weight field soon after the sheet opens, without waiting on autoFocus', async () => {
+    const { dialog, field } = await openWeightSheet();
+    expect(dialog).toBeVisible();
+    await waitFor(
+      () => {
+        expect(field).toHaveFocus();
+      },
+      { timeout: 1000 },
+    );
+  });
+
+  it('rejects a note over 2,000 characters with a message and writes nothing', async () => {
+    const { dialog, field, user } = await openWeightSheet('en-US');
+    await user.type(field, '80');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Note/ }), {
+      target: { value: 'x'.repeat(2001) },
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(
+      await within(dialog).findByText('Keep the note under 2,000 characters.'),
+    ).toBeInTheDocument();
+    expect(await storedWeights()).toHaveLength(0);
+  });
+
+  it('stores the note trimmed and in Unicode NFC form', async () => {
+    const { dialog, field, user } = await openWeightSheet('en-US');
+    await user.type(field, '80');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Note/ }), {
+      target: { value: '  Cafe\u0301 morning  ' },
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(async () => {
+      expect((await storedWeights())[0]?.note).toBe('Caf\u00e9 morning');
+    });
+  });
+
   it('rejects a day in the future', async () => {
     const { dialog, field, user } = await openWeightSheet();
     await user.type(field, '80');
@@ -204,6 +240,8 @@ describe('measurement sheet and the Navy estimate', () => {
     ['the "neither" equation', { ...ADULT_MALE, equationSex: 'neither' }],
     ['an age under 18', { ...ADULT_MALE, birthYearMonth: '2015-01' }],
     ['no height', { ...ADULT_MALE, heightCm: null }],
+    // The settings schema accepts 50-275 cm; the equation needs 100-275 (the upper bound is covered in logic.test.ts).
+    ['a height below the equation range', { ...ADULT_MALE, heightCm: 60 }],
   ] as const)('hides the estimate for %s', async (_name, profile) => {
     const { dialog } = await openBodyFat(profile);
     expect(
@@ -221,8 +259,9 @@ describe('measurement sheet and the Navy estimate', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Estimate' }));
     const status = await within(dialog).findByRole('status');
     expect(status).toHaveTextContent(/rough US Navy estimate/);
+    expect(status).toHaveTextContent(/Estimate: \d+\.\d%\./);
     expect(within(dialog).getByRole('textbox', { name: /^Body fat/ })).toHaveValue('');
-    await user.click(within(dialog).getByRole('button', { name: /^Use \d/ }));
+    await user.click(within(dialog).getByRole('button', { name: /^Use \d+\.\d%$/ }));
     expect(within(dialog).getByRole('textbox', { name: /^Body fat/ })).not.toHaveValue('');
     expect(within(dialog).getByRole('textbox', { name: /^Note/ })).toHaveValue('US Navy estimate');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));

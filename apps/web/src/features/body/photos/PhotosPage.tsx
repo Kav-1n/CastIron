@@ -1,10 +1,16 @@
 import { useMemo, useState } from 'react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowLeft, Columns2, Plus } from 'lucide-react';
 import { useSettings, usePhotos, type PhotoPose, type PhotoRow } from '@/db';
-import { AlertDialog, Banner, Button, EmptyState, LoadingSkeleton, SegmentedControl } from '@/ui';
-import { BodyErrorBoundary, LINK_BUTTON_CLASS, RouterLink } from '../chrome';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { AlertDialog } from '@/ui/Dialog';
+import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { SegmentedControl } from '@/ui/RadioGroup';
+import { BodyErrorBoundary, LINK_BUTTON_CLASS, RouterLink, openerOf } from '../chrome';
 import { useWeightTrendState } from '../data';
 import { deviceLocale } from '../locale';
+import { photosHref, validatePhotosSearch, type PhotoPoseParam } from '../search';
 import { COPY, POSE_LABELS, longDate, photoLabel } from '../text';
 import { AddPhotoSheet } from './AddPhotoSheet';
 import { ComparePanel } from './ComparePanel';
@@ -36,10 +42,32 @@ function PhotosContent() {
   const locale = useMemo(() => deviceLocale(), []);
   const photos = usePhotos();
   const { trend } = useWeightTrendState();
-  const [filter, setFilter] = useState<PoseFilter>('all');
-  const [comparing, setComparing] = useState(false);
+  // The pose filter and whether Compare is open live in the URL, so a reload or Back keeps them. Changes replace the
+  // history entry: filtering is not a place to go Back to.
+  const search: Record<string, unknown> = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const { pose, compare } = validatePhotosSearch(search);
+  const filter: PoseFilter = pose ?? 'all';
+  const comparing = compare === true;
+  const setFilter = (next: PoseFilter) => {
+    const nextPose: PhotoPoseParam | undefined = next === 'all' ? undefined : next;
+    void navigate({
+      href: photosHref({ ...(nextPose ? { pose: nextPose } : {}), compare: comparing }),
+      replace: true,
+    });
+  };
+  const setComparing = (next: boolean) => {
+    void navigate({
+      href: photosHref({ ...(pose ? { pose } : {}), compare: next }),
+      replace: true,
+    });
+  };
   const [adding, setAdding] = useState<{ readonly opener: HTMLElement | null } | null>(null);
-  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [viewingState, setViewingState] = useState<{
+    readonly id: string;
+    readonly opener: HTMLElement | null;
+  } | null>(null);
+  const viewingId = viewingState?.id ?? null;
   const [deleting, setDeleting] = useState<{
     readonly photo: PhotoRow;
     readonly opener: HTMLElement | null;
@@ -95,8 +123,8 @@ function PhotosContent() {
               <button
                 type="button"
                 aria-label={photoLabel(photo.day, photo.pose, locale)}
-                onClick={() => {
-                  setViewingId(photo.id);
+                onClick={(event) => {
+                  setViewingState({ id: photo.id, opener: openerOf(event.currentTarget) });
                 }}
                 className="group flex w-full min-w-0 flex-col gap-1 rounded-[var(--radius-md)] border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
@@ -135,7 +163,7 @@ function PhotosContent() {
             aria-pressed={showCompare}
             leadingIcon={<Columns2 className="h-4 w-4" aria-hidden="true" />}
             onPress={() => {
-              setComparing((on) => !on);
+              setComparing(!showCompare);
             }}
           >
             Compare
@@ -184,8 +212,9 @@ function PhotosContent() {
         <PhotoViewer
           photo={viewing}
           locale={locale}
+          opener={viewingState?.opener ?? null}
           onClose={() => {
-            setViewingId(null);
+            setViewingState(null);
           }}
           onDelete={(photo, opener) => {
             setDeleting({ photo, opener });
@@ -215,7 +244,7 @@ function PhotosContent() {
                 onPress={() => {
                   const target = deleting.photo;
                   setDeleting(null);
-                  setViewingId(null);
+                  setViewingState(null);
                   void removePhoto(target);
                 }}
               >
@@ -229,8 +258,4 @@ function PhotosContent() {
       ) : null}
     </div>
   );
-}
-
-function openerOf(target: EventTarget | null): HTMLElement | null {
-  return target instanceof HTMLElement ? target : null;
 }

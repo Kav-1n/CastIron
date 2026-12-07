@@ -4,8 +4,8 @@ import { TodayCardEntry } from './TodayCardEntry';
 import { bodyRoutes } from './routes';
 
 // Metadata only. Every screen, the data hooks and the UI kit load lazily per route (ARCHITECTURE §3).
-export { useWeightTrend } from './data';
-export type { TrendPoint, WeightTrend } from './data';
+export { getWeightTrend, useWeightTrend } from './data';
+export type { TrendPoint, WeightTrend, WeightTrendValue } from './data';
 
 export const contributions: FeatureContributions = {
   routes: bodyRoutes,

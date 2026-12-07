@@ -1,7 +1,12 @@
 import { useId, useState, type ChangeEvent } from 'react';
 import { PHOTO_POSES, type PhotoPose } from '@/db';
-import { todayDay } from '@/lib/dates';
-import { Banner, Button, Select, Sheet, TextField, pushToast } from '@/ui';
+import { isDay, todayDay } from '@/lib/dates';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { Sheet } from '@/ui/Dialog';
+import { Select } from '@/ui/Select';
+import { TextField } from '@/ui/TextField';
+import { pushToast } from '@/ui/Toast';
 import { RouterLink, TEXT_LINK_CLASS } from '../chrome';
 import { COPY, POSE_LABELS } from '../text';
 import { addPhoto } from './store';
@@ -13,7 +18,7 @@ export interface AddPhotoSheetProps {
   readonly opener?: HTMLElement | null;
 }
 
-type Failure = 'unreadable' | 'storage' | 'failed' | 'day' | null;
+type Failure = 'unreadable' | 'storage' | 'failed' | null;
 
 /**
  * Add a photo: choose the pose and day, then pick the file. There is no `capture` attribute on the input, so iOS
@@ -24,6 +29,7 @@ export function AddPhotoSheet({ isOpen, onOpenChange, defaultPose, opener }: Add
   const [day, setDay] = useState(() => todayDay());
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
+  const [dayError, setDayError] = useState<string | null>(null);
   const inputId = useId();
 
   async function onFile(event: ChangeEvent<HTMLInputElement>) {
@@ -32,10 +38,15 @@ export function AddPhotoSheet({ isOpen, onOpenChange, defaultPose, opener }: Add
     // Clear the input so choosing the same file again after a failure fires another change.
     input.value = '';
     if (!file || busy) return;
-    if (day > todayDay()) {
-      setFailure('day');
+    if (!isDay(day)) {
+      setDayError('Choose a date for this photo.');
       return;
     }
+    if (day > todayDay()) {
+      setDayError('Pick today or an earlier day.');
+      return;
+    }
+    setDayError(null);
     setBusy(true);
     setFailure(null);
     const result = await addPhoto(file, pose, day);
@@ -74,7 +85,16 @@ export function AddPhotoSheet({ isOpen, onOpenChange, defaultPose, opener }: Add
           selectedKey={pose}
           onSelectionChange={setPose}
         />
-        <TextField label="Date" type="date" value={day} onChange={setDay} />
+        <TextField
+          label="Date"
+          type="date"
+          value={day}
+          onChange={(next) => {
+            setDay(next);
+            setDayError(null);
+          }}
+          {...(dayError ? { errorMessage: dayError } : {})}
+        />
         <div className="flex flex-col gap-1.5">
           <label htmlFor={inputId} className="text-[length:var(--text-sm)] font-medium text-fg">
             Photo
@@ -107,7 +127,6 @@ export function AddPhotoSheet({ isOpen, onOpenChange, defaultPose, opener }: Add
             Couldn&apos;t save this photo. Nothing was changed — try again.
           </Banner>
         ) : null}
-        {failure === 'day' ? <Banner variant="danger">Pick today or an earlier day.</Banner> : null}
       </div>
     </Sheet>
   );

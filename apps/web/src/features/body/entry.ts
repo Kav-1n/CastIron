@@ -109,7 +109,7 @@ export function entryErrorMessage(
 ): string {
   const label = KIND_LABELS[kind].toLowerCase();
   if (error === 'empty') return `Enter a ${label}.`;
-  if (error === 'invalid') return 'Enter a number, like 72.5.';
+  if (error === 'invalid') return `Enter a number, like ${formatForInput(72.5, locale)}.`;
   const range = plausibleRange(kind, unit);
   const fmt = (n: number) => formatForInput(Math.round(n * 10) / 10, locale);
   const suffix = unit === 'percent' ? '%' : ` ${unit}`;

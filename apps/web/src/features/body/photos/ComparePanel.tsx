@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Label, Slider, SliderOutput, SliderThumb, SliderTrack } from 'react-aria-components';
 import type { PhotoRow } from '@/db';
-import { SegmentedControl, Select } from '@/ui';
+import { SegmentedControl } from '@/ui/RadioGroup';
+import { Select } from '@/ui/Select';
 import type { TrendPoint } from '../data';
 import { POSE_LABELS, longDate, weightText, type MassUnit } from '../text';
 import { useBlobUrls } from './store';
@@ -120,7 +121,7 @@ export function ComparePanel({ photos, points, numbersLight, unit, locale }: Com
                 src={urls.get(right.id)}
                 alt={rightLabel}
                 className="absolute inset-0 h-full w-full object-cover"
-                style={{ clipPath: `inset(0 0 0 ${reveal}%)` }}
+                style={{ clipPath: `inset(0 0 0 ${100 - reveal}%)` }}
               />
             ) : null}
           </div>
@@ -136,7 +137,7 @@ export function ComparePanel({ photos, points, numbersLight, unit, locale }: Com
           >
             <div className="flex justify-between text-[length:var(--text-sm)] text-fg">
               <Label>Reveal the right photo</Label>
-              <SliderOutput />
+              <SliderOutput>{({ state }) => `${state.getThumbValue(0)}%`}</SliderOutput>
             </div>
             <SliderTrack className="relative flex h-11 items-center">
               <div className="h-1.5 w-full rounded-full bg-line-control" />

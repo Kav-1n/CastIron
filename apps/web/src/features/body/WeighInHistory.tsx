@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { MoreHorizontal, Pencil, Trash2, EyeOff, Eye } from 'lucide-react';
-import { ActionMenu, Button, IconButton } from '@/ui';
+import { Button, IconButton } from '@/ui/Button';
+import { ActionMenu } from '@/ui/Menu';
 import { dateFromDay } from '@/lib/dates';
 import type { BodyMetricRow, TrendPoint } from './data';
 import { isReadOnlyMetric } from './data';
@@ -16,7 +17,8 @@ export interface WeighInHistoryProps {
   readonly rows: readonly BodyMetricRow[];
   readonly points: readonly TrendPoint[];
   readonly unit: MassUnit;
-  readonly onEdit: (row: BodyMetricRow) => void;
+  /** `opener` is the row's actions button, so closing the edit sheet returns focus to it. */
+  readonly onEdit: (row: BodyMetricRow, opener: HTMLElement | null) => void;
 }
 
 function dateText(row: BodyMetricRow, locale: string | undefined): string {
@@ -105,7 +107,7 @@ interface HistoryRowProps {
   readonly unit: MassUnit;
   readonly locale: string | undefined;
   readonly trendKg: number | undefined;
-  readonly onEdit: (row: BodyMetricRow) => void;
+  readonly onEdit: (row: BodyMetricRow, opener: HTMLElement | null) => void;
 }
 
 function HistoryRow({ row, unit, locale, trendKg, onEdit }: HistoryRowProps) {
@@ -113,6 +115,7 @@ function HistoryRow({ row, unit, locale, trendKg, onEdit }: HistoryRowProps) {
   const date = dateText(row, locale);
   const label = `${date}, ${timeText(row, locale)}`;
   const note = row.note.trim();
+  const menuRef = useRef<HTMLSpanElement>(null);
   return (
     <tr className="border-b border-line-subtle align-top last:border-b-0">
       <th scope="row" className="py-2 pr-2 font-normal">
@@ -120,10 +123,10 @@ function HistoryRow({ row, unit, locale, trendKg, onEdit }: HistoryRowProps) {
         <span className="block text-fg-muted">{timeText(row, locale)}</span>
         {note ? <span className="block break-words text-fg-muted">{note}</span> : null}
       </th>
-      <td className="px-2 py-2 tabular-nums">
+      <td className="whitespace-nowrap px-2 py-2 tabular-nums">
         {weightText(massToKg(row.measure.value, row.measure.unit), unit, locale)}
       </td>
-      <td className="px-2 py-2 tabular-nums text-fg-muted">
+      <td className="whitespace-nowrap px-2 py-2 tabular-nums text-fg-muted">
         {trendKg === undefined ? '—' : weightText(trendKg, unit, locale)}
       </td>
       <td className="px-2 py-2">
@@ -145,40 +148,42 @@ function HistoryRow({ row, unit, locale, trendKg, onEdit }: HistoryRowProps) {
         {readOnly ? (
           <span className="text-fg-muted">{COPY.readOnly}</span>
         ) : (
-          <ActionMenu
-            trigger={
-              <IconButton aria-label={`Actions for weigh-in, ${label}`}>
-                <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-              </IconButton>
-            }
-            items={[
-              {
-                id: 'edit',
-                label: 'Edit',
-                icon: <Pencil className="h-4 w-4" aria-hidden="true" />,
-              },
-              {
-                id: 'exclude',
-                label: row.excludeFromTrend ? 'Include in trend' : 'Exclude from trend',
-                icon: row.excludeFromTrend ? (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                ),
-              },
-              {
-                id: 'delete',
-                label: 'Delete',
-                destructive: true,
-                icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
-              },
-            ]}
-            onAction={(id) => {
-              if (id === 'edit') onEdit(row);
-              else if (id === 'exclude') void toggleExclude(row);
-              else void deleteMetric(row);
-            }}
-          />
+          <span ref={menuRef}>
+            <ActionMenu
+              trigger={
+                <IconButton aria-label={`Actions for weigh-in, ${label}`}>
+                  <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                </IconButton>
+              }
+              items={[
+                {
+                  id: 'edit',
+                  label: 'Edit',
+                  icon: <Pencil className="h-4 w-4" aria-hidden="true" />,
+                },
+                {
+                  id: 'exclude',
+                  label: row.excludeFromTrend ? 'Include in trend' : 'Exclude from trend',
+                  icon: row.excludeFromTrend ? (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ),
+                },
+                {
+                  id: 'delete',
+                  label: 'Delete',
+                  destructive: true,
+                  icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
+                },
+              ]}
+              onAction={(id) => {
+                if (id === 'edit') onEdit(row, menuRef.current?.querySelector('button') ?? null);
+                else if (id === 'exclude') void toggleExclude(row);
+                else void deleteMetric(row);
+              }}
+            />
+          </span>
         )}
       </td>
     </tr>

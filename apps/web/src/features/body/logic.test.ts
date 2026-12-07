@@ -13,10 +13,17 @@ import {
   unitForKind,
   valueInUnit,
 } from './entry';
-import { estimateNavy, navyEligibility } from './navyAssist';
+import { estimateNavy, navyEligibility, navyPctText } from './navyAssist';
 import { fitWithin } from './photos/image';
 import { compareLabel, trendWeightOn } from './photos/ComparePanel';
-import { BODY_SHEETS, bodySearchSchema, validateBodySearch } from './search';
+import {
+  BODY_SHEETS,
+  RANGES,
+  bodyHref,
+  photosHref,
+  validateBodySearch,
+  validatePhotosSearch,
+} from './search';
 import {
   metricValueText,
   outlierMessage,
@@ -43,7 +50,45 @@ describe('search params', () => {
   });
 
   it('ignores unrelated keys', () => {
-    expect(bodySearchSchema.parse({ sheet: 'measure', x: 1 })).toEqual({ sheet: 'measure' });
+    expect(validateBodySearch({ sheet: 'measure', x: 1 })).toEqual({ sheet: 'measure' });
+  });
+
+  it('keeps a known chart range and drops an unknown one', () => {
+    for (const range of RANGES) expect(validateBodySearch({ range })).toEqual({ range });
+    expect(validateBodySearch({ range: '7d' })).toEqual({});
+    expect(validateBodySearch({ range: 30 })).toEqual({});
+    expect(validateBodySearch({ sheet: 'weight', range: 'all' })).toEqual({
+      sheet: 'weight',
+      range: 'all',
+    });
+  });
+
+  it('reads the photo pose and Compare state, and drops anything else', () => {
+    expect(validatePhotosSearch({ pose: 'side', compare: true })).toEqual({
+      pose: 'side',
+      compare: true,
+    });
+    expect(validatePhotosSearch({ compare: 'true' })).toEqual({ compare: true });
+    expect(validatePhotosSearch({ pose: 'legs', compare: 'maybe' })).toEqual({});
+    expect(validatePhotosSearch({ pose: ['front'], compare: false })).toEqual({});
+    expect(validatePhotosSearch({})).toEqual({});
+  });
+
+  it('never throws on a hostile value', () => {
+    const hostile: Record<string, unknown> = { sheet: {}, range: null, pose: 9, compare: {} };
+    expect(validateBodySearch(hostile)).toEqual({});
+    expect(validatePhotosSearch(hostile)).toEqual({});
+  });
+
+  it('builds hrefs that omit the defaults', () => {
+    expect(bodyHref('30d')).toBe('/body');
+    expect(bodyHref('1y')).toBe('/body?range=1y');
+    expect(photosHref({})).toBe('/body/photos');
+    expect(photosHref({ pose: 'back' })).toBe('/body/photos?pose=back');
+    expect(photosHref({ pose: 'front', compare: true })).toBe(
+      '/body/photos?pose=front&compare=true',
+    );
+    expect(photosHref({ compare: false })).toBe('/body/photos');
   });
 });
 
@@ -88,6 +133,9 @@ describe('numeric entry', () => {
   it('words each error from the kind and unit', () => {
     expect(entryErrorMessage('weight', 'empty', 'kg')).toBe('Enter a weight.');
     expect(entryErrorMessage('weight', 'invalid', 'kg')).toBe('Enter a number, like 72.5.');
+    expect(entryErrorMessage('weight', 'invalid', 'kg', 'de-DE')).toBe(
+      'Enter a number, like 72,5.',
+    );
     expect(entryErrorMessage('weight', 'range', 'kg', 'en-US')).toBe(
       'Enter a weight between 20 kg and 500 kg.',
     );
@@ -250,6 +298,15 @@ describe('text', () => {
   });
 });
 
+describe('Navy estimate text', () => {
+  it('always shows exactly one decimal, in the device number format', () => {
+    expect(navyPctText(20, 'en-US')).toBe('20.0');
+    expect(navyPctText(20.04, 'en-US')).toBe('20.0');
+    expect(navyPctText(18.5, 'en-US')).toBe('18.5');
+    expect(navyPctText(20, 'de-DE')).toBe('20,0');
+  });
+});
+
 describe('Navy estimate eligibility', () => {
   const today = '2026-12-06';
   const female = { equationSex: 'female', birthYearMonth: '1990-05', heightCm: 168 } as const;
@@ -269,6 +326,11 @@ describe('Navy estimate eligibility', () => {
     expect(navyEligibility({ ...female, birthYearMonth: '2010-01' }, today).eligible).toBe(false);
     expect(navyEligibility({ ...female, birthYearMonth: null }, today).eligible).toBe(false);
     expect(navyEligibility({ ...female, heightCm: null }, today).eligible).toBe(false);
+    expect(navyEligibility({ ...female, heightCm: 99.9 }, today).eligible).toBe(false);
+    expect(navyEligibility({ ...female, heightCm: 275.1 }, today).eligible).toBe(false);
+    expect(navyEligibility({ ...female, heightCm: 17 }, today).eligible).toBe(false);
+    expect(navyEligibility({ ...female, heightCm: 100 }, today).eligible).toBe(true);
+    expect(navyEligibility({ ...female, heightCm: 275 }, today).eligible).toBe(true);
   });
 
   it('is offered from the 18th birthday', () => {

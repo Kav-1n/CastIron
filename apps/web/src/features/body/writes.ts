@@ -1,6 +1,6 @@
-import type { BodyMetricKind, Day } from '@castiron/core/schema';
+import { normalizeText, type BodyMetricKind, type Day } from '@castiron/core/schema';
 import { put, remove, restore } from '@/db';
-import { pushToast } from '@/ui';
+import { pushToast } from '@/ui/Toast';
 import type { BodyMetricRow } from './data';
 import { KIND_LABELS, loggedAtOf, type EntryUnit } from './entry';
 import { COPY, metricValueText, type LengthUnit, type MassUnit } from './text';
@@ -42,7 +42,7 @@ export async function saveMetric(draft: MetricDraft): Promise<BodyMetricRow> {
     day: draft.day,
     loggedAt,
     measure: { value: draft.value, unit: draft.unit },
-    note: draft.note.trim(),
+    note: normalizeText(draft.note),
     excludeFromTrend: draft.excludeFromTrend,
   });
 }

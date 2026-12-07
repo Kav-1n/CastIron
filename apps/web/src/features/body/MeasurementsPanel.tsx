@@ -1,11 +1,14 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { BodyMetricKind } from '@castiron/core/schema';
-import { ActionMenu, Button, Card, IconButton } from '@/ui';
+import { Button, IconButton } from '@/ui/Button';
+import { Card } from '@/ui/Card';
+import { ActionMenu } from '@/ui/Menu';
 import { dateFromDay } from '@/lib/dates';
 import type { BodyMetricRow } from './data';
 import { isReadOnlyMetric } from './data';
 import { MEASURE_KINDS, KIND_LABELS, unitForKind, valueInUnit, type MeasureKind } from './entry';
+import { openerOf } from './chrome';
 import { deviceLocale } from './locale';
 import { COPY, metricValueText, type LengthUnit, type MassUnit } from './text';
 import { deleteMetric } from './writes';
@@ -14,8 +17,9 @@ export interface MeasurementsPanelProps {
   /** Every live row; the panel keeps the non-weight kinds. */
   readonly rows: readonly BodyMetricRow[];
   readonly units: { readonly mass: MassUnit; readonly length: LengthUnit };
-  readonly onAdd: () => void;
-  readonly onEdit: (row: BodyMetricRow) => void;
+  /** `opener` is the button that was pressed, so closing the sheet returns focus to it. */
+  readonly onAdd: (opener: HTMLElement | null) => void;
+  readonly onEdit: (row: BodyMetricRow, opener: HTMLElement | null) => void;
 }
 
 function shortDate(day: string, locale: string | undefined): string {
@@ -46,7 +50,9 @@ export function MeasurementsPanel({ rows, units, onAdd, onEdit }: MeasurementsPa
           variant="secondary"
           size="sm"
           leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-          onPress={onAdd}
+          onPress={(event) => {
+            onAdd(openerOf(event.target));
+          }}
         >
           Measure
         </Button>
@@ -80,7 +86,7 @@ interface MeasurementRowProps {
   readonly entries: readonly BodyMetricRow[];
   readonly units: { readonly mass: MassUnit; readonly length: LengthUnit };
   readonly locale: string | undefined;
-  readonly onEdit: (row: BodyMetricRow) => void;
+  readonly onEdit: (row: BodyMetricRow, opener: HTMLElement | null) => void;
 }
 
 function MeasurementRow({ kind, entries, units, locale, onEdit }: MeasurementRowProps) {
@@ -148,13 +154,14 @@ interface HistoryItemProps {
   readonly kind: BodyMetricKind;
   readonly units: { readonly mass: MassUnit; readonly length: LengthUnit };
   readonly locale: string | undefined;
-  readonly onEdit: (row: BodyMetricRow) => void;
+  readonly onEdit: (row: BodyMetricRow, opener: HTMLElement | null) => void;
 }
 
 function HistoryItem({ row, kind, units, locale, onEdit }: HistoryItemProps) {
   const text = metricValueText(row, units, locale);
   const date = shortDate(row.day, locale);
   const note = row.note.trim();
+  const menuRef = useRef<HTMLSpanElement>(null);
   return (
     <li className="flex min-h-[44px] items-center gap-2 text-[length:var(--text-sm)]">
       <span className="min-w-0 flex-1">
@@ -165,26 +172,32 @@ function HistoryItem({ row, kind, units, locale, onEdit }: HistoryItemProps) {
       {isReadOnlyMetric(row) ? (
         <span className="text-fg-muted">{COPY.readOnly}</span>
       ) : (
-        <ActionMenu
-          trigger={
-            <IconButton aria-label={`Actions for ${KIND_LABELS[kind].toLowerCase()}, ${date}`}>
-              <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-            </IconButton>
-          }
-          items={[
-            { id: 'edit', label: 'Edit', icon: <Pencil className="h-4 w-4" aria-hidden="true" /> },
-            {
-              id: 'delete',
-              label: 'Delete',
-              destructive: true,
-              icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
-            },
-          ]}
-          onAction={(id) => {
-            if (id === 'edit') onEdit(row);
-            else void deleteMetric(row);
-          }}
-        />
+        <span ref={menuRef}>
+          <ActionMenu
+            trigger={
+              <IconButton aria-label={`Actions for ${KIND_LABELS[kind].toLowerCase()}, ${date}`}>
+                <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+              </IconButton>
+            }
+            items={[
+              {
+                id: 'edit',
+                label: 'Edit',
+                icon: <Pencil className="h-4 w-4" aria-hidden="true" />,
+              },
+              {
+                id: 'delete',
+                label: 'Delete',
+                destructive: true,
+                icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
+              },
+            ]}
+            onAction={(id) => {
+              if (id === 'edit') onEdit(row, menuRef.current?.querySelector('button') ?? null);
+              else void deleteMetric(row);
+            }}
+          />
+        </span>
       )}
     </li>
   );

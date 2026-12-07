@@ -1,5 +1,5 @@
 import { createRoute, lazyRouteComponent, type AnyRoute } from '@tanstack/react-router';
-import { validateBodySearch } from './search';
+import { validateBodySearch, validatePhotosSearch } from './search';
 
 /** `/body` (weight trend, measurements) and `/body/photos`. Both screens load on demand. */
 export function bodyRoutes(parent: AnyRoute): AnyRoute[] {
@@ -12,6 +12,7 @@ export function bodyRoutes(parent: AnyRoute): AnyRoute[] {
   const photos = createRoute({
     getParentRoute: () => parent,
     path: '/body/photos',
+    validateSearch: validatePhotosSearch,
     component: lazyRouteComponent(() => import('./photos/PhotosPage'), 'PhotosPage'),
   });
   return [body, photos];
