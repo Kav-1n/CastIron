@@ -37,9 +37,9 @@ export const SEARCH_PARAM_MAX = 200;
 
 /**
  * How a screen under a diary day sits next to the diary on desktop (≥ 1024 px):
- * - `pane`: in the diary's secondary pane, beside the diary (Add Food).
+ * - `pane`: in the diary's secondary pane, beside the diary (Add Food, B5c's Ask AI).
  * - `modal`: the diary stays full width and the child renders over it; the child draws its own `ModalDialog`
- *   (B5b's scanner, B5c's Ask AI).
+ *   (B5b's scanner).
  *
  * On iPhone every child takes the whole screen. A child without `foodLayout` is a `pane`.
  */

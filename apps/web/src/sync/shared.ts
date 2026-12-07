@@ -77,6 +77,34 @@ export function releaseBootListeners(): void {
   release?.();
 }
 
+/** The first wait before a lazy sync chunk that failed to download is loaded again. It doubles up to the max. */
+export const LOAD_RETRY_BASE_MS = 2_000;
+export const LOAD_RETRY_MAX_MS = 60_000;
+
+/**
+ * Calls `retry` once: after the `attempt`-th (0-based) retry delay, or at the next `online` event, whichever comes
+ * first. Without it, a lazy `import()` that fails (the connection dropped while the chunk downloaded) leaves sync
+ * stopped until the page reloads. Returns a function that cancels the retry.
+ */
+export function retryLoadLater(attempt: number, retry: () => void): () => void {
+  const delay = Math.min(LOAD_RETRY_BASE_MS * 2 ** Math.min(attempt, 10), LOAD_RETRY_MAX_MS);
+  const target = typeof window === 'undefined' ? null : window;
+  let pending = true;
+  const cancel = (): void => {
+    pending = false;
+    clearTimeout(timer);
+    target?.removeEventListener('online', fire);
+  };
+  const fire = (): void => {
+    if (!pending) return;
+    cancel();
+    retry();
+  };
+  const timer = setTimeout(fire, delay);
+  target?.addEventListener('online', fire);
+  return cancel;
+}
+
 /** Test seam: drops the boot listeners and forgets the boot. */
 export function resetBootForTests(): void {
   releaseBootListeners();

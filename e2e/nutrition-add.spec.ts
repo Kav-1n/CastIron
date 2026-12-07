@@ -27,7 +27,7 @@ test.describe('Add food', () => {
     test.setTimeout(60_000);
   });
 
-  test('[NU-2] logs a recent food from Today in three taps', async ({ page }) => {
+  test('[FD-10] logs a recent food from Today in three taps', async ({ page }) => {
     await seedRecords(page, {
       diaryEntries: [diaryEntry(OATS, { day: shiftDay(today, -1), grams: 60 })],
     });
@@ -52,7 +52,7 @@ test.describe('Add food', () => {
     ).toBeVisible();
   });
 
-  test('[NU-2] multi-add matches typed lines and takes a correction', async ({ page }) => {
+  test('[FD-8] multi-add matches typed lines and takes a correction', async ({ page }) => {
     await page.goto(`/food/${today}/add`);
     await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible({
       timeout: 15_000,

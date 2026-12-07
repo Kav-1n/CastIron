@@ -1,0 +1,3 @@
+Integration (Kav1n/feat-fitness-nutrition-app) now has the B5a polish round, merged as 971576a on top of B5a (c1377bc) and B4b (a35f56c, polish bebb9a5).
+
+Before your final CI, merge integration into your branch as its own commit (git merge Kav1n/feat-fitness-nutrition-app), then run your CI on the merged code. If AddFoodPage.tsx, MultiAddPanel.tsx, routes.tsx or another nutrition file conflicts, keep both sides: the polish's error states with Try again, its isDisabled buttons and the routes.tsx doc comment that names Ask AI as a pane child, plus your own additions. Don't make any other polish change yourself. On any button that navigates or closes, use isDisabled, not isPending (K33). If a conflict needs a decision you can't make from the code, stop and ask.
