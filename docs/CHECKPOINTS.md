@@ -991,3 +991,25 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - Checked with `git diff`: no F1 branch changes `packages/core/src/schema/`, so the B4c merge has no defaults to
   move (its note guessed otherwise). B4c merges cleanly into integration and conflicts only with B4b, in
   `app/boot.ts`.
+
+## 2026-12-07 05:06 EST — B6a built; review dispatched
+
+- **B6a** (gemini-4-neon high `ctx_941427a86dee`) finished at 05:01: HEAD `b0b763e` on `Kav1n/b6a-training`, 7
+  commits on integration's `74d0181`. The training core: TR-1 to TR-9, PG-6, PG-8, WB-1 and WB-2, with `routines/`
+  and `programs/` left free for B6b and the cross-feature exports in `features/training/index.ts`. Eager modules
+  (`index.ts`, `routes.tsx`, `hosts.tsx`, `logger/commands.ts`) import no values from `@castiron/core/schema`, zod
+  or `@/db`; route search uses the plain `parseExercisesSearch` and `parseHistorySearch` (`36f6e1b`). Its
+  `Shell.test.tsx` edit (`fa9abd6`) is blob `f93b59c`, the same as B5a's and B7a2's.
+- CI on 4945: format, lint, typecheck, build and audit pass; 105 unit files, 2,243 passed and 1 skipped (training
+  above its 80% line threshold); initial route 191.61 → 195.86 KB gzip; no console-guard allowances. Training E2E 28
+  of 28 in three projects and the Chromium full suite 50 of 50. WebKit failures: `shell.spec.ts:329` (the cancelled
+  catalog fetch, fixed on integration in `ec06a91`) and `shell.spec.ts:387` timing out on a retry after passing in
+  the full run (K24). `git merge-tree` against integration is clean.
+- Review dispatched at 05:05: claude-opus-5-5 high `ctx_acc5b38f8920` (E2E_PORT 4985, brief
+  `b6a-review-dispatch.txt`). Besides the review spec, it checks the B6b, B7b, B8 and B9 seams, the eager-code rule
+  through each import chain plus a sourcemap build (no zod or table-schema module in the initial chunks, which B4c's
+  guard will enforce at merge), the search parsers with hand-edited URLs, and decimal weight entry on the iPhone
+  keyboard.
+- Prepared for the next steps: re-review briefs for B7a2, B7a1 and B5a, and the F2 brief generator (now in this
+  session's scratch folder) with the eager-code rule, the B5a layout seam for B5b-1 and B5c, and new E2E ports
+  (B6b-1 4930, B7c 4935, B8 4995) clear of the review and merge-gate ports.

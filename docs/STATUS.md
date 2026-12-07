@@ -1,13 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 04:55 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 05:06 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`), B2b (exercise
-`needs`, `4214004`) and B2c (bodyweight substitutes and catalog fixes, `6f60c10`) are merged. Building: B6a
-(training). Fixing after review: B4b (sync engine), B5a (food diary), B7a1 (onboarding, targets and wellbeing) and B7a2 (body
-metrics). In review: B4c (entry bundle diet: 191.61 → 165.31 KB gzip). The shared bundle fix (`74d0181`, K29) and its rule clarification
+`needs`, `4214004`) and B2c (bodyweight substitutes and catalog fixes, `6f60c10`) are merged.
+Fixing after review: B4b (sync engine), B5a (food diary), B7a1 (onboarding, targets and wellbeing) and B7a2 (body
+metrics). In review: B6a (training) and B4c (entry bundle diet: 191.61 → 165.31 KB gzip). The shared bundle fix (`74d0181`, K29) and its rule clarification
 (`5f32c3c`) are on integration; B5a, B6a and B7a1 merged them. The `db-csp` WebKit budget fix (K24, `220c7be`) is on
 integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
@@ -32,7 +32,7 @@ integration.**
   |---|---|---|---|---|
   | B4b fix round (review gemini-carbon `ctx_56e2315a4890`: FIX NEEDED) | `ctx_9235e045944a` (follow-up of `ctx_7662c23c4666`) | claude-opus | `b4b-sync` | 4910 |
   | B5a fix round (review gemini-carbon `ctx_d9cf817b5135`: FIX NEEDED) | `ctx_6fd6eeceb137` (follow-up of `ctx_b2d06ee4f1e3`) | claude-opus | `b5a-food-diary` | 4940 |
-  | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
+  | B6a review (built by gemini-neon `ctx_941427a86dee`) | `ctx_acc5b38f8920` | claude-opus | `b6a-training` | 4985 |
   | B7a1 fix round (review gemini-neon `ctx_55a96b58dc98`: FIX NEEDED) | `ctx_d9e3ef1bbd5d` (follow-up of `ctx_21b4881fd4b0`) | claude-sonnet | `b7a1-onboarding` | 4975 |
   | B7a2 fix round (review gemini-neon `ctx_9f70f7137610`: FIX NEEDED) | `ctx_aab3d4fc9f54` (follow-up of `ctx_64bbafe2abcc`) | claude-sonnet | `b7a2-body` | 4980 |
   | B4c review (built by claude-opus `ctx_3aaf085002f2`) | `ctx_0baa8801bbf2` | gemini-carbon | `b4c-bundle` | 4965 |
@@ -100,7 +100,9 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
-2. **F1 wave** (from the U1f merge): B6a (gemini-neon, review claude-opus) is running. **B7a2**: built (HEAD
+2. **F1 wave** (from the U1f merge): **B6a**: built (worker_done 05:01, HEAD `b0b763e`, 195.86 KB gzip, zod-free
+   route search parsers, the approved `Shell.test.tsx` blob `f93b59c`) → review by claude-opus `ctx_acc5b38f8920`
+   (E2E_PORT 4985, since 05:05) → merge. **B7a2**: built (HEAD
    `c3339a2`) → review FIX NEEDED (0 blocker, 5 major, 6 minor, 3 nit; `5269000`) → fix round sent at 04:22
    (follow-up dispatch `ctx_aab3d4fc9f54`, E2E_PORT 4980; all 14 issues plus a Zod-free `search.ts`) → re-review by
    `ctx_9f70f7137610` → merge. **B7a1**: built (HEAD `60fa2b1`, 195.45 KB gzip) → review FIX NEEDED (0 blocker, 3
