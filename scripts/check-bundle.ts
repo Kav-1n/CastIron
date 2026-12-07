@@ -1,15 +1,32 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-const MAX_INITIAL_GZIP_BYTES = 200 * 1024;
+export const MAX_INITIAL_GZIP_BYTES = 200 * 1024;
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST_DIR = join(REPO_ROOT, 'apps', 'web', 'dist');
 const INDEX_HTML = join(DIST_DIR, 'index.html');
+/** Written by the `castiron:chunk-modules` plugin in `apps/web/vite.config.ts`. */
+const CHUNK_MODULES_JSON = join(DIST_DIR, '.vite', 'chunk-modules.json');
+/** How many of the largest initial-route modules to print. */
+export const LARGEST_COUNT = 15;
+
+/**
+ * Modules that must never be in an initial-route chunk (B4c): Zod and the synced-table schemas, which only validation
+ * needs (local writes, sync, import, the idle settings check), never the first render. Ids are repo-relative.
+ */
+export const FORBIDDEN_INITIAL_MODULES: readonly { readonly what: string; readonly re: RegExp }[] =
+  [
+    { what: 'Zod', re: /(^|\/)node_modules\/zod\// },
+    {
+      what: 'a table schema',
+      re: /(^|\/)(packages\/core|node_modules\/@castiron\/core)\/src\/schema\/tables\//,
+    },
+  ];
 
 /** Extracts `<script ... src="...">` and `<link rel="modulepreload" ... href="...">` paths from index.html. */
-function findHtmlEntryScripts(html: string): string[] {
+export function findHtmlEntryScripts(html: string): string[] {
   const paths = new Set<string>();
   const scriptTagRe = /<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi;
   for (const match of html.matchAll(scriptTagRe)) {
@@ -35,7 +52,7 @@ function findHtmlEntryScripts(html: string): string[] {
  * Extracts static ES module import/re-export relative specifiers from bundled JS.
  * Strictly ignores dynamic `import(...)` so lazy route chunks and workers are excluded.
  */
-function findStaticImports(code: string): string[] {
+export function findStaticImports(code: string): string[] {
   const specifiers = new Set<string>();
   // Matches: import ... from "./chunk.js" | export ... from "./chunk.js"
   const fromRe =
@@ -85,6 +102,79 @@ function collectInitialJsFiles(): string[] {
   return [...visited].sort();
 }
 
+/** `dist/.vite/chunk-modules.json`: chunk file name (relative to `dist/`) → module id → rendered length. */
+export interface ChunkModulesReport {
+  readonly chunks: Readonly<Record<string, Readonly<Record<string, number>>>>;
+}
+
+/** One module of an initial-route chunk. */
+export interface InitialModule {
+  readonly chunk: string;
+  readonly id: string;
+  readonly renderedLength: number;
+}
+
+/** Checks the shape of a parsed `chunk-modules.json`. Throws on anything else. */
+export function parseChunkModulesReport(value: unknown): ChunkModulesReport {
+  const chunks = (value as { chunks?: unknown } | null)?.chunks;
+  if (typeof chunks !== 'object' || chunks === null || Array.isArray(chunks)) {
+    throw new Error('chunk-modules.json has no "chunks" object');
+  }
+  for (const [file, modules] of Object.entries(chunks as Record<string, unknown>)) {
+    if (typeof modules !== 'object' || modules === null || Array.isArray(modules)) {
+      throw new Error(`chunk-modules.json: "${file}" is not a module map`);
+    }
+    for (const [id, length] of Object.entries(modules)) {
+      if (typeof length !== 'number' || !Number.isFinite(length) || length < 0) {
+        throw new Error(`chunk-modules.json: "${file}" → "${id}" has no valid length`);
+      }
+    }
+  }
+  return { chunks: chunks as ChunkModulesReport['chunks'] };
+}
+
+/**
+ * The modules of the given initial-route chunks (file names relative to `dist/`, `/` separators). Throws when a chunk
+ * is missing from the report, which means the report is stale or the plugin did not run.
+ */
+export function initialModules(
+  report: ChunkModulesReport,
+  files: readonly string[],
+): InitialModule[] {
+  const out: InitialModule[] = [];
+  for (const chunk of files) {
+    const modules = report.chunks[chunk];
+    if (modules === undefined) {
+      throw new Error(
+        `${chunk} is not in chunk-modules.json; rebuild with "npm run build" (castiron:chunk-modules plugin).`,
+      );
+    }
+    for (const [id, renderedLength] of Object.entries(modules)) {
+      out.push({ chunk, id, renderedLength });
+    }
+  }
+  return out;
+}
+
+/** The initial-route modules that {@link FORBIDDEN_INITIAL_MODULES} bans, each with what it is. */
+export function forbiddenModules(
+  modules: readonly InitialModule[],
+): { readonly module: InitialModule; readonly what: string }[] {
+  const out: { module: InitialModule; what: string }[] = [];
+  for (const module of modules) {
+    const rule = FORBIDDEN_INITIAL_MODULES.find(({ re }) => re.test(module.id));
+    if (rule !== undefined) out.push({ module, what: rule.what });
+  }
+  return out;
+}
+
+/** The `count` largest modules by rendered length, largest first (ties by id). */
+export function largestModules(modules: readonly InitialModule[], count: number): InitialModule[] {
+  return [...modules]
+    .sort((a, b) => b.renderedLength - a.renderedLength || a.id.localeCompare(b.id))
+    .slice(0, count);
+}
+
 function formatKb(bytes: number): string {
   return `${(bytes / 1024).toFixed(2)} KB`;
 }
@@ -93,6 +183,7 @@ function main(): void {
   const files = collectInitialJsFiles();
   let totalRaw = 0;
   let totalGzip = 0;
+  let failed = false;
 
   console.log('Initial route JS bundle check (budget: 200.00 KB gzip):');
   for (const filePath of files) {
@@ -110,15 +201,48 @@ function main(): void {
     `  ${'TOTAL'.padEnd(42)} raw ${formatKb(totalRaw).padStart(9)} | gzip ${formatKb(totalGzip).padStart(9)}`,
   );
 
+  if (!existsSync(CHUNK_MODULES_JSON)) {
+    console.error(
+      `FAIL: ${CHUNK_MODULES_JSON} is missing; build with "npm run build" (castiron:chunk-modules plugin in apps/web/vite.config.ts).`,
+    );
+    process.exit(1);
+  }
+  const report = parseChunkModulesReport(JSON.parse(readFileSync(CHUNK_MODULES_JSON, 'utf8')));
+  const modules = initialModules(
+    report,
+    files.map((filePath) => filePath.slice(DIST_DIR.length + 1).replace(/\\/g, '/')),
+  );
+
+  console.log(`Largest initial-route modules (rendered size, before minification):`);
+  for (const module of largestModules(modules, LARGEST_COUNT)) {
+    console.log(`  ${formatKb(module.renderedLength).padStart(10)}  ${module.id}`);
+  }
+
+  const banned = forbiddenModules(modules);
+  if (banned.length > 0) {
+    console.error(
+      `FAIL: ${String(banned.length)} module(s) that only validation needs are in the initial route (B4c). Import zod-free values from @castiron/core/schema/base and load validation lazily:`,
+    );
+    for (const { module, what } of banned) {
+      console.error(`  ${module.id} (${what}, in ${module.chunk})`);
+    }
+    failed = true;
+  }
+
   if (totalGzip > MAX_INITIAL_GZIP_BYTES) {
     console.error(
       `FAIL: Initial route JS is ${formatKb(totalGzip)} gzip, exceeding the ${formatKb(MAX_INITIAL_GZIP_BYTES)} budget (ADR-0002).`,
     );
-    process.exit(1);
+    failed = true;
   }
 
+  if (failed) process.exit(1);
   const remaining = MAX_INITIAL_GZIP_BYTES - totalGzip;
   console.log(`PASS: Within 200 KB gzip budget (${formatKb(remaining)} headroom).`);
 }
 
-main();
+// Run only as a script (`node scripts/check-bundle.ts`), not when a test imports the helpers.
+const invokedPath = process.argv[1];
+if (invokedPath !== undefined && resolve(invokedPath) === fileURLToPath(import.meta.url)) {
+  main();
+}
