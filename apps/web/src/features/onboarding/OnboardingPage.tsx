@@ -1,0 +1,366 @@
+import { Suspense, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useNavigate, useParams } from '@tanstack/react-router';
+import { ChevronLeft } from 'lucide-react';
+import { assessProfile } from '@/features/targets';
+import { announcePolite } from '@/ui/Toast';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
+import { todayDay } from '@/lib/dates';
+import { clearDraft, writeDraft, type OnboardingDraft } from './draft';
+import {
+  finishOnboarding,
+  planOnboarding,
+  SETUP_FAILED_NOTICE,
+  type OnboardingPlan,
+} from './finish';
+import { FocusStep } from './FocusStep';
+import { GoalStep } from './GoalStep';
+import { loadOnboarding, saveUnits, type LoadedOnboarding } from './load';
+import { ProfileStep } from './ProfileStep';
+import { onboardingSteps } from './slots';
+import { isStepId, stepTitle, visibleSteps, type StepId } from './steps';
+import { SummaryStep } from './SummaryStep';
+import { UnitsStep } from './UnitsStep';
+
+type Load =
+  | { readonly status: 'loading' }
+  | { readonly status: 'error' }
+  | { readonly status: 'ready'; readonly loaded: LoadedOnboarding };
+
+type PlanResult =
+  { readonly status: 'error' } | { readonly status: 'ready'; readonly plan: OnboardingPlan };
+
+/** A plan result belongs to the draft and attempt it was worked out for; any other pair means it is loading. */
+interface PlanState {
+  readonly draft: OnboardingDraft;
+  readonly attempt: number;
+  readonly result: PlanResult;
+}
+
+/** `/onboarding/$step`: the five-step setup (ON-2). Every answer lives in the draft until the summary's one write. */
+export function OnboardingPage() {
+  const stepParam: unknown = useParams({
+    strict: false,
+    select: (params: Record<string, unknown>): unknown => params.step,
+  });
+  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadOnboarding().then(
+      (loaded) => {
+        if (!cancelled) setLoad({ status: 'ready', loaded });
+      },
+      () => {
+        if (!cancelled) setLoad({ status: 'error' });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+
+  const step = typeof stepParam === 'string' && isStepId(stepParam) ? stepParam : null;
+
+  if (load.status === 'loading') {
+    return (
+      <div className="mx-auto w-full max-w-[560px] p-4">
+        <LoadingSkeleton lines={5} label="Loading setup" />
+      </div>
+    );
+  }
+  if (load.status === 'error' || step === null) {
+    return (
+      <div className="mx-auto w-full max-w-[560px] p-4">
+        <ErrorState
+          title="Setup didn't load"
+          description="Your data is safe on this device. Try again."
+          onRetry={() => {
+            setLoad({ status: 'loading' });
+            setAttempt((value) => value + 1);
+          }}
+        />
+      </div>
+    );
+  }
+  return <OnboardingFlow key={attempt} step={step} initial={load.loaded.draft} />;
+}
+
+interface FlowProps {
+  readonly step: StepId;
+  readonly initial: OnboardingDraft;
+}
+
+/**
+ * "Step N of M" as a labelled progress bar. Plain markup on purpose: the shared `ProgressBar` pulls React Aria's
+ * number-formatting and label hooks into the initial route chunk (200 KB budget) as soon as a lazy route uses it.
+ */
+function StepProgress({ step, total }: { readonly step: number; readonly total: number }) {
+  const label = `Step ${String(step)} of ${String(total)}`;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[length:var(--text-sm)] font-medium text-fg">{label}</span>
+      <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={step}
+        data-ui="progress-track"
+        className="h-2 w-full overflow-hidden rounded-[var(--radius-full)] bg-surface-sunken"
+      >
+        <div
+          data-ui="progress-fill"
+          className="h-full rounded-[var(--radius-full)] bg-accent transition-[width] duration-[var(--duration-normal)]"
+          style={{ width: `${String((step / total) * 100)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function OnboardingFlow({ step, initial }: FlowProps) {
+  const navigate = useNavigate();
+  const slots = onboardingSteps;
+  const steps = visibleSteps(slots);
+  const [today] = useState(() => todayDay());
+  const [draft, setDraft] = useState(initial);
+  // Per-step state is keyed by the step it belongs to, so moving on resets it without an effect.
+  const [slotState, setSlotState] = useState<{ step: StepId; valid: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failedAt, setFailedAt] = useState<StepId | null>(null);
+  const [planState, setPlanState] = useState<PlanState | null>(null);
+  const [planAttempt, setPlanAttempt] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  const index = steps.indexOf(step);
+  const total = steps.length;
+  const title = stepTitle(step, slots);
+  const programHidden = step === 'program' && index === -1;
+  const previous = index > 0 ? steps[index - 1] : undefined;
+  const next = index >= 0 ? steps[index + 1] : undefined;
+
+  const slotValid = slotState?.step === step ? slotState.valid : true;
+  const failed = failedAt === step;
+  const plan: { status: 'loading' } | PlanResult =
+    planState?.draft === draft && planState.attempt === planAttempt
+      ? planState.result
+      : { status: 'loading' };
+
+  const update = (patch: Partial<OnboardingDraft>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+    setFailedAt(null);
+  };
+  const setSlotValid = (valid: boolean) => {
+    setSlotState({ step, valid });
+  };
+
+  // A reload keeps the draft.
+  useEffect(() => {
+    writeDraft(draft);
+  }, [draft]);
+
+  // The program step is hidden until a feature registers one.
+  useEffect(() => {
+    if (programHidden) void navigate({ to: '/onboarding/summary', replace: true });
+  }, [programHidden, navigate]);
+
+  // Focus moves to the step heading and the change is announced. Deferred: the shell focuses `main` on navigation.
+  useEffect(() => {
+    if (index < 0) return;
+    announcePolite(`Step ${String(index + 1)} of ${String(total)}: ${title}`);
+    const id = window.setTimeout(() => {
+      heading.current?.focus({ preventScroll: true });
+    }, 0);
+    return () => {
+      window.clearTimeout(id);
+    };
+  }, [index, total, title]);
+
+  // The summary's plan follows the draft.
+  useEffect(() => {
+    if (step !== 'summary') return;
+    let cancelled = false;
+    planOnboarding(draft, today).then(
+      (result) => {
+        if (!cancelled)
+          setPlanState({ draft, attempt: planAttempt, result: { status: 'ready', plan: result } });
+      },
+      () => {
+        if (!cancelled) setPlanState({ draft, attempt: planAttempt, result: { status: 'error' } });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [step, draft, today, planAttempt]);
+
+  if (programHidden) return null;
+
+  const go = (target: StepId) => {
+    void navigate({ to: `/onboarding/${target}` });
+  };
+
+  const assessment = assessProfile(draft.profile, today);
+  const canContinue =
+    step === 'profile'
+      ? assessment.valid
+      : step === 'program'
+        ? slotValid
+        : step === 'summary'
+          ? plan.status === 'ready'
+          : true;
+
+  const finish = async (answers: OnboardingDraft) => {
+    setBusy(true);
+    setFailedAt(null);
+    try {
+      await finishOnboarding(answers);
+      clearDraft();
+      await navigate({ to: '/today' });
+    } catch {
+      setFailedAt(step);
+      setBusy(false);
+    }
+  };
+
+  const advance = async () => {
+    if (busy || !canContinue) return;
+    if (step === 'summary') {
+      await finish(draft);
+      return;
+    }
+    setBusy(true);
+    setFailedAt(null);
+    try {
+      if (step === 'units') await saveUnits(draft.units);
+      if (step === 'profile') update({ skippedProfile: false, skippedGoal: false });
+      if (step === 'goal') update({ skippedGoal: false });
+      if (next !== undefined) go(next);
+    } catch {
+      setFailedAt(step);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const skip = async () => {
+    if (busy) return;
+    if (step === 'summary') {
+      // Skipping the summary turns targets off but keeps everything else the user answered.
+      await finish({ ...draft, skippedGoal: true });
+      return;
+    }
+    if (step === 'profile') update({ skippedProfile: true, skippedGoal: true });
+    if (step === 'goal') update({ skippedGoal: true });
+    if (step === 'program') {
+      update({
+        slots: Object.fromEntries(Object.entries(draft.slots).filter(([key]) => key !== 'program')),
+      });
+    }
+    // Skipping the profile also skips the goal: a goal needs the profile to mean anything.
+    const after = step === 'profile' ? steps[steps.indexOf('goal') + 1] : next;
+    if (after !== undefined) go(after);
+  };
+
+  const onSubmit = (event: SyntheticEvent) => {
+    event.preventDefault();
+    void advance();
+  };
+
+  const isSummary = step === 'summary';
+  const SlotComponent = slots.find((candidate) => candidate.id === step)?.Component;
+
+  return (
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      className="mx-auto flex min-h-full w-full max-w-[560px] flex-col lg:my-auto lg:min-h-0 lg:rounded-[var(--radius-lg)] lg:border lg:border-line-subtle lg:bg-surface-raised"
+    >
+      <header className="flex flex-col gap-2 px-4 pt-[calc(var(--space-2)+var(--safe-top))] pb-3 lg:pt-3">
+        <div className="flex items-center justify-between gap-2">
+          {previous === undefined ? (
+            <span className="h-[44px] w-[44px]" aria-hidden="true" />
+          ) : (
+            <Button
+              variant="ghost"
+              isDisabled={busy}
+              leadingIcon={<ChevronLeft className="h-5 w-5" aria-hidden="true" />}
+              onPress={() => {
+                go(previous);
+              }}
+            >
+              Back
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            isDisabled={busy}
+            onPress={() => {
+              void skip();
+            }}
+          >
+            Skip
+          </Button>
+        </div>
+        <StepProgress step={index + 1} total={total} />
+      </header>
+
+      <div className="flex flex-1 flex-col gap-5 px-4 pb-6">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="m-0 text-[length:var(--text-2xl)] font-bold tracking-tight text-fg outline-none"
+        >
+          {title}
+        </h1>
+        {step === 'units' ? <UnitsStep draft={draft} update={update} /> : null}
+        {step === 'focus' ? <FocusStep draft={draft} update={update} /> : null}
+        {step === 'profile' ? <ProfileStep draft={draft} update={update} today={today} /> : null}
+        {step === 'goal' ? <GoalStep draft={draft} update={update} today={today} /> : null}
+        {SlotComponent === undefined ? null : (
+          <Suspense fallback={<LoadingSkeleton lines={4} label="Loading" />}>
+            <SlotComponent
+              value={draft.slots[step]}
+              onChange={(value) => {
+                update({ slots: { ...draft.slots, [step]: value } });
+              }}
+              setValid={setSlotValid}
+            />
+          </Suspense>
+        )}
+        {isSummary && plan.status === 'loading' ? (
+          <LoadingSkeleton lines={4} label="Working out your targets" />
+        ) : null}
+        {isSummary && plan.status === 'error' ? (
+          <ErrorState
+            title="Targets didn't load"
+            description="Your answers are kept. Try again."
+            onRetry={() => {
+              setPlanAttempt((value) => value + 1);
+            }}
+          />
+        ) : null}
+        {isSummary && plan.status === 'ready' ? (
+          <SummaryStep plan={plan.plan} units={draft.units} numbersLight={draft.numbersLight} />
+        ) : null}
+        {failed ? <Banner variant="danger">{SETUP_FAILED_NOTICE}</Banner> : null}
+      </div>
+
+      <footer className="sticky bottom-0 border-t border-line-subtle bg-surface px-4 pt-3 pb-[calc(var(--space-3)+var(--safe-bottom))] lg:rounded-b-[var(--radius-lg)]">
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          fullWidth
+          isPending={busy}
+          isDisabled={!canContinue}
+        >
+          {isSummary ? 'Start using Castiron' : 'Next'}
+        </Button>
+      </footer>
+    </form>
+  );
+}
