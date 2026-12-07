@@ -196,3 +196,99 @@ Tail of CI output:
   - 48 MP HEIC/JPEG decode memory and EXIF orientation via `createImageBitmap(..., { imageOrientation: 'from-image' })`;
   - iOS software keyboard (`inputMode="decimal"`, visual viewport inset, and whether React Aria's `waitForKeyboard` behaves differently with a real software keyboard vs desktop #8);
   - Standalone safe areas and Dynamic Type scaling.
+
+
+---
+
+## Re-review 1
+
+VERDICT: PASS
+
+- **Reviewer:** Gemini 4 Neon (High) (independent family from author Claude Sonnet 5.5 High)
+- **Branch / HEAD:** `Kav1n/b7a2-body` at `6913204` (delta `5269000..6913204`, merged integration `c1e8529` via `518cccc` and `3277178`)
+- **Summary:** All 5 round-0 major issues and B4c's Zod-free entry-bundle diet are resolved (`0` blockers, `0` majors, `3` minors, `1` nit). Every Body unit and E2E test passes across Chromium, iPhone WebKit and Desktop WebKit (aside from the documented Windows WebKit photo-encode skips). The remaining 3 minors (`MetricSheet` still triggering React Aria's 600 ms invisible-sheet stall via `rAF` input focus, read-side `longDate` guard for corrupt photo rows, and missing story→test table in `docs/notes/B7a2.md`) and 1 nit (chart screenshot canvas timing) do not block merge and have exact fixes below.
+
+### CI, Coverage & Bundle Verification (Fresh `apps/web/dist`)
+
+Deleted `apps/web/dist` and ran every CI stage sequentially on `6913204` with `. .\scripts\env.ps1`, `$env:E2E_PORT = '4952'`, Vitest `--maxWorkers=2`, and Playwright `--workers=2`:
+
+| Stage | Exit | Result |
+| --- | ---: | --- |
+| `npm run format:check` | 0 | All matched files use Prettier code style |
+| `npm run lint` | 0 | Whole-repo ESLint (`--max-warnings 0`) clean |
+| `npm run typecheck` | 0 | All workspaces, root `tsconfig.json`, and `e2e/tsconfig.json` clean |
+| `npm run test:coverage -- --maxWorkers=2` | 0 | **113 files passed (113)**, **2,374 passed \| 1 skipped (2,375)**, 387.63 s |
+| `npm run test:scripts` | 0 | **5 suites, 8 passed, 0 failed** (`scripts/*.test.ts`) |
+| `npm run build` | 0 | Clean production + SW build (`22.32 s` + `688 ms` SW; 3,891 modules) |
+| `npm run check:bundle` | 0 | **`TOTAL raw 510.34 KB \| gzip 169.67 KB`** (`+4.36 KB` over integration's `165.31 KB`); **`PASS: Within 200 KB gzip budget (30.33 KB headroom).`** |
+| `npm run e2e -- --workers=2` (`E2E_PORT=4952`) | 1 | **252 passed, 18 skipped, 3 failed** (`11.5 m`). **100% of Body E2E tests passed** across all 3 projects (16 documented Windows WebKit photo-encode skips + 2 pre-existing `db-perf` WebKit skips). All 3 failures were in non-B7a2 `desktop-webkit` specs under heavy load (K24): `db-liveupdate.spec.ts:45`, `shell.spec.ts:121`, `shell.spec.ts:253` |
+| Isolated WebKit rerun (`e2e/db-liveupdate.spec.ts e2e/shell.spec.ts --project=desktop-webkit --workers=1`) | 1 | **16 passed, 2 failed** (`4.2 m`). Both `shell.spec.ts:121` and `shell.spec.ts:253` passed; `shell.spec.ts:80` hit the same WebKit `addBtn` focus timeout, and `db-liveupdate.spec.ts:45` hit the unrelated `catalog.ts` `castiron-data` broadcast race (`posts: 1`, verified `features/body` never broadcasts on `castiron-data`) |
+| `npm run audit` | 0 | 4 pre-existing moderate advisories (`glob`/`minimatch`, K20), 0 high/critical |
+
+- **Coverage (fresh v8 report):**
+  - `apps/web/src/features/body`: **88.17% statements, 79.13% branches, 83.75% functions, 90.10% lines** (threshold 80% lines — PASS).
+  - `apps/web/src/features/body/photos`: **81.25% statements, 79.16% branches, 86.20% functions, 81.52% lines** (PASS).
+  - `packages/core/src/body`: **100% statements, 100% branches, 100% functions, 100% lines** (`navy.ts` 100%, 11 tests).
+- **Entry-chunk B7a2 module audit (`apps/web/node_modules/.vite/chunk-modules.json`):**
+  - Exactly the 4 expected eager B7a2 modules are in the initial-route chunks (2,867 B rendered before minification):
+    - `apps/web/src/features/body/TodayCardEntry.tsx` (419 B, in `assets/commands-CK92nMXA.js`)
+    - `apps/web/src/features/body/routes.tsx` (609 B, in `assets/commands-CK92nMXA.js`)
+    - `apps/web/src/features/body/index.ts` (736 B, in `assets/commands-CK92nMXA.js`)
+    - `apps/web/src/features/body/search.ts` (1,103 B, in `assets/search-7OWGOvQf.js`)
+  - Zero `node_modules/zod/`, zero `packages/core/src/schema/tables/`, zero `uplot`, zero `data.ts` or `TodayWeightCard.tsx` (`assets/TodayWeightCard-BjvZQ3wV.js` is lazy at 0.57 KB gzip).
+- **Merge & scope verification:**
+  - `git rev-parse HEAD:apps/web/src/app/Shell.test.tsx` matches `f93b59cf95b9a547ef349fda68c8c92caf7b9983` (exact approved blob `f93b59c`).
+  - `git diff 518cccc^2..518cccc` and `git diff 3277178^2..3277178` excluding B7a2 allowed paths and `Shell.test.tsx` are empty — integration (`62b9778`, `c1e8529`, `e64545f`) merged cleanly with zero lost changes and zero out-of-scope edits.
+  - `git diff --stat c1e8529...HEAD` touches only `apps/web/src/features/body/**`, `packages/core/src/body/{navy.ts,navy.test.ts,index.ts}`, `e2e/body-*.spec.ts`, `e2e/fixtures/body/**`, `vitest.config.ts`, `docs/notes/B7a2*.md`, and `apps/web/src/app/Shell.test.tsx`.
+
+### Status of All 15 Fix-Round Items
+
+| # | Fix-brief item | Status | Evidence |
+| --- | --- | --- | --- |
+| 1 | Empty/invalid photo date crashes `/body/photos` | **PARTLY FIXED** | Write-side **FIXED**: `AddPhotoSheet.tsx:41-48` rejects `!isDay(day)` (`"Choose a date for this photo."`) and `day > todayDay()` (`"Pick today or an earlier day."`); `photos/store.ts:26` guards `if (!isDay(day)) return { ok: false, reason: 'failed' };`. Live Chromium probe confirmed empty (`""`) and future (`2099-01-01`) dates show field errors and write `0` rows. Read-side (`text.ts:68-70` `longDate`) is still unguarded against a pre-existing corrupt row with `day: ""` (see New Issue #2 below). |
+| 2 | Weight trend chart (X-axis labels, series order, excluded outliers, double card, all-excluded copy) | **FIXED** | `WeightTrendCard.tsx:53-105` omits `xValues`, orders `[Trend, Weight, Excluded?]`, adds an `Excluded` `pointsOnly` series & data-table column, and shows `COPY.allExcluded` (`"All weigh-ins are excluded from your trend..."`) with `canvasCount: 0` when all rows are excluded. `BodyPage.tsx:109-115` removes the outer `<Card>` (`nestedCard: false`). Live Chromium probe at 390 and 1440 confirmed rendered `<canvas>` (`3,155`–`8,012` non-empty pixels), X-axis dates, solid `--chart-1` Trend line, lavender Weight dots, emerald Excluded point at 95 kg, and data-table headers `['Date', 'Trend (kg)', 'Weight (kg)', 'Excluded (kg)']` with `Dec 7 / — / — / 95 kg`. (See Nit #4 on screenshot canvas timing in `.shots/B7a2/`.) |
+| 3 | Compare slider `clipPath` direction & `%` output | **FIXED** | `ComparePanel.tsx:124,140` uses `clipPath: inset(0 0 0 ${100 - reveal}%)` and `${state.getThumbValue(0)}%`. Live Chromium probe: initial `50` / `50%` / `inset(0px 0px 0px 50%)`; `Home` → `0` / `0%` / `inset(0px 0px 0px 100%)`; `End` → `100` / `100%` / `inset(0px 0px 0px 0%)`; `ArrowLeft` → `99` / `99%` / `inset(0px 0px 0px 1%)`. |
+| 4 | Export `getWeightTrend` from `features/body/index.ts` | **FIXED** | `features/body/index.ts:7-8` exports `getWeightTrend`, `useWeightTrend`, `TrendPoint`, `WeightTrend`, `WeightTrendValue` via lazy dynamic import without pulling `data.ts` or Dexie queries into initial chunks. |
+| 5 | `BodyPage` trend error state & retry | **FIXED** | `BodyPage.tsx:28-41,48,82-83,108-122` renders `<ErrorState title="The trend couldn't load" onRetry={onRetryTrend} />` in the trend slot while keeping `WeighInHistory` and `MeasurementsPanel` usable. Verified against `db/derived.ts:140-163`: incrementing `attempt` remounts `BodyContent` with fresh `useDerived` (`failed = null`) and restarts compute. Unit-tested in `BodyPage.test.tsx`. |
+| 6 | Replace `@/ui` barrel imports in `features/body/` | **FIXED** | `0` imports from `'@/ui'` remain anywhere under `apps/web/src/features/body/**`. |
+| 7 | Focus return on close (`+ Measure`, EmptyState `Log weigh-in`, row `Edit`, `PhotoViewer`) | **FIXED** | `openerOf()` in `chrome.tsx:91-95` wired across `BodyPage`, `WeighInHistory`, `MeasurementsPanel`, `PhotosPage`, `PhotoViewer`. Live Chromium probe verified Escape returns focus to the exact opener element for all 5 paths: `+ Measure`, EmptyState `Log weigh-in` (not header button), weigh-in row `Actions` trigger, measurement row `Actions` trigger, and the clicked photo thumbnail button. |
+| 8 | `MetricSheet` 600 ms `opacity: 0` lag on open | **NOT FIXED** | `MetricSheet.tsx:113-123` replaced `autoFocus` with `requestAnimationFrame(() => input.focus())`, which still triggers React Aria's `O = 600` ms `willOpenKeyboard` mask (`opacity: 0; clip-path: inset(50%)` from 88 ms through 670 ms; see New Issue #1 below). Sheet screenshots are opaque only because E2E added `sheetOpaque()` polling. |
+| 9 | URL filters (`/body` `range`, `/body/photos` `pose` & `compare`) | **FIXED** | Plain parsers in `search.ts` wired with `replace: true`. Live Chromium probe confirmed hand-edited bogus URLs (`/body?range=bogus&sheet=bogus`, `/body/photos?pose=bogus&compare=maybe&photo=abc`) open cleanly with defaults and zero errors; `/body?range=1y` and `/body/photos?pose=front&compare=true` both survive reload AND navigating away + Back. |
+| 10 | Navy 1-decimal formatting & height bounds | **FIXED** | `navyAssist.ts:38-39,52-58` checks `NAVY_BODY_FAT.heightCm` (`[100, 275]`) and formats with `navyPctText` (1 decimal); `MetricSheet.tsx:444,459` uses `navyPctText`. Live Chromium verified `heightCm: 80` hides Navy, `heightCm: 180` shows `"Estimate: 19.8%..."`, and `heightCm: 280` is rejected by schema + guarded in `navyEligibility` unit tests. |
+| 11 | `normalizeText` & `NOTE_MAX` | **FIXED** | `writes.ts:45` normalizes notes with `normalizeText`; `MetricSheet.tsx:168-172` rejects `normalizeText(note).length > NOTE_MAX` (`2000`). Live Chromium verified a 2,001-char note shows the `"2,000"` error and keeps the sheet open. |
+| 12 | Locale decimal example & `whitespace-nowrap` on weights | **FIXED** | `entry.ts:112` uses `formatNumber(78.4, { minimumFractionDigits: 1, maximumFractionDigits: 1, locale })`; `WeighInHistory.tsx:126,129` sets `whitespace-nowrap` on Weight and Trend cells (`95.0 kg` stays on one line at 390 px). |
+| 13 | Comments explaining `disableRules` in E2E | **FIXED** | All 4 `disableRules` calls in `e2e/body-{weight,measure,photos}.spec.ts` explain that React Aria marks `#root` inert while the sheet/dialog is open. |
+| 14 | Complete `docs/notes/B7a2.md` | **PARTLY FIXED** | Added Fix round table, CI/coverage/bundle numbers, screenshot list, `ui/` candidates, and design deviations; **story → test table** is still missing (see New Issue #3 below). |
+| 15 | Zod-free eager code & B4c entry bundle | **FIXED** | `search.ts` uses plain parsers; eager modules have zero value imports from `@castiron/core/schema`, `zod`, or `@/db`; `check:bundle` passes at **169.67 KB gzip** (30.33 KB headroom). |
+
+### Remaining / New Issues (Most Severe First)
+
+#### 1. [minor] `apps/web/src/features/body/MetricSheet.tsx:113-123` — Replacing `autoFocus` with `requestAnimationFrame(() => input.focus())` still triggers React Aria's 600 ms `opacity: 0` sheet stall, and line 113 contains a stray BEL (`\x07`) control character
+
+- **What is wrong:** `MetricSheet.tsx:115-123` focuses the first visible `<input>` inside a `requestAnimationFrame` on mount to avoid the round-0 `autoFocus` delay. However, React Aria's `useViewportSize` / `willOpenKeyboard` listener (`window.addEventListener('focus', ..., { capture: true })` with `O = 600` in `Dialog-GmFzJ-0t.js`) still intercepts that text-input focus during `ModalOverlay` enter and holds both `ModalOverlay` and `[data-ui="sheet"]` invisible (`opacity: 0; clip: rect(0px, 0px, 0px, 0px); clip-path: inset(50%); mask-image: linear-gradient(...)`) for ~600 ms on every open (click or deep-link). The comment on line 113 also contains a literal ASCII BEL (`\x07`) byte (`\x07utoFocus` instead of `` `autoFocus` ``).
+- **Evidence:** Live Chromium timing probe at 1440×900 measuring `[data-ui="sheet"]` and its `ModalOverlay` parent every ~50 ms after click:
+  - `AddPhotoSheet` (no mount text-input focus): `opacity: "1"`, `style: ""` immediately at `175 ms`.
+  - `MetricSheet` (click `+ Log weigh-in`, click `+ Measure`, and `/body?sheet=weight` deep-link): `opacity: "0"` with `clip-path: inset(50%); mask-image: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))` continuously from `88 ms` through `670 ms`, snapping to `opacity: "1"` only at `697–730 ms`. The recaptured sheet screenshots in `.shots/B7a2/` are opaque only because `e2e/body-weight.spec.ts:65` and `e2e/body-measure.spec.ts:58` added `sheetOpaque()` to poll until the 600 ms stall finishes.
+- **Suggested fix:** Remove the mount `requestAnimationFrame(...focus())` effect in `MetricSheet.tsx:113-123` so React Aria focuses the `<Dialog>` immediately (matching `AddPhotoSheet`, with zero 600 ms stall), or defer input focus until after `ModalOverlay` has finished entering (`opacity === '1'`). Fix the stray `\x07` byte in the comment on line 113.
+
+#### 2. [minor] `apps/web/src/features/body/text.ts:68-70` — `longDate()` still throws `RangeError` if a pre-existing/corrupt IndexedDB `photos` row has an invalid `day`
+
+- **What is wrong:** Write-side validation in `AddPhotoSheet.tsx:41-48` and `photos/store.ts:26` now prevents creating a photo row with an empty or invalid `day`, but read-side rendering (`PhotosPage.tsx:125,138` → `photoLabel` / `longDate` → `dateFromDay`) does not guard `isDay(day)`. If an existing or externally corrupted `photos` row has `day: ''`, `/body/photos` still throws `RangeError: Invalid calendar day:` and lands on `BodyErrorBoundary` (`"Photos couldn't load"`).
+- **Evidence:** Live Chromium probe uploaded one photo, mutated its `day` in IndexedDB `castiron.photos` to `""`, and reloaded `/body/photos`:
+  ```text
+  mainText: "Photos couldn't load\n\nYour data is still stored on this device. Try again.\n\nTry again"
+  consoleError: "RangeError: Invalid calendar day:  at dateFromDay -> longDate -> photoLabel -> PhotosPage"
+  ```
+- **Suggested fix:** Guard `longDate(day, locale)` in `apps/web/src/features/body/text.ts:68-70` with `if (!isDay(day)) return 'Undated';` (importing `isDay` from `@/lib/dates`) before calling `dateFromDay(day)`, and add a unit test in `logic.test.ts` or `PhotosPage.test.tsx`.
+
+#### 3. [minor] `docs/notes/B7a2.md` — Still missing the story → test table
+
+- **What is wrong:** `docs/task-specs/_feature-common.md` and the fix brief (`b7a2-fix-round.txt:41`) require a story → test table in `docs/notes/B7a2.md`. While the other missing sections (Fix round table, screenshot list, `ui/` candidates, design deviations) were added, no story → test table was included.
+- **Evidence:** Inspected `docs/notes/B7a2.md` in full (123 lines); no story → test mapping table appears.
+- **Suggested fix:** Add a concise table mapping `[BD-1]`, `[BD-2]`, `[BD-3]`, and `[WB-2]` to their unit (`logic.test.ts`, `BodyPage.test.tsx`, `MetricSheet.test.tsx`, `WeightTrendCard.test.tsx`, `PhotosPage.test.tsx`, `store.test.ts`, `navy.test.ts`) and E2E (`body-weight.spec.ts`, `body-measure.spec.ts`, `body-photos.spec.ts`) files.
+
+#### 4. [nit] `e2e/body-weight.spec.ts:153, 261` (`.shots/B7a2/body-weight-1440.png`, `body-weight-chart-{390,1440}.png`) — Chart screenshots captured before uPlot's dynamic import mounted `<canvas>`
+
+- **What is wrong:** In `.shots/B7a2/`, `body-weight-390.png` shows the complete chart, whereas `body-weight-1440.png`, `body-weight-chart-390.png`, and `body-weight-chart-1440.png` show the legend and `"Show data table"` button with a blank plot area because `shoot()` runs immediately after saving the outlier (`line 153`) or switching to `90D` (`line 261`) without awaiting `[data-ui="chart-canvas"] canvas`.
+- **Evidence:** Visually inspected all recaptured screenshots in `.shots/B7a2/` (`body-weight-sheet-{390,1440}.png`, `body-measure-sheet-{390,1440}.png`, `body-photos-add-sheet-{390,1440}.png`, `body-photos-compare-{390,1440}.png`, `body-photos-compare-slider-{390,1440}.png` are all clean and opaque; the 3 chart PNGs above have blank plot areas). Independently captured live Chromium screenshots after awaiting `[data-ui="chart-canvas"] canvas` at 390 and 1440 for both flat and outlier series and confirmed all 4 render cleanly. (Note: on a 6-point series at 1440 px, shared `ui/ChartContainer.tsx:166` rounds fractional uPlot splits so `Dec 2`, `Dec 3`, `Dec 5` repeat twice on the X-axis — outside B7a2 scope.)
+- **Suggested fix:** In `e2e/body-weight.spec.ts`, await `page.locator('[data-ui="chart-canvas"] canvas').first().toBeVisible()` before calling `shoot()` for chart screenshots.
