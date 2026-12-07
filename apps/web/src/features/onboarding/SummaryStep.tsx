@@ -97,7 +97,9 @@ export function SummaryStep({ plan, units, numbersLight }: SummaryStepProps) {
                 </div>
               ))}
             </dl>
-            <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">{CALIBRATION_NOTE}</p>
+            {numbersLight ? null : (
+              <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">{CALIBRATION_NOTE}</p>
+            )}
           </div>
         </Card>
       )}

@@ -11,7 +11,8 @@ import { SINGLETON_IDS, type SettingsFields, type TargetsFields } from '@castiro
 import { getDayTargets, getSettings, getTargets, putMany, type WriteOp } from '@/db';
 import { loadTargetsKit } from '@/features/targets';
 import { todayDay, weekdayOf } from '@/lib/dates';
-import { goalOf, wantsTargets, type OnboardingDraft } from './draft';
+import { wantsTargets, type OnboardingDraft } from './draft';
+import { shownGoal } from './goal';
 import { onboardingSteps, type OnboardingStepSlot } from './slots';
 
 export const SETUP_FAILED_NOTICE = "Setup couldn't be saved. Your answers are kept, so try again.";
@@ -41,11 +42,13 @@ export async function planOnboarding(
   const rerun = dayTargets !== null;
 
   let proposal: CheckInProposal | null = null;
+  // The effective goal: a draft that became restricted after Lose or Gain was picked means Maintain.
+  const effectiveGoal = shownGoal(draft, today);
   if (wantsTargets(draft)) {
     const kit = await loadTargetsKit();
     const base = await kit.buildCheckInInput(today);
     const overlaid = kit.applyProfileDraft(base, draft.profile, today, { useDraftWeight: true });
-    const goal = goalOf(draft);
+    const goal = effectiveGoal;
     const input = {
       ...overlaid,
       mode: 'adaptive' as const,
@@ -67,7 +70,7 @@ export async function planOnboarding(
 
   const on = proposal?.status === 'ok';
   const mode = on ? 'adaptive' : 'off';
-  const goal = on ? goalOf(draft) : 'track';
+  const goal = on ? effectiveGoal : 'track';
   const waterMl = on
     ? waterTargetMl({
         equationSex: draft.profile.equationSex ?? 'neither',
@@ -159,12 +162,14 @@ export async function finishOnboarding(
       ? withProfile.profile
       : { ...withProfile.profile, lifeStage: draft.profile.lifeStage },
     wellbeing: { ...withProfile.wellbeing, numbersLight: draft.numbersLight },
+    // The choices the user saw, including the locale defaults of a skipped Units step.
+    units: { ...withProfile.units, ...draft.units },
     onboardingCompletedAt: now,
   };
 
   const targets: TargetsFields =
     plan.mode === 'off'
-      ? { ...plan.targets, mode: 'off', goal: 'track' }
+      ? { ...plan.targets, mode: 'off', goal: 'track', waterMl: null, belowFloorAck: false }
       : {
           ...plan.targets,
           mode: plan.mode,

@@ -2,6 +2,8 @@ import { Suspense } from 'react';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { ProfileFields } from '@/features/targets';
 import type { StepProps } from './UnitsStep';
+import { goalOf } from './draft';
+import { goalRestriction } from './goal';
 
 export interface ProfileStepProps extends StepProps {
   /** `YYYY-MM-DD`, for the age checks. */
@@ -19,7 +21,15 @@ export function ProfileStep({ draft, update, today }: ProfileStepProps) {
         <ProfileFields
           value={draft.profile}
           onChange={(profile) => {
-            update({ profile });
+            // A profile that restricts the goal (under 18, pregnancy or lactation) turns an earlier Lose or Gain into
+            // Maintain right away, so Back and Next can never leave a stale directional goal behind.
+            const goal = goalOf(draft);
+            const restricted = goalRestriction({ ...draft, profile }, today) !== null;
+            update(
+              restricted && (goal === 'lose' || goal === 'gain')
+                ? { profile, goal: 'maintain' }
+                : { profile },
+            );
           }}
           units={draft.units}
           today={today}

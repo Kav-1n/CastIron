@@ -4,6 +4,7 @@ import { Banner } from '@/ui/Banner';
 import { BrandMark } from '@/ui/BrandMark';
 import { Button } from '@/ui/Button';
 import { isIosSafari, isStandalone, useInstallPrompt } from '@/lib/install';
+import { clearDraft } from './draft';
 import { SETUP_FAILED_NOTICE, skipSetup } from './finish';
 import { InstallSteps } from './InstallSteps';
 
@@ -30,6 +31,8 @@ export function WelcomePage() {
     setFailed(false);
     try {
       await skipSetup();
+      // An abandoned draft must not come back when setup is run again later in this tab.
+      clearDraft();
       await navigate({ to: '/today' });
     } catch {
       setFailed(true);

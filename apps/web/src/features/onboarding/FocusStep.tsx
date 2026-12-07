@@ -29,7 +29,7 @@ export function FocusStep({ draft, update }: StepProps) {
       <Checkbox
         isSelected={draft.numbersLight}
         onChange={(numbersLight) => {
-          // Numbers-light has no weight or calorie goals, so a directional goal falls back to Maintain.
+          // Numbers-light has no weight or energy goals, so a directional goal falls back to Maintain.
           const directional = draft.goal === 'lose' || draft.goal === 'gain';
           update({
             numbersLight,

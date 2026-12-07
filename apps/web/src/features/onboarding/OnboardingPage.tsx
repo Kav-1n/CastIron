@@ -19,7 +19,8 @@ import { GoalStep } from './GoalStep';
 import { loadOnboarding, saveUnits, type LoadedOnboarding } from './load';
 import { ProfileStep } from './ProfileStep';
 import { onboardingSteps } from './slots';
-import { isStepId, stepTitle, visibleSteps, type StepId } from './steps';
+import { stepTitle, visibleSteps } from './stepList';
+import { isStepId, type StepId } from './steps';
 import { SummaryStep } from './SummaryStep';
 import { UnitsStep } from './UnitsStep';
 
