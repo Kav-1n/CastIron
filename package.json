@@ -37,6 +37,7 @@
     "test:scripts": "node --test scripts/*.test.ts",
     "e2e": "playwright test",
     "lint": "eslint . --max-warnings 0",
+    "lint:changed": "node scripts/lint-changed.ts",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.json && tsc -p e2e/tsconfig.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

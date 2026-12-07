@@ -23,6 +23,9 @@ const baseURL = `http://localhost:${String(PORT)}`;
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
+  // Build-server rule (owner, 2026-12-07): one run never takes the whole shared machine (AGENTS.md, "Server CPU
+  // rules"). `--workers=N` on the command line overrides it.
+  workers: 2,
   forbidOnly: true,
   retries: 0,
   // WebKit under parallel load sometimes needs more than the default 5 s to show a heading (KNOWN_ISSUES K24).
@@ -65,6 +68,10 @@ export default defineConfig({
       WRAP_KEY: 'ZTJlLXRlc3Qtd3JhcC1rZXktbm90LWEtcmVhbC1rZXk',
       ORIGIN: baseURL,
       ENVIRONMENT: 'development',
+      // B4b: the browsers reach the server over loopback; trusting it as a proxy lets each sync test send its own
+      // RFC 5737 client IP in X-Forwarded-For (e2e/support/client-ip.ts), so parallel tests don't share one
+      // auth rate-limit budget. Requests without the header are still attributed to the loopback peer.
+      TRUSTED_PROXIES: '127.0.0.1,::1',
     },
   },
 });

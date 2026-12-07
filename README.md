@@ -23,6 +23,14 @@ installed user-locally, so every new PowerShell session starts with:
 . .\scripts\env.ps1
 ```
 
+On Linux or macOS (bash), `scripts/env.ps1` does not apply. Use Node 26.14 (the build server uses nvm, as
+`.node-version` says) and set the same npm environment in each shell:
+
+```bash
+source ~/.nvm/nvm.sh && nvm use 26
+export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false
+```
+
 Then:
 
 ```powershell
@@ -49,7 +57,7 @@ npx playwright install chromium webkit
 needs no Cloudflare login but serves the built PWA, so run `npm run build` first.
 
 E2E picks a port from 4310–4809 derived from the checkout's path, so parallel worktrees don't collide. To choose
-the port yourself, set it first: `$env:E2E_PORT = 4999; npm run e2e`.
+the port yourself, set it first: `$env:E2E_PORT = 4999; npm run e2e` (bash: `export E2E_PORT=4999; npm run e2e`).
 
 ### Useful scripts
 

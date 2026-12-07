@@ -4,6 +4,9 @@ export default defineConfig({
   test: {
     // Each project owns its environment (core/server: node, web: jsdom).
     projects: ['packages/core', 'apps/server', 'apps/web', 'tools/data'],
+    // Build-server rule (owner, 2026-12-07): one run never takes the whole shared machine (AGENTS.md, "Server CPU
+    // rules"). `--maxWorkers=N` on the command line overrides it.
+    maxWorkers: 2,
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}'],
@@ -33,6 +36,8 @@ export default defineConfig({
         'apps/web/src/features/targets/**': { lines: 80 },
         'apps/web/src/features/body/**': { lines: 80 },
         'apps/web/src/features/training/**': { lines: 80 },
+        'apps/web/src/features/nutrition/**': { lines: 80 },
+        'apps/web/src/sync/**': { lines: 90, branches: 85 },
       },
     },
   },

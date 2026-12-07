@@ -138,13 +138,16 @@ async function addPhoto(
   return dialog;
 }
 
-// Playwright's Windows WebKit cannot persist a Blob in IndexedDB (a probe in the page aborts with UnknownError
-// "Error preparing Blob/File data to be stored in object store"; ArrayBuffers work). Photos are stored as Blobs, so
-// the specs that save one are skipped on that platform only; the empty, corrupt and oversize paths still run in WebKit.
+// Playwright's WebKit on Windows and Linux cannot persist a Blob in IndexedDB (a probe in the page aborts with
+// UnknownError "Error preparing Blob/File data to be stored in object store"; ArrayBuffers work). Photos are stored as
+// Blobs, so the specs that save one are skipped in WebKit on those platforms (macOS WebKit is unchecked and still
+// runs them); the empty, corrupt and oversize paths still run in WebKit everywhere.
+const NO_WEBKIT_BLOB_STORAGE: readonly string[] = ['win32', 'linux'];
+
 function skipWithoutBlobStorage(browserName: string) {
   test.skip(
-    browserName === 'webkit' && process.platform === 'win32',
-    'Playwright WebKit on Windows cannot store Blobs in IndexedDB (UnknownError); covered in Chromium and on the real-iPhone checklist',
+    browserName === 'webkit' && NO_WEBKIT_BLOB_STORAGE.includes(process.platform),
+    'Playwright WebKit on Windows and Linux cannot store Blobs in IndexedDB (UnknownError); covered in Chromium and on the real-iPhone checklist',
   );
 }
 
