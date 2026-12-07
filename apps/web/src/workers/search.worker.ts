@@ -185,14 +185,28 @@ function mealEntry(row: SavedMealRecord): Entry {
 }
 
 function cachedEntry(food: LoggableFood): Entry {
-  const doc: IndexDoc = { id: food.foodKey, name: food.name, aliases: '', brand: food.brand ?? '', category: '' };
-  return { doc, payload: { kind: 'cached', food }, version: `${docVersion(doc)}\u0000${JSON.stringify(food.per)}` };
+  const doc: IndexDoc = {
+    id: food.foodKey,
+    name: food.name,
+    aliases: '',
+    brand: food.brand ?? '',
+    category: '',
+  };
+  return {
+    doc,
+    payload: { kind: 'cached', food },
+    version: `${docVersion(doc)}\u0000${JSON.stringify(food.per)}`,
+  };
 }
 
 function isUpcFood(value: unknown): value is UpcFood {
   if (typeof value !== 'object' || value === null) return false;
   const food = value as { name?: unknown; basis?: unknown; nutrients?: unknown };
-  return typeof food.name === 'string' && typeof food.basis === 'string' && typeof food.nutrients === 'object';
+  return (
+    typeof food.name === 'string' &&
+    typeof food.basis === 'string' &&
+    typeof food.nutrients === 'object'
+  );
 }
 
 function kindOfKey(id: string): SearchKind {
@@ -323,10 +337,7 @@ export class FoodSearchEngine {
 
   private async syncCustomFoods(): Promise<void> {
     const rows = await this.source.listCustomFoods();
-    this.apply(
-      'custom',
-      rows.filter((row) => !row.archived).map(customEntry),
-    );
+    this.apply('custom', rows.filter((row) => !row.archived).map(customEntry));
   }
 
   private async syncRecipes(): Promise<void> {
@@ -342,15 +353,14 @@ export class FoodSearchEngine {
 
   private async syncSavedMeals(): Promise<void> {
     const rows = await this.source.listSavedMeals();
-    this.apply(
-      'meal',
-      rows.filter((row) => !row.archived && row.items.length > 0).map(mealEntry),
-    );
+    this.apply('meal', rows.filter((row) => !row.archived && row.items.length > 0).map(mealEntry));
   }
 
   /** Cached remote foods are indexed only once the user has logged them (they appear in the usage map). */
   private async syncCached(): Promise<void> {
-    const keys = Object.keys(this.usage).filter((key) => key.startsWith('upc:') || key.startsWith('off:'));
+    const keys = Object.keys(this.usage).filter(
+      (key) => key.startsWith('upc:') || key.startsWith('off:'),
+    );
     const foods = await Promise.all(
       keys.map(async (key): Promise<LoggableFood | null> => {
         const usage = this.usage[key];
@@ -426,9 +436,15 @@ export class FoodSearchEngine {
       const id = String(result.id);
       const entry = this.entries.get(id);
       const exact = entry !== undefined && normalizeSearchText(entry.doc.name) === normalized;
-      return { id, score: exact ? result.score * EXACT_NAME_BONUS : result.score, name: entry?.doc.name ?? '' };
+      return {
+        id,
+        score: exact ? result.score * EXACT_NAME_BONUS : result.score,
+        name: entry?.doc.name ?? '',
+      };
     });
-    ranked.sort((a, b) => b.score - a.score || a.name.length - b.name.length || a.name.localeCompare(b.name));
+    ranked.sort(
+      (a, b) => b.score - a.score || a.name.length - b.name.length || a.name.localeCompare(b.name),
+    );
 
     const hits: SearchHit[] = [];
     for (const item of ranked) {
@@ -442,7 +458,10 @@ export class FoodSearchEngine {
   /** The best loggable food for each line of a multi-add (saved meals excluded), or null when nothing matches. */
   matchLines(queries: readonly string[]): (FoodHit | null)[] {
     return queries.map((query) => {
-      const result = this.search(query, { limit: 1, kinds: ['catalog', 'custom', 'recipe', 'cached'] });
+      const result = this.search(query, {
+        limit: 1,
+        kinds: ['catalog', 'custom', 'recipe', 'cached'],
+      });
       const hit = result.hits[0];
       return hit && hit.kind !== 'meal' ? hit : null;
     });
@@ -473,9 +492,16 @@ export function createSearchApi(engine: FoodSearchEngine): SearchApi {
 }
 
 function isDedicatedWorkerScope(): boolean {
-  const scope = globalThis as { WorkerGlobalScope?: unknown; importScripts?: unknown; document?: unknown };
-  return typeof scope.WorkerGlobalScope === 'function' && typeof scope.importScripts === 'function'
-    && scope.document === undefined;
+  const scope = globalThis as {
+    WorkerGlobalScope?: unknown;
+    importScripts?: unknown;
+    document?: unknown;
+  };
+  return (
+    typeof scope.WorkerGlobalScope === 'function' &&
+    typeof scope.importScripts === 'function' &&
+    scope.document === undefined
+  );
 }
 
 if (isDedicatedWorkerScope()) {

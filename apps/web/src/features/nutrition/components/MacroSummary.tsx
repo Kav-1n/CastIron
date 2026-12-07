@@ -1,0 +1,193 @@
+/**
+ * The day's totals against its targets (D1 `components.md` §4.3). Every bar carries a text label, over-target is
+ * neutral slate (WB-1, no judgement words), numbers-light hides all energy, and with targets off only the totals
+ * line shows.
+ */
+import type { DailyTargets, EnergyUnit } from '@castiron/core/schema';
+import { formatEnergy, formatMacro, formatNumber } from '@/lib/format';
+import { ToggleButton } from '@/ui/Button';
+import { EnergyRing, MeterBar, type MacroTone } from '@/ui/Progress';
+import type { NutrientSum, SummaryKey } from '../format';
+
+export interface MacroSummaryProps {
+  readonly totals: Readonly<Record<SummaryKey, NutrientSum>>;
+  /** Null when targets are off or none apply: totals only. */
+  readonly targets: DailyTargets | null;
+  readonly energyUnit: EnergyUnit;
+  readonly numbersLight: boolean;
+  /** Remaining (true) or consumed (false). */
+  readonly showRemaining: boolean;
+  /** Without it the Remaining/Consumed toggle is hidden. */
+  readonly onShowRemainingChange?: (showRemaining: boolean) => void;
+  readonly className?: string;
+}
+
+/** "1,560" and "kcal" from one formatted energy value, in the user's unit. */
+export function energyParts(
+  kcal: number,
+  unit: EnergyUnit,
+): { readonly value: string; readonly unit: string } {
+  const text = formatEnergy(kcal, unit);
+  const cut = text.lastIndexOf(' ');
+  return cut < 0
+    ? { value: text, unit: '' }
+    : { value: text.slice(0, cut), unit: text.slice(cut + 1) };
+}
+
+function spokenUnit(unit: EnergyUnit): string {
+  return unit === 'kj' ? 'kilojoules' : 'kilocalories';
+}
+
+/** The ring's accessible name, for example "Calories: 1,560 of 2,200 kilocalories consumed, 640 remaining". */
+export function energyRingLabel(
+  consumedKcal: number,
+  targetKcal: number,
+  unit: EnergyUnit,
+): string {
+  const name = unit === 'kj' ? 'Energy' : 'Calories';
+  const consumed = energyParts(consumedKcal, unit).value;
+  const target = energyParts(targetKcal, unit).value;
+  const head = `${name}: ${consumed} of ${target} ${spokenUnit(unit)} consumed`;
+  const diff = targetKcal - consumedKcal;
+  if (diff >= 0) return `${head}, ${energyParts(diff, unit).value} remaining`;
+  return `${head}, over by ${energyParts(-diff, unit).value} ${spokenUnit(unit)}`;
+}
+
+/** "1,840 kcal · 148 g P · 190 g C · 56 g F"; numbers-light drops energy. Values nobody logged show "—". */
+export function totalsLine(
+  totals: Readonly<Record<SummaryKey, NutrientSum>>,
+  unit: EnergyUnit,
+  numbersLight: boolean,
+): string {
+  const part = (key: 'proteinG' | 'carbsG' | 'fatG', letter: string): string =>
+    totals[key].known === 0 ? `— ${letter}` : `${formatMacro(totals[key].sum)} ${letter}`;
+  const macros = [part('proteinG', 'P'), part('carbsG', 'C'), part('fatG', 'F')];
+  if (numbersLight) return macros.join(' · ');
+  const energy =
+    totals.energyKcal.known === 0 ? '— kcal' : formatEnergy(totals.energyKcal.sum, unit);
+  return [energy, ...macros].join(' · ');
+}
+
+const BARS: readonly {
+  key: 'proteinG' | 'carbsG' | 'fatG' | 'fiberG';
+  label: string;
+  tone: MacroTone;
+}[] = [
+  { key: 'proteinG', label: 'Protein', tone: 'protein' },
+  { key: 'carbsG', label: 'Carbs', tone: 'carbs' },
+  { key: 'fatG', label: 'Fat', tone: 'fat' },
+  { key: 'fiberG', label: 'Fiber', tone: 'fiber' },
+];
+
+function grams(value: number): string {
+  return formatMacro(value);
+}
+
+function macroSubtext(
+  consumed: number,
+  target: number,
+  showRemaining: boolean,
+): string | undefined {
+  const diff = target - consumed;
+  if (diff < 0) return `+${grams(-diff)} above`;
+  return showRemaining ? `${grams(diff)} left` : undefined;
+}
+
+export function MacroSummary({
+  totals,
+  targets,
+  energyUnit,
+  numbersLight,
+  showRemaining,
+  onShowRemainingChange,
+  className = '',
+}: MacroSummaryProps) {
+  if (!targets) {
+    return (
+      <div data-testid="macro-summary" className={`flex flex-col gap-1 ${className}`.trim()}>
+        <p className="text-[length:var(--text-lg)] font-semibold text-fg">
+          {totalsLine(totals, energyUnit, numbersLight)}
+        </p>
+        <p className="text-[length:var(--text-sm)] text-fg-muted">
+          Targets are off. Showing totals only.
+        </p>
+      </div>
+    );
+  }
+
+  const energy = totals.energyKcal.sum;
+  const target = targets.energyKcal;
+  const over = energy > target;
+  const ring = showRemaining
+    ? over
+      ? {
+          value: energyParts(energy - target, energyUnit).value,
+          label: `${energyParts(0, energyUnit).unit} over`,
+        }
+      : {
+          value: energyParts(target - energy, energyUnit).value,
+          label: `${energyParts(0, energyUnit).unit} left`,
+        }
+    : {
+        value: energyParts(energy, energyUnit).value,
+        label: `/ ${formatEnergy(target, energyUnit)}`,
+      };
+  const bars = numbersLight ? BARS.filter((bar) => bar.key !== 'fiberG') : BARS;
+
+  return (
+    <div
+      data-testid="macro-summary"
+      className={`flex flex-col gap-4 sm:flex-row sm:items-center ${className}`.trim()}
+    >
+      {numbersLight ? null : (
+        <div className="flex flex-col items-center gap-2">
+          <EnergyRing
+            consumed={energy}
+            target={target}
+            centerValue={ring.value}
+            centerLabel={ring.label}
+            ariaLabel={energyRingLabel(energy, target, energyUnit)}
+          />
+          {onShowRemainingChange ? (
+            <ToggleButton
+              isSelected={showRemaining}
+              onChange={onShowRemainingChange}
+              className="min-h-11"
+            >
+              Show remaining
+            </ToggleButton>
+          ) : null}
+        </div>
+      )}
+      <div className={`flex flex-1 flex-col ${numbersLight ? 'gap-4' : 'gap-3'}`}>
+        {bars.map((bar, index) => {
+          const value = totals[bar.key].sum;
+          const goal = targets[bar.key];
+          const hero = numbersLight && index === 0;
+          const subtext = macroSubtext(value, goal, showRemaining);
+          return (
+            <MeterBar
+              key={bar.key}
+              label={bar.label}
+              value={value}
+              maxValue={goal}
+              tone={bar.tone}
+              valueText={`${formatNumber(Math.round(value))} / ${grams(goal)}`}
+              {...(subtext ? { subtext } : {})}
+              className={hero ? 'text-[length:var(--text-lg)]' : ''}
+            />
+          );
+        })}
+        {numbersLight && onShowRemainingChange ? (
+          <ToggleButton
+            isSelected={showRemaining}
+            onChange={onShowRemainingChange}
+            className="min-h-11 self-start"
+          >
+            Show remaining
+          </ToggleButton>
+        ) : null}
+      </div>
+    </div>
+  );
+}

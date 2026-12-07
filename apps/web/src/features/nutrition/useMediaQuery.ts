@@ -4,7 +4,8 @@ import { useSyncExternalStore } from 'react';
 export const DESKTOP_QUERY = '(min-width: 1024px)';
 
 function subscribe(query: string, onChange: () => void): () => void {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined;
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function')
+    return () => undefined;
   const list = window.matchMedia(query);
   list.addEventListener('change', onChange);
   return () => {

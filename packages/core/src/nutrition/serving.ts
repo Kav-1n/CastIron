@@ -163,7 +163,8 @@ export function snapshotLoggable(
 
 /** Grams per millilitre implied by a cross-unit snapshot (ml logged against a g basis, or g against ml). */
 export function snapshotDensity(
-  snapshot: Pick<NutritionSnapshot, 'per'> & Partial<Pick<NutritionSnapshot, 'qty' | 'unit' | 'resolvedQty'>>,
+  snapshot: Pick<NutritionSnapshot, 'per'> &
+    Partial<Pick<NutritionSnapshot, 'qty' | 'unit' | 'resolvedQty'>>,
 ): number | null {
   const { per, qty, unit, resolvedQty } = snapshot;
   if (per === null || qty === undefined || unit === undefined || resolvedQty == null) return null;

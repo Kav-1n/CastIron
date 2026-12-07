@@ -20,7 +20,15 @@ export function useCurrentDay(): Day {
     const scheduleNextMidnight = () => {
       if (timerId !== undefined) clearTimeout(timerId);
       const now = new Date();
-      const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 50);
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        0,
+        0,
+        50,
+      );
       const delayMs = Math.max(50, nextMidnight.getTime() - now.getTime());
       timerId = setTimeout(() => {
         syncDay();

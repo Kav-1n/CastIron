@@ -10,7 +10,13 @@ import * as Comlink from 'comlink';
 import type { FoodUsageMap } from '@castiron/core/nutrition';
 import type { FoodHit, SearchApi, SearchOptions, SearchResult } from '@/workers/search.worker';
 
-export type { FoodHit, MealHit, SearchHit, SearchKind, SearchResult } from '@/workers/search.worker';
+export type {
+  FoodHit,
+  MealHit,
+  SearchHit,
+  SearchKind,
+  SearchResult,
+} from '@/workers/search.worker';
 
 type AnyApi = Comlink.Remote<SearchApi> | SearchApi;
 
@@ -107,15 +113,19 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
       const token = sequence;
       await client.ready();
       if (token !== sequence) return null;
-      const result = await guarded<SearchResult | null>(
-        (remote) => remote.search(query, options),
-        { query, hits: [], total: 0 },
-      );
+      const result = await guarded<SearchResult | null>((remote) => remote.search(query, options), {
+        query,
+        hits: [],
+        total: 0,
+      });
       return token === sequence ? result : null;
     },
     async matchLines(queries) {
       await client.ready();
-      return guarded((remote) => remote.matchLines(queries), queries.map(() => null));
+      return guarded(
+        (remote) => remote.matchLines(queries),
+        queries.map(() => null),
+      );
     },
     async setUsage(usage) {
       await guarded((remote) => remote.setUsage(usage), undefined);
