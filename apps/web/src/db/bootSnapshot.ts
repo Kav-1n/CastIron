@@ -4,7 +4,8 @@
  *
  * It is filled once by `boot()` and not kept live: read `useSettings()` for live values.
  */
-import { SINGLETON_IDS, type TableName } from '@castiron/core/schema';
+import type { TableName } from '@castiron/core/schema';
+import { SINGLETON_IDS } from '@castiron/core/schema/base';
 import { defaultSettings, settingsFrom, type SettingsValue } from './read/settings.ts';
 import { SYNCED_TABLES, syncedTable, type CastironDb } from './schema.ts';
 

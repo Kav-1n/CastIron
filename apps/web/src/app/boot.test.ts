@@ -9,7 +9,7 @@ import {
   setMeta,
   type RestTimerMeta,
 } from '@/db';
-import { setLogSink, type LogEntry } from '@/lib/log';
+import { log, setLogSink, type LogEntry } from '@/lib/log';
 import { SINGLETON_IDS, type TableRecord } from '@castiron/core/schema';
 import { put, type PutInput } from '../db/write.ts';
 import { resetDatabase, water } from '../db/test/helpers.ts';
@@ -75,25 +75,28 @@ describe('boot', () => {
     await idleDone;
   });
 
-  it('Zod-checks the stored settings row and reports it in boot/ready', async () => {
-    const first = await boot({ appVersion: '1.0.0' });
-    first.cancelIdle();
-    await first.idleDone;
+  it('Zod-checks the stored settings row at idle and reports it in boot/settings.checked', async () => {
+    const first = await boot({ appVersion: '1.0.0', idleTimeout: 10 });
+    // Validation is not part of the first render: boot/ready no longer waits for it (B4c).
     expect((await stored()).find((e) => e.code === 'ready')?.data).toEqual({
       hasSyncedRecords: false,
-      settings: 'none',
+    });
+    await first.idleDone;
+    expect((await stored()).find((e) => e.code === 'settings.checked')).toEqual({
+      level: 'info',
+      area: 'boot',
+      code: 'settings.checked',
+      data: { settings: 'none' },
     });
 
     await put('settings', {
       id: SINGLETON_IDS.settings,
       units: { mass: 'lb', length: 'in', volume: 'floz', energy: 'kcal' },
     } as unknown as PutInput<'settings'>);
-    const second = await boot({ appVersion: '1.0.0' });
-    second.cancelIdle();
-    await second.idleDone;
+    const second = await boot({ appVersion: '1.0.0', idleTimeout: 10 });
     expect(second.snapshot.settings.units.mass).toBe('lb');
-    expect((await stored()).filter((e) => e.code === 'ready').at(-1)?.data).toEqual({
-      hasSyncedRecords: false,
+    await second.idleDone;
+    expect((await stored()).filter((e) => e.code === 'settings.checked').at(-1)?.data).toEqual({
       settings: 'valid',
     });
   });
@@ -103,8 +106,7 @@ describe('boot', () => {
     await db.open();
     const row = { id: SINGLETON_IDS.settings, units: 'not an object, typed by the user' };
     await db.settings.put(row as unknown as TableRecord<'settings'>);
-    const { idleDone, cancelIdle } = await boot({ appVersion: '1.0.0' });
-    cancelIdle();
+    const { idleDone } = await boot({ appVersion: '1.0.0', idleTimeout: 10 });
     await idleDone;
     const lines = await stored();
     expect(lines).toContainEqual({
@@ -113,11 +115,11 @@ describe('boot', () => {
       code: 'settings.invalid',
       data: { error: 'RecordParseError' },
     });
-    expect(lines.find((e) => e.code === 'ready')?.data).toMatchObject({ settings: 'invalid' });
+    expect(lines.find((e) => e.code === 'settings.checked')?.data).toEqual({ settings: 'invalid' });
     expect(JSON.stringify(lines)).not.toContain('typed by the user');
   });
 
-  it('runs the idle steps in order: rest timer, catalog, housekeeping', async () => {
+  it('runs the idle steps in order: rest timer, settings check, catalog, sync, housekeeping', async () => {
     const db = getDb();
     await db.open();
     await setMeta(db, 'restTimer', TIMER);
@@ -128,17 +130,39 @@ describe('boot', () => {
       restoreRestTimer: (timer) => {
         expect(timer).toEqual(TIMER);
         order.push('restTimer');
+        log('info', 'test', 'restTimer');
       },
       loadCatalog: async () => {
         expect(await getMeta(db, 'housekeepingAt')).toBeUndefined();
         order.push('catalog');
+        log('info', 'test', 'catalog');
+      },
+      startSync: async () => {
+        expect(await getMeta(db, 'housekeepingAt')).toBeUndefined();
+        order.push('sync');
+        log('info', 'test', 'sync');
       },
     });
     expect(order).toEqual([]);
     await idleDone;
-    expect(order).toEqual(['restTimer', 'catalog']);
+    expect(order).toEqual(['restTimer', 'catalog', 'sync']);
     expect(await getMeta(db, 'housekeepingAt')).toEqual(expect.any(Number));
     expect(await getMeta(db, 'lastAppVersion')).toBe('1.0.0');
+    const steps = new Set([
+      'boot:ready',
+      'test:restTimer',
+      'boot:settings.checked',
+      'test:catalog',
+      'test:sync',
+    ]);
+    expect((await codes()).filter((c) => steps.has(c) || c === 'housekeeping:done')).toEqual([
+      'boot:ready',
+      'test:restTimer',
+      'boot:settings.checked',
+      'test:catalog',
+      'test:sync',
+      'housekeeping:done',
+    ]);
   });
 
   it('skips the rest-timer hook when no timer is stored', async () => {
@@ -216,6 +240,7 @@ describe('boot', () => {
     cancelIdle();
     await idleDone;
     expect(loadCatalog).not.toHaveBeenCalled();
+    expect(await codes()).not.toContain('boot:settings.checked');
     expect(await getMeta(getDb(), 'housekeepingAt')).toBeUndefined();
   });
 
