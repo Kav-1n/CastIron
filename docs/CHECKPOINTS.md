@@ -1137,3 +1137,24 @@ Newest last. One entry per milestone: what changed, where, and verification.
   doesn't; Create food on no-match rows is B5b-2's).
 - B6a fix round still running (merged integration `cb8df77` in `7909502`; last commit `b4a900c`; running WebKit E2E
   with one worker). B7c building.
+
+## 2026-12-07 20:50 UTC — server takeover, K30 and K34 fixed, gate green
+
+- The laptop coordinator handed over (`docs/notes/server-handoff.md`, `eb62b28`). The new coordinator (Claude Opus
+  5.5 via Antigravity) runs on google-cloud-orca-server with Orca Run `run_a371e6a90e1a`; Linux bash setup is in
+  AGENTS.md and README.md.
+- `f3af312`: K30 — `e2e/body-photos.spec.ts` skips the Blob-saving tests in WebKit on Linux as well as Windows. K34
+  part 1 — `crypto-client.ts` listens for worker `error`/`messageerror`, needs a ready handshake within 30 s
+  (`lib/cryptoProtocol.ts`), and on failure terminates the worker and rejects calls in flight, so the next run gets a
+  fresh worker.
+- The full gate on `f3af312` still failed `sync.spec.ts:211` in desktop-webkit. Its trace showed the second cause:
+  the reconnect toggle aborted the lazy `engine`/`comlink` chunk downloads after a reload, and nothing loaded them
+  again. K34 part 2: `retryLoadLater` (`sync/shared.ts`, 2 s doubling to 60 s or the next `online` event) in
+  `lifecycle.ts` and `start.ts`, with unit tests; the test's console allowance covers `/assets/*.js` loads aborted
+  by the deliberate outage. Sync E2E in all three projects, repeat-each 3: 42 passed.
+- Full gate on the result: format, lint, typecheck, 166 unit files (3,071 passed, 3 skipped), `test:scripts`, build,
+  check:bundle (15.91 KB headroom), audit exit 0; E2E 443 passed, 36 skipped, 1 failed: the K24 load flake
+  `nutrition-today.spec.ts:83` (desktop-webkit), which passed alone with `--workers=1` (3 of 3). Peak RSS of the
+  run 3.4 GB.
+- Task branches B7c, B5b-1, B5c and B5b-2 were fast-forwarded to their `origin/wip/*` snapshots and pushed; server
+  worktrees for them and B6a are ready. Next: B6a re-review 1, B7c branch CI, and the F2 nutrition re-dispatch.

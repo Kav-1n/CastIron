@@ -6,7 +6,10 @@ Status: `todo` · `running` · `review` · `done` · `blocked`.
 - Model ids per `docs/MODEL_ROUTING.md`.
 - Dependencies per `docs/ARCHITECTURE.md` §18.
 
-Orca Run: `run_2b3b26c74f4e` (every dispatch passes `--run run_2b3b26c74f4e`). Inspect with:
+Orca Run: `run_a371e6a90e1a` on google-cloud-orca-server since 2026-12-07 20:40 UTC (every dispatch passes
+`--run run_a371e6a90e1a --agent antigravity`). The laptop run `run_2b3b26c74f4e` ended with the server hand-off
+(`docs/notes/server-handoff.md`); its dispatch ids below are history. Server worktrees live in
+`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/<name>`. Inspect with:
 - `orca orchestration worker-list --environment local`
 - `worker-show --dispatch <id>`
 - `worker-read --dispatch <id>`
