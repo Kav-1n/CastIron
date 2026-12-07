@@ -21,12 +21,14 @@ import { errorCode, log } from '../lib/log.ts';
 import { getIdentity } from './state.ts';
 import { refreshSyncStatus } from './statusShare.ts';
 import {
+  bootedVersion,
   DEFAULT_SYNC_STATUS,
   DELETING_STATUS,
   getSyncStatus,
+  releaseBootListeners,
+  setClientVersion,
   setSyncStatus,
-} from './statusStore.ts';
-import { bootedVersion, releaseBootListeners, setClientVersion } from './version.ts';
+} from './shared.ts';
 
 type EngineModule = typeof import('./engine.ts');
 

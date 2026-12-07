@@ -22,7 +22,7 @@ import {
   hasBootListeners,
   releaseBootListeners,
   resetClientVersionForTests,
-} from './version.ts';
+} from './shared.ts';
 
 function fakeLifecycle() {
   return {

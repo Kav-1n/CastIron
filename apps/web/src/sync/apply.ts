@@ -17,7 +17,7 @@ import { fromBase64url } from '../db/keys.ts';
 import { SYNCED_TABLES, syncedTable, type CastironDb } from '../db/schema.ts';
 import { putMerged } from '../db/write.ts';
 import type { DecryptedItem } from '../workers/crypto.worker.ts';
-import { getClientVersion } from './version.ts';
+import { getClientVersion } from './shared.ts';
 
 /** The stores an apply transaction must cover (with every synced table). */
 export const APPLY_LOCAL_STORES = ['outbox', 'recordSeq', 'syncState', 'meta', 'foreign'] as const;

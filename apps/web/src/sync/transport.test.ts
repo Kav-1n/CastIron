@@ -12,7 +12,7 @@ import {
   getClientVersion,
   resetClientVersionForTests,
   setClientVersion,
-} from './version.ts';
+} from './shared.ts';
 
 const CLIENT_VERSION = '1.2.3';
 

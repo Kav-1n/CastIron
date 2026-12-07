@@ -1,13 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   awaitClientVersion,
+  bootedVersion,
   CLIENT_VERSION_WAIT_MS,
   getClientVersion,
+  hasBootListeners,
+  holdBootListeners,
+  noteBoot,
+  releaseBootListeners,
+  resetBootForTests,
   resetClientVersionForTests,
   setClientVersion,
-} from './version.ts';
+} from './shared.ts';
 
 afterEach(() => {
+  resetBootForTests();
   resetClientVersionForTests();
   vi.useRealTimers();
 });
@@ -33,5 +40,34 @@ describe('client version', () => {
     await expect(waiting).resolves.toBeNull();
     setClientVersion('3.0.0');
     expect(getClientVersion()).toBe('3.0.0');
+  });
+});
+
+describe('boot state', () => {
+  it('remembers the boot version and sets the client version with it', () => {
+    expect(bootedVersion()).toBeNull();
+    noteBoot('4.5.6');
+    expect(bootedVersion()).toBe('4.5.6');
+    expect(getClientVersion()).toBe('4.5.6');
+  });
+
+  it('releases the boot listeners once', () => {
+    const release = vi.fn();
+    holdBootListeners(release);
+    expect(hasBootListeners()).toBe(true);
+    releaseBootListeners();
+    releaseBootListeners();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(hasBootListeners()).toBe(false);
+  });
+
+  it('forgets the boot and drops its listeners on a test reset', () => {
+    const release = vi.fn();
+    noteBoot('1.0.0');
+    holdBootListeners(release);
+    resetBootForTests();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(bootedVersion()).toBeNull();
+    expect(hasBootListeners()).toBe(false);
   });
 });

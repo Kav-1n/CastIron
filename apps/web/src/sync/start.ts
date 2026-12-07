@@ -8,14 +8,14 @@
 import { getDb, onDbEvent } from '../db/open.ts';
 import { subscribeSync } from '../lib/broadcast.ts';
 import { errorCode, log } from '../lib/log.ts';
-import { DELETING_STATUS } from './statusStore.ts';
 import {
+  DELETING_STATUS,
   hasBootListeners,
   holdBootListeners,
   noteBoot,
   releaseBootListeners,
   resetBootForTests,
-} from './version.ts';
+} from './shared.ts';
 
 type LifecycleModule = typeof import('./lifecycle.ts');
 

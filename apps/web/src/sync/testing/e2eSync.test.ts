@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getClientVersion, resetClientVersionForTests } from '../version.ts';
+import { getClientVersion, resetClientVersionForTests } from '../shared.ts';
 import {
   benchmarkKdfStep,
   createAccountStep,

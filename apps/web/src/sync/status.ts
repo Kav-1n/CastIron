@@ -4,12 +4,12 @@ import {
   getSyncStatus,
   subscribeSyncStatus,
   type SyncStatus,
-} from './statusStore.ts';
+} from './shared.ts';
 
 /**
- * Sync status shared by the shell (`SyncBadge`, More hub) and the sync engine (B4b), ARCH §7.6: the store
- * (`statusStore.ts`, which the engine and lifecycle import) plus the React hook. Shell, More and Today import this
- * module; it is in the initial route and holds nothing else.
+ * Sync status shared by the shell (`SyncBadge`, More hub) and the sync engine (B4b), ARCH §7.6: the store (in
+ * `shared.ts`, which the engine and lifecycle import) plus the React hook. Shell, More and Today import this module;
+ * it is in the initial route and holds nothing else.
  */
 export {
   DEFAULT_SYNC_STATUS,
@@ -20,7 +20,7 @@ export {
   subscribeSyncStatus,
   type SyncState,
   type SyncStatus,
-} from './statusStore.ts';
+} from './shared.ts';
 
 /** Reactive hook returning the current sync status (ARCH §7.6). */
 export function useSyncStatus(): SyncStatus {

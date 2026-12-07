@@ -29,7 +29,7 @@ import {
   resetSyncStatusForTests,
   setSyncStatus,
 } from './status.ts';
-import { getClientVersion, resetClientVersionForTests } from './version.ts';
+import { getClientVersion, resetClientVersionForTests } from './shared.ts';
 
 function fakeEngine() {
   return {

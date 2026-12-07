@@ -19,7 +19,7 @@ import {
   stopSync,
   type AccountResult,
 } from '../index.ts';
-import { setClientVersion } from '../version.ts';
+import { setClientVersion } from '../shared.ts';
 
 /** A serializable account result: the failure code, or what the step returned. */
 export type HarnessResult<T extends object = object> = AccountResult<T>;

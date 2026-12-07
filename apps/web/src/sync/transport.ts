@@ -41,7 +41,7 @@ import {
   type ResetRequest,
 } from '@castiron/core/sync';
 import { log } from '../lib/log.ts';
-import { awaitClientVersion } from './version.ts';
+import { awaitClientVersion } from './shared.ts';
 
 /** A transport failure. Never contains a request or response body. */
 export type TransportError =
