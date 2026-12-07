@@ -544,3 +544,28 @@ Newest last. One entry per milestone: what changed, where, and verification.
   tier), then merges integration and reruns CI under the guard. The F1 brief template now tells feature tasks to
   import db and sync only through `@/db` and `@/sync` in normal form.
 - Quota (17:51): Antigravity 0 % used in every bucket; Claude Pro session 3 %, weekly 33 %.
+
+## 2026-12-06 19:35 EST — B4a follow-up merged; network outage; B2c spec drafting
+
+- B4a follow-up round (`ctx_80c0024779c3`) **merged `--no-ff` as `d4db8bc`** and released: `features/**` gets the
+  normal-form rule and relative `db`/`sync` bans, worker tests get the worker layer bans (137 import-rules cases),
+  `transfer.ts` and `write.ts` reach 100 % lines, and a core test asserts that `sideEffects` lists `schema/zod.ts`.
+  The author reported 2,135 unit tests and db coverage of 99.67 % statements / 94.86 % branches / 100 % lines. The
+  coordinator reran lint, typecheck and both rule tests on the merge (exit 0; 138 of 138).
+- B4b asked who owns the boot wiring and the E2E sync harness. Answer (18:15): B4b adds an optional `startSync` hook
+  to `boot.ts` (after the catalog step, before housekeeping, not awaited) and keeps the lazy boundary inside `sync`;
+  a signed-out boot must not load the engine chunk or the crypto worker. The harness lives in
+  `sync/testing/e2eSync.ts` and `e2e/support/sync-harness.ts`, does account operations only, and never ships.
+- Network outage: DNS failures on the model API host at about 18:44, and again 19:07–19:11, stopped all six workers
+  and the spec-writer subagent. Workers resumed with hand-offs at 19:02 and 19:28.
+- B2c planned from B2b's follow-ups: fill the empty bodyweight substitution cells with cited original `cs-`
+  exercises, reclassify bar and dip moves from `other` to `bodyweight`, small tag fixes, ARCH §2.1/§11.1/§11.4.
+  Depends on B2b and A1x; merges before B6b-1. The spec is being drafted (earlier attempts died in the outage).
+- Review briefs prepared for B4b and B5a (gemini-4-carbon high, ports 4915 and 4955); both note that their review
+  specs name the wrong worktree.
+- B2b author done (`f015121`, 9 commits): `needs` tags (rack 81, bench 165, pullUpBar 19, dipBars 4), 15 apparatus
+  rules, a 115-row `needs.csv` triage, 5 equipment and 35 movement-pattern fixes, substitution guards, 139 fixture
+  exercises (899,485 B), and a 22×5 substitution preview that matches the spec. CI exit 0 at base `729f6b2` (1,727
+  unit + 75 E2E); merge-tree with integration clean. Review dispatched: claude-opus-5-5-high `ctx_348b325dcff2`,
+  E2E_PORT 4960, also asked to look for semantic conflicts with B4a (`needs` is optional on input, required on the
+  output type).
