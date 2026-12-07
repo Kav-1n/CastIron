@@ -11,7 +11,8 @@
  *    `boot/ready` reports `settings: none | valid | invalid`; the CSP guard (`e2e/db-csp.spec.ts`) waits for it.
  *
  * Then, at idle, one after the other (each failure is logged and does not stop the next):
- * the rest-timer restore hook (B6), the catalog load (§11), and housekeeping (§5.4).
+ * the rest-timer restore hook (B6), the catalog load (§11), the sync start (§7: starts the engine only when signed in;
+ * resolves once it has started or decided not to, never after a sync run), and housekeeping (§5.4).
  */
 import { parseRecord, SINGLETON_IDS } from '@castiron/core/schema';
 import {
@@ -37,6 +38,12 @@ export interface BootOptions {
   readonly loadCatalog?: () => Promise<unknown>;
   /** B6's hook: called at idle with the stored running rest timer, when there is one. */
   readonly restoreRestTimer?: (timer: RestTimerMeta) => void | Promise<void>;
+  /**
+   * B4b's sync start (`startSync` from `@/sync`), run at idle after the catalog step. It must resolve as soon as the
+   * engine has started or decided not to start, so housekeeping never waits on the network. It receives `appVersion`
+   * (sent as `X-Castiron-Client`). Omitted in tests.
+   */
+  readonly startSync?: (appVersion: string) => Promise<unknown>;
   /** Longest wait for each idle step, in ms. Default 2,000. */
   readonly idleTimeout?: number;
 }
@@ -163,7 +170,7 @@ export async function boot(options: BootOptions): Promise<BootResult> {
   log('info', 'boot', 'ready', { hasSyncedRecords: snapshot.hasSyncedRecords, settings });
 
   const steps: Step[] = [];
-  const { restoreRestTimer, loadCatalog } = options;
+  const { restoreRestTimer, loadCatalog, startSync } = options;
   if (restoreRestTimer !== undefined) {
     steps.push([
       'restTimer',
@@ -174,6 +181,7 @@ export async function boot(options: BootOptions): Promise<BootResult> {
     ]);
   }
   if (loadCatalog !== undefined) steps.push(['catalog', loadCatalog]);
+  if (startSync !== undefined) steps.push(['sync', () => startSync(options.appVersion)]);
   steps.push(['housekeeping', () => runHousekeeping({ appVersion: options.appVersion }, db)]);
   return { snapshot, ...runIdleSteps(steps, options.idleTimeout ?? 2000) };
 }

@@ -166,6 +166,46 @@ describe('boot', () => {
     expect(await getMeta(getDb(), 'housekeepingAt')).toEqual(expect.any(Number));
   });
 
+  it('starts sync at idle after the catalog step and before housekeeping', async () => {
+    const db = getDb();
+    const order: string[] = [];
+    const { idleDone } = await boot({
+      appVersion: '1.0.0',
+      idleTimeout: 10,
+      loadCatalog: () => {
+        order.push('catalog');
+        return Promise.resolve();
+      },
+      startSync: async (appVersion) => {
+        expect(appVersion).toBe('1.0.0');
+        expect(await getMeta(db, 'housekeepingAt')).toBeUndefined();
+        order.push('sync');
+      },
+    });
+    expect(order).toEqual([]);
+    await idleDone;
+    expect(order).toEqual(['catalog', 'sync']);
+    expect(await getMeta(db, 'housekeepingAt')).toEqual(expect.any(Number));
+  });
+
+  it('logs a failed sync start as boot/sync.failed and still runs housekeeping', async () => {
+    const { idleDone } = await boot({
+      appVersion: '1.0.0',
+      idleTimeout: 10,
+      startSync: () => Promise.reject(new RangeError('user secret')),
+    });
+    await idleDone;
+    const lines = await stored();
+    expect(lines).toContainEqual({
+      level: 'error',
+      area: 'boot',
+      code: 'sync.failed',
+      data: { error: 'RangeError' },
+    });
+    expect(JSON.stringify(lines)).not.toContain('secret');
+    expect(await getMeta(getDb(), 'housekeepingAt')).toEqual(expect.any(Number));
+  });
+
   it('cancels the idle steps that have not started', async () => {
     const loadCatalog = vi.fn(() => Promise.resolve());
     const { idleDone, cancelIdle } = await boot({

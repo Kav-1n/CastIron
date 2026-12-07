@@ -6,7 +6,15 @@ import {
   V1_KDF,
 } from '@castiron/core/sync';
 import { setLogSink, type LogEntry } from '../lib/log.ts';
-import { CLIENT_VERSION, createTransport, parseRetryAfter, pushBodyBytes } from './transport.ts';
+import { createTransport, parseRetryAfter, pushBodyBytes } from './transport.ts';
+import {
+  CLIENT_VERSION_WAIT_MS,
+  getClientVersion,
+  resetClientVersionForTests,
+  setClientVersion,
+} from './version.ts';
+
+const CLIENT_VERSION = '1.2.3';
 
 const UUID = '0190a6e0-0000-4000-8000-000000000001';
 const UUID2 = '0190a6e0-0000-4000-8000-000000000002';
@@ -47,9 +55,40 @@ let logs: LogEntry[] = [];
 beforeEach(() => {
   logs = [];
   setLogSink((entry) => logs.push(entry));
+  setClientVersion(CLIENT_VERSION);
 });
 afterEach(() => {
   setLogSink(null);
+  vi.useRealTimers();
+});
+
+describe('client version', () => {
+  it('waits for the boot sync step to configure it', async () => {
+    resetClientVersionForTests();
+    expect(getClientVersion()).toBeNull();
+    const { transport, calls } = fake(() => json(200, { ok: true }));
+    const pending = transport.logout();
+    await Promise.resolve();
+    expect(calls).toHaveLength(0);
+    setClientVersion('4.5.6');
+    expect((await pending).ok).toBe(true);
+    expect(headersOf(calls[0])[CLIENT_VERSION_HEADER]).toBe('4.5.6');
+    expect(getClientVersion()).toBe('4.5.6');
+  });
+
+  it('fails as invalid, without a request, when it is never configured', async () => {
+    vi.useFakeTimers();
+    resetClientVersionForTests();
+    const { transport, calls } = fake(() => json(200, { ok: true }));
+    const pending = transport.logout();
+    await vi.advanceTimersByTimeAsync(CLIENT_VERSION_WAIT_MS);
+    expect(await pending).toEqual({ ok: false, kind: 'invalid', status: 0 });
+    expect(calls).toHaveLength(0);
+    expect(logs.map((entry) => entry.code)).toContain('transport.noVersion');
+    // A version set later does not reach the request that gave up.
+    setClientVersion(CLIENT_VERSION);
+    expect(calls).toHaveLength(0);
+  });
 });
 
 describe('parseRetryAfter', () => {

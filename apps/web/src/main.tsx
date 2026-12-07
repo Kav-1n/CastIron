@@ -25,7 +25,11 @@ root.render(
 /** Boots, then renders the app (or the storage error screen). A function rather than a top-level await. */
 async function start(): Promise<void> {
   try {
-    await boot({ appVersion: version, loadCatalog: () => loadCatalog() });
+    await boot({
+      appVersion: version,
+      loadCatalog: () => loadCatalog(),
+      startSync: (appVersion) => import('@/sync').then((sync) => sync.startSync(appVersion)),
+    });
   } catch {
     // boot() has logged the failure code. Without local storage the app cannot run, so say so and offer a retry.
     root.render(

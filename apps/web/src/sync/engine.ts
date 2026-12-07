@@ -1,0 +1,550 @@
+/**
+ * The sync engine (ARCHITECTURE §7.1–7.5 with B3's follow-ups). It runs only in the leader tab: the one holding the
+ * Web Lock `castiron-sync`, requested once and held for the tab's lifetime, so another tab takes over when the leader
+ * closes or crashes (ADR-0007). An in-memory mutex keeps runs from overlapping inside the leader.
+ *
+ * A run pulls every page, then pushes at most 5 rounds (a `refetch` conflict pulls again before the next round).
+ * Triggers: start-up, a local write (`dirty` on `castiron-sync`, debounced 2 s), `online`, the page becoming
+ * visible, every 5 minutes while visible, sign-in and Sync now. Failures follow §7.4 row by row; backoff doubles
+ * from 2 s to 5 min with ±20 % jitter, and a 429 waits at least `Retry-After`. When the page is hidden or leaving,
+ * the pending batch is resent with `keepalive` if it is at most 60 KiB (§7.5, follow-up 7).
+ *
+ * This module, the crypto client and the worker are loaded only when a signed-in identity with a stored DEK
+ * exists (`sync/index.ts`), so a signed-out visit never downloads them.
+ */
+import { clearKeys } from '../db/keys.ts';
+import { getDb } from '../db/open.ts';
+import type { CastironDb, SyncIdentity } from '../db/schema.ts';
+import { postSync, subscribeSync, type SyncMessage } from '../lib/broadcast.ts';
+import { errorCode, log } from '../lib/log.ts';
+import { getCrypto, type CryptoClient } from './crypto-client.ts';
+import { completeMerge } from './merge.ts';
+import { pullAll, retryForeignRows, type PullFailure, type PullResult } from './pull.ts';
+import {
+  heldTooLargeCount,
+  pushRound,
+  sendKeepalive,
+  type PendingCache,
+  type PushDeps,
+} from './push.ts';
+import { clearPendingBatch, getFlag, getIdentity, setIdentity, STATE } from './state.ts';
+import { getSyncStatus, publishSyncStatus, setStatusLeader, type SyncStatus } from './status.ts';
+import {
+  createTransport,
+  isUnauthorized,
+  type Transport,
+  type TransportError,
+} from './transport.ts';
+
+export const SYNC_LOCK = 'castiron-sync';
+export const DEBOUNCE_MS = 2000;
+export const INTERVAL_MS = 5 * 60 * 1000;
+export const BACKOFF_BASE_MS = 2000;
+export const BACKOFF_MAX_MS = 5 * 60 * 1000;
+export const JITTER = 0.2;
+export const MAX_PUSH_ROUNDS = 5;
+/** 413 halving (200 → 1 is 8 steps) and a 422 rebuild don't use up rounds; this caps the loop regardless. */
+const MAX_PUSH_ITERATIONS = MAX_PUSH_ROUNDS + 9;
+const BATCH_LIMIT = 200;
+
+/** Status copy (docs/design/content.md). Other states have fixed copy in the badge, so their `message` is null. */
+export const STATUS_COPY = {
+  staleKey:
+    "Your account was reset on another device. Choose whether to merge this device's data or start fresh from your account.",
+  quota:
+    'Your encrypted sync storage is full (50 MB). You can still log locally and export your data.',
+  tooLarge:
+    'This item is too large to sync (over 40 KB). Split large recipes into two smaller ones.',
+  clock: 'Device clock differs by over 24 hours',
+  badRequest:
+    "Castiron sent something the server couldn't read. Try again; if it keeps happening, copy a report from Diagnostics.",
+} as const;
+
+/** The part of `navigator.locks` the engine uses. */
+export interface LockManagerLike {
+  request(
+    name: string,
+    options: { signal?: AbortSignal },
+    callback: (lock: unknown) => Promise<unknown>,
+  ): Promise<unknown>;
+}
+
+export interface EngineDeps {
+  readonly db?: () => CastironDb;
+  readonly transport?: Transport;
+  readonly crypto?: () => CryptoClient;
+  readonly now?: () => number;
+  /** In [0, 1), for the backoff jitter. */
+  readonly random?: () => number;
+  readonly newBatchId?: () => string;
+  /** `null`: no Web Locks (the tab is always the leader). Defaults to `navigator.locks` when present. */
+  readonly locks?: LockManagerLike | null;
+  readonly subscribeSync?: (listener: (message: SyncMessage) => void) => () => void;
+  readonly postSync?: (message: SyncMessage) => void;
+}
+
+export interface Engine {
+  /** Requests the leader lock; resolves at once (never after a sync run). */
+  start(): void;
+  /** Releases the lock, removes listeners and timers, and waits for an in-flight run. */
+  stop(): Promise<void>;
+  /** Sync now: a run in the leader (resolving when it ends), a `dirty` message to the leader otherwise. */
+  requestSync(): Promise<void>;
+  /** For tests and Diagnostics. */
+  isLeader(): boolean;
+  /**
+   * Retries the `foreign` rows (housekeeping's `setForeignRetry`, registered by the lifecycle when the engine
+   * starts). Safe in any tab: each row is applied in one transaction and skipped once `recordSeq` passed it.
+   */
+  retryForeign(): Promise<void>;
+}
+
+type Mode = 'full' | 'pushOnce';
+
+/** The backoff delay for the `attempt`-th consecutive failure (0-based), with jitter. */
+export function backoffDelay(attempt: number, random: () => number): number {
+  const base = Math.min(BACKOFF_BASE_MS * 2 ** Math.min(attempt, 30), BACKOFF_MAX_MS);
+  return Math.round(base * (1 - JITTER + 2 * JITTER * random()));
+}
+
+function defaultLocks(): LockManagerLike | null {
+  if (typeof navigator === 'undefined' || !('locks' in navigator)) return null;
+  return navigator.locks;
+}
+
+function hasDom(): boolean {
+  return typeof window !== 'undefined' && typeof document !== 'undefined';
+}
+
+export function createEngine(deps: EngineDeps = {}): Engine {
+  const dbOf = deps.db ?? getDb;
+  const transport = deps.transport ?? createTransport();
+  const cryptoOf = deps.crypto ?? getCrypto;
+  const now = deps.now ?? Date.now;
+  const random = deps.random ?? Math.random;
+  const newBatchId = deps.newBatchId ?? (() => crypto.randomUUID());
+  const locks = deps.locks === undefined ? defaultLocks() : deps.locks;
+  const subscribe = deps.subscribeSync ?? subscribeSync;
+  const post = deps.postSync ?? postSync;
+
+  const cache: PendingCache = { current: null };
+  let started = false;
+  let leader = false;
+  let halted = false;
+  let abort: AbortController | null = null;
+  let releaseLock: (() => void) | null = null;
+  let running: Promise<void> | null = null;
+  let rerun: Mode | null = null;
+  let attempt = 0;
+  let rateLimitedUntil = 0;
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let intervalTimer: ReturnType<typeof setInterval> | null = null;
+  let unsubscribe: (() => void) | null = null;
+
+  function pushDeps(db: CastironDb): PushDeps {
+    return { db, transport, crypto: cryptoOf(), now, newBatchId };
+  }
+
+  async function publish(db: CastironDb, status: Omit<SyncStatus, 'pending'>): Promise<void> {
+    const pending = await db.outbox.count();
+    await publishSyncStatus(db, { ...status, pending });
+  }
+
+  function clearRetry(): void {
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+
+  function scheduleRetry(minDelayMs = 0): void {
+    clearRetry();
+    const delay = Math.max(backoffDelay(attempt, random), minDelayMs);
+    attempt += 1;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      void run('full');
+    }, delay);
+  }
+
+  function halt(): void {
+    halted = true;
+    clearRetry();
+  }
+
+  async function signedOut(db: CastironDb, identity: SyncIdentity): Promise<void> {
+    // 401 or a missing DEK: the session is gone. Keep the outbox and identity (sign-in resumes this user).
+    halt();
+    await setIdentity(db, { ...identity, signedIn: false });
+    await clearKeys(db);
+    await cryptoOf().forget();
+    cache.current = null;
+    await publish(db, {
+      state: 'signedOut',
+      lastSyncAt: getSyncStatus().lastSyncAt,
+      message: null,
+    });
+    log('info', 'sync', 'engine.signedOut');
+  }
+
+  async function staleKey(db: CastironDb): Promise<void> {
+    halt();
+    await publish(db, {
+      state: 'needsAttention',
+      lastSyncAt: getSyncStatus().lastSyncAt,
+      message: STATUS_COPY.staleKey,
+    });
+  }
+
+  /** Maps a failure to its §7.4 row. */
+  async function fail(
+    db: CastironDb,
+    identity: SyncIdentity,
+    failure: PullFailure | TransportError,
+  ): Promise<void> {
+    const lastSyncAt = getSyncStatus().lastSyncAt;
+    if (failure.kind === 'offline') {
+      await publish(db, { state: 'offline', lastSyncAt, message: null });
+      scheduleRetry();
+      return;
+    }
+    if (failure.kind === 'invalid') {
+      if (failure.status === 401) {
+        await signedOut(db, identity);
+        return;
+      }
+      await publish(db, { state: 'retrying', lastSyncAt, message: null });
+      scheduleRetry();
+      return;
+    }
+    if (failure.kind === 'noKey') {
+      await signedOut(db, identity);
+      return;
+    }
+    if (failure.kind === 'staleKey') {
+      await staleKey(db);
+      return;
+    }
+    log('warn', 'sync', 'engine.httpError', { status: failure.status, code: failure.code });
+    const { status, code } = failure;
+    if (status === 401) {
+      await signedOut(db, identity);
+    } else if (code === 'stale_key') {
+      await staleKey(db);
+    } else if (status === 426) {
+      halt();
+      await publish(db, { state: 'updateRequired', lastSyncAt, message: null });
+    } else if (status === 429) {
+      const wait = (failure.retryAfterSec ?? 0) * 1000;
+      const delay = Math.max(wait, backoffDelay(attempt, random));
+      rateLimitedUntil = now() + delay;
+      await publish(db, { state: 'retrying', lastSyncAt, message: null });
+      scheduleRetry(delay);
+    } else if (status >= 500 && status !== 507) {
+      await publish(db, { state: 'retrying', lastSyncAt, message: null });
+      scheduleRetry();
+    } else if (status === 507) {
+      // Pulls continue on the next run; pushing stops for this one. No backoff loop.
+      attempt = 0;
+      await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.quota });
+    } else {
+      // 400, 403, 404 and anything unexpected: not retryable by waiting (follow-up 6). No backoff loop. The server
+      // may answer these before it checks the session, so a 401 from a session check still means signed out.
+      const session = await transport.session();
+      if (!session.ok && isUnauthorized(session)) {
+        await signedOut(db, identity);
+        return;
+      }
+      attempt = 0;
+      await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.badRequest });
+    }
+  }
+
+  /**
+   * Pull with the 410 row: check the session; a changed `dekGen` is a reset elsewhere, a 401 is signed out, and
+   * otherwise the pending batch is dropped and one full resync runs (follow-ups 2 and 4).
+   */
+  async function pull(
+    db: CastironDb,
+    identity: SyncIdentity,
+  ): Promise<PullResult | PullFailure | TransportError> {
+    const deps = pushDeps(db);
+    // A pending Merge flow (§5.3) runs in place of the plain pull until it completes.
+    const first = (await getFlag(db, STATE.firstSyncPending))
+      ? await completeMerge(deps, identity)
+      : await pullAll(deps, identity);
+    if (first.ok || first.kind !== 'http' || first.status !== 410) return first;
+    log('info', 'sync', 'pull.gone', { reason: first.reason ?? 'unknown' });
+    const session = await transport.session();
+    if (!session.ok) return session;
+    if (session.value.dekGen !== identity.dekGen) return { ok: false, kind: 'staleKey' };
+    await clearPendingBatch(db);
+    cache.current = null;
+    const second = await pullAll(deps, identity, { full: true });
+    if (!second.ok && second.kind === 'http' && second.status === 410) {
+      // A full pull is never `purged`; a second `gone` means the account moved under us. Retry later.
+      return { ok: false, kind: 'invalid', status: 410 };
+    }
+    return second;
+  }
+
+  async function runOnce(mode: Mode): Promise<void> {
+    const db = dbOf();
+    const identity = await getIdentity(db);
+    if (identity?.signedIn !== true) {
+      halt();
+      return;
+    }
+    const lastSyncAt = getSyncStatus().lastSyncAt;
+    await publish(db, { state: 'syncing', lastSyncAt, message: null });
+    let future = false;
+
+    if (mode === 'full') {
+      const pulled = await pull(db, identity);
+      if (!pulled.ok) {
+        await fail(db, identity, pulled);
+        return;
+      }
+      future = pulled.future;
+    }
+
+    const deps = pushDeps(db);
+    let rounds = 0;
+    let limit = BATCH_LIMIT;
+    for (let i = 0; i < MAX_PUSH_ITERATIONS && rounds < MAX_PUSH_ROUNDS; i += 1) {
+      const result = await pushRound(deps, identity, limit, cache);
+      if (result.ok) {
+        if (result.kind === 'idle') break;
+        rounds += 1;
+        if (result.future) future = true;
+        if (mode === 'pushOnce') break;
+        if (result.refetch) {
+          const pulled = await pull(db, identity);
+          if (!pulled.ok) {
+            await fail(db, identity, pulled);
+            return;
+          }
+          if (pulled.future) future = true;
+        }
+        continue;
+      }
+      if (result.kind === 'tooLarge') {
+        if (result.size > 1) limit = Math.max(1, Math.floor(result.size / 2));
+        continue;
+      }
+      if (result.kind === 'batchReused') continue;
+      await fail(db, identity, result);
+      return;
+    }
+
+    attempt = 0;
+    clearRetry();
+    if ((await heldTooLargeCount(db)) > 0) {
+      await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.tooLarge });
+    } else if (future) {
+      await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.clock });
+    } else {
+      await publish(db, { state: 'upToDate', lastSyncAt: now(), message: null });
+    }
+  }
+
+  /** A function, not a condition on the `let`s: they change while a run awaits. */
+  function active(): boolean {
+    return leader && !halted;
+  }
+
+  function run(mode: Mode): Promise<void> {
+    if (!active()) return Promise.resolve();
+    if (now() < rateLimitedUntil) return Promise.resolve();
+    if (running !== null) {
+      if (rerun !== 'full') rerun = mode;
+      return running;
+    }
+    const current = (async () => {
+      let next: Mode | null = mode;
+      while (next !== null && active()) {
+        rerun = null;
+        try {
+          await runOnce(next);
+        } catch (err) {
+          log('error', 'sync', 'engine.runFailed', { error: errorCode(err) });
+          scheduleRetry();
+        }
+        next = rerun;
+      }
+    })();
+    running = current.finally(() => {
+      running = null;
+    });
+    return running;
+  }
+
+  async function publishPending(): Promise<void> {
+    const db = dbOf();
+    const pending = await db.outbox.count();
+    const status = getSyncStatus();
+    if (status.pending !== pending) await publishSyncStatus(db, { ...status, pending });
+  }
+
+  function onDirty(): void {
+    if (debounceTimer !== null) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      void run('full');
+    }, DEBOUNCE_MS);
+    void publishPending().catch(() => undefined);
+  }
+
+  function startInterval(): void {
+    if (intervalTimer !== null) return;
+    intervalTimer = setInterval(() => {
+      void run('full');
+    }, INTERVAL_MS);
+  }
+
+  function stopInterval(): void {
+    if (intervalTimer !== null) clearInterval(intervalTimer);
+    intervalTimer = null;
+  }
+
+  function leaving(): void {
+    // Best effort only: iOS may suspend the page at any moment (follow-up 7).
+    if (sendKeepalive({ transport }, cache)) return;
+    if (running !== null) return;
+    void dbOf()
+      .outbox.count()
+      .then((count) => (count > 0 ? run('pushOnce') : undefined))
+      .catch(() => undefined);
+  }
+
+  const onOnline = (): void => {
+    void run('full');
+  };
+  const onVisibility = (): void => {
+    if (document.visibilityState === 'visible') {
+      startInterval();
+      void run('full');
+    } else {
+      stopInterval();
+      leaving();
+    }
+  };
+  const onPageHide = (): void => {
+    sendKeepalive({ transport }, cache);
+  };
+
+  function becomeLeader(): void {
+    if (!started) return;
+    leader = true;
+    setStatusLeader(true);
+    unsubscribe = subscribe((message) => {
+      if (message.type === 'dirty') onDirty();
+    });
+    if (hasDom()) {
+      window.addEventListener('online', onOnline);
+      window.addEventListener('pagehide', onPageHide);
+      document.addEventListener('visibilitychange', onVisibility);
+      if (document.visibilityState === 'visible') startInterval();
+    }
+    log('info', 'sync', 'engine.leader');
+    void run('full');
+  }
+
+  return {
+    start() {
+      if (started) return;
+      started = true;
+      halted = false;
+      if (locks === null) {
+        becomeLeader();
+        return;
+      }
+      const controller = new AbortController();
+      abort = controller;
+      locks
+        .request(SYNC_LOCK, { signal: controller.signal }, () => {
+          becomeLeader();
+          return new Promise<void>((resolve) => {
+            releaseLock = resolve;
+          });
+        })
+        .catch(() => {
+          // Aborted by stop() before the lock was granted.
+        });
+    },
+
+    async stop() {
+      if (!started) return;
+      started = false;
+      abort?.abort();
+      abort = null;
+      releaseLock?.();
+      releaseLock = null;
+      const wasLeader = leader;
+      leader = false;
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
+      debounceTimer = null;
+      clearRetry();
+      stopInterval();
+      unsubscribe?.();
+      unsubscribe = null;
+      if (hasDom()) {
+        window.removeEventListener('online', onOnline);
+        window.removeEventListener('pagehide', onPageHide);
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+      if (wasLeader) setStatusLeader(false);
+      await running?.catch(() => undefined);
+      cache.current = null;
+    },
+
+    requestSync() {
+      if (!leader) {
+        post({ type: 'dirty' });
+        return Promise.resolve();
+      }
+      return run('full');
+    },
+
+    isLeader() {
+      return leader;
+    },
+
+    async retryForeign() {
+      const db = dbOf();
+      const identity = await getIdentity(db);
+      if (identity?.signedIn !== true) return;
+      await retryForeignRows(pushDeps(db), identity);
+    },
+  };
+}
+
+// --- The app's engine --------------------------------------------------------------------------------------------
+
+let engine: Engine | null = null;
+
+/** Starts the app's engine (idempotent). Resolves once the lock is requested, never after a sync run. */
+export function startEngine(deps?: EngineDeps): void {
+  engine ??= createEngine(deps);
+  engine.start();
+}
+
+/** Stops and discards the app's engine. */
+export async function stopEngine(): Promise<void> {
+  const current = engine;
+  engine = null;
+  await current?.stop();
+}
+
+/** Sync now. Resolves when the run ends (leader) or the leader was asked (follower); no-op when not started. */
+export function requestSync(): Promise<void> {
+  return engine?.requestSync() ?? Promise.resolve();
+}
+
+export function isEngineRunning(): boolean {
+  return engine !== null;
+}
+
+/** Retries the `foreign` rows with the app's engine; a no-op when it is not started. */
+export function retryForeign(): Promise<void> {
+  return engine?.retryForeign() ?? Promise.resolve();
+}

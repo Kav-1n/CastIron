@@ -40,10 +40,7 @@ import {
   type ResetRequest,
 } from '@castiron/core/sync';
 import { log } from '../lib/log.ts';
-import { version as APP_VERSION } from '../../package.json';
-
-/** The client version sent in `X-Castiron-Client` (the web app's package version). */
-export const CLIENT_VERSION: string = APP_VERSION;
+import { awaitClientVersion } from './version.ts';
 
 /** A transport failure. Never contains a request or response body. */
 export type TransportError =
@@ -69,6 +66,14 @@ export type TransportError =
 
 export type TransportResult<T> = { readonly ok: true; readonly value: T } | TransportError;
 
+/**
+ * Whether a failure is a 401, schema-valid or not. A 401 means the session is gone wherever it appears; callers never
+ * rely on the server checking the session before the body size or shape (a 400, 403 or 413 can come first).
+ */
+export function isUnauthorized(error: TransportError): boolean {
+  return error.kind !== 'offline' && error.status === 401;
+}
+
 export interface RequestOptions {
   /** Lets the request outlive the page (`pagehide`); browsers cap keepalive bodies at 64 KiB. */
   readonly keepalive?: boolean;
@@ -79,6 +84,7 @@ export interface TransportDeps {
   readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
   /** Prefix for every path; '' (same origin) in the app. */
   readonly baseUrl?: string;
+  /** Overrides the configured version (tests). */
   readonly clientVersion?: string;
 }
 
@@ -117,7 +123,6 @@ export function parseRetryAfter(value: string | null, now: number = Date.now()):
 export function createTransport(deps: TransportDeps = {}) {
   const doFetch = deps.fetch ?? ((input: string, init: RequestInit) => fetch(input, init));
   const baseUrl = deps.baseUrl ?? '';
-  const clientVersion = deps.clientVersion ?? CLIENT_VERSION;
 
   async function request<T>(
     method: 'GET' | 'POST' | 'DELETE',
@@ -129,6 +134,11 @@ export function createTransport(deps: TransportDeps = {}) {
   ): Promise<TransportResult<T>> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (route !== 'health') {
+      const clientVersion = deps.clientVersion ?? (await awaitClientVersion());
+      if (clientVersion === null) {
+        log('error', 'sync', 'transport.noVersion', { route });
+        return { ok: false, kind: 'invalid', status: 0 };
+      }
       headers[PROTOCOL_HEADER] = String(PROTOCOL_VERSION);
       headers[CLIENT_VERSION_HEADER] = clientVersion;
     }
