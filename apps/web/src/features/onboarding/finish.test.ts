@@ -3,6 +3,7 @@ import { SINGLETON_IDS } from '@castiron/core/schema';
 import {
   deleteDatabase,
   ensureMeta,
+  getDayTargets,
   getRecord,
   getSettings,
   getTargets,
@@ -50,6 +51,15 @@ function answered(overrides: Partial<OnboardingDraft> = {}): OnboardingDraft {
 }
 
 const NO_COMPONENT = () => null;
+
+type Plan = Awaited<ReturnType<typeof planOnboarding>>;
+
+/** The proposal of a plan that must have produced one, narrowed to its ok form. */
+function okProposal(plan: Plan) {
+  const proposal = plan.proposal;
+  if (proposal?.status !== 'ok') throw new Error('expected an ok proposal');
+  return proposal;
+}
 
 function slot(partial: Partial<OnboardingStepSlot>): OnboardingStepSlot {
   return {
@@ -119,7 +129,10 @@ describe('finishOnboarding', () => {
     const settings = await getSettings();
     expect(settings.wellbeing.numbersLight).toBe(true);
     expect(settings.profile.lifeStage).toBe('lactation0to6');
-    expect((await getTargets()).mode).toBe('off');
+    // Lactation is a life stage that restricts Lose and Gain, so the picked "lose" means maintenance.
+    const targets = await getTargets();
+    expect(targets.mode).toBe('adaptive');
+    expect(targets.goal).toBe('maintain');
   });
 
   it('writes no check-in for an under-18 profile and keeps targets off', async () => {
@@ -170,13 +183,13 @@ describe('finishOnboarding', () => {
   it('lands a slot settingsPatch in the one settings put beside the profile fields', async () => {
     const patching = slot({
       settingsPatch: (value, current) => ({
-        restDefaults: { ...current.restDefaults, compoundSec: value === 'x' ? 111 : 222 },
+        restDefaults: { ...current.restDefaults, compound: value === 'x' ? 111 : 222 },
       }),
     });
     const draft = answered({ slots: { program: 'x' } });
     await finishOnboarding(draft, { slots: [patching] });
     const settings = await getSettings();
-    expect(settings.restDefaults).toMatchObject({ compoundSec: 111 });
+    expect(settings.restDefaults).toMatchObject({ compound: 111 });
     expect(settings.profile.equationSex).toBe('female');
     expect(settings.onboardingCompletedAt).not.toBeNull();
   });
@@ -217,13 +230,114 @@ describe('finishOnboarding', () => {
     expect((await getSettings()).onboardingCompletedAt).toBeNull();
   });
 
-  it('passes goalChange and the previous values on a re-run', async () => {
+  it('passes goalChange and the unshifted previous targets on a re-run', async () => {
     await finishOnboarding(answered());
-    const first = (await listAll('checkIns'))[0];
-    expect(first).toBeDefined();
+    // A training day today, with a shift big enough that the shifted targets differ from the base.
+    await put('programs', {
+      id: crypto.randomUUID(),
+      name: 'Today only',
+      templateId: null,
+      routineIds: [],
+      schedule: { type: 'weekdays', days: [weekdayOf(today)] },
+      startDay: today,
+      deloadEveryWeeks: null,
+      active: true,
+      endedDay: null,
+      schemeState: {},
+    });
+    await put('targets', {
+      ...(await getTargets()),
+      id: SINGLETON_IDS.targets,
+      trainingDayShift: { enabled: true, pct: 25 },
+    });
+    const before = await getDayTargets(today);
+    expect(before).not.toBeNull();
+    expect(before?.targets.energyKcal).not.toBe(before?.base.energyKcal);
+
     const plan = await planOnboarding(answered({ goal: 'gain', ratePctPerWeek: 0.25 }), today);
     expect(plan.rerun).toBe(true);
     expect(plan.proposal?.status).toBe('ok');
+    expect(okProposal(plan).inputs.goalChange).toBe(true);
+    expect(okProposal(plan).inputs.previousTargets).toEqual(before?.base);
+  });
+
+  describe('the effective goal', () => {
+    const pregnant = (goal: OnboardingDraft['goal']): OnboardingDraft => {
+      const base = answered({ goal });
+      return { ...base, profile: { ...base.profile, lifeStage: 'pregnancyT2' } };
+    };
+
+    it('proposes maintenance for a Lose pick that pregnancy then restricted', async () => {
+      const plan = await planOnboarding(pregnant('lose'), today);
+      expect(plan.proposal?.status).toBe('ok');
+      expect(okProposal(plan).inputs.goal.goal).toBe('maintain');
+      expect(plan.mode).toBe('adaptive');
+      expect(plan.goal).toBe('maintain');
+      const maintain = await planOnboarding(pregnant('maintain'), today);
+      expect(okProposal(plan).targets).toEqual(okProposal(maintain).targets);
+    });
+
+    it('saves adaptive maintenance, not targets off, and keeps the life stage', async () => {
+      await finishOnboarding(pregnant('lose'));
+      const targets = await getTargets();
+      expect(targets.mode).toBe('adaptive');
+      expect(targets.goal).toBe('maintain');
+      expect((await getSettings()).profile.lifeStage).toBe('pregnancyT2');
+      const [checkIn] = await listAll('checkIns');
+      expect(checkIn?.goal).toBe('maintain');
+    });
+
+    it('covers a re-run from a saved Lose that now enables pregnancy', async () => {
+      await finishOnboarding(answered());
+      expect((await getTargets()).goal).toBe('lose');
+      const plan = await planOnboarding(pregnant('lose'), today);
+      expect(plan.rerun).toBe(true);
+      expect(plan.proposal?.status).toBe('ok');
+      expect(okProposal(plan).inputs.goal.goal).toBe('maintain');
+      expect(okProposal(plan).inputs.goalChange).toBe(true);
+    });
+  });
+
+  describe('what the finish writes over a stored setup', () => {
+    it('clears water and the below-floor acknowledgement for "Just track"', async () => {
+      await finishOnboarding(answered());
+      await put('targets', {
+        ...(await getTargets()),
+        id: SINGLETON_IDS.targets,
+        waterMl: 3000,
+        belowFloorAck: true,
+      });
+      await finishOnboarding(answered({ goal: 'track' }));
+      const targets = await getTargets();
+      expect(targets.mode).toBe('off');
+      expect(targets.goal).toBe('track');
+      expect(targets.waterMl).toBeNull();
+      expect(targets.belowFloorAck).toBe(false);
+    });
+
+    it('saves the en-US unit defaults of a skipped Units step as imperial', async () => {
+      const draft = answered();
+      expect(draft.units).toMatchObject({
+        mass: 'lb',
+        length: 'in',
+        volume: 'floz',
+        energy: 'kcal',
+      });
+      await finishOnboarding(draft);
+      expect((await getSettings()).units).toEqual({
+        mass: 'lb',
+        length: 'in',
+        volume: 'floz',
+        energy: 'kcal',
+      });
+    });
+
+    it('saves the units picked in the Units step', async () => {
+      await finishOnboarding(
+        answered({ units: { mass: 'kg', length: 'cm', volume: 'ml', energy: 'kj' } }),
+      );
+      expect((await getSettings()).units).toMatchObject({ mass: 'kg', energy: 'kj' });
+    });
   });
 });
 

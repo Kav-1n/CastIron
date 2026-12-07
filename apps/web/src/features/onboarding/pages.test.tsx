@@ -11,7 +11,7 @@ import {
 } from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteDatabase, getSettings, getTargets, openDb, ensureMeta } from '@/db';
-import { clearDraft } from './draft';
+import { clearDraft, emptyDraft, readDraft, writeDraft } from './draft';
 
 const install = vi.hoisted(() => ({
   iosSafari: false,
@@ -141,6 +141,20 @@ describe('WelcomePage', () => {
     });
     const settings = await getSettings();
     expect(settings.onboardingCompletedAt).not.toBeNull();
+  });
+
+  it('skipping clears a half-finished draft', async () => {
+    writeDraft({ ...emptyDraft('en-US'), focus: 'strength', goal: 'gain' });
+    expect(readDraft()).not.toBeNull();
+    const user = userEvent.setup();
+    const { history } = await renderAt('/welcome');
+    await user.click(
+      await screen.findByRole('button', { name: 'Skip setup and go straight to app' }),
+    );
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/today');
+    });
+    expect(readDraft()).toBeNull();
   });
 
   it('shows the Home Screen tip with the steps on iOS Safari outside the installed app', async () => {

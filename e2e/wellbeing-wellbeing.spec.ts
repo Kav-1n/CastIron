@@ -77,9 +77,10 @@ function quickAdd(day: string, kcal: number): Record<string, unknown> {
   };
 }
 
-/** Three weeks of low intake: enough for the 7-day average to sit under the floor for fourteen days. */
+/** A real drop: about 2,200 kcal days, then three weeks at 800 kcal, so the 7-day average sits under the floor for fourteen days. */
 function lowIntakeDiary(): readonly Record<string, unknown>[] {
   const entries: Record<string, unknown>[] = [];
+  for (let offset = -40; offset <= -23; offset += 1) entries.push(quickAdd(localDay(offset), 2200));
   for (let offset = -22; offset <= 0; offset += 1) entries.push(quickAdd(localDay(offset), 800));
   return entries;
 }
@@ -120,7 +121,7 @@ test.describe('wellbeing (WB-2 to WB-6)', () => {
     await expect(page.locator('main')).not.toContainText(/\d\s*kcal/);
     await expect(page.locator('main')).not.toContainText(/\d\s*kg/);
     await expect(page.getByRole('radio', { name: /^Manual/ })).toBeDisabled();
-    await expect(page.getByText('Turn off Numbers-light to enter calorie targets.')).toBeVisible();
+    await expect(page.getByText('Turn off Numbers-light to enter energy targets.')).toBeVisible();
   });
 
   test('[WB-2] the Numbers-light switch lives in Settings, and turning it on hides the energy figure', async ({
@@ -140,7 +141,7 @@ test.describe('wellbeing (WB-2 to WB-6)', () => {
     await expect(page.locator('main')).not.toContainText(/\d\s*kcal/);
   });
 
-  test('[WB-3] under 18 only offers Off, with a calm note and no calorie target', async ({
+  test('[WB-3] under 18 only offers Off, with a calm note and no energy target', async ({
     page,
   }) => {
     await seedRecords(page, returningUser({ birthYearMonth: birthMonth(16) }));

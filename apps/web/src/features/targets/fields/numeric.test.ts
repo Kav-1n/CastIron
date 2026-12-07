@@ -45,6 +45,16 @@ describe('readNumeric', () => {
   it('rejects infinite values', () => {
     expect(readNumeric('Infinity', {}, 'en-US').ok).toBe(false);
   });
+
+  it('rejects a fraction when only whole numbers are allowed, and never rounds it', () => {
+    const whole = { min: 0, max: 50, integer: true };
+    expect(readNumeric('12.5', whole, 'en-US')).toEqual({ ok: false, error: 'fraction' });
+    expect(readNumeric('12,5', whole, 'de-DE')).toEqual({ ok: false, error: 'fraction' });
+    expect(readNumeric('12', whole, 'en-US')).toEqual({ ok: true, value: 12 });
+    expect(readNumeric('12.0', whole, 'en-US')).toEqual({ ok: true, value: 12 });
+    expect(readNumeric('60', whole, 'en-US')).toEqual({ ok: false, error: 'range' });
+    expect(readNumeric('12.5', { min: 0, max: 50 }, 'en-US')).toEqual({ ok: true, value: 12.5 });
+  });
 });
 
 describe('numberToText', () => {

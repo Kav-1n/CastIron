@@ -11,6 +11,8 @@ import {
 } from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteDatabase, ensureMeta, getSettings, openDb, put } from '@/db';
+import { SINGLETON_IDS } from '@castiron/core/schema';
+import { READ_ONLY_NOTICE } from '../copy';
 import { addDays, todayDay } from '@/lib/dates';
 import { readStorage } from '@/lib/storage';
 
@@ -204,6 +206,30 @@ describe('WellbeingSettings', () => {
     } as never);
     await renderPage(() => <WellbeingSettings />);
     expect(await screen.findByText(/IOM stage increments \(\+\d+ kcal/)).toBeInTheDocument();
+  });
+
+  it('is read-only for a settings record written by a newer Castiron', async () => {
+    const user = userEvent.setup();
+    const settings = await getSettings();
+    await put('settings', { ...settings, id: SINGLETON_IDS.settings });
+    const db = await openDb();
+    await db.table('settings').update(SINGLETON_IDS.settings, { v: 2 });
+
+    await renderPage(() => <WellbeingSettings />);
+    expect(await screen.findByText(READ_ONLY_NOTICE)).toBeInTheDocument();
+    const toggle = screen.getByRole('switch', { name: /^Numbers-light mode/ });
+    expect(toggle).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Pregnancy or lactation/ })).toBeDisabled();
+    await user.click(toggle);
+    expect(toggle).not.toBeChecked();
+    expect(
+      (
+        (await db.table('settings').get(SINGLETON_IDS.settings)) as {
+          wellbeing: { numbersLight: boolean };
+        }
+      ).wellbeing.numbersLight,
+    ).toBe(false);
+    await expectNoAxe();
   });
 });
 

@@ -16,6 +16,7 @@ function localDay(offsetDays = 0): string {
 function returningUser(
   profile: Record<string, unknown> = {},
   extra: SeedRecordsInput = {},
+  settings: Record<string, unknown> = {},
 ): SeedRecordsInput {
   return {
     settings: [
@@ -30,6 +31,7 @@ function returningUser(
           lifeStage: 'none',
           ...profile,
         },
+        ...settings,
       },
     ],
     bodyMetrics: [
@@ -226,6 +228,50 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
     await page.goto('/targets');
     await expect(page.getByText('Update Castiron to edit this')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save targets' })).toBeDisabled();
+  });
+
+  test('[WB-2] with Numbers-light on, /targets offers Maintain only and a stored Lose goal shows and saves as Maintain', async ({
+    page,
+  }) => {
+    await seedRecords(
+      page,
+      returningUser(
+        {},
+        {
+          targets: [
+            {
+              id: '00000000-0000-4000-8000-000000000002',
+              mode: 'adaptive',
+              goal: 'lose',
+              ratePctPerWeek: 0.75,
+              goalWeight: { value: 60, unit: 'kg' },
+              macros: { preset: 'balanced', custom: null, leanMassMode: false },
+              staticExercise: 'palIncludesExercise',
+              manual: null,
+              checkInWeekday: 1,
+              trainingDayShift: { enabled: false, pct: 10 },
+              waterMl: null,
+              belowFloorAck: false,
+            },
+          ],
+        },
+        { wellbeing: { numbersLight: true } },
+      ),
+    );
+    await openTargets(page);
+    await expect(page.getByRole('radio', { name: /^Maintain/ })).toBeChecked();
+    await expect(page.getByRole('radio', { name: /^Lose weight/ })).toBeDisabled();
+    await expect(page.getByRole('radio', { name: /^Gain weight/ })).toBeDisabled();
+    await expect(page.getByText(/weight and energy goals are off/)).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Weekly rate' })).toHaveCount(0);
+    await expect(page.getByLabel(/Goal weight/)).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText(/\d\s*kcal/);
+    await expect(page.locator('main')).not.toContainText(/\d\s*kg/);
+    await expectNoAxeViolations(page);
+
+    await page.getByRole('button', { name: 'Save targets' }).click();
+    await expect(toast(page).getByText('Targets updated')).toBeVisible();
+    await expect.poll(async () => (await readTable(page, 'targets'))[0]?.goal).toBe('maintain');
   });
 
   test('[TG-1] axe is clean on the editor, with and without the manual card open', async ({

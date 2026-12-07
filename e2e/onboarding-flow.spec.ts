@@ -175,6 +175,85 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
     expect((settings?.profile as { equationSex?: string } | undefined)?.equationSex).toBe('female');
   });
 
+  test('[ON-2] a Lose pick that pregnancy later restricts becomes maintenance, not targets off', async ({
+    page,
+  }) => {
+    test.slow();
+    await chooseMetric(page);
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    await page
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: 'Female', exact: true }) })
+      .click();
+    await page.getByRole('button', { name: /^Month/ }).click();
+    await page.getByRole('option', { name: 'March' }).click();
+    await page.getByLabel('Year', { exact: true }).fill('1990');
+    await page.getByLabel('Height', { exact: true }).fill('165');
+    await page.getByLabel('Weight', { exact: true }).fill('70');
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+
+    // Pick Lose weight, then go Back and say pregnant.
+    await expect(page).toHaveURL(/\/onboarding\/goal$/);
+    await page
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: /^Lose weight/ }) })
+      .click();
+    await expect(page.getByRole('radio', { name: /^Lose weight/ })).toBeChecked();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    await page.getByRole('button', { name: /Pregnancy or lactation/ }).click();
+    await page.getByRole('option', { name: 'Pregnancy, trimester 2' }).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+
+    // The goal step now offers Maintain and Just track only, and Maintain is what is chosen.
+    await expect(page).toHaveURL(/\/onboarding\/goal$/);
+    await expect(page.getByRole('radio', { name: /^Lose weight/ })).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: /^Maintain/ })).toBeChecked();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+
+    await expect(page).toHaveURL(/\/onboarding\/summary$/);
+    await expect(page.getByTestId('summary-energy')).toContainText(/kcal/);
+    await page.getByRole('button', { name: 'Start using Castiron', exact: true }).click();
+    await expect(page).toHaveURL(/\/today$/);
+
+    await expect.poll(async () => (await readTable(page, 'targets')).length).toBe(1);
+    const targets = (await readTable(page, 'targets'))[0];
+    expect(targets?.mode).toBe('adaptive');
+    expect(targets?.goal).toBe('maintain');
+    const checkIns = await readTable(page, 'checkIns');
+    expect(checkIns).toHaveLength(1);
+    expect(checkIns[0]?.goal).toBe('maintain');
+    const settings = (await readTable(page, 'settings'))[0];
+    expect((settings?.profile as { lifeStage?: string } | undefined)?.lifeStage).toBe(
+      'pregnancyT2',
+    );
+  });
+
+  test('[ON-2] an en-US run that skips Units saves the imperial units it showed', async ({
+    page,
+  }) => {
+    await page.goto('/onboarding/units');
+    await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeVisible();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/focus$/);
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    await page.getByRole('button', { name: 'Skip', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/summary$/);
+    await page.getByRole('button', { name: 'Start using Castiron', exact: true }).click();
+    await expect(page).toHaveURL(/\/today$/);
+
+    await expect.poll(async () => (await readTable(page, 'settings')).length).toBe(1);
+    const settings = (await readTable(page, 'settings'))[0];
+    expect(settings?.units).toMatchObject({
+      mass: 'lb',
+      length: 'in',
+      volume: 'floz',
+      energy: 'kcal',
+    });
+  });
+
   test('[ON-2] the draft survives a reload', async ({ page }) => {
     await chooseMetric(page);
     await page.goto('/onboarding/profile');

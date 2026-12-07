@@ -103,6 +103,36 @@ describe('ProfileFields', () => {
     expect(draft().confirmedWeightKg).toBe(350);
   });
 
+  it('asks "Is that right?" as soon as the value is out of range, without leaving the field', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(screen.getByRole('textbox', { name: /^Height/ }), '240');
+    expect(await screen.findByText(/^Is .* right\?$/)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /^Height/ })).toHaveFocus();
+
+    await user.clear(screen.getByRole('textbox', { name: /^Height/ }));
+    await user.type(screen.getByRole('textbox', { name: /^Height/ }), '172');
+    expect(screen.queryByText(/^Is .* right\?$/)).toBeNull();
+  });
+
+  it('keeps asking while feet and inches stay out of range, and drops the question once they are fine', async () => {
+    const user = userEvent.setup();
+    render(<Harness units={IMPERIAL} />);
+
+    await user.type(screen.getByRole('textbox', { name: /^Feet/ }), '8');
+    await user.type(screen.getByRole('textbox', { name: /^Inches/ }), '3');
+    expect(await screen.findByText(/^Is .* right\?$/)).toBeInTheDocument();
+
+    await user.clear(screen.getByRole('textbox', { name: /^Feet/ }));
+    await user.type(screen.getByRole('textbox', { name: /^Feet/ }), '5');
+    expect(screen.queryByText(/^Is .* right\?$/)).toBeNull();
+
+    await user.clear(screen.getByRole('textbox', { name: /^Feet/ }));
+    await user.type(screen.getByRole('textbox', { name: /^Feet/ }), '8');
+    expect(await screen.findByText(/^Is .* right\?$/)).toBeInTheDocument();
+  });
+
   it('sends Edit back to the field, and never repeats the weight in Numbers-light', async () => {
     const user = userEvent.setup();
     render(<Harness numbersLight units={IMPERIAL} />);

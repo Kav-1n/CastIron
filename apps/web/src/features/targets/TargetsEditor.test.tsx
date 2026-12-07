@@ -1,24 +1,31 @@
 import { cleanup, configure, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteDatabase, ensureMeta, getSettings, getTargets, openDb, put } from '@/db';
+import { SINGLETON_IDS } from '@castiron/core/schema';
+import { deleteDatabase, ensureMeta, getSettings, getTargets, listAll, openDb, put } from '@/db';
 import { todayDay } from '@/lib/dates';
 import { resetToastsForTests, ToastRegion } from '@/ui/Toast';
 import type { SaveTargetsArgs } from './save';
 
-const saver = vi.hoisted(() => ({ fail: false }));
+const saver = vi.hoisted(() => ({ fail: false, unsafe: false }));
 
 vi.mock('./save', async (importOriginal) => {
   const original = await importOriginal<typeof import('./save')>();
   return {
     ...original,
-    saveTargets: (args: SaveTargetsArgs) =>
-      saver.fail ? Promise.reject(new Error('offline')) : original.saveTargets(args),
+    saveTargets: (args: SaveTargetsArgs) => {
+      if (saver.fail) return Promise.reject(new Error('offline'));
+      if (saver.unsafe) {
+        return Promise.reject(new original.UnsafeTargetsError(['belowMinimum', 'lifeStage']));
+      }
+      return original.saveTargets(args);
+    },
   };
 });
 
 const { TargetsPage } = await import('./TargetsPage');
 const { SAVE_FAILED_NOTICE, BELOW_FLOOR_ACK_LABEL } = await import('./TargetsEditor');
+const { NUMBERS_LIGHT_GOAL_NOTICE } = await import('./copy');
 
 async function seed(birthYearMonth = '1990-06'): Promise<void> {
   const settings = await getSettings();
@@ -45,6 +52,20 @@ async function seed(birthYearMonth = '1990-06'): Promise<void> {
   } as never);
 }
 
+/** Numbers-light on, with the stored targets patched (for example a goal Numbers-light no longer offers). */
+async function seedNumbersLight(targets: Record<string, unknown> = {}): Promise<void> {
+  const settings = await getSettings();
+  await put('settings', {
+    ...settings,
+    wellbeing: { ...settings.wellbeing, numbersLight: true },
+  });
+  await put('targets', {
+    ...(await getTargets()),
+    id: SINGLETON_IDS.targets,
+    ...targets,
+  });
+}
+
 type User = ReturnType<typeof userEvent.setup>;
 
 async function pick(user: User, field: RegExp, option: string): Promise<void> {
@@ -61,7 +82,7 @@ async function replaceText(user: User, field: RegExp | string, text: string): Pr
   await user.type(input, text);
 }
 
-async function renderEditor(): Promise<User> {
+function renderPage(): User {
   const user = userEvent.setup();
   render(
     <>
@@ -69,6 +90,11 @@ async function renderEditor(): Promise<User> {
       <ToastRegion />
     </>,
   );
+  return user;
+}
+
+async function renderEditor(): Promise<User> {
+  const user = renderPage();
   const save = await screen.findByRole('button', { name: 'Save targets' });
   await waitFor(() => {
     expect(save).toBeEnabled();
@@ -78,6 +104,7 @@ async function renderEditor(): Promise<User> {
 
 beforeEach(async () => {
   saver.fail = false;
+  saver.unsafe = false;
   window.localStorage.clear();
   resetToastsForTests();
   await deleteDatabase();
@@ -215,5 +242,130 @@ describe('TargetsEditor', () => {
       expect((await getTargets()).mode).toBe('adaptive');
     });
     expect(screen.queryByText(SAVE_FAILED_NOTICE)).toBeNull();
+  });
+
+  it('gives each group one visible heading and keeps its accessible name', async () => {
+    await seed();
+    await renderEditor();
+    for (const name of ['Target mode', 'Goal']) {
+      expect(screen.getAllByRole('heading', { name })).toHaveLength(1);
+      expect(screen.getByRole('radiogroup', { name })).toBeInTheDocument();
+    }
+  });
+
+  describe('with Numbers-light on (WB-2)', () => {
+    it('offers Maintain only, with no weekly rate or goal weight', async () => {
+      await seed();
+      await seedNumbersLight();
+      await renderEditor();
+      expect(await screen.findByText(NUMBERS_LIGHT_GOAL_NOTICE)).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: /^Maintain/ })).toBeChecked();
+      expect(screen.getByRole('radio', { name: /^Lose weight/ })).toBeDisabled();
+      expect(screen.getByRole('radio', { name: /^Gain weight/ })).toBeDisabled();
+      expect(screen.queryAllByLabelText(/Weekly rate/)).toHaveLength(0);
+      expect(screen.queryAllByLabelText(/Goal weight/)).toHaveLength(0);
+    });
+
+    it('shows a stored Lose goal as Maintain and saves it as Maintain', async () => {
+      await seed();
+      await seedNumbersLight({
+        goal: 'lose',
+        ratePctPerWeek: 0.75,
+        goalWeight: { value: 60, unit: 'kg' },
+      });
+      const user = await renderEditor();
+      await screen.findByText(NUMBERS_LIGHT_GOAL_NOTICE);
+      expect(screen.getByRole('radio', { name: /^Maintain/ })).toBeChecked();
+      expect(screen.getByRole('radio', { name: /^Lose weight/ })).not.toBeChecked();
+      expect(screen.queryAllByLabelText(/Goal weight/)).toHaveLength(0);
+
+      await user.click(screen.getByRole('button', { name: 'Save targets' }));
+      await waitFor(async () => {
+        expect((await getTargets()).goal).toBe('maintain');
+      });
+      const [checkIn] = await listAll('checkIns');
+      expect(checkIn?.goal).toBe('maintain');
+    });
+
+    it('words the below-floor warning without a number', async () => {
+      await seed();
+      await seedNumbersLight({
+        mode: 'manual',
+        manual: { energyKcal: 900, proteinG: 100, carbsG: 80, fatG: 30, fiberG: 25 },
+      });
+      renderPage();
+      const warning = await screen.findByText(/lower than the general safe floor/);
+      expect(warning.textContent).not.toMatch(/\d/);
+      expect(warning.textContent).not.toMatch(/kcal|kJ/i);
+    });
+  });
+
+  it('refreshes the check-in base after a save, so the next save sees the previous targets', async () => {
+    await seed();
+    const user = await renderEditor();
+    await user.click(screen.getByRole('button', { name: 'Save targets' }));
+    await waitFor(async () => {
+      expect(await listAll('checkIns')).toHaveLength(1);
+    });
+    await user.click(await screen.findByRole('radio', { name: /^Lose weight/ }));
+    await user.click(screen.getByRole('button', { name: 'Save targets' }));
+    await waitFor(async () => {
+      expect(await listAll('checkIns')).toHaveLength(2);
+    });
+
+    const inputs = (await listAll('checkIns')).map((checkIn) => ({
+      targets: checkIn.targets,
+      previous: (checkIn.inputs as { previousTargets?: unknown }).previousTargets ?? null,
+    }));
+    const second = inputs.find((entry) => entry.previous !== null);
+    const first = inputs.find((entry) => entry.previous === null);
+    expect(first).toBeDefined();
+    expect(second?.previous).toEqual(first?.targets);
+  }, 60_000);
+
+  it('shows why the core refused and offers no retry', async () => {
+    await seed();
+    const user = await renderEditor();
+    saver.unsafe = true;
+    await user.click(screen.getByRole('button', { name: 'Save targets' }));
+    expect(await screen.findByText(/below the safe minimum/)).toBeInTheDocument();
+    expect(screen.getByText(/pregnant or breastfeeding/)).toBeInTheDocument();
+    expect(screen.queryByText(SAVE_FAILED_NOTICE)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(await listAll('checkIns')).toHaveLength(0);
+  });
+
+  it('blocks Save while Shift size is out of range or not a whole number', async () => {
+    await seed();
+    const user = await renderEditor();
+    await user.click(screen.getByRole('switch', { name: /Training-day shift/ }));
+    for (const text of ['60', '12.5']) {
+      await replaceText(user, /Shift size/, text);
+      expect(screen.getByRole('button', { name: 'Save targets' })).toBeDisabled();
+      expect(screen.getByText(/Fix the highlighted fields/)).toBeInTheDocument();
+    }
+    await replaceText(user, /Shift size/, '15');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save targets' })).toBeEnabled();
+    });
+    expect(screen.queryByText(/Fix the highlighted fields/)).toBeNull();
+  });
+
+  it('blocks Save while Daily water is out of range, and Use default clears it', async () => {
+    await seed();
+    await put('targets', {
+      ...(await getTargets()),
+      id: SINGLETON_IDS.targets,
+      waterMl: 2000,
+    });
+    const user = await renderEditor();
+    for (const text of ['100', '2000.5']) {
+      await replaceText(user, /Daily water/, text);
+      expect(screen.getByRole('button', { name: 'Save targets' })).toBeDisabled();
+    }
+    await user.click(screen.getByRole('button', { name: 'Use default' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save targets' })).toBeEnabled();
+    });
   });
 });

@@ -7,23 +7,25 @@ test.describe('install prompts on the welcome screen (ON-4)', () => {
   test('[ON-4] a synthetic beforeinstallprompt shows Install Castiron and the button asks the browser once', async ({
     page,
   }) => {
+    // Like a real browser: the event arrives while the page is still loading, before the welcome screen has mounted.
+    // DOMContentLoaded fires after the entry module ran, so the boot listener is already there to keep the event.
+    await page.addInitScript(() => {
+      window.addEventListener('DOMContentLoaded', () => {
+        const event = new Event('beforeinstallprompt', { cancelable: true });
+        Object.assign(event, {
+          prompt: () => {
+            Object.assign(window, {
+              installPrompted: ((window as { installPrompted?: number }).installPrompted ?? 0) + 1,
+            });
+            return Promise.resolve();
+          },
+          userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
+        });
+        window.dispatchEvent(event);
+      });
+    });
     await page.goto('/welcome');
     await expect(page.getByRole('heading', { level: 1, name: 'Castiron' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Install Castiron' })).toBeHidden();
-
-    await page.evaluate(() => {
-      const event = new Event('beforeinstallprompt', { cancelable: true });
-      Object.assign(event, {
-        prompt: () => {
-          Object.assign(window, {
-            installPrompted: ((window as { installPrompted?: number }).installPrompted ?? 0) + 1,
-          });
-          return Promise.resolve();
-        },
-        userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
-      });
-      window.dispatchEvent(event);
-    });
 
     const install = page.getByRole('button', { name: 'Install Castiron' });
     await expect(install).toBeVisible();
