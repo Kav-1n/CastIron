@@ -1158,3 +1158,46 @@ Newest last. One entry per milestone: what changed, where, and verification.
   run 3.4 GB.
 - Task branches B7c, B5b-1, B5c and B5b-2 were fast-forwarded to their `origin/wip/*` snapshots and pushed; server
   worktrees for them and B6a are ready. Next: B6a re-review 1, B7c branch CI, and the F2 nutrition re-dispatch.
+
+## 2026-12-07 22:35 UTC — CPU rules, shared queue, stacked start of B8/B6b-1/B7b, new estimate
+
+- **Server CPU rules (owner, 21:42 UTC; no server upgrade):** every heavy run of both projects (full CI, Playwright
+  runs of more than one spec, coverage, repeat loops) waits in one shared queue,
+  `/home/kav1nraavii/orca/shared/heavy.sh` (two slots server-wide, first come first served, niced, exit 75 under
+  10 GB free; SRV-heavy-queue, `ctx_9aba7ddee994`). `bb16001` caps Playwright and Vitest at 2 workers in their configs
+  and adds `npm run lint:changed` and an incremental typecheck; `5afbc45` turns `scripts/heavy.sh` into a wrapper of the
+  shared queue. AGENTS.md has the rules; NotEnoughNotes switched at 21:59 UTC (their `8d71b7d`). Running workers were
+  told.
+- **Reporting:** Kavin's questions, decision gates and status updates go to `bot:Elilarasi` from 22:00 UTC.
+- **B6a re-review 1** (claude-opus-5-5, `bd96b2a`): FIX NEEDED. All 12 first-round items are fixed; 7 new issues (1
+  major: on the pad, taps right after Next still reach the weight field until the commit resolves, so 85×6 can be
+  stored as 6×10 or 85×56; 2 minor, 4 nit). Integration `bb16001` merged into the branch as `2fc94e0` (lint and
+  typecheck clean); fix round 2 dispatched to gemini-4-neon at 22:02 (`ctx_59f1232b20d9`, port 4945).
+- **Stacked start (22:10):** B8 (gemini-4-carbon, `ctx_97985e6f4eb8`), B6b-1 (gemini-4-neon, `ctx_bfa8bd23ffb0`) and
+  B7b (claude-sonnet-5-5, `ctx_6f64853eb0fb`) build on B6a's branch at `2fc94e0` instead of waiting about 5–6 hours
+  for B6a's fix round, re-review and merge. B6a's open issues are inside its logger, not in its exports or seams. Each
+  merges integration once B6a lands. Bundle at `2fc94e0`: 189.47 KB gzip, so eager allowances are 1.0 KB for B6b-1
+  and B7b and 1.5 KB for B8.
+- **Seam answers:** B6b-1 (22:12, msg_799e68741874): it may update B7a1's onboarding tests for the 6-step flow, add an
+  optional footer seam and a summary line to the onboarding slot API, hide the program step for the Nutrition focus,
+  add a hub seam (extra sections from `hub/sections.ts`, Routines and Programs in quick access, desktop sub-nav order)
+  and mount the manual pause control in `ExerciseDetailView.tsx`. B5b-2 (22:18): +2.18 KB gzip accepted, keeping all 6
+  palette commands; about 1 KB of it is Vite's preload-dependency list for the new lazy route, recorded as a
+  project-wide follow-up. B8 (22:20): a lazy `loadUpdateDeferral` contribution (the hook loads only while an update
+  waits; pending defers, a failed load logs and does not block), additive codes in `sync/account.ts`
+  (`payloadTooLarge`, recoverFinish 401 → `expired`), and two-step account flows (the single B4b call on step 1, the
+  mandatory kit on step 2, with a navigation guard until the kit is confirmed).
+- **B5c** built (claude-sonnet-5-5, `d4b4597`; final CI: unit 3,325 passed, coverage 96.31% lines, E2E 481 passed with
+  2 K24 failures in `shell.spec.ts`, bundle +0.41 KB). Integration merged as `6bd2740`; review by gemini-4-neon at
+  22:16 (`ctx_571fb0b59a8b`, port 4960). **B7c** is in review (gemini-4-neon, `ctx_9e0d174b0059`); **B5b-1** is in its
+  final gate; **B5b-2** is building.
+- **K24 on the server:** `shell.spec.ts:133` fails in iphone-webkit even alone on `5afbc45` (Escape pressed before the
+  palette's search input has focus). Waiting for that focus fixed iphone-webkit, but desktop-webkit then failed 2 of 2
+  at `:171` (focus not back on the Add button after typing and Escape), while a probe that kept frames running passed.
+  K24-shell (claude-sonnet-5-5, `ctx_4545aec210da`, worktree `k24-shell-focus`, port 4957) is finding the root cause
+  and fixing `:92` and `:133`, and the app if focus return is really broken.
+- **Estimate (reply to Kavin's question, 22:04 UTC):** feature-complete Tue Dec 8 16:00 to Wed Dec 9 00:00 UTC; ready to
+  deploy Wed Dec 9 08:00–18:00 UTC, about 10–15 hours later than the morning estimate because of the 10:10 stop and the
+  server move. Main risk: fix rounds on the critical path (B6a → B6b-1 → B6b-2 → Q1 fixes), then queue waits.
+- **Bundle watch:** integration is at 184.09 KB of 200 KB. B6a adds about 5.4 KB, and the open allowances leave about
+  2 KB or less for the Q phase, so a project-wide trim of the preload-dependency lists is planned after B8 merges.

@@ -23,6 +23,9 @@ const baseURL = `http://localhost:${String(PORT)}`;
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
+  // Build-server rule (owner, 2026-12-07): one run never takes the whole shared machine (AGENTS.md, "Server CPU
+  // rules"). `--workers=N` on the command line overrides it.
+  workers: 2,
   forbidOnly: true,
   retries: 0,
   // WebKit under parallel load sometimes needs more than the default 5 s to show a heading (KNOWN_ISSUES K24).
