@@ -11,6 +11,7 @@ import { todayDay } from '@/lib/dates';
 import { nutritionCommands } from './commands';
 import { DiarySettings, NutritionTodayCard, WaterTodayCard } from './lazy';
 import { nutritionRoutes } from './routes';
+import { scanQuickAction } from './scan/contributions';
 
 export const contributions: FeatureContributions = {
   routes: nutritionRoutes,
@@ -46,6 +47,7 @@ export const contributions: FeatureContributions = {
         await logDefaultWater(todayDay(), navigate);
       },
     },
+    scanQuickAction,
   ],
   commands: nutritionCommands,
   settingsSections: [

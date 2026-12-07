@@ -91,8 +91,11 @@ function pixelsOf(bitmap: ImageBitmap): ImageData | null {
 
 export class BarcodeDecoder {
   private ready: Promise<void> | null = null;
+  private readonly reader: BarcodeReader;
 
-  constructor(private readonly reader: BarcodeReader = createZxingReader()) {}
+  constructor(reader: BarcodeReader = createZxingReader()) {
+    this.reader = reader;
+  }
 
   /** Loads the wasm once. A rejection is cached: the caller shows the unavailable state, nothing retries. */
   init(): Promise<void> {
@@ -126,13 +129,13 @@ export class BarcodeDecoder {
 /** The Comlink surface (`init` rejects when the scanner can't start; `decode` takes a transferred bitmap). */
 export interface BarcodeApi {
   init(): Promise<void>;
-  decode(bitmap: ImageBitmap): Promise<DecodedBarcode | null>;
+  decode(frame: DecodeInput): Promise<DecodedBarcode | null>;
 }
 
 export function createBarcodeApi(decoder: BarcodeDecoder): BarcodeApi {
   return {
     init: () => decoder.init(),
-    decode: (bitmap) => decoder.decode(bitmap),
+    decode: (frame) => decoder.decode(frame),
   };
 }
 

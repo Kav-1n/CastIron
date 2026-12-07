@@ -35,7 +35,12 @@ function pixels(symbol: { data: Uint8ClampedArray; width: number; height: number
 }
 
 async function render(format: string, text: string) {
-  const result = await writeBarcode(text, { format, scale: 4, withQuietZones: true, withHRT: false });
+  const result = await writeBarcode(text, {
+    format,
+    scale: 4,
+    withQuietZones: true,
+    withHRT: false,
+  } as Parameters<typeof writeBarcode>[1]);
   if (result.error || !result.symbol) throw new Error(`writer failed: ${result.error}`);
   return pixels(result.symbol);
 }
@@ -96,7 +101,11 @@ describe('BarcodeDecoder when the wasm cannot load', () => {
     await expect(failing.init()).rejects.toThrow('wasm blocked');
     await expect(failing.init()).rejects.toThrow('wasm blocked');
     await expect(
-      failing.decode({ data: new Uint8ClampedArray(4), width: 1, height: 1 } as unknown as ImageData),
+      failing.decode({
+        data: new Uint8ClampedArray(4),
+        width: 1,
+        height: 1,
+      } as unknown as ImageData),
     ).rejects.toThrow('wasm blocked');
     expect(attempts).toBe(1);
   });
