@@ -100,6 +100,10 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
   - Seed data through the app's own UI or `seedRecords(page, records)` from `e2e/support/seed.ts` (B4a). It imports
     through `importData`, so records keep their stamps and reach the outbox when signed in. Never write IndexedDB
     directly; `db/testing/seed.ts` is only Q4's perf profile and bypasses the outbox.
+  - Open your feature's route directly (for example `page.goto('/food')`), not `/`. Once B7a1 is on integration,
+    `/` sends a first-run user (no `settings.onboardingCompletedAt` and no records) to `/welcome`; deep links never
+    redirect. A test that asserts `/` → `/today` first seeds a returning user through `seedRecords` (a settings row
+    with `onboardingCompletedAt`).
   - Run at 390×844 (the `iphone-webkit` project's viewport; `playwright.config.ts` overrides the iPhone 15 Pro
     descriptor's 393×659), and also at 1440×900 wherever the layout differs.
   - Where D1 sets a speed target for your area (taps to log a set, a recent food, a quick add, today's workout),
