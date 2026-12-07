@@ -12,7 +12,16 @@ import { ActionMenu } from '@/ui/Menu';
 import { Checkbox } from '@/ui/Switch';
 import type { DiaryEntryRecord, DiarySection } from '../data';
 import { EntryBadges, entryBadgeKinds } from '../components/EntryBadges';
-import { amountText, entryEnergy, foodCount, macroLine, sumNutrient, sumText } from '../format';
+import {
+  amountText,
+  entryEnergy,
+  foodCount,
+  macroLine,
+  sumNutrient,
+  sumText,
+  summarize,
+  type NutrientSum,
+} from '../format';
 import type { DiaryMode } from '../routes';
 
 /** The group key for entries whose section no longer exists (removed in Settings) or that have none. */
@@ -81,13 +90,23 @@ export interface EntryListProps {
   readonly onSectionAction: (group: EntryGroup, action: SectionAction) => void;
 }
 
+/** A section's header total: its energy, or in numbers-light its macro subtotals ("P 26 g · C 37 g · F 3 g"). */
 function sectionTotal(
   entries: readonly DiaryEntryRecord[],
   energyUnit: EnergyUnit,
   numbersLight: boolean,
 ): string {
   if (entries.length === 0) return '';
-  if (numbersLight) return foodCount(entries.length);
+  if (numbersLight) {
+    const sums = summarize(entries);
+    const known = (sum: NutrientSum): number | undefined => (sum.known > 0 ? sum.sum : undefined);
+    const line = macroLine({
+      proteinG: known(sums.proteinG),
+      carbsG: known(sums.carbsG),
+      fatG: known(sums.fatG),
+    });
+    return line !== '' ? line : foodCount(entries.length);
+  }
   return sumText('energyKcal', sumNutrient(entries, 'energyKcal'), energyUnit);
 }
 
@@ -141,11 +160,11 @@ function EntryRow({
           if (isSelecting) onToggleSelected(entry.id, !isSelected);
           else onOpenEntry(entry, event.target as HTMLElement);
         }}
-        className="flex min-h-11 min-w-0 flex-1 cursor-default items-center gap-3 rounded-[var(--radius-md)] px-2 py-2 text-left outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-focus data-[hovered]:bg-surface-interactive data-[pressed]:bg-surface-selected"
+        className="flex min-h-11 min-w-0 flex-1 cursor-default items-center gap-3 rounded-[var(--radius-md)] px-2 py-2 text-left data-[hovered]:bg-surface-interactive data-[pressed]:bg-surface-selected"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className="truncate text-[length:var(--text-base)] text-fg">
+            <span className="line-clamp-2 break-words text-[length:var(--text-base)] text-fg">
               <span className="sr-only">{verb}</span> {entry.name}
             </span>
             <EntryBadges kinds={kinds} />

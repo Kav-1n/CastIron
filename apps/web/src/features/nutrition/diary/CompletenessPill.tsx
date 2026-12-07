@@ -79,7 +79,7 @@ export function CompletenessPill({
           setChoice(choiceOf(completeness.manual));
           setOpen(true);
         }}
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-full)] border border-line-subtle bg-surface-raised px-3 text-[length:var(--text-sm)] font-medium text-fg hover:bg-surface-interactive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-full)] border border-line-subtle bg-surface-raised px-3 text-[length:var(--text-sm)] font-medium text-fg hover:bg-surface-interactive"
       >
         <Icon aria-hidden="true" className="size-4 text-fg-muted" />
         {PILL_TEXT[state]}

@@ -63,12 +63,12 @@ export function FoodRow({
   const body = (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="min-w-0 truncate font-medium text-fg">{name}</span>
+        <span className="line-clamp-2 min-w-0 break-words font-medium text-fg">{name}</span>
         <ProvenancePill source={source} />
         {badges}
       </span>
       {brand ? (
-        <span className="truncate text-[length:var(--text-sm)] text-fg-muted">{brand}</span>
+        <span className="break-words text-[length:var(--text-sm)] text-fg-muted">{brand}</span>
       ) : null}
       <span className="text-[length:var(--text-sm)] text-fg-muted">{detail}</span>
       {subtitle ? (

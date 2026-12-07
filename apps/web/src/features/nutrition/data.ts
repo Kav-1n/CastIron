@@ -160,6 +160,27 @@ export function sectionName(sections: readonly DiarySection[], sectionId: string
   return sections.find((section) => section.id === sectionId)?.name ?? 'your diary';
 }
 
+/** The Section picker's key for an entry with no section (logged in Timeline mode). Section ids are UUIDs. */
+export const NO_SECTION_KEY = 'no-section';
+export const NO_SECTION_TEXT = 'No section';
+
+/**
+ * The Section picker's options. `withNone` adds "No section" first, so editing a Timeline entry keeps it out of
+ * every section unless the user picks one.
+ */
+export function sectionPickerOptions(
+  sections: readonly DiarySection[],
+  withNone: boolean,
+): { id: string; label: string }[] {
+  const options = sections.map((section) => ({ id: section.id, label: section.name }));
+  return withNone ? [{ id: NO_SECTION_KEY, label: NO_SECTION_TEXT }, ...options] : options;
+}
+
+/** The section id for a picker key: "No section" is null. */
+export function sectionIdOfKey(key: string | null): string | null {
+  return key === null || key === NO_SECTION_KEY ? null : key;
+}
+
 /**
  * The section for a time of day: the latest section whose `startsAt` (HH:MM) is at or before it, wrapping to the
  * last section before the first one starts (a 02:00 snack belongs to the evening's section). Null without sections.
@@ -362,8 +383,8 @@ export type SaveMealProblem = 'empty' | 'tooMany' | 'tooLarge';
 export const SAVE_MEAL_PROBLEM_TEXT: Readonly<Record<SaveMealProblem, string>> = {
   empty: 'Select at least one food to save as a meal.',
   tooMany: `A saved meal holds up to ${SAVED_MEAL_ITEMS_MAX} items.`,
-  tooLarge:
-    'These foods carry too much detail to fit in one saved meal. Save fewer foods, or split them into two meals.',
+  // B5b-2 (`docs/task-specs/B5b-2.md`) uses the same words for its saved-meal editor.
+  tooLarge: 'This saved meal is over the 40 KB sync limit. Split it into two smaller meals.',
 };
 
 /** The saved-meal record for entries; items keep each entry's snapshot with a fresh id. */

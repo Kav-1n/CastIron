@@ -53,15 +53,23 @@ export function energyRingLabel(
   return `${head}, over by ${energyParts(-diff, unit).value} ${spokenUnit(unit)}`;
 }
 
-/** "1,840 kcal · 148 g P · 190 g C · 56 g F"; numbers-light drops energy. Values nobody logged show "—". */
+/**
+ * "1,840 kcal · 148 g P · 190 g C · 56 g F · 21 g fiber"; numbers-light drops energy only (fibre stays, D1
+ * `content.md` §3.3). Values nobody logged show "—".
+ */
 export function totalsLine(
   totals: Readonly<Record<SummaryKey, NutrientSum>>,
   unit: EnergyUnit,
   numbersLight: boolean,
 ): string {
-  const part = (key: 'proteinG' | 'carbsG' | 'fatG', letter: string): string =>
+  const part = (key: 'proteinG' | 'carbsG' | 'fatG' | 'fiberG', letter: string): string =>
     totals[key].known === 0 ? `— ${letter}` : `${formatMacro(totals[key].sum)} ${letter}`;
-  const macros = [part('proteinG', 'P'), part('carbsG', 'C'), part('fatG', 'F')];
+  const macros = [
+    part('proteinG', 'P'),
+    part('carbsG', 'C'),
+    part('fatG', 'F'),
+    part('fiberG', 'fiber'),
+  ];
   if (numbersLight) return macros.join(' · ');
   const energy =
     totals.energyKcal.known === 0 ? '— kcal' : formatEnergy(totals.energyKcal.sum, unit);
@@ -132,7 +140,6 @@ export function MacroSummary({
         value: energyParts(energy, energyUnit).value,
         label: `/ ${formatEnergy(target, energyUnit)}`,
       };
-  const bars = numbersLight ? BARS.filter((bar) => bar.key !== 'fiberG') : BARS;
 
   return (
     <div
@@ -160,7 +167,8 @@ export function MacroSummary({
         </div>
       )}
       <div className={`flex flex-1 flex-col ${numbersLight ? 'gap-4' : 'gap-3'}`}>
-        {bars.map((bar, index) => {
+        {/* Numbers-light hides energy only: Fiber stays with the macros (D1 `content.md` §3.3). */}
+        {BARS.map((bar, index) => {
           const value = totals[bar.key].sum;
           const goal = targets[bar.key];
           const hero = numbersLight && index === 0;
