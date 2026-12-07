@@ -10,7 +10,8 @@ const Scalar = z.union([z.string(), z.number()]);
 export const OffProduct = z.object({
   code: Scalar.nullish(),
   product_name: z.string().nullish(),
-  brands: z.string().nullish(),
+  /** A comma-separated string on the product API, an array of taxonomy tags (`["xx:Nordic"]`) on the search API. */
+  brands: z.union([z.string(), z.array(z.string())]).nullish(),
   nutriments: z.record(z.string(), z.unknown()).nullish(),
   serving_size: Scalar.nullish(),
   serving_quantity: Scalar.nullish(),

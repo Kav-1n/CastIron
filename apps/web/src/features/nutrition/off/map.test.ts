@@ -121,6 +121,64 @@ describe('mapOffProduct', () => {
     });
   });
 
+  it('takes a comma-separated product-API brand string as before', () => {
+    expect(mapOffProduct({ ...base, brands: 'Ferrero, Nutella' })?.brand).toBe('Ferrero');
+    expect(mapOffProduct({ ...base, brands: ' , Second' })?.brand).toBe('Second');
+    expect(mapOffProduct({ ...base, brands: '' })?.brand).toBeNull();
+    expect(mapOffProduct({ ...base, brands: undefined })?.brand).toBeNull();
+  });
+
+  it('takes the first non-empty search-API brand tag and strips its language prefix, keeping its case', () => {
+    expect(mapOffProduct({ ...base, brands: ['xx:Nordic'] })?.brand).toBe('Nordic');
+    expect(mapOffProduct({ ...base, brands: ['xx:happy-happy'] })?.brand).toBe('happy-happy');
+    expect(mapOffProduct({ ...base, brands: ['xx:Chef Kim', 'xx:Other'] })?.brand).toBe('Chef Kim');
+    expect(mapOffProduct({ ...base, brands: ['', '  ', 'en:Mooville'] })?.brand).toBe('Mooville');
+    expect(mapOffProduct({ ...base, brands: ['xx:', 'fr:Lu'] })?.brand).toBe('Lu');
+    expect(mapOffProduct({ ...base, brands: ['Plain'] })?.brand).toBe('Plain');
+    expect(mapOffProduct({ ...base, brands: [] })?.brand).toBeNull();
+    expect(mapOffProduct({ ...base, brands: ['xx:'] })?.brand).toBeNull();
+  });
+
+  it('takes the basis from nutrition_data_per: 100ml with no serving_size is millilitres', () => {
+    const { serving_size: _size, serving_quantity: _quantity, ...noServing } = base;
+    expect(mapOffProduct({ ...noServing, nutrition_data_per: '100ml' })).toMatchObject({
+      basis: 'ml',
+      servingSize: null,
+      servingUnit: null,
+    });
+    expect(mapOffProduct({ ...noServing, nutrition_data_per: ' 100 ML ' })?.basis).toBe('ml');
+  });
+
+  it('keeps millilitres for 100ml with a household serving', () => {
+    expect(
+      mapOffProduct({
+        ...base,
+        nutrition_data_per: '100ml',
+        serving_size: '1 glass',
+        serving_quantity: 200,
+      }),
+    ).toMatchObject({ basis: 'ml', servingSize: 200, servingUnit: 'ml', household: '1 glass' });
+  });
+
+  it('keeps grams for 100g even when the serving text looks like a liquid', () => {
+    expect(
+      mapOffProduct({
+        ...base,
+        nutrition_data_per: '100g',
+        serving_size: '1 portion (330 ml)',
+        serving_quantity: 330,
+      }),
+    ).toMatchObject({ basis: 'g', servingSize: 330, servingUnit: 'g' });
+  });
+
+  it('falls back to the serving text when nutrition_data_per is missing or says serving', () => {
+    const liquid = { ...base, serving_size: '250 ml', serving_quantity: 250 };
+    expect(mapOffProduct(liquid)?.basis).toBe('ml');
+    expect(mapOffProduct({ ...liquid, nutrition_data_per: null })?.basis).toBe('ml');
+    expect(mapOffProduct({ ...liquid, nutrition_data_per: 'serving' })?.basis).toBe('ml');
+    expect(mapOffProduct({ ...base, nutrition_data_per: 'serving' })?.basis).toBe('g');
+  });
+
   it('ignores an implausible serving and returns null without a name or energy', () => {
     expect(mapOffProduct({ ...base, serving_quantity: 99999 })?.servingSize).toBeNull();
     expect(mapOffProduct({ ...base, product_name: '  ' })).toBeNull();

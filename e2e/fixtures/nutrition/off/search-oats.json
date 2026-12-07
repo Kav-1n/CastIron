@@ -3,7 +3,7 @@
     {
       "code": "5010477348630",
       "product_name": "Rolled oat cookies",
-      "brands": "Example Bakery",
+      "brands": ["xx:Example Bakery"],
       "serving_size": "30 g",
       "serving_quantity": 30,
       "nutrition_data_per": "100g",
@@ -20,7 +20,7 @@
     {
       "code": "4260031871036",
       "product_name": "Oat drink, barista",
-      "brands": "Example Oat Co",
+      "brands": ["xx:Example Oat Co"],
       "nutrition_data_per": "100ml",
       "nutriments": {
         "energy-kcal_100g": 59,
@@ -33,7 +33,7 @@
     {
       "code": "0000000000000",
       "product_name": "Entry without a usable energy value",
-      "brands": "Example Oat Co",
+      "brands": ["xx:Example Oat Co"],
       "nutriments": {},
       "_score": 3.2
     }

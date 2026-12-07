@@ -10,12 +10,15 @@
  * `nutrients`, `servingSize`, `servingUnit`, `household`), which the search worker already reads.
  */
 import type { LoggableFood } from '@castiron/core/nutrition';
+import { NAME_MAX, normalizeText, PORTION_LABEL_MAX } from '@castiron/core/schema';
+import { kjToKcal } from '@castiron/core/units';
 
 /** The fields of a product that the mapper reads (the Zod schema in `schema.ts` produces this shape). */
 export interface OffProductData {
   readonly code?: string | number | null | undefined;
   readonly product_name?: string | null | undefined;
-  readonly brands?: string | null | undefined;
+  /** A comma-separated string on the product API, an array of taxonomy tags (`xx:Nordic`) on the search API. */
+  readonly brands?: string | readonly string[] | null | undefined;
   readonly nutriments?: Readonly<Record<string, unknown>> | null | undefined;
   readonly serving_size?: string | number | null | undefined;
   readonly serving_quantity?: string | number | null | undefined;
@@ -35,13 +38,9 @@ export interface OffFood {
   readonly household: string | null;
 }
 
-const NAME_MAX = 200;
-const PORTION_LABEL_MAX = 100;
 /** Largest serving a product may declare; a larger `serving_quantity` is a data error. */
 const SERVING_MAX = 5000;
 const SERVING_PORTION_LABEL = 'serving';
-
-const KCAL_PER_KJ = 4.184;
 
 /** A finite number from a JSON number or a numeric string; anything else is undefined. */
 function numberOf(value: unknown): number | undefined {
@@ -69,16 +68,29 @@ function round(value: number, places: number): number {
 
 function cleanText(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
-  const text = value.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const text = normalizeText(value.replace(/\s+/g, ' '));
   if (text === '') return null;
   return text.length > max ? text.slice(0, max).trimEnd() : text;
 }
 
-/** The first brand of Open Food Facts' comma-separated `brands`. */
+/** A leading language prefix of a taxonomy tag: `xx:` (unknown language), `en:`, `fr:`, ... */
+const LANGUAGE_PREFIX_RE = /^[a-z]{2,3}(?:-[a-z]{2,4})?:/i;
+
+/**
+ * The first brand: the first non-empty entry of the search API's tag array, or the first part of the product API's
+ * comma-separated string. A leading language prefix is dropped; the tag's own capitalisation is kept as sent.
+ */
 function firstBrand(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const first = value.split(',')[0];
-  return cleanText(first, NAME_MAX);
+  const parts: readonly unknown[] =
+    typeof value === 'string' ? value.split(',') : Array.isArray(value) ? value : [];
+  for (const part of parts) {
+    const text = cleanText(
+      typeof part === 'string' ? part.replace(LANGUAGE_PREFIX_RE, '') : part,
+      NAME_MAX,
+    );
+    if (text !== null) return text;
+  }
+  return null;
 }
 
 /** Energy per 100: kcal, else kJ / 4.184, else 4P + 4C + 9F when all three macros are present. */
@@ -86,7 +98,7 @@ function energyKcal(nutriments: Readonly<Record<string, unknown>>): number | und
   const kcal = amountOf(nutriments, 'energy-kcal_100g');
   if (kcal !== undefined) return round(kcal, 2);
   const kj = amountOf(nutriments, 'energy-kj_100g');
-  if (kj !== undefined) return round(kj / KCAL_PER_KJ, 2);
+  if (kj !== undefined) return round(kjToKcal(kj), 2);
   const protein = amountOf(nutriments, 'proteins_100g');
   const carbs = amountOf(nutriments, 'carbohydrates_100g');
   const fat = amountOf(nutriments, 'fat_100g');
@@ -166,14 +178,27 @@ function servingOf(
   return { servingSize: round(quantity, 2), servingUnit: basis, household };
 }
 
+/**
+ * The unit the per-100 values are in. Open Food Facts says so in `nutrition_data_per` (`100g`, `100ml`, or `serving`
+ * when the label is per serving); only when that field is missing or says something else does the serving text
+ * decide (a litre-like unit means ml).
+ */
+function basisOf(product: OffProductData): 'g' | 'ml' {
+  const per = typeof product.nutrition_data_per === 'string' ? product.nutrition_data_per : '';
+  const declared = per.replace(/\s+/g, '').toLowerCase();
+  if (declared === '100ml') return 'ml';
+  if (declared === '100g') return 'g';
+  const servingText = typeof product.serving_size === 'string' ? product.serving_size : '';
+  return LIQUID_RE.test(servingText) ? 'ml' : 'g';
+}
+
 /** Maps a product, or null when it has no name or no usable energy. */
 export function mapOffProduct(product: OffProductData): OffFood | null {
   const name = cleanText(product.product_name, NAME_MAX);
   if (name === null) return null;
   const nutrients = mapOffNutrients(product.nutriments);
   if (nutrients === null) return null;
-  const servingText = typeof product.serving_size === 'string' ? product.serving_size : '';
-  const basis = LIQUID_RE.test(servingText) ? 'ml' : 'g';
+  const basis = basisOf(product);
   return {
     name,
     brand: firstBrand(product.brands),
