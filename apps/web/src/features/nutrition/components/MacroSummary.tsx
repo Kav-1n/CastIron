@@ -5,7 +5,7 @@
  */
 import type { DailyTargets, EnergyUnit } from '@castiron/core/schema';
 import { formatEnergy, formatMacro, formatNumber } from '@/lib/format';
-import { ToggleButton } from '@/ui/Button';
+import { ToggleButton } from '@/ui/ToggleButton';
 import { EnergyRing, MeterBar, type MacroTone } from '@/ui/Progress';
 import type { NutrientSum, SummaryKey } from '../format';
 

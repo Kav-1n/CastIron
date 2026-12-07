@@ -1,9 +1,9 @@
 /**
  * Nutrition feature (B5a): the food diary, Add Food, food search and water.
  *
- * This module is in the initial bundle, so it holds metadata and lazy wrappers only: routes load their pages lazily
- * (`routes.tsx`), Today cards and the settings section load inside their own Suspense (`lazy.tsx`), and the + Water
- * action imports the write API when it runs.
+ * This module is in the initial bundle, so it holds metadata, lazy wrappers and pure re-exports only: routes load
+ * their pages lazily (`routes.tsx`), Today cards and the settings section load inside their own Suspense (`lazy.tsx`),
+ * and the + Water action imports the write API when it runs.
  */
 import { GlassWater, Utensils, Zap } from 'lucide-react';
 import type { FeatureContributions } from '@/app/contributions';
@@ -65,15 +65,19 @@ export {
   type AddFoodSearch,
   type AddTab,
 } from './routes';
+// Exports for other features. Pure re-exports: the entry uses none of them, so none is in the initial bundle (apps/web
+// declares sideEffects). Import them only from code that is itself loaded lazily.
+export { MacroSummary, type MacroSummaryProps } from './components/MacroSummary';
+export { FoodRow, type FoodRowProps } from './components/FoodRow';
+export { ProvenancePill, type ProvenancePillProps } from './components/ProvenancePill';
+export { ServingPicker, type ServingPickerProps } from './add/ServingPicker';
+export { QuickAddForm, type QuickAddFormProps, type QuickAddSubmit } from './add/QuickAddForm';
+export { MultiAdd, type MultiAddProps, type ReviewLine } from './add/MultiAddPanel';
 export {
-  LazyFoodRow,
-  LazyMultiAdd,
-  LazyQuickAddForm,
-  LazyServingPicker,
-  loadDiaryData,
-} from './lazy';
-export type { ServingPickerProps } from './add/ServingPicker';
-export type { QuickAddFormProps, QuickAddSubmit } from './add/QuickAddForm';
-export type { MultiAddProps, ReviewLine } from './add/MultiAddPanel';
-export type { FoodRowProps } from './components/FoodRow';
-export type { DiaryEntryRecord, DiarySection, EntryFlags, EntryPlacement } from './data';
+  entryInput,
+  logEntries,
+  type DiaryEntryRecord,
+  type DiarySection,
+  type EntryFlags,
+  type EntryPlacement,
+} from './data';

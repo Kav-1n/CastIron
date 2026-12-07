@@ -1,16 +1,25 @@
 /**
- * Quick add (NU-4): energy and macros typed straight in, with no food behind them. Pure, so the form and the tests
- * share one set of rules and one wording (D1 `content.md` §2.1).
+ * Quick add (NU-4): energy and macros typed straight in, with no food behind them. Each field is read with core's
+ * `parseDecimal` and the locale's separator (`readDecimal`), then core's `quickAddEntry` builds the totals, the
+ * derived-energy flag and the non-blocking warnings. Pure, so the form and the tests share one set of rules and one
+ * wording (D1 `content.md` §2.1, `screens/food.md` Quick Add).
  */
 import { macroEnergyKcal } from '@castiron/core/nutrition';
-import type { EnergyUnit, NutritionSnapshot } from '@castiron/core/schema';
+import {
+  NAME_MAX,
+  normalizeText,
+  type EnergyUnit,
+  type NutritionSnapshot,
+} from '@castiron/core/schema';
+import { quickAddEntry, type QuickAddWarning } from '@castiron/core/text';
 import { kjToKcal } from '@castiron/core/units';
 import { formatEnergy } from '@/lib/format';
 import { localeExample, readDecimal } from '../numbers';
 
-export const QUICK_ADD_LABEL_MAX = 200;
-/** Macros may add up to this much above typed energy before the form asks the user to double-check. */
-export const MACROS_OVER_ENERGY_RATIO = 1.25;
+export type { QuickAddWarning } from '@castiron/core/text';
+
+/** Longest label, in characters after core's `normalizeText` (NFC, trimmed): core `NAME_MAX`. */
+export const QUICK_ADD_LABEL_MAX = NAME_MAX;
 /** Largest value any one field accepts (kcal, kJ or grams): far above any meal, below anything absurd. */
 export const QUICK_ADD_VALUE_MAX = 100_000;
 
@@ -31,8 +40,6 @@ export const EMPTY_QUICK_ADD: QuickAddDraft = {
   fatG: '',
   label: '',
 };
-
-export type QuickAddWarning = 'zeroEnergyWithMacros' | 'macrosExceedEnergy';
 
 export interface QuickAddOptions {
   readonly energyUnit: EnergyUnit;
@@ -105,47 +112,57 @@ export function checkQuickAdd(draft: QuickAddDraft, options: QuickAddOptions): Q
   const macros = readMacros(draft, locale);
   for (const key of macros.invalid) fieldErrors[key] = invalidAmountText(locale);
 
-  let typedKcal: number | null = null;
+  let typed: number | null = null;
   if (!numbersLight) {
     const read = readDecimal(draft.energy, {
       max: QUICK_ADD_VALUE_MAX,
       ...(locale ? { locale } : {}),
     });
-    if (read.ok) typedKcal = energyUnit === 'kj' ? kjToKcal(read.value) : read.value;
+    if (read.ok) typed = read.value;
     else if (read.error === 'invalid') fieldErrors.energy = invalidAmountText(locale);
   }
-  const label = draft.label.trim();
-  if (label.length > QUICK_ADD_LABEL_MAX) fieldErrors.label = LABEL_TOO_LONG_TEXT;
+  // Checked here too (core checks it again) so a long label shows next to any number error at once.
+  if (normalizeText(draft.label).length > QUICK_ADD_LABEL_MAX)
+    fieldErrors.label = LABEL_TOO_LONG_TEXT;
   if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors, formError: null };
 
-  const derived = macroEnergyKcal(macros.values);
-  if (typedKcal === null && derived === null) {
-    return { ok: false, fieldErrors: {}, formError: noValueText(numbersLight) };
-  }
-
-  let warning: QuickAddWarning | null = null;
-  let warningText: string | null = null;
-  if (typedKcal !== null && derived !== null && derived > 0) {
-    const derivedText = formatEnergy(derived, energyUnit);
-    if (typedKcal === 0) {
-      warning = 'zeroEnergyWithMacros';
-      warningText = `Energy is 0, while the macros add up to about ${derivedText}. Double-check or add as typed.`;
-    } else if (derived > typedKcal * MACROS_OVER_ENERGY_RATIO) {
-      warning = 'macrosExceedEnergy';
-      warningText = `These macros add up to about ${derivedText}, which is more than 25% above the ${formatEnergy(
-        typedKcal,
-        energyUnit,
-      )} you entered. Double-check or add as typed.`;
+  const entry = quickAddEntry({
+    energy: typed === null ? null : { value: typed, unit: energyUnit },
+    proteinG: macros.values.proteinG ?? null,
+    carbsG: macros.values.carbsG ?? null,
+    fatG: macros.values.fatG ?? null,
+    label: draft.label,
+  });
+  if (!entry.ok) {
+    switch (entry.error) {
+      case 'noValue':
+        return { ok: false, fieldErrors: {}, formError: noValueText(numbersLight) };
+      case 'labelTooLong':
+        return { ok: false, fieldErrors: { label: LABEL_TOO_LONG_TEXT }, formError: null };
+      case 'invalidAmount':
+        return { ok: false, fieldErrors: {}, formError: invalidAmountText(locale) };
     }
   }
 
-  const energyDerived = typedKcal === null;
-  const totals: Record<string, number> = { energyKcal: typedKcal ?? derived ?? 0 };
-  for (const [key, value] of Object.entries(macros.values)) totals[key] = value;
+  // `zeroEnergyWithMacros` takes precedence (D1); core lists it first.
+  const warning = entry.warnings[0] ?? null;
+  const derived = macroEnergyKcal(macros.values) ?? 0;
+  const derivedText = formatEnergy(derived, energyUnit);
+  const typedKcal = typed === null ? 0 : energyUnit === 'kj' ? kjToKcal(typed) : typed;
+  const warningText =
+    warning === 'zeroEnergyWithMacros'
+      ? `Energy is 0, while the macros add up to about ${derivedText}. Double-check or add as typed.`
+      : warning === 'macrosExceedEnergy'
+        ? `These macros add up to about ${derivedText}, which is more than 25% above the ${formatEnergy(
+            typedKcal,
+            energyUnit,
+          )} you entered. Double-check or add as typed.`
+        : null;
+
   const snapshot: NutritionSnapshot = {
     foodKey: null,
     source: 'quick',
-    name: label === '' ? 'Quick add' : label,
+    name: entry.label === '' ? 'Quick add' : entry.label,
     brand: null,
     qty: 1,
     unit: 'serving',
@@ -153,7 +170,7 @@ export function checkQuickAdd(draft: QuickAddDraft, options: QuickAddOptions): Q
     per: null,
     resolvedQty: null,
     portions: [],
-    totals,
+    totals: { ...entry.totals },
   };
-  return { ok: true, snapshot, energyDerived, warning, warningText };
+  return { ok: true, snapshot, energyDerived: entry.energy.derived, warning, warningText };
 }

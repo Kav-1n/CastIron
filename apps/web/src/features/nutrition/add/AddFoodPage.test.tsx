@@ -379,6 +379,41 @@ describe('nutrition/AddFoodPage multi-add', () => {
     expect(vi.mocked(putMany).mock.calls[0]?.[0]).toHaveLength(2);
   });
 
+  it('searches again for a row with no match and keeps its amount', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<AddFoodPage day={DAY} search={{}} />);
+    await user.click(screen.getByRole('button', { name: 'Add several at once' }));
+    await user.type(screen.getByRole('textbox', { name: 'Foods' }), 'chicken{Enter}200 g mystery');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    expect(await screen.findByText("No match found for 'mystery'")).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Add all \(1\)/ })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: 'Search again for line 2' }));
+    const box = screen.getByRole('searchbox', { name: 'Search for line 2' });
+    expect(box).toHaveValue('mystery');
+    expect(box).toHaveFocus();
+    await user.clear(box);
+    await user.type(box, 'chicken');
+    const matches = await screen.findByRole('list', { name: 'Matches for line 2' });
+    // Saved meals are not offered as a row's food.
+    expect(within(matches).getAllByRole('button')).toHaveLength(1);
+    await expectAccessible(container);
+    await user.click(
+      within(matches).getByRole('button', { name: /^Use Chicken breast, grilled.* for line 2$/ }),
+    );
+    expect(announcePolite).toHaveBeenCalledWith('Matched Chicken breast, grilled');
+    await user.click(screen.getByRole('button', { name: /^Add all \(2\)/ }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+    const written = vi.mocked(putMany).mock.calls[0]?.[0] ?? [];
+    expect(written).toHaveLength(2);
+    // The swapped food keeps the row's parsed amount (200 g).
+    const swapped = JSON.stringify(written[1]);
+    expect(swapped).toMatch(/"qty":200[,}]/);
+    expect(swapped).toMatch(/"unit":"g"/);
+  });
+
   it('removes a line, edits the list again and cancels', async () => {
     const user = userEvent.setup();
     render(<AddFoodPage day={DAY} search={{}} />);

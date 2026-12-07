@@ -50,16 +50,23 @@ export function MicrosSheet({
         ) : (
           <dl className="flex flex-col divide-y divide-line-subtle">
             {rows.map((row) => (
-              <div key={row.key} className="flex flex-col gap-0.5 py-2" data-testid="micro-row">
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="font-medium text-fg">{row.label}</dt>
-                  <dd className="tabular-nums text-fg">{row.text}</dd>
-                </div>
+              // Only dt/dd children directly inside each group div, as HTML and axe require.
+              <div
+                key={row.key}
+                className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-0.5 py-2"
+                data-testid="micro-row"
+              >
+                <dt className="font-medium text-fg">{row.label}</dt>
+                <dd className="text-right tabular-nums text-fg">{row.text}</dd>
                 {row.missing ? (
-                  <dd className="text-[length:var(--text-sm)] text-fg-muted">{row.missing}</dd>
+                  <dd className="col-span-2 text-[length:var(--text-sm)] text-fg-muted">
+                    {row.missing}
+                  </dd>
                 ) : null}
                 {row.reference ? (
-                  <dd className="text-[length:var(--text-xs)] text-fg-muted">{row.reference}</dd>
+                  <dd className="col-span-2 text-[length:var(--text-xs)] text-fg-muted">
+                    {row.reference}
+                  </dd>
                 ) : null}
               </div>
             ))}

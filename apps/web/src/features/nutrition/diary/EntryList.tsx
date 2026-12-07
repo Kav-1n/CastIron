@@ -12,16 +12,7 @@ import { ActionMenu } from '@/ui/Menu';
 import { Checkbox } from '@/ui/Switch';
 import type { DiaryEntryRecord, DiarySection } from '../data';
 import { EntryBadges, entryBadgeKinds } from '../components/EntryBadges';
-import {
-  amountSpoken,
-  amountText,
-  entryEnergy,
-  foodCount,
-  macroLine,
-  macroLineSpoken,
-  sumNutrient,
-  sumText,
-} from '../format';
+import { amountText, entryEnergy, foodCount, macroLine, sumNutrient, sumText } from '../format';
 import type { DiaryMode } from '../routes';
 
 /** The group key for entries whose section no longer exists (removed in Settings) or that have none. */
@@ -128,15 +119,9 @@ function EntryRow({
   const time = formatTimeOfDay(entry.loggedAt);
   const energy = numbersLight ? null : entryEnergy(entry, energyUnit);
   const macros = numbersLight ? macroLine(entry.totals, true) : '';
-  const detail = [amount, showTime ? time : ''].filter((part) => part !== '').join(' · ');
-  const spoken = [
-    entry.name,
-    amountSpoken(entry),
-    showTime ? time : '',
-    energy ? energy.label : numbersLight ? macroLineSpoken(entry.totals) : '',
-  ]
-    .filter((part) => part !== '')
-    .join(', ');
+  const detail = [amount, showTime ? time : ''].filter((part) => part !== '');
+  // The row's name is its visible text (WCAG 2.5.3 label in name), led by a hidden verb; separators are hidden.
+  const verb = isSelecting ? (isSelected ? 'Deselect' : 'Select') : 'Edit';
 
   return (
     <li data-entry-row={entry.id} data-section={groupKey} className="flex items-center gap-2">
@@ -152,25 +137,33 @@ function EntryRow({
         </Checkbox>
       ) : null}
       <AriaButton
-        aria-label={
-          isSelecting ? `${isSelected ? 'Deselect' : 'Select'} ${spoken}` : `Edit ${spoken}`
-        }
         onPress={(event) => {
           if (isSelecting) onToggleSelected(entry.id, !isSelected);
           else onOpenEntry(entry, event.target as HTMLElement);
         }}
         className="flex min-h-11 min-w-0 flex-1 cursor-default items-center gap-3 rounded-[var(--radius-md)] px-2 py-2 text-left outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-focus data-[hovered]:bg-surface-interactive data-[pressed]:bg-surface-selected"
       >
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5" aria-hidden="true">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className="truncate text-[length:var(--text-base)] text-fg">{entry.name}</span>
+            <span className="truncate text-[length:var(--text-base)] text-fg">
+              <span className="sr-only">{verb}</span> {entry.name}
+            </span>
             <EntryBadges kinds={kinds} />
           </span>
-          {detail !== '' ? (
-            <span className="text-[length:var(--text-sm)] text-fg-muted">{detail}</span>
+          {detail.length > 0 ? (
+            <span className="text-[length:var(--text-sm)] text-fg-muted">
+              {detail.map((part, index) => (
+                <span key={part}>
+                  {index > 0 ? <span aria-hidden="true">{' · '}</span> : null}
+                  {index > 0 ? <span className="sr-only">,</span> : null}
+                  {index > 0 ? ' ' : null}
+                  {part}
+                </span>
+              ))}
+            </span>
           ) : null}
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-0.5" aria-hidden="true">
+        <span className="flex shrink-0 flex-col items-end gap-0.5">
           {energy ? (
             <span className="text-[length:var(--text-sm)] font-medium tabular-nums text-fg">
               {energy.text}

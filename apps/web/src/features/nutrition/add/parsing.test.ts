@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { catalogLoggable } from '@castiron/core/nutrition';
+import { NOTE_MAX } from '@castiron/core/schema';
+import { FOOD_LINES_MAX } from '@castiron/core/text';
 import {
   checkQuickAdd,
   derivedHelper,
@@ -7,7 +9,14 @@ import {
   LABEL_TOO_LONG_TEXT,
   noValueText,
 } from './quickAdd';
-import { choiceFor, MULTI_ADD_TEXT_MAX, noMatchText, parseLine, splitMultiAdd } from './multiAdd';
+import {
+  choiceFor,
+  lineError,
+  MULTI_ADD_TEXT,
+  noMatchText,
+  parseMultiAdd,
+  type ParsedFood,
+} from './multiAdd';
 
 const kcal = { energyUnit: 'kcal' as const, numbersLight: false, locale: 'en-US' };
 
@@ -120,64 +129,177 @@ const milk = catalogLoggable({
   portions: [],
 });
 
-describe('nutrition/add multiAdd', () => {
-  it('splits lines and commas but keeps decimal commas', () => {
-    expect(splitMultiAdd('200 g chicken, 1,5 cups rice\n\n2 large eggs').lines).toEqual([
+function food(text: string, locale = 'en-US'): ParsedFood {
+  const parsed = parseMultiAdd(text, locale);
+  if (!parsed.ok) throw new Error(parsed.error);
+  const [line] = parsed.lines;
+  if (!line || 'error' in line) throw new Error(`not a food: ${text}`);
+  return line;
+}
+
+function errorOf(text: string, locale = 'en-US'): string | null {
+  const parsed = parseMultiAdd(text, locale);
+  if (!parsed.ok) return parsed.error;
+  const [line] = parsed.lines;
+  return line ? lineError(line) : null;
+}
+
+describe('nutrition/add multiAdd (FD-8, core parseFoodLines)', () => {
+  it('splits lines, commas, semicolons and "and", keeping decimal commas', () => {
+    const parsed = parseMultiAdd(
+      '200 g chicken, 1,5 cups rice\n\n2 large eggs; 1 apple and 2 bananas',
+      'de-DE',
+    );
+    expect(parsed.ok && parsed.lines.map((line) => line.source)).toEqual([
       '200 g chicken',
       '1,5 cups rice',
       '2 large eggs',
+      '1 apple',
+      '2 bananas',
     ]);
-    expect(splitMultiAdd('x'.repeat(MULTI_ADD_TEXT_MAX + 1)).error).toBe('tooLong');
-    expect(
-      splitMultiAdd(Array.from({ length: 51 }, (_, i) => `food ${String(i)}`).join('\n')).error,
-    ).toBe('tooManyItems');
+  });
+
+  it('reads decimals with the locale separator', () => {
+    expect(food('1,500 kg potatoes', 'de-DE').amount).toEqual({
+      kind: 'measure',
+      unit: 'g',
+      quantity: 1500,
+    });
+    expect(food('1,5 kg potatoes', 'de-DE').amount).toMatchObject({ quantity: 1500 });
+    expect(food('1.5 kg potatoes', 'en-US').amount).toMatchObject({ quantity: 1500 });
+    // en-US reads "1,500" as one thousand five hundred.
+    expect(food('1,500 g potatoes', 'en-US').amount).toMatchObject({ quantity: 1500 });
+  });
+
+  it('blocks a list that is too long or has more than 50 items before parsing', () => {
+    expect(parseMultiAdd('x'.repeat(NOTE_MAX + 1))).toEqual({ ok: false, error: 'tooLong' });
+    const fifty = Array.from({ length: FOOD_LINES_MAX }, (_, i) => `food ${String(i)}`);
+    expect(parseMultiAdd(fifty.join('\n')).ok).toBe(true);
+    expect(parseMultiAdd([...fifty, 'one more'].join('\n'))).toEqual({
+      ok: false,
+      error: 'tooManyItems',
+    });
+    // Dictation sentences count toward the limit too.
+    expect(parseMultiAdd([...fifty.slice(1), 'Toast. Jam.'].join('\n'))).toEqual({
+      ok: false,
+      error: 'tooManyItems',
+    });
+    expect(MULTI_ADD_TEXT.tooLong).toMatch(/2,000 characters/);
+    expect(MULTI_ADD_TEXT.tooManyItems).toMatch(/50 foods/);
   });
 
   it('parses amounts, fractions and units', () => {
-    expect(parseLine('200 g chicken breast')).toMatchObject({
-      qty: 200,
+    expect(food('200 g chicken breast')).toMatchObject({
       query: 'chicken breast',
-      error: null,
+      amount: { kind: 'measure', unit: 'g', quantity: 200 },
     });
-    expect(parseLine('1 1/2 cups cooked rice')).toMatchObject({ qty: 1.5, query: 'cooked rice' });
-    expect(parseLine('1/2 cup of rice')).toMatchObject({ qty: 0.5, query: 'rice' });
-    expect(parseLine('½ cup rice').qty).toBe(0.5);
-    expect(parseLine('8 fl oz milk')).toMatchObject({ qty: 8, query: 'milk' });
-    expect(parseLine('2 large eggs')).toMatchObject({ qty: 2, query: 'eggs' });
-    expect(parseLine('banana')).toMatchObject({ qty: null, unit: null, query: 'banana' });
-    expect(parseLine('-2 eggs').error).toBe('invalidQuantity');
-    expect(parseLine('0 g rice').error).toBe('invalidQuantity');
-    expect(parseLine('200 g').error).toBe('missingFood');
+    expect(food('1 1/2 cups cooked rice')).toMatchObject({
+      query: 'cooked rice',
+      amount: { kind: 'portion', label: 'cup', quantity: 1.5 },
+    });
+    expect(food('1/2 cup of rice')).toMatchObject({ query: 'rice', amount: { quantity: 0.5 } });
+    expect(food('½ cup rice').amount).toMatchObject({ quantity: 0.5 });
+    expect(food('8 fl oz milk')).toMatchObject({
+      query: 'milk',
+      amount: { kind: 'measure', unit: 'floz', quantity: 8 },
+    });
+    expect(food('2 large eggs')).toMatchObject({
+      query: 'eggs',
+      amount: { kind: 'portion', label: 'large', quantity: 2 },
+    });
+    expect(food('banana')).toMatchObject({ query: 'banana', amount: null });
+    expect(food('2% milk')).toMatchObject({ query: '2% milk', amount: null });
+  });
+
+  it('rejects zero, negative, range and mixed-unit amounts and lines without a food', () => {
+    for (const text of ['0 g rice', '-1 egg', '2-3 eggs', '1 lb 2 g steak']) {
+      expect(errorOf(text), text).toBe('invalidQuantity');
+    }
+    expect(errorOf('200 g')).toBe('missingFood');
+    expect(MULTI_ADD_TEXT.invalidQuantity).toBe(
+      'Amount must be greater than 0 (for example, 150 g or 1.5 cups).',
+    );
+    expect(MULTI_ADD_TEXT.missingFood).toBe('Add a food name for this line, or remove it.');
     expect(noMatchText('zzz')).toBe("No match found for 'zzz'");
   });
 
-  it('turns a parsed line into a serving of the matched food', () => {
-    expect(choiceFor(chicken, parseLine('200 g chicken'))).toEqual({
+  it('turns a parsed amount into a serving of the matched food', () => {
+    expect(choiceFor(chicken, food('200 g chicken').amount)).toEqual({
       qty: 200,
       unit: 'g',
       portionLabel: null,
     });
-    expect(choiceFor(chicken, parseLine('1 kg chicken'))).toMatchObject({ qty: 1000, unit: 'g' });
-    expect(choiceFor(rice, parseLine('1 1/2 cups rice'))).toEqual({
+    expect(choiceFor(chicken, food('1 kg chicken').amount)).toMatchObject({ qty: 1000, unit: 'g' });
+    expect(choiceFor(rice, food('1 1/2 cups rice').amount)).toEqual({
       qty: 1.5,
       unit: 'portion',
       portionLabel: '1 cup',
     });
-    expect(choiceFor(eggs, parseLine('2 large eggs'))).toEqual({
+    expect(choiceFor(eggs, food('2 large eggs').amount)).toEqual({
       qty: 2,
       unit: 'portion',
       portionLabel: '1 large',
     });
-    expect(choiceFor(milk, parseLine('1 cup milk'))).toEqual({
+    expect(choiceFor(milk, food('1 cup milk').amount)).toEqual({
       qty: 240,
       unit: 'ml',
       portionLabel: null,
     });
-    expect(choiceFor(chicken, parseLine('chicken'))).not.toBeNull();
-    expect(choiceFor(chicken, parseLine('2 chicken'))?.qty).toBeGreaterThan(0);
-    expect(choiceFor(chicken, parseLine('2 servings chicken'))).not.toBeNull();
-    expect(choiceFor(chicken, parseLine('2 slices chicken'))).not.toBeNull();
-    // A mass-only food can't be measured in millilitres.
-    expect(choiceFor(chicken, parseLine('200 ml chicken'))).toBeNull();
+    expect(choiceFor(milk, food('2 tablespoons milk').amount)).toEqual({
+      qty: 30,
+      unit: 'ml',
+      portionLabel: null,
+    });
+    expect(choiceFor(chicken, food('chicken').amount)).not.toBeNull();
+    expect(choiceFor(chicken, food('2 chicken').amount)?.qty).toBeGreaterThan(0);
+    expect(choiceFor(chicken, food('2 servings chicken').amount)).not.toBeNull();
+    expect(choiceFor(chicken, food('2 slices chicken').amount)).not.toBeNull();
+    // A mass-only food can't be measured in millilitres or cups.
+    expect(choiceFor(chicken, food('200 ml chicken').amount)).toBeNull();
+    expect(choiceFor(chicken, food('1 cup chicken').amount)).toBeNull();
+  });
+});
+
+describe('nutrition/add quickAdd uses core quickAddEntry', () => {
+  it('reads decimal commas in de-DE and normalizes the label', () => {
+    const result = checkQuickAdd(
+      { ...EMPTY_QUICK_ADD, energy: '412,5', proteinG: '20,5', label: '  Snack am Abend ' },
+      { ...kcal, locale: 'de-DE' },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.snapshot.totals).toEqual({ energyKcal: 412.5, proteinG: 20.5 });
+    expect(result.snapshot.name).toBe('Snack am Abend');
+    expect(result.energyDerived).toBe(false);
+  });
+
+  it('applies the 25% tolerance from core and keeps zero energy first', () => {
+    // 100 kcal of fat over 100 kcal typed: exactly at the edge is fine, above it warns.
+    const edge = checkQuickAdd({ ...EMPTY_QUICK_ADD, energy: '100', proteinG: '31.25' }, kcal);
+    expect(edge.ok && edge.warning).toBeNull();
+    const above = checkQuickAdd({ ...EMPTY_QUICK_ADD, energy: '100', proteinG: '32' }, kcal);
+    expect(above.ok && above.warning).toBe('macrosExceedEnergy');
+    const zero = checkQuickAdd({ ...EMPTY_QUICK_ADD, energy: '0', fatG: '10' }, kcal);
+    expect(zero.ok && zero.warningText).toMatch(
+      /^Energy is 0, while the macros add up to about 90 kcal/,
+    );
+  });
+
+  it('stores typed kilojoules as kcal and says the warning in kJ', () => {
+    const result = checkQuickAdd(
+      { ...EMPTY_QUICK_ADD, energy: '418.4', fatG: '20' },
+      { ...kcal, energyUnit: 'kj' },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.snapshot.totals['energyKcal']).toBeCloseTo(100, 5);
+    expect(result.warning).toBe('macrosExceedEnergy');
+    expect(result.warningText).toMatch(/kJ/);
+  });
+
+  it('accepts a single zero macro and derives zero energy', () => {
+    const result = checkQuickAdd({ ...EMPTY_QUICK_ADD, carbsG: '0' }, kcal);
+    expect(result.ok && result.snapshot.totals).toEqual({ energyKcal: 0, carbsG: 0 });
+    expect(result.ok && result.energyDerived).toBe(true);
   });
 });
