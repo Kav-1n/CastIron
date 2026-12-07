@@ -117,3 +117,31 @@
 | B3 | `wrangler dev` runs with no login; `_headers` applied on static assets (or fallback chosen). |
 | B3 | CPU budget: a 200-change push and a 500-row pull each stay well under 10 ms of CPU locally. Record the timing method. |
 | Q2 | Security review of every route: authorization by session `user_id` only, Zod on every body, limits enforced. |
+
+## Amendments
+
+### 2026-12-06 — Static routing, pull bounds, secret encoding, dev script and Node backups (A1x)
+- **§1 Worker config and SPA routing (lines 23–24):** `apps/server/wrangler.jsonc:29-30` sets
+  `"not_found_handling": "none"` and `"run_worker_first": ["/api", "/api/*"]`. Existing static files are served by
+  Workers Static Assets with `apps/web/public/_headers`; asset misses run the Worker, which shares
+  `apps/server/src/spa.ts` with the Node entry so navigations outside `/api`, `/data` and `/assets` get the SPA shell
+  while missing shards or hashed chunks return plain `no-store` `404` (`docs/notes/B3.md` fix rounds 2–3, commit
+  `317e82d`).
+- **§5 Pull bounds (line 60):** Pull (`apps/server/src/sync/pull.ts:25-42,104-112`) is bounded by both
+  `LIMITS.pullLimit` (`500` rows, probing `501` metadata rows before joining blobs) and `LIMITS.pullPageBytes`
+  (`2,097,152` bytes of blob text, always returning at least 1 row when any match), not `LIMIT 501` over blobs alone.
+  Full resync passes `mode=full` on every page; `since > users.seq` returns `410` (`reason: 'cursorAhead'`), and on
+  the final page `nextSeq = max(lastSeq ?? since, users.seq)` (`docs/notes/B3.md` F1 and F5).
+- **§9 Secret encoding (line 82):** `PEPPER` and `WRAP_KEY` are 32 random bytes encoded as **unpadded base64url** (43
+  characters), validated at startup (`apps/server/src/config.ts:45-57`), not padded standard base64.
+- **§10 Local dev script (line 85):** `npm run dev:node` is renamed to `npm run dev:server` (`package.json:20`), and
+  `npm run dev` (`package.json:18`) starts Vite and `dev:server` together.
+- **§11 Backups (lines 87–91):** Node backups are automated by B3b (coordinator decision, 2026-12-06;
+  `docs/task-specs/B3b.md` decisions 2–12, commit `0150ea3`, and `docs/notes/B3b.md` once B3b merges): a nightly
+  `VACUUM INTO` copy in `BACKUP_DIR` (default: a `backups` folder next to the database file), keeping `BACKUP_KEEP`
+  copies (default `7`; `0` turns backups off), run off the main thread, plus `npm run backup -w @castiron/server`.
+  Litestream stays optional. Copies are named `castiron-YYYYMMDD.sqlite` by UTC date (replacing line 89's
+  `backup-YYYYMMDD.sqlite`). Line 91 (`"Backups contain only ciphertext"`) is wrong: a database copy also holds
+  plaintext `users.username` and `sessions.device_name` (`apps/server/migrations/0001_init.sql:8,39`), auth hashes and
+  server-wrapped keys, so the operator must keep the backup folder private (`docs/task-specs/B3b.md` decisions 5 and
+  11).

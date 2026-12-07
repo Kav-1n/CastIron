@@ -9,7 +9,9 @@
  */
 import { z } from './zod.ts';
 import {
+  APPARATUS,
   Anchor,
+  Apparatus,
   Day,
   Equipment,
   ExerciseId,
@@ -231,6 +233,7 @@ export const catalogExerciseShape = {
   name: z.string().min(1).max(NAME_MAX),
   aliases: z.array(z.string().min(1).max(NAME_MAX)),
   equipment: Equipment,
+  needs: z.array(Apparatus).default([]),
   loadType: LoadType,
   trackingMode: TrackingMode,
   movementPattern: MovementPattern,
@@ -279,6 +282,21 @@ export function checkCatalogExercise(
       });
       break;
     }
+  }
+  let prevNeedsIndex = -1;
+  for (let i = 0; i < ex.needs.length; i++) {
+    const item = ex.needs[i];
+    if (item === undefined) continue;
+    const idx = APPARATUS.indexOf(item);
+    if (idx <= prevNeedsIndex) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['needs', i],
+        message: 'needs must have no duplicates and follow canonical APPARATUS order',
+      });
+      break;
+    }
+    prevNeedsIndex = idx;
   }
 }
 

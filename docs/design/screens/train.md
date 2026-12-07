@@ -15,7 +15,7 @@ Shows the next scheduled workout from the active program (PG-3), lets the user s
 ┌─────────────────────────────────────┐
 │ Train                  [Synced ✓]   │
 ├─────────────────────────────────────┤
-│ [Deload suggested banner - optional]│ ← Shown on stall/fatigue (PG-5)
+│ [Deload suggested banner - optional]│ ← Shown when scheduled or ≥2 fatigue signals fire (PG-5)
 ├─────────────────────────────────────┤
 │ ┌─ Up next · Upper/Lower 4-day ───┐ │
 │ │ Upper A                         │ │
@@ -68,7 +68,13 @@ Shows the next scheduled workout from the active program (PG-3), lets the user s
 - **Active workout already running:** Top card turns into `"Workout in progress · Upper A (24:12)"` with primary **`Resume workout`** button.
 - **Skip today (PG-3):** Advances rotation or marks today skipped without guilt (`"Skipped Upper A for today — you can start it any time."` + Undo toast).
 - **Readiness check-in (TR-10, optional setting):** Lightweight 1-tap row (`1 Very low` … `5 Great` + `Skip`) inside a quick start sheet or at top of the logger; feeds deload fatigue signals (PG-5).
-- **Deload prompt (PG-5):** Calm info banner when scheduled or fatigue/stall triggered: `"Deload suggested — you've hit stall/fatigue signals on 2 lifts. Start a deload week (−50% sets, −10% load)?"` with `[Start deload]` and `[Not this week]`.
+- **Deload prompt (PG-5):** Calm info banner when the program's cadence is due (`weeksSinceDeload >= deloadEveryWeeks`)
+  or when at least 2 of core's 3 fatigue signals fire over the last 14 days (stalls only drive the per-exercise
+  reset). When 2 or more fatigue signals fire: `"Deload suggested — {signals} over the last 2 weeks. Start a deload
+  week (−50% sets, −10% load)?"`, joining fired signal phrases with `, ` and a final ` and ` (`decliningLifts` →
+  `"{n} lifts trending down"`, `avgMatchedRpeChange` → `"the same weights feeling harder"`, `lowReadinessSessions` →
+  `"{n} low-readiness sessions"`). When scheduled only: `"Deload week due — your program plans one every {N} weeks.
+  Start a deload week (−50% sets, −10% load)?"` Actions: `[Start deload]` and `[Not this week]`.
 - **Gym switcher (PG-8, 2+ gyms):** With two or more gym profiles, the Up next card shows a compact `"Training at: Home gym"` menu button (Today's workout card has the same one); picking a gym makes it active, and the start sheet and equipment notice below then check that gym. Hidden when the user has one gym.
 - **Start sheet (PG-8):** **`Start Upper A`** opens the logger at once when the active gym has everything the routine needs, so the 1-tap start stays 1 tap. Otherwise a `Sheet` titled `"2 exercises don't fit Home gym"` lists each one with its `"Needs …"` line and offers **`Adapt for Home gym`** (primary, with the helper `"Swaps in the closest exercises for this workout only. Your routine stays the same."`) and **`Start as planned`**. Exercises with nothing similar at the gym are left out of the adapted workout and listed. With 2+ gyms the gym switcher sits at the top of the sheet, and picking a gym that has everything starts the workout at once.
 - **Equipment notice (PG-8):** When the active program has exercises the active gym can't do, a calm `info` `Banner` under Up next reads `"3 exercises in Upper/Lower 4-day don't fit Home gym."` with **`Adapt program`** (writes the swaps into the program's routines in one save, then an `UndoToast` `"Adapted Upper/Lower 4-day for Home gym: 3 swaps"` + `Undo`) and **`Not now`** (hides the notice for this gym), plus a `See changes` disclosure that lists each swap (`Close-Grip Lat Pulldown → Pull-Up · Closest match`) and anything left out without saving. With 2+ gyms it adds `"This changes Upper/Lower 4-day at every gym. To adapt one workout only, start it and choose Adapt for Home gym."` Not shown when everything fits.

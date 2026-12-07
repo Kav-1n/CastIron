@@ -3,11 +3,8 @@ import {
   Button as AriaButton,
   type ButtonProps as AriaButtonProps,
 } from 'react-aria-components/Button';
-import {
-  ToggleButton as AriaToggleButton,
-  type ToggleButtonProps as AriaToggleButtonProps,
-} from 'react-aria-components/ToggleButton';
 import { LoaderCircle } from 'lucide-react';
+import { DISABLED_CLASSES } from './controlClasses';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -29,9 +26,6 @@ const SIZE_CLASSES: Readonly<Record<ButtonSize, string>> = {
   md: 'min-h-[44px] min-w-[44px] px-4 text-[length:var(--text-base)]',
   lg: 'min-h-[50px] min-w-[44px] px-5 text-[length:var(--text-base)]',
 };
-
-const DISABLED_CLASSES =
-  'data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:border-line-subtle data-[disabled]:cursor-not-allowed';
 
 const BASE_BUTTON =
   'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] font-semibold transition-colors duration-[var(--duration-instant)] cursor-pointer select-none data-[pressed]:scale-[0.985]';
@@ -114,22 +108,5 @@ export function IconButton({
     >
       {children}
     </AriaButton>
-  );
-}
-
-export interface ToggleButtonProps extends Omit<AriaToggleButtonProps, 'className' | 'children'> {
-  readonly className?: string;
-  readonly children: ReactNode;
-}
-
-export function ToggleButton({ className = '', children, ...rest }: ToggleButtonProps) {
-  return (
-    <AriaToggleButton
-      {...rest}
-      data-ui="control"
-      className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-line-control bg-surface-interactive px-3 font-medium text-fg transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:bg-surface-interactive-hover data-[selected]:border-accent data-[selected]:bg-accent-soft data-[selected]:text-accent-text data-[selected]:font-semibold ${DISABLED_CLASSES} ${className}`.trim()}
-    >
-      {children}
-    </AriaToggleButton>
   );
 }

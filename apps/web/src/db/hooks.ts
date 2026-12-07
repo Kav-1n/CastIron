@@ -3,11 +3,11 @@
  * observation plus the `castiron-data` fallback, §19 #6). Hooks return `undefined` while the first read is pending,
  * except `useSettings`/`useTargets`, which start from the boot snapshot/defaults so the first render has values.
  */
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { TableName, TableRecord } from '@castiron/core/schema';
 import { getBootSnapshot } from './bootSnapshot.ts';
-import { getDb, lastDbEvent, onDbEvent, type DbEvent } from './open.ts';
+import { getDb } from './open.ts';
 import {
   getRecord,
   listByDay,
@@ -129,16 +129,4 @@ export function usePhotos(options: ListPhotosOptions = {}): PhotoRow[] | undefin
       }),
     [from, to, pose],
   );
-}
-
-/** The last database event (`blocked`, `versionchange`, `ready`), for the shell's banners. */
-export function useDbEvent(): DbEvent | null {
-  return useSyncExternalStore(subscribeDbEvents, lastDbEvent, lastDbEvent);
-}
-
-function subscribeDbEvents(onChange: () => void): () => void {
-  const stop = onDbEvent(onChange);
-  return () => {
-    stop();
-  };
 }

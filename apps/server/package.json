@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.dev.vars --watch src/node.ts",
     "start": "node --env-file-if-exists=.dev.vars src/node.ts",
+    "backup": "node --env-file-if-exists=.dev.vars scripts/backup.ts",
     "dev:worker": "wrangler dev --local --port 8787",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json"
   },

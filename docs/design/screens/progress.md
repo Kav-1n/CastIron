@@ -1,6 +1,6 @@
 # Screen Specs — Progress & Targets (`/progress/*`, `/targets`)
 
-**Owner:** B7 (Progress, Targets).
+**Owner:** B7b (Progress: `/progress*`), B7a1 (Targets: `/targets`).
 **Stories:** PR-1 through PR-7, TG-1, TG-4, TG-5, TG-6, WB-1, WB-2, WB-3, WB-4, WB-6.
 
 ---
