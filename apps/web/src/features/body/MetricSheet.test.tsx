@@ -158,15 +158,15 @@ describe('weigh-in sheet', () => {
     expect(prompt.textContent).not.toMatch(/\d/);
   });
 
-  it('focuses the weight field soon after the sheet opens, without waiting on autoFocus', async () => {
-    const { dialog, field } = await openWeightSheet();
+  it('moves focus into the sheet when it opens, leaving the field one Tab away', async () => {
+    const { dialog, field, user } = await openWeightSheet();
     expect(dialog).toBeVisible();
-    await waitFor(
-      () => {
-        expect(field).toHaveFocus();
-      },
-      { timeout: 1000 },
-    );
+    await waitFor(() => {
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    });
+    expect(field).not.toHaveFocus();
+    await user.tab();
+    expect(dialog.contains(document.activeElement)).toBe(true);
   });
 
   it('rejects a note over 2,000 characters with a message and writes nothing', async () => {

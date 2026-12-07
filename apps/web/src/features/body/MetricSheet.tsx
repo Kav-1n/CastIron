@@ -110,18 +110,6 @@ export function MetricSheet({
     onOpenChange(false);
   };
 
-  // Focus the value field once the sheet has mounted. utoFocus on the field makes React Aria wait for the sheet
-  // to become visible (about 600 ms, with the sheet still at opacity 0), so focus it directly instead.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const form = document.getElementById(formId);
-      form?.querySelector<HTMLInputElement>('input:not([type="hidden"])')?.focus();
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-    };
-  }, [formId]);
-
   /** Writes the entry. `forceExclude` is the outlier prompt's "Save & exclude from trend". */
   async function commit(value: number, forceExclude: boolean) {
     const loggedAt = loggedAtOf(day, time);
