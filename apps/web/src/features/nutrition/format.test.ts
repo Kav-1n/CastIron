@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   amountSpoken,
   amountText,
+  daySum,
+  daySummary,
   energySpoken,
   entryEnergy,
   foodCount,
@@ -85,6 +87,27 @@ describe('nutrition/format sums', () => {
     expect(missingText(sums.energyKcal)).toBeNull();
   });
 
+  it('counts NaN, negative and infinite amounts as missing, like the day totals do', () => {
+    const odd = [
+      { totals: { proteinG: Number.NaN } },
+      { totals: { proteinG: -4 } },
+      { totals: { proteinG: Number.POSITIVE_INFINITY } },
+      { totals: { proteinG: 6 } },
+    ];
+    expect(sumNutrient(odd, 'proteinG')).toEqual({ sum: 6, known: 1, unknown: 3 });
+  });
+
+  it('reads day sums, treating an unrecorded or inherited key as missing from every entry', () => {
+    const day = { entryCount: 3, nutrients: { proteinG: { sum: 15, known: 2, unknown: 1 } } };
+    expect(daySum(day, 'proteinG')).toEqual({ sum: 15, known: 2, unknown: 1 });
+    expect(daySum(day, 'carbsG')).toEqual({ sum: 0, known: 0, unknown: 3 });
+    expect(daySum(day, 'toString')).toEqual({ sum: 0, known: 0, unknown: 3 });
+    const summary = daySummary(day);
+    expect(Object.keys(summary)).toEqual(['energyKcal', 'proteinG', 'carbsG', 'fatG', 'fiberG']);
+    expect(summary.proteinG.sum).toBe(15);
+    expect(summary.fiberG).toEqual({ sum: 0, known: 0, unknown: 3 });
+  });
+
   it('writes macro lines without energy', () => {
     expect(macroLine({ proteinG: 26, carbsG: 37, fatG: 3 })).toBe('P 26 g · C 37 g · F 3 g');
     expect(macroLine({ proteinG: 26 })).toBe('P 26 g');
@@ -106,7 +129,7 @@ describe('nutrition/diary micros', () => {
 
   it('reports missing data, never zero, and references when the profile allows', () => {
     const rows = microRows(
-      [{ totals: { sodiumMg: 400 } }, { totals: {} }],
+      { entryCount: 2, nutrients: { sodiumMg: { sum: 400, known: 1, unknown: 1 } } },
       ['sodiumMg', 'ironMg'],
       { sodiumMg: { goal: 1500, upper: 2300 } },
     );
@@ -115,8 +138,13 @@ describe('nutrition/diary micros', () => {
       missing: 'Data incomplete (1 of 2 entries missing)',
       reference: 'Daily reference 1,500 mg · Upper limit 2,300 mg',
     });
-    expect(rows[1]).toMatchObject({ text: '—', reference: null });
-    expect(microRows([], ['sodiumMg'], null)[0]?.missing).toBeNull();
+    // A key the day's sums don't have was missing from every entry.
+    expect(rows[1]).toMatchObject({
+      text: '—',
+      missing: 'Data incomplete (2 of 2 entries missing)',
+      reference: null,
+    });
+    expect(microRows({ entryCount: 0, nutrients: {} }, ['sodiumMg'], null)[0]?.missing).toBeNull();
   });
 
   it('gives no references without age and sex', () => {

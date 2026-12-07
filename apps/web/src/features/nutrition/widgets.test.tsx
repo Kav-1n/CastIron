@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiaryEntry, WaterLog } from '@castiron/core/schema';
 import {
@@ -12,6 +13,7 @@ import {
   upsertByKey,
   useByDay,
   useDayTargets,
+  useNutritionDaily,
   useSettings,
   useTargets,
   type SettingsValue,
@@ -19,6 +21,7 @@ import {
 import { todayDay } from '@/lib/dates';
 import { announcePolite } from '@/ui/Toast';
 import { contributions } from './index';
+import { sumNutrient } from './format';
 import {
   DiarySettingsSection,
   SECTION_TIME_ERROR,
@@ -38,6 +41,9 @@ const navigateMock = vi.hoisted(() => vi.fn());
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useNavigate: () => navigateMock,
+  Link: ({ to, children }: { readonly to: string; readonly children: ReactNode }) => (
+    <a href={to}>{children}</a>
+  ),
 }));
 
 vi.mock('@/db', async (importOriginal) => ({
@@ -46,6 +52,7 @@ vi.mock('@/db', async (importOriginal) => ({
   useTargets: vi.fn(),
   useDayTargets: vi.fn(),
   useByDay: vi.fn(),
+  useNutritionDaily: vi.fn(),
   getSettings: vi.fn(),
   put: vi.fn(() => Promise.resolve()),
   putMany: vi.fn(() => Promise.resolve()),
@@ -91,6 +98,25 @@ beforeEach(() => {
   vi.mocked(useDayTargets).mockReturnValue(null);
   vi.mocked(useByDay).mockImplementation((table: string) =>
     table === 'waterLogs' ? water : entries,
+  );
+  vi.mocked(useNutritionDaily).mockImplementation(
+    (from: string) =>
+      ({
+        value:
+          entries === undefined
+            ? undefined
+            : [
+                {
+                  day: from,
+                  entryCount: entries.length,
+                  nutrients: {
+                    energyKcal: sumNutrient(entries, 'energyKcal'),
+                    proteinG: sumNutrient(entries, 'proteinG'),
+                  },
+                },
+              ],
+        status: entries === undefined ? 'computing' : 'ready',
+      }) as unknown as ReturnType<typeof useNutritionDaily>,
   );
   vi.mocked(getSettings).mockImplementation(() => Promise.resolve(settings));
   navigateMock.mockClear();
@@ -312,6 +338,25 @@ describe('nutrition/Today cards', () => {
     expect(navigateMock).toHaveBeenLastCalledWith({ href: `/food/${DAY}` });
     await user.click(screen.getByRole('button', { name: 'Log food' }));
     expect(navigateMock).toHaveBeenLastCalledWith({ href: `/food/${DAY}/add?tab=recent` });
+  });
+
+  it('offers to set targets when the day has none, and saves the remaining toggle', async () => {
+    const user = userEvent.setup();
+    render(<NutritionCard />);
+    expect(screen.getByRole('link', { name: 'Set nutrition targets' })).toHaveAttribute(
+      'href',
+      '/targets',
+    );
+    cleanup();
+    vi.mocked(useDayTargets).mockReturnValue({
+      targets: { ...defaultTargets(), energyKcal: 2000, proteinG: 120 },
+    } as unknown as ReturnType<typeof useDayTargets>);
+    render(<NutritionCard />);
+    expect(screen.queryByRole('link', { name: 'Set nutrition targets' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show remaining' }));
+    await waitFor(() => {
+      expect(lastDiary()?.showRemaining).toBe(!settings.diary.showRemaining);
+    });
   });
 
   it('shows the loading state', () => {

@@ -1,21 +1,24 @@
 /**
- * Today's nutrition card (order 20): today's totals against today's targets, read-only, with a way into the diary.
- * Numbers-light hides energy (MacroSummary drops it). Loaded lazily inside its own Suspense (index.ts).
+ * Today's nutrition card (order 20): today's totals (the `nutritionDaily` sums the diary header shows) against
+ * today's targets, with a way into the diary. Numbers-light hides energy (MacroSummary drops it). Loaded lazily
+ * inside its own Suspense (index.ts).
  */
-import { useNavigate } from '@tanstack/react-router';
-import { useByDay, useDayTargets, useSettings } from '@/db';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useDayTargets, useNutritionDaily, useSettings } from '@/db';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { MacroSummary } from '../components/MacroSummary';
-import { foodCount, summarize } from '../format';
+import { updateDiarySettings } from '../data';
+import { daySummary, foodCount } from '../format';
 import { useCurrentDay } from '../useCurrentDay';
 
 export function NutritionCard() {
   const navigate = useNavigate();
   const today = useCurrentDay();
   const settings = useSettings();
-  const entries = useByDay('diaryEntries', today);
+  const daily = useNutritionDaily(today, today);
+  const day = daily.value?.find((item) => item.day === today);
   const dayTargets = useDayTargets(today);
 
   return (
@@ -35,22 +38,33 @@ export function NutritionCard() {
       }
     >
       <div className="flex flex-col gap-3" data-testid="nutrition-card">
-        {entries === undefined || dayTargets === undefined ? (
+        {day === undefined || dayTargets === undefined ? (
           <LoadingSkeleton lines={2} label="Loading today's nutrition" />
         ) : (
           <>
             <MacroSummary
-              totals={summarize(entries)}
+              totals={daySummary(day)}
               targets={dayTargets?.targets ?? null}
               energyUnit={settings.units.energy}
               numbersLight={settings.wellbeing.numbersLight}
               showRemaining={settings.diary.showRemaining}
+              onShowRemainingChange={(next) => {
+                void updateDiarySettings(settings, { showRemaining: next });
+              }}
             />
             <p className="text-[length:var(--text-sm)] text-fg-muted">
-              {entries.length === 0
+              {day.entryCount === 0
                 ? 'Nothing logged yet today.'
-                : `${foodCount(entries.length)} logged today.`}
+                : `${foodCount(day.entryCount)} logged today.`}
             </p>
+            {(dayTargets?.targets ?? null) === null ? (
+              <Link
+                to="/targets"
+                className="inline-flex min-h-11 items-center self-start rounded-[var(--radius-md)] font-medium text-accent-text underline-offset-4 hover:underline"
+              >
+                Set nutrition targets
+              </Link>
+            ) : null}
           </>
         )}
         <div className="flex flex-wrap gap-2">

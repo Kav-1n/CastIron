@@ -17,9 +17,9 @@ import {
 } from '@/db';
 import { addDays, todayDay } from '@/lib/dates';
 import { pushToast } from '@/ui/Toast';
-import { useLocation } from '@tanstack/react-router';
 import { emitDiaryCommand } from '../commandChannel';
 import { entryInput } from '../data';
+import { sumNutrient } from '../format';
 import { useMediaQuery } from '../useMediaQuery';
 import {
   DIARY_ERROR_TEXT,
@@ -27,6 +27,7 @@ import {
   DiaryErrorBoundary,
   DiaryPage,
   DiaryRoute,
+  childLayoutOf,
 } from './DiaryPage';
 
 // These jsdom suites render full screens with React Aria; under a loaded CI machine a single
@@ -34,6 +35,10 @@ import {
 vi.setConfig({ testTimeout: 20_000 });
 
 const navigateMock = vi.hoisted(() => vi.fn());
+/** The route matches useMatches sees; a test sets the child under the day. */
+const routeMatches = vi.hoisted(() => ({
+  current: [] as { fullPath: string; staticData: { foodLayout?: 'pane' | 'modal' } }[],
+}));
 
 /** The `href` of the last `navigate({ href })` call, or an empty string. */
 function lastHref(): string {
@@ -46,7 +51,11 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   useNavigate: () => navigateMock,
   useParams: vi.fn(() => ({ day: todayDay() })),
   useSearch: vi.fn(() => ({})),
-  useLocation: vi.fn(() => ({ pathname: `/food/${todayDay()}` })),
+  useMatches: ({
+    select,
+  }: {
+    readonly select: (matches: typeof routeMatches.current) => unknown;
+  }) => select(routeMatches.current),
   Outlet: () => <div data-testid="outlet">Add food pane</div>,
   Link: ({ to, children }: { readonly to: string; readonly children: React.ReactNode }) => (
     <a href={to}>{children}</a>
@@ -99,6 +108,16 @@ function snapshot(name: string, kcal: number, protein: number): NutritionSnapsho
   };
 }
 
+/** What the nutritionDaily derivation gives for one day: sums of every recorded nutrient, by core rules. */
+function dayRowOf(day: string, list: readonly DiaryEntry[]) {
+  const keys = new Set(list.flatMap((item) => Object.keys(item.totals)));
+  return {
+    day,
+    entryCount: list.length,
+    nutrients: Object.fromEntries([...keys].map((key) => [key, sumNutrient(list, key)])),
+  };
+}
+
 function entry(
   id: string,
   name: string,
@@ -143,9 +162,13 @@ beforeEach(() => {
   vi.mocked(useSettings).mockImplementation(() => settings);
   vi.mocked(useTargets).mockImplementation(() => defaultTargets());
   vi.mocked(useDayTargets).mockReturnValue(null);
-  vi.mocked(useNutritionDaily).mockReturnValue({
-    value: [],
-  } as unknown as ReturnType<typeof useNutritionDaily>);
+  vi.mocked(useNutritionDaily).mockImplementation(
+    (from: string) =>
+      ({
+        value: [dayRowOf(from, from === YESTERDAY ? yesterdayEntries : (entries ?? []))],
+        status: 'ready',
+      }) as unknown as ReturnType<typeof useNutritionDaily>,
+  );
   vi.mocked(useByDay).mockImplementation((table: string, day: string) => {
     if (table === 'waterLogs') return water;
     return day === YESTERDAY ? yesterdayEntries : entries;
@@ -223,6 +246,37 @@ describe('nutrition/DiaryPage', () => {
     entries = [entry('e1', 'Rice', 1, 200)];
     const { container } = render(<DiaryPage day={DAY} />);
     expect(container.textContent).not.toMatch(/kcal|kJ|cal\b/);
+    // Sections show their macros instead of energy (D1 content.md §3.3), and fiber stays in the header.
+    expect(screen.getByRole('heading', { level: 2, name: /Lunch/ })).toHaveTextContent('P 10 g');
+    expect(screen.getByTestId('macro-summary')).toHaveTextContent(/fiber/);
+  });
+
+  it('shows a skeleton in the header until the day totals are derived', () => {
+    entries = [entry('e1', 'Rice', 1, 200)];
+    vi.mocked(useNutritionDaily).mockReturnValue({
+      value: undefined,
+      status: 'computing',
+    } as unknown as ReturnType<typeof useNutritionDaily>);
+    render(<DiaryPage day={DAY} />);
+    expect(screen.getByRole('status', { name: "Loading this day's totals" })).toBeInTheDocument();
+    // The section still sums its own entries; only the day header waits for the derivation.
+    expect(screen.queryByTestId('macro-summary')).not.toBeInTheDocument();
+  });
+
+  it('takes the header totals from the day derivation, not the listed entries', () => {
+    entries = [entry('e1', 'Rice', 1, 200)];
+    vi.mocked(useNutritionDaily).mockReturnValue({
+      value: [
+        {
+          day: DAY,
+          entryCount: 1,
+          nutrients: { energyKcal: { sum: 1234, known: 1, unknown: 0 } },
+        },
+      ],
+      status: 'ready',
+    } as unknown as ReturnType<typeof useNutritionDaily>);
+    const { container } = render(<DiaryPage day={DAY} />);
+    expect(container.textContent).toContain('1,234');
   });
 
   it('shows the timeline when the URL overrides the view, and the command toggles it', () => {
@@ -261,12 +315,23 @@ describe('nutrition/DiaryPage', () => {
     expect(pushToast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'undo' }));
   });
 
-  it('opens the micronutrients sheet', async () => {
+  it('opens the micronutrients sheet with the day sums', async () => {
     entries = [entry('e1', 'Rice', 1, 200)];
+    vi.mocked(useNutritionDaily).mockReturnValue({
+      value: [
+        {
+          day: DAY,
+          entryCount: 1,
+          nutrients: { sodiumMg: { sum: 480, known: 1, unknown: 0 } },
+        },
+      ],
+      status: 'ready',
+    } as unknown as ReturnType<typeof useNutritionDaily>);
     const user = userEvent.setup();
     render(<DiaryPage day={DAY} />);
-    await user.click(screen.getByRole('button', { name: 'Micros' }));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Micronutrients' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('480 mg');
   });
 });
 
@@ -294,24 +359,55 @@ describe('nutrition/DiaryErrorBoundary', () => {
 });
 
 describe('nutrition/DiaryRoute', () => {
+  afterEach(() => {
+    routeMatches.current = [];
+    vi.mocked(useMediaQuery).mockReturnValue(false);
+  });
+
   it('renders only the diary on its own path', () => {
+    routeMatches.current = [{ fullPath: '/food/$day', staticData: {} }];
     render(<DiaryRoute />);
     expect(screen.getByTestId('diary-page')).toBeInTheDocument();
     expect(screen.queryByTestId('outlet')).not.toBeInTheDocument();
   });
 
-  it('shows the child in place of the diary on iPhone and beside it on desktop', () => {
-    vi.mocked(useLocation).mockReturnValue({ pathname: `/food/${DAY}/add` } as ReturnType<
-      typeof useLocation
-    >);
-    const { unmount } = render(<DiaryRoute />);
+  it('shows a pane child in place of the diary on iPhone and beside it on desktop', () => {
+    routeMatches.current = [
+      { fullPath: '/food/$day', staticData: {} },
+      { fullPath: '/food/$day/add', staticData: { foodLayout: 'pane' } },
+    ];
+    const { container, unmount } = render(<DiaryRoute />);
     expect(screen.getByTestId('outlet')).toBeInTheDocument();
     expect(screen.queryByTestId('diary-page')).not.toBeInTheDocument();
     unmount();
 
     vi.mocked(useMediaQuery).mockReturnValue(true);
-    render(<DiaryRoute />);
+    const desktop = render(<DiaryRoute />);
     expect(screen.getByTestId('outlet')).toBeInTheDocument();
     expect(screen.getByTestId('diary-page')).toBeInTheDocument();
+    expect(desktop.container.querySelector('[data-split-pane]')).not.toBeNull();
+    expect(container.querySelector('[data-split-pane]')).toBeNull();
+  });
+
+  it('renders a modal child over the full-width diary on desktop, without a split pane', () => {
+    routeMatches.current = [
+      { fullPath: '/food/$day', staticData: {} },
+      { fullPath: '/food/$day/scan', staticData: { foodLayout: 'modal' } },
+    ];
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    const { container } = render(<DiaryRoute />);
+    expect(screen.getByTestId('outlet')).toBeInTheDocument();
+    expect(screen.getByTestId('diary-page')).toBeInTheDocument();
+    expect(container.querySelector('[data-split-pane]')).toBeNull();
+  });
+
+  it('treats a day child without a layout as a pane', () => {
+    expect(childLayoutOf([{ fullPath: '/food/$day' }])).toBeNull();
+    expect(childLayoutOf([{ fullPath: '/food/$day' }, { fullPath: '/food/$day/new' }])).toBe(
+      'pane',
+    );
+    expect(
+      childLayoutOf([{ fullPath: '/food/$day/scan', staticData: { foodLayout: 'modal' } }]),
+    ).toBe('modal');
   });
 });

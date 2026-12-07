@@ -1,10 +1,12 @@
 /**
- * The micros drawer (NU-7): the nutrients chosen in Settings → Diary, summed over the day, with honest gaps.
+ * The micros drawer (NU-7): the nutrients chosen in Settings → Diary, summed over the day from `nutritionDaily`
+ * (the same sums as the day header), with honest gaps.
  */
-import type { NutritionSnapshot } from '@castiron/core/schema';
 import { Link } from '@tanstack/react-router';
 import type { SettingsValue } from '@/db';
 import { Sheet } from '@/ui/Dialog';
+import { LoadingSkeleton } from '@/ui/Feedback';
+import type { DaySums } from '../format';
 import { microRows, referencesFor } from './micros';
 
 export interface MicrosSheetProps {
@@ -12,7 +14,8 @@ export interface MicrosSheetProps {
   readonly onOpenChange: (isOpen: boolean) => void;
   readonly day: string;
   readonly dayLabel: string;
-  readonly entries: readonly Pick<NutritionSnapshot, 'totals'>[];
+  /** The day's sums; null while they are first computed. */
+  readonly sums: DaySums | null;
   readonly settings: SettingsValue;
   readonly energyTargetKcal: number | null;
 }
@@ -25,12 +28,12 @@ export function MicrosSheet({
   onOpenChange,
   day,
   dayLabel,
-  entries,
+  sums,
   settings,
   energyTargetKcal,
 }: MicrosSheetProps) {
   const references = referencesFor(settings.profile, day, energyTargetKcal);
-  const rows = microRows(entries, settings.diary.microsShown, references);
+  const rows = sums === null ? null : microRows(sums, settings.diary.microsShown, references);
   return (
     <Sheet
       isOpen={isOpen}
@@ -43,7 +46,9 @@ export function MicrosSheet({
         {references === null ? (
           <p className="text-[length:var(--text-sm)] text-fg-muted">{NO_REFERENCES_TEXT}</p>
         ) : null}
-        {rows.length === 0 ? (
+        {rows === null ? (
+          <LoadingSkeleton lines={4} label="Loading micronutrients" />
+        ) : rows.length === 0 ? (
           <p className="text-[length:var(--text-sm)] text-fg-muted">
             No micronutrients are chosen. Pick the ones to show in Settings.
           </p>

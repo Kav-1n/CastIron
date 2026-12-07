@@ -4,10 +4,9 @@
  * `micronutrientReferences`, which returns null under 18 or without a usable age; then no reference is shown.
  */
 import { ageInYears, micronutrientReferences } from '@castiron/core/nutrition';
-import type { NutritionSnapshot } from '@castiron/core/schema';
 import type { SettingsValue } from '@/db';
 import { formatNumber } from '@/lib/format';
-import { missingText, sumNutrient, type NutrientSum } from '../format';
+import { daySum, missingText, type DaySums, type NutrientSum } from '../format';
 
 const LABELS: Readonly<Record<string, string>> = {
   fiberG: 'Fiber',
@@ -103,20 +102,20 @@ function referenceText(key: string, reference: Reference | undefined): string | 
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
-/** One row per shown micronutrient, in the user's order. */
+/** One row per shown micronutrient, in the user's order, from the day's `nutritionDaily` sums. */
 export function microRows(
-  entries: readonly Pick<NutritionSnapshot, 'totals'>[],
+  day: DaySums,
   keys: readonly string[],
   references: MicroReferences | null,
 ): MicroRow[] {
   return keys.map((key) => {
-    const value = sumNutrient(entries, key);
+    const value = daySum(day, key);
     return {
       key,
       label: microLabel(key),
       value,
       text: value.known === 0 ? '—' : amount(value.sum, microUnit(key)),
-      missing: entries.length === 0 ? null : missingText(value),
+      missing: day.entryCount === 0 ? null : missingText(value),
       reference: references ? referenceText(key, references[key]) : null,
     };
   });

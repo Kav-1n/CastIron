@@ -4,7 +4,7 @@
  * its place on iPhone.
  */
 import { Component, useState, type ReactNode } from 'react';
-import { Outlet, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Outlet, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { CalendarRange, Ellipsis, ListChecks, Microscope, Plus, Zap } from 'lucide-react';
 import { useByDay, useDayTargets, useNutritionDaily, useSettings, useTargets } from '@/db';
 import { addDays, formatDayHeading, type Day } from '@/lib/dates';
@@ -26,8 +26,8 @@ import {
   updateDiarySettings,
   type DiaryEntryRecord,
 } from '../data';
-import { summarize } from '../format';
-import type { DiaryMode, DiarySearch } from '../routes';
+import { daySummary } from '../format';
+import type { DiaryMode, DiarySearch, FoodChildLayout } from '../routes';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { BulkBar } from './BulkBar';
@@ -120,7 +120,10 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
   const yesterdayEntries = useByDay('diaryEntries', yesterday);
   const water = useByDay('waterLogs', day);
   const daily = useNutritionDaily(day, day);
-  const completeness = daily.value?.find((item) => item.day === day)?.completeness;
+  // The day's sums (header, micros) come from `nutritionDaily`, like every other screen; the section headers sum
+  // their own entries with the same core rules.
+  const dayRow = daily.value?.find((item) => item.day === day);
+  const completeness = dayRow?.completeness;
 
   const diary = settings.diary;
   const mode: DiaryMode = modeOverride ?? diary.mode;
@@ -128,6 +131,12 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
   const energyUnit = settings.units.energy;
   const numbersLight = settings.wellbeing.numbersLight;
   const dayLabel = formatDayHeading(day, { today, style: 'long' });
+  // The h1 uses the short form on phones, so it never clips next to its actions (390 px).
+  const isDesktopLayout = useMediaQuery(DESKTOP_QUERY);
+  const headingLabel = formatDayHeading(day, {
+    today,
+    style: isDesktopLayout ? 'long' : 'short',
+  });
 
   const [isSelecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
@@ -226,10 +235,10 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
           <h1
             data-diary-heading
             tabIndex={-1}
-            className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none lg:text-[length:var(--text-2xl)] lg:font-bold"
+            className="m-0 min-w-0 break-words text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none lg:text-[length:var(--text-2xl)] lg:font-bold"
           >
             <span className="sr-only">Food diary, </span>
-            {dayLabel}
+            {headingLabel}
           </h1>
           <div className="flex shrink-0 items-center gap-1">
             <CompletenessPill day={day} completeness={completeness} />
@@ -270,17 +279,21 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
       </header>
 
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 lg:p-6">
-        <MacroSummary
-          totals={summarize(list)}
-          targets={dayTargets?.targets ?? null}
-          energyUnit={energyUnit}
-          numbersLight={numbersLight}
-          showRemaining={remaining}
-          onShowRemainingChange={(next) => {
-            setShowRemaining(next);
-            void updateDiarySettings(settings, { showRemaining: next });
-          }}
-        />
+        {dayRow === undefined ? (
+          <LoadingSkeleton lines={2} label="Loading this day's totals" />
+        ) : (
+          <MacroSummary
+            totals={daySummary(dayRow)}
+            targets={dayTargets?.targets ?? null}
+            energyUnit={energyUnit}
+            numbersLight={numbersLight}
+            showRemaining={remaining}
+            onShowRemainingChange={(next) => {
+              setShowRemaining(next);
+              void updateDiarySettings(settings, { showRemaining: next });
+            }}
+          />
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SegmentedControl<DiaryMode>
@@ -301,7 +314,7 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
                 setMicrosOpen(true);
               }}
             >
-              Micros
+              Micronutrients
             </Button>
             {list.length > 0 ? (
               <Button
@@ -322,7 +335,11 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
         ) : list.length === 0 ? (
           <EmptyState
             title={day === today ? 'Nothing logged yet today' : `Nothing logged on ${dayLabel}`}
-            description="Add a food, or quick add calories and macros."
+            description={
+              numbersLight
+                ? 'Add a food, or quick add macros.'
+                : 'Add a food, or quick add calories and macros.'
+            }
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 <Button
@@ -415,7 +432,7 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
         onOpenChange={setMicrosOpen}
         day={day}
         dayLabel={dayLabel}
-        entries={list}
+        sums={dayRow ?? null}
         settings={settings}
         energyTargetKcal={energyTargetKcal}
       />
@@ -455,21 +472,43 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
   );
 }
 
-/** The `/food/$day` route component: the diary, with Add Food beside it (desktop) or in its place (iPhone). */
+/** The layout of the screen open under the day (from its route's `staticData`), or null on the diary's own path. */
+export function childLayoutOf(
+  matches: readonly {
+    readonly fullPath: string;
+    readonly staticData?: { readonly foodLayout?: FoodChildLayout };
+  }[],
+): FoodChildLayout | null {
+  const child = matches.find((match) => match.fullPath.startsWith('/food/$day/'));
+  if (!child) return null;
+  return child.staticData?.foodLayout ?? 'pane';
+}
+
+/**
+ * The `/food/$day` route component: the diary, with a `pane` child (Add Food) beside it on desktop, or a `modal` child
+ * over it. On iPhone a child takes the whole screen.
+ */
 export function DiaryRoute() {
   const params: { readonly day?: string } = useParams({ strict: false });
   const search: DiarySearch = useSearch({ strict: false });
-  const { pathname } = useLocation();
+  const layout = useMatches({ select: childLayoutOf });
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const day: Day = params.day ?? '';
-  const hasChild = pathname.replace(/\/+$/, '') !== `/food/${day}`;
 
-  if (hasChild && !isDesktop) return <Outlet />;
+  if (layout !== null && !isDesktop) return <Outlet />;
   const diary = (
     <DiaryErrorBoundary key={day}>
       <DiaryPage day={day} {...(search.mode ? { modeOverride: search.mode } : {})} />
     </DiaryErrorBoundary>
   );
-  if (!hasChild) return diary;
+  if (layout === null) return diary;
+  if (layout === 'modal') {
+    return (
+      <>
+        {diary}
+        <Outlet />
+      </>
+    );
+  }
   return <SplitPane variant="main-inspector" primary={diary} secondary={<Outlet />} />;
 }

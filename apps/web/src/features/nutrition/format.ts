@@ -2,6 +2,7 @@
  * Text for the food diary (D1 `content.md` §2.1): amounts, energy and macro lines, and honest partial sums.
  * Pure functions, so every screen and the tests share one wording.
  */
+import { nutrientAmount } from '@castiron/core/nutrition';
 import type { EnergyUnit, NutritionSnapshot } from '@castiron/core/schema';
 import { formatEnergy, formatMacro, formatNumber } from '@/lib/format';
 
@@ -122,7 +123,10 @@ export interface NutrientSum {
   readonly unknown: number;
 }
 
-/** Sums one nutrient over entries, counting the entries that lack it. */
+/**
+ * Sums one nutrient over entries, counting the entries that lack it. Values are read with core `nutrientAmount`,
+ * like `nutritionDaily`, so a NaN, infinite or negative amount counts as missing, never as a number.
+ */
 export function sumNutrient(
   entries: readonly Pick<NutritionSnapshot, 'totals'>[],
   key: string,
@@ -130,7 +134,7 @@ export function sumNutrient(
   let sum = 0;
   let known = 0;
   for (const entry of entries) {
-    const value = entry.totals[key];
+    const value = nutrientAmount(entry.totals, key);
     if (value === undefined) continue;
     sum += value;
     known += 1;
@@ -138,7 +142,30 @@ export function sumNutrient(
   return { sum, known, unknown: entries.length - known };
 }
 
-/** Sums of the summary keys over entries. */
+/** A day's sums by nutrient, as the `nutritionDaily` derived value stores them. */
+export interface DaySums {
+  readonly entryCount: number;
+  readonly nutrients: Readonly<Record<string, NutrientSum>>;
+}
+
+/** One nutrient of a day's sums; a nutrient no entry recorded is missing from every entry. */
+export function daySum(day: DaySums, key: string): NutrientSum {
+  const sum = Object.hasOwn(day.nutrients, key) ? day.nutrients[key] : undefined;
+  return sum ?? { sum: 0, known: 0, unknown: day.entryCount };
+}
+
+/** The summary keys of a day's sums (the day header and Today's Nutrition card). */
+export function daySummary(day: DaySums): Readonly<Record<SummaryKey, NutrientSum>> {
+  return {
+    energyKcal: daySum(day, 'energyKcal'),
+    proteinG: daySum(day, 'proteinG'),
+    carbsG: daySum(day, 'carbsG'),
+    fatG: daySum(day, 'fatG'),
+    fiberG: daySum(day, 'fiberG'),
+  };
+}
+
+/** Sums of the summary keys over entries (a section's header). */
 export function summarize(
   entries: readonly Pick<NutritionSnapshot, 'totals'>[],
 ): Readonly<Record<SummaryKey, NutrientSum>> {

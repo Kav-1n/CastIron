@@ -75,9 +75,11 @@ describe('nutrition/MacroSummary text', () => {
 
   it('shows a dash for values nobody logged, and drops energy when numbers-light', () => {
     const totals = sums({ energyKcal: 1840, proteinG: 148, carbsG: null, fatG: 56 });
-    expect(totalsLine(totals, 'kcal', false)).toBe('1,840 kcal · 148 g P · — C · 56 g F');
-    expect(totalsLine(totals, 'kcal', true)).toBe('148 g P · — C · 56 g F');
-    expect(totalsLine(sums({}), 'kcal', false)).toBe('— kcal · — P · — C · — F');
+    expect(totalsLine(totals, 'kcal', false)).toBe('1,840 kcal · 148 g P · — C · 56 g F · — fiber');
+    expect(totalsLine({ ...totals, fiberG: sums({ fiberG: 21 }).fiberG }, 'kcal', true)).toBe(
+      '148 g P · — C · 56 g F · 21 g fiber',
+    );
+    expect(totalsLine(sums({}), 'kcal', false)).toBe('— kcal · — P · — C · — F · — fiber');
   });
 });
 
@@ -148,7 +150,7 @@ describe('nutrition/MacroSummary', () => {
     expect(screen.getByText('kcal over')).toBeInTheDocument();
   });
 
-  it('hides all energy and fiber when numbers-light', async () => {
+  it('hides all energy but keeps fiber when numbers-light', async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();
     render(
@@ -164,7 +166,8 @@ describe('nutrition/MacroSummary', () => {
     );
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     expect(screen.queryByText(/kcal/)).not.toBeInTheDocument();
-    expect(screen.getAllByRole('meter')).toHaveLength(3);
+    expect(screen.getAllByRole('meter')).toHaveLength(4);
+    expect(screen.getByText('Fiber')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show remaining' }));
     expect(onChange).toHaveBeenCalledWith(false);
   });
