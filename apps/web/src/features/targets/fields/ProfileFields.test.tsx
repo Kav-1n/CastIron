@@ -1,0 +1,142 @@
+import { useState } from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ProfileFields, type ProfileFieldsProps } from './ProfileFields';
+import { emptyProfileDraft, type ProfileDraft } from './profile';
+
+const TODAY = '2026-06-15';
+
+type Units = ProfileFieldsProps['units'];
+const METRIC: Units = { mass: 'kg', length: 'cm', energy: 'kcal' };
+const IMPERIAL: Units = { mass: 'lb', length: 'in', energy: 'kcal' };
+
+function Harness({
+  initial = emptyProfileDraft(),
+  units = METRIC,
+  ...rest
+}: Partial<Omit<ProfileFieldsProps, 'value' | 'onChange'>> & {
+  readonly initial?: ProfileDraft;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <>
+      <ProfileFields value={value} onChange={setValue} units={units} today={TODAY} {...rest} />
+      <output data-testid="draft">{JSON.stringify(value)}</output>
+    </>
+  );
+}
+
+function draft(): ProfileDraft {
+  return JSON.parse(screen.getByTestId('draft').textContent) as ProfileDraft;
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('ProfileFields', () => {
+  it('collects sex, birth month and year, height, weight and activity in metric units', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(screen.getByRole('radio', { name: 'Male' }));
+    await user.type(screen.getByRole('textbox', { name: /^Year/ }), '1990');
+    await user.click(screen.getByRole('button', { name: /Month/ }));
+    await user.click(await screen.findByRole('option', { name: 'June' }));
+    await user.type(screen.getByRole('textbox', { name: /^Height/ }), '172');
+    await user.type(screen.getByRole('textbox', { name: /^Weight/ }), '70.5');
+    await user.click(screen.getByRole('radio', { name: /^Active/ }));
+
+    expect(draft()).toMatchObject({
+      equationSex: 'male',
+      birthYear: 1990,
+      birthMonth: 6,
+      heightCm: 172,
+      weightKg: 70.5,
+      activityPal: 1.7,
+    });
+  });
+
+  it('takes height as feet and inches and weight in pounds', async () => {
+    const user = userEvent.setup();
+    render(<Harness units={IMPERIAL} />);
+
+    await user.type(screen.getByRole('textbox', { name: /^Feet/ }), '5');
+    await user.type(screen.getByRole('textbox', { name: /^Inches/ }), '9');
+    await user.type(screen.getByRole('textbox', { name: /^Weight/ }), '154');
+
+    const { heightCm, weightKg } = draft();
+    expect(heightCm).toBeCloseTo(175.26, 1);
+    expect(weightKg).toBeCloseTo(69.85, 1);
+
+    await user.clear(screen.getByRole('textbox', { name: /^Feet/ }));
+    expect(draft().heightCm).toBeNull();
+  });
+
+  it('keeps an out-of-bounds height out of the draft', async () => {
+    const user = userEvent.setup();
+    render(<Harness units={IMPERIAL} />);
+    await user.type(screen.getByRole('textbox', { name: /^Feet/ }), '9');
+    await user.type(screen.getByRole('textbox', { name: /^Inches/ }), '11');
+    expect(draft().heightCm).toBeNull();
+  });
+
+  it('asks "Is that right?" for an unusual height and weight, and Confirm keeps them', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(screen.getByRole('textbox', { name: /^Height/ }), '240');
+    await user.tab();
+    await screen.findByText(/^Is .* right\?$/);
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(draft().confirmedHeightCm).toBe(240);
+
+    await user.type(screen.getByRole('textbox', { name: /^Weight/ }), '350');
+    await user.tab();
+    await screen.findByText(/^Is .* right\?$/);
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(draft().confirmedWeightKg).toBe(350);
+  });
+
+  it('sends Edit back to the field, and never repeats the weight in Numbers-light', async () => {
+    const user = userEvent.setup();
+    render(<Harness numbersLight units={IMPERIAL} />);
+
+    await user.type(screen.getByRole('textbox', { name: /^Feet/ }), '8');
+    await user.type(screen.getByRole('textbox', { name: /^Inches/ }), '3');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('textbox', { name: /^Feet/ })).toHaveFocus();
+
+    await user.type(screen.getByRole('textbox', { name: /^Weight/ }), '700');
+    await user.tab();
+    expect(await screen.findByText('Is that weight right?')).toBeInTheDocument();
+    const edits = screen.getAllByRole('button', { name: 'Edit' });
+    await user.click(edits[edits.length - 1] as HTMLElement);
+    expect(screen.getByRole('textbox', { name: /^Weight/ })).toHaveFocus();
+  });
+
+  it('shows the age notices and the life-stage select, and disables everything when asked', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={{ ...emptyProfileDraft(), birthYear: 2016, birthMonth: 1 }} />);
+    expect(screen.getByText(/designed for people aged 13 and older/)).toBeInTheDocument();
+
+    cleanup();
+    render(
+      <Harness
+        initial={{ ...emptyProfileDraft(), birthYear: 2012, birthMonth: 1 }}
+        showLifeStage
+      />,
+    );
+    expect(screen.getByText(/you're under 18/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Pregnancy or lactation/ }));
+    const options = await screen.findAllByRole('option');
+    await user.click(options[1] as HTMLElement);
+    expect(draft().lifeStage).not.toBe('none');
+
+    cleanup();
+    render(<Harness isDisabled showWeight={false} />);
+    expect(screen.getByRole('radio', { name: 'Female' })).toBeDisabled();
+    expect(screen.queryByRole('textbox', { name: /^Weight/ })).toBeNull();
+  });
+});
