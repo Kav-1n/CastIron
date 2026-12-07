@@ -13,6 +13,16 @@ const WCAG_AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', '
 
 const CSP_CONSOLE_PATTERN = /content security policy|securitypolicyviolation/i;
 
+/**
+ * The one built-in allowance, WebKit only (KNOWN_ISSUES K24). When a navigation cancels a same-origin fetch of a
+ * `/data/` JSON file (the catalog's idle load, `db/catalog.ts`), WebKit logs "Fetch API cannot load <url> due to access
+ * control checks." as a JavaScript error, and Playwright reports it as a page error even though the app handled the
+ * rejection. Playwright splits that text at its first colon, so the URL reads `http: /localhost:…`. A CSP report never
+ * matches: those are collected separately and are never allowable.
+ */
+export const WEBKIT_CANCELLED_DATA_FETCH =
+  /^(?:pageerror|console\.error): Fetch API cannot load https?:\s?\/{1,2}(?:localhost|127\.0\.0\.1):\d+\/data\/[\w.-]+\.json due to access control checks\./;
+
 export interface ConsoleWatch {
   readonly csp: string[];
   readonly errors: string[];
@@ -65,7 +75,8 @@ export function unexpectedErrors(errors: readonly string[], allowed: readonly Re
  *
  * To allow an expected error, declare a narrow pattern with a reason comment via
  * `test.use({ allowedConsoleErrors: [/…/] })` at file level or inside a `test.describe(() => { … })`
- * block for a single test. The default allowance list stays empty (`[]`).
+ * block for a single test. The default allowance list stays empty (`[]`); in WebKit the guard also
+ * allows {@link WEBKIT_CANCELLED_DATA_FETCH}.
  *
  * Listeners and the `securitypolicyviolation` init script attach to the test's `BrowserContext`,
  * so pages opened with `context.newPage()` are covered automatically (`__cspViolations` is checked
@@ -80,7 +91,7 @@ export const test = base.extend<{
 }>({
   allowedConsoleErrors: [[], { option: true }],
   cspGuard: [
-    async ({ context, allowedConsoleErrors }, use) => {
+    async ({ context, allowedConsoleErrors, browserName }, use) => {
       await context.addInitScript(() => {
         window.__cspViolations = [];
         document.addEventListener('securitypolicyviolation', (event) => {
@@ -105,8 +116,12 @@ export const test = base.extend<{
         }
       }
       expect(violations, 'securitypolicyviolation events detected').toEqual([]);
+      const allowed =
+        browserName === 'webkit'
+          ? [...allowedConsoleErrors, WEBKIT_CANCELLED_DATA_FETCH]
+          : allowedConsoleErrors;
       expect(
-        unexpectedErrors(watch.errors, allowedConsoleErrors),
+        unexpectedErrors(watch.errors, allowed),
         'Unexpected console errors or page errors',
       ).toEqual([]);
     },

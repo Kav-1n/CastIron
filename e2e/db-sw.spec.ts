@@ -46,7 +46,7 @@ test.describe('service worker data caching', () => {
   }) => {
     test.setTimeout(60_000);
     const { release, baseUrl } = readManifest().upc;
-    await page.goto('/');
+    await page.goto('/today');
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
@@ -76,7 +76,7 @@ test.describe('service worker data caching', () => {
       expect(health?.headers()['content-type']).toContain('json');
 
       // Return to a shell page controlled by the service worker after leaving for the JSON routes.
-      await page.goto('/');
+      await page.goto('/today');
       await page.waitForLoadState('networkidle');
     }
 

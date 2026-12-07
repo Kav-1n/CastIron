@@ -52,18 +52,33 @@ test.describe('§19 #6: liveQuery across pages', () => {
     await openWithDexie(page);
     await openWithDexie(pageB);
 
-    // Count castiron-data posts in both pages: the propagation must not depend on them.
+    // Count castiron-data posts in both pages: the propagation must not depend on them. One post is not counted: in a
+    // fresh context the app's idle catalog load (db/catalog.ts) writes the catalog and then announces only the catalog
+    // tables, and that can land after the counter is installed. It is about the app's own data, not the probe database.
     for (const p of [page, pageB]) {
       await p.evaluate(() => {
         const original = Object.getOwnPropertyDescriptor(BroadcastChannel.prototype, 'postMessage')
           ?.value as (this: BroadcastChannel, message: unknown) => void;
         const counter = window as Window & { __castironDataPosts?: number };
         counter.__castironDataPosts = 0;
+        const catalogTables = new Set(['catalogFoods', 'catalogExercises']);
+        const isCatalogAnnouncement = (message: unknown): boolean => {
+          if (typeof message !== 'object' || message === null) return false;
+          const { type, tables } = message as { type?: unknown; tables?: unknown };
+          return (
+            type === 'tables' &&
+            Array.isArray(tables) &&
+            tables.length > 0 &&
+            (tables as unknown[]).every(
+              (table) => typeof table === 'string' && catalogTables.has(table),
+            )
+          );
+        };
         BroadcastChannel.prototype.postMessage = function (
           this: BroadcastChannel,
           message: unknown,
         ) {
-          if (this.name === 'castiron-data')
+          if (this.name === 'castiron-data' && !isCatalogAnnouncement(message))
             counter.__castironDataPosts = (counter.__castironDataPosts ?? 0) + 1;
           original.call(this, message);
         };

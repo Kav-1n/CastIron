@@ -44,8 +44,10 @@ Today is 2026-12-06. Review as the user who will rely on this app every day, and
 4. **Architecture rules (`_feature-common.md`).** Data only through the `db/` API and hooks (no `dexie`), targets
    only through B4a's day-targets helper, math only from core (look for formulas re-implemented in components or
    hooks), derived keys through `getDerived`/`useDerived` with an exported `calcVersion`, other features only
-   through their `index.ts`, plugging in only through `contributions`, every search param validated with Zod, and
-   the day/tab/filters in the URL (reload and back/forward keep them).
+   through their `index.ts`, plugging in only through `contributions`, the day/tab/filters in the URL (reload and
+   back/forward keep them), and the URL rules of §5: every search param goes through a plain parser (not Zod) that
+   returns every key the route owns, and pages read the parsed value; open hand-edited URLs (an over-long string, an
+   unknown enum value, `?q=1234`) to confirm. Eager code follows the Bundle rules (§6).
 5. **Words and numbers.** Every string against `content.md`. WB-1: no good/bad foods, no "earn/burn", no red
    over-target alarms, no failure streaks, no weight projections. **Numbers-light:** turn it on and confirm every
    energy and body-weight value disappears from every screen in scope (lists, charts, toasts, announcements,
@@ -68,7 +70,9 @@ Today is 2026-12-06. Review as the user who will rely on this app every day, and
     numbers-light cases, Must stories without an E2E test, and coverage below the area threshold.
 11. **Scope.** Only the task's allowed paths plus the shared files of `_feature-common.md` changed. List any other
     file touched and whether it was justified in the note.
-12. Where you claim a bug, prove it: a failing input, a quoted line, a screenshot path, or a short script you ran
+12. **F1 pitfalls.** Check every item of "Pitfalls from the F1 reviews" in `_feature-common.md` that applies to the
+    task, and say in "Checked and fine" which ones you checked.
+13. Where you claim a bug, prove it: a failing input, a quoted line, a screenshot path, or a short script you ran
     (put its essential lines in the review).
 
 ## Output: `docs/notes/<ID>-review.md`

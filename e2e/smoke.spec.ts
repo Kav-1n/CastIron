@@ -1,7 +1,19 @@
+import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+
+// A returning user (onboarding done), so the first-run redirect from '/' to '/welcome' (B7a1) does not apply.
+const RETURNING_USER = {
+  settings: [
+    {
+      id: '00000000-0000-4000-8000-000000000001',
+      onboardingCompletedAt: Date.UTC(2026, 11, 1, 12),
+    },
+  ],
+};
 
 test.describe('smoke', () => {
   test('loads the shell with no console errors and no CSP violations', async ({ page }) => {
+    await seedRecords(page, RETURNING_USER);
     const problems: string[] = [];
     page.on('console', (message) => {
       if (message.type() === 'error') problems.push(`console.error: ${message.text()}`);
@@ -30,7 +42,7 @@ test.describe('smoke', () => {
         external.push(request.url());
       }
     });
-    await page.goto('/');
+    await page.goto('/today');
     await page.waitForLoadState('networkidle');
     expect(external).toEqual([]);
   });
@@ -106,14 +118,14 @@ test.describe('smoke', () => {
 
   test('has no axe violations (dark)', async ({ page }) => {
     test.slow();
-    await page.goto('/');
+    await page.goto('/today');
     await expect(page.getByRole('main')).toBeVisible();
     await expectNoAxeViolations(page);
   });
 
   test('ignores OS light color scheme and stores no castiron.theme key', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto('/');
+    await page.goto('/today');
     await expect(page.getByRole('main')).toBeVisible();
 
     const state = await page.evaluate(() => {
@@ -130,7 +142,7 @@ test.describe('smoke', () => {
   });
 
   test('registers a service worker that controls the page', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/today');
     const scope = await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.ready;
       return registration.scope;

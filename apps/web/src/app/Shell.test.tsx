@@ -4,7 +4,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { Droplets, Dumbbell } from 'lucide-react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { deleteDatabase, ensureMeta, fillBootSnapshot, getSettings, openDb, put } from '@/db';
 import { resetSyncStatusForTests, setSyncStatus } from '@/sync';
 import { ModalDialog } from '@/ui/Dialog';
 import { resetToastsForTests } from '@/ui/Toast';
@@ -49,6 +50,13 @@ describe('app shell, Today, More, and SettingsHost', () => {
   });
 
   it('redirects `/` to `/today`, renders one main landmark, skip link, and empty Today hub', async () => {
+    // A returning user: the first-run redirect (B7a1) sends a fresh database to /welcome instead.
+    onTestFinished(() => deleteDatabase());
+    await deleteDatabase();
+    const db = await openDb();
+    await ensureMeta();
+    await put('settings', { ...(await getSettings()), onboardingCompletedAt: 1_700_000_000_000 });
+    await fillBootSnapshot(db);
     // The empty hub is what the shell shows when no feature contributes a Today card, so the fixture keeps every
     // feature's routes but drops their cards (a feature that adds a card must not turn this shell test red).
     const registry = buildRegistry(

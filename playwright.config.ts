@@ -42,10 +42,13 @@ export default defineConfig({
       // The descriptor's own viewport is 393×659 (Safari with its toolbars). The app is designed and tested at
       // 390×844 (AGENTS.md), the full screen of a 6.1-inch iPhone running the installed PWA.
       use: { ...devices['iPhone 15 Pro'], viewport: { width: 390, height: 844 } },
+      // WebKit runs about 3–4 times slower than Chromium under parallel load (KNOWN_ISSUES K24).
+      timeout: 60_000,
     },
     {
       name: 'desktop-webkit',
       use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } },
+      timeout: 60_000,
     },
   ],
   webServer: {

@@ -8,6 +8,8 @@ export const DEVICE_KEYS = [
   'castiron.shortcuts.enabled',
   'castiron.toast.persist',
   'castiron.lowIntake.snoozedUntil',
+  'castiron.targetsSetup.dismissed',
+  'castiron.install.dismissedUntil',
 ] as const;
 
 export type DeviceKey = (typeof DEVICE_KEYS)[number];
