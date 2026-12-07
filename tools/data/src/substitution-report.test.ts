@@ -499,7 +499,9 @@ describe('[PG-8] B2c bodyweight substitutes on committed fixtures', () => {
     const { lookup } = await loadFixtureCatalog();
     for (const [member, spec] of Object.entries(B2C_SUBSTITUTES)) {
       for (const head of spec.heads) {
-        const chain = SUBSTITUTION_CHAINS[head] ?? [];
+        const chain = Object.hasOwn(SUBSTITUTION_CHAINS, head)
+          ? (SUBSTITUTION_CHAINS[head] ?? [])
+          : [];
         expect(chain.at(-1), `${head} chain ends with ${member}`).toBe(member);
         const only = lookup.get(member);
         expect(only, member).toBeDefined();
