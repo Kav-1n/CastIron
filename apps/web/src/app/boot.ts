@@ -15,18 +15,13 @@
  * resolves once it has started or decided not to, never after a sync run), and housekeeping (§5.4).
  */
 import { parseRecord, SINGLETON_IDS } from '@castiron/core/schema';
-import {
-  fillBootSnapshot,
-  getDb,
-  getMeta,
-  openDb,
-  ensureMeta,
-  registerDiagnosticsSink,
-  runHousekeeping,
-  type BootSnapshot,
-  type CastironDb,
-  type RestTimerMeta,
-} from '@/db';
+// By file, not through the `@/db` barrel, for the same reason as in `main.tsx`: boot is in the entry chunk.
+import { fillBootSnapshot, type BootSnapshot } from '@/db/bootSnapshot';
+import { registerDiagnosticsSink } from '@/db/diagnostics';
+import { runHousekeeping } from '@/db/housekeeping';
+import { getMeta, type RestTimerMeta } from '@/db/meta';
+import { ensureMeta, getDb, openDb } from '@/db/open';
+import type { CastironDb } from '@/db/schema';
 import { runWhenIdle } from '@/lib/idle';
 import { errorCode, log } from '@/lib/log';
 import { setDiagnosticsLogger } from './ErrorBoundary';

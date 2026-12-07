@@ -14,6 +14,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
+import prettier from 'prettier';
 import type { ManifestSource } from '@castiron/core/schema';
 import { roundToStep } from '@castiron/core/units';
 import { STAGING_DIR } from './paths.ts';
@@ -54,6 +55,20 @@ export function canonicalBundleJson(value: unknown): string {
 /** Deterministic 2-space pretty JSON with UTF-16-sorted object keys and a trailing newline. */
 export function canonicalPrettyJson(value: unknown): string {
   return `${JSON.stringify(sortKeysDeep(value), null, 2)}\n`;
+}
+
+const PRETTIER_JSON_OPTIONS = {
+  parser: 'json',
+  printWidth: 100,
+  endOfLine: 'lf',
+} as const;
+
+/**
+ * Deterministic Prettier-formatted JSON with UTF-16-sorted object keys and LF line endings, so
+ * committed fixture and report files match `prettier --check` byte for byte on regeneration.
+ */
+export async function canonicalPrettierJson(value: unknown): Promise<string> {
+  return prettier.format(canonicalPrettyJson(value), PRETTIER_JSON_OPTIONS);
 }
 
 export function sha256Hex(content: Uint8Array | string): string {
@@ -383,6 +398,6 @@ export async function writeReportFile(
 ): Promise<string> {
   await mkdir(reportsDir, { recursive: true });
   const reportPath = path.join(reportsDir, `${name}.json`);
-  await writeFileAtomic(reportPath, canonicalPrettyJson(report));
+  await writeFileAtomic(reportPath, await canonicalPrettierJson(report));
   return reportPath;
 }

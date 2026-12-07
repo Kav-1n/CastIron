@@ -1,6 +1,8 @@
 # Screen Specs — Today & More (`/`, `/today`, `/more`)
 
-**Owner:** U1 (Shell, Today assembly via `contributions.todayCards`, Quick Actions via `contributions.quickActions`, More hub); card bodies contributed by B5 (Nutrition & Water), B6 (Training), B7 (Body, Check-in, Low-intake prompt), B8 (Install guide, 90-day Recovery-kit check).
+**Owner:** U1 (Shell, Today assembly via `contributions.todayCards`, Quick Actions via `contributions.quickActions`,
+More hub); card bodies contributed by B5 (Nutrition & Water), B6 (Training), B7a1 (Low-intake & setup prompts), B7a2
+(Weight trend), B7b (Weekly summary), B7c (Check-in due), B8 (Install guide, 90-day Recovery-kit check).
 **Stories:** ON-1, ON-4, TD-1, TD-2, TD-3, NU-4, NU-5, PG-3, TG-3, TG-7, AC-6, PL-1, PL-2, PL-6, WB-1, WB-2, WB-5.
 
 ---
@@ -47,7 +49,7 @@ The calm daily starting point combining training and nutrition at a glance, with
 │ │ 5 exercises · ~45 min           │ │    [Resume workout] when active —
 │ │ [ Start workout ]  [Skip today] │ │    never offers a second start)
 │ └─────────────────────────────────┘ │
-│ ┌─ Weight trend ──────── [Body ›] ┐ │ ← Contributed by B7 (Hidden WB-2)
+│ ┌─ Weight trend ──────── [Body ›] ┐ │ ← Contributed by B7a2 (Hidden WB-2)
 │ │ 78.4 kg trend · −0.35 kg/wk     │ │
 │ │  ·  . ───╮___   (30-day spark)  │ │
 │ │ Latest: 78.2 kg (today 07:15)   │ │
@@ -87,8 +89,9 @@ The calm daily starting point combining training and nutrition at a glance, with
 1. `10` — **Actionable notices** (only when triggered): Low-intake gentle check-in (WB-5), Weekly check-in due (TG-3), Maintenance break suggestion (TG-7), 90-day Recovery-kit verification prompt (AC-6).
 2. `20` — **Nutrition & Water card** (B5).
 3. `30` — **Today's Workout card** (B6).
-4. `40` — **Weight Trend sparkline card** (B7; automatically omitted when `settings.wellbeing.numbersLight === true`).
-5. `50` — **Weekly Summary / Strength snapshot card** (B7).
+4. `40` — **Weight Trend sparkline card** (B7a2; automatically omitted when
+   `settings.wellbeing.numbersLight === true`).
+5. `50` — **Weekly Summary / Strength snapshot card** (B7b).
 - **Card customisation storage (TD-1 Should):** The `"Customize"` sheet lets users show, hide, and reorder contributed cards using accessible Move Up / Move Down buttons. Card order and hidden state are stored **device-locally** in `localStorage['castiron.today.cards']` (`{ order: string[], hidden: string[] }`) through `apps/web/src/lib/storage.ts` — never synced and no schema change required.
 - **Notice tier (U1f):** Cards with `order` below 20 (the actionable notices above) always come first, sorted by `order`, whatever the saved order says. In the Customize sheet a notice row keeps its show/hide switch, with the description `"Appears at the top when needed"`, but has no Move Up / Move Down buttons, so notices can be hidden but not moved.
 - **Numbers-light mode (WB-2, per [`content.md`](../content.md) §3.3):**

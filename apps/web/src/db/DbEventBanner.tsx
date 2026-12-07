@@ -4,7 +4,7 @@
  *
  * The data layer never reloads by itself: `versionchange` offers a Reload button and waits for the user.
  */
-import { useDbEvent } from './hooks.ts';
+import { useDbEvent } from './dbEvents.ts';
 
 const BAR =
   'fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-3 border-b border-line-subtle ' +

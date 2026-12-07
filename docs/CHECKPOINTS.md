@@ -638,3 +638,97 @@ Newest last. One entry per milestone: what changed, where, and verification.
   photos have unverified provenance, paid packs are out). Options offered: our own looping line figures per
   movement type (recommended, one task after B6a, a sample first), CC BY-SA Everkinetic/wger drawings for part of
   the catalog, or keep the muscle map only. Awaiting the user's pick; nothing is blocked.
+
+## 2026-12-06 20:40 EST — B3b review PASS, A1x review FIX NEEDED; both fix rounds dispatched
+- **B3b review: PASS** (`a4e3cab`, claude-sonnet `ctx_2959e0a31f78`, released): 0 blocker, 0 major, 2 minor,
+  3 nit. It ran the first scheduled backup, the command while the server runs, watch mode, a restore drill,
+  failure and retention cases and 9 tamper tests (7 caught). Minor: a hard kill during `VACUUM INTO` leaves an
+  orphan `.tmp-journal` (SQLite's journal next to the `.tmp`) that the sweep never removes; deleting the
+  `quick_check` throw leaves every test green. Nits: the 0700/0600 modes are unverified on Windows (check them on
+  a POSIX host in L1), relative `DB_PATH`/`BACKUP_DIR` resolve from the working directory, and `.tmp` files
+  outside `apps/server/data/` are not gitignored. CI never went fully green on the loaded machine (K28
+  worker-routing, pipeline R1 5 s, a K24 WebKit goto); each failing test passed alone, and build, bundle and
+  audit passed.
+- B3b fix round 1 `ctx_7305a8d81fbc` (gemini-4-neon): merge integration `0315872` (merge-tree clean; no `npm ci`,
+  the lockfile only flips `dev` flags on installed packages), widen `BACKUP_TEMP_PATTERN` to `\.tmp(-journal)?$`
+  and remove the journal on failure, a `quick_check` failure test with a tamper proof, the relative-path
+  sentence, `castiron-*.tmp*` in `.gitignore`, then `npm run ci` on E2E_PORT 4990 (known load flakes rerun
+  alone).
+- **A1x review: FIX NEEDED** (`f53eb8d`, claude-sonnet `ctx_4f38891cddc9`, released): 0 blocker, 2 major,
+  8 minor, 4 nit. Major: ARCH §8.2 `/api/health` lists `maxBlobChars` and `pullPageBytes`, which the server does
+  not return; ARCH §5.5 names five `IMPORT_*` codes that do not exist (code: `'tooLarge'`, `'notJson'`,
+  `'notExport'`, `'unsupportedVersion'`, `'badTables'`). Minor: `worstCaseWorkoutBytes`, `__APP_VERSION__` and
+  `useUpdateDeferral` stated as built; four citations; axe wording; stale note items. Coverage (43 of 43 items),
+  the ADR rule and scope pass.
+- A1x fix round 1 `ctx_61407998e0f7` (gemini-4-carbon): all 14 issues plus the coordinator answers of 20:10 (the
+  review lists them); open question 1 (B2b counts) is left to B2c, so only the licence question stays open.
+
+## 2026-12-06 20:58 EST — A1x merged
+- A1x fix round 1 `2f48a01` (gemini-4-carbon `ctx_61407998e0f7`, released): all 14 review issues and the
+  coordinator answers of 20:10. Coordinator check: `/api/health` now lists only the four keys `app.ts:82-87`
+  returns (`maxBlobChars` and `pullPageBytes` named as client-side `LIMITS` constants); the real
+  `ImportErrorCode` values replace the invented `IMPORT_*` codes; `worstCaseWorkoutBytes` (B6a),
+  `__APP_VERSION__` and `useUpdateDeferral` (B8) are marked as not built yet; the citations `package.json:32`,
+  `contributions.ts:105-113`, `B5b-1.md:48` with `food.md:193-207`, `protocol.ts:171-190` and `stamp.ts:148-169`
+  are right; axe reads "every primary screen and open dialog"; the 401/403/413 sentence is in §8.1 and §9.3;
+  the `startSync` hook and `setForeignRetry` are in §3.2 and §5.4. The five ADRs changed by additions only
+  (+14, +11, +28, +34, +18 lines since `04beb0b`), files are LF with no trailing spaces, and the only lines over
+  120 columns are table rows (prose `ARCHITECTURE.md:307` predates A1x). Merge-tree clean; docs are outside
+  Prettier, so no CI run was needed.
+- **Merged `04de921`** (`--no-ff`). One open question remains: the app licence (UNLICENSED vs open source), a
+  user decision before L1. B2c records B2b's final counts in ARCH §2.1, §11.1 and §11.4 and now waits only for
+  B2b.
+
+## 2026-12-06 21:11 EST — B3b merged
+- B3b fix round 1 (gemini-4-neon `ctx_7305a8d81fbc`, released): merged integration `0315872` (`43488c7`);
+  `e82a5f8` widens `BACKUP_TEMP_PATTERN` to also match `.tmp-journal`, removes the journal on failure and adds
+  an internal `beforeVerify` test hook; `9f4be5e` tests the stale and fresh journal sweep, journal cleanup on
+  failure and a real non-ok `quick_check`; `4525655` adds the note's review-fix section. Worker CI: format, lint,
+  typecheck, build, bundle (191.94 KB gzip), E2E (118 passed, 2 skipped) and audit exit 0; test:coverage failed
+  only on the K28 `commands.test.tsx` Mod+K flake, which passed alone (14/14); `backup.ts` 96.98 % lines.
+- Coordinator check: the diff touches only `apps/server/**`, `.gitignore` and notes; merge-tree clean against
+  `edfc146`; deleting the `quick_check failed` throw makes the new test fail (1 failed, 23 passed) and the file
+  was restored byte for byte. Coordinator commit `e373765` wraps the new `.dev.vars.example` comment (213
+  columns) and drops its repeated relative-path sentence.
+- **Merged `8b9da90`** (`--no-ff`); lint and typecheck exit 0 after the merge and the server backup, CLI and
+  config tests pass on the merged tree. L1 checks the 0700/0600 modes on a POSIX host and uses absolute backup
+  paths (`352baca`). Ports 4990, 4991, 4995 and 4996 are free.
+
+## 2026-12-06 21:23 EST — B7a2 dispatched, B2b merged
+- **B7a2 dispatched** at 21:12 (claude-sonnet-5-5 high `ctx_64bbafe2abcc`, child worktree `b7a2-body` from
+  `8db2ea7`, E2E_PORT 4980) once free memory stayed above 3 GB (3.2–3.9 GB in three samples).
+- B2b fix round 1 (gemini-4-carbon `ctx_65d71e824427`, released): `b687b2e` merges integration `b39b028`;
+  `4a8e328` adds `needs: []` to B4a's `catalogExercise()` test helper; `5ccca77` rewords the
+  `Natural_Glute_Ham_Raise` reason and rejects `fx:` ids in `needs.csv`; `fccbf76` audits the raw upstream
+  instructions besides the curated text (report key `unresolvedUpstreamInstructionHits`: 94 hits on 91 before
+  triage, 0 after) so a curated rewrite cannot hide an apparatus mention; `6b6cbab` fixes three note rule
+  attributions. `Snatch_Balance` `rack` stays with B2c (B2c.md §3). Worker CI in two runs: format, lint,
+  typecheck, build, bundle and audit green, 100 unit files and 2,169 tests, 117 E2E + 2 skipped with one K24
+  iphone-webkit timeout per run (`shell.spec.ts`, `smoke.spec.ts`), each green alone.
+- Coordinator check: counts unchanged (rack 81, bench 165, pullUpBar 19, dipBars 4, none 655; `changed` 45,
+  `confirmed` 70), both audits at 0 unresolved, the new tests read correctly, merge-tree clean against `8db2ea7`.
+  **Merged `4214004`** (`--no-ff`); lint and typecheck exit 0 after the merge and the data and core schema tests
+  pass on the merged tree.
+- **B2c waits for load:** free memory fell to 1.0–1.8 GB (CPU 97–100 %, 21 node processes) once B7a2
+  started `npm ci`; retry in about 20 minutes. Its brief is filled for `4214004` and now carries the
+  K24/K28 load-flake rule.
+
+## 2026-12-06 21:26 EST — B2c dispatched
+- Docs for the B2b merge committed (`76253a2`). Free memory recovered (3.0–4.2 GB, CPU 0–28 % in three
+  samples), so **B2c was dispatched** at 21:26: gemini-4-neon high `ctx_eb73ed066104`, child worktree
+  `b2c-bodyweight` (branch `Kav1n/b2c-bodyweight`) from `76253a2`, E2E_PORT 4930. Review: claude-sonnet on
+  4935. It copies `tools/data/.cache` from `b2b-apparatus`, so that worktree stays until B2c has the cache.
+
+## 2026-12-06 21:53 EST — Gemini Neon capacity errors; B2c moved to claude-sonnet
+- From about 21:37 Gemini 4 Neon answered "temporarily at capacity" (high demand). B6a and B2c stopped without
+  reporting. B6a resumed after a hand-off at 21:45 (its large training change is still uncommitted; it is
+  cutting the initial route from 211.43 KB back under the 200 KB gzip budget).
+- B2c failed again after its hand-off, before any change, so it was stopped (`ctx_eb73ed066104`) and
+  re-dispatched in the same worktree on claude-sonnet-5-5 high (`ctx_e9f72dcf68b1`), which B2c.md allows. Its
+  finished `npm ci` and the full `.cache` copy (644 files, 591 MB) are reused. The review moves to the other
+  family: gemini-4-carbon high on port 4935.
+- B7a1 asked about its first-run redirect ('/' → `/welcome` while onboarding is not complete and there are no
+  records), which breaks base specs that open '/'. Answer: it may edit `e2e/shell.spec.ts`, `e2e/smoke.spec.ts`
+  and `e2e/db-sw.spec.ts` minimally (open `/today` where the redirect is not under test; seed a returning user
+  where '/' → `/today` is asserted) and list the lines in its note. The hook runs only on the index route.
+  B4b, B5a, B6a and B7a2 were told to open their own routes, not '/', in new specs.
