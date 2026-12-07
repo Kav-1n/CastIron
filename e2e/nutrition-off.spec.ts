@@ -1,0 +1,204 @@
+import type { Page } from '@playwright/test';
+import { expectAxeClean } from './fixtures/nutrition/axe';
+import {
+  OFF_NOT_FOUND_CODE,
+  installOffStubs,
+  offSettings,
+  scanShot,
+} from './fixtures/nutrition/off';
+import { localDay } from './fixtures/nutrition/records';
+import { toast } from './fixtures/nutrition/toast';
+import { seedRecords } from './support/seed';
+import { expect, test } from './support/test';
+
+/**
+ * B5b-1 (FD-9): branded name search on Open Food Facts from Add Food's search tab. Nothing is sent as you type; a
+ * button press (after consent when the setting asks) sends the one request, results carry the ODbL line, and the
+ * shared throttle makes a search that follows another Open Food Facts request wait its turn. Every request is
+ * stubbed (`installOffStubs`); nothing reaches the live API.
+ */
+
+test.use({ serviceWorkers: 'block' });
+
+const today = localDay();
+const OFF_BUTTON = /^Search Open Food Facts for /;
+
+async function openSearch(page: Page, q = ''): Promise<void> {
+  await page.goto(`/food/${today}/add?tab=search${q === '' ? '' : `&q=${q}`}`);
+  await expect(page.getByRole('heading', { name: /^Add to / })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible();
+}
+
+test.describe('Open Food Facts name search', () => {
+  test.beforeEach(() => {
+    test.setTimeout(90_000);
+  });
+
+  test('[FD-9] nothing is sent as you type; the button asks first, then results show with the licence line and log', async ({
+    page,
+    context,
+  }, info) => {
+    const off = await installOffStubs(context);
+    await openSearch(page);
+    const field = page.getByRole('searchbox', { name: 'Search foods' });
+    await field.pressSequentially('oats', { delay: 40 });
+    const button = page.getByRole('button', { name: "Search Open Food Facts for 'oats'" });
+    await expect(button).toBeVisible({ timeout: 20_000 });
+    // Typing alone never reaches the network.
+    expect(off.all()).toBe(0);
+    await expect(page.getByTestId('scan-card')).toHaveCount(0);
+
+    await button.click();
+    const consent = page.getByRole('dialog', { name: 'Look up on Open Food Facts?' });
+    await expect(consent).toBeVisible();
+    await expect(consent).toContainText('your search words and your IP address');
+    expect(off.all()).toBe(0);
+    await expectAxeClean(page, { disableRules: ['landmark-one-main', 'page-has-heading-one'] });
+    await consent.getByRole('button', { name: 'Look up once' }).click();
+
+    const results = page.getByRole('list', { name: 'Open Food Facts results' });
+    await expect(results).toBeVisible({ timeout: 20_000 });
+    // One of the three hits has no usable energy value and is left out.
+    await expect(
+      page.getByTestId('off-search').getByText('2 Open Food Facts matches'),
+    ).toBeVisible();
+    await expect(results.getByRole('button', { name: /^Rolled oat cookies/ })).toBeVisible();
+    await expect(page.getByTestId('off-search')).toContainText('Open Database License (ODbL)');
+    expect(off.searches).toEqual(['oats']);
+    expect(off.unstubbed).toEqual([]);
+    await expectAxeClean(page);
+    await scanShot(page, info, 'off-search-results');
+
+    // A hit opens the serving picker and logs like any other food.
+    await results.getByRole('button', { name: /^Rolled oat cookies/ }).click();
+    const picker = page.getByRole('form', { name: 'Serving of Rolled oat cookies' });
+    await expect(picker).toBeVisible();
+    await expect(picker).toContainText('Open Database License (ODbL)');
+    await picker.getByRole('button', { name: /^Add to / }).click();
+    await expect(toast(page, /^Added Rolled oat cookies/)).toBeVisible();
+    expect(off.searches).toEqual(['oats']);
+  });
+
+  test('[FD-9] an allowed search needs no dialog and says when nothing matched', async ({
+    page,
+    context,
+  }) => {
+    await seedRecords(page, { settings: [offSettings('allow')] });
+    const off = await installOffStubs(context);
+    off.answerSearch('empty');
+    await openSearch(page, 'zzzz');
+    await page.getByRole('button', { name: "Search Open Food Facts for 'zzzz'" }).click();
+    await expect(page.getByText('Open Food Facts has no matches for that name')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(off.searches).toEqual(['zzzz']);
+    expect(off.unstubbed).toEqual([]);
+  });
+
+  test('[FD-9] a denied setting never sends and points to privacy settings', async ({
+    page,
+    context,
+  }) => {
+    await seedRecords(page, { settings: [offSettings('deny')] });
+    const off = await installOffStubs(context);
+    await openSearch(page, 'oats');
+    await page.getByRole('button', { name: "Search Open Food Facts for 'oats'" }).click();
+    await expect(
+      page.getByText('Open Food Facts lookups are off in your privacy settings.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Privacy settings' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(off.all()).toBe(0);
+  });
+
+  test('[FD-9] offline the button is off and says why', async ({ page, context }) => {
+    await seedRecords(page, { settings: [offSettings('allow')] });
+    const off = await installOffStubs(context);
+    await openSearch(page, 'oats');
+    const button = page.getByRole('button', { name: "Search Open Food Facts for 'oats'" });
+    await expect(button).toBeEnabled();
+    await context.setOffline(true);
+    await expect(button).toBeDisabled();
+    await expect(page.getByText('Offline — connect to search Open Food Facts')).toBeVisible();
+    expect(off.all()).toBe(0);
+  });
+});
+
+test.describe('Open Food Facts name search: failures and the shared throttle', () => {
+  // The browser logs a console error for a fetch that fails or answers with a non-2xx status, and this describe makes
+  // both on purpose (a 404 for a product that does not exist, an aborted search). The pattern matches only those
+  // messages (they name the host) and applies to this describe block only.
+  test.use({ allowedConsoleErrors: [/openfoodfacts\.org/] });
+
+  test('[FD-9] a failed search says so calmly and can be retried', async ({ page, context }) => {
+    await seedRecords(page, { settings: [offSettings('allow')] });
+    const off = await installOffStubs(context);
+    off.answerSearch('serverError');
+    await openSearch(page, 'oats');
+    await page.getByRole('button', { name: "Search Open Food Facts for 'oats'" }).click();
+    const retry = page.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeVisible({ timeout: 20_000 });
+    off.answerSearch('oats');
+    await retry.click();
+    await expect(page.getByTestId('off-search').getByText('2 Open Food Facts matches')).toBeVisible(
+      {
+        timeout: 30_000,
+      },
+    );
+    expect(off.searches).toEqual(['oats', 'oats']);
+    expect(off.unstubbed).toEqual([]);
+  });
+
+  test('[FD-9] a search that cannot connect says it is offline', async ({ page, context }) => {
+    await seedRecords(page, { settings: [offSettings('allow')] });
+    const off = await installOffStubs(context);
+    off.answerSearch('abort');
+    await openSearch(page, 'oats');
+    await page.getByRole('button', { name: "Search Open Food Facts for 'oats'" }).click();
+    await expect(page.getByText('Offline — connect to search Open Food Facts')).toBeVisible({
+      timeout: 20_000,
+    });
+    expect(off.searches).toEqual(['oats']);
+  });
+
+  test('[FD-9] a search right after another Open Food Facts request waits its turn (one request every six seconds)', async ({
+    page,
+    context,
+  }) => {
+    // The page clock only moves when told to, so the six-second wait is stepped, not slept.
+    await page.clock.install();
+    await seedRecords(page, { settings: [offSettings('allow')] });
+    const off = await installOffStubs(context);
+    await page.goto(`/food/${today}/scan`);
+    await expect(page.getByRole('textbox', { name: 'Barcode number' })).toBeVisible({
+      timeout: 20_000,
+    });
+    const field = page.getByRole('textbox', { name: 'Barcode number' });
+    await field.fill(OFF_NOT_FOUND_CODE);
+    await field.press('Enter');
+    await expect(page.getByTestId('scan-card')).toContainText(OFF_NOT_FOUND_CODE, {
+      timeout: 20_000,
+    });
+    expect(off.products).toHaveLength(1);
+
+    // On to the name search inside the same page (the limiter lives in memory), and press the button at once.
+    await page.getByRole('button', { name: 'Search foods' }).click();
+    const box = page.getByRole('searchbox', { name: 'Search foods' });
+    await expect(box).toBeVisible({ timeout: 20_000 });
+    await box.fill('oats');
+    await page.clock.runFor(1000);
+    const button = page.getByRole('button', { name: "Search Open Food Facts for 'oats'" });
+    await expect(button).toBeVisible({ timeout: 20_000 });
+    await button.click();
+    await expect(page.getByText('Searching again in a moment')).toBeVisible();
+    expect(off.searches).toEqual([]);
+
+    await page.clock.runFor(6000);
+    await expect(page.getByTestId('off-search').getByText('2 Open Food Facts matches')).toBeVisible(
+      { timeout: 20_000 },
+    );
+    expect(off.searches).toEqual(['oats']);
+    expect(off.unstubbed).toEqual([]);
+  });
+});

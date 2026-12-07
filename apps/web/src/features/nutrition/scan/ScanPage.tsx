@@ -294,7 +294,7 @@ export function ScanPage({ day, search }: ScanPageProps) {
   };
 
   const createCustom = (gtin14: string | null): void => {
-    void navigate({ href: newCustomFoodHref({ barcode: gtin14, returnTo: fallbackReturnTo }) });
+    void navigate({ href: newCustomFoodHref({ barcode: gtin14, returnTo: `/food/${day}` }) });
   };
 
   const searchFoods = (): void => {

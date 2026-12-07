@@ -181,8 +181,8 @@ test.describe('Barcode scanner (manual entry)', () => {
     await expect(page.getByText(/8, 11, 12, 13 or 14 digits/)).toBeVisible();
     await lookUp(page, '012345678900');
     await expect(page.getByText(/digits don't match/)).toBeVisible();
-    // 0981234567892... a GS1 coupon (prefix 98) is no food.
-    await lookUp(page, '0981234567896');
+    // A GS1 coupon code (prefix 981) is no food.
+    await lookUp(page, '9812345678902');
     await expect(
       page.getByTestId('scan-card').getByRole('heading', { name: 'Not a food barcode' }),
     ).toBeVisible();
@@ -278,6 +278,27 @@ test.describe('Barcode scanner (opening and closing)', () => {
       await expect(page).toHaveURL(new RegExp(`/food/${today}$`));
     }
     await scanShot(page, info, 'scanner-layout');
+  });
+
+  test('[FD-3] the phone layout holds for the picker, the consent and a store code (390×844 shots)', async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(!info.project.name.includes('chromium'), 'Screenshots are taken on Chromium only.');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const off = await installOffStubs(context);
+    await openScanner(page);
+    await scanShot(page, info, 'scanner');
+    await lookUp(page, SHARD_UPC_A);
+    await expect(page.getByTestId('scan-result')).toBeVisible({ timeout: 20_000 });
+    await expectAxeClean(page, MODAL_AXE);
+    await scanShot(page, info, 'result');
+    await page.getByTestId('scan-result').getByRole('button', { name: 'Cancel' }).click();
+    await lookUp(page, OFF_NOT_FOUND_CODE);
+    await expect(page.getByTestId('off-consent')).toBeVisible({ timeout: 20_000 });
+    await expectAxeClean(page, MODAL_AXE);
+    await scanShot(page, info, 'consent');
+    expect(off.all()).toBe(0);
   });
 
   test('[FD-3] an unknown day is not found, and a hand-edited returnTo or section is ignored', async ({

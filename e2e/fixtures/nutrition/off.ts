@@ -18,7 +18,7 @@ const PRODUCT_PATH = /^\/api\/v2\/product\/(\d+)\.json$/;
 /** How a product request is answered. */
 export type ProductAnswer = 'found' | 'checkLabel' | 'notFound' | 'junk' | 'serverError' | 'abort';
 
-export type SearchAnswer = 'oats' | 'empty' | 'abort';
+export type SearchAnswer = 'oats' | 'empty' | 'serverError' | 'abort';
 
 /** The product codes the fixtures describe, as Open Food Facts stores them (13 digits, UPC-A with a leading 0). */
 export const OFF_FOUND_CODE = '3017620422003';
@@ -107,6 +107,10 @@ export async function installOffStubs(
       searches.push(url.searchParams.get('q') ?? '');
       if (searchAnswer === 'abort') {
         await route.abort('failed');
+        return;
+      }
+      if (searchAnswer === 'serverError') {
+        await route.fulfill({ status: 503, headers: CORS, body: '{}' });
         return;
       }
       await route.fulfill({

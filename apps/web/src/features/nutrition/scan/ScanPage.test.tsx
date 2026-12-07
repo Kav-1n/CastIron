@@ -248,7 +248,7 @@ describe('ScanPage consent and Open Food Facts', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Look up on Open Food Facts?' });
     await user.click(within(dialog).getByRole('button', { name: 'Create custom food' }));
     expect(lastHref()).toBe(
-      `/food/library/foods/new?barcode=${GTIN}&returnTo=${encodeURIComponent(`/food/${DAY}/scan`)}`,
+      `/food/library/foods/new?barcode=${GTIN}&returnTo=${encodeURIComponent(`/food/${DAY}`)}`,
     );
     expect(offRequests).toEqual([]);
   });
