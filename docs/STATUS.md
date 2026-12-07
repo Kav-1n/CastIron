@@ -1,13 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 04:40 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 04:55 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`), B2b (exercise
 `needs`, `4214004`) and B2c (bodyweight substitutes and catalog fixes, `6f60c10`) are merged. Building: B6a
-(training). Fixing after review: B4b (sync engine), B7a1 (onboarding, targets and wellbeing) and B7a2 (body
-metrics). In review: B5a (food diary) and B4c (entry bundle diet: 191.61 → 165.31 KB gzip). The shared bundle fix (`74d0181`, K29) and its rule clarification
+(training). Fixing after review: B4b (sync engine), B5a (food diary), B7a1 (onboarding, targets and wellbeing) and B7a2 (body
+metrics). In review: B4c (entry bundle diet: 191.61 → 165.31 KB gzip). The shared bundle fix (`74d0181`, K29) and its rule clarification
 (`5f32c3c`) are on integration; B5a, B6a and B7a1 merged them. The `db-csp` WebKit budget fix (K24, `220c7be`) is on
 integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
@@ -31,7 +31,7 @@ integration.**
   | Task | Dispatch | Model | Worktree | E2E_PORT |
   |---|---|---|---|---|
   | B4b fix round (review gemini-carbon `ctx_56e2315a4890`: FIX NEEDED) | `ctx_9235e045944a` (follow-up of `ctx_7662c23c4666`) | claude-opus | `b4b-sync` | 4910 |
-  | B5a review (built by claude-opus `ctx_b2d06ee4f1e3`) | `ctx_d9cf817b5135` | gemini-carbon | `b5a-food-diary` | 4955 |
+  | B5a fix round (review gemini-carbon `ctx_d9cf817b5135`: FIX NEEDED) | `ctx_6fd6eeceb137` (follow-up of `ctx_b2d06ee4f1e3`) | claude-opus | `b5a-food-diary` | 4940 |
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 fix round (review gemini-neon `ctx_55a96b58dc98`: FIX NEEDED) | `ctx_d9e3ef1bbd5d` (follow-up of `ctx_21b4881fd4b0`) | claude-sonnet | `b7a1-onboarding` | 4975 |
   | B7a2 fix round (review gemini-neon `ctx_9f70f7137610`: FIX NEEDED) | `ctx_aab3d4fc9f54` (follow-up of `ctx_64bbafe2abcc`) | claude-sonnet | `b7a2-body` | 4980 |
@@ -120,19 +120,23 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    E2E_PORT 4910; all 13 issues, fast-check simulation, the bundle split within the features-only-`@/sync` lint
    rule) → quick re-review by the same reviewer (`ctx_56e2315a4890`) → merge. When B4b merges, keep the by-file db
    imports in `app/boot.ts` and `main.tsx` and add its `startSync` changes. **B5a**:
-   built (worker_done 03:42, HEAD `3b9c7a4`, 195.63 KB gzip) → review running (gemini-carbon `ctx_d9cf817b5135`
-   since 03:44, E2E_PORT 4955) → fixes by the author (`dispatch:ctx_b2d06ee4f1e3`) → merge. Its `Shell.test.tsx`
+   built (worker_done 03:42, HEAD `3b9c7a4`, 195.63 KB gzip) → review FIX NEEDED (2 blocker, 9 major, 3 minor, 1
+   nit; `4cfcc0f`, `docs/notes/B5a-review.md`) → fix round sent at 04:51 (follow-up dispatch `ctx_6fd6eeceb137`,
+   E2E_PORT 4940; all 15 issues plus a zod-free `returnTo.ts`, plain route search parsers and a typed `staticData`
+   layout seam so B5b-1's `/scan` modal and B5c's `/ask-ai` pane never edit `DiaryPage.tsx`) → re-review by
+   `ctx_d9cf817b5135` → merge. Its `Shell.test.tsx`
    edit uses B7a2's exact lines. `e2e/shell.spec.ts:329` fails in WebKit when the test's next `page.goto` cancels
    the boot catalog fetch (WebKit reports it as a page error; `db-sw.spec.ts:57` waits for networkidle for the same
    reason): fixed on integration in `ec06a91` (the reflow test waits for network idle before each navigation).
-   - **Bundle:** on their own branches B4b reaches 194.24 KB gzip, B5a 195.49 and B7a2 193.70 (base 191.61), and
+   - **Bundle:** on their own branches B4b reaches 194.24 KB gzip, B5a 195.63 and B7a2 193.70 (base 191.61), and
      their Today cards, settings and data load lazily as the rule asks. Together the F1 branches will pass 200 KB.
      **B4c** (spec `a9a8d91`; claude-opus `ctx_3aaf085002f2`, child `b4c-bundle` from `6f60c10`): built (done
      04:35, HEAD `4495e36`): zod and the table schemas are out of the initial route (191.61 → 165.31 KB gzip, 12
      initial chunks) and a `check:bundle` guard fails on any zod or table-schema module there → review by
      gemini-carbon `ctx_0baa8801bbf2` (E2E_PORT 4965, since 04:39) → fixes by the author → **merge first**, then
-     gate. At merge, decide where `chunk-modules.json` lives and whether to add a root `test:scripts` step; the F1
-     branches' new settings and targets defaults move into core's zod-free `schema/defaults.ts`. B4b's own
+     gate. At merge, decide where `chunk-modules.json` lives and whether to add a root `test:scripts` step. No F1
+     branch changes `packages/core/src/schema/`, so there are no defaults to move; B4c merges cleanly into
+     integration and conflicts only with B4b, in `app/boot.ts`. B4b's own
      `boot.ts`/`main.tsx` change is small (a `startSync` option and a `sync` idle step after the catalog); when both
      have merged, the idle order is rest timer, settings check, catalog, sync, housekeeping.
 4. **B2c merged** (`6f60c10`, 03:15): review PASS `76070d3`, fix round `05b50a9` and `2dd2e67`. Merge gate: lint,

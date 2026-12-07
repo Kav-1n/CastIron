@@ -61,7 +61,7 @@ specifics and the focus items.
     `fixEntryId` and the inner `returnTo` intact. Any valid `/food/` `returnTo` triggers this return. These are
     ignored and the serving picker opens instead: `//evil.example`, `https://evil.example`, `/food/\evil`,
     `/food/a b`, `/food/` plus a newline, and a 513-character `/food/…` path (512 still returns). The code reads
-    `returnTo` only from Zod-validated search with no second `decodeURIComponent`, and every link that builds one
+    `returnTo` only from validated search (a plain parser) with no second `decodeURIComponent`, and every link that builds one
     (**Create custom food**, **Fix → save as my food**) uses `search` or `encodeURIComponent`, never a raw
     `returnTo=${…}`.
 13. **Shared files.** `features/nutrition/index.ts` gains only one `quickActions` entry from `scan/contributions.ts`;

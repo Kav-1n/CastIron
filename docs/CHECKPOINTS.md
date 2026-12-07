@@ -962,3 +962,32 @@ Newest last. One entry per milestone: what changed, where, and verification.
   checks plus the jitless claim (one throwaway `sideEffects: false` build), lazy schema paths through `zod.ts`, the
   initial-chunk list against `dist/index.html`, the guard, verbatim moves, merge-tree against the five F1 branches,
   `chunk-modules.json` placement, wiring the script test into CI, and 12 preloaded chunks on iOS Safari.
+
+## 2026-12-07 04:55 EST — B5a review: fix needed; fix round sent; route search specs use plain parsers
+
+- **B5a review** (gemini-4-carbon high `ctx_d9cf817b5135`, worker_done 04:43): FIX NEEDED, 2 blocker, 9 major,
+  3 minor, 1 nit (`docs/notes/B5a-review.md`, `4cfcc0f` on `Kav1n/b5a-food-diary`). Its CI passed format, lint,
+  typecheck, 2,410 unit tests, build and check:bundle (195.63 KB gzip); the E2E failures were K24 WebKit load
+  timeouts and `shell.spec.ts:329`, which pass alone. Blockers: the clock fields use `inputMode="numeric"`, so the
+  iPhone keyboard has no colon, and axe heading-order fails at 390×844 (ServingPicker and `/settings/diary` jump from
+  h1 to h3). Majors: a failed lazy chunk is never retried (and a cancelled `beforeunload` or a BFCache restore can
+  leave a card pending), `returnTo.ts` keeps `z.unknown()` and so zod in the entry, the desktop SplitPane ignores a
+  new `?section=` and drops `q`, day totals bypass `nutritionDaily`, Quick Add warnings block the first submit, the
+  Multi-Add toggle and the desktop layout seams for B5b-1 and B5c are missing, Smart Recents keep removed USDA foods
+  and lose units, the search client's cancel and failure handling is inverted, and the Must stories NU-2, NU-3,
+  FD-1, FD-2 and WB-2 have no E2E.
+- Fix round sent at 04:51 to the author (follow-up dispatch `ctx_6fd6eeceb137` of `ctx_b2d06ee4f1e3`, E2E_PORT
+  4940, brief `b5a-fix-round.txt`). Decisions in the brief: one shared clock parser (H:MM, H.MM, bare 3–4 digits);
+  heading levels from the media query AddFoodPage already uses; "Try again" creates a fresh `React.lazy` (or reloads
+  the page if the browser caches the failed fetch); day totals, the Today card and micronutrients read
+  `useNutritionDaily`, and section subtotals use core `nutrientAmount`; the Quick Add warning shows live and never
+  blocks; a Quick Add | Multi-Add toggle on `tab=quick` with router state `{ quickMode: 'multi' }` for B5c; child
+  routes declare their desktop layout through typed `staticData`, so `/add` and B5c's `/ask-ai` use the right-hand
+  pane and B5b-1's `/scan` is a 560 px dialog, without either task editing `DiaryPage.tsx`; the search worker
+  indexes `foodCache` through a new read-only `listFoodCache` (the one scope exception). The author merges
+  integration first (`188411b`) and again before the final CI, in case B4c has merged by then.
+- Specs: route search params use plain parsers, not Zod, because route definitions are eager code (`B5a.md`,
+  `B5b-1.md`, `B5b-2.md`, `B5c.md`, `B7a2.md`, `reviews/B5b-1-review.md`).
+- Checked with `git diff`: no F1 branch changes `packages/core/src/schema/`, so the B4c merge has no defaults to
+  move (its note guessed otherwise). B4c merges cleanly into integration and conflicts only with B4b, in
+  `app/boot.ts`.
