@@ -149,8 +149,9 @@ export async function lookupLocal(gtin14: string): Promise<FoundFood | null> {
   return found('cache', gtin14, food, { discontinued: row.food['discontinued'] === true });
 }
 
-/** The manifest read: the shard folder, null when the manifest is bad or answers with an error, 'offline' on no connection. */
-type ManifestBase = string | null | 'offline';
+/** The manifest read: the shard folder, null when the manifest is bad or answers with an error, the no-connection marker on a network failure. */
+const NO_CONNECTION: unique symbol = Symbol('no connection');
+type ManifestBase = string | null | typeof NO_CONNECTION;
 
 let baseUrlPromise: Promise<ManifestBase> | null = null;
 
@@ -160,7 +161,7 @@ async function readManifest(fetchFn: typeof fetch): Promise<ManifestBase> {
     response = await fetchFn(MANIFEST_URL);
   } catch (error) {
     // A fetch that rejects with a TypeError never reached a server: the device is offline (or the worker isn't ready).
-    return error instanceof TypeError ? 'offline' : null;
+    return error instanceof TypeError ? NO_CONNECTION : null;
   }
   try {
     if (!response.ok) return null;
@@ -193,8 +194,8 @@ async function storedUpcBaseUrl(): Promise<string | null> {
 async function upcBaseUrl(fetchFn: typeof fetch): Promise<ManifestBase> {
   baseUrlPromise ??= readManifest(fetchFn);
   const base = await baseUrlPromise;
-  if (base === null || base === 'offline') baseUrlPromise = null;
-  if (base === 'offline') return (await storedUpcBaseUrl()) ?? 'offline';
+  if (base === null || base === NO_CONNECTION) baseUrlPromise = null;
+  if (base === NO_CONNECTION) return (await storedUpcBaseUrl()) ?? NO_CONNECTION;
   return base;
 }
 
@@ -212,7 +213,7 @@ type ShardOutcome = FoundFood | 'miss' | 'offline';
 async function lookupShard(gtin14: string, deps: LookupDeps): Promise<ShardOutcome> {
   const fetchFn = deps.fetch ?? fetch;
   const base = await upcBaseUrl(fetchFn);
-  if (base === 'offline') return 'offline';
+  if (base === NO_CONNECTION) return 'offline';
   if (base === null) return 'miss';
   let response: Response;
   try {

@@ -1,10 +1,11 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { expectAxeClean } from './fixtures/nutrition/axe';
 import {
   OFF_NOT_FOUND_CODE,
   installOffStubs,
   offSettings,
   scanShot,
+  type OffStub,
 } from './fixtures/nutrition/off';
 import { localDay } from './fixtures/nutrition/records';
 import { toast } from './fixtures/nutrition/toast';
@@ -22,6 +23,25 @@ test.use({ serviceWorkers: 'block' });
 
 const today = localDay();
 
+/**
+ * Axe options for a view with a modal dialog open. React Aria's modal marks the rest of the page `aria-hidden`
+ * (the page's `<main>` and `<h1>` with it), so these two page-level rules report false positives; every other rule
+ * still runs. Views with no modal open are checked with no exceptions.
+ */
+const MODAL_AXE = { disableRules: ['landmark-one-main', 'page-has-heading-one'] };
+
+// Every test stubs Open Food Facts through `stubOff`, and each is checked afterwards for a request nothing stubbed.
+let stubs: OffStub | undefined;
+async function stubOff(context: BrowserContext): Promise<OffStub> {
+  stubs = await installOffStubs(context);
+  return stubs;
+}
+test.afterEach(() => {
+  const unstubbed = stubs?.unstubbed ?? [];
+  stubs = undefined;
+  expect(unstubbed).toEqual([]);
+});
+
 async function openSearch(page: Page, q = ''): Promise<void> {
   await page.goto(`/food/${today}/add?tab=search${q === '' ? '' : `&q=${q}`}`);
   await expect(page.getByRole('heading', { name: /^Add to / })).toBeVisible({ timeout: 20_000 });
@@ -37,7 +57,7 @@ test.describe('Open Food Facts name search', () => {
     page,
     context,
   }, info) => {
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await openSearch(page);
     const field = page.getByRole('searchbox', { name: 'Search foods' });
     await field.pressSequentially('oats', { delay: 40 });
@@ -52,7 +72,7 @@ test.describe('Open Food Facts name search', () => {
     await expect(consent).toBeVisible();
     await expect(consent).toContainText('your search words and your IP address');
     expect(off.all()).toBe(0);
-    await expectAxeClean(page, { disableRules: ['landmark-one-main', 'page-has-heading-one'] });
+    await expectAxeClean(page, MODAL_AXE);
     await consent.getByRole('button', { name: 'Look up once' }).click();
 
     const results = page.getByRole('list', { name: 'Open Food Facts results' });
@@ -62,6 +82,13 @@ test.describe('Open Food Facts name search', () => {
       page.getByTestId('off-search').getByText('2 Open Food Facts matches'),
     ).toBeVisible();
     await expect(results.getByRole('button', { name: /^Rolled oat cookies/ })).toBeVisible();
+    // The search API sends brands as a tag list (["xx:Example Bakery"]); the row shows the name without the prefix.
+    await expect(results).toContainText('Example Bakery');
+    await expect(results).not.toContainText('xx:');
+    // A drink with a per-100 ml label is shown per ml, not per gram.
+    await expect(results.getByRole('button', { name: /^Oat drink, barista/ })).toContainText(
+      '100 ml',
+    );
     await expect(page.getByTestId('off-search')).toContainText('Open Database License (ODbL)');
     expect(off.searches).toEqual(['oats']);
     expect(off.unstubbed).toEqual([]);
@@ -83,7 +110,7 @@ test.describe('Open Food Facts name search', () => {
     context,
   }) => {
     await seedRecords(page, { settings: [offSettings('allow')] });
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     off.answerSearch('empty');
     await openSearch(page, 'zzzz');
     await page.getByRole('button', { name: "Search Open Food Facts for 'zzzz'" }).click();
@@ -100,7 +127,7 @@ test.describe('Open Food Facts name search', () => {
     context,
   }) => {
     await seedRecords(page, { settings: [offSettings('deny')] });
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await openSearch(page, 'oats');
     await page.getByRole('button', { name: "Search Open Food Facts for 'oats'" }).click();
     await expect(
@@ -113,7 +140,7 @@ test.describe('Open Food Facts name search', () => {
 
   test('[FD-9] offline the button is off and says why', async ({ page, context }) => {
     await seedRecords(page, { settings: [offSettings('allow')] });
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await openSearch(page, 'oats');
     const button = page.getByRole('button', { name: "Search Open Food Facts for 'oats'" });
     await expect(button).toBeEnabled();
@@ -135,7 +162,7 @@ test.describe('Open Food Facts name search: failures and the shared throttle', (
 
   test('[FD-9] a failed search says so calmly and can be retried', async ({ page, context }) => {
     await seedRecords(page, { settings: [offSettings('allow')] });
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     off.answerSearch('serverError');
     await openSearch(page, 'oats');
     await page.getByRole('button', { name: "Search Open Food Facts for 'oats'" }).click();
@@ -154,7 +181,7 @@ test.describe('Open Food Facts name search: failures and the shared throttle', (
 
   test('[FD-9] a search that cannot connect says it is offline', async ({ page, context }) => {
     await seedRecords(page, { settings: [offSettings('allow')] });
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     off.answerSearch('abort');
     await openSearch(page, 'oats');
     await page.getByRole('button', { name: "Search Open Food Facts for 'oats'" }).click();
@@ -171,7 +198,7 @@ test.describe('Open Food Facts name search: failures and the shared throttle', (
     // The page clock only moves when told to, so the six-second wait is stepped, not slept.
     await page.clock.install();
     await seedRecords(page, { settings: [offSettings('allow')] });
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await page.goto(`/food/${today}/scan`);
     await expect(page.getByRole('textbox', { name: 'Barcode number' })).toBeVisible({
       timeout: 20_000,

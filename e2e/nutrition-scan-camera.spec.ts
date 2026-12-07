@@ -93,6 +93,8 @@ test.describe('Barcode scanner (fake camera)', () => {
     ).toBeVisible({
       timeout: 60_000,
     });
+    // Desktop viewport: the scanner is a modal dialog, and React Aria marks the rest of the page (its <main> and
+    // <h1>) `aria-hidden`, so these two page-level rules report false positives. Every other rule still runs.
     await expectAxeClean(page, { disableRules: ['landmark-one-main', 'page-has-heading-one'] });
     await scanShot(page, info, 'camera-result');
 

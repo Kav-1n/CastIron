@@ -140,7 +140,7 @@ describe('mapOffProduct', () => {
   });
 
   it('takes the basis from nutrition_data_per: 100ml with no serving_size is millilitres', () => {
-    const { serving_size: _size, serving_quantity: _quantity, ...noServing } = base;
+    const noServing = { ...base, serving_size: undefined, serving_quantity: undefined };
     expect(mapOffProduct({ ...noServing, nutrition_data_per: '100ml' })).toMatchObject({
       basis: 'ml',
       servingSize: null,

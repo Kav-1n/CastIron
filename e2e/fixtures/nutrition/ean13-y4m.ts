@@ -7,8 +7,8 @@ import { writeBarcode } from 'zxing-wasm/writer';
  * card, drawn with `zxing-wasm/writer`. Chromium reads it through
  * `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<path>` and loops it as the camera.
  *
- * The file is generated, never committed (it is a binary of about 1.4 MB): `test-results/` is gitignored, and the
- * spec calls this at module scope, before the browser launches.
+ * The file is generated, never committed (it is a binary of about 1.4 MB): the spec writes it into the OS temp
+ * directory (`tmpdir()/castiron-b5b1-fake-camera/ean13.y4m`) at module scope, before the browser launches.
  */
 
 const WIDTH = 640;

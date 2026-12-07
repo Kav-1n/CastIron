@@ -4,8 +4,9 @@ import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 
 /**
  * Stubs for the two Open Food Facts hosts (B5b-1). No E2E test reaches the live API: every request to an
- * `openfoodfacts.org` host is answered from the JSON in `off/` (small text files composed in the shape of the live
- * `fields=` answers the app asks for; the shape was not re-checked against the live API in this task), and a request nothing stubbed is aborted and recorded in `unstubbed`, which
+ * `openfoodfacts.org` host is answered from the JSON in `off/` (small text files composed, not recorded, in the shape
+ * of the live `fields=` answers the app asks for: the search API sends `brands` as a tag array, the product API as a
+ * comma-separated string; checked against the live APIs in B5b-1 fix round 1, see docs/notes/B5b-1.md), and a request nothing stubbed is aborted and recorded in `unstubbed`, which
  * each spec asserts is empty, so an unstubbed call fails the test.
  *
  * `page.route` and `context.route` don't see requests a service worker makes: specs using this keep the worker out

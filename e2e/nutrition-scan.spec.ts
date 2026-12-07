@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { expectAxeClean } from './fixtures/nutrition/axe';
 import {
   OFF_CHECK_LABEL_CODE,
@@ -9,6 +9,8 @@ import {
   installOffStubs,
   offSettings,
   scanShot,
+  type OffStub,
+  type ProductAnswer,
 } from './fixtures/nutrition/off';
 import { localDay } from './fixtures/nutrition/records';
 import { toast } from './fixtures/nutrition/toast';
@@ -28,7 +30,35 @@ import { expect, test } from './support/test';
 test.use({ serviceWorkers: 'block' });
 
 const today = localDay();
+
+/**
+ * Axe options for a view with a modal dialog open. React Aria's modal marks the rest of the page `aria-hidden`
+ * (the page's `<main>` and `<h1>` with it), so these two page-level rules report false positives; every other rule
+ * still runs. Views with no modal open are checked with no exceptions (`expectScannerAxeClean`).
+ */
 const MODAL_AXE = { disableRules: ['landmark-one-main', 'page-has-heading-one'] };
+
+/** The scanner is a dialog from 1024px up (`DESKTOP_QUERY`) and a full page below it. */
+async function expectScannerAxeClean(page: Page): Promise<void> {
+  const width = page.viewportSize()?.width ?? 0;
+  await expectAxeClean(page, width < 1024 ? undefined : MODAL_AXE);
+}
+
+// Every test below stubs Open Food Facts through `stubOff`, and each is checked afterwards for a request nothing
+// stubbed (a failed assertion earlier in a test can't skip this check).
+let stubs: OffStub | undefined;
+async function stubOff(
+  context: BrowserContext,
+  initial: Readonly<Record<string, ProductAnswer>> = {},
+): Promise<OffStub> {
+  stubs = await installOffStubs(context, initial);
+  return stubs;
+}
+test.afterEach(() => {
+  const unstubbed = stubs?.unstubbed ?? [];
+  stubs = undefined;
+  expect(unstubbed).toEqual([]);
+});
 
 /** UPC-A 011110109569: Kroger "Cookies N' Cream Deluxe Ice Cream" in the bundled USDA UPC shard 956. */
 const SHARD_UPC_A = '011110109569';
@@ -57,17 +87,17 @@ test.describe('Barcode scanner (manual entry)', () => {
     page,
     context,
   }, info) => {
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await openScanner(page);
     await expect(page.getByRole('heading', { name: 'Scan barcode' })).toBeVisible();
-    await expectAxeClean(page, MODAL_AXE);
+    await expectScannerAxeClean(page);
     await scanShot(page, info, 'scanner');
 
     await lookUp(page, SHARD_UPC_A);
     const result = page.getByTestId('scan-result');
     await expect(result).toBeVisible({ timeout: 20_000 });
     await expect(result.getByRole('heading', { name: SHARD_NAME })).toBeVisible();
-    await expectAxeClean(page, MODAL_AXE);
+    await expectScannerAxeClean(page);
     await scanShot(page, info, 'result');
 
     await result.getByRole('button', { name: /^Add to / }).click();
@@ -83,7 +113,7 @@ test.describe('Barcode scanner (manual entry)', () => {
     page,
     context,
   }, info) => {
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await openScanner(page);
     await lookUp(page, OFF_NOT_FOUND_CODE);
 
@@ -91,7 +121,7 @@ test.describe('Barcode scanner (manual entry)', () => {
     await expect(consent).toBeVisible({ timeout: 20_000 });
     await expect(consent).toContainText('openfoodfacts.org');
     expect(off.all()).toBe(0);
-    await expectAxeClean(page, MODAL_AXE);
+    await expectAxeClean(page, MODAL_AXE); // the consent dialog is a modal on every size
     await scanShot(page, info, 'consent');
 
     await consent.getByRole('button', { name: 'Create custom food' }).click();
@@ -107,7 +137,7 @@ test.describe('Barcode scanner (manual entry)', () => {
     page,
     context,
   }, info) => {
-    const off = await installOffStubs(context, { [OFF_FOUND_CODE]: 'found' });
+    const off = await stubOff(context, { [OFF_FOUND_CODE]: 'found' });
     await openScanner(page);
     await lookUp(page, OFF_FOUND_CODE);
     await page.getByTestId('off-consent').getByRole('button', { name: 'Look up once' }).click();
@@ -118,7 +148,7 @@ test.describe('Barcode scanner (manual entry)', () => {
     });
     await expect(result).toContainText(OFF_FOUND_BRAND);
     await expect(result).toContainText('Open Database License (ODbL)');
-    await expectAxeClean(page, MODAL_AXE);
+    await expectScannerAxeClean(page);
     await scanShot(page, info, 'off-result');
 
     // One GET, no credentials and no referrer; only the fields it needs.
@@ -146,7 +176,7 @@ test.describe('Barcode scanner (manual entry)', () => {
     page,
     context,
   }, info) => {
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await openScanner(page);
 
     // 41234567890: an 11-digit UPC-A body (number system 4, store-assigned): the check digit is worked out.
@@ -156,7 +186,7 @@ test.describe('Barcode scanner (manual entry)', () => {
       timeout: 20_000,
     });
     await expect(page.getByTestId('off-consent')).toHaveCount(0);
-    await expectAxeClean(page, MODAL_AXE);
+    await expectScannerAxeClean(page);
     await scanShot(page, info, 'store-code');
     await card.getByRole('button', { name: 'Scan again' }).click();
 
@@ -175,7 +205,7 @@ test.describe('Barcode scanner (manual entry)', () => {
     page,
     context,
   }) => {
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await openScanner(page);
     await lookUp(page, '1234');
     await expect(page.getByText(/8, 11, 12, 13 or 14 digits/)).toBeVisible();
@@ -183,9 +213,12 @@ test.describe('Barcode scanner (manual entry)', () => {
     await expect(page.getByText(/digits don't match/)).toBeVisible();
     // A GS1 coupon code (prefix 981) is no food.
     await lookUp(page, '9812345678902');
-    await expect(
-      page.getByTestId('scan-card').getByRole('heading', { name: 'Not a food barcode' }),
-    ).toBeVisible();
+    const coupon = page.getByTestId('scan-card');
+    await expect(coupon.getByRole('heading', { name: 'Not a food barcode' })).toBeVisible();
+    // Nothing to save for a coupon: no custom-food action, only another scan or a name search.
+    await expect(coupon.getByRole('button', { name: 'Scan again' })).toBeVisible();
+    await expect(coupon.getByRole('button', { name: 'Search foods' })).toBeVisible();
+    await expect(coupon.getByRole('button', { name: 'Create custom food' })).toHaveCount(0);
     expect(off.all()).toBe(0);
     expect(off.unstubbed).toEqual([]);
   });
@@ -195,7 +228,7 @@ test.describe('Barcode scanner (manual entry)', () => {
     context,
   }, info) => {
     await seedRecords(page, { settings: [offSettings('allow')] });
-    const off = await installOffStubs(context, { [OFF_CHECK_LABEL_CODE]: 'checkLabel' });
+    const off = await stubOff(context, { [OFF_CHECK_LABEL_CODE]: 'checkLabel' });
     await openScanner(page);
     await lookUp(page, OFF_CHECK_LABEL_CODE);
 
@@ -205,7 +238,7 @@ test.describe('Barcode scanner (manual entry)', () => {
       "Check the label — calories and macros don't quite match",
     );
     await expect(result.getByRole('button', { name: /^Fix/ })).toBeVisible();
-    await expectAxeClean(page, MODAL_AXE);
+    await expectScannerAxeClean(page);
     await scanShot(page, info, 'check-label');
 
     // "allow" skips the consent dialog: one request, no question.
@@ -217,9 +250,33 @@ test.describe('Barcode scanner (manual entry)', () => {
     expect(off.unstubbed).toEqual([]);
   });
 
+  test('[FD-3] with the data manifest unreachable the scan says it is offline instead of asking about Open Food Facts', async ({
+    page,
+    context,
+  }) => {
+    // A network failure of the manifest (offline before the files are cached): no consent dialog, no request.
+    await page.addInitScript(() => {
+      const original = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes('/data/manifest.json'))
+          return Promise.reject(new TypeError('Failed to fetch'));
+        return original(input, init);
+      };
+    });
+    const off = await stubOff(context);
+    await openScanner(page);
+    await lookUp(page, OFF_FOUND_CODE);
+    const card = page.getByTestId('scan-card');
+    await expect(card).toContainText("You're offline", { timeout: 20_000 });
+    await expect(card.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByTestId('off-consent')).toHaveCount(0);
+    expect(off.all()).toBe(0);
+  });
+
   test('[FD-3] a denied setting never asks and never sends', async ({ page, context }) => {
     await seedRecords(page, { settings: [offSettings('deny')] });
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await openScanner(page);
     await lookUp(page, OFF_FOUND_CODE);
     const card = page.getByTestId('scan-card');
@@ -242,7 +299,7 @@ test.describe('Barcode scanner (opening and closing)', () => {
     page,
     context,
   }, info) => {
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await page.goto(`/food/${today}/add?tab=search`);
     const scan = page.getByRole('button', { name: 'Scan a barcode' });
     await expect(scan).toBeVisible({ timeout: 20_000 });
@@ -263,14 +320,15 @@ test.describe('Barcode scanner (opening and closing)', () => {
     page,
     context,
   }, info) => {
-    await installOffStubs(context);
+    await stubOff(context);
     await openScanner(page);
     const box = await scanner(page).boundingBox();
     const viewport = page.viewportSize();
     if (viewport && viewport.width <= 500) {
       expect(Math.round(box?.width ?? 0)).toBe(viewport.width);
       expect(Math.round(box?.height ?? 0)).toBe(viewport.height);
-      await expect(page.getByRole('tablist')).toHaveCount(0);
+      // Full screen: the bottom navigation is hidden.
+      await expect(page.getByRole('navigation', { name: 'Bottom navigation' })).toHaveCount(0);
     } else {
       expect(box?.width ?? 0).toBeLessThan(700);
       await page.keyboard.press('Escape');
@@ -286,17 +344,17 @@ test.describe('Barcode scanner (opening and closing)', () => {
   }, info) => {
     test.skip(!info.project.name.includes('chromium'), 'Screenshots are taken on Chromium only.');
     await page.setViewportSize({ width: 390, height: 844 });
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await openScanner(page);
     await scanShot(page, info, 'scanner');
     await lookUp(page, SHARD_UPC_A);
     await expect(page.getByTestId('scan-result')).toBeVisible({ timeout: 20_000 });
-    await expectAxeClean(page, MODAL_AXE);
+    await expectScannerAxeClean(page);
     await scanShot(page, info, 'result');
     await page.getByTestId('scan-result').getByRole('button', { name: 'Cancel' }).click();
     await lookUp(page, OFF_NOT_FOUND_CODE);
     await expect(page.getByTestId('off-consent')).toBeVisible({ timeout: 20_000 });
-    await expectAxeClean(page, MODAL_AXE);
+    await expectAxeClean(page, MODAL_AXE); // the consent dialog is a modal on every size
     await scanShot(page, info, 'consent');
     expect(off.all()).toBe(0);
   });
@@ -305,7 +363,7 @@ test.describe('Barcode scanner (opening and closing)', () => {
     page,
     context,
   }) => {
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await page.goto('/food/not-a-day/scan');
     await expect(page.getByRole('heading', { name: /not found/i }).first()).toBeVisible({
       timeout: 20_000,
@@ -330,7 +388,7 @@ test.describe('Barcode scanner (opening and closing)', () => {
     page,
     context,
   }) => {
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await page.goto('/today');
     await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
       timeout: 20_000,
@@ -360,7 +418,7 @@ test.describe('Open Food Facts failures', () => {
     context,
   }) => {
     await seedRecords(page, { settings: [offSettings('allow')] });
-    const off = await installOffStubs(context);
+    const off = await stubOff(context);
     await openScanner(page);
     await lookUp(page, OFF_NOT_FOUND_CODE);
     const card = page.getByTestId('scan-card');
@@ -375,7 +433,7 @@ test.describe('Open Food Facts failures', () => {
 
   test('[FD-3] a failed request says so calmly and can be retried', async ({ page, context }) => {
     await seedRecords(page, { settings: [offSettings('allow')] });
-    const off = await installOffStubs(context, { [OFF_FOUND_CODE]: 'serverError' });
+    const off = await stubOff(context, { [OFF_FOUND_CODE]: 'serverError' });
     await openScanner(page);
     await lookUp(page, OFF_FOUND_CODE);
     const card = page.getByTestId('scan-card');
@@ -396,7 +454,7 @@ test.describe('Open Food Facts failures', () => {
     context,
   }) => {
     await seedRecords(page, { settings: [offSettings('allow')] });
-    const off = await installOffStubs(context, { [OFF_FOUND_CODE]: 'abort' });
+    const off = await stubOff(context, { [OFF_FOUND_CODE]: 'abort' });
     await openScanner(page);
     await lookUp(page, OFF_FOUND_CODE);
     await expect(page.getByTestId('scan-card')).toContainText("You're offline", {

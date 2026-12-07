@@ -260,11 +260,13 @@ describe('runLookup tiers', () => {
   it('falls back to the stored catalog release when the manifest is unreachable, so cached shards resolve', async () => {
     catalogMeta.current = { release: '2026-10-29', source: 'full', hashes: {}, loadedAt: 1 };
     const calls: string[] = [];
-    const fetchStub = (async (input: RequestInfo | URL) => {
+    const fetchStub = ((input: RequestInfo | URL) => {
       const url = urlOf(input);
       calls.push(url);
-      if (url === '/data/manifest.json') throw new TypeError('Failed to fetch');
-      return json({ format: 1, release: '2026-10-29', items: { [GTIN]: SHARD_ITEM } });
+      if (url === '/data/manifest.json') return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(
+        json({ format: 1, release: '2026-10-29', items: { [GTIN]: SHARD_ITEM } }),
+      );
     }) as typeof fetch;
     const result = await runLookup(GTIN, 'ean_13', 'ask', { fetch: fetchStub });
     expect(result).toMatchObject({ kind: 'found', tier: 'upc' });
@@ -272,10 +274,7 @@ describe('runLookup tiers', () => {
     // With the stored release but no cached shard, the shard fetch fails too: still offline.
     resetUpcBaseUrlForTests();
     cache.clear();
-    const noShard = (async (input: RequestInfo | URL) => {
-      urlOf(input);
-      throw new TypeError('Failed to fetch');
-    }) as typeof fetch;
+    const noShard = (() => Promise.reject(new TypeError('Failed to fetch'))) as typeof fetch;
     await expect(runLookup(GTIN, 'ean_13', 'ask', { fetch: noShard })).resolves.toEqual({
       kind: 'offline',
       gtin14: GTIN,

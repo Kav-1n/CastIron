@@ -85,13 +85,13 @@ beforeEach(() => {
   vi.mocked(useResolvedUsage).mockImplementation(() => []);
   const client: SearchClient = {
     ready: () => Promise.resolve(1),
-    search: ((query: string) =>
+    search: (query: string) =>
       Promise.resolve({
         query,
         hits: [chickenHit],
         total: 1,
-      })) as unknown as SearchClient['search'],
-    matchLines: (() => Promise.resolve([])) as unknown as SearchClient['matchLines'],
+      }),
+    matchLines: () => Promise.resolve([]),
     setUsage: () => Promise.resolve(),
     refresh: () => Promise.resolve(),
     failed: false,
