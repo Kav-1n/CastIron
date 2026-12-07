@@ -908,3 +908,108 @@ Newest last. One entry per milestone: what changed, where, and verification.
   stays on it and the barrel's heavy parts load lazily, while Shell and MoreHub may import by file; `main.tsx` and
   `boot.ts` changes stay small because B4c edits them; `sync.spec.ts` three times over in all projects, then a full
   CI. A quick re-review by the same reviewer follows, then the merge.
+
+## 2026-12-07 04:27 EST — B7a2 and B7a1 reviews: fix needed; fix rounds sent
+
+- **B7a2 review** (gemini-4-neon high `ctx_9f70f7137610`) finished at 04:13: FIX NEEDED, 0 blocker, 5 major, 6 minor,
+  3 nit (`docs/notes/B7a2-review.md`, `5269000` on `Kav1n/b7a2-body`). Its CI: every stage passes except E2E (237
+  passed, 18 skipped, 3 failed, all the known `shell.spec.ts:411`, fixed on integration in `ec06a91`); initial route
+  193.70 KB gzip. Majors: an empty photo date saves `day: ''` and breaks `/body/photos` for good; the weight chart
+  has a blank date axis (epoch-second x values on an index axis), leaves out excluded weigh-ins, draws the trend
+  dashed and sits in a double card; the compare slider's clip is inverted; `getWeightTrend` isn't exported; a trend
+  error leaves the skeleton up forever. Minors and nits: `@/ui` barrel imports, focus return, `autoFocus` hiding the
+  sheet for 600 ms, filters not in the URL, Navy decimals and height bounds, note normalization and length, a
+  locale example, axe reason comments, missing note sections. `dexie-react-hooks` reaches the entry through
+  `index.ts` → data → `@/db`; that stays with B4c and the merge.
+- Fix round sent to the author at 04:22 (follow-up dispatch `ctx_aab3d4fc9f54`, E2E_PORT 4980, brief
+  `b7a2-fix-round.txt`): all 14 issues, plus a Zod-free `search.ts` (its `z` import from the schema barrel keeps Zod
+  in the initial route, which B4c's guard will reject).
+- **B7a1 review** (gemini-4-neon high `ctx_55a96b58dc98`) finished at 04:22: FIX NEEDED, 0 blocker, 3 major, 6 minor,
+  1 nit (`docs/notes/B7a1-review.md`, `7f0ebc5` on `Kav1n/b7a1-onboarding`). Its CI passes; E2E 197 passed with 2
+  untouched `shell.spec.ts` iphone-webkit timeouts that pass 16 of 16 alone; 195.45 KB gzip. Majors: Numbers-light on
+  `/targets` still offers Lose and Gain and shows an energy figure in the Manual below-floor banner; a stale goal
+  turns targets off on Summary after pregnancy or lactation is picked; Finish in off mode keeps an old water target
+  and floor acknowledgement, and skipping Units saves metric although the user saw imperial. The reviewer accepted
+  all of the author's deviations.
+- Fix round sent to the author at 04:24 (follow-up dispatch `ctx_d9e3ef1bbd5d`, E2E_PORT 4975, brief
+  `b7a1-fix-round.txt`): all issues, plus bundle trims from the review (only `isStepId` eager in `steps.ts`, a split
+  `lib/install.ts` so `main.tsx` imports only the listener, `loadTargetsKit` out of the entry if it can be done).
+- Rule written down: eager feature code, and any module whose exports it uses, imports no values from
+  `@castiron/core/schema` or `zod`, and search params use plain parsers (`_feature-common.md`,
+  `apps/web/src/app/README.md`, K29). B6a was told the same at 04:16.
+- B4c (status at 04:26) did not set `sideEffects: false` for `@castiron/core`: in its experiment Zod stayed in the
+  entry either way (35 modules, 197.87 KB), and the build lost `z.config({ jitless: true })`, which the CSP needs.
+  Modules go to the entry by static reachability once eager code uses a binding, so the fix is importing from the
+  Zod-free `@castiron/core/schema/base` (165.68 KB in the same experiment); a bare re-export is fine (165.41 KB).
+  The `dexie-react-hooks` `moduleSideEffects` rule saved only 0.09 KB and was left out.
+
+## 2026-12-07 04:40 EST — B4c built: initial route 191.61 → 165.31 KB; review dispatched
+
+- **B4c** (claude-opus `ctx_3aaf085002f2`) finished at 04:35: HEAD `4495e36` on `Kav1n/b4c-bundle`, five commits,
+  nothing merged since `6f60c10`. Zod and the 16 table schemas are out of the initial route: 191.61 → 165.31 KB gzip
+  (26.30 KB saved, 34.69 KB headroom), now 12 initial chunks, all modulepreloaded and all counted by
+  `check:bundle`. New zod-free `@castiron/core/schema/base` (values, `TABLE_NAMES`, defaults); the settings check is
+  an idle step; a `castiron:chunk-modules` build plugin writes `dist/.vite/chunk-modules.json`, and `check:bundle`
+  lists the largest initial-route modules and fails on any zod or table-schema module there (shown with a temporary
+  `Settings.safeParse` in `boot.ts`: 35 modules named, 197.66 KB).
+- CI on 4960: format, lint, typecheck, build, check:bundle and audit pass; 2,229 unit tests pass and 1 is skipped
+  (two load timeouts pass alone); E2E 116 passed, 2 skipped, 2 failed (`shell.spec.ts:329` in WebKit, from the base;
+  fixed on integration in `ec06a91`); `db-csp` passes alone 3 of 3.
+- Open for the review and the merge: `scripts/check-bundle.test.ts` runs on `node --test` and no CI step runs it;
+  `chunk-modules.json` ships in dist. The F1 branches' new settings and targets defaults move into
+  `packages/core/src/schema/defaults.ts` at merge, and B4b's sync idle step goes after the catalog.
+- Review dispatched at 04:39: gemini-4-carbon high `ctx_0baa8801bbf2` (E2E_PORT 4965). Brief: the spec's review
+  checks plus the jitless claim (one throwaway `sideEffects: false` build), lazy schema paths through `zod.ts`, the
+  initial-chunk list against `dist/index.html`, the guard, verbatim moves, merge-tree against the five F1 branches,
+  `chunk-modules.json` placement, wiring the script test into CI, and 12 preloaded chunks on iOS Safari.
+
+## 2026-12-07 04:55 EST — B5a review: fix needed; fix round sent; route search specs use plain parsers
+
+- **B5a review** (gemini-4-carbon high `ctx_d9cf817b5135`, worker_done 04:43): FIX NEEDED, 2 blocker, 9 major,
+  3 minor, 1 nit (`docs/notes/B5a-review.md`, `4cfcc0f` on `Kav1n/b5a-food-diary`). Its CI passed format, lint,
+  typecheck, 2,410 unit tests, build and check:bundle (195.63 KB gzip); the E2E failures were K24 WebKit load
+  timeouts and `shell.spec.ts:329`, which pass alone. Blockers: the clock fields use `inputMode="numeric"`, so the
+  iPhone keyboard has no colon, and axe heading-order fails at 390×844 (ServingPicker and `/settings/diary` jump from
+  h1 to h3). Majors: a failed lazy chunk is never retried (and a cancelled `beforeunload` or a BFCache restore can
+  leave a card pending), `returnTo.ts` keeps `z.unknown()` and so zod in the entry, the desktop SplitPane ignores a
+  new `?section=` and drops `q`, day totals bypass `nutritionDaily`, Quick Add warnings block the first submit, the
+  Multi-Add toggle and the desktop layout seams for B5b-1 and B5c are missing, Smart Recents keep removed USDA foods
+  and lose units, the search client's cancel and failure handling is inverted, and the Must stories NU-2, NU-3,
+  FD-1, FD-2 and WB-2 have no E2E.
+- Fix round sent at 04:51 to the author (follow-up dispatch `ctx_6fd6eeceb137` of `ctx_b2d06ee4f1e3`, E2E_PORT
+  4940, brief `b5a-fix-round.txt`). Decisions in the brief: one shared clock parser (H:MM, H.MM, bare 3–4 digits);
+  heading levels from the media query AddFoodPage already uses; "Try again" creates a fresh `React.lazy` (or reloads
+  the page if the browser caches the failed fetch); day totals, the Today card and micronutrients read
+  `useNutritionDaily`, and section subtotals use core `nutrientAmount`; the Quick Add warning shows live and never
+  blocks; a Quick Add | Multi-Add toggle on `tab=quick` with router state `{ quickMode: 'multi' }` for B5c; child
+  routes declare their desktop layout through typed `staticData`, so `/add` and B5c's `/ask-ai` use the right-hand
+  pane and B5b-1's `/scan` is a 560 px dialog, without either task editing `DiaryPage.tsx`; the search worker
+  indexes `foodCache` through a new read-only `listFoodCache` (the one scope exception). The author merges
+  integration first (`188411b`) and again before the final CI, in case B4c has merged by then.
+- Specs: route search params use plain parsers, not Zod, because route definitions are eager code (`B5a.md`,
+  `B5b-1.md`, `B5b-2.md`, `B5c.md`, `B7a2.md`, `reviews/B5b-1-review.md`).
+- Checked with `git diff`: no F1 branch changes `packages/core/src/schema/`, so the B4c merge has no defaults to
+  move (its note guessed otherwise). B4c merges cleanly into integration and conflicts only with B4b, in
+  `app/boot.ts`.
+
+## 2026-12-07 05:06 EST — B6a built; review dispatched
+
+- **B6a** (gemini-4-neon high `ctx_941427a86dee`) finished at 05:01: HEAD `b0b763e` on `Kav1n/b6a-training`, 7
+  commits on integration's `74d0181`. The training core: TR-1 to TR-9, PG-6, PG-8, WB-1 and WB-2, with `routines/`
+  and `programs/` left free for B6b and the cross-feature exports in `features/training/index.ts`. Eager modules
+  (`index.ts`, `routes.tsx`, `hosts.tsx`, `logger/commands.ts`) import no values from `@castiron/core/schema`, zod
+  or `@/db`; route search uses the plain `parseExercisesSearch` and `parseHistorySearch` (`36f6e1b`). Its
+  `Shell.test.tsx` edit (`fa9abd6`) is blob `f93b59c`, the same as B5a's and B7a2's.
+- CI on 4945: format, lint, typecheck, build and audit pass; 105 unit files, 2,243 passed and 1 skipped (training
+  above its 80% line threshold); initial route 191.61 → 195.86 KB gzip; no console-guard allowances. Training E2E 28
+  of 28 in three projects and the Chromium full suite 50 of 50. WebKit failures: `shell.spec.ts:329` (the cancelled
+  catalog fetch, fixed on integration in `ec06a91`) and `shell.spec.ts:387` timing out on a retry after passing in
+  the full run (K24). `git merge-tree` against integration is clean.
+- Review dispatched at 05:05: claude-opus-5-5 high `ctx_acc5b38f8920` (E2E_PORT 4985, brief
+  `b6a-review-dispatch.txt`). Besides the review spec, it checks the B6b, B7b, B8 and B9 seams, the eager-code rule
+  through each import chain plus a sourcemap build (no zod or table-schema module in the initial chunks, which B4c's
+  guard will enforce at merge), the search parsers with hand-edited URLs, and decimal weight entry on the iPhone
+  keyboard.
+- Prepared for the next steps: re-review briefs for B7a2, B7a1 and B5a, and the F2 brief generator (now in this
+  session's scratch folder) with the eager-code rule, the B5a layout seam for B5b-1 and B5c, and new E2E ports
+  (B6b-1 4930, B7c 4935, B8 4995) clear of the review and merge-gate ports.

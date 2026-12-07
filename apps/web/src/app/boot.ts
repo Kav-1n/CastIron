@@ -6,18 +6,22 @@
  *    error boundaries (`setDiagnosticsLogger`), so render errors reach diagnostics as codes only;
  * 2. open the database (a `blocked` open waits; the shell shows the event from `onDbEvent`);
  * 3. at the same time: ensure `meta.nodeId` and `meta.clock` (§4.5),
- * 4. read settings with defaults and fill the boot snapshot (`getBootSnapshot()`), and Zod-check the stored settings
- *    row: an invalid row is logged (`boot/settings.invalid`) and still read with defaults, like `useSettings()` does.
- *    `boot/ready` reports `settings: none | valid | invalid`; the CSP guard (`e2e/db-csp.spec.ts`) waits for it.
+ * 4. read settings with defaults and fill the boot snapshot (`getBootSnapshot()`), without Zod: validation is not on
+ *    the first-render path (B4c; `npm run check:bundle` keeps Zod and the table schemas out of the initial route).
  *
  * Then, at idle, one after the other (each failure is logged and does not stop the next):
- * the rest-timer restore hook (B6), the catalog load (§11), and housekeeping (§5.4).
+ * 1. the rest-timer restore hook (B6);
+ * 2. the settings check: load the parser and Zod-check the stored settings row. An invalid row is logged
+ *    (`boot/settings.invalid`) and still read with defaults, like `useSettings()` does. `boot/settings.checked`
+ *    reports `settings: none | valid | invalid`; the CSP guard (`e2e/db-csp.spec.ts`) waits for it;
+ * 3. the catalog load (§11);
+ * 4. housekeeping (§5.4), loaded on demand.
  */
-import { parseRecord, SINGLETON_IDS } from '@castiron/core/schema';
+// Zod-free values only: the parser is loaded at idle (`checkSettings`).
+import { SINGLETON_IDS } from '@castiron/core/schema/base';
 // By file, not through the `@/db` barrel, for the same reason as in `main.tsx`: boot is in the entry chunk.
 import { fillBootSnapshot, type BootSnapshot } from '@/db/bootSnapshot';
 import { registerDiagnosticsSink } from '@/db/diagnostics';
-import { runHousekeeping } from '@/db/housekeeping';
 import { getMeta, type RestTimerMeta } from '@/db/meta';
 import { ensureMeta, getDb, openDb } from '@/db/open';
 import type { CastironDb } from '@/db/schema';
@@ -87,8 +91,13 @@ function runIdleSteps(
 
 type SettingsCheck = 'none' | 'valid' | 'invalid';
 
-/** Zod-parses the stored settings row (one keyed read). Never throws; an invalid row is logged by code. */
+/**
+ * Zod-parses the stored settings row (one keyed read). Never throws for a bad row; an invalid row is logged by code.
+ * Runs at idle and loads the parser (Zod and the table schemas) first, every time, so it stays out of the first
+ * render and every boot still loads Zod under the CSP (`e2e/db-csp.spec.ts`).
+ */
 async function checkSettings(db: CastironDb): Promise<SettingsCheck> {
+  const { parseRecord } = await import('@castiron/core/schema');
   const row: unknown = await db.settings.get(SINGLETON_IDS.settings);
   if (row === undefined) return 'none';
   const parsed = parseRecord('settings', row);
@@ -142,21 +151,17 @@ export async function boot(options: BootOptions): Promise<BootResult> {
     },
   });
   let snapshot: BootSnapshot;
-  let settings: SettingsCheck;
   try {
     await openDb();
-    // Independent: `ensureMeta` writes only `meta`; the other two only read synced stores.
-    [, snapshot, settings] = await Promise.all([
-      ensureMeta(db),
-      fillBootSnapshot(db),
-      checkSettings(db),
-    ]);
+    // Independent: `ensureMeta` writes only `meta`; the snapshot only reads synced stores.
+    [, snapshot] = await Promise.all([ensureMeta(db), fillBootSnapshot(db)]);
   } catch (err) {
     log('error', 'boot', 'open.failed', { error: errorCode(err) });
     throw err;
   }
-  log('info', 'boot', 'ready', { hasSyncedRecords: snapshot.hasSyncedRecords, settings });
+  log('info', 'boot', 'ready', { hasSyncedRecords: snapshot.hasSyncedRecords });
 
+  // In run order. Each step is [code, run]; a failure is logged as `boot/<code>.failed`.
   const steps: Step[] = [];
   const { restoreRestTimer, loadCatalog } = options;
   if (restoreRestTimer !== undefined) {
@@ -168,8 +173,20 @@ export async function boot(options: BootOptions): Promise<BootResult> {
       },
     ]);
   }
+  steps.push([
+    'settings',
+    async () => {
+      log('info', 'boot', 'settings.checked', { settings: await checkSettings(db) });
+    },
+  ]);
   if (loadCatalog !== undefined) steps.push(['catalog', loadCatalog]);
-  steps.push(['housekeeping', () => runHousekeeping({ appVersion: options.appVersion }, db)]);
+  steps.push([
+    'housekeeping',
+    async () => {
+      const { runHousekeeping } = await import('@/db/housekeeping');
+      return runHousekeeping({ appVersion: options.appVersion }, db);
+    },
+  ]);
   return { snapshot, ...runIdleSteps(steps, options.idleTimeout ?? 2000) };
 }
 
