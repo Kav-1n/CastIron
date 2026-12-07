@@ -14,6 +14,7 @@ import {
 } from '../schema/common.ts';
 import type { CustomFood } from '../schema/tables/customFoods.ts';
 import type { Recipe } from '../schema/tables/recipes.ts';
+import { flOzToMl, lbToKg } from '../units/units.ts';
 import { recipeTotals } from './recipes.ts';
 import { resolveQuantity, snapshotTotals } from './totals.ts';
 
@@ -127,9 +128,17 @@ export function recipeLoggable(
   };
 }
 
-/** The food behind a logged snapshot, so an entry can be re-edited or re-logged offline. Null for quick add. */
+/**
+ * The food behind a logged snapshot, so an entry can be re-edited or re-logged offline. Null for quick add.
+ *
+ * A snapshot always keeps the food's own reference amount (`per`) and `resolvedQty` in that unit, even when the
+ * entry was logged across mass and volume (for example 250 ml of a food known per 100 g). Given `qty`, `unit` and
+ * `resolvedQty`, the density is recovered from that pair (`resolvedQty` g ÷ `qty` ml, or the reverse), so the
+ * entry can still switch between g, oz, ml and fl oz with no catalog or network lookup.
+ */
 export function snapshotLoggable(
-  snapshot: Pick<NutritionSnapshot, 'foodKey' | 'source' | 'name' | 'brand' | 'per' | 'portions'>,
+  snapshot: Pick<NutritionSnapshot, 'foodKey' | 'source' | 'name' | 'brand' | 'per' | 'portions'> &
+    Partial<Pick<NutritionSnapshot, 'qty' | 'unit' | 'resolvedQty'>>,
 ): LoggableFood | null {
   if (snapshot.source === 'quick' || snapshot.foodKey === null || snapshot.per === null) {
     return null;
@@ -148,8 +157,21 @@ export function snapshotLoggable(
       label: portion.label,
       amount: portion.amount,
     })),
-    gPerMl: null,
+    gPerMl: snapshotDensity(snapshot),
   };
+}
+
+/** Grams per millilitre implied by a cross-unit snapshot (ml logged against a g basis, or g against ml). */
+export function snapshotDensity(
+  snapshot: Pick<NutritionSnapshot, 'per'> & Partial<Pick<NutritionSnapshot, 'qty' | 'unit' | 'resolvedQty'>>,
+): number | null {
+  const { per, qty, unit, resolvedQty } = snapshot;
+  if (per === null || qty === undefined || unit === undefined || resolvedQty == null) return null;
+  const ml = unit === 'ml' ? qty : unit === 'floz' ? flOzToMl(qty) : null;
+  const grams = unit === 'g' ? qty : unit === 'oz' ? lbToKg(qty / 16) * 1000 : null;
+  if (per.unit === 'g' && ml !== null) return validDensity(resolvedQty / ml);
+  if (per.unit === 'ml' && grams !== null) return validDensity(grams / resolvedQty);
+  return null;
 }
 
 const MASS_UNITS: readonly ServingUnit[] = ['g', 'oz'];
@@ -216,22 +238,40 @@ export function buildSnapshot(food: LoggableFood, choice: ServingChoice): Nutrit
   if (choice.unit === 'portion' && portionLabel === null) return null;
   const based = rebaseFor(food, choice.unit);
   if (!based) return null;
-  const portions = based.portions
+  const basedPortions = based.portions
     .slice(0, PORTIONS_MAX)
     .map((portion) => ({ label: portion.label, amount: portion.amount }));
-  const per: NutrientBasis = {
+  const basedPer: NutrientBasis = {
     amount: based.per.amount,
     unit: based.per.unit,
     nutrients: { ...based.per.nutrients },
   };
-  const resolvedQty = resolveQuantity({
+  const basedQty = resolveQuantity({
     qty: choice.qty,
     unit: choice.unit,
     portionLabel,
-    portions,
-    per,
+    portions: basedPortions,
+    per: basedPer,
   });
-  if (resolvedQty === null) return null;
+  if (basedQty === null) return null;
+  // Across mass and volume, store the food's own basis and convert the resolved amount back into it, so the
+  // snapshot keeps the reference amount as logged and its density stays recoverable (`snapshotDensity`).
+  const crossed = based !== food && food.gPerMl !== null;
+  const per: NutrientBasis = crossed
+    ? { amount: food.per.amount, unit: food.per.unit, nutrients: { ...food.per.nutrients } }
+    : basedPer;
+  const portions = crossed
+    ? food.portions
+        .slice(0, PORTIONS_MAX)
+        .map((portion) => ({ label: portion.label, amount: portion.amount }))
+    : basedPortions;
+  const density = food.gPerMl ?? 1;
+  const resolvedQty = !crossed
+    ? basedQty
+    : food.per.unit === 'g'
+      ? basedQty * density
+      : basedQty / density;
+  if (!Number.isFinite(resolvedQty) || resolvedQty <= 0) return null;
   const totals = snapshotTotals({ per, resolvedQty, totals: {}, source: food.source });
   if (!totals) return null;
   return {

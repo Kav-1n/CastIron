@@ -9,6 +9,7 @@ import {
   recipeLoggable,
   rescaleSnapshot,
   servingOptionsFor,
+  snapshotDensity,
   snapshotLoggable,
   upcLoggable,
   type LoggableFood,
@@ -103,9 +104,10 @@ describe('buildSnapshot', () => {
   });
   it('converts an ml food to grams with its density', () => {
     const snap = buildSnapshot(milk, { qty: 103, unit: 'g', portionLabel: null });
-    expect(snap?.per?.unit).toBe('g');
+    expect(snap?.per?.unit).toBe('ml');
+    expect(snap?.resolvedQty).toBeCloseTo(100);
     expect(snap?.totals.energyKcal).toBeCloseTo(62);
-    expect(snap?.portions[0]?.amount).toBeCloseTo(244 * 1.03);
+    expect(snap?.portions[0]?.amount).toBeCloseTo(244);
     expect(
       buildSnapshot(milk, { qty: 8, unit: 'floz', portionLabel: null })?.resolvedQty,
     ).toBeCloseTo(236.588, 2);
@@ -121,7 +123,9 @@ describe('buildSnapshot', () => {
     });
     expect(oil.foodKey).toBe(`custom:${uuid(3)}`);
     const snap = buildSnapshot(oil, { qty: 15, unit: 'ml', portionLabel: null });
-    expect(snap?.per?.unit).toBe('ml');
+    expect(snap?.per).toEqual({ amount: 100, unit: 'g', nutrients: { energyKcal: 884, fatG: 100 } });
+    expect(snap?.resolvedQty).toBeCloseTo(13.5);
+    expect(snap?.portions).toEqual([{ label: '1 tbsp', amount: 13.5 }]);
     expect(snap?.totals.fatG).toBeCloseTo(13.5);
   });
   it('rejects choices that cannot be resolved', () => {
@@ -268,6 +272,56 @@ describe('rescaleSnapshot', () => {
         { qty: 1, unit: 'g', portionLabel: null },
       ),
     ).toBeNull();
+  });
+
+  it('re-edits an ml entry of a g-basis food offline, from the snapshot alone (NU-2)', () => {
+    const oil = customLoggable({
+      id: uuid(4),
+      name: 'Olive oil',
+      brand: null,
+      per: { amount: 100, unit: 'g', nutrients: { energyKcal: 884, fatG: 100 } },
+      portions: [{ label: '1 tbsp', amount: 13.5 }],
+      gPerMl: 0.9,
+    });
+    const snap = buildSnapshot(oil, { qty: 15, unit: 'ml', portionLabel: null });
+    if (!snap) throw new Error('setup');
+    // Only the stored snapshot (a JSON copy, as read back from IndexedDB) is used: no food lookup.
+    const stored = JSON.parse(JSON.stringify(snap)) as typeof snap;
+    expect(snapshotDensity(stored)).toBeCloseTo(0.9);
+    const food = snapshotLoggable(stored);
+    expect(food && servingOptionsFor(food).map((o) => o.unit)).toEqual(['g', 'oz', 'ml', 'floz', 'portion']);
+    expect(rescaleSnapshot(stored, { qty: 30, unit: 'ml', portionLabel: null })?.totals.fatG).toBeCloseTo(27);
+    const grams = rescaleSnapshot(stored, { qty: 27, unit: 'g', portionLabel: null });
+    expect(grams?.resolvedQty).toBeCloseTo(27);
+    expect(grams?.totals.energyKcal).toBeCloseTo(238.68);
+    const flOz = rescaleSnapshot(stored, { qty: 1, unit: 'floz', portionLabel: null });
+    expect(flOz?.totals.fatG).toBeCloseTo(29.5735 * 0.9, 2);
+    // A re-edited entry keeps its density for the next edit.
+    expect(flOz && snapshotDensity(flOz)).toBeCloseTo(0.9);
+    expect(rescaleSnapshot(stored, { qty: 1, unit: 'portion', portionLabel: '1 tbsp' })?.totals.fatG).toBeCloseTo(
+      13.5,
+    );
+  });
+
+  it('re-edits a g entry of an ml-basis food offline in ml and fl oz', () => {
+    const snap = buildSnapshot(milk, { qty: 206, unit: 'g', portionLabel: null });
+    if (!snap) throw new Error('setup');
+    expect(snapshotDensity(snap)).toBeCloseTo(1.03);
+    expect(rescaleSnapshot(snap, { qty: 100, unit: 'ml', portionLabel: null })?.totals.energyKcal).toBeCloseTo(
+      62,
+    );
+    expect(rescaleSnapshot(snap, { qty: 2, unit: 'oz', portionLabel: null })?.resolvedQty).toBeCloseTo(
+      (2 * 28.349523125) / 1.03,
+      3,
+    );
+  });
+
+  it('finds no density in same-family or quick snapshots', () => {
+    const snap = buildSnapshot(chicken, { qty: 180, unit: 'g', portionLabel: null });
+    if (!snap) throw new Error('setup');
+    expect(snapshotDensity(snap)).toBeNull();
+    expect(snapshotDensity({ per: null, qty: 1, unit: 'ml', resolvedQty: null })).toBeNull();
+    expect(snapshotDensity({ per: snap.per })).toBeNull();
   });
 });
 
