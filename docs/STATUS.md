@@ -1,13 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-06 21:23 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-06 22:52 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`) and B2b (exercise
 `needs`, `4214004`) are merged. Building: B4b (sync engine), B5a (food diary), the F1 wave (B6a training, B7a1
-onboarding, targets and wellbeing, B7a2 body metrics). B2c (bodyweight substitutes and catalog fixes) starts
-once load allows.**
+onboarding, targets and wellbeing, B7a2 body metrics) and B2c (bodyweight substitutes and catalog fixes). The
+shared bundle fix (`74d0181`, K29) is on integration; B5a, B6a and B7a1 are merging it.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
   B1c + C1, B1 core schemas and follow-ups, B1c fixes 1–3, B3 sync server, S2 specs, U1 app shell (`3667dcc`),
@@ -31,13 +31,17 @@ once load allows.**
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 onboarding, targets, wellbeing | `ctx_21b4881fd4b0` | claude-sonnet | `b7a1-onboarding` | 4975 |
   | B7a2 body metrics, weight trend, photos | `ctx_64bbafe2abcc` | claude-sonnet | `b7a2-body` | 4980 |
+  | B2c bodyweight substitutes, catalog fixes | `ctx_e9f72dcf68b1` | claude-sonnet | `b2c-bodyweight` | 4930 |
 
-- Specs ready: B2c, B6a, B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7a1, B7a2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs come
-  from the coordinator's `mk_f1.py`, F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) from `mk_f2.py`
-  (scratch folder).
+- Specs ready, not yet dispatched: B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8; Q1–Q4 and L1. F1 briefs
+  came from the coordinator's `mk_f1.py`; F2 briefs (B5b-1, B5b-2, B5c, B6b-1, B6b-2, B7b, B7c, B8) come from
+  `mk_f2.py` (scratch folder).
 - Incidents: network outages at about 16:47 and again 18:44–19:11 (DNS failures on the model API host) stopped every
   worker; each time they resumed with a hand-off (last at 19:28). Orca restarted at 16:03 and 16:22 (cron
-  recreated). Workers are told to set timers for background commands.
+  recreated). Workers are told to set timers for background commands. Gemini 4 Neon was "temporarily at
+  capacity" from about 21:37 to 21:50: B6a resumed with a hand-off, and B2c (no work yet) moved to claude-sonnet.
+  At about 22:00, B5a, B6a and B7a1 went over the 200 KB initial-route budget because shared db and ui code was
+  moved into the entry chunk (K29); fixed on integration in `74d0181` (entry 191.61 KB gzip).
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -64,6 +68,9 @@ once load allows.**
   `core/schema/zod.ts`, the only module allowed to import `zod`; ESLint enforces it in core and apps).
 - **Web layers (ARCH §2.1):** features import db and sync only through `@/db` and `@/sync`; ESLint enforces the layer
   rules (tightened for `features/**` and worker tests by the B4a follow-up round).
+- **Bundle (K29):** `apps/web` declares `sideEffects` (CSS only); `main.tsx` and `app/boot.ts` import db modules by
+  file; a feature's `index.ts` imports nothing from `@/db`, and ui components are imported by file
+  (`_feature-common.md`).
 - **Toolchain:** Node 26.14.0 LTS user-local. Every PowerShell session runs `. .\scripts\env.ps1`. `npm run ci` is the
   merge gate; run lint right after every merge, before committing it.
 - **Estimate given to the user (11:42):** about 30–40 h of agent work, ready to deploy around Tue Dec 8; the three
@@ -76,11 +83,14 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 1. Wait for `worker_done` messages and subagent reports (never poll). Hourly progress update to the user at :42.
 2. **F1 wave** (from the U1f merge): B6a (gemini-neon, review claude-opus), B7a1 (claude-sonnet, review
    gemini-neon) and B7a2 (claude-sonnet from `8db2ea7`, review gemini-neon on 4952) are running. B4b and B5a
-   merge integration and rerun CI under the guard first (told 20:19).
-3. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge.
-4. **B2c** (spec `8386343`): dispatch gemini-neon once free memory is back above about 3 GB (child
-   `b2c-bodyweight`, E2E_PORT 4930) → cross-family review (claude-sonnet, port 4935; fill the review spec's
-   `{AUTHOR}`, `{DATE}` and `{BASE}` in the review brief) → fixes → merge before B6b-1.
+   merge integration and rerun CI under the guard first (told 20:19). B5a, B6a and B7a1 merge the bundle fix
+   `74d0181`, fix their ToggleButton imports (now `@/ui/ToggleButton`) and report check:bundle before and after
+   (told 22:46); B7a2, B2c and B4b got an FYI.
+3. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge. When B4b merges, keep the by-file db
+   imports in `app/boot.ts` and `main.tsx` and add its `startSync` changes.
+4. **B2c** (spec `8386343`): running (claude-sonnet `ctx_e9f72dcf68b1` since 21:53, from `76253a2`; child
+   `b2c-bodyweight`, E2E_PORT 4930) → cross-family review (gemini-carbon, port 4935; the review brief only
+   needs `{HEAD}` and `{TODAY}`) → fixes → merge before B6b-1.
 5. Next waves: B8 (after B4b, B6a, B7a1), B7c, B5c (after B5a and U1f; check B5a's seams against B5c.md:35–36
    first), B5b-1 ∥ B5b-2, B6b-1 → B6b-2 (needs B2b and B2c), B7b. Then Q1–Q4, optional B9, then L1.
 

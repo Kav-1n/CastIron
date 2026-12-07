@@ -2,12 +2,12 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SINGLETON_IDS, TARGETS_DEFAULTS, type DailyTargets } from '@castiron/core/schema';
 import { fillBootSnapshot } from './bootSnapshot.ts';
+import { useDbEvent } from './dbEvents.ts';
 import {
   useByDay,
   useByDayRange,
   useByIndex,
   useDayTargets,
-  useDbEvent,
   useMeta,
   usePhotos,
   useRecord,

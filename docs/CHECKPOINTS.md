@@ -712,3 +712,47 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **B2c waits for load:** free memory fell to 1.0–1.8 GB (CPU 97–100 %, 21 node processes) once B7a2
   started `npm ci`; retry in about 20 minutes. Its brief is filled for `4214004` and now carries the
   K24/K28 load-flake rule.
+
+## 2026-12-06 21:26 EST — B2c dispatched
+- Docs for the B2b merge committed (`76253a2`). Free memory recovered (3.0–4.2 GB, CPU 0–28 % in three
+  samples), so **B2c was dispatched** at 21:26: gemini-4-neon high `ctx_eb73ed066104`, child worktree
+  `b2c-bodyweight` (branch `Kav1n/b2c-bodyweight`) from `76253a2`, E2E_PORT 4930. Review: claude-sonnet on
+  4935. It copies `tools/data/.cache` from `b2b-apparatus`, so that worktree stays until B2c has the cache.
+
+## 2026-12-06 21:53 EST — Gemini Neon capacity errors; B2c moved to claude-sonnet
+- From about 21:37 Gemini 4 Neon answered "temporarily at capacity" (high demand). B6a and B2c stopped without
+  reporting. B6a resumed after a hand-off at 21:45 (its large training change is still uncommitted; it is
+  cutting the initial route from 211.43 KB back under the 200 KB gzip budget).
+- B2c failed again after its hand-off, before any change, so it was stopped (`ctx_eb73ed066104`) and
+  re-dispatched in the same worktree on claude-sonnet-5-5 high (`ctx_e9f72dcf68b1`), which B2c.md allows. Its
+  finished `npm ci` and the full `.cache` copy (644 files, 591 MB) are reused. The review moves to the other
+  family: gemini-4-carbon high on port 4935.
+- B7a1 asked about its first-run redirect ('/' → `/welcome` while onboarding is not complete and there are no
+  records), which breaks base specs that open '/'. Answer: it may edit `e2e/shell.spec.ts`, `e2e/smoke.spec.ts`
+  and `e2e/db-sw.spec.ts` minimally (open `/today` where the redirect is not under test; seed a returning user
+  where '/' → `/today` is asserted) and list the lines in its note. The hook runs only on the index route.
+  B4b, B5a, B6a and B7a2 were told to open their own routes, not '/', in new specs.
+
+## 2026-12-06 22:52 EST — Shared bundle fix (`74d0181`)
+- B5a (208.64 KB), B7a1 (about 201.6 KB) and B6a (211.43 KB; 205.67 KB even with nothing re-exported from
+  `features/training/index.ts`) went over the 200 KB gzip initial-route budget, although their own eager code
+  was small. Cause, traced by B5a and B6a and confirmed with a coordinator probe: Rolldown 1.3.4 puts a module in
+  the entry chunk when the entry's static imports reach it, barrel re-exports included, as soon as any lazy chunk
+  uses it. `main.tsx` and `app/boot.ts` imported the `@/db` barrel, and `ui/Button.tsx` (eager through
+  `ui/Feedback.tsx`) carried ToggleButton and its react-aria dependencies.
+- **Fix on integration (`74d0181`):** `apps/web/package.json` declares `"sideEffects": ["**/*.css"]`, so Rolldown
+  skips barrel re-exports the entry does not use; `main.tsx` and `boot.ts` import db modules by file; useDbEvent
+  moved to `db/dbEvents.ts` and ToggleButton to `ui/ToggleButton.tsx` (both barrels still export them). The Bundle
+  bullet in `_feature-common.md` gets three rules: a feature's `index.ts` imports nothing from `@/db` (data
+  commands use `await import('@/db')` or live in lazy chunks), ui components are imported by file, and hoisting
+  that breaks check:bundle goes to the coordinator.
+- Measured with a probe lazy chunk that uses put, putMany, getNutritionDaily, useNutritionDaily, getDayTargets,
+  getSettings, useSettings, ToggleButton and SegmentedControl: the entry grows 1.3 KB with the fix and 6.9 KB
+  without it (control build: 198.49 KB). Integration entry: 191.61 KB gzip (was 191.94). Checks: Prettier,
+  ESLint, typecheck, 466 web `ui`/`db`/`app` unit tests, build, check:bundle and 40/40 desktop-chromium E2E on
+  the production build. Logged as K29.
+- Hand-offs at 22:46: B5a, B7a1 and B6a merge integration, move their ToggleButton imports to
+  `@/ui/ToggleButton` (B5a `MacroSummary.tsx`; B6a `ExercisesPage.tsx` and `AddExerciseSheet.tsx`) and report
+  check:bundle before and after. B7a1 keeps `useNutritionDaily` and goes back to the `@castiron/core` floors and
+  `ageInYears` unless that breaks the budget. FYIs to B7a2, B2c and B4b; B4b keeps the by-file imports in
+  `boot.ts` and `main.tsx` when it merges.
