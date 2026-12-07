@@ -4,6 +4,8 @@
  * feature never imports another feature's test folder.
  */
 import type { CatalogExercise, MassUnit, TableRecord } from '@castiron/core/schema';
+import { vi } from 'vitest';
+import { addDays, todayDay, type Day } from '@/lib/dates';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 import {
   clearDerived,
@@ -65,7 +67,7 @@ export async function putSettings(
     readonly numbersLight?: boolean;
     readonly mass?: MassUnit;
     readonly profile?: Partial<TableRecord<'settings'>['profile']>;
-    readonly weekStart?: 'monday' | 'sunday';
+    readonly weekStart?: 0 | 1;
     readonly freshnessResets?: Record<string, number>;
   } = {},
 ) {
@@ -78,10 +80,10 @@ export async function putSettings(
     profile: { ...base.profile, ...options.profile },
     training: {
       ...base.training,
-      ...(options.weekStart ? { weekStart: options.weekStart } : {}),
+      ...(options.weekStart !== undefined ? { weekStart: options.weekStart } : {}),
     },
     ...(options.freshnessResets ? { freshnessResets: options.freshnessResets } : {}),
-  } as PutInput<'settings'>);
+  });
 }
 
 export function makeCatalogExercise(
@@ -202,6 +204,19 @@ export function workoutInput(day: string, overrides: Partial<PutInput<'workouts'
   };
 }
 
+const entryKeys = new Map<string, string>();
+
+/** One stable UUID per (workout, exercise) entry, like a real session. */
+function entryKey(workoutId: string, exerciseId: string): string {
+  const id = `${workoutId}|${exerciseId}`;
+  let key = entryKeys.get(id);
+  if (key === undefined) {
+    key = uuid();
+    entryKeys.set(id, key);
+  }
+  return key;
+}
+
 export function setInput(
   workoutId: string,
   exerciseId: string,
@@ -211,7 +226,7 @@ export function setInput(
   return {
     id: uuid(),
     workoutId,
-    exerciseKey: exerciseId,
+    exerciseKey: entryKey(workoutId, exerciseId),
     exerciseId,
     order: 1000,
     kind: 'working',
@@ -279,4 +294,33 @@ export function stubCanvas(): void {
   });
   HTMLCanvasElement.prototype.getContext = (() =>
     context) as unknown as HTMLCanvasElement['getContext'];
+}
+
+/** The `Day` `n` days before the real today (components read the real clock). */
+export function ago(n: number): Day {
+  return addDays(todayDay(), -n);
+}
+
+export function stubMatchMedia(matches = false): void {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn().mockImplementation((query: string) => ({
+      matches,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })),
+  );
+}
+
+/** Seeds the catalog, a male profile, a weigh-in and one session in each of the five groups. */
+export async function seedFullStrength(): Promise<void> {
+  await seedCatalog();
+  await putSettings({ profile: { equationSex: 'male' } });
+  await putWeighIn(ago(30), 80);
+  await putSession(ago(10), SQUAT_ID, 140, 5);
+  await putSession(ago(9), ROW_ID, 90, 5);
+  await putSession(ago(8), BENCH_ID, 100, 5);
+  await putSession(ago(7), PRESS_ID, 60, 5);
+  await putSession(ago(6), CURL_ID, 45, 8);
 }

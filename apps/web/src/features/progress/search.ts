@@ -1,8 +1,8 @@
 /**
- * `/progress*` search params as plain parsers. This file is in the initial route (the route table imports it), so it
- * takes no value imports from `@castiron/core/schema`, `zod` or `@/db`. Every parser never throws and returns every
- * key the route owns, `undefined` when the value is missing or invalid, so a hand-edited link still opens the page.
- * Typed values are accepted too: `?range=30` arrives as the number 30.
+ * `/progress*` search params as plain parsers. Each screen parses `useSearch()` with one of them; they never throw
+ * and return every key the route owns, `undefined` when the value is missing or invalid, so a hand-edited link still
+ * opens the page. Typed values are accepted too: `?range=30` arrives as the number 30. (The route table holds no
+ * parser, to keep the initial route small.)
  */
 import { addDays, isDay, startOfWeek, type Day, type WeekStart } from '@/lib/dates';
 

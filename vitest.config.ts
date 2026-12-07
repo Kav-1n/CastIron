@@ -37,6 +37,7 @@ export default defineConfig({
         'apps/web/src/features/body/**': { lines: 80 },
         'apps/web/src/features/training/**': { lines: 80 },
         'apps/web/src/features/nutrition/**': { lines: 80 },
+        'apps/web/src/features/progress/**': { lines: 80 },
         'apps/web/src/sync/**': { lines: 90, branches: 85 },
       },
     },
