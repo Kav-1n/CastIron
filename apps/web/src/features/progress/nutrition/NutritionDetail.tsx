@@ -1,0 +1,359 @@
+/** `/progress/nutrition` content: calories and macros over 7, 30 or 90 days, adaptive expenditure and micronutrients. */
+import { useMemo } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { ageInYears } from '@castiron/core/nutrition';
+import { kcalToKj } from '@castiron/core/units';
+import { getTargetsRange, useNutritionDaily, useSettings } from '@/db';
+import { useNumbersLight } from '@/features/targets';
+import { addDays, type Day } from '@/lib/dates';
+import { formatEnergy, formatMacro, formatNumber, formatUncertainty } from '@/lib/format';
+import { Banner } from '@/ui/Banner';
+import { Card } from '@/ui/Card';
+import { ChartContainer } from '@/ui/ChartContainer';
+import { EmptyState } from '@/ui/Feedback';
+import { SegmentedControl } from '@/ui/RadioGroup';
+import { DataTable } from '../DataTable';
+import { CardError, DerivedGate, MUTED_CLASS, RouterLink, LINK_BUTTON_CLASS, useLocale, useToday } from '../chrome';
+import { COPY } from '../copy';
+import { NUTRITION_RANGES, type NutritionRange } from '../search';
+import type { AdaptiveExpenditure, ProfileGap } from './adaptiveExpenditure';
+import {
+  chartColumns,
+  computeTrend,
+  microRows,
+  trendDays,
+  type MicroKey,
+  type MicroRow,
+  type NutritionTrend,
+} from './trendData';
+import { useAdaptiveExpenditure } from './useAdaptiveExpenditure';
+
+const RANGE_OPTIONS = NUTRITION_RANGES.map((value) => ({
+  value: String(value),
+  label: value === 7 ? COPY.range.days7 : value === 30 ? COPY.range.days30 : COPY.range.days90,
+}));
+
+/** Fewer logged days than this and the trend screen shows its empty state. */
+export const MIN_LOGGED_DAYS = 3;
+
+export interface NutritionDetailProps {
+  readonly range: NutritionRange;
+  readonly onRangeChange: (range: NutritionRange) => void;
+}
+
+export function NutritionDetail({ range, onRangeChange }: NutritionDetailProps) {
+  const today = useToday();
+  const numbersLight = useNumbersLight();
+  const from = addDays(today, 1 - range);
+  const daily = useNutritionDaily(from, today);
+  const targets = useLiveQuery(() => getTargetsRange(from, today), [from, today]);
+  return (
+    <div className="flex flex-col gap-5">
+      <SegmentedControl
+        aria-label={COPY.nutrition.rangeLabel}
+        options={RANGE_OPTIONS}
+        value={String(range)}
+        onChange={(value) => {
+          const next = NUTRITION_RANGES.find((r) => String(r) === value);
+          if (next !== undefined) onRangeChange(next);
+        }}
+      />
+      <DerivedGate state={daily} name={COPY.nav.nutrition}>
+        {(days) => (
+          <NutritionBody
+            today={today}
+            range={range}
+            days={days}
+            targets={targets ?? []}
+            numbersLight={numbersLight}
+          />
+        )}
+      </DerivedGate>
+      <ExpenditureCard today={today} numbersLight={numbersLight} />
+    </div>
+  );
+}
+
+function NutritionBody({
+  today,
+  range,
+  days,
+  targets,
+  numbersLight,
+}: {
+  readonly today: Day;
+  readonly range: NutritionRange;
+  readonly days: Parameters<typeof trendDays>[0];
+  readonly targets: Parameters<typeof trendDays>[1];
+  readonly numbersLight: boolean;
+}) {
+  const locale = useLocale();
+  const settings = useSettings();
+  const paired = useMemo(() => trendDays(days, targets), [days, targets]);
+  const trend = useMemo(() => computeTrend(today, paired, range), [today, paired, range]);
+  const columns = useMemo(() => chartColumns(paired), [paired]);
+  const labels = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+    return columns.days.map((day) => fmt.format(new Date(`${day}T00:00:00`)));
+  }, [columns.days, locale]);
+
+  if (trend === null || trend.daysLogged < MIN_LOGGED_DAYS) {
+    return (
+      <EmptyState
+        title={COPY.nutrition.emptyTitle}
+        description={COPY.nutrition.empty}
+        action={
+          <RouterLink to="/food" className={LINK_BUTTON_CLASS}>
+            {COPY.nutrition.logFood}
+          </RouterLink>
+        }
+      />
+    );
+  }
+
+  const avg = (key: string): number | null => trend.nutrients[key]?.averageIntake ?? null;
+  const energyUnit = settings.units.energy;
+  const micro = microRows(trend, {
+    ageYears: settings.profile.birthYearMonth === null ? null : ageInYears(settings.profile.birthYearMonth, today),
+    equationSex: settings.profile.equationSex,
+    lifeStage: settings.profile.lifeStage,
+  });
+  const protein = avg('proteinG');
+  const carbs = avg('carbsG');
+  const fat = avg('fatG');
+  const fmtG = (value: number | null): string => (value === null ? COPY.nutrition.notRecorded : formatMacro(value, { locale }));
+
+  const energyAverage = avg('energyKcal');
+  const energyTarget = trend.nutrients['energyKcal']?.comparison?.averageTarget ?? null;
+
+  return (
+    <>
+      <p className={MUTED_CLASS} data-testid="nutrition-days-logged">
+        {COPY.nutrition.daysLogged(trend.daysLogged, range)}
+      </p>
+      {numbersLight ? (
+        <Banner variant="wellbeing">{COPY.nutrition.numbersLightNote}</Banner>
+      ) : (
+        <ChartContainer
+          title={COPY.nutrition.caloriesTitle}
+          summary={COPY.nutrition.caloriesSummary(
+            energyAverage === null ? '—' : formatEnergy(energyAverage, energyUnit, locale),
+            energyTarget === null ? null : formatEnergy(energyTarget, energyUnit, locale),
+          )}
+          labels={labels}
+          series={[
+            {
+              id: 'calories',
+              label: COPY.nutrition.caloriesIntake,
+              unit: energyUnit === 'kj' ? 'kJ' : 'kcal',
+              values: columns.calories.map((v) => (v === null || energyUnit !== 'kj' ? v : Math.round(kcalToKj(v)))),
+            },
+            {
+              id: 'target',
+              label: COPY.nutrition.caloriesTarget,
+              unit: energyUnit === 'kj' ? 'kJ' : 'kcal',
+              values: columns.calorieTarget.map((v) => (v === null || energyUnit !== 'kj' ? v : Math.round(kcalToKj(v)))),
+            },
+          ]}
+          emptyMessage={COPY.nutrition.chartEmpty}
+        />
+      )}
+      <ChartContainer
+        title={COPY.nutrition.macrosTitle}
+        summary={COPY.nutrition.macrosSummary(fmtG(protein), fmtG(carbs), fmtG(fat))}
+        labels={labels}
+        series={[
+          { id: 'protein', label: COPY.nutrition.macroProtein, unit: 'g', values: columns.protein },
+          { id: 'carbs', label: COPY.nutrition.macroCarbs, unit: 'g', values: columns.carbs },
+          { id: 'fat', label: COPY.nutrition.macroFat, unit: 'g', values: columns.fat },
+        ]}
+        emptyMessage={COPY.nutrition.chartEmpty}
+      />
+      <Card title={COPY.nutrition.averagesTitle} headingLevel={2}>
+        <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3" data-testid="nutrition-averages">
+          {numbersLight || energyAverage === null ? null : (
+            <Average label={COPY.nutrition.energy} value={formatEnergy(energyAverage, energyUnit, locale)} />
+          )}
+          <Average label={COPY.nutrition.protein} value={fmtG(protein)} />
+          <Average label={COPY.nutrition.carbs} value={fmtG(carbs)} />
+          <Average label={COPY.nutrition.fat} value={fmtG(fat)} />
+          <Average label={COPY.nutrition.fiber} value={fmtG(avg('fiberG'))} />
+          <Average
+            label={COPY.nutrition.water}
+            value={
+              avg('waterMl') === null
+                ? COPY.nutrition.notRecorded
+                : `${formatNumber(Math.round(avg('waterMl') ?? 0), { locale })} ml`
+            }
+          />
+        </dl>
+        <p className={`${MUTED_CLASS} mt-2`}>{COPY.nutrition.perDay}</p>
+      </Card>
+      <Micronutrients rows={micro.rows} hasReferences={micro.hasReferences} trend={trend} locale={locale} />
+    </>
+  );
+}
+
+function Average({ label, value }: { readonly label: string; readonly value: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-[length:var(--text-xs)] text-fg-muted">{label}</dt>
+      <dd className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">{value}</dd>
+    </div>
+  );
+}
+
+const MICRO_UNITS: Readonly<Record<MicroKey, string>> = {
+  sodiumMg: 'mg',
+  potassiumMg: 'mg',
+  calciumMg: 'mg',
+  ironMg: 'mg',
+  vitaminDMcg: 'mcg',
+  vitaminCMg: 'mg',
+  cholesterolMg: 'mg',
+  sugarsG: 'g',
+  addedSugarsG: 'g',
+  satFatG: 'g',
+  transFatG: 'g',
+};
+
+function Micronutrients({
+  rows,
+  hasReferences,
+  trend,
+  locale,
+}: {
+  readonly rows: readonly MicroRow[];
+  readonly hasReferences: boolean;
+  readonly trend: NutritionTrend;
+  readonly locale: string;
+}) {
+  const amount = (key: MicroKey, value: number): string =>
+    `${formatNumber(value, { maximumFractionDigits: value < 10 ? 1 : 0, locale })} ${MICRO_UNITS[key]}`;
+  return (
+    <Card title={COPY.nutrition.microTitle} headingLevel={2}>
+      <div className="flex flex-col gap-3">
+        <p className={MUTED_CLASS} data-testid="micro-basis">
+          {COPY.nutrition.microBasis(
+            Math.max(0, ...rows.map((row) => row.knownDays)),
+            trend.daysLogged,
+          )}
+        </p>
+        {hasReferences ? null : <p className={MUTED_CLASS}>{COPY.nutrition.microNoRefs}</p>}
+        <DataTable
+          label={COPY.nutrition.microTitle}
+          rows={rows}
+          rowKey={(row) => row.key}
+          columns={[
+            { id: 'nutrient', header: COPY.nutrition.microHeading.nutrient, cell: (row) => COPY.nutrition.micro[row.key] },
+            {
+              id: 'average',
+              header: COPY.nutrition.microHeading.average,
+              numeric: true,
+              cell: (row) => (row.average === null ? COPY.nutrition.microNoData : amount(row.key, row.average)),
+            },
+            {
+              id: 'goal',
+              header: COPY.nutrition.microHeading.goal,
+              cell: (row) => {
+                const parts: string[] = [];
+                if (row.goal !== null) parts.push(COPY.nutrition.microGoalAtLeast(amount(row.key, row.goal)));
+                if (row.upper !== null) parts.push(COPY.nutrition.microUpperAtMost(amount(row.key, row.upper)));
+                if (row.over) parts.push(COPY.nutrition.microOver);
+                return parts.length === 0 ? '—' : parts.join(' · ');
+              },
+            },
+            {
+              id: 'basis',
+              header: COPY.nutrition.microHeading.basis,
+              numeric: true,
+              className: 'hidden sm:table-cell',
+              cell: (row) => `${String(row.knownDays)}/${String(row.daysLogged)}`,
+            },
+          ]}
+        />
+        <p className={MUTED_CLASS}>{COPY.nutrition.microFootnote}</p>
+      </div>
+    </Card>
+  );
+}
+
+function missingText(missing: readonly ProfileGap[]): string {
+  return missing.length === 0 ? COPY.nutrition.profileGapsFallback : missing.map((gap) => COPY.nutrition.profileGaps[gap]).join(', ');
+}
+
+function ExpenditureCard({ today, numbersLight }: { readonly today: Day; readonly numbersLight: boolean }) {
+  const settings = useSettings();
+  const state = useAdaptiveExpenditure(today, !numbersLight);
+  const locale = useLocale();
+  if (numbersLight) return null;
+  const unit = settings.units.energy;
+  return (
+    <Card title={COPY.nutrition.expenditureTitle} headingLevel={2}>
+      <div className="flex flex-col gap-2" data-testid="adaptive-expenditure">
+        {state.status === 'loading' ? <p className={MUTED_CLASS}>{COPY.loading}</p> : null}
+        {state.status === 'error' ? <CardError name={COPY.nutrition.expenditureTitle} onRetry={state.retry} /> : null}
+        {state.status === 'ready' ? <ExpenditureBody value={state.value} unit={unit} locale={locale} /> : null}
+      </div>
+    </Card>
+  );
+}
+
+function ExpenditureBody({
+  value,
+  unit,
+  locale,
+}: {
+  readonly value: AdaptiveExpenditure;
+  readonly unit: 'kcal' | 'kj';
+  readonly locale: string;
+}) {
+  const convert = (kcal: number): number => (unit === 'kj' ? kcalToKj(kcal) : kcal);
+  const label = unit === 'kj' ? 'kJ/day' : COPY.nutrition.expenditureUnit;
+  switch (value.kind) {
+    case 'estimate':
+      return (
+        <>
+          <p className="m-0 text-[length:var(--text-xl)] font-semibold text-fg" data-testid="expenditure-estimate">
+            {formatUncertainty(convert(value.estimateKcal), convert(value.sdKcal), label, locale)}
+          </p>
+          <p className={MUTED_CLASS}>{COPY.nutrition.expenditureConfidence[value.confidence]}</p>
+        </>
+      );
+    case 'suspended':
+      return (
+        <>
+          <p className="m-0 text-[length:var(--text-xl)] font-semibold text-fg" data-testid="expenditure-estimate">
+            {formatUncertainty(convert(value.estimateKcal), convert(value.sdKcal), label, locale)}
+          </p>
+          <p className={MUTED_CLASS}>{COPY.nutrition.expenditureSuspended}</p>
+        </>
+      );
+    case 'warmup':
+      return (
+        <>
+          <p className="m-0 text-[length:var(--text-base)] text-fg" data-testid="expenditure-warmup">
+            {COPY.nutrition.expenditureWarmup(value.completeDaysNeeded, value.weighInsNeeded)}
+          </p>
+          <p className={MUTED_CLASS}>
+            {COPY.nutrition.expenditureWarmupHeld(
+              formatUncertainty(convert(value.held.estimateKcal), convert(value.held.sdKcal), label, locale),
+            )}
+          </p>
+        </>
+      );
+    case 'needsProfile':
+      return (
+        <>
+          <p className="m-0 text-[length:var(--text-base)] text-fg" data-testid="expenditure-needs-profile">
+            {COPY.nutrition.expenditureNeedsProfile(missingText(value.missing))}
+          </p>
+          <RouterLink to="/targets" className={LINK_BUTTON_CLASS}>
+            {COPY.openTargets}
+          </RouterLink>
+        </>
+      );
+    case 'underAge':
+      return <p className={MUTED_CLASS}>{COPY.nutrition.expenditureUnderAge}</p>;
+  }
+}

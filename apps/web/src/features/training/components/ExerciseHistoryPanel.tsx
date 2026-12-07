@@ -4,6 +4,8 @@
  * Displays the last 3 completed sessions, personal records, and best e1RM (labelled as estimate)
  * from the `exerciseStats` derived cache. Shown in the desktop logger inspector and on exercise detail.
  */
+import type { MouseEvent } from 'react';
+import { useRouter } from '@tanstack/react-router';
 import { useSettings } from '@/db';
 import { formatDayHeading } from '@/lib/dates';
 import { formatDistance, formatDuration, formatMass, formatMeasureMass } from '@/lib/format';
@@ -39,6 +41,27 @@ function formatSessionSets(session: ExerciseSessionSummary): string {
       return 'Logged';
     })
     .join(', ');
+}
+
+/** A link to the full history in Progress. Works inside or outside a router (the panel is also rendered bare). */
+function FullHistoryLink({ exerciseId }: { readonly exerciseId: string }) {
+  const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
+  const href = `/progress/exercise/${encodeURIComponent(exerciseId)}`;
+  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!router || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void router.navigate({ href });
+  };
+  return (
+    <a
+      href={href}
+      onClick={onClick}
+      className="inline-flex min-h-[44px] items-center self-start rounded-sm text-[length:var(--text-sm)] font-medium text-accent-text underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-focus"
+    >
+      Full history
+    </a>
+  );
 }
 
 export function ExerciseHistoryPanel({ exerciseId, className = '' }: ExerciseHistoryPanelProps) {
@@ -136,6 +159,7 @@ export function ExerciseHistoryPanel({ exerciseId, className = '' }: ExerciseHis
           ))}
         </ul>
       </div>
+      <FullHistoryLink exerciseId={exerciseId} />
     </div>
   );
 }
