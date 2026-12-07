@@ -1,3 +1,180 @@
+/**
+ * Public entry and shell contributions for the Training feature (`apps/web/src/features/training/index.ts`).
+ *
+ * Keeps the initial route bundle within budget (ADR-0002):
+ * - Screens load lazily via `lazyRouteComponent` in `routes.tsx`.
+ * - Today card, Settings sections, ActiveWorkoutBar, and exported UI widgets load lazily via `React.lazy`.
+ * - Async public helpers (`searchExercises`, `getExerciseStats`, `exerciseName`, `writeGyms`,
+ *   `getSubstitutionLookup`) dynamically import their implementation so `MiniSearch` and training
+ *   business modules never enter the initial bundle.
+ */
+import type { GymSettings, TableRecord } from '@castiron/core/schema';
+import { Dumbbell } from 'lucide-react';
 import type { FeatureContributions } from '@/app/contributions';
+import {
+  ActiveWorkoutSlotHost,
+  EquipmentSettingsHost,
+  ExerciseHistoryPanel,
+  GymEquipmentChecklist,
+  GymSwitcher,
+  MuscleMap,
+  TrainingSettingsHost,
+  TrainingTodayCardHost,
+} from './hosts';
+import { dispatchTrainingCommand } from './logger/commands';
+import { createTrainingRoutes } from './routes';
+import type { ExerciseRecord } from './data';
+import type { ExerciseSearchFilters } from './search';
 
-export const contributions: FeatureContributions = {};
+export const contributions: FeatureContributions = {
+  routes: createTrainingRoutes,
+  todayCards: [
+    {
+      id: 'training',
+      title: "Today's workout",
+      order: 30,
+      Component: TrainingTodayCardHost,
+    },
+  ],
+  quickActions: [
+    {
+      id: 'training.startWorkout',
+      label: 'Start workout',
+      icon: Dumbbell,
+      order: 40,
+      run: async (ctx) => {
+        const { startOrResumeWorkout } = await import('./actions');
+        const workout = await startOrResumeWorkout();
+        await ctx.navigate(`/train/workout/${workout.id}`);
+      },
+    },
+  ],
+  shellSlots: [
+    {
+      id: 'training.activeWorkoutBar',
+      area: 'floating',
+      order: 10,
+      Component: ActiveWorkoutSlotHost,
+    },
+  ],
+  commands: [
+    {
+      id: 'training.addExercise',
+      keys: 'a',
+      label: 'Add exercise',
+      scope: '/train',
+      run: () => {
+        dispatchTrainingCommand('add-exercise');
+      },
+    },
+    {
+      id: 'training.skipRest',
+      keys: 'r',
+      label: 'Skip rest timer',
+      scope: '/train',
+      run: () => {
+        dispatchTrainingCommand('skip-rest');
+      },
+    },
+    {
+      id: 'training.openPlates',
+      keys: 'p',
+      label: 'Open plate calculator',
+      scope: '/train',
+      run: () => {
+        dispatchTrainingCommand('open-plates');
+      },
+    },
+    {
+      id: 'training.completeSet',
+      keys: 'Mod+Enter',
+      label: 'Complete focused set',
+      scope: '/train',
+      run: () => {
+        dispatchTrainingCommand('complete-set');
+      },
+    },
+  ],
+  settingsSections: [
+    {
+      id: 'training',
+      title: 'Training & rest',
+      description: 'Effort tracking, rest defaults, wake lock and alerts',
+      Component: TrainingSettingsHost,
+    },
+    {
+      id: 'equipment',
+      title: 'Gyms & equipment',
+      description: 'Gym profiles, bars, plates, collars and dumbbells',
+      Component: EquipmentSettingsHost,
+    },
+  ],
+};
+
+// --- Public exports for B6b, B7b, and B8 (B6a deliverable 18) ---
+
+export async function searchExercises(
+  query: string,
+  filters?: ExerciseSearchFilters,
+): Promise<readonly ExerciseRecord[]> {
+  const mod = await import('./search');
+  return mod.searchExercises(query, filters);
+}
+
+export async function writeGyms(next: GymSettings): Promise<TableRecord<'settings'>> {
+  const mod = await import('./gymWrite');
+  return mod.writeGyms(next);
+}
+
+export {
+  getExerciseStats,
+  useExerciseStats,
+  EXERCISE_STATS_INPUTS,
+  calcVersion as EXERCISE_STATS_CALC_VERSION,
+  type ExerciseStatsRecord,
+  type ExerciseStatsMap,
+  type ExerciseSessionSummary,
+  type SessionSetSummary,
+} from './stats';
+
+export {
+  useExercise,
+  exerciseName,
+  useActiveWorkout,
+  type ExerciseRecord,
+  type UseExerciseResult,
+} from './data';
+
+export type { ExerciseSearchFilters } from './search';
+
+export { MuscleMap, ExerciseHistoryPanel, GymSwitcher, GymEquipmentChecklist };
+export type { MuscleMapProps } from './components/MuscleMap';
+export type { ExerciseHistoryPanelProps } from './components/ExerciseHistoryPanel';
+export type { GymSwitcherProps } from './components/GymSwitcher';
+export type { GymEquipmentChecklistProps } from './components/GymEquipmentChecklist';
+
+export {
+  toScoredSets,
+  resolveSetLoadKg,
+  type ExerciseInfo,
+  type SetRecord,
+  type ToScoredSetsContext,
+  type WorkoutScoreInfo,
+  type ExercisePrefRecord,
+} from './strength';
+
+export {
+  worstCaseWorkoutBytes,
+  checkWorkoutSize,
+  checkRoutineSize,
+  type RoutineDraftForSize,
+  type SizeCheckResult,
+} from './sizeGuards';
+
+export {
+  useGyms,
+  prepareGyms,
+  useSubstitutionLookup,
+  getSubstitutionLookup,
+  type UseGymsResult,
+} from './gyms';
