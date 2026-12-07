@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { z } from '@castiron/core/schema';
-import { RETURN_TO_MAX, returnToSearchField, safeReturnTo } from './returnTo.ts';
+import { RETURN_TO_MAX, parseReturnTo, safeReturnTo } from './returnTo.ts';
 
 describe('safeReturnTo', () => {
   it.each([
@@ -39,13 +38,11 @@ describe('safeReturnTo', () => {
   });
 });
 
-describe('returnToSearchField', () => {
-  const schema = z.object({ returnTo: returnToSearchField });
+describe('parseReturnTo', () => {
   it('passes a safe value and drops anything else', () => {
-    expect(schema.parse({ returnTo: '/food/2026-12-06' })).toEqual({
-      returnTo: '/food/2026-12-06',
-    });
-    expect(schema.parse({ returnTo: '//evil.example' }).returnTo).toBeUndefined();
-    expect(schema.parse({}).returnTo).toBeUndefined();
+    expect(parseReturnTo('/food/2026-12-06')).toBe('/food/2026-12-06');
+    expect(parseReturnTo('//evil.example')).toBeUndefined();
+    expect(parseReturnTo(undefined)).toBeUndefined();
+    expect(parseReturnTo(['/food/x'])).toBeUndefined();
   });
 });

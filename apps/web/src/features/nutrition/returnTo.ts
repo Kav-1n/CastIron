@@ -2,8 +2,10 @@
  * The one validator for in-app `returnTo` targets under `/food/` (B5a deliverable 1, coordinator decision).
  * B5b-1 (scan) and B5b-2 (library) import it, so a return target is checked the same way everywhere. The value is
  * returned unchanged and never decoded, so an encoded `%2F%2F` stays inert text inside one path segment.
+ *
+ * This module is eager (routes.tsx imports it), so it imports nothing: no zod, no schema, no database. Route search
+ * parsers are plain functions; use {@link parseReturnTo} for a `returnTo` param.
  */
-import { z } from '@castiron/core/schema';
 
 /** The longest `returnTo` value accepted. */
 export const RETURN_TO_MAX = 512;
@@ -27,10 +29,9 @@ export function safeReturnTo(value: unknown): string | null {
 }
 
 /**
- * An optional Zod search-param field built on {@link safeReturnTo}: a safe value passes through, anything else
- * (including a missing value) becomes `undefined`, so a bad link never breaks the route.
+ * A `returnTo` search param for a plain route search parser: a safe value passes through, anything else (including a
+ * missing value) becomes `undefined`, so a bad link never breaks the route.
  */
-export const returnToSearchField = z
-  .unknown()
-  .optional()
-  .transform((value) => safeReturnTo(value) ?? undefined);
+export function parseReturnTo(value: unknown): string | undefined {
+  return safeReturnTo(value) ?? undefined;
+}

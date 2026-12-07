@@ -20,7 +20,7 @@ import {
   type AnyRoute,
 } from '@tanstack/react-router';
 import { isDay, todayDay } from '@/lib/dates';
-import { safeReturnTo } from './returnTo';
+import { parseReturnTo } from './returnTo';
 
 export const DIARY_MODES = ['sections', 'timeline'] as const;
 export type DiaryMode = (typeof DIARY_MODES)[number];
@@ -65,7 +65,7 @@ export function parseAddFoodSearch(search: Record<string, unknown>): AddFoodSear
   const section = shortText(search['section']);
   const q = shortText(search['q']);
   const tab = oneOf(ADD_TABS, search['tab']);
-  const returnTo = safeReturnTo(search['returnTo']);
+  const returnTo = parseReturnTo(search['returnTo']);
   return {
     ...(section ? { section } : {}),
     ...(q ? { q } : {}),
