@@ -612,3 +612,29 @@ Newest last. One entry per milestone: what changed, where, and verification.
     8 fixed in Q1.md.
   - The A1x branch gets integration merged in before its review, so code-truth checks use current code.
 - Quota (20:05): Antigravity usage unavailable (CLI timeout); Claude Pro session 1 %, weekly 34 %.
+
+## 2026-12-06 20:20 EST — B2b fix round; A1x review, B6a and B7a1 dispatched
+- Docs commit `b39b028` (A1x answers, B6a `bodyMetrics` input, Q1 deps, `wrangler.jsonc` deploy guard step,
+  `contributions.ts` comment). U1f integration worker `ctx_65f0e8e20a2e` released.
+- **B2b review: FIX NEEDED** (`2d9f98a`, claude-opus `ctx_348b325dcff2`, released): 0 blocker, 1 major, 3 minor,
+  2 nit. Independent Python reproduced every `needs` tag, the counts (81/165/19/4/655), the audit (84 hits on 81),
+  the 40-exercise field diff, the 22 × 5 preview and all five fallback tables. Major: merged with integration,
+  web typecheck fails at `apps/web/src/db/test/helpers.ts:129` (`catalogExercise()` lacks the now-required
+  `needs`). Fix round `ctx_65d71e824427` (gemini-4-carbon): merge integration + `needs: []`, run `npm ci` (lockfile
+  changed since `729f6b2`), reword `needs.csv:68`, run the unresolved-hit guard over upstream and curated
+  instructions (upstream gives 94 hits on 91, all with rows), reject `fx:` ids in `needs.csv`, fix three note
+  attributions, then `npm run ci` on E2E_PORT 4985. The `Snatch_Balance` `rack` row stays with B2c (B2c.md §3,
+  sent as a correction), so B2b's counts stay 81/165/19/4/655. B2c already covers the reviewer's other notes (ARCH
+  §2.1 import of `@castiron/core/training`; bar and dip exercises with upstream equipment `other`).
+- **A1x review** dispatched: claude-sonnet-5-5 high `ctx_4f38891cddc9` on `Kav1n/a1x-arch-amend` after merging
+  integration `b39b028` into it (`1c13ead`, docs-only, conflict-free).
+- **F1 wave:** B6a gemini-4-neon `ctx_941427a86dee` (`b6a-training`, E2E_PORT 4945) and B7a1 claude-sonnet
+  `ctx_21b4881fd4b0` (`b7a1-onboarding`, E2E_PORT 4975), both from `b39b028`. B7a2 follows when load allows.
+- Handoffs: B4b (merge integration and rerun CI under the U1f guard; `setForeignRetry` in `startSync`; client
+  version from `boot()`'s `appVersion`; no `401`/`403`/`413` precedence; reset clears `pendingBatch`,
+  `recordSeq`, `cursor` and `foreign` before `enqueueAllSynced()`) and B5a (merge integration and rerun CI; confirm
+  ml entries re-edit offline from the snapshot; name the B5c seams).
+- User question (20:10): small exercise animations? Answered: none in the MVP (ADR-0006 §4: the free-exercise-db
+  photos have unverified provenance, paid packs are out). Options offered: our own looping line figures per
+  movement type (recommended, one task after B6a, a sample first), CC BY-SA Everkinetic/wger drawings for part of
+  the catalog, or keep the muscle map only. Awaiting the user's pick; nothing is blocked.
