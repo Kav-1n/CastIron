@@ -46,7 +46,7 @@ async function storedWeights() {
 describe('weigh-in sheet', () => {
   beforeAll(async () => {
     await Promise.all([import('./BodyPage'), import('./MetricSheet')]);
-  }, 60_000);
+  }, 180_000);
 
   beforeEach(async () => {
     await freshDb();

@@ -10,7 +10,7 @@ import { ModalDialog } from '@/ui/Dialog';
 import { resetToastsForTests } from '@/ui/Toast';
 import { ErrorBoundary, setDiagnosticsLogger } from './ErrorBoundary';
 import { resetUpdateStateForTests } from './pwa';
-import { RegistryContext, buildRegistry } from './registry';
+import { ALL_FEATURE_CONTRIBUTIONS, RegistryContext, buildRegistry } from './registry';
 import { createTestRouter } from './router';
 
 function stubDesktopMatchMedia(isDesktop: boolean) {
@@ -49,8 +49,17 @@ describe('app shell, Today, More, and SettingsHost', () => {
   });
 
   it('redirects `/` to `/today`, renders one main landmark, skip link, and empty Today hub', async () => {
-    const router = createTestRouter('/');
-    render(<RouterProvider router={router} />);
+    // The empty hub is what the shell shows when no feature contributes a Today card, so the fixture keeps every
+    // feature's routes but drops their cards (a feature that adds a card must not turn this shell test red).
+    const registry = buildRegistry(
+      ALL_FEATURE_CONTRIBUTIONS.map((contribution) => ({ ...contribution, todayCards: [] })),
+    );
+    const router = createTestRouter('/', registry);
+    render(
+      <RegistryContext.Provider value={registry}>
+        <RouterProvider router={router} />
+      </RegistryContext.Provider>,
+    );
 
     expect(await screen.findByRole('heading', { level: 1, name: /Today/i })).toBeInTheDocument();
     expect(screen.getAllByRole('main')).toHaveLength(1);

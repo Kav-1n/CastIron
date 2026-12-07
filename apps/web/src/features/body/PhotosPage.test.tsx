@@ -47,7 +47,7 @@ function stubBrowser() {
 describe('/body/photos', () => {
   beforeAll(async () => {
     await Promise.all([import('./photos/PhotosPage'), import('./photos/ComparePanel')]);
-  }, 60_000);
+  }, 180_000);
 
   beforeEach(async () => {
     stubCanvas();

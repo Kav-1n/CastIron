@@ -46,7 +46,7 @@ describe('/body', () => {
   beforeAll(async () => {
     // Pre-warm the lazy route modules so Vite transform time never races a findBy timeout under load.
     await Promise.all([import('./BodyPage'), import('./MetricSheet')]);
-  }, 60_000);
+  }, 180_000);
 
   beforeEach(async () => {
     stubCanvas();
