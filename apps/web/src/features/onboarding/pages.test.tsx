@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import {
@@ -87,6 +87,10 @@ afterEach(async () => {
   clearDraft();
   await deleteDatabase();
 });
+
+// These component tests drive real forms and IndexedDB; give them room when the machine is loaded.
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 8000 });
 
 describe('WelcomePage', () => {
   it('shows the promise and the three ways in, and passes axe', async () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, configure, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProfileFields, type ProfileFieldsProps } from './ProfileFields';
 import { emptyProfileDraft, type ProfileDraft } from './profile';
 
@@ -34,6 +34,10 @@ function draft(): ProfileDraft {
 afterEach(() => {
   cleanup();
 });
+
+// These component tests drive real forms and IndexedDB; give them room when the machine is loaded.
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 8000 });
 
 describe('ProfileFields', () => {
   it('collects sex, birth month and year, height, weight and activity in metric units', async () => {

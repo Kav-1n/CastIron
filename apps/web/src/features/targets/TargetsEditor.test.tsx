@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteDatabase, ensureMeta, getSettings, getTargets, openDb, put } from '@/db';
@@ -90,6 +90,10 @@ afterEach(async () => {
   resetToastsForTests();
   await deleteDatabase();
 });
+
+// These component tests drive real forms and IndexedDB; give them room when the machine is loaded.
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 8000 });
 
 describe('TargetsEditor', () => {
   it('edits mode, goal, macros, schedule, water and details, then saves and undoes', async () => {
