@@ -71,6 +71,7 @@ Every route from `docs/ARCHITECTURE.md` §3.3 maps to its shell region, lazy fea
 | `/food/$day` | Tab 2 (Food) | Sidebar → Food | Single col (phone) / Split pane w/ Add Food (desktop) | [`screens/food.md`](./screens/food.md) |
 | `/food/$day/add` | Sub-route of Food | Split pane or focused sheet | Tabs: `search`, `recent`, `frequent`, `mine`, `quick` | [`screens/food.md`](./screens/food.md) |
 | `/food/$day/scan` | Full-screen camera | Modal camera dialog | Camera + manual barcode input | [`screens/food.md`](./screens/food.md) |
+| `/food/$day/ask-ai` | Sub-route of Food (Add Food → Quick → Ask AI) | Split pane (replaces Add Food) | One page: photo, ask your AI, paste, review (`?section=`; FD-11, ADR-0008) | [`screens/food.md`](./screens/food.md) |
 | `/food/library/foods[/$id]` | More → Food Library | Sidebar → Food Library | List + editor (`$id = new` creates) | [`screens/food.md`](./screens/food.md) |
 | `/food/library/recipes[/$id]` | More → Food Library | Sidebar → Food Library | List + recipe builder w/ cooked weight | [`screens/food.md`](./screens/food.md) |
 | `/food/library/meals[/$id]` | More → Food Library | Sidebar → Food Library | List + saved meal editor | [`screens/food.md`](./screens/food.md) |

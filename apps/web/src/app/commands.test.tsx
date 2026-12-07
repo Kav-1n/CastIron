@@ -492,4 +492,157 @@ describe('app/commands (PL-7, WCAG 2.1.4)', () => {
     fireEvent.keyDown(window, { key: 'я', code: 'KeyZ', ctrlKey: true });
     expect(undoSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('lists palette-only commands in Mod+K without <kbd>, ignores them on keydown without throwing, and omits them from ?', async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    const globalKeyless = vi.fn();
+    const acceptCheckIn = vi.fn();
+    const keepTargets = vi.fn();
+    const registry = buildRegistry([
+      {
+        commands: [
+          {
+            id: 'targets.recalc',
+            label: 'Recalculate targets',
+            scope: 'global',
+            run: globalKeyless,
+          },
+          {
+            id: 'checkin.accept',
+            label: 'Accept check-in',
+            scope: '/check-in',
+            run: acceptCheckIn,
+          },
+          {
+            id: 'checkin.keep',
+            label: 'Keep current targets',
+            scope: '/check-in',
+            run: keepTargets,
+          },
+        ],
+      },
+    ]);
+
+    const windowErrors: ErrorEvent[] = [];
+    const onWindowError = (event: ErrorEvent) => {
+      windowErrors.push(event);
+    };
+    window.addEventListener('error', onWindowError);
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const { rerender } = render(
+        <RegistryContext.Provider value={registry}>
+          <CommandProvider pathname="/check-in" navigate={navigate}>
+            <button type="button">Check-in body</button>
+          </CommandProvider>
+        </RegistryContext.Provider>,
+      );
+
+      // Keydowns across all four matchers (Mod+Enter, g-chord, single key, ?) never throw and never run keyless commands
+      fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+      fireEvent.keyDown(window, { key: 'x' });
+      fireEvent.keyDown(window, { key: 'g' });
+      fireEvent.keyDown(window, { key: 'x' });
+      fireEvent.keyDown(window, { key: 'g' });
+      fireEvent.keyDown(window, { key: 't' });
+      expect(navigate).toHaveBeenCalledWith('/today');
+      expect(globalKeyless).not.toHaveBeenCalled();
+      expect(acceptCheckIn).not.toHaveBeenCalled();
+      expect(keepTargets).not.toHaveBeenCalled();
+      expect(windowErrors).toEqual([]);
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      // Open `?` dialog: keyless global and scoped commands are omitted; "Current page" section disappears
+      // because every scoped command on `/check-in` is keyless.
+      fireEvent.keyDown(window, { key: '?' });
+      expect(
+        await screen.findByRole('heading', { name: 'Keyboard shortcuts' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Global')).toBeInTheDocument();
+      expect(screen.queryByText('Current page')).not.toBeInTheDocument();
+      expect(screen.queryByText('Recalculate targets')).not.toBeInTheDocument();
+      expect(screen.queryByText('Accept check-in')).not.toBeInTheDocument();
+      expect(screen.queryByText('Keep current targets')).not.toBeInTheDocument();
+      // Keyed global shortcuts still appear in `?`
+      expect(screen.getByText('Go to Today')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Close Keyboard shortcuts' }));
+
+      // Open Command Palette on `/check-in`: global and scoped keyless commands appear with no <kbd>
+      fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+      await screen.findByLabelText('Search commands and actions');
+
+      const globalOption = await screen.findByRole('option', { name: 'Recalculate targets' });
+      const acceptOption = screen.getByRole('option', { name: 'Accept check-in' });
+      const keepOption = screen.getByRole('option', { name: 'Keep current targets' });
+      expect(globalOption.querySelector('kbd')).toBeNull();
+      expect(acceptOption.querySelector('kbd')).toBeNull();
+      expect(keepOption.querySelector('kbd')).toBeNull();
+
+      // Choosing a keyless command from the palette runs it exactly once
+      await user.click(acceptOption);
+      expect(acceptCheckIn).toHaveBeenCalledTimes(1);
+      expect(keepTargets).not.toHaveBeenCalled();
+      expect(globalKeyless).not.toHaveBeenCalled();
+
+      // On another route (`/today`), global keyless stays in the palette while `/check-in` scoped ones do not
+      rerender(
+        <RegistryContext.Provider value={registry}>
+          <CommandProvider pathname="/today" navigate={navigate}>
+            <button type="button">Today body</button>
+          </CommandProvider>
+        </RegistryContext.Provider>,
+      );
+
+      fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+      await screen.findByLabelText('Search commands and actions');
+      const globalOnToday = await screen.findByRole('option', { name: 'Recalculate targets' });
+      expect(globalOnToday.querySelector('kbd')).toBeNull();
+      expect(screen.queryByRole('option', { name: 'Accept check-in' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('option', { name: 'Keep current targets' }),
+      ).not.toBeInTheDocument();
+
+      await user.click(globalOnToday);
+      expect(globalKeyless).toHaveBeenCalledTimes(1);
+
+      expect(windowErrors).toEqual([]);
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('error', onWindowError);
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it('shows only keyed scoped commands under Current page in ? when keyed and keyless share a scope', async () => {
+    const keyedRun = vi.fn();
+    const keylessRun = vi.fn();
+    const registry = buildRegistry([
+      {
+        commands: [
+          { id: 'food.new', keys: 'n', label: 'Add food', scope: '/food', run: keyedRun },
+          { id: 'food.palette', label: 'Food palette only', scope: '/food', run: keylessRun },
+        ],
+      },
+    ]);
+
+    render(
+      <RegistryContext.Provider value={registry}>
+        <CommandProvider pathname="/food/2026-12-06" navigate={() => {}}>
+          <button type="button">Food</button>
+        </CommandProvider>
+      </RegistryContext.Provider>,
+    );
+
+    fireEvent.keyDown(window, { key: 'n' });
+    expect(keyedRun).toHaveBeenCalledTimes(1);
+    expect(keylessRun).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: '?' });
+    expect(await screen.findByRole('heading', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
+    expect(screen.getByText('Current page')).toBeInTheDocument();
+    expect(screen.getByText('Add food')).toBeInTheDocument();
+    expect(screen.queryByText('Food palette only')).not.toBeInTheDocument();
+  });
 });

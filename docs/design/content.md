@@ -90,6 +90,46 @@ Values entered by the user are **stored as entered** (`Measure = { value, unit }
 - **Numbers-light mode description (WB-2 — `/settings/wellbeing`):**
   > `"Hide calories, daily energy bars, and body weight numbers across the app. Your food log, protein, water, and workouts stay right where they are."`
 
+**B7a1 (targets & onboarding):**
+- **Low BMI (`lowBmi` — `/onboarding/summary`, `/targets`):**
+  > `"Weight-loss targets and goal weights below BMI 18.5 aren't offered; choose Maintain or adjust your`
+  > `goal weight."`
+- **Custom-split fit warning (`/targets`):**
+  - **Standard mode:**
+    > `"This split needs at least {minimum}/day. Lower protein or fat, or choose a preset."`
+  - **Numbers-light mode:**
+    > `"This split doesn't fit your energy target. Lower protein or fat, or choose a preset."`
+- **Custom-split fallback (K22 — `/targets`):**
+  > `"Your custom split doesn't fit your current energy target, so Castiron is using Balanced for now.`
+  > `[Edit split]"`
+- **Onboarding setup failure (`/onboarding/summary`):**
+  > `"Setup couldn't be saved. Your answers are kept, so try again."`
+
+**B7c (weekly check-in — `/check-in`):**
+- **Low BMI (`lowBmi`):**
+  > `"Weight-loss targets pause at BMI 18.5 or below. Switch to Maintain on Targets."`
+- **Custom-split invalid (`invalid`, `reason: 'customSplit'`):**
+  > `"Your custom split no longer fits the new energy target."`
+- **Generic invalid (`invalid`, other reasons):**
+  > `"Castiron couldn't compute a check-in from your current data. Check your details on Targets."`
+
+**Install (ON-4 — B7a1 welcome tip, B8 Today card `settings.install` and Settings `storage`):**
+- **Welcome tip (`/welcome`, iOS Safari outside the Home Screen app):**
+  > `"Add to Home Screen to keep your data safe from Safari's 7-day cleanup."` + `"How to install"`
+- **Desktop install button (`/welcome` and Settings `storage`, when the browser offers installing):**
+  `"Install Castiron"`
+- **Today card (iOS Safari outside the Home Screen app, after onboarding):**
+  > Title: `"Add Castiron to your Home Screen"`
+  > Body: `"Installing keeps your data safe from Safari's 7-day cleanup and enables full-screen workouts. Tap Share,`
+  > `then Add to Home Screen."`
+  > Actions: `"How to install"` (expands the two steps) · `"Not now"` (hides the card on this device for 30 days).
+- **The two steps (behind every `"How to install"`, and in Settings `storage`):**
+  > `"1. Tap Share in Safari's toolbar (or tap ⋯, then Share)."`
+  > `"2. Choose Add to Home Screen, then tap Add."`
+  > *(iOS 26 and later show an "Open as Web App" switch in that sheet, on by default; the steps don't mention it.
+  > The real-iPhone checklist confirms the steps on the current iOS.)*
+- **Settings `storage` when installed:** `"Installed"`
+
 ### 3.3 Numbers-light mode rules (PRD WB-2 — single source of truth)
 
 Every screen spec references these normative rules when `settings.wellbeing.numbersLight === true`:
@@ -126,10 +166,10 @@ Every error message follows a **two-part structure**: (1) what happened in plain
 ### 4.2 Auth & API error mapping (ARCH §8.1, ADR-0005)
 | Error code | User-facing copy |
 |---|---|
-| `unauthorized` (login) | `"Username or passphrase is incorrect."` *(Uniform per ADR-0005; never reveal whether username exists)* |
+| `unauthorized` (login) | `"Username or passphrase wasn't recognised."` *(Uniform per ADR-0005; never reveal whether username exists)* |
 | `username_taken` | `"That username is already taken. Try another one."` |
 | `signup_closed` | `"New account sign-ups are closed on this server. You can keep using Castiron locally on this device."` |
-| `rate_limited` | `"Too many attempts. Try again in {N} minutes."` |
+| `rate_limited` | `"Too many attempts. Try again in {N} minutes."` / `"Too many attempts. Try again in 1 minute."` *(`{N}` from `Retry-After`, B8 deliverable 6)* |
 | `stale_key` (409) | `"Your account was reset on another device. Choose whether to merge this device's data or start fresh from your account."` |
 | `quota_exceeded` (507) | `"Your encrypted sync storage is full (50 MB). You can still log locally and export your data."` |
 | `payload_too_large` (413) | `"This item is too large to sync (over 40 KB). Split large recipes into two smaller ones."` |
@@ -137,8 +177,262 @@ Every error message follows a **two-part structure**: (1) what happened in plain
 | Newer schema record (`v > known`, ARCH §4.7) | `"Update Castiron to edit this"` *(Inline read-only banner on the affected record)* |
 | Offline on network action | `"You're offline. This action needs a connection—your local logs still work normally."` |
 
+**B8 (account errors):**
+
+| Error code | User-facing copy |
+|---|---|
+| `rate_limited` (missing or invalid `Retry-After`) | `"Too many attempts. Try again in a few minutes."` |
+| `unauthorized` (`recoverStart`) | `"Username or recovery key wasn't recognised."` |
+| `unauthorized` (`verifyKit`) | `"That recovery key didn't match this account."` |
+| `unauthorized` (`recoverFinish`) | `"Recovery session expired. Start recovery again."` |
+| `unauthorized` (`reauth`: passphrase, kit rotation, delete) | `"Current passphrase wasn't recognised."` |
+| `unauthorized` (`session`) | `"Your session ended. Sign in again to resume syncing."` |
+| `bad_request` | `"Castiron sent something the server couldn't read. Try again; if it keeps happening, copy a report from Diagnostics."` |
+| `forbidden` | `"The server blocked this request for security. Reload Castiron and try again."` |
+| `not_found` | `"That item no longer exists on the server."` |
+| `gone` | `"Sync is catching up with your account. This can take a moment."` |
+| `batch_id_reused` | `"Sync hit a hiccup and will retry automatically."` |
+| `server_error` | `"The sync server had a problem. Your data is safe on this device; try again later."` |
+
 ### 4.3 Plain-language E2E privacy summary (AC-5)
 Used on `/account`, `/account/signup`, and `/about`:
 > **What the sync server can see:** your username, how many encrypted records you store, their sizes, and when your devices sync.
 > **What the sync server cannot see:** your food diary, workouts, weights, targets, notes, or custom foods—they are encrypted on your device before upload.
 > **Important:** Because we never have your passphrase or recovery key, losing both with no signed-in device left means the cloud copy cannot be recovered. Keep your recovery kit somewhere safe.
+
+**B8 (export plaintext notice — `/data`):**
+> `"Exports are unencrypted files so you can read and move them anywhere — store them somewhere safe."`
+
+---
+
+## 5. Ask your AI (FD-11)
+
+Copy for `/food/$day/ask-ai` ([`screens/food.md`](./screens/food.md) Route 8; [ADR-0008](../adr/0008-ask-your-ai.md)).
+The strings follow §1: sentence case, no exclamation marks, errors in two parts. `{n}` is formatted with
+`lib/format.ts`; `{section}`, `{day}` and `{query}` are inserted as plain text. Code keeps these strings in
+`apps/web/src/features/nutrition/ask-ai/copy.ts`, except the prompt, which lives in core. The primary button
+`"Copy prompt & share photo"` is longer than §1's 1–3 words on purpose: it names both things the tap does.
+
+### 5.1 Prompt (`ASK_AI_PROMPT_VERSION = 1`)
+The text between the fences is `ASK_AI_PROMPT` in `packages/core/src/text/assistant-reply.ts`, character for
+character: LF line endings, straight quotes, no trailing new line. A unit test compares the two. Changing the text
+means bumping the version, editing both places and re-running the extractor tests (ADR-0008 §3). The prompt carries
+no user data.
+
+```text
+List every food and drink in this photo for my food diary.
+
+Reply with one code block and nothing else. Put one item per line, amount first,
+for example "120 g cooked white rice" or "250 ml orange juice".
+
+- Estimate each food's weight as served, in whole grams. Use ml for drinks.
+- Give one number per item, never a range.
+- Say how it was cooked when you can tell (grilled, fried, boiled).
+- Put cooking oil, butter, sauces and dressings on their own lines.
+- Add a brand only if you can read it in the photo.
+- No calories, macros, totals or comments.
+```
+
+Why each line is there: amount-first lines are Multi-Add's own grammar; the code block keeps the list apart from
+chat, and chat apps usually give a code block its own copy button; one number avoids ranges; separate lines for fats
+target the biggest source of error; "no calories" keeps nutrition in Castiron's database.
+
+### 5.2 Entry and page
+| Where | Copy |
+|---|---|
+| Route 3, Quick tab button | `"Ask AI"` (accessible name `"Ask AI about a meal photo"`) |
+| Page heading (`h1`) | `"Ask your AI"` |
+| Under the heading | `"{section} · {day}"`, for example `"Lunch · Today"` (day labels per §2.2) |
+| Intro | `"Get a food list from ChatGPT, Claude or Gemini, then check it here."` |
+| Step headings (screen readers) | Visually hidden prefix `"Step {i} of {total}: "` before each step heading |
+| Bottom of the steps | `"Rather type it?"` + button `"Describe instead"` (opens Multi-Add) |
+
+### 5.3 Privacy notice (first use on each device)
+> Title: `"Before you send a photo"`
+> Body (three short paragraphs):
+> `"Your photo goes to the AI app you choose, under that app's privacy terms."`
+> `"Castiron removes location and camera details first, and never uploads or keeps your photo."`
+> `"Calories and nutrients come from Castiron's food database, not from the AI."`
+> Actions: `"Continue"` (primary) · `"Not now"`
+
+### 5.4 Photo step
+| Where | Copy |
+|---|---|
+| Step heading | `"Photo"` |
+| Button, no photo yet | `"Choose photo"` |
+| Button while working (also announced) | `"Preparing photo…"` |
+| Status when ready | `"Photo ready. Location data removed."` |
+| Thumbnail alt text | `"Your meal photo"` |
+| Buttons with a photo | `"Change photo"` · `"Remove"` |
+| Status after Remove | `"Photo removed."` |
+| Photo can't be opened | `"Castiron couldn't open this photo. Choose a JPEG or PNG, or describe the meal instead."` |
+| Buttons after that error | `"Choose another"` (the photo button) · `"Describe instead"` |
+
+### 5.5 Ask step
+Share flow (iPhone):
+
+| Where | Copy |
+|---|---|
+| Step heading | `"Ask your AI"` |
+| Primary button | `"Copy prompt & share photo"` |
+| Other buttons | `"Copy prompt"` · `"Save photo"` |
+| Hint | `"Pick ChatGPT, Claude or Gemini, then paste the prompt there. If your AI app isn't listed, tap Save Image, then attach the photo in the app."` |
+| Links | `"Open:"` `"ChatGPT"` `"Claude"` `"Gemini"`; each link's accessible name adds `", opens in a new tab"` |
+| Prompt disclosure | `"See the prompt"` (shows the §5.1 text, read-only and selectable) |
+| Instead of the photo buttons, before a photo | `"Choose a photo first."` |
+
+Copy-photo flow (desktop):
+
+| Where | Copy |
+|---|---|
+| Step 2 heading | `"Copy the photo"` |
+| Step 2 button and text | `"Copy photo"` · `"Paste it into a new chat:"` followed by the three links |
+| Step 2 other buttons | `"Save photo"` · `"Share photo"` (only when sharing files works) |
+| Step 3 heading | `"Copy the prompt"` |
+| Step 3 button and text | `"Copy prompt"` · `"Paste it with the photo, then send."` · `"See the prompt"` |
+
+Basic flow (no file sharing and no image copy): step heading `"Ask your AI"`, buttons `"Copy prompt"` ·
+`"Save photo"`, the links and `"See the prompt"`, with the hint
+`"Save the photo and attach it to a new chat in your AI app. Then copy the prompt and paste it there."`
+
+Statuses and failures (all flows):
+
+| When | Copy |
+|---|---|
+| Prompt copied (status, 4 s) | `"Prompt copied."` |
+| Photo copied (status, 4 s) | `"Photo copied."` |
+| Prompt copy failed | `"Couldn't copy the prompt. Try again, or copy it from See the prompt."` |
+| Photo copy failed | `"Couldn't copy the photo. Save it instead, then attach it in the chat."` |
+| Share sheet failed (not closed by the user) | `"Couldn't open the share sheet. Save the photo instead, then attach it in your AI app."` |
+| Share sheet closed by the user | *(nothing)* |
+| Save photo | *(nothing; the browser shows its own download prompt; file name `castiron-meal.jpg`)* |
+
+### 5.6 Paste step
+| Where | Copy |
+|---|---|
+| Step heading | `"Paste the answer"` |
+| Text box label | `"Your AI's answer"` |
+| Help text under the box | `"Paste the whole answer or just the list."` |
+| Buttons | `"Paste"` · `"Find foods"` (at ≥ 1024 px a `<kbd>` hint shows `⌘ Enter` on Apple devices, `Ctrl Enter` elsewhere) |
+| Paste blocked, touch screen | `"Touch and hold in the box, then tap Paste."` |
+| Paste blocked, otherwise | `"Click in the box and press Ctrl+V (⌘V on a Mac)."` |
+| Clipboard empty | `"Your clipboard is empty. Copy the answer in your AI app first."` |
+
+Answer problems (`FieldError` under the box; the keys are `extractAssistantFoodLines` errors, see
+`docs/task-specs/B5c.md`):
+
+| Key | Copy |
+|---|---|
+| `empty` | `"There's no answer to read yet. Paste your AI's answer into the box."` |
+| `tooLong` (over 10,000 characters) | `"That answer is over 10,000 characters. Copy just the food list and paste it again."` |
+| `noFoods` | `"No foods with grams or ml found in this answer. Ask your AI to answer in the format from the prompt, or describe the meal instead."` + `"Describe instead"` |
+| `tooManyItems` (over 50 foods) | `"That answer lists more than 50 foods. Paste up to 50 at a time."` |
+
+### 5.7 Review
+| Where | Copy |
+|---|---|
+| Heading | `"Check the foods ({n})"` |
+| Banner (every mode, including Numbers-light) | `"AI photo estimates are often off by about a third. Check the grams before you add them."` |
+| Chip on every row | `"AI estimate"` (also part of the row's accessible name: `"…, AI estimate"`) |
+| Unmatched row (B5a's copy, unchanged) | `"No match found for '{query}'"` · `"Search again"` · `"Create food"` |
+| Skipped lines | `"Skipped 1 line."` / `"Skipped {n} lines."` |
+| Skipped lines disclosure | `"Show skipped lines"` / `"Hide skipped lines"` |
+| Reason next to each skipped line | `"No grams or ml"` · `"Couldn't read this line"` |
+| Save button | `"Add all ({n})"` |
+| Group label stored on the saved entries | `"AI estimate"` |
+| After saving | B5a's Multi-Add Undo toast, unchanged |
+
+Numbers-light mode (§3.3) changes no string on this page: the review hides energy values as Multi-Add does, and the
+banner and chips are about grams, so they stay.
+
+---
+
+## 6. Gyms & equipment (PG-8)
+
+Copy for gym profiles and equipment fit: [`screens/train.md`](./screens/train.md) "Gyms and equipment fit (PG-8)",
+[`screens/onboarding.md`](./screens/onboarding.md) step 5 and
+[`screens/account-settings-data.md`](./screens/account-settings-data.md) section `equipment`. The strings follow §1:
+sentence case, no exclamation marks, plain words. `{gym}` is a gym's name, `{program}` a program's name, and
+`{exercise}`, `{from}` and `{to}` are exercise names, all inserted as plain text; `{exercises}` is a list of exercise
+names joined with `", "`; `{n}` and `{m}` are counts formatted with `lib/format.ts`. Task specs write the same
+placeholders as `<gym>`, `<program>` and `<n>`. B6a (Settings, the swap sheet, the chip and the gym switcher) and
+B6b-1 (templates, onboarding and adapting) use these strings verbatim.
+
+### 6.1 Gym profiles
+| Where | Copy |
+|---|---|
+| Settings section title | `"Gyms & equipment"` |
+| Default gym name (new users) | `"Gym"` |
+| Preset names (also the name of a gym added from a preset) | `"Full gym"` · `"Home gym"` · `"Dumbbells & bench"` · `"Bodyweight"` |
+| Badge on the active gym | `"Active"` |
+| Buttons | `"Add gym"` · `"Set as active"` · `"Delete gym"` · `"Start from a preset"` |
+| Name field label | `"Gym name"` |
+| Empty name | `"Enter a name for this gym."` |
+| `Add gym` with 5 gyms (disabled) | `"You can keep up to 5 gyms."` |
+| `Delete gym` on the last gym (disabled) | `"You need at least one gym."` |
+| Note under the equipment checklist | `"Bodyweight exercises always count."` |
+| After deleting | `"Deleted {gym}"` + `"Undo"` |
+| Onboarding disclosure (step 5) | `"Customize equipment"` |
+
+### 6.2 Equipment labels and "Needs …" lines
+| Item | Checklist label | In a "Needs …" line |
+|---|---|---|
+| `barbell` | `"Barbell"` | `"a barbell"` |
+| `ezBar` | `"EZ bar"` | `"an EZ bar"` |
+| `dumbbell` | `"Dumbbells"` | `"dumbbells"` |
+| `kettlebell` | `"Kettlebells"` | `"a kettlebell"` |
+| `cable` | `"Cable"` | `"a cable machine"` |
+| `machine` | `"Machines"` | `"a machine"` |
+| `smith` | `"Smith machine"` | `"a Smith machine"` |
+| `band` | `"Bands"` | `"a band"` |
+| `other` | `"Other equipment"` | `"other equipment"` |
+| `rack` | `"Rack"` | `"a rack"` |
+| `bench` | `"Bench"` | `"a bench"` |
+| `pullUpBar` | `"Pull-up bar"` | `"a pull-up bar"` |
+| `dipBars` | `"Dip bars"` | `"dip bars"` |
+
+A "Needs …" line is `"Needs "` followed by the items `missingFor` returns, in this table's order, joined with `", "`
+and a final `" and "` (no serial comma, no full stop): `"Needs a bench"`, `"Needs a barbell and a rack"`,
+`"Needs a barbell, a rack and a bench"`. Bodyweight never appears, because bodyweight exercises fit every gym.
+
+### 6.3 Training
+| Where | Copy |
+|---|---|
+| Gym switcher (2 or more gyms) | `"Training at: {gym}"` |
+| Filter chip | `"Fits {gym}"` |
+| Swap sheet heading | `"Suggested for {gym}"` |
+| Swap sheet button | `"Show all equipment"` |
+| Reason labels | `"Closest match"` (from the exercise's substitution chain) · `"Same movement"` (same movement pattern) · `"Same main muscles"` (shares a main muscle) |
+| Swap sheet with no suggestions | `"Nothing at {gym} is close to {exercise}. Search below, or show all equipment."` |
+| Start sheet title | `"{n} exercises don't fit {gym}"` / `"1 exercise doesn't fit {gym}"` |
+| Start sheet buttons | `"Adapt for {gym}"` (primary) · `"Start as planned"` |
+| Start sheet helper | `"Swaps in the closest exercises for this workout only. Your routine stays the same."` |
+| Program notice | `"{n} exercises in {program} don't fit {gym}."` / `"1 exercise in {program} doesn't fit {gym}."` |
+| Program notice actions | `"Adapt program"` · `"Not now"` · `"See changes"` |
+| Program notice with 2 or more gyms | `"This changes {program} at every gym. To adapt one workout only, start it and choose Adapt for {gym}."` |
+| After `Adapt program` | `"Adapted {program} for {gym}: {n} swaps"` / `"Adapted {program} for {gym}: 1 swap"` + `"Undo"` |
+| A swap under `See changes` | `"{from} → {to} · {reason}"`, with a reason label from this table |
+
+### 6.4 Programs and onboarding
+| Where | Copy |
+|---|---|
+| Fit line, nothing changes | `"Fits {gym}"` |
+| Fit line with swaps | `"{n} swaps for {gym}"` / `"1 swap for {gym}"` |
+| Added when exercises are left out | `" · {m} left out"`, for example `"6 swaps for Bodyweight · 2 left out"` |
+| Fit line when exercises are left out but nothing is swapped | `"{m} left out for {gym}"` |
+| Disabled template (too few exercises fit) | `"Not enough exercises for {gym}"` |
+| Disabled 5/3/1 or GZCLP | The §6.2 "Needs …" line, for example `"Needs a barbell and a rack"` |
+| A swap in a template preview | `"{from} → {to}"` |
+| Left-out list | `"Left out — nothing similar fits {gym}: {exercises}"` |
+
+## 7. Today (TD-1)
+
+### 7.1 Customize sheet
+| Where | Copy |
+|---|---|
+| Sheet title | `"Customize Today"` |
+| Sheet description | `"Choose which cards appear on this device and set their order."` |
+| Notice row (cards with `order` below 20), under its show/hide switch | `"Appears at the top when needed"` |
+| Move buttons (accessible names; notice rows have none) | `"Move {card} up"` · `"Move {card} down"` |
+| Footer | `"Reset default"` · `"Done"` |
+| No cards contributed yet | `"No summary cards are available to customize yet."` |

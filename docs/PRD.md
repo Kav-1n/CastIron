@@ -47,6 +47,7 @@ Users must be **13+**. Under-18s get training and maintenance-energy features on
 | Barcode | — | Paywalled since 2022 | Cronometer (free) | Free; local → USDA shards → Open Food Facts (consented) |
 | Strength logging | Good, per-exercise back-and-forth | Weak (0 kcal, no progression) | Hevy/Strong | Single-scroll logger, inline Previous, 1-tap repeat |
 | Progression | Manual | None | Alpha/Liftosaur (paid/complex) | Double / linear / RIR-based presets, deload prompts |
+| Plans & equipment | Wizard asks for your equipment (free); swaps and custom exercises need Plus | — | Fitbod (paid), Alpha Progression (plans need Pro): gym equipment profiles | Up to 5 gym profiles; templates and swaps fit your gym; one-tap adapt with Undo; free |
 | Strength Score | Paywalled, volatile weekly drops | — | — | Free, DOTS-normalized, never drops from progress/swaps, explained |
 | Expenditure | — | Static | MacroFactor ($72+/yr) | Adaptive TDEE, weekly check-in, free |
 | Desktop | Coach portal only | Weak web | Hevy/Cronometer web | Full PWA parity + split panes |
@@ -66,13 +67,13 @@ Priority: **M** = Must (MVP), **S** = Should (v1.0 if ready), **L** = Later (not
 
 | Area | M | S | L |
 |---|---|---|---|
-| Onboarding & profile | Local-first start, units, profile, goal, targets summary, disclaimers | Program suggestion from experience/days/equipment | Import-first onboarding |
+| Onboarding & profile | Local-first start, units, profile, goal, targets summary, disclaimers | Program suggestion from experience/days/equipment, fitted to your gym | Import-first onboarding |
 | Today | Remaining kcal/macros, quick actions, today's workout, weight trend, check-in card, sync status | Customisable cards | Widgets |
 | Food diary | Sections + timeline toggle, edit/move/copy/delete + undo, Copy Yesterday, quick add, water, day complete flag, micronutrient drawer | Multi-select bulk actions, day notes | Fasting timer, meal planner |
-| Food data | Offline USDA search, provenance pills, servings, custom foods, recipes with cooked weight, saved meals, barcode tiers, validation badges, OFF consent | Natural-text multi-add, OFF branded name search, smart time-of-day recents | Label OCR, URL recipe import, regional packs |
+| Food data | Offline USDA search, provenance pills, servings, custom foods, recipes with cooked weight, saved meals, barcode tiers, validation badges, OFF consent | Natural-text multi-add, OFF branded name search, smart time-of-day recents, Ask your AI (photo through the user's own assistant) | Label OCR, URL recipe import, regional packs |
 | Targets | Formula targets, adaptive TDEE + weekly check-in, macro presets, floors/caps, manual mode, "off" mode | Training-day calorie shift, maintenance-break suggestions | Custom micronutrient targets per nutrient |
 | Training | Exercise library + custom exercises, single-scroll logger, set types, RIR/RPE optional, auto rest timer + wake lock, supersets, warm-ups, plate math, kg/lb, bodyweight & cardio tracking modes | Readiness check-in, share card | Video demos, Watch, Live Activities |
-| Programs | Routines, templates (PPL, Upper/Lower, Full Body, 5/3/1, GZCLP), schedules, progression presets, deload prompts, pain flag | Routine folders | Custom rule editor |
+| Programs | Routines, templates (PPL, Upper/Lower, Full Body, 5/3/1, GZCLP), schedules, progression presets, deload prompts, pain flag, gym profiles with equipment-aware templates and swaps | Routine folders | Custom rule editor |
 | Progress | Strength Score (overall + groups) with explanation, PRs, exercise history charts, weekly volume vs target, recovery heatmap (estimate), nutrition trends, weight trend | Micronutrient averages, calendar heatmap | Age-normalised score, percentiles |
 | Body | Weigh-ins, EWMA trend, measurements, local progress photos + compare | Body-fat entry assists | Photo sync |
 | Account & sync | Optional account, E2E sync, recovery kit, sessions list, change passphrase, recover, reset, delete, sign-out options | Periodic recovery-kit check | Passkeys (v1.1), email recovery |
@@ -92,7 +93,8 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   "Not medical advice". *AC:* every step has "Skip"; skipping profile leaves targets off with a prompt to finish;
   values outside §1 valid ranges ask for confirmation; under-18 hides lose/gain and rates.
 - **ON-3 (S) Program suggestion.** Experience, days/week and equipment suggest a template (§6.7). *AC:* accepting
-  creates the program and its routines; "Not now" skips.
+  creates the program and its routines, fitted to the chosen equipment (PG-8); "Not now" skips the program but
+  keeps the equipment choice; 5/3/1 and GZCLP are offered only with a barbell, rack and bench.
 - **ON-4 (M) Install guidance.** *AC:* on iOS Safari (not standalone) a dismissible card explains Share → Add to Home
   Screen and why (permanent storage); desktop shows the browser install action where supported.
 
@@ -147,6 +149,17 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   matches, editable, then "Add all". Works with iOS dictation. Parser in `core/text`, deterministic.
 - **FD-9 (S) Branded name search** on Open Food Facts on explicit submit only (consent; ≤ 1 request/6 s).
 - **FD-10 (S) Smart recents** weighted by time of day (foods usually logged around now rank first).
+- **FD-11 (S) Ask your AI.** Log a meal from a photo with the assistant the user already uses (ChatGPT, Claude or
+  Gemini; free plans work), with no AI service, API key or account connection in Castiron (ADR-0008). Add Food → Ask
+  AI: take or pick a photo; "Copy prompt & share photo" copies a fixed prompt and opens the share sheet; the user
+  pastes the prompt in their AI app and pastes the reply back. The AI only names foods and estimates grams (ml for
+  drinks); energy and nutrients always come from Castiron's food database. *AC:* the photo is re-encoded on the
+  device (no EXIF/GPS, long edge ≤ 2,048 px), kept in memory only, and never stored, synced or uploaded; Castiron
+  makes no network request in the flow; a privacy notice shows before first use on each device; desktop gets a
+  copy-photo flow, and Copy prompt, Save photo and Describe instead (FD-8) remain as fallbacks; a pasted reply
+  (≤ 10,000 characters; code block, list or table) becomes FD-8's review rows with skipped lines counted; every row
+  shows an "AI estimate" chip under a banner that photo portions are often off by about a third; nothing is saved
+  until "Add all", and saved entries are marked as estimates; numbers-light (WB-2) holds.
 
 ### 6.5 Targets and adaptive expenditure (TG)
 - **TG-1 (M) Formula targets.** BMR (Mifflin; Katch-McArdle when body fat % known) × PAL; goal delta from rate (§3);
@@ -187,6 +200,8 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
 - **TR-7 (M) Bodyweight and cardio.** Bodyweight exercises use my latest trend weight for system load; time/distance
   modes record duration/distance.
 - **TR-8 (M) Edit flow.** Reorder, replace (keeps sets), add notes per exercise/workout, edit past workouts.
+  *AC:* Replace suggests up to 8 similar exercises that fit the active gym (PG-8), and "Show all equipment" lists
+  the rest.
 - **TR-9 (M) Finish summary.** Duration, sets, volume, PRs hit, Strength Score change; option to save as routine.
   An active workout resumes after app restart and is visible on other devices after sync.
 - **TR-10 (S) Readiness check-in** (1–5) at start; feeds deload signals (§10).
@@ -205,6 +220,14 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   signals (§10); deload prescription sets −50%, load −10%.
 - **PG-6 (M) Pain flag** on a set/exercise pauses progression for that exercise until cleared (§13).
 - **PG-7 (S) Routine folders.**
+- **PG-8 (M) Gym profiles & equipment-aware plans.** As a lifter who trains in more than one place, I save up to 5
+  gyms (a name, equipment and fixed kit: rack, bench, pull-up bar, dip bars) from presets (Full gym, Home gym,
+  Dumbbells & bench, Bodyweight) or by ticking items, and pick one as active. *AC:* bodyweight exercises always
+  count as available; a template instantiated for a gym swaps in the closest exercise the gym supports and lists any
+  it leaves out; during a workout, Replace and the add-exercise sheet show exercises that fit the active gym by
+  default; starting a routine the gym can't do as planned offers a one-session adaptation that leaves the routine
+  unchanged; a whole program can be adapted in one write with Undo; all of it works offline, free, without an
+  account.
 
 ### 6.8 Progress (PR)
 - **PR-1 (M) Strength Score** 0–600 overall and per group (Legs, Back, Chest, Shoulders, Arms) with level labels,
@@ -259,7 +282,7 @@ Implements ADR-0003/0005; flows listed in ADR-0005 §4.
   logger + exercise history, program editor + preview); safe areas respected in standalone mode.
 - **PL-7 (S) Desktop keyboard shortcuts** (search, new entry, next/previous day, help overlay `?`).
 - **PL-8 (M) Settings:** units, energy unit, diary sections/mode, targets mode, RIR/RPE display, rest defaults,
-  equipment (bars, plates, dumbbells), theme (system/light/dark), wake lock, Open Food Facts lookups, numbers-light,
+  gyms & equipment (gym profiles; bars, plates, dumbbells), wake lock, Open Food Facts lookups, numbers-light,
   pregnancy/lactation, account, export/import, diagnostics, about.
 
 ### 6.13 Wellbeing and safety (WB)
@@ -315,7 +338,7 @@ Implements ADR-0003/0005; flows listed in ADR-0005 §4.
 ## 10. MVP release criteria (definition of done)
 1. Every **Must** story has passing automated tests (unit/component/E2E as appropriate), mapped by story ID.
 2. `npm run ci` green: lint, typecheck, unit + coverage gates, build, Playwright Chromium + WebKit, axe (no serious
-   or critical issues on primary screens, light and dark), no CSP violations, audit clean.
+   or critical issues on primary screens, in the dark theme), no CSP violations, audit clean.
 3. Budgets in §9 measured and recorded (Q4).
 4. Security review (Q2) has no open high/critical findings.
 5. Data licences register and in-app attributions complete; K6 primary-source checks done or the affected values
@@ -326,8 +349,9 @@ Implements ADR-0003/0005; flows listed in ADR-0005 §4.
 
 ## 11. Non-goals (v1.0)
 Android; native iOS/macOS apps; Apple Watch; Apple Health/Google Fit integration; paid tiers, ads or affiliate
-links; AI photo logging or chatbots; social feeds, followers, leaderboards; coaching marketplace; meal planning;
-crowd-sourced shared food database; syncing progress photos.
+links; in-app AI food recognition, chatbots, or AI-account connectors and sign-ins (photo logging goes through the
+user's own assistant instead: FD-11, ADR-0008); social feeds, followers, leaderboards; coaching marketplace; meal
+planning; crowd-sourced shared food database; syncing progress photos.
 
 ## 12. Later roadmap (post-MVP candidates)
 Passkeys + PRF unlock (v1.1) · rest-timer Web Push (B9) · nutrition-label OCR · Apple Health export via Shortcuts

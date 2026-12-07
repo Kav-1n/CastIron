@@ -2,8 +2,8 @@
 
 Common rules: `docs/task-specs/_build-common.md`. Read it, but these differences override it:
 - Model: gemini-4-carbon-high (fallback: claude-opus-5-5-high). A reviewer from a different model family verifies it.
-- Worktree: a new child of `Kav1n/feat-fitness-nutrition-app`, created **after B2, U1, S1 and S2 are merged** (B1 and
-  B3 already are). Commit on your branch.
+- Worktree: a new child of `Kav1n/feat-fitness-nutrition-app`, created **after B4a is merged and the Ask-your-AI docs
+  (ADR-0008, B5c) are committed** (B1, B1b, B1c, B1d, B2, B3, U1, D2, S1 and S2 already are). Commit on your branch.
 - Docs only. Do not run `npm install`/`npm ci`; no code changes.
 
 ## Goal
@@ -21,12 +21,15 @@ checkpoint decision, the merged code). If two sources disagree and no decision s
 - `docs/notes/A1v.md` (issues 1–14) and its triage in `docs/CHECKPOINTS.md` (06:54 entry). Read every CHECKPOINTS entry
   from 06:16 on, and `docs/KNOWN_ISSUES.md`.
 - Notes and reviews: `docs/notes/B1.md`, `B1-review.md`, `B1b.md`, `B1b-review.md`, `B1c.md`, `B1c-review.md`,
-  `B2.md`, `B2-review.md`, `B3.md`, `B3-review.md` (every round), `U1.md`, `U1-review.md`, `S1.md`, `S2.md` and
+  `B1d.md`, `B1d-review.md`, `B2.md`, `B2-review.md`, `B3.md`, `B3-review.md` (every round), `B4a.md`, `B4a-review.md`
+  (every round), `U1.md`, `U1-review.md`, `D2.md`, `D2-review.md`, `S1.md`, `S1-review.md`, `S2.md` and
   `S2-review.md` (its "A1x" rows and issues 25–26).
 - Merged code, to confirm names and values: `packages/core/src/schema/**`, `packages/core/src/nutrition/macros.ts`,
-  `packages/core/src/text/**`, `apps/server/src/**`, `tools/data/**`, and `apps/web/src/**` as far as merged.
-- Specs that consume ARCH: `docs/task-specs/U1.md`, `B4a.md`, `B4b.md`, `B5a.md`, `B6a.md`, `B5b-1.md`, `B5b-2.md`,
-  `B6b-1.md`, `B6b-2.md`, `B7a.md`, `B7b.md`, `B7c.md` and `B8.md`.
+  `packages/core/src/training/gym-fit.ts`, `packages/core/src/training/substitution.ts`, `packages/core/src/text/**`,
+  `apps/server/src/**`, `tools/data/**`, and `apps/web/src/**` as far as merged.
+- Specs that consume ARCH: `docs/task-specs/U1.md`, `U1f.md`, `B1d.md`, `B2b.md`, `B3b.md`, `B4a.md`, `B4b.md`,
+  `B5a.md`, `B5c.md`, `B6a.md`, `B5b-1.md`, `B5b-2.md`, `B6b-1.md`, `B6b-2.md`, `B7a1.md`, `B7a2.md`, `B7b.md`,
+  `B7c.md` and `B8.md`; and `docs/adr/0008-ask-your-ai.md`.
 
 ## Items
 Each item must end up in ARCH (or an ADR amendment) in the section named. Keep the section numbers; add subsections
@@ -72,6 +75,22 @@ rather than renumbering, because other docs cite them.
    - `G_PER_OZ` and the `(unit, per.unit)` conversion rules as built (A1v issue 8).
    - Where `KCAL_PER_GRAM` (4/4/9) lives.
    - The 4P + 4C + 9F fallback applies only when all three macros are present. NU-4 Quick Add marks a derived energy.
+7. **§4.8 gym enums (B1d).** `APPARATUS` is `rack`, `bench`, `pullUpBar`, `dipBars`; `GYM_EQUIPMENT` is `EQUIPMENT`
+   without `bodyweight`, which is always available. Adding a value later needs a settings `v` bump, and for
+   `APPARATUS` also a catalog `format` bump. Take the exact names from `packages/core/src/schema/common.ts`.
+8. **§4.9 gym profiles (B1d; plan maker PG-8).**
+   - `settings.gyms` is `{activeId, list}`: 1–`GYMS_MAX` (5) profiles with unique ids, and `activeId` is in the list.
+     A `GymProfile` is `{id, name, equipment, apparatus}`: name 1–`GYM_NAME_MAX` (40) characters, unique values in
+     both lists. All of `gyms` is one merge unit, added without a `v` bump. The default is one profile "Gym" with
+     everything (`DEFAULT_GYM_ID` `00000000-0000-4000-8000-000000000301`). The presets (`GYM_PRESETS`,
+     `GYM_PRESET_IDS`: `fullGym`, `homeGym`, `dumbbellsBench`, `bodyweight`) are UI data and are never stored.
+     `settings.equipment` stays shared in v1; concurrent edits behave as KNOWN_ISSUES K27 says.
+   - `workouts.gymAdapt` is `{gymId, swappedKeys, leftOutKeys} | null` (default null) and is its own merge unit; the
+     two key lists are unique and disjoint, and together hold at most `ROUTINE_EXERCISES_MAX` keys.
+   - `programs.schemeState.hiddenGymNotices: Uuid[]`, as `docs/task-specs/B6b-1.md` adds it.
+   - In the A.5 limits table: `GYMS_MAX` 5, `GYM_NAME_MAX` 40, and the workout size bound as B1d measured it
+     (20,548 B, about 20.5 kB, at 40 exercises; at most 20/11/6/4 planned sets for 12/20/30/40 slots; see
+     `docs/notes/B1d.md` and the `WORKOUT_EXERCISES_MAX` doc comment).
 
 ### B. Web app and data layer (§2, §3, §5, §6)
 1. **§2 and §2.1.** `features/<area>` includes `targets`. Add the `core/text` module and its import rules: it may
@@ -86,11 +105,11 @@ rather than renumbering, because other docs cite them.
    - the word list and blocklist are fetched through the manifest by B4b's `db/keys.ts`;
    - the loader deletes rows missing from a new bundle before the `meta.catalog` swap.
 3. **§3.3 routes.** Match `docs/design/ia.md`. U1 owns the `/settings` and `/settings/$section` host. Settings slugs:
-   general, privacy and storage (B8); diary (B5a); training and equipment (B6a); wellbeing (B7a).
+   general, privacy and storage (B8); diary (B5a); training and equipment (B6a); wellbeing (B7a1).
 4. **§5.1 and §10.** B4b owns `db/keys.ts`.
 5. **§5.2.** `putMerged(table, record, {enqueue}?)`, as `docs/task-specs/B4a.md` deliverable 3 states it.
 6. **§6 derived caches.**
-   - Owners: `nutritionDaily` is B4a's (read by B5a, B7a, B7b and B7c); `exerciseStats` is B6a's (read by B7b);
+   - Owners: `nutritionDaily` is B4a's (read by B5a, B7a1, B7b and B7c); `exerciseStats` is B6a's (read by B7b);
      `tdee` is B7c's.
    - Inputs: `exerciseStats` reads sets, workouts, bodyMetrics, customExercises and catalogExercises; `weeklyVolume`
      adds settings and catalogExercises; `strengthHistory` adds catalogExercises (S2 review issue 4).
@@ -98,6 +117,33 @@ rather than renumbering, because other docs cite them.
 7. **§3.4 contributions.** A `settingsSections` entry is `{id, title, description?, Component}` with no `order`: the
    Settings host orders sections by their index in `SETTINGS_SECTION_IDS`, and an id outside that list throws in dev
    and test and is skipped with a console warning in production (U1 fix round 1).
+8. **§2.1 rows added since v1.**
+   - `tools/data` may also import `@castiron/core/training` (B2b's substitution check).
+   - The web rows as `eslint.config.js` enforces them after B4a review fix round 1: features import `db` and `sync`
+     only through `db/index.ts` and `sync/index.ts`; features and `sync/` import `workers/*` only as `import type`
+     and start workers with `new Worker(new URL(…, import.meta.url))`; `ui/` imports nothing from `db`, `sync`,
+     `features`, `app` or `workers`; `db/` imports nothing from `ui`, `sync`, `features`, `app` or `workers`.
+9. **§2.2 ownership.** B1d: `training/gym-fit.ts` and `training/substitution.ts`, plus its additive lines in
+   `schema/common.ts`, `schema/settings.ts` and `schema/workouts.ts`. B2b: `needs` in `schema/catalog.ts`,
+   `substitution-catalog.test.ts` and `tools/data/**`. B5c: `text/assistant-reply.ts` (E.7). In the web app, B6a owns
+   the gym state, its Settings section, the gym chip, the swap sheet, `GymSwitcher` and `GymEquipmentChecklist`;
+   B6b-1 owns `programs/adapt.ts`, the start sheet, the program notice and the ON-3 equipment row.
+10. **S1 follow-up 9** (`docs/notes/S1.md:179–183`):
+    - §3.3: `/targets` and `/check-in` move from "progress (B7)" to "targets (B7a1, B7c)".
+    - §3.4: add the row `useUpdateDeferral` | `() => string | null` | "one `<UpdateDeferralProbe>` per hook in
+      `Shell.tsx`".
+    - §12: add "(through `useUpdateDeferral`; the persistent toast is suppressed while a workout is active)".
+    - §9.6: the lockout cap is 1 h, not 24 h (ARCHITECTURE.md line 914).
+    - §8.2: a device name is 1–100 code points with no control characters (not 64).
+    - §5.5: the app version comes from `__APP_VERSION__`.
+11. **B7a split (S1 issue 11).** Rename B7a to B7a1 or B7a2 in ARCH, the PRD story owners and the design screen
+    specs. B7a1 owns onboarding, targets, wellbeing, `lib/install.ts` and the low-intake notice; B7a2 owns
+    `features/body` and `core/body/navy.ts`.
+12. **§5.5 import, as B4a built it after review fix round 1** (`docs/notes/B4a.md`, "Review fixes (round 1)"): a
+    bad record writes nothing and is listed in the report while the rest of the file imports; `importData` never
+    throws for bad input; logical keys never end with two live rows; a record from a newer client is size-checked and
+    its outbox row waits until the app updates (§4.7). Copy the final behaviour from the note and code; do not
+    restate it from this list if they differ.
 
 ### C. Sync, server and crypto (§7–§10, ADR-0003, ADR-0004, ADR-0005, ADR-0007)
 1. **§8–§9: every wire-contract change and divergence recorded in `docs/notes/B3.md`** (fix round 1, addendum A1–A7,
@@ -174,6 +220,10 @@ rather than renumbering, because other docs cite them.
    - item 11 (lines 87–91): Node backups are automated by B3b (coordinator decision, 2026-12-06): a nightly
      `VACUUM INTO` copy in `BACKUP_DIR` (default: a `backups` folder next to the database file), keeping
      `BACKUP_KEEP` copies (default 7; `0` turns backups off), run off the main thread. Litestream stays optional.
+     Copies are named `castiron-YYYYMMDD.sqlite` by UTC date (line 89 says `backup-YYYYMMDD.sqlite`). Line 91,
+     "Backups contain only ciphertext", is wrong: a copy also holds plaintext usernames and device names
+     (`apps/server/migrations/0001_init.sql` lines 8 and 39), auth hashes and wrapped keys, so the operator must
+     keep the folder private (`docs/task-specs/B3b.md` decisions 5 and 11, and `docs/notes/B3b.md` once B3b merges).
 
 ### D. Data pipeline and delivery (§11–§16, §18)
 1. **§11: the B2 decisions.**
@@ -197,7 +247,11 @@ rather than renumbering, because other docs cite them.
      `apps/web/public/data.*/` is gitignored.
 2. **§12.** `workbox-expiration` is a dependency. Add the `/data/*` caching rules (A1v issue 13): `Cache-Control` for
    hashed bundles and for the manifest. Replace the deprecated `setZXingModuleOverrides` with `prepareZXingModule`
-   (zxing-wasm 3.1.8; S2 review issue 25).
+   (zxing-wasm 3.1.8; S2 review issue 25). Record the `/data` service-worker caching as B4a built it
+   (`docs/notes/B4a.md`, phase 2): the precached manifest and bundles, the `upc-<release>` cache and its expiry, and
+   the cleanup on `activate`. Replace "The service worker never opens IndexedDB" with "The service worker never opens
+   the app's `castiron` database (Workbox's `ExpirationPlugin` keeps its own `workbox-expiration` metadata store)"
+   (B4a proposal, endorsed in `docs/notes/B4a-review.md`).
 3. **§15.** `npm run data:check-dist` (B2 fix round 2) is the deploy guard: the manifest's `source` is `full`, its
    `shardCount` is 1000, every file it names is present and nothing else is left in `apps/web/public/data/`. Every
    deploy path runs it first, and L1's deploy guide documents it. Add `MIN_CLIENT_VERSION` against the package
@@ -208,8 +262,10 @@ rather than renumbering, because other docs cite them.
    - Self-hosting, ARCHITECTURE.md:1179: "replicated by Litestream" → "backed up as below".
    - Backups, ARCHITECTURE.md:1180–1181 → "**Backups:** Workers: D1 Time Travel plus a documented
      `wrangler d1 export`. Node: a nightly `VACUUM INTO` copy, 7 kept by default (B3b; `BACKUP_DIR`, `BACKUP_KEEP`),
-     or Litestream if the operator prefers. Backups hold only ciphertext; each user also has their own JSON export."
-     (Coordinator decision, 2026-12-06; the ADR-0004 side is item C.6.)
+     or Litestream if the operator prefers. Records stay ciphertext, but a backup also holds plaintext usernames,
+     device names, auth hashes and wrapped keys, so keep backup files private. Each user also has their own JSON
+     export." (Coordinator decision, 2026-12-06; the ADR-0004 side is item C.6; the privacy wording is B3b
+     decision 11.)
 4. **§5.5 export.** The zip uses `fflate`, or a STORE zip for photos (B8).
 5. **§13 CSP as built** (`apps/web/public/_headers`: `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'`, no
    `unsafe-inline` or `unsafe-eval`).
@@ -225,10 +281,11 @@ rather than renumbering, because other docs cite them.
      sessions; AC-6 is the 90-day recovery-kit check.
 6. **§18 task graph.**
    - B4a depends on B1, B1b, B2 and U1.
-   - B7a reads `nutritionDaily` from B4a.
+   - B7a1 reads `nutritionDaily` from B4a.
    - B8 also depends on B6a, for `useActiveWorkout`.
-   - Add the tasks that now exist (B1c, U1, S1/S2 drafts, A1x, Q1–Q4, and B5b and B6b split into B5b-1/B5b-2 and
-     B6b-1/B6b-2 as in `docs/TASKS.md`) without changing the existing rows' meaning.
+   - Add the tasks that now exist (B1c, B1d, B2b, B3b, U1, U1f, D2, S1/S2 drafts, A1x, Q1–Q4, B5c, B7a split into
+     B7a1/B7a2, and B5b and B6b split into B5b-1/B5b-2 and B6b-1/B6b-2 as in `docs/TASKS.md`) without changing the
+     existing rows' meaning.
 7. **§14 Testing** (table columns: layer | owner | what). ARCHITECTURE.md:1107 says "Q2 verifies each one (§14)",
    but the table has no Q2 or Q4 row.
    - E2E row (ARCHITECTURE.md:1153): replace ", and a global hook that fails a test on any console error or
@@ -259,6 +316,11 @@ rather than renumbering, because other docs cite them.
    - Startup, no budget | Report-only (coordinator decision, 2026-12-06): median and p95 for cold and warm start
      (navigation start to Today showing data) on desktop-chromium and iphone-webkit; a finding with an owner task
      if warm-start p95 exceeds 1 s | Q4
+10. **§11.1 and §11.4, catalog `needs` (B2b; plan maker PG-8).** Take these from `docs/task-specs/B2b.md`, and
+    from the merged code and `docs/notes/B2b.md` if B2b has merged: each catalog exercise has
+    `needs: Apparatus[]` in canonical order (default `[]`), and the catalog `format` stays 1; the committed fixtures
+    hold every exercise id a substitution chain or program template names; the data build fails on a missing or
+    unreachable id, a fixture that lacks one, or an unresolved audit hit; the build writes a substitution report.
 
 ### E. PRD and design docs (decisions already recorded in specs)
 1. **`returnTo`.** `docs/design/screens/food.md` Route 4: add the optional `returnTo` search parameter, its rule and
@@ -279,6 +341,17 @@ rather than renumbering, because other docs cite them.
    screen and open dialog)", as `e2e/support/test.ts` enforces. The app is dark only (E.4).
 6. **Time targets.** Add one line to `docs/design/README.md` §3, which lists only tap counts: "Time targets: PRD §9
    (interactions < 100 ms, LCP < 2.0 s) and ON-2 (setup under 2 minutes); Q4 measures them."
+7. **Ask your AI (FD-11, ADR-0008, `docs/task-specs/B5c.md`).**
+   - §3.3: add the route row `/food/$day/ask-ai` | Ask your AI: photo, prompt, paste, review (`?section=`) |
+     nutrition (B5c) | FD-11, ADR-0008.
+   - §2 and §2.2: `packages/core/src/text/assistant-reply.ts` (`extractAssistantFoodLines`, `ASK_AI_PROMPT`,
+     `ASK_AI_PROMPT_VERSION` = 1, `ASK_AI_REPLY_MAX` = 10,000), pure and exported from `@castiron/core/text`.
+   - §13 privacy: the photo is re-encoded on the device (EXIF and GPS dropped), held in memory only, and never
+     stored, synced or uploaded; the flow makes no network request; the pasted answer is untrusted plain text and is
+     dropped after saving; only the diary entries and the device key `castiron.askAi.noticeSeen` persist. CSP and
+     `Permissions-Policy` are unchanged, and the assistant links open with `target="_blank" rel="noopener
+     noreferrer"` and no query string.
+   - §19 open claims: the UNVERIFIED rows of the ADR-0008 §8 table.
 
 ## Rules
 - Keep ARCH's voice and structure. Prefer exact names and values over prose.
@@ -291,7 +364,7 @@ rather than renumbering, because other docs cite them.
 ## Output
 - `docs/ARCHITECTURE.md`, and the amendment sections of `docs/adr/0002-*.md` (item E.4), `docs/adr/0003-*.md`,
   `docs/adr/0004-*.md` (item C.6), `docs/adr/0005-*.md` and `docs/adr/0007-*.md`.
-- The section E edits in `docs/PRD.md` and `docs/design/**`.
+- The section E and item B.11 edits in `docs/PRD.md` and `docs/design/**`.
 - `docs/notes/A1x.md`:
   - one row per item above, giving the section changed and the source;
   - open questions;
@@ -302,5 +375,5 @@ rather than renumbering, because other docs cite them.
 
 ## Allowed paths
 `docs/ARCHITECTURE.md`, `docs/adr/0002-*.md` and `docs/adr/0004-*.md` (amendment sections only), `docs/adr/0003-*.md`,
-`docs/adr/0005-*.md`, `docs/adr/0007-*.md`, `docs/notes/A1x.md`; for section E only, `docs/PRD.md` and
+`docs/adr/0005-*.md`, `docs/adr/0007-*.md`, `docs/notes/A1x.md`; for section E and item B.11 only, `docs/PRD.md` and
 `docs/design/**`.

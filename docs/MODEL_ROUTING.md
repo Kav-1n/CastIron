@@ -4,13 +4,13 @@ Coordinator policy for choosing an agent/model per task. Update the quota snapsh
 (`orca account list --json` → `result.rateLimits`; `agy usage`). Orca launches workers with
 `orca orchestration worker-start --agent <agent> --model <id> [--effort <level>]`.
 
-## Available (snapshot 2026-12-06 10:20 EST)
+## Available (snapshot 2026-12-06 16:55 EST)
 | Agent (Orca id) | Account / plan | Models | Quota state |
 |---|---|---|---|
-| `antigravity` | ravi104@purdue.edu (GCP, **active**) | Gemini 4 Carbon (low/medium/high), Gemini 4 Neon (low/medium/high/xhigh), Gemini 4 Hydrogen (low/medium/high), Gemini 4 Argon (low/medium/high), Gemini 3.8/3.7/3.6 Flash, Gemini 3.1 Pro, Claude Opus 5.5 (low/medium/high/max), Claude Sonnet 5.5 (low/medium/high/max) | every model bucket at 0 % used (10:20); carries every Antigravity worker (6–8 at a time) |
+| `antigravity` | ravi104@purdue.edu (GCP, **active**) | Gemini 4 Carbon (low/medium/high), Gemini 4 Neon (low/medium/high/xhigh), Gemini 4 Hydrogen (low/medium/high), Gemini 4 Argon (low/medium/high), Gemini 3.8/3.7/3.6 Flash, Gemini 3.1 Pro, Claude Opus 5.5 (low/medium/high/max), Claude Sonnet 5.5 (low/medium/high/max) | every model bucket at 0 % used (10:20 and 16:55); carries every worker (3–8 at a time) |
 | `antigravity` | kav1nraavii@gmail.com (consumer, inactive) | same | Gemini five-hour 100%, weekly 29% — fallback only |
 | `codex` | ChatGPT Plus | — | **Do not use** (user decision 2026-12-06 13:32) |
-| `claude` | Claude Pro | Claude Code models | session 0%, weekly 31% (resets Sat 15:00; Orca's reading is stale until Claude Code runs again). Barely used: `--agent claude` is a good fallback author or reviewer |
+| `claude` | Claude Pro | Claude Code models | session 2%, weekly 33% (16:55; weekly resets Sat 14:59). Barely used: `--agent claude` is the only fallback author or reviewer (whether to keep it is a pending user question) |
 | `copilot` | GitHub Free | — | **Do not use** (user decision 2026-12-06 13:32) |
 
 Since 2026-12-06 13:32 the user does not allow the ChatGPT (Codex) or GitHub Copilot plans for this project. Every

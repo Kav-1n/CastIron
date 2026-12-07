@@ -163,4 +163,37 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
       formatDayHeading(dec8, { today: dec8, style: 'long' }),
     );
   });
+
+  it('keeps notice cards ahead of regular cards even when saved localStorage order buries them', () => {
+    window.localStorage.setItem(
+      'castiron.today.cards',
+      JSON.stringify({
+        order: ['card.workout', 'card.nutrition', 'notice.checkin'],
+        hidden: [],
+      }),
+    );
+
+    const NoticeCard = () => <div data-testid="today-card">Weekly check-in notice</div>;
+    const NutritionCard = () => <div data-testid="today-card">Nutrition card</div>;
+    const WorkoutCard = () => <div data-testid="today-card">Workout card</div>;
+
+    render(
+      <TodayPage
+        todayCards={[
+          { id: 'card.nutrition', title: 'Nutrition', order: 20, Component: NutritionCard },
+          { id: 'card.workout', title: "Today's workout", order: 30, Component: WorkoutCard },
+          { id: 'notice.checkin', title: 'Weekly check-in', order: 10, Component: NoticeCard },
+        ]}
+        quickActions={[]}
+        onNavigate={() => {}}
+      />,
+    );
+
+    const renderedCards = screen.getAllByTestId('today-card');
+    expect(renderedCards.map((el) => el.textContent)).toEqual([
+      'Weekly check-in notice',
+      'Workout card',
+      'Nutrition card',
+    ]);
+  });
 });

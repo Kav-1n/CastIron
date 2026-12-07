@@ -433,3 +433,182 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - Local spec writers still running: U1f + B3b, Ask your AI (B5c, ADR-0008, FD-11), and the B7a1/B7a2/B7c/B8 review
   specs.
 - The 14:42 hourly update was missed during a context compaction and posted at 15:01.
+
+## 2026-12-06 15:35 EST — B1d merged; B4a final review FIX NEEDED; B2b dispatched; A1x additions written
+
+- B1d fix 1 (`b85a202`, notes `0f233cf`, gemini-neon): `bodyweightRepTarget` clamps infinities as the spec says and
+  keeps its rounding as a recorded deviation; `activeGym` is total; `gymFromPreset` documents its RangeError. Worktree
+  CI exit 0 (1,707 unit + 75 E2E). Merged as `729f6b2`; lint + typecheck green on integration after the merge.
+- B2b (exercise `needs` for the plan maker) dispatched to gemini-carbon in worktree `b2b-apparatus`
+  (`ctx_71a7f95a1013`); review by claude-opus.
+- B4a final review (`b75dba0`, gemini-carbon): FIX NEEDED, 0 blocker, 3 major, 2 minor, 3 nit. Reviewer CI exit 0 on
+  `25902f5`. Majors: `nutritionDaily` looked back 60 calendar days instead of core's 28 prior logged days, so
+  completeness could disagree with core and change with the query range; `importData` could throw (logical-key
+  dedupe over the record size limit, non-JSON values in parsed input) and leave two live rows for one logical key;
+  `putMerged` with `enqueue` skipped the outbox and size guard when the stored copy was newer. Minors: ESLint lacked
+  the §2.1 web layer rows; `wipeSyncedStores` left `foreign`. The reviewer endorsed the author's ARCH §12 wording (the
+  SW never opens the app database; Workbox's expiration plugin keeps its own store). Fix 1 (claude-opus,
+  `ctx_ca0f7345c7ec`) also merges integration (B1d) and adds `gymAdapt: null` and settings defaults to every seed.
+  A focused re-review of the fix delta follows, because the fixes include three majors.
+- Coordinator decisions for Ask your AI (B5c): the saved group label is "AI estimate" (not "Photo estimate"); FD-11
+  ships before the real-iPhone K5 checks pass, since every fallback (download, clipboard, manual paste) works
+  without them.
+- Spec edits (uncommitted until the B5c check returns): Q2 checks the Ask-your-AI privacy notice and now matches
+  B4a/B8 on partial imports (a bad record is reported and the rest imports; nothing makes `importData` throw); B8
+  "Clear caches" leaves Workbox's `workbox-expiration` store alone; A1x gains the gym, import-rule, ownership, B7a
+  split, import-as-built, `needs` and Ask-your-AI items.
+
+## 2026-12-06 15:55 EST — Ask your AI specs committed; B5c spec check applied; three review specs accepted
+
+- B5c spec check (local research subagent): no blocker, 3 major, 6 minor and 6 nits, all applied. Among them: the
+  quick-add section fallback, the extractor's unit boundary and digit-grouping rules, the golden-table notation, the
+  Banner roles, the `apps/web/src/workers/` path, the import merge with B5b-1, and the E2E rules (U1f's console guard
+  with no `allowedConsoleErrors` except a narrow offline `Failed to load resource` pattern; the share flow runs with
+  the coarse-pointer mock; a WebKit offline skip only with coordinator approval). B5c now depends on U1f.
+- "Photo estimate" became "AI estimate" everywhere (B5c, its review spec, ADR-0008, food.md, content.md).
+- Photo inputs carry no `capture` attribute (B7a2, body.md): on iOS any `capture` value opens only the camera and
+  hides the photo library.
+- Committed: ADR-0008 and its README row, PRD FD-11 (with the non-goals and plan-maker hunks), food.md Route 8,
+  ia.md, content.md §§5–6, body.md, B5c and `reviews/B5c-review.md` (line refs remapped to the fixed spec), the
+  accepted `reviews/B7a1-review.md`, `B7a2-review.md` and `B7c-review.md`, `_feature-review-common.md`, and the
+  pending edits to B7a1, B7a2, B8 (Clear caches leaves `workbox-expiration`; the storage key list), Q2, A1x and
+  KNOWN_ISSUES (K5 device checks for Ask your AI).
+- Still local until reviewed: U1f and `reviews/U1f-review.md`, `reviews/B8-review.md`; B3b is being written.
+
+## 2026-12-06 16:35 EST — Orca restart recovered; U1f dispatched; S1 follow-up 8 applied
+
+- Orca was force-stopped at 16:03 and its server restarted at 16:22. The three Orca workers (B4a fix 1, B2b, U1f)
+  resumed on their own. The idle B4a reviewer `ctx_5f6cdfefe06f` exited and was released, so re-review 1 will be a
+  new dispatch. The hourly-update cron was recreated. The local B3b spec writer lost its unsaved draft and is
+  rewriting B3b and its review spec in small parts.
+- U1f dispatched at 15:57: `ctx_2e1ad570d32f`, gemini-4-neon high, child worktree `u1f-shell-followups`, E2E_PORT
+  4920.
+- S1 follow-up 8 committed (`79c2349`): content.md §3.2 copy for B7a1 and B7c and a new install block (ON-4: the
+  welcome tip, the desktop "Install Castiron" button, the Today card with "How to install" and "Not now" for 30
+  days, the two Safari steps, Settings "Installed"); §4.2 B8 account errors (the login line is "Username or
+  passphrase wasn't recognised.", plus a 1-minute lockout form); §4.3 the export notice. B8 now uses core's
+  `invalid_characters` reason; onboarding.md and today.md match the new copy; `reviews/B8-review.md` accepted.
+- KNOWN_ISSUES K5 gains the install steps for the real-iPhone check (the ⋯ menu and iOS 26's "Open as Web App"
+  switch).
+
+## 2026-12-06 17:18 EST — Network outage recovered; U1f done; B4a fix 1 done; B3b dispatched
+
+- A network outage at about 16:47 stopped all three Orca workers and the local B3b spec writer ("network issue").
+  Each was resumed with a hand-off. B2b and the B4a re-reviewer later stalled waiting for background-command
+  notifications that never came; both were nudged to check the output themselves and set timers, and new briefs
+  say so up front.
+- B4a fix 1 done (`ctx_ca0f7345c7ec`, `3a8582f`…`94dd3e5`): all 8 review issues fixed with regression tests
+  (`nutritionDaily` completeness from core's full history; `importData` never rejects and reports
+  `IMPORT_KEY_TOO_LARGE` per record; newer-version records enqueued after a size check; the §2.1 web ESLint rules;
+  `wipeSyncedStores` clears `foreign`; sensitive log keys redacted; precache deduped from 28 to 24 entries). CI exit
+  0: 2,105 unit + 97 E2E (2 skipped by design), db 99.71 % lines / 94.57 % branches, initial route 191.83 KB gzip.
+  Re-review 1: gemini-4-carbon-high `ctx_61e6fa473e67`, E2E_PORT 4950.
+- U1f done (`ctx_2e1ad570d32f`, `f8fc6e6`…`59b5cf3`): keyless palette commands, the pinned Today notice tier
+  (`TODAY_NOTICE_ORDER_LIMIT = 20`), `useUpdateWaiting` in `lib/updateStatus.ts`, and the E2E console and page-error
+  guard (`allowedConsoleErrors`, default `[]`; no existing spec needed an allowance). CI exit 0: 1,720 unit + 90
+  E2E; initial route 123.96 → 124.08 KB gzip. Review: claude-sonnet-5-5-high `ctx_3728e89560ed`, E2E_PORT 4930.
+  Coordinator doc follow-ups (`10d3b11`): Q1 reuses the guard, today.md describes the notice tier, content.md §7
+  has the Customize Today copy.
+- B3b spec and review spec reviewed and committed (`0150ea3`, 13 binding decisions). The coordinator accepted the
+  writer's 8 open points: the worktree name, `castiron-YYYYMMDD.sqlite` copy names, the privacy correction, the
+  defensive additions, the command form, retention by the date in the name, `nodeDbPath` in backup.ts and the
+  stale-WAL restore warning in L1. A1x now also corrects ADR-0004 item 11 and the ARCHITECTURE §15 row: a backup
+  holds plaintext usernames, device names, auth hashes and wrapped keys besides ciphertext. B3b dispatched at 17:16:
+  `ctx_29a11c990a4a`, gemini-4-neon high, child worktree `b3b-node-backups`, E2E_PORT 4990.
+- F1 briefs prepared (B5a, B6a, B7a1, B7a2). B5a uses keyed commands and no notice tier, so it starts right after
+  B4a merges; B6a, B7a1 and B7a2 wait for U1f.
+- Quota (16:55): Antigravity 0 % used in every bucket; Claude Pro session 2 %, weekly 33 %.
+
+## 2026-12-06 17:58 EST — B4a merged; B4b, B5a and A1x dispatched; U1f integration round
+
+- B4a re-review 1 PASS (`382d181`, gemini-4-carbon-high `ctx_61e6fa473e67`): 7 of 8 issues fixed and #4 partly
+  fixed; 0 blocker, 0 major, 1 minor, 1 nit; the `boot.ts` boundary-logger deviation approved. **Merged `--no-ff` as
+  `04beb0b`.** Integration had only docs changes since the merge base `729f6b2`, so B4a's green branch CI covers the
+  merged code (2,105 unit + 97 E2E with 2 skipped by design, db 99.71 % lines / 94.57 % branches, initial route
+  191.83 of 200 KB gzip, 24 unique precache entries).
+- U1f review PASS (`33e5dda`, claude-sonnet-5-5-high `ctx_3728e89560ed`): 0 blocker, 0 major, 2 minor, 3 nit. Minor
+  1 was CI timeouts in iphone-webkit `shell.spec` at 97 % CPU (reruns green, known flake K24). Minor 2: the CSP
+  violation listener covered only the fixture page, while its doc comment claimed every page of the context.
+- Both reviewers were already released by Orca.
+- U1f integration round (`ctx_65f0e8e20a2e`, follow-up of `ctx_2e1ad570d32f`): merge integration into U1f, keep both
+  sides of the one conflict in `apps/web/src/lib/index.ts`, make the CSP listener context-wide, and rerun the full CI
+  under the console guard. This is the first time B4a's E2E specs run under the guard. Production fixes outside U1f's
+  paths come back to the coordinator.
+- B4a follow-up round (`ctx_80c0024779c3`, follow-up of `ctx_ca0f7345c7ec`): re-review new issue 1 (ESLint layer
+  rules: `features/**` gets the normal-form rule and relative bans, worker tests get the worker layer bans, with
+  lintText cases for all 10 probes), new issue 2 (coverage tests for `transfer.ts:288,291,366,372` and
+  `write.ts:348`), and a core `sideEffects` guard test.
+- Dispatched from `04beb0b`: **A1x** (`ctx_c45389661885`, gemini-4-carbon high, child worktree `a1x-arch-amend`),
+  **B4b** (`ctx_7662c23c4666`, claude-opus-5-5 high, `b4b-sync`, E2E_PORT 4910) and **B5a** (`ctx_b2d06ee4f1e3`,
+  claude-opus-5-5 high, `b5a-food-diary`, E2E_PORT 4940). B5a starts before U1f merges (keyed commands and no notice
+  tier), then merges integration and reruns CI under the guard. The F1 brief template now tells feature tasks to
+  import db and sync only through `@/db` and `@/sync` in normal form.
+- Quota (17:51): Antigravity 0 % used in every bucket; Claude Pro session 3 %, weekly 33 %.
+
+## 2026-12-06 19:35 EST — B4a follow-up merged; network outage; B2c spec drafting
+
+- B4a follow-up round (`ctx_80c0024779c3`) **merged `--no-ff` as `d4db8bc`** and released: `features/**` gets the
+  normal-form rule and relative `db`/`sync` bans, worker tests get the worker layer bans (137 import-rules cases),
+  `transfer.ts` and `write.ts` reach 100 % lines, and a core test asserts that `sideEffects` lists `schema/zod.ts`.
+  The author reported 2,135 unit tests and db coverage of 99.67 % statements / 94.86 % branches / 100 % lines. The
+  coordinator reran lint, typecheck and both rule tests on the merge (exit 0; 138 of 138).
+- B4b asked who owns the boot wiring and the E2E sync harness. Answer (18:15): B4b adds an optional `startSync` hook
+  to `boot.ts` (after the catalog step, before housekeeping, not awaited) and keeps the lazy boundary inside `sync`;
+  a signed-out boot must not load the engine chunk or the crypto worker. The harness lives in
+  `sync/testing/e2eSync.ts` and `e2e/support/sync-harness.ts`, does account operations only, and never ships.
+- Network outage: DNS failures on the model API host at about 18:44, and again 19:07–19:11, stopped all six workers
+  and the spec-writer subagent. Workers resumed with hand-offs at 19:02 and 19:28.
+- B2c planned from B2b's follow-ups: fill the empty bodyweight substitution cells with cited original `cs-`
+  exercises, reclassify bar and dip moves from `other` to `bodyweight`, small tag fixes, ARCH §2.1/§11.1/§11.4.
+  Depends on B2b and A1x; merges before B6b-1. The spec is being drafted (earlier attempts died in the outage).
+- Review briefs prepared for B4b and B5a (gemini-4-carbon high, ports 4915 and 4955); both note that their review
+  specs name the wrong worktree.
+- B2b author done (`f015121`, 9 commits): `needs` tags (rack 81, bench 165, pullUpBar 19, dipBars 4), 15 apparatus
+  rules, a 115-row `needs.csv` triage, 5 equipment and 35 movement-pattern fixes, substitution guards, 139 fixture
+  exercises (899,485 B), and a 22×5 substitution preview that matches the spec. CI exit 0 at base `729f6b2` (1,727
+  unit + 75 E2E); merge-tree with integration clean. Review dispatched: claude-opus-5-5-high `ctx_348b325dcff2`,
+  E2E_PORT 4960, also asked to look for semantic conflicts with B4a (`needs` is optional on input, required on the
+  output type).
+- B3b author done (`cdbbfbe`, 3 commits, server files only): nightly `VACUUM INTO` copies in a worker with
+  `quick_check` and rename, retention by date, `npm run backup -w @castiron/server` (exit 0/1/2). CI exit 0 (1,743
+  unit with 1 POSIX-only skip, 75 E2E); manual, restore-drill and 6 tamper checks in `docs/notes/B3b.md`. Review
+  dispatched: claude-sonnet-5-5-high `ctx_2959e0a31f78`, E2E_PORT 4995, PORT 4996. The ADR-0004 item 11
+  corrections are already in A1x's spec.
+- B2c spec and review spec committed (`8386343`, coordinator-reviewed): 15 empty preview cells across 10 template
+  exercises (B2b's note counted exercises); five tests per substitute (same job, safe alone, two sources, no harder
+  than the head, needs nothing the gym lacks); expected additions `cs-pike-push-up`, `cs-single-leg-calf-raise`,
+  `cs-prone-y-t-w-raise`, maybe `cs-doorframe-row`; `fx:Side_Lateral_Raise` probably stays empty. The
+  weighted-bodyweight name heuristic becomes a named constant with plurals and bare `chin`/`chins` (traps:
+  `Chin_To_Chest_Stretch`, `Bench_Dips`, `Gorilla_Chin_Crunch`). The ARCH edits (§2.1, §11.1, §11.4) are assigned
+  to B2c as an exception to `_build-common.md`. B6b-1.md now points at the B2b/B2c preview.
+
+## 2026-12-06 20:10 EST — U1f merged; A1x author done; F1 wave starting
+- **U1f merged** (`ce06003`): the integration round `ctx_65f0e8e20a2e` (gemini-4-neon) merged B4a `04beb0b` keeping
+  both sides of `lib/index.ts`, made the CSP listener context-wide (`context.addInitScript` + `context.pages()`,
+  review minor 2) and settled `e2e/db-sw.spec.ts` navigations (`95f02b4`, test-only, coordinator-reviewed). CI on
+  the branch: 2,118 unit, 117 E2E passed + 2 skipped, one K24 WebKit `shell.spec.ts` timeout rerun green (16/16),
+  console guard `--repeat-each=3` 63/63, 191.94 KB gzip, 0 allowances. Lockfile unchanged; lint and typecheck exit
+  0 after the merge.
+- **A1x author done** (`6ee2d26`, gemini-4-carbon): ARCH §4.11 and a 32-row §20 Changelog, dated Amendments in
+  ADR-0002/0003/0004/0005/0007, PRD and design updates for section E and the B7a split. Coordinator answers to
+  `docs/notes/A1x.md`:
+  - Open question 1 (D.10, B2b `needs` unmerged): B2c records B2b's final counts in ARCH §2.1/§11.1/§11.4 (already
+    assigned to B2c, `8386343`).
+  - Open question 2 (inside `push()`, `400`/`413` can come before the session re-check's `401`): accepted as built.
+    ARCH says so; clients treat `401` as session expiry wherever it appears and never rely on `401`/`403`/`413`
+    precedence (B4b told).
+  - Open question 3 (licence): a user decision before L1 (STATUS blockers).
+  - Mismatches: 1 (`G_PER_OZ`) code is the truth (oz → g as `lbToKg(qty / 16) * 1000`, 28.349523125 g), so ARCH
+    must not name a `G_PER_OZ` export; 2 (`parseRecord`) code is the truth: it rejects older versions with
+    `outdated`, and callers (pull, import) upcast first with `core/sync/upcast.ts`; 3 (`__APP_VERSION__`) B4b reads
+    the version that `boot()` already receives and B8 switches to `__APP_VERSION__` (B8.md:141-143); 4 the
+    `contributions.ts` comment now says B7a1 (coordinator); 5 was already fixed by the B4a follow-up (`60e69ef`);
+    6 the `wrangler.jsonc` deploy steps now include `npm run data:check-dist` (coordinator).
+  - Spec gaps: 1 (boot wiring) was settled at 18:15: B4b's optional `startSync` hook in `app/boot.ts`, and B4b
+    registers `setForeignRetry` when the engine starts; 2 as mismatch 3; 3 and 4 sent to B4b (no precedence; on
+    account reset clear `pendingBatch`, `recordSeq`, `cursor` and `foreign` before `enqueueAllSynced()`); 5 sent
+    to B5a (its serving math has `gPerMl`; confirm an ml entry re-edits offline from its snapshot); 6 fixed in
+    B6a.md item 15 (`exerciseStats` inputs include `bodyMetrics`); 7 is already a B5c proposal (B5c.md:607-609);
+    8 fixed in Q1.md.
+  - The A1x branch gets integration merged in before its review, so code-truth checks use current code.
+- Quota (20:05): Antigravity usage unavailable (CLI timeout); Claude Pro session 1 %, weekly 34 %.
