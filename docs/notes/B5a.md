@@ -22,8 +22,9 @@ derivation are new files in `packages/core/src/nutrition/`.
   - unit and component tests next to each module.
 - `apps/web/src/workers/search.worker.ts` and `search.worker.test.ts`.
 - `packages/core/src/nutrition/serving.ts`, `usage.ts`, their tests, and two export lines in `index.ts`.
-- `e2e/nutrition-diary.spec.ts`, `nutrition-add.spec.ts`, `nutrition-today.spec.ts`, `nutrition-search-perf.spec.ts`;
-  `e2e/fixtures/nutrition/` (`records.ts`, `searchPerf.ts`, `axe.ts`, `toast.ts`).
+- `e2e/nutrition-diary.spec.ts`, `nutrition-add.spec.ts`, `nutrition-today.spec.ts`, `nutrition-search-perf.spec.ts`,
+  and from the fix round `nutrition-edit.spec.ts`, `nutrition-search.spec.ts`, `nutrition-wellbeing.spec.ts`,
+  `nutrition-links.spec.ts`; `e2e/fixtures/nutrition/` (`records.ts`, `searchPerf.ts`, `axe.ts`, `toast.ts`, `shots.ts`).
 - `vitest.config.ts`: one line (coverage floor for the nutrition feature, see `_feature-common.md`).
 - After the integration merge (74d0181): `components/MacroSummary.tsx` imports `ToggleButton` from `@/ui/ToggleButton`.
 
@@ -38,18 +39,24 @@ derivation are new files in `packages/core/src/nutrition/`.
   - `diary/EntryList.tsx` (accessible-name spacing), `diary/MicrosSheet.tsx` (definition list flattened for axe),
     `lazy.tsx` (unused lazy wrappers removed), `index.ts` (pure re-exports instead of lazy wrappers).
   - `e2e/fixtures/nutrition/axe.ts` and `toast.ts` (new helpers), and the three E2E specs use them.
-  - `lazyChunk.ts` and `lazyChunk.test.ts` (new): `quietChunk(load)` wraps each card and settings `React.lazy` import.
-    A chunk download cancelled because the page is unloading (WebKit: "Importing a module script failed") stays
-    pending instead of reaching an error boundary; any other failure still rejects after `CHUNK_FAILURE_GRACE_MS`
-    (1.5 s). Found by `e2e/shell.spec.ts:329` on iPhone WebKit, which leaves Today while the cards load.
+  - `lazyChunk.ts` and `lazyChunk.test.tsx` (new): `retryableLazy(load)` wraps each card and settings lazy import (the
+    error boundary's Try again imports the chunk again), on top of `quietChunk(load)`: a chunk download cancelled
+    because the page is unloading (WebKit: "Importing a module script failed") stays pending instead of reaching an
+    error boundary; any other failure still rejects after `CHUNK_FAILURE_GRACE_MS` (1.5 s), and a failure held during
+    `pagehide` rejects on `pageshow`. Found by `e2e/shell.spec.ts:329` on iPhone WebKit, which leaves Today while the
+    cards load.
 
 ## Edits outside the allowed paths (approved by the coordinator)
 - `apps/web/src/app/Shell.test.tsx`: the test "redirects `/` to `/today`, ... and empty Today hub" now builds its
   registry from `ALL_FEATURE_CONTRIBUTIONS` with `todayCards: []` (import line 13 and the test's setup), the exact
   lines B7a1 (d457265) and B7a2 (d2abcf5) use, so the three branches merge cleanly. The assertions are unchanged.
   Reason: the B5a Nutrition and Water cards replace the empty hub, so the old test failed every time.
+- `apps/web/src/db/read/foods.ts`: new `listFoodCache()` (every `foodCache` row, without touching `lastUsedAt`) for
+  the search worker (review item 10), with its test in `apps/web/src/db/foodCache.test.ts`.
 
-## Commands and results
+## Commands and results (first round)
+The fix round's CI run is under "Fix round" at the end.
+
 All with `. .\scripts\env.ps1` and `$env:E2E_PORT = '4940'`, on a machine shared with five or six other CI runs.
 - `npm run ci` on f0b88ed (final code), 03:12-03:34: format:check, lint, typecheck pass;
   `test:coverage` **121 files, 2410 passed, 1 skipped**; build passes; `check:bundle` PASS (195.63 KB); `e2e` 128
@@ -79,7 +86,8 @@ All with `. .\scripts\env.ps1` and `$env:E2E_PORT = '4940'`, on a machine shared
     `.../data/foods-generic.93c38237a5f6.json` respectively. That is the boot catalog load (`db/catalog.ts`, started by
     `main.tsx`) being cancelled by the navigation, which WebKit reports as a page error. Not B5a code; see follow-ups.
 
-## Bundle (initial route, gzip, `npm run check:bundle`)
+## Bundle (initial route, gzip, `npm run check:bundle`, first round)
+The fix round's figure after the B4c merge is under "Fix round": **174.83 KB**.
 - Before B5a: 191.83 KB (integration base); integration after the 74d0181 fix: 191.61 KB.
 - After B5a (f0b88ed): **195.63 KB**, PASS with 4.37 KB headroom (budget 200 KB, ADR-0002).
 - The entry carries only `index.ts`, `routes.tsx`, `lazy.tsx` with `lazyChunk.ts`, `commands.ts` and `returnTo.ts`
@@ -118,8 +126,7 @@ All with `. .\scripts\env.ps1` and `$env:E2E_PORT = '4940'`, on a machine shared
   today; I propose B1 adds it to `DiaryEntry.flags` explicitly.
 - **Saved-meal limits copy** (`data.ts` `SAVE_MEAL_PROBLEM_TEXT`; D1 has no copy yet, please add it to `content.md`):
   - `tooMany`: "A saved meal holds up to 30 items."
-  - `tooLarge`: "These foods carry too much detail to fit in one saved meal. Save fewer foods, or split them into two
-    meals."
+  - `tooLarge`: "This saved meal is over the 40 KB sync limit. Split it into two smaller meals." (matches B5b-2).
   - `empty`: "Select at least one food to save as a meal."
   The would-be record is measured with `canonicalByteLength` against `MAX_RECORD_BYTES` minus
   `ENVELOPE_ALLOWANCE_BYTES` (1 KB) before the write, and Save is disabled with the reason when it would not fit.
@@ -134,21 +141,22 @@ All with `. .\scripts\env.ps1` and `$env:E2E_PORT = '4940'`, on a machine shared
   (the food's named portions). The density is recovered as `resolvedQty` g / `qty` ml (or the reverse for a gram
   entry of a food with a density). Code: `snapshotDensity`, `snapshotLoggable`, `rescaleSnapshot` and
   `servingOptionsFor` in `packages/core/src/nutrition/serving.ts`; tests at `serving.test.ts:281` and `:318`.
-- **`calcVersion`.** `foodUsage` rows are derived with `FOOD_USAGE_CALC_VERSION = 1` (`features/nutrition/usage.ts`).
+- **`calcVersion`.** `foodUsage` rows are derived with `FOOD_USAGE_CALC_VERSION = 2` (`features/nutrition/usage.ts`).
 - **Micros wording.** Missing data reads "Data incomplete (1 of 2 entries missing)" (`diary/micros.ts`), never zero.
 
 ## Seams for B5b (scan and library)
 - Routes: `routes.tsx` `DAY_CHILD_ROUTES` (add the `scan` child here; each factory receives the `/food/$day` route) and
   `FOOD_ROUTES` (add `/food/library/*` here). `RouteFactory = (parent: AnyRoute) => AnyRoute`.
 - Return paths: `returnTo.ts` `safeReturnTo(value)` (same-origin, `/`-rooted, at most `RETURN_TO_MAX` = 512) and the
-  zod field `returnToSearchField` for route search schemas.
+  plain parser `parseReturnTo(value)` for a route's search parser (no zod in eager code).
 - `features/nutrition/scan/` and `features/nutrition/library/` are untouched.
 
 ## Seams for B5c (Ask your AI), per `B5c.md` lines 35-36
 ### `/food/$day` child-route seam
 `apps/web/src/features/nutrition/routes.tsx`: `DAY_CHILD_ROUTES: readonly RouteFactory[]` and
 `type RouteFactory`. Add an `askAiRoute` factory next to `addRoute`; it gets the day route as `parent`, so its path is
-`ask-ai` and it can read `$day`. Validate its search with a parser like `parseAddFoodSearch` (section, `returnTo`).
+`ask-ai` and it can read `$day`. Validate its search with a plain parser like `parseAddFoodSearch` (section, `returnTo`) that returns every key it
+owns (`undefined` when invalid), and have the page apply it to `useSearch({ strict: false })` (item 17).
 ### Quick tab and Multi-Add components
 - `add/QuickAddForm.tsx`: `QuickAddForm` (`QuickAddFormProps`: `sections`, `sectionId`, `energyUnit`, `numbersLight`,
   `initial?: QuickAddDraft`, `submitLabel?`, `onSubmit(QuickAddSubmit)`), with the rules in `add/quickAdd.ts`
@@ -174,7 +182,12 @@ explanation per kind; `estimated` reads "Estimated"). An entry saved with `flags
 the diary and the edit sheet automatically.
 
 ## Console-guard allowances
-None. Every nutrition E2E test runs under U1f's console guard with no allowance.
+One, approved by the coordinator for this test only: `e2e/nutrition-today.spec.ts`, describe "Today offline", test
+"[NU-1] Today: a card whose chunk fails to load offers Try again, which loads it". It aborts the NutritionCard chunk on
+purpose, so the browser logs the failed fetch. Pattern: `/\/assets\/NutritionCard-[\w-]+\.js|Importing a module
+script failed/` (Chromium names the chunk; WebKit logs the generic message), set with `test.use` inside that describe
+only, with the reason in a comment. It is one regex because Playwright reads a two-item array in `test.use` as a
+`[value, options]` fixture tuple. Every other nutrition test runs with no allowance.
 
 ## Open issues
 - WebKit under heavy machine load: axe passes can take 10-60 s. NU-1 Today has `test.setTimeout(60_000)`; the specs
@@ -191,4 +204,131 @@ None. Every nutrition E2E test runs under U1f's console guard with no allowance.
   load …/data/exercises.….json due to access control checks") and trips the console guard in
   `shell.spec.ts:329`. Either let the shell spec wait for the catalog load before navigating, or have the console
   guard ignore cancelled `/data/` fetches with a reason.
-- Other features with lazy Today cards (B6a, B7a2) can reuse the `quietChunk` pattern or move it to `ui`/`lib`.
+- Other features with lazy Today cards (B6a, B7a2) can reuse the `retryableLazy` pattern or move it to `ui`/`lib`.
+- ui owner: `ui/Tabs.tsx` should put `outline-none` on the Tabs root (or the global `[data-focus-visible]` rule should
+  skip `.react-aria-Tabs`). React Aria's Tabs root uses `useFocusRing({ within: true })`, so it gets
+  `data-focus-visible` whenever a field inside a panel has keyboard focus and the global outline rings the whole
+  panel. Add Food passes `className="outline-none"` for now (1cace84); it is the only user of `Tabs` today.
+- B4a / B4c owner: `e2e/db-liveupdate.spec.ts:45` races the boot catalog load (see Fix round, CI). The test should
+  wait for the boot catalog load before installing its post counter, or count only posts after it.
+- D1: check the micronutrient button wording; it now reads "Micronutrients" (review item 15), not "Micros".
+
+## Fix round (review `docs/notes/B5a-review.md`, coordinator items 16 and 17)
+
+All on `Kav1n/b5a-food-diary`, after the merge fd6e9a9 and before the B4c merge f1bb44f. Every item from the review is fixed. The accepted deferrals
+stay: "Create food" on no-match rows (B5b-2), the D1 copy for saved-meal limits and the unit mismatch, and the
+`energyDerived` core proposal.
+
+| # | Commit | What changed | Tests |
+|---|---|---|---|
+| 1 blocker | 0048d95 | Clock fields (entry edit time, section start times) drop `inputMode="numeric"` (the standard keyboard has `:`), and `clock.ts` reads bare 24-hour times (`730`, `1330`) and `H:MM`/`H.MM`, then shows `HH:MM`. | `clock.test.ts` (4 tests); `EntryEditSheet.test.tsx` "takes a bare 24-hour time from the standard keyboard and shows it as HH:MM", "keeps an invalid time as typed on blur"; `widgets.test.tsx` "takes a bare start time from the standard keyboard…"; E2E `nutrition-edit.spec.ts` [NU-2] types `1330`. |
+| 2 blocker | 0048d95, 68f260b | Diary settings group headings sit one level below the section title (h2 on iPhone, h3 on desktop); `ServingPicker` takes `headingLevel` from its page. | `widgets.test.tsx` "puts its group headings one level below the Diary title…"; axe in `nutrition-search.spec.ts` [FD-1][FD-2] (picker open) and `nutrition-wellbeing.spec.ts` "the Diary settings section passes axe", both at 390×844 and desktop. |
+| 3 | 76a3928 | `retryableLazy` (in `lazyChunk.ts`): the boundary's Try again imports the chunk again (a deferred `setTimeout(0)` swap of the lazy component; an immediate swap looped). `quietChunk` no longer listens to `beforeunload` (it fires without leaving); a failure held during `pagehide` is rejected on `pageshow` from the BFCache. | `lazyChunk.test.tsx` (8 tests, including "imports the chunk again when the error boundary retries" and "rejects a held failure when the page comes back from the back/forward cache"); E2E `nutrition-today.spec.ts` "Today: a card whose chunk fails to load offers Try again, which loads it". |
+| 4 | 6d8c19b | `returnTo.ts` has no zod: `parseReturnTo(value)` is a plain parser; `returnToSearchField` is gone. | `returnTo.test.ts` "parseReturnTo". |
+| 5 | ef8f91f | Add Food follows `?section=` and `?q=` while mounted (desktop pane): a new section retargets the header and closes a picker opened for the old one; a new `q` replaces the search text. | `AddFoodPage.test.tsx` "follows a new section while it stays open…", "writes the typed query to the URL, keeps it across tabs and follows a new q"; E2E `nutrition-search.spec.ts` [NU-2] "the pane follows the section it was opened for". |
+| 6 | 3ca97ac | Day totals and micros come from `nutritionDaily` (DiaryPage header, MicrosSheet, NutritionCard); section headers still sum their own entries with core rules. A skeleton shows until the derivation exists. | `DiaryPage.test.tsx` "shows a skeleton in the header until the day totals are derived", "takes the header totals from the day derivation, not the listed entries", "opens the micronutrients sheet with the day sums"; `format.test.ts` (2 tests). |
+| 7 | 8bf5629, ef8f91f | Quick Add warnings show live under the field (`data-quick-add-warning`) and never block Add. | `AddFoodPage.test.tsx` "warns live under Energy and still adds on the first press"; E2E `nutrition-search.spec.ts` [FD-8][NU-4]. |
+| 8 | ef8f91f | Multi-Add moved to `tab=quick` behind a `Quick Add \| Multi-Add` toggle; "Add several at once" and the Search shortcut open it with history state `quickMode: 'multi'`, text box focused. | `AddFoodPage.test.tsx` "opens from the Search shortcut with Multi-Add selected…", "reviews a list…", "removes a line…"; E2E `nutrition-search.spec.ts` [FD-8][NU-4], `nutrition-add.spec.ts` multi-add. |
+| 9 | 9492c99 | Smart Recents drop USDA foods a ready catalog no longer has; while no catalog is stored (or it errors) the logged snapshot stands in. `FoodUsage.latest` keeps the serving (density fields). `FOOD_USAGE_CALC_VERSION` is 2. | `usage.test.ts` (web) "drops catalog foods the stored release no longer has…", "re-resolves when a catalog becomes stored"; core `usage.test.ts` "keeps the latest serving so a cross-unit snapshot keeps its density"; E2E `nutrition-search.spec.ts` [FD-10]. |
+| 10 | ef8f91f, 032819e | The client tells a superseded query (quiet) from a worker failure ("Search isn't available right now…"). The worker indexes every `foodCache` row via `listFoodCache` (no `lastUsedAt` touch), follows writes and clears, skips unreadable rows. | `AddFoodPage.test.tsx` "warns when the search worker fails…", "stays quiet when a newer query replaced this one"; `search.worker.test.ts` (3 tests); `foodCache.test.ts` "lists every cached food without touching lastUsedAt". |
+| 11 | bed57df | New specs `nutrition-edit`, `nutrition-search`, `nutrition-wellbeing`, `nutrition-links`; Today additions; screenshots in `.shots/B5a/`. See the story table below. | — |
+| 12 | 8bf5629 | Number fields pre-fill stored decimals exactly (re-save changes nothing); a single grouping mark before three digits is rejected, not read as a thousand; a Timeline entry stays in "No section" unless one is picked. | `numbers.test.ts` (2 tests); `EntryEditSheet.test.tsx` "pre-fills stored decimals exactly…", "keeps a Timeline quick entry out of every section…", "keeps a Timeline food entry out of every section, and can move it into one", "saves a quick entry with unchanged decimals exactly as stored". |
+| 13 | 3ca97ac, 70e1a1f | Numbers-light hides every energy figure and keeps fiber and the section macros; the Today card offers "Set nutrition targets" when the day has none. | `summary.test.tsx` "hides all energy but keeps fiber when numbers-light"; `widgets.test.tsx` "offers to set targets when the day has none…"; E2E `nutrition-wellbeing.spec.ts` [WB-2], `nutrition-today.spec.ts` [NU-1] targets link. |
+| 14 | 70e1a1f | Food names and the 390 px day heading wrap instead of truncating. | Screenshots `diary-*-390x844`, `add-search-390x844`. |
+| 15 | 68f260b, 8bf5629, 70e1a1f, 1cace84 | The custom 2 px focus outlines are gone, so the shared focus ring applies; the Add Food `Tabs` root no longer rings the whole panel while a field inside has focus (1cace84); ServingPicker `banner` slot; EntryEditSheet `extraActions` slot; copy fixed ("Micronutrients"; the saved-meal `tooLarge` text now matches B5b-2: "This saved meal is over the 40 KB sync limit. Split it into two smaller meals."). | `EntryEditSheet.test.tsx` "shows caller actions beside Delete in both editors (the B5b-2 slot)". |
+| 16 | merge + check | Eager modules (`index.ts`, `routes.tsx`, `lazy.tsx`, `lazyChunk.ts`, `commands.ts`, `returnTo.ts`) import no values from `@castiron/core/schema`, zod or `@/db`. | `npm run check:bundle` after the integration merge (below). |
+| 17 | efd4f44 | `parseDiarySearch` and `parseAddFoodSearch` return every key they own (`undefined` when invalid), typed `key?: T \| undefined`; string params accept finite numbers and booleans through `String()`; a `q` over 200 characters is cut to 200, a longer `section` is dropped; `returnTo` only comes from `parseReturnTo`. `DiaryRoute` and `AddFoodRoute` apply the parser to `useSearch({ strict: false })` instead of casting it. | `routes.test.ts` (4 tests: every key present and `undefined` when invalid, typed values, the cap); `AddFoodPage.test.tsx` "parses the raw merged search, so a hand-edited returnTo or tab never reaches the page"; E2E `nutrition-links.spec.ts` (off-site and protocol-relative `returnTo`, `tab=x`, a 300-character `q`, `mode=grid`, and a same-app `returnTo` still honoured). |
+
+### Story → test
+
+| Story | Tests (E2E unless marked) |
+|---|---|
+| NU-1 diary and Today | `nutrition-diary.spec.ts:46`; `nutrition-today.spec.ts` (card totals, targets link, chunk retry) |
+| NU-2 edit and delete | `nutrition-edit.spec.ts` [NU-2] amount, section and time; `nutrition-diary.spec.ts` [NU-2] delete with Undo; `nutrition-add.spec.ts`; `nutrition-search.spec.ts` [NU-2] pane follows the section |
+| NU-3 copy a day | `nutrition-edit.spec.ts` [NU-3] copy yesterday, Undo |
+| NU-4 quick add | `nutrition-diary.spec.ts:72`; `nutrition-search.spec.ts` [FD-8][NU-4] live warning |
+| NU-5 water | `nutrition-diary.spec.ts` water |
+| NU-6, NU-7 completeness and micros | `nutrition-diary.spec.ts:112` |
+| NU-8 multi-select | `nutrition-diary.spec.ts:142` |
+| FD-1, FD-2 search and serving | `nutrition-search.spec.ts` [FD-1][FD-2] (worker search, unit g → oz, live preview, add); `nutrition-search-perf.spec.ts` [FD-1] performance |
+| FD-8 multi-add | `nutrition-add.spec.ts` multi-add; `nutrition-search.spec.ts` [FD-8][NU-4] toggle |
+| FD-10 smart recents | `nutrition-search.spec.ts` [FD-10] |
+| WB-2 numbers-light | `nutrition-wellbeing.spec.ts` [WB-2] (Today, diary, Quick add, each with axe) |
+| Item 17 hand-edited links | `nutrition-links.spec.ts` (4 tests) |
+
+Each Must story above runs at 390×844 and at the project's desktop size: iPhone WebKit is 390×844, and desktop
+Chromium runs the phone size as well (`addsPhoneRun`). The fixture foods (`e2e/fixtures/nutrition/records.ts`) are real
+catalog records (OATS = FDC 173904, YOGURT = FDC 2259794), so Recents and the worker see the same food as the catalog.
+
+### Screenshots (`.shots/B5a/`, gitignored)
+Chromium only (see `e2e/fixtures/nutrition/shots.ts`: WebKit's screenshot path injects a `<style>` the CSP refuses,
+and the console guard fails the test on it), at 390×844 and 1440×900 unless noted: `add-multi`, `add-quick`,
+`add-quick-numbers-light`, `add-search`, `add-serving`, `diary-copied`, `diary-empty`, `diary-numbers-light`,
+`entry-edit`, `settings-diary`, `today` (1440 only), `today-numbers-light`. 23 files.
+
+### Route-layout seam and B5b slots
+- A day child declares its desktop layout with `staticData: { foodLayout: 'pane' | 'modal' }` (`FoodChildLayout`,
+  `routes.tsx`); `DiaryPage` reads it, so B5b's `scan` child is one factory in `DAY_CHILD_ROUTES` with
+  `foodLayout: 'modal'` and no diary edit. A child without it is a pane. On iPhone every child takes the screen.
+- Add Food's Quick tab opens Multi-Add from history state `quickMode: 'multi'` (typed in `routes.tsx`); Quick Add rows
+  carry `data-quick-mode-row`.
+- B5b slots: `ServingPicker` `banner` (node above the fields) and `headingLevel`; `EntryEditSheet` `extraActions`
+  (beside Delete, both editors); `parseReturnTo(value)` for a `returnTo` param; the `foodCache` row contract the
+  search worker reads accepts both the UPC and Open Food Facts shapes and skips rows it can't read.
+- Search params (item 17): a new route's parser returns every key it owns, `undefined` when invalid, and its page
+  applies the parser to `useSearch({ strict: false })`. `apps/web/src/app/README.md` "Contributing lazy routes with search params" has the rule.
+
+### Other decisions this round
+- **Lazy retry:** `retryableLazy` swaps in a fresh `React.lazy` on retry, deferred with `setTimeout(0)` (an immediate
+  swap re-rendered into the same failure forever). `quietChunk` holds a failure while the page is hidden for unload
+  (`pagehide`) and rejects it on `pageshow` (BFCache restore); it no longer listens to `beforeunload`.
+- **Numbers:** a single grouping mark before exactly three digits (`1,500` in en-US) is rejected rather than read as a
+  thousand, so a typo can't become 1000×; pre-filled fields show stored values exactly.
+- **No section:** a Timeline entry has no section; the editors offer "No section" first and keep it unless the user
+  picks one.
+- **Catalog error:** when the catalog fails to load, Recents keep showing the logged snapshots (the food is still
+  loggable from its snapshot); only a ready catalog that lacks the id drops it.
+- **Day totals:** `nutritionDaily` is the single source for the header totals, the micronutrients sheet and the Today
+  card; section headers sum their own entries with core's rules.
+- **E2E screenshots** are Chromium-only (above).
+
+### Console-guard allowances
+See "Console-guard allowances" above: one, approved, scoped to the chunk-retry test.
+
+### Integration merge
+f1bb44f merges `Kav1n/feat-fitness-nutrition-app` at 62cc2fd (B4c and its follow-ups included) with no conflicts.
+1cace84 (the Tabs outline) comes after it.
+
+### Bundle (item 16)
+`npm run build` then `npm run check:bundle` on f1bb44f: **TOTAL gzip 174.83 KB**, "PASS: Within 200 KB gzip budget
+(25.17 KB headroom)." The module guard names nothing: no `node_modules/zod/` or `packages/core/src/schema/tables/`
+module is in an initial-route chunk.
+- Before the fix round: 195.63 KB (f0b88ed). Integration at 62b9778: 165.31 KB (coordinator's figure).
+- B5a's eager modules in initial chunks (from `apps/web/node_modules/.vite/chunk-modules.json`): `index.ts`,
+  `commands.ts`, `lazy.tsx` and `lazyChunk.ts` in the `commands-*` chunk, `routes.tsx` and `returnTo.ts` in the
+  `routes-*` chunk, about 8 KB rendered before gzip together. None imports `@castiron/core/schema`, zod or `@/db`.
+
+### CI on f1bb44f (fix round)
+`. .\scripts\env.ps1; $env:E2E_PORT = '4940'; npm run ci` with `CI=1`, 14 min, on a shared, loaded machine. The build in
+it already had the 1cace84 change (committed after the run, same code).
+- format:check, lint, typecheck: pass.
+- test:coverage: **124 files, 2474 passed, 1 skipped**. Coverage: all files 95.41% statements, 88.41% branches,
+  94.13% functions, 96.57% lines.
+- test:scripts: **8/8** passed.
+- build: pass; check:bundle: PASS (174.83 KB, above).
+- e2e: **194 passed, 19 skipped, 3 failed** (the console-guard "x" lines are its expected-fail self-tests). Every
+  nutrition spec passed in all three projects.
+  1. `db-liveupdate.spec.ts:45` on desktop-chromium: expected 0 `castiron-data` posts, received 1.
+  2. The same test on iphone-webkit.
+  3. `shell.spec.ts:121` on desktop-webkit: `page.goto` timeout (load). Rerun alone on desktop-webkit with one worker
+     (`--workers=1`): **1 passed** (K24).
+- `npx playwright test e2e/db-liveupdate.spec.ts --workers=1` (all projects): Chromium passed, both WebKit projects
+  failed again. With a temporary instrumented copy of the test (deleted), the extra post is
+  `{"type":"tables","tables":["catalogFoods","catalogExercises"]}` from page A, sent by the `open-*` chunk: the boot
+  catalog load (`db/catalog.ts`, a boot step in `app/boot.ts` started from `main.tsx`) committing after the test has
+  installed its counter. B4c's boot and idle steps make that load later. Not B5a code and outside my paths; see the
+  follow-up.
+- Targeted runs for the fix-round specs on the rebuilt code: `nutrition-links.spec.ts` 12/12 in all three projects;
+  `nutrition-edit`, `nutrition-search`, `nutrition-wellbeing` and `nutrition-today` passed in all three projects; the
+  Add Food "Quick tab" test passed 2/2 on Chromium after 1cace84, and the `add-quick-390x844` screenshot shows no
+  panel ring.
