@@ -26,6 +26,7 @@ import {
 } from './search';
 import {
   metricValueText,
+  longDate,
   outlierMessage,
   photoLabel,
   trendSummary,
@@ -278,6 +279,19 @@ describe('text', () => {
 
   it('labels photos with the pose and the long date', () => {
     expect(photoLabel('2026-12-01', 'front', 'en-US')).toBe('Front photo, December 1, 2026');
+  });
+
+  it.each(['', '2026-12', '2026-13-40', 'not a day'])(
+    'reads %j as Undated instead of throwing',
+    (day) => {
+      expect(longDate(day, 'en-US')).toBe('Undated');
+      expect(photoLabel(day, 'side', 'en-US')).toBe('Side photo, Undated');
+    },
+  );
+
+  it('formats a valid day in the given locale', () => {
+    expect(longDate('2026-12-01', 'en-US')).toBe('December 1, 2026');
+    expect(longDate('2026-12-01', 'de-DE')).toBe('1. Dezember 2026');
   });
 
   it('shows each measurement in the user units', () => {

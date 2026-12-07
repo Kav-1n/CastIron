@@ -73,6 +73,22 @@ describe('/body/photos', () => {
     expect(screen.getByRole('button', { name: 'Add your first photo' })).toBeInTheDocument();
   });
 
+  it('opens a stored row whose day is not a valid day, labelled Undated', async () => {
+    await putPhoto(photo('a', '2026-12-01', 'front'));
+    // Written straight to the table (with a finite 	akenAt, the index key): the write path would refuse this row, a corrupt or older one may exist.
+    await getDb().photos.put({
+      ...photo('bad', '', 'side'),
+      takenAt: Date.parse('2026-11-01T09:00:00Z'),
+    });
+    renderBody('/body/photos');
+    expect(
+      await screen.findByRole('button', { name: 'Front photo, December 1, 2026' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Side photo, Undated' })).toBeInTheDocument();
+    expect(screen.queryByText(/Photos couldn't load/)).toBeNull();
+    expect(within(screen.getByTestId('photo-grid')).getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('labels each thumbnail with its pose and long date, and filters by pose', async () => {
     await putPhoto(photo('a', '2026-12-01', 'front'));
     await putPhoto(photo('b', '2026-12-02', 'side'));

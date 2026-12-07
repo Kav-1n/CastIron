@@ -1,6 +1,6 @@
 import type { LengthUnit, MassUnit } from '@castiron/core/schema';
 import type { PhotoPose } from '@/db';
-import { dateFromDay, type Day } from '@/lib/dates';
+import { dateFromDay, isDay, type Day } from '@/lib/dates';
 import { formatLength, formatMass, formatNumber, formatSignedNumber } from '@/lib/format';
 import { kgToLb } from '@castiron/core/units';
 import type { BodyMetricRow, TrendPoint } from './data';
@@ -64,8 +64,9 @@ export const POSE_LABELS: Readonly<Record<PhotoPose, string>> = {
   other: 'Other',
 };
 
-/** `December 1, 2026` for the device locale. */
+/** `December 1, 2026` for the device locale. A stored row with a malformed day reads `Undated` instead of throwing. */
 export function longDate(day: Day, locale?: string): string {
+  if (!isDay(day)) return 'Undated';
   return new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(dateFromDay(day));
 }
 
