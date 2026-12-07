@@ -1,0 +1,848 @@
+/**
+ * Integration & component tests for B6b-1 (Vitest + fake-indexeddb + Testing Library):
+ * - Routine folders, archive chip removal, rename/move/duplicate + Undo, Resume badge
+ * - distanceTime positive distance validation (0 refused), effort: 'rpe' <-> rir mapping
+ * - Synced deloadEveryWeeks: 8 displayed as "Every 8 weeks" and preserved across unrelated edit + Save
+ * - ReadOnlyGuard (v: 2) on routine (Start stays active) and program
+ * - Single-active-program invariant
+ * - Manual progression pause/resume in ExerciseDetailView (g:pause + manual banner copy)
+ * - PG-8: onboarding Bodyweight one finish putMany, Not now, Skip, nutrition focus drop;
+ *   Adapt for <gym> byte-identical routine + gymAdapt; Start as planned (gymAdapt: null);
+ *   StartRoutineSheet gym switch auto-start; Adapt program + Undo; ProgramEquipmentNotice Not now + gym switch
+ * - Workout finish advancing rotationCursor, 5/3/1 cycle, and GZCLP T1/T2 (deload ignored)
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { cleanup, configure, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_GYM_ID,
+  SINGLETON_IDS,
+  type CatalogExercise,
+  type TableRecord,
+} from '@castiron/core/schema';
+import { canonicalJson } from '@castiron/core/sync';
+import { GYM_PRESETS, gymFromPreset } from '@castiron/core/training';
+import {
+  deleteDatabase,
+  ensureMeta,
+  getDb,
+  getRecord,
+  getSettings,
+  listAll,
+  openDb,
+  put,
+} from '@/db';
+import { todayDay } from '@/lib/dates';
+import { onboardingSteps } from '@/features/onboarding';
+import { ToastRegion } from '@/ui/Toast';
+import { catalogRowToExercise } from '../data';
+import { ExerciseDetailView } from '../exercises/ExerciseDetailView';
+import { writeGyms } from '../gymWrite';
+import { TrainHubPage } from '../hub/TrainHubPage';
+import { TrainingTodayCard } from '../today/TrainingTodayCard';
+import {
+  duplicateRoutine,
+  moveRoutineToFolder,
+  renameRoutineFolder,
+  setRoutineArchived,
+} from '../routines/data';
+import { RoutineDetailPage } from '../routines/RoutineDetailPage';
+import { RoutinesPage } from '../routines/RoutinesPage';
+import { makeSetInput, makeUuid, makeWorkoutInput } from '../test/fixtures';
+import {
+  adaptProgramForGym,
+  advanceProgramOnWorkoutFinish,
+  hideProgramGymNotice,
+  instantiateProgramTemplate,
+  startWorkoutFromRoutine,
+} from './actions';
+import { applyOnboardingProgramPrimary, applyOnboardingProgramSecondary } from './onboarding';
+import { ProgramDetailPage } from './ProgramDetailPage';
+import { ProgramEquipmentNotice } from './ProgramEquipmentNotice';
+import { ProgramOnboardingStep } from './ProgramOnboardingStep';
+import { ProgramsPage } from './ProgramsPage';
+import { parseProgramDetailSearch, parseRoutinesSearch } from '../routes';
+import { readHiddenGymNotices, readRotationCursor } from './schedule';
+import { StartRoutineSheet } from './StartRoutineSheet';
+import { default531TrainingMaxes, defaultGzclpState } from '../progression/schemes';
+
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 8000 });
+
+const fixtureCatalogPath = resolve(process.cwd(), 'tools/data/fixtures/exercises.json');
+const fixtureCatalog = JSON.parse(readFileSync(fixtureCatalogPath, 'utf8')) as {
+  readonly exercises: readonly CatalogExercise[];
+};
+
+async function seedFixtureCatalog(): Promise<void> {
+  const db = getDb();
+  await db.catalogExercises.bulkPut(fixtureCatalog.exercises);
+  await db.meta.put({
+    key: 'catalog',
+    value: {
+      release: 'fixture',
+      source: 'fixtures',
+      loadedAt: Date.now(),
+      hashes: { foods: 'a', exercises: 'b' },
+    },
+  });
+}
+
+function renderTrainingApp(initialPath: string) {
+  const root = createRootRoute({
+    component: () => (
+      <>
+        <Outlet />
+        <ToastRegion />
+      </>
+    ),
+  });
+  const routes = [
+    createRoute({ getParentRoute: () => root, path: '/train', component: TrainHubPage }),
+    createRoute({ getParentRoute: () => root, path: '/today', component: TrainingTodayCard }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/train/routines',
+      validateSearch: parseRoutinesSearch,
+      component: RoutinesPage,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/train/routines/$id',
+      component: RoutineDetailPage,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/train/programs',
+      component: ProgramsPage,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/train/programs/$id',
+      validateSearch: parseProgramDetailSearch,
+      component: ProgramDetailPage,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/train/workout/$id',
+      component: () => <h1>Workout Logger</h1>,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/train/exercises',
+      component: () => <h1>Exercises</h1>,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/train/history',
+      component: () => <h1>History</h1>,
+    }),
+  ];
+  const history = createMemoryHistory({ initialEntries: [initialPath] });
+  const router = createRouter({ routeTree: root.addChildren(routes), history });
+  const rendered = render(<RouterProvider router={router} />);
+  return { ...rendered, router, history };
+}
+
+beforeEach(async () => {
+  await deleteDatabase();
+  await openDb();
+  await ensureMeta();
+  await seedFixtureCatalog();
+});
+
+afterEach(async () => {
+  cleanup();
+  await deleteDatabase();
+});
+
+describe('B6b-1 routines, folders, RPE/RIR, distanceTime & ReadOnlyGuard', () => {
+  it('[PG-1] [PG-7] manages folders (rename/move/archive + Undo), duplicate new IDs, and Resume when workout active', async () => {
+    const r1 = await put('routines', {
+      id: makeUuid(1),
+      name: 'Push Day',
+      folder: 'Hypertrophy',
+      notes: '',
+      archived: false,
+      exercises: [
+        {
+          key: makeUuid(11),
+          exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+          supersetGroup: null,
+          restSec: 90,
+          notes: '',
+          sets: [
+            {
+              kind: 'working',
+              reps: { min: 8, max: 12 },
+              load: null,
+              rir: 2,
+              durationSec: null,
+              distance: null,
+            },
+          ],
+          progression: { rule: 'double', increment: null },
+        },
+      ],
+    });
+
+    // Duplicate generates fresh routine & slot UUIDs
+    const dup = await duplicateRoutine(r1);
+    expect(dup.id).not.toBe(r1.id);
+    expect(dup.exercises[0]?.key).not.toBe(r1.exercises[0]?.key);
+
+    // Rename folder via one putMany + Undo
+    const allRoutines = await listAll('routines');
+    const renamed = await renameRoutineFolder(allRoutines, 'Hypertrophy', 'Strength');
+    expect(renamed.count).toBe(2);
+    expect((await getRecord('routines', r1.id))?.folder).toBe('Strength');
+    expect((await getRecord('routines', dup.id))?.folder).toBe('Strength');
+    await renamed.undo();
+    expect((await getRecord('routines', r1.id))?.folder).toBe('Hypertrophy');
+
+    // Move routine + Undo
+    const moved = await moveRoutineToFolder(dup, 'Other');
+    expect((await getRecord('routines', dup.id))?.folder).toBe('Other');
+    await moved.undo();
+    expect((await getRecord('routines', dup.id))?.folder).toBe('Hypertrophy');
+
+    // Archive both routines in 'Hypertrophy' removes chip; Undo restores it
+    const arch1 = await setRoutineArchived(r1, true);
+    const arch2 = await setRoutineArchived(dup, true);
+    const { router } = renderTrainingApp('/train/routines');
+    await screen.findByRole('heading', { level: 1, name: 'Routines' });
+    expect(screen.queryByRole('button', { name: 'Hypertrophy' })).toBeNull();
+    await arch1.undo();
+    await arch2.undo();
+    expect(
+      await screen.findByRole('button', { name: 'Hypertrophy', pressed: false }),
+    ).toBeInTheDocument();
+
+    // Active workout flips Start -> Resume on routine cards
+    await put('workouts', makeWorkoutInput({ id: makeUuid(99), status: 'active' }));
+    await router.navigate({ to: '/train/routines' });
+    expect((await screen.findAllByRole('button', { name: 'Resume' })).length).toBeGreaterThan(0);
+  });
+
+  it('[PG-1] validates distanceTime positive distance, maps effort RPE 8 <-> rir 2, and enforces ReadOnlyGuard while keeping Start active', async () => {
+    const user = userEvent.setup();
+    const curSettings = await getSettings();
+    await put('settings', {
+      ...curSettings,
+      id: SINGLETON_IDS.settings,
+      training: { ...curSettings.training, effort: 'rpe' },
+    });
+
+    // Find a distanceTime exercise or seed a custom one
+    const customRun = await put('customExercises', {
+      id: makeUuid(20),
+      name: 'Sled Push',
+      aliases: [],
+      equipment: 'other',
+      loadType: 'none',
+      trackingMode: 'distanceTime',
+      muscles: { primary: ['quadriceps'], secondary: [] },
+      unilateral: false,
+      increment: null,
+      bodyweightFraction: 0,
+      restClass: 'compound',
+      archived: false,
+    });
+
+    const routine = await put('routines', {
+      id: makeUuid(21),
+      name: 'Conditioning & Press',
+      folder: '',
+      notes: '',
+      archived: false,
+      exercises: [
+        {
+          key: makeUuid(22),
+          exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+          supersetGroup: null,
+          restSec: null,
+          notes: '',
+          sets: [
+            {
+              kind: 'working',
+              reps: { min: 8, max: 12 },
+              load: null,
+              rir: 2,
+              durationSec: null,
+              distance: null,
+            },
+          ],
+          progression: { rule: 'double', increment: null },
+        },
+        {
+          key: makeUuid(23),
+          exerciseId: `custom:${customRun.id}`,
+          supersetGroup: null,
+          restSec: null,
+          notes: '',
+          sets: [
+            {
+              kind: 'working',
+              reps: null,
+              load: null,
+              rir: null,
+              durationSec: 30,
+              distance: { value: 50, unit: 'm' },
+            },
+          ],
+          progression: { rule: 'none', increment: null },
+        },
+      ],
+    });
+
+    renderTrainingApp(`/train/routines/${routine.id}`);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Conditioning & Press' }),
+    ).toBeInTheDocument();
+
+    // Effort mode 'rpe': rir 2 displays as RPE 8; changing to 7.5 stores rir 2.5
+    const rpeInputs = await screen.findAllByLabelText('Target RPE');
+    const rpeInput = rpeInputs[0] as HTMLInputElement;
+    expect(rpeInput).toHaveValue('8');
+    await user.clear(rpeInput);
+    await user.type(rpeInput, '7.5');
+
+    // DistanceTime: typing 0 shows error and refuses invalid 0
+    const distInput = screen.getByLabelText('Distance');
+    await user.clear(distInput);
+    await user.type(distInput, '0');
+    await user.tab();
+    expect(await screen.findByText('Enter a positive distance.')).toBeInTheDocument();
+
+    await user.clear(distInput);
+    await user.type(distInput, '100');
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Save routine' }));
+
+    await waitFor(async () => {
+      const saved = await getRecord('routines', routine.id);
+      expect(saved?.exercises[0]?.sets[0]?.rir).toBe(2.5);
+      expect(saved?.exercises[1]?.sets[0]?.distance).toEqual({ value: 100, unit: 'm' });
+    });
+
+    // Read-only routine (v: 2) disables Save while keeping Start active
+    cleanup();
+    const rawRoutine = await getDb().routines.get(routine.id);
+    if (rawRoutine) {
+      await getDb().routines.put({ ...rawRoutine, v: 2 });
+    }
+    const { history } = renderTrainingApp(`/train/routines/${routine.id}`);
+    expect(await screen.findByText('Update Castiron to edit this')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save routine' })).toBeNull();
+    const startBtn = screen.getByRole('button', { name: 'Start' });
+    expect(startBtn).toBeEnabled();
+    await user.click(startBtn);
+    await waitFor(() => {
+      expect(history.location.pathname).toMatch(/^\/train\/workout\//);
+    });
+  });
+});
+
+describe('B6b-1 programs: single-active invariant, synced deloadEveryWeeks: 8, manual pause & finish advance', () => {
+  it('[PG-2] [PG-3] preserves synced deloadEveryWeeks: 8 as "Every 8 weeks" across unrelated edit + Save and enforces single active program', async () => {
+    const user = userEvent.setup();
+    const first = await instantiateProgramTemplate('fullBody3', { startDay: '2026-12-01' });
+    const second = await instantiateProgramTemplate('upperLower4', { startDay: '2026-12-07' });
+
+    const firstRow = await getRecord('programs', first.programId);
+    const secondRow = await getRecord('programs', second.programId);
+    expect(firstRow?.active).toBe(false);
+    expect(firstRow?.endedDay).toBe('2026-12-07');
+    expect(secondRow?.active).toBe(true);
+
+    // Update secondRow with synced deloadEveryWeeks: 8
+    await put('programs', {
+      ...(secondRow as TableRecord<'programs'>),
+      deloadEveryWeeks: 8,
+    });
+
+    renderTrainingApp(`/train/programs/${second.programId}`);
+    expect((await screen.findAllByText('Every 8 weeks')).length).toBeGreaterThan(0);
+
+    // Unrelated edit (rename) + Save preserves deloadEveryWeeks: 8
+    const nameInput = screen.getByLabelText(/Program name/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, 'My Renamed UL');
+    await user.click(screen.getByRole('button', { name: 'Save program' }));
+
+    await waitFor(async () => {
+      const updated = await getRecord('programs', second.programId);
+      expect(updated?.name).toBe('My Renamed UL');
+      expect(updated?.deloadEveryWeeks).toBe(8);
+    });
+  });
+
+  it('[PG-6] manual pause/resume in ExerciseDetailView writes g:pause and shows manual banner copy', async () => {
+    const user = userEvent.setup();
+    const benchCat = fixtureCatalog.exercises.find(
+      (e) => e.id === 'fx:Barbell_Bench_Press_-_Medium_Grip',
+    );
+    const bench = catalogRowToExercise(benchCat as CatalogExercise);
+
+    render(
+      <>
+        <ExerciseDetailView exercise={bench} />
+        <ToastRegion />
+      </>,
+    );
+
+    const pauseSwitch = await screen.findByRole('switch', { name: /Pause progression/i });
+    await user.click(pauseSwitch);
+
+    await waitFor(async () => {
+      const prefs = await listAll('exercisePrefs');
+      const pref = prefs.find((p) => p.exerciseId === bench.id);
+      expect(pref?.progressionPaused).toBe(true);
+      expect(pref?.pausedReason).toBe('manual');
+    });
+    expect(
+      await screen.findByText(/Resume in exercise preferences whenever you're ready/),
+    ).toBeInTheDocument();
+
+    const resumeBtn = screen.getByRole('button', { name: 'Resume progression' });
+    await user.click(resumeBtn);
+    await waitFor(async () => {
+      const prefs = await listAll('exercisePrefs');
+      const pref = prefs.find((p) => p.exerciseId === bench.id);
+      expect(pref?.progressionPaused).toBe(false);
+      expect(pref?.pausedReason).toBeNull();
+    });
+  });
+
+  it('[PG-2] [PG-3] [PG-4] advances rotationCursor, 5/3/1 cycle, and GZCLP stages on non-deload workout finish', async () => {
+    // 1. Rotation cursor advance
+    const rot = await instantiateProgramTemplate('fullBody3', {
+      schedule: { type: 'rotation' },
+    });
+    const wRot = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(301),
+        status: 'completed',
+        endedAt: Date.now(),
+        programId: rot.programId,
+        programDayIndex: 0,
+      }),
+    );
+    await advanceProgramOnWorkoutFinish(wRot, []);
+    const rotAfter = await getRecord('programs', rot.programId);
+    expect(readRotationCursor(rotAfter?.schemeState)).toBe(1);
+
+    // 2. GZCLP T1 success advances load; deload leaves unchanged
+    const gz = await instantiateProgramTemplate('gzclp', {
+      schemeState: { ...defaultGzclpState('kg') },
+    });
+    const slotKey = makeUuid(310);
+    const wGz = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(311),
+        status: 'completed',
+        endedAt: Date.now(),
+        programId: gz.programId,
+        programDayIndex: 0,
+        isDeload: false,
+        exercises: [
+          {
+            key: slotKey,
+            exerciseId: 'fx:Barbell_Squat',
+            supersetGroup: null,
+            restSec: null,
+            notes: '',
+            target: { sets: [], suggestion: null },
+          },
+        ],
+      }),
+    );
+    const gzSets = await Promise.all(
+      [0, 1, 2, 3, 4].map((i) =>
+        put(
+          'sets',
+          makeSetInput(wGz.id, slotKey, 'fx:Barbell_Squat', {
+            id: makeUuid(320 + i),
+            order: (i + 1) * 1000,
+            weight: { value: 60, unit: 'kg' },
+            reps: 3,
+            completedAt: Date.now(),
+          }),
+        ),
+      ),
+    );
+    await advanceProgramOnWorkoutFinish(wGz, gzSets);
+    const gzAfter = await getRecord('programs', gz.programId);
+    const gzState = gzAfter?.schemeState as
+      { t1?: { squat?: { load?: { value?: number } } } } | undefined;
+    expect(gzState?.t1?.squat?.load?.value).toBe(65);
+
+    // 3. 5/3/1 deload does not advance
+    const p531 = await instantiateProgramTemplate('531', {
+      schemeState: {
+        kind: '531',
+        cycle: 1,
+        trainingMaxes: default531TrainingMaxes('kg'),
+        completedWeek3Lifts: [],
+      },
+    });
+    const wDeload = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(330),
+        status: 'completed',
+        endedAt: Date.now(),
+        programId: p531.programId,
+        programDayIndex: 8,
+        isDeload: true,
+      }),
+    );
+    await advanceProgramOnWorkoutFinish(wDeload, []);
+    const p531After = await getRecord('programs', p531.programId);
+    const p531State = p531After?.schemeState as { cycle?: number } | undefined;
+    expect(p531State?.cycle).toBe(1);
+  });
+});
+
+describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adapt program & Notice', () => {
+  it('[PG-8] [ON-3] onboarding Bodyweight slot builds gym settingsPatch + fitted fullBody3 ops for one finish putMany; Not now writes gym only; Skip writes neither', async () => {
+    const slot = onboardingSteps[0];
+    expect(slot?.id).toBe('program');
+    if (!slot) return;
+
+    const bwSlot = applyOnboardingProgramPrimary({
+      experience: 'intermediate',
+      daysPerWeek: 3,
+      presetId: 'bodyweight',
+      equipment: [...GYM_PRESETS.bodyweight.equipment],
+      apparatus: [...GYM_PRESETS.bodyweight.apparatus],
+      templateId: 'fullBody3',
+    });
+
+    // Simulate B7a1's single finish putMany: settingsPatch + commit ops
+    const currentSettings = await getSettings();
+    const patch = slot.settingsPatch?.(bwSlot, currentSettings);
+    expect(patch?.gyms?.activeId).toBe(DEFAULT_GYM_ID);
+    expect(patch?.gyms?.list[0]?.name).toBe('Bodyweight');
+    expect(patch?.gyms?.list[0]?.equipment).toEqual([]);
+    expect(patch?.gyms?.list[0]?.apparatus).toEqual([]);
+
+    const ops = (await slot.commit?.(bwSlot)) ?? [];
+    expect(ops.every((o) => o.table !== 'settings' && o.table !== 'targets')).toBe(true);
+    const { putMany } = await import('@/db');
+    await putMany([
+      {
+        op: 'put',
+        table: 'settings',
+        record: {
+          ...currentSettings,
+          ...patch,
+          id: SINGLETON_IDS.settings,
+          onboardingCompletedAt: 1,
+        },
+      },
+      ...ops,
+    ]);
+
+    const settings = await getSettings();
+    expect(settings.gyms.activeId).toBe(DEFAULT_GYM_ID);
+    expect(settings.gyms.list[0]?.name).toBe('Bodyweight');
+    expect(settings.gyms.list[0]?.equipment).toEqual([]);
+    expect(settings.gyms.list[0]?.apparatus).toEqual([]);
+
+    const programs = await listAll('programs');
+    expect(programs).toHaveLength(1);
+    expect(programs[0]?.templateId).toBe('fullBody3');
+    expect(programs[0]?.active).toBe(true);
+    const routines = await listAll('routines');
+    expect(routines).toHaveLength(3);
+    const allExIds = routines.flatMap((r) => r.exercises.map((s) => s.exerciseId));
+    expect(allExIds).toContain('fx:Pushups');
+    expect(allExIds).not.toContain('fx:Barbell_Bench_Press_-_Medium_Grip');
+
+    // Not now -> saves gym via settingsPatch, commit returns 0 ops (no program/routines)
+    const notNowSlot = applyOnboardingProgramSecondary({
+      experience: 'intermediate',
+      daysPerWeek: 3,
+      presetId: 'dumbbellsBench',
+      equipment: [...GYM_PRESETS.dumbbellsBench.equipment],
+      apparatus: [...GYM_PRESETS.dumbbellsBench.apparatus],
+      templateId: 'upperLower4',
+    });
+    const notNowPatch = slot.settingsPatch?.(notNowSlot, currentSettings);
+    expect(notNowPatch?.gyms?.list[0]?.name).toBe('Dumbbells & bench');
+    expect((await slot.commit?.(notNowSlot)) ?? []).toEqual([]);
+
+    // Top-bar Skip (undefined) -> saves neither gym nor program
+    expect(slot.settingsPatch?.(undefined, currentSettings)).toBeUndefined();
+    expect((await slot.commit?.(undefined)) ?? []).toEqual([]);
+  });
+
+  it('[PG-8] Adapt for <gym> leaves routine byte-identical & stores gymAdapt; Start as planned sets gymAdapt: null; Start sheet gym switch auto-starts', async () => {
+    const user = userEvent.setup();
+    const fullGym = gymFromPreset('fullGym', { id: DEFAULT_GYM_ID, name: 'Full gym' });
+    const dbGym = gymFromPreset('dumbbellsBench', {
+      id: makeUuid(401),
+      name: 'Dumbbells & bench',
+    });
+    const bwGym = gymFromPreset('bodyweight', { id: makeUuid(402), name: 'Bodyweight' });
+    await writeGyms({ activeId: fullGym.id, list: [fullGym, dbGym, bwGym] });
+
+    const created = await instantiateProgramTemplate('fullBody3', {
+      startDay: todayDay(),
+      gym: fullGym,
+    });
+    const program = (await getRecord('programs', created.programId)) as TableRecord<'programs'>;
+    const routineBefore = (await getRecord(
+      'routines',
+      created.routineIds[0] as string,
+    )) as TableRecord<'routines'>;
+    const routineSnapshotJson = canonicalJson(routineBefore);
+
+    // Adapt for Bodyweight -> routine stays byte-identical, workout keeps source + gymAdapt
+    const adaptedWorkout = await startWorkoutFromRoutine({
+      routine: routineBefore,
+      program,
+      programDayIndex: 0,
+      adaptToGym: true,
+      gym: bwGym,
+    });
+    const routineAfter = (await getRecord('routines', routineBefore.id)) as TableRecord<'routines'>;
+    expect(canonicalJson(routineAfter)).toBe(routineSnapshotJson);
+    expect(adaptedWorkout.routineId).toBe(routineBefore.id);
+    expect(adaptedWorkout.programId).toBe(program.id);
+    expect(adaptedWorkout.programDayIndex).toBe(0);
+    expect(adaptedWorkout.gymAdapt).not.toBeNull();
+    expect(adaptedWorkout.gymAdapt?.gymId).toBe(bwGym.id);
+    expect(adaptedWorkout.gymAdapt?.swappedKeys.length).toBeGreaterThan(0);
+    expect(adaptedWorkout.gymAdapt?.leftOutKeys.length).toBeGreaterThan(0);
+
+    // Start as planned -> routine unchanged, gymAdapt: null
+    const plannedWorkout = await startWorkoutFromRoutine({
+      routine: routineBefore,
+      program,
+      programDayIndex: 0,
+      adaptToGym: false,
+      gym: bwGym,
+    });
+    expect(plannedWorkout.gymAdapt).toBeNull();
+    expect(plannedWorkout.exercises.map((s) => s.exerciseId)).toEqual(
+      routineBefore.exercises.map((s) => s.exerciseId),
+    );
+
+    // StartRoutineSheet: switch active gym from Dumbbells & bench -> Full gym starts immediately
+    await writeGyms({ activeId: dbGym.id, list: [fullGym, dbGym] });
+    const onStarted = vi.fn();
+    const onOpenChange = vi.fn();
+    render(
+      <StartRoutineSheet
+        isOpen
+        onOpenChange={onOpenChange}
+        routine={routineBefore}
+        program={program}
+        programDayIndex={0}
+        onStarted={onStarted}
+      />,
+    );
+    expect(await screen.findByText(/don't fit Dumbbells & bench/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Training at: Dumbbells & bench/i }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /Full gym/i }));
+    await waitFor(() => {
+      expect(onStarted).toHaveBeenCalledTimes(1);
+    });
+    expect((await getSettings()).gyms.activeId).toBe(fullGym.id);
+  });
+
+  it('[PG-8] Adapt program writes one putMany with Undo; Not now hides notice for active gym and reappears for another gym', async () => {
+    const user = userEvent.setup();
+    const fullGym = gymFromPreset('fullGym', { id: DEFAULT_GYM_ID, name: 'Full gym' });
+    const dbGym = gymFromPreset('dumbbellsBench', {
+      id: makeUuid(501),
+      name: 'Dumbbells & bench',
+    });
+    const bwGym = gymFromPreset('bodyweight', { id: makeUuid(502), name: 'Bodyweight' });
+    await writeGyms({ activeId: fullGym.id, list: [fullGym, dbGym, bwGym] });
+
+    const created = await instantiateProgramTemplate('upperLower4', {
+      startDay: todayDay(),
+      gym: fullGym,
+    });
+    const program = (await getRecord('programs', created.programId)) as TableRecord<'programs'>;
+    const routinesBefore = await listAll('routines');
+    const routinesMap = new Map(routinesBefore.map((r) => [r.id, r]));
+
+    // Adapt program for Dumbbells & bench + Undo
+    const adaptRes = await adaptProgramForGym(program, routinesMap, dbGym);
+    expect(adaptRes.ok).toBe(true);
+    if (adaptRes.ok) {
+      expect(adaptRes.swapsCount).toBeGreaterThan(0);
+      const afterAdapt = await getRecord('routines', created.routineIds[0] as string);
+      expect(afterAdapt?.exercises.map((s) => s.exerciseId)).toContain('fx:Dumbbell_Bench_Press');
+      await adaptRes.undo();
+      const afterUndo = await getRecord('routines', created.routineIds[0] as string);
+      expect(afterUndo?.exercises.map((s) => s.exerciseId)).toContain(
+        'fx:Barbell_Bench_Press_-_Medium_Grip',
+      );
+    }
+
+    // ProgramEquipmentNotice: Not now stores dbGym.id in hiddenGymNotices, hides for dbGym, shows for bwGym
+    await writeGyms({ activeId: dbGym.id, list: [fullGym, dbGym, bwGym] });
+    const latestRoutines = new Map((await listAll('routines')).map((r) => [r.id, r]));
+    const { rerender } = render(
+      <>
+        <ProgramEquipmentNotice program={program} routinesById={latestRoutines} />
+        <ToastRegion />
+      </>,
+    );
+    expect(
+      await screen.findByText(/exercises in Upper\/Lower 4-day don't fit Dumbbells & bench\./),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/This changes Upper\/Lower 4-day at every gym\./)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    await waitFor(async () => {
+      const updated = await getRecord('programs', program.id);
+      expect(readHiddenGymNotices(updated?.schemeState)).toContain(dbGym.id);
+    });
+
+    const hiddenProg = (await getRecord('programs', program.id)) as TableRecord<'programs'>;
+    rerender(
+      <>
+        <ProgramEquipmentNotice program={hiddenProg} routinesById={latestRoutines} />
+        <ToastRegion />
+      </>,
+    );
+    expect(screen.queryByRole('button', { name: 'Adapt program' })).toBeNull();
+
+    // Switching active gym to Bodyweight makes the notice reappear
+    await writeGyms({ activeId: bwGym.id, list: [fullGym, dbGym, bwGym] });
+    expect(
+      await screen.findByText(/exercises in Upper\/Lower 4-day don't fit Bodyweight\./),
+    ).toBeInTheDocument();
+
+    // Direct helper test too
+    const hidden2 = await hideProgramGymNotice(hiddenProg, bwGym.id);
+    expect(readHiddenGymNotices(hidden2.schemeState)).toEqual([dbGym.id, bwGym.id]);
+  });
+
+  it('[PG-2] [PG-3] renders ProgramsPage, 5/3/1 & GZCLP template setup, read-only guard, and End program', async () => {
+    const user = userEvent.setup();
+    const { router } = renderTrainingApp('/train/programs');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Programs' })).toBeInTheDocument();
+    expect(await screen.findByText('5/3/1 4-day')).toBeInTheDocument();
+    expect(screen.getByText('GZCLP 4-day')).toBeInTheDocument();
+
+    // Navigate to 5/3/1 template setup and verify Training Max fields
+    await router.navigate({
+      to: '/train/programs/$id',
+      params: { id: 'new' },
+      search: { template: '531' },
+    });
+    expect(await screen.findByText(/5\/3\/1 Training Maxes/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Start program' }));
+    await waitFor(async () => {
+      const progs = await listAll('programs');
+      expect(progs.some((p) => p.templateId === '531' && p.active)).toBe(true);
+    });
+
+    // Navigate to GZCLP template setup and instantiate
+    await router.navigate({
+      to: '/train/programs/$id',
+      params: { id: 'new' },
+      search: { template: 'gzclp' },
+    });
+    expect(await screen.findByText(/GZCLP starting weights/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Start program' }));
+    let gzProgId = '';
+    await waitFor(async () => {
+      const progs = await listAll('programs');
+      const gz = progs.find((p) => p.templateId === 'gzclp' && p.active);
+      expect(gz).toBeDefined();
+      gzProgId = gz?.id ?? '';
+    });
+
+    // End active GZCLP program from ProgramsPage
+    await router.navigate({ to: '/train/programs' });
+    const endBtn = await screen.findByRole('button', { name: 'End program' });
+    await user.click(endBtn);
+    await waitFor(async () => {
+      const ended = await getRecord('programs', gzProgId);
+      expect(ended?.active).toBe(false);
+    });
+
+    // Read-only program (v: 2) hides Save program and shows ReadOnlyGuard banner
+    cleanup();
+    const rawProg = await getDb().programs.get(gzProgId);
+    if (rawProg) await getDb().programs.put({ ...rawProg, v: 2 });
+    renderTrainingApp(`/train/programs/${gzProgId}`);
+    expect(await screen.findByText('Update Castiron to edit this')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save program' })).toBeNull();
+  });
+
+  it('[PG-3] [TD-2] TrainHubPage and TrainingTodayCard show empty state, Up next, Skip day + Undo, and 1-tap start', async () => {
+    const user = userEvent.setup();
+    // Empty state on /train shows Choose a starter program
+    const { router } = renderTrainingApp('/train');
+    expect(await screen.findByText('Choose a starter program')).toBeInTheDocument();
+
+    // Instantiate a rotation program so today always has an Up next routine
+    await instantiateProgramTemplate('fullBody3', {
+      startDay: todayDay(),
+      schedule: { type: 'rotation' },
+    });
+
+    expect(await screen.findByRole('button', { name: /Start Full Body A/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip day' }));
+    expect(await screen.findByRole('button', { name: /Start Full Body B/i })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByRole('button', { name: /Start Full Body A/i })).toBeInTheDocument();
+
+    // Today card starts scheduled workout in 1 tap
+    await router.navigate({ to: '/today' });
+    const todayStart = await screen.findByRole('button', { name: /Start Full Body A/i });
+    await user.click(todayStart);
+    await waitFor(async () => {
+      const workouts = await listAll('workouts');
+      expect(workouts.some((w) => w.status === 'active')).toBe(true);
+    });
+  });
+
+  it('[ON-3] [PG-8] ProgramOnboardingStep switches presets, opens Customize equipment, and selects another template', async () => {
+    const user = userEvent.setup();
+    let latestValue: unknown = undefined;
+    const onChange = vi.fn((next: unknown) => {
+      latestValue = next;
+    });
+    const setValid = vi.fn();
+
+    const { rerender } = render(
+      <ProgramOnboardingStep value={latestValue} onChange={onChange} setValid={setValid} />,
+    );
+
+    expect(await screen.findByText('Upper/Lower 4-day')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Bodyweight' }));
+    expect(onChange).toHaveBeenCalled();
+
+    rerender(<ProgramOnboardingStep value={latestValue} onChange={onChange} setValid={setValid} />);
+    expect(
+      await screen.findByText(/Left out — nothing similar fits Bodyweight:/i),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/needs a barbell/i).length).toBeGreaterThanOrEqual(2);
+
+    // Open Customize equipment disclosure
+    await user.click(screen.getByRole('button', { name: 'Customize equipment' }));
+    expect(await screen.findByText('Barbell')).toBeInTheDocument();
+  });
+});

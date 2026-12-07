@@ -10,8 +10,11 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteDatabase, getSettings, getTargets, openDb, ensureMeta } from '@/db';
+import { deleteDatabase, getSettings, getTargets, listAll, openDb, ensureMeta } from '@/db';
 import { clearDraft, emptyDraft, readDraft, writeDraft } from './draft';
+import { finishOnboarding } from './finish';
+import { onboardingSteps } from './slots';
+import { visibleSteps } from './stepList';
 
 const install = vi.hoisted(() => ({
   iosSafari: false,
@@ -192,7 +195,7 @@ describe('WelcomePage', () => {
 });
 
 describe('OnboardingPage', () => {
-  it('walks units → focus → skip profile → summary, then finishes with one settings write', async () => {
+  it('walks units → focus → skip profile → program (Not now) → summary, then finishes with one settings write', async () => {
     const user = userEvent.setup();
     const { history } = await renderAt('/onboarding/units');
 
@@ -200,7 +203,7 @@ describe('OnboardingPage', () => {
     await waitFor(() => {
       expect(units).toHaveFocus();
     });
-    expect(screen.getByRole('progressbar', { name: 'Step 1 of 5' })).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Step 1 of 6' })).toBeInTheDocument();
     await expectNoAxe();
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
 
@@ -208,17 +211,25 @@ describe('OnboardingPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Your focus' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'Step 2 of 5' })).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Step 2 of 6' })).toBeInTheDocument();
     await expectNoAxe();
 
     await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'About you' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Skip' }));
-    // Skipping About you also skips the goal: straight to the summary.
+    // Skipping About you skips the goal and lands on the starter program step.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Pick a starter program' }),
+    ).toBeInTheDocument();
+    expect(history.location.pathname).toBe('/onboarding/program');
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Your starting targets' }),
     ).toBeInTheDocument();
     expect(history.location.pathname).toBe('/onboarding/summary');
+    expect(screen.queryByTestId('onboarding-slot-summary')).toBeNull();
 
     const finish = await screen.findByRole('button', { name: 'Start using Castiron' });
     await waitFor(() => {
@@ -276,10 +287,132 @@ describe('OnboardingPage', () => {
     await expectNoAxe();
   });
 
-  it('the program step is hidden until a feature registers one', async () => {
+  it('visibleSteps omits program when no slot is registered or when focus is nutrition', () => {
+    expect(visibleSteps([])).toEqual(['units', 'focus', 'profile', 'goal', 'summary']);
+    expect(visibleSteps(onboardingSteps, 'both')).toEqual([
+      'units',
+      'focus',
+      'profile',
+      'goal',
+      'program',
+      'summary',
+    ]);
+    expect(visibleSteps(onboardingSteps, 'nutrition')).toEqual([
+      'units',
+      'focus',
+      'profile',
+      'goal',
+      'summary',
+    ]);
+  });
+
+  it('redirects /onboarding/program to summary when focus is nutrition', async () => {
+    writeDraft({
+      ...emptyDraft('en-US'),
+      focus: 'nutrition',
+      slots: { program: { decision: 'use', templateId: 'fullBody3' } },
+    });
     const { history } = await renderAt('/onboarding/program');
     await waitFor(() => {
       expect(history.location.pathname).toBe('/onboarding/summary');
     });
+    expect(screen.queryByTestId('onboarding-slot-summary')).toBeNull();
+  });
+
+  it('program step shows Use this program and Not now (no Next), updates slot value, and Skip clears it', async () => {
+    const user = userEvent.setup();
+    const { history } = await renderAt('/onboarding/program');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Pick a starter program' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Use this program' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument();
+
+    // Primary action: Use this program -> summary displays starter program line.
+    await user.click(screen.getByRole('button', { name: 'Use this program' }));
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/onboarding/summary');
+    });
+    expect(await screen.findByTestId('onboarding-slot-summary')).toHaveTextContent(
+      /Starter program:/,
+    );
+    expect((readDraft()?.slots['program'] as { decision?: string } | undefined)?.decision).toBe(
+      'use',
+    );
+
+    // Go back and click Not now -> summary hides starter program line, decision becomes notNow.
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/onboarding/program');
+    });
+    await user.click(await screen.findByRole('button', { name: 'Not now' }));
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/onboarding/summary');
+    });
+    expect(screen.queryByTestId('onboarding-slot-summary')).toBeNull();
+    expect((readDraft()?.slots['program'] as { decision?: string } | undefined)?.decision).toBe(
+      'notNow',
+    );
+
+    // Go back and click top-bar Skip -> clears slots.program completely.
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/onboarding/program');
+    });
+    await user.click(await screen.findByRole('button', { name: 'Skip' }));
+    await waitFor(() => {
+      expect(history.location.pathname).toBe('/onboarding/summary');
+    });
+    expect(readDraft()?.slots['program']).toBeUndefined();
+  });
+
+  it('finishOnboarding drops stale program slot when focus is nutrition, and commits gym + program when focus includes strength', async () => {
+    // 1. Stale slots.program left over before switching focus to nutrition -> dropped at finish.
+    await finishOnboarding({
+      ...emptyDraft('en-US'),
+      focus: 'nutrition',
+      skippedProfile: true,
+      skippedGoal: true,
+      slots: {
+        program: {
+          experience: 'beginner',
+          daysPerWeek: 3,
+          presetId: 'bodyweight',
+          equipment: [],
+          apparatus: [],
+          templateId: 'fullBody3',
+          decision: 'use',
+        },
+      },
+    });
+    expect((await getSettings()).gyms.list[0]?.name).not.toBe('Bodyweight');
+    expect(await listAll('programs')).toHaveLength(0);
+    expect(await listAll('routines')).toHaveLength(0);
+
+    // 2. Focus 'both' + Bodyweight Use this program -> writes gym + program + 3 routines in one putMany.
+    await finishOnboarding({
+      ...emptyDraft('en-US'),
+      focus: 'both',
+      skippedProfile: true,
+      skippedGoal: true,
+      slots: {
+        program: {
+          experience: 'beginner',
+          daysPerWeek: 3,
+          presetId: 'bodyweight',
+          equipment: [],
+          apparatus: [],
+          templateId: 'fullBody3',
+          decision: 'use',
+        },
+      },
+    });
+    expect((await getSettings()).gyms.list[0]?.name).toBe('Bodyweight');
+    expect((await getSettings()).gyms.list[0]?.equipment).toEqual([]);
+    const programs = await listAll('programs');
+    expect(programs).toHaveLength(1);
+    expect(programs[0]?.templateId).toBe('fullBody3');
+    expect(await listAll('routines')).toHaveLength(3);
   });
 });
