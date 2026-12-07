@@ -190,6 +190,22 @@ Sub-50 ms offline food search (FD-1), time-of-day smart recents (FD-10), serving
 ### Purpose
 Free, instant, privacy-respecting barcode scanner (FD-3, FD-4) with 3-tier lookup (`Local → USDA Branded shards → Consented Open Food Facts`).
 
+### Search Params & `returnTo` Round Trip
+- **Search params:** Optional `?section=<uuid>&returnTo=<path>`, validated with Zod. `returnTo` uses B5a's single
+  shared validator `safeReturnTo` (`features/nutrition/returnTo.ts`): valid only when a string `≤ 512` characters
+  starting with `/food/` with no `//`, no `\`, and no whitespace or control characters. Callers build `returnTo`
+  through the router's `search` object or `encodeURIComponent` (never raw path concatenation) and read it once from
+  Zod-validated search without calling `decodeURIComponent` again; an invalid `returnTo` is ignored and falls back to
+  opening the serving selector.
+- **Custom-food `[Scan]` round trip (Route 5):** Tapping inline `[Scan]` on the custom-food barcode field keeps the
+  unsaved form draft in an in-memory module map keyed by route path (restored on return, dropped on Save or Cancel,
+  never persisted) and navigates to `/food/<today>/scan` with `returnTo` set to the current form URL (preserving
+  `fixEntryId` and the form's outer `returnTo`, dropping the outer `returnTo` first if the URL would exceed 512
+  characters). After decoding or entering a valid product GTIN, the scanner sets `barcode=<gtin14>` on `new
+  URL(returnTo, location.origin).searchParams` and calls `navigate({ href })` instead of opening the serving selector;
+  a `'notProduct'` or `'variableMeasure'` code shows its calm card with **`Back to form`** as the sole action,
+  returning to `returnTo` without `barcode`.
+
 ### Layout — iPhone (`390×844`) & Desktop (`1440×900`)
 - **iPhone:** Full-screen camera viewfinder (`100dvh`), dark scrim around a centered horizontal barcode crop reticle, top floating overlay bar (`[✕ Close]`, `"Scan barcode"`, `[🔦 Torch]` where supported, `[↻ Camera]` lens switch), bottom dark tray with **`[Enter barcode manually]`** button and live status line (`"Point camera at a barcode"`).
 - **Desktop (`1440×900`):** Centered `560px` modal dialog containing the 16:9 webcam viewfinder (if camera available), camera selector dropdown, and inline manual barcode field directly underneath (`inputMode="numeric"`, `Enter` submits).

@@ -17,3 +17,4 @@ export * from './SyncBadge';
 export * from './Tabs';
 export * from './TextField';
 export * from './Toast';
+export * from './ToggleButton';

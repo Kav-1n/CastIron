@@ -6,6 +6,8 @@ export * from './exercises.ts';
 export * from './fixtures.ts';
 export * from './foods.ts';
 export * from './manifest.ts';
+export * from './needs.ts';
+export * from './substitution-report.ts';
 export * from './upc.ts';
 export * from './words.ts';
 export * from './lib/csv.ts';

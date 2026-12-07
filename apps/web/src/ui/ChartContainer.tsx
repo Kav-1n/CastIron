@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Cell, Column, Row, Table, TableBody, TableHeader } from 'react-aria-components';
 import { Table as TableIcon } from 'lucide-react';
 import type uPlot from 'uplot';
-import { ToggleButton } from './Button';
+import { ToggleButton } from './ToggleButton';
 import { LoadingSkeleton } from './Feedback';
 import { SegmentedControl, type SegmentedOption } from './RadioGroup';
 

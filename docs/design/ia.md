@@ -115,7 +115,8 @@ Users must reach every logging action with minimal friction from anywhere:
 2. **Global `+` Add & Command Palette trigger:**
    - **Desktop sidebar:** `+ Add` button at top of sidebar (also `⌘K` / `Ctrl+K` **Command Palette**) lists every quick and global action (Log food, Scan barcode, Quick add, + Water, Start/Resume workout, Finish workout when active, Log weight) with single-key shortcut hints.
    - **Mobile Food Diary (`/food/$day`):** Sticky section `+ Add` buttons plus header Scan and Quick Add buttons keep logging 1 tap away without covering list rows with a floating FAB that blocks the last food row.
-3. **Contributions registry (`ARCH §3.4`):** U1 renders quick actions from `contributions.quickActions` (`{id, label, icon, to | run, shortcut}`) so B5, B6, and B7 register their own actions cleanly.
+3. **Contributions registry (`ARCH §3.4`):** U1 renders quick actions from `contributions.quickActions`
+   (`{id, label, icon, to | run, shortcut}`) so B5, B6, and B7a2 register their own actions cleanly.
 
 ---
 

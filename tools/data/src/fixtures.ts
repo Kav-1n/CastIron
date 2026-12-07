@@ -32,7 +32,13 @@ import {
   TRACKING_MODES,
   UpcShardFile,
 } from '@castiron/core/schema';
-import { canonicalPrettyJson, writeReportFile } from './lib/deterministic.ts';
+import {
+  SUBSTITUTION_CHAINS,
+  TEMPLATE_EXERCISE_IDS,
+  missingChainIds,
+  unreachableChainMembers,
+} from '@castiron/core/training';
+import { canonicalPrettierJson, writeReportFile } from './lib/deterministic.ts';
 import { FIXTURES_DIR, PUBLIC_DATA_DIR, REPORTS_DIR } from './lib/paths.ts';
 
 export const MAX_FIXTURES_TOTAL_BYTES = 1_000_000;
@@ -44,7 +50,7 @@ export const FixtureSelection = z.looseObject({
     .min(150)
     .max(250),
   upcShards: z.array(z.string().regex(/^\d{3}$/)).length(3),
-  exerciseIds: z.array(z.string().startsWith('fx:')).min(50).max(90),
+  exerciseIds: z.array(z.string().startsWith('fx:')).min(50).max(160),
   words: z.literal('all'),
   blocklist: z.looseObject({
     count: z.int().min(800).max(1200),
@@ -85,6 +91,28 @@ export async function buildFixtures(
 
   const selectPath = path.join(fixturesDir, 'select.json');
   const selection = FixtureSelection.parse(JSON.parse(await readFile(selectPath, 'utf8')));
+
+  const selectedExerciseIdSet = new Set<string>(selection.exerciseIds);
+  const missingFixtureTemplates = [
+    ...new Set(TEMPLATE_EXERCISE_IDS.filter((id) => !selectedExerciseIdSet.has(id))),
+  ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const missingFixtureChains = missingChainIds(SUBSTITUTION_CHAINS, (id) =>
+    selectedExerciseIdSet.has(id),
+  );
+  if (missingFixtureTemplates.length > 0 || missingFixtureChains.length > 0) {
+    const parts: string[] = [];
+    if (missingFixtureTemplates.length > 0) {
+      parts.push(
+        `missing template ids (${missingFixtureTemplates.length}): ${missingFixtureTemplates.join(', ')}`,
+      );
+    }
+    if (missingFixtureChains.length > 0) {
+      parts.push(
+        `missing chain ids (${missingFixtureChains.length}): ${missingFixtureChains.join(', ')}`,
+      );
+    }
+    throw new Error(`Fixture select.json substitution guard failed — ${parts.join('; ')}`);
+  }
 
   const manifest = CatalogManifest.parse(
     JSON.parse(await readFile(path.join(publicDataDir, 'manifest.json'), 'utf8')),
@@ -155,6 +183,14 @@ export async function buildFixtures(
     return found;
   });
   selectedExercises.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const selectedExById = new Map(selectedExercises.map((e) => [e.id, e]));
+  const unreachableInFixtures = unreachableChainMembers(SUBSTITUTION_CHAINS, selectedExById);
+  if (unreachableInFixtures.length > 0) {
+    throw new Error(
+      `Fixture exercises unreachable chain members (${unreachableInFixtures.length}): ${unreachableInFixtures.map((u) => `${u.head} -> ${u.member}`).join(', ')}`,
+    );
+  }
 
   for (const anchor of ANCHORS) {
     if (!selectedExercises.some((e) => e.anchor === anchor)) {
@@ -236,24 +272,23 @@ export async function buildFixtures(
     upcShardCounts[shardId] = Object.keys(parsedShard.items).length;
     await writeFile(
       path.join(fixtureUpcReleaseDir, `${shardId}.json`),
-      canonicalPrettyJson(parsedShard),
+      await canonicalPrettierJson(parsedShard),
       'utf8',
     );
   }
 
+  const [foodsJson, exercisesJson, wordsJson, blocklistJson] = await Promise.all([
+    canonicalPrettierJson(fixtureFoodsFile),
+    canonicalPrettierJson(fixtureExercisesFile),
+    canonicalPrettierJson(fixtureWordsFile),
+    canonicalPrettierJson(fixtureBlocklistFile),
+  ]);
+
   await Promise.all([
-    writeFile(path.join(fixturesDir, 'foods.json'), canonicalPrettyJson(fixtureFoodsFile), 'utf8'),
-    writeFile(
-      path.join(fixturesDir, 'exercises.json'),
-      canonicalPrettyJson(fixtureExercisesFile),
-      'utf8',
-    ),
-    writeFile(path.join(fixturesDir, 'words.json'), canonicalPrettyJson(fixtureWordsFile), 'utf8'),
-    writeFile(
-      path.join(fixturesDir, 'blocklist.json'),
-      canonicalPrettyJson(fixtureBlocklistFile),
-      'utf8',
-    ),
+    writeFile(path.join(fixturesDir, 'foods.json'), foodsJson, 'utf8'),
+    writeFile(path.join(fixturesDir, 'exercises.json'), exercisesJson, 'utf8'),
+    writeFile(path.join(fixturesDir, 'words.json'), wordsJson, 'utf8'),
+    writeFile(path.join(fixturesDir, 'blocklist.json'), blocklistJson, 'utf8'),
   ]);
 
   const totalBytes = await computeDirectoryBytes(fixturesDir);

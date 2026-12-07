@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MIN_CLIENT_VERSION } from '@castiron/core/sync';
 import { parseTrustedProxies } from './client-ip.ts';
-import { ConfigError, loadConfig, type Env } from './config.ts';
+import { ConfigError, loadBackupSettings, loadConfig, type Env } from './config.ts';
 
 const KEY_A = 'ZTJlLXRlc3QtcGVwcGVyLW5vdC1hLXJlYWwta2V5ISE'; // 32 bytes
 const KEY_B = 'ZTJlLXRlc3Qtd3JhcC1rZXktbm90LWEtcmVhbC1rZXk'; // 32 bytes
@@ -173,6 +173,48 @@ describe('loadConfig (ARCHITECTURE §9.8)', () => {
       expect(error.message).toMatch(/^Invalid server configuration/);
       expect(error.message).not.toContain('TOPSECRET');
       expect(error.message).not.toContain('192.0.2.1');
+    },
+  );
+
+  it('ignores backup settings so the Worker never validates BACKUP_KEEP', () => {
+    const config = loadConfig({ ...base, BACKUP_KEEP: 'seven' });
+    expect(config.origin).toBe('https://castiron.example');
+  });
+});
+
+describe('loadBackupSettings', () => {
+  it('returns the defaults when unset or blank', () => {
+    expect(loadBackupSettings({})).toEqual({ dir: undefined, keep: 7 });
+    expect(loadBackupSettings({ BACKUP_DIR: '   ', BACKUP_KEEP: '  ' })).toEqual({
+      dir: undefined,
+      keep: 7,
+    });
+  });
+
+  it('trims values and accepts 0 to turn backups off', () => {
+    expect(
+      loadBackupSettings({ BACKUP_DIR: '  /var/backups/castiron  ', BACKUP_KEEP: ' 0 ' }),
+    ).toEqual({ dir: '/var/backups/castiron', keep: 0 });
+    expect(loadBackupSettings({ BACKUP_DIR: ' ./copies ', BACKUP_KEEP: ' 14 ' })).toEqual({
+      dir: './copies',
+      keep: 14,
+    });
+  });
+
+  it.each(['-1', '1.5', 'seven', '1e3'])(
+    'rejects invalid BACKUP_KEEP %j with a ConfigError naming only the variable',
+    (raw) => {
+      let caught: unknown;
+      try {
+        loadBackupSettings({ BACKUP_KEEP: raw });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(ConfigError);
+      const error = caught as ConfigError;
+      expect(error.problems).toEqual(['BACKUP_KEEP must be an integer ≥ 0']);
+      expect(error.message).toContain('BACKUP_KEEP');
+      expect(error.message).not.toContain(raw);
     },
   );
 });

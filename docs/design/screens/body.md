@@ -1,6 +1,6 @@
 # Screen Specs — Body & Check-ins (`/body`, `/body/photos`, `/check-in`)
 
-**Owner:** B7 (Body & Check-ins).
+**Owner:** B7a2 (Body & Photos: `/body`, `/body/photos`), B7c (Weekly Check-in: `/check-in`).
 **Stories:** BD-1, BD-2, BD-3, PR-5, PR-6, TG-2, TG-3, TG-7, WB-1, WB-2, WB-5.
 
 ---

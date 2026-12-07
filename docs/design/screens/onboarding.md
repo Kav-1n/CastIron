@@ -1,6 +1,6 @@
 # Screen Specs — Onboarding (`/welcome`, `/onboarding/$step`)
 
-**Owner:** B7 (Onboarding).
+**Owner:** B7a1 (Onboarding; `program` step slot filled by B6b-1).
 **Stories:** ON-1, ON-2, ON-3, ON-4, TG-1, TG-5, WB-3, WB-6.
 
 ---

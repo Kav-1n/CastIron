@@ -157,3 +157,21 @@ export function loadConfig(env: Env): Config {
   if (problems.length > 0) throw new ConfigError(problems);
   return config;
 }
+
+/** Nightly backup settings for the Node self-host entry (ignored by the Cloudflare Worker). */
+export interface BackupSettings {
+  readonly dir: string | undefined;
+  readonly keep: number;
+}
+
+/**
+ * Reads and validates the Node backup settings (`BACKUP_DIR`, `BACKUP_KEEP`). Blank values mean the defaults
+ * (`dir: undefined`, `keep: 7`). Throws a {@link ConfigError} whose problems name settings, never values.
+ */
+export function loadBackupSettings(env: Env): BackupSettings {
+  const problems: string[] = [];
+  const dir = str(env, 'BACKUP_DIR');
+  const keep = int(env, 'BACKUP_KEEP', 7, 0, problems);
+  if (problems.length > 0) throw new ConfigError(problems);
+  return { dir, keep };
+}
