@@ -33,7 +33,29 @@ Commits (first parent, oldest first):
 | `8fc98de` | test(e2e): sync spec against the real server, harness, per-test client IPs, TRUSTED_PROXIES |
 | `f1ed1d8` | test(sync): satisfy lint (one documented in-process worker import, no needless assertions) |
 | `9832efc` | Merge of the integration branch at 74d0181 (shared bundle fix; by-file db imports kept in boot.ts and main.tsx) |
-| (last) | docs(notes): B4b hand-off (this note) |
+| `6b7003a` | docs(notes): B4b hand-off (first round) |
+| `c9e8107` | docs(notes): B4b review (reviewer) |
+| `adb607d` | Merge of the integration branch before the fix round |
+
+Fix round (review `docs/notes/B4b-review.md`, FIX NEEDED), on top of `adb607d`, oldest first:
+
+| SHA | Commit |
+|---|---|
+| `047ea9f` | fix(sync): username passphrase rule on recovery, change and reset; canonical base64url; keys db closes on versionchange |
+| `10ead2e` | fix(sync): strict 426/410 bodies, 403 forbidden copy, error codes checked with status, one 429 delay, LIMITS.maxChanges |
+| `77cb457` | fix(sync): stopSync clears pause and status; deletion broadcasts a stop; lifecycle stops on versionchange |
+| `ad2ed0a` | fix(sync): cross-table id checks in and before the apply transaction; dedupe after push conflicts |
+| `493e554` | test(sync): reference server keeps minValidSeq <= seq and B3's push error precedence |
+| `c07c0d6` | test(sync): fast-check simulation of the §7.7 invariants; branch tests |
+| `3be6aa3` | test(sync): keepalive E2E fix; FNV-1a client IPs; wider signed-out chunk check |
+| `2fd7ed5` | test(sync): prettier formatting of two tests from 047ea9f |
+| `0588a48` | fix(sync): boot stub `start.ts`, lazy lifecycle, `statusShare.ts`, by-file status imports (no INEFFECTIVE_DYNAMIC_IMPORT) |
+| `0bd0e82` | test(sync): poll for the engine chunk request in the sign-out E2E |
+| `cef9796` | Merge of integration at 62b9778 (B4c); `boot.ts` conflict resolved as instructed |
+| `8aec84f` | Merge of integration at aab01eb (B4c follow-ups), clean |
+| `55f2c74` | fix(sync): React-free status store; boot state out of `start.ts` |
+| `440d307` | fix(sync): one shared module (`shared.ts`) for the status store, client version and boot state |
+| (last) | docs(notes): this fix-round update |
 
 ## Files changed
 - **Crypto and keys.**
@@ -42,10 +64,11 @@ Commits (first parent, oldest first):
   - `apps/web/src/db/keys.ts` and its test.
 - **Sync** (`apps/web/src/sync/`):
   - `transport.ts`, `engine.ts`, `pull.ts`, `push.ts`, `apply.ts`, `merge.ts`, `lifecycle.ts`;
-  - `state.ts`, `status.ts`, `version.ts`, `account.ts`, `index.ts`;
-  - a test for each;
-  - `scenarios.test.ts`;
-  - `test/referenceServer.ts` and `test/harness.ts`.
+  - `state.ts`, `status.ts`, `account.ts`, `index.ts`;
+  - fix round: `start.ts` (the boot stub), `statusShare.ts` (cross-tab status) and `shared.ts` (status store, client version and boot state; it replaces the first round's `version.ts`, renamed with its test to `shared.test.ts`);
+  - tests: a `*.test.ts` file for every module above except `push.ts` and `statusShare.ts`. `push.ts` is tested through `apply.test.ts` (push-conflict outbox and dedupe), `scenarios.test.ts` and `simulation.test.ts`; `statusShare.ts` through `status.test.ts` and `engine.test.ts`;
+  - `scenarios.test.ts` and `simulation.test.ts` (fast-check, fix round);
+  - `test/referenceServer.ts` (with `test/referenceServer.test.ts`, fix round) and `test/harness.ts`.
 - **Test-only E2E entry.** `apps/web/src/sync/testing/e2eSync.ts` and its test.
 - **Boot.** `apps/web/src/app/boot.ts`, `boot.test.ts`, and one property (`startSync`) in `apps/web/src/main.tsx`.
 - **Coverage.** In the root `vitest.config.ts`, the sync threshold `'apps/web/src/sync/**': { lines: 90, branches: 85 }`.
@@ -54,7 +77,41 @@ Commits (first parent, oldest first):
   - `TRUSTED_PROXIES: '127.0.0.1,::1'` added to the webServer env in `playwright.config.ts`.
 - **Not touched:** `package.json` and the lockfile (no new dependency).
 
+## Fix round: the 13 review issues
+| # | Issue | Commit | What changed | Tests |
+|---|---|---|---|---|
+| 1 | fast-check simulation, branch tests, mutation check | `c07c0d6`, `493e554` | `simulation.test.ts`: seeded fast-check runs over 2 to 4 `fake-indexeddb` devices with clock skew, crashes between persist and send, and lost and duplicated responses; checks the §7.7 invariants (convergence, no lost write, empty outboxes, `recordSeq` never lowered). Seed `SYNC_SIM_SEED` (default 20261207), runs `SYNC_SIM_RUNS` (default 100); about 12 s alone. | 'converges with no lost write under skew, crashes, lost and duplicated responses'; 'engine and push branches' (pull pages via nextSeq, pre-send holds, interrupted full resync, 'keeps an outbox row edited while its push is in flight…'); 'replays and stops' (replayed ok/conflict, 507, 426, push-round cap); `dedupeTable` |
+| 2 | cross-table id check | `ad2ed0a` | Record ids are resolved through `recordSeq`, then the outbox, then the synced tables, before and again inside the apply transaction; a server row whose id this device holds in another table is quarantined, never applied. | 'table checks' (4 tests); 'quarantines a server row whose id this device holds in another table, never applying it' |
+| 3 | `containsUsername` | `047ea9f` | The username rule now applies on recovery, change and reset, not only on create. | 'refuses a new passphrase that contains the username on change, reset and recovery' |
+| 4 | stop and multi-tab deletion | `77cb457`, `047ea9f` | `stopSync` clears a pause and resets the status; a deleting tab posts `deleting` first and never strands the pause; the lifecycle (and the keys db) close on `versionchange`; a later sign-in or create in the same tab starts sync again. | 'clears a pause and resets the status on stop…'; 'tells the other tabs to stop before deleting the database'; 'stops for good when another tab announces it is deleting the database'; 'stops when another tab deletes the database (versionchange)'; 'starts sync again when this tab signs in after removing data'; 'closes for good when another connection deletes the database' |
+| 5 | keepalive E2E flake | `3be6aa3` | The keepalive test leaves right after a failed push, so no pull is in flight (WebKit reports a cancelled fetch as an access-control error). | `e2e/sync.spec.ts` keepalive test, `--repeat-each 3` (below) |
+| 6 | reference server | `493e554` | Keeps `minValidSeq <= seq` (a reset gets its own seq) and B3's push error precedence. | 'minValidSeq stays at or below seq' (3); 'push error precedence' (6) |
+| 7 | 429 | `10ead2e` | One jitter draw sets both the wait and the timer, and a timer that fires 1 ms early still retries. | 'computes the 429 delay once…'; 'still retries after a 429 when the retry timer fires 1 ms early' |
+| 8 | 403 | `10ead2e`, `77cb457` | A 403 `forbidden` shows the forbidden copy without a retry loop; error codes are read together with the status. | 'shows the forbidden copy for a 403 forbidden, without a retry loop'; 'reads a forbidden code at another status as a server error' |
+| 9 | dedupe after push conflicts | `ad2ed0a` | Logical keys are deduped after a push conflict stores the server row. | 'dedupes logical keys after a push conflict stores the server row' |
+| 10 | entry chunk / INEFFECTIVE_DYNAMIC_IMPORT | `0588a48`, `55f2c74`, `440d307` | Boot stub `start.ts` reads the identity row and lazy-loads `lifecycle.ts` only for an identity or an account notice; cross-tab status in `statusShare.ts`; `stopSync`/`syncNow` lazy wrappers; by-file `@/sync/status` imports in Shell and MoreHub; static `startSync` import in `main.tsx`. After B4c: a React-free store and one `shared.ts` module. No INEFFECTIVE warning. Numbers in "Initial-route bundle". | `start.test.ts` (11); `shared.test.ts` (boot state, 3); E2E test 1 |
+| 11 | `fromBase64url` | `047ea9f` | Rejects non-canonical trailing bits. | 'rejects non-canonical trailing bits, so each byte string has exactly one encoding' |
+| 12 | client-ip | `3be6aa3` | Per-test addresses come from an FNV-1a hash of project, worker, test, repeat, retry and slot. | every E2E sync test |
+| 13 | transport | `10ead2e` | Strict 426/410 bodies with token reasons, `LIMITS.maxChanges`. | 'reads 410 reason and minValidSeq…'; 'rejects a 410 without minValidSeq or with another code, and a 426 without minClientVersion'; 'gives no reason on statuses other than 410' |
+
+**Mutation check.** Changing `row?.rev === change.rev` to `row !== undefined` in `push.ts` `applyResults` fails exactly
+two tests: the scenario 'keeps an outbox row edited while its push is in flight, and delivers the edit next' and the
+simulation (seed 20261207). Removing the issue 9 dedupe fails its test. Both mutations were reverted.
+
 ## Commands and results
+Fix round (HEAD after `440d307`, `$env:E2E_PORT = '4910'`, vitest with `--maxWorkers=2`):
+
+- **Full CI on HEAD `440d307`** (the `npm run ci` steps in order with a resumable script, including the new `npm run test:scripts`):
+  - format:check, lint, typecheck, test:scripts (8 pass, 0 fail), build and audit exit 0 (audit: 4 moderate advisories from integration's lockfile, which B4b doesn't change; below the audit level).
+  - Unit tests with coverage: 122 files, 2513 passed and 1 skipped (2514), 0 failures. All thresholds pass. All files 96.27 statements / 89.37 branches / 95.77 functions / 97.5 lines; `apps/web/src/sync` 96.35 / 91.55 / 96.02 / 98.71 (threshold lines 90, branches 85). The simulation took 31.3 s in this run (about 12 s alone).
+  - check:bundle: `TOTAL raw 505.64 KB | gzip 166.75 KB`, `PASS: Within 200 KB gzip budget (33.25 KB headroom).`
+  - E2E (`npm run e2e`): 134 passed, 3 skipped, 1 failed. Every `e2e/sync.spec.ts` test passed in all three projects. The failure is in a spec B4b doesn't touch, the known WebKit catalog pageerror (K24 load): `[desktop-webkit] e2e/shell.spec.ts:329` "has no horizontal overflow at 320 px and 720 px (200% zoom reflow) on /today, /more, and /settings": `pageerror: Fetch API cannot load http://localhost:4910/data/foods-generic.93c38237a5f6.json due to access control checks.`
+  - Rerun as K24 says (`npx playwright test e2e/shell.spec.ts --project=desktop-webkit --project=iphone-webkit --workers=1`): 34 passed, 0 failed.
+- **`npx playwright test e2e/sync.spec.ts --repeat-each 3`** (on the `440d307` build): 42 passed, 3 skipped (the Chromium keepalive skips, by design), 0 failed, 0 flaky. A first attempt hung: after 44 of 45 tests had started, the last Playwright worker sat for 30 minutes with no browser process under it and reported nothing. I killed it and reran the whole command, which gave the clean result above.
+- **Focused checks after each step:** `npx tsc -p apps/web --noEmit` exit 0; eslint on `apps/web/src/sync`, `apps/web/src/app` and `main.tsx` exit 0; `npx vitest run apps/web/src/sync apps/web/src/app apps/web/src/db/import-rules.test.ts --maxWorkers=2`: 24 files, 426 passed.
+- **Build:** no INEFFECTIVE_DYNAMIC_IMPORT warning.
+
+First round:
 Every command ran after `. .\scripts\env.ps1`, with `$env:E2E_PORT = '4910'`.
 
 - **CI on the merged tree (9832efc).** Server restarts kept cutting runs off, and the machine sat at 99–100% CPU with other worktrees' CI. So I ran the `npm run ci` steps in the same order with a resumable script, and vitest used `--maxWorkers=2` as the coordinator advised. Results:
@@ -80,6 +137,8 @@ Every command ran after `. .\scripts\env.ps1`, with `$env:E2E_PORT = '4910'`.
   - No file outside `e2e/` imports `sync/testing/`.
 
 ### Initial-route bundle (budget 200 KB gzip)
+First round (before B4c):
+
 | | Initial route gzip |
 |---|---|
 | Before (this branch at 04beb0b, before B4b) | 191.83 KB (index 191.48 + runtime 0.35) |
@@ -87,24 +146,41 @@ Every command ran after `. .\scripts\env.ps1`, with `$env:E2E_PORT = '4910'`.
 | After B4b, before the 74d0181 merge | 197.75 KB (index 197.31 + runtime 0.44), 2.25 KB headroom |
 | After B4b with integration at 74d0181 (`npm run check:bundle` in CI) | 194.24 KB, 5.76 KB headroom |
 
-**What B4b adds to the initial chunk.** Only the small eager part of sync, measured raw from the sourcemap:
+Fix round (review issue 10):
 
-| Module | Raw size |
+| | Initial route gzip |
 |---|---|
-| `state.ts` | about 2.2 KB |
-| `status.ts` | about 1.3 KB |
-| `lifecycle.ts` (identity check and start trigger) | about 0.8 KB |
-| `version.ts` | about 0.3 KB |
-| `db/keys.ts` | about 0.9 KB |
+| Before the fix round (my measurement of the review's tree) | 194.33 KB (review: 194.24) |
+| After `0588a48` (boot stub, lazy lifecycle), integration before B4c | 192.77 KB, no INEFFECTIVE_DYNAMIC_IMPORT warning |
+| Base for that: integration before B4c, built (adb607d^2) | 191.61 KB (the review states 191.83) |
+| After merging B4c (`8aec84f`), before `55f2c74` | 167.88 KB |
+| **Base now: integration at aab01eb (B4c and follow-ups)** | **165.31 KB** |
+| **Final, HEAD (`npm run build; npm run check:bundle`)** | **166.75 KB: `PASS: Within 200 KB gzip budget (33.25 KB headroom).`** |
 
-That is about 5.5 KB raw. The rest of the growth since 191.83 came with the integration merge, mainly B4a's write path and U1f.
+check:bundle names no `node_modules/zod/` or `packages/core/src/schema/tables/` module in an initial-route chunk.
 
-**What stays out of the initial chunk.**
+**What B4b adds to the initial route now: +1.44 KB gzip over the base.** B4c made Rolldown split the initial route by
+reachability, so every module the entry shares with a lazy chunk gets a chunk of its own. Compared module by module
+with the base build:
+
+| Part | gzip | In scope? |
+|---|---|---|
+| `shared-*.js`: `sync/shared.ts` (status store, client version, boot state), shared by the entry and the lazy lifecycle and engine | 0.47 KB | yes; one chunk on purpose (`55f2c74` removed a `react` chunk of 2.94 KB and a `start` chunk; `440d307` folded `statusStore` and `version` into one) |
+| `index` chunk: `start.ts` (1.07 KB rendered), `lib/broadcast.ts` (+0.78 KB rendered: `subscribeSync` is now used by entry code), the `boot.ts` sync step and the `main.tsx` option | +0.28 KB | yes; the boot step itself |
+| `open` chunk: `packages/core/src/sync/hlc.ts` +1.19 KB rendered. The module is already in the initial route (db code uses `parseHlc`), so the HLC functions the lazy engine uses (`recv`, `compareHlc`, `maxHlc`, ...) are kept in it | +0.46 KB | no: `packages/core` is off-limits, and splitting `hlc.ts` there is the only fix |
+| `preload-helper-*.js` split out of `commands` (0.86 KB new, `commands` -0.65 KB): the lazy lifecycle's `import('./engine.ts')` uses Vite's preload helper too, so the helper is now shared with a lazy chunk | +0.21 KB | partly: avoiding it needs either `vite.config.ts` (off-limits) or moving the engine import out of the lifecycle, which couples the lifecycle to the boot stub having run, so I left it |
+| `Shell` | +0.01 KB | |
+
+Without the `hlc.ts` growth that B4b can't fix in its scope, B4b adds about 0.98 KB.
+
+**What stays out of the initial route.**
 - **Lazy chunks.**
-  - The engine chunk: `engine-*.js`, about 29 KB raw / 11 KB gzip. It holds transport, pull/push/apply, merge and comlink.
+  - `lifecycle-*.js` (with `state.ts` and `db/keys.ts`) and `statusShare-*.js`: loaded only for an identity row or an account notice.
+  - The engine chunk: `engine-*.js`. It holds transport, pull/push/apply, merge and comlink.
   - The crypto worker: `crypto.worker-*.js`, about 255 KB, with hash-wasm.
 - **Account code.** No production code calls the account API yet, so it is tree-shaken. It becomes a lazy `account-*.js` chunk once B8's screens import it.
-- **Signed-out boot.** A signed-out boot requests neither the engine chunk nor the worker. E2E test 1 checks this.
+- **Signed-out boot.** A signed-out boot requests none of these chunks or the worker. E2E test 1 checks this.
+- **B8 caveat.** The account wrappers and `normalizeRecoveryKey` in `@/sync` are tree-shaken while unused. If B8's lazy routes import them from the barrel, they are still lazy wrappers, but `normalizeRecoveryKey` brings `db/keys.ts` into whatever chunk imports it; a route that is in the initial route would pull it in.
 
 ## Coordinator items (msg_eee8bea0de9f) and the boot answers
 1. **Integration merge.**
@@ -120,7 +196,7 @@ That is about 5.5 KB raw. The rest of the growth since 191.83 came with the inte
    - All three are the deliberate outage. A comment in the spec says so.
 2. **Foreign retry.** B4a's `setForeignRetry` is registered when the engine starts. It sits in the lifecycle's start path, which the boot `startSync` hook runs. It is registered in every tab, because the retry is a local IndexedDB job.
 3. **Client version.**
-   - `X-Castiron-Client` comes from the `appVersion` that `boot()` already receives. `startSync` calls `setClientVersion(appVersion)` (`sync/version.ts`).
+   - `X-Castiron-Client` comes from the `appVersion` that `boot()` already receives. `startSync` calls `setClientVersion(appVersion)` (`sync/shared.ts` since the fix round; `sync/version.ts` before).
    - `vite.config.ts` and `vite-env.d.ts` are untouched.
    - The E2E harness reads the same `apps/web/package.json` field.
 4. **Error precedence.** No code depends on the order of 401, 403 and 413:
@@ -137,7 +213,7 @@ That is about 5.5 KB raw. The rest of the growth since 191.83 came with the inte
 - `startSync` is an optional `BootOptions` hook, omitted in tests. It runs as an idle step after the catalog and before housekeeping.
 - It resolves as soon as the engine has started, or has decided not to start because there is no `syncIdentity`. It never waits for a sync run.
 - A failure is logged as `boot/sync.failed` and does not stop the next step.
-- The lazy boundary is inside `sync/`: an eager identity check, then a dynamic import of the engine and the crypto client.
+- The lazy boundary is inside `sync/` (fix round): the eager boot stub `start.ts` reads the identity row itself; with a row, or on an account notice, it dynamically imports `lifecycle.ts`, which imports the engine and the crypto client only for a signed-in identity with a stored key.
 
 ## E2E: what runs and how (test-only harness)
 **What the harness is.**
@@ -165,7 +241,7 @@ That is about 5.5 KB raw. The rest of the growth since 191.83 came with the inte
 - The rate limit itself is unchanged.
 
 **Tests in `e2e/sync.spec.ts`** (Chromium, desktop WebKit, iPhone WebKit):
-1. **Signed-out boot.** A signed-out visit never requests `engine-*`, `account-*` or `crypto.worker-*`.
+1. **Signed-out boot.** A signed-out visit never requests `engine-*`, `account-*`, `crypto.worker-*`, `lifecycle-*` (or `state-*`, `keys-*`, `statusShare-*` if the bundler ever splits them out).
 2. **Sign out removing data.**
    - Seed, create the account, open the app, and wait until it is synced. The engine chunk was requested.
    - Sign out removing data: the server session is revoked, and `castiron` is gone from `indexedDB.databases()`.
@@ -198,12 +274,12 @@ That is about 5.5 KB raw. The rest of the growth since 191.83 came with the inte
 - In repeated runs with 6 parallel workers on this machine, a cold WebKit boot sometimes took 30 s before its first pull. The 30 s waits I first used flaked under that load. The traces showed only slowness, no lost or stuck sync.
 
 ## Decisions and deviations
-- **No fast-check.** The engine property tests use seeded random interleavings in `scenarios.test.ts` (2 to 4 devices; crashes between persist and send; duplicate and dropped responses) instead of `fast-check`. That avoids a new dependency.
+- **Property simulation with fast-check** (fix round, replaces the first version's claim). `fast-check` was already a dev dependency. `simulation.test.ts` runs replayable seeded simulations over 2 to 4 `fake-indexeddb` devices with clock skew, crashes between persist and send, and lost and duplicated responses, and checks the §7.7 invariants. Before the fix round there was no such simulation: `scenarios.test.ts` held hand-written scenarios only.
 - **U1 status exports kept.** `sync/status.ts` keeps the existing U1 status exports (`useSyncStatus`, etc.) that the Shell, MoreHub and Today import, and adds the engine's richer state behind them.
 - **Extra worker methods** beyond the §10 table: `checkRecoveryKit`, `release` and `pendingCount`. They are internal plumbing and hold no raw key material.
 - **Two engine fixes** found by the scenario tests (`ee2da3b`):
   - a 429 `Retry-After` is now respected on a rerun too;
-  - the clock-skew warning stays until a later pull clears it.
+  - the clock-skew warning is sticky: once set, `clockWarning` in `engine.ts` stays true for the life of the engine instance (no later pull clears it; a new engine, after a restart or reload, starts without it).
 - **Lenient responses.**
   - An unknown 410 reason is treated like any other `gone`: a session check, then a full resync. It is not an error.
   - A non-JSON 5xx is treated as offline.
@@ -213,6 +289,8 @@ That is about 5.5 KB raw. The rest of the growth since 191.83 came with the inte
   - A 403 maps to `server`.
 
 ## Open issues and follow-ups
+- **Integration moved after my merge.** This branch has integration up to `aab01eb`. Integration is now at `4cb7fa3` (B7a1 merged). `git merge-tree` shows one conflict, in `vitest.config.ts`: both sides add coverage thresholds after the `apps/web/src/db/**` line. Keep all three lines (`apps/web/src/sync/**` from B4b; `features/onboarding/**` and `features/targets/**` from B7a1). I didn't merge it, because it would have invalidated the CI run above.
+- **Initial-route cost left (fix round, issue 10):** the `hlc.ts` growth (+0.46 KB, `packages/core`) and the `preload-helper` split (+0.21 KB, `vite.config.ts` or an engine loader outside the lifecycle). Details in "Initial-route bundle". K32 (chunk fragmentation) covers the general cost of small shared chunks.
 - **B8:**
   - Wire the account screens to the `@/sync` account API. This will create the lazy `account-*` chunk.
   - Expose `benchmarkKdf()` in Diagnostics.
