@@ -125,6 +125,7 @@ export const SUBSTITUTION_CHAINS: Readonly<Record<string, readonly string[]>> = 
     'fx:Two-Arm_Kettlebell_Military_Press',
     'fx:Cable_Shoulder_Press',
     'fx:Shoulder_Press_-_With_Bands',
+    'fx:cs-pike-push-up',
   ],
   'fx:Dumbbell_Shoulder_Press': [
     'fx:Two-Arm_Kettlebell_Military_Press',
@@ -133,6 +134,7 @@ export const SUBSTITUTION_CHAINS: Readonly<Record<string, readonly string[]>> = 
     'fx:Barbell_Shoulder_Press',
     'fx:Cable_Shoulder_Press',
     'fx:Shoulder_Press_-_With_Bands',
+    'fx:cs-pike-push-up',
   ],
   'fx:Bent_Over_Barbell_Row': [
     'fx:Smith_Machine_Bent_Over_Row',
@@ -210,6 +212,7 @@ export const SUBSTITUTION_CHAINS: Readonly<Record<string, readonly string[]>> = 
     'fx:Band_Pull_Apart',
     'fx:Reverse_Flyes',
     'fx:Barbell_Rear_Delt_Row',
+    'fx:cs-prone-y-t-w-raise',
   ],
   'fx:Barbell_Curl': [
     'fx:EZ-Bar_Curl',
@@ -240,6 +243,7 @@ export const SUBSTITUTION_CHAINS: Readonly<Record<string, readonly string[]>> = 
     'fx:Standing_Dumbbell_Calf_Raise',
     'fx:Calf_Raises_-_With_Bands',
     'fx:Standing_Barbell_Calf_Raise',
+    'fx:cs-single-leg-calf-raise',
   ],
   'fx:Hanging_Leg_Raise': [
     'fx:Knee_Hip_Raise_On_Parallel_Bars',
