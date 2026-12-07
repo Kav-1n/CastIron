@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 06:12 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 06:20 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
@@ -33,7 +33,7 @@ re-review: B7a2 (body metrics; fix round done 05:54) and B7a1 (onboarding, targe
   |---|---|---|---|---|
   | B4b fix round (review gemini-carbon `ctx_56e2315a4890`: FIX NEEDED) | `ctx_9235e045944a` (follow-up of `ctx_7662c23c4666`) | claude-opus | `b4b-sync` | 4910 |
   | B5a fix round (review gemini-carbon `ctx_d9cf817b5135`: FIX NEEDED) | `ctx_6fd6eeceb137` (follow-up of `ctx_b2d06ee4f1e3`) | claude-opus | `b5a-food-diary` | 4940 |
-  | B6a fix round (review claude-opus `ctx_acc5b38f8920`: FIX NEEDED) | being sent (follow-up of `ctx_941427a86dee`) | gemini-neon | `b6a-training` | 4945 |
+  | B6a fix round (review claude-opus `ctx_acc5b38f8920`: FIX NEEDED) | `ctx_4962484036f8` (follow-up of `ctx_941427a86dee`) | gemini-neon | `b6a-training` | 4945 |
   | B7a1 re-review 1 (fix round by claude-sonnet `ctx_d9e3ef1bbd5d` done 06:08, HEAD `0f3d52a`; author idle) | `ctx_c9f033bb76bf` (follow-up of `ctx_55a96b58dc98`) | gemini-neon | `b7a1-onboarding` | 4950 |
   | B7a2 re-review 1 (fix round by claude-sonnet `ctx_aab3d4fc9f54` done 05:54, HEAD `6913204`; author idle) | `ctx_f0deb01a1915` (follow-up of `ctx_9f70f7137610`) | gemini-neon | `b7a2-body` | 4952 |
 
@@ -108,8 +108,8 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    route search parsers, the approved `Shell.test.tsx` blob `f93b59c`) → review FIX NEEDED (2 blocker, 2 major, 6
    minor, 2 nit; `b9b6f0d`, `docs/notes/B6a-review.md`: the iPhone number pad and desktop ✓ lose or duplicate sets,
    suggested rows are matched by position, the pages don't read the search parsers' output; merged with B4c it is
-   175.81 KB gzip with no Zod or table modules in the initial route) → fix round to the author (E2E_PORT 4945) →
-   re-review by `ctx_acc5b38f8920` → merge. **B7a2**: built (HEAD
+   175.81 KB gzip with no Zod or table modules in the initial route) → fix round sent at 06:16 (follow-up dispatch
+   `ctx_4962484036f8`, E2E_PORT 4945, brief `b6a-fix-round.txt`) → re-review by `ctx_acc5b38f8920` → merge. **B7a2**: built (HEAD
    `c3339a2`) → review FIX NEEDED (0 blocker, 5 major, 6 minor, 3 nit; `5269000`) → fix round done 05:54
    (`ctx_aab3d4fc9f54`, HEAD `6913204`: all 15 items, integration merged through `c1e8529`, `npm run ci` exit 0,
    169.67 KB gzip) → re-review 1 by gemini-neon `ctx_f0deb01a1915` (follow-up of `ctx_9f70f7137610`, E2E_PORT 4952,
@@ -135,7 +135,8 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    nit; `4cfcc0f`, `docs/notes/B5a-review.md`) → fix round sent at 04:51 (follow-up dispatch `ctx_6fd6eeceb137`,
    E2E_PORT 4940; all 15 issues plus a zod-free `returnTo.ts`, plain route search parsers and a typed `staticData`
    layout seam so B5b-1's `/scan` modal and B5c's `/ask-ai` pane never edit `DiaryPage.tsx`) → re-review by
-   `ctx_d9cf817b5135` → merge. Its `Shell.test.tsx`
+   `ctx_d9cf817b5135` → merge. At 06:18 B5a got item 16: its pages cast `useSearch({ strict: false })`, so a
+   `returnTo` its parser drops still reaches Close (the search-param rule under Decided). Its `Shell.test.tsx`
    edit uses B7a2's exact lines. `e2e/shell.spec.ts:329` fails in WebKit when the test's next `page.goto` cancels
    the boot catalog fetch (WebKit reports it as a page error; `db-sw.spec.ts:57` waits for networkidle for the same
    reason): fixed on integration in `ec06a91` (the reflow test waits for network idle before each navigation).
