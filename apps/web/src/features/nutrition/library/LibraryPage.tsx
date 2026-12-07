@@ -1,0 +1,166 @@
+/**
+ * The food library page (`/food/library/{foods,recipes,meals}[/$id]`, FD-4 to FD-7).
+ *
+ * On desktop (>= 1024 px) the list sits in a 380 px column and the editor opens beside it; on iPhone the list or the
+ * editor takes the screen (the editor has a Back button). The h1 stays in the page (hidden visually under the iPhone
+ * editor) so every screen has one h1 and the editor's title is its h2. The search text and the archived toggle live in
+ * the URL (`?q=&archived=1`) so a reload or a shared link shows the same list.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { useSettings } from '@/db';
+import { Tab, TabList, TabPanel, Tabs } from '@/ui/Tabs';
+import { useCurrentDay } from '../useCurrentDay';
+import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
+import { LIBRARY_COPY } from './copy';
+import { libraryHref } from './href';
+import { FoodEditor } from './foods/FoodEditor';
+import { LibraryBoundary } from './LibraryBoundary';
+import { LibraryList } from './LibraryList';
+import { MealEditor } from './meals/MealEditor';
+import { RecipeEditor } from './recipes/RecipeEditor';
+import { LIBRARY_TABS, isLibraryId, parseFoodsSearch, type FoodsSearch, type LibraryTab } from './routes';
+
+const TAB_LABEL: Readonly<Record<LibraryTab, string>> = {
+  foods: LIBRARY_COPY.tabFoods,
+  recipes: LIBRARY_COPY.tabRecipes,
+  meals: LIBRARY_COPY.tabMeals,
+};
+
+const URL_DELAY_MS = 300;
+
+interface LibraryPageProps {
+  readonly tab: LibraryTab;
+  readonly id: string | null;
+  readonly search: FoodsSearch;
+}
+
+function LibraryPage({ tab, id, search }: LibraryPageProps) {
+  const navigate = useNavigate();
+  const settings = useSettings();
+  const today = useCurrentDay();
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const editing = id !== null;
+  const [query, setQuery] = useState(search.q ?? '');
+
+  // The typed query reaches the URL after a pause (replace: no history entry per keystroke).
+  useEffect(() => {
+    if (query === (search.q ?? '')) return undefined;
+    const timer = setTimeout(() => {
+      void navigate({
+        href: libraryHref(tab, id, { ...search, q: query === '' ? undefined : query }),
+        replace: true,
+      });
+    }, URL_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [query, tab, id, search, navigate]);
+
+  const showArchived = search.archived === '1';
+  const listSearch: FoodsSearch = { q: search.q, archived: search.archived };
+  const go = (href: string, replace = false): void => {
+    void navigate({ href, replace });
+  };
+  const closeEditor = (to?: string): void => {
+    go(to ?? libraryHref(tab, null, listSearch));
+  };
+
+  const editor =
+    id === null ? null : tab === 'foods' ? (
+      <FoodEditor key={id} id={id} search={search} onClose={closeEditor} />
+    ) : tab === 'recipes' ? (
+      <RecipeEditor key={id} id={id} onClose={closeEditor} />
+    ) : (
+      <MealEditor key={id} id={id} onClose={closeEditor} />
+    );
+
+  const hideList = editing && !isDesktop;
+  return (
+    <div className="flex min-h-full flex-col" data-testid="library-page">
+      <div className={editing ? 'max-lg:sr-only' : ''}>
+        <h1 className="m-0 px-4 pt-[calc(var(--space-4)+var(--safe-top))] pb-3 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:px-6 lg:pt-5">
+          {LIBRARY_COPY.title}
+        </h1>
+      </div>
+      <div
+        className={`grid min-w-0 gap-6 px-0 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 ${hideList ? '' : 'pb-6'}`}
+      >
+        {hideList ? null : (
+          <div className="flex min-w-0 flex-col gap-3 px-4 lg:px-0">
+            <Tabs
+              className="outline-none"
+              selectedKey={tab}
+              onSelectionChange={(key) => {
+                go(libraryHref(String(key) as LibraryTab, null, listSearch));
+              }}
+            >
+              <TabList aria-label={LIBRARY_COPY.tabsLabel}>
+                {LIBRARY_TABS.map((value) => (
+                  <Tab key={value} id={value}>
+                    {TAB_LABEL[value]}
+                  </Tab>
+                ))}
+              </TabList>
+              <TabPanel id={tab} className="pt-3">
+                <LibraryList
+                  tab={tab}
+                  query={query}
+                  onQueryChange={setQuery}
+                  showArchived={showArchived}
+                  onShowArchivedChange={(show) => {
+                    go(
+                      libraryHref(tab, id, { ...search, archived: show ? '1' : undefined }),
+                      true,
+                    );
+                  }}
+                  sections={settings.diary.sections}
+                  timeline={settings.diary.mode === 'timeline'}
+                  today={today}
+                  energyUnit={settings.units.energy}
+                  numbersLight={settings.wellbeing.numbersLight}
+                  onOpen={(itemId) => {
+                    go(libraryHref(tab, itemId, listSearch));
+                  }}
+                  onNew={() => {
+                    go(libraryHref(tab, 'new', listSearch));
+                  }}
+                />
+              </TabPanel>
+            </Tabs>
+          </div>
+        )}
+        {editing ? (
+          <div className="min-w-0">{editor}</div>
+        ) : isDesktop ? (
+          <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">{LIBRARY_COPY.pickPrompt}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function LibraryRoute({ tab }: { readonly tab: LibraryTab }) {
+  const params: { readonly id?: string } = useParams({ strict: false });
+  // Parsed here: the merged search can still carry raw URL values for keys a route's parser leaves out.
+  const raw = useSearch({ strict: false });
+  const search = useMemo(() => parseFoodsSearch(raw), [raw]);
+  const id = isLibraryId(params.id) ? params.id : null;
+  return (
+    <LibraryBoundary>
+      <LibraryPage tab={tab} id={id} search={search} />
+    </LibraryBoundary>
+  );
+}
+
+export function FoodsRoute() {
+  return <LibraryRoute tab="foods" />;
+}
+
+export function RecipesRoute() {
+  return <LibraryRoute tab="recipes" />;
+}
+
+export function MealsRoute() {
+  return <LibraryRoute tab="meals" />;
+}
