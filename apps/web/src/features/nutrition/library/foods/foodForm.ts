@@ -345,8 +345,12 @@ export function validateFood(
   if (Object.keys(errors).length > 0) return { fields: null, errors, energyDerived };
 
   // Nutrients: keep what the form does not edit (alcohol, a newer client's keys), then set what it does.
-  const nutrients: Record<string, number> = { ...(base?.per.nutrients ?? {}) };
-  for (const key of EDITABLE_KEYS) delete nutrients[key === 'energy' ? 'energyKcal' : key];
+  const editable = new Set<string>(EDITABLE_KEYS.map((key) => (key === 'energy' ? 'energyKcal' : key)));
+  const nutrients: Record<string, number> = Object.fromEntries(
+    Object.entries(base?.per.nutrients ?? {}).filter(
+      (entry): entry is [string, number] => typeof entry[1] === 'number' && !editable.has(entry[0]),
+    ),
+  );
   if (energyKcal !== undefined) nutrients['energyKcal'] = energyKcal;
   for (const key of EDITABLE_KEYS) {
     if (key === 'energy') continue;
@@ -365,7 +369,7 @@ export function validateFood(
     notes: draft.notes.trimEnd(),
   };
   return {
-    fields: fields as unknown as NonNullable<FoodResult['fields']>,
+    fields: fields,
     errors,
     energyDerived,
   };

@@ -9,11 +9,13 @@ import { GlassWater, Utensils, Zap } from 'lucide-react';
 import type { FeatureContributions } from '@/app/contributions';
 import { todayDay } from '@/lib/dates';
 import { nutritionCommands } from './commands';
+import { libraryCommands } from './library/contributions';
+import { libraryRoutes } from './library/routes';
 import { DiarySettings, NutritionTodayCard, WaterTodayCard } from './lazy';
 import { nutritionRoutes } from './routes';
 
 export const contributions: FeatureContributions = {
-  routes: nutritionRoutes,
+  routes: (parent) => [...nutritionRoutes(parent), ...libraryRoutes(parent)],
   todayCards: [
     { id: 'nutrition.today', title: 'Nutrition', order: 20, Component: NutritionTodayCard },
     { id: 'nutrition.water', title: 'Water', order: 21, Component: WaterTodayCard },
@@ -47,7 +49,7 @@ export const contributions: FeatureContributions = {
       },
     },
   ],
-  commands: nutritionCommands,
+  commands: [...nutritionCommands, ...libraryCommands],
   settingsSections: [
     {
       id: 'diary',

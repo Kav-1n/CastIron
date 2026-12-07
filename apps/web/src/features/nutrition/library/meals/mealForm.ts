@@ -46,5 +46,5 @@ export function validateMeal(draft: MealDraft, base: SavedMeal | null): MealResu
   if (Object.keys(errors).length > 0) return { fields: null, errors };
   const kept = base ? fieldsOf<'savedMeals'>(base) : { archived: false };
   const fields = { ...kept, name, sectionHint: draft.sectionHint, items: [...draft.items] };
-  return { fields: fields as unknown as MealFields, errors };
+  return { fields: fields, errors };
 }

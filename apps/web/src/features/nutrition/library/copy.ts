@@ -36,6 +36,12 @@ export const LIBRARY_COPY = {
   emptyMealsTitle: 'No saved meals yet',
   emptyMeals: 'Save a group of foods you often eat together for 1-tap logging.',
   openLibrary: 'Open library',
+  newByFilter: {
+    all: '+ New custom food',
+    custom: '+ New custom food',
+    recipes: '+ New recipe',
+    meals: '+ New saved meal',
+  },
   createFood: 'Create food',
 
   // Shared editor

@@ -143,8 +143,8 @@ function LibraryPage({ tab, id, search }: LibraryPageProps) {
 function LibraryRoute({ tab }: { readonly tab: LibraryTab }) {
   const params: { readonly id?: string } = useParams({ strict: false });
   // Parsed here: the merged search can still carry raw URL values for keys a route's parser leaves out.
-  const raw = useSearch({ strict: false });
-  const search = useMemo(() => parseFoodsSearch(raw), [raw]);
+  const raw: unknown = useSearch({ strict: false });
+  const search = useMemo(() => parseFoodsSearch(typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}), [raw]);
   const id = isLibraryId(params.id) ? params.id : null;
   return (
     <LibraryBoundary>

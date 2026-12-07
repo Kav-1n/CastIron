@@ -112,7 +112,7 @@ function LoggableItemRow({
   return (
     <FoodRow
       name={record.name}
-      brand={'brand' in record ? record.brand : null}
+      brand={source === 'custom' ? ((record as CustomFood).brand ?? null) : null}
       source={source}
       detail={snapshot ? foodDetail(snapshot, context.energyUnit, context.numbersLight) : ''}
       logLabel={snapshot ? logLabel(snapshot, where) : `Log ${record.name} to ${where}`}

@@ -67,6 +67,8 @@ export async function saveItem<T extends LibraryTable>(
 }
 
 /** Archives a record with one Undo that puts the previous fields back. */
+// T ties the table to its record type inside the body (fieldsOf/PutInput), which the rule cannot see.
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
 export async function archiveItem<T extends LibraryTable>(
   table: T,
   record: object & { readonly id: string },
@@ -83,6 +85,8 @@ export async function archiveItem<T extends LibraryTable>(
 }
 
 /** Brings an archived record back (an Undo of its own is not needed: Archive is one press away). */
+// T ties the table to its record type inside the body (fieldsOf/PutInput), which the rule cannot see.
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
 export async function unarchiveItem<T extends LibraryTable>(
   table: T,
   record: object & { readonly id: string },

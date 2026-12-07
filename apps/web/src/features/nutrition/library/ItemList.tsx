@@ -93,7 +93,6 @@ export function ItemList({ label, items, onChange, onEdit, energyUnit, numbersLi
       {items.map((item, index) => (
         // Rows have no stable identity of their own (the same food can appear twice), so the position is the key;
         // focus follows an item by index after a move.
-        // eslint-disable-next-line react/no-array-index-key
         <li key={`${String(index)}-${item.name}`} className="flex items-center gap-1 py-1 pr-1 pl-3">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-1">
             <span className="flex flex-wrap items-center gap-2">

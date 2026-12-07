@@ -50,6 +50,7 @@ import {
 } from '../routes';
 import { getSearchClient, type SearchHit } from '../search/client';
 import { useFoodUsage, useResolvedUsage, type ResolvedUsage } from '../usage';
+import { LIBRARY_COPY } from '../library/copy';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { DiaryErrorBoundary } from '../diary/DiaryPage';
@@ -474,7 +475,15 @@ async function loadMine(): Promise<MineData> {
   };
 }
 
+const LIBRARY_PATH: Readonly<Record<MineFilter, string>> = {
+  all: '/food/library/foods',
+  custom: '/food/library/foods',
+  recipes: '/food/library/recipes',
+  meals: '/food/library/meals',
+};
+
 function MineTab({ context }: { readonly context: ListContext }) {
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<MineFilter>('all');
   const [data, setData] = useState<MineData | null>(null);
 
@@ -515,6 +524,26 @@ function MineTab({ context }: { readonly context: ListContext }) {
         value={filter}
         onChange={setFilter}
       />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          onPress={() => {
+            void navigate({ href: `${LIBRARY_PATH[filter]}/new` });
+          }}
+        >
+          {LIBRARY_COPY.newByFilter[filter]}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onPress={() => {
+            void navigate({ href: LIBRARY_PATH[filter] });
+          }}
+        >
+          {LIBRARY_COPY.openLibrary}
+        </Button>
+      </div>
       {data === null ? (
         <LoadingSkeleton lines={3} />
       ) : count === 0 ? (

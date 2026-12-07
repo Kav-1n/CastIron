@@ -89,7 +89,7 @@ export function validateRecipe(draft: RecipeDraft, locale: string | undefined, b
     ingredients: [...draft.ingredients],
     notes: draft.notes.trimEnd(),
   };
-  return { fields: fields as unknown as RecipeFields, errors };
+  return { fields: fields, errors };
 }
 
 export interface RecipePreview {
