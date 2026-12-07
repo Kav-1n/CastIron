@@ -1,14 +1,19 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 20:45 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-07 22:00 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
 **Phase 3 (build), on the Linux server.** The laptop coordinator handed over on 2026-12-07
 (`docs/notes/server-handoff.md`, attachments in `docs/notes/server-handoff/`); its history is in
 `docs/CHECKPOINTS.md` and in git (this file before the hand-off). Everything now runs on google-cloud-orca-server
-(8 cores, 31 GB RAM, 64 GB disk shared with NotEnoughNotes): at most 3 workers at a time and at most 2 of them on
-full CI or E2E; keep `df -h /home` above 10 GB free. Orca Run `run_a371e6a90e1a`; Antigravity only.
+(8 cores, 31 GB RAM, 64 GB disk shared with NotEnoughNotes). No fixed worker cap (owner, 2026-12-07 21:25 UTC): add
+a worker whenever the schedule needs it. The server is not being upgraded; both projects follow the server CPU rules
+(owner, 2026-12-07 21:42 UTC; AGENTS.md): heavy runs wait in one shared queue for both projects
+(`/home/kav1nraavii/orca/shared/heavy.sh`, two at a time, first come first served, niced), Playwright and Vitest are
+capped at 2 workers in their configs, workers check only what changed while building (`npm run lint:changed`,
+incremental `npm run typecheck`), WebKit runs only where Safari behaviour matters, and E2E runs against one production
+build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Run `run_a371e6a90e1a`; Antigravity only.
 - Merged on integration (`Kav1n/feat-fitness-nutrition-app`): everything through B4b and B5a with their polish
   rounds (see TASKS), the hand-off note (`eb62b28`), and the server fixes: K30 skip on Linux WebKit and K34 (the
   crypto worker now recovers from a failed load, and the engine and lifecycle chunks load again after a dropped
@@ -68,7 +73,8 @@ full CI or E2E; keep `df -h /home` above 10 GB free. Orca Run `run_a371e6a90e1a`
 See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps (hand-off note §12)
-1. Full gate on the K30/K34 commit, push integration, then dispatch (max 3 workers, 2 on CI/E2E).
+1. Done: the K30/K34 gate passed and integration is pushed. B6a re-review 1, B5b-1 and B5c are running; the B7c
+   review and B5b-2 are dispatched as soon as the load rule allows (no fixed worker cap).
 2. **B6a** re-review 1 (claude-opus-5-5 high, brief from `server-handoff/b6a-rereview1-brief.txt`) → merge on PASS
    (own merge commit; `vitest.config.ts`: keep every threshold line with `resolve-union.py`; lint right after) or fix
    round 2 (gemini-4-neon) and re-review 2.

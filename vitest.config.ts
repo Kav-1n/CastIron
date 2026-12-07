@@ -4,6 +4,9 @@ export default defineConfig({
   test: {
     // Each project owns its environment (core/server: node, web: jsdom).
     projects: ['packages/core', 'apps/server', 'apps/web', 'tools/data'],
+    // Build-server rule (owner, 2026-12-07): one run never takes the whole shared machine (AGENTS.md, "Server CPU
+    // rules"). `--maxWorkers=N` on the command line overrides it.
+    maxWorkers: 2,
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}'],
