@@ -50,7 +50,6 @@ export const OFF_FAILED_TEXT =
   "Couldn't reach Open Food Facts. Try again in a moment or create a custom food.";
 export const OFF_TRY_AGAIN = 'Try again';
 export const OFF_WAITING_TEXT = 'Searching again in a moment';
-export const OFF_LOOKING_TEXT = 'Checking Open Food Facts…';
 export const OFF_DENIED_TEXT = 'Open Food Facts lookups are off in your privacy settings.';
 export const OFF_PRIVACY_LINK = 'Privacy settings';
 
@@ -58,6 +57,7 @@ export const CONSENT_TITLE = 'Look up on Open Food Facts?';
 export const CONSENT_ONCE = 'Look up once';
 export const CONSENT_ALWAYS = 'Always allow';
 export const CONSENT_CREATE = 'Create custom food';
+export const OFF_SETTING_FAILED_MESSAGE = "Couldn't save that setting. Try again.";
 export const CONSENT_SEARCH_NOTE =
   'Castiron can search Open Food Facts for that name — this sends your search words and your IP address to openfoodfacts.org.';
 
@@ -69,6 +69,8 @@ export const ODBL_LINE =
 
 export const OFF_SEARCH_LOADING = 'Searching Open Food Facts…';
 export const OFF_SEARCH_OFFLINE = 'Offline — connect to search Open Food Facts';
+export const OFF_SEARCH_UNAVAILABLE_TEXT =
+  "Open Food Facts search couldn't load. Your own foods are still listed above; try again in a moment.";
 export const OFF_SEARCH_NONE = 'Open Food Facts has no matches for that name';
 export const OFF_RESULTS_LABEL = 'Open Food Facts results';
 export const SCAN_TRIGGER = 'Scan';

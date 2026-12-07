@@ -6,10 +6,9 @@
 import { put, type PutInput, type SettingsValue } from '@/db';
 import { errorCode, log } from '@/lib/log';
 import { pushToast } from '@/ui/Toast';
+import { OFF_SETTING_FAILED_MESSAGE } from '../scan/copy';
 
 export type OffConsent = SettingsValue['privacy']['offLookups'];
-
-export const OFF_SETTING_FAILED_MESSAGE = "Couldn't save that setting. Try again.";
 
 /** What to do with an Open Food Facts request right now: go ahead, ask first, or never. */
 export function offGate(consent: OffConsent): 'go' | 'ask' | 'never' {

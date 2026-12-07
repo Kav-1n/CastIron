@@ -43,6 +43,7 @@ import {
 import { foodCount } from '../format';
 import { retryableLazy } from '../lazyChunk';
 import type { OffPickExtra } from '../off/extra';
+import { OffSearchBoundary } from '../off/OffSearchBoundary';
 import {
   ADD_TABS,
   SEARCH_PARAM_MAX,
@@ -369,9 +370,11 @@ function SearchTab({
         </>
       )}
       {trimmed === '' ? null : (
-        <Suspense fallback={null}>
-          <OffSearchChunk query={trimmed} fallbackReturnTo={fallbackReturnTo} context={context} />
-        </Suspense>
+        <OffSearchBoundary>
+          <Suspense fallback={null}>
+            <OffSearchChunk query={trimmed} fallbackReturnTo={fallbackReturnTo} context={context} />
+          </Suspense>
+        </OffSearchBoundary>
       )}
     </div>
   );
