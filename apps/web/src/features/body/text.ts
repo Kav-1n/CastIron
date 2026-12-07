@@ -69,14 +69,6 @@ export function longDate(day: Day, locale?: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(dateFromDay(day));
 }
 
-/** Short grid caption, `Dec 1 · Front`. */
-export function photoCaption(day: Day, pose: PhotoPose, locale?: string): string {
-  const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(
-    dateFromDay(day),
-  );
-  return `${date} · ${POSE_LABELS[pose]}`;
-}
-
 /** Accessible name of a photo button: `Front photo, December 1, 2026`. */
 export function photoLabel(day: Day, pose: PhotoPose, locale?: string): string {
   return `${POSE_LABELS[pose]} photo, ${longDate(day, locale)}`;

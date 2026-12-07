@@ -5,7 +5,7 @@ import { AlertDialog, Banner, Button, EmptyState, LoadingSkeleton, SegmentedCont
 import { BodyErrorBoundary, LINK_BUTTON_CLASS, RouterLink } from '../chrome';
 import { useWeightTrendState } from '../data';
 import { deviceLocale } from '../locale';
-import { COPY, POSE_LABELS, photoCaption, photoLabel } from '../text';
+import { COPY, POSE_LABELS, longDate, photoLabel } from '../text';
 import { AddPhotoSheet } from './AddPhotoSheet';
 import { ComparePanel } from './ComparePanel';
 import { PhotoViewer } from './PhotoViewer';
@@ -105,8 +105,9 @@ function PhotosContent() {
                     <img src={url} alt="" loading="lazy" className="h-full w-full object-cover" />
                   ) : null}
                 </span>
-                <span className="truncate text-[length:var(--text-xs)] text-fg-muted">
-                  {photoCaption(photo.day, photo.pose, locale)}
+                <span className="text-[length:var(--text-xs)] leading-snug text-fg-muted">
+                  <span className="block truncate">{`${POSE_LABELS[photo.pose]} photo,`}</span>{' '}
+                  <span className="block truncate">{longDate(photo.day, locale)}</span>
                 </span>
               </button>
             </li>

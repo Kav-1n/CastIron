@@ -20,7 +20,6 @@ import { BODY_SHEETS, bodySearchSchema, validateBodySearch } from './search';
 import {
   metricValueText,
   outlierMessage,
-  photoCaption,
   photoLabel,
   trendSummary,
   weeklyRateText,
@@ -231,7 +230,6 @@ describe('text', () => {
 
   it('labels photos with the pose and the long date', () => {
     expect(photoLabel('2026-12-01', 'front', 'en-US')).toBe('Front photo, December 1, 2026');
-    expect(photoCaption('2026-12-01', 'side', 'en-US')).toBe('Dec 1 \u00b7 Side');
   });
 
   it('shows each measurement in the user units', () => {

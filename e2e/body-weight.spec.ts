@@ -1,0 +1,243 @@
+import { randomUUID } from 'node:crypto';
+import type { Locator, Page } from '@playwright/test';
+import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
+import { seedRecords } from './support/seed';
+import { expect, expectNoAxeViolations, test } from './support/test';
+
+/**
+ * B7a2: body weight. [BD-1] weigh-ins, the outlier prompt, Exclude from trend, Undo and `?sheet=weight`;
+ * [WB-2] Numbers-light hides every weight. Both run at 390x844 and 1440x900. Specs open their own routes, never '/'
+ * (B7a1's first-run redirect).
+ */
+
+const VIEWPORTS = [
+  { name: '390', width: 390, height: 844 },
+  { name: '1440', width: 1440, height: 900 },
+] as const;
+
+/** `YYYY-MM-DD` of the local day `offset` days from today. */
+function day(offset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function weighIn(offset: number, kg: number) {
+  const [y, m, d] = day(offset).split('-').map(Number) as [number, number, number];
+  return {
+    id: randomUUID(),
+    kind: 'weight',
+    day: day(offset),
+    loggedAt: new Date(y, m - 1, d, 7, 0).getTime(),
+    measure: { value: kg, unit: 'kg' },
+    note: '',
+    excludeFromTrend: false,
+  };
+}
+
+/** Six flat 80 kg weigh-ins on the six days before today (the trend is 80.0 kg). */
+function flatSeries() {
+  return [-6, -5, -4, -3, -2, -1].map((offset) => weighIn(offset, 80));
+}
+
+function settingsRow(overrides: { numbersLight?: boolean } = {}) {
+  return {
+    id: SINGLETON_IDS.settings,
+    ...structuredClone(SETTINGS_DEFAULTS),
+    wellbeing: { numbersLight: overrides.numbersLight ?? false },
+  };
+}
+
+function toasts(page: Page): Locator {
+  return page.getByRole('region', { name: 'Notifications' });
+}
+
+function historyTable(page: Page): Locator {
+  return page.getByRole('table', { name: 'Recent weigh-ins' });
+}
+
+function pathOf(page: Page): string {
+  return new URL(page.url()).pathname + new URL(page.url()).search;
+}
+
+async function shoot(page: Page, name: string, width: number) {
+  await page.screenshot({ path: `.shots/B7a2/${name}-${String(width)}.png`, fullPage: false });
+}
+
+for (const vp of VIEWPORTS) {
+  test.describe(`body weight at ${vp.name}`, () => {
+    test.beforeEach(async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+    });
+
+    test(`[BD-1] the first weigh-in saves without a prompt (${vp.name})`, async ({ page }) => {
+      await page.goto('/body?sheet=weight');
+      const dialog = page.getByRole('dialog', { name: 'Log weigh-in' });
+      await expect(dialog).toBeVisible();
+      // The param is consumed: a reload does not reopen the sheet.
+      await expect.poll(() => pathOf(page)).toBe('/body');
+      await dialog.getByRole('textbox', { name: /^Weight/ }).fill('95');
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(toasts(page)).toContainText('Weigh-in saved');
+      await expect(page.getByTestId('outlier-prompt')).toHaveCount(0);
+      await expect(historyTable(page).getByRole('row')).toHaveCount(2);
+      await page.reload();
+      await expect(page.getByRole('heading', { level: 1, name: 'Body' })).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    });
+
+    test(`[BD-1] an unknown sheet value is ignored (${vp.name})`, async ({ page }) => {
+      await page.goto('/body?sheet=photo');
+      await expect(page.getByRole('heading', { level: 1, name: 'Body' })).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    });
+
+    test(`[BD-1] rejects 1.234,5 and writes nothing (${vp.name})`, async ({ page }) => {
+      await page.goto('/body?sheet=weight');
+      const dialog = page.getByRole('dialog', { name: 'Log weigh-in' });
+      const field = dialog.getByRole('textbox', { name: /^Weight/ });
+      await field.fill('1.234,5');
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await expect(dialog).toBeVisible();
+      await expect(toasts(page)).toHaveCount(0);
+    });
+
+    test(`[BD-1] a far-off weigh-in prompts; Save & exclude keeps the trend; Undo restores (${vp.name})`, async ({
+      page,
+    }) => {
+      await seedRecords(page, { bodyMetrics: flatSeries() });
+      await page.goto('/body?sheet=weight');
+      const dialog = page.getByRole('dialog', { name: 'Log weigh-in' });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('textbox', { name: /^Weight/ }).fill('95');
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+
+      const prompt = page.getByTestId('outlier-prompt');
+      await expect(prompt).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Save normally' })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Edit value' })).toBeVisible();
+      await shoot(page, 'body-outlier-prompt', vp.width);
+
+      await dialog.getByRole('button', { name: 'Save & exclude from trend' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(toasts(page)).toContainText('Weigh-in saved');
+
+      const table = historyTable(page);
+      await expect(table.getByRole('row')).toHaveCount(8);
+      const excluded = table.getByRole('row').filter({ hasText: /95(\.0)? kg/ });
+      await expect(excluded).toContainText('Excluded');
+      // The trend did not move.
+      await expect(page.getByText(/^Trend 80\.0 kg/).first()).toBeVisible();
+      await shoot(page, 'body-weight', vp.width);
+
+      // Include it again through the row menu, then Undo.
+      await excluded.getByRole('button', { name: /^Actions for weigh-in/ }).click();
+      await page.getByRole('menuitem', { name: 'Include in trend' }).click();
+      await expect(toasts(page)).toContainText('Back in your trend');
+      await expect(excluded).not.toContainText('Excluded');
+      await toasts(page).getByRole('button', { name: 'Undo' }).click();
+      await expect(excluded).toContainText('Excluded');
+
+      // Delete it and bring it back.
+      await excluded.getByRole('button', { name: /^Actions for weigh-in/ }).click();
+      await page.getByRole('menuitem', { name: 'Delete' }).click();
+      await expect(toasts(page)).toContainText('Weigh-in deleted');
+      await expect(table.getByRole('row')).toHaveCount(7);
+      await toasts(page).getByRole('button', { name: 'Undo' }).click();
+      await expect(table.getByRole('row')).toHaveCount(8);
+    });
+
+    test(`[BD-1] Edit value returns to the form; Save normally moves the trend (${vp.name})`, async ({
+      page,
+    }) => {
+      await seedRecords(page, { bodyMetrics: flatSeries() });
+      await page.goto('/body?sheet=weight');
+      const dialog = page.getByRole('dialog', { name: 'Log weigh-in' });
+      const field = dialog.getByRole('textbox', { name: /^Weight/ });
+      await field.fill('95');
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Edit value' }).click();
+      await expect(page.getByTestId('outlier-prompt')).toHaveCount(0);
+      await expect(field).toHaveValue('95');
+      // Nothing was written yet.
+      await expect(historyTable(page).getByRole('row')).toHaveCount(7);
+
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Save normally' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(historyTable(page).getByRole('row')).toHaveCount(8);
+      await expect(page.getByText(/^Trend 80\.0 kg/)).toHaveCount(0);
+      await expect(page.getByText(/^Trend 8\d\.\d kg/).first()).toBeVisible();
+    });
+
+    test(`[BD-1] a weigh-in near the trend saves directly (${vp.name})`, async ({ page }) => {
+      await seedRecords(page, { bodyMetrics: flatSeries() });
+      await page.goto('/body?sheet=weight');
+      const dialog = page.getByRole('dialog', { name: 'Log weigh-in' });
+      await dialog.getByRole('textbox', { name: /^Weight/ }).fill('80.6');
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByTestId('outlier-prompt')).toHaveCount(0);
+      await expect(toasts(page)).toContainText('Weigh-in saved');
+    });
+
+    test(`[WB-2] Numbers-light hides every weight and the toast has no digits (${vp.name})`, async ({
+      page,
+    }) => {
+      await seedRecords(page, {
+        bodyMetrics: flatSeries(),
+        settings: [settingsRow({ numbersLight: true })],
+      });
+      await page.goto('/body');
+      await expect(page.getByText('Numbers-light is on', { exact: true })).toBeVisible();
+      await expect(page.getByRole('table')).toHaveCount(0);
+      const main = page.getByRole('main');
+      await expect(main).not.toContainText(/\d+(\.\d+)?\s?(kg|lb)/);
+      await expect(main).not.toContainText(/Trend \d/);
+      await shoot(page, 'body-numbers-light', vp.width);
+
+      await page.getByRole('button', { name: 'Log weigh-in' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Log weigh-in' });
+      await dialog.getByRole('textbox', { name: /^Weight/ }).fill('80.2');
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(toasts(page)).toContainText('Weigh-in saved');
+      expect(await toasts(page).innerText()).not.toMatch(/\d/);
+      await expect(page.getByRole('table')).toHaveCount(0);
+
+      // The Today card is absent rather than showing a number.
+      await page.goto('/today');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Weight trend' })).toHaveCount(0);
+    });
+
+    test(`[BD-1] the Today card links to the weight sheet (${vp.name})`, async ({ page }) => {
+      await seedRecords(page, { bodyMetrics: flatSeries() });
+      await page.goto('/today');
+      await expect(page.getByRole('heading', { name: 'Weight trend' })).toBeVisible();
+      await expect(page.getByTestId('today-trend')).toContainText(/^Trend 80\.0 kg/);
+      await shoot(page, 'body-today-card', vp.width);
+      await page.getByRole('link', { name: 'Log weigh-in' }).first().click();
+      await expect(page.getByRole('dialog', { name: 'Log weigh-in' })).toBeVisible();
+      await expect.poll(() => pathOf(page)).toBe('/body');
+    });
+
+    test(`[BD-1] axe: /body and /body?sheet=weight (${vp.name})`, async ({ page }) => {
+      await seedRecords(page, { bodyMetrics: flatSeries() });
+      await page.goto('/body');
+      await expect(historyTable(page)).toBeVisible();
+      await expectNoAxeViolations(page);
+
+      await page.goto('/body?sheet=weight');
+      await expect(page.getByRole('dialog', { name: 'Log weigh-in' })).toBeVisible();
+      await shoot(page, 'body-weight-sheet', vp.width);
+      await expectNoAxeViolations(page, {
+        disableRules: ['landmark-one-main', 'page-has-heading-one'],
+      });
+    });
+  });
+}
