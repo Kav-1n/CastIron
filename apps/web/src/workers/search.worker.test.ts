@@ -1,0 +1,366 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { FoodUsage, FoodUsageMap } from '@castiron/core/nutrition';
+import type { CatalogFood, TableRecord } from '@castiron/core/schema';
+import {
+  FoodSearchEngine,
+  createSearchApi,
+  type SearchHit,
+  type SearchSource,
+} from './search.worker.ts';
+
+type CustomFood = TableRecord<'customFoods'>;
+type Recipe = TableRecord<'recipes'>;
+type SavedMeal = TableRecord<'savedMeals'>;
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+let fdc = 100;
+
+function catalog(name: string, source: CatalogFood['source'] = 'sr', extra: Partial<CatalogFood> = {}): CatalogFood {
+  fdc += 1;
+  const food: CatalogFood = {
+    key: `usda:${fdc}`,
+    fdcId: fdc,
+    source,
+    name,
+    aliases: [],
+    category: null,
+    basis: 'g',
+    nutrients: { energyKcal: 100, proteinG: 5 },
+    portions: [],
+    ...extra,
+  };
+  return food;
+}
+
+function envelope(n: number, hlc = 'h1') {
+  return { id: uuid(n), v: 1, fieldHlc: {}, hlc, deleted: false, updatedAt: 0 };
+}
+
+function customFood(n: number, name: string, hlc = 'h1', extra: Partial<CustomFood> = {}): CustomFood {
+  return {
+    ...envelope(n, hlc),
+    name,
+    brand: null,
+    barcode: null,
+    per: { amount: 100, unit: 'g', nutrients: { energyKcal: 200, proteinG: 10 } },
+    gPerMl: null,
+    portions: [],
+    category: '',
+    notes: '',
+    archived: false,
+    ...extra,
+  } as unknown as CustomFood;
+}
+
+function recipe(n: number, name: string): Recipe {
+  return {
+    ...envelope(n),
+    name,
+    servings: 2,
+    cookedWeightG: null,
+    ingredients: [
+      {
+        id: uuid(900 + n),
+        foodKey: 'usda:1',
+        source: 'usda',
+        name: 'Oats',
+        brand: null,
+        qty: 100,
+        unit: 'g',
+        portionLabel: null,
+        per: { amount: 100, unit: 'g', nutrients: { energyKcal: 380, proteinG: 13 } },
+        resolvedQty: 100,
+        portions: [],
+        totals: { energyKcal: 380, proteinG: 13 },
+      },
+    ],
+    notes: '',
+    archived: false,
+  } as unknown as Recipe;
+}
+
+function meal(n: number, name: string, itemNames: string[]): SavedMeal {
+  return {
+    ...envelope(n),
+    name,
+    sectionHint: null,
+    archived: false,
+    items: itemNames.map((itemName, i) => ({
+      id: uuid(800 + i),
+      foodKey: null,
+      source: 'quick',
+      name: itemName,
+      brand: null,
+      qty: 1,
+      unit: 'serving',
+      portionLabel: null,
+      per: null,
+      resolvedQty: null,
+      portions: [],
+      totals: { energyKcal: 100 },
+    })),
+  } as unknown as SavedMeal;
+}
+
+interface FakeData {
+  catalog: CatalogFood[];
+  custom: CustomFood[];
+  recipes: Recipe[];
+  meals: SavedMeal[];
+  cache: Map<string, { key: string; food: unknown }>;
+}
+
+function fakeSource(data: FakeData): SearchSource & { calls: Record<string, number> } {
+  const calls: Record<string, number> = {};
+  const count = (name: string) => {
+    calls[name] = (calls[name] ?? 0) + 1;
+  };
+  return {
+    calls,
+    listCatalogFoods: () => (count('catalog'), Promise.resolve(data.catalog)),
+    listCustomFoods: () => (count('custom'), Promise.resolve(data.custom)),
+    listRecipes: () => (count('recipes'), Promise.resolve(data.recipes)),
+    listSavedMeals: () => (count('meals'), Promise.resolve(data.meals)),
+    getFoodCache: (key) => (count('cache'), Promise.resolve(data.cache.get(key))),
+  };
+}
+
+function emptyData(): FakeData {
+  return { catalog: [], custom: [], recipes: [], meals: [], cache: new Map() };
+}
+
+const names = (hits: readonly SearchHit[]) =>
+  hits.map((hit) => (hit.kind === 'meal' ? hit.meal.name : hit.food.name));
+
+function usageOf(foodKey: string, count: number, latest: Partial<FoodUsage['latest']> = {}): FoodUsage {
+  return {
+    foodKey,
+    count,
+    lastUsedAt: 1,
+    usual: { qty: 1, unit: 'serving', portionLabel: null },
+    sections: {},
+    hours: [],
+    latest: {
+      foodKey,
+      source: 'usda',
+      name: 'x',
+      brand: null,
+      per: { amount: 100, unit: 'g', nutrients: { energyKcal: 50 } },
+      portions: [],
+      ...latest,
+    },
+  };
+}
+
+describe('FoodSearchEngine', () => {
+  it('indexes every kind and returns typed hits', async () => {
+    const data = emptyData();
+    data.catalog.push(catalog('Banana, raw', 'sr', { category: 'Fruits' }));
+    data.custom.push(customFood(1, 'Banana bread', 'h1', { category: 'Baking' }));
+    data.recipes.push(recipe(2, 'Banana oat porridge'));
+    data.meals.push(meal(3, 'Breakfast bowl', ['Banana', 'Yogurt']));
+    const engine = new FoodSearchEngine(fakeSource(data));
+    expect(await engine.init()).toBe(4);
+    const result = engine.search('banana');
+    expect(result.total).toBe(4);
+    const kinds = result.hits.map((hit) => hit.kind).sort();
+    expect(kinds).toEqual(['catalog', 'custom', 'meal', 'recipe']);
+    const custom = result.hits.find((hit) => hit.kind === 'custom');
+    expect(custom?.kind === 'custom' && custom.category).toBe('Baking');
+    expect(custom?.kind === 'custom' && custom.food.foodKey).toBe(`custom:${uuid(1)}`);
+    const mealHit = result.hits.find((hit) => hit.kind === 'meal');
+    expect(mealHit?.kind === 'meal' && mealHit.meal.items).toHaveLength(2);
+  });
+
+  it('ranks an exact name above a fuzzy match', async () => {
+    const data = emptyData();
+    data.catalog.push(catalog('Maple syrup'), catalog('Apple'), catalog('Apple pie'));
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    expect(names(engine.search('apple').hits)[0]).toBe('Apple');
+  });
+
+  it('still finds a food with a one-letter typo', async () => {
+    const data = emptyData();
+    data.catalog.push(catalog('Broccoli, raw'), catalog('Carrots, raw'));
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    expect(names(engine.search('brocolli').hits)).toContain('Broccoli, raw');
+    expect(names(engine.search('brocoli').hits)[0]).toBe('Broccoli, raw');
+  });
+
+  it('folds accents and case through the shared normalizer', async () => {
+    const data = emptyData();
+    data.catalog.push(catalog('Crème fraîche'));
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    expect(names(engine.search('CREME FRAICHE').hits)).toEqual(['Crème fraîche']);
+  });
+
+  it('matches aliases', async () => {
+    const data = emptyData();
+    data.catalog.push(catalog('Chicken, broilers or fryers, breast, meat only, cooked', 'sr', {
+      aliases: ['chicken breast, cooked'],
+    }));
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    expect(engine.search('chicken breast cooked').total).toBe(1);
+  });
+
+  it('orders equal matches by source tier: Foundation/SR, then FNDDS, then branded', async () => {
+    const data = emptyData();
+    const fndds = catalog('Oatmeal', 'fndds');
+    const sr = catalog('Oatmeal', 'sr');
+    data.catalog.push(fndds, sr);
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.setUsage({ 'upc:00000000000017': usageOf('upc:00000000000017', 0, { name: 'Oatmeal', source: 'usdaBranded' }) });
+    await engine.init();
+    const ids = engine.search('oatmeal').hits.map((hit) => hit.id);
+    expect(ids).toEqual([sr.key, fndds.key, 'upc:00000000000017']);
+  });
+
+  it('puts personal use ahead of the source tier', async () => {
+    const data = emptyData();
+    const sr = catalog('Rice, white, cooked', 'sr');
+    const fndds = catalog('Rice, white, cooked', 'fndds');
+    data.catalog.push(sr, fndds);
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    expect(engine.search('rice').hits[0]?.id).toBe(sr.key);
+    const usage: FoodUsageMap = { [fndds.key]: usageOf(fndds.key, 12) };
+    await engine.setUsage(usage);
+    expect(engine.search('rice').hits[0]?.id).toBe(fndds.key);
+  });
+
+  it('indexes a logged cached food from the cache or from its latest snapshot', async () => {
+    const data = emptyData();
+    data.cache.set('upc:00012345678905', {
+      key: 'upc:00012345678905',
+      food: {
+        name: 'Crunchy granola',
+        brand: 'Hillside',
+        basis: 'g',
+        nutrients: { energyKcal: 450, proteinG: 9 },
+        servingSize: 50,
+        servingUnit: 'g',
+        household: null,
+      },
+    });
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    expect(engine.search('granola').total).toBe(0);
+    await engine.setUsage({
+      'upc:00012345678905': usageOf('upc:00012345678905', 2, { source: 'usdaBranded' }),
+      'off:00099999999999': usageOf('off:00099999999999', 1, { name: 'Sparkling lemon water', source: 'off' }),
+    });
+    const granola = engine.search('granola').hits[0];
+    expect(granola?.kind).toBe('cached');
+    expect(granola?.kind === 'cached' && granola.food.brand).toBe('Hillside');
+    expect(names(engine.search('hillside').hits)).toEqual(['Crunchy granola']);
+    expect(engine.search('lemon').hits[0]?.kind).toBe('cached');
+  });
+
+  it('updates a custom food incrementally without rebuilding the catalog', async () => {
+    const data = emptyData();
+    data.catalog.push(catalog('Yogurt, plain'));
+    data.custom.push(customFood(1, 'Protein shake'));
+    const source = fakeSource(data);
+    const engine = new FoodSearchEngine(source);
+    await engine.init();
+    expect(source.calls['catalog']).toBe(1);
+
+    data.custom[0] = customFood(1, 'Chocolate protein shake', 'h2');
+    data.custom.push(customFood(2, 'Overnight oats'));
+    await engine.refresh(['customFoods']);
+    expect(source.calls['catalog']).toBe(1);
+    expect(source.calls['custom']).toBe(2);
+    expect(names(engine.search('chocolate').hits)).toEqual(['Chocolate protein shake']);
+    expect(names(engine.search('overnight').hits)).toEqual(['Overnight oats']);
+    expect(engine.search('protein shake').total).toBe(1);
+    expect(engine.size()).toBe(3);
+  });
+
+  it('removes deleted and archived foods', async () => {
+    const data = emptyData();
+    data.custom.push(customFood(1, 'Protein shake'), customFood(2, 'Protein bar'));
+    data.meals.push(meal(3, 'Protein lunch', ['Tuna']));
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    expect(engine.search('protein').total).toBe(3);
+    data.custom.splice(0, 1);
+    data.custom[0] = customFood(2, 'Protein bar', 'h2', { archived: true });
+    data.meals.length = 0;
+    await engine.refresh(['customFoods', 'savedMeals']);
+    expect(engine.search('protein').total).toBe(0);
+    expect(engine.size()).toBe(0);
+  });
+
+  it('picks up catalog rows that arrive after the first build', async () => {
+    const data = emptyData();
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    expect(engine.search('lentils').total).toBe(0);
+    data.catalog.push(catalog('Lentils, cooked'));
+    await engine.refresh(['catalogFoods', 'diaryEntries']);
+    expect(engine.search('lentils').total).toBe(1);
+  });
+
+  it('ignores refreshes before init and unknown tables', async () => {
+    const source = fakeSource(emptyData());
+    const engine = new FoodSearchEngine(source);
+    await engine.refresh(['customFoods']);
+    expect(source.calls['custom']).toBeUndefined();
+    await engine.init();
+    await engine.refresh(['workouts']);
+    expect(source.calls['custom']).toBe(1);
+  });
+
+  it('filters by kind, caps the limit and returns nothing for an empty query', async () => {
+    const data = emptyData();
+    for (let i = 0; i < 80; i++) data.catalog.push(catalog(`Cheese variety ${i}`));
+    data.custom.push(customFood(1, 'Cheese toastie'));
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    expect(engine.search('cheese').hits).toHaveLength(50);
+    expect(engine.search('cheese', { limit: 5 }).hits).toHaveLength(5);
+    expect(engine.search('cheese').total).toBe(81);
+    expect(names(engine.search('cheese', { kinds: ['custom'] }).hits)).toEqual(['Cheese toastie']);
+    expect(engine.search('   ').hits).toEqual([]);
+    expect(engine.search('!!!').total).toBe(0);
+  });
+
+  it('falls back to any-term matching when no food has every term', async () => {
+    const data = emptyData();
+    data.catalog.push(catalog('Spinach, raw'));
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    expect(names(engine.search('spinach zzzzqx').hits)).toEqual(['Spinach, raw']);
+  });
+
+  it('matches multi-add lines to loggable foods only', async () => {
+    const data = emptyData();
+    data.catalog.push(catalog('Egg, whole, boiled'));
+    data.meals.push(meal(1, 'Toast plate', ['Toast']));
+    const engine = new FoodSearchEngine(fakeSource(data));
+    await engine.init();
+    const [egg, toast, none] = engine.matchLines(['eggs boiled', 'toast plate', 'xylophone']);
+    expect(egg?.food.name).toBe('Egg, whole, boiled');
+    expect(toast).toBeNull();
+    expect(none).toBeNull();
+  });
+
+  it('exposes the same operations through the comlink API', async () => {
+    const data = emptyData();
+    data.catalog.push(catalog('Pear, raw'));
+    const engine = new FoodSearchEngine(fakeSource(data));
+    const api = createSearchApi(engine);
+    expect(await api.init()).toBe(1);
+    expect(api.size()).toBe(1);
+    expect(api.search('pear').hits).toHaveLength(1);
+    expect(api.matchLines(['pear'])[0]?.food.name).toBe('Pear, raw');
+    const spy = vi.spyOn(engine, 'refresh');
+    await api.refresh(['catalogFoods']);
+    expect(spy).toHaveBeenCalledWith(['catalogFoods']);
+    await api.setUsage({});
+  });
+});
