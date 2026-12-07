@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 22:35 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-07 22:40 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -19,18 +19,18 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   worker recovers from a failed load and the sync chunks load again after a dropped download), and the CPU rules
   (`bb16001`: 2-worker caps, `npm run lint:changed`, incremental typecheck; `5afbc45`: `scripts/heavy.sh` wraps the
   shared queue).
-- In flight (details in TASKS): **B7c** in review; **B5c** in review; **B5b-1** in its final gate; **B5b-2** building
-  (+2.18 KB bundle approved); **B6a** fix round 2 (re-review 1 found 1 major and 6 smaller new issues; all 12
-  first-round items are fixed); **B8, B6b-1, B7b** building, stacked on B6a's branch at `2fc94e0` (started early to cut
-  about 5 hours from the critical path; B6a's open issues are inside its logger, not in the parts they build on);
-  **K24-shell** fixing the WebKit focus tests in `e2e/shell.spec.ts`.
+- In flight (details in TASKS): **B7c** fix round 1 (the review found 2 major and 6 minor issues); **B5b-1** in review;
+  **B5c** in review; **B5b-2** in its final gate (+2.18 KB bundle approved); **B6a** fix round 2 (re-review 1 found 1
+  major and 6 smaller new issues; all 12 first-round items are fixed); **B8, B6b-1, B7b** building, stacked on B6a's
+  branch at `2fc94e0` (started early to cut about 5 hours from the critical path; B6a's open issues are inside its
+  logger, not in the parts they build on); **K24-shell** fixing the WebKit focus tests in `e2e/shell.spec.ts`.
 - Reporting: Kavin's questions, decision gates and status updates go to `bot:Elilarasi` (since 2026-12-07 22:00 UTC);
   Arasan still sends instructions.
 - Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca and `npm ci`'d), with
-  E2E ports: `b5b1-scan` 4900, `b5b2-library` 4905, `b5c-ask-ai` 4960 (reviewer), `b6a-training` 4945 (fix round 2;
-  re-review 2 will use 4985), `b7c-checkin` 4955 (reviewer), `b6b1-programs` 4930, `b8-settings` 4995, `b7b-progress`
-  4970, `k24-shell-focus` 4957; `server-verify` is not ours to change. The coordinator uses 4925 in the main checkout.
-  Free for new work: 4956, 4958, 4959, 4961–4969; B6b-2 will use 4990 (`b6b2-readiness`).
+  E2E ports: `b5b1-scan` 4958 (reviewer), `b5b2-library` 4905, `b5c-ask-ai` 4960 (reviewer), `b6a-training` 4945 (fix
+  round 2; re-review 2 will use 4985), `b7c-checkin` 4935 (fix round 1; its re-review will use 4955), `b6b1-programs`
+  4930, `b8-settings` 4995, `b7b-progress` 4970, `k24-shell-focus` 4957; `server-verify` is not ours to change. The
+  coordinator uses 4925 in the main checkout. Free for new work: 4900, 4956, 4959, 4961–4969; B6b-2 will use 4990.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -82,12 +82,13 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps (hand-off note §12; merge gate §9)
-1. **B7c** review result: PASS → merge (own merge commit, lint right after, full gate through `heavy.sh`, K24 reruns
-   alone, push, status to Elilarasi). FIX NEEDED → claude-sonnet-5-5 follow-up in `b7c-checkin` (port 4935), then
-   re-review. The branch lacks the `.shots/` ESLint ignore from `bb16001` until it merges integration.
-2. **B5b-1** and **B5b-2** worker_done → merge the latest integration into the branch, lint and typecheck, push, then a
-   gemini-4-neon high review (ports 4956, 4958, 4959, 4961–4969). Merge order: B6a, B7c, B5b-1 before B5b-2, B5c when
-   ready; the second of B5b-1 and B5c keeps both sides in nutrition `routes.tsx` and `AddFoodPage.tsx`.
+1. **B7c** fix round 1 done (claude-sonnet-5-5, `ctx_7fb8f7b9b86c`) → re-review by gemini-4-neon high (port 4955; BASE
+   `e972327`, the fix commits against `600f622`) → merge (own merge commit, lint right after, full gate through
+   `heavy.sh`, K24 reruns alone, push, status to Elilarasi).
+2. **B5b-1** review result (gemini-4-neon, `ctx_fa3c1eed8d90`, port 4958): PASS → merge; FIX NEEDED → claude-sonnet-5-5
+   follow-up in `b5b1-scan`. **B5b-2** worker_done → merge the latest integration into the branch, lint and typecheck,
+   push, then a gemini-4-neon high review (port 4956, 4959 or 4961–4969). Merge order: B6a, B7c, B5b-1 before B5b-2,
+   B5c when ready; the second of B5b-1 and B5c keeps both sides in nutrition `routes.tsx` and `AddFoodPage.tsx`.
 3. **B5c** review result: PASS → merge; FIX NEEDED → claude-sonnet-5-5 follow-up in `b5c-ask-ai`.
 4. **B6a** fix round 2 done → re-review 2 by claude-opus-5-5 high (port 4985, BASE `2fc94e0`, fix commits against
    `bd96b2a`) → merge. Then tell B8, B6b-1 and B7b to merge integration and rerun their checks, and tell B7b whether
