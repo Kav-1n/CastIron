@@ -331,3 +331,52 @@ All **12 review items** (2 blockers, 2 majors, 6 minors, 2 nits) plus an extra s
 - **`MuscleMap`** (`features/training/components/MuscleMap.tsx`): ready to promote to `ui/` (or shared `components/`) when B7b starts, so B7b does not import from `features/training/`.
 - **`NumberPad`** (promoted from `features/training/logger/WorkoutNumberPad.tsx`): now ready as a `ui/` candidate after items 1 and 6 — pure draft value (`rawText` + `onChangeText`), explicit commit callbacks (`onNextField` / `onDoneAndComplete` / `onClose`), and locale-aware decimal key (`getDecimalSeparator(locale)` via `Intl.NumberFormat(locale).formatToParts(1.1)`).
 - **`ui/Button` follow-up (deviation 3):** keep using `isDisabled` instead of React Aria's `isPending` on buttons that navigate away or close a modal (until `ui/Button` or `apps/web/src/ui/README.md` addresses the lingering `@react-aria/live-announcer` `role="img"` node that triggers axe `role-img-alt` on the next screen). No `ui/` files were edited in B6a.
+
+---
+
+## Fix round 2 (responding to `docs/notes/B6a-review.md`, section "Re-review 1")
+
+All **7 new issues** from Re-review 1 (1 major, 2 minor, 4 nit) have been fixed on top of the coordinator's integration merge (`2fc94e0`, merging `bb16001`), covered by regression tests, and verified through the combined CI gate on commit `260ea76`.
+
+### Item-by-item fix summary
+
+| # | Severity | Commit(s) | What changed | Test(s) |
+|---|---|---|---|---|
+| 1 | Major | `4521362`, `260ea76` | `WorkoutLoggerPage.tsx` (`onNextField`) now switches the keypad field **synchronously**: computes the next field's display text immediately from `slotControllersRef.current.get(slotKey)?.getRow(rowId, rowOrder)?.values` merged with the session's pending patch (and any prior in-flight `optimisticValues`), calls `setKeypad({ ...prev, field: nextField, rawText, dirty: false, ... })` right away, and runs `commitKeypadSession` in the background (only promoting `rowId` when `prev.slotKey === currentSession.slotKey && prev.rowOrder === currentSession.rowOrder`). `enqueueRowWrite` serializes follow-up `Done & ✓` writes behind the in-flight commit on the same order. Removed the now-unused `getRecord` import from `WorkoutLoggerPage.tsx`. | `training-fixround.test.tsx`: `[TR-3] Fix round 2 issue 1 (suggested row): fast taps after Next with deferred put("sets") switch field synchronously and store 85x6 done (surviving reload)`; `[TR-3] Fix round 2 issue 1 (stored row): fast taps after Next with deferred put("sets") store 85x6 done (never 6x5 or 85x56) and survive reload` |
+| 2 | Minor | `4521362`, `260ea76` | `ExerciseSlotCard.tsx` (`handleDeleteRow`, stored branch): when `!wasReserved`, removes `removedOrder` from `extraPlanned` (`setExtraPlanned((prev) => prev.filter((item) => item.order !== removedOrder))`) so deleting a stored Add-set row does not resurface its suggested row, while Undo restores only the stored record so the stored row returns. | `training-fixround.test.tsx`: `[TR-3] Fix round 2 issue 2: deleting a stored Add-set row removes it completely (no suggested row returns) and Undo restores the stored row` |
+| 3 | Minor | `4521362`, `260ea76` | `ExerciseSlotCard.tsx`: computes `reservedPrevIndexByOrder` from `basePlannedEntries` (the reserved index counted within each `SetKind`, matching `row.order / ORDER_STEP - 1` for same-kind working sets) and passes that stable index to `matchPreviousSet` for rows on reserved orders (keeping `row.kindIndex` outside the reserved range) so dismissing suggested row 1 keeps remaining rows' Previous column anchored at `80×8` and `100×5`. | `training-fixround.test.tsx`: `[TR-3] Fix round 2 issue 3: deleting suggested row 1 keeps remaining rows Previous column anchored at 80×8 and 100×5` |
+| 4 | Nit | `4521362`, `260ea76` | `routes.tsx` (`optionalBool`): also accepts numeric `1` and `0` (`value === 1`, `value === 0`) so TanStack Router's default search parser values for `?custom=1` and `?fits=0` are preserved instead of dropped. | `training-core.test.ts`: `[TR-1] [TR-8] keeps ROUTE_MUSCLES and ROUTE_EQUIPMENT equal to core schema options, returns every owned key explicitly, caps long strings at 200, and accepts numeric/boolean q` (added numeric `custom: 1 / 0` and `fits: 0 / 1` assertions) |
+| 5 | Nit | `4521362`, `260ea76` | `logger/dismissedOrders.ts`: wrapped all read-modify-write and read-then-delete helpers (`dismissPlannedOrder`, `undismissPlannedOrder`, `clearDismissedOrdersForSlot`, `restoreDismissedOrdersForSlot`, `clearDismissedOrders`) in `getDb().transaction('rw', getDb().meta, ...)` so concurrent dismissals across slots serialize cleanly without losing updates. | `training-core.test.ts`: `[TR-3] serializes concurrent dismissals in different slots inside a single meta transaction so both survive` |
+| 6 | Nit | `4521362`, `260ea76` | `ExerciseSlotCard.tsx`: computes `rowKey` inside `displayRows` so the first row at any order keeps `${slot.key}:${order}` (preserving `ea17889`'s no-remount behaviour when a planned row becomes stored), while second and later stored rows sharing an order (e.g., offline Add set on two devices) are keyed `${slot.key}:${order}:${row.stored.id}`. | `training-fixround.test.tsx`: `[TR-3] Fix round 2 issue 6: two stored sets sharing an order render both rows with no React duplicate-key warning` |
+| 7 | Nit | `4521362`, `260ea76` | `ActiveWorkoutSlot.tsx`: shows neutral toast `"No rest timer running"` when `skip-rest` fires with no active rest timer. `WorkoutLoggerPage.tsx`: shows neutral toast `"Plates are for barbell and plate-loaded exercises"` when `open-plates` fires on a focused exercise that is neither `barbell` nor `plateLoaded`. | `training-fixround.test.tsx`: `[TR-3] [TR-4] scopes logger commands to /train/workout, handles skip-rest globally in ActiveWorkoutSlot, and handles complete-set in WorkoutLoggerPage` (updated to assert both neutral toasts) |
+
+### Initial-route bundle (`npm run check:bundle`)
+
+- **On `260ea76` (after integration merge `2fc94e0` + fix round 2):** **`189.48 KB` gzip** (`548.02 KB` raw), **`10.52 KB` headroom** under the 200.00 KB gzip budget — **PASS** (0 `node_modules/zod/` and 0 `packages/core/src/schema/tables/` modules in the initial route).
+- The increase from `183.28 KB` (`8e453e6`) comes from the coordinator's integration merge (`2fc94e0` / `bb16001`); fix round 2's only eager-module change is `|| value === 1` and `|| value === 0` in `routes.tsx`.
+
+### Combined final gate results (commit `260ea76`, Linux build server, `E2E_PORT=4945`)
+
+Note on the interrupted `heavy.sh timeout 3600 npm run ci` run: the run was **not** a timeout; at 23:11:43 UTC another worker ran `pkill -f "playwright test"`, terminating the Playwright process during its `iphone-webkit` stage (exit 143, at test 272/513) after all earlier stages and all 171 `desktop-chromium` tests had completed. Per the coordinator's accepted combined gate (`msg_65d2c1d45f24` and `msg_c865ea3f7280`), the verified stages on `260ea76` are:
+
+- `npm run format:check` — **PASS**
+- `npm run lint` (`eslint . --max-warnings 0`) — **PASS** (0 errors, 0 warnings)
+- `npm run typecheck` (all 4 workspaces + root + `e2e`) — **PASS**
+- `npm run test:coverage` — **PASS**: **170/170 test files**, **3,131 passed, 3 skipped** (60/60 training tests across 4 files). Overall coverage: **92.29% stmts / 83.85% branch / 90.66% funcs / 93.77% lines** (all thresholds green; `ExerciseSlotCard.tsx` 82.88% lines / 68.82% branch, `WorkoutLoggerPage.tsx` 76.38% lines / 60.61% branch, `ActiveWorkoutSlot.tsx` 94.73% lines, `routes.tsx` 100%).
+- `npm run test:scripts` — **PASS** (`13/13` passed, 7 suites)
+- `npm run build` + `npm run check:bundle` — **PASS** (**`189.48 KB` gzip**, `10.52 KB` headroom, 0 forbidden modules)
+- `npm run audit` (`--audit-level=high`) — **PASS** (exit 0; 4 moderate dev-dep advisories via `vite-plugin-pwa`, 0 high/critical)
+- **Playwright E2E (zero `allowedConsoleErrors` in training specs):**
+  - `desktop-chromium` (completed in the CI run on `260ea76`): **all 171 tests finished** (11/11 training tests passed; 1 skipped keepalive test; `console-guard` self-tests behaved as expected).
+  - Pre-CI `heavy.sh` training run (`e2e/training-*.spec.ts`, `desktop-chromium` + `iphone-webkit`): **21 passed, 1 skipped (Chromium-only search p95), 0 failed** (1.2m).
+  - Single-spec WebKit runs against the `260ea76` production build (`--project=desktop-webkit --project=iphone-webkit`, `nice -n 10 timeout 1500`):
+    - `e2e/training-logger.spec.ts`: **10/10 passed** (50.0s)
+    - `e2e/training-library-gyms.spec.ts`: **8 passed, 2 skipped (Chromium-only search p95), 0 failed** (1.5m)
+    - `e2e/training-setrow-reflow.spec.ts`: **2/2 passed** (19.0s)
+  - **Training E2E total across all 3 projects:** **31 passed, 2 skipped, 0 failed**.
+- **Screenshots:** no visual/layout changes were made to `WorkoutNumberPad`, so `.shots/B6a/workout-logger-pad-390.png` was left unchanged.
+
+### Follow-ups (outside B6a scope)
+
+- **`db/` (for `dismissedOrders.ts` meta key):** add a typed key entry for `training.dismissedOrders.<workoutId>` (or a single structured `dismissedOrders` map key) to `MetaValues` in `apps/web/src/db/`, document it in `docs/ARCHITECTURE.md` §5.1, and sweep orphan keys for workouts deleted on another device in `db/housekeeping.ts`.
+- **Desktop logger floating bar (UX polish, not counted as an issue in Re-review 1):** on desktop `/train/workout/$id` when no rest timer is running, `ActiveWorkoutBar` repeats the active workout name and elapsed time under the inspector next to the same information in the sticky header; consider hiding the bar on the active workout's own logger route when no rest timer is active.
