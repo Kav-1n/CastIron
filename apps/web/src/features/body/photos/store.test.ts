@@ -1,12 +1,12 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb } from '@/db';
-import { pushToast } from '@/ui';
+import { pushToast } from '@/ui/Toast';
 import { freshDb, fakeJpeg } from '../test/helpers';
 import { ImageReadError } from './image';
 import { addPhoto, removePhoto, useBlobUrls } from './store';
 
-vi.mock('@/ui', () => ({ pushToast: vi.fn() }));
+vi.mock('@/ui/Toast', () => ({ pushToast: vi.fn() }));
 
 const processImage = vi.hoisted(() => vi.fn());
 vi.mock('./image', async (importOriginal) => {
@@ -32,6 +32,18 @@ describe('addPhoto', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ pose: 'side', day: '2026-12-01', width: 900, height: 1200 });
   });
+
+  it.each(['', '2026-12', '2026-13-40', 'not a day'])(
+    'writes no row for the invalid day "%s"',
+    async (day) => {
+      processImage.mockResolvedValue(processed());
+      expect(await addPhoto(new Blob(['x']), 'front', day)).toEqual({
+        ok: false,
+        reason: 'failed',
+      });
+      expect(await getDb().photos.count()).toBe(0);
+    },
+  );
 
   it('writes nothing for a file that is too large or will not decode', async () => {
     processImage.mockRejectedValue(new ImageReadError('too-large'));
