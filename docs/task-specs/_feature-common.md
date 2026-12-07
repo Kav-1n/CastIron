@@ -63,6 +63,13 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
      feature task never raises it. A feature's `index.ts` holds only metadata and `lazy()` components; screens,
      heavy libraries and data load on demand. Your hand-off note reports the initial-route gzip size before and after
      your change.
+     - The bundler (Rolldown) puts a module in the entry chunk when the entry's static imports reach it, barrel
+       re-exports included, as soon as any lazy chunk uses it. So your `index.ts`, and everything it imports
+       statically, imports nothing from `@/db`: commands and contributions that need data call
+       `await import('@/db')` or live in a lazy chunk.
+     - Import `ui/` components by file (`@/ui/Button`), never through the `@/ui` barrel.
+     - If `check:bundle` fails although your own eager code is small, find which shared modules moved into the
+       entry chunk and ask the coordinator. Don't edit `ui/`, `db/`, `main.tsx` or `app/boot.ts` to fix it.
 7. **Words and numbers.**
    - Every string follows `docs/design/content.md`. WB-1 applies everywhere: no good or bad foods, no "earn/burn", no
      red over-target alarms, no failure streaks, no weight projections.
