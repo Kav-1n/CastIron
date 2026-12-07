@@ -135,7 +135,7 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    nit; `4cfcc0f`, `docs/notes/B5a-review.md`) → fix round sent at 04:51 (follow-up dispatch `ctx_6fd6eeceb137`,
    E2E_PORT 4940; all 15 issues plus a zod-free `returnTo.ts`, plain route search parsers and a typed `staticData`
    layout seam so B5b-1's `/scan` modal and B5c's `/ask-ai` pane never edit `DiaryPage.tsx`) → re-review by
-   `ctx_d9cf817b5135` → merge. At 06:18 B5a got item 16: its pages cast `useSearch({ strict: false })`, so a
+   `ctx_d9cf817b5135` → merge. At 06:18 B5a got item 17: its pages cast `useSearch({ strict: false })`, so a
    `returnTo` its parser drops still reaches Close (the search-param rule under Decided). Its `Shell.test.tsx`
    edit uses B7a2's exact lines. `e2e/shell.spec.ts:329` fails in WebKit when the test's next `page.goto` cancels
    the boot catalog fetch (WebKit reports it as a page error; `db-sw.spec.ts:57` waits for networkidle for the same
