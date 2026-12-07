@@ -163,6 +163,8 @@ export function OffSearch({ query, fallbackReturnTo, context }: OffSearchProps) 
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const abort = useRef<AbortController | null>(null);
+  // The query the user chose "Look up once" for: that one consent covers retries of the same search on this screen.
+  const consentedFor = useRef<string | null>(null);
 
   // A new query or leaving the tab drops a request that is still waiting its turn.
   useEffect(() => {
@@ -217,8 +219,15 @@ export function OffSearch({ query, fallbackReturnTo, context }: OffSearchProps) 
     start();
   };
 
-  const shown = outcome?.query === query ? outcome.value : null;
+  /** Try again after a failure: a one-time consent for this same query still stands, so it isn't asked for again. */
+  const retry = (): void => {
+    if (gate === 'ask' && consentedFor.current === query) start();
+    else press();
+  };
   const searching = running === query;
+  // The previous outcome (a failure card, old results) goes away while a new search runs.
+  const shown = !searching && outcome?.query === query ? outcome.value : null;
+  const offlineShown = !online || shown?.kind === 'offline';
 
   return (
     <section className="flex flex-col gap-3" aria-label="Open Food Facts" data-testid="off-search">
@@ -232,7 +241,7 @@ export function OffSearch({ query, fallbackReturnTo, context }: OffSearchProps) 
           {offSearchButton(query)}
         </Button>
       </div>
-      {!online ? (
+      {offlineShown ? (
         <p role="status" className="m-0 text-[length:var(--text-sm)] text-fg-muted">
           {OFF_SEARCH_OFFLINE}
         </p>
@@ -242,15 +251,10 @@ export function OffSearch({ query, fallbackReturnTo, context }: OffSearchProps) 
           {waiting ? OFF_WAITING_TEXT : OFF_SEARCH_LOADING}
         </p>
       ) : null}
-      {shown?.kind === 'offline' ? (
-        <p role="status" className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-          {OFF_SEARCH_OFFLINE}
-        </p>
-      ) : null}
       {shown?.kind === 'failed' ? (
         <div role="status" className="flex flex-col items-start gap-2">
           <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">{OFF_FAILED_TEXT}</p>
-          <Button variant="secondary" size="sm" onPress={press}>
+          <Button variant="secondary" size="sm" isDisabled={searching} onPress={retry}>
             {OFF_TRY_AGAIN}
           </Button>
         </div>
@@ -302,6 +306,7 @@ export function OffSearch({ query, fallbackReturnTo, context }: OffSearchProps) 
         onCreate={() => undefined}
         onOnce={() => {
           setAsking(false);
+          consentedFor.current = query;
           start();
         }}
         onAlways={() => {

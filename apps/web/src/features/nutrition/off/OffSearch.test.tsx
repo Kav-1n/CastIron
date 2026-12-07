@@ -3,6 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings, put, useSettings, type SettingsValue } from '@/db';
 import { createOffLimiter, setOffLimiterForTests } from './limiter';
+import {
+  OFF_FAILED_TEXT,
+  OFF_SEARCH_LOADING,
+  OFF_SEARCH_OFFLINE,
+  OFF_WAITING_TEXT,
+} from '../scan/copy';
 import { OffSearch, type OffSearchContext } from './OffSearch';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -39,7 +45,7 @@ const HITS = {
     {
       code: '5010477348630',
       product_name: 'Rolled oat cookies',
-      brands: 'Example Bakery',
+      brands: ['xx:Example Bakery'],
       serving_size: '30 g',
       serving_quantity: 30,
       nutrition_data_per: '100g',
@@ -53,7 +59,7 @@ const HITS = {
     {
       code: '4260031871036',
       product_name: 'Oat drink, barista',
-      brands: 'Example Oat Co',
+      brands: ['xx:Example Oat Co'],
       nutrition_data_per: '100ml',
       nutriments: {
         'energy-kcal_100g': 59,
@@ -145,6 +151,9 @@ describe('OffSearch', () => {
     ).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Open Food Facts results' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    // The search API's brand tag shows without its language prefix.
+    expect(list).toHaveTextContent('Example Bakery');
+    expect(list).not.toHaveTextContent('xx:');
   });
 
   it('"Always allow" saves the setting once and searches', async () => {
@@ -245,6 +254,97 @@ describe('OffSearch', () => {
     expect(requests).toEqual([]);
     expect(await screen.findByText('2 Open Food Facts matches')).toBeInTheDocument();
     expect(requests).toHaveLength(1);
+  });
+
+  it('drops the old failure card and disables "Try again" while the retry runs', async () => {
+    setOffLookups('allow');
+    reply = () => Promise.resolve(new Response('{}', { status: 503 }));
+    const user = userEvent.setup();
+    show();
+    await pressSearch(user);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.getByText(OFF_FAILED_TEXT)).toBeInTheDocument();
+    let release: (response: Response) => void = () => undefined;
+    reply = () =>
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+    await user.click(retry);
+    // The retry is pending: the old outcome is gone and nothing can be pressed twice.
+    expect(await screen.findByText(OFF_SEARCH_LOADING)).toBeInTheDocument();
+    expect(screen.queryByText(OFF_FAILED_TEXT)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: "Search Open Food Facts for 'oats'" }),
+    ).toBeDisabled();
+    await act(async () => {
+      release(new Response(JSON.stringify(HITS)));
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('2 Open Food Facts matches')).toBeInTheDocument();
+    expect(requests).toHaveLength(2);
+  });
+
+  it('shows no stale failure card while the throttle holds a retry back', async () => {
+    setOffLookups('allow');
+    reply = () => Promise.resolve(new Response('{}', { status: 503 }));
+    const user = userEvent.setup();
+    show();
+    await pressSearch(user);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    const limiter = createOffLimiter({ intervalMs: 300 });
+    setOffLimiterForTests(limiter);
+    await limiter.run(() => Promise.resolve(null));
+    reply = () => Promise.resolve(new Response(JSON.stringify(HITS)));
+    await user.click(retry);
+    expect(await screen.findByText(OFF_WAITING_TEXT)).toBeInTheDocument();
+    expect(screen.queryByText(OFF_FAILED_TEXT)).toBeNull();
+    expect(await screen.findByText('2 Open Food Facts matches')).toBeInTheDocument();
+  });
+
+  it('shows the offline message once when the browser is offline and the request failed', async () => {
+    setOffLookups('allow');
+    reply = () => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      window.dispatchEvent(new Event('offline'));
+      return Promise.reject(new TypeError('Failed to fetch'));
+    };
+    const user = userEvent.setup();
+    show();
+    await pressSearch(user);
+    await waitFor(() => {
+      expect(screen.getAllByText(OFF_SEARCH_OFFLINE)).toHaveLength(1);
+    });
+    // Let the failed request settle, then count again: still one.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getAllByText(OFF_SEARCH_OFFLINE)).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
+  it('"Look up once" covers a retry of the same search, but a new search asks again', async () => {
+    const user = userEvent.setup();
+    reply = () => Promise.resolve(new Response('{}', { status: 503 }));
+    const view = render(
+      <OffSearch query="oats" fallbackReturnTo="/food/2026-12-07" context={context} />,
+    );
+    await pressSearch(user);
+    const dialog = await screen.findByRole('dialog', { name: 'Look up on Open Food Facts?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Look up once' }));
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    // The retry went straight out: no second question.
+    await waitFor(() => {
+      expect(requests).toHaveLength(2);
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Another search is a new lookup and asks again.
+    view.rerender(<OffSearch query="rice" fallbackReturnTo="/food/2026-12-07" context={context} />);
+    await pressSearch(user, 'rice');
+    expect(
+      await screen.findByRole('dialog', { name: 'Look up on Open Food Facts?' }),
+    ).toBeInTheDocument();
+    expect(requests).toHaveLength(2);
   });
 
   it('opens and logs a hit through the usual row actions', async () => {
