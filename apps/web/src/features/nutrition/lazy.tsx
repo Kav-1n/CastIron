@@ -4,10 +4,11 @@
  */
 import { lazy, Suspense } from 'react';
 import { LoadingSkeleton } from '@/ui/Feedback';
+import { quietChunk } from './lazyChunk';
 
-const NutritionCardChunk = lazy(() => import('./today/NutritionCard'));
-const WaterCardChunk = lazy(() => import('./today/WaterCard'));
-const DiarySettingsChunk = lazy(() => import('./settings/DiarySettingsSection'));
+const NutritionCardChunk = lazy(quietChunk(() => import('./today/NutritionCard')));
+const WaterCardChunk = lazy(quietChunk(() => import('./today/WaterCard')));
+const DiarySettingsChunk = lazy(quietChunk(() => import('./settings/DiarySettingsSection')));
 
 export function NutritionTodayCard() {
   return (
