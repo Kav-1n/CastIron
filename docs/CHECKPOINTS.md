@@ -1104,3 +1104,36 @@ Newest last. One entry per milestone: what changed, where, and verification.
   `cb8df77`; brief from `mk_f2.py` with B7b open, so deliverable 2 is skipped; the "Weekly check-in" link goes
   beside the weekday Select in B7a1's `sections/ScheduleSections.tsx`, which the brief allows instead of
   `TargetsPage.tsx`).
+
+## 2026-12-07 08:50 EST — B5a and B4b merged (B4b polish too); F2 nutrition wave dispatched; 1.5 KB eager budget per branch
+- B5a re-review 1 PASS (gemini-carbon `ctx_21015db963b1`, `5311dd0`: all 17 fix-round items fixed; 0 blocker, 0 major,
+  1 minor, 1 nit; 174.83 KB gzip, nutrition 93.78% lines) → merged as `c1377bc` (08:19): `vitest.config.ts` keeps
+  every coverage threshold (union), `Shell.test.tsx` keeps integration's `ee6454d`; diff, control-character and TAB
+  scans clean, lint exit 0. Reviewer released. Polish round sent 08:20 to the author (claude-opus, follow-up dispatch
+  `ctx_fb600f6223a8`, E2E_PORT 4940; brief `b5a-polish.txt`): error states for four `useDerived` users, `isDisabled`
+  instead of `isPending` on four buttons (then try dropping the K33 axe mask), E2E story-ID prefixes, a JSDoc fix in
+  `routes.tsx`. The coordinator checks the diff; no re-review.
+- B4b re-review 1 PASS (gemini-carbon `ctx_54c2bd9f33c9`, `8ce9824`: 13 of 13 fixed; 0 blocker, 0 major, 0 minor,
+  2 nit) → merged as `a35f56c` (08:25): `vitest.config.ts` adds the sync coverage line; `main.tsx` (passes
+  `startSync` to `boot`) and `playwright.config.ts` auto-merged; `app/boot.ts` is B4c's plus the sync idle step.
+  Reviewer released. Polish round (claude-opus `ctx_98ed4e8a0837`, `e8a1fd1`, `918be1a`): a fresh device's cursor
+  moves to nextSeq past a purged tombstone so its next pull is 200 (mutating `pull.ts:212` fails exactly that test),
+  and the current 403 mapping in `docs/notes/B4b.md`. Diff checked, eslint and prettier on the changed files exit 0;
+  merged as `bebb9a5` (08:43); author released.
+- One merge gate covers both merges, on `a35f56c` (the B5a-only gate was stopped mid-vitest): format, typecheck,
+  166 unit files with 3,051 tests passed (1 skipped), build, check:bundle 183.89 KB gzip PASS (16.11 KB headroom);
+  E2E, `test:scripts` and audit running.
+- Bundle: integration's initial route went from 176.03 to 183.89 KB gzip. An attribution of the initial-route
+  modules (`chunk-modules.json`, rendered size scaled to gzip) puts each feature's own eager code at 0.2–1.6 KB; the
+  rest is shared code (react-dom about 81 KB, Dexie 31, the router 24, React Aria 14, `app/` 7.5, `ui/` 3.8).
+  B6a's branch on `cb8df77` measures about 183 KB with the same shared modules, so its net addition after merging
+  should be small (measured at merge). Every new F2 brief now caps a branch's addition at 1.5 KB gzip (screens,
+  sheets, icons and page-only ui stay lazy; ask before going over); B7c was sent the same cap.
+- F2 nutrition wave dispatched 08:45–08:48 from `bebb9a5` (claude-sonnet, briefs from `mk_f2.py`, base bundle
+  183.89 KB): B5c `ctx_e509363fd6ed` (child worktree `b5c-ask-ai`, E2E_PORT 4920; B5a's seams in its note were
+  checked against B5c.md:35–36, all present, so no stop-and-ask), B5b-1 `ctx_422639148fa0` (`b5b1-scan`, 4900;
+  `/scan` per the B5a review's section 3 with `foodLayout: 'modal'`), B5b-2 `ctx_8ff2a10992f2` (`b5b2-library`,
+  4905; registers `/food/library/*` from the feature's `index.ts`, which its spec says and the B5a review's aside
+  doesn't; Create food on no-match rows is B5b-2's).
+- B6a fix round still running (merged integration `cb8df77` in `7909502`; last commit `b4a900c`; running WebKit E2E
+  with one worker). B7c building.
