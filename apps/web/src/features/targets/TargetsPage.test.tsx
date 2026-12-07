@@ -69,6 +69,9 @@ afterEach(async () => {
   await deleteDatabase();
 });
 
+// These component tests drive a real editor and IndexedDB; give them room when the machine is loaded.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe('TargetsPage', () => {
   it('shows a loading state, then the editor with an incomplete-details notice and Save disabled', async () => {
     render(<TargetsPage />);
