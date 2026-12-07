@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getUpdateWaiting } from '@/lib/updateStatus';
 
 type Handler = (event: unknown) => void;
 
@@ -113,5 +114,17 @@ describe('update signal (prompt mode)', () => {
       FakeWorkbox.last?.emit('waiting');
     });
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('updates the shared lib/updateStatus store on waiting and clears it on reset', () => {
+    expect(getUpdateWaiting()).toBe(false);
+    pwa.registerServiceWorker();
+    act(() => {
+      FakeWorkbox.last?.emit('waiting');
+    });
+    expect(getUpdateWaiting()).toBe(true);
+
+    pwa.resetUpdateStateForTests();
+    expect(getUpdateWaiting()).toBe(false);
   });
 });

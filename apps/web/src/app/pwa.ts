@@ -1,40 +1,36 @@
-import { useSyncExternalStore } from 'react';
 import { Workbox } from 'workbox-window';
+import {
+  getUpdateWaiting,
+  resetUpdateWaitingForTests,
+  setUpdateWaiting,
+  subscribeUpdateWaiting,
+  useUpdateWaiting,
+} from '@/lib/updateStatus';
 
 /**
  * Service worker registration with prompt-mode updates (ADR-0001 §5).
  *
- * A new service worker installs in the background and then waits. We never reload on our own: the page
- * exposes `useUpdateAvailable()` so a later UI task can show an "Update ready" toast, and `applyUpdate()`
- * activates the waiting worker and reloads once it takes control. Without a tap, the update is applied on
- * the next launch. Never call `applyUpdate()` during an active workout.
+ * A new service worker installs in the background and then waits. We never reload on our own:
+ * `lib/updateStatus.ts` is the single source of truth for the waiting flag so `useUpdateAvailable()`
+ * (Shell's "Update ready" toast) and `useUpdateWaiting()` (feature components) always agree.
+ * `applyUpdate()` activates the waiting worker and reloads once it takes control. Without a tap, the
+ * update is applied on the next launch. Never call `applyUpdate()` during an active workout.
  */
 
-let updateAvailable = false;
 let applying = false;
 let workbox: Workbox | undefined;
-const listeners = new Set<() => void>();
-
-function setUpdateAvailable(value: boolean): void {
-  if (updateAvailable === value) return;
-  updateAvailable = value;
-  for (const listener of listeners) listener();
-}
 
 export function subscribeToUpdate(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return subscribeUpdateWaiting(listener);
 }
 
 export function getUpdateAvailable(): boolean {
-  return updateAvailable;
+  return getUpdateWaiting();
 }
 
 /** True once a new service worker has installed and is waiting to take over. */
 export function useUpdateAvailable(): boolean {
-  return useSyncExternalStore(subscribeToUpdate, getUpdateAvailable, () => false);
+  return useUpdateWaiting();
 }
 
 /** Registers `/sw.js`. Returns undefined where service workers are unsupported. */
@@ -43,7 +39,7 @@ export function registerServiceWorker(): Workbox | undefined {
   const wb = new Workbox('/sw.js');
   workbox = wb;
   wb.addEventListener('waiting', () => {
-    setUpdateAvailable(true);
+    setUpdateWaiting(true);
   });
   wb.addEventListener('controlling', () => {
     // Reload only for an update the user asked for, never because another tab applied one.
@@ -57,15 +53,14 @@ export function registerServiceWorker(): Workbox | undefined {
 
 /** Activates the waiting service worker; the page reloads when it takes control. */
 export function applyUpdate(): void {
-  if (!workbox || !updateAvailable) return;
+  if (!workbox || !getUpdateWaiting()) return;
   applying = true;
   workbox.messageSkipWaiting();
 }
 
-/** Test hook: resets module state. */
+/** Test hook: resets module state and the underlying update-waiting store. */
 export function resetUpdateStateForTests(): void {
-  updateAvailable = false;
   applying = false;
   workbox = undefined;
-  listeners.clear();
+  resetUpdateWaitingForTests();
 }

@@ -130,14 +130,27 @@ const SYNC_RULES = layerBans(
   ['ui', 'features', 'app'],
   'src/sync imports only db, lib and @castiron/core, never ui, features or app (ARCHITECTURE §2.1).',
 );
-// Features use db and sync only through their public entries (§5), and never a worker module's values.
+// Features use db and sync only through their public entries (§5), and never a worker module's values. The relative
+// bans cover files the per-depth escape rule misses (directly in features/, or deeper than its blocks), and the
+// normal form stops "./.." and "@/lib/.." paths from dodging every feature rule (B4a re-review 1, new issue 1).
 const FEATURE_LAYER_RULES = [
   {
-    regex: '^@/(db|sync)/',
+    regex: '^(@/|(\\.\\./)+)(db|sync)/',
     message:
       'Features import db and sync only through their public entries ("@/db", "@/sync"), never their internals (ARCHITECTURE §2.1, §5).',
   },
+  {
+    regex: '^(\\.\\./)+app(/|$)',
+    message:
+      'Features must not import from src/app, except types from "@/app/contributions" (ARCHITECTURE §2.1, §3.4).',
+  },
+  WEB_NORMAL_FORM,
 ];
+// Worker tests may seed data through db (the write path included), but keep the other worker layer bans.
+const WORKER_TEST_RULES = layerBans(
+  ['ui', 'sync', 'features', 'app'],
+  'Worker tests may import db to seed test data, never ui, sync, features or app (ARCHITECTURE §2.1).',
+);
 const WORKERS_TYPES_ONLY_MESSAGE =
   'Import only types from src/workers (use `import type`); spawn workers through their public entry (ARCHITECTURE §2.1).';
 const WORKERS_TYPES_ONLY = [
@@ -452,7 +465,7 @@ export default defineConfig(
   },
   {
     files: [`${WEB_SRC}/workers/**/*.test.{ts,tsx}`],
-    rules: { 'no-restricted-imports': webImportRules() },
+    rules: { 'no-restricted-imports': webImportRules({ extraPatterns: WORKER_TEST_RULES }) },
   },
   // Features: no relative imports out of the area folder. One block per folder depth (eslint globs do not
   // cross "/"), because a later block replaces an earlier block's options for the same rule.
@@ -523,6 +536,18 @@ export default defineConfig(
         allowedBare: ['vitest', 'eslint'],
         allowedModules: [],
         depth: 0,
+      }),
+    },
+  },
+  {
+    // The sideEffects test reads core's own package.json: it may climb one folder above src, nothing else changes.
+    files: [`${CORE_SRC}/schema/side-effects.test.ts`],
+    rules: {
+      'no-restricted-imports': coreImportRules({
+        module: 'testing',
+        allowedBare: ['vitest'],
+        allowedModules: [],
+        depth: 1,
       }),
     },
   },

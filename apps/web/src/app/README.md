@@ -44,7 +44,8 @@ export const contributions: FeatureContributions = {
 ## Contributing Today cards, Quick Actions, Settings sections, Shell slots & Commands
 
 - **`todayCards`:** `{ id, title, order, Component }`. Standard orders from `docs/design/screens/today.md`:
-  `10` notices · `20` Nutrition & Water · `30` Today's Workout · `40` Weight Trend · `50` Weekly Summary.
+  `10` notices · `20` Nutrition & Water · `30` Today's Workout · `40` Weight Trend · `50` Weekly Summary. Below 20 is
+  the notice tier, always shown first and never reordered by the user.
 - **`quickActions`:** `{ id, label, icon, order?, to?, run?, shortcut?, variant? }`. A `shortcut` registers as a
   global command and is checked for key clashes automatically.
 - **`settingsSections`:** `{ id, title, description?, Component }`. `id` must be one of `SettingsSectionId`
@@ -53,9 +54,10 @@ export const contributions: FeatureContributions = {
   duplicate ids throw in `buildRegistry()`.
 - **`shellSlots`:** `{ id, area: 'floating' | 'banner', order?, Component }`. Use `'floating'` for the unified active
   workout + rest timer bar (`B6`).
-- **`commands`:** `{ id, keys, label, scope, run }`. `scope` is `'global'` or a route prefix (`'/food'`, `'/train'`).
-  Keys may be reused only across non-overlapping scopes (`/food` and `/train` may both use `'n'`; `'global'` and
-  `'/food'` may not).
+- **`commands`:** `{ id, keys?, label, scope, run }`. Omit `keys` for a palette-only command (listed in the command
+  palette; no shortcut; not in the `?` dialog). `scope` is `'global'` or a route prefix (`'/food'`, `'/train'`). Keys
+  may be reused only across non-overlapping scopes (`/food` and `/train` may both use `'n'`; `'global'` and `'/food'`
+  may not).
 - **`moreLinks` (optional):** contributes dynamic subtitles or extra items to `/more`. Any feature route that
   belongs to the iPhone `More` tab must either be a registered `moreLinks` destination (prefix-matched
   automatically) or be added to `MORE_STATIC_PATHS` in `apps/web/src/app/morePaths.ts` in that feature's task
