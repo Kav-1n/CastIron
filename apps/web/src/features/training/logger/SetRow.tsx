@@ -28,9 +28,10 @@ import type {
   TableRecord,
   TrackingMode,
 } from '@castiron/core/schema';
-import { decimalSeparatorFor, parseDecimal } from '@castiron/core/text';
+import { parseDecimal } from '@castiron/core/text';
 import { formatDuration, formatNumber, MINUS_SIGN } from '@/lib/format';
 import { SetCompleteSwitch } from '@/ui/Switch';
+import { getDecimalSeparator } from './WorkoutNumberPad';
 import './setRow.css';
 
 export type EditableCellField = 'weight' | 'reps' | 'effort' | 'duration' | 'distance';
@@ -67,7 +68,7 @@ export interface SetRowProps {
   readonly readOnly?: boolean;
   readonly canDelete: boolean;
   readonly onPatch: (patch: Partial<SetRowValues>) => void;
-  readonly onToggleComplete: (completed: boolean) => void;
+  readonly onToggleComplete: (completed: boolean, pendingPatch?: Partial<SetRowValues>) => void;
   readonly onCopyPrevious: () => void;
   readonly onFlagPain: () => void;
   readonly onDelete: () => void;
@@ -97,6 +98,43 @@ export function parseDurationInput(text: string): number | null {
   const parsed = Number(trimmed);
   if (!Number.isFinite(parsed) || parsed < 0) return null;
   return Math.round(parsed);
+}
+
+/**
+ * Right-to-left `mm:ss` duration input mask for `inputMode="numeric"` (B6a fix round, item 7):
+ * - Digits fill from the right (`"1"` → `"13"` → `"1:30"` → `"13:00"`), so iPhone's numeric
+ *   keypad (which has no colon key) enters minutes and seconds effortlessly.
+ * - Explicitly typed or pasted colons (`"1:30"`, `"1:02:05"`) stay intact.
+ */
+export function applyDurationMask(
+  prev: string,
+  next: string,
+  manualColon: boolean,
+): { readonly text: string; readonly manualColon: boolean } {
+  const trimmed = next.trim();
+  if (trimmed.length === 0) {
+    return { text: '', manualColon: false };
+  }
+  const enteredColonNow = trimmed.includes(':') && !prev.includes(':');
+  if (enteredColonNow || (manualColon && trimmed.includes(':'))) {
+    const sanitized = trimmed.replace(/[^\d:]/g, '');
+    return { text: sanitized, manualColon: sanitized.includes(':') };
+  }
+  const rawDigits = trimmed.replace(/\D/g, '').slice(0, 6);
+  if (rawDigits.length === 0) {
+    return { text: '', manualColon: false };
+  }
+  const digits = rawDigits.length > 2 ? rawDigits.replace(/^0+(?=\d)/, '') : rawDigits;
+  if (digits.length <= 2) {
+    return { text: digits, manualColon: false };
+  }
+  if (digits.length <= 4) {
+    return { text: `${digits.slice(0, -2)}:${digits.slice(-2)}`, manualColon: false };
+  }
+  return {
+    text: `${digits.slice(0, -4)}:${digits.slice(-4, -2)}:${digits.slice(-2)}`,
+    manualColon: false,
+  };
 }
 
 function formatUnGrouped(value: number, maxFractionDigits: number, locale?: string): string {
@@ -207,7 +245,7 @@ export function SetRow({
   const showEffort = effortMode !== 'off';
   const isSingleCol = trackingMode === 'reps' || trackingMode === 'time';
 
-  const sep = decimalSeparatorFor(locale);
+  const sep = getDecimalSeparator(locale);
   const weightUnit = values.weight?.unit ?? massUnit;
 
   // Local draft strings for desktop inline inputs (never drop invalid user text silently).
@@ -228,7 +266,13 @@ export function SetRow({
   const [repsText, setRepsText] = useState(formatRepsDraft);
   const [effortText, setEffortText] = useState(formatEffortDraft);
   const [durationText, setDurationText] = useState(formatDurationDraft);
+  const [durationManualColon, setDurationManualColon] = useState(false);
   const [distanceText, setDistanceText] = useState(formatDistanceDraft);
+
+  // Track which inline cells have been edited by the user since last commit/sync so:
+  // (a) blurring an untouched suggested row never writes prematurely, and
+  // (b) Mod+Enter and clicking ✓ can pass pending edits into a single atomic write (item 2).
+  const dirtyFieldsRef = useRef<Set<EditableCellField>>(new Set());
 
   const [weightInvalid, setWeightInvalid] = useState(false);
   const [repsInvalid, setRepsInvalid] = useState(false);
@@ -267,6 +311,7 @@ export function SetRow({
   if (prevDurationKey !== durationSyncKey) {
     setPrevDurationKey(durationSyncKey);
     setDurationText(formatDurationDraft());
+    setDurationManualColon(false);
     setDurationInvalid(false);
   }
   if (prevDistanceKey !== distanceSyncKey) {
@@ -274,6 +319,22 @@ export function SetRow({
     setDistanceText(formatDistanceDraft());
     setDistanceInvalid(false);
   }
+
+  useEffect(() => {
+    dirtyFieldsRef.current.delete('weight');
+  }, [weightSyncKey]);
+  useEffect(() => {
+    dirtyFieldsRef.current.delete('reps');
+  }, [repsSyncKey]);
+  useEffect(() => {
+    dirtyFieldsRef.current.delete('effort');
+  }, [effortSyncKey]);
+  useEffect(() => {
+    dirtyFieldsRef.current.delete('duration');
+  }, [durationSyncKey]);
+  useEffect(() => {
+    dirtyFieldsRef.current.delete('distance');
+  }, [distanceSyncKey]);
 
   // Inline stopwatch for timed tracking modes (TR-7).
   const [stopwatchRunning, setStopwatchRunning] = useState(false);
@@ -307,111 +368,151 @@ export function SetRow({
     }
   };
 
-  const commitWeight = (raw: string) => {
+  const parseWeightPatch = (raw: string): Partial<SetRowValues> | null => {
     const res = parseDecimal(raw, { decimalSeparator: sep, allowNegative: allowNegativeWeight });
     if (!res.ok) {
       if (res.error === 'empty') {
         setWeightInvalid(false);
-        if (values.weight !== null) onPatch({ weight: null });
-      } else {
-        setWeightInvalid(true);
+        return values.weight !== null ? { weight: null } : null;
       }
-      return;
+      setWeightInvalid(true);
+      return null;
     }
     setWeightInvalid(false);
-    onPatch({ weight: { value: res.value, unit: weightUnit } });
+    return { weight: { value: res.value, unit: weightUnit } };
   };
 
-  const commitReps = (raw: string) => {
+  const parseRepsPatch = (raw: string): Partial<SetRowValues> | null => {
     const res = parseDecimal(raw, { decimalSeparator: sep, allowNegative: false });
     if (!res.ok) {
       if (res.error === 'empty') {
         setRepsInvalid(false);
-        if (values.reps !== null) onPatch({ reps: null });
-      } else {
-        setRepsInvalid(true);
+        return values.reps !== null ? { reps: null } : null;
       }
-      return;
+      setRepsInvalid(true);
+      return null;
     }
     const rounded = Math.round(res.value);
     if (!Number.isInteger(res.value) || rounded < 0 || rounded > 1000) {
       setRepsInvalid(true);
-      return;
+      return null;
     }
     setRepsInvalid(false);
-    onPatch({ reps: rounded });
+    return { reps: rounded };
   };
 
-  const commitEffort = (raw: string) => {
+  const parseEffortPatch = (raw: string): Partial<SetRowValues> | null => {
     const res = parseDecimal(raw, { decimalSeparator: sep, allowNegative: false });
     if (!res.ok) {
       if (res.error === 'empty') {
         setEffortInvalid(false);
-        onPatch(effortMode === 'rpe' ? { rpe: null } : { rir: null });
-      } else {
-        setEffortInvalid(true);
+        return effortMode === 'rpe' ? { rpe: null } : { rir: null };
       }
-      return;
+      setEffortInvalid(true);
+      return null;
     }
     if (effortMode === 'rpe') {
       if (res.value < 1 || res.value > 10) {
         setEffortInvalid(true);
-        return;
+        return null;
       }
       setEffortInvalid(false);
-      onPatch({ rpe: res.value });
-    } else {
-      if (res.value < 0 || res.value > 10) {
-        setEffortInvalid(true);
-        return;
-      }
-      setEffortInvalid(false);
-      onPatch({ rir: res.value });
+      return { rpe: res.value };
     }
+    if (res.value < 0 || res.value > 10) {
+      setEffortInvalid(true);
+      return null;
+    }
+    setEffortInvalid(false);
+    return { rir: res.value };
   };
 
-  const commitDuration = (raw: string) => {
+  const parseDurationPatch = (raw: string): Partial<SetRowValues> | null => {
     const trimmed = raw.trim();
     if (trimmed.length === 0) {
       setDurationInvalid(false);
-      if (values.durationSec !== null) onPatch({ durationSec: null });
-      return;
+      return values.durationSec !== null ? { durationSec: null } : null;
     }
     const sec = parseDurationInput(trimmed);
     if (sec === null || sec > 86_400) {
       setDurationInvalid(true);
-      return;
+      return null;
     }
     setDurationInvalid(false);
-    onPatch({ durationSec: sec });
+    return { durationSec: sec };
   };
 
-  const commitDistance = (raw: string) => {
+  const parseDistancePatch = (raw: string): Partial<SetRowValues> | null => {
     const res = parseDecimal(raw, { decimalSeparator: sep, allowNegative: false });
     if (!res.ok) {
       if (res.error === 'empty') {
         setDistanceInvalid(false);
-        if (values.distance !== null) onPatch({ distance: null });
-      } else {
-        setDistanceInvalid(true);
+        return values.distance !== null ? { distance: null } : null;
       }
-      return;
+      setDistanceInvalid(true);
+      return null;
     }
     setDistanceInvalid(false);
     const unit = values.distance?.unit ?? distanceUnit;
-    onPatch({ distance: { value: res.value, unit } });
+    return { distance: { value: res.value, unit } };
   };
 
-  const handleCellKeyDown = (event: KeyboardEvent<HTMLInputElement>, commit: () => void) => {
+  const parseField = (field: EditableCellField): Partial<SetRowValues> | null => {
+    switch (field) {
+      case 'weight':
+        return parseWeightPatch(weightText);
+      case 'reps':
+        return parseRepsPatch(repsText);
+      case 'effort':
+        return parseEffortPatch(effortText);
+      case 'duration':
+        return parseDurationPatch(durationText);
+      case 'distance':
+        return parseDistancePatch(distanceText);
+    }
+  };
+
+  const commitFieldOnBlur = (field: EditableCellField) => {
+    if (!dirtyFieldsRef.current.has(field)) return;
+    dirtyFieldsRef.current.delete(field);
+    const patch = parseField(field);
+    if (patch !== null) {
+      onPatch(patch);
+    }
+  };
+
+  const collectPendingPatch = (
+    extraField?: EditableCellField,
+  ): Partial<SetRowValues> | undefined => {
+    const fields = new Set<EditableCellField>(dirtyFieldsRef.current);
+    if (extraField) fields.add(extraField);
+    if (fields.size === 0) return undefined;
+
+    let merged: Partial<SetRowValues> = {};
+    let hasPatch = false;
+    for (const field of fields) {
+      if (!dirtyFieldsRef.current.has(field)) continue;
+      dirtyFieldsRef.current.delete(field);
+      const patch = parseField(field);
+      if (patch !== null) {
+        merged = { ...merged, ...patch };
+        hasPatch = true;
+      }
+    }
+    return hasPatch ? merged : undefined;
+  };
+
+  const handleCellKeyDown = (event: KeyboardEvent<HTMLInputElement>, field: EditableCellField) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      commit();
-      onToggleComplete(!isCompleted);
+      // Single atomic write carrying any pending cell edits together with completion (item 2).
+      const pendingPatch = collectPendingPatch(field);
+      onToggleComplete(!isCompleted, pendingPatch);
       return;
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      commit();
+      commitFieldOnBlur(field);
       // Move focus to the next focusable input or switch in this row.
       const row = event.currentTarget.closest('[data-ui="set-row"]');
       if (row) {
@@ -505,14 +606,13 @@ export function SetRow({
         onChange={(e) => {
           setWeightText(e.target.value);
           setWeightInvalid(false);
+          dirtyFieldsRef.current.add('weight');
         }}
         onBlur={() => {
-          commitWeight(weightText);
+          commitFieldOnBlur('weight');
         }}
         onKeyDown={(e) => {
-          handleCellKeyDown(e, () => {
-            commitWeight(weightText);
-          });
+          handleCellKeyDown(e, 'weight');
         }}
         className="set-row-cell set-row-weight"
       />
@@ -560,14 +660,13 @@ export function SetRow({
         onChange={(e) => {
           setRepsText(e.target.value);
           setRepsInvalid(false);
+          dirtyFieldsRef.current.add('reps');
         }}
         onBlur={() => {
-          commitReps(repsText);
+          commitFieldOnBlur('reps');
         }}
         onKeyDown={(e) => {
-          handleCellKeyDown(e, () => {
-            commitReps(repsText);
-          });
+          handleCellKeyDown(e, 'reps');
         }}
         className="set-row-cell set-row-reps"
       />
@@ -580,7 +679,7 @@ export function SetRow({
       <div className="flex min-w-0 items-center gap-1">
         <input
           type="text"
-          inputMode="text"
+          inputMode="numeric"
           disabled={readOnly}
           data-cell-field="duration"
           data-invalid={durationInvalid ? 'true' : undefined}
@@ -592,16 +691,17 @@ export function SetRow({
             onFocusRow?.();
           }}
           onChange={(e) => {
-            setDurationText(e.target.value);
+            const masked = applyDurationMask(durationText, e.target.value, durationManualColon);
+            setDurationText(masked.text);
+            setDurationManualColon(masked.manualColon);
             setDurationInvalid(false);
+            dirtyFieldsRef.current.add('duration');
           }}
           onBlur={() => {
-            commitDuration(durationText);
+            commitFieldOnBlur('duration');
           }}
           onKeyDown={(e) => {
-            handleCellKeyDown(e, () => {
-              commitDuration(durationText);
-            });
+            handleCellKeyDown(e, 'duration');
           }}
           className="set-row-cell set-row-reps min-w-0 flex-1"
         />
@@ -645,14 +745,13 @@ export function SetRow({
         onChange={(e) => {
           setDistanceText(e.target.value);
           setDistanceInvalid(false);
+          dirtyFieldsRef.current.add('distance');
         }}
         onBlur={() => {
-          commitDistance(distanceText);
+          commitFieldOnBlur('distance');
         }}
         onKeyDown={(e) => {
-          handleCellKeyDown(e, () => {
-            commitDistance(distanceText);
-          });
+          handleCellKeyDown(e, 'distance');
         }}
         className="set-row-cell set-row-weight"
       />
@@ -700,14 +799,13 @@ export function SetRow({
         onChange={(e) => {
           setEffortText(e.target.value);
           setEffortInvalid(false);
+          dirtyFieldsRef.current.add('effort');
         }}
         onBlur={() => {
-          commitEffort(effortText);
+          commitFieldOnBlur('effort');
         }}
         onKeyDown={(e) => {
-          handleCellKeyDown(e, () => {
-            commitEffort(effortText);
-          });
+          handleCellKeyDown(e, 'effort');
         }}
         className="set-row-cell set-row-rir"
       />
@@ -834,7 +932,10 @@ export function SetRow({
           checked={isCompleted}
           disabled={readOnly}
           aria-label={completeAriaLabel}
-          onChange={onToggleComplete}
+          onChange={(checked) => {
+            const pendingPatch = collectPendingPatch();
+            onToggleComplete(checked, pendingPatch);
+          }}
         />
       </div>
     </div>

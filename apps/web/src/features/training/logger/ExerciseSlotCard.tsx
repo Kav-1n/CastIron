@@ -2,14 +2,19 @@
  * One exercise card inside the Workout Logger (`WorkoutLoggerPage`).
  *
  * Manages:
- * - Planned rows computed on demand from `prefillExerciseSlot` (never stored until edited or completed).
- * - Stored `sets` records matched cleanly to rows, with 1-tap completion writing immediately.
- * - Previous column matched by kind index via `matchPreviousSet`.
- * - Warm-up generation via core `warmupSets` in ONE `putMany` with ONE Undo.
- * - Exercise `•••` menu: Move up, Move down (plus drag handle), Replace, Superset group/ungroup,
- *   Rest timer override, Add/Edit note (with character counter near 500 chars), Flag pain, Remove exercise.
+ * - Planned rows computed on demand from `prefillExerciseSlot` with reserved order identity
+ *   (`(i + 1) * ORDER_STEP`; extra rows via `nextAppendOrder`), merged and sorted with stored sets
+ *   so rows never jump or duplicate when completed, edited, or changed to warm-up (fix round item 3).
+ * - Dismissed planned orders persisted in local `meta` per workout so dismissals survive reloads.
+ * - Per-row serialized write queue reading live IndexedDB state before merging so blur + click ✓,
+ *   Mod+Enter, and mobile keypad commits produce exactly one record with zero dropped edits (items 1 & 2).
+ * - Rest timer starts ONLY when the set write succeeds (item 5).
+ * - Warm-up generation via core `warmupSets` placed strictly before the first visible row (planned or
+ *   stored), written in ONE `putMany` with ONE Undo (items 3 & 8).
+ * - Catalog loading skeleton + neutral accessible name (`Exercise N`) while loading, and humanized
+ *   id fallback when missing after load (item 9).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -30,8 +35,10 @@ import {
   type WorkoutExercise,
 } from '@castiron/core/schema';
 import { warmupSets } from '@castiron/core/training';
-import { kgToLb, roundKg, roundLb } from '@castiron/core/units';
+import { kgToLb, lbToKg, roundKg, roundLb } from '@castiron/core/units';
 import {
+  getRecord,
+  listByIndex,
   put,
   putMany,
   remove,
@@ -43,25 +50,50 @@ import {
 } from '@/db';
 import { Banner } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
+import { LoadingSkeleton } from '@/ui/Feedback';
 import { ActionMenu, type ActionMenuItem } from '@/ui/Menu';
 import { NumberField } from '@/ui/NumberField';
 import { TextAreaField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { setToPutInput } from '../actions';
 import { TRAINING_COPY } from '../copy';
-import { getLastSessionSets, resolveExerciseIncrement, type ExerciseRecord } from '../data';
-import { insertOrderWithRebalance } from './order';
+import {
+  getLastSessionSets,
+  humanizeExerciseId,
+  resolveExerciseIncrement,
+  type ExerciseRecord,
+} from '../data';
+import { dismissPlannedOrder, undismissPlannedOrder, useDismissedOrders } from './dismissedOrders';
+import { nextAppendOrder, reservedOrderForIndex, warmupOrdersBefore } from './order';
 import { matchPreviousSet, prefillExerciseSlot, type PlannedRowPrefill } from './prefill';
 import { unlockRestAudio } from './restTimer';
 import { SetRow, type EditableCellField, type SetRowValues } from './SetRow';
 
 export interface DisplaySetRow {
   readonly rowId: string;
+  readonly order: number;
   readonly stored: TableRecord<'sets'> | null;
   readonly values: SetRowValues;
   readonly isSuggested: boolean;
   readonly workingIndex: number;
   readonly kindIndex: number;
+}
+
+export interface RowWriteResult {
+  readonly ok: boolean;
+  readonly setId?: string;
+  readonly record?: TableRecord<'sets'>;
+}
+
+export interface SlotKeypadController {
+  readonly getRow: (rowId: string, rowOrder: number) => DisplaySetRow | null;
+  readonly commitDraft: (
+    rowId: string,
+    rowOrder: number,
+    patch: Partial<SetRowValues>,
+    complete?: boolean,
+  ) => Promise<RowWriteResult>;
+  readonly completeFirstUnchecked: () => Promise<RowWriteResult>;
 }
 
 function getCurrentTimestampMs(): number {
@@ -74,6 +106,7 @@ export interface ExerciseSlotCardProps {
   readonly slotIndex: number;
   readonly totalSlots: number;
   readonly exercise: ExerciseRecord | null;
+  readonly exerciseLoading?: boolean;
   readonly pref: TableRecord<'exercisePrefs'> | null;
   readonly storedSets: readonly TableRecord<'sets'>[];
   readonly massUnit: MassUnit;
@@ -82,6 +115,7 @@ export interface ExerciseSlotCardProps {
   readonly isFocused: boolean;
   readonly activeKeypadTarget: { readonly rowId: string; readonly field: EditableCellField } | null;
   readonly readOnly: boolean;
+  readonly locale?: string;
   readonly onFocusSlot: () => void;
   readonly onMoveSlot: (direction: 'up' | 'down') => void;
   readonly onDragStartSlot?: () => void;
@@ -100,8 +134,10 @@ export interface ExerciseSlotCardProps {
     row: DisplaySetRow,
     field: EditableCellField,
     opener: HTMLElement | null,
-    commitPatch: (patch: Partial<SetRowValues>) => Promise<void>,
-    commitComplete: (completed: boolean) => Promise<void>,
+  ) => void;
+  readonly onRegisterController?: (
+    slotKey: string,
+    controller: SlotKeypadController | null,
   ) => void;
   readonly onSetCompleted: (
     slotKey: string,
@@ -109,6 +145,11 @@ export interface ExerciseSlotCardProps {
     completed: boolean,
   ) => void;
   readonly onWriteError: (err: unknown) => void;
+}
+
+interface ExtraPlannedEntry {
+  readonly order: number;
+  readonly prefill: PlannedRowPrefill;
 }
 
 function toSetPutInput(
@@ -144,6 +185,7 @@ export function ExerciseSlotCard({
   slotIndex,
   totalSlots,
   exercise,
+  exerciseLoading = false,
   pref,
   storedSets,
   massUnit,
@@ -152,6 +194,7 @@ export function ExerciseSlotCard({
   isFocused,
   activeKeypadTarget,
   readOnly,
+  locale,
   onFocusSlot,
   onMoveSlot,
   onDragStartSlot,
@@ -162,6 +205,7 @@ export function ExerciseSlotCard({
   onRemoveSlot,
   onOpenPlates,
   onOpenKeypad,
+  onRegisterController,
   onSetCompleted,
   onWriteError,
 }: ExerciseSlotCardProps) {
@@ -169,8 +213,8 @@ export function ExerciseSlotCard({
   const effortMode = settings.training.effort;
 
   const [lastSessionSets, setLastSessionSets] = useState<TableRecord<'sets'>[]>([]);
-  const [extraPlanned, setExtraPlanned] = useState<PlannedRowPrefill[]>([]);
-  const [dismissedPlannedCount, setDismissedPlannedCount] = useState(0);
+  const [extraPlanned, setExtraPlanned] = useState<ExtraPlannedEntry[]>([]);
+  const dismissedOrders = useDismissedOrders(workout.id, slot.key);
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState(slot.notes);
   const [prevSlotNotes, setPrevSlotNotes] = useState(slot.notes);
@@ -189,9 +233,15 @@ export function ExerciseSlotCard({
     setRestDraft(effectiveDefaultRest);
   }
 
+  // Per-row serialized write queue (keyed by order) and plannedRowId -> created set UUID map.
+  const rowWriteQueueRef = useRef<Map<string, Promise<unknown>>>(new Map());
+  const plannedToStoredIdRef = useRef<Map<string, string>>(new Map());
+
   useEffect(() => {
     let active = true;
-    getLastSessionSets(slot.exerciseId, workout.id)
+    // Past workouts use the latest completed session strictly before this workout's startedAt (item 12).
+    const beforeStartedAt = workout.status === 'completed' ? workout.startedAt : undefined;
+    getLastSessionSets(slot.exerciseId, workout.id, beforeStartedAt)
       .then((rows) => {
         if (active) setLastSessionSets(rows);
       })
@@ -201,11 +251,14 @@ export function ExerciseSlotCard({
     return () => {
       active = false;
     };
-  }, [slot.exerciseId, workout.id]);
+  }, [slot.exerciseId, workout.id, workout.startedAt, workout.status]);
 
   const trackingMode = exercise?.trackingMode ?? 'weightReps';
   const loadType = exercise?.loadType ?? 'barbell';
-  const displayName = exercise?.name ?? slot.exerciseId;
+  const neutralName = `Exercise ${String(slotIndex + 1)}`;
+  const showNameSkeleton = exercise === null && exerciseLoading;
+  const accessibleName =
+    exercise?.name ?? (showNameSkeleton ? neutralName : humanizeExerciseId(slot.exerciseId));
 
   const basePlanned = useMemo(
     () =>
@@ -217,45 +270,46 @@ export function ExerciseSlotCard({
     [lastSessionSets, slot, trackingMode],
   );
 
-  // Merge stored sets + remaining unpersisted planned rows.
-  // Once stored sets cover N working rows, only planned rows beyond N stay visible.
+  const basePlannedEntries = useMemo(
+    () =>
+      basePlanned.map((prefill, idx) => ({
+        order: reservedOrderForIndex(idx),
+        prefill,
+      })),
+    [basePlanned],
+  );
+
+  const baseReservedOrders = useMemo(
+    () => new Set(basePlannedEntries.map((entry) => entry.order)),
+    [basePlannedEntries],
+  );
+
+  const sortedStored = useMemo(
+    () => [...storedSets].filter((s) => !s.deleted).sort((a, b) => a.order - b.order),
+    [storedSets],
+  );
+
+  // Merge stored sets + visible planned rows (hiding any planned order already backed by a live
+  // stored set of ANY kind or dismissed in local meta), then sort together by `order` ascending.
   const displayRows = useMemo<DisplaySetRow[]>(() => {
-    const sortedStored = [...storedSets]
-      .filter((s) => !s.deleted)
-      .sort((a, b) => a.order - b.order);
+    const storedOrders = new Set(sortedStored.map((s) => s.order));
 
-    const storedNonWarmupCount = sortedStored.filter((s) => s.kind !== 'warmup').length;
-    const allPlanned = [...basePlanned, ...extraPlanned];
-    const remainingPlanned = allPlanned.slice(storedNonWarmupCount + dismissedPlannedCount);
-
-    const rows: DisplaySetRow[] = [];
-    let workingCounter = 0;
-    const kindCounts = new Map<SetKind, number>();
-
-    const pushRow = (
-      rowId: string,
-      stored: TableRecord<'sets'> | null,
-      values: SetRowValues,
-      isSuggested: boolean,
-    ) => {
-      if (values.kind === 'working') workingCounter += 1;
-      const kIdx = kindCounts.get(values.kind) ?? 0;
-      kindCounts.set(values.kind, kIdx + 1);
-      rows.push({
-        rowId,
-        stored,
-        values,
-        isSuggested,
-        workingIndex: workingCounter,
-        kindIndex: kIdx,
-      });
+    type RawRow = {
+      readonly rowId: string;
+      readonly order: number;
+      readonly stored: TableRecord<'sets'> | null;
+      readonly values: SetRowValues;
+      readonly isSuggested: boolean;
     };
 
+    const combined: RawRow[] = [];
+
     for (const s of sortedStored) {
-      pushRow(
-        s.id,
-        s,
-        {
+      combined.push({
+        rowId: s.id,
+        order: s.order,
+        stored: s,
+        values: {
           kind: s.kind,
           weight: s.weight,
           reps: s.reps,
@@ -266,104 +320,234 @@ export function ExerciseSlotCard({
           completedAt: s.completedAt,
           pain: s.pain,
         },
-        false,
-      );
+        isSuggested: false,
+      });
     }
 
-    remainingPlanned.forEach((planned, idx) => {
-      pushRow(
-        `planned-${slot.key}-${String(storedNonWarmupCount + dismissedPlannedCount + idx)}`,
-        null,
-        {
-          kind: planned.kind,
-          weight: planned.weight,
-          reps: planned.reps,
-          rir: planned.rir,
-          rpe: planned.rpe,
-          durationSec: planned.durationSec,
-          distance: planned.distance,
+    const seenPlannedOrders = new Set<number>();
+    for (const entry of [...basePlannedEntries, ...extraPlanned]) {
+      if (seenPlannedOrders.has(entry.order)) continue;
+      seenPlannedOrders.add(entry.order);
+      if (storedOrders.has(entry.order) || dismissedOrders.has(entry.order)) continue;
+      combined.push({
+        rowId: `planned-${slot.key}-${String(entry.order)}`,
+        order: entry.order,
+        stored: null,
+        values: {
+          kind: entry.prefill.kind,
+          weight: entry.prefill.weight,
+          reps: entry.prefill.reps,
+          rir: entry.prefill.rir,
+          rpe: entry.prefill.rpe,
+          durationSec: entry.prefill.durationSec,
+          distance: entry.prefill.distance,
           completedAt: null,
           pain: false,
         },
-        true,
-      );
+        isSuggested: true,
+      });
+    }
+
+    combined.sort((a, b) => a.order - b.order || a.rowId.localeCompare(b.rowId));
+
+    let workingCounter = 0;
+    const kindCounts = new Map<SetKind, number>();
+    return combined.map((item) => {
+      if (item.values.kind === 'working') workingCounter += 1;
+      const kIdx = kindCounts.get(item.values.kind) ?? 0;
+      kindCounts.set(item.values.kind, kIdx + 1);
+      return {
+        ...item,
+        workingIndex: workingCounter,
+        kindIndex: kIdx,
+      };
     });
+  }, [basePlannedEntries, dismissedOrders, extraPlanned, slot.key, sortedStored]);
 
-    return rows;
-  }, [basePlanned, dismissedPlannedCount, extraPlanned, slot.key, storedSets]);
+  /**
+   * Serializes all writes for a given row (keyed by its order) and reads the latest stored
+   * record from IndexedDB before merging `patch`. Returns `{ ok, setId, record }` so callers
+   * know whether the write succeeded and the created set id (items 1, 2, 5).
+   */
+  const enqueueRowWrite = (
+    target: {
+      readonly rowId: string;
+      readonly order: number;
+      readonly fallbackValues: SetRowValues;
+    },
+    patch: Partial<SetRowValues>,
+  ): Promise<RowWriteResult> => {
+    const queueKey = String(target.order);
+    const prev = rowWriteQueueRef.current.get(queueKey) ?? Promise.resolve();
 
-  const sortedStored = useMemo(
-    () => [...storedSets].filter((s) => !s.deleted).sort((a, b) => a.order - b.order),
-    [storedSets],
-  );
+    const task: Promise<RowWriteResult> = prev
+      .catch(() => undefined)
+      .then(async (): Promise<RowWriteResult> => {
+        try {
+          const isPlannedId = target.rowId.startsWith('planned-');
+          const mappedId = isPlannedId
+            ? plannedToStoredIdRef.current.get(target.rowId)
+            : target.rowId;
 
-  const persistRow = async (row: DisplaySetRow, nextValues: SetRowValues): Promise<void> => {
-    try {
-      if (row.stored) {
-        await put('sets', {
-          ...setToPutInput(row.stored),
-          kind: nextValues.kind,
-          weight: nextValues.weight,
-          reps: nextValues.reps,
-          rir: nextValues.rir,
-          rpe: nextValues.rpe,
-          durationSec: nextValues.durationSec,
-          distance: nextValues.distance,
-          completedAt: nextValues.completedAt,
-          pain: nextValues.pain,
-        });
-      } else {
-        const { newOrder, rebalanced } = insertOrderWithRebalance(
-          sortedStored.map((s) => ({ id: s.id, order: s.order })),
-          sortedStored.length,
-        );
-        const newRecord = toSetPutInput(workout.id, slot, newOrder, nextValues);
-        if (rebalanced.length === 0) {
-          await put('sets', newRecord);
-        } else {
-          const ops: WriteOp[] = [];
-          for (const item of rebalanced) {
-            const orig = sortedStored.find((s) => s.id === item.id);
-            if (orig) {
-              ops.push({
-                op: 'put',
-                table: 'sets',
-                record: { ...setToPutInput(orig), order: item.order },
-              });
+          let existing: TableRecord<'sets'> | undefined;
+          if (mappedId) {
+            const fetched = await getRecord('sets', mappedId);
+            if (fetched && !fetched.deleted) {
+              existing = fetched;
             }
           }
-          ops.push({ op: 'put', table: 'sets', record: newRecord });
-          await putMany(ops);
+          if (!existing) {
+            const workoutSets = await listByIndex('sets', 'workoutId', { equals: workout.id });
+            existing = workoutSets.find(
+              (s) => !s.deleted && s.exerciseKey === slot.key && s.order === target.order,
+            );
+          }
+
+          if (existing) {
+            const nextInput: PutInput<'sets'> = {
+              ...setToPutInput(existing),
+              ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
+              ...(patch.weight !== undefined ? { weight: patch.weight } : {}),
+              ...(patch.reps !== undefined ? { reps: patch.reps } : {}),
+              ...(patch.rir !== undefined ? { rir: patch.rir } : {}),
+              ...(patch.rpe !== undefined ? { rpe: patch.rpe } : {}),
+              ...(patch.durationSec !== undefined ? { durationSec: patch.durationSec } : {}),
+              ...(patch.distance !== undefined ? { distance: patch.distance } : {}),
+              ...(patch.completedAt !== undefined ? { completedAt: patch.completedAt } : {}),
+              ...(patch.pain !== undefined ? { pain: patch.pain } : {}),
+            };
+            const written = await put('sets', nextInput);
+            if (isPlannedId) {
+              plannedToStoredIdRef.current.set(target.rowId, written.id);
+            }
+            return { ok: true, setId: written.id, record: written };
+          }
+
+          const merged: SetRowValues = { ...target.fallbackValues, ...patch };
+          const newRecord = toSetPutInput(workout.id, slot, target.order, merged);
+          const written = await put('sets', newRecord);
+          if (isPlannedId) {
+            plannedToStoredIdRef.current.set(target.rowId, written.id);
+          }
+          return { ok: true, setId: written.id, record: written };
+        } catch (err) {
+          onWriteError(err);
+          return { ok: false };
         }
-      }
-    } catch (err) {
-      onWriteError(err);
-    }
+      });
+
+    rowWriteQueueRef.current.set(queueKey, task);
+    return task;
   };
 
-  const handlePatchRow = async (row: DisplaySetRow, patch: Partial<SetRowValues>) => {
-    const next: SetRowValues = { ...row.values, ...patch };
-    await persistRow(row, next);
-  };
+  const handlePatchRow = (
+    row: DisplaySetRow,
+    patch: Partial<SetRowValues>,
+  ): Promise<RowWriteResult> =>
+    enqueueRowWrite({ rowId: row.rowId, order: row.order, fallbackValues: row.values }, patch);
 
-  const handleToggleComplete = async (row: DisplaySetRow, completed: boolean) => {
+  const handleToggleComplete = async (
+    row: DisplaySetRow,
+    completed: boolean,
+    pendingPatch?: Partial<SetRowValues>,
+  ): Promise<RowWriteResult> => {
     // Unlock Web Audio synchronously inside the user gesture for iOS Safari.
     if (completed && settings.training.sound) {
       unlockRestAudio();
     }
-    const next: SetRowValues = {
-      ...row.values,
+    const patch: Partial<SetRowValues> = {
+      ...pendingPatch,
       completedAt: completed ? getCurrentTimestampMs() : null,
     };
     // Persist the set FIRST so `put('sets')` never contends on `meta` with `startRestTimer`.
-    await persistRow(row, next);
-    onSetCompleted(slot.key, exercise, completed);
+    const res = await enqueueRowWrite(
+      { rowId: row.rowId, order: row.order, fallbackValues: row.values },
+      patch,
+    );
+    // Start rest timer ONLY when writing the set succeeded (item 5).
+    if (res.ok) {
+      onSetCompleted(slot.key, exercise, completed);
+    }
+    return res;
   };
+
+  // Expose live controller to WorkoutLoggerPage for draft-only keypad commits and palette commands.
+  const latestControllerRef = useRef<SlotKeypadController>({
+    getRow: () => null,
+    commitDraft: () => Promise.resolve({ ok: false }),
+    completeFirstUnchecked: () => Promise.resolve({ ok: false }),
+  });
+
+  useLayoutEffect(() => {
+    const findRow = (rowId: string, rowOrder: number): DisplaySetRow | null => {
+      const mapped = plannedToStoredIdRef.current.get(rowId);
+      return (
+        displayRows.find((r) => r.rowId === rowId) ??
+        (mapped ? displayRows.find((r) => r.rowId === mapped) : undefined) ??
+        displayRows.find((r) => r.order === rowOrder) ??
+        null
+      );
+    };
+
+    latestControllerRef.current = {
+      getRow: findRow,
+      commitDraft: async (rowId, rowOrder, patch, complete) => {
+        const current = findRow(rowId, rowOrder);
+        const fallbackValues: SetRowValues = current?.values ?? {
+          kind: 'working',
+          weight: null,
+          reps: null,
+          rir: null,
+          rpe: null,
+          durationSec: null,
+          distance: null,
+          completedAt: null,
+          pain: false,
+        };
+        const targetRow: DisplaySetRow = current ?? {
+          rowId,
+          order: rowOrder,
+          stored: null,
+          values: fallbackValues,
+          isSuggested: rowId.startsWith('planned-'),
+          workingIndex: 1,
+          kindIndex: 0,
+        };
+        if (complete) {
+          return handleToggleComplete(targetRow, true, patch);
+        }
+        return enqueueRowWrite(
+          { rowId: targetRow.rowId, order: targetRow.order, fallbackValues: targetRow.values },
+          patch,
+        );
+      },
+      completeFirstUnchecked: async () => {
+        const nextRow = displayRows.find((r) => r.values.completedAt === null);
+        if (!nextRow) return { ok: false };
+        return handleToggleComplete(nextRow, true);
+      },
+    };
+  });
+
+  useEffect(() => {
+    if (!onRegisterController) return;
+    const proxy: SlotKeypadController = {
+      getRow: (rowId, rowOrder) => latestControllerRef.current.getRow(rowId, rowOrder),
+      commitDraft: (rowId, rowOrder, patch, complete) =>
+        latestControllerRef.current.commitDraft(rowId, rowOrder, patch, complete),
+      completeFirstUnchecked: () => latestControllerRef.current.completeFirstUnchecked(),
+    };
+    onRegisterController(slot.key, proxy);
+    return () => {
+      onRegisterController(slot.key, null);
+    };
+  }, [onRegisterController, slot.key]);
 
   const handleFlagPain = async (row?: DisplaySetRow) => {
     try {
       if (row) {
-        await persistRow(row, { ...row.values, pain: true });
+        const res = await handlePatchRow(row, { pain: true });
+        if (!res.ok) return;
       }
       await upsertByKey('exercisePrefs', slot.exerciseId, {
         progressionPaused: true,
@@ -371,7 +555,7 @@ export function ExerciseSlotCard({
       });
       pushToast({
         variant: 'neutral',
-        message: `Progression paused for ${displayName}`,
+        message: `Progression paused for ${accessibleName}`,
       });
     } catch (err) {
       onWriteError(err);
@@ -380,11 +564,23 @@ export function ExerciseSlotCard({
 
   const handleDeleteRow = async (row: DisplaySetRow) => {
     if (!row.stored) {
-      setDismissedPlannedCount((c) => c + 1);
+      setExtraPlanned((prev) => prev.filter((item) => item.order !== row.order));
+      if (baseReservedOrders.has(row.order)) {
+        try {
+          await dismissPlannedOrder(workout.id, slot.key, row.order);
+        } catch (err) {
+          onWriteError(err);
+        }
+      }
       return;
     }
     try {
+      const removedOrder = row.stored.order;
+      const wasReserved = baseReservedOrders.has(removedOrder);
       const ref = await remove('sets', row.stored.id);
+      if (wasReserved) {
+        await dismissPlannedOrder(workout.id, slot.key, removedOrder);
+      }
       pushToast({
         variant: 'undo',
         message: 'Set deleted',
@@ -392,6 +588,9 @@ export function ExerciseSlotCard({
           label: 'Undo',
           onAction: async () => {
             await restore(ref.table, ref.id);
+            if (wasReserved) {
+              await undismissPlannedOrder(workout.id, slot.key, removedOrder);
+            }
           },
         },
       });
@@ -421,7 +620,12 @@ export function ExerciseSlotCard({
           durationSec: null,
           distance: null,
         };
-    setExtraPlanned((prev) => [...prev, copy]);
+    const nextOrder = nextAppendOrder([
+      ...displayRows.map((r) => r.order),
+      ...basePlannedEntries.map((b) => b.order),
+      ...extraPlanned.map((e) => e.order),
+    ]);
+    setExtraPlanned((prev) => [...prev, { order: nextOrder, prefill: copy }]);
   };
 
   const handleGenerateWarmups = async () => {
@@ -440,7 +644,7 @@ export function ExerciseSlotCard({
       settings.equipment.bars[0];
     const barKg = loadType === 'barbell' && chosenBar ? toKg(chosenBar.weight) : 0;
     const incInUnit = resolveExerciseIncrement(exercise, pref, unit);
-    const incrementKg = unit === 'kg' ? incInUnit : incInUnit * 0.45359237;
+    const incrementKg = unit === 'kg' ? incInUnit : lbToKg(incInUnit);
     const kind =
       loadType === 'barbell' ? 'barbell' : loadType === 'dumbbell' ? 'dumbbell' : 'machine';
     const workingReps = Math.max(1, firstWorking.values.reps ?? 5);
@@ -461,8 +665,9 @@ export function ExerciseSlotCard({
       return;
     }
 
-    const firstOrder = sortedStored[0]?.order ?? 1000;
-    const startOrder = firstOrder - (generated.length + 1) * 100;
+    // Place warm-ups strictly before the FIRST visible row (planned or stored) (item 3).
+    const firstVisibleOrder = displayRows[0]?.order ?? null;
+    const warmupOrders = warmupOrdersBefore(firstVisibleOrder, generated.length);
     const ids: string[] = [];
     const ops: WriteOp[] = generated.map((item, idx) => {
       const id = crypto.randomUUID();
@@ -474,7 +679,7 @@ export function ExerciseSlotCard({
         record: toSetPutInput(
           workout.id,
           slot,
-          startOrder + idx * 100,
+          warmupOrders[idx] ?? 0,
           {
             kind: 'warmup',
             weight: { value: valInUnit, unit },
@@ -568,7 +773,7 @@ export function ExerciseSlotCard({
     <section
       data-ui="card"
       data-slot-key={slot.key}
-      aria-label={displayName}
+      aria-label={accessibleName}
       draggable={!readOnly}
       onDragStart={() => {
         onDragStartSlot?.();
@@ -603,7 +808,14 @@ export function ExerciseSlotCard({
                 </span>
               ) : null}
               <h2 className="m-0 break-words text-[length:var(--text-lg)] font-semibold leading-snug text-fg">
-                {displayName}
+                {showNameSkeleton ? (
+                  <>
+                    <span className="sr-only">{neutralName}</span>
+                    <LoadingSkeleton className="h-6 w-44" label={`Loading ${neutralName}`} />
+                  </>
+                ) : (
+                  accessibleName
+                )}
               </h2>
               {exercise?.archived ? (
                 <span className="rounded-[var(--radius-full)] bg-surface-sunken px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
@@ -620,7 +832,7 @@ export function ExerciseSlotCard({
         {!readOnly ? (
           <ActionMenu
             trigger={
-              <IconButton aria-label={`${displayName} options`}>
+              <IconButton aria-label={`${accessibleName} options`}>
                 <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
               </IconButton>
             }
@@ -632,7 +844,7 @@ export function ExerciseSlotCard({
 
       {/* Pain paused banner (PG-6) */}
       {pref?.progressionPaused ? (
-        <Banner variant="warning">{TRAINING_COPY.painPausedBanner(displayName)}</Banner>
+        <Banner variant="warning">{TRAINING_COPY.painPausedBanner(accessibleName)}</Banner>
       ) : null}
 
       {/* Inline slot note editor (with character counter near 500-char K17 limit) */}
@@ -771,7 +983,7 @@ export function ExerciseSlotCard({
               key={row.rowId}
               rowId={row.rowId}
               workingIndex={row.workingIndex}
-              exerciseName={displayName}
+              exerciseName={accessibleName}
               values={row.values}
               isSuggested={row.isSuggested}
               previousSet={prev}
@@ -786,12 +998,13 @@ export function ExerciseSlotCard({
               }
               readOnly={readOnly}
               canDelete={displayRows.length > 1 || row.stored !== null}
+              {...(locale ? { locale } : {})}
               onFocusRow={onFocusSlot}
               onPatch={(patch) => {
                 void handlePatchRow(row, patch);
               }}
-              onToggleComplete={(completed) => {
-                void handleToggleComplete(row, completed);
+              onToggleComplete={(completed, pendingPatch) => {
+                void handleToggleComplete(row, completed, pendingPatch);
               }}
               onCopyPrevious={() => {
                 if (!prev) return;
@@ -811,13 +1024,7 @@ export function ExerciseSlotCard({
                 void handleDeleteRow(row);
               }}
               onOpenKeypad={(field, opener) => {
-                onOpenKeypad(
-                  row,
-                  field,
-                  opener,
-                  (patch) => handlePatchRow(row, patch),
-                  (completed) => handleToggleComplete(row, completed),
-                );
+                onOpenKeypad(row, field, opener);
               }}
             />
           );

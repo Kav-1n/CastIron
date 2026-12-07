@@ -1,8 +1,11 @@
 /**
- * WorkoutNumberPad (B6a deliverable 5, `components.md` §2.3).
+ * WorkoutNumberPad (B6a deliverable 5 & fix round items 1, 6; `components.md` §2.3).
  *
  * Hand-rolled bottom-docked tray (`role="group" aria-label="Set value keypad"`) so lifters on
  * touch screens adjust weight, reps, or RIR/RPE one-handed with ZERO iOS software keyboard.
+ *
+ * Pure draft editor: keystrokes and nudges only update `rawText` via `onChangeText` / `onNudge`;
+ * persistence happens once on Next, "Done & ✓", or closing the pad.
  */
 import { useEffect, useRef } from 'react';
 import { Calculator, Delete, X } from 'lucide-react';
@@ -10,6 +13,27 @@ import type { MassUnit } from '@castiron/core/schema';
 import { formatNumber, MINUS_SIGN } from '@/lib/format';
 import { Button, IconButton } from '@/ui/Button';
 import type { EditableCellField } from './SetRow';
+
+export type DecimalSeparator = '.' | ',';
+
+/** Derives the locale's decimal separator using `Intl.NumberFormat(locale).formatToParts(1.1)`. */
+export function getDecimalSeparator(locale?: string): DecimalSeparator {
+  try {
+    const part = new Intl.NumberFormat(locale)
+      .formatToParts(1.1)
+      .find((entry) => entry.type === 'decimal');
+    return part?.value === ',' ? ',' : '.';
+  } catch {
+    return '.';
+  }
+}
+
+export function formatPadNumber(value: number, maxFractionDigits: number, locale?: string): string {
+  return new Intl.NumberFormat(locale, {
+    useGrouping: false,
+    maximumFractionDigits: maxFractionDigits,
+  }).format(Object.is(value, -0) ? 0 : value);
+}
 
 export interface WorkoutNumberPadProps {
   readonly isOpen: boolean;
@@ -21,6 +45,8 @@ export interface WorkoutNumberPadProps {
   readonly allowNegative: boolean;
   readonly showPlateShortcut: boolean;
   readonly effortMode: 'rir' | 'rpe';
+  readonly locale?: string;
+  readonly decimalSeparator?: DecimalSeparator;
   readonly onChangeText: (next: string) => void;
   readonly onNudge: (delta: number) => void;
   readonly onToggleUnit: (next: MassUnit) => void;
@@ -44,6 +70,8 @@ export function WorkoutNumberPad({
   allowNegative,
   showPlateShortcut,
   effortMode,
+  locale,
+  decimalSeparator,
   onChangeText,
   onNudge,
   onToggleUnit,
@@ -54,6 +82,7 @@ export function WorkoutNumberPad({
   opener,
 }: WorkoutNumberPadProps) {
   const hideBtnRef = useRef<HTMLDivElement | null>(null);
+  const sep: DecimalSeparator = decimalSeparator ?? getDecimalSeparator(locale);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -81,9 +110,9 @@ export function WorkoutNumberPad({
   const allowDecimal = isWeight || (isEffort && effortMode === 'rpe');
 
   const appendChar = (ch: string) => {
-    if (ch === '.') {
-      if (!allowDecimal || rawText.includes('.')) return;
-      onChangeText(rawText === '' || rawText === '-' ? `${rawText}0.` : `${rawText}.`);
+    if (ch === sep) {
+      if (!allowDecimal || rawText.includes(sep)) return;
+      onChangeText(rawText === '' || rawText === '-' ? `${rawText}0${sep}` : `${rawText}${sep}`);
       return;
     }
     if (ch === '±') {
@@ -173,26 +202,30 @@ export function WorkoutNumberPad({
       {/* Quick-nudge strip or direct RIR/RPE chips */}
       {isEffort ? (
         <div className="flex flex-wrap gap-1.5">
-          {(effortMode === 'rpe' ? RPE_CHIPS : RIR_CHIPS).map((val) => (
-            <Button
-              key={val}
-              variant={rawText === String(val) ? 'primary' : 'secondary'}
-              size="sm"
-              onPress={() => {
-                onChangeText(String(val));
-              }}
-            >
-              {effortMode === 'rir' && val === 4 ? '4+' : String(val)}
-            </Button>
-          ))}
+          {(effortMode === 'rpe' ? RPE_CHIPS : RIR_CHIPS).map((val) => {
+            const chipText = formatPadNumber(val, 1, locale);
+            return (
+              <Button
+                key={val}
+                variant={rawText === chipText ? 'primary' : 'secondary'}
+                size="sm"
+                onPress={() => {
+                  onChangeText(chipText);
+                }}
+              >
+                {effortMode === 'rir' && val === 4 ? '4+' : chipText}
+              </Button>
+            );
+          })}
         </div>
       ) : (
         <div className="grid grid-cols-4 gap-1.5">
           {(isWeight ? [-step2, -increment, increment, step2] : [-2, -1, 1, 2]).map((delta) => {
-            const label =
-              delta < 0
-                ? `${MINUS_SIGN}${formatNumber(Math.abs(delta), { maximumFractionDigits: 2 })}`
-                : `+${formatNumber(delta, { maximumFractionDigits: 2 })}`;
+            const numFmt = formatNumber(Math.abs(delta), {
+              maximumFractionDigits: 2,
+              ...(locale ? { locale } : {}),
+            });
+            const label = delta < 0 ? `${MINUS_SIGN}${numFmt}` : `+${numFmt}`;
             const ariaLabel =
               delta < 0
                 ? `Subtract ${String(Math.abs(delta))} ${isWeight ? unit : 'reps'}`
@@ -233,13 +266,19 @@ export function WorkoutNumberPad({
           <button
             type="button"
             disabled={!allowDecimal && !allowNegative}
-            aria-label={allowNegative && !allowDecimal ? 'Toggle sign' : 'Decimal point'}
+            aria-label={
+              allowNegative && !allowDecimal
+                ? 'Toggle sign'
+                : sep === ','
+                  ? 'Decimal comma'
+                  : 'Decimal point'
+            }
             onClick={() => {
-              appendChar(allowNegative && !allowDecimal ? '±' : '.');
+              appendChar(allowNegative && !allowDecimal ? '±' : sep);
             }}
             className="flex min-h-[52px] items-center justify-center rounded-[var(--radius-md)] border border-line-control bg-surface-interactive text-[length:var(--text-lg)] font-semibold text-fg hover:bg-surface-interactive-hover disabled:border-line-subtle disabled:bg-surface-sunken disabled:text-fg-disabled disabled:cursor-not-allowed cursor-pointer"
           >
-            {allowNegative && !allowDecimal ? '±' : '.'}
+            {allowNegative && !allowDecimal ? '±' : sep}
           </button>
 
           <button
@@ -284,7 +323,7 @@ export function WorkoutNumberPad({
             size="md"
             onPress={() => {
               onDoneAndComplete();
-              closeAndReturnFocus();
+              opener?.focus();
             }}
             className="flex-1"
           >

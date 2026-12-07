@@ -26,6 +26,7 @@ import {
   type TrackingMode,
 } from '@castiron/core/schema';
 import { weightTrend } from '@castiron/core/body';
+import { kgToLb, roundToStep } from '@castiron/core/units';
 import {
   getCatalogExercise,
   getRecord,
@@ -116,7 +117,7 @@ export function customRowToExercise(row: TableRecord<'customExercises'>): Exerci
     row.increment !== null
       ? row.increment.unit === 'lb'
         ? row.increment.value
-        : Math.round((row.increment.value / 0.45359237) * 2) / 2
+        : roundToStep(kgToLb(row.increment.value), 0.5)
       : 5;
 
   return {
@@ -167,7 +168,7 @@ export function resolveExerciseIncrement(
   if (pref?.increment != null) {
     if (pref.increment.unit === unit) return pref.increment.value;
     const kg = toKg(pref.increment);
-    return unit === 'kg' ? kg : Math.round((kg / 0.45359237) * 2) / 2;
+    return unit === 'kg' ? kg : roundToStep(kgToLb(kg), 0.5);
   }
   const fromCatalog = exercise?.defaultIncrement[unit];
   if (fromCatalog !== undefined && fromCatalog > 0) return fromCatalog;
@@ -229,6 +230,15 @@ export function useWorkoutSets(
 // ----------------------------------------------------------------------------------------------------------
 // Exercise resolution (`useExercise`, `exerciseName`, library lists)
 // ----------------------------------------------------------------------------------------------------------
+
+/**
+ * Humanizes an unresolved catalog id such as `fx:Barbell_Bench_Press_-_Medium_Grip`
+ * into `Barbell Bench Press - Medium Grip` (B6a fix round, item 9).
+ */
+export function humanizeExerciseId(id: string): string {
+  const stripped = id.startsWith('fx:') ? id.slice(3) : id;
+  return stripped.replace(/_/g, ' ').trim() || id;
+}
 
 /** Reads one exercise (catalog or custom, including archived custom) outside React. */
 export async function getExerciseById(id: string): Promise<ExerciseRecord | null> {
@@ -369,7 +379,9 @@ export function useExercisePrefsMap(): ReadonlyMap<ExerciseId, TableRecord<'exer
 
 /**
  * Fetches the completed sets of `exerciseId` from the most recent `completed` workout containing it,
- * excluding `excludeWorkoutId` (for example the active workout).
+ * excluding `excludeWorkoutId` (for example the active workout) and — when `beforeStartedAt` is
+ * supplied (such as when editing a past workout) — strictly considering sessions started before
+ * `beforeStartedAt` (B6a fix round, item 12).
  *
  * Uses the `[exerciseId+completedAt]` index in reverse order, joining `workouts` in a separate
  * transaction (K25) so deleted, discarded and active workouts are strictly excluded.
@@ -377,7 +389,30 @@ export function useExercisePrefsMap(): ReadonlyMap<ExerciseId, TableRecord<'exer
 export async function getLastSessionSets(
   exerciseId: string,
   excludeWorkoutId?: string,
+  beforeStartedAt?: number,
 ): Promise<TableRecord<'sets'>[]> {
+  const findBestFromSets = async (
+    setRows: readonly TableRecord<'sets'>[],
+  ): Promise<string | null> => {
+    const uniqueWorkoutIds = [
+      ...new Set(setRows.map((s) => s.workoutId).filter((wid) => wid !== excludeWorkoutId)),
+    ];
+    if (uniqueWorkoutIds.length === 0) return null;
+
+    const workoutRows = await getRecords('workouts', uniqueWorkoutIds);
+    let bestWorkoutId: string | null = null;
+    let bestTime = -1;
+    for (const w of workoutRows) {
+      if (w === undefined || w.deleted || w.status !== 'completed') continue;
+      if (beforeStartedAt !== undefined && !(w.startedAt < beforeStartedAt)) continue;
+      if (w.startedAt > bestTime) {
+        bestTime = w.startedAt;
+        bestWorkoutId = w.id;
+      }
+    }
+    return bestWorkoutId;
+  };
+
   const candidates = await listByIndex(
     'sets',
     '[exerciseId+completedAt]',
@@ -391,28 +426,14 @@ export async function getLastSessionSets(
   );
   if (candidates.length === 0) return [];
 
-  const uniqueWorkoutIds = [
-    ...new Set(candidates.map((s) => s.workoutId).filter((wid) => wid !== excludeWorkoutId)),
-  ];
-  if (uniqueWorkoutIds.length === 0) return [];
-
-  const workoutRows = await getRecords('workouts', uniqueWorkoutIds);
-  const completedWorkouts = new Map<string, TableRecord<'workouts'>>();
-  for (const w of workoutRows) {
-    if (w !== undefined && !w.deleted && w.status === 'completed') {
-      completedWorkouts.set(w.id, w);
-    }
-  }
-  if (completedWorkouts.size === 0) return [];
-
-  // Find the most recent completed workout (by startedAt, then latest set completedAt).
-  let bestWorkoutId: string | null = null;
-  let bestTime = -1;
-  for (const [wid, w] of completedWorkouts) {
-    if (w.startedAt > bestTime) {
-      bestTime = w.startedAt;
-      bestWorkoutId = wid;
-    }
+  let bestWorkoutId = await findBestFromSets(candidates);
+  // If editing an older workout whose previous session predates the latest 200 completed sets,
+  // fall back to all completed sets for this exercise.
+  if (bestWorkoutId === null && beforeStartedAt !== undefined && candidates.length === 200) {
+    const allExerciseSets = await listByIndex('sets', 'exerciseId', { equals: exerciseId });
+    bestWorkoutId = await findBestFromSets(
+      allExerciseSets.filter((s) => !s.deleted && s.completedAt !== null),
+    );
   }
   if (bestWorkoutId === null) return [];
 

@@ -15,8 +15,18 @@ import {
   type TableRecord,
   type WorkoutExercise,
 } from '@castiron/core/schema';
-import { decimalSeparatorFor, parseDecimal } from '@castiron/core/text';
-import { getSettings, isReadOnlyRecord, put, useRecord, useSettings, type PutInput } from '@/db';
+import { parseDecimal } from '@castiron/core/text';
+import { lbToKg } from '@castiron/core/units';
+import {
+  getRecord,
+  getSettings,
+  isReadOnlyRecord,
+  put,
+  useCatalogStatus,
+  useRecord,
+  useSettings,
+  type PutInput,
+} from '@/db';
 import { formatDayHeading } from '@/lib/dates';
 import { formatDuration, formatMass, formatMeasureMass } from '@/lib/format';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
@@ -39,6 +49,7 @@ import { ExerciseHistoryPanel } from '../components/ExerciseHistoryPanel';
 import { MuscleMap } from '../components/MuscleMap';
 import { TRAINING_COPY } from '../copy';
 import {
+  humanizeExerciseId,
   resolveExerciseIncrement,
   useActiveWorkouts,
   useAllExercises,
@@ -51,11 +62,14 @@ import {
 import { checkWorkoutSize } from '../sizeGuards';
 import { AddExerciseSheet } from './AddExerciseSheet';
 import { subscribeTrainingCommands } from './commands';
-import { ExerciseSlotCard, type DisplaySetRow } from './ExerciseSlotCard';
+import {
+  ExerciseSlotCard,
+  type DisplaySetRow,
+  type SlotKeypadController,
+} from './ExerciseSlotCard';
 import { FinishSummarySheet } from './FinishSummarySheet';
 import { PlateCalculatorSheet } from './PlateCalculatorSheet';
 import {
-  clearRestTimer,
   evaluateSupersetStep,
   resolveRestDurationSec,
   startRestTimer,
@@ -63,7 +77,7 @@ import {
 } from './restTimer';
 import type { EditableCellField, SetRowValues } from './SetRow';
 import { useWorkoutWakeLock } from './wakeLock';
-import { WorkoutNumberPad } from './WorkoutNumberPad';
+import { formatPadNumber, getDecimalSeparator, WorkoutNumberPad } from './WorkoutNumberPad';
 
 function useIsCoarsePointer(): boolean {
   const [coarse, setCoarse] = useState(() =>
@@ -94,21 +108,49 @@ function nextSupersetLetter(exercises: readonly WorkoutExercise[]): string {
   return `S${String(used.size + 1)}`;
 }
 
+/**
+ * Pure draft state for the docked WorkoutNumberPad (B6a fix round, item 1).
+ * Never captures a `DisplaySetRow` snapshot or write closures: commits look up the live
+ * row by `rowId` / `rowOrder` through the slot's `SlotKeypadController` at commit time.
+ */
 interface KeypadSession {
   readonly slotKey: string;
-  readonly row: DisplaySetRow;
+  readonly rowId: string;
+  readonly rowOrder: number;
+  readonly workingIndex: number;
   readonly field: EditableCellField;
-  readonly exerciseName: string;
-  readonly loadType: ExerciseRecord['loadType'];
-  readonly increment: number;
   readonly opener: HTMLElement | null;
   readonly rawText: string;
+  readonly dirty: boolean;
   readonly unit: MassUnit;
-  readonly commitPatch: (patch: Partial<SetRowValues>) => Promise<void>;
-  readonly commitComplete: (completed: boolean) => Promise<void>;
 }
 
-export function WorkoutLoggerPage() {
+export interface WorkoutLoggerPageProps {
+  readonly locale?: string;
+}
+
+function formatFieldForKeypad(
+  values: SetRowValues,
+  field: EditableCellField,
+  effortMode: 'rir' | 'rpe' | 'off',
+  locale?: string,
+): string {
+  if (field === 'weight') {
+    return values.weight !== null ? formatPadNumber(values.weight.value, 2, locale) : '';
+  }
+  if (field === 'reps') {
+    return values.reps !== null ? formatPadNumber(values.reps, 0, locale) : '';
+  }
+  if (field === 'effort') {
+    const val = effortMode === 'rpe' ? values.rpe : values.rir;
+    return val !== null ? formatPadNumber(val, 1, locale) : '';
+  }
+  return '';
+}
+
+export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
+  const locale = props?.locale;
+  const decimalSeparator = getDecimalSeparator(locale);
   const rawParams: unknown = useParams({ strict: false });
   const id =
     typeof rawParams === 'object' &&
@@ -122,11 +164,26 @@ export function WorkoutLoggerPage() {
   const workout = useRecord('workouts', id ?? null);
   const storedSets = useWorkoutSets(id ?? null);
   const activeWorkouts = useActiveWorkouts();
-  const { byId: exercisesById } = useAllExercises();
+  const { byId: exercisesById, loading: exercisesLoading } = useAllExercises();
+  const catalogStatus = useCatalogStatus();
+  const isCatalogLoading = exercisesLoading || catalogStatus.status === 'loading';
   const prefsMap = useExercisePrefsMap();
   const recentIds = useRecentExerciseIds(6);
   const latestTrend = useLatestTrendWeight();
   const isCoarsePointer = useIsCoarsePointer();
+
+  // Live slot controllers (keyed by slot.key) for draft keypad commits and palette commands.
+  const slotControllersRef = useRef<Map<string, SlotKeypadController>>(new Map());
+  const registerSlotController = useCallback(
+    (slotKey: string, controller: SlotKeypadController | null) => {
+      if (controller === null) {
+        slotControllersRef.current.delete(slotKey);
+      } else {
+        slotControllersRef.current.set(slotKey, controller);
+      }
+    },
+    [],
+  );
 
   const isActive = workout?.status === 'active';
   const readOnly = workout != null && isReadOnlyRecord('workouts', workout);
@@ -278,7 +335,7 @@ export function WorkoutLoggerPage() {
   const focusedExercise = focusedSlot ? (exercisesById.get(focusedSlot.exerciseId) ?? null) : null;
   const focusedPref = focusedSlot ? (prefsMap.get(focusedSlot.exerciseId) ?? null) : null;
 
-  // Handle `/train` scoped commands (`a`, `r`, `p`, `Mod+Enter`).
+  // Handle `/train/workout` scoped commands (`a`, `p`, `Mod+Enter`); `skip-rest` lives in ActiveWorkoutSlot.
   useEffect(() => {
     return subscribeTrainingCommands((action) => {
       if (!workout || readOnly) return;
@@ -286,8 +343,6 @@ export function WorkoutLoggerPage() {
         if (canAddExerciseCheck.ok) {
           setSheetState({ open: true, mode: 'add', replaceSlotKey: null, opener: null });
         }
-      } else if (action === 'skip-rest') {
-        void clearRestTimer();
       } else if (action === 'open-plates') {
         if (
           focusedSlot &&
@@ -307,11 +362,10 @@ export function WorkoutLoggerPage() {
             loadType: focusedExercise.loadType,
           });
         }
-      } else {
-        const activeEl = document.activeElement;
-        const row = activeEl?.closest('[data-ui="set-row"]');
-        const checkbox = row?.querySelector<HTMLInputElement>('input[type="checkbox"]');
-        checkbox?.click();
+      } else if (action === 'complete-set') {
+        if (focusedSlot) {
+          void slotControllersRef.current.get(focusedSlot.key)?.completeFirstUnchecked();
+        }
       }
     });
   }, [
@@ -574,8 +628,10 @@ export function WorkoutLoggerPage() {
   };
 
   const handleSaveInlineBodyweight = async () => {
-    const sep = decimalSeparatorFor();
-    const res = parseDecimal(bwInputText, { decimalSeparator: sep, allowNegative: false });
+    const res = parseDecimal(bwInputText, {
+      decimalSeparator,
+      allowNegative: false,
+    });
     if (!res.ok || res.value <= 0) {
       setBwInputError('Enter a positive body weight.');
       return;
@@ -605,28 +661,104 @@ export function WorkoutLoggerPage() {
     ? workout.exercises.filter((s) => s.key !== replaceSlot.key).map((s) => s.exerciseId)
     : [];
 
-  // Keypad helpers.
-  const applyKeypadText = (nextText: string, session: KeypadSession, nextUnit?: MassUnit) => {
-    const unitToUse = nextUnit ?? session.unit;
-    setKeypad({ ...session, rawText: nextText, unit: unitToUse });
-    const parsed = parseDecimal(nextText, {
-      decimalSeparator: '.',
-      allowNegative: session.loadType === 'bodyweight' && session.field === 'weight',
-    });
-    if (!parsed.ok) return;
-    if (session.field === 'weight') {
-      void session.commitPatch({ weight: { value: parsed.value, unit: unitToUse } });
-    } else if (session.field === 'reps') {
-      const r = Math.round(parsed.value);
-      if (r >= 0 && r <= 1000) void session.commitPatch({ reps: r });
-    } else if (session.field === 'effort') {
-      if (settings.training.effort === 'rpe') {
-        if (parsed.value >= 1 && parsed.value <= 10)
-          void session.commitPatch({ rpe: parsed.value });
-      } else if (parsed.value >= 0 && parsed.value <= 10) {
-        void session.commitPatch({ rir: parsed.value });
+  // Draft-only keypad helpers (item 1 & item 6): typing NEVER writes to IndexedDB;
+  // writes happen ONCE on Next, Done & ✓, Close, or switching cells, looking up the live row.
+  const keypadSlot = keypad
+    ? (workout.exercises.find((s) => s.key === keypad.slotKey) ?? null)
+    : null;
+  const keypadExercise = keypadSlot ? (exercisesById.get(keypadSlot.exerciseId) ?? null) : null;
+  const keypadPref = keypadSlot ? (prefsMap.get(keypadSlot.exerciseId) ?? null) : null;
+  const keypadLoadType: ExerciseRecord['loadType'] = keypadExercise?.loadType ?? 'barbell';
+  const keypadSlotIndex = keypadSlot
+    ? workout.exercises.findIndex((s) => s.key === keypadSlot.key)
+    : -1;
+  const keypadExerciseName = keypadSlot
+    ? (keypadExercise?.name ??
+      (!keypadSlot.exerciseId.startsWith('custom:') && isCatalogLoading
+        ? `Exercise ${String(Math.max(1, keypadSlotIndex + 1))}`
+        : humanizeExerciseId(keypadSlot.exerciseId)))
+    : 'Exercise';
+
+  const parseKeypadDraft = (
+    session: KeypadSession,
+    loadTypeForSession: ExerciseRecord['loadType'],
+  ): Partial<SetRowValues> | null => {
+    const trimmed = session.rawText.trim();
+    if (trimmed.length === 0) {
+      if (session.field === 'weight') return { weight: null };
+      if (session.field === 'reps') return { reps: null };
+      if (session.field === 'effort') {
+        return settings.training.effort === 'rpe' ? { rpe: null } : { rir: null };
       }
+      return null;
     }
+    const parsed = parseDecimal(trimmed, {
+      decimalSeparator,
+      allowNegative: loadTypeForSession === 'bodyweight' && session.field === 'weight',
+    });
+    if (!parsed.ok) return null;
+    if (session.field === 'weight') {
+      return { weight: { value: parsed.value, unit: session.unit } };
+    }
+    if (session.field === 'reps') {
+      const r = Math.round(parsed.value);
+      return Number.isInteger(parsed.value) && r >= 0 && r <= 1000 ? { reps: r } : null;
+    }
+    if (session.field === 'effort') {
+      if (settings.training.effort === 'rpe') {
+        return parsed.value >= 1 && parsed.value <= 10 ? { rpe: parsed.value } : null;
+      }
+      return parsed.value >= 0 && parsed.value <= 10 ? { rir: parsed.value } : null;
+    }
+    return null;
+  };
+
+  const commitKeypadSession = async (
+    session: KeypadSession,
+    options: { readonly complete?: boolean; readonly forcePatch?: Partial<SetRowValues> } = {},
+  ): Promise<{
+    readonly ok: boolean;
+    readonly setId?: string;
+    readonly record?: TableRecord<'sets'>;
+  }> => {
+    const controller = slotControllersRef.current.get(session.slotKey);
+    if (!controller) return { ok: false };
+    const slotObj = workout.exercises.find((s) => s.key === session.slotKey);
+    const slotEx = slotObj ? (exercisesById.get(slotObj.exerciseId) ?? null) : null;
+    const slotLoadType: ExerciseRecord['loadType'] = slotEx?.loadType ?? 'barbell';
+
+    const patch: Partial<SetRowValues> =
+      options.forcePatch ?? (session.dirty ? (parseKeypadDraft(session, slotLoadType) ?? {}) : {});
+
+    if (!options.complete && Object.keys(patch).length === 0) {
+      return session.rowId.startsWith('planned-')
+        ? { ok: true }
+        : { ok: true, setId: session.rowId };
+    }
+    return controller.commitDraft(session.rowId, session.rowOrder, patch, options.complete);
+  };
+
+  const openKeypadForCell = (
+    slotKey: string,
+    row: DisplaySetRow,
+    field: EditableCellField,
+    opener: HTMLElement | null,
+  ) => {
+    if (keypad && keypad.dirty) {
+      void commitKeypadSession(keypad);
+    }
+    const initialText = formatFieldForKeypad(row.values, field, settings.training.effort, locale);
+    setKeypad({
+      slotKey,
+      rowId: row.rowId,
+      rowOrder: row.order,
+      workingIndex: row.workingIndex,
+      field,
+      opener,
+      rawText: initialText,
+      dirty: false,
+      unit: row.values.weight?.unit ?? massUnit,
+    });
   };
 
   const loggerPrimary = (
@@ -727,7 +859,7 @@ export function WorkoutLoggerPage() {
                   : formatMass(
                       workout.bodyweight.unit === 'kg'
                         ? workout.bodyweight.value
-                        : workout.bodyweight.value * 0.45359237,
+                        : lbToKg(workout.bodyweight.value),
                       massUnit,
                       { precision: 'bodyweight' },
                     )}
@@ -825,6 +957,11 @@ export function WorkoutLoggerPage() {
           const ex = exercisesById.get(slot.exerciseId) ?? null;
           const pref = prefsMap.get(slot.exerciseId) ?? null;
           const slotSets = setsBySlotKey.get(slot.key) ?? [];
+          const slotExerciseLoading =
+            ex === null && !slot.exerciseId.startsWith('custom:') && isCatalogLoading;
+          const slotFallbackName = slotExerciseLoading
+            ? `Exercise ${String(index + 1)}`
+            : humanizeExerciseId(slot.exerciseId);
           return (
             <ExerciseSlotCard
               key={slot.key}
@@ -833,6 +970,7 @@ export function WorkoutLoggerPage() {
               slotIndex={index}
               totalSlots={workout.exercises.length}
               exercise={ex}
+              exerciseLoading={slotExerciseLoading}
               pref={pref}
               storedSets={slotSets}
               massUnit={massUnit}
@@ -841,10 +979,11 @@ export function WorkoutLoggerPage() {
               isFocused={focusedSlot?.key === slot.key}
               activeKeypadTarget={
                 keypad && keypad.slotKey === slot.key
-                  ? { rowId: keypad.row.rowId, field: keypad.field }
+                  ? { rowId: keypad.rowId, field: keypad.field }
                   : null
               }
               readOnly={readOnly}
+              {...(locale ? { locale } : {})}
               onFocusSlot={() => {
                 setFocusedSlotKey(slot.key);
               }}
@@ -885,49 +1024,17 @@ export function WorkoutLoggerPage() {
               onOpenPlates={(target, onApply) => {
                 setPlateState({
                   open: true,
-                  exerciseName: ex?.name ?? slot.exerciseId,
+                  exerciseName: ex?.name ?? slotFallbackName,
                   target,
                   barId: pref?.barId ?? null,
                   loadType: ex?.loadType === 'plateLoaded' ? 'plateLoaded' : 'barbell',
                   onApply,
                 });
               }}
-              onOpenKeypad={(row, field, opener, commitPatch, commitComplete) => {
-                const initialText =
-                  field === 'weight'
-                    ? row.values.weight !== null
-                      ? String(row.values.weight.value)
-                      : ''
-                    : field === 'reps'
-                      ? row.values.reps !== null
-                        ? String(row.values.reps)
-                        : ''
-                      : field === 'effort'
-                        ? (settings.training.effort === 'rpe' ? row.values.rpe : row.values.rir) !==
-                          null
-                          ? String(
-                              settings.training.effort === 'rpe' ? row.values.rpe : row.values.rir,
-                            )
-                          : ''
-                        : '';
-                setKeypad({
-                  slotKey: slot.key,
-                  row,
-                  field,
-                  exerciseName: ex?.name ?? slot.exerciseId,
-                  loadType: ex?.loadType ?? 'barbell',
-                  increment: resolveExerciseIncrement(
-                    ex,
-                    pref,
-                    row.values.weight?.unit ?? massUnit,
-                  ),
-                  opener,
-                  rawText: initialText,
-                  unit: row.values.weight?.unit ?? massUnit,
-                  commitPatch,
-                  commitComplete,
-                });
+              onOpenKeypad={(row, field, opener) => {
+                openKeypadForCell(slot.key, row, field, opener);
               }}
+              onRegisterController={registerSlotController}
               onSetCompleted={handleSetCompleted}
               onWriteError={handleWriteError}
             />
@@ -1154,76 +1261,155 @@ export function WorkoutLoggerPage() {
       {keypad ? (
         <WorkoutNumberPad
           isOpen
-          summary={`${keypad.exerciseName} · Set ${String(keypad.row.workingIndex || 1)} · ${keypad.field}`}
+          summary={`${keypadExerciseName} · Set ${String(keypad.workingIndex || 1)} · ${keypad.field}`}
           field={keypad.field}
           rawText={keypad.rawText}
           unit={keypad.unit}
-          increment={keypad.increment}
-          allowNegative={keypad.loadType === 'bodyweight' && keypad.field === 'weight'}
-          showPlateShortcut={keypad.loadType === 'barbell' || keypad.loadType === 'plateLoaded'}
+          increment={resolveExerciseIncrement(keypadExercise, keypadPref, keypad.unit)}
+          allowNegative={keypadLoadType === 'bodyweight' && keypad.field === 'weight'}
+          showPlateShortcut={keypadLoadType === 'barbell' || keypadLoadType === 'plateLoaded'}
           effortMode={settings.training.effort === 'rpe' ? 'rpe' : 'rir'}
+          {...(locale ? { locale } : {})}
+          decimalSeparator={decimalSeparator}
           opener={keypad.opener}
           onChangeText={(nextText) => {
-            applyKeypadText(nextText, keypad);
+            setKeypad((prev) => (prev ? { ...prev, rawText: nextText, dirty: true } : null));
           }}
           onNudge={(delta) => {
-            const current = Number(keypad.rawText || '0');
-            const base = Number.isFinite(current) ? current : 0;
-            const rawNext = Number((base + delta).toPrecision(10));
-            const clamped =
-              keypad.loadType === 'bodyweight' && keypad.field === 'weight'
-                ? rawNext
-                : Math.max(0, rawNext);
-            applyKeypadText(String(clamped), keypad);
+            setKeypad((prev) => {
+              if (!prev) return null;
+              const parsed = parseDecimal(prev.rawText, {
+                decimalSeparator,
+                allowNegative: keypadLoadType === 'bodyweight' && prev.field === 'weight',
+              });
+              const base = parsed.ok ? parsed.value : 0;
+              const rawNext = Number((base + delta).toPrecision(10));
+              const clamped =
+                keypadLoadType === 'bodyweight' && prev.field === 'weight'
+                  ? rawNext
+                  : Math.max(0, rawNext);
+              return {
+                ...prev,
+                rawText: formatPadNumber(clamped, prev.field === 'reps' ? 0 : 2, locale),
+                dirty: true,
+              };
+            });
           }}
           onToggleUnit={(nextUnit) => {
-            applyKeypadText(keypad.rawText, keypad, nextUnit);
+            setKeypad((prev) => (prev ? { ...prev, unit: nextUnit, dirty: true } : null));
           }}
           onOpenPlates={() => {
-            const val = Number(keypad.rawText);
+            const parsed = parseDecimal(keypad.rawText, {
+              decimalSeparator,
+              allowNegative: false,
+            });
+            const val = parsed.ok && parsed.value > 0 ? parsed.value : 60;
+            const currentSession = keypad;
             setPlateState({
               open: true,
-              exerciseName: keypad.exerciseName,
-              target: { value: Number.isFinite(val) && val > 0 ? val : 60, unit: keypad.unit },
-              barId: null,
-              loadType: keypad.loadType === 'plateLoaded' ? 'plateLoaded' : 'barbell',
+              exerciseName: keypadExerciseName,
+              target: { value: val, unit: keypad.unit },
+              barId: keypadPref?.barId ?? null,
+              loadType: keypadLoadType === 'plateLoaded' ? 'plateLoaded' : 'barbell',
               onApply: (applied) => {
-                applyKeypadText(String(applied.value), keypad, applied.unit);
+                setKeypad((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        rawText: formatPadNumber(applied.value, 2, locale),
+                        unit: applied.unit,
+                        dirty: false,
+                      }
+                    : null,
+                );
+                void commitKeypadSession(currentSession, {
+                  forcePatch: { weight: applied },
+                }).then((res) => {
+                  if (res.ok && res.setId) {
+                    setKeypad((prev) => (prev ? { ...prev, rowId: res.setId as string } : null));
+                  }
+                });
               },
             });
           }}
           onNextField={() => {
-            const order: EditableCellField[] =
-              settings.training.effort !== 'off'
-                ? ['weight', 'reps', 'effort']
-                : ['weight', 'reps'];
-            const idx = order.indexOf(keypad.field);
-            const nextField = order[(idx + 1) % order.length] ?? 'reps';
-            const nextVal =
-              nextField === 'weight'
-                ? keypad.row.values.weight !== null
-                  ? String(keypad.row.values.weight.value)
-                  : ''
-                : nextField === 'reps'
-                  ? keypad.row.values.reps !== null
-                    ? String(keypad.row.values.reps)
-                    : ''
-                  : (settings.training.effort === 'rpe'
-                        ? keypad.row.values.rpe
-                        : keypad.row.values.rir) !== null
-                    ? String(
-                        settings.training.effort === 'rpe'
-                          ? keypad.row.values.rpe
-                          : keypad.row.values.rir,
-                      )
-                    : '';
-            setKeypad({ ...keypad, field: nextField, rawText: nextVal });
+            const currentSession = keypad;
+            void (async () => {
+              const res = currentSession.dirty
+                ? await commitKeypadSession(currentSession)
+                : { ok: true, setId: undefined, record: undefined };
+              const nextRowId = res.setId ?? currentSession.rowId;
+              const order: EditableCellField[] =
+                settings.training.effort !== 'off'
+                  ? ['weight', 'reps', 'effort']
+                  : ['weight', 'reps'];
+              const idx = order.indexOf(currentSession.field);
+              const nextField = order[(idx + 1) % order.length] ?? 'reps';
+
+              // Read live values (from newly written record, live IndexedDB, or current row).
+              let nextValues: SetRowValues | null = res.record
+                ? {
+                    kind: res.record.kind,
+                    weight: res.record.weight,
+                    reps: res.record.reps,
+                    rir: res.record.rir,
+                    rpe: res.record.rpe,
+                    durationSec: res.record.durationSec,
+                    distance: res.record.distance,
+                    completedAt: res.record.completedAt,
+                    pain: res.record.pain,
+                  }
+                : null;
+              if (!nextValues && !nextRowId.startsWith('planned-')) {
+                const stored = await getRecord('sets', nextRowId);
+                if (stored && !stored.deleted) {
+                  nextValues = {
+                    kind: stored.kind,
+                    weight: stored.weight,
+                    reps: stored.reps,
+                    rir: stored.rir,
+                    rpe: stored.rpe,
+                    durationSec: stored.durationSec,
+                    distance: stored.distance,
+                    completedAt: stored.completedAt,
+                    pain: stored.pain,
+                  };
+                }
+              }
+              if (!nextValues) {
+                nextValues =
+                  slotControllersRef.current
+                    .get(currentSession.slotKey)
+                    ?.getRow(nextRowId, currentSession.rowOrder)?.values ?? null;
+              }
+              const nextVal = nextValues
+                ? formatFieldForKeypad(nextValues, nextField, settings.training.effort, locale)
+                : '';
+              setKeypad((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      rowId: nextRowId,
+                      field: nextField,
+                      rawText: nextVal,
+                      dirty: false,
+                      unit: nextValues?.weight?.unit ?? prev.unit,
+                    }
+                  : null,
+              );
+            })();
           }}
           onDoneAndComplete={() => {
-            void keypad.commitComplete(true);
+            const currentSession = keypad;
+            setKeypad(null);
+            void commitKeypadSession(currentSession, { complete: true });
           }}
           onClose={() => {
+            const currentSession = keypad;
             setKeypad(null);
+            if (currentSession.dirty) {
+              void commitKeypadSession(currentSession);
+            }
           }}
         />
       ) : null}

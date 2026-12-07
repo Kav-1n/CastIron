@@ -25,6 +25,7 @@ import {
   exerciseStats as computeCoreExerciseStats,
   type HistorySet,
 } from '@castiron/core/training';
+import { lbToKg } from '@castiron/core/units';
 import {
   getDb,
   getDerived,
@@ -124,7 +125,7 @@ export function computeAllExerciseStats(rows: {
       workout.bodyweight !== null
         ? workout.bodyweight.unit === 'kg'
           ? workout.bodyweight.value
-          : workout.bodyweight.value * 0.45359237
+          : lbToKg(workout.bodyweight.value)
         : bodyweightKgOn(workout.day);
 
     let loadKg: number | null = null;
@@ -133,7 +134,7 @@ export function computeAllExerciseStats(rows: {
         doublePerHandDumbbell: false,
       });
     } else if (set.weight !== null) {
-      const raw = set.weight.unit === 'kg' ? set.weight.value : set.weight.value * 0.45359237;
+      const raw = set.weight.unit === 'kg' ? set.weight.value : lbToKg(set.weight.value);
       loadKg = Number.isFinite(raw) && raw > 0 ? raw : null;
     }
 

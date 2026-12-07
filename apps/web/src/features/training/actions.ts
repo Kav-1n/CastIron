@@ -9,6 +9,12 @@ import { getDb, getMeta, listByIndex, put, putMany, type PutInput, type WriteOp 
 import { todayDay } from '@/lib/dates';
 import { defaultWorkoutName } from './copy';
 import { getLatestTrendWeight, listActiveWorkouts } from './data';
+import {
+  clearDismissedOrders,
+  clearDismissedOrdersForSlot,
+  restoreDismissedOrdersForSlot,
+  setDismissedOrdersMap,
+} from './logger/dismissedOrders';
 import { clearRestTimer } from './logger/restTimer';
 import { checkWorkoutSize } from './sizeGuards';
 
@@ -109,6 +115,7 @@ export async function finishWorkout(
   if (timer && timer.workoutId === workout.id) {
     await clearRestTimer();
   }
+  await clearDismissedOrders(workout.id);
   return updated;
 }
 
@@ -134,14 +141,20 @@ export async function discardWorkout(
   if (timer && timer.workoutId === workout.id) {
     await clearRestTimer();
   }
+  const previousDismissed = await clearDismissedOrders(workout.id);
   return {
     discarded,
-    undo: () =>
-      put('workouts', {
+    undo: async () => {
+      const restored = await put('workouts', {
         ...previous,
         status: 'active',
         endedAt: null,
-      }),
+      });
+      if (Object.keys(previousDismissed).length > 0) {
+        await setDismissedOrdersMap(workout.id, previousDismissed);
+      }
+      return restored;
+    },
   };
 }
 
@@ -165,6 +178,7 @@ export async function deleteWorkoutAndSets(workoutId: string): Promise<{
   if (timer && timer.workoutId === workoutId) {
     await clearRestTimer();
   }
+  const previousDismissed = await clearDismissedOrders(workoutId);
 
   return {
     setIds: liveSetIds,
@@ -174,6 +188,9 @@ export async function deleteWorkoutAndSets(workoutId: string): Promise<{
         ...liveSetIds.map((id): WriteOp => ({ op: 'restore', table: 'sets', id })),
       ];
       await putMany(restoreOps);
+      if (Object.keys(previousDismissed).length > 0) {
+        await setDismissedOrdersMap(workoutId, previousDismissed);
+      }
     },
   };
 }
@@ -234,6 +251,7 @@ export async function removeWorkoutExercise(
     ...setIds.map((id): WriteOp => ({ op: 'remove', table: 'sets', id })),
   ];
   await putMany(ops);
+  const prevSlotDismissed = await clearDismissedOrdersForSlot(workout.id, slotKey);
 
   return {
     undo: async () => {
@@ -246,6 +264,7 @@ export async function removeWorkoutExercise(
         ...setIds.map((id): WriteOp => ({ op: 'restore', table: 'sets', id })),
       ];
       await putMany(restoreOps);
+      await restoreDismissedOrdersForSlot(workout.id, slotKey, prevSlotDismissed);
     },
   };
 }
