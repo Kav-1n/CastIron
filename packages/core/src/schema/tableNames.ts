@@ -1,7 +1,7 @@
 /**
  * The synced table names as a zod-free literal tuple (B4c), so the first render can declare the Dexie stores without
- * loading Zod or the table schemas. `registry.ts` re-exports it as `TABLE_NAMES`, and `base.test.ts` checks that it
- * equals `Object.keys(TABLES)`, in order. Keep this module free of Zod: type imports only.
+ * loading Zod or the table schemas. `registry.ts` re-exports it as `TABLE_NAMES`, and `base-values.test.ts` checks
+ * that it equals `Object.keys(TABLES)`, in order. Keep this module free of Zod: type imports only.
  */
 import type { TableName } from './registry.ts';
 

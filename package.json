@@ -34,13 +34,14 @@
     "check:bundle": "node scripts/check-bundle.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:scripts": "node --test scripts/*.test.ts",
     "e2e": "playwright test",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.json && tsc -p e2e/tsconfig.json",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "audit": "npm audit --audit-level=high",
-    "ci": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run check:bundle && npm run e2e && npm run audit"
+    "ci": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage && npm run test:scripts && npm run build && npm run check:bundle && npm run e2e && npm run audit"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
