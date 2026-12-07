@@ -55,6 +55,9 @@ async function openMeasureSheet(page: Page): Promise<Locator> {
 }
 
 async function shoot(page: Page, name: string, width: number) {
+  // WebKit's screenshot injects an inline style that the app's strict CSP blocks, and the console guard reports it.
+  // The images are review evidence only, so they are taken in Chromium.
+  if (page.context().browser()?.browserType().name() !== 'chromium') return;
   await page.screenshot({ path: `.shots/B7a2/${name}-${String(width)}.png`, fullPage: false });
 }
 
