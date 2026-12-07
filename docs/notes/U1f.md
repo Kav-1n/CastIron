@@ -117,5 +117,26 @@ Captured against a temporary uncommitted demo contribution in `apps/web/src/feat
 
 ## Recommended follow-ups for coordinator
 - `docs/task-specs/Q1.md` lines 44–52: Q1 should use `allowedConsoleErrors`, `watchConsoleErrors`, and `unexpectedErrors` from `e2e/support/test.ts` instead of building its own `allowConsole(pattern, reason)`.
-- B4a's `lib/log.ts` writes to the console, so whichever of B4a and U1f merges second should rerun the full E2E suite under the new guard before merging.
+- B4a's `lib/log.ts` writes to the console, so whichever of B4a and U1f merges second should rerun the full E2E suite under the new guard before merging. (Done below after merging B4a `04beb0b` into `Kav1n/u1f-shell-followups`.)
 - `docs/design/screens/today.md` line 92: note that notices (`order < 20`) stay on top and can be hidden but not moved; add the new copy `"Appears at the top when needed"` to `docs/design/content.md`.
+
+## Integration merge (B4a + review minor 2)
+Merged `Kav1n/feat-fitness-nutrition-app` (`04beb0b`, including B4a) into `Kav1n/u1f-shell-followups` via `9c839f7` (`Merge integration (B4a) into U1f`), resolving the expected single conflict in `apps/web/src/lib/index.ts` by keeping B4a's `./log.ts`, `./broadcast.ts`, and `./idle.ts` exports alongside `useUpdateWaiting` from `./updateStatus`.
+
+Follow-up commit `95f02b4` (`fix(e2e): track CSP violations across context pages and settle db-sw navigations`):
+- **Review minor 2 (`e2e/support/test.ts`, `e2e/console-guard.spec.ts`):** registered the `securitypolicyviolation` init script with `context.addInitScript` and read `window.__cspViolations` across every open HTTP(S) page in `context.pages()` at teardown (updating the doc comment to match). Added two `context.newPage()` self-tests (one confirming `window.__cspViolations` is initialized on `newPage()`, one `test.fail()` proving an inline `<script>` CSP violation on `newPage()` fails even with `allowedConsoleErrors: [/.*/]`). Temporarily removing `expect(watch.csp, ...)` proved the `context.pages()` DOM loop catches the `newPage()` CSP violation on its own across all three projects (`21 passed`, including both WebKit projects).
+- **B4a E2E under the guard (`e2e/db-sw.spec.ts`):** the first post-merge CI run passed 117/120 (2 skipped) with 1 failure in `[iphone-webkit] e2e/db-sw.spec.ts:43`: `"pageerror: Fetch API cannot load http: /localhost:4920/data/manifest.json due to access control checks."` Trace inspection confirmed `apps/web/src/db/catalog.ts` already catches `fetch()` in `try/catch`, and the `pageerror` fired only because `db-sw.spec.ts` navigated `page.goto('/progress')` immediately into a redundant `page.goto('/')` on WebKit while `/progress`'s service-worker-intercepted idle catalog fetch was in flight. Settling `networkidle` before navigations and keeping the return `page.goto('/')` inside the Chromium-only JSON-viewer branch fixed the race with zero allowances; `npx playwright test e2e/db-sw.spec.ts --repeat-each=10` passed all 60/60 test executions across all 3 projects.
+
+### Post-merge CI totals (`$env:E2E_PORT = '4920'`)
+- **`npm run ci` (`95f02b4`):**
+  - `format:check`, `lint`, `typecheck`: clean.
+  - `test:coverage`: **96 passed (96)** files, **2,118 passed (2,118)** tests (`Statements 96.26%`, `Branches 89.09%`, `Functions 95.58%`, `Lines 97.22%`).
+  - `build` + `check:bundle`: `raw 614.14 KB | gzip 191.94 KB` (`PASS: Within 200 KB gzip budget (8.06 KB headroom)`).
+  - `e2e`: **117 passed, 2 skipped** (non-Chromium `db-perf.spec.ts`), **1 failed** — `[iphone-webkit] e2e/shell.spec.ts:121` (`page.goto('/today'): Test timeout of 90000ms exceeded`, known load flake K24; 0 console-guard errors across all B4a and shell specs).
+- **Reruns & remaining stages:**
+  - `npx playwright test e2e/shell.spec.ts --project=iphone-webkit`: **16 passed, 0 skipped** (1.6m).
+  - `npx playwright test e2e/console-guard.spec.ts --repeat-each=3`: **63 passed, 0 skipped** (1.3m, all 3 projects).
+  - `npm run audit`: exited `0` (0 high/critical; 4 pre-existing moderate dev-tooling advisories).
+
+### Allowances after B4a merge
+- **0 allowances** added to any B4a or existing spec (`e2e/db-*.spec.ts`, `e2e/shell.spec.ts`, `e2e/smoke.spec.ts`). Default `allowedConsoleErrors` remains `[]`, and the only allowances remain the 3 self-test probes in `e2e/console-guard.spec.ts` listed above.
