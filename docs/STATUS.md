@@ -1,13 +1,13 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 02:10 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
+_Last updated: 2026-12-07 02:40 EST by the coordinator (Claude Opus 5.5 Max via Antigravity)._
 
 ## Current phase
 **Phase 3: B4a (web data layer, `04beb0b` and follow-up `d4db8bc`), U1f (shell follow-ups and the E2E console
 guard, `ce06003`), A1x (ARCH/ADR amendments, `04de921`), B3b (Node backups, `8b9da90`) and B2b (exercise
-`needs`, `4214004`) are merged. Building: B4b (sync engine), B5a (food diary) and the F1 wave (B6a training, B7a1
-onboarding, targets and wellbeing, B7a2 body metrics). B2c (bodyweight substitutes and catalog fixes) is built
-and in review. The shared bundle fix (`74d0181`, K29) and its rule clarification (`5f32c3c`) are on integration;
+`needs`, `4214004`) are merged. Building: B5a (food diary) and the F1 wave (B6a training, B7a1 onboarding,
+targets and wellbeing, B7a2 body metrics). B4b (sync engine) and B2c (bodyweight substitutes and catalog fixes) are
+built and in review. The shared bundle fix (`74d0181`, K29) and its rule clarification (`5f32c3c`) are on integration;
 B5a, B6a and B7a1 are merging them. The `db-csp` WebKit budget fix (K24, `220c7be`) is on integration.**
 - Research (R1–R7), PRD, ARCHITECTURE v1, ADRs 0001–0008 and the A1x amendment pass (`04de921`) are done.
 - Merged into `Kav1n/feat-fitness-nutrition-app`: B0 scaffold, C0 contracts, B1b domain math, D1 design system,
@@ -27,7 +27,7 @@ B5a, B6a and B7a1 are merging them. The `db-csp` WebKit budget fix (K24, `220c7b
 
   | Task | Dispatch | Model | Worktree | E2E_PORT |
   |---|---|---|---|---|
-  | B4b sync engine | `ctx_7662c23c4666` | claude-opus | `b4b-sync` | 4910 |
+  | B4b review (built by claude-opus `ctx_7662c23c4666`) | `ctx_56e2315a4890` | gemini-carbon | `b4b-sync` | 4915 |
   | B5a food diary | `ctx_b2d06ee4f1e3` | claude-opus | `b5a-food-diary` | 4940 |
   | B6a training | `ctx_941427a86dee` | gemini-neon | `b6a-training` | 4945 |
   | B7a1 onboarding, targets, wellbeing | `ctx_21b4881fd4b0` | claude-sonnet | `b7a1-onboarding` | 4975 |
@@ -97,8 +97,15 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    (told 22:46); B7a2, B2c and B4b got an FYI. B7a1 may edit `apps/web/src/app/Shell.test.tsx` (seed a returning
    user plus B7a2's registry change from `d2abcf5`); when both merge, keep B7a2's registry lines and B7a1's seed
    lines.
-3. **B4b**, **B5a** → cross-family review (gemini-carbon) → fixes → merge. When B4b merges, keep the by-file db
-   imports in `app/boot.ts` and `main.tsx` and add its `startSync` changes.
+3. **B4b**: built (worker_done 02:33, HEAD `6b7003a`) → review running (gemini-4-carbon high `ctx_56e2315a4890`
+   since 02:35, E2E_PORT 4915) → fixes by the author (send to `dispatch:ctx_7662c23c4666`) → merge. When B4b
+   merges, keep the by-file db imports in `app/boot.ts` and `main.tsx` and add its `startSync` changes. **B5a** →
+   cross-family review (gemini-carbon) → fixes → merge; B5a may edit `Shell.test.tsx` with B7a2's exact lines
+   (told 02:22), so the three edits merge cleanly.
+   - **Bundle:** on their own branches B4b reaches 194.24 KB gzip, B5a 195.49 and B7a2 193.70 (base 191.61), and
+     their Today cards, settings and data load lazily as the rule asks. Together the F1 branches will pass 200 KB,
+     so the bundle diet (old scratch `bundle-diet-notes.md`: `TABLE_NAMES` without zod, settings parse off the
+     boot path) lands on integration right after the B4b merge, before the later F1 merges.
 4. **B2c** (spec `8386343`): built by claude-sonnet `ctx_e9f72dcf68b1` (HEAD `cfa8452`; child `b2c-bodyweight`)
    → review running (gemini-4-carbon high `ctx_12cb279d500f` since 23:54, E2E_PORT 4935) → fixes by the author
    (send to `dispatch:ctx_e9f72dcf68b1`) → merge before B6b-1.
