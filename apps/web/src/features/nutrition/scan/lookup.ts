@@ -19,7 +19,9 @@ import {
 import type { UpcFood } from '@castiron/core/schema';
 import {
   findCustomFoodsByBarcode,
+  getDb,
   getFoodCacheByGtin,
+  getMeta,
   putFoodCache,
   touchFoodCache,
   type FoodCacheRow,
@@ -147,24 +149,52 @@ export async function lookupLocal(gtin14: string): Promise<FoundFood | null> {
   return found('cache', gtin14, food, { discontinued: row.food['discontinued'] === true });
 }
 
-let baseUrlPromise: Promise<string | null> | null = null;
+/** The manifest read: the shard folder, null when the manifest is bad or answers with an error, 'offline' on no connection. */
+type ManifestBase = string | null | 'offline';
 
-/** The shard folder from the catalog manifest (`upc.baseUrl`), read once per page. Null when it can't be read. */
-async function upcBaseUrl(fetchFn: typeof fetch): Promise<string | null> {
-  baseUrlPromise ??= (async () => {
-    try {
-      const response = await fetchFn(MANIFEST_URL);
-      if (!response.ok) return null;
-      const json: unknown = await response.json();
-      const upc = (json as { upc?: { baseUrl?: unknown } } | null)?.upc;
-      const base = upc?.baseUrl;
-      return typeof base === 'string' && base.startsWith('/') && base.endsWith('/') ? base : null;
-    } catch {
-      return null;
-    }
-  })();
+let baseUrlPromise: Promise<ManifestBase> | null = null;
+
+async function readManifest(fetchFn: typeof fetch): Promise<ManifestBase> {
+  let response: Response;
+  try {
+    response = await fetchFn(MANIFEST_URL);
+  } catch (error) {
+    // A fetch that rejects with a TypeError never reached a server: the device is offline (or the worker isn't ready).
+    return error instanceof TypeError ? 'offline' : null;
+  }
+  try {
+    if (!response.ok) return null;
+    const json: unknown = await response.json();
+    const upc = (json as { upc?: { baseUrl?: unknown } } | null)?.upc;
+    const base = upc?.baseUrl;
+    return typeof base === 'string' && base.startsWith('/') && base.endsWith('/') ? base : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The shard folder of the release this device last loaded, so shards that are already cached still resolve offline. */
+async function storedUpcBaseUrl(): Promise<string | null> {
+  try {
+    const catalog = await getMeta(getDb(), 'catalog');
+    const release = catalog?.release;
+    return typeof release === 'string' && /^[\w.-]+$/.test(release)
+      ? `/data/upc/${release}/`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The shard folder from the catalog manifest (`upc.baseUrl`), read once per page. Null when the manifest can't be
+ * used; 'offline' when it couldn't be fetched at all and no release is stored (a failed read is never remembered).
+ */
+async function upcBaseUrl(fetchFn: typeof fetch): Promise<ManifestBase> {
+  baseUrlPromise ??= readManifest(fetchFn);
   const base = await baseUrlPromise;
-  if (base === null) baseUrlPromise = null;
+  if (base === null || base === 'offline') baseUrlPromise = null;
+  if (base === 'offline') return (await storedUpcBaseUrl()) ?? 'offline';
   return base;
 }
 
@@ -175,10 +205,14 @@ export function resetUpcBaseUrlForTests(): void {
 
 type ShardOutcome = FoundFood | 'miss' | 'offline';
 
-/** Tier 2: the USDA Branded shard for this code. A 404, an unreadable shard or a missing manifest is a clean miss. */
+/**
+ * Tier 2: the USDA Branded shard for this code. A 404, an unreadable shard or a bad manifest is a clean miss; a network
+ * failure (of the manifest or of the shard) is offline.
+ */
 async function lookupShard(gtin14: string, deps: LookupDeps): Promise<ShardOutcome> {
   const fetchFn = deps.fetch ?? fetch;
   const base = await upcBaseUrl(fetchFn);
+  if (base === 'offline') return 'offline';
   if (base === null) return 'miss';
   let response: Response;
   try {

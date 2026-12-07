@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FoodCacheRow } from '@/db';
 import { findCustomFoodsByBarcode } from '@/db';
+import { shardKey } from '@castiron/core/nutrition';
 import { createOffLimiter } from '../off/limiter';
 import { loggableFromCacheRow, lookupLocal, resetUpcBaseUrlForTests, runLookup } from './lookup';
 
 const cache = vi.hoisted(() => new Map<string, unknown>());
 const customFoods = vi.hoisted((): { current: unknown[] } => ({ current: [] }));
+const catalogMeta = vi.hoisted((): { current: unknown } => ({ current: undefined }));
 
 vi.mock('@/db', () => ({
   findCustomFoodsByBarcode: vi.fn(() => Promise.resolve(customFoods.current)),
@@ -20,6 +22,8 @@ vi.mock('@/db', () => ({
     return Promise.resolve(row);
   }),
   touchFoodCache: vi.fn(() => Promise.resolve(true)),
+  getDb: vi.fn(() => ({})),
+  getMeta: vi.fn(() => Promise.resolve(catalogMeta.current)),
 }));
 
 const GTIN = '00011110869562';
@@ -96,6 +100,7 @@ const OFF_FOUND = (): Response =>
 beforeEach(() => {
   cache.clear();
   customFoods.current = [];
+  catalogMeta.current = undefined;
   resetUpcBaseUrlForTests();
 });
 
@@ -221,6 +226,84 @@ describe('runLookup tiers', () => {
       fetch: net({ shard: 'offline' }).fetch,
     });
     expect(result).toEqual({ kind: 'offline', gtin14: GTIN });
+  });
+
+  it('reports offline, not a miss, when the manifest cannot be fetched (consent asked: no dialog, no OFF request)', async () => {
+    for (const gate of ['ask', 'never', 'go'] as const) {
+      resetUpcBaseUrlForTests();
+      const calls: string[] = [];
+      const fetchStub = ((input: RequestInfo | URL) => {
+        calls.push(urlOf(input));
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }) as typeof fetch;
+      const result = await runLookup(GTIN, 'ean_13', gate, { fetch: fetchStub, off: offDeps });
+      expect(result, gate).toEqual({ kind: 'offline', gtin14: GTIN });
+      expect(
+        calls.filter((url) => url.includes('openfoodfacts.org')),
+        gate,
+      ).toEqual([]);
+    }
+  });
+
+  it('forgets a failed manifest read, so the next lookup reads it again', async () => {
+    const offline = (() => Promise.reject(new TypeError('Failed to fetch'))) as typeof fetch;
+    await expect(runLookup(GTIN, 'ean_13', 'ask', { fetch: offline })).resolves.toMatchObject({
+      kind: 'offline',
+    });
+    const stub = net({ shard: 'hit' });
+    await expect(runLookup(GTIN, 'ean_13', 'ask', { fetch: stub.fetch })).resolves.toMatchObject({
+      kind: 'found',
+      tier: 'upc',
+    });
+  });
+
+  it('falls back to the stored catalog release when the manifest is unreachable, so cached shards resolve', async () => {
+    catalogMeta.current = { release: '2026-10-29', source: 'full', hashes: {}, loadedAt: 1 };
+    const calls: string[] = [];
+    const fetchStub = (async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      calls.push(url);
+      if (url === '/data/manifest.json') throw new TypeError('Failed to fetch');
+      return json({ format: 1, release: '2026-10-29', items: { [GTIN]: SHARD_ITEM } });
+    }) as typeof fetch;
+    const result = await runLookup(GTIN, 'ean_13', 'ask', { fetch: fetchStub });
+    expect(result).toMatchObject({ kind: 'found', tier: 'upc' });
+    expect(calls).toContain(`/data/upc/2026-10-29/${shardKey(GTIN)}.json`);
+    // With the stored release but no cached shard, the shard fetch fails too: still offline.
+    resetUpcBaseUrlForTests();
+    cache.clear();
+    const noShard = (async (input: RequestInfo | URL) => {
+      urlOf(input);
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+    await expect(runLookup(GTIN, 'ean_13', 'ask', { fetch: noShard })).resolves.toEqual({
+      kind: 'offline',
+      gtin14: GTIN,
+    });
+  });
+
+  it('still counts a 404, a server error or a malformed manifest as a miss', async () => {
+    const answers: (() => Response)[] = [
+      () => json({}, 404),
+      () => json({}, 500),
+      () => new Response('not json', { status: 200 }),
+      () => json({ upc: { baseUrl: 'https://elsewhere.example/' } }),
+      () => json({}),
+    ];
+    for (const [index, answer] of answers.entries()) {
+      resetUpcBaseUrlForTests();
+      const calls: string[] = [];
+      const fetchStub = ((input: RequestInfo | URL) => {
+        calls.push(urlOf(input));
+        return Promise.resolve(answer());
+      }) as typeof fetch;
+      const asked = await runLookup(GTIN, 'ean_13', 'ask', { fetch: fetchStub });
+      expect(asked, String(index)).toEqual({ kind: 'needConsent', gtin14: GTIN });
+      resetUpcBaseUrlForTests();
+      const denied = await runLookup(GTIN, 'ean_13', 'never', { fetch: fetchStub });
+      expect(denied, String(index)).toEqual({ kind: 'notFound', gtin14: GTIN, denied: true });
+      expect(calls.every((url) => url === '/data/manifest.json')).toBe(true);
+    }
   });
 
   it('shows a calm card for a store or variable-measure code with zero requests', async () => {
