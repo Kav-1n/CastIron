@@ -1,4 +1,4 @@
-import { expect, test } from './support/test';
+import { expect, test, unexpectedErrors, WEBKIT_CANCELLED_DATA_FETCH } from './support/test';
 
 test.describe('console guard self-test', () => {
   test('fails on an unexpected console.error', async ({ page }) => {
@@ -99,5 +99,37 @@ test.describe('console guard self-test', () => {
     await secondPage.goto('/today');
     const installed = await secondPage.evaluate(() => Array.isArray(window.__cspViolations));
     expect(installed).toBe(true);
+  });
+
+  test('the built-in WebKit allowance matches only a cancelled same-origin /data/ JSON fetch', () => {
+    const allowed = [WEBKIT_CANCELLED_DATA_FETCH];
+    // As Playwright reports it (split at the first colon), and as a console line.
+    const cancelled = [
+      'pageerror: Fetch API cannot load http: /localhost:4925/data/exercises.395994fd58c8.json due to access control checks.',
+      'console.error: Fetch API cannot load http://localhost:4925/data/foods-generic.0123abcd.json due to access control checks. (http://localhost:4925/today:0)',
+    ];
+    expect(unexpectedErrors(cancelled, allowed)).toEqual([]);
+    const others = [
+      'pageerror: Fetch API cannot load http: /localhost:4925/api/sync/pull due to access control checks.',
+      'pageerror: Fetch API cannot load https: /example.com/data/foods.json due to access control checks.',
+      'pageerror: Fetch API cannot load http: /localhost:4925/data/app.js due to access control checks.',
+      'pageerror: TypeError: Load failed',
+      'console.error: castiron-guard-probe (http://localhost:4925/today:1)',
+    ];
+    expect(unexpectedErrors(others, allowed)).toEqual(others);
+  });
+
+  test('allows a cancelled /data/ fetch message in WebKit only', async ({ page, browserName }) => {
+    // In Chromium the same line must still fail the test.
+    if (browserName !== 'webkit') test.fail();
+    await page.goto('/today');
+    await Promise.all([
+      page.waitForEvent('console', (message) => message.type() === 'error'),
+      page.evaluate(() => {
+        console.error(
+          `Fetch API cannot load ${location.origin}/data/foods.0123abcd.json due to access control checks.`,
+        );
+      }),
+    ]);
   });
 });
