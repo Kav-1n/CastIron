@@ -120,29 +120,28 @@ describe('classify', () => {
     ).toEqual({ kind: 'invalid', reason: 'generic' });
   });
 
-  it('is a customSplit with the balanced fallback only when that one is ok', () => {
+  it('is a customSplit with the balanced fallback when a real in-bounds split overflows the energy', () => {
     const custom: CheckInInput = {
       ...base,
-      macros: {
-        ...base.macros,
-        preset: 'custom',
-        custom: { proteinGPerKg: 2, fatPct: 30 },
-      },
+      macros: { ...base.macros, preset: 'custom', custom: { proteinGPerKg: 4, fatPct: 80 } },
     };
+    const { proposal, fallback } = proposeWithFallback(custom);
+    expect(proposal).toMatchObject({ status: 'invalid', reason: 'customSplit' });
+    expect(fallback?.status).toBe('ok');
+    // The fallback is the same check-in with the balanced preset.
+    expect(fallback).toEqual(
+      proposeCheckIn({ ...custom, macros: { ...custom.macros, preset: 'balanced' } }),
+    );
+  });
+
+  it('builds no fallback for an invalid proposal that is not a customSplit', () => {
     const { proposal, fallback } = proposeWithFallback({
-      ...custom,
-      macros: { ...custom.macros, custom: { proteinG: 400, fatG: 200, carbsG: 600 } as never },
+      ...base,
+      profile: { ...base.profile, heightCm: 0 },
     });
-    // The helper only builds a fallback for a customSplit proposal; whether this input is one is the core's call.
-    if (
-      proposal.status === 'invalid' &&
-      'reason' in proposal &&
-      proposal.reason === 'customSplit'
-    ) {
-      expect(fallback?.status).toBe('ok');
-    } else {
-      expect(fallback).toBeNull();
-    }
+    expect(proposal.status).toBe('invalid');
+    expect(proposal).not.toMatchObject({ reason: 'customSplit' });
+    expect(fallback).toBeNull();
   });
 
   it('keeps customSplit details and drops a fallback that is not ok', () => {

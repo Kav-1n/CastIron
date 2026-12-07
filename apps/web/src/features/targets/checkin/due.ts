@@ -2,10 +2,10 @@
  * Live reads of the check-in log and the "is it due" rule. The rule itself is `isCheckInDue` in `@castiron/core`
  * (see `schedule.ts`); this file adds the live records and the gates around it (mode, Numbers-light, life stage).
  */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useByIndex, useSettings, useTargets } from '@/db';
-import { todayDay } from '@/lib/dates';
 import { isDueToday, latestAdaptive, nextDueDay, sortedLive, type CheckInRecord } from './schedule';
+import { useToday } from './useToday';
 
 const ALL_DAYS: readonly [string, string] = ['0000-01-01', '9999-12-31'];
 
@@ -50,6 +50,6 @@ export function useCheckInSchedule(today: string): CheckInDueState | undefined {
  * and no pregnancy or lactation stage. `false` until the records are read.
  */
 export function useCheckInDue(): boolean {
-  const [today] = useState(() => todayDay());
+  const today = useToday();
   return useCheckInSchedule(today)?.due ?? false;
 }

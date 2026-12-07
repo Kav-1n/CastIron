@@ -5,7 +5,6 @@
 import type { ReactNode } from 'react';
 import { TDEE_RULE } from '@castiron/core/nutrition';
 import type { EnergyUnit } from '@castiron/core/schema';
-import { Card } from '@/ui/Card';
 import { RouteLink } from '../nav';
 import { UNDER_18_NOTICE } from '../copy';
 import { INCOMPLETE_PROFILE_NOTICE } from '../sections/ModeGoalSections';
@@ -19,6 +18,7 @@ import {
   WARM_UP_TITLE,
 } from './copy';
 import { formatEnergy } from '@/lib/format';
+import { TitledCard } from './TitledCard';
 import type { CheckInView, WarmUpData } from './view';
 
 function Text({ children }: { readonly children: ReactNode }) {
@@ -39,7 +39,7 @@ export function daysNeededLine(daysNeeded: number): string {
 
 function WarmUp({ data }: { readonly data: WarmUpData | null }) {
   return (
-    <Card title={WARM_UP_TITLE}>
+    <TitledCard title={WARM_UP_TITLE}>
       {data === null ? null : (
         <>
           <Text>{coverageLine(data)}</Text>
@@ -53,7 +53,7 @@ function WarmUp({ data }: { readonly data: WarmUpData | null }) {
           ? 'Your current targets stay active meanwhile.'
           : 'Your starting formula targets stay active meanwhile.'}
       </Text>
-    </Card>
+    </TitledCard>
   );
 }
 
@@ -65,6 +65,8 @@ export interface StateCardProps {
   readonly lifeStageFormula: string;
   /** Accept for the balanced fallback of an invalid custom split. */
   readonly splitActions?: ReactNode;
+  /** The refusal or save-failure lines of that Accept, shown above its button. */
+  readonly splitFeedback?: ReactNode;
 }
 
 /** One card for every state that has no proposal to accept on its own. */
@@ -74,79 +76,81 @@ export function StateCard({
   lifeStageText,
   lifeStageFormula,
   splitActions,
+  splitFeedback,
 }: StateCardProps) {
   switch (view.kind) {
     case 'paused':
       return (
-        <Card title="Check-ins are paused">
+        <TitledCard title="Check-ins are paused">
           <Text>{NUMBERS_LIGHT_PAUSE_COPY}</Text>
           <RouteLink to="/settings/wellbeing">Open wellbeing settings</RouteLink>
-        </Card>
+        </TitledCard>
       );
     case 'notAdaptive':
       return (
-        <Card title="Adaptive check-ins are off">
+        <TitledCard title="Adaptive check-ins are off">
           <Text>{NOT_ADAPTIVE_COPY}</Text>
           <RouteLink to="/targets">Open Targets</RouteLink>
-        </Card>
+        </TitledCard>
       );
     case 'incompleteProfile':
       return (
-        <Card title="Finish your profile">
+        <TitledCard title="Finish your profile">
           <Text>{INCOMPLETE_PROFILE_NOTICE}</Text>
           <RouteLink to="/targets">Open Targets</RouteLink>
-        </Card>
+        </TitledCard>
       );
     case 'needsWeight':
       return (
-        <Card title="Add a weigh-in">
+        <TitledCard title="Add a weigh-in">
           <Text>{NEEDS_WEIGHT_COPY}</Text>
           <RouteLink to="/body">Open Body</RouteLink>
-        </Card>
+        </TitledCard>
       );
     case 'underAge':
       return (
-        <Card title="Targets are off">
+        <TitledCard title="Targets are off">
           <Text>{UNDER_18_NOTICE}</Text>
-        </Card>
+        </TitledCard>
       );
     case 'lowBmi':
       return (
-        <Card title="Weight-loss targets are paused">
+        <TitledCard title="Weight-loss targets are paused">
           <Text>{LOW_BMI_COPY}</Text>
           <RouteLink to="/targets">Open Targets</RouteLink>
-        </Card>
+        </TitledCard>
       );
     case 'lifeStage':
       return (
-        <Card title="Pregnancy and lactation mode">
+        <TitledCard title="Pregnancy and lactation mode">
           <Text>{lifeStageText}</Text>
           <Text>{lifeStageFormula}</Text>
-        </Card>
+        </TitledCard>
       );
     case 'warmUp':
       return <WarmUp data={view.data} />;
     case 'invalid':
       if (view.reason === 'customSplit') {
         return (
-          <Card title="Your split needs a change">
+          <TitledCard title="Your split needs a change">
             <Text>{INVALID_SPLIT_COPY}</Text>
             <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
               {formatEnergy(view.energyKcal, energyUnit)} is below the{' '}
               {formatEnergy(view.minimumKcal, energyUnit)} this split needs.
             </p>
+            {splitFeedback}
             <div className="flex flex-wrap items-center gap-2">
               {splitActions}
               <RouteLink to="/targets">Edit split</RouteLink>
             </div>
-          </Card>
+          </TitledCard>
         );
       }
       return (
-        <Card title="We couldn't compute a check-in">
+        <TitledCard title="We couldn't compute a check-in">
           <Text>{INVALID_GENERIC_COPY}</Text>
           <RouteLink to="/targets">Open Targets</RouteLink>
-        </Card>
+        </TitledCard>
       );
   }
 }

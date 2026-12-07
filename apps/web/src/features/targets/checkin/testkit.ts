@@ -20,7 +20,7 @@ export interface ProfileOptions {
   readonly pal?: number;
   readonly lifeStage?: LifeStage;
   readonly numbersLight?: boolean;
-  readonly energy?: 'kcal' | 'kJ';
+  readonly energy?: 'kcal' | 'kj';
   readonly birthYearMonth?: string;
 }
 
@@ -40,7 +40,7 @@ export async function seedProfile(options: ProfileOptions = {}): Promise<void> {
     },
     units: { ...settings.units, energy: options.energy ?? settings.units.energy },
     wellbeing: { ...settings.wellbeing, numbersLight: options.numbersLight ?? false },
-  } as never);
+  });
 }
 
 export async function seedTargets(patch: Record<string, unknown>): Promise<void> {

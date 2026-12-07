@@ -21,6 +21,14 @@ function kcalOf(text: string | null): number {
   return Number((text ?? '').replace(/[^\d]/g, ''));
 }
 
+async function runCommand(page: Page, query: string): Promise<void> {
+  await page.keyboard.press('Control+k');
+  const search = page.getByLabel('Search commands and actions');
+  await expect(search).toBeVisible();
+  await search.fill(query);
+  await page.keyboard.press('Enter');
+}
+
 async function openCheckIn(page: Page): Promise<void> {
   await page.goto('/check-in');
   await expect(page.getByRole('heading', { level: 1, name: 'Weekly check-in' })).toBeVisible();
@@ -43,6 +51,27 @@ test.describe('weekly check-in flow (TG-2, TG-3, TG-7)', () => {
     await expectNoAxeViolations(page);
     await shot(page, 'warm-up');
   });
+
+  for (const width of [390, 320]) {
+    test(`[TG-2] the warm-up title wraps instead of truncating at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await seedRecords(page, warmUpUser());
+      await openCheckIn(page);
+      const heading = page.getByRole('heading', {
+        level: 2,
+        name: 'Adaptive expenditure is warming up',
+      });
+      await expect(heading).toBeVisible();
+      const fits = await heading.evaluate((node) => ({
+        clipped: node.scrollWidth > node.clientWidth,
+        ellipsis: getComputedStyle(node).textOverflow === 'ellipsis',
+        overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      }));
+      expect(fits).toEqual({ clipped: false, ellipsis: false, overflowX: false });
+      await expectNoAxeViolations(page);
+      if (width === 390) await shot(page, 'warm-up-390');
+    });
+  }
 
   test('[TG-2] the ready state shows what changed, the effective date and the rule behind it', async ({
     page,
@@ -143,6 +172,31 @@ test.describe('weekly check-in flow (TG-2, TG-3, TG-7)', () => {
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Undo last check-in' }).click();
     await expect.poll(async () => (await liveRows(page, 'checkIns')).length).toBe(1);
+    await expect(dialog).toBeHidden();
+    // K33: a confirm that closes its dialog must not leave an orphaned role=img node behind.
+    await expectNoAxeViolations(page);
+  });
+
+  test('[TG-3] the palette cannot record a second check-in on the already-checked-in screen', async ({
+    page,
+  }) => {
+    await seedRecords(page, readyUser({ targets: { checkInWeekday: (todayWeekday() + 3) % 7 } }));
+    await openCheckIn(page);
+    await page.getByRole('button', { name: 'Accept' }).click();
+    await expect(page).toHaveURL(/\/today$/);
+    await openCheckIn(page);
+    await expect(page.getByText(/^Last check-in: /)).toBeVisible();
+    expect(await liveRows(page, 'checkIns')).toHaveLength(2);
+
+    for (const command of ['Accept check-in', 'Keep current targets']) {
+      await runCommand(page, command);
+      await expect(page.getByRole('status').filter({ hasText: /already checked in/ })).toHaveText(
+        "You've already checked in this week.",
+      );
+      await expect(page).toHaveURL(/\/check-in$/);
+      await page.waitForTimeout(300);
+      expect(await liveRows(page, 'checkIns')).toHaveLength(2);
+    }
   });
 
   test('[TG-7] after 12 weeks in a deficit a maintenance break is offered, and Switch to maintain changes the goal', async ({
@@ -157,6 +211,8 @@ test.describe('weekly check-in flow (TG-2, TG-3, TG-7)', () => {
     await page.getByRole('button', { name: 'Switch to maintain' }).click();
     await expect(toast(page).getByText('Switched to Maintain')).toBeVisible();
     await expect.poll(async () => (await readTable(page, 'targets'))[0]?.goal).toBe('maintain');
+    // K33: the card unmounts after the switch; no orphaned role=img node may remain.
+    await expectNoAxeViolations(page);
     const goalChanges = (await liveRows(page, 'checkIns')).filter(
       (row) => row.kind === 'goalChange',
     );

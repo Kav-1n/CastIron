@@ -191,3 +191,19 @@ function vectorRecordsWithoutDiary(): Record<string, readonly Record<string, unk
   const { bodyMetrics } = vectorRecords();
   return { bodyMetrics: bodyMetrics ?? [] };
 }
+
+test.describe('weekly check-in in German', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('[TG-2] the effective date names only the month and day, with no English weekday', async ({
+    page,
+  }) => {
+    await seedRecords(page, readyUser());
+    await openCheckIn(page);
+    const line = page.getByText(/^Effective from today \(/);
+    await expect(line).toBeVisible();
+    const text = (await line.textContent()) ?? '';
+    expect(text).toMatch(/^Effective from today \(\d{1,2}\. [A-Za-zäöüÄÖÜ]+\.?\)\./);
+    expect(text).not.toMatch(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Mo|Di|Mi|Do|Fr|Sa|So)\b/);
+  });
+});

@@ -4,7 +4,7 @@ import { Disclosure, DisclosurePanel } from 'react-aria-components/Disclosure';
 import { Heading } from 'react-aria-components/Heading';
 import { ChevronDown } from 'lucide-react';
 import { formatEnergy, formatMass, formatNumber } from '@/lib/format';
-import { CLAMP_COPY, formatRange } from './copy';
+import { clampCopy, formatRange } from './copy';
 import type { OkProposal } from './view';
 
 const GOAL_LABEL: Readonly<Record<string, string>> = {
@@ -31,7 +31,9 @@ export function WhyThisNumber({
 }: WhyThisNumberProps) {
   if (numbersLight) return null;
   const { inputs } = proposal;
-  const rate = inputs.goal.ratePctPerWeek;
+  // The rate core used (0 for Maintain, capped for Lose and Gain), never the stored preference.
+  const rate = Math.abs(inputs.goalResult.ratePctPerWeek);
+  const showRate = (inputs.goal.goal === 'lose' || inputs.goal.goal === 'gain') && rate > 0;
   const rows: { readonly label: string; readonly value: string }[] = [
     {
       label: 'Trend weight',
@@ -62,7 +64,7 @@ export function WhyThisNumber({
       label: 'Goal',
       value:
         (GOAL_LABEL[inputs.goal.goal] ?? inputs.goal.goal) +
-        (typeof rate === 'number' && rate !== 0 ? ` · ${formatNumber(rate)}% a week` : ''),
+        (showRate ? ` · ${formatNumber(rate, { maximumFractionDigits: 2 })}% a week` : ''),
     },
     { label: 'Rule version', value: String(inputs.ruleVersion) },
   ];
@@ -90,7 +92,7 @@ export function WhyThisNumber({
               </div>
             ))}
           </dl>
-          <p className="m-0">{CLAMP_COPY}</p>
+          <p className="m-0">{clampCopy(energyUnit)}</p>
         </div>
       </DisclosurePanel>
     </Disclosure>

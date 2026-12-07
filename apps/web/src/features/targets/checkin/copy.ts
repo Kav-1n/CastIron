@@ -2,7 +2,7 @@
  * The words of the weekly check-in (TG-2, TG-3, TG-7, WB-2, WB-4). Pure strings and tiny formatters: nothing here
  * imports the database, so the eager commands and the lazy page can share it.
  */
-import { kcalToKj, LIFE_STAGE_KCAL, type LifeStage } from '@castiron/core/nutrition';
+import { kcalToKj, LIFE_STAGE_KCAL, TDEE_RULE, type LifeStage } from '@castiron/core/nutrition';
 import type { EnergyUnit } from '@castiron/core/schema';
 import { formatDayHeading } from '@/lib/dates';
 import { formatEnergy, formatUncertainty } from '@/lib/format';
@@ -16,6 +16,9 @@ export const INVALID_GENERIC_COPY =
   "Castiron couldn't compute a check-in from your current data. Check your details on Targets.";
 export const NUMBERS_LIGHT_PAUSE_COPY =
   'Weekly check-ins are paused while Numbers-light is on. Turn it off in Settings to resume.';
+export const ALREADY_CHECKED_IN_COPY = "You've already checked in this week.";
+export const CHECK_IN_LOADING_COPY = 'Your weekly check-in is still loading.';
+export const CHECK_IN_BUSY_COPY = 'Your check-in is being saved.';
 export const NO_EARLIER_TARGETS_COPY = 'There are no earlier targets to keep.';
 export const NEEDS_WEIGHT_COPY =
   'Add a weigh-in so Castiron can work out your trend weight. Then your weekly check-in can start.';
@@ -23,7 +26,10 @@ export const WARM_UP_TITLE = 'Adaptive expenditure is warming up';
 export const PAST_DAYS_COPY = 'Past days keep earlier targets.';
 export const SAVE_ERROR_COPY = "Couldn't save your check-in. Nothing was changed. Try again.";
 export const UNDO_ERROR_COPY = "Couldn't undo the check-in. Try again.";
-export const CLAMP_COPY = 'Changes are limited to ±max(100 kcal, 5%) a week.';
+/** The weekly clamp of the published targets, with core's minimum step in the user's energy unit (100 kcal / 418 kJ). */
+export function clampCopy(unit: EnergyUnit): string {
+  return `Changes are limited to ±max(${formatEnergy(TDEE_RULE.minWeeklyLimitKcal, unit)}, 5%) a week.`;
+}
 export const BREAK_COPY =
   '12 weeks in a deficit — consider a 1–2 week maintenance break to support recovery and training output.';
 

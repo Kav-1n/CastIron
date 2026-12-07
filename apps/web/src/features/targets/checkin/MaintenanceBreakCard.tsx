@@ -75,7 +75,7 @@ export function MaintenanceBreakCard({ input, onSwitched }: MaintenanceBreakCard
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" isPending={busy} onPress={() => void switchToMaintain()}>
+        <Button variant="primary" isDisabled={busy} onPress={() => void switchToMaintain()}>
           Switch to maintain
         </Button>
         <Button

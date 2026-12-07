@@ -1,8 +1,8 @@
 /** `/check-in` (TG-2, TG-3, TG-7, WB-2, WB-4, WB-5): the weekly check-in page. */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { NOTE_MAX } from '@castiron/core/schema';
 import { useSettings, useTargets } from '@/db';
 import { useWeightTrend } from '@/features/body';
-import { todayDay } from '@/lib/dates';
 import { Button } from '@/ui/Button';
 import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
 import { announcePolite } from '@/ui/Toast';
@@ -12,26 +12,28 @@ import { StateCard } from './StateCards';
 import { LastCheckInCard } from './LastCheckInCard';
 import { MaintenanceBreakCard } from './MaintenanceBreakCard';
 import { WhyThisNumber } from './WhyThisNumber';
+import { DecisionFeedback } from './DecisionFeedback';
 import { TextField } from '@/ui/TextField';
 import {
+  ALREADY_CHECKED_IN_COPY,
   CHECK_IN_TITLE,
+  CHECK_IN_BUSY_COPY,
+  CHECK_IN_LOADING_COPY,
   LIFE_STAGE_FORMULA_COPY,
   lifeStageNotice,
   NO_EARLIER_TARGETS_COPY,
-  SAVE_ERROR_COPY,
 } from './copy';
 import { useCheckIns } from './due';
 import { setCheckInHandlers } from './handlers';
 import { isDueToday, isMaintenanceBreakDue, latestAdaptive, nextDueDay } from './schedule';
 import { useTdee } from './tdee-cache';
 import { useDecisionActions } from './useDecisionActions';
+import { useToday } from './useToday';
 import { useProposal } from './useProposal';
 import { classify, type CheckInView, type OkProposal } from './view';
 
-const NOTE_MAX_LENGTH = 500;
-
 export function CheckInPage() {
-  const [today] = useState(() => todayDay());
+  const today = useToday();
   const settings = useSettings();
   const targets = useTargets();
   const energyUnit = settings.units.energy;
@@ -57,9 +59,16 @@ export function CheckInPage() {
         })
       : null;
 
+  const last = checkIns === undefined ? null : latestAdaptive(checkIns);
+  const scheduleDue =
+    checkIns === undefined ? true : isDueToday(checkIns, today, targets.checkInWeekday);
+  // The decision controls are on screen only with the check-ins loaded and the "already checked in" card absent.
+  const showingLast = last !== null && !scheduleDue;
+  const decidable = checkIns !== undefined && !showingLast;
+
   // The proposal Accept would write, and the one Keep current reads (`null` while there is nothing to decide).
   const acceptProposal: OkProposal | null =
-    view === null
+    !decidable || view === null
       ? null
       : view.kind === 'ok'
         ? view.proposal
@@ -73,26 +82,37 @@ export function CheckInPage() {
       ? acceptProposal
       : null;
   const keepUnavailable = keepProposal !== null && keepProposal.inputs.previousTargets === null;
-
-  const last = checkIns === undefined ? null : latestAdaptive(checkIns);
-  const scheduleDue =
-    checkIns === undefined ? true : isDueToday(checkIns, today, targets.checkInWeekday);
+  // Why the palette commands do nothing when the decision controls are not on screen.
+  const idleReason = showingLast
+    ? ALREADY_CHECKED_IN_COPY
+    : !decidable || view === null
+      ? CHECK_IN_LOADING_COPY
+      : null;
 
   // The palette commands run the same handlers as the buttons; with nothing to do they say so.
-  const latest = useRef({ acceptProposal, keepProposal, keepUnavailable, actions });
+  const latest = useRef({ acceptProposal, keepProposal, keepUnavailable, idleReason, actions });
   useEffect(() => {
-    latest.current = { acceptProposal, keepProposal, keepUnavailable, actions };
+    latest.current = { acceptProposal, keepProposal, keepUnavailable, idleReason, actions };
   });
   useEffect(() => {
     setCheckInHandlers({
       accept: () => {
-        const { acceptProposal: proposal, actions: current } = latest.current;
-        if (proposal === null) announcePolite('There is no check-in to accept right now.');
+        const { acceptProposal: proposal, idleReason: why, actions: current } = latest.current;
+        if (current.busy) announcePolite(CHECK_IN_BUSY_COPY);
+        else if (proposal === null)
+          announcePolite(why ?? 'There is no check-in to accept right now.');
         else current.run('accept', proposal);
       },
       keepCurrent: () => {
-        const { keepProposal: proposal, keepUnavailable: none, actions: current } = latest.current;
-        if (proposal === null) announcePolite('There is no check-in to keep right now.');
+        const {
+          keepProposal: proposal,
+          keepUnavailable: none,
+          idleReason: why,
+          actions: current,
+        } = latest.current;
+        if (current.busy) announcePolite(CHECK_IN_BUSY_COPY);
+        else if (proposal === null)
+          announcePolite(why ?? 'There is no check-in to keep right now.');
         else if (none) announcePolite(NO_EARLIER_TARGETS_COPY);
         else current.run('keepCurrent', proposal);
       },
@@ -137,23 +157,9 @@ export function CheckInPage() {
           label="Note (optional)"
           value={actions.note}
           onChange={actions.setNote}
-          maxLength={NOTE_MAX_LENGTH}
+          maxLength={NOTE_MAX}
         />
-        {actions.unsafeLines.length > 0 ? (
-          <ul
-            role="alert"
-            className="m-0 flex list-disc flex-col gap-1 pl-5 text-[length:var(--text-sm)] text-danger-text"
-          >
-            {actions.unsafeLines.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        ) : null}
-        {actions.saveFailed ? (
-          <p role="alert" className="m-0 text-[length:var(--text-sm)] text-danger-text">
-            {SAVE_ERROR_COPY}
-          </p>
-        ) : null}
+        <DecisionFeedback actions={actions} />
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <Button
             variant="primary"
@@ -226,6 +232,7 @@ export function CheckInPage() {
           energyUnit={energyUnit}
           lifeStageText=""
           lifeStageFormula=""
+          splitFeedback={<DecisionFeedback actions={actions} />}
           splitActions={
             fallback === null ? null : (
               <Button

@@ -11,8 +11,9 @@ import {
 } from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteDatabase, getDb, getTargets, listAll } from '@/db';
-import { addDays, todayDay, weekdayOf } from '@/lib/dates';
+import { addDays, dateFromDay, todayDay, weekdayOf } from '@/lib/dates';
 import { READ_ONLY_NOTICE } from '../copy';
+import { effectiveDayText } from './ProposalCards';
 import {
   freshDatabase,
   seedCheckIn,
@@ -26,7 +27,23 @@ import {
 
 vi.setConfig({ testTimeout: 30_000 });
 
-const control = vi.hoisted(() => ({ mode: 'normal' }));
+const control = vi.hoisted(() => ({
+  mode: 'normal',
+  /** `'fail'` makes Switch to maintain and Undo last check-in throw. */
+  other: 'normal',
+  announced: [] as string[],
+}));
+
+vi.mock('@/ui/Toast', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/ui/Toast')>();
+  return {
+    ...original,
+    announcePolite: (message: string) => {
+      control.announced.push(message);
+      original.announcePolite(message);
+    },
+  };
+});
 
 vi.mock('./decide', async (importOriginal) => {
   const original = await importOriginal<typeof import('./decide')>();
@@ -41,6 +58,19 @@ vi.mock('./decide', async (importOriginal) => {
       }
       if (control.mode === 'fail') return Promise.reject(new Error('record too large'));
       return original.commitDecision(...args);
+    },
+    commitSwitchToMaintain: (...args: Parameters<typeof original.commitSwitchToMaintain>) => {
+      if (control.other === 'unsafe') {
+        return Promise.resolve({ status: 'unsafe' as const, reasons: ['belowMinimum'] });
+      }
+      if (control.other === 'unavailable')
+        return Promise.resolve({ status: 'unavailable' as const });
+      if (control.other === 'fail') return Promise.reject(new Error('down'));
+      return original.commitSwitchToMaintain(...args);
+    },
+    undoLastCheckIn: () => {
+      if (control.other === 'fail') return Promise.reject(new Error('down'));
+      return original.undoLastCheckIn();
     },
   };
 });
@@ -82,10 +112,17 @@ async function expectNoAxe(): Promise<void> {
     rules: {
       'color-contrast': { enabled: false },
       region: { enabled: false },
-      'role-img-alt': { enabled: false },
     },
   });
   expect(results.violations.map((violation) => violation.id)).toEqual([]);
+}
+
+/** The text of a `Why this number?` row (opens the disclosure first). */
+async function whyValue(label: string): Promise<string> {
+  const toggle = await screen.findByRole('button', { name: /Why this number\?/ });
+  if (toggle.getAttribute('aria-expanded') !== 'true') await userEvent.click(toggle);
+  const term = await screen.findByText(label, { selector: 'dt' });
+  return term.nextElementSibling?.textContent ?? '';
 }
 
 /** The vector plus an `initial` check-in, so Keep current has earlier targets. */
@@ -117,11 +154,14 @@ async function seedWarmUp(): Promise<void> {
 
 beforeEach(async () => {
   control.mode = 'normal';
+  control.other = 'normal';
+  control.announced.length = 0;
   window.localStorage.clear();
   await freshDatabase();
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   cleanup();
   await deleteDatabase();
 });
@@ -161,6 +201,35 @@ describe('the ready state (TG-2, TG-3)', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText(/Changes are limited to/)).toBeInTheDocument();
     expect(screen.getByText(/Rule version/i)).toBeInTheDocument();
+  });
+
+  it('shows Maintain without a weekly percentage, and the rate core used for Lose', async () => {
+    await seedReady();
+    await seedTargets({ goal: 'maintain', ratePctPerWeek: 0.5 });
+    await renderPage();
+    expect(await whyValue('Goal')).toBe('Maintain');
+    cleanup();
+    await seedTargets({ goal: 'lose', ratePctPerWeek: 0.75 });
+    await renderPage();
+    expect(await whyValue('Goal')).toMatch(/^Lose weight · 0[.,]\d+% a week$/);
+  });
+
+  it('names the clamp in kJ when the energy unit is kJ', async () => {
+    await seedReady();
+    await seedProfile({ energy: 'kj' });
+    await renderPage();
+    await whyValue('Goal');
+    expect(screen.getByText('Changes are limited to ±max(418 kJ, 5%) a week.')).toBeInTheDocument();
+    expect(screen.queryByText(/100 kcal/)).toBeNull();
+  });
+
+  it('shows the weekly trend as a signed rate with two decimals and /wk', async () => {
+    await seedReady();
+    await renderPage();
+    const trend = await screen.findByText('Weight trend', { selector: 'dt' });
+    await waitFor(() => {
+      expect(trend.nextElementSibling?.textContent).toMatch(/^[+−]\d+\.\d{2} kg\/wk$/);
+    });
   });
 
   it('Accept writes one check-in, goes to Today, and shows the updated targets', async () => {
@@ -411,6 +480,63 @@ describe('StateCard', () => {
   });
 });
 
+describe('an invalid custom split (TG-2)', () => {
+  const seedSplit = async () => {
+    await seedReady();
+    const { macros } = await getTargets();
+    await seedTargets({
+      macros: { ...macros, preset: 'custom', custom: { proteinGPerKg: 4, fatPct: 80 } },
+    });
+  };
+
+  it('offers the balanced split, and Accept writes one check-in', async () => {
+    const user = userEvent.setup();
+    await seedSplit();
+    const router = await renderPage();
+    expect(
+      await screen.findByRole('heading', { name: 'Your split needs a change' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Accept balanced split' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/today');
+    });
+    expect(await listAll('checkIns')).toHaveLength(2);
+  });
+
+  it('shows the save error when Accept balanced split cannot save, and then lets you try again', async () => {
+    const user = userEvent.setup();
+    await seedSplit();
+    control.mode = 'fail';
+    const router = await renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Accept balanced split' }));
+    expect(
+      await screen.findByText("Couldn't save your check-in. Nothing was changed. Try again."),
+    ).toHaveAttribute('role', 'alert');
+    expect(router.state.location.pathname).toBe('/check-in');
+    expect(await listAll('checkIns')).toHaveLength(1);
+    control.mode = 'normal';
+    await user.click(screen.getByRole('button', { name: 'Accept balanced split' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/today');
+    });
+  });
+
+  it('shows one line per refusal when the core says the balanced split is not safe', async () => {
+    const user = userEvent.setup();
+    await seedSplit();
+    control.mode = 'unsafe';
+    await renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Accept balanced split' }));
+    expect(
+      await screen.findByText('Your earlier targets are below the minimum Castiron suggests.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Your earlier targets are below the pregnancy and lactation minimum.'),
+    ).toBeInTheDocument();
+    expect(await listAll('checkIns')).toHaveLength(1);
+  });
+});
+
 describe('already checked in this week', () => {
   async function seedChecked(extra: { v?: number; keep?: boolean } = {}): Promise<string> {
     await seedCheckIn({ effectiveFrom: addDays(today, -30), kind: 'initial', energyKcal: 2500 });
@@ -441,6 +567,52 @@ describe('already checked in this week', () => {
       expect(await listAll('checkIns')).toHaveLength(1);
     });
     expect((await listAll('checkIns'))[0]?.kind).toBe('initial');
+    // K33: the confirm button used `isPending`, which left an orphaned `role="img"` behind once the dialog closed.
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    await expectNoAxe();
+  });
+
+  it('shows the undo error in the dialog and keeps the check-in when removing fails', async () => {
+    const user = userEvent.setup();
+    await seedVector(today);
+    await seedChecked();
+    control.other = 'fail';
+    await renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Undo last check-in' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Undo last check-in' }));
+    expect(
+      await within(dialog).findByText("Couldn't undo the check-in. Try again."),
+    ).toBeInTheDocument();
+    expect(await listAll('checkIns')).toHaveLength(2);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    expect(screen.getByText("Couldn't undo the check-in. Try again.")).toBeInTheDocument();
+  });
+
+  it('announces why, and writes nothing, when the palette runs Accept or Keep current here', async () => {
+    await seedVector(today);
+    await seedChecked();
+    const router = await renderPage();
+    await screen.findByText(/^Last check-in: /);
+    expect(await listAll('checkIns')).toHaveLength(2);
+    act(() => {
+      getCheckInHandlers()?.accept();
+    });
+    act(() => {
+      getCheckInHandlers()?.keepCurrent();
+    });
+    expect(control.announced).toEqual([
+      "You've already checked in this week.",
+      "You've already checked in this week.",
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(await listAll('checkIns')).toHaveLength(2);
+    expect(router.state.location.pathname).toBe('/check-in');
   });
 
   it('says "Kept current" for a kept check-in', async () => {
@@ -484,6 +656,35 @@ describe('the maintenance break (TG-7)', () => {
       expect((await getTargets()).goal).toBe('maintain');
     });
     expect((await listAll('checkIns')).filter((row) => row.kind === 'goalChange')).toHaveLength(1);
+    // K33: the Switch button used `isPending` and its card unmounts on success.
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Maintenance break' })).toBeNull();
+    });
+    await expectNoAxe();
+  });
+
+  it('shows the save error, or the refusal lines, and writes nothing when the switch fails', async () => {
+    const user = userEvent.setup();
+    await seedDeficit();
+    control.other = 'fail';
+    await renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Switch to maintain' }));
+    expect(
+      await screen.findByText("Couldn't save your check-in. Nothing was changed. Try again."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch to maintain' })).toBeEnabled();
+    control.other = 'unsafe';
+    await user.click(screen.getByRole('button', { name: 'Switch to maintain' }));
+    expect(
+      await screen.findByText('Your earlier targets are below the minimum Castiron suggests.'),
+    ).toBeInTheDocument();
+    control.other = 'unavailable';
+    await user.click(screen.getByRole('button', { name: 'Switch to maintain' }));
+    expect(
+      await screen.findByText("Couldn't save your check-in. Nothing was changed. Try again."),
+    ).toBeInTheDocument();
+    expect((await getTargets()).goal).toBe('lose');
+    expect((await listAll('checkIns')).filter((row) => row.kind === 'goalChange')).toHaveLength(0);
   });
 
   it('hides for this visit on "Continue current goal"', async () => {
@@ -528,5 +729,51 @@ describe('the Today card', () => {
     await renderRoute(() => <CheckInDueCard />, '/page');
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(screen.queryByText('Your weekly check-in is ready')).toBeNull();
+  });
+});
+
+describe('a page left open past local midnight', () => {
+  const tomorrow = addDays(today, 1);
+
+  /** Moves the clock to five minutes past the next local midnight and wakes the page, as returning to the tab does. */
+  function crossMidnight(): void {
+    const next = dateFromDay(tomorrow);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(next.getFullYear(), next.getMonth(), next.getDate(), 0, 5, 0));
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+  }
+
+  it('proposes for the new day, and Accept stamps the new day as effectiveFrom', async () => {
+    const user = userEvent.setup({ advanceTimers: () => undefined });
+    await seedReady();
+    const router = await renderPage();
+    const effective = (day: string) => `Effective from today (${effectiveDayText(day)}).`;
+    expect(
+      await screen.findByText(new RegExp(`^${effective(today).replace(/[().]/g, '\\$&')}`)),
+    ).toBeInTheDocument();
+    crossMidnight();
+    expect(
+      await screen.findByText(new RegExp(`^${effective(tomorrow).replace(/[().]/g, '\\$&')}`)),
+    ).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Accept' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/today');
+    });
+    const adaptive = (await listAll('checkIns')).filter((row) => row.kind === 'adaptive');
+    expect(adaptive.map((row) => row.effectiveFrom)).toEqual([tomorrow]);
+  });
+
+  it('shows the Today card once the new day is the check-in weekday', async () => {
+    await seedVector(today);
+    // Seven days since the start: not yet due on the day before the chosen weekday, due on the weekday itself.
+    await seedCheckIn({ effectiveFrom: addDays(today, -7), kind: 'initial', energyKcal: 2500 });
+    await seedTargets({ checkInWeekday: weekdayOf(tomorrow) });
+    await renderRoute(() => <CheckInDueCard />, '/page');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(screen.queryByText('Your weekly check-in is ready')).toBeNull();
+    crossMidnight();
+    expect(await screen.findByText('Your weekly check-in is ready')).toBeInTheDocument();
   });
 });

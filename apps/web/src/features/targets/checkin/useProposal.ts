@@ -45,6 +45,8 @@ export type ProposalState =
   | { readonly status: 'error' }
   | ({ readonly status: 'ready' } & ProposalData);
 
+const LOADING: ProposalState = { status: 'loading' };
+
 export function useProposal(today: string): { state: ProposalState; retry: () => void } {
   const versions = useMeta('tableVersions');
   const [state, setState] = useState<ProposalState>({ status: 'loading' });
@@ -81,5 +83,8 @@ export function useProposal(today: string): { state: ProposalState; retry: () =>
     setState({ status: 'loading' });
     setAttempt((count) => count + 1);
   }, []);
-  return { state, retry };
+  // A proposal built for an earlier day (the page was open at midnight) is never offered: Accept would stamp that day.
+  const current: ProposalState =
+    state.status === 'ready' && state.input.today !== today ? LOADING : state;
+  return { state: current, retry };
 }

@@ -4,13 +4,13 @@ import type { EnergyUnit } from '@castiron/core/schema';
 import { isReadOnlyRecord } from '@/db';
 import { formatEnergy } from '@/lib/format';
 import { Button } from '@/ui/Button';
-import { Card } from '@/ui/Card';
 import { AlertDialog } from '@/ui/Dialog';
 import { announcePolite } from '@/ui/Toast';
 import { READ_ONLY_NOTICE } from '../copy';
 import { plainDay, UNDO_ERROR_COPY } from './copy';
 import { undoLastCheckIn } from './decide';
 import type { CheckInRecord } from './schedule';
+import { TitledCard } from './TitledCard';
 
 function decisionOf(record: CheckInRecord): 'accept' | 'keepCurrent' {
   const inputs: unknown = record.inputs;
@@ -64,7 +64,7 @@ export function LastCheckInCard({ last, nextDay, energyUnit, onUndone }: LastChe
   };
 
   return (
-    <Card title="You're checked in for this week">
+    <TitledCard title="You're checked in for this week">
       <p className="m-0 text-[length:var(--text-base)] text-fg">
         {lastCheckInText(last, energyUnit)}
       </p>
@@ -109,7 +109,7 @@ export function LastCheckInCard({ last, nextDay, energyUnit, onUndone }: LastChe
             >
               Cancel
             </Button>
-            <Button variant="danger" isPending={busy} onPress={() => void confirm()}>
+            <Button variant="danger" isDisabled={busy} onPress={() => void confirm()}>
               Undo last check-in
             </Button>
           </>
@@ -122,6 +122,6 @@ export function LastCheckInCard({ last, nextDay, energyUnit, onUndone }: LastChe
           </p>
         ) : null}
       </AlertDialog>
-    </Card>
+    </TitledCard>
   );
 }

@@ -5,9 +5,10 @@
 import type { ReactNode } from 'react';
 import type { EnergyUnit, MassUnit } from '@castiron/core/schema';
 import { kgToLb } from '@castiron/core/units';
+import { dateFromDay } from '@/lib/dates';
 import { formatEnergy, formatEnergyDelta, formatMacro, formatSignedNumber } from '@/lib/format';
 import { Card } from '@/ui/Card';
-import { BELOW_BMR_NOTICE, formatRange, PAST_DAYS_COPY, plainDay, WARNING_COPY } from './copy';
+import { BELOW_BMR_NOTICE, formatRange, PAST_DAYS_COPY, WARNING_COPY } from './copy';
 import type { OkProposal, TdeeValue } from './view';
 
 export interface InputsCardProps {
@@ -31,11 +32,28 @@ function Row({ label, children }: { readonly label: string; readonly children: R
   );
 }
 
-function weeklyRateText(rateKg: number | null | undefined, unit: MassUnit): string {
+export function weeklyRateText(
+  rateKg: number | null | undefined,
+  unit: MassUnit,
+  locale?: string,
+): string {
   if (rateKg === undefined) return '…';
   if (rateKg === null) return 'Not enough weigh-ins yet';
   const value = unit === 'lb' ? kgToLb(rateKg) : rateKg;
-  return `${formatSignedNumber(value, { maximumFractionDigits: 1 })} ${unit} a week`;
+  // content.md §2.1, as B7a2's `weeklyRateText` in `features/body/text.ts` (not exported from the body index).
+  const text = formatSignedNumber(value, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    ...(locale ? { locale } : {}),
+  });
+  return `${text} ${unit}/wk`;
+}
+
+/** `Dec 7` / `7. Dez.` / `7 déc.`: the month and day only, in the user's locale (no weekday to strip). */
+export function effectiveDayText(today: string, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(
+    dateFromDay(today),
+  );
 }
 
 /** What the estimate reads: the expenditure with its range, the weight trend and the complete food days. */
@@ -127,7 +145,7 @@ export function ProposedCard({ proposal, energyUnit, today, top, children }: Pro
     <Card title="Proposed targets">
       {top}
       <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-        Effective from today ({plainDay(today).replace(/^\w+, /, '')}). {PAST_DAYS_COPY}
+        Effective from today ({effectiveDayText(today)}). {PAST_DAYS_COPY}
       </p>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-[length:var(--text-sm)] tabular-nums">
