@@ -40,6 +40,8 @@ describe('gtinFromScan', () => {
     expect(gtinFromScan('00027000612323', 'ITF14')).toBe('00027000612323');
     expect(gtinFromScan('00027000612323', 'ITF')).toBe('00027000612323');
     expect(gtinFromScan('07342646', 'UPCE')).toBe('00073420000066');
+    // zxing-wasm reports UPC-E as the 13-digit EAN form of the UPC-A expansion.
+    expect(gtinFromScan('0042100005264', 'UPCE')).toBe('00042100005264');
   });
 
   it('rejects a bad check digit, a wrong length and an unsupported symbology', () => {

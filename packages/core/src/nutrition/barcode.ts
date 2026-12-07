@@ -39,6 +39,11 @@ export function barcodeFormatOf(symbology: string): BarcodeFormat | null {
 export function gtinFromScan(text: string, symbology: string): string | null {
   const format = barcodeFormatOf(symbology);
   if (format === null) return null;
+  // zxing-wasm reports a UPC-E symbol as the 13-digit EAN form of its UPC-A expansion (`0` + 12 digits), not as the
+  // 8 printed digits. That text is already a full GTIN; only an 8-digit UPC-E text needs the zero-suppression rule.
+  if (format === 'upc_e' && text.replace(NON_DIGITS_RE, '').length === 13) {
+    return normalizeGtin(text, 'ean_13');
+  }
   return normalizeGtin(text, format);
 }
 
