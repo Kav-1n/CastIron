@@ -17,7 +17,17 @@ import type { FeatureContributions } from '@/app/contributions';
 Use TanStack Router's `createRoute` + `lazyRouteComponent` so every feature screen stays out of the initial 200 KB gzip
 bundle (ADR-0002). Route definitions run in the entry chunk, so validate search params with a small plain parser, not
 Zod: a value import from `@castiron/core/schema` there pulls Zod and every table schema into the initial route. The
-parser never throws and drops unknown values, so a hand-edited link still opens the page:
+parser never throws, drops unknown values and caps string length, so a hand-edited link still opens the page.
+
+- **Return every key the route owns,** as `undefined` when it is missing or invalid, and type the fields
+  `key?: T | undefined`. TanStack Router builds a route's search as `{ ...parentSearch, ...validated }`, and the root
+  route's search is the raw URL search, so a key the parser leaves out keeps its raw value (B6a review, issue 4).
+  `undefined` values are never written back to the URL.
+- **Values arrive typed:** the default search parser turns `true`/`false` into booleans and numeric strings into numbers
+  (`?q=1234` arrives as `1234`), a repeated key into an array, and JSON-looking strings into objects. A string param
+  accepts a string, or a finite number or a boolean converted with `String()`; anything else is invalid.
+- **Pages read the parsed value:** `useSearch()` on the route, or the parser applied to `useSearch({ strict: false })`.
+  Never cast the raw object to the route's search type.
 
 ```ts
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
@@ -25,12 +35,26 @@ import type { FeatureContributions } from '@/app/contributions';
 
 const DIARY_MODES = ['sections', 'timeline'] as const;
 type DiaryMode = (typeof DIARY_MODES)[number];
+const QUERY_MAX = 200;
 
-export function parseDiarySearch(search: Record<string, unknown>): { mode?: DiaryMode } {
+export interface DiarySearch {
+  readonly mode?: DiaryMode | undefined;
+  readonly q?: string | undefined;
+}
+
+function optionalText(value: unknown): string | undefined {
+  const typed = typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value));
+  const text = typed ? String(value) : value;
+  return typeof text === 'string' && text.length > 0 ? text.slice(0, QUERY_MAX) : undefined;
+}
+
+/** Both keys are always present, so an invalid `mode` or `q` overrides the raw value from the URL. */
+export function parseDiarySearch(search: Record<string, unknown>): DiarySearch {
   const mode = search['mode'];
-  return typeof mode === 'string' && (DIARY_MODES as readonly string[]).includes(mode)
-    ? { mode: mode as DiaryMode }
-    : {};
+  return {
+    mode: (DIARY_MODES as readonly unknown[]).includes(mode) ? (mode as DiaryMode) : undefined,
+    q: optionalText(search['q']),
+  };
 }
 
 export const contributions: FeatureContributions = {

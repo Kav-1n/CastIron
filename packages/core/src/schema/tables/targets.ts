@@ -1,8 +1,12 @@
 /** `targets`: the singleton holding the user's nutrition-target settings (ARCHITECTURE §4.9, TG-1–TG-6). */
 import { z } from '../zod.ts';
 import { DailyTargets, MASS_UNITS, SINGLETON_IDS, Weekday, measure } from '../common.ts';
+import { TARGETS_DEFAULTS } from '../defaults.ts';
 import { checkSingletonId, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
+
+// The defaults live in the zod-free `defaults.ts`, so the first render can read them without Zod (B4c).
+export { TARGETS_DEFAULTS } from '../defaults.ts';
 
 export const TARGET_MODES = ['adaptive', 'static', 'manual', 'off'] as const;
 export const TargetMode = z.enum(TARGET_MODES);
@@ -88,21 +92,6 @@ export const Targets = withEnvelope(targetsShape).superRefine(
   checkSingletonId(SINGLETON_IDS.targets),
 );
 export type Targets = z.infer<typeof Targets>;
-
-/** The targets a new install starts with; onboarding fills in the rest. */
-export const TARGETS_DEFAULTS = {
-  mode: 'adaptive',
-  goal: 'maintain',
-  ratePctPerWeek: 0.5,
-  goalWeight: null,
-  macros: { preset: 'balanced', custom: null, leanMassMode: false },
-  staticExercise: 'palIncludesExercise',
-  manual: null,
-  checkInWeekday: 1,
-  trainingDayShift: { enabled: false, pct: 10 },
-  waterMl: null,
-  belowFloorAck: false,
-} as const satisfies TargetsFields;
 
 export const targets = defineTable({
   name: 'targets',

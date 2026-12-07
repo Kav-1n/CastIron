@@ -3,7 +3,8 @@
  * `<ms: 13 digits>-<counter: 4 hex>-<nodeId: 16 hex>`, zero-padded and lowercase, so string order is clock order.
  * Every operation is pure: the caller passes `now` and stores the returned clock.
  */
-import { HLC_RE, type Hlc } from '../schema/index.ts';
+import type { Hlc } from '../schema/common.ts';
+import { HLC_RE } from '../schema/values.ts';
 
 /** The largest representable millisecond value (13 digits, about the year 2286). */
 export const HLC_MAX_MS = 9_999_999_999_999;

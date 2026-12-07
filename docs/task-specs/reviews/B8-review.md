@@ -30,11 +30,12 @@ specifics and the focus items, and wins where the two differ.
   fix-round-2 rows B9, B10. The spec was fixed for these; the code must not bring them back.
 
 ## Do (focus items, in addition to the common checks)
-1. **Routes and the network boundary (B8.md:31–38, 64–66).** `$flow` is the nine-value Zod enum (`/account/foo` is
-   not-found); signed out, the signed-in-only flows redirect to `/account`, and signed in, `signup`, `signin` and
-   `recover` do. Grep `features/account` and `features/settings` for `fetch(`, `/api/` and `crypto.subtle`: every
-   request goes through B4b's `sync/index.ts`, and code that touches key material is a **blocker**. Offline, the
-   Route 3 banner shows and submits are disabled; an unknown B4b result shows the generic error and is logged.
+1. **Routes and the network boundary (B8.md:31–38, 64–66).** `$flow` takes the nine values through a plain guard, not
+   Zod (`/account/foo` is not-found); signed out, the signed-in-only flows redirect to `/account`, and signed in,
+   `signup`, `signin` and `recover` do. Grep `features/account` and `features/settings` for `fetch(`, `/api/` and
+   `crypto.subtle`: every request goes through B4b's `sync/index.ts`, and code that touches key material is a
+   **blocker**. Offline, the Route 3 banner shows and submits are disabled; an unknown B4b result shows the generic
+   error and is logged.
 2. **Fields, passphrase and kit (B8.md:67–76; S1-review 13).** Feedback comes only from `checkUsername` (core's six
    reasons, `invalid_characters` among them; `.alice`, `al__ice`, `admin` refused; `Alice` → `alice`),
    `checkPassphrase` and `DeviceName.safeParse` (100 code points with emoji pass; 101, blank and control characters

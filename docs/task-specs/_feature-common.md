@@ -55,6 +55,14 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
    - Every search param is validated in the route's `validateSearch` with a plain parser, not Zod (route definitions
      are eager code, see Bundle below). The parser never throws, drops unknown values and caps string length, so a
      hand-edited link still opens the page; unit-test it. `apps/web/src/app/README.md` has an example.
+     - It returns every key the route owns, as `undefined` when missing or invalid (fields typed `key?: T | undefined`).
+       TanStack Router builds a route's search as `{ ...parentSearch, ...validated }` and the root route's search is
+       the raw URL search, so a key the parser leaves out keeps its raw value (B6a review, issue 4).
+     - Values arrive typed (`?q=1234` is the number 1234, `true` a boolean, a repeated key an array): a string param
+       accepts a string, or a finite number or boolean converted with `String()`.
+     - Pages read the parsed value (`useSearch()` on the route, or the parser applied to `useSearch({ strict: false })`),
+       never a cast of the raw object. Add an E2E check that opens hand-edited URLs (an over-long string, an unknown
+       enum value) and sees them dropped.
    - The selected day, tab and filters live in the URL, so reload and back/forward keep them.
 6. **UI.**
    - Build from U1's `ui/` components and tokens. No hard-coded colours, sizes or font stacks.
@@ -62,10 +70,11 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
      candidate for `ui/`. Don't edit `ui/`.
    - Icons come from `lucide-react`. Charts go only through U1's chart wrapper.
    - **Bundle:** the initial-route budget is 200 KB gzip (`npm run check:bundle`, part of `npm run ci`), and a
-     feature task never raises it. About 8 KB of headroom (191.61 KB at `74d0181`) is shared by every remaining
-     feature, so keep eager code small. A feature's `index.ts` holds only metadata, `lazy()` components and
-     re-exports for other features; screens, Today cards, settings sections, heavy libraries and data load on
-     demand. Your hand-off note reports the initial-route gzip size before and after your change.
+     feature task never raises it. B4c cut the initial route to 165.31 KB (`62b9778`); the five F1 features add
+     roughly 17 KB as they merge, and what is left is shared by every remaining feature, so keep eager code small. A
+     feature's `index.ts` holds only metadata, `lazy()` components and re-exports for other features; screens, Today
+     cards, settings sections, heavy libraries and data load on demand. Your hand-off note reports the initial-route
+     gzip size before and after your change.
      - The bundler (Rolldown) puts a module in the entry chunk when code the entry runs imports it statically, as
        soon as any lazy chunk uses it. The entry runs your `contributions` (through `app/registry.ts`) and
        everything they reference statically: commands, Today cards, settings sections and route definitions. None
@@ -76,8 +85,8 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
        (search `apps/web/dist/assets/index-*.js` for a string only they contain, or use a sourcemap build).
      - Eager code, and any module whose exports eager code calls or reads, imports no values from
        `@castiron/core/schema` or `zod`: the schema barrel loads Zod and every table schema. Type-only imports are
-       fine, and so is a re-export that eager code doesn't use. Once B4c merges, take constants such as table names
-       and defaults from the Zod-free `@castiron/core/schema/base`; only lazy validation code imports
+       fine, and so is a re-export that eager code doesn't use. Take constants such as table names and defaults from
+       the Zod-free `@castiron/core/schema/base` (B4c); only lazy validation code imports
        `@castiron/core/schema`. B4c's `check:bundle` guard fails the build, naming the modules, if Zod or any
        `packages/core/src/schema/tables` module reaches the initial route. A synchronous `initialRouteRedirect` may
        call `getBootSnapshot` from `@/db` (it is in the entry already).
@@ -106,6 +115,44 @@ Read your PRD §6 stories in full, plus PRD §1 (principles).
     - React Aria for every interactive control; visible focus; 44×44 px targets; reduced motion respected.
     - Focus moves to the page heading on route change, and back to the trigger when a dialog or sheet closes.
     - Announcements per §16 through U1's live-region helpers.
+
+## Pitfalls from the F1 reviews
+Each of these failed an F1 review (`docs/notes/<ID>-review.md`). Check your work against the list before you send
+worker_done; reviewers check it too.
+- **Clock and duration fields:** the iPhone keypad that `inputMode="numeric"` opens has no `:` or `.`, so a field
+  that needs one (a clock time, mm:ss) doesn't use it, unless the field inserts the colon itself. A clock field
+  accepts `H:MM`, `HH:MM`, `H.MM`, `HH.MM` and 3 or 4 bare digits (`730` is 07:30), and shows `HH:MM` on blur (B5a
+  issue 1, B6a issue 7).
+- **Heading order:** a sheet or section continues the page's heading levels without skipping one (no h1 → h3), and
+  the levels can differ between the iPhone and desktop layouts. Run axe with each sheet open at both sizes (B5a
+  issue 2).
+- **Lazy chunks:** `React.lazy` keeps a rejected import, so an error boundary's "Try again" must create a fresh lazy
+  component to load the chunk again (or reload the page where the browser keeps the failed import). Test it with
+  the network off, then on (B5a issue 3).
+- **One write per user action:** never write a record on every keystroke. Keep a draft and write once when the user
+  commits it. Serialize writes to the same record, find records by id (never by list position), and include a
+  typed but unsaved value in the write that a ✓ button or a shortcut makes (B6a issues 1–3).
+- **Side effects after a write:** start a timer, toast, sound or navigation only after the write succeeded (B6a
+  issue 5).
+- **Validate before storing:** an empty or invalid value (a cleared date field) never reaches IndexedDB, and a page
+  still renders when a stored row is malformed (B7a2 issue 1).
+- **Every async state ends:** a load or computation that fails shows an error state with a retry, never a skeleton
+  forever (B7a2 issue 5). While the catalog loads, show a skeleton and a neutral accessible name, never raw ids (B6a
+  issue 9).
+- **Reuse shared reads and math:** day totals come from B4a's `nutritionDaily` and unit conversions from
+  `@castiron/core/units`; never a second aggregation or an inline conversion constant (B5a issue 6, B6a issue 8).
+- **Numbers-light on every screen:** goal words (Lose, Gain) and energy units go too, not only the numbers; test
+  each of your screens with it on (B7a1 issue 1).
+- **Multi-step flows:** when an earlier step changes, recompute what later steps derived from it; finishing or
+  skipping steps never keeps a stale value (B7a1 issues 2 and 3).
+- **Charts and controls:** axis labels, series styles and excluded points match the table or list next to the
+  chart, and a control does what its label says (B7a2 issues 2 and 3).
+- **Public exports:** everything your note calls public is exported from `features/<area>/index.ts` (B7a2 issue 4).
+- **Busy buttons:** use `isDisabled`, not `isPending`, on a button that navigates away or closes a modal
+  (`docs/KNOWN_ISSUES.md` K33).
+- **E2E:** Playwright serves the production build, so run `npm run build` before you run E2E on its own. In WebKit,
+  wait for `networkidle` before navigating away from a page that just loaded: navigating cancels the idle catalog
+  fetch, and WebKit reports that as an error (see `e2e/shell.spec.ts`).
 
 ## Tests (definition of done)
 - **Unit and component (Vitest + Testing Library).**

@@ -53,8 +53,8 @@ the page is dark-only (D2).
 2. **Route.** `/food/$day/ask-ai` is a child route of `/food/$day` (`createRoute` + `lazyRouteComponent`, as
    `apps/web/src/app/README.md` shows), added through the child-route seam B5a's note describes, the same way B5b-1
    adds `/food/$day/scan`. On desktop it renders in the diary's right-hand `SplitPane` pane like `/food/$day/add`; on
-   iPhone it is a full-screen sub-route. Validate `?section=<uuid>` with Zod, reusing B5a's add-route search schema
-   if it exports one. A missing or unknown id falls back to the section B5a's add route uses in that case
+   iPhone it is a full-screen sub-route. Validate `?section=<uuid>` with a plain parser (no Zod in route definitions),
+   reusing B5a's add-route search parser if it exports one. A missing or unknown id falls back to the section B5a's add route uses in that case
    (`docs/notes/B5a.md`; if B5a defines none, the first diary section in order, noted in yours), and an invalid
    `$day` renders the not-found page. Back (`‹`) goes
    to `/food/$day/add?section=<id>&tab=quick` with router state `{ focusAskAi: true }` (decision 13). There are no

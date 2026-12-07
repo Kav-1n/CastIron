@@ -9,10 +9,8 @@ import {
   GymEquipment,
   LENGTH_UNITS,
   MASS_UNITS,
-  MassUnit,
   Name,
   NutrientName,
-  REST_DEFAULTS_SEC,
   SINGLETON_IDS,
   TimeOfDay,
   Uuid,
@@ -20,8 +18,17 @@ import {
   YearMonth,
   measure,
 } from '../common.ts';
+import { SETTINGS_DEFAULTS } from '../defaults.ts';
 import { checkSingletonId, checkUnique, defineTable } from '../define.ts';
 import { withEnvelope } from '../envelope.ts';
+
+// The defaults live in the zod-free `defaults.ts`, so the first render can read them without Zod (B4c).
+export {
+  DEFAULT_BAR_ID,
+  DEFAULT_GYM_ID,
+  DEFAULT_SECTION_IDS,
+  SETTINGS_DEFAULTS,
+} from '../defaults.ts';
 
 /** Most diary sections (meals) a user can define. */
 export const DIARY_SECTIONS_MAX = 12;
@@ -221,97 +228,6 @@ export const Settings = withEnvelope(settingsShape).superRefine(
   checkSingletonId(SINGLETON_IDS.settings),
 );
 export type Settings = z.infer<typeof Settings>;
-
-/** Fixed ids of the default diary sections, so two fresh installs converge on the same sections. */
-export const DEFAULT_SECTION_IDS = {
-  breakfast: '00000000-0000-4000-8000-000000000101',
-  lunch: '00000000-0000-4000-8000-000000000102',
-  dinner: '00000000-0000-4000-8000-000000000103',
-  snacks: '00000000-0000-4000-8000-000000000104',
-} as const;
-
-/** Fixed id of the default barbell. */
-export const DEFAULT_BAR_ID = '00000000-0000-4000-8000-000000000201';
-/** Fixed id of the default gym profile. */
-export const DEFAULT_GYM_ID = '00000000-0000-4000-8000-000000000301';
-
-const kg = (value: number): { value: number; unit: MassUnit } => ({ value, unit: 'kg' });
-
-/** The settings a new install starts with (metric; onboarding offers imperial). */
-export const SETTINGS_DEFAULTS = {
-  profile: {
-    equationSex: null,
-    birthYearMonth: null,
-    heightCm: null,
-    activityPal: null,
-    lifeStage: 'none',
-  },
-  units: { mass: 'kg', length: 'cm', volume: 'ml', energy: 'kcal' },
-  diary: {
-    mode: 'sections',
-    sections: [
-      { id: DEFAULT_SECTION_IDS.breakfast, name: 'Breakfast', startsAt: '05:00' },
-      { id: DEFAULT_SECTION_IDS.lunch, name: 'Lunch', startsAt: '11:00' },
-      { id: DEFAULT_SECTION_IDS.dinner, name: 'Dinner', startsAt: '16:00' },
-      { id: DEFAULT_SECTION_IDS.snacks, name: 'Snacks', startsAt: '20:00' },
-    ],
-    showRemaining: true,
-    microsShown: [
-      'fiberG',
-      'sugarsG',
-      'addedSugarsG',
-      'sodiumMg',
-      'satFatG',
-      'cholesterolMg',
-      'potassiumMg',
-      'calciumMg',
-      'ironMg',
-      'vitaminCMg',
-      'vitaminDMcg',
-    ],
-    waterPresets: [{ value: 250, unit: 'ml' }],
-  },
-  training: {
-    effort: 'rir',
-    autoStartRest: true,
-    wakeLock: true,
-    haptics: true,
-    sound: false,
-    weekStart: 1,
-    readinessPrompt: false,
-  },
-  restDefaults: { ...REST_DEFAULTS_SEC },
-  equipment: {
-    bars: [{ id: DEFAULT_BAR_ID, name: 'Barbell', weight: kg(20) }],
-    plates: [
-      { weight: kg(25), pairs: 4 },
-      { weight: kg(20), pairs: 2 },
-      { weight: kg(15), pairs: 2 },
-      { weight: kg(10), pairs: 2 },
-      { weight: kg(5), pairs: 2 },
-      { weight: kg(2.5), pairs: 2 },
-      { weight: kg(1.25), pairs: 2 },
-    ],
-    collars: null,
-    dumbbells: [],
-  },
-  wellbeing: { numbersLight: false },
-  privacy: { offLookups: 'ask' },
-  onboardingCompletedAt: null,
-  recoveryKitCheckedAt: null,
-  freshnessResets: {},
-  gyms: {
-    activeId: DEFAULT_GYM_ID,
-    list: [
-      {
-        id: DEFAULT_GYM_ID,
-        name: 'Gym',
-        equipment: [...GYM_EQUIPMENT],
-        apparatus: [...APPARATUS],
-      },
-    ],
-  },
-} as const satisfies SettingsFields;
 
 export const settings = defineTable({
   name: 'settings',
