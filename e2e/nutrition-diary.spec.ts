@@ -9,7 +9,9 @@ import {
   waterLog,
 } from './fixtures/nutrition/records';
 import { seedRecords } from './support/seed';
-import { expect, expectNoAxeViolations, test } from './support/test';
+import { expect, test } from './support/test';
+import { expectAxeClean } from './fixtures/nutrition/axe';
+import { toast } from './fixtures/nutrition/toast';
 
 /**
  * B5a: the food diary (`/food/$day`) on every project. Records are seeded through the import path before the first
@@ -55,16 +57,16 @@ test.describe('Food diary', () => {
     await expect(entryButton(page, 'Greek yogurt, plain')).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Breakfast/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Lunch/ })).toBeVisible();
-    // 50 g oats (6.6 g) + 150 g yogurt (13.5 g) = 20.1 g protein.
-    await expect(page.getByText(/20\.1\s?g/).first()).toBeVisible();
+    // 50 g oats (6.6 g) + 150 g yogurt (13.5 g) = 20.1 g protein; day totals show whole grams.
+    await expect(page.getByTestId('macro-summary').first()).toContainText(/\b20 g\b/);
     await expect(page.getByTestId('water-panel')).toContainText('500 ml');
-    await expectNoAxeViolations(page);
+    await expectAxeClean(page);
 
     // Timeline view lists the same entries by time.
     await page.getByRole('radio', { name: 'Timeline' }).click();
     await expect(page).toHaveURL(/mode=timeline/);
     await expect(entryButton(page, 'Rolled oats')).toBeVisible();
-    await expectNoAxeViolations(page);
+    await expectAxeClean(page);
   });
 
   test('[NU-4] quick add saves with Ctrl+Enter', async ({ page }) => {
@@ -76,10 +78,10 @@ test.describe('Food diary', () => {
     await form.getByRole('textbox', { name: 'Carbs (g)' }).fill('30');
     await form.getByRole('textbox', { name: 'Fat (g)' }).fill('10');
     await form.getByRole('textbox', { name: /^Label/ }).fill('Office cake');
-    await expectNoAxeViolations(page);
+    await expectAxeClean(page);
     await form.getByRole('textbox', { name: 'Fat (g)' }).press('Control+Enter');
 
-    await expect(page.getByText(/^Added Office cake to Lunch/)).toBeVisible();
+    await expect(toast(page, /^Added Office cake to Lunch/)).toBeVisible();
     await expect(form.getByRole('textbox', { name: /^Label/ })).toHaveValue('');
 
     await page.getByRole('button', { name: 'Close Add food' }).click();
@@ -92,14 +94,14 @@ test.describe('Food diary', () => {
     const water = page.getByTestId('water-panel');
 
     await water.getByRole('button', { name: 'Add 250 ml water' }).click();
-    await expect(page.getByText('+250 ml water added')).toBeVisible();
+    await expect(toast(page, '+250 ml water added')).toBeVisible();
 
     await water.getByRole('button', { name: 'Custom amount' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add water' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('textbox', { name: 'Amount (ml)' }).fill('400');
-    await expectNoAxeViolations(page, MODAL_AXE);
-    await dialog.getByRole('button', { name: 'Add water' }).click();
+    await expectAxeClean(page, MODAL_AXE);
+    await dialog.getByRole('button', { name: 'Add water', exact: true }).click();
     await expect(dialog).toBeHidden();
 
     const logged = water.getByRole('list', { name: 'Water logged' });
@@ -121,8 +123,9 @@ test.describe('Food diary', () => {
     await pill.click();
     const dialog = page.getByRole('dialog', { name: 'Is this day complete?' });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('radio', { name: /^Complete/ }).check();
-    await expectNoAxeViolations(page, MODAL_AXE);
+    // React Aria hides the native input under its label text, which takes the pointer; force the click through.
+    await dialog.getByRole('radio', { name: /^Complete/ }).check({ force: true });
+    await expectAxeClean(page, MODAL_AXE);
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(dialog).toBeHidden();
     await expect(pill).toHaveText(/Day complete/);
@@ -133,7 +136,7 @@ test.describe('Food diary', () => {
     await expect(sheet).toBeVisible();
     // Oats carry fibre, the yogurt has none recorded: the sum says so instead of counting it as zero.
     await expect(sheet.getByText('Data incomplete (1 of 2 entries missing)').first()).toBeVisible();
-    await expectNoAxeViolations(page, MODAL_AXE);
+    await expectAxeClean(page, MODAL_AXE);
   });
 
   test('[NU-8] selects several entries and saves them as a meal', async ({ page }) => {
@@ -150,14 +153,14 @@ test.describe('Food diary', () => {
     await page.getByRole('button', { name: /^Select Greek yogurt/ }).click();
     const bar = page.getByRole('region', { name: 'Selected foods' });
     await expect(bar).toContainText('2 selected');
-    await expectNoAxeViolations(page);
+    await expectAxeClean(page);
 
     await bar.getByRole('button', { name: 'Save as meal' }).click();
     const dialog = page.getByRole('dialog', { name: 'Save as meal' });
     await dialog.getByRole('textbox', { name: 'Meal name' }).fill('Usual breakfast');
-    await expectNoAxeViolations(page, MODAL_AXE);
+    await expectAxeClean(page, MODAL_AXE);
     await dialog.getByRole('button', { name: 'Save meal' }).click();
-    await expect(page.getByText('Saved meal Usual breakfast')).toBeVisible();
+    await expect(toast(page, 'Saved meal Usual breakfast')).toBeVisible();
 
     await page.goto(`/food/${today}/add?tab=mine`);
     const mine = page.getByRole('list', { name: 'Your foods' });
@@ -177,11 +180,19 @@ test.describe('Food diary', () => {
     const sheet = page.getByRole('dialog', { name: 'Rolled oats' });
     await expect(sheet).toBeVisible();
     await sheet.getByRole('button', { name: 'Delete' }).click();
-    const toast = page.getByText('Deleted Rolled oats. Press Undo to restore.');
-    await expect(toast).toBeVisible();
+    const deleted = toast(page, 'Deleted Rolled oats. Press Undo to restore.');
+    await expect(deleted).toBeVisible();
+    // Announced: the shell mirrors the toast into its polite live region.
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Deleted Rolled oats. Press Undo to restore.' }),
+    ).toHaveCount(1);
     await expect(entryButton(page, 'Rolled oats')).toHaveCount(0);
-    await expectNoAxeViolations(page);
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    // Focus on the toast pauses its 8 s timer (WCAG 2.2.1), as for a keyboard user; an axe pass can take longer.
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    await undo.focus();
+    await expectAxeClean(page);
+    await expect(deleted).toBeVisible();
+    await undo.click();
     await expect(entryButton(page, 'Rolled oats')).toBeVisible();
 
     // Delete again, then Mod+Z (Ctrl or Cmd) with focus outside any text field.
@@ -189,7 +200,7 @@ test.describe('Food diary', () => {
     await expect(sheet).toBeVisible();
     await sheet.getByRole('button', { name: 'Delete' }).click();
     await expect(entryButton(page, 'Rolled oats')).toHaveCount(0);
-    await expect(toast).toBeVisible();
+    await expect(deleted).toBeVisible();
     await page.keyboard.press('Control+z');
     await expect(entryButton(page, 'Rolled oats')).toBeVisible();
   });
