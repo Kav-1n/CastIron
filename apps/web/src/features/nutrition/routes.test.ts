@@ -14,29 +14,52 @@ async function runCommand(id: string, navigate: (to: string) => void): Promise<v
 }
 
 describe('nutrition/routes search params', () => {
-  it('keeps only known diary modes', () => {
-    expect(parseDiarySearch({ mode: 'timeline' })).toEqual({ mode: 'timeline' });
-    expect(parseDiarySearch({ mode: 'grid' })).toEqual({});
+  // Every owned key is present (undefined when invalid), so it overrides the raw URL value TanStack merges in.
+  it('returns the mode key, undefined for anything but a known mode', () => {
+    expect(parseDiarySearch({ mode: 'timeline' })).toStrictEqual({ mode: 'timeline' });
+    for (const mode of ['grid', undefined, true, 3, ['timeline']]) {
+      const parsed = parseDiarySearch({ mode });
+      expect(Object.keys(parsed)).toEqual(['mode']);
+      expect(parsed.mode).toBeUndefined();
+    }
   });
 
-  it('drops unknown tabs, long text and unsafe return paths', () => {
+  it('keeps valid Add Food params', () => {
     expect(
       parseAddFoodSearch({ section: 'abc', q: 'rice', tab: 'mine', returnTo: '/food/2026-12-05' }),
-    ).toEqual({
+    ).toStrictEqual({
       section: 'abc',
       q: 'rice',
       tab: 'mine',
       returnTo: '/food/2026-12-05',
     });
+  });
+
+  it('returns every Add Food key, undefined for unknown tabs, unsafe return paths and bad text', () => {
+    const empty = { section: undefined, q: undefined, tab: undefined, returnTo: undefined };
+    expect(parseAddFoodSearch({})).toStrictEqual(empty);
     expect(
       parseAddFoodSearch({
-        q: 'x'.repeat(SEARCH_PARAM_MAX + 1),
+        section: 'x'.repeat(SEARCH_PARAM_MAX + 1),
+        q: '',
         tab: 'scan',
         returnTo: 'https://evil.example',
-        section: '',
       }),
-    ).toEqual({});
-    expect(parseAddFoodSearch({ q: 42 })).toEqual({ q: '42' });
+    ).toStrictEqual(empty);
+    expect(parseAddFoodSearch({ returnTo: '//evil.example', tab: 'x' })).toStrictEqual(empty);
+    expect(parseAddFoodSearch({ q: { a: 1 }, section: ['a', 'b'], tab: ['quick'] })).toStrictEqual(
+      empty,
+    );
+    expect(parseAddFoodSearch({ q: Number.NaN, section: Infinity })).toStrictEqual(empty);
+  });
+
+  it('caps a long query and reads the typed values the URL parser produces', () => {
+    expect(parseAddFoodSearch({ q: 'x'.repeat(300) }).q).toBe('x'.repeat(SEARCH_PARAM_MAX));
+    expect(parseAddFoodSearch({ q: 42, section: true })).toMatchObject({
+      q: '42',
+      section: 'true',
+    });
+    expect(parseAddFoodSearch({ q: false }).q).toBe('false');
   });
 });
 

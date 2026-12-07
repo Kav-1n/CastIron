@@ -27,7 +27,7 @@ import {
   type DiaryEntryRecord,
 } from '../data';
 import { daySummary } from '../format';
-import type { DiaryMode, DiarySearch, FoodChildLayout } from '../routes';
+import { parseDiarySearch, type DiaryMode, type FoodChildLayout } from '../routes';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { BulkBar } from './BulkBar';
@@ -490,7 +490,8 @@ export function childLayoutOf(
  */
 export function DiaryRoute() {
   const params: { readonly day?: string } = useParams({ strict: false });
-  const search: DiarySearch = useSearch({ strict: false });
+  // Parsed, never cast: the merged search still carries raw URL values for keys a parser leaves out (routes.tsx).
+  const search = parseDiarySearch(useSearch({ strict: false }));
   const layout = useMatches({ select: childLayoutOf });
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const day: Day = params.day ?? '';

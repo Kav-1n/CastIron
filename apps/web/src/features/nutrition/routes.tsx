@@ -31,7 +31,7 @@ export type DiaryMode = (typeof DIARY_MODES)[number];
 export const ADD_TABS = ['search', 'recent', 'frequent', 'mine', 'quick'] as const;
 export type AddTab = (typeof ADD_TABS)[number];
 
-/** Longest `q` and `section` accepted from a link. */
+/** Longest `q` and `section` accepted from a link: a longer `q` is cut to this length, a longer `section` dropped. */
 export const SEARCH_PARAM_MAX = 200;
 
 /**
@@ -55,21 +55,31 @@ declare module '@tanstack/react-router' {
   }
 }
 
+/*
+ * Every parser returns every key its route owns, `undefined` when the value is missing or invalid. TanStack Router
+ * builds a route's search as `{ ...parentSearch, ...validated }` and the root route's search is the raw URL search, so
+ * a key left out would keep its raw value (`?returnTo=https://evil.example` would reach the page). `undefined` values
+ * are never written back to the URL. Pages apply the parser to `useSearch({ strict: false })`; they never cast it.
+ * The default search parser has already turned `true`/`false` into booleans, numeric strings into numbers and a
+ * repeated key into an array.
+ */
+
 export interface DiarySearch {
-  readonly mode?: DiaryMode;
+  readonly mode?: DiaryMode | undefined;
 }
 
 export interface AddFoodSearch {
-  readonly section?: string;
-  readonly q?: string;
-  readonly tab?: AddTab;
-  readonly returnTo?: string;
+  readonly section?: string | undefined;
+  readonly q?: string | undefined;
+  readonly tab?: AddTab | undefined;
+  readonly returnTo?: string | undefined;
 }
 
-function shortText(value: unknown): string | undefined {
-  if (typeof value !== 'string' && typeof value !== 'number') return undefined;
-  const text = String(value);
-  return text.length > 0 && text.length <= SEARCH_PARAM_MAX ? text : undefined;
+/** A string param: a string, or a finite number or boolean through `String()`; empty is missing. */
+function textParam(value: unknown): string | undefined {
+  const typed = typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value));
+  const text = typed ? String(value) : value;
+  return typeof text === 'string' && text.length > 0 ? text : undefined;
 }
 
 function oneOf<T extends string>(values: readonly T[], value: unknown): T | undefined {
@@ -78,23 +88,22 @@ function oneOf<T extends string>(values: readonly T[], value: unknown): T | unde
     : undefined;
 }
 
-/** `?mode=`: anything but the two modes is dropped, so a bad link still opens the diary. */
+/** `?mode=`: anything but the two modes is `undefined`, so a bad link still opens the diary. */
 export function parseDiarySearch(search: Record<string, unknown>): DiarySearch {
-  const mode = oneOf(DIARY_MODES, search['mode']);
-  return mode ? { mode } : {};
+  return { mode: oneOf(DIARY_MODES, search['mode']) };
 }
 
-/** Add Food's search params; unknown or unsafe values are dropped. */
+/**
+ * Add Food's search params. An unknown tab, an unsafe `returnTo` (only {@link parseReturnTo} decides) and a section id
+ * longer than {@link SEARCH_PARAM_MAX} are `undefined`; a longer query is cut to that length.
+ */
 export function parseAddFoodSearch(search: Record<string, unknown>): AddFoodSearch {
-  const section = shortText(search['section']);
-  const q = shortText(search['q']);
-  const tab = oneOf(ADD_TABS, search['tab']);
-  const returnTo = parseReturnTo(search['returnTo']);
+  const section = textParam(search['section']);
   return {
-    ...(section ? { section } : {}),
-    ...(q ? { q } : {}),
-    ...(tab ? { tab } : {}),
-    ...(returnTo ? { returnTo } : {}),
+    section: section !== undefined && section.length <= SEARCH_PARAM_MAX ? section : undefined,
+    q: textParam(search['q'])?.slice(0, SEARCH_PARAM_MAX),
+    tab: oneOf(ADD_TABS, search['tab']),
+    returnTo: parseReturnTo(search['returnTo']),
   };
 }
 

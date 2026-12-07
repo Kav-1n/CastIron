@@ -41,7 +41,13 @@ import {
   type EntryPlacement,
 } from '../data';
 import { foodCount } from '../format';
-import { ADD_TABS, SEARCH_PARAM_MAX, type AddFoodSearch, type AddTab } from '../routes';
+import {
+  ADD_TABS,
+  SEARCH_PARAM_MAX,
+  parseAddFoodSearch,
+  type AddFoodSearch,
+  type AddTab,
+} from '../routes';
 import { getSearchClient, type SearchHit } from '../search/client';
 import { useFoodUsage, useResolvedUsage, type ResolvedUsage } from '../usage';
 import { useCurrentDay } from '../useCurrentDay';
@@ -792,7 +798,8 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
 /** The `/food/$day/add` route component. */
 export function AddFoodRoute() {
   const params: { readonly day?: string } = useParams({ strict: false });
-  const search: AddFoodSearch = useSearch({ strict: false });
+  // Parsed again here: the merged search still carries raw URL values for keys a parser leaves out (routes.tsx).
+  const search = parseAddFoodSearch(useSearch({ strict: false }));
   const day: Day = params.day ?? '';
   return (
     <DiaryErrorBoundary key={day}>

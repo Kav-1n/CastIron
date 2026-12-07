@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useSearch } from '@tanstack/react-router';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { catalogLoggable, type FoodUsage } from '@castiron/core/nutrition';
@@ -556,5 +557,19 @@ describe('nutrition/AddFoodRoute', () => {
   it('renders the page for the route day', () => {
     render(<AddFoodRoute />);
     expect(screen.getByTestId('add-food-page')).toBeInTheDocument();
+  });
+
+  it('parses the raw merged search, so a hand-edited returnTo or tab never reaches the page', async () => {
+    const user = userEvent.setup();
+    // What TanStack hands a strict: false read when a parent route keeps the raw URL values.
+    vi.mocked(useSearch).mockReturnValue({ returnTo: 'https://evil.example', tab: 'x' });
+    try {
+      render(<AddFoodRoute />);
+      expect(screen.getByRole('tab', { name: 'Search' })).toHaveAttribute('aria-selected', 'true');
+      await user.click(screen.getByRole('button', { name: 'Close Add food' }));
+      expect(lastHref()).toBe(`/food/${DAY}`);
+    } finally {
+      vi.mocked(useSearch).mockReturnValue({});
+    }
   });
 });
