@@ -383,9 +383,10 @@ export const AUDIT_KEYWORDS: Readonly<Record<Apparatus, RegExp>> = Object.freeze
 });
 
 /**
- * Parses `tools/data/curation/needs.csv` (`id,needs,reason`) into a `Map` keyed by full catalog id
- * (`fx:<id>`). Fails loudly naming the 1-based row number on bad headers, commas in `reason`,
- * empty/unknown/duplicate ids, unknown/repeated apparatus values, or empty reasons.
+ * Parses `tools/data/curation/needs.csv` (`id,needs,reason`, bare upstream/addition ids without the
+ * `fx:` prefix) into a `Map` keyed by full catalog id (`fx:<id>`). Fails loudly naming the 1-based
+ * row number on bad headers, `fx:`-prefixed ids, commas in `reason`, empty/unknown/duplicate ids,
+ * unknown/repeated apparatus values, or empty reasons.
  */
 export function parseNeedsCsv(
   csvText: string,
@@ -435,7 +436,13 @@ export function parseNeedsCsv(
       throw new Error(`Invalid curation/needs.csv row ${lineNumber}: empty exercise id`);
     }
 
-    const csvId = rawIdCell.startsWith('fx:') ? rawIdCell.slice(3) : rawIdCell;
+    if (rawIdCell.startsWith('fx:')) {
+      throw new Error(
+        `Invalid curation/needs.csv ${label}: id must not carry the "fx:" prefix (use bare id "${rawIdCell.slice(3)}")`,
+      );
+    }
+
+    const csvId = rawIdCell;
     const fullId = `fx:${csvId}`;
 
     if (!validExerciseIds.has(fullId)) {

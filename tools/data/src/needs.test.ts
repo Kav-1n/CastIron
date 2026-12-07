@@ -625,8 +625,14 @@ describe('[PG-8] curation/needs.csv parser and override application', () => {
       parseNeedsCsv('id,needs,reason\nUnknown_Lift,bench,Some reason\n', validIds),
     ).toThrow(/row 2 \("Unknown_Lift"\): unknown exercise id/);
     expect(() =>
+      parseNeedsCsv('id,needs,reason\nconstructor,bench,Some reason\n', validIds),
+    ).toThrow(/row 2 \("constructor"\): unknown exercise id/);
+    expect(() =>
+      parseNeedsCsv('id,needs,reason\nfx:Pullups,pullUpBar,Prefixed id\n', validIds),
+    ).toThrow(/row 2 \("fx:Pullups"\): id must not carry the "fx:" prefix/);
+    expect(() =>
       parseNeedsCsv('id,needs,reason\nfx:constructor,bench,Some reason\n', validIds),
-    ).toThrow(/row 2 \("fx:constructor"\): unknown exercise id/);
+    ).toThrow(/row 2 \("fx:constructor"\): id must not carry the "fx:" prefix/);
     expect(() => parseNeedsCsv('id,needs,reason\nPullups,sled,Some reason\n', validIds)).toThrow(
       /row 2 \("Pullups"\): unknown apparatus "sled"/,
     );
