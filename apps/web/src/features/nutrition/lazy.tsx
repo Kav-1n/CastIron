@@ -1,14 +1,15 @@
 /**
  * Lazy wrappers for the nutrition contributions. The initial bundle carries only these small wrappers; each card and
  * the settings section load on first render, each inside its own Suspense so one slow chunk never blocks another.
+ * A failed chunk shows the host's error card, whose "Try again" imports it again (`retryableLazy`).
  */
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { LoadingSkeleton } from '@/ui/Feedback';
-import { quietChunk } from './lazyChunk';
+import { retryableLazy } from './lazyChunk';
 
-const NutritionCardChunk = lazy(quietChunk(() => import('./today/NutritionCard')));
-const WaterCardChunk = lazy(quietChunk(() => import('./today/WaterCard')));
-const DiarySettingsChunk = lazy(quietChunk(() => import('./settings/DiarySettingsSection')));
+const NutritionCardChunk = retryableLazy(() => import('./today/NutritionCard'));
+const WaterCardChunk = retryableLazy(() => import('./today/WaterCard'));
+const DiarySettingsChunk = retryableLazy(() => import('./settings/DiarySettingsSection'));
 
 export function NutritionTodayCard() {
   return (
