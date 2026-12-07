@@ -5,8 +5,8 @@
  * A row's `+` logs the food at its usual (or default) amount in one tap; tapping the row opens the serving picker in
  * place of the list. Every log is one write with one Undo toast (`logEntries`).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ListPlus, X } from 'lucide-react';
 import {
   buildSnapshot,
@@ -41,7 +41,7 @@ import {
   type EntryPlacement,
 } from '../data';
 import { foodCount } from '../format';
-import { ADD_TABS, type AddFoodSearch, type AddTab } from '../routes';
+import { ADD_TABS, SEARCH_PARAM_MAX, type AddFoodSearch, type AddTab } from '../routes';
 import { getSearchClient, type SearchHit } from '../search/client';
 import { useFoodUsage, useResolvedUsage, type ResolvedUsage } from '../usage';
 import { useCurrentDay } from '../useCurrentDay';
@@ -54,9 +54,16 @@ import { ServingPicker } from './ServingPicker';
 export const CATALOG_LOADING_TEXT =
   'Food database is loading… You can still quick add or create custom foods.';
 export const SEARCH_DEBOUNCE_MS = 120;
+/** How long the typed query waits before it is written to the URL's `q` (replace, so no history entry per key). */
+export const QUERY_URL_DELAY_MS = 300;
 export const SEARCH_LIMIT = 50;
 export const LIST_LIMIT = 20;
+export const SEARCH_UNAVAILABLE_TEXT =
+  "Search isn't available right now. Recent, Mine and Quick still work.";
 const CANT_LOG_TEXT = "This food can't be logged at that amount. Open it to pick another.";
+
+/** The two modes of the Quick tab (`screens/food.md` Route 3). */
+type QuickMode = 'quick' | 'multi';
 
 const TAB_LABEL: Readonly<Record<AddTab, string>> = {
   search: 'Search',
@@ -98,6 +105,8 @@ interface Picking {
   readonly food: LoggableFood;
   readonly initial: ServingChoice;
   readonly opener: HTMLElement | null;
+  /** The section the picker opened for; a new `?section=` closes it. */
+  readonly sectionId: string | null;
 }
 
 interface ListContext {
@@ -181,20 +190,27 @@ function RowList({ label, children }: { readonly label: string; readonly childre
 }
 
 function SearchTab({
-  initialQuery,
+  urlQuery,
+  onQueryCommit,
   context,
   onQuickAdd,
   onMultiAdd,
   inputHost,
 }: {
-  readonly initialQuery: string;
+  /** The URL's `q`. */
+  readonly urlQuery: string;
+  /** Writes a settled query to the URL's `q` (an empty string removes it). */
+  readonly onQueryCommit: (query: string) => void;
   readonly context: ListContext;
   readonly onQuickAdd: () => void;
   readonly onMultiAdd: () => void;
   readonly inputHost: React.RefObject<HTMLDivElement | null>;
 }) {
   const catalog = useCatalogStatus();
-  const [query, setQuery] = useState(initialQuery);
+  // The box text, the URL `q` it was typed over (`base`) and the `q` last written from it (`written`). While the URL
+  // still shows one of those, the box keeps what was typed; a `q` from elsewhere (back/forward, a link) replaces it.
+  const [draft, setDraft] = useState({ text: urlQuery, base: urlQuery, written: urlQuery });
+  const query = urlQuery === draft.base || urlQuery === draft.written ? draft.text : urlQuery;
   const [result, setResult] = useState<{
     readonly query: string;
     readonly hits: SearchHit[];
@@ -207,11 +223,14 @@ function SearchTab({
     if (trimmed === '') return;
     let live = true;
     const timer = window.setTimeout(() => {
-      getSearchClient()
+      const client = getSearchClient();
+      client
         .search(trimmed, { limit: SEARCH_LIMIT })
         .then((next) => {
-          if (!live) return;
-          if (!next) {
+          // null: a newer query replaced this one, so there is nothing to show or report.
+          if (!live || next === null) return;
+          // The client answers a crashed or missing worker with an empty result and sets `failed`.
+          if (client.failed) {
             setFailed(true);
             return;
           }
@@ -230,6 +249,18 @@ function SearchTab({
     };
   }, [trimmed]);
 
+  useEffect(() => {
+    const next = trimmed.length <= SEARCH_PARAM_MAX ? trimmed : '';
+    if (next === urlQuery) return;
+    const timer = window.setTimeout(() => {
+      setDraft((current) => ({ ...current, written: next }));
+      onQueryCommit(next);
+    }, QUERY_URL_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [trimmed, urlQuery, onQueryCommit]);
+
   const shown = trimmed !== '' && result?.query === trimmed ? result : null;
 
   return (
@@ -240,7 +271,9 @@ function SearchTab({
           label="Search foods"
           placeholder="Chicken, oats, my recipes…"
           value={query}
-          onChange={setQuery}
+          onChange={(text) => {
+            setDraft((current) => ({ text, base: urlQuery, written: current.written }));
+          }}
           autoFocus
         />
       </div>
@@ -254,11 +287,7 @@ function SearchTab({
           Add several at once
         </Button>
       </div>
-      {failed ? (
-        <Banner variant="warning">
-          Search isn't available right now. Recent, Mine and Quick still work.
-        </Banner>
-      ) : null}
+      {failed ? <Banner variant="warning">{SEARCH_UNAVAILABLE_TEXT}</Banner> : null}
       {trimmed === '' ? (
         <p className="text-[length:var(--text-sm)] text-fg-muted">
           Search the food database, your custom foods, recipes and saved meals. Everything stays on
@@ -271,7 +300,11 @@ function SearchTab({
       ) : shown.total === 0 ? (
         <EmptyState
           title={noMatchesText(trimmed)}
-          description="Try fewer words or another spelling, or quick add the energy and macros."
+          description={
+            context.numbersLight
+              ? 'Try fewer words or another spelling, or quick add macros.'
+              : 'Try fewer words or another spelling, or quick add the energy and macros.'
+          }
           action={
             <Button variant="secondary" onPress={onQuickAdd}>
               Quick add
@@ -481,9 +514,10 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
   const askedSection =
     search.section && sections.some((s) => s.id === search.section) ? search.section : null;
   const timeline = settings.diary.mode === 'timeline' && askedSection === null;
-  const [sectionId] = useState<string | null>(
-    () => askedSection ?? (timeline ? null : sectionAt(sections, Date.now())),
-  );
+  // The section for the time of day is fixed when the page opens; a `?section=` (the diary's Add food on desktop,
+  // while this pane stays mounted) always wins, so the page never logs into a section the URL no longer names.
+  const [sectionNow] = useState<string | null>(() => sectionAt(sections, Date.now()));
+  const sectionId: string | null = askedSection ?? (timeline ? null : sectionNow);
   const pickerSections = timeline ? [] : sections;
   const where = sectionName(sections, sectionId);
   const dayLabel = formatDayHeading(day, { today, style: 'long' });
@@ -491,21 +525,58 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
     day === today ? sectionName(sections, id) : `${sectionName(sections, id)}, ${dayLabel}`;
 
   const tab: AddTab = search.tab ?? 'search';
-  const [picking, setPicking] = useState<Picking | null>(null);
-  const [multi, setMulti] = useState(false);
+  const [openPicker, setPicking] = useState<Picking | null>(null);
+  const picking = openPicker?.sectionId === sectionId ? openPicker : null;
   const [pending, setPending] = useState(false);
   const inputHost = useRef<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
 
+  // Quick tab mode: router state `{ quickMode: 'multi' }` (Search's shortcut, B5c's "Describe instead") opens
+  // Multi-Add with its text box focused. The user's own toggle wins until the next navigation.
+  const locationState = useLocation({ select: (location) => location.state });
+  const stateKey = locationState.__TSR_key ?? locationState.key;
+  const askedMulti = locationState.quickMode === 'multi';
+  const [modeChoice, setModeChoice] = useState<{
+    readonly mode: QuickMode;
+    readonly key: string | undefined;
+  } | null>(null);
+  const chosen = modeChoice !== null && modeChoice.key === stateKey ? modeChoice.mode : null;
+  const quickMode: QuickMode = chosen ?? (askedMulti ? 'multi' : 'quick');
+  const chooseMode = (mode: QuickMode): void => {
+    setModeChoice({ mode, key: stateKey });
+  };
+
   const closeHref = search.returnTo ?? `/food/${day}`;
+  const addHref = useCallback(
+    (next: { readonly q?: string | undefined; readonly tab?: AddTab | undefined }): string => {
+      const params = new URLSearchParams();
+      if (search.section) params.set('section', search.section);
+      if (search.returnTo) params.set('returnTo', search.returnTo);
+      if (next.q) params.set('q', next.q);
+      if (next.tab) params.set('tab', next.tab);
+      const text = params.toString();
+      return `/food/${day}/add${text === '' ? '' : `?${text}`}`;
+    },
+    [day, search.section, search.returnTo],
+  );
   const setTab = (next: AddTab): void => {
-    const params = new URLSearchParams();
-    if (search.section) params.set('section', search.section);
-    if (search.returnTo) params.set('returnTo', search.returnTo);
-    params.set('tab', next);
     setPicking(null);
-    setMulti(false);
-    void navigate({ href: `/food/${day}/add?${params.toString()}`, replace: true });
+    void navigate({ href: addHref({ q: search.q, tab: next }), replace: true });
+  };
+  const searchTab = search.tab;
+  const commitQuery = useCallback(
+    (q: string): void => {
+      void navigate({ href: addHref({ q, tab: searchTab }), replace: true });
+    },
+    [navigate, addHref, searchTab],
+  );
+  const openMultiAdd = (): void => {
+    setPicking(null);
+    void navigate({
+      href: addHref({ q: search.q, tab: 'quick' }),
+      replace: true,
+      state: { quickMode: 'multi' },
+    });
   };
 
   useDiaryCommand((command) => {
@@ -548,7 +619,7 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
     },
     onOpen: (food, choice) => {
       const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setPicking({ food, initial: choice, opener });
+      setPicking({ food, initial: choice, opener, sectionId });
     },
     onLogMeal: (name, items) => {
       const group = { id: crypto.randomUUID(), label: name };
@@ -591,26 +662,6 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
         }}
       />
     );
-  } else if (multi) {
-    body = (
-      <MultiAdd
-        sections={pickerSections}
-        sectionId={sectionId}
-        energyUnit={energyUnit}
-        numbersLight={numbersLight}
-        onCancel={() => {
-          setMulti(false);
-        }}
-        onSubmit={async (snapshots, id) => {
-          const ok = await log(
-            snapshots.map((snapshot) => ({ snapshot, placement: placement(id) })),
-            id,
-          );
-          if (ok) setMulti(false);
-          return ok;
-        }}
-      />
-    );
   } else {
     body = (
       <Tabs
@@ -628,15 +679,14 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
         </TabList>
         <TabPanel id="search" className="pt-3">
           <SearchTab
-            initialQuery={search.q ?? ''}
+            urlQuery={search.q ?? ''}
+            onQueryCommit={commitQuery}
             context={context}
             inputHost={inputHost}
             onQuickAdd={() => {
               setTab('quick');
             }}
-            onMultiAdd={() => {
-              setMulti(true);
-            }}
+            onMultiAdd={openMultiAdd}
           />
         </TabPanel>
         <TabPanel id="recent" className="pt-3">
@@ -662,17 +712,50 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
         <TabPanel id="mine" className="pt-3">
           <MineTab context={context} />
         </TabPanel>
-        <TabPanel id="quick" className="pt-3">
-          <QuickAddForm
-            sections={pickerSections}
-            sectionId={sectionId}
-            energyUnit={energyUnit}
-            numbersLight={numbersLight}
-            isPending={pending}
-            onSubmit={({ snapshot, energyDerived, sectionId: id }) =>
-              log([{ snapshot, placement: placement(id, { flags: { energyDerived } }) }], id)
-            }
-          />
+        <TabPanel id="quick" className="flex flex-col gap-4 pt-3">
+          {/* B5c adds its Ask AI button at the end of this row. */}
+          <div className="flex flex-wrap items-center gap-2" data-quick-mode-row>
+            <SegmentedControl<QuickMode>
+              aria-label="Quick add mode"
+              options={[
+                { value: 'quick', label: 'Quick Add' },
+                { value: 'multi', label: 'Multi-Add' },
+              ]}
+              value={quickMode}
+              onChange={chooseMode}
+            />
+          </div>
+          {quickMode === 'multi' ? (
+            <MultiAdd
+              key={sectionId ?? ''}
+              sections={pickerSections}
+              sectionId={sectionId}
+              energyUnit={energyUnit}
+              numbersLight={numbersLight}
+              autoFocus={chosen === null}
+              onCancel={() => {
+                chooseMode('quick');
+              }}
+              onSubmit={(snapshots, id) =>
+                log(
+                  snapshots.map((snapshot) => ({ snapshot, placement: placement(id) })),
+                  id,
+                )
+              }
+            />
+          ) : (
+            <QuickAddForm
+              key={sectionId ?? ''}
+              sections={pickerSections}
+              sectionId={sectionId}
+              energyUnit={energyUnit}
+              numbersLight={numbersLight}
+              isPending={pending}
+              onSubmit={({ snapshot, energyDerived, sectionId: id }) =>
+                log([{ snapshot, placement: placement(id, { flags: { energyDerived } }) }], id)
+              }
+            />
+          )}
         </TabPanel>
       </Tabs>
     );

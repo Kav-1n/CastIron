@@ -1,9 +1,10 @@
 import { renderHook } from '@testing-library/react';
+import { createRootRoute, type AnyRoute } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { todayDay } from '@/lib/dates';
 import { dayFromPath, diaryPath, emitDiaryCommand, useDiaryCommand } from './commandChannel';
 import { nutritionCommands } from './commands';
-import { parseAddFoodSearch, parseDiarySearch, SEARCH_PARAM_MAX } from './routes';
+import { parseAddFoodSearch, parseDiarySearch, nutritionRoutes, SEARCH_PARAM_MAX } from './routes';
 
 /** Runs one contributed command and waits for its lazily loaded body. */
 async function runCommand(id: string, navigate: (to: string) => void): Promise<void> {
@@ -36,6 +37,18 @@ describe('nutrition/routes search params', () => {
       }),
     ).toEqual({});
     expect(parseAddFoodSearch({ q: 42 })).toEqual({ q: '42' });
+  });
+});
+
+describe('nutrition/routes layout seam', () => {
+  it('declares Add Food as a pane beside the diary', () => {
+    const pathOf = (route: AnyRoute): string | undefined =>
+      (route.options as { path?: string }).path;
+    const routes = nutritionRoutes(createRootRoute());
+    const day = routes.find((route) => pathOf(route) === '/food/$day');
+    const children = (day?.children ?? []) as readonly AnyRoute[];
+    const add = children.find((route) => pathOf(route) === 'add');
+    expect(add?.options.staticData).toEqual({ foodLayout: 'pane' });
   });
 });
 

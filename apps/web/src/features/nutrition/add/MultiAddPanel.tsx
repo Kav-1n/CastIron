@@ -236,6 +236,8 @@ export interface MultiAddProps {
     sectionId: string | null,
   ) => Promise<boolean>;
   readonly onCancel: () => void;
+  /** Focuses the text box on mount (opened with router state `{ quickMode: 'multi' }`). */
+  readonly autoFocus?: boolean;
   /** BCP 47 locale for decimal commas; the runtime default when omitted. */
   readonly locale?: string;
 }
@@ -247,6 +249,7 @@ export function MultiAdd({
   numbersLight,
   onSubmit,
   onCancel,
+  autoFocus = false,
   locale,
 }: MultiAddProps) {
   const [text, setText] = useState('');
@@ -307,6 +310,7 @@ export function MultiAdd({
           label="Foods"
           description={MULTI_ADD_HELPER}
           rows={5}
+          autoFocus={autoFocus}
           value={text}
           onChange={setText}
           isInvalid={listError !== null}

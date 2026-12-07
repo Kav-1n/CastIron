@@ -15,6 +15,8 @@ import { noMatchText } from './multiAdd';
 /** Most candidates offered for one row. */
 export const ROW_SEARCH_LIMIT = 5;
 const DEBOUNCE_MS = 150;
+export const ROW_SEARCH_UNAVAILABLE_TEXT =
+  "Search isn't available right now. Edit the line's text, or remove the line.";
 
 export interface RowSearchProps {
   /** 1-based row number, for labels. */
@@ -39,25 +41,31 @@ export function RowSearch({
     readonly text: string;
     readonly hits: readonly FoodHit[];
   } | null>(null);
+  const [failed, setFailed] = useState(false);
   // An empty box shows nothing; the last results stay visible while a new search is debounced.
-  const hits = query.trim() === '' ? null : (found?.hits ?? null);
+  const hits = query.trim() === '' || failed ? null : (found?.hits ?? null);
 
   useEffect(() => {
     const text = query.trim();
     if (text === '') return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      void getSearchClient()
-        .search(text, { limit: ROW_SEARCH_LIMIT * 2 })
-        .then((result) => {
-          if (!live || result === null) return;
-          setFound({
-            text,
-            hits: result.hits
-              .filter((hit): hit is FoodHit => hit.kind !== 'meal')
-              .slice(0, ROW_SEARCH_LIMIT),
-          });
+      const client = getSearchClient();
+      void client.search(text, { limit: ROW_SEARCH_LIMIT * 2 }).then((result) => {
+        // null: a newer query replaced this one.
+        if (!live || result === null) return;
+        // A crashed or missing worker answers with no hits and sets `failed`; that is not "no match".
+        if (client.failed) {
+          setFailed(true);
+          return;
+        }
+        setFound({
+          text,
+          hits: result.hits
+            .filter((hit): hit is FoodHit => hit.kind !== 'meal')
+            .slice(0, ROW_SEARCH_LIMIT),
         });
+      });
     }, DEBOUNCE_MS);
     return () => {
       live = false;
@@ -78,6 +86,11 @@ export function RowSearch({
           if (event.key === 'Escape' && query === '') onCancel();
         }}
       />
+      {failed ? (
+        <p className="text-[length:var(--text-sm)] text-fg-muted" role="status">
+          {ROW_SEARCH_UNAVAILABLE_TEXT}
+        </p>
+      ) : null}
       {hits !== null && hits.length === 0 ? (
         <p className="text-[length:var(--text-sm)] text-fg-muted" role="status">
           {noMatchText(found?.text ?? query.trim())}

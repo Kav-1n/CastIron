@@ -67,7 +67,7 @@ describe('search perf harness', () => {
     expect(await source.listCustomFoods()).toEqual([]);
     expect(await source.listRecipes()).toEqual([]);
     expect(await source.listSavedMeals()).toEqual([]);
-    expect(await source.getFoodCache('usda:1')).toBeUndefined();
+    expect(await source.listFoodCache()).toEqual([]);
   });
 
   it('times the real engine', async () => {

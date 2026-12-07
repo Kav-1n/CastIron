@@ -276,7 +276,7 @@ export function memorySource(foods: readonly CatalogFood[]): SearchSource {
     listCustomFoods: () => Promise.resolve([]),
     listRecipes: () => Promise.resolve([]),
     listSavedMeals: () => Promise.resolve([]),
-    getFoodCache: () => Promise.resolve(undefined),
+    listFoodCache: () => Promise.resolve([]),
   };
 }
 

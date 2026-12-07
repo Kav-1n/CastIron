@@ -17,12 +17,19 @@ import {
 import { addDays, todayDay } from '@/lib/dates';
 import { announcePolite, pushToast } from '@/ui/Toast';
 import { emitDiaryCommand } from '../commandChannel';
-import { setSearchClientForTests, type SearchClient, type SearchHit } from '../search/client';
+import {
+  createSearchClient,
+  setSearchClientForTests,
+  type SearchClient,
+  type SearchHit,
+} from '../search/client';
 import { useFoodUsage, useResolvedUsage, type ResolvedUsage } from '../usage';
 import {
   AddFoodPage,
   AddFoodRoute,
   CATALOG_LOADING_TEXT,
+  QUERY_URL_DELAY_MS,
+  SEARCH_UNAVAILABLE_TEXT,
   foundText,
   noMatchesText,
 } from './AddFoodPage';
@@ -32,6 +39,8 @@ import {
 vi.setConfig({ testTimeout: 20_000 });
 
 const navigateMock = vi.hoisted(() => vi.fn());
+/** The router location state `useLocation` returns. */
+const routerState = vi.hoisted((): { current: Record<string, unknown> } => ({ current: {} }));
 
 /** The `href` of the last `navigate({ href })` call, or an empty string. */
 function lastHref(): string {
@@ -44,6 +53,10 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   useNavigate: () => navigateMock,
   useParams: vi.fn(() => ({ day: todayDay() })),
   useSearch: vi.fn(() => ({})),
+  useLocation: (options?: { readonly select?: (location: unknown) => unknown }) => {
+    const location = { state: routerState.current };
+    return options?.select ? options.select(location) : location;
+  },
 }));
 
 vi.mock('@/db', async (importOriginal) => ({
@@ -193,6 +206,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   setSearchClientForTests(null);
+  routerState.current = {};
 });
 
 describe('nutrition/AddFoodPage search', () => {
@@ -232,10 +246,76 @@ describe('nutrition/AddFoodPage search', () => {
     expect(lastHref()).toContain('tab=quick');
   });
 
-  it('warns when search is unavailable', async () => {
-    searchMock.mockRejectedValue(new Error('down'));
+  it('warns when the search worker fails, instead of claiming no matches', async () => {
+    // The real client: a worker that can't start makes it answer with an empty result and set `failed`.
+    setSearchClientForTests(
+      createSearchClient(() => {
+        throw new Error('no worker');
+      }),
+    );
     render(<AddFoodPage day={DAY} search={{ q: 'oats' }} />);
-    expect(await screen.findByText(/Search isn't available right now/)).toBeInTheDocument();
+    expect(await screen.findByText(SEARCH_UNAVAILABLE_TEXT)).toBeInTheDocument();
+    expect(screen.queryByText(noMatchesText('oats'))).not.toBeInTheDocument();
+  });
+
+  it('stays quiet when a newer query replaced this one', async () => {
+    searchMock.mockResolvedValue(null);
+    render(<AddFoodPage day={DAY} search={{ q: 'oats' }} />);
+    await waitFor(() => {
+      expect(searchMock).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByText(SEARCH_UNAVAILABLE_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText(noMatchesText('oats'))).not.toBeInTheDocument();
+  });
+
+  it('writes the typed query to the URL, keeps it across tabs and follows a new q', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+    await user.type(screen.getByRole('searchbox', { name: 'Search foods' }), 'rice ');
+    await waitFor(
+      () => {
+        expect(lastHref()).toBe(`/food/${DAY}/add?q=rice&tab=search`);
+      },
+      { timeout: QUERY_URL_DELAY_MS * 5 },
+    );
+    // The router answers with the new q; the box keeps what was typed, trailing space included.
+    rerender(<AddFoodPage day={DAY} search={{ tab: 'search', q: 'rice' }} />);
+    expect(screen.getByRole('searchbox', { name: 'Search foods' })).toHaveValue('rice ');
+
+    await user.click(screen.getByRole('tab', { name: 'Mine' }));
+    expect(lastHref()).toBe(`/food/${DAY}/add?q=rice&tab=mine`);
+
+    // Back/forward or a link brings another q: the box shows it.
+    rerender(<AddFoodPage day={DAY} search={{ tab: 'search', q: 'oats' }} />);
+    expect(screen.getByRole('searchbox', { name: 'Search foods' })).toHaveValue('oats');
+  });
+
+  it('follows a new section while it stays open, and closes a picker opened for the old one', async () => {
+    const [breakfast, lunch, dinner] = settings.diary.sections;
+    if (!breakfast || !lunch || !dinner) throw new Error('default sections missing');
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <AddFoodPage day={DAY} search={{ section: breakfast.id, q: 'chicken' }} />,
+    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Add to Breakfast');
+    const list = await screen.findByRole('list', { name: 'Search results' });
+    const [row] = within(list).getAllByRole('button', { name: /Chicken breast, grilled/ });
+    if (!row) throw new Error('no Chicken breast row');
+    await user.click(row);
+    expect(await screen.findByRole('form', { name: /^Serving of/ })).toBeInTheDocument();
+
+    rerender(<AddFoodPage day={DAY} search={{ section: dinner.id, q: 'chicken' }} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Add to Dinner');
+    expect(screen.queryByRole('form', { name: /^Serving of/ })).not.toBeInTheDocument();
+    const again = await screen.findByRole('list', { name: 'Search results' });
+    await user.click(within(again).getByRole('button', { name: /^Log 1 breast Chicken/ }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+    expect(JSON.stringify(vi.mocked(putMany).mock.calls[0]?.[0])).toContain(dinner.id);
   });
 
   it('opens the serving picker from a row and adds the chosen amount', async () => {
@@ -349,13 +429,56 @@ describe('nutrition/AddFoodPage tabs', () => {
       expect(putMany).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('warns live under Energy and still adds on the first press', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+    const live = container.querySelector('[data-quick-add-warning]');
+    expect(live).toHaveAttribute('aria-live', 'polite');
+    expect(live).toHaveTextContent('');
+    await user.type(screen.getByRole('textbox', { name: 'Calories (kcal)' }), '0');
+    await user.type(screen.getByRole('textbox', { name: 'Protein (g)' }), '25');
+    // Both warnings fire for 0 energy with macros; only the zero-energy one shows (food.md precedence).
+    expect(live).toHaveTextContent(/^Energy is 0, while the macros add up to about 100 kcal/);
+    expect(screen.queryByText(/above the/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Add to / }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByRole('button', { name: /as typed/ })).toBeNull();
+  });
 });
 
 describe('nutrition/AddFoodPage multi-add', () => {
+  /** Opens the Quick tab in Multi-Add mode with the toggle. */
+  async function openMultiAdd(user: ReturnType<typeof userEvent.setup>) {
+    const view = render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+    await user.click(screen.getByRole('radio', { name: 'Multi-Add' }));
+    return view;
+  }
+
+  it('opens from the Search shortcut with Multi-Add selected and its text box focused', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<AddFoodPage day={DAY} search={{ q: 'eggs' }} />);
+    await user.click(screen.getByRole('button', { name: 'Add several at once' }));
+    expect(navigateMock).toHaveBeenLastCalledWith({
+      href: `/food/${DAY}/add?q=eggs&tab=quick`,
+      replace: true,
+      state: { quickMode: 'multi' },
+    });
+    unmount();
+
+    routerState.current = { quickMode: 'multi', __TSR_key: 'k1' };
+    render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+    expect(screen.getByRole('radio', { name: 'Multi-Add' })).toBeChecked();
+    expect(screen.getByRole('textbox', { name: 'Foods' })).toHaveFocus();
+    await user.click(screen.getByRole('radio', { name: 'Quick Add' }));
+    expect(screen.getByRole('textbox', { name: 'Calories (kcal)' })).toBeInTheDocument();
+  });
+
   it('reviews a list, fixes a line and adds all valid lines in one write', async () => {
     const user = userEvent.setup();
-    render(<AddFoodPage day={DAY} search={{}} />);
-    await user.click(screen.getByRole('button', { name: 'Add several at once' }));
+    await openMultiAdd(user);
     await user.type(
       screen.getByRole('textbox', { name: 'Foods' }),
       '150 g chicken{Enter}2 cups mystery',
@@ -381,8 +504,7 @@ describe('nutrition/AddFoodPage multi-add', () => {
 
   it('searches again for a row with no match and keeps its amount', async () => {
     const user = userEvent.setup();
-    const { container } = render(<AddFoodPage day={DAY} search={{}} />);
-    await user.click(screen.getByRole('button', { name: 'Add several at once' }));
+    const { container } = await openMultiAdd(user);
     await user.type(screen.getByRole('textbox', { name: 'Foods' }), 'chicken{Enter}200 g mystery');
     await user.click(screen.getByRole('button', { name: 'Review' }));
     expect(await screen.findByText("No match found for 'mystery'")).toBeInTheDocument();
@@ -414,10 +536,9 @@ describe('nutrition/AddFoodPage multi-add', () => {
     expect(swapped).toMatch(/"unit":"g"/);
   });
 
-  it('removes a line, edits the list again and cancels', async () => {
+  it('removes a line, edits the list again and cancels back to Quick Add', async () => {
     const user = userEvent.setup();
-    render(<AddFoodPage day={DAY} search={{}} />);
-    await user.click(screen.getByRole('button', { name: 'Add several at once' }));
+    await openMultiAdd(user);
     await user.type(screen.getByRole('textbox', { name: 'Foods' }), 'chicken{Enter}mystery');
     await user.click(screen.getByRole('button', { name: 'Review' }));
     await screen.findAllByTestId('multi-add-line');
@@ -426,7 +547,8 @@ describe('nutrition/AddFoodPage multi-add', () => {
     await user.click(screen.getByRole('button', { name: 'Edit list' }));
     expect(screen.getByRole('textbox', { name: 'Foods' })).toHaveValue('chicken');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('searchbox', { name: 'Search foods' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Calories (kcal)' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Quick Add' })).toBeChecked();
   });
 });
 
