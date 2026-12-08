@@ -109,6 +109,7 @@ export const COPY = {
     noLifts: 'Log a working set of any of these lifts and your score starts building:',
     unavailable: 'The score is not available for this week.',
     gapWeek: 'No weigh-in yet',
+    gapWeekNoSex: 'Set male or female in Targets',
     chartTitle: 'Strength Score over time',
     chartSeries: 'Strength Score',
     chartEmpty: 'Log a few weeks of lifts and a weigh-in to plot your Strength Score.',
