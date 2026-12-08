@@ -10,7 +10,7 @@ Everything in `docs/task-specs/B7b.md` is built under `apps/web/src/features/pro
 - Derived caches `strengthHistory` (one core `strengthScore` per week in a sliding 180-day pass over B6a's `toScoredSets`) and `weeklyVolume`. Freshness is computed at read time and never cached.
 - Overview with a Strength card, Volume card, body-trends card, 12-week calendar, Nutrition card and recent PRs. Today card `progress-summary` (`order: 50`).
 - Per-card error boundaries (Retry plus a `/diagnostics` link), command-palette links, and the one additive "Full history" link in B6a's `ExerciseHistoryPanel`.
-- Adaptive Expenditure card on `nutrition/adaptiveExpenditure.ts`, a pure uncached wrapper over core `adaptiveTdee`. **No `'tdee'` derived key is registered** (grep: only a comment mentions it).
+- Adaptive Expenditure card reads `useTdee(day)` from `@/features/targets` (B7c) through `nutrition/expenditureView.ts`. **No `'tdee'` derived key is registered in progress** (grep: only comments mention it).
 - No edit in `packages/core`, `db/`, `sync/`, `ui/`, `lib/`, `app/` or any other feature besides the one link. Root `vitest.config.ts` has the `features/progress/**: lines 80` coverage line.
 
 Commits on `Kav1n/b7b-progress` (all pushed): `c33eebf` feat (screens), `bf63019` perf (lazy hub), `e573767` and `d636f2d` unit/component tests, `5fdebae` fix (reset aria-label, week-nav wrap), `e8042a6` E2E specs and fixtures, `2ef2319` perf-guard bound, plus the docs commit for this note.
@@ -49,7 +49,7 @@ Follow-up: after the `vite.config.ts` preload trimming lands and integration is 
 - Thresholds are shown as ratios per 100 to 500 points. Core `strengthLevel` returns the five level keys; there is no "Starter" level. Fewer than 5 of 5 groups reads "Building" with no level.
 - The cached strength "today" can be stale across midnight.
 - Per-session exercise numbers use the `exerciseStats` load rule.
-- The adaptive-expenditure hook is effect-based (`useAdaptiveExpenditure`).
+- The expenditure card is driven by `useTdee` (a `useDerived` key owned by targets).
 - The freshness `nowMs` 60 s interval runs in all modes.
 - The Overview Nutrition card shows days logged and average protein, never energy. `BodyCard` is hidden in Numbers-light. Numbers-light removes every kcal/kJ and body-weight figure on the Progress screens (E2E-checked).
 - `bodyRate` copy uses a U+2212 minus.
@@ -73,7 +73,7 @@ Follow-up: after the `vite.config.ts` preload trimming lands and integration is 
 
 ## Open issues and follow-ups
 
-- **B7c:** when it is in integration, switch the Adaptive Expenditure card to `useTdee(day)` from `features/targets/index.ts` and delete `nutrition/adaptiveExpenditure.ts`, `nutrition/useAdaptiveExpenditure.ts` and their tests.
+- B7c follow-up is done (see "Integration merge and useTdee swap").
 - Training should export `exerciseToInfo` and `buildTrendWeightLookup`, and a PR date in its stats, so `buildExerciseInfo` and `computeRecentPrs` here can be deleted.
 - Re-home the `training/hosts.tsx` wrappers (see Bundle).
 - `useExercise` stays loading until the catalog loads for an unknown `fx:` id, so an unknown `fx:` exercise id on `/progress/exercise/$id` shows the loading state until the catalog has loaded.
@@ -413,17 +413,9 @@ export const COPY = {
     expenditureWarmupHeld: (kcal: string) => `Until then your last estimate stays at ${kcal}.`,
     expenditureSuspended:
       'During pregnancy and lactation Castiron uses a published energy formula and does not adapt from weight changes.',
-    expenditureNeedsProfile: (missing: string) =>
-      `Add ${missing} in Targets to estimate your expenditure.`,
+    expenditureIncompleteProfile:
+      'Complete your profile (sex, birth month, height, activity) and log a weigh-in to estimate your expenditure.',
     expenditureUnderAge: 'Adaptive expenditure is only calculated for adults.',
-    profileGaps: {
-      sex: 'your sex',
-      birthYearMonth: 'your birth month',
-      height: 'your height',
-      activity: 'your activity level',
-      weight: 'a weigh-in',
-    },
-    profileGapsFallback: 'your profile details',
     microTitle: 'Micronutrient averages',
     microBasis: (known: number, logged: number) =>
       `Based on ${String(known)} of ${String(logged)} logged days`,
@@ -516,3 +508,37 @@ export const COPY = {
   },
 } as const;
 ```
+
+## Integration merge and useTdee swap (task_30b92c7f3705)
+
+**Merge.** `git merge --no-ff Kav1n/feat-fitness-nutrition-app` (`656ece0`) into b7b-progress as `6057fab`. It brings B7c, B6a fix round 3, B5b-1, B5b-2, B5c, K24-shell (`ed948f1`) and the test-timeout change `38a89a3`. **No conflicts**, so nothing needed a behaviour choice.
+
+**Deliverable 2 (commit `94e6717`).**
+- Deleted `nutrition/adaptiveExpenditure.ts`, its test and `nutrition/useAdaptiveExpenditure.ts`.
+- Added `nutrition/expenditureView.ts` (`describeExpenditure(tdee, ageYears)`, pure) and its test (5 tests). View kinds map from `useTdee` as follows:
+  - `null` -> `incompleteProfile` (B7a1 line plus an "Open Targets" `/targets` link);
+  - age under 18 -> `underAge`, checked **before** null, because core `bmr` returns null under 18 and `useTdee` is then null too;
+  - `status: 'suspended'` -> pregnancy and lactation formula note;
+  - `status: 'hold'` -> warm-up progress (`TDEE_RULE`, coverage and days needed);
+  - `status: 'estimated'` -> estimate ± sd.
+- `ExpenditureCard` returns null in Numbers-light (so `useTdee` never runs there), otherwise wraps `ExpenditureLive` in its own `CardBoundary`. `DerivedGate` gives the loading skeleton, or the error card with Retry that remounts only this card.
+- Copy: `expenditureIncompleteProfile` replaces `expenditureNeedsProfile` and `profileGaps`/`profileGapsFallback` (the "Copy for content.md" excerpt above is updated). The test ids are unchanged.
+- Tests: `NutritionDetail.test.tsx` gained cases for profile-complete-without-weigh-in, under 18 and pregnancy/lactation; `e2e/progress-nutrition.spec.ts` uses the new sentence.
+- No `'tdee'` derived key is registered in progress.
+
+**Checks.**
+
+| Check | Result |
+|---|---|
+| prettier on changed files | clean |
+| `npm run lint:changed` | clean |
+| `npm run typecheck` | clean |
+| Vitest `features/progress` + `features/targets` | 37 files, 322 tests passed |
+| `npm run build` + `check:bundle` | **initial route 197.21 KB gzip (raw 565.00 KB), PASS, 2.79 KB headroom** against 200 KB |
+| E2E `desktop-chromium`, one spec per run, `--workers=1` | strength 7, exercise 5, volume 5, nutrition 11, overview 10: all passed |
+| E2E `iphone-webkit` `progress-nutrition` | 11 passed |
+| E2E `iphone-webkit` `shell.spec.ts` | 17 passed (K24 fix confirmed; `:133` passes) |
+
+**Bundle.** Before this merge it was 192.62 KB. I did not measure integration alone, so I cannot split the +4.59 KB between integration and this swap; the coordinator compares against batch 2.
+
+**Remaining follow-ups for the polish task:** training should export `exerciseToInfo` and `buildTrendWeightLookup` and a PR date in its stats; re-home the `training/hosts.tsx` wrappers.
