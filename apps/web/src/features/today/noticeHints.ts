@@ -4,20 +4,38 @@
  *
  * Loaded dynamically from `app/boot.ts` only when booting onto `/` or `/today` so non-Today routes
  * never pay for Today's notice-prediction logic in the initial route bundle.
+ *
+ * Shares the core and lib predicates directly where the feature-boundary rules allow:
+ * - `settings.install`: `isIosSafari`, `isStandalone`, `installDismissedUntil` from `@/lib/install`
+ * - `checkin.due`: `isCheckInDue` from `@castiron/core/nutrition`
+ * - `targets.lowIntake`: `GOAL_RULE`, `LOW_INTAKE_RULE`, `lowIntakeCheckIn` from
+ *   `@castiron/core/nutrition` plus `getNutritionDaily` from `@/db`
  */
+import {
+  GOAL_RULE,
+  LOW_INTAKE_RULE,
+  isCheckInDue,
+  lowIntakeCheckIn,
+} from '@castiron/core/nutrition';
 import { SINGLETON_IDS } from '@castiron/core/schema/base';
-import type { BootSnapshot, CastironDb } from '@/db';
-import { diffDays, todayDay, weekdayOf } from '@/lib/dates';
+import { getNutritionDaily, type BootSnapshot, type CastironDb } from '@/db';
+import { addDays, isDay, todayDay } from '@/lib/dates';
+import { installDismissedUntil, isIosSafari, isStandalone } from '@/lib/install';
 import { readStorage } from '@/lib/storage';
+import type { TodayNoticeCardId } from './layout';
+
+const LOW_INTAKE_WINDOW_DAYS = LOW_INTAKE_RULE.rollingDays + LOW_INTAKE_RULE.consecutiveDays - 1;
+const KIT_CHECK_INTERVAL_MS = 90 * 24 * 60 * 60 * 1_000;
 
 export async function computeTodayNoticeHints(
   db: CastironDb,
   snapshot: BootSnapshot,
-): Promise<ReadonlySet<string>> {
-  const hints = new Set<string>();
+): Promise<ReadonlySet<TodayNoticeCardId>> {
+  const hints = new Set<TodayNoticeCardId>();
   const { settings } = snapshot;
   const today = todayDay();
 
+  // `targets.setup` (order 10)
   if (
     settings.onboardingCompletedAt !== null &&
     settings.profile.equationSex === null &&
@@ -26,36 +44,42 @@ export async function computeTodayNoticeHints(
     hints.add('targets.setup');
   }
 
-  if (
-    typeof navigator !== 'undefined' &&
-    typeof window !== 'undefined' &&
-    settings.onboardingCompletedAt !== null
-  ) {
-    const ua = navigator.userAgent;
-    const ios =
-      /iPad|iPhone|iPod/.test(ua) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const standalone =
-      (navigator as { standalone?: boolean }).standalone === true ||
-      window.matchMedia('(display-mode: standalone)').matches;
-    const dismissedUntil = readStorage('castiron.install.dismissedUntil');
-    if (
-      ios &&
-      /Safari/i.test(ua) &&
-      !/CriOS|FxiOS|OPiOS|EdgiOS/i.test(ua) &&
-      !standalone &&
-      (dismissedUntil === null || dismissedUntil < today)
-    ) {
+  // `settings.install` (order 10) — shared `@/lib/install` helpers
+  if (settings.onboardingCompletedAt !== null && isIosSafari() && !isStandalone()) {
+    const dismissedUntil = installDismissedUntil();
+    if (dismissedUntil === null || dismissedUntil < today) {
       hints.add('settings.install');
     }
   }
 
-  const [targetsRow, checkInRows, identityRow] = await Promise.all([
+  const lowIntakeSnoozedUntil = readStorage('castiron.lowIntake.snoozedUntil');
+  const lowIntakeSnoozed =
+    lowIntakeSnoozedUntil !== null && isDay(lowIntakeSnoozedUntil) && today < lowIntakeSnoozedUntil;
+
+  const [targetsRow, checkInRows, identityRow, nutritionDays] = await Promise.all([
     db.targets.get(SINGLETON_IDS.targets).catch(() => undefined),
     db.checkIns.toArray().catch(() => []),
     db.syncState.get('identity').catch(() => undefined),
+    !lowIntakeSnoozed && snapshot.hasSyncedRecords
+      ? getNutritionDaily(addDays(today, -(LOW_INTAKE_WINDOW_DAYS - 1)), today, db).catch(() => [])
+      : Promise.resolve([]),
   ]);
 
+  // `targets.lowIntake` (order 5) — shared `@castiron/core/nutrition` rule + `@/db` cache
+  if (!lowIntakeSnoozed && nutritionDays.length > 0) {
+    const floorKcal = GOAL_RULE.floors[settings.profile.equationSex ?? 'neither'];
+    const intake = nutritionDays.map((day) => ({
+      day: day.day,
+      energyKcal: day.energyKcal,
+      entryCount: day.entryCount,
+      complete: day.completeness.manual,
+    }));
+    if (lowIntakeCheckIn(today, intake, floorKcal)) {
+      hints.add('targets.lowIntake');
+    }
+  }
+
+  // `checkin.due` (order 10) — shared `isCheckInDue` rule from `@castiron/core/nutrition`
   if (
     targetsRow &&
     !targetsRow.deleted &&
@@ -63,41 +87,46 @@ export async function computeTodayNoticeHints(
     !settings.wellbeing.numbersLight &&
     settings.profile.lifeStage === 'none'
   ) {
-    let firstInitial: string | null = null;
-    let firstAny: string | null = null;
+    const live = checkInRows
+      .filter((row) => !row.deleted)
+      .sort((a, b) => {
+        if (a.effectiveFrom !== b.effectiveFrom) return a.effectiveFrom < b.effectiveFrom ? -1 : 1;
+        if (a.hlc !== b.hlc) return a.hlc < b.hlc ? -1 : 1;
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+      });
+    const start = (live.find((row) => row.kind === 'initial') ?? live[0])?.effectiveFrom ?? null;
     let lastAdaptive: string | null = null;
-    for (const row of checkInRows) {
-      if (row.deleted) continue;
-      if (firstAny === null || row.effectiveFrom < firstAny) firstAny = row.effectiveFrom;
-      if (row.kind === 'initial' && (firstInitial === null || row.effectiveFrom < firstInitial)) {
-        firstInitial = row.effectiveFrom;
-      }
-      if (row.kind === 'adaptive' && (lastAdaptive === null || row.effectiveFrom > lastAdaptive)) {
+    for (let i = live.length - 1; i >= 0; i -= 1) {
+      const row = live[i];
+      if (row?.kind === 'adaptive') {
         lastAdaptive = row.effectiveFrom;
+        break;
       }
     }
-    const start = firstInitial ?? firstAny;
     const weekday = targetsRow.checkInWeekday;
     if (start !== null && Number.isInteger(weekday) && weekday >= 0 && weekday <= 6) {
-      const daysSinceScheduled = (weekdayOf(today) + 7 - weekday) % 7;
-      const due =
-        lastAdaptive !== null
-          ? diffDays(lastAdaptive, today) > daysSinceScheduled
-          : diffDays(start, today) - daysSinceScheduled >= 7;
-      if (due) hints.add('targets.checkInDue');
+      const due = isCheckInDue({
+        today,
+        weekday,
+        targetsStartDay: start,
+        ...(lastAdaptive === null ? {} : { lastDecisionDay: lastAdaptive }),
+      });
+      if (due) hints.add('checkin.due');
     }
   }
 
+  // `account.kitCheck` (order 10)
   const rawIdentity = identityRow?.value;
   if (
     typeof rawIdentity === 'object' &&
     rawIdentity !== null &&
     (rawIdentity as { readonly signedIn?: unknown }).signedIn === true &&
     settings.recoveryKitCheckedAt !== null &&
-    Date.now() - settings.recoveryKitCheckedAt >= 90 * 86_400_000
+    Number.isFinite(settings.recoveryKitCheckedAt) &&
+    Date.now() - settings.recoveryKitCheckedAt >= KIT_CHECK_INTERVAL_MS
   ) {
     const snoozedUntil = readStorage('castiron.kitCheck.snoozedUntil');
-    if (snoozedUntil === null || snoozedUntil <= today) {
+    if (snoozedUntil === null || !isDay(snoozedUntil) || snoozedUntil < today) {
       hints.add('account.kitCheck');
     }
   }

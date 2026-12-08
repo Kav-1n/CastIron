@@ -14,8 +14,6 @@ import { COPY, metricValueText, type LengthUnit, type MassUnit } from './text';
 import { Sparkline } from './Sparkline';
 import { deleteMetric } from './writes';
 
-export { Sparkline };
-
 export interface MeasurementsPanelProps {
   /** Every live row; the panel keeps the non-weight kinds. */
   readonly rows: readonly BodyMetricRow[];

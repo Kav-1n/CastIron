@@ -20,7 +20,7 @@ import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/Feedback';
 import { PageHeader } from '@/ui/PageHeader';
 import { TODAY_COPY } from './copy';
-import { partitionTodayCards } from './layout';
+import { partitionTodayCards, useIsRail } from './layout';
 import {
   isTodayNoticeCard,
   moveTodayCard,
@@ -37,8 +37,10 @@ const LazyCustomizeTodaySheet = retryableLazy(() =>
   import('./CustomizeTodaySheet').then((mod) => ({ default: mod.CustomizeTodaySheet })),
 );
 
-const NOTICE_SLOT_CLS =
-  'min-w-0 empty:min-h-[181px] lg:empty:min-h-[158px] empty:rounded-[var(--radius-md)] empty:bg-surface-sunken';
+const EMPTY_COLLAPSE_CLS = 'min-w-0 empty:hidden';
+const NOTICE_BASE_CLS = 'min-w-0 empty:rounded-[var(--radius-md)] empty:bg-surface-sunken';
+const LOW_INTAKE_SLOT_CLS = `${NOTICE_BASE_CLS} empty:min-h-[268px] lg:empty:min-h-[208px]`;
+const DEFAULT_NOTICE_SLOT_CLS = `${NOTICE_BASE_CLS} empty:min-h-[150px]`;
 
 /**
  * 44×44 px circular placeholder matching the icon-only `<TodaySyncBadge />` box so the phone Today
@@ -124,10 +126,22 @@ export function TodayPage({
   noticeHints,
 }: TodayPageProps) {
   const isDesktop = useIsDesktop();
+  const isRail = useIsRail();
   const railHeadingId = useId();
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [customizeOpener, setCustomizeOpener] = useState<HTMLElement | null>(null);
   const [pref, setPref] = useState<TodayCardsPreference>(() => readTodayCardsPreference());
+  const [hintsActive, setHintsActive] = useState(() => (noticeHints?.size ?? 0) > 0);
+
+  useEffect(() => {
+    if (!hintsActive) return;
+    const timer = setTimeout(() => {
+      setHintsActive(false);
+    }, 800);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [hintsActive]);
 
   useEffect(() => {
     return subscribeTodayCardsPreference(() => {
@@ -151,8 +165,8 @@ export function TodayPage({
     [resolvedCards],
   );
   const { main: mainCards, rail: railCards } = useMemo(
-    () => partitionTodayCards(visibleCards),
-    [visibleCards],
+    () => (isRail ? partitionTodayCards(visibleCards) : { main: visibleCards, rail: [] }),
+    [isRail, visibleCards],
   );
 
   const currentOrder = useMemo(() => resolvedCards.map((entry) => entry.card.id), [resolvedCards]);
@@ -199,15 +213,17 @@ export function TodayPage({
     const CardComponent = card.Component;
     const element = <CardComponent />;
     const wrapped = renderCardWrapper ? renderCardWrapper(card.id, element) : element;
-    const reserve = isTodayNoticeCard(card) && noticeHints?.has(card.id) === true;
+    const reserve = hintsActive && isTodayNoticeCard(card) && noticeHints?.has(card.id) === true;
+    const slotClass =
+      card.id === 'targets.lowIntake' ? LOW_INTAKE_SLOT_CLS : DEFAULT_NOTICE_SLOT_CLS;
     return (
       <div
         key={card.id}
-        className={reserve ? NOTICE_SLOT_CLS : 'min-w-0'}
+        className={reserve ? slotClass : EMPTY_COLLAPSE_CLS}
         onClickCapture={
           reserve
-            ? (event) => {
-                event.currentTarget.className = 'min-w-0';
+            ? () => {
+                setHintsActive(false);
               }
             : undefined
         }

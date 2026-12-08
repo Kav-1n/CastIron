@@ -27,6 +27,7 @@ import { registerDiagnosticsSink } from '@/db/diagnostics';
 import { getMeta, type RestTimerMeta } from '@/db/meta';
 import { ensureMeta, getDb, openDb } from '@/db/open';
 import type { CastironDb } from '@/db/schema';
+import type { TodayNoticeCardId } from '@/features/today';
 import { runWhenIdle } from '@/lib/idle';
 import { errorCode, log } from '@/lib/log';
 import { setDiagnosticsLogger } from './ErrorBoundary';
@@ -142,21 +143,41 @@ export function installWindowErrorLogging(
   });
 }
 
-let todayNoticeHints: ReadonlySet<string> = new Set();
+const EMPTY_HINTS: ReadonlySet<TodayNoticeCardId> = new Set();
+
+let todayNoticeHints: ReadonlySet<TodayNoticeCardId> = EMPTY_HINTS;
 
 /**
- * Returns the set of Today notice card IDs (`order < 20`) predicted to render on this load.
- * Populated during {@link boot} before the first React paint so Today reserves their heights and
- * notices never push cards down after first paint (A5 CLS < 0.05).
+ * Returns and consumes the Today notice card IDs (`order < 20`) predicted during {@link boot}.
+ * Cleared on a microtask so React StrictMode's synchronous double-render in dev sees the same
+ * hints while any later Today mount in the same session receives an empty set.
  */
-export function getTodayNoticeHints(): ReadonlySet<string> {
-  return todayNoticeHints;
+export function consumeTodayNoticeHints(): ReadonlySet<TodayNoticeCardId> {
+  const hints = todayNoticeHints;
+  if (hints.size > 0) {
+    queueMicrotask(() => {
+      todayNoticeHints = EMPTY_HINTS;
+    });
+  }
+  return hints;
 }
 
-function isTodayBootPath(): boolean {
-  if (typeof window === 'undefined') return false;
-  const p = window.location.pathname;
-  return p === '/' || p === '/today';
+function withTimeout<T>(promise: Promise<T>, fallback: T, ms: number): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => {
+      resolve(fallback);
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
 }
 
 /**
@@ -178,18 +199,19 @@ export async function boot(options: BootOptions): Promise<BootResult> {
   let snapshot: BootSnapshot;
   try {
     await openDb();
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+    const hintsModPromise =
+      pathname === '/' || pathname === '/today' ? import('@/features/today/noticeHints') : null;
     // Independent: `ensureMeta` writes only `meta`; the snapshot only reads synced stores.
-    const [, snap, hintsMod] = await Promise.all([
-      ensureMeta(db),
-      fillBootSnapshot(db),
-      isTodayBootPath()
-        ? import('@/features/today/noticeHints').catch(() => null)
-        : Promise.resolve(null),
-    ]);
+    const [, snap] = await Promise.all([ensureMeta(db), fillBootSnapshot(db)]);
     snapshot = snap;
-    todayNoticeHints = hintsMod
-      ? await hintsMod.computeTodayNoticeHints(db, snapshot).catch(() => new Set<string>())
-      : new Set();
+    todayNoticeHints = hintsModPromise
+      ? await withTimeout(
+          hintsModPromise.then((m) => m.computeTodayNoticeHints(db, snapshot)),
+          EMPTY_HINTS,
+          300,
+        )
+      : EMPTY_HINTS;
   } catch (err) {
     log('error', 'boot', 'open.failed', { error: errorCode(err) });
     throw err;
@@ -229,5 +251,5 @@ export async function boot(options: BootOptions): Promise<BootResult> {
 /** Forgets that the window handlers were installed. For tests. */
 export function resetBootForTests(): void {
   windowHandlersInstalled = false;
-  todayNoticeHints = new Set();
+  todayNoticeHints = EMPTY_HINTS;
 }

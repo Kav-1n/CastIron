@@ -382,7 +382,7 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
                 key={item.to}
                 to={item.to}
                 active={active}
-                className={`flex min-h-[44px] items-center gap-3 rounded-[8px] border-l-[3px] pr-3 pl-2.5 text-[length:var(--text-sm)] no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-l-accent bg-surface-selected font-bold text-accent-text' : 'border-l-transparent font-medium text-fg-muted hover:bg-surface-interactive-hover hover:text-fg'}`}
+                className={`flex min-h-[44px] items-center gap-3 rounded-[8px] border-l-[3px] pr-3 pl-2.5 text-[length:var(--text-sm)] no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-l-accent bg-surface-selected font-bold text-accent-text' : 'border-l-transparent font-medium text-fg-muted hover:bg-surface-interactive-hover hover:text-fg forced-colors:border-l-[Canvas]'}`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{item.label}</span>
@@ -465,7 +465,7 @@ function MobileTabBar({ pathname }: { readonly pathname: string }) {
             key={item.to}
             to={item.to}
             active={active}
-            className={`flex min-h-[var(--tabbar-h)] min-w-[max(20%,44px)] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 border-t-[3px] px-2 py-1 text-[length:var(--text-xs)] whitespace-nowrap no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-t-accent font-bold text-accent-text' : 'border-t-transparent font-medium text-fg-muted hover:text-fg'}`}
+            className={`flex min-h-[var(--tabbar-h)] min-w-[max(20%,44px)] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 border-t-[3px] px-2 py-1 text-[length:var(--text-xs)] whitespace-nowrap no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-t-accent font-bold text-accent-text' : 'border-t-transparent font-medium text-fg-muted hover:text-fg forced-colors:border-t-[Canvas]'}`}
           >
             <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{item.label}</span>

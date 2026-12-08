@@ -51,15 +51,30 @@ describe('Today card body.weightTrend', () => {
       name: /^Trend 81\.\d kg, down \d\.\d kg in 30 days$/,
     });
     expect(spark).toBeInTheDocument();
+    // Visible summary paragraph is aria-hidden so screen readers only announce the img name once.
+    const visibleSummary = screen.getByText(/^Trend 81\.\d kg, down \d\.\d kg in 30 days$/);
+    expect(visibleSummary).toHaveAttribute('aria-hidden', 'true');
+    // Points are spaced by date (19-day gap then 7-day gap), not evenly (50/50).
+    const xs = (spark.querySelector('polyline')?.getAttribute('points') ?? '')
+      .trim()
+      .split(/\s+/)
+      .map((pair) => Number(pair.split(',')[0]));
+    expect(xs).toHaveLength(3);
+    const [x0 = 0, x1 = 0, x2 = 0] = xs;
+    expect(x1 - x0).toBeGreaterThan((x2 - x1) * 2);
+
     expect(screen.queryByRole('table')).toBeNull();
 
-    const toggle = screen.getByRole('button', { name: /show data table/i });
+    const toggle = screen.getByRole('button', { name: 'Data table' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
     const table = screen.getByRole('table', { name: /weight trend data table/i });
     expect(within(table).getAllByRole('columnheader')).toHaveLength(3);
     expect(within(table).getAllByRole('rowheader')).toHaveLength(3);
 
-    await user.click(screen.getByRole('button', { name: /hide data table/i }));
+    await user.click(screen.getByRole('button', { name: 'Data table' }));
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByRole('table')).toBeNull();
   });
 

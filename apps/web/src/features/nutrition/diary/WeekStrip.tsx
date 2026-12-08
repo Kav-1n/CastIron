@@ -96,7 +96,8 @@ function WeekStripInner({
   if (targetRows === undefined) {
     return (
       <LoadingSkeleton
-        className="h-[138px] w-full rounded-[var(--radius-lg)]"
+        radius="lg"
+        className="h-[138px] w-full"
         label={numbersLight ? WEEK_STRIP_COPY.titleProtein : WEEK_STRIP_COPY.titleEnergy}
       />
     );

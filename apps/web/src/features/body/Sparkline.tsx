@@ -7,6 +7,11 @@
  */
 export interface SparklineProps {
   readonly values: readonly number[];
+  /**
+   * Optional numeric x-coordinates matching `values` (e.g. day offsets from the first point) so gaps
+   * between weigh-ins show proportionally along the x-axis. Omitting `xValues` keeps even index spacing.
+   */
+  readonly xValues?: readonly number[];
   /** Plain-English accessible summary of the trend (read by screen readers as the image name). */
   readonly label: string;
   readonly width?: number;
@@ -24,6 +29,7 @@ const DEFAULT_MAX_POINTS = 12;
 
 export function Sparkline({
   values,
+  xValues,
   label,
   width = DEFAULT_WIDTH,
   height = DEFAULT_HEIGHT,
@@ -32,7 +38,9 @@ export function Sparkline({
   className = 'text-accent',
 }: SparklineProps) {
   if (values.length < 2) return null;
-  const recent = values.slice(-Math.max(2, maxPoints));
+  const limit = Math.max(2, maxPoints);
+  const recent = values.slice(-limit);
+  const recentX = xValues && xValues.length === values.length ? xValues.slice(-limit) : null;
   const min = Math.min(...recent);
   const max = Math.max(...recent);
   const span = max - min || 1;
@@ -40,10 +48,15 @@ export function Sparkline({
   const padY = showEndDot ? 4 : 2;
   const innerW = Math.max(1, width - padX * 2);
   const innerH = Math.max(1, height - padY * 2);
+
+  const xMin = recentX ? Math.min(...recentX) : 0;
+  const xMax = recentX ? Math.max(...recentX) : 0;
+  const xSpan = xMax - xMin;
+  const useXScale = recentX !== null && Number.isFinite(xSpan) && xSpan > 0;
   const step = innerW / (recent.length - 1);
 
   const coords = recent.map((v, i) => ({
-    x: padX + i * step,
+    x: useXScale ? padX + (((recentX[i] ?? xMin) - xMin) / xSpan) * innerW : padX + i * step,
     y: height - padY - ((v - min) / span) * innerH,
   }));
   const points = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');

@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import { Plus, Table as TableIcon } from 'lucide-react';
 import { kgToLb } from '@castiron/core/units';
 import { getBootSnapshot, useSettings } from '@/db';
-import { addDays, dateFromDay } from '@/lib/dates';
+import { addDays, dateFromDay, diffDays } from '@/lib/dates';
 import { formatNumber } from '@/lib/format';
 import { Card } from '@/ui/Card';
 import { LoadingSkeleton } from '@/ui/Feedback';
@@ -79,6 +79,10 @@ export default function TodayWeightCard() {
   const sparkValues = windowPoints.map((point) =>
     unit === 'lb' ? kgToLb(point.trendKg) : point.trendKg,
   );
+  const firstDay = windowPoints[0]?.day;
+  const sparkDays = firstDay
+    ? windowPoints.map((point) => diffDays(firstDay, point.day))
+    : undefined;
   const sparkSummary = trendSparklineSummary(windowPoints, unit, locale);
   const hasSparkline = windowPoints.length >= 2;
 
@@ -126,15 +130,16 @@ export default function TodayWeightCard() {
                     isSelected={showTable}
                     onChange={setShowTable}
                     {...(showTable ? { 'aria-controls': tableId } : {})}
-                    className="shrink-0 px-2.5 text-[length:var(--text-xs)]"
+                    className="shrink-0 text-[length:var(--text-xs)]"
                   >
                     <TableIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{showTable ? 'Hide data table' : 'Show data table'}</span>
+                    <span>Data table</span>
                   </ToggleButton>
                 </div>
 
                 <Sparkline
                   values={sparkValues}
+                  {...(sparkDays ? { xValues: sparkDays } : {})}
                   label={sparkSummary}
                   width={SPARKLINE_WIDTH}
                   height={SPARKLINE_HEIGHT}
@@ -143,7 +148,10 @@ export default function TodayWeightCard() {
                   className="block max-w-full text-[var(--chart-1)]"
                 />
 
-                <p className="m-0 text-[length:var(--text-xs)] tabular-nums text-fg-muted">
+                <p
+                  aria-hidden="true"
+                  className="m-0 text-[length:var(--text-xs)] tabular-nums text-fg-muted"
+                >
                   {sparkSummary}
                 </p>
 

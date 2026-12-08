@@ -38,4 +38,32 @@ describe('Sparkline', () => {
     expect(pointsAttr.trim().split(/\s+/)).toHaveLength(12);
     expect(img.querySelector('circle')).toBeNull();
   });
+
+  it('spaces points proportionally by xValues when provided so gaps show, and evenly when omitted', () => {
+    const dated = render(
+      <Sparkline
+        values={[82.0, 81.8, 81.4]}
+        xValues={[0, 1, 10]}
+        label="Dated trend"
+        width={104}
+        height={24}
+      />,
+    );
+    const datedPts = (dated.container.querySelector('polyline')?.getAttribute('points') ?? '')
+      .trim()
+      .split(/\s+/)
+      .map((pair) => Number(pair.split(',')[0]));
+    // padX = 2, innerW = 100 -> x = 2, 12, 102 (middle point at 10%, not 50%)
+    expect(datedPts).toEqual([2, 12, 102]);
+    dated.unmount();
+
+    const even = render(
+      <Sparkline values={[82.0, 81.8, 81.4]} label="Even trend" width={104} height={24} />,
+    );
+    const evenPts = (even.container.querySelector('polyline')?.getAttribute('points') ?? '')
+      .trim()
+      .split(/\s+/)
+      .map((pair) => Number(pair.split(',')[0]));
+    expect(evenPts).toEqual([2, 52, 102]);
+  });
 });

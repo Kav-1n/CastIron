@@ -661,4 +661,40 @@ describe('ui design-system components', () => {
     expect(darkRadio).toHaveFocus();
     expect(darkRadio).toBeChecked();
   });
+
+  it('applies SplitPane sidebar-detail listWidth via --split-list-w with a 260px default', () => {
+    const defaultRender = render(
+      <SplitPane variant="sidebar-detail" primary={<div>Nav</div>} secondary={<div>Detail</div>} />,
+    );
+    const defaultPane = defaultRender.container.querySelector('[data-split-pane="sidebar-detail"]');
+    expect(defaultPane).toBeTruthy();
+    expect(defaultPane?.className).toContain(
+      'lg:grid-cols-[var(--split-list-w,260px)_minmax(0,1fr)]',
+    );
+    expect((defaultPane as HTMLElement).style.getPropertyValue('--split-list-w')).toBe('');
+    defaultRender.unmount();
+
+    const customRender = render(
+      <SplitPane
+        variant="sidebar-detail"
+        listWidth="340px"
+        primary={<div>Nav</div>}
+        secondary={<div>Detail</div>}
+      />,
+    );
+    const customPane = customRender.container.querySelector('[data-split-pane="sidebar-detail"]');
+    expect(customPane?.className).toContain(
+      'lg:grid-cols-[var(--split-list-w,260px)_minmax(0,1fr)]',
+    );
+    expect((customPane as HTMLElement).style.getPropertyValue('--split-list-w')).toBe('340px');
+  });
+
+  it('supports LoadingSkeleton radius prop without conflicting with default radius-md', () => {
+    const { container } = render(
+      <LoadingSkeleton radius="lg" className="h-[138px] w-full" label="Loading week strip" />,
+    );
+    const skeleton = container.querySelector('[role="status"]');
+    expect(skeleton?.className).toContain('rounded-[var(--radius-lg)]');
+    expect(skeleton?.className).not.toContain('rounded-[var(--radius-md)]');
+  });
 });

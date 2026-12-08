@@ -12,7 +12,7 @@ import {
   createRouter,
   Outlet,
 } from '@tanstack/react-router';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DESKTOP_MEDIA_QUERY } from '@/lib/useIsDesktop';
 import { getDb, put, setMeta } from '@/db';
@@ -137,5 +137,47 @@ describe('ActiveWorkoutBar on the logger route', () => {
     await startWorkout();
     renderAt(<ActiveWorkoutBar />, '/train');
     expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
+  });
+
+  it('shows the bar on its own logger route while the Rest complete banner is visible, then hides after auto-dismiss', async () => {
+    stubViewport(false);
+    const id = await startWorkout();
+    const now = Date.now();
+    // Seed an already-elapsed rest timer so completion fires as soon as the live query resolves.
+    await setMeta(getDb(), 'restTimer', {
+      workoutId: id,
+      exerciseKey: makeUuid(1303),
+      startedAt: now - 90_000,
+      endsAt: now - 1_000,
+      durationSec: 90,
+      pausedRemainingSec: null,
+    });
+
+    const timeoutSpy = vi.spyOn(window, 'setTimeout');
+    renderAt(
+      <>
+        <ActiveWorkoutBar />
+        <LoadedProbe />
+      </>,
+      `/train/workout/${id}`,
+    );
+
+    expect(await screen.findByText('Rest complete')).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Active workout and rest timer' }),
+    ).toBeInTheDocument();
+
+    // Locate the 4,000 ms auto-dismiss callback registered by ActiveWorkoutBar and trigger it.
+    const dismissCall = timeoutSpy.mock.calls.find((call) => call[1] === 4000);
+    expect(dismissCall).toBeDefined();
+    const dismissFn = dismissCall?.[0] as () => void;
+    act(() => {
+      dismissFn();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('Rest complete')).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Active workout and rest timer' })).toBeNull();
+    });
   });
 });

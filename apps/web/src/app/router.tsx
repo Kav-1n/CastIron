@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -14,7 +14,7 @@ import {
 import { TodayPage } from '@/features/today';
 import { retryableLazy } from '@/lib/quietLazy';
 import { LoadingSkeleton } from '@/ui/Feedback';
-import { getTodayNoticeHints } from './boot';
+import { consumeTodayNoticeHints } from './boot';
 import { CardErrorBoundary } from './ErrorBoundary';
 import { appRegistry, useAppRegistry, type AppRegistry } from './registry';
 import {
@@ -40,11 +40,12 @@ function SettingsHostFallback() {
 function TodayRouteComponent() {
   const registry = useAppRegistry();
   const navigate = useNavigate();
+  const [noticeHints] = useState(consumeTodayNoticeHints);
   return (
     <TodayPage
       todayCards={registry.todayCards}
       quickActions={registry.quickActions}
-      noticeHints={getTodayNoticeHints()}
+      noticeHints={noticeHints}
       onNavigate={(to) => navigate({ href: to })}
       renderCardWrapper={(cardId, child) => (
         <CardErrorBoundary cardId={cardId}>{child}</CardErrorBoundary>
