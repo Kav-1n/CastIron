@@ -132,3 +132,43 @@ Built once with `npm run build` (fixture data), started `node src/node.ts` from 
   docs/notes/L1-checklist.md` exited `0`; 0 prose lines > 120 chars; 0 CR; 0 new TABs (1 pre-existing TAB at
   `docs/self-hosting.md:174` inside the Caddyfile); 0 broken anchors or relative links; 0 stale `#4-smoke-test` links
   in the repo.
+
+---
+
+## Re-verification 1 (75369c7)
+
+**VERDICT: PASS** (0 blocker, 0 major, 0 minor, 0 nit)
+
+- **Merged:** `origin/Kav1n/l1-checklist` (`75369c7`, covering `c86e572` + `75369c7`) merged cleanly onto `513534b` on
+  `Kav1n/l1-checklist-verify`.
+- **Local Node re-run:** Not needed — none of the five fixes changed any tested HTTP command's runtime behaviour.
+
+### Results by Check
+
+1. **Scope — PASS:** `git diff --stat c5535a4..75369c7` touches only `docs/deploy-cloudflare.md` (8 hunks) and
+   `docs/notes/L1-checklist.md`. Every hunk in `docs/deploy-cloudflare.md` corresponds strictly to one of the five
+   round-1 issues (`:251`, `:497-498`, `:515-516`, `:540`, `:582-598`, `:712`, `:728`, `:880`).
+2. **Major issue (4.3.2 manifest check & 1.3.5 pointer) — PASS:** `docs/deploy-cloudflare.md:589` is tagged
+   `Preview (browser) for the manifest; Preview for the migration list.`, lines `591-592` describe opening
+   `<origin>/data/manifest.json` in the browser after Access sign-in, `curl` and PowerShell `curl.exe` remain for the
+   real deploy, and line `251` says `4.3.2 (browser for manifest.json)`.
+3. **Minor issue (section 9 Ask your AI row) — PASS:** `docs/deploy-cloudflare.md:880` now instructs:
+   `Photograph a meal and share it through Ask your AI (Add Food, **Quick** tab, **Ask AI**)`. UI labels verified in
+   `apps/web/src/features/nutrition/diary/DiaryPage.tsx:432` (`Add food`),
+   `apps/web/src/features/nutrition/add/AddFoodPage.tsx:93` (`quick: 'Quick'`),
+   `apps/web/src/features/nutrition/ask-ai/copy.ts:10` (`ASK_AI_BUTTON_TEXT = 'Ask AI'`, rendered at
+   `AddFoodPage.tsx:933`), and `copy.ts:12` (`PAGE_HEADING = 'Ask your AI'`), matching `docs/adr/0008-ask-your-ai.md`.
+4. **Minor issue (preview `wrangler tail`) — PASS:** Section 4 intro (`:497-498`) states that every `npx wrangler`
+   command in section 4 runs in `apps/server` and adds `-c wrangler.preview.jsonc` for the preview, and all three
+   `wrangler tail` commands in section 4 (`:540`, `:582`, `:728`) carry the explicit preview form (only prose mentions
+   at `:492` and `:609`, covered by `:497-498`, plus section 3 real deploy at `:487`).
+5. **Nit (4.1 step 1 tag) — PASS:** `docs/deploy-cloudflare.md:515-516` is tagged `**Preview (browser)**`: open
+   `<origin>/api/health` in the browser after signing in through Access.
+6. **Nit (4.3.7 `prelogin.json` cleanup) — PASS:** `docs/deploy-cloudflare.md:712` ends with `rm prelogin.json`
+   (PowerShell: `Remove-Item prelogin.json`), valid Windows PowerShell 5.1 syntax (not run on Windows).
+7. **Hygiene — PASS:** `docs/deploy-cloudflare.md` and `docs/notes/L1-checklist.md` both have 0 CR, 0 TAB, and 0 prose
+   lines over 120 characters (tables and `[ref]:` lines exempt).
+
+### New Issues
+
+None.
