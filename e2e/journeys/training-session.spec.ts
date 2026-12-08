@@ -341,9 +341,8 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
   });
 });
 
-// Q1-BUG-1: ActiveWorkoutBar `-15s`/`+15s` buttons use aria-label "Subtract/Add 15 seconds to/from rest timer"
-// without including the visible text ("-15 s"/"+15 s"), failing axe serious:label-content-name-mismatch (WCAG 2.5.3).
-test.fixme('[TR-4] [UX] active rest timer bar passes axe without label-content-name-mismatch (Q1-BUG-1)', async ({
+// ActiveWorkoutBar `-15s`/`+15s` buttons include their visible text in aria-label (fixed by UI-refresh A) to satisfy WCAG 2.5.3.
+test('[TR-4] [UX] active rest timer bar passes axe without label-content-name-mismatch (Q1-BUG-1)', async ({
   page,
 }) => {
   await seedJourney(page, { settings: [returningSettings()] });
