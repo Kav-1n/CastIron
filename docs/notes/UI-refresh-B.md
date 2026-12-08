@@ -289,4 +289,4 @@ On `Kav1n/ui-refresh-b`, pushed to `origin/Kav1n/ui-refresh-b`:
 - `dd2e633` WebKit header row, ResizeObserver loop, finish summary at 200% text.
 - `2dc25b9` and the commit after it: this note.
 - `248fd1c` merge of the integration branch at `dbb8740` (fix round 1).
-- `967edf8` fix round 1 code, `be9d5f7` and the note commit: fix round 1 tests and this section.
+- `967edf8` fix round 1 code; `be9d5f7` and `bb2ec04` fix round 1 tests; `ff37988` and the commit after it: this section.
