@@ -9,7 +9,7 @@
  * - On desktop, cells are inline inputs parsed with `parseDecimal` / `decimalSeparatorFor` and
  *   formatted with `Intl.NumberFormat(..., { useGrouping: false })`.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   Button as AriaButton,
   Menu,
@@ -189,6 +189,23 @@ function formatPreviousText(
   return [wStr, tStr].filter(Boolean).join(' × ') || '—';
 }
 
+/**
+ * The Previous text with a line-break opportunity before "×", so a long value such as "68.75×10"
+ * wraps to two lines inside its 44 px cell at 390 px instead of being clipped at both ends (Q3-3-3).
+ * A short value stays on one line; the copy and the accessible name are unchanged.
+ */
+function renderPreviousText(text: string): ReactNode {
+  const at = text.indexOf('×');
+  if (at <= 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <wbr />
+      {text.slice(at)}
+    </>
+  );
+}
+
 function badgeSymbol(kind: SetKind, workingIndex: number): string {
   switch (kind) {
     case 'warmup':
@@ -202,7 +219,7 @@ function badgeSymbol(kind: SetKind, workingIndex: number): string {
   }
 }
 
-function kindLabel(kind: SetKind, workingIndex: number): string {
+export function kindLabel(kind: SetKind, workingIndex: number): string {
   switch (kind) {
     case 'warmup':
       return 'Warm-up set';
@@ -763,52 +780,66 @@ export function SetRow({
     const label = effortMode === 'rpe' ? 'RPE' : 'RIR';
     const current = effortMode === 'rpe' ? values.rpe : values.rir;
     const ariaLabel = `${setDesc} ${label}`;
+    // The wrapper is `display: contents` while the grid has an RIR column; once the column header
+    // hides (stages 2 and 3, e.g. 390 px with 200% text) it becomes a flex box and shows its own
+    // visible caption, so the value is never an unlabelled number (Q3-3-10).
+    const caption = (
+      <span className="set-row-rir-caption" aria-hidden="true">
+        {label}
+      </span>
+    );
     if (isCoarsePointer) {
       const effortDisplay = current !== null ? formatUnGrouped(current, 1, locale) : '—';
       return (
-        <button
-          type="button"
-          disabled={readOnly}
-          data-cell-field="effort"
-          data-active={activeField === 'effort' ? 'true' : undefined}
-          aria-label={`${setDesc} ${label}, ${effortDisplay}`}
-          onClick={(e) => {
-            onFocusRow?.();
-            onOpenKeypad?.('effort', e.currentTarget);
-          }}
-          className="set-row-cell set-row-rir cursor-pointer"
-        >
-          {current !== null ? formatUnGrouped(current, 1, locale) : '—'}
-        </button>
+        <span className="set-row-rir">
+          {caption}
+          <button
+            type="button"
+            disabled={readOnly}
+            data-cell-field="effort"
+            data-active={activeField === 'effort' ? 'true' : undefined}
+            aria-label={`${setDesc} ${label}, ${effortDisplay}`}
+            onClick={(e) => {
+              onFocusRow?.();
+              onOpenKeypad?.('effort', e.currentTarget);
+            }}
+            className="set-row-cell set-row-rir-cell cursor-pointer"
+          >
+            {current !== null ? formatUnGrouped(current, 1, locale) : '—'}
+          </button>
+        </span>
       );
     }
     return (
-      <input
-        type="text"
-        inputMode="decimal"
-        disabled={readOnly}
-        data-cell-field="effort"
-        data-invalid={effortInvalid ? 'true' : undefined}
-        aria-invalid={effortInvalid || undefined}
-        aria-label={ariaLabel}
-        placeholder="—"
-        value={effortText}
-        onFocus={() => {
-          onFocusRow?.();
-        }}
-        onChange={(e) => {
-          setEffortText(e.target.value);
-          setEffortInvalid(false);
-          dirtyFieldsRef.current.add('effort');
-        }}
-        onBlur={() => {
-          commitFieldOnBlur('effort');
-        }}
-        onKeyDown={(e) => {
-          handleCellKeyDown(e, 'effort');
-        }}
-        className="set-row-cell set-row-rir"
-      />
+      <span className="set-row-rir">
+        {caption}
+        <input
+          type="text"
+          inputMode="decimal"
+          disabled={readOnly}
+          data-cell-field="effort"
+          data-invalid={effortInvalid ? 'true' : undefined}
+          aria-invalid={effortInvalid || undefined}
+          aria-label={ariaLabel}
+          placeholder="—"
+          value={effortText}
+          onFocus={() => {
+            onFocusRow?.();
+          }}
+          onChange={(e) => {
+            setEffortText(e.target.value);
+            setEffortInvalid(false);
+            dirtyFieldsRef.current.add('effort');
+          }}
+          onBlur={() => {
+            commitFieldOnBlur('effort');
+          }}
+          onKeyDown={(e) => {
+            handleCellKeyDown(e, 'effort');
+          }}
+          className="set-row-cell set-row-rir-cell"
+        />
+      </span>
     );
   };
 
@@ -901,7 +932,7 @@ export function SetRow({
         onClick={onCopyPrevious}
         className={`set-row-prev ${previousSet && !readOnly ? 'cursor-pointer hover:text-fg' : 'cursor-default'}`}
       >
-        {prevText}
+        <span className="set-row-prev-text">{renderPreviousText(prevText)}</span>
       </button>
 
       {trackingMode === 'weightReps' ? (
