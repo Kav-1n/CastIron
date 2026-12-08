@@ -47,7 +47,7 @@ function fakeClient(calls: string[]): SearchClient {
   const refresh = vi.fn(() => {
     calls.push('refresh');
     indexed = true;
-    return Promise.resolve();
+    return Promise.resolve(true);
   });
   return {
     ready: () => Promise.resolve(1),
@@ -74,6 +74,7 @@ beforeEach(() => {
     status: 'loading',
     release: null,
     source: null,
+    resolved: true,
   });
 });
 
@@ -96,6 +97,7 @@ describe('nutrition/RowSearch (K65)', () => {
       status: 'ready',
       release: '2026.10',
       source: 'full',
+      resolved: true,
     });
     rerender(<RowSearch {...props} />);
 

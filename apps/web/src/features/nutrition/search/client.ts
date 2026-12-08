@@ -45,9 +45,10 @@ export interface SearchClient {
   setUsage(usage: FoodUsageMap): Promise<void>;
   /**
    * Asks the worker to re-read tables now (it also hears every `castiron-data` message on its own). A `search` or
-   * `matchLines` issued while a refresh is running waits for it, so it sees the refreshed rows.
+   * `matchLines` issued while a refresh is running waits for it, so it sees the refreshed rows. Resolves to `true`
+   * when the worker's re-read succeeded, or `false` when it rejected or the worker failed (K65 r-2).
    */
-  refresh(tables: readonly string[]): Promise<void>;
+  refresh(tables: readonly string[]): Promise<boolean>;
   /** True after the worker failed to start or crashed. */
   readonly failed: boolean;
   dispose(): void;
@@ -84,9 +85,31 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
   // Refreshes that have been sent and not answered yet. A query waits for them: the worker re-reads a table
   // asynchronously, and a query that overtook the re-read would answer from the old index.
   const refreshing = new Set<Promise<void>>();
+  // Per-connection disposal signal: resolved in `dispose()` so a call already awaiting `refreshesDone()` wakes
+  // immediately instead of staying parked on a terminated worker's unsettled promise (K65 r-3).
+  let resolveDisposed: () => void = () => undefined;
+  let disposed = new Promise<void>((resolve) => {
+    resolveDisposed = resolve;
+  });
 
-  async function refreshesDone(): Promise<void> {
-    while (refreshing.size > 0) await Promise.all([...refreshing]);
+  function resetDisposed(): void {
+    resolveDisposed();
+    disposed = new Promise<void>((resolve) => {
+      resolveDisposed = resolve;
+    });
+  }
+
+  /** Waits for in-flight refreshes; returns `false` if woken by `dispose()` before they finished. */
+  async function refreshesDone(): Promise<boolean> {
+    const signal = disposed;
+    while (refreshing.size > 0) {
+      const outcome = await Promise.race([
+        Promise.all([...refreshing]).then(() => 'done' as const),
+        signal.then(() => 'disposed' as const),
+      ]);
+      if (outcome === 'disposed') return false;
+    }
+    return true;
   }
 
   function connect(): SearchConnection | null {
@@ -125,7 +148,7 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
       sequence += 1;
       const token = sequence;
       await client.ready();
-      await refreshesDone();
+      if (!(await refreshesDone())) return null;
       if (token !== sequence) return null;
       const result = await guarded<SearchResult | null>((remote) => remote.search(query, options), {
         query,
@@ -136,7 +159,7 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
     },
     async matchLines(queries) {
       await client.ready();
-      await refreshesDone();
+      if (!(await refreshesDone())) return queries.map(() => null);
       return guarded(
         (remote) => remote.matchLines(queries),
         queries.map(() => null),
@@ -147,21 +170,29 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
     },
     refresh(tables) {
       // `guarded` never rejects, so neither does the promise kept in the set. A re-read the worker rejects (a lost
-      // IndexedDB connection) is not a crash: the index in memory is fine, so it must not set the sticky `failed`.
-      // A dead worker still trips `current.failure` in the race inside `guarded`.
+      // IndexedDB connection) is not a crash: the index in memory is fine, so it must not set the sticky `failed`,
+      // but it resolves `false` so callers (the catalog search gate) know to retry on the next search (K65 r-2).
+      // A dead worker still trips `current.failure` in the race inside `guarded` and resolves `false`.
       const run = guarded(
-        (remote) => Promise.resolve(remote.refresh(tables)).catch(() => undefined),
-        undefined,
+        (remote) =>
+          Promise.resolve(remote.refresh(tables)).then(
+            () => true,
+            () => false,
+          ),
+        false,
       );
-      refreshing.add(run);
-      void run.finally(() => {
-        refreshing.delete(run);
+      const settled = run.then(() => undefined);
+      refreshing.add(settled);
+      void settled.finally(() => {
+        refreshing.delete(settled);
       });
       return run;
     },
     dispose() {
-      // A refresh sent to the worker that is being closed may never settle; a later connection must not wait on it.
+      // A refresh sent to the worker that is being closed may never settle; clear the set for later connections
+      // (K65 n-1) and wake any call already parked inside `refreshesDone()` (K65 r-3).
       refreshing.clear();
+      resetDisposed();
       connection?.close?.();
       connection = null;
       readyPromise = null;

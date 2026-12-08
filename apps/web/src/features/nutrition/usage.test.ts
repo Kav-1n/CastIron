@@ -67,7 +67,12 @@ beforeEach(() => {
   vi.mocked(getMeta).mockReset();
   vi.mocked(getMeta).mockResolvedValue(undefined);
   vi.mocked(useCatalogStatus).mockReset();
-  vi.mocked(useCatalogStatus).mockReturnValue({ status: 'loading', release: null, source: null });
+  vi.mocked(useCatalogStatus).mockReturnValue({
+    status: 'loading',
+    release: null,
+    source: null,
+    resolved: true,
+  });
   setUsage.mockClear();
 });
 
@@ -134,7 +139,12 @@ describe('nutrition/usage', () => {
     await waitFor(() => {
       expect(result.current?.map((item) => item.food.name)).toEqual(['snapshot Pear']);
     });
-    vi.mocked(useCatalogStatus).mockReturnValue({ status: 'ready', release: 'r', source: 'full' });
+    vi.mocked(useCatalogStatus).mockReturnValue({
+      status: 'ready',
+      release: 'r',
+      source: 'full',
+      resolved: true,
+    });
     rerender();
     await waitFor(() => {
       expect(result.current).toEqual([]);

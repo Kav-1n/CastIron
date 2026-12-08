@@ -93,7 +93,7 @@ beforeEach(() => {
       }),
     matchLines: () => Promise.resolve([]),
     setUsage: () => Promise.resolve(),
-    refresh: () => Promise.resolve(),
+    refresh: () => Promise.resolve(true),
     failed: false,
     dispose: () => undefined,
   };

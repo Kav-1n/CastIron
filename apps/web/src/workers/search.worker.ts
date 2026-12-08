@@ -100,8 +100,8 @@ export interface SearchApi {
   init(): Promise<number>;
   refresh(tables: readonly string[]): Promise<void>;
   setUsage(usage: FoodUsageMap): Promise<void>;
-  search(query: string, options?: SearchOptions): SearchResult;
-  matchLines(queries: readonly string[]): (FoodHit | null)[];
+  search(query: string, options?: SearchOptions): Promise<SearchResult>;
+  matchLines(queries: readonly string[]): Promise<(FoodHit | null)[]>;
   size(): number;
 }
 
@@ -361,9 +361,33 @@ export class FoodSearchEngine {
     return this.entries.size;
   }
 
+  private readonly pendingCatalogSyncs = new Set<Promise<void>>();
+
+  /**
+   * Waits until every in-flight catalog refresh triggered on this engine (including `castiron-data` messages) has
+   * settled, so exposed worker queries see the committed catalog rows (K65 n-5). Never rejects.
+   */
+  async waitForCatalogSync(): Promise<void> {
+    while (this.pendingCatalogSyncs.size > 0) {
+      await Promise.all([...this.pendingCatalogSyncs]);
+    }
+  }
+
   /** Re-reads only the tables named in a `castiron-data` message. Unknown tables are ignored. */
-  async refresh(tables: readonly string[]): Promise<void> {
-    if (!this.initialized) return;
+  refresh(tables: readonly string[]): Promise<void> {
+    if (!this.initialized) return Promise.resolve();
+    const run = this.runRefresh(tables);
+    if (tables.includes('catalogFoods')) {
+      const settled = run.catch(() => undefined);
+      this.pendingCatalogSyncs.add(settled);
+      void settled.finally(() => {
+        this.pendingCatalogSyncs.delete(settled);
+      });
+    }
+    return run;
+  }
+
+  private async runRefresh(tables: readonly string[]): Promise<void> {
     await this.initialized;
     const work: Promise<void>[] = [];
     for (const table of new Set(tables)) {
@@ -561,8 +585,14 @@ export function createSearchApi(engine: FoodSearchEngine): SearchApi {
     init: () => engine.init(),
     refresh: (tables) => engine.refresh(tables),
     setUsage: (usage) => engine.setUsage(usage),
-    search: (query, options) => engine.search(query, options),
-    matchLines: (queries) => engine.matchLines(queries),
+    search: async (query, options) => {
+      await engine.waitForCatalogSync();
+      return engine.search(query, options);
+    },
+    matchLines: async (queries) => {
+      await engine.waitForCatalogSync();
+      return engine.matchLines(queries);
+    },
     size: () => engine.size(),
   };
 }

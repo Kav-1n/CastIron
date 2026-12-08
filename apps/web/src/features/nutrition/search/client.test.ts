@@ -42,7 +42,7 @@ describe('nutrition/search client', () => {
     expect((await client.search('oats'))?.total).toBe(7);
     expect(await client.matchLines(['a', 'b'])).toEqual([null, null]);
     await client.setUsage({});
-    await client.refresh(['customFoods']);
+    expect(await client.refresh(['customFoods'])).toBe(true);
     expect(factory).toHaveBeenCalledTimes(1);
     expect(api.init).toHaveBeenCalledTimes(1);
     expect(api.refresh).toHaveBeenCalledWith(['customFoods']);
@@ -157,7 +157,7 @@ describe('nutrition/search client', () => {
     const client = createSearchClient(() => ({ api }));
     await client.ready();
 
-    await client.refresh(['catalogFoods']);
+    expect(await client.refresh(['catalogFoods'])).toBe(false);
     expect(api.refresh).toHaveBeenCalledWith(['catalogFoods']);
     expect(client.failed).toBe(false);
     expect((await client.search('oats'))?.total).toBe(7);
@@ -170,7 +170,7 @@ describe('nutrition/search client', () => {
     failure.catch(() => undefined);
     const api = fakeApi({ refresh: vi.fn(() => new Promise<void>(() => undefined)) });
     const client = createSearchClient(() => ({ api, failure }));
-    await client.refresh(['catalogFoods']);
+    expect(await client.refresh(['catalogFoods'])).toBe(false);
     expect(client.failed).toBe(true);
   });
 
@@ -196,6 +196,27 @@ describe('nutrition/search client', () => {
     );
     expect(fresh.search).toHaveBeenCalledTimes(1);
     expect(stuck.search).not.toHaveBeenCalled();
+  });
+
+  it('wakes calls already parked on an unsettled refresh when dispose() runs without spawning a new worker (K65 r-3)', async () => {
+    const stuck = fakeApi({ refresh: vi.fn(() => new Promise<void>(() => undefined)) });
+    const factory = vi.fn((): SearchConnection => ({ api: stuck }));
+    const client = createSearchClient(factory);
+    await client.ready();
+
+    void client.refresh(['catalogFoods']);
+    const pendingSearch = client.search('oats');
+    const pendingMatch = client.matchLines(['oats', 'rice']);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(stuck.search).not.toHaveBeenCalled();
+    expect(stuck.matchLines).not.toHaveBeenCalled();
+
+    client.dispose();
+    expect(await pendingSearch).toBeNull();
+    expect(await pendingMatch).toEqual([null, null]);
+    expect(factory).toHaveBeenCalledTimes(1);
+    expect(stuck.search).not.toHaveBeenCalled();
+    expect(stuck.matchLines).not.toHaveBeenCalled();
   });
 
   it('shares one client per tab and lets tests replace it', () => {

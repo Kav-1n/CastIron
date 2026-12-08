@@ -493,11 +493,79 @@ describe('FoodSearchEngine', () => {
     const api = createSearchApi(engine);
     expect(await api.init()).toBe(1);
     expect(api.size()).toBe(1);
-    expect(api.search('pear').hits).toHaveLength(1);
-    expect(api.matchLines(['pear'])[0]?.food.name).toBe('Pear, raw');
+    expect((await api.search('pear')).hits).toHaveLength(1);
+    expect((await api.matchLines(['pear']))[0]?.food.name).toBe('Pear, raw');
     const spy = vi.spyOn(engine, 'refresh');
     await api.refresh(['catalogFoods']);
     expect(spy).toHaveBeenCalledWith(['catalogFoods']);
     await api.setUsage({});
+  });
+
+  it('waits for an in-flight worker catalog refresh before answering exposed search and matchLines (K65 n-5)', async () => {
+    const data = emptyData();
+    const baseSource = fakeSource(data);
+    let releaseCatalog: (() => void) | null = null;
+    let holdNextCatalog = false;
+    const source: SearchSource = {
+      ...baseSource,
+      listCatalogFoods: () => {
+        if (!holdNextCatalog) return baseSource.listCatalogFoods();
+        return new Promise((resolve) => {
+          releaseCatalog = () => {
+            resolve([...data.catalog]);
+          };
+        });
+      },
+    };
+    const engine = new FoodSearchEngine(source);
+    const api = createSearchApi(engine);
+    expect(await api.init()).toBe(0);
+
+    // Simulate `castiron-data` triggering an asynchronous worker-side catalog re-read after commit.
+    data.catalog.push(catalog('Olive oil, extra virgin'));
+    holdNextCatalog = true;
+    const backgroundRefresh = engine.refresh(['catalogFoods']);
+
+    let searchResolved = false;
+    let matchResolved = false;
+    const searchPromise = api.search('olive oil').then((res) => {
+      searchResolved = true;
+      return res;
+    });
+    const matchPromise = api.matchLines(['olive oil']).then((res) => {
+      matchResolved = true;
+      return res;
+    });
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    expect(searchResolved).toBe(false);
+    expect(matchResolved).toBe(false);
+
+    (releaseCatalog as (() => void) | null)?.();
+    await backgroundRefresh;
+    expect((await searchPromise).hits[0]?.kind).toBe('catalog');
+    expect((await matchPromise)[0]?.food.name).toBe('Olive oil, extra virgin');
+  });
+
+  it('does not reject exposed queries when an in-flight catalog refresh fails (K65 n-5)', async () => {
+    const data = emptyData();
+    data.custom.push(customFood(1, 'Home oats'));
+    const baseSource = fakeSource(data);
+    let failCatalog = false;
+    const source: SearchSource = {
+      ...baseSource,
+      listCatalogFoods: () =>
+        failCatalog
+          ? Promise.reject(new Error('DatabaseClosedError'))
+          : baseSource.listCatalogFoods(),
+    };
+    const engine = new FoodSearchEngine(source);
+    const api = createSearchApi(engine);
+    await api.init();
+
+    failCatalog = true;
+    const failedRefresh = engine.refresh(['catalogFoods']).catch(() => undefined);
+    const matched = await api.matchLines(['home oats']);
+    await failedRefresh;
+    expect(matched[0]?.food.name).toBe('Home oats');
   });
 });
