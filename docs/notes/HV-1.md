@@ -139,3 +139,47 @@ All strings below live in `apps/web/src/features/training/history/copy.ts` (`HIS
 - **Follow-ups:**
   1. When `B8` merges into `Kav1n/feat-fitness-nutrition-app`, merge `origin/Kav1n/feat-fitness-nutrition-app` into `Kav1n/hv1-repeat-times` and re-run targeted checks + `npm run check:bundle`.
   2. Include native iOS `type="date"` / `type="time"` wheel picker behaviour inside `WorkoutTimesDialog` (standalone Home Screen mode) in the K5 real-iPhone check.
+
+---
+
+## Fix round 1
+
+Addresses every actionable finding from `docs/notes/HV-1-review.md` (`origin/Kav1n/hv1-review` at `781d253`):
+
+1. **Issue 1 (MAJOR — `e2e/training-logger.spec.ts` `[TR-9]` locator collision):**
+   - Scoped the `Save as new routine`, `Routine saved`, and `Done` locators at `e2e/training-logger.spec.ts:602-605` to `page.getByRole('dialog', { name: 'Workout complete' })` so they do not match the inert completed-logger page's bottom actions behind the modal.
+   - Searched all `e2e/*.spec.ts` for any other locators that could match HV-1's controls (`"Save as new routine"`, `"Routine saved"`, `"Repeat workout"`, `"Edit times"`, `"Resume workout"`, `"Finish or discard the workout in progress first."`): `e2e/training-share.spec.ts` and `e2e/training-deload.spec.ts` already scope `FinishSummarySheet` actions to `page.getByRole('dialog')`, and no other spec in `e2e/` touches completed `/train/workout/$id` actions or `/train/history` preview actions.
+2. **Issue 2 (MINOR — DST fall-back ambiguous repeated hour in `Edit times`):**
+   - Updated `resolveCompletedWorkoutTimes` and `resolveActiveWorkoutTimes` in `apps/web/src/features/training/history/workoutTimes.ts` (and passed `originalStartedAt` / `originalEndedAt` from `WorkoutTimesDialog.tsx` for both live `Duration` and `Save`) so any field whose draft date and normalized `HH:MM` equal its prefilled strings preserves its original epoch untouched. Updated `handleSaveWorkoutTimes` in `WorkoutLoggerPage.tsx` to skip `updateWorkout` when `day`, `startedAt`, and `endedAt` are unchanged. Documented the first-occurrence rule for edited times in the ambiguous hour in code comments.
+   - Added `apps/web/src/features/training/history/hv1-dst.test.tsx` (`process.env.TZ = 'America/Los_Angeles'` set in `beforeAll` and restored in `afterAll`) covering: unchanged `Save` on `2026-11-01` `01:30–02:10 PST` (`09:30Z–10:10Z`, live `Duration` `40 min`, `hlc` unchanged); end-only edit (`02:10` → `02:25`, `startedAt` and `fieldHlc['g:placement']` unchanged, `55 min`); active workout unchanged `Save` in the repeated hour; fall-back `01:00–03:00` on `2026-11-01` (`3 h`); and spring-forward `01:30–03:30` on `2026-03-08` (`1 h`).
+3. **Issue 3 (MINOR — `restSec` `0` vs `null` test coverage):**
+   - Pinned `restSec: 0` (Off) vs `restSec: null` (Use default) in `apps/web/src/features/training/history/hv1-unit.test.ts` (`buildRepeatedWorkout`) and in `apps/web/src/features/training/logger/hv1-integration.test.tsx` (routine saved via past-workout `Save as new routine`: `[0, null]`).
+4. **Issue 4 (MINOR — Non-UTC `timezoneId` E2E test for midnight-crossing `Edit times`):**
+   - Added `[TR-13] America/Los_Angeles overnight Edit times shows Ends the next day, rolls end to next day, and writes local start date as day` (`test.use({ timezoneId: 'America/Los_Angeles' })`) in `e2e/training-repeat-times.spec.ts`, verifying `2026-12-02 23:40 PST` (`2026-12-03T07:40Z`) → `00:30 PST` next day (`2026-12-03T08:30Z`) shows `"Ends the next day"` + `50 min` and writes `day: '2026-12-02'` (local start date, not UTC `'2026-12-03'`).
+5. **Issue 5 (NIT — `HistoryPage.tsx` preview card comment):**
+   - Added a comment above `<section data-ui="card">` in `apps/web/src/features/training/history/HistoryPage.tsx` noting that it mirrors `ui/Card` because `Card`'s header cannot wrap three buttons yet, and should switch back to `Card` once `Card` supports a wrapping header (UI-refresh task).
+   - Issues 6, 7, and 8 required no code changes.
+
+### Files changed in Fix round 1
+- `apps/web/src/features/training/history/workoutTimes.ts`
+- `apps/web/src/features/training/logger/WorkoutTimesDialog.tsx`
+- `apps/web/src/features/training/logger/WorkoutLoggerPage.tsx`
+- `apps/web/src/features/training/history/HistoryPage.tsx`
+- `apps/web/src/features/training/history/hv1-dst.test.tsx` (new)
+- `apps/web/src/features/training/history/hv1-unit.test.ts`
+- `apps/web/src/features/training/logger/hv1-integration.test.tsx`
+- `e2e/training-logger.spec.ts`
+- `e2e/training-repeat-times.spec.ts`
+- `docs/notes/HV-1.md`
+
+### Fix round 1 checks and results
+- `npx prettier --check` (all changed files): **PASS**
+- `npm run lint:changed`: **PASS** (0 errors, 0 warnings)
+- `npm run typecheck`: **PASS**
+- `npx vitest run apps/web/src/features/training/history/hv1-unit.test.ts apps/web/src/features/training/logger/hv1-integration.test.tsx apps/web/src/features/training/history/hv1-dst.test.tsx`: **PASS** (**21/21** in default TZ `UTC`)
+- `TZ=America/Los_Angeles npx vitest run ...`: **PASS** (**21/21**)
+- `TZ=Asia/Kolkata npx vitest run ...`: **PASS** (**21/21**)
+- `npm run build && npm run check:bundle`: **PASS** (**`185.00 KB` gzip** initial route, `536.37 KB` raw, `0.08 KB` preload — `−0.01 KB` vs `185.01 KB` base)
+- `timeout 900 npx playwright test e2e/training-logger.spec.ts --project=desktop-chromium --workers=1`: **PASS** (**5/5** in 22.9 s)
+- `timeout 900 npx playwright test e2e/training-repeat-times.spec.ts --project=desktop-chromium --workers=1`: **PASS** (**4/4** in 24.6 s)
+- `nice -n 10 timeout 1200 npx playwright test e2e/training-repeat-times.spec.ts --project=iphone-webkit --workers=1`: **PASS** (**4/4** in 43.7 s)
