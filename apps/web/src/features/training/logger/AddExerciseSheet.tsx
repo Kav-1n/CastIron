@@ -24,6 +24,7 @@ import { ToggleButton } from '@/ui/ToggleButton';
 import { Sheet } from '@/ui/Dialog';
 import { SearchInput } from '@/ui/TextField';
 import { GymSwitcher } from '../components/GymSwitcher';
+import { CAPS_LABEL, CARD, CHIP, INTERACTIVE, ROW_LIST } from '../components/look';
 import {
   EQUIPMENT_LABELS,
   formatNeedsLine,
@@ -134,7 +135,7 @@ export function AddExerciseSheet({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3
                 id="swap-suggested-heading"
-                className="m-0 text-[length:var(--text-base)] font-semibold text-fg"
+                className={CAPS_LABEL}
               >
                 {GYM_COPY.suggestedFor(activeGym.name)}
               </h3>
@@ -144,11 +145,11 @@ export function AddExerciseSheet({
             </div>
 
             {suggestions.length === 0 ? (
-              <p className="m-0 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 text-[length:var(--text-sm)] text-fg-muted">
+              <p className="m-0 rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken p-3 text-[length:var(--text-sm)] text-fg-muted">
                 {GYM_COPY.noSuggestions(activeGym.name, targetExercise.name)}
               </p>
             ) : (
-              <ul className="m-0 flex list-none flex-col divide-y divide-line-subtle overflow-hidden rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-0">
+              <ul className={`overflow-clip ${CARD} ${ROW_LIST}`}>
                 {suggestions.map((sug) => {
                   const ex = byId.get(sug.id);
                   if (!ex) return null;
@@ -161,13 +162,13 @@ export function AddExerciseSheet({
                           onPick(ex);
                           onOpenChange(false);
                         }}
-                        className="flex min-h-[56px] w-full flex-col items-start justify-center gap-0.5 px-3 py-2 text-left hover:bg-surface-interactive cursor-pointer"
+                        className={`flex min-h-[56px] w-full cursor-pointer flex-col items-start justify-center gap-0.5 px-3 py-2 text-left ${INTERACTIVE}`}
                       >
                         <div className="flex w-full items-center justify-between gap-2">
-                          <span className="text-[length:var(--text-base)] font-medium text-fg">
+                          <span className="text-[length:var(--text-base)] font-semibold text-fg">
                             {ex.name}
                           </span>
-                          <span className="shrink-0 rounded-[var(--radius-full)] bg-accent-soft px-2 py-0.5 text-[length:var(--text-xs)] font-medium text-accent-text">
+                          <span className={`shrink-0 ${CHIP}`}>
                             {SUBSTITUTE_REASON_LABELS[sug.reason]}
                           </span>
                         </div>
@@ -198,7 +199,7 @@ export function AddExerciseSheet({
           />
 
           {searchResults.length === 0 ? (
-            <div className="flex flex-col items-start gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
+            <div className="flex flex-col items-start gap-2 rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken p-3">
               <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
                 No exercises match your search.
               </p>
@@ -217,7 +218,7 @@ export function AddExerciseSheet({
           ) : (
             <ul
               aria-label="Exercises to pick"
-              className="m-0 flex list-none flex-col divide-y divide-line-subtle overflow-hidden rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-0"
+              className={`overflow-clip ${CARD} ${ROW_LIST}`}
             >
               {searchResults.map((ex) => {
                 const fits = fitsGym(ex, activeGym);
@@ -230,13 +231,13 @@ export function AddExerciseSheet({
                         onPick(ex);
                         onOpenChange(false);
                       }}
-                      className="flex min-h-[56px] w-full flex-col items-start justify-center gap-0.5 px-3 py-2 text-left hover:bg-surface-interactive cursor-pointer"
+                      className={`flex min-h-[56px] w-full cursor-pointer flex-col items-start justify-center gap-0.5 px-3 py-2 text-left ${INTERACTIVE}`}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
-                        <span className="text-[length:var(--text-base)] font-medium text-fg">
+                        <span className="text-[length:var(--text-base)] font-semibold text-fg">
                           {ex.name}
                         </span>
-                        <span className="shrink-0 rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
+                        <span className={`shrink-0 ${CHIP}`}>
                           {EQUIPMENT_LABELS[ex.equipment]}
                         </span>
                       </div>

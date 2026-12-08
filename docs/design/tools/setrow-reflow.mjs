@@ -39,7 +39,7 @@ const HTML = `<!doctype html>
     <style>
       *, *::before, *::after { box-sizing: border-box; }
       html { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-      body { margin: 0; padding: 0; }
+      body { margin: 0; padding: 0 0 0 8px; }
       .set-list {
         container-type: inline-size;
         container-name: set-list;
@@ -59,6 +59,11 @@ const HTML = `<!doctype html>
           44px;
         gap: 0.25rem;
         align-items: center;
+        /* UI-refresh B2: the completed-row bar (3 px) and its 1 px gap hang into the card's
+           0.5rem inline padding, so the cells keep the full container width. */
+        border-inline-start: 3px solid transparent;
+        margin-inline-start: -4px;
+        padding-inline: 1px 0;
       }
       .cell {
         min-width: 0;
@@ -176,7 +181,8 @@ async function main() {
     const summaries = [];
 
     for (const container of CONTAINERS) {
-      await page.setViewportSize({ width: container.width, height: 600 });
+      // +8 px: the body's inline-start padding stands in for the card padding the row bar hangs into.
+      await page.setViewportSize({ width: container.width + 8, height: 600 });
       await page.evaluate((w) => {
         globalThis.document.getElementById('host').style.width = `${String(w)}px`;
       }, container.width);

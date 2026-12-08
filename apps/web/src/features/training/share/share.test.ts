@@ -357,3 +357,201 @@ describe('[TR-11] [WB-2] Workout share card data, privacy invariants, canvas & d
     expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-url');
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// UI-refresh B7: the card follows the active theme through the `:root` tokens.
+// ---------------------------------------------------------------------------------------------
+
+const TOKENS_CSS = readFileSync(resolve(__dirname, '../../../ui/tokens.css'), 'utf8');
+
+/** The `--name: value` declarations of the first rule whose selector is exactly `selector`. */
+function tokenBlock(selector: string): Map<string, string> {
+  const start = TOKENS_CSS.indexOf(`${selector} {`);
+  if (start < 0) throw new Error(`No ${selector} block in tokens.css`);
+  const end = TOKENS_CSS.indexOf('\n}', start);
+  const body = TOKENS_CSS.slice(start, end);
+  const out = new Map<string, string>();
+  for (const match of body.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) {
+    const [, name, value] = match;
+    if (name !== undefined && value !== undefined) out.set(name, value.trim());
+  }
+  return out;
+}
+
+const PALETTE_TOKENS = [
+  '--surface-canvas',
+  '--surface-raised',
+  '--border-subtle',
+  '--text-primary',
+  '--text-secondary',
+  '--text-tertiary',
+  '--accent',
+  '--accent-soft',
+  '--accent-text',
+] as const;
+
+const THEMES = [
+  { name: 'light', tokens: tokenBlock(':root') },
+  { name: 'dark', tokens: tokenBlock(":root[data-theme='dark']") },
+] as const;
+
+function relativeLuminance(colour: string): number {
+  const hex = /^#([0-9a-f]{6})$/i.exec(colour)?.[1];
+  if (!hex) throw new Error(`Expected a #rrggbb token, got "${colour}"`);
+  const channel = (offset: number) => {
+    const c = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
+}
+
+function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x) as [
+    number,
+    number,
+  ];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+interface Box {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly colour: string;
+}
+
+interface DrawnText {
+  readonly text: string;
+  readonly colour: string;
+  readonly background: string;
+}
+
+/**
+ * A 2D context that records every filled shape (rects and closed paths, by their bounds) and, for
+ * every `fillText`, the colour of the topmost filled shape under the text's anchor point.
+ */
+function makeGeometryContext(): {
+  readonly ctx: CanvasRenderingContext2D;
+  readonly drawn: DrawnText[];
+} {
+  const boxes: Box[] = [];
+  const drawn: DrawnText[] = [];
+  let path: { x: number; y: number }[] = [];
+  const state = { fillStyle: '', textAlign: 'left' };
+  const backgroundAt = (x: number, y: number): string => {
+    for (let i = boxes.length - 1; i >= 0; i -= 1) {
+      const b = boxes[i];
+      if (b && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return b.colour;
+    }
+    throw new Error(`No background under (${String(x)}, ${String(y)})`);
+  };
+  const ctx = {
+    get fillStyle() {
+      return state.fillStyle;
+    },
+    set fillStyle(v: string) {
+      state.fillStyle = v;
+    },
+    get textAlign() {
+      return state.textAlign;
+    },
+    set textAlign(v: string) {
+      state.textAlign = v;
+    },
+    font: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    textBaseline: 'top',
+    fillRect: (x: number, y: number, w: number, h: number) => {
+      boxes.push({ x0: x, y0: y, x1: x + w, y1: y + h, colour: state.fillStyle });
+    },
+    beginPath: () => {
+      path = [];
+    },
+    moveTo: (x: number, y: number) => {
+      path.push({ x, y });
+    },
+    lineTo: (x: number, y: number) => {
+      path.push({ x, y });
+    },
+    quadraticCurveTo: (_cx: number, _cy: number, x: number, y: number) => {
+      path.push({ x, y });
+    },
+    closePath: () => undefined,
+    fill: () => {
+      const xs = path.map((p) => p.x);
+      const ys = path.map((p) => p.y);
+      boxes.push({
+        x0: Math.min(...xs),
+        y0: Math.min(...ys),
+        x1: Math.max(...xs),
+        y1: Math.max(...ys),
+        colour: state.fillStyle,
+      });
+    },
+    stroke: () => undefined,
+    measureText: (str: string) => ({ width: str.length * 16 }),
+    fillText: (text: string, x: number, y: number) => {
+      // Sample just inside the glyph box (textBaseline is top; right-aligned text ends at x).
+      const sampleX = state.textAlign === 'right' ? x - 2 : x + 2;
+      drawn.push({ text, colour: state.fillStyle, background: backgroundAt(sampleX, y + 2) });
+    },
+  } as unknown as CanvasRenderingContext2D;
+  return { ctx, drawn };
+}
+
+describe('[TR-11] share card follows the active theme (UI-refresh B7)', () => {
+  afterEach(() => {
+    for (const token of PALETTE_TOKENS) document.documentElement.style.removeProperty(token);
+  });
+
+  const data = {
+    workoutName: 'Upper Power',
+    day: '2026-12-08',
+    dateText: 'Tue, Dec 8',
+    durationText: '52 min',
+    workingSetCount: 14,
+    workingSetsText: '14',
+    prCount: 2,
+    prsText: '2',
+    exercises: [
+      { name: 'Barbell Bench Press', setCountText: '4 sets', bestSetText: '100 kg × 5' },
+      { name: 'Barbell Back Squat', setCountText: '4 sets', bestSetText: '140 kg × 5' },
+    ],
+    extraExerciseCount: 1,
+  };
+
+  for (const theme of THEMES) {
+    it(`reads the ${theme.name} theme from :root and draws every line at 4.5:1 or more`, () => {
+      for (const token of PALETTE_TOKENS) {
+        const value = theme.tokens.get(token);
+        if (value === undefined) throw new Error(`${theme.name} theme lacks ${token}`);
+        document.documentElement.style.setProperty(token, value);
+      }
+
+      const palette = readShareCardPalette();
+      // The palette is the active theme's tokens, not a fixed (dark) set.
+      expect(palette.surfaceCanvas).toBe(theme.tokens.get('--surface-canvas'));
+      expect(palette.textPrimary).toBe(theme.tokens.get('--text-primary'));
+      expect(palette.accentText).toBe(theme.tokens.get('--accent-text'));
+
+      const { ctx, drawn } = makeGeometryContext();
+      drawShareCardToContext(ctx, data, palette);
+
+      expect(drawn.length).toBeGreaterThan(10);
+      for (const line of drawn) {
+        const ratio = contrastRatio(line.colour, line.background);
+        expect(
+          ratio,
+          `"${line.text}" ${line.colour} on ${line.background} in ${theme.name}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
+  it('draws the two themes differently', () => {
+    const [light, dark] = THEMES;
+    expect(light.tokens.get('--surface-canvas')).not.toBe(dark.tokens.get('--surface-canvas'));
+  });
+});

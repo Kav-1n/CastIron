@@ -32,6 +32,7 @@ import { StartRoutineSheet } from '../programs/StartRoutineSheet';
 import { PROGRAM_COPY, ROUTINE_COPY, type ReadinessScore } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { parseRoutinesSearch } from '../routes';
+import { ICON_ACTION, INTERACTIVE, PAGE_TITLE, TIP } from '../components/look';
 import { ROUTINE_ESTIMATE_COPY } from './copy';
 import {
   activeRoutineFolders,
@@ -356,7 +357,7 @@ export function RoutinesPage() {
           }
         />
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {filtered.map((routine) => {
             const readOnly = isReadOnlyRecord('routines', routine);
             const isSelected = !creatingOnDesktop && selectedRoutine?.id === routine.id;
@@ -375,8 +376,10 @@ export function RoutinesPage() {
             return (
               <li
                 key={routine.id}
-                className={`flex flex-col gap-2.5 rounded-[var(--radius-lg)] border bg-surface-raised p-3.5 transition-colors ${
-                  isSelected ? 'border-accent' : 'border-line-subtle'
+                // The selected routine (desktop editor) gets the accent border plus a 2 px ring, so the
+                // cue is the frame's weight as well as its colour.
+                className={`flex flex-col rounded-[var(--radius-md)] border bg-surface-raised ${
+                  isSelected ? 'border-accent outline-1 outline-accent' : 'border-line-subtle'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -386,12 +389,12 @@ export function RoutinesPage() {
                       setCreatingOnDesktop(false);
                       updateSearch({ selected: routine.id });
                     }}
-                    className="flex min-w-0 flex-1 flex-col gap-0.5 border-0 bg-transparent p-0 text-left cursor-pointer"
+                    className={`flex min-h-[52px] min-w-0 flex-1 cursor-pointer flex-col gap-0.5 rounded-t-[var(--radius-md)] border-0 bg-transparent px-3 pt-2.5 pb-2 text-left ${INTERACTIVE}`}
                   >
-                    <span className="break-words text-[length:var(--text-base)] font-semibold text-fg">
+                    <span className="break-words text-[length:var(--text-base)] font-bold leading-snug text-fg">
                       {routine.name}
                     </span>
-                    <span className="text-[length:var(--text-xs)] text-fg-muted">
+                    <span className="text-[length:var(--text-sm)] text-fg-muted tabular-nums">
                       {routine.exercises.length}{' '}
                       {routine.exercises.length === 1 ? 'exercise' : 'exercises'}
                       {estimateText ? ` · ${estimateText}` : ''}
@@ -399,17 +402,20 @@ export function RoutinesPage() {
                       {routine.archived ? ' · Archived' : ''}
                     </span>
                     {snippet ? (
-                      <span className="line-clamp-2 text-[length:var(--text-xs)] text-fg-muted">
+                      <span className="line-clamp-2 text-[length:var(--text-xs)] text-fg-tertiary">
                         {snippet}
                       </span>
                     ) : null}
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
+                {/* One action row under a hairline: Start and Edit as labelled buttons, then the three
+                    housekeeping actions as 44 px icon buttons (their accessible names are unchanged). */}
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-line-subtle px-2 py-2">
                   <Button
                     variant="primary"
                     size="sm"
+                    className="rounded-[8px]"
                     isDisabled={startingId === routine.id}
                     leadingIcon={<Play className="h-3.5 w-3.5" />}
                     onPress={(e) => {
@@ -425,29 +431,34 @@ export function RoutinesPage() {
                   <Link
                     to="/train/routines/$id"
                     params={{ id: routine.id }}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-md)] border border-line-control bg-surface-interactive px-3 text-[length:var(--text-sm)] font-medium text-fg no-underline hover:bg-surface-interactive-hover"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-line-control bg-surface-interactive px-3 text-[length:var(--text-sm)] font-semibold text-fg no-underline hover:bg-surface-interactive-hover"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Edit</span>
                   </Link>
 
                   {!readOnly ? (
-                    <>
+                    <div className="ml-auto flex items-center">
                       <Button
                         variant="ghost"
                         size="sm"
-                        leadingIcon={<Copy className="h-3.5 w-3.5" />}
+                        aria-label="Duplicate"
+                        className={ICON_ACTION}
                         onPress={() => {
                           void handleDuplicate(routine);
                         }}
                       >
-                        Duplicate
+                        <Copy className="h-[18px] w-[18px]" aria-hidden="true" />
+                        <span aria-hidden="true" className={TIP}>
+                          Duplicate
+                        </span>
                       </Button>
 
                       <Button
                         variant="ghost"
                         size="sm"
-                        leadingIcon={<FolderPlus className="h-3.5 w-3.5" />}
+                        aria-label="Folder"
+                        className={ICON_ACTION}
                         onPress={() => {
                           setFolderDialog({
                             kind: 'move',
@@ -456,26 +467,31 @@ export function RoutinesPage() {
                           });
                         }}
                       >
-                        Folder
+                        <FolderPlus className="h-[18px] w-[18px]" aria-hidden="true" />
+                        <span aria-hidden="true" className={TIP}>
+                          Folder
+                        </span>
                       </Button>
 
                       <Button
                         variant="ghost"
                         size="sm"
-                        leadingIcon={
-                          routine.archived ? (
-                            <RotateCcw className="h-3.5 w-3.5" />
-                          ) : (
-                            <Archive className="h-3.5 w-3.5" />
-                          )
-                        }
+                        aria-label={routine.archived ? 'Unarchive' : 'Archive'}
+                        className={ICON_ACTION}
                         onPress={() => {
                           void handleArchiveToggle(routine);
                         }}
                       >
-                        {routine.archived ? 'Unarchive' : 'Archive'}
+                        {routine.archived ? (
+                          <RotateCcw className="h-[18px] w-[18px]" aria-hidden="true" />
+                        ) : (
+                          <Archive className="h-[18px] w-[18px]" aria-hidden="true" />
+                        )}
+                        <span aria-hidden="true" className={TIP}>
+                          {routine.archived ? 'Unarchive' : 'Archive'}
+                        </span>
                       </Button>
-                    </>
+                    </div>
                   ) : null}
                 </div>
               </li>
@@ -531,9 +547,7 @@ export function RoutinesPage() {
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             <span>Train</span>
           </Link>
-          <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-            Routines
-          </h1>
+          <h1 className={PAGE_TITLE}>Routines</h1>
         </div>
 
         <div className="flex items-center gap-2">

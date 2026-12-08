@@ -12,6 +12,7 @@ import { formatDuration, formatNumber } from '@/lib/format';
 import { Card } from '@/ui/Card';
 import { MuscleMap } from '../components/MuscleMap';
 import { MUSCLE_LABELS } from '../copy';
+import { CAPS_LABEL } from '../components/look';
 import { ROUTINE_ESTIMATE_COPY } from './copy';
 
 export interface VolumePreviewPanelProps {
@@ -73,9 +74,9 @@ export function VolumePreviewPanel({
   return (
     <Card title={title} headingLevel={headingLevel}>
       {estimatedDurationSec != null && estimatedDurationSec > 0 ? (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken px-3 py-2 text-[length:var(--text-sm)]">
-          <span className="font-medium text-fg-muted">{ROUTINE_ESTIMATE_COPY.label}</span>
-          <span className="font-semibold text-fg tabular-nums">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 rounded-[var(--radius-sm)] bg-surface-sunken px-3 py-2">
+          <span className={CAPS_LABEL}>{ROUTINE_ESTIMATE_COPY.label}</span>
+          <span className="text-[1.0625rem] font-bold leading-tight text-fg tabular-nums">
             {ROUTINE_ESTIMATE_COPY.aboutDuration(formatDuration(estimatedDurationSec, 'summary'))}
           </span>
         </div>
@@ -86,7 +87,7 @@ export function VolumePreviewPanel({
         </p>
       ) : (
         <div className="flex flex-col gap-4">
-          <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+          <p className="m-0 text-[length:var(--text-xs)] text-fg-tertiary">
             {mode === 'weekly'
               ? `Weekly hard sets per muscle (secondary muscles count ${String(VOLUME_RULE.secondaryShare)}×). Typical productive band: ${String(GREEN_MIN)}–${String(GREEN_MAX)} sets/week.`
               : `Session hard sets per muscle (secondary muscles count ${String(VOLUME_RULE.secondaryShare)}×). Total weighted sets: ${formatNumber(totalHardSets, { maximumFractionDigits: 1, ...(locale ? { locale } : {}) })}.`}
@@ -104,14 +105,26 @@ export function VolumePreviewPanel({
                 ...(locale ? { locale } : {}),
               });
               const band = mode === 'weekly' ? weeklyBandLabel(sets) : null;
+              // A graphite bar of the muscle's share of the busiest muscle; decorative, the set
+              // count beside it carries the value.
+              const share = Math.max(0.04, sets / (entries[0]?.sets ?? sets));
               return (
                 <li
                   key={muscle}
-                  className="flex items-center justify-between gap-2 py-1.5 text-[length:var(--text-sm)]"
+                  className="flex min-h-[36px] items-center justify-between gap-3 py-1.5 text-[length:var(--text-sm)]"
                 >
-                  <span className="font-medium text-fg">{MUSCLE_LABELS[muscle]}</span>
-                  <span className="flex items-center gap-2 tabular-nums">
-                    <span className="text-fg">
+                  <span className="min-w-0 font-semibold text-fg">{MUSCLE_LABELS[muscle]}</span>
+                  <span className="flex shrink-0 items-center gap-2 tabular-nums">
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-sunken forced-colors:hidden"
+                    >
+                      <span
+                        className="block h-full rounded-full bg-line-control"
+                        style={{ width: `${String(Math.round(share * 100))}%` }}
+                      />
+                    </span>
+                    <span className="min-w-[4.5rem] text-right text-fg">
                       {setsText} {sets === 1 ? 'set' : 'sets'}
                     </span>
                     {band ? (

@@ -14,7 +14,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import type { TableRecord } from '@castiron/core/schema';
 import { isReadOnlyRecord, listAll } from '@/db';
 import { dateFromDay, formatDayHeading } from '@/lib/dates';
-import { formatDuration, formatMeasureMass } from '@/lib/format';
+import { formatDuration, formatMeasureMass, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { AlertDialog } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
@@ -22,6 +22,7 @@ import { SplitPane } from '@/ui/SplitPane';
 import { SearchInput } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { deleteWorkoutAndSets, startEmptyWorkout } from '../actions';
+import { CAPS_LABEL, CARD, INTERACTIVE, PAGE_TITLE, ROW_LIST } from '../components/look';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
 import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
@@ -209,10 +210,9 @@ export function HistoryPage() {
         <div className="flex flex-col gap-5">
           {groups.map((group) => (
             <section key={group.month} className="flex flex-col gap-2">
-              <h2 className="m-0 px-1 text-[length:var(--text-xs)] font-semibold tracking-wider text-fg-muted uppercase">
-                {group.month}
-              </h2>
-              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              <h2 className={`px-1 ${CAPS_LABEL}`}>{group.month}</h2>
+              {/* One ledger card per month: hairline-divided rows instead of a stack of cards. */}
+              <ul className={`${CARD} ${ROW_LIST} overflow-clip`}>
                 {group.workouts.map((w) => {
                   const wSets = setsByWorkout.get(w.id) ?? [];
                   const workingCount = wSets.filter((s) => s.kind !== 'warmup').length;
@@ -244,10 +244,13 @@ export function HistoryPage() {
                           }
                         }}
                         data-ui="card"
-                        className={`flex flex-col gap-1.5 rounded-[var(--radius-lg)] border bg-surface-raised p-4 no-underline shadow-[var(--shadow-sm)] transition-colors ${isSelected ? 'lg:border-accent lg:bg-surface-selected' : 'border-line-subtle hover:border-line-strong'}`}
+                        {...(isSelected ? { 'data-selected': 'true' } : {})}
+                        // Selected (desktop inspector): the selected surface plus a 3 px accent bar on
+                        // the left edge; forced colours draw the bar as a Highlight outline instead.
+                        className={`flex min-h-[52px] flex-col gap-0.5 px-3 py-2.5 no-underline focus-visible:-outline-offset-3 ${INTERACTIVE} ${isSelected ? 'lg:bg-surface-selected lg:shadow-[inset_3px_0_0_var(--accent)] lg:forced-colors:outline-2 lg:forced-colors:-outline-offset-2 lg:forced-colors:outline-[Highlight]' : ''}`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[length:var(--text-base)] font-semibold text-fg">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="truncate text-[length:var(--text-base)] font-bold text-fg">
                             {w.name || 'Workout'}
                           </span>
                           <div className="flex shrink-0 items-center gap-1.5">
@@ -257,13 +260,11 @@ export function HistoryPage() {
                                 Read-only
                               </span>
                             ) : null}
-                            <span className="text-[length:var(--text-xs)] text-fg-muted">
-                              {formatDayHeading(w.day)}
-                            </span>
+                            <span className={CAPS_LABEL}>{formatDayHeading(w.day)}</span>
                           </div>
                         </div>
-                        <span className="text-[length:var(--text-sm)] text-fg-muted">
-                          {formatDuration(durationSec, 'summary')} · {workingCount}{' '}
+                        <span className="text-[length:var(--text-sm)] text-fg-muted tabular-nums">
+                          {formatDuration(durationSec, 'summary')} · {formatNumber(workingCount)}{' '}
                           {workingCount === 1 ? 'working set' : 'working sets'}
                         </span>
                         {topExercises.length > 0 ? (
@@ -328,12 +329,12 @@ export function HistoryPage() {
     <section
       data-ui="card"
       aria-labelledby={previewTitleId}
-      className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
+      className={`${CARD} flex flex-col gap-3 p-4`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-col gap-2">
         <h2
           id={previewTitleId}
-          className="m-0 min-w-[7.5rem] flex-1 truncate text-[length:var(--text-lg)] font-semibold leading-snug text-fg"
+          className="m-0 min-w-0 text-[length:var(--text-lg)] font-bold leading-snug tracking-tight text-fg [overflow-wrap:anywhere]"
         >
           {selectedWorkout.name || HISTORY_COPY.fallbackWorkoutName}
         </h2>
@@ -341,7 +342,7 @@ export function HistoryPage() {
           <Link
             to="/train/workout/$id"
             params={{ id: selectedWorkout.id }}
-            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] bg-accent px-3 text-[length:var(--text-sm)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover"
+            className="inline-flex min-h-[44px] items-center rounded-[8px] bg-accent px-3 text-[length:var(--text-sm)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover"
           >
             Edit workout
           </Link>
@@ -377,7 +378,7 @@ export function HistoryPage() {
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+          <p className="m-0 text-[length:var(--text-sm)] text-fg-muted tabular-nums">
             {formatDayHeading(selectedWorkout.day)} ·{' '}
             {formatDuration(
               selectedWorkout.endedAt !== null
@@ -405,7 +406,7 @@ export function HistoryPage() {
         {selectedWorkout.notes ? (
           <p className="m-0 text-[length:var(--text-sm)] text-fg">{selectedWorkout.notes}</p>
         ) : null}
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {selectedWorkout.exercises.map((slot) => {
             const exName = exercisesById.get(slot.exerciseId)?.name ?? slot.exerciseId;
             const slotSets = (setsByWorkout.get(selectedWorkout.id) ?? [])
@@ -414,18 +415,22 @@ export function HistoryPage() {
             return (
               <li
                 key={slot.key}
-                className="flex flex-col gap-1 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3"
+                className="flex flex-col rounded-[var(--radius-sm)] border border-line-subtle"
               >
-                <span className="text-[length:var(--text-sm)] font-semibold text-fg">{exName}</span>
+                <span className="rounded-t-[calc(var(--radius-sm)-1px)] border-b border-line-subtle bg-surface-sunken px-3 py-2 text-[length:var(--text-sm)] font-bold text-fg">
+                  {exName}
+                </span>
                 {slotSets.length === 0 ? (
-                  <span className="text-[length:var(--text-xs)] text-fg-muted">
+                  <span className="px-3 py-2 text-[length:var(--text-xs)] text-fg-muted">
                     No completed sets
                   </span>
                 ) : (
-                  <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[length:var(--text-xs)] text-fg-muted">
+                  <ul className="m-0 flex list-none flex-col gap-0.5 px-3 py-2 text-[length:var(--text-sm)] text-fg tabular-nums">
                     {slotSets.map((s, idx) => (
                       <li key={s.id}>
-                        {s.kind === 'warmup' ? 'W' : String(idx + 1)}:{' '}
+                        <span className="inline-block min-w-[1.75rem] font-semibold text-fg-tertiary">
+                          {s.kind === 'warmup' ? 'W' : String(idx + 1)}:
+                        </span>{' '}
                         {s.weight ? formatMeasureMass(s.weight) : ''}
                         {s.weight && s.reps !== null ? ' × ' : ''}
                         {s.reps !== null ? `${String(s.reps)} reps` : ''}
@@ -452,9 +457,7 @@ export function HistoryPage() {
         >
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
         </Link>
-        <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-          History
-        </h1>
+        <h1 className={PAGE_TITLE}>History</h1>
       </header>
 
       <div className="p-4 lg:p-6">

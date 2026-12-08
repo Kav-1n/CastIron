@@ -14,4 +14,29 @@ export const LOGGER_COPY = {
   discardOtherFailed: (workoutName: string): string => `Could not discard “${workoutName}”.`,
   /** Name used when the other workout has no name. */
   unnamedWorkout: 'Workout',
+  /** Exercise card subtitle: primary muscle and equipment, e.g. "Chest · Barbell" (UI-refresh B1). */
+  exerciseSubtitle: (parts: readonly string[]): string => parts.join(' · '),
+  /** Set-list micro-header labels (UI-refresh B1). */
+  setHeader: {
+    set: 'Set',
+    previous: 'Previous',
+    reps: 'Reps',
+    time: 'Time',
+    done: '✓',
+  },
+} as const;
+
+/** Copy for the sticky workout KPI strip under the logger header (UI-refresh B4). */
+export const KPI_COPY = {
+  /** Accessible name of the strip's description list. */
+  label: 'Workout totals',
+  duration: 'Duration',
+  volume: 'Volume',
+  sets: 'Sets',
+  /** Visible "done / planned" working-set count. */
+  setsVisible: (done: string, total: string): string => `${done} / ${total}`,
+  /** Screen-reader form of the working-set count. */
+  setsSpoken: (done: string, total: string): string => `${done} of ${total} working sets done`,
+  /** Shown while no completed set has a load yet. */
+  emptyValue: '—',
 } as const;

@@ -56,7 +56,7 @@ import { TextAreaField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { setToPutInput } from '../actions';
 import { RestPresetControl } from '../components/RestPresetControl';
-import { TRAINING_COPY } from '../copy';
+import { EQUIPMENT_LABELS, MUSCLE_LABELS, TRAINING_COPY } from '../copy';
 import {
   getLastSessionSets,
   humanizeExerciseId,
@@ -70,6 +70,7 @@ import {
   undismissPlannedOrder,
   useDismissedOrders,
 } from './dismissedOrders';
+import { LOGGER_COPY } from './copy';
 import { nextAppendOrder, reservedOrderForIndex, warmupOrdersBefore } from './order';
 import { matchPreviousSet, prefillExerciseSlot, type PlannedRowPrefill } from './prefill';
 import { evaluateSupersetStep, resolveRestDurationSec, unlockRestAudio } from './restTimer';
@@ -158,6 +159,11 @@ export interface ExerciseSlotCardProps {
     completed: boolean,
   ) => void;
   readonly onWriteError: (err: unknown) => void;
+  /**
+   * Reports how many working (non-warm-up) rows the card shows, planned or logged, so the KPI strip
+   * can show "done / planned" (UI-refresh B4). Called with `null` when the card unmounts.
+   */
+  readonly onWorkingRowCount?: (slotKey: string, count: number | null) => void;
 }
 
 interface ExtraPlannedEntry {
@@ -223,6 +229,7 @@ export function ExerciseSlotCard({
   onRegisterController,
   onSetCompleted,
   onWriteError,
+  onWorkingRowCount,
 }: ExerciseSlotCardProps) {
   const settings = useSettings();
   const effortMode = settings.training.effort;
@@ -463,6 +470,18 @@ export function ExerciseSlotCard({
     slot.key,
     sortedStored,
   ]);
+
+  const workingRowCount = useMemo(
+    () => displayRows.filter((row) => row.values.kind !== 'warmup').length,
+    [displayRows],
+  );
+  useEffect(() => {
+    if (!onWorkingRowCount) return undefined;
+    onWorkingRowCount(slot.key, workingRowCount);
+    return () => {
+      onWorkingRowCount(slot.key, null);
+    };
+  }, [onWorkingRowCount, slot.key, workingRowCount]);
 
   /**
    * Serializes all writes for a given row (keyed by its order) and reads the latest stored
@@ -880,6 +899,13 @@ export function ExerciseSlotCard({
   };
 
   const isSingleCol = trackingMode === 'reps' || trackingMode === 'time';
+  const primaryMuscle = exercise?.primaryMuscles[0];
+  const subtitle = exercise
+    ? LOGGER_COPY.exerciseSubtitle([
+        ...(primaryMuscle ? [MUSCLE_LABELS[primaryMuscle]] : []),
+        EQUIPMENT_LABELS[exercise.equipment],
+      ])
+    : '';
 
   return (
     <section
@@ -898,63 +924,67 @@ export function ExerciseSlotCard({
         if (!readOnly) onDropOnSlot?.();
       }}
       onClick={onFocusSlot}
-      className={`flex flex-col gap-3 rounded-[var(--radius-lg)] border bg-surface-raised p-3 shadow-[var(--shadow-sm)] sm:p-4 ${isFocused ? 'border-accent' : 'border-line-subtle'}`}
+      data-focused={isFocused ? 'true' : undefined}
+      className={`flex flex-col gap-1.5 rounded-[var(--radius-md)] border bg-surface-raised pb-2 shadow-[var(--shadow-sm)] ${isFocused ? 'border-accent outline-2 -outline-offset-2 outline-accent' : 'border-line-subtle'}`}
     >
-      {/* Card Header */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
-          {!readOnly && totalSlots > 1 ? (
-            <span
-              aria-hidden="true"
-              title="Drag to reorder"
-              className="mt-1 inline-flex cursor-grab text-fg-tertiary"
-            >
-              <GripVertical className="h-5 w-5" />
-            </span>
-          ) : null}
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {slot.supersetGroup ? (
-                <span className="inline-flex items-center rounded-[var(--radius-full)] bg-accent-soft px-2 py-0.5 text-[length:var(--text-xs)] font-bold text-accent-text">
-                  SS {slot.supersetGroup}
-                </span>
-              ) : null}
-              <h2 className="m-0 break-words text-[length:var(--text-lg)] font-semibold leading-snug text-fg">
-                {showNameSkeleton ? (
-                  <>
-                    <span className="sr-only">{neutralName}</span>
-                    <LoadingSkeleton className="h-6 w-44" label={`Loading ${neutralName}`} />
-                  </>
-                ) : (
-                  accessibleName
-                )}
-              </h2>
-              {exercise?.archived ? (
-                <span className="rounded-[var(--radius-full)] bg-surface-sunken px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
-                  Archived
-                </span>
-              ) : null}
-            </div>
-            {slot.notes && !editingNote ? (
-              <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">{slot.notes}</p>
+      {/* Banded header: grip, (B6 disc slot), name + subtitle, options (UI-refresh B1) */}
+      <div className="flex items-start gap-2 rounded-t-[calc(var(--radius-md)-1px)] border-b border-line-subtle bg-surface-sunken px-3 py-2.5">
+        {!readOnly && totalSlots > 1 ? (
+          <span
+            aria-hidden="true"
+            title="Drag to reorder"
+            className="-ml-1 mt-0.5 inline-flex shrink-0 cursor-grab text-fg-tertiary"
+          >
+            <GripVertical className="h-5 w-5" />
+          </span>
+        ) : null}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+            {slot.supersetGroup ? (
+              <span className="inline-flex items-center rounded-[var(--radius-full)] bg-accent-soft px-2 py-0.5 text-[length:var(--text-xs)] font-bold text-accent-text">
+                SS {slot.supersetGroup}
+              </span>
+            ) : null}
+            <h2 className="m-0 min-w-0 text-[0.96875rem] font-bold leading-tight text-fg [overflow-wrap:anywhere]">
+              {showNameSkeleton ? (
+                <>
+                  <span className="sr-only">{neutralName}</span>
+                  <LoadingSkeleton className="h-5 w-44" label={`Loading ${neutralName}`} />
+                </>
+              ) : (
+                accessibleName
+              )}
+            </h2>
+            {exercise?.archived ? (
+              <span className="rounded-[var(--radius-full)] bg-surface-raised px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
+                Archived
+              </span>
             ) : null}
           </div>
+          {subtitle ? (
+            <p className="m-0 text-[length:var(--text-xs)] leading-tight text-fg-tertiary">
+              {subtitle}
+            </p>
+          ) : null}
         </div>
 
         {!readOnly ? (
-          <ActionMenu
-            trigger={
-              <IconButton aria-label={`${accessibleName} options`}>
-                <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-              </IconButton>
-            }
-            items={menuItems}
-            onAction={handleMenuAction}
-          />
+          <div className="-my-1.5 -mr-2 shrink-0">
+            <ActionMenu
+              trigger={
+                <IconButton aria-label={`${accessibleName} options`}>
+                  <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                </IconButton>
+              }
+              items={menuItems}
+              onAction={handleMenuAction}
+            />
+          </div>
         ) : null}
       </div>
 
-      {/* Visible rest-timer row directly under the exercise header (TR-14) */}
+      {/* Visible rest-timer row directly under the exercise header (TR-14). The 44 px trigger
+          overhangs the card gaps (negative block margin) so the row costs less height. */}
       <RestPresetControl
         value={slot.restSec}
         defaultRestSec={fallbackRestSec}
@@ -964,32 +994,43 @@ export function ExerciseSlotCard({
         onOpenChange={setRestMenuOpen}
         onChange={(restSec) => onUpdateSlotMeta({ restSec })}
         variant="row"
+        className="-my-1.5 px-1"
         {...(restRowNote ? { note: restRowNote } : {})}
       />
 
+      {slot.notes && !editingNote ? (
+        <p className="m-0 px-3 text-[length:var(--text-xs)] text-fg-muted [overflow-wrap:anywhere]">
+          {slot.notes}
+        </p>
+      ) : null}
+
       {/* Progression paused banner (PG-6) */}
       {pref?.progressionPaused ? (
-        <Banner variant="warning">
-          {pref.pausedReason === 'manual'
-            ? PROGRAM_COPY.manualPausedBanner(accessibleName)
-            : TRAINING_COPY.painPausedBanner(accessibleName)}
-        </Banner>
+        <div className="px-3">
+          <Banner variant="warning">
+            {pref.pausedReason === 'manual'
+              ? PROGRAM_COPY.manualPausedBanner(accessibleName)
+              : TRAINING_COPY.painPausedBanner(accessibleName)}
+          </Banner>
+        </div>
       ) : null}
 
       {/* Progression suggestion reason banner (PG-4, B6b-1 deliverable 5) */}
       {!pref?.progressionPaused && slot.target.suggestion ? (
-        <SuggestionBanner
-          suggestion={slot.target.suggestion}
-          lastTopLoad={lastTopWorkingLoad}
-          plannedSets={slot.target.sets}
-          massUnit={massUnit}
-          {...(locale ? { locale } : {})}
-        />
+        <div className="px-3">
+          <SuggestionBanner
+            suggestion={slot.target.suggestion}
+            lastTopLoad={lastTopWorkingLoad}
+            plannedSets={slot.target.sets}
+            massUnit={massUnit}
+            {...(locale ? { locale } : {})}
+          />
+        </div>
       ) : null}
 
       {/* Inline slot note editor (with character counter near 500-char K17 limit) */}
       {editingNote ? (
-        <div className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
+        <div className="mx-3 flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
           <TextAreaField
             label="Exercise note"
             value={noteDraft}
@@ -1027,105 +1068,110 @@ export function ExerciseSlotCard({
         </div>
       ) : null}
 
-      {/* Set rows inside normative `.set-list` container */}
-      <div className="set-list">
-        <div
-          className="set-list-header"
-          data-effort={effortMode}
-          data-cols={isSingleCol ? 'single' : 'double'}
-          aria-hidden="true"
-        >
-          <span className="text-center">Set</span>
-          <span className="set-header-prev text-center">Prev</span>
-          {trackingMode === 'weightReps' ? (
-            <>
-              <span className="text-center">{massUnit}</span>
-              <span className="text-center">Reps</span>
-            </>
-          ) : trackingMode === 'reps' ? (
-            <span className="text-center">Reps</span>
-          ) : trackingMode === 'time' ? (
-            <span className="text-center">Time</span>
-          ) : trackingMode === 'distanceTime' ? (
-            <>
-              <span className="text-center">{distanceUnit}</span>
-              <span className="text-center">Time</span>
-            </>
-          ) : (
-            <>
-              <span className="text-center">{massUnit}</span>
-              <span className="text-center">Time</span>
-            </>
-          )}
-          {effortMode !== 'off' ? (
-            <span className="set-header-rir text-center">{effortMode.toUpperCase()}</span>
-          ) : null}
-          <span className="text-center">✓</span>
-        </div>
+      {/* Set rows inside normative `.set-list` container; the 8 px wrapper padding leaves room for
+          the completed-row bar, which hangs 4 px left of the list. */}
+      <div className="px-2">
+        <div className="set-list">
+          <div
+            className="set-list-header"
+            data-effort={effortMode}
+            data-cols={isSingleCol ? 'single' : 'double'}
+            aria-hidden="true"
+          >
+            <span className="text-center">{LOGGER_COPY.setHeader.set}</span>
+            <span className="set-header-prev text-center">{LOGGER_COPY.setHeader.previous}</span>
+            {trackingMode === 'weightReps' ? (
+              <>
+                <span className="text-center">{massUnit}</span>
+                <span className="text-center">{LOGGER_COPY.setHeader.reps}</span>
+              </>
+            ) : trackingMode === 'reps' ? (
+              <span className="text-center">{LOGGER_COPY.setHeader.reps}</span>
+            ) : trackingMode === 'time' ? (
+              <span className="text-center">{LOGGER_COPY.setHeader.time}</span>
+            ) : trackingMode === 'distanceTime' ? (
+              <>
+                <span className="text-center">{distanceUnit}</span>
+                <span className="text-center">{LOGGER_COPY.setHeader.time}</span>
+              </>
+            ) : (
+              <>
+                <span className="text-center">{massUnit}</span>
+                <span className="text-center">{LOGGER_COPY.setHeader.time}</span>
+              </>
+            )}
+            {effortMode !== 'off' ? (
+              <span className="set-header-rir text-center">{effortMode.toUpperCase()}</span>
+            ) : null}
+            <span className="text-center">{LOGGER_COPY.setHeader.done}</span>
+          </div>
 
-        {displayRows.map((row) => {
-          const prev = matchPreviousSet(lastSessionSets, row.values.kind, row.prevIndex);
-          return (
-            <SetRow
-              key={row.rowKey}
-              rowId={row.rowId}
-              workingIndex={row.workingIndex}
-              exerciseName={accessibleName}
-              values={row.values}
-              isSuggested={row.isSuggested}
-              previousSet={prev}
-              trackingMode={trackingMode}
-              loadType={loadType}
-              effortMode={effortMode}
-              massUnit={massUnit}
-              distanceUnit={distanceUnit}
-              isCoarsePointer={isCoarsePointer}
-              activeField={
-                activeKeypadTarget?.rowId === row.rowId ? activeKeypadTarget.field : null
-              }
-              readOnly={readOnly}
-              canDelete={displayRows.length > 1 || row.stored !== null}
-              {...(locale ? { locale } : {})}
-              onFocusRow={onFocusSlot}
-              onPatch={(patch) => {
-                void handlePatchRow(row, patch);
-              }}
-              onToggleComplete={(completed, pendingPatch) => {
-                void handleToggleComplete(row, completed, pendingPatch);
-              }}
-              onCopyPrevious={() => {
-                if (!prev) return;
-                void handlePatchRow(row, {
-                  weight: prev.weight,
-                  reps: prev.reps,
-                  rir: prev.rir,
-                  rpe: prev.rpe,
-                  durationSec: prev.durationSec,
-                  distance: prev.distance,
-                });
-              }}
-              onFlagPain={() => {
-                void handleFlagPain(row);
-              }}
-              onDelete={() => {
-                void handleDeleteRow(row);
-              }}
-              onOpenKeypad={(field, opener) => {
-                onOpenKeypad(row, field, opener);
-              }}
-            />
-          );
-        })}
+          {displayRows.map((row) => {
+            const prev = matchPreviousSet(lastSessionSets, row.values.kind, row.prevIndex);
+            return (
+              <SetRow
+                key={row.rowKey}
+                rowId={row.rowId}
+                workingIndex={row.workingIndex}
+                exerciseName={accessibleName}
+                values={row.values}
+                isSuggested={row.isSuggested}
+                previousSet={prev}
+                trackingMode={trackingMode}
+                loadType={loadType}
+                effortMode={effortMode}
+                massUnit={massUnit}
+                distanceUnit={distanceUnit}
+                isCoarsePointer={isCoarsePointer}
+                activeField={
+                  activeKeypadTarget?.rowId === row.rowId ? activeKeypadTarget.field : null
+                }
+                readOnly={readOnly}
+                canDelete={displayRows.length > 1 || row.stored !== null}
+                {...(locale ? { locale } : {})}
+                onFocusRow={onFocusSlot}
+                onPatch={(patch) => {
+                  void handlePatchRow(row, patch);
+                }}
+                onToggleComplete={(completed, pendingPatch) => {
+                  void handleToggleComplete(row, completed, pendingPatch);
+                }}
+                onCopyPrevious={() => {
+                  if (!prev) return;
+                  void handlePatchRow(row, {
+                    weight: prev.weight,
+                    reps: prev.reps,
+                    rir: prev.rir,
+                    rpe: prev.rpe,
+                    durationSec: prev.durationSec,
+                    distance: prev.distance,
+                  });
+                }}
+                onFlagPain={() => {
+                  void handleFlagPain(row);
+                }}
+                onDelete={() => {
+                  void handleDeleteRow(row);
+                }}
+                onOpenKeypad={(field, opener) => {
+                  onOpenKeypad(row, field, opener);
+                }}
+              />
+            );
+          })}
+        </div>
       </div>
 
-      {/* Footer actions */}
+      {/* Footer: a bordered Add set that takes the free width, then Warm-ups and Plates on the same
+          row (one row saves a set row of height at 390 px; they wrap under it when narrow) */}
       {!readOnly ? (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-1 px-2">
           <Button
-            variant="soft"
+            variant="secondary"
             size="sm"
             leadingIcon={<Plus className="h-4 w-4" />}
             onPress={handleAddSet}
+            className="flex-[1_1_7rem] rounded-[8px]"
           >
             Add set
           </Button>
@@ -1135,7 +1181,7 @@ export function ExerciseSlotCard({
             loadType === 'stack' ||
             loadType === 'plateLoaded') ? (
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               leadingIcon={<Flame className="h-4 w-4" />}
               onPress={() => {
@@ -1147,7 +1193,7 @@ export function ExerciseSlotCard({
           ) : null}
           {usesPlates ? (
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               leadingIcon={<Calculator className="h-4 w-4" />}
               onPress={openPlatesForSlot}

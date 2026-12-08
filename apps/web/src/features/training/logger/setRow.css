@@ -3,6 +3,14 @@
  *
  * Stages 0–3 guarantee 0 px horizontal overflow on every row, every cell, and the page across
  * container widths 722, 332, 306, and 280 px at root font scales 0.875× through 3.0×.
+ *
+ * Graphite Grid look (UI-refresh B2): framed sunken number cells, and a completed row marked by a
+ * 3 px success bar on a success wash. The bar's 3 px border plus 1 px padding hang into the 4 px
+ * to the left of the list (negative start margin), so the grid keeps the list's full width and
+ * the stage breakpoints keep their slack. Every token colour sits inside
+ * `@media (forced-colors: none)`, so the tokens.css forced-colours rule
+ * (`[data-ui='set-row'][data-completed='true'] { border-color: Highlight }`) stays the only colour
+ * a completed row gets in forced colours.
  */
 
 .set-list {
@@ -26,10 +34,11 @@
   gap: 0.25rem;
   align-items: center;
   color: var(--text-tertiary);
-  font-size: var(--text-xs);
-  font-weight: 600;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.25;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
 }
 
 .set-list-header[data-effort='off'] {
@@ -70,14 +79,32 @@
     44px;
   gap: 0.25rem;
   align-items: center;
-  border-radius: var(--radius-md);
-  padding-block: 0.125rem;
-  padding-inline: 0;
-  transition: background-color var(--duration-instant) var(--ease-standard);
+  border-inline-start: 3px solid transparent;
+  border-radius: var(--radius-sm);
+  margin-inline-start: -4px;
+  padding-block: 0;
+  padding-inline: 1px 0;
+  transition:
+    background-color var(--duration-instant) var(--ease-standard),
+    border-color var(--duration-instant) var(--ease-standard);
 }
 
-.set-row[data-completed='true'] {
-  background-color: var(--status-success-soft);
+@media (forced-colors: none) {
+  .set-row[data-completed='true'] {
+    border-inline-start-color: var(--status-success);
+    background-color: var(--status-success-soft);
+  }
+
+  .set-row[data-completed='true'] .set-row-cell {
+    background-color: var(--surface-raised);
+  }
+}
+
+/* Pending rows keep a quiet bar in forced colours, so only completed rows show Highlight. */
+@media (forced-colors: active) {
+  .set-row:not([data-completed='true']) {
+    border-inline-start-color: Canvas;
+  }
 }
 
 .set-row[data-effort='off'] {
@@ -146,7 +173,7 @@
   min-height: 44px;
   border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
-  background-color: var(--surface-raised);
+  background-color: var(--surface-sunken);
   color: var(--text-primary);
   font-size: var(--text-base);
   font-weight: 600;

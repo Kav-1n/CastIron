@@ -21,6 +21,7 @@ import { findUnfittingRoutineSlots } from '../programs/adapt';
 import { StartRoutineSheet } from '../programs/StartRoutineSheet';
 import { PROGRAM_COPY, ROUTINE_COPY, type ReadinessScore } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
+import { CAPS_LABEL } from '../components/look';
 import { ROUTINE_ESTIMATE_COPY } from './copy';
 import { activeRoutineFolders, useRoutines } from './data';
 import { createRoutineRestResolver, estimateRoutineDurationSec } from './estimate';
@@ -141,18 +142,18 @@ export function RoutineDetailPage() {
           <span>Routines</span>
         </Link>
         <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-          <h1 className="m-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg">
+          <h1 className="m-0 min-w-0 text-[length:var(--text-xl)] font-bold leading-tight tracking-tight text-fg [overflow-wrap:anywhere]">
             {isNew ? ROUTINE_COPY.newRoutine : routine ? routine.name : 'Routine'}
           </h1>
           {headerEstimateSec !== null ? (
-            <span className="shrink-0 text-[length:var(--text-xs)] font-medium text-fg-muted tabular-nums">
+            <span className={`shrink-0 tabular-nums ${CAPS_LABEL}`}>
               {ROUTINE_ESTIMATE_COPY.aboutDuration(formatDuration(headerEstimateSec, 'summary'))}
             </span>
           ) : null}
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-[840px] p-4 lg:p-6">
+      <div className="mx-auto w-full max-w-[840px] p-3 sm:p-4 lg:p-6">
         {!isNew && routine === undefined ? (
           <div className="flex flex-col gap-4">
             <LoadingSkeleton className="h-32 w-full" label="Loading routine" />

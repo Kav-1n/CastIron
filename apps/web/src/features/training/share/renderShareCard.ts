@@ -3,8 +3,11 @@
  *
  * - Draws strictly via 2D `fillText` and geometric primitives (never HTML, never SVG `foreignObject`,
  *   never external fonts or network assets).
- * - Reads all colours dynamically from `:root` dark-theme CSS tokens via `getComputedStyle`
- *   (zero hard-coded colour literals in `share/`).
+ * - Follows the active theme: every colour is read from the `:root` design tokens via
+ *   `getComputedStyle` at render time, so the card matches what the user sees (light, dark, or
+ *   increased contrast). Zero hard-coded colour literals in `share/`; system colours are the only
+ *   fallback. Every text/background pair it draws is a token pair rated 4.5:1 in both themes
+ *   (`share.test.ts`, UI-refresh B7).
  * - Uses the exact system font stack `system-ui, -apple-system, "Segoe UI", sans-serif` with
  *   `600 48px` title scale and proportional body sizes, truncating every text field with `"…"`.
  */
@@ -34,7 +37,7 @@ function readToken(style: CSSStyleDeclaration, token: string, systemFallback: st
   return val.length > 0 ? val : systemFallback;
 }
 
-/** Reads dark-theme design tokens from `root` via `getComputedStyle` with zero hard-coded colours. */
+/** Reads the active theme's design tokens from `root` via `getComputedStyle` (no colour literals). */
 export function readShareCardPalette(root: Element = document.documentElement): ShareCardPalette {
   const style = window.getComputedStyle(root);
   return {

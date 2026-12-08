@@ -1,0 +1,103 @@
+/**
+ * Sticky workout KPI strip under the logger header (UI-refresh B4, Graphite Grid).
+ *
+ * - Duration, Volume and Sets in one `--radius-lg` frame with hairline dividers.
+ * - Volume and the done count come from `useWorkoutKpiTotals`, the finish summary's own mapping,
+ *   so the strip and the summary always agree.
+ * - The 1 s duration tick lives in `ElapsedValue` only: neither the logger page nor the rest of
+ *   the strip re-renders each second. The strip is not a live region (a ticking clock would flood
+ *   screen readers); the value is read when the user reaches it.
+ * - Below an 18rem container (320 px with large text, 200% zoom) the three items stack as
+ *   label/value rows instead of squeezing.
+ */
+import { memo, useEffect, useState } from 'react';
+import type { ExerciseId, MassUnit, TableRecord } from '@castiron/core/schema';
+import { formatDuration, formatMass, formatNumber } from '@/lib/format';
+import type { ExerciseRecord } from '../data';
+import { KPI_COPY } from './copy';
+import { useWorkoutKpiTotals } from './workoutKpis';
+
+export interface WorkoutKpiStripProps {
+  readonly workout: TableRecord<'workouts'>;
+  readonly sets: readonly TableRecord<'sets'>[];
+  readonly exercisesById: ReadonlyMap<ExerciseId, ExerciseRecord>;
+  readonly massUnit: MassUnit;
+  /** Working (non-warm-up) rows the cards show, planned or logged. */
+  readonly plannedWorkingSets: number;
+}
+
+const ITEM =
+  'flex min-w-0 flex-1 flex-col gap-px px-3 py-1 @max-[18rem]:flex-row @max-[18rem]:items-baseline @max-[18rem]:justify-between @max-[18rem]:gap-3';
+const DIVIDER = 'border-l border-line-subtle @max-[18rem]:border-l-0 @max-[18rem]:border-t';
+const LABEL =
+  'text-[0.6875rem] font-bold uppercase leading-[1.15] tracking-[0.06em] text-fg-tertiary';
+const VALUE =
+  'm-0 text-[1.0625rem] font-bold leading-[1.15] text-fg tabular-nums [overflow-wrap:anywhere]';
+
+/** Ticks once a second while the workout is active; isolated so only this text re-renders. */
+const ElapsedValue = memo(function ElapsedValue({ startedAt }: { readonly startedAt: number }) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
+  const elapsedSec = Math.max(0, Math.floor((nowMs - startedAt) / 1000));
+  return <>{formatDuration(elapsedSec, 'elapsed')}</>;
+});
+
+export function WorkoutKpiStrip({
+  workout,
+  sets,
+  exercisesById,
+  massUnit,
+  plannedWorkingSets,
+}: WorkoutKpiStripProps) {
+  const totals = useWorkoutKpiTotals(workout, sets, exercisesById);
+  const isActive = workout.status === 'active';
+  // Same formatting as the finish summary's metrics, so the figures match character for character.
+  const done = formatNumber(totals.workingSetsDone);
+  const total = formatNumber(Math.max(plannedWorkingSets, totals.workingSetsDone));
+
+  return (
+    <div role="group" aria-label={KPI_COPY.label} className="@container" data-ui="kpi-strip">
+      <dl className="m-0 flex rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised @max-[18rem]:flex-col">
+        <div className={ITEM}>
+          <dt className={LABEL}>{KPI_COPY.duration}</dt>
+          <dd className={`${VALUE} text-accent-text`}>
+            {isActive ? (
+              // Keyed on startedAt: an edit in the workout times dialog remounts the clock, so the
+              // new elapsed time shows at once instead of on the next tick.
+              <ElapsedValue key={workout.startedAt} startedAt={workout.startedAt} />
+            ) : (
+              formatDuration(
+                workout.endedAt !== null
+                  ? Math.max(0, Math.floor((workout.endedAt - workout.startedAt) / 1000))
+                  : 0,
+                'summary',
+              )
+            )}
+          </dd>
+        </div>
+        <div className={`${ITEM} ${DIVIDER}`}>
+          <dt className={LABEL}>{KPI_COPY.volume}</dt>
+          <dd className={VALUE}>
+            {totals.volumeKg !== null
+              ? formatMass(totals.volumeKg, massUnit, { precision: 'load' })
+              : KPI_COPY.emptyValue}
+          </dd>
+        </div>
+        <div className={`${ITEM} ${DIVIDER}`}>
+          <dt className={LABEL}>{KPI_COPY.sets}</dt>
+          <dd className={VALUE}>
+            <span aria-hidden="true">{KPI_COPY.setsVisible(done, total)}</span>
+            <span className="sr-only">{KPI_COPY.setsSpoken(done, total)}</span>
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
