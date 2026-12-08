@@ -1813,3 +1813,56 @@ Newest last. One entry per milestone: what changed, where, and verification.
   minors, 1 nit; 6 pass, 4 weak, 6 fail: mobility, carry, extension, curl, hinge, horizontalPush). Redraw round 4
   (claude-opus `ctx_a4688ac7a1dd`) runs since 16:07.
 - **Disk:** 13,672 MB free at 16:45.
+
+## 2026-12-08 20:43 UTC — Batch 12 pushed (UI-refresh A, A-f1, K57-K58, K59); batch 14 built, all reviews passed
+- **Batch 12** (`e6d27c0`, ticket 165, 18:24–20:03): UI-refresh A with A-f1, K59 and K57-K58 on `516dc47`. Format, lint,
+  typecheck, the script tests, build and check:bundle (184.72 KB) passed; three unit timeouts at a load of about 50
+  passed when rerun alone (K64); E2E: 1122 passed, 2 failed and 100 skipped. `chunk-unload.spec.ts:7` [K57] on
+  desktop-chromium is test-side (Chromium logs the test's own aborted chunk request as a console error; it failed alone
+  too, and K57 M1 skips it on Chromium), and `nutrition-ask-ai.spec.ts:795` [FD-11] on desktop-webkit is K65, a real
+  search race seen in batches 7, 11 and 12 (it passed alone in 9.9 s). Merged and pushed with both failures explained.
+  The integration branch fast-forwarded to `e6d27c0`, took the review notes of A (`42b6316`) and K57-K58 (`f546e65`) in
+  `e2e840c` and was pushed at 20:07; the last green batch is now `e6d27c0`.
+- **Batch 13** (`9f73821`): the glyphs `e4b9761` (Kavin 17:58), UI-refresh B `0799dfe` (Kavin 17:59), K60 `a5fe7e1`
+  (review PASS `22b4af3`) and K57 M1 `c14257f` (re-review PASS `f546e65`). Quick checks green at 18:40 (185.38 KB);
+  heavy ticket 167 in `ci-batch-b` since 19:33:50. Format, lint, typecheck, the script tests, build and check:bundle
+  passed; the unit run failed only K64's `ActiveWorkoutBar.test.tsx` timer test; desktop-chromium E2E failed
+  `charts.spec.ts:765` and `:825` (diary layout shift 0.43 and 0.38 over 0.28) and `nutrition-diary.spec.ts:174` [NU-2],
+  all green in batch 12. claude-opus `ctx_cfa40ef85be8` proved by 20:15 that K60's header caused the layout shift (fix
+  `fbe651f`) and that NU-2 is a separate flake (K66), so `9f73821` is not pushed alone: everything folds into batch 14.
+  No other failure by 20:36 (864 passed).
+- **UI-glyphs:** round 4 `f24f0e4` (16:59); re-review 4 FIX NEEDED (`0171532`, 3 majors); round 5 `e4b9761`; re-review 5
+  PASS at 17:52 (`163d5cb`: 16 of 16, 1 nit). Kavin at 17:58: merge them as they are.
+- **UI-refresh B:** B10 `9649d37` (17:15) and 7d `0799dfe` (17:52); re-review 3 PASS (`ef6546d`, no issues); Kavin at
+  17:59: after A's green batch, in its own batch, and tell him when it merges. B11 `e5b8e42` (claude-opus
+  `ctx_617a68a7c407`, 18:12–19:15): the exercise library and detail restyle and the glyph discs (B6 option A,
+  coordinator 18:18; +0 KB); review PASS at 19:38 (gemini-4-neon `ctx_572dbdb7389f`, `2dc3fe1`: 2 minors, 2 nits; checks
+  on `92d554d` = B11 on `9f73821`); polish `12685fa` at 20:20 (claude-opus `ctx_3eff1fff9a67`); re-check PASS at 20:32
+  (gemini-4-neon `ctx_5221b05dc6a1`, `caf5ab1`). Kavin was asked at 20:37 for his OK on the pictures.
+- **K60:** `a5fe7e1` (gemini-4-neon, 18:02): `PageHeader` titles no longer crush beside actions; review PASS at 18:26
+  (claude-opus `ctx_a797b6a79af5`, `22b4af3`: 1 minor, 2 nits). K60b (`0092c40` 18:40, `55affc4` 18:44): six page-header
+  cases on five routes. K60-CLS `fbe651f` at 20:15 (claude-opus `ctx_cfa40ef85be8`; layout shift 0.43 → 0.07; +0.03 KB):
+  review PASS WITH NITS at 20:30 (gemini-4-neon `ctx_7f0db6372d19`, `40575cf`: 3 nits). All three are in batch 14's
+  candidate; the phone-header pictures went to Kavin with B11's.
+- **K57 follow-ups:** the K57-K58 review found M1 (no card boundary in the muscle map's host); batch 12 took `cbd6b80`
+  as it was. M1 `c14257f` (185.37 KB, accepted as ADR-0002's 200 KB governs); re-review M1 PASS at 18:32 (`f546e65`: 3
+  minors, 6 nits). M2 `6f9806e` (19:04: mA, mB, mC, n-b; 185.59 KB, cap 185.60 with the route-change retry); re-review
+  M2 PASS at 19:24 (claude-opus `ctx_265b2506e03c`, checks on `419916f` = M2 on `9f73821`; note `e494653`: 4 nits;
+  185.60 KB); batch 14.
+- **Q1:** gate 158 failed 4 tests (17:14); fix round 2 `2216d90` (17:38, test only, accepted); `8fd9456` merges batch
+  12's candidate and drops the two K36 fixmes; gate 166 (19:01–19:36): 124 passed, 9 skipped, 2 failed on iphone-webkit
+  in the first repeat, both test-side (`offline.spec.ts:22`, `privacy-no-third-party.spec.ts:23`); `c4f7d26` makes
+  Q1-BUG-1 a normal test; fixes `3bf43b5` (20:03, test only); re-review 2 PASS WITH NITS at 20:19 (claude-sonnet
+  `ctx_6a9dded68256`, `b6da051`: 3 minors, 3 nits); fix round `955fa96` (20:29, test only); re-check PASS WITH NITS at
+  20:33 (claude-sonnet `ctx_7bd88725f4a2`, `69ec1a5`: 2 nits).
+- **K65** (from batch 12's FD-11 failure): Add Food kept "No local matches" for a query typed while the food database
+  loaded on a first launch (its search effect depended only on the query). Fix `6c2e1d8` (claude-sonnet
+  `ctx_28235a832d87`, 19:50–20:02, proven with a held-back foods download; +0 KB); review PASS WITH NITS at 20:11
+  (claude-opus `ctx_f5d282a77b75`, `372fad2`: 1 minor, 5 nits); fix round 1 `2b72208` at 20:18 (m-1, n-1, n-3); re-check
+  and cross-family pass PASS WITH NITS at 20:33 (gemini-4-neon `ctx_bd9937767fe9`, `eb1e386`: 4 nits).
+- **Batch 14's candidate** `40e5c47` (20:35): `9f73821` + K60-CLS `fbe651f` + B11 `12685fa` + K60b `55affc4` + M2
+  `6f9806e` + Q1 `955fa96` + K65 `2b72208`; quick checks green at 20:37 (185.63 KB); its SHA in `batch14-go`; heavy
+  ticket 171 first in line. Status `msg_d21f55537e80` and question `msg_539ac3ce9c0b` (B11's pictures and the phone
+  headers after K60-CLS) went to Kavin through Elilarasi at 20:37.
+- **Disk:** Kavin's 17:59 approval, once: `node_modules` removed in `q2-security`, `ui-muscles` and `ui-refresh-spec` at
+  18:01 (2,190 MB; 12,325 → 14,515 MB free). 18,195 MB free at 20:42.
