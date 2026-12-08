@@ -196,3 +196,11 @@ Temporarily lowered `TodayPage.tsx`'s safety timer from `6000` to `50` ms, rebui
   - `[A5-network]` (`load/core` `4.24–4.70`, auto-relaxed): `0` fallbacks across all 6 cells (`30/30` runs); worst
     median `0.0304` (`390x844:check-in-due`).
   - `[A5-empty]`, `[A1]`, `[A2]`, `[A3]`, `[A7/A8]`, `[Axe]`, `[Q1-BUG-1]` — all **PASS**.
+
+### Follow-up: assert non-skipped cells before `test.skip`
+
+Moved `test.skip(allSkipped || allHintedSkipped, ...)` in `runGuardedClsMatrix` (`e2e/ui-refresh-today.spec.ts:380-405`)
+to after the per-cell CLS assertion loop so that when every hinted cell is skipped, any non-skipped `:default` cells
+with valid runs are still asserted before the test is marked skipped. Verified with `npm run format:check`,
+`npm run typecheck`, `LINT_BASE=708c6ae npm run lint:changed`, and `e2e/ui-refresh-today.spec.ts` on `desktop-chromium`
+(`10/10` passed in `10.0m`, `0` fallbacks across all 120 runs, worst median `0.0314`).
