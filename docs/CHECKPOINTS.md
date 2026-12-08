@@ -1331,3 +1331,20 @@ Newest last. One entry per milestone: what changed, where, and verification.
   the app shell in `apps/server/src/spa.ts` and `apps/web/src/db/dataRoutes.ts`; `/data/` and `/data/*` stay
   file-only 404s, and so does a non-navigation request to `/data`. B8 adds routing tests and an E2E reload;
   Q2 reviews the change.
+
+## 2026-12-08 00:51 UTC — K24-shell and B5c merged locally; B6b-2 started
+- **K24-shell** (claude-sonnet-5-5, note `4c41afa`): the two WebKit `shell.spec.ts` failures were app bugs.
+  Escape pressed before the palette's search input took focus landed on `<main>` and was dropped, and the
+  two-frame focus restore ran late under load and pulled focus back to the previous opener. `ui/focusRestore.ts`
+  now restores at once and retries on DOM changes for at most 1 s; `app/commands.tsx` closes the palette and the
+  shortcuts dialog on Escape from the page behind them. Repeat check 255 of 255; full CI green with all 444 E2E
+  tests passing and no rerun. The coordinator reviewed the root cause and the diff and merged it as `ed948f1`
+  (no conflicts; lint:changed, typecheck, 35 unit tests clean). K24 in KNOWN_ISSUES updated. Batch 2 gates it.
+- **B5c** re-review 2 (gemini-4-neon, `25098cd`): PASS, all three issues fixed, 1 nit for the polish task (bound
+  `TOTAL_FIRST_WORD`'s outer repeat). Merged as `bb8cd80`, keeping every side in nutrition `routes.tsx`
+  (`[addRoute, scanRoute, askAiRoute]`) and `add/MultiAddPanel.tsx`; checks after the merge clean. With it, every
+  nutrition build task (B5a, B5b-1, B5b-2, B5c) is in the main checkout.
+- **B6b-1** final CI stopped at typecheck (a missing prop in one of its test files, fixed in `267ebfd`) and lost
+  its place in the queue (now ticket 48, start about 03:00 UTC). To keep the critical path moving, B6b-1 pushed
+  its note (`bbb69cb`, with a Seams for B6b-2 section), and **B6b-2** started at 00:50 stacked on B6b-1's branch
+  at that commit (gemini-4-neon, `ctx_ea9dac283820`, port 4990). B6b-1's CI and review go on in parallel.

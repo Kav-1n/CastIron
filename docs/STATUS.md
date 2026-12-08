@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-08 00:39 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-08 00:51 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -20,16 +20,16 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   (`bb16001`: 2-worker caps, `npm run lint:changed`, incremental typecheck; `5afbc45`: `scripts/heavy.sh` wraps the
   shared queue).
 - Merged in the main checkout, not pushed until a batch CI is green: **B7c** (`b45c2ad`), **B6a** (`4e4b9e3`, with fix
-  round 3 in `a9a713f`), **B5b-2** (`8191f5a`) and **B5b-1** (`075c3cc`), each with lint:changed and typecheck clean
-  right after its merge, and the coordinator's test-timeout fix (`38a89a3`). Batch 1's CI (00:19–00:26 UTC on `a9a713f`)
-  stopped at the unit stage: one of 3,238 tests (`Shell.test.tsx`, the /settings case) gave up in `findAllByRole` at
-  Testing Library's 1 s default while the lazy settings host loaded at load about 27; the file passes alone. `38a89a3`
-  gives async queries 5 s and web tests 20 s, because worker CIs lose runs to the same timeouts. Batch 2's CI (ticket
-  44) gates all of it.
-- In flight (details in TASKS): **B5c** re-review 2 (fix round 2 replaced the last three quadratic regexes and added a
-  per-character sweep test); **B8, B6b-1, B7b** building, stacked on B6a's branch at `2fc94e0`, B6b-1 and B7b in the
-  queue for their final CI (B7b's has run since 00:26); **K24-shell** fix passed its repeat check (255 of 255) and runs
-  its full CI in the queue (since 00:18); **BND-preload** (trims Vite's preload-dependency lists, about 5.15 KB of the
+  round 3 in `a9a713f`), **B5b-2** (`8191f5a`), **B5b-1** (`075c3cc`), **K24-shell** (`ed948f1`) and **B5c**
+  (`bb8cd80`), each with lint:changed and typecheck clean right after its merge, and the coordinator's test-timeout fix
+  (`38a89a3`). Batch 1's CI (00:19–00:26 UTC on `a9a713f`) stopped at the unit stage: one of 3,238 tests
+  (`Shell.test.tsx`, the /settings case) gave up in `findAllByRole` at Testing Library's 1 s default while the lazy
+  settings host loaded at load about 27; the file passes alone. `38a89a3` gives async queries 5 s and web tests 20 s,
+  because worker CIs lose runs to the same timeouts. Batch 2's CI (ticket 44) gates all of it.
+- In flight (details in TASKS): **B8, B6b-1, B7b** building, stacked on B6a's branch at `2fc94e0`: B7b runs its final CI
+  in the queue (since 00:26); B6b-1's first final CI stopped at typecheck (a missing prop in one of its test files,
+  fixed in `267ebfd`), so it pushed its note (`bbb69cb`) and queued again (ticket 48); **B6b-2** building since 00:50,
+  stacked on B6b-1's branch at `bbb69cb`; **BND-preload** (trims Vite's preload-dependency lists, about 5.15 KB of the
   initial route) waiting in the queue for its final CI.
 - Review rule (coordinator, 2026-12-07 22:55 UTC): the shared queue is the bottleneck (8 runs in line at 22:52), so a
   reviewer skips the full CI when the author's final gate ran on the same app code and runs targeted checks instead
@@ -44,11 +44,10 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 - Reporting: Kavin's questions, decision gates and status updates go to `bot:Elilarasi` (since 2026-12-07 22:00 UTC);
   Arasan still sends instructions.
 - Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca and `npm ci`'d), with E2E
-  ports in use: `b5c-ask-ai` 4961 (re-review 2), `b6b1-programs` 4930, `b8-settings` 4995, `b7b-progress` 4970,
-  `k24-shell-focus` 4957, `bundle-preload` 4956; `b6a-training`, `b7c-checkin`, `b5b2-library` and `b5b1-scan` are
-  merged and idle; `ci-batch` is the coordinator's batch-CI worktree (detached at the commit under test, port 4925);
-  `server-verify` is not ours to change. Free for new work: 4900, 4945, 4958, 4959, 4962–4969, 4985; B6b-2 will use
-  4990.
+  ports in use: `b6b1-programs` 4930, `b6b2-readiness` 4990, `b8-settings` 4995, `b7b-progress` 4970, `bundle-preload`
+  4956; `b6a-training`, `b7c-checkin`, `b5b2-library`, `b5b1-scan`, `b5c-ask-ai` and `k24-shell-focus` are merged and
+  idle; `ci-batch` is the coordinator's batch-CI worktree (detached at the commit under test, port 4925);
+  `server-verify` is not ours to change. Free for new work: 4900, 4945, 4957, 4958, 4959, 4961, 4962–4969, 4985.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -102,33 +101,38 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 ## Exact next steps (hand-off note §12; merge gate §9)
 1. **Batch merges:** each branch that passes merges in the main checkout as its own `git merge --no-ff --cleanup=strip`
    commit, with `LINT_BASE=HEAD~1 npm run lint:changed` and `npm run typecheck` right after. In, not pushed: B7c, B6a
-   with fix round 3, the test-timeout fix, B5b-2 (`8191f5a`) and B5b-1 (`075c3cc`); B5c follows when it passes. Batch
-   2's CI (ticket 44, fourth in line at 00:35, so it may start about 01:30–02:15 UTC) runs `ci-batch.sh` v3: when the
-   slot arrives it takes the main checkout's HEAD, checks it out in the coordinator's worktree `ci-batch` (E2E_PORT
-   4925) and runs every stage of `npm run ci`, going on after a failed stage (check:bundle and E2E still need a good
-   build), so one flaky test no longer hides the rest; it logs the commit it tested, and only that commit is pushed.
-   Merges can go on during the run; later ones go in batch 3. K24 failures rerun alone with `--workers=1`; push only
-   when green, then status to Elilarasi. Since 23:50 fix rounds skip the full CI, so this CI is the pre-merge gate.
-   After the push, tell B8, B6b-1 and B7b to merge integration and rerun their checks, and tell B7b that B7c is in (its
-   card switches to `useTdee`; delete `adaptiveExpenditure.ts` and its test).
+   with fix round 3, the test-timeout fix, B5b-2 (`8191f5a`), B5b-1 (`075c3cc`), K24-shell (`ed948f1`) and B5c
+   (`bb8cd80`); later merges go in batch 3. Batch 2's CI (ticket 44, fourth in line at 00:35, so it may start about
+   01:30–02:15 UTC) runs `ci-batch.sh` v3: when the slot arrives it takes the main checkout's HEAD, checks it out in the
+   coordinator's worktree `ci-batch` (E2E_PORT 4925) and runs every stage of `npm run ci`, going on after a failed stage
+   (check:bundle and E2E still need a good build), so one flaky test no longer hides the rest; it logs the commit it
+   tested, and only that commit is pushed. Merges can go on during the run; later ones go in batch 3. K24 failures rerun
+   alone with `--workers=1`; push only when green, then status to Elilarasi. Since 23:50 fix rounds skip the full CI, so
+   this CI is the pre-merge gate. After the push, tell B8, B6b-1 and B7b to merge integration and rerun their checks,
+   and tell B7b that B7c is in (its card switches to `useTdee`; delete `adaptiveExpenditure.ts` and its test).
 2. **B6a** is merged with fix round 3 (`a9a713f`; the coordinator reviewed its diff). The delete-and-dismissal
    transaction goes with B6a's db/ follow-ups in the polish task.
-3. **B5c** re-review 2 (gemini-4-neon high, `ctx_b81e44a9ca9f`, port 4961, on `238c359`; targeted checks: its own regex
-   sweep, JavaScriptCore timings, an old-versus-new output diff) → merge.
+3. **B5c** is merged (`bb8cd80`; re-review 2 PASS, note `25098cd`, 1 nit for the polish task: bound `TOTAL_FIRST_WORD`'s
+   outer repeat in `core/text/assistant-reply.ts`). The merge kept every side in nutrition `routes.tsx` (`[addRoute,
+   scanRoute, askAiRoute]`) and `add/MultiAddPanel.tsx`.
 4. **B5b-1** and **B5b-2** are merged (`075c3cc`, `8191f5a`; both re-reviews PASS). The B5b-1 merge resolved the one
    conflict, the serving picker's banner in `add/AddFoodPage.tsx`: an Open Food Facts result shows B5b-1's check-label
    banner with the ODbL line, and any other non-custom food B5b-2's `CheckLabelBanner` when its label looks implausible;
    it also typed `HistoryState.prefillCustomFood` `unknown` in `scan/prefill.ts` (TS2717), and B5b-2's
    `library/foods/prefill.ts` validates the shape B5b-1's `prefillOf` writes. B5b-1's 3 nits go to the polish task.
-   B5c's merge keeps every side in nutrition `routes.tsx`, `add/AddFoodPage.tsx` and `add/MultiAddPanel.tsx`.
 5. **B7c** is merged (`b45c2ad`); its nit (the palette's Accept and Keep say "still loading" when loading failed)
    goes to the polish task.
-6. **K24-shell** (`ctx_4545aec210da`; its `shell.spec` repeat check passed 255 of 255 in the three projects; its full CI
-   has run in the queue since 00:18, ticket 37) done → review the root cause and the diff (it changes
-   `ui/focusRestore.ts`, used by every modal) → merge in batch 2, update K24, tell the workers.
-7. When **B6b-1** merges: worktree `b6b2-readiness` (port 4990), nest it in Orca after about 20 s, `npm ci`, brief from
-   `mk_f2.py` (eager about 1.0 KB; the deload banner goes through B6b-1's hub sections array), dispatch gemini-4-neon;
-   reviewer claude-sonnet. Reviewers: claude-sonnet for B8 and B6b-1, gemini-4-neon for B7b.
+6. **K24-shell** is merged (`ed948f1`; the coordinator reviewed the root cause and the diff). Both WebKit failures were
+   app bugs: Escape pressed before the palette's search input took focus landed on `<main>` and was dropped, and the
+   two-frame focus restore ran late under load and pulled focus back to the previous opener. `ui/focusRestore.ts` (used
+   by every modal through `ui/Dialog.tsx`) now restores at once and retries on DOM changes for at most 1 s; its CI
+   passed every E2E test with no rerun. After the push, workers no longer treat `shell.spec.ts:92` and `:133` as known
+   failures.
+7. **B6b-2** (critical path) is building: gemini-4-neon `ctx_ea9dac283820` since 00:50, worktree `b6b2-readiness` (port
+   4990), brief `b6b-2-dispatch.txt` from `mk_f2.py --stacked B6b-1`. It is stacked on B6b-1's branch at the note commit
+   `bbb69cb`, so it does not wait for B6b-1's CI (ticket 48, start about 03:00 UTC) and review, which go on in parallel;
+   it merges B6b-1's fixes or the integration branch when told. Its eager allowance is 1.0 KB against B6b-1's 190.40 KB,
+   and preload-list growth does not count. Reviewers: claude-sonnet for B8, B6b-1 and B6b-2, gemini-4-neon for B7b.
 8. **Bundle headroom:** integration is 184.09 KB of 200 KB; B6a adds about 5.4 KB, and the open allowances (B5c 0.41,
    B5b-1 1.21, B5b-2 2.18, B7c about 0.7, B8 1.5, B6b-1 1.0, B7b about 3.15, B6b-2 1.0) sum to about 200.6 KB.
    Vite's preload-dependency lists cost about 5.15 KB of the initial route; **BND-preload** (gemini-4-carbon,
