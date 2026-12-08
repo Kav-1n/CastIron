@@ -202,3 +202,44 @@ VERDICT: FIX NEEDED
 - **Location:** `apps/web/src/features/progress/copy.ts:112`
 - **What is wrong:** The Strength Score card carefully frames this as choosing a DOTS curve (`"Strength Score needs a male or female curve ... Set the one you want to use in Targets"`), whereas `gapWeekNoSex` in the weekly history table says `"Set male or female in Targets"`. For someone who chose `'neither'`, omitting `"curve"` can read as asking them to change their sex rather than pick a scoring curve.
 - **Suggested fix:** Change `gapWeekNoSex` to `"Pick a male or female curve in Targets"` (or `"Needs a male or female curve"`).
+
+
+---
+
+## Re-review 2
+
+VERDICT: PASS
+
+- **Reviewed HEAD:** `cb6b245` (`Kav1n/b7b-review` merged cleanly with `Kav1n/b7b-progress` fix round 2 at `01cf458`: commits `8d59456`, `01cf458`, 10 files changed vs `b81e35b`).
+- **Open counts:** 0 blocker, 0 major, 0 minor, 0 nit.
+- **Integration mergeability:** `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` exited `0` (zero conflicts against integration including B6b-1).
+- **Bundle:** **197.22 KB gzip** (565.00 KB raw; 2.78 KB headroom under 200 KB; `+0.00 KB` vs `197.22 KB`, within the `197.27 KB` cap).
+
+### Checks run (re-review 2, port `E2E_PORT=4958`)
+
+| Check | Result |
+|---|---|
+| `npx prettier --check` on all 10 files changed in `b81e35b..01cf458` | PASS |
+| `npm run lint:changed` (72 files) | PASS |
+| `npm run typecheck` (all workspaces + root + `e2e`) | PASS |
+| `npx vitest run apps/web/src/features/progress` (default 2 workers) | PASS (21/21 files, 186/186 tests, 15.01 s; `jsdom was created 21 times`) |
+| `npm run build && npm run check:bundle` | PASS — **197.22 KB gzip** (`+0.00 KB`, cap `197.27 KB`) |
+| `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` | PASS (exit 0, clean) |
+| E2E `desktop-chromium` (one spec per run, production build): `progress-volume` (5), `progress-strength` (7) | PASS (12/12) |
+| E2E `iphone-webkit` (`nice -n 10 --workers=1`, production build): `progress-volume` (5) | PASS (5/5) |
+| Independent browser probe (`1440×900`, `/progress/volume?mode=freshness`) | PASS — verified older-toast Undo preserves other muscle's reset, double-reset older Undo is a silent no-op and dismisses toast, and B-then-A Undo restores both |
+
+### Status of Issues 5, 12 and 13
+
+| # | Prior severity | Status | Verification & evidence |
+|---|---|---|---|
+| 5 | Minor | **FIXED** | `freshnessReset.ts:35-40, 54-86` replaces `restoreResets` with `undoMuscleReset(muscle, outcome)` inside the existing `serialized()` chain (`chain = run.catch(() => undefined)` so a failed write still cannot jam later resets). `resetMuscle` returns `{ previousAt, resetAt }`; `undoMuscleReset` reads fresh `getSettings()`, returns `false` with no DB write if `current.freshnessResets[muscle] !== outcome.resetAt`, and otherwise restores or deletes only `muscle`'s key. `VolumeDetail.tsx:317-339` pushes `"Restored your previous freshness"` only when `changed === true` and keeps toast copy and iPhone behaviour intact. Browser probe at `1440×900` confirmed: (a) reset Chest → reset Triceps → Undo older Chest toast reverted Chest to `67% fresh (est.)` while keeping Triceps at `100% fresh (est.)`; (b) reset Shoulders twice → Undo older Shoulders toast kept Shoulders at `100% fresh (est.)`, dismissed the older toast immediately (`ui/Toast.tsx:326`), and pushed `0` `"Restored"` toasts; (c) reset Chest → reset Triceps → Undo Triceps → Undo Chest reverted both (`67%` and `83%`). `freshnessReset.test.ts:64-97` covers all three cases plus queued reset behind Undo (all would fail on `b81e35b`). |
+| 12 | Minor | **FIXED** | `StrengthDetail.test.tsx:117-118, 131-132` awaits `(await within(table).findAllByRole('row')).slice(1)` and asserts `expect(rows.length).toBeGreaterThan(0)` before iterating. Audited every `ByRole('row')` call across `apps/web/src/features/progress/`: zero unawaited synchronous React Aria table row reads remain (`StrengthDetail`, `NutritionDetail`, `VolumeDetail`, `ExerciseDetail`, and `OverviewPage` tests all use `findByRole`/`findAllByRole` or `waitFor`). `npx vitest run apps/web/src/features/progress` passed `21/21` files (`186/186` tests) under default 2 workers. |
+| 13 | Nit | **FIXED** | `copy.ts:112` updated `COPY.strength.gapWeekNoSex` to `'Pick a male or female curve in Targets'`; `strengthView.test.ts:71` and `StrengthDetail.test.tsx:120` pin `COPY.strength.gapWeekNoSex`; `docs/notes/B7b.md` matches across lines 108, 159, and 310 (`Copy for content.md`). |
+
+### Verification of extra test changes (12b) and new-issue check (14)
+
+- **12b (`NutritionDetail.test.tsx` range wait & `VolumeDetail.test.tsx` `scrollIntoView` stub):**
+  - `NutritionDetail.test.tsx:163-180` waits on `screen.getByTestId('nutrition-days-logged')` with `waitFor(..., { timeout: 5000 })`. `data-testid="nutrition-days-logged"` exists in product markup at `apps/web/src/features/progress/nutrition/NutritionDetail.tsx:151`; this scopes the text check to the exact header element and weakens no assertion.
+  - `VolumeDetail.test.tsx:195-198` sets `Element.prototype.scrollIntoView = vi.fn()` in `beforeAll` inside the final `describe('map and table')` block. Neither root `vitest.config.ts` nor `apps/web/vitest.config.ts` disables isolation (default `isolate: true`, confirmed by Vitest reporting `jsdom was created 21 times` across 21 files), so the stub cannot leak into other test files. It does not hide a missing call in product code: `VolumeDetail.tsx:113` calls `row?.scrollIntoView({ block: 'nearest' })` on map click (standard in real browsers, absent in jsdom).
+- **14 (New issues check):** None. `resetWithUndo` holds no stale state closure (`undoMuscleReset` reads `getSettings()` fresh inside `serialized()`), `ui/Toast.tsx:325-327` dismisses the toast on press before running `onAction` so a no-op Undo cannot stay actionable, no-op Undo skips `put('settings', ...)`, and all new branches are covered by unit tests.
