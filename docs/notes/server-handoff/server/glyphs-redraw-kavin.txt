@@ -1,0 +1,54 @@
+UI-glyphs redraw round 1: Kavin's decision on your sheets (2026-12-08 05:36 UTC)
+
+Kavin looked at the contact sheet, the Lucide comparison and the library shots from cb31848 and wants all 16 glyphs
+redrawn. His words: "Lucide outline style: 2 px outline strokes like the Lucide icons the app uses, not solid figures,
+and each figure filling clearly more of its disc."
+
+How I read that against cb31848:
+- At 32 and 40 px the figures read as solid silhouettes. The heads are r 1 to 1.5 circles that render as filled dots,
+  the end-on plates (r 2.5) render as near-solid rings, and close parallel strokes merge into one mass.
+- The figure takes about half the disc: the glyph box is 60 % of the disc and most drawings use only part of the
+  live area.
+
+What to do, in your worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-glyphs (branch Kav1n/ui-glyphs,
+E2E port 4968, same session setup and rules as your first brief):
+1. Redraw all 16 as outline drawings in Lucide's construction: 24x24 grid, fill none, stroke currentColor, round caps
+   and joins, and no shape that renders as a filled blob at 32 px. Heads are open rings with a hole you can see at
+   32 px. Equipment is drawn as outlines (plates as open circles or rounded rectangles, benches, boxes and machines as
+   outlined shapes). Limbs are single strokes with a clear gap between parallel strokes. Put your glyphs next to
+   Lucide's own figure and gym icons (person-standing, bike, dumbbell, biceps-flexed and the icons the app already
+   uses) and match their weight and openness.
+2. The rendered stroke is 2 px at every disc size, like the Lucide icons beside it, so larger glyphs do not get
+   heavier: scale strokeWidth by 24 / size as lucide-react's absoluteStrokeWidth does, or an equivalent.
+3. Each figure fills clearly more of its disc: aim for the drawn figure's larger dimension at about 70 to 75 % of the
+   disc diameter at 32, 40 and 56 px (it is about 50 % now). Change GLYPH_SIZE_FOR_DISC and use the grid's live area.
+   Check the 32 px disc in lists and the 56 px header still look balanced, not cramped.
+4. Keep one figure canon, one way to draw each piece of equipment, the 16 ids and the mapping, unless the Neon review
+   shows a mapping change is needed.
+5. Update the geometry audit in movementGlyphs.test.ts to enforce the new rules: no fills, a minimum ring hole, a
+   minimum gap between strokes, and a minimum figure extent. Keep its "catches the faults it audits for" test honest.
+6. Fold in the Neon review. Its reviewer (gemini-4-neon, dispatch ctx_d0afd016c124) is reviewing cb31848 now. I
+   forward its findings as soon as they land; fix them in this same round, drawings and code, tests, accessibility
+   and layout alike, and list each finding with what you did in the note.
+7. Reshoot everything. library-detail-1440x900.png is a byte-for-byte copy of library-list-1440x900.png (both md5
+   aee26176b9dd18fe4bb7e20cabe11689): find out why, and make the 1440 detail shot show the exercise detail with its
+   header glyph. Check that no two shots share an md5. Move the first round's files to .shots/UI-glyphs/round1/ and
+   put the new ones in .shots/UI-glyphs/:
+   - contact-sheet-1x.png and contact-sheet-2x.png, same layout as before (all 16 at 32, 40 and 56 px in each theme
+     column);
+   - lucide-comparison.png, your glyphs next to the app's Lucide icons at the same sizes;
+   - library-list and library-detail at 390x844 and 1440x900, in graphite-lavender light and dark (name them
+     library-list-390x844-light.png and so on). The graphite-lavender tokens are on origin/Kav1n/ui-theme (c8c6831,
+     apps/web/src/ui/tokens.css). Use them for the shots only, by a throwaway local merge in a scratch worktree or a
+     temporary file swap, your call; nothing from UI-theme may be committed to Kav1n/ui-glyphs, so check
+     git diff origin/Kav1n/ui-glyphs -- apps/web/src/ui/ is empty before you commit. If that proves impractical, shoot
+     them in the branch's own theme and say so in the note.
+8. Targeted checks as before: npx prettier --check on your files, npm run lint:changed, npm run typecheck, the glyph
+   Vitest files, npm run build then npm run check:bundle (initial route must stay +0.00 KB), and
+   e2e/training-glyphs.spec.ts on desktop-chromium and (under nice -n 10) iphone-webkit, one project per command,
+   each under timeout. No full CI, no full E2E run.
+9. Add a "Redraw round 1 (Kavin)" section to docs/notes/UI-glyphs.md (what changed and why, the new size table,
+   before and after figure extent, the Neon findings and what you did, the checks with results, the shot list),
+   commit, push Kav1n/ui-glyphs, then send worker_done with the commit hash, the checks and the shot paths.
+
+Nothing merges until Kavin has seen the new sheets; I send them to him when you are done.

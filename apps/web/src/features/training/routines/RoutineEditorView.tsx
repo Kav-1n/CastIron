@@ -10,7 +10,7 @@
  * - `ReadOnlyGuard` (`v > known`) keeping `Start` active if readable
  * - Session Volume & Muscle Preview panel (`VolumePreviewPanel`)
  */
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, GripVertical, Play, Plus, Trash2 } from 'lucide-react';
 import {
   NAME_MAX,
@@ -35,10 +35,19 @@ import { NumberField } from '@/ui/NumberField';
 import { Select, type SelectOption } from '@/ui/Select';
 import { TextAreaField, TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
-import { humanizeExerciseId, useAllExercises, type ExerciseRecord } from '../data';
+import { RestPresetControl } from '../components/RestPresetControl';
+import {
+  humanizeExerciseId,
+  useAllExercises,
+  useExercisePrefsMap,
+  type ExerciseRecord,
+} from '../data';
 import { AddExerciseSheet } from '../logger/AddExerciseSheet';
+import { resolveRestDurationSec } from '../logger/restTimer';
 import { PROGRESSION_RULE_LABELS, ROUTINE_COPY } from '../progression/copy';
+import { REST_CONTROL_COPY } from './copy';
 import { computeRoutineMuscleVolume } from './data';
+import { createRoutineRestResolver, estimateRoutineDurationSec } from './estimate';
 import { validateRoutineSizeGuard } from './sizeGuard';
 import { VolumePreviewPanel } from './VolumePreviewPanel';
 
@@ -51,6 +60,7 @@ export interface RoutineEditorViewProps {
   readonly onStart?: (routine: TableRecord<'routines'>, opener: HTMLElement | null) => void;
   readonly onResume?: (workoutId: string) => void;
   readonly onCancel?: () => void;
+  readonly onEstimateChange?: (estimateSec: number | null) => void;
   readonly headingLevel?: 2 | 3;
 }
 
@@ -200,6 +210,7 @@ export function RoutineEditorView({
   onStart,
   onResume,
   onCancel,
+  onEstimateChange,
   headingLevel = 2,
 }: RoutineEditorViewProps) {
   const settings = useSettings();
@@ -208,6 +219,7 @@ export function RoutineEditorView({
   const defaultDistanceUnit: DistanceUnit = settings.units.length === 'in' ? 'mi' : 'km';
   const sep = decimalSeparatorFor();
   const { byId: exercisesById } = useAllExercises();
+  const prefsMap = useExercisePrefsMap();
 
   const readOnly = existing !== null && isReadOnlyRecord('routines', existing);
 
@@ -339,6 +351,25 @@ export function RoutineEditorView({
     () => computeRoutineMuscleVolume(slots, exercisesById),
     [exercisesById, slots],
   );
+
+  const restForSlot = useMemo(
+    () =>
+      createRoutineRestResolver({
+        exercisesById,
+        prefsById: prefsMap,
+        restDefaults: settings.restDefaults,
+      }),
+    [exercisesById, prefsMap, settings.restDefaults],
+  );
+
+  const estimatedDurationSec = useMemo(
+    () => estimateRoutineDurationSec(slots, { restFor: restForSlot }),
+    [restForSlot, slots],
+  );
+
+  useEffect(() => {
+    onEstimateChange?.(estimatedDurationSec);
+  }, [estimatedDurationSec, onEstimateChange]);
 
   const updateSlot = (slotKey: string, updater: (slot: RoutineExercise) => RoutineExercise) => {
     setSlots((prev) => prev.map((s) => (s.key === slotKey ? updater(s) : s)));
@@ -617,6 +648,7 @@ export function RoutineEditorView({
           mode="session"
           title="Session volume & muscle preview"
           volumes={sessionVolume}
+          estimatedDurationSec={estimatedDurationSec}
           headingLevel={headingLevel}
         />
       ) : null}
@@ -836,19 +868,22 @@ export function RoutineEditorView({
                       }}
                     />
 
-                    <NumberField
-                      label="Rest override (seconds, 0 = default)"
+                    <RestPresetControl
+                      value={slot.restSec}
+                      defaultRestSec={resolveRestDurationSec({
+                        restClass: ex?.restClass ?? 'compound',
+                        slotRestSec: null,
+                        prefRestSec: prefsMap.get(slot.exerciseId)?.restSec ?? null,
+                        restDefaults: settings.restDefaults,
+                      })}
+                      exerciseName={exName}
                       isDisabled={readOnly}
-                      value={slot.restSec ?? 0}
-                      minValue={0}
-                      maxValue={3600}
-                      step={15}
-                      unit="s"
-                      formatOptions={{ useGrouping: false }}
-                      onChange={(val) => {
+                      variant="field"
+                      fieldLabel={REST_CONTROL_COPY.fieldLabel}
+                      onChange={(nextRestSec) => {
                         updateSlot(slot.key, (s) => ({
                           ...s,
-                          restSec: val > 0 ? Math.min(3600, Math.round(val)) : null,
+                          restSec: nextRestSec,
                         }));
                       }}
                     />

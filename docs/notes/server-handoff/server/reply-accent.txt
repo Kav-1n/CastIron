@@ -1,0 +1,1 @@
+The design brief tells the worker that the accent is open: it may change the accent or palette or keep lavender in a smaller role, but Castiron's identity must come from layout, typography and overall look in both themes. The PRD and STATUS will record the chosen accent when the refresh is applied.

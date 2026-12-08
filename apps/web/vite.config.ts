@@ -2,8 +2,9 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -35,7 +36,31 @@ function upcRelease(): string {
 const CHUNK_MODULES_FILE = fileURLToPath(
   new URL('./node_modules/.vite/chunk-modules.json', import.meta.url),
 );
+const THEME_INIT_FILE = fileURLToPath(new URL('./public/theme-init.js', import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+
+function appVersion(): string {
+  const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
+    version?: unknown;
+  };
+  if (typeof pkg.version !== 'string' || pkg.version.length === 0) {
+    throw new Error('Root package.json has no valid version.');
+  }
+  return pkg.version;
+}
+
+function buildHash(): string {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return /^[0-9a-f]{7,12}$/i.test(out) ? out : 'dev';
+  } catch {
+    return 'dev';
+  }
+}
 
 /**
  * Writes `apps/web/node_modules/.vite/chunk-modules.json`: for every JS chunk (by file name, relative to `dist/`), the
@@ -61,6 +86,18 @@ function chunkModules(): Plugin {
         }
         chunks[output.fileName] = modules;
       }
+      // Static pre-paint boot script loaded directly from `public/theme-init.js` via `<script src="/theme-init.js">`.
+      // Recorded explicitly (no wildcard) so `scripts/check-bundle.ts` accounts for it while still failing on any
+      // unexpected non-chunk script referenced by `index.html`.
+      let themeInitBytes: number;
+      try {
+        themeInitBytes = readFileSync(THEME_INIT_FILE).byteLength;
+      } catch {
+        throw new Error(
+          `Missing static boot script ${THEME_INIT_FILE}; expected apps/web/public/theme-init.js.`,
+        );
+      }
+      chunks['theme-init.js'] = { 'apps/web/public/theme-init.js': themeInitBytes };
       report = `${JSON.stringify({ chunks }, null, 1)}\n`;
     },
     writeBundle() {
@@ -75,6 +112,8 @@ export default defineConfig(({ command }) => ({
   // Only the production build compiles the service worker; the dev server never reads the value.
   define: {
     __UPC_RELEASE__: JSON.stringify(command === 'build' ? upcRelease() : 'dev'),
+    __APP_VERSION__: JSON.stringify(appVersion()),
+    __BUILD_HASH__: JSON.stringify(command === 'build' ? buildHash() : 'dev'),
   },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
@@ -102,8 +141,8 @@ export default defineConfig(({ command }) => ({
         display: 'standalone',
         start_url: '/',
         scope: '/',
-        background_color: '#16191d',
-        theme_color: '#16191d',
+        background_color: '#0e1116',
+        theme_color: '#0e1116',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

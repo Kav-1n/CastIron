@@ -35,6 +35,7 @@ import {
   clearDismissedOrders,
   dismissPlannedOrder,
   getDismissedOrdersMap,
+  removeSetAndDismissOrder,
   undismissPlannedOrder,
 } from './logger/dismissedOrders';
 import {
@@ -1204,6 +1205,46 @@ describe('Training core logic', () => {
         'slot-a': [1000, 3000],
         'slot-b': [1000, 2000],
       });
+    });
+
+    it('[TR-3] deletes a set and records its dismissal in one transaction; a failure rolls back both', async () => {
+      const w = await startEmptyWorkout({ name: 'Atomic Dismissal' });
+      const exerciseId = 'fx:Barbell_Bench_Press_-_Medium_Grip';
+      const slotKey = makeUuid();
+      const first = await put('sets', makeSetInput(w.id, slotKey, exerciseId, { order: 1000 }));
+      const second = await put('sets', makeSetInput(w.id, slotKey, exerciseId, { order: 2000 }));
+
+      await removeSetAndDismissOrder(w.id, slotKey, first.id, 1000);
+      expect(await getRecord('sets', first.id)).toBeUndefined();
+      expect(await getDismissedOrdersMap(w.id)).toEqual({ [slotKey]: [1000] });
+
+      // The dismissal write fails after the set was removed inside the same transaction.
+      const meta = getDb().meta;
+      const realPut = meta.put.bind(meta);
+      const failingPut = ((row: { key: unknown }, key?: string) => {
+        if (String(row.key).startsWith('training.dismissedOrders.')) {
+          return Promise.reject(new Error('meta write failed'));
+        }
+        return realPut(row as never, key);
+      }) as unknown as typeof meta.put;
+      const putSpy = vi.spyOn(meta, 'put').mockImplementation(failingPut);
+      try {
+        await expect(removeSetAndDismissOrder(w.id, slotKey, second.id, 2000)).rejects.toThrow(
+          'meta write failed',
+        );
+      } finally {
+        putSpy.mockRestore();
+      }
+      expect(await getRecord('sets', second.id)).toBeDefined();
+      expect(await getDismissedOrdersMap(w.id)).toEqual({ [slotKey]: [1000] });
+    });
+
+    it('[TR-3] ignores a leftover dismissed-orders row in another shape', async () => {
+      const w = await startEmptyWorkout({ name: 'Leftover Row' });
+      await getDb().meta.put({ key: `training.dismissedOrders.${w.id}`, value: 'old format' });
+      expect(await getDismissedOrdersMap(w.id)).toEqual({});
+      await dismissPlannedOrder(w.id, 'slot-1', 1000);
+      expect(await getDismissedOrdersMap(w.id)).toEqual({ 'slot-1': [1000] });
     });
 
     it('[TR-7] applies right-to-left mm:ss duration mask while preserving typed/pasted colons', () => {

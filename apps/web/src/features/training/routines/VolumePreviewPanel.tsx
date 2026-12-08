@@ -8,15 +8,17 @@
 import { useMemo } from 'react';
 import type { Muscle } from '@castiron/core/schema';
 import { VOLUME_RULE } from '@castiron/core/training';
-import { formatNumber } from '@/lib/format';
+import { formatDuration, formatNumber } from '@/lib/format';
 import { Card } from '@/ui/Card';
 import { MuscleMap } from '../components/MuscleMap';
 import { MUSCLE_LABELS } from '../copy';
+import { ROUTINE_ESTIMATE_COPY } from './copy';
 
 export interface VolumePreviewPanelProps {
   readonly mode: 'session' | 'weekly';
   readonly title: string;
   readonly volumes: Readonly<Partial<Record<Muscle, number>>>;
+  readonly estimatedDurationSec?: number | null;
   readonly headingLevel?: 2 | 3;
   readonly locale?: string;
 }
@@ -43,6 +45,7 @@ export function VolumePreviewPanel({
   mode,
   title,
   volumes,
+  estimatedDurationSec = null,
   headingLevel = 2,
   locale,
 }: VolumePreviewPanelProps) {
@@ -69,6 +72,14 @@ export function VolumePreviewPanel({
 
   return (
     <Card title={title} headingLevel={headingLevel}>
+      {estimatedDurationSec != null && estimatedDurationSec > 0 ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken px-3 py-2 text-[length:var(--text-sm)]">
+          <span className="font-medium text-fg-muted">{ROUTINE_ESTIMATE_COPY.label}</span>
+          <span className="font-semibold text-fg tabular-nums">
+            {ROUTINE_ESTIMATE_COPY.aboutDuration(formatDuration(estimatedDurationSec, 'summary'))}
+          </span>
+        </div>
+      ) : null}
       {entries.length === 0 ? (
         <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
           Add exercises with working sets to preview muscle volume.

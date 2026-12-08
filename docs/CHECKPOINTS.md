@@ -1403,3 +1403,88 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - Batch 4's CI runs on `4fd5201` (BND-preload, the sync-test fix and B6b-1) since 02:25 UTC.
 - Kavin's three decisions (app licence, deploy name and login, iPhone HTTPS testing) were asked at 02:21 UTC. Elilarasi
   could not take them, so the coordinator's owner put them on Kavin's item 5, due Wed Dec 9 08:00 UTC.
+
+## 2026-12-08 04:15 UTC — B7b, P1-polish and B6b-2 merged; Kavin's decisions; HV and UI tasks started
+- **Batch 4** passed (one WebKit load flake that passes alone, K24) and is pushed with the docs at `9b93ccc`.
+- **B7b** (re-review 2 PASS), **P1-polish** (review PASS) and **B6b-2** (re-review 1 PASS) are merged in the main
+  checkout (`f7f9b25`, `17c08bc`, `c69cd68`); integration builds to 185.01 KB gzip. Batch 5 (ticket 70) tests
+  `d65b64a` since 03:33 UTC.
+- **Kavin's decisions:** licence AGPL-3.0-only (`01b61ac`); the app and a private iPhone preview go to
+  `castiron.<his-account>.workers.dev`, each with his OK at the time and his own Cloudflare login; light and dark with a
+  System, Light or Dark setting; Graphite Grid with Castiron's lavender (teal for Energy and the strength tier),
+  Figtree, and about 14 movement-pattern glyphs drawn for the app; four Hevy picks before the deploy and twelve for
+  v1.1. The PRD (TR-12–TR-14, PG-9, PL-9, §12, §13) and an ADR-0002 amendment record them (`1f4c559`, `6521625`).
+- **B8** fix round 1 left one major (an aborted badge chunk crashed the app) and a 7 px shift; fix round 2 is done
+  (`76c311e`, 186.84 KB) and re-review 2 runs.
+- **Started:** HV-1 (repeat a workout, edit times) and HV-2 (rest-timer control, routine estimate) at 03:44 UTC; HV-2
+  finished at 04:02 (+0.00 KB) and its review runs. UI-glyphs and UI-theme phase A started at 04:00 UTC.
+
+## 2026-12-08 04:35 UTC — batch 5 green and pushed; HV-2 merged; HV-1 in review; UI models, glyph bar and charts decided
+- **Batch 5** (`d65b64a`) is green: its five failures (nutrition-library, nutrition-off, training-share in both WebKit
+  projects, training-deload) all passed when rerun alone (K24). origin is at `1437354` (B7b, P1-polish, B6b-2, the
+  licence, the Hevy shortlist and docs).
+- **HV-2** passed review (2 minors and 4 nits for P2-polish) and is merged in the main checkout (`1ad27a2`, 185.01
+  KB); batch 6 gates its push. **HV-1** is built (`7f37363`, −0.01 KB) and in review on `1caaa5d`.
+- **B8** re-review 2: the Today heading clips at 390 and 360 px, Customize moves, and render errors in the lazy
+  boundaries are not logged. Fix round 3 runs since 04:19, so B8 merges about 06:00–07:00 UTC.
+- **Kavin's decisions:** UI work uses Gemini Neon and Claude Opus on Antigravity, one authoring and one reviewing
+  (UI-glyphs moved from Sonnet to Opus at 04:16; UI-theme gets an Opus review); a quality bar for the glyphs (Lucide's
+  grid and stroke, one figure canon, clean paths, his look at the contact sheet before the merge); charts only where
+  they help, and four for v1: the finish-summary session comparison, the diary week strip and the readiness trend
+  (CH-1, after B8), and the Today charts (in UI-refresh). The PRD gains TR-15, NU-9, TD-4, PR-8 and a charts rule.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 05:05 UTC — B8 fix round 3 done; HV-1 fix round 1; UI-theme phase A in review; CH-1 spec
+- **B8** fix round 3 is done (`4ac8ae8`, 186.97 KB): the phone Today header stacks with an icon-only sync badge,
+  and render errors in the lazy boundaries are logged. Re-review 3 runs since 04:56 UTC on a branch that already
+  holds the local integration commits, so a PASS merges straight in.
+- **HV-1** review: FIX NEEDED (1 major: a second "Save as new routine" on the page behind the Workout complete dialog
+  broke a locator in `training-logger.spec.ts`; 2 minor: the repeated fall-back hour in Edit times, and missing
+  tests). Fix round 1 runs since 04:47 UTC.
+- **UI-theme** phase A is built (`dbfe702`, +0.95 KB: four token states, the pre-paint theme script, Figtree) and in
+  review by Claude Opus since 04:42 UTC. **UI-glyphs** (Claude Opus) is redrawing the set on Lucide's grid.
+- **CH-1** spec written (`1b468e3`): one shared bar-chart primitive with a native data table, the finish-summary
+  session comparison, the diary week strip (protein in numbers-light) and the readiness trend on Progress. It starts
+  when B8 merges.
+- Batch 6 (the push gate for HV-2, B8 and these docs) runs after the B8 merge. Deploy-ready stays Wed Dec 9
+  06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 06:00 UTC — B8 and HV-1 merged; glyph redraw and UI-muscles per Kavin; UI-theme R1 and R2
+- **B8** passed re-review 3 and is merged (`d0e3fa3`, 05:10 UTC, 186.97 KB); **HV-1** passed re-review 1 and is
+  merged (`0983ef4`, 05:13). Batch 6 tests `d0e3fa3`; its one Vitest failure was a test-only race in
+  `checkLabel.integration.test.tsx` (the boot snapshot was never filled), fixed by the coordinator in `d5de757`.
+- **UI-glyphs** built 16 glyphs on Lucide's grid (`cb31848`). Kavin saw the sheets and asked for a redraw in Lucide
+  outline style with larger figures; Claude Opus redraws since 05:45 and folds in the Gemini Neon review.
+- **UI-muscles** (new; Kavin, 05:38): the hand-drawn muscle map gives way to the react-native-body-highlighter art
+  (MIT), vendored, graphite-lavender and lazy. Gemini Neon builds since 05:47; about 5 agent hours, about 20 KB gzip.
+- **UI-theme**: the fix-ups passed except a forced-colours regression (R1 major, R2 minor), now fixed in phase B.
+- **CH-1**, **Q2**, **P2a** and **P2b** (P2-polish split by area) started between 05:12 and 05:25 UTC. P2a is
+  built (`c9b9b3c`, items 1–8 and half of the optional item 9; −0.13 KB) and in a Gemini Neon review.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 06:50 UTC — P2a merged; batch 6 not green (K37); UI-theme phase B, UI-muscles and CH-1 in review
+- **P2a** passed its Gemini Neon review with no fix round (0 blocker, 0 major, 0 minor, 5 nits) and is merged
+  (`1aef4ca`, 06:27 UTC, 186.84 KB).
+- **Batch 6** (`d0e3fa3`) is not green: after one-at-a-time reruns, iphone-webkit DP-1 (K36, a lazy module script
+  that fails to load) and FD-11 (Ask your AI offline) on both WebKit projects still fail. FD-11 passed before B8, so
+  B8's service-worker update check is the probable cause (K37); a Claude Sonnet fix runs since 06:45 UTC. Nothing is
+  pushed past `1437354` until batch 7 is green.
+- **UI-theme** phase B is built (`6585e71`: the Appearance setting, Figtree's licence entries and the forced-colours
+  fixes) and in its final Claude Opus re-review on the integration branch. **UI-muscles** (`41c37ee`, all 17 muscles
+  of the react-native-body-highlighter art) and **CH-1** (`73ca51b`, three charts, +0.00 KB) are in Claude Opus
+  review.
+- **UI-refresh** spec merged (`76f942c`): two parallel parts (A: the shell, Today and TD-4; B: the training screens)
+  that start once UI-theme and P2b merge. Kavin's clean-up rule freed 3.5 GB in 26 finished worktrees.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 07:05 UTC — UI-theme merged; CH-1 fix round; glyph redraw in re-review; Q1 started
+- **UI-theme** passed re-review 2 (Claude Opus, two nits for UI-refresh) and is merged (`664568a`, 06:56 UTC;
+  review notes `224f1be`). The app now follows the system's light or dark setting, with a System, Light or Dark
+  control; the initial route is 188.09 KB gzip (+1.25 KB). Nothing is pushed until batch 7 is green.
+- **CH-1** review: fix needed (3 major: reflow at 200% text and 320 px, and chart labels in forced colours when
+  the app and system schemes differ; 7 minor). Gemini Neon fixes it on top of UI-theme; Claude Opus re-checks.
+- **UI-glyphs**: the Lucide-outline redraw is built (`74834ac`) and in Gemini Neon re-review 1; the sheets go to
+  Kavin after it, before the merge.
+- **Q1** (E2E journeys, Gemini Hydrogen) started at 06:55 UTC on the refreshed spec (`ce6a4fe`) and pushed its
+  inventory and PRD coverage matrix.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
