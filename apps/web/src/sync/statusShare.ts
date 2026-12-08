@@ -41,15 +41,16 @@ export function parseSyncStatus(value: unknown): SyncStatus | null {
   }
   if (message !== null && (typeof message !== 'string' || message.length > MESSAGE_MAX))
     return null;
-  if (
-    rawAttentionCode !== undefined &&
-    rawAttentionCode !== null &&
-    !isSyncAttentionCode(rawAttentionCode)
-  ) {
+  let attentionCode: SyncAttentionCode | null | undefined;
+  if (rawAttentionCode === undefined || rawAttentionCode === null) {
+    attentionCode = rawAttentionCode;
+  } else if (typeof rawAttentionCode !== 'string') {
     return null;
+  } else {
+    attentionCode = isSyncAttentionCode(rawAttentionCode) ? rawAttentionCode : 'other';
   }
-  return rawAttentionCode !== undefined
-    ? { state: v['state'], pending, lastSyncAt, message, attentionCode: rawAttentionCode }
+  return attentionCode !== undefined
+    ? { state: v['state'], pending, lastSyncAt, message, attentionCode }
     : { state: v['state'], pending, lastSyncAt, message };
 }
 

@@ -20,6 +20,7 @@ import {
   startEngine,
   stopEngine,
   type Engine,
+  type EngineStatusUpdate,
   type LockManagerLike,
 } from './engine.ts';
 import { getSyncStatus, resetSyncStatusForTests } from './status.ts';
@@ -417,5 +418,50 @@ describe('the app engine', () => {
     expect(requests(PULL)).toBeGreaterThan(0);
     await stopEngine();
     expect(isEngineRunning()).toBe(false);
+  });
+});
+
+describe('EngineStatusUpdate type guard', () => {
+  it('requires an explicit attentionCode at every engine publish site', () => {
+    const accept = (status: EngineStatusUpdate): EngineStatusUpdate => status;
+
+    expect(
+      accept({
+        state: 'needsAttention',
+        lastSyncAt: null,
+        message: 'Check account',
+        attentionCode: 'quota_exceeded',
+      }).attentionCode,
+    ).toBe('quota_exceeded');
+    expect(
+      accept({
+        state: 'upToDate',
+        lastSyncAt: 1000,
+        message: null,
+        attentionCode: null,
+      }).attentionCode,
+    ).toBeNull();
+
+    // @ts-expect-error needsAttention publish sites cannot omit attentionCode
+    accept({ state: 'needsAttention', lastSyncAt: null, message: 'Check account' });
+
+    // @ts-expect-error needsAttention publish sites cannot pass null attentionCode
+    accept({
+      state: 'needsAttention',
+      lastSyncAt: null,
+      message: 'Check account',
+      attentionCode: null,
+    });
+
+    // @ts-expect-error non-attention publish sites cannot omit attentionCode
+    accept({ state: 'upToDate', lastSyncAt: 1000, message: null });
+
+    accept({
+      state: 'upToDate',
+      lastSyncAt: 1000,
+      message: null,
+      // @ts-expect-error non-attention publish sites cannot pass a non-null attentionCode
+      attentionCode: 'quota_exceeded',
+    });
   });
 });
