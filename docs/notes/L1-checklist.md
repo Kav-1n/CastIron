@@ -103,3 +103,26 @@ says why. Local run: 426 without them, 403 `forbidden` with them.
 
 - When Q3 writes `docs/qa/iphone-checklist.md`, replace "once it exists" in 4.3.9 and section 9.
 - After the first real deploy, record the observed redirect code and `/index.html` headers, and update 4.3.3.
+
+## Fix round 1
+
+Verifier note `docs/notes/L1-checklist-verify.md` (513534b): 0 blocker, 1 major, 2 minor, 2 nit. All five fixed in
+`docs/deploy-cloudflare.md`; line numbers are those of the file after the fix.
+
+1. **Major, 4.3.2 manifest check (:589-597, 1.3.5 pointer :251).** 4.3.2 is tagged "Preview (browser) for the manifest;
+   Preview for the migration list". On the preview, sign in through Access, open `<origin>/data/manifest.json` and find
+   `"source"`; the `curl` and PowerShell forms stay for the real deploy. The 1.3.5 list now says "4.3.2 (browser for
+   `manifest.json`)".
+2. **Minor, section 9 row (:880).** The "Ask your AI" row now says "Photograph a meal and share it through Ask your AI
+   (Add Food, **Quick** tab, **Ask AI**)". The button text is `ASK_AI_BUTTON_TEXT = 'Ask AI'`
+   (`apps/web/src/features/nutrition/ask-ai/copy.ts:10`); the expected result is unchanged.
+3. **Minor, preview `wrangler tail` (:497, :540, :582, :728).** Section 4's introduction now says that every
+   `npx wrangler` command runs in `apps/server` and that the preview adds `-c wrangler.preview.jsonc`. The three tail
+   commands each show the preview form too (4.2 table, 4.3.1, 4.3.8). Line 487 (section 3, real deploy) is unchanged.
+4. **Nit, 4.1 step 1 (:515).** Tagged "Preview (browser)": after the Access sign-in, open `<origin>/api/health` in the
+   browser.
+5. **Nit, `prelogin.json` (:712).** 4.3.7 now ends with the cleanup after the twelfth request: `rm prelogin.json`
+   (PowerShell: `Remove-Item prelogin.json`).
+
+Checks: `npx prettier --check` passes on the changed files; no prose line over 120 characters; no CR; no TAB in the
+guide; the link and anchor check reports 0 bad of 23 URLs. Nothing else in the guides changed.
