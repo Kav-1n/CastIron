@@ -44,7 +44,7 @@ import {
 } from '@/db';
 import { todayDay, weekdayOf } from '@/lib/dates';
 import { onboardingSteps } from '@/features/onboarding';
-import { ToastRegion } from '@/ui/Toast';
+import { ToastRegion, resetToastsForTests } from '@/ui/Toast';
 import * as trainingActions from '../actions';
 import { contributions as trainingContributions } from '../index';
 import { catalogRowToExercise } from '../data';
@@ -597,6 +597,39 @@ describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adap
     // Top-bar Skip (undefined) -> saves neither gym nor program
     expect(slot.settingsPatch?.(undefined, currentSettings)).toBeUndefined();
     expect((await slot.commit?.(undefined)) ?? []).toEqual([]);
+  });
+
+  it('[TR-14] starting a routine copies rest Off (0), Use default (null) and a custom value into the workout slots unchanged', async () => {
+    const keys = [makeUuid(2001), makeUuid(2002), makeUuid(2003)];
+    const rests = [0, null, 45] as const;
+    const ids = ['fx:Barbell_Squat', 'fx:Barbell_Bench_Press_-_Medium_Grip', 'fx:Barbell_Deadlift'];
+    const routine = await put('routines', {
+      id: makeUuid(2000),
+      name: 'Rest copy',
+      folder: '',
+      notes: '',
+      archived: false,
+      exercises: keys.map((key, i) => ({
+        key,
+        exerciseId: ids[i] as string,
+        supersetGroup: null,
+        restSec: rests[i] ?? null,
+        notes: '',
+        sets: [
+          {
+            kind: 'working' as const,
+            reps: { min: 5, max: 5 },
+            load: null,
+            rir: null,
+            durationSec: null,
+            distance: null,
+          },
+        ],
+        progression: { rule: 'double' as const, increment: null },
+      })),
+    });
+    const workout = await startWorkoutFromRoutine({ routine });
+    expect(workout.exercises.map((slot) => slot.restSec)).toEqual([0, null, 45]);
   });
 
   it('[PG-8] Adapt for <gym> leaves routine byte-identical & stores gymAdapt; Start as planned sets gymAdapt: null; Start sheet gym switch auto-starts', async () => {
@@ -1347,6 +1380,141 @@ describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adap
       expect((await getRecord('workouts', otherActive.id))?.status).toBe('completed');
       expect(readRotationCursor((await getRecord('programs', rot.programId))?.schemeState)).toBe(1);
     });
+  });
+
+  function renderLoggerAt(workoutId: string) {
+    const root = createRootRoute({
+      component: () => (
+        <>
+          <Outlet />
+          <ToastRegion />
+        </>
+      ),
+    });
+    const routes = [
+      createRoute({
+        getParentRoute: () => root,
+        path: '/train/workout/$id',
+        component: WorkoutLoggerPage,
+      }),
+      createRoute({ getParentRoute: () => root, path: '/train', component: () => <h1>Train</h1> }),
+    ];
+    const history = createMemoryHistory({ initialEntries: [`/train/workout/${workoutId}`] });
+    const router = createRouter({ routeTree: root.addChildren(routes), history });
+    return render(<RouterProvider router={router} />);
+  }
+
+  it('[PG-3] [PG-4] Finish other advances a GZCLP program workout and toasts success only when nothing failed', async () => {
+    resetToastsForTests();
+    const user = userEvent.setup();
+    const gz = await instantiateProgramTemplate('gzclp', {
+      startDay: todayDay(),
+      schemeState: { ...defaultGzclpState('kg') },
+    });
+    const slotKey = makeUuid(1900);
+    const otherGz = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(1901),
+        name: 'Other GZCLP Day',
+        status: 'active',
+        startedAt: 1_700_000_000_000,
+        programId: gz.programId,
+        programDayIndex: 0,
+        exercises: [
+          {
+            key: slotKey,
+            exerciseId: 'fx:Barbell_Squat',
+            supersetGroup: null,
+            restSec: null,
+            notes: '',
+            target: { sets: [], suggestion: null },
+          },
+        ],
+      }),
+    );
+    await Promise.all(
+      [0, 1, 2, 3, 4].map((i) =>
+        put(
+          'sets',
+          makeSetInput(otherGz.id, slotKey, 'fx:Barbell_Squat', {
+            id: makeUuid(1910 + i),
+            order: (i + 1) * 1000,
+            weight: { value: 60, unit: 'kg' },
+            reps: 3,
+            completedAt: 1_700_000_100_000,
+          }),
+        ),
+      ),
+    );
+    const current = await put(
+      'workouts',
+      makeWorkoutInput({ id: makeUuid(1902), name: 'Current Workout', status: 'active' }),
+    );
+    renderLoggerAt(current.id);
+
+    await user.click(await screen.findByRole('button', { name: 'Finish other' }));
+    expect((await screen.findAllByText('Finished other workout')).length).toBeGreaterThan(0);
+    expect((await getRecord('workouts', otherGz.id))?.status).toBe('completed');
+    const squat = (
+      (await getRecord('programs', gz.programId))?.schemeState as
+        { t1?: { squat?: { load?: { value?: number }; stage?: number } } } | undefined
+    )?.t1?.squat;
+    // 60 -> 65 kg, once.
+    expect(squat?.load?.value).toBe(65);
+    expect(squat?.stage).toBe(0);
+  });
+
+  it('[PG-3] [PG-4] Finish other and Discard other name a workout that fails, keep going, and skip the success toast', async () => {
+    resetToastsForTests();
+    const user = userEvent.setup();
+    const first = await put(
+      'workouts',
+      makeWorkoutInput({ id: makeUuid(1920), name: 'Failing Workout', status: 'active' }),
+    );
+    const second = await put(
+      'workouts',
+      makeWorkoutInput({ id: makeUuid(1921), name: 'Passing Workout', status: 'active' }),
+    );
+    const current = await put(
+      'workouts',
+      makeWorkoutInput({ id: makeUuid(1922), name: 'Current Workout', status: 'active' }),
+    );
+    const realFinish = trainingActions.finishActiveWorkout;
+    const finishSpy = vi
+      .spyOn(trainingActions, 'finishActiveWorkout')
+      .mockImplementation(async (workoutId, nowMs) => {
+        if (workoutId === first.id) throw new Error('finish write failed');
+        return realFinish(workoutId, nowMs);
+      });
+    renderLoggerAt(current.id);
+
+    await user.click(await screen.findByRole('button', { name: 'Finish other' }));
+    expect(
+      (await screen.findAllByText('Could not finish “Failing Workout”.')).length,
+    ).toBeGreaterThan(0);
+    await waitFor(async () => {
+      expect((await getRecord('workouts', second.id))?.status).toBe('completed');
+    });
+    expect((await getRecord('workouts', first.id))?.status).toBe('active');
+    expect(screen.queryAllByText('Finished other workout')).toHaveLength(0);
+    finishSpy.mockRestore();
+
+    const discardSpy = vi
+      .spyOn(trainingActions, 'discardWorkout')
+      .mockRejectedValueOnce(new Error('discard write failed'));
+    await user.click(await screen.findByRole('button', { name: 'Discard other' }));
+    expect(
+      (await screen.findAllByText('Could not discard “Failing Workout”.')).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryAllByText('Discarded other workout')).toHaveLength(0);
+    expect((await getRecord('workouts', first.id))?.status).toBe('active');
+    discardSpy.mockRestore();
+
+    // A retry with nothing failing shows the success toast.
+    await user.click(screen.getByRole('button', { name: 'Discard other' }));
+    expect((await screen.findAllByText('Discarded other workout')).length).toBeGreaterThan(0);
+    expect((await getRecord('workouts', first.id))?.status).toBe('discarded');
   });
 
   it('[PG-3] [TD-2] fix round 2 (issue 15a & 15b): Today card & training.startWorkout skip completed-today weekday workout, and error toasts catch rejected start/skip', async () => {

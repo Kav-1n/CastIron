@@ -1,0 +1,115 @@
+/**
+ * ActiveWorkoutBar on its workout's own logger route: hidden on desktop while no rest timer runs (the logger's
+ * sticky header already shows the workout), kept on the phone layout, on every other route, and while a timer runs.
+ */
+import { type ReactNode } from 'react';
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+} from '@tanstack/react-router';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DESKTOP_MEDIA_QUERY } from '@/lib/useIsDesktop';
+import { getDb, put, setMeta } from '@/db';
+import { useActiveWorkouts } from '../data';
+import { makeUuid, makeWorkoutInput, resetTrainingTestDb } from '../test/fixtures';
+import { ActiveWorkoutBar } from './ActiveWorkoutBar';
+
+function stubViewport(desktop: boolean): void {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      media: query,
+      matches: query === DESKTOP_MEDIA_QUERY ? desktop : false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+}
+
+function renderAt(ui: ReactNode, path: string) {
+  const root = createRootRoute({ component: () => <Outlet /> });
+  const catchAll = createRoute({
+    getParentRoute: () => root,
+    path: '$',
+    component: () => <>{ui}</>,
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([catchAll]),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  return render(<RouterProvider router={router} />);
+}
+
+function LoadedProbe() {
+  const active = useActiveWorkouts();
+  return active !== undefined && active.length > 0 ? <span data-testid="active-loaded" /> : null;
+}
+
+async function startWorkout(): Promise<string> {
+  const record = await put(
+    'workouts',
+    makeWorkoutInput({ id: makeUuid(1301), name: 'Bar Visibility', status: 'active' }),
+  );
+  return record.id;
+}
+
+async function startRestTimer(workoutId: string): Promise<void> {
+  await setMeta(getDb(), 'restTimer', {
+    workoutId,
+    exerciseKey: makeUuid(1302),
+    startedAt: Date.now(),
+    endsAt: Date.now() + 90_000,
+    durationSec: 90,
+    pausedRemainingSec: null,
+  });
+}
+
+describe('ActiveWorkoutBar on the logger route', () => {
+  beforeEach(async () => {
+    await resetTrainingTestDb();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('hides on desktop while no rest timer runs, and shows again once one starts', async () => {
+    stubViewport(true);
+    const id = await startWorkout();
+    renderAt(
+      <>
+        <ActiveWorkoutBar />
+        <LoadedProbe />
+      </>,
+      `/train/workout/${id}`,
+    );
+    // Without the hide the bar would render as soon as the same live query returns the workout.
+    expect(await screen.findByTestId('active-loaded')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Active workout and rest timer' })).toBeNull();
+
+    await startRestTimer(id);
+    expect(
+      await screen.findByRole('button', { name: 'Subtract 15 seconds from rest timer' }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the bar on the phone layout without a rest timer', async () => {
+    stubViewport(false);
+    const id = await startWorkout();
+    renderAt(<ActiveWorkoutBar />, `/train/workout/${id}`);
+    expect(await screen.findByRole('button', { name: /Bar Visibility · / })).toBeInTheDocument();
+  });
+
+  it('keeps the bar on desktop on every other route', async () => {
+    stubViewport(true);
+    await startWorkout();
+    renderAt(<ActiveWorkoutBar />, '/train');
+    expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
+  });
+});

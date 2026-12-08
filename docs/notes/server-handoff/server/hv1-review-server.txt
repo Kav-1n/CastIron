@@ -1,0 +1,99 @@
+Task: HV-1 review (independent; read-only except docs/notes/HV-1-review.md).
+
+You are the independent reviewer of task HV-1 (Training: repeat a past workout, Save as new routine on a past
+workout, and edit a workout's start and end times; Kavin's Hevy picks 2 and 4, PRD TR-12 and TR-13). The author
+(gemini-4-carbon) has finished at 7f37363 and is idle; its note is docs/notes/HV-1.md. There is no
+docs/task-specs/reviews/HV-1-review.md: your contract is the task spec docs/task-specs/HV-1.md. Read
+docs/task-specs/reviews/_feature-review-common.md first and do everything in it, with the server facts below replacing
+its Windows lines and its "run the full CI" step.
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/hv1-review
+- Branch: Kav1n/hv1-review at 1caaa5d. The coordinator made it from the author's final commit 7f37363 and merged the
+  integration branch at 1ad27a2 into it (a clean merge). 1ad27a2 is the HV-2 merge (rest-timer control on the
+  exercise card and in the routine editor, routine duration estimate), so you review HV-1 as it will land.
+- Review git diff 1ad27a2...HEAD (exactly HV-1's changes on top of today's integration branch) plus
+  git log 1f4c559..7f37363 (the author's two commits; 1f4c559 is the author's base).
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4970
+  (npm ci and npm run data:ensure have already run in this worktree; use port 4970.) There is no scripts/env.ps1 step
+  and no PowerShell rule here.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"): no full CI, no full E2E run, no coverage run, no
+  repeat or flake loops, no Playwright run of more than one spec file. Playwright and Vitest run 2 workers at most
+  (their configs default to 2); you may lower that, never raise it. Run long WebKit runs under nice -n 10. E2E runs
+  against one production build (npm run build, then the specs; the Playwright config serves the build); never start a
+  dev server for E2E.
+- Full CI in reviews (coordinator ruling): skipped. The coordinator's batch CI on the merged result is the gate. Run the
+  targeted checks below instead and say so in your note.
+- Run long commands under timeout, because a Playwright worker can hang on teardown after the last test; if one hangs,
+  kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree. Never kill
+  by pattern or port (no pkill, killall or fuser -k). If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec HV-1 doesn't touch, rerun that test alone with --workers=1 and report both runs:
+  a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding.
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths). Commit only
+  docs/notes/HV-1-review.md, as docs(notes): HV-1 review, then push: git push origin HEAD:Kav1n/hv1-review
+  (the branch has no upstream; always name it). Never rewrite or force-push history.
+
+What you should know before you start:
+- The coordinator's decisions in the spec, deliverable 1 (Repeat): copied are name and each slot's exerciseId,
+  supersetGroup, restSec and notes in source order; new are id, every slot key, day and startedAt from now, endedAt
+  null; cleared are routineId, programId, programDayIndex (null), isDeload (false), gymAdapt (null) and the workout
+  notes (''); readiness comes from the readiness prompt and bodyweight from the latest trend weight as
+  startEmptyWorkout does; target.suggestion null; target.sets are the slot's completed, non-deleted sets in order,
+  warm-ups kept, capped at 20, mapped to PlannedSet (reps {min: r, max: r} or null, load = weight, rir = rir or
+  10 - rpe or null, durationSec, distance 0 -> null); a slot without completed sets keeps its source target.sets.
+  Deliverable 2 (Edit times): the next-day rule, the four validation rules with the 1-minute allowance, epoch times
+  built from local date and time (never UTC strings), writes through updateWorkout (g:placement, plus g:lifecycle for
+  a completed workout), set completedAt values unchanged, Undo for at least 5 s.
+- Author's checks: prettier --check, lint:changed, typecheck, 19 HV-1 Vitest tests (13 unit, 6 integration) plus
+  training-core and training-ui, check:bundle 185.00 KB (-0.01 KB at its base), e2e/training-repeat-times.spec.ts 3/3
+  on desktop-chromium and on iphone-webkit with axe clean. Its checks ran before the HV-2 merge; yours run on the
+  merged branch.
+- Probe these in the built app, with evidence:
+  1. The repeated record, field by field, against the decision above (read it from IndexedDB in a probe): warm-ups
+     kept, deleted and uncompleted sets skipped, order kept, RIR from RPE, distance 0 -> null, the 20-set cap, a slot
+     without completed sets, unique new keys. Rest values with HV-2 merged: a slot whose restSec is 0 (Off) stays 0
+     and a null (Use default) slot stays null, through Repeat and through Save as new routine on a past workout (the
+     HV-2 review found no test pins 0 versus null on these paths; say whether HV-1 adds one).
+  2. The guards: with a workout active, Repeat is disabled at both entry points, the text "Finish or discard the
+     workout in progress first." and the Resume workout link show, and nothing can start a second active workout (try
+     a fast double activation, and Repeat in a second tab while the first starts one). Read-only (newer-version)
+     records hide Repeat, Save as new routine and Edit times. A checkWorkoutSize failure shows the reason in an error
+     toast and writes nothing. The buttons use isDisabled while running (K33).
+  3. Readiness: with the check-in on, the prompt comes first with the source name as its label; cancelling it starts
+     nothing.
+  4. Edit times on a completed workout: local pre-fill, live Duration, end before start gives the next day and the
+     hint, end equal to start is invalid, each message inline and tied to its field with aria-describedby, Save
+     disabled while invalid, Save writes startedAt, endedAt and day = the local date of the start (the history list
+     moves the workout), set completedAt values unchanged. On an active workout: Start time only, on the workout's
+     day, and the elapsed readout follows. Undo restores day, startedAt and endedAt. Focus returns to the button.
+  5. Time zones: this server runs in UTC, which hides UTC-string bugs. Probe the dialog in Playwright contexts with
+     timezoneId America/Los_Angeles and Asia/Kolkata, including a start just before local midnight and a workout
+     across a daylight-saving change (America/Los_Angeles, 2026-11-01 01:00-03:00 local), and run the HV-1 unit tests
+     once with TZ=America/Los_Angeles. Durations must come from epoch differences.
+  6. Sync: no schema change; Repeat is one put; Edit times writes only the allowed write groups (check the pending
+     ops or the ops log after a save and after Undo).
+  7. Accessibility and layout: 44x44 targets, keyboard use, focus into the dialog and back, axe with the dialog open,
+     320 px reflow (the logger's bottom actions row now holds up to five buttons: check it at 320 and 390 px for
+     overflow and wrapping), 200% zoom, a de-DE locale.
+  8. The look uses today's tokens (no hard-coded colours) and matches the existing logger and history patterns;
+     compare with the author's shots in .shots/HV-1/ of the author's worktree
+     /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/hv1-repeat-times.
+  9. Scope: only the spec's allowed paths (the note claims no edits to ExerciseSlotCard.tsx, routines/, components/,
+     packages/core, ui/, app/ or db/; check it). saveAsRoutine.ts may change only the distance mapping; actions.ts only
+     additively. Note any seam with HV-2's code (WorkoutLoggerPage and ExerciseSlotCard props, shared tests) and with
+     the UI tasks that will restyle the logger later.
+- Bundle rule: HV-1 may add at most 0.05 KB gzip to the initial route over 185.01 KB (integration at 1ad27a2). Report
+  your own check:bundle number.
+- Integration: run git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD and report any conflict (none
+  expected; the integration branch may move while you work).
+
+Targeted checks: npx prettier --check on the changed files, npm run lint:changed, npm run typecheck,
+npx vitest run apps/web/src/features/training (2 workers max), one npm run build plus npm run check:bundle, then on
+that build one spec per run: e2e/training-repeat-times.spec.ts on desktop-chromium and on iphone-webkit (nice -n 10,
+--workers=1), and e2e/training-logger.spec.ts, e2e/training-rest-estimate.spec.ts, e2e/training-routines.spec.ts,
+e2e/training-deload.spec.ts, e2e/training-share.spec.ts, e2e/training-setrow-reflow.spec.ts and
+e2e/progress-exercise.spec.ts on desktop-chromium.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

@@ -1,0 +1,5 @@
+A Neon author started at 05:47 UTC with an Opus review to follow. It vendors the react-native-body-highlighter 3.2.0 paths (MIT, notice kept) instead of the 0.0.4 web port, which pulls in ramda, is about 59 KB gzip and carries older art.
+
+By my check of the 3.2.0 art, 14 of our 17 muscles have their own region. Lats, middle-back and abductors don't, so they go to sub-paths of its upper-back and gluteal regions, or to the whole region if the sub-paths don't match. MuscleMap by Melih Colpan is only needed if that check fails.
+
+Estimate: about 5 agent hours (about 3 to build, 1 to review, 1 for a fix round). Size: about 20 KB gzip in its own lazy chunk, less the old map, with the initial route unchanged. The sheet comes to you before it merges, and it merges after UI-theme.

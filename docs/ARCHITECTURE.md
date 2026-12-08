@@ -700,7 +700,7 @@ Local-only stores (never synced):
 | `recordSeq` | `id` | `{id, table, seq}`: the server seq this device last saw for each record |
 | `syncState` | `key` | `identity` `{userId, username, dekGen, deviceName, signedIn}`, `cursor`, `pendingBatch` (`{batchId, userId, dekGen, changes}`), `status`, `firstSyncPending`, `fullResync` |
 | `keys` | `id` | `{id: 'dek', userId, dekGen, key, storedAt}`; `key` is a non-extractable `CryptoKey` (`db/keys.ts`, owned by B4b) |
-| `meta` | `key` | `nodeId`, `clock`, `tableVersions`, `catalog`, `restTimer`, `housekeepingAt`, `storagePersisted`, `lastAppVersion` |
+| `meta` | `key` | `nodeId`, `clock`, `tableVersions`, `catalog`, `restTimer`, `housekeepingAt`, `storagePersisted`, `lastAppVersion`, and one `training.dismissedOrders.<workoutId>` row per workout (a typed template-literal key in `MetaValues`: `Record<slotKey, number[]>`, the suggested set rows the user deleted; device-local, never synced; the finish, discard and delete actions clear it, housekeeping sweeps the rows of workouts that no longer exist, §5.4) |
 | `catalogFoods` | `key` | CatalogFood (§11) |
 | `catalogExercises` | `id` | CatalogExercise (§11) |
 | `foodCache` | `key, lastUsedAt, gtin` | `{key, gtin, food, fetchedAt, lastUsedAt}` for UPC-shard and OFF foods; LRU of 5,000 |
@@ -756,6 +756,8 @@ Daily, at idle, in one tab (Web Lock `castiron-housekeeping`):
 - Trim `foodCache` to 5,000 rows by `lastUsedAt` and `diagnostics` to 500.
 - After an app version change, retry the `foreign` rows through the pull apply step (`setForeignRetry`, registered by
   B4b when the sync engine starts via `app/boot.ts`'s optional `startSync` hook; §3.2, §7.2).
+- Delete the `training.dismissedOrders.<workoutId>` `meta` rows whose workout is missing or deleted (for example
+  deleted on another device).
 - Write `meta.housekeepingAt`.
 
 ### 5.5 Export and import

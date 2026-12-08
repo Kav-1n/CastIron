@@ -1,0 +1,14 @@
+Elilarasi ended its turn without answering this, so I am raising it with you. Only Kavin can decide it, and nothing waits on it until the glyph review ends (about 07:00 to 07:30 UTC).
+
+The movement glyphs are ready for Kavin's look. Claude Opus redrew all of them on Lucide's 24 px grid with a 2 px stroke and one figure style. There are 16: squat, hinge, lunge, horizontal push, vertical push, horizontal pull, vertical pull, carry, core, conditioning, mobility, curl, extension, raise, leg isolation, and a plain barbell for custom exercises with no pattern or muscle.
+
+The pictures are on the server in /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-glyphs/.shots/UI-glyphs/:
+- contact-sheet-1x.png and contact-sheet-2x.png show every glyph at the three sizes the app uses (32, 40 and 56 px discs) in today's dark theme, the new light and dark themes and both increased-contrast versions, with what maps to each glyph and how many catalog exercises use it.
+- lucide-comparison.png puts the glyphs next to ten Lucide icons the app already uses, at the same sizes.
+- library-list-390x844.png, library-list-1440x900.png, library-detail-390x844.png and library-detail-1440x900.png show them in the exercise library on a phone and a desktop.
+
+My own first look, before the review: carry, vertical push, raise, conditioning and leg isolation read well. Curl, extension, vertical pull, core, horizontal pull and mobility are hard to recognise at the 40 px list size, and every figure fills only about half of its disc, so the glyphs look small in the list.
+
+Gemini Neon is now reviewing every glyph against Kavin's bar (dispatch ctx_d0afd016c124, about 1 to 2 hours) and will name any that must be redrawn. The glyphs merge only after that review passes and Kavin says OK.
+
+What I need from Kavin: OK as they are, or which glyphs to redraw and how (for example "curl should show the dumbbell at the shoulder", or "make the figures fill more of the disc"). A redraw round would take Claude Opus about 1 to 2 hours. It does not move deploy-ready, because the restyle can start without the glyphs and add them when they merge.

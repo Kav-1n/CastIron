@@ -1,0 +1,41 @@
+UI-theme re-review 1 (phase A fix-ups, c8c6831) came back FIX NEEDED. Please fold these two items into phase B.
+
+The reviewer is claude-opus-5-5, dispatch ctx_96305599a4a7. The full text is in the "Re-review 1" section of
+docs/notes/UI-theme-review.md on origin/Kav1n/ui-theme-review (632578d). Read it with:
+git fetch origin && git show origin/Kav1n/ui-theme-review:docs/notes/UI-theme-review.md
+
+R1, major: the forced-colours fix makes Settings and Targets text unreadable.
+- Where: forced-color-adjust: none on [aria-current='page'] and [data-selected], in apps/web/src/ui/tokens.css
+  lines 1079 to 1088 (mirrored in docs/design/tokens.css).
+- Cause: forced-color-adjust is inherited. Descendants that set their own token colour (text-fg, text-fg-muted,
+  checkbox boxes, switch thumbs) keep that colour and are drawn on the parent's Highlight, at 1.09 to 2.18:1.
+- What fails: the active Settings section nav item and its description, and the React Aria checkbox and switch labels.
+  This happens on every /settings/* section and on /targets, at 1440 and 390, in forced light and forced dark.
+- Before c8c6831 the backplate kept this text readable, so it is a regression.
+- Fix, using the reviewer's options:
+  (a) keep none only where the whole subtree inherits currentColor (the Shell nav links, the brand link, segmented
+  items), and add :is(<those selectors>) * { color: inherit; } with fill and stroke currentColor on icons;
+  (b) take [data-selected] off the Highlight rule for React Aria checkbox, switch and radio roots, whose selected state
+  already shows through the control.
+  Use one or both.
+
+R2, minor: the completed set row keeps its token background under none.
+- [data-ui='set-row'][data-completed='true'] has the same specificity as .set-row[data-completed='true'] in
+  apps/web/src/features/training/logger/setRow.css:79. setRow.css loads later and wins, so the row paints
+  var(--status-success-soft) instead of Highlight.
+- Fix: preferably drop the set row from the none list; its inputs already reset to auto, and this stays inside
+  tokens.css.
+
+Test:
+- Extend the forced-colours E2E in e2e/theme.spec.ts to walk every visible descendant of each element with
+  forced-color-adjust: none, on /today, /settings/diary, /targets and a completed set row.
+- Require each colour, background and border to be a system colour or transparent.
+- The reviewer's audit function is in
+  /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-theme-review/.shots/UI-theme-review/specs/forced.spec.ts;
+  copy it.
+- Show that the new assertion fails against c8c6831's rule, then passes with your fix.
+- Take forced-colours screenshots of /settings/diary and /targets, light and dark, at 1440x900 and 390x844.
+
+Keep docs/design/tokens.css byte-identical to apps/web/src/ui/tokens.css. Add an "R1 and R2" entry to your note
+(docs/notes/UI-theme.md). When you finish phase B, include R1 and R2 in your worker_done. The same Opus reviewer
+re-reviews them together with phase B.
