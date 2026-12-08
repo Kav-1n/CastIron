@@ -263,10 +263,9 @@ test.describe('UI-refresh Part B: training logger', () => {
     await openLogger(page);
     // The status is words a sighted touch or keyboard user can read, not a glyph with a tooltip.
     await expect.poll(() => headerShowsText(page, 'Screen awake')).toBe(true);
-    // The floating session bar overlaps the bottom of the list on phones; count only what it leaves visible.
-    await expect(
-      page.getByRole('complementary', { name: 'Active session controls' }),
-    ).toBeVisible();
+    // Part A hides the floating active-workout bar on the logger route, so with no rest timer
+    // running the fold is the top of the tab bar. `rowsAboveFold` takes whatever is fixed lowest.
+    await expect(page.getByRole('complementary', { name: 'Active session controls' })).toBeHidden();
     await page.waitForLoadState('networkidle');
     await page.evaluate(() => {
       window.scrollTo(0, 0);
@@ -274,8 +273,9 @@ test.describe('UI-refresh Part B: training logger', () => {
     const count = await rowsAboveFold(page);
     test.info().annotations.push({ type: 'rows-above-fold', description: String(count) });
     console.log(`rows-above-fold: ${String(count)}`);
-    // Base (db8d182) shows 5 rows; B3 asks for at least one more.
-    expect(count).toBeGreaterThanOrEqual(6);
+    // Base (db8d182) shows 5 rows; B3 asked for at least one more. With Part A's logger route (no
+    // floating active-workout bar) 7 fit: the 7th ends 23 px above the tab bar on Chromium, 29 px on WebKit.
+    expect(count).toBeGreaterThanOrEqual(7);
   });
 
   test('[TR-9] the KPI strip shows duration, volume and sets and stays under the header while scrolling', async ({
@@ -482,6 +482,65 @@ test.describe('UI-refresh Part B: training logger', () => {
     });
   });
 
+  test('[TR-3] the finish summary scrolls in the sheet body only: Save and Done stay reachable', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedTwoExerciseWorkout(page);
+    await openLogger(page);
+    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Workout complete' });
+    const save = sheet.getByRole('button', { name: 'Save as new routine' });
+    const done = sheet.getByRole('button', { name: 'Done', exact: true });
+    await expect(save).toBeVisible({ timeout: 15_000 });
+
+    for (const [width, height] of [
+      [390, 844],
+      [320, 700],
+      [1440, 900],
+    ] as const) {
+      for (const size of ['', '200%']) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate((s) => {
+          document.documentElement.style.fontSize = s;
+        }, size);
+        const where = `${String(width)}x${String(height)} ${size || '100%'} text`;
+        // One scroller: the sheet body. The summary no longer caps its own height.
+        await expect
+          .poll(
+            () =>
+              sheet.evaluate(
+                (dialog) =>
+                  [...dialog.querySelectorAll<HTMLElement>('*')].filter((el) => {
+                    const cs = getComputedStyle(el);
+                    return (
+                      /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1
+                    );
+                  }).length,
+              ),
+            { message: `nested vertical scrollers at ${where}` },
+          )
+          .toBeLessThanOrEqual(1);
+        await save.scrollIntoViewIfNeeded();
+        await expect(save, `Save reachable at ${where}`).toBeInViewport({ ratio: 1 });
+        await expect(done, `Done in view at ${where}`).toBeInViewport({ ratio: 1 });
+        // The body scrolls to its end, so nothing past the last block is cut off.
+        const reachesEnd = await sheet.evaluate((dialog) => {
+          const body = [...dialog.querySelectorAll<HTMLElement>('*')].find((el) =>
+            /(auto|scroll)/.test(getComputedStyle(el).overflowY),
+          );
+          if (!body) return true;
+          body.scrollTop = body.scrollHeight;
+          return Math.abs(body.scrollHeight - body.clientHeight - body.scrollTop) <= 1;
+        });
+        expect(reachesEnd, `sheet body scrolls to its end at ${where}`).toBe(true);
+      }
+    }
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '';
+    });
+  });
+
   test('[TR-3] the name field is a 44 px target and shares its row with kg and Finish at 320 px', async ({
     page,
   }) => {
@@ -548,12 +607,16 @@ test.describe('UI-refresh Part B: training logger', () => {
 
   test('[TR-3] the logger passes axe in forced colours, and the done rows keep a visible bar', async ({
     page,
+    browserName,
   }) => {
     await page.emulateMedia({ colorScheme: 'light', forcedColors: 'active' });
     await page.setViewportSize({ width: 390, height: 844 });
     await seedTwoExerciseWorkout(page);
     await openLogger(page);
-    await expectNoAxeViolations(page);
+    // Axe runs where forced colours are emulated the Windows way (Chromium), as in theme.spec.ts;
+    // WebKit does not restyle the page, so axe there would audit the normal palette. The bar check
+    // below runs on every project.
+    if (browserName === 'chromium') await expectNoAxeViolations(page);
     const bars = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('[data-ui="set-row"]')].map((row) => ({
         done: row.dataset.completed === 'true',
@@ -694,5 +757,113 @@ test.describe('UI-refresh Part B: training screens', () => {
     await page.keyboard.press('Tab');
     await expect(tip).toHaveText('Duplicate');
     expect(await tip.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('1px');
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`[TR-6] the Train hub with no program passes axe in ${colorScheme} forced colours`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== 'chromium', 'Chromium emulates Windows forced-colors mode');
+      await page.emulateMedia({ colorScheme, forcedColors: 'active' });
+      await seedTwoExerciseWorkout(page, 'Upper A', 'completed');
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.goto('/train');
+        // The accent link paints as a control (ButtonFace and ButtonText), like a Button.
+        const starter = page.getByRole('link', { name: 'Choose a starter program' });
+        await expect(starter).toBeVisible({ timeout: 15_000 });
+        await expect(starter).toHaveAttribute('data-ui', 'control');
+        await page.waitForLoadState('networkidle');
+        await test.step(`/train at ${String(width)} px`, async () => {
+          await expectNoAxeViolations(page);
+        });
+      }
+    });
+  }
+
+  test('[TR-6] every training route reflows at 320 and 390 px with 200% text', async ({ page }) => {
+    test.setTimeout(120_000);
+    await seedTrainingScreens(page);
+    // The active logger at 200% text is covered by the header and strip reflow test; this visits
+    // the completed one with the other six routes.
+    const routes = [...SCREENS, ['Logger (completed)', `/train/workout/${WORKOUT_ID}`] as const];
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+      for (const [label, url] of routes) {
+        await page.goto(url);
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({
+          timeout: 15_000,
+        });
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        // Polled: WebKit can report the old layout for a frame after the text size change. `boxes`
+        // is how far any box reaches past the viewport, skipping boxes inside a scroller or a clip
+        // (they cannot widen the page) and the muscle map, which UI-muscles sizes with a container
+        // query. Page overflow must be 0, or no more than the map's own reach until UI-muscles lands;
+        // the map's reach is recorded as an annotation.
+        const measure = () =>
+          page.evaluate(() => {
+            const doc = document.documentElement;
+            const vw = doc.clientWidth;
+            const main = document.querySelector('main') ?? document.body;
+            const contained = (el: HTMLElement) => {
+              for (let p = el.parentElement; p && p !== main; p = p.parentElement) {
+                if (getComputedStyle(p).overflowX !== 'visible') return true;
+              }
+              return false;
+            };
+            let boxes = 0;
+            let map = 0;
+            for (const el of main.querySelectorAll<HTMLElement>('*')) {
+              const reach = el.getBoundingClientRect().right - vw;
+              if (reach <= 0 || contained(el)) continue;
+              if (el.closest('[data-ui="muscle-map"]')) map = Math.max(map, reach);
+              else boxes = Math.max(boxes, reach);
+            }
+            return {
+              page: Math.max(0, doc.scrollWidth - vw),
+              boxes: Math.round(boxes),
+              map: Math.round(map),
+            };
+          });
+        await expect
+          .poll(
+            async () => {
+              const { page: pageOverflow, boxes, map } = await measure();
+              return { boxes, beyondMap: Math.max(0, pageOverflow - map) };
+            },
+            { message: `${label} at ${String(width)} px, 200% text` },
+          )
+          .toEqual({ boxes: 0, beyondMap: 0 });
+        const { map, page: pageNow } = await measure();
+        if (map > 0) {
+          test.info().annotations.push({
+            type: 'muscle-map-overflow',
+            description: `${label} at ${String(width)} px: ${String(map)} px (page ${String(pageNow)} px)`,
+          });
+        }
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '';
+        });
+      }
+    }
+  });
+
+  test('[TR-6] the routines list column is 340 px wide at 1440 px', async ({ page }) => {
+    await seedTrainingScreens(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/train/routines');
+    await expect(page.getByRole('button', { name: 'Duplicate', exact: true }).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    const width = await page.evaluate(() => {
+      const grid = [...document.querySelectorAll<HTMLElement>('main [style]')].find(
+        (el) => el.style.getPropertyValue('--split-list-w') !== '',
+      );
+      return grid?.firstElementChild?.getBoundingClientRect().width ?? 0;
+    });
+    expect(width).toBeCloseTo(340, 0);
   });
 });
