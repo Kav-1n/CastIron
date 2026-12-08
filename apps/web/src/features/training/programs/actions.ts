@@ -324,6 +324,8 @@ export interface StartOrResumeScheduledWorkoutOptions {
   readonly now?: Date;
   readonly readiness?: ReadinessScore | null;
   readonly isDeload?: boolean;
+  /** When `true` and `settings.training.readinessPrompt` is enabled, returns `{ kind: 'needsReadiness' }` for new starts instead of writing immediately. */
+  readonly respectReadinessPrompt?: boolean;
 }
 
 export async function startOrResumeScheduledWorkout(
@@ -331,6 +333,7 @@ export async function startOrResumeScheduledWorkout(
 ): Promise<
   | { readonly kind: 'started'; readonly workout: TableRecord<'workouts'> }
   | { readonly kind: 'needsAdapt'; readonly routineId: string }
+  | { readonly kind: 'needsReadiness' }
 > {
   const opts: StartOrResumeScheduledWorkoutOptions =
     nowOrOptions instanceof Date ? { now: nowOrOptions } : nowOrOptions;
@@ -339,6 +342,13 @@ export async function startOrResumeScheduledWorkout(
   const active = await listActiveWorkouts();
   if (active[0]) {
     return { kind: 'started', workout: active[0] };
+  }
+
+  if (opts.respectReadinessPrompt) {
+    const settings = await getSettings();
+    if (settings.training.readinessPrompt) {
+      return { kind: 'needsReadiness' };
+    }
   }
 
   const [program, allWorkouts] = await Promise.all([getActiveProgram(), listAll('workouts')]);
@@ -368,6 +378,23 @@ export async function startOrResumeScheduledWorkout(
     ...(opts.isDeload !== undefined ? { isDeload: opts.isDeload } : {}),
   });
   return { kind: 'started', workout: empty };
+}
+
+/**
+ * Navigation target for the `training.startWorkout` quick action (`features/training/index.ts`):
+ * - Active workout present → resumes immediately (`/train/workout/<id>`, never prompts).
+ * - `settings.training.readinessPrompt === true` → navigates to `/train?start=1` so the hub opens
+ *   the shared `ReadinessPromptSheet` for the up-next (or empty) workout.
+ * - Otherwise → starts immediately via `startOrResumeScheduledWorkout`.
+ */
+export async function runStartWorkoutQuickAction(now?: Date): Promise<string> {
+  const result = await startOrResumeScheduledWorkout({
+    ...(now ? { now } : {}),
+    respectReadinessPrompt: true,
+  });
+  if (result.kind === 'started') return `/train/workout/${result.workout.id}`;
+  if (result.kind === 'needsReadiness') return '/train?start=1';
+  return '/train';
 }
 
 // ----------------------------------------------------------------------------------------------------------

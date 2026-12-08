@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Play, Plus, SkipForward } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
-import { isReadOnlyRecord, useSettings } from '@/db';
+import { isReadOnlyRecord } from '@/db';
 import { formatDayHeading, todayDay } from '@/lib/dates';
 import { formatDuration } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
@@ -29,12 +29,11 @@ import { findUnfittingRoutineSlots } from '../programs/adapt';
 import { resolveUpNext } from '../programs/schedule';
 import { StartRoutineSheet } from '../programs/StartRoutineSheet';
 import { PROGRAM_COPY, type ReadinessScore } from '../progression/copy';
-import { ReadinessPromptSheet } from '../progression/ReadinessPromptSheet';
+import { useReadinessStart } from '../progression/useReadinessStart';
 import { useActiveProgram, useRoutines } from '../routines/data';
 
 export function TrainingTodayCard() {
   const navigate = useNavigate();
-  const settings = useSettings();
   const activeWorkout = useActiveWorkout();
   const completedWorkouts = useCompletedWorkouts();
   const activeProgram = useActiveProgram();
@@ -61,12 +60,9 @@ export function TrainingTodayCard() {
     readiness: null,
     opener: null,
   });
-  const [readinessPromptState, setReadinessPromptState] = useState<{
-    readonly open: boolean;
-    readonly mode: 'scheduled' | 'empty';
-    readonly workoutLabel: string | null;
-    readonly opener: HTMLElement | null;
-  }>({ open: false, mode: 'empty', workoutLabel: null, opener: null });
+  const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
+    isBusy: starting,
+  });
 
   useEffect(() => {
     if (!activeWorkout) return;
@@ -169,7 +165,7 @@ export function TrainingTodayCard() {
       } catch (err) {
         pushToast({
           variant: 'error',
-          message: err instanceof Error ? err.message : 'Could not start workout.',
+          message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
         });
       } finally {
         setStarting(false);
@@ -178,16 +174,11 @@ export function TrainingTodayCard() {
 
     const handleStartScheduled = (opener: HTMLElement | null) => {
       if (starting) return;
-      if (settings.training.readinessPrompt) {
-        setReadinessPromptState({
-          open: true,
-          mode: 'scheduled',
-          workoutLabel: nextRoutine.name,
-          opener,
-        });
-        return;
-      }
-      void startScheduledNow(null, opener);
+      startWithReadiness({
+        workoutLabel: nextRoutine.name,
+        opener,
+        onStart: (readiness) => startScheduledNow(readiness, opener),
+      });
     };
 
     const handleSkipDay = async () => {
@@ -210,7 +201,7 @@ export function TrainingTodayCard() {
       } catch (err) {
         pushToast({
           variant: 'error',
-          message: err instanceof Error ? err.message : 'Could not skip day.',
+          message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotSkipDay,
         });
       } finally {
         setSkipping(false);
@@ -271,24 +262,12 @@ export function TrainingTodayCard() {
           onError={(err) => {
             pushToast({
               variant: 'error',
-              message: err instanceof Error ? err.message : 'Could not start workout.',
+              message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
             });
           }}
         />
 
-        <ReadinessPromptSheet
-          isOpen={readinessPromptState.open && readinessPromptState.mode === 'scheduled'}
-          onOpenChange={(open) => {
-            setReadinessPromptState((prev) => ({ ...prev, open }));
-          }}
-          workoutLabel={readinessPromptState.workoutLabel}
-          opener={readinessPromptState.opener}
-          isBusy={starting}
-          onSelect={async (score) => {
-            setReadinessPromptState((prev) => ({ ...prev, open: false }));
-            await startScheduledNow(score, readinessPromptState.opener);
-          }}
-        />
+        {readinessPrompt}
       </Card>
     );
   }
@@ -308,7 +287,7 @@ export function TrainingTodayCard() {
     } catch (err) {
       pushToast({
         variant: 'error',
-        message: err instanceof Error ? err.message : 'Could not start workout.',
+        message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
       });
     } finally {
       setStarting(false);
@@ -334,16 +313,11 @@ export function TrainingTodayCard() {
             isDisabled={starting}
             leadingIcon={<Plus className="h-4 w-4" />}
             onPress={(e) => {
-              if (settings.training.readinessPrompt) {
-                setReadinessPromptState({
-                  open: true,
-                  mode: 'empty',
-                  workoutLabel: 'Empty workout',
-                  opener: e.target instanceof HTMLElement ? e.target : null,
-                });
-                return;
-              }
-              void startEmptyNow(null);
+              startWithReadiness({
+                workoutLabel: 'Empty workout',
+                opener: e.target instanceof HTMLElement ? e.target : null,
+                onStart: (readiness) => startEmptyNow(readiness),
+              });
             }}
           >
             Start empty workout
@@ -352,19 +326,7 @@ export function TrainingTodayCard() {
         </div>
       </div>
 
-      <ReadinessPromptSheet
-        isOpen={readinessPromptState.open && readinessPromptState.mode === 'empty'}
-        onOpenChange={(open) => {
-          setReadinessPromptState((prev) => ({ ...prev, open }));
-        }}
-        workoutLabel={readinessPromptState.workoutLabel}
-        opener={readinessPromptState.opener}
-        isBusy={starting}
-        onSelect={async (score) => {
-          setReadinessPromptState((prev) => ({ ...prev, open: false }));
-          await startEmptyNow(score);
-        }}
-      />
+      {readinessPrompt}
     </Card>
   );
 }

@@ -28,7 +28,8 @@ import { useGyms, useSubstitutionLookup } from '../gyms';
 import { startWorkoutFromRoutine } from '../programs/actions';
 import { findUnfittingRoutineSlots } from '../programs/adapt';
 import { StartRoutineSheet } from '../programs/StartRoutineSheet';
-import { ROUTINE_COPY } from '../progression/copy';
+import { PROGRAM_COPY, ROUTINE_COPY, type ReadinessScore } from '../progression/copy';
+import { useReadinessStart } from '../progression/useReadinessStart';
 import { parseRoutinesSearch } from '../routes';
 import {
   activeRoutineFolders,
@@ -55,14 +56,18 @@ export function RoutinesPage() {
   const [startSheetState, setStartSheetState] = useState<{
     readonly open: boolean;
     readonly routine: TableRecord<'routines'> | null;
+    readonly readiness: ReadinessScore | null;
     readonly opener: HTMLElement | null;
-  }>({ open: false, routine: null, opener: null });
+  }>({ open: false, routine: null, readiness: null, opener: null });
   const [folderDialog, setFolderDialog] = useState<
     | { readonly kind: 'closed' }
     | { readonly kind: 'rename'; readonly from: string; readonly draft: string }
     | { readonly kind: 'move'; readonly routine: TableRecord<'routines'>; readonly draft: string }
   >({ kind: 'closed' });
   const [startingId, setStartingId] = useState<string | null>(null);
+  const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
+    isBusy: startingId !== null,
+  });
 
   const folder = search.folder ?? '';
   const query = search.q ?? '';
@@ -116,31 +121,40 @@ export function RoutinesPage() {
     return filtered[0] ?? null;
   }, [creatingOnDesktop, filtered, routines, selectedId]);
 
-  const handleStartRoutine = async (
+  const startRoutineNow = async (
     routine: TableRecord<'routines'>,
+    readiness: ReadinessScore | null,
     opener: HTMLElement | null,
   ) => {
-    if (activeWorkout) {
-      void navigate({ to: '/train/workout/$id', params: { id: activeWorkout.id } });
-      return;
-    }
     const unfitting = findUnfittingRoutineSlots(routine.exercises, activeGym, lookup);
     if (unfitting.length > 0) {
-      setStartSheetState({ open: true, routine, opener });
+      setStartSheetState({ open: true, routine, readiness, opener });
       return;
     }
     setStartingId(routine.id);
     try {
-      const created = await startWorkoutFromRoutine({ routine });
+      const created = await startWorkoutFromRoutine({ routine, readiness });
       void navigate({ to: '/train/workout/$id', params: { id: created.id } });
     } catch (err) {
       pushToast({
         variant: 'error',
-        message: err instanceof Error ? err.message : 'Could not start workout.',
+        message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
       });
     } finally {
       setStartingId(null);
     }
+  };
+
+  const handleStartRoutine = (routine: TableRecord<'routines'>, opener: HTMLElement | null) => {
+    if (activeWorkout) {
+      void navigate({ to: '/train/workout/$id', params: { id: activeWorkout.id } });
+      return;
+    }
+    startWithReadiness({
+      workoutLabel: routine.name,
+      opener,
+      onStart: (readiness) => startRoutineNow(routine, readiness, opener),
+    });
   };
 
   const handleArchiveToggle = async (routine: TableRecord<'routines'>) => {
@@ -376,7 +390,7 @@ export function RoutinesPage() {
                     isDisabled={startingId === routine.id}
                     leadingIcon={<Play className="h-3.5 w-3.5" />}
                     onPress={(e) => {
-                      void handleStartRoutine(
+                      handleStartRoutine(
                         routine,
                         e.target instanceof HTMLElement ? e.target : null,
                       );
@@ -461,7 +475,7 @@ export function RoutinesPage() {
             updateSearch({ selected: saved.id });
           }}
           onStart={(r, opener) => {
-            void handleStartRoutine(r, opener);
+            handleStartRoutine(r, opener);
           }}
           onResume={(id) => {
             void navigate({ to: '/train/workout/$id', params: { id } });
@@ -536,6 +550,7 @@ export function RoutinesPage() {
           setStartSheetState((prev) => ({ ...prev, open }));
         }}
         routine={startSheetState.routine}
+        readiness={startSheetState.readiness}
         opener={startSheetState.opener}
         onStarted={(workout) => {
           void navigate({ to: '/train/workout/$id', params: { id: workout.id } });
@@ -543,10 +558,12 @@ export function RoutinesPage() {
         onError={(err) => {
           pushToast({
             variant: 'error',
-            message: err instanceof Error ? err.message : 'Could not start workout.',
+            message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
           });
         }}
       />
+
+      {readinessPrompt}
 
       <ModalDialog
         isOpen={folderDialog.kind !== 'closed'}

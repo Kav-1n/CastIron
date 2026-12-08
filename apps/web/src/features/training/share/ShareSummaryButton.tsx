@@ -2,7 +2,7 @@
  * Reusable `"Share summary card"` button for `FinishSummarySheet` and completed `WorkoutLoggerPage`
  * (PRD TR-11, WB-1, WB-2).
  */
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Share2 } from 'lucide-react';
 import { toKg, type ExerciseId, type TableRecord } from '@castiron/core/schema';
 import { workoutPrs, type HistorySet } from '@castiron/core/training';
@@ -106,28 +106,53 @@ export function ShareSummaryButton({
 }: ShareSummaryButtonProps) {
   const settings = useSettings();
   const [busy, setBusy] = useState(false);
+  const preparedRef = useRef<{ readonly blob: Blob; readonly title: string } | null>(null);
+  const preparePromiseRef = useRef<Promise<{
+    readonly blob: Blob;
+    readonly title: string;
+  } | null> | null>(null);
+
+  const buildPreparedCard = useCallback(async () => {
+    const resolvedPrCount =
+      prCount !== undefined ? prCount : await computePrCountOnDemand(workout, sets, exercisesById);
+    const data = buildShareCardData({
+      workout,
+      sets,
+      exercisesById,
+      prCount: resolvedPrCount,
+      massUnit: settings.units.mass,
+      distanceUnit: settings.units.length === 'in' ? 'mi' : 'km',
+    });
+    const { blob } = await renderShareCardPng(data);
+    return { blob, title: data.workoutName };
+  }, [exercisesById, prCount, sets, settings.units.length, settings.units.mass, workout]);
+
+  // Pre-render the PNG on mount so tapping Share calls navigator.share synchronously within user activation.
+  useEffect(() => {
+    let cancelled = false;
+    preparedRef.current = null;
+    const task = buildPreparedCard()
+      .then((card) => {
+        if (!cancelled) preparedRef.current = card;
+        return card;
+      })
+      .catch(() => null);
+    preparePromiseRef.current = task;
+    return () => {
+      cancelled = true;
+    };
+  }, [buildPreparedCard]);
 
   const handleShare = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      const resolvedPrCount =
-        prCount !== undefined
-          ? prCount
-          : await computePrCountOnDemand(workout, sets, exercisesById);
-      const data = buildShareCardData({
-        workout,
-        sets,
-        exercisesById,
-        prCount: resolvedPrCount,
-        massUnit: settings.units.mass,
-        distanceUnit: settings.units.length === 'in' ? 'mi' : 'km',
-      });
-      const { blob } = await renderShareCardPng(data);
+      const prepared =
+        preparedRef.current ?? (await preparePromiseRef.current) ?? (await buildPreparedCard());
       const result = await deliverShareCardPng({
-        blob,
+        blob: prepared.blob,
         day: workout.day,
-        title: data.workoutName,
+        title: prepared.title,
       });
       if (result.method === 'shared') {
         announcePolite(SHARE_CARD_COPY.sharedToast);

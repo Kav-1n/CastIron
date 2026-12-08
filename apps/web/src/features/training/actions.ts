@@ -273,3 +273,53 @@ export async function removeWorkoutExercise(
     },
   };
 }
+
+export interface FinishActiveWorkoutResult {
+  readonly workout: TableRecord<'workouts'> | null;
+  readonly finishedNow: boolean;
+}
+
+/**
+ * Idempotently finishes a workout only when its stored status is still `'active'`, inside one
+ * Dexie `rw` transaction so a double tap, key repeat, stale prop, or second tab cannot finish
+ * or advance a program twice. When already `'completed'` (or not `'active'`), writes nothing
+ * (preserving `endedAt`) and returns `finishedNow: false`.
+ */
+export async function finishActiveWorkout(
+  workoutId: string,
+  nowMs = Date.now(),
+): Promise<FinishActiveWorkoutResult> {
+  const db = getDb();
+  const result = await db.transaction(
+    'rw',
+    ['workouts', 'outbox', 'meta', 'syncState'],
+    async (): Promise<FinishActiveWorkoutResult> => {
+      const current = await db.workouts.get(workoutId);
+      if (!current || current.deleted) {
+        return { workout: null, finishedNow: false };
+      }
+      if (current.status !== 'active') {
+        return { workout: current, finishedNow: false };
+      }
+      const endedAt = Math.max(current.startedAt, nowMs);
+      const updated = await put(
+        'workouts',
+        {
+          ...workoutToPutInput(current),
+          status: 'completed',
+          endedAt,
+        },
+        db,
+      );
+      return { workout: updated, finishedNow: true };
+    },
+  );
+  if (result.finishedNow) {
+    const timer = await getMeta(db, 'restTimer');
+    if (timer && timer.workoutId === workoutId) {
+      await clearRestTimer();
+    }
+    await clearDismissedOrders(workoutId);
+  }
+  return result;
+}

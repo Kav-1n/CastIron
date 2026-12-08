@@ -20,6 +20,7 @@ import { lbToKg } from '@castiron/core/units';
 import {
   getSettings,
   isReadOnlyRecord,
+  listByIndex,
   put,
   useCatalogStatus,
   useRecord,
@@ -39,10 +40,11 @@ import { pushToast } from '@/ui/Toast';
 import {
   deleteWorkoutAndSets,
   discardWorkout,
-  finishWorkout,
+  finishActiveWorkout,
   removeWorkoutExercise,
   replaceWorkoutExercise,
   workoutToPutInput,
+  type FinishActiveWorkoutResult,
 } from '../actions';
 import { ExerciseHistoryPanel } from '../components/ExerciseHistoryPanel';
 import { MuscleMap } from '../components/MuscleMap';
@@ -60,7 +62,7 @@ import {
 } from '../data';
 import { checkWorkoutSize } from '../sizeGuards';
 import { advanceProgramOnWorkoutFinish } from '../programs/actions';
-import { DELOAD_COPY } from '../progression/copy';
+import { DELOAD_COPY, PROGRAM_COPY, READINESS_COPY } from '../progression/copy';
 import { applyDeloadToWorkoutSlots } from '../progression/deload';
 import { LoggerDeloadBanner } from '../progression/DeloadBanner';
 import { ShareSummaryButton } from '../share/ShareSummaryButton';
@@ -201,6 +203,9 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   const [focusedSlotKey, setFocusedSlotKey] = useState<string | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
   const [sizeWarning, setSizeWarning] = useState<string | null>(null);
+  const finishingWorkoutIdRef = useRef<string | null>(null);
+  const [finishingWorkoutId, setFinishingWorkoutId] = useState<string | null>(null);
+  const finishing = finishingWorkoutId === id;
 
   // Add / Replace exercise sheet state (fitsOnly remembered in memory for this workout, starts ON).
   const [sheetState, setSheetState] = useState<{
@@ -573,25 +578,34 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   };
 
   const handleFinish = async () => {
-    let completed: TableRecord<'workouts'>;
+    if (finishingWorkoutIdRef.current === workout.id) return;
+    finishingWorkoutIdRef.current = workout.id;
+    setFinishingWorkoutId(workout.id);
+    let result: FinishActiveWorkoutResult;
     try {
-      completed = await finishWorkout(workout);
+      result = await finishActiveWorkout(workout.id);
     } catch (err) {
+      if (finishingWorkoutIdRef.current === workout.id) {
+        finishingWorkoutIdRef.current = null;
+      }
+      setFinishingWorkoutId((prev) => (prev === workout.id ? null : prev));
       handleWriteError(err);
       return;
     }
+    const completed = result.workout ?? workout;
     setFinishedSnapshot(completed);
     setSummaryOpen(true);
-    try {
-      await advanceProgramOnWorkoutFinish(completed, storedSets);
-    } catch (err) {
-      pushToast({
-        variant: 'error',
-        message:
-          err instanceof Error
-            ? `Workout saved, but program progress could not update: ${err.message}`
-            : 'Workout saved, but program progress could not update.',
-      });
+    if (result.finishedNow) {
+      try {
+        await advanceProgramOnWorkoutFinish(completed, storedSets);
+      } catch (err) {
+        pushToast({
+          variant: 'error',
+          message: PROGRAM_COPY.programProgressUpdateFailed(
+            err instanceof Error ? err.message : undefined,
+          ),
+        });
+      }
     }
   };
 
@@ -867,7 +881,22 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                   onPress={() => {
                     void (async () => {
                       for (const other of otherActiveWorkouts) {
-                        await finishWorkout(other);
+                        const res = await finishActiveWorkout(other.id);
+                        if (res.finishedNow && res.workout) {
+                          const otherSets = await listByIndex('sets', 'workoutId', {
+                            equals: other.id,
+                          });
+                          try {
+                            await advanceProgramOnWorkoutFinish(res.workout, otherSets);
+                          } catch (err) {
+                            pushToast({
+                              variant: 'error',
+                              message: PROGRAM_COPY.programProgressUpdateFailed(
+                                err instanceof Error ? err.message : undefined,
+                              ),
+                            });
+                          }
+                        }
                       }
                       pushToast({ variant: 'success', message: 'Finished other workout' });
                     })();
@@ -1242,7 +1271,9 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
               {formatDayHeading(workout.day)} ·{' '}
               {formatDuration(elapsedSec, isActive ? 'elapsed' : 'summary')}
               {workout.isDeload ? ` · ${DELOAD_COPY.deloadBadge}` : ''}
-              {workout.readiness !== null ? ` · Readiness ${String(workout.readiness)}/5` : ''}
+              {workout.readiness !== null
+                ? ` · ${READINESS_COPY.loggerBadge(workout.readiness)}`
+                : ''}
               {wakeLockHeld ? ' · Wake lock on' : ''}
             </span>
           </div>
@@ -1264,6 +1295,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
             <Button
               variant="primary"
               size="sm"
+              isDisabled={finishing}
               leadingIcon={<Check className="h-4 w-4" />}
               onPress={() => {
                 void handleFinish();

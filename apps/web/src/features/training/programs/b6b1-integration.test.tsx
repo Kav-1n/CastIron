@@ -42,9 +42,11 @@ import {
   openDb,
   put,
 } from '@/db';
-import { todayDay } from '@/lib/dates';
+import { todayDay, weekdayOf } from '@/lib/dates';
 import { onboardingSteps } from '@/features/onboarding';
 import { ToastRegion } from '@/ui/Toast';
+import * as trainingActions from '../actions';
+import { contributions as trainingContributions } from '../index';
 import { catalogRowToExercise } from '../data';
 import { ExerciseDetailView } from '../exercises/ExerciseDetailView';
 import { writeGyms } from '../gymWrite';
@@ -1175,5 +1177,328 @@ describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adap
     expect(await screen.findByText(/Workout complete/i)).toBeInTheDocument();
     expect((await getRecord('workouts', activeW.id))?.status).toBe('completed');
     spy.mockRestore();
+  });
+
+  it('[PG-3] [PG-4] fix round 2 (issue 13): finishActiveWorkout & handleFinish prevent double finish/advance, disable Finish while in flight, keep endedAt on completed row, and advance on Finish other', async () => {
+    const user = userEvent.setup();
+    const today = todayDay();
+
+    // 1. GZCLP Day 0 double-finish race: two concurrent finishActiveWorkout calls + UI double tap.
+    const gz = await instantiateProgramTemplate('gzclp', {
+      startDay: today,
+      schemeState: { ...defaultGzclpState('kg') },
+    });
+    const slotKey = makeUuid(900);
+    const activeGz = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(901),
+        status: 'active',
+        startedAt: 1_700_000_000_000,
+        programId: gz.programId,
+        programDayIndex: 0,
+        isDeload: false,
+        exercises: [
+          {
+            key: slotKey,
+            exerciseId: 'fx:Barbell_Squat',
+            supersetGroup: null,
+            restSec: null,
+            notes: '',
+            target: { sets: [], suggestion: null },
+          },
+        ],
+      }),
+    );
+    await Promise.all(
+      [0, 1, 2, 3, 4].map((i) =>
+        put(
+          'sets',
+          makeSetInput(activeGz.id, slotKey, 'fx:Barbell_Squat', {
+            id: makeUuid(910 + i),
+            order: (i + 1) * 1000,
+            weight: { value: 60, unit: 'kg' },
+            reps: 3,
+            completedAt: 1_700_000_100_000,
+          }),
+        ),
+      ),
+    );
+
+    let releaseFinish!: () => void;
+    const finishGate = new Promise<void>((resolve) => {
+      releaseFinish = resolve;
+    });
+    const realFinishActive = trainingActions.finishActiveWorkout;
+    const finishSpy = vi
+      .spyOn(trainingActions, 'finishActiveWorkout')
+      .mockRejectedValueOnce(new Error('transient finish failure'))
+      .mockImplementation(async (workoutId, nowMs) => {
+        await finishGate;
+        return realFinishActive(workoutId, nowMs ?? 1_700_000_500_000);
+      });
+
+    const root = createRootRoute({
+      component: () => (
+        <>
+          <Outlet />
+          <ToastRegion />
+        </>
+      ),
+    });
+    const routes = [
+      createRoute({
+        getParentRoute: () => root,
+        path: '/train/workout/$id',
+        component: WorkoutLoggerPage,
+      }),
+      createRoute({ getParentRoute: () => root, path: '/train', component: () => <h1>Train</h1> }),
+    ];
+    const history = createMemoryHistory({ initialEntries: [`/train/workout/${activeGz.id}`] });
+    const router = createRouter({ routeTree: root.addChildren(routes), history });
+    render(<RouterProvider router={router} />);
+
+    const finishBtn = await screen.findByRole('button', { name: 'Finish' });
+    // If finishActiveWorkout rejects, the guard releases and Finish re-enables for retry.
+    await user.click(finishBtn);
+    await waitFor(() => {
+      expect(finishBtn).toBeEnabled();
+    });
+    expect(finishSpy).toHaveBeenCalledTimes(1);
+
+    // Retry starts finishing; button is immediately disabled while in flight.
+    await user.click(finishBtn);
+    await waitFor(() => {
+      expect(finishBtn).toBeDisabled();
+    });
+    // Attempt a second click before the first resolves: blocked by ref & disabled state.
+    await user.click(finishBtn);
+    expect(finishSpy).toHaveBeenCalledTimes(2);
+
+    releaseFinish();
+    expect(await screen.findByText(/Workout complete/i)).toBeInTheDocument();
+    await waitFor(async () => {
+      const prog = await getRecord('programs', gz.programId);
+      const t1Squat = (
+        prog?.schemeState as
+          { t1?: { squat?: { load?: { value?: number }; stage?: number } } } | undefined
+      )?.t1?.squat;
+      // 60 -> 65 kg ONCE and stage stays 0 (a second advance would have failed stage 0 -> 1).
+      expect(t1Squat?.load?.value).toBe(65);
+      expect(t1Squat?.stage).toBe(0);
+    });
+    const storedCompleted = await getRecord('workouts', activeGz.id);
+    expect(storedCompleted?.status).toBe('completed');
+    const firstEndedAt = storedCompleted?.endedAt;
+    expect(firstEndedAt).toBe(1_700_000_500_000);
+    finishSpy.mockRestore();
+
+    // 2. Data-path idempotency: calling finishActiveWorkout again on an already-completed workout
+    // writes nothing (endedAt unchanged) and returns finishedNow: false.
+    const secondRes = await trainingActions.finishActiveWorkout(activeGz.id, 1_700_999_999_999);
+    expect(secondRes.finishedNow).toBe(false);
+    expect(secondRes.workout?.endedAt).toBe(firstEndedAt);
+    expect((await getRecord('workouts', activeGz.id))?.endedAt).toBe(firstEndedAt);
+
+    // Also test two concurrent data-layer calls on a fresh active workout -> exactly one finishes.
+    const raceWorkout = await put(
+      'workouts',
+      makeWorkoutInput({ id: makeUuid(920), status: 'active', startedAt: 1_700_000_000_000 }),
+    );
+    const [r1, r2] = await Promise.all([
+      trainingActions.finishActiveWorkout(raceWorkout.id, 1_700_000_200_000),
+      trainingActions.finishActiveWorkout(raceWorkout.id, 1_700_000_900_000),
+    ]);
+    expect([r1.finishedNow, r2.finishedNow].filter(Boolean)).toHaveLength(1);
+    cleanup();
+
+    // 3. "Finish other" in dual-active-workout banner finishes the other workout and advances its program.
+    const rot = await instantiateProgramTemplate('fullBody3', {
+      startDay: today,
+      schedule: { type: 'rotation' },
+    });
+    const otherActive = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(930),
+        name: 'Other Rotation Day',
+        status: 'active',
+        programId: rot.programId,
+        programDayIndex: 0,
+      }),
+    );
+    const currentActive = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(931),
+        name: 'Current Workout',
+        status: 'active',
+      }),
+    );
+    const history2 = createMemoryHistory({
+      initialEntries: [`/train/workout/${currentActive.id}`],
+    });
+    const router2 = createRouter({ routeTree: root.addChildren(routes), history: history2 });
+    render(<RouterProvider router={router2} />);
+
+    const finishOtherBtn = await screen.findByRole('button', { name: 'Finish other' });
+    await user.click(finishOtherBtn);
+    await waitFor(async () => {
+      expect((await getRecord('workouts', otherActive.id))?.status).toBe('completed');
+      expect(readRotationCursor((await getRecord('programs', rot.programId))?.schemeState)).toBe(1);
+    });
+  });
+
+  it('[PG-3] [TD-2] fix round 2 (issue 15a & 15b): Today card & training.startWorkout skip completed-today weekday workout, and error toasts catch rejected start/skip', async () => {
+    const user = userEvent.setup();
+    const today = todayDay();
+    const todayWd = weekdayOf(today);
+    const tomorrowWd = (todayWd + 1) % 7;
+
+    const rA = await put('routines', {
+      id: makeUuid(950),
+      name: 'Done Today Routine',
+      folder: 'Split',
+      notes: '',
+      archived: false,
+      exercises: [
+        {
+          key: makeUuid(951),
+          exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+          supersetGroup: null,
+          restSec: null,
+          notes: '',
+          sets: [
+            {
+              kind: 'working',
+              reps: { min: 5, max: 5 },
+              load: { value: 60, unit: 'kg' },
+              rir: 2,
+              durationSec: null,
+              distance: null,
+            },
+          ],
+          progression: { rule: 'double', increment: null },
+        },
+      ],
+    });
+    const rB = await put('routines', {
+      id: makeUuid(952),
+      name: 'Next Scheduled Routine',
+      folder: 'Split',
+      notes: '',
+      archived: false,
+      exercises: [
+        {
+          key: makeUuid(953),
+          exerciseId: 'fx:Barbell_Squat',
+          supersetGroup: null,
+          restSec: null,
+          notes: '',
+          sets: [
+            {
+              kind: 'working',
+              reps: { min: 5, max: 5 },
+              load: { value: 80, unit: 'kg' },
+              rir: 2,
+              durationSec: null,
+              distance: null,
+            },
+          ],
+          progression: { rule: 'double', increment: null },
+        },
+      ],
+    });
+    const prog = await put('programs', {
+      id: makeUuid(954),
+      name: 'Weekday Done Test',
+      templateId: null,
+      routineIds: [rA.id, rB.id],
+      schedule: { type: 'weekdays', days: [todayWd, tomorrowWd] },
+      startDay: today,
+      endedDay: null,
+      active: true,
+      deloadEveryWeeks: null,
+      schemeState: {},
+    });
+    await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(955),
+        day: today,
+        status: 'completed',
+        endedAt: Date.now(),
+        programId: prog.id,
+        programDayIndex: 0,
+        routineId: rA.id,
+      }),
+    );
+
+    // 15a: Today card moves to Next Scheduled Routine (does NOT re-offer Done Today Routine).
+    renderTrainingApp('/today');
+    expect(
+      await screen.findByRole('button', { name: 'Start Next Scheduled Routine' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start Done Today Routine' })).toBeNull();
+
+    // 15b: TrainingTodayCard handleSkipDay toast catch (does not throw).
+    const skipSpy = vi
+      .spyOn(programActions, 'skipProgramDay')
+      .mockRejectedValueOnce(new Error('today skip failed'));
+    await user.click(screen.getByRole('button', { name: 'Skip day' }));
+    expect(await screen.findByText('today skip failed')).toBeInTheDocument();
+    skipSpy.mockRestore();
+    cleanup();
+
+    // 15b: TrainHubProgramSections handleSkipDay & HubDesktopRoutinesSection.handleStart toast catches.
+    renderTrainingApp('/train');
+    await screen.findByRole('button', { name: 'Start Next Scheduled Routine' });
+    const hubSkipSpy = vi.spyOn(programActions, 'skipProgramDay').mockRejectedValueOnce('raw');
+    await user.click(screen.getByRole('button', { name: 'Skip day' }));
+    expect(await screen.findByText('Could not skip day.')).toBeInTheDocument();
+    hubSkipSpy.mockRestore();
+
+    const hubStartSpy = vi
+      .spyOn(programActions, 'startWorkoutFromRoutine')
+      .mockRejectedValueOnce(new Error('routine too big'));
+    const desktopStartBtns = screen.getAllByRole('button', { name: 'Start' });
+    await user.click(desktopStartBtns[0] as HTMLElement);
+    expect(await screen.findByText('routine too big')).toBeInTheDocument();
+    hubStartSpy.mockRestore();
+    cleanup();
+
+    // 15a: Global training.startWorkout quick action starts Next Scheduled Routine (not completed rA).
+    const startAction = trainingContributions.quickActions?.find(
+      (qa) => qa.id === 'training.startWorkout',
+    );
+    expect(startAction).toBeDefined();
+    const navigated: string[] = [];
+    if (startAction?.run) {
+      await startAction.run({
+        navigate: (to: string) => {
+          navigated.push(to);
+        },
+      });
+    }
+    expect(navigated).toHaveLength(1);
+    const createdWorkouts = (await listAll('workouts')).filter((w) => w.status === 'active');
+    expect(createdWorkouts).toHaveLength(1);
+    expect(createdWorkouts[0]?.routineId).toBe(rB.id);
+    expect(createdWorkouts[0]?.programDayIndex).toBe(1);
+
+    // 15b: training.startWorkout quick action catches rejection and toasts PROGRAM_COPY.couldNotStartWorkout.
+    render(<ToastRegion />);
+    const qaSpy = vi
+      .spyOn(programActions, 'startOrResumeScheduledWorkout')
+      .mockRejectedValueOnce('non-error');
+    if (startAction?.run) {
+      await expect(
+        startAction.run({
+          navigate: vi.fn(),
+        }),
+      ).resolves.toBeUndefined();
+    }
+    expect(await screen.findByText('Could not start workout.')).toBeInTheDocument();
+    qaSpy.mockRestore();
   });
 });

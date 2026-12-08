@@ -23,7 +23,9 @@ import { SplitPane } from '@/ui/SplitPane';
 import { SearchInput } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { deleteWorkoutAndSets, startEmptyWorkout } from '../actions';
-import { useAllExercises, useCompletedWorkouts } from '../data';
+import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
+import { PROGRAM_COPY } from '../progression/copy';
+import { useReadinessStart } from '../progression/useReadinessStart';
 import { parseHistorySearch, type HistorySearch } from '../routes';
 
 const PAGE_SIZE = 40;
@@ -41,12 +43,17 @@ export function HistoryPage() {
       ? (rawSearch as Record<string, unknown>)
       : {},
   );
+  const activeWorkout = useActiveWorkout();
   const completed = useCompletedWorkouts();
   const allSets = useLiveQuery(() => listAll('sets'), []);
   const { byId: exercisesById } = useAllExercises();
 
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [startingEmpty, setStartingEmpty] = useState(false);
+  const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
+    isBusy: startingEmpty,
+  });
 
   const query = search.q ?? '';
   const selectedId = search.selected ?? null;
@@ -160,14 +167,35 @@ export function HistoryPage() {
             ) : (
               <Button
                 variant="primary"
-                onPress={() => {
-                  void (async () => {
-                    const created = await startEmptyWorkout();
-                    void navigate({ to: '/train/workout/$id', params: { id: created.id } });
-                  })();
+                isDisabled={startingEmpty}
+                onPress={(e) => {
+                  if (activeWorkout) {
+                    void navigate({ to: '/train/workout/$id', params: { id: activeWorkout.id } });
+                    return;
+                  }
+                  startWithReadiness({
+                    workoutLabel: 'Empty workout',
+                    opener: e.target instanceof HTMLElement ? e.target : null,
+                    onStart: async (readiness) => {
+                      if (startingEmpty) return;
+                      setStartingEmpty(true);
+                      try {
+                        const created = await startEmptyWorkout({ readiness });
+                        void navigate({ to: '/train/workout/$id', params: { id: created.id } });
+                      } catch (err) {
+                        pushToast({
+                          variant: 'error',
+                          message:
+                            err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
+                        });
+                      } finally {
+                        setStartingEmpty(false);
+                      }
+                    },
+                  });
                 }}
               >
-                Start workout
+                {activeWorkout ? 'Resume workout' : 'Start workout'}
               </Button>
             )
           }
@@ -398,6 +426,8 @@ export function HistoryPage() {
           You can undo this immediately afterwards.
         </p>
       </AlertDialog>
+
+      {readinessPrompt}
     </div>
   );
 }

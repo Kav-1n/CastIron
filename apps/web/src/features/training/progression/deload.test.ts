@@ -443,6 +443,121 @@ describe('[PG-5] deloadSignals mapping, scheduled cadence, snooze & banner copy'
     expect(isDeloadBannerVisible({ suggest: true }, addDays(TODAY, 7), until)).toBe(true);
     expect(isDeloadBannerVisible({ suggest: false }, addDays(TODAY, 7), until)).toBe(false);
   });
+
+  it('hides fatigue banner the day after a completed deload, excludes deload sessions from lifts, and keeps scheduled reset', () => {
+    const bench = 'fx:Barbell_Bench_Press_-_Medium_Grip';
+    const squat = 'fx:Barbell_Squat';
+    const k1 = makeUuid(160);
+    const k2 = makeUuid(161);
+
+    // E2E scenario: 2 declining lifts (bench & squat) + 3 low-readiness sessions in the last 14 days.
+    const w1 = makeCompletedWorkout({
+      id: makeUuid(162),
+      day: addDays(TODAY, -10),
+      startedAt: Date.parse('2026-11-28T10:00:00Z'),
+      readiness: 2,
+    });
+    const w2 = makeCompletedWorkout({
+      id: makeUuid(163),
+      day: addDays(TODAY, -6),
+      startedAt: Date.parse('2026-12-02T10:00:00Z'),
+      readiness: 2,
+    });
+    const w3 = makeCompletedWorkout({
+      id: makeUuid(164),
+      day: addDays(TODAY, -2),
+      startedAt: Date.parse('2026-12-06T10:00:00Z'),
+      readiness: 1,
+    });
+    const baseSets = [
+      makeSetRecord(w1.id, k1, bench, { weight: { value: 100, unit: 'kg' }, reps: 8, rpe: 8 }),
+      makeSetRecord(w1.id, k2, squat, { weight: { value: 140, unit: 'kg' }, reps: 5, rpe: 8 }),
+      makeSetRecord(w2.id, k1, bench, { weight: { value: 92.5, unit: 'kg' }, reps: 8, rpe: 8.5 }),
+      makeSetRecord(w2.id, k2, squat, { weight: { value: 130, unit: 'kg' }, reps: 5, rpe: 8.5 }),
+      makeSetRecord(w3.id, k1, bench, { weight: { value: 87.5, unit: 'kg' }, reps: 8, rpe: 9 }),
+      makeSetRecord(w3.id, k2, squat, { weight: { value: 122.5, unit: 'kg' }, reps: 5, rpe: 9 }),
+    ];
+
+    // Before deload: banner fires (2+ signals).
+    const beforeRes = evaluateDeloadSignals({
+      completedWorkouts: [w1, w2, w3],
+      allSets: baseSets,
+      exercisesById,
+      bodyweightKgOn: bw80,
+      today: TODAY,
+      deloadEveryWeeks: null,
+    });
+    expect(beforeRes.signals.suggest).toBe(true);
+    expect(beforeRes.signals.signalCount).toBeGreaterThanOrEqual(2);
+
+    // Complete a deload workout with lighter (-10%) loads yesterday; check banner on TODAY (next day).
+    const deloadDay = addDays(TODAY, -1);
+    const deloadWorkout = makeCompletedWorkout({
+      id: makeUuid(165),
+      day: deloadDay,
+      startedAt: Date.parse('2026-12-07T10:00:00Z'),
+      isDeload: true,
+      readiness: 2,
+    });
+    const deloadSets = [
+      makeSetRecord(deloadWorkout.id, k1, bench, {
+        weight: { value: 77.5, unit: 'kg' },
+        reps: 8,
+        rpe: 6,
+      }),
+      makeSetRecord(deloadWorkout.id, k2, squat, {
+        weight: { value: 110, unit: 'kg' },
+        reps: 5,
+        rpe: 6,
+      }),
+    ];
+
+    const sessionsAfterDeload = buildFatigueSessions({
+      completedWorkouts: [w1, w2, w3, deloadWorkout],
+      allSets: [...baseSets, ...deloadSets],
+      exercisesById,
+      bodyweightKgOn: bw80,
+      today: TODAY,
+    });
+    expect(sessionsAfterDeload).toEqual([]);
+
+    // Scheduled path (first workout 35 days ago, deloadEveryWeeks: 4) also resets after completed deload.
+    const wOld = makeCompletedWorkout({
+      id: makeUuid(166),
+      day: addDays(TODAY, -35),
+      startedAt: Date.parse('2026-11-03T10:00:00Z'),
+    });
+    const allWorkouts = [wOld, w1, w2, w3, deloadWorkout];
+    const afterRes = evaluateDeloadSignals({
+      completedWorkouts: allWorkouts,
+      allSets: [...baseSets, ...deloadSets],
+      exercisesById,
+      bodyweightKgOn: bw80,
+      today: TODAY,
+      deloadEveryWeeks: 4,
+    });
+    expect(afterRes.signals.suggest).toBe(false);
+    expect(afterRes.signals.decliningLifts).toBe(0);
+    expect(afterRes.signals.lowReadinessSessions).toBe(0);
+    expect(afterRes.signals.scheduled).toBe(false);
+    expect(computeWeeksSinceDeload(allWorkouts, TODAY)).toBe(0);
+  });
+
+  it('uses singular "every week" for 1-week deload cadence and plural "every N weeks" otherwise', () => {
+    const scheduledInput = {
+      signalCount: 0,
+      decliningLifts: 0,
+      avgMatchedRpeChange: null,
+      lowReadinessSessions: 0,
+      scheduled: true,
+    };
+    expect(formatDeloadBannerMessage(scheduledInput, 1, 'en-US')).toBe(
+      'Deload week due — your program plans one every week. Start a deload week (−50% sets, −10% load)?',
+    );
+    expect(formatDeloadBannerMessage(scheduledInput, 4, 'en-US')).toBe(
+      'Deload week due — your program plans one every 4 weeks. Start a deload week (−50% sets, −10% load)?',
+    );
+  });
 });
 
 describe('[PG-5] deloadPrescription transforms and trailing-deload progression isolation', () => {

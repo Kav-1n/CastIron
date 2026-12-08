@@ -77,12 +77,32 @@ function setRpeValue(set: Pick<TableRecord<'sets'>, 'rpe' | 'rir'>): number | nu
  * - `loadKg` follows B6b-1's `Exposure` mapping (`toKg`, `bodyweightLoadKg`); `rpe` falls back to
  *   `10 - rir`, else `null`. Exercises with no completed working set get no entry.
  */
+function compareWorkoutOrder(
+  a: Pick<TableRecord<'workouts'>, 'day' | 'startedAt' | 'id'>,
+  b: Pick<TableRecord<'workouts'>, 'day' | 'startedAt' | 'id'>,
+): number {
+  return a.day.localeCompare(b.day) || a.startedAt - b.startedAt || a.id.localeCompare(b.id);
+}
+
 export function buildFatigueSessions(input: BuildFatigueSessionsInput): FatigueSession[] {
   const { completedWorkouts, allSets, exercisesById, bodyweightKgOn, today } = input;
 
+  // Completed deload workouts reset fatigue tracking: exclude deload sessions and anything on or
+  // before the latest completed deload so the banner stays hidden right after finishing a deload.
+  let latestCompletedDeload: TableRecord<'workouts'> | null = null;
+  for (const w of completedWorkouts) {
+    if (w.deleted || w.status !== 'completed' || !w.isDeload) continue;
+    if (latestCompletedDeload === null || compareWorkoutOrder(w, latestCompletedDeload) > 0) {
+      latestCompletedDeload = w;
+    }
+  }
+
   const eligibleWorkouts = completedWorkouts
     .filter((w) => {
-      if (w.deleted || w.status !== 'completed') return false;
+      if (w.deleted || w.status !== 'completed' || w.isDeload) return false;
+      if (latestCompletedDeload !== null && compareWorkoutOrder(w, latestCompletedDeload) <= 0) {
+        return false;
+      }
       const daysAgo = diffDays(w.day, today);
       return daysAgo >= 0 && daysAgo < PROGRESSION_RULE.fatigueDays;
     })

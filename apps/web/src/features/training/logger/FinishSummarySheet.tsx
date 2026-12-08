@@ -84,9 +84,10 @@ export function FinishSummarySheet({
   const [savedWorkoutId, setSavedWorkoutId] = useState<string | null>(null);
   const routineSaved = savedWorkoutId === workout.id;
 
-  // B6b-2 TR-9: "Update routine template" state for live, non-archived, writable source routines.
+  // B6b-2 TR-9: "Update routine template" state for live, non-archived, writable source routines
+  // (hidden for deload workouts so reduced sets/loads are never written back to the template).
   const linkedRoutine = useRecord('routines', workout.routineId);
-  const canShowUpdateRoutine = isRoutineUpdatable(linkedRoutine);
+  const canShowUpdateRoutine = !workout.isDeload && isRoutineUpdatable(linkedRoutine);
   const [updatingRoutine, setUpdatingRoutine] = useState(false);
   const [updatedRoutineState, setUpdatedRoutineState] = useState<{
     readonly workoutId: string;
