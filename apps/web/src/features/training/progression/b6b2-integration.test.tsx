@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { StrictMode } from 'react';
-import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   createMemoryHistory,
@@ -59,7 +59,7 @@ import { ShareSummaryButton } from '../share/ShareSummaryButton';
 import { makeSetInput, makeUuid, makeWorkoutInput } from '../test/fixtures';
 import { TrainingTodayCard } from '../today/TrainingTodayCard';
 import { READINESS_COPY } from './copy';
-import { resetSessionDeloadDismissalForTests } from './deload';
+import { resetSessionDeloadDismissalForTests, useDeloadBannerState } from './deload';
 import { default531TrainingMaxes, defaultGzclpState } from './schemes';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -1290,11 +1290,13 @@ describe('B6b-2 integration: Readiness, Deloads, Update routine template & Share
         prCount={1}
       />,
     );
-    // ... while a changed set (new updatedAt) does, exactly once.
+    // ... while a changed set (a real write, so a new hlc) does, exactly once.
+    const s1Edited = await put('sets', { ...s1, reps: 7 });
+    expect(s1Edited.hlc).not.toBe(s1.hlc);
     view.rerender(
       <ShareSummaryButton
         workout={{ ...workout }}
-        sets={[{ ...s1, updatedAt: s1.updatedAt + 1 }]}
+        sets={[s1Edited]}
         exercisesById={new Map(exercisesById)}
         prCount={1}
       />,
@@ -1302,5 +1304,57 @@ describe('B6b-2 integration: Readiness, Deloads, Update routine template & Share
     await waitFor(() => {
       expect(toBlobSpy).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('[PG-5] useDeloadBannerState follows the local day across midnight on its own', async () => {
+    const lateEvening = new Date(2026, 5, 10, 23, 59, 0);
+    const today = '2026-06-10';
+    // The first completed workout is 6 days back: weeksSinceDeload is 0 today and 1 tomorrow.
+    await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(1090),
+        day: addDays(today, -6),
+        startedAt: lateEvening.getTime() - 6 * 86_400_000,
+        endedAt: lateEvening.getTime() - 6 * 86_400_000 + 3600_000,
+        status: 'completed',
+        name: 'First session',
+      }),
+    );
+
+    // 23:59 local time. Only Date and the timeout pair are faked, and they also move with real time,
+    // so fake-indexeddb, Dexie and waitFor keep working.
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      now: lateEvening,
+      shouldAdvanceTime: true,
+    });
+    try {
+      expect(todayDay()).toBe(today);
+
+      function Probe() {
+        const state = useDeloadBannerState();
+        return (
+          <output data-testid="deload-weeks">
+            {state.loading ? 'loading' : String(state.weeksSinceDeload)}
+          </output>
+        );
+      }
+      render(<Probe />);
+      await waitFor(() => {
+        expect(screen.getByTestId('deload-weeks')).toHaveTextContent(/^0$/);
+      });
+
+      // Cross local midnight with nothing else re-rendering the hook.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2 * 60_000);
+      });
+      expect(todayDay()).toBe(addDays(today, 1));
+      await waitFor(() => {
+        expect(screen.getByTestId('deload-weeks')).toHaveTextContent(/^1$/);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

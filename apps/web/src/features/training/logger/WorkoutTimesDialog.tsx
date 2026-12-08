@@ -6,7 +6,9 @@
  *   when end clock time is earlier than start clock time, and live `Duration` summary line.
  * - Active workout: `Start time` only (on `workout.day`).
  * - Inline field errors tied via `aria-describedby` (`TextField` + `FieldError`), with `Save`
- *   disabled (`isDisabled`, K33) while invalid or saving.
+ *   disabled (`isDisabled`) while invalid or saving. `isDisabled` dates from the K33 workaround;
+ *   K33 is fixed (`ui/Button` now keeps a pending state locally, so `isPending` would also work),
+ *   and the disabled state is kept because it also covers the invalid case.
  */
 import { useId, useLayoutEffect, useState, type SyntheticEvent } from 'react';
 import type { Day, TableRecord } from '@castiron/core/schema';

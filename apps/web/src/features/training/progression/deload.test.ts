@@ -922,16 +922,22 @@ describe('[TR-9] [PG-8] Update routine template: slot matching, gymAdapt & K17 s
     const kDefault = makeUuid(702);
     const kCustom = makeUuid(703);
     const kLeftOut = makeUuid(704);
+    const kLeftOutDefault = makeUuid(705);
     const routine = makeRoutineRecord([
       makeRoutineSlot(kOff, bench),
       makeRoutineSlot(kDefault, squat),
       makeRoutineSlot(kCustom, pullup),
       { ...makeRoutineSlot(kLeftOut, bench), restSec: 0 },
+      { ...makeRoutineSlot(kLeftOutDefault, squat), restSec: null },
     ]);
     const workout = makeCompletedWorkout({
       id: makeUuid(700),
       routineId: routine.id,
-      gymAdapt: { gymId: makeUuid(799), swappedKeys: [], leftOutKeys: [kLeftOut] },
+      gymAdapt: {
+        gymId: makeUuid(799),
+        swappedKeys: [],
+        leftOutKeys: [kLeftOut, kLeftOutDefault],
+      },
       exercises: [
         { ...makeWorkoutSlot(kOff, bench), restSec: 0 },
         { ...makeWorkoutSlot(kDefault, squat), restSec: null },
@@ -958,6 +964,7 @@ describe('[TR-9] [PG-8] Update routine template: slot matching, gymAdapt & K17 s
       [kDefault, null],
       [kCustom, 45],
       [kLeftOut, 0],
+      [kLeftOutDefault, null],
     ]);
   });
 

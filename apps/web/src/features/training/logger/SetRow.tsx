@@ -827,7 +827,7 @@ export function SetRow({
             isDisabled={readOnly}
             data-ui="control"
             aria-label={`${setDesc} options${values.pain ? ', pain flagged' : ''}`}
-            className={`relative inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-sm)] border text-[length:var(--text-sm)] font-bold cursor-pointer ${values.kind === 'warmup' ? 'border-info bg-info-soft text-info-text' : values.pain ? 'border-warning bg-warning-soft text-warning-text' : 'border-line-control bg-surface-interactive text-fg hover:bg-surface-interactive-hover'}`}
+            className={`relative inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-sm)] border text-[length:var(--text-sm)] font-bold cursor-pointer ${values.kind === 'warmup' ? 'border-info bg-info-soft text-info-text' : values.pain ? 'border-warning bg-warning-soft text-warning-text' : 'border-transparent bg-transparent text-fg-muted hover:bg-surface-interactive hover:text-fg'}`}
           >
             <span>{badgeSymbol(values.kind, workingIndex)}</span>
             {values.pain ? (

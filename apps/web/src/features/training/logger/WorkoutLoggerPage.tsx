@@ -28,8 +28,9 @@ import {
   useSettings,
   type PutInput,
 } from '@/db';
-import { formatDayHeading } from '@/lib/dates';
-import { formatDuration, formatMass, formatMeasureMass } from '@/lib/format';
+import { formatDayHeading, formatRelativeDay } from '@/lib/dates';
+import { useCurrentDay } from '@/lib/useCurrentDay';
+import { formatMass, formatMeasureMass } from '@/lib/format';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -79,6 +80,8 @@ import {
   type SlotKeypadController,
 } from './ExerciseSlotCard';
 import { FinishSummarySheet } from './FinishSummarySheet';
+import { WorkoutKpiStrip } from './WorkoutKpiStrip';
+import { WorkoutNameField } from './WorkoutNameField';
 import { PlateCalculatorSheet } from './PlateCalculatorSheet';
 import {
   evaluateSupersetStep,
@@ -203,8 +206,8 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   const isActive = workout?.status === 'active';
   const readOnly = workout != null && isReadOnlyRecord('workouts', workout);
   const wakeLockHeld = useWorkoutWakeLock(isActive && settings.training.wakeLock);
+  const currentDay = useCurrentDay();
 
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [nameDraft, setNameDraft] = useState('');
   const [notesDraft, setNotesDraft] = useState('');
   const [focusedSlotKey, setFocusedSlotKey] = useState<string | null>(null);
@@ -284,16 +287,19 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     }
   }
 
-  // Live 1s elapsed timer while active.
-  useEffect(() => {
-    if (!isActive) return;
-    const timer = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [isActive]);
+  // Working rows per card, for the KPI strip's "done / planned" count (UI-refresh B4).
+  const [workingRowCounts, setWorkingRowCounts] = useState<ReadonlyMap<string, number>>(
+    () => new Map(),
+  );
+  const handleWorkingRowCount = useCallback((slotKey: string, count: number | null) => {
+    setWorkingRowCounts((prev) => {
+      if (count === null ? !prev.has(slotKey) : prev.get(slotKey) === count) return prev;
+      const next = new Map(prev);
+      if (count === null) next.delete(slotKey);
+      else next.set(slotKey, count);
+      return next;
+    });
+  }, []);
 
   const handleWriteError = useCallback((err: unknown) => {
     setWriteError(
@@ -480,7 +486,8 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
           action={
             <Link
               to="/train"
-              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] bg-accent px-4 text-[length:var(--text-base)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover"
+              data-ui="control"
+              className="inline-flex min-h-[44px] items-center rounded-[8px] bg-accent px-4 text-[length:var(--text-base)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover"
             >
               Back to Train
             </Link>
@@ -520,11 +527,14 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
         handleWriteError(err);
         pushToast({
           variant: 'error',
-          message: LOGGER_COPY.finishOtherFailed(other.name || LOGGER_COPY.unnamedWorkout),
+          message: LOGGER_COPY.finishOtherFailed(other.name.trim() || LOGGER_COPY.unnamedWorkout),
         });
       }
     }
-    if (!failed) pushToast({ variant: 'success', message: LOGGER_COPY.finishedOtherWorkout });
+    if (!failed) {
+      setWriteError(null);
+      pushToast({ variant: 'success', message: LOGGER_COPY.finishedOtherWorkout });
+    }
   };
 
   const handleDiscardOthers = async () => {
@@ -537,11 +547,14 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
         handleWriteError(err);
         pushToast({
           variant: 'error',
-          message: LOGGER_COPY.discardOtherFailed(other.name || LOGGER_COPY.unnamedWorkout),
+          message: LOGGER_COPY.discardOtherFailed(other.name.trim() || LOGGER_COPY.unnamedWorkout),
         });
       }
     }
-    if (!failed) pushToast({ variant: 'neutral', message: LOGGER_COPY.discardedOtherWorkout });
+    if (!failed) {
+      setWriteError(null);
+      pushToast({ variant: 'neutral', message: LOGGER_COPY.discardedOtherWorkout });
+    }
   };
 
   const routineSaved = savedRoutineWorkoutId === workout.id;
@@ -756,11 +769,10 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     setBwInputText('');
   };
 
-  const elapsedSec = isActive
-    ? Math.max(0, Math.floor((nowMs - workout.startedAt) / 1000))
-    : workout.endedAt !== null
-      ? Math.max(0, Math.floor((workout.endedAt - workout.startedAt) / 1000))
-      : 0;
+  const plannedWorkingSets = workout.exercises.reduce(
+    (sum, slot) => sum + (workingRowCounts.get(slot.key) ?? 0),
+    0,
+  );
 
   const replaceSlot =
     sheetState.mode === 'replace' && sheetState.replaceSlotKey
@@ -938,7 +950,6 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     }));
     if (!ok) return false;
 
-    setNowMs(Date.now());
     pushToast({
       variant: 'undo',
       message: HISTORY_COPY.timesUpdatedToast,
@@ -958,7 +969,6 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
               startedAt: prevStartedAt,
               endedAt: restoredEndedAt,
             });
-            setNowMs(Date.now());
           } catch (err) {
             handleWriteError(err);
           }
@@ -988,7 +998,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
 
   const loggerPrimary = (
     <ReadOnlyGuard isReadOnly={readOnly}>
-      <div className={`flex flex-col gap-4 ${keypad ? 'pb-72' : 'pb-20'}`}>
+      <div className={`flex flex-col gap-3 ${keypad ? 'pb-72' : 'pb-20'}`}>
         {/* Deload suggestion banner in logger start header (PG-5) */}
         <LoggerDeloadBanner
           workout={workout}
@@ -1268,6 +1278,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
               onRegisterController={registerSlotController}
               onSetCompleted={handleSetCompleted}
               onWriteError={handleWriteError}
+              onWorkingRowCount={handleWorkingRowCount}
             />
           );
         })}
@@ -1443,81 +1454,100 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     </div>
   );
 
+  // Under the name: an active workout started today says just "Today" (the weekday and date add
+  // nothing there), which leaves room for "· Screen awake" on one line at 390 px. Any other day
+  // keeps the full heading, e.g. "Yesterday · Mon, Dec 7".
+  const headerDay =
+    (isActive && workout.day === currentDay ? formatRelativeDay(workout.day, currentDay) : null) ??
+    formatDayHeading(workout.day, { today: currentDay });
+
   return (
     <div className="flex flex-col">
-      {/* Sticky Logger Header */}
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-3 pt-[calc(var(--space-2)+var(--safe-top))] pb-2 lg:px-6 lg:py-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Link
-            to={isActive ? '/train' : '/train/history'}
-            aria-label={isActive ? 'Back to Train' : 'Back to History'}
-            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-md)] text-accent-text no-underline hover:bg-surface-interactive"
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          </Link>
+      {/* Sticky logger header: back, name, unit, Finish; the KPI strip rides inside it so the
+          totals stay in view while the sets scroll (UI-refresh B4). */}
+      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-1.5 border-b border-line-subtle bg-surface-raised px-3 pt-[calc(var(--space-1)+var(--safe-top))] pb-1.5 lg:px-6 lg:pt-3 lg:pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <div className="flex min-w-0 flex-[1_1_7.5rem] items-center gap-1">
+            <Link
+              to={isActive ? '/train' : '/train/history'}
+              aria-label={isActive ? 'Back to Train' : 'Back to History'}
+              className="-ml-2 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-fg-muted no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg"
+            >
+              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+            </Link>
 
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h1 className="sr-only">{workout.name || 'Workout'}</h1>
-            <input
-              type="text"
-              aria-label="Workout name"
-              disabled={readOnly}
-              maxLength={200}
-              value={nameDraft}
-              onChange={(e) => {
-                setNameDraft(e.target.value);
+            <div className="flex min-w-0 flex-1 flex-col">
+              <h1 className="sr-only">{workout.name || 'Workout'}</h1>
+              <WorkoutNameField
+                value={nameDraft}
+                disabled={readOnly}
+                onChange={setNameDraft}
+                onCommit={() => {
+                  const trimmed = nameDraft.trim() || 'Workout';
+                  if (trimmed !== workout.name) {
+                    void updateWorkout((base) => ({ ...base, name: trimmed }));
+                  }
+                }}
+              />
+              <span className="px-1 text-[length:var(--text-xs)] leading-tight text-fg-tertiary">
+                {headerDay}
+                {workout.isDeload ? ` · ${DELOAD_COPY.deloadBadge}` : ''}
+                {workout.readiness !== null
+                  ? ` · ${READINESS_COPY.loggerBadge(workout.readiness)}`
+                  : ''}
+                {/* Visible words, the same idea as the Settings switch ("Screen wake lock"), so a
+                    sighted touch or keyboard user can read the status without a hover. */}
+                {wakeLockHeld ? ` · ${LOGGER_COPY.wakeLockOn}` : ''}
+              </span>
+            </div>
+          </div>
+
+          {/* May shrink: with 200% text this row wraps under the name and the share label wraps
+              inside its button instead of widening the page. */}
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Switch display unit, currently ${massUnit}`}
+              onPress={() => {
+                void handleToggleUnitPref();
               }}
-              onBlur={() => {
-                const trimmed = nameDraft.trim() || 'Workout';
-                if (trimmed !== workout.name) {
-                  void updateWorkout((base) => ({ ...base, name: trimmed }));
-                }
-              }}
-              className="min-h-[36px] w-full truncate rounded-[var(--radius-sm)] border border-transparent bg-transparent px-1 text-[length:var(--text-lg)] font-bold text-fg hover:border-line-subtle focus:border-line-control focus:bg-surface-raised"
-            />
-            <span className="px-1 text-[length:var(--text-xs)] text-fg-muted">
-              {formatDayHeading(workout.day)} ·{' '}
-              {formatDuration(elapsedSec, isActive ? 'elapsed' : 'summary')}
-              {workout.isDeload ? ` · ${DELOAD_COPY.deloadBadge}` : ''}
-              {workout.readiness !== null
-                ? ` · ${READINESS_COPY.loggerBadge(workout.readiness)}`
-                : ''}
-              {wakeLockHeld ? ' · Wake lock on' : ''}
-            </span>
+            >
+              {massUnit}
+            </Button>
+
+            {isActive && !readOnly ? (
+              <Button
+                variant="primary"
+                size="sm"
+                isDisabled={finishing}
+                leadingIcon={<Check className="h-4 w-4" />}
+                onPress={() => {
+                  void handleFinish();
+                }}
+              >
+                Finish
+              </Button>
+            ) : !isActive ? (
+              <ShareSummaryButton
+                workout={workout}
+                sets={storedSets}
+                exercisesById={exercisesById}
+              />
+            ) : null}
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={`Switch display unit, currently ${massUnit}`}
-            onPress={() => {
-              void handleToggleUnitPref();
-            }}
-          >
-            {massUnit}
-          </Button>
-
-          {isActive && !readOnly ? (
-            <Button
-              variant="primary"
-              size="sm"
-              isDisabled={finishing}
-              leadingIcon={<Check className="h-4 w-4" />}
-              onPress={() => {
-                void handleFinish();
-              }}
-            >
-              Finish
-            </Button>
-          ) : !isActive ? (
-            <ShareSummaryButton workout={workout} sets={storedSets} exercisesById={exercisesById} />
-          ) : null}
-        </div>
+        <WorkoutKpiStrip
+          workout={workout}
+          sets={storedSets}
+          exercisesById={exercisesById}
+          massUnit={massUnit}
+          plannedWorkingSets={plannedWorkingSets}
+        />
       </header>
 
-      <div className="p-3 lg:p-6">
+      <div className="px-3 pt-2 pb-3 lg:p-6">
         <SplitPane
           variant="main-inspector"
           primary={loggerPrimary}

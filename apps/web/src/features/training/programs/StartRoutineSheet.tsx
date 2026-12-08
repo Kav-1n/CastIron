@@ -188,12 +188,12 @@ export function StartRoutineSheet({
         </p>
 
         {unfitting.length > 0 ? (
-          <ul className="m-0 flex list-none flex-col divide-y divide-line-subtle rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-0">
+          <ul className="m-0 flex list-none flex-col divide-y divide-line-subtle rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken p-0">
             {unfitting.map((item) => {
               const swap = adaptPreview?.swaps.find((s) => s.slotKey === item.slotKey);
               return (
                 <li key={item.slotKey} className="flex flex-col gap-0.5 px-3 py-2.5">
-                  <span className="text-[length:var(--text-sm)] font-medium text-fg">
+                  <span className="text-[length:var(--text-sm)] font-semibold text-fg">
                     {item.exerciseName}
                   </span>
                   <span className="text-[length:var(--text-xs)] text-warning-text">

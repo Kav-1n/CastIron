@@ -13,6 +13,7 @@ import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { announcePolite, pushToast } from '@/ui/Toast';
 import { GymSwitcher } from '../components/GymSwitcher';
+import { CAPS_LABEL, ROW_LIST } from '../components/look';
 import { useAllExercises } from '../data';
 import { useGyms, useSubstitutionLookup } from '../gyms';
 import type { TrainHubSectionContext } from '../hub/sections';
@@ -215,18 +216,18 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
           title={`${upNext.badgeLabel} · ${activeProgram.name}`}
           headingLevel={2}
           headerAction={
-            <span className="text-[length:var(--text-xs)] font-medium text-fg-muted">
-              Week {upNext.weekNumber}
-            </span>
+            <span className={`tabular-nums ${CAPS_LABEL}`}>Week {upNext.weekNumber}</span>
           }
         >
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-0.5">
-              <span className="text-[length:var(--text-lg)] font-semibold text-fg">
+              <span className="text-[length:var(--text-lg)] font-bold leading-tight tracking-tight text-fg">
                 {nextRoutine.name}
               </span>
               {exercisePreview ? (
-                <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">{exercisePreview}</p>
+                <p className="m-0 text-[length:var(--text-sm)] text-fg-tertiary">
+                  {exercisePreview}
+                </p>
               ) : null}
             </div>
 
@@ -309,7 +310,8 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to="/train/programs"
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-[length:var(--text-base)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover"
+              data-ui="control"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-[8px] bg-accent px-4 text-[length:var(--text-base)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover motion-safe:transition-colors"
             >
               <Calendar className="h-4 w-4" aria-hidden="true" />
               <span>{PROGRAM_COPY.chooseStarterProgram}</span>
@@ -403,19 +405,22 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
         headerAction={
           <Link
             to="/train/routines"
-            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
+            className="inline-flex min-h-[44px] items-center rounded-[8px] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
           >
             See all
           </Link>
         }
       >
-        <ul className="m-0 flex list-none flex-col divide-y divide-line-subtle p-0">
+        <ul className={ROW_LIST}>
           {activeRoutines.map((routine) => (
-            <li key={routine.id} className="flex items-center justify-between gap-2 py-2">
+            <li
+              key={routine.id}
+              className="flex min-h-[52px] items-center justify-between gap-2 py-1"
+            >
               <Link
                 to="/train/routines/$id"
                 params={{ id: routine.id }}
-                className="min-w-0 flex-1 truncate text-[length:var(--text-sm)] font-medium text-fg no-underline hover:text-accent-text"
+                className="block min-h-[44px] min-w-0 flex-1 truncate py-3 text-[length:var(--text-sm)] leading-5 font-semibold text-fg no-underline hover:text-accent-text"
               >
                 {routine.name}
               </Link>
@@ -478,22 +483,22 @@ export function HubDesktopActiveProgramSection({ ctx }: { readonly ctx: TrainHub
           <Link
             to="/train/programs/$id"
             params={{ id: activeProgram.id }}
-            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
+            className="inline-flex min-h-[44px] items-center rounded-[8px] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
           >
             Edit
           </Link>
         }
       >
         <div className="flex flex-col gap-1">
-          <span className="text-[length:var(--text-base)] font-semibold text-fg">
+          <span className="text-[length:var(--text-base)] font-bold text-fg">
             {activeProgram.name}
           </span>
-          <span className="text-[length:var(--text-sm)] text-fg-muted">
+          <span className="text-[length:var(--text-sm)] text-fg-muted tabular-nums">
             {formatScheduleLine(activeProgram)}
             {upNext ? ` · Week ${String(upNext.weekNumber)}` : ''}
           </span>
           {activeProgram.deloadEveryWeeks !== null ? (
-            <span className="text-[length:var(--text-xs)] text-fg-muted">
+            <span className="text-[length:var(--text-xs)] text-fg-tertiary">
               Deload: {PROGRAM_COPY.deloadEveryNWeeks(activeProgram.deloadEveryWeeks).toLowerCase()}
             </span>
           ) : null}

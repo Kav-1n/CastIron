@@ -4,22 +4,14 @@
  */
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import {
-  Archive,
-  ChevronLeft,
-  Copy,
-  FolderPlus,
-  Pencil,
-  Play,
-  Plus,
-  RotateCcw,
-} from 'lucide-react';
+import { Archive, Copy, FolderPlus, Pencil, Play, Plus, RotateCcw } from 'lucide-react';
 import { NAME_MAX, normalizeText, type TableRecord } from '@castiron/core/schema';
 import { isReadOnlyRecord, useSettings } from '@/db';
 import { formatDuration } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { ModalDialog } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { SplitPane } from '@/ui/SplitPane';
 import { TextField } from '@/ui/TextField';
 import { ToggleButton } from '@/ui/ToggleButton';
@@ -32,6 +24,8 @@ import { StartRoutineSheet } from '../programs/StartRoutineSheet';
 import { PROGRAM_COPY, ROUTINE_COPY, type ReadinessScore } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { parseRoutinesSearch } from '../routes';
+import { IconAction } from '../components/IconAction';
+import { INTERACTIVE } from '../components/look';
 import { ROUTINE_ESTIMATE_COPY } from './copy';
 import {
   activeRoutineFolders,
@@ -356,7 +350,7 @@ export function RoutinesPage() {
           }
         />
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {filtered.map((routine) => {
             const readOnly = isReadOnlyRecord('routines', routine);
             const isSelected = !creatingOnDesktop && selectedRoutine?.id === routine.id;
@@ -375,8 +369,11 @@ export function RoutinesPage() {
             return (
               <li
                 key={routine.id}
-                className={`flex flex-col gap-2.5 rounded-[var(--radius-lg)] border bg-surface-raised p-3.5 transition-colors ${
-                  isSelected ? 'border-accent' : 'border-line-subtle'
+                // The selected routine gets the accent border plus a 1 px outline, so the cue is the
+                // frame's weight as well as its colour. Only from `lg:`, where the editor pane shows
+                // it; below that `selected` is just a leftover search param (as on HistoryPage).
+                className={`flex flex-col rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised ${
+                  isSelected ? 'lg:border-accent lg:outline-1 lg:outline-accent' : ''
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -386,12 +383,12 @@ export function RoutinesPage() {
                       setCreatingOnDesktop(false);
                       updateSearch({ selected: routine.id });
                     }}
-                    className="flex min-w-0 flex-1 flex-col gap-0.5 border-0 bg-transparent p-0 text-left cursor-pointer"
+                    className={`flex min-h-[52px] min-w-0 flex-1 cursor-pointer flex-col gap-0.5 rounded-t-[var(--radius-md)] border-0 bg-transparent px-3 pt-2.5 pb-2 text-left ${INTERACTIVE}`}
                   >
-                    <span className="break-words text-[length:var(--text-base)] font-semibold text-fg">
+                    <span className="break-words text-[length:var(--text-base)] font-bold leading-snug text-fg">
                       {routine.name}
                     </span>
-                    <span className="text-[length:var(--text-xs)] text-fg-muted">
+                    <span className="text-[length:var(--text-sm)] text-fg-muted tabular-nums">
                       {routine.exercises.length}{' '}
                       {routine.exercises.length === 1 ? 'exercise' : 'exercises'}
                       {estimateText ? ` · ${estimateText}` : ''}
@@ -399,14 +396,16 @@ export function RoutinesPage() {
                       {routine.archived ? ' · Archived' : ''}
                     </span>
                     {snippet ? (
-                      <span className="line-clamp-2 text-[length:var(--text-xs)] text-fg-muted">
+                      <span className="line-clamp-2 text-[length:var(--text-xs)] text-fg-tertiary">
                         {snippet}
                       </span>
                     ) : null}
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
+                {/* One action row under a hairline: Start and Edit as labelled buttons, then the three
+                    housekeeping actions as 44 px icon buttons (their accessible names are unchanged). */}
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-line-subtle px-2 py-2">
                   <Button
                     variant="primary"
                     size="sm"
@@ -425,29 +424,24 @@ export function RoutinesPage() {
                   <Link
                     to="/train/routines/$id"
                     params={{ id: routine.id }}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-md)] border border-line-control bg-surface-interactive px-3 text-[length:var(--text-sm)] font-medium text-fg no-underline hover:bg-surface-interactive-hover"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-md)] border border-line-control bg-surface-interactive px-3 text-[length:var(--text-sm)] font-semibold text-fg no-underline hover:bg-surface-interactive-hover"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Edit</span>
                   </Link>
 
                   {!readOnly ? (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        leadingIcon={<Copy className="h-3.5 w-3.5" />}
+                    <div className="ml-auto flex items-center">
+                      <IconAction
+                        label="Duplicate"
+                        icon={Copy}
                         onPress={() => {
                           void handleDuplicate(routine);
                         }}
-                      >
-                        Duplicate
-                      </Button>
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        leadingIcon={<FolderPlus className="h-3.5 w-3.5" />}
+                      />
+                      <IconAction
+                        label="Folder"
+                        icon={FolderPlus}
                         onPress={() => {
                           setFolderDialog({
                             kind: 'move',
@@ -455,27 +449,15 @@ export function RoutinesPage() {
                             draft: routine.folder,
                           });
                         }}
-                      >
-                        Folder
-                      </Button>
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        leadingIcon={
-                          routine.archived ? (
-                            <RotateCcw className="h-3.5 w-3.5" />
-                          ) : (
-                            <Archive className="h-3.5 w-3.5" />
-                          )
-                        }
+                      />
+                      <IconAction
+                        label={routine.archived ? 'Unarchive' : 'Archive'}
+                        icon={routine.archived ? RotateCcw : Archive}
                         onPress={() => {
                           void handleArchiveToggle(routine);
                         }}
-                      >
-                        {routine.archived ? 'Unarchive' : 'Archive'}
-                      </Button>
-                    </>
+                      />
+                    </div>
                   ) : null}
                 </div>
               </li>
@@ -522,21 +504,11 @@ export function RoutinesPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <div className="flex items-center gap-2">
-          <Link
-            to="/train"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-            <span>Train</span>
-          </Link>
-          <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-            Routines
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-2">
+      <PageHeader
+        sticky
+        title="Routines"
+        backLink={{ to: '/train', label: 'Train' }}
+        actions={
           <Button
             variant="primary"
             size="sm"
@@ -555,13 +527,13 @@ export function RoutinesPage() {
           >
             {ROUTINE_COPY.newRoutine}
           </Button>
-        </div>
-      </header>
+        }
+      />
 
       <div className="p-4 lg:p-6">
         <SplitPane
           variant="sidebar-detail"
-          className="lg:grid-cols-[340px_minmax(0,1fr)]"
+          listWidth="340px"
           primary={listPane}
           secondary={editorPane}
         />

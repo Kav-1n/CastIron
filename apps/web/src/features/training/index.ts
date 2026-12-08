@@ -4,9 +4,10 @@
  * Keeps the initial route bundle within budget (ADR-0002):
  * - Screens load lazily via `lazyRouteComponent` in `routes.tsx`.
  * - Today card, Settings sections, ActiveWorkoutBar, and exported UI widgets load lazily via `React.lazy`.
- * - Async public helpers (`searchExercises`, `getExerciseStats`, `exerciseName`, `writeGyms`,
- *   `getSubstitutionLookup`) dynamically import their implementation so `MiniSearch` and training
- *   business modules never enter the initial bundle.
+ * - The write helpers (`writeGyms`, `instantiateProgramTemplate`) dynamically import their implementation.
+ * - `searchExercises`, `getExerciseStats`, `exerciseName` and `getSubstitutionLookup` are plain re-exports:
+ *   this barrel is eager (`app/registry.ts` imports `contributions`), but their modules (and `MiniSearch`)
+ *   only reach the initial bundle if an eager module imports them, which none does (see docs/notes/P2a.md).
  */
 import type { GymSettings, ProgramTemplate, TableRecord } from '@castiron/core/schema';
 import { Dumbbell } from 'lucide-react';

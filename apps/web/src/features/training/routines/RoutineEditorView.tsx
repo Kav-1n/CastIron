@@ -35,6 +35,7 @@ import { NumberField } from '@/ui/NumberField';
 import { Select, type SelectOption } from '@/ui/Select';
 import { TextAreaField, TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
+import { CAPS_LABEL } from '../components/look';
 import { RestPresetControl } from '../components/RestPresetControl';
 import {
   humanizeExerciseId,
@@ -582,7 +583,7 @@ export function RoutineEditorView({
     <div className="flex flex-col gap-4">
       {/* Top action bar — Start stays active even on read-only (v > known) routines */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {existing && onStart ? (
             activeWorkoutId && onResume ? (
               <Button
@@ -619,7 +620,7 @@ export function RoutineEditorView({
           </Button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {onCancel ? (
             <Button variant="ghost" size="sm" onPress={handleRequestCancel}>
               Cancel
@@ -760,9 +761,10 @@ export function RoutineEditorView({
                       dragIndexRef.current = null;
                     }
                   }}
-                  className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-3 sm:p-4"
+                  className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-3 sm:p-4"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                  {/* Banded header, as in the logger's exercise card: sunken, hairline under it. */}
+                  <div className="-mx-3 -mt-3 flex flex-wrap items-center justify-between gap-2 rounded-t-[calc(var(--radius-md)-1px)] border-b border-line-subtle bg-surface-sunken px-3 py-1.5 sm:-mx-4 sm:-mt-4">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
                       {!readOnly && slots.length > 1 ? (
                         <span
@@ -773,8 +775,9 @@ export function RoutineEditorView({
                           <GripVertical className="h-5 w-5" />
                         </span>
                       ) : null}
-                      <h3 className="m-0 min-w-0 break-words text-[length:var(--text-base)] font-semibold text-fg">
-                        {slotIdx + 1}. {exName}
+                      <h3 className="m-0 min-w-0 py-1 text-[0.96875rem] font-bold leading-tight text-fg [overflow-wrap:anywhere]">
+                        <span className="text-fg-tertiary tabular-nums">{slotIdx + 1}.</span>{' '}
+                        {exName}
                       </h3>
                     </div>
 
@@ -911,7 +914,7 @@ export function RoutineEditorView({
 
                   {/* Planned sets table */}
                   <div className="flex flex-col gap-2">
-                    <span className="text-[length:var(--text-sm)] font-medium text-fg">
+                    <span className={`${CAPS_LABEL} tabular-nums`}>
                       Planned sets ({slot.sets.length} / {PLANNED_SETS_MAX})
                     </span>
 
@@ -922,7 +925,7 @@ export function RoutineEditorView({
                         return (
                           <div
                             key={`${slot.key}-set-${String(setIdx)}`}
-                            className="flex flex-wrap items-end gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-2.5"
+                            className="flex flex-wrap items-end gap-2 rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken p-2.5"
                           >
                             <div className="w-28">
                               <Select
