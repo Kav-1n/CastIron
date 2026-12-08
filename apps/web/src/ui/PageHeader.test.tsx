@@ -119,4 +119,50 @@ describe('PageHeader', () => {
     expect(stackedGroup?.className).toContain('flex-wrap');
     expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
   });
+
+  it('reserves the action row below 42rem whatever the actions contain, so late actions keep the height (K60 CLS)', async () => {
+    const actionBoxOf = async (name: string) => {
+      const h1 = await screen.findByRole('heading', { level: 1, name });
+      const row = h1.parentElement?.parentElement?.parentElement;
+      expect(row?.children).toHaveLength(2);
+      return { row, box: row?.children[1] };
+    };
+
+    // One small icon action at first paint, then a wide status pill once data loads: same row rule both times.
+    const { rerender } = renderWithRouter({
+      title: 'Today · Tue, Dec 8',
+      actions: <Button size="sm">More</Button>,
+    });
+    const first = await actionBoxOf('Today · Tue, Dec 8');
+    expect(first.row?.className).toContain('@container');
+    // Full row by default; beside the title only when the row (a size container) is at least 42rem wide.
+    expect(first.box?.className.split(' ')).toEqual(
+      expect.arrayContaining(['basis-full', '@2xl:basis-auto']),
+    );
+    const firstClass = first.box?.className;
+
+    rerender(
+      <PageHeader
+        title="Today · Tue, Dec 8"
+        actions={
+          <>
+            <Button size="sm">Day complete</Button>
+            <Button size="sm">More</Button>
+          </>
+        }
+      />,
+    );
+    const late = await actionBoxOf('Today · Tue, Dec 8');
+    expect(late.box?.className).toBe(firstClass);
+
+    // stacked-mobile keeps its own breakpoint rule and is not a size container.
+    renderWithRouter({
+      title: 'Today',
+      actionsLayout: 'stacked-mobile',
+      actions: <Button size="sm">Share</Button>,
+    });
+    const stacked = await actionBoxOf('Today');
+    expect(stacked.row?.className).not.toContain('@container');
+    expect(stacked.box?.className).not.toContain('basis-full');
+  });
 });
