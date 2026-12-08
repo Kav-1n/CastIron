@@ -28,20 +28,28 @@ export function EditorShell({
 }: EditorShellProps) {
   return (
     <section aria-label={title} className="flex min-w-0 flex-col" data-testid="library-editor">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:static lg:px-0 lg:pt-0">
+      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:static lg:px-0 lg:pt-0">
         <Button
           variant="ghost"
-          className="lg:hidden"
+          className="order-1 lg:hidden"
           aria-label={LIBRARY_COPY.back}
           leadingIcon={<ChevronLeft aria-hidden="true" className="size-5" />}
           onPress={onBack}
         >
           Back
         </Button>
-        <h2 className="m-0 min-w-0 flex-1 break-words line-clamp-2 text-[length:var(--text-lg)] font-semibold text-fg">
+        {/* Below the width where all three fit on one row the title takes its own row under Back and Save (the DOM
+            order stays Back, title, Save); it is never squeezed between them, so no word breaks (WCAG 1.4.10). */}
+        <h2 className="order-3 m-0 min-w-0 basis-full break-words line-clamp-2 text-[length:var(--text-lg)] font-semibold text-fg min-[26rem]:order-2 min-[26rem]:flex-1 min-[26rem]:basis-0">
           {title}
         </h2>
-        <Button type="submit" form={formId} variant="primary" isDisabled={isSaveDisabled}>
+        <Button
+          type="submit"
+          form={formId}
+          variant="primary"
+          className="order-2 ms-auto min-[26rem]:order-3 min-[26rem]:ms-0"
+          isDisabled={isSaveDisabled}
+        >
           {saveLabel}
         </Button>
       </header>

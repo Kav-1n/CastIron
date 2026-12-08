@@ -179,6 +179,31 @@ for (const phone of [false, true]) {
       await expect(entryButton(page, 'Zorblat syrup')).toContainText('60 kcal');
     });
 
+    test(`[FD-5] a food measured in grams with a density logs 100 ml as 150 g and 300 kcal${size}`, async ({
+      page,
+    }) => {
+      await seedRecords(page, {
+        customFoods: [
+          customFoodRecord({ name: 'Zorblat cordial', unit: 'g', gPerMl: 1.5, energyKcal: 200 }),
+        ],
+      });
+      await page.goto(`/food/${today}/add?tab=mine`);
+      const mine = page.getByRole('list', { name: 'Your foods' });
+      await expect(mine).toBeVisible({ timeout: 15_000 });
+      await mine.getByRole('button', { name: /^Zorblat cordial/ }).click();
+      const picker = page.getByRole('form', { name: /^Serving of / });
+      await choose(page, /Unit$/, 'ml');
+      await picker.getByRole('textbox', { name: 'Amount' }).fill('100');
+      // 100 ml at 1.5 g/ml is 150 g: 200 kcal per 100 g makes 300 kcal, and 10 g protein per 100 g makes 15 g.
+      await expect(picker).toContainText('300 kcal');
+      await expect(picker).toContainText('P 15 g');
+      await picker.getByRole('button', { name: /^Add to / }).click();
+      await expect(toast(page, /^Added Zorblat cordial to /)).toBeVisible();
+      await openDiary(page);
+      await expect(entryButton(page, 'Zorblat cordial')).toContainText('100 ml');
+      await expect(entryButton(page, 'Zorblat cordial')).toContainText('300 kcal');
+    });
+
     test(`[FD-6] a cooked-weight recipe is logged in grams, and editing it leaves past totals alone${size}`, async ({
       page,
     }, info) => {

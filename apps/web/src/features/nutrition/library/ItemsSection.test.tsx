@@ -122,6 +122,24 @@ describe('ItemsSection', () => {
     expect(screen.getByTestId('items-limit')).toHaveTextContent(LIBRARY_COPY.foodTooLarge);
   });
 
+  it('shows both texts when the list is full and the record is too large as well', () => {
+    render(
+      <Harness
+        initial={items(RECIPE_INGREDIENTS_MAX)}
+        max={RECIPE_INGREDIENTS_MAX}
+        fits={() => false}
+      />,
+    );
+    const limit = screen.getByTestId('items-limit');
+    expect(limit).toHaveTextContent(LIBRARY_COPY.recipeFull);
+    expect(limit).toHaveTextContent(LIBRARY_COPY.foodTooLarge);
+  });
+
+  it('shows only the cap text when the list is full and the record fits', () => {
+    render(<Harness initial={items(RECIPE_INGREDIENTS_MAX)} max={RECIPE_INGREDIENTS_MAX} />);
+    expect(screen.getByTestId('items-limit')).not.toHaveTextContent(LIBRARY_COPY.foodTooLarge);
+  });
+
   it('opens the picker from Add', async () => {
     render(<Harness initial={[]} max={RECIPE_INGREDIENTS_MAX} />);
     await userEvent.click(screen.getByRole('button', { name: 'Add ingredient' }));

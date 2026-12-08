@@ -41,8 +41,9 @@ import {
 import { draftFromPrefill, fillEmpty, readPrefill } from './prefill';
 
 const FORM_ID = 'custom-food-form';
-/** The draft of the creator is kept under its route path while the scanner is open. */
-const DRAFT_KEY = '/food/library/foods/new';
+/** The draft of a form is kept under the route path of that form (`new` or the food's id) while the scanner is open. */
+const draftKeyOf = (stored: CustomFood | null): string =>
+  `/food/library/foods/${stored?.id ?? 'new'}`;
 const PROBE_ID = '00000000-0000-4000-8000-000000000000';
 
 export interface FoodEditorProps {
@@ -92,16 +93,19 @@ function FoodForm({
     [energyUnit, numbersLight],
   );
 
-  // The starting draft: a stored food, else the draft kept across a scan, else a prefill, else empty.
+  const draftKey = draftKeyOf(stored);
+
+  // The starting draft: the draft kept across a scan (a valid ?barcode= goes on top of it), else a stored food, else a
+  // prefill, else empty. Without a kept draft, ?barcode= only fills an empty Barcode field.
   const [draft, setDraft] = useState<FoodDraft>(() => {
-    if (stored) return draftFromFood(stored, ctx);
-    const kept = recallDraft(DRAFT_KEY);
+    const kept = recallDraft(draftKey);
     if (kept) {
       const scanned = search.barcode === undefined ? null : parseBarcode(search.barcode);
       return scanned?.ok === true && scanned.gtin14 !== null
         ? { ...kept, barcode: barcodeText(scanned.gtin14) }
         : kept;
     }
+    if (stored) return fillEmpty(draftFromFood(stored, ctx), { barcode: search.barcode });
     const prefill = readPrefill(
       isRecord(locationState) ? locationState['prefillCustomFood'] : undefined,
     );
@@ -109,9 +113,10 @@ function FoodForm({
     return fillEmpty(base, { name: search.name, barcode: search.barcode });
   });
   useEffect(() => {
-    // The kept draft is used once (the round trip through the scanner); a later visit starts clean.
-    if (stored === null) dropDraft(DRAFT_KEY);
-  }, [stored]);
+    // The kept draft is used once (the round trip through the scanner); a later visit starts clean. Dropped here, not
+    // in the initializer, so StrictMode's second render still finds it.
+    dropDraft(draftKey);
+  }, [draftKey]);
 
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -155,12 +160,20 @@ function FoodForm({
   const returnTo = safeReturnTo(search.returnTo);
 
   const onScan = (): void => {
-    rememberDraft(DRAFT_KEY, draft);
-    // Come back to this form with its fixEntryId and outer returnTo; a URL the scanner would refuse drops the latter.
-    const own: FoodsSearch = { fixEntryId: search.fixEntryId, returnTo: search.returnTo };
-    let back = libraryHref('foods', 'new', own);
-    if (back.length > RETURN_TO_MAX)
-      back = libraryHref('foods', 'new', { fixEntryId: search.fixEntryId });
+    rememberDraft(draftKey, draft);
+    // Come back to this same form: a stored food keeps its id (and q and archived); the creator keeps its fixEntryId
+    // and outer returnTo, and a URL the scanner would refuse drops the latter.
+    let back: string;
+    if (stored) {
+      back = libraryHref('foods', stored.id, { q: search.q, archived: search.archived });
+    } else {
+      back = libraryHref('foods', 'new', {
+        fixEntryId: search.fixEntryId,
+        returnTo: search.returnTo,
+      });
+      if (back.length > RETURN_TO_MAX)
+        back = libraryHref('foods', 'new', { fixEntryId: search.fixEntryId });
+    }
     void navigate({ href: `/food/${today}/scan?returnTo=${encodeURIComponent(back)}` });
   };
 
@@ -195,13 +208,13 @@ function FoodForm({
     void write.then((ok) => {
       setSaving(false);
       if (!ok) return;
-      dropDraft(DRAFT_KEY);
+      dropDraft(draftKey);
       onClose(stored ? undefined : (returnTo ?? undefined));
     });
   };
 
   const cancel = (): void => {
-    dropDraft(DRAFT_KEY);
+    dropDraft(draftKey);
     onClose(stored ? undefined : (returnTo ?? undefined));
   };
 
@@ -256,7 +269,7 @@ function FoodForm({
               isDisabled={saving}
               onPress={() => {
                 if (stored.archived) {
-                  void unarchiveItem('customFoods', stored, LIBRARY_COPY.restoredFood(stored.name));
+                  void unarchiveItem('customFoods', stored, LIBRARY_COPY.restoredItem(stored.name));
                 } else {
                   void archiveItem(
                     'customFoods',

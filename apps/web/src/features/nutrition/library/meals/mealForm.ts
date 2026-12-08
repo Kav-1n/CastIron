@@ -41,6 +41,17 @@ export function effectiveHint(
   return hint !== null && sections.some((section) => section.id === hint) ? hint : null;
 }
 
+/** The record the draft saves as: Save and the size guard both build it with this function, so they cannot drift. */
+export function mealRecordFields(draft: MealDraft, base: SavedMeal | null): MealFields {
+  const name = draft.name.trim();
+  return {
+    ...(base ? fieldsOf<'savedMeals'>(base) : { archived: false }),
+    name: name === '' ? 'x' : name,
+    sectionHint: draft.sectionHint,
+    items: [...draft.items],
+  };
+}
+
 export function validateMeal(draft: MealDraft, base: SavedMeal | null): MealResult {
   const errors: Record<string, string> = {};
   const name = draft.name.trim();
@@ -49,7 +60,5 @@ export function validateMeal(draft: MealDraft, base: SavedMeal | null): MealResu
   if (draft.items.length === 0) errors['items'] = LIBRARY_COPY.itemsNeeded;
   if (draft.items.length > SAVED_MEAL_ITEMS_MAX) errors['items'] = LIBRARY_COPY.mealFull;
   if (Object.keys(errors).length > 0) return { fields: null, errors };
-  const kept = base ? fieldsOf<'savedMeals'>(base) : { archived: false };
-  const fields = { ...kept, name, sectionHint: draft.sectionHint, items: [...draft.items] };
-  return { fields: fields, errors };
+  return { fields: mealRecordFields(draft, base), errors };
 }

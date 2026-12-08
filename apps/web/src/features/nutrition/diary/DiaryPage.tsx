@@ -4,6 +4,7 @@
  * its place on iPhone.
  */
 import { Component, useState, type ReactNode } from 'react';
+import { snapshotDensity } from '@castiron/core/nutrition';
 import { Outlet, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { CalendarRange, Ellipsis, ListChecks, Microscope, Plus, Zap } from 'lucide-react';
 import {
@@ -25,6 +26,7 @@ import { SplitPane } from '@/ui/SplitPane';
 import { pushToast } from '@/ui/Toast';
 import { useDiaryCommand } from '../commandChannel';
 import { CheckLabelFixButton, CheckLabelNotice, type FixSource } from '../library/CheckLabelFix';
+import { barcodeFromFoodKey } from '../library/foods/barcode';
 import { MacroSummary } from '../components/MacroSummary';
 import {
   copyEntries,
@@ -126,8 +128,10 @@ function checkLabelSlots(
   const source: FixSource = {
     name: entry.name,
     brand: entry.brand,
+    barcode: barcodeFromFoodKey(entry.foodKey),
     per: entry.per,
     portions: entry.portions,
+    gPerMl: snapshotDensity(entry),
   };
   return {
     banner: <CheckLabelNotice />,

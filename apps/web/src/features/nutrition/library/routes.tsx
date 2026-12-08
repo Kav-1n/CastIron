@@ -46,7 +46,9 @@ function keepSearch(search: Record<string, unknown>): Record<string, string | un
   for (const key of SEARCH_KEYS) {
     const value = search[key];
     kept[key] =
-      typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+      typeof value === 'string' ||
+      (typeof value === 'number' && Number.isFinite(value)) ||
+      typeof value === 'boolean'
         ? String(value)
         : undefined;
   }

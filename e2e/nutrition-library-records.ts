@@ -106,12 +106,17 @@ export function mealRecord(options: MealOptions): Record<string, unknown> {
  * Saves a screenshot for the B5b-2 review as `.shots/B5b-2/<screen>-<width>x<height>-<project>.png` (gitignored).
  * Chromium only, for the reason given in `fixtures/nutrition/shots.ts` (WebKit's screenshot path trips the CSP).
  */
-export async function shot(page: Page, info: TestInfo, screen: string): Promise<void> {
+export async function shot(
+  page: Page,
+  info: TestInfo,
+  screen: string,
+  folder = 'B5b-2',
+): Promise<void> {
   if (!info.project.name.includes('chromium')) return;
   const size = page.viewportSize();
   const dims = size ? `${String(size.width)}x${String(size.height)}` : 'default';
   await page.screenshot({
-    path: `.shots/B5b-2/${screen}-${dims}-${info.project.name}.png`,
+    path: `.shots/${folder}/${screen}-${dims}-${info.project.name}.png`,
     caret: 'initial',
     animations: 'allow',
   });

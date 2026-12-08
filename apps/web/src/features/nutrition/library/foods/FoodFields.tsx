@@ -105,6 +105,8 @@ export function FoodFields({
       update((current) => ({ ...current, [key]: value }));
     };
   const per100 = draft.mode === 'per100';
+  // In label mode the serving size is portions[0], so one row fewer is left for the extra portions.
+  const atPortionLimit = draft.portions.length >= (per100 ? PORTIONS_MAX : PORTIONS_MAX - 1);
   const unitText = draft.unit === 'ml' ? LIBRARY_COPY.unitMl : LIBRARY_COPY.unitG;
   const energyError = errors['energy'] ?? errors[errorKey.nutrient('energy')];
 
@@ -329,7 +331,7 @@ export function FoodFields({
           <Button
             variant="secondary"
             leadingIcon={<Plus aria-hidden="true" className="size-5" />}
-            isDisabled={!canAddPortion || draft.portions.length >= PORTIONS_MAX}
+            isDisabled={!canAddPortion || atPortionLimit}
             onPress={() => {
               update((current) => ({
                 ...current,
@@ -339,9 +341,11 @@ export function FoodFields({
           >
             {LIBRARY_COPY.addPortion}
           </Button>
-          {draft.portions.length >= PORTIONS_MAX ? (
+          {atPortionLimit ? (
             <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-              {LIBRARY_COPY.portionsMax}
+              {draft.mode === 'serving'
+                ? LIBRARY_COPY.portionsMaxWithServing
+                : LIBRARY_COPY.portionsMax}
             </p>
           ) : null}
         </div>

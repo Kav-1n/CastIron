@@ -66,6 +66,28 @@ export interface RecipeResult {
   readonly errors: Readonly<Record<string, string>>;
 }
 
+/**
+ * The record the draft saves as: the one function Save and the size guard both build it with, so they cannot drift.
+ * Typed servings and cooked weight go in when they parse; the stand-ins (1 and null) only when they do not, which
+ * the size guard needs while the draft is unfinished (validation never uses a stand-in).
+ */
+export function recipeRecordFields(
+  draft: RecipeDraft,
+  locale: string | undefined,
+  base: Recipe | null,
+): RecipeFields {
+  const read = readNumbers(draft, locale);
+  const name = draft.name.trim();
+  return {
+    ...(base ? fieldsOf<'recipes'>(base) : { archived: false }),
+    name: name === '' ? 'x' : name,
+    servings: read.servings ?? 1,
+    cookedWeightG: read.cookedWeightG ?? null,
+    ingredients: [...draft.ingredients],
+    notes: draft.notes.trimEnd(),
+  };
+}
+
 /** Validates the draft into the fields of one record; `base` keeps unknown fields of a stored recipe. */
 export function validateRecipe(
   draft: RecipeDraft,
@@ -90,16 +112,7 @@ export function validateRecipe(
   ) {
     return { fields: null, errors };
   }
-  const kept = base ? fieldsOf<'recipes'>(base) : { archived: false };
-  const fields = {
-    ...kept,
-    name,
-    servings: read.servings,
-    cookedWeightG: read.cookedWeightG,
-    ingredients: [...draft.ingredients],
-    notes: draft.notes.trimEnd(),
-  };
-  return { fields: fields, errors };
+  return { fields: recipeRecordFields(draft, locale, base), errors };
 }
 
 export interface RecipePreview {

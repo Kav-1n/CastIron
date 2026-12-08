@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barcodeText, parseBarcode } from './barcode';
+import { barcodeFromFoodKey, barcodeText, parseBarcode } from './barcode';
 
 describe('parseBarcode', () => {
   it('treats blank as no barcode and drops non-digits', () => {
@@ -42,5 +42,27 @@ describe('barcodeText', () => {
     expect(barcodeText('04006381333931')).toBe('4006381333931');
     expect(barcodeText('00036000291452')).toBe('036000291452');
     expect(barcodeText('14006381333931')).toBe('14006381333931');
+  });
+});
+
+describe('barcodeFromFoodKey', () => {
+  it('reads the GTIN-14 of a USDA Branded key', () => {
+    expect(barcodeFromFoodKey('upc:00036000291452')).toBe('00036000291452');
+  });
+
+  it('pads an Open Food Facts key with a valid 13-digit code to GTIN-14', () => {
+    expect(barcodeFromFoodKey('off:4006381333931')).toBe('04006381333931');
+  });
+
+  it('gives null for an Open Food Facts code with a bad check digit', () => {
+    expect(barcodeFromFoodKey('off:4006381333930')).toBeNull();
+    expect(barcodeFromFoodKey('off:not-a-code')).toBeNull();
+  });
+
+  it('gives null for keys that carry no barcode, and for no key', () => {
+    expect(barcodeFromFoodKey('usda:170000')).toBeNull();
+    expect(barcodeFromFoodKey('custom:11111111-1111-4111-8111-111111111111')).toBeNull();
+    expect(barcodeFromFoodKey('recipe:11111111-1111-4111-8111-111111111111')).toBeNull();
+    expect(barcodeFromFoodKey(null)).toBeNull();
   });
 });

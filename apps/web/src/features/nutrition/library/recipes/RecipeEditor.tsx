@@ -7,7 +7,7 @@
  */
 import { useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { recipeLoggable } from '@castiron/core/nutrition';
-import type { Recipe, SnapshotItem } from '@castiron/core/schema';
+import { RECIPE_INGREDIENTS_MAX, type Recipe, type SnapshotItem } from '@castiron/core/schema';
 import { isReadOnlyRecord, useSettings, type PutInput } from '@/db';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
@@ -29,12 +29,12 @@ import {
   draftFromRecipe,
   emptyRecipeDraft,
   previewRecipe,
+  recipeRecordFields,
   validateRecipe,
   type RecipeDraft,
 } from './recipeForm';
 
 const FORM_ID = 'recipe-form';
-const RECIPE_INGREDIENTS_LIMIT = 50;
 
 export interface RecipeEditorProps {
   readonly id: string;
@@ -79,17 +79,13 @@ function RecipeForm({
   const result = useMemo(() => validateRecipe(draft, undefined, stored), [draft, stored]);
   const preview = useMemo(() => previewRecipe(draft), [draft]);
 
-  // The size guard probes the record as it would be saved (blank numbers stand in for unfinished ones).
-  const fitsWith = (ingredients: readonly SnapshotItem[], text: RecipeDraft = draft): boolean =>
+  // The size guard measures the record Save writes: both come from `recipeRecordFields`. A growing edit is probed
+  // with the typed servings and cooked weight (stand-ins only while they do not parse).
+  const fitsWith = (ingredients: readonly SnapshotItem[]): boolean =>
     fitsRecord('recipes', {
-      ...(stored ? fieldsOf<'recipes'>(stored) : { archived: false }),
+      ...recipeRecordFields({ ...draft, ingredients }, undefined, stored),
       id: recipeId,
-      name: text.name.trim() === '' ? 'x' : text.name.trim(),
-      servings: 1,
-      cookedWeightG: null,
-      ingredients: [...ingredients],
-      notes: text.notes.trimEnd(),
-    });
+    } as never);
   const fits = fitsWith(draft.ingredients);
   const blocked = saving || readOnly || !fits;
 
@@ -207,7 +203,7 @@ function RecipeForm({
               onChange={(change) => {
                 setDraft((current) => ({ ...current, ingredients: change(current.ingredients) }));
               }}
-              max={RECIPE_INGREDIENTS_LIMIT}
+              max={RECIPE_INGREDIENTS_MAX}
               addLabel={LIBRARY_COPY.addIngredient}
               pickerTitle={LIBRARY_COPY.pickerTitleIngredient}
               emptyText={LIBRARY_COPY.noIngredients}
@@ -286,7 +282,7 @@ function RecipeForm({
               isDisabled={saving}
               onPress={() => {
                 if (stored.archived) {
-                  void unarchiveItem('recipes', stored, LIBRARY_COPY.restoredFood(stored.name));
+                  void unarchiveItem('recipes', stored, LIBRARY_COPY.restoredItem(stored.name));
                 } else {
                   void archiveItem(
                     'recipes',

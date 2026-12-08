@@ -188,7 +188,7 @@ for (const phone of [false, true]) {
       await shot(page, info, 'recipe-full');
     });
 
-    test(`Numbers-light shows no energy values or units anywhere in the library${size}`, async ({
+    test(`[WB-2] Numbers-light shows no energy values or units anywhere in the library${size}`, async ({
       page,
     }, info) => {
       await seedAll(page, { settings: [numbersLightSettings()] });
@@ -251,4 +251,147 @@ test.describe('Food library at 320 px', () => {
     ).toBeVisible();
     await expectNoHorizontalScroll(page);
   });
+
+  test('[FD-4] every editor title reads whole and sits on its own row under Back and Save', async ({
+    page,
+  }, info) => {
+    await seedAll(page);
+    const editors = [
+      {
+        tab: 'foods',
+        title: 'New custom food',
+        stored: 'Zorblat granola',
+        edit: 'Edit custom food',
+      },
+      { tab: 'recipes', title: 'New recipe', stored: 'Zorblat loaf', edit: 'Edit recipe' },
+      { tab: 'meals', title: 'New saved meal', stored: 'Zorblat lunch', edit: 'Edit saved meal' },
+    ] as const;
+    const WIDE = 416; // 26rem: from here Back, title and Save share one row.
+
+    for (const editor of editors) {
+      for (const stored of [false, true]) {
+        await page.setViewportSize({ width: 320, height: 640 });
+        await page.goto(`/food/library/${editor.tab}`);
+        await waitForLibrary(page);
+        if (stored) {
+          await page
+            .getByRole('list', { name: TAB_NAMES[editor.tab] })
+            .getByRole('button', { name: new RegExp(`^${editor.stored}`) })
+            .click();
+        } else {
+          await page.goto(`/food/library/${editor.tab}/new`);
+        }
+        const title = stored ? editor.edit : editor.title;
+        await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible({
+          timeout: 15_000,
+        });
+        for (const width of [320, 360, 390, 415, 416, 480, 768]) {
+          await page.setViewportSize({ width, height: 640 });
+          const head = await readHeader(page);
+          const where = `${title} at ${String(width)} px`;
+          expect(head.wholeWords, `${where}: no word is broken across lines`).toBe(true);
+          expect(head.clamp, `${where}: the title clamps at two lines`).toBe('2');
+          expect(head.order, `${where}: reading order is Back, title, Save`).toEqual([
+            'back',
+            'title',
+            'save',
+          ]);
+          expect(head.back.height, where).toBeGreaterThanOrEqual(44);
+          expect(head.save.height, where).toBeGreaterThanOrEqual(44);
+          expect(head.save.width, where).toBeGreaterThanOrEqual(44);
+          expect(head.back.left, `${where}: Back is on the left`).toBeLessThan(head.save.left);
+          expect(head.title.lines, `${where}: at most two lines`).toBeLessThanOrEqual(2);
+          if (width < WIDE) {
+            expect(head.title.top, `${where}: the title is on its own row`).toBeGreaterThanOrEqual(
+              Math.max(head.back.bottom, head.save.bottom) - 1,
+            );
+            expect(
+              head.title.width,
+              `${where}: the title row is full width`,
+            ).toBeGreaterThanOrEqual(width - 32 - 2);
+            expect(head.save.right, `${where}: Save is at the right edge`).toBeGreaterThanOrEqual(
+              width - 16 - 2,
+            );
+          } else {
+            expect(head.title.top, `${where}: the title shares the row`).toBeLessThan(
+              head.back.bottom,
+            );
+            expect(head.title.left, where).toBeGreaterThan(head.back.right);
+            expect(head.title.right, where).toBeLessThanOrEqual(head.save.left + 1);
+            expect(head.title.lines, `${where}: one line beside the buttons`).toBe(1);
+          }
+        }
+        if (!stored) {
+          for (const width of [320, 390]) {
+            await page.setViewportSize({ width, height: 640 });
+            await shot(page, info, `editor-header-${editor.tab}`, 'B5b-2-fix');
+          }
+        }
+      }
+    }
+  });
 });
+
+interface Box {
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The sticky editor header as geometry: Back, the title, Save, whether each word of the title is on one line. */
+async function readHeader(page: Page) {
+  return page.evaluate(() => {
+    const header = document.querySelector('[data-testid="library-editor"] header');
+    const title = header?.querySelector('h2');
+    const back = header?.querySelector('button[aria-label="Back to list"]');
+    const save = header?.querySelector('button[type="submit"]');
+    if (!header || !title || !back || !save) throw new Error('editor header not found');
+    const box = (element: Element): Box => {
+      const r = element.getBoundingClientRect();
+      return {
+        top: r.top,
+        bottom: r.bottom,
+        left: r.left,
+        right: r.right,
+        width: r.width,
+        height: r.height,
+      };
+    };
+    const text = title.firstChild;
+    let wholeWords = true;
+    const tops = new Set<number>();
+    if (text) {
+      for (const match of (text.textContent ?? '').matchAll(/\S+/gu)) {
+        const range = document.createRange();
+        range.setStart(text, match.index);
+        range.setEnd(text, match.index + match[0].length);
+        const wordTops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+        if (wordTops.size > 1) wholeWords = false;
+        for (const r of range.getClientRects()) tops.add(Math.round(r.top));
+      }
+    }
+    const order = [
+      ['back', back],
+      ['title', title],
+      ['save', save],
+    ]
+      .sort((a, b) =>
+        (a[1] as Element).compareDocumentPosition(b[1] as Element) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+          ? -1
+          : 1,
+      )
+      .map((entry) => entry[0] as string);
+    return {
+      wholeWords,
+      clamp: getComputedStyle(title).getPropertyValue('-webkit-line-clamp'),
+      order,
+      back: box(back),
+      save: box(save),
+      title: { ...box(title), lines: tops.size },
+    };
+  });
+}

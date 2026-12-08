@@ -53,6 +53,7 @@ import { getSearchClient, type SearchHit } from '../search/client';
 import { useFoodUsage, useResolvedUsage, type ResolvedUsage } from '../usage';
 import { CheckLabelBanner } from '../library/CheckLabelFix';
 import { LIBRARY_COPY } from '../library/copy';
+import { barcodeFromFoodKey } from '../library/foods/barcode';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { DiaryErrorBoundary } from '../diary/DiaryPage';
@@ -741,6 +742,7 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
                   source={{
                     name: picking.food.name,
                     brand: picking.food.brand,
+                    barcode: barcodeFromFoodKey(picking.food.foodKey),
                     per: picking.food.per,
                     portions: picking.food.portions,
                     gPerMl: picking.food.gPerMl,

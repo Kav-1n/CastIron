@@ -42,12 +42,28 @@ function LibraryPage({ tab, id, search }: LibraryPageProps) {
   const today = useCurrentDay();
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const editing = id !== null;
-  const [query, setQuery] = useState(search.q ?? '');
+  // The box text and the URL's `q`. `written` is the `q` last written from the box; a `q` that arrives from elsewhere
+  // (Back, Forward, a link) is not one of ours: it replaces the typed text and is never written back (B5a's rule).
+  const urlQuery = search.q ?? '';
+  const [draft, setDraft] = useState({ text: urlQuery, written: urlQuery, seen: urlQuery });
+  let current = draft;
+  if (draft.seen !== urlQuery) {
+    current =
+      urlQuery === draft.written
+        ? { ...draft, seen: urlQuery }
+        : { text: urlQuery, written: urlQuery, seen: urlQuery };
+    setDraft(current);
+  }
+  const query = current.text;
+  const setQuery = (text: string): void => {
+    setDraft((state) => ({ ...state, text }));
+  };
 
   // The typed query reaches the URL after a pause (replace: no history entry per keystroke).
   useEffect(() => {
-    if (query === (search.q ?? '')) return undefined;
+    if (query === urlQuery) return undefined;
     const timer = setTimeout(() => {
+      setDraft((state) => ({ ...state, written: query }));
       void navigate({
         href: libraryHref(tab, id, { ...search, q: query === '' ? undefined : query }),
         replace: true,
@@ -56,7 +72,7 @@ function LibraryPage({ tab, id, search }: LibraryPageProps) {
     return () => {
       clearTimeout(timer);
     };
-  }, [query, tab, id, search, navigate]);
+  }, [query, urlQuery, tab, id, search, navigate]);
 
   const showArchived = search.archived === '1';
   const listSearch: FoodsSearch = { q: search.q, archived: search.archived };

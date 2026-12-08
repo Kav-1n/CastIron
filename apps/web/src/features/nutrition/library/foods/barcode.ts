@@ -7,6 +7,7 @@
  * the same food a scan would.
  */
 import { computeGtinCheckDigit, normalizeGtin } from '@castiron/core/nutrition';
+import { FOOD_KEY_PREFIX } from '@castiron/core/schema';
 
 export type BarcodeResult =
   { readonly ok: true; readonly gtin14: string | null } | { readonly ok: false };
@@ -34,4 +35,17 @@ export function parseBarcode(text: string): BarcodeResult {
 export function barcodeText(gtin14: string | null): string {
   if (gtin14 === null) return '';
   return gtin14.startsWith('0') ? gtin14.slice(gtin14.startsWith('00') ? 2 : 1) : gtin14;
+}
+
+/**
+ * The GTIN-14 a barcode food's key carries: `upc:<gtin14>` (USDA Branded) and `off:<code>` (Open Food Facts, the code
+ * as the product has it) read through core's `normalizeGtin`; an `off:` code that is not a valid GTIN, and every
+ * other key (`usda:`, `custom:`, `recipe:`, `meal:`, or none), give null. Used to keep the barcode when a food is fixed.
+ */
+export function barcodeFromFoodKey(foodKey: string | null): string | null {
+  if (foodKey === null) return null;
+  for (const prefix of [FOOD_KEY_PREFIX.usdaBranded, FOOD_KEY_PREFIX.off]) {
+    if (foodKey.startsWith(prefix)) return normalizeGtin(foodKey.slice(prefix.length));
+  }
+  return null;
 }

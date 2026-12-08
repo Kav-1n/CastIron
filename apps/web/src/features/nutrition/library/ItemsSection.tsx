@@ -110,9 +110,14 @@ export function ItemsSection({
           {addLabel.replace(/^\+\s*/u, '')}
         </Button>
         {blocked ? (
-          <p className="m-0 text-[length:var(--text-sm)] text-fg-muted" data-testid="items-limit">
-            {full ? fullText : tooLargeText}
-          </p>
+          <div className="flex flex-col gap-1" data-testid="items-limit">
+            {full ? (
+              <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">{fullText}</p>
+            ) : null}
+            {tooLarge ? (
+              <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">{tooLargeText}</p>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <ItemPicker

@@ -30,7 +30,7 @@ import { kcalToKj, kjToKcal } from '@castiron/core/units';
 import { formatInputNumber, readDecimal } from '../../numbers';
 import { LIBRARY_COPY } from '../copy';
 import { fieldsOf } from '../fields';
-import { parseBarcode } from './barcode';
+import { barcodeText, parseBarcode } from './barcode';
 
 export type EntryMode = 'serving' | 'per100';
 export type BasisUnit = 'g' | 'ml';
@@ -141,7 +141,7 @@ export function draftFromFood(food: CustomFood, ctx: FormContext): FoodDraft {
   return {
     name: food.name,
     brand: food.brand ?? '',
-    barcode: food.barcode ?? '',
+    barcode: barcodeText(food.barcode),
     mode: 'per100',
     unit: food.per.unit,
     servingSize: '',

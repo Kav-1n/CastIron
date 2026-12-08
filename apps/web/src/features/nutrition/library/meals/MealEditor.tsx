@@ -4,7 +4,7 @@
  * one write with one Undo, and stays available when the record is read-only (it only reads the meal).
  */
 import { useMemo, useRef, useState, type SyntheticEvent } from 'react';
-import type { SavedMeal, SnapshotItem } from '@castiron/core/schema';
+import { SAVED_MEAL_ITEMS_MAX, type SavedMeal, type SnapshotItem } from '@castiron/core/schema';
 import { isReadOnlyRecord, useSettings, type PutInput } from '@/db';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
@@ -19,7 +19,6 @@ import { useCurrentDay } from '../../useCurrentDay';
 import { LIBRARY_COPY } from '../copy';
 import { archiveItem, logMealNow, saveItem, unarchiveItem } from '../data';
 import { EditorShell, NotFoundPanel } from '../EditorShell';
-import { fieldsOf } from '../fields';
 import { ItemsSection } from '../ItemsSection';
 import { fitsRecord } from '../size';
 import { useLibraryRecord } from '../useLibrary';
@@ -27,12 +26,12 @@ import {
   draftFromMeal,
   effectiveHint,
   emptyMealDraft,
+  mealRecordFields,
   validateMeal,
   type MealDraft,
 } from './mealForm';
 
 const FORM_ID = 'saved-meal-form';
-const MEAL_ITEMS_LIMIT = 30;
 
 export interface MealEditorProps {
   readonly id: string;
@@ -80,14 +79,12 @@ function MealForm({
   const result = useMemo(() => validateMeal(draft, stored), [draft, stored]);
   const totals = useMemo(() => summarize(draft.items), [draft.items]);
 
+  // The size guard measures the record Save writes: both come from `mealRecordFields`.
   const fitsWith = (items: readonly SnapshotItem[]): boolean =>
     fitsRecord('savedMeals', {
-      ...(stored ? fieldsOf<'savedMeals'>(stored) : { archived: false }),
+      ...mealRecordFields({ ...draft, items }, stored),
       id: mealId,
-      name: draft.name.trim() === '' ? 'x' : draft.name.trim(),
-      sectionHint: draft.sectionHint,
-      items: [...items],
-    });
+    } as never);
   const fits = fitsWith(draft.items);
   const blocked = saving || readOnly || !fits;
 
@@ -186,7 +183,7 @@ function MealForm({
               onChange={(change) => {
                 setDraft((current) => ({ ...current, items: change(current.items) }));
               }}
-              max={MEAL_ITEMS_LIMIT}
+              max={SAVED_MEAL_ITEMS_MAX}
               addLabel={LIBRARY_COPY.addFood}
               pickerTitle={LIBRARY_COPY.pickerTitleFood}
               emptyText={LIBRARY_COPY.noItems}
@@ -236,7 +233,7 @@ function MealForm({
               isDisabled={saving}
               onPress={() => {
                 if (stored.archived) {
-                  void unarchiveItem('savedMeals', stored, LIBRARY_COPY.restoredFood(stored.name));
+                  void unarchiveItem('savedMeals', stored, LIBRARY_COPY.restoredItem(stored.name));
                 } else {
                   void archiveItem(
                     'savedMeals',
