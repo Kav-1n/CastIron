@@ -60,8 +60,8 @@ export function HubDeloadBannerSection({ ctx }: { readonly ctx: TrainHubSectionC
 
   const routinesById = useMemo(() => new Map((routines ?? []).map((r) => [r.id, r])), [routines]);
   const upNext = useMemo(
-    () => resolveUpNext(deload.activeProgram, today),
-    [deload.activeProgram, today],
+    () => resolveUpNext(deload.activeProgram, today, undefined, ctx.completedWorkouts),
+    [ctx.completedWorkouts, deload.activeProgram, today],
   );
   const nextRoutine = upNext ? (routinesById.get(upNext.routineId) ?? null) : null;
 

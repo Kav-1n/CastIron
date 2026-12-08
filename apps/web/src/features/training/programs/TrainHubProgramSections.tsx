@@ -196,6 +196,11 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
     try {
       const created = await startEmptyWorkout({ readiness });
       void navigate({ to: '/train/workout/$id', params: { id: created.id } });
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        message: err instanceof Error ? err.message : 'Could not start workout.',
+      });
     } finally {
       setStarting(false);
     }
