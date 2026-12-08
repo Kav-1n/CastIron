@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingLogEntries, resetLog } from '@/lib/log';
-import { getUpdateWaiting, setUpdateWaiting } from '@/lib/updateStatus';
+import { getUpdateWaiting, requestUpdateCheck, setUpdateWaiting } from '@/lib/updateStatus';
 
 type Handler = (event: unknown) => void;
 
@@ -279,6 +279,31 @@ describe('hourly update checks and update deferral', () => {
     await Promise.resolve();
     expect(updateMock).toHaveBeenCalledTimes(1);
     expect(await pwa.checkForUpdate()).toBe('throttled');
+  });
+
+  it('lets features request a forced check through lib/updateStatus once the worker is registered', async () => {
+    expect(await requestUpdateCheck()).toBe('unsupported');
+    const updateMock = vi.fn().mockResolvedValue(undefined);
+    FakeWorkbox.registrationResult = makeRegistration({ update: updateMock });
+    pwa.registerServiceWorker();
+    await vi.waitFor(() => {
+      expect(updateMock).toHaveBeenCalledTimes(1);
+    });
+
+    // The hourly throttle does not apply: a button press always checks.
+    expect(await pwa.checkForUpdate()).toBe('throttled');
+    expect(await requestUpdateCheck()).toBe('upToDate');
+    expect(updateMock).toHaveBeenCalledTimes(2);
+
+    stubNavigator({ onLine: false });
+    expect(await requestUpdateCheck()).toBe('offline');
+    expect(updateMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps requestUpdateCheck unsupported where service workers are unsupported', async () => {
+    vi.stubGlobal('navigator', {});
+    expect(pwa.registerServiceWorker()).toBeUndefined();
+    expect(await requestUpdateCheck()).toBe('unsupported');
   });
 
   it('does not fetch for a forced check while offline, and runs it again once online', async () => {
