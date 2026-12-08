@@ -248,9 +248,9 @@ may change.
    data syncs.
 
 **Security checks.** Then run the checks that section 4 marks **Preview** or **Preview (browser)**: the smoke test
-(4.1), the K12 facts (4.2) and 4.3.1, 4.3.2, 4.3.3 (headers only), 4.3.4, 4.3.5 and 4.3.8. Access answers a bare `curl`
-with its sign-in page, so make them in the browser's developer tools as section 4 explains; the checks marked **Real
-deploy only** wait for the real deploy.
+(4.1), the K12 facts (4.2) and 4.3.1, 4.3.2 (browser for `manifest.json`), 4.3.3 (headers only), 4.3.4, 4.3.5 and
+4.3.8. Access answers a bare `curl` with its sign-in page, so make them in the browser's developer tools as section 4
+explains; the checks marked **Real deploy only** wait for the real deploy.
 
 If a sync or the app stops working after a day or two, the likely cause is that the Access session has expired:
 open the URL in Safari, sign in again, and reopen the app. Access answers expired requests with a redirect to
@@ -494,7 +494,8 @@ preview deploy (section 1.3). Run the steps in order and stop at the first failu
 `https://castiron-preview.<account>.workers.dev`). Every `curl` is `curl.exe` in Windows PowerShell 5.1 (see "Where to
 run these steps"); the commands below use double quotes so that they read the same in both shells. Long commands
 end a line with a backslash; in PowerShell write the command on one line, or end each line but the last with a
-backtick instead.
+backtick instead. Every `npx wrangler` command in this section runs in `apps/server`; for the preview add
+`-c wrangler.preview.jsonc` to it (as in step 1.3.4), or it reaches the production Worker `castiron`.
 
 The expected results were checked in two ways: the status codes and header values of the missing-file, API, wrong
 `Origin` and rate-limit checks against the local Node entry on the production build, and every value against
@@ -511,8 +512,8 @@ only**; the first means the check works as written, the second means make it in 
 ### 4.1 The smoke test
 
 1. **Health.** `curl -i <origin>/api/health` answers `200` with JSON that starts `{"ok":true,"version":"0.1.0",...}`
-   and carries `protocol`, `minClientVersion` and `limits`. **Preview** (after you have signed in through Access,
-   open the address in the browser).
+   and carries `protocol`, `minClientVersion` and `limits`. **Preview (browser)**: after you have signed in through
+   Access, open `<origin>/api/health` in the browser.
 2. **Sign-up.** Open the origin in a desktop browser, create an account, and write down the recovery key. A wrong
    `ORIGIN` shows up here as a refused request. **Preview.**
 3. **Sync between two browsers.** Log a food and a set in the first browser. Sign in to the same account in a second
@@ -536,7 +537,7 @@ KNOWN_ISSUES K12 lists what stayed unverified until now. Check each one and writ
 | `/index.html` | `curl -sI <origin>/index.html` | A `307` redirect to `/` | Preview (browser) |
 | The root | `curl -sI <origin>/` | `Cache-Control: no-cache` | Preview (browser) |
 | The 1,000 barcode shards | Open `/data/manifest.json`, take the UPC release folder from it, then `curl -sI <origin>/data/upc/<release>/000.json` and `.../999.json` | `200` for both; the deploy itself did not hit the free-plan file limit (section 7) | Preview (browser) |
-| Skipped numbered parameters in D1 queries | Use sync (4.1 step 3) and read `npx wrangler tail` | No SQL errors in the log | Preview |
+| Skipped numbered parameters in D1 queries | Use sync (4.1 step 3) and read `npx wrangler tail` (preview: add `-c wrangler.preview.jsonc`) | No SQL errors in the log | Preview |
 
 If a check differs from the expected value, do not open sign-up to others. Tell the coordinator, who records it in
 KNOWN_ISSUES.
@@ -578,23 +579,26 @@ no trailing slash. Then, with the Worker deployed, run the log from `apps/server
 npx wrangler tail --search config_invalid
 ```
 
-and request the health address from another terminal (`curl -i <origin>/api/health`, or the browser on the preview).
+(for the preview: `npx wrangler tail --search config_invalid -c wrangler.preview.jsonc`) and request the health
+address from another terminal (`curl -i <origin>/api/health`, or the browser on the preview).
 
 Expected: `200` for the health request (the secrets and variables are accepted), and no `config_invalid` line in the
 log (a wrong variable would be logged by name, never by value, and the Worker would answer `500`;
 `apps/server/src/worker.ts:92-97`).
 
-**4.3.2 Data and schema (Q2 items 3 and 4). Preview.** Step 3.5 already runs `npm run data:check-dist`, which fails on
-fixture data and on a missing shard. Check what was deployed:
+**4.3.2 Data and schema (Q2 items 3 and 4). Preview (browser) for the manifest; Preview for the migration list.**
+Step 3.5 already runs `npm run data:check-dist`, which fails on fixture data and on a missing shard. Check what was
+deployed. On the preview, sign in through Access, open `<origin>/data/manifest.json` in the browser and find the
+`"source"` line; on the real deploy, use `curl`:
 
 ```sh
 curl -s <origin>/data/manifest.json | grep "\"source\""
 ```
 
-In PowerShell: `curl.exe -s <origin>/data/manifest.json | Select-String '"source"'`. Expected: `"source": "full"` (a
-build with the test data says `"source": "fixtures"`; `tools/data/src/check-dist.ts:76`). The two shard
-requests in 4.2 cover the first and the last of the 1,000 files; `data:check-dist` checked all of them before the
-deploy. For the database, from `apps/server`:
+In PowerShell: `curl.exe -s <origin>/data/manifest.json | Select-String '"source"'`. Expected (browser or `curl`):
+`"source": "full"` (a build with the test data says `"source": "fixtures"`; `tools/data/src/check-dist.ts:76`). The
+two shard requests in 4.2 cover the first and the last of the 1,000 files; `data:check-dist` checked all of them
+before the deploy. For the database, from `apps/server`:
 
 ```sh
 npx wrangler d1 migrations list castiron --remote
@@ -705,7 +709,8 @@ In PowerShell:
 Expected: ten times `200`, then `429`. Send a twelfth request with `curl -i` (same arguments): `429`, a `Retry-After` of
 1 to 60 seconds, and `{"error":{"code":"rate_limited","message":"Too many requests"}}`. If the eleventh answer was
 `200`, the run straddled :00; wait for the next minute and start again. After the next :00 a request is answered
-`200` again. Then see what is stored, from `apps/server`:
+`200` again. Remove the body file when you are done: `rm prelogin.json` (PowerShell: `Remove-Item prelogin.json`).
+Then see what is stored, from `apps/server`:
 
 ```sh
 npx wrangler d1 execute castiron --remote --command "SELECT * FROM rate_limits ORDER BY window_start DESC LIMIT 3"
@@ -718,10 +723,11 @@ The daily job removes old rows (section 5). The first row of the table in 4.2 is
 alone: if a second device on another address is refused while this loop runs from yours, the Worker is not seeing
 `CF-Connecting-IP`; tell the coordinator.
 
-**4.3.8 The daily job. Preview.** Open **Workers & Pages**, the Worker, **Settings**, **Trigger Events**. Expected: one
-cron trigger, `17 3 * * *` (UTC; `apps/server/wrangler.jsonc:43-46`). It fires at 03:17 UTC; to see a run, watch
-`npx wrangler tail --search daily_job` around that time: it logs a `daily_job` line with `tombstonesPurged`,
-`usersTouched` and `usersRechecked` (`apps/server/src/jobs/daily.ts:89-94`). More in section 5.
+**4.3.8 The daily job. Preview.** Open **Workers & Pages**, the Worker, **Settings**, **Trigger Events**. Expected:
+one cron trigger, `17 3 * * *` (UTC; `apps/server/wrangler.jsonc:43-46`). It fires at 03:17 UTC; to see a run, watch
+`npx wrangler tail --search daily_job` (preview: add `-c wrangler.preview.jsonc`) around that time: it logs a
+`daily_job` line with `tombstonesPurged`, `usersTouched` and `usersRechecked` (`apps/server/src/jobs/daily.ts:89-94`).
+More in section 5.
 
 **4.3.9 The real iPhone (Q2 item 9). Preview and Real deploy.** Section 9 lists what to check on the phone, with the
 expected result of each. The step-by-step checklist, once it exists, is `docs/qa/iphone-checklist.md`.
@@ -871,7 +877,7 @@ each item of K5, will be `docs/qa/iphone-checklist.md` once it exists; until the
 | Sync on leaving the app (K5) | Log a set, press Home at once, then open the same account in a second browser | The set arrives there (the app pushes when the page is hidden) |
 | Progress photos survive a restart (K30) | In the Home Screen app add two photos, compare them, delete one and undo, close the app and reopen it | Both photos are still there |
 | Camera barcode scan (K5) | Scan a packaged food in the Home Screen app | The camera focuses and the food is found |
-| The "Ask your AI" share sheet (K5, ADR-0008) | Share a progress photo through it | The share sheet opens, and the shared image has no location or camera data |
+| The "Ask your AI" share sheet (K5, ADR-0008) | Photograph a meal and share it through Ask your AI (Add Food, **Quick** tab, **Ask AI**) | The share sheet opens, and the shared image has no location or camera data |
 | Open Food Facts from Safari (K4) | Search for a food that only Open Food Facts has | Results appear; no network error |
 
 Tell the coordinator what failed, if anything: the barcode scanner focus, the screen staying awake, the passphrase
