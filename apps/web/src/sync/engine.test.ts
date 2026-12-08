@@ -589,6 +589,55 @@ describe('a stolen lock (K52)', () => {
     });
     expect(first.isLeader()).toBe(false);
   });
+
+  // The signal withdraws a request only while it is queued; a granted request's callback still runs later and must
+  // let the lock go itself when its engine has stopped meanwhile (https://w3c.github.io/web-locks/#signal-to-abort).
+  it('lets a lock go that was granted before stop() but called back after it', async () => {
+    const locks = createFakeLocks();
+    const engine = createEngine({ ...baseDeps(), locks });
+    extraEngines.push(engine);
+    engine.start();
+    // Granted at once (the lock was free); the callback runs in a later task, after this stop().
+    expect(locks.held()).not.toBeNull();
+    await engine.stop();
+    await settle();
+    expect(engine.isLeader()).toBe(false);
+    expect(locks.held()).toBeNull();
+
+    const other = createEngine({ ...baseDeps(), locks });
+    extraEngines.push(other);
+    other.start();
+    await vi.waitFor(() => {
+      expect(other.isLeader()).toBe(true);
+    });
+  });
+
+  it('steps down on a steal after start(), stop() and start() before the first grant was called back', async () => {
+    const locks = createFakeLocks();
+    const engine = createEngine({ ...baseDeps(), locks });
+    extraEngines.push(engine);
+    engine.start();
+    void engine.stop();
+    engine.start();
+    await settle();
+    await vi.waitFor(() => {
+      expect(engine.isLeader()).toBe(true);
+    });
+
+    const release = await stealLock(locks);
+    await settle();
+    expect(engine.isLeader()).toBe(false);
+    expect(pendingLogEntries().some((e) => e.code === 'engine.stolen')).toBe(true);
+    expect(locks.queued()).toBe(1);
+    const before = server.log.length;
+    await engine.requestSync();
+    await settle();
+    expect(server.log.length).toBe(before);
+    release();
+    await vi.waitFor(() => {
+      expect(engine.isLeader()).toBe(true);
+    });
+  });
 });
 
 function baseDeps() {

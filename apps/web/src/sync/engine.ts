@@ -585,6 +585,10 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     let granted = false;
     locks
       .request(SYNC_LOCK, { signal: controller.signal }, () => {
+        // The signal withdraws a request only while it is queued: a grant called back after stop(), or after a
+        // stop() and start() queued a newer request, lets the lock go at once instead of holding it or leading with a
+        // lock whose steal would not make this engine step down.
+        if (abort !== controller) return Promise.resolve();
         granted = true;
         becomeLeader();
         return new Promise<void>((resolve) => {

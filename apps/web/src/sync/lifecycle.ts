@@ -264,6 +264,8 @@ export function stopSync(): Promise<void> {
 export function pauseSync(): Promise<void> {
   paused += 1;
   return enqueue(async () => {
+    // Already resumed (an unawaited pause and resume): taking the lock now would hold it with nothing to release it.
+    if (paused === 0) return;
     await holdSyncLock();
     await stopLoadedEngine();
   });
