@@ -970,3 +970,121 @@ test.describe('UI-refresh Part B: training screens', () => {
     expect(width).toBeCloseTo(340, 0);
   });
 });
+
+test.describe('UI-refresh Part B: exercise library, detail and glyph discs (B11)', () => {
+  const LIBRARY = '/train/exercises';
+  const DETAIL = `/train/exercises/${encodeURIComponent(BENCH)}`;
+
+  test('[TR-3] each logger card band carries a decorative 40 px disc and stays 56 px tall', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedTwoExerciseWorkout(page);
+    await openLogger(page);
+    const cards = page.locator('main section').filter({ has: page.locator('h2') });
+    await expect(cards.first().getByTestId('exercise-glyph-badge')).toBeVisible({
+      timeout: 15_000,
+    });
+    const bands = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('main [data-testid="exercise-glyph-badge"]')]
+        .filter((disc) => disc.closest('section')?.querySelector('h2') !== null)
+        .map((disc) => {
+          const band = disc.parentElement;
+          const r = disc.getBoundingClientRect();
+          return {
+            width: Math.round(r.width),
+            height: Math.round(r.height),
+            hidden: disc.getAttribute('aria-hidden'),
+            focusable: disc.querySelector('[tabindex], a, button') !== null,
+            band: Math.round(band?.getBoundingClientRect().height ?? 0),
+          };
+        }),
+    );
+    expect(bands).toHaveLength(2);
+    for (const band of bands) {
+      expect(band).toEqual({ width: 40, height: 40, hidden: 'true', focusable: false, band: 56 });
+    }
+    // The disc is decorative: the card heading's name is still just the exercise name.
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Barbell Bench Press' }),
+    ).toBeVisible();
+  });
+
+  test('[TR-6] the exercise detail back link never overlaps the title, and nothing overflows, at 320 and 390 px with 200% text', async ({
+    page,
+  }) => {
+    await seedTrainingScreens(page);
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+      for (const url of [LIBRARY, DETAIL]) {
+        await page.goto(url);
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({
+          timeout: 15_000,
+        });
+        if (url === DETAIL) {
+          await expect(page.locator('main [data-ui="muscle-map"]').first()).toBeVisible({
+            timeout: 15_000,
+          });
+        }
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        await expect
+          .poll(
+            () =>
+              page.evaluate(() => {
+                const doc = document.documentElement;
+                const header = document.querySelector('main header');
+                const back = header?.querySelector('a');
+                const title = header?.querySelector('h1');
+                const b = back?.getBoundingClientRect();
+                const t = title?.getBoundingClientRect();
+                const overlap =
+                  b && t
+                    ? Math.max(0, Math.min(b.right, t.right) - Math.max(b.left, t.left)) *
+                      Math.max(0, Math.min(b.bottom, t.bottom) - Math.max(b.top, t.top))
+                    : -1;
+                return {
+                  page: Math.max(0, doc.scrollWidth - doc.clientWidth),
+                  overlap: Math.round(overlap),
+                  backTarget: b ? b.width >= 44 && b.height >= 44 : false,
+                };
+              }),
+            { message: `${url} at ${String(width)} px, 200% text` },
+          )
+          .toEqual({ page: 0, overlap: 0, backTarget: true });
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '';
+        });
+      }
+    }
+    await expect(page.getByRole('link', { name: 'Back to Exercises' })).toBeVisible();
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`[TR-6] the exercise library and detail pass axe in ${colorScheme} at 390 and 1440 px`, async ({
+      page,
+      browserName,
+    }) => {
+      test.setTimeout(browserName === 'webkit' ? 240_000 : 120_000);
+      await page.emulateMedia({ colorScheme });
+      await seedTrainingScreens(page);
+      for (const url of [LIBRARY, DETAIL]) {
+        for (const width of [390, 1440]) {
+          await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+          await page.goto(url);
+          await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({
+            timeout: 15_000,
+          });
+          await expect(page.getByTestId('exercise-glyph-badge').first()).toBeVisible({
+            timeout: 15_000,
+          });
+          await page.waitForLoadState('networkidle');
+          await test.step(`${url} at ${String(width)} px`, async () => {
+            await expectNoAxeViolations(page);
+          });
+        }
+      }
+    });
+  }
+});
