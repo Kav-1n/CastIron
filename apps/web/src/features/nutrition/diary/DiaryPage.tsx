@@ -47,6 +47,7 @@ import { EntryEditSheet } from './EntryEditSheet';
 import { EntryList, type EntryGroup, type SectionAction } from './EntryList';
 import { MicrosSheet } from './MicrosSheet';
 import { WaterPanel } from './WaterPanel';
+import { WeekStrip } from './WeekStrip';
 
 export const DIARY_ERROR_TITLE = "Couldn't show this day";
 export const DIARY_ERROR_TEXT = 'Your entries are safe on this device. Try again.';
@@ -337,6 +338,15 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
             }}
           />
         )}
+
+        <WeekStrip
+          day={day}
+          today={today}
+          energyUnit={energyUnit}
+          numbersLight={numbersLight}
+          {...(modeOverride ? { modeOverride } : {})}
+          onNavigate={go}
+        />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SegmentedControl<DiaryMode>
