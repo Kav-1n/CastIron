@@ -669,7 +669,11 @@ export function DataPage() {
                         <span className="text-[length:var(--text-xs)] font-semibold text-fg-muted">
                           Auto-matched ({formatNumber(autoMatchedExercises.length)})
                         </span>
-                        <ul className="m-0 flex max-h-40 list-none flex-col gap-1 overflow-y-auto p-0 text-[length:var(--text-xs)] text-fg-muted">
+                        <ul
+                          tabIndex={0}
+                          aria-label="Auto-matched exercises"
+                          className="m-0 flex max-h-40 list-none flex-col gap-1 overflow-y-auto p-0 text-[length:var(--text-xs)] text-fg-muted"
+                        >
                           {autoMatchedExercises.map((entry) => (
                             <li key={entry.rawName}>
                               <span className="text-fg">{entry.rawName}</span> →{' '}

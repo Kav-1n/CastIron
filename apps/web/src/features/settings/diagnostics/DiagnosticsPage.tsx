@@ -193,8 +193,7 @@ export function DiagnosticsPage() {
     counts['diagnostics'] = diagnosticsCount;
 
     const identityVal = syncRows[0]?.value as
-      | { readonly signedIn?: unknown; readonly dekGen?: unknown }
-      | undefined;
+      { readonly signedIn?: unknown; readonly dekGen?: unknown } | undefined;
     const signedIn = identityVal?.signedIn === true;
     const dekGen =
       typeof identityVal?.dekGen === 'number' && Number.isFinite(identityVal.dekGen)
@@ -769,6 +768,7 @@ export function DiagnosticsPage() {
               </p>
             ) : (
               <div
+                tabIndex={0}
                 role="log"
                 aria-label="Recent diagnostic entries"
                 className="max-h-96 overflow-x-auto overflow-y-auto rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] leading-relaxed"

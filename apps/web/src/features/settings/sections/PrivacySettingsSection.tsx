@@ -26,7 +26,8 @@ const OFF_LOOKUP_OPTIONS: readonly {
   {
     value: 'allow',
     label: 'Always allow',
-    description: 'Checks Open Food Facts automatically when a barcode is not in the offline catalog.',
+    description:
+      'Checks Open Food Facts automatically when a barcode is not in the offline catalog.',
   },
   {
     value: 'deny',
@@ -187,14 +188,12 @@ export function PrivacySettingsSection() {
         <dl className="m-0 flex flex-col divide-y divide-line-subtle">
           {WHAT_LEAVES_DEVICE.map((row) => (
             <div key={row.destination} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <dt className="text-[length:var(--text-sm)] font-semibold text-fg">
-                  {row.destination}
-                </dt>
+              <dt className="flex flex-wrap items-baseline justify-between gap-2 text-[length:var(--text-sm)] font-semibold text-fg">
+                <span>{row.destination}</span>
                 <span className="text-[length:var(--text-xs)] font-medium text-fg-muted">
                   {row.when}
                 </span>
-              </div>
+              </dt>
               <dd className="m-0 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
                 {row.what}
               </dd>
@@ -204,7 +203,10 @@ export function PrivacySettingsSection() {
       </Card>
 
       <ListGroup title="Manage account & data">
-        <Link to="/account" className="block text-inherit no-underline hover:bg-surface-interactive">
+        <Link
+          to="/account"
+          className="block text-inherit no-underline hover:bg-surface-interactive"
+        >
           <ListRowContent
             title="Account & Sync"
             subtitle="Encrypted cloud backup, recovery kit and active sessions"

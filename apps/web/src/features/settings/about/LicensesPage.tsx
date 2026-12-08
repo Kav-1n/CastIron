@@ -112,7 +112,12 @@ export function LicensesPage() {
                   </div>
 
                   {item.notice ? (
-                    <pre className="m-0 max-h-64 overflow-x-auto overflow-y-auto rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] leading-relaxed whitespace-pre-wrap text-fg">
+                    <pre
+                      tabIndex={0}
+                      role="region"
+                      aria-label={`${item.name} licence text`}
+                      className="m-0 max-h-64 overflow-x-auto overflow-y-auto rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] leading-relaxed whitespace-pre-wrap text-fg"
+                    >
                       {item.notice}
                     </pre>
                   ) : null}
@@ -187,7 +192,12 @@ export function LicensesPage() {
                         </Button>
                       </div>
                       {expanded ? (
-                        <pre className="m-0 max-h-64 overflow-x-auto overflow-y-auto rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] leading-relaxed whitespace-pre-wrap text-fg">
+                        <pre
+                          tabIndex={0}
+                          role="region"
+                          aria-label={`${pkg.name} licence text`}
+                          className="m-0 max-h-64 overflow-x-auto overflow-y-auto rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] leading-relaxed whitespace-pre-wrap text-fg"
+                        >
                           {pkg.text}
                         </pre>
                       ) : null}

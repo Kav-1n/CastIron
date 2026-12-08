@@ -15,12 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { formatNumber } from '@/lib/format';
-import {
-  fetchAccountSummary,
-  syncNow,
-  useSyncStatus,
-  type AccountSummary,
-} from '@/sync';
+import { fetchAccountSummary, syncNow, useSyncStatus, type AccountSummary } from '@/sync';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card, ListGroup, ListRowContent } from '@/ui/Card';
@@ -139,11 +134,11 @@ export function AccountPage() {
           >
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </Link>
-          <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
+          <h1 className="m-0 whitespace-nowrap text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
             Account &amp; Sync
           </h1>
         </div>
-        <SyncBadge status={syncStatus} compact />
+        <SyncBadge status={syncStatus} compact className="shrink-0" />
       </header>
 
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 p-4 lg:p-6">
@@ -158,7 +153,7 @@ export function AccountPage() {
 
             <Card
               title={`@${identity.username}`}
-              headerAction={<SyncBadge status={syncStatus} />}
+              headerAction={<SyncBadge status={syncStatus} compact />}
             >
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-[length:var(--text-sm)] text-fg-muted">
@@ -302,7 +297,7 @@ export function AccountPage() {
 
             <Card
               title={`@${identity.username}`}
-              headerAction={<SyncBadge status={syncStatus} />}
+              headerAction={<SyncBadge status={syncStatus} compact />}
             >
               <div className="flex flex-col gap-3 text-[length:var(--text-sm)] text-fg-muted">
                 <p className="m-0">
@@ -335,8 +330,11 @@ export function AccountPage() {
         ) : (
           /* State A — Local-only (no account) */
           <>
-            <Card title="Local only — your data stays on this device.">
+            <Card>
               <div className="flex flex-col gap-4">
+                <h2 className="m-0 text-[length:var(--text-lg)] font-semibold leading-snug text-fg">
+                  Local only — your data stays on this device.
+                </h2>
                 <p className="m-0 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
                   Castiron works completely offline with no account required. Create a free
                   end-to-end encrypted account whenever you want to back up and sync between your

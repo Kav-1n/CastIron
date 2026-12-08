@@ -1,0 +1,6 @@
+title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe
+Lower & Overhead,2026-12-03T17:15:00Z,2026-12-03T18:10:00Z,Midweek session,Barbell Back Squat,,Beltless warmup,0,warmup,70,5,,,
+Lower & Overhead,2026-12-03T17:15:00Z,2026-12-03T18:10:00Z,Midweek session,Barbell Back Squat,,Top sets,1,normal,110,5,,,8
+Lower & Overhead,2026-12-03T17:15:00Z,2026-12-03T18:10:00Z,Midweek session,Barbell Back Squat,,Top sets,2,normal,110,5,,,8.5
+Lower & Overhead,2026-12-03T17:15:00Z,2026-12-03T18:10:00Z,Midweek session,Dumbbell Shoulder Press,1,Seated neutral ribs,0,normal,25,10,,,8
+Lower & Overhead,2026-12-03T17:15:00Z,2026-12-03T18:10:00Z,Midweek session,Dumbbell Shoulder Press,1,Seated neutral ribs,1,normal,25,10,,,9
