@@ -20,6 +20,9 @@ import {
   CHECK_IN_BUSY_COPY,
   CHECK_IN_LOADING_COPY,
   LIFE_STAGE_FORMULA_COPY,
+  LOAD_ERROR_COPY,
+  LOAD_ERROR_DESCRIPTION,
+  LOAD_ERROR_TITLE,
   lifeStageNotice,
   NO_EARLIER_TARGETS_COPY,
 } from './copy';
@@ -83,11 +86,14 @@ export function CheckInPage() {
       : null;
   const keepUnavailable = keepProposal !== null && keepProposal.inputs.previousTargets === null;
   // Why the palette commands do nothing when the decision controls are not on screen.
-  const idleReason = showingLast
-    ? ALREADY_CHECKED_IN_COPY
-    : !decidable || view === null
-      ? CHECK_IN_LOADING_COPY
-      : null;
+  const idleReason =
+    view === null && state.status === 'error'
+      ? LOAD_ERROR_COPY
+      : showingLast
+        ? ALREADY_CHECKED_IN_COPY
+        : !decidable || view === null
+          ? CHECK_IN_LOADING_COPY
+          : null;
 
   // The palette commands run the same handlers as the buttons; with nothing to do they say so.
   const latest = useRef({ acceptProposal, keepProposal, keepUnavailable, idleReason, actions });
@@ -129,11 +135,7 @@ export function CheckInPage() {
   ) {
     body =
       state.status === 'error' ? (
-        <ErrorState
-          title="Couldn't load your check-in"
-          description="Nothing was changed. Try again."
-          onRetry={retry}
-        />
+        <ErrorState title={LOAD_ERROR_TITLE} description={LOAD_ERROR_DESCRIPTION} onRetry={retry} />
       ) : (
         <LoadingSkeleton label="Loading your weekly check-in" lines={4} />
       );

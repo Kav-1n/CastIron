@@ -1,0 +1,14 @@
+Three decisions for Kavin. None blocks the work running now; the answers are needed by about Wed Dec 9 08:00 UTC, when the docs (L1), the real-iPhone checks and the deploy come up.
+
+1. App licence. The PRD says free and open source, but package.json says UNLICENSED and there is no LICENSE file. Options:
+   a) AGPL-3.0 (recommended): anyone may use and change it, but whoever runs a changed version as a service must publish their changes. As the only author he can still relicense later.
+   b) MIT: the simplest permissive licence; anyone may reuse the code, also in closed apps.
+   c) Apache-2.0: permissive like MIT, plus an explicit patent grant.
+   d) Keep it private for now (no licence; the repo stays closed).
+   Whatever he picks, the Open Food Facts data keeps its ODbL licence with attribution, and the USDA data stays public domain.
+
+2. Deploy. When the app is ready, the deploy needs his explicit OK, his own login to Cloudflare (he types it himself; agents never see it), and a name: castiron.<his-account>.workers.dev, or a custom domain he owns.
+
+3. Testing on his iPhone. The camera barcode scan, Home Screen install, sharing and the screen wake lock need HTTPS on the phone, and the server is a cloud VM, so a LAN certificate does not fit. Options:
+   a) A private preview on workers.dev (recommended): an unlisted HTTPS link, which doubles as a rehearsal of the deploy. It needs the same Cloudflare login and his OK, because the link is reachable from the internet.
+   b) Tailscale Serve from the server to his phone, if he already uses Tailscale (it needs his Tailscale login on both).

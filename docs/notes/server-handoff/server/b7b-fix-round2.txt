@@ -1,0 +1,44 @@
+B7b fix round 2 (server coordinator, 2026-12-08 02:30 UTC)
+
+Re-review 1 of b81e35b says FIX NEEDED: 0 blocker, 0 major, 2 minor, 1 nit. Read the "Re-review 1" section with
+git show Kav1n/b7b-review:docs/notes/B7b-review.md (commit 76b28eb; worktrees share refs). Issues 1-4 and 6-11 are
+fixed. This round is small: fix 5, 12 and 13 and nothing else.
+
+Work in your worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b7b-progress on Kav1n/b7b-progress,
+E2E_PORT=4970. Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4970
+Do not merge the integration branch (the reviewer's git merge-tree against it is clean) and queue no heavy run: no
+full CI, no full E2E, no coverage run, no repeat loops. Kill only processes you started, after checking
+/proc/<pid>/cwd; never pkill, killall or fuser -k. Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or
+docs/MODEL_ROUTING.md.
+
+Issues
+5 (minor, reopened). An Undo on an older freshness-reset toast restores the whole freshnessResets snapshot and wipes a
+  later reset of another muscle (probe: reset Chest, reset Triceps, Undo on the Chest toast also reverts Triceps).
+  Make each Undo revert only the muscle its reset touched, and only while that muscle's stored value is still the one
+  this reset wrote: if the same muscle was reset again later, the older Undo changes nothing. Do it inside the
+  existing serialized() chain in freshnessReset.ts (for example resetMuscle returns the previous value and the new
+  resetAt, and an undoMuscleReset(muscle, previous, resetAt) restores or deletes only that key). Unit tests in
+  freshnessReset.test.ts: reset A, reset B, undo A keeps B at 100%; reset A twice, undo the first changes nothing;
+  undo B then undo A restores both. Keep the toast text and the iPhone behaviour from fix round 1.
+12 (minor, new). StrengthDetail.test.tsx:116-118 and :130-133 read the table rows synchronously after findByRole
+  ('grid') and failed 2 of 2 under parallel Vitest load. Use (await within(table).findAllByRole('row')).slice(1) as
+  VolumeDetail.test.tsx does since 89b8937, and assert that the body has rows before the loop at :131. Look for the
+  same synchronous pattern in the other progress tests you changed and fix it the same way.
+13 (nit, copy). COPY.strength.gapWeekNoSex (copy.ts:112) should name the scoring curve, as the Strength Score card
+  does: "Pick a male or female curve in Targets". Update the test that pins it and the "Copy for content.md" list in
+  docs/notes/B7b.md.
+
+Allowed paths: apps/web/src/features/progress/** and docs/notes/B7b.md.
+
+Checks (targeted)
+- npx prettier --check on the files you changed; npm run lint:changed; npm run typecheck.
+- npx vitest run apps/web/src/features/progress (once, with the default 2 workers; all must pass).
+- npm run build, then npm run check:bundle: at most +0.05 KB over 197.22 KB.
+- Single specs against that build: e2e/progress-volume.spec.ts on desktop-chromium and on iphone-webkit (under
+  nice -n 10, --workers=1), and e2e/progress-strength.spec.ts on desktop-chromium.
+
+Finish
+- Add a "Fix round 2" section to docs/notes/B7b.md: what changed per issue, files, commands with results, bundle.
+- Commit with clear messages (fix(progress): ..., test(progress): ..., docs(notes): ...), push Kav1n/b7b-progress,
+  then send worker_done with the head SHA. The coordinator then sends re-review 2.

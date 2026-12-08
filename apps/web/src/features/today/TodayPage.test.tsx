@@ -6,13 +6,16 @@ if (nodeProcess) {
   nodeProcess.env.TZ = 'America/New_York';
 }
 
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDayHeading, todayDay } from '@/lib/dates';
-import { TodayPage } from './TodayPage';
+import { pendingLogEntries, resetLog } from '@/lib/log';
+import { TodayPage, setTodaySyncBadgeLoaderForTests } from './TodayPage';
 
 describe('features/today/TodayPage midnight and visibility date refresh', () => {
   afterEach(() => {
+    setTodaySyncBadgeLoaderForTests();
+    resetLog();
     vi.useRealTimers();
     vi.restoreAllMocks();
     window.localStorage.clear();
@@ -201,5 +204,47 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     render(<TodayPage todayCards={[]} quickActions={[]} onNavigate={() => {}} />);
     const badge = await screen.findByRole('button', { name: /^Sync status:/i });
     expect(badge).toBeInTheDocument();
+  });
+
+  it('keeps the Today page and heading intact and logs warn once when TodaySyncBadge fails to load', async () => {
+    setTodaySyncBadgeLoaderForTests(() =>
+      Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+    );
+    const CardA = () => <div data-testid="today-card">Card A</div>;
+    const view = render(
+      <TodayPage
+        todayCards={[{ id: 'card.a', title: 'Card A', order: 10, Component: CardA }]}
+        quickActions={[]}
+        onNavigate={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.getByTestId('today-card')).toHaveTextContent('Card A');
+
+    await waitFor(() => {
+      const warnLogs = pendingLogEntries().filter(
+        (e) =>
+          e.level === 'warn' &&
+          e.area === 'today' &&
+          e.code === 'lazy_chunk_failed' &&
+          (e.data as { readonly chunk?: string } | undefined)?.chunk === 'TodaySyncBadge',
+      );
+      expect(warnLogs).toHaveLength(1);
+    });
+
+    // Re-rendering does not duplicate the warn log or break Today.
+    view.rerender(
+      <TodayPage
+        todayCards={[{ id: 'card.a', title: 'Card A', order: 10, Component: CardA }]}
+        quickActions={[]}
+        onNavigate={() => {}}
+      />,
+    );
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Sync status:/i })).not.toBeInTheDocument();
+    expect(
+      pendingLogEntries().filter((e) => e.area === 'today' && e.code === 'lazy_chunk_failed'),
+    ).toHaveLength(1);
   });
 });

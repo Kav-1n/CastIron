@@ -505,4 +505,133 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
       disableRules: ['landmark-one-main', 'page-has-heading-one'],
     });
   });
+
+  test.describe('aborted lazy SyncBadge chunks (B8)', () => {
+    test.use({
+      serviceWorkers: 'block',
+      allowedConsoleErrors: [
+        /^console\.error: Failed to load resource: .+\/assets\/(SidebarSyncBadge|TodaySyncBadge|SyncBadge)-[\w-]+\.js/,
+      ],
+    });
+
+    test('keeps navigation and Today heading visible without error screen when SyncBadge chunks abort', async ({
+      page,
+    }) => {
+      await seedRecords(page, RETURNING_USER);
+      await page.route('**/SidebarSyncBadge-*.js', (route) => route.abort());
+      await page.route('**/SyncBadge-*.js', (route) => route.abort());
+      await page.route('**/TodaySyncBadge-*.js', (route) => route.abort());
+
+      await page.goto('/today');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+
+      const vp = page.viewportSize();
+      if ((vp?.width ?? 0) >= 1024) {
+        await expect(page.getByRole('complementary', { name: 'Sidebar navigation' })).toBeVisible();
+      } else {
+        await expect(page.getByRole('navigation', { name: 'Bottom navigation' })).toBeVisible();
+      }
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByText(/Something went wrong/i)).toHaveCount(0);
+      await expect(page.getByText(/ran into an unexpected error/i)).toHaveCount(0);
+    });
+  });
+
+  test.describe('phone Today header layout stability on lazy SyncBadge load (B8)', () => {
+    test.use({ serviceWorkers: 'block' });
+
+    test('preserves Today heading, Customize, and Quick actions boxes at 390x844 and does not fetch SidebarSyncBadge', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await seedRecords(page, RETURNING_USER);
+
+      const sidebarRequests: string[] = [];
+      page.on('request', (req) => {
+        if (/\/assets\/SidebarSyncBadge-[\w-]+\.js/.test(req.url())) {
+          sidebarRequests.push(req.url());
+        }
+      });
+
+      let notifyHeld!: () => void;
+      const heldPromise = new Promise<void>((resolve) => {
+        notifyHeld = resolve;
+      });
+      let releaseBadge!: () => void;
+      const releasePromise = new Promise<void>((resolve) => {
+        releaseBadge = resolve;
+      });
+
+      await page.route('**/TodaySyncBadge-*.js', async (route) => {
+        notifyHeld();
+        await releasePromise;
+        await route.continue();
+      });
+
+      await page.goto('/today');
+      await heldPromise;
+
+      const heading = page.getByRole('heading', { level: 1 });
+      const customize = page.getByRole('button', { name: 'Customize' });
+      const quickActions = page.getByRole('group', { name: 'Quick actions' });
+
+      await expect(heading).toBeVisible();
+      await expect(customize).toBeVisible();
+      await expect(quickActions).toBeVisible();
+      await page.evaluate(
+        () =>
+          new Promise<void>((r) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                r();
+              });
+            });
+          }),
+      );
+
+      const beforeHeading = await heading.boundingBox();
+      const beforeCustomize = await customize.boundingBox();
+      const beforeQuickActions = await quickActions.boundingBox();
+      expect(beforeHeading).not.toBeNull();
+      expect(beforeCustomize).not.toBeNull();
+      expect(beforeQuickActions).not.toBeNull();
+
+      releaseBadge();
+      await expect(page.getByRole('button', { name: /Sync status: Local only/i })).toBeVisible();
+
+      const afterHeading = await heading.boundingBox();
+      const afterCustomize = await customize.boundingBox();
+      const afterQuickActions = await quickActions.boundingBox();
+      expect(afterHeading).not.toBeNull();
+      expect(afterCustomize).not.toBeNull();
+      expect(afterQuickActions).not.toBeNull();
+
+      for (const [label, b, a] of [
+        ['heading', beforeHeading, afterHeading],
+        ['Customize', beforeCustomize, afterCustomize],
+        ['Quick actions', beforeQuickActions, afterQuickActions],
+      ] as const) {
+        if (!b || !a) continue;
+        expect(
+          Math.abs(a.x - b.x),
+          `${label} x (${String(b.x)} -> ${String(a.x)})`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(a.y - b.y),
+          `${label} y (${String(b.y)} -> ${String(a.y)})`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(a.width - b.width),
+          `${label} width (${String(b.width)} -> ${String(a.width)})`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(a.height - b.height),
+          `${label} height (${String(b.height)} -> ${String(a.height)})`,
+        ).toBeLessThanOrEqual(1);
+      }
+
+      expect(sidebarRequests).toEqual([]);
+    });
+  });
 });

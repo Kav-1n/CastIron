@@ -18,7 +18,8 @@ import { useGyms, useSubstitutionLookup } from '../gyms';
 import { startWorkoutFromRoutine } from '../programs/actions';
 import { findUnfittingRoutineSlots } from '../programs/adapt';
 import { StartRoutineSheet } from '../programs/StartRoutineSheet';
-import { PROGRAM_COPY, ROUTINE_COPY } from '../progression/copy';
+import { PROGRAM_COPY, ROUTINE_COPY, type ReadinessScore } from '../progression/copy';
+import { useReadinessStart } from '../progression/useReadinessStart';
 import { activeRoutineFolders, useRoutines } from './data';
 import { RoutineEditorView } from './RoutineEditorView';
 
@@ -43,30 +44,51 @@ export function RoutineDetailPage() {
   const [startSheet, setStartSheet] = useState<{
     readonly open: boolean;
     readonly routine: TableRecord<'routines'> | null;
+    readonly readiness: ReadinessScore | null;
     readonly opener: HTMLElement | null;
-  }>({ open: false, routine: null, opener: null });
+  }>({ open: false, routine: null, readiness: null, opener: null });
+  const [starting, setStarting] = useState(false);
+  const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
+    isBusy: starting,
+  });
 
   const folders = useMemo(() => activeRoutineFolders(allRoutines ?? []), [allRoutines]);
 
-  const handleStart = async (target: TableRecord<'routines'>, opener: HTMLElement | null) => {
-    if (activeWorkout) {
-      void navigate({ to: '/train/workout/$id', params: { id: activeWorkout.id } });
-      return;
-    }
+  const startRoutineNow = async (
+    target: TableRecord<'routines'>,
+    readiness: ReadinessScore | null,
+    opener: HTMLElement | null,
+  ) => {
+    if (starting) return;
     const unfitting = findUnfittingRoutineSlots(target.exercises, activeGym, lookup);
     if (unfitting.length > 0) {
-      setStartSheet({ open: true, routine: target, opener });
+      setStartSheet({ open: true, routine: target, readiness, opener });
       return;
     }
+    setStarting(true);
     try {
-      const created = await startWorkoutFromRoutine({ routine: target });
+      const created = await startWorkoutFromRoutine({ routine: target, readiness });
       void navigate({ to: '/train/workout/$id', params: { id: created.id } });
     } catch (err) {
       pushToast({
         variant: 'error',
         message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
       });
+    } finally {
+      setStarting(false);
     }
+  };
+
+  const handleStart = (target: TableRecord<'routines'>, opener: HTMLElement | null) => {
+    if (activeWorkout) {
+      void navigate({ to: '/train/workout/$id', params: { id: activeWorkout.id } });
+      return;
+    }
+    startWithReadiness({
+      workoutLabel: target.name,
+      opener,
+      onStart: (readiness) => startRoutineNow(target, readiness, opener),
+    });
   };
 
   return (
@@ -120,7 +142,7 @@ export function RoutineDetailPage() {
               }
             }}
             onStart={(r, opener) => {
-              void handleStart(r, opener);
+              handleStart(r, opener);
             }}
             onResume={(wid) => {
               void navigate({ to: '/train/workout/$id', params: { id: wid } });
@@ -138,6 +160,7 @@ export function RoutineDetailPage() {
           setStartSheet((prev) => ({ ...prev, open }));
         }}
         routine={startSheet.routine}
+        readiness={startSheet.readiness}
         opener={startSheet.opener}
         onStarted={(workout) => {
           void navigate({ to: '/train/workout/$id', params: { id: workout.id } });
@@ -149,6 +172,8 @@ export function RoutineDetailPage() {
           });
         }}
       />
+
+      {readinessPrompt}
     </div>
   );
 }

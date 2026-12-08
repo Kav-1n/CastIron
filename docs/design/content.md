@@ -436,3 +436,15 @@ and a final `" and "` (no serial comma, no full stop): `"Needs a bench"`, `"Need
 | Move buttons (accessible names; notice rows have none) | `"Move {card} up"` · `"Move {card} down"` |
 | Footer | `"Reset default"` · `"Done"` |
 | No cards contributed yet | `"No summary cards are available to customize yet."` |
+
+---
+
+## 8. Food diary & add food (B5a)
+
+| Where | Copy |
+|---|---|
+| Micronutrients button and day menu item (NU-7, `/food/$day`) | `"Micronutrients"` *(not `"Micros"`)* |
+| Bulk save as meal, nothing selected (`empty`) | `"Select at least one food to save as a meal."` |
+| Saved-meal item limit (`tooMany`, over 30 items — NU-8 & FD-7) | `"A saved meal holds up to 30 items."` |
+| Saved-meal sync size limit (`tooLarge`, over 40 KB — NU-8 & FD-7) | `"This saved meal is over the 40 KB sync limit. Split it into two smaller meals."` |
+| Multi-Add unit mismatch (FD-8, `/food/$day/add`) | `"This food can't be measured that way. Try grams or servings, for example 1 serving."` |

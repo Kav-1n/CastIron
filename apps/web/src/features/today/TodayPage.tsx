@@ -1,7 +1,17 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  Component,
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import type { QuickActionContribution, TodayCardContribution } from '@/app/contributions';
 import { formatDayHeading, todayDay, type Day } from '@/lib/dates';
+import { errorCode, log } from '@/lib/log';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/Feedback';
 import {
@@ -19,9 +29,64 @@ const LazyCustomizeTodaySheet = lazy(() =>
   import('./CustomizeTodaySheet').then((mod) => ({ default: mod.CustomizeTodaySheet })),
 );
 
-const LazyTodaySyncBadge = lazy(() =>
-  import('./TodaySyncBadge').then((mod) => ({ default: mod.TodaySyncBadge })),
-);
+/**
+ * Same pill markup, border, padding, icon box, and font metrics as `<SyncBadge compact />` in the
+ * signed-out `"Local only"` state (`118×44 px`), with `"Local only"` hidden by `invisible` and
+ * `aria-hidden="true"` so the phone Today header neither shifts nor announces while the chunk loads.
+ */
+function TodaySyncBadgeFallback() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-3 text-[length:var(--text-xs)] font-semibold select-none"
+    >
+      <span className="h-4 w-4 shrink-0" />
+      <span className="invisible truncate">Local only</span>
+    </span>
+  );
+}
+
+class InertBadgeBoundary extends Component<
+  { readonly fallback: ReactNode; readonly children: ReactNode },
+  { readonly failed: boolean }
+> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render(): ReactNode {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+type TodayBadgeLoader = () => Promise<{ readonly TodaySyncBadge: () => ReactNode }>;
+const defaultTodayBadgeLoader: TodayBadgeLoader = () => import('./TodaySyncBadge');
+let todayBadgeFailedLogged = false;
+
+function buildLazyTodaySyncBadge(loader: TodayBadgeLoader) {
+  return lazy(() =>
+    loader()
+      .then((mod) => ({ default: mod.TodaySyncBadge }))
+      .catch((err: unknown) => {
+        if (!todayBadgeFailedLogged) {
+          todayBadgeFailedLogged = true;
+          log('warn', 'today', 'lazy_chunk_failed', {
+            chunk: 'TodaySyncBadge',
+            error: errorCode(err),
+          });
+        }
+        return { default: TodaySyncBadgeFallback };
+      }),
+  );
+}
+
+let LazyTodaySyncBadge = buildLazyTodaySyncBadge(defaultTodayBadgeLoader);
+
+/** Test hook: overrides the lazy TodaySyncBadge loader and resets the single-log guard. */
+export function setTodaySyncBadgeLoaderForTests(loader?: TodayBadgeLoader): void {
+  todayBadgeFailedLogged = false;
+  LazyTodaySyncBadge = buildLazyTodaySyncBadge(loader ?? defaultTodayBadgeLoader);
+}
 
 export interface TodayPageProps {
   readonly todayCards: readonly TodayCardContribution[];
@@ -185,17 +250,12 @@ export function TodayPage({
               Customize
             </Button>
           ) : null}
-          <div className="lg:hidden">
-            <Suspense
-              fallback={
-                <div
-                  aria-hidden="true"
-                  className="inline-flex min-h-[44px] min-w-[44px] rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken"
-                />
-              }
-            >
-              <LazyTodaySyncBadge />
-            </Suspense>
+          <div className="flex items-center lg:hidden">
+            <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
+              <Suspense fallback={<TodaySyncBadgeFallback />}>
+                <LazyTodaySyncBadge />
+              </Suspense>
+            </InertBadgeBoundary>
           </div>
         </div>
       </header>

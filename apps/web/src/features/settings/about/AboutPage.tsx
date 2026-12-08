@@ -8,6 +8,7 @@ import { Banner } from '@/ui/Banner';
 import { BrandMark } from '@/ui/BrandMark';
 import { Card, ListGroup, ListRowContent } from '@/ui/Card';
 import { APP_VERSION, BUILD_HASH } from '../buildInfo';
+import { SETTINGS_COPY } from '../copy';
 
 export function AboutPage() {
   return (
@@ -69,6 +70,20 @@ export function AboutPage() {
           diabetes, kidney disease, a history of eating disorders, or take GLP-1 or blood-sugar
           medication.
         </Banner>
+
+        <Card title={SETTINGS_COPY.aboutLicenseTitle}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
+            <p className="m-0 text-fg">{SETTINGS_COPY.aboutCastironLicense}</p>
+            <a
+              href={SETTINGS_COPY.aboutReadLicenseHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center font-medium text-accent-text underline"
+            >
+              {SETTINGS_COPY.aboutReadLicenseLabel}
+            </a>
+          </div>
+        </Card>
 
         <ListGroup title="Legal & technical">
           <Link

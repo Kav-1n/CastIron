@@ -5,6 +5,11 @@ pinned version/date, license, redistribution status, where it is used, and the e
 text rendered on **Settings → About → Data sources & licences** (`/about/licenses`, matching
 `DATA_ATTRIBUTIONS` in `packages/core/src/schema/catalog.ts`; see [ADR-0006](adr/0006-data-sources-and-licensing.md) §5).
 
+Castiron's own code is licensed under the GNU Affero General Public License v3.0 only (`AGPL-3.0-only`; the full
+text is in the root `LICENSE` file; Kavin's decision, 2026-12-08). That licence does not change the datasets below:
+each keeps its own licence and attribution, so Open Food Facts data stays under the ODbL with its attribution and
+USDA FoodData Central stays public domain (CC0 1.0).
+
 ## Summary
 
 | Dataset | Licence | Notes |

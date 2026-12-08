@@ -1,4 +1,5 @@
 import {
+  Component,
   Suspense,
   lazy,
   useEffect,
@@ -25,22 +26,136 @@ import {
   User,
   Utensils,
 } from 'lucide-react';
+import { errorCode, log } from '@/lib/log';
 import { BrandMark } from '@/ui/BrandMark';
 import { Button } from '@/ui/Button';
-import { ToastRegion, dismissToast } from '@/ui/Toast';
+import { ToastRegion, dismissToast, pushToast } from '@/ui/Toast';
 import { CommandProvider, isMacPlatform, useCommandsOverlay } from './commands';
 import { ErrorBoundary } from './ErrorBoundary';
 import { isMoreTabPath } from './morePaths';
-import { setUpdateDeferred, useUpdateAvailable } from './pwa';
+import { applyUpdate, setUpdateDeferred, useUpdateAvailable } from './pwa';
 import { useAppRegistry } from './registry';
+import type { SidebarSyncBadgeProps } from './SidebarSyncBadge';
+import type { UpdateDeferralHostProps } from './UpdateDeferralHost';
+import { useIsDesktop } from './useIsDesktop';
 
-const LazySidebarSyncBadge = lazy(() =>
-  import('./SidebarSyncBadge').then((mod) => ({ default: mod.SidebarSyncBadge })),
-);
+function SidebarSyncBadgeFallback() {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex min-h-[44px] w-full items-center rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken"
+    />
+  );
+}
 
-const LazyUpdateDeferralHost = lazy(() =>
-  import('./UpdateDeferralHost').then((mod) => ({ default: mod.UpdateDeferralHost })),
-);
+class InertBoundary extends Component<
+  { readonly fallback: ReactNode; readonly children: ReactNode },
+  { readonly failed: boolean }
+> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render(): ReactNode {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function UpdateDeferralFallback({ updateAvailable }: UpdateDeferralHostProps) {
+  useLayoutEffect(() => {
+    setUpdateDeferred(false);
+  }, [updateAvailable]);
+
+  useEffect(() => {
+    if (!updateAvailable) {
+      dismissToast('castiron.sw.update');
+      return;
+    }
+    pushToast({
+      id: 'castiron.sw.update',
+      variant: 'update',
+      message: 'Update ready',
+      durationMs: null,
+      action: {
+        label: 'Restart',
+        onAction: () => {
+          applyUpdate();
+        },
+      },
+    });
+  }, [updateAvailable]);
+
+  return null;
+}
+
+type SidebarBadgeLoader = () => Promise<{
+  readonly SidebarSyncBadge: (props: SidebarSyncBadgeProps) => ReactNode;
+}>;
+type UpdateDeferralHostLoader = () => Promise<{
+  readonly UpdateDeferralHost: (props: UpdateDeferralHostProps) => ReactNode;
+}>;
+
+const defaultSidebarBadgeLoader: SidebarBadgeLoader = () => import('./SidebarSyncBadge');
+const defaultUpdateDeferralHostLoader: UpdateDeferralHostLoader = () =>
+  import('./UpdateDeferralHost');
+
+let sidebarBadgeFailedLogged = false;
+let deferralHostFailedLogged = false;
+let updateDeferralHostFailed = false;
+
+function buildLazySidebarSyncBadge(loader: SidebarBadgeLoader) {
+  return lazy(() =>
+    loader()
+      .then((mod) => ({ default: mod.SidebarSyncBadge }))
+      .catch((err: unknown) => {
+        if (!sidebarBadgeFailedLogged) {
+          sidebarBadgeFailedLogged = true;
+          log('warn', 'app', 'lazy_chunk_failed', {
+            chunk: 'SidebarSyncBadge',
+            error: errorCode(err),
+          });
+        }
+        return { default: SidebarSyncBadgeFallback };
+      }),
+  );
+}
+
+function buildLazyUpdateDeferralHost(loader: UpdateDeferralHostLoader) {
+  return lazy(() =>
+    loader()
+      .then((mod) => ({ default: mod.UpdateDeferralHost }))
+      .catch((err: unknown) => {
+        updateDeferralHostFailed = true;
+        if (!deferralHostFailedLogged) {
+          deferralHostFailedLogged = true;
+          log('warn', 'app', 'lazy_chunk_failed', {
+            chunk: 'UpdateDeferralHost',
+            error: errorCode(err),
+          });
+        }
+        return { default: UpdateDeferralFallback };
+      }),
+  );
+}
+
+let LazySidebarSyncBadge = buildLazySidebarSyncBadge(defaultSidebarBadgeLoader);
+let LazyUpdateDeferralHost = buildLazyUpdateDeferralHost(defaultUpdateDeferralHostLoader);
+
+/** Test hook: overrides lazy shell chunk loaders and resets single-log flags. */
+export function setShellLazyLoadersForTests(overrides?: {
+  readonly loadSidebarBadge?: SidebarBadgeLoader;
+  readonly loadUpdateDeferralHost?: UpdateDeferralHostLoader;
+}): void {
+  sidebarBadgeFailedLogged = false;
+  deferralHostFailedLogged = false;
+  updateDeferralHostFailed = false;
+  LazySidebarSyncBadge = buildLazySidebarSyncBadge(
+    overrides?.loadSidebarBadge ?? defaultSidebarBadgeLoader,
+  );
+  LazyUpdateDeferralHost = buildLazyUpdateDeferralHost(
+    overrides?.loadUpdateDeferralHost ?? defaultUpdateDeferralHostLoader,
+  );
+}
 
 interface NavEntry {
   readonly to: string;
@@ -188,6 +303,7 @@ export function NotFound() {
 function DesktopSidebar({ pathname }: { readonly pathname: string }) {
   const { openPalette, openShortcuts } = useCommandsOverlay();
   const isMac = isMacPlatform();
+  const isDesktop = useIsDesktop();
 
   return (
     <aside
@@ -262,33 +378,32 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
       </div>
 
       <div className="flex flex-col gap-2 border-t border-line-subtle p-3">
-        <Suspense
-          fallback={
-            <div
-              aria-hidden="true"
-              className="min-h-[44px] w-full rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken"
-            />
-          }
-        >
-          <LazySidebarSyncBadge
-            popoverFooter={
-              <>
-                <ShellLink
-                  to="/account"
-                  className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-medium text-accent-text underline"
-                >
-                  Account &amp; Sync
-                </ShellLink>
-                <ShellLink
-                  to="/diagnostics"
-                  className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-medium text-fg-muted underline"
-                >
-                  Diagnostics
-                </ShellLink>
-              </>
-            }
-          />
-        </Suspense>
+        {isDesktop ? (
+          <InertBoundary fallback={<SidebarSyncBadgeFallback />}>
+            <Suspense fallback={<SidebarSyncBadgeFallback />}>
+              <LazySidebarSyncBadge
+                popoverFooter={
+                  <>
+                    <ShellLink
+                      to="/account"
+                      className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-medium text-accent-text underline"
+                    >
+                      Account &amp; Sync
+                    </ShellLink>
+                    <ShellLink
+                      to="/diagnostics"
+                      className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-medium text-fg-muted underline"
+                    >
+                      Diagnostics
+                    </ShellLink>
+                  </>
+                }
+              />
+            </Suspense>
+          </InertBoundary>
+        ) : (
+          <SidebarSyncBadgeFallback />
+        )}
         <div className="flex items-center justify-between gap-1">
           <Button
             variant="ghost"
@@ -358,10 +473,13 @@ function ShellFrame() {
   const hideChrome = shouldHideChrome(pathname);
   const shouldMountDeferralHost = updateAvailable || registry.updateDeferrals.length > 0;
 
-  // Keep updates deferred while LazyUpdateDeferralHost resolves on first update arrival.
+  // Keep updates deferred while LazyUpdateDeferralHost resolves on first update arrival,
+  // unless the host chunk itself failed to load (in which case UpdateDeferralFallback releases it).
   useLayoutEffect(() => {
     if (updateAvailable) {
-      setUpdateDeferred(true);
+      if (!updateDeferralHostFailed) {
+        setUpdateDeferred(true);
+      }
     } else {
       setUpdateDeferred(false);
       dismissToast('castiron.sw.update');
@@ -456,13 +574,23 @@ function ShellFrame() {
       {!hideChrome ? <MobileTabBar pathname={pathname} /> : null}
 
       {shouldMountDeferralHost ? (
-        <Suspense fallback={null}>
-          <LazyUpdateDeferralHost
-            updateAvailable={updateAvailable}
-            updateDeferrals={registry.updateDeferrals}
-            updateDeferralLoaders={registry.updateDeferralLoaders}
-          />
-        </Suspense>
+        <InertBoundary
+          fallback={
+            <UpdateDeferralFallback
+              updateAvailable={updateAvailable}
+              updateDeferrals={registry.updateDeferrals}
+              updateDeferralLoaders={registry.updateDeferralLoaders}
+            />
+          }
+        >
+          <Suspense fallback={null}>
+            <LazyUpdateDeferralHost
+              updateAvailable={updateAvailable}
+              updateDeferrals={registry.updateDeferrals}
+              updateDeferralLoaders={registry.updateDeferralLoaders}
+            />
+          </Suspense>
+        </InertBoundary>
       ) : null}
 
       <ToastRegion />

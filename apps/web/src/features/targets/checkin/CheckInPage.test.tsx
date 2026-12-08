@@ -31,6 +31,8 @@ const control = vi.hoisted(() => ({
   mode: 'normal',
   /** `'fail'` makes Switch to maintain and Undo last check-in throw. */
   other: 'normal',
+  /** `true` makes `buildCheckInInput` reject so `useProposal` lands in `status: 'error'`. */
+  proposalFail: false,
   announced: [] as string[],
 }));
 
@@ -41,6 +43,17 @@ vi.mock('@/ui/Toast', async (importOriginal) => {
     announcePolite: (message: string) => {
       control.announced.push(message);
       original.announcePolite(message);
+    },
+  };
+});
+
+vi.mock('../checkInInput', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../checkInInput')>();
+  return {
+    ...original,
+    buildCheckInInput: (...args: Parameters<typeof original.buildCheckInInput>) => {
+      if (control.proposalFail) return Promise.reject(new Error('input load failed'));
+      return original.buildCheckInInput(...args);
     },
   };
 });
@@ -155,6 +168,7 @@ async function seedWarmUp(): Promise<void> {
 beforeEach(async () => {
   control.mode = 'normal';
   control.other = 'normal';
+  control.proposalFail = false;
   control.announced.length = 0;
   window.localStorage.clear();
   await freshDatabase();
@@ -612,6 +626,26 @@ describe('already checked in this week', () => {
     ]);
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(await listAll('checkIns')).toHaveLength(2);
+    expect(router.state.location.pathname).toBe('/check-in');
+  });
+
+  it('announces the load error (not "still loading") when the palette runs after a proposal failure', async () => {
+    await seedReady();
+    control.proposalFail = true;
+    const router = await renderPage();
+    expect(await screen.findByText("Couldn't load your check-in")).toBeInTheDocument();
+    act(() => {
+      getCheckInHandlers()?.accept();
+    });
+    act(() => {
+      getCheckInHandlers()?.keepCurrent();
+    });
+    expect(control.announced).toEqual([
+      "Couldn't load your check-in. Nothing was changed. Try again.",
+      "Couldn't load your check-in. Nothing was changed. Try again.",
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(await listAll('checkIns')).toHaveLength(1);
     expect(router.state.location.pathname).toBe('/check-in');
   });
 

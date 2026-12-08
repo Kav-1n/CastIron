@@ -1,0 +1,86 @@
+Task: B7b re-review 1 (independent; read-only except docs/notes/B7b-review.md).
+
+Your review (225e6e0, FIX NEEDED: 0 blocker, 4 major, 4 minor, 3 nit, issues 1-11) went to the author as fix round 1,
+which is finished on Kav1n/b7b-progress at b81e35b. Work in your worktree again:
+/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b7b-review, branch Kav1n/b7b-review (HEAD 225e6e0), port 4958.
+Change no file except docs/notes/B7b-review.md. The rules of your earlier brief still hold (server CPU rules, no heavy
+runs, no full CI, kill only your own processes after a cwd check, probes and screenshots in /tmp or .shots/, restore
+any swapped file and check git status before you commit).
+
+Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4958
+
+First, bring the fixes in: git merge --no-edit Kav1n/b7b-progress
+It merges cleanly (the coordinator's git merge-tree says so). package-lock.json does not change.
+
+What changed (git diff a10ef65..b81e35b, 32 files, all under apps/web/src/features/progress/, e2e/progress-*.spec.ts,
+e2e/fixtures/progress/records.ts and docs/notes/B7b.md):
+- db32a31: water average, warm-up copy, volume map link, serialized resets with an Undo toast, inline micronutrient
+  basis. 063251a: strength gap-week reasons, strengthView.test.ts and the catalog-load recompute test. c0a3c07: the
+  two-column layouts, body card trend once, exercise formatting and the not-found heading, plus E2E for the toast Undo,
+  the map focus link and the water average. 89b8937 and b81e35b: test waits and the "Fix round 1" section of
+  docs/notes/B7b.md (what changed per issue, a story-to-test table, ui/ candidates, the .shots/B7b/ list and copy).
+- Author's checks: Prettier, lint:changed (72 files), typecheck; Vitest features/progress 183/183 (21 files);
+  check:bundle 197.22 KB gzip (+0.01 KB, cap 197.51); Playwright one spec per run on desktop-chromium overview 10,
+  strength 7, exercise 5, volume 5, nutrition 13, and on iphone-webkit volume 5, nutrition 13, overview 10.
+- Deferred on purpose: the useToday midnight rollover (issue 10), as the fix brief allowed; it is on the polish list.
+
+The rulings it had to meet: git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b7b-fix-round1.txt
+
+Check each of issues 1-11 against its ruling, with evidence (file:line, and a test or probe you ran; re-run your first
+review's probes against the new code). In particular:
+1. Water: the average uses only days with waterMl > 0, a day without water never counts as 0, no water at all keeps
+   "Not recorded", and floz users see fl oz through formatVolume.
+2. Warm-up: re-run your day-10 probe. The line is never empty, gives the days still needed on days 10-13, lists complete
+   days and weigh-ins when they remain, never promises the estimate sooner than core's adaptiveTdee allows, and has
+   singular and plural forms.
+3. Volume map: the highlight follows hover, then keyboard focus, then the selected row; a map click selects the row and
+   scrolls it into view, a second click clears it; the map stays non-focusable; the page does not announce the same data
+   twice; the selected row is marked by more than colour and exposed as aria-selected; SplitPane at lg and up, stacked
+   at 390. Use the real keyboard in the browser (Tab into the table, arrow keys) and read the map path stroke.
+   DataTable gained selection, onRowFocus and data-row-key: check that the other DataTable users (strength and nutrition
+   tables) are unchanged (no aria-selected, no selection, same keyboard behaviour).
+4. Gap weeks: noWeighIn, noSex and unavailable each show their own reason. The new noSex line is "Set male or female in
+   Targets"; the score card says "Strength Score needs a male or female curve ... Set the one you want to use in Targets".
+   Say whether the row matches the card and reads well for someone who chose "neither" (a nit with a proposed line if
+   not; copy only).
+5. Resets: two quick resets both persist; a failed write does not jam the promise chain for later resets; Undo is a
+   toast (variant 'undo') with the polite announcement kept, and the iphone-webkit volume spec sees it. The note says the
+   Undo on an older toast restores the map from before its own reset, which can also undo a later reset. Check whether an
+   older toast can still be acted on after a second reset (do toasts stack or replace?) and, if it can, whether its Undo
+   wipes the later reset of another muscle. If it does, that is a minor (an Undo should revert only its own reset).
+6. Micronutrients: each nutrient's basis shows at 390, the header no longer uses Math.max, over cues use the neutral
+   --nutrition-over tokens (never red), and the new text meets AA in both themes.
+7. Formatting: all five parts (roundKg or roundLb with the unit named; miToM; formatDistance in the latest session's
+   unit and the empty state for a timed exercise with 0 sessions; 2 decimals for the weekly rate; 1 decimal for Iron,
+   Vitamin C and Vitamin D).
+8. Tests: strengthView.test.ts covers "50 · Beginner" and the band edges; the catalog-load test shows 0 scored groups
+   before the fixture catalog loads and a recompute after, with no set write. Say whether each would fail without the
+   fix.
+9. Layout: two columns at lg on routes 2, 3 and 5 of docs/design/screens/progress.md (check 1024 and 1440; the author
+   says the exercise sessions table is narrow at 1024 and dates wrap: judge it), one column at 390, DOM order unchanged;
+   the body card says its trend once; "Target band" only in Sets mode.
+10. Nits: index read, latest trend value past 90 days, dateFromDay, the footnote, the not-found heading, DOTS through
+    core's dotsScore, and the useToday deferral recorded in the note.
+11. The note: story-to-test table, ui/ candidates and the screenshot list.
+12. New issues the fixes introduce (stale closures, a guard or chain that never releases, extra writes per action,
+    untested branches, focus loss when a selected row re-renders, 320 px reflow).
+
+Integration: since a10ef65 the integration branch gained BND-preload (vite.config.ts and the bundle check, already
+merged), a sync E2E fix and docs, none of it under progress/. Run
+git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD and confirm there is no conflict. The coordinator
+merges, rebuilds, and runs the batch CI on the merged result.
+
+Targeted checks: npx prettier --check on the changed files, npm run lint:changed, npm run typecheck, npx vitest run
+apps/web/src/features/progress, one npm run build plus npm run check:bundle (at or under 197.51 KB gzip on this branch),
+then on that one build, one spec file per run: e2e/progress-volume.spec.ts, e2e/progress-nutrition.spec.ts,
+e2e/progress-strength.spec.ts and e2e/progress-exercise.spec.ts on desktop-chromium, and e2e/progress-volume.spec.ts
+and e2e/progress-nutrition.spec.ts on iphone-webkit with nice -n 10 --workers=1. Browser probes at 390 and 1440 for
+issues 2, 3, 5, 6 and 9 (screenshots into .shots/B7b-review/).
+
+Output: append "## Re-review 1" to docs/notes/B7b-review.md. Its first line is VERDICT: PASS or VERDICT: FIX NEEDED;
+then the checks with results, a table of issues 1-11 (FIXED / PARTLY FIXED / NOT FIXED, with evidence), and any new
+issues numbered from 12 (severity, file:line, what is wrong, evidence, suggested fix). PASS means no open blocker, major
+or minor. Commit only that file as docs(notes): B7b re-review 1, push with git push origin HEAD:Kav1n/b7b-review, and
+send worker_done with the verdict, the counts by severity, the top open issues in one line each (if any), and the commit
+hash.

@@ -305,7 +305,7 @@ Commits: `7d4b463` (fix, `assistant-reply.ts`), `7c65005` (tests); this note aft
      | `MARKDOWN_LINK` | safe: no bracket inside label or address (round 1) |
      | `EMPHASIS_PAIRS`, `EMPHASIS_EDGE` | safe: the quantified `[*_]+` always succeeds on backtrack by one (the lookahead sees `*`), so each run is consumed once |
      | `HEDGES`, `TOTAL_PHRASE` | safe: literals with guards |
-     | `TOTAL_FIRST_WORD` | safe: anchored; each repeated group starts with a hedge or `~`; measured on `≈` × 10,000 in WebKit: 1 ms |
+     | `TOTAL_FIRST_WORD` | anchored; each repeated group starts with a hedge or `~`/`≈`; Re-review 2 showed the unbounded outer `*` crossed JavaScriptCore YARR's ~4,096-frame JIT stack limit on synthetic `≈` × 10,000 runs (linear ~51–130 ms in WebKit interpreter; 1.5 ms in V8); capped to `{0,4}` in P1 so WebKit stays ≤ 1 ms |
      | `ENERGY_AMOUNT`, `ENERGY_LABEL`, `MILLIGRAMS`, `MACRO_AMOUNT`, `MACRO_LABEL` | safe: `LEFT`/`LEFT_NUMBER` guards (round 1); the `\s*` runs after a literal or a number follow at most one start; the new colon-less alternative adds only `\s+ RANGE_NUMBER \s* UNIT` after a literal label |
      | `EMPTY_BRACKETS` | safe: the inside excludes brackets (round 1), 16 passes at most |
      | `MULTIPLIER` | safe: `LEFT` guard |
@@ -333,10 +333,10 @@ Commits: `7d4b463` (fix, `assistant-reply.ts`), `7c65005` (tests); this note aft
 
      Before the fix the sweep also found quadratic space, tab, `,`, `;`, `:`, `–`, `—`, `−` and `\u00a0` runs (the same
      three regexes). After it every input is under 13 ms in V8 and under 80 ms in WebKit. The WebKit 78 ms (and 39 ms
-     loose) is one input, a run of `≈` + `a`: it is not quadratic: 1 ms up to 4,000 characters, then 22, 33 and 42 ms at
-     5,000, 7,500 and 9,990 (about 4 µs per character, proportional). JavaScriptCore appears to leave its fast path
-     on that 16-bit input above a few thousand characters; the module's own `HEDGES` and `TOTAL_FIRST_WORD` are not the
-     cause (each measured at 0 to 1 ms alone). It is 20 times under the 100 ms bound in V8 and the sweep in this repo runs in V8 only.
+     loose) is one input, a run of `≈` + `a`: it is not quadratic (1 ms up to 4,000 characters, then ~25–51 ms at
+     5,000–10,000, proportional). Re-review 2 isolated it to `TOTAL_FIRST_WORD`'s unbounded outer `*` hitting
+     JavaScriptCore YARR's ~4,096-frame JIT stack limit and falling back to the YARR interpreter (not a 16-bit string
+     fast-path issue); P1 replaced `*` with `{0,4}` to keep it ≤ 1 ms in WebKit as well. It is 20 times under the 100 ms bound in V8 and the sweep in this repo runs in V8 only.
 2. **[minor] Bounds.** `QUADRATIC_BOUND_MS = 100` for `quadraticBefore`, `LINEAR_BOUND_MS = 250` for `linearAlways`;
    the comment above them says why they differ (coverage instrumentation at a load of 25 to 35 on the linear
    inputs; the hostile ones keep the review's budget). The two groups are separate `it.each` blocks.

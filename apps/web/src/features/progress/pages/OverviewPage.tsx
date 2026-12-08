@@ -1,0 +1,30 @@
+import { BodyCard, CalendarCard, NutritionCard, StrengthCard, VolumeCard } from '../overview';
+import { CardBoundary, PageShell } from '../chrome';
+import { COPY } from '../copy';
+
+/** `/progress`: one card per area, each behind its own error boundary so one failure never blanks the page. */
+export function OverviewPage() {
+  return (
+    <PageShell title={COPY.pageTitle} active="overview" testId="progress-overview">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <CardBoundary name={COPY.overview.strengthCard}>
+          <StrengthCard />
+        </CardBoundary>
+        <CardBoundary name={COPY.overview.volumeCard}>
+          <VolumeCard />
+        </CardBoundary>
+        <CardBoundary name={COPY.overview.nutritionCard}>
+          <NutritionCard />
+        </CardBoundary>
+        <CardBoundary name={COPY.overview.bodyCard}>
+          <BodyCard />
+        </CardBoundary>
+        <div className="lg:col-span-2">
+          <CardBoundary name={COPY.overview.calendarCard}>
+            <CalendarCard />
+          </CardBoundary>
+        </div>
+      </div>
+    </PageShell>
+  );
+}
