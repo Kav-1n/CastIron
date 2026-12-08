@@ -7,21 +7,28 @@ repeat what they cover). `AGENTS.md` and this spec win where they differ from th
   - **Part B** (training screens, routines, history, share card): claude-opus-5-5-high; reviewer gemini-4-neon-high.
 - Worktrees, branches and ports (the coordinator fills these in): A `ui-refresh-a` on `Kav1n/ui-refresh-a`, port
   {PORT_A}; B `ui-refresh-b` on `Kav1n/ui-refresh-b`, port {PORT_B}. Both branch from the local integration branch
-  `Kav1n/feat-fitness-nutrition-app` once UI-theme, P2a and P2b are merged ({BASE}). Commit on your branch and push it.
+  `Kav1n/feat-fitness-nutrition-app` once UI-theme, P2a and P2b are merged, plus CH-1 if it has merged by then
+  ({BASE}). If P2b is late, the coordinator may start a part without it; that part then merges the integration branch
+  in when P2b lands. Commit on your branch and push it.
 - Environment: the Linux build server. Use the bash lines in `AGENTS.md` (Environment, Linux build server), not the
   PowerShell lines in `_build-common.md`; follow the server CPU rules and the kill rule there. Setup: `npm ci`, then
   `npm run data:ensure`.
-- Dependencies: UI-theme merged (both parts; the tokens and Figtree). UI-glyphs merged (A9 and B6 only; Kavin
-  approves the Lucide-outline redraw first, after about 12:00 UTC on 2026-12-08). CH-1 merged (A8 only). Every other
-  deliverable starts at once; the dependent ones come last in each part.
+- Dependencies: UI-theme merged (both parts; the tokens and Figtree). UI-glyphs merged (A9, B6, and B5's exercise
+  library and detail, because the redraw changes `ExercisesPage.tsx`, `ExerciseDetailView.tsx` and the badge sizes;
+  Kavin approves the Lucide-outline redraw first, after about 12:00 UTC on 2026-12-08). UI-muscles merged (B5's
+  exercise detail page; it replaces the muscle map there). CH-1 merged (A8 only). Every other deliverable starts at
+  once; the dependent ones come last in each part.
 - Source: Kavin's decisions of 2026-12-08: light and dark themes with System, Light and Dark (02:35 UTC); Figtree
   (02:45); direction 2, Graphite Grid, with Castiron's lavender (03:37); "well made and thought through, not generic
-  or AI-looking" (04:13); the Today charts "in the summary strip", about 0.6 KB on the first screen (04:24); the glyph
-  redraw in "Lucide outline style" (05:36); the muscle map moves to UI-muscles (05:38). PRD PL-9, TD-1, TD-4, PR-6
-  and the charts rule in §9; ADR-0002 amendment of 2026-12-08.
+  or AI-looking" (04:13); all four proposed charts, TD-4 on Today among them (04:24–04:30; the placement in the rail
+  cards and the size of about 0.6 KB are the coordinator's proposal and estimate); the glyph redraw in "Lucide
+  outline style" (05:36); the muscle map moves to UI-muscles (05:38). PRD PL-9, TD-1, TD-4, PR-6 and the charts rule
+  in §9; ADR-0002 amendment of 2026-12-08. The coordinator's answers to the draft's open questions (2026-12-08,
+  06:30 UTC) are written into this spec and listed in `docs/notes/UI-refresh-spec.md`.
 - Merge order: A merges first, then B (after merging A in and doing B8). A8, A9 and B6 may follow as small commits,
   each reviewed alone, when CH-1 or UI-glyphs land late. Not in this task: the muscle map (UI-muscles; never edit
-  `features/training/components/MuscleMap.tsx`), app icons and the BrandMark, new features.
+  `features/training/components/MuscleMap.tsx` or the files UI-muscles adds), the glyph drawings (UI-glyphs), the
+  app icons and the BrandMark on the new dark canvas (a later task), new features.
 
 ## Goal
 Turn the colour tokens UI-theme shipped into the Graphite Grid look Kavin picked: framed, gridded surfaces, a
@@ -48,7 +55,9 @@ dark, increased contrast and forced colours, from 320 px to wide desktop, with n
   `docs/notes/UI-theme-review.md` (the CLS section; on `origin/Kav1n/ui-theme-review` until it merges).
   `docs/design/tokens.md`, `components.md`, `ia.md`, `screens/today.md`, `screens/train.md` (the logger).
 - Part B also reads `docs/task-specs/UI-glyphs.md` (wiring) and `docs/task-specs/CH-1.md` (`sessionTotals`). Part A
-  also reads `CH-1.md` deliverables 1 and 2 (`MiniBarChart`).
+  also reads `CH-1.md` deliverables 1 and 2 (`MiniBarChart`). CH-1 is built (`73ca51b` on `Kav1n/ch1-charts`, note
+  `docs/notes/CH-1.md`) and in review; its `MiniBarChart` API may change in the fix round, so code against the
+  merged version, not the spec text.
 - Code: `apps/web/src/ui/` (Card, ListGroup, Dialog and Sheet, Button, Tabs, inputs), `apps/web/src/app/Shell.tsx`,
   `app/router.tsx`, `app/styles.css` (`.set-row-grid`), `features/today/TodayPage.tsx`,
   `features/training/logger/` (WorkoutLoggerPage, ExerciseSlotCard, SetRow and `setRow.css`, FinishSummarySheet),
@@ -82,7 +91,9 @@ the other part's tests keep passing. Rename only if your own specs cover every u
    - `Card`: the header wraps (title first, then up to three header buttons on a second line) instead of truncating.
      The title never clips at 320 px (B7c-review: the StateCards warm-up title, scrollWidth 370 > 324 at 390). Add
      an optional banded header (`--surface-sunken` with a hairline under it). The `highlight` variant becomes a 3 px
-     accent bar on the left edge with a forced-colours equivalent.
+     lavender accent bar on the left edge (no longer the blue info bar) with a forced-colours equivalent. Its users
+     (Today's workout card, the kit-check and install notices, the Train hub and the programs pages) keep working
+     unchanged.
    - `Sheet`: the inner Dialog gets `min-h-0`, so long content scrolls inside the sheet (B6b-2 note, line 119).
    - Button, inputs, `Tabs`, `Switch`, `ListGroup` and `ListRowContent`: 8 px radius on buttons, 52 px rows, and the
      states above.
@@ -97,18 +108,24 @@ the other part's tests keep passing. Rename only if your own specs cover every u
      so it does not rely on colour alone. Keep the "Sidebar navigation", "Primary navigation" and "Secondary
      navigation" landmarks.
    - Phone: a 56 px tab bar (`--tabbar-h`) above the safe area. The active tab has the accent icon and label plus an
-     indicator shape. In forced colours the active tab keeps a visible label backplate (K26).
+     indicator shape. In forced colours the active tab keeps a readable label (K26). UI-theme fixes K26 (phase A,
+     plus the phase B fix for the inherited `forced-color-adjust`); keep that fix and its `theme.spec.ts` test, and
+     fix K26 here only if it is still open on {BASE}.
    - The "Active session controls" aside and `ActiveWorkoutBar`, restyled to match.
-   - *AC:* every `e2e/shell.spec.ts` and `smoke.spec.ts` check passes unchanged; K26 is fixed and has a test.
+   - *AC:* every `e2e/shell.spec.ts` and `smoke.spec.ts` check passes unchanged; the K26 test in `theme.spec.ts`
+     still passes.
 4. **A4 Today header and toolbar** (`features/today/TodayPage.tsx`; strings move to a new `features/today/copy.ts`).
    - The h1 shows the full title at 320, 360, 390 and 430 px with every sync label, and the Customize button does not
      move when the sync label changes (b8-fix-round3). Drop `truncate` and use the A2 header.
    - Quick actions: on desktop, one row of compact toolbar buttons; on phone a 2- or 3-column grid of 44 px or taller
      buttons. Each remains one tap (TD-2).
    - From 1200 px, the cards sit in a main column plus a right rail of about 336 px, rendered as an `<aside>` with a
-     heading. Placement comes from a Today-owned map by card id in a new `features/today/layout.ts` (rail:
-     `body.weightTrend` and `progress-summary`), so feature `index.ts` files do not change. Below 1200 px everything
-     is one column. DOM order equals visual order. Customize (hide and reorder) still works in both regions.
+     heading. 1200 px is a new named breakpoint: `--breakpoint-rail: 75rem` in the `@theme inline` block of
+     `app/styles.css` (the `rail:` variant; check that the built CSS has the 75rem media query), and
+     `--bp-rail: 1200px` in `tokens.css` and `tokens.md` next to `--bp-phone` to `--bp-wide`. Placement comes from a
+     Today-owned map by card id in a new `features/today/layout.ts` (rail: `body.weightTrend` and
+     `progress-summary`), so feature `index.ts` files do not change. Below 1200 px everything is one column. DOM
+     order equals visual order. Customize (hide and reorder) still works in both regions.
    - *AC:* `TodayPage.test.tsx` covers the rail map and the copy module; tab order follows the visual order.
 5. **A5 No layout shift on Today.** Every lazy Today card reserves its final height before it loads.
    - Replace `fallback={null}` in `body/TodayCardEntry.tsx`, `progress/TodayCardEntry.tsx` and `app/router.tsx`.
@@ -123,8 +140,8 @@ the other part's tests keep passing. Rename only if your own specs cover every u
    `features/account/today/`, `features/targets/TodayCards.tsx`) with the A1 Card. Keep them calm: one figure per
    card leads, with labels in the caps style. *AC:* the existing Today tests pass; numbers-light still hides numbers.
 7. **A7 TD-4 sparkline** (needs no CH-1). Move the body `Sparkline` out of `MeasurementsPanel.tsx` into
-   `features/body/Sparkline.tsx` (MeasurementsPanel changes only its import). Show about 30 days of trend weight in
-   `TodayWeightCard`.
+   `features/body/Sparkline.tsx` (MeasurementsPanel loses the moved code and gains the import; nothing else in it
+   changes). Show about 30 days of trend weight in `TodayWeightCard`.
    - Inline SVG with a fixed size and `role="img"`. The accessible name is a text summary (for example "Trend 81.4 kg,
      down 0.6 kg in 30 days", built with `lib/format.ts`). A native data table sits behind a disclosure (PR-6).
    - Hidden in numbers-light mode (WB-2). Fewer than two points shows the existing empty text, not a flat line.
@@ -137,10 +154,13 @@ the other part's tests keep passing. Rename only if your own specs cover every u
    - A past day without a workout is an empty slot labelled "No workout"; future days are `null`. Today's bar has a
      non-colour cue (an outline or a label).
    - A summary such as "9 sets over 3 days this week", and the table view MiniBarChart provides.
+   - `MiniBarChart` is a lazy shared chunk (3.43 KB gzip in CH-1) and must stay out of the initial route. Report
+     Today's first-screen transfer (gzip of the initial route plus the chunks Today loads at 390×844 and 1440×900)
+     on {BASE} and after A8.
    - *AC:* unit tests for week boundaries (including DST and `weekStart`), warm-up exclusion and the empty week.
 9. **A9 Glyph discs on Today** (optional, after UI-glyphs). Today's workout card may show 32 px
    `ExerciseGlyphBadge`s for the first exercises of the planned routine, decorative (`aria-hidden`), with no height
-   change (A5).
+   change (A5). Drop it if UI-glyphs is not approved by the time the rest of Part A is ready.
 
 ### Part B — training screens, routines, history, share card
 1. **B1 Exercise card** (`logger/ExerciseSlotCard.tsx`).
@@ -156,7 +176,8 @@ the other part's tests keep passing. Rename only if your own specs cover every u
      mock's subtle border fails). Focus uses the focus ring.
    - A completed row gets a 3 px `--status-success` left bar plus `--status-success-soft`; its cells turn raised.
      The forced-colours rule in `tokens.css` (`[data-ui='set-row'][data-completed]`) is A's file: ask A if it must
-     change.
+     change. Keep UI-theme's fix for the completed row in forced colours (its review issue R2, the cascade between
+     that rule and `setRow.css`) and its test; no `setRow.css` rule may paint a token colour there.
    - Keep the container-query reflow stages 0–3 with 0 px overflow (`docs/design/tools/setrow-reflow.mjs`).
    - *AC:* `e2e/training-setrow-reflow.spec.ts` passes; every cell and the ✓ button is 44×44 or larger.
 3. **B3 More set rows** (layout density). At 390×844, with a two-exercise workout, at least one more set row is
@@ -174,14 +195,17 @@ the other part's tests keep passing. Rename only if your own specs cover every u
      usable at 320 px and 200% zoom.
 5. **B5 Other training screens.** Restyle the Train hub, routines (list, detail, editor), programs, history, the
    exercise library and detail, the AddExerciseSheet, FinishSummarySheet and the plate calculator with the A1
-   components and the look. Do not touch the exercise muscle map.
+   components and the look. Do not touch the exercise muscle map. The exercise library and detail come last: after
+   UI-glyphs merges (the redraw changes both pages and the badge sizes), and the detail also after UI-muscles merges
+   (it replaces the muscle map there). If either is late, B merges without them and restyles those pages in a
+   follow-up commit.
 6. **B6 Glyph discs** (after UI-glyphs merges and Kavin approves the redraw). Use `ExerciseGlyphBadge` from
    `features/training/components/MovementGlyph.tsx`: 40 px in the logger card, 32 px in the routine editor and detail,
    the AddExerciseSheet, programs and history rows. Decorative (`aria-hidden`); the exercise name stays the
    accessible name.
 7. **B7 Share-card palette** (`share/renderShareCard.ts`). The card follows the active theme through the `:root`
-   tokens. Fix the stale "dark-theme tokens" comment, and test the render in both themes (contrast of the text it
-   draws, 4.5:1). A fixed palette is an open question for Kavin; it would need a token from Part A.
+   tokens (coordinator decision, 2026-12-08; a fixed palette, if Kavin asks for one later, is a follow-up). Fix the
+   stale "dark-theme tokens" comment, and test the render in both themes (contrast of the text it draws, 4.5:1).
 8. **B8 After A merges.**
    - Move `history/HistoryPage.tsx` back onto `Card` with three header buttons (HV-1 note line 160, HV-1-review line
      193).
@@ -207,9 +231,11 @@ the other part's tests keep passing. Rename only if your own specs cover every u
 | `apps/web/src/app/**` (Shell, router, `styles.css` with `.set-row-grid`) | A | B asks for `.set-row-grid` changes |
 | `features/today/**`, the Today cards in nutrition, settings, account, targets, body, progress | A | see paths |
 | `features/training/today/**` and `features/training/hosts.tsx` | A | hosts: the Today fallback only |
-| `features/nutrition/lazy.tsx`, `features/body/MeasurementsPanel.tsx` | A | the Today fallbacks; one import |
+| `features/nutrition/lazy.tsx`, `features/body/MeasurementsPanel.tsx` | A | the Today fallbacks; the Sparkline move |
 | `features/training/components/ActiveWorkoutBar.tsx`, `ActiveWorkoutSlot.tsx` | A | shell chrome |
 | the rest of `features/training/**`, including `index.ts` and `copy.ts` | B | |
+| `MuscleMap.tsx`, `movementGlyphs.ts`, `MovementGlyph.tsx` (training `components/`) | neither | UI-muscles, UI-glyphs |
+| E2E specs that neither part lists | neither | run them; ask the coordinator before changing one |
 | `docs/design/tokens.*`, `components.md`, `ia.md`, `screens/today.md`, `tools/contrast.mjs` | A | |
 | `docs/design/screens/train.md` | B | |
 
@@ -217,8 +243,10 @@ Both parts start from {BASE}. A merges first. B then merges the integration bran
 and shots, and merges second. If CH-1 is not merged when A is otherwise ready, A merges without A8 and delivers it
 as a follow-up commit. A9 and B6 wait for UI-glyphs and Kavin's approval of the redraw. A new colour token is a last
 resort: only Part A adds it, in all four states plus forced colours, with the contrast checks extended. Shape, type
-and spacing tokens (`--text-2xs`, `--tracking-caps`, `--sidebar-w` 248 px) are A's to add early; B uses them after
-A1 is pushed, or uses the literal values until then and swaps them in B8.
+and spacing tokens (`--text-2xs`, `--tracking-caps`, `--sidebar-w` 248 px, `--bp-rail`) are A's to add early.
+Nothing merges into the integration branch early: A pushes A1 and A2 as early commits on `Kav1n/ui-refresh-a` and
+tells the coordinator their hash; B may `git merge` such a commit (never cherry-pick), or use the literal values
+until then and swap them in B8.
 
 ## Rules
 - TypeScript strict; no `any`, no `@ts-ignore`. Import `@/ui/X` by file (keep the barrel lean).
@@ -243,18 +271,19 @@ A1 is pushed, or uses the literal values until then and swaps them in B8.
   `WeightTrendCard.test.tsx`, `features/progress/TodayCard.test.tsx`; new tests for `PageHeader`, `Sparkline` and
   the week bars. If a Today card's locator changes, also `training-ui.test.tsx` and `training-logger.test.tsx`
   (they render TrainingTodayCard): ask B first, because those files are B's.
-- **Part A E2E:** `shell.spec.ts`, `smoke.spec.ts`, `theme.spec.ts`, `nutrition-today.spec.ts`,
-  `body-weight.spec.ts`, `progress-overview.spec.ts`; also run `checkin-states.spec.ts`,
-  `wellbeing-wellbeing.spec.ts` and `onboarding-flow.spec.ts` (they pass through Today and the shell). New
-  `e2e/ui-refresh-today.spec.ts`: the CLS guard, the rail at 1440 and one column at 390, the full title, axe on
-  Today in both themes.
+- **Part A E2E** (may edit): `shell.spec.ts`, `smoke.spec.ts`, `theme.spec.ts`, `nutrition-today.spec.ts`,
+  `body-weight.spec.ts`, `progress-overview.spec.ts`. New `e2e/ui-refresh-today.spec.ts`: the CLS guard, the rail at
+  1440 and one column at 390, the full title, axe on Today in both themes. Run without editing (they pass through
+  Today, the shell or an A2 header): `checkin-states`, `wellbeing-wellbeing`, `onboarding-flow`, `nutrition-diary`,
+  `nutrition-library`, `targets-editor`, `account-flows`, `body-measure`, and `charts` once CH-1 is merged.
 - **Part B unit:** `training-logger.test.tsx`, `training-ui.test.tsx`, `training-fixround.test.tsx`,
   `logger/hv1-integration.test.tsx`, `routines/hv2-integration.test.tsx`, `share/share.test.ts`,
   `components/RestPresetControl.test.tsx`, `history/hv1-dst.test.tsx`, `programs/b6b1-integration.test.tsx`,
   `progression/b6b2-integration.test.tsx`; new tests for `WorkoutKpiStrip`.
 - **Part B E2E:** `training-logger`, `training-setrow-reflow`, `training-repeat-times`, `training-rest-estimate`,
   `training-share`, `training-deload`, `training-routines`, `training-programs`, `training-library-gyms`,
-  `progress-exercise`, and after UI-glyphs `training-glyphs`. New `e2e/ui-refresh-training.spec.ts`: the KPI strip
+  `progress-exercise`, after UI-glyphs `training-glyphs`, and (run without editing) `charts` once CH-1 is merged
+  (TR-15 on the finish summary). New `e2e/ui-refresh-training.spec.ts`: the KPI strip
   (sticky, values, 320 px), a long workout and exercise name at 390, the rows-above-the-fold count, axe on the logger
   and a routine in both themes.
 - **Axe** in light and dark on every changed screen (`expectNoAxeViolations`), and one forced-colours pass each for
@@ -275,15 +304,17 @@ A1 is pushed, or uses the literal values until then and swaps them in B8.
   `features/training/today/**`, the `TrainingTodayCardHost` block in `features/training/hosts.tsx`,
   `features/training/components/ActiveWorkoutBar.tsx` and `ActiveWorkoutSlot.tsx`;
   `features/settings/today/**`, `features/account/today/**`, `features/targets/TodayCards.tsx`;
-  `features/body/TodayWeightCard.tsx`, `TodayCardEntry.tsx`, `Sparkline.tsx` (new) and its test, and the import line
-  in `MeasurementsPanel.tsx`; `features/progress/TodayCard.tsx`, `TodayCardEntry.tsx`, a new `features/progress/today/`
-  and the tests; the header lines of `features/body/BodyPage.tsx`, `features/targets/TargetsPage.tsx`,
+  `features/body/TodayWeightCard.tsx`, `TodayCardEntry.tsx`, `Sparkline.tsx` (new) and its test, and in
+  `MeasurementsPanel.tsx` only the removal of the moved `Sparkline` and its new import;
+  `features/progress/TodayCard.tsx`, `TodayCardEntry.tsx`, a new `features/progress/today/` and the tests;
+  the header lines of `features/body/BodyPage.tsx`, `features/targets/TargetsPage.tsx`,
   `features/nutrition/library/LibraryPage.tsx`, `features/account/AccountPage.tsx`, and after CH-1
-  `features/nutrition/diary/DiaryPage.tsx` and `features/progress/chrome.tsx`; the E2E specs listed under Part A and
-  `e2e/ui-refresh-today.spec.ts` (new); `docs/design/tokens.css`, `tokens.md`, `components.md`, `ia.md`,
+  `features/nutrition/diary/DiaryPage.tsx` and `features/progress/chrome.tsx`; the editable E2E specs listed under
+  Part A and `e2e/ui-refresh-today.spec.ts` (new); `docs/design/tokens.css`, `tokens.md`, `components.md`, `ia.md`,
   `screens/today.md`, `tools/contrast.mjs`; `docs/notes/UI-refresh-A.md`.
 - **Part B:** `apps/web/src/features/training/**` except what Part A owns above (`today/`, `hosts.tsx`,
-  `ActiveWorkoutBar.tsx`, `ActiveWorkoutSlot.tsx`) and `features/training/components/MuscleMap.tsx`; the
+  `ActiveWorkoutBar.tsx`, `ActiveWorkoutSlot.tsx`), and except `MuscleMap.tsx`, the files UI-muscles adds and the
+  glyph drawings (`components/movementGlyphs.ts`, `MovementGlyph.tsx`: use the badge as it is); the
   `training-*.spec.ts` files, `progress-exercise.spec.ts` and `e2e/ui-refresh-training.spec.ts` (new);
   `docs/design/screens/train.md`, `docs/design/tools/setrow-reflow.mjs`; `docs/notes/UI-refresh-B.md`.
 - Not allowed (both): `packages/core`, `db/`, `sync/`, `lib/` (except reading), `sw.ts`, `apps/server` and the CSP

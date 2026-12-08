@@ -34,9 +34,11 @@ specifics and the focus items, and wins where the two differ. Review only your p
 - `docs/adr/0002-frontend-stack.md` (the 2026-12-08 amendment), `docs/design/tokens.md`, `apps/web/src/ui/tokens.css`.
 
 ## Do: Part A (focus items, in addition to the common checks)
-1. **Scope and ownership.** `git diff --stat {BASE}...HEAD` touches only Part A's Allowed paths; `hosts.tsx`,
-   `nutrition/lazy.tsx` and `MeasurementsPanel.tsx` change only in the Today fallback or the import line. Any file of
-   Part B's, `MuscleMap.tsx`, `package.json`, `db/`, `lib/` or a CSP header in the diff is a **blocker**.
+1. **Scope and ownership.** `git diff --stat {BASE}...HEAD` touches only Part A's Allowed paths. `hosts.tsx` changes
+   only in the `TrainingTodayCardHost` block and `nutrition/lazy.tsx` only in the Today fallbacks;
+   `MeasurementsPanel.tsx` only loses the moved `Sparkline` and gains its import. Any file of Part B's,
+   `MuscleMap.tsx` or a file UI-muscles added, the glyph drawings (`movementGlyphs.ts`, `MovementGlyph.tsx`),
+   `package.json`, `db/`, `lib/` or a CSP header in the diff is a **blocker**.
 2. **Tokens (A1).** No hex, `rgb()`, `hsl()`, `white` or `black` in changed components (grep the diff). Any new token
    exists in all four states plus forced colours, and `tokens.contrast.test.ts` and `docs/design/tools/contrast.mjs`
    cover it. `docs/design/tokens.css` and `tokens.md` match.
@@ -45,10 +47,13 @@ specifics and the focus items, and wins where the two differ. Review only your p
    Sheet body scrolls inside the sheet (`min-h-0`). Existing Card props still work (grep every `variant="highlight"`
    use). One `h1` per page with the same text.
 4. **Shell (A3).** The sidebar and tab bar keep their landmark names; the active item has a non-colour cue; the
-   forced-colours tab label backplate is visible (K26). The tab bar clears the home indicator on iphone-webkit.
+   forced-colours tab label stays readable: UI-theme fixed K26, and its forced-colours test in `e2e/theme.spec.ts`
+   must still pass. The tab bar clears the home indicator on iphone-webkit.
 5. **Today (A4).** The full title at 320, 360, 390 and 430 px with each sync label; Customize does not move when the
    label changes. At 1440 the rail is an `<aside>` with a heading holding weight trend and progress; at 1199 and below,
-   one column. DOM order equals visual order (tab through). Customize hides and reorders cards in both regions.
+   one column. The switch uses the named breakpoint (`--breakpoint-rail: 75rem` in the `@theme inline` block of
+   `app/styles.css`, mirrored as `--bp-rail: 1200px` in `tokens.css` and `tokens.md`), not a raw `1200px` value.
+   DOM order equals visual order (tab through). Customize hides and reorders cards in both regions.
    Strings are in `features/today/copy.ts`.
 6. **CLS (A5).** Measure it yourself: 5 cold loads each at 390×844 and 1440×900 in the four states of the spec,
    Chromium `PerformanceObserver` on `layout-shift` without recent input. Report the medians; any median at 0.05 or
@@ -56,7 +61,8 @@ specifics and the focus items, and wins where the two differ. Review only your p
 7. **TD-4 (A7, A8).** The sparkline has a text summary, a data table and no numbers in numbers-light; fewer than two
    points shows text. The bars count completed working sets without warm-ups, follow `weekStart`, show "No workout"
    for an empty past day and `null` for future days, and mark today without colour. `MiniBarChart` is imported by file
-   and unchanged. Check DST weeks in the tests.
+   and unchanged, and stays out of the initial route (read `chunk-modules.json`); report the first-screen transfer of
+   Today at 390 and 1440 with and without the chunk. Check DST weeks in the tests.
 8. **Glyphs on Today (A9, if present).** Decorative, 32 px, no height change.
 
 ## Do: Part B (focus items, in addition to the common checks)
@@ -67,19 +73,26 @@ specifics and the focus items, and wins where the two differ. Review only your p
    320 px, the subtitle, the rest row, the micro-header and the full-width Add set. The focused card has a non-colour
    cue. Roles, names and `data-testid`s match `{BASE}` (diff the locators the training specs use).
 3. **Number cells (B2).** Cells are `--surface-sunken` with a `--border-control` boundary; measure 3:1 against the
-   card in light and dark. The completed row has the success bar and wash, and is distinct in forced colours. Run
+   card in light and dark. The completed row has the success bar and wash, and is distinct in forced colours; UI-theme's
+   R2 fix (the completed set row is not on the `forced-color-adjust: none` list) is kept. Run
    `e2e/training-setrow-reflow.spec.ts` and `node docs/design/tools/setrow-reflow.mjs` (0 px overflow at every stage).
    Every cell and ✓ is 44×44 or larger.
 4. **Rows above the fold (B3).** Count the visible set rows at 390×844 on `{BASE}` and on `HEAD` with the same seeded
    two-exercise workout. Fewer than one extra row is **major**; check no target or type got smaller to get there.
+   For `{BASE}`, if `df -h /` shows more than 12 GB free, make a temporary worktree outside the repo:
+   `git worktree add --detach /tmp/ui-refresh-b-base {BASE}`, then `npm ci`, `npm run data:ensure`, `npm run build`
+   and the probe on `{PORT}`, then `git worktree remove --force /tmp/ui-refresh-b-base`. This is the only exception
+   to read-only; with less free disk, count on the author's `before` shots and say so.
 5. **KPI strip and header (B4).** Sticky on desktop-chromium and iphone-webkit. Volume equals the finish summary's
    figure on the same workout. The tick does not re-render the page (React Profiler or a render counter) and is not
    announced. A 60-character workout name at 390 px never collapses to an ellipsis, also on a completed workout.
 6. **Other screens (B5).** Hub, routines, programs, history, exercises, AddExerciseSheet, FinishSummarySheet and the
-   plate calculator use the A1 components and the look; no colour outside tokens; the muscle map is untouched.
+   plate calculator use the A1 components and the look; no colour outside tokens; the muscle map and the glyph
+   drawings are untouched.
 7. **Glyphs (B6, if present).** `ExerciseGlyphBadge` at 40 px in the logger and 32 px elsewhere, `aria-hidden`, the
    exercise name stays the accessible name; `e2e/training-glyphs.spec.ts` passes.
-8. **Share card (B7).** The stale comment is fixed; tests render both themes; drawn text has 4.5:1.
+8. **Share card (B7).** It follows the active theme (coordinator decision, 2026-12-08). The stale comment is fixed;
+   tests render both themes; drawn text has 4.5:1.
 9. **After A (B8).** HistoryPage uses `Card` again with three wrapping header buttons; the FinishSummarySheet
    workaround is gone and the sheet still scrolls; training pages use `PageHeader`; the shots were retaken after the
    merge of A.

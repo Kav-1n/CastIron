@@ -48,11 +48,33 @@ Format checks on the three files: no line over 120 characters, no tab or CR. No 
 9. Rail breakpoint at 1200 px?
 10. Today's glyph discs (A9): wanted, or drop them?
 
+## Coordinator decisions (2026-12-08 06:30 UTC)
+The coordinator answered the open questions above and edited both spec files to match.
+1. The share card follows the active theme. Kavin is told.
+2. The app icons and BrandMark on `#0e1116` are out of this task; they are a follow-up.
+3. The Card `highlight` variant gets the lavender 3 px accent bar.
+4. "Summary strip" was the coordinator's wording, not Kavin's: the rail placement stands. The TD-4 bars count
+   completed working sets per day, without warm-ups.
+5. "This week" follows the `weekStart` setting.
+6. Base: the integration branch after UI-theme, P2a (merged at `1aef4ca`) and P2b, plus CH-1 if it has merged. If
+   P2b is late, a part may start without it and merge it in later.
+7. Worktrees `ui-refresh-a` and `ui-refresh-b`; ports are set at dispatch.
+8. No early merge into the integration branch. Part A pushes its A1 and A2 commits; Part B may `git merge` them,
+   never cherry-pick.
+9. The rail starts at 1200 px, as a named breakpoint (`--breakpoint-rail: 75rem`, `--bp-rail: 1200px`).
+10. A9 is optional; drop it if Kavin does not approve the UI-glyphs redraw.
+
+Other edits in the same pass: UI-glyphs and UI-muscles became dependencies (A9, B5 and B6), K26 is fixed by UI-theme
+and must not regress, `MeasurementsPanel.tsx` only loses `Sparkline`, `MiniBarChart` stays lazy, UI-theme's R2 fix
+stays, the split table names the files neither part owns, and Part A's E2E list is split into editable and run-only
+specs. The review file now allows one temporary `/tmp` worktree for Part B's row count on `{BASE}`.
+
 ## Unverified
 - UI-glyphs' final API after the Lucide-outline redraw; the spec uses `ExerciseGlyphBadge` from `cb31848`.
-- CH-1's `MiniBarChart` props and `training/sessionTotals.ts` come from `docs/task-specs/CH-1.md`; neither is built.
+- CH-1 is built at `73ca51b` (`Kav1n/ch1-charts`, in review, not merged); A8 follows its `MiniBarChart` API there.
 - Today's CLS was not re-measured (the spec cites 0.129 and 0.11 from the UI-theme review, about 0.14 from the
   UI-theme note).
-- UI-theme phase B is not merged, and P2b's changes to `Dialog` and `Button` are not known yet.
+- UI-theme phase B is done at `6585e71` and in its final review, not merged. P2b is still in progress; its uncommitted
+  work edits `ui/Button.tsx` and `app/router.tsx`.
 - The set-row count above the fold at 390×844 on the base was not measured; B3 asks the author to measure it.
 - The TD-4 size of about 0.6 KB is the coordinator's estimate (`reply-charts-0425.txt`), not measured.
