@@ -105,7 +105,7 @@ Reviewer verdict was FIX NEEDED (0 blocker, 4 major, 4 minor, 3 nit). All items 
 | 1 | Water average | `averageWaterMl` is the mean over days with `waterMl > 0`; "Not recorded" if none; shown with `formatVolume` (ml or fl oz). | `trendData.test.ts`; `NutritionDetail.test.tsx` (ml, fl oz, none); E2E `progress-nutrition` "water average counts only the days with water logged" (500 + 1,500 ml reads 1,000 ml) |
 | 2 | Warm-up copy | `expenditureWarmup(completeDays, weighIns, daysNeeded)` takes core's `daysNeeded`; when the wait is the longer one it says "Keep logging for N more days", never an empty list. | `expenditureView.test.ts`; `NutritionDetail.test.tsx` |
 | 3 | Volume map linked to the table | The map highlight follows hover, then keyboard focus, then the selected row. A map click selects the row (and scrolls it into view); a second click clears it. The map stays `aria-hidden`. Rows carry `aria-selected`. `DataTable` gained selection, `onRowFocus` and a `data-row-key`. Layout is a `SplitPane` at lg and up. | `VolumeDetail.test.tsx` "map and table" (focus, selected, hover wins, click toggles); E2E `progress-volume` focuses the Chest row and expects the chest path stroke to be `var(--focus-ring)`, and not after focus moves to Triceps |
-| 4 | Strength gap weeks | `gapWeekLabel(gap)`: `noWeighIn` reads "No weigh-in yet", `noSex` reads "Set male or female in Targets", `unavailable` reads "The score is not available for this week." The DOTS factor line calls core `dotsScore(1, bw, sex)`. | new `strengthView.test.ts` (12); `StrengthDetail.test.tsx` (sex null, "neither", no weigh-in) |
+| 4 | Strength gap weeks | `gapWeekLabel(gap)`: `noWeighIn` reads "No weigh-in yet", `noSex` reads "Pick a male or female curve in Targets", `unavailable` reads "The score is not available for this week." The DOTS factor line calls core `dotsScore(1, bw, sex)`. | new `strengthView.test.ts` (12); `StrengthDetail.test.tsx` (sex null, "neither", no weigh-in) |
 | 5 | Freshness resets | Resets are serialized on a promise chain, so two quick resets cannot lose one. The Undo is a toast (`variant: 'undo'`), and the inline status block is gone. | `freshnessReset.test.ts` (two quick resets, a reset behind an Undo); `VolumeDetail.test.tsx` (toast pushed, Undo restores); E2E `progress-volume` reset step uses the toast |
 | 6 | Micronutrients | The basis is one inline sentence above the table plus a per-row "K of L logged days" line; the "Days with data" column is gone. Over-the-limit uses a neutral cue (no red/warning). | `NutritionDetail.test.tsx` (basis text, row basis, neutral over cue); E2E `micro-basis` text |
 | 7 | Formatting | e1RM chart values and summary use `roundKg`/`roundLb` and the summary names the unit; `miToM` replaces 1609.344 in `sessions.ts`; cardio and timed distances use `formatDistance` in the latest session's unit (new `distanceUnit` on a session); a timed exercise with 0 sessions shows the empty state; body card weekly rate has 2 decimals; Iron, Vitamin C and Vitamin D have 1 decimal. | `ExerciseDetail.test.tsx` (kg and lb rounding, mi distance, timed empty state); `sessions.test.ts` (`miToM`, distance unit); `OverviewPage.test.tsx` (2 decimals) |
@@ -114,7 +114,7 @@ Reviewer verdict was FIX NEEDED (0 blocker, 4 major, 4 minor, 3 nit). All items 
 | 10 | Nits | `useExerciseSessions` reads through the `[exerciseId+completedAt]` index; the body card uses the latest trend value even when the last weigh-in is older than 90 days; `dateFromDay` replaces `new Date(...T00:00:00)`; the RTS/Epley footnote shows only for exercises that have an e1RM; a missing exercise gets its own "Exercise not found" h1. | `ExerciseDetail.test.tsx` (footnote, not-found h1), `OverviewPage.test.tsx`; E2E `progress-exercise` asserts the not-found h1 |
 | 10 (deferred) | `useToday` midnight rollover | **Not done on purpose.** It needs one shared day hook; B7c's and nutrition's hooks are not exported. Left for the polish task. | none |
 
-Behaviour to know: the Undo on an older toast restores the map from before its own reset (it replays that reset's previous map), which can also undo a later reset.
+Behaviour to know: superseded in fix round 2 (an Undo now reverts only its own muscle).
 
 ### Story to test map
 
@@ -156,8 +156,30 @@ The "copy.ts" listing below is refreshed to the current file. Changed or new str
 - `nutrition.microBasis(logged)`: "N logged day(s). Each average uses only the days that recorded that nutrient."
 - new `nutrition.microRowBasis(known, logged)`: "K of L logged days".
 - removed `nutrition.microHeading.basis` ("Days with data").
-- new `strength.gapWeekNoSex`: "Set male or female in Targets"; `strength.unavailable` is now also used in the weekly history.
+- new `strength.gapWeekNoSex`: "Pick a male or female curve in Targets" (fix round 2; it was "Set male or female in Targets"); `strength.unavailable` is now also used in the weekly history.
 - chart summaries now carry units (kg, lb, min).
+
+## Fix round 2 (task_aa13a0d21512)
+
+Re-review 1 of `b81e35b` said FIX NEEDED (0 blocker, 0 major, 2 minor, 1 nit). This round fixes issues 5, 12 and 13 only.
+
+| # | What changed | Files | Tests |
+|---|---|---|---|
+| 5 (minor) | An Undo reverts only the muscle its reset touched, and only while that muscle's stored value is still the one this reset wrote. `resetMuscle` now returns `{ previousAt, resetAt }` (the key's previous value, or `undefined`, and the time written); the new `undoMuscleReset(muscle, outcome)` runs inside the same `serialized()` chain, restores or removes only that key, and resolves `false` (writes nothing) when the key no longer holds `resetAt`. `restoreResets` is gone. The toast text is unchanged; the "Restored your previous freshness" toast shows only when the Undo wrote something (after a later reset of the same muscle the newer value stays visible and the Undo does nothing). One limit: if a reset evicted another key at the 64-key cap, Undo does not bring that evicted key back. | `volume/freshnessReset.ts`, `volume/VolumeDetail.tsx` | `freshnessReset.test.ts`: reset A, reset B, Undo A keeps B at 100%; reset A twice, Undo the first changes nothing (and the second Undo goes back to the first time); Undo B then Undo A restores both; Undo puts back the previous time or removes a key that had none; a reset queued behind an Undo; two quick resets |
+| 12 (minor) | Table rows are read with `await within(table).findAllByRole('row')` (or `findByRole('row', ...)`, or `waitFor` for a row count), and the body must have rows before the loop. Same fix for the other progress tests that read rows right after `findByRole('grid')`: `StrengthDetail`, `NutritionDetail`, `VolumeDetail`, `ExerciseDetail`, `OverviewPage`. Two flake fixes found while running the folder: the nutrition range test now waits with `waitFor` on `nutrition-days-logged` (the found text node was replaced while the new window loaded), and `VolumeDetail.test.tsx` stubs `Element.prototype.scrollIntoView` for the map-click test (jsdom has none). | the five `*.test.tsx` files above | whole folder passes under the default 2 workers |
+| 13 (nit) | `COPY.strength.gapWeekNoSex` is now "Pick a male or female curve in Targets". The tests pin `COPY`, so they follow. The "Copy for content.md" list is updated. | `copy.ts`, this note | `strengthView.test.ts`, `StrengthDetail.test.tsx` |
+
+### Checks
+
+| Check | Result |
+|---|---|
+| prettier on changed files | clean |
+| `npm run lint:changed` | clean |
+| `npm run typecheck`, `apps/web` `tsc --noEmit` | clean |
+| `npx vitest run apps/web/src/features/progress` (default 2 workers) | 21 files, 186 tests passed |
+| `npm run build` + `check:bundle` | **197.22 KB gzip** (raw 565.00 KB), PASS, 2.78 KB headroom; +0.00 KB over 197.22 KB |
+| E2E `progress-volume` (one spec per run, `--workers=1`, against the build) | `desktop-chromium` 5 passed, `iphone-webkit` 5 passed |
+| E2E `progress-strength` `desktop-chromium` | 7 passed |
 
 ## Copy for content.md
 
@@ -285,7 +307,7 @@ export const COPY = {
     noLifts: 'Log a working set of any of these lifts and your score starts building:',
     unavailable: 'The score is not available for this week.',
     gapWeek: 'No weigh-in yet',
-    gapWeekNoSex: 'Set male or female in Targets',
+    gapWeekNoSex: 'Pick a male or female curve in Targets',
     chartTitle: 'Strength Score over time',
     chartSeries: 'Strength Score',
     chartEmpty: 'Log a few weeks of lifts and a weigh-in to plot your Strength Score.',

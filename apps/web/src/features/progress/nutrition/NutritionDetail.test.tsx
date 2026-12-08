@@ -71,11 +71,11 @@ describe('/progress/nutrition', () => {
     expect(averages).toHaveTextContent(COPY.nutrition.notRecorded);
     expect(screen.getByTestId('micro-basis')).toHaveTextContent(COPY.nutrition.microBasis(5));
     const table = await screen.findByRole('grid', { name: COPY.nutrition.microTitle });
-    const potassium = within(table).getByRole('row', {
+    const potassium = await within(table).findByRole('row', {
       name: new RegExp(COPY.nutrition.micro.potassiumMg),
     });
     expect(potassium).toHaveTextContent(COPY.nutrition.microNoData);
-    const sodium = within(table).getByRole('row', {
+    const sodium = await within(table).findByRole('row', {
       name: new RegExp(COPY.nutrition.micro.sodiumMg),
     });
     expect(sodium).not.toHaveTextContent(COPY.nutrition.microNoData);
@@ -141,7 +141,7 @@ describe('/progress/nutrition', () => {
       COPY.nutrition.microRowBasis(0, 5),
     );
     const table = screen.getByRole('grid', { name: COPY.nutrition.microTitle });
-    expect(within(table).getByRole('row', { name: /Iron/ })).toHaveTextContent('12.0 mg');
+    expect(await within(table).findByRole('row', { name: /Iron/ })).toHaveTextContent('12.0 mg');
     const over = await screen.findByTestId('micro-over-sodiumMg');
     expect(over).toHaveTextContent(COPY.nutrition.microOver);
     expect(over.className).toContain('text-nutrition-over-text');
@@ -159,18 +159,25 @@ describe('/progress/nutrition', () => {
     );
     const group = screen.getByRole('radiogroup', { name: COPY.nutrition.rangeLabel });
     await user.click(within(group).getByRole('radio', { name: /^7/ }));
-    expect(
-      await screen.findByText(COPY.nutrition.daysLogged(4, 7), undefined, {
-        timeout: 4000,
-      }),
-    ).toBeInTheDocument();
+    // Wait on the live element: the header re-renders while the new window loads.
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('nutrition-days-logged')).toHaveTextContent(
+          COPY.nutrition.daysLogged(4, 7),
+        );
+      },
+      { timeout: 5000 },
+    );
     expect(router.state.location.search).toMatchObject({ range: 7 });
     await user.click(within(group).getByRole('radio', { name: /^90/ }));
-    expect(
-      await screen.findByText(COPY.nutrition.daysLogged(4, 90), undefined, {
-        timeout: 4000,
-      }),
-    ).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('nutrition-days-logged')).toHaveTextContent(
+          COPY.nutrition.daysLogged(4, 90),
+        );
+      },
+      { timeout: 5000 },
+    );
   });
 
   it('falls back to the default window for an unknown range in the URL', async () => {

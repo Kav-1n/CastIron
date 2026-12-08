@@ -17,7 +17,7 @@ import { DerivedGate, MUTED_CLASS, useLocale, useToday } from '../chrome';
 import { COPY } from '../copy';
 import { VOLUME_MODES, resolveWeek, shiftWeek, type VolumeMode } from '../search';
 import { freshnessByMuscle } from './freshness';
-import { resetMuscle, restoreResets } from './freshnessReset';
+import { resetMuscle, undoMuscleReset } from './freshnessReset';
 import {
   clampWeek,
   earliestWeek,
@@ -316,16 +316,17 @@ function VolumeTable({
 /** Resets one muscle and offers Undo in a toast (visible on an iPhone, announced politely). */
 function resetWithUndo(row: MuscleRow): void {
   resetMuscle(row.muscle)
-    .then(({ previous }) => {
+    .then((outcome) => {
       pushToast({
         message: COPY.volume.resetDone(row.name),
         variant: 'undo',
         action: {
           label: COPY.volume.undo,
           onAction: () =>
-            restoreResets(previous)
-              .then(() => {
-                pushToast({ message: COPY.volume.undone, variant: 'neutral' });
+            undoMuscleReset(row.muscle, outcome)
+              .then((changed) => {
+                // Nothing to undo means the muscle was reset again later; the newer reset stays and is visible.
+                if (changed) pushToast({ message: COPY.volume.undone, variant: 'neutral' });
               })
               .catch(() => {
                 pushToast({ message: COPY.volume.undoFailed, variant: 'error' });

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { put } from '@/db';
@@ -62,7 +62,9 @@ describe('/progress/exercise/$id', () => {
     expect(records).toHaveTextContent(COPY.exercise.bestE1rm);
     expect(records).toHaveTextContent(/90/);
     const table = await screen.findByRole('grid', { name: COPY.exercise.sessionsTitle });
-    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    await waitFor(() => {
+      expect(within(table).getAllByRole('row')).toHaveLength(3);
+    });
     const openLinks = within(table).getAllByRole('link');
     const hrefs = openLinks.map((link) => link.getAttribute('href'));
     expect(hrefs).toContain(`/train/workout/${second}`);
@@ -82,7 +84,7 @@ describe('/progress/exercise/$id', () => {
       hidden: true,
     });
     expect(
-      within(table).getByRole('row', { name: new RegExp(COPY.exercise.repLabel(5)) }),
+      await within(table).findByRole('row', { name: new RegExp(COPY.exercise.repLabel(5)) }),
     ).toBeInTheDocument();
   });
 
