@@ -15,7 +15,8 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { NAME_MAX, normalizeText, type TableRecord } from '@castiron/core/schema';
-import { isReadOnlyRecord } from '@/db';
+import { isReadOnlyRecord, useSettings } from '@/db';
+import { formatDuration } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { ModalDialog } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
@@ -23,7 +24,7 @@ import { SplitPane } from '@/ui/SplitPane';
 import { TextField } from '@/ui/TextField';
 import { ToggleButton } from '@/ui/ToggleButton';
 import { pushToast } from '@/ui/Toast';
-import { useActiveWorkout, useAllExercises } from '../data';
+import { useActiveWorkout, useAllExercises, useExercisePrefsMap } from '../data';
 import { useGyms, useSubstitutionLookup } from '../gyms';
 import { startWorkoutFromRoutine } from '../programs/actions';
 import { findUnfittingRoutineSlots } from '../programs/adapt';
@@ -31,6 +32,7 @@ import { StartRoutineSheet } from '../programs/StartRoutineSheet';
 import { PROGRAM_COPY, ROUTINE_COPY, type ReadinessScore } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { parseRoutinesSearch } from '../routes';
+import { ROUTINE_ESTIMATE_COPY } from './copy';
 import {
   activeRoutineFolders,
   duplicateRoutine,
@@ -39,6 +41,7 @@ import {
   setRoutineArchived,
   useRoutines,
 } from './data';
+import { createRoutineRestResolver, estimateRoutineDurationSec } from './estimate';
 import { RoutineEditorView } from './RoutineEditorView';
 
 export function RoutinesPage() {
@@ -49,8 +52,20 @@ export function RoutinesPage() {
   const routines = useRoutines();
   const activeWorkout = useActiveWorkout();
   const { byId: exercisesById } = useAllExercises();
+  const settings = useSettings();
+  const prefsMap = useExercisePrefsMap();
   const { active: activeGym } = useGyms();
   const lookup = useSubstitutionLookup();
+
+  const restForSlot = useMemo(
+    () =>
+      createRoutineRestResolver({
+        exercisesById,
+        prefsById: prefsMap,
+        restDefaults: settings.restDefaults,
+      }),
+    [exercisesById, prefsMap, settings.restDefaults],
+  );
 
   const [creatingOnDesktop, setCreatingOnDesktop] = useState(false);
   const [startSheetState, setStartSheetState] = useState<{
@@ -345,6 +360,13 @@ export function RoutinesPage() {
           {filtered.map((routine) => {
             const readOnly = isReadOnlyRecord('routines', routine);
             const isSelected = !creatingOnDesktop && selectedRoutine?.id === routine.id;
+            const estimateSec = estimateRoutineDurationSec(routine.exercises, {
+              restFor: restForSlot,
+            });
+            const estimateText =
+              estimateSec !== null
+                ? ROUTINE_ESTIMATE_COPY.aboutDuration(formatDuration(estimateSec, 'summary'))
+                : null;
             const snippet = routine.exercises
               .slice(0, 4)
               .map((s) => exercisesById.get(s.exerciseId)?.name ?? s.exerciseId.replace(/^fx:/, ''))
@@ -372,6 +394,7 @@ export function RoutinesPage() {
                     <span className="text-[length:var(--text-xs)] text-fg-muted">
                       {routine.exercises.length}{' '}
                       {routine.exercises.length === 1 ? 'exercise' : 'exercises'}
+                      {estimateText ? ` · ${estimateText}` : ''}
                       {routine.folder ? ` · ${routine.folder}` : ''}
                       {routine.archived ? ' · Archived' : ''}
                     </span>
