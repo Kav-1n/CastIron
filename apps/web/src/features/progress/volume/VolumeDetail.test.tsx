@@ -172,7 +172,7 @@ describe('/progress/volume', () => {
       const user = userEvent.setup();
       renderProgress('/progress/volume');
       const table = await screen.findByRole('grid', { name: COPY.volume.tableLabel });
-      const chest = within(table).getByRole('row', { name: /Chest/ });
+      const chest = await within(table).findByRole('row', { name: /Chest/ });
       expect(chestStroke()).not.toBe('var(--focus-ring)');
 
       act(() => {
