@@ -2,6 +2,9 @@ import { lazy } from 'react';
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import type { CheckInInput } from '@castiron/core/nutrition';
 import { LowIntakeCard, TargetsSetupToday, WellbeingSection } from './lazyParts';
+import { checkinCommands } from './checkin/commands';
+import { checkinRoutes } from './checkin/routes';
+import { CheckInDueToday } from './checkin/lazyParts';
 import type { FeatureContributions } from '@/app/contributions';
 
 export const contributions: FeatureContributions = {
@@ -11,6 +14,7 @@ export const contributions: FeatureContributions = {
       path: '/targets',
       component: lazyRouteComponent(() => import('./TargetsPage'), 'TargetsPage'),
     }),
+    ...checkinRoutes(parent),
   ],
   todayCards: [
     {
@@ -24,6 +28,12 @@ export const contributions: FeatureContributions = {
       title: 'Finish setting up targets',
       order: 10,
       Component: TargetsSetupToday,
+    },
+    {
+      id: 'checkin.due',
+      title: 'Your weekly check-in is ready',
+      order: 10,
+      Component: CheckInDueToday,
     },
   ],
   settingsSections: [
@@ -48,11 +58,14 @@ export const contributions: FeatureContributions = {
       scope: 'global',
       run: ({ navigate }) => navigate('/settings/wellbeing'),
     },
+    ...checkinCommands,
   ],
 };
 
 export { useNumbersLight } from './wellbeing/useNumbersLight';
 export { userFloorKcal } from './wellbeing/floor';
+export { useTdee } from './checkin/tdee-cache';
+export { useCheckInDue } from './checkin/due';
 /**
  * Everything `proposeCheckIn` needs for `day` (see `checkInInput.ts`). Loaded on demand so the heavy imports stay out
  * of the initial route chunk.
