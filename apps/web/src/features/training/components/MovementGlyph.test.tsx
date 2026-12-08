@@ -11,7 +11,7 @@ describe('MovementGlyph', () => {
     expect(svg?.getAttribute('aria-hidden')).toBe('true');
     expect(svg?.getAttribute('focusable')).toBe('false');
     expect(svg?.getAttribute('data-glyph')).toBe(id);
-    expect(svg?.getAttribute('viewBox')).toBe('0 0 32 32');
+    expect(svg?.getAttribute('viewBox')).toBe('0 0 24 24');
     expect(svg?.getAttribute('fill')).toBe('none');
     expect(svg?.getAttribute('stroke')).toBe('currentColor');
     expect(svg?.querySelector('title')).toBeNull();

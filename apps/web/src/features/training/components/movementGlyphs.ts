@@ -1,17 +1,32 @@
 /**
  * Castiron movement-pattern glyphs (UI-glyphs; PRD PL-9, ADR-0002 amendment of 2026-12-08).
  *
- * Seventeen small line drawings, one per movement, made for Castiron and licensed with the app
- * (AGPL-3.0-only, `docs/DATA_LICENSES.md`). Nothing here is copied or traced from an icon set, a
- * thumbnail or a photo.
+ * Sixteen small line drawings, one per movement, made for Castiron and licensed with the app
+ * (AGPL-3.0-only, `docs/DATA_LICENSES.md`). Drawn by hand on the grid; nothing is copied or traced from an
+ * icon set, a thumbnail or a photo.
  *
- * Style (matches the three mock glyphs of `design-directions/logger.html`): 32×32 `viewBox`,
- * `fill="none"`, `stroke="currentColor"`, stroke width 1.8, round caps and joins, geometric line art,
- * a small circle for a head. A figure faces right unless the movement needs otherwise.
+ * Grid and stroke follow the Lucide icons the app uses everywhere (lucide-react, design guide at
+ * https://lucide.dev/guide/design/icon-design-guide), so a glyph sits beside them with the same weight:
+ * a 24×24 `viewBox`, `fill="none"`, `stroke="currentColor"`, stroke width 2, round caps and joins, every
+ * coordinate on a whole or half unit, every stroke at least 1 unit inside the canvas (coordinates 2..22),
+ * and at least 2 units between separate elements.
  *
- * Each glyph is data: path strings (`d`) and `[cx, cy, r]` circles. {@link MovementGlyph} renders them as
- * JSX and {@link movementGlyphMarkup} serializes them (tests, the contact sheet). The whole SVG, tag
- * included, stays within {@link MAX_GLYPH_MARKUP_BYTES}.
+ * One figure canon for every glyph (units; from adult proportion charts scaled to a 15–16 unit standing
+ * height): head a solid dot (`r` 1 under a 2-wide stroke, as Lucide's person icons draw it), neck 4 from the
+ * head centre to the shoulder (a 1-unit gap, again as in Lucide's person icons), torso 5, upper arm 3,
+ * forearm 3, thigh 4, shin 4; a straight standing leg is 8. No feet and no hands. Profile figures face
+ * right; front views only where the movement happens in the frontal plane. The lowest point of the figure
+ * or its equipment rests on y 22; the ground itself is not drawn. Each glyph shows the key position the
+ * coaching cue names (the bottom of a squat, the floor start of a deadlift, the lockout of a bench press).
+ *
+ * Equipment is drawn one way everywhere: a barbell seen end-on is a plate circle (`r` 2.5), seen from the
+ * front a bar with a 5-unit plate stroke at each end; a dumbbell is a 3-unit stroke across the hand; a
+ * kettlebell a circle (`r` 1.5) hanging from the hand; a bench a pad line on two legs, drawn only when the
+ * exercise is done on a bench; a cable a straight line from the hand to the edge of the canvas.
+ *
+ * Each glyph is data: path strings (`d`, one string per connected stroke group) and `[cx, cy, r]` circles.
+ * {@link MovementGlyph} renders them as JSX and {@link movementGlyphMarkup} serializes them (tests, the
+ * contact sheet). The whole SVG, tag included, stays within {@link MAX_GLYPH_MARKUP_BYTES}.
  *
  * This file has only type imports, so Node can load it directly (the contact-sheet script does).
  */
@@ -34,7 +49,6 @@ export const MOVEMENT_GLYPH_IDS = [
   'extension',
   'raise',
   'legIsolation',
-  'calfRaise',
   'generic',
 ] as const;
 
@@ -46,53 +60,73 @@ export type GlyphShape = string | readonly [cx: number, cy: number, r: number];
 /** Upper bound for one glyph's complete SVG markup (the spec allows 600 bytes for the body). */
 export const MAX_GLYPH_MARKUP_BYTES = 600;
 
-export const GLYPH_VIEW_BOX = '0 0 32 32';
-export const GLYPH_STROKE_WIDTH = 1.8;
+/** Lucide's grid: 24×24. */
+export const GLYPH_VIEW_BOX = '0 0 24 24';
+/** Lucide's stroke: 2 units at 24 px. */
+export const GLYPH_STROKE_WIDTH = 2;
 
 export const MOVEMENT_GLYPH_SHAPES: Readonly<Record<MovementGlyphId, readonly GlyphShape[]>> = {
-  // Front view, bar across the shoulders with a plate at each end, knees out.
-  squat: ['M5 9.5h22M6.5 7v5M25.5 7v5M16 9.5V18l-6.5 2 1 8M16 18l6.5 2-1 8', [16, 5.5, 2.2]],
-  // Hips back, flat torso folded forward, arms hanging, plate at the shins.
-  hinge: ['M8 17l13-4M8 17l2 5.5L8.5 28h5.5M21 13v8.5', [25, 11.5, 2.2], [21, 24.5, 3]],
-  // Split stance, back knee low.
-  lunge: ['M16 9v8l6 2v7h4M16 17l-5 6-4 4M16 11l-3 5', [16, 5.5, 2.2]],
-  // Lying on a bench, bar over the chest (the plate is the bar seen end-on).
-  horizontalPush: ['M9 16h12l4 5v6M14 16V9.5M5 21.5h16', [6, 16, 2.2], [14, 6.5, 2.8]],
-  // Front view, bar overhead with a plate at each end.
-  verticalPush: [
-    'M6 5h20M7 3v4M25 3v4M10 5v6l1.5 3h9L22 11V5M16 14v8l-4 6M16 22l4 6',
-    [16, 9.5, 2.2],
+  // Back squat, bottom position in profile: hip crease below the knee, shins leaning forward over the
+  // mid-foot, torso inclined so the shoulders stay over the feet, arms reaching forward for balance.
+  squat: ['M9 22L11 18.5L7 19L9.5 14.5H15.5', [10.5, 10.5, 1]],
+  // Conventional deadlift, floor start seen from the front: bar against the shins with the plates on the
+  // floor, arms straight and shoulder-width, torso foreshortened because the flat back leans over the bar,
+  // legs hidden behind the bar (a profile view at this size hides the legs behind the plate instead).
+  hinge: ['M8.5 19.5l1-6h5l1 6M12 13.5v3', 'M2.5 19.5h19M4.5 17v5M19.5 17v5', [12, 9.5, 1]],
+  // Split squat or lunge, bottom position: front thigh level with the shin vertical, rear knee just off
+  // the floor, torso upright over the hips.
+  lunge: ['M15 22V18H11V13M11 18L9.5 21.5L6 20', [11, 9, 1]],
+  // Bench press, lockout: lying on the bench, knees bent with the feet on the floor, arm vertical over
+  // the shoulder holding the bar (seen end-on as its plate).
+  horizontalPush: [
+    'M4.5 22V17.5L8.5 16H13.5V12.5',
+    [13.5, 10, 2.5],
+    'M10 20h6M11 20v2M15 20v2',
+    [17.5, 16, 1],
   ],
-  // Seated, handle drawn in to the belly; the cable runs up to its pulley.
-  horizontalPull: ['M20 10v12H7M20 12l4 3.5-9-1L6 10.5', [20, 5.5, 2.2], [4.5, 9.8, 1.5]],
-  // Front view, hanging from a bar with wide straight arms.
-  verticalPull: ['M5 4h22M9 4l4 9h6l4-9M16 14v8l-2 6M16 22l2 6', [16, 9.5, 2.2]],
-  // A weight in each hand, walking.
+  // Dumbbell overhead press from the front, start position: upper arms just below shoulder height,
+  // forearms vertical, the weights beside the head and ready to drive up over the mid-foot.
+  verticalPush: ['M6.5 7v3l3-1h5l3 1V7M12 9v5M10 22l2-8 2 8', 'M5 7h3M16 7h3', [12, 5, 1]],
+  // Seated cable row, finish: knees soft with the feet on the plate, torso upright, handle drawn to the
+  // belly with the elbow behind the body, the cable running level to the stack in front.
+  horizontalPull: ['M14 22L10 21H6V16L3.5 17.5H22', [6, 12, 1]],
+  // Lat pulldown, seated (the seat left out, as in Lucide's person-sitting): elbow driven down to the
+  // side, forearm vertical, the cable rising straight to the pulley overhead.
+  verticalPull: ['M10 22L11 18H7V13L10 14L11.5 11V2', [7, 9, 1]],
+  // Farmer's carry from the front: tall torso, arms straight at the sides angled out by the weights, a
+  // kettlebell hanging from each hand, legs mid-stride.
   carry: [
-    'M10.5 11h11M10.5 11v9M21.5 11v9M16 11v8l-1.5 9M16 19l1.5 9M8 20h5v5H8zM19 20h5v5h-5z',
-    [16, 6, 2.2],
+    'M5.5 14l4-5h5l4 5M12 9v5M10 22l2-8 2 8',
+    [5.5, 15.5, 1.5],
+    [18.5, 15.5, 1.5],
+    [12, 5, 1],
   ],
-  // Forearm plank, body in one line.
-  core: ['M10 18l17 8M10 18v8H4', [6.5, 14.5, 2.2]],
-  // Running.
+  // Forearm plank in profile: one straight line from the ankles through the hips to the shoulders,
+  // upper arm vertical under the shoulder, forearm flat on the floor.
+  core: ['M2.5 21.5L15.5 19V22H18.5', [19.5, 18, 1]],
+  // Running, flight phase: knee driving forward, rear leg folded behind, arms swinging opposite the legs,
+  // torso tipped slightly forward.
   conditioning: [
-    'M13 18l4-8M17 11l4 3 3-3M17 11l-4 1-2 4M13 18l6 3-1 7M13 18l-4 6-5-2',
-    [19, 6, 2.2],
+    'M4.5 17L8 19L10.5 16L14 18L13 22M6.5 14L8.5 12L11.5 11L13.5 13L15.5 11M11.5 11L10.5 16',
+    [12.5, 7, 1],
   ],
-  // Standing quad stretch: heel drawn up to the seat by the hand.
-  mobility: ['M16 9v9v9h4M16 18l1 5-7-3M16 11l-4 5-2 4', [16, 5.5, 2.2]],
-  // Elbow flexion: forearm rising, dumbbell at the hand.
-  curl: ['M8 7v12l13-9M18 5l5 10M16.5 6l3-1.5M21.5 16l3-1.5', [8, 4.5, 2.2]],
-  // Elbow extension: cable pushdown, forearm swinging down from the elbow.
-  extension: ['M9 7v8l9 9M25 5l-7 19M14.5 24.5H22', [9, 4.5, 2.2], [25, 3.5, 1.5]],
-  // Arms out to the sides with a dumbbell in each hand.
-  raise: ['M5 11h22M4 8v6M28 8v6M16 11v9l-3 8M16 20l3 8', [16, 6, 2.2]],
-  // Knee extension: seated, shin swinging up from the dashed rest position.
-  legIsolation: ['M10 9v10h11l7-6M21 19v8M24 26a8 8 0 0 0 4-9', [10, 5.5, 2.2]],
-  // Heel lifted, arrow up.
-  calfRaise: ['M12 9v10v6l7 3.5M5 29h22M25 22V12m-3.5 3.5L25 12l3.5 3.5', [12, 5.5, 2.2]],
-  // A dumbbell: the neutral fallback.
-  generic: ['M10 16h12M7 12v8M10 10v12M22 10v12M25 12v8'],
+  // Cobra (prone back extension): hips and legs on the floor, arm straight under the shoulder, chest
+  // lifted and the head up.
+  mobility: ['M3 22H11L14 18L15 22', [16.5, 14.5, 1]],
+  // Dumbbell curl in profile at 90°: upper arm pinned to the side, forearm level, the dumbbell across the
+  // hand.
+  curl: ['M10 22V9M10 12h3', 'M13 10.5v3', [10, 5, 1]],
+  // Cable triceps pushdown at 90°: upper arm pinned to the side, forearm level, the cable rising to the
+  // high pulley.
+  extension: ['M10 22V9M10 12h3l4-10', [10, 5, 1]],
+  // Dumbbell lateral raise from the front, top: arms straight out at shoulder height, a dumbbell in each
+  // hand.
+  raise: ['M4 9h16M12 9v5M10 22l2-8 2 8', 'M4 7.5v3M20 7.5v3', [12, 5, 1]],
+  // Seated leg extension, lockout: sitting tall on the bench, knee straight so the thigh and the shin
+  // form one level line.
+  legIsolation: ['M15 15.5H7L6 10.5', 'M4.5 19.5h6M5.5 19.5V22M9.5 19.5V22', [5.5, 6.5, 1]],
+  // A barbell from the front: the neutral fallback for anything with no clear movement.
+  generic: ['M2 12h20', 'M6 7v10M18 7v10'],
 };
 
 /** The complete `<svg>` markup of one glyph (decorative; no `<title>`). */
@@ -141,7 +175,6 @@ function glyphForFirstMuscle(
     case 'abdominals':
       return 'core';
     case 'calves':
-      return 'calfRaise';
     case 'abductors':
     case 'adductors':
       return 'legIsolation';
@@ -177,7 +210,9 @@ export function movementGlyphFor(exercise: GlyphInput): MovementGlyphId {
       if (first === 'biceps' || first === 'forearms') return 'curl';
       return first === 'triceps' ? 'extension' : 'raise';
     case 'isolationLower':
-      return first === 'calves' ? 'calfRaise' : 'legIsolation';
+      // Calf raises too: a raised heel cannot be read at 20 px, and every calf exercise is lower-body
+      // isolation work.
+      return 'legIsolation';
     case 'core':
       return 'core';
     case 'carry':
