@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
 import { buildSnapshot, type LoggableFood } from '@castiron/core/nutrition';
 import type { EnergyUnit, NutritionSnapshot } from '@castiron/core/schema';
 import { FOOD_LINES_MAX, type FoodLineAmount } from '@castiron/core/text';
@@ -17,6 +18,7 @@ import { TextAreaField, TextField } from '@/ui/TextField';
 import { announcePolite } from '@/ui/Toast';
 import { sectionName, type DiarySection } from '../data';
 import { foodDetail } from '../components/FoodRow';
+import { LIBRARY_COPY } from '../library/copy';
 import { getSearchClient, type FoodHit } from '../search/client';
 import {
   MULTI_ADD_HELPER,
@@ -120,6 +122,7 @@ export function MultiAddReview({
   onChange,
   locale,
 }: MultiAddReviewProps) {
+  const navigate = useNavigate();
   const latest = useRef(lines);
   useEffect(() => {
     latest.current = lines;
@@ -195,7 +198,7 @@ export function MultiAddReview({
                   }}
                 />
               ) : (
-                <div>
+                <div className="flex flex-wrap items-center gap-1">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -206,6 +209,20 @@ export function MultiAddReview({
                   >
                     Search again
                   </Button>
+                  {line.snapshot === null ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Create food for line ${String(index + 1)}`}
+                      onPress={() => {
+                        void navigate({
+                          href: `/food/library/foods/new?name=${encodeURIComponent(line.query ?? '')}`,
+                        });
+                      }}
+                    >
+                      {LIBRARY_COPY.createFood}
+                    </Button>
+                  ) : null}
                 </div>
               )
             ) : null}
