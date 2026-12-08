@@ -8,6 +8,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useSettings } from '@/db';
 import { todayDay } from '@/lib/dates';
+import { useReleaseTodayNotice } from '@/lib/quietLazy';
 import { subscribeDeviceKey } from '@/lib/storage';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -42,6 +43,7 @@ function SignedInKitCheckCard() {
     nowMs,
   });
 
+  useReleaseTodayNotice(!due);
   if (!due) return null;
 
   return (
@@ -77,6 +79,9 @@ function SignedInKitCheckCard() {
 
 export function KitCheckTodayCard() {
   const identity = useAccountIdentity();
-  if (isDatabaseRemovedInTab() || identity?.signedIn !== true) return null;
+  const settledEmpty =
+    isDatabaseRemovedInTab() || (identity !== undefined && identity?.signedIn !== true);
+  useReleaseTodayNotice(settledEmpty);
+  if (settledEmpty || identity?.signedIn !== true) return null;
   return <SignedInKitCheckCard />;
 }
