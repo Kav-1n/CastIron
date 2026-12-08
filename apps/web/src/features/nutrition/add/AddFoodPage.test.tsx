@@ -308,6 +308,83 @@ describe('nutrition/AddFoodPage search', () => {
     expect(lastHref()).toContain('tab=quick');
   });
 
+  it('asks again when the catalog becomes ready, so a query typed while it loaded gets its results (K65)', async () => {
+    const calls: string[] = [];
+    const catalog = { current: { status: 'loading', release: null } as Record<string, unknown> };
+    vi.mocked(useCatalogStatus).mockImplementation(
+      () => catalog.current as unknown as ReturnType<typeof useCatalogStatus>,
+    );
+    // The index is empty until the catalog's rows are in; the re-read is what fills it.
+    let indexed = false;
+    const answer = vi.fn((query: string) => {
+      calls.push(`search ${query}`);
+      return Promise.resolve(
+        indexed ? { query, hits: [chickenHit], total: 1 } : { query, hits: [], total: 0 },
+      );
+    });
+    const refresh = vi.fn(() => {
+      calls.push('refresh');
+      indexed = true;
+      return Promise.resolve();
+    });
+    setSearchClientForTests({
+      ready: () => Promise.resolve(1),
+      search: answer as unknown as SearchClient['search'],
+      matchLines: matchMock as unknown as SearchClient['matchLines'],
+      setUsage: () => Promise.resolve(),
+      refresh,
+      failed: false,
+      dispose: () => undefined,
+    });
+
+    const { rerender } = render(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+    expect(await screen.findByText(noMatchesText('chicken'))).toBeInTheDocument();
+    expect(screen.getByText(CATALOG_LOADING_TEXT)).toBeInTheDocument();
+    expect(calls).toEqual(['search chicken']);
+    expect(announcePolite).toHaveBeenCalledTimes(1);
+    expect(announcePolite).toHaveBeenLastCalledWith(noMatchesText('chicken'));
+
+    // The catalog commits: the status turns ready with a release. Nothing is typed.
+    catalog.current = { status: 'ready', release: '2026.10' };
+    rerender(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+
+    const list = await screen.findByRole('list', { name: 'Search results' });
+    expect(within(list).getByText(chicken.name)).toBeInTheDocument();
+    expect(screen.queryByText(noMatchesText('chicken'))).not.toBeInTheDocument();
+    expect(screen.queryByText(CATALOG_LOADING_TEXT)).not.toBeInTheDocument();
+    // The re-read comes before the second search, and the new answer is announced once.
+    expect(calls).toEqual(['search chicken', 'refresh', 'search chicken']);
+    expect(announcePolite).toHaveBeenCalledTimes(2);
+    expect(announcePolite).toHaveBeenLastCalledWith(foundText(1));
+
+    // A rerender with the same catalog does not ask again.
+    rerender(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('does not re-read the catalog when it was ready for the first search', async () => {
+    vi.mocked(useCatalogStatus).mockReturnValue({
+      status: 'ready',
+      release: '2026.10',
+    } as unknown as ReturnType<typeof useCatalogStatus>);
+    const refresh = vi.fn(() => Promise.resolve());
+    setSearchClientForTests({
+      ready: () => Promise.resolve(1),
+      search: searchMock as unknown as SearchClient['search'],
+      matchLines: matchMock as unknown as SearchClient['matchLines'],
+      setUsage: () => Promise.resolve(),
+      refresh,
+      failed: false,
+      dispose: () => undefined,
+    });
+    render(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+    expect(await screen.findByRole('list', { name: 'Search results' })).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('warns when the search worker fails, instead of claiming no matches', async () => {
     // The real client: a worker that can't start makes it answer with an empty result and set `failed`.
     setSearchClientForTests(

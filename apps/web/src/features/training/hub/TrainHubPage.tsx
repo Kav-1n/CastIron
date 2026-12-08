@@ -12,13 +12,15 @@ import type { TableRecord } from '@castiron/core/schema';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { listAll } from '@/db';
 import { formatDayHeading } from '@/lib/dates';
-import { formatDuration } from '@/lib/format';
+import { formatDuration, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
+import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { pushToast } from '@/ui/Toast';
 import { startEmptyWorkout } from '../actions';
 import { GymSwitcher } from '../components/GymSwitcher';
+import { CAPS_LABEL, CARD, INTERACTIVE, ROW_LIST } from '../components/look';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
 import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
@@ -75,66 +77,76 @@ function PrimaryActionSection({ ctx }: { readonly ctx: TrainHubSectionContext })
   );
 }
 
+interface QuickAccessTile {
+  readonly to: '/train/routines' | '/train/programs' | '/train/exercises' | '/train/history';
+  readonly label: string;
+  readonly meta: string;
+  readonly Icon: typeof ListChecks;
+}
+
 function QuickAccessSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
   const routines = useRoutines();
   const programs = usePrograms();
   const activeRoutineCount = (routines ?? []).filter((r) => !r.archived).length;
   const programCount = (programs ?? []).filter((p) => p.endedDay === null).length;
+  const workoutCount = ctx.completedWorkouts.length;
 
+  const tiles: readonly QuickAccessTile[] = [
+    {
+      to: '/train/routines',
+      label: 'Routines',
+      meta: `${formatNumber(activeRoutineCount)} ${activeRoutineCount === 1 ? 'routine' : 'routines'}`,
+      Icon: ListChecks,
+    },
+    {
+      to: '/train/programs',
+      label: 'Programs',
+      meta: `${formatNumber(programCount)} ${programCount === 1 ? 'program' : 'programs'}`,
+      Icon: Calendar,
+    },
+    {
+      to: '/train/exercises',
+      label: 'Exercises',
+      meta: `${formatNumber(ctx.exerciseCount)} available`,
+      Icon: BookOpen,
+    },
+    {
+      to: '/train/history',
+      label: 'History',
+      meta: `${formatNumber(workoutCount)} ${workoutCount === 1 ? 'workout' : 'workouts'}`,
+      Icon: History,
+    },
+  ];
+
+  // Graphite Grid: one bordered grid of four cells with hairline dividers (2×2 on phones, a single
+  // row of four from 40rem), so the shortcuts read as one index rather than four floating cards.
   return (
-    <section aria-label="Training library and history" className="grid grid-cols-2 gap-3">
-      <Link
-        to="/train/routines"
-        className="flex min-h-[84px] flex-col justify-between gap-2 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 no-underline shadow-[var(--shadow-sm)] transition-colors hover:border-line-strong"
-      >
-        <ListChecks className="h-5 w-5 text-accent-text" aria-hidden="true" />
-        <div className="flex flex-col">
-          <span className="text-[length:var(--text-base)] font-semibold text-fg">Routines</span>
-          <span className="text-[length:var(--text-sm)] text-fg-muted">
-            {activeRoutineCount} {activeRoutineCount === 1 ? 'routine' : 'routines'}
+    <section
+      aria-label="Training library and history"
+      className={`${CARD} grid grid-cols-2 gap-px overflow-clip bg-line-subtle sm:grid-cols-4`}
+    >
+      {tiles.map(({ to, label, meta, Icon }) => (
+        <Link
+          key={to}
+          to={to}
+          className={`flex min-h-[64px] min-w-0 items-center gap-3 bg-surface-raised px-3 py-2.5 no-underline focus-visible:-outline-offset-2 ${INTERACTIVE}`}
+        >
+          <span
+            aria-hidden="true"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-sm)] bg-surface-sunken text-accent-text"
+          >
+            <Icon className="h-[18px] w-[18px]" />
           </span>
-        </div>
-      </Link>
-
-      <Link
-        to="/train/programs"
-        className="flex min-h-[84px] flex-col justify-between gap-2 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 no-underline shadow-[var(--shadow-sm)] transition-colors hover:border-line-strong"
-      >
-        <Calendar className="h-5 w-5 text-accent-text" aria-hidden="true" />
-        <div className="flex flex-col">
-          <span className="text-[length:var(--text-base)] font-semibold text-fg">Programs</span>
-          <span className="text-[length:var(--text-sm)] text-fg-muted">
-            {programCount} {programCount === 1 ? 'program' : 'programs'}
+          <span className="flex min-w-0 flex-col">
+            <span className="text-[length:var(--text-base)] font-bold leading-tight text-fg">
+              {label}
+            </span>
+            <span className="text-[length:var(--text-sm)] leading-tight text-fg-muted tabular-nums">
+              {meta}
+            </span>
           </span>
-        </div>
-      </Link>
-
-      <Link
-        to="/train/exercises"
-        className="flex min-h-[84px] flex-col justify-between gap-2 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 no-underline shadow-[var(--shadow-sm)] transition-colors hover:border-line-strong"
-      >
-        <BookOpen className="h-5 w-5 text-accent-text" aria-hidden="true" />
-        <div className="flex flex-col">
-          <span className="text-[length:var(--text-base)] font-semibold text-fg">Exercises</span>
-          <span className="text-[length:var(--text-sm)] text-fg-muted">
-            {ctx.exerciseCount} available
-          </span>
-        </div>
-      </Link>
-
-      <Link
-        to="/train/history"
-        className="flex min-h-[84px] flex-col justify-between gap-2 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 no-underline shadow-[var(--shadow-sm)] transition-colors hover:border-line-strong"
-      >
-        <History className="h-5 w-5 text-accent-text" aria-hidden="true" />
-        <div className="flex flex-col">
-          <span className="text-[length:var(--text-base)] font-semibold text-fg">History</span>
-          <span className="text-[length:var(--text-sm)] text-fg-muted">
-            {ctx.completedWorkouts.length}{' '}
-            {ctx.completedWorkouts.length === 1 ? 'workout' : 'workouts'}
-          </span>
-        </div>
-      </Link>
+        </Link>
+      ))}
     </section>
   );
 }
@@ -167,13 +179,13 @@ function RecentWorkoutsSection({ ctx }: { readonly ctx: TrainHubSectionContext }
       headerAction={
         <Link
           to="/train/history"
-          className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
+          className={`inline-flex min-h-[44px] items-center rounded-[8px] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline ${INTERACTIVE}`}
         >
           See all
         </Link>
       }
     >
-      <ul className="m-0 flex list-none flex-col divide-y divide-line-subtle p-0">
+      <ul className={`${ROW_LIST} -mx-1`}>
         {recent.map((workout: TableRecord<'workouts'>) => {
           const durationSec =
             workout.endedAt !== null
@@ -185,18 +197,19 @@ function RecentWorkoutsSection({ ctx }: { readonly ctx: TrainHubSectionContext }
               <Link
                 to="/train/workout/$id"
                 params={{ id: workout.id }}
-                className="flex min-h-[56px] flex-col justify-center gap-0.5 py-2.5 no-underline hover:text-accent-text"
+                className={`flex min-h-[56px] flex-col justify-center gap-0.5 rounded-[var(--radius-sm)] px-1 py-2.5 no-underline ${INTERACTIVE}`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[length:var(--text-base)] font-medium text-fg">
+                {/* Wraps: when the name's 5rem minimum and the date do not fit on one line (200%
+                    text, "Yesterday · Mon, Dec 7" at 320 px) the date moves under the name and may
+                    wrap itself, instead of widening the page. */}
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <span className="min-w-0 flex-[1_1_5rem] truncate text-[length:var(--text-base)] font-semibold text-fg">
                     {workout.name || 'Workout'}
                   </span>
-                  <span className="shrink-0 text-[length:var(--text-xs)] text-fg-muted">
-                    {formatDayHeading(workout.day)}
-                  </span>
+                  <span className={`min-w-0 ${CAPS_LABEL}`}>{formatDayHeading(workout.day)}</span>
                 </div>
-                <span className="text-[length:var(--text-sm)] text-fg-muted">
-                  {formatDuration(durationSec, 'summary')} · {setCount}{' '}
+                <span className="text-[length:var(--text-sm)] text-fg-muted tabular-nums">
+                  {formatDuration(durationSec, 'summary')} · {formatNumber(setCount)}{' '}
                   {setCount === 1 ? 'working set' : 'working sets'}
                 </span>
               </Link>
@@ -278,49 +291,52 @@ export function TrainHubPage({
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <div className="flex items-center gap-2">
-          <Dumbbell className="h-5 w-5 text-accent-text" aria-hidden="true" />
-          <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
+      <PageHeader
+        sticky
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Dumbbell className="h-5 w-5 shrink-0 text-accent-text" aria-hidden="true" />
             Train
-          </h1>
-        </div>
-        <nav aria-label="Training sections" className="hidden items-center gap-2 lg:flex">
-          <Link
-            to="/train"
-            aria-current="page"
-            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] bg-surface-selected px-3 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline"
-          >
-            Overview
-          </Link>
-          <Link
-            to="/train/routines"
-            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-sm)] font-medium text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg"
-          >
-            Routines
-          </Link>
-          <Link
-            to="/train/programs"
-            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-sm)] font-medium text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg"
-          >
-            Programs
-          </Link>
-          <Link
-            to="/train/exercises"
-            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-sm)] font-medium text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg"
-          >
-            Exercises
-          </Link>
-          <Link
-            to="/train/history"
-            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-sm)] font-medium text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg"
-          >
-            History
-          </Link>
-        </nav>
-      </header>
+          </span>
+        }
+        actions={
+          <nav aria-label="Training sections" className="hidden items-center gap-1 lg:flex">
+            <Link
+              to="/train"
+              aria-current="page"
+              className="inline-flex min-h-[44px] items-center rounded-[8px] bg-surface-selected px-3 text-[length:var(--text-sm)] font-bold text-accent-text no-underline"
+            >
+              Overview
+            </Link>
+            <Link
+              to="/train/routines"
+              className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
+            >
+              Routines
+            </Link>
+            <Link
+              to="/train/programs"
+              className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
+            >
+              Programs
+            </Link>
+            <Link
+              to="/train/exercises"
+              className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
+            >
+              Exercises
+            </Link>
+            <Link
+              to="/train/history"
+              className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
+            >
+              History
+            </Link>
+          </nav>
+        }
+      />
 
-      <div className="flex flex-col gap-4 p-4 lg:p-6">
+      <div className="flex flex-col gap-3 p-3 sm:gap-4 sm:p-4 lg:p-6">
         {loading ? (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <LoadingSkeleton className="h-36 w-full" label="Loading training hub" />

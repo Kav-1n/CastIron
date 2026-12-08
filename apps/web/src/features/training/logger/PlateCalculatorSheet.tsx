@@ -229,7 +229,7 @@ export function PlateCalculatorSheet({
         ) : null}
 
         {result ? (
-          <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-sunken p-4">
+          <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 sm:p-4">
             {/* Stacked-plate SVG drawing */}
             <svg viewBox="0 0 260 90" role="img" aria-label={perSideText} className="h-24 w-full">
               {/* Barbell sleeve */}
@@ -259,12 +259,12 @@ export function PlateCalculatorSheet({
             </svg>
 
             <div className="flex flex-col gap-1">
-              <p className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+              <p className="m-0 text-[1.0625rem] font-bold leading-snug text-fg tabular-nums">
                 {perSideText}
               </p>
-              <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+              <p className="m-0 text-[length:var(--text-sm)] text-fg-muted tabular-nums">
                 Loaded total:{' '}
-                <strong className="text-fg">
+                <strong className="font-bold text-fg">
                   {formatNumber(result.load.value, { maximumFractionDigits: 2 })} {result.load.unit}
                 </strong>
                 {result.exact ? ' (exact match)' : ' (closest achievable)'}
@@ -273,7 +273,7 @@ export function PlateCalculatorSheet({
 
             {!result.exact ? (
               <div className="flex flex-col gap-2 border-t border-line-subtle pt-3">
-                <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+                <p className="m-0 text-[length:var(--text-xs)] text-fg-tertiary">
                   Your plate inventory cannot make that exact load. Choose the nearest achievable
                   weight:
                 </p>

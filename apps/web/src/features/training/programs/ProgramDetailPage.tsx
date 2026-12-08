@@ -11,8 +11,8 @@
  * - Desktop uses `SplitPane` (`1fr` editor on left + `420px` Weekly Schedule & Muscle Volume Preview).
  */
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { ArrowDown, ArrowUp, ChevronLeft, Plus, Trash2 } from 'lucide-react';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import {
   NAME_MAX,
   PROGRAM_ROUTINES_MAX,
@@ -31,6 +31,7 @@ import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { SegmentedControl } from '@/ui/RadioGroup';
 import { Select, type SelectOption } from '@/ui/Select';
 import { SplitPane } from '@/ui/SplitPane';
@@ -39,6 +40,7 @@ import { TextField } from '@/ui/TextField';
 import { ToggleButton } from '@/ui/ToggleButton';
 import { pushToast } from '@/ui/Toast';
 import { GymSwitcher } from '../components/GymSwitcher';
+import { CAPS_LABEL, ROW_LIST } from '../components/look';
 import { useAllExercises } from '../data';
 import { useGyms, useSubstitutionLookup } from '../gyms';
 import { PG8_PROGRAM_COPY, PROGRAM_COPY } from '../progression/copy';
@@ -466,8 +468,8 @@ export function ProgramDetailPage() {
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span
-                className={`text-[length:var(--text-sm)] font-medium ${
-                  templateEval.offered ? 'text-accent-text' : 'text-warning-text'
+                className={`text-[length:var(--text-sm)] font-semibold ${
+                  templateEval.offered ? 'text-success-text' : 'text-warning-text'
                 }`}
               >
                 {templateEval.fitLine}
@@ -477,9 +479,7 @@ export function ProgramDetailPage() {
 
             {templateEval.allSwaps.length > 0 ? (
               <div className="flex flex-col gap-1">
-                <span className="text-[length:var(--text-xs)] font-semibold text-fg-muted">
-                  Substitutions applied on start
-                </span>
+                <span className={CAPS_LABEL}>Substitutions applied on start</span>
                 <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[length:var(--text-xs)] text-fg">
                   {templateEval.allSwaps.map((s, idx) => (
                     <li key={`${s.slotKey}-${String(idx)}`}>
@@ -519,9 +519,7 @@ export function ProgramDetailPage() {
               />
 
               <div className="flex flex-col gap-2">
-                <span className="text-[length:var(--text-sm)] font-medium text-fg">
-                  Schedule type
-                </span>
+                <span className={CAPS_LABEL}>Schedule type</span>
                 <SegmentedControl<'weekdays' | 'rotation'>
                   aria-label="Schedule type"
                   isDisabled={readOnly}
@@ -536,9 +534,7 @@ export function ProgramDetailPage() {
 
               {scheduleType === 'weekdays' ? (
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-[length:var(--text-sm)] font-medium text-fg">
-                    Training days
-                  </span>
+                  <span className={CAPS_LABEL}>Training days</span>
                   <div
                     role="group"
                     aria-label="Training weekdays"
@@ -685,13 +681,11 @@ export function ProgramDetailPage() {
           {/* Template routine preview OR editable custom routine list */}
           {isNew && templateEval ? (
             <Card title={`Routines (${String(templateEval.routines.length)})`} headingLevel={2}>
-              <ul className="m-0 flex list-none flex-col divide-y divide-line-subtle p-0">
+              <ul className={ROW_LIST}>
                 {templateEval.routines.map((r) => (
-                  <li key={r.name} className="flex flex-col gap-1 py-2.5">
-                    <span className="text-[length:var(--text-sm)] font-semibold text-fg">
-                      {r.name}
-                    </span>
-                    <span className="text-[length:var(--text-xs)] text-fg-muted">
+                  <li key={r.name} className="flex flex-col gap-0.5 py-2.5">
+                    <span className="text-[length:var(--text-sm)] font-bold text-fg">{r.name}</span>
+                    <span className="text-[length:var(--text-xs)] text-fg-tertiary">
                       {r.adapted.slots
                         .map(
                           (slot) =>
@@ -722,10 +716,13 @@ export function ProgramDetailPage() {
                       return (
                         <li
                           key={`${rid}-${String(idx)}`}
-                          className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken px-3 py-2"
+                          className="flex min-h-[52px] items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken py-1 pr-1 pl-3"
                         >
-                          <span className="min-w-0 truncate text-[length:var(--text-sm)] font-medium text-fg">
-                            {idx + 1}. {label}
+                          <span className="min-w-0 truncate text-[length:var(--text-sm)] font-semibold text-fg">
+                            <span className="inline-block min-w-[1.5ch] text-fg-tertiary tabular-nums">
+                              {idx + 1}.
+                            </span>{' '}
+                            {label}
                           </span>
                           {!readOnly ? (
                             <div className="flex items-center gap-1">
@@ -848,24 +845,19 @@ export function ProgramDetailPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <Link
-          to="/train/programs"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          <span>Programs</span>
-        </Link>
-        <h1 className="m-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg">
-          {isNew
+      <PageHeader
+        sticky
+        title={
+          isNew
             ? templateEval
               ? templateEval.spec.name
               : 'New custom program'
-            : existing?.name || 'Program'}
-        </h1>
-      </header>
+            : existing?.name || 'Program'
+        }
+        backLink={{ to: '/train/programs', label: 'Programs' }}
+      />
 
-      <div className="p-4 lg:p-6">
+      <div className="p-3 sm:p-4 lg:p-6">
         <SplitPane variant="main-inspector" primary={primaryEditor} secondary={volumeInspector} />
       </div>
     </div>

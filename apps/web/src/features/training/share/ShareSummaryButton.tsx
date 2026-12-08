@@ -128,14 +128,18 @@ export function ShareSummaryButton({
   }, [exercisesById, prCount, sets, settings.units.length, settings.units.mass, workout]);
 
   // Live queries hand back new `workout` / `sets` / `exercisesById` objects on unrelated writes, so the
-  // pre-render is keyed on stable ids and `updatedAt` stamps plus the other card inputs instead.
+  // pre-render is keyed on stable ids and `hlc` stamps (strictly monotonic per write, unlike the 1 ms `updatedAt`)
+  // plus the other card inputs instead. `loadType` is in the exercise key because the card formats bodyweight sets.
   const prepareKey = useMemo(() => {
-    const setsKey = sets.map((s) => `${s.id}@${s.updatedAt}`).join(',');
+    const setsKey = sets.map((s) => `${s.id}@${s.hlc}`).join(',');
     const exercisesKey = [...new Set(sets.map((s) => s.exerciseId))]
-      .map((id) => `${id}=${exercisesById.get(id)?.name ?? ''}`)
+      .map((id) => {
+        const exercise = exercisesById.get(id);
+        return `${id}=${exercise?.name ?? ''}:${exercise?.loadType ?? ''}`;
+      })
       .join(',');
     return [
-      `${workout.id}@${workout.updatedAt}`,
+      `${workout.id}@${workout.hlc}`,
       setsKey,
       exercisesKey,
       prCount ?? 'auto',

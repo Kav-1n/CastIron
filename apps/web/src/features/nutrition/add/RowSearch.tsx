@@ -10,6 +10,7 @@ import { Button } from '@/ui/Button';
 import { SearchInput } from '@/ui/TextField';
 import { foodDetail } from '../components/FoodRow';
 import { getSearchClient, type FoodHit } from '../search/client';
+import { useCatalogSearchGate } from '../search/useCatalogSearchGate';
 import { noMatchText } from './multiAdd';
 
 /** Most candidates offered for one row. */
@@ -42,6 +43,7 @@ export function RowSearch({
     readonly hits: readonly FoodHit[];
   } | null>(null);
   const [failed, setFailed] = useState(false);
+  const { prepare } = useCatalogSearchGate();
   // An empty box shows nothing; the last results stay visible while a new search is debounced.
   const hits = query.trim() === '' || failed ? null : (found?.hits ?? null);
 
@@ -51,6 +53,7 @@ export function RowSearch({
     let live = true;
     const timer = setTimeout(() => {
       const client = getSearchClient();
+      prepare(client);
       void client.search(text, { limit: ROW_SEARCH_LIMIT * 2 }).then((result) => {
         // null: a newer query replaced this one.
         if (!live || result === null) return;
@@ -71,7 +74,7 @@ export function RowSearch({
       live = false;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, prepare]);
 
   const label = `Search for line ${String(row)}`;
   return (

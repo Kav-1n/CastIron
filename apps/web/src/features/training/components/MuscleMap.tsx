@@ -18,7 +18,9 @@
 import { Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MUSCLES, type Muscle } from '@castiron/core/schema';
 import { retryableLazy } from '@/lib/quietLazy';
+import { CHUNK_FAILED_MUSCLE_MAP } from '../chunkCopy';
 import { MUSCLE_LABELS } from '../copy';
+import { ChunkCardBoundary } from './ChunkCardBoundary';
 import {
   MUSCLE_MAP_FIGURE_STYLE,
   MUSCLE_MAP_ROW_STYLE,
@@ -45,11 +47,17 @@ export interface MuscleMapProps {
 
 /**
  * `retryableLazy` (K57): a failed canvas chunk is held while the page unloads (WebKit cancels the download on
- * navigation) and otherwise reaches the host's error boundary, whose "Try again" imports the canvas again.
+ * navigation) and otherwise rethrows after the grace period. The `ChunkCardBoundary` that the `MuscleMap` export puts
+ * around the whole figure catches it, so every user of this component (routine editor, logger, exercise detail, finish summary, volume detail) keeps
+ * its page and shows a "Couldn't load the muscle map" message with Try again, which imports the canvas again. The
+ * training host (`hosts.tsx`) has its own boundary for the case where this module's own chunk fails.
  */
 const LazyMuscleMapCanvas = retryableLazy(() =>
   import('./muscle-map/MuscleMapCanvas').then((mod) => ({ default: mod.MuscleMapCanvas })),
 );
+
+/** The figures' height (SVG plus the label line under it), so the failure message takes the same space. */
+const MUSCLE_MAP_FAILED_MIN_HEIGHT = `calc(${String(MUSCLE_MAP_SVG_STYLE.height)} + 1.375rem)`;
 
 function MuscleMapFiguresPlaceholder() {
   return (
@@ -64,7 +72,23 @@ function MuscleMapFiguresPlaceholder() {
   );
 }
 
-export function MuscleMap({
+/**
+ * The figure, its legend and the failure fallback. The boundary sits outside the figure's `role="img"` root on
+ * purpose: a button inside `role="img"` is presentational and would leave "Try again" out of the accessibility tree.
+ */
+export function MuscleMap(props: MuscleMapProps) {
+  return (
+    <ChunkCardBoundary
+      widget="muscleMapCanvas"
+      message={CHUNK_FAILED_MUSCLE_MAP}
+      minHeight={MUSCLE_MAP_FAILED_MIN_HEIGHT}
+    >
+      <MuscleMapView {...props} />
+    </ChunkCardBoundary>
+  );
+}
+
+function MuscleMapView({
   mode = 'roles',
   primary = [],
   secondary = [],

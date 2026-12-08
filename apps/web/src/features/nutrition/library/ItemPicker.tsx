@@ -23,6 +23,7 @@ import { ServingFields, useServingDraft } from '../add/ServingFields';
 import { ProvenancePill } from '../components/ProvenancePill';
 import { foodDetail } from '../components/FoodRow';
 import { getSearchClient, type FoodHit } from '../search/client';
+import { useCatalogSearchGate } from '../search/useCatalogSearchGate';
 import { LIBRARY_COPY } from './copy';
 
 const DEBOUNCE_MS = 150;
@@ -73,6 +74,7 @@ function Search({
     readonly hits: readonly FoodHit[];
   } | null>(null);
   const [failed, setFailed] = useState(false);
+  const { prepare } = useCatalogSearchGate();
   const text = query.trim();
   const excluded = excludeKeys.join('|');
   const hits = text === '' || failed ? null : (found?.hits ?? null);
@@ -82,6 +84,7 @@ function Search({
     let live = true;
     const timer = setTimeout(() => {
       const client = getSearchClient();
+      prepare(client);
       void client.search(text, { limit: RESULT_LIMIT * 3 }).then((result) => {
         // null: a newer query replaced this one.
         if (!live || result === null) return;
@@ -103,7 +106,7 @@ function Search({
       live = false;
       clearTimeout(timer);
     };
-  }, [text, excluded]);
+  }, [text, excluded, prepare]);
 
   return (
     <div className="flex flex-col gap-3">

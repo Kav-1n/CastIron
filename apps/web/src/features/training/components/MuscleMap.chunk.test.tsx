@@ -18,11 +18,13 @@ const isPlaceholderShown = () => document.querySelector('[data-muscle-map-placeh
 describe('MuscleMap canvas chunk (K57 unload guard)', () => {
   useChunkGuardTimers();
 
-  it('reaches the boundary after the grace period when the page stays active', async () => {
-    await expectSurfacedAfterGrace(<MuscleMap />);
+  it('shows the inline message after the grace period when the page stays active', async () => {
+    await expectSurfacedAfterGrace(<MuscleMap />, undefined, { role: 'status' });
   });
 
   it('keeps the placeholder and logs nothing when the canvas import rejects while the page is leaving', async () => {
-    await expectHeldWhilePageLeaves(<MuscleMap />, isPlaceholderShown);
+    await expectHeldWhilePageLeaves(<MuscleMap />, isPlaceholderShown, undefined, {
+      role: 'status',
+    });
   });
 });

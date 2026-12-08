@@ -9,7 +9,7 @@
  */
 import { useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ChevronLeft, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { EQUIPMENT, MUSCLES, type Equipment, type Muscle } from '@castiron/core/schema';
 import { fitsGym, missingFor } from '@castiron/core/training';
 import { useCatalogStatus } from '@/db';
@@ -17,10 +17,19 @@ import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { ToggleButton } from '@/ui/ToggleButton';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { Select, type SelectOption } from '@/ui/Select';
 import { SplitPane } from '@/ui/SplitPane';
 import { SearchInput } from '@/ui/TextField';
-import { EQUIPMENT_LABELS, formatNeedsLine, GYM_COPY, MUSCLE_LABELS, TRAINING_COPY } from '../copy';
+import { ExerciseGlyphBadge } from '../components/MovementGlyph';
+import {
+  EQUIPMENT_LABELS,
+  EXERCISE_LIBRARY_COPY,
+  formatNeedsLine,
+  GYM_COPY,
+  MUSCLE_LABELS,
+  TRAINING_COPY,
+} from '../copy';
 import { useAllExercises } from '../data';
 import { useGyms } from '../gyms';
 import { parseExercisesSearch, type ExercisesSearch } from '../routes';
@@ -103,7 +112,8 @@ export function ExercisesPage() {
         }}
       />
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {/* Two columns while both selects fit (rem-based, so 200 % text drops to one column at 320 px). */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-2">
         <Select
           label="Muscle"
           options={MUSCLE_OPTIONS}
@@ -160,7 +170,7 @@ export function ExercisesPage() {
         ) : null}
       </div>
 
-      <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+      <p className="m-0 text-[length:var(--text-xs)] font-medium text-fg-muted tabular-nums">
         Showing {visible.length} of {results.length}{' '}
         {results.length === 1 ? 'exercise' : 'exercises'}
       </p>
@@ -237,31 +247,35 @@ export function ExercisesPage() {
                         updateSearch({ selected: ex.id });
                       }
                     }}
-                    className={`flex min-h-[56px] flex-col justify-center gap-0.5 px-4 py-2.5 no-underline transition-colors ${isSelected ? 'lg:bg-surface-selected' : 'hover:bg-surface-interactive'}`}
+                    className={`flex min-h-[56px] items-center gap-3 px-4 py-2.5 no-underline motion-safe:transition-colors ${isSelected ? 'lg:bg-surface-selected' : 'hover:bg-surface-interactive-hover'}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[length:var(--text-base)] font-medium text-fg">
-                        {ex.name}
-                      </span>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {ex.isCustom ? (
-                          <span className="rounded-[var(--radius-full)] bg-accent-soft px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
-                            Custom
-                          </span>
-                        ) : null}
-                        <span className="rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
-                          {EQUIPMENT_LABELS[ex.equipment]}
+                    <ExerciseGlyphBadge exercise={ex} size={40} />
+                    <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+                      {/* Wraps (the pills drop under the name, long words break) so nothing clips at 320 px or 200 % text. */}
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <span className="min-w-0 text-[length:var(--text-base)] font-medium text-fg wrap-anywhere">
+                          {ex.name}
                         </span>
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          {ex.isCustom ? (
+                            <span className="min-w-0 rounded-[var(--radius-full)] bg-accent-soft px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text wrap-anywhere">
+                              Custom
+                            </span>
+                          ) : null}
+                          <span className="min-w-0 rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted wrap-anywhere">
+                            {EQUIPMENT_LABELS[ex.equipment]}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                    <span className="text-[length:var(--text-sm)] text-fg-muted">
-                      {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
-                    </span>
-                    {needs ? (
-                      <span className="text-[length:var(--text-xs)] text-warning-text">
-                        {needs}
+                      <span className="text-[length:var(--text-sm)] text-fg-muted wrap-anywhere">
+                        {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
                       </span>
-                    ) : null}
+                      {needs ? (
+                        <span className="text-[length:var(--text-xs)] text-warning-text">
+                          {needs}
+                        </span>
+                      ) : null}
+                    </div>
                   </Link>
                 </li>
               );
@@ -294,30 +308,27 @@ export function ExercisesPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <Link
-            to="/train"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-md)] text-accent-text no-underline hover:bg-surface-interactive"
-            aria-label="Back to Train"
+      <PageHeader
+        sticky
+        title={EXERCISE_LIBRARY_COPY.libraryTitle}
+        backLink={{
+          to: '/train',
+          label: EXERCISE_LIBRARY_COPY.trainLabel,
+          ariaLabel: EXERCISE_LIBRARY_COPY.backToTrain,
+        }}
+        actions={
+          <Button
+            variant="primary"
+            size="sm"
+            leadingIcon={<Plus className="h-4 w-4" />}
+            onPress={() => {
+              void navigate({ href: '/train/exercises/new' });
+            }}
           >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          </Link>
-          <h1 className="m-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-            Exercises
-          </h1>
-        </div>
-        <Button
-          variant="primary"
-          size="sm"
-          leadingIcon={<Plus className="h-4 w-4" />}
-          onPress={() => {
-            void navigate({ href: '/train/exercises/new' });
-          }}
-        >
-          Custom exercise
-        </Button>
-      </header>
+            {EXERCISE_LIBRARY_COPY.newCustomExercise}
+          </Button>
+        }
+      />
 
       <div className="p-4 lg:p-6">
         <SplitPane

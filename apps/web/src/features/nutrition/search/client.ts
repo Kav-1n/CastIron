@@ -34,13 +34,19 @@ export type SearchApiFactory = () => SearchConnection;
 export interface SearchClient {
   /** Builds the index (idempotent). Resolves to the number of indexed items, or 0 when search is unavailable. */
   ready(): Promise<number>;
-  /** Runs a query. Resolves to `null` when a newer query was issued before this one answered. */
+  /**
+   * Runs a query. Resolves to `null` when a newer query was issued before this one answered. It waits for as long as
+   * a refresh in flight takes (see `refresh`), so it sees the refreshed rows.
+   */
   search(query: string, options?: SearchOptions): Promise<SearchResult | null>;
-  /** Best loggable food per multi-add line. */
+  /** Best loggable food per multi-add line. Waits for a refresh in flight, like `search`. */
   matchLines(queries: readonly string[]): Promise<(FoodHit | null)[]>;
   /** Re-ranks by personal use. */
   setUsage(usage: FoodUsageMap): Promise<void>;
-  /** Asks the worker to re-read tables now (it also hears every `castiron-data` message on its own). */
+  /**
+   * Asks the worker to re-read tables now (it also hears every `castiron-data` message on its own). A `search` or
+   * `matchLines` issued while a refresh is running waits for it, so it sees the refreshed rows.
+   */
   refresh(tables: readonly string[]): Promise<void>;
   /** True after the worker failed to start or crashed. */
   readonly failed: boolean;
@@ -75,6 +81,13 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
   let readyPromise: Promise<number> | null = null;
   let failed = false;
   let sequence = 0;
+  // Refreshes that have been sent and not answered yet. A query waits for them: the worker re-reads a table
+  // asynchronously, and a query that overtook the re-read would answer from the old index.
+  const refreshing = new Set<Promise<void>>();
+
+  async function refreshesDone(): Promise<void> {
+    while (refreshing.size > 0) await Promise.all([...refreshing]);
+  }
 
   function connect(): SearchConnection | null {
     if (failed) return null;
@@ -112,6 +125,7 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
       sequence += 1;
       const token = sequence;
       await client.ready();
+      await refreshesDone();
       if (token !== sequence) return null;
       const result = await guarded<SearchResult | null>((remote) => remote.search(query, options), {
         query,
@@ -122,6 +136,7 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
     },
     async matchLines(queries) {
       await client.ready();
+      await refreshesDone();
       return guarded(
         (remote) => remote.matchLines(queries),
         queries.map(() => null),
@@ -130,10 +145,23 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
     async setUsage(usage) {
       await guarded((remote) => remote.setUsage(usage), undefined);
     },
-    async refresh(tables) {
-      await guarded((remote) => remote.refresh(tables), undefined);
+    refresh(tables) {
+      // `guarded` never rejects, so neither does the promise kept in the set. A re-read the worker rejects (a lost
+      // IndexedDB connection) is not a crash: the index in memory is fine, so it must not set the sticky `failed`.
+      // A dead worker still trips `current.failure` in the race inside `guarded`.
+      const run = guarded(
+        (remote) => Promise.resolve(remote.refresh(tables)).catch(() => undefined),
+        undefined,
+      );
+      refreshing.add(run);
+      void run.finally(() => {
+        refreshing.delete(run);
+      });
+      return run;
     },
     dispose() {
+      // A refresh sent to the worker that is being closed may never settle; a later connection must not wait on it.
+      refreshing.clear();
       connection?.close?.();
       connection = null;
       readyPromise = null;
