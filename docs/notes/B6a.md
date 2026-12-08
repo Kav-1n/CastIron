@@ -378,5 +378,48 @@ Note on the interrupted `heavy.sh timeout 3600 npm run ci` run: the run was **no
 
 ### Follow-ups (outside B6a scope)
 
-- **`db/` (for `dismissedOrders.ts` meta key):** add a typed key entry for `training.dismissedOrders.<workoutId>` (or a single structured `dismissedOrders` map key) to `MetaValues` in `apps/web/src/db/`, document it in `docs/ARCHITECTURE.md` §5.1, and sweep orphan keys for workouts deleted on another device in `db/housekeeping.ts`.
-- **Desktop logger floating bar (UX polish, not counted as an issue in Re-review 1):** on desktop `/train/workout/$id` when no rest timer is running, `ActiveWorkoutBar` repeats the active workout name and elapsed time under the inspector next to the same information in the sticky header; consider hiding the bar on the active workout's own logger route when no rest timer is active.
+- **`db/` (for `dismissedOrders.ts` meta key & delete atomicity):** add a typed key entry for `training.dismissedOrders.<workoutId>` (or a single structured `dismissedOrders` map key) to `MetaValues` in `apps/web/src/db/`, document it in `docs/ARCHITECTURE.md` §5.1, sweep orphan keys for workouts deleted on another device in `db/housekeeping.ts`, and run `remove('sets')` and the meta dismissal in one Dexie transaction over `sets` and `meta` (a reload straight after a delete can lose the dismissal).
+- **Row highlight blink after Next (cosmetic, Re-review 2 observation):** after Next on a suggested row, `keypad.rowId` stays `planned-…` until the background commit resolves, so `activeKeypadTarget?.rowId === row.rowId` can blink briefly.
+- **Desktop logger floating bar (UX polish, not counted as an issue in Re-review 1/2):** on desktop `/train/workout/$id` when no rest timer is running, `ActiveWorkoutBar` repeats the active workout name and elapsed time under the inspector next to the same information in the sticky header; consider hiding the bar on the active workout's own logger route when no rest timer is active.
+
+---
+
+## Fix round 3 (responding to `docs/notes/B6a-review.md`, section "Re-review 2")
+
+Fixed both remaining items from Re-review 2 (1 minor, 1 nit) on top of `d452a61`, added regression tests, and verified with lint, typecheck, format, Vitest, fresh production build, bundle check, single-spec Playwright E2E runs, and the reviewer's `.shots/B6a-rr2` probes.
+
+### Item-by-item fix summary
+
+| # | Severity | Commit(s) | What changed | Test(s) |
+|---|---|---|---|---|
+| 1 | Minor | `36a58c3`, `86db03d` | `ExerciseSlotCard.tsx`: added `retiredOrdersRef = useRef<Set<number>>(new Set())`. In `handleDeleteRow`'s stored branch, when `!wasReserved`, `removedOrder` is added to `retiredOrdersRef.current` (before `await remove(...)` so there is no race window with `liveQuery`, while still dropping `removedOrder` from `extraPlanned`). `handleAddSet` passes `...retiredOrdersRef.current` into `nextAppendOrder(...)` so a deleted non-reserved order is never handed out again while the card is mounted; Undo always restores the deleted record at its own order (`4000`) while a subsequent Add set gets a distinct order (`5000`). Preserves fix round 2 behaviour: deleting an Add-set row leaves no suggestion at that order and Undo brings the stored ticked row back, including after reload. | `training-fixround.test.tsx`: `[TR-3] Fix round 3 issue 1: add, tick, delete, add, tick, Undo keeps two live records on distinct orders (4000 and 5000), also after reload` (plus existing `[TR-3] Fix round 2 issue 2: deleting a stored Add-set row removes it completely (no suggested row returns) and Undo restores the stored row`) |
+| 2 | Nit | `36a58c3`, `86db03d` | `ExerciseSlotCard.tsx`: memoized `reservedCountByKind` alongside `reservedPrevIndexByOrder` from `basePlannedEntries` and computed `prevIndex` per row inside `displayRows`. Rows on a reserved order whose kind still matches keep `reserved.index`; rows outside the reserved range (or whose kind diverged from the reserved slot, e.g., marked as Warm-up) use `(reservedCountByKind.get(kind) ?? 0) + nonReservedIndexWithinKind`, so appended Add-set rows never repeat a reserved row's Previous value (`"—"` when last session had 3 sets). | `training-fixround.test.tsx`: `[TR-3] Fix round 3 issue 2: dismissing suggested row 1 then Add set shows Previous "—" on the Add-set row while keeping 80×8 and 100×5`; `[TR-3] Fix round 3 issue 2: Add set then marking row 2 as Warm-up keeps Previous "—" on the Add-set row` (plus existing `[TR-3] Fix round 2 issue 3: deleting suggested row 1 keeps remaining rows Previous column anchored at 80×8 and 100×5`) |
+
+### Checks (commit `86db03d`, Linux build server, `E2E_PORT=4945`, outside `heavy.sh` per coordinator ruling)
+
+| Check | Result |
+|---|---|
+| `npm run format:check` | **PASS** |
+| `npm run lint:changed` | **PASS** (0 errors, 0 warnings) |
+| `npm run typecheck` | **PASS** |
+| `npx vitest run apps/web/src/features/training` | **PASS** — **4/4 files**, **63/63 tests passed** (9.09s) |
+| `npm run build` | **PASS** |
+| `npm run check:bundle` | **PASS** — **`189.48 KB` gzip** (`548.02 KB` raw, **`10.52 KB` headroom**; **+0.00 KB** vs `be8e148`, 0 `node_modules/zod/` and 0 `packages/core/src/schema/tables/` modules in initial route) |
+| E2E `e2e/training-logger.spec.ts` (`desktop-chromium`) | **PASS** — 5/5 passed (12.1s) |
+| E2E `e2e/training-library-gyms.spec.ts` (`desktop-chromium`) | **PASS** — 5/5 passed (16.0s) |
+| E2E `e2e/training-setrow-reflow.spec.ts` (`desktop-chromium`) | **PASS** — 1/1 passed (3.8s) |
+| E2E `e2e/training-logger.spec.ts` (`iphone-webkit`, `nice -n 10`) | **PASS** — 5/5 passed (39.6s) |
+
+### Reviewer probe reruns (`.shots/B6a-rr2/pw.config.ts`, `desktop-chromium`, one spec per run)
+
+- **`.shots/B6a-rr2/probes/rr2.spec.ts`:** **18/18 passed** (1.5m). No probe expectation needed flipping (the probes log state without asserting the old collision). Key verified outputs:
+  - `I2` (Add set, tick, delete, Undo, reload): `afterDelete.sets = []` (3 suggested rows, no suggestion at 4000); `afterUndo` and `reload` both hold 1 live ticked set at order `4000`.
+  - `I2 collision` (Add set, tick, delete, Add set again, tick, Undo, reload): `before` holds order `5000`; `after` Undo holds 2 live ticked sets with distinct `orders: [4000, 5000]`; `reloadTexts: ["1 60×10 ✓","2 80×8 ✓","3 100×5 ✓","4 — ✓","5 — ✓"]` with rows 4 and 5 both stored and ticked.
+  - `I3 after delete row1`: `["1 80×8 ✓","2 100×5 ✓"]`; `I3 after Add set`: `["1 80×8 ✓","2 100×5 ✓","3 — ✓"]` (no longer repeats `100×5`); `I3 warm-ups`: `["W — ✓","W — ✓","W — ✓","W — ✓","1 80×8 ✓","2 100×5 ✓"]`.
+  - `I3 add no dismissal`: `["1 60×10 ✓","2 80×8 ✓","3 100×5 ✓","4 — ✓"]`; `I3 row2 warm-up`: `["1 60×10 ✓","W — ✓","2 100×5 ✓","3 — ✓"]` (no longer repeats `100×5`).
+- **`.shots/B6a-rr2/probes/item3.spec.ts`:** **7/7 passed** (27.2s), confirming all first-round item 3 behaviours (A, B, X, P, W unique orders, U, D) remain intact.
+
+### Follow-ups carried forward (`db/` and UX)
+
+- **`db/`:** typed key in `MetaValues`, `docs/ARCHITECTURE.md` §5.1 documentation, orphan sweep in `db/housekeeping.ts`, and combining `remove('sets')` and the meta dismissal in one Dexie transaction over `sets` and `meta` (a reload straight after a delete can lose the dismissal).
+- **UX (non-blocking observations):** brief row-highlight blink after Next on a suggested row; desktop floating bar repeating header info on `/train/workout/$id` when no rest timer is running.
