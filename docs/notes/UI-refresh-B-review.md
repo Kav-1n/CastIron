@@ -415,3 +415,75 @@ Six rows meets B3 (7th row comes from Part A hiding `ActiveWorkoutBar` on the lo
 target look: Duration is lavender in light and dark, `"Today · Screen awake"` reads clearly on one line, the 44 px name
 field aligns with adjacent controls and clamps cleanly to two lines without line-3 ascender bleed, `kg`/`Finish` stay
 on the name row at 320 px, and phone Routines has muted icon actions with no false selection ring.
+
+
+### Re-review 1 addendum (320 px / 200% text overflow audit)
+
+VERDICT: PASS (unchanged; 1 additional Minor logged for B8)
+
+Follow-up audit of the `43 px` page overflow observed on `/train/routines` at `320 px / 200%` text in
+`rereview1-probes.spec.ts`, extended across all 7 training routes at `320 px / 200%` (`overflow-320-200.spec.ts`) plus
+`390 px / 200%`, `320 px / 100%`, and `640 px / 100%` (`check-390-200.spec.ts`).
+
+#### Results across training screens at `320 px / 200%` text
+
+| Route | `320/200%` overflow | `390/200%` overflow | Overflowing element(s) & ownership |
+|---|---:|---:|---|
+| `/train` (Train hub) | **0 px** | 0 px | None |
+| `/train/workout/$id` (Logger) | **0 px** | 0 px | None |
+| `/train/history` (History) | **0 px** | 0 px | None |
+| `/train/routines` | **43 px** | 0 px | Pre-existing header `div` (`RoutinesPage.tsx:516-525`; B8 `PageHeader`) |
+| `/train/programs` | **59 px** | 0 px | Pre-existing header `div` (`ProgramsPage.tsx:89-98`; B8 `PageHeader`) |
+| `/train/routines/$id` | **75 px** | 21 px | Pre-existing header/toolbar/map + `VolumePreviewPanel` (Issue 11) |
+| `/train/programs/$id` | **136 px** | 66 px | Part B `VolumePreviewPanel` (Issue 11) + pre-existing `MuscleMap` |
+
+#### Culprit breakdown & ownership
+
+1. **`/train/routines` (`43 px` at `320/200%`, `0 px` at `390/200%` and `320/100%`) — pre-existing (fixed in B8):**
+   - **Element:** `<div className="flex items-center gap-2">` (`w: 331 px`, `left: 32`, `right: 363`) and child
+     `<h1 className={PAGE_TITLE}>Routines</h1>` (`w: 172 px`, `left: 191`, `right: 363`) inside `<header>` at
+     `apps/web/src/features/training/routines/RoutinesPage.tsx:516-525`.
+   - **Comparison with `dbb8740`:** Identical `<div className="flex items-center gap-2">` (missing `flex-wrap` and
+     `min-w-0`) holding `<Link>Train</Link>` + `<h1>Routines</h1>` existed on `dbb8740:526-537`; Part B only changed
+     `h1` weight from `font-semibold` to `font-bold` via `PAGE_TITLE`. `IconAction` tooltips add **0 px**
+     (`pageOverflow === baseOverflow === 43` with `Duplicate`, `Folder`, or `Archive` open or closed).
+   - **Part A fix:** `origin/Kav1n/ui-refresh-a:apps/web/src/ui/PageHeader.tsx` uses an icon-only 44×44 back link by
+     default (`showLabel` defaults to `false`) with `min-w-0 flex-1` and `[overflow-wrap:anywhere]` on `<h1>`, which
+     resolves this when B8 adopts `PageHeader` (keep `showLabel` false in B8 so the back link stays compact).
+2. **`/train/programs` (`59 px` at `320/200%`, `0 px` at `390/200%` and `320/100%`) — pre-existing (fixed in B8):**
+   - **Element:** `<div className="flex items-center gap-2">` (`w: 347 px`, `left: 32`, `right: 379`) and child
+     `<h1 className={PAGE_TITLE}>Programs</h1>` (`w: 188 px`, `right: 379`) at
+     `apps/web/src/features/training/programs/ProgramsPage.tsx:89-98`; identical on `dbb8740:89-98`.
+3. **`/train/routines/$id` (`75 px` at `320/200%`) — pre-existing + Issue 11:**
+   - **Pre-existing header:** `RoutineDetailPage.tsx:148-150` (`ABOUT 5 MIN`, `w: 154.5 px`, `right: 394.5`) inside a
+     non-wrapping `<header className="... flex items-center gap-2">` (`dbb8740:136-152`; replaced by `PageHeader` in
+     B8).
+   - **Pre-existing toolbar:** `RoutineEditorView.tsx:586` (`<div className="flex items-center gap-2">`, `w: 369 px`,
+     `right: 393`, `Resume workout` + `Hide volume preview`; identical on `dbb8740:585`, untouched by Part B).
+   - **Pre-existing `MuscleMap`:** `figure`/`svg` (`w: 192 px`, `right: 376`), owned by `UI-muscles`.
+   - **Part B regression:** `VolumePreviewPanel` muscle row (`right: 353`; Issue 11 below).
+
+#### New issue
+
+### 11. `VolumePreviewPanel` muscle rows overflow horizontally at 200% text on phone widths (Part B regression)
+- **Severity:** minor (fix in B8 before Part B merges; `320/100%` and `640/100%` have 0 px overflow, so WCAG 1.4.4 /
+  1.4.10 pass and verdict stays PASS)
+- **Location:** `apps/web/src/features/training/routines/VolumePreviewPanel.tsx:114-129`
+- **What is wrong:** Part B added `shrink-0` to the right-side `<span>`, a `rem`-scaled `w-14` (`3.5rem` = 112 px at
+  200%) share bar, and `min-w-[4.5rem]` (144 px at 200%) on the set count inside a non-wrapping `<li>`. At 200% text
+  (`1rem = 32 px`), the right-side span is `272 px` wide in session mode (`Routine detail`) and `375 px` wide in weekly
+  mode (`Program detail`, with `"Below 6"`), overflowing the page even at `390 px / 200%`.
+- **Evidence:** On `Program detail`: `pageOv = 136 px` (`right: 456`) at `320/200%` and `pageOv = 66 px`
+  (`vppScrollOv = 123 px`) at `390/200%`. On `Routine detail`: `right: 353` at `320/200%` and `pageOv = 21 px`
+  (`vppScrollOv = 20 px`) at `390/200%`. (`0 px` at `320/100%` and `640/100%` on both routes.) `git diff
+  dbb8740...e162ece -- apps/web/src/features/training/routines/VolumePreviewPanel.tsx` confirms `shrink-0`, `w-14`, and
+  `min-w-[4.5rem]` were added in Part B.
+- **Suggested fix:** Add `flex-wrap` to the `<li>` (`VolumePreviewPanel.tsx:114`), drop `shrink-0` (or add `flex-wrap`
+  on the right-side `<span>`), and give the decorative share bar a fixed pixel width (e.g. `w-[56px]`) or hide it when
+  the row wraps so set counts and band labels never overflow at `390/200%` or `320/200%`.
+
+#### Probe update
+
+Updated `.shots/UI-refresh-B-review/rereview1-probes.spec.ts` to assert `baseOverflow === 0` at `320/100%` and
+`390/200%`, document the pre-existing `43 px` `RoutinesPage` header overflow at `320/200%`, and assert that opening
+each `IconAction` tooltip adds `0 px` (`bounds.pageOverflow === baseOverflow`) at all tested sizes; re-ran and passed.
