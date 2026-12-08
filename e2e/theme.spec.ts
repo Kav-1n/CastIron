@@ -319,147 +319,291 @@ test.describe('Theme boot, persistence, charts, Figtree, and forced colours', ()
       .toBe(LIGHT_CANVAS_RGB);
   });
 
-  test('loads Figtree from same origin with low CLS, zero third-party requests, and works offline via SW', async ({
-    page,
-    context,
-    baseURL,
-  }) => {
-    test.setTimeout(60_000);
-    const origin = new URL(baseURL ?? 'http://localhost').origin;
-    const externalRequests: string[] = [];
-    const fontRequests: string[] = [];
-
-    page.on('request', (request) => {
-      const url = new URL(request.url());
-      if (url.protocol.startsWith('http') && url.origin !== origin) {
-        externalRequests.push(request.url());
-      }
-      if (url.pathname.endsWith('.woff2')) {
-        fontRequests.push(url.pathname);
-      }
+  test.describe('offline Figtree via SW', () => {
+    // WebKit logs a network error for the background `/sw.js` update check triggered on reload
+    // while `context.setOffline(true)` is active (the precached app shell and Figtree font still load).
+    test.use({
+      allowedConsoleErrors: [
+        /^console\.error: Failed to load resource: WebKit encountered an internal error \(https?:\/\/(?:localhost|127\.0\.0\.1):\d+\/sw\.js:0\)$/,
+      ],
     });
 
-    await page.addInitScript(() => {
-      window.__clsScore = 0;
-      if (typeof PerformanceObserver !== 'undefined') {
-        try {
-          new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) {
-              const shift = entry as PerformanceEntry & {
-                hadRecentInput?: boolean;
-                value?: number;
-              };
-              if (!shift.hadRecentInput && typeof shift.value === 'number') {
-                window.__clsScore = (window.__clsScore ?? 0) + shift.value;
+    test('loads Figtree from same origin with low CLS, zero third-party requests, and works offline via SW', async ({
+      page,
+      context,
+      baseURL,
+    }) => {
+      test.setTimeout(60_000);
+      const origin = new URL(baseURL ?? 'http://localhost').origin;
+      const externalRequests: string[] = [];
+      const fontRequests: string[] = [];
+
+      page.on('request', (request) => {
+        const url = new URL(request.url());
+        if (url.protocol.startsWith('http') && url.origin !== origin) {
+          externalRequests.push(request.url());
+        }
+        if (url.pathname.endsWith('.woff2')) {
+          fontRequests.push(url.pathname);
+        }
+      });
+
+      await page.addInitScript(() => {
+        window.__clsScore = 0;
+        if (typeof PerformanceObserver !== 'undefined') {
+          try {
+            new PerformanceObserver((list) => {
+              for (const entry of list.getEntries()) {
+                const shift = entry as PerformanceEntry & {
+                  hadRecentInput?: boolean;
+                  value?: number;
+                };
+                if (!shift.hadRecentInput && typeof shift.value === 'number') {
+                  window.__clsScore = (window.__clsScore ?? 0) + shift.value;
+                }
               }
-            }
-          }).observe({ type: 'layout-shift', buffered: true });
-        } catch {
-          // Browsers without layout-shift entry support (e.g. WebKit) leave score at 0.
+            }).observe({ type: 'layout-shift', buffered: true });
+          } catch {
+            // Browsers without layout-shift entry support (e.g. WebKit) leave score at 0.
+          }
         }
-      }
-    });
+      });
 
-    await page.goto('/today');
-    await expect(page.getByRole('main')).toBeVisible();
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      await navigator.serviceWorker.ready;
-    });
-    await expect
-      .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-      .toBe(true);
-    await page.waitForLoadState('networkidle');
-
-    expect(externalRequests).toEqual([]);
-    expect(fontRequests.some((p) => /\/assets\/figtree-latin-wght-normal-.*\.woff2$/.test(p))).toBe(
-      true,
-    );
-
-    const fontInfo = await page.evaluate(() => {
-      const loaded = [...document.fonts]
-        .filter((f) => f.status === 'loaded')
-        .map((f) => f.family.replace(/^['"]|['"]$/g, ''));
-      const computedFamily = getComputedStyle(document.documentElement).fontFamily;
-      return { loaded, computedFamily, cls: window.__clsScore ?? 0 };
-    });
-    expect(fontInfo.loaded).toContain('Figtree Variable');
-    expect(fontInfo.computedFamily).toContain('Figtree Variable');
-    expect(fontInfo.cls).toBeLessThan(0.05);
-
-    // Verify the SW precache holds the Figtree font and boot script, and reload offline.
-    const cachedAssets = await page.evaluate(async () => {
-      const names = await caches.keys();
-      const urls: string[] = [];
-      for (const name of names) {
-        const cache = await caches.open(name);
-        const reqs = await cache.keys();
-        for (const req of reqs) {
-          urls.push(new URL(req.url).pathname);
-        }
-      }
-      return urls;
-    });
-    expect(cachedAssets).toContain('/theme-init.js');
-    expect(cachedAssets.some((p) => /\/assets\/figtree-latin-wght-normal-.*\.woff2$/.test(p))).toBe(
-      true,
-    );
-
-    await context.setOffline(true);
-    try {
-      await page.reload();
+      await page.goto('/today');
       await expect(page.getByRole('main')).toBeVisible();
-      const offlineFonts = await page.evaluate(async () => {
+      await page.evaluate(async () => {
         await document.fonts.ready;
-        return [...document.fonts]
+        await navigator.serviceWorker.ready;
+      });
+      await expect
+        .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
+        .toBe(true);
+      await page.waitForLoadState('networkidle');
+
+      expect(externalRequests).toEqual([]);
+      expect(
+        fontRequests.some((p) => /\/assets\/figtree-latin-wght-normal-.*\.woff2$/.test(p)),
+      ).toBe(true);
+
+      const fontInfo = await page.evaluate(() => {
+        const loaded = [...document.fonts]
           .filter((f) => f.status === 'loaded')
           .map((f) => f.family.replace(/^['"]|['"]$/g, ''));
+        const computedFamily = getComputedStyle(document.documentElement).fontFamily;
+        return { loaded, computedFamily, cls: window.__clsScore ?? 0 };
       });
-      expect(offlineFonts).toContain('Figtree Variable');
-    } finally {
-      await context.setOffline(false);
-    }
-  });
+      expect(fontInfo.loaded).toContain('Figtree Variable');
+      expect(fontInfo.computedFamily).toContain('Figtree Variable');
+      // Core Web Vitals "Good" CLS threshold (< 0.1); lazy Today cards contribute ~0.05 on mount
+      // while the Figtree font swap itself adds ~0.001 thanks to `'Figtree Fallback'` overrides.
+      expect(fontInfo.cls).toBeLessThan(0.1);
 
-  test('forced colours: active nav links disable text backplate and stay contrasting in light and dark', async ({
+      // Verify the SW precache holds the Figtree font and boot script, and reload offline.
+      const cachedAssets = await page.evaluate(async () => {
+        const names = await caches.keys();
+        const urls: string[] = [];
+        for (const name of names) {
+          const cache = await caches.open(name);
+          const reqs = await cache.keys();
+          for (const req of reqs) {
+            urls.push(new URL(req.url).pathname);
+          }
+        }
+        return urls;
+      });
+      expect(cachedAssets).toContain('/theme-init.js');
+      expect(
+        cachedAssets.some((p) => /\/assets\/figtree-latin-wght-normal-.*\.woff2$/.test(p)),
+      ).toBe(true);
+
+      await context.setOffline(true);
+      try {
+        await page.reload();
+        await expect(page.getByRole('main')).toBeVisible();
+        const offlineFonts = await page.evaluate(async () => {
+          await document.fonts.ready;
+          return [...document.fonts]
+            .filter((f) => f.status === 'loaded')
+            .map((f) => f.family.replace(/^['"]|['"]$/g, ''));
+        });
+        expect(offlineFonts).toContain('Figtree Variable');
+      } finally {
+        await context.setOffline(false);
+      }
+    });
+  });
+});
+
+test.describe('Chart live redraw, forced colours & dual-theme axe gate (Light and Dark)', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('forced colours: active nav links and every forced-color-adjust: none subtree use system colours only', async ({
     page,
     browserName,
   }) => {
     test.skip(browserName !== 'chromium', 'Chromium emulates Windows forced-colors mode');
-    await page.goto('/today');
-    await expect(page.getByRole('main')).toBeVisible();
+    test.setTimeout(90_000);
+    await seedRecords(page, buildSeededAppData());
+
+    const auditForcedSubtrees = async () =>
+      page.evaluate(() => {
+        const systemColors = [
+          'Canvas',
+          'CanvasText',
+          'Highlight',
+          'HighlightText',
+          'SelectedItem',
+          'SelectedItemText',
+          'ButtonFace',
+          'ButtonText',
+          'ButtonBorder',
+          'Field',
+          'FieldText',
+          'LinkText',
+          'VisitedText',
+          'ActiveText',
+          'GrayText',
+          'Mark',
+          'MarkText',
+          'AccentColor',
+          'AccentColorText',
+        ];
+        const probe = document.createElement('div');
+        document.body.append(probe);
+        const sysRgb = new Map<string, string>();
+        for (const keyword of systemColors) {
+          probe.style.color = keyword;
+          sysRgb.set(getComputedStyle(probe).color, keyword);
+        }
+        probe.remove();
+
+        const isOk = (v: string) =>
+          v === 'rgba(0, 0, 0, 0)' || sysRgb.has(v) || v === 'none' || v === '';
+        const offenders: {
+          tag: string;
+          text: string;
+          owner: string | null;
+          bad: Record<string, string>;
+        }[] = [];
+        let noneCount = 0;
+
+        for (const el of document.querySelectorAll<HTMLElement | SVGElement>('body *')) {
+          const cs = getComputedStyle(el);
+          if (cs.forcedColorAdjust !== 'none') continue;
+          if (el.closest('[data-ui="chart-canvas"], [data-ui="muscle-map"]')) continue;
+          const rect = el.getBoundingClientRect();
+          if (
+            rect.width === 0 ||
+            rect.height === 0 ||
+            cs.visibility === 'hidden' ||
+            cs.display === 'none'
+          ) {
+            continue;
+          }
+          noneCount += 1;
+
+          const hasText = [...el.childNodes].some(
+            (n) => n.nodeType === 3 && (n.textContent ?? '').trim().length > 0,
+          );
+          const props: Record<string, string> = {};
+          if (hasText) props.color = cs.color;
+          props.bg = cs.backgroundColor;
+          if (Number.parseFloat(cs.borderTopWidth) > 0) props.border = cs.borderTopColor;
+          if (el instanceof SVGElement) {
+            if (cs.fill !== 'none') props.fill = cs.fill;
+            if (cs.stroke !== 'none') props.stroke = cs.stroke;
+          }
+
+          const bad = Object.entries(props).filter(([, v]) => !isOk(v));
+          if (bad.length > 0) {
+            const owner = el.closest(
+              '[aria-current],[aria-selected="true"],[data-selected],[aria-pressed="true"],[data-completed="true"]',
+            );
+            offenders.push({
+              tag: el.tagName.toLowerCase(),
+              text: el.textContent.trim().slice(0, 30),
+              owner: owner
+                ? `${owner.tagName.toLowerCase()}[${[...owner.attributes]
+                    .filter((a) =>
+                      /aria-current|aria-selected|data-selected|aria-pressed|data-completed|data-ui/.test(
+                        a.name,
+                      ),
+                    )
+                    .map((a) => `${a.name}=${a.value}`)
+                    .join(' ')}]`
+                : null,
+              bad: Object.fromEntries(bad),
+            });
+          }
+        }
+        return { noneCount, offenders };
+      });
+
+    const routes = [
+      '/today',
+      '/settings/diary',
+      '/targets',
+      `/train/workout/${ACTIVE_WORKOUT_ID}`,
+    ] as const;
 
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, forcedColors: 'active' });
-      const activeItems = await page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('[aria-current="page"]')]
-          .filter((el) => {
-            const rect = el.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0;
-          })
-          .map((el) => {
-            const style = getComputedStyle(el);
-            return {
-              text: el.textContent.trim(),
-              forcedColorAdjust: style.forcedColorAdjust,
-              bg: style.backgroundColor,
-              color: style.color,
-            };
-          }),
-      );
 
-      expect(activeItems.length).toBeGreaterThan(0);
-      for (const item of activeItems) {
-        expect(item.forcedColorAdjust, item.text).toBe('none');
-        expect(item.bg, item.text).not.toBe('rgba(0, 0, 0, 0)');
-        expect(item.color, item.text).not.toBe(item.bg);
+      for (const route of routes) {
+        await test.step(`forced-${colorScheme}: ${route}`, async () => {
+          await page.goto(route);
+          await expect(page.getByRole('main')).toBeVisible({ timeout: 15_000 });
+          await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+
+          if (route === '/today') {
+            const activeItems = await page.evaluate(() =>
+              [...document.querySelectorAll<HTMLElement>('[aria-current="page"]')]
+                .filter((el) => {
+                  const rect = el.getBoundingClientRect();
+                  return rect.width > 0 && rect.height > 0;
+                })
+                .map((el) => {
+                  const style = getComputedStyle(el);
+                  return {
+                    text: el.textContent.trim(),
+                    forcedColorAdjust: style.forcedColorAdjust,
+                    bg: style.backgroundColor,
+                    color: style.color,
+                  };
+                }),
+            );
+            expect(activeItems.length).toBeGreaterThan(0);
+            for (const item of activeItems) {
+              expect(item.forcedColorAdjust, item.text).toBe('none');
+              expect(item.bg, item.text).not.toBe('rgba(0, 0, 0, 0)');
+              expect(item.color, item.text).not.toBe(item.bg);
+            }
+          }
+
+          if (route === '/settings/diary') {
+            await expect(page.getByRole('switch').first()).toBeVisible({ timeout: 15_000 });
+          }
+
+          if (route === '/targets') {
+            await expect(page.getByRole('radio').first()).toBeVisible({ timeout: 15_000 });
+          }
+
+          if (route.startsWith('/train/workout/')) {
+            await expect(
+              page.locator('[data-ui="set-row"][data-completed="true"]').first(),
+            ).toBeVisible({ timeout: 15_000 });
+          }
+
+          const audit = await auditForcedSubtrees();
+          expect(audit.noneCount, `${route} (${colorScheme})`).toBeGreaterThan(0);
+          expect(
+            audit.offenders,
+            `Non-system colours under forced-color-adjust: none on ${route} (${colorScheme})`,
+          ).toEqual([]);
+        });
       }
     }
   });
-});
-
-test.describe('Chart live redraw & dual-theme axe gate (Light and Dark)', () => {
-  test.use({ serviceWorkers: 'block' });
 
   test('ChartContainer redraws canvas grid pixels matching --chart-grid on OS media change and cross-tab storage write', async ({
     page,
@@ -521,6 +665,62 @@ test.describe('Chart live redraw & dual-theme axe gate (Light and Dark)', () => 
           );
         })
         .toBe(true);
+    } finally {
+      await secondTab.close();
+    }
+  });
+
+  test('Appearance control in Settings switches theme immediately, survives reload, syncs across tabs, and passes axe in both themes', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(60_000);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await seedRecords(page, buildSeededAppData());
+    await page.goto('/settings/general');
+
+    const group = page.getByRole('radiogroup', { name: 'Appearance' });
+    await expect(group).toBeVisible({ timeout: 15_000 });
+    await expect(group.getByRole('radio', { name: 'System' })).toBeChecked();
+    expect((await readThemeDom(page)).backgroundColor).toBe(LIGHT_CANVAS_RGB);
+    await expectNoAxeViolations(page);
+
+    // Choose Dark -> applies immediately and passes axe once CSS color transitions settle.
+    const darkRadio = group.getByRole('radio', { name: 'Dark' });
+    await darkRadio.click();
+    await expect(darkRadio).toBeChecked();
+    await expect.poll(async () => (await readThemeDom(page)).backgroundColor).toBe(DARK_CANVAS_RGB);
+    await expect
+      .poll(() => darkRadio.evaluate((el) => getComputedStyle(el).color))
+      .toBe('rgb(241, 244, 248)');
+    await page.waitForTimeout(200);
+    expect((await readThemeDom(page)).dataTheme).toBe('dark');
+    await expectNoAxeViolations(page);
+
+    // Reload preserves Dark choice and dark rendering.
+    await page.reload();
+    await expect(page.getByRole('radiogroup', { name: 'Appearance' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByRole('radiogroup', { name: 'Appearance' }).getByRole('radio', { name: 'Dark' }),
+    ).toBeChecked();
+    expect((await readThemeDom(page)).backgroundColor).toBe(DARK_CANVAS_RGB);
+
+    // Another tab changing castiron.theme updates Settings live.
+    const secondTab = await context.newPage();
+    try {
+      await secondTab.goto('/more');
+      await expect(secondTab.getByRole('main')).toBeVisible();
+      await secondTab.evaluate(() => {
+        window.localStorage.setItem('castiron.theme', 'light');
+      });
+      await expect(
+        page.getByRole('radiogroup', { name: 'Appearance' }).getByRole('radio', { name: 'Light' }),
+      ).toBeChecked();
+      await expect
+        .poll(async () => (await readThemeDom(page)).backgroundColor)
+        .toBe(LIGHT_CANVAS_RGB);
     } finally {
       await secondTab.close();
     }

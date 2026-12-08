@@ -1,4 +1,4 @@
-import { readStorage, subscribeDeviceKey, writeStorage } from '@/lib/storage';
+import { readStorage, subscribeDeviceKey, writeStorage } from './storage';
 
 export const THEME_STORAGE_KEY = 'castiron.theme' as const;
 
@@ -18,6 +18,7 @@ type ThemeListener = (state: { preference: ThemePreference; resolved: ResolvedTh
 
 const listeners = new Set<ThemeListener>();
 let activeInitCount = 0;
+let storageUnsub: (() => void) | null = null;
 
 /** Normalises raw storage text into a valid `ThemePreference`, defaulting to `'system'`. */
 export function parseThemePreference(raw: string | null): ThemePreference {
@@ -86,21 +87,44 @@ function notifyListeners(preference: ThemePreference, resolved: ResolvedTheme): 
   }
 }
 
+function ensureStorageSubscription(): void {
+  if (storageUnsub !== null) return;
+  storageUnsub = subscribeDeviceKey(THEME_STORAGE_KEY, () => {
+    const preference = getThemePreference();
+    const resolved = applyTheme(preference);
+    notifyListeners(preference, resolved);
+  });
+}
+
+function releaseStorageSubscriptionIfIdle(): void {
+  if (activeInitCount === 0 && listeners.size === 0 && storageUnsub !== null) {
+    storageUnsub();
+    storageUnsub = null;
+  }
+}
+
 /** Persists a theme preference to `castiron.theme` and applies it immediately. */
 export function setThemePreference(preference: ThemePreference): ResolvedTheme {
   const resolved = applyTheme(preference);
   const wrote = writeStorage(THEME_STORAGE_KEY, preference);
-  if (!wrote || activeInitCount === 0) {
+  // If `writeStorage` succeeded while a storage subscription is active, its synchronous
+  // `notifyKey` callback already ran `notifyListeners` once; only notify directly otherwise.
+  if (!wrote || storageUnsub === null) {
     notifyListeners(preference, resolved);
   }
   return resolved;
 }
 
-/** Subscribes to theme preference or OS scheme changes. Returns an unsubscribe function. */
+/**
+ * Subscribes to theme preference changes (same-tab writes, cross-tab `storage` events,
+ * and OS `prefers-color-scheme` changes while `initTheme` is active). Returns an unsubscribe function.
+ */
 export function subscribeTheme(listener: ThemeListener): () => void {
+  ensureStorageSubscription();
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+    releaseStorageSubscriptionIfIdle();
   };
 }
 
@@ -111,12 +135,7 @@ export function subscribeTheme(listener: ThemeListener): () => void {
 export function initTheme(): () => void {
   activeInitCount += 1;
   applyTheme(getThemePreference());
-
-  const unsubStorage = subscribeDeviceKey(THEME_STORAGE_KEY, () => {
-    const preference = getThemePreference();
-    const resolved = applyTheme(preference);
-    notifyListeners(preference, resolved);
-  });
+  ensureStorageSubscription();
 
   let mediaQuery: MediaQueryList | null = null;
   const onMediaChange = (): void => {
@@ -136,7 +155,7 @@ export function initTheme(): () => void {
     if (disposed) return;
     disposed = true;
     activeInitCount = Math.max(0, activeInitCount - 1);
-    unsubStorage();
     mediaQuery?.removeEventListener('change', onMediaChange);
+    releaseStorageSubscriptionIfIdle();
   };
 }

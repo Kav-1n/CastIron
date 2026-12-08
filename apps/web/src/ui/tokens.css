@@ -10,7 +10,7 @@
  *   applies the Dark tokens whenever `data-theme` is not `'light'`.
  * - An explicit user choice (`castiron.theme` = `'light' | 'dark'`) sets `data-theme="light"` or
  *   `data-theme="dark"` on `<html>` via render-blocking `/theme-init.js` before first paint (and via
- *   `src/app/theme.ts` at runtime). `'system'` removes `data-theme`.
+ *   `src/lib/theme.ts` at runtime). `'system'` removes `data-theme`.
  * - Increased contrast activates under `@media (prefers-contrast: more)` and identically via
  *   `:root[data-contrast='more']` (testing hook) in BOTH Light and Dark; `contrast.mjs` and
  *   `tokens.contrast.test.ts` assert all media/attribute mirrors stay property-identical.
@@ -1073,23 +1073,46 @@
   }
 
   /* Selected / active states never rely on background colour alone.
-     `forced-color-adjust: none` prevents Chromium from painting a Canvas-coloured text backplate
-     behind `HighlightText`/`SelectedItemText` (these rules already use OS system colours). */
+     `forced-color-adjust: none` sits only on self-contained system-colour rules so Chromium does
+     not paint a Canvas-coloured text backplate behind `HighlightText`/`SelectedItemText`.
+     Bare `[data-selected]` is omitted so React Aria Checkbox, Switch, and Radio `<label>` roots
+     keep native `Canvas`/`CanvasText` while their inner controls paint in `Highlight`/`HighlightText`. */
   [aria-selected='true'],
   [aria-current='page'],
-  [data-selected],
   [data-ui='segmented-item'][aria-pressed='true'],
-  [data-ui='switch'][data-selected],
-  [data-ui='set-row'][data-completed='true'] {
+  [data-ui='segmented-item'][data-selected],
+  [data-ui='control'][data-selected],
+  [data-selected] > [data-ui='control'],
+  [data-ui='switch'][data-selected] {
     forced-color-adjust: none;
     background-color: Highlight;
     color: HighlightText;
     border-color: Highlight;
   }
 
-  /* Restore system forced-colors rendering for interactive fields nested inside a completed set row. */
-  [data-ui='set-row'][data-completed='true'] :is(button, input, select, textarea, [role='button']) {
-    forced-color-adjust: auto;
+  /* Descendants inside Highlight-painted controls inherit HighlightText instead of author tokens. */
+  :is(
+      [aria-selected='true'],
+      [aria-current='page'],
+      [data-ui='segmented-item'][aria-pressed='true'],
+      [data-ui='segmented-item'][data-selected],
+      [data-ui='control'][data-selected],
+      [data-selected] > [data-ui='control']
+    )
+    * {
+    color: inherit;
+  }
+
+  /* Switch thumb and Radio indicator dot use HighlightText on their Highlight track/ring. */
+  [data-ui='switch'][data-selected] > span,
+  [data-selected] > [data-ui='control'] > span {
+    background-color: HighlightText;
+  }
+
+  /* Completed set rows stay `forced-color-adjust: auto` so author row tints never leak under `none`;
+     completion is signalled by the row border and the Highlight `SetCompleteSwitch`. */
+  [data-ui='set-row'][data-completed='true'] {
+    border-color: Highlight;
   }
 
   [role='option'][aria-selected='true'],
@@ -1098,6 +1121,10 @@
     background-color: SelectedItem;
     color: SelectedItemText;
     border-color: SelectedItem;
+  }
+
+  :is([role='option'][aria-selected='true'], [role='row'][aria-selected='true']) * {
+    color: inherit;
   }
 
   /* Progress bars, meters, and energy rings remain legible with system borders/strokes */

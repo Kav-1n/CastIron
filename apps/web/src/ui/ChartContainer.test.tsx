@@ -1,6 +1,8 @@
 import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type uPlot from 'uplot';
+import { writeStorage } from '@/lib/storage';
+import { THEME_STORAGE_KEY, initTheme, setThemePreference } from '@/lib/theme';
 import { ChartContainer } from './ChartContainer';
 
 interface RecordedPlotCall {
@@ -164,5 +166,47 @@ describe('ui/ChartContainer theme and contrast redraw', () => {
     });
     await new Promise((r) => setTimeout(r, 20));
     expect(plotCalls).toHaveLength(5);
+  });
+
+  it('redraws with updated --chart-grid when switched via lib/theme setThemePreference and writeStorage in the same tab', async () => {
+    window.localStorage.clear();
+    const dispose = initTheme();
+    const { unmount } = render(
+      <ChartContainer
+        title="Weight trend"
+        summary="Steady at 83 kg."
+        labels={['Mon', 'Tue', 'Wed']}
+        series={[{ id: 'w', label: 'Weight', unit: 'kg', values: [83.2, 83.1, 83.0] }]}
+      />,
+    );
+
+    try {
+      await waitFor(() => {
+        expect(plotCalls).toHaveLength(1);
+      });
+      expect(plotCalls[0]?.opts.axes?.[0]?.grid?.stroke).toBe('#dde2e9');
+
+      act(() => {
+        document.documentElement.style.setProperty('--chart-grid', '#262e3a');
+        setThemePreference('dark');
+      });
+      await waitFor(() => {
+        expect(plotCalls).toHaveLength(2);
+      });
+      expect(plotCalls[1]?.opts.axes?.[0]?.grid?.stroke).toBe('#262e3a');
+
+      act(() => {
+        document.documentElement.style.setProperty('--chart-grid', '#dde2e9');
+        writeStorage(THEME_STORAGE_KEY, 'light');
+      });
+      await waitFor(() => {
+        expect(plotCalls).toHaveLength(3);
+      });
+      expect(plotCalls[2]?.opts.axes?.[0]?.grid?.stroke).toBe('#dde2e9');
+    } finally {
+      unmount();
+      dispose();
+      window.localStorage.clear();
+    }
   });
 });

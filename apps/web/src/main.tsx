@@ -4,12 +4,12 @@ import { RouterProvider } from '@tanstack/react-router';
 import { boot } from '@/app/boot';
 import { registerServiceWorker } from '@/app/pwa';
 import { router } from '@/app/router';
-import { initTheme } from '@/app/theme';
 // By file, not through the `@/db` barrel: the bundler moves into the entry chunk every module that the entry's static
 // imports reach, once a lazy chunk uses it. (`sideEffects` in package.json also lets it skip unused re-exports.)
 import { DbEventBanner } from '@/db/DbEventBanner';
 import { loadCatalog } from '@/db/catalogStatus';
 import { initInstallPrompt } from '@/lib/installPrompt';
+import { initTheme } from '@/lib/theme';
 import { ErrorState } from '@/ui/Feedback';
 // Statically: Today imports `@/sync`, so it is in the entry chunk anyway (a dynamic import here would be ineffective).
 // It is small; the engine and the account code load on demand.

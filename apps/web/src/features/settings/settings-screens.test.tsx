@@ -125,6 +125,7 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
 
   afterEach(() => {
     window.localStorage.clear();
+    delete document.documentElement.dataset.theme;
     resetSyncStatusForTests();
     resetToastsForTests();
     resetLog();
@@ -334,6 +335,57 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     render(<RouterProvider router={roRouter} />);
     expect(await screen.findByText('Update Castiron to edit this')).toBeInTheDocument();
   }, 25_000);
+
+  it('[PL-9] Appearance control in General settings writes castiron.theme, updates <html> at once, works by keyboard, and syncs cross-tab', async () => {
+    onTestFinished(() => deleteDatabase());
+    await deleteDatabase();
+    const db = await openDb();
+    await ensureMeta(db);
+    await fillBootSnapshot(db);
+    stubMatchMedia(true);
+
+    const user = userEvent.setup();
+    const router = createTestRouter('/settings/general');
+    render(<RouterProvider router={router} />);
+
+    const group = await screen.findByRole('radiogroup', { name: 'Appearance' });
+    const systemRadio = within(group).getByRole('radio', { name: 'System' });
+    const lightRadio = within(group).getByRole('radio', { name: 'Light' });
+    const darkRadio = within(group).getByRole('radio', { name: 'Dark' });
+
+    expect(systemRadio).toBeChecked();
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+
+    // Pointer click applies Dark at once and writes castiron.theme.
+    await user.click(darkRadio);
+    expect(darkRadio).toBeChecked();
+    expect(window.localStorage.getItem('castiron.theme')).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    // Keyboard navigation moves focus with Arrow keys and activates with Enter / Space.
+    darkRadio.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(lightRadio).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(lightRadio).toBeChecked();
+    expect(window.localStorage.getItem('castiron.theme')).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(systemRadio).toHaveFocus();
+    await user.keyboard(' ');
+    expect(systemRadio).toBeChecked();
+    expect(window.localStorage.getItem('castiron.theme')).toBe('system');
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+
+    // Another tab writing castiron.theme updates the selected radio and <html> at once.
+    window.localStorage.setItem('castiron.theme', 'dark');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'castiron.theme' }));
+    await waitFor(() => {
+      expect(darkRadio).toBeChecked();
+      expect(document.documentElement.dataset.theme).toBe('dark');
+    });
+  });
 
   it('[ON-4] shows Today settings.install card only on iOS Safari outside standalone after onboarding, and dismisses for 30 days', async () => {
     onTestFinished(() => deleteDatabase());
