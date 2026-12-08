@@ -4,9 +4,9 @@
  * Handles both `status: 'active'` and `status: 'completed'` workouts on the same route.
  * Unknown, deleted, or `discarded` workout IDs render an accessible not-found state.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { Check, ChevronLeft, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, Clock, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   NOTE_MAX,
   WORKOUT_EXERCISES_MAX,
@@ -18,6 +18,7 @@ import {
 import { parseDecimal } from '@castiron/core/text';
 import { lbToKg } from '@castiron/core/units';
 import {
+  getRecord,
   getSettings,
   isReadOnlyRecord,
   listByIndex,
@@ -65,6 +66,9 @@ import { advanceProgramOnWorkoutFinish } from '../programs/actions';
 import { DELOAD_COPY, PROGRAM_COPY, READINESS_COPY } from '../progression/copy';
 import { applyDeloadToWorkoutSlots } from '../progression/deload';
 import { LoggerDeloadBanner } from '../progression/DeloadBanner';
+import { useReadinessStart } from '../progression/useReadinessStart';
+import { HISTORY_COPY } from '../history/copy';
+import { repeatWorkout } from '../history/repeat';
 import { ShareSummaryButton } from '../share/ShareSummaryButton';
 import { AddExerciseSheet } from './AddExerciseSheet';
 import { subscribeTrainingCommands } from './commands';
@@ -81,9 +85,11 @@ import {
   startRestTimer,
   unlockRestAudio,
 } from './restTimer';
+import { canSaveWorkoutAsRoutine, saveWorkoutAsRoutine } from './saveAsRoutine';
 import type { EditableCellField, SetRowValues } from './SetRow';
 import { useWorkoutWakeLock } from './wakeLock';
 import { formatPadNumber, getDecimalSeparator, WorkoutNumberPad } from './WorkoutNumberPad';
+import { WorkoutTimesDialog, type WorkoutTimesPatch } from './WorkoutTimesDialog';
 
 function useIsCoarsePointer(): boolean {
   const [coarse, setCoarse] = useState(() =>
@@ -235,11 +241,23 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   // Mobile WorkoutNumberPad state.
   const [keypad, setKeypad] = useState<KeypadSession | null>(null);
 
-  // Finish summary, discard and delete dialogs.
+  // Finish summary, discard, delete, repeat/routine, and times dialogs.
+  const repeatGuardId = useId();
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [finishedSnapshot, setFinishedSnapshot] = useState<TableRecord<'workouts'> | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [timesDialogState, setTimesDialogState] = useState<{
+    readonly open: boolean;
+    readonly opener?: HTMLElement | undefined;
+  }>({ open: false });
+  const repeatingRef = useRef(false);
+  const [repeating, setRepeating] = useState(false);
+  const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
+    isBusy: repeating,
+  });
+  const [savingRoutine, setSavingRoutine] = useState(false);
+  const [savedRoutineWorkoutId, setSavedRoutineWorkoutId] = useState<string | null>(null);
 
   // Inline bodyweight prompt draft (stored ONLY in workouts.bodyweight).
   const [bwInputText, setBwInputText] = useState('');
@@ -472,6 +490,11 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   }
 
   const otherActiveWorkouts = (activeWorkouts ?? []).filter((w) => w.id !== workout.id);
+  const activeBlockingWorkout = otherActiveWorkouts[0] ?? null;
+  const isRepeatBlocked =
+    repeating || activeWorkouts === undefined || activeBlockingWorkout !== null;
+  const routineSaved = savedRoutineWorkoutId === workout.id;
+  const routineCheck = !isActive ? canSaveWorkoutAsRoutine(workout, storedSets) : null;
 
   const hasBodyweightExercise = workout.exercises.some(
     (slot) => exercisesById.get(slot.exerciseId)?.loadType === 'bodyweight',
@@ -797,6 +820,101 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
       dirty: false,
       unit: row.values.weight?.unit ?? massUnit,
     });
+  };
+
+  const handleRepeatPastWorkout = (opener: HTMLElement | null) => {
+    if (isActive || readOnly || isRepeatBlocked) return;
+    startWithReadiness({
+      workoutLabel: workout.name || HISTORY_COPY.fallbackWorkoutName,
+      opener,
+      onStart: async (readiness) => {
+        if (repeatingRef.current) return;
+        repeatingRef.current = true;
+        setRepeating(true);
+        try {
+          const res = await repeatWorkout(workout, {
+            sets: storedSets,
+            readiness,
+          });
+          if (res.ok) {
+            void navigate({ to: '/train/workout/$id', params: { id: res.workout.id } });
+          }
+        } finally {
+          repeatingRef.current = false;
+          setRepeating(false);
+        }
+      },
+    });
+  };
+
+  const handleSavePastWorkoutRoutine = async () => {
+    if (isActive || readOnly || !routineCheck?.ok || savingRoutine || routineSaved) return;
+    setSavingRoutine(true);
+    try {
+      const saved = await saveWorkoutAsRoutine(workout, storedSets);
+      setSavedRoutineWorkoutId(workout.id);
+      pushToast({ variant: 'success', message: HISTORY_COPY.savedRoutineToast(saved.name) });
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        message: err instanceof Error ? err.message : HISTORY_COPY.couldNotSaveRoutine,
+      });
+    } finally {
+      setSavingRoutine(false);
+    }
+  };
+
+  const handleSaveWorkoutTimes = async (patch: WorkoutTimesPatch): Promise<boolean> => {
+    const prevDay = workout.day;
+    const prevStartedAt = workout.startedAt;
+    const prevEndedAt = workout.endedAt;
+    const targetWorkoutId = workout.id;
+    const targetEndedAt = workout.status === 'active' ? null : patch.endedAt;
+
+    if (
+      patch.day === prevDay &&
+      patch.startedAt === prevStartedAt &&
+      targetEndedAt === prevEndedAt
+    ) {
+      return true;
+    }
+
+    const ok = await updateWorkout((base) => ({
+      ...base,
+      day: patch.day,
+      startedAt: patch.startedAt,
+      endedAt: base.status === 'active' ? null : patch.endedAt,
+    }));
+    if (!ok) return false;
+
+    setNowMs(Date.now());
+    pushToast({
+      variant: 'undo',
+      message: HISTORY_COPY.timesUpdatedToast,
+      action: {
+        label: HISTORY_COPY.undoAction,
+        onAction: async () => {
+          const current = await getRecord('workouts', targetWorkoutId);
+          if (!current || current.deleted || isReadOnlyRecord('workouts', current)) return;
+          const restoredEndedAt =
+            current.status === 'active'
+              ? null
+              : (prevEndedAt ?? Math.max(prevStartedAt, current.endedAt ?? prevStartedAt));
+          try {
+            await put('workouts', {
+              ...workoutToPutInput(current),
+              day: prevDay,
+              startedAt: prevStartedAt,
+              endedAt: restoredEndedAt,
+            });
+            setNowMs(Date.now());
+          } catch (err) {
+            handleWriteError(err);
+          }
+        },
+      },
+    });
+    return true;
   };
 
   const handleApplyDeload = async () => {
@@ -1128,7 +1246,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
           );
         })}
 
-        {/* Bottom actions: Add exercise + Workout notes + Discard / Delete */}
+        {/* Bottom actions: Add exercise, Edit times, past-workout Repeat / Save routine, Workout notes, Discard / Delete */}
         {!readOnly ? (
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1">
@@ -1147,6 +1265,19 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                   }}
                 >
                   Add exercise
+                </Button>
+
+                <Button
+                  variant="secondary"
+                  leadingIcon={<Clock className="h-4 w-4" />}
+                  onPress={(e) => {
+                    setTimesDialogState({
+                      open: true,
+                      ...(e.target instanceof HTMLElement ? { opener: e.target } : {}),
+                    });
+                  }}
+                >
+                  {HISTORY_COPY.editTimes}
                 </Button>
 
                 {isActive ? (
@@ -1176,6 +1307,57 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                 </p>
               ) : null}
             </div>
+
+            {!isActive ? (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-start gap-2">
+                  <Button
+                    variant={workout.exercises.length > 0 ? 'primary' : 'secondary'}
+                    leadingIcon={<RotateCcw className="h-4 w-4" />}
+                    isDisabled={isRepeatBlocked}
+                    {...(activeBlockingWorkout ? { 'aria-describedby': repeatGuardId } : {})}
+                    onPress={(e) => {
+                      handleRepeatPastWorkout(e.target instanceof HTMLElement ? e.target : null);
+                    }}
+                  >
+                    {HISTORY_COPY.repeatWorkout}
+                  </Button>
+
+                  <div className="flex flex-col gap-0.5">
+                    <Button
+                      variant="secondary"
+                      isDisabled={!routineCheck?.ok || routineSaved || savingRoutine}
+                      onPress={() => {
+                        void handleSavePastWorkoutRoutine();
+                      }}
+                    >
+                      {routineSaved ? HISTORY_COPY.routineSaved : HISTORY_COPY.saveAsNewRoutine}
+                    </Button>
+                    {routineCheck && !routineCheck.ok ? (
+                      <span className="max-w-[280px] text-[length:var(--text-xs)] text-fg-muted">
+                        {routineCheck.reason}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                {activeBlockingWorkout ? (
+                  <p
+                    id={repeatGuardId}
+                    className="m-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--text-xs)] text-fg-muted"
+                  >
+                    <span>{HISTORY_COPY.repeatActiveGuard}</span>
+                    <Link
+                      to="/train/workout/$id"
+                      params={{ id: activeBlockingWorkout.id }}
+                      className="inline-flex min-h-[44px] items-center font-semibold text-accent-text underline"
+                    >
+                      {HISTORY_COPY.resumeWorkout}
+                    </Link>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             <TextAreaField
               label="Workout notes"
@@ -1583,6 +1765,18 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
           immediately afterwards.
         </p>
       </AlertDialog>
+      {/* Workout Times Dialog (TR-13) */}
+      <WorkoutTimesDialog
+        isOpen={timesDialogState.open}
+        onOpenChange={(open) => {
+          setTimesDialogState((prev) => ({ ...prev, open }));
+        }}
+        workout={workout}
+        opener={timesDialogState.opener}
+        onSave={handleSaveWorkoutTimes}
+      />
+
+      {readinessPrompt}
     </div>
   );
 }

@@ -99,6 +99,18 @@ export interface MoreLinkContribution {
 export type InitialRouteRedirect = () => string | null;
 
 /**
+ * Synchronous React hook returning a polite deferral reason when an app update must wait
+ * (e.g. `'Update installs after your workout'`), or `null` when restarting is safe.
+ */
+export type UpdateDeferralHook = () => string | null;
+
+/**
+ * Lazy loader for an {@link UpdateDeferralHook}, invoked only while a service-worker update
+ * is waiting so feature/DB chunks stay out of the initial route bundle (`msg_9f62dcab0060`).
+ */
+export type UpdateDeferralLoader = () => Promise<UpdateDeferralHook>;
+
+/**
  * Declarative extension point exported as `contributions` from every `features/<area>/index.ts`.
  * Features import only types from this file (`import type { FeatureContributions } from '@/app/contributions'`).
  */
@@ -111,4 +123,6 @@ export interface FeatureContributions {
   readonly commands?: readonly CommandContribution[];
   readonly moreLinks?: readonly MoreLinkContribution[];
   readonly initialRouteRedirect?: InitialRouteRedirect;
+  readonly useUpdateDeferral?: UpdateDeferralHook;
+  readonly loadUpdateDeferral?: UpdateDeferralLoader;
 }

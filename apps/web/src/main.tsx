@@ -14,7 +14,6 @@ import { ErrorState } from '@/ui/Feedback';
 // Statically: Today imports `@/sync`, so it is in the entry chunk anyway (a dynamic import here would be ineffective).
 // It is small; the engine and the account code load on demand.
 import { startSync } from '@/sync';
-import { version } from '../package.json';
 import '@fontsource-variable/figtree';
 import '@/app/styles.css';
 
@@ -35,7 +34,7 @@ root.render(
 async function start(): Promise<void> {
   try {
     await boot({
-      appVersion: version,
+      appVersion: __APP_VERSION__,
       loadCatalog: () => loadCatalog(),
       startSync: (appVersion) => startSync(appVersion),
     });

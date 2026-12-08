@@ -2,8 +2,9 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -37,6 +38,29 @@ const CHUNK_MODULES_FILE = fileURLToPath(
 );
 const THEME_INIT_FILE = fileURLToPath(new URL('./public/theme-init.js', import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+
+function appVersion(): string {
+  const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as {
+    version?: unknown;
+  };
+  if (typeof pkg.version !== 'string' || pkg.version.length === 0) {
+    throw new Error('Root package.json has no valid version.');
+  }
+  return pkg.version;
+}
+
+function buildHash(): string {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return /^[0-9a-f]{7,12}$/i.test(out) ? out : 'dev';
+  } catch {
+    return 'dev';
+  }
+}
 
 /**
  * Writes `apps/web/node_modules/.vite/chunk-modules.json`: for every JS chunk (by file name, relative to `dist/`), the
@@ -88,6 +112,8 @@ export default defineConfig(({ command }) => ({
   // Only the production build compiles the service worker; the dev server never reads the value.
   define: {
     __UPC_RELEASE__: JSON.stringify(command === 'build' ? upcRelease() : 'dev'),
+    __APP_VERSION__: JSON.stringify(appVersion()),
+    __BUILD_HASH__: JSON.stringify(command === 'build' ? buildHash() : 'dev'),
   },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

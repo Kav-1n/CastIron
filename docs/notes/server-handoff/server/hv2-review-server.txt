@@ -1,0 +1,78 @@
+Task: HV-2 review (independent; read-only except docs/notes/HV-2-review.md).
+
+You are the independent reviewer of task HV-2 (Training: rest-timer control on the exercise card and in the routine
+editor, estimated routine duration; Kavin's Hevy picks 3 and 6, PRD TR-14 and PG-9). The author (gemini-4-neon) has
+finished at d5d0c59 and is idle; its note is docs/notes/HV-2.md. There is no docs/task-specs/reviews/HV-2-review.md:
+your contract is the task spec docs/task-specs/HV-2.md. Read docs/task-specs/reviews/_feature-review-common.md first and
+do everything in it, with the server facts below replacing its Windows lines and its "run the full CI" step.
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/hv2-review
+- Branch: Kav1n/hv2-review (HEAD d5d0c59, the author's final commit)
+- Base for the diff: 1f4c559 (the author's base). Review git diff 1f4c559...HEAD plus git log 1f4c559..HEAD. The
+  local integration branch Kav1n/feat-fitness-nutrition-app is at 6521625, which adds only docs after 1f4c559.
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4969
+  (npm ci and npm run data:ensure have already run in this worktree; use port 4969.) There is no scripts/env.ps1 step
+  and no PowerShell rule here.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"): no full CI, no full E2E run, no coverage run, no
+  repeat or flake loops, no Playwright run of more than one spec file. Playwright and Vitest run 2 workers at most
+  (their configs default to 2); you may lower that, never raise it. Run long WebKit runs under nice -n 10. E2E runs
+  against one production build (npm run build, then the specs; the Playwright config serves the build); never start a
+  dev server for E2E.
+- Full CI in reviews (coordinator ruling): skipped. The coordinator's batch CI on the merged result is the gate. Run the
+  targeted checks below instead and say so in your note.
+- Run long commands under timeout, because a Playwright worker can hang on teardown after the last test; if one hangs,
+  kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree. Never kill
+  by pattern or port (no pkill, killall or fuser -k). If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec HV-2 doesn't touch, rerun that test alone with --workers=1 and report both runs:
+  a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding.
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths). Commit only
+  docs/notes/HV-2-review.md, as docs(notes): HV-2 review, then push: git push origin HEAD:Kav1n/hv2-review
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- The coordinator's decisions in the spec: Use default stores null and Off stores 0, so a routine can now switch rest
+  off, and starting a workout from that routine copies 0 into the slot and no timer runs; the estimate rules
+  (45 s work per set unless durationSec, the resolved rest after each set, warm-up rest capped at 60 s, superset rounds
+  with one rest per round, 60 s setup per slot, no rest after the last set, rounded to 5 minutes with a 5-minute
+  minimum, null without planned sets).
+- Author's checks: prettier --check, lint:changed, typecheck, 18 HV-2 Vitest tests plus 24 existing training-logger and
+  b6b1-integration tests, check:bundle 185.01 KB (+0.00), e2e/training-rest-estimate.spec.ts 3/3 on desktop-chromium
+  and iphone-webkit, e2e/training-routines.spec.ts 2/2 and e2e/training-logger.spec.ts 5/5 on desktop-chromium.
+- Probe these in the built app, with evidence:
+  1. A change on the logger card applies from the next completed set, and a rest timer that is already running keeps
+     its time. Off starts no timer; Use default falls back to the exercise preference, then the class default.
+  2. The round trip keeps Off: a routine slot set to Off starts a workout whose slot is 0; Save as routine
+     (logger/saveAsRoutine.ts), Update routine template (progression/updateRoutineTemplate.ts) and programs keep 0 and
+     null apart (they copy restSec as is today; check nothing turns 0 into null or the reverse). Older routines with
+     null show Use default.
+  3. The estimate: check two or three routines by hand against the rules (a plain routine, a superset with uneven set
+     counts, warm-up sets, a slot with Off) and compare with the card, the detail header and the editor panel; it
+     updates live while editing and hides when there are no planned sets. RoutinesPage reads no extra IndexedDB data
+     per card.
+  4. The trigger: visible text in the accessible name (WCAG 2.5.3) plus the exercise name, 44x44 px, the current
+     choice marked for assistive technology, keyboard use, focus into the menu and back to the trigger (also when the
+     control is opened from the card's menu item "Rest timer duration"), Custom 0-3600 step 15 with Save and Cancel,
+     a de-DE locale, 320 px reflow (with "Runs after round" on a non-last superset slot) and 200% zoom.
+  5. The look follows the rest row in git show origin/Kav1n/ui-directions:design-directions/logger.html using today's
+     tokens (no hard-coded colours); compare with the author's shots in .shots/HV-2/.
+  6. Scope: only the spec's allowed paths. HV-1 runs at the same time and owns actions.ts, history/ and
+     logger/WorkoutLoggerPage.tsx; HV-2 must not touch them. The diff edits training-logger.test.tsx (4 lines): say
+     whether that follows from a changed label. Note any seam that will need care when HV-1 merges (shared props of
+     ExerciseSlotCard, shared tests).
+- Bundle rule: HV-2 may add at most 0.05 KB gzip to the initial route over 185.01 KB (integration at d65b64a and
+  1f4c559). Report your own check:bundle number.
+- Integration: run git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD and report any conflict (none
+  expected).
+
+Targeted checks: npx prettier --check on the changed files, npm run lint:changed, npm run typecheck,
+npx vitest run apps/web/src/features/training (2 workers max; the routine pages and ExerciseSlotCard appear in many
+integration tests), one npm run build plus npm run check:bundle, then on that build one spec per run:
+e2e/training-rest-estimate.spec.ts on desktop-chromium and on iphone-webkit (nice -n 10, --workers=1), and
+e2e/training-routines.spec.ts, e2e/training-logger.spec.ts, e2e/training-programs.spec.ts,
+e2e/training-deload.spec.ts, e2e/training-setrow-reflow.spec.ts and e2e/training-library-gyms.spec.ts on
+desktop-chromium.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.
