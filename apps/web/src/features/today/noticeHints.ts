@@ -2,33 +2,100 @@
  * Boot-time prediction of Today notice cards (`order < 20`) so Today reserves their heights
  * before the first React paint and avoids downward CLS when a notice is due (A5).
  *
- * Loaded dynamically from `app/boot.ts` only when booting onto `/` or `/today` so non-Today routes
- * never pay for Today's notice-prediction logic in the initial route bundle. Keeps imports lean
- * (type-only `@/db`, no derived-cache write) so the 300 ms boot race succeeds even under 4× CPU
- * throttling (N4).
+ * Loaded dynamically from `app/boot.ts` (started before `openDb` on `/` and `/today`) so non-Today
+ * routes never pay for Today's notice-prediction logic in the initial route bundle. Self-contained
+ * against initial-route modules only (`@castiron/core/schema/base`, `@/lib/dates`, `@/lib/storage`)
+ * so the chunk downloads in a single HTTP request with zero lazy dependency waterfall (N5) and stays
+ * well inside the 300 ms boot race even on 150 ms / 1.6 Mbps links and 4× CPU throttling.
  *
- * Shares the core and lib predicates directly where the feature-boundary rules allow:
- * - `settings.install`: `isIosSafari`, `isStandalone`, `installDismissedUntil` from `@/lib/install`
- * - `checkin.due`: `isCheckInDue` from `@castiron/core/nutrition`
- * - `targets.lowIntake`: `GOAL_RULE`, `LOW_INTAKE_RULE`, `lowIntakeCheckIn` from
- *   `@castiron/core/nutrition` over direct indexed `db.diaryEntries` and `db.dayStatus` reads
+ * Parity with `@castiron/core/nutrition` (`dayTotals`, `lowIntakeCheckIn`, `isCheckInDue`,
+ * `GOAL_RULE`, `LOW_INTAKE_RULE`) and `@/lib/install` is enforced by `noticeHints.test.ts` (N9).
  */
-import {
-  GOAL_RULE,
-  LOW_INTAKE_RULE,
-  isCheckInDue,
-  lowIntakeCheckIn,
-  type IntakeDay,
-} from '@castiron/core/nutrition';
 import { SINGLETON_IDS } from '@castiron/core/schema/base';
 import type { BootSnapshot, CastironDb } from '@/db';
-import { addDays, isDay, todayDay } from '@/lib/dates';
-import { installDismissedUntil, isIosSafari, isStandalone } from '@/lib/install';
+import { addDays, diffDays, isDay, todayDay, weekdayOf, type Day } from '@/lib/dates';
 import { readStorage } from '@/lib/storage';
 import type { TodayNoticeCardId } from './layout';
 
-const LOW_INTAKE_WINDOW_DAYS = LOW_INTAKE_RULE.rollingDays + LOW_INTAKE_RULE.consecutiveDays - 1;
+const ROLLING_DAYS = 7;
+const MIN_LOGGED_DAYS = 4;
+const CONSECUTIVE_DAYS = 14;
+const LOW_INTAKE_WINDOW_DAYS = ROLLING_DAYS + CONSECUTIVE_DAYS - 1;
+const FIRST_CHECK_IN_MIN_DAYS = 7;
 const KIT_CHECK_INTERVAL_MS = 90 * 24 * 60 * 60 * 1_000;
+const GOAL_FLOORS = { female: 1200, male: 1500, neither: 1350 } as const;
+
+interface IntakeDayHint {
+  readonly day: Day;
+  readonly energyKcal: number | null;
+  readonly entryCount: number;
+  readonly complete: boolean | null;
+}
+
+function isStandaloneHint(): boolean {
+  if (typeof window === 'undefined') return false;
+  if ((navigator as Navigator & { readonly standalone?: boolean }).standalone === true) return true;
+  return (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches
+  );
+}
+
+function isIosSafariHint(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const iPadDesktopClass = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  if (!(/iPhone|iPad|iPod/.test(ua) || iPadDesktopClass)) return false;
+  if (/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|GSA\//.test(ua)) return false;
+  return /Safari/.test(ua) || iPadDesktopClass;
+}
+
+function installDismissedUntilHint(): Day | null {
+  const raw = readStorage('castiron.install.dismissedUntil');
+  return raw === null || !isDay(raw) ? null : raw;
+}
+
+function isCheckInDueHint(
+  today: Day,
+  weekday: number,
+  targetsStartDay: Day,
+  lastDecisionDay: Day | null,
+): boolean {
+  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) return false;
+  const daysSinceScheduled = (weekdayOf(today) + 7 - weekday) % 7;
+  if (lastDecisionDay !== null) return diffDays(lastDecisionDay, today) > daysSinceScheduled;
+  return diffDays(targetsStartDay, today) - daysSinceScheduled >= FIRST_CHECK_IN_MIN_DAYS;
+}
+
+function isLowIntakeHint(today: Day, intake: readonly IntakeDayHint[], floorKcal: number): boolean {
+  if (!Number.isFinite(floorKcal) || floorKcal <= 0) return false;
+  const values = new Map<number, number>();
+  for (const day of intake) {
+    if (
+      day.complete === false ||
+      day.entryCount <= 0 ||
+      day.energyKcal === null ||
+      !Number.isFinite(day.energyKcal) ||
+      day.energyKcal < 0
+    ) {
+      continue;
+    }
+    const ago = diffDays(day.day, today);
+    if (ago >= 0 && ago < LOW_INTAKE_WINDOW_DAYS) values.set(ago, day.energyKcal);
+  }
+  for (let end = 0; end < CONSECUTIVE_DAYS; end += 1) {
+    let average = 0;
+    let count = 0;
+    for (let offset = 0; offset < ROLLING_DAYS; offset += 1) {
+      const kcal = values.get(end + offset);
+      if (kcal === undefined) continue;
+      count += 1;
+      average += (kcal - average) / count;
+    }
+    if (count < MIN_LOGGED_DAYS || average >= floorKcal) return false;
+  }
+  return true;
+}
 
 export async function computeTodayNoticeHints(
   db: CastironDb,
@@ -47,9 +114,9 @@ export async function computeTodayNoticeHints(
     hints.add('targets.setup');
   }
 
-  // `settings.install` (order 10) — shared `@/lib/install` helpers
-  if (settings.onboardingCompletedAt !== null && isIosSafari() && !isStandalone()) {
-    const dismissedUntil = installDismissedUntil();
+  // `settings.install` (order 10)
+  if (settings.onboardingCompletedAt !== null && isIosSafariHint() && !isStandaloneHint()) {
+    const dismissedUntil = installDismissedUntilHint();
     if (dismissedUntil === null || dismissedUntil < today) {
       hints.add('settings.install');
     }
@@ -81,7 +148,7 @@ export async function computeTodayNoticeHints(
       : Promise.resolve([]),
   ]);
 
-  // `targets.lowIntake` (order 5) — shared `@castiron/core/nutrition` rule over direct range reads
+  // `targets.lowIntake` (order 5) — matches core `dayTotals` (skips negative/non-finite kcal) + `lowIntakeCheckIn`
   if (readLowIntake && diaryRows.length > 0) {
     const byDay = new Map<string, { sum: number; count: number; unknown: boolean }>();
     for (const row of diaryRows) {
@@ -93,7 +160,7 @@ export async function computeTodayNoticeHints(
       }
       acc.count += 1;
       const kcal = row.totals.energyKcal;
-      if (typeof kcal === 'number' && Number.isFinite(kcal)) {
+      if (typeof kcal === 'number' && Number.isFinite(kcal) && kcal >= 0) {
         acc.sum += kcal;
       } else {
         acc.unknown = true;
@@ -103,7 +170,7 @@ export async function computeTodayNoticeHints(
     for (const row of statusRows) {
       if (!row.deleted) manualComplete.set(row.day, row.complete);
     }
-    const intake: IntakeDay[] = [];
+    const intake: IntakeDayHint[] = [];
     for (let i = 0; i < LOW_INTAKE_WINDOW_DAYS; i += 1) {
       const day = addDays(lowIntakeFrom, i);
       const acc = byDay.get(day);
@@ -114,13 +181,13 @@ export async function computeTodayNoticeHints(
         complete: manualComplete.get(day) ?? null,
       });
     }
-    const floorKcal = GOAL_RULE.floors[settings.profile.equationSex ?? 'neither'];
-    if (lowIntakeCheckIn(today, intake, floorKcal)) {
+    const floorKcal = GOAL_FLOORS[settings.profile.equationSex ?? 'neither'];
+    if (isLowIntakeHint(today, intake, floorKcal)) {
       hints.add('targets.lowIntake');
     }
   }
 
-  // `checkin.due` (order 10) — shared `isCheckInDue` rule from `@castiron/core/nutrition`
+  // `checkin.due` (order 10)
   if (
     targetsRow &&
     !targetsRow.deleted &&
@@ -145,14 +212,8 @@ export async function computeTodayNoticeHints(
       }
     }
     const weekday = targetsRow.checkInWeekday;
-    if (start !== null && Number.isInteger(weekday) && weekday >= 0 && weekday <= 6) {
-      const due = isCheckInDue({
-        today,
-        weekday,
-        targetsStartDay: start,
-        ...(lastAdaptive === null ? {} : { lastDecisionDay: lastAdaptive }),
-      });
-      if (due) hints.add('checkin.due');
+    if (start !== null && isCheckInDueHint(today, weekday, start, lastAdaptive)) {
+      hints.add('checkin.due');
     }
   }
 

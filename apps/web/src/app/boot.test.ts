@@ -345,19 +345,40 @@ describe('boot Today notice hints timeout and consumption', () => {
     };
     process.on('unhandledRejection', onUnhandled);
     try {
+      performance.clearMarks('castiron:hints-timeout');
       window.history.replaceState(null, '', '/today');
       const { idleDone, cancelIdle } = await boot({ appVersion: '1.0.0' });
       cancelIdle();
       await idleDone;
       expect(consumeTodayNoticeHints().size).toBe(0);
+      expect(performance.getEntriesByName('castiron:hints-timeout').length).toBe(1);
 
       // Late rejection after the timeout lost must not trigger an unhandled rejection.
       rejectLate(new Error('network stalled'));
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(unhandled).toEqual([]);
     } finally {
+      performance.clearMarks('castiron:hints-timeout');
       spy.mockRestore();
       process.off('unhandledRejection', onUnhandled);
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('does not record castiron:hints-timeout when noticeHints resolves legitimately empty', async () => {
+    const noticeHintsMod = await import('@/features/today/noticeHints');
+    const spy = vi.spyOn(noticeHintsMod, 'computeTodayNoticeHints').mockResolvedValue(new Set());
+    performance.clearMarks('castiron:hints-timeout');
+    window.history.replaceState(null, '', '/today');
+    try {
+      const { idleDone, cancelIdle } = await boot({ appVersion: '1.0.0' });
+      cancelIdle();
+      await idleDone;
+      expect(consumeTodayNoticeHints().size).toBe(0);
+      expect(performance.getEntriesByName('castiron:hints-timeout').length).toBe(0);
+    } finally {
+      performance.clearMarks('castiron:hints-timeout');
+      spy.mockRestore();
       window.history.replaceState(null, '', '/');
     }
   });
