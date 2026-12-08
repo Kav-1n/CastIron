@@ -1,0 +1,146 @@
+Task: UI-theme phase A review (independent; read-only except docs/notes/UI-theme-review.md).
+
+You are the independent reviewer of task UI-theme, phase A (light and dark themes that follow the device, the
+pre-paint theme boot, the Graphite Grid lavender tokens in four states, self-hosted Figtree, live chart redraw; PRD
+PL-9, ADR-0002 amendment of 2026-12-08). You run on Claude Opus: Kavin's rule since 2026-12-08 is that UI work uses
+Gemini Neon and Claude Opus on Antigravity, one authoring and the other reviewing. The author (gemini-4-neon) finished
+phase A at dbfe702 and is idle; its note is docs/notes/UI-theme.md. The spec's Model line still names a Sonnet
+reviewer; Kavin's rule replaces it. Your contract is the task spec docs/task-specs/UI-theme.md: phase A deliverables
+1 to 6, its Tests section (without the phase B integration test), Allowed paths and Done. Phase B (the Appearance
+control in B8's General settings and the Figtree licence entries) waits for B8 and gets its own short re-review; it is
+not part of this review. Read docs/task-specs/reviews/_feature-review-common.md first and do everything in it, with
+the server facts below replacing its Windows lines and its "run the full CI" step.
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-theme-review
+- Branch: Kav1n/ui-theme-review at cf78642. The coordinator made it from the author's final commit dbfe702 and merged
+  the integration branch at d95ea21 into it (a clean merge). d95ea21 holds the HV-2 merge (rest control on the exercise
+  card and in the routine editor, routine duration estimate) plus coordinator docs, so you review UI-theme as it will
+  land.
+- Review git diff d95ea21...HEAD (exactly UI-theme's changes on top of today's integration branch) plus
+  git log 6521625..dbfe702 (the author's commit; 6521625 is the author's base).
+
+Coordinator decisions the author worked under (2026-12-08 04:29 UTC; treat them as part of the contract):
+- vite.config.ts may also record the static public/theme-init.js in chunkModules(): keyed "theme-init.js", one module
+  "apps/web/public/theme-init.js" with its real byte length read at build time, throwing if the file is missing, no
+  wildcard or skip (other non-chunk scripts must still fail check:bundle); scripts/check-bundle.ts stays unchanged; it
+  stays a small classic script with no inline code.
+- e2e/smoke.spec.ts lines 126-142 and e2e/shell.spec.ts lines 418-431 hard-coded the old dark-only palette and may be
+  rewritten to assert the new behaviour: OS light gives the light tokens and colour scheme light, OS dark the dark
+  tokens and dark, prefers-contrast: more under both schemes, expected values taken from the tokens. The shell edit
+  stays inside its old line range because B8 also edits shell.spec.ts.
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4969
+  (npm ci and npm run data:ensure have already run in this worktree; use port 4969.) There is no scripts/env.ps1 step
+  and no PowerShell rule here.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"): no full CI, no full E2E run, no coverage run, no
+  repeat or flake loops, no Playwright run of more than one spec file. Playwright and Vitest run 2 workers at most
+  (their configs default to 2); you may lower that, never raise it. Run long WebKit runs under nice -n 10. E2E runs
+  against one production build (npm run build, then the specs; the Playwright config serves the build); never start a
+  dev server for E2E. Your own probe scripts may use Playwright's library against that same build server.
+- Full CI in reviews (coordinator ruling): skipped. The coordinator's batch CI on the merged result is the gate. Run the
+  targeted checks below instead and say so in your note.
+- Run long commands under timeout, because a Playwright worker can hang on teardown after the last test; if one hangs,
+  kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree. Never kill
+  by pattern or port (no pkill, killall or fuser -k). If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec UI-theme doesn't touch, rerun that test alone with --workers=1 and report both
+  runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding.
+- Probes and screenshots go in /tmp or the gitignored .shots/UI-theme-review/ (never tracked paths). Commit only
+  docs/notes/UI-theme-review.md, as docs(notes): UI-theme phase A review, then push:
+  git push origin HEAD:Kav1n/ui-theme-review (the branch has no upstream; always name it). Never rewrite or force-push
+  history.
+
+What you should know before you start:
+- Author's checks (before the merge): contrast.mjs 468/468, Vitest 5 files 24 tests, typecheck, lint:changed, prettier,
+  build and check:bundle 185.96 KB gzip (+0.95 KB over 185.01; theme-init.js 0.48 KB gzip), Figtree woff2 30,436 B in
+  two files, precached; e2e/theme.spec.ts 12/12 on desktop-chromium and on iphone-webkit; smoke 9/9, shell 17/17,
+  progress-overview 10/10 on desktop-chromium. 40 author screenshots (Today, food diary, logger, a chart screen,
+  Settings; 390x844 and 1440x900; light, dark, light-hc, dark-hc) are in .shots/UI-theme/ of the author's worktree
+  /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions.
+- Known and expected: merging B8 (origin/Kav1n/b8-review) into this branch conflicts in apps/web/src/lib/storage.ts,
+  storage.test.ts and main.tsx (both add a device key and edit main.tsx). The author resolves them in phase B after B8
+  merges; not a finding, but say whether UI-theme's side of each is small and easy to merge, and report any other
+  conflict.
+- Playwright's default colour scheme is light, so after this change every existing spec, and its axe check, runs in the
+  light theme.
+
+Probe these in the built app, with evidence (commands, numbers, screenshots):
+  1. First paint and the boot script. For stored light, stored dark and no key (System), each under device light and
+     device dark, plus a stored value that is not valid and a localStorage that throws (override Storage.prototype in
+     an init script): the first paint already has the right background (hold the module script and the stylesheet
+     with page.route, then read the computed background and take a screenshot); data-theme on <html> is set only for an
+     explicit choice; <meta name="color-scheme"> and both theme-color metas are right in each case; no inline script or
+     style and no CSP violation (listen for securitypolicyviolation and console errors). Check the order in the BUILT
+     dist/index.html, not only the source: /theme-init.js must run before the stylesheet and the module script.
+  2. The theme module: System follows a live prefers-color-scheme change without a reload; an explicit choice ignores
+     it; a change in another tab applies; castiron.theme is in DEVICE_KEYS and Sign out and remove data clears it; it is
+     never synced (not in any synced table or the outbox).
+  3. Tokens and contrast. Run node docs/design/tools/contrast.mjs. Independently read computed colours in the built app
+     in all four states and compute the ratios of a sample (body text, muted text, accent text, links, success,
+     warning and danger text, text on the accent fill, control borders, the focus ring, chart-1 to chart-6, chart
+     grid and axis against the card surface); compare them with the note's table. Parse tokens.css and confirm the
+     [data-contrast='more'] blocks are property-identical to the prefers-contrast: more blocks in both themes, that
+     docs/design/tokens.css equals apps/web/src/ui/tokens.css, and that every var(--x) used in apps/web/src is defined
+     in every state (no token removed or renamed). forced-colors: active in both themes (Chromium emulateMedia
+     forcedColors): focus rings, borders, selected states, charts and the muscle map stay visible.
+  4. The light theme across the app, including the screens the author did not shoot: onboarding, Add food (search,
+     the scan screen, quick add), a food detail, the targets editor, the check-in flow, Body (weight, measurements,
+     photos), the training hub, routines and the routine editor, the exercise library, programs, history, the logger
+     with the rest timer and the finish summary, the share sheet, the progress strength, volume, nutrition and
+     exercise pages, sheets, dialogs, menus, toasts, the sync badge popover, the date strip, empty and error states.
+     Look for text that fails contrast, invisible borders or dividers, leftover white or black, muddy shadows, a scrim
+     that is too dark or too light, and charts (uPlot grid and axes), the macro rings, the calendar heat colours and the
+     muscle-map ramp that are hard to read in light. Judge the design as well as the numbers: is the lavender accent
+     used with restraint, is the surface hierarchy (canvas, surface, raised, sunken) clear, does it match Direction 2
+     (Graphite Grid) of the UI directions (git show origin/Kav1n/ui-directions:<path>, the design-directions pages and
+     docs/notes/UI-directions.md)? Kavin rejects generic, AI-looking results: say plainly if a theme looks generic or
+     unfinished, and where. features/training was off limits to the author in this task, so colour problems there are
+     follow-ups for the UI refresh; still grade them by user impact: anything unreadable or failing axe in the light
+     theme is at least major (the coordinator decides whether phase B gets a path extension).
+  5. axe in both themes: confirm e2e/theme.spec.ts runs expectNoAxeViolations on every primary screen and its main
+     dialogs in light and dark (say whether the increased-contrast states are covered) at 390x844 and 1440x900, and list
+     any primary screen or main dialog it misses. The single specs below give the light-theme sweep of the existing axe
+     checks; report every new failure.
+  6. Charts: on a uPlot screen (the /progress body card, /progress/nutrition, an exercise detail) switch the theme
+     explicitly (data-theme through the theme module or the stored key) and live (emulateMedia while on System) and
+     show that the canvas colours change without a reload (pixel samples or screenshots). Mount and unmount a chart ten
+     times (navigate away and back) and show nothing leaks: instrument MutationObserver and matchMedia listeners in an
+     init script and count the live ones.
+  7. Figtree: only the upright latin and latin-ext wght woff2 files are emitted (no italic, no other subset);
+     font-display: swap and unicode-range are in the built CSS; both files are precached in sw.js and served from the
+     app's origin with an immutable cache header by the Node server; offline after the service worker installs the font
+     still renders (document.fonts.check). Measure the Today page CLS at 390x844 from a cold load with and without a 300
+     ms font delay and compare with the note (0.1455 seeded, font-swap delta +0.0012). iOS Dynamic Type: in
+     iphone-webkit the computed body font-size still follows -apple-system-body exactly as on the integration branch,
+     with Figtree as the family; tabular-nums still apply where numbers line up (set rows, macro numbers, timers).
+  8. iOS status bar and manifest: check the note's sources and reasoning for apple-mobile-web-app-status-bar-style
+     "default", and weigh the manifest theme_color and background_color #0e1116: a light-mode iPhone shows that colour
+     as the launch screen before a light app; is that acceptable, or is another value better? Recommend one with
+     reasons. Confirm the theme-color metas (#f3f5f8 light, #0e1116 dark) match the real top-of-page background in each
+     theme.
+  9. theme-init.js and the bundle: the chunkModules entry matches the decision above (keyed "theme-init.js", one
+     module, real byte length read at build time, throws if the file is missing, no wildcard); check-bundle.ts is
+     unchanged; your own check:bundle number (cap 186.51 KB gzip = 185.01 + 1.5); theme-init.js is precached by the
+     service worker, served no-cache by the Node server (cacheControlFor) and revalidated on Workers (not immutable), so
+     a changed boot script reaches users.
+  10. Scope: only the spec's allowed paths plus the two decisions above. No edits in packages/core, db/,
+     features/training, apps/server or the CSP headers. The two rewritten E2E blocks must assert the new behaviour with
+     values from the tokens, not looser assertions.
+  11. The note says no hardcoded colours were found ("all training components already use semantic tokens"). Verify it
+     with your own search (hex, rgb, rgba and hsl literals in TS, TSX and CSS outside tokens.css; Tailwind white, black
+     and palette utilities; SVG fill and stroke literals; canvas fillStyle literals) and list what you find, separating
+     the share image's own fixed palette (allowed to stay) from real misses.
+- Integration: run git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD (clean expected; the integration
+  branch may move while you work) and git merge-tree --write-tree origin/Kav1n/b8-review HEAD (the three known
+  conflicts above).
+
+Targeted checks: npx prettier --check on the changed files, npm run lint:changed, npm run typecheck,
+npx vitest run apps/web/src/ui apps/web/src/app apps/web/src/lib (2 workers max), node docs/design/tools/contrast.mjs,
+one npm run build plus npm run check:bundle, then on that build one spec per run, each under timeout:
+e2e/theme.spec.ts on desktop-chromium and on iphone-webkit (nice -n 10, --workers=1), and on desktop-chromium
+e2e/shell.spec.ts, e2e/nutrition-diary.spec.ts, e2e/nutrition-add.spec.ts, e2e/nutrition-today.spec.ts,
+e2e/training-logger.spec.ts, e2e/onboarding-flow.spec.ts, e2e/body-weight.spec.ts, e2e/targets-editor.spec.ts,
+e2e/checkin-flow.spec.ts, e2e/progress-nutrition.spec.ts and e2e/db-csp.spec.ts.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

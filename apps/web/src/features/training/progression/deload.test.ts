@@ -852,7 +852,6 @@ describe('[PG-5] deloadPrescription transforms and trailing-deload progression i
 
     const targetBefore = computeWorkoutSlotTarget({
       slot: routineSlot,
-      slotIndex: 0,
       exercise: ex,
       pref: null,
       settings: SETTINGS_DEFAULTS,
@@ -861,7 +860,6 @@ describe('[PG-5] deloadPrescription transforms and trailing-deload progression i
     });
     const targetAfter = computeWorkoutSlotTarget({
       slot: routineSlot,
-      slotIndex: 0,
       exercise: ex,
       pref: null,
       settings: SETTINGS_DEFAULTS,
@@ -918,6 +916,50 @@ describe('[TR-9] [PG-8] Update routine template: slot matching, gymAdapt & K17 s
       target: { sets: [], suggestion: null },
     };
   }
+
+  it("copies rest Off (0) and Use default (null) from the workout slot unchanged, and keeps a kept gym-adapted slot's own rest", () => {
+    const kOff = makeUuid(701);
+    const kDefault = makeUuid(702);
+    const kCustom = makeUuid(703);
+    const kLeftOut = makeUuid(704);
+    const routine = makeRoutineRecord([
+      makeRoutineSlot(kOff, bench),
+      makeRoutineSlot(kDefault, squat),
+      makeRoutineSlot(kCustom, pullup),
+      { ...makeRoutineSlot(kLeftOut, bench), restSec: 0 },
+    ]);
+    const workout = makeCompletedWorkout({
+      id: makeUuid(700),
+      routineId: routine.id,
+      gymAdapt: { gymId: makeUuid(799), swappedKeys: [], leftOutKeys: [kLeftOut] },
+      exercises: [
+        { ...makeWorkoutSlot(kOff, bench), restSec: 0 },
+        { ...makeWorkoutSlot(kDefault, squat), restSec: null },
+        { ...makeWorkoutSlot(kCustom, pullup), restSec: 45 },
+      ],
+    });
+    const sets = [
+      makeSetRecord(workout.id, kOff, bench, {
+        order: 1000,
+        weight: { value: 80, unit: 'kg' },
+        reps: 8,
+      }),
+      makeSetRecord(workout.id, kDefault, squat, {
+        order: 1000,
+        weight: { value: 100, unit: 'kg' },
+        reps: 5,
+      }),
+      makeSetRecord(workout.id, kCustom, pullup, { order: 1000, weight: null, reps: 10 }),
+    ];
+
+    const updated = buildUpdatedRoutineFromWorkout(routine, workout, sets);
+    expect(updated.exercises.map((slot) => [slot.key, slot.restSec])).toEqual([
+      [kOff, 0],
+      [kDefault, null],
+      [kCustom, 45],
+      [kLeftOut, 0],
+    ]);
+  });
 
   it('checks eligibility (live, non-archived, writable)', () => {
     expect(isRoutineUpdatable(null)).toBe(false);

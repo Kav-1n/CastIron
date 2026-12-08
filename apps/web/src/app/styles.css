@@ -1,6 +1,18 @@
 @import 'tailwindcss';
 @import '../ui/tokens.css';
 
+/* Metric-matched fallback for Figtree Variable (minimises CLS during font-display: swap). */
+@font-face {
+  font-family: 'Figtree Fallback';
+  src:
+    local('SF Pro Text'), local('Segoe UI'), local('Helvetica Neue'), local('Arial'),
+    local('Liberation Sans');
+  size-adjust: 100.3%;
+  ascent-override: 94.7%;
+  descent-override: 24.9%;
+  line-gap-override: 0%;
+}
+
 @theme inline {
   --color-surface: var(--surface-canvas);
   --color-surface-raised: var(--surface-raised);

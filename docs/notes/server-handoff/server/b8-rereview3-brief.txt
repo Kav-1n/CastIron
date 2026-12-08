@@ -1,0 +1,22 @@
+B8 re-review 3. The author finished fix round 3 on Kav1n/b8-settings and pushed 4ac8ae8 (note: the "Fix round 3" section of docs/notes/B8.md). Work in your worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b8-review on branch Kav1n/b8-review (now at fa561d0), port 4959 (`export E2E_PORT=4959`).
+
+First merge two things, in this order, each with `git merge --no-ff`:
+1. origin/Kav1n/b8-settings (4ac8ae8).
+2. The local integration branch Kav1n/feat-fitness-nutrition-app (1b468e3). Since your last review it has gained the HV-2 merge (1ad27a2: the rest-timer control on the exercise card and in the routine editor, plus the routine duration estimate) and coordinator docs. It is not on origin yet; your worktree shares the repository, so merge the local branch name.
+
+The coordinator's merge-tree of the two is clean. Run npm ci if package-lock.json changed. You then review B8 exactly as it will land.
+
+Check the four Re-review 2 items, with evidence (numbers, screenshots in the gitignored .shots/B8-review/ or /tmp):
+- Issue 13 (MAJOR): measure the Today header at 390x844 and 360x780, both with and without "Sync needs attention" (and the other sync states the badge can show). The h1 must show its full text, with no clipping or ellipsis. The new icon-only TodaySyncBadge must be at least 44x44, have an accessible name that states the sync state, and open its popover by keyboard and pointer, with focus returning to it. Customize must not move when the label or the sync state changes: measure its box before and after, and allow 0 px change. Check 1440x900 too, where the desktop badge is gated by the shared lib/useIsDesktop (issue 15). Confirm no duplicate badge at any width, including the breakpoint edge.
+- Issue 14 (MINOR): the lazy boundaries log through componentDidCatch (lazy_render_failed at warn, with no personal data in the log line), and a test throws at render time and asserts both the fallback and the log. Confirm that test fails if the logging is removed (a quick local mutation; revert it).
+- Issue 10 (NIT): pwa.test.ts now awaits the macrotask dispatch of unhandledRejection; the assertion would fail without it.
+- Issue 15 (NIT): useIsDesktop is one shared hook, and no second media query copy is left.
+
+Targeted checks on the merged result:
+- `npx prettier --check` on the changed files, `npm run lint:changed`, `npm run typecheck`.
+- The B8 Vitest files the note lists, plus apps/web/src/features/training (HV-2 is now in).
+- `npm run build` once, then `npm run check:bundle`. The author measured 186.97 KB gzip; the cap is 188.51 KB. Report the figure on the merged result; HV-2 adds +0.00.
+- Playwright, `--workers=1`, one spec file per run: shell, nutrition-today, smoke and settings-general on desktop-chromium. Then shell and nutrition-today on iphone-webkit under `nice -n 10`, and training-rest-estimate on desktop-chromium as a check that the merge with HV-2 works.
+- Full CI is skipped by the coordinator's ruling; the batch CI is the gate. A WebKit timeout in a spec B8 does not touch that passes when rerun alone is load (K24), not a finding.
+
+Append "Re-review 3" to docs/notes/B8-review.md, starting with VERDICT: PASS or VERDICT: FIX NEEDED and the counts. Commit only that file (`docs(notes): B8 re-review 3`) and push: `git push origin HEAD:Kav1n/b8-review`. Never force-push. Kill only processes you started, after checking /proc/<pid>/cwd; never pkill, killall or fuser -k. Then report worker_done with the verdict, the commit and the check results.

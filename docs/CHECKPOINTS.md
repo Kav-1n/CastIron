@@ -1448,3 +1448,43 @@ Newest last. One entry per milestone: what changed, where, and verification.
   when B8 merges.
 - Batch 6 (the push gate for HV-2, B8 and these docs) runs after the B8 merge. Deploy-ready stays Wed Dec 9
   06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 06:00 UTC — B8 and HV-1 merged; glyph redraw and UI-muscles per Kavin; UI-theme R1 and R2
+- **B8** passed re-review 3 and is merged (`d0e3fa3`, 05:10 UTC, 186.97 KB); **HV-1** passed re-review 1 and is
+  merged (`0983ef4`, 05:13). Batch 6 tests `d0e3fa3`; its one Vitest failure was a test-only race in
+  `checkLabel.integration.test.tsx` (the boot snapshot was never filled), fixed by the coordinator in `d5de757`.
+- **UI-glyphs** built 16 glyphs on Lucide's grid (`cb31848`). Kavin saw the sheets and asked for a redraw in Lucide
+  outline style with larger figures; Claude Opus redraws since 05:45 and folds in the Gemini Neon review.
+- **UI-muscles** (new; Kavin, 05:38): the hand-drawn muscle map gives way to the react-native-body-highlighter art
+  (MIT), vendored, graphite-lavender and lazy. Gemini Neon builds since 05:47; about 5 agent hours, about 20 KB gzip.
+- **UI-theme**: the fix-ups passed except a forced-colours regression (R1 major, R2 minor), now fixed in phase B.
+- **CH-1**, **Q2**, **P2a** and **P2b** (P2-polish split by area) started between 05:12 and 05:25 UTC. P2a is
+  built (`c9b9b3c`, items 1–8 and half of the optional item 9; −0.13 KB) and in a Gemini Neon review.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 06:50 UTC — P2a merged; batch 6 not green (K37); UI-theme phase B, UI-muscles and CH-1 in review
+- **P2a** passed its Gemini Neon review with no fix round (0 blocker, 0 major, 0 minor, 5 nits) and is merged
+  (`1aef4ca`, 06:27 UTC, 186.84 KB).
+- **Batch 6** (`d0e3fa3`) is not green: after one-at-a-time reruns, iphone-webkit DP-1 (K36, a lazy module script
+  that fails to load) and FD-11 (Ask your AI offline) on both WebKit projects still fail. FD-11 passed before B8, so
+  B8's service-worker update check is the probable cause (K37); a Claude Sonnet fix runs since 06:45 UTC. Nothing is
+  pushed past `1437354` until batch 7 is green.
+- **UI-theme** phase B is built (`6585e71`: the Appearance setting, Figtree's licence entries and the forced-colours
+  fixes) and in its final Claude Opus re-review on the integration branch. **UI-muscles** (`41c37ee`, all 17 muscles
+  of the react-native-body-highlighter art) and **CH-1** (`73ca51b`, three charts, +0.00 KB) are in Claude Opus
+  review.
+- **UI-refresh** spec merged (`76f942c`): two parallel parts (A: the shell, Today and TD-4; B: the training screens)
+  that start once UI-theme and P2b merge. Kavin's clean-up rule freed 3.5 GB in 26 finished worktrees.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 07:05 UTC — UI-theme merged; CH-1 fix round; glyph redraw in re-review; Q1 started
+- **UI-theme** passed re-review 2 (Claude Opus, two nits for UI-refresh) and is merged (`664568a`, 06:56 UTC;
+  review notes `224f1be`). The app now follows the system's light or dark setting, with a System, Light or Dark
+  control; the initial route is 188.09 KB gzip (+1.25 KB). Nothing is pushed until batch 7 is green.
+- **CH-1** review: fix needed (3 major: reflow at 200% text and 320 px, and chart labels in forced colours when
+  the app and system schemes differ; 7 minor). Gemini Neon fixes it on top of UI-theme; Claude Opus re-checks.
+- **UI-glyphs**: the Lucide-outline redraw is built (`74834ac`) and in Gemini Neon re-review 1; the sheets go to
+  Kavin after it, before the merge.
+- **Q1** (E2E journeys, Gemini Hydrogen) started at 06:55 UTC on the refreshed spec (`ce6a4fe`) and pushed its
+  inventory and PRD coverage matrix.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.

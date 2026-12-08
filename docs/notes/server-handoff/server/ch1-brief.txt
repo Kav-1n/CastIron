@@ -1,0 +1,23 @@
+You are the CH-1 author: three small charts Kavin picked for v1 (TR-15 this session against the last five of the same routine on the finish summary, NU-9 a 7-day energy strip in the food diary, PR-8 readiness against session volume on the Progress overview) and the one chart primitive they share. You run on Gemini Neon; Claude Opus reviews your work (Kavin's rule for UI work since 2026-12-08).
+
+Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ch1-charts, branch Kav1n/ch1-charts, made from the integration branch at d0e3fa3 (B8, the settings and sync-health work, is merged there). Your E2E port is 4967. I ran npm ci and npm run data:ensure for you; if node_modules or the fixture bundles are missing, run them yourself.
+
+Every bash session starts with:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4967
+
+Read, in this order: AGENTS.md; docs/task-specs/CH-1.md (your spec; with AGENTS.md it wins over the Windows-era lines in _build-common.md); docs/task-specs/_build-common.md and docs/task-specs/_feature-common.md; then the PRD sections, design docs and code your spec lists.
+
+Kavin's rule for charts, which your spec follows: a chart only where it really helps the user, loaded lazily, inside the bundle budget, always with a plain-language text summary and a data table, quiet and readable (no decoration, no generic dashboard look), and correct in light, dark and increased contrast.
+
+Rules:
+- Server CPU rules in AGENTS.md: no npm run ci, no full E2E run, no coverage run, no repeat loops. Targeted checks only, as your spec's Tests section lists them: npx prettier --check on your files, npm run lint:changed, npm run typecheck, the Vitest files you touch or add (npx vitest run <paths>), npm run build then npm run check:bundle, then single E2E spec files, one spec and one project per command, each under timeout, for example timeout 900 npx playwright test e2e/charts.spec.ts --project=desktop-chromium --workers=1 and nice -n 10 timeout 1200 npx playwright test e2e/charts.spec.ts --project=iphone-webkit --workers=1 -g "NU-9". Build once with npm run build before E2E; never start a dev server for E2E.
+- The CSP is style-src 'self': no <style> element and no inline style strings in markup (React style props are fine). Never edit apps/web/public/_headers or the console guard.
+- Kill only processes you started, after checking that /proc/<pid>/cwd is inside your worktree. Never use pkill, killall or fuser -k. If another process holds your port, tell me.
+- HV-1 (repeat a workout, edit times: training/history/, logger/WorkoutLoggerPage.tsx, logger/WorkoutTimesDialog.tsx, e2e/training-logger.spec.ts), UI-theme (tokens.css, app/theme.ts, ChartContainer) and UI-glyphs (training/components/, exercises/) work at the same time in other worktrees. Stay inside your spec's Allowed paths.
+- Do not edit the coordinator-owned docs (STATUS, TASKS, CHECKPOINTS, MODEL_ROUTING, KNOWN_ISSUES).
+- Commit on your branch with clear messages and push it (git push -u origin Kav1n/ch1-charts). Never force-push.
+- If anything needs a login, signup, 2FA or payment, stop and tell me.
+
+Later: HV-1 and UI-theme merge into the integration branch while you work. When I tell you, merge origin/Kav1n/feat-fitness-nutrition-app into your branch (run npm ci if package-lock.json changed), then re-run your targeted checks and the bundle measurement; once UI-theme is in your base, check every chart in light, dark and both increased-contrast states and run the E2E in both themes, as your spec says.
+
+Done means: the deliverables are built and tested, the targeted checks pass, screenshots are in .shots/CH-1/ (gitignored: each chart at 390x844 and 1440x900, with the table closed and open, numbers-light for the diary strip, the empty and hidden states, in every theme your base has), and docs/notes/CH-1.md is written (outcome, files changed, commands run with results, decisions and why including the native-table deviation, copy for content.md, the bundle before and after with every changed lazy chunk, token contrast results, open issues, follow-ups), committed and pushed. Then send worker_done with the commit hash, the checks with their results and the bundle figures.
