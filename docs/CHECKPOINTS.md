@@ -1623,3 +1623,23 @@ Newest last. One entry per milestone: what changed, where, and verification.
   first-deploy checklist with the verifier's eight corrections into `deploy-cloudflare.md` §4, a pointer in
   §1.3 and the `--user-group` nit. The L1 verifier re-checks it; the preview steps go to Kavin after it, at a
   batch-tested commit.
+
+## 2026-12-08 11:35 UTC — L1 checklist merged; UI-refresh A in re-review; B8 starts
+- **L1 checklist** merged as `f2b22cd` with the verification note `dc0ab2d` (docs only): `deploy-cloudflare.md`
+  §4 is the first-deploy security checklist from Q2's §8 with nine corrections (the ninth found by the author:
+  the logout check needs the protocol and client headers, or the server answers 426), with a pointer in §1.3.5,
+  six iPhone checks in §9 and `--user-group` in `self-hosting.md`. The verification (gemini-4-neon) found FIX
+  NEEDED (1 major: 4.3.2's bare curl of the data manifest cannot pass Cloudflare Access on the preview; 2 minor,
+  2 nits); fix round 1 (`75369c7`) fixed all five, and re-verification 1 passed with no issues.
+- **UI-refresh A** fix round 1 is in (`ed559cd`, 11:18): the four major issues fixed, 184.45 KB (the cap),
+  cold-load CLS 0.0077–0.0314, and K36's three WebKit tests pass. Claude Opus re-reviews it since 11:20
+  (`ctx_58481de271d5`). Kavin has the early look through Elilarasi since 11:17 (A's fix-round and B's contact
+  sheets); nothing from A or B merges without his OK on the final pictures.
+- **UI-refresh B8** (claude-opus `ctx_e02a2d1b28db`, since 11:27) starts on top of A's `ed559cd` and the
+  integration branch (`523ffed`) instead of after A's merge, to save a round: `PageHeader` on the training
+  pages, A's caps tokens, HistoryPage on `Card`, the FinishSummarySheet workaround removed, `SplitPane`
+  `listWidth`, the reviewers' minor issues, 0 px overflow on the 7 training routes at 320 px and 200% text, the
+  rows re-measured and every B screenshot retaken; at most 184.60 KB.
+- **Batch 9** (`523ffed`: K42 and Q2) runs in a heavy slot since 11:13; the three K36 failures are expected.
+- **K51** recorded: `account-flows.spec.ts:174` rejects the EFF list's four hyphenated words, a rare flake.
+- Disk: 15 GB free at 11:30; regenerable output removed in three merged, idle worktrees (1.7 GB), 18 GB free.
