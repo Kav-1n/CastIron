@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-08 21:10 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-08 21:14 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -110,11 +110,12 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 - **Deploy and preview (Kavin, 2026-12-08):** the app goes to `castiron.<his-account>.workers.dev`; iPhone testing
   first on a private `workers.dev` preview. Both need his explicit OK at the time, and he types his Cloudflare login
   himself.
-- **UI models (Kavin, 2026-12-08 04:09–04:16, widened at 20:51 UTC; MODEL_ROUTING):** anything UI related (UI design,
-  front-end feature work, UI fix rounds, UI reviews and re-checks, the Q3 audits and Q4, whose accessibility half is a
-  UI review) runs only on Claude Opus 5.5 or Gemini 4 Neon inside Antigravity, one family authoring and the other
-  reviewing; Sonnet, Carbon, Argon and Hydrogen no longer author or review UI work. Work already running may finish on
-  its model, but its review or re-check is Opus or Neon. Other tasks (E2E journey tests that change no app code, docs,
+- **UI models (Kavin, 2026-12-08 04:09–04:16, widened at 20:51 UTC, amended at 21:13 UTC; MODEL_ROUTING):** anything UI
+  related (UI design, front-end feature work, UI fix rounds, UI reviews and re-checks, the Q3 audits and Q4, whose
+  accessibility half is a UI review) runs on Claude Opus 5.5 or Gemini 4 Neon inside Antigravity, one family authoring
+  and the other reviewing. Gemini 4 Carbon may also author or review UI design work when it helps the design, paired
+  with Opus (21:13). Sonnet, Argon, Hydrogen and Flash stay off UI work. Work already running at 20:51 may finish on its
+  model, but its review or re-check is Opus or Neon. Other tasks (E2E journey tests that change no app code, docs,
   security, server code) keep their models.
 - **Glyph quality bar (Kavin, 2026-12-08 04:13; UI-glyphs spec amendment):** one figure canon and pose logic across
   the set, believable proportions and joint angles drawn from real movement references, clean paths (a test audits

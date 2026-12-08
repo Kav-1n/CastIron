@@ -1893,3 +1893,6 @@ Newest last. One entry per milestone: what changed, where, and verification.
   candidate. Order: accessibility specs, perf scripts on fixtures, full-catalog measurements at a quiet time, then the
   reports.
 - **Disk:** 17,968 MB free at 21:08.
+- **Kavin, 21:13** (`msg_a0deb7b389d7`): Gemini 4 Carbon may also author or review UI design work when it helps the
+  design, paired with Opus; Opus and Neon stay the default, and Sonnet, Argon, Hydrogen and Flash stay off UI work.
+  Recorded in MODEL_ROUTING with this update; no task moves (Q4 tests and measures, so it stays on Neon).
