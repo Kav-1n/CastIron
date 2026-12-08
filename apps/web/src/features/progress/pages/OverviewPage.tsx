@@ -1,4 +1,11 @@
-import { BodyCard, CalendarCard, NutritionCard, StrengthCard, VolumeCard } from '../overview';
+import {
+  BodyCard,
+  CalendarCard,
+  NutritionCard,
+  ReadinessCard,
+  StrengthCard,
+  VolumeCard,
+} from '../overview';
 import { CardBoundary, PageShell } from '../chrome';
 import { COPY } from '../copy';
 
@@ -19,6 +26,11 @@ export function OverviewPage() {
         <CardBoundary name={COPY.overview.bodyCard}>
           <BodyCard />
         </CardBoundary>
+        <div className="lg:col-span-2 [&:has(>div:empty)]:hidden">
+          <CardBoundary name={COPY.overview.readinessCard}>
+            <ReadinessCard />
+          </CardBoundary>
+        </div>
         <div className="lg:col-span-2">
           <CardBoundary name={COPY.overview.calendarCard}>
             <CalendarCard />

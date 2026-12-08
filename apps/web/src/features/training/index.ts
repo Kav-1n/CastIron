@@ -215,8 +215,18 @@ export type { InstantiateProgramTemplateOptions } from './programs/actions';
 export {
   formatSuggestionReason,
   targetRpeFromPlannedSets,
+  READINESS_LEVELS,
   type FormatSuggestionReasonOptions,
+  type ReadinessScore,
 } from './progression/copy';
+
+export {
+  getReadinessTrend,
+  useReadinessTrend,
+  READINESS_TREND_INPUTS,
+  calcVersion as READINESS_TREND_CALC_VERSION,
+  type ReadinessTrendEntry,
+} from './readinessTrend';
 
 export { ProgramOnboardingStep } from './programs/onboardingHost';
 export {
