@@ -13,6 +13,7 @@ import { libraryCommands } from './library/contributions';
 import { libraryRoutes } from './library/routes';
 import { DiarySettings, NutritionTodayCard, WaterTodayCard } from './lazy';
 import { nutritionRoutes } from './routes';
+import { scanQuickAction } from './scan/contributions';
 
 export const contributions: FeatureContributions = {
   routes: (parent) => [...nutritionRoutes(parent), ...libraryRoutes(parent)],
@@ -48,6 +49,7 @@ export const contributions: FeatureContributions = {
         await logDefaultWater(todayDay(), navigate);
       },
     },
+    scanQuickAction,
   ],
   commands: [...nutritionCommands, ...libraryCommands],
   settingsSections: [

@@ -5,9 +5,9 @@
  * A row's `+` logs the food at its usual (or default) amount in one tap; tapping the row opens the serving picker in
  * place of the list. Every log is one write with one Undo toast (`logEntries`).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { ListPlus, X } from 'lucide-react';
+import { ListPlus, ScanBarcode, X } from 'lucide-react';
 import {
   buildSnapshot,
   customLoggable,
@@ -42,6 +42,9 @@ import {
   type EntryPlacement,
 } from '../data';
 import { foodCount } from '../format';
+import { retryableLazy } from '../lazyChunk';
+import type { OffPickExtra } from '../off/extra';
+import { OffSearchBoundary } from '../off/OffSearchBoundary';
 import {
   ADD_TABS,
   SEARCH_PARAM_MAX,
@@ -49,6 +52,8 @@ import {
   type AddFoodSearch,
   type AddTab,
 } from '../routes';
+import { SCAN_TRIGGER, SCAN_TRIGGER_LABEL } from '../scan/copy';
+import { markScanOpener, takeScanFocusBack } from '../scan/focusBack';
 import { getSearchClient, type SearchHit } from '../search/client';
 import { useFoodUsage, useResolvedUsage, type ResolvedUsage } from '../usage';
 import { CheckLabelBanner } from '../library/CheckLabelFix';
@@ -60,6 +65,9 @@ import { DiaryErrorBoundary } from '../diary/DiaryPage';
 import { MultiAdd } from './MultiAddPanel';
 import { QuickAddForm } from './QuickAddForm';
 import { ServingPicker } from './ServingPicker';
+
+/** The Open Food Facts name search (B5b-1): its own chunk, loaded when a search has text. */
+const OffSearchChunk = retryableLazy(() => import('../off/OffSearch'));
 
 export const CATALOG_LOADING_TEXT =
   'Food database is loading… You can still quick add or create custom foods.';
@@ -117,14 +125,16 @@ interface Picking {
   readonly opener: HTMLElement | null;
   /** The section the picker opened for; a new `?section=` closes it. */
   readonly sectionId: string | null;
+  /** From an Open Food Facts result: the check-the-label flag and the banner over the picker (B5b-1). */
+  readonly extra?: OffPickExtra | undefined;
 }
 
 interface ListContext {
   readonly where: string;
   readonly energyUnit: EnergyUnit;
   readonly numbersLight: boolean;
-  readonly onLog: (food: LoggableFood, choice: ServingChoice) => void;
-  readonly onOpen: (food: LoggableFood, choice: ServingChoice) => void;
+  readonly onLog: (food: LoggableFood, choice: ServingChoice, extra?: OffPickExtra) => void;
+  readonly onOpen: (food: LoggableFood, choice: ServingChoice, extra?: OffPickExtra) => void;
   readonly onLogMeal: (name: string, items: readonly NutritionSnapshot[]) => void;
 }
 
@@ -205,6 +215,8 @@ function SearchTab({
   context,
   onQuickAdd,
   onMultiAdd,
+  onScan,
+  fallbackReturnTo,
   inputHost,
 }: {
   /** The URL's `q`. */
@@ -214,6 +226,10 @@ function SearchTab({
   readonly context: ListContext;
   readonly onQuickAdd: () => void;
   readonly onMultiAdd: () => void;
+  /** Opens the barcode scanner (B5b-1). */
+  readonly onScan: () => void;
+  /** This page's own address, for "Fix → save as my food" on an Open Food Facts result. */
+  readonly fallbackReturnTo: string;
   readonly inputHost: React.RefObject<HTMLDivElement | null>;
 }) {
   const catalog = useCatalogStatus();
@@ -228,6 +244,12 @@ function SearchTab({
   } | null>(null);
   const [failed, setFailed] = useState(false);
   const trimmed = query.trim();
+  const scanHost = useRef<HTMLSpanElement | null>(null);
+
+  // Closing the scanner by going back lands here again: the Scan button takes focus back.
+  useEffect(() => {
+    if (takeScanFocusBack()) scanHost.current?.querySelector('button')?.focus();
+  }, []);
 
   useEffect(() => {
     if (trimmed === '') return;
@@ -296,6 +318,17 @@ function SearchTab({
         >
           Add several at once
         </Button>
+        <span ref={scanHost} className="contents">
+          <Button
+            variant="soft"
+            size="sm"
+            aria-label={SCAN_TRIGGER_LABEL}
+            leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
+            onPress={onScan}
+          >
+            {SCAN_TRIGGER}
+          </Button>
+        </span>
       </div>
       {failed ? <Banner variant="warning">{SEARCH_UNAVAILABLE_TEXT}</Banner> : null}
       {trimmed === '' ? (
@@ -339,6 +372,13 @@ function SearchTab({
             )}
           </RowList>
         </>
+      )}
+      {trimmed === '' ? null : (
+        <OffSearchBoundary>
+          <Suspense fallback={null}>
+            <OffSearchChunk query={trimmed} fallbackReturnTo={fallbackReturnTo} context={context} />
+          </Suspense>
+        </OffSearchBoundary>
       )}
     </div>
   );
@@ -650,6 +690,13 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
     },
     [navigate, addHref, searchTab],
   );
+  const openScan = (): void => {
+    const params = new URLSearchParams();
+    if (search.section) params.set('section', search.section);
+    const text = params.toString();
+    markScanOpener();
+    void navigate({ href: `/food/${day}/scan${text === '' ? '' : `?${text}`}` });
+  };
   const openMultiAdd = (): void => {
     setPicking(null);
     void navigate({
@@ -689,17 +736,20 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
     where: day === today ? where : `${where}, ${dayLabel}`,
     energyUnit,
     numbersLight,
-    onLog: (food, choice) => {
+    onLog: (food, choice, extra) => {
       const snapshot = buildSnapshot(food, choice);
       if (!snapshot) {
         pushToast({ message: CANT_LOG_TEXT, variant: 'neutral' });
         return;
       }
-      void log([{ snapshot, placement: placement(sectionId) }], sectionId);
+      void log(
+        [{ snapshot, placement: placement(sectionId, extra?.flags ? { flags: extra.flags } : {}) }],
+        sectionId,
+      );
     },
-    onOpen: (food, choice) => {
+    onOpen: (food, choice, extra) => {
       const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setPicking({ food, initial: choice, opener, sectionId });
+      setPicking({ food, initial: choice, opener, sectionId, extra });
     },
     onLogMeal: (name, items) => {
       const group = { id: crypto.randomUUID(), label: name };
@@ -734,30 +784,36 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
         numbersLight={numbersLight}
         isPending={pending}
         headingLevel={isDesktop ? 3 : 2}
-        {...(picking.food.source !== 'custom' &&
-        foodLabelPlausibility(picking.food.per)?.checkLabel === true
-          ? {
-              banner: (
-                <CheckLabelBanner
-                  source={{
-                    name: picking.food.name,
-                    brand: picking.food.brand,
-                    barcode: barcodeFromFoodKey(picking.food.foodKey),
-                    per: picking.food.per,
-                    portions: picking.food.portions,
-                    gPerMl: picking.food.gPerMl,
-                  }}
-                  entryId={null}
-                  returnTo={addHref({ q: search.q, tab })}
-                />
-              ),
-            }
-          : {})}
+        {...(picking.extra?.banner
+          ? // An Open Food Facts result brings its own banner: check the label when needed, and the ODbL line.
+            { banner: picking.extra.banner }
+          : picking.food.source !== 'custom' &&
+              foodLabelPlausibility(picking.food.per)?.checkLabel === true
+            ? {
+                banner: (
+                  <CheckLabelBanner
+                    source={{
+                      name: picking.food.name,
+                      brand: picking.food.brand,
+                      barcode: barcodeFromFoodKey(picking.food.foodKey),
+                      per: picking.food.per,
+                      portions: picking.food.portions,
+                      gPerMl: picking.food.gPerMl,
+                    }}
+                    entryId={null}
+                    returnTo={addHref({ q: search.q, tab })}
+                  />
+                ),
+              }
+            : {})}
         onCancel={closePicker}
         onSubmit={(snapshot, id) => {
-          void log([{ snapshot, placement: placement(id) }], id).then((ok) => {
-            if (ok) closePicker();
-          });
+          const flags = picking.extra?.flags;
+          void log([{ snapshot, placement: placement(id, flags ? { flags } : {}) }], id).then(
+            (ok) => {
+              if (ok) closePicker();
+            },
+          );
         }}
       />
     );
@@ -789,6 +845,8 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
               setTab('quick');
             }}
             onMultiAdd={openMultiAdd}
+            onScan={openScan}
+            fallbackReturnTo={addHref({ q: search.q, tab: search.tab })}
           />
         </TabPanel>
         <TabPanel id="recent" className="pt-3">

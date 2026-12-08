@@ -119,8 +119,30 @@ function addRoute(dayRoute: AnyRoute): AnyRoute {
   });
 }
 
-/** Screens under one diary day. B5b adds `scan` here. */
-export const DAY_CHILD_ROUTES: readonly RouteFactory[] = [addRoute];
+export interface ScanFoodSearch {
+  readonly section?: string | undefined;
+  readonly returnTo?: string | undefined;
+}
+
+/** The scanner's search params: the section it logs into and a safe `returnTo` (Add Food's rules, reused). */
+export function parseScanFoodSearch(search: Record<string, unknown>): ScanFoodSearch {
+  const { section, returnTo } = parseAddFoodSearch(search);
+  return { section, returnTo };
+}
+
+/** The scanner: full screen on iPhone, a 560 px dialog over the single-column diary on desktop (B5b-1). */
+function scanRoute(dayRoute: AnyRoute): AnyRoute {
+  return createRoute({
+    getParentRoute: () => dayRoute,
+    path: 'scan',
+    staticData: { foodLayout: 'modal' },
+    validateSearch: parseScanFoodSearch,
+    component: lazyRouteComponent(() => import('./scan/ScanPage'), 'ScanRoute'),
+  });
+}
+
+/** Screens under one diary day. */
+export const DAY_CHILD_ROUTES: readonly RouteFactory[] = [addRoute, scanRoute];
 
 function foodIndexRoute(parent: AnyRoute): AnyRoute {
   return createRoute({
