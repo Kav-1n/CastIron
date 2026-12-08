@@ -352,6 +352,30 @@ test.describe('Training readiness, deloads & routine template update (B6b-2)', (
     );
     const active = workouts.find((w) => w.status === 'active');
     expect(active?.readiness).toBe(4);
+
+    // Discard active workout, then verify starting from /train/routines also opens the readiness prompt.
+    await page.getByRole('button', { name: 'Discard workout' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Discard workout' }).click();
+    await expect(page).toHaveURL(/\/train$/);
+
+    await page.goto('/train/routines');
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByText('Upper A').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Start' }).first().click();
+
+    const routinesDialog = page.getByRole('dialog');
+    await expect(routinesDialog).toBeVisible();
+    await expect(routinesDialog.getByText('How ready do you feel?')).toBeVisible();
+    await routinesDialog.getByRole('radio', { name: /3\s*Okay/i }).click();
+
+    await expect(page).toHaveURL(/\/train\/workout\//);
+    await expect(page.getByText(/Readiness 3\/5/)).toBeVisible();
+    const workoutsAfterRoutines = await readStoreRows<{
+      readiness: number | null;
+      status: string;
+    }>(page, 'workouts');
+    const routinesActive = workoutsAfterRoutines.find((w) => w.status === 'active');
+    expect(routinesActive?.readiness).toBe(3);
   });
 
   test('[PG-5] seeded fatigue shows deload banner on /train, Not this week dismisses & persists in schemeState', async ({

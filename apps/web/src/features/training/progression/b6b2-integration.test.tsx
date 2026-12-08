@@ -976,6 +976,27 @@ describe('B6b-2 integration: Readiness, Deloads, Update routine template & Share
     expect(await listAll('workouts')).toHaveLength(1);
   });
 
+  it('[TR-10] landing on /train?start=1 with readinessPrompt on opens the prompt for Up next and stores the chosen score', async () => {
+    const user = userEvent.setup();
+    const s = await getSettings();
+    await put('settings', {
+      ...s,
+      training: { ...s.training, readinessPrompt: true },
+    });
+    const { programId } = await instantiateProgramTemplate('fullBody3');
+
+    renderApp('/train?start=1');
+    await screen.findByRole('heading', { name: 'How ready do you feel?' });
+    await user.click(screen.getByRole('radio', { name: /5.*Great/i }));
+
+    await waitFor(async () => {
+      const workouts = await listAll('workouts');
+      expect(workouts).toHaveLength(1);
+      expect(workouts[0]?.programId).toBe(programId);
+      expect(workouts[0]?.readiness).toBe(5);
+    });
+  });
+
   it('[TR-9] [PG-5] FinishSummarySheet hides "Update routine template" when workout.isDeload is true', async () => {
     const bench = 'fx:Barbell_Bench_Press_-_Medium_Grip';
     const kBench = makeUuid(1750);
