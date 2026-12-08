@@ -193,3 +193,55 @@ Probe results:
 **15. [nit] Test and note gaps for new branches.** (a) No test drives the Today card or the `training.startWorkout` quick action with a completed workout today (the unit test covers `resolveUpNext`, the E2E covers `/train`). (b) The new toast catches in `TrainHubProgramSections.tsx`, `TrainingTodayCard.tsx` and `index.ts` have no test; only the `handleFinish` toast does. (c) The new error strings (`Workout saved, but program progress could not update…`, `Could not skip day.`, `Could not start workout.`) are inline in components, not in `progression/copy.ts`, and not in the note's "Copy for `content.md`". (d) The note's older "Verification & CI" section still quotes the pre-fix test counts (14/14, 13/13, 18/18); the Fix round 1 section has the right ones.
 
 **16. [nit] `ComputeSlotTargetInput.slotIndex` is now dead.** `progression/engine.ts:229` still requires it and `actions.ts:242` still passes it, but nothing reads it after fix 4. Make it optional or remove it when B6b-2 next touches the engine; no behaviour impact.
+
+## Re-review 2
+
+VERDICT: PASS
+
+Issue 13 (minor) is fixed and issues 14-16 (nit) are resolved as ruled. I found no blocker, major or minor issue. One new nit (17) is open, in the "Finish other" path. Reviewed at merge `0619104` (my branch + `Kav1n/b6b1-programs` at `c1bc18c`; the merge was clean, `package-lock.json` unchanged).
+
+### Checks run (worktree `b6b1-review`, port 4945, no full CI, no heavy queue)
+
+| Check | Result |
+|---|---|
+| prettier on the code files of `1f8c77d..c1bc18c` plus `docs/notes/B6b-1.md` | exit 0 |
+| `npm run lint:changed` (43 files, same as the author) | exit 0 |
+| `npm run typecheck` (web, core, data, node, sw) | exit 0 |
+| `npx vitest run apps/web/src/features/training apps/web/src/features/onboarding` (repo root) | 11 files, **156 / 156** passed (author's claim confirmed; `b6b1-integration` is now 17) |
+| `npm run build` + `npm run check:bundle` | PASS, **194.94 KB** gzip (561.37 KB raw, 5.06 KB headroom); at or under the 195.10 KB cap, matches the author |
+| desktop-chromium, one file per run: `training-programs` 6/6, `training-logger` 5/5 | pass |
+| iphone-webkit: `training-programs` 6/6 | pass (no timeouts, no K24 rerun) |
+| Probe, temporary Vitest file (deleted, `git status` clean), 3 tests | pass (details below) |
+| Mutation check on the new tests (temporary edit, restored with `git checkout`) | see issue 15 |
+
+Probe results (issue 13, data layer):
+- `finishWorkout` on workout A and `finishActiveWorkout` on an identical workout B, with `syncState.identity` set: both stored rows have the same keys (`hlc`, `fieldHlc`, `updatedAt`, `v` and the rest), both are `completed` with the same `endedAt`, and both outbox rows are `rev: 2`. The helper goes through the same `put` and `runStamped` path, so the HLC stamp and the outbox entry are the same as before.
+- Calling `finishActiveWorkout` again on the completed row returns `finishedNow: false`. The workout record, its outbox row and the `meta.clock` row are byte-identical before and after, so nothing was written. A missing id returns `{ workout: null, finishedNow: false }`. A `discarded` row is not finished.
+- My Re-review 1 GZCLP probe, re-run: three concurrent `finishActiveWorkout` calls, each followed by `advanceProgramOnWorkoutFinish` only when `finishedNow`, give exactly one `finishedNow`, T1 squat 60 -> 65 kg once, stage 0 (it was 0 -> 1 before). A second workout seeded and written in the same tick keeps all of its rows (5 sets), so no write is dropped.
+- Transaction scope: `finishActiveWorkout` opens `rw` over `['workouts','outbox','meta','syncState']` (`actions.ts:283`). `put` opens the same set (`txStores(['workouts'])`, `db/write.ts:114`), so the nested call joins the outer transaction. Nothing outside the set is touched inside it (rest timer and dismissed-order cleanup run after commit), so there is no deadlock path and no write is lost.
+
+### Issues 13-16
+
+| # | Sev | Status | Evidence |
+|---|---|---|---|
+| 13 | minor | **FIXED** | `WorkoutLoggerPage.tsx:577-605`: `handleFinish` checks and sets `finishingWorkoutIdRef` on its first two statements, then sets the `finishingWorkoutId` state. Finish uses `isDisabled={finishing}` (line 1266), never `isPending`. The ref is released only when `finishActiveWorkout` rejects (lines 585-586), then `handleWriteError`. The advance runs only when `result.finishedNow` (line 595). The helper is additive (`actions.ts:272-283`) and re-reads the row inside the transaction; the signatures of `finishWorkout`, `advanceProgramOnWorkoutFinish`, `startWorkoutFromRoutine`, `startOrResumeScheduledWorkout` and `startEmptyWorkout` are unchanged (`git diff 1f8c77d..c1bc18c` on both `actions.ts` files has no removed line, only the two new exports). Tests: `b6b1-integration.test.tsx:1182` (a rejected finish re-enables Finish; the retry disables it while in flight; 60 -> 65 kg once, stage 0, `endedAt` written once; a second call on the completed row gives `finishedNow: false` and an unchanged `endedAt`; two concurrent calls give one `finishedNow`). My probe above reproduces the same results. "Finish other" (`WorkoutLoggerPage.tsx:853-875`) finishes through the helper and advances once with that workout's own stored sets (`listByIndex('sets','workoutId',{equals: other.id})`), only when `finishedNow`, with the `programProgressUpdateFailed` toast on an advance failure; the test shows the other workout `completed` and a rotation cursor of 1. See issue 17 for the gaps left there. The guard stays latched after a successful finish; no code path reopens a finished workout (no "reopen" in `features/training`), so it cannot get stuck. |
+| 14 | nit | **FIXED (by ruling)** | No code change. The note's "Follow-ups for user guide" has the line on rotation continuing after the day you last finished and on 5/3/1 and GZCLP prescriptions following the template day order, and "Polish follow-ups" has "lock day order and count for scheme programs, or key tier tables by template day" (`docs/notes/B6b-1.md` lines 173-176). |
+| 15 | nit | **FIXED** | (a, b) The new test at `b6b1-integration.test.tsx:1352` covers: the Today card with today's workout already completed (no "done" routine as Up next), the Today-card skip rejection, the hub skip rejection with a non-Error (`Could not skip day.`), the hub desktop Start rejection, the `training.startWorkout` quick action, and its non-Error rejection (`Could not start workout.`). Mutation: I replaced the `couldNotStartWorkout` fallback in `training/index.ts`'s catch with a literal; this test failed (1 failed, 16 passed), and the file was restored. (c) `grep -rn "Could not start workout\|Could not skip day\|Workout saved, but program progress" apps/web/src/features/training` outside tests finds only `progression/copy.ts:316-319`. The `PROGRAM_COPY` import is present in `TrainingTodayCard`, `TrainHubProgramSections`, `RoutinesPage`, `RoutineDetailPage`, `WorkoutLoggerPage`, and `index.ts` (dynamic import inside the catch, so `copy.ts` stays out of the initial route). The note's "Copy for content.md" lists all three strings (line 165). (d) The old section is retitled "Verification & CI (initial round, before fix rounds 1-2)" and the fix-round sections carry their own current counts (156/156, 194.94 KB), which match my runs. |
+| 16 | nit | **FIXED (by ruling)** | `ComputeSlotTargetInput.slotIndex` is unchanged; the note's polish list has "make optional, then remove" (`docs/notes/B6b-1.md:176`). |
+
+### Seam check for B6b-2 (`Kav1n/b6b2-readiness` at `5dc4515`)
+
+- The exported signatures of `finishWorkout`, `advanceProgramOnWorkoutFinish`, `startWorkoutFromRoutine`, `startOrResumeScheduledWorkout` and `startEmptyWorkout` are unchanged. New exports are additive: `finishActiveWorkout`, `FinishActiveWorkoutResult`, `PROGRAM_COPY.programProgressUpdateFailed`, `couldNotSkipDay`, `couldNotStartWorkout`.
+- `git merge-tree --write-tree HEAD Kav1n/b6b2-readiness` reports one conflict, in `WorkoutLoggerPage.tsx`, and it is the import block only (`import { PROGRAM_COPY } from '../progression/copy'` against B6b-2's `import { DELOAD_COPY } from '../progression/copy'` plus `applyDeloadToWorkoutSlots`, `LoggerDeloadBanner`, `ShareSummaryButton`). `actions.ts`, `TrainHubProgramSections.tsx`, `TrainingTodayCard.tsx` and `copy.ts` auto-merge.
+- When B6b-2 resolves it, keep:
+  - both imports: `import { DELOAD_COPY, PROGRAM_COPY } from '../progression/copy'`, plus B6b-2's three imports;
+  - the `listByIndex` import;
+  - `finishingWorkoutIdRef` and `finishingWorkoutId`, `handleFinish` as it is (the guard first, `finishActiveWorkout`, advance only on `finishedNow`);
+  - `isDisabled={finishing}` on Finish. Do not move it to `isPending` (K33). If `ShareSummaryButton` sits next to Finish it must not call `finishWorkout` or advance the program again;
+  - the "Finish other" path (`finishActiveWorkout` + one advance with that workout's sets);
+  - the `PROGRAM_COPY` use in both toasts.
+- B6b-2's empty-workout error toasts in `TrainHubProgramSections.tsx` and `TrainingTodayCard.tsx` should use the same `PROGRAM_COPY.couldNotStartWorkout` fallback; they auto-merge, so check that no second inline copy survives.
+
+### New issues
+
+**17. [nit] "Finish other" has no catch around the finish write, and its tests are thin.** `logger/WorkoutLoggerPage.tsx:854-874`: the loop calls `await finishActiveWorkout(other.id)` outside any try/catch, inside `void (async () => …)()`. If that write rejects, the rejection is unhandled, the user sees no toast, the loop stops (remaining other workouts stay active) and the "Finished other workout" success toast is skipped. This is the same behaviour as before the fix (the old call was `finishWorkout(other)`, also uncaught), so it is not a regression, and "Discard other" (lines 883-888) has the same gap. The test at `b6b1-integration.test.tsx:1182` covers the happy path only, on a rotation program, whose advance ignores the sets: it does not show that the other workout's own sets are used, that an already-completed other workout does not advance, or that a failed finish/advance toasts. Evidence: code read (the only try/catch in that block wraps the advance). Suggested fix: wrap the per-workout body in try/catch with `handleWriteError` or an error toast, show the success toast only when nothing failed, and add one test for a rejected finish plus one with a GZCLP "other" workout. Can ship as a follow-up.
