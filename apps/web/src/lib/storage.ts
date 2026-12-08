@@ -11,6 +11,7 @@ export const DEVICE_KEYS = [
   'castiron.targetsSetup.dismissed',
   'castiron.install.dismissedUntil',
   'castiron.askAi.noticeSeen',
+  'castiron.theme',
 ] as const;
 
 export type DeviceKey = (typeof DEVICE_KEYS)[number];

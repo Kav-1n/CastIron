@@ -1,13 +1,19 @@
 /*
- * Castiron Design Tokens — D2 (dark-only, lavender accent; compatible with Tailwind CSS 4 `@theme inline`)
+ * Castiron Design Tokens — Graphite Grid (Lavender) Light & Dark
+ * (compatible with Tailwind CSS 4 `@theme inline`)
  *
  * Source of truth. Copy verbatim into `apps/web/src/ui/tokens.css` (verified by `tokens.contrast.test.ts`).
  *
- * Theme resolution (user decision, 2026-12-06):
- * - Single dark theme: `:root` sets `color-scheme: dark` and defines the dark tokens directly.
- *   There is no light theme and no user theme preference.
+ * Theme resolution (ADR-0002 amendment, 2026-12-08; PRD PL-9):
+ * - Default follows OS `prefers-color-scheme` via CSS alone (no JS required): `:root` declares
+ *   `color-scheme: light dark` and defines the Light tokens; `@media (prefers-color-scheme: dark)`
+ *   applies the Dark tokens whenever `data-theme` is not `'light'`.
+ * - An explicit user choice (`castiron.theme` = `'light' | 'dark'`) sets `data-theme="light"` or
+ *   `data-theme="dark"` on `<html>` via render-blocking `/theme-init.js` before first paint (and via
+ *   `src/app/theme.ts` at runtime). `'system'` removes `data-theme`.
  * - Increased contrast activates under `@media (prefers-contrast: more)` and identically via
- *   `:root[data-contrast='more']` (testing hook; `contrast.mjs` asserts both blocks stay property-identical).
+ *   `:root[data-contrast='more']` (testing hook) in BOTH Light and Dark; `contrast.mjs` and
+ *   `tokens.contrast.test.ts` assert all media/attribute mirrors stay property-identical.
  * - Forced colors (`@media (forced-colors: active)`) map controls, cards, selected states, progress
  *   indicators, and focus rings to OS system colours while preserving `forced-color-adjust: none`
  *   only on chart canvases and the muscle map (which always pair with text/table views).
@@ -15,19 +21,19 @@
 
 /* ==========================================================================
    1. Base Typography, Scale, Spacing, Radii, Elevation, Motion, Z-Index
-      & Dark Theme Tokens (Default and only theme)
+      & Light Theme Tokens (Graphite Grid Lavender — Default when OS is Light)
    ========================================================================== */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 
-  /* --- Font stacks (system only; no web fonts per ADR-0002 & CSP) --- */
+  /* --- Font stacks (self-hosted Figtree Variable OFL-1.1 + metric-matched fallback + system) --- */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI',
-    system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
+    'Figtree Variable', 'Figtree Fallback', -apple-system, BlinkMacSystemFont, 'SF Pro Text',
+    'Segoe UI Variable Text', 'Segoe UI', system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-display:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI',
-    system-ui, sans-serif;
+    'Figtree Variable', 'Figtree Fallback', -apple-system, BlinkMacSystemFont, 'SF Pro Display',
+    'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --font-mono:
     ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
 
@@ -118,109 +124,110 @@
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
 
-  /* --- Surfaces (Dark Castiron Slate) --- */
-  --surface-canvas: #16191d;
-  --surface-raised: #1f2328;
-  --surface-sunken: #101316;
-  --surface-overlay: #262b32;
-  --surface-interactive: #272c33;
-  --surface-interactive-hover: #323841;
-  --surface-interactive-pressed: #3d4550;
-  --surface-selected: #2b2442;
+  /* --- Surfaces (Light Graphite Mineral) --- */
+  --surface-canvas: #f3f5f8;
+  --surface-raised: #ffffff;
+  --surface-sunken: #eaedf2;
+  --surface-overlay: #ffffff;
+  --surface-interactive: #edf0f5;
+  --surface-interactive-hover: #e1e6ee;
+  --surface-interactive-pressed: #d5dce7;
+  --surface-selected: #ede8fb;
 
-  /* --- Text --- */
-  --text-primary: #f2f2f5;
-  --text-secondary: #adb5bd;
-  --text-tertiary: #919ba5;
-  --text-on-accent: #141619;
-  --text-on-status: #141619;
-  --text-disabled: #7d8690;
+  /* --- Text (Light) --- */
+  --text-primary: #14181f;
+  --text-secondary: #4a5360;
+  --text-tertiary: #5d6775;
+  --text-on-accent: #ffffff;
+  --text-on-status: #ffffff;
+  --text-disabled: #838d9b;
 
-  /* --- Borders & Focus --- */
-  --border-subtle: #2b3037;
-  --border-default: #353b42;
-  --border-control: #7d8690; /* >= 3:1 against canvas & raised for form inputs */
-  --border-strong: #9ca5af;
-  --focus-ring: #7cb7ff;
+  /* --- Borders & Focus (Light) --- */
+  --border-subtle: #dde2e9;
+  --border-default: #cbd2dc;
+  --border-control: #747f8e; /* >= 3:1 against canvas & raised for form inputs */
+  --border-strong: #4e5866;
+  --focus-ring: #6046b8;
 
-  /* --- Brand Accent (Castiron Lavender) --- */
-  --accent: #b8a6f8;
-  --accent-hover: #cabcfc;
-  --accent-pressed: #9f89f2;
-  --accent-soft: #29223f;
-  --accent-text: #c4b5fd;
+  /* --- Brand Accent (Castiron Lavender, AA-hardened on light) --- */
+  --accent: #6046b8;
+  --accent-hover: #5138a6;
+  --accent-pressed: #432c91;
+  --accent-soft: #f0ecfc;
+  --accent-text: #543ba8;
 
-  /* --- Semantic Status --- */
-  --status-success: #4cc38a;
-  --status-success-soft: #163024;
-  --status-success-text: #62d49d;
+  /* --- Semantic Status (Light) --- */
+  --status-success: #13794c;
+  --status-success-soft: #e6f6ee;
+  --status-success-text: #0d633d;
 
-  --status-warning: #f0a938;
-  --status-warning-soft: #362814;
-  --status-warning-text: #f5ba59;
+  --status-warning: #975400;
+  --status-warning-soft: #fef3de;
+  --status-warning-text: #7a4300;
 
-  --status-danger: #ff7b72;
-  --status-danger-soft: #3b1d1c;
-  --status-danger-text: #ff938b;
+  --status-danger: #c42b2b;
+  --status-danger-soft: #fdecec;
+  --status-danger-text: #a32020;
 
-  --status-info: #6cb2ff;
-  --status-info-soft: #182b40;
-  --status-info-text: #85c0ff;
+  --status-info: #1463c8;
+  --status-info-soft: #e7f0fd;
+  --status-info-text: #1058b5;
 
   /* Wellbeing-safe calm neutral for over-target nutrition (never red) */
-  --nutrition-over: #9aa5b1;
-  --nutrition-over-soft: #292f36;
-  --nutrition-over-text: #bcc5cf;
+  --nutrition-over: #56606e;
+  --nutrition-over-soft: #eceff3;
+  --nutrition-over-text: #404954;
 
-  /* --- Macros (bars/rings >= 3:1; text labels >= 4.5:1; energy/protein/carbs/fat CVD dE76 >= 10) --- */
-  --macro-energy: #b8a6f8;
-  --macro-energy-soft: #29223f;
-  --macro-energy-text: #c4b5fd;
+  /* --- Macros (bars/rings >= 3:1; text >= 4.5:1; energy/protein/carbs/fat CVD dE76 >= 10) --- */
+  /* Cool Teal on Energy avoids colliding with the Lavender action accent. */
+  --macro-energy: #0c877c;
+  --macro-energy-soft: #e4f5f3;
+  --macro-energy-text: #07635b;
 
-  --macro-protein: #3b9aff;
-  --macro-protein-soft: #182b40;
-  --macro-protein-text: #85c0ff;
+  --macro-protein: #196fd4;
+  --macro-protein-soft: #e7f0fd;
+  --macro-protein-text: #1058b5;
 
-  --macro-carbs: #ffd447;
-  --macro-carbs-soft: #332914;
-  --macro-carbs-text: #ffd447;
+  --macro-carbs: #9e7400;
+  --macro-carbs-soft: #fef4df;
+  --macro-carbs-text: #7d5800;
 
-  --macro-fat: #f29157;
-  --macro-fat-soft: #38251a;
-  --macro-fat-text: #f7ab7c;
+  --macro-fat: #9e2f16;
+  --macro-fat-soft: #fdefe8;
+  --macro-fat-text: #85240e;
 
-  --macro-fiber: #59c98d;
-  --macro-fiber-soft: #163024;
-  --macro-fiber-text: #72d6a0;
+  --macro-fiber: #13794c;
+  --macro-fiber-soft: #e6f6ee;
+  --macro-fiber-text: #0d633d;
 
-  --macro-water: #4ec5d9;
-  --macro-water-soft: #152e33;
-  --macro-water-text: #6ad2e3;
+  --macro-water: #0d738c;
+  --macro-water-soft: #e6f5f9;
+  --macro-water-text: #095c70;
 
-  /* --- Chart Series 1-6 (CVD-safe; >= 3:1 on canvas & raised; all 15 pairs protan & deutan dE76 >= 10) --- */
-  --chart-1: #3b9aff; /* Vivid Azure — primary trend / e1RM / weight EWMA */
-  --chart-2: #b8a6f8; /* Soft Lavender — target / calories / comparison */
-  --chart-3: #2bd49c; /* Mint Emerald — volume / positive delta */
-  --chart-4: #ffd94a; /* Warm Gold — carbs / secondary series */
-  --chart-5: #f29157; /* Warm Apricot — fat / tertiary series (shifted from plum to separate from lavender) */
-  --chart-6: #9aa6b4; /* Cool Slate — raw points / baseline */
-  --chart-grid: #2b3037;
-  --chart-axis: #9aa5b1;
-  --chart-target-band: #163024;
+  /* --- Chart Series 1-6 (CVD-safe; >= 3:1 on raised; all 15 pairs protan & deutan dE76 >= 10) --- */
+  --chart-1: #542ba6; /* Castiron Lavender — primary trend / e1RM / weight EWMA */
+  --chart-2: #196fd4; /* Cobalt Blue — target / comparison */
+  --chart-3: #0c877c; /* Cool Teal — volume / energy / positive delta */
+  --chart-4: #9e7400; /* Warm Ochre — carbs / secondary series */
+  --chart-5: #9e2f16; /* Burnt Sienna — fat / tertiary series */
+  --chart-6: #434c57; /* Deep Slate — raw points / baseline */
+  --chart-grid: #dde2e9;
+  --chart-axis: #56606e;
+  --chart-target-band: #e6f6ee;
 
   /* --- Muscle-map intensity ramp (adjacent steps & step 0 vs surface-raised >= 1.5:1) --- */
-  --muscle-0: #414954;
-  --muscle-1: #386d9e;
-  --muscle-2: #5c9ad4;
-  --muscle-3: #96c6f2;
-  --muscle-4: #d9eeff;
-  --muscle-stroke: #8d97a2;
+  --muscle-0: #cbc7dc;
+  --muscle-1: #9a89d6;
+  --muscle-2: #694ec2;
+  --muscle-3: #44269e;
+  --muscle-4: #230e66;
+  --muscle-stroke: #4e5866;
 
-  /* --- Elevation shadows --- */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.6);
-  --backdrop-scrim: rgba(0, 0, 0, 0.65);
+  /* --- Elevation shadows (Light) --- */
+  --shadow-sm: 0 1px 2px rgba(14, 17, 22, 0.04);
+  --shadow-md: 0 4px 12px rgba(14, 17, 22, 0.08);
+  --shadow-lg: 0 12px 28px rgba(14, 17, 22, 0.14);
+  --backdrop-scrim: rgba(14, 17, 22, 0.48);
 
   /* Backwards-compatible aliases for B0 `styles.css` */
   --surface: var(--surface-canvas);
@@ -229,197 +236,781 @@
   --border: var(--border-default);
 }
 
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
 /* ==========================================================================
-   2. Increased-Contrast Theme (`prefers-contrast: more` & `[data-contrast="more"]`)
-   Note: `contrast.mjs` asserts both blocks stay property-identical.
+   2. Dark Theme Tokens (Graphite Deep Slate + Castiron Lavender)
+      Applies when OS prefers dark (unless `data-theme="light"`) or explicitly
+      via `data-theme="dark"`. Both blocks are asserted property-identical.
+   ========================================================================== */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --surface-canvas: #0e1116;
+    --surface-raised: #171b22;
+    --surface-sunken: #12161c;
+    --surface-overlay: #1f2530;
+    --surface-interactive: #212733;
+    --surface-interactive-hover: #2b3342;
+    --surface-interactive-pressed: #364052;
+    --surface-selected: #231d3b;
+
+    --text-primary: #f1f4f8;
+    --text-secondary: #a5b0be;
+    --text-tertiary: #8c98a8;
+    --text-on-accent: #090712;
+    --text-on-status: #070c14;
+    --text-disabled: #6f7b8b;
+
+    --border-subtle: #262e3a;
+    --border-default: #343e4e;
+    --border-control: #7a8698;
+    --border-strong: #a0acbc;
+    --focus-ring: #c4b5fd;
+
+    --accent: #b8a6f8;
+    --accent-hover: #cabcfc;
+    --accent-pressed: #9f89f2;
+    --accent-soft: #241d3d;
+    --accent-text: #cabcfc;
+
+    --status-success: #45c78b;
+    --status-success-soft: #132c22;
+    --status-success-text: #68daa4;
+
+    --status-warning: #f0ae3c;
+    --status-warning-soft: #332510;
+    --status-warning-text: #f7c062;
+
+    --status-danger: #ff7c73;
+    --status-danger-soft: #3a1c1b;
+    --status-danger-text: #ff9a93;
+
+    --status-info: #5ca4ff;
+    --status-info-soft: #152740;
+    --status-info-text: #7fb9ff;
+
+    --nutrition-over: #99a5b4;
+    --nutrition-over-soft: #252c36;
+    --nutrition-over-text: #bec8d4;
+
+    --macro-energy: #2fd4a5;
+    --macro-energy-soft: #102e28;
+    --macro-energy-text: #5ee6be;
+
+    --macro-protein: #3b9aff;
+    --macro-protein-soft: #152740;
+    --macro-protein-text: #7fb9ff;
+
+    --macro-carbs: #ffd447;
+    --macro-carbs-soft: #332910;
+    --macro-carbs-text: #ffe070;
+
+    --macro-fat: #f29157;
+    --macro-fat-soft: #382216;
+    --macro-fat-text: #f9ad80;
+
+    --macro-fiber: #45c78b;
+    --macro-fiber-soft: #132c22;
+    --macro-fiber-text: #68daa4;
+
+    --macro-water: #4cc4d9;
+    --macro-water-soft: #122d34;
+    --macro-water-text: #72d5e6;
+
+    --chart-1: #b8a6f8;
+    --chart-2: #3b9aff;
+    --chart-3: #2fd4a5;
+    --chart-4: #ffd447;
+    --chart-5: #f29157;
+    --chart-6: #99a5b4;
+    --chart-grid: #262e3a;
+    --chart-axis: #a5b0be;
+    --chart-target-band: #132c22;
+
+    --muscle-0: #434057;
+    --muscle-1: #6c5aa8;
+    --muscle-2: #9884de;
+    --muscle-3: #c4b5f9;
+    --muscle-4: #ebe5ff;
+    --muscle-stroke: #8c98a8;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.65);
+    --backdrop-scrim: rgba(7, 9, 13, 0.7);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --surface-canvas: #0e1116;
+  --surface-raised: #171b22;
+  --surface-sunken: #12161c;
+  --surface-overlay: #1f2530;
+  --surface-interactive: #212733;
+  --surface-interactive-hover: #2b3342;
+  --surface-interactive-pressed: #364052;
+  --surface-selected: #231d3b;
+
+  --text-primary: #f1f4f8;
+  --text-secondary: #a5b0be;
+  --text-tertiary: #8c98a8;
+  --text-on-accent: #090712;
+  --text-on-status: #070c14;
+  --text-disabled: #6f7b8b;
+
+  --border-subtle: #262e3a;
+  --border-default: #343e4e;
+  --border-control: #7a8698;
+  --border-strong: #a0acbc;
+  --focus-ring: #c4b5fd;
+
+  --accent: #b8a6f8;
+  --accent-hover: #cabcfc;
+  --accent-pressed: #9f89f2;
+  --accent-soft: #241d3d;
+  --accent-text: #cabcfc;
+
+  --status-success: #45c78b;
+  --status-success-soft: #132c22;
+  --status-success-text: #68daa4;
+
+  --status-warning: #f0ae3c;
+  --status-warning-soft: #332510;
+  --status-warning-text: #f7c062;
+
+  --status-danger: #ff7c73;
+  --status-danger-soft: #3a1c1b;
+  --status-danger-text: #ff9a93;
+
+  --status-info: #5ca4ff;
+  --status-info-soft: #152740;
+  --status-info-text: #7fb9ff;
+
+  --nutrition-over: #99a5b4;
+  --nutrition-over-soft: #252c36;
+  --nutrition-over-text: #bec8d4;
+
+  --macro-energy: #2fd4a5;
+  --macro-energy-soft: #102e28;
+  --macro-energy-text: #5ee6be;
+
+  --macro-protein: #3b9aff;
+  --macro-protein-soft: #152740;
+  --macro-protein-text: #7fb9ff;
+
+  --macro-carbs: #ffd447;
+  --macro-carbs-soft: #332910;
+  --macro-carbs-text: #ffe070;
+
+  --macro-fat: #f29157;
+  --macro-fat-soft: #382216;
+  --macro-fat-text: #f9ad80;
+
+  --macro-fiber: #45c78b;
+  --macro-fiber-soft: #132c22;
+  --macro-fiber-text: #68daa4;
+
+  --macro-water: #4cc4d9;
+  --macro-water-soft: #122d34;
+  --macro-water-text: #72d5e6;
+
+  --chart-1: #b8a6f8;
+  --chart-2: #3b9aff;
+  --chart-3: #2fd4a5;
+  --chart-4: #ffd447;
+  --chart-5: #f29157;
+  --chart-6: #99a5b4;
+  --chart-grid: #262e3a;
+  --chart-axis: #a5b0be;
+  --chart-target-band: #132c22;
+
+  --muscle-0: #434057;
+  --muscle-1: #6c5aa8;
+  --muscle-2: #9884de;
+  --muscle-3: #c4b5f9;
+  --muscle-4: #ebe5ff;
+  --muscle-stroke: #8c98a8;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.65);
+  --backdrop-scrim: rgba(7, 9, 13, 0.7);
+}
+
+/* ==========================================================================
+   3. Increased-Contrast Light Theme
+      (`@media (prefers-contrast: more)` & `[data-contrast="more"]` mirror)
+      Asserted property-identical by `contrast.mjs` & `tokens.contrast.test.ts`.
    ========================================================================== */
 
 @media (prefers-contrast: more) {
-  :root {
-    --surface-canvas: #0b0d0f;
-    --surface-raised: #14171a;
-    --surface-sunken: #000000;
-    --surface-overlay: #1a1e22;
-    --surface-interactive: #21262c;
-    --surface-interactive-hover: #2d343c;
-    --surface-interactive-pressed: #3a424c;
-    --surface-selected: #2e244a;
+  :root:not([data-theme='dark']) {
+    --surface-canvas: #ffffff;
+    --surface-raised: #ffffff;
+    --surface-sunken: #f0f3f7;
+    --surface-overlay: #ffffff;
+    --surface-interactive: #e8edf4;
+    --surface-interactive-hover: #dae2ec;
+    --surface-interactive-pressed: #c9d4e3;
+    --surface-selected: #eae3fc;
+
+    --text-primary: #000000;
+    --text-secondary: #28303a;
+    --text-tertiary: #3a4452;
+    --text-on-accent: #ffffff;
+    --text-on-status: #ffffff;
+    --text-disabled: #596370;
+
+    --border-subtle: #828d9c;
+    --border-default: #5b6675;
+    --border-control: #3a4452;
+    --border-strong: #000000;
+    --focus-ring: #442899;
+
+    --accent: #442899;
+    --accent-hover: #361e80;
+    --accent-pressed: #2a1669;
+    --accent-soft: #eae3fc;
+    --accent-text: #3d228c;
+
+    --status-success: #0b5c37;
+    --status-success-soft: #e3f6ec;
+    --status-success-text: #084d2d;
+
+    --status-warning: #753e00;
+    --status-warning-soft: #fff1d4;
+    --status-warning-text: #633400;
+
+    --status-danger: #9c1717;
+    --status-danger-soft: #fde7e7;
+    --status-danger-text: #871111;
+
+    --status-info: #0b4a9e;
+    --status-info-soft: #dfecfd;
+    --status-info-text: #09428f;
+
+    --nutrition-over: #3e4754;
+    --nutrition-over-soft: #ebeff4;
+    --nutrition-over-text: #28303a;
+
+    --macro-energy: #066960;
+    --macro-energy-soft: #dff4f1;
+    --macro-energy-text: #044f48;
+
+    --macro-protein: #0b4ea3;
+    --macro-protein-soft: #dfecfd;
+    --macro-protein-text: #09428f;
+
+    --macro-carbs: #7d5b00;
+    --macro-carbs-soft: #fff1d4;
+    --macro-carbs-text: #614400;
+
+    --macro-fat: #7d1e0c;
+    --macro-fat-soft: #feebe2;
+    --macro-fat-text: #6b1708;
+
+    --macro-fiber: #0b5c37;
+    --macro-fiber-soft: #e3f6ec;
+    --macro-fiber-text: #084d2d;
+
+    --macro-water: #07576b;
+    --macro-water-soft: #e2f4f9;
+    --macro-water-text: #054757;
+
+    --chart-1: #391378;
+    --chart-2: #0b4ea3;
+    --chart-3: #066960;
+    --chart-4: #7d5b00;
+    --chart-5: #7d1e0c;
+    --chart-6: #2f3740;
+    --chart-grid: #828d9c;
+    --chart-axis: #28303a;
+    --chart-target-band: #e3f6ec;
+
+    --muscle-0: #beb9d4;
+    --muscle-1: #8974cc;
+    --muscle-2: #5b3eb8;
+    --muscle-3: #3c1f96;
+    --muscle-4: #140645;
+    --muscle-stroke: #28303a;
+  }
+}
+
+:root[data-contrast='more']:not([data-theme='dark']) {
+  --surface-canvas: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f0f3f7;
+  --surface-overlay: #ffffff;
+  --surface-interactive: #e8edf4;
+  --surface-interactive-hover: #dae2ec;
+  --surface-interactive-pressed: #c9d4e3;
+  --surface-selected: #eae3fc;
+
+  --text-primary: #000000;
+  --text-secondary: #28303a;
+  --text-tertiary: #3a4452;
+  --text-on-accent: #ffffff;
+  --text-on-status: #ffffff;
+  --text-disabled: #596370;
+
+  --border-subtle: #828d9c;
+  --border-default: #5b6675;
+  --border-control: #3a4452;
+  --border-strong: #000000;
+  --focus-ring: #442899;
+
+  --accent: #442899;
+  --accent-hover: #361e80;
+  --accent-pressed: #2a1669;
+  --accent-soft: #eae3fc;
+  --accent-text: #3d228c;
+
+  --status-success: #0b5c37;
+  --status-success-soft: #e3f6ec;
+  --status-success-text: #084d2d;
+
+  --status-warning: #753e00;
+  --status-warning-soft: #fff1d4;
+  --status-warning-text: #633400;
+
+  --status-danger: #9c1717;
+  --status-danger-soft: #fde7e7;
+  --status-danger-text: #871111;
+
+  --status-info: #0b4a9e;
+  --status-info-soft: #dfecfd;
+  --status-info-text: #09428f;
+
+  --nutrition-over: #3e4754;
+  --nutrition-over-soft: #ebeff4;
+  --nutrition-over-text: #28303a;
+
+  --macro-energy: #066960;
+  --macro-energy-soft: #dff4f1;
+  --macro-energy-text: #044f48;
+
+  --macro-protein: #0b4ea3;
+  --macro-protein-soft: #dfecfd;
+  --macro-protein-text: #09428f;
+
+  --macro-carbs: #7d5b00;
+  --macro-carbs-soft: #fff1d4;
+  --macro-carbs-text: #614400;
+
+  --macro-fat: #7d1e0c;
+  --macro-fat-soft: #feebe2;
+  --macro-fat-text: #6b1708;
+
+  --macro-fiber: #0b5c37;
+  --macro-fiber-soft: #e3f6ec;
+  --macro-fiber-text: #084d2d;
+
+  --macro-water: #07576b;
+  --macro-water-soft: #e2f4f9;
+  --macro-water-text: #054757;
+
+  --chart-1: #391378;
+  --chart-2: #0b4ea3;
+  --chart-3: #066960;
+  --chart-4: #7d5b00;
+  --chart-5: #7d1e0c;
+  --chart-6: #2f3740;
+  --chart-grid: #828d9c;
+  --chart-axis: #28303a;
+  --chart-target-band: #e3f6ec;
+
+  --muscle-0: #beb9d4;
+  --muscle-1: #8974cc;
+  --muscle-2: #5b3eb8;
+  --muscle-3: #3c1f96;
+  --muscle-4: #140645;
+  --muscle-stroke: #28303a;
+}
+
+/* ==========================================================================
+   4. Increased-Contrast Dark Theme
+      Ordered AFTER Light HC so Dark HC wins whenever the effective theme is Dark.
+      All four triggers (OS dark + OS HC, explicit dark + OS HC, OS dark + attr HC,
+      explicit dark + attr HC) are asserted property-identical.
+   ========================================================================== */
+
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  :root:not([data-theme='light']) {
+    --surface-canvas: #07090d;
+    --surface-raised: #11151c;
+    --surface-sunken: #0b0e13;
+    --surface-overlay: #181e28;
+    --surface-interactive: #1e2531;
+    --surface-interactive-hover: #293242;
+    --surface-interactive-pressed: #354054;
+    --surface-selected: #261d45;
 
     --text-primary: #ffffff;
-    --text-secondary: #dbe1e7;
-    --text-tertiary: #c0c8d0;
+    --text-secondary: #d7dfe9;
+    --text-tertiary: #bbc6d4;
     --text-on-accent: #000000;
     --text-on-status: #000000;
-    --text-disabled: #9ba5b0;
+    --text-disabled: #95a2b2;
 
-    --border-subtle: #6b747e;
-    --border-default: #8b95a0;
-    --border-control: #c5ced6;
+    --border-subtle: #667282;
+    --border-default: #8794a6;
+    --border-control: #c2cddb;
     --border-strong: #ffffff;
-    --focus-ring: #9ecaff;
+    --focus-ring: #d6ccff;
 
     --accent: #c8b8ff;
     --accent-hover: #dcd1ff;
     --accent-pressed: #b49eff;
-    --accent-soft: #2b2147;
-    --accent-text: #d4c8ff;
+    --accent-soft: #261d45;
+    --accent-text: #ddd4ff;
 
-    --status-success: #6ce0a6;
-    --status-success-soft: #103824;
-    --status-success-text: #85eab7;
+    --status-success: #66e0a4;
+    --status-success-soft: #0d2e20;
+    --status-success-text: #87ebb9;
 
-    --status-warning: #ffc15c;
-    --status-warning-soft: #3d2c0e;
-    --status-warning-text: #ffd082;
+    --status-warning: #ffc259;
+    --status-warning-soft: #362509;
+    --status-warning-text: #ffd485;
 
-    --status-danger: #ff9991;
-    --status-danger-soft: #471c19;
-    --status-danger-text: #ffb3ad;
+    --status-danger: #ff9a91;
+    --status-danger-soft: #421714;
+    --status-danger-text: #ffb7b0;
 
-    --status-info: #8ec5ff;
-    --status-info-soft: #122e4a;
-    --status-info-text: #aad4ff;
+    --status-info: #73b6ff;
+    --status-info-soft: #102542;
+    --status-info-text: #9bcaff;
 
-    --nutrition-over: #c0c8d0;
-    --nutrition-over-soft: #262c33;
-    --nutrition-over-text: #dbe1e7;
+    --nutrition-over: #bec9d6;
+    --nutrition-over-soft: #212832;
+    --nutrition-over-text: #dce4ee;
 
-    --macro-energy: #c8b8ff;
-    --macro-energy-soft: #2b2147;
-    --macro-energy-text: #d4c8ff;
+    --macro-energy: #40e0b2;
+    --macro-energy-soft: #0c2f28;
+    --macro-energy-text: #7ef2d0;
 
     --macro-protein: #4ca6ff;
-    --macro-protein-soft: #122e4a;
-    --macro-protein-text: #aad4ff;
+    --macro-protein-soft: #102542;
+    --macro-protein-text: #9bcaff;
 
     --macro-carbs: #ffe066;
-    --macro-carbs-soft: #3b2d0e;
-    --macro-carbs-text: #ffe066;
+    --macro-carbs-soft: #362809;
+    --macro-carbs-text: #ffe98a;
 
-    --macro-fat: #ff9661;
-    --macro-fat-soft: #3d2213;
-    --macro-fat-text: #ffb48a;
+    --macro-fat: #ff9e6b;
+    --macro-fat-soft: #3b1e0f;
+    --macro-fat-text: #ffbb94;
 
-    --macro-fiber: #6ce0a6;
-    --macro-fiber-soft: #103824;
-    --macro-fiber-text: #85eab7;
+    --macro-fiber: #66e0a4;
+    --macro-fiber-soft: #0d2e20;
+    --macro-fiber-text: #87ebb9;
 
     --macro-water: #6cdcf0;
-    --macro-water-soft: #0f333a;
-    --macro-water-text: #8ee6f5;
+    --macro-water-soft: #0d2f38;
+    --macro-water-text: #91e7f7;
 
-    --chart-1: #4ca6ff;
-    --chart-2: #c8b8ff;
-    --chart-3: #3be0a8;
+    --chart-1: #c8b8ff;
+    --chart-2: #4ca6ff;
+    --chart-3: #40e0b2;
     --chart-4: #ffe066;
-    --chart-5: #ff9661;
-    --chart-6: #9aa8b8;
-    --chart-grid: #6b747e;
-    --chart-axis: #dbe1e7;
-    --chart-target-band: #103824;
+    --chart-5: #ff9e6b;
+    --chart-6: #a3b1c2;
+    --chart-grid: #667282;
+    --chart-axis: #d7dfe9;
+    --chart-target-band: #0d2e20;
 
-    --muscle-0: #39414a;
-    --muscle-1: #2f6599;
-    --muscle-2: #5696d1;
-    --muscle-3: #94c7f5;
-    --muscle-4: #e0f2ff;
-    --muscle-stroke: #dbe1e7;
+    --muscle-0: #3c3952;
+    --muscle-1: #6452a3;
+    --muscle-2: #927dd9;
+    --muscle-3: #c2b3fa;
+    --muscle-4: #ede8ff;
+    --muscle-stroke: #d7dfe9;
   }
 }
 
-:root[data-contrast='more'] {
-  --surface-canvas: #0b0d0f;
-  --surface-raised: #14171a;
-  --surface-sunken: #000000;
-  --surface-overlay: #1a1e22;
-  --surface-interactive: #21262c;
-  --surface-interactive-hover: #2d343c;
-  --surface-interactive-pressed: #3a424c;
-  --surface-selected: #2e244a;
+@media (prefers-contrast: more) {
+  :root[data-theme='dark'] {
+    --surface-canvas: #07090d;
+    --surface-raised: #11151c;
+    --surface-sunken: #0b0e13;
+    --surface-overlay: #181e28;
+    --surface-interactive: #1e2531;
+    --surface-interactive-hover: #293242;
+    --surface-interactive-pressed: #354054;
+    --surface-selected: #261d45;
+
+    --text-primary: #ffffff;
+    --text-secondary: #d7dfe9;
+    --text-tertiary: #bbc6d4;
+    --text-on-accent: #000000;
+    --text-on-status: #000000;
+    --text-disabled: #95a2b2;
+
+    --border-subtle: #667282;
+    --border-default: #8794a6;
+    --border-control: #c2cddb;
+    --border-strong: #ffffff;
+    --focus-ring: #d6ccff;
+
+    --accent: #c8b8ff;
+    --accent-hover: #dcd1ff;
+    --accent-pressed: #b49eff;
+    --accent-soft: #261d45;
+    --accent-text: #ddd4ff;
+
+    --status-success: #66e0a4;
+    --status-success-soft: #0d2e20;
+    --status-success-text: #87ebb9;
+
+    --status-warning: #ffc259;
+    --status-warning-soft: #362509;
+    --status-warning-text: #ffd485;
+
+    --status-danger: #ff9a91;
+    --status-danger-soft: #421714;
+    --status-danger-text: #ffb7b0;
+
+    --status-info: #73b6ff;
+    --status-info-soft: #102542;
+    --status-info-text: #9bcaff;
+
+    --nutrition-over: #bec9d6;
+    --nutrition-over-soft: #212832;
+    --nutrition-over-text: #dce4ee;
+
+    --macro-energy: #40e0b2;
+    --macro-energy-soft: #0c2f28;
+    --macro-energy-text: #7ef2d0;
+
+    --macro-protein: #4ca6ff;
+    --macro-protein-soft: #102542;
+    --macro-protein-text: #9bcaff;
+
+    --macro-carbs: #ffe066;
+    --macro-carbs-soft: #362809;
+    --macro-carbs-text: #ffe98a;
+
+    --macro-fat: #ff9e6b;
+    --macro-fat-soft: #3b1e0f;
+    --macro-fat-text: #ffbb94;
+
+    --macro-fiber: #66e0a4;
+    --macro-fiber-soft: #0d2e20;
+    --macro-fiber-text: #87ebb9;
+
+    --macro-water: #6cdcf0;
+    --macro-water-soft: #0d2f38;
+    --macro-water-text: #91e7f7;
+
+    --chart-1: #c8b8ff;
+    --chart-2: #4ca6ff;
+    --chart-3: #40e0b2;
+    --chart-4: #ffe066;
+    --chart-5: #ff9e6b;
+    --chart-6: #a3b1c2;
+    --chart-grid: #667282;
+    --chart-axis: #d7dfe9;
+    --chart-target-band: #0d2e20;
+
+    --muscle-0: #3c3952;
+    --muscle-1: #6452a3;
+    --muscle-2: #927dd9;
+    --muscle-3: #c2b3fa;
+    --muscle-4: #ede8ff;
+    --muscle-stroke: #d7dfe9;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-contrast='more']:not([data-theme='light']) {
+    --surface-canvas: #07090d;
+    --surface-raised: #11151c;
+    --surface-sunken: #0b0e13;
+    --surface-overlay: #181e28;
+    --surface-interactive: #1e2531;
+    --surface-interactive-hover: #293242;
+    --surface-interactive-pressed: #354054;
+    --surface-selected: #261d45;
+
+    --text-primary: #ffffff;
+    --text-secondary: #d7dfe9;
+    --text-tertiary: #bbc6d4;
+    --text-on-accent: #000000;
+    --text-on-status: #000000;
+    --text-disabled: #95a2b2;
+
+    --border-subtle: #667282;
+    --border-default: #8794a6;
+    --border-control: #c2cddb;
+    --border-strong: #ffffff;
+    --focus-ring: #d6ccff;
+
+    --accent: #c8b8ff;
+    --accent-hover: #dcd1ff;
+    --accent-pressed: #b49eff;
+    --accent-soft: #261d45;
+    --accent-text: #ddd4ff;
+
+    --status-success: #66e0a4;
+    --status-success-soft: #0d2e20;
+    --status-success-text: #87ebb9;
+
+    --status-warning: #ffc259;
+    --status-warning-soft: #362509;
+    --status-warning-text: #ffd485;
+
+    --status-danger: #ff9a91;
+    --status-danger-soft: #421714;
+    --status-danger-text: #ffb7b0;
+
+    --status-info: #73b6ff;
+    --status-info-soft: #102542;
+    --status-info-text: #9bcaff;
+
+    --nutrition-over: #bec9d6;
+    --nutrition-over-soft: #212832;
+    --nutrition-over-text: #dce4ee;
+
+    --macro-energy: #40e0b2;
+    --macro-energy-soft: #0c2f28;
+    --macro-energy-text: #7ef2d0;
+
+    --macro-protein: #4ca6ff;
+    --macro-protein-soft: #102542;
+    --macro-protein-text: #9bcaff;
+
+    --macro-carbs: #ffe066;
+    --macro-carbs-soft: #362809;
+    --macro-carbs-text: #ffe98a;
+
+    --macro-fat: #ff9e6b;
+    --macro-fat-soft: #3b1e0f;
+    --macro-fat-text: #ffbb94;
+
+    --macro-fiber: #66e0a4;
+    --macro-fiber-soft: #0d2e20;
+    --macro-fiber-text: #87ebb9;
+
+    --macro-water: #6cdcf0;
+    --macro-water-soft: #0d2f38;
+    --macro-water-text: #91e7f7;
+
+    --chart-1: #c8b8ff;
+    --chart-2: #4ca6ff;
+    --chart-3: #40e0b2;
+    --chart-4: #ffe066;
+    --chart-5: #ff9e6b;
+    --chart-6: #a3b1c2;
+    --chart-grid: #667282;
+    --chart-axis: #d7dfe9;
+    --chart-target-band: #0d2e20;
+
+    --muscle-0: #3c3952;
+    --muscle-1: #6452a3;
+    --muscle-2: #927dd9;
+    --muscle-3: #c2b3fa;
+    --muscle-4: #ede8ff;
+    --muscle-stroke: #d7dfe9;
+  }
+}
+
+:root[data-theme='dark'][data-contrast='more'] {
+  --surface-canvas: #07090d;
+  --surface-raised: #11151c;
+  --surface-sunken: #0b0e13;
+  --surface-overlay: #181e28;
+  --surface-interactive: #1e2531;
+  --surface-interactive-hover: #293242;
+  --surface-interactive-pressed: #354054;
+  --surface-selected: #261d45;
 
   --text-primary: #ffffff;
-  --text-secondary: #dbe1e7;
-  --text-tertiary: #c0c8d0;
+  --text-secondary: #d7dfe9;
+  --text-tertiary: #bbc6d4;
   --text-on-accent: #000000;
   --text-on-status: #000000;
-  --text-disabled: #9ba5b0;
+  --text-disabled: #95a2b2;
 
-  --border-subtle: #6b747e;
-  --border-default: #8b95a0;
-  --border-control: #c5ced6;
+  --border-subtle: #667282;
+  --border-default: #8794a6;
+  --border-control: #c2cddb;
   --border-strong: #ffffff;
-  --focus-ring: #9ecaff;
+  --focus-ring: #d6ccff;
 
   --accent: #c8b8ff;
   --accent-hover: #dcd1ff;
   --accent-pressed: #b49eff;
-  --accent-soft: #2b2147;
-  --accent-text: #d4c8ff;
+  --accent-soft: #261d45;
+  --accent-text: #ddd4ff;
 
-  --status-success: #6ce0a6;
-  --status-success-soft: #103824;
-  --status-success-text: #85eab7;
+  --status-success: #66e0a4;
+  --status-success-soft: #0d2e20;
+  --status-success-text: #87ebb9;
 
-  --status-warning: #ffc15c;
-  --status-warning-soft: #3d2c0e;
-  --status-warning-text: #ffd082;
+  --status-warning: #ffc259;
+  --status-warning-soft: #362509;
+  --status-warning-text: #ffd485;
 
-  --status-danger: #ff9991;
-  --status-danger-soft: #471c19;
-  --status-danger-text: #ffb3ad;
+  --status-danger: #ff9a91;
+  --status-danger-soft: #421714;
+  --status-danger-text: #ffb7b0;
 
-  --status-info: #8ec5ff;
-  --status-info-soft: #122e4a;
-  --status-info-text: #aad4ff;
+  --status-info: #73b6ff;
+  --status-info-soft: #102542;
+  --status-info-text: #9bcaff;
 
-  --nutrition-over: #c0c8d0;
-  --nutrition-over-soft: #262c33;
-  --nutrition-over-text: #dbe1e7;
+  --nutrition-over: #bec9d6;
+  --nutrition-over-soft: #212832;
+  --nutrition-over-text: #dce4ee;
 
-  --macro-energy: #c8b8ff;
-  --macro-energy-soft: #2b2147;
-  --macro-energy-text: #d4c8ff;
+  --macro-energy: #40e0b2;
+  --macro-energy-soft: #0c2f28;
+  --macro-energy-text: #7ef2d0;
 
   --macro-protein: #4ca6ff;
-  --macro-protein-soft: #122e4a;
-  --macro-protein-text: #aad4ff;
+  --macro-protein-soft: #102542;
+  --macro-protein-text: #9bcaff;
 
   --macro-carbs: #ffe066;
-  --macro-carbs-soft: #3b2d0e;
-  --macro-carbs-text: #ffe066;
+  --macro-carbs-soft: #362809;
+  --macro-carbs-text: #ffe98a;
 
-  --macro-fat: #ff9661;
-  --macro-fat-soft: #3d2213;
-  --macro-fat-text: #ffb48a;
+  --macro-fat: #ff9e6b;
+  --macro-fat-soft: #3b1e0f;
+  --macro-fat-text: #ffbb94;
 
-  --macro-fiber: #6ce0a6;
-  --macro-fiber-soft: #103824;
-  --macro-fiber-text: #85eab7;
+  --macro-fiber: #66e0a4;
+  --macro-fiber-soft: #0d2e20;
+  --macro-fiber-text: #87ebb9;
 
   --macro-water: #6cdcf0;
-  --macro-water-soft: #0f333a;
-  --macro-water-text: #8ee6f5;
+  --macro-water-soft: #0d2f38;
+  --macro-water-text: #91e7f7;
 
-  --chart-1: #4ca6ff;
-  --chart-2: #c8b8ff;
-  --chart-3: #3be0a8;
+  --chart-1: #c8b8ff;
+  --chart-2: #4ca6ff;
+  --chart-3: #40e0b2;
   --chart-4: #ffe066;
-  --chart-5: #ff9661;
-  --chart-6: #9aa8b8;
-  --chart-grid: #6b747e;
-  --chart-axis: #dbe1e7;
-  --chart-target-band: #103824;
+  --chart-5: #ff9e6b;
+  --chart-6: #a3b1c2;
+  --chart-grid: #667282;
+  --chart-axis: #d7dfe9;
+  --chart-target-band: #0d2e20;
 
-  --muscle-0: #39414a;
-  --muscle-1: #2f6599;
-  --muscle-2: #5696d1;
-  --muscle-3: #94c7f5;
-  --muscle-4: #e0f2ff;
-  --muscle-stroke: #dbe1e7;
+  --muscle-0: #3c3952;
+  --muscle-1: #6452a3;
+  --muscle-2: #927dd9;
+  --muscle-3: #c2b3fa;
+  --muscle-4: #ede8ff;
+  --muscle-stroke: #d7dfe9;
 }
 
 /* ==========================================================================
-   3. Base Root Rules, Dynamic Type, Reduced Motion & Forced Colors
+   5. Base Root Rules, Dynamic Type, Reduced Motion & Forced Colors
    ========================================================================== */
 
 @layer base {
@@ -432,7 +1023,8 @@
   /* Dynamic Type scaling on iOS. The `font` shorthand resets font-family, line-height,
      font-variant-numeric (plus font-feature-settings, font-kerning, and font-optical-sizing,
      none of which are set above), so every declared font property is restated after it.
-     Real-device WebKit behaviour remains unverified until K5. */
+     `-apple-system-body` drives the root font-size while `var(--font-sans)` keeps Figtree.
+     Real-device WebKit behaviour remains tracked under K5. */
   @supports (font: -apple-system-body) {
     html {
       font: -apple-system-body;
@@ -527,7 +1119,7 @@
 }
 
 /* ==========================================================================
-   4. Tailwind CSS 4 `@theme inline` bridge (reference for `apps/web/src/app/styles.css`)
+   6. Tailwind CSS 4 `@theme inline` bridge (reference for `apps/web/src/app/styles.css`)
    Only non-cyclic `--color-*` aliases belong here. Do NOT add self-referential
    entries like `--font-sans: var(--font-sans)` or `--radius-md: var(--radius-md)`
    (see `tokens.md` §5 for Tailwind v4 namespace overlap rules).

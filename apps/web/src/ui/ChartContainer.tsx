@@ -94,7 +94,40 @@ export function ChartContainer<R extends string = string>({
   const [showTable, setShowTable] = useState(false);
   const [plotError, setPlotError] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [themeRev, setThemeRev] = useState(0);
   const hostRef = useRef<HTMLDivElement | null>(null);
+
+  // Re-read CSS custom properties and redraw uPlot whenever theme or contrast changes.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const bump = () => {
+      setThemeRev((rev) => rev + 1);
+    };
+
+    const observer = typeof MutationObserver !== 'undefined' ? new MutationObserver(bump) : null;
+    observer?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'data-contrast'],
+    });
+
+    const colorSchemeQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
+    const contrastQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-contrast: more)')
+        : null;
+
+    colorSchemeQuery?.addEventListener('change', bump);
+    contrastQuery?.addEventListener('change', bump);
+
+    return () => {
+      observer?.disconnect();
+      colorSchemeQuery?.removeEventListener('change', bump);
+      contrastQuery?.removeEventListener('change', bump);
+    };
+  }, []);
 
   const hasData = labels.length > 0 && series.some((s) => s.values.some((v) => v !== null));
 
@@ -120,8 +153,8 @@ export function ChartContainer<R extends string = string>({
         const UPlotCtor = mod.default;
         // Fallback hex values mirror dark-theme tokens (`--chart-axis`, `--chart-grid`, `--chart-1`)
         // and apply only if CSS custom properties resolve empty.
-        const axisColor = readCssColor('--chart-axis', '#9aa5b1');
-        const gridColor = readCssColor('--chart-grid', '#2b3037');
+        const axisColor = readCssColor('--chart-axis', '#a5b0be');
+        const gridColor = readCssColor('--chart-grid', '#262e3a');
         const width = Math.max(260, Math.floor(container.clientWidth) || 320);
 
         const uplotSeries: uPlot.Series[] = [
@@ -129,7 +162,7 @@ export function ChartContainer<R extends string = string>({
           ...series.map((s, idx) => {
             const style =
               CHART_SERIES_STYLES[idx % CHART_SERIES_STYLES.length] ?? CHART_SERIES_STYLES[0];
-            const stroke = readCssColor(style?.colorToken ?? '--chart-1', '#3b9aff');
+            const stroke = readCssColor(style?.colorToken ?? '--chart-1', '#b8a6f8');
             const cfg: uPlot.Series = {
               label: s.label,
               stroke,
@@ -209,7 +242,7 @@ export function ChartContainer<R extends string = string>({
       instance?.destroy();
       setHoveredIdx(null);
     };
-  }, [hasData, height, isLoading, labels, resolvedX, series, showTable]);
+  }, [hasData, height, isLoading, labels, resolvedX, series, showTable, themeRev]);
 
   const activeIdx =
     hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < labels.length ? hoveredIdx : null;

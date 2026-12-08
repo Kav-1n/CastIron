@@ -17,7 +17,7 @@ describe('lib/storage', () => {
     vi.restoreAllMocks();
   });
 
-  it('enumerates all seven device-local keys', () => {
+  it('enumerates all eight device-local keys', () => {
     expect(DEVICE_KEYS).toEqual([
       'castiron.today.cards',
       'castiron.shortcuts.enabled',
@@ -26,6 +26,7 @@ describe('lib/storage', () => {
       'castiron.targetsSetup.dismissed',
       'castiron.install.dismissedUntil',
       'castiron.askAi.noticeSeen',
+      'castiron.theme',
     ]);
   });
 
