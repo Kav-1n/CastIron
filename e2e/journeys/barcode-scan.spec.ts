@@ -2,7 +2,7 @@ import { OFF_CHECK_LABEL_CODE, OFF_CHECK_LABEL_NAME } from '../fixtures/nutritio
 import { prepareFakeCameraFeed } from '../support/camera';
 import { expect, expectNoAxeViolations, test } from '../support/journey';
 import { installNetworkGuard } from '../support/network';
-import { localDay, returningSettings, seedJourney } from '../support/records';
+import { browserUtcDay, returningSettings, seedJourney } from '../support/records';
 
 /**
  * Journey 3: Barcode Scan end-to-end (`TD-2`, `FD-3`, `FD-4`, `PL-1`).
@@ -16,8 +16,10 @@ const SHARD_NAME = "Cookies N' Cream Deluxe Ice Cream";
 
 const fakeCamera = await prepareFakeCameraFeed(SHARD_GTIN, 'q1-barcode-scan.y4m');
 
+// Keep real browser clock so Chromium fake-camera video frame polling runs undisturbed; pin UTC timezone cleanly.
 test.use({
   serviceWorkers: 'block',
+  timezoneId: 'UTC',
   permissions: async ({ browserName }, use) => {
     await use(browserName === 'chromium' ? ['camera'] : []);
   },
@@ -33,8 +35,9 @@ test('[TD-2] [FD-3] [FD-4] [PL-1] scan from Today, consent to Open Food Facts wi
 }, testInfo) => {
   // Barcode camera/manual shard scan, Open Food Facts consent lookup, and offline re-log need slow timeout.
   test.slow();
-  const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4963';
-  const today = localDay();
+  const baseURL = testInfo.project.use.baseURL;
+  if (!baseURL) throw new Error('Playwright project.use.baseURL must be set');
+  const today = await browserUtcDay(page);
 
   const network = await installNetworkGuard(context, {
     baseURL,
@@ -75,12 +78,7 @@ test('[TD-2] [FD-3] [FD-4] [PL-1] scan from Today, consent to Open Food Facts wi
       });
       await result.getByRole('button', { name: /^Add to / }).click();
     } else {
-      const manualBtn = page.getByRole('button', { name: 'Enter barcode manually' });
       const field = page.getByRole('textbox', { name: 'Barcode number' });
-      await expect(field.or(manualBtn)).toBeVisible({ timeout: 20_000 });
-      if (!(await field.isVisible())) {
-        await manualBtn.click({ timeout: 5_000 }).catch(() => undefined);
-      }
       await expect(field).toBeVisible({ timeout: 20_000 });
       await field.fill(SHARD_GTIN);
       await field.press('Enter');
@@ -106,12 +104,7 @@ test('[TD-2] [FD-3] [FD-4] [PL-1] scan from Today, consent to Open Food Facts wi
     }
     await page.goto(`/food/${today}/scan`);
     await expect(page.getByTestId('scan-page')).toBeVisible({ timeout: 20_000 });
-    const manualBtn = page.getByRole('button', { name: 'Enter barcode manually' });
     const field = page.getByRole('textbox', { name: 'Barcode number' });
-    await expect(field.or(manualBtn)).toBeVisible({ timeout: 20_000 });
-    if (!(await field.isVisible())) {
-      await manualBtn.click({ timeout: 5_000 }).catch(() => undefined);
-    }
     await expect(field).toBeVisible({ timeout: 20_000 });
     await field.fill(OFF_CHECK_LABEL_CODE);
     await field.press('Enter');
@@ -129,6 +122,7 @@ test('[TD-2] [FD-3] [FD-4] [PL-1] scan from Today, consent to Open Food Facts wi
     await expect(result).toContainText('Open Database License (ODbL)');
     const width = page.viewportSize()?.width ?? 0;
     await expectNoAxeViolations(page, {
+      // At >=1024px ScanPage renders inside a React Aria modal that marks background <main> and <h1> aria-hidden, causing page-level false positives.
       disableRules: width >= 1024 ? ['landmark-one-main', 'page-has-heading-one'] : [],
     });
 

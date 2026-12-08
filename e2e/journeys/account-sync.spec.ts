@@ -7,30 +7,30 @@ import {
   waitForSyncStatus,
 } from '../support/accounts';
 import { expect, expectNoAxeViolations, test } from '../support/journey';
-import { localDay, makeWaterLog, returningSettings, seedJourney } from '../support/records';
+import { browserUtcDay, makeWaterLog, returningSettings, seedJourney } from '../support/records';
 
 /**
  * Journey 9: Multi-device account & E2EE sync (`AC-1`, `AC-2`, `AC-3`, `AC-4`, `TD-3`, `TR-9`).
  * Exercises two live browser contexts against the local Node server:
- * - Device A creates account + kit with local data (`localOnly` -> `syncing` -> `upToDate`)
+ * - Device A creates account + kit with local data (`localOnly` -> `Synced`)
  * - Device B signs in choosing Merge (and Device C verifies Replace/Discard)
  * - Offline edits on B + online edits on A converge identically on both
  * - Active workout started on A appears on B after sync (`TR-9`)
  * - A revokes B's session -> B transitions to `signedOut` (`Sign in to sync`)
  */
 
-// Deliberate offline API/asset fetch aborts during Device B's simulated offline phase, plus expected 401 when Device B syncs after AC-4 revocation.
+// Deliberate offline API/asset fetch aborts scoped ONLY to Device B's offline block, plus expected 401 on Device B's post-revoke sync.
 const OFFLINE_ALLOWANCE = [
   /^console\.error: Failed to load resource: (?:net::ERR_INTERNET_DISCONNECTED|The Internet connection appears to be offline\.|WebKit encountered an internal error) \(https?:\/\/[^/]+\/(?:api\/|data\/|assets\/[\w.-]+\.js:)/,
 ];
-const DEVICE_B_ALLOWANCE = [
-  ...OFFLINE_ALLOWANCE,
+const REVOKED_401_ALLOWANCE = [
   /^console\.error: Failed to load resource: the server responded with a status of 401 \(Unauthorized\) \(https?:\/\/[^/]+\/api\/sync\//,
 ];
 
+// Keep real browser clock here because multi-device sync/auth validates HLC and session timestamps against the live Node server; pin UTC timezone cleanly.
 test.use({
   serviceWorkers: 'block',
-  allowedConsoleErrors: OFFLINE_ALLOWANCE,
+  timezoneId: 'UTC',
 });
 
 /** Client-side SPA navigation between primary tabs without hard-reloading mid-sync (prevents WebKit aborted fetch pageerrors). */
@@ -114,7 +114,7 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
 }, testInfo) => {
   // Multi-device Argon2id signup/sign-in, convergence, active workout sync, and session revoke needs 240s.
   test.setTimeout(240_000);
-  const today = localDay();
+  const today = await browserUtcDay(page);
   const credsA = uniqueCredentials(testInfo, { prefix: 'synca', deviceName: 'Device A' });
   const credsB = { ...credsA, deviceName: 'Device B' };
   const credsC = { ...credsA, deviceName: 'Device C' };
@@ -137,7 +137,8 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     await expect(page.getByText('300 ml').first()).toBeVisible({ timeout: 15_000 });
   });
 
-  const deviceB = await newDevice({ slot: 1, allowedConsoleErrors: DEVICE_B_ALLOWANCE });
+  // Device B starts with ZERO console allowance; offline and post-revoke 401 allowances are scoped strictly via withAllowedErrors.
+  const deviceB = await newDevice({ slot: 1 });
 
   await test.step('AC-2: Device B seeds local data and signs in choosing Merge', async () => {
     await seedJourney(deviceB.page, {
@@ -165,20 +166,23 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     });
     const waterPanelB = deviceB.page.getByTestId('water-panel');
     await expect(waterPanelB).toContainText('750 ml', { timeout: 20_000 });
-    // Route /api/** with internetdisconnected (matching e2e/sync.spec.ts) so lazy engine chunks can still run while API calls fail.
-    await deviceB.page.route('**/api/**', (route) => route.abort('internetdisconnected'));
-    await waterPanelB.getByRole('button', { name: 'Add 250 ml water' }).click();
-    await expect(waterPanelB).toContainText('1,000 ml', {
-      timeout: 15_000,
+    await deviceB.withAllowedErrors(OFFLINE_ALLOWANCE, async () => {
+      // Route /api/** with internetdisconnected (matching e2e/sync.spec.ts) so lazy engine chunks can still run while API calls fail.
+      await deviceB.page.route('**/api/**', (route) => route.abort('internetdisconnected'));
+      await waterPanelB.getByRole('button', { name: 'Add 250 ml water' }).click();
+      await expect(waterPanelB).toContainText('1,000 ml', {
+        timeout: 15_000,
+      });
+      // On mobile (<1024px) SyncBadge lives on Today; use SPA navigation so the in-memory sync engine status persists.
+      await goPrimaryTabViaUi(deviceB.page, 'Today');
+      // Trigger push if debouncer is still queued under server load, or wait for offline/retrying status.
+      await waitForSyncStatus(
+        deviceB.page,
+        /^Sync status: (?:Offline(?: · \d+ saved)?|Retrying sync)/,
+        30_000,
+      );
+      await deviceB.page.unroute('**/api/**');
     });
-    // On mobile (<1024px) SyncBadge lives on Today; use SPA navigation so the in-memory sync engine status persists.
-    await goPrimaryTabViaUi(deviceB.page, 'Today');
-    // Trigger push if debouncer is still queued under server load, or wait for offline/retrying status.
-    await waitForSyncStatus(
-      deviceB.page,
-      /^Sync status: (?:Offline(?: · \d+ saved)?|Retrying sync)/,
-      30_000,
-    );
 
     // Device A starts an active workout online and completes a set
     await goPrimaryTabViaUi(page, 'Train');
@@ -201,9 +205,6 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
 
     // Device B comes back online -> syncs offline water edit & pulls A's active workout
-    await deviceB.page.unroute('**/api/**');
-    await deviceB.context.setOffline(true);
-    await deviceB.context.setOffline(false);
     await syncInPlaceViaBadge(deviceB.page);
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
 
@@ -237,14 +238,16 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     await expect(deviceBItem).toHaveCount(0, { timeout: 15_000 });
 
     // Trigger sync on Device B -> hits 401 -> Sync status becomes "Sign in to sync" (signedOut)
-    await goPrimaryTabViaUi(deviceB.page, 'Today');
-    await syncInPlaceViaBadge(deviceB.page);
-    await waitForSyncStatus(deviceB.page, /^Sync status: Sign in to sync/, 20_000);
+    await deviceB.withAllowedErrors(REVOKED_401_ALLOWANCE, async () => {
+      await goPrimaryTabViaUi(deviceB.page, 'Today');
+      await syncInPlaceViaBadge(deviceB.page);
+      await waitForSyncStatus(deviceB.page, /^Sync status: Sign in to sync/, 20_000);
+    });
     await expectNoAxeViolations(page);
   });
 
   await test.step('AC-2 (Discard/Replace path): Device C signs in choosing Replace and discards local logs', async () => {
-    const deviceC = await newDevice({ slot: 2, allowedConsoleErrors: OFFLINE_ALLOWANCE });
+    const deviceC = await newDevice({ slot: 2 });
     await seedJourney(deviceC.page, {
       settings: [returningSettings()],
       waterLogs: [waterDiscard],

@@ -1,17 +1,24 @@
 import { OFF_FOUND_CODE, OFF_FOUND_NAME } from '../fixtures/nutrition/off';
-import { expect, test } from '../support/journey';
-import { collectExternalResourceOrigins, installNetworkGuard } from '../support/network';
-import { localDay } from '../support/records';
+import { expect, expectNoAxeViolations, test } from '../support/journey';
+import {
+  collectExternalResourceOrigins,
+  installNetworkGuard,
+  installResourceOriginTracker,
+} from '../support/network';
+import { installClock } from '../support/records';
 
 /**
  * Journey 13: Privacy — zero third-party traffic (Deliverable 5, ARCH §13 "Anyone else: nothing").
  * Test 1 runs a full journey (onboarding, food search & log, a workout, progress, export) with Open Food Facts
  * consent denied and asserts zero requests to any non-app origin across both `context.on('request')` and
- * `performance.getEntriesByType('resource')`.
+ * `performance.getEntriesByType('resource')` accumulated across every screen navigation.
  * Test 2 grants consent and asserts only the two Open Food Facts hosts (`world.openfoodfacts.org`,
  * `search.openfoodfacts.org`) were contacted, all served through stubs with non-zero hit counts.
  */
-test.use({ serviceWorkers: 'block' });
+test.use({
+  serviceWorkers: 'block',
+  timezoneId: 'UTC',
+});
 
 test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero requests to any third-party origin', async ({
   page,
@@ -27,10 +34,18 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   );
   // Cross-route denied-consent privacy audit (onboarding through workout and JSON export) needs slow timeout.
   test.slow();
-  const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4963';
+  const baseURL = testInfo.project.use.baseURL;
+  if (!baseURL) throw new Error('Playwright project.use.baseURL must be set');
   const appOrigin = new URL(baseURL).origin;
+  await installResourceOriginTracker(page);
+  const resourceOrigins = new Set<string>();
+  const recordOrigins = async (): Promise<void> => {
+    for (const origin of await collectExternalResourceOrigins(page, appOrigin)) {
+      resourceOrigins.add(origin);
+    }
+  };
   const guard = await installNetworkGuard(context, { baseURL, blockAllExternal: true });
-  const today = localDay();
+  const { today } = await installClock(page, '2026-12-06T10:00:00.000Z');
 
   // Onboarding (quick Skip setup -> then configure privacy deny in Settings)
   await page.goto('/');
@@ -41,6 +56,8 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
     timeout: 15_000,
   });
   await page.waitForLoadState('networkidle');
+  await expectNoAxeViolations(page);
+  await recordOrigins();
 
   await page.goto('/settings/privacy');
   await expect(
@@ -48,11 +65,13 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   ).toBeVisible({
     timeout: 15_000,
   });
+  await expectNoAxeViolations(page);
   await page
     .locator('label')
     .filter({ has: page.getByRole('radio', { name: /^Never allow/i }) })
     .click();
   await page.waitForLoadState('networkidle');
+  await recordOrigins();
 
   // Food search & log
   await page.goto(`/food/${today}/add?tab=search`);
@@ -69,6 +88,7 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
     timeout: 15_000,
   });
   await page.waitForLoadState('networkidle');
+  await recordOrigins();
 
   // Attempt barcode miss while OFF consent is denied -> zero external requests
   await page.goto(`/food/${today}/scan`);
@@ -78,6 +98,7 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   await denyField.press('Enter');
   await expect(page.getByText(/denied|privacy settings/i).first()).toBeVisible({ timeout: 15_000 });
   await page.waitForLoadState('networkidle');
+  await recordOrigins();
 
   // Workout
   await page.goto('/train');
@@ -100,14 +121,21 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
     timeout: 20_000,
   });
   await page.waitForLoadState('networkidle');
+  await recordOrigins();
 
   // Progress & Export
   await page.goto('/progress');
   await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible({
     timeout: 20_000,
   });
+  await expectNoAxeViolations(page);
   await page.waitForLoadState('networkidle');
+  await recordOrigins();
   await page.goto('/data');
+  await expect(page.getByRole('heading', { level: 1, name: /Export & Import/i })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expectNoAxeViolations(page);
   if (browserName === 'chromium') {
     const dlPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export JSON' }).click();
@@ -118,11 +146,12 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
       page.getByText(/^Saved castiron-export-\d{4}-\d{2}-\d{2}\.json\.$/).first(),
     ).toBeVisible();
   }
+  await recordOrigins();
 
   expect(guard.unexpectedExternal).toEqual([]);
   expect([...guard.externalOrigins]).toEqual([]);
   expect(guard.off.all()).toBe(0);
-  expect(await collectExternalResourceOrigins(page, appOrigin)).toEqual([]);
+  expect([...resourceOrigins]).toEqual([]);
 });
 
 test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubbed OFF hosts', async ({
@@ -138,14 +167,22 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
   );
   // Consented Open Food Facts barcode lookup and branded search stubbing flow needs slow timeout.
   test.slow();
-  const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4963';
+  const baseURL = testInfo.project.use.baseURL;
+  if (!baseURL) throw new Error('Playwright project.use.baseURL must be set');
   const appOrigin = new URL(baseURL).origin;
+  await installResourceOriginTracker(page);
+  const resourceOrigins = new Set<string>();
+  const recordOrigins = async (): Promise<void> => {
+    for (const origin of await collectExternalResourceOrigins(page, appOrigin)) {
+      resourceOrigins.add(origin);
+    }
+  };
   const guard = await installNetworkGuard(context, {
     baseURL,
     initialProducts: { [OFF_FOUND_CODE]: 'found' },
     initialSearch: 'oats',
   });
-  const today = localDay();
+  const { today } = await installClock(page, '2026-12-06T10:00:00.000Z');
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Skip setup and go straight to app' }).click();
@@ -163,6 +200,7 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
     page.getByTestId('scan-result').getByRole('heading', { name: OFF_FOUND_NAME }),
   ).toBeVisible({ timeout: 20_000 });
   await page.waitForLoadState('networkidle');
+  await recordOrigins();
 
   // Consented OFF branded name search (wait for local search list to settle before clicking OFF button)
   await page.goto(`/food/${today}/add?tab=search`);
@@ -172,6 +210,7 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
   await expect(page.getByText(/Open Database License \(ODbL\)/).first()).toBeVisible({
     timeout: 20_000,
   });
+  await recordOrigins();
 
   expect(guard.off.products.length).toBeGreaterThanOrEqual(1);
   expect(guard.off.searches.length).toBeGreaterThanOrEqual(1);
@@ -181,7 +220,6 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
     'https://search.openfoodfacts.org',
     'https://world.openfoodfacts.org',
   ]);
-  const resourceOrigins = await collectExternalResourceOrigins(page, appOrigin);
   for (const origin of resourceOrigins) {
     expect(['https://search.openfoodfacts.org', 'https://world.openfoodfacts.org']).toContain(
       origin,

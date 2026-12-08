@@ -74,7 +74,7 @@ test('[TG-2] [TG-3] [NU-6] [BD-1] [TD-1] two weeks of weigh-ins and completed da
       defaultTargets({
         mode: 'adaptive',
         goal: 'maintain',
-        checkInWeekday: checkInDate.getDay(),
+        checkInWeekday: checkInDate.getUTCDay(),
       }),
     ],
     checkIns: [makeCheckIn(shiftDay(today, -20), 2200, { kind: 'initial', goal: 'maintain' })],

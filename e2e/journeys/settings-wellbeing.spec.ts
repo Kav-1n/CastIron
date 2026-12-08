@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, expectNoAxeViolations, test } from '../support/journey';
 import {
-  atLocalHour,
+  atUtcHour,
   defaultTargets,
   FIXTURE_OATS,
-  localDay,
+  installClock,
   makeCheckIn,
   makeCompletedWorkout,
   makeDiaryEntry,
@@ -15,21 +15,24 @@ import {
 } from '../support/records';
 
 /**
- * Journey 12: Settings & Wellbeing (`WB-1`, `WB-2`, `WB-6`, `PL-8`, `TR-11`).
- * - Turning on Numbers-light hides energy and weight values across Today, Food, Progress, Check-in, and the
- *   generated workout share card PNG (`TR-11`).
- * - Changing mass and energy units in Settings (`PL-8`) applies consistently across Food, Train, and Progress.
+ * Journey 12: Settings & Wellbeing (`WB-2`, `WB-6`, `PL-8`, `TR-11`).
+ * - Turning on Numbers-light hides energy and weight values across Today, Food, Progress, Check-in, and triggers
+ *   a valid workout share card PNG download (`TR-11`; neutral over-target copy `[WB-1]` is verified in `food-logging.spec.ts`).
+ * - Changing mass and energy units in Settings (`PL-8`) applies consistently across Food, Train, and Body.
  * Note: Update deferral during an active workout (`PL-2`) is already covered end-to-end by B8 in
  * `e2e/settings-general.spec.ts`.
  */
-test.use({ serviceWorkers: 'block' });
+test.use({
+  serviceWorkers: 'block',
+  timezoneId: 'UTC',
+});
 
-test('[WB-1] [WB-2] [WB-6] [PL-8] [TR-11] Numbers-light hides energy & weight across all surfaces and share card, and unit changes propagate across Food, Train, and Progress', async ({
+test('[WB-2] [WB-6] [PL-8] [TR-11] Numbers-light hides energy & weight across all surfaces and downloads share card PNG, and unit changes propagate across Food, Train, and Body', async ({
   page,
 }) => {
   // Cross-feature wellbeing, axe, workout unit inheritance, and share card flow needs slow timeout.
   test.slow();
-  const today = localDay();
+  const { today } = await installClock(page, '2026-12-06T10:00:00.000Z');
   const yesterday = shiftDay(today, -1);
 
   await page.addInitScript(() => {
@@ -67,17 +70,17 @@ test('[WB-1] [WB-2] [WB-6] [PL-8] [TR-11] Numbers-light hides energy & weight ac
       makeDiaryEntry(FIXTURE_OATS, {
         day: today,
         grams: 100,
-        loggedAt: atLocalHour(today, 8, 0),
+        loggedAt: atUtcHour(today, 8, 0),
       }),
       makeDiaryEntry(FIXTURE_OATS, {
         day: yesterday,
         grams: 100,
-        loggedAt: atLocalHour(yesterday, 8, 0),
+        loggedAt: atUtcHour(yesterday, 8, 0),
       }),
       makeDiaryEntry(FIXTURE_OATS, {
         day: shiftDay(today, -2),
         grams: 100,
-        loggedAt: atLocalHour(shiftDay(today, -2), 8, 0),
+        loggedAt: atUtcHour(shiftDay(today, -2), 8, 0),
       }),
     ],
     bodyMetrics: [makeWeightMetric(yesterday, 82), makeWeightMetric(today, 82)],
@@ -103,18 +106,22 @@ test('[WB-1] [WB-2] [WB-6] [PL-8] [TR-11] Numbers-light hides energy & weight ac
     await expect(page.getByRole('main')).not.toContainText(/\bkcal\b|\bkJ\b/i);
     await expect(page.getByRole('main')).not.toContainText(/82(\.0)?\s*kg/i);
 
-    // Food diary hides kcal/kJ
+    // Food diary renders seeded entry (positive anchor) while hiding kcal/kJ
     await page.goto(`/food/${today}`);
     await expect(page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
       timeout: 15_000,
     });
+    await expect(
+      page.getByRole('button', { name: new RegExp(`^Edit ${FIXTURE_OATS.name}`) }),
+    ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('main')).not.toContainText(/\bkcal\b|\bkJ\b/i);
 
-    // Progress hides body weight & kcal/kJ
+    // Progress renders overview nutrition card (positive anchor) while hiding body weight & kcal/kJ
     await page.goto('/progress');
     await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible({
       timeout: 20_000,
     });
+    await expect(page.getByTestId('overview-nutrition')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('overview-body')).toHaveCount(0);
     await expect(page.getByRole('main')).not.toContainText(/\bkcal\b|\bkJ\b/i);
 
@@ -131,7 +138,7 @@ test('[WB-1] [WB-2] [WB-6] [PL-8] [TR-11] Numbers-light hides energy & weight ac
     await expect(page.getByText(/^Not medical advice\./)).toBeVisible({ timeout: 15_000 });
   });
 
-  await test.step('TR-11 & WB-2: workout share card generates a valid PNG while Numbers-light is active', async () => {
+  await test.step('TR-11 & WB-2: workout share card generates a valid non-empty PNG while Numbers-light is active', async () => {
     await page.goto(`/train/workout/${String(completed.workout['id'])}`);
     await expect(page.getByRole('button', { name: 'Share summary card' })).toBeVisible({
       timeout: 20_000,
@@ -144,11 +151,16 @@ test('[WB-1] [WB-2] [WB-6] [PL-8] [TR-11] Numbers-light hides energy & weight ac
     const filePath = await download.path();
     expect(filePath).toBeTruthy();
     const bytes = readFileSync(filePath);
-    expect(bytes.subarray(0, 4).toString('hex')).toBe('89504e47');
+    expect(bytes.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(bytes.subarray(12, 16).toString('ascii')).toBe('IHDR');
+    expect(bytes.readUInt32BE(16)).toBeGreaterThanOrEqual(400);
+    expect(bytes.readUInt32BE(20)).toBeGreaterThanOrEqual(400);
+    expect(bytes.includes(Buffer.from('IDAT', 'ascii'))).toBe(true);
+    expect(bytes.includes(Buffer.from('IEND', 'ascii'))).toBe(true);
     expect(bytes.length).toBeGreaterThan(1024);
   });
 
-  await test.step('PL-8 & WB-1: turn Numbers-light off, switch to lb and kJ in Settings, and verify across Food, Train, and Progress', async () => {
+  await test.step('PL-8: turn Numbers-light off, switch to lb and kJ in Settings, and verify across Food, Body, and Train', async () => {
     await page.goto('/settings/wellbeing');
     const nlSwitch = page.getByRole('switch', { name: /^Numbers-light mode/ });
     await page.locator('label').filter({ has: nlSwitch }).click();

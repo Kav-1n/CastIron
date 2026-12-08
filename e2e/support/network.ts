@@ -90,16 +90,58 @@ export async function collectExternalResourceOrigins(
 ): Promise<string[]> {
   return page.evaluate((origin) => {
     const found = new Set<string>();
-    for (const entry of performance.getEntriesByType('resource')) {
+    const addEntry = (name: string) => {
       try {
-        const url = new URL(entry.name);
+        const url = new URL(name);
         if ((url.protocol === 'http:' || url.protocol === 'https:') && url.origin !== origin) {
           found.add(url.origin);
         }
       } catch {
         // Ignore non-URL resource names.
       }
+    };
+    for (const entry of performance.getEntriesByType('resource')) addEntry(entry.name);
+    try {
+      const stored = JSON.parse(sessionStorage.getItem('q1:resource-origins') ?? '[]') as string[];
+      for (const item of stored) addEntry(item);
+    } catch {
+      // Ignore storage read errors on opaque origins.
     }
     return [...found].sort();
   }, appOrigin);
+}
+
+/**
+ * Installs a `PerformanceObserver` init script that accumulates resource origins into `sessionStorage`
+ * across full-page `page.goto()` navigations so {@link collectExternalResourceOrigins} covers the full journey.
+ */
+export async function installResourceOriginTracker(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const KEY = 'q1:resource-origins';
+    const record = (name: string) => {
+      try {
+        const url = new URL(name);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+        const current = new Set<string>(
+          JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as string[],
+        );
+        if (!current.has(url.origin)) {
+          current.add(url.origin);
+          sessionStorage.setItem(KEY, JSON.stringify([...current]));
+        }
+      } catch {
+        // Ignore non-URL or storage errors on opaque origins.
+      }
+    };
+    if (typeof PerformanceObserver === 'function') {
+      try {
+        const observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) record(entry.name);
+        });
+        observer.observe({ type: 'resource', buffered: true });
+      } catch {
+        // Unsupported entryType in older WebKit builds; fallback relies on direct getEntriesByType calls.
+      }
+    }
+  });
 }

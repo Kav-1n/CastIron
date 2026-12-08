@@ -56,6 +56,8 @@ export interface DeviceSession {
   readonly page: Page;
   readonly watch: ConsoleWatch;
   readonly slot: number;
+  /** Verifies zero unexpected errors/CSP violations for a scoped block allowing `patterns` only during `fn`. */
+  withAllowedErrors: (patterns: readonly RegExp[], fn: () => Promise<void>) => Promise<void>;
   /** Asserts no CSP violations and no unexpected console/page errors on this device context (idempotent after close). */
   verify: () => Promise<void>;
   /** Verifies errors/CSP and closes the device context. */
@@ -154,6 +156,23 @@ export async function createDevice(
   let closed = false;
   let verified = false;
 
+  const withAllowedErrors = async (
+    patterns: readonly RegExp[],
+    fn: () => Promise<void>,
+  ): Promise<void> => {
+    expect(
+      unexpectedErrors(watch.errors, allowed),
+      'Device context unexpected console or page errors before scoped block',
+    ).toEqual([]);
+    const startIdx = watch.errors.length;
+    await fn();
+    const scopedErrors = watch.errors.splice(startIdx);
+    expect(
+      unexpectedErrors(scopedErrors, [...allowed, ...patterns]),
+      'Device context unexpected console or page errors inside scoped block',
+    ).toEqual([]);
+  };
+
   const verify = async (): Promise<void> => {
     if (verified) return;
     verified = true;
@@ -183,5 +202,5 @@ export async function createDevice(
     await context.close();
   };
 
-  return { context, page, watch, slot, verify, close };
+  return { context, page, watch, slot, withAllowedErrors, verify, close };
 }
