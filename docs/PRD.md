@@ -206,6 +206,15 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   An active workout resumes after app restart and is visible on other devices after sync.
 - **TR-10 (S) Readiness check-in** (1–5) at start; feeds deload signals (§10).
 - **TR-11 (S) Share card:** a generated image of the workout summary shared via the system share sheet.
+- **TR-12 (M) Repeat a past workout** (Kavin, 2026-12-08): from a completed workout, start a new one with the same
+  exercises, order, superset groups, rest and slot notes, and its logged sets (warm-ups included) as the plan; the
+  readiness check-in applies; not while another workout is active. A past workout can also be saved as a routine.
+- **TR-13 (M) Edit workout times** (Kavin, 2026-12-08): change a completed workout's date, start and end time, or an
+  active workout's start time. Times can't be in the future, an end before the start falls on the next day, and
+  the change can be undone.
+- **TR-14 (M) Rest control on every exercise** (Kavin, 2026-12-08): each exercise card in the logger and in the
+  routine editor shows its rest ("Rest 2:00", "Rest off") with presets Off, 1:00, 1:30, 2:00, 3:00, a custom value
+  and the default.
 
 ### 6.7 Routines, programs and progression (PG)
 - **PG-1 (M) Routines:** exercises, sets with rep ranges, target RIR/RPE, rest, superset groups, per-exercise
@@ -229,6 +238,9 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   default; starting a routine the gym can't do as planned offers a one-session adaptation that leaves the routine
   unchanged; a whole program can be adapted in one write with Undo; all of it works offline, free, without an
   account.
+- **PG-9 (S) Estimated routine duration** (Kavin, 2026-12-08): routine cards, the routine header and the editor show
+  "about 45 min", computed from the planned sets, rest and supersets (45 s per untimed set, 60 s setup per
+  exercise, rounded to 5 minutes).
 
 ### 6.8 Progress (PR)
 - **PR-1 (M) Strength Score** 0–600 overall and per group (Legs, Back, Chest, Shoulders, Arms) with level labels,
