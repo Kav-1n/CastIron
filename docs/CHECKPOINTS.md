@@ -1504,3 +1504,16 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - New known issues: K38 (above), K39 (the muscle map's mid-back), K40 (layout shift on `/food` and the finish
   sheet) and K41 (the page behind the finish sheet at 200% text).
 - Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 08:00 UTC — P2b merged; UI-refresh Part A started; K38 round 2; CH-1 re-review
+- **P2b** (platform polish) is merged (`75a9040`, 07:46 UTC; Claude Sonnet review PASS, 0 blockers, 0 majors).
+  One shared shell chunk (K32) brings the initial route from 188.15 to 182.95 KB gzip, and the Button no longer
+  leaves a stray screen-reader node (K33). The post-merge checks passed; batch 8 gates the push.
+- **UI-refresh** Part A (Gemini Neon) started at 07:53 UTC from the P2b merge: shell, navigation, Today and the
+  shared components, plus the K36 remainder (one unload-quiet lazy helper for every lazy component). Part B
+  (Claude Opus) merges the integration branch and now owns the deload banner.
+- **K38** round 1 passed the coordinator's review; round 2 adds the Diagnostics check and a lasting status line.
+- **CH-1** fix round 1 (`2b3e268`) is built; the original Claude Opus reviewer re-checks it.
+- **Batch 7** started at 07:43 UTC on `be3df69` (K37 plus docs).
+- **UI-glyphs** passed re-review 2; the sheets are with Kavin through Elilarasi, and it merges after his answer.
+- Reporting rule (Arasan, 07:43 UTC): questions for Kavin go only through Elilarasi.
