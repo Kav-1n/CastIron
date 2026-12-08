@@ -150,6 +150,54 @@ describe('nutrition/search client', () => {
     expect(client.failed).toBe(true);
   });
 
+  it('is not marked failed when a re-read the worker rejects, and the next search still answers (K65 m-1)', async () => {
+    const lost = new Error('DatabaseClosedError: the connection was lost');
+    lost.name = 'DatabaseClosedError';
+    const api = fakeApi({ refresh: vi.fn(() => Promise.reject(lost)) });
+    const client = createSearchClient(() => ({ api }));
+    await client.ready();
+
+    await client.refresh(['catalogFoods']);
+    expect(api.refresh).toHaveBeenCalledWith(['catalogFoods']);
+    expect(client.failed).toBe(false);
+    expect((await client.search('oats'))?.total).toBe(7);
+    expect(api.search).toHaveBeenCalledTimes(1);
+    expect(client.failed).toBe(false);
+  });
+
+  it('still marks the client failed when the worker dies during a re-read (K65 m-1)', async () => {
+    const failure = Promise.reject(new Error('crashed'));
+    failure.catch(() => undefined);
+    const api = fakeApi({ refresh: vi.fn(() => new Promise<void>(() => undefined)) });
+    const client = createSearchClient(() => ({ api, failure }));
+    await client.refresh(['catalogFoods']);
+    expect(client.failed).toBe(true);
+  });
+
+  it('does not make a later connection wait for a refresh the closed worker never settled (K65 n-1)', async () => {
+    const stuck = fakeApi({ refresh: vi.fn(() => new Promise<void>(() => undefined)) });
+    const fresh = fakeApi();
+    const apis = [stuck, fresh];
+    const client = createSearchClient(() => ({ api: apis.shift() ?? fresh }));
+    await client.ready();
+
+    void client.refresh(['catalogFoods']);
+    client.dispose();
+
+    let answered: string | null = null;
+    void client.search('oats').then((answer) => {
+      answered = answer?.query ?? null;
+    });
+    await vi.waitFor(
+      () => {
+        expect(answered).toBe('oats');
+      },
+      { timeout: 1000 },
+    );
+    expect(fresh.search).toHaveBeenCalledTimes(1);
+    expect(stuck.search).not.toHaveBeenCalled();
+  });
+
   it('shares one client per tab and lets tests replace it', () => {
     const dispose = vi.fn();
     const fake = { dispose } as unknown as SearchClient;
