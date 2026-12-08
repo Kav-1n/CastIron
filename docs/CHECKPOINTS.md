@@ -1683,3 +1683,19 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Batch 9** was at about test 720 of the iPhone project at 12:10. Failures so far: AC-4 (K52) and TR-1 (search
   p95 54.7 ms) on Chromium, `checkin-flow.spec.ts:159` and `progress-exercise.spec.ts:100` on the iPhone (K36's
   module import).
+
+## 2026-12-08 12:40 UTC — Q2 follow-up merged; R-3 to UI-refresh A; batch 10 can test a candidate merge
+- **Q2 follow-up** merged (`7b1afcd`, 12:36; `c7da406`). K53 is fixed: on `EPERM` or `EACCES` the Node server logs
+  one `db_mode_unchanged` warning (the octal mode, no path) and starts; other errors stay fatal. Also R-2 (three
+  Q2-report citations), R-4 (the /64 429 test on a fixed clock), R-6 (`deploy-cloudflare.md` §4.2 and §4.3.7: per
+  IPv4 address or IPv6 /64) and the 0600 sentences in `self-hosting.md`. Coordinator review: only the 7 allowed
+  files; my run of the 10 test files passed 107 of 107. Post-merge lint:changed, typecheck, build and check:bundle
+  pass (183.00 KB).
+- **R-3** went to UI-refresh A as an addition to fix round 2 (12:28): `/body` at 200% text must not scroll sideways
+  at 390 or 320 px, with an E2E check of the document's `scrollWidth`.
+- **Batch tooling:** the coordinator's batch script can now test a named commit, and batch 10's guard reads it from
+  its flag file. So batch 10 can test a candidate merge of UI-refresh A while Kavin looks at the final shots. The
+  integration branch is pushed only if the real merge's tree equals the tested tree.
+- **Batch 9** reached desktop-webkit at about 12:24. New failures: iphone-webkit `theme.spec.ts:865` in light and
+  dark (the Train axe sweep ran past its 90 s test timeout on its last page, History, at a load of about 45). Both
+  get rerun alone after the batch.
