@@ -195,7 +195,7 @@ beforeEach(() => {
     search: searchMock as unknown as SearchClient['search'],
     matchLines: matchMock as unknown as SearchClient['matchLines'],
     setUsage: () => Promise.resolve(),
-    refresh: () => Promise.resolve(),
+    refresh: () => Promise.resolve(true),
     failed: false,
     dispose: () => undefined,
   };
@@ -325,7 +325,7 @@ describe('nutrition/AddFoodPage search', () => {
     const refresh = vi.fn(() => {
       calls.push('refresh');
       indexed = true;
-      return Promise.resolve();
+      return Promise.resolve(true);
     });
     setSearchClientForTests({
       ready: () => Promise.resolve(1),
@@ -370,7 +370,7 @@ describe('nutrition/AddFoodPage search', () => {
       status: 'ready',
       release: '2026.10',
     } as unknown as ReturnType<typeof useCatalogStatus>);
-    const refresh = vi.fn(() => Promise.resolve());
+    const refresh = vi.fn(() => Promise.resolve(true));
     setSearchClientForTests({
       ready: () => Promise.resolve(1),
       search: searchMock as unknown as SearchClient['search'],

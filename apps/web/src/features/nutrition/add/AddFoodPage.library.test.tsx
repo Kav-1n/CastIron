@@ -89,7 +89,7 @@ beforeEach(() => {
         queries.map((query) => (query.includes('chicken') ? chickenHit : null)),
       )) as unknown as SearchClient['matchLines'],
     setUsage: () => Promise.resolve(),
-    refresh: () => Promise.resolve(),
+    refresh: () => Promise.resolve(true),
     failed: false,
     dispose: () => undefined,
   };
