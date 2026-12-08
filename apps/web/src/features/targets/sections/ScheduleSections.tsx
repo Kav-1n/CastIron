@@ -5,6 +5,7 @@ import { Select } from '@/ui/Select';
 import { Switch } from '@/ui/Switch';
 import { MeasureInput } from '../fields/MeasureInput';
 import { NumericInput } from '../fields/NumericInput';
+import { RouteLink } from '../nav';
 import type { SectionProps } from './ModeGoalSections';
 
 /** Weekday 0 is Sunday (the schema's `checkInWeekday`). */
@@ -48,6 +49,11 @@ export function ScheduleSection({
           }
         }}
       />
+      {draft.mode === 'adaptive' ? (
+        <RouteLink to="/check-in" className="self-start">
+          Weekly check-in
+        </RouteLink>
+      ) : null}
       <Switch
         isSelected={shift.enabled}
         isDisabled={isDisabled || !canShift}

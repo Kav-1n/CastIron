@@ -1,4 +1,4 @@
-VERDICT: FIX NEEDED
+VERDICT: PASS
 
 # B6a review: training (exercise library, logger, rest timer, history, gyms)
 
@@ -514,3 +514,130 @@ The probes run under the gitignored `.shots/B6a-rr/`: a Playwright config per pr
 presses, and read the `sets` and `meta` stores directly (values, order, `completedAt`), before and after a reload.
 Coarse pointer means a 390×844 touch context. One unrealistic sequence (every tap in one JS task) lost a typed
 weight through a stale closure. It is not reported, because real taps are separate tasks.
+
+## Re-review 2
+
+Reviewed B6a's own changes since the coordinator's merge 2fc94e0 (`git diff 2fc94e0..HEAD`): 4521362 (fixes for all
+7 issues), 260ea76 (tests) and be8e148 (the note), at HEAD be8e148. Brief:
+`docs/notes/server-handoff/server/b6a-fix-round2.txt` on integration. The author's "Fix round 2" section in
+`docs/notes/B6a.md` was checked against the code.
+
+**VERDICT: PASS** (the line at the top of this note now shows this latest verdict; the first review and re-review 1 were FIX NEEDED)
+
+All 7 issues from re-review 1 are FIXED. The re-review 1 probes and the first-round probes pass against the new code
+in desktop-chromium and iphone-webkit. New findings: 0 blocker, 0 major, 1 minor, 1 nit. The minor (new issue 1) is a
+narrow side effect of the issue 2 fix: it needs an Undo inside the toast window after a set was re-added. It loses no
+data and renders safely. The coordinator can have it fixed in a short follow-up or before the merge.
+
+### The 7 issues
+
+| # | Issue | Status | Evidence |
+|---|---|---|---|
+| 1 | major: pad Next then fast taps loses or mixes values | **FIXED** | `WorkoutLoggerPage.tsx:1347-1401` (`onNextField`): it builds `pendingPatch` and `accumulatedPatch` (the session's `optimisticValues`, `:125`, plus the pending patch), merges them with the row's live values, calls `setKeypad` synchronously, then commits in the background with `forcePatch`. It promotes `rowId` only if slotKey and rowOrder still match; the plate apply at `:1319-1343` uses the same guard. `getRecord` is gone. `enqueueRowWrite` (`ExerciseSlotCard.tsx:396-465`) serializes writes per order. Probe `rr2.spec.ts`, coarse 390×844 Chromium and iphone-webkit, real taps (weight 85, Next, reps 6, Done & ✓) on a suggested row and on a stored row, with no lock and with `sets` locked for 1.5 s: every run stored exactly 1 record, order 1000, **85×6 done**, also after a reload. The pad showed reps right after Next. The old race probe (gaps 0, 1, 5, 15 ms): 85×6 done everywhere. Next ×3 wrap under lock: 85 shown again, 85×6 stored. Retype after the wrap: 80×6. Two rows in quick succession under lock: 1000 85×6 and 2000 90×4, both done, also after a reload. Desktop Ctrl+Enter under lock: 62.5×10 done. Old items12 F/G: 82.5×6 and 105×6. Tests: the two deferred-put tests in 260ea76. |
+| 2 | minor: deleting an Add-set row leaves a suggestion at that order | **FIXED** | `ExerciseSlotCard.tsx:602-610`: when the order wasn't reserved, delete drops it from `extraPlanned`. Undo restores the record only (`:616-621`). Probe: Add set, tick (4000), delete: no row at 4000. Undo: the stored 4000 row is back, ticked. The same after a reload. See new issue 1 for a side effect. |
+| 3 | minor: Previous shifts after a dismissal | **FIXED** | `ExerciseSlotCard.tsx:288-299` (`reservedPrevIndexByOrder`) and `:1006-1010`. Probe: last session 60×10, 80×8, 100×5; dismiss suggested row 1: the rows show 80×8 and 100×5, also after a reload. Rows marked as warm-ups and generated warm-ups show "—". Rows outside the reserved range still have a gap: new issue 2. |
+| 4 | nit: `optionalBool` ignores `1` and `0` | **FIXED** | `routes.tsx:75-79`, test in `training-core.test.ts` (about line 1047). Probe: `?custom=1` gives `custom=true` and "Custom only" pressed; `custom=0` gives false; `fits=1` and `fits=0` the same. |
+| 5 | nit: dismissal read-modify-write races | **FIXED** | `dismissedOrders.ts:51-130`: all five helpers run in `db.transaction('rw', db.meta, …)`. No caller in `actions.ts` (118, 144, 181, 254) is inside another transaction. Probe: two dismissals in different slots while `meta` was locked: both survived (`{slotAct:[2000], slotPlank:[1000]}`), also after a reload. The typed meta key, ARCHITECTURE §5.1 and the orphan sweep stay db/ follow-ups, as the brief ruled. `setDismissedOrdersMap` (Undo of discard and delete) is still a blind overwrite; acceptable under that ruling. |
+| 6 | nit: duplicate orders share a React key | **FIXED** | `ExerciseSlotCard.tsx:369-387` (`rowKey`), `key={row.rowKey}` at `:1013`. Probe: two seeded stored sets at order 4000 both render (90×8 and 95×6). The ea17889 no-remount still holds: type a weight in planned row 1, Tab to reps, the same DOM node keeps focus (a marker set on it survives) and typing works. A production build emits no key warnings; the dev-mode unit test covers the warning but doesn't assert the no-remount. |
+| 7 | nit: commands with nothing to do give no feedback | **FIXED** | `ActiveWorkoutSlot.tsx:33-45` (it also clears an expired timer) and `WorkoutLoggerPage.tsx:364-369`. Probes: `r` on /today, the palette's "Skip rest timer" on /today and `r` on the logger with no timer show "No rest timer running"; `p` on Plank shows "Plates are for barbell and plate-loaded exercises". All are in `[role=status]` (polite, `ui/Toast.tsx:370`); `[role=alert]` stays empty. `p` on Bench still opens the plate calculator. Palette scopes are unchanged (old misc probe). |
+
+**Regression check of the first-round items:** the old item3 probes pass. Ticking row 3 stores 3000. Dismissing 3000
+and then storing warm-up row 2 gives 2000, and that survives a reload. Add set after the dismissal stores 4000.
+Warm-ups get unique orders (600-900, then 200-500). Deleting stored 1000 and then pressing Undo restores the record
+and clears the dismissal. The old misc items behave as in re-review 1:
+- a failed put shows an error toast and starts no rest timer;
+- de-DE uses the decimal comma, and 82,5 is stored;
+- the duration mask gives 780, 90 and 750.
+
+The one-JS-task "Fast" sequence still gives 60×106. That is the stale-closure case already excluded in re-review 1,
+because real taps are separate tasks.
+
+### New issues
+
+1. **MINOR: Undo can put a deleted set on the same order as a re-added set.** This is a side effect of the issue 2
+   fix.
+   - **Where:** `ExerciseSlotCard.tsx:602-621` (delete and Undo) with `handleAddSet` `:629-655`. `nextAppendOrder`
+     looks only at displayRows, basePlannedEntries and extraPlanned.
+   - **Probe:** Add set, tick (stored at 4000), delete, Add set again, tick, then Undo while the toast is open. The
+     result is **two live records at order 4000**, and both show after a reload (rows 4 and 5). Before fix round 2 the
+     deleted row stayed as a suggestion, so the second Add set went to 5000.
+   - **Impact:** no data loss, and the issue 6 keys keep the rendering safe. But the unique-orders guarantee from
+     first-round item 3 breaks, and the tie is decided by id.
+   - **Fix:** add `retiredOrdersRef = useRef(new Set<number>())`. In the `!wasReserved` delete branch, add
+     `removedOrder` to it. In `handleAddSet`, pass `...retiredOrdersRef.current` to `nextAppendOrder` so a deleted
+     order is never handed out again while the card is mounted. Another option: in Undo, if a live set in the slot now
+     holds `removedOrder`, restore the record at `nextAppendOrder` instead.
+   - **Test to add:** add, tick, delete, add, tick, Undo; expect distinct orders, also after a reload.
+2. **NIT: Previous on rows outside the reserved range can repeat a reserved row's value.**
+   - **Where:** `ExerciseSlotCard.tsx:1007-1010`. Rows outside the reserved range use their visible `kindIndex`, and
+     after a dismissal or a kind change that index can equal a reserved row's index.
+   - **Probes:** dismiss suggested row 1, then Add set: the Add-set row (4000) shows Previous "100×5", the same as row
+     3000. Without the dismissal it shows "—". Add set, then mark row 2 as a warm-up: the 4000 row shows "100×5"
+     again.
+   - **Fix:** for a row outside the reserved range, use as its index the number of reserved entries of that kind plus
+     its position among the non-reserved rows of that kind. The Add-set row then gets index 3, which shows "—" when
+     the last session had 3 sets.
+   - **Test to add:** a Previous test for an Add-set row after a dismissal.
+
+### Observations (not counted)
+
+- **Reloading right after a delete can lose the dismissal.** This is not new and fix round 2 doesn't touch that code
+  path. In the old item3 U probe, a reload straight after deleting a stored set removed the set but lost the dismissal,
+  so the 60×10 suggestion came back. With a 700 ms wait (probe U2) the dismissal persists. The cause is that
+  `remove('sets')` and `dismissPlannedOrder` are separate transactions. Doing both in one Dexie transaction over
+  `sets` and `meta` would close the gap; this belongs with the db/ follow-ups.
+- **Row highlight after Next can blink:** after Next on a suggested row, `keypad.rowId` stays `planned-…` until the
+  background commit resolves. The highlight (`activeKeypadTarget?.rowId === row.rowId`, `:1027`) can blink for a
+  moment. Cosmetic.
+- **Desktop floating bar:** still repeats the header's information on the desktop logger route, as noted in re-review
+  1. It is not worse.
+
+### Checks
+
+The full CI was skipped by the coordinator's ruling (2026-12-07 22:55). The author's final gate on 260ea76 ran on
+the same app code (format, lint, typecheck, coverage with 3,131 passed and 93.77 % lines, test:scripts, build,
+check:bundle, audit, the desktop-chromium E2E for training, and the 3 training specs in both WebKit projects). The
+coordinator runs the full CI on the merged result. These checks ran outside the queue:
+
+| Check | Result |
+|---|---|
+| `npm run format:check` | PASS |
+| `npm run lint:changed` | PASS |
+| `npm run typecheck` | PASS |
+| `npx vitest run apps/web/src/features/training` | 4 files, 60 passed |
+| Build (after `rm -rf apps/web/dist`) | PASS |
+| `npm run check:bundle` | **TOTAL 189.48 KB gzip**, "PASS: Within 200 KB gzip budget (10.52 KB headroom)". That is +0.01 KB over 2fc94e0 (189.47 KB), from the `optionalBool` change. The eager modules import only types from `@castiron/core/schema` (`index.ts:11`, `routes.tsx:14`). `hosts.tsx` and `logger/commands.ts` import neither zod nor `@/db`. |
+| E2E `training-logger.spec.ts`, desktop-chromium | 5 passed |
+| E2E `training-library-gyms.spec.ts`, desktop-chromium | 5 passed |
+| E2E `training-setrow-reflow.spec.ts`, desktop-chromium | 1 passed |
+| E2E `training-logger.spec.ts` (the pad spec), iphone-webkit, `nice -n 10` | 5 passed |
+| Training coverage | Not rerun; the author's note gives it: `ExerciseSlotCard.tsx` 82.88 / 68.82, `WorkoutLoggerPage.tsx` 76.38 / 60.61, `ActiveWorkoutSlot.tsx` 94.73, `routes.tsx` 100 (lines / branches). |
+
+### Merges, scope and public API
+
+- `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` against integration e162bc5: exit 0, tree
+  `4842262619c5…`, no conflict.
+- Files changed since 2fc94e0: `ActiveWorkoutSlot.tsx`, `ExerciseSlotCard.tsx`, `WorkoutLoggerPage.tsx`,
+  `dismissedOrders.ts`, `routes.tsx`, the two training test files and `docs/notes/B6a.md`. All are inside
+  `features/training` or the author's note. There are no E2E spec changes and nothing in ui/, app/, lib/, db/, core
+  schema, ESLint config or package.json.
+- **Public API:** `features/training/index.ts` isn't in the diff. Its exports and the hub sections are unchanged, so
+  B8, B6b-1 and B7b, which build on 2fc94e0, aren't affected.
+
+### Screenshots
+
+No new screenshots. Fix round 2 changes only logic, and the pad and logger look the same. The screenshots from the
+first review (`.shots/B6a/workout-logger-pad-390.png` and the others) still apply.
+
+### Method
+
+The probes are in the gitignored `.shots/B6a-rr2/`:
+- the new spec `probes/rr2.spec.ts`;
+- copies of the earlier `items12`, `race`, `item3`, `misc` and `misc2` specs, with `helpers.ts` extended with
+  `extraSets` and `plankOnly` seed options;
+- the configs `pw.config.ts` (desktop-chromium) and `pw-webkit.config.ts` (iphone-webkit);
+- the logs `rr2.log`, `rr2-toasts.log`, `regress.log`, `u2.log` and `e2e.log`.
+
+To slow IndexedDB down, a second IDB connection holds a readwrite transaction on `sets` (or `meta`) for 1.5 s while
+the UI is driven with real taps. The probes then read the stores directly before and after a reload. Coarse pointer
+means a 390×844 touch context.

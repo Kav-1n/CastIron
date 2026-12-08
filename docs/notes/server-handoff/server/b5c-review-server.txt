@@ -1,0 +1,65 @@
+Task: B5c review (independent; read-only except docs/notes/B5c-review.md).
+
+You are the independent reviewer of task B5c (Ask your AI: meal photo to AI estimate lines). The author was claude-sonnet-5-5-high; it started on the Windows laptop, was stopped at the server move, and finished on this server. Your task file is
+docs/task-specs/reviews/B5c-review.md; read docs/task-specs/reviews/_feature-review-common.md first and do everything
+in both. Where your task file names a C:/Users/... worktree or a placeholder, use these:
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b5c-ask-ai
+- Branch: Kav1n/b5c-ask-ai (HEAD 6bd2740)
+- Base for the diff: 5afbc45. Review git diff 5afbc45...HEAD plus git log 5afbc45..HEAD; the coordinator merged integration 5afbc45 (server CPU-rule config caps, the .shots ESLint ignore, the heavy.sh wrapper; no app code) into the branch as 6bd2740 with no conflicts. The author's own merge of integration 15be32f is 6ce42aa. The branch started at bebb9a5.
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4960
+  (npm ci has already run in this worktree; use port 4960.) There is no scripts/env.ps1 step and no PowerShell rule
+  here. Build the fixture data bundles with npm run data:ensure if the app or E2E needs them.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+  1. Heavy runs wait in one shared queue for both projects on this server. Run your full gate, every Playwright run of
+     more than one spec file, coverage runs and repeat or flake loops through
+     /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+     runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place
+     in the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer
+     of about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+  2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+  3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed
+     lints only the files changed against the integration branch, and the typecheck is incremental.
+  4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+     --project=desktop-chromium otherwise.
+  5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+     Never start a dev server for E2E.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process.
+- If a WebKit test times out in a spec B5c doesn't touch, rerun that test alone with --workers=1 and report both
+  runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Integration skips
+  the body-photos Blob tests in Linux WebKit (K30).
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths; ESLint ignores .shots/). Where your
+  task file asks you to copy a spec to "the OS temp dir", use /tmp. Commit only docs/notes/B5c-review.md, as
+  `docs(notes): B5c review`, then push the branch: git push origin HEAD:Kav1n/b5c-ask-ai
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- The author's commits: b99ef1d (core prompt and assistant-reply extractor), f47744d (a wip snapshot of uncommitted
+  laptop work taken at the server move; it was not CI-checked on its own, so review the code it adds as carefully as
+  the rest), 04a0126 (component, entry, save and route tests), 6ce42aa (merge of integration 15be32f), f8eeaee (E2E
+  selectors; the diagnostics ring is left out of the offline comparison) and d4b4597 (the hand-off note,
+  docs/notes/B5c.md). The dispatch the author worked from is docs/notes/server-handoff/b5c-dispatch.txt.
+- The author's numbers, which are claims for you to check, not facts: unit 3,325 passed and 3 skipped (174 files);
+  coverage 96.31% lines overall, nutrition/ask-ai 95.27%, packages/core/src/text 100%; the final CI at f8eeaee passed
+  format, lint, typecheck, test:coverage, test:scripts, build and check:bundle, and E2E had 481 passed, 45 skipped and
+  2 failed; npm audit exit 0; no console-guard allowances; the JPEGs written in Chromium and WebKit have no APP1
+  segment.
+- The 2 E2E failures were e2e/shell.spec.ts:92 (desktop-webkit) and e2e/shell.spec.ts:133 (Command Palette Escape,
+  iphone-webkit), in a spec B5c doesn't touch. They are K24 (WebKit timing under load); :133 failed in the author's
+  reruns at load 15 to 27 and in other branches too. Report what you see; they are not B5c findings.
+- After the coordinator's merge 6bd2740: lint, typecheck and format:check all exit 0 (22:10 UTC).
+- Decisions that are not findings: ADR-0008 option 1 only (no API keys, no network calls; the user's own assistant
+  does the estimate). The author's note lists its spec-vs-code differences under "Spec vs code differences"
+  (estimateChip instead of a save option, its own search parser to avoid an import cycle, h1 on iPhone and h2 in the
+  desktop pane, HistoryState.focusAskAi, Chromium-only screenshots because of the CSP, the diagnostics ring left out
+  of the offline comparison). They are declared, so judge each on its merits and flag one only if it breaks a
+  requirement or hurts the user.
+- B5b-1 (barcode scan, not merged yet) also edits nutrition routes.tsx and add/AddFoodPage.tsx. The coordinator
+  resolves that merge; overlap with B5b-1 is not a finding.
+- Bundle rule: B5c may add at most 1.5 KB gzip to the initial route. The author measured 183.89 KB before and 184.30 KB after (+0.41 KB). Integration 5afbc45 adds no app code, so rerun npm run check:bundle at 6bd2740 and compare.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

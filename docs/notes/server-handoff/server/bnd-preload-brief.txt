@@ -1,0 +1,92 @@
+Task: BND-preload. Trim Vite's preload-dependency lists out of the initial route (bundle headroom for the rest of the build wave and the Q phase).
+
+Why:
+- The initial route has a budget of 200 KB gzip (scripts/check-bundle.ts, MAX_INITIAL_GZIP_BYTES). Integration (Kav1n/feat-fitness-nutrition-app at 2846a52, the same app code as 5afbc45) is at 184.09 KB.
+- The build tasks in flight add about 16 KB together (B6a about 5.4, B7b about 3.2, B5b-2 2.2, B5b-1 1.2, and smaller ones). That leaves almost nothing for the Q phase's fixes.
+- A large share of that growth is not code. It is the dependency list Vite attaches to every lazy import: __vitePreload(() => import('./X.js'), __vite__mapDeps([...])), plus a m.f=[...] list of file names at the top of each chunk that has lazy imports.
+
+What the coordinator measured at 5afbc45 (apps/web/dist, gzip per file as check-bundle counts it). "Saving" is the file's gzip size minus its gzip size with the m.f list and the index arrays emptied.
+- commands-*.js: 100 file names in m.f, 11 lazy imports, saving 1.70 KB.
+- routes-*.js: 80 names, 2 imports, 1.29 KB.
+- targets-*.js: 71 names, 6 imports, 1.19 KB.
+- index-*.js: 59 names, 6 imports, 0.91 KB.
+- Shell-*.js: 0.10 KB. catalogStatus-*.js: 0.07 KB.
+- In total about 5.15 KB of the 184.09 KB.
+- 30 to 60% of the names in each list are chunks the initial route has already loaded (React, Button, the router and so on).
+- The lists hold no CSS: there is one CSS file, linked from index.html. The same file names repeat in each initial chunk's own list.
+
+What other tasks found:
+- B5b-2: each new lazy route adds about 1 KB to the initial route.
+- B7b, on B6a's branch (not in integration yet): Rolldown moves training/hosts.tsx (8 lazy host wrappers with long preload lists) out of the commands chunk into its own initial chunk. It does this as soon as a lazy chunk of another feature imports one of its exports (MuscleMap, ExerciseHistoryPanel). That costs +1.45 KB.
+
+Goal: remove most of the preload-list cost from the initial route without any loss of loading speed that a user would notice. Keep check-bundle's definition of the initial route as it is.
+
+Steps:
+1. Verify how this Vite version works: Vite 8 on Rolldown. Read the installed source under node_modules/vite, not your memory, and cite file and line in your note.
+   - Compare build.modulePreload: false with { resolveDependencies }. Find which hostType values exist ('html', 'js').
+   - Find whether false also drops the <link rel="modulepreload"> tags in index.html. Those tags must stay: they load the initial route in parallel, and check-bundle reads them to find the initial route.
+   - Find how an emptied list is rendered.
+   - Confirm that a failed lazy import still rejects the same way. Two features depend on it: nutrition's retryableLazy (apps/web/src/features/nutrition/lazyChunk.ts and lazy.tsx, the "Try again" card) and the reload of a sync chunk after a failed download (K34 part 2, apps/web/src/sync/shared.ts and sync/index.ts). Check whether anything listens for vite:preloadError.
+2. Build and measure each option. For each, run npm run build and then npm run check:bundle, and keep the per-file numbers.
+   a. resolveDependencies drops the JS dependencies of lazy imports (hostType 'js') and returns the HTML host's list unchanged.
+   b. Drop only the dependencies the initial route already loads, i.e. the entry's static import closure. One way: work the closure out in a small plugin's generateBundle hook and read it in resolveDependencies; check the hook order in the Vite source. This option has no runtime cost.
+   c. Anything better you find, for example a Rolldown chunking option that stops a file name being listed in several initial chunks.
+3. Choose one and justify it.
+   - The service worker precaches every JS file (the injectManifest globPatterns in vite.config.ts). After the first visit, lazy chunks therefore come from the cache. Option a's only cost is a short chain of requests on a first visit before the service worker is installed.
+   - Put a number on that cost. In Chromium, with a cold cache and no service worker, time the first navigation to a lazy route (for example /settings or Add food), with and without the change. Do 5 runs each and report the medians. If you can, also throttle to roughly 4G with CDP Network.emulateNetworkConditions.
+   - Prefer the option that saves the most, unless its first-visit cost is clearly noticeable (more than about 150 ms at the 4G-like setting).
+4. Implement it in apps/web/vite.config.ts.
+   - Keep the change in the build section: B8, which is building in parallel, edits the define block.
+   - If needed, add one small module under apps/web/build/ (e.g. apps/web/build/preload.ts) with unit tests for its logic. Make sure lint, typecheck and the tests pick it up.
+   - Explain the choice in a short comment in the config.
+5. Guard against regression. Make scripts/check-bundle.ts print the gzip bytes of preload-dependency lists in initial-route files, and fail when they exceed 1 KB or a threshold you justify. Add a test for it in scripts/check-bundle.test.ts. Don't change how check-bundle decides which files are initial.
+
+Server facts:
+- Your worktree is /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/bundle-preload, branch Kav1n/bundle-preload, created from integration 2846a52. npm ci has run there.
+- Every bash session first runs: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4956
+- Push after each meaningful commit: git push origin HEAD:Kav1n/bundle-preload. Never rewrite or force-push history.
+- Read AGENTS.md first ("Rules for workers" and "Server CPU rules").
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server. That means every full npm run ci, full E2E run, Playwright run of more than one spec file, coverage run and repeat or flake loop.
+   - Run them through /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`.
+   - It runs at most two heavy runs at a time on the server, first come first served, under nice, and prints your place in the line. `heavy.sh --status` shows the line.
+   - Start it in the background and check its log with a timer.
+   - Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. While building, check only what changed: npm run lint:changed, npm run typecheck (incremental after its first run), the unit tests of the files you touch, and single E2E specs. Run the full gate once, at the end.
+4. Run long loops and long WebKit runs under nice -n 10. Run WebKit only where a check needs Safari behaviour, and --project=desktop-chromium otherwise.
+5. E2E runs against one production build: npm run build once, then the specs. Never start a dev server for E2E.
+
+Scope:
+- Allowed:
+  - apps/web/vite.config.ts.
+  - A new module under apps/web/build/ and its test. Add it to a tsconfig, lint or vitest include list only if that is strictly necessary, and say so in the note.
+  - scripts/check-bundle.ts and scripts/check-bundle.test.ts.
+  - docs/notes/BND-preload.md.
+- Not allowed:
+  - App source under apps/web/src. If a finding needs an app change (for example re-homing training/hosts.tsx), describe it in the note as a follow-up.
+  - package.json and the lockfile (no new dependencies), e2e specs, and other configs.
+- Ask the coordinator before you edit any other file.
+- Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or docs/MODEL_ROUTING.md.
+
+Testing:
+- While building: the checks in rule 3, npm run test:scripts, and npm run build with npm run check:bundle.
+- Run the E2E specs that load lazy chunks after a failure or offline. Find them by grepping e2e/ for "Try again", "offline" and the sync chunk reload. More than one spec file goes through heavy.sh.
+- At the end, once: heavy.sh timeout 3600 npm run ci, in the background, checked with a timer. It covers all three Playwright projects, because the loading behaviour changes.
+  - If only WebKit tests time out, rerun just those alone with --workers=1 and report both runs. A timeout that passes alone is machine load (K24), not your bug.
+  - Known K24 cases on this server: shell.spec.ts:133 (both WebKit projects; the K24-shell task is fixing it), shell.spec.ts:92, nutrition-edit.spec.ts:56, nutrition-diary.spec.ts:174 and nutrition-links.spec.ts:32 (desktop-webkit under load).
+  - Add no console-guard allowances.
+
+Hand-off:
+- Write docs/notes/BND-preload.md with:
+  - the outcome;
+  - the Vite facts, with file and line;
+  - the per-file measurements for every option, before (2846a52) and after;
+  - the first-visit timing;
+  - the choice and why;
+  - files changed;
+  - the CI numbers;
+  - follow-ups, for example the training/hosts.tsx split if it still costs much after your change.
+- Commit with clear messages (perf(build): ..., test(scripts): ..., docs(notes): ...), push, and leave the tree clean.
+- Finish with worker_done: the commits, HEAD, check:bundle before and after, the CI numbers, and anything left unresolved and why.

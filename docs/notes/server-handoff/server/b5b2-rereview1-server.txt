@@ -1,0 +1,125 @@
+Task: B5b-2 re-review 1 (independent; read-only except docs/notes/B5b-2-review.md).
+
+You run in /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b5b2-library (Linux build server, bash) on branch
+Kav1n/b5b2-library (HEAD 1423d68). The author's fix round 1 (claude-sonnet-5-5) is finished; change no file except
+docs/notes/B5b-2-review.md. Your task files are docs/task-specs/reviews/B5b-2-review.md and
+docs/task-specs/reviews/_feature-review-common.md; their rules hold where this brief doesn't replace them. Every bash
+session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4963
+(npm ci has already run in this worktree; use port 4963.) Build the fixture data bundles with npm run data:ensure if
+the app or E2E needs them.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server. Run a full gate, every Playwright run of more
+   than one spec file, coverage runs and repeat or flake loops through
+   /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+   runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place in
+   the line (`heavy.sh --status` shows it). Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed lints
+   only the files changed against the integration branch, and the typecheck is incremental.
+4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+   --project=desktop-chromium otherwise.
+5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+   Never start a dev server for E2E.
+- Full CI (coordinator ruling, 2026-12-07 23:50; it replaces the common file's "run the full CI" step): skip it. Fix
+  rounds and their re-reviews run targeted checks only. The coordinator's full CI on the merged result, through the
+  queue and before the push, is the pre-merge gate; it runs every spec in all three projects and enforces the
+  coverage thresholds. The author's final gate before your first review ran on 6336bb9 (unit 181 files, 3,233 passed,
+  3 skipped; bundle 186.28 KB gzip; E2E with only known WebKit flakes). The author ran targeted checks on 1423d68:
+  format:check, lint:changed and typecheck clean; vitest 39 files, 416 passed (was 33 and 380); check:bundle PASS,
+  13.72 KB headroom; desktop-chromium one spec per run: nutrition-library 12, nutrition-library-layout 12,
+  nutrition-diary 6, nutrition-add 2 passed; nutrition-library-layout on iphone-webkit 7 passed, 5 skipped by design.
+  Run instead, outside the queue: npm run format:check, npm run lint:changed, npm run typecheck, npx vitest run
+  apps/web/src/features/nutrition apps/web/src/workers/search.worker.test.ts, one npm run build plus npm run
+  check:bundle, and these specs one file per run on desktop-chromium: e2e/nutrition-library.spec.ts,
+  e2e/nutrition-library-layout.spec.ts, e2e/nutrition-diary.spec.ts and e2e/nutrition-add.spec.ts; plus
+  e2e/nutrition-library-layout.spec.ts on iphone-webkit (the header at 320 and 390). Don't use the queue (it holds
+  about 3 to 4 hours of runs): judge coverage by reading whether every new branch has a test (threshold:
+  features/nutrition 80% lines).
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec B5b-2 doesn't touch, rerun it alone with --workers=1 and report both runs: a
+  timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Don't chase
+  e2e/shell.spec.ts:133 on WebKit: K24-shell is fixing it.
+- Probes and screenshots go in /tmp or the gitignored .shots/ (ESLint ignores .shots/). If you swap old code into the
+  worktree to prove a test can fail, restore it with git checkout -- <file> and check that git status is clean before
+  you commit.
+
+What changed since the first review (7e7f1b2):
+- Fix round 1 is one commit, 1423d68: code, tests and the "Fix round 1" section of docs/notes/B5b-2.md (28 files,
+  +1,528/-75). New test files: add/AddFoodPage.library.test.tsx, add/MultiAddPanel.createFood.test.tsx,
+  diary/DiaryPage.checkLabel.test.tsx, library/EditorSize.test.tsx, library/LibraryPage.history.test.tsx,
+  library/foods/FoodEditor.scan.test.tsx, plus library/testRecords.ts.
+- Integration has moved: the coordinator has merged B7c and B6a into the local integration branch (not pushed yet).
+  Neither touches features/nutrition, and git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD is clean
+  (coordinator, 00:12). Confirm it once more.
+
+Read first:
+- docs/notes/B5b-2-review.md (the first review, 7e7f1b2: FIX NEEDED, 0 blocker, 3 major, 4 minor, 1 nit). Its probes
+  P2 to P9 are the regression cases. The probe files in /tmp/b5b2-review/ are gone; rebuild the ones you need from the
+  review's evidence text.
+- The coordinator's fix brief with the ruling on each issue: git show
+  Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b5b2-fix-round1.txt
+- docs/notes/B5b-2.md, section "Fix round 1".
+
+Review B5b-2's changes since the first review: git diff 7e7f1b2..HEAD -- apps/web/src e2e docs/notes/B5b-2.md. For each
+of the 8 issues decide FIXED, PARTLY FIXED or NOT FIXED against the ruling in the fix brief, with evidence (file:line,
+and a test or probe you ran). Re-run the original probes against the new code; don't rely only on the author's tests.
+In particular:
+1. Issue 1: open a stored custom food, change a field, press Scan, enter a barcode, come back: the URL is that food's
+   own route (its id kept, and q and archived if set), the edit made before Scan is still there, the barcode is
+   filled, and Save updates the same record (one record in the store, no duplicate). Also new (fixEntryId and the
+   outer returnTo kept; returnTo dropped past RETURN_TO_MAX) and the Fix flow. The kept draft is recalled once (a
+   reload after Save or Cancel shows no stale draft), and StrictMode's double render still finds it.
+2. Issue 2: at 320, 360 and 390 px, the titles "New recipe", "New custom food", "New saved meal" and a long stored
+   name are readable with no word broken in the middle; where the title doesn't fit beside Back and Save it sits on
+   its own row; the reading order is Back, title, Save (an ARIA snapshot or the DOM order); targets stay 44 by 44; the
+   desktop layout (lg and up, no Back) is unchanged. Check that the extended reflow test in
+   e2e/nutrition-library-layout.spec.ts fails on the old EditorShell.tsx (swap it in, run, restore) and that the
+   screenshots in .shots/B5b-2-fix/ match the design system. Check it in iphone-webkit too.
+3. Issue 3: the record the Save guard measures and the record Save writes come from one function in RecipeEditor and
+   in MealEditor; fitsWith uses the parsed servings and cooked weight when they parse. Probe P8 again: a recipe just
+   under 40,960 bytes that goes over when servings and cooked weight are typed (Save disabled, nothing written, the
+   too-large text shown), and at the item cap both texts show when both apply.
+4. Issue 4: Back and Forward on the library list with ?q= (probe P7): the box follows the URL and the URL isn't
+   rewritten with the typed text.
+5. Issue 5: barcodeFromFoodKey in library/foods/barcode.ts (upc: and off: keys give the GTIN-14 from normalizeGtin, a
+   bad off: check digit and other prefixes give null; FOOD_KEY_PREFIX, no string literals). Probe P9 again from the
+   Diary and from Add Food: the creator gets the barcode, and from the Diary also gPerMl. DiaryPage.tsx and
+   AddFoodPage.tsx only gained fields in the FixSource object.
+6. Issue 6: in "Per serving (label)" mode Add portion disables at 19 extra rows (PORTIONS_MAX - 1) and at 20 in
+   per-100 mode, with the limit text to match (probe P3).
+7. Issue 7: [FD-5] logs a g-basis food with gPerMl in ml and checks 150 g and 300 kcal; [WB-2] prefixes the
+   Numbers-light test; the new component tests exist in new files and each fails if its fix is reverted (spot-check
+   at least the Scan round trip and the barcode helper).
+8. Issue 8 (nit): the core constants are imported, barcodeText is used in draftFromFood, keepSearch checks
+   Number.isFinite, and LIBRARY_COPY.restoredItem replaced restoredFood everywhere.
+9. Read every changed file in full, not only the hunks. New code needs tests.
+10. The bundle: delete apps/web/dist, build fresh, and report npm run check:bundle (total and the PASS line).
+    Reference: 186.28 KB gzip at 612d241 (+2.18 KB over its base, approved) and 13.72 KB headroom at 1423d68 per the
+    author. These fixes live in lazy chunks; the initial route should not grow. No Zod and no schema or tables module
+    in the initial route.
+11. Scope: the Allowed paths in docs/task-specs/B5b-2.md (library/**, its additive edits in add/AddFoodPage.tsx,
+    add/MultiAddPanel.tsx, diary/DiaryPage.tsx and diary/EntryEditSheet.tsx, its lines in the nutrition index.ts),
+    the new component test files, e2e/nutrition-library*.spec.ts, e2e/nutrition-library-records.ts and
+    docs/notes/B5b-2.md. Nothing in ui/, app/, lib/, db/, sync/, packages/core, features/nutrition/routes.tsx,
+    package.json, the lockfile or root configs. The HistoryState prefillCustomFood declaration in
+    library/CheckLabelFix.tsx stays unknown (the coordinator settles the B5b-1 overlap at merge).
+12. Screenshots: capture the three editors at 320 and 390 in desktop-chromium and the recipe editor at 390 in
+    iphone-webkit into .shots/B5b-2-rr/, and say whether each matches the design system and docs/design/screens/food.md.
+
+Context you should know:
+- B5b-1 and B5c also edit add/AddFoodPage.tsx, add/MultiAddPanel.tsx and the nutrition routes; they are in their own
+  rounds, and the coordinator resolves the overlaps when merging. Don't review those branches.
+- Follow-ups already known, not findings: ui/SplitPane width variant, flags.checkLabel never set on log, an
+  ItemPicker component test.
+
+Output: append a section "## Re-review 1" to docs/notes/B5b-2-review.md with "VERDICT: PASS | FIX NEEDED", the
+issue-by-issue table (issue, status, evidence), new issues numbered with severity (blocker, major, minor, nit),
+file:line and the exact fix you propose, and the check results (which checks you ran and why the full CI was skipped).
+Commit only that file as "docs(notes): B5b-2 re-review 1", push with git push origin HEAD:Kav1n/b5b2-library (never
+rewrite or force-push history), then send worker_done with the verdict, issue counts by severity, the top 3 issues in
+one line each, and the commit hash.

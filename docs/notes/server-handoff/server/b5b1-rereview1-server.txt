@@ -1,0 +1,137 @@
+Task: B5b-1 re-review 1 (independent; read-only except docs/notes/B5b-1-review.md).
+
+You run in /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b5b1-scan (Linux build server, bash) on branch
+Kav1n/b5b1-scan (HEAD cb7fd60). The author's fix round 1 (claude-sonnet-5-5) is finished; change no file except
+docs/notes/B5b-1-review.md. Your task files are docs/task-specs/reviews/B5b-1-review.md and
+docs/task-specs/reviews/_feature-review-common.md; their rules hold where this brief doesn't replace them. Every bash
+session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4959
+(npm ci has already run in this worktree; use port 4959.) Build the fixture data bundles with npm run data:ensure if
+the app or E2E needs them.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server. Run a full gate, every Playwright run of more
+   than one spec file, coverage runs and repeat or flake loops through
+   /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+   runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place in
+   the line (`heavy.sh --status` shows it). Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed lints
+   only the files changed against the integration branch, and the typecheck is incremental.
+4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+   --project=desktop-chromium otherwise.
+5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+   Never start a dev server for E2E.
+- Full CI (coordinator rulings, 2026-12-07 22:55 and 23:50; they replace the common file's "run the full CI" step):
+  skip it. The author's final gate ran on the same app code (6d549b7; cb7fd60 adds only the note): its full CI through the
+  queue (23:37-00:03 UTC) passed format, lint, typecheck, Vitest (177 files, 3,211 passed, 95.51% lines),
+  test:scripts (13/13) and check:bundle (185.30 KB gzip); E2E had 506 passed, 40 skipped and 6 failed, all WebKit:
+  nutrition-off:125 and :182, shell:178 and nutrition-diary:174 on iphone-webkit, and shell:133 in both WebKit
+  projects; each passed when rerun alone with --workers=1 (shell:133 on iphone-webkit also fails on plain
+  integration: K24). The audit stage didn't run; package.json and the lockfile are unchanged since your review. The
+  coordinator's full CI on the merged result,
+  through the queue and before the push, is the pre-merge gate; it runs every spec in all three projects and enforces
+  the coverage thresholds. Run instead, outside the queue: npm run format:check, npm run lint:changed, npm run
+  typecheck, npx vitest run apps/web/src/features/nutrition/scan apps/web/src/features/nutrition/off
+  apps/web/src/features/nutrition/add, one npm run build plus npm run check:bundle, and the specs one file per run:
+  e2e/nutrition-off.spec.ts, e2e/nutrition-scan.spec.ts and e2e/nutrition-scan-camera.spec.ts on desktop-chromium,
+  and e2e/nutrition-scan.spec.ts and e2e/nutrition-off.spec.ts on iphone-webkit (under nice -n 10). Don't use the
+  queue. nutrition-off:125 and :182 are B5b-1's own tests and failed on iphone-webkit under load in the author's CI:
+  read them and say whether they have a real race (an assertion before the state it needs, a missing await, a
+  fixed wait) or only a timeout too tight for a loaded machine; if one fails in your run, rerun it alone with
+  --workers=1 and report both runs.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec B5b-1 doesn't touch, rerun it alone with --workers=1 and report both runs: a
+  timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding.
+- Probes and screenshots go in /tmp or the gitignored .shots/ (ESLint ignores .shots/). If you swap old code into the
+  worktree to prove a test can fail, restore it with git checkout -- <file> and check that git status is clean before
+  you commit.
+- Live Open Food Facts requests: at most 2 (one search, one product), at least 6 s apart, with curl and a descriptive
+  User-Agent such as "Castiron dev (re-review shape check)". If the API is unreachable, rely on the author's "Live shape
+  check" section and your first review's evidence.
+
+What changed since your first review (ce27d0a):
+- Fix round 1: 3f93f8f (scan: a manifest network failure is offline; fallback to the stored catalog release),
+  f712ae2 (off: the search API's brand tag array, the basis from nutrition_data_per, core units and text helpers),
+  ba1ef3a (off: a local error boundary keeps local results when the OFF search chunk fails to load), c939213 (off:
+  hide the old outcome while searching, disable Try again, show offline once, one-time consent for retries), 1524539
+  (scan: camera-denied explanation in the viewfinder, 16:9 desktop ratio, heading level, search tab, one-time
+  consent), c5064e4 (tests and lint), plus the note commits. The author's note has a "Fix round 1" section in
+  docs/notes/B5b-1.md with the commit, tests and change for each of your 12 issues, the live shapes it saw, the bundle
+  number and its CI numbers.
+- The coordinator's local integration branch now also has B7c (b45c2ad) and B6a (4e4b9e3, a9a713f) merged, not
+  pushed until the batch CI is green; neither touches B5b-1's files. Otherwise integration gained only docs and
+  AGENTS.md since b594681. Run git
+  merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD and confirm there is no conflict.
+
+Read first:
+- docs/notes/B5b-1-review.md (your first review, ce27d0a: FIX NEEDED, 1 blocker, 3 major, 4 minor, 4 nit). Its probes
+  are the regression cases.
+- The coordinator's fix brief with the ruling on each issue (notably: accept both brand shapes and strip a language
+  prefix without inventing capitalisation; nutrition_data_per decides the basis and the serving text is only the
+  fallback; a manifest network failure means offline; keep "Scan again" on the notProduct card as a recorded design
+  difference; one-time consent covers retries of the same lookup on the same screen and a new code or query asks
+  again): git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b5b1-fix-round1.txt
+- docs/notes/B5b-1.md, section "Fix round 1".
+
+Review B5b-1's changes since your review: git diff ce27d0a..HEAD -- apps/web/src packages e2e docs/notes/B5b-1.md, and
+git log ce27d0a..HEAD. For each of the 12 issues decide FIXED, PARTLY FIXED or NOT FIXED, with evidence (file:line, and
+a test or probe you ran). Re-run your original probes against the new code; don't rely only on the author's tests. In
+particular:
+1. Issue 1: a search response with brands as tag arrays (["xx:Nordic"], ["en:Example Bakery"], an empty first entry)
+   keeps every branded hit and shows the stripped brand; the product API's comma-separated string still works; the
+   schema still rejects real garbage. Check every OFF_FIELDS field against the live shapes the author recorded.
+2. Issue 2: nutrition_data_per "100ml" gives an ml basis with and without a household serving; "100g" with a
+   liquid-looking serving stays g. The author's follow-up says the live cola and oat drink are labelled "100g" with an
+   ml serving and now map as grams: log such a food in the app (stub a product like that) and say whether the amounts
+   a user logs are right and clearly labelled, and whether this is a finding or a product decision for the coordinator.
+3. Issue 3: with /data/manifest.json unreachable (network failure) the scan shows the offline card, opens no consent
+   dialog and sends no OFF request; a failed read is not remembered; a 404, 500, non-JSON or foreign baseUrl manifest
+   is still a miss; the fallback to meta.catalog.release only accepts /^[\w.-]+$/ and resolves an already cached shard.
+4. Issue 4: block the OFF search chunk once (Playwright route abort), check that the local results stay and the calm
+   line shows, then let the chunk load and press Try again: it must really recover (a React.lazy whose import failed
+   stays failed unless a new lazy component is made), in E2E as well as in the unit test.
+5. Issues 5 to 8: no stale failure card and a disabled Try again while a retry runs, one offline message; map.ts uses
+   kjToKcal, normalizeText, NAME_MAX and PORTION_LABEL_MAX from core with no growth in the initial route and no Zod or
+   schema module in it (map.ts must stay lazy: check that no eager module imports it); the camera-denied explanation
+   sits in place of the viewfinder at 390 and 1440, the desktop viewfinder is 16:9, and the notProduct card has "Scan
+   again" and "Search foods" but no "Create custom food"; the bottom bar is asserted as navigation "Bottom
+   navigation", every OFF-stubbed test asserts off.unstubbed is empty (also in the allowedConsoleErrors describes),
+   MODAL_AXE has its justification at each site, and phone views with no modal open run axe with no exceptions.
+6. Issues 9 to 12: "Scanner unavailable" follows headingLevel (h2 on a phone, h3 on desktop); OFF_LOOKING_TEXT is gone,
+   OFF_SETTING_FAILED_MESSAGE lives in scan/copy.ts and is listed under "Copy for content.md", Search foods opens
+   tab=search; "Look up once" covers a retry of the same code or query on the same screen, a new code or query asks
+   again, and Scan again clears it; the ean13-y4m.ts comment names the real path.
+7. Read every changed file in full, not only the hunks, including off/OffSearchBoundary.tsx and
+   add/AddFoodPage.offChunk.test.tsx. New code needs tests; the features/nutrition threshold is 80% lines.
+8. The bundle: delete apps/web/dist, build fresh, and report npm run check:bundle (total and the PASS line).
+   Reference: 185.30 KB gzip at a3ffa1d and after the fixes per the author (+1.21 KB over integration's 184.09 KB);
+   B5b-1 may add at most 1.5 KB to the initial route.
+9. Scope: the Allowed paths in docs/task-specs/B5b-1.md (scan/**, off/**, the barcode worker and the core barcode
+   files it owns, its additive lines in add/AddFoodPage.tsx and nutrition routes.tsx, its index.ts line,
+   e2e/nutrition-scan*.spec.ts, e2e/nutrition-off.spec.ts, e2e/fixtures/nutrition/off/**,
+   e2e/fixtures/nutrition/ean13-y4m.ts) and docs/notes/B5b-1.md. Nothing in ui/, app/, lib/, db/, sync/, sw.ts,
+   packages/core beyond its barcode files, package.json, the lockfile or root configs. Say whether the new
+   add/AddFoodPage.offChunk.test.tsx is a reasonable place for the boundary's test.
+10. Screenshots: capture the camera-denied state at 390 and 1440, the OFF search results with an ml row, the offline
+   card after a manifest network failure, and Add Food with the OFF chunk fallback into .shots/B5b-1-rr/, and say
+   whether each matches the design system and screens/food.md.
+
+Context you should know:
+- Follow-ups the author lists, not findings unless you show real harm: liquids labelled "100g" with an ml serving
+  (item 2 asks you to judge it), nutrition_data_per "serving" falling back to the serving text, and live-shape checks
+  staying manual.
+- B5b-2 and B5c also edit add/AddFoodPage.tsx, add/MultiAddPanel.tsx and the nutrition routes; they are in their own
+  review rounds, and the coordinator resolves the overlaps when merging. HistoryState.prefillCustomFood is typed
+  PrefillCustomFood here and unknown in B5b-2; the coordinator makes both unknown at B5b-2's merge (TS2717). Don't
+  review those branches.
+
+Output: append a section "## Re-review 1" to docs/notes/B5b-1-review.md with "VERDICT: PASS | FIX NEEDED", the
+issue-by-issue table (issue, status, evidence), new issues numbered with severity (blocker, major, minor, nit),
+file:line and the exact fix you propose, and the check results (which checks you ran and why the full CI was skipped).
+Commit only that file as "docs(notes): B5b-1 re-review 1", push with git push origin HEAD:Kav1n/b5b1-scan (never
+rewrite or force-push history), then send worker_done with the verdict, issue counts by severity, the top 3 issues in
+one line each, and the commit hash.

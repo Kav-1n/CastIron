@@ -1,0 +1,103 @@
+Task: B6a re-review 2 (independent; read-only except docs/notes/B6a-review.md).
+
+You run in /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b6a-training (Linux build server, bash) on branch
+Kav1n/b6a-training (HEAD be8e148). The author (gemini-4-neon) has finished fix round 2; change no file except
+docs/notes/B6a-review.md. Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4985
+(npm ci has already run in this worktree; use port 4985.) Build the fixture data bundles with npm run data:ensure if
+the app or E2E needs them.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server. Run a full gate, every Playwright run of more
+   than one spec file, coverage runs and repeat or flake loops through
+   /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+   runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place in
+   the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer of
+   about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed lints
+   only the files changed against the integration branch, and the typecheck is incremental.
+4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour (the pad is an
+   iPhone behaviour), and --project=desktop-chromium otherwise.
+5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+   Never start a dev server for E2E.
+- Full CI (coordinator ruling, 2026-12-07 22:55): skip it. The author's final gate ran on the same app code (260ea76:
+  format, lint, typecheck, coverage with 170 files, 3,131 passed, 3 skipped and 93.77% lines, test:scripts, build,
+  check:bundle 189.48 KB, audit, and the desktop-chromium E2E with 11 of 11 training tests, before another worker's
+  pkill ended that run at 23:11; then the 3 training specs alone in desktop-webkit and iphone-webkit: 31 passed, 2
+  Chromium-only skips, 0 failed), and the coordinator runs the full CI on the merged result. Run instead, outside the
+  queue: npm run format:check, npm run lint:changed, npm run typecheck, npx vitest run apps/web/src/features/training,
+  one npm run build plus npm run check:bundle, and the three training E2E specs one spec file per run (desktop-chromium;
+  the pad spec also in iphone-webkit). Run something through the queue only if a check needs it (for example training
+  coverage, if the author's note doesn't give it).
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec B6a doesn't touch, rerun it alone with --workers=1 and report both runs: a
+  timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding.
+- Probes and screenshots go in /tmp or the gitignored .shots/ (ESLint ignores .shots/). The reviewer's earlier probes
+  are in .shots/B6a-rr/; you may reuse them.
+
+What changed since re-review 1 (bd96b2a):
+- 2fc94e0: the coordinator merged integration bb16001 into the branch before fix round 2 (K30 and K34 server fixes,
+  the CPU rules with their config caps, npm run lint:changed; vitest.config.ts resolved as the union of both
+  threshold lines). It brings no B6a code.
+- Fix round 2: 4521362 (fixes for all 7 issues) and 260ea76 (tests), plus be8e148 (the note). The author's note has a
+  "Fix round 2" section in docs/notes/B6a.md.
+- Since 2fc94e0, integration (now e162bc5) gained only scripts/heavy.sh (5afbc45), docs and AGENTS.md. Run git
+  merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD and confirm there is no conflict.
+
+Read first:
+- docs/notes/B6a-review.md, section "Re-review 1" (bd96b2a: FIX NEEDED, 0 blocker, 1 major, 2 minor, 4 nit; all 12
+  first-round items FIXED). Its probes are the regression cases.
+- The coordinator's fix brief with the rulings on each of the 7 issues (synchronous Next with a background commit;
+  Add-set delete drops its extra planned row; the reserved index for Previous; numbers 1 and 0 in optionalBool; a
+  meta transaction for dismissals, with the typed meta key, ARCHITECTURE §5.1 and the orphan sweep left to db/ as
+  follow-ups; keys for duplicate orders; feedback toasts for commands with nothing to do):
+  git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b6a-fix-round2.txt
+- docs/notes/B6a.md, sections "Fix round" and "Fix round 2".
+
+Review B6a's own changes: git diff 2fc94e0..HEAD and git log 2fc94e0..HEAD (the merge 2fc94e0 is the coordinator's).
+For each of the 7 issues decide FIXED, PARTLY FIXED or NOT FIXED, with evidence (file:line, and a test
+or probe you ran). Re-run the original probes against the new code; don't rely only on the author's tests. In
+particular:
+1. Issue 1 (major): coarse-pointer pad, Next then fast taps. On a suggested row and on a stored row, type weight, tap
+   Next, type reps and tap Done & ✓ before the first write lands (throttle IndexedDB or tap as fast as Playwright
+   allows). Exactly one record with the typed weight and reps, done, also after a reload (85×6 must be stored, never
+   6×10 or 85×56). Also: Next, Next back, type; two rows in quick succession; Mod+Enter on desktop.
+2. Issue 2: add set, tick it, delete it: no row stays at that order; Undo brings the stored row back; reload.
+3. Issue 3: last session 60×10, 80×8, 100×5; delete suggested row 1: the remaining rows show Previous 80×8 and 100×5.
+   Also rows outside the reserved range (Add set after the planned rows) and warm-ups.
+4. Issues 4 to 7: ?custom=1 and ?custom=0 on the training lists; two dismissals in different slots started together
+   both survive a reload; two stored sets sharing an order render without a duplicate-key warning and without a
+   remount of the first row (ea17889's behaviour); "No rest timer running" for Skip rest timer (palette and r) with no
+   timer, and the plate message for Open plate calculator (p) on a non-barbell exercise. Toasts must be announced
+   politely (role=status or the shared toast region), not as alerts.
+5. Regressions in the first-round items, because fix round 2 changed the same code: items 1 to 3 (no lost or
+   duplicate sets, no order collisions, suggestions that don't come back or vanish wrongly after a dismissal, finish,
+   discard and delete clearing the dismissed state).
+6. The bundle: delete apps/web/dist, build fresh, and report npm run check:bundle (total and the PASS line). Reference:
+   189.47 KB gzip at 2fc94e0 (integration 184.09 KB at 5afbc45; B6a's eager growth is already accepted). The guard
+   must pass: no Zod and no schema/tables module in the initial route. Eager modules (index.ts, routes.tsx, hosts.tsx,
+   logger/commands.ts) import no values from @castiron/core/schema, zod or @/db (type-only imports are fine).
+7. Read every changed file in full, not only the hunks. New code needs tests.
+8. Scope: changes stay inside B6a's Allowed paths (apps/web/src/features/training/** except routines/ and programs/,
+   new files in packages/core/src/training/, the shared files in _feature-common.md), the three training E2E specs and
+   docs/notes/B6a.md. Nothing in ui/, app/, lib/, db/, packages/core/src/schema, eslint.config.js, package.json,
+   apps/web/src/app/Shell.test.tsx or e2e/shell.spec.ts.
+9. Screenshots: if the pad or the logger changed visibly, capture the phone logger with the pad open at 390 into
+   .shots/B6a-rr2/ and say whether it matches train.md and the design system.
+
+Context you should know:
+- Three tasks are building on this branch's 2fc94e0 (B8, B6b-1, B7b). Say in your note if a fix changes a public
+  export of features/training/index.ts or the hub sections, so the coordinator can tell them.
+- The desktop floating bar that repeats "Active Bench · 10:01" under the inspector was noted in re-review 1 but not
+  counted; it is a follow-up, not a finding, unless it got worse.
+
+Output: append a section "## Re-review 2" to docs/notes/B6a-review.md with "VERDICT: PASS | FIX NEEDED", the
+issue-by-issue table (issue, status, evidence), new issues numbered with severity (blocker, major, minor, nit),
+file:line and the exact fix you propose, and the check results (which checks you ran and why the full CI was skipped).
+Commit only that file as "docs(notes): B6a re-review 2", push with git push origin HEAD:Kav1n/b6a-training (never
+rewrite or force-push history), then send worker_done with the verdict, issue counts by severity, the top 3 issues in
+one line each, and the commit hash.

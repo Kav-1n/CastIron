@@ -1,0 +1,75 @@
+B7c fix round 1. The independent review (docs/notes/B7c-review.md, commit 600f622 on your branch Kav1n/b7c-checkin, by gemini-4-neon) says FIX NEEDED: 0 blocker, 2 major, 6 minor and 4 nit issues. Fix all 12. Read the review in full first: each issue has the place, what is wrong, the evidence and a suggested fix. B7c was built by claude-sonnet-5-5 on the owner's Windows laptop and stopped at the server move before its hand-off. That is why docs/notes/B7c.md still has CI_PLACEHOLDER. Your task file is docs/task-specs/B7c.md with _feature-common.md and _build-common.md, and the dispatch the author worked from is docs/notes/server-handoff/b7c-dispatch.txt. Their rules still hold where this brief doesn't replace them.
+
+Server facts (you run on the Linux build server; these replace every Windows instruction in the spec files and the dispatch):
+- Your worktree is /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b7c-checkin, branch Kav1n/b7c-checkin. npm ci has run there.
+- Every bash session first runs: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4935
+- The coordinator has already merged the integration branch (b594681) into yours as e972327, with no conflicts and no app code. It brings the server CPU rules with their config caps, npm run lint:changed, the .shots/ ESLint ignore and scripts/heavy.sh. Lint, typecheck and format:check pass on e972327. Don't merge again.
+- Push after each meaningful commit: git push origin HEAD:Kav1n/b7c-checkin. Never rewrite or force-push history.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server. Run every full npm run ci, full E2E run, Playwright run of more than one spec file, coverage run and repeat or flake loop through /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh. Example: `heavy.sh timeout 3600 npm run ci`. The queue runs at most two heavy runs at a time on the server, first come first served, under nice. It prints your place in the line, and `heavy.sh --status` shows the whole line. Start it in the background and check its log with a timer. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. While building, check only what changed: npm run lint:changed, npm run typecheck (incremental after its first run), the unit tests of the files you touch, and single E2E specs. Run the full gate once, at the end.
+4. Run long loops and long WebKit runs under nice -n 10. Run WebKit only where a check needs Safari behaviour, and --project=desktop-chromium otherwise.
+5. E2E runs against one production build: npm run build once, then the specs. Never start a dev server for E2E.
+
+What to fix (details, probes and line numbers are in the review):
+1. [major] K33: isPending on buttons that close a modal or unmount their card leaves an orphaned role=img node, and axe reports role-img-alt.
+   - Use isDisabled={busy} instead of isPending on LastCheckInCard.tsx:112 (the AlertDialog confirm) and MaintenanceBreakCard.tsx:78 ("Switch to maintain"). Check every other Button in checkin/ for the same pattern.
+   - Remove 'role-img-alt': { enabled: false } from the axe helper in CheckInPage.test.tsx:85.
+   - Add expectNoAxeViolations(page) in e2e/checkin-flow.spec.ts after the Undo confirmation and after Switch to maintain.
+2. [major] The palette commands "Accept check-in" and "Keep current targets" write a duplicate check-in on the "already checked in this week" screen (CheckInPage.tsx:61-103).
+   - They must act only when the decision controls are on screen: check-ins loaded, not the LastCheckInCard state, and not busy.
+   - Otherwise they do nothing and politely announce why, as B7c.md says (lines 137-138).
+   - Test it in a unit or component test and in E2E: run both commands from the palette while LastCheckInCard is shown. Expect the announcement, no new check-in record and no navigation.
+3. [minor] "Why this number?" shows "Maintain · 0.5% a week" (WhyThisNumber.tsx:34, 62-66).
+   - Read inputs.goalResult.ratePctPerWeek instead of the stored preference.
+   - Show the rate only when the goal is lose or gain and the rate is not 0.
+   - Add a test that Maintain renders without a weekly percentage.
+4. [minor] "Accept balanced split" in the customSplit branch (CheckInPage.tsx:221-243) never shows a save failure or the unsafe refusal.
+   - Render the same role="alert" feedback there as decisionControls does.
+   - Add a component test for a failed save.
+5. [minor] `today` is frozen at mount in CheckInPage.tsx:34 and due.ts:53.
+   - Use a hook that rolls over at local midnight and refreshes on visibilitychange and focus, following features/nutrition/useCurrentDay.ts.
+   - Neither copy is public (nutrition's is not exported from its index.ts, and TodayPage.tsx has its own local copy), and lib/ is outside your scope. So add a local hook in checkin/ and list "one shared useCurrentDay in lib/ (three copies now)" as a follow-up in your note.
+   - Test the rollover with fake timers: after midnight, the proposal and the due card use the new day, and Accept stamps the new day's effectiveFrom.
+6. [minor] Card titles are truncated at 390 px, e.g. "Adaptive expenditure is warm..." (StateCards.tsx:42 through ui/Card.tsx:46).
+   - Don't edit ui/Card.tsx. Render a wrapping heading inside the card for StateCards, the warm-up card and LastCheckInCard, and keep each section's accessible name (aria-labelledby).
+   - Check 390 px and 320 px.
+   - Propose a wrapping-title option for ui/Card as a ui/ candidate in your note.
+7. [minor] "Effective from today (...)" keeps the weekday outside English (ProposalCards.tsx:130).
+   - Format the month and day directly with Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }) on dateFromDay(today), instead of the regex on plainDay.
+   - Test en-US, de-DE and fr-FR.
+8. [minor] The proposeWithFallback custom-split test (view.test.ts:123-146) passes an invalid shape and cannot fail.
+   - Use a real in-bounds custom split that overflows energy (e.g. { proteinGPerKg: 4, fatPct: 80 }) and assert unconditionally: proposal is invalid with reason customSplit, and the fallback status is ok.
+   - Add a second test where a non-customSplit invalid reason gives a null fallback. useProposal.ts:37 must be covered.
+9. [nit] Weekly trend rate format (ProposalCards.tsx:38): use content.md §2.1, signed with 2 decimals and "/wk" (−0.35 kg/wk), the same format as B7a2's features/body text.
+   - Import B7a2's formatter only if features/body/index.ts exports it. Otherwise format it locally to match.
+10. [nit] CLAMP_COPY hardcodes "100 kcal" (copy.ts:26, WhyThisNumber.tsx:93). Format core's minimum weekly limit in the user's energy unit (100 kcal or 418 kJ) and test kJ mode.
+11. [nit] The check-in note is capped at 500 characters (CheckInPage.tsx:31); the schema's NOTE_MAX is 2,000.
+   - Use the schema's NOTE_MAX. CheckInPage is a lazy route chunk; check:bundle's guard must still pass (no Zod and no schema/tables module in the initial route).
+12. [nit] Fix the four inaccuracies in docs/notes/B7c.md (lines 47, 92, 96 and 104, as the review lists them) and replace CI_PLACEHOLDER with your real numbers.
+
+Scope:
+- Allowed: the Allowed paths in docs/task-specs/B7c.md (apps/web/src/features/targets/checkin/**, your export and contribution lines in features/targets/index.ts, the "Weekly check-in" link in TargetsPage.tsx, e2e/checkin-*.spec.ts, e2e/fixtures/checkin/**), the shared files listed in _feature-common.md, and docs/notes/B7c.md.
+- B7b has not merged (it builds in parallel and will switch its Adaptive Expenditure card to your useTdee after you merge). So deliverable 2 stays undone; don't touch features/progress/.
+- Keep the names of your public exports in features/targets/index.ts.
+- Not allowed: anything in ui/, app/, lib/, db/, packages/core/, eslint.config.js, vitest.config.ts or package.json. If a fix truly needs a file outside scope, ask me first.
+- Probes and screenshots go in /tmp or the gitignored .shots/.
+
+Testing:
+- While building: the checks in rule 3, the targets unit tests (npx vitest run apps/web/src/features/targets), and the check-in E2E specs.
+  - If e2e/checkin-*.spec.ts is more than one file, run it through heavy.sh, in desktop-chromium and iphone-webkit.
+- At the end, once: heavy.sh timeout 3600 npm run ci, in the background, checked with a timer.
+  - If only WebKit tests in specs B7c doesn't touch fail, rerun just those alone with --workers=1 and report both runs. A timeout that passes alone is machine load (K24), not your bug.
+  - Known K24 cases on this server: shell.spec.ts:133 (both WebKit projects; a separate task, K24-shell, is fixing it), shell.spec.ts:92, nutrition-edit.spec.ts:56, nutrition-diary.spec.ts:174 and nutrition-links.spec.ts:32 (desktop-webkit under load).
+  - Console-guard allowances: none.
+- Report npm run check:bundle after your fixes. It was 184.81 KB gzip at fde6e09. Integration b594681 is 184.09 KB, and B7c may add at most 1.5 KB to the initial route.
+- The targets coverage threshold (80% lines) must hold. The review notes thin coverage in MaintenanceBreakCard.tsx (error and undo paths) and the palette handlers; the tests for issues 1, 2 and 4 should cover them.
+- Recapture the Chromium screenshots in .shots/B7c/ that the fixes change (the warm-up card at 390, ready at 390 and 1440).
+
+Hand-off:
+- Add a "Fix round 1" section to docs/notes/B7c.md: for each of the 12 issues, the commit, the test name(s) and what changed. Also the bundle number, the CI numbers, and the follow-ups (a shared useCurrentDay in lib/, a wrapping-title option for ui/Card).
+- Commit with clear messages (fix(checkin): ..., test(checkin): ..., docs(notes): ...), push, and leave the tree clean.
+- Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or docs/MODEL_ROUTING.md.
+- Finish with worker_done: commits, HEAD, CI numbers, the bundle number, and anything left unresolved and why.
