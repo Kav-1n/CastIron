@@ -1,0 +1,24 @@
+HV-1 re-review 1. The author finished fix round 1 on Kav1n/hv1-repeat-times and pushed 2e03b08 (commits a6ab6ed, 82944b6, 2e03b08; note: the "Fix round 1" section of docs/notes/HV-1.md). Work in your worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/hv1-review on branch Kav1n/hv1-review (now at 781d253), port 4970 (`export E2E_PORT=4970`).
+
+First merge two things, in this order, each with `git merge --no-ff`:
+1. origin/Kav1n/hv1-repeat-times (2e03b08).
+2. The local integration branch Kav1n/feat-fitness-nutrition-app (01cc794). Since your review it has gained only coordinator docs and the CH-1 spec (d95ea21, 1b468e3, 01cc794; no app code). It is not on origin yet; your worktree shares the repository, so merge the local branch name.
+
+The coordinator's merge-tree of the first merge is clean, and the second touches only docs. package-lock.json does not change. You then review HV-1 exactly as it will land.
+
+Check the five items of your review, with evidence (numbers, screenshots in the gitignored .shots/HV-1-review/ or /tmp):
+- Issue 1 (MAJOR): [TR-9] in e2e/training-logger.spec.ts scopes its "Save as new routine" and "Routine saved" locators to the Workout complete dialog, and the change is that minimal. Search every e2e/*.spec.ts yourself for locators that can now match HV-1's controls twice ("Save as new routine", "Repeat workout", "Edit times", "Resume workout", the guard text) on a completed logger page or the history preview; the author reports none besides TR-9.
+- Issue 2 (MINOR): in America/Los_Angeles, the 2026-11-01 workout from 01:30 to 02:10 PST (09:30Z to 10:10Z) shows a Duration of 40 min in Edit times, and an unchanged Save writes neither startedAt nor endedAt differently (probe it in the built app with timezoneId, and read the stored record before and after). An end-only edit keeps the start's original epoch. Edits inside the ambiguous hour take the first occurrence, as a code comment says. The live Duration and Save use the same resolution. Read the new history/hv1-dst.test.tsx: it sets and restores TZ correctly and covers the unchanged Save, the end-only edit and the two DST cases of your review (01:00 to 03:00 on 2026-11-01 = 3 h; 01:30 to 03:30 on 2026-03-08 = 1 h). Confirm the tests fail if the fix is removed (a quick local mutation of workoutTimes.ts; revert it).
+- Issue 3 (MINOR): restSec 0 (Off) against null (Use default) is pinned in hv1-unit.test.ts for buildRepeatedWorkout and in hv1-integration.test.tsx for the routine that Save as new routine writes from a past workout, each with one slot of each kind.
+- Issue 4 (MINOR): e2e/training-repeat-times.spec.ts has a test under timezoneId America/Los_Angeles for the midnight-crossing Edit times case: end before start gives the next day with the "Ends the next day" hint, and the saved day is the local start date.
+- Issue 5 (NIT): history/HistoryPage.tsx has a short comment saying its card mirrors ui/Card until Card can wrap a three-button header (that Card change is in UI-refresh).
+- The fix round also changed logger/WorkoutLoggerPage.tsx (+9) and logger/WorkoutTimesDialog.tsx (+6): say what changed there and whether it is right.
+
+Targeted checks on the merged result:
+- `npx prettier --check` on the changed files, `npm run lint:changed`, `npm run typecheck`.
+- `npx vitest run` on the HV-1 unit, DST and integration test files, once normally and once each with `TZ=America/Los_Angeles` and `TZ=Asia/Kolkata`, plus apps/web/src/features/training once normally.
+- `npm run build` once, then `npm run check:bundle`. The author measured 185.00 KB gzip (-0.01 KB against 185.01 KB); report the figure on the merged result.
+- Playwright, `--workers=1`, one spec file per run, each under timeout: training-logger.spec.ts (5/5) and training-repeat-times.spec.ts (4/4) on desktop-chromium, then training-repeat-times.spec.ts on iphone-webkit under `nice -n 10`, and training-rest-estimate.spec.ts on desktop-chromium.
+- Full CI is skipped by the coordinator's ruling; the batch CI is the gate. A WebKit timeout in a spec HV-1 does not touch that passes when rerun alone is load (K24), not a finding.
+
+Append "Re-review 1" to docs/notes/HV-1-review.md, starting with VERDICT: PASS or VERDICT: FIX NEEDED and the counts. Commit only that file (`docs(notes): HV-1 re-review 1`) and push: `git push origin HEAD:Kav1n/hv1-review`. Never force-push. Every bash session first runs `source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4970`. Kill only processes you started, after checking /proc/<pid>/cwd; never pkill, killall or fuser -k. Then report worker_done with the verdict, the commit and the check results.

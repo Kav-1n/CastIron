@@ -7,7 +7,13 @@ import { useSyncExternalStore } from 'react';
  * importing `app/` (ADR-0002). Only `app/pwa.ts` writes to this store.
  */
 
+export type UpdateCheckOutcome =
+  'waiting' | 'upToDate' | 'throttled' | 'offline' | 'unsupported' | 'failed';
+
+type UpdateChecker = (options: { readonly force: boolean }) => Promise<UpdateCheckOutcome>;
+
 let updateWaiting = false;
+let updateChecker: UpdateChecker | null = null;
 const listeners = new Set<() => void>();
 
 export function getUpdateWaiting(): boolean {
@@ -36,8 +42,27 @@ export function setUpdateWaiting(value: boolean): void {
   for (const listener of listeners) listener();
 }
 
-/** Test hook: resets the waiting flag to `false` and clears all listeners. */
+/** Called by `app/pwa.ts` when it registers the worker, so features can ask for a check (ADR-0002). */
+export function registerUpdateChecker(checker: UpdateChecker): void {
+  updateChecker = checker;
+}
+
+/**
+ * Runs a forced update check through `app/pwa.ts`. Never rejects: `'unsupported'` when no worker is
+ * registered (dev, tests), `'failed'` if the check itself throws.
+ */
+export async function requestUpdateCheck(): Promise<UpdateCheckOutcome> {
+  if (!updateChecker) return 'unsupported';
+  try {
+    return await updateChecker({ force: true });
+  } catch {
+    return 'failed';
+  }
+}
+
+/** Test hook: resets the waiting flag and the registered checker, and clears all listeners. */
 export function resetUpdateWaitingForTests(): void {
   updateWaiting = false;
+  updateChecker = null;
   listeners.clear();
 }

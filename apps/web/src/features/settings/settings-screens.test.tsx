@@ -25,9 +25,14 @@ import {
 } from '@/db';
 import { log, resetLog } from '@/lib/log';
 import { readBooleanStorage } from '@/lib/storage';
+import {
+  registerUpdateChecker,
+  resetUpdateWaitingForTests,
+  type UpdateCheckOutcome,
+} from '@/lib/updateStatus';
 import { resetSyncStatusForTests } from '@/sync';
 import { ToastRegion, resetToastsForTests } from '@/ui/Toast';
-import { buildDiagnosticsReport, classifySyncAttentionMessage } from './diagnostics/report';
+import { buildDiagnosticsReport, resolveSyncAttentionCode } from './diagnostics/report';
 import { parseDiagnosticsSearch } from './diagnosticsSearch';
 import { contributions } from './index';
 import { createSettingsRoutes } from './routes';
@@ -125,7 +130,9 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
 
   afterEach(() => {
     window.localStorage.clear();
+    delete document.documentElement.dataset.theme;
     resetSyncStatusForTests();
+    resetUpdateWaitingForTests();
     resetToastsForTests();
     resetLog();
     vi.unstubAllGlobals();
@@ -334,6 +341,57 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     render(<RouterProvider router={roRouter} />);
     expect(await screen.findByText('Update Castiron to edit this')).toBeInTheDocument();
   }, 25_000);
+
+  it('[PL-9] Appearance control in General settings writes castiron.theme, updates <html> at once, works by keyboard, and syncs cross-tab', async () => {
+    onTestFinished(() => deleteDatabase());
+    await deleteDatabase();
+    const db = await openDb();
+    await ensureMeta(db);
+    await fillBootSnapshot(db);
+    stubMatchMedia(true);
+
+    const user = userEvent.setup();
+    const router = createTestRouter('/settings/general');
+    render(<RouterProvider router={router} />);
+
+    const group = await screen.findByRole('radiogroup', { name: 'Appearance' });
+    const systemRadio = within(group).getByRole('radio', { name: 'System' });
+    const lightRadio = within(group).getByRole('radio', { name: 'Light' });
+    const darkRadio = within(group).getByRole('radio', { name: 'Dark' });
+
+    expect(systemRadio).toBeChecked();
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+
+    // Pointer click applies Dark at once and writes castiron.theme.
+    await user.click(darkRadio);
+    expect(darkRadio).toBeChecked();
+    expect(window.localStorage.getItem('castiron.theme')).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    // Keyboard navigation moves focus with Arrow keys and activates with Enter / Space.
+    darkRadio.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(lightRadio).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(lightRadio).toBeChecked();
+    expect(window.localStorage.getItem('castiron.theme')).toBe('light');
+    expect(document.documentElement.dataset.theme).toBe('light');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(systemRadio).toHaveFocus();
+    await user.keyboard(' ');
+    expect(systemRadio).toBeChecked();
+    expect(window.localStorage.getItem('castiron.theme')).toBe('system');
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+
+    // Another tab writing castiron.theme updates the selected radio and <html> at once.
+    window.localStorage.setItem('castiron.theme', 'dark');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'castiron.theme' }));
+    await waitFor(() => {
+      expect(darkRadio).toBeChecked();
+      expect(document.documentElement.dataset.theme).toBe('dark');
+    });
+  });
 
   it('[ON-4] shows Today settings.install card only on iOS Safari outside standalone after onboarding, and dismisses for 30 days', async () => {
     onTestFinished(() => deleteDatabase());
@@ -593,21 +651,62 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     expect(await screen.findByRole('heading', { level: 1, name: 'Diagnostics' })).toBeVisible();
     expect(await screen.findByText(/push\.failed/i)).toBeInTheDocument();
 
-    expect(classifySyncAttentionMessage('Your account was reset on another device.')).toBe(
-      'stale_key',
-    );
-    expect(classifySyncAttentionMessage('Your encrypted sync storage is full (50 MB).')).toBe(
-      'quota_exceeded',
-    );
-    expect(classifySyncAttentionMessage('This item is too large to sync')).toBe(
-      'payload_too_large',
-    );
-    expect(classifySyncAttentionMessage('Device clock differs by over 24 hours')).toBe(
-      'clock_skew',
-    );
-    expect(classifySyncAttentionMessage("server couldn't read")).toBe('bad_request');
-    expect(classifySyncAttentionMessage('blocked this request')).toBe('forbidden');
-    expect(classifySyncAttentionMessage('something else')).toBe('other');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'Your account was reset on another device.',
+        attentionCode: 'stale_key',
+      }),
+    ).toBe('stale_key');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'Your encrypted sync storage is full (50 MB).',
+        attentionCode: 'quota_exceeded',
+      }),
+    ).toBe('quota_exceeded');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'This item is too large to sync',
+        attentionCode: 'payload_too_large',
+      }),
+    ).toBe('payload_too_large');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'Device clock differs by over 24 hours',
+        attentionCode: 'clock_skew',
+      }),
+    ).toBe('clock_skew');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: "server couldn't read",
+        attentionCode: 'bad_request',
+      }),
+    ).toBe('bad_request');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'blocked this request',
+        attentionCode: 'forbidden',
+      }),
+    ).toBe('forbidden');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'something else',
+        attentionCode: null,
+      }),
+    ).toBe('other');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'upToDate',
+        message: null,
+        attentionCode: null,
+      }),
+    ).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Sync now' }));
     expect(await screen.findByText('No account is signed in on this device.')).toBeInTheDocument();
@@ -620,8 +719,47 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     await user.click(screen.getByRole('button', { name: 'Copy report' }));
     expect(await screen.findByText('Report copied to clipboard.')).toBeInTheDocument();
 
+    // "Check for update" runs a forced check through requestUpdateCheck and words every outcome.
+    // Nothing is registered yet (as in dev), so the check is unsupported.
     await user.click(screen.getByRole('button', { name: 'Check for update' }));
-    expect(await screen.findByText('Castiron is up to date.')).toBeInTheDocument();
+    expect(
+      await screen.findByText("Update checks aren't available in this browser."),
+    ).toBeInTheDocument();
+    let nextOutcome: UpdateCheckOutcome = 'upToDate';
+    const checker = vi.fn(() => Promise.resolve(nextOutcome));
+    registerUpdateChecker(checker);
+    const updateMessages: readonly [UpdateCheckOutcome, string][] = [
+      ['upToDate', 'You have the latest version.'],
+      ['waiting', 'An update is ready to install.'],
+      ['offline', "You're offline. Check again when you're connected."],
+      ['failed', "Couldn't check for updates. Try again later."],
+      ['throttled', 'An update check just ran. Try again in a moment.'],
+    ];
+    for (const [outcome, message] of updateMessages) {
+      nextOutcome = outcome;
+      await user.click(screen.getByRole('button', { name: 'Check for update' }));
+      expect(await screen.findByText(message)).toBeInTheDocument();
+    }
+    expect(checker).toHaveBeenCalledTimes(updateMessages.length);
+    expect(checker).toHaveBeenLastCalledWith({ force: true });
+    // A check that rejects is reported, never thrown.
+    registerUpdateChecker(() => Promise.reject(new TypeError('Failed to fetch')));
+    await user.click(screen.getByRole('button', { name: 'Check for update' }));
+    expect(
+      await screen.findByText("Couldn't check for updates. Try again later."),
+    ).toBeInTheDocument();
+    registerUpdateChecker(() => Promise.resolve('upToDate'));
+    // A snapshot refresh that fails after the check is reported too, and the buttons come back.
+    vi.spyOn(db.photos, 'count').mockRejectedValueOnce(new Error('idb read failed'));
+    await user.click(screen.getByRole('button', { name: 'Check for update' }));
+    expect(
+      await screen.findByText("Couldn't check for updates. Try again later."),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Check for update' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Check for update' }));
+    expect(await screen.findByText('You have the latest version.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Retry unreadable records/i }));
     expect(await screen.findByText(/Start sync by signing in/i)).toBeInTheDocument();

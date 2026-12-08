@@ -46,9 +46,3 @@ export const contributions: FeatureContributions = {
 
 /** Shared file-download helper (`saveDownloadFile`) used by `/data` exports and `account` recovery kits. */
 export { saveDownloadFile, type DownloadOutcome } from './download';
-
-/** Lazy-loaded Diagnostics sync-attention message classifier (`B8-review.md` #5 contract test). */
-export async function classifySyncAttentionMessage(message: string | null | undefined) {
-  const mod = await import('./diagnostics/report');
-  return mod.classifySyncAttentionMessage(message);
-}

@@ -30,6 +30,7 @@ import {
 } from '@castiron/core/training';
 import { isReadOnlyRecord, listAll, put, useByIndex, type PutInput } from '@/db';
 import { addDays, diffDays, isDay, todayDay } from '@/lib/dates';
+import { useCurrentDay } from '@/lib/useCurrentDay';
 import {
   buildTrendWeightLookup,
   useAllExercises,
@@ -65,6 +66,14 @@ function setRpeValue(set: Pick<TableRecord<'sets'>, 'rpe' | 'rir'>): number | nu
   return null;
 }
 
+/** Oldest-first order for workouts: day, then start time, then id as the tie-break. */
+function compareWorkoutOrder(
+  a: Pick<TableRecord<'workouts'>, 'day' | 'startedAt' | 'id'>,
+  b: Pick<TableRecord<'workouts'>, 'day' | 'startedAt' | 'id'>,
+): number {
+  return a.day.localeCompare(b.day) || a.startedAt - b.startedAt || a.id.localeCompare(b.id);
+}
+
 /**
  * Builds one core `FatigueSession` per completed workout in the last 14 days (`0 <= daysAgo < 14`).
  *
@@ -77,13 +86,6 @@ function setRpeValue(set: Pick<TableRecord<'sets'>, 'rpe' | 'rir'>): number | nu
  * - `loadKg` follows B6b-1's `Exposure` mapping (`toKg`, `bodyweightLoadKg`); `rpe` falls back to
  *   `10 - rir`, else `null`. Exercises with no completed working set get no entry.
  */
-function compareWorkoutOrder(
-  a: Pick<TableRecord<'workouts'>, 'day' | 'startedAt' | 'id'>,
-  b: Pick<TableRecord<'workouts'>, 'day' | 'startedAt' | 'id'>,
-): number {
-  return a.day.localeCompare(b.day) || a.startedAt - b.startedAt || a.id.localeCompare(b.id);
-}
-
 export function buildFatigueSessions(input: BuildFatigueSessionsInput): FatigueSession[] {
   const { completedWorkouts, allSets, exercisesById, bodyweightKgOn, today } = input;
 
@@ -533,7 +535,8 @@ export interface DeloadBannerState {
 }
 
 export function useDeloadBannerState(todayOverride?: Day, locale?: string): DeloadBannerState {
-  const today = todayOverride ?? todayDay();
+  const currentDay = useCurrentDay();
+  const today = todayOverride ?? currentDay;
   const completedWorkouts = useCompletedWorkouts();
   const allSets = useLiveQuery(() => listAll('sets'), []);
   const { byId: exercisesById } = useAllExercises();

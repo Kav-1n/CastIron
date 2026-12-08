@@ -14,6 +14,12 @@ import {
 import { TodayPage } from '@/features/today';
 import { CardErrorBoundary } from './ErrorBoundary';
 import { appRegistry, useAppRegistry, type AppRegistry } from './registry';
+import {
+  guardLazyRouteComponent,
+  installPreloadErrorLogger,
+  type PreloadableRouteComponent,
+} from './routeChunkGuard';
+import { RouteErrorScreen } from './RouteErrorScreen';
 import { NotFound, Shell } from './Shell';
 
 const LazySettingsHost = lazy(() =>
@@ -107,20 +113,37 @@ export const settingsSectionRoute = createRoute({
   component: SettingsSectionRouteComponent,
 });
 
+function guardRouteComponents(routes: readonly AnyRoute[]): void {
+  for (const route of routes) {
+    const comp = route.options.component as PreloadableRouteComponent | undefined;
+    if (comp && typeof comp.preload === 'function') {
+      route.options.component = guardLazyRouteComponent(comp);
+    }
+    const children = route.children as readonly AnyRoute[] | undefined;
+    if (Array.isArray(children) && children.length > 0) {
+      guardRouteComponents(children);
+    }
+  }
+}
+
 function buildRouteTree(registry: AppRegistry) {
   const featureRoutes: AnyRoute[] = [];
   for (const factory of registry.routeFactories) {
     featureRoutes.push(...factory(rootRoute));
   }
-  return rootRoute.addChildren([
+  const children = [
     createIndexRoute(registry),
     todayRoute,
     moreRoute,
     settingsIndexRoute,
     settingsSectionRoute,
     ...featureRoutes,
-  ]);
+  ];
+  guardRouteComponents(children);
+  return rootRoute.addChildren(children);
 }
+
+installPreloadErrorLogger();
 
 const routeTree = buildRouteTree(appRegistry);
 
@@ -129,6 +152,7 @@ export function createAppRouter(history?: RouterHistory, registry: AppRegistry =
   return createRouter({
     routeTree: tree,
     defaultPreload: 'intent',
+    defaultErrorComponent: RouteErrorScreen,
     ...(history ? { history } : {}),
   });
 }

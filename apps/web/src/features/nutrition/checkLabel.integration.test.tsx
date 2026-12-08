@@ -12,6 +12,7 @@ import {
   defaultSettings,
   deleteDatabase,
   ensureMeta,
+  fillBootSnapshot,
   getDb,
   listByDay,
   listCustomFoods,
@@ -96,6 +97,10 @@ beforeEach(async () => {
     ...settings,
     privacy: { ...settings.privacy, offLookups: 'allow' },
   } as unknown as PutInput<'settings'>);
+  // The first render reads settings from the boot snapshot, as in the app after boot(). Without it, a click that
+  // lands before useSettings' live query resolves sees the default offLookups 'ask' and opens the consent dialog
+  // (batch 6 at load 25-30, P1-review N1).
+  await fillBootSnapshot(db);
 
   const emptySearch: SearchClient = {
     ready: () => Promise.resolve(0),

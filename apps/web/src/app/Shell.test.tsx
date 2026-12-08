@@ -10,11 +10,10 @@ import type { Workbox } from 'workbox-window';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deleteDatabase, ensureMeta, fillBootSnapshot, getSettings, openDb, put } from '@/db';
 import { errorCopy } from '@/features/account';
-import { classifySyncAttentionMessage } from '@/features/settings';
 import { pendingLogEntries, resetLog } from '@/lib/log';
 import { setUpdateWaiting } from '@/lib/updateStatus';
-import { resetSyncStatusForTests, setSyncStatus } from '@/sync';
-import { STATUS_COPY } from '@/sync/engine';
+import { SYNC_ATTENTION_CODES, resetSyncStatusForTests, setSyncStatus } from '@/sync';
+import { STATUS_ATTENTION_CODES, STATUS_COPY } from '@/sync/engine';
 import { ModalDialog } from '@/ui/Dialog';
 import { resetToastsForTests } from '@/ui/Toast';
 import { ErrorBoundary, setDiagnosticsLogger } from './ErrorBoundary';
@@ -683,7 +682,9 @@ describe('app shell, Today, More, and SettingsHost', () => {
     );
 
     const sidebar = await screen.findByRole('complementary', { name: 'Sidebar navigation' });
-    const badge = await within(sidebar).findByRole('button', { name: /Sync status: Synced/i });
+    const badge = await within(sidebar).findByRole('button', {
+      name: 'Sync status: Synced just now',
+    });
     expect(badge).toBeInTheDocument();
     expect(loadSidebarSpy).toHaveBeenCalledTimes(1);
 
@@ -953,18 +954,30 @@ describe('app shell, Today, More, and SettingsHost', () => {
     }
   });
 
-  it('classifies every sync/engine STATUS_COPY and attention errorCopy entry without falling back to other', async () => {
-    const statusMessages = Object.values(STATUS_COPY);
-    expect(statusMessages.length).toBeGreaterThanOrEqual(6);
-    for (const msg of statusMessages) {
-      const classified = await classifySyncAttentionMessage(msg);
-      expect(classified).not.toBeNull();
-      expect(classified).not.toBe('other');
+  it('pairs every sync/engine STATUS_COPY entry with a typed attentionCode and stays aligned with account errorCopy', async () => {
+    const copyKeys = Object.keys(STATUS_COPY).sort();
+    const codeKeys = Object.keys(STATUS_ATTENTION_CODES).sort();
+    expect(copyKeys.length).toBeGreaterThanOrEqual(6);
+    expect(codeKeys).toEqual(copyKeys);
+
+    for (const key of copyKeys as (keyof typeof STATUS_COPY)[]) {
+      const code = STATUS_ATTENTION_CODES[key];
+      expect(SYNC_ATTENTION_CODES).toContain(code);
+      expect(code).not.toBe('other');
+      expect(STATUS_COPY[key].length).toBeGreaterThan(0);
     }
-    for (const wireCode of ['bad_request', 'payload_too_large', 'forbidden'] as const) {
-      const copy = await errorCopy(wireCode);
-      const classified = await classifySyncAttentionMessage(copy);
-      expect(classified).toBe(wireCode);
+
+    // Wire error codes shared with account errorCopy keep identical user-facing text and typed codes.
+    const wirePairs = [
+      ['staleKey', 'stale_key'],
+      ['quota', 'quota_exceeded'],
+      ['tooLarge', 'payload_too_large'],
+      ['badRequest', 'bad_request'],
+      ['forbidden', 'forbidden'],
+    ] as const;
+    for (const [statusKey, wireCode] of wirePairs) {
+      expect(STATUS_ATTENTION_CODES[statusKey]).toBe(wireCode);
+      expect(await errorCopy(wireCode)).toBe(STATUS_COPY[statusKey]);
     }
   });
 });

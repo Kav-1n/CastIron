@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingLogEntries, resetLog } from '@/lib/log';
-import { getUpdateWaiting, setUpdateWaiting } from '@/lib/updateStatus';
+import { getUpdateWaiting, requestUpdateCheck, setUpdateWaiting } from '@/lib/updateStatus';
 
 type Handler = (event: unknown) => void;
 
@@ -41,17 +41,24 @@ function makeRegistration(overrides: Partial<ServiceWorkerRegistration> = {}) {
   } as unknown as ServiceWorkerRegistration;
 }
 
+/** Stubs `navigator`; `controller: null` is a first visit, an object is a page the worker controls. */
+function stubNavigator(state: { controller?: ServiceWorker | null; onLine?: boolean } = {}): void {
+  vi.stubGlobal('navigator', {
+    onLine: state.onLine ?? true,
+    serviceWorker: {
+      controller: state.controller === undefined ? ({} as ServiceWorker) : state.controller,
+      getRegistration: vi.fn().mockResolvedValue(undefined),
+    },
+  });
+}
+
 beforeEach(() => {
   pwa.resetUpdateStateForTests();
   resetLog();
   FakeWorkbox.last = undefined;
   FakeWorkbox.failRegister = false;
   FakeWorkbox.registrationResult = undefined;
-  vi.stubGlobal('navigator', {
-    serviceWorker: {
-      getRegistration: vi.fn().mockResolvedValue(undefined),
-    },
-  });
+  stubNavigator();
 });
 
 afterEach(() => {
@@ -73,6 +80,23 @@ describe('service worker registration', () => {
     await vi.waitFor(() => {
       expect(updateMock).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('runs no startup check after a first install, when the page had no controller', async () => {
+    stubNavigator({ controller: null });
+    const updateMock = vi.fn().mockResolvedValue(undefined);
+    FakeWorkbox.registrationResult = makeRegistration({ update: updateMock });
+    pwa.registerServiceWorker();
+    await vi.waitFor(() => {
+      expect(FakeWorkbox.last?.register).toHaveBeenCalledOnce();
+    });
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(updateMock).not.toHaveBeenCalled();
+    // A later automatic check (the app coming to the foreground) still runs.
+    expect(await pwa.checkForUpdate()).toBe('upToDate');
+    expect(updateMock).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing where service workers are unsupported', async () => {
@@ -222,6 +246,79 @@ describe('hourly update checks and update deferral', () => {
     await vi.waitFor(() => {
       expect(updateMock).toHaveBeenCalledTimes(3);
     });
+  });
+
+  it('runs no automatic check while offline, and one deferred check when the browser is back online', async () => {
+    const addListener = vi.spyOn(window, 'addEventListener');
+    stubNavigator({ onLine: false });
+    const updateMock = vi.fn().mockResolvedValue(undefined);
+    FakeWorkbox.registrationResult = makeRegistration({ update: updateMock });
+    pwa.registerServiceWorker();
+    await vi.waitFor(() => {
+      expect(FakeWorkbox.last?.register).toHaveBeenCalledOnce();
+    });
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(await pwa.checkForUpdate()).toBe('offline');
+    expect(await pwa.checkForUpdate()).toBe('offline');
+    // Skipped checks share one pending online listener.
+    expect(addListener.mock.calls.filter(([type]) => type === 'online')).toHaveLength(1);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await Promise.resolve();
+    expect(updateMock).not.toHaveBeenCalled();
+
+    stubNavigator({ onLine: true });
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => {
+      expect(updateMock).toHaveBeenCalledTimes(1);
+    });
+    // The deferred check runs once: the listener is one-shot and the hourly throttle applies again.
+    window.dispatchEvent(new Event('online'));
+    await Promise.resolve();
+    expect(updateMock).toHaveBeenCalledTimes(1);
+    expect(await pwa.checkForUpdate()).toBe('throttled');
+  });
+
+  it('lets features request a forced check through lib/updateStatus once the worker is registered', async () => {
+    expect(await requestUpdateCheck()).toBe('unsupported');
+    const updateMock = vi.fn().mockResolvedValue(undefined);
+    FakeWorkbox.registrationResult = makeRegistration({ update: updateMock });
+    pwa.registerServiceWorker();
+    await vi.waitFor(() => {
+      expect(updateMock).toHaveBeenCalledTimes(1);
+    });
+
+    // The hourly throttle does not apply: a button press always checks.
+    expect(await pwa.checkForUpdate()).toBe('throttled');
+    expect(await requestUpdateCheck()).toBe('upToDate');
+    expect(updateMock).toHaveBeenCalledTimes(2);
+
+    stubNavigator({ onLine: false });
+    expect(await requestUpdateCheck()).toBe('offline');
+    expect(updateMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps requestUpdateCheck unsupported where service workers are unsupported', async () => {
+    vi.stubGlobal('navigator', {});
+    expect(pwa.registerServiceWorker()).toBeUndefined();
+    expect(await requestUpdateCheck()).toBe('unsupported');
+  });
+
+  it('does not fetch for a forced check while offline, and runs it again once online', async () => {
+    stubNavigator({ onLine: false });
+    const updateMock = vi.fn().mockResolvedValue(undefined);
+    pwa.setServiceWorkerRegistrationForTests(makeRegistration({ update: updateMock }));
+    expect(await pwa.checkForUpdate({ force: true })).toBe('offline');
+    expect(updateMock).not.toHaveBeenCalled();
+    // A forced check is not deferred: nothing runs when the browser comes back online.
+    stubNavigator({ onLine: true });
+    window.dispatchEvent(new Event('online'));
+    await Promise.resolve();
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(await pwa.checkForUpdate({ force: true })).toBe('upToDate');
+    expect(updateMock).toHaveBeenCalledTimes(1);
   });
 
   it('marks an update waiting when registration.waiting is present and logs failed checks without throwing', async () => {

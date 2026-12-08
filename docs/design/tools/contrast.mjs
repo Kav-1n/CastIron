@@ -4,12 +4,18 @@
  * for `docs/design/tokens.css`.
  *
  * Audits:
- * 1. Every semantic text, UI control, macro, chart, and muscle-map pair across Dark and Dark HC
- *    (both `@media (prefers-contrast: more)` and `[data-contrast='more']` testing hooks).
- * 2. Exact property identity between `@media (prefers-contrast: more) { :root }` and
- *    `:root[data-contrast='more']` so blocks cannot drift.
+ * 1. Every semantic text, UI control, macro, chart, and muscle-map pair across all four theme
+ *    states: Light, Light HC, Dark, and Dark HC.
+ * 2. Exact custom-property identity across every media/attribute mirror:
+ *    - Dark: `@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) }` === `:root[data-theme='dark']`
+ *    - Light HC: `@media (prefers-contrast: more) { :root:not([data-theme='dark']) }` === `:root[data-contrast='more']:not([data-theme='dark'])`
+ *    - Dark HC (all 4 triggers, ordered after Light HC):
+ *      - `@media (prefers-color-scheme: dark) and (prefers-contrast: more) { :root:not([data-theme='light']) }`
+ *      - `@media (prefers-contrast: more) { :root[data-theme='dark'] }`
+ *      - `@media (prefers-color-scheme: dark) { :root[data-contrast='more']:not([data-theme='light']) }`
+ *      - `:root[data-theme='dark'][data-contrast='more']`
  * 3. Linearised Machado, Oliveira & Fernandes (2009) severity 1.0 CVD CIE76 ΔE separation
- *    across both themes:
+ *    across all four themes:
  *    - all 15 pairs of `--chart-1`..`--chart-6` must reach ΔE76 >= 10 under protan AND deutan;
  *    - all 6 pairs of `--macro-energy`, `--macro-protein`, `--macro-carbs`, `--macro-fat` must
  *      reach ΔE76 >= 10 under protan AND deutan;
@@ -77,14 +83,19 @@ function extractBracedBody(source, openBraceIndex) {
   throw new Error('Unbalanced braces while parsing tokens.css');
 }
 
-/** Locate a selector/at-rule header and return its braced body. */
-function findBlock(css, pattern) {
+/** Locate a selector/at-rule header ending in `{` and return its braced body + start index. */
+function findBlockWithIndex(css, pattern) {
   const match = pattern.exec(css);
   if (!match) {
     throw new Error(`Could not find expected block matching ${String(pattern)} in tokens.css`);
   }
   const openBrace = css.indexOf('{', match.index + match[0].length - 1);
-  return extractBracedBody(css, openBrace);
+  return { body: extractBracedBody(css, openBrace), index: match.index };
+}
+
+/** Locate a selector/at-rule header and return its braced body. */
+function findBlock(css, pattern) {
+  return findBlockWithIndex(css, pattern).body;
 }
 
 /** Assert two custom-property maps are strictly identical (ignoring non-custom declarations). */
@@ -197,25 +208,107 @@ function assertDataUiContract(css, componentsMd) {
   return values.size;
 }
 
-/** Parse Dark and Dark HC theme blocks and verify media / attribute HC copies match identically. */
+/** Parse Light, Light HC, Dark, and Dark HC theme blocks and verify every media/attribute mirror matches identically. */
 function parseThemes(css) {
-  const darkBaseBody = findBlock(css, /(?:^|\n):root\s*\{/);
+  const lightBaseBody = findBlock(css, /(?:^|\n):root\s*\{/);
+  if (!/color-scheme:\s*light\s+dark\s*;/.test(lightBaseBody)) {
+    throw new Error(':root must declare `color-scheme: light dark;`');
+  }
 
-  // Dark HC blocks: media(prefers-contrast: more) vs :root[data-contrast='more']
-  const hcMediaOuter = findBlock(css, /@media\s*\(prefers-contrast:\s*more\)\s*\{/);
-  const darkHcMediaBody = findBlock(hcMediaOuter, /:root\s*\{/);
-  const darkHcAttrBody = findBlock(css, /(?:^|\n):root\[data-contrast='more'\]\s*\{/);
+  const lightAttrBody = findBlock(css, /(?:^|\n):root\[data-theme='light'\]\s*\{/);
+  if (!/color-scheme:\s*light\s*;/.test(lightAttrBody)) {
+    throw new Error(":root[data-theme='light'] must declare `color-scheme: light;`");
+  }
+
+  // Dark blocks (2 mirrors)
+  const darkMedia = findBlockWithIndex(
+    css,
+    /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme='light'\]\)\s*\{/,
+  );
+  const darkAttr = findBlockWithIndex(css, /(?:^|\n):root\[data-theme='dark'\]\s*\{/);
+  if (!/color-scheme:\s*dark\s*;/.test(darkAttr.body)) {
+    throw new Error(":root[data-theme='dark'] must declare `color-scheme: dark;`");
+  }
   assertPropsIdentical(
-    'media(prefers-contrast:more) :root',
-    extractAllCustomProps(darkHcMediaBody),
-    ":root[data-contrast='more']",
-    extractAllCustomProps(darkHcAttrBody),
+    "media(prefers-color-scheme:dark) :root:not([data-theme='light'])",
+    extractAllCustomProps(darkMedia.body),
+    ":root[data-theme='dark']",
+    extractAllCustomProps(darkAttr.body),
   );
 
-  const dark = extractHexVars(darkBaseBody);
-  const darkHc = { ...dark, ...extractHexVars(darkHcAttrBody) };
+  // Light HC blocks (2 mirrors)
+  const lightHcMedia = findBlockWithIndex(
+    css,
+    /@media\s*\(prefers-contrast:\s*more\)\s*\{\s*:root:not\(\[data-theme='dark'\]\)\s*\{/,
+  );
+  const lightHcAttr = findBlockWithIndex(
+    css,
+    /(?:^|\n):root\[data-contrast='more'\]:not\(\[data-theme='dark'\]\)\s*\{/,
+  );
+  assertPropsIdentical(
+    "media(prefers-contrast:more) :root:not([data-theme='dark'])",
+    extractAllCustomProps(lightHcMedia.body),
+    ":root[data-contrast='more']:not([data-theme='dark'])",
+    extractAllCustomProps(lightHcAttr.body),
+  );
+
+  // Dark HC blocks (4 mirrors, all ordered after Light HC)
+  const darkHcMediaMedia = findBlockWithIndex(
+    css,
+    /@media\s*\(prefers-color-scheme:\s*dark\)\s*and\s*\(prefers-contrast:\s*more\)\s*\{\s*:root:not\(\[data-theme='light'\]\)\s*\{/,
+  );
+  const darkHcMediaThemeAttr = findBlockWithIndex(
+    css,
+    /@media\s*\(prefers-contrast:\s*more\)\s*\{\s*:root\[data-theme='dark'\]\s*\{/,
+  );
+  const darkHcMediaDarkContrastAttr = findBlockWithIndex(
+    css,
+    /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\[data-contrast='more'\]:not\(\[data-theme='light'\]\)\s*\{/,
+  );
+  const darkHcAttrAttr = findBlockWithIndex(
+    css,
+    /(?:^|\n):root\[data-theme='dark'\]\[data-contrast='more'\]\s*\{/,
+  );
+
+  const darkHcCanonicalProps = extractAllCustomProps(darkHcAttrAttr.body);
+  assertPropsIdentical(
+    "media(dark and contrast:more) :root:not([data-theme='light'])",
+    extractAllCustomProps(darkHcMediaMedia.body),
+    ":root[data-theme='dark'][data-contrast='more']",
+    darkHcCanonicalProps,
+  );
+  assertPropsIdentical(
+    "media(contrast:more) :root[data-theme='dark']",
+    extractAllCustomProps(darkHcMediaThemeAttr.body),
+    ":root[data-theme='dark'][data-contrast='more']",
+    darkHcCanonicalProps,
+  );
+  assertPropsIdentical(
+    "media(dark) :root[data-contrast='more']:not([data-theme='light'])",
+    extractAllCustomProps(darkHcMediaDarkContrastAttr.body),
+    ":root[data-theme='dark'][data-contrast='more']",
+    darkHcCanonicalProps,
+  );
+
+  const lastLightHcIndex = Math.max(lightHcMedia.index, lightHcAttr.index);
+  const firstDarkHcIndex = Math.min(
+    darkHcMediaMedia.index,
+    darkHcMediaThemeAttr.index,
+    darkHcMediaDarkContrastAttr.index,
+    darkHcAttrAttr.index,
+  );
+  if (firstDarkHcIndex <= lastLightHcIndex) {
+    throw new Error('All Dark HC blocks must appear AFTER Light HC blocks in tokens.css');
+  }
+
+  const light = extractHexVars(lightBaseBody);
+  const lightHc = { ...light, ...extractHexVars(lightHcAttr.body) };
+  const dark = { ...light, ...extractHexVars(darkAttr.body) };
+  const darkHc = { ...dark, ...extractHexVars(darkHcAttrAttr.body) };
 
   return {
+    Light: light,
+    'Light HC': lightHc,
     Dark: dark,
     'Dark HC': darkHc,
   };
@@ -423,8 +516,8 @@ function main() {
   let totalChecks = 0;
 
   const lines = [];
-  lines.push('| Foreground | Background | Role | Min | Dark | Dark HC | Status |');
-  lines.push('|---|---|---|---:|---:|---:|---|');
+  lines.push('| Foreground | Background | Role | Min | Light | Light HC | Dark | Dark HC | Status |');
+  lines.push('|---|---|---|---:|---:|---:|---:|---:|---|');
 
   for (const pair of PAIRS) {
     const cells = [];

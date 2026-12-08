@@ -1,0 +1,102 @@
+Task: P2a review (independent; read-only except docs/notes/P2a-review.md).
+
+You are the independent reviewer of task P2a (Polish round 2a: training and local data). The author
+(claude-sonnet-5-5) has finished at c9b9b3c and is idle; its note is docs/notes/P2a.md. There is no
+docs/task-specs/reviews/P2a-review.md and no docs/task-specs/P2a.md: your contract is the brief the author worked
+from, copied to .shots/P2a-review/P2a-task-brief.txt in your worktree (items 1-9, the allowed paths, the bundle rule
+and the checks). Read docs/task-specs/reviews/_feature-review-common.md first and do everything in it, with the server
+facts below replacing its Windows lines and its "run the full CI" step.
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/p2a-review
+- Branch: Kav1n/p2a-review at d52303f. The coordinator made it from the author's final commit c9b9b3c and merged the
+  integration branch at d5de757 into it (a clean merge; d5de757 only adds a test fix in
+  apps/web/src/features/nutrition/checkLabel.integration.test.tsx on top of the author's base 0983ef4).
+- Review git diff d5de757...HEAD (exactly P2a's changes on top of today's integration branch) plus
+  git log 0983ef4..c9b9b3c (the author's three commits).
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4970
+  (npm ci and npm run data:ensure have already run in this worktree; use port 4970.) There is no scripts/env.ps1 step
+  and no PowerShell rule here.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"): no full CI, no full E2E run, no coverage run, no
+  repeat or flake loops, no Playwright run of more than one spec file. Playwright and Vitest run 2 workers at most
+  (their configs default to 2); you may lower that, never raise it. Run WebKit runs under nice -n 10 with --workers=1.
+  E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build); never
+  start a dev server for E2E.
+- Full CI in reviews (coordinator ruling): skipped. The coordinator's batch CI on the merged result is the gate. Run the
+  targeted checks below instead and say so in your note.
+- Run long commands under timeout, because a Playwright worker can hang on teardown after the last test; if one hangs,
+  kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree. Never kill
+  by pattern or port (no pkill, killall or fuser -k). If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec P2a doesn't touch, rerun that test alone with --workers=1 and report both runs:
+  a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding.
+- Probes and screenshots go in /tmp or the gitignored .shots/P2a-review/ (never tracked paths). Commit only
+  docs/notes/P2a-review.md, as docs(notes): P2a review, then push: git push origin HEAD:Kav1n/p2a-review
+  (the branch has no upstream; always name it). Never rewrite or force-push history.
+
+What you should know before you start:
+- The author's claims are in docs/notes/P2a.md: items 1-8 done, item 9 half done (ComputeSlotTargetInput.slotIndex
+  removed; the row highlight blink after Next not done, which the brief allowed as optional). Its checks: prettier,
+  lint:changed and typecheck pass; Vitest on features/training, db and components 39 files and 600 tests; hv1-dst also
+  under TZ=America/Los_Angeles; check:bundle 186.84 KB gzip (186.97 before); training-share and training-deload on
+  desktop-chromium, iphone-webkit and desktop-webkit; training-logger, -programs, -routines, -repeat-times,
+  -rest-estimate and data-portability on desktop-chromium.
+- Verify each item against the brief, with evidence from the code, the tests and the built app. Where a test is the
+  only proof, break the code it guards, show the test fails, and revert (say which line you broke). In particular:
+  1. Dismissed suggested rows. a) The typed template-literal meta key, and a leftover row in another shape reads as
+     empty and is overwritten without an error (seed one in a probe). b) removeSetAndDismissOrder: one Dexie
+     transaction over every table the delete touches. Check it goes through the same sync write path as an ordinary
+     set delete: delete a suggested row and an ordinary row in the built app and compare the outbox or ops entries
+     (tombstone, write group, clocks); a delete of a suggested row must still sync. Reload straight after the delete
+     and the row stays dismissed. The rollback test must fail if the transaction is split. c) sweepDismissedOrders
+     removes rows for missing and tombstoned workouts and keeps the active workout's row. The author left a gap: rows of
+     workouts finished or discarded on another device stay forever. Find out whether suggested rows can ever show for
+     an ended workout (for example when a past workout is opened or edited in the logger). If they cannot, say whether
+     the sweep should also remove rows of ended workouts in this round (a fix item) or later (a follow-up), and why.
+  2. ActiveWorkoutBar. Desktop (lg and up) on the active workout's own route /train/workout/$id: hidden while no rest
+     timer runs and no completed banner shows; it appears when a rest timer starts, and the rest timer's announcements
+     still reach screen readers. It still shows on every other route, including another workout's logger route, and
+     the phone layout (390 px) is unchanged. Resize across the lg breakpoint. When the bar is hidden there is no empty
+     gap or leftover bottom padding.
+  3. Finish other and Discard other. With two other active workouts, make one write fail (a probe or the tests): the
+     toast names the workout that failed, no success toast shows, the page stays consistent (the failed workout is
+     still active, a retry works) and the one that succeeded is finished or discarded once. The GZCLP "other" workout
+     advances its program exactly once.
+  4. searchExercises. chunk-modules.json after your build: search.ts is not in the initial route. Confirm the author's
+     reason for -0.13 KB instead of about -0.49 KB (the old training-*.js wrapper chunk is gone and the barrel now sits
+     in commands-*.js) and say whether anything else moved into the initial route. The workout CSV import in
+     data-portability still matches exercises.
+  5. B6b-2 nits 9-12. For 12 (the share pre-render key): edit a finished workout's set (weight or reps) and share
+     again. If a set edit does not change the workout's updatedAt, the key may keep a stale image: say what the key
+     covers and whether the shared numbers are always current.
+  6. HV-2 issues 1-4. 1) Focus returns to the Rest trigger after Escape and after a pick when the control is opened
+     from the card's menu item; it is unchanged when opened from the trigger itself; check the Custom editor path.
+     2) 0 (Off) versus null (Use default) is pinned on each of the four copy paths the brief names; show one fails when
+     broken. 3) With menuAriaLabel removed, the menu still has an accessible name (accessibility tree and axe).
+     4) The field trigger's visible text (Off or m:ss) is contained in its accessible name (WCAG 2.5.3, Label in Name),
+     and the logger's trigger text is unchanged.
+  7. hv1-dst: the exact assertions fail for "1 h 40 min" (break and revert).
+  8. The batch-5 race: each goto in training-share.spec.ts and training-deload.spec.ts waits for the /train heading,
+     with no fixed waits and no longer timeouts. Run both specs on desktop-webkit and iphone-webkit.
+  9. slotIndex: no references left (git grep), and programs and progression behave as before (their tests).
+- Scope: only the brief's allowed paths. Check that logger/FinishSummarySheet.tsx, features/training/copy.ts,
+  progression/DeloadBanner.tsx, the useDeloadBannerState function, the glyph files and the exercise library screens
+  are untouched, that features/training/index.ts changes only the searchExercises lines, and that the db/ changes serve
+  item 1 only. Name any seam with the work in flight: P2b (DeloadBanner, useDeloadBannerState, ui/, app/, sync/), CH-1
+  (exports in features/training/index.ts, FinishSummarySheet, features/training/copy.ts) and the UI tasks that will
+  restyle the logger.
+- Bundle rule: P2a may add at most 0.1 KB gzip to the initial route over 186.97 KB (integration at d5de757; the brief
+  expected item 4 to lower it). Report your own check:bundle number.
+- Integration: run git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD and report any conflict (none
+  expected; the integration branch may move while you work).
+
+Targeted checks: npx prettier --check on the changed files, npm run lint:changed, npm run typecheck,
+npx vitest run apps/web/src/features/training apps/web/src/db apps/web/src/components (2 workers max), hv1-dst.test.tsx
+once more with TZ=America/Los_Angeles, one npm run build plus npm run check:bundle, then on that build one spec per run:
+e2e/training-share.spec.ts and e2e/training-deload.spec.ts on desktop-chromium, iphone-webkit and desktop-webkit
+(WebKit under nice -n 10 with --workers=1), and e2e/training-logger.spec.ts, e2e/training-programs.spec.ts,
+e2e/training-routines.spec.ts, e2e/training-repeat-times.spec.ts, e2e/training-rest-estimate.spec.ts,
+e2e/data-portability.spec.ts and e2e/settings-general.spec.ts (it uses the active workout bar) on desktop-chromium.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

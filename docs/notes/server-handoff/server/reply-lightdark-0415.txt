@@ -1,0 +1,7 @@
+Light and dark mode is now in the PRD (PL-9) and in an amendment to ADR-0002 (commit 6521625). The STATUS decision is updated in commit 1437354. Both commits reach GitHub with the next push, once the CI batch now running passes. By default the app follows the device setting, and Settings gets a System, Light or Dark choice. Increased contrast and forced colours are checked in both themes.
+
+Hours: about 12-17 worker-hours, already counted in the 32-41 h refresh estimate from 03:50 UTC. Adding the theme tokens and the switch now turned out cheaper than later and stays off the critical path, so that part (task UI-theme) started at 04:00 UTC. The System/Light/Dark setting goes into Settings after B8 merges.
+
+Bundle: about +1.0-1.5 KB gzip of first-load JavaScript, so about 188 KB after B8, against the 200 KB budget. The self-hosted Figtree font is one extra 20 KB file. It is cached after the first visit and does not count toward that budget.
+
+Deploy estimate: about 2-4 more hours on the critical path, mostly for checking every screen in both themes. Deploy-ready stays about Wed Dec 9 06:00-16:00 UTC, because that estimate already included this work.

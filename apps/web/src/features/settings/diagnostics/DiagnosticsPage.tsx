@@ -21,7 +21,7 @@ import {
 import { formatNumber } from '@/lib/format';
 import { isStandalone } from '@/lib/install';
 import { type LogLevel } from '@/lib/log';
-import { getUpdateWaiting, useUpdateWaiting } from '@/lib/updateStatus';
+import { requestUpdateCheck, useUpdateWaiting, type UpdateCheckOutcome } from '@/lib/updateStatus';
 import { benchmarkKdf, syncNow, useSyncStatus } from '@/sync';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -30,11 +30,12 @@ import { Select, type SelectOption } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { APP_VERSION, BUILD_HASH } from '../buildInfo';
+import { SETTINGS_COPY } from '../copy';
 import type { DiagnosticsSearch } from '../diagnosticsSearch';
 import { formatByteSize } from '../sections/StorageSettingsSection';
 import {
   buildDiagnosticsReport,
-  classifySyncAttentionMessage,
+  resolveSyncAttentionCode,
   truncateNodeId,
   type DiagnosticsCatalogSnapshot,
   type DiagnosticsFeatureFlags,
@@ -112,6 +113,16 @@ interface LoadedDiagnosticsData {
   readonly nodeIdPrefix: string | null;
   readonly logs: readonly DiagnosticRow[];
 }
+
+/** The action message for every outcome of a forced update check. */
+const UPDATE_CHECK_MESSAGES = {
+  waiting: 'An update is ready to install.',
+  upToDate: SETTINGS_COPY.updateCheck.upToDate,
+  throttled: 'An update check just ran. Try again in a moment.',
+  offline: SETTINGS_COPY.updateCheck.offline,
+  unsupported: SETTINGS_COPY.updateCheck.unsupported,
+  failed: SETTINGS_COPY.updateCheck.failed,
+} as const satisfies Record<UpdateCheckOutcome, string>;
 
 export function DiagnosticsPage() {
   const search: DiagnosticsSearch = useSearch({ strict: false });
@@ -299,7 +310,7 @@ export function DiagnosticsPage() {
         pendingCount: syncStatus.pending,
         foreignCount: snap?.foreignCount ?? 0,
         lastSyncAt: syncStatus.lastSyncAt,
-        attentionCode: classifySyncAttentionMessage(syncStatus.message),
+        attentionCode: resolveSyncAttentionCode(syncStatus),
         clock: snap?.clock ?? null,
         nodeIdPrefix: snap?.nodeIdPrefix ?? null,
         kdfDurationMs: kdfMs,
@@ -349,24 +360,11 @@ export function DiagnosticsPage() {
   const handleCheckUpdate = async () => {
     setBusyAction('update');
     try {
-      if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
-        setActionMessage("Service workers aren't supported in this browser.");
-        return;
-      }
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (!reg) {
-        setActionMessage('No service worker is registered in this session.');
-        return;
-      }
-      await reg.update();
+      const outcome = await requestUpdateCheck();
       await refresh();
-      if (reg.waiting || getUpdateWaiting()) {
-        setActionMessage('An update is ready to install.');
-      } else {
-        setActionMessage('Castiron is up to date.');
-      }
+      setActionMessage(UPDATE_CHECK_MESSAGES[outcome]);
     } catch {
-      setActionMessage("Couldn't check for updates right now.");
+      setActionMessage(UPDATE_CHECK_MESSAGES.failed);
     } finally {
       setBusyAction(null);
     }
@@ -721,7 +719,7 @@ export function DiagnosticsPage() {
               <div>
                 <dt className="text-fg-muted">Attention reason</dt>
                 <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                  {classifySyncAttentionMessage(syncStatus.message) ?? 'none'}
+                  {resolveSyncAttentionCode(syncStatus) ?? 'none'}
                 </dd>
               </div>
               <div>

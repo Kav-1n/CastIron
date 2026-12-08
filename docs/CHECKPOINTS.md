@@ -1448,3 +1448,136 @@ Newest last. One entry per milestone: what changed, where, and verification.
   when B8 merges.
 - Batch 6 (the push gate for HV-2, B8 and these docs) runs after the B8 merge. Deploy-ready stays Wed Dec 9
   06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 06:00 UTC — B8 and HV-1 merged; glyph redraw and UI-muscles per Kavin; UI-theme R1 and R2
+- **B8** passed re-review 3 and is merged (`d0e3fa3`, 05:10 UTC, 186.97 KB); **HV-1** passed re-review 1 and is
+  merged (`0983ef4`, 05:13). Batch 6 tests `d0e3fa3`; its one Vitest failure was a test-only race in
+  `checkLabel.integration.test.tsx` (the boot snapshot was never filled), fixed by the coordinator in `d5de757`.
+- **UI-glyphs** built 16 glyphs on Lucide's grid (`cb31848`). Kavin saw the sheets and asked for a redraw in Lucide
+  outline style with larger figures; Claude Opus redraws since 05:45 and folds in the Gemini Neon review.
+- **UI-muscles** (new; Kavin, 05:38): the hand-drawn muscle map gives way to the react-native-body-highlighter art
+  (MIT), vendored, graphite-lavender and lazy. Gemini Neon builds since 05:47; about 5 agent hours, about 20 KB gzip.
+- **UI-theme**: the fix-ups passed except a forced-colours regression (R1 major, R2 minor), now fixed in phase B.
+- **CH-1**, **Q2**, **P2a** and **P2b** (P2-polish split by area) started between 05:12 and 05:25 UTC. P2a is
+  built (`c9b9b3c`, items 1–8 and half of the optional item 9; −0.13 KB) and in a Gemini Neon review.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 06:50 UTC — P2a merged; batch 6 not green (K37); UI-theme phase B, UI-muscles and CH-1 in review
+- **P2a** passed its Gemini Neon review with no fix round (0 blocker, 0 major, 0 minor, 5 nits) and is merged
+  (`1aef4ca`, 06:27 UTC, 186.84 KB).
+- **Batch 6** (`d0e3fa3`) is not green: after one-at-a-time reruns, iphone-webkit DP-1 (K36, a lazy module script
+  that fails to load) and FD-11 (Ask your AI offline) on both WebKit projects still fail. FD-11 passed before B8, so
+  B8's service-worker update check is the probable cause (K37); a Claude Sonnet fix runs since 06:45 UTC. Nothing is
+  pushed past `1437354` until batch 7 is green.
+- **UI-theme** phase B is built (`6585e71`: the Appearance setting, Figtree's licence entries and the forced-colours
+  fixes) and in its final Claude Opus re-review on the integration branch. **UI-muscles** (`41c37ee`, all 17 muscles
+  of the react-native-body-highlighter art) and **CH-1** (`73ca51b`, three charts, +0.00 KB) are in Claude Opus
+  review.
+- **UI-refresh** spec merged (`76f942c`): two parallel parts (A: the shell, Today and TD-4; B: the training screens)
+  that start once UI-theme and P2b merge. Kavin's clean-up rule freed 3.5 GB in 26 finished worktrees.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 07:05 UTC — UI-theme merged; CH-1 fix round; glyph redraw in re-review; Q1 started
+- **UI-theme** passed re-review 2 (Claude Opus, two nits for UI-refresh) and is merged (`664568a`, 06:56 UTC;
+  review notes `224f1be`). The app now follows the system's light or dark setting, with a System, Light or Dark
+  control; the initial route is 188.09 KB gzip (+1.25 KB). Nothing is pushed until batch 7 is green.
+- **CH-1** review: fix needed (3 major: reflow at 200% text and 320 px, and chart labels in forced colours when
+  the app and system schemes differ; 7 minor). Gemini Neon fixes it on top of UI-theme; Claude Opus re-checks.
+- **UI-glyphs**: the Lucide-outline redraw is built (`74834ac`) and in Gemini Neon re-review 1; the sheets go to
+  Kavin after it, before the merge.
+- **Q1** (E2E journeys, Gemini Hydrogen) started at 06:55 UTC on the refreshed spec (`ce6a4fe`) and pushed its
+  inventory and PRD coverage matrix.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 07:45 UTC — K37 merged; K38 started; P2b in review; muscle-map fixes; glyph redraw round 2
+- **K37** is merged (`6874130`, 07:31 UTC; the coordinator reviewed it): the app no longer checks for a
+  service-worker update while offline or right after a first install, which broke the offline Ask your AI test on
+  WebKit. Initial route 188.15 KB gzip. Batch 7 tests the head next; nothing is pushed until it is green.
+- **K38** (Claude Sonnet) sends the settings Check for updates button through the same checked path (K38).
+- **P2b** (platform polish) is built (`c6908d5`): one shared shell chunk (K32) cuts the initial route by about
+  5 KB to 181.94 KB gzip on its base. It is in Claude Sonnet review; UI-refresh Part A starts after it merges.
+- **UI-muscles** review: fix needed (3 major: the selected ring on a matching heat colour, the figure size on
+  desktop, overflow at 200% text; 4 minor). Gemini Neon fixes it; Kavin sees the sheet before the merge.
+- **UI-glyphs** redraw round 2 (`9333ab2`: a front-view pull-up, an overhead triceps extension, sharper hinge,
+  presses and rows) is in Gemini Neon re-review 2; the sheets go to Kavin before about 12:00 UTC.
+- **UI-refresh** Part B (Claude Opus) started at 07:18 UTC on the training screens; Part A waits for P2b.
+- New known issues: K38 (above), K39 (the muscle map's mid-back), K40 (layout shift on `/food` and the finish
+  sheet) and K41 (the page behind the finish sheet at 200% text).
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 08:00 UTC — P2b merged; UI-refresh Part A started; K38 round 2; CH-1 re-review
+- **P2b** (platform polish) is merged (`75a9040`, 07:46 UTC; Claude Sonnet review PASS, 0 blockers, 0 majors).
+  One shared shell chunk (K32) brings the initial route from 188.15 to 182.95 KB gzip, and the Button no longer
+  leaves a stray screen-reader node (K33). The post-merge checks passed; batch 8 gates the push.
+- **UI-refresh** Part A (Gemini Neon) started at 07:53 UTC from the P2b merge: shell, navigation, Today and the
+  shared components, plus the K36 remainder (one unload-quiet lazy helper for every lazy component). Part B
+  (Claude Opus) merges the integration branch and now owns the deload banner.
+- **K38** round 1 passed the coordinator's review; round 2 adds the Diagnostics check and a lasting status line.
+- **CH-1** fix round 1 (`2b3e268`) is built; the original Claude Opus reviewer re-checks it.
+- **Batch 7** started at 07:43 UTC on `be3df69` (K37 plus docs).
+- **UI-glyphs** passed re-review 2; the sheets are with Kavin through Elilarasi, and it merges after his answer.
+- Reporting rule (Arasan, 07:43 UTC): questions for Kavin go only through Elilarasi.
+
+## 2026-12-08 08:15 UTC — K38 merged; P3 polish and L1 part 1 started
+- **K38** is merged (`b1eeb3a`, 08:00 UTC; coordinator review): both Check for update buttons in Settings go
+  through `checkForUpdate` in `app/pwa.ts`, never reject and say the outcome. 183.00 KB gzip (+0.05 KB); the
+  post-merge checks passed.
+- **P3** (Gemini Neon, the P2b author) started: the P2b review's open minors, the dismissal-row sweep for
+  discarded workouts and the update-check wording.
+- **L1** is split: part 1 (claude-sonnet, now) writes the Cloudflare deploy guide, private-preview section first,
+  and the self-hosting guide; part 2 (README and the user guide) follows UI-refresh, Q3 and Q4.
+- P2a review nits 1, 2, 4 and 5 go to UI-refresh Part B, which owns those training files.
+- **Batch 7**: the unit stage had two load failures (a 50 ms timing bound took 83 ms; a 30 s timeout); they are
+  rerun alone when the E2E stage ends.
+
+## 2026-12-08 08:30 UTC — CH-1 merged; UI-muscles in re-review
+- **CH-1** is merged (`106bc43`, 08:10 UTC; re-review 1 PASS, review notes `c706f2d`): the shared mini bar
+  chart, the session comparison in the finish summary, the diary week strip and the readiness trend. The initial
+  route is unchanged at 183.00 KB; the coordinator accepted the lazy shared chart chunk at 4.12 KB gzip. The
+  post-merge checks passed. A short nits round (forced-colour cues, two tests that did not guard their fixes)
+  runs on `Kav1n/ch1-nits`.
+- UI-refresh Part A can now build the TD-4 training bars (A8); Part B uses `sessionTotals` for its KPI strip; P3
+  got the two items that waited for CH-1.
+- **UI-muscles** fix round 1 is built (`bf4b11f`); the claude-opus reviewer re-checks it on the merged tree, and
+  then its sheet goes to Kavin before the merge.
+
+## 2026-12-08 08:50 UTC — P3 merged; L1 part 1 in verification; UI-muscles with Kavin
+- **P3** is merged (`cc6d536`; review PASS, note `dfaf592`): sync attention codes required where they are
+  published, a shell-shared import-cycle check, the discarded-workout sweep, shared update-check strings and the
+  diary's focus fallback. `strictExecutionOrder` stays off. The initial route is unchanged at 183.00 KB.
+- **L1** part 1 is written (`01c402e`): the Cloudflare deploy guide with the private preview first, and the
+  self-hosting guide. A gemini-4-neon verifier re-runs every documented command before the merge. The preview
+  config is now in `.gitignore` (`ba1c693`).
+- **UI-muscles** passed re-review 1 and its nits are fixed (`0aa7f4c`); the sheet is with Kavin, and it merges
+  after his answer.
+- **Batch 7** (`be3df69`) reaches its 80-minute limit at about 09:03; batch 8 takes the head after it.
+
+## 2026-12-08 09:20 UTC — Batch 7 green and pushed; CH-1 nits merged; UI-refresh B and L1 in fix rounds
+- **Batch 7** (`be3df69`) ran to the end; its 9 E2E and 2 unit failures each passed alone, so `be3df69` (through
+  K37) is pushed. New: K42, a request cut off by the sign-out navigation that WebKit reports as an access-control
+  error; a Q-phase fix task aborts in-flight requests before the navigation.
+- **CH-1 nits** are merged (`dbb8740`; coordinator review): forced-colour cues, a guarded CLS bound, the test
+  label, the cue key hidden from screen readers and the week strip's minimum height. The initial route is
+  182.99 KB.
+- **UI-refresh:** Part B's review found 2 major, 4 minor and 3 nits (`9b81a11`); Part B fixes them, and its
+  screenshots wait for the fixes. Six set rows are accepted for B3; the seventh comes from Part A's bar hide.
+  Part A's cap is +1.3 KB with `PageHeader` in the shell-shared chunk, and it fixes Q1-BUG-1.
+- **L1** part 1: the verification found 2 major, 6 minor and 4 nits; fix round 1 fixed all 12 (`f0c0ae4`, with a
+  verify-before-rename check in the data download), and the verifier re-checks them.
+
+## 2026-12-08 09:40 UTC — L1 part 1 merged; K42 under way
+- **L1** part 1 passed re-verification 1 (0 major, 0 minor, 1 nit) and is merged (`325504d`, note `29ba5a9`):
+  `docs/self-hosting.md`, `docs/deploy-cloudflare.md`, and a size and SHA-256 check of each data download
+  before the rename, with 3 tries. The post-merge checks passed (tools/data Vitest 52, 182.99 KB). The
+  first-deploy checklist and the nit follow Q2's report; ADR-0004 item 11 was already corrected by its
+  2026-12-06 amendment.
+- **K42:** Claude Sonnet makes sign-out abort in-flight requests (branch `Kav1n/k42-signout-abort`), with a
+  deterministic WebKit spec and a break-and-revert proof; the next batch tests it after the coordinator's review.
+
+## 2026-12-08 09:55 UTC — UI-refresh A handed in and in review; batch 9 queued
+- **UI-refresh A** handed in `eea41f1` at 09:38: A1–A8, the routed follow-ups, the bar hide on its own logger
+  route at every width, `PageHeader` in the shell-shared chunk and Q1-BUG-1 (A9 waits for UI-glyphs). The
+  initial route is 184.16 KB (+1.17 KB of the +1.3 KB cap); Today's CLS medians are 0.0015–0.0149. Claude Opus
+  reviews it since 09:44, including callers' class overrides under Tailwind v4's order and the K36 helper.
+- **Batch 8** took the head at 09:33, `98b29d2` (P3 and the CH-1 nits), a minute before the L1 merge; L1 goes
+  to batch 9, queued at 09:50 (ticket 117, `ci-batch`, port 4925).

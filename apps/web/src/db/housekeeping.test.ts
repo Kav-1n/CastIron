@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLogSink, type LogEntry } from '../lib/log.ts';
 import {
   deletedAt,
+  DISCARDED_DISMISSAL_TTL_MS,
   FOOD_CACHE_MAX,
   HOUSEKEEPING_INTERVAL_MS,
   HOUSEKEEPING_LOCK,
@@ -9,10 +10,11 @@ import {
   retryForeign,
   runHousekeeping,
   setForeignRetry,
+  sweepDismissedOrders,
   TOMBSTONE_TTL_MS,
   trimFoodCache,
 } from './housekeeping.ts';
-import { getMeta, getTableVersions, setMeta } from './meta.ts';
+import { dismissedOrdersMetaKey, getMeta, getTableVersions, setMeta } from './meta.ts';
 import type { CastironDb, ForeignRow } from './schema.ts';
 import { put, remove } from './write.ts';
 import { freshDb, resetDatabase, signIn, water } from './test/helpers.ts';
@@ -125,6 +127,137 @@ describe('trimFoodCache', () => {
   });
 });
 
+describe('sweepDismissedOrders', () => {
+  const WORKOUT_ID_PREFIX = '00000000-0000-4000-8000-';
+
+  async function workout(
+    n: number,
+    overrides: {
+      readonly status?: 'active' | 'completed' | 'discarded';
+      readonly endedAt?: number | null;
+      readonly at?: number;
+    } = {},
+  ): Promise<string> {
+    const nowSpy =
+      overrides.at !== undefined ? vi.spyOn(Date, 'now').mockReturnValue(overrides.at) : null;
+    try {
+      const record = await put('workouts', {
+        id: `${WORKOUT_ID_PREFIX}${String(n).padStart(12, '0')}`,
+        day: '2026-06-01',
+        startedAt: T0,
+        endedAt: overrides.endedAt ?? null,
+        status: overrides.status ?? 'active',
+        name: 'Workout',
+        routineId: null,
+        programId: null,
+        programDayIndex: null,
+        isDeload: false,
+        notes: '',
+        readiness: null,
+        bodyweight: null,
+        exercises: [],
+        gymAdapt: null,
+      });
+      return record.id;
+    } finally {
+      nowSpy?.mockRestore();
+    }
+  }
+
+  it('deletes the rows of workouts that are missing or deleted, and keeps the rest', async () => {
+    const live = await workout(1);
+    const deleted = await workout(2);
+    await remove('workouts', deleted);
+    const missing = `${WORKOUT_ID_PREFIX}000000000003`;
+    for (const id of [live, deleted, missing]) {
+      await setMeta(db, dismissedOrdersMetaKey(id), { 'slot-1': [1000] });
+    }
+    await setMeta(db, 'storagePersisted', true);
+
+    expect(await sweepDismissedOrders(db)).toBe(2);
+    expect(await getMeta(db, dismissedOrdersMetaKey(live))).toEqual({ 'slot-1': [1000] });
+    expect(await getMeta(db, dismissedOrdersMetaKey(deleted))).toBeUndefined();
+    expect(await getMeta(db, dismissedOrdersMetaKey(missing))).toBeUndefined();
+    expect(await getMeta(db, 'storagePersisted')).toBe(true);
+    expect(await sweepDismissedOrders(db)).toBe(0);
+  });
+
+  it('leaves a leftover row of a live workout alone, whatever its value', async () => {
+    const live = await workout(1);
+    await db.meta.put({ key: dismissedOrdersMetaKey(live), value: 'old format' });
+    expect(await sweepDismissedOrders(db)).toBe(0);
+    expect(await db.meta.get(dismissedOrdersMetaKey(live))).toBeDefined();
+  });
+
+  it('sweeps discarded workouts older than the Undo window, keeps recent discards and completed workouts', async () => {
+    const now = T0 + 2 * DAY;
+    // Stamp at T0 first before any later HLC ticks advance the monotonic clock past T0.
+    const discardedNullEndedOld = await workout(15, {
+      status: 'discarded',
+      endedAt: null,
+      at: T0,
+    });
+    const active = await workout(10, { status: 'active', at: T0 });
+    const completedOld = await workout(11, { status: 'completed', endedAt: T0, at: T0 });
+    const discardedRecent = await workout(12, {
+      status: 'discarded',
+      endedAt: now - DISCARDED_DISMISSAL_TTL_MS + 60_000,
+      at: now - DISCARDED_DISMISSAL_TTL_MS + 60_000,
+    });
+    const discardedBoundary = await workout(13, {
+      status: 'discarded',
+      endedAt: now - DISCARDED_DISMISSAL_TTL_MS,
+      at: now - DISCARDED_DISMISSAL_TTL_MS,
+    });
+    const discardedOld = await workout(14, {
+      status: 'discarded',
+      endedAt: now - DISCARDED_DISMISSAL_TTL_MS - 1,
+      at: now - DISCARDED_DISMISSAL_TTL_MS - 1,
+    });
+    const missing = `${WORKOUT_ID_PREFIX}000000000016`;
+
+    for (const id of [
+      active,
+      completedOld,
+      discardedRecent,
+      discardedBoundary,
+      discardedOld,
+      discardedNullEndedOld,
+      missing,
+    ]) {
+      await setMeta(db, dismissedOrdersMetaKey(id), { 'slot-1': [1000] });
+    }
+
+    expect(await sweepDismissedOrders(db, now)).toBe(3);
+    expect(await getMeta(db, dismissedOrdersMetaKey(active))).toEqual({ 'slot-1': [1000] });
+    expect(await getMeta(db, dismissedOrdersMetaKey(completedOld))).toEqual({ 'slot-1': [1000] });
+    expect(await getMeta(db, dismissedOrdersMetaKey(discardedRecent))).toEqual({
+      'slot-1': [1000],
+    });
+    expect(await getMeta(db, dismissedOrdersMetaKey(discardedBoundary))).toEqual({
+      'slot-1': [1000],
+    });
+    expect(await getMeta(db, dismissedOrdersMetaKey(discardedOld))).toBeUndefined();
+    expect(await getMeta(db, dismissedOrdersMetaKey(discardedNullEndedOld))).toBeUndefined();
+    expect(await getMeta(db, dismissedOrdersMetaKey(missing))).toBeUndefined();
+  });
+
+  it('runs as a housekeeping step and reports the count', async () => {
+    vi.stubGlobal('navigator', {});
+    const discardedOld = await workout(18, { status: 'discarded', endedAt: T0 });
+    await setMeta(db, dismissedOrdersMetaKey(discardedOld), { 'slot-1': [1000] });
+    await setMeta(db, dismissedOrdersMetaKey(`${WORKOUT_ID_PREFIX}000000000009`), {
+      'slot-1': [1000],
+    });
+    expect(
+      await runHousekeeping({ appVersion: '1.0.0', now: T0 + DISCARDED_DISMISSAL_TTL_MS + 1 }),
+    ).toMatchObject({
+      status: 'ran',
+      dismissalsSwept: 2,
+    });
+  });
+});
+
 describe('runHousekeeping', () => {
   it('runs unlocked (logging it) when Web Locks are missing, then is not due for a day', async () => {
     vi.stubGlobal('navigator', {});
@@ -135,6 +268,7 @@ describe('runHousekeeping', () => {
       purged: 1,
       foodCacheTrimmed: 0,
       diagnosticsTrimmed: 0,
+      dismissalsSwept: 0,
       foreignRetried: false,
     });
     expect(logs).toContainEqual(expect.objectContaining({ code: 'lock.unavailable' }));

@@ -4,10 +4,12 @@
  * its place on iPhone.
  */
 import { Component, useState, type ReactNode } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { snapshotDensity } from '@castiron/core/nutrition';
 import { Outlet, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { CalendarRange, Ellipsis, ListChecks, Microscope, Plus, Zap } from 'lucide-react';
 import {
+  getTargetsRange,
   isReadOnlyRecord,
   useByDay,
   useDayTargets,
@@ -47,6 +49,8 @@ import { EntryEditSheet } from './EntryEditSheet';
 import { EntryList, type EntryGroup, type SectionAction } from './EntryList';
 import { MicrosSheet } from './MicrosSheet';
 import { WaterPanel } from './WaterPanel';
+import { WEEK_STRIP_DAYS } from './weekStrip';
+import { WeekStrip } from './WeekStrip';
 
 export const DIARY_ERROR_TITLE = "Couldn't show this day";
 export const DIARY_ERROR_TEXT = 'Your entries are safe on this device. Try again.';
@@ -91,7 +95,10 @@ export class DiaryErrorBoundary extends Component<BoundaryProps, BoundaryState> 
 type CopyTarget =
   { readonly kind: 'day' } | { readonly kind: 'section'; readonly group: EntryGroup };
 
-/** Moves focus after a delete: the next row in the same section, else the previous one, else the section heading. */
+/**
+ * Moves focus after a delete: the next row in the same section, else the previous one, else the section heading
+ * when that section stays rendered, else the page's `<main tabindex=-1>` (falling back to `[data-diary-heading]`).
+ */
 function focusAfterDelete(entryId: string): () => void {
   const rows = [...document.querySelectorAll<HTMLElement>('[data-entry-row]')];
   const index = rows.findIndex((row) => row.dataset['entryRow'] === entryId);
@@ -101,14 +108,19 @@ function focusAfterDelete(entryId: string): () => void {
     candidate && candidate.dataset['section'] === section ? candidate : undefined;
   const sibling = sameSection(rows[index + 1]) ?? sameSection(rows[index - 1]);
   const siblingId = sibling?.dataset['entryRow'];
+  // Deleting the last entry on the day unmounts EntryList for EmptyState, and deleting the last entry
+  // in the synthetic "other" section removes that group; skip a heading that is about to disappear so
+  // focus never lands on a dying H2 and falls to document.body.
+  const sectionKeepsHeading = section !== undefined && rows.length > 1 && section !== 'other';
   return () => {
     const target =
       (siblingId
         ? document.querySelector<HTMLElement>(`[data-entry-row="${CSS.escape(siblingId)}"] button`)
         : null) ??
-      (section
+      (sectionKeepsHeading
         ? document.querySelector<HTMLElement>(`[data-section-heading="${CSS.escape(section)}"]`)
         : null) ??
+      document.querySelector<HTMLElement>('main[tabindex="-1"]') ??
       document.querySelector<HTMLElement>('[data-diary-heading]');
     target?.focus();
   };
@@ -157,6 +169,10 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
   const yesterdayEntries = useByDay('diaryEntries', yesterday);
   const water = useByDay('waterLogs', day);
   const daily = useNutritionDaily(day, day);
+  const weekFrom = addDays(day, -(WEEK_STRIP_DAYS - 1));
+  const weekDaily = useNutritionDaily(weekFrom, day);
+  const weekTargets = useLiveQuery(() => getTargetsRange(weekFrom, day), [weekFrom, day]);
+  const weekLoading = weekDaily.value === undefined && weekDaily.status !== 'error';
   // The day's sums (header, micros) come from `nutritionDaily`, like every other screen; the section headers sum
   // their own entries with the same core rules.
   const dayRow = daily.value?.find((item) => item.day === day);
@@ -322,20 +338,41 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
       </header>
 
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 lg:p-6">
-        {dayRow === undefined ? (
-          <LoadingSkeleton lines={2} label="Loading this day's totals" />
-        ) : (
-          <MacroSummary
-            totals={daySummary(dayRow)}
-            targets={dayTargets?.targets ?? null}
-            energyUnit={energyUnit}
-            numbersLight={numbersLight}
-            showRemaining={remaining}
-            onShowRemainingChange={(next) => {
-              setShowRemaining(next);
-              void updateDiarySettings(settings, { showRemaining: next });
-            }}
+        {dayRow === undefined || weekLoading ? (
+          <LoadingSkeleton
+            lines={2}
+            label="Loading this day's totals"
+            className={
+              entries === undefined || list.length > 0
+                ? 'min-h-[340px] w-full'
+                : 'min-h-[220px] w-full'
+            }
           />
+        ) : (
+          <>
+            <MacroSummary
+              totals={daySummary(dayRow)}
+              targets={dayTargets?.targets ?? null}
+              energyUnit={energyUnit}
+              numbersLight={numbersLight}
+              showRemaining={remaining}
+              onShowRemainingChange={(next) => {
+                setShowRemaining(next);
+                void updateDiarySettings(settings, { showRemaining: next });
+              }}
+            />
+            <WeekStrip
+              day={day}
+              today={today}
+              energyUnit={energyUnit}
+              numbersLight={numbersLight}
+              {...(modeOverride ? { modeOverride } : {})}
+              onNavigate={go}
+              dailyRows={weekDaily.value}
+              targetRows={weekTargets}
+              managed
+            />
+          </>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -348,7 +385,7 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
             value={mode}
             onChange={setMode}
           />
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <Button
               variant="ghost"
               size="sm"
@@ -374,7 +411,7 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
         </div>
 
         {entries === undefined ? (
-          <LoadingSkeleton lines={6} label="Loading this day" />
+          <LoadingSkeleton lines={6} label="Loading this day" className="min-h-[240px] w-full" />
         ) : list.length === 0 ? (
           <EmptyState
             title={day === today ? 'Nothing logged yet today' : `Nothing logged on ${dayLabel}`}

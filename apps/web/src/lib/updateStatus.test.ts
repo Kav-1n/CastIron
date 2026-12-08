@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUpdateWaiting as useUpdateWaitingFromBarrel } from './index';
 import {
   getUpdateWaiting,
+  registerUpdateChecker,
+  requestUpdateCheck,
   resetUpdateWaitingForTests,
   setUpdateWaiting,
   subscribeUpdateWaiting,
@@ -73,5 +75,38 @@ describe('lib/updateStatus', () => {
     // Cleared listener must not fire on subsequent changes
     setUpdateWaiting(true);
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('requestUpdateCheck reports unsupported while no checker is registered', async () => {
+    expect(await requestUpdateCheck()).toBe('unsupported');
+  });
+
+  it('requestUpdateCheck runs the registered checker as a forced check and returns its outcome', async () => {
+    const checker = vi.fn().mockResolvedValue('upToDate');
+    registerUpdateChecker(checker);
+
+    expect(await requestUpdateCheck()).toBe('upToDate');
+    expect(checker).toHaveBeenCalledExactlyOnceWith({ force: true });
+
+    checker.mockResolvedValue('offline');
+    expect(await requestUpdateCheck()).toBe('offline');
+  });
+
+  it('requestUpdateCheck never rejects: a throwing checker gives failed', async () => {
+    registerUpdateChecker(() => Promise.reject(new TypeError('Failed to fetch')));
+    expect(await requestUpdateCheck()).toBe('failed');
+
+    registerUpdateChecker(() => {
+      throw new Error('sync throw');
+    });
+    expect(await requestUpdateCheck()).toBe('failed');
+  });
+
+  it('resetUpdateWaitingForTests unregisters the checker', async () => {
+    registerUpdateChecker(() => Promise.resolve('waiting'));
+    expect(await requestUpdateCheck()).toBe('waiting');
+
+    resetUpdateWaitingForTests();
+    expect(await requestUpdateCheck()).toBe('unsupported');
   });
 });

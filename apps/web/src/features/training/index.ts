@@ -24,9 +24,7 @@ import {
 } from './hosts';
 import { dispatchTrainingCommand } from './logger/commands';
 import { createTrainingRoutes } from './routes';
-import type { ExerciseRecord } from './data';
 import type { InstantiateProgramTemplateOptions } from './programs/actions';
-import type { ExerciseSearchFilters } from './search';
 
 export const contributions: FeatureContributions = {
   routes: createTrainingRoutes,
@@ -129,13 +127,7 @@ export const contributions: FeatureContributions = {
 
 // --- Public exports for B6b, B7b, and B8 (B6a deliverable 18) ---
 
-export async function searchExercises(
-  query: string,
-  filters?: ExerciseSearchFilters,
-): Promise<readonly ExerciseRecord[]> {
-  const mod = await import('./search');
-  return mod.searchExercises(query, filters);
-}
+export { searchExercises } from './search';
 
 export async function writeGyms(next: GymSettings): Promise<TableRecord<'settings'>> {
   const mod = await import('./gymWrite');
@@ -215,8 +207,18 @@ export type { InstantiateProgramTemplateOptions } from './programs/actions';
 export {
   formatSuggestionReason,
   targetRpeFromPlannedSets,
+  READINESS_LEVELS,
   type FormatSuggestionReasonOptions,
+  type ReadinessScore,
 } from './progression/copy';
+
+export {
+  getReadinessTrend,
+  useReadinessTrend,
+  READINESS_TREND_INPUTS,
+  calcVersion as READINESS_TREND_CALC_VERSION,
+  type ReadinessTrendEntry,
+} from './readinessTrend';
 
 export { ProgramOnboardingStep } from './programs/onboardingHost';
 export {
