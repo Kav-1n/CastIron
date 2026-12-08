@@ -592,6 +592,33 @@ describe('nutrition notes and hedges', () => {
     expect(lines(fenced('150 g calories: none'))).toEqual(['150 g calories none']);
   });
 
+  it('[FD-11][WB-2] an energy label with no colon goes whole when an energy unit follows it', () => {
+    const notes = [
+      'calories 250 kcal',
+      'energy 690 kJ',
+      'kcal 180 kcal',
+      'Calories 150 to 180 cal',
+    ];
+    for (const note of notes) {
+      expect(lines(fenced(`Chicken 150 g (${note})`)), note).toEqual(['150 g Chicken']);
+      const result = ok(extractAssistantFoodLines(fenced(`Soup (${note})`, '40 g rice')));
+      expect(
+        result.skipped.map((entry) => entry.text),
+        note,
+      ).toEqual(['Soup']);
+    }
+    expect(lines(fenced('Soup (calories 250 kcal)', '40 g rice'))).toEqual(['40 g rice']);
+    // Loose lines take the same path.
+    expect(lines('- Chicken 150 g (kcal 180 kcal)')).toEqual(['150 g Chicken']);
+  });
+
+  it('[FD-11] a food name that holds an energy word with no energy unit after it is never stripped', () => {
+    expect(lines(fenced('Monster Energy 500 ml'))).toEqual(['500 ml Monster Energy']);
+    expect(lines(fenced('Energy bar 40 g'))).toEqual(['40 g Energy bar']);
+    expect(lines(fenced('Energy drink 250 ml'))).toEqual(['250 ml Energy drink']);
+    expect(lines(fenced('30 g calories 2 slices'))).toEqual(['30 g calories 2 slices']);
+  });
+
   it('[FD-11] nested empty brackets are peeled from the inside out', () => {
     expect(lines(fenced('100 g rice (( ))'))).toEqual(['100 g rice']);
     expect(lines(fenced('100 g rice ([ (-) ])'))).toEqual(['100 g rice']);
@@ -704,6 +731,30 @@ describe('line types', () => {
     ]);
   });
 
+  it('[FD-11] a loose line may end with one bracket group or punctuation after its amount, nothing else', () => {
+    const reply = [
+      'beans 200 g [dry]',
+      'peas 50 g (frozen) ...',
+      'corn 30 g  ;  ',
+      'I ate 100 g rice today)',
+      'I ate 100 g rice (a) b)',
+      'I ate 100 g rice (a) b',
+      'I ate 100 g rice (a) (b) c',
+    ].join('\n');
+    const result = ok(extractAssistantFoodLines(reply));
+    expect(result.items.map((item) => item.line)).toEqual([
+      '200 g beans dry',
+      '50 g peas frozen',
+      '30 g corn',
+    ]);
+    expect(result.skipped.map((entry) => entry.reason)).toEqual([
+      'prose',
+      'prose',
+      'prose',
+      'prose',
+    ]);
+  });
+
   it('[FD-11] normalizes CRLF and CR line breaks', () => {
     expect(lines('100 g rice\r\n200 g beans\r300 g peas')).toEqual([
       '100 g rice',
@@ -723,6 +774,14 @@ describe('names', () => {
       '150 g Chicken grilled Skin on',
     ]);
     expect(lines(fenced('Low-fat yogurt – 120 g'))).toEqual(['120 g Low-fat yogurt']);
+  });
+
+  it('[FD-11] a run of sentence marks splits once and leaves no mark in the name', () => {
+    expect(lines(fenced('Rice... white?!? 120 g'))).toEqual(['120 g Rice white']);
+    expect(lines(fenced('Rice….. 120 g'))).toEqual(['120 g Rice']);
+    expect(lines(fenced('...Rice 120 g'))).toEqual(['120 g ...Rice']);
+    expect(lines(fenced('Rice 120 g ?!'))).toEqual(['120 g Rice']);
+    expect(lines(fenced('Rice -- 120 g ---'))).toEqual(['120 g Rice']);
   });
 
   it('[FD-11] drops portion words, multiplier tokens and a leading of, a, an or the', () => {
@@ -934,6 +993,19 @@ describe('running time on the longest answer (no regex may backtrack quadratical
     '.,.,1': `${repeated('.,', FULL - 1)}1`,
     'energy: 1.1.': `energy: ${repeated('1.', FULL - 8)}`,
     '~ then spaces': `~${repeated('\u00a0', FULL - 2)}1`,
+    // Fix round 2: run-then-letter shapes of NAME_SPLIT, TRAILING_PUNCTUATION and startsOrEndsWithAmount.
+    'fenced 1 g … a': block(`1 g ${repeated('…', FULL - 13)}a`),
+    'fenced 1 g ? a': block(`1 g ${repeated('?', FULL - 13)}a`),
+    'fenced 1 g ! a': block(`1 g ${repeated('!', FULL - 13)}a`),
+    'fenced 1 g . a': block(`1 g ${repeated('.', FULL - 13)}a`),
+    'fenced 1 g - a': block(`1 g ${repeated('-', FULL - 13)}a`),
+    '1 g . a': `1 g ${repeated('.', FULL - 5)}a`,
+    'a nbsp (x 1 g a': `a${repeated('\u00a0', FULL - 9)}(x 1 g a`,
+    'a 1 g nbsp b': `a 1 g ${repeated('\u00a0', FULL - 7)}b`,
+    'a nbsp 1 g a': `a${repeated('\u00a0', FULL - 7)} 1 g a`,
+    '. a 1 g a': `${repeated('.', FULL - 7)}a 1 g a`,
+    'energy 1 repeated': repeated('energy 1 '),
+    'energy then spaces': `energy${repeated('\u00a0', FULL - 9)}1 a`,
   };
   // Linear before and after; a guard that the inputs themselves are not what makes the others slow.
   const linearAlways: Record<string, string> = {
@@ -953,13 +1025,25 @@ describe('running time on the longest answer (no regex may backtrack quadratical
     return runs.sort((a, b) => a - b)[2] ?? Infinity;
   }
 
-  // The bound is the review's 100 ms budget. The quadratic scans cost at least that much under load, and the
-  // linear ones about a fifth of it, the median of five runs steadies it when the server's load is 25 or more.
-  it.each([...Object.entries(quadraticBefore), ...Object.entries(linearAlways)])(
+  // Two bounds. A quadratic scan costs 180 ms to 2.4 s on these inputs on the loaded server, so the hostile
+  // inputs keep the review's 100 ms budget. The always-linear ones stay far below it (1,111 short lines take
+  // 15 to 60 ms), but `test:coverage` adds instrumentation to a server whose load is 25 to 35; their bound is
+  // 250 ms so that overhead cannot flake them. A regression to quadratic still fails by a wide margin.
+  const QUADRATIC_BOUND_MS = 100;
+  const LINEAR_BOUND_MS = 250;
+  // The median of five runs steadies the timing when the server's load is 25 or more.
+  it.each(Object.entries(quadraticBefore))(
     '[FD-11] 10,000 characters of %s take under 100 ms (median of five runs)',
     (_name, reply) => {
       expect(reply.length).toBeLessThanOrEqual(FULL);
-      expect(medianMs(reply)).toBeLessThan(100);
+      expect(medianMs(reply)).toBeLessThan(QUADRATIC_BOUND_MS);
+    },
+  );
+  it.each(Object.entries(linearAlways))(
+    '[FD-11] 10,000 characters of %s take under 250 ms (median of five runs)',
+    (_name, reply) => {
+      expect(reply.length).toBeLessThanOrEqual(FULL);
+      expect(medianMs(reply)).toBeLessThan(LINEAR_BOUND_MS);
     },
   );
 
@@ -969,6 +1053,93 @@ describe('running time on the longest answer (no regex may backtrack quadratical
       expect(typeof result.ok).toBe('boolean');
     }
   });
+});
+
+// A sweep, so the next regex change cannot bring the bug back: every character that sits in a quantified class
+// of assistant-reply.ts, food-lines.ts or normalize.ts, repeated to fill the longest answer, in the four shapes
+// that make a scan from each character of the run read to the end of it (a run, then something that fails).
+describe('running time on the longest answer: a sweep of every repeated character', () => {
+  const FULL = ASK_AI_REPLY_MAX;
+  const FENCE_OVERHEAD = '```\n\n```'.length;
+  const characters = [
+    '.',
+    '!',
+    '?',
+    '…',
+    '-',
+    '–',
+    '—',
+    '−',
+    ',',
+    ';',
+    ':',
+    '(',
+    ')',
+    '[',
+    ']',
+    '|',
+    '~',
+    '*',
+    '_',
+    'x',
+    '×',
+    ' ',
+    '\t',
+    '\u00a0',
+    '\u202f',
+    '1',
+    '`',
+    '>',
+    '+',
+    '•',
+    '·',
+    '/',
+    '≈',
+    'a',
+    'g',
+  ];
+  const shapes: Record<string, { before: string; after: string }> = {
+    'the run, then a': { before: '', after: 'a' },
+    '1 g, the run, then a': { before: '1 g ', after: 'a' },
+    'a, the run, then 1 g a': { before: 'a', after: ' 1 g a' },
+    'a, the run, then (x 1 g a': { before: 'a', after: '(x 1 g a' },
+  };
+  // A linear input takes 1 to 10 ms, a quadratic one at least 180 ms: 100 ms leaves a factor of 10 each way.
+  // One warm-up, then a timed run; only a run over the bound is repeated (twice at most, the fastest counts),
+  // so a load spike on the server cannot fail a linear input while a quadratic one fails all three runs.
+  const BOUND_MS = 100;
+
+  function fastestMs(reply: string): number {
+    extractAssistantFoodLines(reply);
+    let fastest = Infinity;
+    for (let attempt = 0; attempt < 3 && fastest >= BOUND_MS; attempt++) {
+      const start = Date.now();
+      extractAssistantFoodLines(reply);
+      fastest = Math.min(fastest, Date.now() - start);
+    }
+    return fastest;
+  }
+
+  it.each(characters)(
+    '[FD-11] 10,000 characters of %j, loose and in a code block, in four shapes: under 100 ms',
+    (character) => {
+      const slow: string[] = [];
+      for (const fenced of [false, true]) {
+        const total = fenced ? FULL - FENCE_OVERHEAD : FULL;
+        for (const [name, { before, after }] of Object.entries(shapes)) {
+          const text = before + character.repeat(total - before.length - after.length) + after;
+          const reply = fenced ? `\`\`\`\n${text}\n\`\`\`` : text;
+          expect(reply.length).toBeLessThanOrEqual(FULL);
+          const result = extractAssistantFoodLines(reply);
+          // Too long for the extractor would make the timing meaningless.
+          expect(result.ok || result.error !== 'tooLong').toBe(true);
+          const ms = fastestMs(reply);
+          if (ms >= BOUND_MS) slow.push(`${fenced ? 'fenced ' : ''}${name}: ${String(ms)} ms`);
+        }
+      }
+      expect(slow).toEqual([]);
+    },
+  );
 });
 
 describe('property: any answer', () => {
@@ -991,6 +1162,7 @@ describe('property: any answer', () => {
     'Here is the list:',
     '(35 kcal)',
     'Soup (kcal: 180 kcal)',
+    'Soup (calories 250 kcal)',
     '- steamed carrots',
     'Portions are estimates.',
     '---',
@@ -1010,6 +1182,8 @@ describe('property: any answer', () => {
         ' (kcal: 180 kcal)',
         ' (calories: 250 kcal)',
         ' (energy: 690 kJ)',
+        ' (calories 250 kcal)',
+        ' (energy 690 kJ)',
         '.',
       ),
     )
