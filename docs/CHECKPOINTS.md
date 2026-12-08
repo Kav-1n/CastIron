@@ -1666,3 +1666,20 @@ Newest last. One entry per milestone: what changed, where, and verification.
   re-checks it since 12:00 (`ctx_31c422ee75eb`).
 - **K51** fixed by the coordinator (`5fb9eb6`): the passphrase check accepts the EFF list's hyphenated words
   (checked against all 7,776 words); batch 10 runs it.
+
+## 2026-12-08 12:25 UTC — Q2 fix merged; K52 found by batch 9; UI-refresh A's cap 184.55 KB
+- **Q2 fix** merged (`7fc33d7`, 12:12) with the re-check note (`359136c`, from `0715546`) after the claude-opus
+  verifier's PASS: Q2-1–Q2-3, Q2V-1 and Q2V-2 fixed and their repros gone, 3 of 3 deliberate breaks caught,
+  every check exits 0. Post-merge: lint:changed, typecheck, build and check:bundle pass (182.99 KB). K45–K50 are
+  fixed. Open from the re-check: R-1 low (K53) and R-2–R-7 info, none blocking.
+- **Q2 follow-up** dispatched (gemini-4-carbon `ctx_7851864879bb`, 12:20): R-1, R-2, R-4 and R-6 and the 0600
+  sentences for `self-hosting.md`; the coordinator reviews it. R-3 (`/body` at 200% text) goes to UI-refresh A.
+- **K52** recorded and dispatched (claude-opus `ctx_43711ba06f86`, 12:18): batch 9's AC-4 failure on
+  desktop-chromium is a real race since K42. The engine's stop at sign-out releases the sync lock at once, so
+  the second tab becomes leader and pulls after the logout (a 401 in the trace). The fix keeps the lock through
+  the operation, with a deterministic two-tab test.
+- **UI-refresh A** fix round 2 may reach 184.55 KB (+0.09 KB) to hold the notice's space until the card settles,
+  rather than move the observer into a lazy chunk, where the card could settle before it attaches.
+- **Batch 9** was at about test 720 of the iPhone project at 12:10. Failures so far: AC-4 (K52) and TR-1 (search
+  p95 54.7 ms) on Chromium, `checkin-flow.spec.ts:159` and `progress-exercise.spec.ts:100` on the iPhone (K36's
+  module import).
