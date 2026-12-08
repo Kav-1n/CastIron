@@ -6,13 +6,13 @@
  * - Unknown or tombstoned UUID renders an accessible not-found state.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ChevronLeft } from 'lucide-react';
+import { useNavigate, useParams } from '@tanstack/react-router';
 import type { TableRecord } from '@castiron/core/schema';
 import { useRecord, useSettings } from '@/db';
 import { formatDuration } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { pushToast } from '@/ui/Toast';
 import { useActiveWorkout, useAllExercises, useExercisePrefsMap } from '../data';
 import { useGyms, useSubstitutionLookup } from '../gyms';
@@ -21,7 +21,6 @@ import { findUnfittingRoutineSlots } from '../programs/adapt';
 import { StartRoutineSheet } from '../programs/StartRoutineSheet';
 import { PROGRAM_COPY, ROUTINE_COPY, type ReadinessScore } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
-import { CAPS_LABEL } from '../components/look';
 import { ROUTINE_ESTIMATE_COPY } from './copy';
 import { activeRoutineFolders, useRoutines } from './data';
 import { createRoutineRestResolver, estimateRoutineDurationSec } from './estimate';
@@ -133,25 +132,18 @@ export function RoutineDetailPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <Link
-          to="/train/routines"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          <span>Routines</span>
-        </Link>
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-          <h1 className="m-0 min-w-0 text-[length:var(--text-xl)] font-bold leading-tight tracking-tight text-fg [overflow-wrap:anywhere]">
-            {isNew ? ROUTINE_COPY.newRoutine : routine ? routine.name : 'Routine'}
-          </h1>
-          {headerEstimateSec !== null ? (
-            <span className={`shrink-0 tabular-nums ${CAPS_LABEL}`}>
+      <PageHeader
+        sticky
+        title={isNew ? ROUTINE_COPY.newRoutine : routine ? routine.name : 'Routine'}
+        backLink={{ to: '/train/routines', label: 'Routines' }}
+        subtitle={
+          headerEstimateSec !== null ? (
+            <span className="tabular-nums">
               {ROUTINE_ESTIMATE_COPY.aboutDuration(formatDuration(headerEstimateSec, 'summary'))}
             </span>
-          ) : null}
-        </div>
-      </header>
+          ) : undefined
+        }
+      />
 
       <div className="mx-auto w-full max-w-[840px] p-3 sm:p-4 lg:p-6">
         {!isNew && routine === undefined ? (

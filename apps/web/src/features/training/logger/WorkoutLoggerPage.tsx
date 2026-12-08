@@ -486,7 +486,8 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
           action={
             <Link
               to="/train"
-              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] bg-accent px-4 text-[length:var(--text-base)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover"
+              data-ui="control"
+              className="inline-flex min-h-[44px] items-center rounded-[8px] bg-accent px-4 text-[length:var(--text-base)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover"
             >
               Back to Train
             </Link>

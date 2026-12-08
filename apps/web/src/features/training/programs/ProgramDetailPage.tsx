@@ -11,8 +11,8 @@
  * - Desktop uses `SplitPane` (`1fr` editor on left + `420px` Weekly Schedule & Muscle Volume Preview).
  */
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { ArrowDown, ArrowUp, ChevronLeft, Plus, Trash2 } from 'lucide-react';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import {
   NAME_MAX,
   PROGRAM_ROUTINES_MAX,
@@ -31,6 +31,7 @@ import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { SegmentedControl } from '@/ui/RadioGroup';
 import { Select, type SelectOption } from '@/ui/Select';
 import { SplitPane } from '@/ui/SplitPane';
@@ -844,22 +845,17 @@ export function ProgramDetailPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <Link
-          to="/train/programs"
-          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center gap-1 rounded-[8px] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          <span>Programs</span>
-        </Link>
-        <h1 className="m-0 min-w-0 text-[length:var(--text-xl)] font-bold leading-tight tracking-tight text-fg [overflow-wrap:anywhere]">
-          {isNew
+      <PageHeader
+        sticky
+        title={
+          isNew
             ? templateEval
               ? templateEval.spec.name
               : 'New custom program'
-            : existing?.name || 'Program'}
-        </h1>
-      </header>
+            : existing?.name || 'Program'
+        }
+        backLink={{ to: '/train/programs', label: 'Programs' }}
+      />
 
       <div className="p-3 sm:p-4 lg:p-6">
         <SplitPane variant="main-inspector" primary={primaryEditor} secondary={volumeInspector} />

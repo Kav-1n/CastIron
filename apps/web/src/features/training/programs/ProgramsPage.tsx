@@ -4,15 +4,16 @@
  */
 import { useMemo } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Calendar, ChevronLeft, Plus } from 'lucide-react';
+import { Calendar, Plus } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
 import { todayDay } from '@/lib/dates';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { pushToast } from '@/ui/Toast';
 import { GymSwitcher } from '../components/GymSwitcher';
-import { CAPS_LABEL, CAPS_TYPE, CARD, PAGE_TITLE, ROW, ROW_LIST } from '../components/look';
+import { CAPS_LABEL, CAPS_TYPE, CARD, ROW, ROW_LIST } from '../components/look';
 import { useGyms, useSubstitutionLookup } from '../gyms';
 import { PROGRAM_COPY } from '../progression/copy';
 import { useActiveProgram, usePrograms, useRoutines } from '../routines/data';
@@ -85,32 +86,26 @@ export function ProgramsPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <div className="flex items-center gap-2">
-          <Link
-            to="/train"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-            <span>Train</span>
-          </Link>
-          <h1 className={PAGE_TITLE}>Programs</h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <GymSwitcher />
-          <Button
-            variant="secondary"
-            size="sm"
-            leadingIcon={<Plus className="h-4 w-4" />}
-            onPress={() => {
-              void navigate({ to: '/train/programs/$id', params: { id: 'new' } });
-            }}
-          >
-            Custom program
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        sticky
+        title="Programs"
+        backLink={{ to: '/train', label: 'Train' }}
+        actions={
+          <>
+            <GymSwitcher />
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<Plus className="h-4 w-4" />}
+              onPress={() => {
+                void navigate({ to: '/train/programs/$id', params: { id: 'new' } });
+              }}
+            >
+              Custom program
+            </Button>
+          </>
+        }
+      />
 
       <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-6 p-3 sm:p-4 lg:p-6">
         {loading ? (
