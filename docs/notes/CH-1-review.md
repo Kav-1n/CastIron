@@ -265,3 +265,155 @@ None missing outright. Two are only partly met:
   from the markup).
 - Light-theme results come from a local merge with `origin/Kav1n/ui-theme` at 6585e71; if UI-theme changes its
   tokens before it merges, re-check.
+
+## Re-review 1 (fix round 1)
+
+VERDICT: PASS (0 major, 1 minor left for the coordinator to accept: the shared chart chunk at 4.12 KB, which I
+recommend accepting; 8 nits, none blocking)
+
+Reviewer: Claude Opus. Reviewed author fix round 1 at `Kav1n/ch1-charts` 2b3e268 (it merges integration 224f1be,
+UI-theme). On `Kav1n/ch1-review` I merged 2b3e268 (900e218) and then the integration branch at 3845971 (08eb128, with K37
+and P2b's K32 `shell-shared` chunk). Both merges were clean. I ran `npm ci` (the lockfile changed) and `npm run data:ensure`.
+I checked against the author's "Fix round 1" section in `docs/notes/CH-1.md`.
+
+### Findings
+
+| # | Finding | Status | Evidence |
+|---|---|---|---|
+| 1 | Major: /progress overflows at 200% text | **Fixed** | `OverviewPage.tsx:29,34` add `min-w-0` to the readiness and calendar wrappers; MiniBarChart rows are `min-w-0`. Probe at 390×844 with 200% text: `scrollWidth` 390, cards' right edge 325; at 320, 320. **Break proof:** I removed both `min-w-0`, and `[PR-8] Major 1` failed (received 425, expected 390). |
+| 2 | Major: forced colours wash out the chart text | **Fixed** | `data-ui="chart-canvas"` now sits only on the bar fill (`MiniBarChart.tsx:311`) and the rating dot (`:363`), not on the role="img" containers (`:587`, `:664`). My mismatch probe: chart text in app-dark with forced-light is 21:1 on TR-15 and PR-8 and 13.99:1 on NU-9; app-light with forced-dark is 19.56–21:1. **Break proof:** I put `chart-canvas` back on both role="img" divs, and `[PR-6] Major 2` failed (PR-8, app dark with forced light). |
+| 3 | Major: NU-9 does not reflow at 320 px or 200% | **Fixed** | Grid `repeat(7, minmax(0, 1fr))` (`:528`); links are `min-h-[44px] min-w-[24px]`, and labels switch to narrow when a column is under 2.25 em. Probe: at 390 and 100%, links are 46.8×62.4 and the doc is 390; at 390 and 200%, 38.3×94.8, doc 390, W/S/T labels, no clipping; at 320 and 100%, 36.8×62.4, doc 320. At 320 a focused link shows a visible ring. The 24 px narrow-screen exception is in `docs/design/components.md` under the coordinator's ruling. **Break proof:** `minmax(44px, 1fr)` made `[NU-9] Major 3` fail (345 > 320). |
+| 4 | Minor: above target decided on unrounded values | **Fixed** | `weekStrip.ts:134-141` `roundedDisplayAmount`, used at `:266-274`. **Break proof:** I removed the `Math.round` on energy, and 2 tests in `weekStrip.test.ts` failed (the 2000.4 boundary, and 586 vs 585 kJ). Reverted. |
+| 5 | Minor: the diary shifts while NU-9 loads | **Fixed** (below base) | My CLS probe (same method as the first review, entries on day −3 and day 0, two runs each) gave 0.225 and 0.18 on this tree, against 0.373 and 0.373 at base 3845971. The largest shift left is 0.16, from the page container (K40, Q3's). The toolbar's `flex-wrap` also fixes base's 503 px overflow on /food at 200% text. See nit (b) about the test. |
+| 6 | Minor: NU-9 taller than the spec | **Fixed** | 138.8 px closed at 390×844 (coordinator accepts up to 147). The E2E bound is now ≤ 141 (`charts.spec.ts:222`). |
+| 7 | Minor: the cues are unexplained and fixed at 10 px | **Fixed** | Visible `CueLegend` "+ above target · * data incomplete" (`:374-392`), shown only when a cue is present. The cue span uses `text-[length:var(--text-xs)]` and stays `aria-hidden` (`:283-287`). |
+| 8 | Minor: the primitive costs more than about 2 KB per route | **Partly** | The route chunks are under 2 KB each (Diary +1.93, Overview +1.47, Logger +1.55). The shared chunk is 4.12 KB, against the 3.43 KB the coordinator accepted, and no exception is recorded. Unifying the two layout paths saved nothing (see "Shared chart chunk" below). The growth comes from the fixes, so I recommend the coordinator accept 4.12 KB. |
+| 9 | Minor: PR-8 details | **Fixed** | `edgeLabelsOnly="auto"` (`:462-464`): at 1440 all 14 dates show; at 390 and 320 only the edge labels (Nov 10, Dec 6) show, with no clipping. `progress/copy.ts:389-392`: the summary reads "latest N/5 (Label)". |
+| 10 | Minor: sentence templates not centralised | **Fixed** | `SESSION_COMPARISON_COPY` (`sessionComparison.ts:35-62`) and `WEEK_STRIP_COPY` (`weekStrip.ts` ~38-55) now hold the summary sentences. |
+| Nits | first-review nits | **Fixed or accepted** | "last N" counts the sessions drawn, plus "(M with volume)". The finish summary's Volume uses `computeSessionTotals`, so it shows "—" where the comparison has none. The doubled "Data incomplete" is now "—" in the value cell. `Intl.DateTimeFormat` stays, because `lib/format` has no short weekday or month-day helper (checked; acceptable). The double announcement is unchanged (existing pattern). `?mode=` is still covered only by `WeekStrip.test.tsx`. |
+| Safari `th` | theme switch leaves `<th>` with a stale colour | **Fix in place, not guarded** | `TH_CLS` has `text-fg-muted` (`:29`), and the WebKit charts spec passes 7/7. **Break proof failed to bite:** with `text-fg-muted` removed, `[TR-15] finish summary compares…` still passed on iphone-webkit (1 run). Either the test does not guard the bug or the bug is intermittent. See nit (c). |
+
+### Bundle (clean build of 08eb128 against base 3845971, gzip level 9)
+
+- **Initial route:** `check:bundle` PASS, **182.95 KB** on both trees, so the change is **+0.00 KB** (cap +0.05). `index-*.js`
+  is 67.48 KB on both, and `shell-shared` has the same hash and size (32.79 KB) on both.
+- **Lazy chunks:**
+
+  | Chunk | Merged tree | Base | Delta |
+  |---|---|---|---|
+  | DiaryPage | 14.41 | 12.48 | +1.93 |
+  | OverviewPage | 5.19 | 3.72 | +1.47 |
+  | WorkoutLoggerPage | 33.01 | 31.46 | +1.55 |
+  | MiniBarChart (shared, new) | 4.12 | — | — |
+  | sessionTotals (shared, new) | 0.59 | — | — |
+
+- **K32 (from `chunk-modules.json`):**
+  - weekStrip and WeekStrip are in DiaryPage.
+  - readinessTrend and ReadinessCard are in OverviewPage.
+  - sessionComparison and SessionComparison are in WorkoutLoggerPage.
+  - MiniBarChart.tsx and sessionTotals.ts each have their own chunk.
+  - **Nothing CH-1 adds is in `shell-shared` or the initial route.**
+- **Imports:**
+  - The MiniBarChart chunk imports ToggleButton, jsx-runtime, react, the rolldown runtime and the lucide `table` icon, and only the three route chunks import it.
+  - sessionTotals imports common, data, stats and strength, and is imported by OverviewPage and WorkoutLoggerPage.
+  - **No cycles between chunks**, and the build prints no circular-import warning.
+
+### Shared chart chunk: what grew, and whether it is justified (coordinator addendum)
+
+I measured `MiniBarChart.tsx` on its own with esbuild (minified, react, lucide and ToggleButton external, gzip -9). This
+reproduces the real chunk to within about 1%: 3519 B at the first-review commit 73ca51b, and 4285 B now, so **+766 B**.
+To size each part, I cut it from a copy and re-measured:
+
+| Part | gzip cost | Needed for | Used by |
+|---|---|---|---|
+| `useContainerMetrics` (ResizeObserver plus MutationObserver on `<html>`), which drives narrow labels and `edgeLabelsOnly="auto"` | ~259 B | Major 3 (labels at 200% and 320 px), Minor 9 (dates by container width) | all |
+| `CueLegend` | ~67 B | Minor 7 | NU-9 (any chart with cues) |
+| Cue span above bars (existed before; now token-sized) | ~47 B | Minor 7 | NU-9 |
+| The rest of the growth (~390 B): scoped `chart-canvas` and data attributes, `min-w-0` and reflow class strings, the narrow-label props, `MINI_BAR_CHART_COPY`, and the shared table normaliser | ~390 B | Majors 1–3, Minor 10, the Safari `th` fix | all |
+| *For reference: the single-series role="img" path, i.e. what folding it into the bands path would save* | ~33 B | — | TR-15 |
+| *Link-list path* | ~406 B | NU-9 links | NU-9 only |
+| *`RatingSlot`* | ~177 B | PR-8 dots | PR-8 only |
+| *Data table* | ~318 B | spec (every chart) | all |
+
+- **Justified:** yes. About 370 B of the growth is the metrics hook and the cue legend, which are direct fixes for Major 3
+  and Minors 7 and 9. The remaining ~390 B is spread over the forced-colours and reflow markup. Merging the two layout
+  paths would save about 33 B (gzip already shares the duplicate markup), so the coordinator's condition (save 0.5 KB or
+  accept) leads to **accept**.
+- **What a chart screen pays:** the first chart screen a user opens pays its route delta, plus 4.12 KB for the shared
+  chunk, plus 0.59 KB for sessionTotals on the logger and overview screens. That is about 6.1 KB on Diary, 6.2 KB on
+  Overview and 6.3 KB on the logger. The shared chunk is fetched once and cached, so the next chart screen pays only its
+  route delta.
+- **What could move or be cut (none of it needed now):**
+  - The NU-9 link-list path (~0.40 KB) could move into the diary chunk (`WeekStrip`) by exporting `BarSlot`. That costs the
+    diary nothing extra, and TR-15 and PR-8 would save about 0.4 KB.
+  - `RatingSlot` (~0.17 KB) could likewise live with `ReadinessCard`.
+  - The `MutationObserver` could go if root-font changes are caught some other way. That saves only a few bytes, but it
+    then misses text-size changes that do not resize the container.
+  - Replacing the hook with CSS container queries would move the cost into the global Tailwind CSS, which is part of the
+    initial route, so the JS hook is the right trade.
+  - Revisit when TD-4 adds its line mode; the 0.4 KB split above is the obvious first saving.
+
+### Theme and forced-colour contrast (clean build, Chromium, 390×844)
+
+- **Four themes plus forced light and dark, all three charts:**
+  - Every text node and every painted graphic passes.
+  - Text minimums are 6.63 (TR-15, light), 7.79 (NU-9 and PR-8, light) and 7.85 or more in dark.
+  - The lowest bar is 3.75:1 (the current NU-9 bar, light, above the 3:1 non-text bar).
+  - The target ticks read 1:1 because they are drawn with `border-top`, which my probe does not sample; they are visible
+    in the screenshots.
+- **Mismatched forced schemes:**
+  - Text: 13.99–21:1, which passes.
+  - Bars are 1.9–2.9:1 in app-dark with forced-light. They are inside `chart-canvas` by design-system rule and stay
+    readable through the table and the summary.
+  - The current-bar outline and the incomplete dashed border are **1.1:1** (see nit (a)).
+- **Spot check (my screenshots, `.shots/CH-1-review/rr1/theme/`):**
+  - `nu9-closed-dark-390`, `tr15-closed-light-390` and `nu9-app-dark-forced-light-390` look correct: legend visible,
+    cues present, current day bold.
+  - The author's 61 screenshots match what I see, except for `nu9-200pct-390x844.png` (nit (f)).
+
+### Nits (new; none blocking)
+
+- (a) **Mismatched forced scheme cues:** in app-dark with forced-light, the current-bar outline (`outline-fg`) and the
+  incomplete dashed border (`border-fg`) sit on the `chart-canvas` fill, so they keep the dark theme's near-white colour:
+  1.1:1. Other cues remain: the bold label and the link's ring for the current day, and "*" for incomplete. Consider
+  `forced-colors:outline-[CanvasText]` and `forced-colors:border-[CanvasText]`, or moving the outline to the wrapper.
+- (b) **`[NU-9] Minor 5` does not guard its fix:** it still passed with the `|| weekLoading` gate removed from
+  `DiaryPage.tsx:333`. A bound of 0.34 is loose next to the measured 0.18–0.24. Tighten it to about 0.28.
+- (c) **The Safari `th` fix has no regression guard** (the break proof above). Either assert the computed `color` of a
+  `<th>` after the theme switch on WebKit, or note that the bug is intermittent.
+- (d) **Test label typo:** `charts.spec.ts:509` is labelled `[PR-6] Major 2` but covers PR-8, TR-15 and NU-9 (PR-6 is the
+  primitive story, so the label is defensible, but the other fix proofs use the story id of the chart).
+- (e) **`CueLegend` is read by screen readers** although the cues it explains are `aria-hidden`. That is harmless but
+  redundant, because the accessible names already say "above target" and "data incomplete". Consider `aria-hidden` on
+  the legend.
+- (f) **Author evidence:** `.shots/CH-1/nu9-200pct-390x844.png` captures the page header (wrapped one letter per line,
+  which is the existing diary header and not CH-1's) rather than the strip. My `rr1/nu9-390-200pct.png` shows the strip
+  is fine.
+- (g) **Uneven reserved height:** a week with no cues renders 108.4 px against the 138 px skeleton, so it still shifts by
+  about 30 px when the targets arrive. The measured CLS is below base anyway.
+- (h) **Trade-off:** `MacroSummary` now waits for the 7-day query (`dayRow === undefined || weekLoading`), so the day
+  totals appear slightly later on a cold load. This is acceptable for the CLS gain.
+- Informational: at 320 px with 200% text (not required by the spec) the doc grows to 368 and "W" clips.
+
+### Checks run (Linux server, Node 26, `E2E_PORT=4945`, one spec per run, `--workers=1`, no full CI)
+
+| Check | Result |
+|---|---|
+| `npx prettier --check` on the files changed against 3845971 | pass |
+| `npm run lint:changed` | 24 files, 0 errors |
+| `npm run typecheck` | exit 0 |
+| Vitest, 10 CH-1 files (MiniBarChart, sessionTotals, readinessTrend, sessionComparison, SessionComparison, weekStrip, WeekStrip, ReadinessCard, DiaryPage, DiaryPage.checkLabel) | 10 files, 49 tests pass |
+| `TZ=America/Los_Angeles` weekStrip and WeekStrip | 2 files, 6 tests pass |
+| `npm run build`, `npm run check:bundle` | BUILD 0, PASS, 182.95 KB (17.05 KB headroom) |
+| `e2e/charts.spec.ts` desktop-chromium | 18/18 |
+| `e2e/progress-overview.spec.ts` desktop-chromium | 10/10 |
+| `e2e/nutrition-diary.spec.ts` desktop-chromium | 6/6 |
+| `e2e/training-logger.spec.ts` desktop-chromium | 5/5 |
+| `e2e/charts.spec.ts` iphone-webkit (`nice -n 10`) | 7 passed, 11 skipped (desktop or Chromium only) |
+| Break-proof build (Majors 1–3, Minor 5, Safari `th`) | Majors 1, 2 and 3 failed as expected. Minor 5 and the WebKit TR-15 test still passed (nits b, c). Reverted, rebuilt clean; `git status` clean |
+| Probes: reflow and NU-9 metrics, /food CLS (merged and base), theme and mismatch contrast | as quoted above; probes in `/tmp/ch1r/probe`, not committed |
+
+**Left for the coordinator:**
+- Accept the 4.12 KB shared chart chunk (finding 8).
+- Optionally hand nits (a)–(c) to the author or to the TD-4 follow-up.
+- The first review's "Unverified" items still stand: a real iPhone, and Windows High Contrast on real hardware.
