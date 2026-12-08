@@ -64,8 +64,15 @@ describe('sync/status', () => {
           pending: 2,
           lastSyncAt: null,
           message: 'Check',
+          attentionCode: 'quota_exceeded',
         }),
-      ).toEqual({ state: 'needsAttention', pending: 2, lastSyncAt: null, message: 'Check' });
+      ).toEqual({
+        state: 'needsAttention',
+        pending: 2,
+        lastSyncAt: null,
+        message: 'Check',
+        attentionCode: 'quota_exceeded',
+      });
     });
 
     it.each([
@@ -79,6 +86,8 @@ describe('sync/status', () => {
       ['a string lastSyncAt', { ...UP_TO_DATE, lastSyncAt: '1000' }],
       ['a non-string message', { ...UP_TO_DATE, message: 3 }],
       ['a message over 300 characters', { ...UP_TO_DATE, message: 'm'.repeat(301) }],
+      ['an unknown attentionCode', { ...UP_TO_DATE, attentionCode: 'bogus' }],
+      ['a non-string attentionCode', { ...UP_TO_DATE, attentionCode: 42 }],
     ])('rejects %s', (_label, value) => {
       expect(parseSyncStatus(value)).toBeNull();
     });

@@ -425,6 +425,7 @@ describe('410 gone', () => {
     expect(getSyncStatus()).toMatchObject({
       state: 'needsAttention',
       message: STATUS_COPY.staleKey,
+      attentionCode: 'stale_key',
     });
   });
 
@@ -454,6 +455,7 @@ describe('stale key (reset elsewhere)', () => {
     expect(getSyncStatus()).toMatchObject({
       state: 'needsAttention',
       message: STATUS_COPY.staleKey,
+      attentionCode: 'stale_key',
     });
     expect(statusesOf(server, PUSH)).toEqual([]);
   });
@@ -489,7 +491,11 @@ describe('push faults', () => {
     await sync(a);
     await put('waterLogs', water(), a.db);
     await sync(a);
-    expect(getSyncStatus()).toMatchObject({ state: 'needsAttention', message: STATUS_COPY.quota });
+    expect(getSyncStatus()).toMatchObject({
+      state: 'needsAttention',
+      message: STATUS_COPY.quota,
+      attentionCode: 'quota_exceeded',
+    });
     expect(await a.db.outbox.count()).toBe(1);
   });
 
@@ -551,6 +557,7 @@ describe('push faults', () => {
     expect(getSyncStatus()).toMatchObject({
       state: 'needsAttention',
       message: STATUS_COPY.tooLarge,
+      attentionCode: 'payload_too_large',
     });
     expect((await getHeld(a.db))[id]?.reason).toBe('tooLarge');
     expect(await a.db.outbox.count()).toBe(1);
@@ -652,6 +659,7 @@ describe('§7.4 error rows', () => {
       expect(getSyncStatus()).toMatchObject({
         state: 'needsAttention',
         message: STATUS_COPY.badRequest,
+        attentionCode: 'bad_request',
       });
     },
   );
@@ -664,6 +672,7 @@ describe('§7.4 error rows', () => {
     expect(getSyncStatus()).toMatchObject({
       state: 'needsAttention',
       message: STATUS_COPY.forbidden,
+      attentionCode: 'forbidden',
     });
     const pushes = statusesOf(server, PUSH).length;
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -714,10 +723,18 @@ describe('§7.4 error rows', () => {
     await signInDirect(b, account);
     await sync(b);
     expect(await b.db.waterLogs.get(id)).toBeDefined();
-    expect(getSyncStatus()).toMatchObject({ state: 'needsAttention', message: STATUS_COPY.clock });
+    expect(getSyncStatus()).toMatchObject({
+      state: 'needsAttention',
+      message: STATUS_COPY.clock,
+      attentionCode: 'clock_skew',
+    });
     // The warning outlives the run that found the record.
     await engineFor(b).requestSync();
-    expect(getSyncStatus()).toMatchObject({ state: 'needsAttention', message: STATUS_COPY.clock });
+    expect(getSyncStatus()).toMatchObject({
+      state: 'needsAttention',
+      message: STATUS_COPY.clock,
+      attentionCode: 'clock_skew',
+    });
   });
 });
 
@@ -927,6 +944,7 @@ describe('engine and push branches', () => {
     expect(getSyncStatus()).toMatchObject({
       state: 'needsAttention',
       message: STATUS_COPY.tooLarge,
+      attentionCode: 'payload_too_large',
     });
   });
 

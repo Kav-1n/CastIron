@@ -11,6 +11,7 @@ import {
  * `shared.ts`, which the engine and lifecycle import) plus the React hook. Shell, More and Today import this module;
  * it is in the initial route and holds nothing else.
  */
+export { SYNC_ATTENTION_CODES, type SyncAttentionCode } from './attention.ts';
 export {
   DEFAULT_SYNC_STATUS,
   SYNC_STATES,
