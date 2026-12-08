@@ -1,0 +1,35 @@
+HEVY-features: shortlist the Hevy features Castiron lacks, judged against Castiron's product rules (research, docs only)
+
+You are a research worker on Castiron, a free, private, offline-first strength-training and nutrition web app (iPhone PWA and desktop, data synced between the user's own devices). Read AGENTS.md first and follow it. You work alone in the worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/hevy-features on branch Kav1n/hevy-features (based on the integration branch at 17c08bc). This is documentation work only: no code changes, no npm install, no builds, no tests, no heavy-queue runs.
+
+## Why
+Kavin (the owner) decided on 2026-12-08 02:44 UTC to take inspiration from the Hevy workout app and add features from it where they fit Castiron. Nothing new gets built until Kavin picks from your shortlist, so your output is a decision document for him.
+
+## What to produce
+docs/research/hevy-features.md, starting with an executive summary (the shortlist table and the recommendation), then one short section per candidate. For each candidate give:
+- a one-line description of the Hevy feature;
+- Castiron today: missing, partial or present, with the evidence (file paths in apps/web/src, PRD requirement ids, or the task that is building it now). Check the code, not just the PRD, before calling something missing;
+- fit: good or poor, with the reason, citing Castiron's rules (PRD sections 1, 4, 6.13 WB-1 to WB-6, 9, 11 and 12);
+- hours to build and to review (worker-hours, split build / review), grounded in the code it would touch;
+- whether it can wait for v1.1 (yes or no, and why);
+- sources: Hevy's public pages or help articles (with URL and access date), and Screenrove screen ids where you looked at a screen. Mark anything you could not verify.
+End the summary with your recommended set to add before the first deploy (with total hours) and the set for v1.1.
+
+Also write docs/notes/HEVY-features.md, the short hand-off note AGENTS.md asks for.
+
+## Candidates
+Check at least these (they are examples to check, not a list to build): supersets, rest-timer controls per exercise, personal-record badges and a workout summary, exercise history and 1RM charts, a training calendar or streak (check streaks against the wellbeing rules), routine folders, exercise how-to media (check the licence of any openly licensed exercise image or video set, for example wger or free-exercise-db, and remember Hevy's own media must never be copied). Then add the other Hevy features you find that Castiron lacks, for example set types (warm-up, drop set, failure), previous-session values inline, RPE or RIR, plate calculator, timed and distance exercises, custom exercises, per-exercise notes, copying a past workout, measurements, monthly or yearly reports, muscle distribution charts, CSV import from Hevy or Strong, and anything in Hevy's paid tier that fits.
+
+Leave out anything that needs a public social feed, followers, likes, comments or accounts beyond what Castiron has (list such features in one line at the end as excluded, with the reason). Also judge carefully anything that would need a paid API or service, a server beyond Castiron's sync, third-party requests from the app, or iOS capabilities a PWA does not have (for example Apple Health, Apple Watch, Live Activities, background push without a server): these are poor fits or need a stated workaround.
+
+## Sources
+- Castiron: docs/PRD.md, docs/STATUS.md, docs/TASKS.md (B6b-2 readiness and deloads, B7b progress, B8 settings and data, and P2 polish are in flight or just merged), docs/ARCHITECTURE.md, docs/research/competitors.md (it already covers Hevy: build on it, do not redo it), docs/research/caliber.md, and the code under apps/web/src/features/.
+- Hevy: its public website and help centre (hevyapp.com), its App Store listing, and reviews or comparisons, through web search. Cite URLs.
+- Screenrove has Hevy's web app (captured 2026-10-22: home feed, routines, routine builder with set rows, exercise library and detail, profile, settings, plans; no workout logger, because Hevy logs workouts only in its mobile app). Use the command-line client, because Screenrove's MCP tools are not injected into agents on this server:
+    python3 /home/kav1nraavii/orca/shared/screenrove.py call get_product '{"productId": "hevy", "detail": "full"}'
+    python3 /home/kav1nraavii/orca/shared/screenrove.py call get_screen '{"screenId": "hevy-product-exercises"}'
+    python3 /home/kav1nraavii/orca/shared/screenrove.py call get_screen_image '{"screenId": "hevy-product-routine"}' --out .shots/refs
+  Never call pick_reference or wait_for_pick. Keep to about 20 calls, because other workers share the rate budget. Keep any downloaded images in the gitignored .shots/ folder and never commit them.
+
+## Git and finish
+Edit only docs/research/hevy-features.md and docs/notes/HEVY-features.md. Commit them with a clear message (docs(research): ...) and push the branch. Do not edit coordinator-owned docs. Aim to finish within about 90 minutes. Then send worker_done with the path, the number of candidates, and your recommended before-deploy set with its total hours.
