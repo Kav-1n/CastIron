@@ -1375,3 +1375,15 @@ Newest last. One entry per milestone: what changed, where, and verification.
   merged the integration branch and is switching its Adaptive Expenditure card to B7c's `useTdee` (B7c's deliverable 2).
   Its review (gemini-4-neon) started at the same time in a separate worktree and picks up the last commits when they
   land, so B7b can still make batch 3.
+
+## 2026-12-08 01:56 UTC — Batch 2 green and pushed; BND-preload merged; fix rounds for B6b-1 and B7b
+- **Batch 2** (B7c, B6a, B5b-1, B5b-2, B5c, K24-shell and the test-timeout fix) passed every CI stage except E2E, where
+  2 of 774 tests failed under load; both pass alone. The sync test now allows the offline catalog check (`1ef93d7`); the
+  WebKit check-in failure is K36. Pushed at `0ab3632`.
+- **BND-preload** passed review and is merged (`8d9123e`): Vite no longer writes preload lists for lazy JS chunks, which
+  takes the initial route from 193.88 to 183.29 KB gzip; a guard keeps the lists under 1 KB.
+- **B8** merged integration and BND-preload; its reviewer measured +6.12 KB on the initial route against a 1.5 KB cap.
+  **B6b-1** re-review 1: one minor (a double finish advances the program twice), so fix round 2. **B6b-2** merged B6b-1
+  and runs its gate and review. **B7b** review: 4 major, so fix round 1.
+- Batch 3 started on the same code as batch 2 and was cancelled; stopping its task left its processes running, which
+  were killed by PID after a cwd check. Batch 4 (ticket 56) tests HEAD when its slot comes.

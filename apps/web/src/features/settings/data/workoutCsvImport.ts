@@ -29,8 +29,8 @@ import {
   type WorkoutExercise,
 } from '@castiron/core/schema';
 import { canonicalByteLength, initialClock, stamp } from '@castiron/core/sync';
-import { normalizeSearchText, tokenizeSearchText } from '@castiron/core/text';
-import { getSettings, putMany, type CastironDb, type PutInput, type WriteOp } from '@/db';
+import { normalizeSearchText, parseDecimal, tokenizeSearchText } from '@castiron/core/text';
+import { getSettings, listAll, putMany, type CastironDb, type PutInput, type WriteOp } from '@/db';
 import { checkWorkoutSize, searchExercises, type ExerciseRecord } from '@/features/training';
 import { CSV_MAX_BYTES, CSV_MAX_ROWS, parseCsv, type CsvParseError } from './csv';
 
@@ -82,6 +82,7 @@ export type PreparedWorkoutCsvResult =
       readonly ok: true;
       readonly source: WorkoutCsvSource;
       readonly workouts: readonly ParsedCsvWorkout[];
+      readonly duplicateCount: number;
       readonly exercises: readonly ExerciseMatchEntry[];
       readonly allExerciseOptions: readonly { readonly id: ExerciseId; readonly label: string }[];
     }
@@ -192,8 +193,13 @@ function parseOptionalNumber(raw: string | undefined): number | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const n = Number(trimmed);
-  return Number.isFinite(n) ? n : null;
+  const decimalSeparator = trimmed.includes(',') && !trimmed.includes('.') ? ',' : '.';
+  const parsed = parseDecimal(trimmed, { decimalSeparator, allowNegative: true });
+  return parsed.ok ? parsed.value : null;
+}
+
+function workoutMinuteSignature(startedAt: number, name: string): string {
+  return `${String(Math.floor(startedAt / 60_000))}:${normalizeText(name).toLowerCase()}`;
 }
 
 function clampRpe(raw: number | null): number | null {
@@ -485,7 +491,7 @@ function findAutoMatch(
 
 export async function prepareWorkoutCsvImport(
   text: string,
-  options?: { readonly maxBytes?: number; readonly maxRows?: number },
+  options?: { readonly maxBytes?: number; readonly maxRows?: number; readonly db?: CastironDb },
 ): Promise<PreparedWorkoutCsvResult> {
   const parsed = parseCsv(text, {
     maxBytes: options?.maxBytes ?? CSV_MAX_BYTES,
@@ -500,17 +506,26 @@ export async function prepareWorkoutCsvImport(
     return { ok: false, error: 'unrecognizedFormat' };
   }
 
-  const settings = await getSettings();
+  const settings = await getSettings(options?.db);
   const defaultMassUnit = settings.units.mass;
 
-  const workouts =
+  const parsedWorkouts =
     source === 'strong'
       ? parseStrongRows(parsed.headers, parsed.rows, defaultMassUnit)
       : parseHevyRows(parsed.headers, parsed.rows, defaultMassUnit);
 
-  if (workouts.length === 0) {
+  if (parsedWorkouts.length === 0) {
     return { ok: false, error: 'noWorkouts' };
   }
+
+  const existingWorkouts = await listAll('workouts', options?.db);
+  const existingSignatures = new Set(
+    existingWorkouts.map((w) => workoutMinuteSignature(w.startedAt, w.name)),
+  );
+  const workouts = parsedWorkouts.filter(
+    (w) => !existingSignatures.has(workoutMinuteSignature(w.startedAt, w.title)),
+  );
+  const duplicateCount = parsedWorkouts.length - workouts.length;
 
   const allExercises = await searchExercises('');
   const countsByName = new Map<string, number>();
@@ -535,6 +550,7 @@ export async function prepareWorkoutCsvImport(
     ok: true,
     source,
     workouts,
+    duplicateCount,
     exercises,
     allExerciseOptions,
   };

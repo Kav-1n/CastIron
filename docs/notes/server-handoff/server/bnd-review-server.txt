@@ -1,0 +1,111 @@
+Task: BND-preload review (independent; read-only except docs/notes/BND-preload-review.md).
+
+You are the independent reviewer of task BND-preload (trim Vite's preload-dependency lists out of the initial route).
+The author (gemini-4-carbon-high) wrote docs/notes/BND-preload.md; read it first. The author's brief is
+docs/notes/server-handoff/server/bnd-preload-brief.txt; read it in full, because it says what the task had to do and
+what it could touch. There is no docs/task-specs/reviews file for this server-era task: the focus list below is your
+task file. Read docs/task-specs/reviews/_feature-review-common.md and apply what fits a build-config task (the
+severity scale, the evidence rule, the Output format, "Checked and fine", unverified items and the worker_done
+report); skip its UI, accessibility and copy checks, which don't apply here.
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/bnd-review
+- Branch: Kav1n/bnd-review (HEAD 5535a76, the author's final commit on Kav1n/bundle-preload)
+- Base for the diff: 2846a52 (integration when the task started). Review git diff 2846a52...HEAD plus git log
+  2846a52..HEAD. The task changes three files: apps/web/vite.config.ts, scripts/check-bundle.ts and
+  scripts/check-bundle.test.ts, plus the note.
+
+Server facts (they replace every Windows line in the files you read):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4961
+  (npm ci has already run in this worktree; use port 4961.) There is no scripts/env.ps1 step and no PowerShell rule
+  here. Build the fixture data bundles with npm run data:ensure if the app or E2E needs them.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+  1. Heavy runs wait in one shared queue for both projects on this server. Run your full gate, every Playwright run of
+     more than one spec file, coverage runs and repeat or flake loops through
+     /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+     runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place
+     in the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer
+     of about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+  2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+  3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed
+     lints only the files changed against the integration branch, and the typecheck is incremental.
+  4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+     --project=desktop-chromium otherwise.
+  5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+     Never start a dev server for E2E.
+- Full CI in reviews (coordinator ruling, 2026-12-07 22:55; it replaces the common file's "run the full CI" step).
+  The shared queue is the bottleneck, and the coordinator runs the full CI on the merged result anyway. Skip the full
+  CI when the author's final gate (see the author's note) ran on the same app code as the HEAD you review; later
+  commits that only merge integration tooling or docs, or only edit the note, count as the same. Instead run, outside
+  the queue: npm run lint:changed, npm run typecheck, the unit tests of the changed files, one npm run build plus
+  npm run check:bundle, and the task's E2E specs one spec file per run (desktop-chromium; WebKit where a check needs
+  Safari behaviour). Run the full CI through the queue only when that gate is missing, failed in a spec the task
+  touches, or ran on different app code. Say in your note which of the two you did and why.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec BND-preload doesn't touch, rerun that test alone with --workers=1 and report both
+  runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Integration skips
+  the body-photos Blob tests in Linux WebKit (K30).
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths; ESLint ignores .shots/). Where your
+  task file asks you to copy a spec to "the OS temp dir", use /tmp. Commit only docs/notes/BND-preload-review.md, as
+  `docs(notes): BND-preload review`, then push the branch: git push origin HEAD:Kav1n/bnd-review
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- Full CI: skip it. The author's final gate ran on the same app code (see the note), and the coordinator's batch CI
+  runs the full CI on the merged result before anything is pushed. Say so in your note.
+- The branch is based on integration 2846a52, which is older than today's integration (B7c, B6a, B5b-1, B5b-2, B5c
+  and K24-shell have merged since). git merge-tree shows no conflict with today's integration. The coordinator merges
+  it and measures the merged result; you review the branch as it is. B8 (not merged yet) adds two define entries to
+  apps/web/vite.config.ts; the coordinator resolves that overlap at merge time, so it is not a finding.
+- The machine runs at a load of about 30 on 8 cores.
+
+Focus (do each and report what you found):
+1. Vite facts. Check every Vite claim in the note against the installed source under node_modules/vite (and
+   rolldown where it applies): how build.modulePreload with resolveDependencies is called, the hostType values, what
+   an emptied list renders as, and that the <link rel="modulepreload"> tags in dist/index.html stay (check-bundle
+   reads them to find the initial route; diff dist/index.html before and after). Cite file and line.
+2. Failure behaviour. A failed lazy import must still reject the same way: nutrition's retryableLazy ("Try again"
+   card; apps/web/src/features/nutrition/lazyChunk.ts and lazy.tsx) and the reload of a sync chunk after a failed
+   download (K34 part 2; apps/web/src/sync/shared.ts and sync/index.ts). Find any vite:preloadError listener. Prove
+   it with a probe in the built preview: block one lazy chunk with page.route (abort) and check the "Try again"
+   card, then unblock and retry. Run the E2E specs that load lazy chunks after a failure or offline (grep e2e/ for
+   "Try again", "offline" and the sync chunk reload), one file per run on desktop-chromium.
+3. CSS. Dropping a lazy import's dependency list must not drop a CSS file that chunk needs. The note says Vite
+   passes only the JS dependencies to resolveDependencies and re-appends the CSS ones (node.js:28508-28517), so a
+   lazy chunk's CSS would still load. Verify that in the source, and if you can, prove it: in a scratch copy under
+   /tmp (never in your worktree's tracked files), add a CSS import to one lazy module, build, and check that the
+   call site still lists the CSS file. Say whether a code comment or test should pin this.
+4. The modulepreload polyfill. The change drops it (commit 080830e). Find the app's browser targets (build.target,
+   any browserslist, docs/ARCHITECTURE.md) and check that every target supports <link rel="modulepreload"> or merely
+   loses an optimisation without it (iOS Safari is the main target). Say which iOS versions are affected and how.
+5. Numbers. Run npm run build and npm run check:bundle on HEAD and compare the per-file numbers with the note's
+   "after" table. Don't check out other commits in your worktree; for the base, trust the note's "before" table
+   unless HEAD's numbers make it implausible. Report the initial-route total and the preload-list bytes the new guard
+   prints.
+6. First-visit cost. The note times a cold first navigation to a lazy route with and without the change (medians of
+   5, maybe throttled). Check the method: cold cache, no service worker, which route, the throttling, how the time
+   was taken. Rerun the "with" side on HEAD 3 times by the same method to confirm the order of magnitude, and judge
+   the "without" side by the method; if the method is flawed, say why and estimate. The brief's bar: a first-visit
+   cost clearly above about 150 ms at a 4G-like setting needed a different option. The note reports -4 ms and +54 ms
+   at 40 ms RTT from /today, and +107 ms to +184 ms in a harsher case (70 ms RTT, starting on /more, under load).
+   Judge whether the harsher case matters, given that the service worker precaches every chunk on the first visit,
+   and whether a cheap mitigation exists (for example keeping the lists only for the routes most likely to be opened
+   first).
+7. The guard. scripts/check-bundle.ts must print the gzip bytes of preload-dependency lists in initial-route files
+   and fail above 1 KB or a justified threshold, without changing how it decides which files are initial. Check the
+   detection (what pattern it parses; does it miss Rolldown's actual output form, or count unrelated arrays?), the
+   threshold's justification, and that scripts/check-bundle.test.ts covers pass, fail and parse edge cases. Run npm run
+   test:scripts.
+8. Scope and quality: only the allowed files changed (git diff --stat); TypeScript strict, lint:changed and typecheck
+   clean; the config comment explains the choice; the note's follow-ups (for example the training/hosts.tsx split)
+   are concrete.
+
+Targeted checks: npm run lint:changed, npm run typecheck, npm run test:scripts, one npm run build plus npm run
+check:bundle, and the specs from item 2 one file per run (desktop-chromium; iphone-webkit for one of them, because
+Safari's module loading differs).
+- Bundle rule: this task must not add to the initial route; it should cut about 5 KB from it.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

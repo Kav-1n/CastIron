@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { useState } from 'react';
 import { RouterProvider } from '@tanstack/react-router';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -7,9 +9,12 @@ import { Droplets, Dumbbell } from 'lucide-react';
 import type { Workbox } from 'workbox-window';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deleteDatabase, ensureMeta, fillBootSnapshot, getSettings, openDb, put } from '@/db';
+import { errorCopy } from '@/features/account';
+import { classifySyncAttentionMessage } from '@/features/settings';
 import { pendingLogEntries, resetLog } from '@/lib/log';
 import { setUpdateWaiting } from '@/lib/updateStatus';
 import { resetSyncStatusForTests, setSyncStatus } from '@/sync';
+import { STATUS_COPY } from '@/sync/engine';
 import { ModalDialog } from '@/ui/Dialog';
 import { resetToastsForTests } from '@/ui/Toast';
 import { ErrorBoundary, setDiagnosticsLogger } from './ErrorBoundary';
@@ -635,5 +640,114 @@ describe('app shell, Today, More, and SettingsHost', () => {
       }),
     );
     view3.unmount();
+  });
+
+  it('resolves the lazy sidebar SyncBadge once loaded and keeps ui/SyncBadge.tsx out of the initial-route module list', async () => {
+    setSyncStatus({
+      state: 'upToDate',
+      pending: 0,
+      lastSyncAt: Date.now() - 10_000,
+      message: null,
+    });
+    const registry = buildRegistry([]);
+    const router = createTestRouter('/today', registry);
+    render(
+      <RegistryContext.Provider value={registry}>
+        <RouterProvider router={router} />
+      </RegistryContext.Provider>,
+    );
+
+    const sidebar = await screen.findByRole('complementary', { name: 'Sidebar navigation' });
+    const badge = await within(sidebar).findByRole('button', { name: /Sync status: Synced/i });
+    expect(badge).toBeInTheDocument();
+
+    // 1. Source static-import graph from main.tsx must never reach ui/SyncBadge.tsx.
+    const webSrcDir = resolve(import.meta.dirname, '..');
+    const resolveLocal = (baseDir: string, spec: string): string | null => {
+      const base = spec.startsWith('@/')
+        ? resolve(webSrcDir, spec.slice(2))
+        : spec.startsWith('.')
+          ? resolve(baseDir, spec)
+          : null;
+      if (!base) return null;
+      for (const cand of [
+        base,
+        `${base}.ts`,
+        `${base}.tsx`,
+        resolve(base, 'index.ts'),
+        resolve(base, 'index.tsx'),
+      ]) {
+        if (existsSync(cand) && !cand.endsWith('/src') && /\.(ts|tsx)$/.test(cand)) return cand;
+      }
+      return null;
+    };
+    const visited = new Set<string>();
+    const queue = [resolve(webSrcDir, 'main.tsx')];
+    const staticImportRe =
+      /\b(?:import|export)\s+(?!type\b)(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (!current || visited.has(current)) continue;
+      visited.add(current);
+      const code = readFileSync(current, 'utf8');
+      for (const m of code.matchAll(staticImportRe)) {
+        const spec = m[1];
+        if (!spec) continue;
+        const next = resolveLocal(dirname(current), spec);
+        if (next && !visited.has(next)) queue.push(next);
+      }
+    }
+    const syncBadgeFile = resolve(webSrcDir, 'ui/SyncBadge.tsx');
+    expect(visited.has(syncBadgeFile)).toBe(false);
+
+    // 2. When a production build is present, verify chunk-modules.json's initial-route module list too.
+    const distDir = resolve(webSrcDir, '../dist');
+    const indexHtmlPath = resolve(distDir, 'index.html');
+    const chunkReportPath = resolve(webSrcDir, '../node_modules/.vite/chunk-modules.json');
+    if (existsSync(indexHtmlPath) && existsSync(chunkReportPath)) {
+      const html = readFileSync(indexHtmlPath, 'utf8');
+      const report = JSON.parse(readFileSync(chunkReportPath, 'utf8')) as {
+        readonly chunks: Readonly<Record<string, Readonly<Record<string, number>>>>;
+      };
+      const seenChunks = new Set<string>();
+      const chunkQueue = [...html.matchAll(/(?:src|href)=["']\/(assets\/[^"']+\.js)["']/g)].map(
+        (m) => m[1] ?? '',
+      );
+      while (chunkQueue.length > 0) {
+        const chunk = chunkQueue.shift();
+        if (!chunk || seenChunks.has(chunk)) continue;
+        seenChunks.add(chunk);
+        const chunkFile = resolve(distDir, chunk);
+        if (!existsSync(chunkFile)) continue;
+        const js = readFileSync(chunkFile, 'utf8');
+        for (const m of js.matchAll(
+          /\b(?:import|export)\b[^;{}]*?(?:\{[^}]*\})?[^;]*?\bfrom\s*["'](\.[^"']+\.js)["']|\bimport\s*["'](\.[^"']+\.js)["']/g,
+        )) {
+          const rel = m[1] ?? m[2];
+          if (rel) chunkQueue.push(`assets/${rel.replace(/^\.\//, '')}`);
+        }
+      }
+      const initialModuleIds = new Set<string>();
+      for (const chunk of seenChunks) {
+        for (const id of Object.keys(report.chunks[chunk] ?? {})) {
+          initialModuleIds.add(id);
+        }
+      }
+      expect(initialModuleIds.has('apps/web/src/ui/SyncBadge.tsx')).toBe(false);
+    }
+  });
+
+  it('classifies every sync/engine STATUS_COPY and account errorCopy message without falling back to other', async () => {
+    expect(await classifySyncAttentionMessage(STATUS_COPY.staleKey)).toBe('stale_key');
+    expect(await classifySyncAttentionMessage(STATUS_COPY.quota)).toBe('quota_exceeded');
+    expect(await classifySyncAttentionMessage(STATUS_COPY.tooLarge)).toBe('payload_too_large');
+    expect(await classifySyncAttentionMessage(STATUS_COPY.clock)).toBe('clock_skew');
+    expect(await classifySyncAttentionMessage(STATUS_COPY.badRequest)).toBe('bad_request');
+    expect(await classifySyncAttentionMessage(STATUS_COPY.forbidden)).toBe('forbidden');
+    expect(await classifySyncAttentionMessage(await errorCopy('bad_request'))).toBe('bad_request');
+    expect(await classifySyncAttentionMessage(await errorCopy('payload_too_large'))).toBe(
+      'payload_too_large',
+    );
+    expect(await classifySyncAttentionMessage(await errorCopy('forbidden'))).toBe('forbidden');
   });
 });

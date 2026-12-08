@@ -1,0 +1,69 @@
+B6b-1 fix round 2 (server coordinator, 2026-12-08 01:55 UTC)
+
+Re-review 1 of B6b-1 at 1f8c77d says FIX NEEDED: 0 blocker, 0 major, 1 minor (13), 3 nit (14-16). All 12 original
+issues are fixed or resolved, your 5ae9631 merge is correct, and no B6b-2 seam breaks. Read the "Re-review 1" section
+of the review note: git show Kav1n/b6b1-review:docs/notes/B6b-1-review.md (commit 140674b; worktrees share refs).
+
+Work in your worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b6b1-programs on Kav1n/b6b1-programs
+(now 1f8c77d), E2E_PORT=4930. Do not merge the integration branch in this round.
+
+Rulings
+
+13 [minor] Fix: a second finish of the same workout must not finish or advance twice.
+- WorkoutLoggerPage.tsx handleFinish: add an in-flight guard (a ref checked and set at the very start, so two calls in
+  the same tick cannot both pass) plus a state flag that disables the Finish control while finishing. Use
+  isDisabled, never isPending (K33). Release the guard only when the finish write itself failed, so the user can
+  retry; after a successful finish it stays set.
+- Make the data path idempotent too, so a stale prop, a key repeat or a second tab cannot repeat it: add an additive
+  helper (for example finishActiveWorkout(workoutId, nowMs?) in training/actions.ts returning the stored workout and
+  finishedNow: boolean) that re-reads the stored row right before the write, inside one Dexie rw transaction if the
+  db helpers allow it, and writes status 'completed' and endedAt only when the stored status is still 'active'.
+  When it is no longer active it writes nothing, so endedAt does not change. handleFinish uses the helper and calls
+  advanceProgramOnWorkoutFinish only when finishedNow is true. Keep the exported signatures of finishWorkout,
+  advanceProgramOnWorkoutFinish, startWorkoutFromRoutine and startOrResumeScheduledWorkout unchanged.
+- The "Finish other" button in the dual-active-workout banner (WorkoutLoggerPage.tsx about line 841) finishes another
+  workout without advancing its program. If routing it through the same helper plus one advance (with that
+  workout's stored sets) takes about 20 lines or fewer, do it and test it; otherwise leave it and list it as a
+  follow-up in the note.
+- Tests: two handleFinish calls before the first resolves give one finish and one advance (the GZCLP T1 probe from the
+  review: 60 kg goes to 65 kg once and the stage stays 0; endedAt is written once); finishing a workout whose stored
+  status is already 'completed' gives no advance and an unchanged endedAt; the Finish control is disabled while a
+  finish is in flight.
+
+14 [nit] No code change. In the note's follow-ups, add two user-guide lines: the rotation continues after the day you
+last finished; 5/3/1 and GZCLP prescriptions follow the template's day order, so reordering the days or adding a
+routine to those programs stops the prescriptions for the moved or added days. Add one polish item: lock day order and
+count for scheme programs in the editor, or key the tier tables by template day instead of position.
+
+15 [nit] Fix all four parts.
+- (a) Tests for the Today card and the training.startWorkout quick action when today's program workout is already
+  completed (they must not re-offer it).
+- (b) Tests for the new toast catches in TrainHubProgramSections.tsx, TrainingTodayCard.tsx and training/index.ts
+  (a rejected start or skip shows the error toast and does not throw).
+- (c) Move the three inline error strings ("Workout saved, but program progress could not update...", "Could not skip
+  day.", "Could not start workout.") into progression/copy.ts as additive exports (a function for the one with the
+  error detail), use them at every call site, and list them in the note's "Copy for content.md".
+- (d) Refresh the stale counts in the note's "Verification & CI" section, or mark that section as the first round's
+  numbers and put the new counts in the fix round 2 section.
+
+16 [nit] Leave ComputeSlotTargetInput.slotIndex as it is (B6b-2 calls the engine); list it in the note as a polish
+item (make it optional, then remove it).
+
+Keep the diff small. B6b-2 (Kav1n/b6b2-readiness, now 5dc4515) has merged 1f8c77d and will merge this round too. It
+also edits WorkoutLoggerPage.tsx (deload banner, readiness badge, a ShareSummaryButton next to Finish),
+training/actions.ts (startEmptyWorkout options), programs/actions.ts, and, since 5dc4515, the empty-workout start
+handlers in TrainHubProgramSections.tsx and TrainingTodayCard.tsx (it added error toasts there). So do not reformat,
+rename or move code you do not need to change, and keep new code in new functions where you can.
+
+Checks (targeted only, no full CI and no heavy queue: the coordinator's batch CI is the gate)
+- npx prettier --check on the files you changed; npm run lint:changed; npm run typecheck.
+- From the repo root: npx vitest run apps/web/src/features/training apps/web/src/features/onboarding (2 workers max).
+- npm run build once, then npm run check:bundle: stay at or under 195.10 KB gzip (+0.2 KB over 194.90 KB).
+- On that build, one spec file per run: e2e/training-programs.spec.ts and e2e/training-logger.spec.ts on
+  desktop-chromium, and e2e/training-programs.spec.ts on iphone-webkit.
+
+Hand-off
+- Add a "Fix round 2" section to docs/notes/B6b-1.md: what changed for each of 13-16, the checks with counts, the new
+  copy strings, and the follow-ups.
+- Commit with clear messages (fix(training): ..., test(training): ..., docs(notes): ...), push Kav1n/b6b1-programs,
+  then send worker_done with the final SHA, the check results and the bundle number.

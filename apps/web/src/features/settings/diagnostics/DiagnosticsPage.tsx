@@ -30,7 +30,7 @@ import { Select, type SelectOption } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { APP_VERSION, BUILD_HASH } from '../buildInfo';
-import { parseDiagnosticsSearch } from '../diagnosticsSearch';
+import type { DiagnosticsSearch } from '../diagnosticsSearch';
 import { formatByteSize } from '../sections/StorageSettingsSection';
 import {
   buildDiagnosticsReport,
@@ -114,8 +114,7 @@ interface LoadedDiagnosticsData {
 }
 
 export function DiagnosticsPage() {
-  const rawSearch: Record<string, unknown> = useSearch({ strict: false });
-  const search = parseDiagnosticsSearch(rawSearch);
+  const search: DiagnosticsSearch = useSearch({ strict: false });
   const navigate = useNavigate();
   const syncStatus = useSyncStatus();
   const updateWaiting = useUpdateWaiting();

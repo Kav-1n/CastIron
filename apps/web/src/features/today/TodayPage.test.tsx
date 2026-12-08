@@ -196,4 +196,10 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
       'Nutrition card',
     ]);
   });
+
+  it('renders the lazy mobile SyncBadge once loaded with its accessible name', async () => {
+    render(<TodayPage todayCards={[]} quickActions={[]} onNavigate={() => {}} />);
+    const badge = await screen.findByRole('button', { name: /^Sync status:/i });
+    expect(badge).toBeInTheDocument();
+  });
 });
