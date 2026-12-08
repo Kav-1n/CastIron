@@ -675,3 +675,163 @@ Measured on the seeded two-exercise workout with `Active session controls` confi
   `after/program-detail-390x844-light.png`, `after/train-hub-390x844-light.png`, `-forced-dark.png`,
   `after/train-hub-1440x900-light.png`, `after/finish-summary-320x700-light.png`, and `contact-sheet.png` all reflect
   Part A + B8 cleanly with cohesive Graphite Lavender visual hierarchy.
+
+
+## Re-review 3 (B9 and B10)
+
+VERDICT: PASS
+
+Independent review of Part B's rounds B9 (`e161cef`, `b67e72a`) and B10 (`bb7bfe6`, `5aeab3b`, `9649d37`), merged
+cleanly into `Kav1n/ui-refresh-b-review` over `3b2b29b` (with `package-lock.json` unchanged and `data:ensure` clean).
+Re-review 2 issues 12 and 13 are **fixed**, both muscle-map E2E workarounds are **removed**, all tested screens have
+**0 px** overflow at 320 and 390 px in 100% and 200% text with the real `MuscleMap` visible (confirmed by a
+break-and-revert check), bundle is **184.82 KB** gzip (within Part A's 184.85 KB cap), rows above the fold stay **7**
+on Chromium and WebKit, and the retaken screenshots are **ready for Kavin as Part B's final pictures**.
+
+### Issue counts (Re-review 3)
+
+- **Blocker:** 0
+- **Major:** 0
+- **Minor:** 0
+- **Nit:** 0
+
+### Item status and evidence
+
+1. **B9 Issue 12 (workout row dates wrap on `/train` and `/train/history`) — Done:** `TrainHubPage.tsx:205-210` and
+   `HistoryPage.tsx:256-270` wrap the row header (`flex-wrap gap-x-2 gap-y-0.5`), give the workout name
+   `min-w-0 flex-[1_1_5rem] truncate`, and swap `shrink-0` for `min-w-0` (plus `flex-wrap` on History's pill/date
+   group). New E2E test at `e2e/ui-refresh-training.spec.ts:854` passes on Chromium. Independent probe
+   `b9b10-probes.spec.ts` at `320×568` with 200% text seeding Today and Yesterday workouts measured:
+   - `/train`: `pageOverflow: 0`, both `"Today · Tue, Dec 8"` and `"Yesterday · Mon, Dec 7"` `inside: true`,
+     `rightMarginPx: 8`, `clipped: false`.
+   - `/train/history`: `pageOverflow: 0`, both dates `inside: true`, `rightMarginPx: 24`, `clipped: false`.
+2. **B9 Nit 13 (logger back link uses `PageHeader`'s recipe) — Done:** `WorkoutLoggerPage.tsx:1474` adopts
+   `rounded-[var(--radius-sm)] text-fg-muted motion-safe:transition-colors hover:bg-surface-interactive-hover
+   hover:text-fg`. Probed at `390×844`: `44×44`, `color: rgb(74, 83, 96)`, `borderRadius: 6px`,
+   `aria-label="Back to Train"`, visibly muted in retaken `after/logger-390x844-light.png` and `-1440x900-light.png`.
+3. **B10 muscle-map workarounds removed (`5aeab3b`) — Done:** Confirmed in `git diff bb7bfe6 9649d37 --
+   e2e/ui-refresh-training.spec.ts`:
+   - Finish sheet (`:432,450`): no longer hides `section[aria-label="Muscles worked"]`; waits for
+     `sheet.locator('[data-ui="muscle-map"]')` to attach and measures the real map with the sheet.
+   - Route reflow (`:798,831`): drops the map allowance and `muscle-map-overflow` annotation; waits for
+     `main [data-ui="muscle-map"]` to be visible on Routine detail and Program detail and asserts
+     `{ page: 0, boxes: 0 }`.
+4. **Merge cleanliness & ownership — Done:** `git show --remerge-diff --format="" bb7bfe6` is empty (zero hand edits).
+   B9 (`99f9e82..b67e72a`, 5 files: `HistoryPage.tsx`, `TrainHubPage.tsx`, `WorkoutLoggerPage.tsx`,
+   `docs/notes/UI-refresh-B.md`, `e2e/ui-refresh-training.spec.ts`) and B10 (`bb7bfe6..9649d37`, 2 files:
+   `docs/notes/UI-refresh-B.md`, `e2e/ui-refresh-training.spec.ts`) contain zero edits to `apps/web/src/ui/**`,
+   `apps/web/src/app/**`, Today files, `ActiveWorkoutBar`, `ActiveWorkoutSlot`, muscle-map component files, or movement
+   glyph files.
+
+### Break-and-revert check (B10 stricter route reflow test)
+
+Wrapped `<MuscleMap mode="heat" heat={intensities} />` in
+`apps/web/src/features/training/routines/VolumePreviewPanel.tsx` (`:96`) in `<div className="w-[360px]">`, ran
+`npm run build`, and executed `e2e/ui-refresh-training.spec.ts -g "every training route reflows"` on
+`desktop-chromium` (`--workers=1`). Result:
+
+- **Failed as expected (`BREAK_EXIT=1`):**
+  `Error: Routine detail at 320 px, 200% text` — `Expected: { boxes: 0, page: 0 }`, `Received: { boxes: 89, page: 89 }`
+  (`e2e/ui-refresh-training.spec.ts:831`). (Note: the route reflow check reports the route label, viewport width, and
+  pixel counts rather than the offending DOM tag; the finish-sheet reflow check reports tag + text.)
+- Restored via `git checkout -- apps/web/src/features/training/routines/VolumePreviewPanel.tsx`, rebuilt cleanly, and
+  verified `git status --short` is empty.
+
+### Overflow table (`b9b10-probes.spec.ts`, `desktop-chromium`, real `MuscleMap` visible)
+
+| Screen | Viewport | `100%` page / boxes | `200%` page / boxes | Map width (`100%` / `200%`) |
+|---|---|---:|---:|---|
+| Routine detail | `320×700` | `0 / 0 px` | `0 / 0 px` | `270 / 222 px` |
+| Routine detail | `390×844` | `0 / 0 px` | `0 / 0 px` | `340 / 292 px` |
+| Program detail | `320×700` | `0 / 0 px` | `0 / 0 px` | `270 / 222 px` |
+| Program detail | `390×844` | `0 / 0 px` | `0 / 0 px` | `340 / 292 px` |
+| Finish sheet | `320×568` | `0 / 0 px` | `0 / 0 px` | `278 / 238 px` (SVGs `129 / 110 px`) |
+| Finish sheet | `390×844` | `0 / 0 px` | `0 / 0 px` | `348 / 308 px` (SVGs `162 / 143 px`) |
+
+### Bundle (`9649d37`)
+
+- `npm run check:bundle`: **184.82 KB gzip** initial route (`raw 549.21 KB`), preload lists `0.08 KB` gzip, 3 lazy CSS
+  preloads (`MuscleMapCanvas`, `WorkoutLoggerPage`, `uPlot`), `shell-shared` acyclic (1 chunk). Within Part A's
+  `184.85 KB` cap and `200.00 KB` budget (`15.18 KB` headroom).
+
+### Rows above the fold at `390×844` (two exercises, Part A's final shell)
+
+Measured via `b9b10-probes.spec.ts` (`headerBottom = 119.1 px`, `foldY = 787.0 px`):
+
+| Browser | Wake lock | 7th row bottom | Rows | Margin |
+|---|---|---:|---:|---:|
+| `desktop-chromium` | Held | `763.6 px` | **7** | **23.4 px** |
+| `desktop-chromium` | Off | `763.6 px` | **7** | **23.4 px** |
+| `iphone-webkit` (`nice -n 10`) | Held | `763.6 px` | **7** | **23.4 px** |
+| `iphone-webkit` (`nice -n 10`) | Off | `757.6 px` | **7** | **29.4 px** |
+
+### Rulings on open issues (7a–7d)
+
+- **7a. `"Programs"` breaking mid-word at 320 px — Does not block B (distinct from K56; flag for Q3/PageHeader):**
+  - **Cause confirmed:** Part A's `apps/web/src/ui/PageHeader.tsx:66` sets `flex-1` (`flex: 1 1 0%`) + `min-w-0` on the
+    title group beside `actions` inside a `flex-wrap` row (`:64`), paired with `[overflow-wrap:anywhere]` on `<h1>`
+    (`:89`). Because `flex-basis` is `0%`, `flex-wrap` refuses to wrap `+ Custom program` until the action itself plus
+    the back link exceeds the row width, crushing `"Programs"` into the leftover sliver.
+  - **Probed text sizes at `320×700`:**
+    - `100%`: 2 lines (`"Progra / ms"`, `h1Width: 71 px`, `actionsWrapped: false`).
+    - `125%`: **8 vertical single-letter lines** (`"P/r/o/g/r/a/m/s"`, `h1Width: 21 px`, `actionsWrapped: false`).
+    - `150%`: **8 vertical single-letter lines** (`"P/r/o/g/r/a/m/s"`, `h1Width: 0 px`, `actionsWrapped: false`, header
+      ~335 px tall).
+    - `200%`: **1 line** (`"Programs"`, `h1Width: 188 px`, `actionsWrapped: true` — fixes itself once the action wraps).
+  - **Same root cause as K56? No.** K56's `"Measurements"` (`Card.tsx:66`) has no `flex-1` (`flex-basis: auto`), so
+    `Card` wraps its action cleanly at `100%–150%` and only breaks mid-word at `320/200%` when the 12-letter word
+    exceeds the full card width.
+  - **Ruling:** Does not block Part B (owned by Part A's `ui/PageHeader.tsx`), and does not need to block A's merge if
+    deferred to Q3 — **however**, because it degrades `100%–150%` default/moderate text (including an 8-line vertical
+    title at `125%–150%`), do not treat it as a 200%-only K56 symptom; log its `100%–150%` `PageHeader.tsx:66`
+    `flex-1` cause explicitly (or land a 1-line `flex-[1_1_auto]` / `min-w-[min-content]` follow-up in Q3).
+- **7b. Finish sheet's 238 px map card at `320 px / 200%` text — Readable; does not block B:**
+  - Probed `mapWidth: 238 px`, two SVG figures at `110 px` wide each, `0 px` overflow, and inspected
+    `b10-finish-map-320-200.png` alongside `after/finish-summary-390x844-light.png` and `-dark.png`. Both silhouettes
+    and muscle fills stay crisp and legible (slightly wider than routine/program detail's `222 px` inner map at
+    `320/200%`). The 238 px width comes solely from Part A's `Sheet` `px-4` padding scaling with root text.
+- **7c. Exercise-detail back link overlapping title at 200% text — Does not block B; no worse than before:**
+  - `apps/web/src/features/training/exercises/ExerciseDetailPage.tsx` has only its original commit `0ec4ffc` (untouched
+    by Part A or Part B). Stays for B5 or Q3.
+- **7d. WebKit dark axe 120 s timeout — Does not block B; moderate batch risk at load >= 45:**
+  - **Cause is both load and test budget:** `e2e/ui-refresh-training.spec.ts:639` runs 12 full axe scans inside a single
+    `test()` with `test.setTimeout(120_000)` — half of K54's `240_000` WebKit timeout on `e2e/theme.spec.ts` for the
+    same server load. At load ~35 here it passed on the first run (`18 passed, 3 skipped` in `6.8m`); at load 45–60
+    (seen in B10 and Re-review 2 at load 49) it hits 120 s on the 12th scan. Raising its WebKit timeout to `240_000`
+    (matching K54) in a small follow-up would eliminate the batch flake risk.
+
+### Screenshots for Kavin
+
+**Ready for Kavin as Part B's final pictures.** Inspected the retaken set in `.shots/UI-refresh/B/` (`after/` 132
+files, `after-long/` 6 files, `contact-sheet.png`) against `ui-directions/.shots/directions/graphite-lavender/` across
+all four schemes (`light`, `dark`, `forced-light`, `forced-dark`): Part A's final sidebar, `PageHeader`, tab bar,
+`Card`, `Sheet`, and `ActiveWorkoutBar` frame Part B cleanly, B9's muted logger back chevron aligns with `PageHeader`,
+and the real anatomical `MuscleMap` renders crisply in the finish summary, volume previews, and logger inspector.
+
+**Recommended 8 picks for Kavin** (under `.shots/UI-refresh/B/after/`):
+1. `logger-390x844-light.png` — phone logger: 7 full set rows above the fold, lavender Duration KPI, `"Today · Screen
+   awake"`, muted back chevron, clean Part A tab bar.
+2. `logger-390x844-dark.png` — dark phone logger: Graphite Lavender contrast, emerald done rows, readable KPI strip.
+3. `logger-1440x900-light.png` — desktop logger in Part A's sidebar shell with exercise history inspector and real map.
+4. `finish-summary-390x844-light.png` — Part A `Sheet` single-scroller finish summary with real anatomical muscle map.
+5. `routines-1440x900-light.png` — 340 px `SplitPane` routine list, muted `IconAction` buttons, real volume preview map.
+6. `program-detail-1440x900-light.png` — weekly schedule & real muscle volume map beside program settings.
+7. `history-1440x900-light.png` — sticky `PageHeader`, month ledger with lavender selection bar, Part A `Card` preview.
+8. `train-hub-390x844-forced-dark.png` — forced-colours accessibility on phone (`ButtonFace`/`ButtonText` controls,
+   crisp borders, active tab highlight).
+
+### Commands and results (Re-review 3)
+
+| Command | Result |
+|---|---|
+| `npm run data:ensure` | `[data:ensure] manifest present` |
+| `npm run typecheck` | PASS (all workspaces + root + e2e) |
+| `LINT_BASE=708c6ae npm run lint:changed` | `lint:changed: linting 32 changed file(s) (since 708c6ae).` PASS |
+| `npm run format:check` | `All matched files use Prettier code style!` |
+| `npx vitest run` (4 training files, `--maxWorkers=2`) | `Test Files 4 passed (4)`, `Tests 43 passed (43)` |
+| `npm run build` then `npm run check:bundle` | `TOTAL raw 549.21 KB \| gzip 184.82 KB` — `PASS` (`<= 184.85 KB`) |
+| `e2e/ui-refresh-training.spec.ts` (`desktop-chromium`, `--workers=1`) | `21 passed (2.9m)` (`rows-above-fold: 7`) |
+| `e2e/training-logger.spec.ts` (`desktop-chromium`, `--workers=1`) | `5 passed (33.7s)` (1-tap persistence `31.1 ms`) |
+| `e2e/muscle-map.spec.ts` (`desktop-chromium`, `--workers=1`) | `3 passed (11.1s)` |
+| `e2e/ui-refresh-training.spec.ts` (`iphone-webkit`, `nice -n 10`) | `3 skipped`, `18 passed (6.8m)` (load ~35) |
+| `b9b10-probes.spec.ts` (Chromium & WebKit) | `3 passed (18.2s)` Chromium; `2 passed, 1 skipped (15.4s)` WebKit |
