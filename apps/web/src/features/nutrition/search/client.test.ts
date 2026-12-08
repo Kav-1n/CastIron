@@ -79,6 +79,49 @@ describe('nutrition/search client', () => {
     expect(await older).toBeNull();
   });
 
+  it('holds a search and a line match back until a running refresh has finished (K65)', async () => {
+    const order: string[] = [];
+    let finishRefresh: () => void = () => undefined;
+    const api = fakeApi({
+      refresh: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishRefresh = () => {
+              order.push('refresh done');
+              resolve();
+            };
+          }),
+      ),
+      search: vi.fn((query: string) => {
+        order.push('search');
+        return Promise.resolve(result(query));
+      }),
+      matchLines: vi.fn((queries: readonly string[]) => {
+        order.push('matchLines');
+        return Promise.resolve(queries.map(() => null));
+      }),
+    });
+    const client = createSearchClient(() => ({ api }));
+    await client.ready();
+
+    const refreshed = client.refresh(['catalogFoods']);
+    const searched = client.search('olive oil');
+    const matched = client.matchLines(['olive oil']);
+    // Let every pending microtask run: neither call may reach the worker while the refresh is open.
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    expect(order).toEqual([]);
+
+    finishRefresh();
+    await refreshed;
+    expect((await searched)?.query).toBe('olive oil');
+    await matched;
+    expect(order).toEqual(['refresh done', 'search', 'matchLines']);
+
+    // Once it is done, later calls go straight through.
+    await client.search('oats');
+    expect(order.at(-1)).toBe('search');
+  });
+
   it('drops a query superseded while the index was still building', async () => {
     const client = createSearchClient(() => ({ api: fakeApi() }));
     const first = client.search('a');
@@ -105,6 +148,54 @@ describe('nutrition/search client', () => {
     const client = createSearchClient(() => ({ api, failure }));
     expect(await client.ready()).toBe(0);
     expect(client.failed).toBe(true);
+  });
+
+  it('is not marked failed when a re-read the worker rejects, and the next search still answers (K65 m-1)', async () => {
+    const lost = new Error('DatabaseClosedError: the connection was lost');
+    lost.name = 'DatabaseClosedError';
+    const api = fakeApi({ refresh: vi.fn(() => Promise.reject(lost)) });
+    const client = createSearchClient(() => ({ api }));
+    await client.ready();
+
+    await client.refresh(['catalogFoods']);
+    expect(api.refresh).toHaveBeenCalledWith(['catalogFoods']);
+    expect(client.failed).toBe(false);
+    expect((await client.search('oats'))?.total).toBe(7);
+    expect(api.search).toHaveBeenCalledTimes(1);
+    expect(client.failed).toBe(false);
+  });
+
+  it('still marks the client failed when the worker dies during a re-read (K65 m-1)', async () => {
+    const failure = Promise.reject(new Error('crashed'));
+    failure.catch(() => undefined);
+    const api = fakeApi({ refresh: vi.fn(() => new Promise<void>(() => undefined)) });
+    const client = createSearchClient(() => ({ api, failure }));
+    await client.refresh(['catalogFoods']);
+    expect(client.failed).toBe(true);
+  });
+
+  it('does not make a later connection wait for a refresh the closed worker never settled (K65 n-1)', async () => {
+    const stuck = fakeApi({ refresh: vi.fn(() => new Promise<void>(() => undefined)) });
+    const fresh = fakeApi();
+    const apis = [stuck, fresh];
+    const client = createSearchClient(() => ({ api: apis.shift() ?? fresh }));
+    await client.ready();
+
+    void client.refresh(['catalogFoods']);
+    client.dispose();
+
+    let answered: string | null = null;
+    void client.search('oats').then((answer) => {
+      answered = answer?.query ?? null;
+    });
+    await vi.waitFor(
+      () => {
+        expect(answered).toBe('oats');
+      },
+      { timeout: 1000 },
+    );
+    expect(fresh.search).toHaveBeenCalledTimes(1);
+    expect(stuck.search).not.toHaveBeenCalled();
   });
 
   it('shares one client per tab and lets tests replace it', () => {
