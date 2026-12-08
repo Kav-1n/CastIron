@@ -54,11 +54,30 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
     const benchRegion = page.getByRole('region', { name: 'Barbell Bench Press' });
     const weightInputs = benchRegion.getByRole('textbox', { name: /weight in/i });
     const repInputs = benchRegion.getByRole('textbox', { name: /reps/i });
-    const count = await weightInputs.count();
-    expect(count).toBeGreaterThan(0);
-    for (let i = 0; i < count; i += 1) {
-      await weightInputs.nth(i).fill('80');
-      await repInputs.nth(i).fill('12');
+    if ((await weightInputs.count()) > 0) {
+      const count = await weightInputs.count();
+      for (let i = 0; i < count; i += 1) {
+        await weightInputs.nth(i).fill('80');
+        await repInputs.nth(i).fill('12');
+      }
+    } else {
+      // Phone layout uses WorkoutNumberPad keypad instead of inline textboxes; entering via keypad + "Done & ✓" fills & completes each set.
+      const weightButtons = benchRegion.getByRole('button', { name: /weight in/i });
+      const count = await weightButtons.count();
+      expect(count).toBeGreaterThan(0);
+      for (let i = 0; i < count; i += 1) {
+        await weightButtons.nth(i).click();
+        const pad = page.getByRole('group', { name: 'Set value keypad' });
+        await expect(pad).toBeVisible();
+        await pad.getByRole('button', { name: '8', exact: true }).click();
+        await pad.getByRole('button', { name: '0', exact: true }).click();
+        await pad.getByRole('button', { name: 'Next', exact: true }).click();
+        await pad.getByRole('button', { name: '1', exact: true }).click();
+        await pad.getByRole('button', { name: '2', exact: true }).click();
+        await pad.getByRole('button', { name: /^Done/ }).click();
+        const skip = page.getByRole('button', { name: /^Skip$/i });
+        if (await skip.isVisible()) await skip.click();
+      }
     }
 
     const completeBoxes = page.locator('input[type="checkbox"][aria-label^="Complete Set"]');
@@ -93,11 +112,15 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
     await expect(page.getByText(/All sets hit target — \+2\.5 kg/i)).toBeVisible({
       timeout: 20_000,
     });
-    const firstWeight = page
-      .getByRole('region', { name: 'Barbell Bench Press' })
-      .getByRole('textbox', { name: /weight in/i })
-      .first();
-    await expect(firstWeight).toHaveValue('82.5');
+    const benchNextRegion = page.getByRole('region', { name: 'Barbell Bench Press' });
+    const firstWeightBox = benchNextRegion.getByRole('textbox', { name: /weight in/i }).first();
+    if ((await firstWeightBox.count()) > 0) {
+      await expect(firstWeightBox).toHaveValue('82.5');
+    } else {
+      await expect(
+        benchNextRegion.getByRole('button', { name: /weight in/i }).first(),
+      ).toContainText('82.5');
+    }
   });
 
   await test.step('PG-6: flagging pain pauses progression until cleared in exercise preferences', async () => {
@@ -113,9 +136,9 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
     await expect(page).toHaveURL(/\/train$/);
 
     await page.goto('/train/exercises/fx:Barbell_Bench_Press_-_Medium_Grip');
-    await expect(
-      page.getByText(/resume in exercise preferences when ready/i),
-    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/resume in exercise preferences when ready/i)).toBeVisible({
+      timeout: 15_000,
+    });
     await page.getByRole('button', { name: 'Resume progression' }).click();
     await expect(page.getByRole('switch', { name: /Pause progression/i })).not.toBeChecked();
   });

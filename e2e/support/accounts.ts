@@ -98,7 +98,55 @@ export async function createAccountViaUi(
   await page.getByLabel('Device name', { exact: true }).fill(creds.deviceName);
   await page.getByRole('button', { name: 'Create account & upload local data' }).click();
   const recoveryKey = await confirmRecoveryKit(page, 'Confirm recovery kit');
+  await expect(page.getByText('Encrypted storage')).toBeVisible({ timeout: 30_000 });
+  await waitForOutboxDrained(page);
+  await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
+  await page.waitForLoadState('networkidle');
   return { recoveryKey };
+}
+
+/** Polls IndexedDB until the local `outbox` store is empty so navigations don't abort in-flight sync fetches on WebKit. */
+export async function waitForOutboxDrained(page: Page, timeout = 30_000): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            new Promise<number>((resolve) => {
+              const req = indexedDB.open('castiron');
+              req.onerror = () => {
+                resolve(0);
+              };
+              req.onsuccess = () => {
+                const db = req.result;
+                try {
+                  if (!db.objectStoreNames.contains('outbox')) {
+                    db.close();
+                    resolve(0);
+                    return;
+                  }
+                  const countReq = db
+                    .transaction('outbox', 'readonly')
+                    .objectStore('outbox')
+                    .count();
+                  countReq.onsuccess = () => {
+                    db.close();
+                    resolve(countReq.result);
+                  };
+                  countReq.onerror = () => {
+                    db.close();
+                    resolve(0);
+                  };
+                } catch {
+                  db.close();
+                  resolve(0);
+                }
+              };
+            }),
+        ),
+      { timeout },
+    )
+    .toBe(0);
 }
 
 /** Signs in through `/account/signin`, handling the local-data Merge or Replace prompt if displayed. */
@@ -150,6 +198,9 @@ export async function signInViaUi(
     await page.getByRole('button', { name: 'Continue & sync' }).click();
     await expect(accountHeading).toBeVisible({ timeout: 60_000 });
   }
+  await expect(page.getByText('Encrypted storage')).toBeVisible({ timeout: 30_000 });
+  await waitForOutboxDrained(page);
+  await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
   await page.waitForLoadState('networkidle');
 }
 

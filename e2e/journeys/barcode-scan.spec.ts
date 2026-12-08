@@ -45,7 +45,7 @@ test('[TD-2] [FD-3] [FD-4] [PL-1] scan from Today, consent to Open Food Facts wi
     // Only Step 1 uses the fake camera feed; Step 2 sets sessionStorage to simulate denied camera so manual entry stays undisturbed.
     await page.addInitScript(() => {
       try {
-        if (sessionStorage.getItem('q1-manual-scan') === '1' && navigator.mediaDevices) {
+        if (sessionStorage.getItem('q1-manual-scan') === '1') {
           navigator.mediaDevices.getUserMedia = () =>
             Promise.reject(new DOMException('Camera paused for manual test', 'NotAllowedError'));
         }
@@ -96,7 +96,9 @@ test('[TD-2] [FD-3] [FD-4] [PL-1] scan from Today, consent to Open Food Facts wi
 
   await test.step('FD-3 & FD-4: unknown code asks Open Food Facts consent and shows Check the label on implausible macros', async () => {
     if (browserName === 'chromium') {
-      await page.evaluate(() => sessionStorage.setItem('q1-manual-scan', '1'));
+      await page.evaluate(() => {
+        sessionStorage.setItem('q1-manual-scan', '1');
+      });
     }
     await page.goto(`/food/${today}/scan`);
     await expect(page.getByTestId('scan-page')).toBeVisible({ timeout: 20_000 });

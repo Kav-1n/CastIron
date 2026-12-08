@@ -184,7 +184,12 @@ test('[WB-1] [WB-2] [WB-6] [PL-8] [TR-11] Numbers-light hides energy & weight ac
       .getByRole('button', { name: /Barbell Bench Press/i })
       .first()
       .click();
-    await expect(page.getByRole('textbox', { name: /weight in lb/i }).first()).toBeVisible({
+    await expect(
+      page
+        .getByRole('textbox', { name: /weight in lb/i })
+        .or(page.getByRole('button', { name: /weight in lb/i }))
+        .first(),
+    ).toBeVisible({
       timeout: 15_000,
     });
 

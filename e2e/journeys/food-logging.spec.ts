@@ -138,7 +138,9 @@ test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-
     await page.getByRole('option', { name: 'Dinner', exact: true }).click();
     await moveDialog.getByRole('button', { name: 'Move', exact: true }).click();
     await expect(moveDialog).toBeHidden();
-    await expect(page.getByRole('heading', { level: 2, name: /^Dinner/ })).toContainText('141 kcal');
+    await expect(page.getByRole('heading', { level: 2, name: /^Dinner/ })).toContainText(
+      '141 kcal',
+    );
   });
 
   await test.step('NU-4, WB-1, NU-5, NU-6, NU-7: Quick add (above target neutral), water, complete day, and micronutrients', async () => {

@@ -4,6 +4,7 @@ import {
   createAccountViaUi,
   signOutRemoveDataViaUi,
   uniqueCredentials,
+  waitForOutboxDrained,
   waitForSyncStatus,
 } from '../support/accounts';
 import { expect, expectNoAxeViolations, test } from '../support/journey';
@@ -63,6 +64,7 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
 
   await test.step('DP-1: export JSON and CSVs while signed in', async () => {
     await createAccountViaUi(page, credsA, { testInfo, ipSlot: 0 });
+    await page.goto('/today');
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
 
     await page.goto('/data');
@@ -90,12 +92,17 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
       ).toBeVisible();
       await page.getByRole('button', { name: 'Food diary (.csv)' }).click();
       await expect(page.getByText(/^Saved diary\.csv/)).toBeVisible();
-      exportedJsonBuffer = buildCastironExportFile({
-        settings: [seededSettings],
-        diaryEntries: [seededDiary],
-        waterLogs: [seededWater],
-        bodyMetrics: [seededWeight],
-      });
+      exportedJsonBuffer = Buffer.from(
+        JSON.stringify(
+          buildCastironExportFile({
+            settings: [seededSettings],
+            diaryEntries: [seededDiary],
+            waterLogs: [seededWater],
+            bodyMetrics: [seededWeight],
+          }),
+        ),
+        'utf8',
+      );
     }
   });
 
@@ -133,6 +140,7 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
   await test.step('DP-3, AC-3 & PR-2: signed-in Strong CSV import reaches History, Progress, and a second device', async () => {
     const deviceB = await newDevice({ slot: 1 });
     await createAccountViaUi(deviceB.page, credsB, { testInfo, ipSlot: 1 });
+    await deviceB.page.goto('/today');
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
 
     // Ensure exercise catalog is ready before CSV import so Barbell Bench Press auto-matches
@@ -149,7 +157,10 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
                 req.onsuccess = () => {
                   const db = req.result;
                   try {
-                    const getReq = db.transaction('meta', 'readonly').objectStore('meta').get('catalog');
+                    const getReq = db
+                      .transaction('meta', 'readonly')
+                      .objectStore('meta')
+                      .get('catalog');
                     getReq.onsuccess = () => {
                       db.close();
                       resolve((getReq.result as { value?: unknown } | undefined)?.value != null);
@@ -171,35 +182,48 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
 
     // Import Strong CSV on Device B while signed in -> verify in History & Progress -> verify synced to a fresh device C
     await deviceB.page.goto('/data');
-    await deviceB.page.getByLabel('Choose Strong or Hevy workout CSV file').setInputFiles(STRONG_CSV);
-    await expect(deviceB.page.getByText(/Strong CSV · strong\.csv/i)).toBeVisible({ timeout: 15_000 });
+    await deviceB.page
+      .getByLabel('Choose Strong or Hevy workout CSV file')
+      .setInputFiles(STRONG_CSV);
+    await expect(deviceB.page.getByText(/Strong CSV · strong\.csv/i)).toBeVisible({
+      timeout: 15_000,
+    });
 
     await deviceB.page.getByRole('button', { name: 'Create custom exercise' }).click();
     await deviceB.page.getByRole('button', { name: 'Import 1 workout' }).click();
     await expect(deviceB.page.getByText('Imported 1 workout (5 sets)')).toBeVisible({
       timeout: 20_000,
     });
+    await waitForOutboxDrained(deviceB.page);
+    await deviceB.page.waitForLoadState('networkidle');
 
     await deviceB.page.goto('/train/history');
     await expect(deviceB.page.getByRole('heading', { level: 1, name: /History/i })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(deviceB.page.getByRole('main')).toContainText(/Upper Body Strength.*4 working sets/i, {
-      timeout: 15_000,
-    });
+    await expect(deviceB.page.getByRole('main')).toContainText(
+      /Upper Body Strength.*4 working sets/i,
+      {
+        timeout: 15_000,
+      },
+    );
 
     await deviceB.page.goto('/progress/exercise/fx:Barbell_Bench_Press_-_Medium_Grip');
     await expect(deviceB.page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
     await expect(deviceB.page.getByText(/85 kg/i).first()).toBeVisible({ timeout: 20_000 });
 
     // Wait for Device B to sync, then pull on Device C (same account)
+    await deviceB.page.goto('/today');
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
     const deviceC = await newDevice({ slot: 2 });
     const { signInViaUi } = await import('../support/accounts');
     await signInViaUi(deviceC.page, credsB, { testInfo, ipSlot: 2 });
     await deviceC.page.goto('/train/history');
-    await expect(deviceC.page.getByRole('main')).toContainText(/Upper Body Strength.*4 working sets/i, {
-      timeout: 20_000,
-    });
+    await expect(deviceC.page.getByRole('main')).toContainText(
+      /Upper Body Strength.*4 working sets/i,
+      {
+        timeout: 20_000,
+      },
+    );
   });
 });
