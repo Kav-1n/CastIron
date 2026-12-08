@@ -250,18 +250,23 @@ export function HistoryPage() {
                         // the left edge; forced colours draw the bar as a Highlight outline instead.
                         className={`flex min-h-[52px] flex-col gap-0.5 px-3 py-2.5 no-underline focus-visible:-outline-offset-3 ${INTERACTIVE} ${isSelected ? 'lg:bg-surface-selected lg:shadow-[inset_3px_0_0_var(--accent)] lg:forced-colors:outline-2 lg:forced-colors:-outline-offset-2 lg:forced-colors:outline-[Highlight]' : ''}`}
                       >
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-[length:var(--text-base)] font-bold text-fg">
+                        {/* Wraps like the hub's recent rows: with 200% text the pill and date move
+                            under the name and the date may wrap, so the ul's overflow-clip never
+                            cuts it. */}
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                          <span className="min-w-0 flex-[1_1_5rem] truncate text-[length:var(--text-base)] font-bold text-fg">
                             {w.name || 'Workout'}
                           </span>
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                             {readOnly ? (
                               <span className="inline-flex items-center gap-1 rounded-[var(--radius-full)] bg-surface-sunken px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
                                 <Lock className="h-3 w-3" aria-hidden="true" />
                                 Read-only
                               </span>
                             ) : null}
-                            <span className={CAPS_LABEL}>{formatDayHeading(w.day)}</span>
+                            <span className={`min-w-0 ${CAPS_LABEL}`}>
+                              {formatDayHeading(w.day)}
+                            </span>
                           </div>
                         </div>
                         <span className="text-[length:var(--text-sm)] text-fg-muted tabular-nums">

@@ -1623,3 +1623,153 @@ Newest last. One entry per milestone: what changed, where, and verification.
   first-deploy checklist with the verifier's eight corrections into `deploy-cloudflare.md` §4, a pointer in
   §1.3 and the `--user-group` nit. The L1 verifier re-checks it; the preview steps go to Kavin after it, at a
   batch-tested commit.
+
+## 2026-12-08 11:35 UTC — L1 checklist merged; UI-refresh A in re-review; B8 starts
+- **L1 checklist** merged as `f2b22cd` with the verification note `dc0ab2d` (docs only): `deploy-cloudflare.md`
+  §4 is the first-deploy security checklist from Q2's §8 with nine corrections (the ninth found by the author:
+  the logout check needs the protocol and client headers, or the server answers 426), with a pointer in §1.3.5,
+  six iPhone checks in §9 and `--user-group` in `self-hosting.md`. The verification (gemini-4-neon) found FIX
+  NEEDED (1 major: 4.3.2's bare curl of the data manifest cannot pass Cloudflare Access on the preview; 2 minor,
+  2 nits); fix round 1 (`75369c7`) fixed all five, and re-verification 1 passed with no issues.
+- **UI-refresh A** fix round 1 is in (`ed559cd`, 11:18): the four major issues fixed, 184.45 KB (the cap),
+  cold-load CLS 0.0077–0.0314, and K36's three WebKit tests pass. Claude Opus re-reviews it since 11:20
+  (`ctx_58481de271d5`). Kavin has the early look through Elilarasi since 11:17 (A's fix-round and B's contact
+  sheets); nothing from A or B merges without his OK on the final pictures.
+- **UI-refresh B8** (claude-opus `ctx_e02a2d1b28db`, since 11:27) starts on top of A's `ed559cd` and the
+  integration branch (`523ffed`) instead of after A's merge, to save a round: `PageHeader` on the training
+  pages, A's caps tokens, HistoryPage on `Card`, the FinishSummarySheet workaround removed, `SplitPane`
+  `listWidth`, the reviewers' minor issues, 0 px overflow on the 7 training routes at 320 px and 200% text, the
+  rows re-measured and every B screenshot retaken; at most 184.60 KB.
+- **Batch 9** (`523ffed`: K42 and Q2) runs in a heavy slot since 11:13; the three K36 failures are expected.
+- **K51** recorded: `account-flows.spec.ts:174` rejects the EFF list's four hyphenated words, a rare flake.
+- Disk: 15 GB free at 11:30; regenerable output removed in three merged, idle worktrees (1.7 GB), 18 GB free.
+
+## 2026-12-08 11:38 UTC — Disk: the clean-up permission was one-off
+- Elilarasi (11:35): Kavin's 06:26 clean-up permission was one-off. Nothing more is deleted, not even regenerable
+  output in merged worktrees, without his OK; she asks him at 15 GB free, and below 10 GB free new work pauses.
+  Finished worktrees are reused for new tasks. The 11:31 clean-up (three worktrees, 1.7 GB) came before this was
+  clear, and Elilarasi was told so she can tell Kavin.
+
+## 2026-12-08 12:10 UTC — UI-refresh A fix round 2; B8 in re-review; Q2 fix in re-check; K51 fixed
+- **UI-refresh A** re-review 1 (claude-opus, `aca2bcb`, 11:55): FIX NEEDED. Round 1's major issues 2–4 and most
+  minors and nits are fixed and K36's three WebKit tests pass, but the check-in notice's space is held for a
+  fixed 800 ms: under load the notice arrives after it (cold-load CLS 0.26 at 390 px and 0.14 at 1440 px against
+  the 0.05 target). Also `SplitPane`'s default class beats the Routines page's 340 px, an unhandled import
+  rejection at boot, and a nit. Fix round 2 runs since 11:56 (gemini-4-neon `ctx_76c737c74df6`); then re-review 2.
+- **UI-refresh B8** in (`99f9e82`, 12:03; claude-opus): `PageHeader` on six training pages (the logger keeps its
+  own header to keep the seventh set row), A's caps tokens, HistoryPage on `Card`, the Routines list at 340 px;
+  7 rows above the fold on both projects, 0 px overflow on the training routes at 320 and 390 px with 200% text
+  except the current muscle map's (gone once UI-muscles merges), 184.47 KB, all B screenshots retaken. The
+  gemini-4-neon re-review 2 runs since 12:06 (`ctx_0de0157ff8d7`).
+- **Q2 fix** in (`dcf1dd6`, 11:58; gemini-4-carbon): K45–K50 and the verifier's issues fixed, the database file
+  0600 on POSIX, the report's nine §8 corrections; 454 unit tests pass, +0.00 KB. The claude-opus verifier
+  re-checks it since 12:00 (`ctx_31c422ee75eb`).
+- **K51** fixed by the coordinator (`5fb9eb6`): the passphrase check accepts the EFF list's hyphenated words
+  (checked against all 7,776 words); batch 10 runs it.
+
+## 2026-12-08 12:25 UTC — Q2 fix merged; K52 found by batch 9; UI-refresh A's cap 184.55 KB
+- **Q2 fix** merged (`7fc33d7`, 12:12) with the re-check note (`359136c`, from `0715546`) after the claude-opus
+  verifier's PASS: Q2-1–Q2-3, Q2V-1 and Q2V-2 fixed and their repros gone, 3 of 3 deliberate breaks caught,
+  every check exits 0. Post-merge: lint:changed, typecheck, build and check:bundle pass (182.99 KB). K45–K50 are
+  fixed. Open from the re-check: R-1 low (K53) and R-2–R-7 info, none blocking.
+- **Q2 follow-up** dispatched (gemini-4-carbon `ctx_7851864879bb`, 12:20): R-1, R-2, R-4 and R-6 and the 0600
+  sentences for `self-hosting.md`; the coordinator reviews it. R-3 (`/body` at 200% text) goes to UI-refresh A.
+- **K52** recorded and dispatched (claude-opus `ctx_43711ba06f86`, 12:18): batch 9's AC-4 failure on
+  desktop-chromium is a real race since K42. The engine's stop at sign-out releases the sync lock at once, so
+  the second tab becomes leader and pulls after the logout (a 401 in the trace). The fix keeps the lock through
+  the operation, with a deterministic two-tab test.
+- **UI-refresh A** fix round 2 may reach 184.55 KB (+0.09 KB) to hold the notice's space until the card settles,
+  rather than move the observer into a lazy chunk, where the card could settle before it attaches.
+- **Batch 9** was at about test 720 of the iPhone project at 12:10. Failures so far: AC-4 (K52) and TR-1 (search
+  p95 54.7 ms) on Chromium, `checkin-flow.spec.ts:159` and `progress-exercise.spec.ts:100` on the iPhone (K36's
+  module import).
+
+## 2026-12-08 12:40 UTC — Q2 follow-up merged; R-3 to UI-refresh A; batch 10 can test a candidate merge
+- **Q2 follow-up** merged (`7b1afcd`, 12:36; `c7da406`). K53 is fixed: on `EPERM` or `EACCES` the Node server logs
+  one `db_mode_unchanged` warning (the octal mode, no path) and starts; other errors stay fatal. Also R-2 (three
+  Q2-report citations), R-4 (the /64 429 test on a fixed clock), R-6 (`deploy-cloudflare.md` §4.2 and §4.3.7: per
+  IPv4 address or IPv6 /64) and the 0600 sentences in `self-hosting.md`. Coordinator review: only the 7 allowed
+  files; my run of the 10 test files passed 107 of 107. Post-merge lint:changed, typecheck, build and check:bundle
+  pass (183.00 KB).
+- **R-3** went to UI-refresh A as an addition to fix round 2 (12:28): `/body` at 200% text must not scroll sideways
+  at 390 or 320 px, with an E2E check of the document's `scrollWidth`.
+- **Batch tooling:** the coordinator's batch script can now test a named commit, and batch 10's guard reads it from
+  its flag file. So batch 10 can test a candidate merge of UI-refresh A while Kavin looks at the final shots. The
+  integration branch is pushed only if the real merge's tree equals the tested tree.
+- **Batch 9** reached desktop-webkit at about 12:24. New failures: iphone-webkit `theme.spec.ts:865` in light and
+  dark (the Train axe sweep ran past its 90 s test timeout on its last page, History, at a load of about 45). Both
+  get rerun alone after the batch.
+
+## 2026-12-08 14:14 UTC — K52 and K54 merged; UI-refresh A fix round 3; batches 9 and 10; no traces in batch runs
+- **K52** merged (`f085b3d`, 13:53, from `c626ccc`; review notes `af9f283` from `5f84740`): an account operation
+  holds the `castiron-sync` Web Lock until its changes are final, so no other tab syncs during it. The
+  gemini-4-carbon review (`e07cbe2`, 13:27) found 1 medium (a lock granted after `stop()` was never released, and a
+  steal after a start-stop-start skipped the step-down), 1 low (an unawaited pause and resume could leak the lock)
+  and 1 info; fix round 1 (`bac644b`, 13:38) fixed them with tests that fail without the fixes, and re-check 1
+  passed (break-and-revert proofs, Vitest sync 289/289, the two-tab E2E 3/3). Post-merge lint:changed, typecheck,
+  build and check:bundle pass (182.99 KB).
+- **Batch 9** (`523ffed`, 11:13–13:03): 1054 passed, 9 failed, 98 skipped; every other stage passed. Failing alone
+  too: AC-4 (K52, now merged), TR-1 (64.1 ms against 50 ms) and `theme.spec.ts:865` on both WebKit projects (90 s;
+  both K54), and the K36 tests `checkin-flow.spec.ts:159` and `progress-exercise.spec.ts:100` on the iPhone. WB-5
+  and WB-6 passed alone.
+- **Batch 10** (`24b52a3`, a candidate merge of UI-refresh A's `82b7189`): lint failed at
+  `e2e/ui-refresh-today.spec.ts:227` and two of A's unit tests failed (`AskAiEntry.test.tsx:94`,
+  `TargetsPage.test.tsx:119`); typecheck, build, check:bundle (184.54 KB), the script tests and audit passed. Its
+  E2E was stopped at 13:52 after 381 desktop-chromium passes: with `retain-on-failure` each Playwright worker keeps
+  its trace data until it exits, and with no failures the workers never restarted, so `test-results` grew to
+  2.75 GB at about 150 MB a minute and the disk reached 10.95 GB free. A SIGINT to the coordinator's own runner
+  stopped it cleanly and removed the data (13.8 GB free at 13:53); nothing was deleted by hand.
+- **Batch runs without traces:** `ci-batch.sh` v3.3 runs E2E with `--trace=off`; a failure is rerun alone with
+  traces. Q1 re-queued its `--repeat-each=3` gate run with `--trace=off` at 14:03 (ticket 143); it runs since 14:08.
+- **UI-refresh A** re-review 2 (`b2e5c2e`, 13:53): FIX NEEDED. Fixed: N2, N3, R-3 and R-3b (`/body` has no
+  sideways scroll at 390 or 320 px with 200% text). N5 (major): the hinted card's chunk loads only after the
+  database opens, so it misses the 300 ms boot window and the reserve was on in 0 of 5 runs in every cell (CLS at
+  390 px for the check-in-due and low-intake states: 0.1455 and 0.2145 on a slow network, 0.1455 and 0.23 on a 4×
+  slower CPU). N6 (major): the lint error. N7 (minor): a hinted card that renders nothing, or whose chunk fails,
+  holds a grey box for 6 s and then shifts the page by about 0.12. Nits N8–N10. Fix round 3 runs since 13:55
+  (gemini-4-neon `ctx_793efa7e8ae9`; brief `a-fix3-brief.txt`), then re-review 3. At 14:08 the coordinator
+  raised its initial-route cap from 184.55 to 184.85 KB (about 184.77 KB expected): the N7 release context and
+  the hints-timeout mark add about 0.22 KB, and the check-in card releases the notice's space itself, inside its
+  lazy chunk, rather than through an eager wrapper (0.10 KB more).
+- **UI-refresh B:** re-review 2 PASS (`3b2b29b`, 12:38); B9 (`b67e72a`, 12:55) fixed its minor issue and nit: the
+  training rows wrap their date under the name at 200% text (page overflow at 320 px from 41 px to 0), and the
+  logger's back link uses `PageHeader`'s back style. B waits for A's merge (B10).
+- **K54** merged (`0102153`, 14:09, from `25cbff5`; test-only; coordinator review; KNOWN_ISSUES K54 mitigated):
+  every wall-clock budget (TR-1, FD-1, db-perf, the logger's 1-tap persistence) is strict at a load of at most
+  1.5 per core and otherwise a 5× sanity bound with an annotation; TR-1 keeps each query's best of up to 3 rounds;
+  the dual-theme axe tests get 240 s on WebKit (slowest run 58.5 s); every assertion stays. The author proved that
+  strict mode and the sanity bound still fail (temporary 1 ms limits). Post-merge lint:changed, typecheck, build
+  and check:bundle pass (182.99 KB), and TR-1 passed alone (35.7 ms at a load of 2.33 per core, relaxed mode).
+- **Preview timing:** Kavin was told at 13:56 (msg_a4134a48b58f) that the preview steps come realistically
+  19:00–22:00 UTC, later if the batch finds something, and that deploy-ready on Wed Dec 9 is at risk.
+
+## 2026-12-08 15:30 UTC — UI-muscles merged; glyphs redrawn as silhouettes; disk clean-up; Q1 gate 149; batch 11
+- **UI-muscles** merged (`f252d48`, 15:07, from `0aa7f4c`; review notes `d00633f` from `66b82f7`) with Kavin's OK
+  of 15:05, as it is, middle back included: the react-native-body-highlighter body art (MIT) for the exercise
+  muscle map and Progress volume, in lazy chunks. Post-merge lint:changed, typecheck, build and check:bundle pass
+  (183.01 KB). K39 (the trapezius split) stays a follow-up.
+- **UI-glyphs:** Kavin answered the round-2 sheet at 15:07 with "Wrong style" and at 15:09 picked filled solid
+  silhouettes: pictogram figures like Apple Fitness workout icons or Olympic sport pictograms, drawn originally,
+  one family, a solid `currentColor` fill, readable at 32 px in light, dark and forced colours, filling the disc
+  well; the app icons stay Lucide. Redraw round 3 by the claude-opus author (`ctx_09b417b1c6e1`) runs since 15:20
+  (about 2 hours), then the gemini-4-neon review and the before-and-after sheet for Kavin; nothing merges before
+  his OK.
+- **UI-refresh:** Kavin found the early look's direction right at 15:14 (no button frame for "Custom amount", no
+  larger desktop charts); A's final pictures go to him after re-review 3, B's after its retake. Part A's fix round 3
+  is done (`0dd16f4`, 14:52): the hint module is self-contained, one 3.7 KB request with no lazy dependencies, and
+  boot starts it before the database opens (N5); N6, N7, the nits and batch 10's two unit tests are fixed; Vitest
+  286 of 286 files; 184.76 KB of the 184.85 KB cap; no fallback and every CLS under 0.032 in 150 true-cold runs.
+  Re-review 3 (claude-opus `ctx_56a618fe42cf`) runs since 14:57.
+- **Batch 11** (`bc1e74d`: `d00633f` with A's `0dd16f4` merged in) runs since 15:13: format, lint, typecheck,
+  coverage, the script tests, build and check:bundle pass; E2E since 15:23.
+- **Disk:** Kavin approved three removals at 15:08, done 15:12–15:14: batch 9's leftover output in `ci-batch`
+  (93 MB, after its failure notes were copied), `/tmp/p1r-scratch` (762 MB) and the 26 finished, merged worktrees
+  he listed (every branch kept; none left in `git worktree list`). Free space rose from 13,441 to 15,105 MB. The
+  approval is used up.
+- **Q1:** gate ticket 143 (`e40c6fc`, 14:08–14:41) had 5 test-side races, fixed in `3f46a9b`; the integration
+  branch at `49e386b` merged in `7e1263b`. Gate ticket 149 (`7e1263b`, 14:52–15:14, 21.7 minutes):
+  desktop-chromium 42 and desktop-webkit 36 passed; iphone-webkit 37 passed and 2 failed in `programs-progression`
+  (an IndexedDB flush after the phone keypad's "Done & ✓" briefly reverted a set). `20dab6c` waits for the keypad
+  to close and passes alone on all three projects; each of the 14 longer timeouts has a reason comment (240 s on
+  three multi-device journeys, approved at 15:05). Note `9b75807`. The final gate, ticket 155 on `20dab6c`, waits
+  in the queue; the claude-sonnet review (`ctx_34ac05642960`, `ch1-charts`) runs since 15:23.

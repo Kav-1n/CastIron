@@ -286,3 +286,54 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+test('[R-3] /body has no document horizontal overflow at 200% root text at 390 and 320 px', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'R-3 200%-text reflow guard runs on desktop-chromium');
+  test.setTimeout(90_000);
+  await seedRecords(page, { bodyMetrics: flatSeries() });
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/body', { waitUntil: 'networkidle' });
+    await expect(page.locator('[data-ui="chart-canvas"] .uplot')).toBeVisible({ timeout: 15_000 });
+    await expect(historyTable(page)).toBeVisible();
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const uplot = document.querySelector('[data-ui="chart-canvas"] .uplot');
+          return uplot ? Math.round(uplot.getBoundingClientRect().right) : 9999;
+        }),
+      )
+      .toBeLessThanOrEqual(width + 1);
+
+    const metrics = await page.evaluate(() => {
+      const doc = document.documentElement;
+      const uplot = document.querySelector('[data-ui="chart-canvas"] .uplot');
+      const header = document.querySelector('main header');
+      return {
+        clientWidth: doc.clientWidth,
+        scrollWidth: doc.scrollWidth,
+        uplotRight: uplot ? Math.round(uplot.getBoundingClientRect().right) : 0,
+        headerRight: header ? Math.round(header.getBoundingClientRect().right) : 0,
+      };
+    });
+
+    expect(
+      metrics.scrollWidth,
+      `/body scrollWidth exceeded clientWidth at ${String(width)}px (200% text): ${JSON.stringify(metrics)}`,
+    ).toBeLessThanOrEqual(metrics.clientWidth);
+    expect(metrics.uplotRight, `uPlot overflowed at ${String(width)}px`).toBeLessThanOrEqual(
+      metrics.clientWidth + 1,
+    );
+    expect(metrics.headerRight, `header overflowed at ${String(width)}px`).toBeLessThanOrEqual(
+      metrics.clientWidth + 1,
+    );
+  }
+});

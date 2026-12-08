@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { GOAL_RULE, LOW_INTAKE_RULE, dayTotals, lowIntakeCheckIn } from '@castiron/core/nutrition';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS, TARGETS_DEFAULTS } from '@castiron/core/schema';
 import { closeDb, deleteDatabase, ensureMeta, fillBootSnapshot, getDb, put } from '@/db';
 import { contributions as accountContributions } from '@/features/account';
@@ -167,5 +168,80 @@ describe('computeTodayNoticeHints', () => {
     window.localStorage.setItem('castiron.lowIntake.snoozedUntil', addDays(today, 14));
     const snoozedHints = await computeTodayNoticeHints(db, snapshot);
     expect(snoozedHints.has('targets.lowIntake')).toBe(false);
+  });
+
+  it('matches core dayTotals + lowIntakeCheckIn by skipping negative kcal entries (N9 parity)', async () => {
+    const today = todayDay();
+    await put('settings', {
+      ...structuredClone(SETTINGS_DEFAULTS),
+      id: SINGLETON_IDS.settings,
+      onboardingCompletedAt: Date.UTC(2026, 11, 1, 12),
+      profile: {
+        ...structuredClone(SETTINGS_DEFAULTS.profile),
+        equationSex: 'female',
+        birthYearMonth: '1990-03',
+        heightCm: 165,
+        activityPal: 1.55,
+        lifeStage: 'none',
+      },
+    });
+    await put('targets', {
+      ...structuredClone(TARGETS_DEFAULTS),
+      id: SINGLETON_IDS.targets,
+      mode: 'static',
+    });
+    const db = getDb();
+    const windowDays = LOW_INTAKE_RULE.rollingDays + LOW_INTAKE_RULE.consecutiveDays - 1;
+    const entriesByDay = new Map<string, { totals: { energyKcal: number } }[]>();
+    for (let offset = -(windowDays - 1); offset <= 0; offset += 1) {
+      const day = addDays(today, offset);
+      // Every day has a 1400 kcal entry plus a corrupted negative -900 kcal entry:
+      // core dayTotals skips negative values (making the day's energyKcal unknown -> null),
+      // whereas naively summing would compute 500 kcal (< 1200 floor) and falsely trigger lowIntake.
+      const dayEntries = [{ totals: { energyKcal: 1400 } }, { totals: { energyKcal: -900 } }];
+      entriesByDay.set(day, dayEntries);
+      for (const [idx, entry] of dayEntries.entries()) {
+        const id = `00000000-0000-4000-8000-${String(2000 + (offset + 30) * 10 + idx).padStart(12, '0')}`;
+        await put('diaryEntries', {
+          id,
+          day,
+          loggedAt: Date.now(),
+          sectionId: null,
+          group: null,
+          note: '',
+          flags: { checkLabel: false, estimated: false },
+          foodKey: null,
+          source: 'quick',
+          name: `Entry ${String(idx)}`,
+          brand: null,
+          qty: 1,
+          unit: 'serving',
+          portionLabel: null,
+          per: null,
+          resolvedQty: null,
+          portions: [],
+          totals: { energyKcal: Math.max(0, entry.totals.energyKcal) },
+        });
+        if (entry.totals.energyKcal < 0) {
+          await db.diaryEntries.update(id, { totals: entry.totals });
+        }
+      }
+    }
+
+    const coreIntake = [...entriesByDay.entries()].map(([day, list]) => {
+      const aggregated = dayTotals(list);
+      return {
+        day,
+        energyKcal: aggregated.totals.energyKcal ?? null,
+        entryCount: aggregated.entryCount,
+        complete: null,
+      };
+    });
+    const coreExpected = lowIntakeCheckIn(today, coreIntake, GOAL_RULE.floors.female);
+    expect(coreExpected).toBe(false);
+
+    const snapshot = await fillBootSnapshot(db);
+    const hints = await computeTodayNoticeHints(db, snapshot);
+    expect(hints.has('targets.lowIntake')).toBe(coreExpected);
   });
 });

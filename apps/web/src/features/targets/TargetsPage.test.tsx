@@ -114,14 +114,13 @@ describe('TargetsPage', () => {
     await seedProfile();
     const settings = await getSettings();
     await put('settings', { ...settings, wellbeing: { numbersLight: true } });
-    render(<TargetsPage />);
+    const { container } = render(<TargetsPage />);
     expect(await screen.findByText(NUMBERS_LIGHT_TARGETS_NOTICE)).toBeInTheDocument();
-    const main = screen.getByRole('heading', { name: 'Targets' }).parentElement as HTMLElement;
     await waitFor(() => {
-      expect(within(main).getByRole('button', { name: 'Save targets' })).toBeEnabled();
+      expect(within(container).getByRole('button', { name: 'Save targets' })).toBeEnabled();
     });
-    expect(main.textContent).not.toMatch(/kcal|kJ/);
-    expect(main.textContent).not.toMatch(/\b\d{2,3}(\.\d)? ?(kg|lb)\b/);
+    expect(container.textContent).not.toMatch(/kcal|kJ/);
+    expect(container.textContent).not.toMatch(/\b\d{2,3}(\.\d)? ?(kg|lb)\b/);
     await expectNoAxe();
   });
 

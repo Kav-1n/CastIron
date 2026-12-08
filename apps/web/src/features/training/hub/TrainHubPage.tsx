@@ -199,11 +199,14 @@ function RecentWorkoutsSection({ ctx }: { readonly ctx: TrainHubSectionContext }
                 params={{ id: workout.id }}
                 className={`flex min-h-[56px] flex-col justify-center gap-0.5 rounded-[var(--radius-sm)] px-1 py-2.5 no-underline ${INTERACTIVE}`}
               >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate text-[length:var(--text-base)] font-semibold text-fg">
+                {/* Wraps: when the name's 5rem minimum and the date do not fit on one line (200%
+                    text, "Yesterday · Mon, Dec 7" at 320 px) the date moves under the name and may
+                    wrap itself, instead of widening the page. */}
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <span className="min-w-0 flex-[1_1_5rem] truncate text-[length:var(--text-base)] font-semibold text-fg">
                     {workout.name || 'Workout'}
                   </span>
-                  <span className={`shrink-0 ${CAPS_LABEL}`}>{formatDayHeading(workout.day)}</span>
+                  <span className={`min-w-0 ${CAPS_LABEL}`}>{formatDayHeading(workout.day)}</span>
                 </div>
                 <span className="text-[length:var(--text-sm)] text-fg-muted tabular-nums">
                   {formatDuration(durationSec, 'summary')} · {formatNumber(setCount)}{' '}

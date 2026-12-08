@@ -27,13 +27,12 @@ export function SplitPane({
   className = '',
 }: SplitPaneProps) {
   if (variant === 'sidebar-detail') {
-    const style =
-      listWidth !== undefined ? ({ '--split-list-w': listWidth } as CSSProperties) : undefined;
+    const hasCustomWidth = listWidth !== undefined;
     return (
       <div
         data-split-pane="sidebar-detail"
-        style={style}
-        className={`grid grid-cols-1 gap-6 lg:grid-cols-[var(--split-list-w,260px)_minmax(0,1fr)] lg:items-start ${className}`.trim()}
+        style={hasCustomWidth ? ({ '--split-list-w': listWidth } as CSSProperties) : undefined}
+        className={`grid grid-cols-1 gap-6 ${hasCustomWidth ? 'lg:grid-cols-[var(--split-list-w)_minmax(0,1fr)]' : 'lg:grid-cols-[260px_minmax(0,1fr)]'} lg:items-start ${className}`.trim()}
       >
         <div className="min-w-0 lg:sticky lg:top-6">{primary}</div>
         <div className="min-w-0">{secondary}</div>

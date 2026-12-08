@@ -267,15 +267,14 @@ routines list, with the wake lock held, and rebuilt `contact-sheet.png`:
 
 ## Open issues and follow-ups
 - **Rows above the fold:** resolved in B8: 7 rows (see "B8", item 11).
-- **Muscle map at 200% text:** its figures overflow the finish sheet and the volume preview (routine and program
-  detail) in this branch; UI-muscles fixes that with its container query. UI-muscles is not in the integration
-  branch yet, so the finish-sheet test still hides the map and the route test allows the map's own reach (see "B8").
-  Drop both once UI-muscles is merged.
+- **Muscle map at 200% text:** resolved in B10. UI-muscles is merged, both test workarounds are gone, and the finish
+  sheet and the volume preview read 0 px overflow at 320 and 390 px with 200% text (see "B10").
 - **index CSS +0.77 KB** after fix round 1 (not counted by `check:bundle`).
-- **Exercise detail at 200% text:** the back link overlaps the title at 390 and 320 px; fixed with the detail restyle
-  after UI-muscles.
-- **B5 exercise library and detail, B6 glyph discs:** wait for UI-glyphs, UI-muscles and Kavin's OK.
-- **B8:** done (see "B8").
+- **Exercise detail at 200% text:** the back link overlaps the title at 390 and 320 px; it stays open for B5 or Q3.
+- **B5 exercise library and detail, B6 glyph discs:** wait for UI-glyphs (round 4) and Kavin's OK.
+- **Programs title at 320 px:** breaks inside the word in Part A's `PageHeader` (see "B10", Open issues); the fix is
+  in Part A's file.
+- **B8, B9, B10:** done (see those sections).
 - **SessionComparison** (CH-1, in the finish summary) keeps its own look for now; restyling around it (props, text
   summary and table view unchanged) fits with B8.
 
@@ -292,6 +291,8 @@ On `Kav1n/ui-refresh-b`, pushed to `origin/Kav1n/ui-refresh-b`:
 - `967edf8` fix round 1 code; `be9d5f7` and `bb2ec04` fix round 1 tests; `ff37988` and the commit after it: this section.
 - `49c2712` merge of the integration branch at `dc0ab2d`; `6d23473` merge of Part A at `ed559cd` (B8).
 - `6130a64` B8 code; `ee5bad4` B8 tests; the commit after it: the "B8" section.
+- `bb7bfe6` merge of Part A's final at `708c6ae`; `5aeab3b` drops the muscle-map workarounds; the commit after it: the
+  "B10" section.
 
 ## B8
 Task: round B8 of the UI-refresh spec, after Part A's `ed559cd`. File:line refer to the B8 commit `ee5bad4` unless
@@ -397,3 +398,143 @@ Notable shots:
 - Nothing needs Part A. UI-muscles' merge will turn the two map-only overflows to 0; then the finish-sheet test's map
   hiding and the route test's map allowance can go.
 
+## B9
+Task: round B9, re-review 2 of B8 (issues 12 and 13). No merges in this round (Part A's round 2 is under re-review)
+and no new screenshots (B10 retakes them). File:line refer to the B9 commit.
+
+### Items
+| # | Item | Outcome |
+|---|---|---|
+| 1 | Issue 12: workout row dates wrap | The hub's recent rows (`hub/TrainHubPage.tsx:205-210`) and the history rows (`history/HistoryPage.tsx:256-270`) have a wrapping header: `flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5`. The name is `min-w-0 flex-[1_1_5rem] truncate`, so it keeps truncating on one line and the date moves under it only when 5rem of name and the date do not fit. The date is `min-w-0` instead of `shrink-0`, and in History the pill-and-date group is `flex min-w-0 flex-wrap` (`:260`), so a date wider than the row wraps itself. The 5rem basis scales with root text, so at 100% text nothing wraps: the rows keep their 67 px (hub) and 87 px (history) height at 320 and 390 px, with the date beside the name (measured, and asserted at 390 px by the new test) |
+| 1b | Other `formatDayHeading` uses | Part B: `components/ExerciseHistoryPanel.tsx:153`, `history/HistoryPage.tsx:372` (inspector), `logger/WorkoutLoggerPage.tsx:1462` (header line) and `logger/WorkoutTimesDialog.tsx:200` (Sheet description) are plain wrapping text with no `shrink-0` or `nowrap`, so they need no change. Not Part B, same check, no change needed: `training/today/TrainingTodayCard.tsx:304` (a wrapping paragraph). The nutrition uses and `ui/DateStrip.tsx:113` are outside training and were not checked for this pattern |
+| 2 | Test | `e2e/ui-refresh-training.spec.ts:854` (desktop-chromium). It seeds a completed workout from yesterday (local noon) and one from today. Then, at 320×568 and 390×844 with 200% root text, on /train and /train/history it checks that the document's scrollWidth is at most its clientWidth (polled), and that every row's date is inside its row and not clipped (`scrollWidth <= clientWidth`). At 390 px and 100% text it also checks that each date shares the name's line |
+| 2b | Break-and-revert | With both row headers back to B8 (no wrap, `shrink-0`) and a fresh build, the test failed at its first check: `Error: /train page overflow at 320 px, 200% text … Expected: 0 Received: 41` (`ui-refresh-training.spec.ts:954`). After restoring the fix and rebuilding, it passes |
+| 3 | Issue 13: logger back link | `logger/WorkoutLoggerPage.tsx:1474` uses PageHeader's BACK recipe: `rounded-[var(--radius-sm)] text-fg-muted motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg`, with the 44×44 size, `-ml-2` and the accessible names unchanged. PageHeader is not edited |
+
+### Overflow at 200% text, before and after (desktop-chromium)
+"Page" is the document's scrollWidth minus clientWidth. "Date past row" is how far the "Yesterday · Mon, Dec 7" box reaches past its row. In History that part is cut off by the ul's `overflow-clip`, so the page reads 0 but the text is hidden.
+
+| Route, width | Before: page | Before: date past row | After: page | After: date past row |
+|---|---|---|---|---|
+| /train, 320 | 41 | 82 | 0 | none (8 px inside) |
+| /train, 390 | 0 | 12 | 0 | none (8 px inside) |
+| /train/history, 320 | 0 | 82 (81 cut by the clip) | 0 | none (24 px inside) |
+| /train/history, 390 | 0 | 12 (11 cut by the clip) | 0 | none (24 px inside) |
+
+"Today · Tue, Dec 8" also overflowed by 15 px at 320 before; after the fix it fits. After the fix the dates sit under the names, and no date is clipped inside itself.
+
+### Bundle
+`npm run check:bundle`: **184.46 KB gzip** initial route (raw 548.20 KB), preload lists 0.08 KB. That is within the 184.60 cap; the training pages are lazy.
+
+### Checks
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `LINT_BASE=99f9e82 npm run lint:changed` (4 files) | PASS |
+| `npm run format:check` | PASS |
+| Vitest: training-ui, training-logger, training-fixround, `history/hv1-dst` | 4 files, 43 tests PASS |
+| `npm run build`, `npm run check:bundle` | PASS, 184.46 KB |
+| `e2e/ui-refresh-training.spec.ts`, desktop-chromium, `--workers=1` | 21 passed (3.3 min) |
+| `e2e/training-logger.spec.ts`, desktop-chromium, `--workers=1` | 5 passed (42 s) |
+
+No unit test file changed; the Vitest files run are the ones that render the hub, the history list and the logger.
+
+## B10
+Task: round B10, Part B on top of Part A's final (staged on `Kav1n/ui-refresh-a-merge`). File:line refer to the B10
+commits.
+
+### Merge
+- `bb7bfe6`: `Kav1n/ui-refresh-a-merge` at `708c6ae` (merge `90431e6` = integration `0ec773f` + A's final `0dd16f4`,
+  plus A's review note), merged into B9 (`b67e72a`). It brings A's fix rounds 2 and 3, UI-muscles (`f252d48`), K52,
+  K54 and docs.
+- **No conflicts.** `git show --remerge-diff bb7bfe6` is empty, so there are no hand edits in the merge. A's and
+  UI-muscles' files came in unchanged, and no Part B file needed a change. The lockfile did not change, so no `npm ci`
+  was needed; `npm run data:ensure` ran clean.
+- Right after the merge: `npm run typecheck` PASS. `LINT_BASE=708c6ae npm run lint:changed` PASS (32 files, 0
+  problems, once my temporary measuring spec was out of `e2e/`).
+
+### Muscle-map workarounds removed (`5aeab3b`, `e2e/ui-refresh-training.spec.ts`)
+1. **Finish sheet** (`:419`): the check no longer hides `section[aria-label="Muscles worked"]`. It now waits for the
+   lazy map (`:432`) and measures the real map with the rest of the sheet: no sheet scroll, no clipped text, no box
+   outside the viewport and no page overflow (`:476`), at 390×844 and 320×568 with 200% text.
+2. **Route reflow** (`:783`): the map allowance and its `muscle-map-overflow` annotation are gone. On routine and
+   program detail the test waits for the map to be visible (`:798`). It then requires `{ page: 0, boxes: 0 }`
+   (`:831`), counting the map's boxes like any other.
+
+No Part B container needed a change: UI-muscles' container query keeps the figures inside the card.
+
+Overflow in px (page scrollWidth minus clientWidth; "map" is the map's own reach past the viewport), measured on
+desktop-chromium. "Before" is B8's measurement with the pre-UI-muscles map.
+
+| Screen | Width | 100% before | 100% after | 200% before | 200% after | Map card width after (100% / 200%) |
+|---|---|---|---|---|---|---|
+| Routine detail | 320 | 0 | 0 | 56 (map) | 0 | 296 / 272 |
+| Routine detail | 390 | 0 | 0 | 21 (map) | 0 | 366 / 342 |
+| Program detail | 320 | 0 | 0 | 56 (map) | 0 | 296 / 272 |
+| Program detail | 390 | 0 | 0 | 21 (map) | 0 | 366 / 342 |
+| Finish sheet | 320 | 0 | 0 | not measured (map hidden) | 0 (sheet scroll 0) | 278 / 238 |
+| Finish sheet | 390 | 0 | 0 | not measured (map hidden) | 0 (sheet scroll 0) | 348 / 308 |
+
+The map's card is at least 254 px at a 320 px viewport with 100% text (296 and 278 px). In the finish sheet at 200%
+text it is 238 px, because Part A's Sheet padding scales with the root text. The map fits there with no overflow, so
+I left it, and I note it for the reviewer.
+
+### Bundle
+`npm run check:bundle`: **184.82 KB gzip** initial route (raw 549.21 KB), preload lists 0.08 KB. Part A's final
+measures 184.76 KB, so B adds **0.06 KB** over A's final. That is within A's 184.85 KB cap, so **the cap is not
+raised**. Lazy chunks do not count.
+
+### Checks
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `LINT_BASE=708c6ae npm run lint:changed` | `lint:changed: linting 32 changed file(s) (since 708c6ae).` PASS, 0 problems |
+| `npm run format:check` | `All matched files use Prettier code style!` |
+| Vitest: training-ui, training-logger, training-fixround, `history/hv1-dst` (no file had a conflict) | `Test Files 4 passed (4)`, `Tests 43 passed (43)` |
+| `npm run build`, `npm run check:bundle` | PASS, 184.82 KB |
+| `e2e/ui-refresh-training.spec.ts`, desktop-chromium | `21 passed (4.0m)` |
+| `e2e/ui-refresh-training.spec.ts`, iphone-webkit (`nice -n 10`) | `1 failed, 3 skipped, 17 passed (9.2m)`: "pass axe in dark at 390 and 1440 px" hit the 120 s test timeout inside `AxeBuilder.analyze` (load average 40-60 on 8 cores at the time). Rerun alone: `1 passed (1.5m)`. The 3 skips are the Chromium-only tests |
+| `e2e/training-logger.spec.ts`, desktop-chromium | `5 passed (55.5s)` |
+| `e2e/muscle-map.spec.ts`, desktop-chromium | `3 passed (14.8s)` |
+| `e2e/ui-refresh-today.spec.ts`, desktop-chromium (A's smoke) | `1 failed, 9 passed (16.6m)`: `[A5-throttled]` had one outlier run out of five (`390x844:low-intake` CLS 0.4278, the others 0.0086) under the same load. Rerun alone: `1 passed (3.7m)`. Part B does not touch Today |
+
+All runs used one spec file each, `--workers=1`, under `timeout`, on port 4959, against one production build.
+
+### Screenshots
+All shots are in `.shots/UI-refresh/B/` (not committed), retaken on the merged tree:
+
+- `after/`: 132 files. The 11 pages (train hub, routines, routine detail, programs, program detail, history,
+  logger, logger scrolled, plates, add exercise, finish summary) at 390×844, 1440×900 and 320×700, each in light,
+  dark, forced-light and forced-dark.
+- `after-long/`: 6 files, the logger with a long workout name at the three sizes, light and dark.
+- `contact-sheet.png`: rebuilt. `before/` is unchanged.
+
+I looked at every shot. Part A's sidebar, header, tab bar, cards and active-workout bar sit cleanly around Part B's
+screens in all four schemes, and the real map shows in full in the finish sheet and the volume previews. The most
+useful shots for Kavin:
+
+- `finish-summary-390x844-light.png` and `finish-summary-320x700-light.png`: the finish sheet with the real map (at
+  320 the map is below the fold, in the sheet's own scroll).
+- `routine-detail-320x700-light.png`: the volume preview map at 320 px.
+- `program-detail-1440x900-light.png`: the weekly volume map beside the program settings.
+- `train-hub-1440x900-light.png`: Part A's shell around the train hub.
+- `history-1440x900-light.png`: history cards in Part A's shell.
+- `logger-390x844-light.png`: seven set rows above the fold.
+- `train-hub-390x844-forced-dark.png`: forced colours.
+
+One issue seen: on `programs-320x700-*` the title breaks inside the word ("Progra / ms"). Part A's `PageHeader` gives
+the title block `flex-1` (basis 0) with `overflow-wrap: anywhere`, so the "Custom program" action never wraps to its
+own row and the title shrinks instead. The fix belongs in `ui/PageHeader.tsx` (Part A); see Open issues.
+
+### Open issues
+- **Exercise detail at 200% text:** the back link still overlaps the title at 390 and 320 px; it stays for B5 or Q3.
+- **B5 exercise library and detail, B6 glyph discs:** not started; they wait for UI-glyphs (round 4) and Kavin's OK.
+- **Finish sheet map card at 320 px with 200% text:** 238 px, under the 254 px guideline, because Part A's Sheet
+  padding scales with text size. There is no overflow and the map is readable; the decision is for the reviewer or
+  Part A.
+- **Programs title at 320 px:** "Programs" breaks inside the word next to the "Custom program" action, because Part
+  A's `PageHeader` title block has `flex-1` (basis 0) with `overflow-wrap: anywhere`. A title block with an auto basis
+  (or a min width of its longest word) in `ui/PageHeader.tsx` would wrap the action to its own row instead. This is
+  Part A's file, so I did not change it.
+- **Load-sensitive tests:** under load average 40-60, the WebKit axe loop (12 axe runs in 120 s) and A's throttled CLS
+  test each failed once and passed alone.

@@ -162,9 +162,15 @@ export function consumeTodayNoticeHints(): ReadonlySet<TodayNoticeCardId> {
   return hints;
 }
 
-function withTimeout<T>(promise: Promise<T>, fallback: T, ms: number): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  fallback: T,
+  ms: number,
+  onTimeout?: () => void,
+): Promise<T> {
   return new Promise<T>((resolve) => {
     const timer = setTimeout(() => {
+      onTimeout?.();
       resolve(fallback);
     }, ms);
     promise.then(
@@ -196,20 +202,27 @@ export async function boot(options: BootOptions): Promise<BootResult> {
       log(level, area, code, data === undefined ? undefined : boundaryData(data));
     },
   });
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+  const hintsModPromise =
+    pathname === '/' || pathname === '/today'
+      ? import('@/features/today/noticeHints').catch(() => null)
+      : null;
   let snapshot: BootSnapshot;
   try {
     await openDb();
-    const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
-    const hintsModPromise =
-      pathname === '/' || pathname === '/today' ? import('@/features/today/noticeHints') : null;
     // Independent: `ensureMeta` writes only `meta`; the snapshot only reads synced stores.
     const [, snap] = await Promise.all([ensureMeta(db), fillBootSnapshot(db)]);
     snapshot = snap;
     todayNoticeHints = hintsModPromise
       ? await withTimeout(
-          hintsModPromise.then((m) => m.computeTodayNoticeHints(db, snapshot)),
+          hintsModPromise.then((m) => (m ? m.computeTodayNoticeHints(db, snapshot) : EMPTY_HINTS)),
           EMPTY_HINTS,
           300,
+          () => {
+            if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+              performance.mark('castiron:hints-timeout');
+            }
+          },
         )
       : EMPTY_HINTS;
   } catch (err) {

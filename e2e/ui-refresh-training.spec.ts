@@ -428,6 +428,8 @@ test.describe('UI-refresh Part B: training logger', () => {
       timeout: 15_000,
     });
     await expect(sheet.getByText('Duration', { exact: true })).toBeVisible();
+    // The map is lazy; wait for it so the reflow check covers it.
+    await expect(sheet.locator('[data-ui="muscle-map"]')).toBeAttached({ timeout: 15_000 });
 
     for (const [width, height] of [
       [390, 844],
@@ -445,10 +447,7 @@ test.describe('UI-refresh Part B: training logger', () => {
         .poll(
           () =>
             sheet.evaluate((dialog) => {
-              // The muscle map sizes itself in UI-muscles (a container query on its own row); hide it so this
-              // checks the rest of the sheet, as the UI-muscles re-review did.
-              const map = dialog.querySelector<HTMLElement>('section[aria-label="Muscles worked"]');
-              if (map) map.style.display = 'none';
+              // The real muscle map is measured too: UI-muscles sizes it with a container query.
               const label = (el: Element) => `${el.tagName} "${el.textContent.slice(0, 24)}"`;
               let scroller = 0;
               const clipped: string[] = [];
@@ -464,7 +463,6 @@ test.describe('UI-refresh Part B: training logger', () => {
                 if (r.width > 1 && (r.right > window.innerWidth + 0.5 || r.left < -0.5))
                   outside.push(label(el));
               }
-              if (map) map.style.display = '';
               const doc = document.documentElement;
               return {
                 scroller,
@@ -795,54 +793,157 @@ test.describe('UI-refresh Part B: training screens', () => {
         await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({
           timeout: 15_000,
         });
+        // Routine and program detail draw the volume preview's muscle map, which loads lazily; wait
+        // for it so the check covers the real map.
+        if (label === 'Routine detail' || label === 'Program detail') {
+          await expect(page.locator('main [data-ui="muscle-map"]').first()).toBeVisible({
+            timeout: 15_000,
+          });
+        }
         await page.evaluate(() => {
           document.documentElement.style.fontSize = '200%';
         });
         // Polled: WebKit can report the old layout for a frame after the text size change. `boxes`
-        // is how far any box reaches past the viewport, skipping boxes inside a scroller or a clip
-        // (they cannot widen the page) and the muscle map, which UI-muscles sizes with a container
-        // query. Page overflow must be 0, or no more than the map's own reach until UI-muscles lands;
-        // the map's reach is recorded as an annotation.
-        const measure = () =>
-          page.evaluate(() => {
-            const doc = document.documentElement;
-            const vw = doc.clientWidth;
-            const main = document.querySelector('main') ?? document.body;
-            const contained = (el: HTMLElement) => {
-              for (let p = el.parentElement; p && p !== main; p = p.parentElement) {
-                if (getComputedStyle(p).overflowX !== 'visible') return true;
-              }
-              return false;
-            };
-            let boxes = 0;
-            let map = 0;
-            for (const el of main.querySelectorAll<HTMLElement>('*')) {
-              const reach = el.getBoundingClientRect().right - vw;
-              if (reach <= 0 || contained(el)) continue;
-              if (el.closest('[data-ui="muscle-map"]')) map = Math.max(map, reach);
-              else boxes = Math.max(boxes, reach);
-            }
-            return {
-              page: Math.max(0, doc.scrollWidth - vw),
-              boxes: Math.round(boxes),
-              map: Math.round(map),
-            };
-          });
+        // is how far any box, the muscle map's included, reaches past the viewport, skipping boxes
+        // inside a scroller or a clip (they cannot widen the page). Both must be 0.
         await expect
           .poll(
-            async () => {
-              const { page: pageOverflow, boxes, map } = await measure();
-              return { boxes, beyondMap: Math.max(0, pageOverflow - map) };
-            },
+            () =>
+              page.evaluate(() => {
+                const doc = document.documentElement;
+                const vw = doc.clientWidth;
+                const main = document.querySelector('main') ?? document.body;
+                const contained = (el: HTMLElement) => {
+                  for (let p = el.parentElement; p && p !== main; p = p.parentElement) {
+                    if (getComputedStyle(p).overflowX !== 'visible') return true;
+                  }
+                  return false;
+                };
+                let boxes = 0;
+                for (const el of main.querySelectorAll<HTMLElement>('*')) {
+                  const reach = el.getBoundingClientRect().right - vw;
+                  if (reach > 0 && !contained(el)) boxes = Math.max(boxes, reach);
+                }
+                return { page: Math.max(0, doc.scrollWidth - vw), boxes: Math.round(boxes) };
+              }),
             { message: `${label} at ${String(width)} px, 200% text` },
           )
-          .toEqual({ boxes: 0, beyondMap: 0 });
-        const { map, page: pageNow } = await measure();
-        if (map > 0) {
-          test.info().annotations.push({
-            type: 'muscle-map-overflow',
-            description: `${label} at ${String(width)} px: ${String(map)} px (page ${String(pageNow)} px)`,
-          });
+          .toEqual({ page: 0, boxes: 0 });
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '';
+        });
+      }
+    }
+  });
+
+  test('[TR-6] workout row dates wrap under the name with 200% text at 320 and 390 px', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'Layout check, run on desktop-chromium');
+    test.setTimeout(90_000);
+    // Local calendar days, as the app files workouts: "Yesterday · Mon, Dec 7" is the longest
+    // date the rows draw.
+    const localDay = (ms: number) => {
+      const d = new Date(ms);
+      return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const now = Date.now();
+    const yesterdayNoon = new Date(now);
+    yesterdayNoon.setDate(yesterdayNoon.getDate() - 1);
+    yesterdayNoon.setHours(12, 0, 0, 0);
+    const todayStart = now - 60_000;
+    const workout = (id: string, name: string, startedAt: number) => ({
+      id,
+      day: localDay(startedAt),
+      startedAt,
+      endedAt: startedAt + 45 * 60_000,
+      status: 'completed',
+      name,
+      routineId: null,
+      programId: null,
+      programDayIndex: null,
+      isDeload: false,
+      notes: '',
+      readiness: null,
+      bodyweight: { value: 80, unit: 'kg' },
+      exercises: [
+        {
+          key: BENCH_KEY,
+          exerciseId: BENCH,
+          supersetGroup: null,
+          restSec: 120,
+          notes: '',
+          target: { sets: [], suggestion: null },
+        },
+      ],
+      gymAdapt: null,
+    });
+    await seedRecords(page, {
+      workouts: [
+        workout('00000000-0000-4000-8000-0000000b5901', 'Bench E', yesterdayNoon.getTime()),
+        workout('00000000-0000-4000-8000-0000000b5902', 'Upper A', todayStart),
+      ],
+    });
+
+    // Every row's date (the leaf text holding "Mon, Dec 7"-style text): fully inside its row and
+    // not clipped inside itself; `sameLine` says whether it shares the name's line.
+    const dateReport = () =>
+      page.evaluate(() => {
+        const dateText = /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), [A-Z][a-z]{2} \d{1,2}\b/;
+        return [...document.querySelectorAll<HTMLElement>('main li > a')].flatMap((row) => {
+          const date = [...row.querySelectorAll<HTMLElement>('span')].find(
+            (el) => el.childElementCount === 0 && dateText.test(el.textContent),
+          );
+          if (!date) return [];
+          const r = row.getBoundingClientRect();
+          const d = date.getBoundingClientRect();
+          const name = row.querySelector<HTMLElement>('span');
+          const n = name?.getBoundingClientRect();
+          return [
+            {
+              text: date.textContent,
+              inside: d.left >= r.left - 0.5 && d.right <= r.right + 0.5,
+              clipped: date.scrollWidth > date.clientWidth,
+              sameLine: n !== undefined && d.top < n.bottom && d.bottom > n.top,
+            },
+          ];
+        });
+      });
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+      for (const url of ['/train', '/train/history']) {
+        await page.goto(url);
+        await expect(page.getByText(/Yesterday/i).first()).toBeVisible({ timeout: 15_000 });
+        // At 100% text the rows keep their one-line look at 390 px: the date beside the name.
+        if (width === 390) {
+          const plain = await dateReport();
+          expect(plain.length, `${url} rows at ${String(width)} px`).toBeGreaterThanOrEqual(2);
+          for (const row of plain) {
+            expect(row.sameLine, `${row.text} beside the name at 100% text`).toBe(true);
+          }
+        }
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        await expect
+          .poll(
+            () =>
+              page.evaluate(() => {
+                const doc = document.documentElement;
+                return Math.max(0, doc.scrollWidth - doc.clientWidth);
+              }),
+            { message: `${url} page overflow at ${String(width)} px, 200% text` },
+          )
+          .toBe(0);
+        const big = await dateReport();
+        expect(big.length, `${url} rows at ${String(width)} px`).toBeGreaterThanOrEqual(2);
+        for (const row of big) {
+          expect(
+            { inside: row.inside, clipped: row.clipped },
+            `${url}: "${row.text}" at ${String(width)} px, 200% text`,
+          ).toEqual({ inside: true, clipped: false });
         }
         await page.evaluate(() => {
           document.documentElement.style.fontSize = '';
