@@ -1,0 +1,15 @@
+B6b-2's merge of B6b-1 is in. Kav1n/b6b2-readiness is now at 5dc4515: 0dad7f5 commits the B6b-2 note, 9834b89 merges
+Kav1n/b6b1-programs at 1f8c77d (B6b-1 fix round 1 plus integration 656ece0) with no conflicts, and 5dc4515 aligns
+B6b-2 with it (DeloadBanner.tsx passes completedWorkouts to resolveUpNext; the empty-workout start handlers in
+TrainHubProgramSections.tsx and TrainingTodayCard.tsx gained error toasts).
+
+In your worktree run git merge --ff-only Kav1n/b6b2-readiness, then check the merge with
+git show --remerge-diff 9834b89 (expected empty, since it merged cleanly). package-lock.json did not change, so no
+npm ci is needed. From here the B6b-2 diff to review is 1f8c77d...HEAD; B6b-1's own code has its own reviewer.
+
+B6b-2's gate is heavy.sh ticket 52 on 5dc4515, running since 01:46:39, so skip the full CI as before and run targeted
+checks only. Your findings on 52bab67 still count; say in the note which of them 5dc4515 changes.
+
+B6b-1 is in a small fix round 2 (an in-flight guard on handleFinish, an idempotent finish-then-advance helper, tests,
+and its three error strings moving into progression/copy.ts). B6b-2 will merge that round too, and I will tell you
+when it is in. If B6b-2's new toasts in 5dc4515 duplicate B6b-1's strings, report it as a finding.

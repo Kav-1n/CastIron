@@ -1,0 +1,1243 @@
+/**
+ * Routine editor panel (PRD PG-1, PG-7; `screens/train.md` Route 4; B6b-1 deliverable 2).
+ *
+ * Used inside `/train/routines/$id` (mobile & direct deep link) and the right pane of `/train/routines`
+ * on desktop. Enforces:
+ * - Name (`1..200`), Folder (`0..200`), Notes (`≤ 2,000`), up to 30 reorderable `RoutineExercise` slots
+ * - Planned sets (up to 20) following `trackingMode`, including positive `distance` (`m | km | mi`)
+ *   on `distanceTime` exercises, and RPE (`10 - rir`) ↔ stored `PlannedSet.rir` when `effort === 'rpe'`
+ * - K17 worst-case size guard before every growing edit and before Save (single source: `worstCaseWorkoutBytes`)
+ * - `ReadOnlyGuard` (`v > known`) keeping `Start` active if readable
+ * - Session Volume & Muscle Preview panel (`VolumePreviewPanel`)
+ */
+import { useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, GripVertical, Play, Plus, Trash2 } from 'lucide-react';
+import {
+  NAME_MAX,
+  NOTE_MAX,
+  PLANNED_SETS_MAX,
+  ROUTINE_EXERCISES_MAX,
+  SLOT_NOTE_MAX,
+  type DistanceUnit,
+  type PlannedSet,
+  type ProgressionRule,
+  type RoutineExercise,
+  type SetKind,
+  type TableRecord,
+} from '@castiron/core/schema';
+import { decimalSeparatorFor, parseDecimal } from '@castiron/core/text';
+import { isReadOnlyRecord, put, useSettings, type PutInput } from '@/db';
+import { Banner, ReadOnlyGuard } from '@/ui/Banner';
+import { Button, IconButton } from '@/ui/Button';
+import { Card } from '@/ui/Card';
+import { AlertDialog } from '@/ui/Dialog';
+import { NumberField } from '@/ui/NumberField';
+import { Select, type SelectOption } from '@/ui/Select';
+import { TextAreaField, TextField } from '@/ui/TextField';
+import { pushToast } from '@/ui/Toast';
+import { humanizeExerciseId, useAllExercises, type ExerciseRecord } from '../data';
+import { AddExerciseSheet } from '../logger/AddExerciseSheet';
+import { PROGRESSION_RULE_LABELS, ROUTINE_COPY } from '../progression/copy';
+import { computeRoutineMuscleVolume } from './data';
+import { validateRoutineSizeGuard } from './sizeGuard';
+import { VolumePreviewPanel } from './VolumePreviewPanel';
+
+export interface RoutineEditorViewProps {
+  /** Existing routine to edit, or `null` when creating a new routine. */
+  readonly existing: TableRecord<'routines'> | null;
+  readonly existingFolders: readonly string[];
+  readonly activeWorkoutId?: string | null;
+  readonly onSaved: (saved: TableRecord<'routines'>) => void;
+  readonly onStart?: (routine: TableRecord<'routines'>, opener: HTMLElement | null) => void;
+  readonly onResume?: (workoutId: string) => void;
+  readonly onCancel?: () => void;
+  readonly headingLevel?: 2 | 3;
+}
+
+const SET_KIND_OPTIONS: readonly SelectOption[] = [
+  { id: 'working', label: 'Working' },
+  { id: 'warmup', label: 'Warm-up' },
+  { id: 'drop', label: 'Drop' },
+  { id: 'failure', label: 'Failure' },
+];
+
+const PROGRESSION_RULE_OPTIONS: readonly SelectOption[] = [
+  { id: 'double', label: PROGRESSION_RULE_LABELS.double },
+  { id: 'linear', label: PROGRESSION_RULE_LABELS.linear },
+  { id: 'rpe', label: PROGRESSION_RULE_LABELS.rpe },
+  { id: 'none', label: PROGRESSION_RULE_LABELS.none },
+];
+
+const DISTANCE_UNIT_OPTIONS: readonly SelectOption[] = [
+  { id: 'm', label: 'm' },
+  { id: 'km', label: 'km' },
+  { id: 'mi', label: 'mi' },
+];
+
+function formatNumDraft(value: number | null | undefined, maxFractionDigits = 2): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '';
+  return new Intl.NumberFormat(undefined, {
+    useGrouping: false,
+    maximumFractionDigits: maxFractionDigits,
+  }).format(value);
+}
+
+interface DecimalDraftFieldProps {
+  readonly label: string;
+  readonly value: number | null;
+  readonly placeholder?: string;
+  readonly isDisabled?: boolean;
+  readonly allowNegative?: boolean;
+  readonly decimalSeparator: '.' | ',';
+  readonly maxFractionDigits?: number;
+  readonly onCommit: (next: number | null, rawText: string) => void;
+}
+
+/** Keeps free-typed decimal text (e.g. "0.5", "8,5") stable while typing, syncing on external changes. */
+function DecimalDraftField({
+  label,
+  value,
+  placeholder,
+  isDisabled = false,
+  allowNegative = false,
+  decimalSeparator,
+  maxFractionDigits = 2,
+  onCommit,
+}: DecimalDraftFieldProps) {
+  const externalText = formatNumDraft(value, maxFractionDigits);
+  const [text, setText] = useState(externalText);
+  const [prevExternal, setPrevExternal] = useState(externalText);
+  if (prevExternal !== externalText) {
+    setPrevExternal(externalText);
+    setText(externalText);
+  }
+
+  return (
+    <TextField
+      label={label}
+      inputMode="decimal"
+      isDisabled={isDisabled}
+      value={text}
+      {...(placeholder ? { placeholder } : {})}
+      onChange={(next) => {
+        setText(next);
+        const trimmed = next.trim();
+        if (trimmed.length === 0) {
+          onCommit(null, trimmed);
+          return;
+        }
+        const parsed = parseDecimal(trimmed, { decimalSeparator, allowNegative });
+        if (parsed.ok) {
+          onCommit(parsed.value, trimmed);
+        }
+      }}
+      onBlur={() => {
+        const trimmed = text.trim();
+        if (trimmed.length === 0) {
+          onCommit(null, '');
+          return;
+        }
+        const parsed = parseDecimal(trimmed, { decimalSeparator, allowNegative });
+        if (parsed.ok) {
+          onCommit(parsed.value, trimmed);
+        } else {
+          onCommit(Number.NaN, trimmed);
+        }
+      }}
+    />
+  );
+}
+
+function defaultPlannedSetForMode(
+  trackingMode: ExerciseRecord['trackingMode'],
+  defaultDistanceUnit: DistanceUnit,
+): PlannedSet {
+  if (trackingMode === 'distanceTime') {
+    return {
+      kind: 'working',
+      reps: null,
+      load: null,
+      rir: null,
+      durationSec: 60,
+      distance: { value: defaultDistanceUnit === 'm' ? 400 : 1, unit: defaultDistanceUnit },
+    };
+  }
+  if (trackingMode === 'time') {
+    return {
+      kind: 'working',
+      reps: null,
+      load: null,
+      rir: null,
+      durationSec: 60,
+      distance: null,
+    };
+  }
+  if (trackingMode === 'weightTime') {
+    return {
+      kind: 'working',
+      reps: null,
+      load: null,
+      rir: null,
+      durationSec: 45,
+      distance: null,
+    };
+  }
+  return {
+    kind: 'working',
+    reps: { min: 8, max: 12 },
+    load: null,
+    rir: 2,
+    durationSec: null,
+    distance: null,
+  };
+}
+
+export function RoutineEditorView({
+  existing,
+  existingFolders,
+  activeWorkoutId = null,
+  onSaved,
+  onStart,
+  onResume,
+  onCancel,
+  headingLevel = 2,
+}: RoutineEditorViewProps) {
+  const settings = useSettings();
+  const massUnit = settings.units.mass;
+  const effortMode = settings.training.effort;
+  const defaultDistanceUnit: DistanceUnit = settings.units.length === 'in' ? 'mi' : 'km';
+  const sep = decimalSeparatorFor();
+  const { byId: exercisesById } = useAllExercises();
+
+  const readOnly = existing !== null && isReadOnlyRecord('routines', existing);
+
+  const syncKey = existing ? `${existing.id}:${existing.hlc}` : 'new';
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+
+  const [name, setName] = useState(existing?.name ?? '');
+  const [folder, setFolder] = useState(existing?.folder ?? '');
+  const [notes, setNotes] = useState(existing?.notes ?? '');
+  const [slots, setSlots] = useState<RoutineExercise[]>(() =>
+    existing
+      ? existing.exercises.map((slot) => ({
+          ...slot,
+          sets: slot.sets.map((s) => ({ ...s })),
+          progression: { ...slot.progression },
+        }))
+      : [],
+  );
+  // Remembers each set row's last distance unit so clearing & retyping a value never silently changes its unit.
+  const [distanceUnits, setDistanceUnits] = useState<Record<string, DistanceUnit>>(() => {
+    const init: Record<string, DistanceUnit> = {};
+    if (existing) {
+      for (const slot of existing.exercises) {
+        slot.sets.forEach((s, idx) => {
+          if (s.distance) init[`${slot.key}:${String(idx)}`] = s.distance.unit;
+        });
+      }
+    }
+    return init;
+  });
+
+  // Raw increment strings per slot key so free-typed decimal text stays intact until blur/save.
+  const [incrementTexts, setIncrementTexts] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    for (const slot of existing?.exercises ?? []) {
+      map[slot.key] = slot.progression.increment
+        ? formatNumDraft(slot.progression.increment.value, 2)
+        : '';
+    }
+    return map;
+  });
+  const [dirty, setDirty] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [slotErrors, setSlotErrors] = useState<Record<string, string>>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [showVolumePreview, setShowVolumePreview] = useState(true);
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const [pickerState, setPickerState] = useState<{
+    readonly open: boolean;
+    readonly mode: 'add' | 'replace';
+    readonly replaceKey: string | null;
+    readonly opener: HTMLElement | null;
+  }>({ open: false, mode: 'add', replaceKey: null, opener: null });
+  const [fitsOnly, setFitsOnly] = useState(false);
+  const dragIndexRef = useRef<number | null>(null);
+
+  if (prevSyncKey !== syncKey) {
+    setPrevSyncKey(syncKey);
+    setName(existing?.name ?? '');
+    setFolder(existing?.folder ?? '');
+    setNotes(existing?.notes ?? '');
+    setSlots(
+      existing
+        ? existing.exercises.map((slot) => ({
+            ...slot,
+            sets: slot.sets.map((s) => ({ ...s })),
+            progression: { ...slot.progression },
+          }))
+        : [],
+    );
+    const nextInc: Record<string, string> = {};
+    for (const slot of existing?.exercises ?? []) {
+      nextInc[slot.key] = slot.progression.increment
+        ? formatNumDraft(slot.progression.increment.value, 2)
+        : '';
+    }
+    setIncrementTexts(nextInc);
+    setDirty(false);
+    setNameError(null);
+    setSlotErrors({});
+    setSaveError(null);
+  }
+
+  const sizeCandidate = useMemo(
+    () => ({
+      ...(existing ? { id: existing.id } : {}),
+      name: name.trim() || 'Routine',
+      folder: folder.trim(),
+      notes: notes.trim(),
+      archived: existing?.archived ?? false,
+      exercises: slots,
+    }),
+    [existing, folder, name, notes, slots],
+  );
+
+  const currentSizeGuard = useMemo(() => validateRoutineSizeGuard(sizeCandidate), [sizeCandidate]);
+
+  const canAddExerciseGuard = useMemo(() => {
+    if (slots.length >= ROUTINE_EXERCISES_MAX) {
+      return { ok: false as const, reason: ROUTINE_COPY.maxExercises };
+    }
+    const probeSlot: RoutineExercise = {
+      key: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+      supersetGroup: null,
+      restSec: null,
+      notes: '',
+      sets: [
+        {
+          kind: 'working',
+          reps: { min: 8, max: 12 },
+          load: null,
+          rir: 2,
+          durationSec: null,
+          distance: null,
+        },
+      ],
+      progression: { rule: 'double', increment: null },
+    };
+    const res = validateRoutineSizeGuard({
+      ...sizeCandidate,
+      exercises: [...slots, probeSlot],
+    });
+    return res.ok ? { ok: true as const } : { ok: false as const, reason: res.reason };
+  }, [sizeCandidate, slots]);
+
+  const sessionVolume = useMemo(
+    () => computeRoutineMuscleVolume(slots, exercisesById),
+    [exercisesById, slots],
+  );
+
+  const updateSlot = (slotKey: string, updater: (slot: RoutineExercise) => RoutineExercise) => {
+    setSlots((prev) => prev.map((s) => (s.key === slotKey ? updater(s) : s)));
+    setDirty(true);
+    setSaveError(null);
+  };
+
+  const handleAddExercise = (ex: ExerciseRecord) => {
+    const newSlot: RoutineExercise = {
+      key: crypto.randomUUID(),
+      exerciseId: ex.id,
+      supersetGroup: null,
+      restSec: null,
+      notes: '',
+      sets: Array.from({ length: 3 }, () =>
+        defaultPlannedSetForMode(ex.trackingMode, defaultDistanceUnit),
+      ),
+      progression: { rule: 'double', increment: null },
+    };
+    const check = validateRoutineSizeGuard({
+      ...sizeCandidate,
+      exercises: [...slots, newSlot],
+    });
+    if (!check.ok) {
+      setSaveError(check.reason);
+      return;
+    }
+    setSlots((prev) => [...prev, newSlot]);
+    setIncrementTexts((prev) => ({ ...prev, [newSlot.key]: '' }));
+    setDirty(true);
+    setSaveError(null);
+  };
+
+  const handleReplaceExercise = (slotKey: string, ex: ExerciseRecord) => {
+    updateSlot(slotKey, (slot) => ({
+      ...slot,
+      exerciseId: ex.id,
+      sets:
+        slot.sets.length > 0
+          ? slot.sets
+          : [defaultPlannedSetForMode(ex.trackingMode, defaultDistanceUnit)],
+    }));
+  };
+
+  const handleMoveSlot = (fromIdx: number, toIdx: number) => {
+    if (toIdx < 0 || toIdx >= slots.length || fromIdx === toIdx) return;
+    setSlots((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      if (moved) next.splice(toIdx, 0, moved);
+      return next;
+    });
+    setDirty(true);
+  };
+
+  const handleRemoveSlot = (slotKey: string) => {
+    setSlots((prev) => prev.filter((s) => s.key !== slotKey));
+    setDirty(true);
+    setSaveError(null);
+  };
+
+  const checkCanAddSetForSlot = (
+    slot: RoutineExercise,
+    trackingMode: ExerciseRecord['trackingMode'],
+  ): { readonly ok: true } | { readonly ok: false; readonly reason: string } => {
+    if (slot.sets.length >= PLANNED_SETS_MAX) {
+      return { ok: false, reason: ROUTINE_COPY.maxPlannedSets };
+    }
+    const last = slot.sets[slot.sets.length - 1];
+    const nextSet: PlannedSet = last
+      ? {
+          ...last,
+          reps: last.reps ? { ...last.reps } : null,
+          load: last.load ? { ...last.load } : null,
+          distance: last.distance ? { ...last.distance } : null,
+        }
+      : defaultPlannedSetForMode(trackingMode, defaultDistanceUnit);
+
+    const nextSlots = slots.map((s) =>
+      s.key === slot.key ? { ...s, sets: [...s.sets, nextSet] } : s,
+    );
+    const check = validateRoutineSizeGuard({ ...sizeCandidate, exercises: nextSlots });
+    return check.ok ? { ok: true } : { ok: false, reason: check.reason };
+  };
+
+  const handleAddSet = (slot: RoutineExercise, trackingMode: ExerciseRecord['trackingMode']) => {
+    const guard = checkCanAddSetForSlot(slot, trackingMode);
+    if (!guard.ok) {
+      setSaveError(guard.reason);
+      return;
+    }
+    const last = slot.sets[slot.sets.length - 1];
+    const nextSet: PlannedSet = last
+      ? {
+          ...last,
+          reps: last.reps ? { ...last.reps } : null,
+          load: last.load ? { ...last.load } : null,
+          distance: last.distance ? { ...last.distance } : null,
+        }
+      : defaultPlannedSetForMode(trackingMode, defaultDistanceUnit);
+    updateSlot(slot.key, (s) => ({ ...s, sets: [...s.sets, nextSet] }));
+  };
+
+  const handleUpdateSet = (
+    slotKey: string,
+    setIdx: number,
+    updater: (ps: PlannedSet) => PlannedSet,
+  ) => {
+    updateSlot(slotKey, (s) => ({
+      ...s,
+      sets: s.sets.map((ps, idx) => (idx === setIdx ? updater(ps) : ps)),
+    }));
+  };
+
+  const handleRemoveSet = (slotKey: string, setIdx: number) => {
+    updateSlot(slotKey, (s) => ({
+      ...s,
+      sets: s.sets.filter((_, idx) => idx !== setIdx),
+    }));
+  };
+
+  const handleSave = async () => {
+    if (readOnly || saving) return;
+    const trimmedName = name.trim();
+    if (trimmedName.length === 0) {
+      setNameError(ROUTINE_COPY.nameRequired);
+      return;
+    }
+    setNameError(null);
+
+    const nextErrors: Record<string, string> = {};
+    const finalizedSlots: RoutineExercise[] = slots.map((slot) => {
+      const ex = exercisesById.get(slot.exerciseId);
+      const mode = ex?.trackingMode ?? 'weightReps';
+      const rawInc = (incrementTexts[slot.key] ?? '').trim();
+      let inc = slot.progression.increment;
+      if (rawInc.length === 0) {
+        inc = null;
+      } else {
+        const parsed = parseDecimal(rawInc, { decimalSeparator: sep, allowNegative: false });
+        if (!parsed.ok || parsed.value <= 0) {
+          nextErrors[slot.key] = 'Enter a positive load increment or leave it blank.';
+        } else {
+          inc = { value: parsed.value, unit: massUnit };
+        }
+      }
+
+      if (mode === 'distanceTime') {
+        for (const ps of slot.sets) {
+          if (ps.distance !== null && !(ps.distance.value > 0)) {
+            nextErrors[slot.key] = ROUTINE_COPY.invalidDistance;
+          }
+        }
+      }
+
+      return {
+        ...slot,
+        notes: slot.notes.slice(0, SLOT_NOTE_MAX),
+        progression: {
+          rule: slot.progression.rule,
+          increment: inc,
+        },
+      };
+    });
+
+    if (Object.keys(nextErrors).length > 0) {
+      setSlotErrors(nextErrors);
+      return;
+    }
+    setSlotErrors({});
+
+    const record: PutInput<'routines'> = {
+      id: existing?.id ?? crypto.randomUUID(),
+      name: trimmedName.slice(0, NAME_MAX),
+      folder: folder.trim().slice(0, NAME_MAX),
+      notes: notes.trim().slice(0, NOTE_MAX),
+      archived: existing?.archived ?? false,
+      exercises: finalizedSlots,
+    };
+
+    const guard = validateRoutineSizeGuard(record);
+    if (!guard.ok) {
+      setSaveError(guard.reason);
+      return;
+    }
+
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const saved = await put('routines', record);
+      setDirty(false);
+      pushToast({ variant: 'success', message: `Saved ${saved.name}` });
+      onSaved(saved);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save routine.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRequestCancel = () => {
+    if (dirty) {
+      setDiscardDialogOpen(true);
+    } else {
+      onCancel?.();
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Top action bar — Start stays active even on read-only (v > known) routines */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          {existing && onStart ? (
+            activeWorkoutId && onResume ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<Play className="h-4 w-4" />}
+                onPress={() => {
+                  onResume(activeWorkoutId);
+                }}
+              >
+                Resume workout
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<Play className="h-4 w-4" />}
+                onPress={(e) => {
+                  onStart(existing, e.target instanceof HTMLElement ? e.target : null);
+                }}
+              >
+                Start
+              </Button>
+            )
+          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            onPress={() => {
+              setShowVolumePreview((prev) => !prev);
+            }}
+          >
+            {showVolumePreview ? 'Hide volume preview' : 'Show volume preview'}
+          </Button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {onCancel ? (
+            <Button variant="ghost" size="sm" onPress={handleRequestCancel}>
+              Cancel
+            </Button>
+          ) : null}
+          {!readOnly ? (
+            <Button
+              variant="primary"
+              size="sm"
+              isDisabled={saving || !currentSizeGuard.ok}
+              onPress={() => {
+                void handleSave();
+              }}
+            >
+              Save routine
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {!currentSizeGuard.ok ? <Banner variant="warning">{currentSizeGuard.reason}</Banner> : null}
+      {saveError && currentSizeGuard.ok ? <Banner variant="danger">{saveError}</Banner> : null}
+
+      {showVolumePreview ? (
+        <VolumePreviewPanel
+          mode="session"
+          title="Session volume & muscle preview"
+          volumes={sessionVolume}
+          headingLevel={headingLevel}
+        />
+      ) : null}
+
+      <ReadOnlyGuard isReadOnly={readOnly}>
+        <div className="flex flex-col gap-4">
+          <Card title="Routine details" headingLevel={headingLevel}>
+            <div className="flex flex-col gap-3">
+              <TextField
+                label="Routine name"
+                value={name}
+                maxLength={NAME_MAX}
+                isRequired
+                isDisabled={readOnly}
+                placeholder="e.g. Upper A"
+                {...(nameError ? { errorMessage: nameError } : {})}
+                onChange={(val) => {
+                  setName(val.slice(0, NAME_MAX));
+                  setDirty(true);
+                  if (nameError) setNameError(null);
+                }}
+              />
+
+              <div className="flex flex-col gap-1.5">
+                <TextField
+                  label="Folder (optional)"
+                  value={folder}
+                  maxLength={NAME_MAX}
+                  isDisabled={readOnly}
+                  placeholder="Leave blank for ungrouped"
+                  onChange={(val) => {
+                    setFolder(val.slice(0, NAME_MAX));
+                    setDirty(true);
+                  }}
+                />
+                {existingFolders.length > 0 && !readOnly ? (
+                  <div className="flex flex-wrap gap-1.5" aria-label="Existing folders">
+                    {existingFolders.map((f) => (
+                      <Button
+                        key={f}
+                        variant={folder === f ? 'soft' : 'ghost'}
+                        size="sm"
+                        onPress={() => {
+                          setFolder(f);
+                          setDirty(true);
+                        }}
+                      >
+                        {f}
+                      </Button>
+                    ))}
+                    {folder.length > 0 ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => {
+                          setFolder('');
+                          setDirty(true);
+                        }}
+                      >
+                        Clear folder
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              <TextAreaField
+                label="Notes (optional)"
+                value={notes}
+                maxLength={NOTE_MAX}
+                isDisabled={readOnly}
+                rows={2}
+                placeholder="Warm-up cues, focus, or timing notes…"
+                {...(notes.length >= NOTE_MAX - 200
+                  ? { description: `${String(notes.length)} / ${String(NOTE_MAX)} characters` }
+                  : {})}
+                onChange={(val) => {
+                  setNotes(val.slice(0, NOTE_MAX));
+                  setDirty(true);
+                }}
+              />
+            </div>
+          </Card>
+
+          {/* Exercise slots */}
+          <div className="flex flex-col gap-3">
+            {slots.map((slot, slotIdx) => {
+              const ex = exercisesById.get(slot.exerciseId) ?? null;
+              const exName = ex?.name ?? humanizeExerciseId(slot.exerciseId);
+              const mode = ex?.trackingMode ?? 'weightReps';
+              const addSetCheck = checkCanAddSetForSlot(slot, mode);
+              const slotErr = slotErrors[slot.key];
+
+              return (
+                <section
+                  key={slot.key}
+                  aria-label={exName}
+                  draggable={!readOnly}
+                  onDragStart={() => {
+                    dragIndexRef.current = slotIdx;
+                  }}
+                  onDragOver={(e) => {
+                    if (!readOnly) e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (!readOnly && dragIndexRef.current !== null) {
+                      handleMoveSlot(dragIndexRef.current, slotIdx);
+                      dragIndexRef.current = null;
+                    }
+                  }}
+                  className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-3 sm:p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      {!readOnly && slots.length > 1 ? (
+                        <span
+                          aria-hidden="true"
+                          title="Drag to reorder"
+                          className="inline-flex cursor-grab text-fg-tertiary"
+                        >
+                          <GripVertical className="h-5 w-5" />
+                        </span>
+                      ) : null}
+                      <h3 className="m-0 min-w-0 break-words text-[length:var(--text-base)] font-semibold text-fg">
+                        {slotIdx + 1}. {exName}
+                      </h3>
+                    </div>
+
+                    {!readOnly ? (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <IconButton
+                          aria-label={`Move ${exName} up`}
+                          isDisabled={slotIdx === 0}
+                          onPress={() => {
+                            handleMoveSlot(slotIdx, slotIdx - 1);
+                          }}
+                        >
+                          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                        </IconButton>
+                        <IconButton
+                          aria-label={`Move ${exName} down`}
+                          isDisabled={slotIdx === slots.length - 1}
+                          onPress={() => {
+                            handleMoveSlot(slotIdx, slotIdx + 1);
+                          }}
+                        >
+                          <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                        </IconButton>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onPress={(e) => {
+                            setPickerState({
+                              open: true,
+                              mode: 'replace',
+                              replaceKey: slot.key,
+                              opener: e.target instanceof HTMLElement ? e.target : null,
+                            });
+                          }}
+                        >
+                          Swap
+                        </Button>
+                        <IconButton
+                          aria-label={`Remove ${exName}`}
+                          onPress={() => {
+                            handleRemoveSlot(slot.key);
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4 text-danger-text" aria-hidden="true" />
+                        </IconButton>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {slotErr ? <Banner variant="danger">{slotErr}</Banner> : null}
+
+                  {/* Progression rule, increment, rest override, superset */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Select
+                      label="Progression rule"
+                      options={PROGRESSION_RULE_OPTIONS}
+                      selectedKey={slot.progression.rule}
+                      isDisabled={readOnly}
+                      onSelectionChange={(key) => {
+                        updateSlot(slot.key, (s) => ({
+                          ...s,
+                          progression: { ...s.progression, rule: key as ProgressionRule },
+                        }));
+                      }}
+                    />
+
+                    <TextField
+                      label={`Load increment (${massUnit}, optional)`}
+                      inputMode="decimal"
+                      isDisabled={readOnly || slot.progression.rule === 'none'}
+                      value={incrementTexts[slot.key] ?? ''}
+                      placeholder="Exercise default"
+                      onChange={(val) => {
+                        setIncrementTexts((prev) => ({ ...prev, [slot.key]: val }));
+                        setDirty(true);
+                      }}
+                    />
+
+                    <TextField
+                      label="Superset label (optional)"
+                      maxLength={40}
+                      isDisabled={readOnly}
+                      value={slot.supersetGroup ?? ''}
+                      placeholder="e.g. A"
+                      onChange={(val) => {
+                        const trimmed = val.trim().slice(0, 40);
+                        updateSlot(slot.key, (s) => ({
+                          ...s,
+                          supersetGroup: trimmed.length > 0 ? trimmed : null,
+                        }));
+                      }}
+                    />
+
+                    <NumberField
+                      label="Rest override (seconds, 0 = default)"
+                      isDisabled={readOnly}
+                      value={slot.restSec ?? 0}
+                      minValue={0}
+                      maxValue={3600}
+                      step={15}
+                      unit="s"
+                      formatOptions={{ useGrouping: false }}
+                      onChange={(val) => {
+                        updateSlot(slot.key, (s) => ({
+                          ...s,
+                          restSec: val > 0 ? Math.min(3600, Math.round(val)) : null,
+                        }));
+                      }}
+                    />
+                  </div>
+
+                  <TextAreaField
+                    label="Slot notes (optional)"
+                    value={slot.notes}
+                    maxLength={SLOT_NOTE_MAX}
+                    isDisabled={readOnly}
+                    rows={2}
+                    placeholder="Tempo, pause, grip or setup cue…"
+                    {...(slot.notes.length >= SLOT_NOTE_MAX - 100
+                      ? {
+                          description: `${String(slot.notes.length)} / ${String(SLOT_NOTE_MAX)} characters`,
+                        }
+                      : {})}
+                    onChange={(val) => {
+                      updateSlot(slot.key, (s) => ({
+                        ...s,
+                        notes: val.slice(0, SLOT_NOTE_MAX),
+                      }));
+                    }}
+                  />
+
+                  {/* Planned sets table */}
+                  <div className="flex flex-col gap-2">
+                    <span className="text-[length:var(--text-sm)] font-medium text-fg">
+                      Planned sets ({slot.sets.length} / {PLANNED_SETS_MAX})
+                    </span>
+
+                    <div className="flex flex-col gap-2">
+                      {slot.sets.map((ps, setIdx) => {
+                        const effortLabel = effortMode === 'rpe' ? 'Target RPE' : 'Target RIR';
+
+                        return (
+                          <div
+                            key={`${slot.key}-set-${String(setIdx)}`}
+                            className="flex flex-wrap items-end gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-2.5"
+                          >
+                            <div className="w-28">
+                              <Select
+                                label={`Set ${String(setIdx + 1)} kind`}
+                                options={SET_KIND_OPTIONS}
+                                selectedKey={ps.kind}
+                                isDisabled={readOnly}
+                                onSelectionChange={(key) => {
+                                  handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                    ...prev,
+                                    kind: key as SetKind,
+                                  }));
+                                }}
+                              />
+                            </div>
+
+                            {mode === 'weightReps' || mode === 'weightTime' ? (
+                              <div className="w-28">
+                                <DecimalDraftField
+                                  label={`Load (${massUnit})`}
+                                  value={ps.load?.value ?? null}
+                                  placeholder="Auto"
+                                  isDisabled={readOnly}
+                                  allowNegative={ex?.loadType === 'bodyweight'}
+                                  decimalSeparator={sep}
+                                  onCommit={(val) => {
+                                    if (val === null) {
+                                      handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                        ...prev,
+                                        load: null,
+                                      }));
+                                    } else if (Number.isFinite(val)) {
+                                      handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                        ...prev,
+                                        load: { value: val, unit: massUnit },
+                                      }));
+                                    }
+                                  }}
+                                />
+                              </div>
+                            ) : null}
+
+                            {mode === 'weightReps' || mode === 'reps' ? (
+                              <>
+                                <div className="w-24">
+                                  <NumberField
+                                    label="Min reps"
+                                    isDisabled={readOnly}
+                                    value={ps.reps?.min ?? 8}
+                                    minValue={1}
+                                    maxValue={1000}
+                                    step={1}
+                                    formatOptions={{ useGrouping: false }}
+                                    onChange={(val) => {
+                                      const min = Math.max(1, Math.min(1000, Math.round(val)));
+                                      handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                        ...prev,
+                                        reps: { min, max: Math.max(min, prev.reps?.max ?? min) },
+                                      }));
+                                    }}
+                                  />
+                                </div>
+                                <div className="w-24">
+                                  <NumberField
+                                    label="Max reps"
+                                    isDisabled={readOnly}
+                                    value={ps.reps?.max ?? ps.reps?.min ?? 12}
+                                    minValue={1}
+                                    maxValue={1000}
+                                    step={1}
+                                    formatOptions={{ useGrouping: false }}
+                                    onChange={(val) => {
+                                      const max = Math.max(1, Math.min(1000, Math.round(val)));
+                                      handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                        ...prev,
+                                        reps: { min: Math.min(max, prev.reps?.min ?? max), max },
+                                      }));
+                                    }}
+                                  />
+                                </div>
+                              </>
+                            ) : null}
+
+                            {mode === 'distanceTime' ? (
+                              <>
+                                <div className="w-28">
+                                  <DecimalDraftField
+                                    label="Distance"
+                                    value={ps.distance?.value ?? null}
+                                    placeholder="e.g. 5"
+                                    isDisabled={readOnly}
+                                    decimalSeparator={sep}
+                                    onCommit={(val, raw) => {
+                                      if (val === null && raw === '') {
+                                        handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                          ...prev,
+                                          distance: null,
+                                        }));
+                                        setSlotErrors((prev) =>
+                                          Object.fromEntries(
+                                            Object.entries(prev).filter(([k]) => k !== slot.key),
+                                          ),
+                                        );
+                                        return;
+                                      }
+                                      if (val !== null && Number.isFinite(val) && val > 0) {
+                                        const rememberedUnit =
+                                          distanceUnits[`${slot.key}:${String(setIdx)}`];
+                                        handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                          ...prev,
+                                          distance: {
+                                            value: val,
+                                            unit:
+                                              prev.distance?.unit ??
+                                              rememberedUnit ??
+                                              defaultDistanceUnit,
+                                          },
+                                        }));
+                                        setSlotErrors((prev) =>
+                                          Object.fromEntries(
+                                            Object.entries(prev).filter(([k]) => k !== slot.key),
+                                          ),
+                                        );
+                                      } else {
+                                        setSlotErrors((prev) => ({
+                                          ...prev,
+                                          [slot.key]: ROUTINE_COPY.invalidDistance,
+                                        }));
+                                      }
+                                    }}
+                                  />
+                                </div>
+                                <div className="w-24">
+                                  <Select
+                                    label="Unit"
+                                    options={DISTANCE_UNIT_OPTIONS}
+                                    selectedKey={
+                                      ps.distance?.unit ??
+                                      distanceUnits[`${slot.key}:${String(setIdx)}`] ??
+                                      defaultDistanceUnit
+                                    }
+                                    isDisabled={readOnly}
+                                    onSelectionChange={(key) => {
+                                      const nextUnit = key as DistanceUnit;
+                                      setDistanceUnits((prev) => ({
+                                        ...prev,
+                                        [`${slot.key}:${String(setIdx)}`]: nextUnit,
+                                      }));
+                                      handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                        ...prev,
+                                        distance: prev.distance
+                                          ? { value: prev.distance.value, unit: nextUnit }
+                                          : { value: nextUnit === 'm' ? 400 : 1, unit: nextUnit },
+                                      }));
+                                    }}
+                                  />
+                                </div>
+                              </>
+                            ) : null}
+
+                            {mode === 'time' || mode === 'distanceTime' || mode === 'weightTime' ? (
+                              <div className="w-28">
+                                <NumberField
+                                  label="Duration (s)"
+                                  isDisabled={readOnly}
+                                  value={ps.durationSec ?? 0}
+                                  minValue={0}
+                                  maxValue={86400}
+                                  step={15}
+                                  unit="s"
+                                  formatOptions={{ useGrouping: false }}
+                                  onChange={(val) => {
+                                    handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                      ...prev,
+                                      durationSec: Math.max(0, Math.round(val)),
+                                    }));
+                                  }}
+                                />
+                              </div>
+                            ) : null}
+
+                            {effortMode !== 'off' ? (
+                              <div className="w-28">
+                                <DecimalDraftField
+                                  label={effortLabel}
+                                  value={
+                                    ps.rir === null
+                                      ? null
+                                      : effortMode === 'rpe'
+                                        ? Number((10 - ps.rir).toPrecision(4))
+                                        : ps.rir
+                                  }
+                                  placeholder="—"
+                                  isDisabled={readOnly}
+                                  decimalSeparator={sep}
+                                  maxFractionDigits={1}
+                                  onCommit={(val) => {
+                                    if (val === null) {
+                                      handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                        ...prev,
+                                        rir: null,
+                                      }));
+                                      return;
+                                    }
+                                    if (!Number.isFinite(val)) return;
+                                    if (effortMode === 'rpe') {
+                                      if (val >= 1 && val <= 10) {
+                                        const storedRir = Number((10 - val).toPrecision(4));
+                                        handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                          ...prev,
+                                          rir: storedRir,
+                                        }));
+                                      }
+                                    } else if (val >= 0 && val <= 10) {
+                                      handleUpdateSet(slot.key, setIdx, (prev) => ({
+                                        ...prev,
+                                        rir: val,
+                                      }));
+                                    }
+                                  }}
+                                />
+                              </div>
+                            ) : null}
+
+                            {!readOnly ? (
+                              <IconButton
+                                aria-label={`Remove set ${String(setIdx + 1)} from ${exName}`}
+                                onPress={() => {
+                                  handleRemoveSet(slot.key, setIdx);
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4 text-fg-muted" aria-hidden="true" />
+                              </IconButton>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {!readOnly ? (
+                      <div className="flex flex-col gap-1">
+                        <div>
+                          <Button
+                            variant="soft"
+                            size="sm"
+                            leadingIcon={<Plus className="h-4 w-4" />}
+                            isDisabled={!addSetCheck.ok}
+                            onPress={() => {
+                              handleAddSet(slot, mode);
+                            }}
+                          >
+                            Add planned set
+                          </Button>
+                        </div>
+                        {!addSetCheck.ok ? (
+                          <p className="m-0 text-[length:var(--text-xs)] text-warning-text">
+                            {addSetCheck.reason}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                </section>
+              );
+            })}
+
+            {!readOnly ? (
+              <div className="flex flex-col gap-1">
+                <div>
+                  <Button
+                    variant="secondary"
+                    leadingIcon={<Plus className="h-4 w-4" />}
+                    isDisabled={!canAddExerciseGuard.ok}
+                    onPress={(e) => {
+                      setPickerState({
+                        open: true,
+                        mode: 'add',
+                        replaceKey: null,
+                        opener: e.target instanceof HTMLElement ? e.target : null,
+                      });
+                    }}
+                  >
+                    Add exercise
+                  </Button>
+                </div>
+                {!canAddExerciseGuard.ok ? (
+                  <p className="m-0 text-[length:var(--text-xs)] text-warning-text">
+                    {canAddExerciseGuard.reason}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </ReadOnlyGuard>
+
+      <AddExerciseSheet
+        isOpen={pickerState.open}
+        onOpenChange={(open) => {
+          setPickerState((prev) => ({ ...prev, open }));
+        }}
+        mode={pickerState.mode}
+        targetExercise={
+          pickerState.replaceKey
+            ? (exercisesById.get(
+                slots.find((s) => s.key === pickerState.replaceKey)?.exerciseId ?? '',
+              ) ?? null)
+            : null
+        }
+        excludeIds={[]}
+        fitsOnly={fitsOnly}
+        onFitsOnlyChange={setFitsOnly}
+        opener={pickerState.opener}
+        onPick={(ex) => {
+          if (pickerState.mode === 'replace' && pickerState.replaceKey) {
+            handleReplaceExercise(pickerState.replaceKey, ex);
+          } else {
+            handleAddExercise(ex);
+          }
+        }}
+      />
+
+      <AlertDialog
+        isOpen={discardDialogOpen}
+        onOpenChange={setDiscardDialogOpen}
+        title={ROUTINE_COPY.unsavedChangesTitle}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setDiscardDialogOpen(false);
+              }}
+            >
+              Keep editing
+            </Button>
+            <Button
+              variant="danger"
+              onPress={() => {
+                setDiscardDialogOpen(false);
+                onCancel?.();
+              }}
+            >
+              Discard changes
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0">{ROUTINE_COPY.unsavedChangesBody}</p>
+      </AlertDialog>
+    </div>
+  );
+}

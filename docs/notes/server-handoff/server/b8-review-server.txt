@@ -1,0 +1,61 @@
+Task: B8 review (independent; read-only except docs/notes/B8-review.md).
+
+You are the independent reviewer of task B8 (Account, settings, data, about, diagnostics, install and update UX). The author (gemini-4-carbon-high) is committing docs/notes/B8.md on Kav1n/b8-settings now; read it as soon as it lands (Outcome, Files changed, Decisions and spec-versus-code differences, the coordinator-approved items, Open issues, Full gate). Your task file is
+docs/task-specs/reviews/B8-review.md; read docs/task-specs/reviews/_feature-review-common.md first and do everything
+in both. Where your task file names a C:/Users/... worktree or a placeholder, use these:
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b8-review
+- Branch: Kav1n/b8-review (HEAD 2f7d20a)
+- Base for the diff: 2fc94e0. Review git diff 2fc94e0...HEAD plus git log 2fc94e0..HEAD; 2fc94e0 is the tip of B6a's branch Kav1n/b6a-training, where B8 started (it merges the integration branch at bb16001), so that three-dot diff is B8's own work. After the fast-forward, HEAD also contains a merge of the integration branch at 0ab3632: review only how that merge combined B8 with integration, not the code that came in from integration. Your branch is Kav1n/b8-review; the author's branch is Kav1n/b8-settings. B8-review.md's {WORKTREE} is the author's worktree; you work in yours, above.
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4959
+  (npm ci has already run in this worktree; use port 4959.) There is no scripts/env.ps1 step and no PowerShell rule
+  here. Build the fixture data bundles with npm run data:ensure if the app or E2E needs them.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+  1. Heavy runs wait in one shared queue for both projects on this server. Run your full gate, every Playwright run of
+     more than one spec file, coverage runs and repeat or flake loops through
+     /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+     runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place
+     in the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer
+     of about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+  2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+  3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed
+     lints only the files changed against the integration branch, and the typecheck is incremental.
+  4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+     --project=desktop-chromium otherwise.
+  5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+     Never start a dev server for E2E.
+- Full CI in reviews (coordinator ruling, 2026-12-07 22:55; it replaces the common file's "run the full CI" step).
+  The shared queue is the bottleneck, and the coordinator runs the full CI on the merged result anyway. Skip the full
+  CI when the author's final gate (see the author's note) ran on the same app code as the HEAD you review; later
+  commits that only merge integration tooling or docs, or only edit the note, count as the same. Instead run, outside
+  the queue: npm run lint:changed, npm run typecheck, the unit tests of the changed files, one npm run build plus
+  npm run check:bundle, and the task's E2E specs one spec file per run (desktop-chromium; WebKit where a check needs
+  Safari behaviour). Run the full CI through the queue only when that gate is missing, failed in a spec the task
+  touches, or ran on different app code. Say in your note which of the two you did and why.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec B8 doesn't touch, rerun that test alone with --workers=1 and report both
+  runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Integration skips
+  the body-photos Blob tests in Linux WebKit (K30).
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths; ESLint ignores .shots/). Where your
+  task file asks you to copy a spec to "the OS temp dir", use /tmp. Commit only docs/notes/B8-review.md, as
+  `docs(notes): B8 review`, then push the branch: git push origin HEAD:Kav1n/b8-review
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- History: the author built B8 stacked on B6a's branch at 2fc94e0 and pushed 2f7d20a (commits a90daf0..2f7d20a). Its full gate is queued in the shared line (heavy.sh ticket 51) and has not run yet. On the coordinator's instruction the author is now committing docs/notes/B8.md and then merging the local integration branch Kav1n/feat-fitness-nutrition-app at 0ab3632 (B7c, B6a fix round 3, B5b-1, B5b-2, B5c, K24-shell and a test-timeout change) in its own worktree b8-settings; never edit, build or run tests there. git merge-tree predicts conflicts only in apps/web/src/lib/storage.ts and apps/web/src/lib/storage.test.ts.
+- Parallel start: to save time you start before the merge lands. Review B8's own work at 2f7d20a first. Read the note when it appears on the author's branch (git show Kav1n/b8-settings:docs/notes/B8.md; worktrees share refs). The coordinator messages you when the integration merge is pushed and checked; then run git merge --ff-only Kav1n/b8-settings in your worktree (your branch has no commits of its own until your note, so it fast-forwards; don't commit your note before that), review the merge commit's conflict resolutions (git show --remerge-diff <merge>) and any commit after it, and rerun the checks those commits affect. After the fast-forward, use git diff 0ab3632...HEAD for B8's work so integration's own changes drop out. Your final verdict covers that final HEAD. If you finish everything else before the message comes, say so with a status message to the coordinator and wait; don't send worker_done before you have reviewed the merge.
+- Full CI: skip it, whatever the template's missing-gate rule, B8-review.md:23-24 and its Output line say. The author's gate (ticket 51) runs on the merged HEAD you fast-forward to, and the coordinator's batch CI runs the full CI on the merged result before anything is pushed. Where the review file asks for the npm run ci result, write "full CI skipped (coordinator ruling 2026-12-08 01:25 UTC; the author's gate runs on the merged HEAD)". Coverage of features/settings/** and features/account/**: take it from the gate section of the author's note if it has landed by the time you finish; otherwise check the coverage thresholds B8 added to vitest.config.ts and say the gate enforces them. Don't start a coverage run yourself (coverage runs are heavy). Run the targeted checks instead: npm run lint:changed, npm run typecheck, the unit tests of the changed files (apps/web/src/features/account, apps/web/src/features/settings, app/Shell.test.tsx, app/pwa.test.ts, app/registry.test.ts, db/dataRoutes.test.ts, sync/account.test.ts, lib/storage.test.ts) and the apps/server routing tests, one npm run build plus npm run check:bundle, and B8's E2E specs one file per run on desktop-chromium (e2e/account-flows, settings-general, data-portability, about-diagnostics and sync .spec.ts), plus iphone-webkit only where a check needs Safari or the phone layout (the install card, the Step 2 navigation blocker, downloads and share).
+- Coordinator-approved deviations (msg_9f62dcab0060, 2026-12-07 22:20 UTC); the note should list them as approved, so they are not findings, but check that each is built and tested as approved: (1) a separate optional contribution field loadUpdateDeferral?: () => Promise<() => string | null> next to the spec's useUpdateDeferral. Shell renders one lazy probe per loader that starts the import only while useUpdateWaiting() is true, so no training or db chunk loads at startup; a pending loader counts as deferring (no Restart toast mid-workout, applyUpdate() a no-op); a rejected import is log()ged and counts as null. Settings contributes it through features/settings/updateDeferral.ts. Read focus item 10's "one <UpdateDeferralProbe> per hook" with that in mind. (2) Minimal additive edits in apps/web/src/sync/account.ts and its test: 'payloadTooLarge' from payload_too_large (413), plus only those other codes the server's account routes can actually return; the recoverFinish 401 maps to 'expired' through a new On401 option, and the recoverStart 401 stays 'wrongKey'. (3) Two-step signup, recover, reset and "Generate a new recovery kit": Step 1 makes the single call; Step 2 is in-page (Copy, Download, Print, then the two-group confirmation); the signed-in redirect runs only in beforeLoad, so Step 2 stays mounted; confirmation writes settings.recoveryKitCheckedAt, navigates to /account and shows the spec's message; "Create account & upload local data" sits on the Step 1 submit; until the kit is confirmed, a TanStack Router blocker and a beforeunload prompt guard Step 2. Someone who leaves Step 2 anyway is a recorded follow-up, not a finding.
+- The /data routing fix (coordinator-approved 2026-12-08 00:37 UTC, msg_62d233870749): exact /data navigations get the SPA shell in apps/server/src/spa.ts and in the service worker's apps/web/src/db/dataRoutes.ts; /data/ and /data/* stay file-only 404s, and so does a non-navigation request to /data. It touches the server and the service worker, so probe it: query strings and fragments, encoded slashes and dots (/data%2F..., /data/%2e%2e/), case (/DATA, /Data), a trailing slash, HEAD as well as GET, and that real files under /data/ are still served as files and never get the shell. Q2, the security review, looks at it again later.
+- B4b follow-ups the brief gave B8: the account screens use the @/sync account API (the lazy account-* chunk), Diagnostics exposes benchmarkKdf(), main.tsx passes __APP_VERSION__ as boot's appVersion, and e2e/sync.spec.ts drives the real account UI with apps/web/src/sync/testing/ and e2e/support/sync-harness.ts deleted. Check that the sync E2E coverage didn't shrink against the harness version (git show 2fc94e0:e2e/sync.spec.ts).
+- The brief told B8 to add __APP_VERSION__ and __BUILD_HASH__ in apps/web/vite.config.ts next to __UPC_RELEASE__, declared in apps/web/src/vite-env.d.ts. The pending BND-preload task also edits apps/web/vite.config.ts; the coordinator resolves that overlap when merging, so it is not a finding.
+- The machine runs at a load of about 30 on 8 cores. 2f7d20a does not have K24-shell's focus fix, so before the fast-forward a WebKit failure at e2e/shell.spec.ts:92 or :133 is the known K24 bug, not B8's; after it, they should pass.
+- Bundle rule: B8 may add at most 1.5 KB gzip to the initial route. The brief capped B8 at +1.5 KB against 189.47 KB at 2fc94e0. Since 2026-12-07 22:49 UTC (msg_16579e7f6513), growth of the modulepreload lists and of the hosts split doesn't count against the cap; it is reported separately. After the fast-forward, compare with integration f5a09b7, which measures about 193.88 KB (the coordinator's batch CI: check:bundle passed with 6.12 KB headroom); the author reports its after-merge number. Check that fflate, oss-notices.json, the account flows and the data and diagnostics pages stay out of the initial route, and report the initial-route size as the review file asks.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

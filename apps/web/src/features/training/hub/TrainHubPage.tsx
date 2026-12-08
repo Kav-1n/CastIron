@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { BookOpen, Dumbbell, History, Play, Plus } from 'lucide-react';
+import { BookOpen, Calendar, Dumbbell, History, ListChecks, Play } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { listAll } from '@/db';
@@ -19,7 +19,9 @@ import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { startEmptyWorkout } from '../actions';
 import { GymSwitcher } from '../components/GymSwitcher';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
+import { usePrograms, useRoutines } from '../routines/data';
 import {
+  EXTRA_HUB_SECTIONS,
   sortHubSections,
   type TrainHubSectionContext,
   type TrainHubSectionDescriptor,
@@ -27,7 +29,6 @@ import {
 
 function PrimaryActionSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     if (!ctx.activeWorkout) return;
@@ -40,62 +41,29 @@ function PrimaryActionSection({ ctx }: { readonly ctx: TrainHubSectionContext })
   }, [ctx.activeWorkout]);
 
   const active = ctx.activeWorkout;
-  if (active) {
-    const elapsed = Math.max(0, Math.floor((nowMs - active.startedAt) / 1000));
-    return (
-      <Card
-        variant="highlight"
-        title={`Workout in progress · ${active.name || 'Workout'} (${formatDuration(elapsed, 'elapsed')})`}
-      >
-        <div className="flex flex-col gap-3">
-          <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-            {active.exercises.length} {active.exercises.length === 1 ? 'exercise' : 'exercises'}{' '}
-            added. Pick up right where you left off.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="primary"
-              size="lg"
-              leadingIcon={<Play className="h-4 w-4" />}
-              onPress={() => {
-                ctx.onResume(active.id);
-              }}
-            >
-              Resume workout
-            </Button>
-            <GymSwitcher />
-          </div>
-        </div>
-      </Card>
-    );
-  }
+  if (!active) return null;
 
+  const elapsed = Math.max(0, Math.floor((nowMs - active.startedAt) / 1000));
   return (
-    <Card title={ctx.completedWorkouts.length === 0 ? 'Start lifting' : 'Quick start'}>
+    <Card
+      variant="highlight"
+      title={`Workout in progress · ${active.name || 'Workout'} (${formatDuration(elapsed, 'elapsed')})`}
+    >
       <div className="flex flex-col gap-3">
         <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-          {ctx.completedWorkouts.length === 0
-            ? 'Log your first session offline. Every set saves instantly on this device and never gets lost.'
-            : 'Start an empty workout in one tap and add exercises as you go.'}
+          {active.exercises.length} {active.exercises.length === 1 ? 'exercise' : 'exercises'}{' '}
+          added. Pick up right where you left off.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="primary"
             size="lg"
-            isDisabled={starting}
-            leadingIcon={<Plus className="h-5 w-5" />}
+            leadingIcon={<Play className="h-4 w-4" />}
             onPress={() => {
-              void (async () => {
-                setStarting(true);
-                try {
-                  await ctx.onStartEmpty();
-                } finally {
-                  setStarting(false);
-                }
-              })();
+              ctx.onResume(active.id);
             }}
           >
-            Start empty workout
+            Resume workout
           </Button>
           <GymSwitcher />
         </div>
@@ -105,8 +73,39 @@ function PrimaryActionSection({ ctx }: { readonly ctx: TrainHubSectionContext })
 }
 
 function QuickAccessSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
+  const routines = useRoutines();
+  const programs = usePrograms();
+  const activeRoutineCount = (routines ?? []).filter((r) => !r.archived).length;
+  const programCount = (programs ?? []).filter((p) => p.endedDay === null).length;
+
   return (
     <section aria-label="Training library and history" className="grid grid-cols-2 gap-3">
+      <Link
+        to="/train/routines"
+        className="flex min-h-[84px] flex-col justify-between gap-2 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 no-underline shadow-[var(--shadow-sm)] transition-colors hover:border-line-strong"
+      >
+        <ListChecks className="h-5 w-5 text-accent-text" aria-hidden="true" />
+        <div className="flex flex-col">
+          <span className="text-[length:var(--text-base)] font-semibold text-fg">Routines</span>
+          <span className="text-[length:var(--text-sm)] text-fg-muted">
+            {activeRoutineCount} {activeRoutineCount === 1 ? 'routine' : 'routines'}
+          </span>
+        </div>
+      </Link>
+
+      <Link
+        to="/train/programs"
+        className="flex min-h-[84px] flex-col justify-between gap-2 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 no-underline shadow-[var(--shadow-sm)] transition-colors hover:border-line-strong"
+      >
+        <Calendar className="h-5 w-5 text-accent-text" aria-hidden="true" />
+        <div className="flex flex-col">
+          <span className="text-[length:var(--text-base)] font-semibold text-fg">Programs</span>
+          <span className="text-[length:var(--text-sm)] text-fg-muted">
+            {programCount} {programCount === 1 ? 'program' : 'programs'}
+          </span>
+        </div>
+      </Link>
+
       <Link
         to="/train/exercises"
         className="flex min-h-[84px] flex-col justify-between gap-2 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 no-underline shadow-[var(--shadow-sm)] transition-colors hover:border-line-strong"
@@ -206,11 +205,12 @@ function RecentWorkoutsSection({ ctx }: { readonly ctx: TrainHubSectionContext }
   );
 }
 
-/** Built-in B6a hub sections. B6b appends Up next, Routines, Programs and Deload banner here. */
+/** Built-in hub sections plus `EXTRA_HUB_SECTIONS` from `hub/sections.ts`. */
 export const DEFAULT_HUB_SECTIONS: readonly TrainHubSectionDescriptor[] = [
   { id: 'primary-action', order: 20, column: 'left', Component: PrimaryActionSection },
   { id: 'quick-access', order: 30, column: 'left', Component: QuickAccessSection },
   { id: 'recent-workouts', order: 40, column: 'right', Component: RecentWorkoutsSection },
+  ...EXTRA_HUB_SECTIONS,
 ];
 
 export function TrainHubPage({
@@ -268,6 +268,18 @@ export function TrainHubPage({
             className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] bg-surface-selected px-3 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline"
           >
             Overview
+          </Link>
+          <Link
+            to="/train/routines"
+            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-sm)] font-medium text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg"
+          >
+            Routines
+          </Link>
+          <Link
+            to="/train/programs"
+            className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-sm)] font-medium text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg"
+          >
+            Programs
           </Link>
           <Link
             to="/train/exercises"

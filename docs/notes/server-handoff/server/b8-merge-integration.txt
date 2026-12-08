@@ -1,0 +1,15 @@
+Your ticket 51 is sixth in the shared line (NEN 45, 46, 47, then the coordinator's batch 3, then NEN 50), so it will not start for an hour or more. Use that time to put the gate on the code that will actually merge, and so the review can start now:
+
+1. Commit your note now. Copy your draft to docs/notes/B8.md, run npx prettier --write docs/notes/B8.md, mark the full-gate section "pending (ticket 51)", commit it as docs(notes): B8 and push. The reviewer (claude-sonnet-5-5) starts right away on your commits 2fc94e0..2f7d20a and needs the note.
+
+2. Then merge the local integration branch into yours: git merge Kav1n/feat-fitness-nutrition-app (local ref at 0ab3632; worktrees share refs; it is not on origin yet). It brings B7c, B6a fix round 3, B5b-1, B5b-2, B5c, K24-shell and the test-timeout change 38a89a3; the app code is f5a09b7, which the coordinator's batch CI is testing now. git merge-tree predicts conflicts only in apps/web/src/lib/storage.ts and apps/web/src/lib/storage.test.ts (B5c changed them in f47744d; you changed them in a90daf0). Keep both sides' behaviour and tests. Message: merge: integration (B7c, B6a fix round 3, B5b, B5c, K24-shell) into b8-settings.
+
+3. After the merge, targeted checks only: prettier --check on the files you resolved, npm run lint:changed (integration is now an ancestor, so it lints your files), npm run typecheck, the unit tests of storage.ts and of anything else the merge touched, one npm run build plus npm run check:bundle, and e2e/sync.spec.ts plus your settings and account specs that touch storage, one file per run on desktop-chromium. Push.
+
+4. Bundle: integration f5a09b7 measures about 193.88 KB gzip for the initial route (batch 2's check:bundle passed with 6.12 KB headroom). Report your after-merge number and the delta against 193.88; your cap stays 1.5 KB, and preload-list growth is reported separately and does not count.
+
+5. Leave ticket 51 in the line: when it starts it runs the full gate on whatever is checked out, so it will test the merged HEAD. If your ticket reaches place 1 in heavy.sh --status before the merge is committed and checked, cancel it (kill only your own heavy.sh process, after checking that /proc/<pid>/cwd is your worktree) and queue again once it is. Don't edit files while the gate runs.
+
+6. When the gate ends: fill in the gate section of the note (unit files and tests, E2E passed, skipped and failed, audit, bundle), push, and send worker_done as your brief says. A WebKit timeout in a spec you don't touch follows the K24 rule: rerun it alone with --workers=1 and report both runs.
+
+If the merge brings anything bigger than the storage conflict, ask before changing code outside your allowed paths.

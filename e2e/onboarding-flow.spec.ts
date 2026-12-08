@@ -112,51 +112,59 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
     await expect(page).toHaveURL(/\/today$/);
   });
 
-  test('[ON-2] five steps, at most four required questions each, focus on the heading, and a keyboard-only run writes targets, a check-in and a weight', async ({
+  test('[ON-2] six steps, at most four required questions each, focus on the heading, and a keyboard-only run writes targets, a check-in and a weight', async ({
     page,
   }) => {
     test.slow();
     await page.goto('/');
     await nextByKeyboard(page, 'Get started');
 
-    // Step 1 of 5: units.
+    // Step 1 of 6: units.
     await expect(page).toHaveURL(/\/onboarding\/units$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeFocused();
-    await expect(page.getByRole('progressbar', { name: 'Step 1 of 5' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Step 1 of 6' })).toBeVisible();
     await expect(page.getByTestId('units-example')).toContainText('176.37 lb');
     await page.getByRole('radio', { name: /^Metric/ }).focus();
     await page.keyboard.press('Space');
     await expect(page.getByTestId('units-example')).toContainText('80 kg');
     await nextByKeyboard(page);
 
-    // Step 2 of 5: focus.
+    // Step 2 of 6: focus.
     await expect(page).toHaveURL(/\/onboarding\/focus$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Your focus' })).toBeFocused();
-    await expect(page.getByRole('progressbar', { name: 'Step 2 of 5' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Step 2 of 6' })).toBeVisible();
     await nextByKeyboard(page);
 
-    // Step 3 of 5: the profile, with at most four required questions.
+    // Step 3 of 6: the profile, with at most four required questions.
     await expect(page).toHaveURL(/\/onboarding\/profile$/);
     await expect(page.getByRole('heading', { level: 1, name: 'About you' })).toBeFocused();
-    await expect(page.getByRole('progressbar', { name: 'Step 3 of 5' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Step 3 of 6' })).toBeVisible();
     expect(await page.locator('[data-required-question]').count()).toBeLessThanOrEqual(4);
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
     await answerProfileByKeyboard(page);
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled();
     await nextByKeyboard(page);
 
-    // Step 4 of 5: the goal (Maintain is the default).
+    // Step 4 of 6: the goal (Maintain is the default).
     await expect(page).toHaveURL(/\/onboarding\/goal$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Your goal' })).toBeFocused();
-    await expect(page.getByRole('progressbar', { name: 'Step 4 of 5' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Step 4 of 6' })).toBeVisible();
     await nextByKeyboard(page);
 
-    // Step 5 of 5: the summary and the disclaimer.
+    // Step 5 of 6: starter program (pass with Not now in ON-2 flow).
+    await expect(page).toHaveURL(/\/onboarding\/program$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Pick a starter program' }),
+    ).toBeFocused();
+    await expect(page.getByRole('progressbar', { name: 'Step 5 of 6' })).toBeVisible();
+    await nextByKeyboard(page, 'Not now');
+
+    // Step 6 of 6: the summary and the disclaimer.
     await expect(page).toHaveURL(/\/onboarding\/summary$/);
     await expect(
       page.getByRole('heading', { level: 1, name: 'Your starting targets' }),
     ).toBeFocused();
-    await expect(page.getByRole('progressbar', { name: 'Step 5 of 5' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Step 6 of 6' })).toBeVisible();
     await expect(page.getByTestId('summary-energy')).toContainText(/kcal/);
     await expect(page.getByText(/not medical advice/i)).toBeVisible();
     await nextByKeyboard(page, 'Start using Castiron');
@@ -212,6 +220,9 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
     await expect(page.getByRole('radio', { name: /^Maintain/ })).toBeChecked();
     await page.getByRole('button', { name: 'Next', exact: true }).click();
 
+    await expect(page).toHaveURL(/\/onboarding\/program$/);
+    await page.getByRole('button', { name: 'Not now', exact: true }).click();
+
     await expect(page).toHaveURL(/\/onboarding\/summary$/);
     await expect(page.getByTestId('summary-energy')).toContainText(/kcal/);
     await page.getByRole('button', { name: 'Start using Castiron', exact: true }).click();
@@ -240,6 +251,8 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
     await page.getByRole('button', { name: 'Next', exact: true }).click();
     await expect(page).toHaveURL(/\/onboarding\/profile$/);
     await page.getByRole('button', { name: 'Skip', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/program$/);
+    await page.getByRole('button', { name: 'Not now', exact: true }).click();
     await expect(page).toHaveURL(/\/onboarding\/summary$/);
     await page.getByRole('button', { name: 'Start using Castiron', exact: true }).click();
     await expect(page).toHaveURL(/\/today$/);
@@ -298,6 +311,7 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
       ['focus', 'Your focus'],
       ['profile', 'About you'],
       ['goal', 'Your goal'],
+      ['program', 'Pick a starter program'],
       ['summary', 'Your starting targets'],
     ] as const) {
       await page.goto(`/onboarding/${step}`);

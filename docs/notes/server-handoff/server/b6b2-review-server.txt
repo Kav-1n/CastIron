@@ -1,0 +1,59 @@
+Task: B6b-2 review (independent; read-only except docs/notes/B6b-2-review.md).
+
+You are the independent reviewer of task B6b-2 (Training: readiness, deloads, routine template update and share card). The author (gemini-4-neon-high) is committing docs/notes/B6b-2.md on Kav1n/b6b2-readiness now; read it as soon as it lands (Outcome, Files changed, Decisions and spec-versus-code differences, Open issues, Full gate). Your task file is
+docs/task-specs/reviews/B6b-2-review.md; read docs/task-specs/reviews/_feature-review-common.md first and do everything
+in both. Where your task file names a C:/Users/... worktree or a placeholder, use these:
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b6b2-review
+- Branch: Kav1n/b6b2-review (HEAD 52bab67)
+- Base for the diff: bbb69cb. Review git diff bbb69cb...HEAD plus git log bbb69cb..HEAD; bbb69cb is the tip of B6b-1's branch Kav1n/b6b1-programs as B6b-1's reviewer reviewed it, where B6b-2 started, so that three-dot diff is B6b-2's own work. After the fast-forward, HEAD also contains a merge of Kav1n/b6b1-programs at 1f8c77d: review only how that merge combined B6b-2 with B6b-1's fixes and integration, not the code that came in. Your branch is Kav1n/b6b2-review; the author's branch is Kav1n/b6b2-readiness. B6b-2-review.md's C:/Users/... worktree is the author's worktree; you work in yours, above.
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4962
+  (npm ci has already run in this worktree; use port 4962.) There is no scripts/env.ps1 step and no PowerShell rule
+  here. Build the fixture data bundles with npm run data:ensure if the app or E2E needs them.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+  1. Heavy runs wait in one shared queue for both projects on this server. Run your full gate, every Playwright run of
+     more than one spec file, coverage runs and repeat or flake loops through
+     /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+     runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place
+     in the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer
+     of about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+  2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+  3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed
+     lints only the files changed against the integration branch, and the typecheck is incremental.
+  4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+     --project=desktop-chromium otherwise.
+  5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+     Never start a dev server for E2E.
+- Full CI in reviews (coordinator ruling, 2026-12-07 22:55; it replaces the common file's "run the full CI" step).
+  The shared queue is the bottleneck, and the coordinator runs the full CI on the merged result anyway. Skip the full
+  CI when the author's final gate (see the author's note) ran on the same app code as the HEAD you review; later
+  commits that only merge integration tooling or docs, or only edit the note, count as the same. Instead run, outside
+  the queue: npm run lint:changed, npm run typecheck, the unit tests of the changed files, one npm run build plus
+  npm run check:bundle, and the task's E2E specs one spec file per run (desktop-chromium; WebKit where a check needs
+  Safari behaviour). Run the full CI through the queue only when that gate is missing, failed in a spec the task
+  touches, or ran on different app code. Say in your note which of the two you did and why.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec B6b-2 doesn't touch, rerun that test alone with --workers=1 and report both
+  runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Integration skips
+  the body-photos Blob tests in Linux WebKit (K30).
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths; ESLint ignores .shots/). Where your
+  task file asks you to copy a spec to "the OS temp dir", use /tmp. Commit only docs/notes/B6b-2-review.md, as
+  `docs(notes): B6b-2 review`, then push the branch: git push origin HEAD:Kav1n/b6b2-review
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- History: the author built B6b-2 on B6b-1's branch at bbb69cb (the commit B6b-1's reviewer reviewed) and pushed 52bab67 (commits a22db67..52bab67). Its full gate is queued in the shared line (heavy.sh ticket 52) and has not run yet. On the coordinator's instruction the author is now committing docs/notes/B6b-2.md and then merging Kav1n/b6b1-programs at 1f8c77d: B6b-1's fix round 1, which also merges the local integration branch at 656ece0 (B7c, B6a fix round 3, B5b-1, B5b-2, B5c, K24-shell and a test-timeout change). git merge-tree says it merges cleanly. The author works in its own worktree b6b2-readiness; never edit, build or run tests there.
+- Parallel start: to save time you start before the merge lands. Review B6b-2's own work first: git diff bbb69cb...52bab67. Read the note when it appears on the author's branch (git show Kav1n/b6b2-readiness:docs/notes/B6b-2.md; worktrees share refs). The coordinator messages you when the merge is pushed and checked; then run git merge --ff-only Kav1n/b6b2-readiness in your worktree (your branch has no commits of its own until your note, so it fast-forwards; don't commit your note before that), review the merge commit (git show --remerge-diff <merge>) and every commit after it, and rerun the checks they affect. After the fast-forward, B6b-2's own work is git diff 1f8c77d...HEAD (or the newer B6b-1 tip the coordinator names). Your final verdict covers that final HEAD. If you finish everything else before the message comes, say so with a status message to the coordinator and wait; don't send worker_done before you have reviewed the merge.
+- What the merge changes under B6b-2 (B6b-1's fix round 1; read the "Fix round 1" section of docs/notes/B6b-1.md on Kav1n/b6b1-programs): resolveUpNext gained a completedWorkouts parameter, so a program day finished today is no longer offered again; handleFinish opens the summary as soon as finishWorkout has saved and runs the program advance afterwards in its own try with a toast; 5/3/1 and GZCLP tiers are matched by exercise instead of slot position; StartRoutineSheet in HubDesktopRoutinesSection got an onError; the program editor shows and saves Training Maxes and GZCLP loads in the current unit. Check after the fast-forward that readiness, isDeload, "Deloads never advance" (focus item 8) and the template update still work through those changed paths. B6b-1's own code is not yours to review: its re-review is running in another worktree, and a B6b-1 fix round 2, if any, would be merged into B6b-2 later.
+- Full CI: skip it, whatever the template's missing-gate rule and the review file's Output line say. The author's gate (ticket 52) runs on the merged HEAD you fast-forward to, and the coordinator's batch CI runs the full CI on the merged result before anything is pushed. Where the review file asks for the npm run ci result, write "full CI skipped (coordinator ruling 2026-12-08 01:40 UTC; the author's gate runs on the merged HEAD)". Coverage: take it from the gate section of the author's note if it has landed by the time you finish; otherwise judge it by reading whether every new branch has a test, and say the gate enforces the thresholds. Don't start a coverage run yourself (coverage runs are heavy). Run the targeted checks instead: npm run lint:changed, npm run typecheck, npx vitest run apps/web/src/features/training apps/web/src/features/settings (and any other test file the diff touches), one npm run build plus npm run check:bundle, and B6b-2's E2E specs one file per run on desktop-chromium (e2e/training-deload.spec.ts, e2e/training-share.spec.ts, and e2e/training-programs.spec.ts after the fast-forward), plus iphone-webkit only where a check needs Safari or the phone layout (the readiness prompt's 44 px targets at 390 px, the share sheet).
+- schemeState merge unit: B6b-2's deloadDismissedUntil lives in the active program's schemeState. The whole-record merge caveat for schemeState is already K35 in docs/KNOWN_ISSUES.md on the integration branch (accepted for v1), so the caveat itself is not a finding; check that the note records it as focus item 5 asks and that no other key is lost when the dismissal is written.
+- The machine runs at a load of about 30 on 8 cores. 52bab67 does not have K24-shell's focus fix, so before the fast-forward a WebKit failure at e2e/shell.spec.ts:92 or :133 is the known K24 bug, not B6b-2's; after it, they should pass.
+- Bundle rule: B6b-2 may add at most 1.0 KB gzip to the initial route. B6b-1's reviewer measured 190.42 KB gzip at bbb69cb, so compare 52bab67 with that. After the fast-forward, compare with B6b-1 at 1f8c77d, which measures 194.90 KB (its author's number after merging integration). Growth of the modulepreload lists doesn't count against the cap (coordinator ruling 2026-12-07 22:49 UTC); report it separately. If the author also merges Kav1n/bundle-preload (5535a76) to stay under 200 KB, that work has its own reviewer: don't review its lines (scripts/check-bundle.ts, scripts/check-bundle.test.ts, docs/notes/BND-preload.md and the build.modulePreload block in apps/web/vite.config.ts). Check that the share card renderer, the deload logic and the readiness prompt stay out of the initial route, and report the initial-route size as the review file asks.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

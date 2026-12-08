@@ -1,0 +1,113 @@
+Task: B6b-1 re-review 1 (independent; read-only except docs/notes/B6b-1-review.md).
+
+You reviewed B6b-1 at bbb69cb and wrote docs/notes/B6b-1-review.md (2047f6a: FIX NEEDED, 2 major, 4 minor, 6 nit or
+process). The author's fix round 1 (gemini-4-neon) is finished on Kav1n/b6b1-programs at 1f8c77d. You work in your
+own worktree again: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b6b1-review, branch Kav1n/b6b1-review (HEAD
+2047f6a), port 4945. Change no file except docs/notes/B6b-1-review.md. Your task files are still
+docs/task-specs/reviews/B6b-1-review.md and docs/task-specs/reviews/_feature-review-common.md; their rules hold where
+this brief doesn't replace them.
+
+First, bring the fixes into your branch:
+  git merge --no-edit Kav1n/b6b1-programs
+It must merge cleanly (the coordinator's git merge-tree says so; your branch only adds the review note). If it
+doesn't, stop and tell the coordinator. package-lock.json doesn't change, so npm ci isn't needed.
+
+Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4945
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server: a full gate, every Playwright run of more
+   than one spec file, coverage runs and repeat or flake loops go through
+   /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh. You need none of them for this re-review.
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed lints
+   only the files changed against the integration branch, and the typecheck is incremental.
+4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+   --project=desktop-chromium otherwise.
+5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+   Never start a dev server for E2E.
+- Full CI (coordinator ruling, 2026-12-07 23:50): skip it. Fix rounds and their re-reviews run targeted checks only.
+  The coordinator's full CI on the merged result, through the queue and before the push, is the pre-merge gate; it
+  runs every spec in all three projects and enforces the coverage thresholds.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k). If a stray process holds your port, tell the
+  coordinator.
+- If a WebKit test times out in a spec B6b-1 doesn't touch, rerun it alone with --workers=1 and report both runs: a
+  timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. K24-shell's focus fix is in
+  the integration code the author merged, so e2e/shell.spec.ts should pass now.
+- Probes and screenshots go in /tmp or the gitignored .shots/. If you swap old code into the worktree to prove a test
+  can fail, restore it with git checkout -- <file> and check that git status is clean before you commit.
+
+What changed since your review (all on Kav1n/b6b1-programs):
+- 5ae9631: the author merged the local integration branch at 656ece0 (B7c, B6a fix round 3, B5b-1, B5b-2, B5c,
+  K24-shell, the test-timeout change). One conflict, in apps/web/src/features/training/logger/ExerciseSlotCard.tsx:
+  the author kept B6b-1's hoisted sortedStored (rpeBackoffLoad needs it) together with B6a fix round 3's
+  reservedPrevIndexByOrder and reservedCountByKind, and dropped only the duplicate declaration.
+- 774df91: the fixes for issues 1 to 8, 10 and 12. 8ea6a1c: tests. 1f8c77d: the "Fix round 1" section of
+  docs/notes/B6b-1.md.
+- The author's targeted checks on 1f8c77d: Prettier, lint:changed (42 files) and typecheck clean; Vitest 137 of 137
+  in 8 files from the repo root, plus the two fixture files 33 of 33 from apps/web; check:bundle 194.90 KB gzip
+  (194.84 KB right after the merge, so +0.06 KB for the fixes); Playwright one spec per run: training-programs 6,
+  training-routines 2 and onboarding-flow 9 on desktop-chromium, training-programs 6 and onboarding-flow 9 on
+  iphone-webkit, all passed, no console-guard allowances, no axe violations.
+
+Read first:
+- Your own review, docs/notes/B6b-1-review.md. Its evidence and probes are the regression cases.
+- The coordinator's fix brief with the ruling on each issue: git show
+  Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b6b1-fix-round1.txt
+  The rulings: fix 1 to 8, 10 and 12; 9 becomes a user-guide line for L1 (no code change); 11 is the coordinator's
+  (K35 in KNOWN_ISSUES on the integration branch, accepted for v1).
+- docs/notes/B6b-1.md, section "Fix round 1".
+
+Review B6b-1's changes since your review: git diff 1f8c77d~3..1f8c77d (the fixes, tests and note) and git show
+--remerge-diff 5ae9631 (the merge). For each of the 12 issues decide FIXED, PARTLY FIXED or NOT FIXED against the
+ruling, with evidence (file:line, and a test or probe you ran). Re-run your original probes against the new code; don't
+rely only on the author's tests. In particular:
+1. Issue 1: an en-US user who skips the Units step in onboarding and picks 5/3/1 or GZCLP gets the program in lb
+   (Training Maxes and loads stored with the right unit, no kg number shown as lb); in the program editor, a program
+   stored in kg shows and saves Training Maxes and GZCLP loads in the current unit, rounded to that unit's plate step,
+   and switching the unit in settings re-syncs the editor without corrupting a half-edited value. Check what is
+   stored (the record), not just what is shown.
+2. Issue 2: after finishing today's program workout, Up next on /train, the Today card and the training.startWorkout
+   quick action all move on (weekdays: the next scheduled weekday; rotation: the cursor), Start does not re-offer the
+   finished day, and a second finish cannot advance the program twice. Check a rotation program too, and a day with a
+   discarded or unfinished workout (it must not count as done).
+3. Issue 3: the summary opens even when the program advance fails (force a rejection), the failure shows a toast, the
+   workout stays saved, and the rotation cursor becomes programDayIndex + 1 (falls back to cursor + 1 only when
+   programDayIndex is null). Check that a retry path exists or that the miss is harmless (the next finish advances
+   from the right place).
+4. Issue 4: 5/3/1 and GZCLP tiers are matched by exercise, not by slot position: reorder the slots, remove a slot via
+   Adapt for gym, swap an exercise; an unmatched slot gets no scheme prescription and no advance, and a duplicated
+   exercise doesn't advance twice.
+5. Issues 5 to 8, 10, 12: each error path now toasts (force each failure once), the onboarding notes about default
+   numbers render on the 5/3/1 and GZCLP cards with the copy from progression/copy.ts, formatLoadDelta goes through
+   @/lib/format (de-DE shows +2,5 kg), the note's copy list matches the code, the hub's count excludes ended
+   programs, and the fixture tests pass from both the repo root and apps/web.
+6. The merge 5ae9631: in ExerciseSlotCard.tsx both B6a fix round 3's behaviour (the Previous column's reserved
+   indexes per order and kind) and B6b-1's (the progression prefill and rpeBackoffLoad) survive. Run
+   training-fixround.test.tsx and the logger tests, and the training-logger E2E specs that cover the Previous column
+   (one file per run, desktop-chromium).
+7. B6b-2 seams: B6b-2 is building on your reviewed commit bbb69cb and relies on the seams in docs/notes/B6b-1.md
+   ("Seams for B6b-2": EXTRA_HUB_SECTIONS, the progression/copy.ts exports, the programs/actions.ts entry points, the
+   program.schemeState shape, and the others listed there). The author says none changed; check every one against
+   git diff bbb69cb..1f8c77d, including signatures that gained optional parameters (resolveUpNext's completedWorkouts,
+   the onboarding commit context), and say whether B6b-2 must adapt anything.
+8. New issues the fixes introduce: anything else in the diff (new effects, stale closures, extra writes per action,
+   copy not in progression/copy.ts, missing tests for new branches).
+
+Targeted checks: npm run format:check, npm run lint:changed, npm run typecheck, npx vitest run
+apps/web/src/features/training apps/web/src/features/onboarding (and any other test file the diff touches), one npm run
+build plus npm run check:bundle, and these specs one file per run on desktop-chromium: e2e/training-programs.spec.ts,
+e2e/training-routines.spec.ts, e2e/onboarding-flow.spec.ts and the training-logger spec from item 6; plus
+training-programs and onboarding-flow on iphone-webkit. Coverage: judge it by reading whether every new branch has a
+test (the gate enforces the thresholds).
+- Bundle: integration f5a09b7 measures about 193.88 KB gzip (the coordinator's batch CI), and B6b-1 after the merge
+  194.84 KB, so B6b-1 adds about 0.96 KB, inside its allowance of about 1.2 KB; the fix round may add at most 0.3 KB.
+
+Output: append a section "## Re-review 1" to docs/notes/B6b-1-review.md. Its first line is VERDICT: PASS or VERDICT:
+FIX NEEDED; then the checks you ran with results, a table of the 12 issues (FIXED / PARTLY FIXED / NOT FIXED, with
+evidence), the merge check, the B6b-2 seam check, and any new issues (numbered from 13, with severity, file:line, what
+is wrong, evidence and suggested fix). PASS means no open blocker, major or minor. Commit only that file as
+`docs(notes): B6b-1 re-review 1`, push with git push origin HEAD:Kav1n/b6b1-review, and send worker_done with the
+verdict, the issue counts by severity, the top 3 open issues in one line each (if any), and the commit hash.
