@@ -1742,3 +1742,34 @@ Newest last. One entry per milestone: what changed, where, and verification.
   and check:bundle pass (182.99 KB), and TR-1 passed alone (35.7 ms at a load of 2.33 per core, relaxed mode).
 - **Preview timing:** Kavin was told at 13:56 (msg_a4134a48b58f) that the preview steps come realistically
   19:00–22:00 UTC, later if the batch finds something, and that deploy-ready on Wed Dec 9 is at risk.
+
+## 2026-12-08 15:30 UTC — UI-muscles merged; glyphs redrawn as silhouettes; disk clean-up; Q1 gate 149; batch 11
+- **UI-muscles** merged (`f252d48`, 15:07, from `0aa7f4c`; review notes `d00633f` from `66b82f7`) with Kavin's OK
+  of 15:05, as it is, middle back included: the react-native-body-highlighter body art (MIT) for the exercise
+  muscle map and Progress volume, in lazy chunks. Post-merge lint:changed, typecheck, build and check:bundle pass
+  (183.01 KB). K39 (the trapezius split) stays a follow-up.
+- **UI-glyphs:** Kavin answered the round-2 sheet at 15:07 with "Wrong style" and at 15:09 picked filled solid
+  silhouettes: pictogram figures like Apple Fitness workout icons or Olympic sport pictograms, drawn originally,
+  one family, a solid `currentColor` fill, readable at 32 px in light, dark and forced colours, filling the disc
+  well; the app icons stay Lucide. Redraw round 3 by the claude-opus author (`ctx_09b417b1c6e1`) runs since 15:20
+  (about 2 hours), then the gemini-4-neon review and the before-and-after sheet for Kavin; nothing merges before
+  his OK.
+- **UI-refresh:** Kavin found the early look's direction right at 15:14 (no button frame for "Custom amount", no
+  larger desktop charts); A's final pictures go to him after re-review 3, B's after its retake. Part A's fix round 3
+  is done (`0dd16f4`, 14:52): the hint module is self-contained, one 3.7 KB request with no lazy dependencies, and
+  boot starts it before the database opens (N5); N6, N7, the nits and batch 10's two unit tests are fixed; Vitest
+  286 of 286 files; 184.76 KB of the 184.85 KB cap; no fallback and every CLS under 0.032 in 150 true-cold runs.
+  Re-review 3 (claude-opus `ctx_56a618fe42cf`) runs since 14:57.
+- **Batch 11** (`bc1e74d`: `d00633f` with A's `0dd16f4` merged in) runs since 15:13: format, lint, typecheck,
+  coverage, the script tests, build and check:bundle pass; E2E since 15:23.
+- **Disk:** Kavin approved three removals at 15:08, done 15:12–15:14: batch 9's leftover output in `ci-batch`
+  (93 MB, after its failure notes were copied), `/tmp/p1r-scratch` (762 MB) and the 26 finished, merged worktrees
+  he listed (every branch kept; none left in `git worktree list`). Free space rose from 13,441 to 15,105 MB. The
+  approval is used up.
+- **Q1:** gate ticket 143 (`e40c6fc`, 14:08–14:41) had 5 test-side races, fixed in `3f46a9b`; the integration
+  branch at `49e386b` merged in `7e1263b`. Gate ticket 149 (`7e1263b`, 14:52–15:14, 21.7 minutes):
+  desktop-chromium 42 and desktop-webkit 36 passed; iphone-webkit 37 passed and 2 failed in `programs-progression`
+  (an IndexedDB flush after the phone keypad's "Done & ✓" briefly reverted a set). `20dab6c` waits for the keypad
+  to close and passes alone on all three projects; each of the 14 longer timeouts has a reason comment (240 s on
+  three multi-device journeys, approved at 15:05). Note `9b75807`. The final gate, ticket 155 on `20dab6c`, waits
+  in the queue; the claude-sonnet review (`ctx_34ac05642960`, `ch1-charts`) runs since 15:23.
