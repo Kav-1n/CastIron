@@ -225,3 +225,122 @@ All 11 deliverables of `docs/task-specs/B5c.md:356-375` are implemented:
 ## Unverified
 
 - **Real-iPhone checks (K5 / ADR-0008 Verification):** one-tap `clipboard.writeText` + `navigator.share({ files })` transient user activation in iOS Safari tab and Home Screen PWA; ChatGPT, Claude, and Gemini appearing in the iOS share sheet; iOS's native JPEG encoder stripping EXIF/GPS (verified only on Linux Chromium and WebKit); 48 MP photo memory survival on a real iPhone without page reload; pasting into real ChatGPT, Claude, and Gemini accounts/apps (requires logins, out of scope).
+
+---
+
+## Re-review 1
+
+VERDICT: FIX NEEDED
+
+- **Branch / commit reviewed:** `Kav1n/b5c-ask-ai` at `a8f6c59` (fix round 1 commits `be0c14f`, `ddce140`, `4a6a180`, `a8f6c59`; 17 files changed since `8effd6e`, +617 / −117 lines).
+- **Merge check:** `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` exited 0 (`2f4a8b78922916442ea1e407d2fd287baf1e05d2`), zero conflicts.
+- **Summary:** Issues 2 through 7 are cleanly fixed and verified in unit tests, Playwright Chromium, and Playwright WebKit. Issue 1 is **PARTLY FIXED**: `EMPTY_BRACKETS`, `MARKDOWN_LINK`, number runs, and `~` + nbsp runs are now fast and linear (0.05–3.47 ms median), **but three other regexes in `packages/core/src/text/assistant-reply.ts` (`NAME_SPLIT`, `TRAILING_PUNCTUATION`, and `startsOrEndsWithAmount`) still backtrack quadratically on 10,000-character inputs — taking 199 ms to 1,179 ms median (max 1,211 ms), well over the 100 ms budget.**
+
+### Issue-by-issue status (from first review `8effd6e`)
+
+| # | First-review issue | Status | Evidence |
+|---|---|---|---|
+| 1 | `[major]` Quadratic regex backtracking in `assistant-reply.ts` | **PARTLY FIXED** | Original 4 inputs (`(` × 10k: 0.25 ms, `( ` × 5k: 0.95 ms, `[` × 10k: 0.26 ms, fenced `(` × 9990: 0.41 ms) and the author's 3 extra families (`MARKDOWN_LINK`, number runs, `~` + nbsp: 0.05–3.47 ms med) are fixed (`assistant-reply.ts:304, 322-363, 407`). Timing test fails on `8effd6e` (12 failed, 178–352 ms). **However**, `NAME_SPLIT` (`:423`), `TRAILING_PUNCTUATION` (`:426`), and `startsOrEndsWithAmount` (`:505-506`) still backtrack quadratically: 199–1,179 ms med / 223–1,211 ms max on 10,000-char inputs (see New Issue 1). |
+| 2 | `[major]` `ENERGY_AMOUNT` before `ENERGY_LABEL` leaks energy words (WB-2) | **FIXED** | `ENERGY_LABEL` now includes optional trailing `ENERGY_UNIT` (`assistant-reply.ts:334-337`) and runs before `ENERGY_AMOUNT` (`:401-402`). Verified in Node probe on `(kcal: 180 kcal)`, `(calories: 250 kcal)`, `(energy: 690 kJ)` as items and skipped lines, plus ranges, slashes, capitals, no space before unit, and space before colon; unit (`assistant-reply.test.ts:543-588`, `AskAiPage.test.tsx:1200-1223`) and E2E (`e2e/nutrition-ask-ai.spec.ts:651-677`) pass on desktop-chromium and iphone-webkit. (See New Issue 3 for no-colon nit.) |
+| 3 | `[minor]` Desktop step/review headings flattened to `h2` | **FIXED** | `headingLevel.ts`, `SectionHeading.tsx`, `AskAiPage.tsx:102`, `StepSection.tsx:20`, `AskAiReview.tsx:145`. Verified in live DOM & ARIA snapshots: desktop 1440 renders `H2:Ask your AI` + `H3` steps/review; iPhone WebKit 390 renders `H1:Ask your AI` + `H2` steps/review. `docs/notes/B5c.md:62-63` updated; unit (`AskAiPage.test.tsx:1128-1156`) and E2E (`expectHeadingLevels`) pass. |
+| 4 | `[minor]` Redundant `"Open:"` label in copy-photo flow | **FIXED** | `AssistantLinks` (`AskStep.tsx:109-133`) adds `showLabel = true`; copy-photo photo-ready passes `showLabel={false}` (`AskStep.tsx:295`). Verified in Chromium 1440 (`Open:` count 1 before photo, 0 with photo ready, `Paste it into a new chat:` count 1) and WebKit 390 share flow (`Open:` count 1); unit (`AskAiPage.test.tsx:545-560`), E2E (`e2e/nutrition-ask-ai.spec.ts:527-532`), and screenshots confirm. |
+| 5 | `[minor]` Review row `sr-only` helper exposes stray `", AI estimate"` text node | **FIXED** | `MultiAddPanel.tsx:191-194` uses `hidden` on the helper span (only B5c's `estimateChip` lines touched). ARIA snapshots of `[data-ask-ai-review]` verified in both Chromium (1440) and WebKit (390): all 5 textboxes named `Line N , AI estimate`, zero text nodes starting with `,`. E2E `expectEstimateChipsQuiet` passes in both engines. |
+| 6 | `[nit]` Skipped-lines chevron omits `motion-reduce:transition-none` | **FIXED** | `AskAiReview.tsx:196` adds `motion-reduce:transition-none`; verified on rendered `<svg>` class attribute in Chromium. |
+| 7 | `[nit]` Note, singular announcement, drift test, desktop screenshot gaps | **FIXED** | `SKIPPED_LIST_LABEL` added to `docs/notes/B5c.md:121`. `reviewReadyAnnouncement(1, 1)` returns `'1 food ready to add'` (`copy.ts:141-145`, `copy.test.ts:4-14`). `UNIT_TABLE_FOR_TESTS` (`assistant-reply.ts:132-138`) is kept out of `packages/core/src/text/index.ts` (named exports at `:14-26`) with zero app imports; `assistant-reply.test.ts:818-849` fails whenever `UNIT_DEFS` and the test diverge. `.shots/B5c/copy-photo-ready-1440x900-desktop-chromium.png` exists and matches the spec. |
+
+---
+
+### New / remaining issues
+
+#### 1. [major] Three remaining regexes in `assistant-reply.ts` still backtrack quadratically (199–1,211 ms on 10,000-char inputs)
+- **File:** `packages/core/src/text/assistant-reply.ts:423, 426, 505-506`
+- **What is wrong:** Fix round 1 audited `cleanMarkdown` and `dropNotes`, leaving three unanchored quantifier regexes in `buildName` and `startsOrEndsWithAmount` that still scan quadratically on 10,000-character inputs:
+  1. `NAME_SPLIT` (`:423`): `[.!?…]+(?=\s|$)` has no left boundary. On a run of `.`, `!`, `?`, or `…` followed by a letter (e.g. `1 g ` + 9,980 dots + `a`), every position in the run scans to the letter, fails the lookahead, and backtracks to its start in O(N²) time. When fenced, both `blockPass` and `wholePass` run it because `buildName` returns `null` (`> 100` chars).
+  2. `TRAILING_PUNCTUATION` (`:426`): `/[\s.,;:!?…\-–—−]+$/u` is unanchored on the left. On a run of dashes/punctuation followed by a letter (e.g. fenced `1 g ` + 9,980 `-` + `a`), `replace` scans to the end and backtracks O(N²) from every character.
+  3. `startsOrEndsWithAmount` (`:505-506`): both `/[\s.,;:!?…]+$/u` (called twice) and `/\s*[([][^()[\]]*[)\]]$/u` are unanchored on the left. On a loose line where the first amount is not at index 0, a long run of `.` or `\u00a0` (not collapsed by `collapse`, which only collapses `[ \t]+`) causes O(N²) backtracking.
+- **Evidence:** Timed in Node 26 directly against `extractAssistantFoodLines` (warm-up + 5 runs, server load avg 22.6):
+  - `` '```\n1 g ' + '…'.repeat(9980) + 'a\n```' `` (`NAME_SPLIT` + `TRAILING_PUNCTUATION`): **1,178.99 ms median / 1,211.31 ms max**
+  - `` '```\n1 g ' + '?'.repeat(9980) + 'a\n```' ``: **848.08 ms median / 943.97 ms max**
+  - `` '```\n1 g ' + '!'.repeat(9980) + 'a\n```' ``: **833.79 ms median / 885.45 ms max**
+  - `` '```\n1 g ' + '.'.repeat(9980) + 'a\n```' ``: **831.24 ms median / 875.69 ms max**
+  - `'1 g ' + '.'.repeat(9990) + 'a'` (loose, single pass): **421.23 ms median / 429.11 ms max**
+  - `'a' + '\u00a0'.repeat(9980) + '(x 1 g a'` (`startsOrEndsWithAmount` `\s*` + `(`): **349.76 ms median / 377.00 ms max**
+  - `'a 1 g ' + '\u00a0'.repeat(9980) + 'b'` (`startsOrEndsWithAmount` `\s*`): **338.04 ms median / 355.47 ms max**
+  - `'a' + '\u00a0'.repeat(9985) + ' 1 g a'` (`startsOrEndsWithAmount` `\s*`): **331.22 ms median / 345.14 ms max**
+  - `'.'.repeat(9985) + 'a 1 g a'` (`startsOrEndsWithAmount` dots): **222.44 ms median / 228.01 ms max**
+  - `` '```\n1 g ' + '-'.repeat(9980) + 'a\n```' `` (`TRAILING_PUNCTUATION` alone): **198.91 ms median / 225.29 ms max**
+- **Exact fix:**
+  1. In `NAME_SPLIT` (`assistant-reply.ts:423`), guard the `[.!?…]+` branch so a run is only attempted at its first character:
+     ```ts
+     const NAME_SPLIT =
+       /[()[\]|:,;]|(?<![^\s])[-–—−](?![^\s])|(?<![.!?…])[.!?…]+(?=\s|$)|(?<=\s)[-–—−]$/u;
+     ```
+  2. Make `TRAILING_PUNCTUATION` (`assistant-reply.ts:426`) linear with a negative lookbehind (or a small reverse-index loop):
+     ```ts
+     const TRAILING_PUNCTUATION = /(?<![\s.,;:!?…\-–—−])[\s.,;:!?…\-–—−]+$/u;
+     ```
+  3. In `startsOrEndsWithAmount` (`assistant-reply.ts:505-506`), guard both trailing-tail regexes with matching negative lookbehinds (or reverse-scan helpers):
+     ```ts
+     const TRAILING_TAIL = /(?<![\s.,;:!?…])[\s.,;:!?…]+$/u;
+     const TRAILING_BRACKET_GROUP = /(?<!\s)\s*[([][^()[\]]*[)\]]$/u;
+     ```
+     (Check that `TRAILING_BRACKET_GROUP` also cannot backtrack on unclosed `(` inside `[^()[\]]*`: because `[^()[\]]*` excludes `(` and `[`, it only ever visits each bracket once; guarding `\s*` with `(?<!\s)` stops `\s*` from restarting at every `\u00a0`.)
+  4. Add the three new shapes (`block('1 g ' + '.'.repeat(9980) + 'a')`, `block('1 g ' + '-'.repeat(9980) + 'a')`, `'a' + '\u00a0'.repeat(9980) + '(x 1 g a'`, and `'.'.repeat(9985) + 'a 1 g a'`) to `quadraticBefore` in `packages/core/src/text/assistant-reply.test.ts:919-937`.
+
+#### 2. [minor] `many lines` timing test has flake risk under `npm run test:coverage` at high server load
+- **File:** `packages/core/src/text/assistant-reply.test.ts:941, 962`
+- **What is wrong:** `linearAlways['many lines']` (`'rice 1 g\n'` repeated to 10,000 chars = 1,111 lines) legitimately parses 1,111 lines through `parseFoodLines` twice per line. It runs in 15.5 ms median outside Vitest at load 22.6 (author recorded 31 ms median / 57 ms max at load 25–33) and ~23–24 ms median in Vitest without coverage (total for 1 warm-up + 5 runs across 3 consecutive Vitest runs: 145 ms, 139 ms, 138 ms). In the coordinator's full CI (`test:coverage`), v8 coverage instrumentation plus a load average of 25–35 typically adds 2×–3× overhead, which can push `many lines` close to or over the `< 100 ms` assertion despite being strictly linear.
+- **Exact fix:** Keep `< 100 ms` for the hostile backtracking inputs (`quadraticBefore`), or raise the Vitest bound for `linearAlways` (specifically `many lines`) to `< 200 ms` so v8 coverage under load cannot flake it while quadratic regressions (178–2,400 ms in Vitest) still fail decisively.
+
+#### 3. [nit] No-colon energy labels like `(calories 250 kcal)` or `(energy 690 kJ)` still leave the label word behind
+- **File:** `packages/core/src/text/assistant-reply.ts:334-337`
+- **What is wrong:** `ENERGY_LABEL` requires a colon (`(?:calories|kcal|energy)\\s*:\\s*`), matching `B5c.md:185` literally. However, if an assistant omits the colon — e.g. `Soup (calories 250 kcal)` or `Soup (energy 690 kJ)` — `ENERGY_AMOUNT` strips `250 kcal` / `690 kJ` and leaves `Soup (calories )` / `Soup (energy )`, leaking an energy word into skipped lines or food names (`150 g Chicken kcal` for `Chicken 150 g (kcal 180 kcal)`).
+- **Exact fix:** Allow a space without a colon **only** when a trailing `ENERGY_UNIT` is present (so brand names like `Monster Energy 500 ml` are never stripped):
+  ```ts
+  const ENERGY_LABEL = new RegExp(
+    LEFT +
+      '(?:calories|kcal|energy)(?:\\s*:\\s*' +
+      RANGE_NUMBER +
+      '(?:\\s*' +
+      ENERGY_UNIT +
+      ')?|\\s+' +
+      RANGE_NUMBER +
+      '\\s*' +
+      ENERGY_UNIT +
+      ')',
+    'giu',
+  );
+  ```
+
+---
+
+### Additional re-review checks
+
+- **Behaviour changes from fix round 1 (`docs/notes/B5c.md:227-229`):** Reviewed all four noise-handling changes (stray `)`, brackets inside Markdown link label/address, number immediately after number+separator, nested empty brackets capped at 16 passes). None alter any golden example, assistant-style test, or E2E fixture answer (`ANSWER` and `ANSWER_LABELLED_ENERGY`).
+- **New files & branch coverage (by inspection, since `test:coverage` was skipped per coordinator ruling):**
+  - `headingLevel.ts` (10 lines) and `SectionHeading.tsx` (8 lines): both `level === 2` and `level === 3` branches covered by `AskAiPage.test.tsx:1128-1156` and E2E `expectHeadingLevels`.
+  - `AskStep.tsx:109-133, 295` (`showLabel` true/false): both branches covered by `AskAiPage.test.tsx:545-560`.
+  - `copy.ts:141-145` (`reviewReadyAnnouncement`): all 4 singular/plural × ready/fix combinations covered by `copy.test.ts:4-14`.
+  - `assistant-reply.ts`: all new regexes and both exit paths of the `EMPTY_BRACKET_PASSES` loop (early break and 16-pass cap via `nested pairs`) are executed by `assistant-reply.test.ts`. Coverage thresholds (`packages/core/src/text` ≥ 90% lines, `features/nutrition` ≥ 80% lines) hold.
+- **Scope:** `git diff --name-only Kav1n/feat-fitness-nutrition-app...HEAD` (39 files) and `git diff --name-only 8effd6e..HEAD` (17 files) stay strictly within `docs/task-specs/B5c.md` Allowed paths. `MultiAddPanel.tsx` changed only lines 191–194 (`estimateChip` helper span); `packages/core/src/text/index.ts` changed only B5c's export block; untouched: `features/nutrition/index.ts`, `ui/`, `app/`, `lib/` (beyond B5c's prior `DEVICE_KEYS` entry), `db/`, `sync/`, `workers/`, `sw.ts`, `package.json`, lockfile, and root configs.
+- **Screenshots (`.shots/B5c-rr/` and `.shots/B5c/copy-photo-ready-1440x900-desktop-chromium.png`):**
+  - `.shots/B5c-rr/copy-photo-ready-1440.png` and `.shots/B5c/copy-photo-ready-1440x900-desktop-chromium.png`: right-hand desktop pane beside the diary, dark-only tokens, single label `Paste it into a new chat:` straight before `ChatGPT ↗`, `Claude ↗`, `Gemini ↗` (no duplicate `Open:`), `Save photo` below; matches `screens/food.md:371-405`.
+  - `.shots/B5c-rr/copy-photo-ready-390.png`: full-screen mobile layout above bottom tab bar, clean link wrapping, zero overflow.
+  - `.shots/B5c-rr/review-skipped-open-1440.png` and `.shots/B5c-rr/review-skipped-open-390.png`: review rows with `AI estimate` chips on matched and unmatched rows, `Skipped 1 line.`, `Hide skipped lines ^`, `Steamed carrots · No grams or ml`, and sticky `Add all (4)` cleanly docked with no overlap or clipping.
+
+---
+
+### Check results (targeted — full CI skipped per coordinator ruling)
+
+Full `npm run ci` and `test:coverage` were skipped per coordinator ruling (2026-12-07 23:50): fix rounds and re-reviews run targeted checks outside `heavy.sh`; the coordinator's pre-merge full CI on the merged branch runs all three Playwright projects and enforces coverage thresholds.
+
+- `npm run format:check`: **PASS** (Prettier clean).
+- `npm run lint:changed`: **PASS** (37 changed files, 0 warnings/errors).
+- `npm run typecheck`: **PASS** (all workspaces, root, `e2e`).
+- `npx vitest run packages/core/src/text apps/web/src/features/nutrition/ask-ai apps/web/src/features/nutrition/add`: **PASS** — **16 files, 361 passed** (`assistant-reply.test.ts`: 149, `AskAiPage.test.tsx`: 78, `AddFoodPage.test.tsx`: 21, `copy.test.ts`: 2, etc.).
+- Timing block rerun 3× (`npx vitest run packages/core/src/text/assistant-reply.test.ts -t "running time on the longest answer"`): **PASS** (21 passed each run; `many lines` total for 1 warm-up + 5 runs: 145 ms, 139 ms, 138 ms → ~23–24 ms median). Swapping in `8effd6e:packages/core/src/text/assistant-reply.ts` caused **12 failures** (178–352 ms) before restoring clean (`git checkout --`).
+- Fresh build (`rm -rf apps/web/dist && npm run build`) + `npm run check:bundle`: **PASS** — **TOTAL raw 536.55 KB | gzip 184.30 KB** (`PASS: Within 200 KB gzip budget (15.70 KB headroom).`, +0.41 KB over 183.89 KB base, within 1.5 KB cap). `ASK_AI_PROMPT` and the extractor exist only in lazy chunk `apps/web/dist/assets/AskAiPage-D12GljhS.js` (30 KB raw).
+- `e2e/nutrition-ask-ai.spec.ts` (production build, `E2E_PORT=4961`):
+  - `--project=desktop-chromium`: **PASS** — **17 passed** (32.1 s).
+  - `--project=iphone-webkit` (`nice -n 10`): **12 passed, 4 skipped (by design), 1 timed out** (`:793` `passes axe in the review in Numbers-light mode` timed out in `waitForFoodDb` waiting for catalog search results under server load, K24). Rerun alone with `--workers=1`: **PASS** (1 passed in 8.7 s, 1 skipped).
+- Standalone Node/Playwright probes (`/tmp/probe-b5c-rr1*.mjs`): verified regex timings (finding New Issue 1), labelled energy variants, Chromium 1440 + WebKit 390 heading hierarchies and review ARIA snapshots, and captured 4 screenshots in `.shots/B5c-rr/`.
