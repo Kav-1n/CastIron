@@ -50,7 +50,7 @@ export function Card({
       data-ui="card"
       data-highlight={variant === 'highlight' ? 'true' : undefined}
       aria-labelledby={title ? titleId : undefined}
-      className={`relative flex flex-col overflow-x-clip rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised shadow-[var(--shadow-sm)] ${CARD_SURFACE_ACCENT[variant]} ${banded ? 'overflow-hidden' : `gap-3 ${CARD_PADDING[variant]}`} ${className}`.trim()}
+      className={`flex flex-col rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised shadow-[var(--shadow-sm)] ${CARD_SURFACE_ACCENT[variant]} ${banded ? 'overflow-hidden' : `gap-3 ${CARD_PADDING[variant]}`} ${className}`.trim()}
     >
       {hasHeader ? (
         <div
