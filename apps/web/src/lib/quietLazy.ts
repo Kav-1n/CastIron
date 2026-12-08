@@ -15,7 +15,30 @@
  * - `retryableLazy` swaps in a fresh `React.lazy` after a rejection so "Try again" retries the
  *   import instead of re-throwing React's cached rejection.
  */
-import { Component, createElement, lazy, type ComponentType, type ReactNode } from 'react';
+import {
+  Component,
+  createContext,
+  createElement,
+  lazy,
+  useContext,
+  useEffect,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
+
+/**
+ * Optional callback provided by a reserved Today notice slot so a hinted card that settles on
+ * rendering nothing, or whose lazy chunk fails to load, releases its reserved height at once (N7).
+ */
+export const LazySlotReleaseContext = createContext<(() => void) | null>(null);
+
+/** Releases the enclosing reserved Today notice slot as soon as `settledEmpty` becomes true. */
+export function useReleaseTodayNotice(settledEmpty: boolean): void {
+  const release = useContext(LazySlotReleaseContext);
+  useEffect(() => {
+    if (settledEmpty) release?.();
+  }, [release, settledEmpty]);
+}
 
 /** How long a failed import waits for the page to unload before the failure counts. */
 export const CHUNK_FAILURE_GRACE_MS = 1500;
@@ -84,7 +107,27 @@ export function retryableLazy<M extends { readonly default: ComponentType<never>
 ): ComponentType<LazyProps<M>> {
   type P = LazyProps<M>;
   const typedLoad = load as unknown as () => Promise<{ readonly default: ComponentType<P> }>;
-  const create = () => lazy(quietChunk(typedLoad));
+  const errorListeners = new Set<() => void>();
+  let chunkFailed = false;
+  const create = () => {
+    chunkFailed = false;
+    return lazy(
+      quietChunk(() =>
+        typedLoad().then(
+          (mod) => {
+            errorListeners.clear();
+            return mod;
+          },
+          (err: unknown) => {
+            chunkFailed = true;
+            for (const fn of errorListeners) fn();
+            errorListeners.clear();
+            throw err;
+          },
+        ),
+      ),
+    );
+  };
   let current = create();
 
   class ChunkBoundary extends Component<{ readonly props: P }, { readonly error: Error | null }> {
@@ -105,6 +148,17 @@ export function retryableLazy<M extends { readonly default: ComponentType<never>
   }
 
   function RetryableLazy(props: P) {
+    const onError = useContext(LazySlotReleaseContext);
+    if (onError) {
+      if (chunkFailed) queueMicrotask(onError);
+      else errorListeners.add(onError);
+    }
+    useEffect(
+      () => () => {
+        if (onError) errorListeners.delete(onError);
+      },
+      [onError],
+    );
     return createElement(ChunkBoundary, { props });
   }
   return RetryableLazy;

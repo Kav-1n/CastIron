@@ -122,7 +122,7 @@ describe('Training UI components & screens (B6a)', () => {
   });
 
   describe('MuscleMap', () => {
-    it('[TR-1] [TR-9] renders all 17 muscles in front/back SVGs with non-colour patterns, roles & heat modes, and text alternative', () => {
+    it('[TR-1] [TR-9] renders all 17 muscles in front/back SVGs without hatching, supports roles & heat modes, keyboard/pointer selection, and text alternative', async () => {
       const onSelect = vi.fn();
       const { container, rerender } = render(
         <MuscleMap
@@ -134,6 +134,11 @@ describe('Training UI components & screens (B6a)', () => {
       );
 
       expect(container.querySelector('[data-ui="muscle-map"]')).not.toBeNull();
+      await waitFor(() => {
+        expect(container.querySelectorAll('[data-muscle]').length).toBeGreaterThanOrEqual(
+          MUSCLES.length,
+        );
+      });
       const renderedMuscles = new Set(
         Array.from(container.querySelectorAll('[data-muscle]')).map((el) =>
           el.getAttribute('data-muscle'),
@@ -143,20 +148,24 @@ describe('Training UI components & screens (B6a)', () => {
         expect(renderedMuscles.has(muscle)).toBe(true);
       }
       // Text alternative mentions primary and secondary muscles
-      const img = screen.getByRole('img', {
+      const group = screen.getByRole('group', {
         name: /Primary muscles: Chest, Quadriceps.*Secondary muscles: Triceps, Glutes/i,
       });
-      expect(img).toBeInTheDocument();
-      // Pattern defs present for forced-colours / non-colour encoding
-      expect(container.querySelector('pattern')).not.toBeNull();
+      expect(group).toBeInTheDocument();
+      // No hatching or SVG patterns anywhere
+      expect(container.querySelector('pattern')).toBeNull();
 
-      // Clicking a muscle triggers onSelectMuscle
+      // Clicking and pressing Enter on a muscle triggers onSelectMuscle
       const chestGroup = container.querySelector('[data-muscle="chest"]');
       expect(chestGroup).not.toBeNull();
-      if (chestGroup) fireEvent.click(chestGroup);
+      if (chestGroup) {
+        fireEvent.click(chestGroup);
+        fireEvent.keyDown(chestGroup, { key: 'Enter' });
+      }
       expect(onSelect).toHaveBeenCalledWith('chest');
+      expect(onSelect).toHaveBeenCalledTimes(2);
 
-      // Heat mode renders heat legend and accessible summary
+      // Heat mode (non-interactive) renders role="img" and accessible summary
       rerender(<MuscleMap mode="heat" heat={{ chest: 0.9, lats: 0.5, calves: 0.2 }} />);
       expect(screen.getByRole('img', { name: /Chest.*90%/i })).toBeInTheDocument();
     });

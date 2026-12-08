@@ -10,7 +10,8 @@ import {
   registerDiagnosticsSink,
 } from '@/db';
 import { log, resetLog } from '@/lib/log';
-import { buildDiagnosticsReport, truncateNodeId } from './report';
+import { collectDiagnosticsSnapshot } from './DiagnosticsPage';
+import { buildDiagnosticsReport, truncateClockNodeId, truncateNodeId } from './report';
 
 const CANARIES = {
   username: 'canary_diag_username_42',
@@ -115,55 +116,67 @@ describe('[SEC-18] [SEC-35] Diagnostics ring and Copy report privacy', () => {
     expect(parsed.sync.nodeIdPrefix).toHaveLength(4);
   });
 
-  // Q2-FINDING-2: ARCHITECTURE §17, B8.md (line 158) and Q2.md (line 110) state the report shows
-  // only 4 hex digits of `nodeId`, but `DiagnosticsPage.tsx:244` and `report.ts:202-205` emit raw
-  // `meta.clock` (`<wallMs>-<counter>-<16-hex nodeId>`), exposing all 16 hex digits of `nodeId`.
-  it.fails(
-    '[SEC-35] Copy report does not expose the full 16-hex nodeId inside sync.clock',
-    async () => {
-      const db = getDb();
-      const nodeId = (await getMeta(db, 'nodeId')) ?? '';
-      const clock = (await getMeta(db, 'clock')) ?? '';
-      expect(nodeId).toMatch(/^[0-9a-f]{16}$/);
-      expect(clock.endsWith(`-${nodeId}`)).toBe(true);
+  it('[SEC-35] collector and Copy report cut sync.clock node segment to 4 hex digits and never expose the full 16-hex nodeId', async () => {
+    const db = getDb();
+    const nodeId = (await getMeta(db, 'nodeId')) ?? '';
+    const rawClock = (await getMeta(db, 'clock')) ?? '';
+    expect(nodeId).toMatch(/^[0-9a-f]{16}$/);
+    expect(rawClock.endsWith(`-${nodeId}`)).toBe(true);
 
-      const reportText = buildDiagnosticsReport({
-        generatedAt: Date.parse('2026-12-08T05:00:00Z'),
-        appVersion: '0.1.0',
-        buildHash: 'd0e3fa3',
-        displayMode: 'browser',
-        online: true,
-        serviceWorker: { state: 'activated', updateWaiting: false },
-        features: {
-          wakeLock: true,
-          storagePersist: true,
-          webLocks: true,
-          getUserMedia: true,
-          switchInput: false,
-        },
-        dbVersion: 1,
-        storage: { usageBytes: 4096, quotaBytes: 1_048_576, persisted: true },
-        catalog: { source: 'fixtures', release: '2026-12-01', hashes: {}, loadedAt: 1000 },
-        tableCounts: {},
-        sync: {
-          state: 'localOnly',
-          signedIn: false,
-          dekGen: null,
-          cursor: 0,
-          outboxCount: 0,
-          pendingBatchCount: 0,
-          pendingCount: 0,
-          foreignCount: 0,
-          lastSyncAt: null,
-          attentionCode: null,
-          clock,
-          nodeIdPrefix: truncateNodeId(nodeId),
-          kdfDurationMs: null,
-        },
-        logs: [],
-      });
+    expect(truncateClockNodeId(rawClock)).toBe(
+      `${rawClock.slice(0, rawClock.length - 16)}${nodeId.slice(0, 4)}`,
+    );
+    expect(truncateClockNodeId(truncateClockNodeId(rawClock))).toBe(truncateClockNodeId(rawClock));
+    expect(truncateClockNodeId('not-a-clock-secret-value')).toBeNull();
 
-      expect(reportText).not.toContain(nodeId);
-    },
-  );
+    const snapshot = await collectDiagnosticsSnapshot();
+    expect(snapshot.nodeIdPrefix).toBe(nodeId.slice(0, 4));
+    expect(snapshot.clock).not.toBeNull();
+    expect(snapshot.clock?.endsWith(`-${nodeId.slice(0, 4)}`)).toBe(true);
+    expect(snapshot.clock).not.toContain(nodeId);
+    expect(JSON.stringify(snapshot)).not.toContain(nodeId);
+
+    // Also pass the raw 16-hex `meta.clock` directly into `buildDiagnosticsReport` to prove both
+    // `collectDiagnosticsSnapshot` and `buildDiagnosticsReport` enforce the same 4-hex cut.
+    const reportText = buildDiagnosticsReport({
+      generatedAt: Date.parse('2026-12-08T05:00:00Z'),
+      appVersion: '0.1.0',
+      buildHash: 'd0e3fa3',
+      displayMode: 'browser',
+      online: true,
+      serviceWorker: snapshot.sw,
+      features: {
+        wakeLock: true,
+        storagePersist: true,
+        webLocks: true,
+        getUserMedia: true,
+        switchInput: false,
+      },
+      dbVersion: 1,
+      storage: snapshot.storage,
+      catalog: snapshot.catalog,
+      tableCounts: snapshot.tableCounts,
+      sync: {
+        state: 'localOnly',
+        signedIn: snapshot.signedIn,
+        dekGen: snapshot.dekGen,
+        cursor: snapshot.cursor,
+        outboxCount: snapshot.outboxCount,
+        pendingBatchCount: snapshot.pendingBatchCount,
+        pendingCount: 0,
+        foreignCount: snapshot.foreignCount,
+        lastSyncAt: null,
+        attentionCode: null,
+        clock: rawClock,
+        nodeIdPrefix: snapshot.nodeIdPrefix,
+        kdfDurationMs: null,
+      },
+      logs: snapshot.logs,
+    });
+
+    expect(reportText).not.toContain(nodeId);
+    const parsed = JSON.parse(reportText) as { sync: { clock: string; nodeIdPrefix: string } };
+    expect(parsed.sync.clock).toBe(snapshot.clock);
+    expect(parsed.sync.nodeIdPrefix).toBe(nodeId.slice(0, 4));
+  });
 });

@@ -310,3 +310,185 @@ Strings verified as matching code exactly: `Strict-Transport-Security: max-age=6
 Open after Q2 and this verification: 0 critical, 0 high, 0 medium, 4 low (Q2-1, Q2-2, Q2-3, Q2V-1), 1 info (Q2V-2).
 **GO** for first deploy from a security standpoint, with the §8 checklist corrected per section 6 and the user's
 explicit approval for the deploy.
+
+## 9. Re-check of the Q2 fix round
+
+VERDICT: PASS
+
+Branch `Kav1n/q2-fix` at `dcf1dd6` (code `1ab2b48`, tests `69dbff8`, docs `dcf1dd6`; base `a6c50bf`), merged into
+`Kav1n/q2-verify` at `40a4f2b` (clean merge, `package-lock.json` unchanged, `npm run data:ensure` exit 0). Re-checked
+on 2026-12-08 against section 4 and section 6 of this note and the fix brief. Scratch evidence is in the gitignored
+`.shots/Q2-recheck/` folder (logs named below); nothing from it is committed.
+
+Open after the fix round: 0 critical, 0 high, 0 medium, 1 low (R-1), 6 info (R-2 to R-7). None of them blocks the
+merge. Q2-1, Q2-2, Q2-3, Q2V-1 and Q2V-2 are fixed, and each repro from section 4 is gone.
+
+### 9.1 Findings
+
+**R-1 (Low, check 7). The new `0600` step stops the Node server from starting when it cannot chmod the DB file.**
+
+- Where: `apps/server/src/db/node-sqlite.ts:19-32` (`ensurePrivateDbMode`), called from `createNodeSqliteDb`
+  (`:39`), which `apps/server/src/node.ts:60` calls at startup.
+- Evidence: `openSync(path, 'a', 0o600)` throws `EACCES` on a read-only DB file (probe
+  `.shots/Q2-recheck/sqlite-mode-probe.ts`, log `sqlite-mode.log`: "readonly own file: THROWS EACCES"). `chmodSync`
+  needs the caller to own the file (chmod(2): `EPERM` otherwise). So a DB file owned by another user but
+  group-writable stops the server at startup with an uncaught `EPERM`, where `a6c50bf` opened it. Not reproduced
+  for the other-owner case: that needs a file owned by another user, which needs root here. On a file the server
+  owns, a `0664` file comes out `0600` (same probe).
+- Impact: the server fails closed with a stack trace. No data is exposed. It affects only self-hosted setups where
+  the server user differs from the file owner (a container volume with a different uid, for example). The repo has
+  no Dockerfile yet.
+- Fix: catch `EPERM` and `EACCES` from the `chmodSync` calls only, log one warning event (for example
+  `db_mode_unchanged` with the octal mode and no path) and go on. Or keep the crash and say in
+  `docs/self-hosting.md` (L1) that the server user must own the DB file. Either way, add a unit test.
+
+**R-2 (Info, check 5). The rewritten SEC rows dropped some evidence.**
+
+- `docs/security/Q2-report.md:90` (SEC-10) no longer cites `FoodRow.tsx:66-75`,
+  `e2e/security/privacy-and-ask-ai.spec.ts` (`[SEC-10]`), or the code reading of `FoodRow.tsx:66` and
+  `ExercisesPage.tsx:244`. Those are still the evidence for the food-name and exercise-name XSS part of SEC-10.
+- `:94` (SEC-14) shortened the lockout ladder from `15 m → 30 m → 1 h` to "`15 m` → `1 h` cap" and dropped "IP
+  parsing" after `TRUSTED_PROXIES`. It also still says "`10 / 60 s`", where §8 now correctly says "clock minute".
+- `:108` (SEC-28) replaced `apps/server/src/misconfigured.ts:9-16` (the Worker 500 on bad config) with the new
+  `node-sqlite.ts` citation instead of adding it next to it.
+- Fix: put the three dropped citations back and write `15 m → 30 m → 1 h` and "10 per clock minute". No verdict
+  changes.
+
+**R-3 (Info, check 6). On `/body` the page still scrolls sideways at 200% text, with or without a note.**
+
+- Probe (`.shots/Q2-recheck/probe/q2recheck.spec.ts`, desktop-chromium, log `probe-chromium.log`): with a
+  400-character note, `scrollWidth` is 390 at 390 px and 320 at 320 px (no overflow). At 200% root text it is 571
+  at both widths, and the same 571 with no note at all. The elements past the right edge are the header actions
+  (`div.flex shrink-0 …`, right edge 545) and the uPlot chart (right edge 325 at 320 px). The weigh-in table
+  (right edge 615) scrolls inside its own `overflow-x-auto` wrapper (`WeighInHistory.tsx:53`), which is fine.
+- So the free-text overflow (Q2-3) is fixed. What is left is the page header and the chart, which UI-refresh A
+  rewrites; the fix rightly left `<header>` alone. The xss spec checks only the region and note boxes at 200%
+  (`e2e/security/xss-and-text.spec.ts:329-343`), so it does not catch this.
+- Fix: none in Q2. UI-refresh A should add a document `scrollWidth` check at 200% text on `/body`.
+
+**R-4 (Info, check 4). The Node and Worker `/64` 429 test uses the real clock.**
+
+- `apps/server/src/client-ip.test.ts:190-330` builds `createApp` and `workerEntry` with no fixed `now`, so the
+  limiter uses `Date.now()` with fixed clock-minute windows. If the burst of 11 requests crosses a minute boundary,
+  the test fails. The test runs in about 90 ms, so the odds are near 0.15% per run, but it can flake.
+- Fix: `vi.useFakeTimers({ toFake: ['Date'] })` and `vi.setSystemTime` at the start of a minute. That covers the
+  Worker path too, where `now` cannot be injected.
+
+**R-5 (Info, check 7). Q2V-2 overlap, and a correction to my own section 4.**
+
+- The UI flows already removed every Cache Storage bucket except `workbox-precache-*` after a wipe:
+  `apps/web/src/features/account/data.ts:114-130` (`clearDeviceAfterWipe`, called from
+  `ManageFlows.tsx:593,669`). My Q2V-2 missed that. The new `deleteUpcCaches()` (`apps/web/src/db/account.ts:120-131`,
+  called at `:144`) applies the same rule one layer down, so `sync/account.ts:314-319` `removeAllData()` callers are
+  covered without the UI. That is correct defence in depth, with two cleanup lists that use different rules (only
+  `upc-*` here, everything except the precache there).
+- Fix: none needed. If wanted later, let `clearDeviceAfterWipe` rely on `deleteDatabase()`.
+
+**R-6 (Info, check 5, for L1). `docs/deploy-cloudflare.md` still says "per address".**
+
+- `docs/deploy-cloudflare.md:505` says "10 auth requests per clock minute per address". Since `1ab2b48` the bucket is
+  per IPv4 address or per IPv6 `/64`. The f2b22cd copy of §4 also cites `rate-limit.ts:43-55`; the limiter call is
+  now at `rate-limit.ts:120-132`. The file was not in Q2-fix's allowed paths, so this is not a fix-round defect.
+- Fix (L1): "per IPv4 address or IPv6 /64" and the new line numbers.
+
+**R-7 (Info, check 7). An empty `CF-Connecting-IP` falls into one shared bucket on the Worker.**
+
+- `apps/server/src/app.ts:52,62` uses `CF-Connecting-IP ?? ''`. `rateLimitIpBucket('')` returns `''` (probe
+  `ip-bucket.log`), so all such requests share one bucket. This was already so before the fix. Cloudflare sets the
+  header on every request that reaches a Worker, so nothing can reach this path in production. No action.
+
+The ADR-0005 amendment (`docs/adr/0005-auth-and-e2e-encryption.md:192-203`) records the sign-up order the
+coordinator approved earlier (register on Step 1, msg_9f62dcab0060 #3), the `/64` keying and the `upc-*` wipe. It
+documents behaviour and changes no decision, as the brief required. No finding.
+
+### 9.2 Checks and results
+
+1. **Scope: PASS.** All 22 files are in the allowed list. `BodyPage.tsx` changes one token (`min-w-0` at `:107`, on
+   the container, not the header). `ManageFlows.tsx:378-382` changes class names and the span wrap only.
+   `DiagnosticsPage.tsx` moves `collectDiagnosticsSnapshot` out unchanged. Its one behaviour change is
+   `clock: truncateClockNodeId(clockMeta)`, so a malformed clock now shows as `null`.
+2. **Fixes 1-8: PASS.**
+   - Q2-1 is gone. ESLint probes (`eslint-probe.mjs`, logs `eslint-probes.log`, `eslint-probes2.log`) on
+     `main.tsx`, `BodyPage.tsx`, `report.ts`, `apps/server/src/app.ts` and `packages/core/src/units/units.ts`:
+     - `no-restricted-syntax` flags `dangerouslySetInnerHTML`, `innerHTML` (`=`, `['innerHTML']`, `+=`),
+       `outerHTML`, `insertAdjacentHTML`, `document.write`, `document.writeln` and `window.document.write`.
+     - `no-eval` (`allowIndirect: false`) flags `eval`, `(0, eval)`, `window.eval` and `globalThis.eval`.
+     - `no-implied-eval` flags `new Function`.
+     - Reading `innerHTML` is allowed.
+     - The only `innerHTML` exemption is `theme.test.ts` and `focusRestore.test.ts` (`eslint.config.js:452-455`),
+       and the other bans still apply there. No later config block overrides these rules.
+   - Q2-2 is gone. On the real `/diagnostics` page the HLC line shows `1796731640159-0000-60cd`. The real clipboard
+     report has `"clock": "1796731640159-0000-60cd"` and `"nodeIdPrefix": "60cd"`. Neither contains the full nodeId
+     `60cd6f649d28fa6e` (probe, desktop-chromium). `HLC_DISPLAY_RE` is at `report.ts:21` and the helper at `:99-107`.
+   - Q2-3 is gone. `/body` with a 400-character note shows overflow 0 at 390 px and 320 px. `/account/sessions`
+     with a 100-character device name shows overflow 0 at 390 px and 320 px, at 100% and at 200% text. For the
+     200% case on `/body`, see R-3.
+   - Q2V-1: see check 3. Q2V-2: `deleteUpcCaches` deletes only `upc-*` buckets, guards a missing `caches`, and
+     uses `allSettled` inside `try`/`catch`. The sw-and-signout spec passes on both projects.
+   - SQLite `0600`: `node-sqlite.test.ts` (7 tests, including the `umask 0002` case) passes, and my probe confirms
+     the mode. See R-1 for the edge case.
+   - Docs: §8 now has the nine corrections. I compared it with `git show f2b22cd:docs/deploy-cloudflare.md` §4 and
+     with the code, item by item:
+     - Setup steps: `d1 create --no-update-config`, login and whoami, and the `ORIGIN` `vars` block.
+     - Sign-up policy: preview with `ALLOW_SIGNUP` `"false"` and `MAX_USERS` 3; personal with `MAX_USERS` 1.
+     - Build: `data:build`, `build` and `check-dist`.
+     - Header values; the 307 to `/index.html`; `/data/missing.json` answers 404 with `no-store`; the protocol
+       headers on the cross-origin curl.
+     - Rate limit: the clock-minute wording and the `ip:<43 base64url>` key. Cron: `17 3 * * *`. The iPhone
+       checklist pointer.
+     - Error strings (`errors.ts`): "This request is not allowed", "Not found", "Too many requests".
+     - `/data/upc/9999/999.json` answers 404. wrangler is 4.171.0.
+   - The other doc items: the §7.3 line citations, the SEC-40 `RecoveryKitStep.tsx:125-130` citation, the §7.2
+     tab-close residual, the Q2V rows, ARCH §5.3 (line 750) and §13 Threat 4 are all present. The headers test
+     compares against the literal ADR strings.
+3. **Q2V-1 edge cases and both call sites: PASS.** Both entries reach the limiter through `ipRateLimit` →
+   `rate-limit.ts:124` `rateLimitIpBucket(services.clientIp(c))`. On the Worker, `clientIp` is `CF-Connecting-IP`
+   (`app.ts:52,62`). On Node, it is `resolveClientIp(socket, X-Forwarded-For, TRUSTED_PROXIES)` (`node.ts:83-84`).
+   Probe `ip-bucket-probe.ts` (log `ip-bucket.log`, 29 inputs plus 8 Node-path inputs, no throws):
+   - IPv6 in the same /64 (compressed, full, upper-case, bracketed) → one bucket, `2001:db8:1:2::/64`. Another /64 →
+     its own bucket.
+   - IPv4 and mapped forms: plain IPv4 is keyed per address. `::ffff:a.b.c.d`, `::ffff:cb00:7107` and
+     `0:0:0:0:0:ffff:…` all become the plain IPv4 address.
+   - Special addresses: `::1`, `::` and `::a.b.c.d` → `0:0:0:0::/64`. `fe80::1%eth0` → `fe80:0:0:0::/64` (the zone
+     is removed).
+   - Bad input: ports, a leading-zero IPv4, `:::`, 9 groups, a comma list, URL-injection text, empty, blank and a
+     5000-character string are each kept as is, as their own bucket. That is safe, because `secrets.rateKey` hashes
+     the key.
+   - On the Node path, an unparseable or zoned `X-Forwarded-For` falls back to the peer, and a zoned socket address
+     drops its zone.
+   - The key text varies in form (`0:0:0:0::/64` next to `2001:db8:1:2::/64`), but the same /64 always gives the
+     same text.
+4. **Break and revert: PASS (3 of 3 caught).** Each break was a local edit, reverted with `git checkout`, and
+   `git status --short` was clean after each one.
+   - (a) `eslint.config.js:449` without the `innerHTML` selector: `eslint.security.test.ts` fails "rejects assigning
+     innerHTML or outerHTML" (`expected [] to include 'no-restricted-syntax'`). Log `break1.log`.
+   - (b) `truncateClockNodeId` returns the full clock: `diagnostics.security.test.ts` fails with `expected
+     '0000000000000-0000-1e8c616267e0750f' to be '0000000000000-0000-1e8c'`. Log `break2.log`.
+   - (c) `rate-limit.ts:124` keyed on the raw address: `client-ip.test.ts` "enforces the shared /64" fails with
+     `expected 200 to be 429`. Log `break3.log`.
+   - No `it.fails`, `test.fixme` or `Q2-FINDING` marker is left in the code. The only `test.fail()` calls are the
+     console guard's own self-tests in `e2e/console-guard.spec.ts`, which were there before.
+5. **Report rewrite: PASS (with R-2).** All 41 SEC rows are present in the old and the new report (`rows.diff`).
+   The §1 counts are 37 PASS, 0 PARTIAL, 0 FAIL, 3 N/A and 1 deferred, which adds up to 41. The report has no prose
+   line over 120 characters; the 47 long lines are all table rows (in `Q2-fix.md`, `Q2.md` and the ADR, too).
+   For §8 and the ADR amendments, see check 2 and the paragraph after R-7.
+6. **Static checks and runs: PASS.** All exits were 0, and every browser run used `--workers=1`:
+   - `npx prettier --check` on the 22 changed files passes. `LINT_BASE=a6c50bf npm run lint:changed` lints 17
+     files and passes. `npm run typecheck` passes. Logs: `prettier.log`, `lint-changed.log`, `typecheck.log`.
+   - Unit tests: all `*.security.test.ts` files plus `client-ip`, `node-sqlite`, `routes/account`,
+     `store-lifecycle`, `account.test.tsx`, `BodyPage.test.tsx`, `settings-screens.test.tsx` and
+     `sync/account.test.ts`: 16 files, 282 tests passed (`unit.log`).
+   - `npm run build` passes, and `npm run check:bundle` puts the initial route at **183.00 KB gzip**: +0.01 KB over
+     182.99, inside the +0.10 allowance, with 17.00 KB headroom.
+   - E2E on desktop-chromium: csp 1 passed, xss-and-text 2 passed, sw-and-signout 4 passed and privacy-and-ask-ai 2
+     passed, with 0 skipped. On iphone-webkit: sw-and-signout 4 passed and xss-and-text 2 passed.
+   - Probe spec: 3 passed on desktop-chromium.
+7. **Missed issues (15-minute pass):** R-1, R-5 and R-7 above. The remove-data path keeps the Workbox precache, so
+   the app still loads offline (the sw-and-signout spec covers this). ARCH §5.3 now names the `upc-*` wipe.
+
+### 9.3 Not verified in this re-check
+
+- The `EPERM` startup crash for a DB file owned by another user (R-1) was worked out from chmod(2), not reproduced;
+  that needs root.
+- privacy-and-ask-ai and csp on iphone-webkit: not run. The probe ran on desktop-chromium only.
+- The author's full 17-file, 454-test run: I ran the 16-file security and touched-area subset above.

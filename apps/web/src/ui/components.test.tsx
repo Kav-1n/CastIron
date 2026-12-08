@@ -662,15 +662,14 @@ describe('ui design-system components', () => {
     expect(darkRadio).toBeChecked();
   });
 
-  it('applies SplitPane sidebar-detail listWidth via --split-list-w with a 260px default', () => {
+  it('applies SplitPane sidebar-detail listWidth via --split-list-w and keeps literal 260px class when omitted', () => {
     const defaultRender = render(
       <SplitPane variant="sidebar-detail" primary={<div>Nav</div>} secondary={<div>Detail</div>} />,
     );
     const defaultPane = defaultRender.container.querySelector('[data-split-pane="sidebar-detail"]');
     expect(defaultPane).toBeTruthy();
-    expect(defaultPane?.className).toContain(
-      'lg:grid-cols-[var(--split-list-w,260px)_minmax(0,1fr)]',
-    );
+    expect(defaultPane?.className).toContain('lg:grid-cols-[260px_minmax(0,1fr)]');
+    expect(defaultPane?.className).not.toContain('--split-list-w');
     expect((defaultPane as HTMLElement).style.getPropertyValue('--split-list-w')).toBe('');
     defaultRender.unmount();
 
@@ -683,9 +682,7 @@ describe('ui design-system components', () => {
       />,
     );
     const customPane = customRender.container.querySelector('[data-split-pane="sidebar-detail"]');
-    expect(customPane?.className).toContain(
-      'lg:grid-cols-[var(--split-list-w,260px)_minmax(0,1fr)]',
-    );
+    expect(customPane?.className).toContain('lg:grid-cols-[var(--split-list-w)_minmax(0,1fr)]');
     expect((customPane as HTMLElement).style.getPropertyValue('--split-list-w')).toBe('340px');
   });
 

@@ -333,3 +333,321 @@ and `today-320-{light,dark}.png`, added usual Today (no check-in notice) in `tod
 added forced-colours mobile tab bar crops `tabbar-390-forced-{light,dark}.png`, refreshed `transfer-report.json`, and
 rebuilt `contact-sheet.png` in `.shots/UI-refresh/A/` (gitignored). Visual inspection confirmed zero 48 px gap above
 Nutrition and Canvas-matched top borders on non-current tabs in forced colours.
+
+---
+
+## Fix round 2
+
+Addressed all findings from Re-review 1 (`origin/Kav1n/ui-refresh-a-review`, 1 major, 2 minor, 1 nit constraint) plus
+addition R-3 (`msg_281158d37a46`, `/body` 200%-text horizontal overflow).
+
+### 1. Per-item status
+
+1. **N1 (major) — End notice reservation on the card, not on an 800 ms clock:** FIXED.
+   - `apps/web/src/features/today/TodayPage.tsx:135-147` and `:205-248`: replaced the fixed 800 ms `hintsActive` timer
+     with per-card `reserved` state and a `MutationObserver` (`childList: true`) attached to each hinted notice wrapper
+     via its ref callback, keeping a 6 s safety timeout for any card that renders `null` plus `onClickCapture` release.
+   - `apps/web/src/features/today/noticeHints.ts:1-155`: replaced the `@/db` barrel import (`getNutritionDaily`, which
+     pulled the DB barrel and wrote to the derived cache inside the 300 ms boot race) with type-only `@/db` and direct
+     indexed `db.diaryEntries` / `db.dayStatus` range reads, and added fire-and-forget chunk preloads for each hinted
+     notice card right before returning `hints` (zero extra work inside the 300 ms race, respecting N4).
+   - `e2e/ui-refresh-today.spec.ts:374-490`: added `[A5-throttled]` (`desktop-chromium`, CDP
+     `Emulation.setCPUThrottlingRate` = 4, true-cold: fresh context + CDP `Network.clearBrowserCache` + SW blocked)
+     asserting every median `< 0.05` and no notice-state run `> 0.1`.
+   - `apps/web/src/features/today/TodayPage.test.tsx:466-508`: updated unit test to verify reservation survives past
+     2 s while the card has not yet mounted, then releases immediately once the card renders.
+2. **N2 (minor) — SplitPane default overriding RoutinesPage's 340 px column:** FIXED.
+   - `apps/web/src/ui/SplitPane.tsx:28-39`: keeps integration's exact `lg:grid-cols-[260px_minmax(0,1fr)]` class when
+     `listWidth` is `undefined`, and emits `lg:grid-cols-[var(--split-list-w)_minmax(0,1fr)]` with `--split-list-w`
+     only when `listWidth` is passed (`RoutinesPage.tsx` untouched).
+   - Measured `/train/routines` at `1440×900` in Chromium: `gridTemplateColumns` is **`340px 780px`** (restored from
+     `260px 860px`). Updated `apps/web/src/ui/components.test.tsx:665-688`.
+3. **N3 (minor) — Unhandled early `noticeHints` import rejection in boot:** FIXED.
+   - `apps/web/src/app/boot.ts:203-214`: attached `.catch(() => null)` directly at creation of
+     `import('@/features/today/noticeHints')` and treated `null` as `EMPTY_HINTS`.
+   - `apps/web/src/app/boot.test.ts:380-405`: added unit test mocking an early import failure and asserting zero
+     `unhandledrejection` events and empty hints.
+4. **N4 (nit) — 300 ms boot race footprint constraint:** RESPECTED.
+   - Dropping the `@/db` value import in `noticeHints.ts` reduced boot-race JS fetch/parse work rather than adding to
+     it; fire-and-forget preloads run only after `hints` are computed and are never awaited.
+5. **R-3 addition (`msg_281158d37a46`) — `/body` sideways scroll at 200% text:** FIXED.
+   - Before on this branch (`390×844` and `320×844`): `100%` text had `scrollWidth === clientWidth` (`390`/`320`),
+     header already wrapped cleanly (`headerRight === clientWidth`) via `PageHeader`; at `200%` text, `scrollWidth`
+     was **`547`** at both `390` and `320` px because `WeighInHistory`'s `sr-only` (`position: absolute`) inside
+     `overflow-x-auto` escaped `Card` to `<html>`, and at `320` px uPlot's `Math.max(260, ...)` forced right edge
+     **`325`** (`> 320`).
+   - Fix: added `relative overflow-x-clip` to `apps/web/src/ui/Card.tsx:53` (keeping `WeighInHistory`'s own
+     `overflow-x-auto` scrolling intact) and lowered `ChartContainer`'s minimum width from `260` to `120` + `min-w-0`
+     in `apps/web/src/ui/ChartContainer.tsx:158,227,255`.
+   - After (`200%` text): `390×844` -> `scrollWidth 390` (`uplotRight 325`); `320×844` -> `scrollWidth 320`
+     (`uplotRight 255`). Added `[R-3]` E2E check in `e2e/body-weight.spec.ts:290-339`.
+
+### 2. True-cold CLS medians (desktop-chromium, median of 5 fresh contexts + CDP cache clear)
+
+| State | Mode | `390×844` median [runs] | `1440×900` median [runs] |
+|---|---|---|---|
+| `default` | unthrottled | `0.0202` [.0174 .0202 .0174 .0202 .0202] | `0.0124` [.0108 .0124 .0124 .0097 .0124] |
+| `check-in-due` | unthrottled | `0.0314` [.0314 .0314 .0317 .0314 .0314] | `0.0105` [.0105 .0105 .0100 .0100 .0105] |
+| `low-intake` | unthrottled | `0.0083` [.0083 .0084 .0083 .0083 .0083] | `0.0083` [.0077 .0083 .0090 .0068 .0088] |
+| `default` | 4× CPU | `0.0202` [.0202 .0202 .0202 .0202 .0202] | `0.0097` [.0097 .0097 .0097 .0103 .0085] |
+| `check-in-due` | 4× CPU | `0.0314` [.0314 .0314 .0314 .0314 .0314] | `0.0089` [.0089 .0089 .0578 .0089 .0581] |
+| `low-intake` | 4× CPU | `0.0086` [.0086 .0084 .0086 .0086 .0084] | `0.0055` [.0055 .0057 .0079 .0055 .0055] |
+
+- Every median (all 12 unthrottled + all 6 throttled) is `< 0.05`, and **zero throttled runs exceed `0.1`**.
+  (Other unthrottled medians: `numbers-light` `0.0202`/`0.0090`, `notice-due` `0.0195`/`0.0090`, `empty`
+  `0.0152`/`0.0077`.) In the two `1440×900` 4×-CPU `check-in-due` runs at `0.0578`/`0.0581`, the 300 ms boot race
+  timed out under throttling and `Nutrition`/`Water`/`Today's workout` shifted down 159 px (`0.0497`).
+
+### 3. Break-and-revert proofs
+
+1. **N1 throttled CLS guard (restored 800 ms timer & disabled `MutationObserver` in `TodayPage.tsx`):**
+   `[A5-throttled]` failed cleanly: `390x844:check-in-due` jumped to `0.283` (`[.297 .297 .283 .283 .283]`),
+   `390x844:low-intake` to `0.4437`, `1440x900:check-in-due` to `0.1077`, `1440x900:low-intake` to `0.1406`.
+   Failure line: `Error: Throttled CLS median for 390x844:check-in-due (runs: 0.297, 0.297, 0.283, 0.283, 0.283)
+   Expected: < 0.05 Received: 0.283` (`e2e/ui-refresh-today.spec.ts:476`). Reverted cleanly.
+2. **R-3 `/body` 200%-text guard (reverted `Card.tsx` `relative overflow-x-clip` and `ChartContainer.tsx`
+   `120 -> 260`):**
+   Failure line: `Error: /body scrollWidth exceeded clientWidth at 390px (200% text): {"clientWidth":390,
+   "scrollWidth":551,"uplotRight":325,"headerRight":390} Expected: <= 390 Received: 551`
+   (`e2e/body-weight.spec.ts:331`). Reverted cleanly.
+
+### 4. Bundle (`npm run check:bundle`)
+
+- Initial-route JS gzip: **`184.55 KB`** (`548.30 KB` raw; `+0.10 KB` over `184.45 KB` at `ed559cd`; `15.45 KB` under
+  the 200 KB hard budget).
+  - Coordinator decision (`msg_2f9033780e02`): raised the Part A cap to **`184.55 KB`** (`+0.09 KB` for keeping the
+    settle-based `MutationObserver` in `TodayPage.tsx` plus N3's early `.catch(() => null)` rather than moving the
+    observer into lazy `noticeHints.ts`, which risked the card settling before attachment); `Card.tsx` added `+0.01 KB`
+    gzip variance.
+- Initial-route preload-dependency lists: **`0.08 KB` gzip** (unchanged; budget `1.00 KB`).
+- `shell-shared` static import graph: **acyclic (1 chunk, `33.80 KB` gzip)**.
+- Lazy `noticeHints` chunk: `1.40 KB` gzip (`2.85 KB` raw); `Card`, `ChartContainer`, `SplitPane` stay lazy.
+
+### 5. Checks run
+
+- `npm run format:check` — PASS (whole repo)
+- `npm run typecheck` — PASS (all workspaces + root + e2e)
+- `LINT_BASE=ed559cd npm run lint:changed` — PASS (0 errors, 0 warnings)
+- Vitest (`--maxWorkers=2`): `boot.test.ts` (17/17), `TodayPage.test.tsx` (10/10), `noticeHints.test.ts` (3/3),
+  `components.test.tsx` (17/17), `ChartContainer.test.tsx` (2/2) — **49/49 PASS**.
+- `npm run build && npm run check:bundle` — PASS (`184.55 KB` gzip, `0.08 KB` preload list, acyclic `shell-shared`).
+- Playwright (`--workers=1`, single spec per run under `timeout`):
+  - `e2e/ui-refresh-today.spec.ts` (`desktop-chromium`) — `9 passed (6.0m)`
+  - `e2e/shell.spec.ts` (`desktop-chromium`) — `20 passed (59.5s)`
+  - `e2e/smoke.spec.ts` (`desktop-chromium`) — `9 passed (16.8s)`
+  - `e2e/body-weight.spec.ts` (`desktop-chromium`) — `21 passed (1.1m)` (includes `[R-3]`)
+  - `e2e/ui-refresh-today.spec.ts` (`iphone-webkit`, `nice -n 10`) — `7 passed, 2 skipped (4.1m)`
+  - K36 alone (`nice -n 10 timeout 600`): `e2e/smoke.spec.ts:129` (`desktop-webkit`) `1 passed (17.5s)`,
+    `e2e/nutrition-library.spec.ts:341` (`desktop-webkit`) `1 passed (17.2s)`, `e2e/account-flows.spec.ts:126`
+    (`iphone-webkit`) `1 passed (31.3s)`.
+
+### 6. Screenshots
+
+Today's layout did not change in fix round 2 (only timing of notice-slot release, boot error handling, SplitPane's
+un-set default class, and `/body` 200%-text reflow), so the Fix round 1 screenshots and `contact-sheet.png` in
+`.shots/UI-refresh/A/` remain current and were not retaken.
+
+### R-3b
+
+Replaced the app-wide `Card` clip with local `relative` positioning on `overflow-x-auto` table wrappers so `sr-only`
+spans stay contained inside their scroller without silently clipping overflow elsewhere (WCAG 1.4.10).
+
+- **Changes (`file:line`):**
+  - `apps/web/src/ui/Card.tsx:53` — removed `relative` and `overflow-x-clip`, restoring the exact `ed559cd` class list
+    (`git diff ed559cd -- apps/web/src/ui/Card.tsx` is empty).
+  - `apps/web/src/features/body/WeighInHistory.tsx:53` — added `relative` to the `overflow-x-auto` wrapper so
+    `<caption className="sr-only">` and row/header `<span className="sr-only">` stay inside the scroller.
+  - `apps/web/src/features/body/TodayWeightCard.tsx:161` — added `relative` to the disclosed data-table
+    `overflow-x-auto` wrapper containing `<caption className="sr-only">` (`TodayWeightCard.tsx:164`).
+  - `apps/web/src/ui/ChartContainer.tsx:158,227,255` — kept as-is (`minWidth` 120, `min-w-0`).
+  - Audit of other `overflow-x-auto` / `overflow-auto` wrappers: all other Part A wrappers either are already positioned
+    (`Shell.tsx:455` `fixed`, `Select.tsx:91,195` Popover, `Tabs.tsx:34` `relative` tabs) or contain no `sr-only` /
+    `absolute` descendants (`ChartContainer.tsx:340`). Two out-of-scope files share the same pattern and were left
+    untouched per file ownership: `apps/web/src/ui/MiniBarChart.tsx:765` (CH-1 owned, do-not-edit) and
+    `apps/web/src/features/targets/checkin/ProposalCards.tsx:151` (not a Part A file).
+- **`/body` `scrollWidth` measurements (desktop-chromium, seeded weigh-ins):**
+  - `390×844` at `100%` text: `scrollWidth 390` (`clientWidth 390`, `uplotRight 357`, `headerRight 390`).
+  - `390×844` at `200%` text: `scrollWidth 390` (`clientWidth 390`, `uplotRight 325`, `headerRight 390`).
+  - `320×844` at `100%` text: `scrollWidth 320` (`clientWidth 320`, `uplotRight 287`, `headerRight 320`).
+  - `320×844` at `200%` text: `scrollWidth 320` (`clientWidth 320`, `uplotRight 255`, `headerRight 320`).
+  - Also verified `/today` with `TodayWeightCard` data table expanded at `200%` text: `390/390` and `320/320`.
+- **Break-and-revert proof (removed only `relative` from `WeighInHistory.tsx:53`, rebuilt, ran
+  `body-weight.spec.ts:290`):**
+  - Failure line: `Error: /body scrollWidth exceeded clientWidth at 390px (200% text): {"clientWidth":390,
+    "scrollWidth":551,"uplotRight":325,"headerRight":390} Expected: <= 390 Received: 551`
+    (`e2e/body-weight.spec.ts:331`). Reverted and rebuilt cleanly.
+- **Bundle (`npm run check:bundle`):**
+  - Initial-route JS gzip: **`184.54 KB`** (`548.30 KB` raw; `-0.01 KB` vs `110eca6`; within `184.55 KB` cap;
+    `15.46 KB` headroom under `200 KB`).
+  - Initial-route preload-dependency lists: **`0.08 KB` gzip**; `shell-shared`: **acyclic (1 chunk, `33.80 KB` gzip)**.
+- **Checks run:**
+  - `npm run typecheck` — PASS.
+  - `LINT_BASE=110eca6 npm run lint:changed` — PASS (3 changed files, 0 errors).
+  - `npm run format:check` — PASS (whole repo).
+  - Vitest (`--maxWorkers=2`): `components.test.tsx` (17/17), `TodayCard.test.tsx` (9/9), `BodyPage.test.tsx` (17/17) —
+    **43/43 PASS**.
+  - `npm run build && npm run check:bundle` — PASS (`184.54 KB` gzip).
+  - `e2e/body-weight.spec.ts` (`desktop-chromium`, `--workers=1`) — **`21 passed (1.5m)`** (includes `[R-3]`).
+  - `e2e/ui-refresh-today.spec.ts` (`desktop-chromium`, `--workers=1`) — **`8 passed, 1 failed (8.6m)`** under heavy
+    host load (`uptime`: `load average: 43.86, 50.12, 47.51` on 8 cores). All 12 unthrottled true-cold CLS medians
+    passed (`0.0066–0.0314`), and all 6 throttled medians passed (`0.0057–0.0314`), but 1 of 30 throttled runs
+    (`390x844:low-intake` run 2: `0.2357`, `startTime: 4852`, `Nutrition y281->584`) timed out the 300 ms boot race
+    under ~24× combined slowdown (6× host oversubscription × 4× CDP throttling). Rerun of `ui-refresh-today.spec.ts:378`
+    alone at the same 44–50 load took `5.0m` and timed out the 300 ms race more frequently (`390x844:check-in-due`
+    median `0.1556`, runs `[0.0313, 0.1556, 0.1701, 0.0314, 0.1581]`; `390x844:low-intake` median `0.2295`, runs
+    `[0.0086, 0.0086, 0.2295, 0.2357, 0.2357]`). No R-3b file touches boot or Today CLS.
+- **Screenshots:** layout did not change (only CSS containing block on `overflow-x-auto` wrappers); Fix round 1 shots
+  and `contact-sheet.png` in `.shots/UI-refresh/A/` remain current.
+
+## Fix round 3
+
+Addresses Re-review 2 (`b2e5c2e`, Claude Opus) and batch CI 10 findings on `Kav1n/ui-refresh-a`.
+
+### 0. Integration merge
+
+Merged `Kav1n/feat-fitness-nutrition-app` at **`af9f283`** (includes Q2 + K52; merge commit `7cebea1`). Resolved the
+single conflict in `apps/web/src/features/body/WeighInHistory.tsx:52-53` keeping both sides (`flex min-w-0 flex-col
+gap-3` and `relative w-full max-w-full min-w-0 overflow-x-auto`). Re-ran `e2e/body-weight.spec.ts` on `desktop-chromium`
+(`21 passed`, including `[R-3]`).
+
+### 1. Per-item outcomes
+
+- **N5 (major — hints waterfall & slow-network race): Fixed.**
+  - `apps/web/src/app/boot.ts:206-210`: starts `import('@/features/today/noticeHints').catch(() => null)` before
+    `await openDb()` on `/` and `/today` only, overlapping the chunk fetch with IndexedDB open.
+  - `apps/web/src/features/today/noticeHints.ts:1-225`: made self-contained against initial-route modules only
+    (`@castiron/core/schema/base`, `@/lib/dates`, `@/lib/storage`). Previously, importing `isCheckInDue` /
+    `lowIntakeCheckIn` from `@castiron/core/nutrition` pulled `checkin-*.js` -> `common-*.js` (~100 KB Zod/schemas)
+    and 6 transitive chunks. Now `noticeHints-*.js` downloads as **one single 3.7 KB raw (~1.7 KB gzip) request** with
+    zero lazy dependencies and zero `vite.config.ts` preload-list overhead (`0.08 KB` unchanged).
+  - Won the 300 ms boot race on **30/30** true-cold `r2slow` runs in strict mode (even at load/core `4.8–7.15`) and
+    **120/120** true-cold runs in the `auto` spec run (unthrottled + CPU 4× + `r2slow`); every run `< 0.032`.
+- **Item 2 (boot timeout mark, load-aware mode rule & `r2slow` guard): Fixed.**
+  - `apps/web/src/app/boot.ts:165-186,216-225`: `withTimeout` invokes `performance.mark('castiron:hints-timeout')`
+    only when the 300 ms timer fires (never when hints resolve empty). Verified in `boot.test.ts:349-384`.
+  - `e2e/ui-refresh-today.spec.ts:198-415,595-645`: added local `parsePerfMode`, `startLoadSample`, and
+    `effectivePerfMode` (matching K54's planned `e2e/support/perf-budget.ts` names for follow-up unification), fallback
+    mark reading, strict/relaxed cell handling (strict fails any fallback; relaxed excludes/annotates fallbacks up to
+    10 runs to collect 5 valid and marks `< 3` valid as skipped), and the new `[A5-network]` (`r2slow`: 150 ms latency,
+    1.6 Mbps download, 750 Kbps upload) true-cold guard.
+- **N6 (major — ESLint `no-unnecessary-type-conversion` in spec): Fixed.**
+  - `e2e/ui-refresh-today.spec.ts:446`: replaced `String(n.className).slice(0, 40)` with
+    `(n.getAttribute('class') ?? '').slice(0, 40)` (also fixes `SVGAnimatedString` labels on SVG nodes).
+    `LINT_BASE=af9f283 npm run lint:changed` (88 files) passes with 0 errors.
+- **Item 4 (Batch 10 Vitest failures, 2 of 4,511): Fixed.**
+  - `apps/web/src/features/nutrition/ask-ai/AskAiEntry.test.tsx:92-97`: kept `<div className="contents">` in
+    `ui/RadioGroup.tsx:169` because React Aria's `ToggleButtonGroup` does not expose `onKeyDownCapture` (needed to
+    handle arrow-key navigation without bubbling to parent tabs) and `display: contents` produces no layout box; updated
+    the test to assert `link.parentElement` is `[data-quick-mode-row]`, contains `toggle`, and ends with `link`.
+  - `apps/web/src/features/targets/TargetsPage.test.tsx:117-125`: switched from heading `parentElement` (now
+    `PageHeader`'s title stack) to `render()`'s `container` so both `textContent` checks cover the whole page.
+  - Full Vitest suite (`nice -n 10 npm test`): **`286/286` files, `4516 passed | 3 skipped (5m35s)`**.
+- **N7 (minor — immediate reserve release on null render & chunk error): Fixed.**
+  - `apps/web/src/lib/quietLazy.ts:20-35,98-145`: added `LazySlotReleaseContext` and `useReleaseTodayNotice`, and wired
+    `retryableLazy` to invoke active slot release callbacks immediately when `load()` rejects (before `quietChunk`'s
+    1500 ms K36 grace timer), while keeping K36 unload suppression intact.
+  - Wired `useReleaseTodayNotice` into all 5 notice cards: `apps/web/src/features/targets/TodayCards.tsx:16-54`
+    (`LowIntakeCard` + `TargetsSetupCard`), `apps/web/src/features/targets/checkin/CheckInDueCard.tsx:10-16` (allowed
+    per coordinator decision `msg_96e26bd2b98e`), `apps/web/src/features/settings/today/InstallTodayCard.tsx:28-35`, and
+    `apps/web/src/features/account/today/KitCheckTodayCard.tsx:45-47,79-85`.
+  - Unit tests in `apps/web/src/features/today/TodayPage.test.tsx:524-595`: generic null-render release,
+    `retryableLazy` chunk-error immediate release, and real `CheckInDueCard` null-path release (`checkin.due`).
+- **N8 (nit — stable slot ref callback): Fixed.**
+  - `apps/web/src/features/today/TodayPage.tsx:45-93,182-189,259-277`: extracted `NoticeSlot` with memoized `release`
+    and `slotRef` callbacks plus stable `LazySlotReleaseContext.Provider` wrapping so re-renders never detach/restart
+    the `MutationObserver` or 6 s last-resort timer.
+- **N9 (nit — low-intake `dayTotals` parity): Fixed.**
+  - `apps/web/src/features/today/noticeHints.ts:152-160`: skips negative `energyKcal` (`kcal >= 0`), matching core's
+    `dayTotals` (`packages/core/src/nutrition/totals.ts:62`) while staying single-fetch. Verified by parity unit test in
+    `apps/web/src/features/today/noticeHints.test.ts:173-239`.
+- **N10 (nit — `/body` "Open progress photos" link overflow at 320 px / 200% text): Fixed.**
+  - `apps/web/src/features/body/chrome.tsx:80-81`: added `max-w-full` to `LINK_BUTTON_CLASS`. Measured at `320×844` /
+    `200%` text: link spans `57–263 px` inside card `32–288 px` (was `57–298 px`), `scrollWidth 320 / clientWidth 320`.
+
+### 2. True-cold CLS results (`desktop-chromium`, 5 runs per cell; `E2E_PERF_MODE` unset -> `auto`)
+
+Every run is formatted as `cls` (`F` = fallback mark set, none occurred across all 120 runs). All cells ran in `relaxed`
+under `auto` due to host load (`load/core` 2.41–3.82 on 8 cores), and `r2slow` was also verified in `strict` mode
+(`E2E_PERF_MODE=strict`, load/core `4.80–7.15`, **0/30 fallbacks**).
+
+| Profile | State | VP | Mode (load/core) | FB | Median | 5 runs (all `fallback: false`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Unthrottled | `default` | 390 | — | 0/5 | `0.0202` | `0.0202, 0.0174, 0.0202, 0.0202, 0.0202` |
+| Unthrottled | `default` | 1440 | — | 0/5 | `0.0124` | `0.0124, 0.0108, 0.0097, 0.0124, 0.0124` |
+| Unthrottled | `check-in-due` | 390 | — | 0/5 | `0.0314` | `0.0314, 0.0314, 0.0317, 0.0314, 0.0314` |
+| Unthrottled | `check-in-due` | 1440 | — | 0/5 | `0.0100` | `0.0097, 0.0102, 0.0100, 0.0100, 0.0100` |
+| Unthrottled | `low-intake` | 390 | — | 0/5 | `0.0084` | `0.0084, 0.0086, 0.0084, 0.0084, 0.0084` |
+| Unthrottled | `low-intake` | 1440 | — | 0/5 | `0.0090` | `0.0090, 0.0114, 0.0097, 0.0088, 0.0090` |
+| CPU 4× | `default` | 390 | `relaxed` (3.09) | 0/5 | `0.0202` | `0.0202, 0.0202, 0.0202, 0.0202, 0.0175` |
+| CPU 4× | `default` | 1440 | `relaxed` (3.66) | 0/5 | `0.0097` | `0.0097, 0.0097, 0.0097, 0.0089, 0.0085` |
+| CPU 4× | `check-in-due` | 390 | `relaxed` (3.30) | 0/5 | `0.0314` | `0.0314, 0.0314, 0.0314, 0.0314, 0.0314` |
+| CPU 4× | `check-in-due` | 1440 | `relaxed` (3.77) | 0/5 | `0.0091` | `0.0091, 0.0087, 0.0087, 0.0107, 0.0099` |
+| CPU 4× | `low-intake` | 390 | `relaxed` (3.66) | 0/5 | `0.0086` | `0.0086, 0.0086, 0.0086, 0.0086, 0.0086` |
+| CPU 4× | `low-intake` | 1440 | `relaxed` (3.82) | 0/5 | `0.0057` | `0.0072, 0.0055, 0.0057, 0.0079, 0.0048` |
+| `r2slow` auto | `default` | 390 | `relaxed` (3.82) | 0/5 | `0.0186` | `0.0089, 0.0174, 0.0202, 0.0186, 0.0202` |
+| `r2slow` auto | `default` | 1440 | `relaxed` (2.41) | 0/5 | `0.0090` | `0.0090, 0.0097, 0.0090, 0.0081, 0.0068` |
+| `r2slow` auto | `check-in-due` | 390 | `relaxed` (3.04) | 0/5 | `0.0314` | `0.0304, 0.0314, 0.0314, 0.0314, 0.0314` |
+| `r2slow` auto | `check-in-due` | 1440 | `relaxed` (2.41) | 0/5 | `0.0068` | `0.0068, 0.0080, 0.0079, 0.0068, 0.0068` |
+| `r2slow` auto | `low-intake` | 390 | `relaxed` (2.83) | 0/5 | `0.0084` | `0.0084, 0.0084, 0.0084, 0.0084, 0.0084` |
+| `r2slow` auto | `low-intake` | 1440 | `relaxed` (2.57) | 0/5 | `0.0042` | `0.0048, 0.0042, 0.0042, 0.0042, 0.0042` |
+| `r2slow` strict | `default` | 390 | `strict` (4.80) | 0/5 | `0.0186` | `0.0202, 0.0174, 0.0091, 0.0202, 0.0186` |
+| `r2slow` strict | `default` | 1440 | `strict` (7.15) | 0/5 | `0.0090` | `0.0097, 0.0097, 0.0090, 0.0089, 0.0041` |
+| `r2slow` strict | `check-in-due` | 390 | `strict` (6.48) | 0/5 | `0.0314` | `0.0314, 0.0304, 0.0314, 0.0304, 0.0314` |
+| `r2slow` strict | `check-in-due` | 1440 | `strict` (7.15) | 0/5 | `0.0068` | `0.0068, 0.0073, 0.0068, 0.0068, 0.0080` |
+| `r2slow` strict | `low-intake` | 390 | `strict` (7.15) | 0/5 | `0.0084` | `0.0084, 0.0084, 0.0084, 0.0084, 0.0084` |
+| `r2slow` strict | `low-intake` | 1440 | `strict` (7.15) | 0/5 | `0.0042` | `0.0042, 0.0042, 0.0042, 0.0050, 0.0048` |
+
+(VP = `390×844` or `1440×900`; FB = fallbacks. Other unthrottled medians, all 0/5 fallbacks: `numbers-light`
+`0.0202`/`0.0090`, `notice-due` `0.0184`/`0.0090`, `empty` `0.0152`/`0.0077`.)
+
+### 3. Break-and-revert proofs
+
+1. **800 ms timer restored (`TodayPage.tsx:71` safety timeout `6000 -> 800`, rebuilt, `E2E_PERF_MODE=strict` on
+   `[A5-network]`):** all runs were non-fallback (`fallbackCount: 0`), and the guard failed cleanly:
+   `Error: r2slow CLS median for 390x844:check-in-due (mode=strict, load/core=6.05, valid=0.2591, 0.2601, 0.2591,
+   0.2591, 0.2601) Expected: < 0.05 Received: 0.2591` (`e2e/ui-refresh-today.spec.ts:402`; `1440x900:low-intake`
+   also jumped to `0.1366`). Reverted cleanly.
+2. **Post-`openDb` waterfall restored (`boot.ts` import moved after `openDb()` + pre-N5 `noticeHints.ts` with JS
+   preload lists off, rebuilt, `E2E_PERF_MODE=strict` on `[A5-network]`):** 5/5 runs fell back in every cell and the
+   guard failed cleanly: `Error: r2slow strict mode had 5 fallback run(s) for 390x844:default (load/core 5.24, ...)
+   Expected: 0 Received: 5` (`e2e/ui-refresh-today.spec.ts:395`; `1440x900:low-intake` shifted to `0.069`). Reverted
+   cleanly.
+
+### 4. Bundle (`npm run check:bundle`)
+
+- Initial-route JS gzip: **`184.76 KB`** (`549.06 KB` raw; **`+1.77 KB`** over `182.99 KB` of merged `af9f283`;
+  `0.09 KB` under the coordinator-approved **`184.85 KB`** cap per `msg_96e26bd2b98e`; `15.24 KB` under `200 KB`).
+  - Per-chunk deltas vs `7cebea1` (`184.54 KB` gzip): `index` `68.35 -> 68.45 KB` (`+0.10 KB`: `boot.ts`
+    `castiron:hints-timeout` mark + `TodayPage.tsx` N8 `NoticeSlot` & N7 provider), `shell-shared` `33.80 -> 33.92 KB`
+    (`+0.12 KB`: `quietLazy.ts` N7 `LazySlotReleaseContext`, `useReleaseTodayNotice` & `retryableLazy` error release),
+    `targets` `1.04 -> 1.03 KB` (`-0.01 KB`, keeping `CheckInDueCard.tsx` lazy per `msg_96e26bd2b98e`).
+- Initial-route preload-dependency lists: **`0.08 KB` gzip** (unchanged; budget `1.00 KB`).
+- `shell-shared` static import graph: **acyclic (1 chunk, `33.92 KB` gzip)**.
+- Lazy `noticeHints` chunk: **`3.7 KB` raw (~`1.7 KB` gzip)**, single HTTP fetch (imports only initial-route chunks
+  `values`, `shell-shared`, `preload-helper`).
+
+### 5. Checks run
+
+- `npm run format:check` — PASS (whole repo).
+- `npm run typecheck` — PASS (all workspaces + root + e2e).
+- `LINT_BASE=af9f283 npm run lint:changed` — PASS (88 changed files, 0 errors, 0 warnings).
+- `nice -n 10 npm test` (whole Vitest suite, 2 workers) — **`286/286` files, `4516 passed | 3 skipped (5m35s)`**.
+- `npm run build && npm run check:bundle` — PASS (`184.76 KB` gzip, `0.08 KB` preload list, acyclic `shell-shared`).
+- Playwright (`--workers=1`, single spec per run under `timeout`, `E2E_PERF_MODE` unset):
+  - `e2e/body-weight.spec.ts` (`desktop-chromium`, load `34.32`) — **`21 passed (47.9s)`**.
+  - `e2e/ui-refresh-today.spec.ts` (`desktop-chromium`, load `33.26`, `load/core` `2.41–3.82`) — **`10 passed (9.5m)`**
+    (0/120 fallbacks across unthrottled, CPU 4×, and `r2slow`).
+  - `e2e/ui-refresh-today.spec.ts -g '\[A5-network\]'` (`desktop-chromium`, `E2E_PERF_MODE=strict`, `load/core`
+    `4.80–7.15`) — **`1 passed (3.9m)`** (0/30 fallbacks).
+  - `e2e/shell.spec.ts` (`desktop-chromium`) — **`20 passed (1.0m)`**.
+  - `e2e/smoke.spec.ts` (`desktop-chromium`) — **`9 passed (17.0s)`**.
+  - `e2e/ui-refresh-today.spec.ts` (`iphone-webkit`, `nice -n 10`) — **`7 passed, 3 skipped (1.8m)`**.
+  - K36 alone (`nice -n 10 timeout 600`): `e2e/smoke.spec.ts:129` (`desktop-webkit`) `1 passed (5.6s)`,
+    `e2e/nutrition-library.spec.ts:341` (`desktop-webkit`) `1 passed (9.9s)`, `e2e/account-flows.spec.ts:126`
+    (`iphone-webkit`) `1 passed (16.4s)`.
+
+### 6. Screenshots
+
+Today's settled layout did not change in fix round 3 (only boot-time hint fetching, reserve-release timing, tests, and
+`max-w-full` on `/body`'s photos link), so the Fix round 1 screenshots and `contact-sheet.png` in `.shots/UI-refresh/A/`
+remain current and were not retaken.

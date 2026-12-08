@@ -530,7 +530,7 @@ KNOWN_ISSUES K12 lists what stayed unverified until now. Check each one and writ
 
 | What | Check | Expected | Applies to |
 |---|---|---|---|
-| The client address the sign-in limit uses | Enter a wrong passphrase six times within one clock minute on the desktop (stay under ten failed sign-ins in total on that username, so the per-account lockout does not trigger), then sign in from a phone on mobile data | The sixth attempt is answered `429` (the limit is 10 auth requests per clock minute per address, and each sign-in sends a pre-login and a login request); the phone, on another address, signs in | Preview |
+| The client address the sign-in limit uses | Enter a wrong passphrase six times within one clock minute on the desktop (stay under ten failed sign-ins in total on that username, so the per-account lockout does not trigger), then sign in from a phone on mobile data | The sixth attempt is answered `429` (the limit is 10 auth requests per clock minute per IPv4 address or IPv6 `/64`, and each sign-in sends a pre-login and a login request); the phone, on another address, signs in | Preview |
 | The manifest's cache header | `curl -sI <origin>/data/manifest.json` | `Cache-Control: no-cache` only, with no comma-joined second value | Preview (browser) |
 | A missing data file | `curl -si <origin>/data/missing.json` | `404` with `Cache-Control: no-store`, not the app's HTML | Preview (browser) |
 | The bare API root and an unknown endpoint | `curl -si <origin>/api` and `curl -si <origin>/api/nope` | `404` with the JSON `{"error":{"code":"not_found","message":"Not found"}}`, not the app's HTML | Preview (browser) |
@@ -676,10 +676,11 @@ curl -i -X POST <origin>/api/auth/logout \
 
 Expected: `403` with `{"error":{"code":"forbidden","message":"This request is not allowed"}}`.
 
-**4.3.7 Rate limit and what is stored (Q2 item 8). Real deploy only.** The per-address limit is 10 requests per **fixed
-clock minute**, shared by prelogin, login, register and recovery start (`apps/server/src/rate-limit.ts:25-26` and
-`43-55`). The count restarts at every :00, so a run of 11 that straddles :00 is never refused. Stay away from the app
-for that minute (its own sign-ins would count). First write a request body once:
+**4.3.7 Rate limit and what is stored (Q2 item 8). Real deploy only.** The limit is 10 requests per **fixed clock
+minute** per IPv4 address or IPv6 `/64`, shared by prelogin, login, register and recovery start
+(`apps/server/src/rate-limit.ts:25-26` and `120-132`). The count restarts at every :00, so a run of 11 that straddles
+:00 is never refused. Stay away from the app for that minute (its own sign-ins would count). First write a request body
+once:
 
 ```sh
 printf '{"username":"checkuser"}' > prelogin.json
@@ -719,9 +720,9 @@ npx wrangler d1 execute castiron --remote --command "SELECT * FROM rate_limits O
 Expected: a row whose `key` is `ip:` followed by 43 characters of base64url, and whose `count` is the number of
 requests you sent in that minute (12 after the twelfth). Only HMACs are stored: no row shows an address or a username.
 Rows you may also see start `user:` or `lock:`, likewise followed by an HMAC (`apps/server/src/auth/secrets.ts:65-67`).
-The daily job removes old rows (section 5). The first row of the table in 4.2 is the check that each address is counted
-alone: if a second device on another address is refused while this loop runs from yours, the Worker is not seeing
-`CF-Connecting-IP`; tell the coordinator.
+The daily job removes old rows (section 5). The first row of the table in 4.2 is the check that each IPv4 address or
+IPv6 `/64` is counted alone: if a second device on another network is refused while this loop runs from yours, the
+Worker is not seeing `CF-Connecting-IP`; tell the coordinator.
 
 **4.3.8 The daily job. Preview.** Open **Workers & Pages**, the Worker, **Settings**, **Trigger Events**. Expected:
 one cron trigger, `17 3 * * *` (UTC; `apps/server/wrangler.jsonc:43-46`). It fires at 03:17 UTC; to see a run, watch

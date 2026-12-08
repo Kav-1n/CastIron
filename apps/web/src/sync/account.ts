@@ -22,7 +22,7 @@ import { postSync } from '../lib/broadcast.ts';
 import { log } from '../lib/log.ts';
 import type { CryptoFailure, PassphraseCheck, PassphraseReason } from '../workers/crypto.worker.ts';
 import { getCrypto, terminateCrypto, type CryptoClient } from './crypto-client.ts';
-import { DELETING_STATUS, pauseSync, resumeSync, stopSync } from './lifecycle.ts';
+import { DELETING_STATUS, pauseSync, releaseSyncHold, resumeSync, stopSync } from './lifecycle.ts';
 import {
   clearTransitionState,
   getIdentity,
@@ -309,13 +309,15 @@ async function becomeLocalOnly(db: CastironDb): Promise<void> {
 /**
  * Deletes the database and device keys (§5.3 "Sign out, remove data"). The engine stays stopped (a sign-in in this
  * tab starts it again); the app should reload next. Other tabs are told to stop first, so no engine there writes while
- * the database goes away.
+ * the database goes away. The sync lock taken by `pauseSync` is released only once the database is gone (K52), so no
+ * other tab can lead and sync in between. A failed deletion (a throw) keeps it until the caller's `resumeSync`.
  */
 async function removeAllData(): Promise<void> {
   await stopSync();
   postSync({ type: 'status', status: DELETING_STATUS });
   terminateCrypto();
   await deleteDatabase();
+  releaseSyncHold();
 }
 
 async function requireSignedOut(db: CastironDb): Promise<AccountFailure | null> {
@@ -435,6 +437,9 @@ export function signIn(
  * revoked. Otherwise a sync request could reach the server after the logout and get a 401, and a request still
  * running when the page navigates away is cancelled by the browser, which WebKit reports as a console error. Nothing
  * starts a request again until the sign-out has finished (the quiesce is released only afterwards).
+ *
+ * The same holds across tabs (K52): `pauseSync` steals the sync lock before this tab's engine stops, so a leader in
+ * another tab steps down and no other tab is granted the lock until the sign-out's database changes are final.
  */
 export function signOut(options: {
   readonly removeData: boolean;

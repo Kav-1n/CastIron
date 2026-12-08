@@ -158,7 +158,7 @@ export default function TodayWeightCard() {
                 {showTable ? (
                   <div
                     id={tableId}
-                    className="overflow-x-auto rounded-[var(--radius-sm)] border border-line-subtle bg-surface-raised"
+                    className="relative overflow-x-auto rounded-[var(--radius-sm)] border border-line-subtle bg-surface-raised"
                   >
                     <table className="w-full border-collapse text-left text-[length:var(--text-sm)]">
                       <caption className="sr-only">Weight trend data table</caption>
