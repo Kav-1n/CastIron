@@ -904,3 +904,177 @@ New for N10, in `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ch1-review/
 
 - `r3body-r4-320-200.png` and `r3body-r4-390-200.png` (tip; the photos link is inside its card)
 - `r3chunkfail-390-3s.png` (N12: the error card at 3 s, after the second shift)
+
+## Re-check of A-f1 (d654e64)
+
+VERDICT: PASS (0 blocking, 0 major, 2 low).
+
+Reviewer: Claude Opus. Merged origin/Kav1n/ui-refresh-a-f1 at d654e64 into Kav1n/ui-refresh-a-review (merge 65c99f4).
+Commits since 708c6ae: 624051f (N12, N13), 3edb252 (N11), a41d4e0 (N14, K55), d654e64 (note).
+
+### Scope
+
+- Exactly the 10 allowed files changed since 708c6ae: account/index.ts, TodayPage.tsx, TodayPage.test.tsx,
+  noticeHints.ts, noticeHints.test.ts, lib/quietLazy.ts, core nutrition/checkin.ts, e2e/charts.spec.ts,
+  e2e/ui-refresh-today.spec.ts and docs/notes/UI-refresh-A-f1.md.
+- The CSP, the security headers, the console guard and vite.config are untouched. The lockfile is unchanged.
+- Initial route 184.70 KB gzip (cap 184.85 KB). The new `KIT_CHECK_INTERVAL_MS` re-export added nothing.
+
+### Status of the items
+
+- **N12: fixed.** `retryableLazy` no longer releases the reserve on a rejected chunk (quietLazy.ts:104-136); the
+  `errorListeners`, `chunkFailed` and context read are gone. `LazySlotReleaseContext` is now provided only by
+  `NoticeSlot` (TodayPage.tsx:91) and read only by `useReleaseTodayNotice`, whose callers (InstallTodayCard,
+  KitCheckTodayCard, TodayCards, CheckInDueCard) all release on a settled-empty render. No caller depended on the
+  removed rejection release. The error card comes from `CardErrorBoundary` inside the slot, the slot's
+  MutationObserver releases the reserve when it mounts, and the 6 s timer (TodayPage.tsx:72) stays as the backstop.
+  The new unit test (TodayPage.test.tsx:549) holds the reserve at `CHUNK_FAILURE_GRACE_MS - 100` with no alert, then
+  sees the alert and the release. Measured below: CLS on the failed-chunk path at 390 is 0.0401 (was 0.326).
+- **N13: fixed.** Break-and-revert repeated: with `if (settledEmpty) release?.();` (quietLazy.ts:41) replaced by
+  `void 0`, TodayPage.test fails both N7 tests ("releases notice reservation immediately when a hinted card settles
+  on rendering null (N7)" and "releases checkin.due reservation via CheckInDueCard null path ... (N7, N13)") with
+  `AssertionError: expected <div …(1)></div> to be null`. Reverted; tree clean.
+- **N11: fixed, with one low item (issue 1).** The parity test (noticeHints.test.ts:265) compares the real exports:
+  `LOW_INTAKE_RULE.rollingDays/minimumLoggedDays/consecutiveDays`, core `FIRST_CHECK_IN_MIN_DAYS`,
+  `GOAL_RULE.floors` (toEqual) and the account `KIT_CHECK_INTERVAL_MS`. The new exports only add `export` to
+  existing constants with the same values, so no behaviour changes. Break-and-revert: core
+  `FIRST_CHECK_IN_MIN_DAYS = 99` makes the N11 test fail with `AssertionError: expected 7 to be 99`
+  (`Tests 1 failed | 4 passed (5)`); reverted. The header now says the install helpers have no UA parity tests.
+- **N14: fixed.** ui-refresh-today.spec.ts imports `effectivePerfMode`, `parsePerfMode` and `startLoadSample` from
+  `./support/perf-budget` (line 5), so it shares K54's `E2E_PERF_MODE` values and the 1.5 load-per-core auto rule;
+  the local copies are gone. perf-budget.ts is unchanged since 49e386b, and so are the other specs that use it. The
+  medians and per-run thresholds are unchanged. Strict mode still asserts 0 fallbacks (line 361) before any skip. The
+  all-skipped case (lines 364-367) calls `test.skip` with "every cell was skipped (< 3 valid non-fallback runs each
+  under host load); re-run on a quieter host or with E2E_PERF_MODE=strict".
+- **K55: fixed.** `applyMismatchedForcedColors` (charts.spec.ts:685) is used in all three loops (lines 718, 738,
+  751). It writes `castiron.theme` and `data-theme`, emulates the forced scheme, waits two frames and then polls until
+  both the stored and the applied theme equal the app theme. The check is real: theme.ts follows the media query only
+  when the preference is `system`, and reads the stored preference each time. The app is unchanged. The thresholds
+  are unchanged (text 4.5, cues 3, `cues.checked` at least 9 and 2).
+
+### Issues
+
+1. **Low. noticeHints.ts:11-13 still claims `isCheckInDue` parity is enforced.** The hint uses its own copy,
+   `isCheckInDueHint` (noticeHints.ts:61), and the only check-in test (noticeHints.test.ts:97) is one "is due"
+   scenario. Nothing compares it with core `isCheckInDue` (checkin.ts:39). Either drop `isCheckInDue` from the
+   header, or add a table-driven test that runs both on the same inputs (not yet due, due on the weekday, first
+   check-in before `FIRST_CHECK_IN_MIN_DAYS`, already checked in this week). Not blocking.
+2. **Low, follow-up. A chunk that fails after the 6 s safety timer still shifts twice.** The reserve can no longer
+   stay grey for good, but when the failure comes late the timer collapses the slot first and the error card then
+   pushes the page down again. Seen in one of 3 longer abort runs at 390 under load (error card at 8.2 s; CLS
+   0.2827) and in hang mode (collapse at about 6.5 s). This is the same 6 s mark A-f1b records. Possible follow-up:
+   let `NoticeSlot` know that a chunk import is still pending and only collapse on the timer when none is. Not
+   blocking for this round.
+
+### Measurements: failed chunk on the hinted check-in card (desktop-chromium, load per core 3.6 to 3.8)
+
+The probe routes `CheckInDueCard-*.js` to abort (3 runs per width, read at h1 + 5 s, then again at h1 + 9 s) or
+to hang for 15 s (1 run per width, read at h1 + 9 s). The reserve is 150 px.
+
+| Case | CLS per run | Error card (ms) | Grey box (ms) | Reserve left at end |
+|---|---|---|---|---|
+| abort 390, 5 s | 0.0401, 0.0401, 0.0311 | 2163, 5531, not yet | 641-2075, 953-5412, 668-5735+ | no, no, yes at 5.7 s |
+| abort 390, 9 s | 0.0401, 0.2827, 0.0401 | 2393, 8229, 5300 | 783-2330, 580-6538, 649-5204 | no, no, no |
+| abort 1440, 5 s | 0.008, 0.0091, 0.008 | 2219, 3541, 2270 | ends before the error card | no |
+| abort 1440, 9 s | 0.0096, 0.0082, 0.008 | 2379, 2302, 2189 | ends before the error card | no |
+| hang 390 | 0.1506 | none by 9 s | 713-6569 | no (timer at 6.6 s, shift 0.1195) |
+| hang 1440 | 0.0595 | none by 9 s | 466-6339 | no (timer at 6.5 s, shift 0.0514) |
+
+- In the normal abort runs the shift timeline at 390 is 0.0014 and 0.0297 (Water card, before the error, also on
+  the healthy path) and then 0.0089 when the error card replaces the reserve. At 1440 the error card adds no shift.
+- In the late run (abort 390, 9 s, run 2) the timer collapsed the slot at 6569 ms (0.1195) and the error card
+  came in at 8232 ms (0.132). That is issue 2.
+- The re-review 3 baseline on this path at 390 was 0.326, with the up and down shifts at 345 ms and 1857 ms.
+- Shot: `.shots/UI-refresh-A-review/af1chunk-abort-390.png` (the error card sits where the check-in card goes).
+
+### Commands (targeted; the full CI is batch 12's gate)
+
+- `npm run typecheck`: exit 0.
+- `LINT_BASE=708c6ae npm run lint:changed`: exit 0, `linting 9 changed file(s) (since 708c6ae)`.
+- `npm run format:check`: exit 0.
+- Vitest, `--maxWorkers=2`, checkin-golden, boot, TodayPage, noticeHints, quietLazy: `Test Files 5 passed (5)`,
+  79 tests passed.
+- `npm run build`: exit 0. `npm run check:bundle`: exit 0, `TOTAL raw 548.86 KB | gzip 184.70 KB`,
+  `Shell-shared static import graph: acyclic (1 chunk)`, `PASS: Within 200 KB gzip budget (15.30 KB headroom).`
+- E2E, each spec alone, `--workers=1 --trace=off`, under `nice -n 10 timeout 1800`, host load average 31 to 41:
+  - ui-refresh-today desktop-chromium: `1 failed`, `9 passed (11.9m)`. The failure is [A5-throttled]:
+    `CPU 4x CLS run for 1440x900:low-intake exceeded 0.1 (mode=relaxed, valid=0.0055, 0.0081, 0.1399, 0.1399,
+    0.0055 ...)`. The worst run's timeline is a 0.0689 shift up at 8276 ms and a 0.0669 shift back down at 8456 ms:
+    the 6 s timer released the low-intake reserve 180 ms before the card mounted. That is the case A-f1b handles.
+    All 12 cells were in relaxed mode (load per core 4.4 to 6.0), evaluated, with 5 valid runs and 0 fallbacks.
+    - Throttled medians: 390 0.0202, 0.0314, 0.0086; 1440 0.0097, 0.0089, 0.0081.
+    - Network medians: 390 0.0174, 0.0314, 0.0084; 1440 0.0081, 0.0068, 0.0048.
+  - ui-refresh-today iphone-webkit: `3 skipped`, `7 passed (3.5m)` (the Chromium-only CLS guards skip).
+  - charts desktop-chromium: `19 passed (2.1m)`, including "[TR-15][NU-9][PR-8] Major 2: forced-colors mismatched
+    schemes keep chart text >= 4.5:1 and non-text cues >= 3:1".
+
+## Re-check A-f1b (b94d8eb, bd7e3af, 000d587)
+
+VERDICT: PASS (0 blocking, 0 major, 0 low). Reviewed tip: 000d587.
+
+Reviewer: Claude Opus. Merged origin/Kav1n/ui-refresh-a-f1 into Kav1n/ui-refresh-a-review twice: at bd7e3af (merge
+4e2b812) and at 000d587 (merge 6509ce5). Scope is only the changes after d654e64: TodayPage.tsx, TodayPage.test.tsx,
+noticeHints.ts, e2e/ui-refresh-today.spec.ts and the author note. No other file changed.
+
+### What I checked
+
+- **The mark (TodayPage.tsx:72-77).** `performance.mark('castiron:notice-safety-timeout')` is called only inside the
+  6 s `setTimeout` callback, before `release()`. It is guarded by `typeof performance !== 'undefined'` and
+  `typeof performance.mark === 'function'`, and the name matches the one the spec reads. It does not run on the other
+  paths:
+  - The MutationObserver release calls `release()` only. The release re-renders the slot without the ref, and the ref
+    cleanup clears the timer.
+  - A slot that already has children when the ref attaches releases at once and returns before the timer starts.
+  - A slot with no reserve gets no ref, so no timer starts.
+- **The new unit test (TodayPage.test.tsx:642)** covers both directions. Case 1: the card mounts first and there is
+  still no mark after 6.5 s. Case 2: the card never mounts, the reserve is still there and there is no mark at
+  5.9 s, then at 6.1 s the reserve is gone and there is exactly one mark. Two break-and-reverts, both restored with a
+  clean tree:
+  - With the `performance.mark` call removed, the test fails with `AssertionError: expected +0 to be 1`
+    (`Tests 1 failed | 13 passed (14)`).
+  - With a mark added to the MutationObserver release instead, it fails with `AssertionError: expected 1 to be +0`
+    (`Tests 1 failed | 13 passed (14)`).
+- **Fallback kinds (ui-refresh-today.spec.ts).** `FallbackKind` is `'hints' | 'safety' | false`, and both evaluate
+  sites classify the run the same way: `hints` first, then `safety`, else `false`. The sites are `runGuardedClsMatrix`
+  (about line 293) and the [A5] loop (about line 584). The type annotation inside `page.evaluate` is erased at build
+  time, so the browser code is plain JavaScript.
+  - Strict mode: any run with either kind makes `fallbackCount` non-zero, and `expect(fallbackCount).toBe(0)` fails.
+    The message now lists the kinds.
+  - Relaxed mode: runs of either kind are left out of the valid set, the median and the 0.1 per-run cap. The
+    `perf-fallback` and `perf-skipped` annotations name the kinds, as `[hints,safety]` and
+    `[fallbacks: hints,safety]`.
+  - The [A5] loop still counts fallbacks without excluding them, as before; its median uses every run.
+  - The `expectNoticeText` wait still runs before the evaluate, so a hinted card that never mounts still fails the
+    run.
+- **Skip order (000d587).** The `test.skip(allSkipped || allHintedSkipped, ...)` block now comes after the assertion
+  loop. The strict fallback check and the median and per-run checks of every cell that was not skipped (the
+  `:default` cells included) run first, and they are hard `expect`s, so a failing default cell fails the test before
+  the skip can hide it. The skip reason names the case: "every cell" or "every hinted cell".
+- **noticeHints.ts header (lines 11-16).** It now lists only what noticeHints.test.ts checks (`LOW_INTAKE_RULE`,
+  `FIRST_CHECK_IN_MIN_DAYS`, `GOAL_RULE.floors`, `dayTotals`, `lowIntakeCheckIn` and the account
+  `KIT_CHECK_INTERVAL_MS`). It says that `isCheckInDueHint` and the install helpers have no parity tests. This closes
+  issue 1 of the A-f1 re-check.
+- Issue 2 of the A-f1 re-check is unchanged. A chunk failure that arrives after 6 s still shifts the page twice. The
+  CLS guard now names such runs `safety` and leaves them out in relaxed mode, and strict mode still fails on them. It
+  stays a product follow-up, not a fix for this round.
+
+### Commands (targeted; the full CI is batch 12's gate)
+
+- At bd7e3af: `npm run format:check` exit 0; `npm run typecheck` exit 0; `LINT_BASE=708c6ae npm run lint:changed` exit
+  0 (`linting 9 changed file(s) (since 708c6ae)`); Vitest `--maxWorkers=2` on TodayPage.test.tsx and
+  noticeHints.test.ts: `Test Files 2 passed (2)`, `Tests 19 passed (19)`.
+- `npm run build` exit 0. `npm run check:bundle` exit 0: `TOTAL raw 548.97 KB | gzip 184.72 KB` (cap 184.85 KB),
+  `Shell-shared static import graph: acyclic (1 chunk)`, `PASS: Within 200 KB gzip budget (15.28 KB headroom).`
+  000d587 changes only the spec and the note, so the build stands.
+- At 000d587: format:check, typecheck and lint:changed exit 0 again.
+- E2E at 000d587, e2e/ui-refresh-today.spec.ts on desktop-chromium, `--workers=1 --trace=off` under
+  `nice -n 10 timeout 1800`, host load average 31 to 36: `10 passed (8.9m)`.
+  - Every cell was in relaxed mode (load per core 3.4 to 4.83), evaluated with 5 valid runs, 0 fallbacks, and no
+    `[hints]` or `[safety]` runs. There were no `perf-fallback` or `perf-skipped` annotations, and the [A5] loop also
+    had 0 fallbacks.
+  - Throttled medians: 390 0.0202, 0.0314, 0.0086; 1440 0.0097, 0.01, 0.0055.
+  - Network medians: 390 0.0091, 0.0304, 0.0084; 1440 0.0068, 0.008, 0.0049.
+  - [A5] medians: 390 0.0202, 0.0202, 0.0184, 0.0314, 0.0086, 0.0152; 1440 0.0103, 0.009, 0.0067, 0.0111, 0.0097,
+    0.0077.
+  - The [A5-throttled] 1440 low-intake failure from the A-f1 re-check did not recur. This time all 5 runs stayed at
+    or below 0.0081.
