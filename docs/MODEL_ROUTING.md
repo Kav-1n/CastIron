@@ -33,20 +33,31 @@ Antigravity model ids (pass verbatim to `--model`): `gemini-4-carbon-{low,medium
 | Technical verification research (platform/licensing/limits) | Gemini 4 Carbon High | Claude Opus 5.5 High | Deepest Gemini reasoning, verification-oriented |
 | Domain science (formulas, algorithms) | Claude Opus 5.5 High | Gemini 4 Carbon High | Careful quantitative reasoning |
 | Sync/auth/crypto design & backend code | Claude Opus 5.5 High | Gemini 4 Carbon High | Correctness-critical systems code |
-| UI design work: directions, theme and tokens, glyphs and icons, screen restyles, charts, UI reviews and the Q3 audits | Gemini 4 Neon High and Claude Opus 5.5 High, both on every UI task (one authors, the other reviews; Neon authors by default) | the other of the two | Kavin, 2026-12-08 04:09–04:11; Opus runs inside Antigravity (`claude-opus-5-5-high`), not through Claude Code |
-| Feature implementation (frontend) | Claude Sonnet 5.5 High and Gemini 4 Neon High (split by module) | each other | Parallel throughput; cross-family review |
-| Scaffold / tooling / config | Claude Sonnet 5.5 High | Gemini 4 Neon High | Reliable multi-file config work |
-| Test writing & test-fix loops | Gemini 4 Hydrogen High | Gemini 4 Neon Medium | Fast and cheap for iteration |
+| Anything UI related: UI design (directions, theme and tokens, glyphs and icons, screen restyles, charts), front-end feature work, UI fix rounds, UI reviews and re-checks, the Q3 audits and Q4 (performance and accessibility) | Claude Opus 5.5 High and Gemini 4 Neon High only, inside Antigravity: one family authors, the other reviews | the other of the two; if one is at capacity, the review waits for it | Kavin, 2026-12-08 04:09–04:11, widened at 20:51 UTC; Opus runs inside Antigravity (`claude-opus-5-5-high`), not through Claude Code |
+| Feature implementation (frontend) | Gemini 4 Neon High or Claude Opus 5.5 High, reviewed by the other (the UI row) | the other of the two | Kavin, 2026-12-08 20:51 UTC (was Claude Sonnet 5.5 and Neon, split by module) |
+| Scaffold / tooling / config (no UI) | Claude Sonnet 5.5 High | Gemini 4 Neon High | Reliable multi-file config work |
+| Test writing & test-fix loops (tests that change no UI; a test that comes with a UI change follows the UI row) | Gemini 4 Hydrogen High | Gemini 4 Neon Medium | Fast and cheap for iteration |
 | Security review | Gemini 4 Carbon High, verified by Claude Opus 5.5 High | Gemini 4 Neon High | The main security code (B3, B4b) is Claude-authored, so the reviewer is Gemini |
 | Mechanical edits, data conversion, doc formatting | Gemini 3.8 Flash Medium / Hydrogen Low | — | Cheapest adequate |
 
 Rules:
 - Reviews use a **different model family** than the author when possible.
-- UI work (Kavin, 2026-12-08 04:09–04:16): every UI task uses Gemini 4 Neon and Claude Opus 5.5 on Antigravity, one as
-  author and the other as reviewer. UI-theme stays on Neon with an Opus review; UI-glyphs moved from Claude Sonnet to
-  Opus at 04:16 (the Sonnet draft is kept as `adc5591`) with a Neon review; CH-1 and UI-refresh are Neon-authored with
-  Opus reviews. Other tasks keep their models (HV-1, HV-2 and B8 as dispatched; Q1 Hydrogen with a Sonnet reviewer; Q2
-  Carbon with an Opus verifier; Q4 Carbon).
+- UI work (Kavin, 2026-12-08 04:09–04:16, widened at 20:51 UTC): anything UI related (UI design, front-end feature
+  work, UI fix rounds, UI reviews and re-checks) uses only Claude Opus 5.5 or Gemini 4 Neon inside Antigravity, one
+  family authoring and the other reviewing. Claude Sonnet, Gemini Carbon, Argon and Hydrogen no longer author or review
+  UI work. UI work already running at 20:51 may finish on its model, but its review or re-check is Opus or Neon. The
+  coordinator (Opus) counts as the reviewer only for Neon-authored work.
+- Applied at 20:58 UTC: Q3-0 (the screenshot capture, started on Sonnet at 20:47) was stopped before its first commit
+  and restarted on Opus (`ctx_0ae79609f2f7`) with a Neon review; Q4 moves from Carbon with a Sonnet reviewer to Neon
+  with an Opus reviewer, because its accessibility half is a UI review and its performance half measures the front
+  end; the K57-K58 (M1, M2) and K65 follow-ups, K62, K66, K64's `ActiveWorkoutBar.test.tsx` flake, every Q3 fix round
+  and the other UI follow-ups (app icons, K39, K43, the chart wrappers, the service-worker update race) go to Opus or
+  Neon. Batch 14 already complies: every front-end part in it has an Opus or Neon review or re-check.
+- Earlier UI routing: UI-theme on Neon with an Opus review; UI-glyphs moved from Claude Sonnet to Opus at 04:16 (the
+  Sonnet draft is kept as `adc5591`) with a Neon review; CH-1 and UI-refresh Neon-authored with Opus reviews.
+- Non-UI tasks keep their models: Q1's journey tests (Hydrogen with a Sonnet reviewer), Q2 security (Carbon with an
+  Opus verifier), L1 docs (Sonnet with a Neon verifier), backend, sync and server code, and K64's server-side unit
+  timeouts (HV-1, HV-2 and B8 ran as dispatched).
 - Use max/xhigh effort only for hard decisions or after a failed attempt. Default to high for code, medium for routine.
 - If a provider hits its limit: switch to the fallback column; for Antigravity, the gmail account can be selected
   after its window resets (`orca account select`); Claude Code resets on the time shown above.
@@ -60,6 +71,6 @@ Rules:
   ~25 KB have worked.
 - Parallel worktrees need distinct E2E ports (K8): the Playwright config derives one per checkout; set `E2E_PORT` on a
   collision.
-- Review pairs: Gemini authors get Claude reviewers and Claude authors get Gemini reviewers. (Before the 13:32
-  decision, B1b was written by Codex and reviewed by Claude.) A small doc-only fix round may be verified by the
-  coordinator instead.
+- Review pairs: Gemini authors get Claude reviewers and Claude authors get Gemini reviewers; for UI work the pair is
+  always Opus and Neon. (Before the 13:32 decision, B1b was written by Codex and reviewed by Claude.) A small doc-only
+  fix round may be verified by the coordinator instead.
