@@ -1773,3 +1773,43 @@ Newest last. One entry per milestone: what changed, where, and verification.
   to close and passes alone on all three projects; each of the 14 longer timeouts has a reason comment (240 s on
   three multi-device journeys, approved at 15:05). Note `9b75807`. The final gate, ticket 155 on `20dab6c`, waits
   in the queue; the claude-sonnet review (`ctx_34ac05642960`, `ch1-charts`) runs since 15:23.
+
+## 2026-12-08 16:55 UTC — UI-refresh A passed re-review 3; batch 11 not green (no A bug); K55–K59; Q1 gate
+- **UI-refresh A:** re-review 3 PASS at `0dd16f4` (claude-opus `ctx_56a618fe42cf`, note `119bcfd` on
+  `Kav1n/ui-refresh-a-review`): N5–N10 fixed; 60 of 60 true-cold runs under 0.05 CLS with no hint timeouts; both strict
+  guards catch their break; 184.76 KB; 2 minors (N12: a failed notice chunk collapses the reserve and the error card
+  shifts the page 1.5 s later, CLS 0.326; N13: the CheckInDueCard null-path unit test tests nothing) and 2 nits. The
+  coordinator's look at the final pictures (15:41) matched the approved direction; at 320 px with 200% text the tab
+  labels touch and "Measurements" breaks mid-word (nothing clipped, no sideways scroll). Kavin answered at 15:48 through
+  Elilarasi: merge A once a full test run on it is green; the 320 px fix goes to Q3 (K56); B's final pictures after its
+  retake on top of A.
+- **Batch 11** (`bc1e74d`, 15:13–16:29): every stage passed except E2E (1103 passed, 9 failed, 100 skipped). The
+  coordinator reran each failure alone on `bc1e74d` (16:33–16:40) and the related ones on `0ec773f`, the integration
+  branch without A, built in `ui-muscles-review` (16:38–16:41): none is a Part A bug. `charts.spec.ts:532` fails on both
+  (K55, a theme race in the test). FD-7 failed alone on `bc1e74d` and passed on `0ec773f`; it failed in batches 5, 6 and
+  8 too (K59: Undo, then at once a page load). PG-1 failed alone on the iPhone with WebKit's CSS preload error for the
+  muscle map's canvas chunk and passed on `0ec773f`, whose chunk is the same (K57: four plain lazy chunks lack the
+  unload guard). TR-13 on both WebKit projects and FD-11 failed axe on a button's 75 ms colour transition (K58); TR-13
+  passed alone, and FD-11 failed alone on its 60 s food-database wait. `sync.spec.ts:330` (K44), FD-9 and PG-1 on
+  desktop WebKit passed alone. K36's three always-failing tests passed on every project.
+- **Staged merge:** the local branch `Kav1n/ui-refresh-a-merge`: `90431e6` merges `0dd16f4` into `0ec773f`, and
+  `708c6ae` adds the review note; its tree equals batch 11's apart from coordinator docs and the note. The integration
+  branch stays at `0ec773f` until batch 12 is green. The status to Kavin at 16:42 (Elilarasi `msg_9c0127186561`): A
+  merges with batch 12 if it is green; the preview steps about 21:00–22:30 UTC.
+- **Fixes for batch 12**, each from `708c6ae`: A-f1 (gemini-4-neon `ctx_171321b6b48b`, 16:25: N12, N13, N11, N14 and
+  K55's test fix), K57-K58 (claude-sonnet `ctx_d5995f69606e`, about 16:35) and K59 (claude-sonnet `ctx_601f053a6129`,
+  16:40). B10 (claude-opus `ctx_9506b53a816b`, 16:25) merges `708c6ae` into Part B, drops the muscle-map workarounds and
+  retakes the pictures.
+- **Q1:** the claude-sonnet review of `9b75807` (15:35, note `8fe1daa`) found FIX NEEDED: 0 blockers, 6 majors (the
+  coverage matrix over-claimed Must stories, unasserted BD-3 and TR-13 steps, the clock and time zone pinned in 4 of 13
+  journeys, a console allowance on every device, a synthesised WebKit export), 9 minors, 7 nits. Gate ticket 155 was
+  stopped before the fix round. Fix round 1 (`2a2bf85`, 16:09) fixed M1–M5 and narrowed M6; re-review 1 PASS at 16:30
+  (`ctx_11cbf3bb184b`, note `9a2f0ea`: six break probes failed on the right lines; N1, `account-sync.spec.ts:224`
+  failing once on the iPhone under load, and 4 nits). `9e42973` merges the integration branch at `0ec773f`; its final
+  gate (ticket 158) runs since 16:29, and N1 and N2 follow.
+- **UI-glyphs:** round 3 at 15:53 (`e1090b3`, claude-opus `ctx_09b417b1c6e1`): filled `currentColor` silhouettes from
+  one written canon, glyphs at 28, 35 and 49 px, the audit and tests rewritten for filled shapes, the initial route
+  unchanged. Re-review 3 at 16:03 FIX NEEDED (gemini-4-neon `ctx_308f1f9c3506`, note `a1fe403`: 0 blockers, 8 majors, 4
+  minors, 1 nit; 6 pass, 4 weak, 6 fail: mobility, carry, extension, curl, hinge, horizontalPush). Redraw round 4
+  (claude-opus `ctx_a4688ac7a1dd`) runs since 16:07.
+- **Disk:** 13,672 MB free at 16:45.
