@@ -76,6 +76,13 @@ Run "npm run data:build" before building for deploy.
 The check is there to stop an empty or fixture-only build from going live: a copy of the repository with only the
 small test fixtures fails it on purpose. Do not skip it.
 
+The download is checked against the byte count and SHA-256 pinned in `tools/data/sources.json`, and only a file that
+matches is kept. The upstream mirror of the large branded-foods file has been seen to serve a different copy of the
+same file; the build then deletes the bad copy, downloads again up to 3 times in all, and fails with a message that
+names the source and both digests if every copy is wrong. A bad file already in `tools/data/.cache` is deleted and
+fetched again by the next run, so nothing needs deleting by hand. If the build still stops with `SHA-256 mismatch`,
+run it again later.
+
 ## 3. Settings
 
 The server reads its settings from environment variables. The values you must set are `ORIGIN`, `PEPPER` and
@@ -176,8 +183,11 @@ caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 ```
 
-If you put another proxy or a CDN in front of Caddy, add its address to `TRUSTED_PROXIES` and make sure it sets
-`X-Forwarded-For` itself rather than passing the visitor's value on.
+If you put another proxy or a CDN in front of Caddy, three things are needed. Caddy ignores an incoming
+`X-Forwarded-For` header from another proxy unless you list that proxy in the `trusted_proxies` option of Caddy's
+global `servers` block ([reverse_proxy][caddy-reverse-proxy]). Castiron's `TRUSTED_PROXIES` must then list the exact
+addresses of the proxies it sees (ranges are not accepted). The outer proxy must set `X-Forwarded-For` itself rather
+than pass the visitor's value on.
 
 ## 6. systemd service
 
@@ -185,7 +195,7 @@ Create a user without a login shell, the data folder and the backup folder. The 
 folder `/opt/castiron`; with the usual folder mode 0755 it can:
 
 ```sh
-sudo useradd --system --home-dir /var/lib/castiron --shell /usr/sbin/nologin castiron
+sudo useradd --system --user-group --home-dir /var/lib/castiron --shell /usr/sbin/nologin castiron
 sudo install -d -m 0700 -o castiron -g castiron /var/lib/castiron /var/backups/castiron
 ```
 
@@ -266,12 +276,64 @@ The server log tells what happened, with the events `backups_scheduled`, `backup
 sudo journalctl -u castiron | grep backup
 ```
 
-A copy on the same disk does not survive the disk. Copy the folder to another machine as well, for example from that
-machine, once a day:
+A copy on the same disk does not survive the disk. Copy the folder to another machine as well, once a day. The
+folder is mode 0700 and its files are mode 0600, owned by `castiron`, so only root or `castiron` can read them: do not
+open them up, and do not log in to the server as root over SSH to fetch them. Let the server push them instead, to a
+restricted account on the backup machine that can write into one folder and do nothing else.
+
+On the backup machine (here `backup.example.com`), make the account and the folder:
 
 ```sh
-rsync -a --include='castiron-*.sqlite' --exclude='*' backup@192.0.2.10:/var/backups/castiron/ ~/castiron-backups/
+sudo useradd --create-home --shell /bin/sh castiron-backup
+sudo install -d -m 0700 -o castiron-backup -g castiron-backup /srv/castiron-backups
 ```
+
+On the server, make a key that only root can read:
+
+```sh
+sudo ssh-keygen -t ed25519 -N '' -C castiron-push -f /etc/castiron/push_key
+sudo cat /etc/castiron/push_key.pub
+```
+
+On the backup machine, put that public key in `/home/castiron-backup/.ssh/authorized_keys` (folder mode 0700, file mode
+0600, owned by `castiron-backup`), as one line: this prefix, a space, and then the whole line of `push_key.pub`:
+
+```text
+restrict,command="rrsync -wo -no-del /srv/castiron-backups"
+```
+
+`rrsync` comes with rsync (check `command -v rrsync`; on some distributions it is under `/usr/share/doc/rsync/`). With
+this line the key can run only rsync, only into `/srv/castiron-backups`, only to write, and cannot delete: a stolen
+key cannot read the backups or erase the old ones. On the server, a root job pushes the copies once a day (a
+systemd timer does the same as cron). Make the script:
+
+```sh
+sudo install -m 0755 /dev/null /usr/local/sbin/castiron-push
+sudoedit /usr/local/sbin/castiron-push
+```
+
+with this content:
+
+```sh
+#!/bin/sh
+exec rsync -a --include='castiron-*.sqlite' --exclude='*' \
+  -e 'ssh -i /etc/castiron/push_key' \
+  /var/backups/castiron/ castiron-backup@backup.example.com:./
+```
+
+and the cron line in `/etc/cron.d/castiron-push`:
+
+```text
+30 4 * * * root /usr/local/sbin/castiron-push
+```
+
+Run `sudo /usr/local/sbin/castiron-push` once by hand first, to accept the machine's host key. The backup machine
+keeps every copy it receives, so it needs its own clean-up of the old ones. The key and the copies it holds still
+contain the data of section 7.1: keep that machine as private as the server. To restore from there, copy a file back
+to the server as root and follow section 7.4.
+
+The `rsync` command and the `rrsync` restriction were run on this build server without `ssh`, with a stand-in for it
+(the push worked, a repeat worked, a pull was refused). The `ssh` login, the cron job and the account were not run.
 
 ### 7.3 A copy right now
 
@@ -369,10 +431,11 @@ On 2026-12-08, on a Linux build server with Node 26.14.0, with the repository at
 | Stop with SIGTERM, restore the copy to a new `DB_PATH`, start | Stopped at once; the database folder then held only `castiron.sqlite` (no `-wal`, no `-shm`). The restored server started without applying a migration and the same account signed in. |
 | `systemd-analyze verify` on the unit of section 6 | Exit 0 with no message. This checks the syntax and the `ExecStart` binary only; the user, the folders and the environment file do not exist on this machine. |
 
-**Not run, because this machine has none of it:** Caddy and its certificate (section 5), the systemd service on a
-real host (section 6, only the unit syntax was checked), a real domain with DNS, `rsync` between two machines, and
-Litestream. The Caddyfile and the unit are written from the documentation linked in each section; run
-`caddy validate` and `systemctl status castiron` on your server and read the first log lines after a start.
+**Not run, because this machine has none of it:** Caddy and its certificate (section 5), the systemd service on a real
+host (section 6, only the unit syntax was checked), a real domain with DNS, the off-site push over `ssh` between two
+machines (section 7.2; only the `rsync` and `rrsync` part was run, through a stand-in for `ssh`), and Litestream. The
+Caddyfile and the unit are written from the documentation linked in each section; run `caddy validate` and `systemctl
+status castiron` on your server and read the first log lines after a start.
 
 [caddy-install]: https://caddyserver.com/docs/install
 [caddy-automatic-https]: https://caddyserver.com/docs/automatic-https

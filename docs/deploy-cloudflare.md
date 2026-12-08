@@ -123,7 +123,12 @@ npm run data:check-dist
 success line; it fails by design on the small fixture data that development uses (section 2.2 shows both outputs).
 Leave the preview on the real data: the barcode scanner and the food search need it.
 
-**1.3.2 Make a preview config that is not in git.** Wrangler reads one config file per deploy, and the committed
+**1.3.2 Find your `workers.dev` subdomain, then make a preview config that is not in git.** The config needs
+`<account>`, the subdomain of your `workers.dev` addresses, so look it up first: in the Cloudflare dashboard open
+**Workers & Pages** and read **Your subdomain**. If your account has none yet, register one there now; the name you
+pick becomes `<account>` everywhere in this guide and cannot be guessed from it.
+
+Wrangler reads one config file per deploy, and the committed
 [`apps/server/wrangler.jsonc`](../apps/server/wrangler.jsonc) names the real Worker `castiron` and the real database
 `castiron`. Do not edit it for the preview. Copy it to `apps/server/wrangler.preview.jsonc` instead and change these
 values in the copy:
@@ -146,8 +151,16 @@ Worker, so the one `workers.dev` hostname is the only door
 All other values (assets, migrations folder, daily job) stay as committed. Paths in the copy are relative to
 `apps/server`, so keep the file in that folder.
 
-Then keep the copy out of every commit. This writes one line to the repository's local exclude file; it works in a
-worktree too:
+The repository's `.gitignore` already lists the copy, so it stays out of every commit. Check that your checkout
+has the line (the command is the same on Windows PowerShell):
+
+```sh
+git check-ignore -v apps/server/wrangler.preview.jsonc
+```
+
+It prints the `.gitignore` line that matches, for example `.gitignore:48:apps/server/wrangler.preview.jsonc`. If it
+prints nothing, your checkout is older than that line: write one line to the repository's local exclude file instead
+(it works in a worktree too), and run the check again:
 
 ```sh
 echo apps/server/wrangler.preview.jsonc >> "$(git rev-parse --git-path info/exclude)"
@@ -165,9 +178,10 @@ npx wrangler d1 create castiron-preview --no-update-config
 npx wrangler d1 migrations apply castiron-preview --remote -c wrangler.preview.jsonc
 ```
 
-Copy the `database_id` that the first command prints into `wrangler.preview.jsonc`, then run the second command. If
-Wrangler asks whether to add the database to a config file, answer no. Wrangler lists the migrations and asks you to
-confirm before it applies them. Both commands use `--remote`, so they touch your real Cloudflare account.
+Copy the `database_id` that the first command prints into `wrangler.preview.jsonc`, then run the second command.
+`--no-update-config` stops Wrangler from editing a config file for you. Wrangler lists the migrations and asks you to
+confirm before it applies them. Both commands act on your real Cloudflare account: `d1 create` always creates the
+database on Cloudflare, and `d1 migrations apply` does so because of `--remote`.
 
 **1.3.4 Secrets, deploy and protect.** Make two secrets. Each is 32 random bytes as unpadded base64url
 (43 characters). Run this twice and keep both values, with an offline copy (a password manager is fine):
@@ -189,10 +203,11 @@ This first deploy goes out with `"ALLOW_SIGNUP": "false"` (step 1.3.2), so the W
 stranger could otherwise register three accounts, fill the preview and leave you no place. Closed sign-up removes
 that risk, and the second deploy below opens it once only you can reach the link.
 
-Paste one value at each prompt (the input is hidden). If Wrangler says the Worker does not exist yet and offers to
-create it for the secret, answer yes. The deploy prints the URL
-`https://castiron-preview.<account>.workers.dev`. If your account has no `workers.dev` subdomain yet, Wrangler asks
-you to register one; the name you pick becomes `<account>` and cannot be guessed from this guide.
+Paste one value at each prompt (the input is hidden). If Wrangler says there is no Worker of that name yet and asks
+"Do you want to create a new Worker with that name and add secrets to it?", answer yes: it uploads an empty draft
+Worker to hold the secrets, and the deploy that follows replaces it with the real code. (Checked in the Wrangler
+4.171.0 source; not run, because it needs a login.) The deploy prints the URL
+`https://castiron-preview.<account>.workers.dev`; check that `<account>` is the one you put in `vars.ORIGIN`.
 
 Now turn on Access **before anything else**:
 
@@ -256,6 +271,7 @@ database and the secrets stay as they are, and `ALLOW_SIGNUP` stays `"true"` in 
 
 ```sh
 npm run build
+npm run data:check-dist
 cd apps/server
 npx wrangler deploy -c wrangler.preview.jsonc
 ```
@@ -277,15 +293,16 @@ npx wrangler d1 delete castiron-preview
    ([wrangler delete][cf-workers-wrangler-commands-workers], read 2026-12-08).
 2. `wrangler d1 delete` removes the database and every account in it for good
    ([d1 delete][cf-workers-wrangler-commands-d1], read 2026-12-08). Do not count on Time
-   Travel to bring a deleted database back, so export first (`npx wrangler d1 export castiron-preview --remote --output
-   preview.sql`) if you want a copy.
+   Travel to bring a deleted database back, so export first
+   (`npx wrangler d1 export castiron-preview --remote --output preview.sql -c wrangler.preview.jsonc`) if you want a
+   copy.
 3. In **Zero Trust**, **Access**, **Applications**, delete the Access application for the Worker, if you want a clean
    account.
 4. Remove the Home Screen icon and delete `apps/server/wrangler.preview.jsonc`.
 
-To pause instead of delete, set `"workers_dev": false` in the preview config and run `wrangler deploy` again: the
-link stops answering and the data stays. Disabling `workers.dev` only in the dashboard is undone by the next
-`wrangler deploy` unless the config says `false` too
+To pause instead of delete, set `"workers_dev": false` in the preview config and run `npx wrangler deploy -c
+wrangler.preview.jsonc` again: the link stops answering and the data stays. Disabling `workers.dev` only in the
+dashboard is undone by the next `wrangler deploy` unless the config says `false` too
 ([workers.dev][cf-workers-configuration-routing-workers-dev], read 2026-12-08).
 
 ### 1.7 Why a second Worker and not Cloudflare's Previews feature
@@ -346,6 +363,13 @@ What to expect (measured on a Linux build server, 2026-12-08, on Node 26.14.0):
 Leave about 2 GB of free disk for the data, the build and `node_modules` together, and 2 GB of memory for the data
 build. A second `data:build` reuses `tools/data/.cache` and downloads nothing.
 
+The download is checked against the byte count and SHA-256 pinned in `tools/data/sources.json`, and only a file that
+matches is kept. The upstream mirror of the large branded-foods file has been seen to serve a different copy of the
+same file; the build then deletes the bad copy, downloads again up to 3 times in all, and fails with a message that
+names the source and both digests if every copy is wrong. A bad file already in `tools/data/.cache` is deleted and
+fetched again by the next run, so nothing needs deleting by hand. If the build still stops with `SHA-256 mismatch`,
+run it again later.
+
 `data:check-dist` must pass before every deploy. It checks that `apps/web/dist` exists with no leftover staging
 folder, that `dist/data/manifest.json` declares `source: "full"` and 1,000 UPC shards, and that every file the
 manifest names exists. With the full data it prints:
@@ -390,8 +414,8 @@ npx wrangler d1 create castiron --no-update-config
 ```
 
 Paste the printed `database_id` into `d1_databases[0].database_id` in `apps/server/wrangler.jsonc`, replacing the
-all-zero placeholder. The id is an identifier, not a credential, so it may be committed. If Wrangler offers to edit
-the file itself, answer no.
+all-zero placeholder. The id is an identifier, not a credential, so it may be committed. `--no-update-config` stops
+Wrangler from editing the file itself.
 
 **3.2 Apply the schema.**
 
@@ -413,7 +437,7 @@ npx wrangler secret put PEPPER
 npx wrangler secret put WRAP_KEY
 ```
 
-Paste one value at each prompt. If Wrangler says the Worker does not exist and offers to create it, answer yes.
+Paste one value at each prompt. If Wrangler offers to create the Worker for the secret, answer yes (see step 1.3.4).
 
 > [!CAUTION]
 > Keep an **offline copy of both values** (a password manager entry, or a printout in a safe place) before you
@@ -478,7 +502,7 @@ against a deployed one; the points in item 4 are the ones only a real deploy can
 
 | What | Check | Expected |
 |---|---|---|
-| The client address the sign-in limit uses | Enter a wrong passphrase several times within a minute on the desktop, then sign in from a phone on mobile data | The desktop is rate-limited (10 auth requests per minute per address, shared by sign-in, pre-login, sign-up and recovery); the phone is not |
+| The client address the sign-in limit uses | Enter a wrong passphrase six times within one clock minute on the desktop (stay under ten failed sign-ins in total on that username, so the per-account lockout does not trigger), then sign in from a phone on mobile data | The sixth attempt is answered `429` (the limit is 10 auth requests per clock minute per address, and each sign-in sends a pre-login and a login request); the phone, on another address, signs in |
 | The manifest's cache header | `curl -sI https://castiron.<account>.workers.dev/data/manifest.json` | `Cache-Control: no-cache` only, with no comma-joined second value |
 | A missing data file | `curl -si https://castiron.<account>.workers.dev/data/missing.json` | `404`, not the app's HTML |
 | The bare API root | `curl -si https://castiron.<account>.workers.dev/api` and `/api/nothing` | `404` JSON, not the app's HTML |
@@ -492,11 +516,12 @@ KNOWN_ISSUES.
 
 ## 5. The daily job
 
-`apps/server/wrangler.jsonc` schedules the Worker's `scheduled` handler once a day, `17 3 * * *` (03:17 UTC). It
-runs the daily maintenance of ARCH §9.7: it removes expired sessions, spent tokens and old rate-limit rows and
-rechecks each user's storage. Nothing for you to run. To see that it fired, open **Workers & Pages**,
-`castiron`, **Settings**, **Trigger Events**, or watch `npx wrangler tail` around 03:17 UTC. Free accounts can have 5
-cron triggers in total ([Workers limits][cf-workers-platform-limits], read 2026-12-08).
+`apps/server/wrangler.jsonc` schedules the Worker's `scheduled` handler once a day, `17 3 * * *` (03:17 UTC). It runs
+the daily maintenance of ARCH §9.7: it purges deletion records older than 90 days, removes expired sessions, expired
+recovery tokens, old sync batches and old rate-limit rows, and rechecks each user's storage. Nothing for you to run.
+To see that it fired, open **Workers & Pages**, `castiron`, **Settings**, **Trigger Events**, or watch `npx wrangler
+tail` around 03:17 UTC. Free accounts can have 5 cron triggers in total ([Workers limits][cf-workers-platform-limits],
+read 2026-12-08).
 
 ## 6. Backups and restore
 
@@ -599,12 +624,14 @@ npx wrangler deployments list
 npx wrangler rollback
 ```
 
-`rollback` asks you to pick one of the 100 most recent versions and makes it the active deployment at once. It does
-**not** undo database changes: if a release applied a migration, an older Worker meets the newer schema, and
-Cloudflare warns that errors are possible when the data structure changed
-([Rollbacks][cf-workers-versions-and-deployments-rollbacks], read 2026-12-08). In that case restore the database with
-Time Travel (section 6.1) to a point before the migration, or fix forward. Pages already open in a browser can still
-ask for the newer version's files for a short time.
+`rollback` without a version id picks the previous stable version by itself, asks for an optional message and a
+confirmation, and makes it the active deployment at once. To go back further, pass a version id from `npx wrangler
+versions list` (the 10 most recent versions) or from the dashboard: `npx wrangler rollback <version-id>`. `deployments
+list` shows only the 10 most recent deployments. Rolling back does **not** undo database changes: if a release applied
+a migration, an older Worker meets the newer schema, and Cloudflare warns that errors are possible when the data
+structure changed ([Rollbacks][cf-workers-versions-and-deployments-rollbacks], read 2026-12-08). In that case restore
+the database with Time Travel (section 6.1) to a point before the migration, or fix forward. Pages already open in a
+browser can still ask for the newer version's files for a short time.
 
 ### 8.3 Closing sign-up and the user cap
 
