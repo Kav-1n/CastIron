@@ -296,6 +296,8 @@ this section wins. Roles, accessible names, heading levels, test ids, `data-ui` 
   (done / planned), with caps labels and tabular values.
   - It sits inside the sticky `<header>`, because TR-13 reads the elapsed time from the header text.
   - It is not a live region. A visually hidden sentence ("2 of 8 working sets done") gives the sets total in words.
+  - Volume comes from `computeSessionTotals` (`training/sessionTotals.ts`), the same helper as the finish summary,
+    so the two figures are always equal.
 - **Exercise card.** One banded card per exercise. The sunken band holds the grip, the name (it wraps), the
   subtitle and the options; the set rows go below it.
   - The footer is one row: a bordered Add set that takes the free width, then Warm-ups and Plates.

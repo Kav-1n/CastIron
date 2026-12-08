@@ -205,6 +205,8 @@ describe('WorkoutKpiStrip (UI-refresh B4)', () => {
       weightMetrics: [],
     });
     expect(empty.workingSetsDone).toBe(0);
+    // No weighted working set: `—`, as the summary shows.
+    expect(empty.volumeKg).toBeNull();
   });
 
   it('[TR-3] the duration ticks inside the strip without re-rendering its parent', async () => {
