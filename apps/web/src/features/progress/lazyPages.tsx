@@ -4,6 +4,7 @@
  * into the initial chunk (about 3 KB raw of chunk indices, ARCHITECTURE §3 / the 200 KB budget); here the initial
  * route holds one short list and the screens' lists load with this chunk.
  */
+// eslint-disable-next-line no-restricted-syntax -- the loader is already wrapped in quietChunk (K57), so a pagehide-time rejection never reaches a boundary
 import { Suspense, lazy, type ComponentType } from 'react';
 import { quietChunk } from '@/lib/quietLazy';
 

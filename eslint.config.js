@@ -384,6 +384,25 @@ const DOM_SINK_BANS_EXCEPT_INNER_HTML = [
   },
 ];
 
+// --- Plain React.lazy ban (K36, K57) --------------------------------------------------------------------
+
+// A plain `React.lazy` import has no unload guard: WebKit cancels a chunk download when the page navigates away, the
+// import rejects, and the error boundary and the console guard report a failure that is only the page leaving. Use
+// `retryableLazy` (a boundary with "Try again" above) or `quietChunk` from `lib/quietLazy.ts` instead.
+const PLAIN_LAZY_MESSAGE =
+  'Do not use React.lazy directly: use retryableLazy (an error boundary with "Try again" above it) or pass the loader through quietChunk, both from "@/lib/quietLazy", so a download cancelled by navigation is not reported (K36, K57). A call that already passes a quietChunk loader may carry an eslint-disable comment that says so.';
+const PLAIN_LAZY_BANS = [
+  {
+    selector: 'ImportDeclaration[source.value="react"] > ImportSpecifier[imported.name="lazy"]',
+    message: PLAIN_LAZY_MESSAGE,
+  },
+  {
+    selector:
+      'CallExpression[callee.type="MemberExpression"][callee.object.name="React"][callee.property.name="lazy"]',
+    message: PLAIN_LAZY_MESSAGE,
+  },
+];
+
 const DOM_SINK_BANS = [
   ...DOM_SINK_BANS_EXCEPT_INNER_HTML,
   {
@@ -452,6 +471,18 @@ export default defineConfig(
     // Named jsdom unit tests that reset/seed fixture DOM with `.innerHTML =`; all other sink bans stay active.
     files: ['apps/web/src/lib/theme.test.ts', 'apps/web/src/ui/focusRestore.test.ts'],
     rules: { 'no-restricted-syntax': ['error', ...DOM_SINK_BANS_EXCEPT_INNER_HTML] },
+  },
+
+  {
+    // Web app source: plain `React.lazy` is banned (K57); lib/quietLazy.ts is the one place that wraps it, and tests may
+    // use it. Repeats the DOM sink bans, since a later block replaces an earlier block's options.
+    files: [`${WEB_SRC}/**/*.{ts,tsx}`],
+    ignores: [
+      `${WEB_SRC}/lib/quietLazy.ts`,
+      `${WEB_SRC}/**/*.test.{ts,tsx}`,
+      `${WEB_SRC}/**/test/**`,
+    ],
+    rules: { 'no-restricted-syntax': ['error', ...DOM_SINK_BANS, ...PLAIN_LAZY_BANS] },
   },
 
   // Apps: no direct Zod import (the web and server blocks below repeat this ban, since they replace the options).

@@ -1,3 +1,4 @@
+// eslint-disable-next-line no-restricted-syntax -- the loader is already wrapped in quietChunk (K57), so a pagehide-time rejection never reaches a boundary
 import { Component, Suspense, lazy, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { quietChunk } from '@/lib/quietLazy';

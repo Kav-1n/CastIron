@@ -8,7 +8,7 @@
  * - Inline field errors tied via `aria-describedby` (`TextField` + `FieldError`), with `Save`
  *   disabled (`isDisabled`, K33) while invalid or saving.
  */
-import { useEffect, useId, useState, type SyntheticEvent } from 'react';
+import { useId, useLayoutEffect, useState, type SyntheticEvent } from 'react';
 import type { Day, TableRecord } from '@castiron/core/schema';
 import { formatDayHeading } from '@/lib/dates';
 import { formatDuration } from '@/lib/format';
@@ -60,7 +60,8 @@ export function WorkoutTimesDialog({
       : formatLocalTimeInput(workout.startedAt),
   );
   const [saving, setSaving] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  // `null` from the moment the dialog opens until the layout effect below has read the clock (K58).
+  const [nowMs, setNowMs] = useState<number | null>(() => Date.now());
 
   // Reset drafts cleanly each time the dialog transitions from closed to open.
   if (isOpen && !wasOpen) {
@@ -73,25 +74,31 @@ export function WorkoutTimesDialog({
         : formatLocalTimeInput(workout.startedAt),
     );
     setSaving(false);
+    // The clock from the last time the dialog was open (or from mount) is stale: a workout that ended after it would
+    // read as ending in the future. Forget it now; the layout effect below reads the clock before the first paint.
+    setNowMs(null);
   } else if (!isOpen && wasOpen) {
     setWasOpen(false);
   }
 
-  useEffect(() => {
+  // Read the clock before the opened dialog is first painted, then keep it fresh while it stays open.
+  useLayoutEffect(() => {
     if (!isOpen || nowProp !== undefined) return;
-    const immediate = window.setTimeout(() => {
-      setNowMs(Date.now());
-    }, 0);
+    // Reading the wall clock is the external-system sync this effect exists for; doing it in a timeout (the old code)
+    // let the first paint show the stale clock. The re-render this causes runs before the browser paints.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronous on purpose: see above (K58)
+    setNowMs(Date.now());
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
     }, 15_000);
     return () => {
-      window.clearTimeout(immediate);
       window.clearInterval(timer);
     };
   }, [isOpen, nowProp]);
 
-  const effectiveNow = nowProp ?? nowMs;
+  // Until the clock has been read nothing counts as a future time, so the first render after opening shows neither
+  // a "can't be in the future" error nor a disabled Save; the layout effect re-validates before the first paint.
+  const effectiveNow = nowProp ?? nowMs ?? Number.POSITIVE_INFINITY;
 
   const completedResolution = isCompleted
     ? resolveCompletedWorkoutTimes({
