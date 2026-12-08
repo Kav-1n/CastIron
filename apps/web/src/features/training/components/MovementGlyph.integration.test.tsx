@@ -98,7 +98,7 @@ describe('Movement glyph badges (UI-glyphs)', () => {
       const badges = within(row).getAllByTestId('exercise-glyph-badge');
       expect(badges).toHaveLength(1);
       expect(badges[0]?.getAttribute('aria-hidden')).toBe('true');
-      expect(badges[0]?.className).toContain('h-10 w-10');
+      expect(badges[0]?.className).toContain('h-[40px] w-[40px]');
     }
 
     const bench = within(list).getByText('Barbell Bench Press').closest('li');
@@ -118,7 +118,7 @@ describe('Movement glyph badges (UI-glyphs)', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Barbell Bench Press' });
     expect(heading).toBeInTheDocument();
     const badge = await screen.findByTestId('exercise-glyph-badge');
-    expect(badge.className).toContain('h-14 w-14');
+    expect(badge.className).toContain('h-[56px] w-[56px]');
     expect(badge.querySelector('svg')?.getAttribute('data-glyph')).toBe('horizontalPush');
   });
 
@@ -143,7 +143,7 @@ describe('Movement glyph badges (UI-glyphs)', () => {
     );
     await screen.findByRole('heading', { name: 'Cable Pushdown Variant' });
     const badge = await screen.findByTestId('exercise-glyph-badge');
-    expect(badge.className).toContain('h-14 w-14');
+    expect(badge.className).toContain('h-[56px] w-[56px]');
     expect(badge.querySelector('svg')?.getAttribute('data-glyph')).toBe('extension');
     expect(screen.getAllByTestId('exercise-glyph-badge')).toHaveLength(1);
   });

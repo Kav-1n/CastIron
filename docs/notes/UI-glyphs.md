@@ -3,6 +3,181 @@
 Worker: Antigravity, Claude Opus (took over from the Claude Sonnet worker, dispatch ctx_30ee17d23a63, at 04:12 UTC).
 Reviewer: Gemini Neon. Branch `Kav1n/ui-glyphs`, on top of the Sonnet snapshot `adc5591`.
 
+## Redraw round 1 (Kavin, 2026-12-08 05:36 UTC) and the Neon review findings
+Kavin asked for the Lucide outline style: "2 px outline strokes like the Lucide icons the app uses, not solid
+figures, and each figure filling clearly more of its disc". The Gemini Neon review of `cb31848` (FIX NEEDED: 4 major,
+2 minor, 2 nits) was folded into the same redraw. **This section supersedes decisions 2, 4 and 5 and the contrast
+table further down** (they describe `cb31848`: solid head dots, stroke equipment, a 2-unit gap with a head exception,
+discs on `bg-surface-raised`).
+
+### What changed
+- **All 16 glyphs redrawn as outlines in Lucide's construction**: 24 grid, `fill="none"`, `currentColor`, round
+  caps and joins; heads are open rings of `r` 2 (a 2.3 px hole at the 32 px disc); equipment is outlined (rings,
+  rounded rectangles with `rx` 2); limbs are single strokes. The 16 ids and the mapping are unchanged.
+- **Stroke 2 px at every size** (`glyphStrokeWidth`, as before).
+- **Bigger figures**: every figure's larger dimension is 19 to 20 units (it was 12.5 to 20), centred on (12, 12),
+  and `GLYPH_SIZE_FOR_DISC` grew from {32: 20, 40: 24, 56: 34} to **{32: 26, 40: 33, 56: 47}**, which puts the ink
+  at 70 to 75 % of the disc (was 36 to 57 %).
+- **Discs sized in px** (`h-[32px] w-[32px]`, `h-[40px] w-[40px]`, `h-[56px] w-[56px]`), so they keep their
+  proportion to the px-sized SVG at 200 % text, and drawn on **`bg-surface-sunken` with `border-line`**
+  (`--border-default`) and `text-fg`, so the disc no longer blends into the raised list surface.
+- **Library rows wrap** (`ExercisesPage.tsx`): the name-and-pills row is `flex-wrap`, the pills container is
+  `min-w-0 flex-wrap` instead of `shrink-0`, and the name, the pills and the muscles line use `wrap-anywhere`.
+- **Geometry audit moved to `movementGlyphAudit.ts`** (test support; the app never imports it) and tightened (see
+  the Neon item 4 below).
+
+| Disc | Glyph box | Ink of a 19-unit figure | Ink of a 20-unit figure |
+|---|---|---|---|
+| 32 px | 26 px | 22.6 px = 70.6 % | 23.7 px = 74.0 % |
+| 40 px | 33 px | 28.1 px = 70.3 % | 29.5 px = 73.8 % |
+| 56 px | 47 px | 39.2 px = 70.0 % | 41.2 px = 73.5 % |
+
+Ink = extent × box / 24 + 2 px of stroke. A unit test (`puts a 19 to 20 unit figure at 70 to 75 % of each disc`)
+pins this table.
+
+**Extents before and after** (`.shots/UI-glyphs/tools/extent.mjs`, SVG `getBBox` in Chromium):
+
+| Glyph | Before (`cb31848`): units | 32 / 40 / 56 disc | After: units | 32 / 40 / 56 disc |
+|---|---|---|---|---|
+| squat | 12.5 | 38 / 36 / 37 % | 20.0 | 74 / 74 / 74 % |
+| hinge | 19.0 | 55 / 53 / 53 % | 19.5 | 72 / 72 / 72 % |
+| lunge | 14.0 | 42 / 40 / 40 % | 19.5 | 72 / 72 / 72 % |
+| horizontalPush | 14.5 | 43 / 41 / 42 % | 19.5 | 72 / 72 / 72 % |
+| verticalPush | 18.0 | 52 / 50 / 51 % | 20.0 | 74 / 74 / 74 % |
+| horizontalPull | 18.5 | 53 / 51 / 52 % | 19.5 | 72 / 72 / 72 % |
+| verticalPull | 20.0 | 57 / 55 / 56 % | 19.5 | 72 / 72 / 72 % |
+| carry | 18.0 | 52 / 50 / 51 % | 19.5 | 72 / 72 / 72 % |
+| core | 18.0 | 52 / 50 / 51 % | 19.5 | 72 / 72 / 72 % |
+| conditioning | 16.0 | 47 / 45 / 46 % | 19.0 | 71 / 70 / 70 % |
+| mobility | 14.5 | 43 / 41 / 42 % | 19.0 | 71 / 70 / 70 % |
+| curl | 18.0 | 52 / 50 / 51 % | 20.0 | 74 / 74 / 74 % |
+| extension | 20.0 | 57 / 55 / 56 % | 20.0 | 74 / 74 / 74 % |
+| raise | 18.0 | 52 / 50 / 51 % | 20.0 | 74 / 74 / 74 % |
+| legIsolation | 16.5 | 48 / 46 / 47 % | 19.5 | 72 / 72 / 72 % |
+| generic | 20.0 | 57 / 55 / 56 % | 19.0 | 71 / 70 / 70 % |
+
+### Poses (following the Neon per-glyph table)
+| Glyph | Pose |
+|---|---|
+| squat | Back squat from the front, bottom: the bar across the shoulders with a rounded plate at each end, head above, knees out |
+| hinge | Romanian deadlift in side profile: soft knees, hips back, flat back, the arm hanging to an end-on plate ring |
+| lunge | Profile, bottom: front thigh level, front shin vertical, rear knee near the floor, hand on the hip |
+| horizontalPush | Bench press lockout: the body line rests on the bench post, arm vertical to a front-view bar with rounded plates |
+| verticalPush | Dumbbell overhead press from the front at lockout: arms in a Y, dumbbells at the top (the raise holds them at shoulder height) |
+| horizontalPull | Seated cable row: legs out, arm to a handle tick, a level cable to the stack |
+| verticalPull | Lat pulldown from the front, symmetric: wide bar on its cable, elbows down and out in a W, head centred |
+| carry | Farmer's carry from the front: kettlebells (a ring with a handle) in each hand, legs in stride |
+| core | Forearm plank in profile, centred: forearm on the floor, upper arm vertical, one line to the feet |
+| conditioning | Running, flight phase |
+| mobility | Cobra |
+| curl | Dumbbell curl in profile: flexed elbow, forearm up, dumbbell ring at the hand, clear of the torso |
+| extension | Cable pushdown in profile: forearm pressed down to the handle, the cable up to the pulley tick |
+| raise | Lateral raise from the front, top: arms level, a dumbbell ring at each hand |
+| legIsolation | Seated leg extension: the thigh is the seat on its post, the arm braces, the shin up to the ankle pad |
+| generic | A dumbbell from the front with rounded plates |
+
+**Equipment grammar** (one rule set, in the header of `movementGlyphs.ts`): a dumbbell is a ring of `r` 2 at the
+hand; a kettlebell adds a 3-unit handle on top that the arm meets; a barbell end-on is a plate ring of `r` 3; a
+barbell from the front is a bar with rounded-rectangle plates 4 wide (`rx` 2); a bench or a machine seat is the body
+line itself resting on one post with a short base, drawn only when the exercise uses it, so the lifter always rests
+on it; a cable is a straight stroke from the hand to the edge of the live area with a short handle across it.
+
+### Review findings (Neon) and how each is fixed
+| # | Finding | Fix | Proof |
+|---|---|---|---|
+| 1 | Major, recognition: poses did not read | Redrawn per the per-glyph table (above): bar on the back for the squat, hinge in profile, overhead lockout for the push distinct from the raise, a symmetric front pulldown, a centred plank, kettlebells for the carry; open-ring heads `r` 2, `rx` 2 equipment, figures centred and 19–20 units | `contact-sheet-*.png`; the audit's extent and centre checks |
+| 2 | Major, 200 % text: rem discs grew to ~80 px, pills clipped at 390 px | Discs in px; row wraps (`flex-wrap`, `min-w-0`, `wrap-anywhere`) | **E2E test** `[TR-1] at 200 % text and 390 px / 320 px, rows and the detail header neither clip nor overflow`: root font 200 %, first 12 rows checked for `scrollWidth` and every descendant inside the row, badges stay 40 px, no page-level horizontal scroll on the list, and on the detail page the 56 px badge and the header row stay on screen without clipping; shots `library-*-text200-*` |
+| 3 | Major, desktop E2E clicked the already-selected row; the detail shot duplicated the list | Clicks the first row whose glyph differs from row 0's and asserts the `h2` and the header badge's `data-glyph`; then opens `/train/exercises/$id` directly at 1440, asserts the 56 px badge, runs axe and takes the real detail shot | `e2e/training-glyphs.spec.ts`; unique md5 per shot |
+| 4 | Major, audit too loose | `movementGlyphAudit.ts`: spacing at segment granularity across subpaths and shapes; a ring that touches one stroke is still measured against every other stroke (the old `d < 1e-9` skip is gone); `r` must be ≥ 2 (so 0 and negative fail); 3.7-unit centre gap everywhere (2 px clear at the 32 px disc), no neck exception; joints of 30° or more; rectangles ≥ 4×4 inside 2..22; markup check that every `<rect>` has `rx="2"` | `catches every fault class it audits for (negative fixtures)` in `movementGlyphs.test.ts`: one failing and one passing fixture per class, including the curl case (a ring touching the hand 1 unit from the torso) and a subpath gap |
+| 5 | Minor, the disc blended into the row | `bg-surface-sunken` + `border-line` (`--border-default`), `text-fg` | Contrast table below; the sheets show the sunken disc on the raised surface |
+| 6 | Minor, equipment grammar inconsistent, bodies floating over benches | One grammar (above); bench and seat are the body line on a post | Header of `movementGlyphs.ts`; sheets |
+| 7 | Nit, no story→test table | Table below | — |
+| 8 | Nit, React keys without the index | Keys are `${index}-…` in `MovementGlyph.tsx` | `MovementGlyph.test.tsx` |
+
+**Contrast with the sunken disc** (WCAG 1.4.11 3:1 for the glyph; the disc edge is decoration):
+
+| Theme | `text-fg` on `surface-sunken` | sunken vs raised | `border-default` vs raised |
+|---|---|---|---|
+| Today's dark | 16.68:1 | 1.18:1 | 1.40:1 |
+| Today's dark, increased contrast | 21:1 | 1.17:1 | 5.92:1 |
+| Graphite-lavender light | 15.16:1 | 1.17:1 | 1.52:1 |
+| Graphite-lavender light, increased contrast | 18.87:1 | 1.11:1 | 5.83:1 |
+| Graphite-lavender dark | 16.45:1 | 1.05:1 | 1.60:1 |
+| Graphite-lavender dark, increased contrast | 19.33:1 | 1.06:1 | 5.94:1 |
+
+### Story → test
+| Story | Tests |
+|---|---|
+| TR-1 (glyph in every library row and the detail header) | `e2e/training-glyphs.spec.ts`: `[TR-1] glyph badge in every library row and in the detail header at the project's own size, and pass axe`, the same at 390×844, and `[TR-1] at 200 % text and 390 px / 320 px, rows and the detail header neither clip nor overflow`; `MovementGlyph.integration.test.tsx`: `[TR-1] the library list shows one decorative badge per visible row…`, `[TR-1] the detail header shows a 56 px badge for a catalog exercise`, `[TR-2] the detail header shows a badge for a custom exercise…` |
+| PL-9 (one glyph per movement pattern, drawn for Castiron) | `movementGlyphs.test.ts` (set, house style, stroke and size, geometry audit and its negative fixtures, mapping, fixture catalog); `MovementGlyph.test.tsx` (rendering, disc sizes and classes, shapes match the markup, rects); `MovementGlyph.integration.test.tsx` |
+
+### Files changed in this round (on top of `cb31848`)
+| File | Change |
+|---|---|
+| `apps/web/src/features/training/components/movementGlyphs.ts` | 16 outline drawings; `GlyphShape` adds `[x, y, w, h]` rounded rectangles; `GLYPH_RECT_RADIUS`; new sizes; header rules |
+| `apps/web/src/features/training/components/movementGlyphAudit.ts` | New: the geometry audit (test support only) |
+| `apps/web/src/features/training/components/movementGlyphs.test.ts` | Uses the audit module; `rx` markup rule; negative fixtures per fault class |
+| `apps/web/src/features/training/components/MovementGlyph.tsx` | Renders rects; px discs; sunken disc and `border-line`; index keys |
+| `apps/web/src/features/training/components/MovementGlyph.test.tsx`, `MovementGlyph.integration.test.tsx` | px disc classes, token classes, rect rendering |
+| `apps/web/src/features/training/exercises/ExercisesPage.tsx` | Name-and-pills row wraps |
+| `e2e/training-glyphs.spec.ts` | Real detail test and shot at 1440, glyph-change assertion, 200 % text test, optional `GLYPH_SHOT_SCHEME` |
+
+No change to `ui/`, the CSP or the initial route; the glyph data stays in the lazy `ExerciseDetailView` chunk.
+
+### Commands and results (this round)
+Every bash session started with the `AGENTS.md` lines plus `E2E_PORT=4968`. Targeted checks only, as the brief
+asks (no full CI, no full E2E).
+
+| Command | Result |
+|---|---|
+| `npx prettier --check` on the changed files | clean |
+| `npm run lint:changed` | pass (9 files) |
+| `npm run typecheck` | pass |
+| `npx vitest run apps/web/src/features/training/components/ apps/web/src/features/training/exercises/` | 3 files, 89 tests passed |
+| `npx vitest run apps/web/src/features/training/training-logger.test.tsx` | 7 passed |
+| `node .shots/UI-glyphs/tools/audit2.mjs` (the audit module on all 16) | no issues |
+| `npm run build && npm run check:bundle` | PASS; initial route 185.01 KB gzip, unchanged (14.99 KB headroom) |
+| `npx playwright test e2e/training-glyphs.spec.ts --project=desktop-chromium --workers=1` | 4 passed |
+| `nice -n 10 npx playwright test e2e/training-glyphs.spec.ts --project=iphone-webkit --workers=1` | 3 passed (the list and detail test, and both 200 % tests), 1 skipped (the 390×844 copy runs on desktop Chromium only) |
+| The same spec on desktop Chromium in a scratch worktree with `origin/Kav1n/ui-theme` merged, `GLYPH_SHOT_SCHEME=light` and `=dark` (for the themed shots) | 4 passed each |
+| `git diff origin/Kav1n/ui-glyphs -- apps/web/src/ui/` | empty |
+
+The first 200 % run failed honestly: the rows' pills overflowed by 6 and 59 px at 320 px (the pill container was
+`shrink-0`), which led to the `min-w-0 flex-wrap` and `wrap-anywhere` fix; the detail page then failed on the muscle
+map (open issues).
+
+### Shots (`.shots/UI-glyphs/`, gitignored; round-0 shots moved to `round1/`)
+Themed shots come from a scratch worktree of this branch with `origin/Kav1n/ui-theme` merged (graphite-lavender),
+desktop Chromium, `-light` and `-dark`. Every file has a unique md5 (19 files).
+- `contact-sheet-1x.png`, `contact-sheet-2x.png`: the 16 glyphs at 26, 33 and 47 px in their 32, 40 and 56 px
+  sunken discs on the raised surface, in six themes (today's dark and lavender light and dark, each with increased
+  contrast).
+- `lucide-comparison.png`: the glyphs beside Lucide icons from lucide-react at the same sizes, lavender light and dark.
+- `library-list-390x844-{light,dark}.png`, `library-list-1440x900-{light,dark}.png`.
+- `library-detail-390x844-{light,dark}.png`, `library-detail-1440x900-{light,dark}.png` (the real detail page at
+  1440, opened by URL).
+- `library-list-text200-{390,320}x844-{light,dark}.png`, `library-detail-text200-{390,320}x844-{light,dark}.png`
+  (200 % text).
+
+**Why the old detail shot duplicated the list shot:** the desktop spec clicked row 0, which the split pane already
+showed, so nothing changed; and `.last()` matched the split-pane badge, so the "detail" assertions passed on the list
+page and `/train/exercises/$id` was never opened at 1440. The spec now opens a different row, asserts the change,
+then visits the detail URL directly.
+
+### Open issues (this round)
+- `verticalPull` is the weakest read of the set: at 32 px the W arms and the bar can read as a shield. The four
+  variants I tried (`.shots/UI-glyphs/tools/vp.mjs`) failed the gap rule or read worse.
+- The muscle map on the detail page (`MuscleMap.tsx`, outside this task) is rem-sized and two figures wide, so at
+  200 % text it overflows the screen by 21 px at 390 px and by 56 px at 320 px. Suggested fix for its owner: size the
+  figures in px (as the discs now are) or stack them below 360 px. The 200 % test checks the glyph header, not the
+  whole detail page, for this reason.
+- Seen in the 200 % shots, outside this task: the detail page's app bar overlaps the "Exercises" back link with the
+  truncated `h1` (`ExerciseDetailPage.tsx`), and the bottom tab bar labels run into each other. The full name is in
+  the `h2`, which wraps.
+- At 320 px with 200 % text the row column is about 126 px wide, so long words in names, pills and muscles break
+  mid-word (`wrap-anywhere`). Nothing clips, but a later layout could drop the badge to 32 px or stack it at that
+  width.
+
 ## Outcome
 - 16 glyphs drawn for Castiron: `squat`, `hinge`, `lunge`, `horizontalPush`, `verticalPush`, `horizontalPull`,
   `verticalPull`, `carry`, `core`, `conditioning`, `mobility`, `curl`, `extension`, `raise`, `legIsolation` and
@@ -216,8 +391,8 @@ the sizes themselves are unchanged.
 ## Follow-ups for the UI refresh
 - Use `ExerciseGlyphBadge` with `size={40}` on the logger exercise cards, routines and the add-exercise sheet, and
   `size={32}` in dense lists.
-- UI-theme brings in the graphite-lavender tokens; the badge follows through `bg-surface-raised`,
-  `border-line-subtle` and `text-fg`, with no code change.
+- UI-theme brings in the graphite-lavender tokens; the badge follows through `bg-surface-sunken`, `border-line`
+  and `text-fg`, with no code change.
 - v1.1 pick 15 (drawn how-to images) can extend the same canon and equipment rules at a larger grid, for example
   48×48 with stroke 2 and the same proportions doubled.
 - If calves get enough exercises to deserve their own glyph, draw it at 34 px first and check it at 20 px before

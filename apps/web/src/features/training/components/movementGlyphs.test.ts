@@ -9,14 +9,23 @@ import {
   type TrackingMode,
 } from '@castiron/core/schema';
 import {
+  GLYPH_SIZE_FOR_DISC,
   MAX_GLYPH_MARKUP_BYTES,
   MOVEMENT_GLYPH_IDS,
   MOVEMENT_GLYPH_SHAPES,
+  glyphStrokeWidth,
   movementGlyphFor,
   movementGlyphMarkup,
-  type GlyphShape,
   type MovementGlyphId,
 } from './movementGlyphs';
+import {
+  LIVE_MAX,
+  LIVE_MIN,
+  MIN_EXTENT,
+  RECT_RADIUS,
+  auditGlyph,
+  glyphSpacingIssues,
+} from './movementGlyphAudit';
 
 interface NodeFs {
   readonly existsSync: (path: URL) => boolean;
@@ -33,176 +42,32 @@ function glyph(
   return movementGlyphFor({ movementPattern, primaryMuscles, trackingMode });
 }
 
-// ---------------------------------------------------------------------------------------------------
-// Geometry audit (Kavin's quality bar for the glyphs): straight lines and circles only, no repeated or
-// redundant nodes, no tiny segments, half-unit coordinates, 1 unit of padding, and separate elements
-// either joined or at least 2 units apart (1 unit for the head dot, as in Lucide's person icons).
+// Geometry audit (Kavin's quality bar, tightened in redraw round 1 and after the Neon review): the rules
+// live in `movementGlyphAudit.ts` (clean nodes on the half-unit grid inside 2..22; rings of r 2 or more;
+// rounded rectangles of 4×4 or more; segment-level spacing of 3.7 units between strokes that do not meet,
+// across subpaths and with no exception for a ring that touches some other stroke; joints of 30° or more;
+// a figure of 19 to 20 units centred on (12, 12)). The markup checks below add the house style: no fills,
+// no colour literals, every rectangle rounded with rx 2.
 
-type Point = readonly [number, number];
-interface Segment {
-  readonly a: Point;
-  readonly b: Point;
-}
-const STROKE = 2;
-const PAD_MIN = 2; // stroke half-width 1 + 1 unit of padding
-const PAD_MAX = 22;
-
-const fmt = (n: number): string => String(Math.round(n * 1000) / 1000);
-const pt = ([x, y]: Point): string => `(${fmt(x)}, ${fmt(y)})`;
-const onHalfGrid = (n: number): boolean => Number.isInteger(n * 2);
-const inside = (n: number): boolean => n >= PAD_MIN && n <= PAD_MAX;
-
-/** Parses the commands the glyphs use (M L H V, absolute and relative) into segments. */
-function parsePath(d: string): { segments: Segment[]; subpaths: Point[][]; issues: string[] } {
-  const tokens = d.match(/[A-Za-z]|-?\d*\.?\d+/g) ?? [];
-  const segments: Segment[] = [];
-  const subpaths: Point[][] = [];
+/** House-style checks on serialized markup. */
+function markupIssues(markup: string): string[] {
   const issues: string[] = [];
-  let cmd = '';
-  let at: Point = [0, 0];
-  let i = 0;
-  const num = (): number => Number(tokens[i++]);
-  while (i < tokens.length) {
-    const token = tokens[i] ?? '';
-    if (/[A-Za-z]/.test(token)) {
-      cmd = token;
-      i += 1;
-      if (!'MLHVmlhv'.includes(cmd)) {
-        issues.push(`unsupported command ${cmd}`);
-        return { segments, subpaths, issues };
-      }
-    }
-    const rel = cmd === cmd.toLowerCase();
-    const ox = rel ? at[0] : 0;
-    const oy = rel ? at[1] : 0;
-    let next: Point;
-    switch (cmd.toUpperCase()) {
-      case 'M':
-        at = [num() + ox, num() + oy];
-        subpaths.push([at]);
-        cmd = rel ? 'l' : 'L';
-        continue;
-      case 'H':
-        next = [num() + ox, at[1]];
-        break;
-      case 'V':
-        next = [at[0], num() + oy];
-        break;
-      default:
-        next = [num() + ox, num() + oy];
-    }
-    segments.push({ a: at, b: next });
-    subpaths.at(-1)?.push(next);
-    at = next;
-  }
-  return { segments, subpaths, issues };
-}
-
-function auditGlyph(shapes: readonly GlyphShape[]): string[] {
-  const issues: string[] = [];
-  for (const shape of shapes) {
-    if (typeof shape !== 'string') {
-      const [cx, cy, r] = shape;
-      if (![cx, cy, r].every(onHalfGrid))
-        issues.push(`circle ${pt([cx, cy])} off the half-unit grid`);
-      if (!inside(cx - r) || !inside(cx + r) || !inside(cy - r) || !inside(cy + r))
-        issues.push(`circle (${fmt(cx)}, ${fmt(cy)}, ${fmt(r)}) outside 2..22`);
-      continue;
-    }
-    const { subpaths, issues: parseIssues } = parsePath(shape);
-    issues.push(...parseIssues);
-    for (const points of subpaths) {
-      points.forEach((p, k) => {
-        if (!onHalfGrid(p[0]) || !onHalfGrid(p[1])) issues.push(`${pt(p)} off the half-unit grid`);
-        if (!inside(p[0]) || !inside(p[1])) issues.push(`${pt(p)} outside 2..22`);
-        const prev = points[k - 1];
-        if (prev === undefined) return;
-        const length = Math.hypot(p[0] - prev[0], p[1] - prev[1]);
-        if (length === 0) issues.push(`repeated point ${pt(p)}`);
-        else if (length < 0.5) issues.push(`segment of ${fmt(length)} from ${pt(prev)}`);
-        const before = points[k - 2];
-        if (before === undefined || length === 0) return;
-        const cross =
-          (prev[0] - before[0]) * (p[1] - prev[1]) - (prev[1] - before[1]) * (p[0] - prev[0]);
-        const dot =
-          (prev[0] - before[0]) * (p[0] - prev[0]) + (prev[1] - before[1]) * (p[1] - prev[1]);
-        if (Math.abs(cross) < 1e-9 && dot > 0) issues.push(`redundant node ${pt(prev)}`);
-      });
-    }
-  }
-  return issues;
-}
-
-function pointToSegment(p: Point, { a, b }: Segment): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const t = Math.max(
-    0,
-    Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)),
-  );
-  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
-}
-
-function segmentsCross(s: Segment, t: Segment): boolean {
-  const side = (p: Point, q: Point, r: Point): number =>
-    Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
-  return (
-    side(s.a, s.b, t.a) * side(s.a, s.b, t.b) < 0 && side(t.a, t.b, s.a) * side(t.a, t.b, s.b) < 0
-  );
-}
-
-function segmentToSegment(s: Segment, t: Segment): number {
-  if (segmentsCross(s, t)) return 0;
-  return Math.min(
-    pointToSegment(s.a, t),
-    pointToSegment(s.b, t),
-    pointToSegment(t.a, s),
-    pointToSegment(t.b, s),
-  );
-}
-
-type Circle = readonly [number, number, number];
-
-function circleToSegment([cx, cy, r]: Circle, s: Segment): number {
-  const near = pointToSegment([cx, cy], s);
-  const far = Math.max(Math.hypot(s.a[0] - cx, s.a[1] - cy), Math.hypot(s.b[0] - cx, s.b[1] - cy));
-  if (r < near) return near - r;
-  return r > far ? r - far : 0;
-}
-
-function circleToCircle([x1, y1, r1]: Circle, [x2, y2, r2]: Circle): number {
-  const d = Math.hypot(x2 - x1, y2 - y1);
-  if (d >= r1 + r2) return d - r1 - r2;
-  return d <= Math.abs(r1 - r2) ? Math.abs(r1 - r2) - d : 0;
-}
-
-/** Distance between the centre lines of two shapes. */
-function shapeDistance(p: GlyphShape, q: GlyphShape): number {
-  if (typeof p !== 'string' && typeof q !== 'string') return circleToCircle(p, q);
-  if (typeof p !== 'string' || typeof q !== 'string') {
-    const circle = typeof p === 'string' ? (q as Circle) : p;
-    const path = typeof p === 'string' ? p : (q as string);
-    return Math.min(...parsePath(path).segments.map((s) => circleToSegment(circle, s)));
-  }
-  const ps = parsePath(p).segments;
-  const qs = parsePath(q).segments;
-  return Math.min(...ps.flatMap((s) => qs.map((t) => segmentToSegment(s, t))));
-}
-
-const isHeadDot = (shape: GlyphShape): boolean => typeof shape !== 'string' && shape[2] <= 1;
-
-function glyphSpacingIssues(shapes: readonly GlyphShape[]): string[] {
-  const issues: string[] = [];
-  shapes.forEach((p, i) => {
-    shapes.slice(i + 1).forEach((q, k) => {
-      const d = shapeDistance(p, q);
-      if (d < 1e-9) return; // joined (a hand on a bar, a body on its equipment)
-      const gap = d - STROKE;
-      const need = isHeadDot(p) || isHeadDot(q) ? 1 : 2;
-      if (gap < need - 1e-9)
-        issues.push(`gap ${fmt(gap)} between shapes ${String(i)} and ${String(i + k + 1)}`);
-    });
-  });
+  for (const attribute of [
+    'viewBox="0 0 24 24"',
+    'fill="none"',
+    'stroke="currentColor"',
+    'stroke-linecap="round"',
+    'stroke-linejoin="round"',
+  ])
+    if (!markup.includes(attribute)) issues.push(`missing ${attribute}`);
+  for (const [fill] of markup.matchAll(/fill="[^"]*"/g))
+    if (fill !== 'fill="none"') issues.push(`filled shape: ${fill}`);
+  if (/#|rgb\(|hsl\(/i.test(markup)) issues.push('colour literal');
+  for (const [rect] of markup.matchAll(/<rect [^>]*>/g))
+    if (!rect.includes(` rx="${String(RECT_RADIUS)}"`))
+      issues.push(`rect without rx="${String(RECT_RADIUS)}"`);
+  if (Buffer.byteLength(markup) > MAX_GLYPH_MARKUP_BYTES)
+    issues.push(`${String(Buffer.byteLength(markup))} bytes`);
   return issues;
 }
 
@@ -219,14 +84,8 @@ describe('movement glyph set', () => {
 
   it.each(MOVEMENT_GLYPH_IDS)('%s: markup follows the house style and stays small', (id) => {
     const markup = movementGlyphMarkup(id);
-    expect(markup).toContain('viewBox="0 0 24 24"');
-    expect(markup).toContain('fill="none"');
-    expect(markup).toContain('stroke="currentColor"');
+    expect(markupIssues(markup)).toEqual([]);
     expect(markup).toContain('stroke-width="2"');
-    expect(markup).toContain('stroke-linecap="round"');
-    expect(markup).toContain('stroke-linejoin="round"');
-    expect(markup).not.toMatch(/#|rgb\(|hsl\(/i);
-    expect(Buffer.byteLength(markup)).toBeLessThanOrEqual(MAX_GLYPH_MARKUP_BYTES);
   });
 
   it('draws every glyph differently', () => {
@@ -234,36 +93,107 @@ describe('movement glyph set', () => {
     expect(new Set(markups).size).toBe(markups.length);
   });
 
-  it('serializes an optional size', () => {
+  it('serializes an optional size with a stroke that stays 2 px', () => {
     expect(movementGlyphMarkup('squat', 40)).toContain('width="40" height="40"');
-    expect(movementGlyphMarkup('squat')).not.toContain(' width=');
+    expect(movementGlyphMarkup('squat', 48)).toContain('stroke-width="1"');
+    expect(movementGlyphMarkup('squat', 26)).toContain('stroke-width="1.846"');
+    // Without a size the svg tag has no width (the rects inside have their own).
+    expect(/^<svg [^>]*>/.exec(movementGlyphMarkup('squat'))?.[0]).not.toContain(' width=');
+  });
+
+  it('keeps the stroke at 2 px at every disc size (absolute stroke width)', () => {
+    expect(glyphStrokeWidth(24)).toBe(2);
+    for (const size of Object.values(GLYPH_SIZE_FOR_DISC))
+      expect(glyphStrokeWidth(size) * (size / 24)).toBeCloseTo(2, 2);
+  });
+
+  it('puts a 19 to 20 unit figure at 70 to 75 % of each disc', () => {
+    for (const [disc, size] of Object.entries(GLYPH_SIZE_FOR_DISC)) {
+      for (const extent of [MIN_EXTENT, LIVE_MAX - LIVE_MIN]) {
+        const inkPx = (extent * size) / 24 + 2;
+        expect(inkPx / Number(disc)).toBeGreaterThanOrEqual(0.7);
+        expect(inkPx / Number(disc)).toBeLessThanOrEqual(0.75);
+      }
+      // The glyph box fits inside the disc's 1 px border.
+      expect(size).toBeLessThanOrEqual(Number(disc) - 2);
+    }
   });
 });
 
-describe('movement glyph geometry (Lucide grid: 24×24, stroke 2, 1 unit of padding)', () => {
-  it.each(MOVEMENT_GLYPH_IDS)(
-    '%s: clean nodes on the half-unit grid inside the padded canvas',
-    (id) => {
-      expect(auditGlyph(MOVEMENT_GLYPH_SHAPES[id])).toEqual([]);
-    },
-  );
+describe('movement glyph geometry (Lucide outline construction on the 24 grid)', () => {
+  it.each(MOVEMENT_GLYPH_IDS)('%s: clean nodes, open rings, fills the live area, centred', (id) => {
+    expect(auditGlyph(MOVEMENT_GLYPH_SHAPES[id])).toEqual([]);
+  });
 
-  it.each(MOVEMENT_GLYPH_IDS)('%s: separate elements touch or keep their distance', (id) => {
+  it.each(MOVEMENT_GLYPH_IDS)('%s: strokes touch or keep a clear gap', (id) => {
     expect(glyphSpacingIssues(MOVEMENT_GLYPH_SHAPES[id])).toEqual([]);
   });
 
-  it('catches the faults it audits for', () => {
+  it('catches every fault class it audits for (negative fixtures)', () => {
+    // Clean paths.
     expect(auditGlyph(['M4 4L4 4L8 8'])).toContain('repeated point (4, 4)');
     expect(auditGlyph(['M4 4h0.25'])).toContain('segment of 0.25 from (4, 4)');
     expect(auditGlyph(['M4 4L6 6L8 8'])).toContain('redundant node (6, 6)');
     expect(auditGlyph(['M1 4h4'])).toContain('(1, 4) outside 2..22');
     expect(auditGlyph(['M4.3 4h4'])).toContain('(4.3, 4) off the half-unit grid');
     expect(auditGlyph(['M4 4c1 1 2 2 3 3'])).toContain('unsupported command c');
-    expect(auditGlyph([[3, 12, 2]])).toContain('circle (3, 12, 2) outside 2..22');
-    expect(glyphSpacingIssues(['M4 4h4', 'M4 6.5h4'])).toEqual(['gap 0.5 between shapes 0 and 1']);
+    expect(auditGlyph(['M4 4A2 3 0 0 1 8 4'])).toContain('elliptical arc to (8, 4)');
+    expect(auditGlyph(['M3 4A9 9 0 0 1 21 4'])).toContain('arc from (3, 4) leaves 2..22');
+    // Open rings: r 2 or more (a 2.3 px hole at the 32 px disc); r 1.5 and r 0 fail.
+    expect(auditGlyph([[3, 12, 2]])).toContain('ring (3, 12, 2) outside 2..22');
+    expect(auditGlyph(['M2 12h20', [12, 12, 1.5]])).toEqual(['ring (12, 12, 1.5) radius under 2']);
+    expect(auditGlyph(['M2 12h20', [10, 5, 0]])).toContain('ring (10, 5, 0) radius under 2');
+    expect(auditGlyph(['M2 12h20', [12, 12, 2]])).toEqual([]);
+    // Rounded rectangles: 4×4 or more, inside the live area.
+    expect(auditGlyph(['M2 12h20', [4, 6, 3, 12]])).toEqual(['rect (4, 6, 3, 12) under 4×4']);
+    expect(auditGlyph(['M2 12h20', [1, 6, 4, 12]])).toEqual(['rect (1, 6, 4, 12) outside 2..22']);
+    expect(auditGlyph(['M2 12h20', [4, 6, 4, 12]])).toEqual([]);
+    // Fill and balance.
+    expect(auditGlyph(['M6 12h12'])).toContain('extent 12 under 19');
+    expect(auditGlyph(['M2 4h19'])).toContain('centre (11.5, 4) off (12, 12)');
+    // Markup: no fills, no colour literals, every rectangle rounded.
+    const squat = movementGlyphMarkup('squat');
+    expect(markupIssues(squat)).toEqual([]);
+    expect(markupIssues(squat.replace('<circle', '<circle fill="currentColor"'))).toEqual([
+      'filled shape: fill="currentColor"',
+    ]);
+    expect(markupIssues(squat.replace(' fill="none"', ''))).toEqual(['missing fill="none"']);
+    expect(markupIssues(squat.replace('currentColor', '#000'))).toContain('colour literal');
+    expect(squat).toContain('<rect');
+    expect(markupIssues(squat.replace(' rx="2"', ''))).toEqual(['rect without rx="2"']);
+    // Spacing between separate strokes: 3.5 fails, 3.7 or more passes, strokes that meet pass.
+    expect(glyphSpacingIssues(['M4 4h4', 'M4 7.5h4'])).toEqual([
+      'gap 3.5 between shape 0.0 and shape 1.0',
+    ]);
+    expect(glyphSpacingIssues(['M4 4h4', 'M4 8h4'])).toEqual([]);
     expect(glyphSpacingIssues(['M4 4h4', 'M8 4v4'])).toEqual([]);
-    expect(glyphSpacingIssues(['M4 4h4', [6, 8, 1]])).toEqual([]);
-    expect(glyphSpacingIssues(['M4 4h4', [6, 7.5, 1]])).toEqual(['gap 0.5 between shapes 0 and 1']);
+    // Subpath granularity: two pieces of one path are measured like two shapes.
+    expect(glyphSpacingIssues(['M4 4h4M4 7h4'])).toEqual(['gap 3 between shape 0.0 and shape 0.1']);
+    expect(glyphSpacingIssues(['M4 4h4M4 8h4'])).toEqual([]);
+    // Inside one stroke: the two sides of a narrow outline.
+    expect(glyphSpacingIssues(['M4 6h4v12H4z'])).toEqual([]);
+    expect(glyphSpacingIssues(['M4 6h3v12H4z'])).toEqual(['gap 3 between shape 0.1 and shape 0.3']);
+    // Rings and rectangles against strokes.
+    expect(glyphSpacingIssues(['M4 4h4', [6, 10, 2]])).toEqual([]);
+    expect(glyphSpacingIssues(['M4 4h4', [6, 9, 2]])).toEqual([
+      'gap 3 between shape 0.0 and shape 1',
+    ]);
+    expect(glyphSpacingIssues(['M2 12h20', [4, 6, 4, 4]])).toEqual([
+      'gap 2 between shape 0.0 and shape 1',
+    ]);
+    expect(glyphSpacingIssues(['M2 12h20', [4, 4, 4, 4]])).toEqual([]);
+    // A weight that touches the hand is still measured against the torso (the old curl fault: 1 unit).
+    expect(glyphSpacingIssues(['M4 4v16', 'M14 10H9', [7, 10, 2]])).toEqual([
+      'gap 1 between shape 0.0 and shape 2',
+    ]);
+    expect(glyphSpacingIssues(['M2 4v16', 'M14 10H9', [7, 10, 2]])).toEqual([
+      'gap 3 between shape 0.0 and shape 2',
+    ]);
+    // Joints: two straight strokes that meet at under 30° fold into a wedge.
+    expect(glyphSpacingIssues(['M4 4l10 2M4 4h10'])).toEqual([
+      'joint of 11.31° between shape 0.0 and shape 0.1',
+    ]);
+    expect(glyphSpacingIssues(['M4 4l10 6M4 4h10'])).toEqual([]);
   });
 });
 

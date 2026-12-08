@@ -1,27 +1,34 @@
 /**
  * Movement-pattern glyph components (UI-glyphs; PRD PL-9).
  *
- * - `MovementGlyph`: the bare decorative SVG, coloured only by `currentColor`.
- * - `ExerciseGlyphBadge`: the glyph centred in the round disc of the picked Graphite Grid look (a raised disc
- *   with a 1 px border, the glyph at 60 % of the disc, as in the mock's 40 px / 24 px). Decorative: the row or
- *   header it sits in names the exercise.
+ * - `MovementGlyph`: the bare decorative SVG, coloured only by `currentColor`. Its stroke renders at 2 px
+ *   whatever the size, like a Lucide icon with `absoluteStrokeWidth`.
+ * - `ExerciseGlyphBadge`: the glyph centred in the round disc of the picked Graphite Grid look (a sunken disc
+ *   with a 1 px border). The figure measures 70 to 75 % of the disc (`GLYPH_SIZE_FOR_DISC`). Decorative: the
+ *   row or header it sits in names the exercise.
  *
- * Token classes only (`bg-surface-raised`, `border-line-subtle`, `text-fg`): UI-theme gives the tokens their
- * lavender light and dark values and the badge follows. The drawings and the exercise → glyph mapping are in
- * `movementGlyphs.ts`.
+ * The disc is sized in px, not rem, so it keeps its proportion to the px-sized glyph when the user zooms text
+ * to 200 % (the rows around it reflow instead). Token classes only (`bg-surface-sunken`, `border-line`,
+ * `text-fg`): the sunken fill and the default border set the disc apart from the raised list and the canvas
+ * alike; UI-theme gives the tokens their lavender light and dark values and the badge follows. The drawings, sizes and the exercise → glyph mapping
+ * are in `movementGlyphs.ts`.
  */
 import {
-  GLYPH_STROKE_WIDTH,
+  GLYPH_RECT_RADIUS,
+  GLYPH_SIZE_FOR_DISC,
   GLYPH_VIEW_BOX,
   MOVEMENT_GLYPH_SHAPES,
+  glyphStrokeWidth,
   movementGlyphFor,
 } from './movementGlyphs';
-import type { MovementGlyphId } from './movementGlyphs';
+import type { GlyphBadgeSize, MovementGlyphId } from './movementGlyphs';
 import type { ExerciseRecord } from '../data';
+
+export type { GlyphBadgeSize } from './movementGlyphs';
 
 export interface MovementGlyphProps {
   readonly glyph: MovementGlyphId;
-  /** Width and height in px. */
+  /** Width and height in px. The stroke stays 2 px at any size. */
   readonly size?: number;
   readonly className?: string;
 }
@@ -34,7 +41,7 @@ export function MovementGlyph({ glyph, size = 24, className }: MovementGlyphProp
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth={GLYPH_STROKE_WIDTH}
+      strokeWidth={glyphStrokeWidth(size)}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -42,27 +49,30 @@ export function MovementGlyph({ glyph, size = 24, className }: MovementGlyphProp
       data-glyph={glyph}
       className={className}
     >
-      {MOVEMENT_GLYPH_SHAPES[glyph].map((shape) =>
-        typeof shape === 'string' ? (
-          <path key={shape} d={shape} />
+      {MOVEMENT_GLYPH_SHAPES[glyph].map((shape, index) => {
+        if (typeof shape === 'string') return <path key={`${String(index)}-${shape}`} d={shape} />;
+        const key = `${String(index)}-${shape.join(',')}`;
+        return shape.length === 4 ? (
+          <rect
+            key={key}
+            x={shape[0]}
+            y={shape[1]}
+            width={shape[2]}
+            height={shape[3]}
+            rx={GLYPH_RECT_RADIUS}
+          />
         ) : (
-          <circle key={shape.join(',')} cx={shape[0]} cy={shape[1]} r={shape[2]} />
-        ),
-      )}
+          <circle key={key} cx={shape[0]} cy={shape[1]} r={shape[2]} />
+        );
+      })}
     </svg>
   );
 }
 
-/** Disc sizes the badge supports (px): inline lists 32, rows 40, headers 56. */
-export type GlyphBadgeSize = 32 | 40 | 56;
-
-/** Disc size → glyph size: 60 % of the disc, as in the picked look (40 → 24). */
-const GLYPH_SIZE_FOR_DISC: Readonly<Record<GlyphBadgeSize, number>> = { 32: 20, 40: 24, 56: 34 };
-
 const DISC_CLASS_FOR_SIZE: Readonly<Record<GlyphBadgeSize, string>> = {
-  32: 'h-8 w-8',
-  40: 'h-10 w-10',
-  56: 'h-14 w-14',
+  32: 'h-[32px] w-[32px]',
+  40: 'h-[40px] w-[40px]',
+  56: 'h-[56px] w-[56px]',
 };
 
 export interface ExerciseGlyphBadgeProps {
@@ -77,7 +87,7 @@ export function ExerciseGlyphBadge({ exercise, size = 40, className }: ExerciseG
     <span
       aria-hidden="true"
       data-testid="exercise-glyph-badge"
-      className={`inline-flex shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-raised text-fg ${DISC_CLASS_FOR_SIZE[size]}${className ? ` ${className}` : ''}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full border border-line bg-surface-sunken text-fg ${DISC_CLASS_FOR_SIZE[size]}${className ? ` ${className}` : ''}`}
     >
       <MovementGlyph glyph={glyph} size={GLYPH_SIZE_FOR_DISC[size]} />
     </span>
