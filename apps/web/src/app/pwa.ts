@@ -2,10 +2,12 @@ import { Workbox } from 'workbox-window';
 import { errorCode, log } from '@/lib/log';
 import {
   getUpdateWaiting,
+  registerUpdateChecker,
   resetUpdateWaitingForTests,
   setUpdateWaiting,
   subscribeUpdateWaiting,
   useUpdateWaiting,
+  type UpdateCheckOutcome,
 } from '@/lib/updateStatus';
 
 /**
@@ -21,8 +23,7 @@ import {
 
 export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1_000;
 
-export type UpdateCheckOutcome =
-  'waiting' | 'upToDate' | 'throttled' | 'offline' | 'unsupported' | 'failed';
+export type { UpdateCheckOutcome };
 
 let applying = false;
 let updateDeferred = false;
@@ -136,6 +137,7 @@ export function registerServiceWorker(): Workbox | undefined {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return undefined;
   const wb = new Workbox('/sw.js');
   workbox = wb;
+  registerUpdateChecker(checkForUpdate);
   wb.addEventListener('waiting', () => {
     setUpdateWaiting(true);
   });
