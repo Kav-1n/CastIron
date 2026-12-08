@@ -400,3 +400,118 @@ is not an app screen.
   issue 6 may be better or worse in Windows' own themes.
 - Whether the finish-sheet CLS (0.64) predates UI-muscles. Its sources are outside the map.
 - Screenshots were taken on Chromium only (the WebKit CSP limitation); WebKit was used for behaviour only.
+
+---
+
+## Re-review 1
+
+VERDICT: PASS
+
+- Reviewed: fix round 1, `git diff 05a1e4c bf4b11f` (15 files), merged into `Kav1n/ui-muscles-review` as 6192743
+  together with the integration branch at c706f2d (5f138aa). `docs/DATA_LICENSES.md` and `docs/design/components.md`
+  differ from c706f2d only by UI-muscles' own changes. `package-lock.json` is unchanged, so no `npm ci`.
+- All measurements below are mine, on one production build of 5f138aa (port 4956), Chromium unless stated. Probe specs
+  are under the gitignored `.shots/UI-muscles-review/probe/specs/` (`rr1.spec.ts`, `rr1b.spec.ts`, and `probe3`/`probe4`
+  rerun with `PROBE_LABEL=rr1`). Results: `/tmp/ui-muscles-review-probe/results/rr1-*.json`.
+- Issues 1, 2 and 3 (the majors) are fixed, and every number the author published for them reproduces. Issues 4-8 and
+  10 are fixed. What is left is nits, none of which blocks a merge.
+
+### Findings
+
+| # | Issue | Status | My evidence |
+|---|---|---|---|
+| 1 | Selected ring invisible on some heat tiers | **Fixed** | Halo + ring overlay. On the volume page I selected quadriceps (tier 3), biceps (tier 4) and chest (tier 2) and read the computed strokes. The lowest max(halo, ring) against the card and every tier fill is 5.87 (light), 5.43 (light more), 5.19 (dark), 5.36 (dark more), 13.99 (forced light) and 13.76 (forced dark); ring against halo is 15.65 to 21. Hover shows the same pair (8 halo + 8 ring paths with chest selected and quadriceps hovered). Shots `rr1-volume-biceps-*.png`, `rr1-volume-hover-{light,dark}.png`. |
+| 2 | Figure too small on desktop | **Fixed** | Pull-Up detail: each figure is 172×336 at 1440×900 and 1920×1080, 150×293 at 390, 117×229 at 320, side by side with no horizontal scroll. Break test: `21rem` → `16rem` in `layout.ts` makes the desktop E2E test fail (`front.height >= 300`). |
+| 3 | 200% text overflow | **Fixed** | Exercise detail at 200%: 0 px overflow at 390×844 (was 51) and 320×568 (was 86); figures 120×235 and 87×170, both `left >= 0`, captions inside. Finish sheet at 200%: the map adds 0 px (sheet scroller sw/cw 317/308 at 390 and 270/238 at 320, identical with the map hidden; was +30 px over base). Logger page: 0 px at both widths. Break test: the old rem-only sizing (no `cqi` cap, no `max-width`) makes both 200% E2E tests fail. |
+| 4 | "middle-back" wording and split | **Fixed** | Teres major moved to `lats` (my option b); `middle-back` is now upstream `upper-back` left[0], right[0] only, the infraspinatus region. `components.md` now says "regions with no catalog muscle" and makes no rhomboid claim. B2 (swap a middle-back path with a lats path) now fails the unit test. Face Pull shot shows two patches on the outer shoulder blades. |
+| 5 | Obliques never light | **Fixed** | `front-abdominals` has slug `abs+obliques` with 24 paths; there is no separate obliques part; `front-tibialis` stays `muscle: null`. Side Bridge shot lights the obliques with the abs. |
+| 6 | Forced colours | **Fixed** | Roles: primary `Highlight` fill with 1.5 `CanvasText` stroke, secondary `Canvas` fill with 2.5 `Highlight` outline, idle `Canvas` with 0.75 `CanvasText`, so primary and secondary differ by shape as well as colour. Heat: tier 0 `Canvas`/`CanvasText` 0.75 and tier 1 `Canvas`/`Highlight` 2.25 no longer collapse; tiers 2-4 are `GrayText`, `LinkText`, `Highlight`. The `VolumeDetail` legend swatches now take the same fill and border colour as their tier in both forced modes (shot `rr1-volume-biceps-forced-dark.png`). |
+| 7 | Tests miss the anatomy split and the secondary colour | **Fixed** | B2 now fails "maps every member… pins the anatomy splits"; B4 (secondary fill → primary) now fails the distinct-fills test. Both reverted; `git status` clean. |
+| 8 | Generator output needs prettier | **Fixed** | Ran the generator twice against the npm-packed 3.2.0: both outputs are byte-identical to the committed `bodyArt.ts` (40,228 bytes) and pass `prettier --check`. |
+| 9 | Logger prefetch | Closed | Coordinator decision. |
+| 10 | Licenses row | **Fixed** | `DATA_ATTRIBUTIONS` entry as recommended, with "obliques mapped to abdominals, teres major grouped with lats" added to the modifications. Scripted checks: the attribution string occurs verbatim twice in `DATA_LICENSES.md` (§7 and the in-app strings list); `BODY_HIGHLIGHTER_MIT_NOTICE` equals the npm tarball's `LICENSE` (whitespace-normalised) and all 17 lines appear in `DATA_LICENSES.md`. `catalog.test.ts` asserts the notice. `DataAttributionId` is used only inside `catalog.ts`, so nothing is persisted or synced. `about-diagnostics` E2E (covers `/about/licenses` offline) passes. |
+
+### Nits (no fix needed before merge)
+- **Stale wording in the author's note.** `docs/notes/UI-muscles.md:18` still calls the old split "completely distinct,
+  anatomically accurate regions" with the old index list, and line 62 still lists `obliques` among the `--muscle-0`
+  regions and calls the base slugs "non-muscle landmarks". The "Fix round 1" section is correct; the coordinator can
+  ask for a one-line correction or leave it, since the note is history.
+- **Fixed waits in `e2e/muscle-map.spec.ts`:** `waitForTimeout(150)` at lines 28 and 143 and `(200)` at line 243, after
+  setting the root font size and before reading layout. They pass, but a `expect.poll` on the svg width would be the
+  house style.
+- **CLS on WebKit is vacuous** in the desktop test: WebKit has no `layout-shift` entries, so `cls` stays 0 there. The
+  Chromium run is the real check (and my own probe agrees: CLS 0 at 390 and 1440 with the canvas chunk held back
+  1.5 s, placeholder box = final box, 150×317 and 172×360 figures).
+- **Forced-colour swatch borders** render 1/2/1/2/2 px against map strokes of 0.75/2.25/1/1.5/2.5. Chromium rounds
+  border widths down, so the legend reads the same; no action.
+- **Notice placement.** The full MIT notice lands in the lazy `schema-*.js` chunk (shared by the exercise detail,
+  Licenses, Data and Volume pages), about 0.6 KB gzip. That is where the SecLists notice already lives; not on the
+  initial route.
+- **Pre-existing, not the map:** at 200% text the finish sheet body still overflows by 9 px (390) and 32 px (320) with
+  the map hidden, and the page behind the sheet is 476 px wide because of the "Share summary card" button label. Both
+  are the same with and without the map; they belong to the finish summary owner (UI-refresh).
+
+### Checks
+- `prettier --check` on the 15 changed files: pass.
+- `LINT_BASE=c706f2d npm run lint:changed` (13 files): pass.
+- `npm run typecheck`: pass.
+- Vitest, 2 workers: `MuscleMap.test`, `training-ui.test`, `training-logger.test`, `tokens.contrast.test`,
+  `features/progress/volume/` and `catalog.test`: 10 files, 93 tests passed.
+- `node docs/design/tools/contrast.mjs`: exit 0.
+- Unit break tests B2 and B4: both now fail as they should (`/tmp/ui-muscles-review-probe/rr-breaks.log`).
+- E2E break tests on `muscle-map.spec` (build, run, `git checkout`, rebuild; final canvas chunk hash matches the
+  original `MuscleMapCanvas-CAXqHxTL.js`): rem-only sizing fails tests 1 and 2; `16rem` fails test 3.
+- E2E, one spec per run, 1 worker, logs `/tmp/ui-muscles-review-probe/e2e/rr-*.log`:
+
+  | Spec | Project | Result |
+  |---|---|---|
+  | `muscle-map` | desktop-chromium | 3 passed |
+  | `muscle-map` | iphone-webkit (`nice -n 10`) | 3 passed |
+  | `progress-volume` | desktop-chromium | 5 passed |
+  | `progress-volume` | iphone-webkit (`nice -n 10`) | 5 passed |
+  | `training-library-gyms` | desktop-chromium | 4 passed, 1 failed: `[TR-1] search p95` at 51.1 ms (load about 33). Rerun alone with `-g p95`: passed. Machine load, as in the first review. |
+  | `training-logger` | desktop-chromium | 5 passed |
+  | `progress-exercise` | desktop-chromium | 5 passed |
+  | `about-diagnostics` | desktop-chromium | 3 passed |
+  | `theme` | desktop-chromium | 20 passed |
+  | `db-csp` | desktop-chromium | 1 passed |
+
+### Bundle
+- `npm run check:bundle`: PASS. Initial route 183.00 KB gzip (542.97 KB raw), equal to the coordinator's integration
+  figure, so **+0.00 KB**; 17.00 KB headroom.
+- Lazy chunks, as Vite reports them (gzip): `MuscleMap` wrapper 1.36 KB, `MuscleMapCanvas` JS 16.18 KB, CSS 0.67 KB.
+  My own `gzip -9`: 1.38, 15.98 and 0.71 KB. The overlay and forced-colour rules add a few hundred bytes to the lazy
+  chunks only.
+
+### Sheet readiness
+**Ready to show Kavin.** `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-muscles/.shots/UI-muscles/` has 29
+PNGs, no duplicates (md5), and every shot my review asked for: the 12 exercise shots, both sheets, `before-after`, both
+volume heat shots, both volume selected shots, the four forced shots, the two 200% text shots, and Face Pull and Side
+Bridge in both themes. They were taken at 07:47-07:49, 20 minutes before the commit, but every one I checked matches
+the committed tree (1440 figures 172×336, halo + ring on the selected quadriceps, teres major in lats, obliques lit,
+no 200% overflow). `before-after.png` and the two `sheet-*` files are composed pages, not app screens.
+
+Open these first:
+1. `before-after.png`: old mannequin against the new art, three exercises.
+2. `sheet-1x.png`: chosen palette in light and dark, phone and desktop, plus the rejected secondary colour.
+3. `pull-up-1440x900-light.png`
+4. `pull-up-390x844-dark.png`
+5. `face-pull-1440x900-light.png`: how "middle back" is drawn.
+6. `side-bridge-390x844-dark.png`: obliques now light with the abs.
+7. `volume-selected-light-1440x900.png` and `volume-selected-dark-1440x900.png`: the selected-muscle ring on Progress.
+8. `forced-dark-volume-1440x900.png`: Windows high-contrast style.
+9. `text200-exercise-320x568.png`: the map at 200% text on the smallest phone.
+
+**My view, as a user would see it:** The new figures look like a real fitness app: proper muscle shapes, front and
+back side by side, big enough on a desktop to read at a glance, and purple versus teal makes "main muscle" versus
+"also works" obvious. The Progress heat map now reads well too, and the selected muscle gets a clear dark-and-light
+outline in every theme. The one thing a lifter may notice is that "middle back" lights two patches on the outer
+shoulder blades rather than the strip between them, because the art has no separate region there; the wording no
+longer over-claims, and a finer back split stays a possible follow-up.
+
+### Unverified
+- A real iPhone (Safari rendering of the halo and ring at device pixel ratio 3, tap accuracy on small parts) and real
+  Windows High Contrast themes; Chromium's forced palette is emulated.
+- Screenshots were taken on Chromium only; WebKit ran behaviour only (`muscle-map` and `progress-volume`).
+- I did not open `/about/licenses` by hand; the `about-diagnostics` E2E covers it offline and the strings are checked by
+  script.
