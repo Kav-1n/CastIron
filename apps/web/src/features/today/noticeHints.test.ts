@@ -1,8 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GOAL_RULE, LOW_INTAKE_RULE, dayTotals, lowIntakeCheckIn } from '@castiron/core/nutrition';
+import {
+  FIRST_CHECK_IN_MIN_DAYS as CORE_FIRST_CHECK_IN_MIN_DAYS,
+  GOAL_RULE,
+  LOW_INTAKE_RULE,
+  dayTotals,
+  lowIntakeCheckIn,
+} from '@castiron/core/nutrition';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS, TARGETS_DEFAULTS } from '@castiron/core/schema';
 import { closeDb, deleteDatabase, ensureMeta, fillBootSnapshot, getDb, put } from '@/db';
-import { contributions as accountContributions } from '@/features/account';
+import {
+  KIT_CHECK_INTERVAL_MS as ACCOUNT_KIT_CHECK_INTERVAL_MS,
+  contributions as accountContributions,
+} from '@/features/account';
 import { contributions as bodyContributions } from '@/features/body';
 import { contributions as nutritionContributions } from '@/features/nutrition';
 import { contributions as onboardingContributions } from '@/features/onboarding';
@@ -12,7 +21,15 @@ import { contributions as targetsContributions } from '@/features/targets';
 import { contributions as trainingContributions } from '@/features/training';
 import { addDays, todayDay } from '@/lib/dates';
 import { TODAY_NOTICE_CARD_IDS, TODAY_RAIL_CARD_IDS } from './layout';
-import { computeTodayNoticeHints } from './noticeHints';
+import {
+  CONSECUTIVE_DAYS,
+  FIRST_CHECK_IN_MIN_DAYS,
+  GOAL_FLOORS,
+  KIT_CHECK_INTERVAL_MS,
+  MIN_LOGGED_DAYS,
+  ROLLING_DAYS,
+  computeTodayNoticeHints,
+} from './noticeHints';
 import { isTodayNoticeCard } from './todayCardsStorage';
 
 const ALL_REGISTERED_TODAY_CARDS = [
@@ -243,5 +260,14 @@ describe('computeTodayNoticeHints', () => {
     const snapshot = await fillBootSnapshot(db);
     const hints = await computeTodayNoticeHints(db, snapshot);
     expect(hints.has('targets.lowIntake')).toBe(coreExpected);
+  });
+
+  it('keeps copied rule constants equal to core nutrition and account kitCheck exports (N11)', () => {
+    expect(ROLLING_DAYS).toBe(LOW_INTAKE_RULE.rollingDays);
+    expect(MIN_LOGGED_DAYS).toBe(LOW_INTAKE_RULE.minimumLoggedDays);
+    expect(CONSECUTIVE_DAYS).toBe(LOW_INTAKE_RULE.consecutiveDays);
+    expect(FIRST_CHECK_IN_MIN_DAYS).toBe(CORE_FIRST_CHECK_IN_MIN_DAYS);
+    expect(GOAL_FLOORS).toEqual(GOAL_RULE.floors);
+    expect(KIT_CHECK_INTERVAL_MS).toBe(ACCOUNT_KIT_CHECK_INTERVAL_MS);
   });
 });

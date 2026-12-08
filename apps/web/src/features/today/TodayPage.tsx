@@ -53,7 +53,8 @@ interface NoticeSlotProps {
 /**
  * Stable slot wrapper for Today notice cards: holds a stable ref callback (N8) so re-renders
  * never restart the MutationObserver or safety timer, and provides `LazySlotReleaseContext` so
- * null-rendering cards or failed lazy chunks release the reserved height at once (N7).
+ * null-rendering cards release the reserved height at once (N7) while failed chunks hold the
+ * reserve until `CardErrorBoundary` mounts the error card (N12).
  */
 function NoticeSlot({ id, reserve, slotClass, onRelease, children }: NoticeSlotProps) {
   const release = useCallback(() => {
@@ -68,7 +69,12 @@ function NoticeSlot({ id, reserve, slotClass, onRelease, children }: NoticeSlotP
         return;
       }
       // Last-resort safety fallback if a hinted notice never mounts or reports empty.
-      const timer = setTimeout(release, 6000);
+      const timer = setTimeout(() => {
+        if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+          performance.mark('castiron:notice-safety-timeout');
+        }
+        release();
+      }, 6000);
       const obs = new MutationObserver(() => {
         if (el.childElementCount > 0) release();
       });

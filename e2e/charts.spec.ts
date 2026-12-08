@@ -675,18 +675,47 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
       }, selector);
 
     const forcedModes = [
-      { appTheme: 'dark', forcedScheme: 'light' as const },
-      { appTheme: 'light', forcedScheme: 'dark' as const },
+      { appTheme: 'dark' as const, forcedScheme: 'light' as const },
+      { appTheme: 'light' as const, forcedScheme: 'dark' as const },
     ];
+
+    // Write localStorage `castiron.theme` alongside `dataset.theme` so initTheme's
+    // prefers-color-scheme listener (`onMediaChange`) returns early instead of resetting
+    // `data-theme` back to 'system' when `emulateMedia` delivers its media change asynchronously.
+    const applyMismatchedForcedColors = async (
+      appTheme: 'light' | 'dark',
+      forcedScheme: 'light' | 'dark',
+    ) => {
+      await page.evaluate((t) => {
+        window.localStorage.setItem('castiron.theme', t);
+        document.documentElement.dataset['theme'] = t;
+      }, appTheme);
+      await page.emulateMedia({ forcedColors: 'active', colorScheme: forcedScheme });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            });
+          }),
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(() => ({
+            theme: document.documentElement.dataset['theme'] ?? null,
+            stored: window.localStorage.getItem('castiron.theme'),
+          })),
+        )
+        .toEqual({ theme: appTheme, stored: appTheme });
+    };
 
     // Check NU-9 in both mismatched forced-colors combinations (text >= 4.5:1, non-text cues >= 3:1).
     await page.goto(`/food/${diary.today}`);
     await expect(page.getByTestId('diary-week-strip')).toBeVisible({ timeout: 20_000 });
     for (const mode of forcedModes) {
-      await page.emulateMedia({ forcedColors: 'active', colorScheme: mode.forcedScheme });
-      await page.evaluate((t) => {
-        document.documentElement.dataset['theme'] = t;
-      }, mode.appTheme);
+      await applyMismatchedForcedColors(mode.appTheme, mode.forcedScheme);
       const res = await minTextContrastInside(page, '[data-testid="diary-week-strip"]');
       expect(res.details, `NU-9 app=${mode.appTheme} forced=${mode.forcedScheme}`).toEqual([]);
       expect(res.min).toBeGreaterThanOrEqual(4.5);
@@ -706,10 +735,7 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
       page.getByTestId('overview-readiness').getByRole('button', { name: 'Show data table' }),
     ).toBeVisible({ timeout: 20_000 });
     for (const mode of forcedModes) {
-      await page.emulateMedia({ forcedColors: 'active', colorScheme: mode.forcedScheme });
-      await page.evaluate((t) => {
-        document.documentElement.dataset['theme'] = t;
-      }, mode.appTheme);
+      await applyMismatchedForcedColors(mode.appTheme, mode.forcedScheme);
       const res = await minTextContrastInside(page, '[data-testid="overview-readiness"]');
       expect(res.details, `PR-8 app=${mode.appTheme} forced=${mode.forcedScheme}`).toEqual([]);
       expect(res.min).toBeGreaterThanOrEqual(4.5);
@@ -722,10 +748,7 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
     await page.getByRole('button', { name: 'Finish' }).click();
     await expect(page.getByTestId('session-comparison')).toBeVisible({ timeout: 15_000 });
     for (const mode of forcedModes) {
-      await page.emulateMedia({ forcedColors: 'active', colorScheme: mode.forcedScheme });
-      await page.evaluate((t) => {
-        document.documentElement.dataset['theme'] = t;
-      }, mode.appTheme);
+      await applyMismatchedForcedColors(mode.appTheme, mode.forcedScheme);
       const res = await minTextContrastInside(page, '[data-testid="session-comparison"]');
       expect(res.details, `TR-15 app=${mode.appTheme} forced=${mode.forcedScheme}`).toEqual([]);
       expect(res.min).toBeGreaterThanOrEqual(4.5);
