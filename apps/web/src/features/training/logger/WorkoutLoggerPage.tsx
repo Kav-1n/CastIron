@@ -1429,7 +1429,8 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
         <>
           <Card title={`${focusedExercise.name} — history`}>
             <div className="flex flex-col gap-4">
-              <ExerciseHistoryPanel exerciseId={focusedExercise.id} />
+              {/* Ticks write only the active workout, which the stats ignore: no recompute per tick (K68). */}
+              <ExerciseHistoryPanel exerciseId={focusedExercise.id} revalidateOnWrite={false} />
               <div className="border-t border-line-subtle pt-3">
                 <MuscleMap
                   mode="roles"
