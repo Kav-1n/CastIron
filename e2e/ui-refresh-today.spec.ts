@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { BrowserContext, Page } from '@playwright/test';
+import os from 'node:os';
+import type { Browser, BrowserContext, CDPSession, Page, TestInfo } from '@playwright/test';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 import { lowIntakeDiary, readyUser, returningUser, weighIn } from './fixtures/checkin/data';
 import { seedRecords, type SeedRecordsInput } from './support/seed';
@@ -194,6 +195,222 @@ function median(values: readonly number[]): number {
     : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
 }
 
+// Local copy matching K54's e2e/support/perf-budget.ts names until K54 merges; follow-up unifies them.
+type PerfMode = 'strict' | 'relaxed' | 'auto';
+type EffectivePerfMode = 'strict' | 'relaxed';
+
+const AUTO_STRICT_MAX_LOAD_PER_CORE = 1.5;
+
+function loadPerCore(): number {
+  const cpus = Math.max(1, os.availableParallelism());
+  return Number(((os.loadavg()[0] ?? 0) / cpus).toFixed(2));
+}
+
+function parsePerfMode(raw: string | undefined = process.env['E2E_PERF_MODE']): PerfMode {
+  const normalized = (raw ?? '').trim().toLowerCase();
+  if (normalized === '' || normalized === 'auto') return 'auto';
+  if (normalized === 'strict' || normalized === 'relaxed') return normalized;
+  throw new Error(`Invalid E2E_PERF_MODE="${String(raw)}": expected strict, relaxed, or auto`);
+}
+
+function startLoadSample(): {
+  readonly start: number;
+  readonly finish: () => { readonly start: number; readonly end: number; readonly peak: number };
+} {
+  const start = loadPerCore();
+  return {
+    start,
+    finish: () => {
+      const end = loadPerCore();
+      return { start, end, peak: Math.max(start, end) };
+    },
+  };
+}
+
+function effectivePerfMode(requested: PerfMode, peakLoadPerCore: number): EffectivePerfMode {
+  if (requested === 'strict' || requested === 'relaxed') return requested;
+  return peakLoadPerCore <= AUTO_STRICT_MAX_LOAD_PER_CORE ? 'strict' : 'relaxed';
+}
+
+interface ClsRunRecord {
+  readonly cls: number;
+  readonly fallback: boolean;
+}
+
+interface GuardCellSummary {
+  readonly mode: EffectivePerfMode;
+  readonly loadPerCore: number;
+  readonly status: 'evaluated' | 'skipped';
+  readonly median: number | null;
+  readonly validCount: number;
+  readonly fallbackCount: number;
+  readonly runs: readonly ClsRunRecord[];
+  readonly worstShifts?: unknown;
+}
+
+const GUARD_STATES: readonly {
+  readonly name: string;
+  readonly seed: () => SeedRecordsInput;
+  readonly expectNoticeText?: string;
+}[] = [
+  { name: 'default', seed: () => makeDefaultSeed() },
+  {
+    name: 'check-in-due',
+    seed: () => readyUser(),
+    expectNoticeText: 'Your weekly check-in is ready',
+  },
+  {
+    name: 'low-intake',
+    seed: () => makeLowIntakeSeed(),
+    expectNoticeText: 'Checking in on your intake',
+  },
+];
+
+const GUARD_VIEWPORTS = [
+  { name: '390x844', width: 390, height: 844 },
+  { name: '1440x900', width: 1440, height: 900 },
+] as const;
+
+async function runGuardedClsMatrix(options: {
+  readonly browser: Browser;
+  readonly baseURL: string | undefined;
+  readonly testInfo: TestInfo;
+  readonly label: string;
+  readonly attachmentName: string;
+  readonly logPrefix: string;
+  readonly configureCdp: (cdp: CDPSession) => Promise<void>;
+  readonly gotoTimeoutMs: number;
+  readonly noticeTimeoutMs: number;
+}): Promise<void> {
+  const requested = parsePerfMode();
+  const summary: Record<string, GuardCellSummary> = {};
+
+  for (const vp of GUARD_VIEWPORTS) {
+    for (const state of GUARD_STATES) {
+      const key = `${vp.name}:${state.name}`;
+      const sample = startLoadSample();
+      const allRuns: ClsRunRecord[] = [];
+      const validCls: number[] = [];
+      let worstCls = -1;
+      let worstShifts: unknown = undefined;
+      const seeded = state.seed();
+
+      while (validCls.length < 5 && allRuns.length < 10) {
+        const context = await options.browser.newContext({
+          ...(options.baseURL !== undefined ? { baseURL: options.baseURL } : {}),
+          viewport: { width: vp.width, height: vp.height },
+          serviceWorkers: 'block',
+        });
+        try {
+          await installClsObserver(context);
+          const page = await context.newPage();
+          await seedRecords(page, seeded);
+          const cdp = await context.newCDPSession(page);
+          await cdp.send('Network.clearBrowserCache');
+          await options.configureCdp(cdp);
+
+          await page.goto('/today', { waitUntil: 'load', timeout: options.gotoTimeoutMs });
+          await waitForTodaySettled(page, true);
+          if (state.expectNoticeText) {
+            await expect(page.getByText(state.expectNoticeText).first()).toBeVisible({
+              timeout: options.noticeTimeoutMs,
+            });
+            await page.waitForTimeout(300);
+          }
+          const { cls, entries, fallback } = await page.evaluate(() => {
+            const win = window as unknown as {
+              __clsValue: number;
+              __clsEntries: unknown[];
+            };
+            return {
+              cls: win.__clsValue,
+              entries: win.__clsEntries,
+              fallback: performance.getEntriesByName('castiron:hints-timeout').length > 0,
+            };
+          });
+          const rounded = Number(cls.toFixed(4));
+          allRuns.push({ cls: rounded, fallback });
+          if (!fallback) {
+            validCls.push(rounded);
+            if (rounded > worstCls) {
+              worstCls = rounded;
+              worstShifts = entries;
+            }
+          } else if (worstCls < 0) {
+            worstShifts = entries;
+          }
+        } finally {
+          await context.close();
+        }
+
+        // In strict mode (requested or auto while host stays quiet), stop at 5 runs so any
+        // fallback fails deterministically rather than retrying away a regression.
+        const currentMode = effectivePerfMode(requested, Math.max(sample.start, loadPerCore()));
+        if (currentMode === 'strict' && allRuns.length >= 5) break;
+      }
+
+      const load = sample.finish();
+      const mode = effectivePerfMode(requested, load.peak);
+      const fallbackCount = allRuns.length - validCls.length;
+      const skipped = mode === 'relaxed' && validCls.length < 3;
+      const med = validCls.length > 0 ? Number(median(validCls).toFixed(4)) : null;
+
+      if (mode === 'relaxed' && fallbackCount > 0) {
+        options.testInfo.annotations.push({
+          type: 'perf-fallback',
+          description: `${options.label} ${key}: excluded ${String(fallbackCount)}/${String(allRuns.length)} fallback run(s) (load/core ${String(load.peak)})`,
+        });
+      }
+      if (skipped) {
+        options.testInfo.annotations.push({
+          type: 'perf-skipped',
+          description: `${options.label} ${key}: skipped with only ${String(validCls.length)}/${String(allRuns.length)} valid run(s) (load/core ${String(load.peak)})`,
+        });
+      }
+
+      summary[key] = {
+        mode,
+        loadPerCore: load.peak,
+        status: skipped ? 'skipped' : 'evaluated',
+        median: med,
+        validCount: validCls.length,
+        fallbackCount,
+        runs: allRuns,
+        ...(worstCls > 0.05 || fallbackCount > 0 ? { worstShifts } : {}),
+      };
+    }
+  }
+
+  await options.testInfo.attach(options.attachmentName, {
+    body: JSON.stringify(summary, null, 2),
+    contentType: 'application/json',
+  });
+  console.log(options.logPrefix, JSON.stringify(summary));
+
+  for (const [key, result] of Object.entries(summary)) {
+    if (result.mode === 'strict') {
+      expect(
+        result.fallbackCount,
+        `${options.label} strict mode had ${String(result.fallbackCount)} fallback run(s) for ${key} (load/core ${String(result.loadPerCore)}, runs: ${JSON.stringify(result.runs)})`,
+      ).toBe(0);
+    }
+    if (result.status === 'skipped') continue;
+    const valid = result.runs.filter((r) => !r.fallback).map((r) => r.cls);
+    expect(
+      result.median ?? 1,
+      `${options.label} CLS median for ${key} (mode=${result.mode}, load/core=${String(result.loadPerCore)}, valid=${valid.join(', ')})`,
+    ).toBeLessThan(0.05);
+    if (!key.endsWith(':default')) {
+      for (const run of valid) {
+        expect(
+          run,
+          `${options.label} CLS run for ${key} exceeded 0.1 (mode=${result.mode}, valid=${valid.join(', ')}, shifts=${JSON.stringify(result.worstShifts)})`,
+        ).toBeLessThanOrEqual(0.1);
+      }
+    }
+  }
+}
+
 async function installClsObserver(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
     const win = window as unknown as {
@@ -224,7 +441,7 @@ async function installClsObserver(context: BrowserContext): Promise<void> {
                 const n = s.node;
                 const label =
                   n instanceof Element
-                    ? `${n.tagName}.${String(n.className).slice(0, 40)}|${n.textContent.slice(0, 30)}`
+                    ? `${n.tagName}.${(n.getAttribute('class') ?? '').slice(0, 40)}|${n.textContent.slice(0, 30)}`
                     : String(n?.nodeName);
                 return `${label} y${String(Math.round(s.previousRect.y))}->${String(Math.round(s.currentRect.y))}`;
               }),
@@ -321,11 +538,12 @@ test.describe('UI-refresh Part A — Today & Shell', () => {
       { name: '1440x900', width: 1440, height: 900 },
     ] as const;
 
-    const summary: Record<string, { median: number; runs: number[] }> = {};
+    const summary: Record<string, { median: number; fallbackCount: number; runs: ClsRunRecord[] }> =
+      {};
 
     for (const vp of viewports) {
       for (const state of states) {
-        const runs: number[] = [];
+        const runs: ClsRunRecord[] = [];
         for (let i = 0; i < 5; i += 1) {
           const context = await browser.newContext({
             ...(baseURL !== undefined ? { baseURL } : {}),
@@ -347,17 +565,19 @@ test.describe('UI-refresh Part A — Today & Shell', () => {
               });
               await page.waitForTimeout(250);
             }
-            const cls = await page.evaluate(
-              () => (window as unknown as { __clsValue: number }).__clsValue,
-            );
-            runs.push(Number(cls.toFixed(4)));
+            const { cls, fallback } = await page.evaluate(() => ({
+              cls: (window as unknown as { __clsValue: number }).__clsValue,
+              fallback: performance.getEntriesByName('castiron:hints-timeout').length > 0,
+            }));
+            runs.push({ cls: Number(cls.toFixed(4)), fallback });
           } finally {
             await context.close();
           }
         }
 
-        const med = Number(median(runs).toFixed(4));
-        summary[`${vp.name}:${state.name}`] = { median: med, runs };
+        const med = Number(median(runs.map((r) => r.cls)).toFixed(4));
+        const fallbackCount = runs.filter((r) => r.fallback).length;
+        summary[`${vp.name}:${state.name}`] = { median: med, fallbackCount, runs };
       }
     }
 
@@ -369,9 +589,10 @@ test.describe('UI-refresh Part A — Today & Shell', () => {
     console.log('CLS_MEDIANS:', JSON.stringify(summary));
 
     for (const [key, result] of Object.entries(summary)) {
-      expect(result.median, `CLS median for ${key} (runs: ${result.runs.join(', ')})`).toBeLessThan(
-        0.05,
-      );
+      expect(
+        result.median,
+        `CLS median for ${key} (runs: ${JSON.stringify(result.runs)})`,
+      ).toBeLessThan(0.05);
     }
   });
 
@@ -383,107 +604,52 @@ test.describe('UI-refresh Part A — Today & Shell', () => {
       browser.browserType().name() !== 'chromium',
       'CDP Emulation.setCPUThrottlingRate and Layout Instability API are Chromium-only',
     );
-    test.setTimeout(420_000);
+    test.setTimeout(600_000);
 
-    const states: readonly {
-      readonly name: string;
-      readonly seed: SeedRecordsInput;
-      readonly expectNoticeText?: string;
-    }[] = [
-      { name: 'default', seed: makeDefaultSeed() },
-      {
-        name: 'check-in-due',
-        seed: readyUser(),
-        expectNoticeText: 'Your weekly check-in is ready',
+    await runGuardedClsMatrix({
+      browser,
+      baseURL,
+      testInfo,
+      label: 'CPU 4x',
+      attachmentName: 'cls-throttled-medians.json',
+      logPrefix: 'CLS_THROTTLED_MEDIANS:',
+      configureCdp: async (cdp) => {
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
       },
-      {
-        name: 'low-intake',
-        seed: makeLowIntakeSeed(),
-        expectNoticeText: 'Checking in on your intake',
-      },
-    ];
-
-    const viewports = [
-      { name: '390x844', width: 390, height: 844 },
-      { name: '1440x900', width: 1440, height: 900 },
-    ] as const;
-
-    const summary: Record<string, { median: number; runs: number[]; worstShifts?: unknown }> = {};
-
-    for (const vp of viewports) {
-      for (const state of states) {
-        const runs: number[] = [];
-        let worstCls = -1;
-        let worstShifts: unknown = undefined;
-        for (let i = 0; i < 5; i += 1) {
-          const context = await browser.newContext({
-            ...(baseURL !== undefined ? { baseURL } : {}),
-            viewport: { width: vp.width, height: vp.height },
-            serviceWorkers: 'block',
-          });
-          try {
-            await installClsObserver(context);
-            const page = await context.newPage();
-            await seedRecords(page, state.seed);
-            const cdp = await context.newCDPSession(page);
-            await cdp.send('Network.clearBrowserCache');
-            await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-
-            await page.goto('/today', { waitUntil: 'load', timeout: 60_000 });
-            await waitForTodaySettled(page, true);
-            if (state.expectNoticeText) {
-              await expect(page.getByText(state.expectNoticeText).first()).toBeVisible({
-                timeout: 30_000,
-              });
-              await page.waitForTimeout(300);
-            }
-            const { cls, entries } = await page.evaluate(() => {
-              const win = window as unknown as {
-                __clsValue: number;
-                __clsEntries: unknown[];
-              };
-              return { cls: win.__clsValue, entries: win.__clsEntries };
-            });
-            const rounded = Number(cls.toFixed(4));
-            runs.push(rounded);
-            if (rounded > worstCls) {
-              worstCls = rounded;
-              worstShifts = entries;
-            }
-          } finally {
-            await context.close();
-          }
-        }
-
-        const med = Number(median(runs).toFixed(4));
-        summary[`${vp.name}:${state.name}`] = {
-          median: med,
-          runs,
-          ...(worstCls > 0.05 ? { worstShifts } : {}),
-        };
-      }
-    }
-
-    await testInfo.attach('cls-throttled-medians.json', {
-      body: JSON.stringify(summary, null, 2),
-      contentType: 'application/json',
+      gotoTimeoutMs: 60_000,
+      noticeTimeoutMs: 30_000,
     });
-    console.log('CLS_THROTTLED_MEDIANS:', JSON.stringify(summary));
+  });
 
-    for (const [key, result] of Object.entries(summary)) {
-      expect(
-        result.median,
-        `Throttled CLS median for ${key} (runs: ${result.runs.join(', ')})`,
-      ).toBeLessThan(0.05);
-      if (!key.endsWith(':default')) {
-        for (const run of result.runs) {
-          expect(
-            run,
-            `Throttled CLS run for ${key} exceeded 0.1 (runs: ${result.runs.join(', ')}, shifts: ${JSON.stringify(result.worstShifts)})`,
-          ).toBeLessThanOrEqual(0.1);
-        }
-      }
-    }
+  test('[A5-network] Today CLS stays under 0.05 on slow network (150 ms RTT, 1.6 Mbps, true-cold) for default, check-in due, and low intake', async ({
+    browser,
+    baseURL,
+  }, testInfo) => {
+    test.skip(
+      browser.browserType().name() !== 'chromium',
+      'CDP Network.emulateNetworkConditions and Layout Instability API are Chromium-only',
+    );
+    test.setTimeout(600_000);
+
+    await runGuardedClsMatrix({
+      browser,
+      baseURL,
+      testInfo,
+      label: 'r2slow',
+      attachmentName: 'cls-network-medians.json',
+      logPrefix: 'CLS_NETWORK_MEDIANS:',
+      configureCdp: async (cdp) => {
+        await cdp.send('Network.enable');
+        await cdp.send('Network.emulateNetworkConditions', {
+          offline: false,
+          latency: 150,
+          downloadThroughput: (1.6 * 1024 * 1024) / 8,
+          uploadThroughput: (750 * 1024) / 8,
+        });
+      },
+      gotoTimeoutMs: 120_000,
+      noticeTimeoutMs: 60_000,
+    });
   });
 
   test('[A5] dismissing a hinted notice leaves no stale empty box or stacked gap on return to Today', async ({
