@@ -1573,3 +1573,11 @@ Newest last. One entry per milestone: what changed, where, and verification.
   2026-12-06 amendment.
 - **K42:** Claude Sonnet makes sign-out abort in-flight requests (branch `Kav1n/k42-signout-abort`), with a
   deterministic WebKit spec and a break-and-revert proof; the next batch tests it after the coordinator's review.
+
+## 2026-12-08 09:55 UTC — UI-refresh A handed in and in review; batch 9 queued
+- **UI-refresh A** handed in `eea41f1` at 09:38: A1–A8, the routed follow-ups, the bar hide on its own logger
+  route at every width, `PageHeader` in the shell-shared chunk and Q1-BUG-1 (A9 waits for UI-glyphs). The
+  initial route is 184.16 KB (+1.17 KB of the +1.3 KB cap); Today's CLS medians are 0.0015–0.0149. Claude Opus
+  reviews it since 09:44, including callers' class overrides under Tailwind v4's order and the K36 helper.
+- **Batch 8** took the head at 09:33, `98b29d2` (P3 and the CH-1 nits), a minute before the L1 merge; L1 goes
+  to batch 9, queued at 09:50 (ticket 117, `ci-batch`, port 4925).

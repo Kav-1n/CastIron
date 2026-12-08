@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-08 09:40 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-08 09:55 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -28,9 +28,9 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   `.gitignore` entry for the preview config (`ba1c693`), **P3** (`cc6d536`, 08:40; review PASS, note `dfaf592`),
   the **CH-1 nits** (`dbb8740`, 08:52; coordinator review; 182.99 KB) and **L1** part 1 (`325504d`, 09:35;
   re-verification 1 PASS, note `29ba5a9`: the deploy guides and the data download's SHA-256 check). **Batch 8**
-  (ticket 108, `ci-batch-b`, port 4957, two-hour limit; second in the queue at 09:31) takes the head when its
-  slot comes.
-- In flight (details in TASKS): **UI-refresh** Part A (Gemini Neon, since 07:53; first hand-in about 11:50) and
+  (`ci-batch-b`, port 4957, two-hour limit) runs since 09:33 on `98b29d2` (P3 and the CH-1 nits; the L1 merge
+  came a minute later); **batch 9** (ticket 117, `ci-batch`, port 4925) is queued for L1 and what follows.
+- In flight (details in TASKS): **UI-refresh** Part A's review (Claude Opus, since 09:44; hand-in `eea41f1`) and
   Part B's fix round 1 (Claude Opus, since 09:20; its review found 2 major, 4 minor and 3 nits); **K42** (the
   sign-out request abort, Claude Sonnet, since 09:24); **Q1** (E2E journeys, Gemini
   Hydrogen) and **Q2** (security review, Gemini Carbon), each with a WebKit repeat run in the queue. Waiting for
@@ -56,7 +56,8 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 - Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca), with E2E ports in
   use: `k37-sw-offline` 4958 (now on `Kav1n/l1-docs`), `ui-directions` 4966 (now on `Kav1n/l1-verify`, shown in
   Orca as "UI theme (was UI directions)") and `ui-theme-review` 4969, `ui-muscles` 4965 and `ui-muscles-review`
-  4956, `ch1-charts` 4967 (`Kav1n/ch1-nits`, merged) and `ch1-review` 4945, `ui-glyphs` 4968 and
+  4956, `ch1-charts` 4967 (`Kav1n/ch1-nits`, merged) and `ch1-review` 4945 (now on
+  `Kav1n/ui-refresh-a-review`, shown in Orca as "UI-refresh A review"), `ui-glyphs` 4968 and
   `ui-glyphs-review` 4961, `q2-security` 4962, `p2b-polish` 4964 (now on `Kav1n/ui-refresh-b-review`, shown in
   Orca as "UI-refresh B review") and `p2b-review` 4985 (now on `Kav1n/k42-signout-abort`, shown as "K42
   sign-out abort"), `q1-journeys` 4963, `ui-refresh-spec` 4930,
@@ -152,10 +153,10 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps (hand-off note §12; merge gate §9)
-1. **Batch 8** (ticket 108, `ci-batch-b`, port 4957; the main checkout's head when its slot comes, now `dbb8740`
-   plus docs): copy the error contexts, then rerun each failure alone and check the "passed" lines. Green or
-   flake-only → push that head and record it as the last green batch (now `be3df69`); otherwise fix and queue
-   batch 9.
+1. **Batch 8** (`ci-batch-b`, port 4957; since 09:33 on `98b29d2`): copy the error contexts, then rerun each
+   failure alone and check the "passed" lines. Green or flake-only → push `98b29d2` and record it as the last green
+   batch (now `be3df69`); otherwise fix it before batch 9. **Batch 9** (ticket 117, `ci-batch`, port 4925) tests
+   the head when its slot comes; its flag `batch9-go` is removed during each merge and its post-merge checks.
 2. **UI-refresh B fix round 1** (claude-opus `ctx_aa258c579d65`, `ui-refresh-b`, port 4959): on worker_done the
    reviewer (`ctx_f2082ebb443e`, `p2b-polish`, branch `Kav1n/ui-refresh-b-review`, port 4964) re-reviews. B5's
    library and detail and B6 wait for UI-glyphs and UI-muscles, and B8 (7 rows expected) for Part A's merge.
@@ -163,10 +164,11 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    4985): on worker_done the coordinator reviews it (the deterministic WebKit spec and its break proof), merges it
    and lets the next batch test it. **L1** part 1 is merged; when Q2's report lands, the L1 author
    (`ctx_c8115e13fd31`, `k37-sw-offline`) adds the first-deploy checklist (section 4) and the `--user-group` nit.
-4. **UI-refresh A** (gemini-4-neon `ctx_ad4a497d0f9b`, `ui-refresh-a`, port 4970; the bar hide on its logger
-   route, `PageHeader` in shell-shared and Q1-BUG-1 added): first hand-in about 11:50 UTC → a claude-opus review
-   (cap +1.3 KB over its merged base). A merges first. Kavin sees both parts' screenshots as an early look after
-   B's fix round, and the final ones before each merge.
+4. **UI-refresh A** (hand-in `eea41f1` at 09:38; 184.16 KB of the 184.29 KB cap; CLS medians 0.0015–0.0149): the
+   claude-opus review (`ctx_6e8eef85de27`, `ch1-review`, branch `Kav1n/ui-refresh-a-review`, port 4945, since
+   09:44). PASS → merge it first; FIX NEEDED → the author (`ctx_ad4a497d0f9b`, `ui-refresh-a`, port 4970), then a
+   re-review. Kavin sees both parts' screenshots as an early look after B's fix round, and the final ones before
+   each merge.
 5. **UI-glyphs:** Kavin's answer comes through Elilarasi (its item 5) after about 12:00 UTC. Merge as is → merge
    `Kav1n/ui-glyphs` (`9333ab2`) plus the review note (`fbbf378`), then tell UI-refresh A (A9) and B (B5, B6).
    A quick fix or a redraw → the author (`ctx_7b8a7495a251`), then the reviewer (`ctx_30c173e708c0`).
