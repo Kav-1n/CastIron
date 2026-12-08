@@ -1,0 +1,5 @@
+Skip N1 in item 8. The coordinator fixed it on the integration branch in commit d5de757, so do not edit apps/web/src/features/nutrition/checkLabel.integration.test.tsx; you get the fix when you next merge the integration branch.
+
+The cause was not a slow findBy. useSettings() returns the boot snapshot on the first render, and the test never filled it, so a click that landed before the settings live query resolved saw the default offLookups 'ask' and opened the consent dialog. The dialog set aria-hidden on the page, so the "Open Food Facts results" list could not be found. The fix is one await fillBootSnapshot(db) after the settings write in beforeEach, as settings-screens.test.tsx does. It failed 2 of 2 alone at load 25 to 30 before the fix and passed 3 of 3 alone at load 30 after it.
+
+If a test you write or touch clicks a settings-gated control right after render, fill the boot snapshot the same way instead of raising a timeout. Everything else in your brief stays as it is.

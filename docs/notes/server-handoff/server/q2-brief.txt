@@ -1,0 +1,66 @@
+You are the Q2 author: the security review of the built app against ADR-0005 and OWASP ASVS 5.0 Level 2. You run on
+Gemini Carbon; a Claude Opus verifier later re-runs every evidence command and reproduction you give.
+
+Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/q2-security, branch Kav1n/q2-security, made from the
+integration branch at d0e3fa3. B3, B4a, B4b, B5b-1 and B8 (settings, account flows, diagnostics, CSV import) are
+merged there. HV-1 (repeat a workout, edit its times) merged just after your base. CH-1 (charts), UI-theme,
+UI-glyphs and two polish tasks are still in flight in other worktrees. None of them changes a security control, and
+the verifier will check your results on the merged code. Your E2E port is 4962.
+I ran npm ci and npm run data:ensure for you; if node_modules or the fixture bundles are missing, run them yourself.
+
+Every bash session starts with:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4962
+For apps/server tests that start Miniflare under load, also export CHOKIDAR_USEPOLLING=1 (the server's inotify
+instance limit is 128; docs/notes/B8.md explains).
+
+Read, in this order: AGENTS.md; docs/task-specs/Q2.md (your spec; where it disagrees with this brief, this brief
+wins, and AGENTS.md wins over the Windows-era lines in _build-common.md); docs/task-specs/_build-common.md; then the
+documents, notes and code your spec's Read section lists.
+
+Changes to the spec:
+- Q1 has not run, so its journeys and helpers do not exist. Do not wait for it: write what you need in e2e/security/.
+  B8 removed the old sync test harness (e2e/support/sync-harness.ts); drive accounts through the real /account
+  screens, as e2e/account-flows.spec.ts and e2e/sync.spec.ts now do.
+- No npm run ci, at any point: the coordinator's batch CI on the merged code is the gate. Your checks are in the
+  Checks section below.
+- The spec's "npm run e2e -- e2e/security --repeat-each=3" is a heavy run. While you build, run one spec file and one
+  project per command. Run the repeat loop once, at the end, through the server's queue (it waits for a free slot):
+  scripts/heavy.sh timeout 3600 npx playwright test e2e/security --repeat-each=3 --workers=2
+- Run new unit test files by path (npx vitest run <files>), not npm run test -- -t "SEC-", which loads every test
+  file in the repo.
+- Review, not repair, as the spec says. If you find a high or critical issue, finish the report and say so at the top
+  of your worker_done; do not fix it.
+
+Rules:
+- Server CPU rules in AGENTS.md: no full CI, no full E2E run, no coverage run; Playwright 2 workers and Vitest 2 at
+  most; build once with npm run build before E2E and never start a dev server for E2E; long WebKit runs under
+  nice -n 10. Run long commands under timeout.
+- Localhost only, as the spec says: app.request(), the local Node server, Miniflare. No scanners, no third-party
+  services, no real Open Food Facts requests, no new dependencies. Never print .dev.vars, PEPPER or WRAP_KEY.
+- The CSP is never loosened, and the console guard (e2e/support/test.ts) is not edited; the CSP tests import test
+  from @playwright/test with a comment saying why, as the spec says.
+- Allowed paths are the spec's: docs/security/**, docs/notes/Q2.md, new *.security.test.ts files, and new files in
+  e2e/security/. Nothing else.
+- Do not edit the coordinator-owned docs (STATUS, TASKS, CHECKPOINTS, MODEL_ROUTING, KNOWN_ISSUES): your
+  re-assessment of K10, K11, K13, K14 and K20 goes in the report.
+- Kill only processes you started, after checking that /proc/<pid>/cwd is inside your worktree. Never use pkill,
+  killall or fuser -k. If another process holds your port, tell me.
+- The local test accounts your tests create are fine. If anything needs a real login, signup, 2FA or payment, stop
+  and tell me. Nothing is deployed: the hosted Cloudflare checks go to the first-deploy checklist as NOT TESTABLE
+  LOCALLY.
+
+Checks (targeted)
+- npx prettier --check on your files; npm run lint:changed; npm run typecheck.
+- npx vitest run on every new *.security.test.ts file (2 workers at most).
+- npm run build, then each e2e/security spec file alone on desktop-chromium, and on iphone-webkit where the control
+  depends on Safari behaviour (CSP, service worker, storage), for example
+  timeout 900 npx playwright test e2e/security/csp.spec.ts --project=desktop-chromium --workers=1
+- At the end, the repeat loop above through scripts/heavy.sh: 0 failures and 0 flaky results, marked findings
+  excluded and listed.
+
+Done means: every control in deliverable 1 has a status with evidence; every FAIL or PARTIAL has a finding with a
+marked test (or the reason no test is possible); docs/security/Q2-report.md (with the first-deploy checklist) and
+docs/notes/Q2.md are written per the spec's Hand-off, committed with clear messages (test(security): ...,
+docs(security): ...) and pushed (git push -u origin Kav1n/q2-security; never force-push). Then send worker_done with
+the final SHA, the counts by status and severity, the open high and critical counts, the checks with their results
+and the path of the report.

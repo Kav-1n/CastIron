@@ -1,0 +1,116 @@
+P2a - Polish round 2a: training and local data (server coordinator, 2026-12-08 05:35 UTC)
+
+Read AGENTS.md first, then docs/task-specs/_build-common.md (its Windows lines do not apply: use the bash lines below).
+This round fixes recorded training follow-ups. A second polish worker (P2b) does the platform items at the same time
+(ui/, lib/, app/, sync/, the shared current-day hook), and CH-1 (charts), UI-theme and UI-glyphs are in flight, so the
+paths below are strict.
+
+Setup
+- Worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/p2a-polish on branch Kav1n/p2a-polish, created from the
+  local integration commit 0983ef4 (B8 and HV-1 merged; not pushed yet; worktrees share refs). npm ci and
+  npm run data:ensure are done.
+- Every bash session: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false;
+  export NPM_CONFIG_AUDIT=false; export E2E_PORT=4963
+- Server rules (AGENTS.md): no heavy runs at all in this task (no full CI, no full E2E, no coverage run, no repeat
+  loops); Playwright 2 workers and Vitest 2 at most; one spec file per Playwright run; WebKit only where named below,
+  under nice -n 10; one production build, then the specs. Kill only processes you started (check /proc/<pid>/cwd);
+  never pkill, killall or fuser -k. Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md,
+  docs/MODEL_ROUTING.md or docs/KNOWN_ISSUES.md.
+
+Allowed paths
+- apps/web/src/features/training/** (code and tests), except the files other tasks own: logger/FinishSummarySheet.tsx
+  and features/training/copy.ts (CH-1), progression/DeloadBanner.tsx and the useDeloadBannerState function in
+  progression/deload.ts (P2b makes it follow midnight), and the glyph files in components/ plus the exercise library
+  screens (UI-glyphs). In features/training/index.ts change only the searchExercises lines (CH-1 adds exports there).
+- New logger strings go in a new logger/copy.ts (routines/ and history/ have their own copy.ts); move the inline
+  "Finished other workout" and "Discarded other workout" toasts there too.
+- apps/web/src/db/meta.ts, apps/web/src/db/housekeeping.ts, the export line in apps/web/src/db/index.ts and their
+  tests, for item 1 only; apps/web/src/db/write.ts only if item 1b needs a small addition there, with a test.
+- docs/ARCHITECTURE.md section 5.1 (and 5.4 if the sweep belongs there), item 1 lines only.
+- e2e/training-share.spec.ts, e2e/training-deload.spec.ts, e2e/training-logger.spec.ts, and
+  e2e/training-rest-estimate.spec.ts only where item 6 changes a locator it uses.
+- docs/notes/B6b-2.md line 116; your note docs/notes/P2a.md.
+Anything else (ui/, lib/, app/, sync/, other features, packages/, package files, other e2e files) is out of scope: if
+an item needs it, leave the item and say why in the note.
+
+Items (fix all)
+1. Dismissed suggested rows (logger/dismissedOrders.ts; docs/notes/B6a.md "Follow-ups", B6a-review.md issue 5):
+   a) a typed entry in MetaValues (db/meta.ts:35) for the dismissed-orders data, either one map key or a typed
+      template-literal key for training.dismissedOrders.<workoutId>, documented in ARCHITECTURE section 5.1. meta is
+      device-local, so this is not a sync change. Nothing is deployed, so old keys need no migration, but a leftover
+      old-format key must not break anything;
+   b) delete a set and record its dismissal in one Dexie transaction over sets and meta (today the five helpers at
+      dismissedOrders.ts:51-130 each run their own meta transaction, so a reload straight after a delete can lose the
+      dismissal), with a test that a failure inside rolls back both;
+   c) in db/housekeeping.ts, sweep dismissal entries whose workout no longer exists (deleted on another device), with
+      a test.
+2. ActiveWorkoutBar (components/ActiveWorkoutBar.tsx; B6a.md "Follow-ups"): on desktop, on the active workout's own
+   logger route /train/workout/$id, hide the bar while no rest timer runs (it repeats the sticky header). Keep it on
+   every other route and whenever a rest timer runs; check what the phone layout does today and keep it. Test both.
+3. "Finish other" and "Discard other" (logger/WorkoutLoggerPage.tsx:1001-1040; docs/notes/B6b-1-review.md nit 17):
+   handle each workout's failure (try/catch with handleWriteError, as the rest of the page does), show the success
+   toast only when nothing failed, and say which workout failed. Tests: one rejected finish, and a GZCLP program
+   workout as the "other" one (advanceProgramOnWorkoutFinish runs for it).
+4. searchExercises (features/training/index.ts:132; docs/notes/B8.md "Fix-round follow-ups" 1): replace the inline
+   async wrapper with export { searchExercises } from './search'. Only the lazy settings/data/workoutCsvImport.ts
+   imports it from the barrel; check that the search code stays out of the initial route (chunk-modules.json) and
+   that check:bundle drops by about 0.49 KB.
+5. B6b-2 re-review nits (docs/notes/B6b-2-review.md, "New issues" 9-12): 9) fix the stale "TrainHubPage.tsx was not
+   modified" line at docs/notes/B6b-2.md:116; 10) move the buildFatigueSessions JSDoc in progression/deload.ts:68-80
+   down to its function and give compareWorkoutOrder a one-line comment; 11) Vitest tests for the ?start=1 clearing
+   (back, reload, strict-mode re-fire) and for the deload banner's readiness start (a test file only; P2b owns
+   DeloadBanner.tsx); 12) optional: key ShareSummaryButton's pre-render on stable ids and updatedAt.
+6. HV-2 review (docs/notes/HV-2-review.md issues 1-4):
+   1) opening the rest control from the card's menu item ("Rest timer duration", ExerciseSlotCard.tsx) returns focus
+      to the card's options button after Escape or a pick; return it to the Rest trigger, with a test;
+   2) pin rest Off (restSec 0) versus Use default (null) through each copy path: logger/saveAsRoutine.ts:63,
+      progression/updateRoutineTemplate.ts:50 and :157, programs/actions.ts:261. HV-1's hv1-unit and
+      hv1-integration tests already pin part of this; add only what is missing;
+   3) REST_CONTROL_COPY.menuAriaLabel (routines/copy.ts:24) never reaches the DOM: remove it, or pass a name that is
+      used;
+   4) in the routine editor the trigger text "Rest 3:00" repeats "Rest" under the "Rest timer" label: drop the
+      repeat there and keep the logger's text.
+7. HV-1 re-review nit (docs/notes/HV-1-review.md, re-review issue 1): the duration assertions in
+   history/hv1-dst.test.tsx are substring matches ("40 min" also matches "1 h 40 min"); make them exact.
+8. Batch-5 race: e2e/training-share.spec.ts:187 and e2e/training-deload.spec.ts:361 call page.goto while the app's own
+   navigation to /train after Finish is still loading. On WebKit the cut-off route-chunk import logs "Importing a
+   module script failed" and the page reloads /train, which interrupts the goto (batch 5, both WebKit projects; they
+   pass alone). Before each such goto, wait for the /train screen's content to render (its heading), not only the
+   URL, or reach the next screen in-app where the test is not about deep links. No fixed waits and no longer
+   timeouts. P2b looks at the app side of this (K36); do not change app code for it.
+9. Optional, if time is left: the row highlight blink after Next (B6a.md "Follow-ups", keypad rowId planned-...), and
+   making ComputeSlotTargetInput.slotIndex optional or removing it (B6b-1 polish).
+
+Decided, no code (write them in the note's decisions)
+- HV-2 nits 5 and 6: the estimate ignores autoStartRest (a later product decision), and the split-pane list card shows
+  the saved estimate until save (expected).
+- programs/adapt.ts:199 resets restSec to null when a slot's exercise is substituted: existing behaviour, kept.
+- Card title truncation, the Card header with three buttons and the Sheet min-h-0 go to UI-refresh; the real-iPhone
+  share checks go to the Q3 real-iPhone checklist.
+List any other follow-up you find instead of doing it.
+
+Rules
+- Keep the diff small: do not reformat, rename or move code you do not need to change. TypeScript strict, WCAG 2.2 AA,
+  copy in copy modules.
+- Bundle: before your first change, run npm run build and npm run check:bundle once and record the initial-route
+  number (about 186.97 KB gzip). At the end it must be at most that +0.1 KB, and item 4 should bring it down by about
+  0.5 KB; report both numbers.
+
+Checks (targeted only; the coordinator's batch CI is the gate)
+- npx prettier --check on the files you changed; npm run lint:changed; npm run typecheck.
+- From the repo root: npx vitest run apps/web/src/features/training apps/web/src/db (2 workers max), plus the test
+  files of anything else you changed; run hv1-dst.test.tsx also with TZ=America/Los_Angeles.
+- npm run build once, then npm run check:bundle.
+- On that build, one spec file per run: e2e/training-share.spec.ts and e2e/training-deload.spec.ts on
+  desktop-chromium, iphone-webkit and desktop-webkit (nice -n 10); e2e/training-logger.spec.ts,
+  e2e/training-programs.spec.ts, e2e/training-routines.spec.ts, e2e/training-repeat-times.spec.ts,
+  e2e/training-rest-estimate.spec.ts and e2e/data-portability.spec.ts (its workout CSV import uses searchExercises) on
+  desktop-chromium; plus the spec of any other screen you changed. A WebKit timeout in a spec you did not touch that passes alone is load (K24).
+
+Hand-off
+- docs/notes/P2a.md: outcome, each item with what changed and its test, files changed, checks with counts, the bundle
+  numbers, decisions, and follow-ups.
+- Commit with clear messages (fix(training): ..., test(training): ..., fix(db): ..., docs(notes): ...), push
+  Kav1n/p2a-polish (git push -u origin Kav1n/p2a-polish), then send worker_done with the final SHA, the check results
+  and the bundle numbers. A reviewer from the other model family reviews it. If anything needs a login, stop and tell
+  me.

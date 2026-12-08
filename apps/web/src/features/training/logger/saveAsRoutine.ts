@@ -52,7 +52,7 @@ export function buildRoutineDraftFromWorkout(
             load: s.weight,
             rir: s.rir,
             durationSec: s.durationSec,
-            distance: s.distance,
+            distance: s.distance !== null && s.distance.value > 0 ? s.distance : null,
           }))
         : slot.target.sets.slice(0, PLANNED_SETS_MAX);
 
