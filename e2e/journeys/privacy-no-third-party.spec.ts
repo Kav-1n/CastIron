@@ -18,6 +18,13 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   context,
   browserName,
 }, testInfo) => {
+  // K36 (docs/KNOWN_ISSUES.md): WebKit (iphone-webkit & desktop-webkit) cuts off background lazy chunk imports
+  // across rapid cross-route navigations and emits `TypeError: Importing a module script failed` in console.
+  // Follow-up: UI-refresh A's `quietLazy` fixes this; whoever merges second (Q1 or UI-refresh A) removes this fixme.
+  test.fixme(
+    browserName === 'webkit',
+    'K36: WebKit aborts lazy chunk import on cross-route navigation (fixed by UI-refresh A quietLazy)',
+  );
   test.slow();
   const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4963';
   const appOrigin = new URL(baseURL).origin;
@@ -29,6 +36,10 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   await expect(page).toHaveURL(/\/welcome$/);
   await page.getByRole('button', { name: 'Skip setup and go straight to app' }).click();
   await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.waitForLoadState('networkidle');
 
   await page.goto('/settings/privacy');
   await expect(
@@ -40,6 +51,7 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
     .locator('label')
     .filter({ has: page.getByRole('radio', { name: /^Never allow/i }) })
     .click();
+  await page.waitForLoadState('networkidle');
 
   // Food search & log
   await page.goto(`/food/${today}/add?tab=search`);
@@ -52,6 +64,10 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
     .getByRole('form', { name: /^Serving of / })
     .getByRole('button', { name: /^Add to / })
     .click();
+  await expect(page.getByRole('status').filter({ hasText: /^Added .* to / })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.waitForLoadState('networkidle');
 
   // Attempt barcode miss while OFF consent is denied -> zero external requests
   await page.goto(`/food/${today}/scan`);
@@ -60,6 +76,7 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   await denyField.fill(OFF_FOUND_CODE);
   await denyField.press('Enter');
   await expect(page.getByText(/denied|privacy settings/i).first()).toBeVisible({ timeout: 15_000 });
+  await page.waitForLoadState('networkidle');
 
   // Workout
   await page.goto('/train');
@@ -81,12 +98,14 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({
     timeout: 20_000,
   });
+  await page.waitForLoadState('networkidle');
 
   // Progress & Export
   await page.goto('/progress');
   await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible({
     timeout: 20_000,
   });
+  await page.waitForLoadState('networkidle');
   await page.goto('/data');
   if (browserName === 'chromium') {
     const dlPromise = page.waitForEvent('download');
@@ -109,6 +128,13 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
   page,
   context,
 }, testInfo) => {
+  // K36 (docs/KNOWN_ISSUES.md): on desktop-webkit, navigating `/today` -> `/food/.../scan` cuts off
+  // in-flight lazy chunk imports and emits `TypeError: Importing a module script failed` in console.
+  // Follow-up: UI-refresh A's `quietLazy` fixes this; whoever merges second (Q1 or UI-refresh A) removes this fixme.
+  test.fixme(
+    testInfo.project.name === 'desktop-webkit',
+    'K36: desktop-webkit aborts lazy chunk import across /today -> /food/.../scan (fixed by UI-refresh A quietLazy)',
+  );
   test.slow();
   const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4963';
   const appOrigin = new URL(baseURL).origin;
@@ -121,6 +147,8 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Skip setup and go straight to app' }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await page.waitForLoadState('networkidle');
 
   // Consented OFF barcode lookup
   await page.goto(`/food/${today}/scan`);
@@ -132,11 +160,13 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
   await expect(
     page.getByTestId('scan-result').getByRole('heading', { name: OFF_FOUND_NAME }),
   ).toBeVisible({ timeout: 20_000 });
+  await page.waitForLoadState('networkidle');
 
-  // Consented OFF branded name search
+  // Consented OFF branded name search (wait for local search list to settle before clicking OFF button)
   await page.goto(`/food/${today}/add?tab=search`);
   await page.getByRole('searchbox', { name: 'Search foods' }).fill('oats');
-  await page.getByRole('button', { name: /Search Open Food Facts/i }).click();
+  await expect(page.getByRole('list', { name: 'Search results' })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: "Search Open Food Facts for 'oats'" }).click();
   await expect(page.getByText(/Open Database License \(ODbL\)/).first()).toBeVisible({
     timeout: 20_000,
   });

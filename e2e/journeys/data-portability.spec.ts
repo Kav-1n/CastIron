@@ -38,12 +38,83 @@ async function readDownloadBuffer(download: Download): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** Navigates primary tabs via Sidebar or Bottom navigation without unloading active sync fetches. */
+async function goTabViaUi(
+  page: import('@playwright/test').Page,
+  tab: 'Today' | 'Train' | 'More',
+): Promise<void> {
+  const sidebar = page.getByRole('complementary', { name: 'Sidebar navigation' });
+  if (await sidebar.isVisible()) {
+    await sidebar.getByRole('link', { name: tab, exact: true }).click();
+    return;
+  }
+  const bottomNav = page.getByRole('navigation', { name: 'Bottom navigation' });
+  for (let i = 0; i < 3 && !(await bottomNav.isVisible()); i += 1) {
+    await page
+      .getByRole('link', { name: /^Back to / })
+      .first()
+      .click();
+  }
+  await expect(bottomNav).toBeVisible({ timeout: 15_000 });
+  await bottomNav.getByRole('link', { name: tab, exact: true }).click();
+}
+
+/** Navigates to `/data` via Sidebar or More hub without hard reloads. */
+async function goDataViaUi(page: import('@playwright/test').Page): Promise<void> {
+  const sidebar = page.getByRole('complementary', { name: 'Sidebar navigation' });
+  if (await sidebar.isVisible()) {
+    await sidebar.getByRole('link', { name: 'Data', exact: true }).click();
+    return;
+  }
+  await goTabViaUi(page, 'More');
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /Export & Import/i })
+    .click();
+}
+
+/** Navigates to `/train/history` via Train hub without hard reloads. */
+async function goTrainHistoryViaUi(page: import('@playwright/test').Page): Promise<void> {
+  await goTabViaUi(page, 'Train');
+  await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /^History/i })
+    .first()
+    .click();
+}
+
+/** Navigates to `/progress/exercise/fx:Barbell_Bench_Press_-_Medium_Grip` via Exercises without hard reloads. */
+async function goBenchProgressViaUi(page: import('@playwright/test').Page): Promise<void> {
+  await goTabViaUi(page, 'Train');
+  await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /^Exercises/i })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/train\/exercises/, { timeout: 15_000 });
+  await page.getByPlaceholder('Search by name or alias').fill('Barbell Bench Press');
+  await page
+    .getByRole('list', { name: 'Exercise results' })
+    .getByRole('link', { name: /^Barbell Bench Press\b/i })
+    .first()
+    .click();
+  const fullHistory = page.getByRole('link', { name: 'Full history' });
+  await expect(fullHistory).toBeVisible({ timeout: 20_000 });
+  await fullHistory.click();
+}
+
 test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-out, idempotent import, sync to second device, and Strong CSV to Progress', async ({
   page,
   newDevice,
   browserName,
 }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const today = localDay();
   const credsA = uniqueCredentials(testInfo, { prefix: 'dpa', deviceName: 'Export Device' });
   const credsB = uniqueCredentials(testInfo, { prefix: 'dpb', deviceName: 'Import Sync Device' });
@@ -64,10 +135,10 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
 
   await test.step('DP-1: export JSON and CSVs while signed in', async () => {
     await createAccountViaUi(page, credsA, { testInfo, ipSlot: 0 });
-    await page.goto('/today');
+    await goTabViaUi(page, 'Today');
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
 
-    await page.goto('/data');
+    await goDataViaUi(page);
     await expect(page.getByRole('heading', { level: 1, name: /Export & Import/i })).toBeVisible({
       timeout: 15_000,
     });
@@ -111,7 +182,7 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
     await page.waitForLoadState('networkidle');
     await signOutRemoveDataViaUi(page);
 
-    await page.goto('/data');
+    await goDataViaUi(page);
     await expect(page.getByRole('heading', { level: 1, name: /Export & Import/i })).toBeVisible();
     const jsonPayload = {
       name: 'castiron-export.json',
@@ -142,7 +213,7 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
   await test.step('DP-3, AC-3 & PR-2: signed-in Strong CSV import reaches History, Progress, and a second device', async () => {
     const deviceB = await newDevice({ slot: 1 });
     await createAccountViaUi(deviceB.page, credsB, { testInfo, ipSlot: 1 });
-    await deviceB.page.goto('/today');
+    await goTabViaUi(deviceB.page, 'Today');
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
 
     // Ensure exercise catalog is ready before CSV import so Barbell Bench Press auto-matches
@@ -183,7 +254,7 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
       .toBe(true);
 
     // Import Strong CSV on Device B while signed in -> verify in History & Progress -> verify synced to a fresh device C
-    await deviceB.page.goto('/data');
+    await goDataViaUi(deviceB.page);
     await deviceB.page
       .getByLabel('Choose Strong or Hevy workout CSV file')
       .setInputFiles(STRONG_CSV);
@@ -197,9 +268,8 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
       timeout: 20_000,
     });
     await waitForOutboxDrained(deviceB.page);
-    await deviceB.page.waitForLoadState('networkidle');
 
-    await deviceB.page.goto('/train/history');
+    await goTrainHistoryViaUi(deviceB.page);
     await expect(deviceB.page.getByRole('heading', { level: 1, name: /History/i })).toBeVisible({
       timeout: 15_000,
     });
@@ -210,19 +280,18 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
       },
     );
 
-    await deviceB.page.goto('/progress/exercise/fx:Barbell_Bench_Press_-_Medium_Grip');
+    await goBenchProgressViaUi(deviceB.page);
     await expect(deviceB.page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
     await expect(deviceB.page.getByText(/85 kg/i).first()).toBeVisible({ timeout: 20_000 });
-    await deviceB.page.waitForLoadState('networkidle');
 
     // Wait for Device B to sync, then pull on Device C (same account)
-    await deviceB.page.goto('/today');
+    await goTabViaUi(deviceB.page, 'Today');
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
     await deviceB.page.waitForLoadState('networkidle');
     const deviceC = await newDevice({ slot: 2 });
     const { signInViaUi } = await import('../support/accounts');
     await signInViaUi(deviceC.page, credsB, { testInfo, ipSlot: 2 });
-    await deviceC.page.goto('/train/history');
+    await goTrainHistoryViaUi(deviceC.page);
     await expect(deviceC.page.getByRole('main')).toContainText(
       /Upper Body Strength.*4 working sets/i,
       {

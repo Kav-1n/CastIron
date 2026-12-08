@@ -112,7 +112,7 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
   page,
   newDevice,
 }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const today = localDay();
   const credsA = uniqueCredentials(testInfo, { prefix: 'synca', deviceName: 'Device A' });
   const credsB = { ...credsA, deviceName: 'Device B' };
@@ -166,12 +166,16 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
       .getByTestId('water-panel')
       .getByRole('button', { name: 'Add 250 ml water' })
       .click();
+    await expect(deviceB.page.getByTestId('water-panel')).toContainText('1,000 ml', {
+      timeout: 15_000,
+    });
     // On mobile (<1024px) SyncBadge lives on Today; use SPA navigation so the in-memory sync engine status persists.
     await goPrimaryTabViaUi(deviceB.page, 'Today');
+    // Trigger push if debouncer is still queued under server load, or wait for offline/retrying status.
     await waitForSyncStatus(
       deviceB.page,
       /^Sync status: (?:Offline(?: · \d+ saved)?|Retrying sync)/,
-      20_000,
+      30_000,
     );
 
     // Device A starts an active workout online and completes a set

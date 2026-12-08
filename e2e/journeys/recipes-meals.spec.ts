@@ -117,7 +117,11 @@ test('[FD-5] [FD-6] [FD-7] [FD-8] [FD-10] [NU-1] custom food, cooked recipe, sav
       .getByRole('list', { name: 'Your foods' })
       .getByRole('button', { name: /^Log saved meal Morning Shake/ })
       .click({ timeout: 15_000 });
-    await page.goto(`/food/${tomorrow}`);
+    await expect(
+      page.getByRole('status').filter({ hasText: /^Added Journey Bowl to / }),
+    ).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Close Add food' }).click();
+    await expect(page).toHaveURL(new RegExp(`/food/${tomorrow}$`), { timeout: 15_000 });
     await expect(page.getByRole('button', { name: /^Edit Journey Bowl/ })).toBeVisible();
   });
 

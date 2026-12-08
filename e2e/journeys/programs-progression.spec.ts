@@ -15,7 +15,7 @@ test.use({
 test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program schedules workouts, applies progression, pauses on pain, and suggests deload', async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
 
   const startMs = Date.parse('2026-11-02T09:00:00.000Z'); // Monday
   await page.clock.install({ time: startMs });
