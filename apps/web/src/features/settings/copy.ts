@@ -16,4 +16,10 @@ export const SETTINGS_COPY = {
     'Castiron is free software under the GNU Affero General Public License v3.0 only (AGPL-3.0-only).',
   aboutReadLicenseLabel: 'Read the licence',
   aboutReadLicenseHref: 'https://www.gnu.org/licenses/agpl-3.0.html',
+  appearanceTitle: 'Appearance',
+  appearanceLabel: 'Theme',
+  appearanceDescription: 'Follows this device by default. Stored on this device only.',
+  appearanceSystem: 'System',
+  appearanceLight: 'Light',
+  appearanceDark: 'Dark',
 } as const;
