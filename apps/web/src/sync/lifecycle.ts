@@ -11,6 +11,11 @@
  * A tab that is about to delete the database posts `{type: 'status', status: 'deleting'}` first, and every other tab
  * stops its engine for good (it reloads after the deletion's `versionchange`). A `versionchange` from `db/open.ts`
  * (another tab upgraded or deleted the database, so this connection is closed) stops it the same way.
+ *
+ * While an account operation is paused it also holds the Web Lock `castiron-sync`, taken with `steal` before this
+ * tab's engine stops (K52). A steal moves the lock at once and jumps the queue, so whichever tab led, its engine steps
+ * down and no tab syncs until the operation's database changes are final; then the lock is released and the next
+ * leader's first run re-reads the identity. Without Web Locks nothing is held (each tab is its own leader anyway).
  */
 import { setForeignRetry } from '../db/housekeeping.ts';
 import { hasDek } from '../db/keys.ts';
@@ -18,6 +23,7 @@ import { getDb, onDbEvent } from '../db/open.ts';
 import type { CastironDb } from '../db/schema.ts';
 import { postSync, subscribeSync } from '../lib/broadcast.ts';
 import { errorCode, log } from '../lib/log.ts';
+import { defaultLocks, SYNC_LOCK, type LockManagerLike } from './lock.ts';
 import { getIdentity } from './state.ts';
 import { refreshSyncStatus } from './statusShare.ts';
 import {
@@ -38,11 +44,14 @@ export { DELETING_STATUS };
 export interface LifecycleDeps {
   readonly db: () => CastironDb;
   readonly loadEngine: () => Promise<EngineModule>;
+  /** `navigator.locks`, or null without Web Locks. */
+  readonly locks: () => LockManagerLike | null;
 }
 
 const defaultDeps: LifecycleDeps = {
   db: getDb,
   loadEngine: () => import('./engine.ts'),
+  locks: defaultLocks,
 };
 
 let deps: LifecycleDeps = defaultDeps;
@@ -60,6 +69,8 @@ let closed = false;
 /** Consecutive failed loads of the engine chunk, and the pending re-evaluation after one. */
 let engineLoadFailures = 0;
 let cancelEngineRetry: (() => void) | null = null;
+/** Ends the account operation's hold on `castiron-sync` (K52); null when this tab holds none. */
+let releaseHold: (() => void) | null = null;
 
 function cancelEngineLoadRetry(): void {
   cancelEngineRetry?.();
@@ -191,8 +202,46 @@ export function startSync(appVersion: string): Promise<void> {
 }
 
 /**
+ * Takes `castiron-sync` from whichever tab holds it (`steal`: granted at once, ahead of every queued request; the
+ * holder's request rejects and its engine steps down) and keeps it until `releaseSyncHold`. Resolves once granted.
+ */
+function holdSyncLock(): Promise<void> {
+  if (releaseHold !== null) return Promise.resolve();
+  const locks = deps.locks();
+  if (locks === null) return Promise.resolve();
+  return new Promise<void>((granted) => {
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    releaseHold = release;
+    locks
+      .request(SYNC_LOCK, { steal: true }, () => {
+        granted();
+        return held;
+      })
+      .catch((err: unknown) => {
+        // Stolen in turn by another tab's account operation, or refused: this tab holds nothing any more.
+        log('warn', 'sync', 'lifecycle.holdLost', { error: errorCode(err) });
+        if (releaseHold === release) releaseHold = null;
+        granted();
+      });
+  });
+}
+
+/**
+ * Releases the account operation's hold on `castiron-sync`, once its database changes are final (`resumeSync` does it,
+ * and the removal after the database is deleted). Another tab's queued engine may lead from then on.
+ */
+export function releaseSyncHold(): void {
+  releaseHold?.();
+  releaseHold = null;
+}
+
+/**
  * Stops the engine and the subscriptions (tests, and before deleting the database). Clears any pause and resets the
- * status to local-only whatever happens, so a later sign-in in this tab starts sync again.
+ * status to local-only whatever happens, so a later sign-in in this tab starts sync again. An operation's hold on the
+ * lock stays until `releaseSyncHold`: the database is deleted after this.
  */
 export function stopSync(): Promise<void> {
   releaseBootListeners();
@@ -208,20 +257,28 @@ export function stopSync(): Promise<void> {
   });
 }
 
-/** Account operations: stop the engine and hold evaluations until `resumeSync`. */
+/**
+ * Account operations: take the sync lock from every tab, stop the engine and hold evaluations until `resumeSync`. The
+ * lock comes first, so no other tab is granted it when this tab's engine lets it go.
+ */
 export function pauseSync(): Promise<void> {
   paused += 1;
-  return enqueue(stopLoadedEngine);
+  return enqueue(async () => {
+    await holdSyncLock();
+    await stopLoadedEngine();
+  });
 }
 
 /**
- * Ends a `pauseSync`, re-evaluates here and tells the other tabs to re-evaluate. After a `stopSync` (the database was
- * deleted and this tab signs in again, or the boot step ran but had not handed over yet) it subscribes.
+ * Ends a `pauseSync`, re-evaluates here and tells the other tabs to re-evaluate. The last resume releases the sync
+ * lock. After a `stopSync` (the database was deleted and this tab signs in again, or the boot step ran but had not
+ * handed over yet) it subscribes.
  */
 export function resumeSync(): Promise<void> {
   paused = Math.max(0, paused - 1);
   if (booted || bootedVersion() !== null) subscribe();
   postSync({ type: 'status', status: 'account' });
+  if (paused === 0) releaseSyncHold();
   return evaluateSync();
 }
 
@@ -235,6 +292,7 @@ export async function syncNow(): Promise<void> {
 /** Test seam: replaces the database and engine loader, and resets the module state (`null` restores them). */
 export async function setLifecycleForTests(next: Partial<LifecycleDeps> | null): Promise<void> {
   await stopSync();
+  releaseSyncHold();
   engineLoadFailures = 0;
   engineModule = null;
   engineKey = null;

@@ -31,7 +31,8 @@ import {
 } from './account.ts';
 import type { CryptoClient } from './crypto-client.ts';
 import type * as EngineModule from './engine.ts';
-import { setLifecycleForTests } from './lifecycle.ts';
+import { pauseSync, resumeSync, setLifecycleForTests } from './lifecycle.ts';
+import { SYNC_LOCK } from './lock.ts';
 import {
   getCursor,
   getFlag,
@@ -59,6 +60,7 @@ import {
   errorResponse,
   type ReferenceServer,
 } from './test/referenceServer.ts';
+import { createFakeLocks, type FakeLocks } from './test/locks.ts';
 
 // Every key derivation is a real 64 MiB Argon2id.
 vi.setConfig({ testTimeout: 120_000 });
@@ -542,6 +544,220 @@ describe('sign out order (K42)', () => {
       expect(trace).toContain('fetch /api/account');
     });
     void second;
+  });
+});
+
+/**
+ * K52: an account operation takes the sync lock from every tab before this tab's engine stops and keeps it until its
+ * database changes are final, so no other tab's engine can lead (and sync) in between. The other tab is simulated
+ * with the fake lock manager: it holds the lock (it leads) or waits for it (this tab leads), queues again when its
+ * lock is stolen, and records what it would read first once it leads.
+ */
+describe('sync lock across tabs (K52)', () => {
+  interface Sibling {
+    /** What the other tab saw when it was granted the lock again: whether it was during the operation. */
+    readonly led: Promise<string>;
+  }
+
+  let locks: FakeLocks;
+  let trace: string[];
+
+  /** Records every steal and its release in `trace`. */
+  function tracedLocks(inner: FakeLocks): FakeLocks {
+    return {
+      ...inner,
+      request(name, options, callback) {
+        if (options.steal !== true) return inner.request(name, options, callback);
+        return inner.request(name, options, async (lock) => {
+          trace.push('steal');
+          try {
+            return await callback(lock);
+          } finally {
+            trace.push('release');
+          }
+        });
+      },
+    };
+  }
+
+  /** This tab's engine holds the lock until `stopEngine`, like the real one. */
+  function localLeader(): void {
+    let stop = (): void => undefined;
+    void locks
+      .request(SYNC_LOCK, {}, () => new Promise<void>((resolve) => (stop = resolve)))
+      .catch(() => trace.push('local stolen'));
+    engine.stopEngine.mockImplementation(() => {
+      trace.push('stopEngine');
+      stop();
+      return Promise.resolve();
+    });
+  }
+
+  /** The other tab: leads now or queues; once stolen it queues again; `led` settles at grant number `at`. */
+  function sibling(state: () => Promise<string>, at = 2): Sibling {
+    let grants = 0;
+    const led = new Promise<string>((resolve) => {
+      const ask = (): void => {
+        locks
+          .request(SYNC_LOCK, {}, async () => {
+            grants += 1;
+            trace.push(`sibling leads ${String(grants)}`);
+            if (grants === at) resolve(await state());
+            return new Promise<never>(() => undefined);
+          })
+          .catch(() => {
+            trace.push('sibling stolen');
+            ask();
+          });
+      };
+      ask();
+    });
+    // Without the hold the other tab is never stolen from, so it never leads again: fail fast, not at the timeout.
+    const never = new Promise<string>((resolve) => {
+      setTimeout(() => {
+        resolve('never led again');
+      }, 10_000);
+    });
+    return { led: Promise.race([led, never]) };
+  }
+
+  function traceDeletion(): void {
+    const original = Dexie.delete.bind(Dexie);
+    vi.spyOn(Dexie, 'delete').mockImplementation(async (name) => {
+      await original(name);
+      trace.push('deleted');
+    });
+  }
+
+  function expectInOrder(...events: string[]): void {
+    const at = events.map((event) => trace.indexOf(event));
+    expect(at, trace.join(' | ')).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  }
+
+  async function signedIn(): Promise<Device> {
+    locks = createFakeLocks();
+    trace = [];
+    await setLifecycleForTests({
+      loadEngine: () => Promise.resolve(engine as unknown as typeof EngineModule),
+      locks: () => tracedLocks(locks),
+    });
+    const device = await defaultDbDevice({
+      wrapFetch: (inner) => (url, init) => {
+        trace.push(`fetch ${url}`);
+        return inner(url, init);
+      },
+    });
+    expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
+    // createAccount held the lock too, and released it.
+    expect(locks.held()).toBeNull();
+    trace.length = 0;
+    engine.stopEngine.mockImplementation(() => {
+      trace.push('stopEngine');
+      return Promise.resolve();
+    });
+    return device;
+  }
+
+  /** The other tab's first look once it leads again: "during" if the operation still holds the lock. */
+  const signedInState = async (): Promise<string> => {
+    const identity = await getIdentity(getDb());
+    return `${trace.includes('release') ? 'after' : 'during'} signedIn=${String(identity?.signedIn)}`;
+  };
+  const dbState = async (): Promise<string> =>
+    `${trace.includes('release') ? 'after' : 'during'} exists=${String(await Dexie.exists(DB_NAME))}`;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('keeping data, this tab leads: the queued tab leads only after the identity is signed out', async () => {
+    await signedIn();
+    localLeader();
+    const other = sibling(signedInState, 1);
+    await vi.waitFor(() => {
+      expect(locks.queued()).toBe(1);
+    });
+    expect(await signOut({ removeData: false })).toEqual({ ok: true, serverSignedOut: true });
+    expect(await other.led).toBe('after signedIn=false');
+    expectInOrder('steal', 'stopEngine', 'fetch /api/auth/logout', 'release', 'sibling leads 1');
+    expectInOrder('local stolen', 'stopEngine');
+    expect(trace).not.toContain('sibling stolen');
+  });
+
+  it('keeping data, another tab leads: it steps down before the logout and leads again after', async () => {
+    await signedIn();
+    const other = sibling(signedInState);
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    expect(await signOut({ removeData: false })).toEqual({ ok: true, serverSignedOut: true });
+    expect(await other.led).toBe('after signedIn=false');
+    expectInOrder(
+      'sibling leads 1',
+      'steal',
+      'fetch /api/auth/logout',
+      'release',
+      'sibling leads 2',
+    );
+    expectInOrder('sibling leads 1', 'sibling stolen', 'fetch /api/auth/logout');
+  });
+
+  it('removing data: the lock is released only after the database is deleted', async () => {
+    await signedIn();
+    traceDeletion();
+    const other = sibling(dbState);
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    expect(await signOut({ removeData: true })).toEqual({ ok: true, serverSignedOut: true });
+    expect(await other.led).toBe('after exists=false');
+    expectInOrder('steal', 'fetch /api/auth/logout', 'deleted', 'release', 'sibling leads 2');
+    expectInOrder('sibling stolen', 'fetch /api/auth/logout');
+  });
+
+  it('deleting the account without a local copy: released only after the database is deleted', async () => {
+    await signedIn();
+    traceDeletion();
+    const other = sibling(dbState);
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    expect(await deleteAccount(PASS, { keepLocalCopy: false })).toEqual({ ok: true });
+    expect(await other.led).toBe('after exists=false');
+    expectInOrder('steal', 'fetch /api/account', 'deleted', 'release', 'sibling leads 2');
+    expectInOrder('sibling stolen', 'fetch /api/account');
+  });
+
+  it('a failed removal releases the lock and resumes sync', async () => {
+    await signedIn();
+    const other = sibling(signedInState);
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    const starts = engine.startEngine.mock.calls.length;
+    vi.spyOn(Dexie, 'delete').mockRejectedValueOnce(new Error('blocked'));
+    await expect(signOut({ removeData: true })).rejects.toThrow('blocked');
+    expect(await other.led).toMatch(/^after /u);
+    expectInOrder('steal', 'release', 'sibling leads 2');
+    expectInOrder('sibling stolen', 'release');
+    expect(engine.startEngine.mock.calls.length).toBeGreaterThan(starts);
+  });
+
+  it('keeps the lock through a nested pause until the last resume', async () => {
+    await signedIn();
+    const other = sibling(signedInState);
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    await pauseSync();
+    await pauseSync();
+    expect(trace.filter((entry) => entry === 'steal')).toHaveLength(1);
+    await resumeSync();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(trace).not.toContain('release');
+    await resumeSync();
+    expect(await other.led).toBe('after signedIn=true');
   });
 });
 
