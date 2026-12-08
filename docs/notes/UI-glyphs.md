@@ -3,6 +3,92 @@
 Worker: Antigravity, Claude Opus (took over from the Claude Sonnet worker, dispatch ctx_30ee17d23a63, at 04:12 UTC).
 Reviewer: Gemini Neon. Branch `Kav1n/ui-glyphs`, on top of the Sonnet snapshot `adc5591`.
 
+## Redraw round 2 (re-review 1 of `74834ac`)
+Neon's re-review 1 of `74834ac` (`git show 2109088:docs/notes/UI-glyphs-review.md`, section "Re-review 1", per-glyph
+table at lines 214 to 225) said FIX NEEDED: `verticalPull` and `extension` FAIL label-free recognition (majors) and
+`hinge`, `horizontalPush`, `horizontalPull` and `mobility` are WEAK (minors). This round redraws the two FAIL glyphs,
+sharpens the four WEAK ones, and mirrors `core` (the review's optional polish). The other nine glyphs, the sizes, the
+disc, the stroke and every round-1 rule are unchanged; the geometry audit passes all 16 with no new exception.
+
+### What changed, per glyph
+| Glyph | Review (line) | Round 1 (`74834ac`) | Round 2 |
+|---|---|---|---|
+| `verticalPull` | FAIL, shield or trophy (219) | Lat pulldown from the front: a closed W pentagon with the head trapped in the middle | **Pull-up from the front, top position**: the bar at `y` 7, chin over the bar (the head ring rests on it), hands wide, elbows pulled down and out below the bar, open at the bottom, torso and two parted legs hanging below. Nothing closes into an outline any more |
+| `extension` | FAIL, reads as the letter N (225) | Cable pushdown: body, diagonal arm and vertical cable | **Overhead dumbbell triceps extension in profile**, as the review suggested: the upper arm points straight up beside and behind the head, the forearm drops behind it to an open-ring dumbbell; no cable, no vertical third stroke |
+| `hinge` | WEAK, wheelbarrow (214) | Head floating high at (19, 4) | Head brought onto the line of the spine at (20, 5.5), close to the shoulder; the body raised one unit with the arm a unit longer, so the plate ring (unchanged at 14.5, 17.5) now hangs at mid-shin in front of the shins instead of at the knee. The plate keeps `r` 3: it is the end-on barbell of the equipment grammar, and `r` 2.5 would break the grammar shared with `horizontalPush` |
+| `horizontalPush` | WEAK, mixed perspective (216) | Side-profile bench with a front-view two-plate barbell above the head | One perspective: side profile throughout, the barbell end-on as one plate ring of `r` 3 directly over the vertical lockout arm (the review's first option) |
+| `horizontalPull` | WEAK, laptop or stapler (218) | Reaching forward to a small handle tick | **Finish of the row**: elbow pulled back behind the upright torso, forearm forward to the handle, the cable level to an upright weight-stack stroke at the right edge (`x` 21.5), as the review suggested |
+| `mobility` | WEAK, ski jump (223) | Smooth quarter-circle ramp with a floating head | Articulated cobra: legs flat to a clear hip joint, the chest a straight stroke up to a clear shoulder joint, the arm straight down to the floor a little in front, the head on the line of the chest. The arc is gone |
+| `core` | PASS, optional mirror (221) | Plank facing left | Mirrored so it faces right like every other profile figure; the shapes are otherwise identical |
+
+The file header now describes the pull-up bar (a plain bar) and the cable (a handle stroke at the hand, then a level
+stroke to an upright weight-stack stroke at the edge), and allows a ring to touch a stroke for "a chin on the bar" as
+well as "a hand on a weight".
+
+### Extent after round 2 (larger dimension; disc share at the 26, 33 and 47 px glyph sizes)
+| Glyph | Larger dimension | Share of the 32 / 40 / 56 px disc |
+|---|---|---|
+| `hinge`, `horizontalPull`, `verticalPull`, `mobility` | 19.0 units | 71 / 70 / 70 % |
+| `horizontalPush`, `core`, `extension` | 19.5 units | 72 / 72 / 72 % |
+
+All seven stay inside the round-1 band (19 to 20 units, 70 to 75 % of the disc, centred within half a unit of 12, 12).
+
+### Variants rejected (drafts in `.shots/UI-glyphs/tools/`, gitignored)
+- `verticalPull`: W arms with legs added (still a shield or a trophy), straight arms in a V (a trophy), the head far
+  above the bar (reads as a table), a pulldown in profile (unreadable at 32 px). The chin-on-the-bar pull-up was the
+  only variant that breaks the closed outline and passes the gap rule.
+- `extension`: several pushdown variants with a bent elbow (still an M or an N); an overhead extension with the head
+  touching the arm (the elbow then sits too close to the head for the 3.7-unit gap). A tick on the dumbbell was
+  dropped because its joint was 18°, under the 30° minimum.
+
+### Merge
+The base branch `Kav1n/feat-fitness-nutrition-app` (`db8d182`) is merged as `9551cb8`. The only conflict was
+`docs/DATA_LICENSES.md`, resolved with the Figtree row from the base first and the Movement glyphs row after it.
+
+### Commands and results (round 2)
+Every bash session started with the `AGENTS.md` lines plus `E2E_PORT=4968`. Targeted checks only.
+
+| Command | Result |
+|---|---|
+| `node .shots/UI-glyphs/tools/audit2.mjs` (the audit module on all 16) | no issues |
+| `npx vitest run apps/web/src/features/training/components/ apps/web/src/features/training/training-logger.test.tsx --maxWorkers=2` | 6 files, 107 tests passed |
+| `npx prettier --check` on `movementGlyphs.ts` and this note | clean |
+| `npm run lint:changed` | no errors (9 files) |
+| `npm run typecheck` | no errors |
+| `npm run build && npm run check:bundle` | PASS; initial route 188.09 KB gzip (11.91 KB headroom) |
+| `GLYPH_SHOT_SCHEME=light` and `=dark npx playwright test e2e/training-glyphs.spec.ts --project=desktop-chromium --workers=1` | 4 passed each (30.8 s, 32.1 s) |
+| `nice -n 10 npx playwright test e2e/training-glyphs.spec.ts --project=iphone-webkit --workers=1` | 3 passed, 1 skipped (the 390×844 copy runs on desktop Chromium only) |
+| `git diff origin/Kav1n/ui-glyphs -- apps/web/public/_headers` and `git diff db8d182 -- apps/web/public/_headers apps/web/src/ui/` | empty (the CSP and `ui/` match the base) |
+
+**Bundle.** The initial route grew from 185.01 KB (round 1, before the merge) to 188.09 KB because of the merge
+(UI-theme and the Figtree font come in with the base), not the glyphs: the glyph data appears only in the lazy
+`ExerciseDetailView` chunk, now 5,937 B gzip (round 1: 5,712 B as I measured it, 5,897 B as Neon measured it).
+
+### Shots (`.shots/UI-glyphs/`, gitignored; round-1 shots moved to `round1-74834ac/`)
+The app now has four themes after the merge (light, dark and their increased-contrast versions); the obsolete
+"today's dark" columns are gone from the contact sheets.
+- `CHANGED-round2.txt`: the seven changed glyphs and why.
+- `contact-sheet-1x.png`, `contact-sheet-2x.png`: the 16 glyphs at 26, 33 and 47 px in their discs, four themes; each
+  changed row carries a yellow "★ round 2" tag naming the change.
+- `lucide-comparison.png`: the glyphs beside Lucide icons, light and dark, with the same tags.
+- `library-list-*`, `library-detail-*` at 390×844 and 1440×900, and the 200 % text shots at 390 and 320 px, each
+  `-light` and `-dark`, from this branch with the base merged (desktop Chromium). Every file has a unique md5 (19
+  files).
+
+### Open issues (round 2)
+- `verticalPull` at 32 px: the bar with the figure hanging below it can still read as a person behind a table. It is
+  far from the shield, but it is the glyph to watch in the next review.
+- `extension`: the 3.7-unit gap between the head ring and the raised upper arm forces the head forward on a long
+  neck. It reads as an overhead extension at 40 and 56 px; at 32 px the neck is the weakest detail.
+- The three outside 200 % text problems from re-review 1 (muscle map, detail app bar, tab bar) are out of scope and
+  unchanged.
+
+### Files changed in round 2 (on top of `74834ac` and the merge `9551cb8`)
+| File | Change |
+|---|---|
+| `apps/web/src/features/training/components/movementGlyphs.ts` | Seven glyphs redrawn or adjusted, pose comments, header grammar |
+| `docs/notes/UI-glyphs.md` | This section |
+
 ## Redraw round 1 (Kavin, 2026-12-08 05:36 UTC) and the Neon review findings
 Kavin asked for the Lucide outline style: "2 px outline strokes like the Lucide icons the app uses, not solid
 figures, and each figure filling clearly more of its disc". The Gemini Neon review of `cb31848` (FIX NEEDED: 4 major,
