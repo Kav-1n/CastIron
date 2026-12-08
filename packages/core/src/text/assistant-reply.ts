@@ -330,9 +330,22 @@ const LEFT = '(?<![\\p{L}\\p{N}_])';
 const LEFT_NUMBER = LEFT + '(?<!\\d[.,])';
 const ENERGY_UNIT = '(?:kcal|cals?|calories?|kj|kilojoules?)' + END_WORD;
 const ENERGY_AMOUNT = new RegExp(LEFT_NUMBER + RANGE_NUMBER + '\\s*' + ENERGY_UNIT, 'giu');
-/** `kcal: 180`, `calories: 250 kcal`, `energy: 690 kJ`: the label goes with its number and its unit. */
+/**
+ * `kcal: 180`, `calories: 250 kcal`, `energy: 690 kJ`: the label goes with its number and its unit. Without a
+ * colon (`calories 250 kcal`) it goes only when an energy unit follows, so `Monster Energy 500 ml` and
+ * `Energy bar 40 g` keep their name.
+ */
 const ENERGY_LABEL = new RegExp(
-  LEFT + '(?:calories|kcal|energy)\\s*:\\s*' + RANGE_NUMBER + '(?:\\s*' + ENERGY_UNIT + ')?',
+  LEFT +
+    '(?:calories|kcal|energy)(?:\\s*:\\s*' +
+    RANGE_NUMBER +
+    '(?:\\s*' +
+    ENERGY_UNIT +
+    ')?|\\s+' +
+    RANGE_NUMBER +
+    '\\s*' +
+    ENERGY_UNIT +
+    ')',
   'giu',
 );
 const MILLIGRAMS = new RegExp(
@@ -420,12 +433,39 @@ function isTotal(text: string): boolean {
 // Name: what is left of the line once every amount is removed.
 // ---------------------------------------------------------------------------------------------------------
 
-const NAME_SPLIT = /[()[\]|:,;]|(?<![^\s])[-–—−](?![^\s])|[.!?…]+(?=\s|$)|(?<=\s)[-–—−]$/u;
+// One character per match, never a run: `[.!?…]+` reads a run again from each of its characters when a letter
+// follows it (quadratic). A run before a space or the end still splits once, at its last character; the rest of
+// the run ends the part before the split, and `buildName` trims that.
+const NAME_SPLIT = /[()[\]|:,;]|(?<![^\s])[-–—−](?![^\s])|[.!?…](?=\s|$)|(?<=\s)[-–—−]$/u;
 const MULTIPLIER = /(?<![\p{L}\p{N}_])(?:[x×]\s?\d+|\d+\s?[x×])(?![\p{L}\p{N}_])/giu;
 const LEADING_ARTICLE = /^(?:of|a|an|the)(?:\s+|$)/iu;
-const TRAILING_PUNCTUATION = /[\s.,;:!?…\-–—−]+$/u;
+const TRAILING_PUNCTUATION = /[\s.,;:!?…\-–—−]/u;
+const SENTENCE_END = /[\s.,;:!?…]/u;
 const NAME_WORDS_MAX = 12;
 const NAME_CHARS_MAX = 100;
+
+/**
+ * `text` without the characters at its end that `set` (one character) matches. A reverse scan, linear by
+ * construction: `/[…]+$/` runs to the end of a long run from each of its characters when a letter follows it
+ * (quadratic), and `$` cannot be moved to the front.
+ */
+function trimEndMatching(text: string, set: RegExp): string {
+  let end = text.length;
+  while (end > 0 && set.test(text.charAt(end - 1))) end--;
+  return text.slice(0, end);
+}
+
+/** `text` without a bracket group that ends it: `(`, no bracket, `)`; or the `[` form. Reverse scan, as above. */
+function withoutLastBracketGroup(text: string): string {
+  const closer = text.charAt(text.length - 1);
+  if (closer !== ')' && closer !== ']') return text;
+  for (let at = text.length - 2; at >= 0; at--) {
+    const character = text.charAt(at);
+    if (character === '(' || character === '[') return text.slice(0, at);
+    if (character === ')' || character === ']') return text;
+  }
+  return text;
+}
 
 function removeSpans(text: string, spans: readonly { start: number; end: number }[]): string {
   let out = '';
@@ -455,7 +495,7 @@ function partName(part: string, separator: Separator): string | null {
 function buildName(withoutAmounts: string, separator: Separator): string | null {
   const parts: string[] = [];
   for (const raw of withoutAmounts.split(NAME_SPLIT)) {
-    const part = collapse(raw).replace(TRAILING_PUNCTUATION, '').trim();
+    const part = trimEndMatching(collapse(raw), TRAILING_PUNCTUATION).trim();
     if (!part) continue;
     const name = partName(part, separator);
     if (name) parts.push(name);
@@ -502,8 +542,10 @@ function startsOrEndsWithAmount(text: string, amounts: readonly Amount[]): boole
   if (first.start === 0) return true;
   // Trailing punctuation, a closing bracket (`Rice: 1 cup (160 g)`) or one bracket group right after the amount
   // may follow it. `last.end` can include the unit's own dot (`30 g.`).
-  let tail = text.replace(/[\s.,;:!?…]+$/u, '');
-  tail = tail.replace(/\s*[([][^()[\]]*[)\]]$/u, '').replace(/[\s.,;:!?…]+$/u, '');
+  const tail = trimEndMatching(
+    withoutLastBracketGroup(trimEndMatching(text, SENTENCE_END)),
+    SENTENCE_END,
+  );
   return last.end >= tail.length;
 }
 
