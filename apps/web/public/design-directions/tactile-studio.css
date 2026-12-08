@@ -1,0 +1,624 @@
+/*
+ * Direction 3: Tactile Studio (`tactile-studio`)
+ * Warm, editorial-calm Hevy journal: warm alabaster #f8f7f4 light & warm obsidian #111110 dark,
+ * deep athletic Teal-Slate actions, generous 16px cards + pill controls, soft ambient elevation,
+ * airy Figtree rhythm suited to both calm nutrition tracking (WB-1) and distraction-free lifting.
+ */
+
+:root[data-direction='tactile-studio'] {
+  --font-sans: 'Figtree Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  --font-display: 'Figtree Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.4375rem;
+  --text-2xl: 1.625rem;
+  --text-3xl: 2.25rem;
+
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --sidebar-w: 260px;
+
+  --shadow-sm: 0 1px 3px rgba(24, 22, 18, 0.05);
+  --shadow-md: 0 6px 18px rgba(24, 22, 18, 0.08);
+  --shadow-lg: 0 16px 36px rgba(24, 22, 18, 0.14);
+}
+
+:root[data-direction='tactile-studio'][data-theme='light'] {
+  color-scheme: light;
+
+  --surface-canvas: #f8f7f4;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f2f0ea;
+  --surface-overlay: #ffffff;
+  --surface-interactive: #f1efe9;
+  --surface-interactive-hover: #e7e4dc;
+  --surface-interactive-pressed: #dbd7cd;
+  --surface-selected: #e6f4f3;
+
+  --text-primary: #1a1917;
+  --text-secondary: #57534d;
+  --text-tertiary: #6a655e;
+  --text-on-accent: #ffffff;
+  --text-on-status: #ffffff;
+  --text-disabled: #8f8a82;
+
+  --border-subtle: #e6e3dc;
+  --border-default: #d6d2c9;
+  --border-control: #7d7870;
+  --border-strong: #57534d;
+  --focus-ring: #0d6b6b;
+
+  --accent: #0f6e6e;
+  --accent-hover: #0c5c5c;
+  --accent-pressed: #094b4b;
+  --accent-soft: #e4f4f3;
+  --accent-text: #0b5e5e;
+
+  --status-success: #227648;
+  --status-success-soft: #e8f5ed;
+  --status-success-text: #195e38;
+
+  --status-warning: #995500;
+  --status-warning-soft: #fdf2dd;
+  --status-warning-text: #7d4400;
+
+  --status-danger: #c42b2b;
+  --status-danger-soft: #fdeceb;
+  --status-danger-text: #a31f1f;
+
+  --status-info: #1b65b8;
+  --status-info-soft: #e8f2fc;
+  --status-info-text: #14549c;
+
+  --nutrition-over: #625d56;
+  --nutrition-over-soft: #efede8;
+  --nutrition-over-text: #4a4640;
+
+  --macro-energy: #0f6e6e;
+  --macro-energy-soft: #e4f4f3;
+  --macro-energy-text: #0b5e5e;
+
+  --macro-protein: #1b65b8;
+  --macro-protein-soft: #e8f2fc;
+  --macro-protein-text: #14549c;
+
+  --macro-carbs: #9e7400;
+  --macro-carbs-soft: #fdf3dc;
+  --macro-carbs-text: #7d5800;
+
+  --macro-fat: #9e2f16;
+  --macro-fat-soft: #fdefe7;
+  --macro-fat-text: #85240e;
+
+  --macro-fiber: #227648;
+  --macro-fiber-soft: #e8f5ed;
+  --macro-fiber-text: #195e38;
+
+  --macro-water: #157196;
+  --macro-water-soft: #e6f4fa;
+  --macro-water-text: #0f5a78;
+
+  --chart-1: #0a8a85;
+  --chart-2: #53229e;
+  --chart-3: #1664c4;
+  --chart-4: #9e7400;
+  --chart-5: #9e2f16;
+  --chart-6: #4a4640;
+  --chart-grid: #e6e3dc;
+  --chart-axis: #5c5750;
+  --chart-target-band: #e8f5ed;
+
+  --muscle-0: #ccc7bc;
+  --muscle-1: #66adaa;
+  --muscle-2: #267c79;
+  --muscle-3: #0c504e;
+  --muscle-4: #032b2a;
+  --muscle-stroke: #57534d;
+
+  --backdrop-scrim: rgba(24, 22, 18, 0.45);
+}
+
+:root[data-direction='tactile-studio'][data-theme='dark'] {
+  color-scheme: dark;
+
+  --surface-canvas: #111110;
+  --surface-raised: #1b1b19;
+  --surface-sunken: #161614;
+  --surface-overlay: #242421;
+  --surface-interactive: #262522;
+  --surface-interactive-hover: #32312d;
+  --surface-interactive-pressed: #3e3d38;
+  --surface-selected: #142c2b;
+
+  --text-primary: #f5f4f0;
+  --text-secondary: #b0aca4;
+  --text-tertiary: #969188;
+  --text-on-accent: #081212;
+  --text-on-status: #0a0a09;
+  --text-disabled: #757068;
+
+  --border-subtle: #2d2c28;
+  --border-default: #3d3b36;
+  --border-control: #827e76;
+  --border-strong: #a8a49c;
+  --focus-ring: #66d9d2;
+
+  --accent: #3ec4bd;
+  --accent-hover: #5cd4ce;
+  --accent-pressed: #2bb0a9;
+  --accent-soft: #132c2b;
+  --accent-text: #68dad4;
+
+  --status-success: #52cc8a;
+  --status-success-soft: #152e21;
+  --status-success-text: #72dea3;
+
+  --status-warning: #f2b042;
+  --status-warning-soft: #332510;
+  --status-warning-text: #f7c368;
+
+  --status-danger: #ff7c73;
+  --status-danger-soft: #3b1c1a;
+  --status-danger-text: #ff9b94;
+
+  --status-info: #5ea9ff;
+  --status-info-soft: #14283e;
+  --status-info-text: #85c0ff;
+
+  --nutrition-over: #a39e95;
+  --nutrition-over-soft: #292824;
+  --nutrition-over-text: #c4bfb6;
+
+  --macro-energy: #3ec4bd;
+  --macro-energy-soft: #132c2b;
+  --macro-energy-text: #68dad4;
+
+  --macro-protein: #5ea9ff;
+  --macro-protein-soft: #14283e;
+  --macro-protein-text: #85c0ff;
+
+  --macro-carbs: #ffd447;
+  --macro-carbs-soft: #332910;
+  --macro-carbs-text: #ffe070;
+
+  --macro-fat: #f2925a;
+  --macro-fat-soft: #382216;
+  --macro-fat-text: #f9af82;
+
+  --macro-fiber: #52cc8a;
+  --macro-fiber-soft: #152e21;
+  --macro-fiber-text: #72dea3;
+
+  --macro-water: #55c4de;
+  --macro-water-soft: #122c34;
+  --macro-water-text: #7bd6ea;
+
+  --chart-1: #3ec4bd;
+  --chart-2: #c9b8ff;
+  --chart-3: #3b9aff;
+  --chart-4: #ffd447;
+  --chart-5: #f2925a;
+  --chart-6: #a39e95;
+  --chart-grid: #2d2c28;
+  --chart-axis: #b0aca4;
+  --chart-target-band: #152e21;
+
+  --muscle-0: #46443e;
+  --muscle-1: #246e6b;
+  --muscle-2: #41a19c;
+  --muscle-3: #7ed1cc;
+  --muscle-4: #d6f5f3;
+  --muscle-stroke: #969188;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 16px 36px rgba(0, 0, 0, 0.7);
+  --backdrop-scrim: rgba(10, 10, 9, 0.7);
+}
+
+@media (prefers-contrast: more) {
+  :root[data-direction='tactile-studio'][data-theme='light'] {
+    --surface-canvas: #ffffff;
+    --surface-raised: #ffffff;
+    --surface-sunken: #f5f3ee;
+    --surface-overlay: #ffffff;
+    --surface-interactive: #eeece6;
+    --surface-interactive-hover: #e2dfd7;
+    --surface-interactive-pressed: #d4d0c5;
+    --surface-selected: #dcf0ef;
+
+    --text-primary: #000000;
+    --text-secondary: #302d29;
+    --text-tertiary: #423f3a;
+    --text-on-accent: #ffffff;
+    --text-on-status: #ffffff;
+    --text-disabled: #615d57;
+
+    --border-subtle: #8c877e;
+    --border-default: #66615a;
+    --border-control: #423f3a;
+    --border-strong: #000000;
+    --focus-ring: #064f4f;
+
+    --accent: #075454;
+    --accent-hover: #054242;
+    --accent-pressed: #043333;
+    --accent-soft: #dcf0ef;
+    --accent-text: #064a4a;
+
+    --status-success: #115c33;
+    --status-success-soft: #e3f5ea;
+    --status-success-text: #0d4d2a;
+
+    --status-warning: #753e00;
+    --status-warning-soft: #fdf0d5;
+    --status-warning-text: #633400;
+
+    --status-danger: #9c1717;
+    --status-danger-soft: #fde7e6;
+    --status-danger-text: #871111;
+
+    --status-info: #0c4b9c;
+    --status-info-soft: #e0edfc;
+    --status-info-text: #094087;
+
+    --nutrition-over: #45413b;
+    --nutrition-over-soft: #efede8;
+    --nutrition-over-text: #302d29;
+
+    --macro-energy: #075454;
+    --macro-energy-soft: #dcf0ef;
+    --macro-energy-text: #064a4a;
+
+    --macro-protein: #0c4b9c;
+    --macro-protein-soft: #e0edfc;
+    --macro-protein-text: #094087;
+
+    --macro-carbs: #7d5b00;
+    --macro-carbs-soft: #fdf0d5;
+    --macro-carbs-text: #614400;
+
+    --macro-fat: #7d1e0c;
+    --macro-fat-soft: #feebe2;
+    --macro-fat-text: #6b1708;
+
+    --macro-fiber: #115c33;
+    --macro-fiber-soft: #e3f5ea;
+    --macro-fiber-text: #0d4d2a;
+
+    --macro-water: #095575;
+    --macro-water-soft: #e1f3fa;
+    --macro-water-text: #074661;
+
+    --chart-1: #056b67;
+    --chart-2: #361073;
+    --chart-3: #0b4a9e;
+    --chart-4: #7d5b00;
+    --chart-5: #7d1e0c;
+    --chart-6: #36332e;
+    --chart-grid: #8c877e;
+    --chart-axis: #302d29;
+    --chart-target-band: #e3f5ea;
+
+    --muscle-0: #bfb9ad;
+    --muscle-1: #549c99;
+    --muscle-2: #1b6d6a;
+    --muscle-3: #084543;
+    --muscle-4: #022423;
+    --muscle-stroke: #302d29;
+  }
+
+  :root[data-direction='tactile-studio'][data-theme='dark'] {
+    --surface-canvas: #090908;
+    --surface-raised: #141412;
+    --surface-sunken: #0e0e0d;
+    --surface-overlay: #1c1c19;
+    --surface-interactive: #23221f;
+    --surface-interactive-hover: #2f2e2a;
+    --surface-interactive-pressed: #3b3a35;
+    --surface-selected: #0e2c2b;
+
+    --text-primary: #ffffff;
+    --text-secondary: #dedad2;
+    --text-tertiary: #c4bfb5;
+    --text-on-accent: #000000;
+    --text-on-status: #000000;
+    --text-disabled: #9e9990;
+
+    --border-subtle: #706c64;
+    --border-default: #918c83;
+    --border-control: #ccc7be;
+    --border-strong: #ffffff;
+    --focus-ring: #8ef0ea;
+
+    --accent: #5ee0d9;
+    --accent-hover: #82ece6;
+    --accent-pressed: #42cfc7;
+    --accent-soft: #0e2c2b;
+    --accent-text: #8cf0ea;
+
+    --status-success: #6ce0a2;
+    --status-success-soft: #0e2f1e;
+    --status-success-text: #8eebba;
+
+    --status-warning: #ffc259;
+    --status-warning-soft: #362509;
+    --status-warning-text: #ffd485;
+
+    --status-danger: #ff9a91;
+    --status-danger-soft: #421714;
+    --status-danger-text: #ffb7b0;
+
+    --status-info: #78baff;
+    --status-info-soft: #0f2742;
+    --status-info-text: #a1d1ff;
+
+    --nutrition-over: #c7c2b8;
+    --nutrition-over-soft: #262521;
+    --nutrition-over-text: #e3dfd7;
+
+    --macro-energy: #5ee0d9;
+    --macro-energy-soft: #0e2c2b;
+    --macro-energy-text: #8cf0ea;
+
+    --macro-protein: #78baff;
+    --macro-protein-soft: #0f2742;
+    --macro-protein-text: #a1d1ff;
+
+    --macro-carbs: #ffe066;
+    --macro-carbs-soft: #362809;
+    --macro-carbs-text: #ffe98a;
+
+    --macro-fat: #ff9f6b;
+    --macro-fat-soft: #3b1e0f;
+    --macro-fat-text: #ffbb94;
+
+    --macro-fiber: #6ce0a2;
+    --macro-fiber-soft: #0e2f1e;
+    --macro-fiber-text: #8eebba;
+
+    --macro-water: #72ddf2;
+    --macro-water-soft: #0d2f38;
+    --macro-water-text: #97e8f7;
+
+    --chart-1: #52d9d2;
+    --chart-2: #d6c8ff;
+    --chart-3: #4ca6ff;
+    --chart-4: #ffe066;
+    --chart-5: #ff9f6b;
+    --chart-6: #b0aba1;
+    --chart-grid: #706c64;
+    --chart-axis: #dedad2;
+    --chart-target-band: #0e2f1e;
+
+    --muscle-0: #42403a;
+    --muscle-1: #236e6b;
+    --muscle-2: #41a19c;
+    --muscle-3: #80d4cf;
+    --muscle-4: #d9f7f5;
+    --muscle-stroke: #dedad2;
+  }
+}
+
+:root[data-direction='tactile-studio'][data-theme='light'][data-contrast='more'] {
+  --surface-canvas: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f5f3ee;
+  --surface-overlay: #ffffff;
+  --surface-interactive: #eeece6;
+  --surface-interactive-hover: #e2dfd7;
+  --surface-interactive-pressed: #d4d0c5;
+  --surface-selected: #dcf0ef;
+
+  --text-primary: #000000;
+  --text-secondary: #302d29;
+  --text-tertiary: #423f3a;
+  --text-on-accent: #ffffff;
+  --text-on-status: #ffffff;
+  --text-disabled: #615d57;
+
+  --border-subtle: #8c877e;
+  --border-default: #66615a;
+  --border-control: #423f3a;
+  --border-strong: #000000;
+  --focus-ring: #064f4f;
+
+  --accent: #075454;
+  --accent-hover: #054242;
+  --accent-pressed: #043333;
+  --accent-soft: #dcf0ef;
+  --accent-text: #064a4a;
+
+  --status-success: #115c33;
+  --status-success-soft: #e3f5ea;
+  --status-success-text: #0d4d2a;
+
+  --status-warning: #753e00;
+  --status-warning-soft: #fdf0d5;
+  --status-warning-text: #633400;
+
+  --status-danger: #9c1717;
+  --status-danger-soft: #fde7e6;
+  --status-danger-text: #871111;
+
+  --status-info: #0c4b9c;
+  --status-info-soft: #e0edfc;
+  --status-info-text: #094087;
+
+  --nutrition-over: #45413b;
+  --nutrition-over-soft: #efede8;
+  --nutrition-over-text: #302d29;
+
+  --macro-energy: #075454;
+  --macro-energy-soft: #dcf0ef;
+  --macro-energy-text: #064a4a;
+
+  --macro-protein: #0c4b9c;
+  --macro-protein-soft: #e0edfc;
+  --macro-protein-text: #094087;
+
+  --macro-carbs: #7d5b00;
+  --macro-carbs-soft: #fdf0d5;
+  --macro-carbs-text: #614400;
+
+  --macro-fat: #7d1e0c;
+  --macro-fat-soft: #feebe2;
+  --macro-fat-text: #6b1708;
+
+  --macro-fiber: #115c33;
+  --macro-fiber-soft: #e3f5ea;
+  --macro-fiber-text: #0d4d2a;
+
+  --macro-water: #095575;
+  --macro-water-soft: #e1f3fa;
+  --macro-water-text: #074661;
+
+  --chart-1: #056b67;
+  --chart-2: #361073;
+  --chart-3: #0b4a9e;
+  --chart-4: #7d5b00;
+  --chart-5: #7d1e0c;
+  --chart-6: #36332e;
+  --chart-grid: #8c877e;
+  --chart-axis: #302d29;
+  --chart-target-band: #e3f5ea;
+
+  --muscle-0: #bfb9ad;
+  --muscle-1: #549c99;
+  --muscle-2: #1b6d6a;
+  --muscle-3: #084543;
+  --muscle-4: #022423;
+  --muscle-stroke: #302d29;
+}
+
+:root[data-direction='tactile-studio'][data-theme='dark'][data-contrast='more'] {
+  --surface-canvas: #090908;
+  --surface-raised: #141412;
+  --surface-sunken: #0e0e0d;
+  --surface-overlay: #1c1c19;
+  --surface-interactive: #23221f;
+  --surface-interactive-hover: #2f2e2a;
+  --surface-interactive-pressed: #3b3a35;
+  --surface-selected: #0e2c2b;
+
+  --text-primary: #ffffff;
+  --text-secondary: #dedad2;
+  --text-tertiary: #c4bfb5;
+  --text-on-accent: #000000;
+  --text-on-status: #000000;
+  --text-disabled: #9e9990;
+
+  --border-subtle: #706c64;
+  --border-default: #918c83;
+  --border-control: #ccc7be;
+  --border-strong: #ffffff;
+  --focus-ring: #8ef0ea;
+
+  --accent: #5ee0d9;
+  --accent-hover: #82ece6;
+  --accent-pressed: #42cfc7;
+  --accent-soft: #0e2c2b;
+  --accent-text: #8cf0ea;
+
+  --status-success: #6ce0a2;
+  --status-success-soft: #0e2f1e;
+  --status-success-text: #8eebba;
+
+  --status-warning: #ffc259;
+  --status-warning-soft: #362509;
+  --status-warning-text: #ffd485;
+
+  --status-danger: #ff9a91;
+  --status-danger-soft: #421714;
+  --status-danger-text: #ffb7b0;
+
+  --status-info: #78baff;
+  --status-info-soft: #0f2742;
+  --status-info-text: #a1d1ff;
+
+  --nutrition-over: #c7c2b8;
+  --nutrition-over-soft: #262521;
+  --nutrition-over-text: #e3dfd7;
+
+  --macro-energy: #5ee0d9;
+  --macro-energy-soft: #0e2c2b;
+  --macro-energy-text: #8cf0ea;
+
+  --macro-protein: #78baff;
+  --macro-protein-soft: #0f2742;
+  --macro-protein-text: #a1d1ff;
+
+  --macro-carbs: #ffe066;
+  --macro-carbs-soft: #362809;
+  --macro-carbs-text: #ffe98a;
+
+  --macro-fat: #ff9f6b;
+  --macro-fat-soft: #3b1e0f;
+  --macro-fat-text: #ffbb94;
+
+  --macro-fiber: #6ce0a2;
+  --macro-fiber-soft: #0e2f1e;
+  --macro-fiber-text: #8eebba;
+
+  --macro-water: #72ddf2;
+  --macro-water-soft: #0d2f38;
+  --macro-water-text: #97e8f7;
+
+  --chart-1: #52d9d2;
+  --chart-2: #d6c8ff;
+  --chart-3: #4ca6ff;
+  --chart-4: #ffe066;
+  --chart-5: #ff9f6b;
+  --chart-6: #b0aba1;
+  --chart-grid: #706c64;
+  --chart-axis: #dedad2;
+  --chart-target-band: #0e2f1e;
+
+  --muscle-0: #42403a;
+  --muscle-1: #236e6b;
+  --muscle-2: #41a19c;
+  --muscle-3: #80d4cf;
+  --muscle-4: #d9f7f5;
+  --muscle-stroke: #dedad2;
+}
+
+/* Direction 3 warm tactile pill refinements on real app components */
+:root[data-direction='tactile-studio'] [data-ui='card'] {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-direction='tactile-studio'] [data-ui='control'] {
+  border-radius: var(--radius-full);
+}
+
+:root[data-direction='tactile-studio'] [data-ui='control'].bg-surface-interactive {
+  border-color: transparent;
+}
+
+:root[data-direction='tactile-studio'][data-theme='light'] [data-ui='progress-track'] {
+  background-color: #ece9e1;
+}
+
+:root[data-direction='tactile-studio'][data-theme='light'] [data-ui='energy-ring'] .ring-track {
+  stroke: #e9e5dc;
+}
+
+:root[data-direction='tactile-studio'] a[href='/today'] svg rect[fill='#16191d'] {
+  fill: var(--accent);
+}
+:root[data-direction='tactile-studio'] a[href='/today'] svg path[stroke='#b8a6f8'] {
+  stroke: var(--text-on-accent);
+}
+:root[data-direction='tactile-studio'] a[href='/today'] svg circle[fill='#f2f2f5'] {
+  fill: var(--text-on-accent);
+}
+:root[data-direction='tactile-studio'] a[href='/today'] svg circle[fill='#16191d'] {
+  fill: var(--accent);
+}

@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@castiron/core": "*",
+    "@fontsource-variable/figtree": "5.3.1",
     "@tanstack/react-router": "1.171.0",
     "barcode-detector": "3.2.5",
     "comlink": "4.4.2",

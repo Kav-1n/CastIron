@@ -1,0 +1,624 @@
+/*
+ * Direction 1: Clean Sheet (`clean-sheet`)
+ * Faithful Hevy-inspired grammar — cool #f7f9fb mist canvas & pure white flat hairline cards in light,
+ * true #000000 OLED canvas & #1c1c1e Apple-dark cards in dark, AA-hardened Cobalt Blue actions,
+ * generous Figtree Variable typography, 12px cards, 8px buttons, zero drop shadows.
+ */
+
+:root[data-direction='clean-sheet'] {
+  --font-sans: 'Figtree Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  --font-display: 'Figtree Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 2.125rem;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --sidebar-w: 256px;
+
+  --shadow-sm: none;
+  --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+:root[data-direction='clean-sheet'][data-theme='light'] {
+  color-scheme: light;
+
+  --surface-canvas: #f7f9fb;
+  --surface-raised: #ffffff;
+  --surface-sunken: #ffffff;
+  --surface-overlay: #ffffff;
+  --surface-interactive: #f2f4f7;
+  --surface-interactive-hover: #e7ebf0;
+  --surface-interactive-pressed: #dce2e9;
+  --surface-selected: #edf5ff;
+
+  --text-primary: #191a1b;
+  --text-secondary: #535a62;
+  --text-tertiary: #656d76;
+  --text-on-accent: #ffffff;
+  --text-on-status: #ffffff;
+  --text-disabled: #8c959f;
+
+  --border-subtle: #e4e6e9;
+  --border-default: #d5d9df;
+  --border-control: #7d8590;
+  --border-strong: #57606a;
+  --focus-ring: #0066cc;
+
+  --accent: #0068d6;
+  --accent-hover: #0058b8;
+  --accent-pressed: #004999;
+  --accent-soft: #e8f3ff;
+  --accent-text: #005ec4;
+
+  --status-success: #147a47;
+  --status-success-soft: #e7f7ee;
+  --status-success-text: #0f6339;
+
+  --status-warning: #9a5500;
+  --status-warning-soft: #fff4e0;
+  --status-warning-text: #7d4500;
+
+  --status-danger: #c62828;
+  --status-danger-soft: #fdecec;
+  --status-danger-text: #a91e1e;
+
+  --status-info: #0068d6;
+  --status-info-soft: #e8f3ff;
+  --status-info-text: #005ec4;
+
+  --nutrition-over: #5c6670;
+  --nutrition-over-soft: #eef1f4;
+  --nutrition-over-text: #444d56;
+
+  --macro-energy: #0068d6;
+  --macro-energy-soft: #e8f3ff;
+  --macro-energy-text: #005ec4;
+
+  --macro-protein: #147a47;
+  --macro-protein-soft: #e7f7ee;
+  --macro-protein-text: #0f6339;
+
+  --macro-carbs: #9e7400;
+  --macro-carbs-soft: #fff5e0;
+  --macro-carbs-text: #7d5800;
+
+  --macro-fat: #9e2d15;
+  --macro-fat-soft: #feefe7;
+  --macro-fat-text: #85230e;
+
+  --macro-fiber: #267855;
+  --macro-fiber-soft: #e8f6ef;
+  --macro-fiber-text: #1c5f42;
+
+  --macro-water: #00748f;
+  --macro-water-soft: #e6f6fa;
+  --macro-water-text: #005d73;
+
+  --chart-1: #0068d6;
+  --chart-2: #5e2ca5;
+  --chart-3: #0e8a6d;
+  --chart-4: #9e7400;
+  --chart-5: #9e2d15;
+  --chart-6: #69737f;
+  --chart-grid: #e4e6e9;
+  --chart-axis: #5c6670;
+  --chart-target-band: #e7f7ee;
+
+  --muscle-0: #c8d2dd;
+  --muscle-1: #70a4e3;
+  --muscle-2: #2e74cc;
+  --muscle-3: #0e4899;
+  --muscle-4: #052559;
+  --muscle-stroke: #57606a;
+
+  --backdrop-scrim: rgba(15, 23, 42, 0.45);
+}
+
+:root[data-direction='clean-sheet'][data-theme='dark'] {
+  color-scheme: dark;
+
+  --surface-canvas: #000000;
+  --surface-raised: #1c1c1e;
+  --surface-sunken: #161618;
+  --surface-overlay: #242426;
+  --surface-interactive: #262629;
+  --surface-interactive-hover: #323236;
+  --surface-interactive-pressed: #3e3e43;
+  --surface-selected: #10243b;
+
+  --text-primary: #f5f6f8;
+  --text-secondary: #a1a7b0;
+  --text-tertiary: #8d949e;
+  --text-on-accent: #050a12;
+  --text-on-status: #050a12;
+  --text-disabled: #6e757f;
+
+  --border-subtle: #2c2c2e;
+  --border-default: #3a3a3d;
+  --border-control: #7d8590;
+  --border-strong: #a1a7b0;
+  --focus-ring: #6bb5ff;
+
+  --accent: #4aa3ff;
+  --accent-hover: #6ab5ff;
+  --accent-pressed: #2f92fa;
+  --accent-soft: #10263e;
+  --accent-text: #72b9ff;
+
+  --status-success: #42c983;
+  --status-success-soft: #112b1e;
+  --status-success-text: #65db9d;
+
+  --status-warning: #f5b342;
+  --status-warning-soft: #33250e;
+  --status-warning-text: #f9c469;
+
+  --status-danger: #ff7b72;
+  --status-danger-soft: #3a1a19;
+  --status-danger-text: #ff9a93;
+
+  --status-info: #5aaeff;
+  --status-info-soft: #10263e;
+  --status-info-text: #82c2ff;
+
+  --nutrition-over: #9aa3ad;
+  --nutrition-over-soft: #26292e;
+  --nutrition-over-text: #bfc6ce;
+
+  --macro-energy: #4aa3ff;
+  --macro-energy-soft: #10263e;
+  --macro-energy-text: #72b9ff;
+
+  --macro-protein: #42c983;
+  --macro-protein-soft: #112b1e;
+  --macro-protein-text: #65db9d;
+
+  --macro-carbs: #ffd447;
+  --macro-carbs-soft: #33290e;
+  --macro-carbs-text: #ffe070;
+
+  --macro-fat: #f5945c;
+  --macro-fat-soft: #382114;
+  --macro-fat-text: #ffaf80;
+
+  --macro-fiber: #55cf92;
+  --macro-fiber-soft: #112b1e;
+  --macro-fiber-text: #74dfa9;
+
+  --macro-water: #4ec6dc;
+  --macro-water-soft: #102c33;
+  --macro-water-text: #72d5e7;
+
+  --chart-1: #3b9aff;
+  --chart-2: #c4b2ff;
+  --chart-3: #2fd496;
+  --chart-4: #ffd447;
+  --chart-5: #f5945c;
+  --chart-6: #9aa3ad;
+  --chart-grid: #2c2c2e;
+  --chart-axis: #a1a7b0;
+  --chart-target-band: #112b1e;
+
+  --muscle-0: #3d434c;
+  --muscle-1: #2f69a8;
+  --muscle-2: #5298e3;
+  --muscle-3: #8fc3fa;
+  --muscle-4: #dceeff;
+  --muscle-stroke: #8d949e;
+
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.75);
+  --backdrop-scrim: rgba(0, 0, 0, 0.72);
+}
+
+@media (prefers-contrast: more) {
+  :root[data-direction='clean-sheet'][data-theme='light'] {
+    --surface-canvas: #ffffff;
+    --surface-raised: #ffffff;
+    --surface-sunken: #f5f7fa;
+    --surface-overlay: #ffffff;
+    --surface-interactive: #eef2f6;
+    --surface-interactive-hover: #dfe6ee;
+    --surface-interactive-pressed: #cdd7e3;
+    --surface-selected: #e3f0ff;
+
+    --text-primary: #000000;
+    --text-secondary: #2d3339;
+    --text-tertiary: #3f474f;
+    --text-on-accent: #ffffff;
+    --text-on-status: #ffffff;
+    --text-disabled: #5e666f;
+
+    --border-subtle: #8b949e;
+    --border-default: #636c76;
+    --border-control: #3f474f;
+    --border-strong: #000000;
+    --focus-ring: #004799;
+
+    --accent: #004da3;
+    --accent-hover: #003e85;
+    --accent-pressed: #00316b;
+    --accent-soft: #e3f0ff;
+    --accent-text: #004491;
+
+    --status-success: #0b5c34;
+    --status-success-soft: #e4f7ec;
+    --status-success-text: #094f2c;
+
+    --status-warning: #753f00;
+    --status-warning-soft: #fff2d6;
+    --status-warning-text: #663600;
+
+    --status-danger: #9e1717;
+    --status-danger-soft: #fde8e8;
+    --status-danger-text: #8c1212;
+
+    --status-info: #004da3;
+    --status-info-soft: #e3f0ff;
+    --status-info-text: #004491;
+
+    --nutrition-over: #424a52;
+    --nutrition-over-soft: #eef1f4;
+    --nutrition-over-text: #2d3339;
+
+    --macro-energy: #004da3;
+    --macro-energy-soft: #e3f0ff;
+    --macro-energy-text: #004491;
+
+    --macro-protein: #0b5c34;
+    --macro-protein-soft: #e4f7ec;
+    --macro-protein-text: #094f2c;
+
+    --macro-carbs: #7d5b00;
+    --macro-carbs-soft: #fff2d6;
+    --macro-carbs-text: #614400;
+
+    --macro-fat: #7d1e0c;
+    --macro-fat-soft: #feece3;
+    --macro-fat-text: #6e1808;
+
+    --macro-fiber: #135c3e;
+    --macro-fiber-soft: #e4f6ee;
+    --macro-fiber-text: #0f4d33;
+
+    --macro-water: #00586e;
+    --macro-water-soft: #e3f5fa;
+    --macro-water-text: #00495c;
+
+    --chart-1: #004da3;
+    --chart-2: #441782;
+    --chart-3: #086b54;
+    --chart-4: #7d5b00;
+    --chart-5: #7d1e0c;
+    --chart-6: #525b66;
+    --chart-grid: #8b949e;
+    --chart-axis: #2d3339;
+    --chart-target-band: #e4f7ec;
+
+    --muscle-0: #bcc8d6;
+    --muscle-1: #6196d9;
+    --muscle-2: #2366bd;
+    --muscle-3: #093d85;
+    --muscle-4: #031e4a;
+    --muscle-stroke: #2d3339;
+  }
+
+  :root[data-direction='clean-sheet'][data-theme='dark'] {
+    --surface-canvas: #000000;
+    --surface-raised: #121316;
+    --surface-sunken: #0a0b0d;
+    --surface-overlay: #1a1c20;
+    --surface-interactive: #212328;
+    --surface-interactive-hover: #2d3036;
+    --surface-interactive-pressed: #393d45;
+    --surface-selected: #0c233d;
+
+    --text-primary: #ffffff;
+    --text-secondary: #d8dee6;
+    --text-tertiary: #bcc5cf;
+    --text-on-accent: #000000;
+    --text-on-status: #000000;
+    --text-disabled: #959fa9;
+
+    --border-subtle: #69727c;
+    --border-default: #8a949e;
+    --border-control: #c4cdd6;
+    --border-strong: #ffffff;
+    --focus-ring: #99ccff;
+
+    --accent: #6eb8ff;
+    --accent-hover: #8fcaff;
+    --accent-pressed: #52a6ff;
+    --accent-soft: #0c233d;
+    --accent-text: #99ccff;
+
+    --status-success: #66e0a2;
+    --status-success-soft: #0c2e1c;
+    --status-success-text: #87ebb8;
+
+    --status-warning: #ffc259;
+    --status-warning-soft: #362509;
+    --status-warning-text: #ffd485;
+
+    --status-danger: #ff9a91;
+    --status-danger-soft: #421714;
+    --status-danger-text: #ffb7b0;
+
+    --status-info: #7ec0ff;
+    --status-info-soft: #0c233d;
+    --status-info-text: #a6d5ff;
+
+    --nutrition-over: #bfc8d1;
+    --nutrition-over-soft: #22262b;
+    --nutrition-over-text: #dce3ea;
+
+    --macro-energy: #6eb8ff;
+    --macro-energy-soft: #0c233d;
+    --macro-energy-text: #99ccff;
+
+    --macro-protein: #66e0a2;
+    --macro-protein-soft: #0c2e1c;
+    --macro-protein-text: #87ebb8;
+
+    --macro-carbs: #ffe066;
+    --macro-carbs-soft: #362809;
+    --macro-carbs-text: #ffe98a;
+
+    --macro-fat: #ff9f6b;
+    --macro-fat-soft: #3b1e0f;
+    --macro-fat-text: #ffbb94;
+
+    --macro-fiber: #66e0a2;
+    --macro-fiber-soft: #0c2e1c;
+    --macro-fiber-text: #87ebb8;
+
+    --macro-water: #6cdcf0;
+    --macro-water-soft: #0c2e36;
+    --macro-water-text: #91e7f7;
+
+    --chart-1: #4ca6ff;
+    --chart-2: #d4c6ff;
+    --chart-3: #40e0a4;
+    --chart-4: #ffe066;
+    --chart-5: #ff9f6b;
+    --chart-6: #a6b2bf;
+    --chart-grid: #69727c;
+    --chart-axis: #d8dee6;
+    --chart-target-band: #0c2e1c;
+
+    --muscle-0: #39404a;
+    --muscle-1: #2f65a3;
+    --muscle-2: #5496e0;
+    --muscle-3: #92c5fa;
+    --muscle-4: #e0f1ff;
+    --muscle-stroke: #d8dee6;
+  }
+}
+
+:root[data-direction='clean-sheet'][data-theme='light'][data-contrast='more'] {
+  --surface-canvas: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f5f7fa;
+  --surface-overlay: #ffffff;
+  --surface-interactive: #eef2f6;
+  --surface-interactive-hover: #dfe6ee;
+  --surface-interactive-pressed: #cdd7e3;
+  --surface-selected: #e3f0ff;
+
+  --text-primary: #000000;
+  --text-secondary: #2d3339;
+  --text-tertiary: #3f474f;
+  --text-on-accent: #ffffff;
+  --text-on-status: #ffffff;
+  --text-disabled: #5e666f;
+
+  --border-subtle: #8b949e;
+  --border-default: #636c76;
+  --border-control: #3f474f;
+  --border-strong: #000000;
+  --focus-ring: #004799;
+
+  --accent: #004da3;
+  --accent-hover: #003e85;
+  --accent-pressed: #00316b;
+  --accent-soft: #e3f0ff;
+  --accent-text: #004491;
+
+  --status-success: #0b5c34;
+  --status-success-soft: #e4f7ec;
+  --status-success-text: #094f2c;
+
+  --status-warning: #753f00;
+  --status-warning-soft: #fff2d6;
+  --status-warning-text: #663600;
+
+  --status-danger: #9e1717;
+  --status-danger-soft: #fde8e8;
+  --status-danger-text: #8c1212;
+
+  --status-info: #004da3;
+  --status-info-soft: #e3f0ff;
+  --status-info-text: #004491;
+
+  --nutrition-over: #424a52;
+  --nutrition-over-soft: #eef1f4;
+  --nutrition-over-text: #2d3339;
+
+  --macro-energy: #004da3;
+  --macro-energy-soft: #e3f0ff;
+  --macro-energy-text: #004491;
+
+  --macro-protein: #0b5c34;
+  --macro-protein-soft: #e4f7ec;
+  --macro-protein-text: #094f2c;
+
+  --macro-carbs: #7d5b00;
+  --macro-carbs-soft: #fff2d6;
+  --macro-carbs-text: #614400;
+
+  --macro-fat: #7d1e0c;
+  --macro-fat-soft: #feece3;
+  --macro-fat-text: #6e1808;
+
+  --macro-fiber: #135c3e;
+  --macro-fiber-soft: #e4f6ee;
+  --macro-fiber-text: #0f4d33;
+
+  --macro-water: #00586e;
+  --macro-water-soft: #e3f5fa;
+  --macro-water-text: #00495c;
+
+  --chart-1: #004da3;
+  --chart-2: #441782;
+  --chart-3: #086b54;
+  --chart-4: #7d5b00;
+  --chart-5: #7d1e0c;
+  --chart-6: #525b66;
+  --chart-grid: #8b949e;
+  --chart-axis: #2d3339;
+  --chart-target-band: #e4f7ec;
+
+  --muscle-0: #bcc8d6;
+  --muscle-1: #6196d9;
+  --muscle-2: #2366bd;
+  --muscle-3: #093d85;
+  --muscle-4: #031e4a;
+  --muscle-stroke: #2d3339;
+}
+
+:root[data-direction='clean-sheet'][data-theme='dark'][data-contrast='more'] {
+  --surface-canvas: #000000;
+  --surface-raised: #121316;
+  --surface-sunken: #0a0b0d;
+  --surface-overlay: #1a1c20;
+  --surface-interactive: #212328;
+  --surface-interactive-hover: #2d3036;
+  --surface-interactive-pressed: #393d45;
+  --surface-selected: #0c233d;
+
+  --text-primary: #ffffff;
+  --text-secondary: #d8dee6;
+  --text-tertiary: #bcc5cf;
+  --text-on-accent: #000000;
+  --text-on-status: #000000;
+  --text-disabled: #959fa9;
+
+  --border-subtle: #69727c;
+  --border-default: #8a949e;
+  --border-control: #c4cdd6;
+  --border-strong: #ffffff;
+  --focus-ring: #99ccff;
+
+  --accent: #6eb8ff;
+  --accent-hover: #8fcaff;
+  --accent-pressed: #52a6ff;
+  --accent-soft: #0c233d;
+  --accent-text: #99ccff;
+
+  --status-success: #66e0a2;
+  --status-success-soft: #0c2e1c;
+  --status-success-text: #87ebb8;
+
+  --status-warning: #ffc259;
+  --status-warning-soft: #362509;
+  --status-warning-text: #ffd485;
+
+  --status-danger: #ff9a91;
+  --status-danger-soft: #421714;
+  --status-danger-text: #ffb7b0;
+
+  --status-info: #7ec0ff;
+  --status-info-soft: #0c233d;
+  --status-info-text: #a6d5ff;
+
+  --nutrition-over: #bfc8d1;
+  --nutrition-over-soft: #22262b;
+  --nutrition-over-text: #dce3ea;
+
+  --macro-energy: #6eb8ff;
+  --macro-energy-soft: #0c233d;
+  --macro-energy-text: #99ccff;
+
+  --macro-protein: #66e0a2;
+  --macro-protein-soft: #0c2e1c;
+  --macro-protein-text: #87ebb8;
+
+  --macro-carbs: #ffe066;
+  --macro-carbs-soft: #362809;
+  --macro-carbs-text: #ffe98a;
+
+  --macro-fat: #ff9f6b;
+  --macro-fat-soft: #3b1e0f;
+  --macro-fat-text: #ffbb94;
+
+  --macro-fiber: #66e0a2;
+  --macro-fiber-soft: #0c2e1c;
+  --macro-fiber-text: #87ebb8;
+
+  --macro-water: #6cdcf0;
+  --macro-water-soft: #0c2e36;
+  --macro-water-text: #91e7f7;
+
+  --chart-1: #4ca6ff;
+  --chart-2: #d4c6ff;
+  --chart-3: #40e0a4;
+  --chart-4: #ffe066;
+  --chart-5: #ff9f6b;
+  --chart-6: #a6b2bf;
+  --chart-grid: #69727c;
+  --chart-axis: #d8dee6;
+  --chart-target-band: #0c2e1c;
+
+  --muscle-0: #39404a;
+  --muscle-1: #2f65a3;
+  --muscle-2: #5496e0;
+  --muscle-3: #92c5fa;
+  --muscle-4: #e0f1ff;
+  --muscle-stroke: #d8dee6;
+}
+
+/* Direction 1 visual polish on real app components */
+:root[data-direction='clean-sheet'] [data-ui='card'] {
+  box-shadow: none;
+  border-color: var(--border-subtle);
+}
+
+:root[data-direction='clean-sheet'] [data-ui='control'].bg-surface-interactive {
+  border-color: transparent;
+}
+
+:root[data-direction='clean-sheet'][data-theme='light'] [data-ui='progress-track'] {
+  background-color: #ebeef2;
+}
+
+:root[data-direction='clean-sheet'][data-theme='light'] [data-ui='energy-ring'] .ring-track {
+  stroke: #e4e8ee;
+}
+
+:root[data-direction='clean-sheet'] nav[aria-label='Bottom navigation'] {
+  background-color: var(--surface-raised);
+  border-top-color: var(--border-subtle);
+}
+
+:root[data-direction='clean-sheet'] a[href='/today'] svg rect[fill='#16191d'] {
+  fill: var(--accent);
+}
+:root[data-direction='clean-sheet'] a[href='/today'] svg path[stroke='#b8a6f8'] {
+  stroke: var(--text-on-accent);
+}
+:root[data-direction='clean-sheet'] a[href='/today'] svg circle[fill='#f2f2f5'] {
+  fill: var(--text-on-accent);
+}
+:root[data-direction='clean-sheet'] a[href='/today'] svg circle[fill='#16191d'] {
+  fill: var(--accent);
+}
