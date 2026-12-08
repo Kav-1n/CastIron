@@ -311,6 +311,12 @@ export const PROGRAM_COPY = {
   manualResumedToast: (exerciseName: string): string => `Progression resumed for ${exerciseName}`,
   rpeBackoffApplied: (loadText: string): string =>
     `Adjusted remaining working sets to ${loadText} from logged RPE`,
+  programProgressUpdateFailed: (detail?: string): string =>
+    detail
+      ? `Workout saved, but program progress could not update: ${detail}`
+      : 'Workout saved, but program progress could not update.',
+  couldNotSkipDay: 'Could not skip day.',
+  couldNotStartWorkout: 'Could not start workout.',
 } as const;
 
 export const PROGRESSION_RULE_LABELS = {

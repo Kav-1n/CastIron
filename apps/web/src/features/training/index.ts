@@ -50,9 +50,10 @@ export const contributions: FeatureContributions = {
           const target = await runStartWorkoutQuickAction();
           await ctx.navigate(target);
         } catch (err) {
+          const { PROGRAM_COPY } = await import('./progression/copy');
           pushToast({
             variant: 'error',
-            message: err instanceof Error ? err.message : 'Could not start workout.',
+            message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
           });
         }
       },

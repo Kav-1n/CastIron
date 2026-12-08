@@ -124,7 +124,7 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
     } catch (err) {
       pushToast({
         variant: 'error',
-        message: err instanceof Error ? err.message : 'Could not start workout.',
+        message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
       });
     } finally {
       setStarting(false);
@@ -165,7 +165,7 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
     } catch (err) {
       pushToast({
         variant: 'error',
-        message: err instanceof Error ? err.message : 'Could not skip day.',
+        message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotSkipDay,
       });
     } finally {
       setSkipping(false);
@@ -293,7 +293,7 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
           onError={(err) => {
             pushToast({
               variant: 'error',
-              message: err instanceof Error ? err.message : 'Could not start workout.',
+              message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
             });
           }}
         />
@@ -413,7 +413,7 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
     } catch (err) {
       pushToast({
         variant: 'error',
-        message: err instanceof Error ? err.message : 'Could not start workout.',
+        message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
       });
     } finally {
       setStartingId(null);
@@ -485,7 +485,7 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
         onError={(err) => {
           pushToast({
             variant: 'error',
-            message: err instanceof Error ? err.message : 'Could not start workout.',
+            message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
           });
         }}
       />
