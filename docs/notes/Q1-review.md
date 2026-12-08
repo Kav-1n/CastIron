@@ -264,7 +264,7 @@ Reviewed: author's Fix Round 1, code `8f3446f`, note `2a2bf85` (base still `49e3
 ### Verdict: **PASS** (0 blocker, 0 major, 1 new minor, 4 new nits)
 
 All six majors are fixed or narrowed acceptably, the minors and nits are fixed or deferred with reasons I accept, the rules of
-the first review still hold, every probe fails on the line it should, and 8 of 8 first runs passed (the one iphone-webkit
+the first review still hold, every probe fails on the line it should, and 7 of 8 first runs passed (the one iphone-webkit
 failure passed on its single rerun; it is a load flake with a real but small hardening need, N1). The new items below do not
 block merge.
 
