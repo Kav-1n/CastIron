@@ -2,27 +2,28 @@
  * Lazy Suspense hosts for Settings sections and the Today install card so eager registry imports
  * never pull `@/db` or `@castiron/core/schema` into the initial route bundle.
  */
-import { Suspense, lazy } from 'react';
+import { Suspense } from 'react';
+import { retryableLazy } from '@/lib/quietLazy';
 
-const LazyGeneralSection = lazy(() =>
+const LazyGeneralSection = retryableLazy(() =>
   import('./sections/GeneralSettingsSection').then((m) => ({
     default: m.GeneralSettingsSection,
   })),
 );
 
-const LazyPrivacySection = lazy(() =>
+const LazyPrivacySection = retryableLazy(() =>
   import('./sections/PrivacySettingsSection').then((m) => ({
     default: m.PrivacySettingsSection,
   })),
 );
 
-const LazyStorageSection = lazy(() =>
+const LazyStorageSection = retryableLazy(() =>
   import('./sections/StorageSettingsSection').then((m) => ({
     default: m.StorageSettingsSection,
   })),
 );
 
-const LazyInstallTodayCard = lazy(() =>
+const LazyInstallTodayCard = retryableLazy(() =>
   import('./today/InstallTodayCard').then((m) => ({
     default: m.InstallTodayCard,
   })),

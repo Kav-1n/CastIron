@@ -49,20 +49,20 @@ export function NumberField({
         </Text>
       ) : null}
       <Group
-        className={`flex items-center overflow-hidden rounded-[var(--radius-md)] border bg-surface-raised ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken`}
+        className={`flex items-center overflow-hidden rounded-[8px] border bg-surface-raised ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken`}
       >
         <AriaButton
           slot="decrement"
           data-ui="control"
           aria-label={`Decrease ${label}`}
-          className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center border-r border-line-subtle bg-surface-interactive text-fg hover:bg-surface-interactive-hover data-[pressed]:bg-surface-interactive-pressed data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed cursor-pointer"
+          className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center border-r border-line-subtle bg-surface-interactive text-fg motion-safe:transition-colors duration-[var(--duration-instant)] hover:bg-surface-interactive-hover data-[pressed]:bg-surface-interactive-pressed data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed cursor-pointer"
         >
           <Minus className="h-4 w-4" aria-hidden="true" />
         </AriaButton>
         <div className="relative flex min-w-0 flex-1 items-center">
           <Input
             inputMode="decimal"
-            className="min-h-[44px] w-full min-w-[4rem] bg-transparent px-3 text-center text-[length:var(--text-base)] font-medium text-fg outline-none data-[disabled]:text-fg-disabled"
+            className="min-h-[44px] w-full min-w-[4rem] bg-transparent px-3 text-center text-[length:var(--text-base)] font-medium tabular-nums text-fg outline-none data-[disabled]:text-fg-disabled"
           />
           {unit ? (
             <span
@@ -77,7 +77,7 @@ export function NumberField({
           slot="increment"
           data-ui="control"
           aria-label={`Increase ${label}`}
-          className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center border-l border-line-subtle bg-surface-interactive text-fg hover:bg-surface-interactive-hover data-[pressed]:bg-surface-interactive-pressed data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed cursor-pointer"
+          className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center border-l border-line-subtle bg-surface-interactive text-fg motion-safe:transition-colors duration-[var(--duration-instant)] hover:bg-surface-interactive-hover data-[pressed]:bg-surface-interactive-pressed data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed cursor-pointer"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
         </AriaButton>

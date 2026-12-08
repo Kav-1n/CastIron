@@ -13,7 +13,12 @@ import { log, setLogSink, type LogEntry } from '@/lib/log';
 import { SINGLETON_IDS, type TableRecord } from '@castiron/core/schema';
 import { put, type PutInput } from '../db/write.ts';
 import { resetDatabase, water } from '../db/test/helpers.ts';
-import { boot, installWindowErrorLogging, resetBootForTests } from './boot.ts';
+import {
+  boot,
+  consumeTodayNoticeHints,
+  installWindowErrorLogging,
+  resetBootForTests,
+} from './boot.ts';
 import { CardErrorBoundary, ErrorBoundary, setDiagnosticsLogger } from './ErrorBoundary.tsx';
 
 let logs: LogEntry[];
@@ -321,5 +326,107 @@ describe('installWindowErrorLogging', () => {
     expect(() => {
       installWindowErrorLogging(null);
     }).not.toThrow();
+  });
+});
+
+describe('boot Today notice hints timeout and consumption', () => {
+  it('renders without hints when noticeHints computation hangs past 300 ms and swallows late rejections', async () => {
+    const noticeHintsMod = await import('@/features/today/noticeHints');
+    let rejectLate!: (err: unknown) => void;
+    const spy = vi.spyOn(noticeHintsMod, 'computeTodayNoticeHints').mockImplementation(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          rejectLate = reject;
+        }),
+    );
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      performance.clearMarks('castiron:hints-timeout');
+      window.history.replaceState(null, '', '/today');
+      const { idleDone, cancelIdle } = await boot({ appVersion: '1.0.0' });
+      cancelIdle();
+      await idleDone;
+      expect(consumeTodayNoticeHints().size).toBe(0);
+      expect(performance.getEntriesByName('castiron:hints-timeout').length).toBe(1);
+
+      // Late rejection after the timeout lost must not trigger an unhandled rejection.
+      rejectLate(new Error('network stalled'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      performance.clearMarks('castiron:hints-timeout');
+      spy.mockRestore();
+      process.off('unhandledRejection', onUnhandled);
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('does not record castiron:hints-timeout when noticeHints resolves legitimately empty', async () => {
+    const noticeHintsMod = await import('@/features/today/noticeHints');
+    const spy = vi.spyOn(noticeHintsMod, 'computeTodayNoticeHints').mockResolvedValue(new Set());
+    performance.clearMarks('castiron:hints-timeout');
+    window.history.replaceState(null, '', '/today');
+    try {
+      const { idleDone, cancelIdle } = await boot({ appVersion: '1.0.0' });
+      cancelIdle();
+      await idleDone;
+      expect(consumeTodayNoticeHints().size).toBe(0);
+      expect(performance.getEntriesByName('castiron:hints-timeout').length).toBe(0);
+    } finally {
+      performance.clearMarks('castiron:hints-timeout');
+      spy.mockRestore();
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('consumes boot notice hints on first mount so later Today visits receive an empty set', async () => {
+    const noticeHintsMod = await import('@/features/today/noticeHints');
+    const spy = vi
+      .spyOn(noticeHintsMod, 'computeTodayNoticeHints')
+      .mockResolvedValue(new Set(['targets.setup'] as const));
+    window.history.replaceState(null, '', '/today');
+    try {
+      const { idleDone, cancelIdle } = await boot({ appVersion: '1.0.0' });
+      cancelIdle();
+      await idleDone;
+      expect(consumeTodayNoticeHints().has('targets.setup')).toBe(true);
+      await Promise.resolve();
+      expect(consumeTodayNoticeHints().size).toBe(0);
+    } finally {
+      spy.mockRestore();
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('attaches rejection handler at creation so an early noticeHints import rejection never fires unhandledrejection (N3)', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    window.history.replaceState(null, '', '/today');
+    try {
+      vi.resetModules();
+      vi.doMock('@/features/today/noticeHints', () => {
+        throw new TypeError('early chunk 404');
+      });
+      const freshBoot = await import('./boot.ts');
+      freshBoot.resetBootForTests();
+      const { idleDone, cancelIdle } = await freshBoot.boot({ appVersion: '1.0.0' });
+      cancelIdle();
+      await idleDone;
+      expect(freshBoot.consumeTodayNoticeHints().size).toBe(0);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      vi.doUnmock('@/features/today/noticeHints');
+      vi.resetModules();
+      process.off('unhandledRejection', onUnhandled);
+      window.history.replaceState(null, '', '/');
+    }
   });
 });

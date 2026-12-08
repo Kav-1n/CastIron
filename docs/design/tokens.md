@@ -1,7 +1,7 @@
 # Design Tokens
 
 - **Source of truth:** [`tokens.css`](./tokens.css) (copied verbatim into `apps/web/src/ui/tokens.css`, guarded by `tokens.contrast.test.ts`, with non-cyclic `--color-*` `@theme inline` aliases in `apps/web/src/app/styles.css`).
-- **Verification tool:** `node docs/design/tools/contrast.mjs` (zero dependencies; verifies all 75 semantic pairs across 4 themes — Light, Light HC, Dark, and Dark HC — enforces linearised Machado 2009 protan & deutan ΔE76 ≥ 10 across all 15 chart pairs and all 6 core macro pairs in every state with tritan printed as info, asserts every media/attribute mirror block stays property-identical and properly ordered, asserts every `font:` shorthand restates `font-variant-numeric: tabular-nums`, asserts every `data-ui` hook is documented in `components.md`, and exits non-zero on any failure).
+- **Verification tool:** `node docs/design/tools/contrast.mjs` (zero dependencies; verifies all 78 semantic pairs across 4 themes — Light, Light HC, Dark, and Dark HC — enforces linearised Machado 2009 protan & deutan ΔE76 ≥ 10 across all 15 chart pairs and all 6 core macro pairs in every state with tritan printed as info, asserts every media/attribute mirror block stays property-identical and properly ordered, asserts every `font:` shorthand restates `font-variant-numeric: tabular-nums`, asserts every `data-ui` hook is documented in `components.md`, and exits non-zero on any failure).
 
 ---
 
@@ -14,7 +14,7 @@ By user decision (2026-12-08; ADR-0002 amendment & PRD PL-9), Castiron ships **L
 - **Explicit choice before first paint (`castiron.theme`):** A device-local `localStorage` key `castiron.theme` (`'system' | 'light' | 'dark'`, default `'system'`, registered in `DEVICE_KEYS` and never synced) is read by the render-blocking same-origin classic script `/theme-init.js` in `<head>` before stylesheets. For `'light'` or `'dark'`, it sets `data-theme="light"` or `data-theme="dark"` on `<html>`, updates `<meta name="color-scheme">`, and rewrites both `<meta name="theme-color">` tags (`#f3f5f8` light / `#0e1116` dark) before first paint so there is no flash of the wrong theme and no inline script (strict CSP unchanged). At runtime, `apps/web/src/lib/theme.ts` manages reads/writes, reacts to `prefers-color-scheme` changes while on `'system'`, and syncs cross-tab changes.
 - **Increased contrast:** `@media (prefers-contrast: more)` upgrades both Light and Dark to AAA text contrast (≥ 7.0:1), ≥ 4.5:1 UI boundaries/charts, and enhanced muscle-map contrast. Identical `[data-contrast='more']` attribute selectors mirror every media query as automated testing hooks, and all Dark HC blocks sit after Light HC so Dark HC always wins when the effective theme is Dark (`contrast.mjs` and `tokens.contrast.test.ts` enforce exact property identity and ordering).
 - **Forced colors (Windows High Contrast):** `@media (forced-colors: active)` is implemented directly in `tokens.css`:
-  - Interactive controls (`button`, `input`, `select`, `textarea`, `[role='button'|'switch'|'tab']`, `[data-ui='control']`) receive `border: 1px solid ButtonText`; cards, sheets, dialogs, toasts, and banners (`[data-ui='card'|'sheet'|'dialog'|'toast'|'banner']`) receive `border: 1px solid CanvasText`.
+  - Interactive controls (`button`, `input`, `select`, `textarea`, `[role='button'|'switch'|'tab']`, `[data-ui='control']`) receive `border: 1px solid ButtonText`; cards, sheets, dialogs, toasts, and banners (`[data-ui='card'|'sheet'|'dialog'|'toast'|'banner']`) receive `border: 1px solid CanvasText`, and highlighted cards (`[data-ui='card'][data-highlight='true']`) add `border-left: 3px solid Highlight`. Focus rings render as `2px solid Highlight` (`outline-offset: 2px`).
   - Selected and active states (`[aria-selected='true']`, `[aria-current='page']`, `[data-ui='segmented-item'][aria-pressed='true'|data-selected]`, `[data-ui='control'][data-selected]`, `[data-selected] > [data-ui='control']`, `[data-ui='switch'][data-selected]`) switch to `Highlight` / `HighlightText` (and `SelectedItem` / `SelectedItemText` on list/table rows) with `forced-color-adjust: none` and `color: inherit` on descendants so Chromium does not paint a `Canvas` text backplate over `HighlightText` and nested labels never retain author token colours. React Aria checkbox, switch, and radio `<label>` roots and completed set rows (`[data-ui='set-row'][data-completed='true']`) stay `forced-color-adjust: auto` so author tints/text tokens never leak under `none`.
   - Progress bars, meters, and energy rings draw with explicit `ButtonText` borders/strokes and `Highlight` fills.
   - Non-system author colours are preserved with `forced-color-adjust: none` only on `[data-ui='chart-canvas']` and `[data-ui='muscle-map']`, both of which always ship an accessible text summary and data table.
@@ -39,8 +39,10 @@ _Output of `node docs/design/tools/contrast.mjs`:_
 | `--text-primary` | `--surface-selected` | Text | 4.5:1 | 14.86:1 | 16.89:1 | 14.53:1 | 15.62:1 | PASS |
 | `--text-secondary` | `--surface-canvas` | Text | 4.5:1 | 7.13:1 | 13.34:1 | 8.60:1 | 14.82:1 | PASS |
 | `--text-secondary` | `--surface-raised` | Text | 4.5:1 | 7.79:1 | 13.34:1 | 7.85:1 | 13.61:1 | PASS |
+| `--text-secondary` | `--surface-sunken` | Text | 4.5:1 | 6.63:1 | 11.99:1 | 8.26:1 | 14.38:1 | PASS |
 | `--text-tertiary` | `--surface-canvas` | Text | 4.5:1 | 5.25:1 | 9.87:1 | 6.46:1 | 11.52:1 | PASS |
 | `--text-tertiary` | `--surface-raised` | Text | 4.5:1 | 5.73:1 | 9.87:1 | 5.90:1 | 10.58:1 | PASS |
+| `--text-tertiary` | `--surface-sunken` | Text | 4.5:1 | 4.89:1 | 8.86:1 | 6.20:1 | 11.18:1 | PASS |
 | `--text-on-accent` | `--accent` | Text | 4.5:1 | 6.85:1 | 10.45:1 | 9.37:1 | 11.76:1 | PASS |
 | `--text-on-accent` | `--accent-hover` | Text | 4.5:1 | 8.52:1 | 12.69:1 | 11.53:1 | 14.61:1 | PASS |
 | `--text-on-accent` | `--accent-pressed` | Text | 4.5:1 | 10.46:1 | 14.82:1 | 6.98:1 | 9.28:1 | PASS |
@@ -51,6 +53,7 @@ _Output of `node docs/design/tools/contrast.mjs`:_
 | `--accent-text` | `--accent-soft` | Text | 4.5:1 | 7.05:1 | 9.35:1 | 9.19:1 | 11.11:1 | PASS |
 | `--accent` | `--surface-canvas` | UI | 3.0:1 | 6.27:1 | 10.45:1 | 8.87:1 | 11.15:1 | PASS |
 | `--accent` | `--surface-raised` | UI | 3.0:1 | 6.85:1 | 10.45:1 | 8.10:1 | 10.24:1 | PASS |
+| `--accent` | `--surface-sunken` | UI | 3.0:1 | 5.84:1 | 9.39:1 | 8.51:1 | 10.82:1 | PASS |
 | `--focus-ring` | `--surface-canvas` | UI | 3.0:1 | 6.27:1 | 10.45:1 | 10.24:1 | 13.23:1 | PASS |
 | `--focus-ring` | `--surface-raised` | UI | 3.0:1 | 6.85:1 | 10.45:1 | 9.35:1 | 12.14:1 | PASS |
 | `--border-control` | `--surface-canvas` | UI | 3.0:1 | 3.72:1 | 9.87:1 | 5.12:1 | 12.38:1 | PASS |
@@ -122,7 +125,7 @@ CVD separation (linearised Machado 2009 severity 1.0, CIE76 ΔE; protan & deutan
 | Core macros (6 pairs) | Dark HC | 23.7 (energy/fat) | 21.9 (carbs/fat) | 21.1 (energy/protein) | PASS |
 
 Static assertions: theme block parity IDENTICAL; 1 font shorthand rule(s) restate tabular-nums; 14 data-ui tokens matched in components.md.
-Checked 75 contrast pairs across 4 themes + 84 CVD pairs (protan & deutan) (468 checks): ALL PASS.
+Checked 78 contrast pairs across 4 themes + 84 CVD pairs (protan & deutan) (480 checks): ALL PASS.
 
 ### Colour-vision deficiency (CVD) & non-colour cues
 Chart series 1–6 (`15` pairs per theme) and the 4 core macro colours (`--macro-energy`, `--macro-protein`, `--macro-carbs`, `--macro-fat`; `6` pairs per theme) are verified by converting sRGB to **linear RGB**, applying the **Machado, Oliveira & Fernandes (2009)** severity 1.0 matrices (`protan`, `deutan`, `tritan`), and computing CIE76 L*a*b* ΔE. Every single pair across Light, Light HC, Dark, and Dark HC achieves **ΔE76 ≥ 14.1 under protanopia and ≥ 14.5 under deuteranopia** (and ≥ 10.9 under tritanopia) with zero contrast compromises. Primary series `--chart-1` carries Castiron Lavender (`#542ba6` light / `#b8a6f8` dark), `--chart-2` carries Cobalt/Azure Blue, and `--macro-energy` / `--chart-3` use Cool Teal (`#0c877c` / `#2fd4a5`) so energy metrics stay visually distinct from lavender interactive controls. **Hard rule in `ChartContainer` and `MacroSummary`: no series or macro may ever rely on colour alone.** Every chart series pairs colour with a distinct dash pattern or marker shape plus a plain-English summary and data-table toggle, and every macro bar/ring segment/total always displays its explicit text label (`P`, `C`, `F`, or energy unit):
@@ -149,6 +152,7 @@ Chart series 1–6 (`15` pairs per theme) and the 4 core macro colours (`--macro
 
 | Token | Size | Line height | Weight | Use |
 |---|---|---|---|---|
+| `--text-2xs` | `0.6875rem` | `1.3` | `700` | Uppercase section & KPI micro-labels (`--tracking-caps: 0.06em`, `--text-tertiary`) |
 | `--text-xs` | `0.75rem` | `1.35` | `500` | Provenance pills, table column labels, chart axis ticks, timestamps |
 | `--text-sm` | `0.875rem` | `1.4` | `400/500` | Secondary metadata, logger `Previous` column, helper text, error hints |
 | `--text-base` | `1rem` | `1.5` | `400/500` | Primary body copy, list rows, form inputs (≥ 16 px prevents iOS Safari auto-zoom) |
@@ -168,12 +172,13 @@ Chart series 1–6 (`15` pairs per theme) and the 4 core macro colours (`--macro
 |---|---|---|
 | Phone (`--bp-phone`) | `390px` (tested down to `320px`) | Single column, bottom tab bar (`56px + safe-bottom`), bottom sheets |
 | Tablet (`--bp-tablet`) | `768px` | Centered 2-column card grid (max `840px`), bottom tab bar, centered modal sheets |
-| Desktop (`--bp-desktop`) | `1024px` | Persistent `240px` left sidebar + main content; split panes activate (`1fr` + `420px`) |
+| Desktop (`--bp-desktop`) | `1024px` | Persistent `248px` (`--sidebar-w`) left sidebar + main content; split panes activate (`1fr` + `420px`) |
+| Rail (`--bp-rail` / `--breakpoint-rail: 75rem`) | `1200px` | Today activates its 2-region grid (`minmax(0, 1fr)` main column + `336px` right `<aside>` rail) |
 | Wide (`--bp-wide`) | `1440px` (tested up to `2560px`) | Centered shell max `1440px` (`--shell-max-w`) so reading widths never over-stretch |
 
 ### Spacing & radii
-- **Base rhythm:** 4 px increments (`--space-1` = 4 px through `--space-16` = 64 px). Page outer padding is `--space-4` (16 px) on phone and `--space-6` (24 px) on desktop. Card internal padding is `--space-4` (16 px; `--space-3` = 12 px on compact phone cards such as logger exercise cards); gap between stacked cards is `--space-3` (12 px) on phone and `--space-4` (16 px) on desktop.
-- **Radii:** Inputs & buttons `--radius-md` (10 px), cards `--radius-lg` (14 px), bottom sheets & modals `--radius-xl` (20 px top corners on sheets), pills/badges `--radius-full`.
+- **Base rhythm:** 4 px increments (`--space-1` = 4 px through `--space-16` = 64 px). Page outer padding is `--space-4` (16 px) on phone and `--space-6` (24 px) on desktop. Card internal padding is `--space-3` (12 px) on phone and `--space-5` (20 px) on desktop; gap between stacked cards is `--space-3` (12 px) on phone and `--space-4` (16 px) on desktop.
+- **Radii (Graphite Grid):** Buttons & compact controls `--radius-sm` (8 px), inputs & cards `--radius-md` (10 px), sheets & modals `--radius-lg` (14 px), pills/badges `--radius-full`.
 - **Elevation:** Relies primarily on surface step luminance (`--surface-canvas` → `--surface-raised` → `--surface-overlay`) paired with 1 px `--border-subtle` / `--border-default` hairlines and theme-tuned shadows (`--shadow-sm` on cards, `--shadow-lg` on sheets/modals — crisp neutral shadows in Light, deeper ambient shadows in Dark).
 
 ### Touch targets & safe areas

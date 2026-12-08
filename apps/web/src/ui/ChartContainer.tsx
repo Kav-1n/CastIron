@@ -155,7 +155,7 @@ export function ChartContainer<R extends string = string>({
         // and apply only if CSS custom properties resolve empty.
         const axisColor = readCssColor('--chart-axis', '#a5b0be');
         const gridColor = readCssColor('--chart-grid', '#262e3a');
-        const width = Math.max(260, Math.floor(container.clientWidth) || 320);
+        const width = Math.max(120, Math.floor(container.clientWidth) || 260);
 
         const uplotSeries: uPlot.Series[] = [
           {},
@@ -224,7 +224,7 @@ export function ChartContainer<R extends string = string>({
           resizeObserver = new ResizeObserver((entries) => {
             const entry = entries[0];
             if (!entry || !instance) return;
-            const nextWidth = Math.max(260, Math.floor(entry.contentRect.width));
+            const nextWidth = Math.max(120, Math.floor(entry.contentRect.width));
             instance.setSize({ width: nextWidth, height });
           });
           resizeObserver.observe(container);
@@ -252,7 +252,7 @@ export function ChartContainer<R extends string = string>({
     <section
       data-ui="card"
       aria-labelledby={titleId}
-      className={`flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)] ${className}`.trim()}
+      className={`flex min-w-0 flex-col gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)] ${className}`.trim()}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">

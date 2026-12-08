@@ -8,6 +8,7 @@ export * from './Dialog';
 export * from './Feedback';
 export * from './Menu';
 export * from './NumberField';
+export * from './PageHeader';
 export * from './Progress';
 export * from './RadioGroup';
 export * from './Select';

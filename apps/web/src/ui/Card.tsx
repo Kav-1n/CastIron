@@ -2,18 +2,28 @@ import { useId, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 export type CardVariant = 'default' | 'interactive' | 'compact' | 'highlight';
+export type CardHeaderVariant = 'default' | 'banded';
 
-const CARD_VARIANTS: Readonly<Record<CardVariant, string>> = {
-  default: 'p-4',
-  interactive: 'p-4 transition-colors duration-[var(--duration-fast)] hover:border-line-strong',
+const CARD_PADDING: Readonly<Record<CardVariant, string>> = {
+  default: 'p-3 lg:p-5',
+  interactive: 'p-3 lg:p-5',
   compact: 'p-3',
-  highlight: 'p-4 border-l-4 border-l-info',
+  highlight: 'p-3 lg:p-5',
+};
+
+const CARD_SURFACE_ACCENT: Readonly<Record<CardVariant, string>> = {
+  default: '',
+  interactive:
+    'motion-safe:transition-colors duration-[var(--duration-fast)] hover:border-line-strong',
+  compact: '',
+  highlight: 'border-l-[3px] border-l-accent',
 };
 
 export interface CardProps {
   readonly title?: string;
   readonly headingLevel?: 2 | 3;
   readonly headerAction?: ReactNode;
+  readonly headerVariant?: CardHeaderVariant;
   readonly footer?: ReactNode;
   readonly variant?: CardVariant;
   readonly className?: string;
@@ -24,6 +34,7 @@ export function Card({
   title,
   headingLevel = 2,
   headerAction,
+  headerVariant = 'default',
   footer,
   variant = 'default',
   className = '',
@@ -31,30 +42,51 @@ export function Card({
 }: CardProps) {
   const titleId = useId();
   const HeadingTag = headingLevel === 3 ? 'h3' : 'h2';
+  const banded = headerVariant === 'banded';
+  const hasHeader = Boolean(title || headerAction);
 
   return (
     <section
       data-ui="card"
+      data-highlight={variant === 'highlight' ? 'true' : undefined}
       aria-labelledby={title ? titleId : undefined}
-      className={`flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised shadow-[var(--shadow-sm)] ${CARD_VARIANTS[variant]} ${className}`.trim()}
+      className={`flex flex-col rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised shadow-[var(--shadow-sm)] ${CARD_SURFACE_ACCENT[variant]} ${banded ? 'overflow-hidden' : `gap-3 ${CARD_PADDING[variant]}`} ${className}`.trim()}
     >
-      {title || headerAction ? (
-        <div className="flex min-w-0 items-center justify-between gap-2">
+      {hasHeader ? (
+        <div
+          className={
+            banded
+              ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line-subtle bg-surface-sunken px-3 py-2.5 lg:px-5 lg:py-3'
+              : 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2'
+          }
+        >
           {title ? (
             <HeadingTag
               id={titleId}
-              className="m-0 min-w-0 truncate text-[length:var(--text-lg)] font-semibold leading-snug text-fg"
+              className="m-0 min-w-0 text-[length:var(--text-lg)] font-bold leading-snug tracking-[var(--tracking-tight)] text-fg [overflow-wrap:anywhere]"
             >
               {title}
             </HeadingTag>
           ) : (
             <span />
           )}
-          {headerAction ? <div className="shrink-0">{headerAction}</div> : null}
+          {headerAction ? (
+            <div className="flex max-w-full flex-wrap items-center gap-2">{headerAction}</div>
+          ) : null}
         </div>
       ) : null}
-      <div className="min-w-0">{children}</div>
-      {footer ? <div className="border-t border-line-subtle pt-3">{footer}</div> : null}
+      <div className={banded ? `min-w-0 ${CARD_PADDING[variant]}` : 'min-w-0'}>{children}</div>
+      {footer ? (
+        <div
+          className={
+            banded
+              ? 'border-t border-line-subtle px-3 py-3 lg:px-5'
+              : 'border-t border-line-subtle pt-3'
+          }
+        >
+          {footer}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -75,14 +107,14 @@ export function ListGroup({ title, className = '', children }: ListGroupProps) {
       {title ? (
         <h2
           id={headingId}
-          className="m-0 px-1 text-[length:var(--text-xs)] font-semibold tracking-wider text-fg-muted uppercase"
+          className="m-0 px-1 text-[length:var(--text-2xs)] font-bold tracking-[var(--tracking-caps)] text-fg-tertiary uppercase"
         >
           {title}
         </h2>
       ) : null}
       <div
         data-ui="card"
-        className="divide-y divide-line-subtle overflow-hidden rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised shadow-[var(--shadow-sm)]"
+        className="divide-y divide-line-subtle overflow-hidden rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised shadow-[var(--shadow-sm)]"
       >
         {children}
       </div>
@@ -110,7 +142,7 @@ export function ListRowContent({
 }: ListRowProps) {
   return (
     <div
-      className={`flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-2.5 ${className}`.trim()}
+      className={`flex min-h-[52px] w-full items-center justify-between gap-3 px-3.5 py-2.5 lg:px-4 ${className}`.trim()}
     >
       <div className="flex min-w-0 items-center gap-3">
         {leadingIcon ? (
@@ -119,7 +151,9 @@ export function ListRowContent({
           </span>
         ) : null}
         <div className="flex min-w-0 flex-col">
-          <span className="text-[length:var(--text-base)] font-medium text-fg">{title}</span>
+          <span className="text-[length:var(--text-base)] font-medium text-fg [overflow-wrap:anywhere]">
+            {title}
+          </span>
           {subtitle ? (
             <span className="text-[length:var(--text-sm)] text-fg-muted">{subtitle}</span>
           ) : null}
@@ -127,7 +161,9 @@ export function ListRowContent({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {trailing ? (
-          <span className="text-[length:var(--text-sm)] text-fg-muted">{trailing}</span>
+          <span className="text-[length:var(--text-sm)] tabular-nums text-fg-muted">
+            {trailing}
+          </span>
         ) : null}
         {showChevron ? (
           <ChevronRight className="h-4 w-4 shrink-0 text-fg-tertiary" aria-hidden="true" />

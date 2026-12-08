@@ -4,8 +4,8 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 
 ### Universal rules across all components
 - **Touch targets:** Every interactive control has a minimum hit area of `44×44 px` (`--target-min`). Compact visual pills expand hit space with invisible padding or `::after` hit slop. *Reflow exception (CH-1, 2026-12-08):* in dense 7-column day strips such as the diary week strip (`NU-9`), each day link keeps the full `44×44 px` hit area at `390×844` (100% text), and below `390 px` (down to `320 px`) or at `200%` text size it shrinks horizontally with its `minmax(0, 1fr)` column while staying at least `44 px` tall and never under `24 px` wide (WCAG 2.5.8 AA), avoiding sideways scrolling.
-- **Focus visibility:** One consistent focus style everywhere — `outline: 3px solid var(--focus-ring); outline-offset: 2px;` (uses React Aria `data-focus-visible`), including `TextField`, `NumberField`, `Select`, and `SetCompleteSwitch`. Never suppress `outline` or drop to a thinner `2px` border-only focus indicator.
-- **Reduced motion:** All transitions use `--duration-*` tokens that collapse to `0.01ms` under `prefers-reduced-motion: reduce`.
+- **Focus visibility:** One consistent focus style everywhere — `outline: 2px solid var(--focus-ring); outline-offset: 2px;` (uses React Aria `data-focus-visible`), including `TextField`, `NumberField`, `Select`, and `SetCompleteSwitch` (with `2px solid Highlight` in forced colours). Never suppress `outline` or drop to a border-only focus indicator.
+- **Reduced motion:** All transitions use `motion-safe:` utilities and `--duration-*` tokens that collapse to `0.01ms` under `prefers-reduced-motion: reduce`.
 - **Disabled state:** Use React Aria `isDisabled` (`data-disabled`) styled consistently with semantic tokens (`color: var(--text-disabled); background-color: var(--surface-sunken); border-color: var(--border-subtle); cursor: not-allowed;`) rather than dimming whole components with `opacity`. Opacity reduction (`0.6`) is reserved strictly for decorative icons inside disabled buttons. Per WCAG 2.2 SC 1.4.3, disabled controls are exempt from minimum contrast requirements.
 - **Loading state:** Inline 16 px CSS spinner (static icon under reduced motion) + `aria-busy="true"`; button retains its width to prevent layout shift.
 
@@ -22,7 +22,8 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
   - `danger`: `--status-danger` fill, `--text-on-status` text (strictly destructive actions: delete account/record).
   - `soft`: `--accent-soft` fill, `--accent-text` text (for secondary emphasis like `+ Add set`).
 - **Sizes:** `sm` (height 44 px hit, 36 px visual pill on desktop ≥ 1024 px only; full 44 px on touch), `md` (default, 44 px height, `1rem` text), `lg` (50 px height, onboarding/primary workout CTA).
-- **States:** `default`, `hover` (`--accent-hover` / `--surface-interactive-hover`), `pressed` (`data-pressed`: `--accent-pressed` / `--surface-interactive-pressed`, `scale(0.985)`), `focus` (`3px` `--focus-ring`), `disabled` (`data-disabled`), `loading` (replaces leading icon with spinner, `isPending` blocks repeat clicks), `error` (not applicable directly; form errors surface near submit).
+- **States:** `default`, `hover` (`--accent-hover` / `--surface-interactive-hover`), `pressed` (`data-pressed`: `--accent-pressed` / `--surface-interactive-pressed`, `scale(0.985)`), `focus` (`2px` `--focus-ring`, `2px` offset), `disabled` (`data-disabled`), `loading` (replaces leading icon with `motion-safe:` spinner, `isPending` sets `data-pending`, `aria-busy`, `aria-disabled`, blocks repeat clicks, and announces via a polite `role="status"` live region kept mounted and empty in the DOM before the first press), `error` (not applicable directly; form errors surface near submit).
+- **Shape:** `--radius-sm` (8 px).
 - **React Aria primitive:** `Button` (`isPending` supported in RAC 1.x).
 - **Keyboard & SR:** `Enter`/`Space` activates; `aria-busy` when pending; never put links in `<button>` (use React Aria `Link` or TanStack `Link` styled identically).
 - **Touch target:** `min-h-[44px] min-w-[44px]`.
@@ -103,21 +104,23 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
   - `SegmentedControl`: pill-track `--surface-sunken` container with sliding/selected `--surface-raised` segment (used for Diary `Sections | Timeline`, `Remaining | Consumed`, chart ranges `7D | 30D | 90D | All`, `Metric | Imperial`).
 - **States:** `default`, `hover`, `pressed`, `selected` (`--text-primary` semibold + indicator/raised pill), `focus`, `disabled`, `loading` (n/a), `error` (n/a).
 - **React Aria primitive:** `Tabs`, `TabList`, `Tab`, `TabPanel`; `ToggleButtonGroup` (`selectionMode="single"`, `disallowEmptySelection`) for `SegmentedControl`.
-- **Keyboard & SR:** `ArrowLeft`/`ArrowRight` moves selection/focus across tabs (`Home`/`End` first/last); `role="tablist"` / `role="radiogroup"`.
+- **Keyboard & SR:** `ArrowLeft`/`ArrowRight` (and `ArrowUp`/`ArrowDown`, `Home`/`End`) move focus **and immediately select** across both `Tabs` and `SegmentedControl` (APG radio pattern); `role="tablist"` / `role="radiogroup"`. `SegmentedControl` accepts either `aria-label` or `aria-labelledby`.
 - **Touch target:** Every tab/segment `min-h-[44px]`. On 390 px screens, > 4 tabs horizontally scroll with visible fade cues (never squish labels below readable size).
 
-### 3.2 `Card` & `TodayCard`
-- **Anatomy:** `--surface-raised` container, `1px solid var(--border-subtle)`, `--radius-lg` (14 px), `--shadow-sm`, `padding: var(--space-4)`. Optional header row (title `h2`/`h3` + optional right action link/button), body, optional footer.
-- **Variants:** `default` (static), `interactive` (entire card is a link/button with hover border `--border-strong`), `compact` (summary tiles), `highlight` (`--accent-soft` / `--status-info-soft` left 4 px accent bar for Check-in Due or Progression Tip).
+### 3.2 `Card`, `PageHeader` & `TodayCard`
+- **`Card` anatomy (Graphite Grid):** `--surface-raised` container, `1px solid var(--border-subtle)`, `--radius-md` (10 px), `--shadow-sm`, `p-3 lg:p-5` (12 px phone / 20 px desktop). Header wraps cleanly (`flex-wrap`, `[overflow-wrap:anywhere]`, never `truncate`): title (`h2`/`h3`, `font-bold tracking-[var(--tracking-tight)]`) comes first, and up to three header action buttons wrap beneath on narrow viewports with zero title clipping at 320 px. Optional `headerVariant="banded"` renders a recessed `--surface-sunken` header band separated by a 1 px `--border-subtle` hairline.
+- **`Card` variants:** `default` (static), `interactive` (entire card is a link/button with hover border `--border-strong`), `compact` (summary tiles), `highlight` (`3px` lavender `--accent` left bar with `data-highlight="true"`, switching to `3px solid Highlight` in forced colours, used for active workouts, install/kit-check notices, and progression callouts).
+- **`ListGroup` & `ListRowContent`:** Section headings use the caps micro-label style (`--text-2xs`, `700`, uppercase, `--tracking-caps`, `--text-tertiary`); list rows are `min-h-[52px]` with `tabular-nums`.
+- **`PageHeader` (`ui/PageHeader.tsx`):** Wrapping screen header rendering the page's single `<h1>` (`font-bold tracking-[var(--tracking-tight)]`, never truncated), optional subtitle, optional 44×44 back link with accessible name, up to two actions (`actionsLayout: 'inline' | 'stacked-mobile'`), optional `below` slot, and optional `sticky` header bar.
 - **States:** `default`, `hover` (interactive only), `pressed` (interactive only), `focus`, `disabled`, `loading` (skeleton shimmer/pulse respecting reduced motion), `error` (inline retry state inside card).
 - **React Aria primitive:** `<section aria-labelledby={titleId}>` for static cards; `Link` or `Button` wrapper for interactive cards (never nest buttons inside clickable cards — use stretched-link pattern or explicit header action).
-- **Keyboard & SR:** Clear heading hierarchy (`h2` per Today card); `TodayCard` conforms to `ARCH §3.4` registry `{ id, order, Component }`.
-- **Touch target:** Header actions `≥ 44×44 px`.
+- **Keyboard & SR:** Clear heading hierarchy (`h1` in `PageHeader`, `h2` per Today card); `TodayCard` conforms to `ARCH §3.4` registry `{ id, order, Component }`.
+- **Touch target:** Header actions & back links `≥ 44×44 px`.
 
 ### 3.3 `Sheet` (Bottom Sheet / Desktop Side Drawer) & `ModalDialog`
-- **Anatomy:** Dimmed `--backdrop-scrim` + container (`--surface-overlay`, `--shadow-lg`).
-  - **Mobile (`< 768 px`):** Bottom sheet (`--radius-xl` top corners, top drag handle decorative, sticky header with title + `44×44 px` Close button, scrollable body, sticky footer padded by `--safe-bottom`).
-  - **Desktop (`≥ 768 px`):** Centered modal (`max-w-[520px]`, `--radius-xl`) or right-hand drawer (`w-[440px]`, full height) for editors like Food Serving or Plate Calculator.
+- **Anatomy:** Dimmed `--backdrop-scrim` + container (`--surface-overlay`, `--shadow-lg`). Inner `<Dialog>` and scroll container both carry `min-h-0` so long content scrolls inside the sheet/modal without overflowing the viewport.
+  - **Mobile (`< 768 px`):** Bottom sheet (`--radius-lg` top corners, top drag handle decorative, sticky header with title + `44×44 px` Close button, scrollable body, sticky footer padded by `--safe-bottom`).
+  - **Desktop (`≥ 768 px`):** Centered modal (`max-w-[520px]`, `--radius-lg`) or right-hand drawer (`w-[440px]`, full height) for editors like Food Serving or Plate Calculator.
 - **Variants:** `sheet`, `modal`, `alert` (`AlertDialog`, `role="alertdialog"`, non-dismissable by scrim click for destructive actions like Delete Account, Reset Account, Discard Workout).
 - **States:** `default` (open), `loading` (disabled primary CTA + spinner while Argon2id/API runs), `error` (inline error banner inside dialog body).
 - **React Aria primitive:** `ModalOverlay`, `Modal`, `Dialog`, `Heading slot="title"`.
@@ -133,7 +136,7 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **Touch target:** Action and dismiss buttons `44×44 px`.
 
 ### 3.5 `Banner`
-- **Anatomy:** Inline full-width alert card (`--radius-md`, `4px` left semantic border + `-soft` background + icon + text + optional 1–2 action buttons + optional dismiss).
+- **Anatomy:** Inline full-width alert card (`--radius-md`, `1px solid var(--border-subtle)`, `3px` left semantic border + `-soft` background + icon + text + optional 1–2 action buttons + optional dismiss).
 - **Variants:** `info` (iOS Install guide, warm-up progress), `warning` (offline when network action requested, `"Check the label"`, below-BMR caution), `danger` (sync `needsAttention` error), `readonly` (`"Update Castiron to edit this"` for records with newer schema `v`, ARCH §4.7), `wellbeing` (calm neutral `--surface-sunken` for 14-day low-intake check-in WB-5).
 - **States:** `default`, `hover`/`focus` on actions, `disabled`, `loading` (e.g. retrying sync).
 - **React Aria primitive:** `<div role="status">` (polite) or `<div role="alert">` (urgent errors) with React Aria `Button`/`Link`.
@@ -278,7 +281,7 @@ Every component below must attach its `data-ui` attribute (and listed child clas
 | Component | Attribute / hook | Child / state hooks | Forced-colors rule |
 |---|---|---|---|
 | `Button`, `IconButton`, `ToggleButton`, `Select` trigger, `NumberField` steppers | `data-ui="control"` | Native `button`/`input`/`select` also matched | `1px solid ButtonText` border |
-| `Card`, `TodayCard` | `data-ui="card"` | — | `1px solid CanvasText` border |
+| `Card`, `TodayCard` | `data-ui="card"` | `data-highlight="true"` | `1px solid CanvasText` border (+ `border-left: 3px solid Highlight` when highlighted) |
 | `Sheet` | `data-ui="sheet"` | — | `1px solid CanvasText` border |
 | `ModalDialog`, `AlertDialog`, `KeyboardShortcutsDialog` | `data-ui="dialog"` | — | `1px solid CanvasText` border |
 | `Toast`, `UndoToast` | `data-ui="toast"` | — | `1px solid CanvasText` border |

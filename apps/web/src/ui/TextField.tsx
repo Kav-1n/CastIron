@@ -64,7 +64,7 @@ export function TextField({
         ) : null}
         <Input
           {...(placeholder !== undefined ? { placeholder } : {})}
-          className={`min-h-[44px] w-full rounded-[var(--radius-md)] border bg-surface-raised px-3 text-[length:var(--text-base)] text-fg placeholder:text-fg-tertiary transition-colors duration-[var(--duration-fast)] ${leadingIcon ? 'pl-10' : ''} ${isPassword || trailingSuffix ? 'pr-12' : ''} ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed`}
+          className={`min-h-[44px] w-full rounded-[8px] border bg-surface-raised px-3 text-[length:var(--text-base)] text-fg placeholder:text-fg-tertiary motion-safe:transition-colors duration-[var(--duration-fast)] ${leadingIcon ? 'pl-10' : ''} ${isPassword || trailingSuffix ? 'pr-12' : ''} ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed`}
         />
         {isPassword ? (
           <AriaButton
@@ -73,7 +73,7 @@ export function TextField({
             onPress={() => {
               setShowPassword((prev) => !prev);
             }}
-            className="absolute right-0 inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] text-fg-muted hover:text-fg cursor-pointer"
+            className="absolute right-0 inline-flex h-[44px] w-[44px] items-center justify-center rounded-[8px] text-fg-muted hover:text-fg cursor-pointer"
           >
             {showPassword ? (
               <EyeOff className="h-5 w-5" aria-hidden="true" />
@@ -134,7 +134,7 @@ export function TextAreaField({
       <TextArea
         rows={rows}
         {...(placeholder !== undefined ? { placeholder } : {})}
-        className={`min-h-[88px] w-full rounded-[var(--radius-md)] border bg-surface-raised p-3 text-[length:var(--text-base)] text-fg placeholder:text-fg-tertiary transition-colors duration-[var(--duration-fast)] ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed`}
+        className={`min-h-[88px] w-full rounded-[8px] border bg-surface-raised p-3 text-[length:var(--text-base)] text-fg placeholder:text-fg-tertiary motion-safe:transition-colors duration-[var(--duration-fast)] ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed`}
       />
       <FieldError className="flex items-center gap-1.5 text-[length:var(--text-sm)] text-danger-text">
         {({ defaultChildren }) => (
@@ -177,11 +177,11 @@ export function SearchInput({
         />
         <Input
           placeholder={placeholder}
-          className="min-h-[44px] w-full rounded-[var(--radius-md)] border border-line-control bg-surface-raised py-2 pr-11 pl-9 text-[length:var(--text-base)] text-fg placeholder:text-fg-tertiary hover:border-line-strong data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled [&::-webkit-search-cancel-button]:hidden"
+          className="min-h-[44px] w-full rounded-[8px] border border-line-control bg-surface-raised py-2 pr-11 pl-9 text-[length:var(--text-base)] text-fg placeholder:text-fg-tertiary motion-safe:transition-colors duration-[var(--duration-fast)] hover:border-line-strong data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled [&::-webkit-search-cancel-button]:hidden"
         />
         <AriaButton
           aria-label="Clear search"
-          className="absolute right-0 inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] text-fg-muted hover:text-fg cursor-pointer group-data-[empty]:hidden"
+          className="absolute right-0 inline-flex h-[44px] w-[44px] items-center justify-center rounded-[8px] text-fg-muted hover:text-fg cursor-pointer group-data-[empty]:hidden"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </AriaButton>

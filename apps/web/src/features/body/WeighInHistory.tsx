@@ -50,7 +50,7 @@ export function WeighInHistory({ rows, points, unit, onEdit }: WeighInHistoryPro
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="w-full max-w-full min-w-0 overflow-x-auto">
+      <div className="relative w-full max-w-full min-w-0 overflow-x-auto">
         <table className="w-full min-w-0 border-collapse text-left text-[length:var(--text-sm)] text-fg">
           <caption className="sr-only">Recent weigh-ins</caption>
           <thead>

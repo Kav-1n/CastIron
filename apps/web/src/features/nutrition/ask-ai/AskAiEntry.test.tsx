@@ -91,7 +91,10 @@ describe('Add Food, Quick tab: Ask AI entry', () => {
     expect(link).toHaveAttribute('href', `/food/${DAY}/ask-ai?section=${LUNCH}`);
     const toggle = screen.getByRole('radiogroup', { name: 'Quick add mode' });
     expect(toggle.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(link.parentElement).toBe(toggle.parentElement);
+    const row = link.parentElement;
+    expect(row).toHaveAttribute('data-quick-mode-row');
+    expect(row).toContainElement(toggle);
+    expect(row?.lastElementChild).toBe(link);
   });
 
   it('carries only the section: no query, meal or photo in the link', () => {

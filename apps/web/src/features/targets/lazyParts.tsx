@@ -1,12 +1,13 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import { retryableLazy } from '@/lib/quietLazy';
 
-const LazyLowIntakeCard = lazy(() =>
+const LazyLowIntakeCard = retryableLazy(() =>
   import('./TodayCards').then((module) => ({ default: module.LowIntakeCard })),
 );
-const LazySetupCard = lazy(() =>
+const LazySetupCard = retryableLazy(() =>
   import('./TodayCards').then((module) => ({ default: module.TargetsSetupCard })),
 );
-const LazyWellbeingSettings = lazy(() =>
+const LazyWellbeingSettings = retryableLazy(() =>
   import('./wellbeing/WellbeingSettings').then((module) => ({ default: module.WellbeingSettings })),
 );
 

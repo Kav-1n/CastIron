@@ -73,7 +73,7 @@ export function Select<T extends string = string>({
       ) : null}
       <AriaButton
         data-ui="control"
-        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border bg-surface-raised px-3 text-left text-[length:var(--text-base)] text-fg transition-colors duration-[var(--duration-fast)] cursor-pointer ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed`}
+        className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[8px] border bg-surface-raised px-3 text-left text-[length:var(--text-base)] text-fg motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed`}
       >
         <SelectValue className="truncate data-[placeholder]:text-fg-tertiary" />
         <ChevronDown className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
@@ -95,7 +95,7 @@ export function Select<T extends string = string>({
             <ListBoxItem
               id={item.id}
               textValue={item.label}
-              className="flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-[length:var(--text-base)] text-fg outline-none cursor-pointer data-[focused]:bg-surface-interactive data-[selected]:bg-surface-selected data-[selected]:font-semibold data-[selected]:text-accent-text"
+              className="flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-[length:var(--text-base)] text-fg outline-none cursor-pointer data-[focused]:bg-surface-interactive-hover data-[selected]:bg-surface-selected data-[selected]:font-semibold data-[selected]:text-accent-text"
             >
               {({ isSelected }) => (
                 <>
@@ -173,11 +173,11 @@ export function ComboBox<T extends string = string>({
       <div className="relative flex items-center">
         <Input
           placeholder={placeholder}
-          className={`min-h-[44px] w-full rounded-[var(--radius-md)] border bg-surface-raised py-2 pr-11 pl-3 text-[length:var(--text-base)] text-fg placeholder:text-fg-tertiary ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled`}
+          className={`min-h-[44px] w-full rounded-[8px] border bg-surface-raised py-2 pr-11 pl-3 text-[length:var(--text-base)] text-fg placeholder:text-fg-tertiary motion-safe:transition-colors duration-[var(--duration-fast)] ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:text-fg-disabled`}
         />
         <AriaButton
           aria-label={`Open ${label} options`}
-          className="absolute right-0 inline-flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-md)] text-fg-muted hover:text-fg cursor-pointer"
+          className="absolute right-0 inline-flex h-[44px] w-[44px] items-center justify-center rounded-[8px] text-fg-muted hover:text-fg cursor-pointer"
         >
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </AriaButton>
@@ -199,7 +199,7 @@ export function ComboBox<T extends string = string>({
             <ListBoxItem
               id={item.id}
               textValue={item.label}
-              className="flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-[length:var(--text-base)] text-fg outline-none cursor-pointer data-[focused]:bg-surface-interactive data-[selected]:bg-surface-selected data-[selected]:font-semibold data-[selected]:text-accent-text"
+              className="flex min-h-[44px] items-center justify-between gap-2 rounded-[var(--radius-sm)] px-3 py-2 text-[length:var(--text-base)] text-fg outline-none cursor-pointer data-[focused]:bg-surface-interactive-hover data-[selected]:bg-surface-selected data-[selected]:font-semibold data-[selected]:text-accent-text"
             >
               {({ isSelected }) => (
                 <>

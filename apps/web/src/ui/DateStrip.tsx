@@ -167,7 +167,7 @@ export function DateStrip({ day, onChange, today = todayDay(), className = '' }:
                         selectDay(cellDay);
                         setPickerOpen(false);
                       }}
-                      className={`inline-flex h-[44px] w-full items-center justify-center rounded-[var(--radius-md)] text-[length:var(--text-sm)] font-medium transition-colors cursor-pointer ${isSelected ? 'bg-accent font-semibold text-fg-on-accent' : isTodayCell ? 'border border-accent text-accent-text hover:bg-accent-soft' : 'text-fg hover:bg-surface-interactive'}`}
+                      className={`inline-flex h-[44px] w-full items-center justify-center rounded-[8px] text-[length:var(--text-sm)] font-medium motion-safe:transition-colors cursor-pointer ${isSelected ? 'bg-accent font-semibold text-fg-on-accent' : isTodayCell ? 'border border-accent text-accent-text hover:bg-accent-soft' : 'text-fg hover:bg-surface-interactive-hover'}`}
                     >
                       {dayNum}
                     </button>

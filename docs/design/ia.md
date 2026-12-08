@@ -7,7 +7,7 @@ Defines the navigation shell, route mapping, split-pane rules, global add flow, 
 ## 1. Navigation model
 
 ### 1.1 iPhone & Tablet (`< 1024 px`)
-- **Persistent 5-tab bottom bar** (`height: 56px + var(--safe-bottom)`, `z-index: var(--z-nav)`):
+- **Persistent 5-tab bottom bar** (`min-height: 56px + var(--safe-bottom)`, `z-index: var(--z-nav)`): uses a `flex` container (`overflow-x-auto`) with `min-w-[max(20%,44px)] flex-1 shrink-0 whitespace-nowrap` tabs and a `3px` top active indicator bar + bold label (non-colour cue). At 100% text all 5 tabs fill the bar evenly; at 200% text on 390/320 px labels never collide or clip and every tab retains its accessible name and `≥ 44×44 px` hit target.
 
 | Order | Tab label | Icon (`lucide-react`) | Root route | Owns |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Grouped in calm, scannable lists with concise status subtitles:
    - **Diagnostics** (`/diagnostics`) — storage, sync queue, logs
 
 ### 1.3 Desktop (`≥ 1024 px`, optimised for `1440×900`)
-- **Persistent left sidebar** (`width: 240px`, full viewport height, `--surface-sunken` background with `1px solid var(--border-subtle)` right border):
+- **Persistent left sidebar** (`width: 248px` / `--sidebar-w`, full viewport height, recessed `--surface-sunken` background with `1px solid var(--border-subtle)` right border; active item has a `3px` `--accent` left bar, `--surface-selected` fill, and bold weight so it never relies on colour alone):
   - **Header:** Castiron mark (`24px`) + `"Castiron"` wordmark + global **`+ Add`** primary button (`⌘K` / `n`).
   - **Primary nav:** `Today` (`/today`), `Food` (`/food`), `Train` (`/train`), `Progress` (`/progress`), `Body` (`/body`).
   - **Secondary nav (divider):** `Targets` (`/targets`), `Food Library` (`/food/library/foods`), `Settings` (`/settings`), `Account` (`/account`), `Data` (`/data`), `About` (`/about`).
@@ -66,7 +66,7 @@ Every route from `docs/ARCHITECTURE.md` §3.3 maps to its shell region, lazy fea
 | `/` | Redirect | Redirect | Redirects to `/welcome` (first run) or `/today` | [`screens/today.md`](./screens/today.md) |
 | `/welcome` | Full screen | Centered card | No chrome | [`screens/onboarding.md`](./screens/onboarding.md) |
 | `/onboarding/$step` | Full screen | Centered stepper | No chrome (`units`, `focus`, `profile`, `goal`, `program`, `summary`) | [`screens/onboarding.md`](./screens/onboarding.md) |
-| `/today` | Tab 1 (Today) | Sidebar → Today | Single col (phone) / 2-col masonry grid (desktop) | [`screens/today.md`](./screens/today.md) |
+| `/today` | Tab 1 (Today) | Sidebar → Today | Single col (`< 1200 px`) / Main column + `336 px` right `<aside>` rail (`≥ 1200 px`, `--bp-rail`) | [`screens/today.md`](./screens/today.md) |
 | `/food` | Redirect | Redirect | Redirects to `/food/<today YYYY-MM-DD>` | [`screens/food.md`](./screens/food.md) |
 | `/food/$day` | Tab 2 (Food) | Sidebar → Food | Single col (phone) / Split pane w/ Add Food (desktop) | [`screens/food.md`](./screens/food.md) |
 | `/food/$day/add` | Sub-route of Food | Split pane or focused sheet | Tabs: `search`, `recent`, `frequent`, `mine`, `quick` | [`screens/food.md`](./screens/food.md) |
