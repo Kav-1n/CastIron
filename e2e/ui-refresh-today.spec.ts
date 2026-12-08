@@ -198,7 +198,7 @@ async function installClsObserver(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
     const win = window as unknown as {
       __clsValue: number;
-      __clsEntries: { value: number; startTime: number }[];
+      __clsEntries: { value: number; startTime: number; nodes: string[] }[];
     };
     win.__clsValue = 0;
     win.__clsEntries = [];
@@ -206,10 +206,29 @@ async function installClsObserver(context: BrowserContext): Promise<void> {
     try {
       const obs = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          const shift = entry as PerformanceEntry & { value?: number; hadRecentInput?: boolean };
+          const shift = entry as PerformanceEntry & {
+            value?: number;
+            hadRecentInput?: boolean;
+            sources?: {
+              node?: Node;
+              previousRect: DOMRectReadOnly;
+              currentRect: DOMRectReadOnly;
+            }[];
+          };
           if (!shift.hadRecentInput && typeof shift.value === 'number') {
             win.__clsValue += shift.value;
-            win.__clsEntries.push({ value: shift.value, startTime: shift.startTime });
+            win.__clsEntries.push({
+              value: Number(shift.value.toFixed(4)),
+              startTime: Math.round(shift.startTime),
+              nodes: (shift.sources ?? []).map((s) => {
+                const n = s.node;
+                const label =
+                  n instanceof Element
+                    ? `${n.tagName}.${String(n.className).slice(0, 40)}|${n.textContent.slice(0, 30)}`
+                    : String(n?.nodeName);
+                return `${label} y${String(Math.round(s.previousRect.y))}->${String(Math.round(s.currentRect.y))}`;
+              }),
+            });
           }
         }
       });
@@ -353,6 +372,117 @@ test.describe('UI-refresh Part A — Today & Shell', () => {
       expect(result.median, `CLS median for ${key} (runs: ${result.runs.join(', ')})`).toBeLessThan(
         0.05,
       );
+    }
+  });
+
+  test('[A5-throttled] Today CLS stays under 0.05 under 4x CPU throttling (median of 5 true-cold loads) for default, check-in due, and low intake', async ({
+    browser,
+    baseURL,
+  }, testInfo) => {
+    test.skip(
+      browser.browserType().name() !== 'chromium',
+      'CDP Emulation.setCPUThrottlingRate and Layout Instability API are Chromium-only',
+    );
+    test.setTimeout(420_000);
+
+    const states: readonly {
+      readonly name: string;
+      readonly seed: SeedRecordsInput;
+      readonly expectNoticeText?: string;
+    }[] = [
+      { name: 'default', seed: makeDefaultSeed() },
+      {
+        name: 'check-in-due',
+        seed: readyUser(),
+        expectNoticeText: 'Your weekly check-in is ready',
+      },
+      {
+        name: 'low-intake',
+        seed: makeLowIntakeSeed(),
+        expectNoticeText: 'Checking in on your intake',
+      },
+    ];
+
+    const viewports = [
+      { name: '390x844', width: 390, height: 844 },
+      { name: '1440x900', width: 1440, height: 900 },
+    ] as const;
+
+    const summary: Record<string, { median: number; runs: number[]; worstShifts?: unknown }> = {};
+
+    for (const vp of viewports) {
+      for (const state of states) {
+        const runs: number[] = [];
+        let worstCls = -1;
+        let worstShifts: unknown = undefined;
+        for (let i = 0; i < 5; i += 1) {
+          const context = await browser.newContext({
+            ...(baseURL !== undefined ? { baseURL } : {}),
+            viewport: { width: vp.width, height: vp.height },
+            serviceWorkers: 'block',
+          });
+          try {
+            await installClsObserver(context);
+            const page = await context.newPage();
+            await seedRecords(page, state.seed);
+            const cdp = await context.newCDPSession(page);
+            await cdp.send('Network.clearBrowserCache');
+            await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+
+            await page.goto('/today', { waitUntil: 'load', timeout: 60_000 });
+            await waitForTodaySettled(page, true);
+            if (state.expectNoticeText) {
+              await expect(page.getByText(state.expectNoticeText).first()).toBeVisible({
+                timeout: 30_000,
+              });
+              await page.waitForTimeout(300);
+            }
+            const { cls, entries } = await page.evaluate(() => {
+              const win = window as unknown as {
+                __clsValue: number;
+                __clsEntries: unknown[];
+              };
+              return { cls: win.__clsValue, entries: win.__clsEntries };
+            });
+            const rounded = Number(cls.toFixed(4));
+            runs.push(rounded);
+            if (rounded > worstCls) {
+              worstCls = rounded;
+              worstShifts = entries;
+            }
+          } finally {
+            await context.close();
+          }
+        }
+
+        const med = Number(median(runs).toFixed(4));
+        summary[`${vp.name}:${state.name}`] = {
+          median: med,
+          runs,
+          ...(worstCls > 0.05 ? { worstShifts } : {}),
+        };
+      }
+    }
+
+    await testInfo.attach('cls-throttled-medians.json', {
+      body: JSON.stringify(summary, null, 2),
+      contentType: 'application/json',
+    });
+    console.log('CLS_THROTTLED_MEDIANS:', JSON.stringify(summary));
+
+    for (const [key, result] of Object.entries(summary)) {
+      expect(
+        result.median,
+        `Throttled CLS median for ${key} (runs: ${result.runs.join(', ')})`,
+      ).toBeLessThan(0.05);
+      if (!key.endsWith(':default')) {
+        for (const run of result.runs) {
+          expect(
+            run,
+            `Throttled CLS run for ${key} exceeded 0.1 (runs: ${result.runs.join(', ')}, shifts: ${JSON.stringify(result.worstShifts)})`,
+          ).toBeLessThanOrEqual(0.1);
+        }
+      }
     }
   });
 

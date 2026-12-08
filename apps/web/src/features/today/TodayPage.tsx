@@ -131,17 +131,18 @@ export function TodayPage({
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [customizeOpener, setCustomizeOpener] = useState<HTMLElement | null>(null);
   const [pref, setPref] = useState<TodayCardsPreference>(() => readTodayCardsPreference());
-  const [hintsActive, setHintsActive] = useState(() => (noticeHints?.size ?? 0) > 0);
+  const [reserved, setReserved] = useState<ReadonlySet<string> | null>(() =>
+    noticeHints?.size ? new Set(noticeHints) : null,
+  );
 
-  useEffect(() => {
-    if (!hintsActive) return;
-    const timer = setTimeout(() => {
-      setHintsActive(false);
-    }, 800);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [hintsActive]);
+  const releaseHint = (id: string) => {
+    setReserved((prev) => {
+      if (!prev?.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next.size ? next : null;
+    });
+  };
 
   useEffect(() => {
     return subscribeTodayCardsPreference(() => {
@@ -213,17 +214,41 @@ export function TodayPage({
     const CardComponent = card.Component;
     const element = <CardComponent />;
     const wrapped = renderCardWrapper ? renderCardWrapper(card.id, element) : element;
-    const reserve = hintsActive && isTodayNoticeCard(card) && noticeHints?.has(card.id) === true;
+    const reserve = isTodayNoticeCard(card) && reserved?.has(card.id) === true;
     const slotClass =
       card.id === 'targets.lowIntake' ? LOW_INTAKE_SLOT_CLS : DEFAULT_NOTICE_SLOT_CLS;
     return (
       <div
         key={card.id}
+        ref={
+          reserve
+            ? (el) => {
+                if (!el) return;
+                const done = () => {
+                  releaseHint(card.id);
+                };
+                if (el.childElementCount > 0) {
+                  done();
+                  return;
+                }
+                // Safety fallback if a hinted notice ultimately renders null.
+                const timer = setTimeout(done, 6000);
+                const obs = new MutationObserver(() => {
+                  if (el.childElementCount > 0) done();
+                });
+                obs.observe(el, { childList: true });
+                return () => {
+                  obs.disconnect();
+                  clearTimeout(timer);
+                };
+              }
+            : undefined
+        }
         className={reserve ? slotClass : EMPTY_COLLAPSE_CLS}
         onClickCapture={
           reserve
             ? () => {
-                setHintsActive(false);
+                releaseHint(card.id);
               }
             : undefined
         }

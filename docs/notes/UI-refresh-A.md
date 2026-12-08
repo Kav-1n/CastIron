@@ -333,3 +333,116 @@ and `today-320-{light,dark}.png`, added usual Today (no check-in notice) in `tod
 added forced-colours mobile tab bar crops `tabbar-390-forced-{light,dark}.png`, refreshed `transfer-report.json`, and
 rebuilt `contact-sheet.png` in `.shots/UI-refresh/A/` (gitignored). Visual inspection confirmed zero 48 px gap above
 Nutrition and Canvas-matched top borders on non-current tabs in forced colours.
+
+---
+
+## Fix round 2
+
+Addressed all findings from Re-review 1 (`origin/Kav1n/ui-refresh-a-review`, 1 major, 2 minor, 1 nit constraint) plus
+addition R-3 (`msg_281158d37a46`, `/body` 200%-text horizontal overflow).
+
+### 1. Per-item status
+
+1. **N1 (major) — End notice reservation on the card, not on an 800 ms clock:** FIXED.
+   - `apps/web/src/features/today/TodayPage.tsx:135-147` and `:205-248`: replaced the fixed 800 ms `hintsActive` timer
+     with per-card `reserved` state and a `MutationObserver` (`childList: true`) attached to each hinted notice wrapper
+     via its ref callback, keeping a 6 s safety timeout for any card that renders `null` plus `onClickCapture` release.
+   - `apps/web/src/features/today/noticeHints.ts:1-155`: replaced the `@/db` barrel import (`getNutritionDaily`, which
+     pulled the DB barrel and wrote to the derived cache inside the 300 ms boot race) with type-only `@/db` and direct
+     indexed `db.diaryEntries` / `db.dayStatus` range reads, and added fire-and-forget chunk preloads for each hinted
+     notice card right before returning `hints` (zero extra work inside the 300 ms race, respecting N4).
+   - `e2e/ui-refresh-today.spec.ts:374-490`: added `[A5-throttled]` (`desktop-chromium`, CDP
+     `Emulation.setCPUThrottlingRate` = 4, true-cold: fresh context + CDP `Network.clearBrowserCache` + SW blocked)
+     asserting every median `< 0.05` and no notice-state run `> 0.1`.
+   - `apps/web/src/features/today/TodayPage.test.tsx:466-508`: updated unit test to verify reservation survives past
+     2 s while the card has not yet mounted, then releases immediately once the card renders.
+2. **N2 (minor) — SplitPane default overriding RoutinesPage's 340 px column:** FIXED.
+   - `apps/web/src/ui/SplitPane.tsx:28-39`: keeps integration's exact `lg:grid-cols-[260px_minmax(0,1fr)]` class when
+     `listWidth` is `undefined`, and emits `lg:grid-cols-[var(--split-list-w)_minmax(0,1fr)]` with `--split-list-w`
+     only when `listWidth` is passed (`RoutinesPage.tsx` untouched).
+   - Measured `/train/routines` at `1440×900` in Chromium: `gridTemplateColumns` is **`340px 780px`** (restored from
+     `260px 860px`). Updated `apps/web/src/ui/components.test.tsx:665-688`.
+3. **N3 (minor) — Unhandled early `noticeHints` import rejection in boot:** FIXED.
+   - `apps/web/src/app/boot.ts:203-214`: attached `.catch(() => null)` directly at creation of
+     `import('@/features/today/noticeHints')` and treated `null` as `EMPTY_HINTS`.
+   - `apps/web/src/app/boot.test.ts:380-405`: added unit test mocking an early import failure and asserting zero
+     `unhandledrejection` events and empty hints.
+4. **N4 (nit) — 300 ms boot race footprint constraint:** RESPECTED.
+   - Dropping the `@/db` value import in `noticeHints.ts` reduced boot-race JS fetch/parse work rather than adding to
+     it; fire-and-forget preloads run only after `hints` are computed and are never awaited.
+5. **R-3 addition (`msg_281158d37a46`) — `/body` sideways scroll at 200% text:** FIXED.
+   - Before on this branch (`390×844` and `320×844`): `100%` text had `scrollWidth === clientWidth` (`390`/`320`),
+     header already wrapped cleanly (`headerRight === clientWidth`) via `PageHeader`; at `200%` text, `scrollWidth`
+     was **`547`** at both `390` and `320` px because `WeighInHistory`'s `sr-only` (`position: absolute`) inside
+     `overflow-x-auto` escaped `Card` to `<html>`, and at `320` px uPlot's `Math.max(260, ...)` forced right edge
+     **`325`** (`> 320`).
+   - Fix: added `relative overflow-x-clip` to `apps/web/src/ui/Card.tsx:53` (keeping `WeighInHistory`'s own
+     `overflow-x-auto` scrolling intact) and lowered `ChartContainer`'s minimum width from `260` to `120` + `min-w-0`
+     in `apps/web/src/ui/ChartContainer.tsx:158,227,255`.
+   - After (`200%` text): `390×844` -> `scrollWidth 390` (`uplotRight 325`); `320×844` -> `scrollWidth 320`
+     (`uplotRight 255`). Added `[R-3]` E2E check in `e2e/body-weight.spec.ts:290-339`.
+
+### 2. True-cold CLS medians (desktop-chromium, median of 5 fresh contexts + CDP cache clear)
+
+| State | Mode | `390×844` median [runs] | `1440×900` median [runs] |
+|---|---|---|---|
+| `default` | unthrottled | `0.0202` [.0174 .0202 .0174 .0202 .0202] | `0.0124` [.0108 .0124 .0124 .0097 .0124] |
+| `check-in-due` | unthrottled | `0.0314` [.0314 .0314 .0317 .0314 .0314] | `0.0105` [.0105 .0105 .0100 .0100 .0105] |
+| `low-intake` | unthrottled | `0.0083` [.0083 .0084 .0083 .0083 .0083] | `0.0083` [.0077 .0083 .0090 .0068 .0088] |
+| `default` | 4× CPU | `0.0202` [.0202 .0202 .0202 .0202 .0202] | `0.0097` [.0097 .0097 .0097 .0103 .0085] |
+| `check-in-due` | 4× CPU | `0.0314` [.0314 .0314 .0314 .0314 .0314] | `0.0089` [.0089 .0089 .0578 .0089 .0581] |
+| `low-intake` | 4× CPU | `0.0086` [.0086 .0084 .0086 .0086 .0084] | `0.0055` [.0055 .0057 .0079 .0055 .0055] |
+
+- Every median (all 12 unthrottled + all 6 throttled) is `< 0.05`, and **zero throttled runs exceed `0.1`**.
+  (Other unthrottled medians: `numbers-light` `0.0202`/`0.0090`, `notice-due` `0.0195`/`0.0090`, `empty`
+  `0.0152`/`0.0077`.) In the two `1440×900` 4×-CPU `check-in-due` runs at `0.0578`/`0.0581`, the 300 ms boot race
+  timed out under throttling and `Nutrition`/`Water`/`Today's workout` shifted down 159 px (`0.0497`).
+
+### 3. Break-and-revert proofs
+
+1. **N1 throttled CLS guard (restored 800 ms timer & disabled `MutationObserver` in `TodayPage.tsx`):**
+   `[A5-throttled]` failed cleanly: `390x844:check-in-due` jumped to `0.283` (`[.297 .297 .283 .283 .283]`),
+   `390x844:low-intake` to `0.4437`, `1440x900:check-in-due` to `0.1077`, `1440x900:low-intake` to `0.1406`.
+   Failure line: `Error: Throttled CLS median for 390x844:check-in-due (runs: 0.297, 0.297, 0.283, 0.283, 0.283)
+   Expected: < 0.05 Received: 0.283` (`e2e/ui-refresh-today.spec.ts:476`). Reverted cleanly.
+2. **R-3 `/body` 200%-text guard (reverted `Card.tsx` `relative overflow-x-clip` and `ChartContainer.tsx`
+   `120 -> 260`):**
+   Failure line: `Error: /body scrollWidth exceeded clientWidth at 390px (200% text): {"clientWidth":390,
+   "scrollWidth":551,"uplotRight":325,"headerRight":390} Expected: <= 390 Received: 551`
+   (`e2e/body-weight.spec.ts:331`). Reverted cleanly.
+
+### 4. Bundle (`npm run check:bundle`)
+
+- Initial-route JS gzip: **`184.55 KB`** (`548.30 KB` raw; `+0.10 KB` over `184.45 KB` at `ed559cd`; `15.45 KB` under
+  the 200 KB hard budget).
+  - Coordinator decision (`msg_2f9033780e02`): raised the Part A cap to **`184.55 KB`** (`+0.09 KB` for keeping the
+    settle-based `MutationObserver` in `TodayPage.tsx` plus N3's early `.catch(() => null)` rather than moving the
+    observer into lazy `noticeHints.ts`, which risked the card settling before attachment); `Card.tsx` added `+0.01 KB`
+    gzip variance.
+- Initial-route preload-dependency lists: **`0.08 KB` gzip** (unchanged; budget `1.00 KB`).
+- `shell-shared` static import graph: **acyclic (1 chunk, `33.80 KB` gzip)**.
+- Lazy `noticeHints` chunk: `1.40 KB` gzip (`2.85 KB` raw); `Card`, `ChartContainer`, `SplitPane` stay lazy.
+
+### 5. Checks run
+
+- `npm run format:check` — PASS (whole repo)
+- `npm run typecheck` — PASS (all workspaces + root + e2e)
+- `LINT_BASE=ed559cd npm run lint:changed` — PASS (0 errors, 0 warnings)
+- Vitest (`--maxWorkers=2`): `boot.test.ts` (17/17), `TodayPage.test.tsx` (10/10), `noticeHints.test.ts` (3/3),
+  `components.test.tsx` (17/17), `ChartContainer.test.tsx` (2/2) — **49/49 PASS**.
+- `npm run build && npm run check:bundle` — PASS (`184.55 KB` gzip, `0.08 KB` preload list, acyclic `shell-shared`).
+- Playwright (`--workers=1`, single spec per run under `timeout`):
+  - `e2e/ui-refresh-today.spec.ts` (`desktop-chromium`) — `9 passed (6.0m)`
+  - `e2e/shell.spec.ts` (`desktop-chromium`) — `20 passed (59.5s)`
+  - `e2e/smoke.spec.ts` (`desktop-chromium`) — `9 passed (16.8s)`
+  - `e2e/body-weight.spec.ts` (`desktop-chromium`) — `21 passed (1.1m)` (includes `[R-3]`)
+  - `e2e/ui-refresh-today.spec.ts` (`iphone-webkit`, `nice -n 10`) — `7 passed, 2 skipped (4.1m)`
+  - K36 alone (`nice -n 10 timeout 600`): `e2e/smoke.spec.ts:129` (`desktop-webkit`) `1 passed (17.5s)`,
+    `e2e/nutrition-library.spec.ts:341` (`desktop-webkit`) `1 passed (17.2s)`, `e2e/account-flows.spec.ts:126`
+    (`iphone-webkit`) `1 passed (31.3s)`.
+
+### 6. Screenshots
+
+Today's layout did not change in fix round 2 (only timing of notice-slot release, boot error handling, SplitPane's
+un-set default class, and `/body` 200%-text reflow), so the Fix round 1 screenshots and `contact-sheet.png` in
+`.shots/UI-refresh/A/` remain current and were not retaken.
