@@ -29,6 +29,7 @@ import { Sheet } from '@/ui/Dialog';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { announcePolite, dismissToast, pushToast } from '@/ui/Toast';
 import { MuscleMap } from '../components/MuscleMap';
+import { CAPS_LABEL } from '../components/look';
 import { STRENGTH_GROUP_LABELS, STRENGTH_LEVEL_LABELS } from '../copy';
 import {
   buildTrendWeightLookup,
@@ -369,22 +370,22 @@ export function FinishSummarySheet({
       ) : (
         <div className="flex max-h-[calc(90dvh-11rem)] flex-col gap-4 overflow-y-auto pr-1">
           {/* Core metrics */}
-          <dl className="m-0 grid grid-cols-3 gap-2">
-            <div className="rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
-              <dt className="text-[length:var(--text-xs)] text-fg-muted">Duration</dt>
-              <dd className="m-0 mt-0.5 text-[length:var(--text-lg)] font-bold text-fg">
+          <dl className="m-0 grid grid-cols-3 gap-px overflow-clip rounded-[var(--radius-md)] border border-line-subtle bg-line-subtle">
+            <div className="flex min-w-0 flex-col gap-1 bg-surface-sunken px-3 py-2.5">
+              <dt className={CAPS_LABEL}>Duration</dt>
+              <dd className="m-0 text-[length:var(--text-lg)] leading-tight font-bold tracking-tight text-fg tabular-nums [overflow-wrap:anywhere]">
                 {computed.stats ? formatDuration(computed.stats.durationSec, 'summary') : '0 min'}
               </dd>
             </div>
-            <div className="rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
-              <dt className="text-[length:var(--text-xs)] text-fg-muted">Working sets</dt>
-              <dd className="m-0 mt-0.5 text-[length:var(--text-lg)] font-bold text-fg">
+            <div className="flex min-w-0 flex-col gap-1 bg-surface-sunken px-3 py-2.5">
+              <dt className={CAPS_LABEL}>Working sets</dt>
+              <dd className="m-0 text-[length:var(--text-lg)] leading-tight font-bold tracking-tight text-fg tabular-nums [overflow-wrap:anywhere]">
                 {computed.stats ? computed.stats.workingSetCount : 0}
               </dd>
             </div>
-            <div className="rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
-              <dt className="text-[length:var(--text-xs)] text-fg-muted">Volume</dt>
-              <dd className="m-0 mt-0.5 text-[length:var(--text-lg)] font-bold text-fg">
+            <div className="flex min-w-0 flex-col gap-1 bg-surface-sunken px-3 py-2.5">
+              <dt className={CAPS_LABEL}>Volume</dt>
+              <dd className="m-0 text-[length:var(--text-lg)] leading-tight font-bold tracking-tight text-fg tabular-nums [overflow-wrap:anywhere]">
                 {computed.stats?.volumeKg != null
                   ? formatMass(computed.stats.volumeKg, massUnit, { precision: 'load' })
                   : '—'}
@@ -396,10 +397,10 @@ export function FinishSummarySheet({
           {computed.prs.length > 0 ? (
             <section
               aria-label="Personal records"
-              className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3"
+              className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-3"
             >
-              <h3 className="m-0 inline-flex items-center gap-1.5 text-[length:var(--text-base)] font-semibold text-fg">
-                <Trophy className="h-4 w-4 text-accent-text" aria-hidden="true" />
+              <h3 className={`inline-flex items-center gap-1.5 ${CAPS_LABEL}`}>
+                <Trophy className="h-3.5 w-3.5 text-success-text" aria-hidden="true" />
                 Personal records ({computed.prs.length})
               </h3>
               <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -427,8 +428,10 @@ export function FinishSummarySheet({
                       key={pr.exerciseId}
                       className="flex flex-wrap items-center justify-between gap-1 text-[length:var(--text-sm)]"
                     >
-                      <span className="font-medium text-fg">{ex?.name ?? pr.exerciseId}</span>
-                      <span className="text-accent-text">{badges.join(' · ')}</span>
+                      <span className="font-semibold text-fg">{ex?.name ?? pr.exerciseId}</span>
+                      <span className="font-semibold text-success-text tabular-nums">
+                        {badges.join(' · ')}
+                      </span>
                     </li>
                   );
                 })}
@@ -439,11 +442,9 @@ export function FinishSummarySheet({
           {/* Strength Score change */}
           <section
             aria-label="Strength Score"
-            className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3"
+            className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-3"
           >
-            <h3 className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
-              Strength Score
-            </h3>
+            <h3 className={CAPS_LABEL}>Strength Score</h3>
             {!computed.canScore ? (
               <Banner variant="info">
                 <p className="m-0">
@@ -468,7 +469,7 @@ export function FinishSummarySheet({
             ) : computed.afterScore ? (
               <div className="flex flex-col gap-1.5">
                 {computed.afterScore.complete ? (
-                  <p className="m-0 text-[length:var(--text-lg)] font-bold text-fg">
+                  <p className="m-0 text-[length:var(--text-lg)] font-bold text-fg tabular-nums">
                     {formatNumber(Math.round(computed.beforeScore?.overall ?? 0), {
                       maximumFractionDigits: 0,
                     })}{' '}
@@ -486,7 +487,7 @@ export function FinishSummarySheet({
                       : ''}
                   </p>
                 ) : (
-                  <p className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+                  <p className="m-0 text-[length:var(--text-base)] font-semibold text-fg tabular-nums">
                     Building · {computed.afterScore.coverage.scored}/
                     {computed.afterScore.coverage.total} groups
                     {' · '}
@@ -516,9 +517,7 @@ export function FinishSummarySheet({
           {/* Muscles worked */}
           {computed.primaryMuscles.length > 0 || computed.secondaryMuscles.length > 0 ? (
             <section aria-label="Muscles worked" className="flex flex-col gap-2">
-              <h3 className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
-                Muscles worked
-              </h3>
+              <h3 className={CAPS_LABEL}>Muscles worked</h3>
               <MuscleMap
                 mode="roles"
                 primary={computed.primaryMuscles}

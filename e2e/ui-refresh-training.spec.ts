@@ -111,6 +111,80 @@ async function rowsAboveFold(page: Page): Promise<number> {
   });
 }
 
+const ROUTINE_A = '00000000-0000-4000-8000-0000000b5201';
+const ROUTINE_B = '00000000-0000-4000-8000-0000000b5202';
+const PROGRAM_ID = '00000000-0000-4000-8000-0000000b5301';
+
+function routineSlot(key: string, exerciseId: string, sets: number) {
+  return {
+    key,
+    exerciseId,
+    supersetGroup: null,
+    restSec: 120,
+    notes: '',
+    sets: Array.from({ length: sets }, () => ({
+      kind: 'working' as const,
+      reps: { min: 6, max: 10 },
+      load: null,
+      rir: 2,
+      durationSec: null,
+      distance: null,
+    })),
+    progression: { rule: 'double' as const, increment: null },
+  };
+}
+
+/** A completed workout (history), two routines in a folder and an active rotation program. */
+async function seedTrainingScreens(page: Page): Promise<void> {
+  await seedTwoExerciseWorkout(page, 'Upper A', 'completed');
+  await seedRecords(page, {
+    routines: [
+      {
+        id: ROUTINE_A,
+        name: 'Upper A',
+        folder: 'Strength',
+        notes: '',
+        archived: false,
+        exercises: [
+          routineSlot('00000000-0000-4000-8000-0000000b5211', BENCH, 4),
+          routineSlot('00000000-0000-4000-8000-0000000b5212', SQUAT, 3),
+        ],
+      },
+      {
+        id: ROUTINE_B,
+        name: 'Lower A',
+        folder: 'Strength',
+        notes: '',
+        archived: false,
+        exercises: [routineSlot('00000000-0000-4000-8000-0000000b5221', SQUAT, 4)],
+      },
+    ],
+    programs: [
+      {
+        id: PROGRAM_ID,
+        name: 'Upper / Lower',
+        templateId: null,
+        routineIds: [ROUTINE_A, ROUTINE_B],
+        schedule: { type: 'rotation' },
+        startDay: '2026-11-20',
+        deloadEveryWeeks: null,
+        active: true,
+        endedDay: null,
+        schemeState: {},
+      },
+    ],
+  });
+}
+
+const SCREENS: readonly (readonly [string, string])[] = [
+  ['Train hub', '/train'],
+  ['Routines', '/train/routines'],
+  ['Routine detail', `/train/routines/${ROUTINE_A}`],
+  ['Programs', '/train/programs'],
+  ['Program detail', `/train/programs/${PROGRAM_ID}`],
+  ['History', '/train/history'],
+];
+
 async function openLogger(page: Page): Promise<void> {
   await page.goto(`/train/workout/${WORKOUT_ID}`);
   await expect(page.locator('[data-ui="set-row"]').nth(7)).toBeAttached({ timeout: 15_000 });
@@ -285,5 +359,59 @@ test.describe('UI-refresh Part B: training logger', () => {
     // Done rows show the system highlight bar; open rows do not.
     expect(new Set(done.map((b) => b.colour)).size).toBe(1);
     for (const b of open) expect(b.colour).not.toBe(done[0]?.colour);
+  });
+});
+
+test.describe('UI-refresh Part B: training screens', () => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`[TR-6] the hub, routines, programs and history pass axe in ${colorScheme} at 390 and 1440 px`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      await page.emulateMedia({ colorScheme });
+      await seedTrainingScreens(page);
+      for (const [label, url] of SCREENS) {
+        for (const width of [390, 1440]) {
+          await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+          await page.goto(url);
+          await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({
+            timeout: 15_000,
+          });
+          await page.waitForLoadState('networkidle');
+          await test.step(`${label} at ${String(width)} px`, async () => {
+            await expectNoAxeViolations(page);
+          });
+        }
+      }
+    });
+  }
+
+  test('[TR-6] routine card actions keep their names and 44 px targets, and nothing overflows at 320 px', async ({
+    page,
+  }) => {
+    await seedTrainingScreens(page);
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto('/train/routines');
+    await expect(page.getByRole('button', { name: 'Duplicate', exact: true }).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    for (const name of ['Duplicate', 'Folder', 'Archive']) {
+      const button = page.getByRole('button', { name, exact: true }).first();
+      await expect(button).toBeVisible();
+      const box = await button.boundingBox();
+      expect(box?.width ?? 0, `${name} width`).toBeGreaterThanOrEqual(44);
+      expect(box?.height ?? 0, `${name} height`).toBeGreaterThanOrEqual(44);
+    }
+    for (const [label, url] of SCREENS) {
+      await page.goto(url);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({
+        timeout: 15_000,
+      });
+      await page.waitForLoadState('networkidle');
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${label} overflows at 320 px`).toBeLessThanOrEqual(0);
+    }
   });
 });

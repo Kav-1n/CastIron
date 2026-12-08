@@ -524,11 +524,14 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
         handleWriteError(err);
         pushToast({
           variant: 'error',
-          message: LOGGER_COPY.finishOtherFailed(other.name || LOGGER_COPY.unnamedWorkout),
+          message: LOGGER_COPY.finishOtherFailed(other.name.trim() || LOGGER_COPY.unnamedWorkout),
         });
       }
     }
-    if (!failed) pushToast({ variant: 'success', message: LOGGER_COPY.finishedOtherWorkout });
+    if (!failed) {
+      setWriteError(null);
+      pushToast({ variant: 'success', message: LOGGER_COPY.finishedOtherWorkout });
+    }
   };
 
   const handleDiscardOthers = async () => {
@@ -541,11 +544,14 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
         handleWriteError(err);
         pushToast({
           variant: 'error',
-          message: LOGGER_COPY.discardOtherFailed(other.name || LOGGER_COPY.unnamedWorkout),
+          message: LOGGER_COPY.discardOtherFailed(other.name.trim() || LOGGER_COPY.unnamedWorkout),
         });
       }
     }
-    if (!failed) pushToast({ variant: 'neutral', message: LOGGER_COPY.discardedOtherWorkout });
+    if (!failed) {
+      setWriteError(null);
+      pushToast({ variant: 'neutral', message: LOGGER_COPY.discardedOtherWorkout });
+    }
   };
 
   const routineSaved = savedRoutineWorkoutId === workout.id;

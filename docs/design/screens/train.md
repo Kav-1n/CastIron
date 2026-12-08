@@ -266,3 +266,97 @@ Keeps plans doable with the equipment the user has. The user keeps up to 5 gym p
 - The gym switcher is a React Aria `MenuTrigger` + `Menu`, fully usable by keyboard and screen reader; the active gym is marked as selected.
 - The start sheet follows [`components.md`](../components.md) §3.3 (focus trap, `Escape` closes, focus returns to the `Start` button); `Adapt for Home gym` comes first in the footer.
 - The `UndoToast` after `Adapt program` is announced politely and never steals focus (`components.md` §3.4).
+
+## Graphite Grid restyle (UI-refresh Part B, 2026-12-08)
+
+This section describes the training screens after the Graphite Grid restyle. Where it differs from the layouts above,
+this section wins. Roles, accessible names, heading levels, test ids, `data-ui` hooks and URLs did not change.
+
+### Shared recipes (`features/training/components/look.ts`)
+- `CAPS_LABEL`: section and KPI labels, 0.6875rem, weight 700, uppercase, 0.06em tracking, tertiary text.
+- `PAGE_TITLE`: page `h1`, weight 700, tight tracking (`--text-xl`, `--text-2xl` from `lg`).
+- `CARD`: raised surface, 1 px subtle border, `--radius-md`, no shadow.
+- `BAND`: a sunken card header with a hairline under it (used by the logger exercise card and the routine slots).
+- `ROW` and `ROW_LIST`: hairline-divided lists whose rows are at least 52 px tall with 12 px inline padding.
+- `INTERACTIVE`: hover and pressed surfaces; focus is the app-wide 3 px ring; colour transitions run only under
+  `motion-safe:`.
+- `ICON_ACTION` and `TIP`: a 44×44 icon-only button with an `aria-label`, plus a hover and keyboard-focus label
+  (`aria-hidden`, because the name is already on the button).
+- `CHIP`: a small caps tag (equipment, substitution reason) with a hairline border on a sunken surface.
+- Accent is used only for the primary action, navigation, focus and selection. Success colour marks good news (gym
+  fit, PRs); warning colour marks problems.
+- The caps size and tracking are literals until Part A adds `--text-2xs` and `--tracking-caps`. B8 swaps them in
+  `look.ts` only.
+
+### Logger (`/train/workout/$id`)
+- **Header.** Back, the workout name, unit and Finish sit on one row.
+  - The name is a two-line textarea (`WorkoutNameField`). It wraps instead of truncating and scrolls inside itself
+    after two lines. The `h1` is `sr-only`.
+- **KPI strip** (`WorkoutKpiStrip`, `role="group"` "Workout totals"). It shows Duration, Volume and Sets
+  (done / planned), with caps labels and tabular values.
+  - It sits inside the sticky `<header>`, because TR-13 reads the elapsed time from the header text.
+  - It is not a live region. A visually hidden sentence ("2 of 8 working sets done") gives the sets total in words.
+- **Exercise card.** One banded card per exercise. The sunken band holds the grip, the name (it wraps), the
+  subtitle and the options; the set rows go below it.
+  - The footer is one row: a bordered Add set that takes the free width, then Warm-ups and Plates.
+- **Set rows.** Done rows get a 3 px success bar on the inline start edge.
+  - The bar hangs 4 px into the list's `px-2` padding, so the row keeps its full width and nothing reflows.
+  - In forced colours the bar uses the system `Highlight` colour.
+  - Do not pad `.set-list`, and do not extend rows to the right.
+- **Phone fold.** At 390×844 with two exercises, 6 set rows are fully visible above the fold; the base showed 5. The
+  fold is the top of the floating "Active session controls" bar.
+
+### Hub (`/train`)
+- **Quick access** is a single card grid (2 columns on phones, 4 from `sm`) with hairline gaps. Each tile has an icon
+  in a 36 px sunken square, a label and a tabular count.
+- **Recent workouts** are rows with a bold name, a caps date and tabular meta.
+- **Up next card:** the routine name is bold, the exercise preview is tertiary, and the week number is a caps label.
+- **Desktop "My Routines"** rows are 52 px tall with a 44 px name link.
+
+### Routines (`/train/routines[/$id]`)
+- **Routine cards** have a bold name, tabular meta and a tertiary snippet.
+  - Selection draws an accent border and outline.
+  - Under a hairline, the card shows Start (primary) and Edit, then Duplicate, Folder and Archive (or Unarchive) as
+    44×44 icon buttons. Their accessible names are unchanged, and each has a hover and focus label.
+- **Routine detail.** The title wraps instead of truncating, and the duration estimate is a caps label.
+- **Editor slots** are banded sections: the number (tertiary, tabular), then the exercise name, with "Planned sets" as
+  a caps label.
+- **Volume preview.**
+  - The estimate block is sunken.
+  - Each muscle row has a graphite share bar. The bar is decorative and hidden in forced colours.
+  - The MuscleMap props are unchanged, and nothing around the map clips it.
+
+### Programs (`/train/programs[/$id]`)
+- **List.**
+  - "Starter templates" and "Other programs" are caps headings (same `h2` ids).
+  - The Active pill is a caps tag.
+  - The gym fit line uses success colour (it used accent before).
+  - Past programs are one row list.
+- **Detail.**
+  - The title wraps.
+  - Field group labels ("Schedule type", "Training days") are caps labels.
+  - Program routine rows are 52 px with `--radius-sm`; the index number is tertiary.
+
+### History (`/train/history`)
+- **Ledger.** Each month gets a caps heading and one card holding a row list.
+  - Rows are links that keep `data-ui="card"`. Each shows a bold name, a caps date and tabular meta.
+  - On desktop the selected row has a selected surface and a 3 px accent inset bar on the inline start edge. In forced
+    colours it gets a `Highlight` outline.
+- **Preview pane.**
+  - The title wraps, and the header buttons go on the next line.
+  - Each exercise block has a sunken band header.
+  - Set lines are tabular, with a tertiary index column.
+
+### Sheets
+- **Add exercise.** The exercise list is a card row list with semibold names and caps chips. The substitution reason
+  is a graphite chip; it was an accent pill.
+- **Finish summary.**
+  - The metrics are one hairline grid of three cells with caps labels and tabular values.
+  - The section headings are caps labels.
+  - PR badges use success colour.
+  - The scroll container and its max height are unchanged until B8.
+- **Plate calculator.** The result block is sunken with `--radius-md`. The per-side line is bold and tabular, and the
+  helper text is tertiary.
+
+### Share card
+The share card follows the active theme. Its contrast is tested in both themes (`share/share.test.ts`).
