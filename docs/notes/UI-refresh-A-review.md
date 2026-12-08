@@ -694,3 +694,213 @@ They are taken after the notice has landed, so they show the settled layout, not
 1440 captures showed the rail's Progress card as an empty grey box while the DOM had its content; taking a viewport
 shot first fixes it, so it was a capture artefact, not an app bug. In full-page 1440 shots the sidebar ends at the
 viewport height because it is viewport-sticky; that is also the capture, not the layout.
+
+## Re-review 3
+
+VERDICT: PASS
+
+Reviewer: Claude Opus (task_e820e27482b1). Merged `origin/Kav1n/ui-refresh-a` at 0dd16f4 into this branch (merge
+bf24f04). Reviewed the round's own diff `git diff 7cebea1..0dd16f4` (16 files; commits 3b217d4, 55b073d, e19140d,
+0dd16f4). All 16 are Part A paths, Part A notes and specs, or the card files the brief allows (`CheckInDueCard.tsx`,
+`KitCheckTodayCard.tsx`, `InstallTodayCard.tsx`, `TodayCards.tsx`). Logs are in `/tmp/uira4/`, and probes are in
+`.shots/UI-refresh-A-review/` (not committed).
+
+### Summary
+
+Fix round 3 closes N5, the major issue. `noticeHints` is now one self-contained request that starts before `openDb`.
+It won the 300 ms race in 60 of 60 true-cold runs, under both the CPU and the network profile, at 390 and 1440, on a
+server at 3.6 to 4.8 load per core. Every run of every cell is under 0.05, the reserve was drawn before the notice in
+all 40 hinted runs, and `castiron:hints-timeout` was never marked. N6 to N10 are fixed. Both strict guards catch their
+break.
+
+I found no blocking issue. Two minor items should be fixed in a short follow-up:
+
+- N12: on a chunk failure the reserve now collapses at once and the error card pushes the page down 1.5 s later.
+- N13: the CheckInDueCard null-path unit test passes without testing anything.
+
+There are also two nits (N11, N14).
+
+Counts: re-review 2 issues fixed 6 (N5 major, N6 major, N7 minor, N8, N9, N10). New: 0 major, 2 minor, 2 nits.
+
+### Status of re-review 2 issues
+
+- N5 (major, hint misses the 300 ms race): **fixed**.
+  - `noticeHints.ts` imports only `@castiron/core/schema/base`, `@/lib/dates`, `@/lib/storage` and type-only `@/db`,
+    so it is one request. In every network run it is the only request in the race: `noticeHints 2048-2288` ms, about
+    165 ms long. The one chunk that starts within 60 ms after it is the hinted card's own chunk, which noticeHints
+    preloads after the hint is computed: `CheckInDueCard` for check-in due, `TodayCards` for low intake. Chunk size
+    3.70 KB raw, **1.78 KB gzip**. The preload lists stay at 0.08 KB.
+  - `boot.ts:205-209` starts the import before `await openDb()`, on `/` and `/today` only. The only new code in the
+    race is the `onTimeout` callback (`boot.ts:221-225`), which marks `castiron:hints-timeout` only when the 300 ms
+    timer fires.
+  - Results: CLS table below.
+- N6 (major, lint): **fixed**. `LINT_BASE=af9f283 npm run lint:changed` exits 0 (88 files).
+- N7 (minor, grey box for 6 s): **fixed for a null card; changed for a chunk error** (N12).
+  - `useReleaseTodayNotice` (`lib/quietLazy.ts:36-41`) is called by all five notice cards. `retryableLazy` releases
+    when the import rejects (`quietLazy.ts:121-124, 150-155`). The 6 s timer is the last resort
+    (`TodayPage.tsx:71`).
+  - r3null probe at 390: `targets.setup` is hinted, the card renders null, and the `TodayCards` chunk is held 2.5 s.
+    The grey box shows only while the chunk is held (samples 1019 to 2564 ms). The chunk arrives at about 2907 ms and
+    the reserve is released at 2996 ms. In re-review 2 the release came at 7209 ms. The 0.1182 shift that follows is
+    the cost of a stale hint plus a slow chunk; it is now about 4 s earlier.
+  - Unit tests: three new tests in `TodayPage.test.tsx:525-605`. If I remove `release?.()`, the null-render test
+    fails (1 failed, 12 passed). The check-in test does not catch it (N13).
+- N8 (nit, slot ref restarts the timer): **fixed**. `NoticeSlot` (`TodayPage.tsx:58-95`) has a `useCallback` ref
+  keyed on `[reserve, release]`. `release` is keyed on `[id, onRelease]`, and `releaseHint` is a `useCallback` with
+  `[]`. A TodayPage render does not restart the observer or the timer.
+- N9 (nit, negative kcal): **fixed**. Negative kcal entries are skipped, and `noticeHints.test.ts:173` checks this
+  against core `dayTotals` and `lowIntakeCheckIn`. See N11 for the rest of the parity claim.
+- N10 (nit, photos link past its card): **fixed**. `LINK_BUTTON_CLASS` gains `max-w-full`. The r3body probe finds no
+  element past its card at 390 and 320, at 100% and 200% text (list below). The shot
+  `r3body-r4-320-200.png` shows "Open progress photos" wrapping inside its card. The "Measurements" title still
+  breaks mid-word at 320/200%. This is older than Part A and outside this round.
+
+### New issues
+
+#### N12. Minor: a failed notice chunk now shifts the page twice
+
+- Where: `apps/web/src/lib/quietLazy.ts:121-124` (`errorListeners` run as soon as the import rejects) and
+  `apps/web/src/app/router.tsx:50-52` (`CardErrorBoundary` renders the error card inside the `NoticeSlot`).
+- Evidence: r3chunkfail at 390 (check-in due hinted, `CheckInDueCard` chunk aborted):
+  - The reserve is on at 329 ms and off at 345 ms; Today moves up (0.1146 at 345 ms).
+  - At 1857 ms, the end of the 1500 ms `CHUNK_FAILURE_GRACE_MS`, the "Couldn't load this card" card appears in the
+    same slot and pushes Nutrition from y 281 to 460 (0.132).
+  - A further 0.0699 shift at 1058 ms moves Water and Today's workout; I did not trace it.
+  - CLS **0.326**. Re-review 2 measured 0.1506 on this path, with a 6 s grey box.
+- Cause: the error card always mounts inside the slot, and release-on-mount already frees the reserve when it does.
+  Releasing on rejection only empties the slot for the grace period. N7's "release at once on a chunk error" was my
+  suggestion; it did not allow for K36's grace.
+- Effect: rare. It needs a hinted notice whose chunk fails to load. When it happens, the page moves up, then moves
+  down 1.5 s later.
+- Fix: drop the rejection release, so the reserve holds until the error card mounts in it (the 150 px reserve is
+  close to the error card's height of about 165 px). Or call the listeners in `quietChunk` when the grace ends and
+  the failure is reported, not when the import rejects. Update the test at `TodayPage.test.tsx:544` to match.
+
+#### N13. Minor: the CheckInDueCard null-path test passes without testing anything
+
+- Where: `apps/web/src/features/today/TodayPage.test.tsx:594-600`.
+- Evidence: the test renders through `RouterProvider`, which renders after the first `waitFor` check, so
+  `querySelector('.empty\\:bg-surface-sunken')` is already null on the first try. With `release?.()` removed
+  (`quietLazy.ts:39`), the test still passes. A diagnostic printed the reserved slot
+  `<div class="min-w-0 empty:rounded-[var(--radius-md)] empty:bg-surface-sunken empty:min-h-[150px]"></div>` after
+  the `waitFor`.
+- Fix: add `await screen.findByRole('heading', { level: 1 });` before the `waitFor`. I tried this and reverted it:
+  it passes with the real code and fails with the release removed (`AssertionError: expected <div …(1)></div> to be
+  null`).
+
+#### Nits
+
+- N11. The header of `noticeHints.ts:11-12` says parity with core `dayTotals`, `lowIntakeCheckIn`, `isCheckInDue`,
+  `GOAL_RULE`, `LOW_INTAKE_RULE` and `@/lib/install` "is enforced by `noticeHints.test.ts`". Today the tests cover
+  two scenarios (check-in due, low intake) and the negative-kcal case.
+  - Nothing ties the copied constants to core. These are `ROLLING_DAYS`, `MIN_LOGGED_DAYS`, `CONSECUTIVE_DAYS`,
+    `FIRST_CHECK_IN_MIN_DAYS`, `GOAL_FLOORS` (equal today to `core/nutrition/goals.ts:13`) and
+    `KIT_CHECK_INTERVAL_MS`. The UA and install helpers are not covered either.
+  - A change in core would make the hint and the card disagree without failing a test.
+  - Fix: add equality tests against core's exported rules, or reword the header.
+- N14. In relaxed or auto mode, `runGuardedClsMatrix` (`e2e/ui-refresh-today.spec.ts:198-412`) marks a cell skipped
+  when it has fewer than 3 valid runs, and the test still passes. So on a busy server, a regression where every run
+  falls back shows up only in annotations. Fail, or `test.skip`, when every cell is skipped. The helper also differs
+  from K54's `e2e/support/perf-budget.ts` (49e386b): it has its own `startLoadSample` returning `{start, finish()}`
+  where K54's returns `{stop()}`. Unify the two after Batch 11.
+
+### Guards
+
+- Mode rule, compared with `git show 49e386b:e2e/support/perf-budget.ts`: the same `E2E_PERF_MODE` values, the same
+  auto rule and the same `AUTO_STRICT_MAX_LOAD_PER_CORE` of 1.5.
+  - Strict fails on any fallback (`expect(fallbackCount).toBe(0)`).
+  - Relaxed annotates fallbacks, collects up to 5 valid runs in at most 10 tries, and needs at least 3 valid runs per
+    cell (see N14).
+  - On the valid runs, relaxed still enforces median < 0.05 and each run ≤ 0.1, which is stricter than K54's sanity
+    bound.
+- `[A5-throttled]` (CPU) and `[A5-network]` (150 ms, 1.6 Mbps) both run all six cells.
+- Break-and-revert, `E2E_PERF_MODE=strict`, desktop-chromium, `-g "A5-network"`, rebuilt each time; tree clean and
+  tip rebuilt afterwards:
+  - (a) safety timer `TodayPage.tsx:71` 6000 to 800: **1 failed**, `r2slow CLS median for 390x844:check-in-due
+    (mode=strict, load/core=3.78, ...)`, received 0.2601. Medians: 390 check-in due 0.2601, low intake 0.4169; 1440
+    0.1056 and 0.136.
+  - (b) import moved after `await openDb()`, plus the pre-N5 `noticeHints.ts` from 7cebea1: **1 failed**, `r2slow
+    strict mode had 5 fallback run(s) for 390x844:default (load/core 2.75 ...)`. 30 of 30 runs fell back; hinted CLS
+    went back to 0.1455 and 0.2145 at 390.
+  - (b2, extra) only the import moved after `openDb`, with the new `noticeHints.ts`: **passed**, 0 of 30 fallbacks,
+    worst median 0.0304. So the single fetch is what fixes N5; starting before `openDb` adds margin.
+- N7 unit break: `release?.()` removed at `quietLazy.ts:39`; `TodayPage.test.tsx` 1 failed, 12 passed (the
+  null-render test); reverted.
+
+### True-cold CLS (five runs per cell; fresh context, HTTP cache cleared, service worker blocked; desktop-chromium)
+
+Built from the tip. Each run records the CLS, whether the reserve was on before the notice, whether
+`castiron:hints-timeout` was marked, and load per core. The server is shared, and load per core was 3.6 to 4.8 for
+every cell. That load makes runs slower, not faster, so a pass under it is a conservative result. Budget is under
+0.05 per run (A5).
+
+| Profile | State | VP | Median | Runs | Reserve | Timeout | Load/core |
+|---|---|---|---|---|---|---|---|
+| CPU 4x | default | 390 | 0.0202 | .0186 .0202 .0202 .0202 .0202 | n/a | 0/5 | 4.39-4.82 |
+| CPU 4x | check-in due | 390 | 0.0314 | .0314 ×5 | 5/5 | 0/5 | 3.86-4.30 |
+| CPU 4x | low intake | 390 | 0.0086 | .0086 ×5 | 5/5 | 0/5 | 3.96-4.22 |
+| CPU 4x | default | 1440 | 0.0097 | .0108 .0097 .0097 .0097 .0097 | n/a | 0/5 | 4.02-4.16 |
+| CPU 4x | check-in due | 1440 | 0.0100 | .008 .0107 .0119 .01 .01 | 5/5 | 0/5 | 3.91-4.06 |
+| CPU 4x | low intake | 1440 | 0.0056 | .0065 .0055 .0056 .0055 .0068 | 5/5 | 0/5 | 4.06-4.12 |
+| Network | default | 390 | 0.0186 | .0186 .0202 .0089 .0186 .011 | n/a | 0/5 | 4.03-4.13 |
+| Network | check-in due | 390 | 0.0304 | .0304 .0314 .0314 .0304 .0304 | 5/5 | 0/5 | 4.13-4.59 |
+| Network | low intake | 390 | 0.0084 | .0084 ×5 | 5/5 | 0/5 | 3.84-4.46 |
+| Network | default | 1440 | 0.0090 | .0081 .0041 .009 .009 .009 | n/a | 0/5 | 3.59-3.74 |
+| Network | check-in due | 1440 | 0.0075 | .0077 .0068 .0075 .0082 .0068 | 5/5 | 0/5 | 3.59-4.36 |
+| Network | low intake | 1440 | 0.0042 | .0042 .0042 .005 .0042 .0042 | 5/5 | 0/5 | 4.00-4.31 |
+
+In re-review 2 the same hinted cells failed: 0.1455 and 0.2145 at 390 on the network profile. In every hinted run of
+this round, `reserveOn` matched the h1 time to within 1 ms. On the network profile, noticeHints finished at 2215 to 2279
+ms and h1 came at 2290 to 2402 ms. The notice landed 0.9 to 3.0 s after h1 (CPU) and about 3 s after (network), with no
+further shift; the 0.0314 and 0.0304
+at 390 are the small reserve-to-card height difference. The default cells have no hint and no notice.
+
+### Checks run
+
+- `npm run build`: exit 0 (tip; after each break; final rebuild of the restored tip before the regression chain).
+- `npm run typecheck` 0; `npm run format:check` 0; `LINT_BASE=af9f283 npm run lint:changed` 0.
+- Vitest, `--maxWorkers=2`, the 11 test files of the changed and nearby code: boot, noticeHints, TodayPage, quietLazy,
+  settings-screens, account, wellbeing/components, CheckInPage, AskAiEntry, TargetsPage, BodyPage: **136/136**.
+- Batch 10 tests keep their intent. `AskAiEntry.test.tsx` checks that the row has `data-quick-mode-row`, holds the
+  toggle, and has the link as its last child. `TargetsPage.test.tsx` now checks the whole container, which is
+  stricter.
+- Code read and fine: `LowIntakeCard`'s new wrapper in `TodayCards.tsx` repeats the inner card's `useNutritionDaily`
+  query to decide "settled empty". Dexie shares the query, and both use the same predicate. `CheckInDueCard`,
+  `InstallTodayCard` and `KitCheckTodayCard` release only on a settled, empty result, not while loading.
+
+### Bundle
+
+- `npm run check:bundle`: **PASS**. Initial-route JS gzip **184.76 KB** (raw 549.06 KB), under the 184.85 KB cap and
+  15.24 KB under the 200 KB budget. Preload lists 0.08 KB. Shell-shared graph acyclic (1 chunk).
+- Lazy, not initial (none is in the initial list): `noticeHints` (1.78 KB gzip), `Sparkline`, `MiniBarChart`,
+  `SplitPane`, `lazyPages`, `TodayCards`, `CheckInDueCard`.
+
+### Regression specs (one spec per process, `--workers=1`, `--trace=off`, under `nice -n 10 timeout`; restored tip)
+
+- desktop-chromium:
+  - ui-refresh-today `10 passed (9.4m)`. Auto mode fell to relaxed at load per core 3.1 to 4.5, and every cell was
+    still evaluated with 5 valid runs and 0 fallbacks.
+  - Throttled medians: 390 0.0202, 0.0314, 0.0086; 1440 0.0097, 0.01, 0.0055.
+  - Network medians: 390 0.0186, 0.0314, 0.0084; 1440 0.0081, 0.0075, 0.005.
+  - body-weight `21 passed (1.4m)`; shell `20 passed (1.2m)`; smoke `9 passed (23.4s)`.
+- iphone-webkit ui-refresh-today: `7 passed, 3 skipped (1.7m)` (the Chromium-only CLS guards skip).
+
+### K36 (each alone, `--workers=1`, `nice -n 10 timeout 600`, restored tip)
+
+- `e2e/smoke.spec.ts:129` desktop-webkit: `1 passed (4.6s)`
+- `e2e/nutrition-library.spec.ts:341` desktop-webkit: `1 passed (11.1s)`
+- `e2e/account-flows.spec.ts:126` iphone-webkit: `1 passed (17.8s)`
+
+### Shots for Kavin
+
+Today's settled layout did not change in this round. The only class change is `max-w-full` on the body link class,
+which does not change the Today weight card's "Log weigh-in" button at these widths. So the re-review 2 shots (82b7189)
+are final, in `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ch1-review/.shots/UI-refresh-A-review/final/`:
+
+- `today-390-{light,dark}.png`, `today-320-{light,dark}.png`, `today-usual-390-{light,dark}.png`
+- `today-1440-{light,dark}.png`, `today-usual-1440-{light,dark}.png` and the matching `-viewport.png`
+
+New for N10, in `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ch1-review/.shots/UI-refresh-A-review/`:
+
+- `r3body-r4-320-200.png` and `r3body-r4-390-200.png` (tip; the photos link is inside its card)
+- `r3chunkfail-390-3s.png` (N12: the error card at 3 s, after the second shift)
