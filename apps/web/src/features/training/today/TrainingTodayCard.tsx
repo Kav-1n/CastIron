@@ -148,7 +148,7 @@ export function TrainingTodayCard() {
       } catch (err) {
         pushToast({
           variant: 'error',
-          message: err instanceof Error ? err.message : 'Could not start workout.',
+          message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
         });
       } finally {
         setStarting(false);
@@ -175,7 +175,7 @@ export function TrainingTodayCard() {
       } catch (err) {
         pushToast({
           variant: 'error',
-          message: err instanceof Error ? err.message : 'Could not skip day.',
+          message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotSkipDay,
         });
       } finally {
         setSkipping(false);
@@ -235,7 +235,7 @@ export function TrainingTodayCard() {
           onError={(err) => {
             pushToast({
               variant: 'error',
-              message: err instanceof Error ? err.message : 'Could not start workout.',
+              message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
             });
           }}
         />

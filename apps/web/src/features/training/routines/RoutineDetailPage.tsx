@@ -18,7 +18,7 @@ import { useGyms, useSubstitutionLookup } from '../gyms';
 import { startWorkoutFromRoutine } from '../programs/actions';
 import { findUnfittingRoutineSlots } from '../programs/adapt';
 import { StartRoutineSheet } from '../programs/StartRoutineSheet';
-import { ROUTINE_COPY } from '../progression/copy';
+import { PROGRAM_COPY, ROUTINE_COPY } from '../progression/copy';
 import { activeRoutineFolders, useRoutines } from './data';
 import { RoutineEditorView } from './RoutineEditorView';
 
@@ -64,7 +64,7 @@ export function RoutineDetailPage() {
     } catch (err) {
       pushToast({
         variant: 'error',
-        message: err instanceof Error ? err.message : 'Could not start workout.',
+        message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
       });
     }
   };
@@ -145,7 +145,7 @@ export function RoutineDetailPage() {
         onError={(err) => {
           pushToast({
             variant: 'error',
-            message: err instanceof Error ? err.message : 'Could not start workout.',
+            message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
           });
         }}
       />
