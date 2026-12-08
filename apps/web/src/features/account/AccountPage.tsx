@@ -4,22 +4,14 @@
  */
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import {
-  ChevronLeft,
-  KeyRound,
-  Laptop,
-  LogOut,
-  RefreshCw,
-  RotateCcw,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react';
+import { KeyRound, Laptop, LogOut, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { useSettings } from '@/db';
 import { formatNumber } from '@/lib/format';
 import { fetchAccountSummary, syncNow, useSyncStatus, type AccountSummary } from '@/sync';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card, ListGroup, ListRowContent } from '@/ui/Card';
+import { PageHeader } from '@/ui/PageHeader';
 import { MeterBar } from '@/ui/Progress';
 import { SyncBadge, getSyncBadgeCopy } from '@/ui/SyncBadge';
 import { ACCOUNT_COPY } from './copy';
@@ -155,21 +147,12 @@ export function AccountPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center justify-between gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/more"
-            aria-label="Back to More"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-md)] text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg lg:hidden"
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          </Link>
-          <h1 className="m-0 whitespace-nowrap text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-            Account &amp; Sync
-          </h1>
-        </div>
-        <SyncBadge status={syncStatus} compact className="shrink-0" />
-      </header>
+      <PageHeader
+        title="Account & Sync"
+        sticky
+        backLink={{ to: '/more', label: 'Back to More', hideOnDesktop: true }}
+        actions={<SyncBadge status={syncStatus} compact className="shrink-0" />}
+      />
 
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 p-4 lg:p-6">
         {identity === undefined ? null : signedIn ? (

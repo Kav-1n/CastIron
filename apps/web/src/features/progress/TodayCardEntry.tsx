@@ -1,9 +1,10 @@
 import { Component, Suspense, lazy, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ErrorState } from '@/ui/Feedback';
+import { quietChunk } from '@/lib/quietLazy';
+import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
 import { NAV_COPY } from './copy.nav';
 
-const load = () => import('./lazyPages').then((mod) => ({ default: mod.TodayCard }));
+const load = quietChunk(() => import('./lazyPages').then((mod) => ({ default: mod.TodayCard })));
 
 /**
  * The Today card's eager entry: only this wrapper stays in the initial route. The card, its data hooks and the UI
@@ -61,7 +62,11 @@ function Attempt({ onRetry }: { readonly onRetry: () => void }) {
   const [Lazy] = useState(() => lazy(load));
   return (
     <ChunkBoundary onRetry={onRetry}>
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <LoadingSkeleton className="h-[329px] w-full lg:h-[345px]" label="Loading progress" />
+        }
+      >
         <Lazy />
       </Suspense>
     </ChunkBoundary>

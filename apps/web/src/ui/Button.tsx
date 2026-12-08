@@ -16,20 +16,33 @@ import { DISABLED_CLASSES } from './controlClasses';
 
 let liveNode: HTMLDivElement | null = null;
 let liveToken = 0;
+let liveUsers = 0;
+
+function ensureLiveRegion(): HTMLDivElement | null {
+  if (typeof document === 'undefined') return null;
+  if (!liveNode || !liveNode.isConnected) {
+    liveNode = document.createElement('div');
+    liveNode.dataset.ui = 'button-live-region';
+    liveNode.setAttribute('role', 'status');
+    liveNode.setAttribute('aria-live', 'polite');
+    liveNode.setAttribute('aria-atomic', 'true');
+    liveNode.className = 'sr-only';
+    document.body.appendChild(liveNode);
+  }
+  return liveNode;
+}
+
+function releaseLiveRegion(): void {
+  if (liveUsers <= 0 && liveNode?.isConnected) {
+    liveNode.remove();
+  }
+}
 
 function announceBusy(message: string): number {
   const token = ++liveToken;
-  if (typeof document !== 'undefined') {
-    if (!liveNode || !liveNode.isConnected) {
-      liveNode = document.createElement('div');
-      liveNode.dataset.ui = 'button-live-region';
-      liveNode.setAttribute('role', 'status');
-      liveNode.setAttribute('aria-live', 'polite');
-      liveNode.setAttribute('aria-atomic', 'true');
-      liveNode.className = 'sr-only';
-      document.body.appendChild(liveNode);
-    }
-    liveNode.textContent = message;
+  const node = ensureLiveRegion();
+  if (node) {
+    node.textContent = message;
   }
   return token;
 }
@@ -50,12 +63,14 @@ function assignRef(ref: Ref<HTMLButtonElement> | undefined, node: HTMLButtonElem
  * accessible name and triggers axe `role-img-alt` (K33).
  */
 function usePendingButton(
-  isPending: boolean,
+  isPending: boolean | undefined,
   props: Omit<AriaButtonProps, 'className' | 'children'>,
   forwardedRef?: Ref<HTMLButtonElement>,
 ) {
+  const tracksPending = isPending !== undefined;
+  const pending = isPending === true;
   const localRef: RefObject<HTMLButtonElement | null> = useRef(null);
-  const wasPending = useRef(isPending);
+  const wasPending = useRef(pending);
 
   const mergedRef = useCallback(
     (node: HTMLButtonElement | null) => {
@@ -71,7 +86,7 @@ function usePendingButton(
   useLayoutEffect(() => {
     const el = localRef.current;
     if (!el) return;
-    if (isPending) {
+    if (pending) {
       el.setAttribute('aria-busy', 'true');
       el.setAttribute('aria-disabled', 'true');
       el.setAttribute('data-pending', 'true');
@@ -82,9 +97,21 @@ function usePendingButton(
     }
   });
 
+  // Keep the polite live region in the DOM before any press on buttons that track pending state
+  // so screen readers register it before the first busy announcement (P2b review minor 4).
   useEffect(() => {
-    const entered = !wasPending.current && isPending;
-    wasPending.current = isPending;
+    if (!tracksPending) return undefined;
+    liveUsers += 1;
+    ensureLiveRegion();
+    return () => {
+      liveUsers = Math.max(0, liveUsers - 1);
+      releaseLiveRegion();
+    };
+  }, [tracksPending]);
+
+  useEffect(() => {
+    const entered = !wasPending.current && pending;
+    wasPending.current = pending;
     if (!entered) return;
     const el = localRef.current;
     const label = el?.getAttribute('aria-label')?.trim() || el?.textContent.trim() || '';
@@ -92,9 +119,9 @@ function usePendingButton(
     return () => {
       if (token === liveToken && liveNode) liveNode.textContent = '';
     };
-  }, [isPending]);
+  }, [pending]);
 
-  if (!isPending) {
+  if (!pending) {
     return { ref: mergedRef, ariaProps: props };
   }
 
@@ -135,7 +162,7 @@ const SIZE_CLASSES: Readonly<Record<ButtonSize, string>> = {
 };
 
 const BASE_BUTTON =
-  'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] font-semibold transition-colors duration-[var(--duration-instant)] cursor-pointer select-none data-[pressed]:scale-[0.985]';
+  'inline-flex items-center justify-center gap-2 rounded-[8px] font-semibold motion-safe:transition-colors duration-[var(--duration-instant)] cursor-pointer select-none motion-safe:data-[pressed]:scale-[0.985]';
 
 export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'children'> {
   readonly variant?: ButtonVariant;
@@ -154,12 +181,13 @@ export function Button({
   leadingIcon,
   trailingIcon,
   fullWidth = false,
-  isPending = false,
+  isPending,
   className = '',
   children,
   ref,
   ...rest
 }: ButtonProps) {
+  const pending = isPending === true;
   const { ref: mergedRef, ariaProps } = usePendingButton(isPending, rest, ref);
 
   return (
@@ -169,15 +197,15 @@ export function Button({
       data-ui="control"
       className={`${BASE_BUTTON} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${DISABLED_CLASSES} ${fullWidth ? 'w-full' : ''} ${className}`.trim()}
     >
-      {isPending ? (
-        <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+      {pending ? (
+        <LoaderCircle className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
       ) : leadingIcon ? (
         <span className="inline-flex shrink-0 items-center" aria-hidden="true">
           {leadingIcon}
         </span>
       ) : null}
       <span>{children}</span>
-      {trailingIcon && !isPending ? (
+      {trailingIcon && !pending ? (
         <span className="inline-flex shrink-0 items-center" aria-hidden="true">
           {trailingIcon}
         </span>
@@ -207,7 +235,7 @@ export interface IconButtonProps extends Omit<AriaButtonProps, 'className' | 'ar
 
 export function IconButton({
   variant = 'ghost',
-  isPending = false,
+  isPending,
   className = '',
   children,
   ref,
@@ -220,7 +248,7 @@ export function IconButton({
       {...ariaProps}
       ref={mergedRef}
       data-ui="control"
-      className={`inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-md)] transition-colors duration-[var(--duration-instant)] cursor-pointer select-none data-[pressed]:scale-[0.97] ${ICON_VARIANT_CLASSES[variant]} ${DISABLED_CLASSES} ${className}`.trim()}
+      className={`inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[8px] motion-safe:transition-colors duration-[var(--duration-instant)] cursor-pointer select-none motion-safe:data-[pressed]:scale-[0.97] ${ICON_VARIANT_CLASSES[variant]} ${DISABLED_CLASSES} ${className}`.trim()}
     >
       {children}
     </AriaButton>

@@ -48,7 +48,7 @@ export function Banner({
     <div
       role={role}
       data-ui="banner"
-      className={`flex items-start gap-3 rounded-[var(--radius-md)] border border-line-subtle border-l-4 px-4 py-3 ${VARIANT_STYLES[variant]} ${className}`.trim()}
+      className={`flex items-start gap-3 rounded-[var(--radius-md)] border border-line-subtle border-l-[3px] px-4 py-3 ${VARIANT_STYLES[variant]} ${className}`.trim()}
     >
       <BannerIcon variant={variant} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">

@@ -73,11 +73,11 @@ export function MeterBar({
       </div>
       <div
         data-ui="progress-track"
-        className="h-2 w-full overflow-hidden rounded-[var(--radius-full)] bg-surface-sunken"
+        className="h-[7px] w-full overflow-hidden rounded-[var(--radius-full)] bg-surface-sunken"
       >
         <div
           data-ui="progress-fill"
-          className={`h-full rounded-[var(--radius-full)] transition-[width] duration-[var(--duration-normal)] ${isOver ? 'bg-nutrition-over' : FILL_CLASSES[tone]}`}
+          className={`h-full rounded-[var(--radius-full)] motion-safe:transition-[width] duration-[var(--duration-normal)] ${isOver ? 'bg-nutrition-over' : FILL_CLASSES[tone]}`}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -122,11 +122,11 @@ export function ProgressBar({
           </div>
           <div
             data-ui="progress-track"
-            className="h-2 w-full overflow-hidden rounded-[var(--radius-full)] bg-surface-sunken"
+            className="h-[7px] w-full overflow-hidden rounded-[var(--radius-full)] bg-surface-sunken"
           >
             <div
               data-ui="progress-fill"
-              className={`h-full rounded-[var(--radius-full)] bg-accent transition-[width] duration-[var(--duration-normal)] ${isIndeterminate ? 'w-1/2 animate-pulse' : ''}`}
+              className={`h-full rounded-[var(--radius-full)] bg-accent motion-safe:transition-[width] duration-[var(--duration-normal)] ${isIndeterminate ? 'w-1/2 motion-safe:animate-pulse' : ''}`}
               style={isIndeterminate ? undefined : { width: `${percentage ?? 0}%` }}
             />
           </div>
@@ -192,7 +192,7 @@ export function EnergyRing({
           strokeDasharray={dashArray}
           strokeLinecap="round"
           transform="rotate(-90 46 46)"
-          className={`ring-fill transition-[stroke-dasharray] duration-[var(--duration-normal)] ${isOver ? 'stroke-[var(--nutrition-over)]' : 'stroke-[var(--macro-energy)]'}`}
+          className={`ring-fill motion-safe:transition-[stroke-dasharray] duration-[var(--duration-normal)] ${isOver ? 'stroke-[var(--nutrition-over)]' : 'stroke-[var(--macro-energy)]'}`}
         />
       </svg>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">

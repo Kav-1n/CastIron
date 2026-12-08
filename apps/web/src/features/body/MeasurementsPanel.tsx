@@ -11,6 +11,7 @@ import { MEASURE_KINDS, KIND_LABELS, unitForKind, valueInUnit, type MeasureKind 
 import { openerOf } from './chrome';
 import { deviceLocale } from './locale';
 import { COPY, metricValueText, type LengthUnit, type MassUnit } from './text';
+import { Sparkline } from './Sparkline';
 import { deleteMetric } from './writes';
 
 export interface MeasurementsPanelProps {
@@ -200,49 +201,5 @@ function HistoryItem({ row, kind, units, locale, onEdit }: HistoryItemProps) {
         </span>
       )}
     </li>
-  );
-}
-
-const SPARK_W = 64;
-const SPARK_H = 24;
-
-/** A tiny line of the last values; hidden from assistive tech detail but named so it is not a bare image. */
-export function Sparkline({
-  values,
-  label,
-}: {
-  readonly values: readonly number[];
-  readonly label: string;
-}) {
-  if (values.length < 2) return null;
-  const recent = values.slice(-12);
-  const min = Math.min(...recent);
-  const max = Math.max(...recent);
-  const span = max - min || 1;
-  const step = SPARK_W / (recent.length - 1);
-  const points = recent
-    .map(
-      (v, i) =>
-        `${(i * step).toFixed(1)},${(SPARK_H - 2 - ((v - min) / span) * (SPARK_H - 4)).toFixed(1)}`,
-    )
-    .join(' ');
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      width={SPARK_W}
-      height={SPARK_H}
-      viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
-      className="shrink-0 text-accent"
-    >
-      <polyline
-        points={points}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-    </svg>
   );
 }

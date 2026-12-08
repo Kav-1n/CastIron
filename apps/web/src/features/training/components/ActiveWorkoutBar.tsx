@@ -7,7 +7,7 @@
  * - Announces ONLY at timer start, 10 s remaining, and completion (never every second).
  * - On completion: plays Web Audio chime (when `settings.training.sound` is on), fires switch
  *   haptic (when `settings.training.haptics` is on), and shows a visible completion banner.
- * - On desktop, hides on the active workout's own logger route while no rest timer runs.
+ * - Hides on the active workout's own logger route while no rest timer runs and no completed banner shows.
  * - Displays `"Update installs after your workout"` while `useUpdateWaiting()` is true.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +15,6 @@ import { useLocation, useNavigate } from '@tanstack/react-router';
 import { CheckCircle2, Dumbbell, Timer } from 'lucide-react';
 import { useMeta, useSettings } from '@/db';
 import { formatDuration } from '@/lib/format';
-import { useIsDesktop } from '@/lib/useIsDesktop';
 import { useUpdateWaiting } from '@/lib/updateStatus';
 import { Button } from '@/ui/Button';
 import { announcePolite } from '@/ui/Toast';
@@ -36,7 +35,6 @@ export function ActiveWorkoutBar() {
   const updateWaiting = useUpdateWaiting();
   const location = useLocation();
   const navigate = useNavigate();
-  const isDesktop = useIsDesktop();
 
   const activeWorkout = activeWorkouts?.[0] ?? null;
 
@@ -135,9 +133,9 @@ export function ActiveWorkoutBar() {
   const onLoggerRoute =
     activeWorkout !== null && location.pathname === `/train/workout/${activeWorkout.id}`;
 
-  // On desktop the logger's sticky header already shows the workout, so its own route hides the bar until a rest
-  // timer runs. The phone layout keeps the bar everywhere.
-  if (isDesktop && onLoggerRoute && !(restTimer && remainingSec > 0) && !completedBanner) {
+  // The logger's sticky header / KPI strip already shows the active workout, so its own route hides the
+  // floating bar at every width until a rest timer runs or the completion banner shows.
+  if (onLoggerRoute && !(restTimer && remainingSec > 0) && !completedBanner) {
     return null;
   }
 
@@ -160,7 +158,7 @@ export function ActiveWorkoutBar() {
       role="region"
       aria-label="Active workout and rest timer"
       data-ui="card"
-      className="flex flex-col overflow-hidden rounded-[var(--radius-lg)] border border-line-strong bg-surface-overlay shadow-[var(--shadow-md)]"
+      className="flex flex-col overflow-hidden rounded-[var(--radius-md)] border border-line-control bg-surface-overlay shadow-[var(--shadow-md)]"
     >
       {restTimer && remainingSec > 0 ? (
         <div
@@ -174,7 +172,7 @@ export function ActiveWorkoutBar() {
         >
           <div
             data-ui="progress-fill"
-            className="h-full bg-accent transition-[width] duration-[var(--duration-normal)]"
+            className="h-full bg-accent motion-safe:transition-[width] duration-[var(--duration-normal)]"
             style={{ width: `${progressPct.toFixed(1)}%` }}
           />
         </div>
@@ -209,7 +207,7 @@ export function ActiveWorkoutBar() {
                 <button
                   type="button"
                   onClick={goToWorkout}
-                  className="inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-[var(--radius-md)] px-1 text-left text-[length:var(--text-sm)] font-semibold text-fg hover:text-accent-text cursor-pointer"
+                  className="inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-[8px] px-1 text-left text-[length:var(--text-sm)] font-semibold text-fg hover:text-accent-text cursor-pointer"
                 >
                   <Timer className="h-4 w-4 shrink-0 text-accent-text" aria-hidden="true" />
                   <span className="flex min-w-0 flex-col">
@@ -223,7 +221,7 @@ export function ActiveWorkoutBar() {
                 </button>
               ) : (
                 <div className="flex min-w-0 flex-col">
-                  <span className="inline-flex items-center gap-1.5 text-[length:var(--text-xl)] font-bold text-fg">
+                  <span className="inline-flex items-center gap-1.5 text-[length:var(--text-xl)] font-bold tabular-nums text-fg">
                     <Timer className="h-4 w-4 shrink-0 text-accent-text" aria-hidden="true" />
                     <span data-testid="rest-countdown">
                       {formatDuration(remainingSec, 'countdown')}
@@ -241,7 +239,7 @@ export function ActiveWorkoutBar() {
             {!onLoggerRoute && activeWorkout ? (
               <span
                 data-testid="rest-countdown"
-                className="text-[length:var(--text-lg)] font-bold text-fg"
+                className="text-[length:var(--text-lg)] font-bold tabular-nums text-fg"
               >
                 {formatDuration(remainingSec, 'countdown')}
               </span>
@@ -252,7 +250,7 @@ export function ActiveWorkoutBar() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  aria-label="Subtract 15 seconds from rest timer"
+                  aria-label="−15s — Subtract 15 seconds from rest timer"
                   onPress={() => {
                     void adjustRestTimer(-15);
                   }}
@@ -263,7 +261,7 @@ export function ActiveWorkoutBar() {
               <Button
                 variant="secondary"
                 size="sm"
-                aria-label="Add 15 seconds to rest timer"
+                aria-label="+15s — Add 15 seconds to rest timer"
                 onPress={() => {
                   void adjustRestTimer(15);
                 }}
@@ -286,14 +284,14 @@ export function ActiveWorkoutBar() {
             <button
               type="button"
               onClick={goToWorkout}
-              className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-[var(--radius-md)] px-1 text-left cursor-pointer hover:text-accent-text"
+              className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-[8px] px-1 text-left cursor-pointer hover:text-accent-text"
             >
               <span
                 aria-hidden="true"
                 className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent motion-safe:animate-pulse"
               />
               <span className="flex min-w-0 flex-col">
-                <span className="truncate text-[length:var(--text-sm)] font-semibold text-fg">
+                <span className="truncate text-[length:var(--text-sm)] font-semibold tabular-nums text-fg">
                   {activeWorkout.name || 'Workout'} · {formatDuration(elapsedSec, 'elapsed')}
                 </span>
                 {updateWaiting ? (

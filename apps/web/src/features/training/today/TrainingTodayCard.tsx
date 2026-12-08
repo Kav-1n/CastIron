@@ -89,7 +89,7 @@ export function TrainingTodayCard() {
   ) {
     return (
       <Card title="Today's workout">
-        <LoadingSkeleton lines={2} label="Loading workout status" />
+        <LoadingSkeleton className="h-[76px] w-full" label="Loading workout status" />
       </Card>
     );
   }
@@ -97,7 +97,7 @@ export function TrainingTodayCard() {
   const headerAction = (
     <Link
       to="/train"
-      className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
+      className="inline-flex min-h-[44px] items-center rounded-[var(--radius-sm)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover"
     >
       Train
     </Link>
@@ -110,7 +110,7 @@ export function TrainingTodayCard() {
       <Card title="Today's workout" variant="highlight" headerAction={headerAction}>
         <div className="flex flex-col gap-3">
           {readOnly ? <Banner variant="readonly">Update Castiron to edit this</Banner> : null}
-          <p className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+          <p className="m-0 text-[length:var(--text-base)] font-bold tracking-[var(--tracking-tight)] tabular-nums text-fg">
             Workout in progress · {activeWorkout.name || 'Workout'} (
             {formatDuration(elapsedSec, 'elapsed')})
           </p>
@@ -212,10 +212,10 @@ export function TrainingTodayCard() {
       <Card title="Today's workout" headerAction={headerAction}>
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[length:var(--text-xs)] font-medium text-fg-muted">
+            <span className="text-[length:var(--text-2xs)] font-bold uppercase tracking-[var(--tracking-caps)] text-fg-tertiary">
               {upNext.badgeLabel} · {activeProgram.name}
             </span>
-            <span className="text-[length:var(--text-base)] font-semibold text-fg">
+            <span className="text-[length:var(--text-lg)] font-bold tracking-[var(--tracking-tight)] text-fg">
               {nextRoutine.name}
             </span>
           </div>
@@ -298,8 +298,9 @@ export function TrainingTodayCard() {
     <Card title="Today's workout" headerAction={headerAction}>
       <div className="flex flex-col gap-3">
         {last ? (
-          <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-            Last session: <strong className="text-fg">{last.name || 'Workout'}</strong> ·{' '}
+          <p className="m-0 text-[length:var(--text-sm)] tabular-nums text-fg-muted">
+            Last session:{' '}
+            <strong className="font-semibold text-fg">{last.name || 'Workout'}</strong> ·{' '}
             {formatDayHeading(last.day)} · {formatDuration(lastDuration, 'summary')}
           </p>
         ) : (

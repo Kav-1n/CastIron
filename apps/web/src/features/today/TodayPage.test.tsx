@@ -6,10 +6,20 @@ if (nodeProcess) {
   nodeProcess.env.TZ = 'America/New_York';
 }
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDayHeading, todayDay } from '@/lib/dates';
 import { pendingLogEntries, resetLog } from '@/lib/log';
+import { TODAY_COPY } from './copy';
+import { CUSTOMIZE_TODAY_COPY } from './copy.sheet';
+import {
+  RAIL_MEDIA_QUERY,
+  TODAY_RAIL_CARD_IDS,
+  partitionTodayCards,
+  todayCardRegion,
+} from './layout';
 import { TodayPage, setTodaySyncBadgeLoaderForTests } from './TodayPage';
 
 describe('features/today/TodayPage midnight and visibility date refresh', () => {
@@ -253,16 +263,19 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.getByTestId('today-card')).toHaveTextContent('Card A');
 
-    await waitFor(() => {
-      const warnLogs = pendingLogEntries().filter(
-        (e) =>
-          e.level === 'warn' &&
-          e.area === 'today' &&
-          e.code === 'lazy_chunk_failed' &&
-          (e.data as { readonly chunk?: string } | undefined)?.chunk === 'TodaySyncBadge',
-      );
-      expect(warnLogs).toHaveLength(1);
-    });
+    await waitFor(
+      () => {
+        const warnLogs = pendingLogEntries().filter(
+          (e) =>
+            e.level === 'warn' &&
+            e.area === 'today' &&
+            e.code === 'lazy_chunk_failed' &&
+            (e.data as { readonly chunk?: string } | undefined)?.chunk === 'TodaySyncBadge',
+        );
+        expect(warnLogs).toHaveLength(1);
+      },
+      { timeout: 4000 },
+    );
 
     // Re-rendering does not duplicate the warn log or break Today.
     view.rerender(
@@ -321,5 +334,175 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     } finally {
       consoleErrorSpy.mockRestore();
     }
+  });
+
+  it('maps weight trend and progress summary to the rail aside at >= 75rem, keeps DOM order, and supports Customize in both regions', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === RAIL_MEDIA_QUERY || query.includes('1024px'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    );
+    expect(TODAY_RAIL_CARD_IDS.has('body.weightTrend')).toBe(true);
+    expect(TODAY_RAIL_CARD_IDS.has('progress-summary')).toBe(true);
+    expect(todayCardRegion('body.weightTrend')).toBe('rail');
+    expect(todayCardRegion('progress-summary')).toBe('rail');
+    expect(todayCardRegion('nutrition.summary')).toBe('main');
+
+    const Nutrition = () => <div data-testid="card-box">Nutrition body</div>;
+    const Workout = () => <div data-testid="card-box">Workout body</div>;
+    const Weight = () => <div data-testid="card-box">Weight body</div>;
+    const Progress = () => <div data-testid="card-box">Progress body</div>;
+
+    const cards = [
+      { id: 'nutrition.summary', title: 'Nutrition', order: 20, Component: Nutrition },
+      { id: 'training.workout', title: "Today's workout", order: 30, Component: Workout },
+      { id: 'body.weightTrend', title: 'Weight trend', order: 40, Component: Weight },
+      { id: 'progress-summary', title: 'Strength & sets', order: 50, Component: Progress },
+    ] as const;
+
+    const partitioned = partitionTodayCards(cards.map((card) => ({ card, hidden: false })));
+    expect(partitioned.main.map((e) => e.card.id)).toEqual([
+      'nutrition.summary',
+      'training.workout',
+    ]);
+    expect(partitioned.rail.map((e) => e.card.id)).toEqual([
+      'body.weightTrend',
+      'progress-summary',
+    ]);
+
+    render(<TodayPage todayCards={cards} quickActions={[]} onNavigate={() => {}} />);
+
+    // Heading never truncates.
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1.className).not.toContain('truncate');
+
+    // Rail renders as a named <aside> landmark holding weight trend and progress in order.
+    const rail = screen.getByRole('complementary', { name: TODAY_COPY.railHeading });
+    expect(
+      within(rail)
+        .getAllByTestId('card-box')
+        .map((el) => el.textContent),
+    ).toEqual(['Weight body', 'Progress body']);
+
+    // DOM order: main cards first, then rail cards.
+    expect(screen.getAllByTestId('card-box').map((el) => el.textContent)).toEqual([
+      'Nutrition body',
+      'Workout body',
+      'Weight body',
+      'Progress body',
+    ]);
+
+    // Customize reorders within the rail and hides a main card.
+    await user.click(screen.getByRole('button', { name: TODAY_COPY.customizeButton }));
+    const sheet = await screen.findByRole('dialog', { name: CUSTOMIZE_TODAY_COPY.title });
+    await user.click(
+      within(sheet).getByRole('button', { name: CUSTOMIZE_TODAY_COPY.moveUp('Strength & sets') }),
+    );
+    await user.click(within(sheet).getByRole('switch', { name: 'Nutrition' }));
+    await user.click(within(sheet).getByRole('button', { name: CUSTOMIZE_TODAY_COPY.done }));
+
+    expect(
+      within(rail)
+        .getAllByTestId('card-box')
+        .map((el) => el.textContent),
+    ).toEqual(['Progress body', 'Weight body']);
+    expect(screen.getAllByTestId('card-box').map((el) => el.textContent)).toEqual([
+      'Workout body',
+      'Progress body',
+      'Weight body',
+    ]);
+  });
+
+  it('renders a single user-ordered card list below 75rem so Customize reorder moves rail cards above main cards', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    );
+
+    const Nutrition = () => <div data-testid="card-box">Nutrition body</div>;
+    const Weight = () => <div data-testid="card-box">Weight body</div>;
+    const Progress = () => <div data-testid="card-box">Progress body</div>;
+
+    const cards = [
+      { id: 'nutrition.today', title: 'Nutrition', order: 20, Component: Nutrition },
+      { id: 'body.weightTrend', title: 'Weight trend', order: 40, Component: Weight },
+      { id: 'progress-summary', title: 'Progress', order: 50, Component: Progress },
+    ] as const;
+
+    render(<TodayPage todayCards={cards} quickActions={[]} onNavigate={() => {}} />);
+
+    expect(screen.queryByRole('complementary', { name: TODAY_COPY.railHeading })).toBeNull();
+    expect(screen.getAllByTestId('card-box').map((el) => el.textContent)).toEqual([
+      'Nutrition body',
+      'Weight body',
+      'Progress body',
+    ]);
+
+    await user.click(screen.getByRole('button', { name: TODAY_COPY.customizeButton }));
+    const sheet = await screen.findByRole('dialog', { name: CUSTOMIZE_TODAY_COPY.title });
+    await user.click(
+      within(sheet).getByRole('button', { name: CUSTOMIZE_TODAY_COPY.moveUp('Weight trend') }),
+    );
+    await user.click(within(sheet).getByRole('button', { name: CUSTOMIZE_TODAY_COPY.done }));
+
+    expect(screen.getAllByTestId('card-box').map((el) => el.textContent)).toEqual([
+      'Weight body',
+      'Nutrition body',
+      'Progress body',
+    ]);
+  });
+
+  it('collapses non-reserved empty notice slots and drops placeholder classes once a hinted notice renders or settles', async () => {
+    const EmptyNotice = () => null;
+    let dismissNotice: (() => void) | null = null;
+    const DismissibleNotice = () => {
+      const [shown, setShown] = useState(true);
+      dismissNotice = () => {
+        setShown(false);
+      };
+      return shown ? <div data-testid="notice-body">Setup notice</div> : null;
+    };
+
+    const { container } = render(
+      <TodayPage
+        todayCards={[
+          { id: 'targets.lowIntake', title: 'Low intake', order: 5, Component: EmptyNotice },
+          { id: 'targets.setup', title: 'Setup', order: 10, Component: DismissibleNotice },
+        ]}
+        quickActions={[]}
+        noticeHints={new Set(['targets.setup'])}
+        onNavigate={() => {}}
+      />,
+    );
+
+    expect(screen.getByTestId('notice-body')).toBeInTheDocument();
+    // After the first mount settles, hinted wrappers drop placeholder classes and switch to
+    // `empty:hidden`, so dismissing the notice leaves no grey box.
+    await waitFor(
+      () => {
+        expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
+      },
+      { timeout: 2000 },
+    );
+    act(() => {
+      dismissNotice?.();
+    });
+    expect(screen.queryByTestId('notice-body')).toBeNull();
+    const emptyWrappers = [...container.querySelectorAll('div')].filter((div) =>
+      div.className.includes('empty:hidden'),
+    );
+    expect(emptyWrappers.length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
   });
 });
