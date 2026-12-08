@@ -151,6 +151,9 @@ test('[FD-5] [FD-6] [FD-7] [FD-8] [FD-10] [NU-1] custom food, cooked recipe, sav
       .getByRole('form', { name: /^Serving of / })
       .getByRole('button', { name: /^Add to / })
       .click();
+    await expect(page.getByRole('status').filter({ hasText: /^Added Cereals, oats/ })).toBeVisible({
+      timeout: 15_000,
+    });
 
     await page.clock.fastForward(12 * 60 * 60 * 1000); // now 20:00 UTC
     await page.getByRole('searchbox', { name: 'Search foods' }).fill('yogurt');
@@ -162,6 +165,9 @@ test('[FD-5] [FD-6] [FD-7] [FD-8] [FD-10] [NU-1] custom food, cooked recipe, sav
       .getByRole('form', { name: /^Serving of / })
       .getByRole('button', { name: /^Add to / })
       .click();
+    await expect(page.getByRole('status').filter({ hasText: /^Added Yogurt, Greek/ })).toBeVisible({
+      timeout: 15_000,
+    });
 
     // Advance 12h more -> 08:00 UTC next day: Oats (logged at 08:00) ranks above Yogurt (logged at 20:00)
     await page.clock.fastForward(12 * 60 * 60 * 1000);

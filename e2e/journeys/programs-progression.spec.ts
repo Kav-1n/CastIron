@@ -81,11 +81,13 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
     }
 
     const completeBoxes = page.locator('input[type="checkbox"][aria-label^="Complete Set"]');
-    const totalSets = await completeBoxes.count();
-    for (let i = 0; i < totalSets; i += 1) {
-      await completeBoxes.nth(0).click();
+    let remaining = await completeBoxes.count();
+    while (remaining > 0) {
+      await completeBoxes.first().click();
+      await expect(completeBoxes).toHaveCount(remaining - 1, { timeout: 10_000 });
       const skip = page.getByRole('button', { name: /^Skip$/i });
       if (await skip.isVisible()) await skip.click();
+      remaining -= 1;
     }
 
     await page.getByRole('button', { name: 'Finish', exact: true }).click();

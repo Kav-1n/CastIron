@@ -159,14 +159,15 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
 
   await test.step('AC-3, TD-3 & TR-9: B edits offline, A starts an active workout, and both converge after reconnect', async () => {
     await goPrimaryTabViaUi(deviceB.page, 'Food');
-    await expect(deviceB.page.getByTestId('water-panel')).toBeVisible({ timeout: 20_000 });
+    await expect(deviceB.page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
+      timeout: 20_000,
+    });
+    const waterPanelB = deviceB.page.getByTestId('water-panel');
+    await expect(waterPanelB).toContainText('750 ml', { timeout: 20_000 });
     // Route /api/** with internetdisconnected (matching e2e/sync.spec.ts) so lazy engine chunks can still run while API calls fail.
     await deviceB.page.route('**/api/**', (route) => route.abort('internetdisconnected'));
-    await deviceB.page
-      .getByTestId('water-panel')
-      .getByRole('button', { name: 'Add 250 ml water' })
-      .click();
-    await expect(deviceB.page.getByTestId('water-panel')).toContainText('1,000 ml', {
+    await waterPanelB.getByRole('button', { name: 'Add 250 ml water' }).click();
+    await expect(waterPanelB).toContainText('1,000 ml', {
       timeout: 15_000,
     });
     // On mobile (<1024px) SyncBadge lives on Today; use SPA navigation so the in-memory sync engine status persists.
