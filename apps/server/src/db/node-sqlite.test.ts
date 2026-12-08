@@ -1,7 +1,8 @@
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { LogEntry } from '../log.ts';
 import { createNodeSqliteDb, type NodeSqliteDb } from './node-sqlite.ts';
 
 let db: NodeSqliteDb | undefined;
@@ -133,7 +134,6 @@ describe('node:sqlite adapter', () => {
         seedDb.close();
 
         // Simulate an older install that left 0644 permissions on disk.
-        const { chmodSync } = await import('node:fs');
         chmodSync(legacyPath, 0o644);
         writeFileSync(`${legacyPath}-wal`, '', { mode: 0o644 });
         chmodSync(`${legacyPath}-wal`, 0o644);
@@ -156,6 +156,92 @@ describe('node:sqlite adapter', () => {
         expect(existsSync(':memory:')).toBe(false);
       } finally {
         process.umask(prevUmask);
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'continues starting and logs db_mode_unchanged once (octal mode, no path) on chmod EPERM/EACCES, while rethrowing other errors (R-1)',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'castiron-sqlite-eperm-'));
+      try {
+        const dbPath = join(dir, 'shared-owner.sqlite');
+        writeFileSync(dbPath, '', { mode: 0o644 });
+        chmodSync(dbPath, 0o644);
+        writeFileSync(`${dbPath}-wal`, '', { mode: 0o644 });
+        chmodSync(`${dbPath}-wal`, 0o644);
+
+        const makeFsError = (code: string): NodeJS.ErrnoException =>
+          Object.assign(new Error(`${code}: chmod failed`), { code });
+
+        // 1. EPERM on both main DB and -wal -> starts cleanly, logs `db_mode_unchanged` once, never logs path.
+        const entries: LogEntry[] = [];
+        const epermDb = createNodeSqliteDb(dbPath, {
+          log: (entry) => entries.push(entry),
+          chmod: () => {
+            throw makeFsError('EPERM');
+          },
+        });
+        try {
+          await epermDb.run('CREATE TABLE items (x INTEGER)');
+          await epermDb.run('INSERT INTO items (x) VALUES (7)');
+          expect(await epermDb.first<{ x: number }>('SELECT x FROM items')).toEqual({ x: 7 });
+        } finally {
+          epermDb.close();
+        }
+        expect(entries).toEqual([
+          {
+            level: 'warn',
+            event: 'db_mode_unchanged',
+            mode: '0644',
+            code: 'EPERM',
+          },
+        ]);
+        expect(JSON.stringify(entries)).not.toContain(dir);
+        expect(JSON.stringify(entries)).not.toContain('shared-owner.sqlite');
+
+        // 2. EACCES through the default consoleLogger -> starts cleanly and logs one JSON warning without path.
+        chmodSync(dbPath, 0o644);
+        const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+          const eaccesDb = createNodeSqliteDb(dbPath, {
+            chmod: () => {
+              throw makeFsError('EACCES');
+            },
+          });
+          eaccesDb.close();
+          expect(errSpy).toHaveBeenCalledTimes(1);
+          const rawLine = String(errSpy.mock.calls[0]?.[0] ?? '');
+          expect(rawLine).not.toContain(dir);
+          expect(rawLine).not.toContain('shared-owner.sqlite');
+          expect(JSON.parse(rawLine)).toMatchObject({
+            level: 'warn',
+            event: 'db_mode_unchanged',
+            mode: '0644',
+            code: 'EACCES',
+          });
+        } finally {
+          errSpy.mockRestore();
+        }
+
+        // 3. Non-EPERM/EACCES chmod error (e.g. EIO) still throws.
+        expect(() =>
+          createNodeSqliteDb(dbPath, {
+            chmod: () => {
+              throw makeFsError('EIO');
+            },
+          }),
+        ).toThrow(/EIO/);
+
+        // 4. openSync error on an unwritable (0400) file remains fatal unless running as root.
+        if (typeof process.getuid === 'function' && process.getuid() !== 0) {
+          const readOnlyPath = join(dir, 'readonly.sqlite');
+          writeFileSync(readOnlyPath, '', { mode: 0o400 });
+          chmodSync(readOnlyPath, 0o400);
+          expect(() => createNodeSqliteDb(readOnlyPath)).toThrow(/EACCES|EPERM/);
+        }
+      } finally {
         rmSync(dir, { recursive: true, force: true });
       }
     },
