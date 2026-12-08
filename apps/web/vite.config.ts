@@ -160,5 +160,14 @@ export default defineConfig(({ command }) => ({
     // Safari 18.4+ and current evergreen browsers (ADR-0001).
     target: ['safari18.4', 'chrome130', 'firefox130', 'edge130'],
     sourcemap: false,
+    // Keep index.html's <link rel="modulepreload"> tags (hostType 'html') so the initial route loads in parallel and
+    // check-bundle sees every initial chunk, while dropping lazy-import JS preload lists (hostType 'js': ~5.5 KB gzip
+    // repeated across initial chunks and ~1 KB per new lazy route; Vite still preloads CSS deps) and the modulepreload
+    // polyfill (every build.target browser supports rel="modulepreload" natively). Before the service worker precaches
+    // every JS chunk, cold-cache 4G navigation adds at most ~55 ms (1–2 short module hops); cached visits add 0 ms.
+    modulePreload: {
+      polyfill: false,
+      resolveDependencies: (_filename, deps, { hostType }) => (hostType === 'js' ? [] : deps),
+    },
   },
 }));
