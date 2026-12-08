@@ -230,7 +230,7 @@ export async function startWorkoutFromRoutine(
     else list.push(s);
   }
 
-  const baseWorkoutExercises: WorkoutExercise[] = slotsToUse.map((slot, slotIndex) => {
+  const baseWorkoutExercises: WorkoutExercise[] = slotsToUse.map((slot) => {
     const ex = exercisesById.get(slot.exerciseId) ?? null;
     const pref = prefsByExId.get(slot.exerciseId) ?? null;
     const exposures = ex
@@ -244,7 +244,6 @@ export async function startWorkoutFromRoutine(
 
     const target = computeWorkoutSlotTarget({
       slot,
-      slotIndex,
       exercise: ex,
       pref,
       settings,
