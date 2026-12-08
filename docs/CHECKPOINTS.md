@@ -1551,3 +1551,16 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **UI-muscles** passed re-review 1 and its nits are fixed (`0aa7f4c`); the sheet is with Kavin, and it merges
   after his answer.
 - **Batch 7** (`be3df69`) reaches its 80-minute limit at about 09:03; batch 8 takes the head after it.
+
+## 2026-12-08 09:20 UTC — Batch 7 green and pushed; CH-1 nits merged; UI-refresh B and L1 in fix rounds
+- **Batch 7** (`be3df69`) ran to the end; its 9 E2E and 2 unit failures each passed alone, so `be3df69` (through
+  K37) is pushed. New: K42, a request cut off by the sign-out navigation that WebKit reports as an access-control
+  error; a Q-phase fix task aborts in-flight requests before the navigation.
+- **CH-1 nits** are merged (`dbb8740`; coordinator review): forced-colour cues, a guarded CLS bound, the test
+  label, the cue key hidden from screen readers and the week strip's minimum height. The initial route is
+  182.99 KB.
+- **UI-refresh:** Part B's review found 2 major, 4 minor and 3 nits (`9b81a11`); Part B fixes them, and its
+  screenshots wait for the fixes. Six set rows are accepted for B3; the seventh comes from Part A's bar hide.
+  Part A's cap is +1.3 KB with `PageHeader` in the shell-shared chunk, and it fixes Q1-BUG-1.
+- **L1** part 1: the verification found 2 major, 6 minor and 4 nits; fix round 1 fixed all 12 (`f0c0ae4`, with a
+  verify-before-rename check in the data download), and the verifier re-checks them.
