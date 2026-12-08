@@ -455,3 +455,43 @@ None of these needs to wait for batch 14; R2-1 and R2-3 are small and can go wit
 
 Server load average at the start 24.5, during the runs 20-34 (`uptime`: 22.0, 25.2, 28.0 at the end). No full CI, no repeat loops;
 the author's own gate evidence (`task-1859`, `task-1923`, `task-1903`) was not used.
+
+## Re-check of the re-review 2 fixes (955fa96)
+
+**VERDICT: PASS WITH NITS** (0 blocking, 0 major, 0 minor, 2 nit). Reviewed `git diff 3bf43b5 955fa96` (`offline.spec.ts`,
+`privacy-no-third-party.spec.ts`, `Q1.md`; no app, support or allowance change, no retry).
+
+| Finding | Fixed as meant? | Evidence |
+|---|---|---|
+| R2-1 dead wait on Chromium | Yes | `drainSw(prevSeen, waitForNewMs, drainTimeoutMs)` waits on context-level `swSeen`, which Chromium does fill (service-worker fetch seen by `context.on('request')`). The first-load wait passes at once because the install fetch is already counted; the Chromium offline run took 18.2 s (22.9 s total) at load 35-37, against 20.1 s (23.2 s total) at load 22 before, so the 10 s startup wait is gone |
+| R2-2 stale header | Yes | `offline.spec.ts:10-11` now says the test drains `/sw.js` before going offline and after reconnecting and that the app-side race stays under K37 |
+| R2-3 transient `Saved` assertion | Yes | removed; `toBeChecked` (10 s), `page.reload()` and `toBeChecked` (15 s) remain |
+| R2-N1 unawaited promise | Yes | the `waitForResponse` promises are gone; the reload branch calls `drainSw(swBeforeReload, 2_000)` |
+| R2-N2 poll message | Yes | the drain poll has `message: 'a /sw.js request is still in flight'` |
+| R2-N3 Q1.md line | Yes | "Re-review 2 fixes" records that an injected overlap still fails on iphone-webkit |
+
+**Can the caught waits hide a failure or add a flake?** Only the "wait for a new request" poll is caught (`.catch(() => undefined)`); it can
+only swallow the absence of a request, and SW control is still asserted separately (`controller !== null`). The drain poll that follows
+is not caught: a request that never finishes fails after 10 s / 5 s with the message above. It does not hang. Residual: a `/sw.js`
+request that starts after the reconnect wait gives up (5 s, was 3 s) would be missed and could overlap teardown. That is the same
+residual as before and narrower now; the `online` handler runs on the event, so it did not occur in any run.
+
+Nits:
+- **R3-N1** `offline.spec.ts` (the `drainSw(swBeforeReconnect, 5_000, 5_000)` call at the end): on Chromium no reconnect fetch exists in
+  this journey, so the wait always burns its 5 s (2 s more than the old 3 s). Net the run is still about 8 s faster. If it matters,
+  use a shorter wait or skip it on Chromium.
+- **R3-N2** `Q1.md` "Re-review 2 fixes": the verification list gives the author's own numbers (E2E_PORT 4963), as before; fine, just not
+  independent.
+
+### Commands and results (on `955fa96`, one build, `E2E_PORT=4969`, `--workers=1 --retries=0 --trace=off`, `nice -n 10`)
+
+| Command | Result |
+|---|---|
+| `npx prettier --check` on the two specs | exit 0 |
+| `npm run build` | exit 0 |
+| `offline.spec.ts` desktop-chromium | 1 passed, 18.2 s (22.9 s total), load 37 |
+| `offline.spec.ts` iphone-webkit | 1 passed, 22.8 s (27.6 s total), load 36 |
+| `privacy-no-third-party.spec.ts` iphone-webkit | 2 passed, 28.5 s and 7.5 s (40.0 s total), load 35 |
+| `npm run typecheck` | exit 0 (so `expect.poll`'s `message` option is accepted) |
+
+Load average 30.6 / 33.4 / 31.4 at the end. No full CI, no repeat loops; `git status --short` was empty on the detached tip.
