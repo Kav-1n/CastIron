@@ -67,7 +67,7 @@ for (const viewport of VIEWPORTS) {
         settings: [settingsRow({ sex: 'male', profile: FULL_PROFILE })],
         diaryEntries: diaryDays(12, FOOD),
         // Two days with water (500 and 1,500 ml): the mean is 1,000 ml, not 2,000 / 12 days.
-        waterLogs: [waterLog(0, 500), waterLog(1, 1500)],
+        waterLogs: [waterLog(0, 500), waterLog(-1, 1500)],
       });
       await page.goto('/progress/nutrition');
       await expect(page.getByTestId('nutrition-averages')).toContainText('1,000 ml', {
