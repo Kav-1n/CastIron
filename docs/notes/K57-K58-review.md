@@ -222,3 +222,266 @@ Each spec ran alone with `nice -n 10 timeout 900`, `--workers=1`, E2E_PORT=4956.
 | `e2e/axe-settle.spec.ts` | desktop-chromium | 3 passed (7.3 s) |
 | `e2e/training-repeat-times.spec.ts:428` | iphone-webkit | 1 passed (23.2 s) |
 | `e2e/muscle-map.spec.ts` | desktop-chromium | 3 passed (13.5 s) |
+
+## Re-review M1 (c14257f)
+
+VERDICT: PASS
+
+**Counts:** 0 blocking, 0 major, 3 minor, 6 nit.
+
+M1 is fixed:
+
+- When the canvas chunk fails, the muscle map shows one inline message inside its own card, with the figure's height
+  reserved. The page around it stays usable, and Try again brings the figure back.
+- When the `MuscleMap` module chunk itself fails, its host shows one card, and the rest of the page stays.
+
+The three minors are worth a small follow-up, but none of them blocks batch 13.
+
+- Code reviewed: `origin/Kav1n/k57-k58-fixes` from `cbd6b80` to `c14257f` (code `649182a`, note `c14257f`), 9 files.
+  It is merged into this branch as `563fc54`.
+- Same worktree and port (4956). Every break-and-revert change and every probe spec was removed again; `git status`
+  is clean apart from this note.
+
+### Findings
+
+#### mA (minor): a failed ActiveWorkoutSlot chunk shows a floating error card on every page, even with no workout
+
+- **Where:** `hosts.tsx:65-69`.
+  - `ActiveWorkoutSlotHost` is wrapped in `ChunkCardBoundary` with "Couldn't load the workout controls."
+  - The slot is mounted by the Shell on every page, whether or not a workout is active.
+- **Evidence:** a probe on desktop-chromium blocked the slot's chunk with no active workout, on Today. Screenshots are
+  in `.shots/K57-review/m1-*.png`.
+
+  | Viewport | Card box (top-bottom) | Tab bar top | Notes |
+  |---|---|---|---|
+  | 390×844 | 681-780 px, 99 px tall | 787 | No overlap with the tab bar, no text or horizontal overflow |
+  | 320×568 | 405-504 px, 99 px tall | 511 | Covers about 1/6 of the screen |
+  | 1440×900 | bottom-right, x 1036-1416, y 777-876 | (none) | Covers content in the corner |
+
+  - The card is `role="status"`, and its Try again button is 83×44.
+  - It sits above `main`'s bottom padding, which is only 88 px on mobile and 32 px on desktop (`Shell.tsx:565`). So at
+    the bottom of a scrolled page the card covers about 75 px of content.
+- **Why it matters:**
+  - A user with no workout gets a message about "workout controls" they never asked for, on every page, until Try
+    again succeeds.
+  - Before M1 the same failure took down the whole app (no boundary), so this is still a net improvement.
+- **Fix:**
+  - Without an active workout, the slot should fail silently: render `null` and log. This is the pattern the Shell
+    already uses for `SidebarSyncBadge` (`InertBoundary`).
+  - With an active workout, show a compact one-line variant that fits the bar's footprint, or add bottom padding to
+    `main` while the card shows.
+
+#### mB (minor): the new copy is hardcoded instead of living in `features/training/copy.ts`
+
+- **Where:** these strings are inline:
+  - the five host messages at `hosts.tsx:65`, `:103`, `:113`, `:123` and `:133`;
+  - the inner MuscleMap message;
+  - "Try again" at `ChunkCardBoundary.tsx:59`.
+- **What is right:** each message names its own widget ("muscle map", "exercise history", "gym switcher", "equipment
+  list", "workout controls"), and they all use the same calm form.
+- **What is wrong:** the project keeps training copy in `features/training/copy.ts`.
+- **Fix:** move the strings there as named exports. `copy.ts` (7.5 KB) is not in the initial route, so import only the
+  named constants, or a small `chunkCopy` module, so that tree-shaking keeps the initial route the same. The size
+  effect was not measured.
+
+#### mC (minor): focus falls to `<body>` after Try again succeeds
+
+- **Evidence:** a probe on desktop-chromium at `/train/routines/<id>`, 390×844:
+  1. Blocked the canvas and waited for the card.
+  2. Unblocked, focused Try again and pressed Enter.
+  3. Waited for the figure.
+- **Result:**
+  - `document.activeElement` after recovery: **`BODY`**.
+  - One Tab then went to an `INPUT`. Chromium keeps the sequential-navigation starting point, so a sighted keyboard
+    user keeps their place.
+  - A screen-reader user hears nothing, and WebKit (VoiceOver) can restart from the top of the page.
+- **Cause:** Try again calls `setState({ failed: false })`, so the button that has focus unmounts.
+- **Fix:** after reset, move focus to a wrapper around the children (`tabIndex={-1}`). Or keep focus on a stable
+  element and announce "Muscle map loaded".
+
+#### Nits
+
+- **n-a (page jump at the host boundaries):**
+  - The five host boundaries pass no `minHeight`, and their Suspense fallback is `null`.
+  - So the page shifts when the 99 px card appears, and again when Try again succeeds.
+  - The inner MuscleMap boundary reserves the figure's height: the E2E test asserts within 8 px, and it passes.
+  - This matters only for module-chunk failures, which are rare.
+- **n-b (`MuscleMap.retry.test.tsx` pins neither boundary):**
+  - With either boundary replaced by a passthrough, the test still passes, because the other one catches the error
+    with the same sentence.
+  - Each boundary is pinned elsewhere: by `hosts.chunk.test.tsx` and by `MuscleMap.chunk.test.tsx` (see
+    break-and-revert).
+  - Add an assertion that tells them apart, for example by the `widget` field in the log, or by `minHeight` being set.
+- **n-c (`role="status"` inserted with its text already inside):**
+  - `role="status"` (polite) is right for a widget failure that does not block the page.
+  - But some screen readers do not announce a live region that is inserted already filled.
+  - A persistent empty region that the text is put into would announce reliably. This is optional.
+- **n-d (n3 is documented, not fixed):**
+  - `test/chunkGuard.tsx:9-13` now explains that the tests depend on their order.
+  - The dependency remains, and `sequence.shuffle` is off.
+  - This is acceptable as documentation.
+- **n-e (the [K57] Chromium skip loses a timing-dependent signal):** see check 7. A test-local allowance would keep it
+  on Chromium without loosening the global guard.
+- **n-f (a possible cheap bundle cut):** see check 4b. The 185.37 KB figure is accepted and is not re-argued here.
+
+### Checks
+
+#### 1. M1 itself: PASS
+
+- **Canvas chunk blocked** (the author's `[K57-M1]` E2E test, which I reran):
+  - `/train/routines/<id>` shows "Couldn't load the muscle map." inside the session-volume card.
+  - The routine name field stays, and "Page unavailable" never shows.
+  - Try again loads the canvas, and the figure replaces the message.
+- **Author's screenshots** (`.shots/K57-M1/`):
+  - 390 light and dark, and 1440 light and forced colours: the message sits inside the figure's frame, with the
+    muscle rows below it.
+  - In forced colours the button keeps a visible border and focus ring.
+- **`MuscleMap-*.js` blocked** (my probe):
+  - `/progress/volume` shows exactly one card, "Couldn't load the muscle map." (99 px, from the host boundary).
+  - The rest of the page renders.
+  - `/train/routines/new` shows "Page unavailable". This is expected: the routine editor imports `MuscleMap`
+    statically, so that chunk is a dependency of the route. It is not an M1 case.
+
+#### 2. The double boundary: PASS
+
+- **Which boundary catches:**
+  - A failed canvas chunk throws inside `MuscleMap.tsx`, so the inner boundary (with `minHeight`) catches it.
+  - The host boundary catches only a failure of the `MuscleMap` module chunk, before the inner boundary exists.
+- **Never two messages:** only one of the two throws, so two messages cannot show at once. The `/progress/volume`
+  probe showed exactly one card.
+- **Try again resets its own boundary:** each Try again resets the boundary it belongs to, and `retryableLazy` has
+  already replaced the lazy component, so the import really runs again.
+- **Break-and-revert** (each change restored with `git checkout`):
+
+  | Change | Test | Result |
+  |---|---|---|
+  | `hosts.tsx`: `ChunkCardBoundary` replaced by a passthrough | `hosts.chunk.test.tsx` | **5/5 failed** (each timed out at 20 s) |
+  | (same) | `MuscleMap.retry.test.tsx` | passed (the inner boundary catches) |
+  | `MuscleMap.tsx`: the same passthrough | `MuscleMap.chunk.test.tsx` "shows the inline message after the grace period" | **failed** |
+  | (same) | `MuscleMap.chunk.test.tsx` "held" | passed (as expected) |
+  | (same) | `MuscleMap.retry.test.tsx` | passed (the host boundary catches); see n-b |
+
+  Logs: `/tmp/k57-review/m1-break-hosts.log` and `m1-break-mm.log`.
+
+#### 3. ActiveWorkoutSlot in the Shell: minor mA
+
+- **Look:** the card fits at 390, 320 and 1440 px. The text does not overflow, and the page does not overflow
+  sideways.
+- **Tab bar:** the card neither covers nor pushes the tab bar (7 px gap at 390 and 320).
+- **Content:** it covers about 75 px of page content, because it floats over `main`'s 88 px bottom padding.
+- **Copy:** it is shown even with no active workout. See mA.
+- **Not captured:** the "after Try again" state of the slot. The card had not shown yet when the probe measured,
+  because the repeated retries take more than 6 s. The mechanism is the same as the MuscleMap path, which recovers.
+
+#### 4. Copy per host: minor mB
+
+- Each message is distinct and matches its widget, but the strings are hardcoded rather than in `copy.ts` (mB).
+
+#### 4b. Bundle: is there a cheap cut?
+
+- **Current figure:** `check:bundle` reports PASS, with 14.63 KB headroom, which is **185.37 KB**. That is +0.62 KB on
+  `cbd6b80`.
+  - `ChunkCardBoundary` is its own shared chunk: 0.89 KB raw, 0.54 KB gzip.
+  - `hosts-*.js` is 0.71 KB gzip.
+- **A possible cut that keeps every boundary:**
+  - The initial route already ships `CardErrorBoundary` (`app/ErrorBoundary.tsx`, via `router.tsx`, fallback
+    "Couldn't load this card").
+  - Generalising it with `message`, `onRetry`/reset, `minHeight` and `widget` props, instead of adding a second class,
+    would remove most of the 0.54 KB.
+  - Check first whether its `reportBoundaryError` writes `console.error`, which the E2E guard would flag.
+  - The saving was not measured.
+
+#### 5. Reserved height and page jump: PASS (inner) / nit n-a (hosts)
+
+- The inner MuscleMap boundary uses `minHeight: calc(svg height + 1.375rem)`. The E2E test asserts that the card is
+  more than 250 px tall and within 8 px of the figure: it passed on desktop-chromium and iphone-webkit.
+- The host boundaries reserve nothing (n-a).
+
+#### 6. Accessibility: minor mC, otherwise PASS
+
+| Item | Result |
+|---|---|
+| Role | `role="status"`, no `aria-live` override and no `tabindex`. Polite suits a non-blocking failure; see n-c on how reliably it is announced |
+| Target size | `Button` size sm has `min-h-[44px] min-w-[44px]`. Measured 83×44 (slot) and at least 44×44 (E2E assert) |
+| Focus after Try again | Falls to `<body>` (mC) |
+| Light, dark, forced colours | The author's screenshots show readable muted text on `bg-surface-sunken`, and a visible button border and focus ring in forced colours. Axe passes at the end of the `[K57-M1]` test |
+
+#### 7. The [K57] Chromium skip: nit n-e (a proposal that is verified)
+
+- **What the skip loses:**
+  - The only end-to-end check of the unload guard on Chromium.
+  - WebKit still runs it: `chunk-unload.spec.ts` on iphone-webkit gave **2 passed** on the fix.
+  - The `quietChunk` pagehide logic does not depend on the browser, and the jsdom unit tests
+    (`expectHeldWhilePageLeaves`) cover it.
+  - So the loss is an extra, timing-dependent signal.
+- **Experiment:**
+  - I copied the `[K57]` test without the skip into a temporary spec.
+  - I wrapped it in a describe with this **test-local** allowance, which matches only Chromium's aborted-resource line
+    for the canvas chunk:
+
+    ```ts
+    test.use({
+      allowedConsoleErrors: [
+        /^console\.error: Failed to load resource: net::ERR_FAILED \(https?:\/\/[^)\s]+\/assets\/MuscleMapCanvas-[\w-]+\.(?:css|js):\d+\)$/,
+      ],
+    });
+    ```
+
+  - It does **not** allow "Unable to preload CSS" (the PG-1 error), and the global guard is unchanged.
+- **Results** (desktop-chromium, `--workers=1`):
+
+  | Build | Run | Result |
+  |---|---|---|
+  | Fix (`563fc54`) | 1 | **1 passed** (11.0 s) |
+  | Old canvas lazy (`MuscleMap.tsx` from `708c6ae`) | 1 | passed (8.1 s): the race was not hit |
+  | Old canvas lazy | 2 | **failed**: `console.error: Error: Unable to preload CSS for …/assets/MuscleMapCanvas-CNCmOHTR.css` |
+
+  - So on Chromium the allowance catches the regression in 1 of 2 runs, and it does not fail falsely on the fix.
+  - The planned 3× repeat on the old build was **not run**. It needed the shared heavy queue, which was about 2 hours
+    long, so the coordinator asked me to drop it. The verdict does not depend on it.
+  - The failed run's artefacts are in `/tmp/k57-review/test-results-old2/`. Logs: `m1-chromium-fixed.log`,
+    `m1-chromium-old.log` and `m1-chromium-old-2.log`.
+- **Proposal:** replace the `test.skip(browserName === 'chromium')` with the allowance above. This is optional.
+
+#### 8. n3: documented, not fixed (nit n-d)
+
+- The comment at `test/chunkGuard.tsx:9-13` states the order dependency and the no-shuffle assumption.
+- `chunkGuard` gains a `{ role }` option, but the module-singleton order dependency itself remains.
+
+### Commands and results (on `563fc54`)
+
+| Command | Result |
+|---|---|
+| `npm run format:check` | OK |
+| `npm run typecheck` | exit 0 |
+| `LINT_BASE=cbd6b80 npm run lint:changed` | exit 0 (8 files) |
+| Vitest: `hosts.chunk.test.tsx` and every file that imports `test/chunkGuard` | 6 files, 14 tests passed |
+| `npm run build` | exit 0 |
+| `npm run check:bundle` | PASS, 14.63 KB headroom = 185.37 KB |
+
+The six Vitest files are:
+
+- `targets/index.chunk.test.tsx`
+- `MuscleMap.chunk.test.tsx`
+- `MuscleMap.retry.test.tsx`
+- `hosts.chunk.test.tsx`
+- `onboardingHost.chunk.test.tsx`
+- `useReadinessStart.chunk.test.tsx`
+
+E2E against the one fixed build: each spec ran alone with `nice -n 10 timeout`, `--workers=1`, E2E_PORT=4956.
+
+| Spec | Project | Result |
+|---|---|---|
+| `e2e/chunk-unload.spec.ts` | desktop-chromium | 1 passed, 1 skipped (`[K57]`) (27.2 s) |
+| `e2e/chunk-unload.spec.ts` | iphone-webkit | 2 passed (1.3 min) |
+| `e2e/muscle-map.spec.ts` | desktop-chromium | 3 passed (29.3 s) |
+
+Probe specs (uncommitted; each was copied into `e2e/`, run once and deleted):
+
+- the slot and module-chunk probe: log `m1-probe.log`;
+- the `[K57]` Chromium experiment (check 7);
+- the focus probe: log `m1-focus.log`.
+
+### Out of scope (as briefed)
+
+- The readiness and onboarding page-level fallbacks (earlier m1) are now a known issue.
