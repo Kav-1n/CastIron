@@ -874,6 +874,10 @@ describe('R3, R4, R5, R6c, R6e and UPC / GTIN / ZIP / Sources rules', () => {
       }),
       'utf8',
     );
+    // A bad cached file is deleted and downloaded again; the stub serves the same wrong bytes every time.
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(new Response(content)));
     await expect(
       ensureCachedSource('eff-large-wordlist', {
         cacheDir: fakeCache,
@@ -906,6 +910,7 @@ describe('R3, R4, R5, R6c, R6e and UPC / GTIN / ZIP / Sources rules', () => {
         sourcesPath: sourcesPathSha,
       }),
     ).rejects.toThrow(/SHA-256 mismatch/);
+    fetchSpy.mockRestore();
 
     const server = createServer(() => {
       // Intentionally never respond so AbortSignal.timeout triggers
@@ -1490,6 +1495,11 @@ describe('R1, Deploy guard, R6a, R6b, R6g, Issues #2 & #3: staging recovery, che
       'corrupt',
       'utf8',
     );
+    // The bad cached file is deleted and downloaded again; the stub serves the same wrong body every
+    // time, so the build fails after the retries and still makes no real network call.
+    const badFetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(new Response('corrupt')));
     await expect(
       buildAllData({
         outDir: dirA,
@@ -1498,6 +1508,8 @@ describe('R1, Deploy guard, R6a, R6b, R6g, Issues #2 & #3: staging recovery, che
         stagingOptions: { stagingRoot },
       }),
     ).rejects.toThrow(/Byte-count mismatch/);
+    expect(badFetch).toHaveBeenCalledTimes(3);
+    badFetch.mockRestore();
     expect(existsSync(untouchedReportsDir)).toBe(false);
   }, 30_000);
 

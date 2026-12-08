@@ -267,6 +267,7 @@ function Legend({ mode }: { readonly mode: VolumeMode }) {
           >
             <span
               aria-hidden="true"
+              data-muscle-heat-swatch={String(tier)}
               className="inline-block h-3 w-3 rounded-sm border border-line-control"
               style={{ background: color }}
             />

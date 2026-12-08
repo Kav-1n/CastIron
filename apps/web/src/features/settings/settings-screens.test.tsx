@@ -25,9 +25,14 @@ import {
 } from '@/db';
 import { log, resetLog } from '@/lib/log';
 import { readBooleanStorage } from '@/lib/storage';
+import {
+  registerUpdateChecker,
+  resetUpdateWaitingForTests,
+  type UpdateCheckOutcome,
+} from '@/lib/updateStatus';
 import { resetSyncStatusForTests } from '@/sync';
 import { ToastRegion, resetToastsForTests } from '@/ui/Toast';
-import { buildDiagnosticsReport, classifySyncAttentionMessage } from './diagnostics/report';
+import { buildDiagnosticsReport, resolveSyncAttentionCode } from './diagnostics/report';
 import { parseDiagnosticsSearch } from './diagnosticsSearch';
 import { contributions } from './index';
 import { createSettingsRoutes } from './routes';
@@ -127,6 +132,7 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
     resetSyncStatusForTests();
+    resetUpdateWaitingForTests();
     resetToastsForTests();
     resetLog();
     vi.unstubAllGlobals();
@@ -645,21 +651,62 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     expect(await screen.findByRole('heading', { level: 1, name: 'Diagnostics' })).toBeVisible();
     expect(await screen.findByText(/push\.failed/i)).toBeInTheDocument();
 
-    expect(classifySyncAttentionMessage('Your account was reset on another device.')).toBe(
-      'stale_key',
-    );
-    expect(classifySyncAttentionMessage('Your encrypted sync storage is full (50 MB).')).toBe(
-      'quota_exceeded',
-    );
-    expect(classifySyncAttentionMessage('This item is too large to sync')).toBe(
-      'payload_too_large',
-    );
-    expect(classifySyncAttentionMessage('Device clock differs by over 24 hours')).toBe(
-      'clock_skew',
-    );
-    expect(classifySyncAttentionMessage("server couldn't read")).toBe('bad_request');
-    expect(classifySyncAttentionMessage('blocked this request')).toBe('forbidden');
-    expect(classifySyncAttentionMessage('something else')).toBe('other');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'Your account was reset on another device.',
+        attentionCode: 'stale_key',
+      }),
+    ).toBe('stale_key');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'Your encrypted sync storage is full (50 MB).',
+        attentionCode: 'quota_exceeded',
+      }),
+    ).toBe('quota_exceeded');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'This item is too large to sync',
+        attentionCode: 'payload_too_large',
+      }),
+    ).toBe('payload_too_large');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'Device clock differs by over 24 hours',
+        attentionCode: 'clock_skew',
+      }),
+    ).toBe('clock_skew');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: "server couldn't read",
+        attentionCode: 'bad_request',
+      }),
+    ).toBe('bad_request');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'blocked this request',
+        attentionCode: 'forbidden',
+      }),
+    ).toBe('forbidden');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'something else',
+        attentionCode: null,
+      }),
+    ).toBe('other');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'upToDate',
+        message: null,
+        attentionCode: null,
+      }),
+    ).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Sync now' }));
     expect(await screen.findByText('No account is signed in on this device.')).toBeInTheDocument();
@@ -672,8 +719,47 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     await user.click(screen.getByRole('button', { name: 'Copy report' }));
     expect(await screen.findByText('Report copied to clipboard.')).toBeInTheDocument();
 
+    // "Check for update" runs a forced check through requestUpdateCheck and words every outcome.
+    // Nothing is registered yet (as in dev), so the check is unsupported.
     await user.click(screen.getByRole('button', { name: 'Check for update' }));
-    expect(await screen.findByText('Castiron is up to date.')).toBeInTheDocument();
+    expect(
+      await screen.findByText("Update checks aren't available in this browser."),
+    ).toBeInTheDocument();
+    let nextOutcome: UpdateCheckOutcome = 'upToDate';
+    const checker = vi.fn(() => Promise.resolve(nextOutcome));
+    registerUpdateChecker(checker);
+    const updateMessages: readonly [UpdateCheckOutcome, string][] = [
+      ['upToDate', 'You have the latest version.'],
+      ['waiting', 'An update is ready to install.'],
+      ['offline', "You're offline. Check again when you're connected."],
+      ['failed', "Couldn't check for updates. Try again later."],
+      ['throttled', 'An update check just ran. Try again in a moment.'],
+    ];
+    for (const [outcome, message] of updateMessages) {
+      nextOutcome = outcome;
+      await user.click(screen.getByRole('button', { name: 'Check for update' }));
+      expect(await screen.findByText(message)).toBeInTheDocument();
+    }
+    expect(checker).toHaveBeenCalledTimes(updateMessages.length);
+    expect(checker).toHaveBeenLastCalledWith({ force: true });
+    // A check that rejects is reported, never thrown.
+    registerUpdateChecker(() => Promise.reject(new TypeError('Failed to fetch')));
+    await user.click(screen.getByRole('button', { name: 'Check for update' }));
+    expect(
+      await screen.findByText("Couldn't check for updates. Try again later."),
+    ).toBeInTheDocument();
+    registerUpdateChecker(() => Promise.resolve('upToDate'));
+    // A snapshot refresh that fails after the check is reported too, and the buttons come back.
+    vi.spyOn(db.photos, 'count').mockRejectedValueOnce(new Error('idb read failed'));
+    await user.click(screen.getByRole('button', { name: 'Check for update' }));
+    expect(
+      await screen.findByText("Couldn't check for updates. Try again later."),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Check for update' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Check for update' }));
+    expect(await screen.findByText('You have the latest version.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Retry unreadable records/i }));
     expect(await screen.findByText(/Start sync by signing in/i)).toBeInTheDocument();

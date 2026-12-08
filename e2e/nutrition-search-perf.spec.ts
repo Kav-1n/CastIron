@@ -1,4 +1,5 @@
 import { measureSearch, openSearchPerfPage } from './fixtures/nutrition/searchPerf';
+import { expectWithinBudget, startLoadSample } from './support/perf-budget';
 import { expect, test } from './support/test';
 
 /**
@@ -25,12 +26,19 @@ test.describe('Food search performance', () => {
     page,
   }, info) => {
     await openSearchPerfPage(page);
+    const load = startLoadSample();
     const result = await measureSearch(page, null, QUERY_COUNT);
+    const loadPerCore = load.stop();
     info.annotations.push({ type: 'search-perf (synthetic)', description: JSON.stringify(result) });
     console.log(`search perf (synthetic 13,600): ${JSON.stringify(result)}`);
     expect(result.foods).toBe(13_600);
     expect(result.queries).toBe(QUERY_COUNT);
-    expect(result.p95Ms).toBeLessThan(P95_BUDGET_MS);
+    expectWithinBudget(info, {
+      label: 'Search p95 (synthetic 13,600 foods)',
+      measuredMs: result.p95Ms,
+      budgetMs: P95_BUDGET_MS,
+      load: loadPerCore,
+    });
   });
 
   test('[FD-1] performance: measures the served food bundle', async ({ page, request }, info) => {
@@ -44,11 +52,18 @@ test.describe('Food search performance', () => {
     expect(file.foods).toHaveLength(manifest.foods.count);
 
     await openSearchPerfPage(page);
+    const load = startLoadSample();
     const result = await measureSearch(page, file.foods, QUERY_COUNT);
+    const loadPerCore = load.stop();
     const label = `search perf (served bundle, source ${manifest.source ?? 'unknown'}, ${String(manifest.foods.count)} foods)`;
     info.annotations.push({ type: label, description: JSON.stringify(result) });
     console.log(`${label}: ${JSON.stringify(result)}`);
     expect(result.foods).toBe(manifest.foods.count);
-    expect(result.p95Ms).toBeLessThan(P95_BUDGET_MS);
+    expectWithinBudget(info, {
+      label: 'Search p95 (served bundle)',
+      measuredMs: result.p95Ms,
+      budgetMs: P95_BUDGET_MS,
+      load: loadPerCore,
+    });
   });
 });

@@ -770,7 +770,15 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
     onLogMeal: (name, items) => {
       const group = { id: crypto.randomUUID(), label: name };
       void log(
-        items.map((snapshot) => ({ snapshot, placement: placement(sectionId, { group }) })),
+        items.map((snapshot) => ({
+          snapshot,
+          placement: placement(sectionId, {
+            group,
+            ...(needsCheckLabel(snapshot.source, snapshot.per)
+              ? { flags: { checkLabel: true } }
+              : {}),
+          }),
+        })),
         sectionId,
       );
     },

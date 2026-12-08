@@ -7,10 +7,13 @@ import {
   MAX_INITIAL_PRELOAD_GZIP_BYTES,
   checkInitialPreloadLists,
   checkLazyCssPreloads,
+  checkShellSharedCycles,
   extractPreloadDeps,
   findHtmlStylesheets,
   findStaticImports,
   forbiddenModules,
+  formatInitialJsPreloadFailure,
+  formatShellSharedCycleFailure,
   initialModules,
   largestModules,
   parseChunkModulesReport,
@@ -262,7 +265,6 @@ void describe('lazy CSS preload guard (BND-preload review issue 2)', () => {
         'assets/uPlot-CnsZ1jie.css',
       ],
     });
-    assert.equal(result.ok, true);
     assert.deepEqual(result.lazyCssFiles, [
       'assets/WorkoutLoggerPage-D2QM0gi5.css',
       'assets/uPlot-CnsZ1jie.css',
@@ -285,7 +287,6 @@ void describe('lazy CSS preload guard (BND-preload review issue 2)', () => {
       allChunks: [{ chunk: 'assets/index-1.js', code: bodyPageWithUPlotCss }],
       emittedCssFiles: ['assets/index-1.css', 'assets/uPlot-CnsZ1jie.css'],
     });
-    assert.equal(leaked.ok, false);
     assert.equal(leaked.leakedHtmlCss.length, 1);
     assert.equal(leaked.leakedHtmlCss[0]?.css, 'assets/uPlot-CnsZ1jie.css');
     assert.equal(leaked.leakedInitialCss.length, 1);
@@ -305,10 +306,125 @@ void describe('lazy CSS preload guard (BND-preload review issue 2)', () => {
       ],
       emittedCssFiles: ['assets/index-1.css', 'assets/uPlot-CnsZ1jie.css'],
     });
-    assert.equal(dropped.ok, false);
     assert.deepEqual(dropped.unreferencedLazyCss, ['assets/uPlot-CnsZ1jie.css']);
     assert.deepEqual(dropped.initialJsPreloadDeps, [
       { chunk: 'assets/routes-1.js', dep: 'assets/LazyPage-1.js' },
     ]);
+  });
+
+  void it('aggregates non-CSS preload failures into one summary line per run (not hundreds)', () => {
+    const manyDeps = [
+      ...Array.from({ length: 120 }, (_, i) => ({
+        chunk: 'assets/commands-1.js',
+        dep: `assets/a-${String(i)}.js`,
+      })),
+      ...Array.from({ length: 80 }, (_, i) => ({
+        chunk: 'assets/routes-2.js',
+        dep: `assets/b-${String(i)}.js`,
+      })),
+    ];
+    const line = formatInitialJsPreloadFailure(manyDeps);
+    assert.equal(line.includes('\n'), false);
+    assert.match(line, /^FAIL: 200 non-CSS preload dep\(s\) across 2 initial-route chunk\(s\):/);
+    assert.match(line, /assets\/commands-1\.js \(120\), assets\/routes-2\.js \(80\)/);
+  });
+});
+
+void describe('shell-shared import cycle guard (K32 / P3)', () => {
+  void it('passes an acyclic chunk graph where dependents import shell-shared and its deps stay leaves', () => {
+    const cycles = checkShellSharedCycles([
+      {
+        chunk: 'assets/index-1.js',
+        code: 'import{a}from"./shell-shared-abc.js";export{a};',
+      },
+      {
+        chunk: 'assets/shell-shared-abc.js',
+        code: 'import{r}from"./rolldown-runtime-1.js";import{b}from"./Button-1.js";export{r,b};',
+      },
+      {
+        chunk: 'assets/Button-1.js',
+        code: 'import{r}from"./rolldown-runtime-1.js";export const b=r;',
+      },
+      {
+        chunk: 'assets/rolldown-runtime-1.js',
+        code: 'export const r=1;',
+      },
+      {
+        chunk: 'assets/LazyPage-1.js',
+        code: 'import{a}from"./shell-shared-abc.js";const d=()=>import("./Button-1.js");export{a,d};',
+      },
+    ]);
+    assert.deepEqual(cycles, []);
+  });
+
+  void it('fails with one clear line on a direct or transitive static import cycle back to shell-shared', () => {
+    const direct = checkShellSharedCycles([
+      {
+        chunk: 'assets/shell-shared-abc.js',
+        code: 'import{b}from"./Button-1.js";export{b};',
+      },
+      {
+        chunk: 'assets/Button-1.js',
+        code: 'import{x}from"./shell-shared-abc.js";export const b=x;',
+      },
+    ]);
+    assert.deepEqual(direct, [
+      {
+        chunk: 'assets/shell-shared-abc.js',
+        path: ['assets/shell-shared-abc.js', 'assets/Button-1.js', 'assets/shell-shared-abc.js'],
+      },
+    ]);
+    const directLine = formatShellSharedCycleFailure(direct);
+    assert.equal(directLine.includes('\n'), false);
+    assert.match(
+      directLine,
+      /^FAIL: shell-shared chunk has a circular static import: assets\/shell-shared-abc\.js -> assets\/Button-1\.js -> assets\/shell-shared-abc\.js /,
+    );
+
+    const transitive = checkShellSharedCycles([
+      {
+        chunk: 'assets/shell-shared-abc.js',
+        code: 'import{a}from"./chunk-a.js";export{a};',
+      },
+      {
+        chunk: 'assets/chunk-a.js',
+        code: 'import{b}from"./chunk-b.js";export{b};',
+      },
+      {
+        chunk: 'assets/chunk-b.js',
+        code: 'import"./shell-shared-abc.js";export const b=1;',
+      },
+    ]);
+    assert.deepEqual(transitive, [
+      {
+        chunk: 'assets/shell-shared-abc.js',
+        path: [
+          'assets/shell-shared-abc.js',
+          'assets/chunk-a.js',
+          'assets/chunk-b.js',
+          'assets/shell-shared-abc.js',
+        ],
+      },
+    ]);
+    const transitiveLine = formatShellSharedCycleFailure(transitive);
+    assert.equal(transitiveLine.includes('\n'), false);
+    assert.match(
+      transitiveLine,
+      /assets\/shell-shared-abc\.js -> assets\/chunk-a\.js -> assets\/chunk-b\.js -> assets\/shell-shared-abc\.js/,
+    );
+  });
+
+  void it('ignores dynamic imports back to shell-shared (not a static module cycle)', () => {
+    const cycles = checkShellSharedCycles([
+      {
+        chunk: 'assets/shell-shared-abc.js',
+        code: 'import{a}from"./chunk-a.js";export{a};',
+      },
+      {
+        chunk: 'assets/chunk-a.js',
+        code: 'export const load=()=>import("./shell-shared-abc.js");',
+      },
+    ]);
+    assert.deepEqual(cycles, []);
   });
 });

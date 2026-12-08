@@ -31,7 +31,8 @@ import {
 } from './account.ts';
 import type { CryptoClient } from './crypto-client.ts';
 import type * as EngineModule from './engine.ts';
-import { setLifecycleForTests } from './lifecycle.ts';
+import { pauseSync, resumeSync, setLifecycleForTests } from './lifecycle.ts';
+import { SYNC_LOCK } from './lock.ts';
 import {
   getCursor,
   getFlag,
@@ -52,12 +53,14 @@ import {
   disposeDevices,
   makeDevice,
   type Device,
+  type DeviceOptions,
 } from './test/harness.ts';
 import {
   createReferenceServer,
   errorResponse,
   type ReferenceServer,
 } from './test/referenceServer.ts';
+import { createFakeLocks, type FakeLocks } from './test/locks.ts';
 
 // Every key derivation is a real 64 MiB Argon2id.
 vi.setConfig({ testTimeout: 120_000 });
@@ -101,8 +104,9 @@ afterEach(async () => {
 async function switchToDevice(
   name: string,
   wrap?: (api: CryptoClient) => CryptoClient,
+  options?: DeviceOptions,
 ): Promise<Device> {
-  const device = await makeDevice(server, name);
+  const device = await makeDevice(server, name, options);
   devices.push(device);
   setAccountDepsForTests({
     db: () => device.db,
@@ -113,8 +117,8 @@ async function switchToDevice(
 }
 
 /** The app's default database (the one "remove data" deletes) behind a new server session. */
-async function useDefaultDb(): Promise<Device> {
-  const device = await makeDevice(server, 'default');
+async function defaultDbDevice(options?: DeviceOptions): Promise<Device> {
+  const device = await makeDevice(server, 'default', options);
   devices.push(device);
   const api: CryptoClient = createCryptoApi({ getDb, fetch: dataFetch() });
   setAccountDepsForTests({ db: getDb, transport: device.transport, crypto: () => api });
@@ -368,7 +372,7 @@ describe('sign out', () => {
   });
 
   it('removes the whole database on request', async () => {
-    await useDefaultDb();
+    await defaultDbDevice();
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     await put('waterLogs', water(), getDb());
     expect(await signOut({ removeData: true })).toEqual({ ok: true, serverSignedOut: true });
@@ -376,7 +380,7 @@ describe('sign out', () => {
   });
 
   it('starts sync again when this tab signs in after removing data', async () => {
-    await useDefaultDb();
+    await defaultDbDevice();
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     expect(engine.startEngine).toHaveBeenCalledTimes(1);
     expect(await signOut({ removeData: true })).toEqual({ ok: true, serverSignedOut: true });
@@ -387,7 +391,7 @@ describe('sign out', () => {
   });
 
   it('tells the other tabs to stop before deleting the database', async () => {
-    await useDefaultDb();
+    await defaultDbDevice();
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     const seen: string[] = [];
     const sibling = new BroadcastChannel('castiron-sync');
@@ -405,6 +409,355 @@ describe('sign out', () => {
       sibling.close();
     }
     expect(seen).toContain('deleting');
+  });
+});
+
+/**
+ * K42: sign-out stops sync and aborts the requests in flight before it revokes the session. `trace` records the
+ * fetches, the aborts and the engine's stop in order; `/api/account` and `/api/sync/push` are held open until
+ * their signal aborts, like a slow request that a navigation would cancel later.
+ */
+describe('sign out order (K42)', () => {
+  const HELD = new Set(['/api/account', '/api/sync/push']);
+
+  function tracing(trace: string[]): DeviceOptions {
+    return {
+      wrapFetch: (inner) => (url, init) => {
+        trace.push(`fetch ${url}`);
+        if (!HELD.has(url)) return inner(url, init);
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            trace.push(`abort ${url}`);
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+          });
+        });
+      },
+    };
+  }
+
+  function traceEngineStop(trace: string[]): void {
+    engine.stopEngine.mockImplementation(() => {
+      trace.push('stopEngine');
+      return Promise.resolve();
+    });
+  }
+
+  function expectInOrder(trace: string[], ...events: string[]): void {
+    const at = events.map((event) => trace.indexOf(event));
+    expect(at, trace.join(' | ')).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  }
+
+  async function signedInTracing(
+    trace: string[],
+    options: DeviceOptions = tracing(trace),
+  ): Promise<{ device: Device; summary: ReturnType<typeof fetchAccountSummary> }> {
+    // The app's default database, because that is the one the lifecycle evaluates and the engine runs against.
+    const device = await defaultDbDevice(options);
+    expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
+    traceEngineStop(trace);
+    trace.length = 0;
+    // The held account request is in flight when the user signs out.
+    const summary = fetchAccountSummary();
+    await vi.waitFor(() => {
+      expect(trace).toContain('fetch /api/account');
+    });
+    return { device, summary };
+  }
+
+  it('sends the account screens requests with keepalive, so a navigation never cancels them', async () => {
+    const keepalive: Record<string, unknown> = {};
+    await defaultDbDevice({
+      wrapFetch: (inner) => (url, init) => {
+        keepalive[url] = init.keepalive;
+        return inner(url, init);
+      },
+    });
+    expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
+    expect((await fetchAccountSummary()).ok).toBe(true);
+    expect((await listSessions()).ok).toBe(true);
+    expect(keepalive['/api/account']).toBe(true);
+    expect(keepalive['/api/account/sessions']).toBe(true);
+  });
+
+  it('keeping data: stops the engine and aborts the request in flight before the logout', async () => {
+    const trace: string[] = [];
+    const { summary } = await signedInTracing(trace);
+    expect(await signOut({ removeData: false })).toEqual({ ok: true, serverSignedOut: true });
+    expect(await summary).toEqual({ ok: false, error: 'cancelled' });
+    expectInOrder(trace, 'stopEngine', 'abort /api/account', 'fetch /api/auth/logout');
+    expect(await getIdentity(getDb())).toMatchObject({ signedIn: false });
+  });
+
+  it('removing data: stops the engine and aborts the request in flight before the logout', async () => {
+    const trace: string[] = [];
+    const { summary } = await signedInTracing(trace);
+    expect(await signOut({ removeData: true })).toEqual({ ok: true, serverSignedOut: true });
+    expect(await summary).toEqual({ ok: false, error: 'cancelled' });
+    expectInOrder(trace, 'stopEngine', 'abort /api/account', 'fetch /api/auth/logout');
+    expect(await Dexie.exists(DB_NAME)).toBe(false);
+  });
+
+  it('offline: the local sign-out still happens, in the same order, and the abort is not a failure', async () => {
+    const trace: string[] = [];
+    const { device, summary } = await signedInTracing(trace);
+    device.client.setOnline(false);
+    expect(await signOut({ removeData: false })).toEqual({ ok: true, serverSignedOut: false });
+    expect(await summary).toEqual({ ok: false, error: 'cancelled' });
+    expectInOrder(trace, 'stopEngine', 'abort /api/account', 'fetch /api/auth/logout');
+    expect(await getIdentity(getDb())).toMatchObject({ signedIn: false });
+  });
+
+  it('refuses a request that starts during the sign-out, so nothing follows the logout', async () => {
+    const trace: string[] = [];
+    const late: { request: ReturnType<typeof fetchAccountSummary> | null } = { request: null };
+    const base = tracing(trace);
+    const { summary } = await signedInTracing(trace, {
+      wrapFetch: (inner) => (url, init) => {
+        const next = base.wrapFetch?.(inner) ?? inner;
+        // A screen asks for the summary while the logout is on the wire.
+        if (url === '/api/auth/logout') late.request = fetchAccountSummary();
+        return next(url, init);
+      },
+    });
+    expect(await signOut({ removeData: false })).toMatchObject({ ok: true });
+    expect(await summary).toEqual({ ok: false, error: 'cancelled' });
+    expect(await late.request).toEqual({ ok: false, error: 'cancelled' });
+    expect(trace.filter((entry) => entry === 'fetch /api/account')).toHaveLength(1);
+    expect(trace.slice(trace.indexOf('fetch /api/auth/logout') + 1)).not.toContain(
+      'fetch /api/account',
+    );
+  });
+
+  it('a failed removal resumes sync and lets requests through again', async () => {
+    const trace: string[] = [];
+    const { summary } = await signedInTracing(trace);
+    const delete_ = vi.spyOn(Dexie, 'delete').mockRejectedValueOnce(new Error('blocked'));
+    const starts = engine.startEngine.mock.calls.length;
+    await expect(signOut({ removeData: true })).rejects.toThrow('blocked');
+    delete_.mockRestore();
+    expect(await summary).toEqual({ ok: false, error: 'cancelled' });
+    expect(engine.startEngine.mock.calls.length).toBeGreaterThan(starts);
+    trace.length = 0;
+    const second = fetchAccountSummary();
+    await vi.waitFor(() => {
+      expect(trace).toContain('fetch /api/account');
+    });
+    void second;
+  });
+});
+
+/**
+ * K52: an account operation takes the sync lock from every tab before this tab's engine stops and keeps it until its
+ * database changes are final, so no other tab's engine can lead (and sync) in between. The other tab is simulated
+ * with the fake lock manager: it holds the lock (it leads) or waits for it (this tab leads), queues again when its
+ * lock is stolen, and records what it would read first once it leads.
+ */
+describe('sync lock across tabs (K52)', () => {
+  interface Sibling {
+    /** What the other tab saw when it was granted the lock again: whether it was during the operation. */
+    readonly led: Promise<string>;
+  }
+
+  let locks: FakeLocks;
+  let trace: string[];
+
+  /** Records every steal and its release in `trace`. */
+  function tracedLocks(inner: FakeLocks): FakeLocks {
+    return {
+      ...inner,
+      request(name, options, callback) {
+        if (options.steal !== true) return inner.request(name, options, callback);
+        return inner.request(name, options, async (lock) => {
+          trace.push('steal');
+          try {
+            return await callback(lock);
+          } finally {
+            trace.push('release');
+          }
+        });
+      },
+    };
+  }
+
+  /** This tab's engine holds the lock until `stopEngine`, like the real one. */
+  function localLeader(): void {
+    let stop = (): void => undefined;
+    void locks
+      .request(SYNC_LOCK, {}, () => new Promise<void>((resolve) => (stop = resolve)))
+      .catch(() => trace.push('local stolen'));
+    engine.stopEngine.mockImplementation(() => {
+      trace.push('stopEngine');
+      stop();
+      return Promise.resolve();
+    });
+  }
+
+  /** The other tab: leads now or queues; once stolen it queues again; `led` settles at grant number `at`. */
+  function sibling(state: () => Promise<string>, at = 2): Sibling {
+    let grants = 0;
+    const led = new Promise<string>((resolve) => {
+      const ask = (): void => {
+        locks
+          .request(SYNC_LOCK, {}, async () => {
+            grants += 1;
+            trace.push(`sibling leads ${String(grants)}`);
+            if (grants === at) resolve(await state());
+            return new Promise<never>(() => undefined);
+          })
+          .catch(() => {
+            trace.push('sibling stolen');
+            ask();
+          });
+      };
+      ask();
+    });
+    // Without the hold the other tab is never stolen from, so it never leads again: fail fast, not at the timeout.
+    const never = new Promise<string>((resolve) => {
+      setTimeout(() => {
+        resolve('never led again');
+      }, 10_000);
+    });
+    return { led: Promise.race([led, never]) };
+  }
+
+  function traceDeletion(): void {
+    const original = Dexie.delete.bind(Dexie);
+    vi.spyOn(Dexie, 'delete').mockImplementation(async (name) => {
+      await original(name);
+      trace.push('deleted');
+    });
+  }
+
+  function expectInOrder(...events: string[]): void {
+    const at = events.map((event) => trace.indexOf(event));
+    expect(at, trace.join(' | ')).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  }
+
+  async function signedIn(): Promise<Device> {
+    locks = createFakeLocks();
+    trace = [];
+    await setLifecycleForTests({
+      loadEngine: () => Promise.resolve(engine as unknown as typeof EngineModule),
+      locks: () => tracedLocks(locks),
+    });
+    const device = await defaultDbDevice({
+      wrapFetch: (inner) => (url, init) => {
+        trace.push(`fetch ${url}`);
+        return inner(url, init);
+      },
+    });
+    expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
+    // createAccount held the lock too, and released it.
+    expect(locks.held()).toBeNull();
+    trace.length = 0;
+    engine.stopEngine.mockImplementation(() => {
+      trace.push('stopEngine');
+      return Promise.resolve();
+    });
+    return device;
+  }
+
+  /** The other tab's first look once it leads again: "during" if the operation still holds the lock. */
+  const signedInState = async (): Promise<string> => {
+    const identity = await getIdentity(getDb());
+    return `${trace.includes('release') ? 'after' : 'during'} signedIn=${String(identity?.signedIn)}`;
+  };
+  const dbState = async (): Promise<string> =>
+    `${trace.includes('release') ? 'after' : 'during'} exists=${String(await Dexie.exists(DB_NAME))}`;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('keeping data, this tab leads: the queued tab leads only after the identity is signed out', async () => {
+    await signedIn();
+    localLeader();
+    const other = sibling(signedInState, 1);
+    await vi.waitFor(() => {
+      expect(locks.queued()).toBe(1);
+    });
+    expect(await signOut({ removeData: false })).toEqual({ ok: true, serverSignedOut: true });
+    expect(await other.led).toBe('after signedIn=false');
+    expectInOrder('steal', 'stopEngine', 'fetch /api/auth/logout', 'release', 'sibling leads 1');
+    expectInOrder('local stolen', 'stopEngine');
+    expect(trace).not.toContain('sibling stolen');
+  });
+
+  it('keeping data, another tab leads: it steps down before the logout and leads again after', async () => {
+    await signedIn();
+    const other = sibling(signedInState);
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    expect(await signOut({ removeData: false })).toEqual({ ok: true, serverSignedOut: true });
+    expect(await other.led).toBe('after signedIn=false');
+    expectInOrder(
+      'sibling leads 1',
+      'steal',
+      'fetch /api/auth/logout',
+      'release',
+      'sibling leads 2',
+    );
+    expectInOrder('sibling leads 1', 'sibling stolen', 'fetch /api/auth/logout');
+  });
+
+  it('removing data: the lock is released only after the database is deleted', async () => {
+    await signedIn();
+    traceDeletion();
+    const other = sibling(dbState);
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    expect(await signOut({ removeData: true })).toEqual({ ok: true, serverSignedOut: true });
+    expect(await other.led).toBe('after exists=false');
+    expectInOrder('steal', 'fetch /api/auth/logout', 'deleted', 'release', 'sibling leads 2');
+    expectInOrder('sibling stolen', 'fetch /api/auth/logout');
+  });
+
+  it('deleting the account without a local copy: released only after the database is deleted', async () => {
+    await signedIn();
+    traceDeletion();
+    const other = sibling(dbState);
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    expect(await deleteAccount(PASS, { keepLocalCopy: false })).toEqual({ ok: true });
+    expect(await other.led).toBe('after exists=false');
+    expectInOrder('steal', 'fetch /api/account', 'deleted', 'release', 'sibling leads 2');
+    expectInOrder('sibling stolen', 'fetch /api/account');
+  });
+
+  it('a failed removal releases the lock and resumes sync', async () => {
+    await signedIn();
+    const other = sibling(signedInState);
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    const starts = engine.startEngine.mock.calls.length;
+    vi.spyOn(Dexie, 'delete').mockRejectedValueOnce(new Error('blocked'));
+    await expect(signOut({ removeData: true })).rejects.toThrow('blocked');
+    expect(await other.led).toMatch(/^after /u);
+    expectInOrder('steal', 'release', 'sibling leads 2');
+    expectInOrder('sibling stolen', 'release');
+    expect(engine.startEngine.mock.calls.length).toBeGreaterThan(starts);
+  });
+
+  it('keeps the lock through a nested pause until the last resume', async () => {
+    await signedIn();
+    const other = sibling(signedInState);
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    await pauseSync();
+    await pauseSync();
+    expect(trace.filter((entry) => entry === 'steal')).toHaveLength(1);
+    await resumeSync();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(trace).not.toContain('release');
+    await resumeSync();
+    expect(await other.led).toBe('after signedIn=true');
   });
 });
 
@@ -664,14 +1017,14 @@ describe('account deletion', () => {
   });
 
   it('deletes the database without a local copy', async () => {
-    await useDefaultDb();
+    await defaultDbDevice();
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     expect(await deleteAccount(PASS, { keepLocalCopy: false })).toEqual({ ok: true });
     expect(await Dexie.exists(DB_NAME)).toBe(false);
   });
 
   it('starts sync again when this tab creates an account after deleting without a local copy', async () => {
-    await useDefaultDb();
+    await defaultDbDevice();
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     expect(await deleteAccount(PASS, { keepLocalCopy: false })).toEqual({ ok: true });
     expect(getSyncStatus()).toEqual(DEFAULT_SYNC_STATUS);

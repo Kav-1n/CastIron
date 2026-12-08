@@ -8,11 +8,17 @@
  * identifier regexes.
  */
 import { sanitizeLogData, type LogData, type LogLevel, LOG_LEVELS } from '@/lib/log';
-import { SYNC_STATES, type SyncState } from '@/sync';
+import {
+  SYNC_ATTENTION_CODES,
+  SYNC_STATES,
+  type SyncAttentionCode,
+  type SyncState,
+  type SyncStatus,
+} from '@/sync';
 
 const SAFE_HEX_RE = /^[0-9a-f]+$/i;
 const SAFE_CODE_RE = /^[A-Za-z0-9_.:/-]{1,64}$/;
-const SAFE_HLC_RE = /^[0-9A-Za-z:.-]{1,64}$/;
+const HLC_DISPLAY_RE = /^(\d{13}-[0-9a-f]{4})-([0-9a-f]{4})[0-9a-f]{0,12}$/i;
 
 export interface DiagnosticsFeatureFlags {
   readonly wakeLock: boolean;
@@ -50,15 +56,7 @@ export interface DiagnosticsSyncSnapshot {
   readonly pendingCount: number;
   readonly foreignCount: number;
   readonly lastSyncAt: number | null;
-  readonly attentionCode:
-    | 'stale_key'
-    | 'quota_exceeded'
-    | 'payload_too_large'
-    | 'clock_skew'
-    | 'bad_request'
-    | 'forbidden'
-    | 'other'
-    | null;
+  readonly attentionCode: SyncAttentionCode | null;
   readonly clock: string | null;
   readonly nodeIdPrefix: string | null;
   readonly kdfDurationMs: number | null;
@@ -94,17 +92,31 @@ export function truncateNodeId(nodeId: string | null | undefined): string | null
   return SAFE_HEX_RE.test(prefix) ? prefix : null;
 }
 
-export function classifySyncAttentionMessage(
-  message: string | null | undefined,
-): DiagnosticsSyncSnapshot['attentionCode'] {
-  if (!message) return null;
-  if (message.includes('reset on another device')) return 'stale_key';
-  if (message.includes('storage is full')) return 'quota_exceeded';
-  if (message.includes('too large to sync')) return 'payload_too_large';
-  if (message.includes('clock differs')) return 'clock_skew';
-  if (message.includes("couldn't read")) return 'bad_request';
-  if (message.includes('blocked this request')) return 'forbidden';
-  return 'other';
+/**
+ * Formats an HLC (`<13-digit ms>-<4-hex counter>-<nodeId>`) with its trailing node segment cut to
+ * its first 4 lowercase hex digits (matching {@link truncateNodeId}), or `null` if malformed.
+ */
+export function truncateClockNodeId(clock: string | null | undefined): string | null {
+  if (typeof clock !== 'string') return null;
+  const match = HLC_DISPLAY_RE.exec(clock);
+  if (!match) return null;
+  const prefix = match[1];
+  const nodePrefix = truncateNodeId(match[2]);
+  if (!prefix || !nodePrefix) return null;
+  return `${prefix.toLowerCase()}-${nodePrefix}`;
+}
+
+export function resolveSyncAttentionCode(
+  status: Pick<SyncStatus, 'state' | 'message' | 'attentionCode'>,
+): SyncAttentionCode | null {
+  const code = status.attentionCode ?? null;
+  if (code !== null && (SYNC_ATTENTION_CODES as readonly string[]).includes(code)) {
+    return code;
+  }
+  if (status.state === 'needsAttention' || status.message) {
+    return 'other';
+  }
+  return null;
 }
 
 function safeInt(value: number | null | undefined): number | null {
@@ -139,6 +151,11 @@ export function buildDiagnosticsReport(input: DiagnosticsReportInput): string {
   const safeState: SyncState = (SYNC_STATES as readonly string[]).includes(input.sync.state)
     ? input.sync.state
     : 'localOnly';
+  const safeAttentionCode: SyncAttentionCode | null =
+    input.sync.attentionCode !== null &&
+    (SYNC_ATTENTION_CODES as readonly string[]).includes(input.sync.attentionCode)
+      ? input.sync.attentionCode
+      : null;
 
   const safeLogs = input.logs.slice(0, 100).map((row) => ({
     at: safeInt(row.at) ?? 0,
@@ -198,11 +215,8 @@ export function buildDiagnosticsReport(input: DiagnosticsReportInput): string {
       pending: safeInt(input.sync.pendingCount) ?? 0,
       foreign: safeInt(input.sync.foreignCount) ?? 0,
       lastSyncAt: safeInt(input.sync.lastSyncAt),
-      attention: input.sync.attentionCode,
-      clock:
-        typeof input.sync.clock === 'string' && SAFE_HLC_RE.test(input.sync.clock)
-          ? input.sync.clock
-          : null,
+      attention: safeAttentionCode,
+      clock: truncateClockNodeId(input.sync.clock),
       nodeIdPrefix: truncateNodeId(input.sync.nodeIdPrefix),
       kdfDurationMs: safeInt(input.sync.kdfDurationMs),
     },

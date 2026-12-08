@@ -308,6 +308,8 @@ const EMPHASIS_EDGE = /(?<![\p{L}\p{N}])[*_]+|[*_]+(?![\p{L}\p{N}])/gu;
 const HEDGE_WORD =
   '(?:about|approximately|approximate|approx\\.?|around|roughly|est\\.|estimated|circa|ca\\.)';
 const HEDGES = new RegExp('(?<![\\p{L}\\p{N}_])' + HEDGE_WORD + '(?![\\p{L}\\p{N}_])|[~≈]', 'giu');
+// Cap leading hedges at four (`{0,4}`) so JavaScriptCore's YARR engine does not fall back from its JIT on long
+// repeated hedge prefixes; five or more leading hedges intentionally do not parse as a total line.
 const TOTAL_FIRST_WORD = new RegExp(
   '^(?:(?:' +
     HEDGE_WORD +
