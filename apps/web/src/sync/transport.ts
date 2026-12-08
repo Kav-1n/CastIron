@@ -45,8 +45,13 @@ import { awaitClientVersion } from './shared.ts';
 
 /** A transport failure. Never contains a request or response body. */
 export type TransportError =
-  /** The request did not complete: no network, DNS, a reset connection, or an abort. */
+  /** The request did not complete: no network, DNS, a reset connection. An abort is `aborted`, not this. */
   | { readonly ok: false; readonly kind: 'offline' }
+  /**
+   * The request was aborted on purpose (the caller's `signal`, or `quiesce()` at sign-out). Nothing is wrong with the
+   * network or the server, so callers neither retry, show offline, nor log it.
+   */
+  | { readonly ok: false; readonly kind: 'aborted' }
   /** The server answered with a schema-valid error. */
   | {
       readonly ok: false;
@@ -76,7 +81,7 @@ export type TransportResult<T> = { readonly ok: true; readonly value: T } | Tran
  * rely on the server checking the session before the body size or shape (a 400, 403 or 413 can come first).
  */
 export function isUnauthorized(error: TransportError): boolean {
-  return error.kind !== 'offline' && error.status === 401;
+  return error.kind !== 'offline' && error.kind !== 'aborted' && error.status === 401;
 }
 
 export interface RequestOptions {
@@ -140,6 +145,12 @@ export function parseRetryAfter(value: string | null, now: number = Date.now()):
 export function createTransport(deps: TransportDeps = {}) {
   const doFetch = deps.fetch ?? ((input: string, init: RequestInit) => fetch(input, init));
   const baseUrl = deps.baseUrl ?? '';
+  /** One controller per request in flight, so `quiesce()` can cancel every one of them. */
+  const inflight = new Set<AbortController>();
+  /** While above 0, a new request (except `logout`) returns `aborted` without touching the network. */
+  let quiesced = 0;
+
+  const abortedResult: TransportError = { ok: false, kind: 'aborted' };
 
   async function request<T>(
     method: 'GET' | 'POST' | 'DELETE',
@@ -149,9 +160,37 @@ export function createTransport(deps: TransportDeps = {}) {
     body?: unknown,
     options: RequestOptions = {},
   ): Promise<TransportResult<T>> {
+    const controller = new AbortController();
+    inflight.add(controller);
+    try {
+      return await send(controller, method, path, route, schema, body, options);
+    } finally {
+      inflight.delete(controller);
+    }
+  }
+
+  async function send<T>(
+    controller: AbortController,
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    route: string,
+    schema: Schema<T>,
+    body: unknown,
+    options: RequestOptions,
+  ): Promise<TransportResult<T>> {
+    const exempt = route === 'logout';
+    const signal =
+      options.signal === undefined
+        ? controller.signal
+        : AbortSignal.any([controller.signal, options.signal]);
+    // A function call, so the checks below are not narrowed away: the signal can abort at any await.
+    const wasAborted = (): boolean => signal.aborted;
+    if ((quiesced > 0 && !exempt) || wasAborted()) return abortedResult;
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (route !== 'health') {
       const clientVersion = deps.clientVersion ?? (await awaitClientVersion());
+      // The version can take a moment to resolve; an abort or a quiesce that came meanwhile still wins.
+      if ((quiesced > 0 && !exempt) || wasAborted()) return abortedResult;
       if (clientVersion === null) {
         log('error', 'sync', 'transport.noVersion', { route });
         return { ok: false, kind: 'invalid', status: 0 };
@@ -171,18 +210,19 @@ export function createTransport(deps: TransportDeps = {}) {
       init.body = JSON.stringify(body);
     }
     if (options.keepalive === true) init.keepalive = true;
-    if (options.signal !== undefined) init.signal = options.signal;
+    init.signal = signal;
 
     let response: Response;
     try {
       response = await doFetch(`${baseUrl}${path}`, init);
     } catch {
-      return { ok: false, kind: 'offline' };
+      return wasAborted() ? abortedResult : { ok: false, kind: 'offline' };
     }
     let json: unknown;
     try {
       json = await response.json();
     } catch {
+      if (wasAborted()) return abortedResult;
       // A body that is not JSON (a proxy's HTML error page, a truncated response).
       if (response.status >= 500 || response.status === 0) return { ok: false, kind: 'offline' };
       log('warn', 'sync', 'transport.invalid', { route, status: response.status });
@@ -213,7 +253,25 @@ export function createTransport(deps: TransportDeps = {}) {
     };
   }
 
+  /**
+   * Aborts every request in flight and makes new ones (except `logout`) return `aborted` until the returned release
+   * runs. Releases are counted, so two holders can overlap; each release is idempotent. Sign-out and the sync engine's
+   * stop use it so no request can reach the server after the session is revoked, and none is left to be cancelled
+   * by the next document navigation (which browsers report as a console error).
+   */
+  function quiesce(): () => void {
+    quiesced += 1;
+    for (const controller of [...inflight]) controller.abort();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      quiesced -= 1;
+    };
+  }
+
   return {
+    quiesce,
     health: () => request('GET', '/api/health', 'health', HealthResponse),
     prelogin: (body: PreloginRequest) =>
       request('POST', '/api/auth/prelogin', 'prelogin', PreloginResponse, body),
@@ -226,7 +284,8 @@ export function createTransport(deps: TransportDeps = {}) {
       request('POST', '/api/auth/recover/start', 'recoverStart', RecoverStartResponse, body),
     recoverFinish: (body: RecoverFinishRequest) =>
       request('POST', '/api/auth/recover/finish', 'recoverFinish', RecoverFinishResponse, body),
-    account: () => request('GET', '/api/account', 'account', AccountResponse),
+    account: (options?: RequestOptions) =>
+      request('GET', '/api/account', 'account', AccountResponse, undefined, options),
     accountKeys: () => request('GET', '/api/account/keys', 'accountKeys', AccountKeysResponse),
     changePassphrase: (body: PassphraseChangeRequest) =>
       request('POST', '/api/account/passphrase', 'passphrase', OkResponse, body),
@@ -236,7 +295,8 @@ export function createTransport(deps: TransportDeps = {}) {
       request('POST', '/api/account/reset', 'reset', ResetResponse, body),
     deleteAccount: (body: DeleteAccountRequest) =>
       request('DELETE', '/api/account', 'deleteAccount', OkResponse, body),
-    sessions: () => request('GET', '/api/account/sessions', 'sessions', SessionsResponse),
+    sessions: (options?: RequestOptions) =>
+      request('GET', '/api/account/sessions', 'sessions', SessionsResponse, undefined, options),
     revokeSession: (id: string) =>
       request(
         'DELETE',
