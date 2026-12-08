@@ -1,3 +1,4 @@
+import { chmodSync, closeSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { BatchResult, Db, Statement } from './types.ts';
 
@@ -11,10 +12,31 @@ type SqlValue = null | number | bigint | string | Uint8Array;
 const bind = (params: unknown[] | undefined): SqlValue[] => (params ?? []) as SqlValue[];
 
 /**
+ * Ensures a file-backed SQLite database on POSIX is created and kept mode `0600` regardless of the
+ * process umask (SQLite copies the main database file's mode onto `-wal` and `-shm`). Never touches
+ * `:memory:` or Windows paths.
+ */
+function ensurePrivateDbMode(path: string): void {
+  if (process.platform === 'win32' || path === ':memory:' || path === '') return;
+  const fd = openSync(path, 'a', 0o600);
+  closeSync(fd);
+  chmodSync(path, 0o600);
+  for (const suffix of ['-wal', '-shm']) {
+    try {
+      chmodSync(`${path}${suffix}`, 0o600);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+}
+
+/**
  * Adapter over the built-in `node:sqlite` (`DatabaseSync`). `path` is a file path or `:memory:`.
- * Foreign keys are always on; file databases use WAL and a busy timeout so concurrent readers do not block.
+ * Foreign keys are always on; file databases use WAL, mode `0600` on POSIX, and a busy timeout so
+ * concurrent readers do not block.
  */
 export function createNodeSqliteDb(path: string): NodeSqliteDb {
+  ensurePrivateDbMode(path);
   const sqlite = new DatabaseSync(path);
   sqlite.exec('PRAGMA foreign_keys = ON');
   sqlite.exec('PRAGMA busy_timeout = 5000');
