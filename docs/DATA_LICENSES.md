@@ -19,6 +19,7 @@ USDA FoodData Central stays public domain (CC0 1.0).
 | EFF wordlist | CC BY 3.0 US | Electronic Frontier Foundation Large Wordlist (`7,776` words, by Joseph Bonneau), shipped as `/data/words.<hash>.json` for client-side 6-word passphrase generation. |
 | SecLists | MIT | Common-Credentials lists at commit `6169e3d4ed5e894505f024c83a56d10fdc2ee025`, normalized (NFKC + lowercase) and filtered to entries of 15–128 characters, shipped as `/data/blocklist.<hash>.json` for client-side passphrase screening. |
 | Open Food Facts | ODbL 1.0 (database), DbCL 1.0 (contents) | Runtime barcode and explicit-submit branded name lookups **only**, gated on user consent (`settings.privacy.offLookups`). Never bundled or redistributed in static assets; hits are cached solely in each user's private local IndexedDB (`foodCache`) and diary snapshots. Product photos (CC BY-SA) are never loaded. |
+| `react-native-body-highlighter` | MIT | Anatomical front + back male muscle-map SVG paths (`v3.2.0`, `Copyright (c) 2022 ELABBASSI Hicham`), vendored into `apps/web/src/features/training/components/muscle-map/bodyArt.ts` (lazy chunk) for `MuscleMap`. Redistributed: **yes**. |
 
 ---
 
@@ -69,6 +70,39 @@ USDA FoodData Central stays public domain (CC0 1.0).
   MIT License
 
   Copyright (c) 2018 Daniel Miessler
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
+
+### 6. `react-native-body-highlighter` Anatomical Muscle-Map SVG Paths (MIT)
+- **Source repository / package:** <https://github.com/HichamELBSI/react-native-body-highlighter> · <https://www.npmjs.com/package/react-native-body-highlighter>
+- **Pinned version:** `3.2.0` (published `2026-04-13`; tarball shasum `f3d698ed48a3e6619c23cdafc1a3ef386f07f813`)
+- **License:** [MIT License](https://opensource.org/licenses/MIT) (`Copyright (c) 2022 ELABBASSI Hicham` — verified against `LICENSE` in `react-native-body-highlighter@3.2.0`)
+- **Redistributed in app bundles:** **Yes** — male front + back muscle and outline SVG paths vendored and precision-optimized into the lazy chunk `apps/web/src/features/training/components/muscle-map/bodyArt.ts` (regenerable via `generate-body-art.mjs`).
+- **Where used:** `MuscleMap` (`apps/web/src/features/training/components/MuscleMap.tsx`, `muscle-map/MuscleMapCanvas.tsx`) across Exercise Detail, Workout Logger inspector, Finish Summary, Routine Volume Preview, and Progress Volume / Freshness.
+- **Required attribution text:**
+  > Anatomical body muscle-map SVG paths derived from react-native-body-highlighter v3.2.0 (Copyright (c) 2022 ELABBASSI Hicham), licensed under the MIT License.
+- **Verbatim MIT copyright and permission notice:**
+  ```text
+  MIT License
+
+  Copyright (c) 2022 ELABBASSI Hicham
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal

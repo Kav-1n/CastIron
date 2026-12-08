@@ -1,0 +1,141 @@
+/*
+ * MuscleMap styling — Graphite Lavender tokens only (no hard-coded hex),
+ * no hatching/patterns, crisp interactive focus rings, and system-colour
+ * forced-colors support.
+ */
+
+[data-ui='muscle-map'] {
+  --muscle-map-base: var(--surface-interactive);
+  --muscle-map-seam: var(--border-default);
+  --muscle-map-primary: var(--accent);
+  --muscle-map-secondary: var(--chart-3);
+}
+
+[data-ui='muscle-map'] .muscle-map-svg {
+  display: block;
+  overflow: visible;
+  aspect-ratio: 656 / 1280;
+  height: 14rem;
+  width: auto;
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  [data-ui='muscle-map'] .muscle-map-svg {
+    height: 15rem;
+  }
+}
+
+[data-ui='muscle-map'] [data-muscle-part] path {
+  transition:
+    fill var(--duration-fast) var(--ease-standard),
+    stroke var(--duration-fast) var(--ease-standard);
+}
+
+[data-ui='muscle-map'] g[data-muscle][data-interactive='true'] {
+  cursor: pointer;
+}
+
+[data-ui='muscle-map'] g[data-muscle][data-interactive='true']:hover path {
+  stroke: var(--focus-ring);
+  stroke-width: 2;
+}
+
+[data-ui='muscle-map'] g[data-muscle]:focus-visible {
+  outline: none;
+}
+
+[data-ui='muscle-map'] g[data-muscle]:focus-visible path {
+  stroke: var(--focus-ring);
+  stroke-width: 2.75;
+}
+
+[data-ui='muscle-map'] [data-muscle-swatch='primary'] {
+  background-color: var(--muscle-map-primary);
+  border-color: var(--muscle-stroke);
+}
+
+[data-ui='muscle-map'] [data-muscle-swatch='secondary'] {
+  background-color: var(--muscle-map-secondary);
+  border-color: var(--muscle-stroke);
+}
+
+@media (forced-colors: active) {
+  [data-ui='muscle-map'] {
+    forced-color-adjust: none;
+  }
+
+  /* Restore normal forced-colors text rendering for labels and legend copy. */
+  [data-ui='muscle-map'] figcaption,
+  [data-ui='muscle-map'] [data-muscle-legend] {
+    forced-color-adjust: auto;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-swatch] {
+    forced-color-adjust: none;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-role='base'] path,
+  [data-ui='muscle-map'] [data-muscle-role='idle'] path {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-role='primary'] path {
+    fill: Highlight;
+    stroke: CanvasText;
+    stroke-width: 1.5;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-role='secondary'] path {
+    fill: GrayText;
+    stroke: CanvasText;
+    stroke-width: 1.25;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-heat='0'] path {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-heat='1'] path {
+    fill: ButtonFace;
+    stroke: CanvasText;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-heat='2'] path {
+    fill: GrayText;
+    stroke: CanvasText;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-heat='3'] path {
+    fill: LinkText;
+    stroke: CanvasText;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-heat='4'] path {
+    fill: Highlight;
+    stroke: CanvasText;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-outline] {
+    stroke: CanvasText;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-selected='true'] path,
+  [data-ui='muscle-map'] [data-muscle-focus-overlay='true'],
+  [data-ui='muscle-map'] g[data-muscle]:focus-visible path {
+    stroke: Highlight;
+    stroke-width: 3;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-swatch='primary'] {
+    background-color: Highlight;
+    border-color: CanvasText;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-swatch='secondary'] {
+    background-color: GrayText;
+    border-color: CanvasText;
+  }
+}

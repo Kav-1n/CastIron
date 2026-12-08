@@ -243,12 +243,13 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **Touch target:** Range segments and table toggle `≥ 44 px` tall.
 
 ### 4.8 `MuscleMapSVG` (TR-1, PR-3, ADR-0006 §4)
-- **Anatomy:** Clean, original front + back anatomical silhouette SVG (≤ 8 KB, zero external images) mapping the 17 `free-exercise-db` muscles using `--muscle-0..4` fills and `--muscle-stroke` outlines.
+- **Anatomy:** Recognised front + back anatomical male body SVG derived from `react-native-body-highlighter` v3.2.0 (MIT, `Copyright (c) 2022 ELABBASSI Hicham`, recorded in `docs/DATA_LICENSES.md`), vendored into a lazy chunk (`muscle-map/bodyArt.ts` + `muscle-map/MuscleMapCanvas.tsx`, zero external images, zero initial-route impact, fixed-aspect-ratio loading placeholder). Maps all 17 `free-exercise-db` muscles by splitting upstream `upper-back` into `lats` and `middle-back` and `gluteal` into `abductors` (gluteus medius) and `glutes` (gluteus maximus), while keeping non-muscle landmarks (`head`, `hair`, `hands`, `feet`, `knees`, `ankles`, `obliques`, `tibialis`) as unhighlighted body base (`--surface-interactive`) framed by `--muscle-stroke`.
 - **Modes:**
-  - **Exercise detail (TR-1):** Highlights `primaryMuscles` (`--accent`) and `secondaryMuscles` (`--muscle-2` with diagonal hatch pattern) with text legend below.
-  - **Volume / Freshness heatmap (PR-3):** Shades each muscle by weekly hard sets or estimated freshness %; tapping a muscle highlights its row in the accompanying muscle breakdown table.
-- **States:** `default`, `hover`/`selected` (selected muscle gets `--focus-ring` stroke), `empty` (all `--muscle-0`).
-- **React Aria primitive:** Interactive muscle regions are focusable buttons or synced with the accessible table rows below (`aria-describedby`). Always paired with a full text list/table so colour/SVG is never required.
+  - **Exercise detail & Finish summary (TR-1, TR-9):** Highlights `primaryMuscles` in Castiron Lavender (`--accent`) and `secondaryMuscles` in Cool Teal (`--chart-3`) with solid fills (no hatching or SVG patterns; both ≥ 3:1 against the unhighlighted body in Light and Dark and ≥ 4.5:1 in HC) paired with a visible text legend below.
+  - **Volume / Freshness heatmap (PR-3):** Shades each muscle across the 5-step `--muscle-0..4` ramp by weekly hard sets or estimated freshness %; tapping a muscle highlights its row in the accompanying muscle breakdown table.
+- **Forced colours (`@media (forced-colors: active)`):** Uses OS system colours (`Canvas` base, `CanvasText` outlines/labels, `Highlight` for primary, `GrayText` for secondary, and `Canvas`/`ButtonFace`/`GrayText`/`LinkText`/`Highlight` for heat tiers) so primary and secondary remain distinct in both light and dark forced-colour modes.
+- **States:** `default`, `hover`/`selected` (selected muscle gets an unobstructed `--focus-ring` stroke overlay), `empty` (unhighlighted base or all `--muscle-0`).
+- **Keyboard & SR:** Interactive muscle regions are focusable `role="button"` targets with `Enter`/`Space` activation and visible focus rings when standalone (outer container uses `role="group"`), or pointer shortcuts paired with the keyboard-accessible muscle table when wrapped in `aria-hidden="true"` (as in `VolumeDetail`). Always paired with a full text list/table so colour/SVG is never the sole cue.
 - **Touch target:** Table rows below are `≥ 44 px` tall for reliable touch selection of small muscles like forearms/calves.
 
 ### 4.9 `EmptyState`, `LoadingSkeleton`, `ErrorState` & `ReadOnlyGuard`

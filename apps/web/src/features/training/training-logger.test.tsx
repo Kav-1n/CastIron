@@ -945,7 +945,7 @@ describe('Training logger, rest timer, history, library & settings interactions 
         const EquipSetHost = contributions.settingsSections?.[1]?.Component;
 
         // Render lazy host components + exported lazy widgets
-        const { unmount } = renderWithRouter(
+        const { container, unmount } = renderWithRouter(
           <>
             {TodayHost ? <TodayHost /> : null}
             {SlotHost ? <SlotHost /> : null}
@@ -964,6 +964,15 @@ describe('Training logger, rest timer, history, library & settings interactions 
         expect(
           await screen.findByText('Auto-start rest timer', {}, { timeout: 10_000 }),
         ).toBeInTheDocument();
+        await waitFor(() => {
+          expect(
+            container.querySelector('[data-muscle="chest"]')?.getAttribute('data-muscle-role'),
+          ).toBe('primary');
+          expect(
+            container.querySelector('[data-muscle="triceps"]')?.getAttribute('data-muscle-role'),
+          ).toBe('secondary');
+          expect(container.querySelector('[data-ui="muscle-map"] pattern')).toBeNull();
+        });
 
         // Toggle TrainingSettingsSection switches
         await user.click(screen.getByRole('switch', { name: /Auto-start rest timer/i }));
