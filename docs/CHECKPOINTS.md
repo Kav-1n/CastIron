@@ -1293,3 +1293,16 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **B5b-1** fix round 1: its full CI ended with 6 WebKit failures (four known flaky tests and two in its own Open
   Food Facts spec); the worker reruns them alone before it reports.
 - **Batch 1 CI** (ticket 39) now expected to start about 02:30 UTC; status sent to Elilarasi (msg_e39115c2162a).
+
+## 2026-12-08 00:22 UTC — B6a fix round 3 merged locally; B5b-1 in re-review; the batch CI gets its own worktree
+- **B6a** fix round 3 (gemini-4-neon, `535d659`): a deleted added set's order is retired, so Add set never reuses an
+  order that Undo can restore, and an added row takes Previous after the planned sets of its kind; 3 regression
+  tests, targeted checks and the reviewer's probes green. The coordinator reviewed the diff and merged it as
+  `a9a713f` (lint:changed and typecheck clean); it goes out with batch 1.
+- **B5b-1** fix round 1 done (`cb7fd60`, all 12 issues; its CI's 6 WebKit failures passed alone). Re-review 1 by
+  gemini-4-neon (`ctx_decfa449d3d9`), targeted checks.
+- **Batch CI:** `ci-batch.sh` now tests the main checkout's HEAD in the coordinator's own worktree `ci-batch`
+  (nested in Orca), so merges no longer pause while it runs. The queue moved faster than expected: ticket 39 was
+  second in line at 00:18. B6b-1, B7b and BND-preload left the line early (B6b-1 adds coverage tests, B7b a
+  formatting pass and a guard for coverage runs, BND-preload checks unit-test timeouts at load 31–37); each queues
+  again.
