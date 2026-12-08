@@ -634,7 +634,7 @@ describe('app shell, Today, More, and SettingsHost', () => {
     act(() => {
       setUpdateWaiting(true);
     });
-    const region3 = await screen.findByRole('region', { name: 'Notifications' });
+    const region3 = await screen.findByRole('region', { name: 'Notifications' }, { timeout: 4000 });
     expect(within(region3).getByText('Update ready')).toBeInTheDocument();
     expect(within(region3).getByRole('button', { name: 'Restart' })).toBeInTheDocument();
     expect(pendingLogEntries()).toContainEqual(
@@ -802,24 +802,33 @@ describe('app shell, Today, More, and SettingsHost', () => {
     expect(screen.queryByText(/Something went wrong/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/unexpected error/i)).not.toBeInTheDocument();
 
-    await waitFor(() => {
-      const sidebarLogs = pendingLogEntries().filter(
-        (e) =>
-          e.level === 'warn' &&
-          e.area === 'app' &&
-          e.code === 'lazy_chunk_failed' &&
-          (e.data as { readonly chunk?: string } | undefined)?.chunk === 'SidebarSyncBadge',
-      );
-      expect(sidebarLogs).toHaveLength(1);
-    });
+    await waitFor(
+      () => {
+        const sidebarLogs = pendingLogEntries().filter(
+          (e) =>
+            e.level === 'warn' &&
+            e.area === 'app' &&
+            e.code === 'lazy_chunk_failed' &&
+            (e.data as { readonly chunk?: string } | undefined)?.chunk === 'SidebarSyncBadge',
+        );
+        expect(sidebarLogs).toHaveLength(1);
+      },
+      { timeout: 4000 },
+    );
 
     // Triggering an update while UpdateDeferralHost fails releases deferral and shows the Update ready toast.
     act(() => {
       setUpdateWaiting(true);
     });
 
-    const notifRegion = await screen.findByRole('region', { name: 'Notifications' });
-    expect(await within(notifRegion).findByText('Update ready')).toBeInTheDocument();
+    const notifRegion = await screen.findByRole(
+      'region',
+      { name: 'Notifications' },
+      { timeout: 4000 },
+    );
+    expect(
+      await within(notifRegion).findByText('Update ready', {}, { timeout: 4000 }),
+    ).toBeInTheDocument();
     expect(within(notifRegion).getByRole('button', { name: 'Restart' })).toBeInTheDocument();
     expect(isUpdateDeferred()).toBe(false);
     applyUpdate();

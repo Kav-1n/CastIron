@@ -27,6 +27,7 @@ import { registerDiagnosticsSink } from '@/db/diagnostics';
 import { getMeta, type RestTimerMeta } from '@/db/meta';
 import { ensureMeta, getDb, openDb } from '@/db/open';
 import type { CastironDb } from '@/db/schema';
+import type { TodayNoticeCardId } from '@/features/today';
 import { runWhenIdle } from '@/lib/idle';
 import { errorCode, log } from '@/lib/log';
 import { setDiagnosticsLogger } from './ErrorBoundary';
@@ -142,6 +143,49 @@ export function installWindowErrorLogging(
   });
 }
 
+const EMPTY_HINTS: ReadonlySet<TodayNoticeCardId> = new Set();
+
+let todayNoticeHints: ReadonlySet<TodayNoticeCardId> = EMPTY_HINTS;
+
+/**
+ * Returns and consumes the Today notice card IDs (`order < 20`) predicted during {@link boot}.
+ * Cleared on a microtask so React StrictMode's synchronous double-render in dev sees the same
+ * hints while any later Today mount in the same session receives an empty set.
+ */
+export function consumeTodayNoticeHints(): ReadonlySet<TodayNoticeCardId> {
+  const hints = todayNoticeHints;
+  if (hints.size > 0) {
+    queueMicrotask(() => {
+      todayNoticeHints = EMPTY_HINTS;
+    });
+  }
+  return hints;
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  fallback: T,
+  ms: number,
+  onTimeout?: () => void,
+): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => {
+      onTimeout?.();
+      resolve(fallback);
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
+
 /**
  * Runs the data steps before the first render and schedules the idle steps. Rejects when the database can't be
  * opened (IndexedDB missing or broken, or the open failed); the failure is logged first, and `main.tsx` shows its
@@ -158,11 +202,29 @@ export async function boot(options: BootOptions): Promise<BootResult> {
       log(level, area, code, data === undefined ? undefined : boundaryData(data));
     },
   });
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+  const hintsModPromise =
+    pathname === '/' || pathname === '/today'
+      ? import('@/features/today/noticeHints').catch(() => null)
+      : null;
   let snapshot: BootSnapshot;
   try {
     await openDb();
     // Independent: `ensureMeta` writes only `meta`; the snapshot only reads synced stores.
-    [, snapshot] = await Promise.all([ensureMeta(db), fillBootSnapshot(db)]);
+    const [, snap] = await Promise.all([ensureMeta(db), fillBootSnapshot(db)]);
+    snapshot = snap;
+    todayNoticeHints = hintsModPromise
+      ? await withTimeout(
+          hintsModPromise.then((m) => (m ? m.computeTodayNoticeHints(db, snapshot) : EMPTY_HINTS)),
+          EMPTY_HINTS,
+          300,
+          () => {
+            if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+              performance.mark('castiron:hints-timeout');
+            }
+          },
+        )
+      : EMPTY_HINTS;
   } catch (err) {
     log('error', 'boot', 'open.failed', { error: errorCode(err) });
     throw err;
@@ -202,4 +264,5 @@ export async function boot(options: BootOptions): Promise<BootResult> {
 /** Forgets that the window handlers were installed. For tests. */
 export function resetBootForTests(): void {
   windowHandlersInstalled = false;
+  todayNoticeHints = EMPTY_HINTS;
 }

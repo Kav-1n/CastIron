@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import { retryableLazy } from '@/lib/quietLazy';
 
-const LazyDueCard = lazy(() =>
+const LazyDueCard = retryableLazy(() =>
   import('./CheckInDueCard').then((module) => ({ default: module.CheckInDueCard })),
 );
 

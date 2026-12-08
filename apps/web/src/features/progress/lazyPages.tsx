@@ -4,7 +4,9 @@
  * into the initial chunk (about 3 KB raw of chunk indices, ARCHITECTURE §3 / the 200 KB budget); here the initial
  * route holds one short list and the screens' lists load with this chunk.
  */
+// eslint-disable-next-line no-restricted-syntax -- the loader is already wrapped in quietChunk (K57), so a pagehide-time rejection never reaches a boundary
 import { Suspense, lazy, type ComponentType } from 'react';
+import { quietChunk } from '@/lib/quietLazy';
 
 /**
  * A component that loads on first render. React caches a rejected `lazy()` forever, so a failed load swaps in a new
@@ -28,19 +30,19 @@ export function lazyPage(load: () => Promise<{ readonly default: ComponentType }
   };
 }
 
-export const OverviewPage = lazyPage(() =>
-  import('./pages/OverviewPage').then((mod) => ({ default: mod.OverviewPage })),
+export const OverviewPage = lazyPage(
+  quietChunk(() => import('./pages/OverviewPage').then((mod) => ({ default: mod.OverviewPage }))),
 );
-export const StrengthPage = lazyPage(() =>
-  import('./pages/StrengthPage').then((mod) => ({ default: mod.StrengthPage })),
+export const StrengthPage = lazyPage(
+  quietChunk(() => import('./pages/StrengthPage').then((mod) => ({ default: mod.StrengthPage }))),
 );
-export const ExercisePage = lazyPage(() =>
-  import('./pages/ExercisePage').then((mod) => ({ default: mod.ExercisePage })),
+export const ExercisePage = lazyPage(
+  quietChunk(() => import('./pages/ExercisePage').then((mod) => ({ default: mod.ExercisePage }))),
 );
-export const VolumePage = lazyPage(() =>
-  import('./pages/VolumePage').then((mod) => ({ default: mod.VolumePage })),
+export const VolumePage = lazyPage(
+  quietChunk(() => import('./pages/VolumePage').then((mod) => ({ default: mod.VolumePage }))),
 );
-export const NutritionPage = lazyPage(() =>
-  import('./pages/NutritionPage').then((mod) => ({ default: mod.NutritionPage })),
+export const NutritionPage = lazyPage(
+  quietChunk(() => import('./pages/NutritionPage').then((mod) => ({ default: mod.NutritionPage }))),
 );
-export const TodayCard = lazyPage(() => import('./TodayCard'));
+export const TodayCard = lazyPage(quietChunk(() => import('./TodayCard')));

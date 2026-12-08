@@ -44,7 +44,10 @@ export function NutritionCard() {
     >
       <div className="flex flex-col gap-3" data-testid="nutrition-card">
         {day === undefined || dayTargets === undefined ? (
-          <LoadingSkeleton lines={2} label="Loading today's nutrition" />
+          <LoadingSkeleton
+            className="h-[192px] w-full lg:h-[196px]"
+            label="Loading today's nutrition"
+          />
         ) : (
           <>
             <MacroSummary
@@ -57,31 +60,31 @@ export function NutritionCard() {
                 void updateDiarySettings(settings, { showRemaining: next });
               }}
             />
-            <p className="text-[length:var(--text-sm)] text-fg-muted">
-              {day.entryCount === 0
-                ? 'Nothing logged yet today.'
-                : `${foodCount(day.entryCount)} logged today.`}
-            </p>
             {(dayTargets?.targets ?? null) === null ? (
               <Link
                 to="/targets"
-                className="inline-flex min-h-11 items-center self-start rounded-[var(--radius-md)] font-medium text-accent-text underline-offset-4 hover:underline"
+                className="inline-flex min-h-11 items-center self-start rounded-[var(--radius-sm)] font-medium text-accent-text underline-offset-4 hover:underline"
               >
                 Set nutrition targets
               </Link>
             ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
+              <p className="m-0 text-[length:var(--text-sm)] tabular-nums text-fg-muted">
+                {day.entryCount === 0
+                  ? 'Nothing logged yet today.'
+                  : `${foodCount(day.entryCount)} logged today.`}
+              </p>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  void navigate({ href: `/food/${today}/add?tab=recent` });
+                }}
+              >
+                Log food
+              </Button>
+            </div>
           </>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            onPress={() => {
-              void navigate({ href: `/food/${today}/add?tab=recent` });
-            }}
-          >
-            Log food
-          </Button>
-        </div>
       </div>
     </Card>
   );

@@ -19,7 +19,7 @@ export function Popover({ className = '', children, offset = 6, ...rest }: Popov
     <AriaPopover
       {...rest}
       offset={offset}
-      className={`z-[var(--z-sheet)] rounded-[var(--radius-lg)] border border-line bg-surface-overlay p-3 shadow-[var(--shadow-lg)] outline-none ${className}`.trim()}
+      className={`z-[var(--z-sheet)] rounded-[var(--radius-md)] border border-line bg-surface-overlay p-3 shadow-[var(--shadow-lg)] outline-none ${className}`.trim()}
     >
       {children}
     </AriaPopover>
@@ -67,7 +67,7 @@ export function ActionMenu({
               key={item.id}
               id={item.id}
               isDisabled={item.isDisabled ?? false}
-              className={`flex min-h-[44px] items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-[length:var(--text-base)] outline-none cursor-pointer data-[focused]:bg-surface-interactive data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed ${item.destructive ? 'text-danger-text' : 'text-fg'}`}
+              className={`flex min-h-[44px] items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-[length:var(--text-base)] outline-none cursor-pointer data-[focused]:bg-surface-interactive-hover data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed ${item.destructive ? 'text-danger-text' : 'text-fg'}`}
             >
               {item.icon ? (
                 <span className="inline-flex shrink-0" aria-hidden="true">

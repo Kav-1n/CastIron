@@ -13,7 +13,11 @@ const DiarySettingsChunk = retryableLazy(() => import('./settings/DiarySettingsS
 
 export function NutritionTodayCard() {
   return (
-    <Suspense fallback={<LoadingSkeleton lines={3} label="Loading nutrition" />}>
+    <Suspense
+      fallback={
+        <LoadingSkeleton className="h-[283px] w-full lg:h-[299px]" label="Loading nutrition" />
+      }
+    >
       <NutritionCardChunk />
     </Suspense>
   );
@@ -21,7 +25,9 @@ export function NutritionTodayCard() {
 
 export function WaterTodayCard() {
   return (
-    <Suspense fallback={<LoadingSkeleton lines={2} label="Loading water" />}>
+    <Suspense
+      fallback={<LoadingSkeleton className="h-[150px] w-full lg:h-[166px]" label="Loading water" />}
+    >
       <WaterCardChunk />
     </Suspense>
   );

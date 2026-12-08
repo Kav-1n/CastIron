@@ -1,9 +1,11 @@
 import {
   Component,
   Suspense,
+  // eslint-disable-next-line no-restricted-syntax -- the loader is already wrapped in quietChunk (K57), so a pagehide-time rejection never reaches a boundary
   lazy,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useState,
   type ReactNode,
@@ -12,11 +14,16 @@ import { SlidersHorizontal } from 'lucide-react';
 import type { QuickActionContribution, TodayCardContribution } from '@/app/contributions';
 import { formatDayHeading } from '@/lib/dates';
 import { errorCode, log } from '@/lib/log';
+import { LazySlotReleaseContext, quietChunk, retryableLazy } from '@/lib/quietLazy';
 import { useCurrentDay } from '@/lib/useCurrentDay';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
+import { TODAY_COPY } from './copy';
+import { partitionTodayCards, useIsRail } from './layout';
 import {
+  isTodayNoticeCard,
   moveTodayCard,
   readTodayCardsPreference,
   resetTodayCardsPreference,
@@ -27,9 +34,72 @@ import {
   type TodayCardsPreference,
 } from './todayCardsStorage';
 
-const LazyCustomizeTodaySheet = lazy(() =>
+const LazyCustomizeTodaySheet = retryableLazy(() =>
   import('./CustomizeTodaySheet').then((mod) => ({ default: mod.CustomizeTodaySheet })),
 );
+
+const EMPTY_COLLAPSE_CLS = 'min-w-0 empty:hidden';
+const NOTICE_BASE_CLS = 'min-w-0 empty:rounded-[var(--radius-md)] empty:bg-surface-sunken';
+const LOW_INTAKE_SLOT_CLS = `${NOTICE_BASE_CLS} empty:min-h-[268px] lg:empty:min-h-[208px]`;
+const DEFAULT_NOTICE_SLOT_CLS = `${NOTICE_BASE_CLS} empty:min-h-[150px]`;
+
+interface NoticeSlotProps {
+  readonly id: string;
+  readonly reserve: boolean;
+  readonly slotClass: string;
+  readonly onRelease: (id: string) => void;
+  readonly children: ReactNode;
+}
+
+/**
+ * Stable slot wrapper for Today notice cards: holds a stable ref callback (N8) so re-renders
+ * never restart the MutationObserver or safety timer, and provides `LazySlotReleaseContext` so
+ * null-rendering cards release the reserved height at once (N7) while failed chunks hold the
+ * reserve until `CardErrorBoundary` mounts the error card (N12).
+ */
+function NoticeSlot({ id, reserve, slotClass, onRelease, children }: NoticeSlotProps) {
+  const release = useCallback(() => {
+    onRelease(id);
+  }, [id, onRelease]);
+
+  const slotRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!reserve || !el) return;
+      if (el.childElementCount > 0) {
+        release();
+        return;
+      }
+      // Last-resort safety fallback if a hinted notice never mounts or reports empty.
+      const timer = setTimeout(() => {
+        if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+          performance.mark('castiron:notice-safety-timeout');
+        }
+        release();
+      }, 6000);
+      const obs = new MutationObserver(() => {
+        if (el.childElementCount > 0) release();
+      });
+      obs.observe(el, { childList: true });
+      return () => {
+        obs.disconnect();
+        clearTimeout(timer);
+      };
+    },
+    [reserve, release],
+  );
+
+  return (
+    <div
+      ref={reserve ? slotRef : undefined}
+      className={reserve ? slotClass : EMPTY_COLLAPSE_CLS}
+      onClickCapture={reserve ? release : undefined}
+    >
+      <LazySlotReleaseContext.Provider value={reserve ? release : null}>
+        {children}
+      </LazySlotReleaseContext.Provider>
+    </div>
+  );
+}
 
 /**
  * 44×44 px circular placeholder matching the icon-only `<TodaySyncBadge />` box so the phone Today
@@ -69,8 +139,9 @@ const defaultTodayBadgeLoader: TodayBadgeLoader = () => import('./TodaySyncBadge
 let todayBadgeFailedLogged = false;
 
 function buildLazyTodaySyncBadge(loader: TodayBadgeLoader) {
+  const safeLoad = quietChunk(loader);
   return lazy(() =>
-    loader()
+    safeLoad()
       .then((mod) => ({ default: mod.TodaySyncBadge }))
       .catch((err: unknown) => {
         if (!todayBadgeFailedLogged) {
@@ -98,6 +169,8 @@ export interface TodayPageProps {
   readonly quickActions: readonly QuickActionContribution[];
   readonly onNavigate: (to: string) => void | Promise<void>;
   readonly renderCardWrapper?: (cardId: string, children: ReactNode) => ReactNode;
+  /** Notice card IDs (`order < 20`) predicted to render on this boot so their heights are reserved (A5). */
+  readonly noticeHints?: ReadonlySet<string>;
 }
 
 /**
@@ -109,11 +182,26 @@ export function TodayPage({
   quickActions,
   onNavigate,
   renderCardWrapper,
+  noticeHints,
 }: TodayPageProps) {
   const isDesktop = useIsDesktop();
+  const isRail = useIsRail();
+  const railHeadingId = useId();
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [customizeOpener, setCustomizeOpener] = useState<HTMLElement | null>(null);
   const [pref, setPref] = useState<TodayCardsPreference>(() => readTodayCardsPreference());
+  const [reserved, setReserved] = useState<ReadonlySet<string> | null>(() =>
+    noticeHints?.size ? new Set(noticeHints) : null,
+  );
+
+  const releaseHint = useCallback((id: string) => {
+    setReserved((prev) => {
+      if (!prev?.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next.size ? next : null;
+    });
+  }, []);
 
   useEffect(() => {
     return subscribeTodayCardsPreference(() => {
@@ -135,6 +223,10 @@ export function TodayPage({
   const visibleCards = useMemo(
     () => resolvedCards.filter((entry) => !entry.hidden),
     [resolvedCards],
+  );
+  const { main: mainCards, rail: railCards } = useMemo(
+    () => (isRail ? partitionTodayCards(visibleCards) : { main: visibleCards, rail: [] }),
+    [isRail, visibleCards],
   );
 
   const currentOrder = useMemo(() => resolvedCards.map((entry) => entry.card.id), [resolvedCards]);
@@ -177,47 +269,80 @@ export function TodayPage({
     }
   };
 
-  return (
-    <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <h1 className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-          <span className="lg:hidden">{headingShort}</span>
-          <span className="hidden lg:inline">{headingLong}</span>
-        </h1>
-        {todayCards.length > 0 || !isDesktop ? (
-          <div className="flex shrink-0 items-center justify-between gap-2 lg:justify-end">
-            {!isDesktop ? (
-              <div className="flex items-center">
-                <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
-                  <Suspense fallback={<TodaySyncBadgeFallback />}>
-                    <LazyTodaySyncBadge />
-                  </Suspense>
-                </InertBadgeBoundary>
-              </div>
-            ) : null}
-            {todayCards.length > 0 ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                leadingIcon={<SlidersHorizontal className="h-4 w-4" />}
-                onPress={(event) => {
-                  openCustomize(event.target instanceof HTMLElement ? event.target : null);
-                }}
-                className="ml-auto"
-              >
-                Customize
-              </Button>
-            ) : null}
+  const renderCardEntry = (card: TodayCardContribution) => {
+    const CardComponent = card.Component;
+    const element = <CardComponent />;
+    const wrapped = renderCardWrapper ? renderCardWrapper(card.id, element) : element;
+    if (isTodayNoticeCard(card)) {
+      const slotClass =
+        card.id === 'targets.lowIntake' ? LOW_INTAKE_SLOT_CLS : DEFAULT_NOTICE_SLOT_CLS;
+      return (
+        <NoticeSlot
+          key={card.id}
+          id={card.id}
+          reserve={reserved?.has(card.id) === true}
+          slotClass={slotClass}
+          onRelease={releaseHint}
+        >
+          {wrapped}
+        </NoticeSlot>
+      );
+    }
+    return (
+      <div key={card.id} className={EMPTY_COLLAPSE_CLS}>
+        {wrapped}
+      </div>
+    );
+  };
+
+  const headerActions =
+    todayCards.length > 0 || !isDesktop ? (
+      <>
+        {!isDesktop ? (
+          <div className="flex min-w-0 items-center">
+            <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
+              <Suspense fallback={<TodaySyncBadgeFallback />}>
+                <LazyTodaySyncBadge />
+              </Suspense>
+            </InertBadgeBoundary>
           </div>
         ) : null}
-      </header>
+        {todayCards.length > 0 ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            leadingIcon={<SlidersHorizontal className="h-4 w-4" />}
+            onPress={(event) => {
+              openCustomize(event.target instanceof HTMLElement ? event.target : null);
+            }}
+            className="ml-auto shrink-0"
+          >
+            {TODAY_COPY.customizeButton}
+          </Button>
+        ) : null}
+      </>
+    ) : undefined;
 
-      <div className="flex flex-col gap-5 p-4 lg:p-6">
+  return (
+    <div className="flex flex-col">
+      <PageHeader
+        sticky
+        actionsLayout="stacked-mobile"
+        title={
+          <>
+            <span className="lg:hidden">{headingShort}</span>
+            <span className="hidden lg:inline">{headingLong}</span>
+          </>
+        }
+        actions={headerActions}
+      />
+
+      <div className="flex flex-col gap-4 p-4 lg:gap-5 lg:p-6">
         {quickActions.length > 0 ? (
           <div
             role="group"
-            aria-label="Quick actions"
-            className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+            aria-label={TODAY_COPY.quickActionsLabel}
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-2 lg:flex lg:flex-wrap lg:items-center"
           >
             {quickActions.map((action) => {
               const Icon = action.icon;
@@ -225,12 +350,12 @@ export function TodayPage({
                 <Button
                   key={action.id}
                   variant={action.variant === 'primary' ? 'primary' : 'secondary'}
-                  size="md"
+                  size={isDesktop ? 'sm' : 'md'}
                   leadingIcon={<Icon className="h-4 w-4" />}
                   onPress={() => {
                     runQuickAction(action);
                   }}
-                  className="w-full"
+                  className="w-full lg:w-auto"
                 >
                   {action.label}
                 </Button>
@@ -240,21 +365,30 @@ export function TodayPage({
         ) : null}
 
         {visibleCards.length > 0 ? (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start lg:gap-4">
-            {visibleCards.map(({ card }) => {
-              const CardComponent = card.Component;
-              const element = <CardComponent />;
-              return (
-                <div key={card.id} className="min-w-0">
-                  {renderCardWrapper ? renderCardWrapper(card.id, element) : element}
-                </div>
-              );
-            })}
+          <div
+            className={`grid grid-cols-1 gap-3 lg:gap-4 ${railCards.length > 0 ? 'rail:grid-cols-[minmax(0,1fr)_336px] rail:items-start rail:gap-5' : ''}`.trim()}
+          >
+            {mainCards.length > 0 ? (
+              <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
+                {mainCards.map(({ card }) => renderCardEntry(card))}
+              </div>
+            ) : null}
+            {railCards.length > 0 ? (
+              <aside
+                aria-labelledby={railHeadingId}
+                className="flex min-w-0 flex-col gap-3 lg:gap-4"
+              >
+                <h2 id={railHeadingId} className="sr-only">
+                  {TODAY_COPY.railHeading}
+                </h2>
+                {railCards.map(({ card }) => renderCardEntry(card))}
+              </aside>
+            ) : null}
           </div>
         ) : todayCards.length > 0 ? (
           <EmptyState
-            title="All Today cards are hidden"
-            description="Show one or more cards to see your daily training and nutrition summary here."
+            title={TODAY_COPY.emptyHiddenTitle}
+            description={TODAY_COPY.emptyHiddenDescription}
             action={
               <Button
                 variant="secondary"
@@ -263,14 +397,14 @@ export function TodayPage({
                   openCustomize(event.target instanceof HTMLElement ? event.target : null);
                 }}
               >
-                Customize Today
+                {TODAY_COPY.emptyHiddenAction}
               </Button>
             }
           />
         ) : (
           <EmptyState
-            title="Your daily hub is ready"
-            description="Your nutrition totals, scheduled workout, body weight trend, and weekly check-ins will appear here as you log locally on this device."
+            title={TODAY_COPY.emptyReadyTitle}
+            description={TODAY_COPY.emptyReadyDescription}
           />
         )}
       </div>

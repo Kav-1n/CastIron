@@ -45,7 +45,7 @@ export function Tab({ className = '', children, ...rest }: TabProps) {
   return (
     <AriaTab
       {...rest}
-      className={`relative inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap px-3 text-[length:var(--text-sm)] font-medium text-fg-muted transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:text-fg data-[selected]:font-semibold data-[selected]:text-fg data-[selected]:after:absolute data-[selected]:after:inset-x-2 data-[selected]:after:bottom-0 data-[selected]:after:h-[3px] data-[selected]:after:rounded-full data-[selected]:after:bg-accent data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed ${className}`.trim()}
+      className={`relative inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap px-3 text-[length:var(--text-sm)] font-medium text-fg-muted motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:bg-surface-interactive-hover hover:text-fg data-[pressed]:bg-surface-interactive-pressed data-[selected]:font-bold data-[selected]:text-fg data-[selected]:after:absolute data-[selected]:after:inset-x-2 data-[selected]:after:bottom-0 data-[selected]:after:h-[3px] data-[selected]:after:rounded-full data-[selected]:after:bg-accent data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed ${className}`.trim()}
     >
       {children}
     </AriaTab>

@@ -25,6 +25,7 @@ export const contributions: FeatureContributions = {
 };
 
 export type { UnauthorizedContext };
+export { KIT_CHECK_INTERVAL_MS } from './kitCheck';
 
 export async function errorCopy(
   code: ErrorCode,

@@ -280,6 +280,9 @@ test.describe('Training exercise library & gyms (TR-1, TR-2, PG-8)', () => {
     // Delete + Undo
     await page.getByRole('button', { name: /Delete gym/i }).click();
     await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+    // The gym is gone first, so the visible check after Undo shows the restored write, not the state before the
+    // delete; and the page.goto below runs only once Undo is stored (K59).
+    await expect(page.getByRole('button', { name: /Garage Gym/i })).toHaveCount(0);
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByRole('button', { name: /Garage Gym/i })).toBeVisible();
 

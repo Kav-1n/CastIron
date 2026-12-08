@@ -6,6 +6,7 @@ import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { SplitPane } from '@/ui/SplitPane';
 import { BodyErrorBoundary, LINK_BUTTON_CLASS, RouterLink, openerOf } from './chrome';
 import { useBodyMetrics, useWeightTrendState, type BodyMetricRow } from './data';
@@ -150,25 +151,26 @@ function BodyContent({ onRetryTrend }: { readonly onRetryTrend: () => void }) {
 
   return (
     <div className="flex flex-col" data-testid="body-page">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center justify-between gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <h1 className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-          Body
-        </h1>
-        <div className="flex shrink-0 items-center gap-2">
-          <RouterLink to="/body/photos" className={`${LINK_BUTTON_CLASS} lg:hidden`}>
-            Photos
-          </RouterLink>
-          <Button
-            variant="primary"
-            leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-            onPress={(event) => {
-              openWeight(openerOf(event.target));
-            }}
-          >
-            Log weigh-in
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        title="Body"
+        sticky
+        actions={
+          <>
+            <RouterLink to="/body/photos" className={`${LINK_BUTTON_CLASS} lg:hidden`}>
+              Photos
+            </RouterLink>
+            <Button
+              variant="primary"
+              leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              onPress={(event) => {
+                openWeight(openerOf(event.target));
+              }}
+            >
+              Log weigh-in
+            </Button>
+          </>
+        }
+      />
       <div className="p-4 lg:p-6">
         <SplitPane variant="main-inspector" primary={main} secondary={aside} />
       </div>

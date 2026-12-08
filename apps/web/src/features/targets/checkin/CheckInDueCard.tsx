@@ -1,13 +1,17 @@
 /** The Today card of a due weekly check-in (`checkin.due`, order 10). Renders nothing unless the check-in is due. */
+import { useReleaseTodayNotice } from '@/lib/quietLazy';
+import { useCurrentDay } from '@/lib/useCurrentDay';
 import { Card } from '@/ui/Card';
 import { Button } from '@/ui/Button';
 import { useGoTo } from '../nav';
-import { useCheckInDue } from './due';
+import { useCheckInSchedule } from './due';
 
 export function CheckInDueCard() {
-  const due = useCheckInDue();
+  const today = useCurrentDay();
+  const schedule = useCheckInSchedule(today);
   const goTo = useGoTo();
-  if (!due) return null;
+  useReleaseTodayNotice(schedule !== undefined && !schedule.due);
+  if (!schedule?.due) return null;
   return (
     <Card title="Your weekly check-in is ready">
       <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">

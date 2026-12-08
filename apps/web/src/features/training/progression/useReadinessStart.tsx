@@ -8,12 +8,13 @@
  *   invoking `onStart` (and restores focus to `opener`).
  * - Callers resuming an existing active workout must never invoke `startWithReadiness`.
  */
-import { lazy, Suspense, useCallback, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getSettings } from '@/db';
+import { retryableLazy } from '@/lib/quietLazy';
 import type { ReadinessScore } from './copy';
 
-const LazyReadinessPromptSheet = lazy(() =>
+const LazyReadinessPromptSheet = retryableLazy(() =>
   import('./ReadinessPromptSheet').then((mod) => ({ default: mod.ReadinessPromptSheet })),
 );
 
