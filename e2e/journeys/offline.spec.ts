@@ -32,7 +32,20 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
   });
 
   let reloadedForControl = false;
+  const swInFlight = new Set<import('@playwright/test').Request>();
+  context.on('request', (req) => {
+    if (new URL(req.url()).pathname === '/sw.js') swInFlight.add(req);
+  });
+  const dropSw = (req: import('@playwright/test').Request) => {
+    swInFlight.delete(req);
+  };
+  context.on('requestfinished', dropSw);
+  context.on('requestfailed', dropSw);
+
   await test.step('Wait until service worker controls the page', async () => {
+    const swOnFirstLoad = page
+      .waitForResponse((res) => new URL(res.url()).pathname === '/sw.js', { timeout: 10_000 })
+      .catch(() => undefined);
     await page.goto('/today');
     await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
       timeout: 20_000,
@@ -43,16 +56,30 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
     const hasController = await page.evaluate(() => navigator.serviceWorker.controller !== null);
     if (!hasController) {
       reloadedForControl = true;
+      const swAfterControl = page
+        .waitForResponse((res) => new URL(res.url()).pathname === '/sw.js', { timeout: 10_000 })
+        .catch(() => undefined);
       await page.reload();
       await expect
         .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
           timeout: 20_000,
         })
         .toBe(true);
+      await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
+        timeout: 20_000,
+      });
+      await swAfterControl;
+    } else {
+      await swOnFirstLoad;
     }
-    // Let precache & catalog settle, and warm one bundled UPC shard via a real scan lookup before dropping network
-    // (vite.config.ts deliberately excludes data/upc/** from precache, so SW caches each shard in upc-<release> on first use).
-    await page.goto(`/food/${today}/scan`);
+    // Wait for startup checkForUpdate() /sw.js fetch to finish, then warm a UPC shard via SPA navigation
+    // (avoiding extra controlled page.goto full loads that re-trigger /sw.js update checks right before going offline).
+    await expect.poll(() => swInFlight.size, { timeout: 10_000 }).toBe(0);
+    await page
+      .getByRole('group', { name: 'Quick actions' })
+      .getByRole('button', { name: 'Scan barcode' })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/food/${today}/scan$`));
     const warmField = page.getByRole('textbox', { name: 'Barcode number' });
     await expect(warmField).toBeVisible({ timeout: 20_000 });
     await warmField.fill('0011110109569');
@@ -60,8 +87,19 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
     await expect(
       page.getByTestId('scan-result').getByRole('heading', { name: /Cookies N' Cream/ }),
     ).toBeVisible({ timeout: 20_000 });
-    await page.goto('/today');
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page).toHaveURL(new RegExp(`/food/${today}$`));
+    await page
+      .getByRole('navigation')
+      .getByRole('link', { name: 'Today', exact: true })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/today$/);
+    await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
+      timeout: 20_000,
+    });
     await page.waitForLoadState('networkidle');
+    await expect.poll(() => swInFlight.size, { timeout: 10_000 }).toBe(0);
     // Confirm the SW actively controls the page and annotate whether an extra reload was needed.
     testInfo.annotations.push({
       type: 'sw-first-load',
@@ -162,6 +200,12 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
       ),
     ).toBeVisible();
     await expectNoAxeViolations(page);
+    // Let pwa.ts's 'online' update check finish cleanly before test teardown closes the context.
+    const swOnReconnect = page
+      .waitForResponse((res) => new URL(res.url()).pathname === '/sw.js', { timeout: 3_000 })
+      .catch(() => undefined);
     await context.setOffline(false);
+    await swOnReconnect;
+    await expect.poll(() => swInFlight.size, { timeout: 5_000 }).toBe(0);
   });
 });
