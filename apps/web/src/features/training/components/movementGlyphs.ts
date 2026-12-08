@@ -5,10 +5,10 @@
  * `docs/DATA_LICENSES.md`). Drawn on the grid from the canon below; nothing is copied, traced or imitated
  * from an icon or pictogram set, a thumbnail or a photo.
  *
- * Style (redraw round 3, Kavin, 2026-12-08; poses redrawn in round 4): filled solid silhouettes, one family. Each glyph is solid ink
- * in `currentColor` (`fill="currentColor"`, no stroke anywhere), so it follows the text colour in light,
- * dark, increased contrast and forced colours. Only the movement glyphs use this style; the app's icons stay
- * Lucide outlines.
+ * Style (redraw round 3, Kavin, 2026-12-08; poses redrawn in rounds 4 and 5): filled solid silhouettes, one
+ * family. Each glyph is solid ink in `currentColor` (`fill="currentColor"`, no stroke anywhere), so it follows
+ * the text colour in light, dark, increased contrast and forced colours. Only the movement glyphs use this
+ * style; the app's icons stay Lucide outlines.
  *
  * One figure canon for every glyph: a solid round head of `r` 2.25 with a clear neck gap of at least 1.5
  * units above the torso; a solid capsule torso 4.5 units wide; arms and legs solid limbs 2.5 units thick
@@ -21,10 +21,10 @@
  *
  * Equipment has one grammar, drawn as solid shapes: a barbell is a bar 1.5 units thick with a tall plate at
  * each end; a dumbbell is a short handle 1.5 thick between two plates; a kettlebell is a flat-based bell under
- * an open handle, so a white window shows between hand and bell; a cable is a 1.5 line to a weight stack, or
- * up to a small bar at the top; a bench or machine seat is a pad on a post (the leg-extension machine adds a
- * back pad and a base), drawn only when the exercise is done on it; a pull-up bar is a plain bar. The hand
- * overlaps the equipment it holds.
+ * an open handle, so a white window shows between hand and bell; a cable is a 1.5 line to a weight stack, or,
+ * for the pushdown, straight up to the top pulley arm of a weight-stack column; a bench or machine seat is a
+ * pad on a post (the leg-extension machine adds a base and an ankle roller), drawn only when the exercise is
+ * done on it; a pull-up bar is a bar with short uprights at its ends. The hand overlaps the equipment it holds.
  *
  * Construction (enforced by the audit in `movementGlyphAudit.ts`, run by `movementGlyphs.test.ts`): straight
  * lines and circular arcs only, every node on the quarter-unit grid, every subpath closed and running
@@ -128,17 +128,17 @@ export const MOVEMENT_GLYPH_SHAPES: Readonly<Record<MovementGlyphId, readonly Gl
     'M9.75 12.5 9.75 15.75A2.25 2.25 0 0 1 5.25 15.5L5.25 12.5A2.25 2.25 0 0 1 9.75 12.5ZM7.75 13 3.75 13.5A1.25 1.25 0 0 1 3.25 11L7.25 10.5A1.25 1.25 0 0 1 7.75 13ZM3.25 11 6.75 10.25A1.25 1.25 0 0 1 7.5 12.5L3.75 13.5A1.25 1.25 0 0 1 3.25 11ZM7.75 14.5 17 17.5A1.25 1.25 0 0 1 16.25 19.75L7 16.75A1.25 1.25 0 0 1 7.75 14.5ZM7.25 10.5h13.25v1.5h-13.25ZM19.5 7.5h2.5v12.5h-2.5Z',
     [7.75, 6.25, 2.25],
   ],
-  // Pull-up from the front, top: the chin over a plain bar, hands wide, elbows down and out, legs hanging with
-  // the shins apart. Length scale k 0.96.
+  // Pull-up from the front, top: the chin over the bar, hands wide on a bar with short uprights at its ends,
+  // elbows down and out, legs hanging. Length scale k 0.99.
   verticalPull: [
-    'M14.25 10.25 14.25 13A2.25 2.25 0 0 1 9.75 13L9.75 10.25A2.25 2.25 0 0 1 14.25 10.25ZM14 8.75 15.25 9.75 15.75 8.5A1.25 1.25 0 0 1 18.25 9.5L17 12.5A1.25 1.25 0 0 1 15 12.75L12.5 10.75A1.25 1.25 0 0 1 14 8.75ZM11.5 10.75 9 12.75A1.25 1.25 0 0 1 7 12.5L5.75 9.5A1.25 1.25 0 0 1 8.25 8.5L8.75 9.75 10 8.75A1.25 1.25 0 0 1 11.5 10.75ZM13.75 12.75 15.5 20.5A1.25 1.25 0 0 1 13 21.25L11.25 13.25A1.25 1.25 0 0 1 13.75 12.75ZM12.75 13.25 11 21.25A1.25 1.25 0 0 1 8.5 20.5L10.25 12.75A1.25 1.25 0 0 1 12.75 13.25ZM2 8.25h20v1.5h-20Z',
+    'M14.25 10.25 14.25 13A2.25 2.25 0 0 1 9.75 13L9.75 10.25A2.25 2.25 0 0 1 14.25 10.25ZM13 8.5 15.75 7.5 16.75 5A1.25 1.25 0 0 1 19 6L18 9A1.25 1.25 0 0 1 17.25 9.75L14 11A1.25 1.25 0 0 1 13 8.5ZM10 11 6.75 9.75A1.25 1.25 0 0 1 6 9L5 6A1.25 1.25 0 0 1 7.25 5L8.25 7.5 11 8.5A1.25 1.25 0 0 1 10 11ZM13.75 12.75 14.5 21.25A1.25 1.25 0 0 1 12.25 21.5L11.25 13A1.25 1.25 0 0 1 13.75 12.75ZM12.75 13 11.75 21.5A1.25 1.25 0 0 1 9.5 21.25L10.25 12.75A1.25 1.25 0 0 1 12.75 13ZM2 4.75h20v1.5h-20ZM2 4.75h1.5v6h-1.5ZM20.5 4.75h1.5v6h-1.5Z',
     [12, 4, 2.25],
   ],
-  // Farmer's carry from the front: arms straight and angled out, a dumbbell held upright in each hand clear of
-  // the legs, legs apart. Length scale k 0.96.
+  // Farmer's carry from the front: elbows out, forearms hanging straight down, an open-handle kettlebell in
+  // each hand clear of the legs, so the outline drops straight down. Length scale k 0.96.
   carry: [
-    'M14.25 10.5 14.25 13.25A2.25 2.25 0 0 1 9.75 13.25L9.75 10.5A2.25 2.25 0 0 1 14.25 10.5ZM14.5 9.25 18 14.75A1.25 1.25 0 0 1 15.75 16.25L12.5 10.75A1.25 1.25 0 0 1 14.5 9.25ZM11.5 10.75 8.25 16.25A1.25 1.25 0 0 1 6 14.75L9.5 9.25A1.25 1.25 0 0 1 11.5 10.75ZM13.75 13 14.75 21A1.25 1.25 0 0 1 12.5 21.5L11.25 13.25A1.25 1.25 0 0 1 13.75 13ZM12.75 13.25 11.5 21.5A1.25 1.25 0 0 1 9.25 21L10.25 13A1.25 1.25 0 0 1 12.75 13.25ZM19 13.75 19 15.75 18.25 15.75 18.25 16.75 19 16.75 19 18.75 16 18.75 16 16.75 16.75 16.75 16.75 15.75 16 15.75 16 13.75ZM8 13.75 8 15.75 7.25 15.75 7.25 16.75 8 16.75 8 18.75 5 18.75 5 16.75 5.75 16.75 5.75 15.75 5 15.75 5 13.75Z',
-    [12, 4.25, 2.25],
+    'M14.25 10.25 14.25 13A2.25 2.25 0 0 1 9.75 13L9.75 10.25A2.25 2.25 0 0 1 14.25 10.25ZM14.5 8.75 17.25 10.25A1.25 1.25 0 0 1 17.75 11L18.75 14A1.25 1.25 0 0 1 16.25 14.75L15.5 12.25 13.25 10.75A1.25 1.25 0 0 1 14.5 8.75ZM11 10.75 8.5 12.25 7.75 14.75A1.25 1.25 0 0 1 5.25 14L6.25 11A1.25 1.25 0 0 1 6.75 10.25L9.75 8.75A1.25 1.25 0 0 1 11 10.75ZM13.5 13 13.5 21A1.25 1.25 0 0 1 11 21L11 13A1.25 1.25 0 0 1 13.5 13ZM13 13 13 21A1.25 1.25 0 0 1 10.5 21L10.5 13A1.25 1.25 0 0 1 13 13ZM15.75 14.25h3.5v4.75h-1v-3.25h-1.5v3.25h-1ZM16 22A2.5 2.5 0 1 1 19 22ZM4.75 14.25h3.5v4.75h-1v-3.25h-1.5v3.25h-1ZM5 22A2.5 2.5 0 1 1 8 22Z',
+    [12, 4, 2.25],
   ],
   // Forearm plank in profile, facing right: a straight line from the toes on the floor up to the head, resting
   // on the forearm under the shoulder. Length scale k 1.
@@ -158,17 +158,17 @@ export const MOVEMENT_GLYPH_SHAPES: Readonly<Record<MovementGlyphId, readonly Gl
     'M17.5 15 15.5 17.75A2.25 2.25 0 0 1 12 14.75L14 12.25A2.25 2.25 0 0 1 17.5 15ZM17.5 13 17.5 17.25A1.25 1.25 0 0 1 15 17.25L15 13A1.25 1.25 0 0 1 17.5 13ZM16.25 16 20 16A1.25 1.25 0 0 1 20 18.5L16.25 18.5A1.25 1.25 0 0 1 16.25 16ZM14 17.5 4 18.5A1.25 1.25 0 0 1 3.75 16L13.75 15A1.25 1.25 0 0 1 14 17.5Z',
     [17.25, 7.75, 2.25],
   ],
-  // One-arm dumbbell curl from the front: the upper arm at the side, the forearm curled up and in, a dumbbell
-  // held level in the hand, a white pocket under the arm. Length scale k 0.99.
+  // Two-arm dumbbell curl from the front: elbows low beside the waist, forearms curled up and out in a V, a
+  // dumbbell held level in each hand clear of the head. Length scale k 0.96.
   curl: [
-    'M11.5 10.25 11.5 13A2.25 2.25 0 0 1 7 13L7 10.25A2.25 2.25 0 0 1 11.5 10.25ZM10.75 8.5 12.75 9.5 13.75 7.75A1.25 1.25 0 0 1 16 9L14.5 11.75A1.25 1.25 0 0 1 12.75 12.25L9.75 11A1.25 1.25 0 0 1 10.75 8.5ZM9.5 10 8.5 16.5A1.25 1.25 0 0 1 6 16.25L7 9.5A1.25 1.25 0 0 1 9.5 10ZM11 12.75 11.75 21.25A1.25 1.25 0 0 1 9.5 21.5L8.5 13A1.25 1.25 0 0 1 11 12.75ZM10 13 9 21.5A1.25 1.25 0 0 1 6.75 21.25L7.5 12.75A1.25 1.25 0 0 1 10 13ZM12.25 6.25 14.25 6.25 14.25 7.25 16.25 7.25 16.25 6.25 18.25 6.25 18.25 9.75 16.25 9.75 16.25 8.75 14.25 8.75 14.25 9.75 12.25 9.75Z',
-    [9.25, 4, 2.25],
+    'M14.25 10.25 14.25 13A2.25 2.25 0 0 1 9.75 13L9.75 10.25A2.25 2.25 0 0 1 14.25 10.25ZM15 9 16 10.25 16.75 9.25A1.25 1.25 0 0 1 18.75 10.75L17 13.25A1.25 1.25 0 0 1 15 13.25L13 10.5A1.25 1.25 0 0 1 15 9ZM11 10.5 9 13.25A1.25 1.25 0 0 1 7 13.25L5.25 10.75A1.25 1.25 0 0 1 7.25 9.25L8 10.25 9 9A1.25 1.25 0 0 1 11 10.5ZM13.75 12.75 14.25 21A1.25 1.25 0 0 1 11.75 21L11.25 13A1.25 1.25 0 0 1 13.75 12.75ZM12.75 13 12.25 21A1.25 1.25 0 0 1 9.75 21L10.25 12.75A1.25 1.25 0 0 1 12.75 13ZM16 8.25h2v1h1.5v-1h2v3.5h-2v-1h-1.5v1h-2ZM8 11.75h-2v-1h-1.5v1h-2v-3.5h2v1h1.5v-1h2Z',
+    [12, 4, 2.25],
   ],
-  // Cable triceps pushdown in profile: the elbow clear of the body, the forearm pressing down and forward, the
-  // cable running straight up to a small bar at the top. Length scale k 0.96.
+  // Cable triceps pushdown in profile: the elbow pinned at the side, the forearm pressing down and forward on a
+  // short bar, the cable running up to the top pulley arm of a weight-stack column. Length scale k 0.96.
   extension: [
-    'M11.75 10.25 11.75 13A2.25 2.25 0 0 1 7.25 12.75L7.25 10.25A2.25 2.25 0 0 1 11.75 10.25ZM11.75 9.75 13.5 12.5A1.25 1.25 0 0 1 11.25 13.75L9.75 11A1.25 1.25 0 0 1 11.75 9.75ZM12.75 12 15.75 13A1.25 1.25 0 0 1 15 15.5L12 14.25A1.25 1.25 0 0 1 12.75 12ZM10.75 13 10.75 21A1.25 1.25 0 0 1 8.25 21L8.25 13A1.25 1.25 0 0 1 10.75 13ZM14.5 3.25h1.5v11h-1.5ZM13.75 3.25h3v1.5h-3Z',
-    [9.75, 4, 2.25],
+    'M9 10.25 9 13A2.25 2.25 0 0 1 4.5 12.75L4.5 10.25A2.25 2.25 0 0 1 9 10.25ZM9.25 10 10 13.25A1.25 1.25 0 0 1 7.75 13.75L6.75 10.5A1.25 1.25 0 0 1 9.25 10ZM9.25 12.25 12.25 13.5A1.25 1.25 0 0 1 11.25 15.75L8.5 14.75A1.25 1.25 0 0 1 9.25 12.25ZM8 13 8 21A1.25 1.25 0 0 1 5.5 21L5.5 13A1.25 1.25 0 0 1 8 13ZM11 1.75h1.5v12.75h-1.5ZM11 1.75h8.5v1.5h-8.5ZM15.5 1.75h4v20.5h-4ZM10 13.75h3.5v1.5h-3.5Z',
+    [7, 4, 2.25],
   ],
   // Dumbbell lateral raise from the front, top: arms straight out at shoulder height, a dumbbell held upright
   // in each hand. Length scale k 0.95.
@@ -176,8 +176,8 @@ export const MOVEMENT_GLYPH_SHAPES: Readonly<Record<MovementGlyphId, readonly Gl
     'M14.25 10.25 14.25 12.75A2.25 2.25 0 0 1 9.75 12.75L9.75 10.25A2.25 2.25 0 0 1 14.25 10.25ZM13 8.5 19.5 8.5A1.25 1.25 0 0 1 19.5 11L13 11A1.25 1.25 0 0 1 13 8.5ZM11 11 4.5 11A1.25 1.25 0 0 1 4.5 8.5L11 8.5A1.25 1.25 0 0 1 11 11ZM13.75 12.75 14.5 20.75A1.25 1.25 0 0 1 12 21L11.25 13A1.25 1.25 0 0 1 13.75 12.75ZM12.75 13 12 21A1.25 1.25 0 0 1 9.5 20.75L10.25 12.75A1.25 1.25 0 0 1 12.75 13ZM21.75 6.5 21.75 8.5 20.25 8.5 20.25 11 21.75 11 21.75 13 17.25 13 17.25 11 18.75 11 18.75 8.5 17.25 8.5 17.25 6.5ZM6.75 6.5 6.75 8.5 5.25 8.5 5.25 11 6.75 11 6.75 13 2.25 13 2.25 11 3.75 11 3.75 8.5 2.25 8.5 2.25 6.5Z',
     [12, 4, 2.25],
   ],
-  // Seated leg extension in profile: sitting on the machine seat (back pad, seat and base), the working shin
-  // extended up under the ankle roller, the other leg hanging. Length scale k 1.18.
+  // Seated leg extension in profile: sitting on the machine seat (a seat pad on a post and a base), the working
+  // shin extended up under the ankle roller, the other leg hanging. Length scale k 1.18.
   legIsolation: [
     'M10.5 11 10.5 14.25A2.25 2.25 0 0 1 6 14.25L6 11A2.25 2.25 0 0 1 10.5 11ZM9.5 10.25 9.75 13.5 12.75 14.5A1.25 1.25 0 0 1 11.75 16.75L8.25 15.5A1.25 1.25 0 0 1 7.5 14.5L7 10.25A1.25 1.25 0 0 1 9.5 10.25ZM8.25 13 13 13 17.75 11.75A1.25 1.25 0 0 1 18.25 14.25L13.25 15.5 8.25 15.5A1.25 1.25 0 0 1 8.25 13ZM8.5 13 13.25 14A1.25 1.25 0 0 1 14.25 15.5L13.75 20.5A1.25 1.25 0 0 1 11.25 20.25L11.75 16.25 8 15.5A1.25 1.25 0 0 1 8.5 13ZM4.75 14.5h5.5v2.5h-5.5ZM6.5 16h2v5h-2ZM4.5 20h5v1.5h-5ZM16.75 13.75 15.75 10 17.5 9.5 18.5 13.25Z',
     [8.5, 4.75, 2.25],
