@@ -44,7 +44,7 @@ else's machine is a supported place for them:
 - [1. Private preview on your iPhone](#1-private-preview-on-your-iphone)
 - [2. Before the real deploy](#2-before-the-real-deploy)
 - [3. First deploy](#3-first-deploy)
-- [4. Smoke test](#4-smoke-test)
+- [4. Smoke test and security checks](#4-smoke-test-and-security-checks)
 - [5. The daily job](#5-the-daily-job)
 - [6. Backups and restore](#6-backups-and-restore)
 - [7. Free-plan limits that matter](#7-free-plan-limits-that-matter)
@@ -246,6 +246,11 @@ may change.
    the barcode scanner focuses, the screen stays awake during a workout, safe areas look right in the Home Screen
    app, and the share card and "Ask your AI" share sheet work. Then sign in on a second browser and check that the
    data syncs.
+
+**Security checks.** Then run the checks that section 4 marks **Preview** or **Preview (browser)**: the smoke test
+(4.1), the K12 facts (4.2) and 4.3.1, 4.3.2, 4.3.3 (headers only), 4.3.4, 4.3.5 and 4.3.8. Access answers a bare `curl`
+with its sign-in page, so make them in the browser's developer tools as section 4 explains; the checks marked **Real
+deploy only** wait for the real deploy.
 
 If a sync or the app stops working after a day or two, the likely cause is that the Access session has expired:
 open the URL in Safari, sign in again, and reopen the app. Access answers expired requests with a redirect to
@@ -481,38 +486,245 @@ npx wrangler deploy
 Wrangler uploads the Worker, the `apps/web/dist` static files and the daily job, and prints the URL. It must be the
 `ORIGIN` you set in step 3.4. To watch the Worker log while you test, run `npx wrangler tail` in a second terminal.
 
-## 4. Smoke test
+## 4. Smoke test and security checks
 
-Every `curl` below is `curl.exe` in Windows PowerShell 5.1 (see "Where to run these steps").
+Run this section once after the first deploy (section 3), and again, for the checks marked **Preview**, after the
+preview deploy (section 1.3). Run the steps in order and stop at the first failure; then look at `npx wrangler tail`.
+`<origin>` below is your Worker's address, `https://castiron.<account>.workers.dev` (the preview is
+`https://castiron-preview.<account>.workers.dev`). Every `curl` is `curl.exe` in Windows PowerShell 5.1 (see "Where to
+run these steps"); the commands below use double quotes so that they read the same in both shells. Long commands
+end a line with a backslash; in PowerShell write the command on one line, or end each line but the last with a
+backtick instead.
 
-Run these in order. Stop at the first failure and look at `npx wrangler tail`.
+The expected results were checked in two ways: the status codes and header values of the missing-file, API, wrong
+`Origin` and rate-limit checks against the local Node entry on the production build, and every value against
+the code (see `docs/notes/L1-checklist.md`). Nothing here was run against Cloudflare. The points that only a real
+deploy can confirm are the ones marked K12 and the whole of 4.3.
 
-The expected results below were checked against a local Worker (`wrangler dev --local`) with the production build, not
-against a deployed one; the points in item 4 are the ones only a real deploy can confirm.
+**What also applies to the private preview.** The preview sits behind Cloudflare Access (step 1.3.4), so a `curl` from
+a terminal gets the Access sign-in redirect and never reaches the Worker. For the preview, make the header and cookie
+checks in the browser instead: sign in through Access, open the browser's developer tools, choose the **Network** tab
+and click the request, and read its **Headers**. The checks that need a bare `curl` (the http redirect in 4.3.3, 4.3.6
+and 4.3.7) are for the real deploy only. Each check below says **Preview**, **Preview (browser)** or **Real deploy
+only**; the first means the check works as written, the second means make it in the browser.
 
-1. **Health.** `curl -i https://castiron.<account>.workers.dev/api/health` answers `200` with JSON that starts
-   `{"ok":true,"version":"0.1.0",...}` and carries `protocol`, `minClientVersion` and `limits`.
+### 4.1 The smoke test
+
+1. **Health.** `curl -i <origin>/api/health` answers `200` with JSON that starts `{"ok":true,"version":"0.1.0",...}`
+   and carries `protocol`, `minClientVersion` and `limits`. **Preview** (after you have signed in through Access,
+   open the address in the browser).
 2. **Sign-up.** Open the origin in a desktop browser, create an account, and write down the recovery key. A wrong
-   `ORIGIN` shows up here as a refused request.
+   `ORIGIN` shows up here as a refused request. **Preview.**
 3. **Sync between two browsers.** Log a food and a set in the first browser. Sign in to the same account in a second
    browser (a private window of another browser works) and check that both entries arrive, then change one there
-   and check that the first browser follows.
-4. **The deploy facts that nothing but a real deploy can show (K12).** KNOWN_ISSUES K12 lists what stayed unverified
-   until now. Check each one and write down any difference:
+   and check that the first browser follows. This sends registration, login, push, pull and conflict handling through
+   the real D1. **Preview.**
+4. **Revoke a session.** In the first browser open **Account**, **Active sessions & devices**, and press **Revoke** on
+   the row of the second browser, then confirm. The second browser must be asked to sign in again on its next sync.
+   **Preview.**
 
-| What | Check | Expected |
-|---|---|---|
-| The client address the sign-in limit uses | Enter a wrong passphrase six times within one clock minute on the desktop (stay under ten failed sign-ins in total on that username, so the per-account lockout does not trigger), then sign in from a phone on mobile data | The sixth attempt is answered `429` (the limit is 10 auth requests per clock minute per address, and each sign-in sends a pre-login and a login request); the phone, on another address, signs in |
-| The manifest's cache header | `curl -sI https://castiron.<account>.workers.dev/data/manifest.json` | `Cache-Control: no-cache` only, with no comma-joined second value |
-| A missing data file | `curl -si https://castiron.<account>.workers.dev/data/missing.json` | `404`, not the app's HTML |
-| The bare API root | `curl -si https://castiron.<account>.workers.dev/api` and `/api/nothing` | `404` JSON, not the app's HTML |
-| `/index.html` | `curl -sI https://castiron.<account>.workers.dev/index.html` | A `307` redirect to `/` |
-| The root | `curl -sI https://castiron.<account>.workers.dev/` | `Cache-Control: no-cache` |
-| The 1,000 barcode shards | Open `/data/manifest.json`, take the UPC release folder from it, then `curl -sI .../data/upc/<release>/000.json` and `.../999.json` | `200` for both; the deploy itself did not hit the free-plan file limit (section 7) |
-| Skipped numbered parameters in D1 queries | Use sync (step 3) and read `npx wrangler tail` | No SQL errors in the log |
+### 4.2 The deploy facts that nothing but a real deploy can show (K12)
+
+KNOWN_ISSUES K12 lists what stayed unverified until now. Check each one and write down any difference:
+
+| What | Check | Expected | Applies to |
+|---|---|---|---|
+| The client address the sign-in limit uses | Enter a wrong passphrase six times within one clock minute on the desktop (stay under ten failed sign-ins in total on that username, so the per-account lockout does not trigger), then sign in from a phone on mobile data | The sixth attempt is answered `429` (the limit is 10 auth requests per clock minute per address, and each sign-in sends a pre-login and a login request); the phone, on another address, signs in | Preview |
+| The manifest's cache header | `curl -sI <origin>/data/manifest.json` | `Cache-Control: no-cache` only, with no comma-joined second value | Preview (browser) |
+| A missing data file | `curl -si <origin>/data/missing.json` | `404` with `Cache-Control: no-store`, not the app's HTML | Preview (browser) |
+| The bare API root and an unknown endpoint | `curl -si <origin>/api` and `curl -si <origin>/api/nope` | `404` with the JSON `{"error":{"code":"not_found","message":"Not found"}}`, not the app's HTML | Preview (browser) |
+| `/index.html` | `curl -sI <origin>/index.html` | A `307` redirect to `/` | Preview (browser) |
+| The root | `curl -sI <origin>/` | `Cache-Control: no-cache` | Preview (browser) |
+| The 1,000 barcode shards | Open `/data/manifest.json`, take the UPC release folder from it, then `curl -sI <origin>/data/upc/<release>/000.json` and `.../999.json` | `200` for both; the deploy itself did not hit the free-plan file limit (section 7) | Preview (browser) |
+| Skipped numbered parameters in D1 queries | Use sync (4.1 step 3) and read `npx wrangler tail` | No SQL errors in the log | Preview |
 
 If a check differs from the expected value, do not open sign-up to others. Tell the coordinator, who records it in
 KNOWN_ISSUES.
+
+### 4.3 Security checks (from the Q2 first-deploy checklist)
+
+These are the items of `docs/security/Q2-report.md` section 8 that the steps above and sections 1 to 3 do not already
+cover. Items 1 to 3 of that list are steps 3.3, 3.4 and 3.5; their checks come first.
+
+**4.3.1 Secrets and variables (Q2 items 1 and 2). Preview.** After `secret put` (step 3.3, or 1.3.4 for the preview),
+list the names Wrangler holds (the preview adds `-c wrangler.preview.jsonc`):
+
+```sh
+cd apps/server
+npx wrangler secret list
+```
+
+Expected: `PEPPER` and `WRAP_KEY`, by name; Wrangler never prints a value. Then open your offline backup and check that
+it holds both values, 43 characters each. A value of the wrong size is refused when the Worker starts, and the log
+names the variable (`apps/server/src/config.ts:45-56`). Never paste a secret into a chat, a ticket or a shared shell.
+
+Check `vars` in `apps/server/wrangler.jsonc` (the preview: `wrangler.preview.jsonc`). It must read like this, with your
+real subdomain, and with the sign-up values you chose (step 3.4; for the preview, step 1.3.4 and the table in 1.3.2):
+
+```jsonc
+"vars": {
+  "ENVIRONMENT": "production",
+  "ORIGIN": "https://castiron.<account>.workers.dev",
+  "MAX_USERS": "500",
+  "ALLOW_SIGNUP": "true"
+}
+```
+
+For a personal instance use `"MAX_USERS": "1"` (the first account fills it, and sign-up is closed by itself) or close
+sign-up after you have signed up (section 8.3). `ORIGIN` is exactly the address in the browser bar: `https`, no path,
+no trailing slash. Then, with the Worker deployed, run the log from `apps/server` in a second terminal:
+
+```sh
+npx wrangler tail --search config_invalid
+```
+
+and request the health address from another terminal (`curl -i <origin>/api/health`, or the browser on the preview).
+
+Expected: `200` for the health request (the secrets and variables are accepted), and no `config_invalid` line in the
+log (a wrong variable would be logged by name, never by value, and the Worker would answer `500`;
+`apps/server/src/worker.ts:92-97`).
+
+**4.3.2 Data and schema (Q2 items 3 and 4). Preview.** Step 3.5 already runs `npm run data:check-dist`, which fails on
+fixture data and on a missing shard. Check what was deployed:
+
+```sh
+curl -s <origin>/data/manifest.json | grep "\"source\""
+```
+
+In PowerShell: `curl.exe -s <origin>/data/manifest.json | Select-String '"source"'`. Expected: `"source": "full"` (a
+build with the test data says `"source": "fixtures"`; `tools/data/src/check-dist.ts:76`). The two shard
+requests in 4.2 cover the first and the last of the 1,000 files; `data:check-dist` checked all of them before the
+deploy. For the database, from `apps/server`:
+
+```sh
+npx wrangler d1 migrations list castiron --remote
+```
+
+Expected: no migration waiting (the preview: `castiron-preview` with `-c wrangler.preview.jsonc`). The migration
+itself is step 3.2. Registration, login, sync and session revocation (4.1) are the test that production D1 accepts the
+numbered `?1` ... `?N` parameters; any SQL error in `wrangler tail` is a failure.
+
+**4.3.3 TLS and headers (Q2 item 5). Preview (browser) for the header checks; the redirect is Real deploy only.**
+First the redirect, over plain http:
+
+```sh
+curl -sI http://castiron.<account>.workers.dev/
+```
+
+Expected: `301` or `308` with a `Location` that starts `https://`. This is what Q2 expects of Cloudflare; the exact
+code has not been observed. Then read the headers of each of these on the https address, with `curl -sI <origin><path>`
+(or the Network tab):
+
+| Path | `Cache-Control` | Notes |
+|---|---|---|
+| `/` | `no-cache` | |
+| `/index.html` | none required | `307`, `Location: /` |
+| `/sw.js` | `no-cache` | |
+| `/manifest.webmanifest` | `no-cache` | |
+| `/assets/<chunk>.js` | `public, max-age=31536000, immutable` | pick a file name from the Network tab |
+| `/data/manifest.json` | `no-cache` | one value only (K12) |
+| `/data/upc/<release>/000.json` | `public, max-age=31536000, immutable` | |
+| `/api/health` | `no-store` | every `/api/*` answer, errors included |
+| `/api/nope` | `no-store` | `404` |
+
+Every one of them must also carry these seven headers, with exactly these values. The Content-Security-Policy is one
+line; it is wrapped here for reading:
+
+```text
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self';
+  img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self';
+  connect-src 'self' https://world.openfoodfacts.org https://search.openfoodfacts.org; worker-src 'self';
+  manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self';
+  upgrade-insecure-requests
+Strict-Transport-Security: max-age=63072000; includeSubDomains
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=()
+```
+
+The values come from `apps/server/src/security-headers.ts:8-33` and `apps/web/public/_headers:4-11`. A local server on
+plain `http://localhost` leaves out `Strict-Transport-Security` and `upgrade-insecure-requests` on purpose
+(`security-headers.ts:35-58`); a hosted https address must send both. Header names may come back in lower case.
+
+**4.3.4 Routing edge cases (Q2 item 6). Preview (browser).** These are the rows of the table in 4.2 for
+`/data/missing.json`, `/api`, `/api/nope` and `/index.html`. Use that one missing path, `/data/missing.json`: `404` with
+`Cache-Control: no-store`, never a `200` with the app's HTML (`apps/server/src/spa.ts:98-103`; the Worker answers every
+miss that is not a page navigation, `spa.ts:41-46`).
+
+**4.3.5 Session cookie (Q2 item 7). Preview (browser).** Sign in over https in a desktop browser. In the developer
+tools open the **Network** tab, click the `login` request and read the `Set-Cookie` response header, or open the
+**Application** tab (Safari: **Storage**), **Cookies**. Expected: a cookie named `__Host-sid` with `HttpOnly`,
+`Secure`, `SameSite=Strict` and `Path=/`, and no `Domain` attribute (the Domain column shows the plain host name,
+with no leading dot) (`apps/server/src/auth/session.ts:23-28` and `103-117`). Never copy the cookie's value. On the
+iPhone it is enough that sign-in works and survives closing and reopening the app; the cookie is `Secure`, so it is
+not stored over http.
+
+**4.3.6 A request from another origin (Q2 item 7). Real deploy only.** A state-changing request whose `Origin` is not
+yours must be refused. The Worker first demands the two `X-Castiron-` headers (without them it answers `426`, which
+proves nothing about this check), then compares `Origin` (`apps/server/src/pipeline.ts:109-121` and `157-169`):
+
+```sh
+curl -i -X POST <origin>/api/auth/logout \
+  -H "X-Castiron-Protocol: 1" -H "X-Castiron-Client: 0.1.0" -H "Origin: https://evil.example"
+```
+
+Expected: `403` with `{"error":{"code":"forbidden","message":"This request is not allowed"}}`.
+
+**4.3.7 Rate limit and what is stored (Q2 item 8). Real deploy only.** The per-address limit is 10 requests per **fixed
+clock minute**, shared by prelogin, login, register and recovery start (`apps/server/src/rate-limit.ts:25-26` and
+`43-55`). The count restarts at every :00, so a run of 11 that straddles :00 is never refused. Stay away from the app
+for that minute (its own sign-ins would count). First write a request body once:
+
+```sh
+printf '{"username":"checkuser"}' > prelogin.json
+```
+
+In PowerShell: `Set-Content -NoNewline -Encoding ascii prelogin.json '{"username":"checkuser"}'`. Look at the clock and
+start the loop **in the first seconds after :00**:
+
+```sh
+for i in $(seq 1 11); do
+  curl -s -o /dev/null -w "%{http_code} " -X POST <origin>/api/auth/prelogin \
+    -H "X-Castiron-Protocol: 1" -H "X-Castiron-Client: 0.1.0" -H "Origin: <origin>" \
+    -H "Content-Type: application/json" --data-binary @prelogin.json
+done; echo
+```
+
+In PowerShell:
+
+```powershell
+1..11 | ForEach-Object {
+  curl.exe -s -o NUL -w "%{http_code} " -X POST <origin>/api/auth/prelogin `
+    -H "X-Castiron-Protocol: 1" -H "X-Castiron-Client: 0.1.0" -H "Origin: <origin>" `
+    -H "Content-Type: application/json" --data-binary "@prelogin.json"
+}
+```
+
+Expected: ten times `200`, then `429`. Send a twelfth request with `curl -i` (same arguments): `429`, a `Retry-After` of
+1 to 60 seconds, and `{"error":{"code":"rate_limited","message":"Too many requests"}}`. If the eleventh answer was
+`200`, the run straddled :00; wait for the next minute and start again. After the next :00 a request is answered
+`200` again. Then see what is stored, from `apps/server`:
+
+```sh
+npx wrangler d1 execute castiron --remote --command "SELECT * FROM rate_limits ORDER BY window_start DESC LIMIT 3"
+```
+
+Expected: a row whose `key` is `ip:` followed by 43 characters of base64url, and whose `count` is the number of
+requests you sent in that minute (12 after the twelfth). Only HMACs are stored: no row shows an address or a username.
+Rows you may also see start `user:` or `lock:`, likewise followed by an HMAC (`apps/server/src/auth/secrets.ts:65-67`).
+The daily job removes old rows (section 5). The first row of the table in 4.2 is the check that each address is counted
+alone: if a second device on another address is refused while this loop runs from yours, the Worker is not seeing
+`CF-Connecting-IP`; tell the coordinator.
+
+**4.3.8 The daily job. Preview.** Open **Workers & Pages**, the Worker, **Settings**, **Trigger Events**. Expected: one
+cron trigger, `17 3 * * *` (UTC; `apps/server/wrangler.jsonc:43-46`). It fires at 03:17 UTC; to see a run, watch
+`npx wrangler tail --search daily_job` around that time: it logs a `daily_job` line with `tombstonesPurged`,
+`usersTouched` and `usersRechecked` (`apps/server/src/jobs/daily.ts:89-94`). More in section 5.
+
+**4.3.9 The real iPhone (Q2 item 9). Preview and Real deploy.** Section 9 lists what to check on the phone, with the
+expected result of each. The step-by-step checklist, once it exists, is `docs/qa/iphone-checklist.md`.
 
 ## 5. The daily job
 
@@ -650,9 +862,20 @@ values in the file, not in the dashboard: a deploy replaces dashboard-set variab
 ## 9. Real-iPhone check on the live origin
 
 Once the smoke test passes, repeat on the permanent origin the iPhone checks of section 1.3.5, in Safari and from the
-Home Screen icon. The full checklist, with a line for each item of KNOWN_ISSUES K5, is `docs/qa/iphone-checklist.md`.
-Tell the coordinator what failed, if anything: the barcode scanner focus, the screen staying awake, the
-passphrase step's timing and the share sheet cannot be tested anywhere else.
+Home Screen icon, and add these (Q2 item 9; the K numbers are in KNOWN_ISSUES). The full checklist, with a line for
+each item of K5, will be `docs/qa/iphone-checklist.md` once it exists; until then this list is the one to follow.
+
+| Check | How | Expected |
+|---|---|---|
+| Key derivation speed and memory (K5) | Open `/diagnostics` and press **Measure key derivation** | Argon2id with 64 MiB and t=3 (`packages/core/src/sync/protocol.ts:182`) finishes in under 1.5 s and the page stays open: no reload, no memory error |
+| Sync on leaving the app (K5) | Log a set, press Home at once, then open the same account in a second browser | The set arrives there (the app pushes when the page is hidden) |
+| Progress photos survive a restart (K30) | In the Home Screen app add two photos, compare them, delete one and undo, close the app and reopen it | Both photos are still there |
+| Camera barcode scan (K5) | Scan a packaged food in the Home Screen app | The camera focuses and the food is found |
+| The "Ask your AI" share sheet (K5, ADR-0008) | Share a progress photo through it | The share sheet opens, and the shared image has no location or camera data |
+| Open Food Facts from Safari (K4) | Search for a food that only Open Food Facts has | Results appear; no network error |
+
+Tell the coordinator what failed, if anything: the barcode scanner focus, the screen staying awake, the passphrase
+step's timing and the share sheet cannot be tested anywhere else.
 
 [cf-workers-wrangler-commands-general]: https://developers.cloudflare.com/workers/wrangler/commands/general/
 [ms-invoke-webrequest]: https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/invoke-webrequest?view=powershell-5.1

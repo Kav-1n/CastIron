@@ -284,7 +284,7 @@ restricted account on the backup machine that can write into one folder and do n
 On the backup machine (here `backup.example.com`), make the account and the folder:
 
 ```sh
-sudo useradd --create-home --shell /bin/sh castiron-backup
+sudo useradd --create-home --user-group --shell /bin/sh castiron-backup
 sudo install -d -m 0700 -o castiron-backup -g castiron-backup /srv/castiron-backups
 ```
 
