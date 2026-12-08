@@ -1361,3 +1361,17 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **B7b** final CI ended with failures only in WebKit `shell.spec.ts`, which K24-shell fixed on the integration branch;
   B7b reruns the file alone, then merges integration (B7c is in: its card moves to `useTdee`) before its review.
   **BND-preload** runs its final CI (ticket 43).
+
+## 2026-12-08 01:09 UTC — B6b-1 review: fix round 1; B7b reviewed in parallel with its last step
+- **B6b-1 review** (claude-sonnet-5-5, `2047f6a`): FIX NEEDED. The two majors: Training Maxes and GZCLP loads keep their
+  stored unit while the program editor shows and saves in the current one, and onboarding commits the program in the
+  stored units when the Units step was skipped; and Up next, the Today card and the quick action never learn that
+  today's program workout is done, so they offer it again and a second finish advances the program twice. The targeted
+  checks all passed and no fix changes a B6b-2 seam. `schemeState` as one merge unit is accepted for v1 (K35).
+- **B6b-1 fix round 1:** its queued gate (ticket 48) would have tested code that is about to change, so the author
+  cancelled it, merges the integration branch first and fixes the issues with targeted checks; a claude-sonnet re-review
+  follows, then the batch CI. B6b-2 keeps building and was told which places change.
+- **B7b** passed its final CI apart from the WebKit `shell.spec.ts` failure that K24-shell fixed on integration. It
+  merged the integration branch and is switching its Adaptive Expenditure card to B7c's `useTdee` (B7c's deliverable 2).
+  Its review (gemini-4-neon) started at the same time in a separate worktree and picks up the last commits when they
+  land, so B7b can still make batch 3.

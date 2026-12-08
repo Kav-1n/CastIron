@@ -68,4 +68,6 @@ use the server's bash lines, ports and CPU rules.
 | `b8-dispatch.txt`, `b6b-1-dispatch.txt`, `b7b-dispatch.txt` | The three F2 tasks dispatched stacked on B6a's branch at `2fc94e0` (from `mk_f2.py`). |
 | `b6b-2-dispatch.txt` | B6b-2, dispatched stacked on B6b-1's branch at its note commit `bbb69cb` while B6b-1's CI and review run (from `mk_f2.py --stacked B6b-1`). |
 | `b6b1-review-server.txt` | B6b-1 review (claude-sonnet), run in parallel with B6b-1's final CI on the note commit `bbb69cb`: targeted checks only, the approved out-of-scope files, B6b-2's seams and the `schemeState` merge-unit question. |
+| `b6b1-fix-round1.txt`, `b6b2-headsup-b6b1-fix.txt` | B6b-1 fix round 1 (cancel the queued gate, merge integration first, rulings on the review's 12 issues, targeted checks) and the note to B6b-2 on the places it changes. |
+| `b7b-merge-d2.txt`, `b7b-review-server.txt` | B7b after its final CI: merge integration and do B7c's deliverable 2 (`useTdee`); its review (gemini-4-neon), started in parallel in its own worktree and fast-forwarded to the final commits. |
 | `k24-shell-brief.txt`, `bnd-preload-brief.txt`, `srv-heavy-queue.txt` | K24-shell (WebKit focus tests), BND-preload (Vite preload lists) and SRV-heavy-queue (the shared heavy-run queue). |
