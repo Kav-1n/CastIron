@@ -2,10 +2,13 @@
  * File-saving helper shared by `/data` exports and recovery-kit `.txt` downloads (B8 deliverable 8).
  *
  * Uses Web Share (`navigator.share({ files: [file] })`) when `navigator.canShare?.({ files: [file] })`
- * reports support (iOS Safari / PWA), and otherwise triggers an `<a download>` click whose blob URL is
- * revoked after 60 seconds — never synchronously right after `click()`, which would break WebKit downloads.
- * User-cancelled shares (`AbortError`) are treated as a non-error `'cancelled'` result.
+ * reports support (iOS Safari / PWA). User-cancelled shares (`AbortError`) return `'cancelled'`
+ * silently; any other share rejection (for example `NotAllowedError` on iOS when transient user
+ * activation expired while building a large ZIP) falls through to the `<a download>` anchor path so
+ * a built file can still be saved. Anchor blob URLs are revoked after 60 seconds — never
+ * synchronously right after `click()`, which would break WebKit downloads.
  */
+import { errorCode, log } from '@/lib/log';
 
 export const URL_REVOKE_DELAY_MS = 60_000;
 
@@ -37,7 +40,7 @@ export async function saveDownloadFile(file: File): Promise<DownloadOutcome> {
         return 'shared';
       } catch (err) {
         if (isAbortError(err)) return 'cancelled';
-        throw err;
+        log('warn', 'settings', 'download.shareFallback', { error: errorCode(err) });
       }
     }
   }

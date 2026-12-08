@@ -567,6 +567,14 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     await user.click(await screen.findByRole('button', { name: 'Create custom exercise' }));
     await user.click(screen.getByRole('button', { name: 'Import 1 workout' }));
     expect(await screen.findByText(/Imported 1 workout \(1 set\)/i)).toBeInTheDocument();
+
+    // Re-uploading the same CSV while the workout is stored reports duplicate and skips by default
+    await user.upload(csvInput, new File([strongCsvText], 'strong.csv', { type: 'text/csv' }));
+    expect(
+      await screen.findByText(/already in your history \(same start time and name\)/i),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
     dataView.unmount();
 

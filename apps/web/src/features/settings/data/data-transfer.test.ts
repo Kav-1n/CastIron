@@ -55,10 +55,42 @@ describe('features/settings/download and data portability', () => {
 
     const abortErr = new DOMException('User cancelled', 'AbortError');
     shareMock.mockRejectedValueOnce(abortErr);
+    const clickBeforeFallback = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
     expect(await saveDownloadFile(file)).toBe('cancelled');
+    expect(clickBeforeFallback).not.toHaveBeenCalled();
+    clickBeforeFallback.mockRestore();
 
-    // 2. <a download> fallback + 60,000 ms URL.revokeObjectURL
+    // 1b. Non-abort share rejection (e.g. NotAllowedError after transient activation expired)
+    // falls back cleanly to <a download> without throwing.
     vi.useFakeTimers();
+    const createUrlFallback = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fallback-zip');
+    const revokeUrlFallback = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const clickFallback = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+    shareMock.mockRejectedValueOnce(
+      new DOMException('Transient activation expired', 'NotAllowedError'),
+    );
+    expect(await saveDownloadFile(file)).toBe('downloaded');
+    expect(createUrlFallback).toHaveBeenCalledWith(file);
+    expect(clickFallback).toHaveBeenCalledTimes(1);
+    expect(pendingLogEntries()).toContainEqual(
+      expect.objectContaining({
+        level: 'warn',
+        area: 'settings',
+        code: 'download.shareFallback',
+        data: { error: 'NotAllowedError' },
+      }),
+    );
+    vi.advanceTimersByTime(URL_REVOKE_DELAY_MS);
+    expect(revokeUrlFallback).toHaveBeenCalledWith('blob:fallback-zip');
+    createUrlFallback.mockRestore();
+    revokeUrlFallback.mockRestore();
+    clickFallback.mockRestore();
+
+    // 2. <a download> fallback when canShare is false + 60,000 ms URL.revokeObjectURL
     Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false });
     const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-export');
     const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -432,17 +464,40 @@ describe('features/settings/download and data portability', () => {
     expect(await listAll('sets', db)).toHaveLength(0);
     expect(await listAll('customExercises', db)).toHaveLength(0);
 
-    // Also verify Hevy CSV parsing + auto-matching and small-file prepareJsonImportFile
+    // Also verify Hevy CSV parsing (with decimal-comma weight/distance) + duplicate skip by default
     const hevyCsv = [
       'title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe',
-      'Upper Day,"06 Dec 2026, 10:00","06 Dec 2026, 11:00","Morning",Bench Press (Barbell),A,"Paused",0,warmup,60,10,,,7',
-      'Upper Day,"06 Dec 2026, 10:00","06 Dec 2026, 11:00","Morning",Bench Press (Barbell),A,"Paused",1,normal,80,8,,,8.5',
+      'Upper Day,"06 Dec 2026, 10:00","06 Dec 2026, 11:00","Morning",Bench Press (Barbell),A,"Paused",0,warmup,"82,5",10,"1,25",60,7',
+      'Upper Day,"06 Dec 2026, 10:00","06 Dec 2026, 11:00","Morning",Bench Press (Barbell),A,"Paused",1,normal,85,8,,,8.5',
     ].join('\n');
-    const hevyPrepared = await prepareWorkoutCsvImport(hevyCsv);
+    const hevyPrepared = await prepareWorkoutCsvImport(hevyCsv, { db });
     expect(hevyPrepared.ok).toBe(true);
     if (hevyPrepared.ok) {
       expect(hevyPrepared.source).toBe('hevy');
+      expect(hevyPrepared.duplicateCount).toBe(0);
       expect(hevyPrepared.workouts[0]?.sets).toHaveLength(2);
+      expect(hevyPrepared.workouts[0]?.sets[0]?.weight).toEqual({ value: 82.5, unit: 'kg' });
+      expect(hevyPrepared.workouts[0]?.sets[0]?.distance).toEqual({ value: 1.25, unit: 'km' });
+
+      // Store Upper Day, then re-prepare a CSV containing Upper Day (same start minute + name) plus a second workout.
+      const hevyResolutions = new Map<string, ExerciseResolution>([
+        [
+          'Bench Press (Barbell)',
+          { kind: 'catalogOrExisting', exerciseId: 'fx:Barbell_Bench_Press' },
+        ],
+      ]);
+      await commitWorkoutCsvImport(hevyPrepared.workouts, hevyResolutions, db);
+      const mixedHevyCsv = [
+        hevyCsv,
+        'Lower Day,"07 Dec 2026, 09:15","07 Dec 2026, 10:00","",Bench Press (Barbell),,"",0,normal,"90,5",5,,,8',
+      ].join('\n');
+      const deduped = await prepareWorkoutCsvImport(mixedHevyCsv, { db });
+      expect(deduped.ok).toBe(true);
+      if (deduped.ok) {
+        expect(deduped.duplicateCount).toBe(1);
+        expect(deduped.workouts.map((w) => w.title)).toEqual(['Lower Day']);
+        expect(deduped.workouts[0]?.sets[0]?.weight).toEqual({ value: 90.5, unit: 'kg' });
+      }
     }
 
     const smallJsonFile = new File(

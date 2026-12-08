@@ -18,10 +18,10 @@ import { formatNumber } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
-import { ProgressBar } from '@/ui/Progress';
 import { ComboBox } from '@/ui/Select';
 import { pushToast } from '@/ui/Toast';
 import { APP_VERSION } from '../buildInfo';
+import { SETTINGS_COPY } from '../copy';
 import { saveDownloadFile } from '../download';
 import { CSV_MAX_BYTES } from './csv';
 import {
@@ -41,6 +41,59 @@ import {
   type WorkoutCsvSource,
 } from './workoutCsvImport';
 
+/**
+ * Plain WAI-ARIA progress bar: avoids importing `ProgressBar` from `@/ui/Progress`, whose
+ * `react-aria-components` barrel pulls React Aria's `NumberFormatter` and `Label` hooks into the
+ * initial route chunk (`OnboardingPage.tsx:98`).
+ */
+function DataProgressBar({
+  label,
+  value = 0,
+  maxValue = 100,
+  isIndeterminate = false,
+  valueLabel,
+  className = '',
+}: {
+  readonly label: string;
+  readonly value?: number;
+  readonly maxValue?: number;
+  readonly isIndeterminate?: boolean;
+  readonly valueLabel?: string;
+  readonly className?: string;
+}) {
+  const safeMax = Math.max(maxValue, 1);
+  const clamped = Math.max(0, Math.min(value, safeMax));
+  const pct = Math.round((clamped / safeMax) * 100);
+  return (
+    <div className={`flex flex-col gap-1.5 ${className}`.trim()}>
+      <div className="flex items-baseline justify-between gap-2 text-[length:var(--text-sm)]">
+        <span className="font-medium text-fg">{label}</span>
+        {valueLabel ? <span className="text-fg-muted">{valueLabel}</span> : null}
+      </div>
+      <div
+        role="progressbar"
+        aria-label={label}
+        {...(!isIndeterminate
+          ? {
+              'aria-valuemin': 0,
+              'aria-valuemax': safeMax,
+              'aria-valuenow': clamped,
+              ...(valueLabel !== undefined ? { 'aria-valuetext': valueLabel } : {}),
+            }
+          : {})}
+        data-ui="progress-track"
+        className="h-2 w-full overflow-hidden rounded-[var(--radius-full)] bg-surface-sunken"
+      >
+        <div
+          data-ui="progress-fill"
+          className={`h-full rounded-[var(--radius-full)] bg-accent transition-[width] duration-[var(--duration-normal)] ${isIndeterminate ? 'w-1/2 animate-pulse' : ''}`}
+          style={isIndeterminate ? undefined : { width: `${String(pct)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 interface JsonPreviewState {
   readonly fileName: string;
   readonly parsed: unknown;
@@ -52,6 +105,7 @@ interface CsvReviewState {
   readonly fileName: string;
   readonly source: WorkoutCsvSource;
   readonly workouts: readonly ParsedCsvWorkout[];
+  readonly duplicateCount: number;
   readonly exercises: readonly ExerciseMatchEntry[];
   readonly allExerciseOptions: readonly { readonly id: ExerciseId; readonly label: string }[];
 }
@@ -278,6 +332,7 @@ export function DataPage() {
         fileName: file.name,
         source: prepared.source,
         workouts: prepared.workouts,
+        duplicateCount: prepared.duplicateCount,
         exercises: prepared.exercises,
         allExerciseOptions: prepared.allExerciseOptions,
       });
@@ -458,7 +513,7 @@ export function DataPage() {
                   </Button>
                 )}
                 {zipProgress ? (
-                  <ProgressBar
+                  <DataProgressBar
                     label="Packaging progress photos"
                     value={zipProgress.done}
                     maxValue={zipProgress.total}
@@ -518,11 +573,11 @@ export function DataPage() {
                 </div>
 
                 {jsonBusy === 'reading' ? (
-                  <ProgressBar label="Reading backup file…" isIndeterminate />
+                  <DataProgressBar label="Reading backup file…" isIndeterminate />
                 ) : null}
 
                 {jsonBusy === 'merging' ? (
-                  <ProgressBar label="Merging backup records…" isIndeterminate />
+                  <DataProgressBar label="Merging backup records…" isIndeterminate />
                 ) : null}
 
                 {jsonError ? <Banner variant="danger">{jsonError}</Banner> : null}
@@ -640,11 +695,11 @@ export function DataPage() {
                 </div>
 
                 {csvBusy === 'reading' ? (
-                  <ProgressBar label="Reading workout CSV…" isIndeterminate />
+                  <DataProgressBar label="Reading workout CSV…" isIndeterminate />
                 ) : null}
 
                 {csvBusy === 'importing' ? (
-                  <ProgressBar label="Importing workouts…" isIndeterminate />
+                  <DataProgressBar label="Importing workouts…" isIndeterminate />
                 ) : null}
 
                 {csvError ? <Banner variant="danger">{csvError}</Banner> : null}
@@ -656,12 +711,31 @@ export function DataPage() {
                         {csvReview.source === 'strong' ? 'Strong CSV' : 'Hevy CSV'} ·{' '}
                         {csvReview.fileName}
                       </span>
-                      <p className="m-0 text-[length:var(--text-sm)] font-semibold text-fg">
-                        Found {formatNumber(csvReview.workouts.length)} workout
-                        {csvReview.workouts.length === 1 ? '' : 's'} across{' '}
-                        {formatNumber(csvReview.exercises.length)} exercise
-                        {csvReview.exercises.length === 1 ? '' : 's'}
-                      </p>
+                      {csvReview.workouts.length === 0 && csvReview.duplicateCount > 0 ? (
+                        <p className="m-0 text-[length:var(--text-sm)] font-medium text-fg">
+                          {SETTINGS_COPY.csvAllDuplicates(
+                            csvReview.duplicateCount,
+                            formatNumber(csvReview.duplicateCount),
+                          )}
+                        </p>
+                      ) : (
+                        <>
+                          <p className="m-0 text-[length:var(--text-sm)] font-semibold text-fg">
+                            Found {formatNumber(csvReview.workouts.length)} workout
+                            {csvReview.workouts.length === 1 ? '' : 's'} across{' '}
+                            {formatNumber(csvReview.exercises.length)} exercise
+                            {csvReview.exercises.length === 1 ? '' : 's'}
+                          </p>
+                          {csvReview.duplicateCount > 0 ? (
+                            <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+                              {SETTINGS_COPY.csvDuplicatesSkipped(
+                                csvReview.duplicateCount,
+                                formatNumber(csvReview.duplicateCount),
+                              )}
+                            </p>
+                          ) : null}
+                        </>
+                      )}
                     </div>
 
                     {autoMatchedExercises.length > 0 ? (
@@ -754,7 +828,7 @@ export function DataPage() {
                       <Button
                         variant="primary"
                         size="sm"
-                        isDisabled={!allUnmatchedResolved}
+                        isDisabled={csvReview.workouts.length === 0 || !allUnmatchedResolved}
                         onPress={() => {
                           void handleCommitCsvImport();
                         }}
