@@ -222,15 +222,33 @@ describe('movement glyph geometry (filled silhouettes on the 24 grid)', () => {
         [7.75, 7.25, 2.25],
       ]),
     ).toEqual(['gap 1.25 between shape 0.3 and shape 0.4']);
-    // Only the short mouth of a joint may show: at least 1 unit wide, at most 2 units out from under the
-    // third part.
-    expect(glyphSpacingIssues(['M4 4h5v2h-5Z', 'M4 7.25h5v2h-5Z', 'M3 3h4.5v8h-4.5Z'])).toEqual([]);
+    // Only the mouth of a joint may show (round 5): a run of exposed gap that starts right where the gap goes
+    // under the third part, opens out at every step (an armpit), stays at least 1 unit wide and runs at most
+    // 2 units. A tapering notch passes; a slow taper, a parallel notch and a crack fail.
+    expect(
+      glyphSpacingIssues(['M4 4h5v2h-5Z', 'M4 6.75 9 7.5 9 9.5 4 8.75Z', 'M3 3h4.5v8h-4.5Z']),
+    ).toEqual([]);
+    expect(
+      glyphSpacingIssues(['M4 4h5v2h-5Z', 'M4 6.75 9 7.25 9 9.25 4 8.75Z', 'M3 3h4.5v8h-4.5Z']),
+    ).toEqual(['gap 1.104 between shape 0.0 and shape 1.0']);
+    expect(glyphSpacingIssues(['M4 4h5v2h-5Z', 'M4 7.25h5v2h-5Z', 'M3 3h4.5v8h-4.5Z'])).toEqual([
+      'gap 1.25 between shape 0.0 and shape 1.0',
+    ]);
     expect(glyphSpacingIssues(['M4 4h5v2h-5Z', 'M4 7.25h5v2h-5Z', 'M3 3h3.5v8h-3.5Z'])).toEqual([
       'gap 1.25 between shape 0.0 and shape 1.0',
     ]);
     expect(glyphSpacingIssues(['M4 4h5v2h-5Z', 'M4 6.75h5v2h-5Z', 'M3 3h4.5v8h-4.5Z'])).toEqual([
       'gap 0.75 between shape 0.0 and shape 1.0',
     ]);
+    // Neon re-review 4's counter-examples, which round 4's pair-wide check let through: (A) a parallel
+    // 1.75 × 1 unit slit covered at one end; (B) an exposed 1 unit slit far from the place a third part
+    // covers on the same pair.
+    expect(glyphSpacingIssues(['M4 4h6v2h-6Z', 'M4 7h6v2h-6Z', 'M4 3h4.25v7h-4.25Z'])).toEqual([
+      'gap 1 between shape 0.0 and shape 1.0',
+    ]);
+    expect(
+      glyphSpacingIssues(['M3 4h11v2h-11Z', 'M3 7h2v2h7v-2h0.5v3.5h-9.5Z', 'M2.5 3h3.5v8h-3.5Z']),
+    ).toEqual(['gap 1 between shape 0.0 and shape 1.0']);
   });
 });
 
