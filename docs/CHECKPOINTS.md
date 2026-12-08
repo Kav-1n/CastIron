@@ -1608,3 +1608,18 @@ Newest last. One entry per milestone: what changed, where, and verification.
   `pagehide`. `e2e/signout-inflight.spec.ts` passes on all three projects and fails 9/9 with the fix reverted.
   Post-merge: lint:changed, typecheck, the sync and account unit tests, build, 182.99 KB. Batch 9 tests it.
 - `sync.spec.ts:330` (two devices converge, iphone-webkit) stays flaky under load, also before K42: K44.
+
+## 2026-12-08 11:10 UTC — Q2 merged; its fix round and the L1 checklist round start
+- **Q2** merged as `bfa5145` with the verification note `a6c50bf` after verification PASS (claude-opus
+  `ctx_8e6cc3bb45a5`, `aa92c22`): all ten checks re-run, the three Low findings reproduced, every marker fails on
+  its finding's assertion and 3 of 3 product breaks caught; 0 blocker, 0 major, 3 minor, 6 nits. Two new
+  findings: Q2V-1 (Low, the per-IP auth limit keyed on the full IPv6 address) and Q2V-2 (Info, remove-data
+  leaves the `upc-*` caches). Post-merge: lint:changed, typecheck, the 8 security unit files, build, 182.99 KB,
+  `sw-and-signout.spec.ts` on desktop-chromium and iphone-webkit. Batch 9 tests it.
+- **Q2 fix** (gemini-4-carbon `ctx_a7b9431e1435`, `Kav1n/q2-fix` from `a6c50bf`, since 11:05): K45–K50 (the
+  five findings and the Node database file's 0644 mode), the verifier's test and report issues and ADR-0005's
+  dated amendment notes; at most +0.10 KB. The verifier re-checks it.
+- **L1 checklist** (claude-sonnet `ctx_5ace846005f2`, `Kav1n/l1-checklist` from `a6c50bf`, since 11:05): Q2's
+  first-deploy checklist with the verifier's eight corrections into `deploy-cloudflare.md` §4, a pointer in
+  §1.3 and the `--user-group` nit. The L1 verifier re-checks it; the preview steps go to Kavin after it, at a
+  batch-tested commit.
