@@ -18,6 +18,15 @@ import {
 import { clearRestTimer } from './logger/restTimer';
 import { checkWorkoutSize } from './sizeGuards';
 
+export {
+  buildRepeatedWorkout,
+  repeatWorkout,
+  type BuildRepeatedWorkoutOptions,
+  type RepeatWorkoutOptions,
+  type RepeatWorkoutResult,
+  type RepeatWorkoutSource,
+} from './history/repeat';
+
 export function workoutToPutInput(workout: TableRecord<'workouts'>): PutInput<'workouts'> {
   return {
     id: workout.id,
