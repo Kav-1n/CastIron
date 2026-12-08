@@ -245,6 +245,8 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     failure: PullFailure | TransportError,
   ): Promise<void> {
     const lastSyncAt = getSyncStatus().lastSyncAt;
+    // Aborted on purpose (stop at sign-out or teardown): not offline, nothing to retry, nothing to publish.
+    if (failure.kind === 'aborted') return;
     if (failure.kind === 'offline') {
       await publish(db, { state: 'offline', lastSyncAt, message: null, attentionCode: null });
       scheduleRetry();
@@ -583,7 +585,14 @@ export function createEngine(deps: EngineDeps = {}): Engine {
         document.removeEventListener('visibilitychange', onVisibility);
       }
       if (wasLeader) setStatusLeader(false);
-      await running?.catch(() => undefined);
+      // Cancel the request in flight and refuse new ones until the run has ended, so none reaches the server after
+      // stop() returns (sign-out revokes the session next) and none is left for a navigation to cancel.
+      const release = transport.quiesce();
+      try {
+        await running?.catch(() => undefined);
+      } finally {
+        release();
+      }
       cache.current = null;
     },
 

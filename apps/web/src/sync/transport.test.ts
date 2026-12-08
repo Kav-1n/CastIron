@@ -296,7 +296,12 @@ describe('createTransport', () => {
       { keepalive: true, signal: controller.signal },
     );
     expect(calls[0]?.init.keepalive).toBe(true);
-    expect(calls[0]?.init.signal).toBe(controller.signal);
+    // The request's own signal combines the caller's, so the caller's abort still reaches it.
+    const sent = calls[0]?.init.signal;
+    expect(sent).toBeInstanceOf(AbortSignal);
+    expect(sent?.aborted).toBe(false);
+    controller.abort();
+    expect(sent?.aborted).toBe(true);
     await transport.pull(1, false, { keepalive: false });
     expect(calls[1]?.init.keepalive).toBeUndefined();
   });
@@ -479,5 +484,156 @@ describe('pushBodyBytes', () => {
       changes: [{ id: UUID2, baseSeq: 0, deleted: false, blob: BLOB }],
     };
     expect(pushBodyBytes(body)).toBe(JSON.stringify(body).length);
+  });
+});
+
+/** A fetch that never answers on its own; it rejects with an AbortError when its signal aborts. */
+function hanging() {
+  const calls: Call[] = [];
+  const transport = createTransport({
+    fetch: (url, init) => {
+      calls.push({ url, init });
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+        });
+      });
+    },
+  });
+  return { transport, calls };
+}
+
+describe('aborting requests (K42)', () => {
+  it("returns 'aborted', not 'offline', and logs nothing when quiesce aborts a request in flight", async () => {
+    const { transport, calls } = hanging();
+    const pending = transport.account();
+    await vi.waitFor(() => {
+      expect(calls).toHaveLength(1);
+    });
+    transport.quiesce();
+    expect(await pending).toEqual({ ok: false, kind: 'aborted' });
+    expect(logs).toEqual([]);
+  });
+
+  it('aborts every request in flight, not only one', async () => {
+    const { transport, calls } = hanging();
+    const a = transport.account();
+    const b = transport.sessions();
+    const c = transport.pull(0, false);
+    await vi.waitFor(() => {
+      expect(calls).toHaveLength(3);
+    });
+    transport.quiesce();
+    expect(await Promise.all([a, b, c])).toEqual([
+      { ok: false, kind: 'aborted' },
+      { ok: false, kind: 'aborted' },
+      { ok: false, kind: 'aborted' },
+    ]);
+  });
+
+  it("returns 'aborted' for a caller's own signal, and the other requests keep going", async () => {
+    const { transport, calls } = hanging();
+    const controller = new AbortController();
+    const mine = transport.account({ signal: controller.signal });
+    const other = transport.sessions();
+    await vi.waitFor(() => {
+      expect(calls).toHaveLength(2);
+    });
+    controller.abort();
+    expect(await mine).toEqual({ ok: false, kind: 'aborted' });
+    expect(calls[1]?.init.signal?.aborted).toBe(false);
+    transport.quiesce();
+    expect(await other).toEqual({ ok: false, kind: 'aborted' });
+    expect(logs).toEqual([]);
+  });
+
+  it('refuses a request whose caller signal is already aborted, without calling fetch', async () => {
+    const { transport, calls } = fake(() => json(200, { ok: true }));
+    const controller = new AbortController();
+    controller.abort();
+    expect(await transport.account({ signal: controller.signal })).toEqual({
+      ok: false,
+      kind: 'aborted',
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses new requests while quiesced, except logout, and serves them again after the release', async () => {
+    const { transport, calls } = fake(() => json(200, { ok: true }));
+    const release = transport.quiesce();
+    expect(await transport.pull(0, false)).toEqual({ ok: false, kind: 'aborted' });
+    expect(await transport.account()).toEqual({ ok: false, kind: 'aborted' });
+    expect(calls).toHaveLength(0);
+    expect(await transport.logout()).toEqual({ ok: true, value: { ok: true } });
+    expect(calls.map((call) => call.url)).toEqual(['/api/auth/logout']);
+    release();
+    expect((await transport.logout()).ok).toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(await transport.session()).not.toEqual({ ok: false, kind: 'aborted' });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('counts holders: an idempotent release of one does not lift the other', async () => {
+    const { transport, calls } = fake(() => json(200, { ok: true }));
+    const first = transport.quiesce();
+    const second = transport.quiesce();
+    first();
+    first();
+    expect(await transport.session()).toEqual({ ok: false, kind: 'aborted' });
+    second();
+    await transport.session();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('aborts a request still waiting for the client version, without fetching', async () => {
+    resetClientVersionForTests();
+    const calls: Call[] = [];
+    const transport = createTransport({
+      fetch: (url, init) => {
+        calls.push({ url, init });
+        return Promise.resolve(json(200, { ok: true }));
+      },
+    });
+    const pending = transport.session();
+    transport.quiesce();
+    setClientVersion(CLIENT_VERSION);
+    expect(await pending).toEqual({ ok: false, kind: 'aborted' });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('an abort while the response body is read is aborted too', async () => {
+    let abort: (() => void) | undefined;
+    const transport = createTransport({
+      fetch: (_url, init) => {
+        const body = {
+          status: 200,
+          ok: true,
+          headers: new Headers(),
+          json: () =>
+            new Promise<unknown>((_resolve, reject) => {
+              abort = () => {
+                reject(new DOMException('aborted', 'AbortError'));
+              };
+              init.signal?.addEventListener('abort', abort);
+            }),
+        };
+        return Promise.resolve(body as unknown as Response);
+      },
+    });
+    const pending = transport.session();
+    await vi.waitFor(() => {
+      expect(abort).toBeDefined();
+    });
+    transport.quiesce();
+    expect(await pending).toEqual({ ok: false, kind: 'aborted' });
+    expect(logs).toEqual([]);
+  });
+
+  it('a genuine network failure stays offline', async () => {
+    const transport = createTransport({
+      fetch: () => Promise.reject(new TypeError('Failed to fetch')),
+    });
+    transport.quiesce()();
+    expect(await transport.session()).toEqual({ ok: false, kind: 'offline' });
   });
 });
