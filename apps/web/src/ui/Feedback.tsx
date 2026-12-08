@@ -29,16 +29,20 @@ export function EmptyState({ title, description, action, className = '' }: Empty
   );
 }
 
+export type LoadingSkeletonRadius = 'md' | 'lg';
+
 export interface LoadingSkeletonProps {
   readonly className?: string;
   readonly lines?: number;
   readonly label?: string;
+  readonly radius?: LoadingSkeletonRadius;
 }
 
 export function LoadingSkeleton({
   className = 'h-24 w-full',
   lines,
   label = 'Loading',
+  radius = 'md',
 }: LoadingSkeletonProps) {
   if (lines && lines > 0) {
     return (
@@ -53,11 +57,12 @@ export function LoadingSkeleton({
       </div>
     );
   }
+  const radiusClass = radius === 'lg' ? 'rounded-[var(--radius-lg)]' : 'rounded-[var(--radius-md)]';
   return (
     <div
       role="status"
       aria-label={label}
-      className={`motion-safe:animate-pulse rounded-[var(--radius-md)] bg-surface-sunken ${className}`.trim()}
+      className={`motion-safe:animate-pulse ${radiusClass} bg-surface-sunken ${className}`.trim()}
     />
   );
 }
