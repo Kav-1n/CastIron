@@ -1,0 +1,82 @@
+/**
+ * Today notice card `account.kitCheck` (`order: 10`, `B8.md` deliverable 5, PRD AC-6).
+ *
+ * Purely local check (zero network calls): shown when signed in, `settings.recoveryKitCheckedAt`
+ * is non-null and at least 90 days ago, and `castiron.kitCheck.snoozedUntil` has passed.
+ */
+import { useState, useSyncExternalStore } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { useSettings } from '@/db';
+import { todayDay } from '@/lib/dates';
+import { subscribeDeviceKey } from '@/lib/storage';
+import { Button } from '@/ui/Button';
+import { Card } from '@/ui/Card';
+import { isDatabaseRemovedInTab, useAccountIdentity } from '../data';
+import {
+  KIT_CHECK_SNOOZE_DAYS,
+  KIT_CHECK_SNOOZE_KEY,
+  isKitCheckDue,
+  readKitCheckSnoozedUntil,
+  snoozeKitCheck,
+} from '../kitCheck';
+
+function subscribeKitCheckSnooze(listener: () => void): () => void {
+  return subscribeDeviceKey(KIT_CHECK_SNOOZE_KEY, listener);
+}
+
+function SignedInKitCheckCard() {
+  const navigate = useNavigate();
+  const settings = useSettings();
+  const [nowMs] = useState(() => Date.now());
+  const snoozedUntil = useSyncExternalStore(
+    subscribeKitCheckSnooze,
+    readKitCheckSnoozedUntil,
+    () => null,
+  );
+
+  const due = isKitCheckDue({
+    signedIn: true,
+    recoveryKitCheckedAt: settings.recoveryKitCheckedAt,
+    snoozedUntil,
+    today: todayDay(),
+    nowMs,
+  });
+
+  if (!due) return null;
+
+  return (
+    <Card title="Recovery-kit check" variant="highlight">
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
+          Time for a quick recovery-kit check — make sure you can still find your 30-character key.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            onPress={() => {
+              void navigate({ to: '/account/$flow', params: { flow: 'kit' } });
+            }}
+          >
+            Verify my kit
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onPress={() => {
+              snoozeKitCheck(KIT_CHECK_SNOOZE_DAYS);
+            }}
+          >
+            Remind me later
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+export function KitCheckTodayCard() {
+  const identity = useAccountIdentity();
+  if (isDatabaseRemovedInTab() || identity?.signedIn !== true) return null;
+  return <SignedInKitCheckCard />;
+}

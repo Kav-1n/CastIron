@@ -1,20 +1,18 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { clientIpHeaders } from './support/client-ip';
 import { seedRecords } from './support/seed';
-import {
-  benchmarkKdf,
-  createAccount,
-  signInMerge,
-  signOutRemoveData,
-  type AccountInput,
-} from './support/sync-harness';
 import { expect, test, unexpectedErrors, watchConsoleErrors } from './support/test';
 
+interface AccountInput {
+  readonly username: string;
+  readonly passphrase: string;
+  readonly deviceName: string;
+}
+
 /**
- * B4b sync end to end, against the real server, in Chromium and WebKit. Account steps use the test-only sync harness
- * (the public `@/sync` API on a routed page, standing in for B8's screens). Records are written with B4a's seed
- * helper, which goes through `importData`, the same path as a user's import, because no data-entry screen exists
- * yet. Every sync runs in the app itself: its boot step starts the engine.
+ * B4b + B8 sync end to end, against the real server, in Chromium and WebKit. Account steps and the
+ * Argon2id benchmark drive B8's real `/account/*` and `/diagnostics` UI screens. Records are
+ * written with B4a's seed helper (`importData`). Every sync runs in the app itself.
  */
 
 // page.route can't see requests a service worker makes, so keep the worker out of these pages.
@@ -104,6 +102,123 @@ async function openToday(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
     timeout: 30_000,
   });
+}
+
+async function confirmRecoveryKitOnPage(page: Page, submitLabel: string): Promise<string> {
+  await expect(page.getByText('Save your recovery kit')).toBeVisible({ timeout: 60_000 });
+  const groupContainer = page.getByTestId('recovery-kit-groups');
+  const groups = (await groupContainer.locator('span.font-bold').allTextContents()).map((g) =>
+    g.trim(),
+  );
+  expect(groups).toHaveLength(6);
+
+  const promptText =
+    (await page.getByText(/Enter group \d and group \d from your recovery key/).textContent()) ??
+    '';
+  const match = /Enter group (\d) and group (\d)/.exec(promptText);
+  if (!match) {
+    throw new Error(`Unexpected recovery kit prompt: ${promptText}`);
+  }
+  const firstNum = Number(match[1]);
+  const secondNum = Number(match[2]);
+  await page.getByLabel(`Group ${String(firstNum)}`).fill(groups[firstNum - 1] ?? '');
+  await page.getByLabel(`Group ${String(secondNum)}`).fill(groups[secondNum - 1] ?? '');
+  await page.getByRole('button', { name: submitLabel }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Account & Sync/i })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.waitForLoadState('networkidle');
+  return groups.join('-');
+}
+
+async function createAccount(page: Page, account: AccountInput): Promise<string> {
+  await page.goto('/account/signup');
+  await expect(page.getByRole('heading', { level: 1, name: 'Create Account' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByLabel('Username', { exact: true }).fill(account.username);
+  await page.getByLabel('Passphrase', { exact: true }).fill(account.passphrase);
+  await page.getByLabel('Device name', { exact: true }).fill(account.deviceName);
+  await page.getByRole('button', { name: 'Create account & upload local data' }).click();
+  return confirmRecoveryKitOnPage(page, 'Confirm recovery kit');
+}
+
+async function signInMerge(page: Page, account: AccountInput): Promise<void> {
+  await page.goto('/account/signin');
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign In' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByLabel('Username', { exact: true }).fill(account.username);
+  await page.getByLabel('Passphrase', { exact: true }).fill(account.passphrase);
+  await page.getByLabel('Device name', { exact: true }).fill(account.deviceName);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+
+  const choiceHeading = page.getByText('This device already has local data');
+  const accountHeading = page.getByRole('heading', { level: 1, name: /Account & Sync/i });
+  await expect(choiceHeading.or(accountHeading)).toBeVisible({ timeout: 60_000 });
+  if (await choiceHeading.isVisible()) {
+    await page.getByRole('button', { name: 'Continue & sync' }).click();
+    await expect(accountHeading).toBeVisible({ timeout: 60_000 });
+  }
+  await page.waitForLoadState('networkidle');
+}
+
+async function signOutRemoveData(page: Page): Promise<boolean> {
+  const sidebar = page.getByRole('complementary', { name: 'Sidebar navigation' });
+  if (await sidebar.isVisible()) {
+    await sidebar.getByRole('link', { name: 'Account', exact: true }).click();
+  } else {
+    const bottomNav = page.getByRole('navigation', { name: 'Bottom navigation' });
+    await bottomNav.getByRole('link', { name: 'More', exact: true }).click();
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: /Account & Sync/i })
+      .click();
+  }
+  await expect(page.getByRole('heading', { level: 1, name: /Account & Sync/i })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /^Sign out/i })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign Out' })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const logoutPromise = page.waitForResponse(
+    (res) =>
+      new URL(res.url()).pathname === '/api/auth/logout' && res.request().method() === 'POST',
+    { timeout: 30_000 },
+  );
+
+  await page
+    .locator('label')
+    .filter({ has: page.getByRole('radio', { name: /Remove all data from this device/i }) })
+    .click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Sign out & remove data' }).click();
+
+  const logoutRes = await logoutPromise;
+  await expect(page.getByText('Local only — your data stays on this device.')).toBeVisible({
+    timeout: 30_000,
+  });
+  return logoutRes.ok();
+}
+
+async function benchmarkKdf(page: Page): Promise<number> {
+  await page.goto('/diagnostics');
+  await expect(page.getByRole('heading', { level: 1, name: 'Diagnostics' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole('button', { name: 'Measure key derivation' }).click();
+  const statusLocator = page.getByText(/^Key derivation took [\d,]+ ms\.$/);
+  await expect(statusLocator).toBeVisible({ timeout: 90_000 });
+  const text = (await statusLocator.textContent()) ?? '';
+  const match = /^Key derivation took ([\d,]+) ms\.$/.exec(text.trim());
+  return Number((match?.[1] ?? '0').replace(/,/g, ''));
 }
 
 /**
