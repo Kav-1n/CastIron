@@ -66,6 +66,7 @@ Its actions are:
 - **Check for update** looks for a newer version.
 - **Reload data bundles** fetches the food and exercise data again.
 - **Retry unreadable records** tries again on records that came from a newer version or could not be read.
+- **Measure key derivation** times how long the passphrase step (Argon2id) takes on this device.
 - **Clear caches** clears the barcode data and food lookups that Castiron saved while you worked. It never deletes the
   offline copy of the app or your own data.
 

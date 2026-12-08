@@ -39,14 +39,14 @@ Train.
 
 Each exercise has a ••• menu:
 
-- **Reorder** moves it in the workout.
-- **Replace** offers up to 8 swaps that fit your gym, and Show all equipment widens the list. Sets you already
+- **Move up** / **Move down** reorders it in the workout.
+- **Replace exercise** offers up to 8 swaps that fit your gym, and Show all equipment widens the list. Sets you already
   logged stay.
 - **Group into superset** pairs it with a neighbour. See [Supersets](#supersets).
 - **Rest timer duration** sets the rest for this exercise only.
 - **Add note** keeps a note for the exercise.
-- **Remove** takes it out of this workout.
 - **Flag pain / discomfort.** See [Readiness and the pain flag](#readiness-and-the-pain-flag).
+- **Remove exercise** takes it out of this workout.
 
 ### Rest timer
 
@@ -108,15 +108,16 @@ suggests a template from your experience, days per week and equipment, and you c
 
 ## Exercises and custom exercises
 
-The exercise library has about 880 exercises that work offline, with the equipment and muscles each one uses. It does
-not include photos. If an exercise is missing, create a custom one. Custom exercises keep their own records and
+The exercise library has over 900 exercises (903) that work offline, with the equipment and muscles each one uses. It
+does not include photos. If an exercise is missing, create a custom one. Custom exercises keep their own records and
 history, but they do not count toward your Strength Score.
 
 ## Gyms and equipment
 
 A gym profile says what equipment you have, so replacement suggestions fit. You can keep up to 5. Presets are Full gym,
-Home gym, Dumbbells & bench and Bodyweight. Adapt for <gym> in a routine swaps exercises you cannot do there. A profile
-also holds your bars, plates, collars and dumbbell sizes for plate math.
+Home gym, Dumbbells & bench and Bodyweight. Adapt for <gym> in a routine swaps exercises you cannot do there. In the
+same Settings section (Gyms & equipment), you also set your bars, plates, collars and dumbbell sizes for plate math
+(shared across gyms).
 
 ## Progression and deloads
 

@@ -9,30 +9,31 @@ The header reads like "Today · Sun, Dec 6". The date format follows your device
 
 A row of quick actions sits at the top:
 
-- **Log food** opens the food search.
+- **Log food** opens Add Food on the Recent tab, where you can also switch to Search.
 - **Quick add** logs calories and macros without picking a food. See [Quick add](logging-food.md#quick-add).
 - **+ Water** adds your default water amount, and an Undo toast follows.
 - **Scan barcode** opens the scanner. See [barcode scan](logging-food.md#barcode-scan).
-- **Start workout** starts a workout. While one is active, the button says Resume workout.
+- **Start workout** starts a workout, or resumes your active workout if one is already running.
 - **Log weight** opens a quick weigh-in. See [Progress and body](progress-and-body.md#weigh-ins).
 
 ## Cards
 
 Cards appear when they have something to show:
 
-- **Today's workout.** If a routine or program is scheduled, a card shows it with Start workout and Skip today. If
-  nothing is scheduled, it invites you to choose a program or start an empty workout.
+- **Today's workout.** If a workout is active, it shows Resume workout. If a routine or program is scheduled, it shows
+  Start `<routine>` and Skip day. If nothing is scheduled, it offers Start empty workout (and shows your last session if
+  you have one).
 - **Nutrition.** A ring shows how many calories are left against your target, with bars for protein, carbs, fat and
   fiber. Open diary goes to the [food diary](logging-food.md#the-diary). With [Numbers-light](wellbeing.md) on, the
   ring becomes a protein bar and no calorie figure is shown.
 - **Weekly check-in.** "Your weekly check-in is ready" appears on your check-in day. Review opens the
   [check-in](targets-and-check-in.md#the-weekly-check-in).
-- **Install tip.** "Add Castiron to the Home Screen" with How to install and Not now. See
+- **Install tip.** "Add Castiron to your Home Screen" with How to install and Not now. See
   [getting started](getting-started.md#install-on-iphone).
 - **Body and progress.** The weight trend and a Strength Score card, when you have data for them. On desktop these sit
   in a column on the right.
 
-Before you log anything, the cards invite your first entry, for example "Log your first meal to start tracking today".
+Before you log anything, the cards invite your first entry, for example "Nothing logged yet today." on Nutrition.
 
 ## Customize Today
 

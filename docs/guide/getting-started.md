@@ -17,7 +17,7 @@ the welcome screen and on Today says: "Add to Home Screen to keep your data safe
 exemption has been checked in an automated browser. It has not been checked on a real iPhone yet, so keep a recent
 [export](offline-and-data.md) or create an [account](account-and-sync.md) if the log matters to you.
 
-On Today, the card "Add Castiron to the Home Screen" has a How to install button and a Not now button. Not now hides
+On Today, the card "Add Castiron to your Home Screen" has a How to install button and a Not now button. Not now hides
 the card for 30 days.
 
 ## Install on desktop
@@ -48,9 +48,9 @@ The setup has six short steps. Each one has a Skip button, and you can go back.
 1. **Units.** Metric (kg, cm, ml) or imperial (lb, ft/in, fl oz), and calories (kcal) or kilojoules (kJ).
 2. **Focus.** Training & nutrition, Strength training, or Nutrition tracking. The choice shapes which later steps you
    see and the order of the cards on Today. A checkbox turns on [Numbers-light mode](wellbeing.md) from the start.
-3. **Profile.** Your sex for the energy equation (Female, Male or Neither), birth month and year, height, weight and
-   activity level. Castiron asks for the month and year only. If you are under 13 it stops here, and if you are under
-   18 it shows a short notice and sets no calorie target.
+3. **Profile.** Your sex for the energy equation (Female, Male or Prefer not to say), birth month and year, height,
+   weight and activity level. Castiron asks for the month and year only. If you are under 13 it stops here, and if you
+   are under 18 it shows a short notice and sets no calorie target.
 4. **Goal.** Lose weight, Maintain, Gain weight or Just track. If you chose Numbers-light, are under 18, or are
    pregnant or breastfeeding, you only get Maintain and Just track.
 5. **Program.** Your experience, days per week and equipment. Castiron suggests one of its program templates. Choose
@@ -89,7 +89,7 @@ The tab bar has five tabs: Today, Food, Train, Progress and More. More holds eve
 | ---------------- | ---------------------------------------------------------------------------------------------- |
 | Tracking & library | Body & Weight, Progress Photos, Targets & Check-in, Custom Foods, Recipes, Saved Meals       |
 | Account & data   | Account & Sync, Export & Import                                                                |
-| App              | Settings, About, Diagnostics                                                                   |
+| App              | Settings, About & Licences, Diagnostics                                                        |
 
 On desktop, a sidebar replaces the tab bar. These keyboard shortcuts work on desktop and can be turned off in Settings,
 under Units & Display, with the Keyboard shortcuts switch:

@@ -44,8 +44,8 @@ a number came from.
 Scan barcode opens the camera. Castiron looks for the code in this order:
 
 1. Foods already on your device.
-2. The USDA Branded database, split into small files by the first digits of the barcode, which are fetched when
-   needed.
+2. The USDA Branded database, split into small files by the three digits before the barcode's check digit, which are
+   fetched when needed.
 3. Open Food Facts, only after you agree. See [Open Food Facts lookups](#open-food-facts-lookups).
 
 If nothing matches, you can create a custom food for that barcode.
@@ -117,8 +117,8 @@ paste into an assistant is handled under that assistant's own terms, not Castiro
 
 ## Water
 
-The Water card adds a preset amount (250 ml and 500 ml with metric units) or a Custom amount. Every add has an Undo.
-You can change the presets in Settings, under Diary. On desktop, `w` adds your default preset.
+The Water card adds a preset amount (250 ml by default with metric units) or a Custom amount. Every add has an Undo.
+You can change or add presets in Settings, under Diary. On desktop, `w` adds your default preset.
 
 ## Copying meals and days
 
@@ -129,9 +129,9 @@ You can change the presets in Settings, under Diary. On desktop, `w` adds your d
 
 ## Micronutrients
 
-The micronutrients drawer shows 11 nutrients for the day. A "Data incomplete" badge appears on a nutrient when some of
-the entries you logged have no value for it. A missing value is not the same as zero, so treat those totals as a floor.
-You can choose which nutrients show, in Settings, under Diary.
+The micronutrients drawer shows 11 nutrients by default (out of 22 you can choose in Settings, under Diary). A "Data
+incomplete" badge appears on a nutrient when some of the entries you logged have no value for it. A missing value is not
+the same as zero, so treat those totals as a floor.
 
 ## Completing a day
 

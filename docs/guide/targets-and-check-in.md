@@ -28,7 +28,7 @@ Macro presets are Balanced, High protein, Low carb, Keto and Custom. With Custom
 cases a custom split can fall back to Balanced, so check the numbers after you save.
 
 - **Training-day shift.** Training days can carry more energy, mostly as carbs, than rest days, while the weekly total
-  stays the same. The default shift is 10%, and you can change it or turn it off.
+  stays the same. It is off by default; when turned on, the default shift is 10%, and you can change the percentage.
 - **Lean-mass protein.** If you log body fat, an option sets protein from lean mass.
 - **Check-in weekday.** Choose the day of the week your check-in is ready.
 - **Water target.** An automatic default, or your own amount.
@@ -37,11 +37,12 @@ cases a custom split can fall back to Balanced, so check the numbers after you s
 
 Castiron applies some limits however you set a goal:
 
-- **Energy floors.** The floor is 1,200 kcal a day for equation sex Female, 1,350 for Neither and 1,500 for Male
-  (converted if you use kilojoules). If you type a target below your floor, Castiron explains the floor and asks you to
-  tick "I understand and want to use this target" before it saves.
+- **Energy floors.** The floor is 1,200 kcal a day for equation sex Female, 1,350 for Prefer not to say and 1,500 for
+  Male (converted if you use kilojoules). If you type a target below your floor, Castiron explains the floor and asks
+  you to tick "I understand and want to use this target" before it saves.
 - **A goal weight** cannot be set below a BMI of 18.5.
-- **Under 18.** Lose and Gain goals and rate controls are turned off. Maintenance and tracking still work.
+- **Under 18.** Calorie and weight targets are turned off. You can still log workouts and food without calorie targets
+  or deficits.
 - **Pregnant or breastfeeding.** Deficits are turned off. Castiron uses a published formula with added energy for
   pregnancy and lactation, and it does not adapt your target from your weight changes. See [Wellbeing](wellbeing.md).
 

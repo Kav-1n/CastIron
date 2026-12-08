@@ -55,7 +55,7 @@ Import data has two parts.
 
 - **Import Castiron JSON backup.** Choose JSON backup picks a file made by Castiron. Castiron merges by ID, so records
   you already have are not duplicated. Importing the same file twice changes nothing. A file that is not a Castiron
-  export, is too large (over 100 million characters), or comes from a newer version than the app understands is
+  export, is too large (over 100 MB or 250,000 records), or comes from a newer version than the app understands is
   refused with a message, and nothing is changed. A record that fails checks is skipped and listed in the result.
 - **Import Hevy or Strong workout CSV.** Choose workout CSV picks an export from Hevy or Strong. Castiron works out
   which app it came from, matches exercises to its own library, and lets you map the ones it could not match or create

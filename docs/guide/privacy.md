@@ -8,7 +8,7 @@ when. It follows the security and privacy section of the [architecture](../ARCHI
 | Where it goes                    | What                                                                                      | When                         |
 | -------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------- |
 | The Castiron server              | Encrypted records, with record IDs, sizes, deleted flags and timestamps; your username; the salt, key settings and wrapped keys that the server needs to log you in; the device names of your sessions | Only with an account |
-| The Castiron server              | Requests for the app's static files. That includes which barcode data file was fetched: the first 3 digits of a barcode, one of 1,000 files | Normal use |
+| The Castiron server              | Requests for the app's static files. That includes which barcode data file was fetched: the three digits before the barcode's check digit, one of 1,000 files | Normal use |
 | The Castiron server, briefly     | Your IP address. Rate limits store only a keyed hash of it, the rows are deleted within a day, and IP addresses are never logged | Account actions |
 | Open Food Facts                  | The barcode or search text you looked up, and your IP address                             | Only after you agree         |
 | The AI assistant you choose      | Only what you yourself paste or share outside Castiron: a re-encoded photo and the prompt | Only when you use Ask your AI |
@@ -57,7 +57,8 @@ Exports are unencrypted files so you can read and move them anywhere. Store them
 ## Rules Castiron follows
 
 - It never logs record contents, keys, passphrases, recovery keys, cookies, usernames or IP addresses.
-- It never adds a third-party site to its content security policy.
+- Its content security policy blocks all third-party scripts, styles, fonts, images and frames; the only external hosts
+  it allows are Open Food Facts in `connect-src` for opt-in lookups.
 - It shows text from remote sources as plain text.
 
 Several details depend on a real iPhone and have not been confirmed yet. They are listed in

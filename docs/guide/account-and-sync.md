@@ -100,8 +100,8 @@ runs the server can change it. When it is full you can still log locally and exp
 
 ## Sessions
 
-Sessions lists the devices signed in to your account. Revoke signs a device out. Do this for a phone you lost or a
-computer you no longer use.
+Active sessions & devices lists the devices signed in to your account. Revoke signs a device out. Do this for a phone
+you lost or a computer you no longer use.
 
 ## Signing out
 

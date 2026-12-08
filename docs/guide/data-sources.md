@@ -3,9 +3,9 @@
 Castiron's own code is free software under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). That
 licence does not change the datasets below. Each keeps its own licence and attribution.
 
-The in-app list is at Settings, then About, then Data sources & licences. It includes the full licence notices. The
-register that backs it, with pinned versions and checksums, is [DATA_LICENSES](../DATA_LICENSES.md). If this page and
-the register ever differ, the register is right.
+The in-app list is at More, then About & Licences, then Data sources & licences. It includes the full licence notices.
+The register that backs it, with pinned versions and checksums, is [DATA_LICENSES](../DATA_LICENSES.md). If this page
+and the register ever differ, the register is right.
 
 ## What Castiron uses
 
@@ -31,9 +31,10 @@ Attribution shown in the app:
 > U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center. FoodData
 > Central. Available from https://fdc.nal.usda.gov/ (CC0 1.0 Universal).
 
-Barcode data comes from the Branded set, split into 1,000 small files by the first digits of a barcode. Some USDA
-records fail Castiron's plausibility checks, such as an energy figure that cannot be right for the food. They are
-left out instead of guessed, so a small number of real foods are missing. You can add them as custom foods.
+Barcode data comes from the Branded set, split into 1,000 small files by the three digits before the barcode's check
+digit. Some USDA records fail Castiron's plausibility checks, such as an energy figure that cannot be right for the
+food. They are left out instead of guessed, so a small number of real foods are missing. You can add them as custom
+foods.
 
 ### Open Food Facts
 
@@ -73,9 +74,9 @@ from its own address, so no font is fetched from a third party.
 
 ### Muscle map artwork
 
-> Front and back body artwork in the muscle map adapted from react-native-body-highlighter 3.2.0 by ELABBASSI Hicham >
-(MIT). Modified: path precision reduced, obliques mapped to abdominals, teres major grouped with lats, and the
-upper-back > and gluteal regions split.
+> Front and back body artwork in the muscle map adapted from react-native-body-highlighter 3.2.0 by ELABBASSI Hicham
+> (MIT). Modified: path precision reduced, obliques mapped to abdominals, teres major grouped with lats, and the
+> upper-back and gluteal regions split.
 
 The artwork is a male figure, front and back.
 
