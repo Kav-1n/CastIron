@@ -7,6 +7,7 @@
  * - Announces ONLY at timer start, 10 s remaining, and completion (never every second).
  * - On completion: plays Web Audio chime (when `settings.training.sound` is on), fires switch
  *   haptic (when `settings.training.haptics` is on), and shows a visible completion banner.
+ * - On desktop, hides on the active workout's own logger route while no rest timer runs.
  * - Displays `"Update installs after your workout"` while `useUpdateWaiting()` is true.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -14,6 +15,7 @@ import { useLocation, useNavigate } from '@tanstack/react-router';
 import { CheckCircle2, Dumbbell, Timer } from 'lucide-react';
 import { useMeta, useSettings } from '@/db';
 import { formatDuration } from '@/lib/format';
+import { useIsDesktop } from '@/lib/useIsDesktop';
 import { useUpdateWaiting } from '@/lib/updateStatus';
 import { Button } from '@/ui/Button';
 import { announcePolite } from '@/ui/Toast';
@@ -34,6 +36,7 @@ export function ActiveWorkoutBar() {
   const updateWaiting = useUpdateWaiting();
   const location = useLocation();
   const navigate = useNavigate();
+  const isDesktop = useIsDesktop();
 
   const activeWorkout = activeWorkouts?.[0] ?? null;
 
@@ -131,6 +134,12 @@ export function ActiveWorkoutBar() {
 
   const onLoggerRoute =
     activeWorkout !== null && location.pathname === `/train/workout/${activeWorkout.id}`;
+
+  // On desktop the logger's sticky header already shows the workout, so its own route hides the bar until a rest
+  // timer runs. The phone layout keeps the bar everywhere.
+  if (isDesktop && onLoggerRoute && !(restTimer && remainingSec > 0) && !completedBanner) {
+    return null;
+  }
 
   const elapsedSec = activeWorkout
     ? Math.max(0, Math.floor((nowMs - activeWorkout.startedAt) / 1000))

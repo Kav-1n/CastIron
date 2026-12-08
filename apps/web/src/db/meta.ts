@@ -31,6 +31,19 @@ export interface RestTimerMeta {
   readonly pausedRemainingSec: number | null;
 }
 
+/** A workout's dismissed suggested rows: slot key → the reserved set orders the user deleted (B6a). */
+export type DismissedOrdersMap = Readonly<Record<string, readonly number[]>>;
+
+/** The `meta` key prefix of {@link DismissedOrdersMap} rows (one row per workout). */
+export const DISMISSED_ORDERS_PREFIX = 'training.dismissedOrders.';
+
+/** `training.dismissedOrders.<workoutId>`. */
+export type DismissedOrdersKey = `${typeof DISMISSED_ORDERS_PREFIX}${string}`;
+
+export function dismissedOrdersMetaKey(workoutId: string): DismissedOrdersKey {
+  return `${DISMISSED_ORDERS_PREFIX}${workoutId}`;
+}
+
 /** Every `meta` key and its value type (§5.1). */
 export interface MetaValues {
   /** 16 lowercase hex digits, created once per install (§4.5). */
@@ -47,6 +60,8 @@ export interface MetaValues {
   storagePersisted: boolean | null;
   /** The app version housekeeping last saw (for the `foreign` retry). */
   lastAppVersion: string | null;
+  /** The active workout's dismissed suggested rows, device-local; the value is absent when none (§5.1). */
+  [key: DismissedOrdersKey]: DismissedOrdersMap;
 }
 
 export type MetaKey = keyof MetaValues;

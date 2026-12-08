@@ -97,6 +97,29 @@ export function RestPresetControl({
   const [customDraft, setCustomDraft] = useState<number>(effectiveSec);
   const [savingCustom, setSavingCustom] = useState(false);
   const wasCustomOpenRef = useRef(false);
+  const wasMenuOpenRef = useRef(false);
+  const menuClosedForCustomRef = useRef(false);
+
+  // The menu can also be opened from outside (the exercise card's options menu), where React Aria would
+  // restore focus to that options button. After any close except the one that opens the custom editor
+  // (which hands focus to its own field), put focus back on this trigger.
+  useEffect(() => {
+    let frame = 0;
+    if (wasMenuOpenRef.current && !menuOpen) {
+      if (menuClosedForCustomRef.current) {
+        menuClosedForCustomRef.current = false;
+      } else {
+        frame = window.requestAnimationFrame(() => {
+          triggerRef.current?.focus();
+        });
+      }
+    }
+    wasMenuOpenRef.current = menuOpen;
+    // A reopen (or unmount) before the frame fires must not have focus pulled back to the trigger.
+    return () => {
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+    };
+  }, [menuOpen]);
 
   // Return keyboard focus to the trigger when the custom popover closes (Save, Cancel, Escape, or outside click).
   useEffect(() => {
@@ -108,10 +131,15 @@ export function RestPresetControl({
     wasCustomOpenRef.current = customOpen;
   }, [customOpen]);
 
+  // The `field` variant already sits under a visible "Rest timer" label, so it drops the repeated "Rest".
   const triggerText =
-    effectiveSec === 0
-      ? REST_CONTROL_COPY.triggerOff
-      : REST_CONTROL_COPY.triggerDuration(formatDuration(effectiveSec, 'countdown'));
+    variant === 'field'
+      ? effectiveSec === 0
+        ? REST_CONTROL_COPY.optionOff
+        : formatDuration(effectiveSec, 'countdown')
+      : effectiveSec === 0
+        ? REST_CONTROL_COPY.triggerOff
+        : REST_CONTROL_COPY.triggerDuration(formatDuration(effectiveSec, 'countdown'));
   const triggerAriaLabel =
     effectiveSec === 0
       ? REST_CONTROL_COPY.triggerOffAria(exerciseName)
@@ -142,6 +170,7 @@ export function RestPresetControl({
     const id = String(key);
     if (id === 'custom') {
       setCustomDraft(effectiveSec);
+      menuClosedForCustomRef.current = true;
       setMenuOpen(false);
       // Defer opening the custom popover until after the menu finishes unmounting so focus lands cleanly in the field.
       window.setTimeout(() => {
@@ -214,7 +243,6 @@ export function RestPresetControl({
         className="z-[var(--z-sheet)] min-w-[210px] max-w-[calc(100vw-2rem)] rounded-[var(--radius-md)] border border-line bg-surface-overlay p-1 shadow-[var(--shadow-lg)] outline-none"
       >
         <Menu
-          aria-label={REST_CONTROL_COPY.menuAriaLabel(exerciseName)}
           selectionMode="single"
           selectedKeys={selectedKeys}
           onAction={handleMenuAction}

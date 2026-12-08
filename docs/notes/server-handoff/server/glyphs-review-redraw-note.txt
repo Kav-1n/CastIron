@@ -1,0 +1,16 @@
+Kavin decided on the glyph sheets at 05:36 UTC. All 16 glyphs will be redrawn in Lucide outline style:
+- 2 px outline strokes, like the Lucide icons the app uses;
+- no figure that reads as solid (heads as open rings, equipment drawn as outlines);
+- each figure filling clearly more of its disc.
+
+The Opus author is starting the redraw now on Kav1n/ui-glyphs (dispatch ctx_7e3eb21b5810), and your findings go into
+it. Kavin asked for your review to keep running, so please finish it as briefed, on cb31848.
+
+Write your per-glyph findings so they still apply after the redraw: pose, recognisability at 32 and 40 px, the
+exercise-to-glyph mapping and how much of the disc each figure fills. Report code, test, accessibility and layout
+findings as usual.
+
+One more item: .shots/UI-glyphs/library-detail-1440x900.png in the author's worktree is a byte-for-byte copy of
+library-list-1440x900.png. If you find the cause, include it; the author reshoots it.
+
+When the redraw lands, I'll ask you to re-review it.
