@@ -1,4 +1,4 @@
-VERDICT: FIX NEEDED (re-review 1; phase A original: PASS)
+VERDICT: PASS (re-review 2: phase B, R1 and R2; re-review 1 was FIX NEEDED)
 
 # UI-theme phase A: independent review
 
@@ -431,3 +431,63 @@ Screenshots added under `.shots/UI-theme-review/`:
 
 Fix R1 (and preferably R2) and widen the forced-colours E2E to check descendants. Then re-review only that change.
 Everything else in phase A is ready to land.
+
+## Re-review 2 (phase B, R1 and R2)
+
+Reviewed on `Kav1n/ui-theme-review` at `096ed45`: origin/Kav1n/ui-theme `6585e71` merged as `2614c80`, then the
+integration branch at `1aef4ca` (P2a) merged as `096ed45`. Read `git diff 581b86b 6585e71` (15 files), the note's
+"Phase B" and "R1 and R2" sections, `git show --remerge-diff 581b86b`, and the P2a changes that `096ed45` brings in.
+I probed a production build served by `apps/server` (port 4989) with
+[`specs/rr2.spec.ts`](../../.shots/UI-theme-review/specs/rr2.spec.ts); its raw results are in
+`.shots/UI-theme-review/rr2-audit.jsonl`.
+
+**Verdict: PASS.** R1 and R2 are fixed, phase B meets the spec, and both merges kept B8, HV-1 and P2a intact. No
+blocker, major or minor issues. Two nits, neither blocking.
+
+### Items
+
+| Item | Status | Evidence |
+|---|---|---|
+| R1 (major): `forced-color-adjust: none` inherited into token-coloured descendants | **Fixed** | `tokens.css:1080-1110`. Bare `[data-selected]` is off the `none` list. `none` now sits only on the selected element itself (`[aria-selected='true']`, `[aria-current='page']`, segmented item, `[data-ui='control'][data-selected]`, `[data-selected] > [data-ui='control']`, `[data-ui='switch'][data-selected]`). A new `:is(…) * { color: inherit }` rule covers their descendants, and the switch thumb and radio dot get `HighlightText`. **Descendant audit** (every visible element with computed `forced-color-adjust: none` outside chart canvas and muscle map, checking text colour, background, border, fill and stroke against resolved system colours): **0 offenders** on `/today`, `/settings/diary`, `/settings/general`, `/settings/training`, `/settings/equipment`, `/settings/wellbeing`, `/targets` and the logger with a completed set. That is 32 page checks: forced light and forced dark, at 1440×900 and 390×844. Re-review 1 counted 26–28 offenders per settings page and 10 on `/targets`. **Selected React Aria controls:** all 42 selected controls per scheme and size (13 on diary, 13 on equipment, 7 on general, 4 on training, 4 on targets, 1 on the logger) paint `Highlight` on the control itself (checkbox box, switch track, radio ring, segmented item, set-complete switch). Their label text stays `CanvasText` on `Canvas`. Screenshots `rr2-forced-{light,dark}-{settings-diary,targets,settings-general,logger}-1440x900.png` sit next to the R1 evidence (`rr1-forced-*-settings-diary-*`). |
+| R2 (minor): completed set row keeps its token background | **Fixed** | `[data-ui='set-row'][data-completed='true']` is off the `none` list and keeps only `border-color: Highlight` (`tokens.css:1114-1116`). Computed values: `forced-color-adjust: auto`, background `Canvas` (white in forced light, black in forced dark), border `Highlight`, in both schemes at both sizes. The set-complete switch shows `Highlight` (`rr2-forced-*-setrow-*.png`). |
+| Appearance control (System, Light, Dark) in General settings | **Done** | Its own card at the top of `GeneralSettingsSection.tsx:168-186`, outside `ReadOnlyGuard`, which is right for a device key. Copy is in `features/settings/copy.ts:19-24`. **Name and state:** `radiogroup "Appearance"` with radios System, Light and Dark; System is checked by default. **Keyboard:** Tab reaches the checked item. Arrow keys move focus, and the visible ring is a 3 px solid lavender outline (`rgb(196,181,253)`). Space or Enter selects: Space on Light gave `data-theme=light` and `castiron.theme=light`, and body `#f3f5f8` repainted at once without a reload. Enter on Dark and ArrowLeft+Space back to Light both applied. **Reload:** the choice survives, and Light is still checked. **Second tab:** on `/today` it followed the storage event live (`data-theme=dark`, body `#0e1116`, theme-color `#0e1116`). On `/settings/general` its control switched to Light when the first tab chose Light. **No flash:** OS dark, Light chosen, then a reload with the app bundle (`/assets/index-*.js`) held back. Before the app ran (`#root` empty) the page had `data-theme=light`, `color-scheme: light`, html and body background `#f3f5f8`, and both theme-color metas `#f3f5f8` (`rr2-noflash-preapp-osdark-light-1440x900.png`). **axe** in light and dark is covered by the author's new E2E test (green below). Screenshots: `rr2-settings-general-{light,dark}-{1440x900,390x844}.png`, `rr2-appearance-*.png`. |
+| Move to `apps/web/src/lib/theme.ts` | **Done** | `apps/web/src/app/theme*` is gone. `git grep "app/theme"` finds only historical text: TASKS.md, the spec's example path, and my phase A `brk.py`. All 12 old tests are accounted for: 11 are in `lib/theme.test.ts` alongside 1 new cross-tab test without `initTheme()`, and the same-tab chart-redraw test moved to `ui/ChartContainer.test.tsx`. The ref-counted storage subscription is correct. `setThemePreference` skips its own `notifyListeners` only when the synchronous `notifyKey` path already ran, so there is no double notification. |
+| Figtree licence entries | **Done** | `node scripts/gen-oss-notices.mjs` rewrote `oss-notices.json` byte-identical: 47 packages, `@fontsource-variable/figtree@5.3.1`, `OFL-1.1`, full text. I restored the file and the tree is clean. `docs/DATA_LICENSES.md:22` and §6 (`:93-98`) give SIL OFL 1.1 and the copyright line `Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)`, verbatim from `node_modules/@fontsource-variable/figtree/LICENSE`; the installed package is 5.3.1 with `OFL-1.1`. |
+| Token docs | **Done** | `cmp docs/design/tokens.css apps/web/src/ui/tokens.css`: identical. `contrast.mjs` reports block parity IDENTICAL. `tokens.md:18` lists the new selector set and the `color: inherit` rule. `components.md` points the `castiron.theme` row at `src/lib/theme.ts`. |
+| Author's merge `581b86b` | **Fine** | `storage.ts` and `storage.test.ts` keep both B8's `castiron.kitCheck.snoozedUntil` and `castiron.theme`: 9 `DEVICE_KEYS`, and the test asserts all 9. `main.tsx` drops the phase A `import { version } from '../package.json'` in favour of B8's `__APP_VERSION__` and keeps the Figtree import and `initTheme()`. `registerServiceWorker()` still runs under `import.meta.env.PROD` before the first `root.render`. `initTheme()` runs in the same synchronous task as the first `root.render(...)` call, before React commits, which is the same order as phase A. `/theme-init.js` has already set the theme before any of this. HV-1 code is untouched by the resolution. |
+| My merge `096ed45` (P2a) | **Fine** | P2a adds no colour literals (I scanned the added lines of `0983ef4..1aef4ca` under `apps/web/src`). ActiveWorkoutBar, the finish dialog and the share button use theme tokens and read well in both themes. Screenshots: `rr2-p2a-{today-bar,logger,finish}-{light,dark}-{1440x900,390x844}.png`. On desktop, the bar hides on its own logger route, as P2a intends. |
+
+### Nits (not blocking)
+
+- **N1:** keyboard behaviour of the shared `SegmentedControl` (`ui/RadioGroup.tsx:111-146`, React Aria
+  ToggleButtonGroup with `role=radio` items). Arrow keys move focus and Space or Enter selects; the APG radio pattern
+  checks on arrow. The component predates this task and every segmented setting behaves the same way, so this is a
+  follow-up for the component, not for UI-theme.
+- **N2:** `GeneralSettingsSection.tsx:170-172`. The visible "Theme" text is a bare `<span>` with no programmatic link to
+  the group, which takes its accessible name "Appearance" from the card title. The Measurement units groups follow the
+  same pattern. An `aria-labelledby` pointing at the span, or dropping the span, would align the name with the visible
+  text.
+
+### Checks (on `096ed45`)
+
+| Command | Result |
+|---|---|
+| `npx prettier --check` on the 31 files changed since `1aef4ca` | pass |
+| `LINT_BASE=1aef4ca npm run lint:changed` | pass (20 files, exit 0) |
+| `npm run typecheck` | pass |
+| `node docs/design/tools/contrast.mjs` | 468/468, block parity IDENTICAL, 14 data-ui tokens matched |
+| `cmp docs/design/tokens.css apps/web/src/ui/tokens.css` | identical |
+| Vitest: `lib/theme.test.ts`, `settings-screens.test.tsx`, `ui/ChartContainer.test.tsx`, `lib/storage.test.ts` | 4 files, 25/25 |
+| `node scripts/gen-oss-notices.mjs` then `git diff --exit-code` | no diff |
+| `npm run build` (once) and `npm run check:bundle` | **188.10 KB gzip** initial route (542.15 KB raw). Integration base `1aef4ca` is 186.84 KB, so +1.26 KB against a cap of 188.34 KB; 11.90 KB headroom to 200 KB. `theme-init.js` is 0.48 KB. |
+| `e2e/theme.spec.ts --project=desktop-chromium --workers=1` | 20/20 |
+| `nice -n 10 … e2e/theme.spec.ts --project=iphone-webkit --workers=1` | 19 passed, 1 skipped (the Chromium-only forced-colours test), 7.0 min |
+| `e2e/settings-general.spec.ts` (desktop-chromium) | 3/3 |
+| `e2e/shell.spec.ts` (desktop-chromium) | 20/20 |
+| `e2e/smoke.spec.ts` (desktop-chromium) | 9/9 |
+| `e2e/progress-overview.spec.ts` (desktop-chromium) | 10/10 |
+| `e2e/training-logger.spec.ts` (desktop-chromium) | 5/5 |
+| `e2e/training-share.spec.ts` (desktop-chromium) | 1/1 |
+| Review probe `specs/rr2.spec.ts` (c1440 and c390) | forced audit 32 page checks with 0 offenders; Appearance behaviour, no-flash and cross-tab checks pass |
+
+VERDICT: PASS
