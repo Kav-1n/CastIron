@@ -311,3 +311,93 @@ Checked `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-glyphs/.shots/UI
 - **Complete & unique:** All 19 PNGs (`contact-sheet-1x.png`, `contact-sheet-2x.png`, `lucide-comparison.png`, `library-{list,detail}-{390x844,1440x900}-{light,dark}.png`, `library-{list,detail}-text200-{390,320}x844-{light,dark}.png`) plus `CHANGED-round2.txt` are present with 19 unique MD5 hashes (zero duplicates).
 - **Matches `9333ab2`:** Visually verified contact sheets (4 shipped Graphite Grid Lavender themes with yellow `★ round 2` tags on all 7 changed glyphs), Lucide comparison, and library list/detail/200% shots in light and dark (round-2 `mobility`, `horizontalPush`, `verticalPull` all appear in the rendered app screenshots).
 - **Verdict on sheets:** **Ready to send to Kavin.**
+
+---
+
+## Re-review 3 (`e1090b3`)
+
+VERDICT: FIX NEEDED
+
+Independent re-review of redraw round 3 (`e1090b3`, filled solid silhouettes per Kavin's 15:09 UTC direction, merged cleanly into `Kav1n/ui-glyphs-review`). The filled-silhouette style direction itself is a clear visual upgrade (the 6 PASS glyphs look crisp, bold, and Castiron-native across Light, Dark, HC, and Forced Colors), and every glyph is clearly original capsule/geometric artwork with zero copying/tracing from Apple Fitness, Olympic pictograms, Hevy, MuscleWiki, or Noun Project staples. However, **6 glyphs FAIL** at real size (`mobility`, `carry`, `extension`, `curl`, `hinge`, `horizontalPush`), **4 glyphs are WEAK** (`verticalPull`, `horizontalPull`, `core`, `legIsolation`), `movementGlyphAudit.ts` has an exposed-gap exemption bug that silently passed a `1.25 u` gap in `horizontalPull`, and the `k = 0.95..1.41` length scale visibly stretches high-`k` limbs.
+
+Counts: **0 blockers, 8 majors, 4 minors, 1 nit** (**6 PASS, 4 WEAK, 6 FAIL**).
+
+Reviewer independent renders (`.shots/UI-glyphs-review/round3/`, gitignored):
+- `r3-sheet-1x.png`, `r3-sheet-2x.png` — all 16 glyphs at 32/28, 40/35, 56/49 px across Light, Light HC, Dark, Dark HC
+- `r3-zoom-grid.png` — 4× zoomed 24×24 grid with `k` labels beside 32/40/56 px discs + 40/35 px family proportion strip sorted by `k`
+- `r3-app-light.png`, `r3-app-dark.png`, `r3-app-dark-hc.png`, `r3-app-forced-colors.png`, `r3-app-text200-390.png`, `r3-app-text200-320.png` — built app renders
+
+### Per-glyph table (32/40/56 px discs, Light/Dark/HC/Forced Colors)
+
+| Glyph ID | Verdict | Disc fill (32/40) | `k` | Original? | One-line verdict & concrete guidance (for WEAK / FAIL) |
+|---|---|---:|---:|---|---|
+| `squat` | **PASS** | 72.9% | 1.00 | Original | Crisp front-view back squat with hands on the barbell, plates, knees out, and clear head; reads immediately at 32–56 px. |
+| `hinge` | **FAIL** | 72.0% | 1.20 | Original | Confirmed weak/unreadable at 32 px: steep torso + arm/kettlebell run parallel to the shins with only a thin slit, merging into a hunched blob; push hips back (`x≈3.5–4`), flatten torso (`~30°`) with head forward, and open a `≥3 u` white triangle between shins and hanging weight. |
+| `lunge` | **PASS** | 72.1% | 1.37 | Original | Clean, readable bottom split-squat profile at 32–56 px (tightening `k` down toward `~1.18` will improve proportion match with standing glyphs). |
+| `horizontalPush` | **FAIL** | 72.1% | 1.31 | Original | Confirmed unreadable at 32 px: torso swallows the bench pad and the large side-on barbell crowds right over the body/head into a tangled black knot; raise/slim the barbell (`≥3 u` air above chest), separate bench pad from back by a `1.5 u` gap, and simplify legs. |
+| `verticalPush` | **PASS** | 74.7% | 0.99 | Original | Bold symmetrical Y-lockout overhead dumbbell press, instantly readable at 32–56 px and clearly distinct from `raise`. |
+| `horizontalPull` | **WEAK** | 72.5% | 1.14 | Original | Exposed `1.25 u` cable-to-legs gap (slipped past audit) + barely protruding elbow merge into a flat boat/shoe at 32 px; open a `≥2.5 u` gap between level cable and legs and pull the bent elbow cleanly behind the torso. |
+| `verticalPull` | **WEAK** | 74.7% | 0.96 | Original | Bar uprights point *upward* like bull horns/goalposts and fused legs read as a single pedestal post; flip uprights downward (or drop them for a clean bar) and part the two hanging legs (`≥1.5 u` gap between shins). |
+| `carry` | **FAIL** | 73.0% | 0.96 | Original | Confirmed unreadable at 32–56 px: flared arms fuse directly into solid teardrop kettlebells with no handle gap, reading as penguin flippers/mittens; drop arms straighter (`~15°`) and draw clear dumbbells or open-handle kettlebells separated from the hands. |
+| `core` | **WEAK** | 74.3% | 0.98 | Original | Only `8.0 u` tall with forearm tucked flush under the chest, reading as a flat torpedo/swimmer at 32–40 px; incline the plank body (`~18–22°`) over a vertical upper arm to open a clear white triangle under the torso. |
+| `conditioning` | **PASS** | 72.1% | 1.25 | Original | Dynamic, clean running silhouette with strong limb separation; reads effortlessly at 32–56 px. |
+| `mobility` | **FAIL** | 72.0% | 1.41 | Original | Anatomical error + worst `k` stretch (`1.41`): horizontal legs float `5 u` in mid-air (`y=13..15.5`) while the arm drops to `y=20.25`, reading as a pistol/microscope; put hips/legs on the floor (`y≈19–21`), arch torso up to `(16.5, 11.5)` with supporting arm to floor and open chest triangle. |
+| `curl` | **FAIL** | 74.7% | 0.96 | Original | Confirmed unreadable at 32–40 px: solid upright H-dumbbell against the forearm/torso reads as a person holding a box/tablet; separate upper arm/elbow from torso (`≥2 u` pocket), angle forearm clearly upward (`~45–60°`), and use a cleaner, separated dumbbell shape. |
+| `extension` | **FAIL** | 74.7% | 0.96 | Original | Confirmed unreadable at 32–56 px: elbow is buried inside torso and vertical cable + top `4×2.5` block read literally as a streetlamp/signpost; either pull elbow clear with a downward-angled forearm and no asymmetrical top block, or return to a clean overhead dumbbell triceps extension (4/10 catalog exercises). |
+| `raise` | **PASS** | 74.3% | 0.95 | Original | Symmetrical front-view lateral raise with level arms and upright dumbbells; crisp at 32–56 px and distinct from `verticalPush`. |
+| `legIsolation` | **WEAK** | 72.0% | 1.24 | Original | Vertical seat post sits directly under the torso and reads as standing legs while the kicking shin + square ankle pad read as a waiter carrying a tray; extend the bench pad back with a gap/distinct chair base and dangle the non-working leg down (or extend the kicking leg horizontally forward). |
+| `generic` | **PASS** | 72.9% | — | Original | Balanced, bold solid barbell/dumbbell; fills 73% of the disc cleanly and belongs to the family. |
+
+### Numbered issues
+
+1. **[MAJOR] `mobility` legs float 5 units in mid-air above the floor** — `apps/web/src/features/training/components/movementGlyphs.ts:156`. The legs (`y=13..15.5`) sit 5 u higher than the hand on the floor (`y=20.25`), reading as a pistol/microscope/horizontal diver instead of cobra. Ground hips/legs along `y≈18.5..21`, arch the torso up to shoulder `(16.5, 11.5)`, drop the straight supporting arm to the floor, and keep `k <= 1.20`.
+2. **[MAJOR] `carry` arms + teardrop kettlebells fuse into penguin flippers** — `apps/web/src/features/training/components/movementGlyphs.ts:138`. Flared `40°` arms merge into flat-based solid bells with zero handle separation. Drop arms closer to vertical (`~15°`) and switch to clean dumbbells (matching `verticalPush`/`raise`) or kettlebells with a visible negative-space handle opening.
+3. **[MAJOR] `extension` reads as a person holding a streetlamp/signpost** — `apps/web/src/features/training/components/movementGlyphs.ts:168`. The upper arm is hidden inside the 4.5 u torso and the `4×2.5` pulley block on a tall pole dominates the silhouette. Either separate the elbow/downward-angled forearm and drop the asymmetrical top block (ending the cable cleanly at a small centered top bar), or draw a clean overhead dumbbell triceps extension.
+4. **[MAJOR] `curl` solid H-dumbbell reads as a rectangular box/tablet against the chest** — `apps/web/src/features/training/components/movementGlyphs.ts:162`. The tight vertical dumbbell fills in at 32–40 px. Open a `≥2 u` gap between torso and flexed arm, angle the forearm clearly upward (`~45–60°`), and draw a cleaner dumbbell with clearer plate/handle separation.
+5. **[MAJOR] `hinge` merges torso, shins, and kettlebell into a hunched blob at 32 px** — `apps/web/src/features/training/components/movementGlyphs.ts:102`. Open a crisp hip-hinge V-angle: push hips further back (`x≈3.5–4`), flatten the back (`~30°`) with head forward, keep shins vertical behind, and leave a `≥3 u` white triangle between shins and the hanging kettlebell/weight.
+6. **[MAJOR] `horizontalPush` is an unreadable tangled knot at 32 px** — `apps/web/src/features/training/components/movementGlyphs.ts:114`. The torso (`y=13.25..17.75`) swallows the bench pad (`y=16.75..18.25`), and the large side-on barbell plates crowd directly over the body and head. Raise and slim the barbell (`≥3 u` air above the chest), separate the bench pad from the lifter's back with a `1.5 u` white gap, and simplify the legs.
+7. **[MAJOR] `movementGlyphAudit.ts` hidden-gap exemption silently misses exposed `< 1.5 u` gaps** — `apps/web/src/features/training/components/movementGlyphAudit.ts:256-269, 323-325`. `gap(p, q)` returns only the first minimum-distance midpoint, and line 324 exempts the entire pair `(p, q)` if that single point lies inside a third part. In `horizontalPull`, `sp#3` (legs, `y=15.25..17.75`) and `sp#4` (cable, `y=12.50..14.00`) have an exposed **`1.25 u` gap** (`< MIN_GAP = 1.50 u`) across `x=9.5..18.0`, yet passed because the first minimum at `x=7.5` fell inside the torso (`sp#0`). Fix `gap()` to ignore vertex/edge pairs whose midpoint is inside another part and compute the minimum gap over all *exposed* points.
+8. **[MAJOR] Per-glyph length scale `k` (`0.95..1.41`) visibly breaks same-figure proportions** — `apps/web/src/features/training/components/movementGlyphs.ts:18-20, 91-186`. See Family-consistency finding below.
+9. **[MINOR] `verticalPull` upward-pointing uprights read as horns and fused legs read as a pedestal** — `apps/web/src/features/training/components/movementGlyphs.ts:132`. Flip uprights downward (or remove them) and separate the two hanging legs (`≥1.5 u` gap between shins).
+10. **[MINOR] `horizontalPull` cable-to-legs pinch + tiny elbow read as a boat/shoe at 32 px** — `apps/web/src/features/training/components/movementGlyphs.ts:126`. Open `≥2.5 u` between cable and legs and pull the bent elbow further behind the torso.
+11. **[MINOR] `core` is too flat (`8.0 u` tall) and reads as a torpedo/swimmer** — `apps/web/src/features/training/components/movementGlyphs.ts:144`. Angle the plank steeper (`~18–22°`) over a vertical upper arm to open a triangular white gap under the chest.
+12. **[MINOR] `legIsolation` vertical seat post under the torso reads as standing legs holding a tray** — `apps/web/src/features/training/components/movementGlyphs.ts:180`. Shift/separate the bench pad & base back under the hip and dangle the non-working leg down (or kick straight forward) so the figure reads as seated.
+13. **[NIT] `MAX_GLYPH_MARKUP_BYTES` raised from 600 to 800** — `apps/web/src/features/training/components/movementGlyphs.ts:69` (`squat` is `771 B` at 49 px / `700 B` body vs Deliverable 1's 600 B body cap). Documented in `docs/notes/UI-glyphs.md:68` and whole set is only `1,734 B` gzip; simplifying busy paths will naturally bring body bytes closer to 600 B.
+
+### Family-consistency & movement-choice findings
+
+- **Family consistency (`r3-zoom-grid.png` bottom proportion strip):** Keeping head radius (`r = 2.25`), torso width (`4.5`), and limb thickness (`2.5`) constant across all 15 figures gives the set a strong unified stroke/weight voice. However, stretching segment lengths via `k = 0.95..1.41` (`1.48×` ratio) while holding limb thickness constant makes high-`k` figures (`mobility k=1.41`, `lunge k=1.37`, `horizontalPush k=1.31`) visibly spindlier/longer-limbed than standing figures (`raise k=0.95`, `verticalPull/carry/curl/extension k=0.96`, `core k=0.98`, `squat k=1.00`) — noticeable even at 40 px when `mobility` sits beside `core` or `squat`. **Concrete fix:** keep fixed head/torso/limb widths AND clamp `k` to **`0.95..1.18`** (allowing compact floor poses down to `~18.0 u` extent / ~65% disc fill instead of +48% limb stretching).
+- **Movement choices vs seed exercise catalog (`142` exercises):**
+  - `squat` (14 exercises: 10 barbell/Smith/front/box/hack squats + DB/KB/BW/leg press): front back squat with hands on the bar is an ideal stand-in.
+  - `lunge` (4 exercises: walking lunges + split/Bulgarian split squats): hanging-arm bottom lunge is a fair, clean stand-in.
+  - `horizontalPush` (22 exercises: 14 bench presses + 3 push-ups + 3 dips + 2 cable presses): bench press is the right stand-in; only the tangled side-on barbell execution fails.
+  - `hinge` (12 exercises: 6 barbell/Smith deadlifts & hip thrust, 2 DB RDL/SLDL, 2 KB deadlift/swing, good morning, pull-through, glute bridge): kettlebell RDL is a fair, recognizable stand-in once the silhouette shows a clear hip-hinge V-angle instead of merging into a blob.
+  - `verticalPull` (6 exercises: 4 pull-ups/chin-ups + 2 lat pulldowns): pull-up is the right stand-in; just remove the upward-pointing uprights and separate the hanging legs.
+  - `carry` (2 exercises: Farmer's Walk [dumbbell], Prowler Sled Push): farmer's carry is a fair stand-in; just replace the flipper-like kettlebells with readable dumbbells or open-handle bells.
+  - `extension` (10 exercises: **only 1** cable pushdown — `Rope Triceps Pushdown` — vs **4** overhead extensions, **4** lying skullcrushers/extensions, and 1 machine): cable pushdown is culturally recognizable for triceps if drawn cleanly without a signpost block, **or** overhead dumbbell extension represents 4/10 of Castiron's actual catalog exercises. Either works once redrawn cleanly.
+
+### Break-and-revert audit outputs
+
+Temporarily mutated `core` in `apps/web/src/features/training/components/movementGlyphs.ts` (head radius `2.25 → 1.75` and appended counter-clockwise subpath `M4 4v2h2Z`), ran `npx vitest run apps/web/src/features/training/components/movementGlyphs.test.ts --maxWorkers=1`, reverted with `git checkout --`, and re-ran:
+
+- **Failing run (broken `core`):** `Test Files 1 failed (1) | Tests 2 failed | 75 passed (77)`
+  - `FAIL web src/features/training/components/movementGlyphs.test.ts > movement glyph set > core: one figure canon (one path and one head disc of the canon radius)` → `AssertionError: expected 1.75 to be 2.25`
+  - `FAIL web src/features/training/components/movementGlyphs.test.ts > movement glyph geometry (filled silhouettes on the 24 grid) > core: clean closed outlines, fills the canvas, centred` → `Received: ["subpath 3 winds counter-clockwise (it would cut a hole)", "centre (11.81, 10) off (12, 12)"]`
+- **Passing run (after revert, clean `git status`):** `Test Files 1 passed (1) | Tests 77 passed (77) (1.59s)`
+
+### Commands and real results
+
+| Command / check | Result |
+|---|---|
+| Scope since `bcbc61d` (`git diff --name-status bcbc61d e1090b3`) | Exact 7 expected files only (`MovementGlyph.tsx`, `MovementGlyph.test.tsx`, `movementGlyphs.ts`, `movementGlyphs.test.ts`, `movementGlyphAudit.ts`, `docs/DATA_LICENSES.md`, `docs/notes/UI-glyphs.md`). `apps/web/public/_headers`, `apps/web/src/ui/`, `e2e/support/test.ts` untouched. |
+| `docs/DATA_LICENSES.md:24` | Accurate AGPL-3.0-only original filled-pictograms row, zero third-party source, Figtree & `react-native-body-highlighter` rows preserved above it. |
+| `npm run typecheck` | PASS (server, web, core, data, root, e2e; exit 0) |
+| `LINT_BASE=bcbc61d npm run lint:changed` | PASS (`lint:changed: linting 5 changed file(s) (since bcbc61d).`, exit 0) |
+| `npx vitest run apps/web/src/features/training/components/movementGlyphs.test.ts MovementGlyph.test.tsx MovementGlyph.integration.test.tsx --maxWorkers=2` | PASS (`Test Files 3 passed (3) \| Tests 104 passed (104)`) |
+| `npm run build && npm run check:bundle` | PASS (`TOTAL raw 542.97 KB \| gzip 183.01 KB`, `16.99 KB headroom`, unchanged at `183.01 KB`). Sole glyph chunk: lazy `ExerciseDetailView-BEG7Jhdw.js` (`22,898 B` raw / **`7,033 B` gzip**; `movementGlyphAudit` absent). |
+| `timeout 180 nice -n 10 npx playwright test e2e/training-glyphs.spec.ts --project=desktop-chromium --workers=1` | PASS (`4 passed (24.2s)`) |
+| `timeout 240 nice -n 10 npx playwright test e2e/training-glyphs.spec.ts --project=iphone-webkit --workers=1` | PASS (`1 skipped, 3 passed (33.1s)`, 0 CSP violations) |
+| `timeout 180 nice -n 10 npx playwright test e2e/progress-exercise.spec.ts --project=desktop-chromium --workers=1` | PASS (`5 passed (27.0s)`) |
+| Built-app rendering probe (`/tmp/render-and-probe-r3.mjs`) | `fill` follows `currentColor` with `stroke="none"` in Light (`rgb(20, 24, 31)`), Dark (`rgb(241, 244, 248)`), Dark HC (`rgb(255, 255, 255)`), and Forced Colors (`rgb(0, 0, 159)` LinkText in list rows, `rgb(0, 0, 0)` CanvasText in detail header, 1 px borders visible); 200% text at 390 & 320 px: `docOverflow: 0`, `rowOverflows: 0`, `badgeW: 40`; `CSP violations: []`. |
+
+**Closing verdict for Kavin:** **NO — the before/after sheet is not ready to show Kavin yet.** Before putting it in front of him, redraw the 6 FAIL silhouettes (`mobility` floating legs, `carry` flipper kettlebells, `extension` streetlamp, `curl` box, `hinge` blob, `horizontalPush` tangled bench/barbell), sharpen the 4 WEAK ones (`verticalPull` upward horns/fused legs, `horizontalPull` `1.25 u` cable pinch, `core` flat torpedo, `legIsolation` standing waiter), clamp `k` to `0.95..1.18`, fix `movementGlyphAudit.ts`'s exposed-gap exemption bug, and regenerate `before-after-{1x,2x}.png`.
