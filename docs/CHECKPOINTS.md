@@ -1276,3 +1276,20 @@ Newest last. One entry per milestone: what changed, where, and verification.
   locally as they pass; nothing is pushed until the CI is green. K24-shell (its `shell.spec` repeat check passed 255
   of 255 in the three projects) has its own CI queued (ticket 37) and joins batch 2, because its fix changes
   `ui/focusRestore.ts`, which every modal uses.
+
+## 2026-12-08 00:16 UTC — B6a passes re-review 2; B6a and B7c merged locally for batch 1
+- **B6a** re-review 2 (claude-opus-5-5, `d452a61`): PASS, all 7 issues fixed; 1 new minor (add, tick, delete, add,
+  tick, then Undo puts two live sets on one order; no data loss) and 1 nit (Previous on an added row). Merged in the
+  main checkout as `4e4b9e3` (no conflicts; lint:changed and typecheck clean); the critical path B6a → B6b-1 →
+  B6b-2 → Q1 moves on. Fix round 3 (gemini-4-neon, `ctx_9a411fbdd648`, targeted checks) fixes the minor and the nit
+  and merges as a follow-up.
+- **B7c** merged in the main checkout as `b45c2ad` (no conflicts; lint:changed and typecheck clean).
+- **B5c** re-review 1 (gemini-4-neon, `c56d19d`): FIX NEEDED, 0 blocker, 1 major (three more regexes still
+  backtrack quadratically, up to 1,211 ms on 10,000-character inputs), 1 minor (a timing bound that can flake under
+  coverage), 1 nit (no-colon energy labels). Fix round 2 (claude-sonnet-5-5, `ctx_841b4948e7cd`) also audits every
+  regex, adds a per-character sweep test and times the extractor in JavaScriptCore, so this class of bug closes.
+- **B5b-2** fix round 1 done (`1423d68`, all 8 issues; targeted checks green; bundle unchanged). Re-review 1 by
+  gemini-4-neon (`ctx_0613f0a23636`).
+- **B5b-1** fix round 1: its full CI ended with 6 WebKit failures (four known flaky tests and two in its own Open
+  Food Facts spec); the worker reruns them alone before it reports.
+- **Batch 1 CI** (ticket 39) now expected to start about 02:30 UTC; status sent to Elilarasi (msg_e39115c2162a).

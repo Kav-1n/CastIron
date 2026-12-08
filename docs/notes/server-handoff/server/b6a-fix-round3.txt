@@ -1,0 +1,41 @@
+B6a fix round 3. Re-review 2 (docs/notes/B6a-review.md, section "Re-review 2", commit d452a61 on your branch Kav1n/b6a-training, by claude-opus-5-5) says PASS with 0 blocker, 0 major, 1 minor and 1 nit. The coordinator has merged d452a61 into the local integration branch (merge 4e4b9e3, not pushed yet; the coordinator's full CI runs on the merged result before the push). Fix the minor and the nit here; the coordinator merges this round as a small follow-up. Read "Re-review 2", sections "New issues" and "Observations", first: each issue has Where, the probe and a Fix. Your task file is docs/task-specs/B6a.md with _feature-common.md and _build-common.md, and docs/notes/B6a.md is your hand-off note. Their rules and the fix round 2 brief (docs/notes/server-handoff/server/b6a-fix-round2.txt) still hold where this brief doesn't replace them.
+
+Server facts (you run on the Linux build server; these replace every Windows instruction in the spec files):
+- Your worktree is /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b6a-training, branch Kav1n/b6a-training, HEAD d452a61. npm ci has run there.
+- Every bash session first runs: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4945
+- Don't merge the integration branch into yours. Because integration now contains d452a61, npm run lint:changed checks only what you change in this round.
+- Push after each meaningful commit: git push origin HEAD:Kav1n/b6a-training. Never rewrite or force-push history.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server: every full npm run ci, full E2E run, Playwright run of more than one spec file, coverage run and repeat or flake loop goes through /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh. This round needs none of them (see Testing).
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. While building, check only what changed: npm run lint:changed, npm run typecheck (incremental after its first run), the unit tests of the files you touch, and single E2E specs (one spec file per run).
+4. Run WebKit runs under nice -n 10, and only where a check needs Safari behaviour; use --project=desktop-chromium otherwise.
+5. E2E runs against one production build: npm run build once, then the specs. Never start a dev server for E2E.
+6. Kill only processes you started. Never kill by pattern or port (no pkill, killall or fuser -k). If a Playwright worker hangs after the last test, kill that PID only after checking that /proc/<pid>/cwd is inside your worktree. If a stray process holds your port, tell the coordinator.
+
+What to fix (details and probes are in the review):
+1. [minor] Undo can put a deleted set on the same order as a re-added set (ExerciseSlotCard.tsx:602-621, delete and Undo, with handleAddSet at :629-655; nextAppendOrder looks only at displayRows, basePlannedEntries and extraPlanned).
+   - Required outcome: an order that a delete in the !wasReserved branch freed is never handed out again by Add set while the card is mounted, so Undo always restores the record at its own order and no two live sets in a slot share an order. The review's suggested fix (a retiredOrdersRef set fed to nextAppendOrder) is fine; so is a better one, if you explain it in your note.
+   - Keep the fix round 2 behaviour: deleting an Add-set row leaves no suggestion at that order, and Undo brings the stored row back, ticked, also after a reload.
+   - Test: add a set, tick it, delete it, add a set again, tick it, then Undo inside the toast window; expect two live records on distinct orders, also after a reload.
+2. [nit] Previous on rows outside the reserved range can repeat a reserved row's value (ExerciseSlotCard.tsx:1007-1010).
+   - For a row outside the reserved range, its index for matchPreviousSet is the number of reserved entries of that kind plus its position among the non-reserved rows of that kind. Rows on reserved orders keep the fix round 2 reserved index.
+   - Tests: last session 60x10, 80x8, 100x5; dismiss suggested row 1, then Add set: the Add-set row shows Previous "—" (not "100x5"). Add set, then mark row 2 as a warm-up: the Add-set row shows "—". The fix round 2 case still holds (after the dismissal the remaining rows show 80x8 and 100x5).
+Don't change anything else. The reviewer's observations stay follow-ups: add "remove('sets') and the meta dismissal in one Dexie transaction over sets and meta (a reload straight after a delete can lose the dismissal)" to the db/ follow-ups in your note, next to the typed meta key, ARCHITECTURE §5.1 and the orphan sweep. The row-highlight blink after Next and the desktop floating bar stay as noted.
+
+Scope: apps/web/src/features/training/** (in practice logger/ExerciseSlotCard.tsx, its helpers and the training test files), e2e/training-logger.spec.ts if you add an E2E step, and docs/notes/B6a.md. Nothing in ui/, app/, lib/, db/, sync/, packages/core, eslint.config.js, package.json, the lockfile or root configs. Leave features/training/index.ts and the hub sections unchanged: B8, B6b-1 and B7b build on them. If a fix truly needs a file outside scope, ask me first. Probes and screenshots go in /tmp or the gitignored .shots/.
+
+Testing (coordinator ruling, 2026-12-07 23:50: fix rounds skip the full CI; the coordinator's full CI on the merged result, run through the queue before anything is pushed to integration, is the pre-merge gate):
+- While building: the checks in rule 3 and npx vitest run apps/web/src/features/training.
+- At the end, outside the queue: npm run format:check, npm run lint:changed, npm run typecheck, the vitest run above, one npm run build plus npm run check:bundle, and these specs one file per run on desktop-chromium: e2e/training-logger.spec.ts, e2e/training-library-gyms.spec.ts and e2e/training-setrow-reflow.spec.ts; plus e2e/training-logger.spec.ts on iphone-webkit under nice -n 10.
+- Rerun the reviewer's probes against your fix, one spec file per run, with .shots/B6a-rr2/pw.config.ts (desktop-chromium): .shots/B6a-rr2/probes/rr2.spec.ts and .shots/B6a-rr2/probes/item3.spec.ts. Report which probes now pass; a probe that asserted the old duplicate order 4000 may need its expectation flipped, so say so.
+- If a WebKit test times out in a spec B6a doesn't touch, rerun it alone with --workers=1 and report both runs (K24 in docs/KNOWN_ISSUES.md). Console-guard allowances: add none.
+- check:bundle must PASS with no Zod and no schema or tables module in the initial route. It was 189.48 KB gzip at be8e148; these fixes live in the lazy logger chunk, so the initial route should not grow; explain any growth over 0.05 KB.
+- The features/training coverage threshold (80% lines) must hold: give new code tests. You don't need to run coverage; the coordinator's CI does.
+
+Hand-off:
+- Add a "Fix round 3" section to docs/notes/B6a.md: for each of the 2 issues, the commit, the test name(s) and what changed; the check results; the probe results; the bundle number; and the db/ follow-up above.
+- Commit with clear messages (fix(training): ..., test(training): ..., docs(notes): ...), push, and leave the tree clean.
+- Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or docs/MODEL_ROUTING.md.
+- Finish with worker_done: commits, HEAD, the check results, the bundle number, and anything left unresolved and why. The coordinator reviews the diff and may ask for a short re-review.
