@@ -78,6 +78,7 @@ export interface DisplaySetRow {
   readonly isSuggested: boolean;
   readonly workingIndex: number;
   readonly kindIndex: number;
+  readonly prevIndex: number;
 }
 
 export interface RowWriteResult {
@@ -234,9 +235,11 @@ export function ExerciseSlotCard({
     setRestDraft(effectiveDefaultRest);
   }
 
-  // Per-row serialized write queue (keyed by order) and plannedRowId -> created set UUID map.
+  // Per-row serialized write queue (keyed by order), plannedRowId -> created set UUID map,
+  // and non-reserved orders freed by delete so Add set never reuses an order that Undo can restore.
   const rowWriteQueueRef = useRef<Map<string, Promise<unknown>>>(new Map());
   const plannedToStoredIdRef = useRef<Map<string, string>>(new Map());
+  const retiredOrdersRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     let active = true;
@@ -285,17 +288,18 @@ export function ExerciseSlotCard({
     [basePlannedEntries],
   );
 
-  // Stable reserved index (counted within each set kind) so deleting/dismissing an earlier
-  // suggested row never shifts the Previous column of remaining reserved rows.
-  const reservedPrevIndexByOrder = useMemo(() => {
-    const map = new Map<number, { readonly kind: SetKind; readonly index: number }>();
+  // Stable reserved index (counted within each set kind) and reserved counts per kind so
+  // deleting/dismissing or changing kind on an earlier row never shifts or repeats the
+  // Previous column on remaining reserved or non-reserved rows.
+  const { reservedPrevIndexByOrder, reservedCountByKind } = useMemo(() => {
+    const indexByOrder = new Map<number, { readonly kind: SetKind; readonly index: number }>();
     const counts = new Map<SetKind, number>();
     for (const entry of basePlannedEntries) {
       const idx = counts.get(entry.prefill.kind) ?? 0;
       counts.set(entry.prefill.kind, idx + 1);
-      map.set(entry.order, { kind: entry.prefill.kind, index: idx });
+      indexByOrder.set(entry.order, { kind: entry.prefill.kind, index: idx });
     }
-    return map;
+    return { reservedPrevIndexByOrder: indexByOrder, reservedCountByKind: counts };
   }, [basePlannedEntries]);
 
   const sortedStored = useMemo(
@@ -366,11 +370,24 @@ export function ExerciseSlotCard({
 
     let workingCounter = 0;
     const kindCounts = new Map<SetKind, number>();
+    const nonReservedKindCounts = new Map<SetKind, number>();
     const seenOrders = new Set<number>();
     return combined.map((item) => {
       if (item.values.kind === 'working') workingCounter += 1;
       const kIdx = kindCounts.get(item.values.kind) ?? 0;
       kindCounts.set(item.values.kind, kIdx + 1);
+      // Rows on reserved orders keep their stable reserved index when their kind matches.
+      // Rows outside the reserved range (or whose kind diverged from the reserved slot) start
+      // after all reserved entries of that kind so they never repeat a reserved row's Previous.
+      const reserved = reservedPrevIndexByOrder.get(item.order);
+      let prevIndex: number;
+      if (reserved && reserved.kind === item.values.kind) {
+        prevIndex = reserved.index;
+      } else {
+        const nonReservedIdx = nonReservedKindCounts.get(item.values.kind) ?? 0;
+        nonReservedKindCounts.set(item.values.kind, nonReservedIdx + 1);
+        prevIndex = (reservedCountByKind.get(item.values.kind) ?? 0) + nonReservedIdx;
+      }
       // Keep `${slot.key}:${item.order}` for the first row at an order so a planned row
       // transitioning to a stored set never remounts; disambiguate duplicate-order rows
       // (e.g. offline Add set on two devices) with the stored id.
@@ -384,9 +401,18 @@ export function ExerciseSlotCard({
         rowKey,
         workingIndex: workingCounter,
         kindIndex: kIdx,
+        prevIndex,
       };
     });
-  }, [basePlannedEntries, dismissedOrders, extraPlanned, slot.key, sortedStored]);
+  }, [
+    basePlannedEntries,
+    dismissedOrders,
+    extraPlanned,
+    reservedCountByKind,
+    reservedPrevIndexByOrder,
+    slot.key,
+    sortedStored,
+  ]);
 
   /**
    * Serializes all writes for a given row (keyed by its order) and reads the latest stored
@@ -537,6 +563,7 @@ export function ExerciseSlotCard({
           isSuggested: rowId.startsWith('planned-'),
           workingIndex: 1,
           kindIndex: 0,
+          prevIndex: 0,
         };
         if (complete) {
           return handleToggleComplete(targetRow, true, patch);
@@ -602,6 +629,9 @@ export function ExerciseSlotCard({
     try {
       const removedOrder = row.stored.order;
       const wasReserved = baseReservedOrders.has(removedOrder);
+      if (!wasReserved) {
+        retiredOrdersRef.current.add(removedOrder);
+      }
       const ref = await remove('sets', row.stored.id);
       if (wasReserved) {
         await dismissPlannedOrder(workout.id, slot.key, removedOrder);
@@ -651,6 +681,7 @@ export function ExerciseSlotCard({
       ...displayRows.map((r) => r.order),
       ...basePlannedEntries.map((b) => b.order),
       ...extraPlanned.map((e) => e.order),
+      ...retiredOrdersRef.current,
     ]);
     setExtraPlanned((prev) => [...prev, { order: nextOrder, prefill: copy }]);
   };
@@ -1004,10 +1035,7 @@ export function ExerciseSlotCard({
         </div>
 
         {displayRows.map((row) => {
-          const reserved = reservedPrevIndexByOrder.get(row.order);
-          const prevIndex =
-            reserved && reserved.kind === row.values.kind ? reserved.index : row.kindIndex;
-          const prev = matchPreviousSet(lastSessionSets, row.values.kind, prevIndex);
+          const prev = matchPreviousSet(lastSessionSets, row.values.kind, row.prevIndex);
           return (
             <SetRow
               key={row.rowKey}
