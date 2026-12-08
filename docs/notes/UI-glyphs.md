@@ -3,6 +3,139 @@
 Worker: Antigravity, Claude Opus (took over from the Claude Sonnet worker, dispatch ctx_30ee17d23a63, at 04:12 UTC).
 Reviewer: Gemini Neon. Branch `Kav1n/ui-glyphs`, on top of the Sonnet snapshot `adc5591`.
 
+## Redraw round 3: filled silhouettes (Kavin, 2026-12-08)
+Kavin asked for a change of style for the 16 movement glyphs only: filled solid pictograms drawn for Castiron, one
+family with the same proportions, solid ink in `currentColor`, readable at 32 px in light, dark and forced colours.
+The app's own icons stay Lucide outlines. Nothing is copied, traced or imitated from Apple, Olympic or sports
+pictograms, Hevy, MuscleWiki or any other set: every glyph is generated from the written canon below by a small
+script (`.shots/UI-glyphs/tools/r3lib.mjs` and `sil2.mjs`, gitignored) and pasted into `movementGlyphs.ts`. This
+round also folds in the Neon review's pose guidance (load cue on the squat, hinge in profile with the arms down to
+the load, vertical push at lockout and clearly different from the raise, a symmetric front-view pull-up, core
+centred, kettlebells for the carry, figures centred near (12, 12) and filling 70 to 75 % of the disc).
+
+The merge of `Kav1n/feat-fitness-nutrition-app` (`d00633f`) came first, as `bcbc61d` (one conflict in
+`docs/DATA_LICENSES.md`, resolved by keeping both rows). Round-2 shots moved to `.shots/UI-glyphs/round2-9333ab2/`.
+
+### Canon (header of `movementGlyphs.ts`)
+- Head: a solid disc of `r` 2.25 with a clear neck gap of at least 1.5 units above the torso.
+- Torso: a solid capsule 4.5 units wide (2.75 long before scaling). Limbs: solid capsules 2.5 thick with round
+  ends; upper arm 3.5, forearm 3.25, thigh 4.25, shin 4.25 before scaling. No faces, hands or feet.
+- Profiles face right; front views where the movement reads best from the front (squat, vertical push, pull-up,
+  carry, raise). Front shoulders sit at the torso's top corners; front legs start inside the torso, so every join
+  overlaps.
+- Each glyph shows the key moment of the movement.
+- Equipment, one grammar: barbell = bar 1.5 thick with plates 2.5 × 7; dumbbell = handle 1.5 between plates
+  2 × 4.5; kettlebell = flat-based bell of `r` 2.5 under the hand; cable = a 1.5 line to a weight stack or pulley
+  block; bench or seat = a 1.5 pad on a 2.5 post; pull-up bar = a bar on two short uprights.
+- Fill: the ink's larger dimension is 19.25 to 20.5 units, centred on (12, 12) within half a unit. The glyph size is
+  seven eighths of the disc (`GLYPH_SIZE_FOR_DISC` 32 → 28, 40 → 35, 56 → 49 px, was 26, 33 and 47), so every
+  figure fills 70.2 to 74.7 % of the disc diameter.
+- **Deviation from "same proportions everywhere":** head radius, neck gap, torso width and limb thickness are fixed
+  in every glyph, but the segment lengths carry one scale `k` per glyph (0.95 to 1.41), fitted so that compact poses
+  (cobra, lunge, bench press, leg extension, running) fill the canvas as fully as the standing ones; standing
+  figures need about 0.95 to 1. With one fixed scale the compact poses would come out roughly a fifth to a quarter
+  smaller than the standing ones (an estimate from `k`, not measured). `k` is noted beside each drawing.
+
+### Each glyph
+| Glyph | Pose (key moment) | k | Change of movement or load |
+|---|---|---|---|
+| squat | back squat from the front, bottom; barbell with plates across the shoulders, hands on the bar, knees out | 1 | hands now on the bar |
+| hinge | kettlebell Romanian deadlift in profile, bottom; hips back, flat back tipped forward, arms hanging to the bell | 1.2 | load is a kettlebell (the round-2 end-on plate read as a head when filled) |
+| lunge | profile, bottom; front thigh level, rear knee near the floor, torso upright, arm hanging | 1.37 | arm hangs (was a hand on the hip) |
+| horizontalPush | bench press lockout, lying on the bench (pad and post), head right, arm straight up to the bar | 1.31 | barbell drawn side-on as a bar with plates above the hand (the end-on plate read as a second head) |
+| verticalPush | dumbbell press from the front, lockout; arms straight up and out in a Y, dumbbells level, well above the head | 0.99 | none |
+| horizontalPull | seated cable row in profile, finish; elbow back past the torso, cable level to a stack beyond the feet | 1.14 | none |
+| verticalPull | pull-up from the front, top; chin over the bar, elbows down and out, legs hanging | 0.96 | the bar stands on two short uprights |
+| carry | farmer's carry from the front; arms angled out by a kettlebell in each hand, legs apart | 0.96 | flat-based bells; legs apart (legs together read as an arrow) |
+| core | forearm plank in profile, centred | 0.98 | none |
+| conditioning | running in profile, flight phase; front knee up, rear leg back, arm forward | 1.25 | none |
+| mobility | cobra in profile; hips on the floor, chest lifted on a straight arm | 1.41 | none |
+| curl | dumbbell curl in profile; upper arm forward, forearm curling up, dumbbell in the hand | 0.96 | none |
+| extension | cable triceps pushdown in profile; elbow at the side, forearm pressing down, cable up to the pulley | 0.96 | was an overhead dumbbell extension; with canon arm lengths the overhead pose put the weight behind the head and did not read |
+| raise | lateral raise from the front, top; arms level at shoulder height, dumbbells upright | 0.95 | none |
+| legIsolation | seated leg extension in profile; seat pad and post, shin up to a square ankle pad | 1.24 | none |
+| generic | a dumbbell from the front (bar 20 long, plates 3.5 × 12) | — | none |
+
+Variants rejected (drafts in `.shots/UI-glyphs/tools/`): end-on plate discs for the hinge and bench (read as heads),
+an overhead triceps extension (arms too short to clear the head), a narrow Y press (dumbbells collided with the
+head), a pull-up with the head under the bar, a carry with the legs together (read as an arrow), and a sharp-elbow
+row arm drawn as one capsule (its miter made a spike; the arm is two capsules now).
+
+### Data, rendering and audit
+- `GlyphShape` is now `string | [cx, cy, r]`: one filled path (closed, clockwise subpaths) plus the head disc.
+  Rounded rectangles, `GLYPH_RECT_RADIUS`, `GLYPH_STROKE_WIDTH` and `glyphStrokeWidth` are gone; `GLYPH_HEAD_RADIUS`
+  (2.25) is new. Markup: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="…"/><circle …/></svg>`, no stroke
+  attribute. `MAX_GLYPH_MARKUP_BYTES` 600 → 800 (largest glyph, the squat, is 771 bytes at 49 px). `MovementGlyph`
+  renders the same shapes with `fill="currentColor"`, keeping `aria-hidden` and `focusable="false"`.
+- `movementGlyphAudit.ts` is rewritten for filled shapes: `M L H V A Z` only (absolute or relative), circular arcs
+  only, every subpath closed, nothing drawn after `Z`, no repeated or redundant node, no segment under 0.5, every
+  node, arc radius and disc on the quarter-unit grid (offset outlines of diagonal limbs need it to keep one limb
+  thickness), ink inside 1.5..22.5, every subpath clockwise (so overlaps stay solid under nonzero fill). Spacing
+  works on parts (each subpath and each disc): two parts either keep a gap of at least 1.5 units (1.75 px at the
+  32 px disc) or overlap with a solid core of at least 1 unit. Two exemptions, both for ink that cannot be seen: a
+  hairline overlap whose every overlap sample lies inside a third part, and a narrow gap whose midpoint lies inside
+  a third part. Extent 19.25 to 20.5, centre within 0.5 of (12, 12).
+- Tests (`movementGlyphs.test.ts`, `MovementGlyph.test.tsx`): house style on the markup (fill `currentColor`, no
+  stroke attribute, no other fill, no colour literal, only `svg`, `path` and `circle`, byte cap at the 49 px size),
+  the whole set under 3 KB gzip (it is 1,734 B), the 70 to 75 % fill formula, one head disc of `r` 2.25 and one
+  path in every figure, every glyph passing the audit and the spacing rules, and negative fixtures for every fault
+  class (repeated point, short segment, redundant node, outside the canvas, off grid, unsupported command,
+  elliptical arc, unclosed subpath, drawing after `Z`, counter-clockwise subpath, disc off grid, disc without radius,
+  disc outside, extent under and over, centre off, gap 1.25 against 1.5, touching parts, hairline join against a
+  1 unit core, the two hidden-ink exemptions and their counter-cases, and markup with another fill, a stroke, a
+  missing fill, a `rect` or a colour literal). The component test now parses the serialized markup with `DOMParser`
+  (the merged ESLint rule forbids assigning `innerHTML`, ARCHITECTURE §13).
+- `docs/DATA_LICENSES.md`: the Movement glyphs row now says original filled pictograms, AGPL-3.0-only, no
+  third-party source.
+
+### Commands and results (round 3)
+All on the Linux server, Node 26, `E2E_PORT=4968`, one spec per Playwright run with `--workers=1`, under `nice -n 10`.
+- `npx prettier --check` on the changed files: clean.
+- `npm run lint:changed` (9 files): 0 problems (after replacing an `innerHTML` assignment in the component test).
+- `npm run typecheck`: exit 0 (server, web, core, data).
+- Vitest (`--maxWorkers=2`): `movementGlyphs.test.ts`, `MovementGlyph.test.tsx`, `MovementGlyph.integration.test.tsx`
+  and `training-logger.test.tsx`: 4 files, 111 tests passed.
+- `npm run build`: exit 0. `npm run check:bundle`: PASS, 16.99 KB headroom (initial route 183.01 KB gzip).
+- `e2e/training-glyphs.spec.ts`, desktop-chromium with `GLYPH_SHOT_SCHEME=light` and again with `dark`: 4 passed
+  each (axe included). iphone-webkit: 3 passed, 1 skipped (the explicit 390×844 run, which iPhone WebKit already covers at its own size).
+- `e2e/progress-exercise.spec.ts`, desktop-chromium: 5 passed.
+- Full `npm run ci` not run (pre-merge gate, through the heavy queue).
+
+### Bundle
+- Initial route: 183.01 KB gzip (`npm run check:bundle`: PASS, 16.99 KB headroom under the 200 KB budget), the same
+  as the brief's figure: the glyphs load with the exercise screens, not with the first route.
+- Glyph chunk `ExerciseDetailView-*.js`: 7,043 B gzip, was 5,937 B at `9333ab2` (+1,106 B). The drawings account for
+  it: the shape data is 1,756 B gzip now against 644 B in round 2 (filled outlines need both sides of every limb).
+
+### Pictures (`.shots/UI-glyphs/`, gitignored; round-2 pictures in `round2-9333ab2/`)
+- `before-after-1x.png`, `before-after-2x.png`: each glyph, round 2 (outline, `9333ab2`, at its 26/33/47 px sizes)
+  beside round 3 (filled, 28/35/49 px), in the 32, 40 and 56 px discs, in lavender light, lavender dark, light with
+  increased contrast, and forced colours (real Chromium emulation, `forcedColors: 'active'`). Movement or load
+  changes are starred; the list is also in `CHANGED-round3.txt`.
+- `contact-sheet-1x.png`, `contact-sheet-2x.png`: every round-3 glyph in its three discs, four themes and forced
+  colours, with what maps to it and its fixture-catalog count.
+- `lucide-comparison.png`: the filled glyphs beside the Lucide icons the app uses, at the three sizes, light and
+  dark.
+- `library-list-` and `library-detail-` at `390x844` and `1440x900`, plus the 200 % text shots at `390x844` and
+  `320x844`, each `-light` and `-dark` (from the E2E spec, Chromium).
+- Generated by `node .shots/UI-glyphs/tools/contact3.mjs` (no network: every request is aborted).
+
+### Open issues (round 3)
+- The per-glyph length scale `k` (0.95 to 1.41) departs from "same proportions everywhere"; Kavin or Neon may prefer
+  one scale with smaller compact poses (cobra, lunge and bench press would shrink the most).
+- Weakest at 32 px, by my own look: `extension` (the pulley block reads a little like a signpost), `curl` (the
+  dumbbell sits close to the chest) and `hinge` (the forward torso and the bell merge into one mass at 28 px).
+- The movement changes (extension → cable pushdown, hinge load → kettlebell, bench barbell side-on) need Kavin's OK.
+- Neon's review of this round is next; nothing merges before Kavin sees the before/after sheet and says OK.
+
+### Files changed in round 3 (on top of `9333ab2` and the merge `bcbc61d`)
+- `apps/web/src/features/training/components/movementGlyphs.ts` (canon header, data model, the 16 drawings, sizes,
+  markup)
+- `apps/web/src/features/training/components/MovementGlyph.tsx` (filled rendering)
+- `apps/web/src/features/training/components/movementGlyphAudit.ts` (filled-shape audit)
+- `apps/web/src/features/training/components/movementGlyphs.test.ts`, `MovementGlyph.test.tsx`
+- `docs/DATA_LICENSES.md` (Movement glyphs row), `docs/notes/UI-glyphs.md` (this section)
+
 ## Redraw round 2 (re-review 1 of `74834ac`)
 Neon's re-review 1 of `74834ac` (`git show 2109088:docs/notes/UI-glyphs-review.md`, section "Re-review 1", per-glyph
 table at lines 214 to 225) said FIX NEEDED: `verticalPull` and `extension` FAIL label-free recognition (majors) and
