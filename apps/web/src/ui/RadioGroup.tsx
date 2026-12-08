@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import {
   FieldError,
   Label,
@@ -66,7 +66,7 @@ export interface RadioProps extends Omit<RadioFieldProps, 'className' | 'childre
 export function Radio({ children, description, className = '', ...rest }: RadioProps) {
   return (
     <RadioField {...rest} className={className}>
-      <RadioButton className="group flex min-h-[44px] w-full items-start gap-3 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-3 transition-colors duration-[var(--duration-fast)] cursor-pointer hover:border-line-control data-[selected]:border-accent data-[selected]:bg-surface-selected data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:cursor-not-allowed">
+      <RadioButton className="group flex min-h-[44px] w-full items-start gap-3 rounded-[8px] border border-line-subtle bg-surface-raised p-3 motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer hover:border-line-control hover:bg-surface-interactive-hover data-[selected]:border-accent data-[selected]:bg-surface-selected data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:cursor-not-allowed">
         {({ isSelected }) => (
           <>
             <span
@@ -99,23 +99,28 @@ export interface SegmentedOption<T extends string = string> {
   readonly label: string;
 }
 
-export interface SegmentedControlProps<T extends string = string> {
-  readonly 'aria-label': string;
+export type SegmentedControlProps<T extends string = string> = {
   readonly options: readonly SegmentedOption<T>[];
   readonly value: T;
   readonly onChange: (value: T) => void;
   readonly isDisabled?: boolean;
   readonly className?: string;
-}
+} & (
+  | { readonly 'aria-label': string; readonly 'aria-labelledby'?: string }
+  | { readonly 'aria-label'?: string; readonly 'aria-labelledby': string }
+);
 
 export function SegmentedControl<T extends string = string>({
   'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
   options,
   value,
   onChange,
   isDisabled = false,
   className = '',
 }: SegmentedControlProps<T>) {
+  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
   const handleSelectionChange = (keys: Set<Key>) => {
     const first = keys.values().next().value;
     if (typeof first === 'string') {
@@ -123,26 +128,69 @@ export function SegmentedControl<T extends string = string>({
     }
   };
 
+  // APG radio-group pattern: Arrow keys move focus and select immediately (UI-theme review nit N1).
+  // Intercepted in the capture phase so React Aria's ToggleButtonGroup toolbar handler does not
+  // also shift focus without updating selection.
+  const handleKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (isDisabled || options.length <= 1) return;
+    const target = event.target;
+    const index = buttonRefs.current.findIndex((btn) => btn === target);
+    if (index === -1) return;
+    const isRtl =
+      typeof window !== 'undefined' &&
+      target instanceof HTMLElement &&
+      window.getComputedStyle(target).direction === 'rtl';
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + (isRtl ? -1 : 1) + options.length) % options.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index + (isRtl ? 1 : -1) + options.length) % options.length;
+    } else if (event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % options.length;
+    } else if (event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + options.length) % options.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = options.length - 1;
+    }
+    if (nextIndex === null) return;
+    const nextOption = options[nextIndex];
+    if (!nextOption) return;
+    event.preventDefault();
+    event.stopPropagation();
+    buttonRefs.current[nextIndex]?.focus();
+    if (nextOption.value !== value) {
+      onChange(nextOption.value);
+    }
+  };
+
   return (
-    <ToggleButtonGroup
-      aria-label={ariaLabel}
-      selectionMode="single"
-      disallowEmptySelection
-      isDisabled={isDisabled}
-      selectedKeys={new Set([value])}
-      onSelectionChange={handleSelectionChange}
-      className={`inline-flex max-w-full flex-wrap items-center gap-1 rounded-[var(--radius-md)] bg-surface-sunken p-1 ${className}`.trim()}
-    >
-      {options.map((opt) => (
-        <AriaToggleButton
-          key={opt.value}
-          id={opt.value}
-          data-ui="segmented-item"
-          className="inline-flex min-h-[44px] min-w-[44px] flex-1 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[length:var(--text-sm)] font-medium text-fg-muted transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:text-fg data-[selected]:bg-surface-raised data-[selected]:font-semibold data-[selected]:text-fg data-[selected]:shadow-[var(--shadow-sm)] data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed"
-        >
-          {opt.label}
-        </AriaToggleButton>
-      ))}
-    </ToggleButtonGroup>
+    <div className="contents" onKeyDownCapture={handleKeyDownCapture}>
+      <ToggleButtonGroup
+        {...(ariaLabel !== undefined ? { 'aria-label': ariaLabel } : {})}
+        {...(ariaLabelledBy !== undefined ? { 'aria-labelledby': ariaLabelledBy } : {})}
+        selectionMode="single"
+        disallowEmptySelection
+        isDisabled={isDisabled}
+        selectedKeys={new Set([value])}
+        onSelectionChange={handleSelectionChange}
+        className={`inline-flex max-w-full flex-wrap items-center gap-1 rounded-[8px] border border-line-subtle bg-surface-sunken p-1 ${className}`.trim()}
+      >
+        {options.map((opt, index) => (
+          <AriaToggleButton
+            key={opt.value}
+            id={opt.value}
+            ref={(el) => {
+              buttonRefs.current[index] = el;
+            }}
+            data-ui="segmented-item"
+            className="inline-flex min-h-[44px] min-w-[44px] flex-1 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[length:var(--text-sm)] font-medium text-fg-muted motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:bg-surface-interactive-hover hover:text-fg data-[pressed]:bg-surface-interactive-pressed data-[selected]:bg-surface-raised data-[selected]:font-semibold data-[selected]:text-fg data-[selected]:shadow-[var(--shadow-sm)] data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed"
+          >
+            {opt.label}
+          </AriaToggleButton>
+        ))}
+      </ToggleButtonGroup>
+    </div>
   );
 }

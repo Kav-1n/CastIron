@@ -17,19 +17,25 @@ import { DISABLED_CLASSES } from './controlClasses';
 let liveNode: HTMLDivElement | null = null;
 let liveToken = 0;
 
+function ensureLiveRegion(): HTMLDivElement | null {
+  if (typeof document === 'undefined') return null;
+  if (!liveNode || !liveNode.isConnected) {
+    liveNode = document.createElement('div');
+    liveNode.dataset.ui = 'button-live-region';
+    liveNode.setAttribute('role', 'status');
+    liveNode.setAttribute('aria-live', 'polite');
+    liveNode.setAttribute('aria-atomic', 'true');
+    liveNode.className = 'sr-only';
+    document.body.appendChild(liveNode);
+  }
+  return liveNode;
+}
+
 function announceBusy(message: string): number {
   const token = ++liveToken;
-  if (typeof document !== 'undefined') {
-    if (!liveNode || !liveNode.isConnected) {
-      liveNode = document.createElement('div');
-      liveNode.dataset.ui = 'button-live-region';
-      liveNode.setAttribute('role', 'status');
-      liveNode.setAttribute('aria-live', 'polite');
-      liveNode.setAttribute('aria-atomic', 'true');
-      liveNode.className = 'sr-only';
-      document.body.appendChild(liveNode);
-    }
-    liveNode.textContent = message;
+  const node = ensureLiveRegion();
+  if (node) {
+    node.textContent = message;
   }
   return token;
 }
@@ -81,6 +87,12 @@ function usePendingButton(
       el.removeAttribute('data-pending');
     }
   });
+
+  // Keep the polite live region in the DOM before any press so screen readers register it before
+  // the first busy announcement is written (P2b review minor 4).
+  useEffect(() => {
+    ensureLiveRegion();
+  }, []);
 
   useEffect(() => {
     const entered = !wasPending.current && isPending;
@@ -135,7 +147,7 @@ const SIZE_CLASSES: Readonly<Record<ButtonSize, string>> = {
 };
 
 const BASE_BUTTON =
-  'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] font-semibold transition-colors duration-[var(--duration-instant)] cursor-pointer select-none data-[pressed]:scale-[0.985]';
+  'inline-flex items-center justify-center gap-2 rounded-[8px] font-semibold motion-safe:transition-colors duration-[var(--duration-instant)] cursor-pointer select-none motion-safe:data-[pressed]:scale-[0.985]';
 
 export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'children'> {
   readonly variant?: ButtonVariant;
@@ -170,7 +182,7 @@ export function Button({
       className={`${BASE_BUTTON} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${DISABLED_CLASSES} ${fullWidth ? 'w-full' : ''} ${className}`.trim()}
     >
       {isPending ? (
-        <LoaderCircle className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+        <LoaderCircle className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
       ) : leadingIcon ? (
         <span className="inline-flex shrink-0 items-center" aria-hidden="true">
           {leadingIcon}
@@ -220,7 +232,7 @@ export function IconButton({
       {...ariaProps}
       ref={mergedRef}
       data-ui="control"
-      className={`inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-md)] transition-colors duration-[var(--duration-instant)] cursor-pointer select-none data-[pressed]:scale-[0.97] ${ICON_VARIANT_CLASSES[variant]} ${DISABLED_CLASSES} ${className}`.trim()}
+      className={`inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[8px] motion-safe:transition-colors duration-[var(--duration-instant)] cursor-pointer select-none motion-safe:data-[pressed]:scale-[0.97] ${ICON_VARIANT_CLASSES[variant]} ${DISABLED_CLASSES} ${className}`.trim()}
     >
       {children}
     </AriaButton>

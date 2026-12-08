@@ -6,7 +6,7 @@
  * preferences (`castiron.shortcuts.enabled` and `castiron.toast.persist`) stay in `localStorage` via
  * `@/lib/storage` and `@/ui/Toast` (never importing `app/commands.tsx`).
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
   SINGLETON_IDS,
@@ -98,6 +98,11 @@ export function GeneralSettingsSection() {
   const [persistUndo, setPersistUndo] = useToastPersistence();
 
   const [savedNotice, setSavedNotice] = useState(false);
+  const massLabelId = useId();
+  const lengthLabelId = useId();
+  const volumeLabelId = useId();
+  const energyLabelId = useId();
+  const weekStartLabelId = useId();
   const savedTimerRef = useRef<number | null>(null);
   const writeChainRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -167,9 +172,6 @@ export function GeneralSettingsSection() {
 
       <Card title={SETTINGS_COPY.appearanceTitle}>
         <div className="flex flex-col gap-1.5">
-          <span className="text-[length:var(--text-sm)] font-medium text-fg">
-            {SETTINGS_COPY.appearanceLabel}
-          </span>
           <SegmentedControl
             aria-label={SETTINGS_COPY.appearanceTitle}
             options={THEME_OPTIONS}
@@ -190,11 +192,11 @@ export function GeneralSettingsSection() {
           <Card title="Measurement units">
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
-                <span className="text-[length:var(--text-sm)] font-medium text-fg">
+                <span id={massLabelId} className="text-[length:var(--text-sm)] font-medium text-fg">
                   Weight &amp; mass
                 </span>
                 <SegmentedControl
-                  aria-label="Weight and mass unit"
+                  aria-labelledby={massLabelId}
                   options={MASS_OPTIONS}
                   value={settings.units.mass}
                   onChange={(mass) => {
@@ -204,11 +206,14 @@ export function GeneralSettingsSection() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <span className="text-[length:var(--text-sm)] font-medium text-fg">
+                <span
+                  id={lengthLabelId}
+                  className="text-[length:var(--text-sm)] font-medium text-fg"
+                >
                   Height &amp; body measurements
                 </span>
                 <SegmentedControl
-                  aria-label="Length unit"
+                  aria-labelledby={lengthLabelId}
                   options={LENGTH_OPTIONS}
                   value={settings.units.length}
                   onChange={(length) => {
@@ -218,11 +223,14 @@ export function GeneralSettingsSection() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <span className="text-[length:var(--text-sm)] font-medium text-fg">
+                <span
+                  id={volumeLabelId}
+                  className="text-[length:var(--text-sm)] font-medium text-fg"
+                >
                   Water &amp; liquids
                 </span>
                 <SegmentedControl
-                  aria-label="Volume unit"
+                  aria-labelledby={volumeLabelId}
                   options={VOLUME_OPTIONS}
                   value={settings.units.volume}
                   onChange={(volume) => {
@@ -232,9 +240,14 @@ export function GeneralSettingsSection() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <span className="text-[length:var(--text-sm)] font-medium text-fg">Energy</span>
+                <span
+                  id={energyLabelId}
+                  className="text-[length:var(--text-sm)] font-medium text-fg"
+                >
+                  Energy
+                </span>
                 <SegmentedControl
-                  aria-label="Energy unit"
+                  aria-labelledby={energyLabelId}
                   options={ENERGY_OPTIONS}
                   value={settings.units.energy}
                   onChange={(energy) => {
@@ -247,11 +260,14 @@ export function GeneralSettingsSection() {
 
           <Card title="Calendar">
             <div className="flex flex-col gap-1.5">
-              <span className="text-[length:var(--text-sm)] font-medium text-fg">
+              <span
+                id={weekStartLabelId}
+                className="text-[length:var(--text-sm)] font-medium text-fg"
+              >
                 Week starts on
               </span>
               <SegmentedControl
-                aria-label="Week starts on"
+                aria-labelledby={weekStartLabelId}
                 options={WEEK_START_OPTIONS}
                 value={String(settings.training.weekStart) as WeekStartOption}
                 onChange={(raw) => {

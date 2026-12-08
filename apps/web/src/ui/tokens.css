@@ -38,6 +38,7 @@
     ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
 
   /* --- Type scale (rem derived from root `-apple-system-body` for iOS Dynamic Type) --- */
+  --text-2xs: 0.6875rem; /* ~11px at 16px base: uppercase section & KPI micro-labels */
   --text-xs: 0.75rem; /* ~12px at 16px base: provenance pills, captions, chart axes */
   --text-sm: 0.875rem; /* ~14px: secondary labels, Previous column, table cells */
   --text-base: 1rem; /* ~16px (17pt on iOS default): body, inputs, primary rows */
@@ -59,6 +60,7 @@
   --tracking-tight: -0.02em;
   --tracking-normal: 0em;
   --tracking-wide: 0.04em;
+  --tracking-caps: 0.06em;
 
   /* --- Spacing scale (4px base rhythm) --- */
   --space-0: 0rem;
@@ -73,16 +75,17 @@
   --space-12: 3rem; /* 48px */
   --space-16: 4rem; /* 64px */
 
-  /* --- Layout & responsive geometry (breakpoints: 390 / 768 / 1024 / 1440) --- */
+  /* --- Layout & responsive geometry (breakpoints: 390 / 768 / 1024 / 1200 / 1440) --- */
   --bp-phone: 390px;
   --bp-tablet: 768px;
   --bp-desktop: 1024px;
+  --bp-rail: 1200px;
   --bp-wide: 1440px;
 
   --target-min: 44px; /* WCAG 2.2 AA & Apple HIG minimum interactive target */
   --measure-prose: 65ch;
   --shell-max-w: 1440px;
-  --sidebar-w: 240px;
+  --sidebar-w: 248px;
   --split-secondary-w: 420px;
 
   /* Floating bar & safe-area layout metrics */
@@ -1047,7 +1050,7 @@
 
 @media (forced-colors: active) {
   :focus-visible {
-    outline: 3px solid Highlight;
+    outline: 2px solid Highlight;
     outline-offset: 2px;
   }
 
@@ -1070,6 +1073,11 @@
   [data-ui='toast'],
   [data-ui='banner'] {
     border: 1px solid CanvasText;
+  }
+
+  /* Highlighted cards keep a distinct 3 px system-Highlight left accent bar in forced colours. */
+  [data-ui='card'][data-highlight='true'] {
+    border-left: 3px solid Highlight;
   }
 
   /* Selected / active states never rely on background colour alone.

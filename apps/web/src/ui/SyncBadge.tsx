@@ -119,7 +119,7 @@ function SyncIcon({ state }: { readonly state: SyncBadgeState }) {
     case 'upToDate':
       return <CloudCheck className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case 'syncing':
-      return <RefreshCw className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />;
+      return <RefreshCw className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />;
     case 'offline':
       return <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case 'retrying':
@@ -173,7 +173,7 @@ export function SyncBadge({
         onPress={() => {
           setIsOpen((prev) => !prev);
         }}
-        className={`inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-[var(--radius-full)] border px-3 text-[length:var(--text-xs)] font-semibold transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:brightness-95 ${TONE_CLASSES[status.state]} ${className}`.trim()}
+        className={`inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-[var(--radius-full)] border px-3 text-[length:var(--text-xs)] font-semibold motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:brightness-95 ${TONE_CLASSES[status.state]} ${className}`.trim()}
       >
         <SyncIcon state={status.state} />
         <span className="truncate">{label}</span>
