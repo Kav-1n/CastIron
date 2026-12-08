@@ -50,6 +50,10 @@ export const ROUTE_EQUIPMENT: readonly Equipment[] = [
   'other',
 ] as const;
 
+export interface TrainHubSearch {
+  readonly start?: boolean | undefined;
+}
+
 export interface ExercisesSearch {
   readonly q?: string | undefined;
   readonly muscle?: Muscle | undefined;
@@ -82,6 +86,15 @@ function oneOf<T extends string>(values: readonly T[], value: unknown): T | unde
   return typeof value === 'string' && (values as readonly string[]).includes(value)
     ? (value as T)
     : undefined;
+}
+
+/**
+ * Parses `/train` search params (`?start=1` quick-action readiness start intent) without Zod.
+ */
+export function parseTrainHubSearch(search: Record<string, unknown>): TrainHubSearch {
+  return {
+    start: optionalBool(search['start']),
+  };
 }
 
 /**
@@ -161,6 +174,7 @@ export function createTrainingRoutes(parent: AnyRoute): readonly AnyRoute[] {
   const trainHubRoute = createRoute({
     getParentRoute: () => parent,
     path: '/train',
+    validateSearch: parseTrainHubSearch,
     component: lazyRouteComponent(() => import('./hub/TrainHubPage'), 'TrainHubPage'),
   });
 

@@ -60,7 +60,7 @@ import {
 } from '../data';
 import { checkWorkoutSize } from '../sizeGuards';
 import { advanceProgramOnWorkoutFinish } from '../programs/actions';
-import { DELOAD_COPY } from '../progression/copy';
+import { DELOAD_COPY, READINESS_COPY } from '../progression/copy';
 import { applyDeloadToWorkoutSlots } from '../progression/deload';
 import { LoggerDeloadBanner } from '../progression/DeloadBanner';
 import { ShareSummaryButton } from '../share/ShareSummaryButton';
@@ -1242,7 +1242,9 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
               {formatDayHeading(workout.day)} ·{' '}
               {formatDuration(elapsedSec, isActive ? 'elapsed' : 'summary')}
               {workout.isDeload ? ` · ${DELOAD_COPY.deloadBadge}` : ''}
-              {workout.readiness !== null ? ` · Readiness ${String(workout.readiness)}/5` : ''}
+              {workout.readiness !== null
+                ? ` · ${READINESS_COPY.loggerBadge(workout.readiness)}`
+                : ''}
               {wakeLockHeld ? ' · Wake lock on' : ''}
             </span>
           </div>

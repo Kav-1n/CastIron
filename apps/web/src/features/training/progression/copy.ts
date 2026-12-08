@@ -345,6 +345,7 @@ export const READINESS_COPY = {
   sheetDescription: 'Optional 1–5 check-in before you start.',
   groupLabel: 'Readiness rating',
   skip: 'Skip',
+  loggerBadge: (score: number): string => `Readiness ${String(score)}/5`,
 } as const;
 
 export const DELOAD_COPY = {
@@ -353,6 +354,7 @@ export const DELOAD_COPY = {
   deloadBadge: 'Deload week',
   deloadAppliedToast: 'Switched this workout to a deload (−50% sets, −10% load).',
   dismissedToast: 'Deload reminder snoozed for 7 days.',
+  startDeloadError: 'Could not start deload workout.',
 } as const;
 
 export interface DeloadBannerCopyInput {
@@ -397,7 +399,8 @@ export function formatDeloadBannerMessage(
   }
 
   const weeks = deloadEveryWeeks !== null && deloadEveryWeeks > 0 ? deloadEveryWeeks : 4;
-  return `Deload week due — your program plans one every ${fmtInt(weeks)} weeks. Start a deload week (−50% sets, −10% load)?`;
+  const cadence = weeks === 1 ? 'every week' : `every ${fmtInt(weeks)} weeks`;
+  return `Deload week due — your program plans one ${cadence}. Start a deload week (−50% sets, −10% load)?`;
 }
 
 export const UPDATE_ROUTINE_COPY = {

@@ -46,13 +46,9 @@ export const contributions: FeatureContributions = {
       order: 40,
       run: async (ctx) => {
         try {
-          const { startOrResumeScheduledWorkout } = await import('./programs/actions');
-          const result = await startOrResumeScheduledWorkout();
-          if (result.kind === 'started') {
-            await ctx.navigate(`/train/workout/${result.workout.id}`);
-          } else {
-            await ctx.navigate('/train');
-          }
+          const { runStartWorkoutQuickAction } = await import('./programs/actions');
+          const target = await runStartWorkoutQuickAction();
+          await ctx.navigate(target);
         } catch (err) {
           pushToast({
             variant: 'error',

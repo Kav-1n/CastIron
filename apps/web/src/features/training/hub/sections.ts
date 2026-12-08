@@ -18,7 +18,7 @@ export interface TrainHubSectionContext {
   readonly activeWorkout: TableRecord<'workouts'> | null;
   readonly completedWorkouts: readonly TableRecord<'workouts'>[];
   readonly exerciseCount: number;
-  readonly onStartEmpty: () => Promise<void>;
+  readonly onStartEmpty: (opener?: HTMLElement | null) => void | Promise<void>;
   readonly onResume: (workoutId: string) => void;
 }
 

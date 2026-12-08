@@ -370,6 +370,26 @@ export async function startOrResumeScheduledWorkout(
   return { kind: 'started', workout: empty };
 }
 
+/**
+ * Navigation target for the `training.startWorkout` quick action (`features/training/index.ts`):
+ * - Active workout present → resumes immediately (`/train/workout/<id>`, never prompts).
+ * - `settings.training.readinessPrompt === true` → navigates to `/train?start=1` so the hub opens
+ *   the shared `ReadinessPromptSheet` for the up-next (or empty) workout.
+ * - Otherwise → starts immediately via `startOrResumeScheduledWorkout`.
+ */
+export async function runStartWorkoutQuickAction(now?: Date): Promise<string> {
+  const active = await listActiveWorkouts();
+  if (active[0]) {
+    return `/train/workout/${active[0].id}`;
+  }
+  const settings = await getSettings();
+  if (settings.training.readinessPrompt) {
+    return '/train?start=1';
+  }
+  const result = await startOrResumeScheduledWorkout(now ? { now } : {});
+  return result.kind === 'started' ? `/train/workout/${result.workout.id}` : '/train';
+}
+
 // ----------------------------------------------------------------------------------------------------------
 // Skip day, Adapt program, Hide gym notice, Activate / End program
 // ----------------------------------------------------------------------------------------------------------

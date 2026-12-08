@@ -16,9 +16,11 @@ import { formatDuration } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { pushToast } from '@/ui/Toast';
 import { startEmptyWorkout } from '../actions';
 import { GymSwitcher } from '../components/GymSwitcher';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
+import { useReadinessStart } from '../progression/useReadinessStart';
 import { usePrograms, useRoutines } from '../routines/data';
 import {
   EXTRA_HUB_SECTIONS,
@@ -224,14 +226,35 @@ export function TrainHubPage({
   const { exercises } = useAllExercises();
 
   const ordered = useMemo(() => sortHubSections(sections), [sections]);
+  const [startingEmpty, setStartingEmpty] = useState(false);
+  const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
+    isBusy: startingEmpty,
+  });
 
-  const handleStartEmpty = async () => {
+  const handleStartEmpty = (opener?: HTMLElement | null) => {
     if (activeWorkout) {
       void navigate({ to: '/train/workout/$id', params: { id: activeWorkout.id } });
       return;
     }
-    const created = await startEmptyWorkout();
-    void navigate({ to: '/train/workout/$id', params: { id: created.id } });
+    startWithReadiness({
+      workoutLabel: 'Empty workout',
+      opener: opener ?? null,
+      onStart: async (readiness) => {
+        if (startingEmpty) return;
+        setStartingEmpty(true);
+        try {
+          const created = await startEmptyWorkout({ readiness });
+          void navigate({ to: '/train/workout/$id', params: { id: created.id } });
+        } catch (err) {
+          pushToast({
+            variant: 'error',
+            message: err instanceof Error ? err.message : 'Could not start workout.',
+          });
+        } finally {
+          setStartingEmpty(false);
+        }
+      },
+    });
   };
 
   const handleResume = (workoutId: string) => {
@@ -326,6 +349,8 @@ export function TrainHubPage({
           </>
         )}
       </div>
+
+      {readinessPrompt}
     </div>
   );
 }

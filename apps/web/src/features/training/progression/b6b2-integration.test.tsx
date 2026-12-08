@@ -42,13 +42,22 @@ import {
 } from '@/db';
 import { addDays, todayDay } from '@/lib/dates';
 import { resetToastsForTests, ToastRegion } from '@/ui/Toast';
+import { catalogRowToExercise } from '../data';
 import { TrainHubPage } from '../hub/TrainHubPage';
 import { FinishSummarySheet } from '../logger/FinishSummarySheet';
 import { WorkoutLoggerPage } from '../logger/WorkoutLoggerPage';
-import { advanceProgramOnWorkoutFinish, instantiateProgramTemplate } from '../programs/actions';
+import {
+  advanceProgramOnWorkoutFinish,
+  instantiateProgramTemplate,
+  runStartWorkoutQuickAction,
+} from '../programs/actions';
+import { parseTrainHubSearch } from '../routes';
+import { RoutinesPage } from '../routines/RoutinesPage';
 import { TrainingSettingsSection } from '../settings/TrainingSettingsSection';
+import { ShareSummaryButton } from '../share/ShareSummaryButton';
 import { makeSetInput, makeUuid, makeWorkoutInput } from '../test/fixtures';
 import { TrainingTodayCard } from '../today/TrainingTodayCard';
+import { READINESS_COPY } from './copy';
 import { resetSessionDeloadDismissalForTests } from './deload';
 import { default531TrainingMaxes, defaultGzclpState } from './schemes';
 
@@ -85,7 +94,12 @@ function renderApp(initialPath: string) {
   });
   const routes = [
     createRoute({ getParentRoute: () => root, path: '/today', component: TrainingTodayCard }),
-    createRoute({ getParentRoute: () => root, path: '/train', component: TrainHubPage }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/train',
+      validateSearch: parseTrainHubSearch,
+      component: TrainHubPage,
+    }),
     createRoute({
       getParentRoute: () => root,
       path: '/train/workout/$id',
@@ -104,7 +118,7 @@ function renderApp(initialPath: string) {
     createRoute({
       getParentRoute: () => root,
       path: '/train/routines',
-      component: () => <div>Routines</div>,
+      component: RoutinesPage,
     }),
     createRoute({
       getParentRoute: () => root,
@@ -848,5 +862,299 @@ describe('B6b-2 integration: Readiness, Deloads, Update routine template & Share
     expect(renderedText).not.toContain('SECRET_NOTE_SHOULD_NOT_APPEAR');
     expect(renderedText).not.toContain('SLOT_SECRET');
     expect(renderedText).not.toContain('81.3');
+  });
+
+  it('[TR-10] Routines page start prompts when readinessPrompt is on, Cancel writes nothing, chosen rating persists, and Resume never prompts', async () => {
+    const user = userEvent.setup();
+    const bench = 'fx:Barbell_Bench_Press_-_Medium_Grip';
+
+    const currentSettings = await getSettings();
+    await put('settings', {
+      ...currentSettings,
+      training: { ...currentSettings.training, readinessPrompt: true },
+    });
+
+    const routine = await put('routines', {
+      id: makeUuid(1700),
+      name: 'Bench Focus',
+      folder: '',
+      notes: '',
+      archived: false,
+      exercises: [
+        {
+          key: makeUuid(1701),
+          exerciseId: bench,
+          supersetGroup: null,
+          restSec: 120,
+          notes: '',
+          sets: [
+            {
+              kind: 'working',
+              reps: { min: 5, max: 5 },
+              load: { value: 80, unit: 'kg' },
+              rir: 2,
+              durationSec: null,
+              distance: null,
+            },
+          ],
+          progression: { rule: 'double', increment: null },
+        },
+      ],
+    });
+
+    renderApp('/train/routines');
+    await screen.findByText('Bench Focus');
+
+    // Click Start -> prompt opens; press Escape -> cancels without writing a workout.
+    const startBtn = screen.getAllByRole('button', { name: 'Start' })[0];
+    if (!startBtn) throw new Error('Expected Start button on Routines page');
+    await user.click(startBtn);
+    await screen.findByRole('heading', { name: 'How ready do you feel?' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'How ready do you feel?' })).toBeNull();
+    });
+    expect(await listAll('workouts')).toHaveLength(0);
+
+    // Click Start again -> choose 4 Good -> workout created with readiness: 4.
+    await user.click(startBtn);
+    await screen.findByRole('heading', { name: 'How ready do you feel?' });
+    await user.click(screen.getByRole('radio', { name: /4.*Good/i }));
+
+    let createdId = '';
+    await waitFor(async () => {
+      const workouts = await listAll('workouts');
+      expect(workouts).toHaveLength(1);
+      expect(workouts[0]?.routineId).toBe(routine.id);
+      expect(workouts[0]?.readiness).toBe(4);
+      createdId = workouts[0]?.id ?? '';
+    });
+    expect(READINESS_COPY.loggerBadge(4)).toBe('Readiness 4/5');
+
+    // Re-open /train/routines while that workout is active -> Resume must NOT open readiness prompt.
+    cleanup();
+    const { router } = renderApp('/train/routines');
+    const resumeBtn = (await screen.findAllByRole('button', { name: 'Resume' }))[0];
+    if (!resumeBtn) throw new Error('Expected Resume button on Routines page');
+    await user.click(resumeBtn);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/train/workout/${createdId}`);
+    });
+    expect(screen.queryByRole('heading', { name: 'How ready do you feel?' })).toBeNull();
+    expect(await listAll('workouts')).toHaveLength(1);
+  });
+
+  it('[TR-10] training.startWorkout quick action navigates to /train?start=1 when readinessPrompt is on, starts immediately when off, and resumes without prompting', async () => {
+    const s1 = await getSettings();
+    await put('settings', {
+      ...s1,
+      training: { ...s1.training, readinessPrompt: true },
+    });
+    const targetPrompt = await runStartWorkoutQuickAction();
+    expect(targetPrompt).toBe('/train?start=1');
+    expect(await listAll('workouts')).toHaveLength(0);
+
+    const s2 = await getSettings();
+    await put('settings', {
+      ...s2,
+      training: { ...s2.training, readinessPrompt: false },
+    });
+    const targetImmediate = await runStartWorkoutQuickAction();
+    expect(targetImmediate).toMatch(/^\/train\/workout\//);
+    const workouts = await listAll('workouts');
+    expect(workouts).toHaveLength(1);
+    const activeId = workouts[0]?.id ?? '';
+    expect(workouts[0]?.readiness).toBeNull();
+
+    const s3 = await getSettings();
+    await put('settings', {
+      ...s3,
+      training: { ...s3.training, readinessPrompt: true },
+    });
+    const targetResume = await runStartWorkoutQuickAction();
+    expect(targetResume).toBe(`/train/workout/${activeId}`);
+    expect(await listAll('workouts')).toHaveLength(1);
+  });
+
+  it('[TR-9] [PG-5] FinishSummarySheet hides "Update routine template" when workout.isDeload is true', async () => {
+    const bench = 'fx:Barbell_Bench_Press_-_Medium_Grip';
+    const kBench = makeUuid(1750);
+
+    const routine = await put('routines', {
+      id: makeUuid(1751),
+      name: 'Upper A',
+      folder: '',
+      notes: '',
+      archived: false,
+      exercises: [
+        {
+          key: kBench,
+          exerciseId: bench,
+          supersetGroup: null,
+          restSec: 120,
+          notes: '',
+          sets: [
+            {
+              kind: 'working',
+              reps: { min: 8, max: 10 },
+              load: { value: 100, unit: 'kg' },
+              rir: 2,
+              durationSec: null,
+              distance: null,
+            },
+          ],
+          progression: { rule: 'double', increment: null },
+        },
+      ],
+    });
+
+    const deloadWorkout = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(1752),
+        status: 'completed',
+        endedAt: Date.now(),
+        routineId: routine.id,
+        isDeload: true,
+        name: 'Upper A',
+        exercises: [
+          {
+            key: kBench,
+            exerciseId: bench,
+            supersetGroup: null,
+            restSec: 120,
+            notes: '',
+            target: { sets: [], suggestion: null },
+          },
+        ],
+      }),
+    );
+    const s1 = await put(
+      'sets',
+      makeSetInput(deloadWorkout.id, kBench, bench, {
+        id: makeUuid(1753),
+        weight: { value: 90, unit: 'kg' },
+        reps: 8,
+      }),
+    );
+
+    const root = createRootRoute({
+      component: () => (
+        <>
+          <FinishSummarySheet
+            isOpen
+            onOpenChange={() => undefined}
+            workout={deloadWorkout}
+            sets={[s1]}
+            onDone={() => undefined}
+          />
+          <ToastRegion />
+        </>
+      ),
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([
+        createRoute({ getParentRoute: () => root, path: '/', component: () => null }),
+        createRoute({ getParentRoute: () => root, path: '/targets', component: () => null }),
+      ]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    render(<RouterProvider router={router} />);
+
+    await screen.findByRole('button', { name: 'Save as new routine' });
+    expect(screen.queryByRole('button', { name: 'Update routine template' })).toBeNull();
+  });
+
+  it('[TR-11] ShareSummaryButton pre-renders PNG on mount and invokes navigator.share on click without re-rendering', async () => {
+    const user = userEvent.setup();
+    const bench = 'fx:Barbell_Bench_Press_-_Medium_Grip';
+    const kBench = makeUuid(1760);
+
+    const workout = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(1761),
+        status: 'completed',
+        endedAt: Date.now(),
+        name: 'Quick Press',
+        exercises: [
+          {
+            key: kBench,
+            exerciseId: bench,
+            supersetGroup: null,
+            restSec: null,
+            notes: '',
+            target: { sets: [], suggestion: null },
+          },
+        ],
+      }),
+    );
+    const s1 = await put(
+      'sets',
+      makeSetInput(workout.id, kBench, bench, {
+        id: makeUuid(1762),
+        weight: { value: 85, unit: 'kg' },
+        reps: 6,
+      }),
+    );
+
+    const fakeCtx = {
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      textAlign: 'left',
+      textBaseline: 'top',
+      fillRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      measureText: (s: string) => ({ width: s.length * 14 }),
+      fillText: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeCtx);
+    const toBlobSpy = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) => {
+      cb(new Blob(['pre-rendered-png'], { type: 'image/png' }));
+    });
+    const shareSpy = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: vi.fn().mockReturnValue(true),
+    });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: shareSpy,
+    });
+
+    const exercisesById = new Map(
+      fixtureCatalog.exercises.map((row) => {
+        const ex = catalogRowToExercise(row);
+        return [ex.id, ex] as const;
+      }),
+    );
+
+    render(
+      <ShareSummaryButton
+        workout={workout}
+        sets={[s1]}
+        exercisesById={exercisesById}
+        prCount={1}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(toBlobSpy).toHaveBeenCalledTimes(1);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Share summary card' }));
+    await waitFor(() => {
+      expect(shareSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(toBlobSpy).toHaveBeenCalledTimes(1);
   });
 });
