@@ -932,6 +932,157 @@ describe('B6a fix round integration tests (Probes A–H & items 1–12)', () => 
     );
 
     it(
+      '[TR-3] Fix round 3 issue 1: add, tick, delete, add, tick, Undo keeps two live records on distinct orders (4000 and 5000), also after reload',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        const view = renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByLabelText(/Set 3 weight in kg, suggested 100/i, {}, { timeout: 5_000 });
+
+        // 1. Add set (order 4000) and tick it.
+        await user.click(screen.getByRole('button', { name: 'Add set' }));
+        await waitFor(() => {
+          expect(screen.getAllByLabelText(/weight in kg/i)).toHaveLength(4);
+        });
+        await user.click(
+          screen.getByRole('checkbox', { name: /Complete Set 4, Barbell Bench Press/i }),
+        );
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.order).toBe(4000);
+          expect(rows[0]?.completedAt).not.toBeNull();
+        });
+
+        // 2. Delete the stored Add-set row (order 4000): no suggestion remains at 4000.
+        await user.click(screen.getByRole('button', { name: 'Set 4 options' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Delete set' }));
+        await waitFor(async () => {
+          expect(screen.getAllByLabelText(/weight in kg/i)).toHaveLength(3);
+          expect(await getLiveWorkoutSets(activeWorkoutId)).toHaveLength(0);
+        });
+
+        // 3. Add set again and tick it: must receive a fresh order (5000), never reusing 4000.
+        await user.click(screen.getByRole('button', { name: 'Add set' }));
+        await waitFor(() => {
+          expect(screen.getAllByLabelText(/weight in kg/i)).toHaveLength(4);
+        });
+        await user.click(
+          screen.getByRole('checkbox', { name: /Complete Set 4, Barbell Bench Press/i }),
+        );
+        await waitFor(async () => {
+          const rows = await getLiveWorkoutSets(activeWorkoutId);
+          expect(rows).toHaveLength(1);
+          expect(rows[0]?.order).toBe(5000);
+          expect(rows[0]?.completedAt).not.toBeNull();
+        });
+
+        // 4. Undo inside the toast window restores the deleted 4000 record alongside 5000.
+        await user.click(await screen.findByRole('button', { name: 'Undo' }));
+        await waitFor(async () => {
+          const rows = (await getLiveWorkoutSets(activeWorkoutId)).sort(
+            (a, b) => a.order - b.order,
+          );
+          expect(rows).toHaveLength(2);
+          expect(rows.map((r) => r.order)).toEqual([4000, 5000]);
+          expect(rows.every((r) => r.completedAt !== null)).toBe(true);
+          expect(screen.getAllByLabelText(/weight in kg/i)).toHaveLength(5);
+        });
+
+        // 5. Reload (unmount + remount): both live ticked sets remain on distinct orders [4000, 5000].
+        view.unmount();
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByRole('heading', { name: 'Barbell Bench Press' }, { timeout: 5_000 });
+        await waitFor(async () => {
+          const rows = (await getLiveWorkoutSets(activeWorkoutId)).sort(
+            (a, b) => a.order - b.order,
+          );
+          expect(rows).toHaveLength(2);
+          expect(rows.map((r) => r.order)).toEqual([4000, 5000]);
+          expect(rows.every((r) => r.completedAt !== null)).toBe(true);
+          expect(screen.getAllByLabelText(/weight in kg/i)).toHaveLength(5);
+        });
+        expect(
+          screen.getByRole('checkbox', { name: /Mark Set 4 incomplete, Barbell Bench Press/i }),
+        ).toBeChecked();
+        expect(
+          screen.getByRole('checkbox', { name: /Mark Set 5 incomplete, Barbell Bench Press/i }),
+        ).toBeChecked();
+      },
+    );
+
+    it(
+      '[TR-3] Fix round 3 issue 2: dismissing suggested row 1 then Add set shows Previous "—" on the Add-set row while keeping 80×8 and 100×5',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByRole(
+          'button',
+          { name: /Copy previous 60×10 into Set 1/i },
+          { timeout: 5_000 },
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Set 1 options' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Delete set' }));
+
+        await waitFor(() => {
+          const prevButtons = screen.getAllByRole('button', {
+            name: /^(Copy previous |No previous record for )/i,
+          });
+          expect(prevButtons.map((b) => b.textContent)).toEqual(['80×8', '100×5']);
+        });
+
+        await user.click(screen.getByRole('button', { name: 'Add set' }));
+
+        await waitFor(() => {
+          const prevButtons = screen.getAllByRole('button', {
+            name: /^(Copy previous |No previous record for )/i,
+          });
+          expect(prevButtons.map((b) => b.textContent)).toEqual(['80×8', '100×5', '—']);
+        });
+      },
+    );
+
+    it(
+      '[TR-3] Fix round 3 issue 2: Add set then marking row 2 as Warm-up keeps Previous "—" on the Add-set row',
+      { timeout: 15_000 },
+      async () => {
+        const user = userEvent.setup();
+        const { activeWorkoutId } = await seedThreeRowHistoryAndActiveWorkout();
+
+        renderRealLogger(activeWorkoutId, 'en-US');
+        await screen.findByRole(
+          'button',
+          { name: /Copy previous 60×10 into Set 1/i },
+          { timeout: 5_000 },
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Add set' }));
+        await waitFor(() => {
+          const prevButtons = screen.getAllByRole('button', {
+            name: /^(Copy previous |No previous record for )/i,
+          });
+          expect(prevButtons.map((b) => b.textContent)).toEqual(['60×10', '80×8', '100×5', '—']);
+        });
+
+        await user.click(screen.getByRole('button', { name: 'Set 2 options' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Warm-up (W)' }));
+
+        await waitFor(() => {
+          const prevButtons = screen.getAllByRole('button', {
+            name: /^(Copy previous |No previous record for )/i,
+          });
+          expect(prevButtons.map((b) => b.textContent)).toEqual(['60×10', '—', '100×5', '—']);
+        });
+      },
+    );
+
+    it(
       '[TR-3] Fix round 2 issue 6: two stored sets sharing an order render both rows with no React duplicate-key warning',
       { timeout: 15_000 },
       async () => {
