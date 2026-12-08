@@ -6,12 +6,21 @@ if (nodeProcess) {
   nodeProcess.env.TZ = 'America/New_York';
 }
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+} from '@tanstack/react-router';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeDb, deleteDatabase, ensureMeta, getDb } from '@/db';
+import { contributions as targetsContributions } from '@/features/targets';
 import { formatDayHeading, todayDay } from '@/lib/dates';
 import { pendingLogEntries, resetLog } from '@/lib/log';
+import { resetQuietChunkForTests, retryableLazy, useReleaseTodayNotice } from '@/lib/quietLazy';
 import { TODAY_COPY } from './copy';
 import { CUSTOMIZE_TODAY_COPY } from './copy.sheet';
 import {
@@ -511,5 +520,87 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     );
     expect(emptyWrappers.length).toBeGreaterThanOrEqual(2);
     expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
+  });
+
+  it('releases notice reservation immediately when a hinted card settles on rendering null (N7)', () => {
+    vi.useFakeTimers();
+    const SettledNullNotice = () => {
+      useReleaseTodayNotice(true);
+      return null;
+    };
+    const { container } = render(
+      <TodayPage
+        todayCards={[
+          { id: 'targets.setup', title: 'Setup', order: 10, Component: SettledNullNotice },
+        ]}
+        quickActions={[]}
+        noticeHints={new Set(['targets.setup'])}
+        onNavigate={() => {}}
+      />,
+    );
+    expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
+  });
+
+  it('releases notice reservation immediately when a hinted lazy chunk rejects (N7)', async () => {
+    vi.useFakeTimers();
+    resetQuietChunkForTests();
+    const FailingLazy = retryableLazy(() => Promise.reject(new TypeError('chunk aborted')));
+    const FailingNoticeHost = () => (
+      <Suspense fallback={null}>
+        <FailingLazy />
+      </Suspense>
+    );
+
+    const { container } = render(
+      <TodayPage
+        todayCards={[
+          { id: 'checkin.due', title: 'Check-in', order: 10, Component: FailingNoticeHost },
+        ]}
+        quickActions={[]}
+        noticeHints={new Set(['checkin.due'])}
+        onNavigate={() => {}}
+      />,
+    );
+
+    // Flush microtasks for the rejected dynamic import — reservation drops immediately
+    // without waiting for CHUNK_FAILURE_GRACE_MS (1500 ms) or the 6 s safety timer.
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
+  });
+
+  it('releases checkin.due reservation via CheckInDueCard null path when no check-in is due (N7)', async () => {
+    await deleteDatabase();
+    await ensureMeta(getDb());
+    const checkInCard = targetsContributions.todayCards?.find((c) => c.id === 'checkin.due');
+    expect(checkInCard).toBeDefined();
+    const rootRoute = createRootRoute({
+      component: () => (
+        <TodayPage
+          todayCards={checkInCard ? [checkInCard] : []}
+          quickActions={[]}
+          noticeHints={new Set(['checkin.due'])}
+          onNavigate={() => {}}
+        />
+      ),
+    });
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    try {
+      const { container } = render(<RouterProvider router={router} />);
+      await waitFor(
+        () => {
+          expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
+        },
+        { timeout: 2000 },
+      );
+    } finally {
+      closeDb();
+      await deleteDatabase();
+    }
   });
 });

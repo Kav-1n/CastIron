@@ -105,28 +105,39 @@ export function AccountPage() {
   const signedIn = identity?.signedIn === true;
   const offline = !isOnline || syncStatus.state === 'offline';
 
+  // Bumped after "Sync now" so the summary is fetched again through the effect below, which owns the request.
+  const [summaryTick, setSummaryTick] = useState(0);
+
   useEffect(() => {
     if (!signedIn || offline) return;
-    let active = true;
-    void fetchAccountSummary().then((res) => {
-      if (!active) return;
+    // Aborted in the cleanup (unmount, sign-out, a new fetch): a request left running would be cancelled by the next
+    // document navigation, which WebKit reports as a console error (K42).
+    const controller = new AbortController();
+    void fetchAccountSummary({ signal: controller.signal }).then((res) => {
+      if (controller.signal.aborted) return;
       if (res.ok) {
         setSummary(res.summary);
       }
     });
-    return () => {
-      active = false;
+    // A document navigation (a reload, a typed address) cancels whatever is still running once the page goes away,
+    // and WebKit reports that as a console error. Aborting first, while the page is being hidden, avoids it.
+    const abort = () => {
+      controller.abort();
     };
-  }, [offline, signedIn, syncStatus.lastSyncAt]);
+    window.addEventListener('pagehide', abort);
+    window.addEventListener('beforeunload', abort);
+    return () => {
+      window.removeEventListener('pagehide', abort);
+      window.removeEventListener('beforeunload', abort);
+      abort();
+    };
+  }, [offline, signedIn, syncStatus.lastSyncAt, summaryTick]);
 
   const handleSyncNow = async () => {
     setSyncingNow(true);
     try {
       await syncNow();
-      if (!offline) {
-        const res = await fetchAccountSummary();
-        if (res.ok) setSummary(res.summary);
-      }
+      if (!offline) setSummaryTick((tick) => tick + 1);
     } finally {
       setSyncingNow(false);
     }

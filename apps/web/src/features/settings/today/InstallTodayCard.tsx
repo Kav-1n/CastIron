@@ -8,6 +8,7 @@ import { SINGLETON_IDS } from '@castiron/core/schema';
 import { useRecord } from '@/db';
 import { todayDay } from '@/lib/dates';
 import { dismissInstall, installDismissedUntil, isIosSafari, isStandalone } from '@/lib/install';
+import { useReleaseTodayNotice } from '@/lib/quietLazy';
 import { subscribeDeviceKey } from '@/lib/storage';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -25,9 +26,15 @@ export function InstallTodayCard() {
   );
   const [expanded, setExpanded] = useState(false);
 
-  if (!isIosSafari() || isStandalone()) return null;
-  if (!settingsRow || settingsRow.onboardingCompletedAt === null) return null;
-  if (dismissedUntil !== null && dismissedUntil >= todayDay()) return null;
+  const settledEmpty =
+    !isIosSafari() ||
+    isStandalone() ||
+    (settingsRow !== undefined &&
+      (settingsRow === null || settingsRow.onboardingCompletedAt === null)) ||
+    (dismissedUntil !== null && dismissedUntil >= todayDay());
+  useReleaseTodayNotice(settledEmpty);
+
+  if (settledEmpty || !settingsRow) return null;
 
   return (
     <Card title="Add Castiron to your Home Screen" variant="highlight">

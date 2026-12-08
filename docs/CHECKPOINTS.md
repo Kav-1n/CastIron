@@ -1551,3 +1551,151 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **UI-muscles** passed re-review 1 and its nits are fixed (`0aa7f4c`); the sheet is with Kavin, and it merges
   after his answer.
 - **Batch 7** (`be3df69`) reaches its 80-minute limit at about 09:03; batch 8 takes the head after it.
+
+## 2026-12-08 09:20 UTC — Batch 7 green and pushed; CH-1 nits merged; UI-refresh B and L1 in fix rounds
+- **Batch 7** (`be3df69`) ran to the end; its 9 E2E and 2 unit failures each passed alone, so `be3df69` (through
+  K37) is pushed. New: K42, a request cut off by the sign-out navigation that WebKit reports as an access-control
+  error; a Q-phase fix task aborts in-flight requests before the navigation.
+- **CH-1 nits** are merged (`dbb8740`; coordinator review): forced-colour cues, a guarded CLS bound, the test
+  label, the cue key hidden from screen readers and the week strip's minimum height. The initial route is
+  182.99 KB.
+- **UI-refresh:** Part B's review found 2 major, 4 minor and 3 nits (`9b81a11`); Part B fixes them, and its
+  screenshots wait for the fixes. Six set rows are accepted for B3; the seventh comes from Part A's bar hide.
+  Part A's cap is +1.3 KB with `PageHeader` in the shell-shared chunk, and it fixes Q1-BUG-1.
+- **L1** part 1: the verification found 2 major, 6 minor and 4 nits; fix round 1 fixed all 12 (`f0c0ae4`, with a
+  verify-before-rename check in the data download), and the verifier re-checks them.
+
+## 2026-12-08 09:40 UTC — L1 part 1 merged; K42 under way
+- **L1** part 1 passed re-verification 1 (0 major, 0 minor, 1 nit) and is merged (`325504d`, note `29ba5a9`):
+  `docs/self-hosting.md`, `docs/deploy-cloudflare.md`, and a size and SHA-256 check of each data download
+  before the rename, with 3 tries. The post-merge checks passed (tools/data Vitest 52, 182.99 KB). The
+  first-deploy checklist and the nit follow Q2's report; ADR-0004 item 11 was already corrected by its
+  2026-12-06 amendment.
+- **K42:** Claude Sonnet makes sign-out abort in-flight requests (branch `Kav1n/k42-signout-abort`), with a
+  deterministic WebKit spec and a break-and-revert proof; the next batch tests it after the coordinator's review.
+
+## 2026-12-08 09:55 UTC — UI-refresh A handed in and in review; batch 9 queued
+- **UI-refresh A** handed in `eea41f1` at 09:38: A1–A8, the routed follow-ups, the bar hide on its own logger
+  route at every width, `PageHeader` in the shell-shared chunk and Q1-BUG-1 (A9 waits for UI-glyphs). The
+  initial route is 184.16 KB (+1.17 KB of the +1.3 KB cap); Today's CLS medians are 0.0015–0.0149. Claude Opus
+  reviews it since 09:44, including callers' class overrides under Tailwind v4's order and the K36 helper.
+- **Batch 8** took the head at 09:33, `98b29d2` (P3 and the CH-1 nits), a minute before the L1 merge; L1 goes
+  to batch 9, queued at 09:50 (ticket 117, `ci-batch`, port 4925).
+
+## 2026-12-08 10:50 UTC — Batch 8 not green (K36); UI-refresh B passes; Q2 handed in and in verification
+- **Batch 8** (`98b29d2`, P3 and the CH-1 nits) ran 09:33–10:42: every stage passed except E2E (1025 passed, 92
+  skipped, 8 failed, all WebKit). FD-4, FD-7, FD-9 and `sync.spec.ts:285` and `:330` passed alone (`:330` on its
+  second try). Three fail every time, also alone, with K36's "Importing a module script failed":
+  `smoke.spec.ts:129` and `nutrition-library.spec.ts:341` on desktop WebKit and `account-flows.spec.ts:126` on
+  the iPhone. UI-refresh A's `quietLazy` fixes K36, and its fix round checks the three on WebKit. Nothing is
+  pushed (origin stays at `be3df69`).
+- **UI-refresh B** passed re-review 1 (`e3fe0cc`, addendum `1e27d6a`): the nine round-1 issues are fixed,
+  183.04 KB, six set rows. Two new minor issues (the forced-colours test also runs on iphone-webkit; the volume
+  preview does not wrap at 200% text) and the older 43 and 59 px header overflow at 320 px go to B8, after A's
+  merge. Ruling: forced colours are tested on Chromium only, as in `theme.spec.ts`.
+- **UI-refresh A**'s review (`05947c8`) found FIX NEEDED: 4 major (the check-in notice's height never reserved,
+  CLS 0.13 at 390 px; an empty box from stale boot hints; Prettier on `today/layout.ts`; Customize reorder on the
+  phone), 3 minor and 10 nits. Fix round 1 runs since 10:07 (fix code up to 184.45 KB; nits 5 and 6 become K43).
+- **Q2** handed in `a26e3fb` (tests and docs only): 41 controls (34 PASS, 3 PARTIAL, 3 not testable locally, 1
+  not tested: B9); 0 critical, 0 high and 3 low findings, each with a marked test; GO for the first deploy with
+  the report's §8 checklist. Claude Opus verifies it since 10:42 on `Kav1n/q2-verify` (merged with `f4154ef`).
+
+## 2026-12-08 11:00 UTC — K42 merged
+- **K42** merged as `49fc646` after the coordinator's review (claude-sonnet `ctx_3c6d4563dd09`, `0fa9222`):
+  sign-out pauses sync and aborts every request in flight before the logout (which is exempt), so no sync push
+  reaches the server after it; the transport reports `aborted` only for its own aborts, so a request the browser
+  cancels still counts as offline and is retried; the Account screens abort their requests on unmount and
+  `pagehide`. `e2e/signout-inflight.spec.ts` passes on all three projects and fails 9/9 with the fix reverted.
+  Post-merge: lint:changed, typecheck, the sync and account unit tests, build, 182.99 KB. Batch 9 tests it.
+- `sync.spec.ts:330` (two devices converge, iphone-webkit) stays flaky under load, also before K42: K44.
+
+## 2026-12-08 11:10 UTC — Q2 merged; its fix round and the L1 checklist round start
+- **Q2** merged as `bfa5145` with the verification note `a6c50bf` after verification PASS (claude-opus
+  `ctx_8e6cc3bb45a5`, `aa92c22`): all ten checks re-run, the three Low findings reproduced, every marker fails on
+  its finding's assertion and 3 of 3 product breaks caught; 0 blocker, 0 major, 3 minor, 6 nits. Two new
+  findings: Q2V-1 (Low, the per-IP auth limit keyed on the full IPv6 address) and Q2V-2 (Info, remove-data
+  leaves the `upc-*` caches). Post-merge: lint:changed, typecheck, the 8 security unit files, build, 182.99 KB,
+  `sw-and-signout.spec.ts` on desktop-chromium and iphone-webkit. Batch 9 tests it.
+- **Q2 fix** (gemini-4-carbon `ctx_a7b9431e1435`, `Kav1n/q2-fix` from `a6c50bf`, since 11:05): K45–K50 (the
+  five findings and the Node database file's 0644 mode), the verifier's test and report issues and ADR-0005's
+  dated amendment notes; at most +0.10 KB. The verifier re-checks it.
+- **L1 checklist** (claude-sonnet `ctx_5ace846005f2`, `Kav1n/l1-checklist` from `a6c50bf`, since 11:05): Q2's
+  first-deploy checklist with the verifier's eight corrections into `deploy-cloudflare.md` §4, a pointer in
+  §1.3 and the `--user-group` nit. The L1 verifier re-checks it; the preview steps go to Kavin after it, at a
+  batch-tested commit.
+
+## 2026-12-08 11:35 UTC — L1 checklist merged; UI-refresh A in re-review; B8 starts
+- **L1 checklist** merged as `f2b22cd` with the verification note `dc0ab2d` (docs only): `deploy-cloudflare.md`
+  §4 is the first-deploy security checklist from Q2's §8 with nine corrections (the ninth found by the author:
+  the logout check needs the protocol and client headers, or the server answers 426), with a pointer in §1.3.5,
+  six iPhone checks in §9 and `--user-group` in `self-hosting.md`. The verification (gemini-4-neon) found FIX
+  NEEDED (1 major: 4.3.2's bare curl of the data manifest cannot pass Cloudflare Access on the preview; 2 minor,
+  2 nits); fix round 1 (`75369c7`) fixed all five, and re-verification 1 passed with no issues.
+- **UI-refresh A** fix round 1 is in (`ed559cd`, 11:18): the four major issues fixed, 184.45 KB (the cap),
+  cold-load CLS 0.0077–0.0314, and K36's three WebKit tests pass. Claude Opus re-reviews it since 11:20
+  (`ctx_58481de271d5`). Kavin has the early look through Elilarasi since 11:17 (A's fix-round and B's contact
+  sheets); nothing from A or B merges without his OK on the final pictures.
+- **UI-refresh B8** (claude-opus `ctx_e02a2d1b28db`, since 11:27) starts on top of A's `ed559cd` and the
+  integration branch (`523ffed`) instead of after A's merge, to save a round: `PageHeader` on the training
+  pages, A's caps tokens, HistoryPage on `Card`, the FinishSummarySheet workaround removed, `SplitPane`
+  `listWidth`, the reviewers' minor issues, 0 px overflow on the 7 training routes at 320 px and 200% text, the
+  rows re-measured and every B screenshot retaken; at most 184.60 KB.
+- **Batch 9** (`523ffed`: K42 and Q2) runs in a heavy slot since 11:13; the three K36 failures are expected.
+- **K51** recorded: `account-flows.spec.ts:174` rejects the EFF list's four hyphenated words, a rare flake.
+- Disk: 15 GB free at 11:30; regenerable output removed in three merged, idle worktrees (1.7 GB), 18 GB free.
+
+## 2026-12-08 11:38 UTC — Disk: the clean-up permission was one-off
+- Elilarasi (11:35): Kavin's 06:26 clean-up permission was one-off. Nothing more is deleted, not even regenerable
+  output in merged worktrees, without his OK; she asks him at 15 GB free, and below 10 GB free new work pauses.
+  Finished worktrees are reused for new tasks. The 11:31 clean-up (three worktrees, 1.7 GB) came before this was
+  clear, and Elilarasi was told so she can tell Kavin.
+
+## 2026-12-08 12:10 UTC — UI-refresh A fix round 2; B8 in re-review; Q2 fix in re-check; K51 fixed
+- **UI-refresh A** re-review 1 (claude-opus, `aca2bcb`, 11:55): FIX NEEDED. Round 1's major issues 2–4 and most
+  minors and nits are fixed and K36's three WebKit tests pass, but the check-in notice's space is held for a
+  fixed 800 ms: under load the notice arrives after it (cold-load CLS 0.26 at 390 px and 0.14 at 1440 px against
+  the 0.05 target). Also `SplitPane`'s default class beats the Routines page's 340 px, an unhandled import
+  rejection at boot, and a nit. Fix round 2 runs since 11:56 (gemini-4-neon `ctx_76c737c74df6`); then re-review 2.
+- **UI-refresh B8** in (`99f9e82`, 12:03; claude-opus): `PageHeader` on six training pages (the logger keeps its
+  own header to keep the seventh set row), A's caps tokens, HistoryPage on `Card`, the Routines list at 340 px;
+  7 rows above the fold on both projects, 0 px overflow on the training routes at 320 and 390 px with 200% text
+  except the current muscle map's (gone once UI-muscles merges), 184.47 KB, all B screenshots retaken. The
+  gemini-4-neon re-review 2 runs since 12:06 (`ctx_0de0157ff8d7`).
+- **Q2 fix** in (`dcf1dd6`, 11:58; gemini-4-carbon): K45–K50 and the verifier's issues fixed, the database file
+  0600 on POSIX, the report's nine §8 corrections; 454 unit tests pass, +0.00 KB. The claude-opus verifier
+  re-checks it since 12:00 (`ctx_31c422ee75eb`).
+- **K51** fixed by the coordinator (`5fb9eb6`): the passphrase check accepts the EFF list's hyphenated words
+  (checked against all 7,776 words); batch 10 runs it.
+
+## 2026-12-08 12:25 UTC — Q2 fix merged; K52 found by batch 9; UI-refresh A's cap 184.55 KB
+- **Q2 fix** merged (`7fc33d7`, 12:12) with the re-check note (`359136c`, from `0715546`) after the claude-opus
+  verifier's PASS: Q2-1–Q2-3, Q2V-1 and Q2V-2 fixed and their repros gone, 3 of 3 deliberate breaks caught,
+  every check exits 0. Post-merge: lint:changed, typecheck, build and check:bundle pass (182.99 KB). K45–K50 are
+  fixed. Open from the re-check: R-1 low (K53) and R-2–R-7 info, none blocking.
+- **Q2 follow-up** dispatched (gemini-4-carbon `ctx_7851864879bb`, 12:20): R-1, R-2, R-4 and R-6 and the 0600
+  sentences for `self-hosting.md`; the coordinator reviews it. R-3 (`/body` at 200% text) goes to UI-refresh A.
+- **K52** recorded and dispatched (claude-opus `ctx_43711ba06f86`, 12:18): batch 9's AC-4 failure on
+  desktop-chromium is a real race since K42. The engine's stop at sign-out releases the sync lock at once, so
+  the second tab becomes leader and pulls after the logout (a 401 in the trace). The fix keeps the lock through
+  the operation, with a deterministic two-tab test.
+- **UI-refresh A** fix round 2 may reach 184.55 KB (+0.09 KB) to hold the notice's space until the card settles,
+  rather than move the observer into a lazy chunk, where the card could settle before it attaches.
+- **Batch 9** was at about test 720 of the iPhone project at 12:10. Failures so far: AC-4 (K52) and TR-1 (search
+  p95 54.7 ms) on Chromium, `checkin-flow.spec.ts:159` and `progress-exercise.spec.ts:100` on the iPhone (K36's
+  module import).
+
+## 2026-12-08 12:40 UTC — Q2 follow-up merged; R-3 to UI-refresh A; batch 10 can test a candidate merge
+- **Q2 follow-up** merged (`7b1afcd`, 12:36; `c7da406`). K53 is fixed: on `EPERM` or `EACCES` the Node server logs
+  one `db_mode_unchanged` warning (the octal mode, no path) and starts; other errors stay fatal. Also R-2 (three
+  Q2-report citations), R-4 (the /64 429 test on a fixed clock), R-6 (`deploy-cloudflare.md` §4.2 and §4.3.7: per
+  IPv4 address or IPv6 /64) and the 0600 sentences in `self-hosting.md`. Coordinator review: only the 7 allowed
+  files; my run of the 10 test files passed 107 of 107. Post-merge lint:changed, typecheck, build and check:bundle
+  pass (183.00 KB).
+- **R-3** went to UI-refresh A as an addition to fix round 2 (12:28): `/body` at 200% text must not scroll sideways
+  at 390 or 320 px, with an E2E check of the document's `scrollWidth`.
+- **Batch tooling:** the coordinator's batch script can now test a named commit, and batch 10's guard reads it from
+  its flag file. So batch 10 can test a candidate merge of UI-refresh A while Kavin looks at the final shots. The
+  integration branch is pushed only if the real merge's tree equals the tested tree.
+- **Batch 9** reached desktop-webkit at about 12:24. New failures: iphone-webkit `theme.spec.ts:865` in light and
+  dark (the Train axe sweep ran past its 90 s test timeout on its last page, History, at a load of about 45). Both
+  get rerun alone after the batch.

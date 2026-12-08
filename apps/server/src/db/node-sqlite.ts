@@ -1,8 +1,16 @@
+import { chmodSync, closeSync, openSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { consoleLogger, type Logger } from '../log.ts';
 import type { BatchResult, Db, Statement } from './types.ts';
 
 export interface NodeSqliteDb extends Db {
   close(): void;
+}
+
+export interface NodeSqliteOptions {
+  log?: Logger;
+  /** Test seam for `chmodSync` on POSIX. */
+  chmod?: (path: string, mode: number) => void;
 }
 
 // node:sqlite binds null | number | bigint | string | Uint8Array. Callers pass `unknown[]` to stay
@@ -10,11 +18,66 @@ export interface NodeSqliteDb extends Db {
 type SqlValue = null | number | bigint | string | Uint8Array;
 const bind = (params: unknown[] | undefined): SqlValue[] => (params ?? []) as SqlValue[];
 
+function readOctalMode(path: string): string | null {
+  try {
+    return (statSync(path).mode & 0o777).toString(8).padStart(4, '0');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ensures a file-backed SQLite database on POSIX is created and kept mode `0600` regardless of the
+ * process umask (SQLite copies the main database file's mode onto `-wal` and `-shm`). If `chmod`
+ * fails with `EPERM` or `EACCES` (for example when another user owns a writable database file), logs
+ * one `db_mode_unchanged` warning with the octal mode and no path and continues; `openSync` errors
+ * and any other `chmod` errors remain fatal. Never touches `:memory:` or Windows paths.
+ */
+function ensurePrivateDbMode(
+  path: string,
+  log: Logger,
+  chmod: (target: string, mode: number) => void,
+): void {
+  if (process.platform === 'win32' || path === ':memory:' || path === '') return;
+  const fd = openSync(path, 'a', 0o600);
+  closeSync(fd);
+
+  let unchangedCode: string | null = null;
+  let unchangedTarget: string | null = null;
+  for (const [index, target] of [path, `${path}-wal`, `${path}-shm`].entries()) {
+    try {
+      chmod(target, 0o600);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (index > 0 && code === 'ENOENT') continue;
+      if (code === 'EPERM' || code === 'EACCES') {
+        if (unchangedCode === null) {
+          unchangedCode = code;
+          unchangedTarget = target;
+        }
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  if (unchangedCode !== null && unchangedTarget !== null) {
+    log({
+      level: 'warn',
+      event: 'db_mode_unchanged',
+      mode: readOctalMode(unchangedTarget),
+      code: unchangedCode,
+    });
+  }
+}
+
 /**
  * Adapter over the built-in `node:sqlite` (`DatabaseSync`). `path` is a file path or `:memory:`.
- * Foreign keys are always on; file databases use WAL and a busy timeout so concurrent readers do not block.
+ * Foreign keys are always on; file databases use WAL, mode `0600` on POSIX, and a busy timeout so
+ * concurrent readers do not block.
  */
-export function createNodeSqliteDb(path: string): NodeSqliteDb {
+export function createNodeSqliteDb(path: string, options?: NodeSqliteOptions): NodeSqliteDb {
+  ensurePrivateDbMode(path, options?.log ?? consoleLogger, options?.chmod ?? chmodSync);
   const sqlite = new DatabaseSync(path);
   sqlite.exec('PRAGMA foreign_keys = ON');
   sqlite.exec('PRAGMA busy_timeout = 5000');

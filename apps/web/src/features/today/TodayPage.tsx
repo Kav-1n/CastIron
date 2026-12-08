@@ -13,7 +13,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import type { QuickActionContribution, TodayCardContribution } from '@/app/contributions';
 import { formatDayHeading } from '@/lib/dates';
 import { errorCode, log } from '@/lib/log';
-import { quietChunk, retryableLazy } from '@/lib/quietLazy';
+import { LazySlotReleaseContext, quietChunk, retryableLazy } from '@/lib/quietLazy';
 import { useCurrentDay } from '@/lib/useCurrentDay';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { Button } from '@/ui/Button';
@@ -41,6 +41,58 @@ const EMPTY_COLLAPSE_CLS = 'min-w-0 empty:hidden';
 const NOTICE_BASE_CLS = 'min-w-0 empty:rounded-[var(--radius-md)] empty:bg-surface-sunken';
 const LOW_INTAKE_SLOT_CLS = `${NOTICE_BASE_CLS} empty:min-h-[268px] lg:empty:min-h-[208px]`;
 const DEFAULT_NOTICE_SLOT_CLS = `${NOTICE_BASE_CLS} empty:min-h-[150px]`;
+
+interface NoticeSlotProps {
+  readonly id: string;
+  readonly reserve: boolean;
+  readonly slotClass: string;
+  readonly onRelease: (id: string) => void;
+  readonly children: ReactNode;
+}
+
+/**
+ * Stable slot wrapper for Today notice cards: holds a stable ref callback (N8) so re-renders
+ * never restart the MutationObserver or safety timer, and provides `LazySlotReleaseContext` so
+ * null-rendering cards or failed lazy chunks release the reserved height at once (N7).
+ */
+function NoticeSlot({ id, reserve, slotClass, onRelease, children }: NoticeSlotProps) {
+  const release = useCallback(() => {
+    onRelease(id);
+  }, [id, onRelease]);
+
+  const slotRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!reserve || !el) return;
+      if (el.childElementCount > 0) {
+        release();
+        return;
+      }
+      // Last-resort safety fallback if a hinted notice never mounts or reports empty.
+      const timer = setTimeout(release, 6000);
+      const obs = new MutationObserver(() => {
+        if (el.childElementCount > 0) release();
+      });
+      obs.observe(el, { childList: true });
+      return () => {
+        obs.disconnect();
+        clearTimeout(timer);
+      };
+    },
+    [reserve, release],
+  );
+
+  return (
+    <div
+      ref={reserve ? slotRef : undefined}
+      className={reserve ? slotClass : EMPTY_COLLAPSE_CLS}
+      onClickCapture={reserve ? release : undefined}
+    >
+      <LazySlotReleaseContext.Provider value={reserve ? release : null}>
+        {children}
+      </LazySlotReleaseContext.Provider>
+    </div>
+  );
+}
 
 /**
  * 44×44 px circular placeholder matching the icon-only `<TodaySyncBadge />` box so the phone Today
@@ -135,14 +187,14 @@ export function TodayPage({
     noticeHints?.size ? new Set(noticeHints) : null,
   );
 
-  const releaseHint = (id: string) => {
+  const releaseHint = useCallback((id: string) => {
     setReserved((prev) => {
       if (!prev?.has(id)) return prev;
       const next = new Set(prev);
       next.delete(id);
       return next.size ? next : null;
     });
-  };
+  }, []);
 
   useEffect(() => {
     return subscribeTodayCardsPreference(() => {
@@ -214,45 +266,23 @@ export function TodayPage({
     const CardComponent = card.Component;
     const element = <CardComponent />;
     const wrapped = renderCardWrapper ? renderCardWrapper(card.id, element) : element;
-    const reserve = isTodayNoticeCard(card) && reserved?.has(card.id) === true;
-    const slotClass =
-      card.id === 'targets.lowIntake' ? LOW_INTAKE_SLOT_CLS : DEFAULT_NOTICE_SLOT_CLS;
+    if (isTodayNoticeCard(card)) {
+      const slotClass =
+        card.id === 'targets.lowIntake' ? LOW_INTAKE_SLOT_CLS : DEFAULT_NOTICE_SLOT_CLS;
+      return (
+        <NoticeSlot
+          key={card.id}
+          id={card.id}
+          reserve={reserved?.has(card.id) === true}
+          slotClass={slotClass}
+          onRelease={releaseHint}
+        >
+          {wrapped}
+        </NoticeSlot>
+      );
+    }
     return (
-      <div
-        key={card.id}
-        ref={
-          reserve
-            ? (el) => {
-                if (!el) return;
-                const done = () => {
-                  releaseHint(card.id);
-                };
-                if (el.childElementCount > 0) {
-                  done();
-                  return;
-                }
-                // Safety fallback if a hinted notice ultimately renders null.
-                const timer = setTimeout(done, 6000);
-                const obs = new MutationObserver(() => {
-                  if (el.childElementCount > 0) done();
-                });
-                obs.observe(el, { childList: true });
-                return () => {
-                  obs.disconnect();
-                  clearTimeout(timer);
-                };
-              }
-            : undefined
-        }
-        className={reserve ? slotClass : EMPTY_COLLAPSE_CLS}
-        onClickCapture={
-          reserve
-            ? () => {
-                releaseHint(card.id);
-              }
-            : undefined
-        }
-      >
+      <div key={card.id} className={EMPTY_COLLAPSE_CLS}>
         {wrapped}
       </div>
     );
