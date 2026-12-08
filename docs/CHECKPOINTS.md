@@ -1517,3 +1517,15 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Batch 7** started at 07:43 UTC on `be3df69` (K37 plus docs).
 - **UI-glyphs** passed re-review 2; the sheets are with Kavin through Elilarasi, and it merges after his answer.
 - Reporting rule (Arasan, 07:43 UTC): questions for Kavin go only through Elilarasi.
+
+## 2026-12-08 08:15 UTC — K38 merged; P3 polish and L1 part 1 started
+- **K38** is merged (`b1eeb3a`, 08:00 UTC; coordinator review): both Check for update buttons in Settings go
+  through `checkForUpdate` in `app/pwa.ts`, never reject and say the outcome. 183.00 KB gzip (+0.05 KB); the
+  post-merge checks passed.
+- **P3** (Gemini Neon, the P2b author) started: the P2b review's open minors, the dismissal-row sweep for
+  discarded workouts and the update-check wording.
+- **L1** is split: part 1 (claude-sonnet, now) writes the Cloudflare deploy guide, private-preview section first,
+  and the self-hosting guide; part 2 (README and the user guide) follows UI-refresh, Q3 and Q4.
+- P2a review nits 1, 2, 4 and 5 go to UI-refresh Part B, which owns those training files.
+- **Batch 7**: the unit stage had two load failures (a 50 ms timing bound took 83 ms; a 30 s timeout); they are
+  rerun alone when the E2E stage ends.
