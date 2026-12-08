@@ -1896,3 +1896,31 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Kavin, 21:13** (`msg_a0deb7b389d7`): Gemini 4 Carbon may also author or review UI design work when it helps the
   design, paired with Opus; Opus and Neon stay the default, and Sonnet, Argon, Hydrogen and Flash stay off UI work.
   Recorded in MODEL_ROUTING with this update; no task moves (Q4 tests and measures, so it stays on Neon).
+
+## 2026-12-08 22:22 UTC — Batch 14 merged and pushed; K67 passed review; preview steps sent
+- **Batch 14** (`40e5c47`, heavy ticket 171, `ci-batch`, port 4925, 20:53:13–22:07:42, rc 1 from E2E): format, lint,
+  typecheck, the unit tests with coverage, the script tests, build, check:bundle (185.63 KB) and audit passed. E2E (1.1
+  h): 1272 passed, 2 failed, 109 skipped (the console-guard self-tests are expected `test.fail` cases).
+  `signout-multitab.spec.ts:223` [desktop-chromium] recorded a pull and a push from the leading tab: K67, a set-up race
+  in the test, shown by the coordinator's forced-timing probe (8 of 10 failed at the predicted click times, none of 10
+  at other times). `sync.spec.ts:330` [iphone-webkit] failed only its final console check on device B ("TypeError:
+  Importing a module script failed"; every sync assertion had passed) and passed alone in 13.8 s at a load of about 21:
+  K44, the module-import signature of batch 11 and K42's runs, most likely a lazy chunk cut by the test's offline toggle
+  and logged by React's error boundary. Error contexts in the coordinator's scratch (`batch14-failures`).
+- **Merged and pushed:** `84a96e0` (`--no-ff` of `40e5c47`; the tree differs from the candidate only in docs, and
+  format:check is clean) and the review notes `b582e9b` (K60 `22b4af3`, B `ef6546d`, the glyphs `163d5cb`, K57-K58
+  `e494653`, B11 `caf5ab1`, Q1 `69ec1a5`, K65 `372fad2` and `eb1e386`, K60-CLS `40575cf`; no `.shots`);
+  `ade9b84..b582e9b` pushed at 22:10. `ci-batch-last-green` is `84a96e0`.
+- **K67** (test only): `9086317` (fix `bdde86f`, claude-opus `ctx_68acf5fb8e93`, `ui-muscles-review`, from `40e5c47`):
+  `twoTabs` waits until the leading tab has finished the recovery-kit confirmation's sync (a pull at least 2 s after the
+  click, a push after it, nothing in flight, an empty outbox), and the strict assertion is unchanged; the forced probe
+  failed 5 of 6 before and passed 6 of 6 after. The coordinator's look found one gap for the reviewer (a pull from
+  another trigger before the debounced run fires could satisfy the first condition). Review PASS WITH NITS at 22:12
+  (gemini-4-neon `ctx_885bb677e36e`, `ui-refresh-a`, note `9e90642` on `Kav1n/k67-review`: 0 blocking, 0 major, 0 minor,
+  3 nits; the gap rated low, since the start-up pull ends before the click and a retry needs a failed request;
+  break-and-revert 3 of 6 failed and 6 of 6 passed; the spec 3 of 3 on each project). K67 joins the next batch; the nits
+  are follow-ups.
+- **Kavin:** the status `msg_8ab95e54488c` at 22:11 (batch 14 merged, with the two explained failures) and the preview
+  steps as a question at 22:11 (`msg_5f662f4190ea`: commit `b582e9b`, `docs/deploy-cloudflare.md` section 1 and the
+  section 4 "Preview" checks on his Windows laptop, his OK and his choice on Access); Elilarasi put it on his item 1.
+- **Disk:** 17,193 MB free at 22:22.
