@@ -3,6 +3,112 @@
 Worker: Antigravity, Claude Opus (took over from the Claude Sonnet worker, dispatch ctx_30ee17d23a63, at 04:12 UTC).
 Reviewer: Gemini Neon. Branch `Kav1n/ui-glyphs`, on top of the Sonnet snapshot `adc5591`.
 
+## Round 4 (Neon re-review 3 of `e1090b3`)
+Input: the third Neon re-review (lines 317 to 403 of the review note on `Kav1n/ui-glyphs-review`), verdict FIX
+NEEDED with 6 FAIL glyphs, 4 WEAK glyphs, a length-scale range that was too wide and an audit hole. This round
+redraws the six FAILs, sharpens the four WEAKs, narrows `k` to 0.95 to 1.18, fixes the audit's gap check and keeps
+squat, verticalPush, raise and generic byte-identical (checked by script against `e1090b3`). Lunge and conditioning
+keep their PASS poses; only their scale changed (1.37 → 1.18 and 1.25 → 1.18). The integration branch was not merged
+this round. Generator of record: `.shots/UI-glyphs/tools/mix.mjs` (round-4 builders in `cand.mjs`, the rest from
+`sil4.mjs`, all on the `r3lib.mjs` canon), emitted into `movementGlyphs.ts` by `emit4.mjs` (all gitignored).
+
+### Each glyph (k, fill of the disc diameter, what changed and why)
+| Glyph | Review | k | Fill | Round 4 |
+|---|---|---|---|---|
+| squat | PASS | 1 | 72.9 % | Byte-identical. |
+| hinge | FAIL | 1.12 (was 1.2) | 72.0 % | Redrawn: kettlebell deadlift in profile, shins vertical, hips pushed back, flat back 30° above horizontal with the head leading, the arm straight down to the kettlebell; the bell hangs under an open handle (a white window between hand and bell) and a white triangle shows between arm and legs. |
+| lunge | PASS | 1.18 (was 1.37) | 66.6 % | Same pose; proportions only. |
+| horizontalPush | FAIL | 1.18 (was 1.31) | 67.4 % | Redrawn: lying figure with the arm vertical, a slim side-on barbell 6.75 units above the shoulder (well over 3 units above the chest), bench pad 1.5 units below the torso on its post, simpler legs. |
+| verticalPush | PASS | 0.99 | 74.7 % | Byte-identical. |
+| horizontalPull | WEAK | 1.15 (was 1.14) | 72.1 % | Sharpened: the elbow flatter (upper arm 172°, forearm −15°) so the hand and the level cable sit higher; the cable keeps 2.50 units from the legs and 2.00 from the head; the elbow is clearly behind the torso. |
+| verticalPull | WEAK | 0.96 | 74.5 % | Sharpened: the uprights are gone (a plain bar), the legs spread from 10° to 12° so the shins part by more than 1.5 units. |
+| carry | FAIL | 0.96 | 73.0 % | Redrawn: front view, upright dumbbells clear of the legs, legs apart. Deviation below. |
+| core | WEAK | 1 (was 0.98) | 71.7 % | Sharpened: forearm plank on an incline of about 19.5° with the toes on the floor at the left and the forearm on the floor under the shoulder, a white triangle under the body. Round 3's builder had sent the legs up and back (toes in the air); fixed. |
+| conditioning | PASS | 1.18 (was 1.25) | 69.9 % | Same pose; proportions only. |
+| mobility | FAIL | 1.18 (was 1.41) | 67.9 % | Redrawn: sphinx (low cobra) in profile, pelvis and legs flat on the floor, chest arched up on the forearm, upper arm upright, head up. Deviation below. |
+| curl | FAIL | 0.99 (was 0.96) | 74.2 % | Redrawn: one-arm dumbbell curl from the front, upper arm by the side, forearm curled up and in (about 60°), a level dumbbell in the hand, a white pocket under the arm. Deviation below. |
+| extension | FAIL | 0.96 | 74.7 % | Redrawn: cable pushdown in profile, the elbow clear of the torso in front, the forearm pressing down and forward (20° below level), a vertical cable from the hand to a small centred top bar (3 units wide). Deviation below. |
+| raise | PASS | 0.95 | 74.3 % | Byte-identical. |
+| legIsolation | WEAK | 1.18 (was 1.24) | 69.7 % | Sharpened: a back pad set back from the torso with a gap, the seat on a post that overlaps seat and base, a separate base 1.75 units clear of the resting foot, the working shin raised under an ankle roller, the other leg hanging. |
+| generic | PASS | 1 | 72.9 % | Byte-identical. |
+
+Every figure is now 18 to 20.5 units on its larger side (65.6 to 74.7 % of the disc). Standing figures fill 72 to
+74.7 %; the compact poses that hit `k` 1.18 (lunge, horizontalPush, mobility, legIsolation, conditioning) fill 66.6 to
+69.9 %, as the review allowed (down to about 65 %).
+
+### Where the canon forced a deviation from the review's guidance
+The canon is fixed (head `r` 2.25 with its 1.5 neck gap, torso 4.5 wide, limbs 2.5 thick, segments 3.25 to 4.25 × k),
+and with `k` now capped at 1.18 some suggested poses do not fit the 1.5-unit clear-gap rule:
+- **carry, arms 32° instead of about 15°.** In a front view the hands sit beside the hips; at 15° a dumbbell or
+  kettlebell touches the thigh. Upright dumbbells clear the legs by 1.5 units from about 30°; kettlebells would need
+  about 42° and then read as a dress or skirt at 32 px (tried, rejected). So the arms angle out 32° with upright
+  dumbbells.
+- **mobility, sphinx instead of a straight-arm cobra.** A straight arm (3.5 + 3.25 × k) lifts the chest so high that
+  the head leaves the 22.5 canvas or the figure falls under 18 units wide; on the forearm the chest still arches up
+  clearly and the legs stay on the floor.
+- **curl, front view instead of a side view.** In profile the forearm folds over the upper arm and the dumbbell sits
+  on the head's neck gap; a 2-unit pocket is not possible there. From the front the arm curls beside the torso and
+  keeps a clear pocket.
+- **extension, pushdown instead of an overhead dumbbell extension.** Overhead, the upper arm runs through the head
+  disc at every angle the canon allows. The pushdown keeps the review's other option: elbow clear, forearm down,
+  cable ending at a small centred top bar. A wider top bar (1.25 or more each side) comes within 1.5 of the head.
+- **core incline about 19.5°** (inside the review's 18 to 22°); **hinge back 30°**, as asked.
+- **horizontalPull cable gap 2.50** (asked ≥ 2.5): the gap is set by the hand height, not by the leg angle.
+
+### Audit fix: the gap is measured along every exposed stretch (`movementGlyphAudit.ts`)
+Round 3's gap check measured the single narrowest crossing between two parts and excused the whole pair when a third
+part covered that point, so a slit that a third part covered at one end and left open further along passed (round
+3's horizontalPull, cable against thigh, and its curl). The new `exposedGap(p, q, others)` samples both outlines every
+0.125 unit; a place narrower than `MIN_GAP` 1.5 is hidden only when the middle of its crossing lies inside a third
+part. Exposed narrow places pass only as the short mouth of a joint (an armpit-like notch that continues under a
+third part, stays at least `MIN_JOIN` 1 wide and runs no more than the new `MAX_NOTCH` 2 units out from under it);
+without that allowance the unchanged squat fails (1.045), so the strict version was rejected. `MIN_EXTENT` 19.25 →
+18 so compact poses may fill about 66 % of the disc. Messages keep their format. New negative fixtures in
+`movementGlyphs.test.ts`: a partly covered slit (fails), the exact round-3 horizontalPull path (fails with
+`gap 1.25 between shape 0.3 and shape 0.4`), a short joint notch (passes), a long notch (fails), a 0.75 crack (fails).
+
+Break-and-revert proof (`.shots/UI-glyphs/tools/breakrevert.mjs`, output in `breakrevert-r4.txt`):
+- Round-3 shapes: old audit passes all 16; the new audit fails horizontalPull (`gap 1.25 between shape 0.3 and shape
+  0.4`) and curl (`gap 1.25 between shape 0.0 and shape 0.3`) and passes the other 14.
+- Round-4 shapes: both audits pass all 16.
+- Fixtures: partly covered slit old [] / new fail; fully covered gap both []; open gap both fail; short notch old
+  fail / new []; long notch both fail; crack both fail.
+- Revert: with the round-3 audit put back in place (only `MIN_EXTENT` set to 18) `movementGlyphs.test.ts` fails 1
+  of 77 (the negative-fixtures test: expected `gap 1.25 between shape 0.0 and shape 1.0`, received `[]`); with the
+  new audit restored all 77 pass.
+
+### Checks (targeted; no full CI this round)
+| Check | Result |
+|---|---|
+| Prettier `--check` on the 4 changed source files | clean |
+| `LINT_BASE=bcbc61d npm run lint:changed` | 0 problems (5 files; a first run flagged two `no-unnecessary-condition` errors from a closure-mutated flag, fixed by an inline loop) |
+| `npm run typecheck` | exit 0 |
+| Vitest `movementGlyphs.test.ts`, `MovementGlyph.test.tsx`, `MovementGlyph.integration.test.tsx`, `--maxWorkers=2` | 3 files, 104 tests passed |
+| `npm run build`; `npm run check:bundle` | PASS; initial route 183.00 KB gzip (round 3: 183.01; the glyphs are not on the initial route, the 0.01 is chunk-hash noise) |
+| `ExerciseDetailView-*.js` gzip | 7,231 B (`gzip -6`), 7,207 B (`-9`); round 3 about 7,033 |
+| Glyph markup at 28 px | largest 774 B (carry; round 3 771 B) of the 800 cap; whole set 1,906 B gzip at level 9 (round 3 1,758) of the 3 KB cap |
+| `e2e/training-glyphs.spec.ts` desktop-chromium, `GLYPH_SHOT_SCHEME=light` then `dark`, `--workers=1`, nice, timeout | 4 passed, 4 passed (shots saved, 16 app shots, all md5s unique) |
+| `e2e/training-glyphs.spec.ts` iphone-webkit, `--workers=1` | 3 passed, 1 skipped (the Chromium-only shot test) |
+| `e2e/progress-exercise.spec.ts` desktop-chromium, `--workers=1` | 5 passed |
+
+### Pictures (`.shots/UI-glyphs/`, gitignored; round-3 set moved to `round3-e1090b3/`)
+- `before-after-1x.png`, `before-after-2x.png`: round 3 (e1090b3) → round 4 in the 32/40/56 discs, light, dark,
+  increased contrast and forced colours; changed glyphs tagged.
+- `contact-sheet-1x.png`, `contact-sheet-2x.png`: every round-4 glyph in its discs, four themes plus forced colours.
+- `lucide-comparison.png`: the glyphs beside the Lucide icons the app uses.
+- `library-list-*` and `library-detail-*` at 1440×900, 390×844 and 200 % text at 390 and 320, light and dark.
+- `CHANGED-round4.txt`: the list of changes.
+I looked at every glyph at 32 px in light, dark, increased contrast and forced colours beside the PASS glyphs: all
+sixteen read as distinct silhouettes; the curl and extension are the closest pair (both standing, one arm working)
+and stay apart by the dumbbell against the vertical cable.
+
+### Open issues
+- The four canon deviations above (carry 32°, sphinx, front-view curl, pushdown) are for Neon re-review 4 to judge.
+- Simplification (nit 13) only partly done: horizontalPush (528 → 510 B at 28 px), verticalPull (671 → 644 B,
+  uprights removed) and conditioning (741 → 708 B) got shorter, but the redrawn carry (603 → 774 B, now the largest),
+  curl (526 → 678 B) and legIsolation (472 → 648 B) gained equipment detail the review asked for; the set grew from
+  1,758 to 1,906 B gzip. Both stay inside their caps (800 B, 3 KB).
+
 ## Redraw round 3: filled silhouettes (Kavin, 2026-12-08)
 Kavin asked for a change of style for the 16 movement glyphs only: filled solid pictograms drawn for Castiron, one
 family with the same proportions, solid ink in `currentColor`, readable at 32 px in light, dark and forced colours.
