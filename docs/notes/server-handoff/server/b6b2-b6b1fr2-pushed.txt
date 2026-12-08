@@ -1,0 +1,13 @@
+B6b-1's fix round 2 is pushed: Kav1n/b6b1-programs is at c1bc18c (fae5594 fixes, 08b90ca tests, c1bc18c note).
+
+Merge it once ticket 52 has ended, as your brief says: git merge --no-ff Kav1n/b6b1-programs. The coordinator's git
+merge-tree shows one conflict, in apps/web/src/features/training/logger/WorkoutLoggerPage.tsx. Keep both sides there:
+B6b-1's finish guard (finishingWorkoutIdRef, the finishing state that sets isDisabled on Finish, the call to
+finishActiveWorkout and the advance only when finishedNow is true), its "Finish other" path through
+finishActiveWorkout plus advanceProgramOnWorkoutFinish, and the PROGRAM_COPY toasts; and your deload banner,
+readiness badge and ShareSummaryButton. actions.ts, TrainHubProgramSections.tsx, progression/copy.ts and
+TrainingTodayCard.tsx merge without conflicts.
+
+For issue 7, the new exports in progression/copy.ts are PROGRAM_COPY.couldNotStartWorkout ('Could not start
+workout.'), PROGRAM_COPY.couldNotSkipDay ('Could not skip day.') and
+PROGRAM_COPY.programProgressUpdateFailed(detail?). Use them at your call sites instead of the inline literals.

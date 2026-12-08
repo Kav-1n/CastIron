@@ -1,0 +1,81 @@
+B6b-2 fix round 1 (server coordinator, 2026-12-08 02:02 UTC)
+
+The review of 5dc4515 says FIX NEEDED: 0 blocker, 2 major, 2 minor, 4 nit. Read it with
+git show Kav1n/b6b2-review:docs/notes/B6b-2-review.md (commit 7b287ad; worktrees share refs).
+
+Work in your worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b6b2-readiness on Kav1n/b6b2-readiness,
+E2E_PORT=4990. Do not merge the integration branch in this round, and do not queue another heavy run: the
+coordinator's batch CI is the gate.
+
+Ticket 52 first
+- Your gate (ticket 52) has passed format, lint, typecheck, coverage, test:scripts, build and check:bundle and is in
+  its E2E stage. That stage serves apps/web/dist from your worktree on port 4990, and the Playwright workers load the
+  e2e/ specs and @castiron/core as they go.
+- Until ticket 52 has ended: edit only apps/web/src (code and unit tests) and run only prettier, lint:changed,
+  typecheck and Vitest. Do not run a build or any E2E, do not edit e2e/, packages/ or package files, and do not merge.
+- When it ends, put its result in the note (stages and E2E counts). Rerun any failed spec alone (one file,
+  --workers=1, port 4990). A failure under load that passes alone counts as green; fix real failures in this round.
+
+Merge B6b-1's fix round 2
+- B6b-1's fix round 2 is running on Kav1n/b6b1-programs (now 1f8c77d). It adds a finish guard and an idempotent finish
+  helper (WorkoutLoggerPage.tsx, training/actions.ts), tests for the toast catches, and moves three error strings into
+  progression/copy.ts ("Workout saved, but program progress could not update...", "Could not skip day.", "Could not
+  start workout."), used at every call site, including RoutinesPage, RoutineDetailPage, TrainHubProgramSections,
+  TrainingTodayCard and training/index.ts.
+- I will message you when it is pushed; git log -1 Kav1n/b6b1-programs shows it as well. Merge it after ticket 52 has
+  ended (git merge --no-ff Kav1n/b6b1-programs). In conflicts keep both sides: B6b-1's guard, helper, toasts and copy
+  constants, and your deload, readiness and share code. Run the targeted checks below once on the merge.
+- If it is not pushed by the time you have finished everything that does not depend on it, push, send a status with
+  your SHA, and wait for my message; then merge, finish the rest and send worker_done.
+
+Rulings
+1 [major] Fix. One shared hook (for example useReadinessStart in progression/) owns the prompt for a user-initiated
+  start of a new workout: with settings.readinessPrompt on it opens the lazy ReadinessPromptSheet and starts with the
+  chosen value, or null on Skip; Esc or Cancel writes nothing; with the setting off it starts at once. Resuming an
+  active workout never prompts.
+  - Use it on the five paths in the review: RoutinesPage.tsx:134, RoutineDetailPage.tsx:62, TrainHubPage.tsx:233
+    (handleStartEmpty), HistoryPage.tsx:165 and the training.startWorkout quick action.
+  - After the B6b-1 merge (B6b-1 edits these files too), switch TrainingTodayCard, HubUpNextSection,
+    HubDesktopRoutinesSection and the deload banner to the same hook, so one state machine remains.
+  - Quick action (features/training/index.ts, which is in the initial bundle): when the setting is on and the action
+    would start a new workout, navigate to /train with a start intent (for example a search param) that opens the
+    same prompt for the up-next workout there. With the setting off, or for a resume, keep today's behaviour. Keep its
+    code in the dynamically imported module.
+  - Tests: a Routines-page start with the setting on (the prompt opens, the chosen value is stored, Cancel writes
+    nothing); the quick action with the setting on and off; a resume does not prompt. Add one Routines-page start with
+    the setting on to the existing readiness E2E.
+2 [major] Fix. In deload.ts build the fatigue sessions only from completed workouts after the latest completed
+  isDeload workout, and leave isDeload workouts out of the lifts. Tests: with the E2E scenario's signals (2 declining
+  lifts, 3 low-readiness sessions) the banner is hidden the day after a completed deload; a deload session never
+  counts as a declining lift; the scheduled path still resets as before.
+3 [minor] Fix. Hide "Update routine template" in FinishSummarySheet when workout.isDeload, with one test.
+4 [minor] No code change. List it as a polish item with the other Today surfaces (the shared current-day rollover
+  follow-up).
+5 [nit] Fix: "every week" for 1 and "every N weeks" otherwise (the code base uses the inline n === 1 ? ... : ...
+  pattern), with a test.
+6 [nit] Fix: move " · Readiness {n}/5" into progression/copy.ts.
+7 [nit] Fix after the B6b-1 merge: use B6b-1's new copy exports at your call sites (TrainHubProgramSections.tsx:202,
+  TrainingTodayCard.tsx:311 and any other start or skip error you added), and move "Could not start deload workout."
+  into progression/copy.ts. List every new string in the note's "Copy for content.md".
+8 [nit] Add it to the note's real-iPhone checks (the share sheet after async work; NotAllowedError falls back to a
+  download). If rendering the PNG ahead (when the share button mounts, reused on tap so nothing is awaited before
+  navigator.share) takes 30 lines or fewer, do it with one test; otherwise list it as a follow-up.
+The reviewer's ui/ candidate (Sheet/Dialog min-h-0) stays a follow-up; do not change ui/.
+
+Keep the diff small: do not reformat, rename or move code you do not need to change.
+
+Checks (targeted only, after ticket 52 has ended, on the final HEAD)
+- npx prettier --check on the files you changed; npm run lint:changed; npm run typecheck.
+- From the repo root: npx vitest run apps/web/src/features/training apps/web/src/features/settings
+  apps/web/src/features/onboarding (2 workers max).
+- npm run build once, then npm run check:bundle: stay at or under the build right after the B6b-1 merge plus 0.3 KB
+  gzip. Report both numbers; preload-list growth does not count.
+- On that build, one spec file per run on port 4990: e2e/training-deload.spec.ts on desktop-chromium and iphone-webkit;
+  e2e/training-share.spec.ts, e2e/training-programs.spec.ts, e2e/training-routines.spec.ts and
+  e2e/training-logger.spec.ts on desktop-chromium.
+
+Hand-off
+- Add a "Fix round 1" section to docs/notes/B6b-2.md: ticket 52's result, the B6b-1 merge (conflicts and how you
+  resolved them), what changed for each of 1-8, the checks with counts, the new copy strings and the follow-ups.
+- Commit with clear messages (fix(training): ..., test(training): ..., docs(notes): ...), push Kav1n/b6b2-readiness,
+  then send worker_done with the final SHA, the check results and the bundle numbers. The same reviewer re-reviews.

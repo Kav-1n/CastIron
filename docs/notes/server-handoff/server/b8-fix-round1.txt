@@ -1,0 +1,79 @@
+B8 fix round 1 (server coordinator, 2026-12-08 02:25 UTC)
+
+The review of 7a728e2 says FIX NEEDED: 0 blocker, 2 major, 2 minor, 2 nit. Read it with
+git show Kav1n/b8-review:docs/notes/B8-review.md (commit cb024a4; worktrees share refs).
+
+Work in your worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b8-settings on Kav1n/b8-settings,
+E2E_PORT=4995. Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4995
+
+Ticket 57 first: cancel it
+- Your queued gate (heavy.sh ticket 57, waiting since 01:49) would test 7a728e2, which this round changes. Stop the
+  background task that runs it, then check with heavy.sh --status that ticket 57 is gone. If a process of yours is
+  left, kill it by PID only after checking that /proc/<pid>/cwd is inside b8-settings (never by pattern or port).
+- Do not queue another full CI or a coverage run. Since 23:50 fix rounds run targeted checks; my batch CI on the
+  merged result is the gate. Keep features/settings and features/account above their 80% line thresholds by testing
+  every new branch.
+
+Merge integration
+- git merge --no-ff Kav1n/feat-fitness-nutrition-app (the local branch, at 4fd5201). Since your last merge it has
+  BND-preload's review merge (same code as the bundle-preload you merged, plus its note), the sync E2E fix 1ef93d7
+  (OFFLINE_FETCH in e2e/sync.spec.ts also allows /data/, because the boot catalog check fetches
+  /data/manifest.json), docs, and B6b-1 (routines and programs, merged at 4fd5201). git merge-tree shows no conflict,
+  including e2e/sync.spec.ts; keep the /data/ allowance in your version of that spec. No lockfile change, so no npm ci.
+- Integration 4fd5201 alone builds to 183.55 KB gzip (check:bundle).
+
+Rulings
+1 [major, bundle] Not waived as it stands. First attribute B8's growth module by module (the check:bundle module list
+  on 4fd5201 against your merged HEAD, or the build's chunk stats) and put the table in the note. Then trim the eager
+  surface:
+  - Required: the sidebar's SyncBadge. DesktopSidebar renders it only at lg and up, but its code ships to every
+    iPhone on the first load. Put it behind a lazy host (React.lazy, or the hosts.tsx pattern) with a Suspense
+    fallback that reserves the same size, so the sidebar does not shift and nothing is announced while it loads.
+    Move useSyncStatus into the lazy part if only the badge needs it. Tests: the sidebar shows the badge once the
+    lazy module resolves, and ui/SyncBadge.tsx is no longer in the initial-route module list.
+  - Then anything else the table shows that only lazy pages, desktop-only popovers or later interactions need.
+  - Goal: B8 at most +3.5 KB over integration, so check:bundle at or under 187.05 KB gzip after the merge. Do not
+    change vite.config.ts chunking (K32), training/index.ts or ui/ for this. If the rest needs one of those, stop at
+    the number you reach and list the remaining items with their sizes; the training re-export (0.49 KB) and chunk
+    grouping go to the polish task and Q4, and I decide on the rest.
+2 [major, tests] Restore the dropped app/pwa.test.ts tests next to the new ones (the FakeWorkbox of 2fc94e0):
+  registering /sw.js runs the first checkForUpdate; no service-worker support is a no-op; a registration failure logs
+  pwa register.failed and does not throw; applyUpdate acts only when an update is waiting and is a no-op before
+  registration; the controlling event reloads only after this user applied the update (never because another tab
+  updated); listeners unsubscribe; the lib/updateStatus store stays in sync. Each test must fail if its rule breaks.
+3 [minor, share fallback] In features/settings/download.ts, any navigator.share rejection other than AbortError falls
+  back to the <a download> path (the file is already built), so the photo ZIP and the recovery kit still save, and
+  the "Couldn't package" error no longer shows for a built file; AbortError stays silent. Tests: NotAllowedError
+  falls back with no error toast; AbortError does nothing. Add the iPhone Home Screen share check to the note's
+  real-iPhone list.
+4 [minor, training barrel] No change in B8. The polish task adds a plain public re-export of searchExercises in
+  training/index.ts. List it in the note's follow-ups.
+5 [nit, attention codes] Follow-up: exporting the engine's attention codes is B4b's sync/ code; list it. If
+  sync/engine.ts and account/errors.ts already export those messages as constants, add one test that runs
+  classifySyncAttentionMessage over each of them, so a copy edit fails a test instead of turning into 'other'.
+6 [nit, CSV import] Fix the decimal comma: a weight or distance such as "82,5" in a quoted field reads as 82.5, with a
+  test. Duplicates: when the preview finds workouts that match ones already stored (same start time to the minute and
+  same name), it says how many and skips them by default, with a test. If that takes more than about 60 lines, list it
+  as a follow-up instead.
+The reviewer's unverified items (Web Share in a Home Screen app, Argon2id timing on a phone, deploy-only items) stay
+on the note's real-iPhone and deploy lists.
+
+Keep the diff small: do not reformat, rename or move code you do not need to change. Put new user-facing text in the
+feature copy files and in the note's "Copy for content.md".
+
+Checks (targeted only, on the final HEAD)
+- npx prettier --check on the files you changed; npm run lint:changed; npm run typecheck.
+- npx vitest run apps/web/src/app apps/web/src/features/settings apps/web/src/features/account
+  apps/web/src/lib/storage.test.ts apps/web/src/sync (2 workers max).
+- npm run build once, then npm run check:bundle: report the number, the change against 183.55 KB and the table.
+- On that build, one spec file per run on port 4995: e2e/shell.spec.ts, e2e/account-flows.spec.ts,
+  e2e/data-portability.spec.ts, e2e/settings-general.spec.ts, e2e/about-diagnostics.spec.ts and e2e/sync.spec.ts on
+  desktop-chromium; e2e/shell.spec.ts and e2e/account-flows.spec.ts on iphone-webkit with nice -n 10 --workers=1. A
+  WebKit failure that passes when rerun alone with --workers=1 counts as load (K24, K36); report both runs.
+
+Hand-off
+- Add a "Fix round 1" section to docs/notes/B8.md: ticket 57 cancelled, the merge, what changed for each of 1-6, the
+  attribution table and the bundle numbers, the checks with counts, new copy strings and follow-ups.
+- Commit with clear messages (fix(settings): ..., test(app): ..., docs(notes): ...), push Kav1n/b8-settings, then send
+  worker_done with the final SHA, the check results and the bundle number. The same reviewer re-reviews.
