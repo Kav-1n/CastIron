@@ -478,3 +478,219 @@ Checked today-390-*, today-1440-*, today-320-*, today-usual-* and tabbar-390-for
 no grey box, 16 px from quick actions to the first card, check-in card first in the main column at 1440, rail
 cards on the right, forced-colours tab bar marks only the current tab (Highlight fill, bold label) and the rest
 have no visible border. They are ready for Kavin visually. If N1's fix changes Today's layout, retake today-*.
+
+## Re-review 2
+
+VERDICT: FIX NEEDED
+
+Reviewer: Claude Opus (task_672556b7afd3). Merged `origin/Kav1n/ui-refresh-a` at 110eca6 into this branch (merge
+42e56dc), then R-3b at 82b7189 (merge 71b5952). Reviewed `git diff ed559cd..82b7189` (13 files; commits 4b6b527,
+2728b8b, 110eca6, 2050ac8, ac329b7, 82b7189) against re-review 1 and coordinator additions R-3 and R-3b. Logs in
+`/tmp/uira3/`; probes in `.shots/UI-refresh-A-review/` (not committed).
+
+### Summary
+
+Fix round 2 and R-3b close N2, N3, R-3 and R-3b, and the reserve now ends when the notice card mounts, which works
+whenever the hint arrives. Two things keep it from a pass:
+
+- The boot hint itself loses the 300 ms race under the brief's network profile in every run, and under CPU
+  throttling on a busy server in many runs, so no reserve is drawn and CLS is 0.15 to 0.24 at 390 (N5, major; the
+  unfinished part of N1). The author's own throttled guard failed in their run and in mine.
+- `npm run lint:changed` against the integration base fails on the new spec line (N6, major; `npm run ci` fails).
+
+Counts: re-review 1 issues fixed 3 (N2, N3, nit N4 superseded by N5), partly fixed 1 (N1 major); coordinator
+additions fixed 2 (R-3, R-3b). New: 2 major, 1 minor, 3 nits.
+
+### Status of re-review 1 issues and additions
+
+- N1 (major, reserve on an 800 ms timer): **partly fixed**. The timer is gone; the reserve now ends on the first
+  child in the slot, on click, or after a 6 s safety timeout (`TodayPage.tsx:223-246`). When the hint arrives this
+  holds: in r3hint the one unthrottled 1440 run that won the race reserved at 1606 ms, the notice landed at 2828 ms,
+  the reserve ended at 2852 ms, CLS 0.0075. But the hint usually does not arrive in time (N5).
+- N2 (minor, SplitPane overrides 340px): fixed. Probe r3split at 1440: /train/routines `340px 780px`; /settings and
+  /settings/general `260px 860px` (/settings/units has no SplitPane).
+- N3 (minor, unhandled import rejection): fixed. `boot.ts:205` attaches `.catch(() => null)` at creation, and
+  `boot.test.ts` covers an early import rejection. Break-and-revert below.
+- N4 (nit, hint deps inside the race): superseded by N5, which is what it warned about.
+- R-3 (`/body` 200%-text overflow): fixed. At 110eca6 and at 82b7189, `scrollWidth` equals `clientWidth` at 390 and
+  320, 100% and 200% text; the table scrolls in its own wrapper; the chart stays in its card (list below).
+- R-3b (Card-wide clip): fixed. `git diff ed559cd 82b7189 -- apps/web/src/ui/Card.tsx` is empty; both
+  `overflow-x-auto` wrappers that hold `sr-only` text are `relative` (`WeighInHistory.tsx:53`,
+  `TodayWeightCard.tsx:161`), and the scrollers report `pos=relative`. The author's break-and-revert (551 px
+  `scrollWidth` without `relative`) matches what the clip used to hide.
+
+### New issues
+
+#### N5. Major: the notice hint misses the 300 ms boot race on slow links, so the reserve is never drawn
+
+- Where: `apps/web/src/app/boot.ts:203-215` (import starts after `openDb`, 300 ms race after the snapshot) and
+  `apps/web/vite.config.ts:185-188` (`resolveDependencies` returns `[]` for JS, so lazy chunks get no preload list).
+- Cause: `noticeHints` is fetched first, and only when it has run are its static deps `goals`, `checkin` and
+  `install` requested, so the hint needs two serial round trips. In r3hint (check-in due, network profile, 390) a
+  typical run was `noticeHints 2193-2403`, then deps `2407-2624` ms, against h1 at about 2620 ms: about 430 ms,
+  over the 300 ms budget. The project-wide `resolveDependencies` choice is deliberate (comment at
+  `vite.config.ts:178-184`); this import is where its round trip costs layout.
+- Evidence: in every probe cell `reserveOn` was 0 of 5, i.e. the hint was never applied. Five true-cold runs per cell,
+  fresh context, cache cleared, service worker blocked:
+  - network 150 ms / 1.6 Mbps, check-in due: 390 **0.1455**, 1440 **0.0555**; low intake: 390 **0.2145**, 1440
+    **0.069**. Every hinted run fails the 0.05 budget at 390 (20 of 20 with and without my diagnostic observer).
+  - CPU 4x, check-in due: 390 **0.1455**, 1440 0.0088 to 0.0564 depending on load; low intake: 390 **0.2298** to
+    **0.2356**, 1440 0.0055 to **0.0741**. Full lists below.
+  - The author's guard (CPU only) failed in my run on the per-run 0.1 limit (390 check-in due run 5 **0.1554**) and
+    in the author's own R-3b run (390 low intake runs up to 0.2357; rerun medians 0.1556 and 0.2295).
+- Effect: on a real iPhone with a cold cache, the common first-visit case, the check-in and low-intake notices push
+  Today down by about 150 to 280 px after first paint.
+- Fix (any one that makes the hint a single early request):
+  - make `noticeHints` self-contained or import only initial-route modules, so it is one fetch; or
+  - preload its deps explicitly (exempt this import from `resolveDependencies`, or issue the dep imports in parallel
+    in boot); and
+  - start the import before `openDb`, in parallel with it, so its fetch overlaps the IndexedDB open;
+  - optionally fall back to the last-seen notice ids in `localStorage` when the race is lost.
+  - Add a network-profile cell (150 ms latency, 1.6 Mbps) to the guard; CPU throttling alone passes or fails with
+    server load, which is why it did not catch this reliably.
+
+#### N6. Major: lint fails on the new CLS diagnostic in the spec (CI gate)
+
+- Where: `e2e/ui-refresh-today.spec.ts:227` (commit 4b6b527): `${String(n.className).slice(0, 40)}`.
+- Evidence: `LINT_BASE=dbb8740 npm run lint:changed` exits 1 with `227:39 error ...
+  @typescript-eslint/no-unnecessary-type-conversion`. The author ran it with `LINT_BASE=110eca6` for R-3b, which does
+  not include the spec, so it was missed. `npm run ci` lints the whole repo and will fail.
+- Fix: `${(n.getAttribute('class') ?? '').slice(0, 40)}`. `className` on an SVG node is an `SVGAnimatedString` (the
+  diagnostic prints `svg.[object SVGAnimatedString]` today), so `getAttribute` is also more correct.
+
+#### N7. Minor: a hinted card that renders nothing, or whose chunk fails, holds a grey box for 6 s, then shifts
+
+- Where: `TodayPage.tsx:234` (6 s safety timer is the only release when the slot stays empty).
+- Evidence:
+  - r3null (390, `targets.setup` hinted but the card renders null): a 150 px `empty:bg-surface-sunken` box
+    (rgb(234, 237, 242)) is visible from 2.7 s to 7.0 s; reserve off at 7209 ms, then a 0.1182 shift at 7210 ms.
+    CLS 0.1221.
+  - r3chunkfail (390, `CheckInDueCard` chunk aborted): reserve 922 to 6910 ms, then a 0.1195 shift at 6911 ms.
+    CLS 0.1506.
+- Effect: rare (the hint and the card normally agree), but when it happens the user sees an empty box for seconds
+  and then a full-height jump, worse than no reserve. No test covers this path.
+- Fix: have the card or its data hook report "settled, rendering nothing" through a small context, and release at
+  once on a chunk error (the lazy wrapper's error path); keep the long timer only as a last resort. Add a unit test
+  for the null case.
+
+#### Nits
+
+- N8. The slot `ref` at `TodayPage.tsx:223-246` is an inline function, so every TodayPage render calls the old
+  cleanup and the new ref, which restarts the 6 s timer and the observer. It works, but a render loop during load
+  could postpone the release. Use a stable callback per id (e.g. a `useCallback` map or a small `NoticeSlot`
+  component).
+- N9. `noticeHints.ts` repeats the day-intake aggregation instead of reusing core's; it counts negative kcal entries
+  that core `dayTotals` skips, so the low-intake hint can disagree with the card. Share the helper or add a parity
+  test.
+- N10. At 320 px and 200% text, the "Open progress photos" link (`BodyPage.tsx:144-147`, `LINK_BUTTON_CLASS` at
+  `features/body/chrome.tsx:80-81`, `inline-flex px-4` with no `max-w-full`) spans 57-298 px in a card spanning 32-288
+  px: 10 px past the card border (visible in `r3body-r3b-320-200.png`). The page does not scroll and nothing is hidden
+  since R-3b removed the clip. `chrome.tsx` is unchanged since efb4109, so this is likely older than Part A; add
+  `max-w-full` or a follow-up task. The 320/200% shot also breaks the card title "Measurements" mid-word; same class
+  of nit.
+
+### Code reviewed and fine
+
+- Release on mount: the first child in the slot ends the reserve in the same commit it appears, and a click inside
+  the slot also releases it. Correct, apart from N7 and N8.
+- `noticeHints` no longer imports the db barrel (type-only `@/db` import), and it preloads the hinted cards' chunks
+  (`noticeHints.ts:181-184`), so the card can follow the hint quickly. The chunk stays lazy (bundle below).
+- `boot.ts` handles hang, late compute rejection and early import rejection; `todayNoticeHints` is empty on any
+  failure.
+- SplitPane: the literal `lg:grid-cols-[260px_minmax(0,1fr)]` when `listWidth` is unset and the variable class only
+  when it is set, as re-review 1 suggested; RoutinesPage's 340px wins again (r3split).
+- R-3: `ChartContainer` `minWidth` 120 and `min-w-0` let the chart shrink with its card; R-3b's local `relative`
+  keeps `sr-only` spans inside their scroller without clipping anything else.
+
+### Checks run
+
+- `npm run build` 0 (110eca6, after the guard break-and-revert, and 82b7189).
+- `npm run format:check` 0; `npm run typecheck` 0.
+- `LINT_BASE=dbb8740 npm run lint:changed`: **1** (N6).
+- Vitest at 110eca6, 4 files (boot, TodayPage, noticeHints, components): 47/47. At 82b7189: BodyPage and components
+  34/34; lint still exits 1 at 82b7189 (same line).
+- `npm run check:bundle`: PASS at both tips (below).
+- Scope: the 13 files are all in Part A paths or Part A's own notes and specs; `Card.tsx` nets to no change.
+
+Break-and-revert, each restored with `git checkout -- <file>` and rebuilt where needed; tree clean afterwards:
+
+- N3: removed `.catch(() => null)` at `boot.ts:205`: `AssertionError: expected [ …(1) ] to deeply equal []`
+  (1 failed).
+- N1 guard: changed the safety timeout at `TodayPage.tsx:234` from 6000 to 800 and rebuilt. The throttled guard
+  failed with `Throttled CLS median for 390x844:check-in-due`; medians 390 check-in due 0.1554, 390 low intake 0.2332,
+  1440 check-in due 0.0579, 1440 low intake 0.0741. So the guard does catch a time-boxed reserve on the CPU path.
+
+### True-cold CLS lists (five runs per cell; fresh context, HTTP cache cleared, service worker blocked)
+
+With my diagnostic MutationObserver (server load 37 to 60 on 8 cores):
+
+- CPU 4x, default: 390 0.0175 [.0151 .0175 .0175 .0175 .0175]; 1440 0.0085 [.0085 .0085 .0085 .0089 .0089]
+- CPU 4x, check-in due: 390 **0.1455** [.1554 .1455 .155 .1455 .1455]; 1440 **0.0564** [.0567 .0555 .058 .0564
+  .0564]
+- CPU 4x, low intake: 390 **0.2356** [.2356 .2334 .2356 .2356 .2298]; 1440 **0.0698** [.0741 .0741 .0698 .0698
+  .0698]
+- Network, default: 390 0.0175 [.0158 .0175 .011 .0175 .0175]; 1440 0.0077 [.0077 .0041 .0077 .007 .0085]
+- Network, check-in due: 390 **0.1455** [.1455 .1455 .1445 .1455 .1455]; 1440 **0.0555** [.0572 .0555 .0555 .0555
+  .0555]
+- Network, low intake: 390 **0.2145** (all five); 1440 **0.069** [.0684 .0691 .069 .0692 .069]
+
+Without the observer (load 22 to 43), hinted states only:
+
+- CPU 4x, check-in due: 390 **0.1455** [.1455 .0314 .0314 .1455 .1455]; 1440 0.0088 [.0575 .0088 .0088 .0564 .0088]
+- CPU 4x, low intake: 390 **0.2298** [.2298 .2298 .2298 .2356 .2298]; 1440 0.0055 [.073 .0711 .0055 .0055 .0054]
+- Network, check-in due: 390 **0.1455** [.1455 .1445 .1455 .1455 .1445]; 1440 **0.0555** [.0555 .055 .0555 .0555
+  .0555]
+- Network, low intake: 390 **0.2145** (all five); 1440 **0.0692** [.069 .0692 .0692 .0692 .069]
+
+The author's guard, unmodified build, inside the desktop-chromium ui-refresh-today run (load about 43): 390 check-in
+due median 0.0314 but runs [.0314 .0314 .0314 .0314 **.1554**] (fails the per-run 0.1 limit); 390 low intake 0.0086;
+1440 check-in due 0.0088; 1440 low intake 0.0055; defaults 0.0175 and 0.0085.
+
+Budget is under 0.05 per run (A5); bold values fail it. The default state passes everywhere.
+
+### Stale hints
+
+Probe b on 110eca6: no empty box after dismiss, Food, Today, or after a reload, at 390 and 1440. Still fixed.
+
+### `/body` reflow (desktop-chromium, seeded weigh-ins; at 82b7189)
+
+- 390, 100%: `scrollWidth 390 / clientWidth 390`; uplot right 357, chart card right 374; no scroller overflows.
+- 390, 200%: 390/390; uplot 325, card 358; table wrapper scrolls inside (sw 534, cw 276, `relative`).
+- 320, 100%: 320/320; uplot 287, card 304; table wrapper sw 293, cw 262.
+- 320, 200%: 320/320; uplot 255, card 288; table wrapper sw 534, cw 206; one element past its card (N10).
+- Card class list is the ed559cd one (`flex flex-col rounded-[var(--radius-md)] ...`, no `overflow-x-clip`).
+- At 110eca6 the numbers were the same, except the photos link was clipped by the Card's `overflow-x-clip`.
+
+### Bundle
+
+- Initial-route JS gzip **184.54 KB** (raw 548.30 KB) at 110eca6 and at 82b7189; cap 184.55 KB; 15.46 KB under the
+  200 KB budget. Preload lists 0.08 KB. Shell-shared graph acyclic (1 chunk).
+- Lazy, not initial: `noticeHints`, `Sparkline`, `MiniBarChart`, `SplitPane`, `lazyPages`.
+- Only 0.01 KB is left under the cap, so N5's fix should go in the lazy `noticeHints` chunk or in boot code it
+  replaces.
+
+### K36 (each alone, `--workers=1`, `nice -n 10 timeout 600`, at 110eca6)
+
+- `e2e/smoke.spec.ts:129` desktop-webkit: `1 passed (25.6s)`
+- `e2e/nutrition-library.spec.ts:341` desktop-webkit: `1 passed (48.5s)`
+- `e2e/account-flows.spec.ts:126` iphone-webkit: `1 passed (1.3m)`
+
+### Regression specs (one spec per process, `--workers=1`)
+
+- At 110eca6, desktop-chromium: body-weight 21 passed; ui-refresh-today 8 passed, 1 failed (`[A5-throttled]`, N5);
+  shell 20 passed; smoke 9 passed. iphone-webkit ui-refresh-today: 7 passed, 2 skipped (Chromium-only CLS guards).
+- At 82b7189, desktop-chromium: body-weight `21 passed (1.5m)`. Today, shell and boot code did not change in R-3b,
+  so the Today runs above stand.
+
+### Shots for Kavin (82b7189, desktop-chromium, light and dark)
+
+In `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ch1-review/.shots/UI-refresh-A-review/final/`:
+
+- `today-390-{light,dark}.png`, `today-320-{light,dark}.png`, `today-usual-390-{light,dark}.png`
+- `today-1440-{light,dark}.png`, `today-usual-1440-{light,dark}.png` (full page) and the matching `-viewport.png`
+- `body-390-200-{light,dark}.png`, `body-320-200-{light,dark}.png` (200% text)
+
+They are taken after the notice has landed, so they show the settled layout, not the N5 shift. Earlier full-page
+1440 captures showed the rail's Progress card as an empty grey box while the DOM had its content; taking a viewport
+shot first fixes it, so it was a capture artefact, not an app bug. In full-page 1440 shots the sidebar ends at the
+viewport height because it is viewport-sticky; that is also the capture, not the layout.
