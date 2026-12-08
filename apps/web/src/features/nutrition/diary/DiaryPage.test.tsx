@@ -317,6 +317,39 @@ describe('nutrition/DiaryPage', () => {
     expect(pushToast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'undo' }));
   });
 
+  it('returns focus to main[tabindex=-1] when deleting the last entry removes its section heading', async () => {
+    entries = [entry('e1', 'Rice', 0, 200)];
+    const user = userEvent.setup();
+    const view = render(
+      <main id="main-content" tabIndex={-1}>
+        <DiaryPage day={DAY} />
+      </main>,
+    );
+    const main = screen.getByRole('main');
+
+    await user.click(screen.getByRole('button', { name: /^Edit Rice/ }));
+    const sheet = await screen.findByTestId('entry-sheet');
+    await user.click(within(sheet).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+
+    // Wait for focusAfterDelete's setTimeout(refocus, 0) while the live query has not yet removed
+    // the section, then re-render with entries cleared (unmounting EntryList and its H2).
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 10);
+    });
+    entries = [];
+    view.rerender(
+      <main id="main-content" tabIndex={-1}>
+        <DiaryPage day={DAY} />
+      </main>,
+    );
+
+    expect(screen.getByText('Nothing logged yet today')).toBeInTheDocument();
+    expect(document.activeElement).toBe(main);
+  });
+
   it('opens the micronutrients sheet with the day sums', async () => {
     entries = [entry('e1', 'Rice', 1, 200)];
     vi.mocked(useNutritionDaily).mockReturnValue({

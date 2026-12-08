@@ -30,6 +30,7 @@ import { Select, type SelectOption } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { APP_VERSION, BUILD_HASH } from '../buildInfo';
+import { SETTINGS_COPY } from '../copy';
 import type { DiagnosticsSearch } from '../diagnosticsSearch';
 import { formatByteSize } from '../sections/StorageSettingsSection';
 import {
@@ -116,11 +117,11 @@ interface LoadedDiagnosticsData {
 /** The action message for every outcome of a forced update check. */
 const UPDATE_CHECK_MESSAGES = {
   waiting: 'An update is ready to install.',
-  upToDate: 'Castiron is up to date.',
+  upToDate: SETTINGS_COPY.updateCheck.upToDate,
   throttled: 'An update check just ran. Try again in a moment.',
-  offline: "You're offline. Check again when you're connected.",
-  unsupported: "Update checks aren't available in this browser.",
-  failed: "Couldn't check for updates right now.",
+  offline: SETTINGS_COPY.updateCheck.offline,
+  unsupported: SETTINGS_COPY.updateCheck.unsupported,
+  failed: SETTINGS_COPY.updateCheck.failed,
 } as const satisfies Record<UpdateCheckOutcome, string>;
 
 export function DiagnosticsPage() {
