@@ -1,0 +1,128 @@
+Task: B5c re-review 1 (independent; read-only except docs/notes/B5c-review.md).
+
+You run in /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b5c-ask-ai (Linux build server, bash) on branch
+Kav1n/b5c-ask-ai (HEAD a8f6c59). The author's fix round 1 (claude-sonnet-5-5) is finished; change no file except
+docs/notes/B5c-review.md. Your task files are docs/task-specs/reviews/B5c-review.md and
+docs/task-specs/reviews/_feature-review-common.md; their rules hold where this brief doesn't replace them. Every bash
+session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4961
+(npm ci has already run in this worktree; use port 4961.) Build the fixture data bundles with npm run data:ensure if
+the app or E2E needs them.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server. Run a full gate, every Playwright run of more
+   than one spec file, coverage runs and repeat or flake loops through
+   /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+   runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place in
+   the line (`heavy.sh --status` shows it). Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed lints
+   only the files changed against the integration branch, and the typecheck is incremental.
+4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+   --project=desktop-chromium otherwise.
+5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+   Never start a dev server for E2E.
+- Full CI (coordinator ruling, 2026-12-07 23:50; it replaces the common file's "run the full CI" step): skip it. Fix
+  rounds and their re-reviews run targeted checks only. The coordinator's full CI on the merged result, through the
+  queue and before the push, is the pre-merge gate; it runs every spec in all three projects and enforces the
+  coverage thresholds. Your own full CI at 6bd2740 was green (exit 0: 174 files, 3,325 passed, 3 skipped; E2E 483
+  passed, 45 skipped, 0 failed). The author ran targeted checks on ddce140, the last app-code commit: format:check,
+  lint:changed and typecheck clean; vitest on features/nutrition plus packages/core/src/text 31 files, 524 passed;
+  build plus check:bundle PASS at 184.30 KB gzip; e2e/nutrition-ask-ai.spec.ts desktop-chromium 17 passed and
+  iphone-webkit 13 passed, 4 skipped by design. Run instead, outside the queue: npm run format:check, npm run
+  lint:changed, npm run typecheck, npx vitest run packages/core/src/text apps/web/src/features/nutrition/ask-ai
+  apps/web/src/features/nutrition/add, one npm run build plus npm run check:bundle, and e2e/nutrition-ask-ai.spec.ts
+  one project per run (desktop-chromium and iphone-webkit; desktop-webkit only if a check needs desktop Safari). Don't
+  use the queue (it holds about 2.5 hours of runs): judge coverage by reading whether every new branch has a test
+  (thresholds: packages/core/src/text 90% lines, features/nutrition 80% lines).
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec B5c doesn't touch, rerun it alone with --workers=1 and report both runs: a
+  timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding.
+- Probes and screenshots go in /tmp or the gitignored .shots/ (ESLint ignores .shots/). If you swap old code into the
+  worktree to prove a test can fail, restore it with git checkout -- <file> and check that git status is clean before
+  you commit.
+
+What changed since your first review (8effd6e):
+- Fix round 1: be0c14f (core: linear regexes in assistant-reply.ts, the energy label runs first) and ddce140 (ask-ai:
+  heading levels, one link label, hidden estimate helper, chevron motion, singular announcement; tests), plus 4a6a180
+  and a8f6c59 (the note). The author's note has a "Fix round 1" section in docs/notes/B5c.md with the commit, tests
+  and change for each of your 7 issues, the regex timings before and after, and the check results.
+- packages/core/src/text/index.ts: B5c's own line `export * from './assistant-reply.ts'` became named exports
+  (ASK_AI_PROMPT, ASK_AI_PROMPT_VERSION, ASK_AI_REPLY_MAX, extractAssistantFoodLines and five types), so the
+  test-only UNIT_TABLE_FOR_TESTS stays out of the public index. The Allowed paths in docs/task-specs/B5c.md include
+  that line.
+- Since 5afbc45 (merged into the branch at 6bd2740), integration gained only docs and AGENTS.md. Run git merge-tree
+  --write-tree Kav1n/feat-fitness-nutrition-app HEAD and confirm there is no conflict.
+
+Read first:
+- docs/notes/B5c-review.md (your first review, 8effd6e: FIX NEEDED, 0 blocker, 2 major, 3 minor, 2 nit). Its probes
+  are the regression cases.
+- The coordinator's fix brief with the ruling on each issue (notably: a regression timing test with a margin that
+  holds at a server load of 25 to 30, the median of several runs and no tight millisecond bound; the energy label
+  before the energy amount; h3 in the desktop pane and h2 on iPhone; an AssistantLinks option so the copy-photo step
+  shows one label; the helper span hidden, with the change kept on B5c's estimateChip lines in B5a's MultiAddPanel;
+  B5a's plural at MultiAddPanel.tsx:302 left as a follow-up): git show
+  Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b5c-fix-round1.txt
+- docs/notes/B5c.md, section "Fix round 1".
+
+Review B5c's changes since your review: git diff 8effd6e..HEAD -- apps/web/src packages e2e docs/notes/B5c.md, and
+git log 8effd6e..HEAD. For each of the 7 issues decide FIXED, PARTLY FIXED or NOT FIXED, with evidence (file:line, and
+a test or probe you ran). Re-run your original probes against the new code; don't rely only on the author's tests. In
+particular:
+1. Issue 1: time extractAssistantFoodLines outside Vitest (Node, a /tmp probe; a warm-up, then the median and maximum
+   of 5 runs) on your four original inputs ('(' x 10,000, '( ' x 5,000, '[' x 10,000 and the fenced '(' x 9,990), on
+   the three extra families the author found (MARKDOWN_LINK on '[[[...', number runs such as '1,1,1...',
+   'a1.1.1...' and '1.,1.,...', and '~' then a run of no-break spaces then '1'), and on hostile inputs of your own.
+   All must stay well under the 100 ms budget. Read every regex in assistant-reply.ts for adjacent or nested
+   quantifiers whose classes overlap. Check that the timing test fails on the old source (the author reports 16
+   failures) and judge its flake risk in the coordinator's full CI, which runs test:coverage at a load of 25 to 35:
+   run the "running time on the longest answer" block three times and report the slowest median for the linear
+   inputs ('many lines' is about 31 ms median outside Vitest). Also judge the behaviour changes the note lists (a
+   stray ')' is no longer swallowed, a link with brackets in its label or address is no longer a Markdown link, a
+   number that starts right after another number and a separator, nested empty brackets peeled at most 16 deep): no
+   normal answer in the tests or e2e/fixtures/nutrition/ask-ai may extract differently.
+2. Issue 2: "(kcal: 180 kcal)", "(calories: 250 kcal)" and "(energy: 690 kJ)", as items and as skipped lines, plus
+   the range and slash forms, leave no energy word or number in food names or skipped-line text (WB-2). Probe a few
+   variants of your own (capitals, no colon, no space before the unit). Check the AskAiPage unit test and the E2E "a
+   labelled energy note shows no energy word in the rows or the skipped list".
+3. Issues 3 to 6: the desktop pane has the h2 title "Ask your AI" with h3 step and review headings, iPhone the h1
+   title with h2 headings (a heading list or ARIA snapshot in desktop-chromium at 1440 and iphone-webkit at 390), and
+   docs/notes/B5c.md no longer says "the steps continue the levels"; with a photo ready, the copy-photo step shows only
+   "Paste it into a new chat:" followed by the three links (content.md:289, screens/food.md:382-384) while the "Choose
+   a photo first" state and the share flow keep "Open:"; every review textbox is named /^Line \d+\s*,\s*AI
+   estimate$/ in Chromium and in WebKit (an ARIA snapshot in each) and no text node starts with a comma; the
+   skipped-lines chevron has motion-reduce:transition-none.
+4. Issue 7: SKIPPED_LIST_LABEL is listed under "Copy for content.md"; reviewReadyAnnouncement(1, 1) says "1 food
+   ready to add"; the unit drift test fails when UNIT_DEFS and the test's list differ (add a unit to a /tmp copy or
+   reason from the assertions), UNIT_TABLE_FOR_TESTS is not in packages/core/src/text/index.ts, and no app code
+   imports it; the desktop copy-photo screenshot exists in .shots/B5c/.
+5. Read every changed file in full, not only the hunks, including the new headingLevel.ts and SectionHeading.tsx. New
+   code needs tests.
+6. The bundle: delete apps/web/dist, build fresh, and report npm run check:bundle (total and the PASS line).
+   Reference: 184.30 KB gzip at 6bd2740 (+0.41 KB over its base) and at ddce140 per the author; B5c may add at most
+   1.5 KB to the initial route. ASK_AI_PROMPT and the extractor must stay in the lazy AskAiPage chunk.
+7. Scope: the Allowed paths in docs/task-specs/B5c.md (features/nutrition/ask-ai/**, packages/core/src/text/
+   assistant-reply.ts and its test, B5c's export line in packages/core/src/text/index.ts, its additive lines in
+   add/MultiAddPanel.tsx and add/AddFoodPage.tsx, e2e/nutrition-ask-ai*.spec.ts, e2e/fixtures/nutrition/ask-ai/**,
+   docs/notes/B5c.md). Nothing in features/nutrition/index.ts, ui/, app/, lib/ (beyond what B5c added before), db/,
+   sync/, workers/, sw.ts, package.json, the lockfile or root configs. In MultiAddPanel.tsx only the estimateChip
+   lines may change; B5b-2 edits the review's Create food link in the same file.
+8. Screenshots: capture the copy-photo step with a photo ready at 390 and 1440, and the review with the skipped lines
+   open at 390 and 1440, into .shots/B5c-rr/, and say whether each matches the design system and screens/food.md.
+
+Context you should know:
+- Follow-ups the author was told to list, not do: B5a's "1 foods ready" plural at MultiAddPanel.tsx:302 (B5a's
+  file), a role option for ui/ Banner, and a lib isMacPlatform() helper. Not findings.
+- B5b-1 and B5b-2 also edit AddFoodPage.tsx, MultiAddPanel.tsx and the nutrition routes; they are in their own fix
+  rounds, and the coordinator resolves the overlaps when merging. Don't review those branches.
+- Integration is at e162bc5 or a later docs-only commit; since 5afbc45 it gained only docs and AGENTS.md.
+
+Output: append a section "## Re-review 1" to docs/notes/B5c-review.md with "VERDICT: PASS | FIX NEEDED", the
+issue-by-issue table (issue, status, evidence), new issues numbered with severity (blocker, major, minor, nit),
+file:line and the exact fix you propose, and the check results (which checks you ran and why the full CI was skipped).
+Commit only that file as "docs(notes): B5c re-review 1", push with git push origin HEAD:Kav1n/b5c-ask-ai (never
+rewrite or force-push history), then send worker_done with the verdict, issue counts by severity, the top 3 issues in
+one line each, and the commit hash.

@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-07 23:35 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-08 00:01 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -19,18 +19,21 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   worker recovers from a failed load and the sync chunks load again after a dropped download), and the CPU rules
   (`bb16001`: 2-worker caps, `npm run lint:changed`, incremental typecheck; `5afbc45`: `scripts/heavy.sh` wraps the
   shared queue).
-- In flight (details in TASKS): **B7c** fix round 1 done, in its final gate; **B5c** fix round 1 (the review found 2
-  major and 3 minor issues in the extractor and the Ask AI screens); **B5b-1** fix round 1 (the review found a blocker:
-  the live Open Food Facts search returns brands as an array, so every branded hit was dropped; plus 3 major); **B5b-2**
-  built and in review (+2.18 KB bundle approved); **B6a** fix round 2 done, its final CI killed during E2E by the 23:11
-  pkill (below), so only E2E is rerunning; **B8, B6b-1, B7b** building, stacked on B6a's branch at `2fc94e0` (started
-  early to cut about 5 hours from the critical path; B6a's open issues are inside its logger, not in the parts they
-  build on); **K24-shell** fix in its repeat check (re-queued after the pkill); **BND-preload** trimming Vite's
-  preload-dependency lists (about 5.15 KB of the initial route).
+- In flight (details in TASKS): **B7c** passed re-review 1 (one nit, for the polish task) and waits for the batch CI;
+  **B6a** fix round 2 done (all 7 issues), in re-review 2; **B5c** fix round 1 done (all 7 issues; the extractor's
+  regexes are linear now), in re-review 1; **B5b-1** fix round 1 (a blocker and 3 major issues in the scanner and the
+  live Open Food Facts search) in its final CI; **B5b-2** fix round 1 (the review found 3 major issues: Scan on an
+  existing custom food, the editor header at 320 px, the recipe size guard); **B8, B6b-1, B7b** building, stacked on
+  B6a's branch at `2fc94e0` (started early to cut about 5 hours from the critical path; B6a's open issues were inside
+  its logger, not in the parts they build on), B6b-1 and B7b waiting in the queue for their final CI; **K24-shell** fix
+  passed its repeat check (255 of 255) and waits in the queue for its full CI; **BND-preload** (trims Vite's
+  preload-dependency lists, about 5.15 KB of the initial route) waiting in the queue for its final CI.
 - Review rule (coordinator, 2026-12-07 22:55 UTC): the shared queue is the bottleneck (8 runs in line at 22:52), so a
   reviewer skips the full CI when the author's final gate ran on the same app code and runs targeted checks instead
   (lint:changed, typecheck, the changed unit tests, one build with check:bundle, the task's specs one file per run).
-  The coordinator's full gate after every merge stays.
+  Since 23:50 fix rounds and their re-reviews also run targeted checks only (about 2.5 hours of runs were in the
+  queue). The coordinator's full CI on the merged result, through the queue and before the push, is the pre-merge
+  gate (AGENTS.md: full CI once, at the pre-merge gate).
 - Kill rule (coordinator, 2026-12-07 23:27 UTC; AGENTS.md): at 23:11 a worker's `pkill -f "playwright test"` killed
   every Playwright run on the server, including B6a's final CI, the K24-shell repeat check and a NotEnoughNotes check
   (about an hour of queue time). Workers kill only processes they started, never by pattern or port; every running
@@ -38,11 +41,11 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 - Reporting: Kavin's questions, decision gates and status updates go to `bot:Elilarasi` (since 2026-12-07 22:00 UTC);
   Arasan still sends instructions.
 - Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca and `npm ci`'d), with E2E
-  ports: `b5b1-scan` 4958 (fix round 1; its re-review will use 4959), `b5b2-library` 4905 (its review uses 4962),
-  `b5c-ask-ai` 4960 (fix round 1; its re-review will use 4961), `b6a-training` 4945 (fix round 2; re-review 2 will use
-  4985), `b7c-checkin` 4935 (fix round 1; its re-review will use 4955), `b6b1-programs` 4930, `b8-settings` 4995,
-  `b7b-progress` 4970, `k24-shell-focus` 4957, `bundle-preload` 4956; `server-verify` is not ours to change. The
-  coordinator uses 4925 in the main checkout. Free for new work: 4900, 4963–4969; B6b-2 will use 4990.
+  ports in use: `b5b1-scan` 4958 (fix round 1; its re-review will use 4959), `b5b2-library` 4962 (fix round 1; its
+  re-review will use 4963), `b5c-ask-ai` 4961 (re-review 1), `b6a-training` 4985 (re-review 2), `b7c-checkin` 4955
+  (re-review 1), `b6b1-programs` 4930, `b8-settings` 4995, `b7b-progress` 4970, `k24-shell-focus` 4957,
+  `bundle-preload` 4956; `server-verify` is not ours to change. The coordinator uses 4925 in the main checkout. Free
+  for new work: 4900, 4964–4969; B6b-2 will use 4990.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -94,38 +97,47 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps (hand-off note §12; merge gate §9)
-1. **B7c** fix round 1 (claude-sonnet-5-5, `ctx_7fb8f7b9b86c`; fixes at `3e2611b`, final gate queued) → re-review by
-   gemini-4-neon high (port 4955; BASE `e972327`, the fix commits against `600f622`) → merge (own merge commit, lint
-   right after, full gate through `heavy.sh`, K24 reruns alone, push, status to Elilarasi).
-2. **B5b-1** fix round 1 (claude-sonnet-5-5, `ctx_674d148cc4f2`, port 4958) done → re-review by gemini-4-neon high (port
-   4959; the fix commits against `ce27d0a`; skip-CI rule) → merge. **B5b-2** review (gemini-4-neon high,
-   `ctx_3ca065aa7243`, port 4962, BASE `5afbc45`, skip-CI rule) → merge after B5b-1; the merge makes both
-   `HistoryState.prefillCustomFood` declarations `unknown` (B5b-1 has `PrefillCustomFood`, and TypeScript rejects two
-   types for one merged property, TS2717). Merge order: B6a, B7c, B5b-1 before B5b-2, B5c when ready; the second of
-   B5b-1 and B5c keeps both sides in nutrition `routes.tsx` and `AddFoodPage.tsx`.
-3. **B5c** fix round 1 (claude-sonnet-5-5, `ctx_14349df2557f`, port 4960) done → re-review by gemini-4-neon high
-   (port 4961; the fix commits against `8effd6e`; skip-CI rule) → merge.
-4. **B6a** fix round 2: the `npm run e2e` rerun on `260ea76` (heavy queue) completes its final gate, then its note and
-   worker_done → re-review 2 by claude-opus-5-5 high (port 4985, BASE `2fc94e0`, fix commits against `bd96b2a`) → merge.
-   Then tell B8, B6b-1 and B7b to merge integration and rerun their checks, and tell B7b whether B7c is in (switch the
-   card to `useTdee`, delete `adaptiveExpenditure.ts` and its test).
-5. **K24-shell** done → merge (fast-forward if integration has not moved; otherwise the full gate), then update K24.
-6. When **B6b-1** merges: worktree `b6b2-readiness` (port 4990), nest it in Orca after about 20 s, `npm ci`, brief from
+1. **Batch 1 merge:** each branch that passes merges in the main checkout as its own `git merge --no-ff
+   --cleanup=strip` commit, with `LINT_BASE=HEAD~1 npm run lint:changed` and `npm run typecheck` right after (B7c
+   first, then B6a, B5c, B5b-1 and B5b-2 as they pass). The batch CI is queued since 23:59 (ticket 39, start about
+   02:00 UTC): the coordinator's `ci-batch.sh` runs `npm run ci` (E2E_PORT 4925) on the main checkout as it is when
+   the slot arrives and logs the commit it tested; no app-code merge while it runs. K24 failures rerun alone with
+   `--workers=1`; push only when green, then status to Elilarasi. A branch not merged by then goes in batch 2. Since
+   23:50 fix rounds skip the full CI, so this CI is the pre-merge gate. K24-shell has its own CI queued (ticket 37)
+   and joins batch 2.
+2. **B6a** re-review 2 (claude-opus-5-5 high, `ctx_f2b8d29f6d8e`, port 4985, HEAD `be8e148`) → PASS: merge in batch
+   1. After the push, tell B8, B6b-1 and B7b to merge integration and rerun their checks, and tell B7b that B7c is in
+   (it switches the card to `useTdee` and deletes `adaptiveExpenditure.ts` and its test).
+3. **B7c** passed re-review 1 (`b989259`; all 12 issues fixed; one nit for the polish task: the palette's Accept and
+   Keep say "still loading" when loading failed) → merges in the main checkout now, pushed with batch 1. B7b then does
+   deliverable 2 (its card switches to `useTdee`; delete `adaptiveExpenditure.ts` and its test).
+4. **B5b-1** fix round 1 (claude-sonnet-5-5, `ctx_674d148cc4f2`; its full CI in the queue since 23:37) → re-review by
+   gemini-4-neon high (port 4959; the fix commits against `ce27d0a`; skip-CI rule) → merge before B5b-2. **B5b-2** fix
+   round 1 (claude-sonnet-5-5, `ctx_1eb89b38e7f0`, port 4962, 8 issues, targeted checks) → re-review by gemini-4-neon
+   high (port 4963) → merge after B5b-1. That merge makes both `HistoryState.prefillCustomFood` declarations `unknown`
+   (TypeScript rejects two types for one merged property, TS2717). The later of B5b-1, B5b-2 and B5c keeps both sides
+   in nutrition `routes.tsx`, `add/AddFoodPage.tsx` and `add/MultiAddPanel.tsx`.
+5. **B5c** re-review 1 (gemini-4-neon high, `ctx_c8131f230979`, port 4961, HEAD `a8f6c59`, targeted checks) →
+   PASS: merge in the batch; FIX NEEDED: fix round 2 by claude-sonnet-5-5.
+6. **K24-shell** (`ctx_4545aec210da`; its `shell.spec` repeat check passed 255 of 255 in the three projects; its full
+   CI is queued, ticket 37) done → review the root cause and the diff (it changes `ui/focusRestore.ts`, used by every
+   modal) → merge in batch 2, update K24, tell the workers.
+7. When **B6b-1** merges: worktree `b6b2-readiness` (port 4990), nest it in Orca after about 20 s, `npm ci`, brief from
    `mk_f2.py` (eager about 1.0 KB; the deload banner goes through B6b-1's hub sections array), dispatch gemini-4-neon;
    reviewer claude-sonnet. Reviewers: claude-sonnet for B8 and B6b-1, gemini-4-neon for B7b.
-7. **Bundle headroom:** integration is 184.09 KB of 200 KB; B6a adds about 5.4 KB, and the open allowances (B5c 0.41,
+8. **Bundle headroom:** integration is 184.09 KB of 200 KB; B6a adds about 5.4 KB, and the open allowances (B5c 0.41,
    B5b-1 1.21, B5b-2 2.18, B7c about 0.7, B8 1.5, B6b-1 1.0, B7b about 3.15, B6b-2 1.0) sum to about 200.6 KB.
    Vite's preload-dependency lists cost about 5.15 KB of the initial route; **BND-preload** (gemini-4-carbon,
    `ctx_3f76a6fe735f`, port 4956) trims them. When it is done: review by claude-sonnet-5-5 high, merge (B8 edits
    `define` in the same `vite.config.ts`), record the new baseline, and tell the workers to remeasure after merging
    integration.
-8. **Q phase:** refresh Q1's spec first (bash lines, CPU rules, B8's harness removal, "Q1 two-device workout sync";
+9. **Q phase:** refresh Q1's spec first (bash lines, CPU rules, B8's harness removal, "Q1 two-device workout sync";
    notes in the coordinator's scratch). B6a's db follow-ups (a typed meta key, ARCH §5.1, an orphan-key sweep) go to a
    polish task, not Q1. Q2 after B8 merges (gemini-4-carbon, claude-opus verifier); Q1 gemini-4-hydrogen with a
    claude-sonnet reviewer; Q3-0 then Q3-1…4; Q4 gemini-4-carbon. Then L1, including the licence question to Kavin.
    Deploy only with Kavin's OK and the Cloudflare login.
-9. After each merge: status to Elilarasi, update TASKS, STATUS and CHECKPOINTS, remove the task's worktree (or its
-   `node_modules`), delete `apps/web/public/data` after fixture changes, keep `df -h /home` above 10 GB free.
+10. After each merge: status to Elilarasi, update TASKS, STATUS and CHECKPOINTS, remove the task's worktree (or its
+    `node_modules`), delete `apps/web/public/data` after fixture changes, keep `df -h /home` above 10 GB free.
 
 ## Blockers / needs user (ask only when the work reaches them)
 - **Deploy:** needs the user's Cloudflare login, an origin name, and explicit approval (ARCH §15, §19 #14).

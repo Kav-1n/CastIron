@@ -1242,3 +1242,37 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Merge note:** B5b-1 types `HistoryState.prefillCustomFood` as `PrefillCustomFood` and B5b-2 as `unknown`; TypeScript
   rejects two types for one merged interface property (TS2717), so the B5b-2 merge makes both `unknown` (B5b-2 validates
   the router state anyway). The reviewer checks that what B5b-1 writes is what B5b-2 reads.
+
+## 2026-12-07 23:55 UTC — B6a, B7c and B5c in re-review; B5b-2 needs fixes; fix rounds skip the full CI
+- **B6a** fix round 2 done (`be8e148`; fixes `4521362`, tests `260ea76`). Its gate: every CI stage on `260ea76` that ran
+  before the 23:11 pkill (coverage 93.77% lines, bundle 189.48 KB, all desktop-chromium E2E), then the three training
+  specs alone on both WebKit projects (31 passed, 0 failed). Re-review 2 by claude-opus-5-5 (`ctx_f2b8d29f6d8e`).
+- **B7c** fix round 1 done (`2cc4ea7`; all 12 issues fixed; full CI green except the known `shell:133` on
+  iphone-webkit; bundle 184.82 KB). Re-review 1 by gemini-4-neon (`ctx_301b9f1cb5f7`).
+- **B5b-2** review (gemini-4-neon, `612d241`): FIX NEEDED, 0 blocker, 3 major (Scan on an existing custom food
+  returns to the new-food form, so Save makes a duplicate; the editor header crushes the title at 320 px, failing
+  WCAG 1.4.10; the recipe size guard measures a record that differs from the one Save writes), 4 minor, 1 nit. The
+  B5b-1 seam check passed: every field B5b-1 writes is what B5b-2 reads. Fix round 1 by claude-sonnet-5-5
+  (`ctx_1eb89b38e7f0`).
+- **B5c** fix round 1 done (`a8f6c59`; all 7 issues fixed). The extractor's regexes are linear now: at most 57 ms
+  on 1,100 lines and 21 ms on hostile 10,000-character answers, against 106–538 ms before; the fixer found and fixed
+  three more quadratic regex families. Targeted checks passed; bundle unchanged at 184.30 KB. Re-review 1 by
+  gemini-4-neon (`ctx_c8131f230979`, targeted checks).
+- **Fix rounds skip the full CI (23:50):** with about 2.5 hours of runs in the shared queue, a fix round ends with
+  targeted checks, and so does its re-review. The coordinator's full CI on the merged result, run through the queue
+  before anything is pushed, is the pre-merge gate (AGENTS.md: full CI once, at the pre-merge gate). B5c dropped its
+  queued run; B5b-1's run was already in a slot.
+- **Batch merge plan:** around 01:00–02:00 UTC, the branches that are ready (B6a, B7c, K24-shell, B5b-1, B5b-2,
+  B5c) merge one by one, each its own merge commit with lint and typecheck after it, then one full CI on the result
+  before the push.
+
+## 2026-12-08 00:01 UTC — B7c passes re-review 1; batch 1 CI queued
+- **B7c** re-review 1 (gemini-4-neon, `b989259`): PASS, all 12 issues fixed; 0 blocker, 0 major, 0 minor, 1 nit (the
+  palette's Accept and Keep say "still loading" when loading failed; nothing is written; for the polish task). Targeted
+  checks: targets unit 184 passed, bundle 184.82 KB, check-in E2E desktop-chromium 22 passed and iphone-webkit 21
+  passed, 1 skipped. It merges in the main checkout now and is pushed with batch 1.
+- **Batch 1 CI queued at 23:59** (ticket 39 of the shared queue, 7 runs ahead, start about 02:00 UTC). It runs
+  `npm run ci` on the main checkout as it is when the slot arrives and logs the commit it tested. Branches merge
+  locally as they pass; nothing is pushed until the CI is green. K24-shell (its `shell.spec` repeat check passed 255
+  of 255 in the three projects) has its own CI queued (ticket 37) and joins batch 2, because its fix changes
+  `ui/focusRestore.ts`, which every modal uses.
