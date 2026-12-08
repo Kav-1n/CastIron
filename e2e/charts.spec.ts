@@ -15,6 +15,7 @@ import {
   type ThemeVariant,
   uuid,
 } from './fixtures/charts/records';
+import { finishWorkout } from './support/finish';
 
 async function switchTheme(page: Page, variant: ThemeVariant): Promise<void> {
   await applyThemeVariant(page, variant);
@@ -151,7 +152,7 @@ for (const viewport of VIEWPORTS) {
 
       await page.goto(`/train/workout/${s3.workoutId}`);
       await expect(page.getByRole('button', { name: 'Finish' })).toBeVisible({ timeout: 20_000 });
-      await page.getByRole('button', { name: 'Finish' }).click();
+      await finishWorkout(page);
 
       const sheet = page.getByRole('dialog');
       await expect(sheet.getByText('Workout complete')).toBeVisible({ timeout: 15_000 });
@@ -209,7 +210,7 @@ for (const viewport of VIEWPORTS) {
 
       await page.goto(`/train/workout/${only.workoutId}`);
       await expect(page.getByRole('button', { name: 'Finish' })).toBeVisible({ timeout: 20_000 });
-      await page.getByRole('button', { name: 'Finish' }).click();
+      await finishWorkout(page);
 
       const sheet = page.getByRole('dialog');
       await expect(sheet.getByText('Workout complete')).toBeVisible({ timeout: 15_000 });
@@ -745,7 +746,7 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
     await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light' });
     await page.goto(`/train/workout/${s3.workoutId}`);
     await expect(page.getByRole('button', { name: 'Finish' })).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('button', { name: 'Finish' }).click();
+    await finishWorkout(page);
     await expect(page.getByTestId('session-comparison')).toBeVisible({ timeout: 15_000 });
     for (const mode of forcedModes) {
       await applyMismatchedForcedColors(mode.appTheme, mode.forcedScheme);

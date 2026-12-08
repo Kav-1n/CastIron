@@ -23,6 +23,7 @@ import {
 } from './fixtures/progress/records';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+import { finishWorkout } from './support/finish';
 
 const LIGHT_CANVAS_RGB = 'rgb(243, 245, 248)';
 const DARK_CANVAS_RGB = 'rgb(14, 17, 22)';
@@ -955,7 +956,7 @@ test.describe('Chart live redraw, forced colours & dual-theme axe gate (Light an
         });
         await expectNoAxeViolations(page);
 
-        await page.getByRole('button', { name: 'Finish' }).click();
+        await finishWorkout(page);
         await expect(page.getByText('Workout complete')).toBeVisible({ timeout: 15_000 });
         await expectNoAxeViolations(page, MODAL_AXE);
       });

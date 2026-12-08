@@ -9,6 +9,7 @@ import {
   seedJourney,
   shiftDay,
 } from '../support/records';
+import { finishWorkout } from '../support/finish';
 
 /**
  * Journey 5: Training session end-to-end (`TD-1`, `TD-2`, `TR-3`, `TR-4`, `TR-7`, `TR-9`, `TR-10`, `TR-12`, `TR-13`, `TR-14`, `TR-15`, `PG-9`, `PR-1`, `PR-2`, `PR-8`, `BD-1`).
@@ -226,7 +227,7 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     await page.getByRole('checkbox', { name: /Complete Set 1, Pull-Up/i }).click();
     await page.getByRole('button', { name: /^Skip$/i }).click();
 
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await finishWorkout(page);
   });
 
   await test.step('TR-9, TR-15, PR-1, PR-2 & PR-8: Finish summary shows PR, session comparison, Strength Score, and readiness trend', async () => {

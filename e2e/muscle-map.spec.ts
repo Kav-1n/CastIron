@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
 import { settingsRow, uuid } from './fixtures/progress/records';
+import { finishWorkout } from './support/finish';
 
 interface RectBox {
   readonly left: number;
@@ -163,7 +164,7 @@ test.describe('MuscleMap responsive sizing & 200% text reflow (WCAG 1.4.4)', () 
     });
 
     await page.goto(`/train/workout/${workoutId}`);
-    await page.getByRole('button', { name: /^Finish$/i }).click();
+    await finishWorkout(page);
 
     const dialog = page.getByRole('dialog');
     const sheetMap = dialog.locator('[data-ui="muscle-map"]');

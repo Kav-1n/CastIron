@@ -450,7 +450,7 @@ describe('B6a fix round integration tests (Probes A–H & items 1–12)', () => 
         await user.click(within(pad).getByRole('button', { name: 'Next' }));
 
         // Pad must have switched synchronously to reps showing "10", while IDB still has 0 sets.
-        expect(within(pad).getByText(/· reps$/)).toBeInTheDocument();
+        expect(within(pad).getByText(/· Reps:$/)).toBeInTheDocument();
         expect(within(pad).getByText('10', { selector: 'strong' })).toBeInTheDocument();
         expect(await getLiveWorkoutSets(activeWorkoutId)).toHaveLength(0);
 
@@ -521,7 +521,7 @@ describe('B6a fix round integration tests (Probes A–H & items 1–12)', () => 
         const gate = armNextSetsPutDeferral();
         await user.click(within(pad).getByRole('button', { name: 'Next' }));
 
-        expect(within(pad).getByText(/· reps$/)).toBeInTheDocument();
+        expect(within(pad).getByText(/· Reps:$/)).toBeInTheDocument();
         expect(within(pad).getByText('5', { selector: 'strong' })).toBeInTheDocument();
 
         await user.click(backspace);

@@ -3,6 +3,7 @@ import { DEFAULT_GYM_ID, SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core
 import { gymFromPreset } from '@castiron/core/training';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+import { finishWorkout } from './support/finish';
 
 const RETURNING_USER = {
   settings: [
@@ -487,7 +488,7 @@ test.describe('Training programs, onboarding ON-3, schedule, progression & PG-8'
     await expect(page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/);
 
     // Finish the workout from the logger
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await finishWorkout(page);
     await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page).toHaveURL(/\/train$/);

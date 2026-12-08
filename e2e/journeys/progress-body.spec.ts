@@ -4,6 +4,7 @@ import { unzipSync } from 'fflate';
 import { createAccountViaUi, uniqueCredentials, waitForSyncStatus } from '../support/accounts';
 import { expect, expectNoAxeViolations, test } from '../support/journey';
 import { browserUtcDay, returningSettings, seedJourney, shiftDay } from '../support/records';
+import { finishWorkout } from '../support/finish';
 
 /**
  * Journey 7: Progress & Body (`BD-1`, `BD-2`, `BD-3`, `PR-3`, `PR-5`, `PR-6`, `DP-1`, `AC-3`).
@@ -90,7 +91,7 @@ test('[BD-1] [BD-2] [BD-3] [PR-3] [PR-5] [PR-6] [DP-1] [AC-3] weigh-ins, measure
     await page.getByRole('checkbox', { name: /Complete Set 1, Barbell Bench Press/i }).click();
     const skip = page.getByRole('button', { name: /^Skip$/i });
     if (await skip.isVisible()) await skip.click();
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await finishWorkout(page);
     await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page).toHaveURL(/\/train$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({
