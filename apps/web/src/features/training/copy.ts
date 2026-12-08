@@ -207,6 +207,18 @@ export const TRAINING_COPY = {
     'Device storage may be full. Your input is still on screen — export a backup or open Diagnostics to check storage.',
 } as const;
 
+/** Exercise library and detail headers (UI-refresh B11). */
+export const EXERCISE_LIBRARY_COPY = {
+  libraryTitle: 'Exercises',
+  backToTrain: 'Back to Train',
+  trainLabel: 'Train',
+  newCustomExercise: 'Custom exercise',
+  newCustomTitle: 'New custom exercise',
+  detailFallbackTitle: 'Exercise',
+  backToLibraryLabel: 'Exercises',
+  backToLibraryAria: 'Back to Exercises',
+} as const;
+
 /** Default workout name based on local time of day (D1 calm voice). */
 export function defaultWorkoutName(now: Date = new Date()): string {
   const hour = now.getHours();

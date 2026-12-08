@@ -25,6 +25,7 @@ import { SearchInput } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { deleteWorkoutAndSets, startEmptyWorkout } from '../actions';
 import { CAPS_LABEL, CARD, INTERACTIVE, ROW_LIST } from '../components/look';
+import { ExerciseGlyphBadge } from '../components/MovementGlyph';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
 import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
@@ -403,7 +404,8 @@ export function HistoryPage() {
         ) : null}
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {selectedWorkout.exercises.map((slot) => {
-            const exName = exercisesById.get(slot.exerciseId)?.name ?? slot.exerciseId;
+            const exRecord = exercisesById.get(slot.exerciseId);
+            const exName = exRecord?.name ?? slot.exerciseId;
             const slotSets = (setsByWorkout.get(selectedWorkout.id) ?? [])
               .filter((s) => s.exerciseKey === slot.key)
               .sort((a, b) => a.order - b.order);
@@ -412,8 +414,9 @@ export function HistoryPage() {
                 key={slot.key}
                 className="flex flex-col rounded-[var(--radius-sm)] border border-line-subtle"
               >
-                <span className="rounded-t-[calc(var(--radius-sm)-1px)] border-b border-line-subtle bg-surface-sunken px-3 py-2 text-[length:var(--text-sm)] font-bold text-fg">
-                  {exName}
+                <span className="flex min-w-0 items-center gap-2 rounded-t-[calc(var(--radius-sm)-1px)] border-b border-line-subtle bg-surface-sunken px-3 py-2 text-[length:var(--text-sm)] font-bold text-fg">
+                  {exRecord ? <ExerciseGlyphBadge exercise={exRecord} size={32} /> : null}
+                  <span className="min-w-0 wrap-anywhere">{exName}</span>
                 </span>
                 {slotSets.length === 0 ? (
                   <span className="px-3 py-2 text-[length:var(--text-xs)] text-fg-muted">

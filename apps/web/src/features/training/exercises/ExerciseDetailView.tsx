@@ -17,6 +17,7 @@ import { TextAreaField, TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { ExerciseHistoryPanel } from '../components/ExerciseHistoryPanel';
 import { MuscleMap } from '../components/MuscleMap';
+import { ExerciseGlyphBadge } from '../components/MovementGlyph';
 import {
   EQUIPMENT_LABELS,
   formatNeedsLine,
@@ -144,28 +145,33 @@ export function ExerciseDetailView({ exercise, onEdited }: ExerciseDetailViewPro
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="m-0 text-[length:var(--text-xl)] font-bold text-fg">{exercise.name}</h2>
-            {exercise.isCustom ? (
-              <span className="inline-flex items-center rounded-[var(--radius-full)] border border-line-subtle bg-accent-soft px-2.5 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
-                Custom
-              </span>
+        <div className="flex min-w-0 items-start gap-3">
+          <ExerciseGlyphBadge exercise={exercise} size={56} />
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="m-0 min-w-0 text-[length:var(--text-xl)] font-bold leading-tight tracking-[var(--tracking-tight)] text-fg wrap-anywhere">
+                {exercise.name}
+              </h2>
+              {exercise.isCustom ? (
+                <span className="inline-flex items-center rounded-[var(--radius-full)] border border-line-subtle bg-accent-soft px-2.5 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
+                  Custom
+                </span>
+              ) : null}
+              {exercise.archived ? (
+                <span className="inline-flex items-center rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2.5 py-0.5 text-[length:var(--text-xs)] font-semibold text-fg-muted">
+                  Archived
+                </span>
+              ) : null}
+            </div>
+            {exercise.aliases.length > 0 ? (
+              <p className="m-0 text-[length:var(--text-sm)] text-fg-muted wrap-anywhere">
+                Also known as: {exercise.aliases.join(', ')}
+              </p>
             ) : null}
-            {exercise.archived ? (
-              <span className="inline-flex items-center rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2.5 py-0.5 text-[length:var(--text-xs)] font-semibold text-fg-muted">
-                Archived
-              </span>
+            {needsLine ? (
+              <p className="m-0 text-[length:var(--text-sm)] text-warning-text">{needsLine}</p>
             ) : null}
           </div>
-          {exercise.aliases.length > 0 ? (
-            <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-              Also known as: {exercise.aliases.join(', ')}
-            </p>
-          ) : null}
-          {needsLine ? (
-            <p className="m-0 text-[length:var(--text-sm)] text-warning-text">{needsLine}</p>
-          ) : null}
         </div>
 
         {exercise.isCustom && customRecord ? (
@@ -214,31 +220,26 @@ export function ExerciseDetailView({ exercise, onEdited }: ExerciseDetailViewPro
             primary={exercise.primaryMuscles}
             secondary={exercise.secondaryMuscles}
           />
-          <dl className="m-0 grid grid-cols-1 gap-2 border-t border-line-subtle pt-3 sm:grid-cols-2">
-            <div>
-              <dt className="text-[length:var(--text-xs)] text-fg-muted">Equipment</dt>
-              <dd className="m-0 text-[length:var(--text-sm)] font-medium text-fg">
-                {EQUIPMENT_LABELS[exercise.equipment]}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[length:var(--text-xs)] text-fg-muted">Load type</dt>
-              <dd className="m-0 text-[length:var(--text-sm)] font-medium text-fg">
-                {LOAD_TYPE_LABELS[exercise.loadType]}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[length:var(--text-xs)] text-fg-muted">Tracking</dt>
-              <dd className="m-0 text-[length:var(--text-sm)] font-medium text-fg">
-                {TRACKING_MODE_LABELS[exercise.trackingMode]}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[length:var(--text-xs)] text-fg-muted">Rest class</dt>
-              <dd className="m-0 text-[length:var(--text-sm)] font-medium text-fg">
-                {REST_CLASS_LABELS[exercise.restClass]}
-              </dd>
-            </div>
+          {/* Setup facts as sunken tiles; rem-based columns drop to one at 200 % text on narrow phones. */}
+          <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-2 border-t border-line-subtle pt-3">
+            {(
+              [
+                ['Equipment', EQUIPMENT_LABELS[exercise.equipment]],
+                ['Load type', LOAD_TYPE_LABELS[exercise.loadType]],
+                ['Tracking', TRACKING_MODE_LABELS[exercise.trackingMode]],
+                ['Rest class', REST_CLASS_LABELS[exercise.restClass]],
+              ] as const
+            ).map(([term, value]) => (
+              <div
+                key={term}
+                className="flex min-w-0 flex-col gap-0.5 rounded-[var(--radius-sm)] bg-surface-sunken px-3 py-2"
+              >
+                <dt className="text-[length:var(--text-xs)] font-medium text-fg-muted">{term}</dt>
+                <dd className="m-0 text-[length:var(--text-sm)] font-semibold text-fg wrap-anywhere">
+                  {value}
+                </dd>
+              </div>
+            ))}
           </dl>
         </div>
       </Card>
