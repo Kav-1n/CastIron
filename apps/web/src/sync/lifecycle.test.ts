@@ -335,4 +335,14 @@ describe('the sync lock during an account operation (K52)', () => {
     await resumeSync();
     expect(engine.startEngine).toHaveBeenCalledTimes(2);
   });
+
+  it('takes no hold for a pause that was resumed before its queued step ran', async () => {
+    const { locks } = await withLocks();
+    void pauseSync();
+    await resumeSync();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(locks.events.filter((e) => e.steal)).toEqual([]);
+    expect(locks.held()).toBeNull();
+    expect(engine.stopEngine).not.toHaveBeenCalled();
+  });
 });
