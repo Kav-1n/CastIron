@@ -1,6 +1,7 @@
 import {
   Component,
   Suspense,
+  // eslint-disable-next-line no-restricted-syntax -- the loader is already wrapped in quietChunk (K57), so a pagehide-time rejection never reaches a boundary
   lazy,
   useCallback,
   useEffect,

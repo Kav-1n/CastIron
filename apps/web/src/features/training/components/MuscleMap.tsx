@@ -15,8 +15,9 @@
  * - Forced-colors (`@media (forced-colors: active)`) renders with OS system colours (`Canvas`,
  *   `CanvasText`, `Highlight`, `GrayText`, `LinkText`) and shape/stroke-weight cues.
  */
-import { Suspense, lazy, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MUSCLES, type Muscle } from '@castiron/core/schema';
+import { retryableLazy } from '@/lib/quietLazy';
 import { MUSCLE_LABELS } from '../copy';
 import {
   MUSCLE_MAP_FIGURE_STYLE,
@@ -42,7 +43,11 @@ export interface MuscleMapProps {
   readonly className?: string;
 }
 
-const LazyMuscleMapCanvas = lazy(() =>
+/**
+ * `retryableLazy` (K57): a failed canvas chunk is held while the page unloads (WebKit cancels the download on
+ * navigation) and otherwise reaches the host's error boundary, whose "Try again" imports the canvas again.
+ */
+const LazyMuscleMapCanvas = retryableLazy(() =>
   import('./muscle-map/MuscleMapCanvas').then((mod) => ({ default: mod.MuscleMapCanvas })),
 );
 

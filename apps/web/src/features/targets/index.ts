@@ -1,5 +1,5 @@
-import { lazy } from 'react';
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
+import { retryableLazy } from '@/lib/quietLazy';
 import type { CheckInInput } from '@castiron/core/nutrition';
 import { LowIntakeCard, TargetsSetupToday, WellbeingSection } from './lazyParts';
 import { checkinCommands } from './checkin/commands';
@@ -98,7 +98,7 @@ export function loadTargetsKit(): Promise<typeof import('./kit')> {
 }
 
 /** The profile questions, shared with onboarding (lazy so the form stays out of the initial route). */
-export const ProfileFields = lazy(async () => {
+export const ProfileFields = retryableLazy(async () => {
   const module = await import('./fields/ProfileFields');
   return { default: module.ProfileFields };
 });
