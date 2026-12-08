@@ -166,10 +166,19 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     });
     const waterPanelB = deviceB.page.getByTestId('water-panel');
     await expect(waterPanelB).toContainText('750 ml', { timeout: 20_000 });
+    // Wait for DiaryPage totals/entries above WaterPanel to replace their loading skeletons so WebKit does not shift the button mid-click.
+    await expect(deviceB.page.getByLabel("Loading this day's totals")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect(deviceB.page.getByText('Nothing logged yet today')).toBeVisible({
+      timeout: 20_000,
+    });
     await deviceB.withAllowedErrors(OFFLINE_ALLOWANCE, async () => {
       // Route /api/** with internetdisconnected (matching e2e/sync.spec.ts) so lazy engine chunks can still run while API calls fail.
       await deviceB.page.route('**/api/**', (route) => route.abort('internetdisconnected'));
-      await waterPanelB.getByRole('button', { name: 'Add 250 ml water' }).click();
+      const addWaterBtnB = waterPanelB.getByRole('button', { name: 'Add 250 ml water' });
+      await addWaterBtnB.scrollIntoViewIfNeeded();
+      await addWaterBtnB.click();
       await expect(waterPanelB).toContainText('1,000 ml', {
         timeout: 15_000,
       });
@@ -219,6 +228,9 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     // Verify A's active workout appears on B (TR-9) via Train hub "Resume workout"
     await goPrimaryTabViaUi(deviceB.page, 'Train');
     await deviceB.page.getByRole('button', { name: 'Resume workout' }).click({ timeout: 20_000 });
+    await expect(deviceB.page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/, { timeout: 20_000 });
+    await expect(deviceB.page.getByLabel('Workout name')).toBeVisible({ timeout: 20_000 });
+    await waitForOutboxDrained(deviceB.page);
     await expect(
       deviceB.page.getByRole('checkbox', { name: /Mark Set 1 incomplete, Barbell Bench Press/i }),
     ).toBeChecked({ timeout: 20_000 });

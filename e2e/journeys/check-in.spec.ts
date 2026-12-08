@@ -83,6 +83,11 @@ test('[TG-2] [TG-3] [NU-6] [BD-1] [TD-1] two weeks of weigh-ins and completed da
     dayStatus,
   });
 
+  // Enable Castiron's WCAG 2.2.1 Undo toast persistence so the 8s auto-dismiss timer cannot detach Undo mid-click under CI load.
+  await page.evaluate(() => {
+    window.localStorage.setItem('castiron.toast.persist', 'true');
+  });
+
   await test.step('TD-1 & TG-2: Today shows weekly check-in card with adaptive proposal', async () => {
     await page.goto('/today');
     await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({

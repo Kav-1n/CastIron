@@ -21,8 +21,8 @@ test.use({
 test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] [TR-15] [PG-9] [PR-1] [PR-2] [PR-8] [BD-1] full workout lifecycle from Today through rest timer, reload, PR, Strength Score, repeat, and Edit times', async ({
   page,
 }) => {
-  // Full workout lifecycle across Today, logger, rest clock, reload, strength score, and history edit needs 120s.
-  test.setTimeout(120_000);
+  // Full workout lifecycle across Today, logger, rest clock, reload, strength score, and history edit (~123s alone on iphone-webkit) needs slow timeout.
+  test.slow();
 
   const { today } = await installClock(page, '2026-12-06T10:00:00.000Z');
   const twoDaysAgo = shiftDay(today, -2);
@@ -262,9 +262,15 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     await expect(page.getByRole('heading', { level: 1, name: /Strength Score/i })).toBeVisible({
       timeout: 20_000,
     });
-    const chestAfterText = (await page.getByTestId('group-chest').textContent()) ?? '';
-    const afterChestScore = Number(chestAfterText.match(/\d+/)?.[0] ?? 0);
-    expect(afterChestScore).toBeGreaterThan(beforeChestScore);
+    await expect
+      .poll(
+        async () => {
+          const chestAfterText = (await page.getByTestId('group-chest').textContent()) ?? '';
+          return Number(chestAfterText.match(/\d+/)?.[0] ?? 0);
+        },
+        { timeout: 20_000 },
+      )
+      .toBeGreaterThan(beforeChestScore);
     await expect(page.getByTestId('group-back')).toContainText(/\d+/, { timeout: 20_000 });
     await expectNoAxeViolations(page);
   });
