@@ -1,4 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import type { ExecutionContext } from 'hono';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  CLIENT_VERSION_HEADER,
+  MIN_CLIENT_VERSION,
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+} from '@castiron/core/sync';
+import { createApp } from './app.ts';
 import {
   normalizeIp,
   normalizeSocketIp,
@@ -6,6 +14,13 @@ import {
   resolveClientIp,
 } from './client-ip.ts';
 import { ConfigError } from './config.ts';
+import type { D1Like } from './db/d1.ts';
+import { migrate } from './db/migrate.ts';
+import { loadMigrations, MIGRATIONS_DIR } from './db/migrations-fs.ts';
+import { createNodeSqliteDb } from './db/node-sqlite.ts';
+import { IP_LIMIT, rateLimitIpBucket } from './rate-limit.ts';
+import { testConfig } from './test/harness.ts';
+import workerEntry from './worker.ts';
 
 describe('normalizeIp', () => {
   it.each([
@@ -126,5 +141,212 @@ describe('resolveClientIp', () => {
 
   it('returns an empty string when nothing is known', () => {
     expect(resolveClientIp(undefined, '198.51.100.7', trusted)).toBe('');
+  });
+});
+
+describe('[SEC-14] rateLimitIpBucket IPv6 /64 and IPv4 keying (Q2V-1)', () => {
+  it('shares one /64 bucket across addresses in the same IPv6 /64, including compressed and expanded forms', () => {
+    const a = rateLimitIpBucket('2001:db8:abcd:12::1');
+    const b = rateLimitIpBucket('2001:0DB8:ABCD:0012:dead:beef:cafe:9999');
+    const c = rateLimitIpBucket('[2001:db8:abcd:12::ff]');
+    expect(a).toBe('2001:db8:abcd:12::/64');
+    expect(b).toBe(a);
+    expect(c).toBe(a);
+  });
+
+  it('separates distinct IPv6 /64 networks', () => {
+    expect(rateLimitIpBucket('2001:db8:abcd:12::1')).not.toBe(
+      rateLimitIpBucket('2001:db8:abcd:13::1'),
+    );
+    expect(rateLimitIpBucket('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(rateLimitIpBucket('::1')).toBe('0:0:0:0::/64');
+    expect(rateLimitIpBucket('::')).toBe('0:0:0:0::/64');
+  });
+
+  it('keys IPv4 per full address and treats IPv4-mapped IPv6 as plain IPv4', () => {
+    expect(rateLimitIpBucket('192.0.2.1')).toBe('192.0.2.1');
+    expect(rateLimitIpBucket(' ::ffff:192.0.2.1 ')).toBe('192.0.2.1');
+    expect(rateLimitIpBucket('::FFFF:C000:0201')).toBe('192.0.2.1');
+    expect(rateLimitIpBucket('0:0:0:0:0:ffff:192.0.2.1')).toBe('192.0.2.1');
+    expect(rateLimitIpBucket('::ffff:192.0.2.1')).not.toBe(rateLimitIpBucket('::ffff:192.0.2.2'));
+  });
+
+  it('strips IPv6 zone identifiers and falls back to the raw string on invalid inputs', () => {
+    expect(rateLimitIpBucket('fe80::1%eth0')).toBe('fe80:0:0:0::/64');
+    expect(rateLimitIpBucket('[FE80::abcd:9%en0]')).toBe('fe80:0:0:0::/64');
+    for (const invalid of [
+      '',
+      'unknown',
+      '192.0.2.999',
+      '192.0.2.1%eth0',
+      'fe80::1%',
+      'fe80::1%a%b',
+      '2001:db8:::1',
+    ]) {
+      expect(rateLimitIpBucket(invalid)).toBe(invalid);
+    }
+  });
+
+  it('enforces the shared /64 auth rate limit on both the Node entry and the Worker entry', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-08T12:00:00.000Z'));
+    try {
+      const VALID_KEY_A = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+      const VALID_KEY_B = 'ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8';
+      const baseHeaders = {
+        'Content-Type': 'application/json',
+        Origin: 'https://castiron.test',
+        [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
+        [CLIENT_VERSION_HEADER]: MIN_CLIENT_VERSION,
+      };
+
+      // 1. Node entry path (`resolveClientIp` behind a trusted proxy): rotating addresses inside one /64 hits 429 on #11.
+      const nodeDb = createNodeSqliteDb(':memory:');
+      try {
+        await migrate(nodeDb, loadMigrations(MIGRATIONS_DIR));
+        const proxySet = parseTrustedProxies('10.0.0.1');
+        const nodeApp = createApp({
+          db: nodeDb,
+          config: testConfig(),
+          version: '0.1.0',
+          hostCheck: true,
+          clientIp: (c) => resolveClientIp('10.0.0.1', c.req.header('X-Forwarded-For'), proxySet),
+        });
+
+        for (let i = 1; i <= IP_LIMIT; i += 1) {
+          const res = await nodeApp.request('https://castiron.test/api/auth/prelogin', {
+            method: 'POST',
+            headers: {
+              ...baseHeaders,
+              Host: 'castiron.test',
+              'X-Forwarded-For': `2001:db8:42:10::${i.toString(16)}`,
+            },
+            body: JSON.stringify({ username: 'alice' }),
+          });
+          expect(res.status).toBe(200);
+        }
+
+        const rotatedSame64 = await nodeApp.request('https://castiron.test/api/auth/prelogin', {
+          method: 'POST',
+          headers: {
+            ...baseHeaders,
+            Host: 'castiron.test',
+            'X-Forwarded-For': '2001:db8:42:10:ffff:ffff:ffff:ffff',
+          },
+          body: JSON.stringify({ username: 'alice' }),
+        });
+        expect(rotatedSame64.status).toBe(429);
+
+        const other64 = await nodeApp.request('https://castiron.test/api/auth/prelogin', {
+          method: 'POST',
+          headers: {
+            ...baseHeaders,
+            Host: 'castiron.test',
+            'X-Forwarded-For': '2001:db8:42:11::1',
+          },
+          body: JSON.stringify({ username: 'alice' }),
+        });
+        expect(other64.status).toBe(200);
+      } finally {
+        nodeDb.close();
+      }
+
+      // 2. Worker entry path (`workerEntry.fetch` reading `CF-Connecting-IP` over D1 adapter): same /64 shares bucket.
+      const workerBacking = createNodeSqliteDb(':memory:');
+      try {
+        await migrate(workerBacking, loadMigrations(MIGRATIONS_DIR));
+        const d1Stub: D1Like = {
+          prepare(sql: string) {
+            let bound: unknown[] = [];
+            const stmt = {
+              bind(...values: unknown[]) {
+                bound = values;
+                return stmt;
+              },
+              async all() {
+                const rows = await workerBacking.all(sql, bound);
+                return { results: rows, meta: { changes: 0 } };
+              },
+              async first() {
+                return workerBacking.first(sql, bound);
+              },
+              async run() {
+                const r = await workerBacking.run(sql, bound);
+                return { results: [], meta: { changes: r.changes } };
+              },
+            };
+            return stmt;
+          },
+          async batch(stmts) {
+            const out = [];
+            for (const s of stmts) {
+              out.push(await s.all());
+            }
+            return out;
+          },
+        };
+        const env = {
+          DB: d1Stub,
+          ASSETS: { fetch: () => Promise.resolve(new Response('unused')) },
+          PEPPER: VALID_KEY_A,
+          WRAP_KEY: VALID_KEY_B,
+          ORIGIN: 'https://castiron.test',
+          ENVIRONMENT: 'production',
+        };
+        const ctx = {
+          waitUntil: () => undefined,
+          passThroughOnException: () => undefined,
+          props: {},
+        } as unknown as ExecutionContext;
+
+        for (let i = 1; i <= IP_LIMIT; i += 1) {
+          const res = await workerEntry.fetch(
+            new Request('https://castiron.test/api/auth/prelogin', {
+              method: 'POST',
+              headers: {
+                ...baseHeaders,
+                'CF-Connecting-IP': `2001:db8:99:7::${i.toString(16)}`,
+              },
+              body: JSON.stringify({ username: 'alice' }),
+            }),
+            env,
+            ctx,
+          );
+          expect(res.status).toBe(200);
+        }
+
+        const workerBlocked = await workerEntry.fetch(
+          new Request('https://castiron.test/api/auth/prelogin', {
+            method: 'POST',
+            headers: {
+              ...baseHeaders,
+              'CF-Connecting-IP': '2001:0db8:0099:0007:1234:5678:9abc:def0',
+            },
+            body: JSON.stringify({ username: 'alice' }),
+          }),
+          env,
+          ctx,
+        );
+        expect(workerBlocked.status).toBe(429);
+
+        const workerOther64 = await workerEntry.fetch(
+          new Request('https://castiron.test/api/auth/prelogin', {
+            method: 'POST',
+            headers: {
+              ...baseHeaders,
+              'CF-Connecting-IP': '2001:db8:99:8::1',
+            },
+            body: JSON.stringify({ username: 'alice' }),
+          }),
+          env,
+          ctx,
+        );
+        expect(workerOther64.status).toBe(200);
+      } finally {
+        workerBacking.close();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

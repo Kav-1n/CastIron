@@ -337,4 +337,48 @@ describe('account helpers', () => {
     expect(removeItem).toHaveBeenCalledTimes(DEVICE_KEYS.length);
     expect(await Dexie.exists(DB_NAME)).toBe(false);
   });
+
+  it('deletes only upc-* Cache Storage caches and ignores missing or failing caches APIs (Q2V-2)', async () => {
+    const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+    const deleted: string[] = [];
+    const mockCaches = {
+      keys: vi
+        .fn<() => Promise<string[]>>()
+        .mockResolvedValue([
+          'workbox-precache-v2-https://castiron.local/',
+          'upc-2026-10-29',
+          'upc-2026-09-01',
+          'other-cache',
+        ]),
+      delete: vi.fn((name: string) => {
+        deleted.push(name);
+        if (name === 'upc-2026-09-01') return Promise.reject(new Error('delete failed'));
+        return Promise.resolve(true);
+      }),
+    };
+
+    try {
+      Object.defineProperty(globalThis, 'caches', {
+        value: mockCaches,
+        configurable: true,
+        writable: true,
+      });
+      await expect(deleteDatabase()).resolves.toBeUndefined();
+      expect(deleted).toEqual(['upc-2026-10-29', 'upc-2026-09-01']);
+
+      // Rejecting caches.keys() is ignored cleanly.
+      mockCaches.keys.mockRejectedValueOnce(new DOMException('blocked', 'SecurityError'));
+      await expect(deleteDatabase()).resolves.toBeUndefined();
+
+      // Missing caches global is ignored cleanly.
+      Reflect.deleteProperty(globalThis, 'caches');
+      await expect(deleteDatabase()).resolves.toBeUndefined();
+    } finally {
+      if (prevDescriptor) {
+        Object.defineProperty(globalThis, 'caches', prevDescriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, 'caches');
+      }
+    }
+  });
 });

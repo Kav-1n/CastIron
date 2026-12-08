@@ -23,12 +23,16 @@ import {
   type EngineStatusUpdate,
   type LockManagerLike,
 } from './engine.ts';
+import { SYNC_LOCK } from './lock.ts';
 import { getSyncStatus, resetSyncStatusForTests } from './status.ts';
+import { createTransport } from './transport.ts';
+import { createFakeLocks, type FakeLocks } from './test/locks.ts';
 import {
   disposeDevices,
   engineFor,
   makeDevice,
   signUpDirect,
+  TEST_CLIENT_VERSION,
   type Device,
 } from './test/harness.ts';
 import {
@@ -144,6 +148,8 @@ describe('triggers', () => {
     await settle();
     expect(requests(PULL)).toBe(before);
     await vi.advanceTimersByTimeAsync(1);
+    // stop() cancels the request in flight (K42), so let the debounced pull reach the server first.
+    await settle();
     await engine.stop();
     expect(requests(PULL)).toBe(before + 1);
     expect(listener).toBeNull();
@@ -194,7 +200,10 @@ describe('triggers', () => {
     const pulls = requests(PULL);
     setVisibility('hidden');
     document.dispatchEvent(new Event('visibilitychange'));
-    await settle();
+    // stop() cancels a request in flight (K42), so wait for the push to finish instead of relying on stop to.
+    await vi.waitFor(async () => {
+      expect(await device.db.outbox.count()).toBe(0);
+    });
     await engine.stop();
     expect(requests(PULL)).toBe(pulls);
     expect(requests(PUSH)).toBe(1);
@@ -345,6 +354,56 @@ describe('triggers', () => {
   });
 });
 
+describe('stop aborts the request in flight (K42)', () => {
+  it('cancels a held pull, publishes nothing, schedules no retry, and a restart syncs again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let hold = false;
+    let aborted = 0;
+    const held = await makeDevice(server, 'held', {
+      wrapFetch: (inner) => (url, init) => {
+        if (!hold || !url.startsWith(PULL)) return inner(url, init);
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            aborted += 1;
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+          });
+        });
+      },
+    });
+    await signUpDirect(held, 'held-lifter');
+    const engine = engineFor(held);
+    engine.start();
+    await engine.requestSync();
+    expect(getSyncStatus().state).toBe('upToDate');
+    const before = requests(PULL);
+
+    hold = true;
+    const run = engine.requestSync();
+    await vi.waitFor(() => {
+      expect(aborted).toBe(0);
+    });
+    await settle();
+    await engine.stop();
+    await run;
+
+    expect(aborted).toBe(1);
+    // An abort is not a network failure: no offline or retrying state, and no backoff timer that would pull again.
+    // (The lifecycle re-reads the persisted status when it resumes or signs out; the engine publishes nothing.)
+    expect(['offline', 'retrying']).not.toContain(getSyncStatus().state);
+    await vi.advanceTimersByTimeAsync(BACKOFF_MAX_MS * 2);
+    await settle();
+    expect(requests(PULL)).toBe(before);
+
+    // The stop's quiesce ended with the run, so the same engine syncs again after a restart.
+    hold = false;
+    engine.start();
+    await engine.requestSync();
+    await engine.stop();
+    expect(requests(PULL)).toBeGreaterThan(before);
+    expect(getSyncStatus().state).toBe('upToDate');
+  });
+});
+
 describe('leader election (ADR-0007)', () => {
   it('runs only in the lock holder and hands over when it stops', async () => {
     const locks = fakeLocks();
@@ -391,6 +450,193 @@ describe('leader election (ADR-0007)', () => {
     await holder.stop();
     await settle();
     expect(queued.isLeader()).toBe(false);
+  });
+});
+
+/** An account operation's hold (K52): steals the lock, like `lifecycle.ts`, and returns its release. */
+async function stealLock(locks: FakeLocks): Promise<() => void> {
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await new Promise<void>((granted) => {
+    void locks.request(SYNC_LOCK, { steal: true }, () => {
+      granted();
+      return held;
+    });
+  });
+  return release;
+}
+
+describe('a stolen lock (K52)', () => {
+  it('steps down at once, sends nothing while the lock is held elsewhere, and leads again after', async () => {
+    const locks = createFakeLocks();
+    const posted: SyncMessage[] = [];
+    const engine = createEngine({ ...baseDeps(), locks, postSync: (m) => posted.push(m) });
+    extraEngines.push(engine);
+    engine.start();
+    await settle();
+    expect(engine.isLeader()).toBe(true);
+    const pulls = requests(PULL);
+    expect(pulls).toBeGreaterThan(0);
+
+    const release = await stealLock(locks);
+    await settle();
+    expect(engine.isLeader()).toBe(false);
+    expect(pendingLogEntries().some((e) => e.code === 'engine.stolen')).toBe(true);
+    // It queued for the lock again behind the hold.
+    expect(locks.queued()).toBe(1);
+
+    const before = server.log.length;
+    await put('waterLogs', water(), device.db);
+    window.dispatchEvent(new Event('online'));
+    await engine.requestSync();
+    expect(posted).toContainEqual({ type: 'dirty' });
+    await settle();
+    expect(server.log.length).toBe(before);
+
+    release();
+    await settle();
+    await vi.waitFor(() => {
+      expect(engine.isLeader()).toBe(true);
+    });
+    await vi.waitFor(() => {
+      expect(requests(PULL)).toBeGreaterThan(pulls);
+    });
+  });
+
+  it('cancels the run in flight when the lock is stolen', async () => {
+    // Once armed, a request waits (like a slow network) and fails only when its signal aborts.
+    let armed = false;
+    let started = 0;
+    const transport = createTransport({
+      clientVersion: TEST_CLIENT_VERSION,
+      fetch: (input, init) => {
+        if (!armed) return device.client.fetch(input, init);
+        started += 1;
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      },
+    });
+    const locks = createFakeLocks();
+    const engine = createEngine({ ...baseDeps(), transport, locks });
+    extraEngines.push(engine);
+    engine.start();
+    await settle();
+    expect(engine.isLeader()).toBe(true);
+
+    armed = true;
+    const before = server.log.length;
+    const sync = engine.requestSync();
+    await vi.waitFor(() => {
+      expect(started).toBe(1);
+    });
+    const release = await stealLock(locks);
+    await sync;
+    await settle();
+    expect(engine.isLeader()).toBe(false);
+    expect(started).toBe(1);
+    expect(server.log.length).toBe(before);
+    expect(getSyncStatus().state).not.toBe('needsAttention');
+    release();
+  });
+
+  it('does not queue again when stopped while stepping down', async () => {
+    const locks = createFakeLocks();
+    const engine = createEngine({ ...baseDeps(), locks });
+    extraEngines.push(engine);
+    engine.start();
+    await settle();
+    const release = await stealLock(locks);
+    // The steal already made it step down; it is still waiting for its run to end when stop() comes.
+    expect(pendingLogEntries().some((e) => e.code === 'engine.stolen')).toBe(true);
+    await engine.stop();
+    await settle();
+    expect(locks.queued()).toBe(0);
+    release();
+    await settle();
+    expect(locks.held()).toBeNull();
+    expect(engine.isLeader()).toBe(false);
+  });
+
+  it('hands the lock to a queued tab only after the hold is released', async () => {
+    const locks = createFakeLocks();
+    const first = createEngine({ ...baseDeps(), locks });
+    const second = createEngine({ ...baseDeps(), locks });
+    extraEngines.push(first, second);
+    first.start();
+    await settle();
+    second.start();
+    await settle();
+    expect(first.isLeader()).toBe(true);
+
+    const release = await stealLock(locks);
+    await settle();
+    expect(first.isLeader()).toBe(false);
+    expect(second.isLeader()).toBe(false);
+    const before = server.log.length;
+    await first.requestSync();
+    await second.requestSync();
+    await settle();
+    expect(server.log.length).toBe(before);
+
+    release();
+    await vi.waitFor(() => {
+      expect(second.isLeader()).toBe(true);
+    });
+    expect(first.isLeader()).toBe(false);
+  });
+
+  // The signal withdraws a request only while it is queued; a granted request's callback still runs later and must
+  // let the lock go itself when its engine has stopped meanwhile (https://w3c.github.io/web-locks/#signal-to-abort).
+  it('lets a lock go that was granted before stop() but called back after it', async () => {
+    const locks = createFakeLocks();
+    const engine = createEngine({ ...baseDeps(), locks });
+    extraEngines.push(engine);
+    engine.start();
+    // Granted at once (the lock was free); the callback runs in a later task, after this stop().
+    expect(locks.held()).not.toBeNull();
+    await engine.stop();
+    await settle();
+    expect(engine.isLeader()).toBe(false);
+    expect(locks.held()).toBeNull();
+
+    const other = createEngine({ ...baseDeps(), locks });
+    extraEngines.push(other);
+    other.start();
+    await vi.waitFor(() => {
+      expect(other.isLeader()).toBe(true);
+    });
+  });
+
+  it('steps down on a steal after start(), stop() and start() before the first grant was called back', async () => {
+    const locks = createFakeLocks();
+    const engine = createEngine({ ...baseDeps(), locks });
+    extraEngines.push(engine);
+    engine.start();
+    void engine.stop();
+    engine.start();
+    await settle();
+    await vi.waitFor(() => {
+      expect(engine.isLeader()).toBe(true);
+    });
+
+    const release = await stealLock(locks);
+    await settle();
+    expect(engine.isLeader()).toBe(false);
+    expect(pendingLogEntries().some((e) => e.code === 'engine.stolen')).toBe(true);
+    expect(locks.queued()).toBe(1);
+    const before = server.log.length;
+    await engine.requestSync();
+    await settle();
+    expect(server.log.length).toBe(before);
+    release();
+    await vi.waitFor(() => {
+      expect(engine.isLeader()).toBe(true);
+    });
   });
 });
 
