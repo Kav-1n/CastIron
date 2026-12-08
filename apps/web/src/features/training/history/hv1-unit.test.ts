@@ -121,7 +121,7 @@ describe('HV-1 unit: buildRepeatedWorkout & repeatWorkout (TR-12)', () => {
             key: slotRowKey,
             exerciseId: 'fx:Rowing_Stationary',
             supersetGroup: 'A',
-            restSec: 60,
+            restSec: 0,
             notes: 'Steady damper 5',
             target: { sets: [], suggestion: null },
           },
@@ -329,7 +329,8 @@ describe('HV-1 unit: buildRepeatedWorkout & repeatWorkout (TR-12)', () => {
       ]);
     }
 
-    // Cardio slot: distance 0 mapped to null; positive distance kept
+    // Cardio slot: restSec 0 (Off) preserved, distance 0 mapped to null, positive distance kept
+    expect(rowSlot?.restSec).toBe(0);
     expect(rowSlot?.target.sets).toEqual([
       {
         kind: 'working',
@@ -349,7 +350,8 @@ describe('HV-1 unit: buildRepeatedWorkout & repeatWorkout (TR-12)', () => {
       },
     ]);
 
-    // Slot with 0 completed sets keeps source target.sets
+    // Slot with 0 completed sets keeps restSec null (Use default) and source target.sets
+    expect(curlSlot?.restSec).toBeNull();
     expect(curlSlot?.target.suggestion).toBeNull();
     expect(curlSlot?.target.sets).toEqual(fallbackTargets);
   });

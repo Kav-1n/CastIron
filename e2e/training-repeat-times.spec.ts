@@ -710,3 +710,155 @@ test.describe('HV-1: Repeat a past workout & edit workout times (TR-12, TR-13)',
       .toBeLessThan(30);
   });
 });
+
+const W_LA_OVERNIGHT = '00000000-0000-4000-8000-00000000c401';
+const SLOT_LA_OVERNIGHT = '00000000-0000-4000-8000-00000000c402';
+const SET_LA_OVERNIGHT = '00000000-0000-4000-8000-00000000c403';
+
+test.describe('HV-1: Overnight Edit times in non-UTC timezone (America/Los_Angeles)', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+
+  test('[TR-13] America/Los_Angeles overnight Edit times shows Ends the next day, rolls end to next day, and writes local start date as day', async ({
+    page,
+  }) => {
+    test.slow();
+
+    // Seed completed workout on 2026-12-03 18:00 PST (2026-12-04T02:00:00Z) -> 18:45 PST (02:45Z).
+    const origStart = Date.parse('2026-12-04T02:00:00.000Z');
+    const origEnd = Date.parse('2026-12-04T02:45:00.000Z');
+
+    await seedRecords(page, {
+      settings: [
+        {
+          ...SETTINGS_DEFAULTS,
+          id: SINGLETON_IDS.settings,
+          onboardingCompletedAt: origStart - 86_400_000,
+        },
+      ],
+      workouts: [
+        {
+          id: W_LA_OVERNIGHT,
+          day: '2026-12-03',
+          startedAt: origStart,
+          endedAt: origEnd,
+          status: 'completed',
+          name: 'Pacific Late Lift',
+          routineId: null,
+          programId: null,
+          programDayIndex: null,
+          isDeload: false,
+          notes: '',
+          readiness: null,
+          bodyweight: null,
+          exercises: [
+            {
+              key: SLOT_LA_OVERNIGHT,
+              exerciseId: 'fx:Barbell_Deadlift',
+              supersetGroup: null,
+              restSec: 180,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+          gymAdapt: null,
+        },
+      ],
+      sets: [
+        {
+          id: SET_LA_OVERNIGHT,
+          workoutId: W_LA_OVERNIGHT,
+          exerciseKey: SLOT_LA_OVERNIGHT,
+          exerciseId: 'fx:Barbell_Deadlift',
+          order: 1000,
+          kind: 'working',
+          weight: { value: 140, unit: 'kg' },
+          reps: 5,
+          rir: 2,
+          rpe: null,
+          durationSec: null,
+          distance: null,
+          side: null,
+          completedAt: origStart + 10 * 60_000,
+          pain: false,
+          note: '',
+        },
+      ],
+    });
+
+    await page.goto(`/train/workout/${W_LA_OVERNIGHT}`);
+    await waitForCatalogReady(page);
+    await expect(page.getByRole('heading', { name: 'Barbell Deadlift' }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    const editTimesBtn = page.getByRole('button', { name: 'Edit times' });
+    await editTimesBtn.scrollIntoViewIfNeeded();
+    await editTimesBtn.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Edit times' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Date')).toHaveValue('2026-12-03');
+    await expect(dialog.getByLabel('Start time')).toHaveValue('18:00');
+    await expect(dialog.getByLabel('End time')).toHaveValue('18:45');
+    await expect(dialog.getByTestId('workout-times-duration')).toHaveText('45 min');
+
+    // Edit to 2026-12-02 23:40 PST (2026-12-03T07:40Z) -> 00:30 PST next day (2026-12-03T08:30Z = 50 min).
+    // Even though UTC date is 2026-12-03, saved `day` must be the local start date '2026-12-02'.
+    await dialog.getByLabel('Date').fill('2026-12-02');
+    await dialog.getByLabel('Start time').fill('23:40');
+    await dialog.getByLabel('End time').fill('00:30');
+
+    await expect(dialog.getByText('Ends the next day')).toBeVisible();
+    await expect(dialog.getByTestId('workout-times-duration')).toHaveText('50 min');
+
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toBeHidden();
+
+    const expectedStartEpoch = Date.parse('2026-12-03T07:40:00.000Z');
+    const expectedEndEpoch = Date.parse('2026-12-03T08:30:00.000Z');
+
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          (id) =>
+            new Promise<{ day: string; startedAt: number; endedAt: number | null } | null>(
+              (resolvePromise) => {
+                const req = indexedDB.open('castiron');
+                req.onerror = () => {
+                  resolvePromise(null);
+                };
+                req.onsuccess = () => {
+                  const db = req.result;
+                  const tx = db.transaction('workouts', 'readonly');
+                  const getReq = tx.objectStore('workouts').get(id);
+                  getReq.onsuccess = () => {
+                    const row = getReq.result as
+                      { day: string; startedAt: number; endedAt: number | null } | undefined;
+                    db.close();
+                    resolvePromise(
+                      row ? { day: row.day, startedAt: row.startedAt, endedAt: row.endedAt } : null,
+                    );
+                  };
+                  getReq.onerror = () => {
+                    db.close();
+                    resolvePromise(null);
+                  };
+                };
+              },
+            ),
+          W_LA_OVERNIGHT,
+        ),
+      )
+      .toEqual({
+        day: '2026-12-02',
+        startedAt: expectedStartEpoch,
+        endedAt: expectedEndEpoch,
+      });
+
+    await page.getByRole('link', { name: 'Back to History' }).click();
+    await expect(page).toHaveURL(/\/train\/history/);
+    const historyCard = page.locator('a[data-ui="card"]', { hasText: 'Pacific Late Lift' });
+    await expect(historyCard).toContainText('Wed, Dec 2');
+    await expect(historyCard).toContainText('50 min');
+  });
+});

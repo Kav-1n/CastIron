@@ -308,6 +308,7 @@ describe('HV-1 integration: Repeat workout, active guard, Save routine & Workout
     const user = userEvent.setup();
     const pastId = makeUuid(5201);
     const slotKey = makeUuid(5202);
+    const slotDefaultRestKey = makeUuid(5205);
     const startMs = Date.now() - 7_200_000;
 
     const storedPast = await put(
@@ -324,7 +325,15 @@ describe('HV-1 integration: Repeat workout, active guard, Save routine & Workout
             key: slotKey,
             exerciseId: 'fx:Dumbbell_Bench_Press',
             supersetGroup: null,
-            restSec: 90,
+            restSec: 0,
+            notes: '',
+            target: { sets: [], suggestion: null },
+          },
+          {
+            key: slotDefaultRestKey,
+            exerciseId: 'fx:Barbell_Curl',
+            supersetGroup: null,
+            restSec: null,
             notes: '',
             target: { sets: [], suggestion: null },
           },
@@ -339,6 +348,14 @@ describe('HV-1 integration: Repeat workout, active guard, Save routine & Workout
         reps: 10,
       }),
     );
+    await put(
+      'sets',
+      makeSetInput(pastId, slotDefaultRestKey, 'fx:Barbell_Curl', {
+        id: makeUuid(5206),
+        weight: { value: 25, unit: 'kg' },
+        reps: 12,
+      }),
+    );
 
     const { router } = renderTrainingApp(`/train/workout/${pastId}`);
 
@@ -351,6 +368,7 @@ describe('HV-1 integration: Repeat workout, active guard, Save routine & Workout
     const routines = await listAll('routines');
     expect(routines).toHaveLength(1);
     expect(routines[0]?.name).toBe('Ad-hoc Push');
+    expect(routines[0]?.exercises.map((s) => s.restSec)).toEqual([0, null]);
 
     // Seed a future-version (v: 2) read-only completed workout directly in IndexedDB
     const readOnlyId = makeUuid(5204);

@@ -869,6 +869,15 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     const prevStartedAt = workout.startedAt;
     const prevEndedAt = workout.endedAt;
     const targetWorkoutId = workout.id;
+    const targetEndedAt = workout.status === 'active' ? null : patch.endedAt;
+
+    if (
+      patch.day === prevDay &&
+      patch.startedAt === prevStartedAt &&
+      targetEndedAt === prevEndedAt
+    ) {
+      return true;
+    }
 
     const ok = await updateWorkout((base) => ({
       ...base,
