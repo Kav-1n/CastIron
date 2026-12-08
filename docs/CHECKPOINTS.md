@@ -1649,3 +1649,20 @@ Newest last. One entry per milestone: what changed, where, and verification.
   output in merged worktrees, without his OK; she asks him at 15 GB free, and below 10 GB free new work pauses.
   Finished worktrees are reused for new tasks. The 11:31 clean-up (three worktrees, 1.7 GB) came before this was
   clear, and Elilarasi was told so she can tell Kavin.
+
+## 2026-12-08 12:10 UTC — UI-refresh A fix round 2; B8 in re-review; Q2 fix in re-check; K51 fixed
+- **UI-refresh A** re-review 1 (claude-opus, `aca2bcb`, 11:55): FIX NEEDED. Round 1's major issues 2–4 and most
+  minors and nits are fixed and K36's three WebKit tests pass, but the check-in notice's space is held for a
+  fixed 800 ms: under load the notice arrives after it (cold-load CLS 0.26 at 390 px and 0.14 at 1440 px against
+  the 0.05 target). Also `SplitPane`'s default class beats the Routines page's 340 px, an unhandled import
+  rejection at boot, and a nit. Fix round 2 runs since 11:56 (gemini-4-neon `ctx_76c737c74df6`); then re-review 2.
+- **UI-refresh B8** in (`99f9e82`, 12:03; claude-opus): `PageHeader` on six training pages (the logger keeps its
+  own header to keep the seventh set row), A's caps tokens, HistoryPage on `Card`, the Routines list at 340 px;
+  7 rows above the fold on both projects, 0 px overflow on the training routes at 320 and 390 px with 200% text
+  except the current muscle map's (gone once UI-muscles merges), 184.47 KB, all B screenshots retaken. The
+  gemini-4-neon re-review 2 runs since 12:06 (`ctx_0de0157ff8d7`).
+- **Q2 fix** in (`dcf1dd6`, 11:58; gemini-4-carbon): K45–K50 and the verifier's issues fixed, the database file
+  0600 on POSIX, the report's nine §8 corrections; 454 unit tests pass, +0.00 KB. The claude-opus verifier
+  re-checks it since 12:00 (`ctx_31c422ee75eb`).
+- **K51** fixed by the coordinator (`5fb9eb6`): the passphrase check accepts the EFF list's hyphenated words
+  (checked against all 7,776 words); batch 10 runs it.
