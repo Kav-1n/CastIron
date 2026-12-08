@@ -99,6 +99,8 @@ export function WorkoutTimesDialog({
         startTime,
         endTime,
         now: effectiveNow,
+        originalStartedAt: workout.startedAt,
+        originalEndedAt: workout.endedAt,
       })
     : null;
 
@@ -107,6 +109,7 @@ export function WorkoutTimesDialog({
         workoutDay: workout.day,
         startTime,
         now: effectiveNow,
+        originalStartedAt: workout.startedAt,
       })
     : null;
 
@@ -148,6 +151,8 @@ export function WorkoutTimesDialog({
         startTime,
         endTime,
         now: submitNow,
+        originalStartedAt: workout.startedAt,
+        originalEndedAt: workout.endedAt,
       });
       if (!check.ok) return;
       setSaving(true);
@@ -170,6 +175,7 @@ export function WorkoutTimesDialog({
       workoutDay: workout.day,
       startTime,
       now: submitNow,
+      originalStartedAt: workout.startedAt,
     });
     if (!activeCheck.ok) return;
     setSaving(true);

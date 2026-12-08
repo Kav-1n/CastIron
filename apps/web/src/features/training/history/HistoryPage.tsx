@@ -321,6 +321,9 @@ export function HistoryPage() {
     });
   };
 
+  // Mirrors `ui/Card` (`data-ui="card"`) because `Card`'s header row does not yet wrap three
+  // action buttons inside the 420 px split-pane inspector; switch back to `Card` once `Card`
+  // supports a wrapping header (tracked in the UI-refresh task).
   const previewPane = selectedWorkout ? (
     <section
       data-ui="card"

@@ -169,6 +169,17 @@ export interface ResolveCompletedWorkoutTimesInput {
   readonly startTime: string;
   readonly endTime: string;
   readonly now: number;
+  /**
+   * Original `startedAt` / `endedAt` epochs when editing an existing workout.
+   * When a field's draft local date and normalized `HH:MM` match its prefilled strings from the
+   * original epoch, that field keeps its original epoch untouched (preventing a -1 h shift in the
+   * repeated fall-back DST hour and preserving sub-minute precision). Edited times in an ambiguous
+   * fall-back hour use the first occurrence returned by `new Date(y, m - 1, d, hh, mm)` (unless
+   * `startedAt` stayed in the second occurrence and `endTime` is later in that same hour, where
+   * `endedAt` stays in the second occurrence so `end > start` holds).
+   */
+  readonly originalStartedAt?: number | undefined;
+  readonly originalEndedAt?: number | null | undefined;
 }
 
 export type CompletedWorkoutTimesResolution =
@@ -194,6 +205,8 @@ export type CompletedWorkoutTimesResolution =
  *   and `endsNextDay` is `true`.
  * - When `endTime` equals `startTime`, `endedAt === startedAt` (`endsNextDay: false`), which fails
  *   `validateWorkoutTimes` (`end > start`).
+ * - When a field's draft date and time strings equal its prefilled strings from `originalStartedAt`
+ *   / `originalEndedAt`, that field keeps its original epoch.
  * - `day` is always the local calendar date of `startedAt`.
  */
 export function resolveCompletedWorkoutTimes({
@@ -201,6 +214,8 @@ export function resolveCompletedWorkoutTimes({
   startTime,
   endTime,
   now,
+  originalStartedAt,
+  originalEndedAt,
 }: ResolveCompletedWorkoutTimesInput): CompletedWorkoutTimesResolution {
   const dateParts = parseDayParts(date);
   if (!dateParts) {
@@ -236,9 +251,9 @@ export function resolveCompletedWorkoutTimes({
   }
 
   const [y, m, d] = dateParts;
-  const startDate = new Date(y, m - 1, d, parsedStart.hh, parsedStart.mm, 0, 0);
-  const startedAt = startDate.getTime();
-  if (!Number.isFinite(startedAt) || startedAt < 0) {
+  const rebuiltStartDate = new Date(y, m - 1, d, parsedStart.hh, parsedStart.mm, 0, 0);
+  const rebuiltStartedAt = rebuiltStartDate.getTime();
+  if (!Number.isFinite(rebuiltStartedAt) || rebuiltStartedAt < 0) {
     return {
       ok: false,
       field: 'date',
@@ -248,11 +263,30 @@ export function resolveCompletedWorkoutTimes({
     };
   }
 
-  const startDay = dayFromDate(startDate);
+  const startDay = dayFromDate(rebuiltStartDate);
+  const keepOriginalStart =
+    originalStartedAt !== undefined &&
+    Number.isFinite(originalStartedAt) &&
+    originalStartedAt >= 0 &&
+    formatLocalDateInput(originalStartedAt) === startDay &&
+    formatLocalTimeInput(originalStartedAt) === parsedStart.normalized;
+  const startedAt = keepOriginalStart ? originalStartedAt : rebuiltStartedAt;
+
   const startMinutes = parsedStart.hh * 60 + parsedStart.mm;
   const endMinutes = parsedEnd.hh * 60 + parsedEnd.mm;
-  const endsNextDay = endMinutes < startMinutes;
 
+  if (startMinutes === endMinutes) {
+    const validation = validateWorkoutTimes({ startedAt, endedAt: startedAt, now });
+    return {
+      ok: false,
+      field: validation.ok ? 'endTime' : validation.field,
+      message: validation.ok ? HISTORY_COPY.endNotAfterStartError : validation.message,
+      endsNextDay: false,
+      durationSec: null,
+    };
+  }
+
+  const endsNextDay = endMinutes < startMinutes;
   const endDay = endsNextDay ? addDays(startDay, 1) : startDay;
   const endDateParts = parseDayParts(endDay);
   if (!endDateParts) {
@@ -265,16 +299,40 @@ export function resolveCompletedWorkoutTimes({
     };
   }
 
-  const [ey, em, ed] = endDateParts;
-  const endedAt = new Date(ey, em - 1, ed, parsedEnd.hh, parsedEnd.mm, 0, 0).getTime();
-  if (!Number.isFinite(endedAt) || endedAt < 0) {
-    return {
-      ok: false,
-      field: 'endTime',
-      message: HISTORY_COPY.invalidEndTimeError,
-      endsNextDay,
-      durationSec: null,
-    };
+  const keepOriginalEnd =
+    originalEndedAt != null &&
+    Number.isFinite(originalEndedAt) &&
+    originalEndedAt >= 0 &&
+    formatLocalDateInput(originalEndedAt) === endDay &&
+    formatLocalTimeInput(originalEndedAt) === parsedEnd.normalized;
+
+  let endedAt: number;
+  if (keepOriginalEnd) {
+    endedAt = originalEndedAt;
+  } else {
+    const [ey, em, ed] = endDateParts;
+    // Edited values in the ambiguous fall-back hour default to the first occurrence from `new Date(...)`,
+    // except when `startedAt` kept the second occurrence and `endTime` is later in that same hour.
+    const rebuiltEndedAt = new Date(ey, em - 1, ed, parsedEnd.hh, parsedEnd.mm, 0, 0).getTime();
+    if (!Number.isFinite(rebuiltEndedAt) || rebuiltEndedAt < 0) {
+      return {
+        ok: false,
+        field: 'endTime',
+        message: HISTORY_COPY.invalidEndTimeError,
+        endsNextDay,
+        durationSec: null,
+      };
+    }
+    if (!endsNextDay && endMinutes > startMinutes && rebuiltEndedAt <= startedAt) {
+      const secondOccurrence = rebuiltEndedAt + 3_600_000;
+      endedAt =
+        formatLocalDateInput(secondOccurrence) === endDay &&
+        formatLocalTimeInput(secondOccurrence) === parsedEnd.normalized
+          ? secondOccurrence
+          : rebuiltEndedAt;
+    } else {
+      endedAt = rebuiltEndedAt;
+    }
   }
 
   const durationSec = endedAt > startedAt ? Math.round((endedAt - startedAt) / 1000) : null;
@@ -304,6 +362,11 @@ export interface ResolveActiveWorkoutTimesInput {
   readonly workoutDay: Day;
   readonly startTime: string;
   readonly now: number;
+  /**
+   * Original `startedAt` epoch of the active workout. Kept untouched when `workoutDay` and the
+   * normalized `startTime` equal `originalStartedAt`'s local date and `HH:MM`.
+   */
+  readonly originalStartedAt?: number | undefined;
 }
 
 export type ActiveWorkoutTimesResolution =
@@ -324,8 +387,28 @@ export function resolveActiveWorkoutTimes({
   workoutDay,
   startTime,
   now,
+  originalStartedAt,
 }: ResolveActiveWorkoutTimesInput): ActiveWorkoutTimesResolution {
-  const startedAt = localDateTimeToEpochMs(workoutDay, startTime);
+  const parsedStart = parseClockTime(startTime);
+  if (!parsedStart) {
+    return {
+      ok: false,
+      field: 'startTime',
+      message: HISTORY_COPY.invalidStartTimeError,
+    };
+  }
+
+  const keepOriginalStart =
+    originalStartedAt !== undefined &&
+    Number.isFinite(originalStartedAt) &&
+    originalStartedAt >= 0 &&
+    formatLocalDateInput(originalStartedAt) === workoutDay &&
+    formatLocalTimeInput(originalStartedAt) === parsedStart.normalized;
+
+  const startedAt = keepOriginalStart
+    ? originalStartedAt
+    : localDateTimeToEpochMs(workoutDay, parsedStart.normalized);
+
   if (startedAt === null) {
     return {
       ok: false,
