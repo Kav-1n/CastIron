@@ -69,7 +69,12 @@ function NoticeSlot({ id, reserve, slotClass, onRelease, children }: NoticeSlotP
         return;
       }
       // Last-resort safety fallback if a hinted notice never mounts or reports empty.
-      const timer = setTimeout(release, 6000);
+      const timer = setTimeout(() => {
+        if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+          performance.mark('castiron:notice-safety-timeout');
+        }
+        release();
+      }, 6000);
       const obs = new MutationObserver(() => {
         if (el.childElementCount > 0) release();
       });

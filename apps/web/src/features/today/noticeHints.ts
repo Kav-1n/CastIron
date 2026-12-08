@@ -9,10 +9,11 @@
  * well inside the 300 ms boot race even on 150 ms / 1.6 Mbps links and 4× CPU throttling.
  *
  * Constant and rule parity with `@castiron/core/nutrition` (`LOW_INTAKE_RULE`,
- * `FIRST_CHECK_IN_MIN_DAYS`, `GOAL_RULE.floors`, `dayTotals`, `lowIntakeCheckIn`, `isCheckInDue`)
- * and `@/features/account` (`KIT_CHECK_INTERVAL_MS`) is enforced by `noticeHints.test.ts` (N9,
- * N11). The small iOS Safari / standalone install helpers below mirror `@/lib/install` directly
- * without automated UA parity tests.
+ * `FIRST_CHECK_IN_MIN_DAYS`, `GOAL_RULE.floors`, `dayTotals`, `lowIntakeCheckIn`) and
+ * `@/features/account` (`KIT_CHECK_INTERVAL_MS`) is enforced by `noticeHints.test.ts` (N9, N11).
+ * `isCheckInDueHint` mirrors core's `isCheckInDue` rule without a parity test, and the small iOS
+ * Safari / standalone install helpers below mirror `@/lib/install` directly without automated UA
+ * parity tests.
  */
 import { SINGLETON_IDS } from '@castiron/core/schema/base';
 import type { BootSnapshot, CastironDb } from '@/db';
