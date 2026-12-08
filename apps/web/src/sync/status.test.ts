@@ -75,6 +75,28 @@ describe('sync/status', () => {
       });
     });
 
+    it('maps an unknown string attentionCode from a newer tab to other', () => {
+      expect(
+        parseSyncStatus({
+          state: 'needsAttention',
+          pending: 1,
+          lastSyncAt: 1000,
+          message: 'Check',
+          attentionCode: 'future_reason',
+        }),
+      ).toEqual({
+        state: 'needsAttention',
+        pending: 1,
+        lastSyncAt: 1000,
+        message: 'Check',
+        attentionCode: 'other',
+      });
+      expect(parseSyncStatus({ ...UP_TO_DATE, attentionCode: null })).toEqual({
+        ...UP_TO_DATE,
+        attentionCode: null,
+      });
+    });
+
     it.each([
       ['a non-object', 'upToDate'],
       ['null', null],
@@ -86,8 +108,9 @@ describe('sync/status', () => {
       ['a string lastSyncAt', { ...UP_TO_DATE, lastSyncAt: '1000' }],
       ['a non-string message', { ...UP_TO_DATE, message: 3 }],
       ['a message over 300 characters', { ...UP_TO_DATE, message: 'm'.repeat(301) }],
-      ['an unknown attentionCode', { ...UP_TO_DATE, attentionCode: 'bogus' }],
-      ['a non-string attentionCode', { ...UP_TO_DATE, attentionCode: 42 }],
+      ['a non-string attentionCode (number)', { ...UP_TO_DATE, attentionCode: 42 }],
+      ['a non-string attentionCode (boolean)', { ...UP_TO_DATE, attentionCode: true }],
+      ['a non-string attentionCode (object)', { ...UP_TO_DATE, attentionCode: { code: 'other' } }],
     ])('rejects %s', (_label, value) => {
       expect(parseSyncStatus(value)).toBeNull();
     });
