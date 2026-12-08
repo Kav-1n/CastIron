@@ -629,6 +629,23 @@ describe('already checked in this week', () => {
     expect(router.state.location.pathname).toBe('/check-in');
   });
 
+  it('says "Kept current" for a kept check-in', async () => {
+    await seedVector(today);
+    await seedChecked({ keep: true });
+    await renderPage();
+    expect(await screen.findByText(/\(Kept current · 2,260 kcal\)/)).toBeInTheDocument();
+  });
+
+  it('shows the update notice, not Undo, for a record from a newer app version', async () => {
+    await seedVector(today);
+    await seedChecked({ v: 2 });
+    await renderPage();
+    expect(await screen.findByText(READ_ONLY_NOTICE)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo last check-in' })).toBeNull();
+  });
+});
+
+describe('proposal load error', () => {
   it('announces the load error (not "still loading") when the palette runs after a proposal failure', async () => {
     await seedReady();
     control.proposalFail = true;
@@ -647,21 +664,6 @@ describe('already checked in this week', () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(await listAll('checkIns')).toHaveLength(1);
     expect(router.state.location.pathname).toBe('/check-in');
-  });
-
-  it('says "Kept current" for a kept check-in', async () => {
-    await seedVector(today);
-    await seedChecked({ keep: true });
-    await renderPage();
-    expect(await screen.findByText(/\(Kept current · 2,260 kcal\)/)).toBeInTheDocument();
-  });
-
-  it('shows the update notice, not Undo, for a record from a newer app version', async () => {
-    await seedVector(today);
-    await seedChecked({ v: 2 });
-    await renderPage();
-    expect(await screen.findByText(READ_ONLY_NOTICE)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Undo last check-in' })).toBeNull();
   });
 });
 
