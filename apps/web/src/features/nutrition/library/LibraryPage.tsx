@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useSettings } from '@/db';
+import { PageHeader } from '@/ui/PageHeader';
 import { Tab, TabList, TabPanel, Tabs } from '@/ui/Tabs';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
@@ -95,11 +96,10 @@ function LibraryPage({ tab, id, search }: LibraryPageProps) {
   const hideList = editing && !isDesktop;
   return (
     <div className="flex min-h-full flex-col" data-testid="library-page">
-      <div className={editing ? 'max-lg:sr-only' : ''}>
-        <h1 className="m-0 px-4 pt-[calc(var(--space-4)+var(--safe-top))] pb-3 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:px-6 lg:pt-5">
-          {LIBRARY_COPY.title}
-        </h1>
-      </div>
+      <PageHeader
+        title={LIBRARY_COPY.title}
+        className={`px-4 pt-[calc(var(--space-4)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 ${editing ? 'max-lg:sr-only' : ''}`.trim()}
+      />
       <div
         className={`grid min-w-0 gap-6 px-0 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 ${hideList ? '' : 'pb-6'}`}
       >
