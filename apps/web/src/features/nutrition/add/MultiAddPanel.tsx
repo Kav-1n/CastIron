@@ -16,6 +16,7 @@ import { Button, IconButton } from '@/ui/Button';
 import { Select } from '@/ui/Select';
 import { TextAreaField, TextField } from '@/ui/TextField';
 import { announcePolite } from '@/ui/Toast';
+import { reviewReadyAnnouncement } from '../ask-ai/copy';
 import { sectionName, type DiarySection } from '../data';
 import { foodDetail } from '../components/FoodRow';
 import { LIBRARY_COPY } from '../library/copy';
@@ -315,11 +316,7 @@ export function MultiAdd({
       const resolved = await resolveLines(parsed.lines);
       setLines(resolved);
       const problems = resolved.filter((line) => line.error !== null).length;
-      announcePolite(
-        problems === 0
-          ? `${String(resolved.length)} foods ready to add`
-          : `${String(resolved.length - problems)} of ${String(resolved.length)} foods ready. ${String(problems)} need a fix.`,
-      );
+      announcePolite(reviewReadyAnnouncement(resolved.length - problems, resolved.length));
     } finally {
       setBusy(false);
     }

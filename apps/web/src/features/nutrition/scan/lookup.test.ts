@@ -287,6 +287,9 @@ describe('runLookup tiers', () => {
       () => json({}, 500),
       () => new Response('not json', { status: 200 }),
       () => json({ upc: { baseUrl: 'https://elsewhere.example/' } }),
+      () => json({ upc: { baseUrl: '//elsewhere.example/' } }),
+      () => json({ upc: { baseUrl: '/\\elsewhere.example/' } }),
+      () => json({ upc: { baseUrl: '/data/upc\\2026/' } }),
       () => json({}),
     ];
     for (const [index, answer] of answers.entries()) {
