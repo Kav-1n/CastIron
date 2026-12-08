@@ -371,6 +371,20 @@ test.describe('UI-refresh Part B: training logger', () => {
       return Math.round((el.clientHeight - 2) / lh);
     });
     expect(lines).toBeGreaterThanOrEqual(2);
+    // A name longer than two lines shows exactly two: the box drops its vertical padding, so no part
+    // of a third line peeks out under the second.
+    const clamp = await name.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        padding: [cs.paddingTop, cs.paddingBottom],
+        spare: el.clientHeight - 2 * Number.parseFloat(cs.lineHeight),
+        scrolls: el.scrollHeight > el.clientHeight + 1,
+      };
+    });
+    expect(clamp.padding, 'clamped name padding').toEqual(['0px', '0px']);
+    expect(clamp.spare, 'clamped name space beyond two lines').toBeGreaterThanOrEqual(0);
+    expect(clamp.spare, 'clamped name space beyond two lines').toBeLessThan(1.5);
+    expect(clamp.scrolls).toBe(true);
 
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 800 });
@@ -466,6 +480,40 @@ test.describe('UI-refresh Part B: training logger', () => {
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '';
     });
+  });
+
+  test('[TR-3] the name field is a 44 px target and shares its row with kg and Finish at 320 px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedTwoExerciseWorkout(page);
+    await openLogger(page);
+    const name = page.getByLabel('Workout name');
+    await expect(name).toHaveValue('Upper A');
+    const finish = page.getByRole('button', { name: 'Finish', exact: true });
+    const unit = page.getByRole('button', { name: /^Switch display unit/ });
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 720 });
+      await expect
+        .poll(
+          async () => {
+            const [n, f, u] = await Promise.all([
+              name.boundingBox(),
+              finish.boundingBox(),
+              unit.boundingBox(),
+            ]);
+            if (!n || !f || !u) return null;
+            return {
+              nameHeight: n.height >= 44,
+              // kg and Finish start above the name field's bottom edge: the same row, not a second one.
+              finishOnNameRow: f.y < n.y + n.height,
+              unitOnNameRow: u.y < n.y + n.height,
+            };
+          },
+          { message: `name row at ${String(width)} px` },
+        )
+        .toEqual({ nameHeight: true, finishOnNameRow: true, unitOnNameRow: true });
+    }
   });
 
   test('[TR-3] a completed workout keeps its full name readable at 390 px', async ({ page }) => {
@@ -584,6 +632,30 @@ test.describe('UI-refresh Part B: training screens', () => {
     await page.goto('/train/routines');
     const duplicate = page.getByRole('button', { name: 'Duplicate', exact: true }).first();
     await expect(duplicate).toBeVisible({ timeout: 15_000 });
+
+    // The first routine counts as selected, but the selection frame shows only beside the editor
+    // pane (lg and up); on a phone every card has the same hairline.
+    const firstCard = page.locator('li').filter({ has: duplicate }).first();
+    const frame = () =>
+      firstCard.evaluate((li) => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--accent)';
+        li.append(probe);
+        const accent = getComputedStyle(probe).color;
+        probe.remove();
+        const cs = getComputedStyle(li);
+        return { accentBorder: cs.borderTopColor === accent, outline: cs.outlineStyle };
+      });
+    expect(await frame(), 'first routine card at 390 px').toEqual({
+      accentBorder: false,
+      outline: 'none',
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect
+      .poll(frame, { message: 'first routine card at 1440 px' })
+      .toEqual({ accentBorder: true, outline: 'solid' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(duplicate).toBeVisible();
 
     for (const name of ['Duplicate', 'Folder', 'Archive']) {
       const style = await page
