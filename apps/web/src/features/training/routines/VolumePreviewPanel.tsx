@@ -106,16 +106,25 @@ export function VolumePreviewPanel({
               });
               const band = mode === 'weekly' ? weeklyBandLabel(sets) : null;
               // A graphite bar of the muscle's share of the busiest muscle; decorative, the set
-              // count beside it carries the value. The row wraps at 200% text: the counts drop
-              // under the name, and the bar keeps its 56 px.
+              // count beside it carries the value. The bar, count and band sit in fixed columns so
+              // every bar starts at the same x whatever the band says (Q3-3-20). The row wraps at
+              // 200% text: the counts drop under the name, and the bar keeps its 56 px.
               const share = Math.max(0.04, sets / (entries[0]?.sets ?? sets));
               return (
                 <li
                   key={muscle}
-                  className="flex min-h-[36px] flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5 text-[length:var(--text-sm)]"
+                  className="flex min-h-[36px] flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-[length:var(--text-sm)]"
                 >
-                  <span className="min-w-0 font-semibold text-fg">{MUSCLE_LABELS[muscle]}</span>
-                  <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-0.5 tabular-nums">
+                  <span className="min-w-0 flex-1 font-semibold text-fg">
+                    {MUSCLE_LABELS[muscle]}
+                  </span>
+                  <span
+                    className={`ml-auto grid min-w-0 items-center gap-x-2 tabular-nums ${
+                      mode === 'weekly'
+                        ? 'grid-cols-[56px_4.5rem_5.5rem]'
+                        : 'grid-cols-[56px_4.5rem]'
+                    }`}
+                  >
                     <span
                       aria-hidden="true"
                       className="h-1.5 w-[56px] shrink-0 overflow-hidden rounded-full bg-surface-sunken forced-colors:hidden"
@@ -125,7 +134,7 @@ export function VolumePreviewPanel({
                         style={{ width: `${String(Math.round(share * 100))}%` }}
                       />
                     </span>
-                    <span className="min-w-[4.5rem] text-right text-fg">
+                    <span className="text-right text-fg">
                       {setsText} {sets === 1 ? 'set' : 'sets'}
                     </span>
                     {band ? (

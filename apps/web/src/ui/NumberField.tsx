@@ -16,6 +16,11 @@ export interface NumberFieldProps extends Omit<AriaNumberFieldProps, 'className'
   readonly errorMessage?: string;
   readonly unit?: string;
   readonly variant?: 'full' | 'inline';
+  /**
+   * `compact` keeps the 44 px buttons but narrows the input's minimum width and padding so the field fits a
+   * 136 px column (routine editor set rows, Q3-3-1). Opt-in: the default look is unchanged.
+   */
+  readonly size?: 'default' | 'compact';
   readonly className?: string;
 }
 
@@ -25,11 +30,13 @@ export function NumberField({
   errorMessage,
   unit,
   variant = 'full',
+  size = 'default',
   isInvalid,
   className = '',
   ...rest
 }: NumberFieldProps) {
   const invalid = isInvalid ?? Boolean(errorMessage);
+  const compact = size === 'compact';
   return (
     <AriaNumberField
       {...rest}
@@ -62,11 +69,11 @@ export function NumberField({
         <div className="relative flex min-w-0 flex-1 items-center">
           <Input
             inputMode="decimal"
-            className="min-h-[44px] w-full min-w-[4rem] bg-transparent px-3 text-center text-[length:var(--text-base)] font-medium tabular-nums text-fg outline-none data-[disabled]:text-fg-disabled"
+            className={`min-h-[44px] w-full ${compact ? 'min-w-[3rem] px-1' : 'min-w-[4rem] px-3'} bg-transparent text-center text-[length:var(--text-base)] font-medium tabular-nums text-fg outline-none data-[disabled]:text-fg-disabled`}
           />
           {unit ? (
             <span
-              className="pointer-events-none pr-3 text-[length:var(--text-sm)] text-fg-muted"
+              className={`pointer-events-none ${compact ? 'pr-2' : 'pr-3'} text-[length:var(--text-sm)] text-fg-muted`}
               aria-hidden="true"
             >
               {unit}
