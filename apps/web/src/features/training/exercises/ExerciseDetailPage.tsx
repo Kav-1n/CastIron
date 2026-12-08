@@ -5,10 +5,11 @@
  * - `id` matching a catalog (`fx:*`) or custom (`custom:<uuid>` or `<uuid>`) exercise → opens `ExerciseDetailView`.
  * - Unknown id shows a skeleton while catalog loads, then `"Exercise not found"`.
  */
-import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ChevronLeft } from 'lucide-react';
+import { useNavigate, useParams } from '@tanstack/react-router';
 import { Button } from '@/ui/Button';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
+import { EXERCISE_LIBRARY_COPY } from '../copy';
 import { useExercise } from '../data';
 import { CustomExerciseEditor } from './CustomExerciseEditor';
 import { ExerciseDetailView } from './ExerciseDetailView';
@@ -33,18 +34,22 @@ export function ExerciseDetailPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <Link
-          to="/train/exercises"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          <span>Exercises</span>
-        </Link>
-        <h1 className="m-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg">
-          {isNew ? 'New custom exercise' : exercise ? exercise.name : 'Exercise'}
-        </h1>
-      </header>
+      {/* Shared header with an icon-only back link: the title wraps beside it instead of being overlapped at 200 % text (review 7c). */}
+      <PageHeader
+        sticky
+        title={
+          isNew
+            ? EXERCISE_LIBRARY_COPY.newCustomTitle
+            : exercise
+              ? exercise.name
+              : EXERCISE_LIBRARY_COPY.detailFallbackTitle
+        }
+        backLink={{
+          to: '/train/exercises',
+          label: EXERCISE_LIBRARY_COPY.backToLibraryLabel,
+          ariaLabel: EXERCISE_LIBRARY_COPY.backToLibraryAria,
+        }}
+      />
 
       <div className="mx-auto w-full max-w-[760px] p-4 lg:p-6">
         {isNew ? (

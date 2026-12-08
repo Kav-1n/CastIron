@@ -36,6 +36,7 @@ import { Select, type SelectOption } from '@/ui/Select';
 import { TextAreaField, TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { CAPS_LABEL } from '../components/look';
+import { ExerciseGlyphBadge } from '../components/MovementGlyph';
 import { RestPresetControl } from '../components/RestPresetControl';
 import {
   humanizeExerciseId,
@@ -775,6 +776,7 @@ export function RoutineEditorView({
                           <GripVertical className="h-5 w-5" />
                         </span>
                       ) : null}
+                      {ex ? <ExerciseGlyphBadge exercise={ex} size={32} /> : null}
                       <h3 className="m-0 min-w-0 py-1 text-[0.96875rem] font-bold leading-tight text-fg [overflow-wrap:anywhere]">
                         <span className="text-fg-tertiary tabular-nums">{slotIdx + 1}.</span>{' '}
                         {exName}

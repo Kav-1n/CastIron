@@ -55,6 +55,7 @@ import { ActionMenu, type ActionMenuItem } from '@/ui/Menu';
 import { TextAreaField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { setToPutInput } from '../actions';
+import { ExerciseGlyphBadge } from '../components/MovementGlyph';
 import { RestPresetControl } from '../components/RestPresetControl';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS, TRAINING_COPY } from '../copy';
 import {
@@ -927,8 +928,8 @@ export function ExerciseSlotCard({
       data-focused={isFocused ? 'true' : undefined}
       className={`flex flex-col gap-1.5 rounded-[var(--radius-md)] border bg-surface-raised pb-2 shadow-[var(--shadow-sm)] ${isFocused ? 'border-accent outline-2 -outline-offset-2 outline-accent' : 'border-line-subtle'}`}
     >
-      {/* Banded header: grip, (B6 disc slot), name + subtitle, options (UI-refresh B1) */}
-      <div className="flex items-start gap-2 rounded-t-[calc(var(--radius-md)-1px)] border-b border-line-subtle bg-surface-sunken px-3 py-2.5">
+      {/* Banded header: grip, glyph disc, name + subtitle, options (UI-refresh B1, B6) */}
+      <div className="@container flex items-start gap-2 rounded-t-[calc(var(--radius-md)-1px)] border-b border-line-subtle bg-surface-sunken px-3 py-2.5">
         {!readOnly && totalSlots > 1 ? (
           <span
             aria-hidden="true"
@@ -938,6 +939,22 @@ export function ExerciseSlotCard({
             <GripVertical className="h-5 w-5" />
           </span>
         ) : null}
+        {/* 40 px decorative disc; the -3 px block margins let it sit in the band padding so the
+            band stays 56 px tall (the two-line name block is 35 px) and the 7th set row keeps its place.
+            Below an 8rem band (320 or 340 px with 200% text) it steps aside so the name breaks only
+            between words: 360 px with 200% text measures 8.19rem and keeps it (B11 review M1). */}
+        {exercise ? (
+          <ExerciseGlyphBadge
+            exercise={exercise}
+            size={40}
+            className="-my-[3px] @max-[8rem]:hidden"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="-my-[3px] h-10 w-10 shrink-0 rounded-full border border-line bg-surface-sunken @max-[8rem]:hidden"
+          />
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
             {slot.supersetGroup ? (

@@ -24,6 +24,7 @@ import { ToggleButton } from '@/ui/ToggleButton';
 import { Sheet } from '@/ui/Dialog';
 import { SearchInput } from '@/ui/TextField';
 import { GymSwitcher } from '../components/GymSwitcher';
+import { ExerciseGlyphBadge } from '../components/MovementGlyph';
 import { CAPS_LABEL, CARD, CHIP, INTERACTIVE, ROW_LIST } from '../components/look';
 import {
   EQUIPMENT_LABELS,
@@ -159,25 +160,28 @@ export function AddExerciseSheet({
                           onPick(ex);
                           onOpenChange(false);
                         }}
-                        className={`flex min-h-[56px] w-full cursor-pointer flex-col items-start justify-center gap-0.5 px-3 py-2 text-left ${INTERACTIVE}`}
+                        className={`flex min-h-[56px] w-full cursor-pointer items-center gap-3 px-3 py-2 text-left ${INTERACTIVE}`}
                       >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="text-[length:var(--text-base)] font-semibold text-fg">
-                            {ex.name}
+                        <ExerciseGlyphBadge exercise={ex} size={32} />
+                        <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="min-w-0 text-[length:var(--text-base)] font-semibold text-fg wrap-anywhere">
+                              {ex.name}
+                            </span>
+                            <span className={`shrink-0 ${CHIP}`}>
+                              {SUBSTITUTE_REASON_LABELS[sug.reason]}
+                            </span>
+                          </div>
+                          <span className="text-[length:var(--text-xs)] text-fg-muted">
+                            {EQUIPMENT_LABELS[ex.equipment]} ·{' '}
+                            {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
                           </span>
-                          <span className={`shrink-0 ${CHIP}`}>
-                            {SUBSTITUTE_REASON_LABELS[sug.reason]}
-                          </span>
+                          {needs ? (
+                            <span className="text-[length:var(--text-xs)] text-warning-text">
+                              {needs}
+                            </span>
+                          ) : null}
                         </div>
-                        <span className="text-[length:var(--text-xs)] text-fg-muted">
-                          {EQUIPMENT_LABELS[ex.equipment]} ·{' '}
-                          {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
-                        </span>
-                        {needs ? (
-                          <span className="text-[length:var(--text-xs)] text-warning-text">
-                            {needs}
-                          </span>
-                        ) : null}
                       </button>
                     </li>
                   );
@@ -225,22 +229,27 @@ export function AddExerciseSheet({
                         onPick(ex);
                         onOpenChange(false);
                       }}
-                      className={`flex min-h-[56px] w-full cursor-pointer flex-col items-start justify-center gap-0.5 px-3 py-2 text-left ${INTERACTIVE}`}
+                      className={`flex min-h-[56px] w-full cursor-pointer items-center gap-3 px-3 py-2 text-left ${INTERACTIVE}`}
                     >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <span className="text-[length:var(--text-base)] font-semibold text-fg">
-                          {ex.name}
+                      <ExerciseGlyphBadge exercise={ex} size={32} />
+                      <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="min-w-0 text-[length:var(--text-base)] font-semibold text-fg wrap-anywhere">
+                            {ex.name}
+                          </span>
+                          <span className={`shrink-0 ${CHIP}`}>
+                            {EQUIPMENT_LABELS[ex.equipment]}
+                          </span>
+                        </div>
+                        <span className="text-[length:var(--text-xs)] text-fg-muted">
+                          {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
                         </span>
-                        <span className={`shrink-0 ${CHIP}`}>{EQUIPMENT_LABELS[ex.equipment]}</span>
+                        {needs ? (
+                          <span className="text-[length:var(--text-xs)] text-warning-text">
+                            {needs}
+                          </span>
+                        ) : null}
                       </div>
-                      <span className="text-[length:var(--text-xs)] text-fg-muted">
-                        {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
-                      </span>
-                      {needs ? (
-                        <span className="text-[length:var(--text-xs)] text-warning-text">
-                          {needs}
-                        </span>
-                      ) : null}
                     </button>
                   </li>
                 );
