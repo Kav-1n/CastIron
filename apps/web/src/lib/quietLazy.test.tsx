@@ -99,17 +99,100 @@ describe('lib/quietLazy (K36 unload guard & retryable lazy)', () => {
       </CardBoundary>,
     );
 
+    // First failure, one automatic re-import (K44), which fails too: the error card shows.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS * 2);
+      await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS * 3);
     });
 
     const retryBtn = await screen.findByRole('button', { name: 'Try again' });
-    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(2);
 
     online = true;
     await user.click(retryBtn);
     expect(await screen.findByText('Loaded body')).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('re-imports a cut download once by itself and renders without the error boundary (K44)', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const load = vi
+      .fn<() => Promise<{ default: () => ReactNode }>>()
+      .mockRejectedValueOnce(new TypeError('Importing a module script failed.'))
+      .mockResolvedValue({ default: () => <p>Loaded body</p> });
+    const LazyCard = retryableLazy(load);
+
+    render(
+      <CardBoundary>
+        <Suspense fallback={<p>Loading card</p>}>
+          <LazyCard />
+        </Suspense>
+      </CardBoundary>,
+    );
+
+    expect(screen.getByText('Loading card')).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS);
+    });
+    expect(await screen.findByText('Loaded body')).toBeInTheDocument();
     expect(load).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it('retries at most once: a failed re-import rejects after its own grace, with no third import', async () => {
+    const err = new TypeError('Importing a module script failed.');
+    const load = vi.fn(() => Promise.reject(err));
+    const onRejected = vi.fn();
+    const promise = quietChunk(load)().catch((e: unknown) => {
+      onRejected(e);
+    });
+
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(onRejected).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS);
+    await promise;
+    expect(onRejected).toHaveBeenCalledWith(err);
+
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS * 4);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects after one grace without a re-import while the browser is offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const err = new TypeError('Importing a module script failed.');
+    const load = vi.fn(() => Promise.reject(err));
+    const onRejected = vi.fn();
+    const promise = quietChunk(load)().catch((e: unknown) => {
+      onRejected(e);
+    });
+
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS);
+    await promise;
+    expect(onRejected).toHaveBeenCalledWith(err);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds a failed re-import when pagehide fires during its grace', async () => {
+    const err = new TypeError('Importing a module script failed.');
+    const load = vi.fn(() => Promise.reject(err));
+    const onRejected = vi.fn();
+    const promise = quietChunk(load)().catch((e: unknown) => {
+      onRejected(e);
+    });
+
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS);
+    expect(load).toHaveBeenCalledTimes(2);
+
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS * 3);
+    expect(onRejected).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledTimes(2);
+
+    window.dispatchEvent(pageshowEvent(true));
+    await promise;
+    expect(onRejected).toHaveBeenCalledWith(err);
   });
 
   it('rejects a held failure when restored from back/forward cache (pageshow persisted)', async () => {

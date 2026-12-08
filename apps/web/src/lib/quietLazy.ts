@@ -14,6 +14,13 @@
  *   `persisted: true`), so cards show their error and "Try again" rather than a stuck skeleton.
  * - `retryableLazy` swaps in a fresh `React.lazy` after a rejection so "Try again" retries the
  *   import instead of re-throwing React's cached rejection.
+ * - A download cut by a passing network drop (K44: the device went offline and back while a chunk
+ *   was in flight) is imported once more by itself when the grace ends and the browser says it is
+ *   online, so the card renders without reaching its error boundary. Only one automatic retry per
+ *   load: if it fails too (the file is gone after a deploy, or the network is still down), the
+ *   failure counts as before. While the browser says it is offline at the end of the grace, the
+ *   failure counts at once, so the card shows its error and "Try again" instead of a skeleton that
+ *   waits for a network that may not come back.
  */
 import {
   Component,
@@ -45,6 +52,11 @@ export function useReleaseTodayNotice(settledEmpty: boolean): void {
 /** How long a failed import waits for the page to unload before the failure counts. */
 export const CHUNK_FAILURE_GRACE_MS = 1500;
 
+/** False only when the browser says it is offline (no navigator at all counts as online). */
+function online(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine;
+}
+
 interface HeldFailure {
   readonly reject: (error: Error) => void;
   readonly error: Error;
@@ -74,22 +86,34 @@ function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-/** Wraps a dynamic import for `React.lazy` so unload-cancelled downloads do not reject. */
+/**
+ * Wraps a dynamic import for `React.lazy` so unload-cancelled downloads do not reject, and a download
+ * cut by a passing network drop is imported once more before the failure counts.
+ */
 export function quietChunk<T>(load: () => Promise<T>): () => Promise<T> {
   listen();
-  return () =>
+  const attempt = (retried: boolean): Promise<T> =>
     load().catch(
       (error: unknown) =>
-        new Promise<T>((_resolve, reject) => {
+        new Promise<T>((resolve, reject) => {
           setTimeout(() => {
             const failure: HeldFailure = { reject, error: asError(error) };
             // The page is unloading: hold the failure instead of reporting a cancelled download.
             // It rejects if the page returns from bfcache, and is discarded with the page otherwise.
-            if (leaving) held.add(failure);
-            else reject(failure.error);
+            if (leaving) {
+              held.add(failure);
+              return;
+            }
+            // Back online after a cut download: one more import, whose own failure counts (K44).
+            if (!retried && online()) {
+              attempt(true).then(resolve, reject);
+              return;
+            }
+            reject(failure.error);
           }, CHUNK_FAILURE_GRACE_MS);
         }),
     );
+  return () => attempt(false);
 }
 
 /**

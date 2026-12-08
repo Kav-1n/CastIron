@@ -30,17 +30,51 @@ describe('quietChunk', () => {
     await expect(quietChunk(() => Promise.resolve(mod))()).resolves.toBe(mod);
   });
 
-  it('reports a failed import after the grace period while the page stays', async () => {
+  it('reports a failed import after the grace period and one re-import while the page stays', async () => {
     const failure = new TypeError('Importing a module script failed.');
     const settled = vi.fn();
-    const result = quietChunk(() => Promise.reject(failure))().catch((error: unknown) => {
+    const load = vi.fn(() => Promise.reject(failure));
+    const result = quietChunk(load)().catch((error: unknown) => {
       settled(error);
     });
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS - 1);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    // The grace ended online: one automatic re-import (K44), which fails too.
+    expect(load).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS - 1);
     expect(settled).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     await result;
     expect(settled).toHaveBeenCalledWith(failure);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('resolves with the re-imported module when the first download was cut', async () => {
+    const mod = { default: () => null };
+    const load = vi
+      .fn<() => Promise<typeof mod>>()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'))
+      .mockResolvedValue(mod);
+    const result = quietChunk(load)();
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS);
+    await expect(result).resolves.toBe(mod);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports the failure after one grace period, without a re-import, while offline', async () => {
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const failure = new TypeError('Importing a module script failed.');
+    const settled = vi.fn();
+    const load = vi.fn(() => Promise.reject(failure));
+    const result = quietChunk(load)().catch((error: unknown) => {
+      settled(error);
+    });
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS);
+    await result;
+    expect(settled).toHaveBeenCalledWith(failure);
+    expect(load).toHaveBeenCalledTimes(1);
+    onLine.mockRestore();
   });
 
   it('holds the failure while the page is unloading, so a cancelled download is not logged', async () => {
@@ -73,7 +107,7 @@ describe('quietChunk', () => {
     const result = quietChunk(() => Promise.reject(new Error('gone')))().catch((error: unknown) => {
       settled(error);
     });
-    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS);
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS * 2);
     await result;
     expect(settled).toHaveBeenCalledTimes(1);
   });
@@ -85,7 +119,7 @@ describe('quietChunk', () => {
     const result = quietChunk(() => Promise.reject(new Error('gone')))().catch((error: unknown) => {
       settled(error);
     });
-    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS);
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS * 2);
     await result;
     expect(settled).toHaveBeenCalledTimes(1);
   });
@@ -97,7 +131,7 @@ describe('quietChunk', () => {
     const result = quietChunk(() => Promise.reject('plain'))().catch((error: unknown) => {
       settled(error);
     });
-    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS);
+    await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS * 2);
     await result;
     expect(settled.mock.calls[0]?.[0]).toBeInstanceOf(Error);
   });
@@ -157,16 +191,16 @@ describe('retryableLazy', () => {
       </TestBoundary>,
     );
     expect(screen.getByText('Loading')).toBeInTheDocument();
-    // One import, one error card: a failure is not retried behind the user's back.
+    // Two imports (the first and its one automatic re-import), then the error card: no loop.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS * 3);
     });
     const tryAgain = await screen.findByRole('button', { name: 'Try again' });
-    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(2);
 
     online = true;
     await user.click(tryAgain);
     expect(await screen.findByText('Nutrition card')).toBeInTheDocument();
-    expect(load).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenCalledTimes(3);
   });
 });
