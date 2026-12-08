@@ -1306,3 +1306,28 @@ Newest last. One entry per milestone: what changed, where, and verification.
   second in line at 00:18. B6b-1, B7b and BND-preload left the line early (B6b-1 adds coverage tests, B7b a
   formatting pass and a guard for coverage runs, BND-preload checks unit-test timeouts at load 31–37); each queues
   again.
+
+## 2026-12-08 00:39 UTC — Batch 1 CI stopped on a unit timeout; B5b-2 and B5b-1 merged locally; B5c in re-review 2
+- **Batch 1 CI** (00:19–00:26 UTC on `a9a713f`): format, lint and typecheck passed; the unit stage failed one of
+  3,238 tests (`Shell.test.tsx`, the /settings case: `findAllByRole` gave up at Testing Library's 1 s default
+  while the lazy settings host loaded, load about 27). The same file passes alone (664 ms). The chain stopped
+  there, so nothing was pushed. The coordinator's `38a89a3` gives async queries 5 s and web tests 20 s (worker
+  CIs lost runs to the same timeouts; a query that never finds its element still fails), and `ci-batch.sh` v3
+  runs every CI stage and goes on after a failed one, so one flaky test no longer hides the E2E result. Batch 2
+  (ticket 44) gates B7c, B6a, B5b-2 and B5b-1.
+- **B5b-2** re-review 1 (gemini-4-neon, `4a33ca3`): PASS, all 8 issues fixed, no new issues. Merged as `8191f5a`
+  (no conflicts; lint:changed on 58 files and typecheck clean). B5b-1's merge makes its `prefillCustomFood`
+  declaration `unknown` (TS2717); B5b-2's validator reads the shape B5b-1 writes.
+- **B5c** fix round 2 done (`238c359`): the last three quadratic regexes became single-character matches and
+  reverse scans, with a per-character sweep test; slowest input 12.1 ms in V8 and 78 ms in WebKit. Re-review 2 by
+  gemini-4-neon (`ctx_b81e44a9ca9f`).
+- **B5b-1** re-review 1 (gemini-4-neon, `5a02475`): PASS, all 12 issues fixed, 3 nits for the polish task.
+  Merged as `075c3cc`. One conflict, the serving picker's banner in `AddFoodPage.tsx`: an Open Food Facts
+  result keeps its own banner (check-label plus the ODbL line), any other non-custom food gets B5b-2's
+  `CheckLabelBanner` when its label looks implausible. `prefillCustomFood` typed `unknown` (TS2717). After the
+  merge: typecheck and lint:changed clean, 17 nutrition unit files 206/206 passed.
+- **B8 ruling:** reloading or bookmarking `/data` (Export & Import) returned 404 because the server and the
+  service worker treated the exact path `/data` as a data-file path. B8 makes exact `/data` navigations get
+  the app shell in `apps/server/src/spa.ts` and `apps/web/src/db/dataRoutes.ts`; `/data/` and `/data/*` stay
+  file-only 404s, and so does a non-navigation request to `/data`. B8 adds routing tests and an E2E reload;
+  Q2 reviews the change.
