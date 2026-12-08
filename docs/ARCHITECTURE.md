@@ -747,7 +747,7 @@ Every account transition below except re-signing in with the same `userId` and `
 | Different user, or `dekGen` changed (account reset elsewhere) | Clear `pendingBatch`. Ask: merge this device's data into the account (clear `recordSeq`, `cursor` and `foreign`, then the Merge flow) or discard it |
 | Reset account on this device | Server wipes records and increments `dek_gen` (§9.5); clear `pendingBatch`, `recordSeq`, `cursor` and `foreign`, store the new DEK and `dekGen`, then re-enqueue every local synced record |
 | Sign out, keep data | Clear `keys` and `pendingBatch` and call the crypto worker's `forget()`. Keep `identity` (with `signedIn: false`), the cursor, `recordSeq` and the outbox, and keep enqueueing writes, so the next sign-in pushes them |
-| Sign out, remove data | Delete the whole database (including photos, `foodCache`, `derived`, `diagnostics` and `keys`) and every registered `castiron.*` device key (`lib/storage.ts`). The next start creates a new `nodeId` |
+| Sign out, remove data | Delete the whole database (including photos, `foodCache`, `derived`, `diagnostics` and `keys`), every registered `castiron.*` device key (`lib/storage.ts`), and every `upc-*` Cache Storage cache (keeping the Workbox precache so the app still loads offline). The next start creates a new `nodeId` |
 
 ### 5.4 Housekeeping
 Daily, at idle, in one tab (Web Lock `castiron-housekeeping`):
@@ -1171,7 +1171,8 @@ In one guarded `db.batch()` at a fresh `now` (`PULL_USER` verifying the session,
 ### 9.6 Rate limits
 - Auth limits live in `rate_limits`, using fixed windows:
   `INSERT … ON CONFLICT (key, window_start) DO UPDATE SET count = count + 1 RETURNING count`.
-  - `ip:<hmac>`: 10 requests per 60 s across prelogin, login, register and recovery start.
+  - `ip:<hmac>`: 10 requests per 60 s per IP (IPv6 per `/64`; IPv4-mapped IPv6 treated as IPv4) across prelogin,
+    login, register and recovery start.
   - `user:<hmac>`: 10 failed attempts per 15 min across `login`, `recover/start` (unknown usernames count identically,
     A2) and authenticated `authKey` checks on `passphrase`, `recovery-kit` and `DELETE /api/account` (A3). Each
     further lockout of the same username within 24 h doubles the wait (`15 min × 2^(k−1)`: 15 min, 30 min, **capped at
@@ -1459,10 +1460,10 @@ Build tasks implement these controls; Q2 verifies each one (§14).
 | Server database stolen | Ciphertext (plus plaintext usernames and session device names; §15 Backups). Guessing a passphrase also needs `WRAP_KEY` and `PEPPER` (Worker secrets) and costs one Argon2id (64 MiB, t = 3) per guess (ADR-0005) |
 | Malicious server operator | Can't read or forge records: AES-GCM with AAD `castiron:rec:v1\|userId\|recordId\|dekGen` binds each blob to its user, id and key generation, so a swapped blob fails to decrypt and goes to `foreign`. It can replay old blobs (merge ignores older HLCs) or withhold data (availability only) |
 | Malicious deploy of the app itself | The known limit of E2E on the web. Mitigated by open source, self-hosting, user-applied prompt-mode updates and a strict CSP |
-| XSS | React escaping. No `dangerouslySetInnerHTML`, `eval` or `new Function` (lint-enforced). CSP `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'` with no inline scripts or styles. Remote and pasted text (OFF, USDA, AI reply) is rendered as plain text |
+| XSS | React escaping. No `dangerouslySetInnerHTML`, `eval`, `new Function`, `innerHTML`/`outerHTML` assignment, `insertAdjacentHTML` or `document.write` (lint-enforced in `eslint.config.js`). CSP `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'` with no inline scripts or styles. Remote and pasted text (OFF, USDA, AI reply) is rendered as plain text |
 | CSRF | `__Host-sid` cookie with `SameSite=Strict`; the server's own `originCheck` (`Origin` equal to `ORIGIN`, or `Sec-Fetch-Site: same-origin` when `Origin` is absent; plus Node `hostCheck`) on every non-`GET`/`HEAD` `/api/*` request; JSON-only bodies |
 | Account enumeration | Deterministic fake salt for unknown users; one uniform `unauthorized`; rate limits on prelogin and register |
-| Online guessing | Per-IP and per-username limits with doubling lockouts capped at 1 h (§9.6) |
+| Online guessing | Per-IP (IPv6 per `/64`) and per-username limits with doubling lockouts capped at 1 h (§9.6) |
 | Lost or stolen device | The OS protects data at rest (passcode, disk encryption). The DEK is a non-extractable `CryptoKey`. Sessions can be revoked from another device (AC-4) |
 | Weak passphrase | 15–128 characters, blocklist, and a generated 6-word default (§10) |
 | Supply chain | Lockfile with exact versions, `npm audit` in CI, `allowScripts` (esbuild and workerd only), no third-party code at runtime |
@@ -1561,7 +1562,8 @@ Rules for every task:
   - app version and build hash; service worker state and any waiting version;
   - storage estimate and `persisted`; Dexie version and row counts per store; catalog release and hashes;
   - sync status, cursor, outbox count, `pendingBatch` size, last error and the `needsAttention` reason;
-  - `meta.clock`, the first 4 hex digits of the nodeId, the `foreign` count, and the last 100 log lines.
+  - `meta.clock` (with its trailing node segment truncated to 4 hex digits), the first 4 hex digits of the nodeId, the
+    `foreign` count, and the last 100 log lines.
 - Actions: Copy report, Sync now, Reload data bundles (`reloadCatalog`), Clear caches, Check for update, Retry
   unreadable records (`retryForeign`).
   - **Clear caches:** never deletes the Workbox precache (`workbox-precache-*`) while the service worker controls the

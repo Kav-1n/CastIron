@@ -52,6 +52,7 @@ import {
   disposeDevices,
   makeDevice,
   type Device,
+  type DeviceOptions,
 } from './test/harness.ts';
 import {
   createReferenceServer,
@@ -101,8 +102,9 @@ afterEach(async () => {
 async function switchToDevice(
   name: string,
   wrap?: (api: CryptoClient) => CryptoClient,
+  options?: DeviceOptions,
 ): Promise<Device> {
-  const device = await makeDevice(server, name);
+  const device = await makeDevice(server, name, options);
   devices.push(device);
   setAccountDepsForTests({
     db: () => device.db,
@@ -113,8 +115,8 @@ async function switchToDevice(
 }
 
 /** The app's default database (the one "remove data" deletes) behind a new server session. */
-async function useDefaultDb(): Promise<Device> {
-  const device = await makeDevice(server, 'default');
+async function defaultDbDevice(options?: DeviceOptions): Promise<Device> {
+  const device = await makeDevice(server, 'default', options);
   devices.push(device);
   const api: CryptoClient = createCryptoApi({ getDb, fetch: dataFetch() });
   setAccountDepsForTests({ db: getDb, transport: device.transport, crypto: () => api });
@@ -368,7 +370,7 @@ describe('sign out', () => {
   });
 
   it('removes the whole database on request', async () => {
-    await useDefaultDb();
+    await defaultDbDevice();
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     await put('waterLogs', water(), getDb());
     expect(await signOut({ removeData: true })).toEqual({ ok: true, serverSignedOut: true });
@@ -376,7 +378,7 @@ describe('sign out', () => {
   });
 
   it('starts sync again when this tab signs in after removing data', async () => {
-    await useDefaultDb();
+    await defaultDbDevice();
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     expect(engine.startEngine).toHaveBeenCalledTimes(1);
     expect(await signOut({ removeData: true })).toEqual({ ok: true, serverSignedOut: true });
@@ -387,7 +389,7 @@ describe('sign out', () => {
   });
 
   it('tells the other tabs to stop before deleting the database', async () => {
-    await useDefaultDb();
+    await defaultDbDevice();
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     const seen: string[] = [];
     const sibling = new BroadcastChannel('castiron-sync');
@@ -405,6 +407,141 @@ describe('sign out', () => {
       sibling.close();
     }
     expect(seen).toContain('deleting');
+  });
+});
+
+/**
+ * K42: sign-out stops sync and aborts the requests in flight before it revokes the session. `trace` records the
+ * fetches, the aborts and the engine's stop in order; `/api/account` and `/api/sync/push` are held open until
+ * their signal aborts, like a slow request that a navigation would cancel later.
+ */
+describe('sign out order (K42)', () => {
+  const HELD = new Set(['/api/account', '/api/sync/push']);
+
+  function tracing(trace: string[]): DeviceOptions {
+    return {
+      wrapFetch: (inner) => (url, init) => {
+        trace.push(`fetch ${url}`);
+        if (!HELD.has(url)) return inner(url, init);
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            trace.push(`abort ${url}`);
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+          });
+        });
+      },
+    };
+  }
+
+  function traceEngineStop(trace: string[]): void {
+    engine.stopEngine.mockImplementation(() => {
+      trace.push('stopEngine');
+      return Promise.resolve();
+    });
+  }
+
+  function expectInOrder(trace: string[], ...events: string[]): void {
+    const at = events.map((event) => trace.indexOf(event));
+    expect(at, trace.join(' | ')).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  }
+
+  async function signedInTracing(
+    trace: string[],
+    options: DeviceOptions = tracing(trace),
+  ): Promise<{ device: Device; summary: ReturnType<typeof fetchAccountSummary> }> {
+    // The app's default database, because that is the one the lifecycle evaluates and the engine runs against.
+    const device = await defaultDbDevice(options);
+    expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
+    traceEngineStop(trace);
+    trace.length = 0;
+    // The held account request is in flight when the user signs out.
+    const summary = fetchAccountSummary();
+    await vi.waitFor(() => {
+      expect(trace).toContain('fetch /api/account');
+    });
+    return { device, summary };
+  }
+
+  it('sends the account screens requests with keepalive, so a navigation never cancels them', async () => {
+    const keepalive: Record<string, unknown> = {};
+    await defaultDbDevice({
+      wrapFetch: (inner) => (url, init) => {
+        keepalive[url] = init.keepalive;
+        return inner(url, init);
+      },
+    });
+    expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
+    expect((await fetchAccountSummary()).ok).toBe(true);
+    expect((await listSessions()).ok).toBe(true);
+    expect(keepalive['/api/account']).toBe(true);
+    expect(keepalive['/api/account/sessions']).toBe(true);
+  });
+
+  it('keeping data: stops the engine and aborts the request in flight before the logout', async () => {
+    const trace: string[] = [];
+    const { summary } = await signedInTracing(trace);
+    expect(await signOut({ removeData: false })).toEqual({ ok: true, serverSignedOut: true });
+    expect(await summary).toEqual({ ok: false, error: 'cancelled' });
+    expectInOrder(trace, 'stopEngine', 'abort /api/account', 'fetch /api/auth/logout');
+    expect(await getIdentity(getDb())).toMatchObject({ signedIn: false });
+  });
+
+  it('removing data: stops the engine and aborts the request in flight before the logout', async () => {
+    const trace: string[] = [];
+    const { summary } = await signedInTracing(trace);
+    expect(await signOut({ removeData: true })).toEqual({ ok: true, serverSignedOut: true });
+    expect(await summary).toEqual({ ok: false, error: 'cancelled' });
+    expectInOrder(trace, 'stopEngine', 'abort /api/account', 'fetch /api/auth/logout');
+    expect(await Dexie.exists(DB_NAME)).toBe(false);
+  });
+
+  it('offline: the local sign-out still happens, in the same order, and the abort is not a failure', async () => {
+    const trace: string[] = [];
+    const { device, summary } = await signedInTracing(trace);
+    device.client.setOnline(false);
+    expect(await signOut({ removeData: false })).toEqual({ ok: true, serverSignedOut: false });
+    expect(await summary).toEqual({ ok: false, error: 'cancelled' });
+    expectInOrder(trace, 'stopEngine', 'abort /api/account', 'fetch /api/auth/logout');
+    expect(await getIdentity(getDb())).toMatchObject({ signedIn: false });
+  });
+
+  it('refuses a request that starts during the sign-out, so nothing follows the logout', async () => {
+    const trace: string[] = [];
+    const late: { request: ReturnType<typeof fetchAccountSummary> | null } = { request: null };
+    const base = tracing(trace);
+    const { summary } = await signedInTracing(trace, {
+      wrapFetch: (inner) => (url, init) => {
+        const next = base.wrapFetch?.(inner) ?? inner;
+        // A screen asks for the summary while the logout is on the wire.
+        if (url === '/api/auth/logout') late.request = fetchAccountSummary();
+        return next(url, init);
+      },
+    });
+    expect(await signOut({ removeData: false })).toMatchObject({ ok: true });
+    expect(await summary).toEqual({ ok: false, error: 'cancelled' });
+    expect(await late.request).toEqual({ ok: false, error: 'cancelled' });
+    expect(trace.filter((entry) => entry === 'fetch /api/account')).toHaveLength(1);
+    expect(trace.slice(trace.indexOf('fetch /api/auth/logout') + 1)).not.toContain(
+      'fetch /api/account',
+    );
+  });
+
+  it('a failed removal resumes sync and lets requests through again', async () => {
+    const trace: string[] = [];
+    const { summary } = await signedInTracing(trace);
+    const delete_ = vi.spyOn(Dexie, 'delete').mockRejectedValueOnce(new Error('blocked'));
+    const starts = engine.startEngine.mock.calls.length;
+    await expect(signOut({ removeData: true })).rejects.toThrow('blocked');
+    delete_.mockRestore();
+    expect(await summary).toEqual({ ok: false, error: 'cancelled' });
+    expect(engine.startEngine.mock.calls.length).toBeGreaterThan(starts);
+    trace.length = 0;
+    const second = fetchAccountSummary();
+    await vi.waitFor(() => {
+      expect(trace).toContain('fetch /api/account');
+    });
+    void second;
   });
 });
 
@@ -664,14 +801,14 @@ describe('account deletion', () => {
   });
 
   it('deletes the database without a local copy', async () => {
-    await useDefaultDb();
+    await defaultDbDevice();
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     expect(await deleteAccount(PASS, { keepLocalCopy: false })).toEqual({ ok: true });
     expect(await Dexie.exists(DB_NAME)).toBe(false);
   });
 
   it('starts sync again when this tab creates an account after deleting without a local copy', async () => {
-    await useDefaultDb();
+    await defaultDbDevice();
     expect((await createAccount('lifter', PASS, 'a')).ok).toBe(true);
     expect(await deleteAccount(PASS, { keepLocalCopy: false })).toEqual({ ok: true });
     expect(getSyncStatus()).toEqual(DEFAULT_SYNC_STATUS);

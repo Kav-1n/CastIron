@@ -15,7 +15,7 @@ import {
 import { createApp } from './app.ts';
 import type { D1Like } from './db/d1.ts';
 import { createNodeSqliteDb } from './db/node-sqlite.ts';
-import { CSP, SECURITY_HEADERS, securityHeadersFor } from './security-headers.ts';
+import { CSP } from './security-headers.ts';
 import { createStaticHandler } from './static.ts';
 import { testConfig } from './test/harness.ts';
 import { makeAssetsFixture } from './test/routing.ts';
@@ -27,6 +27,42 @@ const WRANGLER_CONFIG = resolve(import.meta.dirname, '../wrangler.jsonc');
 
 const VALID_KEY_A = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
 const VALID_KEY_B = 'ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8';
+
+/** Literal baseline security headers from ADR-0005 §7 (independent of `./security-headers.ts`). */
+const ADR_0005_CSP_BASE = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "font-src 'self'",
+  "connect-src 'self' https://world.openfoodfacts.org https://search.openfoodfacts.org",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join('; ');
+
+const ADR_0005_HTTPS_HEADERS: Readonly<Record<string, string>> = {
+  'Content-Security-Policy': `${ADR_0005_CSP_BASE}; upgrade-insecure-requests`,
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
+};
+
+const ADR_0005_HTTP_LOOPBACK_HEADERS: Readonly<Record<string, string>> = {
+  'Content-Security-Policy': ADR_0005_CSP_BASE,
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
+};
 
 function cspDirectives(headerValue: string | null): Set<string> {
   if (headerValue === null || headerValue.trim() === '') return new Set();
@@ -190,7 +226,7 @@ describe('[SEC-28] startup secret and proxy misconfiguration fail-closed', () =>
       );
       expect(res.status).toBe(500);
       expect(res.headers.get('cache-control')).toBe('no-store');
-      assertSecurityHeaders(res, SECURITY_HEADERS, 'misconfigured Worker response');
+      assertSecurityHeaders(res, ADR_0005_HTTPS_HEADERS, 'misconfigured Worker response');
 
       const bodyText = await res.text();
       expect(JSON.parse(bodyText)).toEqual({
@@ -362,15 +398,13 @@ describe('[SEC-19] [SEC-24] ADR-0005 §7 security headers across Node and Minifl
         headers: { Host: 'castiron.test', ...c.headers },
       });
       expect(res.status).toBe(c.expectedStatus);
-      assertSecurityHeaders(res, SECURITY_HEADERS, `Node HTTPS ${c.label}`);
+      assertSecurityHeaders(res, ADR_0005_HTTPS_HEADERS, `Node HTTPS ${c.label}`);
     });
 
     it(`[SEC-24] Miniflare Worker serves ADR-0005 §7 headers on ${c.label}`, async () => {
       const res = await sendHttp(worker.port, c.path, c.headers);
       expect(res.status).toBe(c.expectedStatus);
-      const expected = c.workerAssetLayer
-        ? SECURITY_HEADERS
-        : securityHeadersFor(`http://127.0.0.1:${String(worker.port)}`);
+      const expected = c.workerAssetLayer ? ADR_0005_HTTPS_HEADERS : ADR_0005_HTTP_LOOPBACK_HEADERS;
       assertSecurityHeaders(res, expected, `Worker ${c.label}`);
     });
   }

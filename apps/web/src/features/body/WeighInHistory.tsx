@@ -49,8 +49,8 @@ export function WeighInHistory({ rows, points, unit, onEdit }: WeighInHistoryPro
   const shown = showAll ? newestFirst : newestFirst.slice(0, INITIAL_ROWS);
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="overflow-x-auto">
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="w-full max-w-full min-w-0 overflow-x-auto">
         <table className="w-full min-w-0 border-collapse text-left text-[length:var(--text-sm)] text-fg">
           <caption className="sr-only">Recent weigh-ins</caption>
           <thead>
@@ -118,10 +118,14 @@ function HistoryRow({ row, unit, locale, trendKg, onEdit }: HistoryRowProps) {
   const menuRef = useRef<HTMLSpanElement>(null);
   return (
     <tr className="border-b border-line-subtle align-top last:border-b-0">
-      <th scope="row" className="py-2 pr-2 font-normal">
+      <th scope="row" className="min-w-0 py-2 pr-2 font-normal">
         <span className="block text-fg">{date}</span>
         <span className="block text-fg-muted">{timeText(row, locale)}</span>
-        {note ? <span className="block break-words text-fg-muted">{note}</span> : null}
+        {note ? (
+          <span className="block max-w-[min(28rem,60vw)] [overflow-wrap:anywhere] text-fg-muted">
+            {note}
+          </span>
+        ) : null}
       </th>
       <td className="whitespace-nowrap px-2 py-2 tabular-nums">
         {weightText(massToKg(row.measure.value, row.measure.unit), unit, locale)}

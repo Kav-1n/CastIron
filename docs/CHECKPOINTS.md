@@ -1581,3 +1581,30 @@ Newest last. One entry per milestone: what changed, where, and verification.
   reviews it since 09:44, including callers' class overrides under Tailwind v4's order and the K36 helper.
 - **Batch 8** took the head at 09:33, `98b29d2` (P3 and the CH-1 nits), a minute before the L1 merge; L1 goes
   to batch 9, queued at 09:50 (ticket 117, `ci-batch`, port 4925).
+
+## 2026-12-08 10:50 UTC — Batch 8 not green (K36); UI-refresh B passes; Q2 handed in and in verification
+- **Batch 8** (`98b29d2`, P3 and the CH-1 nits) ran 09:33–10:42: every stage passed except E2E (1025 passed, 92
+  skipped, 8 failed, all WebKit). FD-4, FD-7, FD-9 and `sync.spec.ts:285` and `:330` passed alone (`:330` on its
+  second try). Three fail every time, also alone, with K36's "Importing a module script failed":
+  `smoke.spec.ts:129` and `nutrition-library.spec.ts:341` on desktop WebKit and `account-flows.spec.ts:126` on
+  the iPhone. UI-refresh A's `quietLazy` fixes K36, and its fix round checks the three on WebKit. Nothing is
+  pushed (origin stays at `be3df69`).
+- **UI-refresh B** passed re-review 1 (`e3fe0cc`, addendum `1e27d6a`): the nine round-1 issues are fixed,
+  183.04 KB, six set rows. Two new minor issues (the forced-colours test also runs on iphone-webkit; the volume
+  preview does not wrap at 200% text) and the older 43 and 59 px header overflow at 320 px go to B8, after A's
+  merge. Ruling: forced colours are tested on Chromium only, as in `theme.spec.ts`.
+- **UI-refresh A**'s review (`05947c8`) found FIX NEEDED: 4 major (the check-in notice's height never reserved,
+  CLS 0.13 at 390 px; an empty box from stale boot hints; Prettier on `today/layout.ts`; Customize reorder on the
+  phone), 3 minor and 10 nits. Fix round 1 runs since 10:07 (fix code up to 184.45 KB; nits 5 and 6 become K43).
+- **Q2** handed in `a26e3fb` (tests and docs only): 41 controls (34 PASS, 3 PARTIAL, 3 not testable locally, 1
+  not tested: B9); 0 critical, 0 high and 3 low findings, each with a marked test; GO for the first deploy with
+  the report's §8 checklist. Claude Opus verifies it since 10:42 on `Kav1n/q2-verify` (merged with `f4154ef`).
+
+## 2026-12-08 11:00 UTC — K42 merged
+- **K42** merged as `49fc646` after the coordinator's review (claude-sonnet `ctx_3c6d4563dd09`, `0fa9222`):
+  sign-out pauses sync and aborts every request in flight before the logout (which is exempt), so no sync push
+  reaches the server after it; the transport reports `aborted` only for its own aborts, so a request the browser
+  cancels still counts as offline and is retried; the Account screens abort their requests on unmount and
+  `pagehide`. `e2e/signout-inflight.spec.ts` passes on all three projects and fails 9/9 with the fix reverted.
+  Post-merge: lint:changed, typecheck, the sync and account unit tests, build, 182.99 KB. Batch 9 tests it.
+- `sync.spec.ts:330` (two devices converge, iphone-webkit) stays flaky under load, also before K42: K44.
