@@ -76,10 +76,11 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   `Kav1n/k42-signout-abort`, merged; shown as "K42 sign-out abort"), `q1-journeys` 4963, `ui-refresh-spec` 4930,
   `ui-refresh-a` 4970 and `ui-refresh-b` 4959. `ci-batch` (4925) and `ci-batch-b` (4957) are the coordinator's
   batch-CI worktrees, detached at the commit under test (`ci-batch.sh` v3.1 takes the worktree and port from
-  `CI_BATCH_WT` and `CI_BATCH_PORT`). Kavin's clean-up rule (2026-12-08 06:26 UTC): delete only regenerable output
-  (`node_modules`, `dist`, `coverage`, test reports) in finished, merged and unused worktrees; 26 were cleaned at
-  06:31 (3.5 GB), and `p2b-review`, `k37-sw-offline` and `ui-directions` at 11:33 (1.7 GB; 18 GB free after it).
-  Below 10 GB free, new work pauses and nothing is deleted. Free ports: 4900, 4967 and 4995.
+  `CI_BATCH_WT` and `CI_BATCH_PORT`). Kavin's clean-up permission (2026-12-08 06:26 UTC) was one-off (Elilarasi,
+  11:35 UTC): 26 worktrees were cleaned at 06:31 (3.5 GB); `p2b-review`, `k37-sw-offline` and `ui-directions` were
+  also cleaned at 11:31 (1.7 GB) before that was clear, and Kavin was told. Delete nothing more, not even regenerable
+  output in merged worktrees, without his OK through Elilarasi (she asks him at 15 GB free); below 10 GB free, new
+  work pauses. Reuse finished worktrees for new tasks. Free ports: 4900, 4967 and 4995.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -211,9 +212,9 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 9. **Bundle:** integration is 182.99 KB of 200 KB at `523ffed`. UI-refresh A is at its cap, 184.45 KB (TD-4, the
    K36 helper and `PageHeader` in shell-shared included); B8 at most 184.60 KB on top of A; UI-glyphs and
    UI-muscles +0.00 on the initial route (lazy chunks); the Q2 fix at most +0.10 KB.
-10. After each merge: status to Elilarasi, update TASKS, STATUS and CHECKPOINTS, clean the task's worktree under
-    Kavin's rule (regenerable output only), delete `apps/web/public/data` after fixture changes, keep
-    `df -h /home` above 10 GB free.
+10. After each merge: status to Elilarasi, update TASKS, STATUS and CHECKPOINTS, delete `apps/web/public/data`
+    after fixture changes, keep `df -h /home` above 10 GB free; free disk space only with Kavin's OK (ask Elilarasi
+    at 15 GB free) and reuse finished worktrees for new tasks.
 
 ## Blockers / needs user (ask only when the work reaches them)
 - **Private preview and deploy:** decided (`castiron.<his-account>.workers.dev`, iPhone testing on a private preview

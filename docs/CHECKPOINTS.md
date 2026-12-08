@@ -1643,3 +1643,9 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Batch 9** (`523ffed`: K42 and Q2) runs in a heavy slot since 11:13; the three K36 failures are expected.
 - **K51** recorded: `account-flows.spec.ts:174` rejects the EFF list's four hyphenated words, a rare flake.
 - Disk: 15 GB free at 11:30; regenerable output removed in three merged, idle worktrees (1.7 GB), 18 GB free.
+
+## 2026-12-08 11:38 UTC — Disk: the clean-up permission was one-off
+- Elilarasi (11:35): Kavin's 06:26 clean-up permission was one-off. Nothing more is deleted, not even regenerable
+  output in merged worktrees, without his OK; she asks him at 15 GB free, and below 10 GB free new work pauses.
+  Finished worktrees are reused for new tasks. The 11:31 clean-up (three worktrees, 1.7 GB) came before this was
+  clear, and Elilarasi was told so she can tell Kavin.
