@@ -470,6 +470,7 @@ export const DATA_ATTRIBUTION_IDS = [
   'free-exercise-db',
   'eff-wordlist',
   'seclists',
+  'react-native-body-highlighter',
 ] as const;
 export const DataAttributionId = z.enum(DATA_ATTRIBUTION_IDS);
 export type DataAttributionId = z.infer<typeof DataAttributionId>;
@@ -506,6 +507,28 @@ export const DataAttribution = DataAttributionBase.superRefine(checkDataAttribut
 export const SECLISTS_MIT_NOTICE = `MIT License
 
 Copyright (c) 2018 Daniel Miessler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;
+
+export const BODY_HIGHLIGHTER_MIT_NOTICE = `MIT License
+
+Copyright (c) 2022 ELABBASSI Hicham
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -580,5 +603,16 @@ export const DATA_ATTRIBUTIONS: readonly DataAttribution[] = [
     attribution:
       'Common-passphrase blocklist derived from SecLists by Daniel Miessler and contributors, licensed under the MIT License.',
     notice: SECLISTS_MIT_NOTICE,
+  },
+  {
+    id: 'react-native-body-highlighter',
+    name: 'react-native-body-highlighter (muscle map body art)',
+    license: 'MIT',
+    licenseUrl: 'https://opensource.org/licenses/MIT',
+    sourceUrl: 'https://github.com/HichamELBSI/react-native-body-highlighter',
+    redistributed: true,
+    attribution:
+      'Front and back body artwork in the muscle map adapted from react-native-body-highlighter 3.2.0 by ELABBASSI Hicham (MIT). Modified: path precision reduced, obliques mapped to abdominals, teres major grouped with lats, and the upper-back and gluteal regions split.',
+    notice: BODY_HIGHLIGHTER_MIT_NOTICE,
   },
 ] as const;
