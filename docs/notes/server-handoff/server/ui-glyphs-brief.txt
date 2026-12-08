@@ -1,0 +1,21 @@
+You are the UI-glyphs author: about 14 movement-pattern glyphs drawn for Castiron, their mapping from each exercise, a reusable disc component, and their use in the exercise library (Kavin's pick of 2026-12-08 for the UI refresh: Graphite Grid with a lavender accent, with drawn glyphs on exercise cards).
+
+Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-glyphs, branch Kav1n/ui-glyphs, made from the integration branch at 6521625. Your E2E port is 4968. I ran npm ci and npm run data:ensure for you; if node_modules or the fixture bundles are missing, run them yourself.
+
+Every bash session starts with:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4968
+
+Read, in this order: AGENTS.md; docs/task-specs/UI-glyphs.md (your spec; with AGENTS.md it wins over the Windows-era lines in _build-common.md); docs/task-specs/_build-common.md and docs/task-specs/_feature-common.md; docs/notes/UI-directions.md (the sections your spec names); the three mock glyphs (git show origin/Kav1n/ui-directions:design-directions/logger.html); the logger shots of the picked look; then the code your spec lists.
+
+Rules:
+- Server CPU rules in AGENTS.md: no npm run ci, no full E2E run, no coverage run, no repeat loops. Targeted checks only: npx prettier --check on your files, npm run lint:changed, npm run typecheck, the Vitest files you touch or add (npx vitest run <paths>), npm run build then npm run check:bundle, and single E2E spec files, one spec and one project per command, for example: timeout 900 npx playwright test e2e/training-library-gyms.spec.ts --project=desktop-chromium --workers=1, then nice -n 10 timeout 1200 npx playwright test e2e/training-library-gyms.spec.ts --project=iphone-webkit --workers=1. Build once with npm run build before E2E; never start a dev server for E2E.
+- Draw every glyph yourself. Do not copy or trace any icon set, Hevy's thumbnails, free-exercise-db photos or any other image.
+- Kill only processes you started, after checking that /proc/<pid>/cwd is inside your worktree. Never use pkill, killall or fuser -k. If another process holds your port, tell me.
+- HV-1, HV-2 and UI-theme work at the same time in other worktrees. Stay inside your Allowed paths.
+- Do not edit the coordinator-owned docs (STATUS, TASKS, CHECKPOINTS, MODEL_ROUTING, KNOWN_ISSUES).
+- Commit on your branch with clear messages and push it (git push -u origin Kav1n/ui-glyphs). Never force-push.
+- If anything needs a login, signup, 2FA or payment, stop and tell me.
+
+Later: B8 merges into the integration branch in the next few hours. If I tell you, merge Kav1n/feat-fitness-nutrition-app into your branch (run npm ci if package-lock.json changed), then re-run your targeted checks and the bundle measurement.
+
+Done means: the deliverables are built and tested, the targeted checks pass, the contact sheet and screenshots are in .shots/UI-glyphs/, and docs/notes/UI-glyphs.md is written as your spec says, committed and pushed. Then send worker_done with the commit hash, the checks with their results, the bundle figures and the contact-sheet path.

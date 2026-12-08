@@ -1403,3 +1403,33 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - Batch 4's CI runs on `4fd5201` (BND-preload, the sync-test fix and B6b-1) since 02:25 UTC.
 - Kavin's three decisions (app licence, deploy name and login, iPhone HTTPS testing) were asked at 02:21 UTC. Elilarasi
   could not take them, so the coordinator's owner put them on Kavin's item 5, due Wed Dec 9 08:00 UTC.
+
+## 2026-12-08 04:15 UTC — B7b, P1-polish and B6b-2 merged; Kavin's decisions; HV and UI tasks started
+- **Batch 4** passed (one WebKit load flake that passes alone, K24) and is pushed with the docs at `9b93ccc`.
+- **B7b** (re-review 2 PASS), **P1-polish** (review PASS) and **B6b-2** (re-review 1 PASS) are merged in the main
+  checkout (`f7f9b25`, `17c08bc`, `c69cd68`); integration builds to 185.01 KB gzip. Batch 5 (ticket 70) tests
+  `d65b64a` since 03:33 UTC.
+- **Kavin's decisions:** licence AGPL-3.0-only (`01b61ac`); the app and a private iPhone preview go to
+  `castiron.<his-account>.workers.dev`, each with his OK at the time and his own Cloudflare login; light and dark with a
+  System, Light or Dark setting; Graphite Grid with Castiron's lavender (teal for Energy and the strength tier),
+  Figtree, and about 14 movement-pattern glyphs drawn for the app; four Hevy picks before the deploy and twelve for
+  v1.1. The PRD (TR-12–TR-14, PG-9, PL-9, §12, §13) and an ADR-0002 amendment record them (`1f4c559`, `6521625`).
+- **B8** fix round 1 left one major (an aborted badge chunk crashed the app) and a 7 px shift; fix round 2 is done
+  (`76c311e`, 186.84 KB) and re-review 2 runs.
+- **Started:** HV-1 (repeat a workout, edit times) and HV-2 (rest-timer control, routine estimate) at 03:44 UTC; HV-2
+  finished at 04:02 (+0.00 KB) and its review runs. UI-glyphs and UI-theme phase A started at 04:00 UTC.
+
+## 2026-12-08 04:35 UTC — batch 5 green and pushed; HV-2 merged; HV-1 in review; UI models, glyph bar and charts decided
+- **Batch 5** (`d65b64a`) is green: its five failures (nutrition-library, nutrition-off, training-share in both WebKit
+  projects, training-deload) all passed when rerun alone (K24). origin is at `1437354` (B7b, P1-polish, B6b-2, the
+  licence, the Hevy shortlist and docs).
+- **HV-2** passed review (2 minors and 4 nits for P2-polish) and is merged in the main checkout (`1ad27a2`, 185.01
+  KB); batch 6 gates its push. **HV-1** is built (`7f37363`, −0.01 KB) and in review on `1caaa5d`.
+- **B8** re-review 2: the Today heading clips at 390 and 360 px, Customize moves, and render errors in the lazy
+  boundaries are not logged. Fix round 3 runs since 04:19, so B8 merges about 06:00–07:00 UTC.
+- **Kavin's decisions:** UI work uses Gemini Neon and Claude Opus on Antigravity, one authoring and one reviewing
+  (UI-glyphs moved from Sonnet to Opus at 04:16; UI-theme gets an Opus review); a quality bar for the glyphs (Lucide's
+  grid and stroke, one figure canon, clean paths, his look at the contact sheet before the merge); charts only where
+  they help, and four for v1: the finish-summary session comparison, the diary week strip and the readiness trend
+  (CH-1, after B8), and the Today charts (in UI-refresh). The PRD gains TR-15, NU-9, TD-4, PR-8 and a charts rule.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.

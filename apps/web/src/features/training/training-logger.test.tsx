@@ -593,12 +593,12 @@ describe('Training logger, rest timer, history, library & settings interactions 
         await user.click(firstEl(screen.getAllByRole('button', { name: 'Save note' })));
         expect((await screen.findAllByText('Pause on chest')).length).toBeGreaterThan(0);
 
-        // Rest timer override
+        // Rest timer override via card options opens the shared RestPresetControl menu
         await user.click(
           firstEl(screen.getAllByRole('button', { name: 'Barbell Bench Press options' })),
         );
         await user.click(await screen.findByRole('menuitem', { name: 'Rest timer duration' }));
-        await user.click(firstEl(screen.getAllByRole('button', { name: 'Save rest' })));
+        await user.click(await screen.findByRole('menuitemradio', { name: '2:00' }));
 
         // Move slot down
         await user.click(
