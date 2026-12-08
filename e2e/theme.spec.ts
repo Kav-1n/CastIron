@@ -1,6 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { readyUser } from './fixtures/checkin/data';
+import {
+  OATS,
+  SECTION_IDS,
+  YOGURT,
+  atNoon,
+  diaryEntry,
+  localDay,
+  waterLog,
+} from './fixtures/nutrition/records';
 import {
   ARMS_SESSION,
   BENCH_PROGRESSION,
@@ -11,15 +21,6 @@ import {
   settingsRow,
   weighInSeries,
 } from './fixtures/progress/records';
-import {
-  OATS,
-  SECTION_IDS,
-  YOGURT,
-  atNoon,
-  diaryEntry,
-  localDay,
-  waterLog,
-} from './fixtures/nutrition/records';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
 
@@ -27,6 +28,8 @@ const LIGHT_CANVAS_RGB = 'rgb(243, 245, 248)';
 const DARK_CANVAS_RGB = 'rgb(14, 17, 22)';
 const LIGHT_THEME_COLOR = '#f3f5f8';
 const DARK_THEME_COLOR = '#0e1116';
+const LIGHT_CHART_GRID = '#dde2e9';
+const DARK_CHART_GRID = '#262e3a';
 
 const DIST_DIR = join(process.cwd(), 'apps', 'web', 'dist');
 const MODAL_AXE = { disableRules: ['landmark-one-main', 'page-has-heading-one'] };
@@ -39,7 +42,6 @@ const PALETTE_AXE_EXEMPT = {
 const ACTIVE_WORKOUT_ID = '00000000-0000-4000-8000-00000000e101';
 const ACTIVE_SLOT_ID = '00000000-0000-4000-8000-00000000e102';
 const ACTIVE_SET_1_ID = '00000000-0000-4000-8000-00000000e103';
-const ACTIVE_SET_2_ID = '00000000-0000-4000-8000-00000000e104';
 
 interface FirstPaintSnapshot {
   readonly dataTheme: string | null;
@@ -111,30 +113,13 @@ function buildSeededAppData() {
         exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
         order: 1000,
         kind: 'working',
-        weight: { value: 80, unit: 'kg' },
-        reps: 8,
+        weight: { value: 100, unit: 'kg' },
+        reps: 5,
         rir: 2,
         rpe: null,
         durationSec: null,
         distance: null,
         completedAt: Date.now() - 10 * 60 * 1000,
-        pain: false,
-        notes: '',
-      },
-      {
-        id: ACTIVE_SET_2_ID,
-        workoutId: ACTIVE_WORKOUT_ID,
-        exerciseKey: ACTIVE_SLOT_ID,
-        exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
-        order: 2000,
-        kind: 'working',
-        weight: { value: 82.5, unit: 'kg' },
-        reps: 8,
-        rir: 2,
-        rpe: null,
-        durationSec: null,
-        distance: null,
-        completedAt: null,
         pain: false,
         notes: '',
       },
@@ -163,7 +148,50 @@ async function readThemeDom(page: Page) {
   });
 }
 
-test.describe('Theme boot, persistence, charts, Figtree, and dual-theme axe', () => {
+async function sampleChartGridPixels(page: Page) {
+  return page.evaluate(
+    ([lightHex, darkHex]: readonly [string, string]) => {
+      const parseHex = (hex: string): readonly [number, number, number] => [
+        Number.parseInt(hex.slice(1, 3), 16),
+        Number.parseInt(hex.slice(3, 5), 16),
+        Number.parseInt(hex.slice(5, 7), 16),
+      ];
+      const tokenGrid = getComputedStyle(document.documentElement)
+        .getPropertyValue('--chart-grid')
+        .trim()
+        .toLowerCase();
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-ui="chart-canvas"] canvas');
+      if (!canvas || canvas.width === 0 || canvas.height === 0) {
+        return { tokenGrid, lightGridPixels: 0, darkGridPixels: 0 };
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return { tokenGrid, lightGridPixels: 0, darkGridPixels: 0 };
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const [lr, lg, lb] = parseHex(lightHex);
+      const [dr, dg, db] = parseHex(darkHex);
+      const tol = 3;
+      let lightGridPixels = 0;
+      let darkGridPixels = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const a = data[i + 3] ?? 0;
+        if (a < 200) continue;
+        const r = data[i] ?? 0;
+        const g = data[i + 1] ?? 0;
+        const b = data[i + 2] ?? 0;
+        if (Math.abs(r - lr) <= tol && Math.abs(g - lg) <= tol && Math.abs(b - lb) <= tol) {
+          lightGridPixels += 1;
+        }
+        if (Math.abs(r - dr) <= tol && Math.abs(g - dg) <= tol && Math.abs(b - db) <= tol) {
+          darkGridPixels += 1;
+        }
+      }
+      return { tokenGrid, lightGridPixels, darkGridPixels };
+    },
+    [LIGHT_CHART_GRID, DARK_CHART_GRID] as const,
+  );
+}
+
+test.describe('Theme boot, persistence, charts, Figtree, and forced colours', () => {
   test('precache manifest includes theme-init.js and upright Figtree woff2 subsets only', () => {
     const sw = readFileSync(join(DIST_DIR, 'sw.js'), 'utf8');
     const urls = [...sw.matchAll(/"url":"([^"]+)"/g)].map((match) => match[1] ?? '');
@@ -392,138 +420,334 @@ test.describe('Theme boot, persistence, charts, Figtree, and dual-theme axe', ()
       await context.setOffline(false);
     }
   });
+
+  test('forced colours: active nav links disable text backplate and stay contrasting in light and dark', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'Chromium emulates Windows forced-colors mode');
+    await page.goto('/today');
+    await expect(page.getByRole('main')).toBeVisible();
+
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme, forcedColors: 'active' });
+      const activeItems = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('[aria-current="page"]')]
+          .filter((el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          })
+          .map((el) => {
+            const style = getComputedStyle(el);
+            return {
+              text: el.textContent.trim(),
+              forcedColorAdjust: style.forcedColorAdjust,
+              bg: style.backgroundColor,
+              color: style.color,
+            };
+          }),
+      );
+
+      expect(activeItems.length).toBeGreaterThan(0);
+      for (const item of activeItems) {
+        expect(item.forcedColorAdjust, item.text).toBe('none');
+        expect(item.bg, item.text).not.toBe('rgba(0, 0, 0, 0)');
+        expect(item.color, item.text).not.toBe(item.bg);
+      }
+    }
+  });
 });
 
 test.describe('Chart live redraw & dual-theme axe gate (Light and Dark)', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test('ChartContainer redraws its uPlot canvas when switching between Light and Dark', async ({
+  test('ChartContainer redraws canvas grid pixels matching --chart-grid on OS media change and cross-tab storage write', async ({
     page,
+    context,
   }) => {
     test.setTimeout(60_000);
     await page.emulateMedia({ colorScheme: 'light' });
     await seedRecords(page, buildSeededAppData());
     await page.goto('/progress');
 
-    const chartHost = page.locator('[data-ui="chart-canvas"]').first();
-    await expect(chartHost).toBeVisible({ timeout: 20_000 });
-    const canvas = chartHost.locator('canvas').first();
+    const canvas = page.locator('[data-ui="chart-canvas"] canvas').first();
     await expect(canvas).toBeVisible({ timeout: 20_000 });
 
-    const lightDataUrl = await canvas.evaluate((el) => (el as HTMLCanvasElement).toDataURL());
-    expect(lightDataUrl.length).toBeGreaterThan(100);
-
-    // Trigger a live theme switch to dark via storage event (the same path Settings uses).
-    await page.evaluate(() => {
-      window.localStorage.setItem('castiron.theme', 'dark');
-      window.dispatchEvent(new StorageEvent('storage', { key: 'castiron.theme' }));
-    });
-
-    await expect.poll(async () => (await readThemeDom(page)).backgroundColor).toBe(DARK_CANVAS_RGB);
-
+    // 1. Initial Light theme: grid pixels match Light `--chart-grid` (#dde2e9).
     await expect
       .poll(async () => {
-        const currentCanvas = page.locator('[data-ui="chart-canvas"] canvas').first();
-        if ((await currentCanvas.count()) === 0) return lightDataUrl;
-        return currentCanvas.evaluate((el) => (el as HTMLCanvasElement).toDataURL());
+        const s = await sampleChartGridPixels(page);
+        return (
+          s.tokenGrid === LIGHT_CHART_GRID && s.lightGridPixels > 100 && s.darkGridPixels === 0
+        );
       })
-      .not.toBe(lightDataUrl);
+      .toBe(true);
+
+    // 2. Live OS prefers-color-scheme switch to dark: grid pixels redraw in Dark `--chart-grid` (#262e3a).
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect
+      .poll(async () => {
+        const s = await sampleChartGridPixels(page);
+        return s.tokenGrid === DARK_CHART_GRID && s.darkGridPixels > 100 && s.lightGridPixels === 0;
+      })
+      .toBe(true);
+
+    // 3. Real second-tab `localStorage` write (triggers browser cross-tab `storage` event -> `initTheme`).
+    const secondTab = await context.newPage();
+    try {
+      await secondTab.goto('/more');
+      await expect(secondTab.getByRole('main')).toBeVisible();
+
+      await secondTab.evaluate(() => {
+        window.localStorage.setItem('castiron.theme', 'light');
+      });
+      await expect
+        .poll(async () => {
+          const s = await sampleChartGridPixels(page);
+          return (
+            s.tokenGrid === LIGHT_CHART_GRID && s.lightGridPixels > 100 && s.darkGridPixels === 0
+          );
+        })
+        .toBe(true);
+
+      await secondTab.evaluate(() => {
+        window.localStorage.setItem('castiron.theme', 'dark');
+      });
+      await expect
+        .poll(async () => {
+          const s = await sampleChartGridPixels(page);
+          return (
+            s.tokenGrid === DARK_CHART_GRID && s.darkGridPixels > 100 && s.lightGridPixels === 0
+          );
+        })
+        .toBe(true);
+    } finally {
+      await secondTab.close();
+    }
   });
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`every primary screen and key dialogs pass axe in ${theme} theme`, async ({ page }) => {
+    test(`axe [${theme}]: Today, Check-in, Body, Targets, More, Settings, and shell overlays`, async ({
+      page,
+    }) => {
       test.setTimeout(90_000);
       await page.emulateMedia({ colorScheme: theme });
-      await seedRecords(page, buildSeededAppData());
-      const today = localDay();
+      await seedRecords(page, readyUser());
 
-      // 1. Today + Customize sheet
-      await page.goto('/today');
-      await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
-        timeout: 15_000,
-      });
-      await expectNoAxeViolations(page);
+      await test.step('/today + Customize sheet + Sync popover', async () => {
+        await page.goto('/today');
+        await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
 
-      const customizeBtn = page.getByRole('button', { name: /Customize/i });
-      if (await customizeBtn.isVisible()) {
-        await customizeBtn.click();
+        await page.getByRole('button', { name: /Customize/i }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
         await expectNoAxeViolations(page, MODAL_AXE);
         await page.keyboard.press('Escape');
         await expect(page.getByRole('dialog')).toBeHidden();
-      }
 
-      // 2. Food diary
-      await page.goto(`/food/${today}`);
-      await expect(page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
-        timeout: 15_000,
+        const syncBtn = page.getByRole('button', { name: /Sync status: Local only/i }).first();
+        await syncBtn.click();
+        await expect(page.getByRole('dialog', { name: /Sync status/i })).toBeVisible();
+        await expectNoAxeViolations(page);
+        await page.keyboard.press('Escape');
       });
-      await expectNoAxeViolations(page);
 
-      // 3. Train hub + active workout logger
-      await page.goto('/train');
-      await expect(page.getByRole('heading', { level: 1, name: /^Train/ })).toBeVisible({
-        timeout: 15_000,
+      await test.step('/check-in', async () => {
+        await page.goto('/check-in');
+        await expect(page.getByRole('heading', { level: 1, name: /Weekly check-in/i })).toBeVisible(
+          { timeout: 15_000 },
+        );
+        await expectNoAxeViolations(page);
       });
-      await expectNoAxeViolations(page);
 
-      await page.goto(`/train/workout/${ACTIVE_WORKOUT_ID}`);
-      await expect(page.getByRole('heading', { level: 1, name: /Upper A/i })).toBeVisible({
-        timeout: 15_000,
+      await test.step('/body', async () => {
+        await page.goto('/body');
+        await expect(page.getByRole('heading', { level: 1, name: /^Body/ })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
       });
-      await expectNoAxeViolations(page);
 
-      // 4. Progress overview (with charts)
-      await page.goto('/progress');
-      await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible({
-        timeout: 15_000,
+      await test.step('/targets', async () => {
+        await page.goto('/targets');
+        await expect(page.getByRole('heading', { level: 1, name: /^Targets/ })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
       });
-      await expectNoAxeViolations(page);
 
-      // 5. Body
-      await page.goto('/body');
-      await expect(page.getByRole('heading', { level: 1, name: /^Body/ })).toBeVisible({
-        timeout: 15_000,
+      await test.step('/more and /settings', async () => {
+        await page.goto('/more');
+        await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
+
+        await page.goto('/settings');
+        await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
       });
-      await expectNoAxeViolations(page);
 
-      // 6. Targets
-      await page.goto('/targets');
-      await expect(page.getByRole('heading', { level: 1, name: /^Targets/ })).toBeVisible({
-        timeout: 15_000,
-      });
-      await expectNoAxeViolations(page);
-
-      // 7. More & Settings
-      await page.goto('/more');
-      await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible({
-        timeout: 15_000,
-      });
-      await expectNoAxeViolations(page);
-
-      await page.goto('/settings');
-      await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({
-        timeout: 15_000,
-      });
-      await expectNoAxeViolations(page);
-
-      // 8. Desktop keyboard dialogs (`?` shortcuts + `Ctrl+k` command palette)
       const viewport = page.viewportSize();
       if (viewport && viewport.width >= 1024) {
-        await page.goto('/today');
-        await expect(page.getByRole('main')).toBeVisible();
-        await page.getByRole('main').focus();
+        await test.step('Keyboard shortcuts & Command Palette dialogs', async () => {
+          await page.goto('/today');
+          await expect(page.getByRole('main')).toBeVisible();
+          await page.getByRole('main').focus();
 
-        await page.keyboard.press('?');
-        await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
+          await page.keyboard.press('?');
+          await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeVisible();
+          await expectNoAxeViolations(page, MODAL_AXE);
+          await page.keyboard.press('Escape');
+          await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeHidden();
+
+          await page.keyboard.press('Control+k');
+          await expect(page.getByLabel('Search commands and actions')).toBeVisible();
+          await expectNoAxeViolations(page, PALETTE_AXE_EXEMPT);
+          await page.keyboard.press('Escape');
+        });
+      }
+    });
+
+    test(`axe [${theme}]: Food diary, food detail sheet, Add food (search/quick), and barcode scanner`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      await page.emulateMedia({ colorScheme: theme });
+      await seedRecords(page, buildSeededAppData());
+      const today = localDay();
+      const width = page.viewportSize()?.width ?? 1440;
+
+      await test.step('/food/<day> and food entry detail sheet', async () => {
+        await page.goto(`/food/${today}`);
+        await expect(page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
+
+        await page.getByRole('button', { name: new RegExp(`^Edit ${OATS.name}`) }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
         await expectNoAxeViolations(page, MODAL_AXE);
         await page.keyboard.press('Escape');
-        await expect(page.getByRole('heading', { name: 'Keyboard shortcuts' })).toBeHidden();
+        await expect(page.getByRole('dialog')).toBeHidden();
+      });
 
-        await page.keyboard.press('Control+k');
-        await expect(page.getByLabel('Search commands and actions')).toBeVisible();
-        await expectNoAxeViolations(page, PALETTE_AXE_EXEMPT);
-        await page.keyboard.press('Escape');
+      await test.step('/food/<day>/add?tab=search', async () => {
+        await page.goto(`/food/${today}/add?tab=search`);
+        await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
+      });
+
+      await test.step('/food/<day>/add?tab=quick', async () => {
+        await page.goto(`/food/${today}/add?tab=quick`);
+        await expect(page.getByRole('form', { name: 'Quick add' })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
+      });
+
+      await test.step('/food/<day>/scan (manual barcode fallback without camera)', async () => {
+        await page.goto(`/food/${today}/scan`);
+        await expect(page.getByRole('textbox', { name: /barcode/i })).toBeVisible({
+          timeout: 15_000,
+        });
+        // Scanner renders as a modal dialog from 1024px up and a full page below it.
+        await expectNoAxeViolations(page, width >= 1024 ? MODAL_AXE : undefined);
+      });
+    });
+
+    test(`axe [${theme}]: Train hub, logger + finish dialog, routines + editor, exercises + detail, programs, history`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      await page.emulateMedia({ colorScheme: theme });
+      await seedRecords(page, buildSeededAppData());
+
+      await test.step('/train', async () => {
+        await page.goto('/train');
+        await expect(page.getByRole('heading', { level: 1, name: /^Train/ })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
+      });
+
+      await test.step('/train/routines and /train/routines/new', async () => {
+        await page.goto('/train/routines');
+        await expect(page.getByRole('heading', { level: 1, name: /Routines/i })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
+
+        await page.goto('/train/routines/new');
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+        await expectNoAxeViolations(page);
+      });
+
+      await test.step('/train/exercises and exercise detail', async () => {
+        await page.goto('/train/exercises');
+        await expect(page.getByRole('heading', { level: 1, name: /Exercises/i })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
+
+        await page.goto('/train/exercises/fx:Barbell_Bench_Press_-_Medium_Grip');
+        await expect(
+          page.getByRole('heading', { level: 1, name: /Barbell Bench Press/i }),
+        ).toBeVisible({ timeout: 20_000 });
+        await expectNoAxeViolations(page);
+      });
+
+      await test.step('/train/programs and /train/history', async () => {
+        await page.goto('/train/programs');
+        await expect(page.getByRole('heading', { level: 1, name: /Programs/i })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
+
+        await page.goto('/train/history');
+        await expect(page.getByRole('heading', { level: 1, name: /History/i })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
+      });
+
+      await test.step('/train/workout/<id> and Finish dialog', async () => {
+        await page.goto(`/train/workout/${ACTIVE_WORKOUT_ID}`);
+        await expect(page.getByRole('heading', { level: 1, name: /Upper A/i })).toBeVisible({
+          timeout: 15_000,
+        });
+        await expectNoAxeViolations(page);
+
+        await page.getByRole('button', { name: 'Finish' }).click();
+        await expect(page.getByText('Workout complete')).toBeVisible({ timeout: 15_000 });
+        await expectNoAxeViolations(page, MODAL_AXE);
+      });
+    });
+
+    test(`axe [${theme}]: Progress overview and sub-tabs (Strength, Volume, Nutrition)`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      await page.emulateMedia({ colorScheme: theme });
+      await seedRecords(page, buildSeededAppData());
+
+      for (const route of [
+        '/progress',
+        '/progress/strength',
+        '/progress/volume',
+        '/progress/nutrition',
+      ] as const) {
+        await test.step(route, async () => {
+          await page.goto(route);
+          await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+          await expectNoAxeViolations(page);
+        });
       }
     });
   }
@@ -532,7 +756,9 @@ test.describe('Chart live redraw & dual-theme axe gate (Light and Dark)', () => 
     { name: 'Light HC', colorScheme: 'light' as const, expectedBg: 'rgb(255, 255, 255)' },
     { name: 'Dark HC', colorScheme: 'dark' as const, expectedBg: 'rgb(7, 9, 13)' },
   ]) {
-    test(`axe clean on /today in ${hc.name} (prefers-contrast: more)`, async ({ page }) => {
+    test(`axe clean on /today and Customize dialog in ${hc.name} (prefers-contrast: more)`, async ({
+      page,
+    }) => {
       test.slow();
       await page.emulateMedia({ colorScheme: hc.colorScheme, contrast: 'more' });
       await seedRecords(page, buildSeededAppData());
@@ -542,6 +768,11 @@ test.describe('Chart live redraw & dual-theme axe gate (Light and Dark)', () => 
       });
       expect((await readThemeDom(page)).backgroundColor).toBe(hc.expectedBg);
       await expectNoAxeViolations(page);
+
+      await page.getByRole('button', { name: /Customize/i }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await expectNoAxeViolations(page, MODAL_AXE);
+      await page.keyboard.press('Escape');
     });
   }
 });
