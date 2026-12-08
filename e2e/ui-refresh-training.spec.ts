@@ -190,12 +190,12 @@ async function openLogger(page: Page): Promise<void> {
   await expect(page.locator('[data-ui="set-row"]').nth(7)).toBeAttached({ timeout: 15_000 });
 }
 
-/** Horizontal overflow of the page and of every KPI value, in px. */
+/** Horizontal overflow of the page and of every KPI label and value, in px. */
 async function overflowReport(page: Page): Promise<{ page: number; values: number }> {
   return page.evaluate(() => {
     const doc = document.documentElement;
     let values = 0;
-    for (const dd of document.querySelectorAll<HTMLElement>('[data-ui="kpi-strip"] dd')) {
+    for (const dd of document.querySelectorAll<HTMLElement>('[data-ui="kpi-strip"] :is(dt, dd)')) {
       values = Math.max(values, dd.scrollWidth - dd.clientWidth);
     }
     return { page: Math.max(0, doc.scrollWidth - doc.clientWidth), values };
@@ -242,7 +242,10 @@ test.describe('UI-refresh Part B: training logger', () => {
     // Not a live region: the ticking clock must stay silent.
     expect(await strip.evaluate((el) => el.closest('[aria-live]') === null)).toBe(true);
 
-    await page.mouse.wheel(0, 900);
+    // A script scroll, not mouse.wheel: mobile WebKit has no wheel events.
+    await page.evaluate(() => {
+      window.scrollBy(0, 900);
+    });
     await expect
       .poll(() => page.evaluate(() => window.scrollY), { timeout: 5_000 })
       .toBeGreaterThan(300);
@@ -305,6 +308,66 @@ test.describe('UI-refresh Part B: training logger', () => {
         document.documentElement.style.fontSize = '';
       });
     }
+  });
+
+  test('[TR-3] the finish summary and the page behind it reflow with 200% text at 390 and 320 px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedTwoExerciseWorkout(page);
+    await openLogger(page);
+    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Workout complete' });
+    await expect(sheet.getByRole('button', { name: 'Share summary card' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(sheet.getByText('Duration', { exact: true })).toBeVisible();
+
+    for (const [width, height] of [
+      [390, 844],
+      [320, 568],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      await expect(sheet).toBeVisible();
+      const report = await sheet.evaluate((dialog) => {
+        // The muscle map sizes itself in UI-muscles (a container query on its own row); hide it so this
+        // checks the rest of the sheet, as the UI-muscles re-review did.
+        const map = dialog.querySelector<HTMLElement>('section[aria-label="Muscles worked"]');
+        if (map) map.style.display = 'none';
+        const label = (el: Element) => `${el.tagName} "${el.textContent.slice(0, 24)}"`;
+        let scroller = 0;
+        const clipped: string[] = [];
+        const outside: string[] = [];
+        for (const el of [dialog, ...dialog.querySelectorAll<HTMLElement>('*')]) {
+          const cs = getComputedStyle(el);
+          const scrolls = /(auto|scroll)/.test(cs.overflowX + cs.overflowY);
+          if (scrolls) scroller = Math.max(scroller, el.scrollWidth - el.clientWidth);
+          // Text wider than its own box (e.g. a caps label in a narrow cell), skipping sr-only text.
+          if (!scrolls && el.clientWidth > 1 && el.scrollWidth > el.clientWidth + 1)
+            clipped.push(label(el));
+          const r = el.getBoundingClientRect();
+          if (r.width > 1 && (r.right > window.innerWidth + 0.5 || r.left < -0.5))
+            outside.push(label(el));
+        }
+        if (map) map.style.display = '';
+        const doc = document.documentElement;
+        return { scroller, clipped, outside, page: Math.max(0, doc.scrollWidth - doc.clientWidth) };
+      });
+      expect(report.outside, `finish sheet boxes past the viewport at ${String(width)} px`).toEqual(
+        [],
+      );
+      expect(report.clipped, `finish sheet text wider than its box at ${String(width)} px`).toEqual(
+        [],
+      );
+      expect(report.scroller, `finish sheet horizontal scroll at ${String(width)} px`).toBe(0);
+      expect(report.page, `page behind the sheet at ${String(width)} px`).toBe(0);
+    }
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '';
+    });
   });
 
   test('[TR-3] a completed workout keeps its full name readable at 390 px', async ({ page }) => {

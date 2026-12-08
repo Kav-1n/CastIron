@@ -133,10 +133,7 @@ export function AddExerciseSheet({
         {mode === 'replace' && targetExercise ? (
           <section aria-labelledby="swap-suggested-heading" className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3
-                id="swap-suggested-heading"
-                className={CAPS_LABEL}
-              >
+              <h3 id="swap-suggested-heading" className={CAPS_LABEL}>
                 {GYM_COPY.suggestedFor(activeGym.name)}
               </h3>
               <ToggleButton isSelected={showAllEquipment} onChange={setShowAllEquipment}>
@@ -216,10 +213,7 @@ export function AddExerciseSheet({
               ) : null}
             </div>
           ) : (
-            <ul
-              aria-label="Exercises to pick"
-              className={`overflow-clip ${CARD} ${ROW_LIST}`}
-            >
+            <ul aria-label="Exercises to pick" className={`overflow-clip ${CARD} ${ROW_LIST}`}>
               {searchResults.map((ex) => {
                 const fits = fitsGym(ex, activeGym);
                 const needs = fits ? '' : formatNeedsLine(missingFor(ex, activeGym));
@@ -237,9 +231,7 @@ export function AddExerciseSheet({
                         <span className="text-[length:var(--text-base)] font-semibold text-fg">
                           {ex.name}
                         </span>
-                        <span className={`shrink-0 ${CHIP}`}>
-                          {EQUIPMENT_LABELS[ex.equipment]}
-                        </span>
+                        <span className={`shrink-0 ${CHIP}`}>{EQUIPMENT_LABELS[ex.equipment]}</span>
                       </div>
                       <span className="text-[length:var(--text-xs)] text-fg-muted">
                         {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}

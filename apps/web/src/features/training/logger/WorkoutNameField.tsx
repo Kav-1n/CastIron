@@ -37,17 +37,24 @@ export function WorkoutNameField({ value, disabled, onChange, onCommit }: Workou
   }, [value]);
 
   // Re-fit when the width changes (rotation, split view, text zoom), never on our own height writes.
+  // The re-fit runs in the next frame: a height write inside the observer callback can resize the
+  // header again in the same frame, which WebKit reports as a "ResizeObserver loop" error.
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
     let lastWidth = el.clientWidth;
+    let frame = 0;
     const observer = new ResizeObserver(() => {
       if (el.clientWidth === lastWidth) return;
       lastWidth = el.clientWidth;
-      fitToContent(el);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        fitToContent(el);
+      });
     });
     observer.observe(el);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
     };
   }, []);

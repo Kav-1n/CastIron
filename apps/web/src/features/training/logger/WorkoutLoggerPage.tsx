@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { Check, ChevronLeft, Clock, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, Clock, Plus, RotateCcw, SunMedium, Trash2 } from 'lucide-react';
 import {
   NOTE_MAX,
   WORKOUT_EXERCISES_MAX,
@@ -1485,12 +1485,26 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                 {workout.readiness !== null
                   ? ` · ${READINESS_COPY.loggerBadge(workout.readiness)}`
                   : ''}
-                {wakeLockHeld ? ' · Wake lock on' : ''}
+                {/* A glyph, not the words: the words wrap this line on a phone and push a set row
+                    below the fold. Screen readers still hear the status. SunMedium, not Sun: Sun
+                    sits in the initial Shell chunk, and sharing it splits a new chunk there. */}
+                {wakeLockHeld ? (
+                  <span title={LOGGER_COPY.wakeLockOn}>
+                    {' · '}
+                    <SunMedium
+                      className="inline-block h-3 w-3 align-[-0.125em]"
+                      aria-hidden="true"
+                    />
+                    <span className="sr-only">{LOGGER_COPY.wakeLockOn}</span>
+                  </span>
+                ) : null}
               </span>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          {/* May shrink: with 200% text this row wraps under the name and the share label wraps
+              inside its button instead of widening the page. */}
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             <Button
               variant="ghost"
               size="sm"

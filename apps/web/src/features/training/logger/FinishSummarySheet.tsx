@@ -369,20 +369,23 @@ export function FinishSummarySheet({
       ) : (
         <div className="flex max-h-[calc(90dvh-11rem)] flex-col gap-4 overflow-y-auto pr-1">
           {/* Core metrics */}
-          <dl className="m-0 grid grid-cols-3 gap-px overflow-clip rounded-[var(--radius-md)] border border-line-subtle bg-line-subtle">
-            <div className="flex min-w-0 flex-col gap-1 bg-surface-sunken px-3 py-2.5">
+          {/* Cells wrap instead of a fixed three-column grid: with 200% text the caps labels would
+              be clipped in thirds of a phone sheet. The last cell grows to fill its row, so the
+              hairline grid never shows a hole. */}
+          <dl className="m-0 flex flex-wrap gap-px overflow-clip rounded-[var(--radius-md)] border border-line-subtle bg-line-subtle">
+            <div className="flex min-w-0 flex-[1_1_5.5rem] flex-col gap-1 bg-surface-sunken px-3 py-2.5">
               <dt className={CAPS_LABEL}>Duration</dt>
               <dd className="m-0 text-[length:var(--text-lg)] leading-tight font-bold tracking-tight text-fg tabular-nums [overflow-wrap:anywhere]">
                 {computed.stats ? formatDuration(computed.stats.durationSec, 'summary') : '0 min'}
               </dd>
             </div>
-            <div className="flex min-w-0 flex-col gap-1 bg-surface-sunken px-3 py-2.5">
+            <div className="flex min-w-0 flex-[1_1_5.5rem] flex-col gap-1 bg-surface-sunken px-3 py-2.5">
               <dt className={CAPS_LABEL}>Working sets</dt>
               <dd className="m-0 text-[length:var(--text-lg)] leading-tight font-bold tracking-tight text-fg tabular-nums [overflow-wrap:anywhere]">
                 {computed.stats ? computed.stats.workingSetCount : 0}
               </dd>
             </div>
-            <div className="flex min-w-0 flex-col gap-1 bg-surface-sunken px-3 py-2.5">
+            <div className="flex min-w-0 flex-[1_1_5.5rem] flex-col gap-1 bg-surface-sunken px-3 py-2.5">
               <dt className={CAPS_LABEL}>Volume</dt>
               <dd className="m-0 text-[length:var(--text-lg)] leading-tight font-bold tracking-tight text-fg tabular-nums [overflow-wrap:anywhere]">
                 {computed.currentTotals.volumeKg != null
@@ -449,7 +452,8 @@ export function FinishSummarySheet({
             <h3 className={CAPS_LABEL}>Strength Score</h3>
             {!computed.canScore ? (
               <Banner variant="info">
-                <p className="m-0">
+                {/* Breaks a long word only when it can't fit (320 px with 200% text). */}
+                <p className="m-0 min-w-0 [overflow-wrap:anywhere]">
                   Add your{' '}
                   {computed.missingSex && computed.missingBw
                     ? 'equation sex and body weight'
