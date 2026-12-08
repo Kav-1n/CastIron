@@ -27,6 +27,8 @@ const PASSPHRASE = 'quiet orbit lantern maple drift';
 const LOGOUT_DELAY_MS = 1_500;
 /** The sync engine's debounce after a local write (`DEBOUNCE_MS` in apps/web/src/sync/engine.ts). */
 const DEBOUNCE_MS = 2_000;
+/** sessionStorage key for the times (page clock, ms) the page heard `{type: 'dirty'}` on `castiron-sync`. */
+const DIRTY_TIMES_KEY = 'e2e:k67-dirty-at';
 
 function uniqueAccount(): { username: string; passphrase: string; deviceName: string } {
   const suffix = Math.random().toString(16).slice(2, 12).padEnd(10, '0');
@@ -114,6 +116,10 @@ async function outboxCount(page: Page): Promise<number> {
     () =>
       new Promise<number>((resolve, reject) => {
         const open = indexedDB.open('castiron');
+        // A missing database must reject, not be created empty (v1, no `outbox` store) by this read.
+        open.onupgradeneeded = () => {
+          open.transaction?.abort();
+        };
         open.onerror = () => {
           reject(new Error(`open castiron: ${String(open.error)}`));
         };
@@ -139,9 +145,41 @@ async function outboxCount(page: Page): Promise<number> {
 }
 
 /**
+ * Records, in the page's sessionStorage (it survives a reload), every time the page hears `{type: 'dirty'}` on
+ * `castiron-sync`. The engine of the same page hears its own writes the same way: a `BroadcastChannel` delivers to
+ * every other channel object of that name in the origin, this one included.
+ */
+async function recordDirty(page: Page): Promise<void> {
+  await page.addInitScript((key: string) => {
+    // Only the app's own documents: an opaque origin (about:blank) has no usable sessionStorage.
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    const channel = new BroadcastChannel('castiron-sync');
+    channel.addEventListener('message', (event: MessageEvent<unknown>) => {
+      const data = event.data as { type?: unknown } | null;
+      if (data?.type !== 'dirty') return;
+      const times = JSON.parse(sessionStorage.getItem(key) ?? '[]') as number[];
+      times.push(Date.now());
+      sessionStorage.setItem(key, JSON.stringify(times));
+    });
+  }, DIRTY_TIMES_KEY);
+}
+
+/** The last time (ms) the page heard `dirty` at or after `since`, or null if it has not. */
+async function lastDirtySince(page: Page, since: number): Promise<number | null> {
+  const times = await page.evaluate(
+    (key: string) => JSON.parse(sessionStorage.getItem(key) ?? '[]') as number[],
+    DIRTY_TIMES_KEY,
+  );
+  const after = times.filter((t) => t >= since);
+  return after.length > 0 ? Math.max(...after) : null;
+}
+
+/**
  * Waits until the leading tab has finished the sync the recovery kit confirmation started: a pull sent at least
- * `DEBOUNCE_MS` after the click (the debounced run; earlier runs pull before the click), a push sent after the click
- * (the confirmation's `settings` row, whichever run carried it), no sync request in flight, and an empty outbox.
+ * `DEBOUNCE_MS` after the last `dirty` the confirmation's write broadcast (the debounced run; the engine's timer
+ * restarts on every `dirty`, so an earlier pull is another run), a push sent after the click (the confirmation's
+ * `settings` row, whichever run carried it), no sync request in flight, and an empty outbox. Both clocks are the
+ * same machine's wall clock, and the test sees a request only after the page sent it.
  */
 async function waitForLeaderIdle(
   page: Page,
@@ -152,13 +190,14 @@ async function waitForLeaderIdle(
     .poll(
       async () => {
         const outbox = await outboxCount(page);
+        const dirtyAt = await lastDirtySince(page, confirmedAt);
         return {
-          debouncedPull: leader.seen.some(
-            (r) =>
-              r.method === 'GET' &&
-              r.path === '/api/sync/pull' &&
-              r.at >= confirmedAt + DEBOUNCE_MS,
-          ),
+          debouncedPull:
+            dirtyAt !== null &&
+            leader.seen.some(
+              (r) =>
+                r.method === 'GET' && r.path === '/api/sync/pull' && r.at >= dirtyAt + DEBOUNCE_MS,
+            ),
           pushed: leader.seen.some(
             (r) => r.method === 'POST' && r.path === '/api/sync/push' && r.at >= confirmedAt,
           ),
@@ -279,10 +318,14 @@ async function goOnline(page: Page): Promise<void> {
  * `second` was opened next and its engine waits for the lock.
  */
 async function twoTabs(page: Page): Promise<{ first: Page; second: Page }> {
+  await recordDirty(page);
   const leader = trackSync(page);
-  const { confirmedAt } = await createAccount(page);
-  await waitForLeaderIdle(page, leader, confirmedAt);
-  leader.stop();
+  try {
+    const { confirmedAt } = await createAccount(page);
+    await waitForLeaderIdle(page, leader, confirmedAt);
+  } finally {
+    leader.stop();
+  }
   await expect.poll(() => syncLock(page), { timeout: 30_000 }).toEqual({ held: 1, pending: 0 });
   const second = await page.context().newPage();
   await openToday(second);
