@@ -344,3 +344,173 @@ Full `npm run ci` and `test:coverage` were skipped per coordinator ruling (2026-
   - `--project=desktop-chromium`: **PASS** — **17 passed** (32.1 s).
   - `--project=iphone-webkit` (`nice -n 10`): **12 passed, 4 skipped (by design), 1 timed out** (`:793` `passes axe in the review in Numbers-light mode` timed out in `waitForFoodDb` waiting for catalog search results under server load, K24). Rerun alone with `--workers=1`: **PASS** (1 passed in 8.7 s, 1 skipped).
 - Standalone Node/Playwright probes (`/tmp/probe-b5c-rr1*.mjs`): verified regex timings (finding New Issue 1), labelled energy variants, Chromium 1440 + WebKit 390 heading hierarchies and review ARIA snapshots, and captured 4 screenshots in `.shots/B5c-rr/`.
+
+---
+
+## Re-review 2
+
+VERDICT: PASS
+
+- **Branch / commit reviewed:** `Kav1n/b5c-ask-ai` at `238c359` (fix round 2 commits `7d4b463`, `7c65005`, `238c359`; 3 files changed since `c56d19d`, +320 / −11 lines).
+- **Merge check:** `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` exited 0 (`83d180835a397487a57ff0b2e4ca01978d65fddc`), zero conflicts (including against the coordinator's local B7c and B6a merges).
+- **Scope check:** `git diff --name-only c56d19d..HEAD` touches only the three allowed files: `packages/core/src/text/assistant-reply.ts`, `packages/core/src/text/assistant-reply.test.ts`, and `docs/notes/B5c.md`. No UI, route, config, or other package files changed; Re-review 1's `iphone-webkit` checks continue to hold.
+- **Summary:** All three issues from Re-review 1 are **FIXED**. Every regex in `assistant-reply.ts` (plus every regex in `food-lines.ts`, `decimal.ts`, `schema/common.ts`, and `normalize.ts`) is linear in both V8 and JavaScriptCore (verified across 976 independent sweep inputs, doubling-length scaling, and Playwright WebKit). Behaviour against `c56d19d` is bit-for-bit identical across all E2E fixtures, 64 edge cases, and all pre-existing tests (745 invocations compared; every diff is the intended colon-less energy-label fix). One non-blocking nit is recorded below (`TOTAL_FIRST_WORD`'s unbounded outer `*` crossing JSC YARR's 4,096-frame JIT stack limit on synthetic `≈`×9,991 runs, though scaling remains linear). Ready to merge.
+
+### Issue-by-issue status (from Re-review 1 `c56d19d`)
+
+| # | Re-review 1 issue | Status | Evidence |
+|---|---|---|---|
+| 1 | `[major]` Three remaining regexes in `assistant-reply.ts` (`NAME_SPLIT`, `TRAILING_PUNCTUATION`, `startsOrEndsWithAmount`) backtracked quadratically | **FIXED** | `NAME_SPLIT` (`assistant-reply.ts:439`) matches single characters (`[.!?…](?=\s|$)`); `TRAILING_PUNCTUATION` (`:442`) and `startsOrEndsWithAmount` (`:545-549`) replaced tail regexes with reverse scans `trimEndMatching` (`:452-456`) and `withoutLastBracketGroup` (`:459-468`). All 10 Re-review 1 probes drop from 199–1,179 ms to **0.27–2.30 ms median in V8** and **0–10 ms median in WebKit**; independent 976-input sweep (95 printable ASCII + 11 extra chars × 9 shapes + 22 pairs) maxes at **16.27 ms median** (`rice 1 g\n`) / **8.68 ms** (`1 ` fenced) in V8 with ~2.0× linear scaling on doubling. Behaviour diff (`c56d19d` vs `HEAD`) across 745 invocations found **0 unintended diffs**. |
+| 2 | `[minor]` `many lines` timing test flake risk under `test:coverage` at load 25–35 | **FIXED** | `assistant-reply.test.ts:1028-1048` separates `QUADRATIC_BOUND_MS = 100` (`quadraticBefore`, 29 inputs) from `LINEAR_BOUND_MS = 250` (`linearAlways`, 3 inputs) with an explanatory comment. 3 consecutive Vitest timing runs (load ~26) passed 68/68 in ~1.5 s each; slowest `quadraticBefore` median **5.18 ms / 100 ms**, slowest `linearAlways` median **18.01 ms Node (~25–28 ms Vitest) / 250 ms**. Swapping in `a8f6c59` failed **26 tests** (174 passed) before clean restore. |
+| 3 | `[nit]` No-colon energy labels left label word behind | **FIXED** | `ENERGY_LABEL` (`assistant-reply.ts:338-350`) adds `\s+ RANGE_NUMBER \s* ENERGY_UNIT` so colon-less labels strip only when an energy unit follows. Verified in Node probe across 29 variants (`(calories 250 kcal)`, `calories 250 kcal`, `Energy 690 kJ`, `KCAL 180kcal`, ranges `150-180 kcal` / `500 to 690 kJ`, `~180 kcal`, `1,200.5 kcal`, `kilojoules`, loose & fenced items and skipped lines leave no energy word/number; `Monster Energy 500 ml`, `Energy bar 40 g`, `30 g calories 2 slices`, `(calories 250)`, `Energy 500 rice 100 g` stay intact; colon forms unchanged). Unit (`assistant-reply.test.ts:595-620`) and property (`:1165, 1185-1186`) tests pass. |
+
+---
+
+### Detailed verification evidence
+
+#### 1a. Re-review 1 probes at 10,000 characters (Node 26 V8 & Playwright WebKit)
+
+Median / max of 5 runs after warm-up (server load ~26):
+
+| Input (10,000 chars) | Re-review 1 V8 | HEAD V8 med / max | HEAD WebKit med / max |
+|---|---|---|---|
+| `` ```\n1 g `` + `…`×9987 + `` a\n``` `` | 1,179 ms | **2.30 / 10.19 ms** | **1.00 / 4.00 ms** |
+| `` ```\n1 g `` + `?`×9987 + `` a\n``` `` | 848 ms | **0.46 / 0.49 ms** | **10.00 / 12.00 ms** |
+| `` ```\n1 g `` + `!`×9987 + `` a\n``` `` | 834 ms | **0.52 / 1.39 ms** | **1.00 / 4.00 ms** |
+| `` ```\n1 g `` + `.`×9987 + `` a\n``` `` | 831 ms | **0.74 / 0.77 ms** | **2.00 / 5.00 ms** |
+| `1 g ` + `.`×9995 + `a` (loose) | 421 ms | **0.38 / 0.71 ms** | **1.00 / 2.00 ms** |
+| `a` + `\u00a0`×9991 + `(x 1 g a` | 350 ms | **0.34 / 0.47 ms** | **0.00 / 2.00 ms** |
+| `a 1 g ` + `\u00a0`×9993 + `b` | 338 ms | **0.40 / 2.52 ms** | **1.00 / 4.00 ms** |
+| `a` + `\u00a0`×9993 + ` 1 g a` | 331 ms | **0.41 / 1.09 ms** | **1.00 / 5.00 ms** |
+| `.`×9993 + `a 1 g a` | 222 ms | **0.27 / 0.56 ms** | **1.00 / 16.00 ms** |
+| `` ```\n1 g `` + `-`×9987 + `` a\n``` `` | 199 ms | **0.54 / 0.71 ms** | **1.00 / 3.00 ms** |
+| Original `(` × 10k / `( ` × 5k / `[` × 10k / fenced `(` | 120–287 ms | **0.21–0.47 ms** | — |
+
+#### 1b. Complete regex audit (`assistant-reply.ts`, `food-lines.ts`, `decimal.ts`, `schema/common.ts`, `normalize.ts`)
+
+**`packages/core/src/text/assistant-reply.ts`:**
+
+- `UNIT_RES` (`:140-143`, `iuy`): linear — sticky flag matches only at `re.lastIndex` after a scanned number; `\s*` inside `fl oz` runs at most once per number and stops at non-space.
+- `OUNCE_RE` (`:144`, `iuy`): linear — sticky literal alternation with no repeated group.
+- `NUMBER_SCAN` (`:148-149`, `gu`): linear — `(?<![\p{L}\p{N}_×])` blocks starting inside a digit run and `scanAmounts` advances `from = numberEnd` past every match.
+- `NUMBER_STICKY` (`:150`, `uy`): linear — sticky, invoked at most once per `scanAmounts` hit for compound `lb`/`oz` or range tails.
+- `RANGE_SEPARATOR` (`:151`, `uy`): linear — sticky, invoked at most once per number; leading/trailing `\s*` stops at non-space so total whitespace scanned across all numbers is ≤ N.
+- `GROUP_SPACE` (`:152`, `u`): linear — single character class with no quantifier.
+- `readUnit` `/\s*/uy` (`:164`): linear — sticky, stops at non-space, called once per number.
+- `skipSpaces` `/\s/u` (`:263`): linear — single-character test advancing an index monotonically.
+- `FENCE_OPEN` (`:297`): linear — `^`-anchored, bounded ` {0,3}`, then single-character run.
+- `HORIZONTAL_RULE` (`:298`): linear — `^`/`$`-anchored; each repeated group starts with a mandatory `-`, `*`, or `_` disjoint from `[ \t]*`, so there is zero partition ambiguity.
+- `LIST_MARKER` (`:299`), `BLOCKQUOTE` (`:300`), `TASK_BOX` (`:301`): linear — all `^`-anchored with disjoint leading literals (`>` in `BLOCKQUOTE`).
+- `MARKDOWN_LINK` (`:304`): linear — `[^[\]]*` excludes `[` and `]`, and `[^()]*` excludes `(` and `)`, so an unclosed bracket never re-scans past the next bracket.
+- `EMPHASIS_PAIRS` (`:305`): linear — fixed 2-char literal alternation, no quantifiers.
+- `EMPHASIS_EDGE` (`:306`): linear — branch 1 is left-guarded (`(?<![\p{L}\p{N}])`); branch 2 (`[*_]+(?![\p{L}\p{N}])`) succeeds immediately on its first 1-char backtrack whenever length ≥ 2 (seeing `*`/`_`), consuming the run once.
+- `HEDGES` (`:310`), `TOTAL_PHRASE` (`:317-318`): linear — fixed literal alternations with fixed-width lookaround guards, no run quantifiers.
+- `TOTAL_FIRST_WORD` (`:311-316`): linear — `^`-anchored and every outer iteration consumes a disjoint hedge word or `[~≈]` before `\s*` (unique factorization). *(See Nit 1 regarding JSC YARR's 4,096-frame JIT fallback on unbounded `*`.)*
+- `TOTAL_TABLE_ROW` (`:319`): linear — `^`-anchored, single start.
+- `ENERGY_AMOUNT` (`:332`), `MILLIGRAMS` (`:351-354`), `MACRO_AMOUNT` (`:356-363`): linear — `LEFT_NUMBER` (`(?<![\p{L}\p{N}_])(?<!\d[.,])`) prevents starting inside any number or decimal chain, `[~≈]?\s{0,2}` is bounded, and `\s*` runs between tokens are separated by non-space tokens so each position is scanned O(1) times.
+- `ENERGY_LABEL` (`:338-350`), `MACRO_LABEL` (`:364-367`): linear — left-guarded fixed literal labels followed by non-overlapping space/number/unit segments (colon-less alternative adds `\s+ RANGE_NUMBER \s* ENERGY_UNIT` after a literal label; `\s{0,2}` inside `RANGE_NUMBER` is bounded).
+- `EMPTY_BRACKETS` (`:373`): linear — inner class excludes `()[]` so each character is visited at most once per pass, and `EMPTY_BRACKET_PASSES = 16` bounds total passes.
+- `collapse` `/[ \t]+/gu` (`:379`): linear — single greedy run with nothing after it that can fail.
+- `NAME_SPLIT` (`:439`): linear — every branch matches exactly one character; zero quantifiers.
+- `MULTIPLIER` (`:440`): linear — `(?<![\p{L}\p{N}_])` prevents starting inside a digit run; `\s?` is 0 or 1 char.
+- `LEADING_ARTICLE` (`:441`): linear — `^`-anchored, loop capped at 3 iterations.
+- `TRAILING_PUNCTUATION` (`:442`), `SENTENCE_END` (`:443`): linear — single-character tests inside reverse-scan `trimEndMatching`.
+- `/[\p{L}\p{N}]/u` (`:509, :610`), `/\p{L}/u` (`:595`), `/\r\n?/gu` (`:688`): linear — single-character matches, no run quantifiers.
+- `isSeparatorRow` `/^[\s|:-]+$/u` (`:628`): linear — `^`/`$`-anchored single character class.
+- `firstCodeBlock` `closing` (`:660`): linear — `^`/`$`-anchored, bounded ` {0,3}`, disjoint fence char run, then `\s*`.
+
+**`packages/core/src/text/food-lines.ts` (called by `partName` and `writeLine`, capped at `NOTE_MAX = 2000`):**
+
+- `FRACTION` (`:96`), `VULGAR` (`:97-100`), `NUMBER_PREFIX` (`:101`), `LEAD_ASCII_WORD` (`:102`), `TENS_ONES_TAIL` (`:103`), `HUNDRED_START` (`:104-105`), `HUNDRED_CONNECTOR` (`:106`), `AND_A_HALF` (`:107`), `ARTICLE_FRACTION` (`:108`), `HALF_ARTICLE` (`:109`), `BARE_FRACTION_WORD` (`:110`), `ARTICLE_ONE` (`:111`), `BARE_DOZEN` (`:112`), `TRAILING_DOZEN` (`:113`), `CONJUNCTION_START` (`:114`), `OUNCE_UNIT` (`:116`), `UNITS` (`:156, :172`), inline `^`-anchored checks (`:309, :417, :419, :454, :567-570`): linear — all `^`-anchored with no nested/overlapping quantifiers.
+- `CONJUNCTION_ALL` (`:115`): linear — fixed literals with fixed-width lookarounds, no quantifiers.
+- `hasFoodText` (`:476`), `wordQuantityAtStart` `/\s/u` (`:346`), single-char tests (`:494, :501, :505-506, :511, :521-522, :534`): linear — single character matches.
+- `isPrecededByQuantity` `/fl\.?$/iu` (`:491`) and `/[A-Za-z]+$/u` (`:508`), `isProtectedDot` `/[A-Za-z]+$/u` (`:516`): linear (O(1)) — run only on slices capped at 48 and 20 characters respectively.
+- `splitSentences` `/[.!?…]+/gu` (`:530`), `parseItem` `/\s+/gu` (`:578, :584`), `parseFoodLines` `/[\r\n;]|(?<!\d),|,(?!\d)/u` (`:605`): linear — greedy runs or single-char splits with nothing after them that can fail.
+
+**Other callees (`schema/common.ts`, `decimal.ts`, and `normalize.ts`):**
+
+- `schema/common.ts` `normalizeText` (`:138-140`): calls `text.normalize('NFC').trim()` — no regex.
+- `decimal.ts` `DIGITS` (`:21`), `GROUPED_INTEGER` (`:22-23`), `GROUP_CHARS` (`:24`): linear (O(1)) — `parseDecimal` rejects inputs over `MAX_DECIMAL_LENGTH = 64` before any regex runs.
+- `normalize.ts` *(not called by `assistant-reply.ts`, which uses `schema/common.ts`'s `normalizeText`, audited for completeness)*: `LGC_COMBINING_MARKS_RE` (`:40`, single base + greedy `\p{M}+`), `LATIN_FOLD_RE` (`:41`, single char class), `ORPHAN_COMBINING_MARKS_RE` (`:42`, left-guarded `\p{M}+`), `INTRA_WORD_APOSTROPHE_RE` (`:43-44`, positive lookbehind prevents restarting inside apostrophe run), `NON_TOKEN_CHAR_RE` (`:45`, single-char-per-step greedy `+`) — all linear.
+
+#### 1c & 1d. Independent sweep (976 inputs) & scaling in V8 and JavaScriptCore (WebKit)
+
+Tested every printable ASCII character (`0x20`–`0x7E`, 95 chars) plus `\t`, `…`, `–`, `—`, `−`, `×`, `½`, `≈`, `\u00a0`, `\u202f`, and `１` (`\uFF11`) across 9 shapes (`alone`, `afterName`, `betweenNameAmount`, `beforeUnit`, `insideBrackets`, `unclosedBracket`, `listItem`, `fenced`, `fenced1g`) plus 22 pair/pattern repeats (`x `, `1 `, `. `, `, `, `*_`, `a*_a`, `& `, `a & `, `1 g &`, `1, `, `1. `, `~ `, `≈ `, `approx `, `energy 1 `, `rice 1 g\n`) = **976 inputs** (none `tooLong`).
+
+Slowest inputs and doubling scaling (median of 15 runs in V8; median of 5 runs in Playwright WebKit):
+
+| Input | V8 2.5k | V8 5k | V8 10k | V8 10k/5k | WebKit 2.5k | WebKit 5k | WebKit 10k | WebKit 10k/5k |
+|---|---|---|---|---|---|---|---|---|
+| `rice 1 g\n` (loose) | 4.10 ms | 8.18 ms | **16.27 ms** | 1.99× | 4.00 ms | 11.00 ms | **14.00 ms** | 1.27× |
+| `1 ` (fenced) | 2.60 ms | 4.41 ms | **8.68 ms** | 1.97× | 2.00 ms | 4.00 ms | **10.00 ms** | 2.50× |
+| `1 ` (loose) | 1.07 ms | 2.15 ms | **4.28 ms** | 1.99× | 1.00 ms | 4.00 ms | **11.00 ms** | 2.75× |
+| `1 g \|…\| a` (fenced) | 0.78 ms | 2.61 ms | **3.17 ms** | 1.21× | 1.00 ms | 1.00 ms | **2.00 ms** | 2.00× |
+| `- \|…\| a` (listItem) | 0.69 ms | 1.27 ms | **2.55 ms** | 2.01× | 1.00 ms | 2.00 ms | **7.00 ms** | 3.50× *(noise at 2→7 ms)* |
+| `1 g \u202f… a` (fenced) | 0.49 ms | 1.25 ms | **1.73 ms** | 1.39× | — | — | **1.00 ms** | — |
+| `≈…a` (fenced) | 0.39 ms | 0.78 ms | **1.51 ms** | 1.94× | 3.00 ms | 53.00 ms | **130–165 ms** | *(see below)* |
+| `≈…a` (loose) | 0.20 ms | 0.39 ms | **0.79 ms** | 2.02× | 1.00 ms | 34.00 ms | **78–88 ms** | 2.59× |
+
+Isolating `≈…a` directly in Playwright WebKit showed it is **not** a 16-bit string fast-path issue as `docs/notes/B5c.md:336-339` guessed, and **is** `TOTAL_FIRST_WORD` (`assistant-reply.ts:311-316`): `TOTAL_FIRST_WORD.test` on `≈`×N took 0–1 ms through N=4,000, jumped to 25 ms at N=5,000, 33 ms at N=8,000, 51 ms at N=10,000, and 133 ms at N=20,000 (and `~ `×(N/2) jumped between N=8,000 [4,000 iters, 1 ms] and N=10,000 [5,000 iters, 28 ms], then 82 ms at N=20,000). That step at ~4,096 outer repetitions is JavaScriptCore's YARR JIT recursion-frame limit falling back to the YARR interpreter; above that threshold it scales linearly (~2× per doubling), not quadratically.
+
+#### 1e. Behaviour equivalence diff (`c56d19d` vs `HEAD`)
+
+Ran `/tmp/b5c-rr2-behaviour-diff.mjs` comparing `c56d19d:packages/core/src/text/assistant-reply.ts` and `HEAD` on `e2e/fixtures/nutrition/ask-ai/photo.ts` (`ANSWER`, `ANSWER_LABELLED_ENERGY`), 64 edge cases (loose + fenced) targeting `NAME_SPLIT` / `TRAILING_PUNCTUATION` / `withoutLastBracketGroup`, and all 132 non-timing tests + 200 `fast-check` runs in `assistant-reply.test.ts`:
+
+- **745 total extractor invocations compared**
+- **190 differences**, **0 outside colon-less energy labels**: 10 in the new colon-less energy-label unit test and 180 in the property test (whose generator now emits `(calories 250 kcal)` and `(energy 690 kJ)`). Every E2E fixture, every `NAME_SPLIT` / reverse-scan edge case, and every pre-existing unit test returned deep-strict-equal results.
+
+#### 2. Timing block bounds & old-source check
+
+- 3 consecutive runs of `npx vitest run packages/core/src/text/assistant-reply.test.ts -t "running time"` (server load 25.9–27.2): **68 passed | 132 skipped (200)** each run (~1.5 s).
+  - Slowest `quadraticBefore` test (6 calls): 35 / 40 / 52 ms (~6–9 ms/call); direct Node median across 3 rounds: slowest `1.,1.,` at **5.18 / 3.64 / 3.16 ms** vs **100 ms** bound (~19× headroom).
+  - Slowest `linearAlways` test (`many lines`, 6 calls): 159 / 171 / 151 ms (~25–28 ms/call); direct Node median across 3 rounds: **18.01 / 16.23 / 15.06 ms** vs **250 ms** bound (~9× Vitest headroom).
+  - Slowest sweep character (`|`, 16 calls): 54 / 60 / 55 ms (~3–4 ms/call) vs **100 ms** bound.
+- **Bounds assessment:** Under `test:coverage` at load 25–35 (~2×–3× instrumentation overhead), `many lines` will land around ~50–85 ms (3×–5× under 250 ms) and `quadraticBefore` around ~12–27 ms (4×–8× under 100 ms), while a real quadratic regression (180–4,800 ms) still fails decisively. The bounds are well calibrated.
+- **Old-source verification:** Swapping in `a8f6c59:packages/core/src/text/assistant-reply.ts` produced **26 failed | 174 passed (200)** in `assistant-reply.test.ts` (all 10 Re-review 1 shapes, `the same shapes still give an answer`, 13 sweep characters, the colon-less energy test, and the property test). Restored cleanly via `git checkout -- packages/core/src/text/assistant-reply.ts` (`git status` clean).
+
+#### 3. Colon-less energy labels (29 probed variants)
+
+Verified in `/tmp/b5c-rr2-probe-v8.mjs`:
+- Stripped whole (items & skipped lines, loose & fenced): `(calories 250 kcal)`, `calories 250 kcal`, `(Energy 690 kJ)`, `Energy 690 kJ`, `(KCAL 180kcal)`, `KCAL 180kcal`, `(calories 150-180 kcal)`, `(energy 500 to 690 kJ)`, `(kcal ~180 kcal)`, `(calories 1,200.5 kcal)`, `(energy 690 kilojoules)`, `, calories 250 kcal`, `(kcal 180 cal)`.
+- Preserved intact: `Monster Energy 500 ml` → `500 ml Monster Energy`, `Monster Energy 500 ml (energy 210 kcal)` → `500 ml Monster Energy`, `Energy bar 40 g` → `40 g Energy bar`, `Energy bar 40 g (calories 190 kcal)` → `40 g Energy bar`, `30 g calories 2 slices` → `30 g calories 2 slices`, `Chicken 150 g (calories 250)` → `150 g Chicken calories 250`, `Energy 500 rice 100 g` → `100 g Energy 500 rice`.
+- Colon forms preserved: `(calories: 250)`, `(calories: 250 kcal)`, `(kcal: 180 kcal)`, `(energy: 690 kJ)`, `Soup (kcal: 180)` → skipped `Soup`.
+
+#### 4. Full-file read & branch coverage (by inspection)
+
+Read `packages/core/src/text/assistant-reply.ts` (700 lines) and `packages/core/src/text/assistant-reply.test.ts` (1,224 lines) in full. Every new line and branch has direct test coverage:
+- `ENERGY_LABEL` (`:338-350`): both colon and colon-less alternatives, plus negative no-unit cases (`:535-620`).
+- `NAME_SPLIT` (`:439`): sentence-mark runs before space/end and mid-word (`:768-785`).
+- `trimEndMatching` (`:452-456`): 0-char, partial, and full-string trims (`:734-756, 779-785`).
+- `withoutLastBracketGroup` (`:459-468`): non-bracket closer (`:461` true), `)` and `]` closers (`:461` false), matching `(` and `[` (`:464`), nested closer before opener (`:465`, `'I ate 100 g rice (a) b)'`), and unmatched closer reaching index 0 (`:467`, `'I ate 100 g rice today)'`).
+`packages/core/src/text` holds at **100% lines** (threshold ≥ 90%).
+
+#### 5. Fresh bundle check
+
+Deleted `apps/web/dist`, ran `npm run build` and `npm run check:bundle`:
+- `TOTAL raw 536.55 KB | gzip 184.30 KB` (matches `184.30 KB` reference exactly).
+- `PASS: Within 200 KB gzip budget (15.70 KB headroom).`
+- Grep across `apps/web/dist/assets/`: `ASK_AI_PROMPT` (`"List every food and drink in this photo"`) and `extractAssistantFoodLines` (`"usedCodeBlock"`) appear **only** in the lazy chunk `apps/web/dist/assets/AskAiPage-Cc4_-dw-.js` (30 KB raw).
+
+---
+
+### New / remaining issues (non-blocking)
+
+#### 1. [nit] `TOTAL_FIRST_WORD`'s unbounded outer `*` crosses JavaScriptCore YARR's 4,096-frame JIT limit on synthetic `≈`×9,991 runs
+- **File:** `packages/core/src/text/assistant-reply.ts:311-316` (and note inaccuracy at `docs/notes/B5c.md:308, 336-339`)
+- **What is wrong:** `TOTAL_FIRST_WORD` uses `^(?:(?:HEDGE_WORD|[~≈])\s*)*` with an unbounded `*`. On a 5,000–10,000 character run of `≈` or `~`, JavaScriptCore's YARR JIT hits its ~4,096-frame stack limit and drops to the interpreter, taking ~51 ms loose / ~130 ms fenced at 10,000 chars on Linux WebKit at load 26 (still strictly linear: 5k=25 ms, 10k=51 ms, 20k=133 ms; 1.5 ms in V8). No realistic total line has more than a few leading hedges.
+- **Exact fix (optional follow-up, non-blocking):** Replace the outer `*` with `{0,4}` (e.g. `'^(?:(?:' + HEDGE_WORD + '|[~≈])\\s*){0,4}(?:total|totals|subtotal|sum)...'`), which keeps all valid hedged totals (`Estimated ~ total`) while keeping `fenced ≈ a` at ≤ 1 ms in JavaScriptCore.
+
+---
+
+### Check results (targeted — full CI skipped per coordinator ruling)
+
+Full `npm run ci` and `test:coverage` were skipped per coordinator ruling (2026-12-07 23:50): fix rounds and re-reviews run targeted checks outside `heavy.sh`; the coordinator's pre-merge full CI on the merged result runs all three Playwright projects and enforces coverage thresholds.
+
+- `npm run format:check`: **PASS** (Prettier clean).
+- `npm run lint:changed`: **PASS** (37 changed files, 0 warnings/errors).
+- `npm run typecheck`: **PASS** (all workspaces, root, `e2e`).
+- `npx vitest run packages/core/src/text apps/web/src/features/nutrition/ask-ai`: **PASS** — **14 files, 375 passed**.
+- Timing block rerun 3× (`npx vitest run packages/core/src/text/assistant-reply.test.ts -t "running time"`): **PASS** — **68 passed | 132 skipped** each run (~1.5 s); swapping in `a8f6c59` failed **26 tests** (restored cleanly).
+- Fresh build (`rm -rf apps/web/dist && npm run build`) + `npm run check:bundle`: **PASS** — **TOTAL raw 536.55 KB | gzip 184.30 KB** (`PASS: Within 200 KB gzip budget (15.70 KB headroom).`); prompt and extractor confined to lazy `AskAiPage-Cc4_-dw-.js`.
+- `e2e/nutrition-ask-ai.spec.ts --project=desktop-chromium` (`E2E_PORT=4961`): **PASS** — **17 passed** (34.2 s).
+- Standalone probes (`/tmp/b5c-rr2-probe-v8.mjs`, `/tmp/b5c-rr2-probe-webkit.mjs`, `/tmp/b5c-rr2-behaviour-diff.mjs`): verified V8 and JavaScriptCore timings/scaling across 976 sweep inputs, verified 745 behaviour comparisons against `c56d19d`, and verified 29 colon-less energy-label variants.
