@@ -1,0 +1,50 @@
+UI-theme phase B. B8 (settings, account flows, diagnostics, sync badge) and HV-1 are merged into the integration
+branch: local Kav1n/feat-fitness-nutrition-app at 0983ef4. It is not pushed yet; worktrees share refs, so merge the
+local branch, not origin's. Work in your worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions
+on branch Kav1n/ui-theme, as before.
+
+Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4966
+
+1. Merge: git merge --no-ff Kav1n/feat-fitness-nutrition-app. The phase A review expects conflicts only in
+   apps/web/src/lib/storage.ts (+1 line), apps/web/src/lib/storage.test.ts (3 lines) and apps/web/src/main.tsx
+   (3 lines); keep both sides. Then npm ci (B8 changed package-lock.json), npm run build and npm run check:bundle, and
+   record the merged figure. The integration branch alone is 186.97 KB gzip at 0983ef4; the whole UI-theme change may
+   add at most 1.5 KB to it (cap 188.47 KB).
+2. Layer rule: ESLint forbids features from importing src/app ("Features must not import from src/app"), so B8's
+   settings section cannot import app/theme.ts. Move the theme module's shared API (the preference type and list,
+   read, write, resolve, subscribe) to apps/web/src/lib/theme.ts with its tests, as B8 did with lib/useIsDesktop.ts,
+   and keep only boot wiring in app/ if any is left. That move, and the import updates in app/ and main.tsx, are
+   allowed.
+3. Spec item 7: the Appearance control (System, Light, Dark) at the top of B8's General settings section
+   (apps/web/src/features/settings/sections/GeneralSettingsSection.tsx), with its copy in
+   apps/web/src/features/settings/copy.ts. Use the SegmentedControl from ui/RadioGroup that the section already uses,
+   so it is a radio group with visible labels, keyboard operable and with its state announced. The change applies at
+   once through the theme module's write path, survives a reload, and a change in another tab shows here too.
+4. Spec item 8: Figtree's entry in apps/web/src/features/settings/about/oss-notices.json (use
+   scripts/gen-oss-notices.mjs if it covers fonts; oss-notices.test.ts must pass) and a row in docs/DATA_LICENSES.md:
+   the name, the npm package and version you installed, SIL OFL 1.1, the copyright line from the package's licence
+   file, the upstream URL, and that the font is self-hosted.
+5. Tests: the integration test the spec's Tests section asks for (the control writes the key, updates <html> at
+   once, and is keyboard operable); in e2e/theme.spec.ts, choosing Dark in Settings changes the page at once and
+   survives a reload, and Settings passes axe in both themes. Update an existing test of B8's only where your control
+   changes a locator it uses.
+6. Screenshots in .shots/UI-theme/: Settings at 390x844 and 1440x900 in Light, Dark and both increased-contrast states,
+   plus any screen whose look changed in the merge.
+
+Allowed paths: your phase A paths (docs/task-specs/UI-theme.md), lib/theme.ts and its test, the files named above,
+and e2e/settings-general.spec.ts only where a locator changes. Nothing in features/training, packages/core, db/,
+apps/server or the CSP headers.
+
+Checks (targeted only; the batch CI is the gate; one spec file and one project per run, --workers=1, each under
+timeout; WebKit under nice -n 10): npx prettier --check on the changed files, npm run lint:changed, npm run typecheck,
+the Vitest files you touch or add (theme, storage, the General section's tests, oss-notices.test.ts), npm run build
+once, npm run check:bundle (report the merged base and your final figure), then e2e/theme.spec.ts on desktop-chromium
+and iphone-webkit, and e2e/settings-general.spec.ts, e2e/shell.spec.ts, e2e/smoke.spec.ts and
+e2e/progress-overview.spec.ts on desktop-chromium.
+
+Finish: add a "Phase B" section to docs/notes/UI-theme.md (the merge and how you resolved each conflict, what changed
+for each item, the files, every command with its result, the bundle figures), commit with clear messages, push to
+origin Kav1n/ui-theme (never force-push), and send worker_done with the commit hash, the check results and the bundle
+figures. The phase A reviewer (Claude Opus) then reviews the fix-ups and phase B together. Kill only processes you
+started, after checking /proc/<pid>/cwd; never pkill, killall or fuser -k. If anything needs a login, stop and tell me.

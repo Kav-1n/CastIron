@@ -1448,3 +1448,16 @@ Newest last. One entry per milestone: what changed, where, and verification.
   when B8 merges.
 - Batch 6 (the push gate for HV-2, B8 and these docs) runs after the B8 merge. Deploy-ready stays Wed Dec 9
   06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 06:00 UTC — B8 and HV-1 merged; glyph redraw and UI-muscles per Kavin; UI-theme R1 and R2
+- **B8** passed re-review 3 and is merged (`d0e3fa3`, 05:10 UTC, 186.97 KB); **HV-1** passed re-review 1 and is
+  merged (`0983ef4`, 05:13). Batch 6 tests `d0e3fa3`; its one Vitest failure was a test-only race in
+  `checkLabel.integration.test.tsx` (the boot snapshot was never filled), fixed by the coordinator in `d5de757`.
+- **UI-glyphs** built 16 glyphs on Lucide's grid (`cb31848`). Kavin saw the sheets and asked for a redraw in Lucide
+  outline style with larger figures; Claude Opus redraws since 05:45 and folds in the Gemini Neon review.
+- **UI-muscles** (new; Kavin, 05:38): the hand-drawn muscle map gives way to the react-native-body-highlighter art
+  (MIT), vendored, graphite-lavender and lazy. Gemini Neon builds since 05:47; about 5 agent hours, about 20 KB gzip.
+- **UI-theme**: the fix-ups passed except a forced-colours regression (R1 major, R2 minor), now fixed in phase B.
+- **CH-1**, **Q2**, **P2a** and **P2b** (P2-polish split by area) started between 05:12 and 05:25 UTC. P2a is
+  built (`c9b9b3c`, items 1–8 and half of the optional item 9; −0.13 KB) and in a Gemini Neon review.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
