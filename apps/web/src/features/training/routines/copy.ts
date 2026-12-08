@@ -20,8 +20,6 @@ export const REST_CONTROL_COPY = {
   /** Accessible name for the trigger when > 0 (includes visible text + exercise name per WCAG 2.5.3). */
   triggerDurationAria: (formatted: string, exerciseName: string) =>
     `Rest ${formatted}, ${exerciseName}`,
-  /** Accessible name for the preset menu. */
-  menuAriaLabel: (exerciseName: string) => `Rest timer for ${exerciseName}`,
   /** Menu item: disable rest timer (stores 0). */
   optionOff: 'Off',
   /** Menu item: open custom seconds editor. */

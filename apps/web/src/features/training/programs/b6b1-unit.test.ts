@@ -709,7 +709,6 @@ describe('B6b-1 progression reason copy, per-hand dumbbells & RPE backoff', () =
 
     const target = computeWorkoutSlotTarget({
       slot,
-      slotIndex: 0,
       exercise: dbEx,
       pref: null,
       settings: settingsWithDumbbells,
@@ -727,7 +726,6 @@ describe('B6b-1 progression reason copy, per-hand dumbbells & RPE backoff', () =
     };
     const rpeNullTarget = computeWorkoutSlotTarget({
       slot: rpeNullSlot,
-      slotIndex: 0,
       exercise: dbEx,
       pref: null,
       settings: settingsWithDumbbells,
@@ -1122,7 +1120,6 @@ describe('B6b-1 fix round 1 unit checks (done today, cursor from dayIndex, non-p
     // Day 0 reordered: [Lat Pulldown (idx 0), Bench T2 (idx 1), Squat T1 (idx 2)]
     const t3Target = computeWorkoutSlotTarget({
       slot: mkSlot('fx:Close-Grip_Front_Lat_Pulldown'),
-      slotIndex: 0,
       exercise: pulldownEx,
       pref: null,
       settings: SETTINGS_DEFAULTS,
@@ -1135,7 +1132,6 @@ describe('B6b-1 fix round 1 unit checks (done today, cursor from dayIndex, non-p
 
     const t1Reordered = computeWorkoutSlotTarget({
       slot: mkSlot('fx:Barbell_Squat'),
-      slotIndex: 2,
       exercise: squatEx,
       pref: null,
       settings: SETTINGS_DEFAULTS,
@@ -1150,7 +1146,6 @@ describe('B6b-1 fix round 1 unit checks (done today, cursor from dayIndex, non-p
     // Adapt-for-gym Day 0 without T1 Squat: Bench T2 at slot index 0 MUST still get T2 (3×10), NOT T1!
     const t2AtZero = computeWorkoutSlotTarget({
       slot: mkSlot('fx:Barbell_Bench_Press_-_Medium_Grip'),
-      slotIndex: 0,
       exercise: benchEx,
       pref: null,
       settings: SETTINGS_DEFAULTS,

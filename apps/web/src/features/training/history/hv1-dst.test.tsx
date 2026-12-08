@@ -140,7 +140,7 @@ describe('HV-1 DST & ambiguous fall-back hour (TZ=America/Los_Angeles)', () => {
     await user.click(editBtn);
 
     await screen.findByRole('dialog', { name: HISTORY_COPY.editTimes });
-    expect(screen.getByTestId('workout-times-duration')).toHaveTextContent('40 min');
+    expect(screen.getByTestId('workout-times-duration').textContent).toBe('40 min');
 
     // Unchanged Save closes cleanly and writes nothing new (startedAt stays 09:30Z, stamps unchanged).
     await user.click(screen.getByRole('button', { name: HISTORY_COPY.saveAction }));
@@ -160,7 +160,7 @@ describe('HV-1 DST & ambiguous fall-back hour (TZ=America/Los_Angeles)', () => {
 
     const endInput = screen.getByLabelText(HISTORY_COPY.endTimeLabel);
     fireEvent.change(endInput, { target: { value: '02:25' } });
-    expect(screen.getByTestId('workout-times-duration')).toHaveTextContent('55 min');
+    expect(screen.getByTestId('workout-times-duration').textContent).toBe('55 min');
 
     await user.click(screen.getByRole('button', { name: HISTORY_COPY.saveAction }));
     await waitFor(() => {

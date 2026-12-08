@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -230,6 +231,86 @@ describe('RestPresetControl (TR-14)', () => {
       />,
     );
     expect(screen.getByText('Rest timer')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Rest 1:30, Plank' })).toBeDisabled();
+    const fieldTrigger = screen.getByRole('button', { name: 'Rest 1:30, Plank' });
+    expect(fieldTrigger).toBeDisabled();
+    // Under the visible "Rest timer" label the trigger text drops the repeated "Rest".
+    expect(fieldTrigger).toHaveTextContent(/^1:30$/);
+  });
+
+  it('field variant shows "Off" (not "Rest off") for 0 and the default duration for null, keeping the full accessible name', () => {
+    const { rerender } = render(
+      <RestPresetControl
+        value={0}
+        defaultRestSec={90}
+        exerciseName="Plank"
+        variant="field"
+        fieldLabel="Rest timer"
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Rest off, Plank' })).toHaveTextContent(/^Off$/);
+    rerender(
+      <RestPresetControl
+        value={null}
+        defaultRestSec={90}
+        exerciseName="Plank"
+        variant="field"
+        fieldLabel="Rest timer"
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Rest 1:30, Plank' })).toHaveTextContent(/^1:30$/);
+  });
+
+  describe('opened from outside (the card options menu)', () => {
+    function Harness({ onChange }: { readonly onChange: (v: number | null) => void }) {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            Plank options
+          </button>
+          <RestPresetControl
+            value={null}
+            defaultRestSec={90}
+            exerciseName="Plank"
+            isOpen={open}
+            onOpenChange={setOpen}
+            onChange={onChange}
+          />
+        </>
+      );
+    }
+
+    it('returns focus to the Rest trigger, not the options button, after Escape', async () => {
+      const user = userEvent.setup();
+      render(<Harness onChange={vi.fn()} />);
+      await user.click(screen.getByRole('button', { name: 'Plank options' }));
+      await screen.findByRole('menu');
+      await user.keyboard('{Escape}');
+      await waitFor(() => {
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Rest 1:30, Plank' })).toHaveFocus();
+      });
+    });
+
+    it('returns focus to the Rest trigger after picking a preset', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      render(<Harness onChange={onChange} />);
+      await user.click(screen.getByRole('button', { name: 'Plank options' }));
+      await user.click(await screen.findByRole('menuitemradio', { name: '3:00' }));
+      expect(onChange).toHaveBeenCalledWith(180);
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Rest 1:30, Plank' })).toHaveFocus();
+      });
+    });
   });
 });

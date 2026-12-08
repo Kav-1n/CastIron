@@ -357,6 +357,8 @@ test.describe('Training readiness, deloads & routine template update (B6b-2)', (
     await page.getByRole('button', { name: 'Discard workout' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Discard workout' }).click();
     await expect(page).toHaveURL(/\/train$/);
+    // Let the hub render before the full navigation below, so the goto does not abort the route's own load.
+    await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible();
 
     await page.goto('/train/routines');
     await page.waitForLoadState('networkidle');
