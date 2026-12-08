@@ -136,3 +136,84 @@ note, no schema change and no core change.
 - Real iPhone: the native date/time wheel pickers and the keyboard on a device (WebKit emulation only).
 - Full CI and the full E2E suite (skipped by ruling); `iphone-webkit` for specs other than HV-1's.
 - Locales other than en-US, en-IN and de-DE.
+
+---
+
+# Re-review 1
+
+VERDICT: PASS (0 blocker, 0 major, 0 minor, 1 nit; all five items of the first review are fixed)
+
+Reviewed HV-1 as it will land: `Kav1n/hv1-review` with `origin/Kav1n/hv1-repeat-times` (2e03b08) merged `--no-ff` (7a5f8be, clean), then the local
+integration branch `Kav1n/feat-fitness-nutrition-app` (01cc794) merged `--no-ff` (a0c0daf, clean; docs only). Full CI skipped by the coordinator's
+ruling; the batch CI is the gate.
+
+## The five items
+
+1. **Issue 1 (was MAJOR), fixed.** `e2e/training-logger.spec.ts` `[TR-9]` now takes
+   `const finishDialog = page.getByRole('dialog', { name: 'Workout complete' })` and scopes "Save as new routine", "Routine saved" and "Done" to it (+4/-3
+   lines, nothing else changed). `training-logger.spec.ts` is **5/5** on desktop-chromium (was 4/5). I searched every `e2e/*.spec.ts` for "Save as new
+   routine", "Repeat workout", "Edit times", "Resume workout", "Finish or discard", "Routine saved" and "Edit workout": the only hits outside
+   `training-repeat-times.spec.ts` are the two `[TR-9]` lines. I also searched substring-style role names (Playwright matches names as case-insensitive
+   substrings): `Save routine`, `Routine updated`, `Add exercise`, `Resume progression`, `Edit exercise` and `Edit split` do not match HV-1's buttons ("Save
+   routine" is not a substring of "Save as new routine"). No other double match found. Related specs I ran in the first review still apply
+   (rest-estimate rerun below).
+2. **Issue 2 (was MINOR), fixed.** `workoutTimes.ts`: `resolveCompletedWorkoutTimes` and `resolveActiveWorkoutTimes` take `originalStartedAt` /
+   `originalEndedAt` (the dialog passes `workout.startedAt` / `workout.endedAt` at the live preview and at Save). A field whose draft date and `HH:MM`
+   equal the prefill strings of its original epoch keeps that epoch; otherwise it is rebuilt from local parts as before. An edited end that lands in the
+   second occurrence of the ambiguous hour (start kept there, end later in the same hour) is placed in the second occurrence so `end > start`; other
+   edits in the hour take the first occurrence, as the code comment says. `start == end` (minutes) now short-circuits with the original-or-rebuilt start.
+   `WorkoutLoggerPage.tsx` (+9): in the times handler, if day, start and (for a completed workout) end are all unchanged it returns `true` before
+   `updateWorkout`, so an unchanged Save writes nothing and shows no Undo toast. `WorkoutTimesDialog.tsx` (+6): only passes the original epochs into the
+   three resolver calls. Both changes are right and minimal. Note an unchanged Save still writes when the stored `day` differs from the local date of
+   `startedAt` (normalising it; spec-literal).
+   - **Built-app probe (desktop-chromium, `timezoneId America/Los_Angeles`, 2026-11-01 01:30 to 02:10 PST = 09:30Z to 10:10Z):** prefill 01:30 / 02:10,
+     Duration "40 min" (was "1 h 40 min"). Unchanged Save: `startedAt` 1793525400000 -> 1793525400000, `endedAt` 1793527800000 -> 1793527800000, `day`
+     unchanged, `hlc` and every `fieldHlc` identical, no toast. End-only edit to 02:25: live Duration "55 min", `startedAt` unchanged
+     (1793525400000, `g:placement` identical), `endedAt` = 1793528700000 = 10:25Z as expected. Regression re-probe on the new build (LA): prefill,
+     next-day "31 min", equal times message via `aria-describedby`, saved epochs equal the browser-local epochs, `day` = local start date, set
+     `completedAt` unchanged, field HLCs `g:placement`/`g:lifecycle` (+ `deleted`), Undo restores day/start/end exactly, 01:00-03:00 on 2026-11-01 = "3 h",
+     01:30-03:30 on 2026-03-08 = "1 h", night-crossing cases 1 h. Probes in the gitignored `.shots/probe/` (`p6-dst.spec.ts`, `p4-undo.spec.ts`),
+     logs in `/tmp/hv1-probe/p6.log`, `/tmp/hv1-probe/p4.log`.
+   - **`history/hv1-dst.test.tsx` read:** `beforeAll` sets `process.env.TZ = 'America/Los_Angeles'`, `afterAll` restores (deletes it if it was unset);
+     test 1 covers the 40 min Duration, the unchanged Save (start, end, day, `hlc` equal to the stored one) and the end-only edit (start epoch kept,
+     `g:placement` unchanged, `endedAt` 10:25Z); test 2 covers 01:00-03:00 on 2026-11-01 = 3 h, 01:30-03:30 on 2026-03-08 = 1 h and the active-start
+     keep. It passes in the default zone, under `TZ=America/Los_Angeles` and under `TZ=Asia/Kolkata`.
+   - **Mutation check:** I forced `keepOriginalStart` and `keepOriginalEnd` to `false` in `workoutTimes.ts` (local edit, reverted with `git checkout`, file
+     identical to the backup afterwards, `git status` clean). Result: both tests in `hv1-dst.test.tsx` failed (`startedAt` 1793521800000 instead of
+     1793525400000 after the unchanged Save; the active-start `toEqual` failed the same way). So the tests do fail without the fix.
+3. **Issue 3 (was MINOR), fixed.** `hv1-unit.test.ts`: the cardio slot now has `restSec: 0` and the test asserts `rowSlot?.restSec` is `0` after
+   `buildRepeatedWorkout`; the slot without completed sets has `restSec: null` and asserts `toBeNull()`. `hv1-integration.test.tsx`: the past workout has a
+   `restSec: 0` slot and a `restSec: null` slot (each with a completed set), and after Save as new routine it asserts
+   `routines[0]?.exercises.map((s) => s.restSec)` equals `[0, null]`. One slot of each kind, both paths.
+4. **Issue 4 (was MINOR), fixed.** `e2e/training-repeat-times.spec.ts` has a new describe with `test.use({ timezoneId: 'America/Los_Angeles' })`: it seeds a
+   workout at 18:00 PST, edits to 2026-12-02 23:40 -> 00:30, sees the "Ends the next day" hint and "50 min", saves, reads IndexedDB and expects `day`
+   `2026-12-02` (the local date; the UTC date would be 12-03), `startedAt` 2026-12-03T07:40Z and `endedAt` 08:30Z, then checks the history card shows "Wed, Dec 2" and
+   "50 min". 4/4 on desktop-chromium and 4/4 on iphone-webkit.
+5. **Issue 5 (was NIT), fixed.** `HistoryPage.tsx` has a three-line comment above `previewPane`: it mirrors `ui/Card` (`data-ui="card"`) because Card's header does
+   not yet wrap three buttons, and says to switch back once Card supports a wrapping header (UI-refresh). Right.
+
+## Targeted checks on the merged result
+
+| Check | Result |
+|---|---|
+| `npx prettier --check` on the 13 changed non-doc files | pass |
+| `npm run lint:changed` | pass (13 files) |
+| `npm run typecheck` | exit 0 |
+| Vitest `hv1-unit.test.ts`, `hv1-dst.test.tsx`, `hv1-integration.test.tsx`, normal zone | 3 files, 21 tests pass |
+| the same, `TZ=America/Los_Angeles` / `TZ=Asia/Kolkata` | 21/21 / 21/21 |
+| Vitest `apps/web/src/features/training` | 15 files, 165 tests pass |
+| `npm run build`, `npm run check:bundle` | pass; initial route **185.01 KB gzip** (headroom 14.99 KB). The author measured 185.00; the merged result is 185.01, the same as the integration base, so HV-1 adds +0.00 KB (limit +0.05) |
+| Playwright `training-logger.spec.ts`, desktop-chromium | 5/5 |
+| Playwright `training-repeat-times.spec.ts`, desktop-chromium | 4/4 |
+| Playwright `training-repeat-times.spec.ts`, iphone-webkit (`nice -n 10`) | 4/4, no timeout |
+| Playwright `training-rest-estimate.spec.ts`, desktop-chromium | 3/3 |
+| Full CI | skipped by the coordinator's ruling |
+
+## Remaining finding
+
+1. **NIT: `hv1-dst.test.tsx` duration assertions are substring matches.** `toHaveTextContent('40 min')` and `('55 min')` also pass for "1 h 40 min" and
+   "1 h 55 min", so the live-Duration part of test 1 would not by itself catch the original bug (it is caught by the epoch assertions right after, as the
+   mutation check showed). Use an exact match, e.g. `toHaveTextContent(/^40 min$/)`. Not blocking.
+
+## Not verified
+- Real iPhone native date/time wheels; full CI and the full E2E suite (skipped by ruling); locales other than en-US, en-IN, de-DE.
