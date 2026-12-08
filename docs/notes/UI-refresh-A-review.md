@@ -1007,3 +1007,74 @@ to hang for 15 s (1 run per width, read at h1 + 9 s). The reserve is 150 px.
   - ui-refresh-today iphone-webkit: `3 skipped`, `7 passed (3.5m)` (the Chromium-only CLS guards skip).
   - charts desktop-chromium: `19 passed (2.1m)`, including "[TR-15][NU-9][PR-8] Major 2: forced-colors mismatched
     schemes keep chart text >= 4.5:1 and non-text cues >= 3:1".
+
+## Re-check A-f1b (b94d8eb, bd7e3af, 000d587)
+
+VERDICT: PASS (0 blocking, 0 major, 0 low). Reviewed tip: 000d587.
+
+Reviewer: Claude Opus. Merged origin/Kav1n/ui-refresh-a-f1 into Kav1n/ui-refresh-a-review twice: at bd7e3af (merge
+4e2b812) and at 000d587 (merge 6509ce5). Scope is only the changes after d654e64: TodayPage.tsx, TodayPage.test.tsx,
+noticeHints.ts, e2e/ui-refresh-today.spec.ts and the author note. No other file changed.
+
+### What I checked
+
+- **The mark (TodayPage.tsx:72-77).** `performance.mark('castiron:notice-safety-timeout')` is called only inside the
+  6 s `setTimeout` callback, before `release()`. It is guarded by `typeof performance !== 'undefined'` and
+  `typeof performance.mark === 'function'`, and the name matches the one the spec reads. It does not run on the other
+  paths:
+  - The MutationObserver release calls `release()` only. The release re-renders the slot without the ref, and the ref
+    cleanup clears the timer.
+  - A slot that already has children when the ref attaches releases at once and returns before the timer starts.
+  - A slot with no reserve gets no ref, so no timer starts.
+- **The new unit test (TodayPage.test.tsx:642)** covers both directions. Case 1: the card mounts first and there is
+  still no mark after 6.5 s. Case 2: the card never mounts, the reserve is still there and there is no mark at
+  5.9 s, then at 6.1 s the reserve is gone and there is exactly one mark. Two break-and-reverts, both restored with a
+  clean tree:
+  - With the `performance.mark` call removed, the test fails with `AssertionError: expected +0 to be 1`
+    (`Tests 1 failed | 13 passed (14)`).
+  - With a mark added to the MutationObserver release instead, it fails with `AssertionError: expected 1 to be +0`
+    (`Tests 1 failed | 13 passed (14)`).
+- **Fallback kinds (ui-refresh-today.spec.ts).** `FallbackKind` is `'hints' | 'safety' | false`, and both evaluate
+  sites classify the run the same way: `hints` first, then `safety`, else `false`. The sites are `runGuardedClsMatrix`
+  (about line 293) and the [A5] loop (about line 584). The type annotation inside `page.evaluate` is erased at build
+  time, so the browser code is plain JavaScript.
+  - Strict mode: any run with either kind makes `fallbackCount` non-zero, and `expect(fallbackCount).toBe(0)` fails.
+    The message now lists the kinds.
+  - Relaxed mode: runs of either kind are left out of the valid set, the median and the 0.1 per-run cap. The
+    `perf-fallback` and `perf-skipped` annotations name the kinds, as `[hints,safety]` and
+    `[fallbacks: hints,safety]`.
+  - The [A5] loop still counts fallbacks without excluding them, as before; its median uses every run.
+  - The `expectNoticeText` wait still runs before the evaluate, so a hinted card that never mounts still fails the
+    run.
+- **Skip order (000d587).** The `test.skip(allSkipped || allHintedSkipped, ...)` block now comes after the assertion
+  loop. The strict fallback check and the median and per-run checks of every cell that was not skipped (the
+  `:default` cells included) run first, and they are hard `expect`s, so a failing default cell fails the test before
+  the skip can hide it. The skip reason names the case: "every cell" or "every hinted cell".
+- **noticeHints.ts header (lines 11-16).** It now lists only what noticeHints.test.ts checks (`LOW_INTAKE_RULE`,
+  `FIRST_CHECK_IN_MIN_DAYS`, `GOAL_RULE.floors`, `dayTotals`, `lowIntakeCheckIn` and the account
+  `KIT_CHECK_INTERVAL_MS`). It says that `isCheckInDueHint` and the install helpers have no parity tests. This closes
+  issue 1 of the A-f1 re-check.
+- Issue 2 of the A-f1 re-check is unchanged. A chunk failure that arrives after 6 s still shifts the page twice. The
+  CLS guard now names such runs `safety` and leaves them out in relaxed mode, and strict mode still fails on them. It
+  stays a product follow-up, not a fix for this round.
+
+### Commands (targeted; the full CI is batch 12's gate)
+
+- At bd7e3af: `npm run format:check` exit 0; `npm run typecheck` exit 0; `LINT_BASE=708c6ae npm run lint:changed` exit
+  0 (`linting 9 changed file(s) (since 708c6ae)`); Vitest `--maxWorkers=2` on TodayPage.test.tsx and
+  noticeHints.test.ts: `Test Files 2 passed (2)`, `Tests 19 passed (19)`.
+- `npm run build` exit 0. `npm run check:bundle` exit 0: `TOTAL raw 548.97 KB | gzip 184.72 KB` (cap 184.85 KB),
+  `Shell-shared static import graph: acyclic (1 chunk)`, `PASS: Within 200 KB gzip budget (15.28 KB headroom).`
+  000d587 changes only the spec and the note, so the build stands.
+- At 000d587: format:check, typecheck and lint:changed exit 0 again.
+- E2E at 000d587, e2e/ui-refresh-today.spec.ts on desktop-chromium, `--workers=1 --trace=off` under
+  `nice -n 10 timeout 1800`, host load average 31 to 36: `10 passed (8.9m)`.
+  - Every cell was in relaxed mode (load per core 3.4 to 4.83), evaluated with 5 valid runs, 0 fallbacks, and no
+    `[hints]` or `[safety]` runs. There were no `perf-fallback` or `perf-skipped` annotations, and the [A5] loop also
+    had 0 fallbacks.
+  - Throttled medians: 390 0.0202, 0.0314, 0.0086; 1440 0.0097, 0.01, 0.0055.
+  - Network medians: 390 0.0091, 0.0304, 0.0084; 1440 0.0068, 0.008, 0.0049.
+  - [A5] medians: 390 0.0202, 0.0202, 0.0184, 0.0314, 0.0086, 0.0152; 1440 0.0103, 0.009, 0.0067, 0.0111, 0.0097,
+    0.0077.
+  - The [A5-throttled] 1440 low-intake failure from the A-f1 re-check did not recur. This time all 5 runs stayed at
+    or below 0.0081.
