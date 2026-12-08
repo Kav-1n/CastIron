@@ -1433,3 +1433,18 @@ Newest last. One entry per milestone: what changed, where, and verification.
   they help, and four for v1: the finish-summary session comparison, the diary week strip and the readiness trend
   (CH-1, after B8), and the Today charts (in UI-refresh). The PRD gains TR-15, NU-9, TD-4, PR-8 and a charts rule.
 - Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 05:05 UTC — B8 fix round 3 done; HV-1 fix round 1; UI-theme phase A in review; CH-1 spec
+- **B8** fix round 3 is done (`4ac8ae8`, 186.97 KB): the phone Today header stacks with an icon-only sync badge,
+  and render errors in the lazy boundaries are logged. Re-review 3 runs since 04:56 UTC on a branch that already
+  holds the local integration commits, so a PASS merges straight in.
+- **HV-1** review: FIX NEEDED (1 major: a second "Save as new routine" on the page behind the Workout complete dialog
+  broke a locator in `training-logger.spec.ts`; 2 minor: the repeated fall-back hour in Edit times, and missing
+  tests). Fix round 1 runs since 04:47 UTC.
+- **UI-theme** phase A is built (`dbfe702`, +0.95 KB: four token states, the pre-paint theme script, Figtree) and in
+  review by Claude Opus since 04:42 UTC. **UI-glyphs** (Claude Opus) is redrawing the set on Lucide's grid.
+- **CH-1** spec written (`1b468e3`): one shared bar-chart primitive with a native data table, the finish-summary
+  session comparison, the diary week strip (protein in numbers-light) and the readiness trend on Progress. It starts
+  when B8 merges.
+- Batch 6 (the push gate for HV-2, B8 and these docs) runs after the B8 merge. Deploy-ready stays Wed Dec 9
+  06:00–16:00 UTC, realistically 08:00–16:00.

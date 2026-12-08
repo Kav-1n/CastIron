@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-08 04:35 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-08 05:05 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -18,11 +18,13 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   `d65b64a` (B7b, P1-polish, B6b-2, the AGPL-3.0-only licence, the Hevy shortlist, the HV and UI specs) plus docs.
   Batch 5's CI (ticket 70, `d65b64a`) passed: its five failures were load flakes that pass alone (K24).
 - Merged in the main checkout, not pushed until batch 6 is green: **HV-2** (`1ad27a2`, 04:16; review PASS, note
-  `f233546`; 185.01 KB). Batch 6 tests the integration branch after the B8 merge.
-- In flight (details in TASKS): **B8** fix round 3 (the Today heading clipped at 390 and 360 px, Customize moving,
-  render errors not logged in the lazy boundaries; 186.84 KB, cap 188.51), then re-review 3; **HV-1** review (built at
-  `7f37363`, −0.01 KB); **UI-glyphs** (Claude Opus took over the Sonnet draft at 04:16 under Kavin's quality bar);
-  **UI-theme** phase A (light and dark tokens, the theme mechanism, Figtree; about +0.95 KB). **CH-1** (three charts)
+  `f233546`; 185.01 KB), plus coordinator docs and the CH-1 spec (`1b468e3`). Batch 6 tests the integration branch
+  after the B8 merge.
+- In flight (details in TASKS): **B8** re-review 3 (fix round 3 at `4ac8ae8`: a stacked phone Today header with an
+  icon-only sync badge, render errors logged in the lazy boundaries; 186.97 KB, cap 188.51); **HV-1** fix round 1
+  (a locator collision in `training-logger.spec.ts`, the fall-back hour in Edit times, two tests), then a
+  re-review; **UI-glyphs** (Claude Opus redraws the set on Lucide's grid under Kavin's quality bar); **UI-theme**
+  phase A in review by Claude Opus (built at `dbfe702`, +0.95 KB). **CH-1** (three charts; spec `1b468e3`)
   starts when B8 merges.
 - Review rule (coordinator, 2026-12-07 22:55 UTC): the shared queue is the bottleneck (8 runs in line at 22:52), so a
   reviewer skips the full CI when the author's final gate ran on the same app code and runs targeted checks instead
@@ -40,13 +42,14 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   quality bar and four charts on 2026-12-08 (Decided).
 - Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca), with E2E ports in
   use: `b8-settings` 4995 and `b8-review` 4959 (B8), `hv1-repeat-times` 4965 and `hv1-review` 4970 (HV-1), `ui-glyphs`
-  4968, and `ui-directions` 4966 (now on branch `Kav1n/ui-theme`, shown in Orca as "UI theme (was UI directions)");
+  4968, `ui-directions` 4966 (now on branch `Kav1n/ui-theme`, shown in Orca as "UI theme (was UI directions)") and
+  `ui-theme-review` 4969; CH-1 gets `ch1-charts` on 4967 and the UI-glyphs review `ui-glyphs-review` on 4961;
   `ci-batch` (4925) and `ci-batch-b` (4957) are the coordinator's batch-CI worktrees, detached at the commit under
   test (`ci-batch.sh` v3.1 takes the worktree and port from `CI_BATCH_WT` and `CI_BATCH_PORT`). Merged and idle, with
   their `node_modules` removed: `b6b1-programs`, `b6b1-review`, `bundle-preload`, `bnd-review`, `b7b-progress`,
   `b7b-review`, `p1-polish`, `p1-review`, `b6b2-readiness`, `b6b2-review`, `hevy-features`, `hv2-rest-estimate`,
   `hv2-review` and the batch-2 worktrees; `server-verify` is not ours to change. Free ports: 4900, 4930, 4945, 4956,
-  4958, 4961–4964, 4967, 4969, 4985 and 4990.
+  4958, 4962–4964, 4985 and 4990.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -128,23 +131,30 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps (hand-off note §12; merge gate §9)
-1. **B8** fix round 3 (gemini-4-carbon `ctx_e1e9bfca62eb`), then re-review 3 (claude-sonnet-5-5 `ctx_6f500c9c0dff`,
-   targeted checks on issues 13, 14, 10 and 15). On PASS: `git merge --no-ff --cleanup=strip` of `Kav1n/b8-review`,
+1. **B8** re-review 3 (claude-sonnet-5-5 `ctx_e2395cc712cc`, targeted checks on issues 13, 14, 10 and 15; its branch
+   holds the integration branch at `1b468e3`); FIX NEEDED → fix round 4 by `ctx_e1e9bfca62eb`.
+   On PASS: `git merge --no-ff --cleanup=strip` of `Kav1n/b8-review`,
    `npm ci` (B8 adds `fflate`), `LINT_BASE=HEAD~1 npm run lint:changed`, typecheck, build and check:bundle (about
    186.8 KB). Then tell HV-1 (if not merged yet), UI-glyphs and UI-theme to merge the integration branch, hand off
    UI-theme phase B (the Appearance setting in B8's settings and Figtree's licence entries), dispatch CH-1, Q2 and
    P2-polish, refresh Q1's spec, and run **batch 6** through the queue (`ci-batch`, `CI_BATCH_WT` and
    `CI_BATCH_PORT`). Green (a failure that passes when rerun alone with `--workers=1` counts as a load flake) → push,
    and record it as the last green batch in the coordinator's scratch.
-2. **HV-1** review (claude-sonnet-5-5 `ctx_b897647bdf86`). PASS → merge `Kav1n/hv1-review` (`--no-ff --cleanup=strip`,
-   then lint:changed, typecheck, build and check:bundle); otherwise a fix round by `ctx_789c4d7aaec3` and a re-review.
+2. **HV-1** fix round 1 (gemini-4-carbon `ctx_7cdc69cc2832`), then a re-review by `ctx_b897647bdf86` (it merges
+   `Kav1n/hv1-repeat-times`, and the integration branch if B8 has merged, into `Kav1n/hv1-review`;
+   `training-logger.spec.ts` 5/5, the HV-1 spec on both projects, the time-zone unit tests, the bundle). PASS → merge
+   `Kav1n/hv1-review` (`--no-ff --cleanup=strip`, then lint:changed, typecheck, build and check:bundle).
 3. **UI-glyphs** (claude-opus-5-5 `ctx_5221e0d6dfe7`): on worker_done, a gemini-4-neon review in a new
-   `ui-glyphs-review` worktree (the glyphs side by side at 1x and 2x; generic ones are rejected). The contact sheets
-   go to Kavin through the relay session, and the merge (after B8) waits for his OK.
-4. **UI-theme** phase A (gemini-4-neon `ctx_b69daa9b3005`): on worker_done, a claude-opus review in a new
-   `ui-theme-review` worktree; phase B after B8; it merges after B8 and HV-1.
-5. **CH-1** (spec `docs/task-specs/CH-1.md`, written before B8 merges): gemini-4-neon author, claude-opus reviewer;
-   merges before Q3.
+   `ui-glyphs-review` worktree on port 4961 (brief ready, `ui-glyphs-review-brief.txt`: its own sheets at 1x and 2x
+   next to Lucide icons, a per-glyph PASS or REDRAW, an independent geometry audit, the CSP fix, contrast, wiring).
+   The contact sheets go to Kavin through the relay session, and the merge (after B8) waits for his OK.
+4. **UI-theme** phase A review (claude-opus-5-5 `ctx_afc13080a143`). PASS → phase B by `ctx_b69daa9b3005` after B8
+   (merge the integration branch and resolve `storage.ts`, `storage.test.ts` and `main.tsx`; the Appearance setting
+   at the top of General settings; Figtree in `oss-notices.json` and `DATA_LICENSES.md`), a short Opus re-review,
+   then the merge after B8 and HV-1. FIX NEEDED → the fixes ride with phase B.
+5. **CH-1** (spec `docs/task-specs/CH-1.md`, `1b468e3`): right after B8, a `ch1-charts` worktree from the integration
+   branch (port 4967; brief `ch1-brief.txt` in the coordinator's scratch), gemini-4-neon author, claude-opus
+   reviewer in a `ch1-review` worktree; merges before Q3.
 6. **UI-refresh** after UI-theme merges (gemini-4-neon author, claude-opus reviewer; a second worker, if the work is
    split by area, is Opus-authored with a Neon review): the Graphite Grid restyle (logger cards with glyph discs,
    framed number cells and extra set rows, the KPI strip, the Today rail and toolbar, the shell and navigation; the
@@ -165,7 +175,7 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 9. **Private preview** after Q2: send the relay session the exact steps and the moment (Kavin's own Cloudflare login,
    a separate `castiron-preview` Worker and D1 database); it goes up only after his OK, and so does the real deploy.
 10. **Bundle:** integration is 185.01 KB of 200 KB at `1ad27a2` (preload lists 0.08 KB, and the guard allows 1 KB). B8
-    at `76c311e` is 186.84 KB (cap 188.51) and HV-1 −0.01. UI-theme may add 1.5 KB to the initial route (about 0.95
+    at `4ac8ae8` is 186.97 KB (cap 188.51) and HV-1 −0.01. UI-theme may add 1.5 KB to the initial route (about 0.95
     now), UI-glyphs 0.05 KB and TD-4 about 0.6 KB; CH-1 adds nothing.
 11. After each merge: status to Elilarasi, update TASKS, STATUS and CHECKPOINTS, remove the task's worktree (or its
     `node_modules`), delete `apps/web/public/data` after fixture changes, keep `df -h /home` above 10 GB free.
