@@ -270,11 +270,11 @@ routines list, with the wake lock held, and rebuilt `contact-sheet.png`:
 - **Muscle map at 200% text:** resolved in B10. UI-muscles is merged, both test workarounds are gone, and the finish
   sheet and the volume preview read 0 px overflow at 320 and 390 px with 200% text (see "B10").
 - **index CSS +0.77 KB** after fix round 1 (not counted by `check:bundle`).
-- **Exercise detail at 200% text:** the back link overlaps the title at 390 and 320 px; it stays open for B5 or Q3.
-- **B5 exercise library and detail, B6 glyph discs:** wait for UI-glyphs (round 4) and Kavin's OK.
+- **Exercise detail at 200% text (7c):** resolved in B11; the back link is icon-only beside the wrapped title.
+- **B5 exercise library and detail, B6 glyph discs:** done in B11 (see "B11").
 - **Programs title at 320 px:** breaks inside the word in Part A's `PageHeader` (see "B10", Open issues); the fix is
   in Part A's file.
-- **B8, B9, B10:** done (see those sections).
+- **B8, B9, B10, B11:** done (see those sections).
 - **SessionComparison** (CH-1, in the finish summary) keeps its own look for now; restyling around it (props, text
   summary and table view unchanged) fits with B8.
 
@@ -293,6 +293,10 @@ On `Kav1n/ui-refresh-b`, pushed to `origin/Kav1n/ui-refresh-b`:
 - `6130a64` B8 code; `ee5bad4` B8 tests; the commit after it: the "B8" section.
 - `bb7bfe6` merge of Part A's final at `708c6ae`; `5aeab3b` drops the muscle-map workarounds; the commit after it: the
   "B10" section.
+
+On `Kav1n/ui-refresh-b11` (pushed to `origin/Kav1n/ui-refresh-b11`):
+- `63b1bbe` merge of `origin/Kav1n/ui-glyphs` at `e4b9761`.
+- `031d268` B5 code; `c341984` B6 code; `31c0c05` and `07f97ac` B11 tests; the commit after it: the "B11" section.
 
 ## B8
 Task: round B8 of the UI-refresh spec, after Part A's `ed559cd`. File:line refer to the B8 commit `ee5bad4` unless
@@ -541,3 +545,135 @@ own row and the title shrinks instead. The fix belongs in `ui/PageHeader.tsx` (P
   WebKit and keeps 120 s elsewhere, as K54 did, because K58 lets each of its 12 scans wait up to 2 s for animations
   (ruling 7d). The dark run on desktop-webkit passed alone at load average 38-40 (`1 passed (1.3m)`), and
   format:check and lint:changed passed.
+
+## B11
+Task: the last Part B items, B5 (exercise library and detail restyle) and B6 (glyph discs), on branch
+`Kav1n/ui-refresh-b11`. It starts from `0799dfe` (B10 plus the axe timeout) and merges `origin/Kav1n/ui-glyphs` at
+`e4b9761` (`63b1bbe`, no conflicts, lockfile unchanged). File:line refer to the B11 commits.
+
+### Items
+1. **B5, exercise library** (`exercises/ExercisesPage.tsx`): Part A's `PageHeader` (sticky) replaces the custom header.
+   The back link keeps the accessible name "Back to Train" (icon-only, 44×44), and "Custom exercise" is the header
+   action. The Muscle and Equipment selects sit in a rem-based auto-fit grid
+   (`minmax(min(9.5rem, 100%), 1fr)`): two columns on a 390 px phone (one before), one column at 320 px or with 200%
+   text. The results count uses `tabular-nums`, and rows hover with `surface-interactive-hover`. The 40 px badge in
+   each row is unchanged.
+2. **B5, exercise detail** (`exercises/ExerciseDetailPage.tsx`, `ExerciseDetailView.tsx`): `PageHeader` with an
+   icon-only back link named "Back to Exercises" (it was a visible "Exercises" text link). The title wraps beside the
+   link, which **fixes review issue 7c**: at 200% text the link overlapped the title at 390 and 320 px. In the view,
+   the name heading wraps (`wrap-anywhere`, tight tracking), and the four setup facts are sunken tiles in an auto-fit
+   grid (`minmax(min(8.5rem, 100%), 1fr)`). **The muscle map is untouched** (same props, no clip around it), and the
+   56 px badge is unchanged. Header copy is in `EXERCISE_LIBRARY_COPY` (`features/training/copy.ts`).
+   `CustomExerciseEditor` shows on `/train/exercises/new` under the new header; I did not restyle the editor itself.
+3. **B6, logger card band** (`logger/ExerciseSlotCard.tsx`): a 40 px `ExerciseGlyphBadge` between the grip and the
+   name. It has `-my-[3px]`, so it takes 34 px of layout height inside the band's 10 px padding. The name block is
+   35 px, so **the band stays 56 px** and no set row moves. While the exercise record loads, an empty disc of the same
+   size holds the slot, so the name does not shift.
+4. **B6, 32 px discs**: routine editor and routine detail slot headers (`routines/RoutineEditorView.tsx`, which both
+   pages render), both lists in `logger/AddExerciseSheet.tsx` (substitutes and search results), and the exercise rows
+   of the History workout detail (`history/HistoryPage.tsx`, the desktop preview pane).
+   - **Phone view of a History workout:** on a phone a History row opens the completed workout in the read-only logger,
+     so its rows are logger cards and show the band's 40 px disc. I did not add a separate 32 px size there, so
+     the logger looks the same either way.
+   - All discs are decorative (`aria-hidden`, no tab stop). The exercise name stays the accessible name of each row,
+     button and heading.
+5. **No discs on Programs or Program detail.** No row there stands for one exercise (rows are programs, weeks and
+   routines), and a disc for a routine's first exercise would mislabel the routine (coordinator ruling, msg_b924ddd2d97b).
+
+### Rows above the fold and band heights (390×844, two exercises, wake lock held)
+| | Band height | Name block | Disc | 7th row bottom (fold 787) | Rows above the fold |
+|---|---|---|---|---|---|
+| Before, "Upper A" | 56 | 35 | none | 763.6 | 7 |
+| After, "Upper A" | 56 | 35 | 40 | 763.6 | 7 |
+| Before, 62-character name | 56 | 35 | none | 786.6 | 7 |
+| After, 62-character name | 56 | 35 | 40 | 786.6 | 7 |
+
+The figures are the same on desktop-chromium and iphone-webkit. `[TR-3]` (`e2e/ui-refresh-training.spec.ts:256`)
+reads 7 on both.
+
+### Overflow (page scrollWidth minus clientWidth, px; sheets also count their own scrollers), desktop-chromium
+| Screen | 320 / 100% | 320 / 200% | 390 / 100% | 390 / 200% |
+|---|---|---|---|---|
+| Exercise library | 0 | 0 | 0 | 0 |
+| Exercise detail | 0 | 0 | 0 | 0 |
+| Routine detail | 0 | 0 | 0 | 0 |
+| History | 0 | 0 | 0 | 0 |
+| Logger (completed) | 0 | 0 | 0 | 0 |
+| Add exercise sheet (active logger) | 0 | 0 | 0 | 0 |
+
+The library first measured 16 px at 320 px with 200% text: a plain `minmax(9.5rem, 1fr)` grid track is 304 px there,
+wider than the 288 px column. Clamping it with `min(…, 100%)` fixed that, and the detail's tiles use the same clamp.
+
+### Bundle
+`npm run check:bundle`: **184.82 KB gzip** initial route, the same as B10 (+0.00 KB). Lazy chunks (raw / gzip -9
+bytes, before = `0799dfe`, after = `07f97ac`):
+
+| Chunk | Before | After |
+|---|---|---|
+| WorkoutLoggerPage | 117160 / 35450 | 117413 / 35519 |
+| ExercisesPage | 6766 / 2551 | 6420 / 2495 |
+| ExerciseDetailPage | 2006 / 1030 | 1439 / 792 |
+| ExerciseDetailView | 13709 / 4403 | 13516 / 4539 |
+| HistoryPage | 9945 / 3799 | 10138 / 3864 |
+| RoutineEditorView | 19624 / 6412 | 19715 / 6457 |
+| MovementGlyph (new, from UI-glyphs, shared by the lazy pages) | none | 9735 / 2836 |
+
+The other training chunks (RoutineDetailPage, RoutinesPage, ProgramsPage, ProgramDetailPage, ExercisePage,
+ExerciseHistoryPanel) are within a few bytes of before. No lazy import was added or changed.
+
+### Tests added (`e2e/ui-refresh-training.spec.ts`, describe "exercise library, detail and glyph discs (B11)")
+- `:978` `[TR-3]` each logger card band has a 40×40 disc that is `aria-hidden`, holds no focusable element, and
+  leaves the band 56 px tall. The card heading is still named "Barbell Bench Press".
+- `:1013` `[TR-6]` at 320 and 390 px with 200% text, on the library and the detail: page overflow 0, back link and
+  title overlap 0 px², and the back link is at least 44×44. It also checks that a link named "Back to Exercises"
+  exists.
+- `:1067` `[TR-6]` the library and the detail pass axe in light and dark at 390 and 1440 px.
+- **Break and revert:** I removed `className="-my-[3px]"` from the logger disc and rebuilt. `:978` failed with
+  `- "band": 56, + "band": 61`. I restored the margins, rebuilt, and it passed (`1 passed (4.8s)`).
+
+### Checks
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `LINT_BASE=0799dfe npm run lint:changed` | `linting 17 changed file(s)` PASS, 0 problems |
+| `npx prettier --check` on the changed files | PASS |
+| Vitest: training-ui, training-logger, training-fixround, `logger/hv1-integration`, `routines/hv2-integration`, `programs/b6b1-integration`, `history/hv1-dst`, MovementGlyph (unit and integration) | `Tests 1 failed, 175 passed (176)`. The failure was `[PG-1] [PG-7]` in `b6b1-integration`, hitting its 30 s timeout at load average 43. Rerun alone: `3 passed` |
+| `npm run build`, `npm run check:bundle` | PASS, 184.82 KB |
+| desktop-chromium, one spec per run: ui-refresh-training, training-glyphs, training-logger, training-library-gyms, training-routines, training-programs, progress-exercise, muscle-map, training-setrow-reflow | 25, 4, 5, 5, 2, 6, 5, 3, 1 passed; 0 failed |
+| iphone-webkit: ui-refresh-training `-g "B11\|two-exercise workout\|header and strip reflow\|name field"` | `1 failed, 6 passed`: the new `:1013` logged K36's "Importing a module script failed" (a lazy import cut off by the next `goto`). It now waits for network idle before the check (`07f97ac`): `1 passed (30.9s)` on iphone-webkit and `1 passed (21.5s)` on desktop-chromium |
+
+All runs used one spec file each, `--workers=1`, under `timeout` and `nice -n 10`, on port 4959, against one
+production build.
+
+### Screenshots
+Taken with `.shots/UI-refresh/B11/tools/train.shots.ts` (desktop-chromium, seeded data, wake lock held) on a local
+scratch tree: this branch merged with the batch 12 candidate (`e6d27c0`) and `origin/Kav1n/k60-pageheader`
+(`55affc4`), so the shots show the headers as they will land. That tree builds at 184.76 KB and passes
+ui-refresh-training (25 passed). The scratch tree is not pushed. Everything is under `.shots/UI-refresh/B11/`:
+- `after/` (48 files): exercises, exercise-detail, logger, routine-detail, routine-editor, add-exercise, programs,
+  program-detail and history at 390×844 and 1440×900 in light and dark.
+- History workout detail at 390×844: `after/history-detail-390x844-light.png` and `-dark.png` (coordinator's
+  request). On a phone this is the read-only logger, so each exercise card shows the 40 px band disc.
+- 200% text at 320×700: `after/{logger,exercises,exercise-detail}-320x700-text200-{light,dark}.png`. The detail's
+  back link sits beside the wrapped title (7c).
+- Forced colours: `after/logger-{390x844,1440x900}-forced-{light,dark}.png`.
+- `before/` (3 files, `0799dfe`): exercises, exercise-detail and logger at 390×844 light.
+- `contact-sheet.png` (built by `tools/contact.mjs`): before and after side by side, with the 200% text, forced
+  colour and dark History detail shots in the last row.
+- Programs and Program detail are there to show they have no discs (Items, 5). In `routine-detail-390x844-*` the
+  volume preview map was still loading when the shot was taken; the 1440 shots show it drawn.
+
+### Decisions
+- No discs on Programs or Program detail (see Items, 5).
+- The phone History workout view is the read-only logger, so it shows the 40 px band disc rather than 32 px (see
+  Items, 4).
+- No badge size changed on the library (40) or the detail (56).
+- The detail's back link is icon-only with the name "Back to Exercises", like History's "Back to Train". No test used
+  the old "Exercises" link name.
+
+### Open issues
+- `CustomExerciseEditor` keeps its own look under the new header; a token pass fits a later polish round.
+- **Disc against the sunken band:** the badge draws `bg-surface-sunken`, the same colour as the logger and History
+  bands, so the disc is set off only by its `border-line` ring. Passing a different background through `className`
+  would conflict with the badge's own utility, and `MovementGlyph.tsx` is not mine to edit. If Kavin wants more
+  contrast, UI-glyphs could add a surface prop.
