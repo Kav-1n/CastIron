@@ -79,6 +79,49 @@ describe('nutrition/search client', () => {
     expect(await older).toBeNull();
   });
 
+  it('holds a search and a line match back until a running refresh has finished (K65)', async () => {
+    const order: string[] = [];
+    let finishRefresh: () => void = () => undefined;
+    const api = fakeApi({
+      refresh: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishRefresh = () => {
+              order.push('refresh done');
+              resolve();
+            };
+          }),
+      ),
+      search: vi.fn((query: string) => {
+        order.push('search');
+        return Promise.resolve(result(query));
+      }),
+      matchLines: vi.fn((queries: readonly string[]) => {
+        order.push('matchLines');
+        return Promise.resolve(queries.map(() => null));
+      }),
+    });
+    const client = createSearchClient(() => ({ api }));
+    await client.ready();
+
+    const refreshed = client.refresh(['catalogFoods']);
+    const searched = client.search('olive oil');
+    const matched = client.matchLines(['olive oil']);
+    // Let every pending microtask run: neither call may reach the worker while the refresh is open.
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    expect(order).toEqual([]);
+
+    finishRefresh();
+    await refreshed;
+    expect((await searched)?.query).toBe('olive oil');
+    await matched;
+    expect(order).toEqual(['refresh done', 'search', 'matchLines']);
+
+    // Once it is done, later calls go straight through.
+    await client.search('oats');
+    expect(order.at(-1)).toBe('search');
+  });
+
   it('drops a query superseded while the index was still building', async () => {
     const client = createSearchClient(() => ({ api: fakeApi() }));
     const first = client.search('a');
