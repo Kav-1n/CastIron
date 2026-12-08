@@ -25,13 +25,6 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   context,
   browserName,
 }, testInfo) => {
-  // K36 (docs/KNOWN_ISSUES.md): WebKit (iphone-webkit & desktop-webkit) cuts off background lazy chunk imports
-  // across rapid cross-route navigations and emits `TypeError: Importing a module script failed` in console.
-  // Follow-up: UI-refresh A's `quietLazy` fixes this; whoever merges second (Q1 or UI-refresh A) removes this fixme.
-  test.fixme(
-    browserName === 'webkit',
-    'K36: WebKit aborts lazy chunk import on cross-route navigation (fixed by UI-refresh A quietLazy)',
-  );
   // Cross-route denied-consent privacy audit (onboarding through workout and JSON export) needs slow timeout.
   test.slow();
   const baseURL = testInfo.project.use.baseURL;
@@ -158,13 +151,6 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
   page,
   context,
 }, testInfo) => {
-  // K36 (docs/KNOWN_ISSUES.md): on desktop-webkit, navigating `/today` -> `/food/.../scan` cuts off
-  // in-flight lazy chunk imports and emits `TypeError: Importing a module script failed` in console.
-  // Follow-up: UI-refresh A's `quietLazy` fixes this; whoever merges second (Q1 or UI-refresh A) removes this fixme.
-  test.fixme(
-    testInfo.project.name === 'desktop-webkit',
-    'K36: desktop-webkit aborts lazy chunk import across /today -> /food/.../scan (fixed by UI-refresh A quietLazy)',
-  );
   // Consented Open Food Facts barcode lookup and branded search stubbing flow needs slow timeout.
   test.slow();
   const baseURL = testInfo.project.use.baseURL;
