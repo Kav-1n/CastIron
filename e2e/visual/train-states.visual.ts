@@ -172,6 +172,22 @@ test.describe('@train states: the logger', () => {
     );
     await page.keyboard.press('Escape');
 
+    // Q3F-3a: the exercise name opens its history in the logger (Q3-3-5).
+    await page.getByRole('button', { name: 'Barbell Bench Press', exact: true }).first().click();
+    await openDialog(page, 'Barbell Bench Press history');
+    await expect(
+      page
+        .getByRole('dialog', { name: 'Barbell Bench Press history' })
+        .getByRole('heading', { name: 'Personal records' }),
+    ).toBeVisible({ timeout: 15_000 });
+    await settle(page, { ready: false });
+    await shoot(
+      page,
+      info,
+      active('sheet-history', 'Exercise history opened from the logger.', { screenOnly: true }),
+    );
+    await closeDialog(page);
+
     await page.getByRole('button', { name: 'Discard workout' }).click();
     await openDialog(page, 'Discard this workout?');
     await shoot(
@@ -182,7 +198,15 @@ test.describe('@train states: the logger', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Keep training' }).click();
     await expect(page.getByRole('alertdialog')).toHaveCount(0, { timeout: 10_000 });
 
+    // Q3F-3a: with planned sets undone, Finish asks first (Q3-3-4).
     await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await openDialog(page, /^Finish with \d+ sets? undone\?$/);
+    await shoot(
+      page,
+      info,
+      active('dialog-finish-guard', 'Finish with sets undone asks first.', { screenOnly: true }),
+    );
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Finish workout' }).click();
     await openDialog(page, 'Workout complete');
     await shoot(
       page,
