@@ -15,11 +15,12 @@ import { formatDayHeading } from '@/lib/dates';
 import { formatDuration, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
+import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { pushToast } from '@/ui/Toast';
 import { startEmptyWorkout } from '../actions';
 import { GymSwitcher } from '../components/GymSwitcher';
-import { CAPS_LABEL, CARD, INTERACTIVE, PAGE_TITLE, ROW_LIST } from '../components/look';
+import { CAPS_LABEL, CARD, INTERACTIVE, ROW_LIST } from '../components/look';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
 import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
@@ -287,45 +288,50 @@ export function TrainHubPage({
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <div className="flex items-center gap-2">
-          <Dumbbell className="h-5 w-5 text-accent-text" aria-hidden="true" />
-          <h1 className={PAGE_TITLE}>Train</h1>
-        </div>
-        <nav aria-label="Training sections" className="hidden items-center gap-1 lg:flex">
-          <Link
-            to="/train"
-            aria-current="page"
-            className="inline-flex min-h-[44px] items-center rounded-[8px] bg-surface-selected px-3 text-[length:var(--text-sm)] font-bold text-accent-text no-underline"
-          >
-            Overview
-          </Link>
-          <Link
-            to="/train/routines"
-            className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
-          >
-            Routines
-          </Link>
-          <Link
-            to="/train/programs"
-            className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
-          >
-            Programs
-          </Link>
-          <Link
-            to="/train/exercises"
-            className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
-          >
-            Exercises
-          </Link>
-          <Link
-            to="/train/history"
-            className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
-          >
-            History
-          </Link>
-        </nav>
-      </header>
+      <PageHeader
+        sticky
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Dumbbell className="h-5 w-5 shrink-0 text-accent-text" aria-hidden="true" />
+            Train
+          </span>
+        }
+        actions={
+          <nav aria-label="Training sections" className="hidden items-center gap-1 lg:flex">
+            <Link
+              to="/train"
+              aria-current="page"
+              className="inline-flex min-h-[44px] items-center rounded-[8px] bg-surface-selected px-3 text-[length:var(--text-sm)] font-bold text-accent-text no-underline"
+            >
+              Overview
+            </Link>
+            <Link
+              to="/train/routines"
+              className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
+            >
+              Routines
+            </Link>
+            <Link
+              to="/train/programs"
+              className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
+            >
+              Programs
+            </Link>
+            <Link
+              to="/train/exercises"
+              className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
+            >
+              Exercises
+            </Link>
+            <Link
+              to="/train/history"
+              className={`inline-flex min-h-[44px] items-center rounded-[8px] px-3 text-[length:var(--text-sm)] font-semibold text-fg-muted no-underline hover:text-fg ${INTERACTIVE}`}
+            >
+              History
+            </Link>
+          </nav>
+        }
+      />
 
       <div className="flex flex-col gap-3 p-3 sm:gap-4 sm:p-4 lg:p-6">
         {loading ? (

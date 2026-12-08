@@ -1507,7 +1507,7 @@ Rules for every task:
   receives; B8 switches to `__APP_VERSION__`), and the server reports its version in `/api/health`.
   `MIN_CLIENT_VERSION` (`0.1.0` in `core/sync/protocol.ts`, §9.8) gates `/api/*` against `X-Castiron-Client` and is
   raised only on breaking schema or protocol changes, never on ordinary deploys.
-- **Production build and deploy guard:** `npm run data:build` (full data, about 450 MB of cached downloads), then
+- **Production build and deploy guard:** `npm run data:build` (full data, about 485 MB of cached downloads), then
   `npm run build`, then `npm run data:check-dist` (`manifest.source === 'full'`, `shardCount === 1000`, every file it
   names present, and nothing else left in `apps/web/public/data/`). Every deploy path runs `data:check-dist` first, and
   L1's deploy guide documents it.

@@ -266,16 +266,16 @@ routines list, with the wake lock held, and rebuilt `contact-sheet.png`:
 - `after/routines-390x844-light.png`: no selection ring on the phone; muted icon actions.
 
 ## Open issues and follow-ups
-- **Rows above the fold:** 6 against a target of 7 (Chromium and WebKit); the two options above need a product call.
-  Since fix round 1 the 6th row clears the fold by only 2 px (see "Fix round 1").
-- **Finish summary muscle map at 200% text:** its figures overflow the sheet in this branch; UI-muscles fixes that with its container query, so my 200% test hides the map. Remove that line in B8 once UI-muscles is in.
+- **Rows above the fold:** resolved in B8: 7 rows (see "B8", item 11).
+- **Muscle map at 200% text:** its figures overflow the finish sheet and the volume preview (routine and program
+  detail) in this branch; UI-muscles fixes that with its container query. UI-muscles is not in the integration
+  branch yet, so the finish-sheet test still hides the map and the route test allows the map's own reach (see "B8").
+  Drop both once UI-muscles is merged.
 - **index CSS +0.77 KB** after fix round 1 (not counted by `check:bundle`).
 - **Exercise detail at 200% text:** the back link overlaps the title at 390 and 320 px; fixed with the detail restyle
   after UI-muscles.
 - **B5 exercise library and detail, B6 glyph discs:** wait for UI-glyphs, UI-muscles and Kavin's OK.
-- **B8:** after Part A merges, move HistoryPage onto `Card` with three header buttons, remove the FinishSummarySheet
-  `max-h-[calc(90dvh-11rem)]` workaround, adopt `PageHeader`, swap the literal values in `look.ts` for A's tokens,
-  and retake the shots.
+- **B8:** done (see "B8").
 - **SessionComparison** (CH-1, in the finish summary) keeps its own look for now; restyling around it (props, text
   summary and table view unchanged) fits with B8.
 
@@ -290,3 +290,110 @@ On `Kav1n/ui-refresh-b`, pushed to `origin/Kav1n/ui-refresh-b`:
 - `2dc25b9` and the commit after it: this note.
 - `248fd1c` merge of the integration branch at `dbb8740` (fix round 1).
 - `967edf8` fix round 1 code; `be9d5f7` and `bb2ec04` fix round 1 tests; `ff37988` and the commit after it: this section.
+- `49c2712` merge of the integration branch at `dc0ab2d`; `6d23473` merge of Part A at `ed559cd` (B8).
+- `6130a64` B8 code; `ee5bad4` B8 tests; the commit after it: the "B8" section.
+
+## B8
+Task: round B8 of the UI-refresh spec, after Part A's `ed559cd`. File:line refer to the B8 commit `ee5bad4` unless
+named.
+
+**Merges.** No conflicts in either; the lockfile did not change, so no `npm ci`; `npm run data:ensure` ran clean.
+- `49c2712`: the integration branch at `dc0ab2d`. That is `523ffed` (K42, Q2), the commit the coordinator named, plus
+  the docs-only L1-checklist commits on top of it; no training file changed.
+- `6d23473`: `origin/Kav1n/ui-refresh-a` at `ed559cd`.
+
+### Items
+| # | Item | Outcome |
+|---|---|---|
+| 1 | className sweep against `ed559cd` | The sweep script lists every top-level `className` passed to a `ui/` component in the training files. No Button or IconButton carries `rounded-[8px]` any more; the remaining `rounded-[8px]` are on `Link`s drawn as buttons (ProgramsPage, TrainHubProgramSections, TrainHubPage, HistoryPage), which are not Buttons and keep their literals. The only conflict left was RoutinesPage's grid override on `SplitPane`, fixed by item 6. `LoadingSkeleton` sizes, `TextField` flex sizing and Button `flex-1` / `flex-[1_1_7rem]` do not clash with the components' own utilities |
+| 2 | Caps tokens | `CAPS_TYPE` uses `text-[length:var(--text-2xs)]` and `tracking-[var(--tracking-caps)]` (`components/look.ts:15`); `.set-list-header` uses `var(--text-2xs)` and `var(--tracking-caps)` (`logger/setRow.css:40`, `:44`). No `0.6875rem` or `0.06em` literal is left in training; the KPI strip and ProgramsPage already used `CAPS_LABEL` / `CAPS_TYPE`. `PAGE_TITLE` is gone (PageHeader draws the titles) |
+| 3 | HistoryPage on `Card` | The preview is `<Card title=… headerAction={Edit workout, Repeat workout, Delete}>` (`history/HistoryPage.tsx:327`); Card's header wraps (`flex-wrap`, `max-w-full`), so the three actions wrap under the title in the 420 px inspector. The mirror comment and the hand-made `section` are gone; the accessible name still comes from the `h2`. The inspector shows only from `lg`; at 320 px the list has no truncation (route test, item 10) |
+| 4 | Finish sheet height workaround | `max-h-[calc(90dvh-11rem)] overflow-y-auto pr-1` removed; the summary is a plain `flex flex-col gap-4` (`logger/FinishSummarySheet.tsx:370`) and Part A's Sheet body is the only scroller. New test (`e2e/ui-refresh-training.spec.ts:485`) at 390×844, 320×700 and 1440×900, each at 100% and 200% text: at most one vertical scroller, Save as new routine scrolls fully into view, Done is fully in view, and the body scrolls to its end. Passes on both projects |
+| 5 | PageHeader | Sticky `PageHeader` on the hub (`hub/TrainHubPage.tsx:291`, the section nav in `actions`), routines (`routines/RoutinesPage.tsx:507`), routine detail (`routines/RoutineDetailPage.tsx:135`, the estimate as subtitle), programs (`programs/ProgramsPage.tsx:89`, GymSwitcher and Custom program in `actions`), program detail (`programs/ProgramDetailPage.tsx:848`) and history (`history/HistoryPage.tsx:442`). Back links are icon-only 44×44 with the old names ("Train", "Routines", "Programs", "Back to Train"). The editor toolbar groups wrap (`routines/RoutineEditorView.tsx:586`, `:623`). **The logger header stays custom:** it holds the two-line name field, unit and Finish on one row with the KPI strip under them inside the sticky `header` (TR-13 reads the timer from it); PageHeader's title row plus an actions row would add height and cost the 7th set row (the margin is 23 px, item 11) |
+| 6 | Routines list width | `SplitPane listWidth="340px"` (`routines/RoutinesPage.tsx:536`), no grid override. Measured 340 px at 1440 (new test `:854`) |
+| 7 | Forced-colours axe on Chromium only | `if (browserName === 'chromium') await expectNoAxeViolations(page)` (`e2e/ui-refresh-training.spec.ts:619`), as `theme.spec.ts:444`; the done-row bar assertions run on every project. This also retires the pre-existing WebKit tab-bar contrast failure from fix round 1 (WebKit's Highlight pair is not a real forced-colours palette) |
+| 8 | Volume preview rows at 200% | The `li` wraps (`flex-wrap gap-x-3 gap-y-1`), the counts group is `ml-auto min-w-0 flex-wrap justify-end` without `shrink-0`, and the bar is a fixed `w-[56px] shrink-0` (`routines/VolumePreviewPanel.tsx:115`, `:118`, `:121`). At 200% text the counts drop under the muscle name |
+| 9 | Starter-program link in forced colours | `data-ui="control"` on the link (`programs/TrainHubProgramSections.tsx:313`), so forced colours paint it ButtonFace/ButtonText with a ButtonText border, like a Button. The two other accent-button links got the same: Edit workout (`history/HistoryPage.tsx:334`) and the logger's not-found Back to Train (`logger/WorkoutLoggerPage.tsx:489`, which also moves to the 8 px button radius). New test (`:763`): /train with no program, light and dark forced colours, 390 and 1440 px, axe clean on desktop-chromium (skipped on WebKit like item 7) |
+| 10 | Overflow audit | Table below; new test `:785` visits the 7 routes at 320×568 and 390×844 with 200% text |
+| 11 | Rows above the fold | **7** on desktop-chromium and iphone-webkit; assertion now `>= 7` (`:278`); details below |
+
+### Overflow at 200% text (page overflow, px)
+Measured by the route test on desktop-chromium and iphone-webkit (same numbers on both). "Map" is how far the
+MuscleMap's own figure reaches past the viewport; no other box passes it.
+
+| Route | 320 px | 390 px | Cause |
+|---|---|---|---|
+| /train | 0 | 0 | — |
+| /train/routines | 0 | 0 | — |
+| /train/routines/$id | 56 | 21 | Map only: the "Back" `figure` of `[data-ui="muscle-map"]` in VolumePreviewPanel (192 px wide at 200%) |
+| /train/programs | 0 | 0 | — |
+| /train/programs/$id | 56 | 21 | Map only: same figure, same VolumePreviewPanel |
+| /train/history | 0 | 0 | — |
+| /train/workout/$id (completed) | 0 | 0 | — |
+| /train/workout/$id (active) | 0 | 0 | Covered by the header and strip reflow test (`:355`) |
+
+The test fails if any box outside the map reaches past the viewport, or if page overflow is larger than the map's own
+reach; each map reach is recorded as a `muscle-map-overflow` annotation. The map's card (the volume preview
+`section`) is 296 px wide at 320 px and 366 px at 390 px, with no `overflow: hidden` anywhere above the map. UI-muscles'
+container query sizes the figures; once it is merged both pages should read 0, and the test can drop the allowance.
+
+### Rows above the fold (390×844, two exercises, wake lock held)
+Part A hides the floating active-workout bar on the logger route, so the "Active session controls" aside is empty
+(the test now expects it hidden) and the fold is the top of the tab bar, 787 px.
+
+| Project | Header bottom | Row bottoms (px) | Rows | Margin under the 7th |
+|---|---|---|---|---|
+| desktop-chromium | 119 | 290, 338, 386, 434, 668, 716, **764**, 812 | 7 | 23 px |
+| iphone-webkit | 119 | 287, 335, 383, 431, 662, 710, **758**, 806 | 7 | 29 px |
+
+An 8th row would need 25 px more (Chromium). The long-name logger (two-line clamped name, header 142 px) ends its 7th
+row at 787 px, exactly on the fold, on both projects; the test uses the short name, as before.
+
+### Bundle
+`npm run check:bundle`: **184.47 KB gzip** initial route (raw 548.20 KB), preload lists 0.08 KB. Within the 184.60 cap
+and under the expected ~184.50. PageHeader and Card were already in the initial chunk (Today); the training pages are
+lazy.
+
+### Checks
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `npm run lint:changed` (111 files since the integration branch) | PASS, 0 problems |
+| `npx prettier --check` on the changed files | PASS |
+| Vitest: training-ui, training-logger, training-fixround, `logger/hv1-integration`, `history/hv1-dst`, `routines/hv2-integration`, `programs/b6b1-integration`, `progression/b6b2-integration`, `logger/WorkoutKpiStrip`, `share/share` | 10 files, 97 tests PASS |
+| `npm run build`, `npm run check:bundle` | PASS, 184.47 KB |
+| `e2e/ui-refresh-training.spec.ts`, desktop-chromium | 20 passed (3.1 min) |
+| `e2e/ui-refresh-training.spec.ts`, iphone-webkit (`nice -n 10`) | 18 passed, 2 skipped (the /train forced-colours axe tests, Chromium only) (6.0 min) |
+| `e2e/training-logger.spec.ts` | 5 passed |
+| `e2e/training-routines.spec.ts` | 2 passed |
+| `e2e/training-programs.spec.ts` | 6 passed |
+| `e2e/training-setrow-reflow.spec.ts` | 1 passed |
+| `e2e/training-share.spec.ts` | 1 passed |
+
+The first desktop-chromium run of `ui-refresh-training` had 2 failures, both from my own test changes, not flakes:
+the rows test still waited for the session-controls aside to be visible (Part A now hides it on the logger), and
+the new route test failed on the map-only overflow above before it allowed the map's reach. After the fixes both
+passed alone, then the whole spec passed on both projects.
+
+### Screenshots
+All retaken on the B8 tip (6130a64 code), in `.shots/UI-refresh/B/` (not committed; the tools are in `tools/`).
+- `after/`: 132 files. 11 pages (train-hub, routines, routine-detail, programs, program-detail, history, logger,
+  logger-scrolled, plates, add-exercise, finish-summary) at 390x844, 1440x900 and 320x700, each in light, dark,
+  forced-light and forced-dark. All three shot runs passed (6/6 each).
+- `after-long/`: 6 files, the logger with long exercise names at the three sizes, light and dark.
+- `contact-sheet.png`: rebuilt from the new set.
+
+Notable shots:
+- `history-1440x900-light.png`: the preview is on `Card`, with Edit, Repeat (disabled while a workout is open) and
+  Delete, and the "Resume workout" link styled as a control.
+- `finish-summary-320x700-light.png`: the sheet fits 320 with no horizontal scroll; the KPI tiles wrap their labels,
+  and "Share summary card" and Done share the footer.
+- `routine-detail-390x844-light.png`: PageHeader, the wrapped toolbar and the volume preview rows with the 56 px bar.
+- `train-hub-390x844-forced-dark.png`: forced colours keep the tiles, links and tab bar readable, with the active tab
+  in Highlight.
+- `logger-390x844-light.png` and `after-long/logger-390x844-light.png`: 7 set rows above the tab bar.
+
+### For the coordinator
+- Nothing needs Part A. UI-muscles' merge will turn the two map-only overflows to 0; then the finish-sheet test's map
+  hiding and the route test's map allowance can go.
+

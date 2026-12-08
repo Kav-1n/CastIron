@@ -4,22 +4,14 @@
  */
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import {
-  Archive,
-  ChevronLeft,
-  Copy,
-  FolderPlus,
-  Pencil,
-  Play,
-  Plus,
-  RotateCcw,
-} from 'lucide-react';
+import { Archive, Copy, FolderPlus, Pencil, Play, Plus, RotateCcw } from 'lucide-react';
 import { NAME_MAX, normalizeText, type TableRecord } from '@castiron/core/schema';
 import { isReadOnlyRecord, useSettings } from '@/db';
 import { formatDuration } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { ModalDialog } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { SplitPane } from '@/ui/SplitPane';
 import { TextField } from '@/ui/TextField';
 import { ToggleButton } from '@/ui/ToggleButton';
@@ -33,7 +25,7 @@ import { PROGRAM_COPY, ROUTINE_COPY, type ReadinessScore } from '../progression/
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { parseRoutinesSearch } from '../routes';
 import { IconAction } from '../components/IconAction';
-import { INTERACTIVE, PAGE_TITLE } from '../components/look';
+import { INTERACTIVE } from '../components/look';
 import { ROUTINE_ESTIMATE_COPY } from './copy';
 import {
   activeRoutineFolders,
@@ -512,19 +504,11 @@ export function RoutinesPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <div className="flex items-center gap-2">
-          <Link
-            to="/train"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-            <span>Train</span>
-          </Link>
-          <h1 className={PAGE_TITLE}>Routines</h1>
-        </div>
-
-        <div className="flex items-center gap-2">
+      <PageHeader
+        sticky
+        title="Routines"
+        backLink={{ to: '/train', label: 'Train' }}
+        actions={
           <Button
             variant="primary"
             size="sm"
@@ -543,13 +527,13 @@ export function RoutinesPage() {
           >
             {ROUTINE_COPY.newRoutine}
           </Button>
-        </div>
-      </header>
+        }
+      />
 
       <div className="p-4 lg:p-6">
         <SplitPane
           variant="sidebar-detail"
-          className="lg:grid-cols-[340px_minmax(0,1fr)]"
+          listWidth="340px"
           primary={listPane}
           secondary={editorPane}
         />

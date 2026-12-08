@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useSyncStatus } from '@/sync/status';
 import { ListGroup, ListRowContent } from '@/ui/Card';
+import { PageHeader } from '@/ui/PageHeader';
 import { SyncBadge, getSyncBadgeCopy } from '@/ui/SyncBadge';
 import type { MoreLinkContribution, MoreLinkGroup } from './contributions';
 import { useAppRegistry } from './registry';
@@ -135,7 +136,7 @@ function ContributedMoreRow({ item }: { readonly item: MoreLinkContribution }) {
   return (
     <ShellLink
       to={item.to}
-      className="block no-underline transition-colors hover:bg-surface-interactive"
+      className="block no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover"
     >
       <ListRowContent
         title={item.title}
@@ -171,7 +172,7 @@ export function MoreHub() {
             <ShellLink
               key={item.id}
               to={item.to}
-              className="block no-underline transition-colors hover:bg-surface-interactive"
+              className="block no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover"
             >
               <ListRowContent
                 title={item.title}
@@ -191,14 +192,15 @@ export function MoreHub() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center justify-between gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-          More
-        </h1>
-        <div className="lg:hidden">
-          <SyncBadge status={syncStatus} compact />
-        </div>
-      </header>
+      <PageHeader
+        title="More"
+        sticky
+        actions={
+          <div className="lg:hidden">
+            <SyncBadge status={syncStatus} compact />
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-6 p-4 lg:grid-cols-2 lg:items-start lg:p-6">
         {renderGroup('tracking', 'Tracking & Library')}

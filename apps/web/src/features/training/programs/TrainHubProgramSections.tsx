@@ -310,6 +310,7 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to="/train/programs"
+              data-ui="control"
               className="inline-flex min-h-[48px] items-center gap-2 rounded-[8px] bg-accent px-4 text-[length:var(--text-base)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover motion-safe:transition-colors"
             >
               <Calendar className="h-4 w-4" aria-hidden="true" />

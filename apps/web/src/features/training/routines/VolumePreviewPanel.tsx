@@ -106,18 +106,19 @@ export function VolumePreviewPanel({
               });
               const band = mode === 'weekly' ? weeklyBandLabel(sets) : null;
               // A graphite bar of the muscle's share of the busiest muscle; decorative, the set
-              // count beside it carries the value.
+              // count beside it carries the value. The row wraps at 200% text: the counts drop
+              // under the name, and the bar keeps its 56 px.
               const share = Math.max(0.04, sets / (entries[0]?.sets ?? sets));
               return (
                 <li
                   key={muscle}
-                  className="flex min-h-[36px] items-center justify-between gap-3 py-1.5 text-[length:var(--text-sm)]"
+                  className="flex min-h-[36px] flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5 text-[length:var(--text-sm)]"
                 >
                   <span className="min-w-0 font-semibold text-fg">{MUSCLE_LABELS[muscle]}</span>
-                  <span className="flex shrink-0 items-center gap-2 tabular-nums">
+                  <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-0.5 tabular-nums">
                     <span
                       aria-hidden="true"
-                      className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-sunken forced-colors:hidden"
+                      className="h-1.5 w-[56px] shrink-0 overflow-hidden rounded-full bg-surface-sunken forced-colors:hidden"
                     >
                       <span
                         className="block h-full rounded-full bg-line-control"

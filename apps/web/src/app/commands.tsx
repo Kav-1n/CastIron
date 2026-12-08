@@ -1,7 +1,6 @@
 import {
   Suspense,
   createContext,
-  lazy,
   useCallback,
   useContext,
   useEffect,
@@ -12,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Key } from 'react-aria-components';
+import { retryableLazy } from '@/lib/quietLazy';
 import { readBooleanStorage, subscribeDeviceKey, writeBooleanStorage } from '@/lib/storage';
 import {
   restoreFocusAfterModalClose,
@@ -28,7 +28,7 @@ import type {
 } from './contributions';
 import { normalizeKeyCombo, useAppRegistry } from './registry';
 
-const LazyCommandOverlays = lazy(() =>
+const LazyCommandOverlays = retryableLazy(() =>
   import('./CommandOverlays').then((mod) => ({ default: mod.CommandOverlays })),
 );
 

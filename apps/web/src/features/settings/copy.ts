@@ -19,7 +19,6 @@ export const SETTINGS_COPY = {
   aboutReadLicenseLabel: 'Read the licence',
   aboutReadLicenseHref: 'https://www.gnu.org/licenses/agpl-3.0.html',
   appearanceTitle: 'Appearance',
-  appearanceLabel: 'Theme',
   appearanceDescription: 'Follows this device by default. Stored on this device only.',
   appearanceSystem: 'System',
   appearanceLight: 'Light',

@@ -1,0 +1,335 @@
+# Hand-off Note: `UI-refresh` Part A (Graphite Grid Shell, Navigation, Today, Shared `ui/`, TD-4)
+
+- **Branch:** `Kav1n/ui-refresh-a` (merged with `Kav1n/feat-fitness-nutrition-app` at `dbb8740`: P2b, K37, K38, CH-1 + CH-1 nits, P3)
+- **Author:** gemini-4-neon-high
+- **Reviewer:** claude-opus-5-5-high
+- **Status:** Complete (A1–A8 + routed follow-ups + coordinator additions). A9 (optional Today glyph discs) dropped because `UI-glyphs` awaits Kavin's approval.
+
+---
+
+## 1. Outcome
+
+Delivered the **Graphite Grid Lavender** restyle for the shared UI kit, shell, navigation, and Today hub, plus both TD-4 Today charts, zero-CLS lazy loading on Today, and all routed follow-ups and coordinator additions:
+
+- **A1 Shared `ui/` & tokens:** Added `--text-2xs: 0.6875rem`, `--tracking-caps: 0.06em`, `--bp-rail: 1200px` (mirrored as `--breakpoint-rail: 75rem` in `app/styles.css`), updated `--sidebar-w: 248px`, `2px` focus rings, forced-colours highlight-card rule (`[data-ui='card'][data-highlight='true'] { border-left: 3px solid Highlight; }`), and forced-colours `ButtonFace`/`ButtonText` on buttons/controls (eliminating dark forced-colours contrast failures). Restyled `Card` (wrapping header with up to 3 buttons, zero truncation at 320 px, optional `headerVariant="banded"`, 3 px lavender left bar on `variant="highlight"`), `Sheet`/`ModalDialog` (`min-h-0` inner dialog + scroll container), `Button` (8 px radius, `motion-safe:` transitions, P2b minor 4 pre-mounted polite `role="status"` live region before press), `SegmentedControl` (`UI-theme` nit N1 APG arrow-key immediate selection + `aria-labelledby`), `ToggleButton` (`max-w-full` wrapping at 320 px / 200% text), `ListGroup`/`ListRowContent` (caps heading, 52 px rows, `tabular-nums`), `Banner` (3 px left accent), inputs, `Tabs`, `Switch`, `Progress`, `Feedback`, `SyncBadge`, `DateStrip`, and `Menu`.
+- **A2 `PageHeader` (`ui/PageHeader.tsx`):** Wrapping `h1` header with optional subtitle, 44×44 back link with accessible name, actions (`inline` / `stacked-mobile`), optional `below` slot, and optional `sticky` chrome. Adopted in header lines of Today, Body, Targets, Nutrition Library, Account, More, Diary, and `progress/chrome.tsx`.
+- **A3 Shell & navigation (`app/Shell.tsx`):** Recessed `248px` desktop sidebar (`--surface-sunken`) with 3 px lavender left bar + bold weight active state; phone bottom tab bar migrated from `grid-cols-5` to an overflow-safe flex bar (`min-w-[max(20%,44px)] flex-1 shrink-0`) with 3 px top active indicator so all 5 tabs fit evenly at 100% and never overlap or clip at 200% text on 390/320 px; `ActiveWorkoutBar` restyled.
+- **A4 Today header, toolbar, desktop rail & copy:** Full non-truncating `h1` across 320/360/390/430 px with Customize pinned right so sync-label changes never shift its position; desktop 1-row toolbar vs phone responsive grid (`minmax(min(8.5rem,100%),1fr)`); `rail:` (`>= 1200 px`) 2-region grid (`minmax(0,1fr)` main + `336px` `<aside>` rail holding `body.weightTrend` and `progress-summary` via `features/today/layout.ts`); DOM order == visual order; strings moved to `features/today/copy.ts` (+ lazy `copy.sheet.ts`).
+- **A5 Today CLS & K36 unload guard:** Replaced `fallback={null}` with exact per-breakpoint height skeletons (`nutrition/lazy.tsx`, `training/hosts.tsx`, `body/TodayCardEntry.tsx`, `progress/TodayCardEntry.tsx`, `app/router.tsx`), matched inner loading skeletons to eliminate double-bounce shifts, and added lazy boot-time notice prediction (`features/today/noticeHints.ts`) so due notices reserve height via CSS `:empty` before first paint. Moved `quietChunk`/`retryableLazy` to `lib/quietLazy.ts` (keeping `features/nutrition/lazyChunk.ts` as a re-export) and wrapped all component-level `React.lazy()` calls across the app.
+- **A6 Today cards:** Restyled `NutritionCard`, `TrainingTodayCard`, `TodayWeightCard`, `progress/TodayCard`, `InstallTodayCard`, `KitCheckTodayCard`, and `TargetsSetupCard` with Graphite Grid typography, caps micro-labels, `tabular-nums`, and calm hierarchy while keeping all existing roles, names, and `data-testid`s.
+- **A7 TD-4 Weight trend sparkline:** Extracted `Sparkline` from `MeasurementsPanel.tsx` into `features/body/Sparkline.tsx` (`MeasurementsPanel.tsx` only removed the moved code and imported it). Added a 30-day fixed-size inline SVG sparkline (`role="img"`, neutral `lib/format.ts` 30-day summary, end dot) with a disclosed native `<table>` (`PR-6`) to `TodayWeightCard.tsx`; hidden in Numbers-light (`WB-2`); fewer than 2 points shows text only (no flat line).
+- **A8 TD-4 Weekly training bars:** Added pure `features/progress/today/weekTrainingBars.ts` counting completed working sets per day from `useWeeklyVolume().recentSets` (warm-ups excluded, following `weekStart`, DST-safe via `weekDays`/`dateFromDay`), labelling empty past days `"No workout"`, future days `null` (`"Upcoming"`), and marking today with both `MiniBarChart`'s bar outline and a bold `"Today"` label. Rendered via CH-1's `@/ui/MiniBarChart` (imported by file, unchanged, 100% lazy out of the initial route).
+- **A9 (optional):** Dropped — `UI-glyphs` is awaiting Kavin's approval.
+- **Routed follow-ups & coordinator additions:**
+  - `UI-theme` nit N1 (`SegmentedControl` APG arrow-key selection) and N2 (`GeneralSettingsSection.tsx` label wiring only, preserving K38's `role="status"` update span).
+  - `P2b` minor 4 (`Button.tsx` pre-mounted polite live region before press).
+  - **Coordinator handoff (2026-12-08 08:50 UTC):** Extended `ActiveWorkoutBar`'s logger-route hide rule from desktop-only to every width (returns `null` on its own active workout logger route while no rest timer runs and no completed banner shows; removed unused `useIsDesktop` import). Updated `ActiveWorkoutBar.test.tsx`.
+  - **Coordinator handoff `Q1-BUG-1` (2026-12-08 09:08 UTC):** Updated `ActiveWorkoutBar` rest-timer button `aria-label`s to `"−15s — Subtract 15 seconds from rest timer"` and `"+15s — Add 15 seconds to rest timer"` (WCAG 2.5.3 Label in Name, keeping `"Subtract 15 seconds"` / `"Add 15 seconds"` for Part B's tests). Proven with axe in `e2e/ui-refresh-today.spec.ts` on both logger and Today routes.
+
+---
+
+## 2. Files Changed
+
+- **Allowed Part A paths:**
+  - `apps/web/src/ui/`: `tokens.css`, `index.ts`, `PageHeader.tsx` (new), `PageHeader.test.tsx` (new), `Card.tsx`, `Dialog.tsx`, `Button.tsx`, `RadioGroup.tsx`, `ToggleButton.tsx`, `Banner.tsx`, `TextField.tsx`, `NumberField.tsx`, `Select.tsx`, `Tabs.tsx`, `Switch.tsx`, `Progress.tsx`, `Feedback.tsx`, `Menu.tsx`, `SyncBadge.tsx`, `DateStrip.tsx`, `components.test.tsx`, `tokens.contrast.test.ts`
+  - `apps/web/src/app/`: `styles.css`, `Shell.tsx`, `Shell.test.tsx`, `MoreHub.tsx`, `UpdateDeferralHost.tsx`, `boot.ts`, `commands.tsx`, `router.tsx`
+  - `apps/web/src/features/today/`: `TodayPage.tsx`, `TodayPage.test.tsx`, `CustomizeTodaySheet.tsx`, `copy.ts` (new), `copy.sheet.ts` (new), `layout.ts` (new), `noticeHints.ts` (new)
+  - `apps/web/src/features/nutrition/`: `today/NutritionCard.tsx`, `lazy.tsx` (Today fallbacks), `diary/DiaryPage.tsx` (header lines only), `library/LibraryPage.tsx` (header lines only)
+  - `apps/web/src/features/training/`: `today/TrainingTodayCard.tsx`, `components/ActiveWorkoutBar.tsx`, `components/ActiveWorkoutBar.test.tsx` (coordinator addition), `components/ActiveWorkoutSlot.tsx`, `hosts.tsx`
+  - `apps/web/src/features/body/`: `Sparkline.tsx` (new), `Sparkline.test.tsx` (new), `MeasurementsPanel.tsx` (only moved `Sparkline` out & imported), `TodayWeightCard.tsx`, `TodayCardEntry.tsx`, `TodayCard.test.tsx`, `BodyPage.tsx` (header lines only)
+  - `apps/web/src/features/progress/`: `TodayCard.tsx`, `TodayCardEntry.tsx`, `TodayCard.test.tsx`, `today/weekTrainingBars.ts` (new), `today/weekTrainingBars.test.ts` (new), `chrome.tsx` (header lines only)
+  - `apps/web/src/features/settings/today/InstallTodayCard.tsx`, `apps/web/src/features/targets/TargetsPage.tsx` (header lines only), `apps/web/src/features/account/AccountPage.tsx` (header lines only)
+  - `e2e/`: `ui-refresh-today.spec.ts` (new), `theme.spec.ts` (N1/N2 assertions added to Appearance test)
+  - `docs/design/`: `tokens.css`, `tokens.md`, `components.md`, `ia.md`, `screens/today.md`, `tools/contrast.mjs`
+  - `docs/notes/UI-refresh-A.md` (this note)
+- **Explicit coordinator exceptions (authorized in dispatch prompt / 2026-12-08 09:00 UTC reply):**
+  - K36 unload guard: `apps/web/src/lib/quietLazy.ts` (new), `apps/web/src/lib/quietLazy.test.tsx` (new), `apps/web/src/features/nutrition/lazyChunk.ts` (re-export), lazy imports only in `features/targets/lazyParts.tsx`, `features/targets/checkin/lazyParts.tsx`, `features/settings/hosts.tsx`, `features/account/hosts.tsx`, and `features/training/hosts.tsx`.
+  - `UI-theme` nit N2: `apps/web/src/features/settings/sections/GeneralSettingsSection.tsx` (label wiring only; K38 `role="status"` update span preserved).
+  - `apps/web/vite.config.ts`: added `quietLazy` to `lib/` alternation (dispatch prompt) and `PageHeader` to `ui/` alternation (coordinator decision, 2026-12-08 09:00 UTC) of `shell-shared`; no other `vite.config.ts` changes.
+
+---
+
+## 3. Bundle & Transfer Figures
+
+- **Merged base (`Kav1n/feat-fitness-nutrition-app` at `dbb8740`):** `182.99 KB` gzip initial route.
+- **Part A (`HEAD`):** **`184.16 KB` gzip** (`547.23 KB` raw; **`+1.17 KB`** over `182.99 KB`; `15.84 KB` headroom under the 200 KB hard budget).
+- **Cap decision (coordinator, 2026-12-08 09:00 UTC):** Approved adding `PageHeader` to `shell-shared` in `apps/web/vite.config.ts` and raised Part A's initial-route cap to **`+1.30 KB`** (`<= 184.29 KB` gzip). `npm run check:bundle` passes including the `shell-shared` acyclic static import graph check (`Shell-shared static import graph: acyclic (1 chunk)`).
+- **Breakdown of `+1.17 KB` initial-route delta (before `PageHeader` in `shell-shared` it was `184.61 KB`, `+1.62 KB`; moving `PageHeader` into `shell-shared` saved `0.45 KB`):**
+  - `shell-shared` (`PageHeader` + `quietLazy` + `Button` pre-mounted live region) minus removed `lazyChunk.js`: **`+0.47 KB`** (`33.78 KB` vs `32.79 + 0.51 = 33.30 KB`)
+  - `index.js` (`TodayPage` rail/layout/copy + `router.tsx` Settings fallback + `boot.ts` lazy `noticeHints` hook): **`+0.52 KB`** (`68.00 KB` vs `67.48 KB`)
+  - `Shell.js` (recessed 248 px sidebar active bar + 200%-text bottom tab bar): **`+0.09 KB`** (`5.17 KB` vs `5.08 KB`)
+  - `commands.js` (A5 `TodayCardEntry`/`nutrition/lazy.tsx` fallback heights): **`+0.10 KB`** (`8.03 KB` vs `7.93 KB`)
+  - TD-4 (`Sparkline.tsx` and `MiniBarChart.tsx`): **`+0.00 KB`** in the initial route (verified in `apps/web/node_modules/.vite/chunk-modules.json`: `MiniBarChart` is in `assets/MiniBarChart-*.js` and `Sparkline` is in `assets/Sparkline-*.js`).
+- **Today first-screen JS transfer (initial route + all lazy chunks loaded on `/today` with rich seeded data, SW blocked):**
+  - `390×844`: **`390.20 KB` gzip** (`1103.09 KB` raw, 155 chunks) — **`386.07 KB` gzip** without `MiniBarChart` (`4.13 KB` gzip); includes `Sparkline` (`0.53 KB` gzip) and `noticeHints` (`0.85 KB` gzip).
+  - `1440×900`: **`390.18 KB` gzip** (`1103.07 KB` raw, 155 chunks) — **`386.05 KB` gzip** without `MiniBarChart` (`4.13 KB` gzip).
+- **Lazy Today card chunk sizes (gzip):**
+  - `NutritionCard`: `0.96 KB` (`1.83 KB` raw)
+  - `WaterCard`: `0.29 KB` (`0.43 KB` raw)
+  - `TrainingTodayCard`: `2.15 KB` (`5.82 KB` raw)
+  - `TodayWeightCard`: `1.95 KB` (`5.11 KB` raw) + `Sparkline`: `0.52 KB` (`0.84 KB` raw)
+  - `progress/TodayCard` (with `weekTrainingBars.ts`): `1.63 KB` (`3.62 KB` raw) + `MiniBarChart`: `4.13 KB` (`12.96 KB` raw)
+  - `InstallTodayCard`: `0.86 KB` | `KitCheckTodayCard`: `0.74 KB` | `TodayCards`: `0.54 KB` | `noticeHints`: `0.84 KB`
+  - `WorkoutLoggerPage`: `33.01 KB` (`109.15 KB` raw)
+
+---
+
+## 4. CLS Medians (A5 — Chromium, 5 Cold Loads per State × Viewport)
+
+Target: `< 0.05` (baseline on `UI-theme` review was `0.129` at 390×844). All 8 medians and all 40 individual cold runs are well below `0.05`:
+
+| Viewport | State | Median CLS | 5 Cold Runs | Status |
+|---|---|---:|---|---|
+| `390×844` | `default` | **`0.0149`** | `0.0149, 0.0149, 0.0065, 0.0149, 0.0120` | PASS |
+| `390×844` | `numbers-light` | **`0.0149`** | `0.0122, 0.0058, 0.0149, 0.0149, 0.0149` | PASS |
+| `390×844` | `notice-due` | **`0.0015`** | `0.0015, 0.0014, 0.0015, 0.0015, 0.0014` | PASS |
+| `390×844` | `empty` | **`0.0105`** | `0.0105, 0.0155, 0.0105, 0.0105, 0.0093` | PASS |
+| `1440×900` | `default` | **`0.0095`** | `0.0082, 0.0067, 0.0108, 0.0095, 0.0106` | PASS |
+| `1440×900` | `numbers-light` | **`0.0066`** | `0.0087, 0.0038, 0.0066, 0.0066, 0.0078` | PASS |
+| `1440×900` | `notice-due` | **`0.0060`** | `0.0068, 0.0068, 0.0024, 0.0060, 0.0032` | PASS |
+| `1440×900` | `empty` | **`0.0066`** | `0.0060, 0.0050, 0.0066, 0.0090, 0.0071` | PASS |
+
+---
+
+## 5. Tokens Added & Verified Contrast Ratios
+
+No new colour tokens were added. Shape/type/breakpoint tokens added to both `apps/web/src/ui/tokens.css` and `docs/design/tokens.css` (byte-identical):
+- `--text-2xs: 0.6875rem`, `--tracking-caps: 0.06em`, `--bp-rail: 1200px` (`--breakpoint-rail: 75rem` in `apps/web/src/app/styles.css`, verified emitted in built CSS), `--sidebar-w: 248px`.
+- Extended `docs/design/tools/contrast.mjs` & `tokens.contrast.test.ts` with 3 `--surface-sunken` pairs (`480/480` checks PASS):
+  - `--text-secondary` on `--surface-sunken`: Light `6.63:1`, Light HC `11.99:1`, Dark `8.26:1`, Dark HC `14.38:1` (min `4.5:1` / `7.0:1` HC) — PASS
+  - `--text-tertiary` on `--surface-sunken`: Light `4.89:1`, Light HC `8.86:1`, Dark `6.20:1`, Dark HC `11.18:1` — PASS
+  - `--accent` on `--surface-sunken`: Light `5.84:1`, Light HC `9.39:1`, Dark `8.51:1`, Dark HC `10.82:1` (min `3.0:1` / `4.5:1` HC) — PASS
+
+---
+
+## 6. Checks & Tests Run
+
+- `cmp docs/design/tokens.css apps/web/src/ui/tokens.css` — PASS (byte-identical)
+- `node docs/design/tools/contrast.mjs` — PASS (78 contrast pairs × 4 themes + 84 CVD pairs = 480 checks, 14 `data-ui` hooks matched)
+- `npm run typecheck` — PASS (all workspaces + root + `e2e/tsconfig.json`, 0 errors)
+- `npm run lint:changed` — PASS (72 changed files, 0 errors, 0 warnings)
+- `npx prettier --check` on changed files — PASS
+- `npm run build && npm run check:bundle` — PASS (`184.16 KB` gzip, `15.84 KB` headroom, acyclic `shell-shared`)
+- `node --test scripts/check-bundle.test.ts` — PASS (22/22)
+- Vitest (21 Part A files, `--maxWorkers=2`): **21/21 files, 132/132 tests PASS** (`ui/components.test.tsx`, `ui/PageHeader.test.tsx`, `ui/tokens.contrast.test.ts`, `ui/MiniBarChart.test.tsx`, `lib/quietLazy.test.tsx`, `nutrition/lazyChunk.test.tsx`, `app/Shell.test.tsx`, `app/boot.test.ts`, `app/RouteErrorScreen.test.tsx`, `today/TodayPage.test.tsx`, `today/CustomizeTodaySheet.test.tsx`, `today/todayCardsStorage.test.ts`, `body/TodayCard.test.tsx`, `body/Sparkline.test.tsx`, `body/WeightTrendCard.test.tsx`, `progress/TodayCard.test.tsx`, `progress/today/weekTrainingBars.test.ts`, `progress/chrome.test.tsx`, `training/components/ActiveWorkoutBar.test.tsx`, `settings/sections/GeneralSettingsSection.test.tsx`, `settings/settings-screens.test.tsx`).
+- Playwright `desktop-chromium` (`--workers=1`, single spec per run):
+  - `e2e/ui-refresh-today.spec.ts` — 7/7 PASS (CLS guard, rail/1199/Customize, full h1 320–430 px + Customize stability, 200%-text tab bar + 0 px page overflow at 390/320 px, TD-4 sparkline & bars + Numbers-light, axe light/dark/forced-colours, Q1-BUG-1 rest-timer axe + phone logger bar hide)
+  - `e2e/shell.spec.ts` — 20/20 PASS
+  - `e2e/smoke.spec.ts` — 9/9 PASS
+  - `e2e/theme.spec.ts` — 20/20 PASS (including K26 forced-colours, Light/Dark/HC axe, N1 arrow-key selection & N2 radiogroup labels)
+  - `e2e/nutrition-today.spec.ts` — 3/3 PASS
+  - `e2e/body-weight.spec.ts` — 20/20 PASS
+  - `e2e/progress-overview.spec.ts` — 10/10 PASS
+  - `e2e/settings-general.spec.ts` — 3/3 PASS
+  - `e2e/training-logger.spec.ts` — 5/5 PASS
+  - `e2e/charts.spec.ts` — 19/19 PASS (including Diary `/food` CLS checks after tuning `PageHeader` flex-1 + gap-x-2)
+  - `e2e/db-csp.spec.ts` — 1/1 PASS
+  - `e2e/checkin-states.spec.ts` — 12/12 PASS
+  - `e2e/wellbeing-wellbeing.spec.ts` — 8/8 PASS
+  - `e2e/onboarding-flow.spec.ts` — 9/9 PASS
+  - `e2e/nutrition-diary.spec.ts` — 6/6 PASS
+  - `e2e/nutrition-library.spec.ts` — 12/12 PASS
+  - `e2e/targets-editor.spec.ts` — 11/11 PASS
+  - `e2e/account-flows.spec.ts` — 6/6 PASS
+  - `e2e/body-measure.spec.ts` — 16/16 PASS
+- Playwright `iphone-webkit` (`nice -n 10`, `--workers=1`, single spec per run):
+  - `e2e/ui-refresh-today.spec.ts` — 6/6 PASS (1 Chromium-only CLS test skipped)
+  - `e2e/training-logger.spec.ts` — 5/5 PASS
+  - `e2e/shell.spec.ts` — 20/20 PASS
+
+---
+
+## 7. Screenshots (for Kavin's Review)
+
+Captured **41 PNG screenshots + `contact-sheet.png`** in `.shots/UI-refresh/A/` (gitignored):
+- Light & dark at `390×844` and `1440×900` for Today, More, Body, Targets, Nutrition Library, Account, Diary, Progress, and Settings General (36 shots).
+- Today at `320×844` (light & dark, 2 shots) and forced colours (`1440` light/dark + `390` dark, 3 shots).
+- Contact sheet: `.shots/UI-refresh/A/contact-sheet.png`.
+
+---
+
+## 8. Decisions, Unverified Items & Follow-ups
+
+- **Decisions:**
+  - Loaded Today's boot-time notice-hint check dynamically (`features/today/noticeHints.ts`) only when booting on `/` or `/today`, keeping non-Today routes free of notice-prediction bytes while achieving `0.0015–0.0060` CLS in `notice-due`.
+  - Split `CustomizeTodaySheet` copy into `features/today/copy.sheet.ts` so lazy sheet copy does not enter eager `todayCardsStorage.js`.
+  - Kept `PageHeader`'s title container `flex-1` with `gap-x-2` so `/food` Diary's title + `CompletenessPill` + menu stay on one line at 390 px without triggering a 52 px header-wrap shift when completeness loads.
+  - Added `max-w-full whitespace-normal` to `ToggleButton` so `"Show data table"` wraps cleanly with 0 px overflow at 320 px × 200% text.
+- **Unverified (environment limits):** Real iPhone hardware (Dynamic Type scaling, standalone safe-area inset, iOS Taptic feedback), WebKit CLS (no Layout Instability API), and VoiceOver screen-reader testing.
+- **Follow-ups:**
+  - **A9:** Optional 32 px glyph discs on Today's workout card once `UI-glyphs` receives Kavin's approval.
+  - **Part B (B8):** After Part A merges, Part B merges the integration branch, moves `HistoryPage` back onto `Card`, removes `FinishSummarySheet`'s `max-h` workaround, adopts `PageHeader` across training screens, and re-measures B3 rows-above-the-fold with `ActiveWorkoutBar` hidden on its own logger route at phone width.
+  - **Q1:** Remove `test.fixme` on `Q1-BUG-1` once both branches merge.
+
+---
+
+## Fix round 1
+
+Addressed all 4 major issues, 3 minor issues, 8 assigned nits (1, 2, 3, 4, 7, 8, 9, 10), 2 coordinator additions
+(SplitPane `listWidth` prop and ActiveWorkoutBar `"Rest complete"` banner test), and the K36 WebKit addendum from
+`origin/Kav1n/ui-refresh-a-review:docs/notes/UI-refresh-A-review.md` (`05947c8`) and `msg_83aaa28eb645`.
+
+### 1. Per-issue status
+
+1. **Major — Check-in-due and low-intake notice hints & ID drift:** FIXED.
+   - Added Today-owned typed unions (`TODAY_NOTICE_CARD_IDS` / `TodayNoticeCardId`, `TodayRailCardId`) in
+     `apps/web/src/features/today/layout.ts` and a registry verification test in
+     `apps/web/src/features/today/noticeHints.test.ts` that imports every feature's `contributions` and asserts every
+     hint ID and rail ID is registered with the right order band.
+   - Fixed `'targets.checkInDue'` -> `'checkin.due'` and added `'targets.lowIntake'` (order 5) in
+     `apps/web/src/features/today/noticeHints.ts`.
+   - Shared predicates where ESLint feature boundaries and the lazy chunk graph allow (all inside lazy `noticeHints`,
+     zero cycles): `isIosSafari` / `isStandalone` / `installDismissedUntil` from `@/lib/install` (`settings.install`),
+     `isCheckInDue` from `@castiron/core/nutrition` (`checkin.due`), and `GOAL_RULE` / `LOW_INTAKE_RULE` /
+     `lowIntakeCheckIn` from `@castiron/core/nutrition` plus `getNutritionDaily` from `@/db` (`targets.lowIntake`).
+     `targets.setup` and `account.kitCheck` mirror their cards locally without cross-feature internal imports (fixed
+     `account.kitCheck` snooze boundary to `snoozedUntil < today` with `isDay`).
+   - Added `check-in-due` (`readyUser()`) and `low-intake` (`lowIntakeDiary()`) states to the Chromium CLS guard in
+     `e2e/ui-refresh-today.spec.ts`; tuned notice slot height (`150px` default, `268px / 208px` for low-intake) and
+     `NutritionCard` skeleton (`283px / 299px` outer, `192px / 196px` inner in `features/nutrition/lazy.tsx` and
+     `features/nutrition/today/NutritionCard.tsx`).
+2. **Major — Stale boot hints leaving an empty grey box:** FIXED.
+   - Replaced `getTodayNoticeHints()` with `consumeTodayNoticeHints()` in `apps/web/src/app/boot.ts` (clears on a
+     microtask so StrictMode's synchronous double-render in dev sees the same set while later Today mounts receive an
+     empty set), consumed via `useState(consumeTodayNoticeHints)` in `apps/web/src/app/router.tsx`.
+   - In `apps/web/src/features/today/TodayPage.tsx`, `hintsActive` settles to `false` after 800 ms (and immediately on
+     `onClickCapture`), switching wrappers to `min-w-0 empty:hidden` so dismissal or later visits never show an empty
+     sunken box. Covered by unit tests (`boot.test.ts`, `TodayPage.test.tsx`) and probe b E2E test in
+     `e2e/ui-refresh-today.spec.ts` (390 and 1440).
+3. **Major — Prettier CI failure:** FIXED.
+   - Formatted `apps/web/src/features/today/layout.ts` and all edited files; `npm run format:check` passes across the
+     entire repository.
+4. **Major — Rail partition breaking Customize reorder on phone:** FIXED.
+   - Added synchronous `useIsRail()` (`useSyncExternalStore` on `matchMedia('(min-width: 75rem)')`) in
+     `apps/web/src/features/today/layout.ts`; `TodayPage.tsx` now partitions into main + `<aside>` rail only when
+     `isRail` is true, and renders a single user-ordered list below `75rem`.
+   - Added unit tests (`TodayPage.test.tsx`) and E2E checks at 390, 1199, and 1440 (`e2e/ui-refresh-today.spec.ts`)
+     verifying Customize reorder and visual/tab order at both widths.
+5. **Minor — Cold-load CLS guard:** FIXED.
+   - Updated `[A5]` in `e2e/ui-refresh-today.spec.ts` to create a fresh `BrowserContext` per run and call CDP
+     `Network.clearBrowserCache` across 5 runs for all 6 states × 2 viewports (60 cold loads).
+6. **Minor — Boot timeout on `noticeHints`:** FIXED.
+   - Wrapped `import('@/features/today/noticeHints').then((m) => m.computeTodayNoticeHints(db, snapshot))` in a 300 ms
+     `withTimeout` in `apps/web/src/app/boot.ts` that resolves to an empty set on timeout or rejection with zero
+     unhandled rejections (covered in `apps/web/src/app/boot.test.ts`).
+7. **Minor — Stacked empty notice grid gaps:** FIXED.
+   - Applied `min-w-0 empty:hidden` to non-reserved wrappers in `apps/web/src/features/today/TodayPage.tsx`, eliminating
+     the 48 px stacked gap above Nutrition (verified at 16–20 px in `e2e/ui-refresh-today.spec.ts`).
+8. **Nits 1, 2, 3, 4, 7, 8, 9, 10:** ALL FIXED (nits 5 and 6 deferred per coordinator).
+   - **Nit 1:** Dropped unused `export { Sparkline }` in `apps/web/src/features/body/MeasurementsPanel.tsx`.
+   - **Nit 2:** Removed dead `SETTINGS_COPY.appearanceLabel` in `apps/web/src/features/settings/copy.ts` (exception).
+   - **Nit 3:** Removed dead `px-2.5` from `ToggleButton` in `apps/web/src/features/body/TodayWeightCard.tsx`.
+   - **Nit 4:** Added `radius?: 'md' | 'lg'` to `LoadingSkeleton` in `apps/web/src/ui/Feedback.tsx` (tested in
+     `ui/components.test.tsx`) and used `radius="lg"` in `apps/web/src/features/nutrition/diary/WeekStrip.tsx:99`
+     (exception).
+   - **Nit 7:** Added `aria-hidden="true"` to the visible sparkline summary `<p>` in `TodayWeightCard.tsx` so the trend
+     is announced once via the SVG `role="img"`.
+   - **Nit 8:** Kept constant `'Data table'` label on the `aria-pressed` `ToggleButton` in `TodayWeightCard.tsx`
+     (updated `TodayCard.test.tsx` and `e2e/ui-refresh-today.spec.ts`).
+   - **Nit 9:** Added optional `xValues?: readonly number[]` to `apps/web/src/features/body/Sparkline.tsx` (tested in
+     `Sparkline.test.tsx`), passed day offsets via `diffDays` from `TodayWeightCard.tsx` (`TodayCard.test.tsx`), kept
+     index spacing default for `MeasurementsPanel` (`e2e/body-measure.spec.ts` 16/16 pass).
+   - **Nit 10:** Added `forced-colors:border-t-[Canvas]` on non-current mobile tab links (and
+     `forced-colors:border-l-[Canvas]` on non-current desktop sidebar links) in `apps/web/src/app/Shell.tsx` so only
+     the current tab shows the top indicator in forced colours (`e2e/ui-refresh-today.spec.ts` and `e2e/theme.spec.ts`
+     pass).
+9. **Coordinator addition — `ui/SplitPane` `listWidth` prop:** FIXED.
+   - Added `listWidth?: string` to `SplitPaneProps` in `apps/web/src/ui/SplitPane.tsx`, applied via `--split-list-w`
+     inside `lg:grid-cols-[var(--split-list-w,260px)_minmax(0,1fr)]` (`RoutinesPage.tsx` untouched). Unit tested in
+     `apps/web/src/ui/components.test.tsx`.
+10. **Coordinator addition — ActiveWorkoutBar `"Rest complete"` banner test:** FIXED.
+    - Added unit test in `apps/web/src/features/training/components/ActiveWorkoutBar.test.tsx` proving the bar stays
+      visible on its own logger route while `"Rest complete"` shows and hides after the 4 s auto-dismiss.
+11. **Addendum (`msg_83aaa28eb645`) — K36 WebKit module-script failure:** FIXED.
+    - Found unwrapped second-level lazy imports in `apps/web/src/features/progress/lazyPages.tsx` (lines 32–49, outside
+      original allowed paths, permitted by addendum): `TodayCardEntry.tsx` wrapped `import('./lazyPages')` in
+      `quietChunk`, but `lazyPages.tsx` itself called `lazyPage(() => import('./TodayCard'))` (and 5 route pages)
+      without `quietChunk`, so leaving `/today` while `TodayCard` + `MiniBarChart` downloaded rejected immediately on
+      WebKit. Wrapped all 6 lazy-import lines in `apps/web/src/features/progress/lazyPages.tsx:32-49` with `quietChunk`.
+
+### 2. True-cold CLS medians (Chromium, median of 5 fresh contexts + CDP cache clear)
+
+| State | `390×844` median [runs] | `1440×900` median [runs] | Result |
+|---|---|---|---|
+| `default` | `0.0202` [.0202 × 5] | `0.0090` [.009 .0134 .009 .009 .0134] | PASS |
+| `numbers-light` | `0.0202` [.0202 × 3 .0172 .0202] | `0.0081` [.0069 .0081 .009 .009 .0041] | PASS |
+| `notice-due` (`targets.setup`) | `0.0184` [.0195 .0184 × 4] | `0.0095` [.0095 .0106 .009 .0106 .0069] | PASS |
+| `check-in-due` (`checkin.due`) | `0.0314` [.0314 × 5] | `0.0100` [.0089 .0097 .010 .0121 .0104] | PASS |
+| `low-intake` (`targets.lowIntake`) | `0.0086` [.0084 .0086×3 .0084] | `0.0077` [.0066×2 .0078 .0077 .0078] | PASS |
+| `empty` | `0.0152` [.0152 × 5] | `0.0077` [.0065 .0089 .0087 .0066 .0077] | PASS |
+
+### 3. Bundle before and after (`npm run check:bundle`)
+
+| Measure | Initial-route JS gzip | Delta vs `eea41f1` | Cap |
+|---|---|---|---|
+| Before fix round 1 (`eea41f1`) | `184.16 KB` (`547.34 KB` raw) | — | `184.29 KB` |
+| After fix round 1 | **`184.45 KB`** (`548.04 KB` raw) | **`+0.29 KB`** | **`184.45 KB` PASS** |
+| Hard budget (`200 KB`) | `15.55 KB` headroom | — | PASS |
+
+- `shell-shared`: acyclic (1 chunk, `33.80 KB` gzip, `+0.03 KB` from `LoadingSkeleton` `radius` prop).
+- Per-fix initial-route breakdown of the `+0.29 KB` gzip delta:
+  - Issue 1 + 2 + 7 (`TodayPage.tsx` `hintsActive` settle timer, low-intake height branch, `empty:hidden`, `router.tsx`
+    `useState(consumeTodayNoticeHints)`): `~+0.11 KB` gzip.
+  - Issue 4 (`layout.ts` `useIsRail` `matchMedia` store + conditional partition): `~+0.09 KB` gzip.
+  - Issue 6 (`boot.ts` 300 ms `withTimeout` + `consumeTodayNoticeHints`): `~+0.05 KB` gzip.
+  - Nit 4 (`Feedback.tsx` `radius` prop) + Nit 10 (`Shell.tsx` `forced-colors:border-*-Canvas`): `~+0.04 KB` gzip.
+  - `noticeHints` (`1.08 KB`), `Sparkline` (`0.62 KB`), `MiniBarChart` (`4.13 KB`), `SplitPane`, and `lazyPages.tsx`
+    remain lazy chunks (0 B initial route). Today first-screen JS transfer: `391.04 KB` at `390×844` / `391.01 KB` at
+    `1440×900`.
+
+### 4. Break-and-revert proofs
+
+Every new guard was broken in source, run to confirm failure, and restored cleanly:
+
+1. **ID-registry test (`layout.ts`: `'checkin.due'` -> `'targets.checkInDue'`):**
+   `AssertionError: Notice hint ID "targets.checkInDue" is not registered in any feature: expected undefined to be`
+   `defined` (`apps/web/src/features/today/noticeHints.test.ts:34`).
+2. **Check-in-due & low-intake CLS states (`noticeHints.ts`: omitted both hints):**
+   `390x844:check-in-due` jumped to `0.1561` (`1440`: `0.0574`) and `390x844:low-intake` jumped to `0.2306` (`1440`:
+   `0.0741`); failed with `Error: CLS median for 390x844:check-in-due (runs: 0.1455, 0.1561, 0.1561, 0.1561, 0.1561)
+   Expected: < 0.05 Received: 0.1561` (`e2e/ui-refresh-today.spec.ts:353`).
+3. **Stale hint test (`boot.ts`: skipped clearing hints; `TodayPage.tsx`: kept reserve active):**
+   `Error: empty placeholder after dismiss at 390` — received `[{ cls: "min-w-0 empty:rounded-[var(--radius-md)]
+   empty:bg-surface-sunken empty:min-h-[150px]", h: 150 }]` (`e2e/ui-refresh-today.spec.ts:400`).
+4. **390 reorder check (`TodayPage.tsx`: always partitioned regardless of `isRail`):**
+   `Error: expect(locator).toHaveCount(expected) failed — Locator: getByRole('complementary', { name: 'Body and
+   progress' }) Expected: 0 Received: 1` (`e2e/ui-refresh-today.spec.ts:490`).
+5. **SplitPane `listWidth` prop test (`SplitPane.tsx`: dropped `style={style}`):**
+   `AssertionError: expected '' to be '340px' // Object.is equality` (`apps/web/src/ui/components.test.tsx:689`).
+6. **ActiveWorkoutBar `"Rest complete"` banner test (`ActiveWorkoutBar.tsx:138`: dropped `&& !completedBanner`):**
+   `TestingLibraryElementError: Unable to find an element with the text: Rest complete.`
+   (`apps/web/src/features/training/components/ActiveWorkoutBar.test.tsx:165`).
+
+### 5. Targeted checks & K36 WebKit verification
+
+- `npm run format:check` — PASS (whole repo)
+- `npm run typecheck` — PASS (all workspaces + `tsconfig.json` + `e2e/tsconfig.json`)
+- `LINT_BASE=dbb8740 npm run lint:changed` — PASS (0 errors, 0 warnings)
+- Vitest (8 touched files, `--maxWorkers=2`): `noticeHints.test.ts` (3/3), `TodayPage.test.tsx` (10/10), `boot.test.ts`
+  (16/16), `Sparkline.test.tsx` (4/4), `TodayCard.test.tsx` (9/9), `components.test.tsx` (17/17),
+  `ActiveWorkoutBar.test.tsx` (5/5), `lazyPages.test.tsx` (2/2) — **66/66 PASS**.
+- `npm run build && npm run check:bundle` — PASS (`184.45 KB` gzip, acyclic `shell-shared`).
+- Playwright `desktop-chromium` (`--workers=1`, single spec under `timeout`):
+  - `e2e/ui-refresh-today.spec.ts` — `8 passed (2.6m)`
+  - `e2e/shell.spec.ts` — `20 passed (1.1m)`
+  - `e2e/theme.spec.ts` — `20 passed`
+  - `e2e/smoke.spec.ts` — `9 passed (14.6s)`
+  - `e2e/settings-general.spec.ts` — `3 passed (19.1s)`
+  - `e2e/body-measure.spec.ts` — `16 passed (28.8s)`
+- Playwright `iphone-webkit` (`nice -n 10`, `--workers=1`):
+  - `e2e/ui-refresh-today.spec.ts` — `7 passed, 1 skipped (2.0m)` (Chromium-only CLS test skipped)
+  - `e2e/shell.spec.ts` — `20 passed (2.7m)`
+- K36 WebKit verification (`nice -n 10 timeout 600`, `--workers=1`, single spec alone):
+  - `e2e/smoke.spec.ts` (`desktop-webkit`) — `9 passed (57.6s)`
+  - `e2e/nutrition-library.spec.ts` (`desktop-webkit`) — `7 passed, 5 skipped (1.5m)` (first run had a slow Undo timing
+    flake at `:296` with zero console errors; rerun alone passed 7/7)
+  - `e2e/account-flows.spec.ts` (`iphone-webkit`) — `6 passed (2.0m)` (first run hit a pre-existing Diceware hyphenated
+    word `"drop-down"` against `/^[a-z]+( [a-z]+){5}$/` at `:174` with zero console errors; rerun alone passed 6/6)
+
+### 6. Retaken screenshots
+
+Retook `today-390-{light,dark,forced-light,forced-dark}.png`, `today-1440-{light,dark,forced-light,forced-dark}.png`,
+and `today-320-{light,dark}.png`, added usual Today (no check-in notice) in `today-usual-{390,1440}-{light,dark}.png`,
+added forced-colours mobile tab bar crops `tabbar-390-forced-{light,dark}.png`, refreshed `transfer-report.json`, and
+rebuilt `contact-sheet.png` in `.shots/UI-refresh/A/` (gitignored). Visual inspection confirmed zero 48 px gap above
+Nutrition and Canvas-matched top borders on non-current tabs in forced colours.

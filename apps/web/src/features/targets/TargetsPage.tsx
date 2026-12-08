@@ -3,6 +3,7 @@ import { SINGLETON_IDS } from '@castiron/core/schema';
 import { getRecord, getSettings, getTargets, isReadOnlyRecord } from '@/db';
 import { todayDay } from '@/lib/dates';
 import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { buildCheckInInput } from './checkInInput';
 import { TargetsEditor, type LoadedTargets } from './TargetsEditor';
 
@@ -57,9 +58,7 @@ export function TargetsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-4 lg:p-6">
-      <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-        Targets
-      </h1>
+      <PageHeader title="Targets" />
       {state.status === 'loading' ? <LoadingSkeleton lines={6} label="Loading targets" /> : null}
       {state.status === 'error' ? (
         <ErrorState

@@ -682,6 +682,22 @@ test.describe('Chart live redraw, forced colours & dual-theme axe gate (Light an
     const group = page.getByRole('radiogroup', { name: 'Appearance' });
     await expect(group).toBeVisible({ timeout: 15_000 });
     await expect(group.getByRole('radio', { name: 'System' })).toBeChecked();
+    // UI-theme nit N2: measurement unit & calendar radiogroups carry programmatic labels.
+    for (const label of [
+      'Weight & mass',
+      'Height & body measurements',
+      'Water & liquids',
+      'Energy',
+      'Week starts on',
+    ]) {
+      await expect(page.getByRole('radiogroup', { name: label })).toBeVisible();
+    }
+    // UI-theme nit N1: arrow key moves focus and selects immediately (APG radio pattern).
+    await group.getByRole('radio', { name: 'System' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(group.getByRole('radio', { name: 'Light' })).toBeChecked();
+    await page.keyboard.press('ArrowLeft');
+    await expect(group.getByRole('radio', { name: 'System' })).toBeChecked();
     expect((await readThemeDom(page)).backgroundColor).toBe(LIGHT_CANVAS_RGB);
     await expectNoAxeViolations(page);
 

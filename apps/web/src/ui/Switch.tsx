@@ -34,10 +34,10 @@ export function Switch({ children, description, className = '', ...rest }: Switc
             <span
               data-ui="switch"
               data-selected={isSelected ? '' : undefined}
-              className="relative inline-flex h-[28px] w-[48px] shrink-0 items-center rounded-[var(--radius-full)] border border-line-control bg-surface-sunken p-[3px] transition-colors duration-[var(--duration-fast)] group-data-[selected]:border-accent group-data-[selected]:bg-accent group-data-[disabled]:border-line-subtle group-data-[disabled]:bg-surface-sunken"
+              className="relative inline-flex h-[28px] w-[48px] shrink-0 items-center rounded-[var(--radius-full)] border border-line-control bg-surface-sunken p-[3px] motion-safe:transition-colors duration-[var(--duration-fast)] group-data-[selected]:border-accent group-data-[selected]:bg-accent group-data-[disabled]:border-line-subtle group-data-[disabled]:bg-surface-sunken"
             >
               <span
-                className={`h-[20px] w-[20px] rounded-[var(--radius-full)] bg-surface-raised shadow-[var(--shadow-sm)] transition-transform duration-[var(--duration-fast)] ${isSelected ? 'translate-x-[20px]' : 'translate-x-0'}`}
+                className={`h-[20px] w-[20px] rounded-[var(--radius-full)] bg-surface-raised shadow-[var(--shadow-sm)] motion-safe:transition-transform duration-[var(--duration-fast)] ${isSelected ? 'translate-x-[20px]' : 'translate-x-0'}`}
               />
             </span>
           </>
@@ -60,7 +60,7 @@ export function Checkbox({ children, className = '', ...rest }: CheckboxProps) {
           <>
             <span
               data-ui="control"
-              className={`inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[var(--radius-xs)] border transition-colors duration-[var(--duration-instant)] ${isSelected || isIndeterminate ? 'border-accent bg-accent text-fg-on-accent' : 'border-line-control bg-surface-raised text-transparent'} group-data-[disabled]:border-line-subtle group-data-[disabled]:bg-surface-sunken group-data-[disabled]:text-fg-disabled`}
+              className={`inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[var(--radius-xs)] border motion-safe:transition-colors duration-[var(--duration-instant)] ${isSelected || isIndeterminate ? 'border-accent bg-accent text-fg-on-accent' : 'border-line-control bg-surface-raised text-transparent'} group-data-[disabled]:border-line-subtle group-data-[disabled]:bg-surface-sunken group-data-[disabled]:text-fg-disabled`}
             >
               <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
             </span>
@@ -106,7 +106,7 @@ export function SetCompleteSwitch({
       data-set-complete=""
       data-ui="control"
       data-selected={checked ? '' : undefined}
-      className={`relative inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-md)] border transition-colors duration-[var(--duration-instant)] select-none ${disabled ? 'border-line-subtle bg-surface-sunken text-fg-disabled cursor-not-allowed' : checked ? 'border-success bg-success text-fg-on-status cursor-pointer' : 'border-line-control bg-surface-interactive text-fg-muted hover:bg-surface-interactive-hover cursor-pointer'} ${className}`.trim()}
+      className={`relative inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[8px] border motion-safe:transition-colors duration-[var(--duration-instant)] select-none ${disabled ? 'border-line-subtle bg-surface-sunken text-fg-disabled cursor-not-allowed' : checked ? 'border-success bg-success text-fg-on-status cursor-pointer' : 'border-line-control bg-surface-interactive text-fg-muted hover:bg-surface-interactive-hover cursor-pointer'} ${className}`.trim()}
     >
       <input
         type="checkbox"

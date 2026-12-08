@@ -38,7 +38,7 @@ export function InstallTodayCard() {
         </p>
 
         {expanded ? (
-          <ol className="m-0 flex list-none flex-col gap-1.5 rounded-[var(--radius-md)] bg-surface-sunken p-3 text-[length:var(--text-sm)] text-fg">
+          <ol className="m-0 flex list-none flex-col gap-1.5 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 text-[length:var(--text-sm)] tabular-nums text-fg">
             <li>1. Tap Share in Safari&apos;s toolbar (or tap ⋯, then Share).</li>
             <li>2. Choose Add to Home Screen, then tap Add.</li>
           </ol>

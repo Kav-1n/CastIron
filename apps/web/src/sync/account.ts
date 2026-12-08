@@ -164,6 +164,8 @@ function fail(error: Exclude<AccountErrorCode, 'rateLimited' | 'weakPassphrase'>
  */
 function fromTransport(err: TransportError, on401: On401): AccountFailure {
   if (err.kind === 'offline') return fail('offline');
+  // Aborted on purpose (the screen closed, or sign-out began): nothing changed and nothing is wrong.
+  if (err.kind === 'aborted') return fail('cancelled');
   if (isUnauthorized(err)) return fail(on401);
   if (err.kind === 'invalid') return fail('server');
   switch (err.code) {
@@ -428,6 +430,11 @@ export function signIn(
  * identity (signed out), cursor, seqs and outbox, so writes keep queueing for the next sign-in. Removing data deletes
  * the whole database and every device key; reload the app afterwards. The local sign-out happens even offline;
  * `serverSignedOut` is false when the server session could not be revoked (it expires on its own).
+ *
+ * Order matters (K42): sync is stopped, and every request in flight is aborted, before the server session is
+ * revoked. Otherwise a sync request could reach the server after the logout and get a 401, and a request still
+ * running when the page navigates away is cancelled by the browser, which WebKit reports as a console error. Nothing
+ * starts a request again until the sign-out has finished (the quiesce is released only afterwards).
  */
 export function signOut(options: {
   readonly removeData: boolean;
@@ -435,22 +442,22 @@ export function signOut(options: {
   return exclusive(async () => {
     const { db: getDbFn, transport, crypto } = deps();
     const db = getDbFn();
-    const out = await transport.logout();
-    const serverSignedOut = out.ok || (out.kind === 'http' && out.status === 401);
-    if (options.removeData) {
-      await pauseSync();
-      let removed = false;
-      try {
+    // 1. Stop the engine; its stop aborts the engine's own request in flight.
+    await pauseSync();
+    // 2. Abort this module's requests in flight (the account summary, the sessions list) and refuse new ones.
+    const release = transport.quiesce();
+    let resume = true;
+    try {
+      // 3. Only now revoke the session. `logout` is exempt from the quiesce.
+      const out = await transport.logout();
+      const serverSignedOut = out.ok || (out.kind === 'http' && out.status === 401);
+      if (options.removeData) {
         await removeAllData();
-        removed = true;
-      } finally {
-        // A failed removal resumes sync over whatever is left; after a removal it stays stopped until a sign-in.
-        if (!removed) await resumeSync();
+        // After a removal sync stays stopped until a sign-in; a failed removal (a throw) resumes it below.
+        resume = false;
+        log('info', 'account', 'signOut.removed');
+        return { ok: true, serverSignedOut };
       }
-      log('info', 'account', 'signOut.removed');
-      return { ok: true, serverSignedOut };
-    }
-    return paused(async () => {
       await clearKeys(db);
       await crypto().forget();
       const identity = await getIdentity(db);
@@ -460,7 +467,11 @@ export function signOut(options: {
       });
       log('info', 'account', 'signOut.kept');
       return { ok: true, serverSignedOut };
-    });
+    } finally {
+      // Released before sync resumes, so the engine's first request is not refused.
+      release();
+      if (resume) await resumeSync();
+    }
   });
 }
 
@@ -688,10 +699,10 @@ export interface AccountSession {
 }
 
 /** The account's signed-in sessions (`GET /api/account/sessions`). */
-export async function listSessions(): Promise<
-  AccountResult<{ sessions: readonly AccountSession[] }>
-> {
-  const result = await deps().transport.sessions();
+export async function listSessions(options?: {
+  readonly signal?: AbortSignal;
+}): Promise<AccountResult<{ sessions: readonly AccountSession[] }>> {
+  const result = await deps().transport.sessions({ ...options, keepalive: true });
   if (!result.ok) return fromSessionRoute(result);
   const sessions = result.value.sessions.map(
     ({ id, deviceName, createdAt, lastUsedAt, current }) => ({
@@ -719,9 +730,16 @@ export interface AccountSummary {
   readonly recordCount: number;
 }
 
-/** `GET /api/account`, parsed with B3's schema. Nothing is cached. */
-export async function fetchAccountSummary(): Promise<AccountResult<{ summary: AccountSummary }>> {
-  const result = await deps().transport.account();
+/**
+ * `GET /api/account`, parsed with B3's schema. Nothing is cached. Pass a `signal` to cancel the request when the
+ * screen goes away; an aborted request resolves as `cancelled`, never throws.
+ */
+export async function fetchAccountSummary(options?: {
+  readonly signal?: AbortSignal;
+}): Promise<AccountResult<{ summary: AccountSummary }>> {
+  // `keepalive`: a request still running when the page navigates away is not cancelled by the browser, which WebKit
+  // would report as a console error. Aborting through `signal` still works.
+  const result = await deps().transport.account({ ...options, keepalive: true });
   if (!result.ok) return fromSessionRoute(result);
   const { username, createdAt, bytesUsed, quotaBytes, recordCount } = result.value;
   return { ok: true, summary: { username, createdAt, bytesUsed, quotaBytes, recordCount } };

@@ -9,20 +9,22 @@
  */
 import { useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ChevronLeft, Lock, RotateCcw, Trash2 } from 'lucide-react';
+import { Lock, RotateCcw, Trash2 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { TableRecord } from '@castiron/core/schema';
 import { isReadOnlyRecord, listAll } from '@/db';
 import { dateFromDay, formatDayHeading } from '@/lib/dates';
 import { formatDuration, formatMeasureMass, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/Button';
+import { Card } from '@/ui/Card';
 import { AlertDialog } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { SplitPane } from '@/ui/SplitPane';
 import { SearchInput } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { deleteWorkoutAndSets, startEmptyWorkout } from '../actions';
-import { CAPS_LABEL, CARD, INTERACTIVE, PAGE_TITLE, ROW_LIST } from '../components/look';
+import { CAPS_LABEL, CARD, INTERACTIVE, ROW_LIST } from '../components/look';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
 import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
@@ -50,7 +52,6 @@ export function HistoryPage() {
   const allSets = useLiveQuery(() => listAll('sets'), []);
   const { byId: exercisesById } = useAllExercises();
 
-  const previewTitleId = useId();
   const previewGuardId = useId();
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -322,26 +323,15 @@ export function HistoryPage() {
     });
   };
 
-  // Mirrors `ui/Card` (`data-ui="card"`) because `Card`'s header row does not yet wrap three
-  // action buttons inside the 420 px split-pane inspector; switch back to `Card` once `Card`
-  // supports a wrapping header (tracked in the UI-refresh task).
   const previewPane = selectedWorkout ? (
-    <section
-      data-ui="card"
-      aria-labelledby={previewTitleId}
-      className={`${CARD} flex flex-col gap-3 p-4`}
-    >
-      <div className="flex flex-col gap-2">
-        <h2
-          id={previewTitleId}
-          className="m-0 min-w-0 text-[length:var(--text-lg)] font-bold leading-snug tracking-tight text-fg [overflow-wrap:anywhere]"
-        >
-          {selectedWorkout.name || HISTORY_COPY.fallbackWorkoutName}
-        </h2>
-        <div className="flex flex-wrap items-center gap-1.5">
+    <Card
+      title={selectedWorkout.name || HISTORY_COPY.fallbackWorkoutName}
+      headerAction={
+        <>
           <Link
             to="/train/workout/$id"
             params={{ id: selectedWorkout.id }}
+            data-ui="control"
             className="inline-flex min-h-[44px] items-center rounded-[8px] bg-accent px-3 text-[length:var(--text-sm)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover"
           >
             Edit workout
@@ -373,9 +363,9 @@ export function HistoryPage() {
               </Button>
             </>
           ) : null}
-        </div>
-      </div>
-
+        </>
+      }
+    >
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <p className="m-0 text-[length:var(--text-sm)] text-fg-muted tabular-nums">
@@ -444,21 +434,16 @@ export function HistoryPage() {
           })}
         </ul>
       </div>
-    </section>
+    </Card>
   ) : null;
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <Link
-          to="/train"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-md)] text-accent-text no-underline hover:bg-surface-interactive"
-          aria-label="Back to Train"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-        </Link>
-        <h1 className={PAGE_TITLE}>History</h1>
-      </header>
+      <PageHeader
+        sticky
+        title="History"
+        backLink={{ to: '/train', label: 'Train', ariaLabel: 'Back to Train' }}
+      />
 
       <div className="p-4 lg:p-6">
         {previewPane ? (

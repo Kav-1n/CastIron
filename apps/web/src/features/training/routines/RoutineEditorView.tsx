@@ -583,7 +583,7 @@ export function RoutineEditorView({
     <div className="flex flex-col gap-4">
       {/* Top action bar — Start stays active even on read-only (v > known) routines */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {existing && onStart ? (
             activeWorkoutId && onResume ? (
               <Button
@@ -620,7 +620,7 @@ export function RoutineEditorView({
           </Button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {onCancel ? (
             <Button variant="ghost" size="sm" onPress={handleRequestCancel}>
               Cancel

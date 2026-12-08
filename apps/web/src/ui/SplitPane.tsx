@@ -1,13 +1,15 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 export type SplitPaneVariant = 'main-inspector' | 'sidebar-detail';
 
 export interface SplitPaneProps {
   /**
    * - `main-inspector`: `1fr` primary + `420px` sticky right inspector (Diary, Logger, Libraries).
-   * - `sidebar-detail`: `260px` left nav list + `1fr` right detail (Settings).
+   * - `sidebar-detail`: left nav list (`listWidth`, default `260px`) + `1fr` right detail (Settings, Routines).
    */
   readonly variant?: SplitPaneVariant;
+  /** List-column width for `sidebar-detail` at `>= 1024 px` (defaults to `'260px'`). */
+  readonly listWidth?: string;
   readonly primary: ReactNode;
   readonly secondary: ReactNode;
   readonly className?: string;
@@ -19,15 +21,19 @@ export interface SplitPaneProps {
  */
 export function SplitPane({
   variant = 'main-inspector',
+  listWidth,
   primary,
   secondary,
   className = '',
 }: SplitPaneProps) {
   if (variant === 'sidebar-detail') {
+    const style =
+      listWidth !== undefined ? ({ '--split-list-w': listWidth } as CSSProperties) : undefined;
     return (
       <div
         data-split-pane="sidebar-detail"
-        className={`grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start ${className}`.trim()}
+        style={style}
+        className={`grid grid-cols-1 gap-6 lg:grid-cols-[var(--split-list-w,260px)_minmax(0,1fr)] lg:items-start ${className}`.trim()}
       >
         <div className="min-w-0 lg:sticky lg:top-6">{primary}</div>
         <div className="min-w-0">{secondary}</div>

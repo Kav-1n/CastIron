@@ -727,3 +727,89 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     verifiedView.unmount();
   }, 30_000);
 });
+
+describe('account screens cancel their requests when they go away (K42)', () => {
+  afterEach(() => {
+    window.localStorage.clear();
+    syncMod.resetSyncStatusForTests();
+    resetToastsForTests();
+    resetDatabaseRemovedForTests();
+    vi.restoreAllMocks();
+  });
+
+  async function signedInDatabase(): Promise<void> {
+    const db = await openDb();
+    await ensureMeta(db);
+    await db.syncState.put({
+      key: 'identity',
+      value: {
+        userId: '01950000-0000-7000-8000-0000000000aa',
+        username: 'lifter',
+        deviceName: 'Test device',
+        dekGen: 1,
+        signedIn: true,
+      },
+    });
+    await fillBootSnapshot(db);
+    onTestFinished(async () => {
+      await deleteDatabase();
+    });
+  }
+
+  /** A request that never answers; it records the signal it was given. */
+  function held() {
+    const signals: AbortSignal[] = [];
+    const implementation = (options?: { readonly signal?: AbortSignal }) => {
+      if (options?.signal !== undefined) signals.push(options.signal);
+      return new Promise<never>(() => undefined);
+    };
+    return { signals, implementation };
+  }
+
+  it('aborts the account summary request when the account page unmounts', async () => {
+    await signedInDatabase();
+    const request = held();
+    const spy = vi.spyOn(syncMod, 'fetchAccountSummary').mockImplementation(request.implementation);
+    const view = render(<RouterProvider router={createTestRouter('/account')} />);
+    expect(await screen.findByText('@lifter')).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(spy).toHaveBeenCalled();
+    });
+    const signal = request.signals.at(-1);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+    view.unmount();
+    expect(request.signals.every((each) => each.aborted)).toBe(true);
+  }, 30_000);
+
+  it('aborts the account summary request while the page is being left, before the browser cancels it', async () => {
+    await signedInDatabase();
+    const request = held();
+    const spy = vi.spyOn(syncMod, 'fetchAccountSummary').mockImplementation(request.implementation);
+    const view = render(<RouterProvider router={createTestRouter('/account')} />);
+    expect(await screen.findByText('@lifter')).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(spy).toHaveBeenCalled();
+    });
+    const signal = request.signals.at(-1);
+    expect(signal?.aborted).toBe(false);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(request.signals.every((each) => each.aborted)).toBe(true);
+    view.unmount();
+  }, 30_000);
+
+  it('aborts the sessions request when the sessions screen unmounts', async () => {
+    await signedInDatabase();
+    const request = held();
+    const spy = vi.spyOn(syncMod, 'listSessions').mockImplementation(request.implementation);
+    const view = render(<RouterProvider router={createTestRouter('/account/sessions')} />);
+    await vi.waitFor(() => {
+      expect(spy).toHaveBeenCalled();
+    });
+    const signal = request.signals.at(-1);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+    view.unmount();
+    expect(request.signals.every((each) => each.aborted)).toBe(true);
+  }, 30_000);
+});

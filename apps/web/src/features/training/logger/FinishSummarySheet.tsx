@@ -367,7 +367,7 @@ export function FinishSummarySheet({
       {!computed ? (
         <LoadingSkeleton lines={5} label="Computing workout summary" />
       ) : (
-        <div className="flex max-h-[calc(90dvh-11rem)] flex-col gap-4 overflow-y-auto pr-1">
+        <div className="flex flex-col gap-4">
           {/* Core metrics */}
           {/* Cells wrap instead of a fixed three-column grid: with 200% text the caps labels would
               be clipped in thirds of a phone sheet. The last cell grows to fill its row, so the
