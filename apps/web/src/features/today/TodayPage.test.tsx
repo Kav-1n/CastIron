@@ -6,7 +6,7 @@ if (nodeProcess) {
   nodeProcess.env.TZ = 'America/New_York';
 }
 
-import { Suspense, useState } from 'react';
+import { Component, Suspense, useState, type ReactNode } from 'react';
 import {
   RouterProvider,
   createMemoryHistory,
@@ -20,7 +20,12 @@ import { closeDb, deleteDatabase, ensureMeta, getDb } from '@/db';
 import { contributions as targetsContributions } from '@/features/targets';
 import { formatDayHeading, todayDay } from '@/lib/dates';
 import { pendingLogEntries, resetLog } from '@/lib/log';
-import { resetQuietChunkForTests, retryableLazy, useReleaseTodayNotice } from '@/lib/quietLazy';
+import {
+  CHUNK_FAILURE_GRACE_MS,
+  resetQuietChunkForTests,
+  retryableLazy,
+  useReleaseTodayNotice,
+} from '@/lib/quietLazy';
 import { TODAY_COPY } from './copy';
 import { CUSTOMIZE_TODAY_COPY } from './copy.sheet';
 import {
@@ -541,8 +546,9 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
   });
 
-  it('releases notice reservation immediately when a hinted lazy chunk rejects (N7)', async () => {
+  it('holds notice reservation through CHUNK_FAILURE_GRACE_MS until CardErrorBoundary mounts the error card (N12)', async () => {
     vi.useFakeTimers();
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     resetQuietChunkForTests();
     const FailingLazy = retryableLazy(() => Promise.reject(new TypeError('chunk aborted')));
     const FailingNoticeHost = () => (
@@ -550,28 +556,56 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
         <FailingLazy />
       </Suspense>
     );
+    class TestCardBoundary extends Component<
+      { readonly children: ReactNode },
+      { readonly failed: boolean }
+    > {
+      override state = { failed: false };
+      static getDerivedStateFromError() {
+        return { failed: true };
+      }
+      override render(): ReactNode {
+        return this.state.failed ? (
+          <div role="alert">Couldn&apos;t load this card</div>
+        ) : (
+          this.props.children
+        );
+      }
+    }
 
-    const { container } = render(
-      <TodayPage
-        todayCards={[
-          { id: 'checkin.due', title: 'Check-in', order: 10, Component: FailingNoticeHost },
-        ]}
-        quickActions={[]}
-        noticeHints={new Set(['checkin.due'])}
-        onNavigate={() => {}}
-      />,
-    );
+    try {
+      const { container } = render(
+        <TodayPage
+          todayCards={[
+            { id: 'checkin.due', title: 'Check-in', order: 10, Component: FailingNoticeHost },
+          ]}
+          quickActions={[]}
+          noticeHints={new Set(['checkin.due'])}
+          renderCardWrapper={(_id, child) => <TestCardBoundary>{child}</TestCardBoundary>}
+          onNavigate={() => {}}
+        />,
+      );
 
-    // Flush microtasks for the rejected dynamic import — reservation drops immediately
-    // without waiting for CHUNK_FAILURE_GRACE_MS (1500 ms) or the 6 s safety timer.
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
+      // While inside CHUNK_FAILURE_GRACE_MS, keep the 150 px reserve so the page does not collapse
+      // up and then jump back down when the error card mounts.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS - 100);
+      });
+      expect(container.querySelector('.empty\\:bg-surface-sunken')).not.toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      // Once the grace period ends, the error card mounts in the slot and releases the reserve.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load this card");
+      expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 
-  it('releases checkin.due reservation via CheckInDueCard null path when no check-in is due (N7)', async () => {
+  it('releases checkin.due reservation via CheckInDueCard null path when no check-in is due (N7, N13)', async () => {
     await deleteDatabase();
     await ensureMeta(getDb());
     const checkInCard = targetsContributions.todayCards?.find((c) => c.id === 'checkin.due');
@@ -592,6 +626,7 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     });
     try {
       const { container } = render(<RouterProvider router={router} />);
+      await screen.findByRole('heading', { level: 1 });
       await waitFor(
         () => {
           expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
