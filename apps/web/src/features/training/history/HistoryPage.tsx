@@ -7,16 +7,15 @@
  * - Delete completed workout with Undo (`deleteWorkoutAndSets`).
  * - Desktop (`≥ 1024 px`): SplitPane with searchable workout list on left and live workout preview on right.
  */
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ChevronLeft, Lock, Trash2 } from 'lucide-react';
+import { ChevronLeft, Lock, RotateCcw, Trash2 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { TableRecord } from '@castiron/core/schema';
 import { isReadOnlyRecord, listAll } from '@/db';
 import { dateFromDay, formatDayHeading } from '@/lib/dates';
 import { formatDuration, formatMeasureMass } from '@/lib/format';
 import { Button } from '@/ui/Button';
-import { Card } from '@/ui/Card';
 import { AlertDialog } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { SplitPane } from '@/ui/SplitPane';
@@ -27,6 +26,8 @@ import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data
 import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { parseHistorySearch, type HistorySearch } from '../routes';
+import { HISTORY_COPY } from './copy';
+import { repeatWorkout } from './repeat';
 
 const PAGE_SIZE = 40;
 
@@ -48,11 +49,15 @@ export function HistoryPage() {
   const allSets = useLiveQuery(() => listAll('sets'), []);
   const { byId: exercisesById } = useAllExercises();
 
+  const previewTitleId = useId();
+  const previewGuardId = useId();
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [startingEmpty, setStartingEmpty] = useState(false);
+  const repeatingRef = useRef(false);
+  const [repeating, setRepeating] = useState(false);
   const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
-    isBusy: startingEmpty,
+    isBusy: startingEmpty || repeating,
   });
 
   const query = search.q ?? '';
@@ -289,11 +294,47 @@ export function HistoryPage() {
     </div>
   );
 
+  const selectedReadOnly =
+    selectedWorkout !== null && isReadOnlyRecord('workouts', selectedWorkout);
+  const isRepeatBlocked = repeating || activeWorkout === undefined || activeWorkout !== null;
+
+  const handleRepeatSelected = (opener: HTMLElement | null) => {
+    if (!selectedWorkout || selectedReadOnly || isRepeatBlocked) return;
+    const source = selectedWorkout;
+    startWithReadiness({
+      workoutLabel: source.name || HISTORY_COPY.fallbackWorkoutName,
+      opener,
+      onStart: async (readiness) => {
+        if (repeatingRef.current) return;
+        repeatingRef.current = true;
+        setRepeating(true);
+        try {
+          const res = await repeatWorkout(source, { readiness });
+          if (res.ok) {
+            void navigate({ to: '/train/workout/$id', params: { id: res.workout.id } });
+          }
+        } finally {
+          repeatingRef.current = false;
+          setRepeating(false);
+        }
+      },
+    });
+  };
+
   const previewPane = selectedWorkout ? (
-    <Card
-      title={selectedWorkout.name || 'Workout'}
-      headerAction={
-        <div className="flex items-center gap-1">
+    <section
+      data-ui="card"
+      aria-labelledby={previewTitleId}
+      className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2
+          id={previewTitleId}
+          className="m-0 min-w-[7.5rem] flex-1 truncate text-[length:var(--text-lg)] font-semibold leading-snug text-fg"
+        >
+          {selectedWorkout.name || HISTORY_COPY.fallbackWorkoutName}
+        </h2>
+        <div className="flex flex-wrap items-center gap-1.5">
           <Link
             to="/train/workout/$id"
             params={{ id: selectedWorkout.id }}
@@ -301,32 +342,63 @@ export function HistoryPage() {
           >
             Edit workout
           </Link>
-          {!isReadOnlyRecord('workouts', selectedWorkout) ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={`Delete ${selectedWorkout.name || 'Workout'}`}
-              leadingIcon={<Trash2 className="h-4 w-4 text-danger-text" />}
-              onPress={() => {
-                setConfirmDeleteId(selectedWorkout.id);
-              }}
-            >
-              Delete
-            </Button>
+          {!selectedReadOnly ? (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<RotateCcw className="h-4 w-4" />}
+                isDisabled={isRepeatBlocked}
+                {...(activeWorkout ? { 'aria-describedby': previewGuardId } : {})}
+                onPress={(e) => {
+                  handleRepeatSelected(e.target instanceof HTMLElement ? e.target : null);
+                }}
+              >
+                {HISTORY_COPY.repeatWorkout}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Delete ${selectedWorkout.name || HISTORY_COPY.fallbackWorkoutName}`}
+                leadingIcon={<Trash2 className="h-4 w-4 text-danger-text" />}
+                onPress={() => {
+                  setConfirmDeleteId(selectedWorkout.id);
+                }}
+              >
+                Delete
+              </Button>
+            </>
           ) : null}
         </div>
-      }
-    >
+      </div>
+
       <div className="flex flex-col gap-3">
-        <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-          {formatDayHeading(selectedWorkout.day)} ·{' '}
-          {formatDuration(
-            selectedWorkout.endedAt !== null
-              ? Math.max(0, (selectedWorkout.endedAt - selectedWorkout.startedAt) / 1000)
-              : 0,
-            'summary',
-          )}
-        </p>
+        <div className="flex flex-col gap-1">
+          <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+            {formatDayHeading(selectedWorkout.day)} ·{' '}
+            {formatDuration(
+              selectedWorkout.endedAt !== null
+                ? Math.max(0, (selectedWorkout.endedAt - selectedWorkout.startedAt) / 1000)
+                : 0,
+              'summary',
+            )}
+          </p>
+          {!selectedReadOnly && activeWorkout ? (
+            <p
+              id={previewGuardId}
+              className="m-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--text-xs)] text-fg-muted"
+            >
+              <span>{HISTORY_COPY.repeatActiveGuard}</span>
+              <Link
+                to="/train/workout/$id"
+                params={{ id: activeWorkout.id }}
+                className="inline-flex min-h-[44px] items-center font-semibold text-accent-text underline"
+              >
+                {HISTORY_COPY.resumeWorkout}
+              </Link>
+            </p>
+          ) : null}
+        </div>
         {selectedWorkout.notes ? (
           <p className="m-0 text-[length:var(--text-sm)] text-fg">{selectedWorkout.notes}</p>
         ) : null}
@@ -364,7 +436,7 @@ export function HistoryPage() {
           })}
         </ul>
       </div>
-    </Card>
+    </section>
   ) : null;
 
   return (
