@@ -88,9 +88,19 @@ describe('ui/MiniBarChart', () => {
     expect(plot.querySelectorAll('[data-above-target="true"]')).toHaveLength(1);
     expect(plot.querySelectorAll('[data-incomplete="true"]')).toHaveLength(1);
     expect(plot.querySelectorAll('[data-current="true"]')).toHaveLength(1);
-    // Minor 7: visible adherence-neutral key explains the cues.
-    expect(screen.getByTestId('chart-cue-key')).toHaveTextContent(
-      '+ above target · * data incomplete',
+    // Minor 7 + Nit (e): visible adherence-neutral cue key is aria-hidden (names already carry cue text).
+    const cueKey = screen.getByTestId('chart-cue-key');
+    expect(cueKey).toHaveTextContent('+ above target · * data incomplete');
+    expect(cueKey).toHaveAttribute('aria-hidden', 'true');
+    // Nit (a): current outline, incomplete dashed border and target ticks follow forced-colors CanvasText.
+    expect(plot.querySelector('[data-current="true"]')?.className).toContain(
+      'forced-colors:outline-[CanvasText]',
+    );
+    expect(plot.querySelector('[data-incomplete="true"]')?.className).toContain(
+      'forced-colors:border-[CanvasText]',
+    );
+    expect(plot.querySelector('[data-target-tick]')?.className).toContain(
+      'forced-colors:border-[CanvasText]',
     );
     // Above-target bar uses calm neutral --nutrition-over, never danger red.
     const overBar = plot.querySelector('[data-above-target="true"]');
@@ -200,7 +210,13 @@ describe('ui/MiniBarChart', () => {
         items={[
           { id: 'w1', shortLabel: 'Nov 1', fullLabel: 'Nov 1', secondaryLabel: 'Push A' },
           { id: 'w2', shortLabel: 'Nov 3', fullLabel: 'Nov 3', secondaryLabel: 'Pull A' },
-          { id: 'w3', shortLabel: 'Nov 5', fullLabel: 'Nov 5', secondaryLabel: 'Legs A' },
+          {
+            id: 'w3',
+            shortLabel: 'Nov 5',
+            fullLabel: 'Nov 5',
+            secondaryLabel: 'Legs A',
+            isCurrent: true,
+          },
         ]}
         bands={[
           {
@@ -227,7 +243,9 @@ describe('ui/MiniBarChart', () => {
     );
 
     const plot = screen.getByRole('img', { name: '3 check-ins. Average readiness 3.7 of 5.' });
-    expect(plot.querySelectorAll('[data-rating-dot]')).toHaveLength(3);
+    const dots = plot.querySelectorAll('[data-rating-dot]');
+    expect(dots).toHaveLength(3);
+    expect(dots[2]?.className).toContain('forced-colors:outline-[CanvasText]');
     expect(plot.querySelectorAll('[data-bar-fill]')).toHaveLength(2);
     expect(plot.querySelectorAll('[data-bar-empty]')).toHaveLength(1);
 
