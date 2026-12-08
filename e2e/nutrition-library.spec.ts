@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { OATS, atNoon, diaryEntry, localDay } from './fixtures/nutrition/records';
+import { liveDiaryEntryNames } from './support/diary-store';
 import { seedRecords } from './support/seed';
 import { expect, test } from './support/test';
 import { expectAxeClean } from './fixtures/nutrition/axe';
@@ -316,9 +317,17 @@ for (const phone of [false, true]) {
       // One tap: the row's + logs both items.
       await row.getByRole('button', { name: /^Log Zorblat lunch to / }).click();
       await expect(toast(page, 'Logged Zorblat lunch')).toBeVisible();
+      await expect
+        .poll(() => liveDiaryEntryNames(page))
+        .toEqual(expect.arrayContaining(['Zorblat rice', 'Zorblat beans']));
       await pressUndo(page);
+      // Undo is fire-and-forget: the click returns before its write commits, and openDiary is a page.goto that would
+      // unload the page and lose the write. Leave only once the store has no live entry left (K59).
+      await expect.poll(() => liveDiaryEntryNames(page)).toEqual([]);
 
       await openDiary(page);
+      // The empty state shows only after the day's entries have loaded, so the two zero counts below are real.
+      await expect(page.getByText('Nothing logged yet today')).toBeVisible();
       await expect(entryButton(page, 'Zorblat rice')).toHaveCount(0);
       await expect(entryButton(page, 'Zorblat beans')).toHaveCount(0);
 
@@ -326,6 +335,10 @@ for (const phone of [false, true]) {
       await openLibrary(page, 'meals');
       await page.getByRole('button', { name: /^Log Zorblat lunch to / }).click();
       await expect(toast(page, 'Logged Zorblat lunch')).toBeVisible();
+      // Exactly the second log's two entries are stored: the first log's are gone, none doubled.
+      await expect
+        .poll(async () => (await liveDiaryEntryNames(page)).sort())
+        .toEqual(['Zorblat beans', 'Zorblat rice']);
       await openDiary(page);
       await expect(entryButton(page, 'Zorblat rice')).toContainText('150 g');
       await expect(entryButton(page, 'Zorblat beans')).toContainText('100 g');
