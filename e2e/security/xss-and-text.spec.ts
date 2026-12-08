@@ -281,19 +281,17 @@ test.describe('stored, imported, and remote text XSS & 390px layout safety', () 
     await assertNoCspViolations(page);
   });
 
-  test('[SEC-10] unbroken long text in /body weigh-in history and /account/sessions device name wraps without horizontal scroll at 390px', async ({
+  test('[SEC-10] unbroken long text in /body weigh-in history and /account/sessions device name wraps without horizontal scroll at 390px, 320px, and 200% text', async ({
     page,
-  }) => {
-    // Q2-FINDING-3: WeighInHistory.tsx:53-54,124 (with BodyPage.tsx) and ManageFlows.tsx:370-371
-    // lack `min-w-0` / `wrap-anywhere` (`overflow-wrap: anywhere`), causing unbroken long strings in
-    // a weigh-in note (`scrollWidth: 3732px`) or session `deviceName` (`scrollWidth: 505px`) to
-    // overflow the 390px viewport horizontally.
-    test.fixme(
-      true,
-      'Q2-FINDING-3: unbroken long strings in /body WeighInHistory note and /account/sessions deviceName overflow 390px',
-    );
-    await page.setViewportSize({ width: 390, height: 844 });
+    context,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await context.setExtraHTTPHeaders(clientIpHeaders(testInfo)(1));
+
+    const longNote = 'N'.repeat(400);
+    const longDeviceName = 'D'.repeat(100);
     const today = localDay();
+
     await seedRecords(page, {
       ...RETURNING_SETTINGS,
       bodyMetrics: [
@@ -303,13 +301,92 @@ test.describe('stored, imported, and remote text XSS & 390px layout safety', () 
           day: today,
           loggedAt: Date.now(),
           measure: { value: 80, unit: 'kg' },
-          note: 'N'.repeat(400),
+          note: longNote,
           excludeFromTrend: false,
         },
       ],
     });
+
+    // 1. /body with a 400-character unbroken weigh-in note at 390px, 320px, 720px (200% zoom), and 200% root text.
+    const weighInsRegion = page.getByRole('region', { name: 'Recent weigh-ins' });
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/body');
-    await expect(page.getByText('N'.repeat(40))).toBeVisible({ timeout: 20_000 });
-    await expectNoHorizontalOverflowAt390(page, '/body unbroken 400-char note');
+    const noteEl = page.getByText(longNote);
+    await expect(noteEl).toBeVisible({ timeout: 20_000 });
+    await expectNoHorizontalOverflowAt390(page, '/body unbroken 400-char note at 390px');
+    expect((await noteEl.boundingBox())?.width ?? 9999).toBeLessThanOrEqual(390);
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expectNoHorizontalOverflowAt390(page, '/body unbroken 400-char note at 320px');
+    expect((await noteEl.boundingBox())?.width ?? 9999).toBeLessThanOrEqual(320);
+
+    await page.setViewportSize({ width: 720, height: 450 });
+    await expectNoHorizontalOverflowAt390(
+      page,
+      '/body unbroken 400-char note at 720px (200% zoom)',
+    );
+
+    // At 200% root font-size on 390px and 320px, check Recent weigh-ins card and wrapped note directly
+    // (BodyPage's sticky header is rewritten separately in UI-refresh A).
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    for (const vw of [390, 320]) {
+      await page.setViewportSize({ width: vw, height: 844 });
+      const regionBox = await weighInsRegion.boundingBox();
+      const noteBox = await noteEl.boundingBox();
+      expect(regionBox, `Recent weigh-ins box at ${String(vw)}px 200% text`).not.toBeNull();
+      expect(noteBox, `note box at ${String(vw)}px 200% text`).not.toBeNull();
+      expect((regionBox?.x ?? 0) + (regionBox?.width ?? 9999)).toBeLessThanOrEqual(vw + 1);
+      expect(noteBox?.width ?? 9999).toBeLessThanOrEqual(vw);
+      expect(noteBox?.height ?? 0).toBeGreaterThan(60);
+    }
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '';
+    });
+
+    // 2. /account/sessions with a 100-character unbroken device name (protocol max) at 390px, 320px, and 200% text.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const username = `wrap${Math.random().toString(16).slice(2, 10).padEnd(8, '0')}`;
+    await page.goto('/account/signup');
+    await expect(page.getByRole('heading', { level: 1, name: 'Create Account' })).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.getByLabel('Username', { exact: true }).fill(username);
+    await page.getByLabel('Passphrase', { exact: true }).fill('velvet lantern copper marrow');
+    await page.getByLabel('Device name', { exact: true }).fill(longDeviceName);
+    await page.getByRole('button', { name: 'Create account & upload local data' }).click();
+    await confirmRecoveryKit(page);
+
+    await page.goto('/account/sessions');
+    await expect(page.getByRole('heading', { level: 1, name: /Active Sessions/i })).toBeVisible({
+      timeout: 20_000,
+    });
+    const deviceEl = page.getByText(longDeviceName);
+    await expect(deviceEl).toBeVisible({ timeout: 20_000 });
+    await page.waitForLoadState('networkidle');
+
+    await expectNoHorizontalOverflowAt390(page, '/account/sessions 100-char deviceName at 390px');
+    expect((await deviceEl.boundingBox())?.width ?? 9999).toBeLessThanOrEqual(390);
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    await expectNoHorizontalOverflowAt390(page, '/account/sessions 100-char deviceName at 320px');
+    expect((await deviceEl.boundingBox())?.width ?? 9999).toBeLessThanOrEqual(320);
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoHorizontalOverflowAt390(
+      page,
+      '/account/sessions 100-char deviceName at 390px 200% text',
+    );
+    expect((await deviceEl.boundingBox())?.width ?? 9999).toBeLessThanOrEqual(390);
+    await page.setViewportSize({ width: 320, height: 844 });
+    await expectNoHorizontalOverflowAt390(
+      page,
+      '/account/sessions 100-char deviceName at 320px 200% text',
+    );
+    expect((await deviceEl.boundingBox())?.width ?? 9999).toBeLessThanOrEqual(320);
   });
 });
