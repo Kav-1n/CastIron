@@ -84,8 +84,11 @@ import { collectTemplateExerciseIds, PROGRAM_TEMPLATE_SPECS } from './templates'
 import { catalogRowToExercise } from '../data';
 import { makeSetInput, makeUuid, makeWorkoutInput } from '../test/fixtures';
 
-// Load real fixture catalog (tools/data/fixtures/exercises.json) — never full data bundle.
-const fixtureCatalogPath = resolve(process.cwd(), 'tools/data/fixtures/exercises.json');
+// Load real fixture catalog (tools/data/fixtures/exercises.json) relative to this file so tests pass from repo root or apps/web.
+const fixtureCatalogPath = resolve(
+  import.meta.dirname,
+  '../../../../../../tools/data/fixtures/exercises.json',
+);
 const fixtureCatalog = JSON.parse(readFileSync(fixtureCatalogPath, 'utf8')) as {
   readonly exercises: readonly CatalogExercise[];
 };
@@ -1014,5 +1017,161 @@ describe('B6b-1 Zod-free route search parsers', () => {
     expect(parseProgramDetailSearch({ template: '531' })).toEqual({ template: '531' });
     expect(parseProgramDetailSearch({ template: 531 })).toEqual({ template: '531' });
     expect(parseProgramDetailSearch({ template: 'bogus' })).toEqual({ template: undefined });
+  });
+});
+
+describe('B6b-1 fix round 1 unit checks (done today, cursor from dayIndex, non-positional tiers, locale delta)', () => {
+  it('[PG-3] resolveUpNext moves weekdays program to next day when today is completed, while rotation keeps cursor', () => {
+    const routineIds = [makeUuid(901), makeUuid(902), makeUuid(903), makeUuid(904)];
+    const weekdayProgram: TableRecord<'programs'> = {
+      id: makeUuid(910),
+      v: 1,
+      hlc: '0',
+      fieldHlc: {},
+      updatedAt: 1,
+      deleted: false,
+      name: 'Upper/Lower',
+      templateId: 'upperLower4',
+      routineIds,
+      schedule: { type: 'weekdays', days: [1, 2, 4, 5] }, // Mon, Tue, Thu, Fri
+      startDay: '2026-12-07', // Monday
+      endedDay: null,
+      active: true,
+      deloadEveryWeeks: null,
+      schemeState: {},
+    };
+    const completedToday = [
+      {
+        programId: weekdayProgram.id,
+        day: '2026-12-07' as const,
+        status: 'completed' as const,
+        deleted: false,
+      },
+    ];
+
+    const res = resolveUpNext(weekdayProgram, '2026-12-07', 'en-US', completedToday);
+    expect(res?.completedToday).toBe(true);
+    expect(res?.isScheduledToday).toBe(false);
+    expect(res?.scheduledDay).toBe('2026-12-08'); // Tuesday
+    expect(res?.programDayIndex).toBe(1);
+    expect(res?.routineId).toBe(routineIds[1]);
+    expect(res?.badgeLabel).toBe('Up next · Tue');
+
+    // Rotation keeps its cursor behaviour even when a workout was completed today.
+    const rotProgram: TableRecord<'programs'> = {
+      ...weekdayProgram,
+      schedule: { type: 'rotation' },
+      schemeState: { rotationCursor: 2 },
+    };
+    const rotRes = resolveUpNext(rotProgram, '2026-12-07', 'en-US', completedToday);
+    expect(rotRes?.isScheduledToday).toBe(true);
+    expect(rotRes?.programDayIndex).toBe(2);
+    expect(rotRes?.routineId).toBe(routineIds[2]);
+    expect(rotRes?.badgeLabel).toBe('Up next');
+  });
+
+  it('[PG-3] buildRotationAdvanceSchemeState sets rotationCursor to completedDayIndex + 1, not cursor + 1', () => {
+    const program = {
+      schedule: { type: 'rotation' as const },
+      schemeState: { rotationCursor: 3 },
+    };
+    const next = buildRotationAdvanceSchemeState(program, '2026-12-07', 0);
+    expect(next?.['rotationCursor']).toBe(1);
+  });
+
+  it('[PG-2] [PG-4] [PG-8] matches GZCLP T1/T2 and 5/3/1 main lift by exercise rather than slot position', () => {
+    const squatCat = fixtureCatalog.exercises.find((e) => e.id === 'fx:Barbell_Squat');
+    const benchCat = fixtureCatalog.exercises.find(
+      (e) => e.id === 'fx:Barbell_Bench_Press_-_Medium_Grip',
+    );
+    const pulldownCat = fixtureCatalog.exercises.find(
+      (e) => e.id === 'fx:Close-Grip_Front_Lat_Pulldown',
+    );
+    const squatEx = catalogRowToExercise(squatCat as CatalogExercise);
+    const benchEx = catalogRowToExercise(benchCat as CatalogExercise);
+    const pulldownEx = catalogRowToExercise(pulldownCat as CatalogExercise);
+
+    const gzProgram: TableRecord<'programs'> = {
+      id: makeUuid(920),
+      v: 1,
+      hlc: '0',
+      fieldHlc: {},
+      updatedAt: 1,
+      deleted: false,
+      name: 'GZCLP',
+      templateId: 'gzclp',
+      routineIds: [makeUuid(921), makeUuid(922), makeUuid(923), makeUuid(924)],
+      schedule: { type: 'weekdays', days: [1, 2, 4, 5] },
+      startDay: '2026-12-07',
+      endedDay: null,
+      active: true,
+      deloadEveryWeeks: null,
+      schemeState: { ...defaultGzclpState('kg') },
+    };
+
+    const mkSlot = (exerciseId: RoutineExercise['exerciseId']): RoutineExercise => ({
+      key: makeUuid(930),
+      exerciseId,
+      supersetGroup: null,
+      restSec: null,
+      notes: '',
+      sets: [makePlannedSet()],
+      progression: { rule: 'none', increment: null },
+    });
+
+    // Day 0 reordered: [Lat Pulldown (idx 0), Bench T2 (idx 1), Squat T1 (idx 2)]
+    const t3Target = computeWorkoutSlotTarget({
+      slot: mkSlot('fx:Close-Grip_Front_Lat_Pulldown'),
+      slotIndex: 0,
+      exercise: pulldownEx,
+      pref: null,
+      settings: SETTINGS_DEFAULTS,
+      exposures: [],
+      currentBodyweightKg: 80,
+      program: gzProgram,
+      programDayIndex: 0,
+    });
+    expect(t3Target.suggestion).toBeNull();
+
+    const t1Reordered = computeWorkoutSlotTarget({
+      slot: mkSlot('fx:Barbell_Squat'),
+      slotIndex: 2,
+      exercise: squatEx,
+      pref: null,
+      settings: SETTINGS_DEFAULTS,
+      exposures: [],
+      currentBodyweightKg: 80,
+      program: gzProgram,
+      programDayIndex: 0,
+    });
+    expect(t1Reordered.suggestion?.reason).toBe('gzclpStage');
+    expect(t1Reordered.sets).toHaveLength(5); // T1 5×3+
+
+    // Adapt-for-gym Day 0 without T1 Squat: Bench T2 at slot index 0 MUST still get T2 (3×10), NOT T1!
+    const t2AtZero = computeWorkoutSlotTarget({
+      slot: mkSlot('fx:Barbell_Bench_Press_-_Medium_Grip'),
+      slotIndex: 0,
+      exercise: benchEx,
+      pref: null,
+      settings: SETTINGS_DEFAULTS,
+      exposures: [],
+      currentBodyweightKg: 80,
+      program: gzProgram,
+      programDayIndex: 0,
+    });
+    expect(t2AtZero.suggestion?.reason).toBe('gzclpStage');
+    expect(t2AtZero.sets).toHaveLength(3); // T2 3×10 (not T1 5×3+)
+    expect(t2AtZero.suggestion?.reps).toBe(10);
+  });
+
+  it('[PG-4] formats increaseLoad delta with locale decimal separator via lib/format', () => {
+    const text = formatSuggestionReason({
+      suggestion: { load: { value: 82.5, unit: 'kg' }, reps: 8, reason: 'increaseLoad' },
+      lastTopLoad: { value: 80, unit: 'kg' },
+      plannedSets: [makePlannedSet()],
+      massUnit: 'kg',
+      locale: 'de-DE',
+    });
+    expect(text).toBe('All sets hit target — +2,5 kg, aim for 8');
   });
 });

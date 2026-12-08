@@ -59,9 +59,12 @@ import {
 import { RoutineDetailPage } from '../routines/RoutineDetailPage';
 import { RoutinesPage } from '../routines/RoutinesPage';
 import { makeSetInput, makeUuid, makeWorkoutInput } from '../test/fixtures';
+import { WorkoutLoggerPage } from '../logger/WorkoutLoggerPage';
+import * as programActions from './actions';
 import {
   adaptProgramForGym,
   advanceProgramOnWorkoutFinish,
+  endProgram,
   hideProgramGymNotice,
   instantiateProgramTemplate,
   startWorkoutFromRoutine,
@@ -80,7 +83,10 @@ import { default531TrainingMaxes, defaultGzclpState } from '../progression/schem
 vi.setConfig({ testTimeout: 30_000 });
 configure({ asyncUtilTimeout: 8000 });
 
-const fixtureCatalogPath = resolve(process.cwd(), 'tools/data/fixtures/exercises.json');
+const fixtureCatalogPath = resolve(
+  import.meta.dirname,
+  '../../../../../../tools/data/fixtures/exercises.json',
+);
 const fixtureCatalog = JSON.parse(readFileSync(fixtureCatalogPath, 'utf8')) as {
   readonly exercises: readonly CatalogExercise[];
 };
@@ -973,5 +979,201 @@ describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adap
       expect(saved?.exercises.length).toBe(1);
       expect(saved?.exercises[0]?.sets.length).toBeGreaterThanOrEqual(2);
     });
+  });
+
+  it('[PG-2] [PG-4] [PG-8] fix round 1: kg->lb editor conversion, non-positional GZCLP advance, rotation dayIndex+1, onboarding 531/GZCLP notes, and hub non-ended count', async () => {
+    const user = userEvent.setup();
+
+    // 1. Program editor converts stored kg 5/3/1 TMs to lb and saves rounded lb values.
+    const created531 = await instantiateProgramTemplate('531', { startDay: todayDay() });
+    const curSettings = await getSettings();
+    await put('settings', {
+      ...curSettings,
+      id: SINGLETON_IDS.settings,
+      units: { ...curSettings.units, mass: 'lb' },
+    });
+
+    renderTrainingApp(`/train/programs/${created531.programId}`);
+    const squatInput = await screen.findByLabelText(/Squat TM \(lb\)/i);
+    // 85 kg -> 187.39 lb -> roundUnitLoad(..., 'lb') = 185 lb
+    expect(squatInput).toHaveValue('185');
+    await user.clear(squatInput);
+    await user.type(squatInput, '190');
+    await user.click(screen.getByRole('button', { name: 'Save program' }));
+
+    await waitFor(async () => {
+      const saved531 = await getRecord('programs', created531.programId);
+      const tms = (
+        saved531?.schemeState as
+          { trainingMaxes?: Record<string, { value: number; unit: string }> } | undefined
+      )?.trainingMaxes;
+      expect(tms?.['squat']).toEqual({ value: 190, unit: 'lb' });
+      expect(tms?.['bench']).toEqual({ value: 130, unit: 'lb' });
+    });
+    cleanup();
+
+    // Restore kg for remaining assertions
+    await put('settings', {
+      ...curSettings,
+      id: SINGLETON_IDS.settings,
+      units: { ...curSettings.units, mass: 'kg' },
+    });
+
+    // 2. Rotation cursor advances to workout.programDayIndex + 1 (not cursor + 1).
+    const rot = await instantiateProgramTemplate('fullBody3', {
+      startDay: todayDay(),
+      schedule: { type: 'rotation' },
+      schemeState: { rotationCursor: 2 },
+    });
+    const wRotOld = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(801),
+        status: 'completed',
+        endedAt: Date.now(),
+        programId: rot.programId,
+        programDayIndex: 0,
+      }),
+    );
+    await advanceProgramOnWorkoutFinish(wRotOld, []);
+    expect(readRotationCursor((await getRecord('programs', rot.programId))?.schemeState)).toBe(1);
+
+    // 3. Non-positional GZCLP advance: Adapt-for-gym routine without T1 Squat has Bench T2 at slot 0 -> advances T2 only, T1 untouched!
+    const gz = await instantiateProgramTemplate('gzclp', {
+      startDay: todayDay(),
+      schemeState: { ...defaultGzclpState('kg') },
+    });
+    const benchSlotKey = makeUuid(810);
+    const wGzAdapted = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(811),
+        status: 'completed',
+        endedAt: Date.now(),
+        programId: gz.programId,
+        programDayIndex: 0, // Day 0: T1=squat, T2=bench
+        isDeload: false,
+        exercises: [
+          {
+            key: benchSlotKey,
+            exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+            supersetGroup: null,
+            restSec: null,
+            notes: '',
+            target: { sets: [], suggestion: null },
+          },
+        ],
+      }),
+    );
+    const t2Sets = await Promise.all(
+      [0, 1, 2].map((i) =>
+        put(
+          'sets',
+          makeSetInput(wGzAdapted.id, benchSlotKey, 'fx:Barbell_Bench_Press_-_Medium_Grip', {
+            id: makeUuid(820 + i),
+            order: (i + 1) * 1000,
+            weight: { value: 30, unit: 'kg' },
+            reps: 10,
+            completedAt: Date.now(),
+          }),
+        ),
+      ),
+    );
+    await advanceProgramOnWorkoutFinish(wGzAdapted, t2Sets);
+    const gzAfter = await getRecord('programs', gz.programId);
+    const gzState = gzAfter?.schemeState as
+      | {
+          t1?: { squat?: { load?: { value?: number } }; bench?: { load?: { value?: number } } };
+          t2?: { bench?: { load?: { value?: number } } };
+        }
+      | undefined;
+    const initialGz = defaultGzclpState('kg');
+    expect(gzState?.t1?.squat?.load?.value).toBe(initialGz.t1.squat.load.value); // T1 squat untouched
+    expect(gzState?.t1?.bench?.load?.value).toBe(initialGz.t1.bench.load.value); // T1 bench untouched (not misclassified!)
+    expect(gzState?.t2?.bench?.load?.value).toBe(initialGz.t2.bench.load.value + 2.5); // T2 bench advanced (+2.5 kg)
+
+    // 4. Hub Quick access Programs count excludes ended programs.
+    const endedRes = await endProgram(gzAfter as TableRecord<'programs'>, todayDay());
+    expect(endedRes.updated.endedDay).toBe(todayDay());
+    // created531 and rot were ended when later programs activated; gz was just ended -> 0 non-ended programs.
+    renderTrainingApp('/train');
+    expect(await screen.findByText('0 programs')).toBeInTheDocument();
+    cleanup();
+
+    // 5. Onboarding 5/3/1 and GZCLP cards show default Training Maxes / starting weights disclosure line.
+    render(
+      <ProgramOnboardingStep
+        value={{
+          experience: 'experienced',
+          daysPerWeek: 4,
+          presetId: 'fullGym',
+          equipment: [...GYM_PRESETS.fullGym.equipment],
+          apparatus: [...GYM_PRESETS.fullGym.apparatus],
+          templateId: '531',
+        }}
+        onChange={vi.fn()}
+        setValid={vi.fn()}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        'Starts from default Training Maxes — you can set yours in the program.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Starts from default starting weights — you can set yours in the program.'),
+    ).toBeInTheDocument();
+  });
+
+  it('[PG-3] WorkoutLoggerPage handleFinish opens summary immediately and toasts if advanceProgramOnWorkoutFinish rejects', async () => {
+    const user = userEvent.setup();
+    const rot = await instantiateProgramTemplate('fullBody3', {
+      startDay: todayDay(),
+      schedule: { type: 'rotation' },
+    });
+    const activeW = await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(850),
+        status: 'active',
+        programId: rot.programId,
+        programDayIndex: 0,
+      }),
+    );
+
+    const spy = vi
+      .spyOn(programActions, 'advanceProgramOnWorkoutFinish')
+      .mockRejectedValueOnce(new Error('scheme write failed'));
+
+    const root = createRootRoute({
+      component: () => (
+        <>
+          <Outlet />
+          <ToastRegion />
+        </>
+      ),
+    });
+    const routes = [
+      createRoute({
+        getParentRoute: () => root,
+        path: '/train/workout/$id',
+        component: WorkoutLoggerPage,
+      }),
+      createRoute({ getParentRoute: () => root, path: '/train', component: () => <h1>Train</h1> }),
+    ];
+    const history = createMemoryHistory({ initialEntries: [`/train/workout/${activeW.id}`] });
+    const router = createRouter({ routeTree: root.addChildren(routes), history });
+    render(<RouterProvider router={router} />);
+
+    const finishBtn = await screen.findByRole('button', { name: 'Finish' });
+    await user.click(finishBtn);
+
+    // Summary still opens despite advanceProgramOnWorkoutFinish throwing, and error toast is shown.
+    expect(
+      await screen.findByText(/Workout saved, but program progress could not update/i),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/Workout complete/i)).toBeInTheDocument();
+    expect((await getRecord('workouts', activeW.id))?.status).toBe('completed');
+    spy.mockRestore();
   });
 });
