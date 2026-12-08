@@ -123,3 +123,81 @@ the card (only reviewed in code, formatters are locale-aware); the author's full
 
 None of issues 1–6 are changed by 5dc4515. It fixes the `resolveUpNext` argument in the deload banner (good) and adds toasts that duplicate the
 inline error literal (issue 7).
+
+## Re-review 1
+
+VERDICT: PASS
+
+Reviewed `Kav1n/b6b2-readiness` at `e2d16cf` (fix round 1 plus the B6b-1 round 2 merge `9444433`), merged into this branch as `7e59230`. All eight of my earlier findings are fixed or accepted as a polish item. No blocker, major or minor issue is open. There are four nits (issues 9–12), none of which blocks the merge.
+
+### Checks run (this worktree, single runs, no `heavy.sh`, no full CI)
+
+| Check | Result |
+|---|---|
+| `prettier --check` on the changed ts/tsx (5dc4515..HEAD) | exit 0 |
+| `npm run lint:changed` (32 files) | exit 0 |
+| `npm run typecheck` (web, core, data, node, sw) | exit 0 |
+| Vitest on `features/training`, `features/settings`, `features/onboarding` (`--maxWorkers=2`) | 14 files, 184/184 tests pass (same as the author) |
+| `data:ensure`, `npm run build` | exit 0 |
+| `npm run check:bundle` | PASS, initial route 195.04 KB gzip, 4.96 KB headroom under 200 KB, so within the 195.09 KB cap (integration is 184.94 KB). `bundle.log` lists no `programs/actions`, `progression/*` or `useReadinessStart` chunk in the initial route |
+| E2E `training-deload` desktop-chromium | 4/4 |
+| E2E `training-deload` iphone-webkit (`nice -n 10`, `--workers=1`) | 4/4 |
+| E2E `training-programs`, `training-routines`, `training-logger` desktop-chromium | 6/6, 2/2, 5/5 |
+| My own browser probes (temporary spec, deleted before commit; desktop-chromium) | 4/4, see below |
+| `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` (`17c08bc`) | clean, no conflict lines (tree `22e96dfe…`) |
+
+Not run: desktop-webkit, real iPhone, the full CI (the coordinator runs ticket 52's gate).
+
+### My probes (temporary Playwright spec, readiness on, seeded program plus routine)
+
+- **P1, issue 1:**
+  - `/train?start=1` opens "How ready do you feel?" and the URL is cleared to `/train` at once.
+  - Esc closes the prompt and writes no workout.
+  - A reload and `goBack` do not reopen the prompt.
+  - "Start empty workout" on the hub opens the prompt; choosing 2 gives one active workout with `readiness: 2` and the badge "Readiness 2/5".
+- **P1b, issue 1:**
+  - The routine detail Start opens the prompt.
+  - Skip gives one active workout with `readiness: null` and no badge.
+- **P2, issue 2:**
+  - The fatigue seed plus a completed `isDeload` workout today hides the banner.
+  - The control (the author's seed without that workout) still shows it; this is covered by `training-deload.spec.ts` test 2, which passes.
+- **P3, issue 9:**
+  - Start from the up-next entry with rating 4, then double-click Finish.
+  - Result: 1 workout, `completed`, `rotationCursor` 0 → 1 exactly once, readiness badge shown.
+
+### Issues 1–8 from my first review
+
+| # | Sev | Status | Evidence |
+|---|---|---|---|
+| 1 | major | FIXED | One hook, `progression/useReadinessStart.tsx`. It is used by RoutinesPage (:68), RoutineDetailPage (:51), TrainHubPage (:231), HistoryPage (:54), TrainingTodayCard (:63), TrainHubProgramSections (:75, :351) and DeloadBanner (:41). A grep of `startEmptyWorkout(`, `startWorkoutFromRoutine(` and `startOrResumeScheduledWorkout(` finds no un-prompted user start (StartRoutineSheet gets `readiness` from its callers). Setting off calls `onStart(null)` at once and does not load the lazy sheet. `onOpenChange(false)` clears `pending` without starting. A resume never prompts (`programs/actions.ts` returns `started` before `needsReadiness`). The quick action in `features/training/index.ts` navigates to `/train?start=1` with its code in dynamic imports, and the initial chunk stays flat (bundle above). The intent is consumed in `HubUpNextSection` (`TrainHubProgramSections.tsx` :78, :128–131): the `navigate(replace)` clears the URL first, and `consumedStartIntentRef` guards strict mode and resets when `start` is falsy. Probes P1 and P1b plus the new Vitest and E2E tests confirm it |
+| 2 | major | FIXED | `deload.ts` `buildFatigueSessions` (:87–103) takes the latest completed `isDeload` workout (day, startedAt, id), excludes `isDeload` workouts and anything at or before it, then applies the 14-day window. The scheduled path (`computeWeeksSinceDeload`) is unchanged and its reset is tested. `deload.test.ts` covers the hidden banner the day after a deload. Probe P2 passes, and the control still shows the banner |
+| 3 | minor | FIXED | `FinishSummarySheet.tsx`: `canShowUpdateRoutine = !workout.isDeload && isRoutineUpdatable(linkedRoutine)`. A test exists in `b6b2-integration.test.tsx` |
+| 4 | minor | ACCEPTED (polish item, no code, per ruling) | The note's Follow-ups lists making `useDeloadBannerState`'s `today` reactive to midnight, alongside the other Today surfaces. Not run in a browser |
+| 5 | nit | FIXED | `copy.ts` `formatDeloadBannerMessage`: "every week" for 1, "every N weeks" otherwise. Singular and plural unit test in `deload.test.ts` |
+| 6 | nit | FIXED | `READINESS_COPY.loggerBadge` (`copy.ts` :354), used in `WorkoutLoggerPage.tsx`. The badge renders ("Readiness 2/5", "Readiness 4/5") in the probes and E2E |
+| 7 | nit | FIXED | `PROGRAM_COPY.couldNotStartWorkout` (:319), `couldNotSkipDay` (:318), `programProgressUpdateFailed` (:314) and `DELOAD_COPY.startDeloadError` (:363) are the only places the strings exist. A grep of `features` excluding tests finds no inline copy. The note's "Copy for content.md" list (lines 95–96) matches |
+| 8 | nit | FIXED (real iPhone unverified) | `ShareSummaryButton.tsx` pre-renders the PNG on mount (`preparedRef`, :109–144). On tap, `preparedRef.current ?? await preparePromiseRef.current ?? await buildPreparedCard()` (:151), so with a ready blob nothing is awaited before `navigator.share`. A failed pre-render falls back to building on tap, and an error shows a toast. A Vitest test checks one `toBlob` call and one `share` call. The note's Follow-ups lists the real-iPhone check (share sheet with the pre-rendered PNG, the `NotAllowedError` fallback, the card at 390×844) |
+
+### B6b-1 merge check (`9444433`)
+
+`git show --remerge-diff 9444433` shows three conflicts, all single import lines (WorkoutLoggerPage, RoutinesPage, RoutineDetailPage), resolved by keeping both sides. In `WorkoutLoggerPage.tsx` the B6b-1 pieces survive next to B6b-2's:
+- the `finishingWorkoutIdRef` guard (:206, :581–589) and `isDisabled={finishing}` on Finish (:1298);
+- `finishActiveWorkout` (idempotent rw transaction returning `finishedNow`), with the advance only when `result.finishedNow` (:598);
+- the "Finish other" path with advance (:884–905);
+- the `PROGRAM_COPY.programProgressUpdateFailed` toasts (:604, :894);
+- `LoggerDeloadBanner` (:824), the readiness badge (:1275) and `ShareSummaryButton` (:1307).
+
+Probe P3 confirms one completion and one cursor advance on a double click. `b6b1-integration.test.tsx` (17) and `b6b1-unit.test.ts` (18) pass. No B6b-2 toast duplicates a B6b-1 string any more.
+
+### New issues
+
+| # | Sev | Where | What and evidence | Suggested fix |
+|---|---|---|---|---|
+| 9 | nit | `docs/notes/B6b-2.md:116` | "`TrainHubPage.tsx` was not modified" is stale: fix round 1 changed it (`handleStartEmpty` through `useReadinessStart`, :231–247) | Edit the line |
+| 10 | nit | `progression/deload.ts:68–80` | The `buildFatigueSessions` JSDoc now sits above `compareWorkoutOrder`, and the exported function has none | Move the block to :87 and give the helper a one-line comment |
+| 11 | nit | tests | No Vitest test for: the `?start=1` back, reload or strict-mode re-fire; readiness on RoutineDetailPage, the hub empty start or the DeloadBanner's own start. My probes P1 and P1b cover the first three and RoutineDetail and hub empty start by hand; the deload-banner readiness start is not covered by anything | Add a small test for the `?start=1` clearing, and one for the deload banner with the setting on |
+| 12 | nit | `ShareSummaryButton.tsx:109–144` | The pre-render runs on every mount of the completed-workout view, calls `computePrCountOnDemand` (`listAll` workouts and sets) when `prCount` is undefined, and re-renders the canvas whenever `workout` or `sets` change identity (live queries). Not a correctness problem and not measured | Optional: key the effect on stable ids and `updatedAt`, or skip it until the sheet is visible |
+
+### Not verified
+
+Real iPhone share behaviour (issue 8), the midnight rollover (issue 4, a polish item), desktop-webkit, and the full CI. Ticket 52 (heavy.sh) is the coordinator's gate.
