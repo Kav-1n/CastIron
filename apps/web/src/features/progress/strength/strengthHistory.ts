@@ -6,11 +6,7 @@
 import type { Anchor, Day, EquationSex, TableRecord } from '@castiron/core/schema';
 import { toKg } from '@castiron/core/schema';
 import { weightTrend, type WeighIn } from '@castiron/core/body';
-import {
-  strengthScore,
-  type ScoredSet,
-  type StrengthLevel,
-} from '@castiron/core/training';
+import { strengthScore, type ScoredSet, type StrengthLevel } from '@castiron/core/training';
 import type { CatalogExerciseRow, SettingsValue } from '@/db';
 import { addDays, endOfWeek, startOfWeek, todayDay, type WeekStart } from '@/lib/dates';
 import {

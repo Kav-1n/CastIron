@@ -40,8 +40,19 @@ function BodyCardContent() {
     const points = trend.points.filter((p) => p.day >= from);
     const fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
     const series: ChartSeries[] = [
-      { id: 'trend', label: COPY.overview.bodyTrend, unit, values: points.map((p) => convert(p.trendKg)) },
-      { id: 'weight', label: COPY.overview.bodyWeight, unit, values: points.map((p) => convert(p.weightKg)), pointsOnly: true },
+      {
+        id: 'trend',
+        label: COPY.overview.bodyTrend,
+        unit,
+        values: points.map((p) => convert(p.trendKg)),
+      },
+      {
+        id: 'weight',
+        label: COPY.overview.bodyWeight,
+        unit,
+        values: points.map((p) => convert(p.weightKg)),
+        pointsOnly: true,
+      },
     ];
     const latest = points.at(-1);
     const rate = trend.weeklyRateKg;
@@ -49,7 +60,11 @@ function BodyCardContent() {
     if (rate !== null) {
       const amount = Math.round(Math.abs(unit === 'lb' ? kgToLb(rate) : rate) * 10) / 10;
       const sign = amount === 0 ? '' : rate < 0 ? MINUS_SIGN : '+';
-      rateText = COPY.overview.bodyRate(sign, formatNumber(amount, { minimumFractionDigits: 1, maximumFractionDigits: 1, locale }), unit);
+      rateText = COPY.overview.bodyRate(
+        sign,
+        formatNumber(amount, { minimumFractionDigits: 1, maximumFractionDigits: 1, locale }),
+        unit,
+      );
     }
     const summary =
       latest === undefined
@@ -58,19 +73,31 @@ function BodyCardContent() {
             `${formatNumber(convert(latest.trendKg), { minimumFractionDigits: 1, maximumFractionDigits: 1, locale })} ${unit}`,
             rateText,
           );
-    return { labels: points.map((p) => fmt.format(dateFromDay(p.day))), series, summary, hasPoints: points.length > 0 };
+    return {
+      labels: points.map((p) => fmt.format(dateFromDay(p.day))),
+      series,
+      summary,
+      hasPoints: points.length > 0,
+    };
   }, [trend, unit, from, locale]);
 
   const latestMeasure = useMemo(() => {
     const candidates = (rows ?? []).filter((row) => row.kind !== 'weight' && !row.deleted);
     let best: (typeof candidates)[number] | undefined;
     for (const row of candidates) {
-      if (best === undefined || row.day > best.day || (row.day === best.day && row.loggedAt > best.loggedAt)) best = row;
+      if (
+        best === undefined ||
+        row.day > best.day ||
+        (row.day === best.day && row.loggedAt > best.loggedAt)
+      )
+        best = row;
     }
     if (best === undefined || best.kind === 'weight') return null;
     const value = formatNumber(best.measure.value, { maximumFractionDigits: 1, locale });
     const unitText = best.kind === 'bodyFat' ? '%' : ` ${best.measure.unit}`;
-    const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(dateFromDay(best.day));
+    const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(
+      dateFromDay(best.day),
+    );
     return COPY.overview.bodyLatestMeasure(COPY.body.kinds[best.kind], `${value}${unitText}`, date);
   }, [rows, locale]);
 
@@ -88,7 +115,10 @@ function BodyCardContent() {
           <LoadingSkeleton lines={3} label={`${COPY.loading}: ${COPY.overview.bodyCard}`} />
         ) : (
           <>
-            <p className="m-0 text-[length:var(--text-lg)] font-semibold text-fg" data-testid="body-trend-summary">
+            <p
+              className="m-0 text-[length:var(--text-lg)] font-semibold text-fg"
+              data-testid="body-trend-summary"
+            >
               {chart.summary}
             </p>
             {chart.hasPoints ? (

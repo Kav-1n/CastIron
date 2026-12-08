@@ -3,7 +3,11 @@
  * the micronutrient rows. Missing is never 0: a day that did not record a nutrient has no value for it.
  */
 import { weightTrend } from '@castiron/core/body';
-import { micronutrientReferences, nutritionTrend, type NutritionTrendDay } from '@castiron/core/nutrition';
+import {
+  micronutrientReferences,
+  nutritionTrend,
+  type NutritionTrendDay,
+} from '@castiron/core/nutrition';
 import type { Nutrients } from '@castiron/core/schema';
 import type { DayTargets, NutritionDay } from '@/db';
 import { addDays, type Day } from '@/lib/dates';
@@ -42,7 +46,10 @@ export function dayTotalsOf(day: NutritionDay): Nutrients {
 }
 
 /** The days as core `nutritionTrend` takes them, each paired with that day's targets. */
-export function trendDays(days: readonly NutritionDay[], targets: TargetsByDay): NutritionTrendDay[] {
+export function trendDays(
+  days: readonly NutritionDay[],
+  targets: TargetsByDay,
+): NutritionTrendDay[] {
   const targetsByDay = new Map<string, Nutrients>();
   for (const t of targets) {
     if (t.value === null) continue;
@@ -81,7 +88,9 @@ export function chartColumns(days: readonly NutritionTrendDay[]): ChartColumns {
     days: days.map((d) => d.day),
     calories: days.map((d) => value(d, 'energyKcal')),
     calorieTarget: days.map((d) =>
-      d.targets && Object.hasOwn(d.targets, 'energyKcal') ? (d.targets['energyKcal'] ?? null) : null,
+      d.targets && Object.hasOwn(d.targets, 'energyKcal')
+        ? (d.targets['energyKcal'] ?? null)
+        : null,
     ),
     protein: days.map((d) => value(d, 'proteinG')),
     carbs: days.map((d) => value(d, 'carbsG')),
@@ -124,7 +133,10 @@ export function microRows(
         });
   const rows = MICRO_KEYS.map((key): MicroRow => {
     const entry = trend.nutrients[key];
-    const ref = refs === null ? undefined : (refs as Record<string, { goal: number | null; upper: number | null }>)[key];
+    const ref =
+      refs === null
+        ? undefined
+        : (refs as Record<string, { goal: number | null; upper: number | null }>)[key];
     const average = entry?.averageIntake ?? null;
     const upper = ref?.upper ?? null;
     return {
@@ -141,6 +153,9 @@ export function microRows(
 }
 
 /** The latest trend weight, for the card that needs only a number. */
-export function latestTrendKg(entries: Parameters<typeof weightTrend>[0], today: Day): number | null {
+export function latestTrendKg(
+  entries: Parameters<typeof weightTrend>[0],
+  today: Day,
+): number | null {
   return weightTrend(entries.filter((e) => e.day <= today)).at(-1)?.trendKg ?? null;
 }

@@ -69,7 +69,9 @@ for (const viewport of VIEWPORTS) {
       await toggle.focus();
       await page.keyboard.press('Enter');
       await expect(page.getByRole('button', { name: /hide data table/i }).first()).toBeVisible();
-      await expect(page.getByRole('grid', { name: /Strength Score over time/i }).first()).toBeVisible();
+      await expect(
+        page.getByRole('grid', { name: /Strength Score over time/i }).first(),
+      ).toBeVisible();
 
       await expect(page.getByRole('heading', { name: 'Strength standards' })).toBeVisible();
       await expect(page.getByText('Standards for the female curve')).toBeVisible();
@@ -92,7 +94,10 @@ for (const viewport of VIEWPORTS) {
         'href',
         '/targets',
       );
-      await expect(page.getByRole('link', { name: 'Log a weigh-in' })).toHaveAttribute('href', '/body');
+      await expect(page.getByRole('link', { name: 'Log a weigh-in' })).toHaveAttribute(
+        'href',
+        '/body',
+      );
       await expect(page.getByTestId('strength-summary')).toHaveCount(0);
     });
   });

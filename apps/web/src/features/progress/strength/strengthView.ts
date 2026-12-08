@@ -2,7 +2,12 @@
  * Pure view helpers for the Strength Score screens: the summary line, the chart's range and columns, the level
  * band table (scanned from core's own `strengthLevel`, never re-derived) and the threshold rows.
  */
-import { STRENGTH_RULE, STRENGTH_THRESHOLDS, strengthLevel, type StrengthLevel } from '@castiron/core/training';
+import {
+  STRENGTH_RULE,
+  STRENGTH_THRESHOLDS,
+  strengthLevel,
+  type StrengthLevel,
+} from '@castiron/core/training';
 import type { Anchor } from '@castiron/core/schema';
 import { addDays, dateFromDay, type Day } from '@/lib/dates';
 import { COPY, LEVEL_LABELS } from '../copy';
@@ -65,7 +70,15 @@ export function levelBands(): LevelBand[] {
   return bands;
 }
 
-export const ANCHORS: readonly Anchor[] = ['squat', 'bench', 'deadlift', 'ohp', 'pullup', 'row', 'curl'];
+export const ANCHORS: readonly Anchor[] = [
+  'squat',
+  'bench',
+  'deadlift',
+  'ohp',
+  'pullup',
+  'row',
+  'curl',
+];
 
 export interface ThresholdRow {
   readonly anchor: Anchor;
@@ -76,7 +89,9 @@ export function thresholdRows(sex: 'male' | 'female'): ThresholdRow[] {
   return ANCHORS.map((anchor) => ({ anchor, ratios: STRENGTH_THRESHOLDS[sex][anchor] }));
 }
 
-export const THRESHOLD_POINTS: readonly number[] = [1, 2, 3, 4, 5].map((n) => n * STRENGTH_RULE.levelPoints);
+export const THRESHOLD_POINTS: readonly number[] = [1, 2, 3, 4, 5].map(
+  (n) => n * STRENGTH_RULE.levelPoints,
+);
 
 export interface StrengthChartData {
   readonly labels: string[];
@@ -101,7 +116,8 @@ export function buildStrengthChart(
   locale?: string,
 ): StrengthChartData {
   const visible = pointsInRange(points, range, today);
-  const spansYears = visible.length > 0 && visible[0]?.weekEnd.slice(0, 4) !== visible.at(-1)?.weekEnd.slice(0, 4);
+  const spansYears =
+    visible.length > 0 && visible[0]?.weekEnd.slice(0, 4) !== visible.at(-1)?.weekEnd.slice(0, 4);
   const labels = visible.map((p) => weekLabel(p.weekEnd, locale, spansYears));
   const values = visible.map((p) => (p.overall === null ? null : Math.round(p.overall)));
   const scored = values.filter((v): v is number => v !== null);

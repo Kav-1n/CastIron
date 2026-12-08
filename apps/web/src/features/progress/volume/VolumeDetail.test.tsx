@@ -25,14 +25,21 @@ async function trainToday(exerciseId: string, count: number): Promise<void> {
   for (let i = 0; i < count; i += 1) {
     await put(
       'sets',
-      setInput(workout.id, exerciseId, day, { order: 1000 * (i + 1), completedAt: Date.now() - 3_600_000 }),
+      setInput(workout.id, exerciseId, day, {
+        order: 1000 * (i + 1),
+        completedAt: Date.now() - 3_600_000,
+      }),
     );
   }
 }
 
 describe('/progress/volume', () => {
   beforeAll(async () => {
-    await Promise.all([import('../lazyPages'), import('../pages/VolumePage'), import('./VolumeDetail')]);
+    await Promise.all([
+      import('../lazyPages'),
+      import('../pages/VolumePage'),
+      import('./VolumeDetail'),
+    ]);
   }, 180_000);
 
   beforeEach(async () => {
@@ -91,19 +98,27 @@ describe('/progress/volume', () => {
     const quads = within(table).getByRole('row', { name: /Quadriceps/ });
     expect(quads).not.toHaveTextContent('100% fresh');
 
-    await user.click(within(quads).getByRole('button', { name: COPY.volume.resetAria('Quadriceps') }));
+    await user.click(
+      within(quads).getByRole('button', { name: COPY.volume.resetAria('Quadriceps') }),
+    );
     const status = screen.getByTestId('reset-status');
-    expect(await within(status).findByText(COPY.volume.resetDone('Quadriceps'))).toBeInTheDocument();
+    expect(
+      await within(status).findByText(COPY.volume.resetDone('Quadriceps')),
+    ).toBeInTheDocument();
     expect((await getSettings()).freshnessResets['quadriceps']).toEqual(expect.any(Number));
     await waitFor(() => {
-      expect(within(table).getByRole('row', { name: /Quadriceps/ })).toHaveTextContent('100% fresh');
+      expect(within(table).getByRole('row', { name: /Quadriceps/ })).toHaveTextContent(
+        '100% fresh',
+      );
     });
 
     await user.click(within(status).getByRole('button', { name: COPY.volume.undo }));
     expect(await within(status).findByText(COPY.volume.undone)).toBeInTheDocument();
     expect((await getSettings()).freshnessResets['quadriceps']).toBeUndefined();
     await waitFor(() => {
-      expect(within(table).getByRole('row', { name: /Quadriceps/ })).not.toHaveTextContent('100% fresh');
+      expect(within(table).getByRole('row', { name: /Quadriceps/ })).not.toHaveTextContent(
+        '100% fresh',
+      );
     });
   });
 

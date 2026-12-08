@@ -65,7 +65,13 @@ function setsLabel(sets: number, locale: string): string {
   return sets === 1 ? COPY.volume.setsOne : COPY.volume.sets(formatSets(sets, locale));
 }
 
-function VolumeBody({ value, mode, week, onModeChange, onWeekChange }: VolumeDetailProps & { readonly value: WeeklyVolumeValue }) {
+function VolumeBody({
+  value,
+  mode,
+  week,
+  onModeChange,
+  onWeekChange,
+}: VolumeDetailProps & { readonly value: WeeklyVolumeValue }) {
   const today = useToday();
   const locale = useLocale();
   const settings = useSettings();
@@ -90,7 +96,10 @@ function VolumeBody({ value, mode, week, onModeChange, onWeekChange }: VolumeDet
     [value, settings.freshnessResets, nowMs],
   );
 
-  const heat = useMemo(() => (mode === 'freshness' ? freshnessHeat(fresh) : heatMap(rows)), [mode, fresh, rows]);
+  const heat = useMemo(
+    () => (mode === 'freshness' ? freshnessHeat(fresh) : heatMap(rows)),
+    [mode, fresh, rows],
+  );
   const hasSets = rows.some((row) => row.sets > 0);
   const canGoBack = earliest !== null && shown > earliest;
   const canGoForward = shown < current;
@@ -105,7 +114,11 @@ function VolumeBody({ value, mode, week, onModeChange, onWeekChange }: VolumeDet
           onChange={onModeChange}
         />
         {mode === 'volume' ? (
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={COPY.volume.weekLabel}>
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label={COPY.volume.weekLabel}
+          >
             <Button
               variant="secondary"
               size="sm"
@@ -116,7 +129,10 @@ function VolumeBody({ value, mode, week, onModeChange, onWeekChange }: VolumeDet
             >
               {COPY.volume.prevWeek}
             </Button>
-            <span className="min-w-[8.5rem] text-center text-[length:var(--text-sm)] font-medium text-fg" data-testid="volume-week">
+            <span
+              className="min-w-[8.5rem] text-center text-[length:var(--text-sm)] font-medium text-fg"
+              data-testid="volume-week"
+            >
               {shown === current ? COPY.volume.thisWeek : weekRangeLabel(shown, weekStart, locale)}
             </span>
             <Button
@@ -149,7 +165,10 @@ function VolumeBody({ value, mode, week, onModeChange, onWeekChange }: VolumeDet
         <div className="flex min-w-0 flex-col gap-3">
           {mode === 'volume' ? (
             <>
-              <p className="m-0 text-[length:var(--text-lg)] font-semibold text-fg" data-testid="volume-summary">
+              <p
+                className="m-0 text-[length:var(--text-lg)] font-semibold text-fg"
+                data-testid="volume-summary"
+              >
                 {volumeSummary(rows, locale)}
               </p>
               <p className={`${MUTED_CLASS} max-w-[var(--measure-prose)]`}>{COPY.volume.method}</p>
@@ -173,16 +192,27 @@ function VolumeBody({ value, mode, week, onModeChange, onWeekChange }: VolumeDet
   );
 }
 
-const SWATCH = ['var(--muscle-0)', 'var(--muscle-1)', 'var(--muscle-2)', 'var(--muscle-3)', 'var(--muscle-4)'] as const;
+const SWATCH = [
+  'var(--muscle-0)',
+  'var(--muscle-1)',
+  'var(--muscle-2)',
+  'var(--muscle-3)',
+  'var(--muscle-4)',
+] as const;
 
 function Legend({ mode }: { readonly mode: VolumeMode }) {
   const labels = mode === 'freshness' ? COPY.volume.freshnessLegend : COPY.volume.legend;
   return (
     <div className="mt-3 flex flex-col gap-1">
-      <p className="m-0 text-[length:var(--text-xs)] font-semibold text-fg-muted">{COPY.volume.legendTitle}</p>
+      <p className="m-0 text-[length:var(--text-xs)] font-semibold text-fg-muted">
+        {COPY.volume.legendTitle}
+      </p>
       <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0" data-testid="volume-legend">
         {SWATCH.map((color, tier) => (
-          <li key={color} className="flex items-center gap-1.5 text-[length:var(--text-xs)] text-fg-muted">
+          <li
+            key={color}
+            className="flex items-center gap-1.5 text-[length:var(--text-xs)] text-fg-muted"
+          >
             <span
               aria-hidden="true"
               className="inline-block h-3 w-3 rounded-sm border border-line-control"
@@ -256,10 +286,12 @@ function FreshnessTable({
   const reset = (row: MuscleRow) => {
     resetMuscle(row.muscle)
       .then(({ previous }) => {
-        if (alive.current) setNotice({ message: COPY.volume.resetDone(row.name), previous, error: false });
+        if (alive.current)
+          setNotice({ message: COPY.volume.resetDone(row.name), previous, error: false });
       })
       .catch(() => {
-        if (alive.current) setNotice({ message: COPY.volume.resetFailed, previous: null, error: true });
+        if (alive.current)
+          setNotice({ message: COPY.volume.resetFailed, previous: null, error: true });
       });
   };
   const undo = (previous: FreshnessResets) => {
@@ -268,7 +300,8 @@ function FreshnessTable({
         if (alive.current) setNotice({ message: COPY.volume.undone, previous: null, error: false });
       })
       .catch(() => {
-        if (alive.current) setNotice({ message: COPY.volume.undoFailed, previous: null, error: true });
+        if (alive.current)
+          setNotice({ message: COPY.volume.undoFailed, previous: null, error: true });
       });
   };
 
@@ -318,7 +351,9 @@ function FreshnessTable({
       <div aria-live="polite" role="status" className="min-h-[2.75rem]" data-testid="reset-status">
         {notice ? (
           <div className="flex flex-wrap items-center gap-3">
-            <p className={`m-0 text-[length:var(--text-sm)] ${notice.error ? 'text-danger-text' : 'text-fg'}`}>
+            <p
+              className={`m-0 text-[length:var(--text-sm)] ${notice.error ? 'text-danger-text' : 'text-fg'}`}
+            >
               {notice.message}
             </p>
             {notice.previous ? (

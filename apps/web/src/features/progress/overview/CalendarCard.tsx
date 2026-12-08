@@ -70,7 +70,9 @@ export function buildCalendar(
 function useDesktop(): boolean {
   const query = '(min-width: 1024px)';
   const [matches, setMatches] = useState(() =>
-    typeof window === 'undefined' || typeof window.matchMedia !== 'function' ? true : window.matchMedia(query).matches,
+    typeof window === 'undefined' || typeof window.matchMedia !== 'function'
+      ? true
+      : window.matchMedia(query).matches,
   );
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
@@ -108,9 +110,18 @@ function CalendarBody({
 }) {
   const today = useToday();
   const locale = useLocale();
-  const model = useMemo(() => buildCalendar(workoutDays, today, weekStart), [workoutDays, today, weekStart]);
-  const dayFmt = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' }), [locale]);
-  const weekFmt = useMemo(() => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }), [locale]);
+  const model = useMemo(
+    () => buildCalendar(workoutDays, today, weekStart),
+    [workoutDays, today, weekStart],
+  );
+  const dayFmt = useMemo(
+    () => new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' }),
+    [locale],
+  );
+  const weekFmt = useMemo(
+    () => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }),
+    [locale],
+  );
   const summary = COPY.overview.calendarSummary(model.trainedDays, PR_WEEKS);
   const width = PR_WEEKS * (CELL + GAP) - GAP;
   const height = DAYS_IN_WEEK * (CELL + GAP) - GAP;
@@ -131,8 +142,13 @@ function CalendarBody({
         {model.columns.map((column, c) =>
           column.map((cell, r) =>
             cell === null ? null : (
-              <g key={cell.day} transform={`translate(${String(c * (CELL + GAP))} ${String(r * (CELL + GAP))})`}>
-                <title>{COPY.overview.calendarDay(dayFmt.format(dateFromDay(cell.day)), cell.count)}</title>
+              <g
+                key={cell.day}
+                transform={`translate(${String(c * (CELL + GAP))} ${String(r * (CELL + GAP))})`}
+              >
+                <title>
+                  {COPY.overview.calendarDay(dayFmt.format(dateFromDay(cell.day)), cell.count)}
+                </title>
                 <rect
                   width={CELL}
                   height={CELL}
@@ -141,13 +157,23 @@ function CalendarBody({
                   stroke="var(--border-subtle)"
                   strokeWidth={0.5}
                 />
-                {cell.count > 0 ? <circle cx={CELL / 2} cy={CELL / 2} r={2.5} style={{ fill: 'var(--surface-raised)' }} /> : null}
+                {cell.count > 0 ? (
+                  <circle
+                    cx={CELL / 2}
+                    cy={CELL / 2}
+                    r={2.5}
+                    style={{ fill: 'var(--surface-raised)' }}
+                  />
+                ) : null}
               </g>
             ),
           ),
         )}
       </svg>
-      <details data-testid="calendar-table" className="rounded-[var(--radius-md)] border border-line-subtle">
+      <details
+        data-testid="calendar-table"
+        className="rounded-[var(--radius-md)] border border-line-subtle"
+      >
         <summary className="flex min-h-[44px] cursor-pointer items-center px-3 text-[length:var(--text-sm)] font-medium text-fg">
           {COPY.overview.calendarTableToggle}
         </summary>
@@ -157,9 +183,23 @@ function CalendarBody({
             rows={[...model.weeks].reverse()}
             rowKey={(row) => row.week}
             columns={[
-              { id: 'week', header: COPY.overview.calendarTable.week, cell: (row) => weekFmt.format(dateFromDay(row.week)) },
-              { id: 'days', header: COPY.overview.calendarTable.days, numeric: true, cell: (row) => String(row.trainedDays) },
-              { id: 'workouts', header: COPY.overview.calendarTable.workouts, numeric: true, cell: (row) => String(row.workouts) },
+              {
+                id: 'week',
+                header: COPY.overview.calendarTable.week,
+                cell: (row) => weekFmt.format(dateFromDay(row.week)),
+              },
+              {
+                id: 'days',
+                header: COPY.overview.calendarTable.days,
+                numeric: true,
+                cell: (row) => String(row.trainedDays),
+              },
+              {
+                id: 'workouts',
+                header: COPY.overview.calendarTable.workouts,
+                numeric: true,
+                cell: (row) => String(row.workouts),
+              },
             ]}
           />
         </div>
@@ -173,11 +213,21 @@ function RecentPrs({ today }: { readonly today: Day }) {
   const locale = useLocale();
   const unit = useSettings().units.mass;
   const prs = useRecentPrs(today, true);
-  const dateFmt = useMemo(() => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }), [locale]);
+  const dateFmt = useMemo(
+    () => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }),
+    [locale],
+  );
   if (prs === undefined) return null;
   return (
-    <section aria-labelledby="recent-prs-title" data-testid="recent-prs" className="flex flex-col gap-2">
-      <h3 id="recent-prs-title" className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+    <section
+      aria-labelledby="recent-prs-title"
+      data-testid="recent-prs"
+      className="flex flex-col gap-2"
+    >
+      <h3
+        id="recent-prs-title"
+        className="m-0 text-[length:var(--text-base)] font-semibold text-fg"
+      >
         {COPY.overview.recentPrs}
       </h3>
       {prs.length === 0 ? (

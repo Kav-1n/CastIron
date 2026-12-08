@@ -6,14 +6,21 @@
 import { useEffect, useState } from 'react';
 import { useByDayRange, useNutritionDaily, useSettings } from '@/db';
 import { addDays, type Day } from '@/lib/dates';
-import { ADAPTIVE_LOOKBACK_DAYS, readAdaptiveExpenditure, type AdaptiveExpenditure } from './adaptiveExpenditure';
+import {
+  ADAPTIVE_LOOKBACK_DAYS,
+  readAdaptiveExpenditure,
+  type AdaptiveExpenditure,
+} from './adaptiveExpenditure';
 
 export type AdaptiveState =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
   | { readonly status: 'ready'; readonly value: AdaptiveExpenditure };
 
-export function useAdaptiveExpenditure(today: Day, enabled: boolean): AdaptiveState & { readonly retry: () => void } {
+export function useAdaptiveExpenditure(
+  today: Day,
+  enabled: boolean,
+): AdaptiveState & { readonly retry: () => void } {
   const from = addDays(today, -ADAPTIVE_LOOKBACK_DAYS);
   const settings = useSettings();
   const metrics = useByDayRange('bodyMetrics', from, today);

@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getDerived, bumpTableVersions, getSettings, listAll, listCatalogExercises, put, type CastironDb } from '@/db';
+import {
+  getDerived,
+  bumpTableVersions,
+  getSettings,
+  listAll,
+  listCatalogExercises,
+  put,
+  type CastironDb,
+} from '@/db';
 import type { Day } from '@/lib/dates';
 import {
   BENCH_ID,
@@ -11,7 +19,12 @@ import {
   setInput,
   workoutInput,
 } from '../test/helpers';
-import { WEEKLY_VOLUME_CALC_VERSION, WEEKLY_VOLUME_INPUTS, WEEKLY_VOLUME_KEY, readWeeklyVolume } from '../derived';
+import {
+  WEEKLY_VOLUME_CALC_VERSION,
+  WEEKLY_VOLUME_INPUTS,
+  WEEKLY_VOLUME_KEY,
+  readWeeklyVolume,
+} from '../derived';
 import { RECENT_DAYS, computeWeeklyVolume } from './weeklyVolumeCompute';
 
 const TODAY = '2026-12-09' as Day; // a Wednesday; the week starting Monday 2026-12-07

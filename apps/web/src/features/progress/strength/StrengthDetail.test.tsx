@@ -21,7 +21,11 @@ import { renderProgress } from '../test/render';
 
 describe('/progress/strength', () => {
   beforeAll(async () => {
-    await Promise.all([import('../lazyPages'), import('../pages/StrengthPage'), import('./StrengthDetail')]);
+    await Promise.all([
+      import('../lazyPages'),
+      import('../pages/StrengthPage'),
+      import('./StrengthDetail'),
+    ]);
   }, 180_000);
 
   beforeEach(async () => {
@@ -37,7 +41,9 @@ describe('/progress/strength', () => {
     await seedCatalog();
     await putSettings({ profile: { equationSex: 'male' } });
     renderProgress('/progress/strength');
-    expect(await screen.findByRole('heading', { level: 1, name: COPY.strength.pageTitle })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: COPY.strength.pageTitle }),
+    ).toBeInTheDocument();
     expect(await screen.findByText(COPY.strength.noLiftsTitle)).toBeInTheDocument();
     const list = screen.getByTestId('anchor-list');
     expect(within(list).getAllByRole('listitem')).toHaveLength(7);
@@ -79,7 +85,10 @@ describe('/progress/strength', () => {
     await putSession(ago(3), BENCH_ID, 100, 5);
     renderProgress('/progress/strength');
     expect(await screen.findByText(COPY.strength.noWeighInTitle)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: COPY.strength.logWeighIn })).toHaveAttribute('href', '/body');
+    expect(screen.getByRole('link', { name: COPY.strength.logWeighIn })).toHaveAttribute(
+      'href',
+      '/body',
+    );
     expect(screen.queryByTestId('strength-summary')).not.toBeInTheDocument();
   });
 
@@ -89,7 +98,10 @@ describe('/progress/strength', () => {
     await putSession(ago(3), BENCH_ID, 100, 5);
     renderProgress('/progress/strength');
     expect(await screen.findByText(COPY.strength.noSexTitle)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: COPY.openTargets })).toHaveAttribute('href', '/targets');
+    expect(screen.getByRole('link', { name: COPY.openTargets })).toHaveAttribute(
+      'href',
+      '/targets',
+    );
   });
 
   it('switches the range and writes it to the URL', async () => {
@@ -108,11 +120,15 @@ describe('/progress/strength', () => {
     await seedFullStrength();
     renderProgress('/progress/strength');
     await screen.findByTestId('strength-summary');
-    const chart = await screen.findByRole('img', { name: /Strength Score (stayed at|went from|\d+ this week)/ });
+    const chart = await screen.findByRole('img', {
+      name: /Strength Score (stayed at|went from|\d+ this week)/,
+    });
     expect(chart).toBeInTheDocument();
     const user = userEvent.setup();
     const toggle = await screen.findByRole('button', { name: /Show data table/ });
     await user.click(toggle);
-    expect(await screen.findByRole('grid', { name: 'Strength Score over time data table' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('grid', { name: 'Strength Score over time data table' }),
+    ).toBeInTheDocument();
   });
 });

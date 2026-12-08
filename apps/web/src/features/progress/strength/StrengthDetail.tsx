@@ -9,11 +9,7 @@ import { formatMass, formatNumber } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Card } from '@/ui/Card';
 import { ChartContainer } from '@/ui/ChartContainer';
-import {
-  DEFAULT_STRENGTH_RANGE,
-  exercisePath,
-  type StrengthRange,
-} from '../search';
+import { DEFAULT_STRENGTH_RANGE, exercisePath, type StrengthRange } from '../search';
 import { useStrengthHistory } from '../derived';
 import { DataTable } from '../DataTable';
 import {
@@ -58,7 +54,10 @@ export interface StrengthDetailProps {
   readonly onRangeChange: (range: StrengthRange) => void;
 }
 
-export function StrengthDetail({ range = DEFAULT_STRENGTH_RANGE, onRangeChange }: StrengthDetailProps) {
+export function StrengthDetail({
+  range = DEFAULT_STRENGTH_RANGE,
+  onRangeChange,
+}: StrengthDetailProps) {
   const state = useStrengthHistory();
   return (
     <DerivedGate state={state} name={COPY.strength.cardTitle}>
@@ -90,12 +89,17 @@ function StrengthBody({
       >
         <div className="flex flex-col gap-3">
           {summary !== null ? (
-            <p className="m-0 text-[length:var(--text-2xl)] font-bold text-fg" data-testid="strength-summary">
+            <p
+              className="m-0 text-[length:var(--text-2xl)] font-bold text-fg"
+              data-testid="strength-summary"
+            >
               {summary}
             </p>
           ) : null}
           {latest && !latest.complete && summary !== null ? (
-            <p className={`${MUTED_CLASS} max-w-[var(--measure-prose)]`}>{COPY.strength.buildingHint}</p>
+            <p className={`${MUTED_CLASS} max-w-[var(--measure-prose)]`}>
+              {COPY.strength.buildingHint}
+            </p>
           ) : null}
           <Gaps value={value} />
         </div>
@@ -114,7 +118,10 @@ function Gaps({ value }: { readonly value: StrengthHistoryValue }) {
       {value.scoredSetCount === 0 ? (
         <Banner variant="info" title={COPY.strength.noLiftsTitle}>
           <p className="m-0">{COPY.strength.noLifts}</p>
-          <ul className="m-0 mt-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0" data-testid="anchor-list">
+          <ul
+            className="m-0 mt-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0"
+            data-testid="anchor-list"
+          >
             {ANCHORS.map((anchor) => (
               <li key={anchor}>{ANCHOR_LABELS[anchor]}</li>
             ))}
@@ -162,7 +169,10 @@ function ScoreChart({
 }) {
   const today = useToday();
   const locale = useLocale();
-  const chart = useMemo(() => buildStrengthChart(value.points, range, today, locale), [value.points, range, today, locale]);
+  const chart = useMemo(
+    () => buildStrengthChart(value.points, range, today, locale),
+    [value.points, range, today, locale],
+  );
   const history = useMemo(
     () =>
       [...value.points]
@@ -199,7 +209,12 @@ function ScoreChart({
             columns={[
               { id: 'week', header: COPY.strength.tableWeek, cell: (row) => row.week },
               { id: 'score', header: COPY.strength.tableScore, cell: (row) => row.score },
-              { id: 'groups', header: COPY.strength.tableGroups, cell: (row) => row.groups, className: 'hidden sm:table-cell' },
+              {
+                id: 'groups',
+                header: COPY.strength.tableGroups,
+                cell: (row) => row.groups,
+                className: 'hidden sm:table-cell',
+              },
             ]}
           />
         </Card>
@@ -225,8 +240,10 @@ function Breakdown({ value }: { readonly value: StrengthHistoryValue }) {
   const statMap: ExerciseStatsMap = stats.value ?? {};
   const unit = settings.units.mass;
   if (!latest || latest.groups === null || latest.groupScored === null) return null;
-  const sex = value.equationSex === 'male' || value.equationSex === 'female' ? value.equationSex : null;
-  const polynomial = sex !== null && latest.bodyweightKg !== null ? dotsPolynomial(latest.bodyweightKg, sex) : null;
+  const sex =
+    value.equationSex === 'male' || value.equationSex === 'female' ? value.equationSex : null;
+  const polynomial =
+    sex !== null && latest.bodyweightKg !== null ? dotsPolynomial(latest.bodyweightKg, sex) : null;
   const factor = polynomial ? 500 / polynomial : null;
   return (
     <Card title={COPY.strength.breakdownTitle}>
@@ -243,15 +260,24 @@ function Breakdown({ value }: { readonly value: StrengthHistoryValue }) {
             return (
               <li key={group} className="flex flex-col gap-2" data-testid={`group-${group}`}>
                 <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="m-0 text-[length:var(--text-base)] font-semibold text-fg">{GROUP_LABELS[group]}</h3>
+                  <h3 className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+                    {GROUP_LABELS[group]}
+                  </h3>
                   <span className="text-[length:var(--text-sm)] text-fg-muted">
-                    {trained ? COPY.strength.groupScore(Math.round(score)) : COPY.strength.groupNotTrained}
+                    {trained
+                      ? COPY.strength.groupScore(Math.round(score))
+                      : COPY.strength.groupNotTrained}
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
+                <div
+                  className="h-2 w-full overflow-hidden rounded-full bg-surface-sunken"
+                  aria-hidden="true"
+                >
                   <div
                     className="h-full rounded-full bg-accent"
-                    style={{ width: `${String(Math.min(100, (score / STRENGTH_RULE.max) * 100))}%` }}
+                    style={{
+                      width: `${String(Math.min(100, (score / STRENGTH_RULE.max) * 100))}%`,
+                    }}
                   />
                 </div>
                 <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -290,20 +316,31 @@ function AnchorRow({
 }) {
   const contributing = exercises
     .map((exercise) => ({ exercise, e1rm: stats[exercise.id]?.maxE1rmKg ?? null }))
-    .filter((entry): entry is { exercise: { id: string; name: string }; e1rm: number } => entry.e1rm !== null);
+    .filter(
+      (entry): entry is { exercise: { id: string; name: string }; e1rm: number } =>
+        entry.e1rm !== null,
+    );
   return (
     <li className="flex flex-col gap-0.5 rounded-[var(--radius-md)] bg-surface-sunken px-3 py-2">
       <span className="text-[length:var(--text-sm)] font-medium text-fg">
-        {score === undefined ? ANCHOR_LABELS[anchor] : COPY.strength.anchorLine(ANCHOR_LABELS[anchor], Math.round(score))}
+        {score === undefined
+          ? ANCHOR_LABELS[anchor]
+          : COPY.strength.anchorLine(ANCHOR_LABELS[anchor], Math.round(score))}
       </span>
       {contributing.length === 0 ? (
-        <span className="text-[length:var(--text-xs)] text-fg-muted">{COPY.strength.noContributing}</span>
+        <span className="text-[length:var(--text-xs)] text-fg-muted">
+          {COPY.strength.noContributing}
+        </span>
       ) : (
         <ul className="m-0 flex list-none flex-wrap gap-x-4 p-0">
           {contributing.map(({ exercise, e1rm }) => (
             <li key={exercise.id}>
-              <RouterLink to={exercisePath(exercise.id)} className={`${STANDALONE_LINK_CLASS} text-[length:var(--text-sm)]`}>
-                {exercise.name} · {COPY.strength.bestE1rm} {formatMass(e1rm, unit, { precision: 'e1rm' })}
+              <RouterLink
+                to={exercisePath(exercise.id)}
+                className={`${STANDALONE_LINK_CLASS} text-[length:var(--text-sm)]`}
+              >
+                {exercise.name} · {COPY.strength.bestE1rm}{' '}
+                {formatMass(e1rm, unit, { precision: 'e1rm' })}
               </RouterLink>
             </li>
           ))}
@@ -318,7 +355,8 @@ function Explanation({ sex }: { readonly sex: StrengthHistoryValue['equationSex'
   const weights = Object.entries(STRENGTH_RULE.weights)
     .map(([group, w]) => `${GROUP_LABELS[group as StrengthGroup]} ${String(Math.round(w * 100))}%`)
     .join(', ');
-  const sexes: ('male' | 'female')[] = sex === 'male' ? ['male'] : sex === 'female' ? ['female'] : ['male', 'female'];
+  const sexes: ('male' | 'female')[] =
+    sex === 'male' ? ['male'] : sex === 'female' ? ['female'] : ['male', 'female'];
   return (
     <Card
       title={COPY.strength.explainTitle}
@@ -340,22 +378,32 @@ function Explanation({ sex }: { readonly sex: StrengthHistoryValue['equationSex'
         </p>
         <p className="m-0">{COPY.strength.explainKx}</p>
         <p className="m-0">{COPY.strength.explainGroups(weights)}</p>
-        <h3 className="m-0 mt-2 text-[length:var(--text-base)] font-semibold text-fg">{COPY.strength.bandsTitle}</h3>
+        <h3 className="m-0 mt-2 text-[length:var(--text-base)] font-semibold text-fg">
+          {COPY.strength.bandsTitle}
+        </h3>
         <DataTable
           label={COPY.strength.bandsTitle}
           rows={bands}
           rowKey={(band) => band.level}
           columns={[
             { id: 'level', header: COPY.strength.bandsHeading.level, cell: (band) => band.label },
-            { id: 'range', header: COPY.strength.bandsHeading.range, cell: (band) => COPY.strength.bandRange(band.from, band.to) },
+            {
+              id: 'range',
+              header: COPY.strength.bandsHeading.range,
+              cell: (band) => COPY.strength.bandRange(band.from, band.to),
+            },
           ]}
         />
         <p className="m-0">{COPY.strength.bandsNote}</p>
-        <h3 className="m-0 mt-2 text-[length:var(--text-base)] font-semibold text-fg">{COPY.strength.thresholdsTitle}</h3>
+        <h3 className="m-0 mt-2 text-[length:var(--text-base)] font-semibold text-fg">
+          {COPY.strength.thresholdsTitle}
+        </h3>
         <p className="m-0">{COPY.strength.thresholdsIntro}</p>
         <p className="m-0">
           {sex === 'male' || sex === 'female'
-            ? COPY.strength.thresholdsFor(sex === 'male' ? COPY.strength.male : COPY.strength.female)
+            ? COPY.strength.thresholdsFor(
+                sex === 'male' ? COPY.strength.male : COPY.strength.female,
+              )
             : COPY.strength.thresholdsBoth}
         </p>
         {sexes.map((s) => (
@@ -365,21 +413,29 @@ function Explanation({ sex }: { readonly sex: StrengthHistoryValue['equationSex'
                 {s === 'male' ? COPY.strength.male : COPY.strength.female}
               </h4>
             ) : null}
-          <DataTable
-            label={COPY.strength.thresholdsFor(s === 'male' ? COPY.strength.male : COPY.strength.female)}
-            rows={thresholdRows(s)}
-            rowKey={(row) => row.anchor}
-            columns={[
-              { id: 'lift', header: COPY.strength.thresholdsHeading.lift, cell: (row) => ANCHOR_LABELS[row.anchor] },
-              ...THRESHOLD_POINTS.map((points, index) => ({
-                id: `p${String(points)}`,
-                header: COPY.strength.thresholdsHeading.points(points),
-                numeric: true,
-                cell: (row: { readonly ratios: readonly number[] }) =>
-                  COPY.strength.multiple(formatNumber(row.ratios[index] ?? 0, { maximumFractionDigits: 2 })),
-              })),
-            ]}
-          />
+            <DataTable
+              label={COPY.strength.thresholdsFor(
+                s === 'male' ? COPY.strength.male : COPY.strength.female,
+              )}
+              rows={thresholdRows(s)}
+              rowKey={(row) => row.anchor}
+              columns={[
+                {
+                  id: 'lift',
+                  header: COPY.strength.thresholdsHeading.lift,
+                  cell: (row) => ANCHOR_LABELS[row.anchor],
+                },
+                ...THRESHOLD_POINTS.map((points, index) => ({
+                  id: `p${String(points)}`,
+                  header: COPY.strength.thresholdsHeading.points(points),
+                  numeric: true,
+                  cell: (row: { readonly ratios: readonly number[] }) =>
+                    COPY.strength.multiple(
+                      formatNumber(row.ratios[index] ?? 0, { maximumFractionDigits: 2 }),
+                    ),
+                })),
+              ]}
+            />
           </div>
         ))}
       </div>

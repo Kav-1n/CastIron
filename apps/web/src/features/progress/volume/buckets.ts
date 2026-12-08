@@ -8,7 +8,10 @@ import { VOLUME_RULE } from '@castiron/core/training';
 export type VolumeBucket = 0 | 1 | 2 | 3 | 4;
 
 /** The lower edge of the marked target band (6 sets) and its upper edge (20). */
-export const TARGET_BAND = { from: VOLUME_RULE.greenBand[0], to: VOLUME_RULE.greenBand[1] } as const;
+export const TARGET_BAND = {
+  from: VOLUME_RULE.greenBand[0],
+  to: VOLUME_RULE.greenBand[1],
+} as const;
 
 export function volumeBucket(sets: number): VolumeBucket {
   if (!(sets > 0)) return 0;
@@ -19,7 +22,13 @@ export function volumeBucket(sets: number): VolumeBucket {
 }
 
 /** `MuscleMap` heat values (0–1) that land in the map's own tiers 0–4 (`<.25`, `<.5`, `<.75`, else). */
-const HEAT_BY_BUCKET: Readonly<Record<VolumeBucket, number>> = { 0: 0, 1: 0.1, 2: 0.35, 3: 0.6, 4: 0.9 };
+const HEAT_BY_BUCKET: Readonly<Record<VolumeBucket, number>> = {
+  0: 0,
+  1: 0.1,
+  2: 0.35,
+  3: 0.6,
+  4: 0.9,
+};
 
 export function bucketHeat(bucket: VolumeBucket): number {
   return HEAT_BY_BUCKET[bucket];

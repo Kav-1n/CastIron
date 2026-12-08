@@ -56,21 +56,33 @@ for (const viewport of VIEWPORTS) {
 
       await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible();
       const nav = page.getByTestId('progress-nav');
-      for (const name of ['Overview', 'Strength Score', 'Volume & Freshness', 'Nutrition', 'Targets']) {
+      for (const name of [
+        'Overview',
+        'Strength Score',
+        'Volume & Freshness',
+        'Nutrition',
+        'Targets',
+      ]) {
         await expect(nav.getByRole('link', { name })).toBeVisible();
       }
-      await expect(page.getByTestId('overview-strength')).toContainText(/\d+ · /, { timeout: 20_000 });
+      await expect(page.getByTestId('overview-strength')).toContainText(/\d+ · /, {
+        timeout: 20_000,
+      });
       await expect(page.getByTestId('overview-nutrition')).toContainText('7 of 7 days logged');
 
       // PR-5 / PR-6: the body trend has a text summary, a keyboard data table and a link to /body.
       const body = page.getByTestId('overview-body');
-      await expect(page.getByTestId('body-trend-summary')).toContainText('Trend', { timeout: 20_000 });
+      await expect(page.getByTestId('body-trend-summary')).toContainText('Trend', {
+        timeout: 20_000,
+      });
       await body.getByRole('button', { name: /show data table/i }).focus();
       await page.keyboard.press('Enter');
       await expect(body.getByRole('grid', { name: /Weight trend data table/i })).toBeVisible();
 
       // PR-7: the calendar's text summary and its week table.
-      await expect(page.getByTestId('calendar-summary')).toContainText('days with a workout in the last 12 weeks');
+      await expect(page.getByTestId('calendar-summary')).toContainText(
+        'days with a workout in the last 12 weeks',
+      );
       const details = page.getByTestId('calendar-table');
       await details.getByText('Show as a table').focus();
       await page.keyboard.press('Enter');
@@ -95,7 +107,9 @@ for (const viewport of VIEWPORTS) {
       });
       await page.goto('/progress');
       await waitForCatalogReady(page);
-      await expect(page.getByTestId('overview-strength')).toContainText(/\d+ · /, { timeout: 20_000 });
+      await expect(page.getByTestId('overview-strength')).toContainText(/\d+ · /, {
+        timeout: 20_000,
+      });
       await expect(page.getByTestId('overview-nutrition')).toBeVisible();
       await expect(page.getByTestId('overview-body')).toHaveCount(0);
       await expect(page.getByTestId('body-trend-summary')).toHaveCount(0);
@@ -116,9 +130,15 @@ for (const viewport of VIEWPORTS) {
       await expect(
         page.getByText('Log a weigh-in and a few lifts to see your Strength Score.'),
       ).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText('Log at least 3 days of food to see nutrition trends').first()).toBeVisible();
-      await expect(page.getByText('Log a weigh-in and Castiron will draw your trend here.')).toBeVisible();
-      await expect(page.getByTestId('calendar-summary')).toContainText('No workouts in the last 12 weeks.');
+      await expect(
+        page.getByText('Log at least 3 days of food to see nutrition trends').first(),
+      ).toBeVisible();
+      await expect(
+        page.getByText('Log a weigh-in and Castiron will draw your trend here.'),
+      ).toBeVisible();
+      await expect(page.getByTestId('calendar-summary')).toContainText(
+        'No workouts in the last 12 weeks.',
+      );
       await expectNoAxeViolations(page);
     });
   });
@@ -144,12 +164,17 @@ test('the Today card shows the latest Strength Score and this week of volume, an
   await expect(page).toHaveURL(/\/progress$/);
 });
 
-test('the Today card on an empty install invites the user in without crashing the page', async ({ page }) => {
+test('the Today card on an empty install invites the user in without crashing the page', async ({
+  page,
+}) => {
   test.slow();
   await page.goto('/today');
-  await expect(page.getByTestId('today-progress')).toContainText('Open Progress to see your trends.', {
-    timeout: 20_000,
-  });
+  await expect(page.getByTestId('today-progress')).toContainText(
+    'Open Progress to see your trends.',
+    {
+      timeout: 20_000,
+    },
+  );
 });
 
 test.describe('keyboard paths and 320 px reflow on all five Progress routes', () => {

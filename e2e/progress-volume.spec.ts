@@ -21,7 +21,9 @@ for (const viewport of VIEWPORTS) {
   test.describe(`Volume & Freshness at ${viewport.name}px (PR-3)`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
-    test('[PR-3] fractional weekly volume per muscle, with a labelled muscle map', async ({ page }) => {
+    test('[PR-3] fractional weekly volume per muscle, with a labelled muscle map', async ({
+      page,
+    }) => {
       test.slow();
       const bench = sessions([{ ago: 0, exerciseId: EX.bench, weightKg: 100, reps: 5, sets: 3 }]);
       await seedRecords(page, {

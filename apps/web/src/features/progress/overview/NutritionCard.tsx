@@ -5,7 +5,14 @@ import { getTargetsRange, useNutritionDaily } from '@/db';
 import { addDays } from '@/lib/dates';
 import { formatMacro } from '@/lib/format';
 import { Card } from '@/ui/Card';
-import { DerivedGate, MUTED_CLASS, RouterLink, STANDALONE_LINK_CLASS, useLocale, useToday } from '../chrome';
+import {
+  DerivedGate,
+  MUTED_CLASS,
+  RouterLink,
+  STANDALONE_LINK_CLASS,
+  useLocale,
+  useToday,
+} from '../chrome';
 import { COPY } from '../copy';
 import { MIN_LOGGED_DAYS } from '../nutrition/NutritionDetail';
 import { computeTrend, trendDays } from '../nutrition/trendData';

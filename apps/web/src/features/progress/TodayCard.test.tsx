@@ -34,7 +34,11 @@ describe('Today card', () => {
 
   it('is registered as progress-summary at order 50 with an eager wrapper', () => {
     expect(contributions.todayCards).toEqual([
-      expect.objectContaining({ id: 'progress-summary', title: NAV_COPY.todayCardTitle, order: 50 }),
+      expect.objectContaining({
+        id: 'progress-summary',
+        title: NAV_COPY.todayCardTitle,
+        order: 50,
+      }),
     ]);
   });
 
@@ -48,7 +52,9 @@ describe('Today card', () => {
       'progress.nutrition',
     ]);
     const navigate = vi.fn();
-    const freshness = (contributions.commands ?? []).find((command) => command.id === 'progress.freshness');
+    const freshness = (contributions.commands ?? []).find(
+      (command) => command.id === 'progress.freshness',
+    );
     void freshness?.run({ navigate });
     expect(navigate).toHaveBeenCalledWith('/progress/volume?mode=freshness');
   });
@@ -56,7 +62,10 @@ describe('Today card', () => {
   it('invites a first look at Progress when there is no data', async () => {
     renderInRouter(<TodayCard />);
     expect(await screen.findByText(COPY.today.empty)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: COPY.today.open })).toHaveAttribute('href', '/progress');
+    expect(screen.getByRole('link', { name: COPY.today.open })).toHaveAttribute(
+      'href',
+      '/progress',
+    );
   });
 
   it('shows the latest Strength Score and this week’s volume in two lines', async () => {
@@ -98,7 +107,9 @@ describe('Today card entry when the chunk cannot load', () => {
     renderInRouter(<TodayCardEntry />);
     const error = await screen.findByTestId('progress-today-error');
     expect(within(error).getByText(NAV_COPY.chunkError.title)).toBeInTheDocument();
-    expect(within(error).getByRole('link', { name: NAV_COPY.chunkError.diagnostics })).toHaveAttribute('href', '/diagnostics');
+    expect(
+      within(error).getByRole('link', { name: NAV_COPY.chunkError.diagnostics }),
+    ).toHaveAttribute('href', '/diagnostics');
     const first = attempts;
     await user.click(within(error).getByRole('button', { name: /try again/i }));
     expect(await screen.findByTestId('progress-today-error')).toBeInTheDocument();

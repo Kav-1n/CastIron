@@ -3,14 +3,25 @@ import { useExercise } from '@/features/training';
 import { CardBoundary, PageShell } from '../chrome';
 import { COPY } from '../copy';
 import { ExerciseDetail, ExerciseNotFound } from '../exercise/ExerciseDetail';
-import { exerciseHref, parseExerciseId, validateExerciseSearch, type ExerciseMetric, type StrengthRange } from '../search';
+import {
+  exerciseHref,
+  parseExerciseId,
+  validateExerciseSearch,
+  type ExerciseMetric,
+  type StrengthRange,
+} from '../search';
 
 /** `/progress/exercise/$id?metric=&range=`: records, a chart and the sessions of one exercise. */
 export function ExercisePage() {
   const params: { id?: string } = useParams({ strict: false });
   const id = parseExerciseId(params.id ?? '');
   const shell = (title: string, children: React.ReactNode) => (
-    <PageShell title={title} active={null} testId="progress-exercise" back={{ to: '/progress/strength', label: COPY.nav.strength }}>
+    <PageShell
+      title={title}
+      active={null}
+      testId="progress-exercise"
+      back={{ to: '/progress/strength', label: COPY.nav.strength }}
+    >
       {children}
     </PageShell>
   );
@@ -18,12 +29,21 @@ export function ExercisePage() {
   return <ExerciseScreen id={id} shell={shell} />;
 }
 
-function ExerciseScreen({ id, shell }: { readonly id: string; readonly shell: (title: string, children: React.ReactNode) => React.ReactNode }) {
+function ExerciseScreen({
+  id,
+  shell,
+}: {
+  readonly id: string;
+  readonly shell: (title: string, children: React.ReactNode) => React.ReactNode;
+}) {
   const search: Record<string, unknown> = useSearch({ strict: false });
   const navigate = useNavigate();
   const { exercise } = useExercise(id);
   const { metric, range } = validateExerciseSearch(search);
-  const go = (state: { metric?: ExerciseMetric | undefined; range?: StrengthRange | undefined }) => {
+  const go = (state: {
+    metric?: ExerciseMetric | undefined;
+    range?: StrengthRange | undefined;
+  }) => {
     void navigate({ href: exerciseHref(id, { metric, range, ...state }), replace: true });
   };
   return shell(

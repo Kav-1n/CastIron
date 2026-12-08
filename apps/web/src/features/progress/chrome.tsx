@@ -142,7 +142,10 @@ export function PageShell({ title, active, testId, back, actions, children }: Pa
     <div className="flex flex-col" data-testid={testId}>
       <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-1 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-2 lg:px-6 lg:pt-5 lg:pb-3">
         {back ? (
-          <RouterLink to={back.to} className={`${STANDALONE_LINK_CLASS} self-start text-[length:var(--text-sm)]`}>
+          <RouterLink
+            to={back.to}
+            className={`${STANDALONE_LINK_CLASS} self-start text-[length:var(--text-sm)]`}
+          >
             {back.label}
           </RouterLink>
         ) : null}
@@ -232,8 +235,12 @@ export function CardError({ name, onRetry }: CardErrorProps) {
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-danger-text" aria-hidden="true" />
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">{COPY.cardError.title(name)}</h2>
-          <p className={`${MUTED_CLASS} max-w-[var(--measure-prose)]`}>{COPY.cardError.description}</p>
+          <h2 className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">
+            {COPY.cardError.title(name)}
+          </h2>
+          <p className={`${MUTED_CLASS} max-w-[var(--measure-prose)]`}>
+            {COPY.cardError.description}
+          </p>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">

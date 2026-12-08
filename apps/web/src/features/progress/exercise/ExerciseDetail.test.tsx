@@ -18,7 +18,11 @@ const path = (id: string, query = '') => `/progress/exercise/${encodeURIComponen
 
 describe('/progress/exercise/$id', () => {
   beforeAll(async () => {
-    await Promise.all([import('../lazyPages'), import('../pages/ExercisePage'), import('./ExerciseDetail')]);
+    await Promise.all([
+      import('../lazyPages'),
+      import('../pages/ExercisePage'),
+      import('./ExerciseDetail'),
+    ]);
   }, 180_000);
 
   beforeEach(async () => {
@@ -42,7 +46,9 @@ describe('/progress/exercise/$id', () => {
     const first = await putSession(ago(14), BENCH_ID, 80, 8, 3);
     const second = await putSession(ago(7), BENCH_ID, 90, 5, 3);
     renderProgress(path(BENCH_ID));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Barbell Bench Press' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Barbell Bench Press' }),
+    ).toBeInTheDocument();
     const records = await screen.findByTestId('exercise-records');
     expect(records).toHaveTextContent(COPY.exercise.bestE1rm);
     expect(records).toHaveTextContent(/90/);
@@ -62,8 +68,13 @@ describe('/progress/exercise/$id', () => {
     await putSession(ago(3), BENCH_ID, 100, 5, 2);
     renderProgress(path(BENCH_ID));
     const details = await screen.findByTestId('rep-maxes');
-    const table = await within(details).findByRole('grid', { name: COPY.exercise.repMaxes, hidden: true });
-    expect(within(table).getByRole('row', { name: new RegExp(COPY.exercise.repLabel(5)) })).toBeInTheDocument();
+    const table = await within(details).findByRole('grid', {
+      name: COPY.exercise.repMaxes,
+      hidden: true,
+    });
+    expect(
+      within(table).getByRole('row', { name: new RegExp(COPY.exercise.repLabel(5)) }),
+    ).toBeInTheDocument();
   });
 
   it('switches the chart metric and writes it to the URL', async () => {
@@ -71,11 +82,15 @@ describe('/progress/exercise/$id', () => {
     await putSession(ago(14), BENCH_ID, 80, 8, 3);
     await putSession(ago(7), BENCH_ID, 90, 5, 3);
     const { router } = renderProgress(path(BENCH_ID));
-    await screen.findByRole('heading', { name: COPY.exercise.chartTitle(COPY.exercise.metrics.e1rm) });
+    await screen.findByRole('heading', {
+      name: COPY.exercise.chartTitle(COPY.exercise.metrics.e1rm),
+    });
     const metrics = screen.getByRole('radiogroup', { name: COPY.exercise.metricLabel });
     await user.click(within(metrics).getByRole('radio', { name: COPY.exercise.metrics.volume }));
     expect(
-      await screen.findByRole('heading', { name: COPY.exercise.chartTitle(COPY.exercise.metrics.volume) }),
+      await screen.findByRole('heading', {
+        name: COPY.exercise.chartTitle(COPY.exercise.metrics.volume),
+      }),
     ).toBeInTheDocument();
     expect(router.state.location.search).toMatchObject({ metric: 'volume' });
   });
@@ -84,7 +99,9 @@ describe('/progress/exercise/$id', () => {
     await putSession(ago(7), BENCH_ID, 90, 5, 3);
     renderProgress(path(BENCH_ID, '?metric=topSet&range=1Y'));
     expect(
-      await screen.findByRole('heading', { name: COPY.exercise.chartTitle(COPY.exercise.metrics.topSet) }),
+      await screen.findByRole('heading', {
+        name: COPY.exercise.chartTitle(COPY.exercise.metrics.topSet),
+      }),
     ).toBeInTheDocument();
   });
 
@@ -92,7 +109,9 @@ describe('/progress/exercise/$id', () => {
     await putSession(ago(7), BENCH_ID, 90, 5, 3);
     renderProgress(path(BENCH_ID, '?metric=bogus'));
     expect(
-      await screen.findByRole('heading', { name: COPY.exercise.chartTitle(COPY.exercise.metrics.e1rm) }),
+      await screen.findByRole('heading', {
+        name: COPY.exercise.chartTitle(COPY.exercise.metrics.e1rm),
+      }),
     ).toBeInTheDocument();
   });
 

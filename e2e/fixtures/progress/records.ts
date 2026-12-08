@@ -122,7 +122,13 @@ export interface SeededSession {
   readonly sets: ReturnType<typeof setRow>[];
 }
 
-function workoutRow(id: string, dayText: string, slotKey: string, exerciseId: string, name: string) {
+function workoutRow(
+  id: string,
+  dayText: string,
+  slotKey: string,
+  exerciseId: string,
+  name: string,
+) {
   return {
     id,
     day: dayText,
@@ -175,7 +181,10 @@ function setRow(
     distance: null,
     side: null,
     // Never in the future: a set logged "today" before 10:10 would otherwise be completed ahead of the clock.
-    completedAt: Math.min(localMillis(dayText, 10, 10 + index), Date.now() - 3_600_000 + index * 1_000),
+    completedAt: Math.min(
+      localMillis(dayText, 10, 10 + index),
+      Date.now() - 3_600_000 + index * 1_000,
+    ),
     pain: false,
     note: '',
   };

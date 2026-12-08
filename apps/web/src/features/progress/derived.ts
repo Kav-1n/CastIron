@@ -96,10 +96,7 @@ export function useStrengthHistory(): DerivedState<StrengthHistoryValue> {
 }
 
 export function useWeeklyVolume(): DerivedState<WeeklyVolumeValue> {
-  return useDerived(
-    WEEKLY_VOLUME_KEY,
-    WEEKLY_VOLUME_INPUTS,
-    WEEKLY_VOLUME_CALC_VERSION,
-    (db) => readWeeklyVolume(db),
+  return useDerived(WEEKLY_VOLUME_KEY, WEEKLY_VOLUME_INPUTS, WEEKLY_VOLUME_CALC_VERSION, (db) =>
+    readWeeklyVolume(db),
   );
 }

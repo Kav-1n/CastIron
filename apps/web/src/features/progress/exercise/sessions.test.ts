@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { listAll, put, type CastironDb } from '@/db';
-import { freshDb, putSession, putWeighIn, setInput, workoutInput, BENCH_ID, SQUAT_ID, PULLUP_ID, seedCatalog } from '../test/helpers';
+import {
+  freshDb,
+  putSession,
+  putWeighIn,
+  setInput,
+  workoutInput,
+  BENCH_ID,
+  SQUAT_ID,
+  PULLUP_ID,
+  seedCatalog,
+} from '../test/helpers';
 import { computeExerciseSessions, type ExerciseSessionRows } from './sessions';
 
 const BARBELL: ExerciseSessionRows['info'] = {
@@ -46,9 +56,24 @@ describe('computeExerciseSessions', () => {
   it('leaves out warm-ups, active workouts and sets that are not completed', async () => {
     const done = workoutInput('2026-12-01');
     await put('workouts', done);
-    await put('sets', setInput(done.id, BENCH_ID, '2026-12-01', { kind: 'warmup', weight: { value: 200, unit: 'kg' } }));
-    await put('sets', setInput(done.id, BENCH_ID, '2026-12-01', { completedAt: null, weight: { value: 300, unit: 'kg' } }));
-    await put('sets', setInput(done.id, BENCH_ID, '2026-12-01', { weight: { value: 90, unit: 'kg' } }));
+    await put(
+      'sets',
+      setInput(done.id, BENCH_ID, '2026-12-01', {
+        kind: 'warmup',
+        weight: { value: 200, unit: 'kg' },
+      }),
+    );
+    await put(
+      'sets',
+      setInput(done.id, BENCH_ID, '2026-12-01', {
+        completedAt: null,
+        weight: { value: 300, unit: 'kg' },
+      }),
+    );
+    await put(
+      'sets',
+      setInput(done.id, BENCH_ID, '2026-12-01', { weight: { value: 90, unit: 'kg' } }),
+    );
     const active = workoutInput('2026-12-02', { status: 'active', endedAt: null });
     await put('workouts', active);
     await put('sets', setInput(active.id, BENCH_ID, '2026-12-02'));

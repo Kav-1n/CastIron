@@ -2,7 +2,12 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { CardBoundary, PageShell } from '../chrome';
 import { COPY } from '../copy';
 import { NutritionDetail } from '../nutrition/NutritionDetail';
-import { DEFAULT_NUTRITION_RANGE, nutritionHref, validateNutritionSearch, type NutritionRange } from '../search';
+import {
+  DEFAULT_NUTRITION_RANGE,
+  nutritionHref,
+  validateNutritionSearch,
+  type NutritionRange,
+} from '../search';
 
 /** `/progress/nutrition?range=7|30|90`: calories, macros, expenditure and micronutrients. */
 export function NutritionPage() {

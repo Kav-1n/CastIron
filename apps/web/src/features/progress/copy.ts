@@ -75,7 +75,8 @@ export const COPY = {
   openTargets: 'Open Targets',
   cardError: {
     title: (name: string) => `${name} couldn't load`,
-    description: 'Your data is still stored on this device. Retry, or open diagnostics to see what happened.',
+    description:
+      'Your data is still stored on this device. Retry, or open diagnostics to see what happened.',
     retry: 'Retry',
     diagnostics: 'Open diagnostics',
   },
@@ -92,11 +93,14 @@ export const COPY = {
   strength: {
     cardTitle: 'Strength Score',
     pageTitle: 'Strength Score',
-    summaryBuilding: (score: number, scored: number) => `${String(score)} · Building · ${String(scored)}/5 groups`,
+    summaryBuilding: (score: number, scored: number) =>
+      `${String(score)} · Building · ${String(scored)}/5 groups`,
     summaryLevel: (score: number, level: string) => `${String(score)} · ${level}`,
-    buildingHint: 'Train every group to see your level. A group you have not trained counts as 0, so adding one never lowers your score.',
+    buildingHint:
+      'Train every group to see your level. A group you have not trained counts as 0, so adding one never lowers your score.',
     noWeighInTitle: 'No weigh-in yet',
-    noWeighIn: 'The Strength Score normalises each lift by your body weight, so it needs one weigh-in.',
+    noWeighIn:
+      'The Strength Score normalises each lift by your body weight, so it needs one weigh-in.',
     logWeighIn: 'Log a weigh-in',
     noSexTitle: 'Strength Score needs a male or female curve',
     noSex:
@@ -200,7 +204,13 @@ export const COPY = {
     prevWeek: 'Previous week',
     nextWeek: 'Next week',
     thisWeek: 'This week',
-    heading: { muscle: 'Muscle', sets: 'Hard sets', band: 'Against 6–20', fresh: 'Fresh (est.)', action: 'Reset' },
+    heading: {
+      muscle: 'Muscle',
+      sets: 'Hard sets',
+      band: 'Against 6–20',
+      fresh: 'Fresh (est.)',
+      action: 'Reset',
+    },
     emptyTitle: 'No sets this week yet',
     empty: 'Complete working sets this week to see volume by muscle',
     emptyWeek: 'No working sets were logged this week',
@@ -218,7 +228,8 @@ export const COPY = {
     aboveBand: 'More volume, diminishing returns',
     sets: (n: string) => `${n} sets`,
     setsOne: '1 set',
-    summary: (sets: string, inBand: number) => `${sets} hard sets · ${String(inBand)} ${inBand === 1 ? 'muscle' : 'muscles'} in 6–20`,
+    summary: (sets: string, inBand: number) =>
+      `${sets} hard sets · ${String(inBand)} ${inBand === 1 ? 'muscle' : 'muscles'} in 6–20`,
     summaryNone: 'No hard sets this week',
     method:
       'Hard sets count working sets within 4 reps of failure. A muscle trained as a secondary mover counts half a set.',
@@ -227,7 +238,13 @@ export const COPY = {
     freshnessValue: (pct: number) => `${String(pct)}% fresh (est.)`,
     freshnessTitle: 'Estimated freshness',
     freshnessTableLabel: 'Estimated freshness by muscle',
-    freshnessLegend: { 0: 'Fully fresh', 1: '76 to 99% fresh', 2: '51 to 75% fresh', 3: '26 to 50% fresh', 4: '25% fresh or less' },
+    freshnessLegend: {
+      0: 'Fully fresh',
+      1: '76 to 99% fresh',
+      2: '51 to 75% fresh',
+      3: '26 to 50% fresh',
+      4: '25% fresh or less',
+    },
     resetLabel: 'Reset to 100%',
     resetAria: (muscle: string) => `Reset to 100%: ${muscle}`,
     resetDone: (muscle: string) => `Reset ${muscle} to 100% fresh`,
@@ -244,17 +261,21 @@ export const COPY = {
     emptyTitle: 'Not enough food logged yet',
     empty: 'Log at least 3 days of food to see nutrition trends',
     logFood: 'Open the food diary',
-    daysLogged: (logged: number, range: number) => `${String(logged)} of ${String(range)} days logged`,
+    daysLogged: (logged: number, range: number) =>
+      `${String(logged)} of ${String(range)} days logged`,
     caloriesTitle: 'Daily calories vs target',
     caloriesIntake: 'Calories',
     caloriesTarget: 'Target',
     caloriesSummary: (average: string, target: string | null) =>
-      target === null ? `Average ${average} per logged day.` : `Average ${average} per logged day, against a target of ${target}.`,
+      target === null
+        ? `Average ${average} per logged day.`
+        : `Average ${average} per logged day, against a target of ${target}.`,
     macrosTitle: 'Macro split over time',
     macroProtein: 'Protein',
     macroCarbs: 'Carbs',
     macroFat: 'Fat',
-    macrosSummary: (p: string, c: string, f: string) => `Average per logged day: protein ${p}, carbs ${c}, fat ${f}.`,
+    macrosSummary: (p: string, c: string, f: string) =>
+      `Average per logged day: protein ${p}, carbs ${c}, fat ${f}.`,
     chartEmpty: 'Log a few days of food to plot this chart.',
     averagesTitle: 'Daily averages',
     energy: 'Energy',
@@ -274,13 +295,15 @@ export const COPY = {
     expenditureWarmup: (days: number, weighIns: number) => {
       const parts: string[] = [];
       if (days > 0) parts.push(`${String(days)} more complete ${days === 1 ? 'day' : 'days'}`);
-      if (weighIns > 0) parts.push(`${String(weighIns)} more ${weighIns === 1 ? 'weigh-in' : 'weigh-ins'}`);
+      if (weighIns > 0)
+        parts.push(`${String(weighIns)} more ${weighIns === 1 ? 'weigh-in' : 'weigh-ins'}`);
       return `Log ${parts.join(' and ')} to unlock adaptive expenditure`;
     },
     expenditureWarmupHeld: (kcal: string) => `Until then your last estimate stays at ${kcal}.`,
     expenditureSuspended:
       'During pregnancy and lactation Castiron uses a published energy formula and does not adapt from weight changes.',
-    expenditureNeedsProfile: (missing: string) => `Add ${missing} in Targets to estimate your expenditure.`,
+    expenditureNeedsProfile: (missing: string) =>
+      `Add ${missing} in Targets to estimate your expenditure.`,
     expenditureUnderAge: 'Adaptive expenditure is only calculated for adults.',
     profileGaps: {
       sex: 'your sex',
@@ -291,8 +314,14 @@ export const COPY = {
     },
     profileGapsFallback: 'your profile details',
     microTitle: 'Micronutrient averages',
-    microBasis: (known: number, logged: number) => `Based on ${String(known)} of ${String(logged)} logged days`,
-    microHeading: { nutrient: 'Nutrient', average: 'Average', goal: 'Reference', basis: 'Days with data' },
+    microBasis: (known: number, logged: number) =>
+      `Based on ${String(known)} of ${String(logged)} logged days`,
+    microHeading: {
+      nutrient: 'Nutrient',
+      average: 'Average',
+      goal: 'Reference',
+      basis: 'Days with data',
+    },
     microNoData: 'No data',
     microNoRefs: 'Add your birth month and sex in Targets to compare with reference values.',
     microOver: 'Above the upper limit',
@@ -334,8 +363,10 @@ export const COPY = {
     bodyWeight: 'Weight',
     bodyRate: (sign: '+' | typeof MINUS_SIGN | '', amount: string, unit: string) =>
       sign === '' ? 'no change per week' : `${sign}${amount} ${unit} per week`,
-    bodySummary: (trend: string, rate: string | null) => (rate === null ? `Trend ${trend}` : `Trend ${trend}, ${rate}`),
-    bodyLatestMeasure: (label: string, value: string, date: string) => `Latest ${label}: ${value} (${date})`,
+    bodySummary: (trend: string, rate: string | null) =>
+      rate === null ? `Trend ${trend}` : `Trend ${trend}, ${rate}`,
+    bodyLatestMeasure: (label: string, value: string, date: string) =>
+      `Latest ${label}: ${value} (${date})`,
     bodyLink: 'Open Body',
     calendarSummary: (days: number, weeks: number) =>
       days === 0
@@ -344,7 +375,9 @@ export const COPY = {
     calendarLabel: 'Workout days, last 12 weeks',
     calendarTableToggle: 'Show as a table',
     calendarDay: (label: string, count: number) =>
-      count === 0 ? `${label}: no workout` : `${label}: ${String(count)} ${count === 1 ? 'workout' : 'workouts'}`,
+      count === 0
+        ? `${label}: no workout`
+        : `${label}: ${String(count)} ${count === 1 ? 'workout' : 'workouts'}`,
     calendarTable: { week: 'Week of', days: 'Days trained', workouts: 'Workouts' },
     recentPrs: 'Recent personal records',
     recentPrsEmpty: 'No personal records yet',

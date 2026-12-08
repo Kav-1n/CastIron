@@ -179,11 +179,16 @@ export const SAMPLE_CATALOG: readonly CatalogExercise[] = [
   }),
 ];
 
-export async function seedCatalog(items: readonly CatalogExercise[] = SAMPLE_CATALOG): Promise<void> {
+export async function seedCatalog(
+  items: readonly CatalogExercise[] = SAMPLE_CATALOG,
+): Promise<void> {
   await getDb().catalogExercises.bulkPut([...items]);
 }
 
-export function workoutInput(day: string, overrides: Partial<PutInput<'workouts'>> = {}): PutInput<'workouts'> {
+export function workoutInput(
+  day: string,
+  overrides: Partial<PutInput<'workouts'>> = {},
+): PutInput<'workouts'> {
   return {
     id: uuid(),
     day,

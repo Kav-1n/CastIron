@@ -31,8 +31,12 @@ export function StrengthCard() {
             if (summary === null) return <p className={MUTED_CLASS}>{gapText(latest)}</p>;
             return (
               <>
-                <p className="m-0 text-[length:var(--text-2xl)] font-bold tabular-nums text-fg">{summary}</p>
-                {latest && !latest.complete ? <p className={MUTED_CLASS}>{COPY.strength.buildingHint}</p> : null}
+                <p className="m-0 text-[length:var(--text-2xl)] font-bold tabular-nums text-fg">
+                  {summary}
+                </p>
+                {latest && !latest.complete ? (
+                  <p className={MUTED_CLASS}>{COPY.strength.buildingHint}</p>
+                ) : null}
                 <p className={MUTED_CLASS}>{COPY.estimateBadge}</p>
               </>
             );

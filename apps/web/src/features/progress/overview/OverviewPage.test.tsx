@@ -27,7 +27,8 @@ vi.mock('../derived', async (importOriginal) => {
     ...actual,
     useStrengthHistory: (): ReturnType<typeof actual.useStrengthHistory> => {
       if (failing.mode === 'throw') throw new Error('boom');
-      if (failing.mode === 'error') return { status: 'error', value: undefined, error: new Error('derived failed') } as never;
+      if (failing.mode === 'error')
+        return { status: 'error', value: undefined, error: new Error('derived failed') } as never;
       return actual.useStrengthHistory();
     },
   };
@@ -35,7 +36,11 @@ vi.mock('../derived', async (importOriginal) => {
 
 describe('/progress', () => {
   beforeAll(async () => {
-    await Promise.all([import('../lazyPages'), import('../pages/OverviewPage'), import('./CalendarCard')]);
+    await Promise.all([
+      import('../lazyPages'),
+      import('../pages/OverviewPage'),
+      import('./CalendarCard'),
+    ]);
   }, 180_000);
 
   beforeEach(async () => {
@@ -54,19 +59,26 @@ describe('/progress', () => {
 
   it('shows all five cards, each with an empty state on a new install', async () => {
     renderProgress('/progress');
-    expect(await screen.findByRole('heading', { level: 1, name: COPY.pageTitle })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: COPY.pageTitle }),
+    ).toBeInTheDocument();
     expect(await screen.findByText(COPY.overview.strengthEmpty)).toBeInTheDocument();
     expect(await screen.findByText(COPY.overview.volumeEmpty)).toBeInTheDocument();
     expect(await screen.findByText(COPY.overview.nutritionEmpty)).toBeInTheDocument();
     expect(await screen.findByText(COPY.overview.bodyEmpty)).toBeInTheDocument();
-    expect(await screen.findByTestId('calendar-summary')).toHaveTextContent(/No workouts in the last 12 weeks/);
+    expect(await screen.findByTestId('calendar-summary')).toHaveTextContent(
+      /No workouts in the last 12 weeks/,
+    );
     expect(await screen.findByText(COPY.overview.recentPrsEmpty)).toBeInTheDocument();
   });
 
   it('shows the section links with the current one marked', async () => {
     renderProgress('/progress');
     const nav = await screen.findByRole('navigation', { name: COPY.subNavLabel });
-    expect(within(nav).getByRole('link', { name: COPY.nav.overview })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: COPY.nav.overview })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     expect(within(nav).getAllByRole('link')).toHaveLength(5);
   });
 
@@ -79,12 +91,20 @@ describe('/progress', () => {
     renderProgress('/progress');
     const strength = await screen.findByTestId('overview-strength');
     await within(strength).findByText(/\d+\/\d+|Building|\d+/);
-    expect(await within(await screen.findByTestId('overview-nutrition')).findByText(/5 of 7 days logged · protein/)).toBeInTheDocument();
+    expect(
+      await within(await screen.findByTestId('overview-nutrition')).findByText(
+        /5 of 7 days logged · protein/,
+      ),
+    ).toBeInTheDocument();
     expect(await screen.findByTestId('body-trend-summary')).toHaveTextContent(/Trend/);
     const calendar = await screen.findByTestId('calendar-summary');
     expect(calendar).toHaveTextContent(/\d+ days? with a workout in the last 12 weeks/);
-    const hrefs = screen.getAllByRole('link', { name: COPY.seeDetails }).map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(expect.arrayContaining(['/progress/strength', '/progress/volume', '/progress/nutrition']));
+    const hrefs = screen
+      .getAllByRole('link', { name: COPY.seeDetails })
+      .map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(
+      expect.arrayContaining(['/progress/strength', '/progress/volume', '/progress/nutrition']),
+    );
   });
 
   it('lists recent personal records on desktop widths', async () => {
@@ -140,8 +160,15 @@ describe('/progress', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     renderProgress('/progress');
     const alert = await screen.findByTestId('progress-card-error');
-    expect(within(alert).getByRole('heading', { name: COPY.cardError.title(COPY.overview.strengthCard) })).toBeInTheDocument();
-    expect(within(alert).getByRole('link', { name: COPY.cardError.diagnostics })).toHaveAttribute('href', '/diagnostics');
+    expect(
+      within(alert).getByRole('heading', {
+        name: COPY.cardError.title(COPY.overview.strengthCard),
+      }),
+    ).toBeInTheDocument();
+    expect(within(alert).getByRole('link', { name: COPY.cardError.diagnostics })).toHaveAttribute(
+      'href',
+      '/diagnostics',
+    );
     expect(await screen.findByText(COPY.overview.volumeEmpty)).toBeInTheDocument();
     expect(await screen.findByText(COPY.overview.nutritionEmpty)).toBeInTheDocument();
     failing.mode = 'off';
@@ -156,7 +183,10 @@ describe('/progress', () => {
     renderProgress('/progress');
     const alert = await screen.findByTestId('progress-card-error');
     expect(within(alert).getByRole('button', { name: COPY.cardError.retry })).toBeInTheDocument();
-    expect(within(alert).getByRole('link', { name: COPY.cardError.diagnostics })).toHaveAttribute('href', '/diagnostics');
+    expect(within(alert).getByRole('link', { name: COPY.cardError.diagnostics })).toHaveAttribute(
+      'href',
+      '/diagnostics',
+    );
     expect(await screen.findByText(COPY.overview.volumeEmpty)).toBeInTheDocument();
   });
 });

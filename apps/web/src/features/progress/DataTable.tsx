@@ -24,13 +24,24 @@ export interface DataTableProps<T> {
   readonly onRowHover?: (row: T | null) => void;
 }
 
-export function DataTable<T>({ label, columns, rows, rowKey, className = '', maxHeight, onRowHover }: DataTableProps<T>) {
+export function DataTable<T>({
+  label,
+  columns,
+  rows,
+  rowKey,
+  className = '',
+  maxHeight,
+  onRowHover,
+}: DataTableProps<T>) {
   return (
     <div
       className={`overflow-x-auto overflow-y-auto rounded-[var(--radius-md)] border border-line-subtle ${className}`.trim()}
       style={maxHeight ? { maxHeight } : undefined}
     >
-      <Table aria-label={label} className="w-full border-collapse text-left text-[length:var(--text-sm)]">
+      <Table
+        aria-label={label}
+        className="w-full border-collapse text-left text-[length:var(--text-sm)]"
+      >
         <TableHeader className="sticky top-0 bg-surface-sunken text-[length:var(--text-xs)] font-semibold text-fg-muted">
           {columns.map((column, index) => (
             <Column

@@ -49,14 +49,23 @@ function max(values: readonly number[]): number | null {
 }
 
 /** Completed sessions of an exercise, newest first. Deleted and unfinished workouts and warm-up sets never count. */
-export function computeExerciseSessions(exerciseId: string, rows: ExerciseSessionRows): ExerciseSession[] {
+export function computeExerciseSessions(
+  exerciseId: string,
+  rows: ExerciseSessionRows,
+): ExerciseSession[] {
   const workouts = new Map<string, TableRecord<'workouts'>>();
   for (const w of rows.workouts) if (!w.deleted && w.status === 'completed') workouts.set(w.id, w);
   const bodyweightOn = strictTrendLookup(trendEntries(rows.bodyMetrics));
 
   const byWorkout = new Map<string, TableRecord<'sets'>[]>();
   for (const set of rows.sets) {
-    if (set.deleted || set.exerciseId !== exerciseId || set.completedAt === null || set.kind === 'warmup') continue;
+    if (
+      set.deleted ||
+      set.exerciseId !== exerciseId ||
+      set.completedAt === null ||
+      set.kind === 'warmup'
+    )
+      continue;
     if (!workouts.has(set.workoutId)) continue;
     const list = byWorkout.get(set.workoutId);
     if (list === undefined) byWorkout.set(set.workoutId, [set]);
@@ -67,7 +76,8 @@ export function computeExerciseSessions(exerciseId: string, rows: ExerciseSessio
   for (const [workoutId, sets] of byWorkout) {
     const workout = workouts.get(workoutId);
     if (workout === undefined) continue;
-    const bodyweightKg = workout.bodyweight !== null ? toKg(workout.bodyweight) : bodyweightOn(workout.day);
+    const bodyweightKg =
+      workout.bodyweight !== null ? toKg(workout.bodyweight) : bodyweightOn(workout.day);
     const estimates: number[] = [];
     const loads: number[] = [];
     const durations: number[] = [];
@@ -75,18 +85,27 @@ export function computeExerciseSessions(exerciseId: string, rows: ExerciseSessio
     let volume = 0;
     let hasVolume = false;
     for (const set of sets) {
-      const loadKg = resolveSetLoadKg(set, rows.info, bodyweightKg, { doublePerHandDumbbell: false });
+      const loadKg = resolveSetLoadKg(set, rows.info, bodyweightKg, {
+        doublePerHandDumbbell: false,
+      });
       if (loadKg !== null) {
         loads.push(loadKg);
         if (set.reps !== null && set.reps > 0) {
           volume += loadKg * set.reps;
           hasVolume = true;
         }
-        const estimate = e1rm({ loadKg, reps: set.reps, rir: set.rir, rpe: set.rpe, kind: set.kind });
+        const estimate = e1rm({
+          loadKg,
+          reps: set.reps,
+          rir: set.rir,
+          rpe: set.rpe,
+          kind: set.kind,
+        });
         if (estimate !== null) estimates.push(estimate);
       }
       if (set.durationSec !== null && set.durationSec > 0) durations.push(set.durationSec);
-      if (set.distance !== null && set.distance.value > 0) distances.push(distanceMeters(set.distance));
+      if (set.distance !== null && set.distance.value > 0)
+        distances.push(distanceMeters(set.distance));
     }
     sessions.push({
       workoutId,

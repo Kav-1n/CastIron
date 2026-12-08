@@ -25,7 +25,9 @@ describe('lazyPage', () => {
     let calls = 0;
     const Page = lazyPage(() => {
       calls += 1;
-      return calls === 1 ? Promise.reject(new Error('offline')) : Promise.resolve({ default: () => <p>second try</p> });
+      return calls === 1
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve({ default: () => <p>second try</p> });
     });
     const first = render(
       <Catch>

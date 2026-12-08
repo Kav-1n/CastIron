@@ -2,7 +2,14 @@
 import { Card } from '@/ui/Card';
 import { startOfWeek } from '@/lib/dates';
 import { useWeeklyVolume } from '../derived';
-import { DerivedGate, MUTED_CLASS, RouterLink, STANDALONE_LINK_CLASS, useLocale, useToday } from '../chrome';
+import {
+  DerivedGate,
+  MUTED_CLASS,
+  RouterLink,
+  STANDALONE_LINK_CLASS,
+  useLocale,
+  useToday,
+} from '../chrome';
 import { COPY } from '../copy';
 import { totalSets, volumeSummary, weekRows } from '../volume/volumeView';
 
@@ -23,9 +30,12 @@ export function VolumeCard() {
         <DerivedGate state={state} name={COPY.overview.volumeCard}>
           {(value) => {
             const rows = weekRows(value, startOfWeek(today, value.weekStart));
-            if (!(totalSets(rows) > 0)) return <p className={MUTED_CLASS}>{COPY.overview.volumeEmpty}</p>;
+            if (!(totalSets(rows) > 0))
+              return <p className={MUTED_CLASS}>{COPY.overview.volumeEmpty}</p>;
             return (
-              <p className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">{volumeSummary(rows, locale)}</p>
+              <p className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">
+                {volumeSummary(rows, locale)}
+              </p>
             );
           }}
         </DerivedGate>

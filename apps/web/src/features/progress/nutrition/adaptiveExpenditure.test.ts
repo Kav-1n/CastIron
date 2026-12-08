@@ -31,7 +31,13 @@ describe('computeAdaptiveExpenditure', () => {
   it('lists every missing profile field and the missing weight', () => {
     const result = computeAdaptiveExpenditure({
       today: TODAY,
-      profile: { ...PROFILE, equationSex: null, heightCm: null, activityPal: null, birthYearMonth: null },
+      profile: {
+        ...PROFILE,
+        equationSex: null,
+        heightCm: null,
+        activityPal: null,
+        birthYearMonth: null,
+      },
       weighIns: [],
       intake: [],
     });
@@ -106,7 +112,12 @@ describe('computeAdaptiveExpenditure', () => {
       weighIns: [...weighIns, { day: addDays(TODAY, 3), weightKg: 120 }],
       intake,
     });
-    const without = computeAdaptiveExpenditure({ today: TODAY, profile: PROFILE, weighIns, intake });
+    const without = computeAdaptiveExpenditure({
+      today: TODAY,
+      profile: PROFILE,
+      weighIns,
+      intake,
+    });
     expect(result).toEqual(without);
   });
 });

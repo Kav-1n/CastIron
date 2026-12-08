@@ -38,7 +38,10 @@ const RANGE_OPTIONS = [
   { value: 'all', label: COPY.range.all },
 ] as const satisfies readonly { readonly value: StrengthRange; readonly label: string }[];
 
-const METRIC_OPTIONS = EXERCISE_METRICS.map((value) => ({ value, label: COPY.exercise.metrics[value] }));
+const METRIC_OPTIONS = EXERCISE_METRICS.map((value) => ({
+  value,
+  label: COPY.exercise.metrics[value],
+}));
 
 export interface ExerciseDetailProps {
   readonly id: string;
@@ -95,7 +98,10 @@ function ExerciseBody({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
-        <RouterLink to={`/train/exercises/${encodeURIComponent(id)}`} className={STANDALONE_LINK_CLASS}>
+        <RouterLink
+          to={`/train/exercises/${encodeURIComponent(id)}`}
+          className={STANDALONE_LINK_CLASS}
+        >
           {COPY.exercise.info}
         </RouterLink>
       </div>
@@ -120,19 +126,39 @@ function ExerciseBody({
   );
 }
 
-function Record({ label, value, note }: { readonly label: string; readonly value: string; readonly note?: string }) {
+function Record({
+  label,
+  value,
+  note,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly note?: string;
+}) {
   return (
     <div className="rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
       <dt className="text-[length:var(--text-xs)] text-fg-muted">{label}</dt>
       <dd className="m-0 mt-0.5 text-[length:var(--text-lg)] font-semibold text-fg">
         {value}
-        {note ? <span className="ml-1 text-[length:var(--text-xs)] font-normal text-fg-muted">{note}</span> : null}
+        {note ? (
+          <span className="ml-1 text-[length:var(--text-xs)] font-normal text-fg-muted">
+            {note}
+          </span>
+        ) : null}
       </dd>
     </div>
   );
 }
 
-function Records({ id, sessions, timed }: { readonly id: string; readonly sessions: readonly ExerciseSession[]; readonly timed: boolean }) {
+function Records({
+  id,
+  sessions,
+  timed,
+}: {
+  readonly id: string;
+  readonly sessions: readonly ExerciseSession[];
+  readonly timed: boolean;
+}) {
   const settings = useSettings();
   const unit = settings.units.mass;
   const locale = useLocale();
@@ -148,16 +174,26 @@ function Records({ id, sessions, timed }: { readonly id: string; readonly sessio
             .sort((a, b) => a.reps - b.reps);
           return (
             <div className="flex flex-col gap-3">
-              <dl className="m-0 grid grid-cols-1 gap-2 sm:grid-cols-3" data-testid="exercise-records">
+              <dl
+                className="m-0 grid grid-cols-1 gap-2 sm:grid-cols-3"
+                data-testid="exercise-records"
+              >
                 {timed ? (
                   <>
                     {longestDuration > 0 ? (
-                      <Record label={COPY.exercise.bestDuration} value={formatDuration(longestDuration, 'countdown')} />
+                      <Record
+                        label={COPY.exercise.bestDuration}
+                        value={formatDuration(longestDuration, 'countdown')}
+                      />
                     ) : null}
                     {longestDistance > 0 ? (
                       <Record
                         label={COPY.exercise.bestDistance}
-                        value={formatDistance(longestDistance, longestDistance >= 1000 ? 'km' : 'm', locale)}
+                        value={formatDistance(
+                          longestDistance,
+                          longestDistance >= 1000 ? 'km' : 'm',
+                          locale,
+                        )}
                       />
                     ) : null}
                   </>
@@ -166,24 +202,39 @@ function Records({ id, sessions, timed }: { readonly id: string; readonly sessio
                     <Record
                       label={COPY.exercise.bestE1rm}
                       note={COPY.exercise.est}
-                      value={stats?.maxE1rmKg != null ? formatMass(stats.maxE1rmKg, unit, { precision: 'e1rm', locale }) : '—'}
+                      value={
+                        stats?.maxE1rmKg != null
+                          ? formatMass(stats.maxE1rmKg, unit, { precision: 'e1rm', locale })
+                          : '—'
+                      }
                     />
                     <Record
                       label={COPY.exercise.heaviest}
-                      value={stats?.maxLoadKg != null ? formatMass(stats.maxLoadKg, unit, { precision: 'load', locale }) : '—'}
+                      value={
+                        stats?.maxLoadKg != null
+                          ? formatMass(stats.maxLoadKg, unit, { precision: 'load', locale })
+                          : '—'
+                      }
                     />
                     <Record
                       label={COPY.exercise.bestVolume}
                       value={
-                        stats?.maxSetVolumeKg != null ? formatMass(stats.maxSetVolumeKg, unit, { precision: 'load', locale }) : '—'
+                        stats?.maxSetVolumeKg != null
+                          ? formatMass(stats.maxSetVolumeKg, unit, { precision: 'load', locale })
+                          : '—'
                       }
                     />
                   </>
                 )}
               </dl>
               {!timed ? (
-                <details className="rounded-[var(--radius-md)] border border-line-subtle" data-testid="rep-maxes">
-                  <summary className={`flex min-h-[44px] cursor-pointer items-center px-3 ${TEXT_LINK_CLASS} no-underline`}>
+                <details
+                  className="rounded-[var(--radius-md)] border border-line-subtle"
+                  data-testid="rep-maxes"
+                >
+                  <summary
+                    className={`flex min-h-[44px] cursor-pointer items-center px-3 ${TEXT_LINK_CLASS} no-underline`}
+                  >
                     {COPY.exercise.repMaxesToggle}
                   </summary>
                   <div className="px-3 pb-3">
@@ -195,12 +246,17 @@ function Records({ id, sessions, timed }: { readonly id: string; readonly sessio
                         rows={reps}
                         rowKey={(row) => String(row.reps)}
                         columns={[
-                          { id: 'reps', header: COPY.exercise.colReps, cell: (row) => COPY.exercise.repLabel(row.reps) },
+                          {
+                            id: 'reps',
+                            header: COPY.exercise.colReps,
+                            cell: (row) => COPY.exercise.repLabel(row.reps),
+                          },
                           {
                             id: 'load',
                             header: COPY.exercise.colLoad,
                             numeric: true,
-                            cell: (row) => formatMass(row.loadKg, unit, { precision: 'load', locale }),
+                            cell: (row) =>
+                              formatMass(row.loadKg, unit, { precision: 'load', locale }),
                           },
                         ]}
                       />
@@ -259,7 +315,8 @@ function MetricChart({
     const fmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
     const labels = shown.map((s) => fmt.format(new Date(`${s.day}T00:00:00`)));
     const values = shown.map((s) => {
-      if (timed) return s.bestDurationSec === null ? null : Math.round((s.bestDurationSec / 60) * 10) / 10;
+      if (timed)
+        return s.bestDurationSec === null ? null : Math.round((s.bestDurationSec / 60) * 10) / 10;
       const raw = metricValue(s, metric);
       return raw === null ? null : displayMass(raw, unit, metric === 'volume' ? 0 : 1);
     });
@@ -270,7 +327,12 @@ function MetricChart({
         ? COPY.exercise.metricUnavailable
         : known.length === 1
           ? COPY.exercise.chartSummaryOne(metricName, format(known[0] ?? 0))
-          : COPY.exercise.chartSummary(metricName, format(known[0] ?? 0), format(known[known.length - 1] ?? 0), known.length);
+          : COPY.exercise.chartSummary(
+              metricName,
+              format(known[0] ?? 0),
+              format(known[known.length - 1] ?? 0),
+              known.length,
+            );
     return { labels, values, summary, count: known.length };
   }, [sessions, range, today, locale, timed, metric, unit, metricName]);
   return (
@@ -300,7 +362,9 @@ function MetricChart({
         rangeOptions={RANGE_OPTIONS}
         range={range}
         onRangeChange={onRangeChange}
-        emptyMessage={sessions.length === 0 ? COPY.exercise.chartEmpty : COPY.exercise.metricUnavailable}
+        emptyMessage={
+          sessions.length === 0 ? COPY.exercise.chartEmpty : COPY.exercise.metricUnavailable
+        }
       />
       {chart.count === 1 ? <p className={MUTED_CLASS}>{COPY.exercise.oneSession}</p> : null}
     </div>
@@ -328,9 +392,12 @@ function SessionsTable({
   }
   const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
   const best = (s: ExerciseSession): string => {
-    if (timed) return s.bestDurationSec === null ? '—' : formatDuration(s.bestDurationSec, 'countdown');
+    if (timed)
+      return s.bestDurationSec === null ? '—' : formatDuration(s.bestDurationSec, 'countdown');
     const kg = metric === 'topSet' ? s.topSetKg : s.bestE1rmKg;
-    return kg === null ? '—' : formatMass(kg, unit, { precision: metric === 'topSet' ? 'load' : 'e1rm', locale });
+    return kg === null
+      ? '—'
+      : formatMass(kg, unit, { precision: metric === 'topSet' ? 'load' : 'e1rm', locale });
   };
   return (
     <Card title={COPY.exercise.sessionsTitle} headingLevel={2}>
@@ -340,7 +407,11 @@ function SessionsTable({
         rows={sessions}
         rowKey={(row) => row.workoutId}
         columns={[
-          { id: 'date', header: COPY.exercise.colDate, cell: (row) => dateFmt.format(new Date(`${row.day}T00:00:00`)) },
+          {
+            id: 'date',
+            header: COPY.exercise.colDate,
+            cell: (row) => dateFmt.format(new Date(`${row.day}T00:00:00`)),
+          },
           {
             id: 'workout',
             header: COPY.exercise.colWorkout,
@@ -354,10 +425,19 @@ function SessionsTable({
               </RouterLink>
             ),
           },
-          { id: 'sets', header: COPY.exercise.colSets, numeric: true, cell: (row) => String(row.sets) },
+          {
+            id: 'sets',
+            header: COPY.exercise.colSets,
+            numeric: true,
+            cell: (row) => String(row.sets),
+          },
           {
             id: 'best',
-            header: timed ? COPY.exercise.colBestTime : metric === 'topSet' ? COPY.exercise.colTopSet : COPY.exercise.colBest,
+            header: timed
+              ? COPY.exercise.colBestTime
+              : metric === 'topSet'
+                ? COPY.exercise.colTopSet
+                : COPY.exercise.colBest,
             numeric: true,
             cell: best,
           },
@@ -366,7 +446,10 @@ function SessionsTable({
             header: COPY.exercise.colVolume,
             numeric: true,
             className: 'hidden sm:table-cell',
-            cell: (row) => (row.volumeKg === null ? '—' : formatMass(row.volumeKg, unit, { precision: 'load', locale })),
+            cell: (row) =>
+              row.volumeKg === null
+                ? '—'
+                : formatMass(row.volumeKg, unit, { precision: 'load', locale }),
           },
         ]}
       />

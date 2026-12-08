@@ -64,7 +64,9 @@ export interface AdaptiveExpenditureInput {
 
 /** What the screen needs to say about the numbers still missing (core's own rule, `TDEE_RULE`). */
 function remaining(coverage: { days: number; weighInDays: number; completeDays: number }) {
-  const needsDays = Math.ceil(TDEE_RULE.minIntakeCoverage * Math.max(TDEE_RULE.minDays, coverage.days));
+  const needsDays = Math.ceil(
+    TDEE_RULE.minIntakeCoverage * Math.max(TDEE_RULE.minDays, coverage.days),
+  );
   return {
     completeDaysNeeded: Math.max(0, needsDays - coverage.completeDays),
     weighInsNeeded: Math.max(0, TDEE_RULE.minWeighInDays - coverage.weighInDays),
@@ -165,7 +167,11 @@ export async function readAdaptiveExpenditure(
         excludeFromTrend: row.excludeFromTrend,
       });
     } else if (row.kind === 'bodyFat') {
-      if (!bodyFat || row.day > bodyFat.day || (row.day === bodyFat.day && row.loggedAt >= bodyFat.loggedAt)) {
+      if (
+        !bodyFat ||
+        row.day > bodyFat.day ||
+        (row.day === bodyFat.day && row.loggedAt >= bodyFat.loggedAt)
+      ) {
         bodyFat = { day: row.day, loggedAt: row.loggedAt, value: row.measure.value };
       }
     }
@@ -182,6 +188,9 @@ export async function readAdaptiveExpenditure(
       complete: d.completeness.manual,
     })),
     bodyFatPct: bodyFat?.value ?? null,
-    previous: tdee === null ? null : { estimateKcal: tdee.estimateKcal, sdKcal: tdee.sdKcal, source: tdee.source },
+    previous:
+      tdee === null
+        ? null
+        : { estimateKcal: tdee.estimateKcal, sdKcal: tdee.sdKcal, source: tdee.source },
   });
 }

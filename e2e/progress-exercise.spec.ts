@@ -39,7 +39,9 @@ for (const viewport of VIEWPORTS) {
       const link = page.getByRole('link', { name: 'Full history' });
       await expect(link).toBeVisible({ timeout: 20_000 });
       await link.click();
-      await expect(page).toHaveURL(new RegExp(`${BENCH_PATH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+      await expect(page).toHaveURL(
+        new RegExp(`${BENCH_PATH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+      );
       await expect(page.getByRole('heading', { level: 1, name: NAME.bench })).toBeVisible();
 
       // Personal records and the best-load-per-rep-count disclosure.

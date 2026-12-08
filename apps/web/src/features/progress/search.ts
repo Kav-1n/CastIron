@@ -50,7 +50,9 @@ function asString(value: unknown): string | undefined {
 
 function oneOf<T extends string>(values: readonly T[], value: unknown): T | undefined {
   const text = asString(value);
-  return text !== undefined && (values as readonly string[]).includes(text) ? (text as T) : undefined;
+  return text !== undefined && (values as readonly string[]).includes(text)
+    ? (text as T)
+    : undefined;
 }
 
 export function validateStrengthSearch(search: Record<string, unknown>): StrengthSearch {
@@ -95,7 +97,9 @@ export function shiftWeek(week: Day, weeks: number): Day {
 }
 
 export function strengthHref(range: StrengthRange = DEFAULT_STRENGTH_RANGE): string {
-  return range === DEFAULT_STRENGTH_RANGE ? '/progress/strength' : `/progress/strength?range=${range}`;
+  return range === DEFAULT_STRENGTH_RANGE
+    ? '/progress/strength'
+    : `/progress/strength?range=${range}`;
 }
 
 /** An exercise id as one path segment (`fx:back-squat` has a colon). */
@@ -105,10 +109,14 @@ export function exercisePath(id: string): string {
 
 export function exerciseHref(
   id: string,
-  state: { readonly metric?: ExerciseMetric | undefined; readonly range?: StrengthRange | undefined } = {},
+  state: {
+    readonly metric?: ExerciseMetric | undefined;
+    readonly range?: StrengthRange | undefined;
+  } = {},
 ): string {
   const params: string[] = [];
-  if (state.metric && state.metric !== DEFAULT_EXERCISE_METRIC) params.push(`metric=${state.metric}`);
+  if (state.metric && state.metric !== DEFAULT_EXERCISE_METRIC)
+    params.push(`metric=${state.metric}`);
   if (state.range && state.range !== DEFAULT_STRENGTH_RANGE) params.push(`range=${state.range}`);
   return params.length > 0 ? `${exercisePath(id)}?${params.join('&')}` : exercisePath(id);
 }
@@ -123,7 +131,9 @@ export function volumeHref(
 }
 
 export function nutritionHref(range: NutritionRange = DEFAULT_NUTRITION_RANGE): string {
-  return range === DEFAULT_NUTRITION_RANGE ? '/progress/nutrition' : `/progress/nutrition?range=${range}`;
+  return range === DEFAULT_NUTRITION_RANGE
+    ? '/progress/nutrition'
+    : `/progress/nutrition?range=${range}`;
 }
 
 const EXERCISE_ID_RE = /^(fx|custom):\S{1,160}$/;

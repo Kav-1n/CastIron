@@ -15,7 +15,11 @@ import {
 
 const TODAY = '2026-12-09' as Day;
 
-function nutritionDay(day: string, entryCount: number, known: Record<string, number | null>): NutritionDay {
+function nutritionDay(
+  day: string,
+  entryCount: number,
+  known: Record<string, number | null>,
+): NutritionDay {
   const nutrients: Record<string, { sum: number; known: number }> = {};
   for (const [key, value] of Object.entries(known)) {
     nutrients[key] = { sum: value ?? 0, known: value === null ? entryCount - 1 : entryCount };
@@ -97,7 +101,12 @@ describe('chartColumns', () => {
   it('uses null, not 0, for a day that recorded nothing and has no target', () => {
     const rows: NutritionTrendDay[] = [
       { day: '2026-12-08', entryCount: 0, totals: {}, targets: null },
-      { day: '2026-12-09', entryCount: 1, totals: { energyKcal: 1800, proteinG: 120 }, targets: { energyKcal: 2000 } },
+      {
+        day: '2026-12-09',
+        entryCount: 1,
+        totals: { energyKcal: 1800, proteinG: 120 },
+        targets: { energyKcal: 2000 },
+      },
     ];
     const columns = chartColumns(rows);
     expect(columns.days).toEqual(['2026-12-08', '2026-12-09']);
@@ -111,7 +120,12 @@ describe('chartColumns', () => {
 
 describe('microRows', () => {
   const days: NutritionTrendDay[] = [
-    { day: '2026-12-08', entryCount: 2, totals: { energyKcal: 2000, sodiumMg: 2000 }, targets: null },
+    {
+      day: '2026-12-08',
+      entryCount: 2,
+      totals: { energyKcal: 2000, sodiumMg: 2000 },
+      targets: null,
+    },
     { day: '2026-12-09', entryCount: 2, totals: { energyKcal: 2200 }, targets: null },
   ];
   const trend = computeTrend(TODAY, days, 7);
@@ -136,7 +150,11 @@ describe('microRows', () => {
 
   it('has no references when the profile cannot give one', () => {
     if (trend === null) throw new Error('no trend');
-    const { rows, hasReferences } = microRows(trend, { ageYears: null, equationSex: null, lifeStage: 'none' });
+    const { rows, hasReferences } = microRows(trend, {
+      ageYears: null,
+      equationSex: null,
+      lifeStage: 'none',
+    });
     expect(hasReferences).toBe(false);
     expect(rows.every((r) => r.goal === null && r.upper === null && !r.over)).toBe(true);
   });

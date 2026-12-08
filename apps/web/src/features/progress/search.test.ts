@@ -23,8 +23,14 @@ describe('search parsers', () => {
     expect(validateStrengthSearch({ range: 'forever' }).range).toBeUndefined();
     expect(validateStrengthSearch({}).range).toBeUndefined();
     expect(validateStrengthSearch({ range: { nested: true } }).range).toBeUndefined();
-    expect(validateExerciseSearch({ metric: 'topSet', range: '3m' })).toEqual({ metric: 'topSet', range: '3m' });
-    expect(validateExerciseSearch({ metric: 'bogus', range: 5 })).toEqual({ metric: undefined, range: undefined });
+    expect(validateExerciseSearch({ metric: 'topSet', range: '3m' })).toEqual({
+      metric: 'topSet',
+      range: '3m',
+    });
+    expect(validateExerciseSearch({ metric: 'bogus', range: 5 })).toEqual({
+      metric: undefined,
+      range: undefined,
+    });
     expect(validateVolumeSearch({ mode: 'freshness' }).mode).toBe('freshness');
     expect(validateVolumeSearch({ mode: 'x' }).mode).toBeUndefined();
   });
@@ -44,7 +50,9 @@ describe('search parsers', () => {
     expect(validateVolumeSearch({ week: long }).week).toBeUndefined();
     expect(MAX_PARAM_LENGTH).toBe(200);
     // A valid value that is padded past the cap is cut, so it no longer matches.
-    expect(validateStrengthSearch({ range: `6m${' '.repeat(MAX_PARAM_LENGTH)}` }).range).toBeUndefined();
+    expect(
+      validateStrengthSearch({ range: `6m${' '.repeat(MAX_PARAM_LENGTH)}` }).range,
+    ).toBeUndefined();
   });
 
   it('keeps a valid ?week= day and drops garbage', () => {
@@ -80,7 +88,9 @@ describe('hrefs', () => {
     expect(nutritionHref(7)).toBe('/progress/nutrition?range=7');
     expect(volumeHref()).toBe('/progress/volume');
     expect(volumeHref({ mode: 'freshness' })).toBe('/progress/volume?mode=freshness');
-    expect(volumeHref({ mode: 'volume', week: day('2026-11-30') })).toBe('/progress/volume?week=2026-11-30');
+    expect(volumeHref({ mode: 'volume', week: day('2026-11-30') })).toBe(
+      '/progress/volume?week=2026-11-30',
+    );
     expect(exerciseHref('fx:Barbell_Squat')).toBe('/progress/exercise/fx%3ABarbell_Squat');
     expect(exerciseHref('fx:a', { metric: 'volume', range: 'all' })).toBe(
       '/progress/exercise/fx%3Aa?metric=volume&range=all',

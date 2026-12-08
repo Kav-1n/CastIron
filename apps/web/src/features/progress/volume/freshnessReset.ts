@@ -13,7 +13,11 @@ const KNOWN = new Set<string>(MUSCLES);
  * `resets` with `slug` set to `at`, capped at 64 keys. When a new key would be the 65th, the oldest key that is not
  * a known muscle goes first (an unknown key can only be junk from a newer version), otherwise the oldest timestamp.
  */
-export function withReset(resets: FreshnessResets, slug: string, at: number): Record<string, number> {
+export function withReset(
+  resets: FreshnessResets,
+  slug: string,
+  at: number,
+): Record<string, number> {
   const next: Record<string, number> = { ...resets, [slug]: at };
   const keys = Object.keys(next);
   if (keys.length <= FRESHNESS_RESETS_MAX) return next;
@@ -34,7 +38,10 @@ export interface ResetOutcome {
 }
 
 /** Marks a muscle 100% fresh now. Rejects (nothing written) for a name that is not a valid slug. */
-export async function resetMuscle(muscle: string, nowMs: number = Date.now()): Promise<ResetOutcome> {
+export async function resetMuscle(
+  muscle: string,
+  nowMs: number = Date.now(),
+): Promise<ResetOutcome> {
   if (!MUSCLE_SLUG_RE.test(muscle)) throw new Error(`Not a muscle name: ${muscle.slice(0, 40)}`);
   const current = await getSettings();
   const previous: FreshnessResets = { ...current.freshnessResets };

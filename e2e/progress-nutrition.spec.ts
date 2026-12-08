@@ -1,11 +1,6 @@
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
-import {
-  FULL_PROFILE,
-  diaryDays,
-  settingsRow,
-  weighInSeries,
-} from './fixtures/progress/records';
+import { FULL_PROFILE, diaryDays, settingsRow, weighInSeries } from './fixtures/progress/records';
 import { VIEWPORTS } from './fixtures/progress/page';
 
 /**
@@ -48,8 +43,12 @@ for (const viewport of VIEWPORTS) {
       // Sodium has data on every logged day; potassium has none, so it reads "No data" and is never 0.
       await expect(page.getByTestId('micro-basis')).toHaveText('Based on 12 of 12 logged days');
       const micros = page.getByRole('grid', { name: 'Micronutrient averages' });
-      await expect(micros.getByRole('row').filter({ hasText: 'Potassium' })).toContainText('No data');
-      await expect(micros.getByRole('row').filter({ hasText: 'Sodium' })).not.toContainText('No data');
+      await expect(micros.getByRole('row').filter({ hasText: 'Potassium' })).toContainText(
+        'No data',
+      );
+      await expect(micros.getByRole('row').filter({ hasText: 'Sodium' })).not.toContainText(
+        'No data',
+      );
       await expect(micros.getByRole('row').filter({ hasText: 'Sodium' })).toContainText('1,800');
       await expectNoAxeViolations(page);
     });
@@ -63,7 +62,9 @@ for (const viewport of VIEWPORTS) {
         diaryEntries: diaryDays(2, FOOD),
       });
       await page.goto('/progress/nutrition');
-      await expect(page.getByText('Log at least 3 days of food to see nutrition trends')).toBeVisible({
+      await expect(
+        page.getByText('Log at least 3 days of food to see nutrition trends'),
+      ).toBeVisible({
         timeout: 20_000,
       });
       await expect(page.getByRole('link', { name: 'Open the food diary' })).toHaveAttribute(
@@ -72,15 +73,15 @@ for (const viewport of VIEWPORTS) {
       );
     });
 
-    test('[TG-2] Adaptive Expenditure asks for the missing profile details', async ({
-      page,
-    }) => {
+    test('[TG-2] Adaptive Expenditure asks for the missing profile details', async ({ page }) => {
       test.slow();
       // 1. No profile: the card asks for it.
       await seedRecords(page, { diaryEntries: diaryDays(5, FOOD) });
       await page.goto('/progress/nutrition');
       const needs = page.getByTestId('expenditure-needs-profile');
-      await expect(needs).toContainText('in Targets to estimate your expenditure', { timeout: 20_000 });
+      await expect(needs).toContainText('in Targets to estimate your expenditure', {
+        timeout: 20_000,
+      });
       await expect(page.getByRole('link', { name: 'Open Targets' }).first()).toHaveAttribute(
         'href',
         '/targets',
@@ -105,7 +106,9 @@ for (const viewport of VIEWPORTS) {
       );
     });
 
-    test('[WB-2] Numbers-light removes every kcal/kJ figure and the expenditure card', async ({ page }) => {
+    test('[WB-2] Numbers-light removes every kcal/kJ figure and the expenditure card', async ({
+      page,
+    }) => {
       test.slow();
       await seedRecords(page, {
         settings: [settingsRow({ sex: 'male', profile: FULL_PROFILE, numbersLight: true })],
@@ -113,7 +116,9 @@ for (const viewport of VIEWPORTS) {
         diaryEntries: diaryDays(42, FOOD),
       });
       await page.goto('/progress/nutrition');
-      await expect(page.getByText('Energy figures are hidden while Numbers-light is on.')).toBeVisible({
+      await expect(
+        page.getByText('Energy figures are hidden while Numbers-light is on.'),
+      ).toBeVisible({
         timeout: 20_000,
       });
       await expect(page.getByTestId('adaptive-expenditure')).toHaveCount(0);

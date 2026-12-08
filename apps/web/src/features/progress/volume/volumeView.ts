@@ -2,7 +2,14 @@
 import { MUSCLES, type Muscle } from '@castiron/core/schema';
 import { addDays, startOfWeek, type Day, type WeekStart } from '@/lib/dates';
 import { COPY, MUSCLE_NAMES } from '../copy';
-import { TARGET_BAND, bucketHeat, freshnessBucket, inTargetBand, volumeBucket, type VolumeBucket } from './buckets';
+import {
+  TARGET_BAND,
+  bucketHeat,
+  freshnessBucket,
+  inTargetBand,
+  volumeBucket,
+  type VolumeBucket,
+} from './buckets';
 import type { WeeklyVolumeValue } from './weeklyVolumeCompute';
 
 export interface MuscleRow {
@@ -26,7 +33,13 @@ export function weekRows(value: Pick<WeeklyVolumeValue, 'weeks'>, week: Day): Mu
   const totals = Object.hasOwn(value.weeks, week) ? (value.weeks[week] ?? {}) : {};
   return MUSCLES.map((muscle) => {
     const sets = totals[muscle] ?? 0;
-    return { muscle, name: MUSCLE_NAMES[muscle], sets, bucket: volumeBucket(sets), band: bandOf(sets) };
+    return {
+      muscle,
+      name: MUSCLE_NAMES[muscle],
+      sets,
+      bucket: volumeBucket(sets),
+      band: bandOf(sets),
+    };
   });
 }
 
@@ -55,7 +68,9 @@ export function heatMap(rows: readonly MuscleRow[]): Partial<Record<Muscle, numb
 }
 
 /** Freshness as map heat: the more tired a muscle, the darker (see `freshnessBucket`). */
-export function freshnessHeat(fresh: Readonly<Record<Muscle, number>>): Partial<Record<Muscle, number>> {
+export function freshnessHeat(
+  fresh: Readonly<Record<Muscle, number>>,
+): Partial<Record<Muscle, number>> {
   const heat: Partial<Record<Muscle, number>> = {};
   for (const muscle of MUSCLES) heat[muscle] = bucketHeat(freshnessBucket(fresh[muscle]));
   return heat;

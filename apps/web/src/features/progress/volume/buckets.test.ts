@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  TARGET_BAND,
-  bucketHeat,
-  freshnessBucket,
-  inTargetBand,
-  volumeBucket,
-} from './buckets';
+import { TARGET_BAND, bucketHeat, freshnessBucket, inTargetBand, volumeBucket } from './buckets';
 
 describe('volumeBucket', () => {
   it.each([

@@ -55,8 +55,9 @@ describe('freshnessByMuscle', () => {
   });
 
   it('does not read a reset off the prototype', () => {
-    expect(fresh(24 * HOUR, Object.create({ quadriceps: 12 * HOUR }) as Record<string, number>).quadriceps).toBeLessThan(
-      100,
-    );
+    expect(
+      fresh(24 * HOUR, Object.create({ quadriceps: 12 * HOUR }) as Record<string, number>)
+        .quadriceps,
+    ).toBeLessThan(100);
   });
 });

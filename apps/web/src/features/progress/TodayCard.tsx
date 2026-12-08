@@ -6,7 +6,16 @@
 import { startOfWeek } from '@/lib/dates';
 import { Card } from '@/ui/Card';
 import { useStrengthHistory, useWeeklyVolume } from './derived';
-import { CardBoundary, CardError, LINK_BUTTON_CLASS, MUTED_CLASS, RouterLink, useCardRetry, useLocale, useToday } from './chrome';
+import {
+  CardBoundary,
+  CardError,
+  LINK_BUTTON_CLASS,
+  MUTED_CLASS,
+  RouterLink,
+  useCardRetry,
+  useLocale,
+  useToday,
+} from './chrome';
 import { COPY } from './copy';
 import { scoreSummary } from './strength/strengthView';
 import { totalSets, volumeSummary, weekRows } from './volume/volumeView';
@@ -17,7 +26,10 @@ function TodayCardBody() {
   const today = useToday();
   const locale = useLocale();
   const retry = useCardRetry();
-  if ((strength.value === undefined && strength.status === 'error') || (volume.value === undefined && volume.status === 'error')) {
+  if (
+    (strength.value === undefined && strength.status === 'error') ||
+    (volume.value === undefined && volume.status === 'error')
+  ) {
     return <CardError name={COPY.todayCardTitle} onRetry={retry} />;
   }
   const latest = strength.value?.latest ?? null;
@@ -34,9 +46,15 @@ function TodayCardBody() {
         {strengthLine !== null || volumeLine !== null ? (
           <div className="flex flex-col gap-1">
             {strengthLine !== null ? (
-              <p className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">{COPY.today.strength(strengthLine)}</p>
+              <p className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">
+                {COPY.today.strength(strengthLine)}
+              </p>
             ) : null}
-            {volumeLine !== null ? <p className="m-0 text-[length:var(--text-base)] text-fg">{COPY.today.volume(volumeLine)}</p> : null}
+            {volumeLine !== null ? (
+              <p className="m-0 text-[length:var(--text-base)] text-fg">
+                {COPY.today.volume(volumeLine)}
+              </p>
+            ) : null}
           </div>
         ) : (
           <p className={MUTED_CLASS}>{loading ? COPY.loading : COPY.today.empty}</p>
