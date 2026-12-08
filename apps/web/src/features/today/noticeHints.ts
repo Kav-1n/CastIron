@@ -8,8 +8,11 @@
  * so the chunk downloads in a single HTTP request with zero lazy dependency waterfall (N5) and stays
  * well inside the 300 ms boot race even on 150 ms / 1.6 Mbps links and 4× CPU throttling.
  *
- * Parity with `@castiron/core/nutrition` (`dayTotals`, `lowIntakeCheckIn`, `isCheckInDue`,
- * `GOAL_RULE`, `LOW_INTAKE_RULE`) and `@/lib/install` is enforced by `noticeHints.test.ts` (N9).
+ * Constant and rule parity with `@castiron/core/nutrition` (`LOW_INTAKE_RULE`,
+ * `FIRST_CHECK_IN_MIN_DAYS`, `GOAL_RULE.floors`, `dayTotals`, `lowIntakeCheckIn`, `isCheckInDue`)
+ * and `@/features/account` (`KIT_CHECK_INTERVAL_MS`) is enforced by `noticeHints.test.ts` (N9,
+ * N11). The small iOS Safari / standalone install helpers below mirror `@/lib/install` directly
+ * without automated UA parity tests.
  */
 import { SINGLETON_IDS } from '@castiron/core/schema/base';
 import type { BootSnapshot, CastironDb } from '@/db';
@@ -17,13 +20,13 @@ import { addDays, diffDays, isDay, todayDay, weekdayOf, type Day } from '@/lib/d
 import { readStorage } from '@/lib/storage';
 import type { TodayNoticeCardId } from './layout';
 
-const ROLLING_DAYS = 7;
-const MIN_LOGGED_DAYS = 4;
-const CONSECUTIVE_DAYS = 14;
+export const ROLLING_DAYS = 7;
+export const MIN_LOGGED_DAYS = 4;
+export const CONSECUTIVE_DAYS = 14;
 const LOW_INTAKE_WINDOW_DAYS = ROLLING_DAYS + CONSECUTIVE_DAYS - 1;
-const FIRST_CHECK_IN_MIN_DAYS = 7;
-const KIT_CHECK_INTERVAL_MS = 90 * 24 * 60 * 60 * 1_000;
-const GOAL_FLOORS = { female: 1200, male: 1500, neither: 1350 } as const;
+export const FIRST_CHECK_IN_MIN_DAYS = 7;
+export const KIT_CHECK_INTERVAL_MS = 90 * 24 * 60 * 60 * 1_000;
+export const GOAL_FLOORS = { female: 1200, male: 1500, neither: 1350 } as const;
 
 interface IntakeDayHint {
   readonly day: Day;
