@@ -13,6 +13,7 @@ test.use({
 test('[FD-5] [FD-6] [FD-7] [FD-8] [FD-10] [NU-1] custom food, cooked recipe, saved meal, Multi-Add, and time-of-day recents', async ({
   page,
 }) => {
+  // Multi-step library creation, diary cloning, Multi-Add parse, and clock-based recents needs slow timeout.
   test.slow();
 
   // Install clock at 08:00 UTC before any navigation so time-of-day recents are deterministic.

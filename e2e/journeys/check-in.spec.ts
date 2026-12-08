@@ -25,6 +25,7 @@ test.use({
 test('[TG-2] [TG-3] [NU-6] [BD-1] [TD-1] two weeks of weigh-ins and completed days trigger check-in proposal; Keep current vs Accept update Today', async ({
   page,
 }) => {
+  // Multi-week check-in proposal, Keep/Undo/Accept, and Today target verification need slow timeout.
   test.slow();
 
   const checkInDate = new Date('2026-12-21T09:00:00.000Z'); // Monday (weekday 1)

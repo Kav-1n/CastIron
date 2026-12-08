@@ -112,6 +112,7 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
   page,
   newDevice,
 }, testInfo) => {
+  // Multi-device Argon2id signup/sign-in, convergence, active workout sync, and session revoke needs 240s.
   test.setTimeout(240_000);
   const today = localDay();
   const credsA = uniqueCredentials(testInfo, { prefix: 'synca', deviceName: 'Device A' });

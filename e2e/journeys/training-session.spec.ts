@@ -22,6 +22,7 @@ test.use({
 test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] [TR-15] [PG-9] [PR-1] [PR-2] [PR-8] [BD-1] full workout lifecycle from Today through rest timer, reload, PR, Strength Score, repeat, and Edit times', async ({
   page,
 }) => {
+  // Full workout lifecycle across Today, logger, rest clock, reload, strength score, and history edit needs 120s.
   test.setTimeout(120_000);
 
   const baseDate = new Date('2026-12-06T10:00:00.000Z');

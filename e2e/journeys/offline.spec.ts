@@ -21,6 +21,7 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
   page,
   context,
 }) => {
+  // Service worker activation, offline food search/logging, scan, and workout logger need slow timeout.
   test.slow();
   const today = localDay();
 

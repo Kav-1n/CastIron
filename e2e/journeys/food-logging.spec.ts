@@ -21,6 +21,7 @@ test.use({ serviceWorkers: 'block' });
 test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-7] [NU-8] [NU-9] [PR-4] [WB-1] food logging flows from Today through diary actions to Progress nutrition trends', async ({
   page,
 }) => {
+  // Full diary, edit/undo, bulk move, water, micros drawer, and Progress trend checks with axe need 120s.
   test.setTimeout(120_000);
   const today = localDay();
   const yesterday = shiftDay(today, -1);

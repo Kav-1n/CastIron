@@ -15,6 +15,7 @@ test.use({
 test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program schedules workouts, applies progression, pauses on pain, and suggests deload', async ({
   page,
 }) => {
+  // Multi-week simulated training progression (84-114s uncontested on iphone-webkit) needs 240s on shared WebKit.
   test.setTimeout(240_000);
 
   const startMs = Date.parse('2026-11-02T09:00:00.000Z'); // Monday
@@ -63,6 +64,9 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
     } else {
       // Phone layout uses WorkoutNumberPad keypad instead of inline textboxes; entering via keypad + "Done & ✓" fills & completes each set.
       const weightButtons = benchRegion.getByRole('button', { name: /weight in/i });
+      const benchUnchecked = benchRegion.locator(
+        'input[type="checkbox"][aria-label^="Complete Set"]',
+      );
       const count = await weightButtons.count();
       expect(count).toBeGreaterThan(0);
       for (let i = 0; i < count; i += 1) {
@@ -75,6 +79,8 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
         await pad.getByRole('button', { name: '1', exact: true }).click();
         await pad.getByRole('button', { name: '2', exact: true }).click();
         await pad.getByRole('button', { name: /^Done/ }).click();
+        await expect(pad).toBeHidden({ timeout: 10_000 });
+        await expect(benchUnchecked).toHaveCount(count - i - 1, { timeout: 10_000 });
         const skip = page.getByRole('button', { name: /^Skip$/i });
         if (await skip.isVisible()) await skip.click();
       }

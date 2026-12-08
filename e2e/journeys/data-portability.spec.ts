@@ -114,6 +114,7 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
   newDevice,
   browserName,
 }, testInfo) => {
+  // Multi-device export/wipe/import, CSV upload, and cross-device E2EE sync verification needs 240s.
   test.setTimeout(240_000);
   const today = localDay();
   const credsA = uniqueCredentials(testInfo, { prefix: 'dpa', deviceName: 'Export Device' });

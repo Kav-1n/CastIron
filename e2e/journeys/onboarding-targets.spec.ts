@@ -10,6 +10,7 @@ test.use({ serviceWorkers: 'block' });
 test('[ON-1] [ON-2] [ON-3] [TG-1] [TD-1] [PG-3] fresh install onboarding creates targets and places first workout on Today', async ({
   page,
 }) => {
+  // End-to-end 6-step onboarding, program creation, and Today/axe verification needs slow timeout.
   test.slow();
   const startedMs = Date.now();
 

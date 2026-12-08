@@ -25,6 +25,7 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
     browserName === 'webkit',
     'K36: WebKit aborts lazy chunk import on cross-route navigation (fixed by UI-refresh A quietLazy)',
   );
+  // Cross-route denied-consent privacy audit (onboarding through workout and JSON export) needs slow timeout.
   test.slow();
   const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4963';
   const appOrigin = new URL(baseURL).origin;
@@ -135,6 +136,7 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
     testInfo.project.name === 'desktop-webkit',
     'K36: desktop-webkit aborts lazy chunk import across /today -> /food/.../scan (fixed by UI-refresh A quietLazy)',
   );
+  // Consented Open Food Facts barcode lookup and branded search stubbing flow needs slow timeout.
   test.slow();
   const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4963';
   const appOrigin = new URL(baseURL).origin;

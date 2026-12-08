@@ -27,6 +27,7 @@ test.use({ serviceWorkers: 'block' });
 test('[WB-1] [WB-2] [WB-6] [PL-8] [TR-11] Numbers-light hides energy & weight across all surfaces and share card, and unit changes propagate across Food, Train, and Progress', async ({
   page,
 }) => {
+  // Cross-feature wellbeing, axe, workout unit inheritance, and share card flow needs slow timeout.
   test.slow();
   const today = localDay();
   const yesterday = shiftDay(today, -1);

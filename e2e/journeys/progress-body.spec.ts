@@ -17,6 +17,7 @@ test('[BD-1] [BD-2] [BD-3] [PR-3] [PR-5] [PR-6] [DP-1] [AC-3] weigh-ins, measure
   page,
   browserName,
 }, testInfo) => {
+  // Weigh-ins, measurements, workout volume, photo export, and account sync push checks need slow timeout.
   test.slow();
   const today = localDay();
   const prevDay = shiftDay(today, -3);

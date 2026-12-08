@@ -31,6 +31,7 @@ test('[TD-2] [FD-3] [FD-4] [PL-1] scan from Today, consent to Open Food Facts wi
   context,
   browserName,
 }, testInfo) => {
+  // Barcode camera/manual shard scan, Open Food Facts consent lookup, and offline re-log need slow timeout.
   test.slow();
   const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4963';
   const today = localDay();
