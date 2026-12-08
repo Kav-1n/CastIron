@@ -42,6 +42,8 @@ import {
   prescribeGzclpSets,
   readSchemeState531,
   readSchemeStateGzclp,
+  resolve531MainLiftForDay,
+  resolveGzclpTierForDay,
   week531ForDayIndex,
 } from './schemes';
 
@@ -240,14 +242,17 @@ export interface ComputeSlotTargetInput {
  * is a main lift), otherwise delegates to core `progression(...)`.
  */
 export function computeWorkoutSlotTarget(input: ComputeSlotTargetInput): WorkoutExercise['target'] {
-  const { slot, slotIndex, exercise, pref, settings, exposures, currentBodyweightKg, program } =
-    input;
+  const { slot, exercise, pref, settings, exposures, currentBodyweightKg, program } = input;
   const massUnit = settings.units.mass;
 
-  // 1. Check 5/3/1 scheme for main lift (first slot on 5/3/1 day).
-  if (program && program.templateId === '531' && slotIndex === 0) {
+  // 1. Check 5/3/1 scheme by matching the day's canonical main lift (never by slot position).
+  if (program && program.templateId === '531') {
     const state531 = readSchemeState531(program.schemeState);
-    const lift = mainLiftForExerciseId(slot.exerciseId);
+    const lift = resolve531MainLiftForDay(
+      input.programDayIndex ?? null,
+      program.routineIds.length,
+      slot.exerciseId,
+    );
     if (state531 && lift && pref?.progressionPaused !== true) {
       const week = week531ForDayIndex(
         input.programDayIndex ?? 0,
@@ -269,14 +274,18 @@ export function computeWorkoutSlotTarget(input: ComputeSlotTargetInput): Workout
     }
   }
 
-  // 2. Check GZCLP scheme for T1 (slot 0) and T2 (slot 1).
-  if (program && program.templateId === 'gzclp' && (slotIndex === 0 || slotIndex === 1)) {
+  // 2. Check GZCLP scheme by matching the day's canonical T1/T2 lift (never by slot position).
+  if (program && program.templateId === 'gzclp') {
     const stateGzclp = readSchemeStateGzclp(program.schemeState);
-    const lift = mainLiftForExerciseId(slot.exerciseId);
-    if (stateGzclp && lift && pref?.progressionPaused !== true) {
-      const tier = slotIndex === 0 ? 't1' : 't2';
-      const liftState = tier === 't1' ? stateGzclp.t1[lift] : stateGzclp.t2[lift];
-      const prescribed = prescribeGzclpSets(tier, liftState);
+    const matched = resolveGzclpTierForDay(
+      input.programDayIndex ?? null,
+      program.routineIds.length,
+      slot.exerciseId,
+    );
+    if (stateGzclp && matched && pref?.progressionPaused !== true) {
+      const liftState =
+        matched.tier === 't1' ? stateGzclp.t1[matched.lift] : stateGzclp.t2[matched.lift];
+      const prescribed = prescribeGzclpSets(matched.tier, liftState);
       if (prescribed) {
         return {
           sets: prescribed.sets,

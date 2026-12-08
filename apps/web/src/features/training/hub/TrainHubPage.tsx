@@ -76,7 +76,7 @@ function QuickAccessSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
   const routines = useRoutines();
   const programs = usePrograms();
   const activeRoutineCount = (routines ?? []).filter((r) => !r.archived).length;
-  const programCount = (programs ?? []).length;
+  const programCount = (programs ?? []).filter((p) => p.endedDay === null).length;
 
   return (
     <section aria-label="Training library and history" className="grid grid-cols-2 gap-3">

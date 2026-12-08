@@ -34,6 +34,11 @@ export interface OnboardingStepFooter {
   readonly onSecondary?: (value: unknown) => unknown;
 }
 
+export interface OnboardingCommitContext {
+  /** The units the user finishes onboarding with (including when the Units step was skipped). */
+  readonly units: SettingsFields['units'];
+}
+
 export interface OnboardingStepSlot {
   /** A reserved `$step` value. */
   readonly id: 'program';
@@ -50,7 +55,10 @@ export interface OnboardingStepSlot {
    * Ops that join the finish `putMany`. Do every read before returning. Never return a `settings` or `targets` op:
    * the finish owns both singletons, and a second full put of one in the same `putMany` would revert the first.
    */
-  readonly commit?: (value: unknown) => readonly WriteOp[] | Promise<readonly WriteOp[]>;
+  readonly commit?: (
+    value: unknown,
+    context?: OnboardingCommitContext,
+  ) => readonly WriteOp[] | Promise<readonly WriteOp[]>;
   /** Settings changes, merged into the finish's one settings put (in array order, before the profile fields). */
   readonly settingsPatch?: (
     value: unknown,

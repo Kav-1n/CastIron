@@ -64,7 +64,10 @@ export function TrainingTodayCard() {
 
   const routinesById = useMemo(() => new Map((routines ?? []).map((r) => [r.id, r])), [routines]);
 
-  const upNext = useMemo(() => resolveUpNext(activeProgram, today), [activeProgram, today]);
+  const upNext = useMemo(
+    () => resolveUpNext(activeProgram, today, undefined, completedWorkouts),
+    [activeProgram, completedWorkouts, today],
+  );
 
   if (
     activeWorkout === undefined ||
@@ -168,6 +171,11 @@ export function TrainingTodayCard() {
               await undo();
             },
           },
+        });
+      } catch (err) {
+        pushToast({
+          variant: 'error',
+          message: err instanceof Error ? err.message : 'Could not skip day.',
         });
       } finally {
         setSkipping(false);

@@ -569,13 +569,25 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   };
 
   const handleFinish = async () => {
+    let completed: TableRecord<'workouts'>;
     try {
-      const completed = await finishWorkout(workout);
-      await advanceProgramOnWorkoutFinish(completed, storedSets);
-      setFinishedSnapshot(completed);
-      setSummaryOpen(true);
+      completed = await finishWorkout(workout);
     } catch (err) {
       handleWriteError(err);
+      return;
+    }
+    setFinishedSnapshot(completed);
+    setSummaryOpen(true);
+    try {
+      await advanceProgramOnWorkoutFinish(completed, storedSets);
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        message:
+          err instanceof Error
+            ? `Workout saved, but program progress could not update: ${err.message}`
+            : 'Workout saved, but program progress could not update.',
+      });
     }
   };
 
