@@ -599,6 +599,10 @@ describe('Training logger, rest timer, history, library & settings interactions 
         );
         await user.click(await screen.findByRole('menuitem', { name: 'Rest timer duration' }));
         await user.click(await screen.findByRole('menuitemradio', { name: '2:00' }));
+        // Focus returns to the Rest trigger, not the card's options button.
+        await waitFor(() => {
+          expect(document.activeElement).toHaveAccessibleName('Rest 2:00, Barbell Bench Press');
+        });
 
         // Move slot down
         await user.click(

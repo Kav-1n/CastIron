@@ -2,7 +2,7 @@
  * Reusable `"Share summary card"` button for `FinishSummarySheet` and completed `WorkoutLoggerPage`
  * (PRD TR-11, WB-1, WB-2).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Share2 } from 'lucide-react';
 import { toKg, type ExerciseId, type TableRecord } from '@castiron/core/schema';
 import { workoutPrs, type HistorySet } from '@castiron/core/training';
@@ -127,11 +127,34 @@ export function ShareSummaryButton({
     return { blob, title: data.workoutName };
   }, [exercisesById, prCount, sets, settings.units.length, settings.units.mass, workout]);
 
+  // Live queries hand back new `workout` / `sets` / `exercisesById` objects on unrelated writes, so the
+  // pre-render is keyed on stable ids and `updatedAt` stamps plus the other card inputs instead.
+  const prepareKey = useMemo(() => {
+    const setsKey = sets.map((s) => `${s.id}@${s.updatedAt}`).join(',');
+    const exercisesKey = [...new Set(sets.map((s) => s.exerciseId))]
+      .map((id) => `${id}=${exercisesById.get(id)?.name ?? ''}`)
+      .join(',');
+    return [
+      `${workout.id}@${workout.updatedAt}`,
+      setsKey,
+      exercisesKey,
+      prCount ?? 'auto',
+      settings.units.mass,
+      settings.units.length,
+    ].join('|');
+  }, [exercisesById, prCount, sets, settings.units.length, settings.units.mass, workout]);
+
+  const buildPreparedCardRef = useRef(buildPreparedCard);
+  useEffect(() => {
+    buildPreparedCardRef.current = buildPreparedCard;
+  });
+
   // Pre-render the PNG on mount so tapping Share calls navigator.share synchronously within user activation.
   useEffect(() => {
     let cancelled = false;
     preparedRef.current = null;
-    const task = buildPreparedCard()
+    const task = buildPreparedCardRef
+      .current()
       .then((card) => {
         if (!cancelled) preparedRef.current = card;
         return card;
@@ -141,7 +164,7 @@ export function ShareSummaryButton({
     return () => {
       cancelled = true;
     };
-  }, [buildPreparedCard]);
+  }, [prepareKey]);
 
   const handleShare = async () => {
     if (busy) return;

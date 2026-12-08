@@ -19,7 +19,7 @@ import { parseHlc } from '@castiron/core/sync';
 import type { Table } from 'dexie';
 import { errorCode, log } from '../lib/log.ts';
 import { DIAGNOSTICS_MAX, trimDiagnostics } from './diagnostics.ts';
-import { bumpLocalStores, getMeta, setMeta } from './meta.ts';
+import { bumpLocalStores, DISMISSED_ORDERS_PREFIX, getMeta, setMeta } from './meta.ts';
 import { getDb } from './open.ts';
 import { SYNCED_TABLES, syncedTable, type CastironDb } from './schema.ts';
 
@@ -110,6 +110,28 @@ export async function trimFoodCache(
   });
 }
 
+/**
+ * Deletes the `training.dismissedOrders.<workoutId>` rows (local-only `meta`, §5.1) whose workout no longer exists
+ * here: hard-deleted, or deleted on another device (a tombstone). Returns how many rows were deleted.
+ */
+export async function sweepDismissedOrders(db: CastironDb = getDb()): Promise<number> {
+  return db.transaction('rw', ['workouts', 'meta'], async () => {
+    const keys = (await db.meta.where('key').startsWith(DISMISSED_ORDERS_PREFIX).primaryKeys()).map(
+      String,
+    );
+    if (keys.length === 0) return 0;
+    const workouts = await db.workouts.bulkGet(
+      keys.map((k) => k.slice(DISMISSED_ORDERS_PREFIX.length)),
+    );
+    const orphaned = keys.filter((_, i) => {
+      const workout: (typeof workouts)[number] | undefined = workouts[i];
+      return workout === undefined || workout.deleted;
+    });
+    await db.meta.bulkDelete(orphaned);
+    return orphaned.length;
+  });
+}
+
 async function retryForeignIfNewVersion(appVersion: string, db: CastironDb): Promise<boolean> {
   const last = await getMeta(db, 'lastAppVersion');
   if (last === appVersion) return false;
@@ -139,6 +161,7 @@ export type HousekeepingResult =
       readonly purged: number;
       readonly foodCacheTrimmed: number;
       readonly diagnosticsTrimmed: number;
+      readonly dismissalsSwept: number;
       readonly foreignRetried: boolean;
     };
 
@@ -156,6 +179,7 @@ async function runSteps(options: HousekeepingOptions, db: CastironDb): Promise<H
   const purged = await purgeTombstones(now, db);
   const foodCacheTrimmed = await trimFoodCache(FOOD_CACHE_MAX, db);
   const diagnosticsTrimmed = await trimDiagnostics(db, DIAGNOSTICS_MAX);
+  const dismissalsSwept = await sweepDismissedOrders(db);
   let foreignRetried = false;
   try {
     foreignRetried = await retryForeignIfNewVersion(options.appVersion, db);
@@ -167,9 +191,17 @@ async function runSteps(options: HousekeepingOptions, db: CastironDb): Promise<H
     purged,
     foodCacheTrimmed,
     diagnosticsTrimmed,
+    dismissalsSwept,
     foreignRetried,
   });
-  return { status: 'ran', purged, foodCacheTrimmed, diagnosticsTrimmed, foreignRetried };
+  return {
+    status: 'ran',
+    purged,
+    foodCacheTrimmed,
+    diagnosticsTrimmed,
+    dismissalsSwept,
+    foreignRetried,
+  };
 }
 
 /**
