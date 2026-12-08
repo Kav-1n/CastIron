@@ -59,8 +59,7 @@ const ERROR_COPY_TABLE: Readonly<Record<ErrorCode, ErrorCopyEntry>> = {
   not_found: 'That item no longer exists on the server.',
   gone: 'Sync is catching up with your account. This can take a moment.',
   batch_id_reused: 'Sync hit a hiccup and will retry automatically.',
-  server_error:
-    'The sync server had a problem. Your data is safe on this device; try again later.',
+  server_error: 'The sync server had a problem. Your data is safe on this device; try again later.',
 };
 
 /**
@@ -136,7 +135,9 @@ export function passphraseReasonCopy(reason: PassphraseReason): string {
 
 export function validateDeviceNameInput(
   raw: string,
-): { readonly ok: true; readonly deviceName: string } | { readonly ok: false; readonly error: string } {
+):
+  | { readonly ok: true; readonly deviceName: string }
+  | { readonly ok: false; readonly error: string } {
   const parsed = DeviceName.safeParse(raw);
   if (parsed.success) {
     return { ok: true, deviceName: parsed.data };
@@ -153,8 +154,7 @@ export function validateDeviceNameInput(
 }
 
 export function inferDefaultDeviceName(userAgent?: string): string {
-  const ua =
-    userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  const ua = userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
   if (!ua) return 'This device';
   if (/iPhone/i.test(ua)) return 'iPhone';
   if (/iPad/i.test(ua)) return 'iPad';
@@ -203,10 +203,7 @@ export function accountFailureCopy(
     case 'credentials':
       return errorCopy('unauthorized', context);
     case 'wrongKey':
-      return errorCopy(
-        'unauthorized',
-        context === 'verifyKit' ? 'verifyKit' : 'recoverStart',
-      );
+      return errorCopy('unauthorized', context === 'verifyKit' ? 'verifyKit' : 'recoverStart');
     case 'expired':
       return context === 'recoverStart' || context === 'recoverFinish'
         ? errorCopy('unauthorized', 'recoverFinish')

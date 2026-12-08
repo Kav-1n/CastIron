@@ -4,8 +4,7 @@
  */
 
 export type ParseWorkerResponse =
-  | { readonly ok: true; readonly parsed: unknown }
-  | { readonly ok: false };
+  { readonly ok: true; readonly parsed: unknown } | { readonly ok: false };
 
 const workerScope = self as unknown as {
   onmessage: ((event: MessageEvent<unknown>) => void) | null;

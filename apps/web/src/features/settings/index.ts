@@ -41,8 +41,7 @@ export const contributions: FeatureContributions = {
       Component: InstallTodayCardHost,
     },
   ],
-  loadUpdateDeferral: () =>
-    import('./updateDeferral').then((mod) => mod.useWorkoutUpdateDeferral),
+  loadUpdateDeferral: () => import('./updateDeferral').then((mod) => mod.useWorkoutUpdateDeferral),
 };
 
 /** Shared file-download helper (`saveDownloadFile`) used by `/data` exports and `account` recovery kits. */

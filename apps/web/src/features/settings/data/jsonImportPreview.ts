@@ -132,7 +132,9 @@ export function inspectParsedExport(value: unknown): JsonPreviewResult {
   };
 }
 
-async function parseJsonInWorker(text: string): Promise<{ ok: true; parsed: unknown } | { ok: false }> {
+async function parseJsonInWorker(
+  text: string,
+): Promise<{ ok: true; parsed: unknown } | { ok: false }> {
   if (typeof Worker === 'undefined') {
     try {
       return { ok: true, parsed: JSON.parse(text) as unknown };
@@ -189,7 +191,10 @@ export async function prepareJsonImportFile(file: File): Promise<JsonPreviewResu
   }
 
   let parsed: unknown;
-  if (file.size > JSON_IMPORT_WORKER_THRESHOLD_BYTES || text.length > JSON_IMPORT_WORKER_THRESHOLD_BYTES) {
+  if (
+    file.size > JSON_IMPORT_WORKER_THRESHOLD_BYTES ||
+    text.length > JSON_IMPORT_WORKER_THRESHOLD_BYTES
+  ) {
     const res = await parseJsonInWorker(text);
     if (!res.ok) return { ok: false, message: JSON_INVALID_FILE_COPY };
     parsed = res.parsed;
@@ -206,9 +211,6 @@ export async function prepareJsonImportFile(file: File): Promise<JsonPreviewResu
 
 export function formatImportFailuresText(failures: readonly ImportFailure[]): string {
   return failures
-    .map(
-      (item) =>
-        `${item.table}[${String(item.index)}] id=${item.id ?? 'none'}: ${item.message}`,
-    )
+    .map((item) => `${item.table}[${String(item.index)}] id=${item.id ?? 'none'}: ${item.message}`)
     .join('\n');
 }

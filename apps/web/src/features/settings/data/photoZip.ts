@@ -36,9 +36,7 @@ export function isValidPhotoEntryFields(
   row: Pick<PhotoRow, 'id' | 'day' | 'pose'>,
 ): row is Pick<PhotoRow, 'id' | 'day'> & { readonly pose: PhotoPose } {
   return (
-    isDay(row.day) &&
-    (PHOTO_POSES as readonly string[]).includes(row.pose) &&
-    UUID_RE.test(row.id)
+    isDay(row.day) && (PHOTO_POSES as readonly string[]).includes(row.pose) && UUID_RE.test(row.id)
   );
 }
 

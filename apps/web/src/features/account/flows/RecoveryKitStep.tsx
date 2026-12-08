@@ -60,11 +60,9 @@ export function pickTwoDistinctGroupIndices(
     return (buf[0] ?? 0) / 0x1_0000_0000;
   },
 ): readonly [number, number] {
-  const first = Math.min(
-    RECOVERY_GROUP_COUNT - 1,
-    Math.floor(randomFn() * RECOVERY_GROUP_COUNT),
-  );
-  const offset = 1 + Math.min(RECOVERY_GROUP_COUNT - 2, Math.floor(randomFn() * (RECOVERY_GROUP_COUNT - 1)));
+  const first = Math.min(RECOVERY_GROUP_COUNT - 1, Math.floor(randomFn() * RECOVERY_GROUP_COUNT));
+  const offset =
+    1 + Math.min(RECOVERY_GROUP_COUNT - 2, Math.floor(randomFn() * (RECOVERY_GROUP_COUNT - 1)));
   const second = (first + offset) % RECOVERY_GROUP_COUNT;
   return first < second ? [first, second] : [second, first];
 }
@@ -137,10 +135,8 @@ export function RecoveryKitStep({
   const secondMatches = doesRecoveryGroupMatch(expectedSecond, secondInput);
   const bothConfirmed = firstMatches && secondMatches;
 
-  const firstTouchedInvalid =
-    firstInput.trim().length >= RECOVERY_GROUP_SIZE && !firstMatches;
-  const secondTouchedInvalid =
-    secondInput.trim().length >= RECOVERY_GROUP_SIZE && !secondMatches;
+  const firstTouchedInvalid = firstInput.trim().length >= RECOVERY_GROUP_SIZE && !firstMatches;
+  const secondTouchedInvalid = secondInput.trim().length >= RECOVERY_GROUP_SIZE && !secondMatches;
 
   const handleCopyKey = async () => {
     try {

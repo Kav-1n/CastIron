@@ -62,9 +62,7 @@ describe('features/settings/download and data portability', () => {
     Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false });
     const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-export');
     const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    const clickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => {});
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     expect(await saveDownloadFile(file)).toBe('downloaded');
     expect(createUrlSpy).toHaveBeenCalledWith(file);
@@ -134,12 +132,10 @@ describe('features/settings/download and data portability', () => {
     await ensureMeta(db);
 
     const validId = '11111111-1111-4111-8111-111111111111';
-    expect(
-      buildPhotoZipEntryName({ id: validId, day: '2026-12-06', pose: 'front' }),
-    ).toBe(`photos/2026-12-06_front_${validId}.jpg`);
-    expect(
-      buildPhotoZipEntryName({ id: '../evil', day: '2026-12-06', pose: 'front' }),
-    ).toBeNull();
+    expect(buildPhotoZipEntryName({ id: validId, day: '2026-12-06', pose: 'front' })).toBe(
+      `photos/2026-12-06_front_${validId}.jpg`,
+    );
+    expect(buildPhotoZipEntryName({ id: '../evil', day: '2026-12-06', pose: 'front' })).toBeNull();
     expect(
       buildPhotoZipEntryName({ id: validId, day: '../../etc/passwd', pose: 'front' }),
     ).toBeNull();
@@ -199,7 +195,9 @@ describe('features/settings/download and data portability', () => {
     expect(Object.keys(unzipped).sort()).toEqual(['photos.json', photoKey]);
     expect(Array.from(unzipped[photoKey] ?? [])).toEqual(Array.from(jpegBytes));
 
-    const manifest = JSON.parse(strFromU8(unzipped['photos.json'] ?? new Uint8Array())) as unknown[];
+    const manifest = JSON.parse(
+      strFromU8(unzipped['photos.json'] ?? new Uint8Array()),
+    ) as unknown[];
     expect(manifest).toEqual([
       {
         id: validId,

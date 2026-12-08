@@ -108,7 +108,9 @@ export function classifySyncAttentionMessage(
 }
 
 function safeInt(value: number | null | undefined): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.round(value)) : null;
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.round(value))
+    : null;
 }
 
 function safeIdentifier(value: string | null | undefined, fallback: string): string {

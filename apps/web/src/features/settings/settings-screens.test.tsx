@@ -361,9 +361,7 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'How to install' }));
-    expect(
-      screen.getByText(/1\. Tap Share in Safari's toolbar/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/1\. Tap Share in Safari's toolbar/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Not now' }));
     await waitFor(() => {
@@ -629,9 +627,8 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     licView.unmount();
 
     // 4. Active-workout update deferral hook (none -> null, active -> message)
-    const { useWorkoutUpdateDeferral, WORKOUT_UPDATE_DEFERRAL_MESSAGE } = await import(
-      './updateDeferral'
-    );
+    const { useWorkoutUpdateDeferral, WORKOUT_UPDATE_DEFERRAL_MESSAGE } =
+      await import('./updateDeferral');
     function DeferralHarness() {
       const observed = useWorkoutUpdateDeferral();
       return <p data-testid="def-val">{observed ?? 'null'}</p>;

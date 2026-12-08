@@ -32,10 +32,7 @@ export function createSettingsRoutes(parent: AnyRoute): readonly AnyRoute[] {
     getParentRoute: () => parent,
     path: '/diagnostics',
     validateSearch: parseDiagnosticsSearch,
-    component: lazyRouteComponent(
-      () => import('./diagnostics/DiagnosticsPage'),
-      'DiagnosticsPage',
-    ),
+    component: lazyRouteComponent(() => import('./diagnostics/DiagnosticsPage'), 'DiagnosticsPage'),
   });
 
   return [dataRoute, aboutRoute, licensesRoute, diagnosticsRoute];

@@ -510,7 +510,10 @@ describe('app shell, Today, More, and SettingsHost', () => {
   it('defers the Restart toast while loadUpdateDeferral is pending, shows it on null, suppresses with polite announcement on a message, and never blocks on a rejected loader', async () => {
     const messageSkipWaiting = vi.fn();
     setServiceWorkerRegistrationForTests(
-      { waiting: null, update: vi.fn().mockResolvedValue(undefined) } as unknown as ServiceWorkerRegistration,
+      {
+        waiting: null,
+        update: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ServiceWorkerRegistration,
       { messageSkipWaiting } as unknown as Workbox,
     );
 
@@ -585,9 +588,7 @@ describe('app shell, Today, More, and SettingsHost', () => {
     // 4. Loader resolving immediately to () => null shows the toast directly.
     resetToastsForTests();
     resetUpdateStateForTests();
-    const nullRegistry = buildRegistry([
-      { loadUpdateDeferral: () => Promise.resolve(() => null) },
-    ]);
+    const nullRegistry = buildRegistry([{ loadUpdateDeferral: () => Promise.resolve(() => null) }]);
     const router2 = createTestRouter('/more', nullRegistry);
     const view2 = render(
       <RegistryContext.Provider value={nullRegistry}>

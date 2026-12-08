@@ -25,11 +25,7 @@ import * as syncMod from '@/sync';
 import { ToastRegion, resetToastsForTests } from '@/ui/Toast';
 import { formatAccountMeterBytes, formatAccountSummaryText } from './AccountPage';
 import { createAccountRoutes } from './routes';
-import {
-  formatLastSynced,
-  isDatabaseRemovedInTab,
-  resetDatabaseRemovedForTests,
-} from './data';
+import { formatLastSynced, isDatabaseRemovedInTab, resetDatabaseRemovedForTests } from './data';
 import {
   buildRecoveryKitTextFile,
   doesRecoveryGroupMatch,
@@ -100,9 +96,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
   it('[AC-1][AC-4] normalizes recovery-kit groups (lowercase, spaces, hyphens, O->0, I/L->1, rejects U) and omits passphrase from .txt kit', () => {
     const groups = splitRecoveryKeyGroups(SAMPLE_KIT);
     expect(groups).toEqual(['ABCDE', 'FGHJK', 'MNPQR', 'STVWX', 'YZ012', '34567']);
-    expect(formatRecoveryKeyHyphenated(SAMPLE_KIT)).toBe(
-      'ABCDE-FGHJK-MNPQR-STVWX-YZ012-34567',
-    );
+    expect(formatRecoveryKeyHyphenated(SAMPLE_KIT)).toBe('ABCDE-FGHJK-MNPQR-STVWX-YZ012-34567');
 
     // Lowercase, spaces, hyphens, and O/I/L visual confusables match:
     expect(doesRecoveryGroupMatch('YZ012', ' yz o i 2 ')).toBe(true);
@@ -237,9 +231,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
 
     const guardRouter = createTestRouter('/account/passphrase');
     const guardView = render(<RouterProvider router={guardRouter} />);
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /Account & Sync/i }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: /Account & Sync/i })).toBeVisible();
     expect(guardRouter.state.location.pathname).toBe('/account');
     guardView.unmount();
 
@@ -259,7 +251,12 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
           signedIn: true,
         },
       });
-      syncMod.setSyncStatus({ state: 'upToDate', pending: 0, lastSyncAt: Date.now(), message: null });
+      syncMod.setSyncStatus({
+        state: 'upToDate',
+        pending: 0,
+        lastSyncAt: Date.now(),
+        message: null,
+      });
       return { ok: true, recoveryKey: SAMPLE_KIT };
     });
     vi.spyOn(syncMod, 'fetchAccountSummary').mockResolvedValue({
@@ -277,15 +274,11 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     const signupRouter = createTestRouter('/account/signup');
     const signupView = render(<RouterProvider router={signupRouter} />);
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Create Account' }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Create Account' })).toBeVisible();
 
     await user.type(screen.getByLabelText('Username'), 'alex');
     await user.click(screen.getByRole('button', { name: 'Generate 6-word passphrase' }));
-    await user.click(
-      screen.getByRole('button', { name: 'Create account & upload local data' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Create account & upload local data' }));
 
     // Step 2 is mounted in-page even though identity.signedIn is now true!
     expect(await screen.findByText('Save your recovery kit')).toBeInTheDocument();
@@ -309,9 +302,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     }
 
     await user.click(screen.getByRole('button', { name: 'Confirm recovery kit' }));
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /Account & Sync/i }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: /Account & Sync/i })).toBeVisible();
     expect(await screen.findByText('@alex')).toBeInTheDocument();
     expect((await getSettings()).recoveryKitCheckedAt).not.toBeNull();
 
@@ -324,9 +315,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     // Visiting /account/signup while signed in redirects to /account in beforeLoad
     const redirectRouter = createTestRouter('/account/signup');
     const redirectView = render(<RouterProvider router={redirectRouter} />);
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /Account & Sync/i }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: /Account & Sync/i })).toBeVisible();
     expect(redirectRouter.state.location.pathname).toBe('/account');
     redirectView.unmount();
   }, 25_000);
@@ -377,13 +366,9 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
 
     // Second confirmation dialog
     const confirmDialog = await screen.findByRole('alertdialog');
-    await user.click(
-      within(confirmDialog).getByRole('button', { name: 'Sign out & remove data' }),
-    );
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Sign out & remove data' }));
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /Account & Sync/i }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: /Account & Sync/i })).toBeVisible();
     expect(isDatabaseRemovedInTab()).toBe(true);
     expect(readStorage('castiron.shortcuts.enabled')).toBeNull();
     // Dexie instance was not reopened by /account State A!
@@ -413,7 +398,12 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
           signedIn: true,
         },
       });
-      syncMod.setSyncStatus({ state: 'upToDate', pending: 0, lastSyncAt: Date.now(), message: null });
+      syncMod.setSyncStatus({
+        state: 'upToDate',
+        pending: 0,
+        lastSyncAt: Date.now(),
+        message: null,
+      });
       return { ok: true };
     });
     vi.spyOn(syncMod, 'fetchAccountSummary').mockResolvedValue({
@@ -436,9 +426,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     // Step 2: Merge vs Replace radio cards
     expect(await screen.findByText('This device already has local data')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Continue & sync' }));
-    expect(
-      await screen.findByRole('heading', { level: 1, name: /Account & Sync/i }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: /Account & Sync/i })).toBeVisible();
     signinView.unmount();
 
     // 2. Sessions flow: revoke returns notFound -> "That session has already ended." and refreshes
@@ -571,9 +559,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     expect(await screen.findByText(/Signed out — local data is safe/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Use recovery kit' }));
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Recover Account' }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Recover Account' })).toBeVisible();
     await user.type(screen.getByLabelText('Recovery key'), SAMPLE_KIT);
     await user.click(screen.getByRole('button', { name: 'Generate 6-word passphrase' }));
     await user.click(screen.getByRole('button', { name: 'Copy passphrase' }));
@@ -611,9 +597,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     expect(await screen.findByText(/Time for a quick recovery-kit check/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Verify my kit' }));
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Recovery Kit' }),
-    ).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Recovery Kit' })).toBeVisible();
     await user.type(screen.getByLabelText('Saved recovery key'), SAMPLE_KIT);
     await user.click(screen.getByRole('button', { name: 'Verify existing kit' }));
     expect(
@@ -621,9 +605,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Verify existing kit' }));
-    expect(
-      await screen.findByText('Your recovery kit matches this account.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Your recovery kit matches this account.')).toBeInTheDocument();
 
     // Rotate kit
     await user.type(screen.getByLabelText('Current passphrase'), 'old secret passphrase');
@@ -644,9 +626,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     await user.type(await screen.findByLabelText('Current passphrase'), 'wrong passphrase');
     await user.type(screen.getByLabelText('New passphrase'), 'amber canyon velvet ribbon tide');
     await user.click(screen.getByRole('button', { name: 'Update passphrase' }));
-    expect(
-      await screen.findByText("Current passphrase wasn't recognised."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Current passphrase wasn't recognised.")).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Update passphrase' }));
     expect(await screen.findByText('@lifter')).toBeInTheDocument();
     passView.unmount();

@@ -44,7 +44,12 @@ export function resolveLockPackageKey(packages, fromPkgKey, depName) {
 function normalizeLicenseId(pkgJson, lockEntry) {
   const raw = pkgJson?.license ?? lockEntry?.license;
   if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
-  if (raw && typeof raw === 'object' && typeof raw.type === 'string' && raw.type.trim().length > 0) {
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    typeof raw.type === 'string' &&
+    raw.type.trim().length > 0
+  ) {
     return raw.type.trim();
   }
   if (Array.isArray(pkgJson?.licenses) && pkgJson.licenses.length > 0) {
@@ -126,7 +131,9 @@ export function buildOssNotices(repoRoot = DEFAULT_REPO_ROOT) {
       const pkgJson = existsSync(pkgJsonPath)
         ? JSON.parse(readFileSync(pkgJsonPath, 'utf8'))
         : null;
-      const fallbackName = pkgKey.slice(pkgKey.lastIndexOf('node_modules/') + 'node_modules/'.length);
+      const fallbackName = pkgKey.slice(
+        pkgKey.lastIndexOf('node_modules/') + 'node_modules/'.length,
+      );
       const name = pkgJson?.name ?? entry.name ?? fallbackName;
 
       if (!name.startsWith('@castiron/')) {
@@ -182,9 +189,7 @@ async function main() {
     filepath: outPath,
   });
   writeFileSync(outPath, formatted, 'utf8');
-  console.log(
-    `[gen-oss-notices] wrote ${String(notices.length)} packages -> ${OUTPUT_REL_PATH}`,
-  );
+  console.log(`[gen-oss-notices] wrote ${String(notices.length)} packages -> ${OUTPUT_REL_PATH}`);
 }
 
 const invoked = process.argv[1];

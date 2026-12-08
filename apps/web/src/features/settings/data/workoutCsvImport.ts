@@ -30,18 +30,8 @@ import {
 } from '@castiron/core/schema';
 import { canonicalByteLength, initialClock, stamp } from '@castiron/core/sync';
 import { normalizeSearchText, tokenizeSearchText } from '@castiron/core/text';
-import {
-  getSettings,
-  putMany,
-  type CastironDb,
-  type PutInput,
-  type WriteOp,
-} from '@/db';
-import {
-  checkWorkoutSize,
-  searchExercises,
-  type ExerciseRecord,
-} from '@/features/training';
+import { getSettings, putMany, type CastironDb, type PutInput, type WriteOp } from '@/db';
+import { checkWorkoutSize, searchExercises, type ExerciseRecord } from '@/features/training';
 import { CSV_MAX_BYTES, CSV_MAX_ROWS, parseCsv, type CsvParseError } from './csv';
 
 export type WorkoutCsvSource = 'strong' | 'hevy';
@@ -121,7 +111,9 @@ function localDayFromMs(ms: number): string {
   return isDay(candidate) ? candidate : '2026-01-01';
 }
 
-function parseTimestampAndDay(raw: string): { readonly startedAt: number; readonly day: string } | null {
+function parseTimestampAndDay(
+  raw: string,
+): { readonly startedAt: number; readonly day: string } | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
@@ -319,11 +311,7 @@ function parseStrongRows(
     const distNum = parseOptionalNumber(cell(row, cols, 'distance'));
     const distUnitRaw = cell(row, cols, 'distance unit').trim().toLowerCase();
     const distUnit: DistanceUnit =
-      distUnitRaw === 'mi' || distUnitRaw === 'miles'
-        ? 'mi'
-        : distUnitRaw === 'km'
-          ? 'km'
-          : 'm';
+      distUnitRaw === 'mi' || distUnitRaw === 'miles' ? 'mi' : distUnitRaw === 'km' ? 'km' : 'm';
 
     const rpe = clampRpe(parseOptionalNumber(cell(row, cols, 'rpe')));
     const note = normalizeText(cell(row, cols, 'notes'));
@@ -334,15 +322,10 @@ function parseStrongRows(
       exerciseNotes: '',
       kind,
       weight: weightNum !== null ? { value: weightNum, unit: massUnit } : null,
-      reps:
-        repsNum !== null && repsNum >= 0
-          ? Math.min(SET_REPS_MAX, Math.round(repsNum))
-          : null,
+      reps: repsNum !== null && repsNum >= 0 ? Math.min(SET_REPS_MAX, Math.round(repsNum)) : null,
       rpe,
       durationSec:
-        secondsNum !== null && secondsNum >= 0
-          ? Math.min(SET_DURATION_SEC_MAX, secondsNum)
-          : null,
+        secondsNum !== null && secondsNum >= 0 ? Math.min(SET_DURATION_SEC_MAX, secondsNum) : null,
       distance: distNum !== null && distNum > 0 ? { value: distNum, unit: distUnit } : null,
       note,
     });
@@ -444,10 +427,7 @@ function parseHevyRows(
       exerciseNotes,
       kind,
       weight,
-      reps:
-        repsNum !== null && repsNum >= 0
-          ? Math.min(SET_REPS_MAX, Math.round(repsNum))
-          : null,
+      reps: repsNum !== null && repsNum >= 0 ? Math.min(SET_REPS_MAX, Math.round(repsNum)) : null,
       rpe,
       durationSec:
         durationNum !== null && durationNum >= 0
@@ -613,7 +593,10 @@ export async function commitWorkoutCsvImport(
   resolutions: ReadonlyMap<string, ExerciseResolution>,
   db?: CastironDb,
 ): Promise<CommitWorkoutCsvResult> {
-  const customIdByRawName = new Map<string, { readonly recordId: string; readonly exerciseId: ExerciseId }>();
+  const customIdByRawName = new Map<
+    string,
+    { readonly recordId: string; readonly exerciseId: ExerciseId }
+  >();
   const customExerciseInputs = new Map<string, PutInput<'customExercises'>>();
 
   for (const [rawName, res] of resolutions) {
@@ -775,7 +758,8 @@ export async function commitWorkoutCsvImport(
       w.notes.length <= NOTE_MAX &&
       slots.every(
         (slot) =>
-          slot.notes.length <= SLOT_NOTE_MAX && slot.sets.every((setRow) => fitsSetRecordLimit(setRow)),
+          slot.notes.length <= SLOT_NOTE_MAX &&
+          slot.sets.every((setRow) => fitsSetRecordLimit(setRow)),
       );
 
     if (!workoutCheck.ok || !allSetsFit) {

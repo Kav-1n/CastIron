@@ -246,7 +246,10 @@ export function GeneralSettingsSection() {
       </Card>
 
       <ListGroup title="Related">
-        <Link to="/targets" className="block text-inherit no-underline hover:bg-surface-interactive">
+        <Link
+          to="/targets"
+          className="block text-inherit no-underline hover:bg-surface-interactive"
+        >
           <ListRowContent
             title="Targets & goals"
             subtitle="Daily energy, macros and weekly rate"

@@ -33,7 +33,10 @@ import { RecoveryKitStep } from './RecoveryKitStep';
 
 interface PendingDataChoice {
   readonly reason: DataChoiceReason;
-  readonly resolve: (decision: { readonly choice: DataChoice; readonly keepPhotos: boolean }) => void;
+  readonly resolve: (decision: {
+    readonly choice: DataChoice;
+    readonly keepPhotos: boolean;
+  }) => void;
 }
 
 function DataTransitionChoiceCard({
@@ -41,7 +44,10 @@ function DataTransitionChoiceCard({
   onDecide,
 }: {
   readonly reason: DataChoiceReason;
-  readonly onDecide: (decision: { readonly choice: DataChoice; readonly keepPhotos: boolean }) => void;
+  readonly onDecide: (decision: {
+    readonly choice: DataChoice;
+    readonly keepPhotos: boolean;
+  }) => void;
 }) {
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
   const [keepPhotos, setKeepPhotos] = useState(true);
@@ -226,12 +232,7 @@ export function SignupFlow({ isOnline }: { readonly isOnline: boolean }) {
             cloud data cannot be recovered.
           </p>
 
-          <Button
-            type="submit"
-            variant="primary"
-            fullWidth
-            isDisabled={busy || !isOnline}
-          >
+          <Button type="submit" variant="primary" fullWidth isDisabled={busy || !isOnline}>
             {busy ? 'Deriving encryption key…' : 'Create account & upload local data'}
           </Button>
         </div>
@@ -365,12 +366,7 @@ export function SigninFlow({ isOnline }: { readonly isOnline: boolean }) {
             {...(!devCheck.ok ? { errorMessage: devCheck.error } : {})}
           />
 
-          <Button
-            type="submit"
-            variant="primary"
-            fullWidth
-            isDisabled={busy || !isOnline}
-          >
+          <Button type="submit" variant="primary" fullWidth isDisabled={busy || !isOnline}>
             {busy ? 'Deriving encryption key…' : 'Sign in'}
           </Button>
 
@@ -556,12 +552,7 @@ export function RecoverFlow({ isOnline }: { readonly isOnline: boolean }) {
             {...(!devCheck.ok ? { errorMessage: devCheck.error } : {})}
           />
 
-          <Button
-            type="submit"
-            variant="primary"
-            fullWidth
-            isDisabled={busy || !isOnline}
-          >
+          <Button type="submit" variant="primary" fullWidth isDisabled={busy || !isOnline}>
             {busy ? 'Deriving encryption key…' : 'Recover account'}
           </Button>
         </div>

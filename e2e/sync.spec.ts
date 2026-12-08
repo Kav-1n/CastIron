@@ -200,9 +200,9 @@ async function signOutRemoveData(page: Page): Promise<boolean> {
   await dialog.getByRole('button', { name: 'Sign out & remove data' }).click();
 
   const logoutRes = await logoutPromise;
-  await expect(
-    page.getByText('Local only — your data stays on this device.'),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Local only — your data stays on this device.')).toBeVisible({
+    timeout: 30_000,
+  });
   return logoutRes.ok();
 }
 

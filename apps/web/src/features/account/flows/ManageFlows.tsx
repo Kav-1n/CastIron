@@ -97,12 +97,7 @@ export function ChangePassphraseFlow({ isOnline }: { readonly isOnline: boolean 
             isDisabled={busy}
           />
 
-          <Button
-            type="submit"
-            variant="primary"
-            fullWidth
-            isDisabled={busy || !isOnline}
-          >
+          <Button type="submit" variant="primary" fullWidth isDisabled={busy || !isOnline}>
             {busy ? 'Deriving encryption key…' : 'Update passphrase'}
           </Button>
         </div>
@@ -370,10 +365,7 @@ export function SessionsFlow({ isOnline }: { readonly isOnline: boolean }) {
                   className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div className="flex min-w-0 items-start gap-3">
-                    <Laptop
-                      className="mt-0.5 h-5 w-5 shrink-0 text-fg-muted"
-                      aria-hidden="true"
-                    />
+                    <Laptop className="mt-0.5 h-5 w-5 shrink-0 text-fg-muted" aria-hidden="true" />
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-fg">{session.deviceName}</span>
@@ -636,12 +628,7 @@ export function DeleteAccountFlow({ isOnline }: { readonly isOnline: boolean }) 
             Keep a local copy of my data on this device
           </Switch>
 
-          <Button
-            type="submit"
-            variant="danger"
-            fullWidth
-            isDisabled={busy || !isOnline}
-          >
+          <Button type="submit" variant="danger" fullWidth isDisabled={busy || !isOnline}>
             {busy ? 'Deriving encryption key…' : 'Delete account permanently'}
           </Button>
         </div>
