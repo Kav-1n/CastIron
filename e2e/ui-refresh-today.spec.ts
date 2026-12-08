@@ -377,16 +377,6 @@ async function runGuardedClsMatrix(options: {
       ).toBe(0);
     }
   }
-  const allSkipped =
-    entries.length > 0 && entries.every(([, result]) => result.status === 'skipped');
-  const hintedEntries = entries.filter(([key]) => !key.endsWith(':default'));
-  const allHintedSkipped =
-    hintedEntries.length > 0 && hintedEntries.every(([, result]) => result.status === 'skipped');
-  test.skip(
-    allSkipped || allHintedSkipped,
-    `${options.label}: ${allSkipped ? 'every cell' : 'every hinted cell'} was skipped (< 3 valid non-fallback runs each under host load); re-run on a quieter host or with E2E_PERF_MODE=strict`,
-  );
-
   for (const [key, result] of entries) {
     if (result.status === 'skipped') continue;
     const valid = result.runs.filter((r) => r.fallback === false).map((r) => r.cls);
@@ -403,6 +393,16 @@ async function runGuardedClsMatrix(options: {
       }
     }
   }
+
+  const allSkipped =
+    entries.length > 0 && entries.every(([, result]) => result.status === 'skipped');
+  const hintedEntries = entries.filter(([key]) => !key.endsWith(':default'));
+  const allHintedSkipped =
+    hintedEntries.length > 0 && hintedEntries.every(([, result]) => result.status === 'skipped');
+  test.skip(
+    allSkipped || allHintedSkipped,
+    `${options.label}: ${allSkipped ? 'every cell' : 'every hinted cell'} was skipped (< 3 valid non-fallback runs each under host load); re-run on a quieter host or with E2E_PERF_MODE=strict`,
+  );
 }
 
 async function installClsObserver(context: BrowserContext): Promise<void> {
