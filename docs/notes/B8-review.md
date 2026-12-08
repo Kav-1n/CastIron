@@ -56,3 +56,86 @@ None found. Checked against `docs/task-specs/B8.md`: settings sections and `/set
 - Deploy-only items (K12).
 - The one iphone-webkit failure, "Importing a module script failed" in `account-flows` `:126` under load, passed alone 3/3 (24.4 s, 19.4 s, 24.8 s). It happened after the bundle-preload merge dropped lazy preload lists, so a lazy import aborted by a navigation is plausible; I did not reproduce it, so I call it load (K24), but the author's gate on WebKit is worth a glance.
 - Merged-HEAD coverage numbers and the author's full gate result (ticket 51): not available when I finished.
+
+---
+
+## Re-review 1
+
+VERDICT: FIX NEEDED
+
+Reviewer: Claude Sonnet 5.5 High. Reviewed merged HEAD `18769ca` (= author's `Kav1n/b8-settings` fix round 1 at `030ec33`, merged cleanly into `Kav1n/b8-review`). Result: **0 blockers, 1 major, 1 minor, 3 nits** open. Issues 1, 2, 3, 5 and 6 are fixed, issue 4 stays a recorded follow-up as ruled. One new major (issue 7) comes from the lazy-badge fix: a failed badge chunk now takes the whole app down, which check 1 forbids. The bundle is `185.06 KB`, inside the `187.05 KB` ruling.
+
+### Checks run (no full CI, no coverage, no queue)
+
+| Check | Result |
+| --- | --- |
+| `prettier --check` on the changed files | PASS (the only error was a deleted file in my list, `e2e/support/sync-harness.ts`, removed by B8's own `752993f`, not new) |
+| `npm run lint:changed` (72 files) | exit 0 |
+| `npm run typecheck` | exit 0 |
+| Unit tests, `app`, `features/settings`, `features/account`, `features/today`, `lib/storage.test.ts`, `sync` | 31 files, **350/350 passed** (`pwa.test.ts` 12, `data-transfer.test.ts` 5, `Shell.test.tsx` 14) |
+| `npm run build` + `check:bundle` | exit 0, `185.06 KB` gzip |
+| E2E desktop-chromium, one spec per run, `--workers=1` | shell 17/17, account-flows 6/6, data-portability 2/2, settings-general 3/3, about-diagnostics 3/3, sync 4 passed + 1 skipped |
+| E2E iphone-webkit, `nice -n 10`, `--workers=1` | shell 17/17, account-flows 6/6 (both first run, no retries) |
+| `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` | one conflict only: `vitest.config.ts` (B7b progress line vs B8 settings and account lines; keep all three). `apps/web/vite.config.ts` auto-merges. No other conflict. |
+| Unchanged as ruled | `git diff 4fd5201 HEAD` on `apps/web/src/features/training/index.ts` and `apps/web/src/ui` is empty. `vite.config.ts` differs only by B8's `__APP_VERSION__` and `__BUILD_HASH__` defines (no chunking change). |
+
+### Bundle (gzip, `check:bundle`, my own builds)
+
+| Build | Total | Headroom | Preload lists |
+| --- | --- | --- | --- |
+| `4fd5201` alone (throwaway copy in /tmp) | **183.55 KB** | 16.45 KB | 0.08 KB |
+| Merged HEAD `18769ca` | **185.06 KB** | 14.94 KB | 0.08 KB |
+| Difference | **+1.51 KB** (author: 185.05 and +1.51) | | |
+| First review HEAD `7a728e2` | 189.38 KB | | |
+
+Reproduces the author's number within 0.01 KB. Below the `187.05 KB` ruling by 1.99 KB, so nothing has to move now. Per-chunk delta, HEAD minus `4fd5201` (only chunks that changed by more than rounding):
+
+| Chunk | `4fd5201` | HEAD | Delta |
+| --- | --- | --- | --- |
+| `Shell` | 8.90 | 4.80 | -4.10 |
+| `open` (Button/React Aria) | 32.82 | 32.21 | -0.61 |
+| `Toast` | 2.14 | 2.04 | -0.10 |
+| `routes` (3 chunks) | 2.66 | 2.48 | -0.18 |
+| `training` (new split chunk) | none | 1.28 | +1.28 |
+| `pwa` (new) | none | 2.63 | +2.63 |
+| `log` (new) | none | 0.82 | +0.82 |
+| `commands` | 6.80 | 6.87 | +0.07 |
+| `diagnostics` | 0.47 | 0.61 | +0.14 |
+| `index` | 68.26 | 68.35 | +0.09 |
+| small new chunks: `download` 0.21, `circle-check` 0.21, `user` 0.20, `zap` 0.23, `stethoscope` 0.25, `target` 0.18, `useRouter` 0.16 | none | 1.44 | +1.44 |
+| bootSnapshot, catalogStatus, storage, useMatch, useSearch, todayCardsStorage | | | net +0.03 |
+
+This matches the author's attribution table in `docs/notes/B8.md` (Shell and update-deferral trim, `SyncBadge` out, `ui/Progress` out of `DataPage`, `training` split, small-chunk fragmentation). `ui/SyncBadge.tsx` and `useSyncStatus` are **not** in the initial-route module list (largest-modules list shows none; `SyncBadge-*.js`, `SidebarSyncBadge-*.js`, `TodaySyncBadge-*.js`, `UpdateDeferralHost-*.js` are lazy chunks). Items left, none above the ruling: `training` split 1.28 KB gzip (the follow-up for the `searchExercises` barrel re-export; author estimates 0.49 KB net saving) can wait for the polish task; small-chunk fragmentation of about 1.4 KB can wait for Q4 chunk grouping (K32).
+
+### Status of issues 1 to 6
+
+1. **Bundle growth (major): FIXED.** +1.51 KB over `4fd5201` (was +6.12 KB), total 185.06 KB, under the 187.05 KB goal (the 1.5 KB cap is exceeded by 0.01 KB; the coordinator ruling set the goal at 187.05 KB, so I do not count it). Evidence: my two builds above; the `Shell-*.js` chunk drops from 8.90 to 4.80 KB; `app/SidebarSyncBadge.tsx`, `features/today/TodaySyncBadge.tsx` and `app/UpdateDeferralHost.tsx` are separate chunks. Side effects of the fix are issues 7, 8 and 9.
+2. **pwa tests lost (major): FIXED.** `app/pwa.test.ts` now has 12 tests (`:66-:234`). I broke each rule in a scratch edit of `app/pwa.ts`, ran `pwa.test.ts`, and restored the file (`git status` clean after each):
+   - remove `void checkForUpdate()` after register (`pwa.ts:133`) fails "registers /sw.js and runs the first checkForUpdate once registered";
+   - drop the `serviceWorker in navigator` guard in `registerServiceWorker` (`:117`) fails "does nothing where service workers are unsupported";
+   - remove the `register.failed` log (`:137`) fails "logs pwa register.failed and survives a registration failure without throwing";
+   - re-throw in that `.catch`: all 12 assertions pass but vitest exits 1 on the unhandled rejection, so it is caught only by the exit code (nit 10);
+   - drop `!getUpdateWaiting()` in `applyUpdate` (`:144`) fails "applyUpdate asks the waiting worker to take over, and only then";
+   - drop `!workbox` there fails "applyUpdate is a no-op before registration";
+   - reload without the `applying` flag (`:125`) fails "reloads on controlling only after this user applied the update";
+   - `subscribeToUpdate` returning a no-op unsubscribe fails "unsubscribes listeners";
+   - drop `setUpdateWaiting(true)` on `waiting` (`:121`) fails 5 tests, including "updates the shared lib/updateStatus store".
+3. **Share fallback (minor): FIXED.** `features/settings/download.ts:36-45`: `AbortError` returns `'cancelled'` silently; any other rejection logs `settings` `download.shareFallback` and falls through to the `<a download>` path (no toast, no throw). `data/data-transfer.test.ts:44-90` covers `AbortError` (no anchor click) and `NotAllowedError` (anchor click, `'downloaded'`, log entry, 60 s revoke). Mutation: replacing the fallback with `throw err` fails that test (restored, tree clean). The note's real-iPhone list (`docs/notes/B8.md`, "Unverified items" 1, second bullet) has the Home Screen share and post-ZIP fallback check.
+4. **Training barrel import (minor): follow-up, as ruled.** `features/training/index.ts` unchanged. The `training-*.js` chunk (1.28 KB gzip) is still on the initial route and is listed as follow-up 1 in the author's note.
+5. **Attention-message matching (nit): FIXED with a nit.** `app/Shell.test.tsx:740-751` runs `classifySyncAttentionMessage` over all six exported `STATUS_COPY` constants (`sync/engine.ts:52-63`) and three `errorCopy` codes; a copy edit that breaks the substring match fails the test. The typed attention-code follow-up is listed (follow-up 3). Nit 11 below.
+6. **CSV (nit): FIXED.** `workoutCsvImport.ts` uses `parseDecimal`; `data-transfer.test.ts:467-497` parses a quoted `"82,5"` as `82.5 kg`, `"1,25"` as `1.25 km`, `"90,5"` as `90.5`. Duplicates (same start minute and name) are counted and skipped by default (`duplicateCount`, test expects 0 then 1); `DataPage.tsx:716,731` shows `csvAllDuplicates` / `csvDuplicatesSkipped`; `settings-screens.test.tsx:571-577` covers the UI. I did not count the added lines against the ruling's 60-line guide.
+
+### New issues (most severe first)
+
+7. **MAJOR: a failed lazy badge chunk crashes the whole app, not just the badge.** Probe (own server on the production build, Playwright, `serviceWorkers: 'block'`, route-abort of the chunk): aborting `SidebarSyncBadge-*.js` (or `SyncBadge-*.js`) at 1440x900 **and** at 390x844 renders only "Something went wrong! / Show Error": no sidebar, no navigation, no content. Aborting `TodaySyncBadge-*.js` at 390x844 replaces the Today page with the route error panel ("This section ran into an unexpected error"). Cause: `app/Shell.tsx:37-39` and `:273` (`LazySidebarSyncBadge` in `<Suspense>` at `:265-291`), `:41-43` and `:458-465` (`LazyUpdateDeferralHost`, `Suspense fallback={null}`), and `features/today/TodayPage.tsx:22-24,189-198`: none of them has an error boundary or a `.catch` on the dynamic import, and a rejected `React.lazy` throws during render. The only boundary in `Shell` is `<ErrorBoundary area="route">` around the outlet (`:433-435`), so the sidebar badge failure reaches the root. Before the fix the badge was eager and could not fail. A stale or evicted chunk after a deploy is exactly when this happens. Check 1 says a failed badge chunk must not break the sidebar. Fix: wrap each lazy badge and the deferral host in a small boundary with an inert fallback, or end the loader with `.catch(() => ({ default: () => null }))` (logging `log('warn', ...)`), and add a test that rejects the dynamic import and asserts the sidebar and Today page still render. `LazyUpdateDeferralHost` is mounted when an update waits or any deferral probe is registered; I could not make it mount in the probe, so its failure behaviour is from code reading only, same missing boundary.
+8. **MINOR: layout shift on mobile Today when the badge loads.** At lg and up there is no shift: sidebar nav boxes are identical before and after the chunk resolves (primary `12,136,215x236`, secondary `12,397,215x284`), nothing is announced (live regions empty, fallback is `aria-hidden`), and the badge appears with no console errors. At 390x844 the Today header reflows: the fallback (`TodayPage.tsx:189-196`) reserves `min-w-[44px]`, but the real compact badge is 118x44 ("Sync status: Local only"). Measured: heading width 162 -> 88, "Customize" `190,16` -> `116,12`, content below (Quick actions) `y` 92 -> 85, a 7 px jump. Fix: reserve the real pill size (`min-w-[118px]` or the same pill markup with an empty label) or hide the label text in the compact variant, so `Quick actions` keeps its position.
+9. **NIT: phones download the desktop sidebar badge chunks.** The hidden desktop sidebar still mounts `LazySidebarSyncBadge`, so at 390 px the browser also fetches `SidebarSyncBadge-*.js` (my abort probe saw the request) next to `TodaySyncBadge-*.js`. Small, off the initial-route budget, but the sidebar could skip rendering below `lg`.
+10. **NIT: "no throw on register failure" is caught only by vitest's unhandled-rejection exit code**, not by an assertion (see issue 2 mutation). Add `expect(...).resolves`-style or an `unhandledrejection` assertion if the rule matters.
+11. **NIT: the attention-code contract test lists the six constants by hand** (`Shell.test.tsx:741-746`) and `classifySyncAttentionMessage` is exported from `features/settings/index.ts:51` only for that test. A seventh `STATUS_COPY` entry would not be caught. Iterating `Object.values(STATUS_COPY)` and asserting none returns `'other'` closes it; the typed-code follow-up is the real fix.
+
+### Other findings
+
+- Listener leaks in `UpdateDeferralHost.tsx`: none found. The mount ref and the probe cleanups report `settled: false` on unmount; the logic matches the old `Shell` behaviour (pending loader defers, rejected loader logs `deferral.loadFailed` and settles, polite announcement once, toast dismissed while deferred). `Shell.tsx:361-369` keeps `setUpdateDeferred(true)` synchronously on first update arrival while the host chunk loads.
+- Coverage: not run. New branches in `features/settings` and `features/account` all have tests (`authGuard` through `account.test.tsx`, CSV and share branches above, diagnostics via `settings-screens.test.tsx`), so I see no risk to the 80% line thresholds; the gate still enforces them.
+- `features/today/TodayPage.tsx` and `TodaySyncBadge.tsx` are outside B8's usual paths; covered by coordinator message `msg_cda522187efa` (author's note).
+- Probe scripts live in /tmp (`rr1-probe/`), not in the repo.
