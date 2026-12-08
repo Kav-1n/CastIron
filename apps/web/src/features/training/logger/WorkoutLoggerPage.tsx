@@ -4,7 +4,7 @@
  * Handles both `status: 'active'` and `status: 'completed'` workouts on the same route.
  * Unknown, deleted, or `discarded` workout IDs render an accessible not-found state.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { Check, ChevronLeft, Clock, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
@@ -30,11 +30,11 @@ import {
 } from '@/db';
 import { formatDayHeading, formatRelativeDay } from '@/lib/dates';
 import { useCurrentDay } from '@/lib/useCurrentDay';
-import { formatMass, formatMeasureMass } from '@/lib/format';
+import { formatMass, formatMeasureMass, formatNumber } from '@/lib/format';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
-import { AlertDialog } from '@/ui/Dialog';
+import { AlertDialog, Sheet } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { SplitPane } from '@/ui/SplitPane';
 import { TextAreaField, TextField } from '@/ui/TextField';
@@ -48,9 +48,9 @@ import {
   workoutToPutInput,
   type FinishActiveWorkoutResult,
 } from '../actions';
-import { ExerciseHistoryPanel } from '../components/ExerciseHistoryPanel';
 import { MuscleMap } from '../components/MuscleMap';
 import { TRAINING_COPY } from '../copy';
+import { ExerciseHistoryPanel } from '../hosts';
 import {
   humanizeExerciseId,
   resolveExerciseIncrement,
@@ -81,6 +81,7 @@ import {
 } from './ExerciseSlotCard';
 import { FinishSummarySheet } from './FinishSummarySheet';
 import { WorkoutKpiStrip } from './WorkoutKpiStrip';
+import { computeWorkoutKpiTotals } from './workoutKpis';
 import { WorkoutNameField } from './WorkoutNameField';
 import { PlateCalculatorSheet } from './PlateCalculatorSheet';
 import {
@@ -90,7 +91,7 @@ import {
   unlockRestAudio,
 } from './restTimer';
 import { canSaveWorkoutAsRoutine, saveWorkoutAsRoutine } from './saveAsRoutine';
-import type { EditableCellField, SetRowValues } from './SetRow';
+import { kindLabel, type EditableCellField, type SetRowValues } from './SetRow';
 import { useWorkoutWakeLock } from './wakeLock';
 import { formatPadNumber, getDecimalSeparator, WorkoutNumberPad } from './WorkoutNumberPad';
 import { WorkoutTimesDialog, type WorkoutTimesPatch } from './WorkoutTimesDialog';
@@ -134,6 +135,8 @@ interface KeypadSession {
   readonly rowId: string;
   readonly rowOrder: number;
   readonly workingIndex: number;
+  /** "Set 2", "Warm-up set", ...: the pad's summary names the set being typed into (Q3-3-2). */
+  readonly setLabel: string;
   readonly field: EditableCellField;
   readonly opener: HTMLElement | null;
   readonly rawText: string;
@@ -203,7 +206,23 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     [],
   );
 
-  const isActive = workout?.status === 'active';
+  // Finish summary state sits here because it decides the layout below.
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [finishedSnapshot, setFinishedSnapshot] = useState<TableRecord<'workouts'> | null>(null);
+  // While the finish summary is open over the workout it just finished, the page behind it keeps
+  // the active layout (name, unit, Finish, the same cards): switching to the finished layout under
+  // the opening sheet moved the whole page (K40, CLS 0.64) and widened it at 200% text (K41).
+  // Closing the sheet navigates away, so the finished layout never shows in this flow (Q3-3-15).
+  // The same holds while Finish is saving: the live query can report the completed status a
+  // render before the snapshot is set, which flashed the finished header for one frame.
+  const finishingWorkoutIdRef = useRef<string | null>(null);
+  const [finishingWorkoutId, setFinishingWorkoutId] = useState<string | null>(null);
+  const finishing = finishingWorkoutId === id;
+  const snapshotIsThisWorkout = finishedSnapshot !== null && finishedSnapshot.id === workout?.id;
+  const keepActiveLayout =
+    (summaryOpen && snapshotIsThisWorkout) ||
+    (workout != null && finishingWorkoutId === workout.id && !snapshotIsThisWorkout);
+  const isActive = workout?.status === 'active' || keepActiveLayout;
   const readOnly = workout != null && isReadOnlyRecord('workouts', workout);
   const wakeLockHeld = useWorkoutWakeLock(isActive && settings.training.wakeLock);
   const currentDay = useCurrentDay();
@@ -213,9 +232,6 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   const [focusedSlotKey, setFocusedSlotKey] = useState<string | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
   const [sizeWarning, setSizeWarning] = useState<string | null>(null);
-  const finishingWorkoutIdRef = useRef<string | null>(null);
-  const [finishingWorkoutId, setFinishingWorkoutId] = useState<string | null>(null);
-  const finishing = finishingWorkoutId === id;
 
   // Add / Replace exercise sheet state (fitsOnly remembered in memory for this workout, starts ON).
   const [sheetState, setSheetState] = useState<{
@@ -227,6 +243,13 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   const [fitsOnlyInWorkout, setFitsOnlyInWorkout] = useState(true);
 
   // Plate calculator sheet state.
+  // Exercise history sheet, opened from a card's menu or name at any width (Q3-3-5).
+  const [historyState, setHistoryState] = useState<{
+    readonly open: boolean;
+    readonly exerciseId: string;
+    readonly exerciseName: string;
+    readonly opener: HTMLElement | null;
+  }>({ open: false, exerciseId: '', exerciseName: '', opener: null });
   const [plateState, setPlateState] = useState<{
     readonly open: boolean;
     readonly exerciseName: string;
@@ -244,11 +267,17 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
 
   // Mobile WorkoutNumberPad state.
   const [keypad, setKeypad] = useState<KeypadSession | null>(null);
+  // The docked pad's measured height (0 while closed): reserved under the set list (Q3-3-2).
+  const [keypadHeight, setKeypadHeight] = useState(0);
+  const headerRef = useRef<HTMLElement | null>(null);
 
   // Finish summary, discard, delete, repeat/routine, and times dialogs.
   const repeatGuardId = useId();
-  const [summaryOpen, setSummaryOpen] = useState(false);
-  const [finishedSnapshot, setFinishedSnapshot] = useState<TableRecord<'workouts'> | null>(null);
+  // Undone planned sets at the moment Finish was tapped: opens the finish guard (Q3-3-4).
+  const [finishGuard, setFinishGuard] = useState<{
+    readonly done: number;
+    readonly total: number;
+  } | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [timesDialogState, setTimesDialogState] = useState<{
@@ -466,6 +495,36 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
       workout,
     ],
   );
+
+  // Keep the row being edited in view between the sticky header and the docked pad (Q3-3-2):
+  // runs when the pad opens, moves to another cell or row, or changes height.
+  const keypadRowId = keypad?.rowId;
+  const keypadField = keypad?.field;
+  const keypadOpener = keypad?.opener ?? null;
+  useLayoutEffect(() => {
+    if (keypadRowId === undefined || keypadHeight <= 0) return;
+    const row =
+      (keypadOpener?.isConnected
+        ? keypadOpener.closest<HTMLElement>('[data-ui="set-row"]')
+        : null) ??
+      document.querySelector<HTMLElement>(
+        `[data-ui="set-row"][data-row-id="${CSS.escape(keypadRowId)}"]`,
+      );
+    if (!row || typeof window.scrollBy !== 'function') return;
+    const gap = 12;
+    const rect = row.getBoundingClientRect();
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+    const padTop = viewportHeight - keypadHeight;
+    const headerBottom = headerRef.current?.getBoundingClientRect().bottom ?? 0;
+    let delta = 0;
+    if (rect.bottom > padTop - gap) delta = rect.bottom - (padTop - gap);
+    else if (rect.top < headerBottom + gap) delta = rect.top - (headerBottom + gap);
+    if (Math.abs(delta) < 1) return;
+    const reduceMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollBy({ top: delta, behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [keypadRowId, keypadField, keypadOpener, keypadHeight]);
 
   // Loading & not-found states.
   if (workout === undefined || storedSets === undefined) {
@@ -696,6 +755,24 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     }
   };
 
+  // Finish stays one tap for a fully logged workout; with planned working sets still undone it
+  // asks first, naming how many, because finishing cannot be undone from the logger (Q3-3-4).
+  const requestFinish = () => {
+    if (finishingWorkoutIdRef.current === workout.id) return;
+    const done = computeWorkoutKpiTotals({
+      workout,
+      sets: storedSets,
+      exercisesById,
+      weightMetrics: [],
+    }).workingSetsDone;
+    const total = Math.max(plannedWorkingSets, done);
+    if (done < total) {
+      setFinishGuard({ done, total });
+      return;
+    }
+    void handleFinish();
+  };
+
   const handleDiscardConfirmed = async () => {
     setDiscardOpen(false);
     const workoutName = workout.name || 'Workout';
@@ -877,6 +954,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
       rowId: row.rowId,
       rowOrder: row.order,
       workingIndex: row.workingIndex,
+      setLabel: kindLabel(row.values.kind, row.workingIndex),
       field,
       opener,
       rawText: initialText,
@@ -998,7 +1076,16 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
 
   const loggerPrimary = (
     <ReadOnlyGuard isReadOnly={readOnly}>
-      <div className={`flex flex-col gap-3 ${keypad ? 'pb-72' : 'pb-20'}`}>
+      <div
+        className="flex flex-col gap-3 pb-20"
+        // While the pad is docked, reserve its full height (plus a gap) so the last rows can
+        // still scroll above it (Q3-3-2).
+        style={
+          keypad && keypadHeight > 0
+            ? { paddingBottom: `max(5rem, calc(${String(keypadHeight)}px + var(--space-4)))` }
+            : undefined
+        }
+      >
         {/* Deload suggestion banner in logger start header (PG-5) */}
         <LoggerDeloadBanner
           workout={workout}
@@ -1248,6 +1335,15 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                   opener,
                 });
               }}
+              onOpenHistory={(opener) => {
+                if (!ex) return;
+                setHistoryState({
+                  open: true,
+                  exerciseId: ex.id,
+                  exerciseName: ex.name,
+                  opener,
+                });
+              }}
               onToggleSuperset={() => {
                 void handleToggleSuperset(index);
               }}
@@ -1465,7 +1561,10 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     <div className="flex flex-col">
       {/* Sticky logger header: back, name, unit, Finish; the KPI strip rides inside it so the
           totals stay in view while the sets scroll (UI-refresh B4). */}
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-1.5 border-b border-line-subtle bg-surface-raised px-3 pt-[calc(var(--space-1)+var(--safe-top))] pb-1.5 lg:px-6 lg:pt-3 lg:pb-2">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-1.5 border-b border-line-subtle bg-surface-raised px-3 pt-[calc(var(--space-1)+var(--safe-top))] pb-1.5 lg:px-6 lg:pt-3 lg:pb-2"
+      >
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="flex min-w-0 flex-[1_1_7.5rem] items-center gap-1">
             <Link
@@ -1522,9 +1621,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                 size="sm"
                 isDisabled={finishing}
                 leadingIcon={<Check className="h-4 w-4" />}
-                onPress={() => {
-                  void handleFinish();
-                }}
+                onPress={requestFinish}
               >
                 Finish
               </Button>
@@ -1589,11 +1686,45 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
         {...(plateState.onApply ? { onApplyWeight: plateState.onApply } : {})}
       />
 
+      {/* Exercise history (Q3-3-5): the lazy panel host, so the panel loads only when asked for. */}
+      <Sheet
+        isOpen={historyState.open}
+        onOpenChange={(open) => {
+          setHistoryState((prev) => ({ ...prev, open }));
+        }}
+        title={LOGGER_COPY.history.dialogTitle(historyState.exerciseName)}
+        desktopMode="drawer"
+        opener={historyState.opener}
+        footer={
+          historyState.exerciseId ? (
+            <Link
+              to="/train/exercises/$id"
+              params={{ id: historyState.exerciseId }}
+              className="inline-flex min-h-[44px] items-center rounded-[var(--radius-sm)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover"
+            >
+              {LOGGER_COPY.history.infoLink}
+            </Link>
+          ) : null
+        }
+      >
+        {historyState.exerciseId ? (
+          <ExerciseHistoryPanel exerciseId={historyState.exerciseId} />
+        ) : null}
+      </Sheet>
+
       {/* Mobile WorkoutNumberPad */}
       {keypad ? (
         <WorkoutNumberPad
           isOpen
-          summary={`${keypadExerciseName} · Set ${String(keypad.workingIndex || 1)} · ${keypad.field}`}
+          summary={LOGGER_COPY.keypadSummary(
+            keypad.setLabel,
+            LOGGER_COPY.keypadField(
+              keypad.field,
+              settings.training.effort === 'rpe' ? 'rpe' : 'rir',
+            ),
+          )}
+          context={keypadExerciseName}
+          onHeightChange={setKeypadHeight}
           field={keypad.field}
           rawText={keypad.rawText}
           unit={keypad.unit}
@@ -1757,6 +1888,48 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
           }}
         />
       ) : null}
+
+      {/* Finish guard: planned working sets are still undone (Q3-3-4) */}
+      <AlertDialog
+        isOpen={finishGuard !== null}
+        onOpenChange={(open) => {
+          if (!open) setFinishGuard(null);
+        }}
+        title={LOGGER_COPY.finishGuard.title(
+          finishGuard ? finishGuard.total - finishGuard.done : 0,
+        )}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setFinishGuard(null);
+              }}
+            >
+              {LOGGER_COPY.finishGuard.keepTraining}
+            </Button>
+            <Button
+              variant="primary"
+              isDisabled={finishing}
+              onPress={() => {
+                setFinishGuard(null);
+                void handleFinish();
+              }}
+            >
+              {LOGGER_COPY.finishGuard.finish}
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0">
+          {finishGuard
+            ? LOGGER_COPY.finishGuard.body(
+                formatNumber(finishGuard.done),
+                formatNumber(finishGuard.total),
+              )
+            : null}
+        </p>
+      </AlertDialog>
 
       {/* Discard Confirmation Dialog */}
       <AlertDialog

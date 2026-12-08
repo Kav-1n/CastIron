@@ -14,13 +14,14 @@
  * - Catalog loading skeleton + neutral accessible name (`Exercise N`) while loading, and humanized
  *   id fallback when missing after load (item 9).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   Calculator,
   Flame,
   GripVertical,
+  History,
   MoreHorizontal,
   Plus,
 } from 'lucide-react';
@@ -136,6 +137,11 @@ export interface ExerciseSlotCardProps {
   readonly onDragStartSlot?: () => void;
   readonly onDropOnSlot?: () => void;
   readonly onOpenReplace: (opener: HTMLElement | null) => void;
+  /**
+   * Opens this exercise's history (Q3-3-5): from the options menu and from the exercise name, at
+   * every width (the desktop inspector is not the only path any more).
+   */
+  readonly onOpenHistory?: (opener: HTMLElement | null) => void;
   readonly onToggleSuperset: () => void;
   readonly onUpdateSlotMeta: (
     patch: Partial<Pick<WorkoutExercise, 'notes' | 'restSec'>>,
@@ -222,6 +228,7 @@ export function ExerciseSlotCard({
   onDragStartSlot,
   onDropOnSlot,
   onOpenReplace,
+  onOpenHistory,
   onToggleSuperset,
   onUpdateSlotMeta,
   onRemoveSlot,
@@ -288,6 +295,10 @@ export function ExerciseSlotCard({
   const loadType = exercise?.loadType ?? 'barbell';
   const neutralName = `Exercise ${String(slotIndex + 1)}`;
   const showNameSkeleton = exercise === null && exerciseLoading;
+  const nameHintId = useId();
+  const menuWrapRef = useRef<HTMLDivElement>(null);
+  // The accent outline marks the exercise in progress, so a finished workout shows none (Q3-3-23).
+  const showCurrentOutline = isFocused && workout.status === 'active';
   const accessibleName =
     exercise?.name ?? (showNameSkeleton ? neutralName : humanizeExerciseId(slot.exerciseId));
 
@@ -861,6 +872,15 @@ export function ExerciseSlotCard({
   };
 
   const menuItems: readonly ActionMenuItem[] = [
+    ...(onOpenHistory && exercise
+      ? [
+          {
+            id: 'history',
+            label: LOGGER_COPY.history.menuItem,
+            icon: <History className="h-4 w-4" />,
+          },
+        ]
+      : []),
     {
       id: 'move-up',
       label: 'Move up',
@@ -885,7 +905,9 @@ export function ExerciseSlotCard({
   ];
 
   const handleMenuAction = (id: string) => {
-    if (id === 'move-up') onMoveSlot('up');
+    // The menu item unmounts with the menu, so focus returns to the options trigger instead.
+    if (id === 'history') onOpenHistory?.(menuWrapRef.current?.querySelector('button') ?? null);
+    else if (id === 'move-up') onMoveSlot('up');
     else if (id === 'move-down') onMoveSlot('down');
     else if (id === 'replace')
       onOpenReplace(document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -926,7 +948,7 @@ export function ExerciseSlotCard({
       }}
       onClick={onFocusSlot}
       data-focused={isFocused ? 'true' : undefined}
-      className={`flex flex-col gap-1.5 rounded-[var(--radius-md)] border bg-surface-raised pb-2 shadow-[var(--shadow-sm)] ${isFocused ? 'border-accent outline-2 -outline-offset-2 outline-accent' : 'border-line-subtle'}`}
+      className={`flex flex-col gap-1.5 rounded-[var(--radius-md)] border bg-surface-raised pb-2 shadow-[var(--shadow-sm)] ${showCurrentOutline ? 'border-accent outline-2 -outline-offset-2 outline-accent' : 'border-line-subtle'}`}
     >
       {/* Banded header: grip, glyph disc, name + subtitle, options (UI-refresh B1, B6) */}
       <div className="@container flex items-start gap-2 rounded-t-[calc(var(--radius-md)-1px)] border-b border-line-subtle bg-surface-sunken px-3 py-2.5">
@@ -968,10 +990,30 @@ export function ExerciseSlotCard({
                   <span className="sr-only">{neutralName}</span>
                   <LoadingSkeleton className="h-5 w-44" label={`Loading ${neutralName}`} />
                 </>
+              ) : onOpenHistory && exercise ? (
+                // The name opens the history too (Q3-3-5). It stays the button's whole name, so the
+                // heading still reads as the exercise; the 44 px hit area comes from ::before.
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-describedby={nameHintId}
+                  data-ui="exercise-name-history"
+                  className="relative m-0 cursor-pointer rounded-[var(--radius-xs)] border-0 bg-transparent p-0 text-left font-[inherit] text-inherit leading-[inherit] [overflow-wrap:anywhere] decoration-line-control underline-offset-2 before:absolute before:inset-x-0 before:top-1/2 before:min-h-[44px] before:h-full before:-translate-y-1/2 before:content-[''] hover:underline"
+                  onClick={(e) => {
+                    onOpenHistory(e.currentTarget);
+                  }}
+                >
+                  {accessibleName}
+                </button>
               ) : (
                 accessibleName
               )}
             </h2>
+            {onOpenHistory && exercise && !showNameSkeleton ? (
+              <span id={nameHintId} hidden>
+                {LOGGER_COPY.history.nameHint}
+              </span>
+            ) : null}
             {exercise?.archived ? (
               <span className="rounded-[var(--radius-full)] bg-surface-raised px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
                 Archived
@@ -986,7 +1028,7 @@ export function ExerciseSlotCard({
         </div>
 
         {!readOnly ? (
-          <div className="-my-1.5 -mr-2 shrink-0">
+          <div ref={menuWrapRef} className="-my-1.5 -mr-2 shrink-0">
             <ActionMenu
               trigger={
                 <IconButton aria-label={`${accessibleName} options`}>
