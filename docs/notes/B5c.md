@@ -267,3 +267,96 @@ code (`ddce140`; `4a6a180` and this note only change docs):
 - `e2e/nutrition-ask-ai.spec.ts`, one project per run: desktop-chromium 17 passed; iphone-webkit 13 passed, 4 skipped
   (by design, as above). The ARIA-tree check of the estimate helper passed in both engines.
 - Ran earlier and not repeated: the 16-test failure of the old source against the new tests (section 1).
+
+## Fix round 2 (re-review 1: 0 blocker, 1 major, 1 minor, 1 nit)
+Commits: `7d4b463` (fix, `assistant-reply.ts`), `7c65005` (tests); this note after them. All on `Kav1n/b5c-ask-ai`.
+
+1. **[major] The three remaining quadratic regexes — fixed by removing the shape, not by guarding it.**
+   - `NAME_SPLIT`: `[.!?…]+(?=\s|$)` became the single character `[.!?…](?=\s|$)`. A run before a space still splits
+     once (at its last character); the rest of the run is trailing punctuation of the part before it, which
+     `buildName` trims, so names are unchanged.
+   - `TRAILING_PUNCTUATION` and the two tail regexes in `startsOrEndsWithAmount`: replaced by reverse-scan helpers
+     `trimEndMatching(text, oneCharRegex)` and `withoutLastBracketGroup(text)` (linear by construction; no regex
+     with `$` and a quantified run is left, so there is no engine-specific backtracking behaviour to rely on, in V8
+     or in JavaScriptCore). I did not use the review's lookbehind guards; the result is the same and cannot regress.
+   - Tests: the 12 new `quadraticBefore` entries (`fenced 1 g … a`, `? a`, `! a`, `. a`, `- a`, `1 g . a`,
+     `a nbsp (x 1 g a`, `a 1 g nbsp b`, `a nbsp 1 g a`, `. a 1 g a` = the review's ten, plus `energy 1 repeated` and
+     `energy then spaces` for the new colon-less alternative) and the new sweep `describe('running time on the
+     longest answer: a sweep of every repeated character')` (35 tests, one per character: `. ! ? … - – — − , ; : ( ) [
+     ] | ~ * _ x × `, space, tab, no-break space, narrow no-break space, `1`, a backtick, `> + • · / ≈ a g`; each
+     in the four shapes `c…ca`, `1 g c…ca`, `ac…c 1 g a`, `ac…c(x 1 g a`, loose and in a code block = 280 inputs).
+     Behaviour tests: "a run of sentence marks splits once and leaves no mark in the name", "a loose line may end with
+     one bracket group or punctuation after its amount, nothing else" (covers both exits of
+     `withoutLastBracketGroup`).
+   - Sweep bound: 100 ms per input (linear inputs take 1 to 12 ms, quadratic ones 180 ms to 6.5 s: a factor of 8 or
+     more each way). One warm-up and one timed run; only a run over the bound is repeated, twice at most, and the
+     fastest counts, so a load spike cannot fail a linear input while a quadratic one fails all three. The whole
+     sweep takes about 0.5 s. It also asserts the answer is not `tooLong` (that would make the timing meaningless).
+   - The sweep found nothing quadratic in `food-lines.ts` or `normalize.ts` (every sweep input passes with the new
+     `assistant-reply.ts`, and those two files are on the path of every input).
+   - **Regex audit of `assistant-reply.ts`** (shape: a quantified run with no left guard, followed by something that
+     can fail). Verdicts are from reading and from the sweep (V8 and WebKit):
+     | Regex | Verdict |
+     |---|---|
+     | `NUMBER_SRC` / `NUMBER_SCAN` / `NUMBER_STICKY` | safe: lookbehind on the scan, each number starts once, sticky from the end of the last |
+     | `RANGE_SEPARATOR`, `readUnit`'s `\s*`, `UNIT_RES`, `OUNCE_RE` | safe: sticky, one position per number; a space run follows at most one number |
+     | `GROUP_SPACE`, `TASK_BOX`, `BLOCKQUOTE`, `LIST_MARKER`, `FENCE_OPEN`, `HORIZONTAL_RULE`, `TOTAL_TABLE_ROW`, `LEADING_ARTICLE` | safe: anchored with `^`, one start; `HORIZONTAL_RULE`'s repeated group must begin with a dash, so no ambiguity |
+     | `closing` (code-block end, per line), `isSeparatorRow` | safe: anchored |
+     | `MARKDOWN_LINK` | safe: no bracket inside label or address (round 1) |
+     | `EMPHASIS_PAIRS`, `EMPHASIS_EDGE` | safe: the quantified `[*_]+` always succeeds on backtrack by one (the lookahead sees `*`), so each run is consumed once |
+     | `HEDGES`, `TOTAL_PHRASE` | safe: literals with guards |
+     | `TOTAL_FIRST_WORD` | safe: anchored; each repeated group starts with a hedge or `~`; measured on `≈` × 10,000 in WebKit: 1 ms |
+     | `ENERGY_AMOUNT`, `ENERGY_LABEL`, `MILLIGRAMS`, `MACRO_AMOUNT`, `MACRO_LABEL` | safe: `LEFT`/`LEFT_NUMBER` guards (round 1); the `\s*` runs after a literal or a number follow at most one start; the new colon-less alternative adds only `\s+ RANGE_NUMBER \s* UNIT` after a literal label |
+     | `EMPTY_BRACKETS` | safe: the inside excludes brackets (round 1), 16 passes at most |
+     | `MULTIPLIER` | safe: `LEFT` guard |
+     | `collapse`'s `[ \t]+` | safe: nothing after the run can fail |
+     | `NAME_SPLIT` | **was quadratic, fixed** (single character) |
+     | `TRAILING_PUNCTUATION` | **was quadratic, fixed** (reverse scan) |
+     | `startsOrEndsWithAmount` tails (2 regexes) | **were quadratic, fixed** (reverse scans). `TRAILING_BRACKET_GROUP` was checked as the review asked: it was only quadratic through its leading `\s*` on a no-break-space run, not through `[^()[\]]*` |
+     | the `\p{L}`, `\p{N}`, `\r\n?` and `/\s/` tests | no quantifier on a run |
+   - **Timings** (`/tmp/b5c-probe.mjs`: the module bundled with esbuild as an IIFE, run in Node's V8 and in a Playwright
+     WebKit page on `about:blank`; median of 5 runs after a warm-up, ms; server load 26 to 45):
+
+     | Input (10,000 characters) | V8 before | V8 after | WebKit before | WebKit after |
+     |---|---|---|---|---|
+     | fenced `1 g ` + `…` + a | 4,813 | 2.0 | 891 | 1.0 |
+     | fenced `1 g ` + `?` + a | 1,102 | 0.5 | 503 | 0.0 |
+     | fenced `1 g ` + `!` + a | 1,782 | 0.7 | 490 | 1.0 |
+     | fenced `1 g ` + `.` + a | 1,584 | 0.7 | 490 | 1.0 |
+     | `1 g ` + `.` + a | 1,225 | 0.4 | 223 | 0.0 |
+     | a + nbsp + `(x 1 g a` | 591 | 0.4 | 277 | 1.0 |
+     | `a 1 g ` + nbsp + b | 448 | 0.4 | 283 | 1.0 |
+     | a + nbsp + ` 1 g a` | 1,564 | 0.4 | 361 | 0.0 |
+     | `.` + `a 1 g a` | 979 | 0.3 | 205 | 0.0 |
+     | fenced `1 g ` + `-` + a | 452 | 0.6 | 192 | 0.0 |
+     | slowest of the 280 sweep inputs (one timed run) | 6,521 (`…`, fenced) | 12.1 (`\|`, fenced) | 754 (space, fenced) | 78 (`≈`, fenced) |
+
+     Before the fix the sweep also found quadratic space, tab, `,`, `;`, `:`, `–`, `—`, `−` and `\u00a0` runs (the same
+     three regexes). After it every input is under 13 ms in V8 and under 80 ms in WebKit. The WebKit 78 ms (and 39 ms
+     loose) is one input, a run of `≈` + `a`: it is not quadratic: 1 ms up to 4,000 characters, then 22, 33 and 42 ms at
+     5,000, 7,500 and 9,990 (about 4 µs per character, proportional). JavaScriptCore appears to leave its fast path
+     on that 16-bit input above a few thousand characters; the module's own `HEDGES` and `TOTAL_FIRST_WORD` are not the
+     cause (each measured at 0 to 1 ms alone). It is 20 times under the 100 ms bound in V8 and the sweep in this repo runs in V8 only.
+2. **[minor] Bounds.** `QUADRATIC_BOUND_MS = 100` for `quadraticBefore`, `LINEAR_BOUND_MS = 250` for `linearAlways`;
+   the comment above them says why they differ (coverage instrumentation at a load of 25 to 35 on the linear
+   inputs; the hostile ones keep the review's budget). The two groups are separate `it.each` blocks.
+3. **[nit] Colon-less energy labels.** `ENERGY_LABEL` has a second alternative: `(calories|kcal|energy)\s+<number>\s*<energy unit>`.
+   A label word with no colon and no energy unit after the number is never stripped. Tests: "an energy label with no
+   colon goes whole when an energy unit follows it" (`(calories 250 kcal)`, `(energy 690 kJ)`, `(kcal 180 kcal)`,
+   `(Calories 150 to 180 cal)`, as items and as skipped lines, and a loose line) and "a food name that holds an energy
+   word with no energy unit after it is never stripped" (`Monster Energy 500 ml`, `Energy bar 40 g`, `Energy drink 250 ml`,
+   `30 g calories 2 slices`). The property test now also has `(calories 250 kcal)`, `(energy 690 kJ)` and a
+   `Soup (calories 250 kcal)` noise line.
+
+Check results (outside the queue, no full CI, per the ruling):
+- `npm run format:check`, `npm run lint:changed`, `npm run typecheck`: pass.
+- `npx vitest run packages/core/src/text apps/web/src/features/nutrition/ask-ai apps/web/src/features/nutrition/add`:
+  16 files, 412 tests passed.
+- Timing block (`-t "running time"`) three times in a row: 68 passed each time (1.4 to 1.5 s).
+- Old source swapped in (`git show a8f6c59:…assistant-reply.ts`, then `git checkout`, tree clean): **26 tests fail**: the 10 review
+  shapes, "the same shapes still give an answer" (5 s Vitest timeout), 13 sweep characters (`. ! ? … - – — − , ; : `, space and
+  tab), the colon-less energy test and the property test (`Soup (calories 250 kcal)` noise); 174 pass.
+- `npm run build` then `npm run check:bundle`: PASS, **gzip 184.30 KB** (unchanged from `a8f6c59`; raw 536.55 KB).
+- `e2e/nutrition-ask-ai.spec.ts` on desktop-chromium: 17 passed.
+- Behaviour changes: `Soup (calories 250 kcal)` style notes without a colon now go whole. No other output changed
+  (the existing 200 tests, the AskAiPage tests and the E2E pass unchanged).
