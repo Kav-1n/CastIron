@@ -15,7 +15,7 @@ export function NutritionTodayCard() {
   return (
     <Suspense
       fallback={
-        <LoadingSkeleton className="h-[259px] w-full lg:h-[275px]" label="Loading nutrition" />
+        <LoadingSkeleton className="h-[283px] w-full lg:h-[299px]" label="Loading nutrition" />
       }
     >
       <NutritionCardChunk />
