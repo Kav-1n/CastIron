@@ -155,8 +155,10 @@ const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { fg: '--text-primary', bg: '--surface-selected', min: 4.5, hcMin: 7.0 },
   { fg: '--text-secondary', bg: '--surface-canvas', min: 4.5, hcMin: 7.0 },
   { fg: '--text-secondary', bg: '--surface-raised', min: 4.5, hcMin: 7.0 },
+  { fg: '--text-secondary', bg: '--surface-sunken', min: 4.5, hcMin: 7.0 },
   { fg: '--text-tertiary', bg: '--surface-canvas', min: 4.5, hcMin: 7.0 },
   { fg: '--text-tertiary', bg: '--surface-raised', min: 4.5, hcMin: 7.0 },
+  { fg: '--text-tertiary', bg: '--surface-sunken', min: 4.5, hcMin: 7.0 },
 
   // Lavender accent & interactive controls
   { fg: '--text-on-accent', bg: '--accent', min: 4.5, hcMin: 7.0 },
@@ -169,6 +171,7 @@ const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { fg: '--accent-text', bg: '--accent-soft', min: 4.5, hcMin: 7.0 },
   { fg: '--accent', bg: '--surface-canvas', min: 3.0, hcMin: 4.5 },
   { fg: '--accent', bg: '--surface-raised', min: 3.0, hcMin: 4.5 },
+  { fg: '--accent', bg: '--surface-sunken', min: 3.0, hcMin: 4.5 },
 
   // Focus & borders
   { fg: '--focus-ring', bg: '--surface-canvas', min: 3.0, hcMin: 4.5 },

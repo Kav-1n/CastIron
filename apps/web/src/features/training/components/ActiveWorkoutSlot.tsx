@@ -7,13 +7,14 @@
  * Also handles the global `skip-rest` training command (`r` / Command Palette) so skipping
  * rest works on every page that displays the floating rest bar (B6a fix round, item 11).
  */
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb, getMeta, setMeta, useMeta } from '@/db';
+import { retryableLazy } from '@/lib/quietLazy';
 import { pushToast } from '@/ui/Toast';
 import { subscribeTrainingCommands } from '../logger/commands';
 
-const LazyActiveWorkoutBar = lazy(() =>
+const LazyActiveWorkoutBar = retryableLazy(() =>
   import('./ActiveWorkoutBar').then((mod) => ({ default: mod.ActiveWorkoutBar })),
 );
 

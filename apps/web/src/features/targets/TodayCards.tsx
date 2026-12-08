@@ -1,11 +1,36 @@
 import { useState } from 'react';
-import { useSettings } from '@/db';
+import { useNutritionDaily, useSettings } from '@/db';
+import { addDays, todayDay } from '@/lib/dates';
+import { useReleaseTodayNotice } from '@/lib/quietLazy';
 import { writeStorage } from '@/lib/storage';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
-import { useDeviceString } from './wellbeing/lowIntake';
+import { userFloorKcal } from './wellbeing/floor';
+import { LowIntakeCard as InnerLowIntakeCard } from './wellbeing/LowIntakeCard';
+import {
+  LOW_INTAKE_WINDOW_DAYS,
+  isLowIntake,
+  isSnoozed,
+  useDeviceString,
+} from './wellbeing/lowIntake';
 import { useGoTo } from './nav';
-export { LowIntakeCard } from './wellbeing/LowIntakeCard';
+
+/**
+ * WB-5 low-intake notice card: releases any reserved Today notice slot as soon as the live
+ * query settles on not showing (snoozed or intake above floor), so no grey box waits for the
+ * safety timer (N7).
+ */
+export function LowIntakeCard() {
+  const settings = useSettings();
+  const [today] = useState(() => todayDay());
+  const snoozedUntil = useDeviceString('castiron.lowIntake.snoozedUntil');
+  const days = useNutritionDaily(addDays(today, -(LOW_INTAKE_WINDOW_DAYS - 1)), today).value;
+  const settledEmpty =
+    isSnoozed(snoozedUntil, today) ||
+    (days !== undefined && !isLowIntake(today, days, userFloorKcal(settings)));
+  useReleaseTodayNotice(settledEmpty);
+  return settledEmpty ? null : <InnerLowIntakeCard />;
+}
 
 /**
  * "Finish setting up targets" (Today, order 10): shown after a skipped setup, until the profile has an equation sex or
@@ -16,14 +41,13 @@ export function TargetsSetupCard() {
   const dismissed = useDeviceString('castiron.targetsSetup.dismissed');
   const goTo = useGoTo();
   const [hidden, setHidden] = useState(false);
-  if (
+  const empty =
     hidden ||
     dismissed !== null ||
     settings.profile.equationSex !== null ||
-    settings.onboardingCompletedAt === null
-  ) {
-    return null;
-  }
+    settings.onboardingCompletedAt === null;
+  useReleaseTodayNotice(empty);
+  if (empty) return null;
   return (
     <Banner
       variant="info"

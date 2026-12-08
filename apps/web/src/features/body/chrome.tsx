@@ -78,7 +78,7 @@ export function RouterLink({ to, className, children }: RouterLinkProps) {
 
 /** Class list that makes an anchor look like the shared secondary button (min 44 px high). */
 export const LINK_BUTTON_CLASS =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[var(--radius-md)] border border-line-control px-4 text-[length:var(--text-base)] font-medium text-fg no-underline outline-none hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-focus';
+  'inline-flex min-h-[44px] max-w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border border-line-control px-4 text-[length:var(--text-base)] font-medium text-fg no-underline outline-none hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-focus';
 
 /** Class list for an in-text link. */
 export const TEXT_LINK_CLASS =

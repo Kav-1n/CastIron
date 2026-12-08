@@ -8,6 +8,7 @@ import { SINGLETON_IDS } from '@castiron/core/schema';
 import { useRecord } from '@/db';
 import { todayDay } from '@/lib/dates';
 import { dismissInstall, installDismissedUntil, isIosSafari, isStandalone } from '@/lib/install';
+import { useReleaseTodayNotice } from '@/lib/quietLazy';
 import { subscribeDeviceKey } from '@/lib/storage';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -25,9 +26,15 @@ export function InstallTodayCard() {
   );
   const [expanded, setExpanded] = useState(false);
 
-  if (!isIosSafari() || isStandalone()) return null;
-  if (!settingsRow || settingsRow.onboardingCompletedAt === null) return null;
-  if (dismissedUntil !== null && dismissedUntil >= todayDay()) return null;
+  const settledEmpty =
+    !isIosSafari() ||
+    isStandalone() ||
+    (settingsRow !== undefined &&
+      (settingsRow === null || settingsRow.onboardingCompletedAt === null)) ||
+    (dismissedUntil !== null && dismissedUntil >= todayDay());
+  useReleaseTodayNotice(settledEmpty);
+
+  if (settledEmpty || !settingsRow) return null;
 
   return (
     <Card title="Add Castiron to your Home Screen" variant="highlight">
@@ -38,7 +45,7 @@ export function InstallTodayCard() {
         </p>
 
         {expanded ? (
-          <ol className="m-0 flex list-none flex-col gap-1.5 rounded-[var(--radius-md)] bg-surface-sunken p-3 text-[length:var(--text-sm)] text-fg">
+          <ol className="m-0 flex list-none flex-col gap-1.5 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 text-[length:var(--text-sm)] tabular-nums text-fg">
             <li>1. Tap Share in Safari&apos;s toolbar (or tap ⋯, then Share).</li>
             <li>2. Choose Add to Home Screen, then tap Add.</li>
           </ol>

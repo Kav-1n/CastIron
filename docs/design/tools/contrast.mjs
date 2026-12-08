@@ -397,8 +397,10 @@ const PAIRS = [
   { fg: '--text-primary', bg: '--surface-selected', kind: 'Text', min: 4.5, hcMin: 7.0 },
   { fg: '--text-secondary', bg: '--surface-canvas', kind: 'Text', min: 4.5, hcMin: 7.0 },
   { fg: '--text-secondary', bg: '--surface-raised', kind: 'Text', min: 4.5, hcMin: 7.0 },
+  { fg: '--text-secondary', bg: '--surface-sunken', kind: 'Text', min: 4.5, hcMin: 7.0 },
   { fg: '--text-tertiary', bg: '--surface-canvas', kind: 'Text', min: 4.5, hcMin: 7.0 },
   { fg: '--text-tertiary', bg: '--surface-raised', kind: 'Text', min: 4.5, hcMin: 7.0 },
+  { fg: '--text-tertiary', bg: '--surface-sunken', kind: 'Text', min: 4.5, hcMin: 7.0 },
 
   // Accent & interactive controls
   { fg: '--text-on-accent', bg: '--accent', kind: 'Text', min: 4.5, hcMin: 7.0 },
@@ -411,6 +413,7 @@ const PAIRS = [
   { fg: '--accent-text', bg: '--accent-soft', kind: 'Text', min: 4.5, hcMin: 7.0 },
   { fg: '--accent', bg: '--surface-canvas', kind: 'UI', min: 3.0, hcMin: 4.5 },
   { fg: '--accent', bg: '--surface-raised', kind: 'UI', min: 3.0, hcMin: 4.5 },
+  { fg: '--accent', bg: '--surface-sunken', kind: 'UI', min: 3.0, hcMin: 4.5 },
 
   // Focus & control borders
   { fg: '--focus-ring', bg: '--surface-canvas', kind: 'UI', min: 3.0, hcMin: 4.5 },

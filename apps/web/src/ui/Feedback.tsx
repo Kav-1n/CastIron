@@ -12,10 +12,12 @@ export interface EmptyStateProps {
 export function EmptyState({ title, description, action, className = '' }: EmptyStateProps) {
   return (
     <div
-      className={`flex flex-col items-start gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-6 ${className}`.trim()}
+      className={`flex flex-col items-start gap-3 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-5 shadow-[var(--shadow-sm)] ${className}`.trim()}
     >
       <div className="flex flex-col gap-1">
-        <h2 className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">{title}</h2>
+        <h2 className="m-0 text-[length:var(--text-lg)] font-bold tracking-[var(--tracking-tight)] text-fg">
+          {title}
+        </h2>
         {description ? (
           <p className="m-0 max-w-[var(--measure-prose)] text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
             {description}
@@ -27,16 +29,20 @@ export function EmptyState({ title, description, action, className = '' }: Empty
   );
 }
 
+export type LoadingSkeletonRadius = 'md' | 'lg';
+
 export interface LoadingSkeletonProps {
   readonly className?: string;
   readonly lines?: number;
   readonly label?: string;
+  readonly radius?: LoadingSkeletonRadius;
 }
 
 export function LoadingSkeleton({
   className = 'h-24 w-full',
   lines,
   label = 'Loading',
+  radius = 'md',
 }: LoadingSkeletonProps) {
   if (lines && lines > 0) {
     return (
@@ -45,17 +51,18 @@ export function LoadingSkeleton({
           <div
             key={index}
             aria-hidden="true"
-            className="h-4 animate-pulse rounded-[var(--radius-sm)] bg-surface-sunken last:w-3/4"
+            className="h-4 motion-safe:animate-pulse rounded-[var(--radius-sm)] bg-surface-sunken last:w-3/4"
           />
         ))}
       </div>
     );
   }
+  const radiusClass = radius === 'lg' ? 'rounded-[var(--radius-lg)]' : 'rounded-[var(--radius-md)]';
   return (
     <div
       role="status"
       aria-label={label}
-      className={`animate-pulse rounded-[var(--radius-lg)] bg-surface-sunken ${className}`.trim()}
+      className={`motion-safe:animate-pulse ${radiusClass} bg-surface-sunken ${className}`.trim()}
     />
   );
 }
@@ -79,12 +86,14 @@ export function ErrorState({
     <div
       role="alert"
       data-ui="card"
-      className={`flex flex-col items-start gap-3 rounded-[var(--radius-lg)] border border-line-subtle border-l-4 border-l-danger bg-surface-raised p-5 ${className}`.trim()}
+      className={`flex flex-col items-start gap-3 rounded-[var(--radius-md)] border border-line-subtle border-l-[3px] border-l-danger bg-surface-raised p-4 shadow-[var(--shadow-sm)] lg:p-5 ${className}`.trim()}
     >
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-danger-text" aria-hidden="true" />
         <div className="flex flex-col gap-1">
-          <h2 className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">{title}</h2>
+          <h2 className="m-0 text-[length:var(--text-lg)] font-bold tracking-[var(--tracking-tight)] text-fg">
+            {title}
+          </h2>
           {description ? (
             <p className="m-0 max-w-[var(--measure-prose)] text-[length:var(--text-sm)] text-fg-muted">
               {description}

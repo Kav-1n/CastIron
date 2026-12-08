@@ -3,7 +3,7 @@
 **Owner:** U1 (Shell, Today assembly via `contributions.todayCards`, Quick Actions via `contributions.quickActions`,
 More hub); card bodies contributed by B5 (Nutrition & Water), B6 (Training), B7a1 (Low-intake & setup prompts), B7a2
 (Weight trend), B7b (Weekly summary), B7c (Check-in due), B8 (Install guide, 90-day Recovery-kit check).
-**Stories:** ON-1, ON-4, TD-1, TD-2, TD-3, NU-4, NU-5, PG-3, TG-3, TG-7, AC-6, PL-1, PL-2, PL-6, WB-1, WB-2, WB-5.
+**Stories:** ON-1, ON-4, TD-1, TD-2, TD-3, TD-4, NU-4, NU-5, PG-3, TG-3, TG-7, AC-6, PL-1, PL-2, PL-6, PL-9, PR-6, WB-1, WB-2, WB-5.
 
 ---
 
@@ -61,28 +61,31 @@ The calm daily starting point combining training and nutrition at a glance, with
 └─────────────────────────────────────┘
 ```
 
-### Layout — Desktop (`1440×900`)
+### Layout — Desktop (`≥ 1200 px`, `--bp-rail` / `rail:`, optimised for `1440×900`)
+From `1200 px` (`--breakpoint-rail: 75rem`), Today switches from a single column to a 2-region grid (`minmax(0, 1fr)` main column + `336 px` right `<aside>` rail). Placement comes from `features/today/layout.ts` (`body.weightTrend` and `progress-summary` in the rail; notices, Nutrition, Water, and Today's workout in the main column), keeping DOM order equal to visual order. Below `1200 px` all cards stack in one column. The sticky `PageHeader` keeps the full `h1` title visible down to `320 px` without truncation and pins `Customize` to the right so sync-label changes never shift its position. Quick actions render as a single compact toolbar row on desktop and a 2/3-column grid of `≥ 44 px` targets on phone.
+
 ```text
 ┌──────────────┬──────────────────────────────────────────────────────┐
-│ [C] Castiron │ Today · Sunday, December 6           [Customize]     │
+│ [C] Castiron │ Today · Sunday, December 6   [Synced ✓]  [Customize] │
 │ [+ Add  ⌘K]  ├──────────────────────────────────────────────────────┤
-│              │ Quick Actions: [Log food] [Scan] [Quick add q]       │
-│ ● Today      │                [+250 ml w] [Start workout] [Weight]  │
-│   Food       ├──────────────────────────┬───────────────────────────┤
-│   Train      │ ┌─ Nutrition ──────────┐ │ ┌─ Today's workout ─────┐ │
-│   Progress   │ │ Energy ring + Macros │ │ │ Upper A (5 exercises) │ │
-│   Body       │ │ Water: 1,500/2,500ml │ │ │ [Start workout]       │ │
-│ ──────────── │ │ [+250 ml]  [Diary ›] │ │ │ Last: Lower A (Fri)   │ │
-│   Targets    │ └──────────────────────┘ │ └───────────────────────┘ │
-│   Food Lib   │ ┌─ Weekly check-in ────┐ │ ┌─ Weight trend ────────┐ │
-│   Settings   │ │ Adaptive TDEE ready  │ │ │ 78.4 kg (−0.35 kg/wk) │ │
-│   Account    │ │ [Review check-in]    │ │ │ 30-day sparkline SVG  │ │
-│   Data       │ └──────────────────────┘ │ │ [Log weigh-in]        │ │
-│   About      │                          │ └───────────────────────┘ │
-│              │                          │ ┌─ Weekly volume snap ──┐ │
-│ [Synced 2m]  │                          │ │ 3 of 4 workouts done  │ │
-│ [?] [Diag]   │                          │ │ [View Progress ›]     │ │
-└──────────────┴──────────────────────────┴───────────────────────────┘
+│              │ Quick Actions: [Log food] [Scan] [Quick add] [+250]  │
+│ ▎ Today      │                [Start workout] [Log weight]          │
+│   Food       ├─────────────────────────────────┬────────────────────┤
+│   Train      │ ┌─ Weekly check-in due ───────┐ │ <aside> Trends     │
+│   Progress   │ │ Adaptive TDEE ready         │ │ ┌─ Weight trend ─┐ │
+│   Body       │ │ [Review check-in]           │ │ │ 81.4 kg        │ │
+│ ──────────── │ └─────────────────────────────┘ │ │ 30-day spark   │ │
+│   Targets    │ ┌─ Nutrition ─────── [Diary] ─┐ │ │ [Show table]   │ │
+│   Food Lib   │ │ Energy ring + Macros        │ │ │ [Log weigh-in] │ │
+│   Settings   │ │ 2 foods logged  [Log food]  │ │ └────────────────┘ │
+│   Account    │ └─────────────────────────────┘ │ ┌─ Progress ─────┐ │
+│   Data       │ ┌─ Water ─────────────────────┐ │ │ Strength score │ │
+│   About      │ │ 1,500 / 2,500 ml [+250 ml]  │ │ │ This week bars │ │
+│              │ └─────────────────────────────┘ │ │ (MiniBarChart) │ │
+│ [Synced 2m]  │ ┌─ Today's workout ─ [Train] ─┐ │ │ [Show table]   │ │
+│ [?] [Diag]   │ │ UP NEXT · Upper A           │ │ │ [Open Progress]│ │
+└──────────────┴─│ [Start Upper A] [Skip day]  │─┴──────────────────┴─┘
+                 └─────────────────────────────┘
 ```
 
 ### Card assembly order (`contributions.todayCards`)
@@ -109,7 +112,10 @@ The calm daily starting point combining training and nutrition at a glance, with
 - **Empty (onboarding skipped, targets off):**
   - **Standard mode:** Nutrition card shows consumed totals only (`"0 kcal logged today"`) plus a calm inline link `"Set nutrition targets"` → `/targets`.
   - **Numbers-light mode (WB-2):** Nutrition card shows **`"0 g protein logged today"`** (never invents a target) plus the calm inline link `"Set nutrition targets"` → `/targets`.
-- **Loading:** Fixed-height `LoadingSkeleton` cards matching each card's approximate height (`CLS = 0`).
+- **Loading & CLS (`A5`):** Every lazy Today card reserves its final height per breakpoint before loading (and boot-predicted notice slots reserve notice height before first paint) so cold-load CLS stays under `0.05` at `390×844` and `1440×900` across default, numbers-light, notice-due, and empty states.
+- **TD-4 Today charts:**
+  - **Weight trend (`body.weightTrend`):** Shows the trailing 30-day trend as a fixed-size inline SVG `<Sparkline>` (`role="img"`, neutral `lib/format.ts` summary) with a disclosed native `<table>` (`PR-6`). Hidden in Numbers-light (`WB-2`); fewer than two points shows text only.
+  - **Progress (`progress-summary`):** Shows this week's completed working sets per day (warm-ups excluded, following `weekStart`) via `@/ui/MiniBarChart` with `"No workout"` on empty past days, `null` (`"Upcoming"`) on future days, non-colour cues for today (outline + `"Today"` label), plain-English summary, and disclosed native `<table>`.
 - **Offline:** Renders identically from Dexie with zero blocking banners. `SyncBadge` shows `"Offline"` (if signed in) or `"Local only"`.
 - **Syncing:** `SyncBadge` shows `"Syncing…"` with gentle spinner; cards update reactively via `useLiveQuery` without scroll jump.
 - **Error:** Individual cards wrap in a local error boundary so one card failure shows `"Couldn't load this card · Retry"` without crashing Today.

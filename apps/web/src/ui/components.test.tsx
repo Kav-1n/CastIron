@@ -453,6 +453,15 @@ describe('ui design-system components', () => {
 
     const { rerender } = render(<PendingFlow screenMode="form" />);
     const btn = screen.getByRole('button', { name: 'Save food' });
+
+    // Live region is already mounted in the DOM and empty BEFORE the press so screen readers
+    // register it before the first busy announcement is written (P2b review minor 4).
+    const prePressRegion = document.querySelector('[data-ui="button-live-region"]');
+    expect(prePressRegion).toBeInTheDocument();
+    expect(prePressRegion).toHaveAttribute('role', 'status');
+    expect(prePressRegion).toHaveAttribute('aria-live', 'polite');
+    expect(prePressRegion?.textContent).toBe('');
+
     await user.click(btn);
 
     expect(onPress).toHaveBeenCalledTimes(1);
@@ -543,5 +552,146 @@ describe('ui design-system components', () => {
     await user.click(screen.getByRole('button', { name: 'Close Quick check' }));
     expect(screen.queryByRole('dialog', { name: 'Quick check' })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+  });
+
+  it('wraps long Card titles and three header buttons without truncation, supports banded headers and lavender highlight', () => {
+    const longTitle = 'Warm-up sets and ramp-up guidance before your first working set';
+    const { container } = render(
+      <div className="flex flex-col gap-3">
+        <Card
+          title={longTitle}
+          variant="highlight"
+          headerVariant="banded"
+          headerAction={
+            <>
+              <Button size="sm">Repeat</Button>
+              <Button size="sm">Save routine</Button>
+              <Button size="sm">Share</Button>
+            </>
+          }
+        >
+          <p>Card body</p>
+        </Card>
+      </div>,
+    );
+
+    const heading = screen.getByRole('heading', { level: 2, name: longTitle });
+    expect(heading).toBeInTheDocument();
+    expect(heading.className).not.toContain('truncate');
+    expect(screen.getByRole('button', { name: 'Repeat' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save routine' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+
+    const card = container.querySelector('[data-ui="card"]');
+    expect(card).toHaveAttribute('data-highlight', 'true');
+    expect(card?.className).toContain('border-l-accent');
+    expect(card?.querySelector('.bg-surface-sunken')).toBeTruthy();
+  });
+
+  it('gives Sheet inner Dialog min-h-0 so long bodies scroll inside the sheet', () => {
+    render(
+      <Sheet isOpen onOpenChange={vi.fn()} title="Long sheet">
+        <p>Long body content</p>
+      </Sheet>,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Long sheet' });
+    expect(dialog.className).toContain('min-h-0');
+  });
+
+  it('selects SegmentedControl options immediately on Arrow keys (APG radio pattern) and supports aria-labelledby', async () => {
+    const user = userEvent.setup();
+    function SegKeyboardHarness() {
+      const [theme, setTheme] = useState<'system' | 'light' | 'dark'>('system');
+      return (
+        <div>
+          <span id="seg-label">Theme choice</span>
+          <SegmentedControl
+            aria-labelledby="seg-label"
+            options={[
+              { value: 'system', label: 'System' },
+              { value: 'light', label: 'Light' },
+              { value: 'dark', label: 'Dark' },
+            ]}
+            value={theme}
+            onChange={setTheme}
+          />
+          <output data-testid="seg-value">{theme}</output>
+        </div>
+      );
+    }
+
+    render(<SegKeyboardHarness />);
+    const group = screen.getByRole('radiogroup', { name: 'Theme choice' });
+    expect(group).toBeInTheDocument();
+
+    const systemRadio = screen.getByRole('radio', { name: 'System' });
+    const lightRadio = screen.getByRole('radio', { name: 'Light' });
+    const darkRadio = screen.getByRole('radio', { name: 'Dark' });
+
+    systemRadio.focus();
+    expect(systemRadio).toBeChecked();
+
+    await user.keyboard('{ArrowRight}');
+    expect(lightRadio).toHaveFocus();
+    expect(lightRadio).toBeChecked();
+    expect(screen.getByTestId('seg-value')).toHaveTextContent('light');
+
+    await user.keyboard('{ArrowRight}');
+    expect(darkRadio).toHaveFocus();
+    expect(darkRadio).toBeChecked();
+    expect(screen.getByTestId('seg-value')).toHaveTextContent('dark');
+
+    // Wraps around from last to first on ArrowRight
+    await user.keyboard('{ArrowRight}');
+    expect(systemRadio).toHaveFocus();
+    expect(systemRadio).toBeChecked();
+
+    // Wraps backwards from first to last on ArrowLeft
+    await user.keyboard('{ArrowLeft}');
+    expect(darkRadio).toHaveFocus();
+    expect(darkRadio).toBeChecked();
+
+    // Home jumps to first, End jumps to last
+    await user.keyboard('{Home}');
+    expect(systemRadio).toHaveFocus();
+    expect(systemRadio).toBeChecked();
+
+    await user.keyboard('{End}');
+    expect(darkRadio).toHaveFocus();
+    expect(darkRadio).toBeChecked();
+  });
+
+  it('applies SplitPane sidebar-detail listWidth via --split-list-w and keeps literal 260px class when omitted', () => {
+    const defaultRender = render(
+      <SplitPane variant="sidebar-detail" primary={<div>Nav</div>} secondary={<div>Detail</div>} />,
+    );
+    const defaultPane = defaultRender.container.querySelector('[data-split-pane="sidebar-detail"]');
+    expect(defaultPane).toBeTruthy();
+    expect(defaultPane?.className).toContain('lg:grid-cols-[260px_minmax(0,1fr)]');
+    expect(defaultPane?.className).not.toContain('--split-list-w');
+    expect((defaultPane as HTMLElement).style.getPropertyValue('--split-list-w')).toBe('');
+    defaultRender.unmount();
+
+    const customRender = render(
+      <SplitPane
+        variant="sidebar-detail"
+        listWidth="340px"
+        primary={<div>Nav</div>}
+        secondary={<div>Detail</div>}
+      />,
+    );
+    const customPane = customRender.container.querySelector('[data-split-pane="sidebar-detail"]');
+    expect(customPane?.className).toContain('lg:grid-cols-[var(--split-list-w)_minmax(0,1fr)]');
+    expect((customPane as HTMLElement).style.getPropertyValue('--split-list-w')).toBe('340px');
+  });
+
+  it('supports LoadingSkeleton radius prop without conflicting with default radius-md', () => {
+    const { container } = render(
+      <LoadingSkeleton radius="lg" className="h-[138px] w-full" label="Loading week strip" />,
+    );
+    const skeleton = container.querySelector('[role="status"]');
+    expect(skeleton?.className).toContain('rounded-[var(--radius-lg)]');
+    expect(skeleton?.className).not.toContain('rounded-[var(--radius-md)]');
   });
 });
