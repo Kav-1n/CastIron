@@ -64,7 +64,12 @@ import {
   type ExerciseRecord,
 } from '../data';
 import { REST_CONTROL_COPY } from '../routines/copy';
-import { dismissPlannedOrder, undismissPlannedOrder, useDismissedOrders } from './dismissedOrders';
+import {
+  dismissPlannedOrder,
+  removeSetAndDismissOrder,
+  undismissPlannedOrder,
+  useDismissedOrders,
+} from './dismissedOrders';
 import { nextAppendOrder, reservedOrderForIndex, warmupOrdersBefore } from './order';
 import { matchPreviousSet, prefillExerciseSlot, type PlannedRowPrefill } from './prefill';
 import { evaluateSupersetStep, resolveRestDurationSec, unlockRestAudio } from './restTimer';
@@ -677,10 +682,11 @@ export function ExerciseSlotCard({
       if (!wasReserved) {
         retiredOrdersRef.current.add(removedOrder);
       }
-      const ref = await remove('sets', row.stored.id);
-      if (wasReserved) {
-        await dismissPlannedOrder(workout.id, slot.key, removedOrder);
-      } else {
+      // A reserved suggestion's delete and its dismissal commit together (one transaction).
+      const ref = wasReserved
+        ? await removeSetAndDismissOrder(workout.id, slot.key, row.stored.id, removedOrder)
+        : await remove('sets', row.stored.id);
+      if (!wasReserved) {
         setExtraPlanned((prev) => prev.filter((item) => item.order !== removedOrder));
       }
       pushToast({
