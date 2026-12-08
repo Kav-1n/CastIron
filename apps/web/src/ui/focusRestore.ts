@@ -108,6 +108,14 @@ export function useRestoreFocus(isOpen: boolean, options: UseRestoreFocusOptions
   const wasOpenRef = useRef(false);
   const modeRef = useRef<CloseFocusMode>(closeFocusMode);
 
+  // Read `document.activeElement` during render before React commits `<ModalOverlay>` / `<Dialog>`
+  // children, whose effects move focus into the modal before this hook's `useEffect` runs.
+  const activeAtRender =
+    isOpen && opener === undefined && typeof document !== 'undefined'
+      ? document.activeElement
+      : null;
+  const openerCandidate = activeAtRender instanceof HTMLElement ? activeAtRender : null;
+
   useEffect(() => {
     modeRef.current = closeFocusMode;
   }, [closeFocusMode]);
@@ -118,12 +126,7 @@ export function useRestoreFocus(isOpen: boolean, options: UseRestoreFocusOptions
       // A restore from an earlier close must not pull focus out of the overlay that is opening now.
       cancelPendingRestore?.();
       cancelPendingRestore = null;
-      if (opener !== undefined) {
-        capturedOpenerRef.current = opener;
-      } else {
-        const active = document.activeElement;
-        capturedOpenerRef.current = active instanceof HTMLElement ? active : null;
-      }
+      capturedOpenerRef.current = opener !== undefined ? opener : openerCandidate;
       return;
     }
 
@@ -137,7 +140,7 @@ export function useRestoreFocus(isOpen: boolean, options: UseRestoreFocusOptions
         restoreFocusAfterModalClose(target);
       }
     }
-  }, [isOpen, opener, closeFocusMode]);
+  }, [isOpen, opener, openerCandidate, closeFocusMode]);
 
   // Also restore focus if a lazily-mounted modal unmounts directly while `isOpen` was true.
   useEffect(() => {

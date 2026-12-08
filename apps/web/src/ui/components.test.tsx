@@ -76,6 +76,8 @@ describe('ui design-system components', () => {
     const savingBtn = screen.getByRole('button', { name: 'Saving' });
     expect(savingBtn).toHaveAttribute('data-pending', 'true');
     expect(savingBtn).toHaveAttribute('aria-disabled', 'true');
+    expect(savingBtn).toHaveAttribute('aria-busy', 'true');
+    await user.click(savingBtn);
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     await user.click(screen.getByRole('button', { name: 'Add item' }));
     expect(onPress).toHaveBeenCalledTimes(2);
@@ -397,7 +399,7 @@ describe('ui design-system components', () => {
     await user.click(screen.getByRole('button', { name: 'Next day' }));
     expect(onDayChange).toHaveBeenCalledWith('2026-12-06');
 
-    await user.click(screen.getByRole('button', { name: 'Sync status: Synced' }));
+    await user.click(screen.getByRole('button', { name: 'Sync status: Synced just now' }));
     expect(await screen.findByText('All changes encrypted and backed up.')).toBeInTheDocument();
     // Close SyncBadge popover so React Aria restores accessibility tree visibility to siblings.
     await user.keyboard('{Escape}');
@@ -414,5 +416,132 @@ describe('ui design-system components', () => {
       await screen.findByRole('grid', { name: 'Weight trend data table' }),
     ).toBeInTheDocument();
     expect(screen.getByText('78.4 kg')).toBeInTheDocument();
+  });
+
+  it('blocks second presses, announces busy state, and leaves no role="img" live node after a pending Button unmounts (K33)', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((event: React.SyntheticEvent) => {
+      event.preventDefault();
+    });
+    const onPress = vi.fn();
+
+    function PendingFlow({ screenMode }: { readonly screenMode: 'form' | 'next' }) {
+      const [pending, setPending] = useState(false);
+      if (screenMode === 'next') {
+        return (
+          <main>
+            <h1>Next screen</h1>
+          </main>
+        );
+      }
+      return (
+        <form onSubmit={onSubmit}>
+          <Button
+            type="submit"
+            variant="primary"
+            isPending={pending}
+            onPress={() => {
+              onPress();
+              setPending(true);
+            }}
+          >
+            Save food
+          </Button>
+        </form>
+      );
+    }
+
+    const { rerender } = render(<PendingFlow screenMode="form" />);
+    const btn = screen.getByRole('button', { name: 'Save food' });
+    await user.click(btn);
+
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(btn).toHaveAttribute('aria-busy', 'true');
+    expect(btn).toHaveAttribute('aria-disabled', 'true');
+    expect(btn).toHaveAttribute('data-pending', 'true');
+    expect(btn).toHaveAttribute('type', 'button');
+
+    // Busy state is announced via a plain status live region, with no role="img" live-announcer node.
+    const liveRegion = document.querySelector('[data-ui="button-live-region"]');
+    expect(liveRegion).toHaveAttribute('role', 'status');
+    expect(liveRegion).toHaveAttribute('aria-live', 'polite');
+    expect(liveRegion?.textContent).toBe('Save food — working');
+    expect(document.querySelector('[data-live-announcer] [role="img"]')).toBeNull();
+
+    // A second click or Enter key press while pending must be blocked.
+    await user.click(btn);
+    await user.keyboard('{Enter}');
+    expect(onPress).toHaveBeenCalledTimes(1);
+
+    // Navigating away / closing a modal unmounts the pending button and leaves zero role="img" nodes behind.
+    rerender(<PendingFlow screenMode="next" />);
+    expect(screen.getByRole('heading', { name: 'Next screen' })).toBeInTheDocument();
+    expect(document.querySelector('[role="img"]')).toBeNull();
+    expect(document.querySelector('[data-live-announcer] [role="img"]')).toBeNull();
+    expect(liveRegion?.textContent).toBe('');
+  });
+
+  it('names SyncBadge with its visible label in both compact and desktop modes (WCAG 2.5.3)', () => {
+    const status = {
+      state: 'upToDate' as const,
+      pending: 0,
+      lastSyncAt: Date.now() - 10_000,
+      message: null,
+    };
+
+    render(
+      <div>
+        <SyncBadge status={status} />
+        <SyncBadge status={status} compact />
+      </div>,
+    );
+
+    const desktopBtn = screen.getByRole('button', { name: 'Sync status: Synced just now' });
+    expect(desktopBtn).toHaveTextContent('Synced just now');
+
+    const compactBtn = screen.getByRole('button', { name: 'Sync status: Synced' });
+    expect(compactBtn).toHaveTextContent('Synced');
+  });
+
+  it('returns focus to the trigger button on Escape and Close when ModalDialog omits opener', async () => {
+    const user = userEvent.setup();
+
+    function DialogHarness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <main tabIndex={-1}>
+          <Button
+            onPress={() => {
+              setOpen(true);
+            }}
+          >
+            Open settings modal
+          </Button>
+          <ModalDialog isOpen={open} onOpenChange={setOpen} title="Quick check">
+            <p>Modal body</p>
+          </ModalDialog>
+        </main>
+      );
+    }
+
+    render(<DialogHarness />);
+    const trigger = screen.getByRole('button', { name: 'Open settings modal' });
+
+    // Open via keyboard so trigger holds focus, then close with Escape.
+    trigger.focus();
+    expect(trigger).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('dialog', { name: 'Quick check' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Quick check' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    // Open again, then close with the Close button.
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('dialog', { name: 'Quick check' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close Quick check' }));
+    expect(screen.queryByRole('dialog', { name: 'Quick check' })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 });
