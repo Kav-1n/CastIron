@@ -139,6 +139,45 @@ describe('lib/quietLazy (K36 unload guard & retryable lazy)', () => {
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
+  it('shows the error card without another import even when timers run inside the failing render (R1)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // A slow render can yield to the event loop between the boundary catching the failure and React's synchronous
+    // re-render of the root. Run any timer set during getDerivedStateFromError at once to reproduce that: a lazy
+    // swapped before the error commits would be imported again by the re-render instead of showing the error.
+    const realSetTimeout = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      handler: TimerHandler,
+      timeout?: number,
+      ...args: unknown[]
+    ) => {
+      if (
+        timeout === 0 &&
+        typeof handler === 'function' &&
+        new Error().stack?.includes('getDerivedStateFromError') === true
+      ) {
+        (handler as () => void)();
+        return 0;
+      }
+      return realSetTimeout(handler, timeout, ...args);
+    }) as typeof globalThis.setTimeout);
+    const load = vi.fn(() => Promise.reject(new TypeError('Importing a module script failed.')));
+    const LazyCard = retryableLazy(load);
+
+    render(
+      <CardBoundary>
+        <Suspense fallback={<p>Loading card</p>}>
+          <LazyCard />
+        </Suspense>
+      </CardBoundary>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS * 6);
+    });
+
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('retries at most once: a failed re-import rejects after its own grace, with no third import', async () => {
     const err = new TypeError('Importing a module script failed.');
     const load = vi.fn(() => Promise.reject(err));

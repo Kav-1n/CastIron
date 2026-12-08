@@ -116,6 +116,17 @@ export function quietChunk<T>(load: () => Promise<T>): () => Promise<T> {
   return () => attempt(false);
 }
 
+/** Carries a committed chunk failure from `ErrorRelay` back up through its `ChunkBoundary`. */
+class RelayedChunkError extends Error {
+  readonly chunkError: Error;
+
+  constructor(chunkError: Error) {
+    super(chunkError.message);
+    this.name = 'RelayedChunkError';
+    this.chunkError = chunkError;
+  }
+}
+
 /**
  * `React.lazy` for a chunk that can be retried: the import is wrapped in `quietChunk`, and a
  * failed chunk swaps in a fresh `React.lazy` so the host error boundary's "Try again" re-imports.
@@ -134,21 +145,51 @@ export function retryableLazy<M extends { readonly default: ComponentType<never>
   type P = LazyProps<M>;
   const typedLoad = load as unknown as () => Promise<{ readonly default: ComponentType<P> }>;
   const create = () => lazy(quietChunk(typedLoad));
+  type Lazy = ReturnType<typeof create>;
   let current = create();
 
-  class ChunkBoundary extends Component<{ readonly props: P }, { readonly error: Error | null }> {
-    override state: { readonly error: Error | null } = { error: null };
+  // The failed lazy is swapped for a fresh one only after the failure has committed. React renders the
+  // whole root again from its committed state when a concurrent render throws; a swap before that commit
+  // (it used to run on a 0 ms timer, which can fire while a slow render yields) made that re-render import
+  // the chunk again instead of showing the error, every grace period, without end.
+  interface RelayProps {
+    readonly error: Error;
+    readonly failed: Lazy;
+  }
 
-    static getDerivedStateFromError(error: unknown): { error: Error } {
-      const failed = current;
-      setTimeout(() => {
-        if (current === failed) current = create();
-      }, 0);
-      return { error: asError(error) };
+  class ErrorRelay extends Component<RelayProps, { readonly relay: boolean }> {
+    override state = { relay: false };
+
+    override componentDidMount(): void {
+      if (current === this.props.failed) current = create();
+      this.setState({ relay: true });
     }
 
     override render(): ReactNode {
-      if (this.state.error) throw this.state.error;
+      if (this.state.relay) throw new RelayedChunkError(this.props.error);
+      return null;
+    }
+  }
+
+  interface BoundaryState {
+    readonly error: Error | null;
+    readonly failed: Lazy | null;
+    readonly relayed: boolean;
+  }
+
+  class ChunkBoundary extends Component<{ readonly props: P }, BoundaryState> {
+    override state: BoundaryState = { error: null, failed: null, relayed: false };
+
+    static getDerivedStateFromError(error: unknown): Partial<BoundaryState> {
+      if (error instanceof RelayedChunkError) return { error: error.chunkError, relayed: true };
+      return { error: asError(error), failed: current, relayed: false };
+    }
+
+    override render(): ReactNode {
+      const { error, failed, relayed } = this.state;
+      // Committed and swapped: hand the failure to the host's error boundary.
+      if (error && relayed) throw error;
+      if (error && failed) return createElement(ErrorRelay, { error, failed });
       return createElement(current, this.props.props);
     }
   }
