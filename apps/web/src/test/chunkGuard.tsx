@@ -6,8 +6,15 @@
  * A test file mocks the chunk's module with an export whose getter throws `failChunkImport()`, so the chunk's
  * `.then((mod) => mod.Export)` rejects the way a failed download does.
  *
- * The lazy components are module singletons: run `expectSurfacedAfterGrace` before `expectHeldWhilePageLeaves` in a
- * file (a held failure never settles, so the same `lazy()` could not be reused after it).
+ * **Test order matters (n3).** The lazy components are module singletons: in a `*.chunk.test.tsx` file the test that
+ * calls `expectSurfacedAfterGrace` must come before the one that calls `expectHeldWhilePageLeaves`. A held failure
+ * never settles, so the same `lazy()` cannot be reused after it, and a surfaced-after-held test would then wait for a
+ * rejection that never comes. Vitest runs the tests of a file in order and this repo does not set `sequence.shuffle`;
+ * turning shuffling on would make these files order-dependent flaky. Keep the two tests in that order, and in one
+ * `describe`.
+ *
+ * A boundary of the code under test may show the failure with another role than the stand-in boundary below (the
+ * `ChunkCardBoundary` is `role="status"`): pass `{ role: 'status' }` to the helpers then.
  */
 import { Component, Suspense, type ReactElement, type ReactNode } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
@@ -56,6 +63,11 @@ class CardBoundary extends Component<
   }
 }
 
+interface SurfaceOptions {
+  /** The role of the element that shows the failure (default: the stand-in boundary's `alert`). */
+  readonly role?: 'alert' | 'status';
+}
+
 /** Fake timers and a clean quiet-chunk state for every test in the file. */
 export function useChunkGuardTimers(): void {
   beforeEach(() => {
@@ -95,6 +107,7 @@ export async function expectHeldWhilePageLeaves(
   element: ReactElement,
   isStillLoading: () => boolean,
   afterMount?: () => Promise<void>,
+  { role = 'alert' }: SurfaceOptions = {},
 ): Promise<void> {
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   window.dispatchEvent(new Event('pagehide'));
@@ -102,7 +115,7 @@ export async function expectHeldWhilePageLeaves(
   await afterMount?.();
   await untilImportRejected();
   await advance(CHUNK_FAILURE_GRACE_MS * 3);
-  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByRole(role)).not.toBeInTheDocument();
   expect(isStillLoading()).toBe(true);
   expect(consoleError).not.toHaveBeenCalled();
 }
@@ -111,15 +124,16 @@ export async function expectHeldWhilePageLeaves(
 export async function expectSurfacedAfterGrace(
   element: ReactElement,
   afterMount?: () => Promise<void>,
+  { role = 'alert' }: SurfaceOptions = {},
 ): Promise<void> {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   mount(element);
   await afterMount?.();
   await untilImportRejected();
   await advance(1000);
-  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByRole(role)).not.toBeInTheDocument();
   await advance(CHUNK_FAILURE_GRACE_MS);
-  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(await screen.findByRole(role)).toBeInTheDocument();
   // Let the lazy component swap in its fresh `lazy()` (a 0 ms timeout), as it does before a real "Try again".
   await advance(10);
 }
