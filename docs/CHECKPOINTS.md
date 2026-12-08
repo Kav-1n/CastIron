@@ -1540,3 +1540,14 @@ Newest last. One entry per milestone: what changed, where, and verification.
   got the two items that waited for CH-1.
 - **UI-muscles** fix round 1 is built (`bf4b11f`); the claude-opus reviewer re-checks it on the merged tree, and
   then its sheet goes to Kavin before the merge.
+
+## 2026-12-08 08:50 UTC — P3 merged; L1 part 1 in verification; UI-muscles with Kavin
+- **P3** is merged (`cc6d536`; review PASS, note `dfaf592`): sync attention codes required where they are
+  published, a shell-shared import-cycle check, the discarded-workout sweep, shared update-check strings and the
+  diary's focus fallback. `strictExecutionOrder` stays off. The initial route is unchanged at 183.00 KB.
+- **L1** part 1 is written (`01c402e`): the Cloudflare deploy guide with the private preview first, and the
+  self-hosting guide. A gemini-4-neon verifier re-runs every documented command before the merge. The preview
+  config is now in `.gitignore` (`ba1c693`).
+- **UI-muscles** passed re-review 1 and its nits are fixed (`0aa7f4c`); the sheet is with Kavin, and it merges
+  after his answer.
+- **Batch 7** (`be3df69`) reaches its 80-minute limit at about 09:03; batch 8 takes the head after it.
