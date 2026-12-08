@@ -487,3 +487,191 @@ Follow-up audit of the `43 px` page overflow observed on `/train/routines` at `3
 Updated `.shots/UI-refresh-B-review/rereview1-probes.spec.ts` to assert `baseOverflow === 0` at `320/100%` and
 `390/200%`, document the pre-existing `43 px` `RoutinesPage` header overflow at `320/200%`, and assert that opening
 each `IconAction` tooltip adds `0 px` (`bounds.pageOverflow === baseOverflow`) at all tested sizes; re-ran and passed.
+
+
+## Re-review 2 (B8)
+
+VERDICT: PASS
+
+Independent review of Part B's B8 alignment round (`origin/Kav1n/ui-refresh-b` at `99f9e82`, merged cleanly into
+`Kav1n/ui-refresh-b-review` over integration `dc0ab2d` [`49c2712`] and Part A fix round 1 `ed559cd` [`6d23473`]).
+All 11 B8 items are **verified** (Issues 10 and 11 fixed and confirmed by break-and-revert), `check:bundle` is
+**184.47 KB** gzip (within the 184.60 KB ceiling and 200 KB budget), rows above the fold are **7** with **23.4 px**
+margin on Chromium and **29.4 px / 23.4 px** on WebKit (wake lock held / off), routine-detail and program-detail
+overflow at 320/200% and 390/200% comes exclusively from the current `MuscleMap` Back figure under a narrow map-only
+test allowance, and the retaken screenshots are **ready for Kavin as Part B's final pictures**. One new Minor
+(Issue 12: `"Yesterday"` / `"Today"` date heading in `CAPS_LABEL` at `320 px / 200%` text; `0 px` at `320/100%` and
+`390/200%`) and one Nit (Issue 13: logger back-link colour/radius token alignment) are logged below; neither blocks
+PASS.
+
+### B8 item status (11 of 11 verified)
+
+1. **Clean merges & ownership — Verified:** `git show --remerge-diff --format="" 49c2712 6d23473` is empty (zero hand
+   edits in either merge). `git diff --stat 6d23473 99f9e82` lists 16 files, all inside Part B's allowed paths
+   (`apps/web/src/features/training/...`, `docs/design/screens/train.md`, `docs/notes/UI-refresh-B.md`,
+   `e2e/ui-refresh-training.spec.ts`); zero edits to `ui/`, `app/`, Today, `ActiveWorkoutBar`, `ActiveWorkoutSlot`,
+   `MuscleMap.tsx`, or movement glyphs.
+2. **Caps tokens (`--text-2xs`, `--tracking-caps`) — Verified:** `look.ts` swaps `CAPS_TYPE` to `var(--text-2xs)` and
+   `var(--tracking-caps)` and drops unused `PAGE_TITLE`; `setRow.css` swaps `.set-list-header` to the same two tokens.
+   `git grep` confirms zero remaining `0.6875rem`, `0.06em`, or `PAGE_TITLE` literals in
+   `apps/web/src/features/training/`.
+3. **`HistoryPage` preview pane back on `Card` — Verified:** `HistoryPage.tsx` uses `<Card title={...}
+   headerAction={...}>` with `Edit workout` (`data-ui="control"`), `Repeat workout`, and `Delete`; the mirror
+   `<section>` and comment are gone. Confirmed visually in `after/history-1440x900-light.png` and
+   `after/history-1440x900-forced-dark.png`.
+4. **`FinishSummarySheet` single scroller — Verified:** `FinishSummarySheet.tsx:370` removes the nested
+   `max-h-[calc(90dvh-11rem)] overflow-y-auto pr-1` container so Part A's `Sheet` is the sole vertical scroller and
+   `Save as new routine` + `Done` stay reachable at 390×844, 320×700, and 1440×900 in 100% and 200% text. E2E passes
+   on Chromium and WebKit; break-and-revert confirmed.
+5. **`PageHeader` adoption & logger custom header — Verified (see Nit 13):**
+   - Adopted on all six non-logger routes (`TrainHubPage`, `RoutinesPage`, `RoutineDetailPage`, `ProgramsPage`,
+     `ProgramDetailPage`, `HistoryPage`); `RoutineEditorView` toolbar groups (`:586`, `:623`) gained `min-w-0
+     flex-wrap`. Probed on all six routes: `<header>` sits inside `<main>`, `<h1>` never truncates, and every sub-page
+     back link is `44×44` icon-only (`text: ""`) with its accessible name intact (`Train`, `Routines`, `Programs`,
+     `Back to Train`).
+   - **Logger custom header (`WorkoutLoggerPage.tsx:1468-1548`):** Keeps its own sticky header (`119.1 px` tall with
+     `WorkoutKpiStrip`) so 7 set rows stay above the fold. Back control is `44×44` icon-only with
+     `aria-label="Back to Train"` / `"Back to History"`. Its raised surface (`bg-surface-raised`), bottom hairline, and
+     spacing match the Graphite Lavender logger target (`graphite-lavender/logger-light.png`). Minor token drift vs
+     `PageHeader`: back link uses `text-accent-text rounded-[var(--radius-md)] hover:bg-surface-interactive` rather
+     than `PageHeader`'s `text-fg-muted rounded-[var(--radius-sm)] hover:bg-surface-interactive-hover hover:text-fg`
+     (logged as Nit 13).
+6. **`RoutinesPage` list width (`SplitPane listWidth="340px"`) — Verified:** `RoutinesPage.tsx:536` passes
+   `listWidth="340px"` and drops the conflicting `className` override. Measured `340 px` (`gridTemplateColumns:
+   "340px 780px"`) at 1440 px; E2E passes on Chromium and WebKit; break-and-revert confirmed.
+7. **Issue 10 fixed (forced-colours axe skip on non-Chromium) — Verified:** `e2e/ui-refresh-training.spec.ts:557-570`
+   gates `expectNoAxeViolations` on `browserName === 'chromium'` while keeping the done-row bar check on every project,
+   and skips the two `/train` forced-colours hub axe tests on non-Chromium (`:767`). Passed on Chromium and
+   `iphone-webkit`.
+8. **Issue 11 fixed (`VolumePreviewPanel` rows at 200% text) — Verified:** `VolumePreviewPanel.tsx:113-136` wraps
+   rows (`flex-wrap gap-x-3 gap-y-1`) and uses a fixed `w-[56px] shrink-0` bar. Probed `0 px` non-map overflow on both
+   routine detail and program detail at 320/200% and 390/200%; break-and-revert confirmed.
+9. **Accent links in forced colours (`data-ui="control"`) — Verified:** Added on `TrainHubProgramSections.tsx:313`
+   ("Choose a starter program"), `HistoryPage.tsx:334` ("Edit workout"), and `WorkoutLoggerPage.tsx:489` ("Back to
+   Train", with `rounded-[8px]`). Verified in `after/history-1440x900-forced-dark.png` (ButtonFace/ButtonText border)
+   and the two forced-colours hub axe tests on Chromium.
+10. **Narrow map-only overflow allowance (`e2e/ui-refresh-training.spec.ts:806-846`) — Verified:** Walks every
+    descendant of `<main>` (including `PageHeader`), separates `[data-ui="muscle-map"]` (`map`) from non-map boxes
+    (`boxes`), and asserts `{ boxes: 0, beyondMap: 0 }`. Confirmed narrow by break-and-revert #1 (`boxes: 25` failed
+    even while `beyondMap === 0` because 25 px < 56 px map overflow) and by `b8-probes.spec.ts` (56 px / 21 px comes
+    exclusively from the current `MuscleMap` Back `<figure>`/`<svg>`; confirmed `origin/Kav1n/ui-muscles`
+    `muscle-map/layout.ts` sizes figures via `100cqi` container queries).
+11. **Rows above the fold raised to `>= 7` — Verified:** `e2e/ui-refresh-training.spec.ts` asserts `>= 7` and
+    `Active session controls` hidden. Probed 7 rows with 23.4 px (Chromium) and 29.4 px / 23.4 px (WebKit) margin.
+
+### Break-and-revert spot checks (3 of 3 verified)
+
+Each source file was temporarily reverted, rebuilt (`npm run build`), verified to fail the named test on
+`desktop-chromium`, restored via `git checkout -- <file>`, and rebuilt cleanly (`git status --short` empty):
+1. **`VolumePreviewPanel.tsx` (+ narrow map allowance):** Restoring `shrink-0` and `w-14` without `flex-wrap` failed
+   `[TR-6] every training route reflows at 320 and 390 px with 200% text` on Routine detail at 320/200% with
+   `{ beyondMap: 0, boxes: 25 }` (expected `{ boxes: 0, beyondMap: 0 }`).
+2. **`FinishSummarySheet.tsx`:** Re-adding `max-h-[calc(90dvh-11rem)] overflow-y-auto pr-1` failed
+   `[TR-3] the finish summary scrolls in the sheet body only: Save and Done stay reachable` at `390×844 100%` with
+   `nested vertical scrollers: Expected <= 1, Received 2`.
+3. **`RoutinesPage.tsx`:** Removing `listWidth="340px"` failed `[TR-6] the routines list column is 340 px wide at
+   1440 px` (`Expected: 340, Received: 0` because `--split-list-w` was unset).
+
+### New issues (0 blocker, 0 major, 1 minor, 1 nit)
+
+### 12. `"Yesterday"` / `"Today"` date in `CAPS_LABEL` overflows `/train` (and clips `/train/history`) at 320/200%
+- **Severity:** minor (does not block PASS: `320/100%` and `390/200%` have `0 px` overflow; only triggers at
+  `320 px / 200%` text when a recent completed workout is from Today or Yesterday)
+- **Location:** `apps/web/src/features/training/hub/TrainHubPage.tsx:202-206` and
+  `apps/web/src/features/training/history/HistoryPage.tsx:253-265`
+- **What is wrong:** Part B changed the workout row date (`formatDayHeading(workout.day)`) to `CAPS_LABEL` (uppercase,
+  bold, `--tracking-caps`) while keeping a non-wrapping `flex items-baseline justify-between gap-2` and `shrink-0` on
+  the date container. Older dates (`"TUE, DEC 1"`) fit at `320/200%`, so the demo seed in
+  `e2e/ui-refresh-training.spec.ts` passed, but a workout logged yesterday (`"YESTERDAY · MON, DEC 7"`) exceeds the
+  card width at `320/200%`.
+- **Evidence:** Probed in `b8-probes.spec.ts` with a completed workout from `Date.now() - 24 h`:
+  - `/train` at `320/200%`: `pageOverflow: 41 px`, offender `<span class="shrink-0 ...">Yesterday · Mon, Dec 7</span>`
+    (`0 px` at `390/200%`).
+  - `/train/history` at `320/200%`: `pageOverflow: 0 px` only because `<ul className="... overflow-clip">`
+    (`HistoryPage.tsx:216`) clips the right `49 px` of `"Yesterday · Mon, Dec 7"` off (`0 px` at `390/200%`).
+- **Suggested fix:** Add `flex-wrap gap-x-2 gap-y-0.5` to the row header `<div>` at `TrainHubPage.tsx:202` and
+  `HistoryPage.tsx:253`, and replace `shrink-0` with `min-w-0` on the date `<span>`/`<div>` so long relative day labels
+  wrap cleanly beneath the workout name at `320/200%`.
+
+### 13. Logger custom header back-link colour and radius drift slightly from `PageHeader`
+- **Severity:** nit
+- **Location:** `apps/web/src/features/training/logger/WorkoutLoggerPage.tsx:1474`
+  (vs `apps/web/src/ui/PageHeader.tsx:40`)
+- **What is wrong:** `PageHeader` styles its 44×44 back link with `rounded-[var(--radius-sm)] text-fg-muted
+  hover:bg-surface-interactive-hover hover:text-fg`, whereas the logger custom header uses
+  `rounded-[var(--radius-md)] text-accent-text hover:bg-surface-interactive`.
+- **Evidence:** Direct code comparison and visual inspection of `after/logger-1440x900-light.png` vs
+  `after/history-1440x900-light.png`. Back target is `44×44` with `aria-label="Back to Train"` and matches the target
+  screen's white header surface.
+- **Suggested fix:** Align the logger back link's colour, hover, and radius classes with `PageHeader`'s `BACK` recipe
+  in a future polish pass if desired.
+
+### Checks run (Re-review 2 / B8)
+
+| Check | Result |
+|---|---|
+| `npm run data:ensure` | PASS |
+| `npm run typecheck` | PASS |
+| `LINT_BASE=6d23473 npm run lint:changed` | PASS (13 files, 0 problems) |
+| `npx prettier --check $(git diff --name-only 6d23473 99f9e82)` | PASS |
+| Vitest (10 touched training test files, `--maxWorkers=2`) | PASS (10 files, 97/97 tests) |
+| `npm run build` then `npm run check:bundle` | PASS (184.47 KB gzip, <= 184.60 KB) |
+| `e2e/ui-refresh-training.spec.ts` (`desktop-chromium`, `--workers=1`) | PASS (20/20; `rows-above-fold: 7`) |
+| `e2e/training-logger.spec.ts` (`desktop-chromium`) | PASS (5/5) |
+| `e2e/training-routines.spec.ts` (`desktop-chromium`) | PASS (2/2) |
+| `e2e/training-programs.spec.ts` (`desktop-chromium`) | PASS (6/6) |
+| `e2e/training-setrow-reflow.spec.ts` (`desktop-chromium`) | PASS (1/1) |
+| `e2e/training-share.spec.ts` (`desktop-chromium`) | PASS (1/1) |
+| `e2e/ui-refresh-training.spec.ts` (`iphone-webkit`, `nice -n 10`) | PASS (18/18 run, 2 skipped; note below) |
+| Custom probes (`b8-probes.spec.ts`) on Chromium & WebKit | PASS (fold margins, 340 px split, overflow, `PageHeader`) |
+
+*WebKit timing note:* On the first full `iphone-webkit` run (server load ~49 under `nice -n 10`), tests 1–12 and 15–16
+passed while the two 12-screen axe tests (13 and 14) reached scan 12 (`History at 1440 px`) at their 120 s timeout and
+the 480 s outer timeout ended before test 19. Re-running tests 19–20 (1.1 m) and 13–14 (2.8 m, ~85 s each) sequentially
+on `iphone-webkit` passed 100% with zero axe violations.
+
+### Bundle (`99f9e82`)
+
+- **Initial route JS (`npm run check:bundle`):** **184.47 KB gzip** (raw `548.20 KB`), matching the author's report and
+  within both the `184.60 KB` ceiling and the `200.00 KB` budget (`15.53 KB` headroom).
+- **Preload lists:** `0.08 KB` gzip (budget `1.00 KB`); lazy CSS preloads: 2 (`WorkoutLoggerPage`, `uPlot`);
+  `shell-shared` acyclic (1 chunk).
+
+### Overflow table at 200% text (`b8-probes.spec.ts`, `desktop-chromium`)
+
+| Route | `320/200%` page | `320` non-map | `390/200%` page | `390` non-map | Source / notes |
+|---|---:|---:|---:|---:|---|
+| `/train` (Yesterday) | **41 px** | **41 px** | 0 px | 0 px | `Yesterday` span (Issue 12); 0 px on older dates |
+| `/train/routines` | 0 px | 0 px | 0 px | 0 px | Clean (`PageHeader` inside `<main>`) |
+| `/train/routines/$id` | **56 px** | **0 px** | **21 px** | **0 px** | `MuscleMap` Back figure only (`UI-muscles`) |
+| `/train/programs` | 0 px | 0 px | 0 px | 0 px | Clean (`PageHeader` inside `<main>`) |
+| `/train/programs/$id` | **56 px** | **0 px** | **21 px** | **0 px** | `MuscleMap` Back figure only (`UI-muscles`) |
+| `/train/history` (Yesterday) | 0 px | 0 px | 0 px | 0 px | `overflow-clip` clips 49 px of date (Issue 12) |
+
+### Rows above the fold and margin (`390×844`)
+
+Measured on the seeded two-exercise workout with `Active session controls` confirmed hidden (`foldY = 787.0 px`,
+`headerBottom = 119.1 px`, logger back control `44×44` with `aria-label="Back to Train"`):
+
+| Browser | Wake lock | 7th row bottom | Rows | Margin |
+|---|---|---:|---:|---:|
+| `desktop-chromium` | Held | 763.6 px | **7** | **23.4 px** |
+| `desktop-chromium` | Off | 763.6 px | **7** | **23.4 px** |
+| `iphone-webkit` | Held | 757.6 px | **7** | **29.4 px** |
+| `iphone-webkit` | Off | 763.6 px | **7** | **23.4 px** |
+
+### Screenshots for Kavin
+
+**Ready for Kavin as Part B's final pictures.** Inspected the freshly retaken shots in `.shots/UI-refresh/B/`
+(`after/` 132 files, `after-long/` 6 files, `contact-sheet.png`, all timestamped after B8) against
+`ui-directions/.shots/directions/graphite-lavender/`:
+- `after/logger-390x844-light.png`, `-dark.png`, `-forced-dark.png`, `after/logger-1440x900-light.png`, and
+  `after-long/logger-390x844-light.png` show 7 full set rows above the tab bar with no redundant active-workout bar,
+  crisp lavender Duration KPI, `"Today · Screen awake"` subtitle, clean 2-line long-name wrap, and clear forced-colours
+  `Highlight` done bars.
+- `after/history-1440x900-light.png` and `-forced-dark.png` show the sticky `PageHeader`, `Card` inspector preview, and
+  `Edit workout` rendered in ButtonFace/ButtonText under forced colours.
+- `after/routines-1440x900-light.png`, `after/routine-detail-390x844-light.png`, `after/programs-1440x900-light.png`,
+  `after/program-detail-390x844-light.png`, `after/train-hub-390x844-light.png`, `-forced-dark.png`,
+  `after/train-hub-1440x900-light.png`, `after/finish-summary-320x700-light.png`, and `contact-sheet.png` all reflect
+  Part A + B8 cleanly with cohesive Graphite Lavender visual hierarchy.
