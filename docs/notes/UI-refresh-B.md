@@ -397,3 +397,43 @@ Notable shots:
 - Nothing needs Part A. UI-muscles' merge will turn the two map-only overflows to 0; then the finish-sheet test's map
   hiding and the route test's map allowance can go.
 
+## B9
+Task: round B9, re-review 2 of B8 (issues 12 and 13). No merges in this round (Part A's round 2 is under re-review)
+and no new screenshots (B10 retakes them). File:line refer to the B9 commit.
+
+### Items
+| # | Item | Outcome |
+|---|---|---|
+| 1 | Issue 12: workout row dates wrap | The hub's recent rows (`hub/TrainHubPage.tsx:205-210`) and the history rows (`history/HistoryPage.tsx:256-270`) have a wrapping header: `flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5`. The name is `min-w-0 flex-[1_1_5rem] truncate`, so it keeps truncating on one line and the date moves under it only when 5rem of name and the date do not fit. The date is `min-w-0` instead of `shrink-0`, and in History the pill-and-date group is `flex min-w-0 flex-wrap` (`:260`), so a date wider than the row wraps itself. The 5rem basis scales with root text, so at 100% text nothing wraps: the rows keep their 67 px (hub) and 87 px (history) height at 320 and 390 px, with the date beside the name (measured, and asserted at 390 px by the new test) |
+| 1b | Other `formatDayHeading` uses | Part B: `components/ExerciseHistoryPanel.tsx:153`, `history/HistoryPage.tsx:372` (inspector), `logger/WorkoutLoggerPage.tsx:1462` (header line) and `logger/WorkoutTimesDialog.tsx:200` (Sheet description) are plain wrapping text with no `shrink-0` or `nowrap`, so they need no change. Not Part B, same check, no change needed: `training/today/TrainingTodayCard.tsx:304` (a wrapping paragraph). The nutrition uses and `ui/DateStrip.tsx:113` are outside training and were not checked for this pattern |
+| 2 | Test | `e2e/ui-refresh-training.spec.ts:854` (desktop-chromium). It seeds a completed workout from yesterday (local noon) and one from today. Then, at 320×568 and 390×844 with 200% root text, on /train and /train/history it checks that the document's scrollWidth is at most its clientWidth (polled), and that every row's date is inside its row and not clipped (`scrollWidth <= clientWidth`). At 390 px and 100% text it also checks that each date shares the name's line |
+| 2b | Break-and-revert | With both row headers back to B8 (no wrap, `shrink-0`) and a fresh build, the test failed at its first check: `Error: /train page overflow at 320 px, 200% text … Expected: 0 Received: 41` (`ui-refresh-training.spec.ts:954`). After restoring the fix and rebuilding, it passes |
+| 3 | Issue 13: logger back link | `logger/WorkoutLoggerPage.tsx:1474` uses PageHeader's BACK recipe: `rounded-[var(--radius-sm)] text-fg-muted motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg`, with the 44×44 size, `-ml-2` and the accessible names unchanged. PageHeader is not edited |
+
+### Overflow at 200% text, before and after (desktop-chromium)
+"Page" is the document's scrollWidth minus clientWidth. "Date past row" is how far the "Yesterday · Mon, Dec 7" box reaches past its row. In History that part is cut off by the ul's `overflow-clip`, so the page reads 0 but the text is hidden.
+
+| Route, width | Before: page | Before: date past row | After: page | After: date past row |
+|---|---|---|---|---|
+| /train, 320 | 41 | 82 | 0 | none (8 px inside) |
+| /train, 390 | 0 | 12 | 0 | none (8 px inside) |
+| /train/history, 320 | 0 | 82 (81 cut by the clip) | 0 | none (24 px inside) |
+| /train/history, 390 | 0 | 12 (11 cut by the clip) | 0 | none (24 px inside) |
+
+"Today · Tue, Dec 8" also overflowed by 15 px at 320 before; after the fix it fits. After the fix the dates sit under the names, and no date is clipped inside itself.
+
+### Bundle
+`npm run check:bundle`: **184.46 KB gzip** initial route (raw 548.20 KB), preload lists 0.08 KB. That is within the 184.60 cap; the training pages are lazy.
+
+### Checks
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `LINT_BASE=99f9e82 npm run lint:changed` (4 files) | PASS |
+| `npm run format:check` | PASS |
+| Vitest: training-ui, training-logger, training-fixround, `history/hv1-dst` | 4 files, 43 tests PASS |
+| `npm run build`, `npm run check:bundle` | PASS, 184.46 KB |
+| `e2e/ui-refresh-training.spec.ts`, desktop-chromium, `--workers=1` | 21 passed (3.3 min) |
+| `e2e/training-logger.spec.ts`, desktop-chromium, `--workers=1` | 5 passed (42 s) |
+
+No unit test file changed; the Vitest files run are the ones that render the hub, the history list and the logger.
