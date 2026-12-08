@@ -52,10 +52,10 @@ import { Banner } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { ActionMenu, type ActionMenuItem } from '@/ui/Menu';
-import { NumberField } from '@/ui/NumberField';
 import { TextAreaField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { setToPutInput } from '../actions';
+import { RestPresetControl } from '../components/RestPresetControl';
 import { TRAINING_COPY } from '../copy';
 import {
   getLastSessionSets,
@@ -63,10 +63,11 @@ import {
   resolveExerciseIncrement,
   type ExerciseRecord,
 } from '../data';
+import { REST_CONTROL_COPY } from '../routines/copy';
 import { dismissPlannedOrder, undismissPlannedOrder, useDismissedOrders } from './dismissedOrders';
 import { nextAppendOrder, reservedOrderForIndex, warmupOrdersBefore } from './order';
 import { matchPreviousSet, prefillExerciseSlot, type PlannedRowPrefill } from './prefill';
-import { unlockRestAudio } from './restTimer';
+import { evaluateSupersetStep, resolveRestDurationSec, unlockRestAudio } from './restTimer';
 import { SetRow, type EditableCellField, type SetRowValues } from './SetRow';
 import { computeRpeBackoffLoad, topWorkingLoadOfSets } from '../progression/engine';
 import { PROGRAM_COPY } from '../progression/copy';
@@ -232,15 +233,21 @@ export function ExerciseSlotCard({
     setNoteDraft(slot.notes);
   }
 
-  const effectiveDefaultRest =
-    slot.restSec ?? pref?.restSec ?? settings.restDefaults[exercise?.restClass ?? 'compound'];
-  const [editingRest, setEditingRest] = useState(false);
-  const [restDraft, setRestDraft] = useState<number>(effectiveDefaultRest);
-  const [prevEffectiveRest, setPrevEffectiveRest] = useState<number>(effectiveDefaultRest);
-  if (prevEffectiveRest !== effectiveDefaultRest) {
-    setPrevEffectiveRest(effectiveDefaultRest);
-    setRestDraft(effectiveDefaultRest);
-  }
+  const fallbackRestSec = resolveRestDurationSec({
+    restClass: exercise?.restClass ?? 'compound',
+    slotRestSec: null,
+    prefRestSec: pref?.restSec ?? null,
+    restDefaults: settings.restDefaults,
+  });
+  const [restMenuOpen, setRestMenuOpen] = useState(false);
+  const supersetStep = useMemo(
+    () => evaluateSupersetStep(workout.exercises, slot.key),
+    [workout.exercises, slot.key],
+  );
+  const restRowNote =
+    slot.supersetGroup !== null && !supersetStep.shouldStartRest
+      ? REST_CONTROL_COPY.supersetAfterRoundNote
+      : undefined;
 
   // Per-row serialized write queue (keyed by order), plannedRowId -> created set UUID map,
   // and non-reserved orders freed by delete so Add set never reuses an order that Undo can restore.
@@ -857,8 +864,11 @@ export function ExerciseSlotCard({
     else if (id === 'replace')
       onOpenReplace(document.activeElement instanceof HTMLElement ? document.activeElement : null);
     else if (id === 'superset') onToggleSuperset();
-    else if (id === 'rest') setEditingRest((prev) => !prev);
-    else if (id === 'note') setEditingNote((prev) => !prev);
+    else if (id === 'rest') {
+      window.setTimeout(() => {
+        setRestMenuOpen(true);
+      }, 0);
+    } else if (id === 'note') setEditingNote((prev) => !prev);
     else if (id === 'pain') void handleFlagPain();
     else if (id === 'remove') onRemoveSlot();
   };
@@ -938,6 +948,19 @@ export function ExerciseSlotCard({
         ) : null}
       </div>
 
+      {/* Visible rest-timer row directly under the exercise header (TR-14) */}
+      <RestPresetControl
+        value={slot.restSec}
+        defaultRestSec={fallbackRestSec}
+        exerciseName={accessibleName}
+        isDisabled={readOnly}
+        isOpen={restMenuOpen}
+        onOpenChange={setRestMenuOpen}
+        onChange={(restSec) => onUpdateSlotMeta({ restSec })}
+        variant="row"
+        {...(restRowNote ? { note: restRowNote } : {})}
+      />
+
       {/* Progression paused banner (PG-6) */}
       {pref?.progressionPaused ? (
         <Banner variant="warning">
@@ -990,59 +1013,6 @@ export function ExerciseSlotCard({
               onPress={() => {
                 setNoteDraft(slot.notes);
                 setEditingNote(false);
-              }}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Inline rest override editor */}
-      {editingRest ? (
-        <div className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
-          <NumberField
-            label="Rest timer for this exercise (seconds)"
-            value={restDraft}
-            onChange={setRestDraft}
-            minValue={0}
-            maxValue={3600}
-            step={15}
-            unit="s"
-            formatOptions={{ useGrouping: false }}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="primary"
-              size="sm"
-              onPress={() => {
-                void (async () => {
-                  const ok = await onUpdateSlotMeta({
-                    restSec: Math.max(0, Math.min(3600, Math.round(restDraft))),
-                  });
-                  if (ok) setEditingRest(false);
-                })();
-              }}
-            >
-              Save rest
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onPress={() => {
-                void (async () => {
-                  const ok = await onUpdateSlotMeta({ restSec: null });
-                  if (ok) setEditingRest(false);
-                })();
-              }}
-            >
-              Use default
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                setEditingRest(false);
               }}
             >
               Cancel

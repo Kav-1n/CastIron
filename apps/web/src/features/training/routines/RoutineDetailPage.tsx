@@ -5,22 +5,25 @@
  * - Live UUID edits the routine.
  * - Unknown or tombstoned UUID renders an accessible not-found state.
  */
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
-import { useRecord } from '@/db';
+import { useRecord, useSettings } from '@/db';
+import { formatDuration } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { pushToast } from '@/ui/Toast';
-import { useActiveWorkout } from '../data';
+import { useActiveWorkout, useAllExercises, useExercisePrefsMap } from '../data';
 import { useGyms, useSubstitutionLookup } from '../gyms';
 import { startWorkoutFromRoutine } from '../programs/actions';
 import { findUnfittingRoutineSlots } from '../programs/adapt';
 import { StartRoutineSheet } from '../programs/StartRoutineSheet';
 import { PROGRAM_COPY, ROUTINE_COPY, type ReadinessScore } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
+import { ROUTINE_ESTIMATE_COPY } from './copy';
 import { activeRoutineFolders, useRoutines } from './data';
+import { createRoutineRestResolver, estimateRoutineDurationSec } from './estimate';
 import { RoutineEditorView } from './RoutineEditorView';
 
 export function RoutineDetailPage() {
@@ -38,8 +41,44 @@ export function RoutineDetailPage() {
   const routine = useRecord('routines', isNew || !id ? null : id);
   const allRoutines = useRoutines();
   const activeWorkout = useActiveWorkout();
+  const settings = useSettings();
+  const { byId: exercisesById } = useAllExercises();
+  const prefsMap = useExercisePrefsMap();
   const { active: activeGym } = useGyms();
   const lookup = useSubstitutionLookup();
+
+  const [liveEstimateState, setLiveEstimateState] = useState<{
+    readonly routeKey: string;
+    readonly sec: number | null;
+  } | null>(null);
+  const routeKey = isNew ? 'new' : routine ? `${routine.id}:${routine.hlc}` : (id ?? '');
+
+  const handleEstimateChange = useCallback(
+    (sec: number | null) => {
+      setLiveEstimateState({ routeKey, sec });
+    },
+    [routeKey],
+  );
+
+  const restForSlot = useMemo(
+    () =>
+      createRoutineRestResolver({
+        exercisesById,
+        prefsById: prefsMap,
+        restDefaults: settings.restDefaults,
+      }),
+    [exercisesById, prefsMap, settings.restDefaults],
+  );
+
+  const savedEstimateSec = useMemo(() => {
+    if (isNew || !routine || routine.deleted) return null;
+    return estimateRoutineDurationSec(routine.exercises, { restFor: restForSlot });
+  }, [isNew, restForSlot, routine]);
+
+  const headerEstimateSec =
+    liveEstimateState && liveEstimateState.routeKey === routeKey
+      ? liveEstimateState.sec
+      : savedEstimateSec;
 
   const [startSheet, setStartSheet] = useState<{
     readonly open: boolean;
@@ -101,9 +140,16 @@ export function RoutineDetailPage() {
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           <span>Routines</span>
         </Link>
-        <h1 className="m-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg">
-          {isNew ? ROUTINE_COPY.newRoutine : routine ? routine.name : 'Routine'}
-        </h1>
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <h1 className="m-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg">
+            {isNew ? ROUTINE_COPY.newRoutine : routine ? routine.name : 'Routine'}
+          </h1>
+          {headerEstimateSec !== null ? (
+            <span className="shrink-0 text-[length:var(--text-xs)] font-medium text-fg-muted tabular-nums">
+              {ROUTINE_ESTIMATE_COPY.aboutDuration(formatDuration(headerEstimateSec, 'summary'))}
+            </span>
+          ) : null}
+        </div>
       </header>
 
       <div className="mx-auto w-full max-w-[840px] p-4 lg:p-6">
@@ -150,6 +196,7 @@ export function RoutineDetailPage() {
             onCancel={() => {
               void navigate({ to: '/train/routines' });
             }}
+            onEstimateChange={handleEstimateChange}
           />
         )}
       </div>
