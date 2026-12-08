@@ -1010,6 +1010,80 @@ test.describe('UI-refresh Part B: exercise library, detail and glyph discs (B11)
     ).toBeVisible();
   });
 
+  for (const status of ['active', 'completed'] as const) {
+    test(`[TR-6] the ${status === 'active' ? 'logger' : 'History workout'} card name breaks only between words at 320 px with 200% text, and the disc steps aside only there`, async ({
+      page,
+    }) => {
+      await seedTwoExerciseWorkout(page, 'Upper A', status);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openLogger(page);
+      const disc = page.locator(
+        'main section[data-ui="card"] [data-testid="exercise-glyph-badge"]',
+      );
+      await expect(disc.first()).toBeVisible({ timeout: 15_000 });
+      await page.waitForLoadState('networkidle');
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const doc = document.documentElement;
+              const cards = [
+                ...document.querySelectorAll<HTMLElement>('main section[data-ui="card"]'),
+              ].filter((card) => card.querySelector('h2') !== null);
+              return {
+                page: Math.max(0, doc.scrollWidth - doc.clientWidth),
+                // Only the exercise cards on screen (the desktop history pane is display: none here).
+                cards: cards
+                  .filter((card) => card.getClientRects().length > 0)
+                  .map((card) => {
+                    const h2 = card.querySelector('h2');
+                    const broken: string[] = [];
+                    const walker = document.createTreeWalker(h2 ?? card, NodeFilter.SHOW_TEXT);
+                    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                      const text = node.textContent ?? '';
+                      for (const match of text.matchAll(/\S+/g)) {
+                        const range = document.createRange();
+                        range.setStart(node, match.index);
+                        range.setEnd(node, match.index + match[0].length);
+                        const tops = new Set(
+                          [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+                        );
+                        if (tops.size > 1) broken.push(match[0]);
+                      }
+                    }
+                    const badge = card.querySelector('[data-testid="exercise-glyph-badge"]');
+                    return {
+                      broken,
+                      disc: badge ? badge.getBoundingClientRect().width : -1,
+                    };
+                  }),
+              };
+            }),
+          { message: `${status} logger card at 320 px, 200% text` },
+        )
+        .toEqual({
+          page: 0,
+          cards: [
+            { broken: [], disc: 0 },
+            { broken: [], disc: 0 },
+          ],
+        });
+      // At 390 px the band is wide enough for the disc even with 200% text.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(disc.first()).toBeVisible();
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '';
+      });
+      // Back at 100% text the disc returns, even at 320 px.
+      await expect(disc.first()).toBeVisible();
+    });
+  }
+
   test('[TR-6] the exercise detail back link never overlaps the title, and nothing overflows, at 320 and 390 px with 200% text', async ({
     page,
   }) => {

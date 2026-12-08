@@ -297,6 +297,7 @@ On `Kav1n/ui-refresh-b`, pushed to `origin/Kav1n/ui-refresh-b`:
 On `Kav1n/ui-refresh-b11` (pushed to `origin/Kav1n/ui-refresh-b11`):
 - `63b1bbe` merge of `origin/Kav1n/ui-glyphs` at `e4b9761`.
 - `031d268` B5 code; `c341984` B6 code; `31c0c05` and `07f97ac` B11 tests; the commit after it: the "B11" section.
+- B11 polish: `79f8cf4` M1 fix; `c15b5ed` M1 test; the commit after it: the "B11 polish (M1, M2)" sub-section.
 
 ## B8
 Task: round B8 of the UI-refresh spec, after Part A's `ed559cd`. File:line refer to the B8 commit `ee5bad4` unless
@@ -677,3 +678,100 @@ ui-refresh-training (25 passed). The scratch tree is not pushed. Everything is u
   bands, so the disc is set off only by its `border-line` ring. Passing a different background through `className`
   would conflict with the badge's own utility, and `MovementGlyph.tsx` is not mine to edit. If Kavin wants more
   contrast, UI-glyphs could add a surface prop.
+
+### B11 polish (M1, M2)
+The B11 review (`docs/notes/UI-refresh-B11-review.md` at `2dc3fe1` on `Kav1n/ui-refresh-b-review`) found 0 blocking,
+0 major, 2 minor and 2 nits. This round fixes the two minor items on `Kav1n/ui-refresh-b11`, with new commits on top of
+`e5b8e42`. N1 (disc fill on the sunken band) and N2 (inline detail labels, routine-editor wrap at 390 px) are left as
+they are, as asked.
+
+**M1, logger card name at 320×700 with 200% text** (`logger/ExerciseSlotCard.tsx`, `79f8cf4`)
+- The band is a size container (`@container`), and the 40 px disc and its loading placeholder carry
+  `@max-[8rem]:hidden`. Below an 8rem band the decorative disc steps aside and the name gets the full width. The
+  disc is `aria-hidden`, so hiding it changes nothing for assistive technology. No change to `MovementGlyph.tsx`.
+- **Threshold from measurements.** The band's content width at 200% text (`desktop-chromium` and `iphone-webkit`
+  give the same figures):
+
+  | Viewport | Band content width | Before: words split | After: disc |
+  |---|---|---|---|
+  | 320 px | 222 px = 6.94rem | Barbell, Bench, Press | hidden |
+  | 340 px | 242 px = 7.56rem | Barbell | hidden |
+  | 360 px | 262 px = 8.19rem | none | shown |
+  | 375 px | 277 px = 8.66rem | none | shown |
+  | 390 px | 292 px = 9.13rem | none | shown |
+  | 430 px | 332 px = 10.38rem | none | shown |
+
+  At 100% text the band is 16.88rem at 320 px and 21.25rem at 390 px, so the disc always shows there. The review
+  suggested about 10rem; that would have hidden the disc at 390 px with 200% text (9.13rem), which the task keeps, so
+  I chose 8rem, between the last width that splits a word (7.56rem) and the first that does not (8.19rem).
+- **320×700, 200% text, before (`e5b8e42`) and after** (first card "Barbell Bench Press"; the second card,
+  "Barbell Back Squat", in brackets). Same on Chromium and WebKit:
+
+  | | h2 width | Lines | Words split | Band height | Disc |
+  |---|---|---|---|---|---|
+  | Before | 74 px | 6 (5) | Barbell, Bench, Press (Barbell, Squat) | 354.5 px (317.3) | 40 px |
+  | After | 130 px | 3 (3) | none (none) | 214.2 px (214.2) | hidden |
+
+  The after figures match the pre-glyph base `0799dfe` the reviewer measured (130 px, 3 lines, 214 px). At 340 px
+  with 200% text the name went from 94 px, 4 lines, "Barbell" split, 251.3 px band, to 150 px, 3 lines, no split,
+  214.2 px.
+- **Phone History view:** a completed workout opens in the same read-only logger card, and gives the same figures
+  (measured with a completed workout at every width above).
+- **390×844, wake lock held, unchanged on Chromium and WebKit:** bands 56 px, name block 35 px, disc 40 px. "Upper A":
+  7th row bottom 763.6 px, fold 787, **7 rows, 23.4 px margin**. 62-character name: 786.6 px, **7 rows, 0.4 px
+  margin**.
+- **Overflow:** page overflow 0 px on the active logger and the phone History workout at 320, 340, 360, 375, 390 and
+  430 px with 100% and 200% text (Chromium and WebKit).
+
+**New test** (`e2e/ui-refresh-training.spec.ts:1014`, `c15b5ed`), run for the active logger and for a completed
+(History) workout: at 390×844 with 100% text the card disc is visible; at 320×700 with 200% text no word of either
+card title has client rects on more than one line, the disc measures 0 px and the page does not overflow; at 390 px
+with 200% text the disc is visible again; back at 100% text it returns at 320 px. Cards are counted only when on
+screen (the desktop History pane is in the DOM but `display: none` on a phone).
+- **Break and revert:** I put `ExerciseSlotCard.tsx` back to `e5b8e42` and rebuilt. Both tests failed, as expected:
+  `Error: active logger card at 320 px, 200% text` with `broken: ["Barbell", "Bench", "Press"], disc: 40` and
+  `broken: ["Barbell", "Squat"], disc: 40`, and the same for the completed workout (`2 failed`). With the fix
+  restored and rebuilt: `2 passed`.
+
+**M2, routine-detail shots captured the map skeleton** (`.shots/UI-refresh/B11/tools/train.shots.ts`, not committed)
+- `shot()` now waits, before every screenshot, until no `[data-muscle-map-placeholder]` is in the page and every
+  `[data-ui="muscle-map"]` holds its drawn `svg.muscle-map-svg`. Exercise detail, routine detail and program detail
+  also wait for `main [data-ui="muscle-map"] svg.muscle-map-svg` after navigation.
+- History workout detail now opens by going to the row's link rather than clicking it; with 200% text and forced
+  colours the click sat under the sticky header and the run hung.
+- I retook the whole pack rather than a subset, so every shot comes from the same build and has passed the map
+  guard. The scratch tree is this branch at `c15b5ed` merged with the batch 12 candidate (`e6d27c0`) and
+  `origin/Kav1n/k60-pageheader` (`55affc4`); it builds at 184.77 KB and is not pushed. `after/` now holds 50 files:
+  - every page at 390×844 and 1440×900 in light and dark (38 files), including
+    `history-detail-390x844-{light,dark}`; `routine-detail-390x844-{light,dark}` now show the drawn volume map;
+  - 200% text at 320×700: `{logger,history-detail,exercises,exercise-detail}-320x700-text200-{light,dark}`. In
+    `logger-320x700-text200-*` the first card reads "Barbell / Bench / Press" on whole words with no disc;
+  - forced colours: `logger-{390x844,1440x900}-forced-{light,dark}`;
+  - `contact-sheet.png` rebuilt from these, with `logger-320x700-text200-dark` added to the last row.
+
+  I looked at every map shot on the contact sheet and at the 390 logger, History detail and 320 logger shots one by
+  one; no skeleton is left.
+- Pre-existing, not part of this round: at 320×700 with 200% text the KPI strip's duration ("27:05") breaks inside
+  the number. It was the same on `e5b8e42`.
+
+**Bundle:** `npm run check:bundle` on this branch: **184.82 KB gzip**, +0.00 KB over `e5b8e42` (the change is two
+class names and the container rule in the CSS, which `check:bundle` does not count). On the merged shots tree:
+184.77 KB.
+
+**Checks**
+| Check | Result |
+|---|---|
+| `npx prettier --check` on the changed files | PASS |
+| `npm run typecheck` | PASS (0 errors) |
+| `LINT_BASE=e5b8e42 npm run lint:changed` | `linting 2 changed file(s)` PASS |
+| Vitest: training-logger, `logger/hv1-integration`, training-fixround, `history/hv1-dst`, `routines/hv2-integration` | `Test Files 5 passed (5)`, `Tests 39 passed (39)` |
+| `npm run build`, `npm run check:bundle` | PASS, 184.82 KB |
+| `e2e/ui-refresh-training.spec.ts`, desktop-chromium | `27 passed (4.5m)` |
+| `e2e/training-glyphs.spec.ts`, desktop-chromium | `4 passed (25.3s)` |
+| iphone-webkit (`nice -n 10`, `--trace=off`): `-g "card name breaks only\|40 px disc\|two-exercise workout"` | `4 passed (26.1s)`, `rows-above-fold: 7` |
+| Break and revert of `ExerciseSlotCard.tsx` (desktop-chromium) | `2 failed` without the fix, `2 passed` with it |
+
+All Playwright runs used one spec file each, `--workers=1`, under `timeout` and `nice -n 10`, on port 4959, against
+one production build. The measurement specs were temporary and are not committed.
+
+**Commits:** `79f8cf4` M1 fix; `c15b5ed` M1 test; the commit after it: this sub-section. All three are pushed to `origin/Kav1n/ui-refresh-b11`.
