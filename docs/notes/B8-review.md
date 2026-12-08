@@ -139,3 +139,126 @@ This matches the author's attribution table in `docs/notes/B8.md` (Shell and upd
 - Coverage: not run. New branches in `features/settings` and `features/account` all have tests (`authGuard` through `account.test.tsx`, CSV and share branches above, diagnostics via `settings-screens.test.tsx`), so I see no risk to the 80% line thresholds; the gate still enforces them.
 - `features/today/TodayPage.tsx` and `TodaySyncBadge.tsx` are outside B8's usual paths; covered by coordinator message `msg_cda522187efa` (author's note).
 - Probe scripts live in /tmp (`rr1-probe/`), not in the repo.
+
+---
+
+## Re-review 2
+
+VERDICT: FIX NEEDED
+
+Reviewed `Kav1n/b8-settings` fix round 2 (`76c311e`, code at `bdcdda8`) merged into this branch (`b2ffc07`, clean merge). Open: **0 blockers, 1 major (13), 1 minor (14), 2 nits (10 still open, 15)**. Issue 8 is partly fixed (its remaining part is tracked in 13). Issues 7, 9, 11 and 12 are fixed. The major is new: the Today heading is cut off on a 390 px phone because of the badge row. It is not in the earlier rounds' checks, so it is not a regression of fix round 2, but fix round 2's measurements (`h1` width 87.95 px) recorded it without noticing.
+
+### Checks run (no full CI, no coverage, no queue)
+
+| Check | Result |
+| --- | --- |
+| `prettier --check` on the 12 fix-round-2 files | PASS (exit 0) |
+| `npm run lint:changed` (75 files) | exit 0 |
+| `npm run typecheck` | exit 0 |
+| Vitest, `app`, `features/settings`, `features/account`, `features/today`, `lib`, `sync` (2 workers, nice) | 39 files, **398/398 passed** (author: same) |
+| `npm run build` + `check:bundle` | exit 0, **186.84 KB** gzip (author: same) |
+| E2E desktop-chromium, one spec per run, `--workers=1` | shell 19/19, account-flows 6/6, settings-general 3/3, about-diagnostics 3/3, data-portability 2/2, sync 4 passed + 1 skipped |
+| E2E iphone-webkit, `nice -n 10`, `--workers=1` | shell 19/19, first run, no retries |
+| `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` | clean (tree `1dbc4b93`), no conflict |
+| Merge resolution (`4681b1c`) | `git diff Kav1n/feat-fitness-nutrition-app HEAD` touches only B8 files plus docs that integration added after `01b61ac`. `vitest.config.ts` has the B7b `features/progress`, B8 `features/settings` and `features/account` lines. `vite.config.ts` differs from integration only by the `__APP_VERSION__` and `__BUILD_HASH__` defines. No B7b, P1 or B6b-2 behaviour dropped that I could find. |
+
+### Bundle (gzip, `check:bundle`, my own build of `b2ffc07`)
+
+| Item | Value |
+| --- | --- |
+| Total | **186.84 KB** (raw 539.05 KB) |
+| Integration `01b61ac` (coordinator's number) | 185.01 KB |
+| Change | **+1.83 KB** (author: +1.83) |
+| Cap (`01b61ac` + 3.50 KB) | 188.51 KB, so **1.67 KB under** |
+| Headroom under 200 KB | 13.16 KB |
+| Preload lists | 0.08 KB (`routes-CQrCW9ZR.js`) |
+| Not in the initial-route list | `SidebarSyncBadge`, `SyncBadge`, `SyncBadgePopover`, `TodaySyncBadge`, `UpdateDeferralHost`, `updateDeferral`. All six exist in `dist/assets`; none of them is listed. |
+| Still in the list | `Shell` 5.23, `commands` 7.47, `training` 0.92, `hosts` 0.62, `pwa` 2.63, `log` 0.82 |
+
+My number equals the author's to the hundredth, and the coordinator's baseline plus the author's delta gives the same total, so I did not rebuild a baseline. The `training-*.js` chunk (follow-up 1 in the author's note) is still on the initial route.
+
+### Status of issues 7 to 12
+
+7. **Lazy-chunk failures (major): FIXED.**
+   - Code: `app/Shell.tsx:42-49` (`SidebarSyncBadgeFallback`), `:51-62` (`InertBoundary`), `:64-87` (`UpdateDeferralFallback`), `:104-139` (`.catch` in both builders, one `lazy_chunk_failed` warn per chunk via module flags), `:382-403` (sidebar boundary and Suspense), `:476-485` and `:577-593` (host). `features/today/TodayPage.tsx:37-47`, `:49-59`, `:67-81`, `:243-259` (same pattern, area `today`).
+   - Probe (own server on the production build, Chromium, `serviceWorkers: 'block'`, route-abort of one chunk per run), 1440x900 and 390x844:
+
+     | Aborted chunk | Navigation | Today `h1` | "Something went wrong" | Reserved box | Toast / live text | Diagnostics ring |
+     | --- | --- | --- | --- | --- | --- | --- |
+     | `SidebarSyncBadge` at 1440 | sidebar visible | yes | 0 | sidebar placeholder 215x44 | none | `app.lazy_chunk_failed {chunk: SidebarSyncBadge}` once |
+     | `SyncBadge` at 1440 | sidebar visible | yes | 0 | sidebar placeholder 215x44 | none | sidebar once, today once |
+     | `TodaySyncBadge` at 1440 | sidebar visible | yes | 0 | real sidebar badge 215x44 | none | `today.lazy_chunk_failed` once |
+     | `SidebarSyncBadge` at 390 | tab bar visible | yes | 0 | request never made (issue 9); Today badge 118x44 | none | none for sidebar |
+     | `SyncBadge` at 390 | tab bar visible | yes | 0 | Today placeholder 118x44 | none | `today.lazy_chunk_failed` once |
+     | `TodaySyncBadge` at 390 | tab bar visible | yes | 0 | Today placeholder 118x44 | none | `today.lazy_chunk_failed` once |
+
+     No `pageerror` in any run. Logs were read from the IndexedDB `diagnostics` store (the only `pwa.register.failed` warn in each run comes from `serviceWorkers: 'block'`, expected).
+   - The host chunk cannot mount in a probe without a waiting update, so its evidence is the unit test (`Shell.test.tsx:766`, "survives rejected SidebarSyncBadge and UpdateDeferralHost imports, logs warn once each, and releases deferral so Update ready toast shows") plus mutation M4 below.
+   - Mutations (each restored; `git status` clean after the runs), vitest on the matching test file:
+
+     | Mutation | Result |
+     | --- | --- |
+     | M1 sidebar `.catch` throws instead of returning the fallback | 15/15 pass (the boundary still catches the rejection) |
+     | M3 `InertBoundary` always renders children | 15/15 pass (the `.catch` still handles the import failure) |
+     | **C1 = M1 + M3** | **1 failed**, 14 passed |
+     | M2 host `.catch` throws | 15/15 pass (boundary fallback is the same `UpdateDeferralFallback`) |
+     | **C3 = M2 + M3** | **1 failed** |
+     | **M4 remove `setUpdateDeferred(false)` in `UpdateDeferralFallback`** | **1 failed** (`expected true to be false`) |
+     | M5 remove `updateDeferralHostFailed = true` | 15/15 pass (nothing pins that flag, see nit in 14) |
+     | M6 Today `.catch` throws | 6/6 pass (boundary covers it) |
+     | M7 Today boundary renders children | 6/6 pass (`.catch` covers it) |
+     | **C2 = M6 + M7** | **1 failed** |
+
+     So the pair of guards is pinned, and each guard alone is redundant for an import failure. The boundary exists for render-time errors, and no test throws at render time (see 14).
+   - The boundaries wrap only the lazy badge or host and their Suspense. An error inside is **not logged** (see 14).
+
+8. **Phone Today header shift (minor): PARTLY FIXED.**
+   - Signed-out (Local only) state: fixed. iphone-webkit at 390x844, `TodaySyncBadge` held with `page.route`, then released: heading `{x16, y17.5, w87.95, h33}`, Customize `{x115.95, y12, w131.92, h44}`, Quick actions `{x16, y85, w358, h160}`, identical before and after (0.00 px on every field). The new test `e2e/shell.spec.ts:544` passes on desktop-chromium and iphone-webkit.
+   - The test does fail when the fallback is narrowed. I did not rebuild `dist` (a rebuild would race the E2E runs); I emulated the narrowing at run time on the production build: with the held fallback forced to 44 px wide, releasing the chunk moves Customize by **-74.1 px** and the heading by -74.1 px, far beyond the test's 1 px tolerance on `x` and `width`. This is an emulation, not a source mutation.
+   - Other states: the badge width depends on the label, and the header is `justify-between` with a `shrink-0` group on the right, so any label other than "Local only" moves Customize and resizes the heading. I could not sign in through a fixture here, so I swapped the label text in the loaded badge at 390 px (DOM edit, an approximation of the real badge): Synced +19 px, Sign in to sync -31.6 px, Retrying sync -24.8 px, Sync needs attention -75.7 px, Update required -43 px on Customize's `x`. This is the main part of issue 13.
+
+9. **Phones download the desktop sidebar badge chunk (nit): FIXED.**
+   - `app/useIsDesktop.ts` (`useSyncExternalStore`, `matchMedia('(min-width: 1024px)')`, unsubscribes on cleanup) is shared: `SettingsHost.tsx:8,56` and `Shell.tsx:40,306` use it. `DesktopSidebar` renders the lazy badge only when `isDesktop`.
+   - Probe: at 390 px, load to idle requests `TodaySyncBadge` and `SyncBadge` only, **no `SidebarSyncBadge`**. At 1440 px `SidebarSyncBadge` and `SyncBadge` are requested and the sidebar badge renders ("Sync status", one button in the sidebar). `/settings` at 390 shows the section list; at 1440 the split pane with the first section ("Units & Display", "Measurement units", "Calendar", "On this device", "Related"). Unchanged.
+   - Test: `Shell.test.tsx:652` (the author's note names it differently).
+
+10. **No-throw assertion on register failure (nit): NOT FIXED (assertion added but it does not catch the regression).**
+    - `app/pwa.test.ts:84-113` now has `expect(() => registerServiceWorker()).not.toThrow()`, the log check, and an `unhandled` list fed by `process.on('unhandledRejection')` and `window` `unhandledrejection`, asserted empty.
+    - Mutation: re-throw in the `.catch` of `registerServiceWorker` (`pwa.ts` after the `register.failed` log). Result: **12/12 tests pass**; vitest exits 1 only through its own "Unhandled Rejection: Error: nope" report. The new `expect(unhandled).toEqual([])` runs before Node emits the rejection event, so it never sees it. Same outcome as in re-review 1, so the added code does nothing.
+    - Fix: `await new Promise((r) => setTimeout(r, 0))` (or `vi.waitFor` on `unhandled.length`) before asserting, then re-run the mutation. Dropping the log fails the log check (M9: 1 failed), as before.
+    - The note's description of the test (`await expect(Promise.resolve().then(...)).resolves.toBeUndefined()`, "flushed microtasks twice") does not match the file; the file has `await expect(Promise.resolve()).resolves.toBeUndefined()`, which asserts nothing.
+
+11. **Attention-code contract test (nit): FIXED, with the test-only export kept for a stated reason.**
+    - `app/Shell.test.tsx:837`, "classifies every sync/engine STATUS_COPY and attention errorCopy entry without falling back to other", iterates `Object.values(STATUS_COPY)` (imported from `@/sync/engine`, `:17`) and three `errorCopy` wire codes. A seventh `STATUS_COPY` entry is now checked automatically. `errorCopy` is a function, not a map, so the three-code list is acceptable.
+    - `features/settings/index.ts:51` still exports the async `classifySyncAttentionMessage` wrapper, used only by this test. The note gives the reason (the feature-layer lint rule bans `features/` importing `@/sync/engine`, and `STATUS_COPY` is not in `sync/index.ts`). Kept export with a reason: nit at most, accepted.
+
+12. **About page licence line (addition): FIXED.**
+    - `features/settings/about/AboutPage.tsx:~70-88`: card "Software licence" with `SETTINGS_COPY.aboutCastironLicense` and a link "Read the licence". It sits directly above "Legal & technical", which holds "Data sources & licences" (probe: link at y 1031, "Data sources" row at y 1139 at 390 px; 792 and 900 at 1440 px).
+    - Probe: `href` `https://www.gnu.org/licenses/agpl-3.0.html`, `target="_blank"`, `rel="noopener noreferrer"`. Link box **116.3x44 px** at both 390 and 1440 (at least 44x44). Page text still contains the Open Food Facts (ODbL) and USDA (public domain) lines (the diff only adds the card).
+    - axe (wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa, best-practice) on `/about` at 390 and 1440: **0 violations**; `about-diagnostics` E2E also passes.
+    - Text is in `features/settings/copy.ts` (title, licence line, label, href); test at `settings-screens.test.tsx` (~388-396: text, href, target, rel). The three strings are listed under "Copy for content.md" in the note (the href is shown next to the label).
+
+### New issues (most severe first)
+
+13. **MAJOR: the Today heading is cut off on a 390 px phone, and its width and the Customize position depend on the sync label.**
+    - The header (`TodayPage.tsx:~243-259`) is `flex justify-between gap-3`: `h1` (`min-w-0 truncate`) on the left, a `shrink-0` group (Customize button + the always-visible phone badge) on the right. At 390 px the group takes 132 + 8 + 118 px, leaving the `h1` **88 px** of the 216 px that "Today · Tue, Dec 8" needs. Rendered text: "Toda…" (screenshot at `.shots/rr2-probe/today-390-local.png`, local only, not committed). The author's fix-round-2 table records `h1` width 87.95 px without noting that this is a truncated title. On the integration branch (no badge) the group is only Customize, so the heading has about 214 px.
+    - With the real labels the heading is worse (DOM label swap at 390 px, heading width): Synced 107 px, Update required 45 px, Sign in to sync 56 px, Retrying sync 63 px, **Sync needs attention 12 px (heading effectively gone)**. At 360 px: Local only 58 px, Sync needs attention **0 px**. At 430 px: 128 px with Local only.
+    - The e2e test passes because it only asserts that the heading box does not move and that the heading is "visible" (a 12 px box is visible).
+    - Customize also shifts by 19 to 76 px when the label changes (see issue 8), which is the layout-shift problem again for signed-in users after the first sync status change.
+    - Fix options (author's choice): make the phone badge an icon-only 44x44 control with the label in the accessible name, or move the badge to its own row or into the status area below the header, or use a shorter heading ("Tue, Dec 8") with the label in `aria-label`. Add a test at 390 and 360 px that asserts the `h1` is not truncated (`scrollWidth <= clientWidth`) in at least two labels.
+    - Why major: the primary screen on the primary phone viewport (AGENTS.md: 390x844) shows a clipped title, and the state that matters most to a user (sync needs attention) removes it.
+
+14. **MINOR: the lazy boundaries swallow render errors without logging them, and render-time failures are untested.**
+    - Both `InertBoundary` (`Shell.tsx:51-62`) and `InertBadgeBoundary` (`TodayPage.tsx:49-59`) implement only `getDerivedStateFromError`, with no `componentDidCatch` and no `log()` call. If the loaded `SidebarSyncBadge`, `TodaySyncBadge` or `UpdateDeferralHost` throws while rendering, the user sees the placeholder and diagnostics see nothing (the ring only gets the import-failure warn from the `.catch`). The dispatch asked that an error inside the boundary be logged.
+    - No test throws at render time: M3 and M7 pass (see issue 7 table). Add `componentDidCatch(error)` that calls `log('warn', area, 'lazy_render_failed', { chunk, error: errorCode(error) })`, and one unit test per boundary with a component that throws.
+    - Nit inside this issue: M5 (removing `updateDeferralHostFailed = true`) is undetected, so the "do not re-defer after a failed host chunk" branch is unpinned. A second update after a host-chunk failure should be asserted not to set the deferral.
+
+15. **NIT: desktop widths still fetch the phone Today badge chunk.** At 1440 px the probe saw `TodaySyncBadge-*.js` requested (the wrapper is `lg:hidden`, but `LazyTodaySyncBadge` is still mounted). It is about a 0.2 KB chunk and its content is hidden, but issue 9's fix (`useIsDesktop`) could be applied here as well: render the phone badge only when `!isDesktop`.
+
+### Other findings
+
+- Listener leaks: none. `useIsDesktop` removes its `change` listener on cleanup; `Shell` and `SettingsHost` each hold one subscription to the same query, which is fine. No layout shift at lg: the sidebar placeholder is 215x44, equal to the loaded badge.
+- Coverage thresholds for `features/settings` and `features/account`: not run (no coverage runs allowed). The new branches in this round are the About card (tested) and nothing else in those folders; I see no risk to the 80% lines.
+- Author's note, test names: item 9 and item 10 test names/descriptions do not match the files (see issue 10 and 9). The note's `Shell.test.tsx` 15/15 and `TodayPage.test.tsx` 6/6 match my run.
+- `e2e/support/sync-harness.ts` and `sync/testing/e2eSync.ts` are deleted by B8's `752993f`; integration still has them. `merge-tree` is clean and nothing on this branch imports them. Mentioned so the coordinator knows B8 removes them when it merges.
+- Probe scripts live in `.shots/rr2-probe/` (ignored, not in the repo); mutation runs and logs are in `/tmp/rr2-*`.
