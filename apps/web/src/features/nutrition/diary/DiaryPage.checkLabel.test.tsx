@@ -153,4 +153,12 @@ describe('Check the label on a diary entry', () => {
     expect(within(sheet).queryByText(LIBRARY_COPY.checkLabelBanner)).toBeNull();
     expect(within(sheet).queryByRole('button', { name: LIBRARY_COPY.checkLabelFix })).toBeNull();
   });
+
+  it('disables Fix for a read-only entry from a newer app version', async () => {
+    entries = [{ ...flaggedEntry('off:4006381333931', true), v: 2 }];
+    render(<DiaryPage day={DAY} />);
+    const sheet = await openSheet();
+    expect(within(sheet).getByText(LIBRARY_COPY.checkLabelBanner)).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: LIBRARY_COPY.checkLabelFix })).toBeDisabled();
+  });
 });
