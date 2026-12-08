@@ -1,0 +1,484 @@
+/**
+ * Workout Finish Summary Sheet (PRD TR-9, PR-1; B6a deliverable 11 & 20).
+ *
+ * Shows:
+ * - duration, working sets, total volume in user's unit (`workoutStats`);
+ * - PRs hit against history before this workout (`workoutPrs`);
+ * - muscles worked on `MuscleMap`;
+ * - Strength Score before → after (`toScoredSets` + `strengthScore` + `compareStrengthScores`),
+ *   naming newly scored groups, showing `"Building · n/5 groups"` below 5/5 coverage, or calmly
+ *   linking to `/targets` when equation sex or bodyweight is missing;
+ * - `"Save as new routine"` guarded by `canSaveWorkoutAsRoutine` (≤ 30 slots & `worstCaseWorkoutBytes`).
+ */
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { Trophy } from 'lucide-react';
+import { toKg, type ExerciseId, type Muscle, type TableRecord } from '@castiron/core/schema';
+import {
+  compareStrengthScores,
+  strengthScore,
+  workoutPrs,
+  workoutStats,
+  type HistorySet,
+} from '@castiron/core/training';
+import { listAll, listByIndex, useSettings } from '@/db';
+import { formatDuration, formatMass, formatNumber, formatSignedNumber } from '@/lib/format';
+import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
+import { Sheet } from '@/ui/Dialog';
+import { LoadingSkeleton } from '@/ui/Feedback';
+import { pushToast } from '@/ui/Toast';
+import { MuscleMap } from '../components/MuscleMap';
+import { STRENGTH_GROUP_LABELS, STRENGTH_LEVEL_LABELS } from '../copy';
+import {
+  buildTrendWeightLookup,
+  exerciseToInfo,
+  useAllExercises,
+  useExercisePrefsMap,
+  type ExerciseRecord,
+} from '../data';
+import {
+  resolveSetLoadKg,
+  toScoredSets,
+  type ExerciseInfo,
+  type WorkoutScoreInfo,
+} from '../strength';
+import { canSaveWorkoutAsRoutine, saveWorkoutAsRoutine } from './saveAsRoutine';
+
+export interface FinishSummarySheetProps {
+  readonly isOpen: boolean;
+  readonly onOpenChange: (isOpen: boolean) => void;
+  readonly workout: TableRecord<'workouts'>;
+  readonly sets: readonly TableRecord<'sets'>[];
+  readonly onDone: () => void;
+}
+
+interface SummaryData {
+  readonly priorWorkouts: readonly TableRecord<'workouts'>[];
+  readonly allSets: readonly TableRecord<'sets'>[];
+  readonly weightMetrics: readonly TableRecord<'bodyMetrics'>[];
+  readonly loadedAt: number;
+}
+
+export function FinishSummarySheet({
+  isOpen,
+  onOpenChange,
+  workout,
+  sets,
+  onDone,
+}: FinishSummarySheetProps) {
+  const settings = useSettings();
+  const massUnit = settings.units.mass;
+  const { byId: exercisesById } = useAllExercises();
+  const prefsMap = useExercisePrefsMap();
+
+  const [data, setData] = useState<SummaryData | null>(null);
+  const [savingRoutine, setSavingRoutine] = useState(false);
+  const [savedWorkoutId, setSavedWorkoutId] = useState<string | null>(null);
+  const routineSaved = savedWorkoutId === workout.id;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    // Separate parallel single-store reads (K25).
+    Promise.all([
+      listAll('workouts'),
+      listAll('sets'),
+      listByIndex('bodyMetrics', '[kind+loggedAt]', {
+        between: [
+          ['weight', 0],
+          ['weight', Number.MAX_SAFE_INTEGER],
+        ],
+      }),
+    ])
+      .then(([allWorkouts, allSets, weightMetrics]) => {
+        if (!active) return;
+        const priorWorkouts = allWorkouts.filter(
+          (w) => !w.deleted && w.status === 'completed' && w.id !== workout.id,
+        );
+        setData({ priorWorkouts, allSets, weightMetrics, loadedAt: Date.now() });
+      })
+      .catch(() => {
+        if (active) {
+          setData({ priorWorkouts: [], allSets: [], weightMetrics: [], loadedAt: Date.now() });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, workout.id]);
+
+  const routineCheck = useMemo(() => canSaveWorkoutAsRoutine(workout, sets), [sets, workout]);
+
+  const computed = useMemo(() => {
+    if (!data) return null;
+    const { bodyweightKgOn, latest } = buildTrendWeightLookup(data.weightMetrics);
+    const workoutBwKg =
+      workout.bodyweight !== null ? toKg(workout.bodyweight) : bodyweightKgOn(workout.day);
+
+    const toHistorySet = (s: TableRecord<'sets'>, bwKg: number | null): HistorySet | null => {
+      if (s.deleted || s.completedAt === null) return null;
+      const ex = exercisesById.get(s.exerciseId);
+      const loadKg = ex
+        ? resolveSetLoadKg(s, exerciseToInfo(ex), bwKg, { doublePerHandDumbbell: false })
+        : s.weight
+          ? toKg(s.weight)
+          : null;
+      return {
+        exerciseId: s.exerciseId,
+        loadKg,
+        reps: s.reps,
+        rir: s.rir,
+        rpe: s.rpe,
+        kind: s.kind,
+        completedAt: s.completedAt,
+      };
+    };
+
+    const currentHistory: HistorySet[] = [];
+    for (const s of sets) {
+      const h = toHistorySet(s, workoutBwKg);
+      if (h) currentHistory.push(h);
+    }
+
+    const priorById = new Map<string, TableRecord<'workouts'>>();
+    for (const w of data.priorWorkouts) {
+      // Only history strictly before this workout's start counts as prior for PRs and "before" score.
+      if (w.startedAt <= workout.startedAt) {
+        priorById.set(w.id, w);
+      }
+    }
+
+    const previousHistory: HistorySet[] = [];
+    for (const s of data.allSets) {
+      if (s.workoutId === workout.id) continue;
+      const pw = priorById.get(s.workoutId);
+      if (!pw) continue;
+      const pwBw = pw.bodyweight !== null ? toKg(pw.bodyweight) : bodyweightKgOn(pw.day);
+      const h = toHistorySet(s, pwBw);
+      if (h) previousHistory.push(h);
+    }
+
+    const stats = workoutStats({
+      startedAt: workout.startedAt,
+      endedAt: workout.endedAt ?? data.loadedAt,
+      sets: currentHistory,
+    });
+    const prs = workoutPrs(currentHistory, previousHistory);
+
+    // Muscles worked (primary & secondary across exercises with at least 1 completed working set).
+    const primaryMuscles = new Set<Muscle>();
+    const secondaryMuscles = new Set<Muscle>();
+    const doneExIds = new Set(
+      sets
+        .filter((s) => !s.deleted && s.completedAt !== null && s.kind !== 'warmup')
+        .map((s) => s.exerciseId),
+    );
+    for (const exId of doneExIds) {
+      const ex = exercisesById.get(exId);
+      if (!ex) continue;
+      for (const m of ex.primaryMuscles) primaryMuscles.add(m);
+      for (const m of ex.secondaryMuscles) {
+        if (!primaryMuscles.has(m)) secondaryMuscles.add(m);
+      }
+    }
+
+    // Strength Score before → after using the single exported `toScoredSets` mapping.
+    const exerciseInfoMap = new Map<ExerciseId, ExerciseInfo>();
+    for (const [id, ex] of exercisesById) {
+      exerciseInfoMap.set(id, exerciseToInfo(ex));
+    }
+
+    const eqSex = settings.profile.equationSex;
+    const scoreBwKg = latest?.weightKg ?? workoutBwKg;
+    const canScore =
+      (eqSex === 'male' || eqSex === 'female') &&
+      scoreBwKg !== null &&
+      Number.isFinite(scoreBwKg) &&
+      scoreBwKg > 0;
+
+    let beforeScore: ReturnType<typeof strengthScore> = null;
+    let afterScore: ReturnType<typeof strengthScore> = null;
+    let scoreDelta: ReturnType<typeof compareStrengthScores> = null;
+
+    if (canScore) {
+      const priorWorkoutMap = new Map<string, WorkoutScoreInfo>();
+      for (const [id, w] of priorById) {
+        priorWorkoutMap.set(id, {
+          day: w.day,
+          status: w.status,
+          bodyweight: w.bodyweight,
+          deleted: w.deleted,
+        });
+      }
+      const afterWorkoutMap = new Map<string, WorkoutScoreInfo>(priorWorkoutMap);
+      afterWorkoutMap.set(workout.id, {
+        day: workout.day,
+        status: 'completed',
+        bodyweight: workout.bodyweight,
+        deleted: false,
+      });
+
+      const beforeScoredSets = toScoredSets(
+        data.allSets.filter((s) => s.workoutId !== workout.id),
+        {
+          exercises: exerciseInfoMap,
+          prefs: prefsMap,
+          bodyweightKgOn,
+          workouts: priorWorkoutMap,
+        },
+      );
+      const afterScoredSets = toScoredSets(
+        [...data.allSets.filter((s) => s.workoutId !== workout.id), ...sets],
+        {
+          exercises: exerciseInfoMap,
+          prefs: prefsMap,
+          bodyweightKgOn,
+          workouts: afterWorkoutMap,
+        },
+      );
+
+      beforeScore = strengthScore({
+        sets: beforeScoredSets,
+        today: workout.day,
+        bodyweightKg: scoreBwKg,
+        equationSex: eqSex,
+      });
+      afterScore = strengthScore({
+        sets: afterScoredSets,
+        today: workout.day,
+        bodyweightKg: scoreBwKg,
+        equationSex: eqSex,
+      });
+      scoreDelta = compareStrengthScores(beforeScore, afterScore);
+    }
+
+    return {
+      stats,
+      prs,
+      primaryMuscles: [...primaryMuscles],
+      secondaryMuscles: [...secondaryMuscles],
+      canScore,
+      missingSex: eqSex !== 'male' && eqSex !== 'female',
+      missingBw: scoreBwKg === null,
+      beforeScore,
+      afterScore,
+      scoreDelta,
+    };
+  }, [data, exercisesById, prefsMap, sets, settings.profile.equationSex, workout]);
+
+  const handleSaveRoutine = async () => {
+    if (!routineCheck.ok || savingRoutine || routineSaved) return;
+    setSavingRoutine(true);
+    try {
+      const saved = await saveWorkoutAsRoutine(workout, sets);
+      setSavedWorkoutId(workout.id);
+      pushToast({ variant: 'success', message: `Saved routine "${saved.name}"` });
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        message: err instanceof Error ? err.message : 'Could not save routine.',
+      });
+    } finally {
+      setSavingRoutine(false);
+    }
+  };
+
+  return (
+    <Sheet
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      title="Workout complete"
+      description={workout.name || 'Workout'}
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-0.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              isDisabled={!routineCheck.ok || routineSaved || savingRoutine}
+              onPress={() => {
+                void handleSaveRoutine();
+              }}
+            >
+              {routineSaved ? 'Routine saved' : 'Save as new routine'}
+            </Button>
+            {!routineCheck.ok ? (
+              <span className="text-[length:var(--text-xs)] text-fg-muted">
+                {routineCheck.reason}
+              </span>
+            ) : null}
+          </div>
+          <Button variant="primary" onPress={onDone}>
+            Done
+          </Button>
+        </div>
+      }
+    >
+      {!computed ? (
+        <LoadingSkeleton lines={5} label="Computing workout summary" />
+      ) : (
+        <div className="flex flex-col gap-4">
+          {/* Core metrics */}
+          <dl className="m-0 grid grid-cols-3 gap-2">
+            <div className="rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
+              <dt className="text-[length:var(--text-xs)] text-fg-muted">Duration</dt>
+              <dd className="m-0 mt-0.5 text-[length:var(--text-lg)] font-bold text-fg">
+                {computed.stats ? formatDuration(computed.stats.durationSec, 'summary') : '0 min'}
+              </dd>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
+              <dt className="text-[length:var(--text-xs)] text-fg-muted">Working sets</dt>
+              <dd className="m-0 mt-0.5 text-[length:var(--text-lg)] font-bold text-fg">
+                {computed.stats ? computed.stats.workingSetCount : 0}
+              </dd>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
+              <dt className="text-[length:var(--text-xs)] text-fg-muted">Volume</dt>
+              <dd className="m-0 mt-0.5 text-[length:var(--text-lg)] font-bold text-fg">
+                {computed.stats?.volumeKg != null
+                  ? formatMass(computed.stats.volumeKg, massUnit, { precision: 'load' })
+                  : '—'}
+              </dd>
+            </div>
+          </dl>
+
+          {/* PRs hit */}
+          {computed.prs.length > 0 ? (
+            <section
+              aria-label="Personal records"
+              className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3"
+            >
+              <h3 className="m-0 inline-flex items-center gap-1.5 text-[length:var(--text-base)] font-semibold text-fg">
+                <Trophy className="h-4 w-4 text-accent-text" aria-hidden="true" />
+                Personal records ({computed.prs.length})
+              </h3>
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                {computed.prs.map((pr) => {
+                  const ex: ExerciseRecord | undefined = exercisesById.get(pr.exerciseId);
+                  const badges: string[] = [];
+                  if (pr.e1rmKg !== null) {
+                    badges.push(
+                      `e1RM ${formatMass(pr.e1rmKg, massUnit, { precision: 'e1rm' })} (est.)`,
+                    );
+                  }
+                  const topLoadAtReps = pr.loadAtReps.at(-1);
+                  if (topLoadAtReps) {
+                    badges.push(
+                      `${String(topLoadAtReps.reps)}RM ${formatMass(topLoadAtReps.loadKg, massUnit, { precision: 'load' })}`,
+                    );
+                  }
+                  if (pr.volumeKg !== null) {
+                    badges.push(
+                      `Set vol ${formatMass(pr.volumeKg, massUnit, { precision: 'load' })}`,
+                    );
+                  }
+                  return (
+                    <li
+                      key={pr.exerciseId}
+                      className="flex flex-wrap items-center justify-between gap-1 text-[length:var(--text-sm)]"
+                    >
+                      <span className="font-medium text-fg">{ex?.name ?? pr.exerciseId}</span>
+                      <span className="text-accent-text">{badges.join(' · ')}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+
+          {/* Strength Score change */}
+          <section
+            aria-label="Strength Score"
+            className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3"
+          >
+            <h3 className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+              Strength Score
+            </h3>
+            {!computed.canScore ? (
+              <Banner variant="info">
+                <p className="m-0">
+                  Add your{' '}
+                  {computed.missingSex && computed.missingBw
+                    ? 'equation sex and body weight'
+                    : computed.missingSex
+                      ? 'equation sex'
+                      : 'body weight'}{' '}
+                  to see your Strength Score estimate.{' '}
+                  <Link
+                    to="/targets"
+                    className="font-semibold text-accent-text underline"
+                    onClick={() => {
+                      onOpenChange(false);
+                    }}
+                  >
+                    Update profile in Targets
+                  </Link>
+                </p>
+              </Banner>
+            ) : computed.afterScore ? (
+              <div className="flex flex-col gap-1.5">
+                {computed.afterScore.complete ? (
+                  <p className="m-0 text-[length:var(--text-lg)] font-bold text-fg">
+                    {formatNumber(Math.round(computed.beforeScore?.overall ?? 0), {
+                      maximumFractionDigits: 0,
+                    })}{' '}
+                    →{' '}
+                    {formatNumber(Math.round(computed.afterScore.overall), {
+                      maximumFractionDigits: 0,
+                    })}
+                    {computed.afterScore.level
+                      ? ` · ${STRENGTH_LEVEL_LABELS[computed.afterScore.level]}`
+                      : ''}
+                    {computed.scoreDelta && Math.round(computed.scoreDelta.overallDelta) !== 0
+                      ? ` (${formatSignedNumber(Math.round(computed.scoreDelta.overallDelta), {
+                          maximumFractionDigits: 0,
+                        })})`
+                      : ''}
+                  </p>
+                ) : (
+                  <p className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+                    Building · {computed.afterScore.coverage.scored}/
+                    {computed.afterScore.coverage.total} groups
+                    {' · '}
+                    {formatNumber(Math.round(computed.beforeScore?.overall ?? 0), {
+                      maximumFractionDigits: 0,
+                    })}{' '}
+                    →{' '}
+                    {formatNumber(Math.round(computed.afterScore.overall), {
+                      maximumFractionDigits: 0,
+                    })}
+                  </p>
+                )}
+
+                {computed.scoreDelta && computed.scoreDelta.newGroups.length > 0 ? (
+                  <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[length:var(--text-sm)] text-success-text">
+                    {computed.scoreDelta.newGroups.map((group) => (
+                      <li key={group}>
+                        {STRENGTH_GROUP_LABELS[group]} now counts toward your score
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+
+          {/* Muscles worked */}
+          {computed.primaryMuscles.length > 0 || computed.secondaryMuscles.length > 0 ? (
+            <section aria-label="Muscles worked" className="flex flex-col gap-2">
+              <h3 className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+                Muscles worked
+              </h3>
+              <MuscleMap
+                mode="roles"
+                primary={computed.primaryMuscles}
+                secondary={computed.secondaryMuscles}
+              />
+            </section>
+          ) : null}
+        </div>
+      )}
+    </Sheet>
+  );
+}

@@ -1,0 +1,341 @@
+/*
+ * Normative SetRow container-query reflow (D1 `components.md` §4.5 & `docs/design/tools/setrow-reflow.mjs`).
+ *
+ * Stages 0–3 guarantee 0 px horizontal overflow on every row, every cell, and the page across
+ * container widths 722, 332, 306, and 280 px at root font scales 0.875× through 3.0×.
+ */
+
+.set-list {
+  container-type: inline-size;
+  container-name: set-list;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* Header labels share the exact same grid columns so columns stay aligned. */
+.set-list-header {
+  display: grid;
+  grid-template-columns:
+    44px
+    minmax(3.25rem, 1fr)
+    minmax(3.5rem, 1fr)
+    minmax(3rem, 1fr)
+    minmax(2.75rem, 1fr)
+    44px;
+  gap: 0.25rem;
+  align-items: center;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.set-list-header[data-effort='off'] {
+  grid-template-columns:
+    44px
+    minmax(3.25rem, 1fr)
+    minmax(3.5rem, 1fr)
+    minmax(3rem, 1fr)
+    44px;
+}
+
+.set-list-header[data-cols='single'] {
+  grid-template-columns:
+    44px
+    minmax(3.25rem, 1fr)
+    minmax(3.5rem, 1fr)
+    minmax(2.75rem, 1fr)
+    44px;
+}
+
+.set-list-header[data-cols='single'][data-effort='off'] {
+  grid-template-columns:
+    44px
+    minmax(3.25rem, 1fr)
+    minmax(3.5rem, 1fr)
+    44px;
+}
+
+/* Stage 0 (> 20.25rem): Set 44px | Prev 3.25rem | Weight 3.5rem | Reps 3rem | RIR 2.75rem | Check 44px */
+.set-row {
+  display: grid;
+  grid-template-columns:
+    44px
+    minmax(3.25rem, 1fr)
+    minmax(3.5rem, 1fr)
+    minmax(3rem, 1fr)
+    minmax(2.75rem, 1fr)
+    44px;
+  gap: 0.25rem;
+  align-items: center;
+  border-radius: var(--radius-md);
+  padding-block: 0.125rem;
+  padding-inline: 0;
+  transition: background-color var(--duration-instant) var(--ease-standard);
+}
+
+.set-row[data-completed='true'] {
+  background-color: var(--status-success-soft);
+}
+
+.set-row[data-effort='off'] {
+  grid-template-columns:
+    44px
+    minmax(3.25rem, 1fr)
+    minmax(3.5rem, 1fr)
+    minmax(3rem, 1fr)
+    44px;
+}
+
+.set-row[data-cols='single'] {
+  grid-template-columns:
+    44px
+    minmax(3.25rem, 1fr)
+    minmax(3.5rem, 1fr)
+    minmax(2.75rem, 1fr)
+    44px;
+}
+
+.set-row[data-cols='single'][data-effort='off'] {
+  grid-template-columns:
+    44px
+    minmax(3.25rem, 1fr)
+    minmax(3.5rem, 1fr)
+    44px;
+}
+
+.set-row-badge {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.set-row-check {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.set-row-prev {
+  min-width: 0;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0 0.125rem;
+}
+
+.set-row-cell {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: var(--text-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.set-row-cell[data-suggested='true'] {
+  color: var(--text-secondary);
+}
+
+.set-row-cell[data-active='true'] {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.set-row-cell[data-invalid='true'] {
+  border-color: var(--status-danger);
+  border-width: 2px;
+}
+
+/* Stage 1 (<= 20.25rem): Previous moves to sub-line under Set */
+@container set-list (max-width: 20.25rem) {
+  .set-list-header {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      minmax(3rem, 1fr)
+      minmax(2.75rem, 1fr)
+      44px;
+  }
+
+  .set-list-header[data-effort='off'] {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      minmax(3rem, 1fr)
+      44px;
+  }
+
+  .set-list-header[data-cols='single'] {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      minmax(2.75rem, 1fr)
+      44px;
+  }
+
+  .set-list-header[data-cols='single'][data-effort='off'] {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      44px;
+  }
+
+  .set-list-header .set-header-prev {
+    display: none;
+  }
+
+  .set-row {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      minmax(3rem, 1fr)
+      minmax(2.75rem, 1fr)
+      44px;
+  }
+
+  .set-row[data-effort='off'] {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      minmax(3rem, 1fr)
+      44px;
+  }
+
+  .set-row[data-cols='single'] {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      minmax(2.75rem, 1fr)
+      44px;
+  }
+
+  .set-row[data-cols='single'][data-effort='off'] {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      44px;
+  }
+
+  .set-row-prev {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-height: 28px;
+    justify-content: flex-start;
+    padding-inline: 0.25rem;
+  }
+}
+
+/* Stage 2 (<= 16.75rem): RIR also moves to sub-line beside Previous */
+@container set-list (max-width: 16.75rem) {
+  .set-list-header {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      minmax(3rem, 1fr)
+      44px;
+  }
+
+  .set-list-header[data-cols='single'] {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      44px;
+  }
+
+  .set-list-header .set-header-rir {
+    display: none;
+  }
+
+  .set-row {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      minmax(3rem, 1fr)
+      44px;
+  }
+
+  .set-row[data-cols='single'] {
+    grid-template-columns:
+      44px
+      minmax(3.5rem, 1fr)
+      44px;
+  }
+
+  .set-row-prev {
+    grid-column: 1 / span 2;
+    grid-row: 2;
+  }
+
+  .set-row-rir {
+    grid-column: 3 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Stage 3 (<= 13.75rem): flex-wrap across lines, never overflows sideways */
+@container set-list (max-width: 13.75rem) {
+  .set-list-header {
+    display: none;
+  }
+
+  .set-row,
+  .set-row[data-effort='off'],
+  .set-row[data-cols='single'],
+  .set-row[data-cols='single'][data-effort='off'] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .set-row-cell {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: 100%;
+  }
+
+  .set-row-weight {
+    min-width: min(3.5rem, 100%);
+  }
+
+  .set-row-reps {
+    min-width: min(3rem, 100%);
+  }
+
+  .set-row-rir {
+    min-width: min(2.75rem, 100%);
+  }
+
+  .set-row-prev {
+    flex: 1 0 100%;
+    white-space: normal;
+  }
+}

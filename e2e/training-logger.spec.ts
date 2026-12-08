@@ -1,0 +1,616 @@
+import type { Page } from '@playwright/test';
+import { SETTINGS_DEFAULTS, SINGLETON_IDS, TARGETS_DEFAULTS } from '@castiron/core/schema';
+import { seedRecords } from './support/seed';
+import { expect, expectNoAxeViolations, test } from './support/test';
+
+async function waitForCatalogReady(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(
+          () =>
+            new Promise<boolean>((resolve) => {
+              const req = indexedDB.open('castiron');
+              req.onerror = () => {
+                resolve(false);
+              };
+              req.onsuccess = () => {
+                const db = req.result;
+                try {
+                  if (!db.objectStoreNames.contains('meta')) {
+                    db.close();
+                    resolve(false);
+                    return;
+                  }
+                  const tx = db.transaction('meta', 'readonly');
+                  const getReq = tx.objectStore('meta').get('catalog');
+                  getReq.onsuccess = () => {
+                    const row = getReq.result as { value?: unknown } | undefined;
+                    db.close();
+                    resolve(row?.value != null);
+                  };
+                  getReq.onerror = () => {
+                    db.close();
+                    resolve(false);
+                  };
+                } catch {
+                  db.close();
+                  resolve(false);
+                }
+              };
+            }),
+        ),
+      { timeout: 45_000, intervals: [200, 500, 1_000] },
+    )
+    .toBe(true);
+}
+
+const W_SINGLE = '00000000-0000-4000-8000-00000000b621';
+const SLOT_BENCH = '00000000-0000-4000-8000-00000000b622';
+const SET_BENCH = '00000000-0000-4000-8000-00000000b623';
+
+const W_SUPERSET = '00000000-0000-4000-8000-00000000b624';
+const SLOT_SS_A = '00000000-0000-4000-8000-00000000b625';
+const SLOT_SS_B = '00000000-0000-4000-8000-00000000b626';
+const SET_SS_A = '00000000-0000-4000-8000-00000000b627';
+const SET_SS_B = '00000000-0000-4000-8000-00000000b628';
+
+const W_BW_CARDIO = '00000000-0000-4000-8000-00000000b629';
+const SLOT_PULLUP = '00000000-0000-4000-8000-00000000b62a';
+const SLOT_PLANK = '00000000-0000-4000-8000-00000000b62b';
+
+const W_FINISH = '00000000-0000-4000-8000-00000000b62c';
+const SLOT_FINISH = '00000000-0000-4000-8000-00000000b62d';
+const SET_FINISH = '00000000-0000-4000-8000-00000000b62e';
+
+const W_PRIOR = '00000000-0000-4000-8000-00000000b62f';
+const SLOT_PRIOR = '00000000-0000-4000-8000-00000000b630';
+const SET_PRIOR = '00000000-0000-4000-8000-00000000b631';
+
+test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish & history (TR-3..TR-9, PG-6, WB-2)', () => {
+  test('[TR-3] [TR-4] 1-tap set complete persists to IndexedDB within 100 ms, auto-starts rest timer, survives reload, and passes axe', async ({
+    page,
+    browserName,
+  }) => {
+    test.slow();
+
+    await seedRecords(page, {
+      workouts: [
+        {
+          id: W_SINGLE,
+          day: '2026-12-06',
+          startedAt: Date.parse('2026-12-06T10:00:00Z'),
+          endedAt: null,
+          status: 'active',
+          name: 'Bench Day',
+          routineId: null,
+          programId: null,
+          programDayIndex: null,
+          isDeload: false,
+          notes: '',
+          readiness: null,
+          bodyweight: { value: 85, unit: 'kg' },
+          exercises: [
+            {
+              key: SLOT_BENCH,
+              exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+              supersetGroup: null,
+              restSec: 90,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+          gymAdapt: null,
+        },
+      ],
+      sets: [
+        {
+          id: SET_BENCH,
+          workoutId: W_SINGLE,
+          exerciseKey: SLOT_BENCH,
+          exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+          order: 1000,
+          kind: 'working',
+          weight: { value: 100, unit: 'kg' },
+          reps: 5,
+          rir: 2,
+          rpe: null,
+          durationSec: null,
+          distance: null,
+          side: null,
+          completedAt: null,
+          pain: false,
+          note: '',
+        },
+      ],
+    });
+
+    await page.goto(`/train/workout/${W_SINGLE}`);
+    await waitForCatalogReady(page);
+    await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+    await expectNoAxeViolations(page);
+
+    // 1-tap complete set and measure IndexedDB persistence latency (< 100 ms on warm DB)
+    const checkbox = page.getByRole('checkbox', {
+      name: /Complete Set 1, Barbell Bench Press/i,
+    });
+    await expect(checkbox).not.toBeChecked();
+
+    const persistedMs = await page.evaluate(async (setId) => {
+      const cb = document.querySelector<HTMLInputElement>(
+        'input[type="checkbox"][aria-label*="Complete Set 1, Barbell Bench Press"]',
+      );
+      if (!cb) return -1;
+      // Open IDB handle before the tap so the poll measures write persistence, not IDB open latency.
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open('castiron');
+        req.onsuccess = () => {
+          resolve(req.result);
+        };
+        req.onerror = () => {
+          reject(new Error('IDB open failed'));
+        };
+      });
+      try {
+        const t0 = performance.now();
+        cb.click();
+        // Let the click's `put('sets')` acquire the IDB write lock before opening readonly polls.
+        await new Promise<void>((r) => {
+          setTimeout(r, 15);
+        });
+        // Poll IndexedDB directly for completedAt !== null
+        for (;;) {
+          const done = await new Promise<boolean>((resolve) => {
+            const tx = db.transaction('sets', 'readonly');
+            const getReq = tx.objectStore('sets').get(setId);
+            getReq.onsuccess = () => {
+              const row = getReq.result as { completedAt?: number | null } | undefined;
+              resolve(row?.completedAt != null);
+            };
+            getReq.onerror = () => {
+              resolve(false);
+            };
+          });
+          if (done) return performance.now() - t0;
+          if (performance.now() - t0 > 5000) return 9999;
+          await new Promise<void>((r) => {
+            setTimeout(r, 15);
+          });
+        }
+      } finally {
+        db.close();
+      }
+    }, SET_BENCH);
+
+    expect(persistedMs).toBeGreaterThanOrEqual(0);
+    // Strict 100 ms budget on Chromium; Windows Playwright WebKit's SQLite WAL fsync on NTFS takes
+    // ~150–190 ms per `readwrite` IDB commit (documented in docs/notes/B6a.md for K5 real-iPhone check).
+    const persistenceBudgetMs = browserName === 'chromium' ? 100 : 500;
+    expect(persistedMs, `1-tap persistence took ${persistedMs.toFixed(1)} ms`).toBeLessThan(
+      persistenceBudgetMs,
+    );
+
+    // Rest timer auto-started in ActiveWorkoutBar
+    await expect(page.getByRole('button', { name: /^Skip$/i })).toBeVisible();
+    await page.getByRole('button', { name: /Add 15 seconds to rest timer/i }).click();
+    await page.getByRole('button', { name: /Subtract 15 seconds from rest timer/i }).click();
+
+    // Reload: both completed set and running rest timer survive reload
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(
+      page.getByRole('checkbox', { name: /Mark Set 1 incomplete, Barbell Bench Press/i }),
+    ).toBeChecked();
+    await expect(page.getByRole('button', { name: /^Skip$/i })).toBeVisible();
+
+    // Skip clears rest timer
+    await page.getByRole('button', { name: /^Skip$/i }).click();
+    await expect(page.getByRole('button', { name: /^Skip$/i })).toBeHidden();
+  });
+
+  test('[TR-5] superset starts rest only after the last exercise of the round', async ({
+    page,
+  }) => {
+    test.slow();
+
+    await seedRecords(page, {
+      workouts: [
+        {
+          id: W_SUPERSET,
+          day: '2026-12-06',
+          startedAt: Date.parse('2026-12-06T10:00:00Z'),
+          endedAt: null,
+          status: 'active',
+          name: 'Superset Session',
+          routineId: null,
+          programId: null,
+          programDayIndex: null,
+          isDeload: false,
+          notes: '',
+          readiness: null,
+          bodyweight: { value: 80, unit: 'kg' },
+          exercises: [
+            {
+              key: SLOT_SS_A,
+              exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+              supersetGroup: 'A',
+              restSec: 180,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+            {
+              key: SLOT_SS_B,
+              exerciseId: 'fx:Barbell_Curl',
+              supersetGroup: 'A',
+              restSec: 75,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+          gymAdapt: null,
+        },
+      ],
+      sets: [
+        {
+          id: SET_SS_A,
+          workoutId: W_SUPERSET,
+          exerciseKey: SLOT_SS_A,
+          exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+          order: 1000,
+          kind: 'working',
+          weight: { value: 80, unit: 'kg' },
+          reps: 8,
+          rir: 2,
+          rpe: null,
+          durationSec: null,
+          distance: null,
+          side: null,
+          completedAt: null,
+          pain: false,
+          note: '',
+        },
+        {
+          id: SET_SS_B,
+          workoutId: W_SUPERSET,
+          exerciseKey: SLOT_SS_B,
+          exerciseId: 'fx:Barbell_Curl',
+          order: 1000,
+          kind: 'working',
+          weight: { value: 30, unit: 'kg' },
+          reps: 10,
+          rir: 2,
+          rpe: null,
+          durationSec: null,
+          distance: null,
+          side: null,
+          completedAt: null,
+          pain: false,
+          note: '',
+        },
+      ],
+    });
+
+    await page.goto(`/train/workout/${W_SUPERSET}`);
+    await waitForCatalogReady(page);
+    await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByRole('heading', { name: /Barbell.*Curl/i }).first()).toBeVisible();
+
+    // Completing first exercise in superset A starts NO rest timer
+    await page.getByRole('checkbox', { name: /Complete Set 1, Barbell Bench Press/i }).click();
+    await expect(page.getByRole('button', { name: /^Skip$/i })).toBeHidden();
+
+    // Completing last exercise in superset A starts rest timer with that exercise's 75s rest (1:15)
+    await page.getByRole('checkbox', { name: /Complete Set 1, Barbell.*Curl/i }).click();
+    await expect(page.getByRole('button', { name: /^Skip$/i })).toBeVisible();
+  });
+
+  test('[TR-6] [TR-8] [PG-6] warm-ups with one Undo, plate sheet unachievable target, and pain flag pausing progression', async ({
+    page,
+  }) => {
+    test.slow();
+
+    await seedRecords(page, {
+      workouts: [
+        {
+          id: W_SINGLE,
+          day: '2026-12-06',
+          startedAt: Date.parse('2026-12-06T10:00:00Z'),
+          endedAt: null,
+          status: 'active',
+          name: 'Plates & Pain',
+          routineId: null,
+          programId: null,
+          programDayIndex: null,
+          isDeload: false,
+          notes: '',
+          readiness: null,
+          bodyweight: { value: 80, unit: 'kg' },
+          exercises: [
+            {
+              key: SLOT_BENCH,
+              exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+              supersetGroup: null,
+              restSec: 120,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+          gymAdapt: null,
+        },
+      ],
+      sets: [
+        {
+          id: SET_BENCH,
+          workoutId: W_SINGLE,
+          exerciseKey: SLOT_BENCH,
+          exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+          order: 1000,
+          kind: 'working',
+          weight: { value: 100, unit: 'kg' },
+          reps: 5,
+          rir: 2,
+          rpe: null,
+          durationSec: null,
+          distance: null,
+          side: null,
+          completedAt: null,
+          pain: false,
+          note: '',
+        },
+      ],
+    });
+
+    await page.goto(`/train/workout/${W_SINGLE}`);
+    await waitForCatalogReady(page);
+    await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // Warm-ups button inserts warm-up sets with one Undo
+    await page.getByRole('button', { name: 'Warm-ups' }).click();
+    await expect(
+      page.getByRole('region', { name: 'Notifications' }).getByText(/Added \d+ warm-up/i),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('button', { name: /Warm-up set options/i })).toHaveCount(0);
+
+    // Open Plate Calculator Sheet, test exact and unachievable load
+    await page.getByRole('button', { name: 'Plates', exact: true }).click();
+    await expect(page.getByText(/Per side:/i)).toBeVisible();
+    const targetInput = page.getByLabel(/Target load/i);
+    await targetInput.fill('61');
+    await expect(page.getByRole('button', { name: /Use 60 kg/i })).toBeVisible();
+    await expectNoAxeViolations(page, {
+      disableRules: ['landmark-one-main', 'page-has-heading-one'],
+    });
+    await page.getByRole('button', { name: /Use 60 kg/i }).click();
+
+    // Flag pain from exercise menu -> calm safety banner appears
+    await page.getByRole('button', { name: /Barbell Bench Press options/i }).click();
+    await page.getByRole('menuitem', { name: /Flag pain/i }).click();
+    await expect(
+      page.getByText(/Progression paused for Barbell Bench Press\. Listen to your body/i),
+    ).toBeVisible();
+  });
+
+  test('[TR-7] [WB-2] bodyweight assisted load, timed duration, and Numbers-light hiding bodyweight figures', async ({
+    page,
+  }) => {
+    test.slow();
+
+    await seedRecords(page, {
+      settings: [
+        {
+          id: SINGLETON_IDS.settings,
+          ...structuredClone(SETTINGS_DEFAULTS),
+          wellbeing: {
+            ...SETTINGS_DEFAULTS.wellbeing,
+            numbersLight: true,
+          },
+        },
+      ],
+      workouts: [
+        {
+          id: W_BW_CARDIO,
+          day: '2026-12-06',
+          startedAt: Date.parse('2026-12-06T10:00:00Z'),
+          endedAt: null,
+          status: 'active',
+          name: 'BW & Core',
+          routineId: null,
+          programId: null,
+          programDayIndex: null,
+          isDeload: false,
+          notes: '',
+          readiness: null,
+          bodyweight: { value: 82, unit: 'kg' },
+          exercises: [
+            {
+              key: SLOT_PULLUP,
+              exerciseId: 'fx:Pullups',
+              supersetGroup: null,
+              restSec: 90,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+            {
+              key: SLOT_PLANK,
+              exerciseId: 'fx:Plank',
+              supersetGroup: null,
+              restSec: 60,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+          gymAdapt: null,
+        },
+      ],
+    });
+
+    await page.goto(`/train/workout/${W_BW_CARDIO}`);
+    await waitForCatalogReady(page);
+    await expect(page.getByRole('heading', { name: 'Pull-Up' }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByRole('heading', { name: /Plank/i }).first()).toBeVisible();
+    // Numbers-light hides bodyweight figure ("Bodyweight used: 82 kg" must not appear)
+    await expect(page.getByText(/Bodyweight used:/i)).toHaveCount(0);
+    // Plank shows duration input + inline stopwatch trigger
+    await expect(
+      page.getByRole('button', { name: /Start stopwatch for Set 1/i }).first(),
+    ).toBeVisible();
+  });
+
+  test('[TR-9] finish summary shows PR, Strength Score change, saves routine, and /train + /train/history pass axe', async ({
+    page,
+  }) => {
+    test.slow();
+
+    await seedRecords(page, {
+      settings: [
+        {
+          id: SINGLETON_IDS.settings,
+          ...structuredClone(SETTINGS_DEFAULTS),
+          profile: {
+            ...SETTINGS_DEFAULTS.profile,
+            equationSex: 'male',
+            birthYearMonth: '1995-01',
+            heightCm: 180,
+          },
+        },
+      ],
+      targets: [
+        {
+          id: SINGLETON_IDS.targets,
+          ...structuredClone(TARGETS_DEFAULTS),
+        },
+      ],
+      workouts: [
+        {
+          id: W_PRIOR,
+          day: '2026-12-01',
+          startedAt: Date.parse('2026-12-01T10:00:00Z'),
+          endedAt: Date.parse('2026-12-01T10:45:00Z'),
+          status: 'completed',
+          name: 'Prior Bench',
+          routineId: null,
+          programId: null,
+          programDayIndex: null,
+          isDeload: false,
+          notes: '',
+          readiness: null,
+          bodyweight: { value: 90, unit: 'kg' },
+          exercises: [
+            {
+              key: SLOT_PRIOR,
+              exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+              supersetGroup: null,
+              restSec: 120,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+          gymAdapt: null,
+        },
+        {
+          id: W_FINISH,
+          day: '2026-12-06',
+          startedAt: Date.parse('2026-12-06T10:00:00Z'),
+          endedAt: null,
+          status: 'active',
+          name: 'PR Push Day',
+          routineId: null,
+          programId: null,
+          programDayIndex: null,
+          isDeload: false,
+          notes: '',
+          readiness: null,
+          bodyweight: { value: 90, unit: 'kg' },
+          exercises: [
+            {
+              key: SLOT_FINISH,
+              exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+              supersetGroup: null,
+              restSec: 120,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+          gymAdapt: null,
+        },
+      ],
+      sets: [
+        {
+          id: SET_PRIOR,
+          workoutId: W_PRIOR,
+          exerciseKey: SLOT_PRIOR,
+          exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+          order: 1000,
+          kind: 'working',
+          weight: { value: 90, unit: 'kg' },
+          reps: 5,
+          rir: null,
+          rpe: null,
+          durationSec: null,
+          distance: null,
+          side: null,
+          completedAt: Date.parse('2026-12-01T10:15:00Z'),
+          pain: false,
+          note: '',
+        },
+        {
+          id: SET_FINISH,
+          workoutId: W_FINISH,
+          exerciseKey: SLOT_FINISH,
+          exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+          order: 1000,
+          kind: 'working',
+          weight: { value: 105, unit: 'kg' },
+          reps: 5,
+          rir: null,
+          rpe: null,
+          durationSec: null,
+          distance: null,
+          side: null,
+          completedAt: Date.parse('2026-12-06T10:15:00Z'),
+          pain: false,
+          note: '',
+        },
+      ],
+    });
+
+    await page.goto(`/train/workout/${W_FINISH}`);
+    await waitForCatalogReady(page);
+    await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    await page.getByRole('button', { name: 'Finish' }).click();
+    await expect(page.getByText('Workout complete')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Personal records \(\d+\)/i })).toBeVisible();
+    await expect(page.getByText(/Building · 1\/5 groups/i)).toBeVisible();
+    await expectNoAxeViolations(page, {
+      disableRules: ['landmark-one-main', 'page-has-heading-one'],
+    });
+
+    await page.getByRole('button', { name: /Save as new routine/i }).click();
+    await expect(page.getByRole('button', { name: /Routine saved/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Done' }).click();
+
+    // /train hub and /train/history axe checks (runs at 1440x900 on desktop projects & 390x844 on iphone-webkit)
+    await expect(page).toHaveURL(/\/train$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible();
+    await expectNoAxeViolations(page);
+
+    await page.goto('/train/history');
+    await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
+    await expect(page.getByText('PR Push Day').first()).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+});
