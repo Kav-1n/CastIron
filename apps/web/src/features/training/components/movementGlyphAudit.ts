@@ -1,7 +1,7 @@
 /**
  * Geometry audit for the filled movement glyphs (test support for `movementGlyphs.test.ts`; the app never
  * imports it). It enforces the construction rules in the header of `movementGlyphs.ts` (redraw round 3,
- * filled silhouettes):
+ * filled silhouettes; round 4 tightened the gap check and lowered the fill floor for floor poses):
  *
  * - clean outlines: straight lines and circular arcs only (`M L H V A Z`, absolute or relative); every
  *   subpath closed with `Z`; no repeated or redundant node; no segment under {@link MIN_SEGMENT} units;
@@ -12,8 +12,11 @@
  *   the fill (nonzero) stays solid instead of cutting a hole;
  * - spacing between parts (each subpath of a path and each disc is a part): two parts either keep a clear
  *   gap of at least {@link MIN_GAP} units (1.75 px at the 32 px disc), or overlap properly, with a solid core
- *   at least {@link MIN_JOIN} units across inside both (no hairline join, no parts that merely touch);
- * - fill and balance: the ink's larger dimension is {@link MIN_EXTENT} to {@link MAX_EXTENT} units and its
+ *   at least {@link MIN_JOIN} units across inside both (no hairline join, no parts that merely touch); the
+ *   gap is measured all along both outlines, and only where a third part covers it is a narrow place
+ *   hidden (round 4), apart from the short mouth of a joint (see {@link MAX_NOTCH});
+ * - fill and balance: the ink's larger dimension is {@link MIN_EXTENT} to {@link MAX_EXTENT} units (18 units
+ *   lets a compact floor pose fill about 66 % of the disc where a standing pose fills 72 to 75 %) and its
  *   bounding box is centred on (12, 12) within half a unit.
  *
  * Stroke attributes are a markup rule, checked on the serialized SVG in `movementGlyphs.test.ts`.
@@ -27,7 +30,7 @@ export type Point = readonly [number, number];
 /** The padded canvas: 1.5 units of padding inside the 24 grid. */
 export const LIVE_MIN = 1.5;
 export const LIVE_MAX = 22.5;
-export const MIN_EXTENT = 19.25;
+export const MIN_EXTENT = 18;
 export const MAX_EXTENT = 20.5;
 /** Node grid: a quarter unit. */
 export const GRID = 0.25;
@@ -36,6 +39,11 @@ export const MIN_SEGMENT = 0.5;
 export const MIN_GAP = 1.5;
 /** Width of the solid core where two parts join: 1 unit is 1.17 px at the 32 px disc. */
 export const MIN_JOIN = 1;
+/**
+ * Longest exposed run of a narrow joint notch (the mouth where two limbs run into the torso): 2 units is
+ * 2.3 px at the 32 px disc. A longer narrow run is a slit and fails.
+ */
+export const MAX_NOTCH = 2;
 const EPS = 1e-9;
 const ORIGIN: Point = [0, 0];
 
@@ -252,20 +260,69 @@ function nearest(p: Point, a: Point, b: Point): Point {
   return [a[0] + t * dx, a[1] + t * dy];
 }
 
-/** Clear distance between two parts that do not overlap, and the middle of the narrowest place. */
-function gap(p: Part, q: Part): { readonly d: number; readonly mid: Point } {
-  let best = { d: Infinity, mid: ORIGIN };
-  const consider = (v: Point, a: Point, b: Point): void => {
-    const n = nearest(v, a, b);
-    const d = distance(v, n);
-    if (d < best.d) best = { d, mid: [(v[0] + n[0]) / 2, (v[1] + n[1]) / 2] };
-  };
-  for (const [a, b] of edges(p.polygon))
-    for (const [c, d] of edges(q.polygon)) {
-      consider(a, c, d);
-      consider(c, a, b);
+/** Spacing of the outline samples the gap check measures from: an eighth of a unit. */
+const SAMPLE_STEP = 0.125;
+
+/** Points along the outline of a polygon, at most {@link SAMPLE_STEP} apart. */
+function outlineSamples(polygon: readonly Point[]): Point[] {
+  return edges(polygon).flatMap(([a, b]) => {
+    const n = Math.max(1, Math.ceil(distance(a, b) / SAMPLE_STEP));
+    return Array.from({ length: n }, (_, k): Point => [
+      a[0] + ((b[0] - a[0]) * k) / n,
+      a[1] + ((b[1] - a[1]) * k) / n,
+    ]);
+  });
+}
+
+/** Whether p lies inside the polygon or on its outline. */
+function covers(polygon: readonly Point[], p: Point): boolean {
+  return contains(polygon, p) || boundaryDistance(polygon, p) < 1e-6;
+}
+
+/**
+ * The narrow gap between two parts that do not overlap, if it shows. Every outline point of one part is
+ * measured to the other part; a place narrower than {@link MIN_GAP} is hidden when the middle of its
+ * narrowest crossing lies inside (or on) a third part, and exposed otherwise. Exposed places are tolerated
+ * only as the mouth of a joint: a tapering notch where two limbs run into the torso, like an armpit, that
+ * continues under the third part, stays at least {@link MIN_JOIN} wide and runs no more than
+ * {@link MAX_NOTCH} units out from under it. A slit (a narrow gap a third part covers at one end but leaves
+ * open further along), an uncovered narrow gap and a crack under {@link MIN_JOIN} all fail.
+ *
+ * Returns the narrowest exposed width when the gap fails, otherwise undefined.
+ */
+function exposedGap(p: Part, q: Part, others: readonly Part[]): number | undefined {
+  const [px0, py0, px1, py1] = bounds(p.polygon);
+  const [qx0, qy0, qx1, qy1] = bounds(q.polygon);
+  if (Math.max(qx0 - px1, px0 - qx1, qy0 - py1, py0 - qy1) >= MIN_GAP) return undefined;
+  let narrowest = Infinity;
+  let mouth = false;
+  const exposed: Point[] = [];
+  for (const [from, to] of [
+    [p, q],
+    [q, p],
+  ] as const) {
+    const toEdges = edges(to.polygon);
+    for (const v of outlineSamples(from.polygon)) {
+      let d = Infinity;
+      let n = ORIGIN;
+      for (const [a, b] of toEdges) {
+        const m = nearest(v, a, b);
+        const dm = distance(v, m);
+        if (dm < d) [d, n] = [dm, m];
+      }
+      if (d >= MIN_GAP - EPS) continue;
+      const mid: Point = [(v[0] + n[0]) / 2, (v[1] + n[1]) / 2];
+      if (others.some((o) => covers(o.polygon, mid))) mouth = true;
+      else {
+        exposed.push(mid);
+        narrowest = Math.min(narrowest, d);
+      }
     }
-  return best;
+  }
+  if (exposed.length === 0) return undefined;
+  const run = Math.max(...exposed.flatMap((a) => exposed.map((b) => distance(a, b))));
+  const notch = mouth && narrowest >= MIN_JOIN - EPS && run <= MAX_NOTCH + EPS;
+  return notch ? undefined : narrowest;
 }
 
 /**
@@ -304,9 +361,11 @@ function joinCore(
 }
 
 /**
- * Spacing issues: parts that neither keep the gap nor join with a solid core. A thin overlap or a narrow
- * gap is exempt when a third part covers it (two arms that meet inside the torso, two legs whose gap at
- * the hip is filled by the pelvis): the ink there is solid, so nothing thin shows.
+ * Spacing issues: parts that neither keep the gap nor join with a solid core. A thin overlap is exempt
+ * when a third part covers all of it, and a narrow gap only where a third part covers it (two arms that
+ * meet inside the torso, two legs whose gap at the hip is filled by the pelvis): the ink there is solid,
+ * so nothing thin shows. The gap is measured all along the two outlines, so the part of a narrow gap that
+ * runs out from under the third part is still caught.
  */
 export function glyphSpacingIssues(shapes: readonly GlyphShape[]): string[] {
   const issues: string[] = [];
@@ -320,9 +379,8 @@ export function glyphSpacingIssues(shapes: readonly GlyphShape[]): string[] {
           issues.push(`hairline join (core ${fmt(core)}) between ${p.label} and ${q.label}`);
         return;
       }
-      const { d, mid } = gap(p, q);
-      if (d < MIN_GAP - EPS && !others(q).some((o) => contains(o.polygon, mid)))
-        issues.push(`gap ${fmt(d)} between ${p.label} and ${q.label}`);
+      const d = exposedGap(p, q, others(q));
+      if (d !== undefined) issues.push(`gap ${fmt(d)} between ${p.label} and ${q.label}`);
     });
   });
   return issues;

@@ -50,7 +50,7 @@ function glyph(
 // Geometry audit (redraw round 3, filled silhouettes): the rules live in `movementGlyphAudit.ts` (closed
 // clockwise subpaths of straight lines and circular arcs, every node on the quarter-unit grid inside
 // 1.5..22.5; parts that meet overlap with a solid core of 1 unit or more, parts that do not keep 1.5 units
-// apart; a drawing of 19.25 to 20.5 units centred on (12, 12)). The markup checks below add the house style:
+// apart along every exposed stretch; a drawing of 18 to 20.5 units centred on (12, 12)). The markup checks below add the house style:
 // solid `currentColor` fill, no stroke attribute, no other fill, no colour literal, a byte cap.
 
 /** House-style checks on serialized markup. */
@@ -102,11 +102,11 @@ describe('movement glyph set', () => {
     expect(/^<svg [^>]*>/.exec(movementGlyphMarkup('squat'))?.[0]).not.toContain(' width=');
   });
 
-  it('puts a 19.25 to 20.5 unit figure at 70 to 75 % of each disc', () => {
+  it('puts an 18 to 20.5 unit figure at 65 to 75 % of each disc', () => {
     for (const [disc, size] of Object.entries(GLYPH_SIZE_FOR_DISC)) {
       for (const extent of [MIN_EXTENT, MAX_EXTENT]) {
         const inkPx = (extent * size) / 24;
-        expect(inkPx / Number(disc)).toBeGreaterThanOrEqual(0.7);
+        expect(inkPx / Number(disc)).toBeGreaterThanOrEqual(0.65);
         expect(inkPx / Number(disc)).toBeLessThanOrEqual(0.75);
       }
       // The glyph box fits inside the disc's 1 px border.
@@ -162,7 +162,7 @@ describe('movement glyph geometry (filled silhouettes on the 24 grid)', () => {
     expect(auditGlyph([[12, 12, 0]])).toContain('disc (12, 12, 0) has no radius');
     expect(auditGlyph([[2, 12, 2.25]])).toContain('disc (2, 12, 2.25) outside 1.5..22.5');
     // Fill and balance.
-    expect(auditGlyph(['M6 11h12v2h-12Z'])).toEqual(['extent 12 under 19.25']);
+    expect(auditGlyph(['M6 11h12v2h-12Z'])).toEqual(['extent 12 under 18']);
     expect(auditGlyph(['M1.5 1.5h21v2h-21Z'])).toContain('extent 21 over 20.5');
     expect(auditGlyph(['M2 4h19.5v2h-19.5Z'])).toEqual(['centre (11.75, 5) off (12, 12)']);
     // Markup: solid currentColor, no stroke, no other fill, no colour literal, no other element.
@@ -208,6 +208,28 @@ describe('movement glyph geometry (filled silhouettes on the 24 grid)', () => {
     expect(glyphSpacingIssues(['M4 4h2v2h-2Z', 'M7 4h2v2h-2Z', 'M5 4h3v2h-3Z'])).toEqual([]);
     expect(glyphSpacingIssues(['M4 4h2v2h-2Z', 'M7 4h2v2h-2Z'])).toEqual([
       'gap 1 between shape 0.0 and shape 1.0',
+    ]);
+    // A narrow gap is measured all along the outlines: a third part that covers one end of a slit does not
+    // excuse the rest (round 3's horizontal pull passed with a 1.25 unit slit between cable and legs).
+    expect(glyphSpacingIssues(['M4 4h12v2h-12Z', 'M4 7.25h12v2h-12Z', 'M14 3h3v8h-3Z'])).toEqual([
+      'gap 1.25 between shape 0.0 and shape 1.0',
+    ]);
+    // Round 3's horizontal pull itself (e1090b3): its legs (subpath 3) ran 1.25 units under the cable
+    // (subpath 4); the old check measured one place only, which lay inside the torso.
+    expect(
+      glyphSpacingIssues([
+        'M9.5 13.75 9.25 16.75A2.25 2.25 0 0 1 4.75 16.5L5 13.25A2.25 2.25 0 0 1 9.5 13.75ZM7.5 14 3.75 14.75A1.25 1.25 0 0 1 3.25 12.25L7 11.5A1.25 1.25 0 0 1 7.5 14ZM3.25 12.25 7.5 12A1.25 1.25 0 0 1 7.75 14.5L3.5 14.75A1.25 1.25 0 0 1 3.25 12.25ZM7 15.25 16.75 15.25A1.25 1.25 0 0 1 16.75 17.75L7 17.75A1.25 1.25 0 0 1 7 15.25ZM7.5 12.5h13v1.5h-13ZM19.5 9.5h2.5v8.25h-2.5Z',
+        [7.75, 7.25, 2.25],
+      ]),
+    ).toEqual(['gap 1.25 between shape 0.3 and shape 0.4']);
+    // Only the short mouth of a joint may show: at least 1 unit wide, at most 2 units out from under the
+    // third part.
+    expect(glyphSpacingIssues(['M4 4h5v2h-5Z', 'M4 7.25h5v2h-5Z', 'M3 3h4.5v8h-4.5Z'])).toEqual([]);
+    expect(glyphSpacingIssues(['M4 4h5v2h-5Z', 'M4 7.25h5v2h-5Z', 'M3 3h3.5v8h-3.5Z'])).toEqual([
+      'gap 1.25 between shape 0.0 and shape 1.0',
+    ]);
+    expect(glyphSpacingIssues(['M4 4h5v2h-5Z', 'M4 6.75h5v2h-5Z', 'M3 3h4.5v8h-4.5Z'])).toEqual([
+      'gap 0.75 between shape 0.0 and shape 1.0',
     ]);
   });
 });
