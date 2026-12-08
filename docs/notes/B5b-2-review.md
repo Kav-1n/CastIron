@@ -205,3 +205,59 @@ No field written by B5b-1 is rejected, dropped, or misread by `readPrefill`.
 - **Live end-to-end B5b-1 + B5b-2 integration** on a merged branch (B5b-1 is on its own branch; simulated via `history.state.prefillCustomFood` and URL params, and statically cross-checked against `Kav1n/b5b1-scan`).
 - **Full WebKit runs of `e2e/nutrition-library*.spec.ts`** on my side (skipped per the coordinator's 2026-12-07 22:55 ruling because the author's final gate on `6336bb9` passed both specs in all 3 projects).
 - **Midnight / DST local-day boundary transitions** during an open library session (relies on B5a's `useCurrentDay()`).
+
+---
+
+## Re-review 1
+
+VERDICT: PASS
+
+- **Reviewer:** Gemini 4 Neon (High) (independent; Fix round 1 author: `claude-sonnet-5-5`)
+- **Branch / HEAD reviewed:** `Kav1n/b5b2-library` at `1423d68` (diff `7e7f1b2..1423d68`: 28 files, +1,528/−75)
+- **Integration merge-tree check:** `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` → clean (`e2a4f45804bdb92391d58febbe4a3fed9efe0a1b`, no conflicts with merged B7c/B6a)
+- **Summary counts (Re-review 1):** **0 blocker, 0 major, 0 minor, 0 nit** — all 8 issues from the first review are **FIXED**.
+
+### Issue-by-issue resolution
+
+| # | Original sev | Status | Evidence |
+|---|---|---|---|
+| 1 | major | **FIXED** | `apps/web/src/features/nutrition/library/foods/FoodEditor.tsx:45-46, 96-119, 162-178, 211, 217`. Draft is keyed by `/food/library/foods/${stored?.id ?? 'new'}`. `onScan` returns to `libraryHref('foods', stored.id, { q, archived })` for stored foods and `libraryHref('foods', 'new', { fixEntryId, returnTo })` (dropping `returnTo` past `RETURN_TO_MAX`) for `new`. `useState` recalls kept draft first and applies valid `?barcode=`; without a kept draft, stored foods use `fillEmpty(draftFromFood(stored, ctx), { barcode })`. `dropDraft` runs in `useEffect` (StrictMode-safe single recall) plus `submit` and `cancel`. Re-verified with rebuilt probe P2 (`/tmp/b5b2-rr/probe.spec.ts`): editing a stored food, scanning, returning via SPA navigation kept the edit + barcode and `Save` updated the same IndexedDB record (`count === 1`, same `id`); Fix flow, `> 512` `returnTo` drop, Cancel, and reload all passed. Verified `FoodEditor.scan.test.tsx` (12 tests) fails 5/5 existing-food tests when `FoodEditor.tsx` is reverted to `7e7f1b2`. |
+| 2 | major | **FIXED** | `apps/web/src/features/nutrition/library/EditorShell.tsx:31-55`; `e2e/nutrition-library-layout.spec.ts:255-397`. Sticky `<header>` wraps below `min-[26rem]` (416 px) so Back (105×44 px) and Save (78×44 px; Save recipe 139×44 px) sit on row 1 and `h2` (`break-words line-clamp-2`) takes a full-width row below with no word broken mid-word. DOM reading order remains `BUTTON` (Back), `H2` (title), `BUTTON` (Save); desktop `lg` (`1440×900`) keeps Back hidden and title + Save on one row (`h2Right: 1268.8 <= saveLeft: 1276.8`). Extended `[FD-4]` reflow test passes on `desktop-chromium` and `iphone-webkit`, and **fails** when `7e7f1b2`'s `EditorShell.tsx` is swapped in (`New custom food at 320 px: at most two lines — Expected: <= 2, Received: 3`). Author's `.shots/B5b-2-fix/` (6 PNGs) and reviewer's `.shots/B5b-2-rr/` (6 desktop-chromium 320/390 PNGs + `recipes-390-iphone-webkit.png`) all visually inspected and match the design system and `docs/design/screens/food.md` Routes 5–7. |
+| 3 | major | **FIXED** | `apps/web/src/features/nutrition/library/recipes/recipeForm.ts:74-89, 115`; `RecipeEditor.tsx:84-90, 109`; `meals/mealForm.ts:45-53, 63`; `MealEditor.tsx:83-89, 108`; `ItemsSection.tsx:58-60, 112-121`. Both Save and `fitsWith` build their candidate through `recipeRecordFields` / `mealRecordFields` (`fitsWith` uses parsed `servings` and `cookedWeightG` when valid, stand-ins `1`/`null` only when unparseable). `ItemsSection` renders `fullText` and `tooLargeText` independently. Re-verified with rebuilt probe P8: edge recipe just under 40,960 B disables Save and shows `recipeTooLarge` once `Servings = 12.5` and `Final cooked weight = 1250.5` are typed; 50-ingredient recipe > 40 KB and 30-item meal > 40 KB both display both limit texts simultaneously with Save disabled. Covered by `EditorSize.test.tsx` (4) and `ItemsSection.test.tsx` (+2). |
+| 4 | minor | **FIXED** | `apps/web/src/features/nutrition/library/LibraryPage.tsx:47-75`. Tracks `{ text, written, seen }` matching B5a's `AddFoodPage` pattern so an external `?q=` (Back, Forward, link) updates the input without rewriting the URL. Re-verified with rebuilt probe P7: after typing `LoopA` and pressing Back, URL stays `/food/library/recipes?q=NoCook` and search box shows `NoCook` after 500 ms; Forward restores `?q=LoopA` and `LoopA`. Covered by `LibraryPage.history.test.tsx` (4). |
+| 5 | minor | **FIXED** | `apps/web/src/features/nutrition/library/foods/barcode.ts:45-51`; `diary/DiaryPage.tsx:7, 29, 131, 134`; `add/AddFoodPage.tsx:56, 745`. `barcodeFromFoodKey` uses `FOOD_KEY_PREFIX.usdaBranded` and `FOOD_KEY_PREFIX.off` (no string literals) with core `normalizeGtin` (bad `off:` check digits and other prefixes return `null`). `DiaryPage.tsx` and `AddFoodPage.tsx` add only the `barcode` (and `gPerMl: snapshotDensity(entry)` in `DiaryPage.tsx`) fields to `FixSource`. Re-verified with rebuilt probe P9: Diary fix pre-fills `barcode = '4006381333931'` and `gPerMl = '1.5'`; Add Food picker fix pre-fills `barcode = '4006381333931'`. Verified `DiaryPage.checkLabel.test.tsx` (4) and `AddFoodPage.library.test.tsx` (4) fail 4/4 barcode tests when `DiaryPage.tsx` and `AddFoodPage.tsx` are reverted to `7e7f1b2`. |
+| 6 | minor | **FIXED** | `apps/web/src/features/nutrition/library/foods/FoodFields.tsx:109, 334, 344-350`; `copy.ts:98`. `atPortionLimit` uses `PORTIONS_MAX - 1` (19) in `Per serving (label)` mode with `LIBRARY_COPY.portionsMaxWithServing` and `PORTIONS_MAX` (20) in `Per 100 g / ml` mode with `LIBRARY_COPY.portionsMax`. Re-verified with rebuilt probe P3 and `FoodEditor.scan.test.tsx:249-271`. |
+| 7 | minor | **FIXED** | `e2e/nutrition-library.spec.ts:182-205` adds `[FD-5]` logging 100 ml of a `unit: 'g'`, `gPerMl: 1.5`, 200 kcal/100 g food and asserting `300 kcal` and `P 15 g` (150 g resolved); `e2e/nutrition-library-layout.spec.ts:191` prefixes `[WB-2]`. New component test files added in separate conflict-free files: `add/AddFoodPage.library.test.tsx` (4), `add/MultiAddPanel.createFood.test.tsx` (2), `diary/DiaryPage.checkLabel.test.tsx` (4), `library/EditorSize.test.tsx` (4), `library/LibraryPage.history.test.tsx` (4), `library/foods/FoodEditor.scan.test.tsx` (12), plus `library/testRecords.ts`. Mutation spot-checks confirmed tests fail on reverted `EditorShell.tsx`, `FoodEditor.tsx`, `DiaryPage.tsx`, and `AddFoodPage.tsx`. |
+| 8 | nit | **FIXED** | `RecipeEditor.tsx:10, 206` imports `RECIPE_INGREDIENTS_MAX`; `MealEditor.tsx:7, 186` imports `SAVED_MEAL_ITEMS_MAX`; `foodForm.ts:144` uses `barcodeText(food.barcode)` in `draftFromFood`; `routes.tsx:50` checks `Number.isFinite(value)` in `keepSearch`; `LIBRARY_COPY.restoredItem` replaces `restoredFood` everywhere (`copy.ts:104`, `FoodEditor.tsx:272`, `RecipeEditor.tsx:285`, `MealEditor.tsx:236`, `docs/notes/B5b-2.md:261`; grep confirms 0 remaining occurrences in `apps/` and `e2e/`). |
+
+### New issues
+
+None.
+
+### Scope, coverage & bundle audit
+
+- **Scope:** Full branch diff (`git diff --name-status Kav1n/feat-fitness-nutrition-app...HEAD`) stays strictly within `docs/task-specs/B5b-2.md` Allowed paths plus the new component test files, `e2e/nutrition-library-records.ts`, and `docs/notes/B5b-2*.md`. Zero edits to `ui/`, `app/`, `lib/`, `db/`, `sync/`, `packages/core`, `features/nutrition/routes.tsx`, `package.json`, lockfile, or root configs. `HistoryState.prefillCustomFood` in `library/CheckLabelFix.tsx:18` remains `unknown` for coordinator merge resolution. Zero console-guard allowances added.
+- **Coverage assessment (read-by-branch, no queue coverage run):** Every new file and branch in `1423d68` has direct unit/component or E2E coverage (39 Vitest files / 416 tests, up from 33 / 380, plus 2 new E2E tests). `features/nutrition` stays well above the 80% line threshold.
+- **Bundle (fresh build after `rm -rf apps/web/dist`):** `TOTAL raw 540.32 KB | gzip 186.28 KB` — `PASS: Within 200 KB gzip budget (13.72 KB headroom).` (+0.00 KB vs `612d241`). Static scan of all 45 initial-route chunks in `apps/web/dist/` confirmed zero occurrences of Zod, schema/tables modules, `barcodeFromFoodKey`, `recipeRecordFields`, `mealRecordFields`, `LIBRARY_COPY`, `saveFoodFixingEntry`, or `fitsRecord`.
+- **Visual check:** Inspected all 6 screenshots in `.shots/B5b-2-fix/` and captured 7 fresh screenshots in `.shots/B5b-2-rr/` (`foods`, `recipes`, `meals` at 320 and 390 px in `desktop-chromium`, plus `recipes-390-iphone-webkit.png` in `iphone-webkit`). All headers, spacing, typography, dark-surface tokens, and 44×44+ targets match the design system and `docs/design/screens/food.md` Routes 5–7 with zero clipped text or horizontal overflow.
+
+### Check results
+
+**Why full CI was skipped (coordinator ruling, 2026-12-07 23:50):** Fix rounds and re-reviews run targeted checks outside `heavy.sh` (the shared queue holds ~3–4 hours of runs); the coordinator's pre-merge full CI on the merged integration branch runs every spec in all three projects and enforces coverage thresholds. All checks below ran on `1423d68` (Node `v26.14.0`, `E2E_PORT=4963`).
+
+| Check | Command | Result |
+|---|---|---|
+| Format | `npm run format:check` | **PASS** (exit 0) |
+| Lint (changed) | `npm run lint:changed` (58 changed files) | **PASS** (exit 0, 0 warnings) |
+| Typecheck | `npm run typecheck` (all 4 workspaces + root + `e2e`) | **PASS** (exit 0) |
+| Unit & component tests | `npx vitest run apps/web/src/features/nutrition apps/web/src/workers/search.worker.test.ts` | **PASS** — **39 files, 416 passed** (44.80 s) |
+| Data fixtures | `npm run data:ensure` | **PASS** |
+| Clean build + bundle | `rm -rf apps/web/dist && npm run build && npm run check:bundle` | **PASS** — **186.28 KB gzip** (**13.72 KB headroom**; precache 159 entries, 2387.91 KiB) |
+| E2E `nutrition-library` (Chromium) | `timeout 300 npx playwright test e2e/nutrition-library.spec.ts --project=desktop-chromium` | **PASS** — **12 passed** (40.0 s) |
+| E2E `nutrition-library-layout` (Chromium) | `timeout 300 npx playwright test e2e/nutrition-library-layout.spec.ts --project=desktop-chromium` | **PASS** — **12 passed** (50.0 s) |
+| E2E `nutrition-diary` (Chromium) | `timeout 300 npx playwright test e2e/nutrition-diary.spec.ts --project=desktop-chromium` | **PASS** — **6 passed** (21.5 s) |
+| E2E `nutrition-add` (Chromium) | `timeout 300 npx playwright test e2e/nutrition-add.spec.ts --project=desktop-chromium` | **PASS** — **2 passed** (8.9 s) |
+| E2E `nutrition-library-layout` (iPhone WebKit) | `nice -n 10 timeout 300 npx playwright test e2e/nutrition-library-layout.spec.ts --project=iphone-webkit --workers=1` | **PASS** — **7 passed**, 5 skipped by design (1.3 m) |
+| Independent probes + screenshots | `/tmp/b5b2-rr/probe.spec.ts` (Chromium) & `/tmp/b5b2-rr/webkit-shot.spec.ts` (`iphone-webkit`) | **PASS** — P2, Issue 2 (320/390/1440), P8 (edge + 50-ing + 30-item >40 KB), P7 (Back/Forward), P9 (Diary + Add Food), P3 (19/20 portions), plus 7 screenshots in `.shots/B5b-2-rr/` |
+| Mutation / revert checks | Swapped `7e7f1b2`'s `EditorShell.tsx`, `FoodEditor.tsx`, `DiaryPage.tsx`, `AddFoodPage.tsx` (then restored with `git checkout --` and rebuilt) | **PASS** — `[FD-4]` reflow failed (`3` lines vs `<= 2`), `FoodEditor.scan.test.tsx` failed 5/5 existing-food tests, `DiaryPage.checkLabel.test.tsx` + `AddFoodPage.library.test.tsx` failed 4/4 barcode tests |
+
