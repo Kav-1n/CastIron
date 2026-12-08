@@ -62,6 +62,8 @@ import { barcodeFromFoodKey } from '../library/foods/barcode';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { DiaryErrorBoundary } from '../diary/DiaryPage';
+import { ASK_AI_BUTTON_NAME, ASK_AI_BUTTON_TEXT } from '../ask-ai/copy';
+import { LINK_BUTTON_CLASSES } from '../ask-ai/linkButton';
 import { MultiAdd } from './MultiAddPanel';
 import { QuickAddForm } from './QuickAddForm';
 import { ServingPicker } from './ServingPicker';
@@ -665,8 +667,15 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
   const chooseMode = (mode: QuickMode): void => {
     setModeChoice({ mode, key: stateKey });
   };
+  // `{ focusAskAi: true }` (Ask your AI's Not now and Back) puts focus on the Ask AI link when the Quick tab opens.
+  const askAiLink = useRef<HTMLAnchorElement | null>(null);
+  const focusAskAi = locationState.focusAskAi === true;
+  useEffect(() => {
+    if (focusAskAi) askAiLink.current?.focus();
+  }, [focusAskAi, stateKey]);
 
   const closeHref = search.returnTo ?? `/food/${day}`;
+  const askAiHref = `/food/${day}/ask-ai${sectionId === null ? '' : `?section=${encodeURIComponent(sectionId)}`}`;
   const addHref = useCallback(
     (next: { readonly q?: string | undefined; readonly tab?: AddTab | undefined }): string => {
       const params = new URLSearchParams();
@@ -873,7 +882,6 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
           <MineTab context={context} />
         </TabPanel>
         <TabPanel id="quick" className="flex flex-col gap-4 pt-3">
-          {/* B5c adds its Ask AI button at the end of this row. */}
           <div className="flex flex-wrap items-center gap-2" data-quick-mode-row>
             <SegmentedControl<QuickMode>
               aria-label="Quick add mode"
@@ -884,6 +892,28 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
               value={quickMode}
               onChange={chooseMode}
             />
+            <a
+              ref={askAiLink}
+              href={askAiHref}
+              aria-label={ASK_AI_BUTTON_NAME}
+              className={LINK_BUTTON_CLASSES}
+              data-ask-ai-link
+              onClick={(event) => {
+                // A plain click goes through the router; a modified click keeps the browser's own link behaviour.
+                if (
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
+                void navigate({ href: askAiHref });
+              }}
+            >
+              {ASK_AI_BUTTON_TEXT}
+            </a>
           </div>
           {quickMode === 'multi' ? (
             <MultiAdd
