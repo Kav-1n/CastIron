@@ -385,6 +385,15 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     const aboutView = render(<RouterProvider router={aboutRouter} />);
     expect(await screen.findByRole('heading', { level: 1, name: 'About Castiron' })).toBeVisible();
     expect(screen.getByText(/Not medical advice\./i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Castiron is free software under the GNU Affero General Public License v3.0 only (AGPL-3.0-only).',
+      ),
+    ).toBeInTheDocument();
+    const agplLink = screen.getByRole('link', { name: 'Read the licence' });
+    expect(agplLink).toHaveAttribute('href', 'https://www.gnu.org/licenses/agpl-3.0.html');
+    expect(agplLink).toHaveAttribute('target', '_blank');
+    expect(agplLink).toHaveAttribute('rel', 'noopener noreferrer');
 
     await user.click(screen.getByRole('link', { name: /Data sources & licences/i }));
     expect(
