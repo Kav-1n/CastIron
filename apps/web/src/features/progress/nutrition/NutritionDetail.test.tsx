@@ -109,11 +109,40 @@ describe('/progress/nutrition', () => {
     await putDiaryDays(4, { energyKcal: 2100, proteinG: 130 });
     renderProgress('/progress/nutrition');
     const needs = await screen.findByTestId('expenditure-needs-profile');
-    expect(needs).toHaveTextContent(/Add .* in Targets/);
+    expect(needs).toHaveTextContent(COPY.nutrition.expenditureIncompleteProfile);
     expect(screen.getByRole('link', { name: COPY.openTargets })).toHaveAttribute(
       'href',
       '/targets',
     );
+  });
+
+  it('asks for a weigh-in too when the profile is complete but nothing was weighed', async () => {
+    await putSettings({ profile: PROFILE });
+    await putDiaryDays(4, { energyKcal: 2100, proteinG: 130 });
+    renderProgress('/progress/nutrition');
+    expect(await screen.findByTestId('expenditure-needs-profile')).toBeInTheDocument();
+  });
+
+  it('declines to estimate for someone under 18', async () => {
+    await putSettings({ profile: { ...PROFILE, birthYearMonth: '2012-01' } });
+    await putWeighIn(ago(1), 60);
+    await putDiaryDays(4, { energyKcal: 2100, proteinG: 130 });
+    renderProgress('/progress/nutrition');
+    expect(await screen.findByText(COPY.nutrition.expenditureUnderAge)).toBeInTheDocument();
+    expect(screen.queryByTestId('expenditure-estimate')).not.toBeInTheDocument();
+  });
+
+  it('explains the published formula during pregnancy and lactation', async () => {
+    for (const lifeStage of ['pregnancyT2', 'lactation0to6'] as const) {
+      await freshDb();
+      await putSettings({ profile: { ...PROFILE, lifeStage } });
+      await putWeighIn(ago(1), 70);
+      await putDiaryDays(4, { energyKcal: 2300, proteinG: 130 });
+      const { unmount } = renderProgress('/progress/nutrition');
+      expect(await screen.findByText(COPY.nutrition.expenditureSuspended)).toBeInTheDocument();
+      expect(screen.getByTestId('expenditure-estimate')).toHaveTextContent(/±.*kcal\/day/);
+      unmount();
+    }
   });
 
   it('says what is still needed while the adaptive estimate warms up', async () => {

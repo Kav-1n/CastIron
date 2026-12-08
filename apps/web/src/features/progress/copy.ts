@@ -302,17 +302,9 @@ export const COPY = {
     expenditureWarmupHeld: (kcal: string) => `Until then your last estimate stays at ${kcal}.`,
     expenditureSuspended:
       'During pregnancy and lactation Castiron uses a published energy formula and does not adapt from weight changes.',
-    expenditureNeedsProfile: (missing: string) =>
-      `Add ${missing} in Targets to estimate your expenditure.`,
+    expenditureIncompleteProfile:
+      'Complete your profile (sex, birth month, height, activity) and log a weigh-in to estimate your expenditure.',
     expenditureUnderAge: 'Adaptive expenditure is only calculated for adults.',
-    profileGaps: {
-      sex: 'your sex',
-      birthYearMonth: 'your birth month',
-      height: 'your height',
-      activity: 'your activity level',
-      weight: 'a weigh-in',
-    },
-    profileGapsFallback: 'your profile details',
     microTitle: 'Micronutrient averages',
     microBasis: (known: number, logged: number) =>
       `Based on ${String(known)} of ${String(logged)} logged days`,

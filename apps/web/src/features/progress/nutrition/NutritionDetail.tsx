@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ageInYears } from '@castiron/core/nutrition';
 import { kcalToKj } from '@castiron/core/units';
 import { getTargetsRange, useNutritionDaily, useSettings } from '@/db';
-import { useNumbersLight } from '@/features/targets';
+import { useNumbersLight, useTdee } from '@/features/targets';
 import { addDays, type Day } from '@/lib/dates';
 import { formatEnergy, formatMacro, formatNumber, formatUncertainty } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
@@ -14,7 +14,7 @@ import { EmptyState } from '@/ui/Feedback';
 import { SegmentedControl } from '@/ui/RadioGroup';
 import { DataTable } from '../DataTable';
 import {
-  CardError,
+  CardBoundary,
   DerivedGate,
   MUTED_CLASS,
   RouterLink,
@@ -24,7 +24,7 @@ import {
 } from '../chrome';
 import { COPY } from '../copy';
 import { NUTRITION_RANGES, type NutritionRange } from '../search';
-import type { AdaptiveExpenditure, ProfileGap } from './adaptiveExpenditure';
+import { describeExpenditure, type ExpenditureView } from './expenditureView';
 import {
   chartColumns,
   computeTrend,
@@ -34,7 +34,6 @@ import {
   type MicroRow,
   type NutritionTrend,
 } from './trendData';
-import { useAdaptiveExpenditure } from './useAdaptiveExpenditure';
 
 const RANGE_OPTIONS = NUTRITION_RANGES.map((value) => ({
   value: String(value),
@@ -312,12 +311,7 @@ function Micronutrients({
   );
 }
 
-function missingText(missing: readonly ProfileGap[]): string {
-  return missing.length === 0
-    ? COPY.nutrition.profileGapsFallback
-    : missing.map((gap) => COPY.nutrition.profileGaps[gap]).join(', ');
-}
-
+/** The card is omitted in Numbers-light, and its `useTdee` read never starts there. */
 function ExpenditureCard({
   today,
   numbersLight,
@@ -325,21 +319,37 @@ function ExpenditureCard({
   readonly today: Day;
   readonly numbersLight: boolean;
 }) {
-  const settings = useSettings();
-  const state = useAdaptiveExpenditure(today, !numbersLight);
-  const locale = useLocale();
   if (numbersLight) return null;
+  // Its own boundary: a failed `useTdee` compute (or a render error) shows this card's Retry and diagnostics link
+  // while the charts above keep rendering, and Retry remounts only this card.
+  return (
+    <CardBoundary name={COPY.nutrition.expenditureTitle}>
+      <ExpenditureLive today={today} />
+    </CardBoundary>
+  );
+}
+
+function ExpenditureLive({ today }: { readonly today: Day }) {
+  const settings = useSettings();
+  const tdee = useTdee(today);
+  const locale = useLocale();
   const unit = settings.units.energy;
+  const ageYears =
+    settings.profile.birthYearMonth === null
+      ? null
+      : ageInYears(settings.profile.birthYearMonth, today);
   return (
     <Card title={COPY.nutrition.expenditureTitle} headingLevel={2}>
       <div className="flex flex-col gap-2" data-testid="adaptive-expenditure">
-        {state.status === 'loading' ? <p className={MUTED_CLASS}>{COPY.loading}</p> : null}
-        {state.status === 'error' ? (
-          <CardError name={COPY.nutrition.expenditureTitle} onRetry={state.retry} />
-        ) : null}
-        {state.status === 'ready' ? (
-          <ExpenditureBody value={state.value} unit={unit} locale={locale} />
-        ) : null}
+        <DerivedGate state={tdee} name={COPY.nutrition.expenditureTitle}>
+          {(value) => (
+            <ExpenditureBody
+              value={describeExpenditure(value, ageYears)}
+              unit={unit}
+              locale={locale}
+            />
+          )}
+        </DerivedGate>
       </div>
     </Card>
   );
@@ -350,7 +360,7 @@ function ExpenditureBody({
   unit,
   locale,
 }: {
-  readonly value: AdaptiveExpenditure;
+  readonly value: ExpenditureView;
   readonly unit: 'kcal' | 'kj';
   readonly locale: string;
 }) {
@@ -402,14 +412,14 @@ function ExpenditureBody({
           </p>
         </>
       );
-    case 'needsProfile':
+    case 'incompleteProfile':
       return (
         <>
           <p
             className="m-0 text-[length:var(--text-base)] text-fg"
             data-testid="expenditure-needs-profile"
           >
-            {COPY.nutrition.expenditureNeedsProfile(missingText(value.missing))}
+            {COPY.nutrition.expenditureIncompleteProfile}
           </p>
           <RouterLink to="/targets" className={LINK_BUTTON_CLASS}>
             {COPY.openTargets}

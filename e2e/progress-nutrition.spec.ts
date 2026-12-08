@@ -79,9 +79,12 @@ for (const viewport of VIEWPORTS) {
       await seedRecords(page, { diaryEntries: diaryDays(5, FOOD) });
       await page.goto('/progress/nutrition');
       const needs = page.getByTestId('expenditure-needs-profile');
-      await expect(needs).toContainText('in Targets to estimate your expenditure', {
-        timeout: 20_000,
-      });
+      await expect(needs).toContainText(
+        'Complete your profile (sex, birth month, height, activity) and log a weigh-in to estimate your expenditure.',
+        {
+          timeout: 20_000,
+        },
+      );
       await expect(page.getByRole('link', { name: 'Open Targets' }).first()).toHaveAttribute(
         'href',
         '/targets',
