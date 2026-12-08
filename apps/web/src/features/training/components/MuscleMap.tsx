@@ -2,20 +2,28 @@
  * Front + back anatomical MuscleMap SVG (`components.md` §4.8, ADR-0006 §4).
  *
  * - Uses vendored male body art from `react-native-body-highlighter` v3.2.0 (MIT) in a lazy chunk
- *   (`muscle-map/MuscleMapCanvas.tsx` + `muscle-map/bodyArt.ts`) with a fixed-aspect-ratio
- *   placeholder so loading causes zero layout shift.
- * - Covers all 17 `MUSCLES` of ARCHITECTURE §4.8 (splitting `upper-back` into `lats` and
- *   `middle-back`, and `gluteal` into `abductors` / gluteus medius and `glutes` / gluteus maximus).
+ *   (`muscle-map/MuscleMapCanvas.tsx` + `muscle-map/bodyArt.ts`) with a container-sized placeholder
+ *   matching the loaded figure geometry so loading causes zero layout shift (CLS = 0).
+ * - Covers all 17 `MUSCLES` of ARCHITECTURE §4.8 (mapping `obliques` into `abdominals`, grouping
+ *   teres major with `lats`, splitting `upper-back` into `lats` and infraspinatus/teres minor
+ *   `middle-back`, and splitting `gluteal` into `abductors` / gluteus medius and `glutes` / gluteus
+ *   maximus).
  * - Two modes:
  *   1. `roles` (default): highlights `primary` (`--accent`) and `secondary` (`--chart-3`, Cool Teal)
  *      with no hatching or patterns, paired with a visible text legend.
  *   2. `heat`: 0–1 intensity per muscle on the `--muscle-0..4` ramp.
  * - Forced-colors (`@media (forced-colors: active)`) renders with OS system colours (`Canvas`,
- *   `CanvasText`, `Highlight`, `GrayText`, `LinkText`).
+ *   `CanvasText`, `Highlight`, `GrayText`, `LinkText`) and shape/stroke-weight cues.
  */
 import { Suspense, lazy, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MUSCLES, type Muscle } from '@castiron/core/schema';
 import { MUSCLE_LABELS } from '../copy';
+import {
+  MUSCLE_MAP_FIGURE_STYLE,
+  MUSCLE_MAP_ROW_STYLE,
+  MUSCLE_MAP_STAGE_STYLE,
+  MUSCLE_MAP_SVG_STYLE,
+} from './muscle-map/layout';
 
 export interface MuscleMapProps {
   readonly mode?: 'roles' | 'heat';
@@ -40,17 +48,10 @@ const LazyMuscleMapCanvas = lazy(() =>
 
 function MuscleMapFiguresPlaceholder() {
   return (
-    <div
-      aria-hidden="true"
-      data-muscle-map-placeholder="true"
-      className="flex items-start justify-center gap-4 sm:gap-6"
-    >
+    <div aria-hidden="true" data-muscle-map-placeholder="true" style={MUSCLE_MAP_ROW_STYLE}>
       {(['Front', 'Back'] as const).map((label) => (
-        <div key={label} className="flex flex-col items-center gap-1.5">
-          <div
-            className="h-56 w-auto shrink-0 rounded-md bg-surface-sunken sm:h-60"
-            style={{ aspectRatio: '656 / 1280' }}
-          />
+        <div key={label} style={MUSCLE_MAP_FIGURE_STYLE}>
+          <div className="rounded-md bg-surface-sunken" style={MUSCLE_MAP_SVG_STYLE} />
           <span className="text-[length:var(--text-xs)] font-medium text-fg-muted">{label}</span>
         </div>
       ))}
@@ -109,19 +110,21 @@ export function MuscleMap({
       data-ui="muscle-map"
       role={keyboardInteractive ? 'group' : 'img'}
       aria-label={summaryText}
-      className={`flex flex-col gap-3 ${className}`.trim()}
+      className={`flex min-w-0 max-w-full flex-col gap-3 ${className}`.trim()}
     >
-      <Suspense fallback={<MuscleMapFiguresPlaceholder />}>
-        <LazyMuscleMapCanvas
-          mode={mode}
-          primarySet={primarySet}
-          secondarySet={secondarySet}
-          heat={heat}
-          selectedMuscle={selectedMuscle}
-          onSelectMuscle={onSelectMuscle}
-          keyboardInteractive={keyboardInteractive}
-        />
-      </Suspense>
+      <div data-muscle-map-stage="true" style={MUSCLE_MAP_STAGE_STYLE}>
+        <Suspense fallback={<MuscleMapFiguresPlaceholder />}>
+          <LazyMuscleMapCanvas
+            mode={mode}
+            primarySet={primarySet}
+            secondarySet={secondarySet}
+            heat={heat}
+            selectedMuscle={selectedMuscle}
+            onSelectMuscle={onSelectMuscle}
+            keyboardInteractive={keyboardInteractive}
+          />
+        </Suspense>
+      </div>
 
       {showLegend && mode === 'roles' ? (
         <div

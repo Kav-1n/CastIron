@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BODY_HIGHLIGHTER_MIT_NOTICE,
   CATEGORY_MAX,
   CatalogBlocklistFile,
   CatalogExercise,
@@ -379,13 +380,14 @@ describe('CatalogWordsFile, CatalogBlocklistFile, CatalogManifest and DATA_ATTRI
     ).toBe(false);
   });
 
-  it('[PL-5] includes licenseUrl on all 5 DATA_ATTRIBUTIONS entries and verbatim MIT notice on SecLists', () => {
+  it('[PL-5] includes licenseUrl on all 6 DATA_ATTRIBUTIONS entries and verbatim MIT notices on SecLists and body art', () => {
     expect(DATA_ATTRIBUTIONS.map((d) => d.id)).toEqual([
       'usda-fdc',
       'open-food-facts',
       'free-exercise-db',
       'eff-wordlist',
       'seclists',
+      'react-native-body-highlighter',
     ]);
     for (const entry of DATA_ATTRIBUTIONS) {
       expect(DataAttribution.safeParse(entry).success).toBe(true);
@@ -406,12 +408,23 @@ describe('CatalogWordsFile, CatalogBlocklistFile, CatalogManifest and DATA_ATTRI
     );
     expect(seclists?.notice).toContain('Permission is hereby granted, free of charge');
 
+    const bodyArt = DATA_ATTRIBUTIONS.find((d) => d.id === 'react-native-body-highlighter');
+    expect(bodyArt?.redistributed).toBe(true);
+    expect(bodyArt?.licenseUrl).toBe('https://opensource.org/licenses/MIT');
+    expect(bodyArt?.notice).toBe(BODY_HIGHLIGHTER_MIT_NOTICE);
+    expect(bodyArt?.notice?.startsWith('MIT License\n\nCopyright (c) 2022 ELABBASSI Hicham')).toBe(
+      true,
+    );
+    expect(bodyArt?.notice).toContain('Permission is hereby granted, free of charge');
+
     // R6h: MIT license requires non-empty notice
-    if (seclists !== undefined) {
-      const { notice: _omitted, ...withoutNotice } = seclists;
-      expect(_omitted).toBeDefined();
-      expect(DataAttribution.safeParse(withoutNotice).success).toBe(false);
-      expect(DataAttribution.safeParse({ ...seclists, notice: '   ' }).success).toBe(false);
+    for (const mitEntry of [seclists, bodyArt]) {
+      if (mitEntry !== undefined) {
+        const { notice: _omitted, ...withoutNotice } = mitEntry;
+        expect(_omitted).toBeDefined();
+        expect(DataAttribution.safeParse(withoutNotice).success).toBe(false);
+        expect(DataAttribution.safeParse({ ...mitEntry, notice: '   ' }).success).toBe(false);
+      }
     }
   });
 });

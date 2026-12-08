@@ -4,10 +4,11 @@
  * Kept in a dedicated chunk with `bodyArt.ts` so the vendored anatomical paths only download
  * when a muscle map renders.
  */
-import type { KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import type { Muscle } from '@castiron/core/schema';
 import { MUSCLE_LABELS } from '../../copy';
 import { BODY_ART, type MuscleArtPart } from './bodyArt';
+import { MUSCLE_MAP_FIGURE_STYLE, MUSCLE_MAP_ROW_STYLE, MUSCLE_MAP_SVG_STYLE } from './layout';
 import './MuscleMap.css';
 
 export interface MuscleMapCanvasProps {
@@ -59,9 +60,9 @@ function getPartPresentation(
 
   if (muscle === null) {
     const isHeadOrHair = slug === 'head' || slug === 'hair';
-    const isHeatTorsoOrShin = mode === 'heat' && !LANDMARK_SLUGS.has(slug);
+    const isHeatUncatalogedBody = mode === 'heat' && !LANDMARK_SLUGS.has(slug);
     return {
-      fill: isHeatTorsoOrShin ? 'var(--muscle-0)' : 'var(--muscle-map-base)',
+      fill: isHeatUncatalogedBody ? 'var(--muscle-0)' : 'var(--muscle-map-base)',
       stroke: isHeadOrHair ? 'var(--muscle-stroke)' : 'var(--muscle-map-seam)',
       strokeWidth: isHeadOrHair ? 1.15 : 0.7,
       roleAttr: 'base',
@@ -115,6 +116,16 @@ export function MuscleMapCanvas({
   onSelectMuscle,
   keyboardInteractive,
 }: MuscleMapCanvasProps) {
+  const [hoveredMuscle, setHoveredMuscle] = useState<Muscle | null>(null);
+  const [focusedMuscle, setFocusedMuscle] = useState<Muscle | null>(null);
+
+  const highlightedMuscles = new Set<Muscle>();
+  if (selectedMuscle !== null) highlightedMuscles.add(selectedMuscle);
+  if (onSelectMuscle !== undefined) {
+    if (hoveredMuscle !== null) highlightedMuscles.add(hoveredMuscle);
+    if (focusedMuscle !== null) highlightedMuscles.add(focusedMuscle);
+  }
+
   const renderPart = (part: MuscleArtPart, view: 'front' | 'back') => {
     const style = getPartPresentation(part, mode, primarySet, secondarySet, heat, selectedMuscle);
     const { muscle } = part;
@@ -155,6 +166,34 @@ export function MuscleMapCanvas({
               }
             : undefined
         }
+        onMouseEnter={
+          isInteractive
+            ? () => {
+                setHoveredMuscle(muscle);
+              }
+            : undefined
+        }
+        onMouseLeave={
+          isInteractive
+            ? () => {
+                setHoveredMuscle((prev) => (prev === muscle ? null : prev));
+              }
+            : undefined
+        }
+        onFocus={
+          isKeyboardTarget
+            ? () => {
+                setFocusedMuscle(muscle);
+              }
+            : undefined
+        }
+        onBlur={
+          isKeyboardTarget
+            ? () => {
+                setFocusedMuscle((prev) => (prev === muscle ? null : prev));
+              }
+            : undefined
+        }
         onKeyDown={handleKeyDown}
       >
         {part.paths.map((d, index) => (
@@ -174,14 +213,19 @@ export function MuscleMapCanvas({
 
   const renderFigure = (view: 'front' | 'back') => {
     const viewArt = BODY_ART[view];
-    const selectedParts =
-      selectedMuscle === null ? [] : viewArt.parts.filter((part) => part.muscle === selectedMuscle);
+    const overlayParts =
+      highlightedMuscles.size === 0
+        ? []
+        : viewArt.parts.filter(
+            (part) => part.muscle !== null && highlightedMuscles.has(part.muscle),
+          );
 
     return (
-      <figure className="m-0 flex flex-col items-center gap-1.5">
+      <figure style={MUSCLE_MAP_FIGURE_STYLE}>
         <svg
           viewBox={viewArt.viewBox}
           className="muscle-map-svg"
+          style={MUSCLE_MAP_SVG_STYLE}
           aria-hidden={keyboardInteractive ? undefined : 'true'}
           focusable={keyboardInteractive ? undefined : 'false'}
         >
@@ -197,21 +241,40 @@ export function MuscleMapCanvas({
             vectorEffect="non-scaling-stroke"
             pointerEvents="none"
           />
-          {selectedParts.map((part) =>
-            part.paths.map((d, index) => (
-              <path
-                key={`sel-${part.id}-${String(index)}`}
-                data-muscle-focus-overlay="true"
-                d={d}
-                fill="none"
-                stroke="var(--focus-ring)"
-                strokeWidth={2.5}
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-                pointerEvents="none"
-              />
-            )),
-          )}
+          {overlayParts.length > 0 ? (
+            <g data-muscle-focus-overlay="true" pointerEvents="none">
+              {overlayParts.map((part) =>
+                part.paths.map((d, index) => (
+                  <path
+                    key={`halo-${part.id}-${String(index)}`}
+                    data-muscle-focus-halo="true"
+                    d={d}
+                    fill="none"
+                    stroke="var(--muscle-map-halo)"
+                    strokeWidth={4.75}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )),
+              )}
+              {overlayParts.map((part) =>
+                part.paths.map((d, index) => (
+                  <path
+                    key={`ring-${part.id}-${String(index)}`}
+                    data-muscle-focus-ring="true"
+                    d={d}
+                    fill="none"
+                    stroke="var(--muscle-map-ring)"
+                    strokeWidth={2.5}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )),
+              )}
+            </g>
+          ) : null}
         </svg>
         <figcaption className="text-[length:var(--text-xs)] font-medium text-fg-muted">
           {view === 'front' ? 'Front' : 'Back'}
@@ -221,7 +284,7 @@ export function MuscleMapCanvas({
   };
 
   return (
-    <div className="flex items-start justify-center gap-4 sm:gap-6">
+    <div style={MUSCLE_MAP_ROW_STYLE}>
       {renderFigure('front')}
       {renderFigure('back')}
     </div>
