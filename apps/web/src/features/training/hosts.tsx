@@ -2,10 +2,18 @@
  * Lazy Suspense host wrappers for Training contributions and cross-feature UI exports
  * so `index.ts` stays pure `.ts` and no training screens, MiniSearch, or React Aria
  * Menu/Select/Popover primitives enter the 200 KB initial route bundle (ADR-0002).
+ *
+ * Chunk-failure policy (K57 follow-up, M1). `retryableLazy` rethrows a failed chunk, so every host needs a boundary
+ * that renders something. Embedded widgets (`MuscleMap`, `ExerciseHistoryPanel`, `GymSwitcher`,
+ * `GymEquipmentChecklist`) and the floating workout bar are never a page's main content, so each sits in a
+ * `ChunkCardBoundary`: one inline message with Try again, and the rest of the page stays usable. The Today card
+ * already has the Today route's `CardErrorBoundary`, and a Settings section is the page's main content, so those
+ * keep their existing fallbacks (the card boundary and the route-level error screen).
  */
 import { Suspense } from 'react';
 import { retryableLazy } from '@/lib/quietLazy';
 import { LoadingSkeleton } from '@/ui/Feedback';
+import { ChunkCardBoundary } from './components/ChunkCardBoundary';
 import type { ExerciseHistoryPanelProps } from './components/ExerciseHistoryPanel';
 import type { GymEquipmentChecklistProps } from './components/GymEquipmentChecklist';
 import type { GymSwitcherProps } from './components/GymSwitcher';
@@ -52,10 +60,13 @@ const LazyGymEquipmentChecklistImpl = retryableLazy(() =>
 );
 
 export function ActiveWorkoutSlotHost() {
+  // A shell slot sits outside the route's error boundary: without this a failed chunk would take the whole app down.
   return (
-    <Suspense fallback={null}>
-      <LazyActiveWorkoutSlotImpl />
-    </Suspense>
+    <ChunkCardBoundary widget="activeWorkoutBar" message="Couldn't load the workout controls.">
+      <Suspense fallback={null}>
+        <LazyActiveWorkoutSlotImpl />
+      </Suspense>
+    </ChunkCardBoundary>
   );
 }
 
@@ -89,32 +100,40 @@ export function EquipmentSettingsHost() {
 
 export function MuscleMap(props: MuscleMapProps) {
   return (
-    <Suspense fallback={null}>
-      <LazyMuscleMapImpl {...props} />
-    </Suspense>
+    <ChunkCardBoundary widget="muscleMap" message="Couldn't load the muscle map.">
+      <Suspense fallback={null}>
+        <LazyMuscleMapImpl {...props} />
+      </Suspense>
+    </ChunkCardBoundary>
   );
 }
 
 export function ExerciseHistoryPanel(props: ExerciseHistoryPanelProps) {
   return (
-    <Suspense fallback={null}>
-      <LazyExerciseHistoryPanelImpl {...props} />
-    </Suspense>
+    <ChunkCardBoundary widget="exerciseHistory" message="Couldn't load the exercise history.">
+      <Suspense fallback={null}>
+        <LazyExerciseHistoryPanelImpl {...props} />
+      </Suspense>
+    </ChunkCardBoundary>
   );
 }
 
 export function GymSwitcher(props: GymSwitcherProps) {
   return (
-    <Suspense fallback={null}>
-      <LazyGymSwitcherImpl {...props} />
-    </Suspense>
+    <ChunkCardBoundary widget="gymSwitcher" message="Couldn't load the gym switcher.">
+      <Suspense fallback={null}>
+        <LazyGymSwitcherImpl {...props} />
+      </Suspense>
+    </ChunkCardBoundary>
   );
 }
 
 export function GymEquipmentChecklist(props: GymEquipmentChecklistProps) {
   return (
-    <Suspense fallback={null}>
-      <LazyGymEquipmentChecklistImpl {...props} />
-    </Suspense>
+    <ChunkCardBoundary widget="gymEquipment" message="Couldn't load the equipment list.">
+      <Suspense fallback={null}>
+        <LazyGymEquipmentChecklistImpl {...props} />
+      </Suspense>
+    </ChunkCardBoundary>
   );
 }
