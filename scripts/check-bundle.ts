@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
@@ -46,6 +46,9 @@ export const FORBIDDEN_INITIAL_MODULES: readonly { readonly what: string; readon
 export const LAZY_ONLY_CSS: readonly { readonly what: string; readonly re: RegExp }[] = [
   { what: "BodyPage's uPlot CSS", re: /^assets\/uPlot-.*\.css$/ },
 ];
+
+/** Matches the K32 shared initial-route chunk(s) emitted by `codeSplitting.groups`. */
+export const SHELL_SHARED_CHUNK_RE = /^assets\/shell-shared-[^/]+\.m?js$/;
 
 /** Extracts `<link rel="stylesheet" href="...">` paths from index.html, normalized without a leading `/`. */
 export function findHtmlStylesheets(html: string): string[] {
@@ -321,7 +324,6 @@ export interface LazyCssPreloadReport {
     readonly what: string;
   }[];
   readonly unreferencedLazyCss: readonly string[];
-  readonly ok: boolean;
 }
 
 /**
@@ -372,12 +374,111 @@ export function checkLazyCssPreloads({
     leakedHtmlCss,
     leakedInitialCss,
     unreferencedLazyCss,
-    ok:
-      initialJsPreloadDeps.length === 0 &&
-      leakedHtmlCss.length === 0 &&
-      leakedInitialCss.length === 0 &&
-      unreferencedLazyCss.length === 0,
   };
+}
+
+/**
+ * Formats one summary FAIL line for non-CSS initial-route preload deps so losing
+ * `resolveDependencies` prints one line instead of hundreds.
+ */
+export function formatInitialJsPreloadFailure(
+  deps: readonly { readonly chunk: string; readonly dep: string }[],
+): string {
+  const counts = new Map<string, number>();
+  for (const { chunk } of deps) {
+    counts.set(chunk, (counts.get(chunk) ?? 0) + 1);
+  }
+  const summary = [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([chunk, count]) => `${chunk} (${String(count)})`)
+    .join(', ');
+  return `FAIL: ${String(deps.length)} non-CSS preload dep(s) across ${String(counts.size)} initial-route chunk(s): ${summary} (BND-preload; only lazy CSS deps should remain in __vite__mapDeps).`;
+}
+
+export interface ChunkImportCycle {
+  /** The `shell-shared` chunk that participates in a circular static import. */
+  readonly chunk: string;
+  /** Shortest static-import cycle starting and ending at `chunk`. */
+  readonly path: readonly string[];
+}
+
+/**
+ * Checks that no `shell-shared` chunk has a static import cycle (direct or transitive): none of the
+ * chunks it statically imports may statically import it back (K32 / Rolldown `includeDependenciesRecursively: false`).
+ */
+export function checkShellSharedCycles(
+  allChunks: readonly InitialChunkSource[],
+): ChunkImportCycle[] {
+  const graph = new Map<string, readonly string[]>();
+  for (const { chunk, code } of allChunks) {
+    const dir = posix.dirname(chunk);
+    const deps = new Set<string>();
+    for (const specifier of findStaticImports(code)) {
+      deps.add(posix.normalize(posix.join(dir, specifier)));
+    }
+    graph.set(chunk, [...deps].sort());
+  }
+
+  const targets = allChunks
+    .map((entry) => entry.chunk)
+    .filter((chunk) => SHELL_SHARED_CHUNK_RE.test(chunk))
+    .sort();
+
+  const cycles: ChunkImportCycle[] = [];
+  for (const start of targets) {
+    const visited = new Set<string>();
+    const parent = new Map<string, string>();
+    const queue: string[] = [];
+    let foundPath: string[] | null = null;
+
+    for (const next of graph.get(start) ?? []) {
+      if (next === start) {
+        foundPath = [start, start];
+        break;
+      }
+      if (!visited.has(next)) {
+        visited.add(next);
+        parent.set(next, start);
+        queue.push(next);
+      }
+    }
+
+    while (foundPath === null && queue.length > 0) {
+      const curr = queue.shift();
+      if (curr === undefined) break;
+      for (const next of graph.get(curr) ?? []) {
+        if (next === start) {
+          const chain: string[] = [start];
+          let cursor: string | undefined = curr;
+          while (cursor !== undefined && cursor !== start) {
+            chain.push(cursor);
+            cursor = parent.get(cursor);
+          }
+          chain.push(start);
+          chain.reverse();
+          foundPath = chain;
+          break;
+        }
+        if (!visited.has(next)) {
+          visited.add(next);
+          parent.set(next, curr);
+          queue.push(next);
+        }
+      }
+    }
+
+    if (foundPath !== null) {
+      cycles.push({ chunk: start, path: foundPath });
+    }
+  }
+
+  return cycles;
+}
+
+/** Formats any `shell-shared` static import cycle(s) into one concise FAIL line. */
+export function formatShellSharedCycleFailure(cycles: readonly ChunkImportCycle[]): string {
+  const chains = cycles.map((cycle) => cycle.path.join(' -> ')).join('; ');
+  return `FAIL: shell-shared chunk has a circular static import: ${chains} (K32; check build.rolldownOptions.output.codeSplitting in apps/web/vite.config.ts).`;
 }
 
 function formatKb(bytes: number): string {
@@ -446,10 +547,8 @@ function main(): void {
   console.log(
     `Lazy CSS preloads: ${String(cssReport.lazyCssFiles.length)} emitted (${cssReport.lazyCssFiles.join(', ') || 'none'}); initial HTML CSS: ${htmlStylesheets.join(', ') || 'none'}`,
   );
-  for (const { chunk, dep } of cssReport.initialJsPreloadDeps) {
-    console.error(
-      `FAIL: Initial-route chunk ${chunk} preloads non-CSS dependency "${dep}" (BND-preload; only lazy CSS deps should remain in __vite__mapDeps).`,
-    );
+  if (cssReport.initialJsPreloadDeps.length > 0) {
+    console.error(formatInitialJsPreloadFailure(cssReport.initialJsPreloadDeps));
     failed = true;
   }
   for (const { css, what } of cssReport.leakedHtmlCss) {
@@ -469,6 +568,17 @@ function main(): void {
       `FAIL: Emitted lazy stylesheet ${css} is not referenced by any chunk's __vite__mapDeps list (CSS preloading for lazy chunks may be broken and cause FOUC).`,
     );
     failed = true;
+  }
+
+  const shellSharedCycles = checkShellSharedCycles(allChunks);
+  if (shellSharedCycles.length > 0) {
+    console.error(formatShellSharedCycleFailure(shellSharedCycles));
+    failed = true;
+  } else {
+    const sharedCount = allChunks.filter((entry) => SHELL_SHARED_CHUNK_RE.test(entry.chunk)).length;
+    console.log(
+      `Shell-shared static import graph: acyclic (${String(sharedCount)} chunk${sharedCount === 1 ? '' : 's'})`,
+    );
   }
 
   if (!existsSync(CHUNK_MODULES_JSON)) {

@@ -2,6 +2,8 @@
  * User-facing copy added in B8 fix rounds 1 and 2 (`docs/design/content.md` candidates).
  */
 
+import type { UpdateCheckOutcome } from '@/lib/updateStatus';
+
 export const SETTINGS_COPY = {
   csvDuplicatesSkipped: (count: number, formattedCount: string): string =>
     count === 1
@@ -22,4 +24,13 @@ export const SETTINGS_COPY = {
   appearanceSystem: 'System',
   appearanceLight: 'Light',
   appearanceDark: 'Dark',
+  /** Status line after "Check for update"; `null` says nothing (the update toast takes over). */
+  updateCheck: {
+    waiting: null,
+    upToDate: 'You have the latest version.',
+    throttled: null,
+    offline: "You're offline. Check again when you're connected.",
+    unsupported: "Update checks aren't available in this browser.",
+    failed: "Couldn't check for updates. Try again later.",
+  } satisfies Record<UpdateCheckOutcome, string | null>,
 } as const;

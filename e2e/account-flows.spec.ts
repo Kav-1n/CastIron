@@ -171,7 +171,8 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     const passInput = page.getByLabel('Passphrase', { exact: true });
     await expect.poll(async () => (await passInput.inputValue()).trim().split(' ').length).toBe(6);
     const generatedPassphrase = await passInput.inputValue();
-    expect(generatedPassphrase).toMatch(/^[a-z]+( [a-z]+){5}$/);
+    // Some EFF words are hyphenated (drop-down, felt-tip, t-shirt, yo-yo; ADR-0005).
+    expect(generatedPassphrase).toMatch(/^[a-z]+(-[a-z]+)*( [a-z]+(-[a-z]+)*){5}$/);
 
     const submitStep1 = page.getByRole('button', {
       name: 'Create account & upload local data',
@@ -228,8 +229,6 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     await page.keyboard.press('Enter');
 
     // State B on /account: storage meter + synced record count + axe at 390x844
-    // (Note: Shell's desktop sidebar renders non-compact SyncBadge with aria-label="Sync status: Synced"
-    // while visible text is "Synced just now"; documented in docs/notes/B8.md for ui/SyncBadge.tsx:170.)
     await expect(page.getByRole('heading', { level: 1, name: /Account & Sync/i })).toBeVisible({
       timeout: 30_000,
     });

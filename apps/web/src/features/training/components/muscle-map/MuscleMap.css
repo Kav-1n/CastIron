@@ -1,0 +1,188 @@
+/*
+ * MuscleMap styling — Graphite Lavender tokens only (no hard-coded hex),
+ * no hatching/patterns, two-tone selection/hover/focus halo rings, and
+ * system-colour forced-colors support (including VolumeDetail legend swatches).
+ */
+
+[data-ui='muscle-map'] {
+  --muscle-map-base: var(--surface-interactive);
+  --muscle-map-seam: var(--border-default);
+  --muscle-map-primary: var(--accent);
+  --muscle-map-secondary: var(--chart-3);
+  --muscle-map-halo: var(--surface-raised);
+  --muscle-map-ring: var(--text-primary);
+}
+
+[data-ui='muscle-map'] .muscle-map-svg {
+  display: block;
+  overflow: visible;
+}
+
+[data-ui='muscle-map'] [data-muscle-part] path {
+  transition:
+    fill var(--duration-fast) var(--ease-standard),
+    stroke var(--duration-fast) var(--ease-standard);
+}
+
+[data-ui='muscle-map'] g[data-muscle][data-interactive='true'] {
+  cursor: pointer;
+}
+
+[data-ui='muscle-map'] g[data-muscle][data-interactive='true']:hover path {
+  stroke: var(--muscle-map-ring);
+  stroke-width: 2.5;
+}
+
+[data-ui='muscle-map'] g[data-muscle]:focus-visible {
+  outline: none;
+}
+
+[data-ui='muscle-map'] g[data-muscle]:focus-visible path {
+  stroke: var(--muscle-map-ring);
+  stroke-width: 2.5;
+}
+
+[data-ui='muscle-map'] [data-muscle-swatch='primary'] {
+  background-color: var(--muscle-map-primary);
+  border-color: var(--muscle-stroke);
+}
+
+[data-ui='muscle-map'] [data-muscle-swatch='secondary'] {
+  background-color: var(--muscle-map-secondary);
+  border-color: var(--muscle-stroke);
+}
+
+@media (forced-colors: active) {
+  [data-ui='muscle-map'] {
+    forced-color-adjust: none;
+  }
+
+  /* Restore normal forced-colors text rendering for labels and legend copy. */
+  [data-ui='muscle-map'] figcaption,
+  [data-ui='muscle-map'] [data-muscle-legend] {
+    forced-color-adjust: auto;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-swatch] {
+    forced-color-adjust: none;
+  }
+
+  /* Roles mode: idle = thin CanvasText outline; primary = solid Highlight fill;
+     secondary = Canvas fill with bold 2.5 Highlight outline (shape + colour cue, no hatching). */
+  [data-ui='muscle-map'] [data-muscle-role='base'] path,
+  [data-ui='muscle-map'] [data-muscle-role='idle'] path {
+    fill: Canvas;
+    stroke: CanvasText;
+    stroke-width: 0.75;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-role='primary'] path {
+    fill: Highlight;
+    stroke: CanvasText;
+    stroke-width: 1.5;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-role='secondary'] path {
+    fill: Canvas;
+    stroke: Highlight;
+    stroke-width: 2.5;
+  }
+
+  /* Heat mode (tiers 0–4): system colours only (no ButtonFace) + progressive stroke weights.
+     Tier 0: hollow thin CanvasText; Tier 1: hollow bold Highlight; Tier 2: filled GrayText;
+     Tier 3: filled LinkText (1.5 CanvasText); Tier 4: filled Highlight (2.5 CanvasText). */
+  [data-ui='muscle-map'] [data-muscle-heat='0'] path {
+    fill: Canvas;
+    stroke: CanvasText;
+    stroke-width: 0.75;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-heat='1'] path {
+    fill: Canvas;
+    stroke: Highlight;
+    stroke-width: 2.25;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-heat='2'] path {
+    fill: GrayText;
+    stroke: CanvasText;
+    stroke-width: 1;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-heat='3'] path {
+    fill: LinkText;
+    stroke: CanvasText;
+    stroke-width: 1.5;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-heat='4'] path {
+    fill: Highlight;
+    stroke: CanvasText;
+    stroke-width: 2.5;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-outline] {
+    stroke: CanvasText;
+    stroke-width: 1.15;
+  }
+
+  /* Two-tone selection/hover/focus halo: Canvas moat + CanvasText ring clears 21:1 on every tier,
+     including Highlight-filled tier 4 and primary muscles. */
+  [data-ui='muscle-map'] [data-muscle-focus-halo='true'] {
+    stroke: Canvas;
+    stroke-width: 5;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-focus-ring='true'] {
+    stroke: CanvasText;
+    stroke-width: 2.5;
+  }
+
+  [data-ui='muscle-map'] g[data-muscle]:focus-visible path {
+    stroke: CanvasText;
+    stroke-width: 2.5;
+  }
+
+  /* Roles legend swatches match map fills/outlines verbatim in forced colours. */
+  [data-ui='muscle-map'] [data-muscle-swatch='primary'] {
+    background-color: Highlight;
+    border-color: CanvasText;
+    border-width: 1.5px;
+  }
+
+  [data-ui='muscle-map'] [data-muscle-swatch='secondary'] {
+    background-color: Canvas;
+    border-color: Highlight;
+    border-width: 2.5px;
+  }
+
+  /* Progress Volume legend swatches mirror heat tiers 0–4 so the legend keys the map. */
+  [data-testid='volume-legend'] [data-muscle-heat-swatch] {
+    forced-color-adjust: none;
+  }
+
+  [data-testid='volume-legend'] [data-muscle-heat-swatch='0'] {
+    background: Canvas !important;
+    border: 1px solid CanvasText !important;
+  }
+
+  [data-testid='volume-legend'] [data-muscle-heat-swatch='1'] {
+    background: Canvas !important;
+    border: 2.5px solid Highlight !important;
+  }
+
+  [data-testid='volume-legend'] [data-muscle-heat-swatch='2'] {
+    background: GrayText !important;
+    border: 1px solid CanvasText !important;
+  }
+
+  [data-testid='volume-legend'] [data-muscle-heat-swatch='3'] {
+    background: LinkText !important;
+    border: 2px solid CanvasText !important;
+  }
+
+  [data-testid='volume-legend'] [data-muscle-heat-swatch='4'] {
+    background: Highlight !important;
+    border: 2.5px solid CanvasText !important;
+  }
+}

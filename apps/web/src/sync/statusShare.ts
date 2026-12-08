@@ -9,6 +9,7 @@
 import type { CastironDb } from '../db/schema.ts';
 import { postSync } from '../lib/broadcast.ts';
 import { log } from '../lib/log.ts';
+import { SYNC_ATTENTION_CODES, type SyncAttentionCode } from './attention.ts';
 import { SYNC_STATES, setSyncStatus, type SyncState, type SyncStatus } from './shared.ts';
 
 const STATUS_KEY = 'status';
@@ -21,6 +22,10 @@ function isSyncState(value: unknown): value is SyncState {
   return typeof value === 'string' && (SYNC_STATES as readonly string[]).includes(value);
 }
 
+function isSyncAttentionCode(value: unknown): value is SyncAttentionCode {
+  return typeof value === 'string' && (SYNC_ATTENTION_CODES as readonly string[]).includes(value);
+}
+
 /** A persisted status, validated (the row may come from an older or newer app); null when unusable. */
 export function parseSyncStatus(value: unknown): SyncStatus | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -28,6 +33,7 @@ export function parseSyncStatus(value: unknown): SyncStatus | null {
   const pending = v['pending'];
   const lastSyncAt = v['lastSyncAt'];
   const message = v['message'];
+  const rawAttentionCode = v['attentionCode'];
   if (!isSyncState(v['state'])) return null;
   if (typeof pending !== 'number' || !Number.isSafeInteger(pending) || pending < 0) return null;
   if (lastSyncAt !== null && (typeof lastSyncAt !== 'number' || !Number.isFinite(lastSyncAt))) {
@@ -35,7 +41,17 @@ export function parseSyncStatus(value: unknown): SyncStatus | null {
   }
   if (message !== null && (typeof message !== 'string' || message.length > MESSAGE_MAX))
     return null;
-  return { state: v['state'], pending, lastSyncAt, message };
+  let attentionCode: SyncAttentionCode | null | undefined;
+  if (rawAttentionCode === undefined || rawAttentionCode === null) {
+    attentionCode = rawAttentionCode;
+  } else if (typeof rawAttentionCode !== 'string') {
+    return null;
+  } else {
+    attentionCode = isSyncAttentionCode(rawAttentionCode) ? rawAttentionCode : 'other';
+  }
+  return attentionCode !== undefined
+    ? { state: v['state'], pending, lastSyncAt, message, attentionCode }
+    : { state: v['state'], pending, lastSyncAt, message };
 }
 
 /** Marks this tab as the sync leader (its own status messages are then ignored by `refreshSyncStatus`). */

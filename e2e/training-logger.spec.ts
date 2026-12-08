@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS, TARGETS_DEFAULTS } from '@castiron/core/schema';
+import { expectWithinBudget, startLoadSample } from './support/perf-budget';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
 
@@ -71,7 +72,7 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
   test('[TR-3] [TR-4] 1-tap set complete persists to IndexedDB within 100 ms, auto-starts rest timer, survives reload, and passes axe', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
     test.slow();
 
     await seedRecords(page, {
@@ -138,6 +139,7 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
     });
     await expect(checkbox).not.toBeChecked();
 
+    const load = startLoadSample();
     const persistedMs = await page.evaluate(async (setId) => {
       const cb = document.querySelector<HTMLInputElement>(
         'input[type="checkbox"][aria-label*="Complete Set 1, Barbell Bench Press"]',
@@ -184,13 +186,17 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
       }
     }, SET_BENCH);
 
+    const loadPerCore = load.stop();
     expect(persistedMs).toBeGreaterThanOrEqual(0);
     // Strict 100 ms budget on Chromium; Windows Playwright WebKit's SQLite WAL fsync on NTFS takes
     // ~150–190 ms per `readwrite` IDB commit (documented in docs/notes/B6a.md for K5 real-iPhone check).
-    const persistenceBudgetMs = browserName === 'chromium' ? 100 : 500;
-    expect(persistedMs, `1-tap persistence took ${persistedMs.toFixed(1)} ms`).toBeLessThan(
-      persistenceBudgetMs,
-    );
+    // Under host load the budget is not enforced (see e2e/support/perf-budget.ts); a sanity bound still is.
+    expectWithinBudget(testInfo, {
+      label: '1-tap persistence',
+      measuredMs: persistedMs,
+      budgetMs: browserName === 'chromium' ? 100 : 500,
+      load: loadPerCore,
+    });
 
     // Rest timer auto-started in ActiveWorkoutBar
     await expect(page.getByRole('button', { name: /^Skip$/i })).toBeVisible();

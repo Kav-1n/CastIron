@@ -167,7 +167,7 @@ export function SyncBadge({
       <AriaButton
         ref={triggerRef}
         data-ui="control"
-        aria-label={`Sync status: ${copy.shortLabel}`}
+        aria-label={`Sync status: ${label}`}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         onPress={() => {

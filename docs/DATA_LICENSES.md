@@ -20,7 +20,8 @@ USDA FoodData Central stays public domain (CC0 1.0).
 | SecLists | MIT | Common-Credentials lists at commit `6169e3d4ed5e894505f024c83a56d10fdc2ee025`, normalized (NFKC + lowercase) and filtered to entries of 15–128 characters, shipped as `/data/blocklist.<hash>.json` for client-side passphrase screening. |
 | Open Food Facts | ODbL 1.0 (database), DbCL 1.0 (contents) | Runtime barcode and explicit-submit branded name lookups **only**, gated on user consent (`settings.privacy.offLookups`). Never bundled or redistributed in static assets; hits are cached solely in each user's private local IndexedDB (`foodCache`) and diary snapshots. Product photos (CC BY-SA) are never loaded. |
 | Figtree Variable (`@fontsource-variable/figtree@5.3.1`) | SIL OFL 1.1 | Self-hosted variable sans-serif typeface (`Copyright 2022 The Figtree Project Authors`, <https://github.com/erikdkennedy/figtree>). Ships upright `latin` and `latin-ext` `wght` WOFF2 subsets (`30,436` bytes total), precached by the service worker for offline use; zero third-party font requests. |
-| Movement glyphs | AGPL-3.0-only (original artwork) | 16 movement-pattern glyphs drawn for Castiron in the UI-glyphs task (`apps/web/src/features/training/components/movementGlyphs.ts`). Original work drawn by hand on the 24×24 grid that Lucide (ISC) uses, so they match its stroke; no Lucide path and no other icon set, thumbnail or photo was copied or traced. Ships as inline SVG in the app bundle. |
+| `react-native-body-highlighter` | MIT | Anatomical front + back male muscle-map SVG paths (`v3.2.0`, `Copyright (c) 2022 ELABBASSI Hicham`), vendored into `apps/web/src/features/training/components/muscle-map/bodyArt.ts` (lazy chunk) for `MuscleMap`. Redistributed: **yes**. |
+| Movement glyphs | AGPL-3.0-only (original artwork) | 16 movement-pattern glyphs drawn for Castiron in the UI-glyphs task (`apps/web/src/features/training/components/movementGlyphs.ts`). Original filled pictograms (solid silhouettes, redraw round 3) drawn on a 24×24 grid from a canon written for the app; no third-party source: nothing was copied, traced or imitated from any icon or pictogram set (Lucide, Apple, Olympic or sports pictograms, Hevy, MuscleWiki or others), thumbnail or photo. Ships as inline SVG in the app bundle. |
 
 ---
 
@@ -98,6 +99,39 @@ USDA FoodData Central stays public domain (CC0 1.0).
 - **License:** [SIL Open Font License 1.1 (OFL-1.1)](https://scripts.sil.org/OFL)
 - **Hosting & redistribution:** **Self-hosted** from Castiron's own origin (zero third-party font requests). Vite emits only the upright `latin` (`20,156` bytes) and `latin-ext` (`10,280` bytes) `wght` WOFF2 subsets (`30,436` bytes total), which the service worker precaches for offline use. The full SIL OFL 1.1 licence text is included in `apps/web/src/features/settings/about/oss-notices.json` and rendered on **Settings → About → Data sources & licences** (`/about/licenses`).
 
+### 7. `react-native-body-highlighter` Anatomical Muscle-Map SVG Paths (MIT)
+- **Source repository / package:** <https://github.com/HichamELBSI/react-native-body-highlighter> · <https://www.npmjs.com/package/react-native-body-highlighter>
+- **Pinned version:** `3.2.0` (published `2026-04-13`; tarball shasum `f3d698ed48a3e6619c23cdafc1a3ef386f07f813`)
+- **License:** [MIT License](https://opensource.org/licenses/MIT) (`Copyright (c) 2022 ELABBASSI Hicham` — verified against `LICENSE` in `react-native-body-highlighter@3.2.0`)
+- **Redistributed in app bundles:** **Yes** — male front + back muscle and outline SVG paths vendored and precision-optimized into the lazy chunk `apps/web/src/features/training/components/muscle-map/bodyArt.ts` (regenerable via `generate-body-art.mjs`).
+- **Where used:** `MuscleMap` (`apps/web/src/features/training/components/MuscleMap.tsx`, `muscle-map/MuscleMapCanvas.tsx`) across Exercise Detail, Workout Logger inspector, Finish Summary, Routine Volume Preview, and Progress Volume / Freshness.
+- **Required attribution text:**
+  > Front and back body artwork in the muscle map adapted from react-native-body-highlighter 3.2.0 by ELABBASSI Hicham (MIT). Modified: path precision reduced, obliques mapped to abdominals, teres major grouped with lats, and the upper-back and gluteal regions split.
+- **Verbatim MIT copyright and permission notice:**
+  ```text
+  MIT License
+
+  Copyright (c) 2022 ELABBASSI Hicham
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
+
 ---
 
 ## Exact In-App Attribution Strings (`DATA_ATTRIBUTIONS`)
@@ -124,6 +158,34 @@ The strings below match `DATA_ATTRIBUTIONS` in `packages/core/src/schema/catalog
    MIT License
 
    Copyright (c) 2018 Daniel Miessler
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+   ```
+
+6. **`react-native-body-highlighter` (muscle map body art) (`react-native-body-highlighter`)** — Licence URI: `https://opensource.org/licenses/MIT`
+   > Front and back body artwork in the muscle map adapted from react-native-body-highlighter 3.2.0 by ELABBASSI Hicham (MIT). Modified: path precision reduced, obliques mapped to abdominals, teres major grouped with lats, and the upper-back and gluteal regions split.
+
+   Rendered offline alongside `BODY_HIGHLIGHTER_MIT_NOTICE` (`DataAttribution.notice`):
+   ```text
+   MIT License
+
+   Copyright (c) 2022 ELABBASSI Hicham
 
    Permission is hereby granted, free of charge, to any person obtaining a copy
    of this software and associated documentation files (the "Software"), to deal
