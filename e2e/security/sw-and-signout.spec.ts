@@ -154,10 +154,12 @@ test.describe('Service worker isolation, sign-out wipe, and diagnostics privacy'
       await page.getByRole('button', { name: 'Create account & upload local data' }).click();
       await confirmRecoveryKit(page);
 
-      // Populate registered device localStorage keys to verify complete removal.
-      await page.evaluate(() => {
+      // Populate registered device localStorage keys and a `upc-*` + precache Cache Storage bucket to verify removal.
+      await page.evaluate(async () => {
         localStorage.setItem('castiron.askAi.noticeSeen', '1');
         localStorage.setItem('castiron.lowIntake.snoozedUntil', '2026-12-20');
+        await caches.open('upc-2026-10-29');
+        await caches.open('workbox-precache-v2-keep');
       });
 
       await page
@@ -191,11 +193,14 @@ test.describe('Service worker isolation, sign-out wipe, and diagnostics privacy'
           const k = localStorage.key(i);
           if (k !== null) ls[k] = localStorage.getItem(k) ?? '';
         }
-        return { dbs, ls };
+        const cacheNames = await caches.keys();
+        return { dbs, ls, cacheNames };
       });
 
       expect(postSignOutState.dbs).not.toContain('castiron');
       expect(postSignOutState.ls).toEqual({});
+      expect(postSignOutState.cacheNames.filter((n) => n.startsWith('upc-'))).toEqual([]);
+      expect(postSignOutState.cacheNames).toContain('workbox-precache-v2-keep');
     });
 
     test.describe('with deliberate 500 sync error', () => {
@@ -324,14 +329,11 @@ test.describe('Service worker isolation, sign-out wipe, and diagnostics privacy'
     test('[SEC-35] /diagnostics screen and Copy report show only 4 hex digits of nodeId', async ({
       page,
     }) => {
-      // Q2-FINDING-2: DiagnosticsPage.tsx:244,736 and report.ts:202-205 output raw `meta.clock`
-      // (`<wallMs>-<counter>-<16-hex nodeId>`), exposing all 16 hex digits of `nodeId`.
-      test.fixme(
-        true,
-        'Q2-FINDING-2: sync.clock in /diagnostics and Copy report exposes the full 16-hex nodeId',
-      );
       await page.goto('/diagnostics');
-      await expect(page.getByRole('heading', { level: 1, name: 'Diagnostics' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Diagnostics' })).toBeVisible({
+        timeout: 20_000,
+      });
+
       const fullNodeId = await page.evaluate(
         () =>
           new Promise<string>((resolve, reject) => {
@@ -350,8 +352,31 @@ test.describe('Service worker isolation, sign-out wipe, and diagnostics privacy'
           }),
       );
       expect(fullNodeId).toMatch(/^[0-9a-f]{16}$/);
+      const prefix = fullNodeId.slice(0, 4);
+
+      await expect(page.getByText(new RegExp(`-${prefix}\\b`))).toBeVisible({ timeout: 20_000 });
       const bodyText = await page.locator('body').innerText();
+      expect(bodyText).toContain(prefix);
       expect(bodyText).not.toContain(fullNodeId);
+
+      await page.evaluate(() => {
+        (window as unknown as { __q2ClockReport?: string }).__q2ClockReport = '';
+        navigator.clipboard.writeText = (text: string) => {
+          (window as unknown as { __q2ClockReport?: string }).__q2ClockReport = text;
+          return Promise.resolve();
+        };
+      });
+      await page.getByRole('button', { name: 'Copy report' }).click();
+      await expect(page.getByText('Report copied to clipboard.')).toBeVisible();
+
+      const reportText = await page.evaluate(
+        () => (window as unknown as { __q2ClockReport?: string }).__q2ClockReport ?? '',
+      );
+      expect(reportText.length).toBeGreaterThan(50);
+      expect(reportText).not.toContain(fullNodeId);
+      const parsed = JSON.parse(reportText) as { sync: { nodeIdPrefix: string; clock: string } };
+      expect(parsed.sync.nodeIdPrefix).toBe(prefix);
+      expect(parsed.sync.clock.endsWith(`-${prefix}`)).toBe(true);
     });
   });
 });

@@ -375,8 +375,10 @@ export function SessionsFlow({ isOnline }: { readonly isOnline: boolean }) {
                   <div className="flex min-w-0 items-start gap-3">
                     <Laptop className="mt-0.5 h-5 w-5 shrink-0 text-fg-muted" aria-hidden="true" />
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-fg">{session.deviceName}</span>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="min-w-0 max-w-full font-semibold [overflow-wrap:anywhere] text-fg">
+                          {session.deviceName}
+                        </span>
                         {session.current ? (
                           <span className="rounded-[var(--radius-full)] bg-surface-selected px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
                             This device

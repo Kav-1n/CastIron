@@ -354,6 +354,45 @@ const CORE_MODULE_RULES = [
   },
 ];
 
+// --- HTML / DOM injection bans (ARCHITECTURE §13 Threat 4, Q2-1) ---------------------------------------
+
+const DOM_SINK_BANS_EXCEPT_INNER_HTML = [
+  {
+    selector: 'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
+    message:
+      'Never use dangerouslySetInnerHTML: render untrusted text as plain React nodes (ARCHITECTURE §13).',
+  },
+  {
+    selector:
+      'AssignmentExpression[left.type="MemberExpression"]:matches([left.property.name="outerHTML"], [left.property.value="outerHTML"])',
+    message: 'Never assign outerHTML (ARCHITECTURE §13).',
+  },
+  {
+    selector:
+      'CallExpression[callee.type="MemberExpression"]:matches([callee.property.name="insertAdjacentHTML"], [callee.property.value="insertAdjacentHTML"])',
+    message: 'Never call insertAdjacentHTML (ARCHITECTURE §13).',
+  },
+  {
+    selector:
+      'CallExpression[callee.type="MemberExpression"][callee.object.name="document"]:matches([callee.property.name=/^write(ln)?$/], [callee.property.value=/^write(ln)?$/])',
+    message: 'Never call document.write or document.writeln (ARCHITECTURE §13).',
+  },
+  {
+    selector:
+      'CallExpression[callee.type="MemberExpression"][callee.object.property.name="document"]:matches([callee.property.name=/^write(ln)?$/], [callee.property.value=/^write(ln)?$/])',
+    message: 'Never call document.write or document.writeln (ARCHITECTURE §13).',
+  },
+];
+
+const DOM_SINK_BANS = [
+  ...DOM_SINK_BANS_EXCEPT_INNER_HTML,
+  {
+    selector:
+      'AssignmentExpression[left.type="MemberExpression"]:matches([left.property.name="innerHTML"], [left.property.value="innerHTML"])',
+    message: 'Never assign innerHTML (ARCHITECTURE §13).',
+  },
+];
+
 export default defineConfig(
   globalIgnores([
     '**/node_modules/**',
@@ -373,6 +412,7 @@ export default defineConfig(
     files: ['**/*.{js,mjs,cjs}'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
+    rules: { 'no-eval': 'error' },
   },
 
   // All TypeScript: strict, type-checked.
@@ -393,12 +433,25 @@ export default defineConfig(
       },
     },
     rules: {
+      'no-eval': 'error',
       // Numbers and booleans in template strings are fine and read better than String() noise.
       '@typescript-eslint/restrict-template-expressions': [
         'error',
         { allowNumber: true, allowBoolean: true },
       ],
     },
+  },
+
+  // App and package source: ban dangerouslySetInnerHTML, innerHTML/outerHTML assignment,
+  // insertAdjacentHTML, and document.write / document.writeln (ARCHITECTURE §13, Q2-1).
+  {
+    files: ['apps/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...DOM_SINK_BANS] },
+  },
+  {
+    // Named jsdom unit tests that reset/seed fixture DOM with `.innerHTML =`; all other sink bans stay active.
+    files: ['apps/web/src/lib/theme.test.ts', 'apps/web/src/ui/focusRestore.test.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...DOM_SINK_BANS_EXCEPT_INNER_HTML] },
   },
 
   // Apps: no direct Zod import (the web and server blocks below repeat this ban, since they replace the options).

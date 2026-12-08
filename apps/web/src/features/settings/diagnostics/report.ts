@@ -18,7 +18,7 @@ import {
 
 const SAFE_HEX_RE = /^[0-9a-f]+$/i;
 const SAFE_CODE_RE = /^[A-Za-z0-9_.:/-]{1,64}$/;
-const SAFE_HLC_RE = /^[0-9A-Za-z:.-]{1,64}$/;
+const HLC_DISPLAY_RE = /^(\d{13}-[0-9a-f]{4})-([0-9a-f]{4})[0-9a-f]{0,12}$/i;
 
 export interface DiagnosticsFeatureFlags {
   readonly wakeLock: boolean;
@@ -90,6 +90,20 @@ export function truncateNodeId(nodeId: string | null | undefined): string | null
   if (typeof nodeId !== 'string' || nodeId.length < 4) return null;
   const prefix = nodeId.slice(0, 4).toLowerCase();
   return SAFE_HEX_RE.test(prefix) ? prefix : null;
+}
+
+/**
+ * Formats an HLC (`<13-digit ms>-<4-hex counter>-<nodeId>`) with its trailing node segment cut to
+ * its first 4 lowercase hex digits (matching {@link truncateNodeId}), or `null` if malformed.
+ */
+export function truncateClockNodeId(clock: string | null | undefined): string | null {
+  if (typeof clock !== 'string') return null;
+  const match = HLC_DISPLAY_RE.exec(clock);
+  if (!match) return null;
+  const prefix = match[1];
+  const nodePrefix = truncateNodeId(match[2]);
+  if (!prefix || !nodePrefix) return null;
+  return `${prefix.toLowerCase()}-${nodePrefix}`;
 }
 
 export function resolveSyncAttentionCode(
@@ -202,10 +216,7 @@ export function buildDiagnosticsReport(input: DiagnosticsReportInput): string {
       foreign: safeInt(input.sync.foreignCount) ?? 0,
       lastSyncAt: safeInt(input.sync.lastSyncAt),
       attention: safeAttentionCode,
-      clock:
-        typeof input.sync.clock === 'string' && SAFE_HLC_RE.test(input.sync.clock)
-          ? input.sync.clock
-          : null,
+      clock: truncateClockNodeId(input.sync.clock),
       nodeIdPrefix: truncateNodeId(input.sync.nodeIdPrefix),
       kdfDurationMs: safeInt(input.sync.kdfDurationMs),
     },
