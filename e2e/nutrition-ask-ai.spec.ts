@@ -722,6 +722,8 @@ test.describe('Ask your AI: offline, and nothing kept', () => {
       );
     });
     expect(outside).toEqual([]);
+    // The app's own update check must not fetch the service worker script while the browser is offline.
+    expect(requests.filter((url) => new URL(url).pathname === '/sw.js')).toEqual([]);
 
     const reviewing = await snapshotStorage(page);
     expect(changedKeys(before.local, reviewing.local)).toEqual(['castiron.askAi.noticeSeen']);
