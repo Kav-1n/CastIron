@@ -1866,3 +1866,30 @@ Newest last. One entry per milestone: what changed, where, and verification.
   headers after K60-CLS) went to Kavin through Elilarasi at 20:37.
 - **Disk:** Kavin's 17:59 approval, once: `node_modules` removed in `q2-security`, `ui-muscles` and `ui-refresh-spec` at
   18:01 (2,190 MB; 12,325 → 14,515 MB free). 18,195 MB free at 20:42.
+
+## 2026-12-08 21:10 UTC — Batch 13 explained (not pushed alone); batch 14 running; UI model rule; Q3-0 and Q4
+- **Batch 13** (`9f73821`, ticket 167, 19:33:50–20:53:12, rc 1): format, lint, typecheck, the script tests, build,
+  check:bundle (185.38 KB) and audit passed; unit: only K64's `ActiveWorkoutBar.test.tsx` (passed alone at 20:56). E2E:
+  1193 passed, 3 failed, 109 skipped. `charts.spec.ts:765` and `:825` on desktop-chromium failed again alone (K60's
+  layout shift, fixed by K60-CLS in batch 14); `nutrition-diary.spec.ts:174` [NU-2] passed alone (K66). Not pushed
+  alone, by design; the error contexts are kept in the coordinator's scratch (`batch13-failures`).
+- **Batch 14** (`40e5c47`, ticket 171, `ci-batch`, port 4925) took its slot at 20:53:13: format, lint, typecheck, the
+  unit tests with coverage, the script tests, build and check:bundle passed by 21:02; E2E running (result about 22:55).
+- **Kavin, 20:48** (through Elilarasi, `msg_e4652e5acff4`; reply `msg_3647b31c4330`): B11 and the phone page headers are
+  OK as shown; B11 merges with batch 14 (N1 dropped); tell him when it merges.
+- **Kavin, 20:51** (`msg_b0bf463c7ede`): anything UI related (UI design, front-end features, UI fix rounds, UI reviews)
+  runs only on Claude Opus or Gemini Neon inside Antigravity, one family authoring and the other reviewing; work already
+  running may finish, but its review or re-check is Opus or Neon. Recorded in MODEL_ROUTING (`a934e28`); the reply
+  (`msg_150f06bad364`) listed the tasks it changes. Q3-0 on claude-sonnet (`ctx_4f9824eeb7b7`, 20:47, no commits) was
+  stopped and restarted on claude-opus (`ctx_0ae79609f2f7`, 20:58, same worktree and branch); its untracked draft was
+  set aside and is not used. Q4 moved to gemini-4-neon with a claude-opus review. Batch 14 complies: Q1 changes no app
+  code, and M1, M2 and K65 had Opus or Neon reviews.
+- **Specs** (`1d37e63`): Q3's model line (Q3-0 on Opus with a Neon review; Opus and Neon auditors and fix pairs); Q4
+  refreshed for the server (bash setup, at least 12 GB free before `data:build`, timings counted only at a load of 12 or
+  less (K54), heavy.sh for repeat runs, no full CI, both themes (K55), K56, K61, K62 and K66 as `test.fixme()` with
+  their K id).
+- **Q4** dispatched at 21:04 on gemini-4-neon `ctx_0892cbe8544b` (`p2b-polish`, port 4964, `Kav1n/q4-perf-a11y` from
+  `40e5c47`) without waiting for batch 14's merge: it adds mostly new files, so a rebase is easy if batch 14 needs a new
+  candidate. Order: accessibility specs, perf scripts on fixtures, full-catalog measurements at a quiet time, then the
+  reports.
+- **Disk:** 17,968 MB free at 21:08.
