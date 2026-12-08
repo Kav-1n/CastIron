@@ -1,0 +1,160 @@
+/**
+ * Reusable `"Share summary card"` button for `FinishSummarySheet` and completed `WorkoutLoggerPage`
+ * (PRD TR-11, WB-1, WB-2).
+ */
+import { useState } from 'react';
+import { Share2 } from 'lucide-react';
+import { toKg, type ExerciseId, type TableRecord } from '@castiron/core/schema';
+import { workoutPrs, type HistorySet } from '@castiron/core/training';
+import { listAll, listByIndex, useSettings } from '@/db';
+import { Button } from '@/ui/Button';
+import { announcePolite, pushToast } from '@/ui/Toast';
+import { buildTrendWeightLookup, exerciseToInfo, type ExerciseRecord } from '../data';
+import { resolveSetLoadKg } from '../strength';
+import { SHARE_CARD_COPY } from './copy';
+import { deliverShareCardPng } from './deliverShareCard';
+import { renderShareCardPng } from './renderShareCard';
+import { buildShareCardData } from './shareCardData';
+
+export interface ShareSummaryButtonProps {
+  readonly workout: TableRecord<'workouts'>;
+  readonly sets: readonly TableRecord<'sets'>[];
+  readonly exercisesById: ReadonlyMap<ExerciseId, ExerciseRecord>;
+  /** When already computed (e.g. inside `FinishSummarySheet`), avoids re-querying history for PR count. */
+  readonly prCount?: number | undefined;
+  readonly variant?: 'primary' | 'secondary' | 'ghost';
+  readonly size?: 'sm' | 'md' | 'lg';
+}
+
+async function computePrCountOnDemand(
+  workout: TableRecord<'workouts'>,
+  sets: readonly TableRecord<'sets'>[],
+  exercisesById: ReadonlyMap<ExerciseId, ExerciseRecord>,
+): Promise<number> {
+  // Separate parallel single-store reads (K25).
+  const [allWorkouts, allSets, weightMetrics] = await Promise.all([
+    listAll('workouts'),
+    listAll('sets'),
+    listByIndex('bodyMetrics', '[kind+loggedAt]', {
+      between: [
+        ['weight', 0],
+        ['weight', Number.MAX_SAFE_INTEGER],
+      ],
+    }),
+  ]);
+
+  const { bodyweightKgOn } = buildTrendWeightLookup(weightMetrics);
+  const toHistorySet = (s: TableRecord<'sets'>, bwKg: number | null): HistorySet | null => {
+    if (s.deleted || s.completedAt === null) return null;
+    const ex = exercisesById.get(s.exerciseId);
+    const loadKg = ex
+      ? resolveSetLoadKg(s, exerciseToInfo(ex), bwKg, { doublePerHandDumbbell: false })
+      : s.weight
+        ? toKg(s.weight)
+        : null;
+    return {
+      exerciseId: s.exerciseId,
+      loadKg,
+      reps: s.reps,
+      rir: s.rir,
+      rpe: s.rpe,
+      kind: s.kind,
+      completedAt: s.completedAt,
+    };
+  };
+
+  const workoutBwKg =
+    workout.bodyweight !== null ? toKg(workout.bodyweight) : bodyweightKgOn(workout.day);
+  const currentHistory: HistorySet[] = [];
+  for (const s of sets) {
+    const h = toHistorySet(s, workoutBwKg);
+    if (h) currentHistory.push(h);
+  }
+
+  const priorById = new Map<string, TableRecord<'workouts'>>();
+  for (const w of allWorkouts) {
+    if (
+      !w.deleted &&
+      w.status === 'completed' &&
+      w.id !== workout.id &&
+      w.startedAt <= workout.startedAt
+    ) {
+      priorById.set(w.id, w);
+    }
+  }
+
+  const previousHistory: HistorySet[] = [];
+  for (const s of allSets) {
+    if (s.workoutId === workout.id) continue;
+    const pw = priorById.get(s.workoutId);
+    if (!pw) continue;
+    const pwBw = pw.bodyweight !== null ? toKg(pw.bodyweight) : bodyweightKgOn(pw.day);
+    const h = toHistorySet(s, pwBw);
+    if (h) previousHistory.push(h);
+  }
+
+  return workoutPrs(currentHistory, previousHistory).length;
+}
+
+export function ShareSummaryButton({
+  workout,
+  sets,
+  exercisesById,
+  prCount,
+  variant = 'secondary',
+  size = 'sm',
+}: ShareSummaryButtonProps) {
+  const settings = useSettings();
+  const [busy, setBusy] = useState(false);
+
+  const handleShare = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const resolvedPrCount =
+        prCount !== undefined
+          ? prCount
+          : await computePrCountOnDemand(workout, sets, exercisesById);
+      const data = buildShareCardData({
+        workout,
+        sets,
+        exercisesById,
+        prCount: resolvedPrCount,
+        massUnit: settings.units.mass,
+        distanceUnit: settings.units.length === 'in' ? 'mi' : 'km',
+      });
+      const { blob } = await renderShareCardPng(data);
+      const result = await deliverShareCardPng({
+        blob,
+        day: workout.day,
+        title: data.workoutName,
+      });
+      if (result.method === 'shared') {
+        announcePolite(SHARE_CARD_COPY.sharedToast);
+        pushToast({ variant: 'success', message: SHARE_CARD_COPY.sharedToast });
+      } else if (result.method === 'downloaded') {
+        announcePolite(SHARE_CARD_COPY.downloadedToast);
+        pushToast({ variant: 'success', message: SHARE_CARD_COPY.downloadedToast });
+      }
+      // `cancelled` does nothing (user intentionally dismissed native share sheet).
+    } catch {
+      pushToast({ variant: 'error', message: SHARE_CARD_COPY.failedToast });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Button
+      variant={variant}
+      size={size}
+      isDisabled={busy}
+      leadingIcon={<Share2 className="h-4 w-4" />}
+      onPress={() => {
+        void handleShare();
+      }}
+    >
+      {SHARE_CARD_COPY.buttonLabel}
+    </Button>
+  );
+}
