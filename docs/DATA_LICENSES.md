@@ -105,7 +105,7 @@ USDA FoodData Central stays public domain (CC0 1.0).
 - **Redistributed in app bundles:** **Yes** — male front + back muscle and outline SVG paths vendored and precision-optimized into the lazy chunk `apps/web/src/features/training/components/muscle-map/bodyArt.ts` (regenerable via `generate-body-art.mjs`).
 - **Where used:** `MuscleMap` (`apps/web/src/features/training/components/MuscleMap.tsx`, `muscle-map/MuscleMapCanvas.tsx`) across Exercise Detail, Workout Logger inspector, Finish Summary, Routine Volume Preview, and Progress Volume / Freshness.
 - **Required attribution text:**
-  > Anatomical body muscle-map SVG paths derived from react-native-body-highlighter v3.2.0 (Copyright (c) 2022 ELABBASSI Hicham), licensed under the MIT License.
+  > Front and back body artwork in the muscle map adapted from react-native-body-highlighter 3.2.0 by ELABBASSI Hicham (MIT). Modified: path precision reduced, obliques mapped to abdominals, teres major grouped with lats, and the upper-back and gluteal regions split.
 - **Verbatim MIT copyright and permission notice:**
   ```text
   MIT License
@@ -157,6 +157,34 @@ The strings below match `DATA_ATTRIBUTIONS` in `packages/core/src/schema/catalog
    MIT License
 
    Copyright (c) 2018 Daniel Miessler
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+   ```
+
+6. **`react-native-body-highlighter` (muscle map body art) (`react-native-body-highlighter`)** — Licence URI: `https://opensource.org/licenses/MIT`
+   > Front and back body artwork in the muscle map adapted from react-native-body-highlighter 3.2.0 by ELABBASSI Hicham (MIT). Modified: path precision reduced, obliques mapped to abdominals, teres major grouped with lats, and the upper-back and gluteal regions split.
+
+   Rendered offline alongside `BODY_HIGHLIGHTER_MIT_NOTICE` (`DataAttribution.notice`):
+   ```text
+   MIT License
+
+   Copyright (c) 2022 ELABBASSI Hicham
 
    Permission is hereby granted, free of charge, to any person obtaining a copy
    of this software and associated documentation files (the "Software"), to deal
