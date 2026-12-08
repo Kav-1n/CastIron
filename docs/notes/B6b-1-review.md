@@ -123,3 +123,73 @@ None found against `docs/task-specs/B6b-1.md`: five templates, routines CRUD + f
 - **Accessibility / layout:** axe runs inside the new E2E specs (programs, routines, onboarding every step), 320 px reflow on `/train` and `/train/programs/new?template=531`; all pass on desktop-chromium. Screenshots at 390 and 1440 were not reviewed (the author's `.shots/` is not in this worktree): **unverified**.
 - **Numbers-light:** the program, routine and Up next screens I read show loads, reps and dates only, no energy or body-weight figures (not driven in a browser with the setting on: **unverified**).
 - **Test quality:** the unit and integration suites assert concrete values (loads, indexes, boundaries) rather than just "does not throw"; the gaps are the ones in issues 1 and 2 (no test for the Skip-Units path, none for a repeated start the same day).
+
+## Re-review 1
+
+VERDICT: FIX NEEDED
+
+All 12 original issues are fixed (11 FIXED, issue 9 and 11 resolved by ruling). One new minor issue (13) is open: a second finish of the same workout is not guarded, and the probe shows it falsely advances a GZCLP stage. The fix is a few lines plus a test. Counts: 0 blocker, 0 major, 1 minor (13), 3 nit (14, 15, 16).
+
+Reviewed at merge `1be1877` (my branch + `Kav1n/b6b1-programs` at `1f8c77d`; the merge was clean, `package-lock.json` unchanged, so no `npm ci`).
+
+### Checks run (worktree `b6b1-review`, port 4945, no full CI, no heavy queue)
+
+| Check | Result |
+|---|---|
+| `npm run format:check` | exit 0 |
+| `LINT_BASE=2fc94e0 npm run lint:changed` (223 files, wider than the author's 42 because the merge brings integration in) | exit 0 |
+| `npm run typecheck` (web, core, data, node, sw) | exit 0 |
+| `npx vitest run apps/web/src/features/training apps/web/src/features/onboarding` (repo root) | 11 files, **154 / 154** passed (includes `training-fixround.test.tsx`, logger tests, `b6b1-unit` 18, `b6b1-integration` 15, onboarding `pages.test.tsx`) |
+| `b6b1-unit.test.ts` + `b6b1-integration.test.tsx` from `apps/web` (issue 12) | 2 files, **33 / 33** passed (was ENOENT in the first review) |
+| `npm run build` + `npm run check:bundle` | PASS, **194.90 KB** gzip (561.21 KB raw, 5.10 KB headroom). Matches the author: +0.06 KB over the post-merge 194.84 KB, under the +0.3 KB cap |
+| desktop-chromium, one file per run: `training-programs` 6/6, `training-routines` 2/2, `onboarding-flow` 9/9, `training-logger` 5/5 (Previous column / finish / PG-6) | all pass |
+| iphone-webkit, one file per run: `training-programs` 6/6, `onboarding-flow` 9/9 | all pass (no timeouts, so no K24 rerun needed) |
+| My probes (`/tmp/b6rr/probe`, plus a temporary Vitest probe file, deleted; `git status` clean) | see below |
+
+Probe results:
+- `resolve531MainLiftForDay` / `resolveGzclpTierForDay` over days 0-4 with 4 routines: 5/3/1 days give squat, bench, deadlift, ohp; GZCLP days give (T1 squat, T2 bench), (T1 ohp, T2 deadlift), (T1 bench, T2 squat), (T1 deadlift, T2 ohp). These match `templates.ts` (GZCLP Day 1..4 and 5/3/1 Squat/Bench/Deadlift/OHP). Rows, dumbbell bench and a null `programDayIndex` return `null` (no prescription, no advance). Day 4 wraps to day 0.
+- `resolveUpNext` (Mon 2026-12-07, weekdays Mon/Wed/Fri): none done -> Mon index 3; completed today for this program -> Wed index 4, `completedToday: true`, `Up next · Wed`; discarded, active, other program, deleted and yesterday's workout do not count. Rotation (cursor 2) keeps cursor 2 with `completedToday: true`.
+- `buildRotationAdvanceSchemeState`: `programDayIndex` 3 -> cursor 4; `null` -> cursor+1 (3); `programDayIndex` 2 with cursor already 3 -> 3 (idempotent).
+- Double `advanceProgramOnWorkoutFinish` on one finished GZCLP Day 0 workout (5x5 at the T1 squat load 60 kg): first call 60 -> 65 kg stage 0; **second call with the same workout: stage 0 -> 1** (see issue 13).
+
+### The 12 original issues
+
+| # | Sev | Status | Evidence |
+|---|---|---|---|
+| 1 | major | **FIXED** | Onboarding: `finish.ts` passes `slot.commit(value, { units: draft.units })`; `slots.ts` adds `OnboardingCommitContext`; `programs/onboarding.ts` uses `context?.units?.mass ?? settings.units.mass`. `pages.test.tsx` "en-US lb draft skipping Units + 5/3/1" reads the stored `programs.schemeState` and asserts lb TMs `185 / 135 / 225 / 95`. The E2E "en-US run that skips Units" passes on both projects. Editor: `ProgramDetailPage.tsx` `convertSchemeLoad` (`toKg`/`kgToLb` + `roundUnitLoad`) for the drafts and GZCLP `baseLoad`; `parse531Scheme` / `parseGzclpScheme` save `roundUnitLoad(value, massUnit)` with `unit: massUnit`. Integration test: kg-stored program shows `185 lb`, edits to `190`, saves `190 lb`. Unit switch: `syncKey` now ends in `:${massUnit}`, so the draft re-initializes from the stored record in the new unit. It resets the whole form (same as the existing `existing.hlc` re-sync), so a half-typed value is replaced, not mixed between units. Acceptable. |
+| 2 | major | **FIXED** | `schedule.ts:208-301` `resolveUpNext(..., completedWorkouts?)` and `completedToday` (needs `status === 'completed'`, `!deleted`, same `programId`, `day === today`). Weekdays moves to the next unskipped scheduled weekday; rotation keeps the cursor and relies on the advance. Wired in `HubUpNextSection`, `HubDesktopActiveProgramSection` (now takes `ctx`), `TrainingTodayCard.tsx:67-70` (`useCompletedWorkouts`, live), and `startOrResumeScheduledWorkout` (`listAll('workouts')`, so Start does not re-offer the finished day). My probe confirms the discarded, active, deleted, other-program and previous-day cases. E2E "finishing today weekday program workout advances Up next" passes on both projects. The Today card and quick action wiring has no test of its own (nit 15). |
+| 3 | minor | **FIXED** | `WorkoutLoggerPage.tsx:571-592`: `finishWorkout` in its own try (return on error), then `setFinishedSnapshot` + `setSummaryOpen(true)`, then the advance in a separate try with an error toast ("Workout saved, but program progress could not update…"). Integration test forces a rejection: summary opens and the toast shows. `buildRotationAdvanceSchemeState(program, day, completedDayIndex?)` uses `programDayIndex + 1`, cursor+1 only when null (probe). No retry path: for rotation the next finish self-heals; for 531/GZCLP a lost advance is lost, but a failure on the second write after a successful first write to the same IndexedDB is very unlikely. Harmless enough. |
+| 4 | minor | **FIXED** | `schemes.ts:50-94` `resolve531MainLiftForDay` / `resolveGzclpTierForDay` (tables verified against the templates, see probe). `engine.ts` and `actions.ts:520-600` use them; 531 advance filters sets by matched slot keys; GZCLP uses a `matchedTiers` set (a duplicated exercise cannot advance a tier twice). Unit test (reordered Day 0, Adapt-for-gym without T1 Squat) and integration test (T2 Bench advances +2.5 kg, T1 Squat and T1 Bench untouched) pass. Limit: the tables assume the template routine order (nit 14). |
+| 5 | minor | **FIXED** | Toast catches present: `TrainHubProgramSections.tsx` `handleSkipDay` (hub), `handleStart` + `StartRoutineSheet onError` (desktop routines), `TrainingTodayCard.tsx:175-179` `handleSkipDay`, `index.ts` `training.startWorkout` quick action (`pushToast` from `@/ui/Toast`). Read in code; only the `handleFinish` toast has a test (nit 15). |
+| 6 | minor | **FIXED** | `copy.ts:300-303` `onboardingDefault531Note` / `onboardingDefaultGzclpNote`; rendered in `ProgramOnboardingStep.tsx` on the recommended card and the other-template rows for 531 / GZCLP. Integration test asserts both render. The note's copy list now includes both strings. |
+| 7 | nit | **FIXED** | `copy.ts:51-68` `formatLoadDelta` uses `formatMeasureMass` / `formatMass` from `@/lib/format`. Test: de-DE `All sets hit target — +2,5 kg, aim for 8` passes; `SuggestionBanner` passes `locale` through. |
+| 8 | nit | **FIXED** | `grep "No history yet"` finds nothing in `apps/web/src` and only the fix-round line in the note; the copy list line is replaced by `Suggested from your training history` (= `PROGRESSION_FALLBACK_HISTORY_COPY`). |
+| 9 | nit | **RESOLVED (ruling)** | No code change by ruling; the note's follow-ups carry the L1 user-guide line (Week 4 deload uses the raised TM). |
+| 10 | nit | **FIXED** | `TrainHubPage.tsx:79` counts `p.endedDay === null`; integration test expects `0 programs` after the last program is ended. |
+| 11 | process | **RESOLVED (ruling)** | Coordinator's K35, accepted for v1; the note still documents the merge-unit behaviour. |
+| 12 | nit | **FIXED** | Both fixture tests resolve the path from `import.meta.dirname`; 33/33 pass from `apps/web`, and from the repo root as part of the 154. |
+
+### Merge check (`5ae9631`)
+
+`git show --remerge-diff 5ae9631` shows one conflict in `ExerciseSlotCard.tsx`, resolved by dropping the markers and B6b-1's duplicate `sortedStored` block while keeping both sides. In the merged file: `sortedStored` (line 274, hoisted), `rpeBackoffLoad` (280, used at 316), the progression prefill, and B6a fix round 3's `reservedPrevIndexByOrder` / `reservedCountByKind` (338-346, used at 420-450) all survive; there are no conflict markers and no duplicate declarations. `training-fixround.test.tsx` and the logger Vitest files pass in the 154, and `e2e/training-logger.spec.ts` (the only logger spec) passes 5/5 on desktop-chromium. Merge is correct.
+
+### B6b-2 seam check (`git diff bbb69cb..1f8c77d`, app code)
+
+- `EXTRA_HUB_SECTIONS` / `hub/sections.ts`: unchanged. `TrainHubSectionDescriptor.Component` already takes `{ ctx }`, so `HubDesktopActiveProgramSection` gaining a required `ctx` prop is compatible with the registry. B6b-2 only breaks if it renders that component directly (it should not).
+- `progression/copy.ts`: `formatSuggestionReason` signature unchanged (same options, optional `locale`). `PROGRAM_COPY` gained `onboardingDefault531Note` and `onboardingDefaultGzclpNote` (additive). Output for same-unit deltas is unchanged apart from locale-correct separators.
+- `programs/actions.ts`: `startWorkoutFromRoutine`, `advanceProgramOnWorkoutFinish(workout, sets)` keep their signatures; `startOrResumeScheduledWorkout` signature unchanged (now reads all workouts internally).
+- `program.schemeState` shape: unchanged (`kind`, `rotationCursor`, `skippedDays`, `531`/`gzclp` state, `hiddenGymNotices`). `rotationCursor` is now set from `programDayIndex + 1`; B6b-2 code that writes the cursor should do the same. `programToPutInput` unchanged.
+- Gained optional parameters or fields: `resolveUpNext(..., completedWorkouts?)` and `UpNextResolution.completedToday`; `buildRotationAdvanceSchemeState(..., completedDayIndex?)`; `OnboardingStepSlot.commit(value, context?)`. All optional, so existing callers still compile.
+- New exports: `resolve531MainLiftForDay`, `resolveGzclpTierForDay`, `DAY_531_MAIN_LIFTS`, `DAY_GZCLP_TIERS`.
+- `ComputeSlotTargetInput.slotIndex` is still required and still passed (`actions.ts:242`) but the engine no longer reads it (nit 16).
+- B6b-2 must adapt nothing to compile. Two behaviours to know: Up next on a weekdays program now moves past a day completed today, and 531/GZCLP prescriptions depend on `programDayIndex` being set (a manual start without a program day index gets no scheme prescription).
+
+### New issues
+
+**13. [minor] Finish is not re-entrant: a second finish of the same workout advances the program twice.** `logger/WorkoutLoggerPage.tsx:571-592` (`handleFinish`) has no in-flight guard, and `programs/actions.ts:497-600` (`advanceProgramOnWorkoutFinish`) has no idempotence check. The Finish button (line ~1238) calls `void handleFinish()` and only disappears after the live query shows `completed`, so a double tap or key repeat inside that window runs it twice with the same stale `workout`. Evidence (temporary Vitest probe, deleted): one GZCLP Day 0 workout, 5x5 at the T1 squat load (60 kg); first call 60 -> 65 kg, stage 0; second call with the same workout and sets: stage 0 -> 1 (the sets are judged against the already-raised load, so it counts as a failed session). A 5/3/1 Week 3 repeat after the cycle rolled over would credit a lift to the next cycle. Not introduced by this round, but the re-review brief listed "a second finish cannot advance twice" and it is not true. Suggested fix: a `finishingRef` (or `useRef` boolean) at the top of `handleFinish`, released in a `finally` when the finish fails; add one test that fires `handleFinish` twice and asserts one advance. If a guard in the action is preferred, skip when the stored workout is already `completed` before the call.
+
+**14. [nit] The day-keyed tier tables assume the template routine order, and rotation can regress on an out-of-order finish.** `schemes.ts:50-94`: `resolve*ForDay` map `programDayIndex % routineIds.length` to a fixed lift per day. If a user reorders `routineIds` (the program editor has Move up / Move down) or adds a fifth routine to a 5/3/1 or GZCLP program (probe: 5 routines, day 4 -> `null` for 5/3/1), the prescription and the advance silently stop for the mismatched days; nothing is corrupted. Also, `buildRotationAdvanceSchemeState` sets `programDayIndex + 1`, so finishing an older day after a newer one moves the cursor back (e.g. cursor 5, finishing index 1 gives 2). Both are narrow. Suggested: note both in the user guide, or only move the cursor forward (`Math.max(cursor, dayIndex + 1)`) for rotation.
+
+**15. [nit] Test and note gaps for new branches.** (a) No test drives the Today card or the `training.startWorkout` quick action with a completed workout today (the unit test covers `resolveUpNext`, the E2E covers `/train`). (b) The new toast catches in `TrainHubProgramSections.tsx`, `TrainingTodayCard.tsx` and `index.ts` have no test; only the `handleFinish` toast does. (c) The new error strings (`Workout saved, but program progress could not update…`, `Could not skip day.`, `Could not start workout.`) are inline in components, not in `progression/copy.ts`, and not in the note's "Copy for `content.md`". (d) The note's older "Verification & CI" section still quotes the pre-fix test counts (14/14, 13/13, 18/18); the Fix round 1 section has the right ones.
+
+**16. [nit] `ComputeSlotTargetInput.slotIndex` is now dead.** `progression/engine.ts:229` still requires it and `actions.ts:242` still passes it, but nothing reads it after fix 4. Make it optional or remove it when B6b-2 next touches the engine; no behaviour impact.
