@@ -457,8 +457,8 @@ spans stay contained inside their scroller without silently clipping overflow el
     (`git diff ed559cd -- apps/web/src/ui/Card.tsx` is empty).
   - `apps/web/src/features/body/WeighInHistory.tsx:53` — added `relative` to the `overflow-x-auto` wrapper so
     `<caption className="sr-only">` and row/header `<span className="sr-only">` stay inside the scroller.
-  - `apps/web/src/features/body/TodayWeightCard.tsx:161` — added `relative` to the disclosed data-table `overflow-x-auto`
-    wrapper containing `<caption className="sr-only">` (`TodayWeightCard.tsx:164`).
+  - `apps/web/src/features/body/TodayWeightCard.tsx:161` — added `relative` to the disclosed data-table
+    `overflow-x-auto` wrapper containing `<caption className="sr-only">` (`TodayWeightCard.tsx:164`).
   - `apps/web/src/ui/ChartContainer.tsx:158,227,255` — kept as-is (`minWidth` 120, `min-w-0`).
   - Audit of other `overflow-x-auto` / `overflow-auto` wrappers: all other Part A wrappers either are already positioned
     (`Shell.tsx:455` `fixed`, `Select.tsx:91,195` Popover, `Tabs.tsx:34` `relative` tabs) or contain no `sr-only` /
@@ -471,7 +471,8 @@ spans stay contained inside their scroller without silently clipping overflow el
   - `320×844` at `100%` text: `scrollWidth 320` (`clientWidth 320`, `uplotRight 287`, `headerRight 320`).
   - `320×844` at `200%` text: `scrollWidth 320` (`clientWidth 320`, `uplotRight 255`, `headerRight 320`).
   - Also verified `/today` with `TodayWeightCard` data table expanded at `200%` text: `390/390` and `320/320`.
-- **Break-and-revert proof (removed only `relative` from `WeighInHistory.tsx:53`, rebuilt, ran `body-weight.spec.ts:290`):**
+- **Break-and-revert proof (removed only `relative` from `WeighInHistory.tsx:53`, rebuilt, ran
+  `body-weight.spec.ts:290`):**
   - Failure line: `Error: /body scrollWidth exceeded clientWidth at 390px (200% text): {"clientWidth":390,
     "scrollWidth":551,"uplotRight":325,"headerRight":390} Expected: <= 390 Received: 551`
     (`e2e/body-weight.spec.ts:331`). Reverted and rebuilt cleanly.
