@@ -1,0 +1,56 @@
+Task: B7b re-review 2 (independent; read-only except docs/notes/B7b-review.md).
+
+Your re-review 1 (76b28eb, FIX NEEDED: 2 minor, 1 nit, issues 5, 12 and 13) went to the author as fix round 2, which
+is finished on Kav1n/b7b-progress at 01cf458. Work in your worktree again:
+/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b7b-review, branch Kav1n/b7b-review (HEAD 76b28eb), port 4958.
+Change no file except docs/notes/B7b-review.md. The rules of your earlier briefs still hold (server CPU rules, no heavy
+runs, no full CI, kill only your own processes after a cwd check, probes and screenshots in /tmp or .shots/, restore
+any swapped file and check git status before you commit).
+
+Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4958
+
+First, bring the fixes in: git merge --no-edit Kav1n/b7b-progress
+
+What changed (git diff b81e35b..01cf458): 8d59456 (fix: a new undoMuscleReset in the serialized chain makes an Undo
+revert only its own muscle, and only while that muscle still holds the value the reset wrote, in
+volume/freshnessReset.ts and volume/VolumeDetail.tsx; tests: rows awaited in the StrengthDetail, ExerciseDetail,
+OverviewPage, VolumeDetail and NutritionDetail tests, a steadier NutritionDetail range test, a jsdom scrollIntoView
+stub in VolumeDetail.test.tsx; copy: gapWeekNoSex in copy.ts) and 01cf458 (docs/notes/B7b.md). 10 files, all in
+apps/web/src/features/progress/ plus the note.
+Author's checks: Prettier, lint:changed and typecheck clean; Vitest on features/progress 21 files, 186 tests;
+check:bundle 197.22 KB gzip (+0.00); E2E progress-volume on desktop-chromium 5/5 and iphone-webkit 5/5,
+progress-strength on desktop-chromium 7/7. The author says two more flakes surfaced while it ran the folder and fixed
+them in the tests (the nutrition range test, the scrollIntoView stub).
+The brief it had to meet: git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b7b-fix-round2.txt
+
+Check, with evidence (file:line, and a test or probe you ran):
+5. Re-run your probe at 1440 (reset Chest, reset Triceps, Undo on the older Chest toast): Chest reverts and Triceps
+   stays at 100%. Also: the same muscle reset twice, then Undo on the first toast changes nothing; Undo B then Undo A
+   restores both; the undo runs inside the serialized chain, so a failed write still does not jam later resets. The
+   unit tests for these three cases exist and would fail on b81e35b.
+12. StrengthDetail.test.tsx awaits the rows and asserts the body has rows. Run npx vitest run
+    apps/web/src/features/progress once with the default 2 workers; all pass. Say whether other progress tests still
+    read React Aria table rows synchronously.
+12b. The extra test changes outside issue 12: the NutritionDetail range test now waits on the
+    nutrition-days-logged element with waitFor (timeout 5000) instead of findByText, and VolumeDetail.test.tsx sets
+    Element.prototype.scrollIntoView = vi.fn() in a beforeAll with no restore. Confirm these only make the tests
+    steadier and weaken no assertion, that the stub cannot leak into other test files (Vitest isolation settings) and
+    does not hide a missing call in product code, and say whether the testid exists in the product markup.
+13. COPY.strength.gapWeekNoSex names the scoring curve, the test pins it, and the note's copy list matches.
+14. New issues the fixes introduce (stale closures, an Undo toast that stays actionable after a no-op, extra writes,
+    untested branches).
+
+Run git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD and confirm there is no conflict (the integration
+branch now has B6b-1, all of it outside progress/).
+
+Targeted checks: npx prettier --check on the changed files, npm run lint:changed, npm run typecheck, the vitest run
+above, one npm run build plus npm run check:bundle (at or under 197.27 KB gzip), then on that build one spec per run:
+e2e/progress-volume.spec.ts on desktop-chromium and on iphone-webkit (nice -n 10 --workers=1), and
+e2e/progress-strength.spec.ts on desktop-chromium.
+
+Output: append "## Re-review 2" to docs/notes/B7b-review.md. Its first line is VERDICT: PASS or VERDICT: FIX NEEDED;
+then the checks with results, the status of issues 5, 12 and 13 (FIXED / PARTLY FIXED / NOT FIXED, with evidence), and
+any new issues numbered from 14. PASS means no open blocker, major or minor. Commit only that file as
+docs(notes): B7b re-review 2, push with git push origin HEAD:Kav1n/b7b-review, and send worker_done with the verdict,
+the counts by severity, the top open issues in one line each (if any), and the commit hash.

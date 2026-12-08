@@ -1,33 +1,11 @@
-import { useSyncExternalStore } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
 import { ListGroup, ListRowContent } from '@/ui/Card';
 import { SplitPane } from '@/ui/SplitPane';
+import { useIsDesktop } from '@/lib/useIsDesktop';
 import type { SettingsSectionContribution } from './contributions';
 import { useAppRegistry } from './registry';
 import { NotFound } from './Shell';
-
-const DESKTOP_MEDIA_QUERY = '(min-width: 1024px)';
-
-function getIsDesktopSnapshot(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
-}
-
-function subscribeIsDesktop(listener: () => void): () => void {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return () => {};
-  }
-  const mql = window.matchMedia(DESKTOP_MEDIA_QUERY);
-  mql.addEventListener('change', listener);
-  return () => {
-    mql.removeEventListener('change', listener);
-  };
-}
-
-function useIsDesktop(): boolean {
-  return useSyncExternalStore(subscribeIsDesktop, getIsDesktopSnapshot, () => false);
-}
 
 export interface SettingsHostProps {
   /** Slug from `/settings/$section`, or `undefined` on `/settings`. */

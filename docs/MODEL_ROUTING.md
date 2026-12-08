@@ -33,7 +33,7 @@ Antigravity model ids (pass verbatim to `--model`): `gemini-4-carbon-{low,medium
 | Technical verification research (platform/licensing/limits) | Gemini 4 Carbon High | Claude Opus 5.5 High | Deepest Gemini reasoning, verification-oriented |
 | Domain science (formulas, algorithms) | Claude Opus 5.5 High | Gemini 4 Carbon High | Careful quantitative reasoning |
 | Sync/auth/crypto design & backend code | Claude Opus 5.5 High | Gemini 4 Carbon High | Correctness-critical systems code |
-| UI/UX design system & visual screens | Gemini 4 Neon High | Claude Sonnet 5.5 High | Gemini is strong at visual front-end |
+| UI design work: directions, theme and tokens, glyphs and icons, screen restyles, charts, UI reviews and the Q3 audits | Gemini 4 Neon High and Claude Opus 5.5 High, both on every UI task (one authors, the other reviews; Neon authors by default) | the other of the two | Kavin, 2026-12-08 04:09–04:11; Opus runs inside Antigravity (`claude-opus-5-5-high`), not through Claude Code |
 | Feature implementation (frontend) | Claude Sonnet 5.5 High and Gemini 4 Neon High (split by module) | each other | Parallel throughput; cross-family review |
 | Scaffold / tooling / config | Claude Sonnet 5.5 High | Gemini 4 Neon High | Reliable multi-file config work |
 | Test writing & test-fix loops | Gemini 4 Hydrogen High | Gemini 4 Neon Medium | Fast and cheap for iteration |
@@ -42,6 +42,11 @@ Antigravity model ids (pass verbatim to `--model`): `gemini-4-carbon-{low,medium
 
 Rules:
 - Reviews use a **different model family** than the author when possible.
+- UI work (Kavin, 2026-12-08 04:09–04:16): every UI task uses Gemini 4 Neon and Claude Opus 5.5 on Antigravity, one as
+  author and the other as reviewer. UI-theme stays on Neon with an Opus review; UI-glyphs moved from Claude Sonnet to
+  Opus at 04:16 (the Sonnet draft is kept as `adc5591`) with a Neon review; CH-1 and UI-refresh are Neon-authored with
+  Opus reviews. Other tasks keep their models (HV-1, HV-2 and B8 as dispatched; Q1 Hydrogen with a Sonnet reviewer; Q2
+  Carbon with an Opus verifier; Q4 Carbon).
 - Use max/xhigh effort only for hard decisions or after a failed attempt. Default to high for code, medium for routine.
 - If a provider hits its limit: switch to the fallback column; for Antigravity, the gmail account can be selected
   after its window resets (`orca account select`); Claude Code resets on the time shown above.

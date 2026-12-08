@@ -1,9 +1,5 @@
-import { createElement } from 'react';
-import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type uPlot from 'uplot';
-import { DEVICE_KEYS, removeStorage, writeStorage } from '@/lib/storage';
-import { ChartContainer } from '@/ui/ChartContainer';
+import { DEVICE_KEYS, removeStorage, writeStorage } from './storage';
 import {
   THEME_COLORS,
   THEME_STORAGE_KEY,
@@ -16,22 +12,6 @@ import {
   setThemePreference,
   subscribeTheme,
 } from './theme';
-
-const recordedChartGridColors: string[] = [];
-
-vi.mock('uplot', () => {
-  class MockUPlot {
-    readonly destroy = vi.fn();
-    readonly setSize = vi.fn();
-    constructor(opts: uPlot.Options) {
-      const gridStroke = opts.axes?.[0]?.grid?.stroke;
-      recordedChartGridColors.push(typeof gridStroke === 'string' ? gridStroke : '');
-    }
-  }
-  return { default: MockUPlot };
-});
-
-vi.mock('uplot/dist/uPlot.min.css', () => ({}));
 
 interface NodeFs {
   readonly existsSync: (path: string) => boolean;
@@ -117,7 +97,7 @@ function setupThemeHead(): {
   return { colorScheme, lightMeta, darkMeta };
 }
 
-describe('app/theme', () => {
+describe('lib/theme', () => {
   beforeEach(() => {
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
@@ -243,6 +223,22 @@ describe('app/theme', () => {
     }
   });
 
+  it('notifies subscribers on cross-tab storage events even without initTheme()', () => {
+    createMockMatchMedia(false);
+    const listener = vi.fn();
+    const unsub = subscribeTheme(listener);
+
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+      window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY }));
+      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith({ preference: 'dark', resolved: 'dark' });
+    } finally {
+      unsub();
+    }
+  });
+
   it('applies explicit selection gracefully even when localStorage throws', () => {
     createMockMatchMedia(false);
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
@@ -258,54 +254,12 @@ describe('app/theme', () => {
       expect(getThemePreference()).toBe('system');
       expect(setThemePreference('dark')).toBe('dark');
       expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(listener).toHaveBeenCalledTimes(1);
       expect(listener).toHaveBeenCalledWith({ preference: 'dark', resolved: 'dark' });
       expect(applyTheme('system')).toBe('light');
       expect(document.documentElement.dataset.theme).toBeUndefined();
     } finally {
       unsub();
-    }
-  });
-  it('redraws ChartContainer with updated --chart-grid via setThemePreference and writeStorage in the same tab', async () => {
-    createMockMatchMedia(false);
-    recordedChartGridColors.length = 0;
-    document.documentElement.style.setProperty('--chart-grid', '#dde2e9');
-
-    const dispose = initTheme();
-    const { unmount } = render(
-      createElement(ChartContainer, {
-        title: 'Weight trend',
-        summary: 'Steady at 83 kg.',
-        labels: ['Mon', 'Tue', 'Wed'],
-        series: [{ id: 'w', label: 'Weight', unit: 'kg', values: [83.2, 83.1, 83.0] }],
-      }),
-    );
-
-    try {
-      await waitFor(() => {
-        expect(recordedChartGridColors).toEqual(['#dde2e9']);
-      });
-
-      // Same-tab switch via setThemePreference('dark') (theme module write path).
-      act(() => {
-        document.documentElement.style.setProperty('--chart-grid', '#262e3a');
-        setThemePreference('dark');
-      });
-      await waitFor(() => {
-        expect(recordedChartGridColors).toEqual(['#dde2e9', '#262e3a']);
-      });
-
-      // Same-tab switch via writeStorage('castiron.theme', 'light') (the path Settings uses).
-      act(() => {
-        document.documentElement.style.setProperty('--chart-grid', '#dde2e9');
-        writeStorage(THEME_STORAGE_KEY, 'light');
-      });
-      await waitFor(() => {
-        expect(recordedChartGridColors).toEqual(['#dde2e9', '#262e3a', '#dde2e9']);
-      });
-    } finally {
-      unmount();
-      dispose();
-      document.documentElement.style.removeProperty('--chart-grid');
     }
   });
 });

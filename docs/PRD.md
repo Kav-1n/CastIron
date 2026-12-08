@@ -105,6 +105,9 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
 - **TD-2 (M) Quick actions:** log food (search), scan barcode, quick add, add water, start workout, log weight.
   *AC:* each reachable in 1 tap from Today on iPhone and via keyboard on desktop.
 - **TD-3 (M) Sync status** (local only / synced at time / syncing / offline / needs attention) visible in the shell.
+- **TD-4 (S) Today charts** (Kavin, 2026-12-08; built with the UI refresh): the weight-trend sparkline of TD-1 and
+  this week's training as one bar per day, both small inline SVG. *AC:* the sparkline is hidden in numbers-light mode
+  (WB-2); each has a text summary and a data table (PR-6).
 
 ### 6.3 Food diary (NU)
 - **NU-1 (M) Day view.** Date navigation (previous/next, date picker, swipe on touch), entries grouped by
@@ -124,6 +127,10 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   fat, cholesterol, potassium, calcium, iron, vitamins C and D vs reference values (§5), with "data incomplete"
   shown when some entries lack a nutrient.
 - **NU-8 (S) Multi-select** entries for copy/move/delete/save-as-meal.
+- **NU-9 (S) Week strip** (Kavin, 2026-12-08): the diary shows the last 7 days of energy against the target, ending at
+  the day in view; each bar opens its day. *AC:* a day over its target keeps the neutral colour (WB-1); in
+  numbers-light mode the strip shows protein against its target instead (WB-2); a text summary and a data table
+  (PR-6).
 
 ### 6.4 Food data: search, barcode, custom foods, recipes, meals (FD)
 - **FD-1 (M) Offline search.** One field searches bundled USDA foods + my custom foods + recipes + saved meals +
@@ -215,6 +222,10 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
 - **TR-14 (M) Rest control on every exercise** (Kavin, 2026-12-08): each exercise card in the logger and in the
   routine editor shows its rest ("Rest 2:00", "Rest off") with presets Off, 1:00, 1:30, 2:00, 3:00, a custom value
   and the default.
+- **TR-15 (S) Session comparison** (Kavin, 2026-12-08): the finish summary compares this session's volume and duration
+  with the last five completed sessions of the same routine (the same routine id, else the same name) as small bars.
+  *AC:* hidden when there is no earlier session; neutral wording and colours (WB-1); a text summary and a data table
+  (PR-6).
 
 ### 6.7 Routines, programs and progression (PG)
 - **PG-1 (M) Routines:** exercises, sets with rep ranges, target RIR/RPE, rest, superset groups, per-exercise
@@ -257,6 +268,9 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
 - **PR-5 (M) Body trends:** weight (raw dots + EWMA trend, weekly rate), measurements.
 - **PR-6 (M) Accessible charts:** every chart has a text summary and a data-table view.
 - **PR-7 (S) Micronutrient averages; calendar heatmap of training days.**
+- **PR-8 (S) Readiness trend** (Kavin, 2026-12-08): the last 14 readiness check-ins (1–5) next to the volume of each
+  of those sessions. *AC:* shown while the readiness check-in is on or any check-in exists; a text summary and a data
+  table (PR-6).
 
 ### 6.9 Body (BD)
 - **BD-1 (M) Weigh-ins** (any time; multiple per day allowed) with outlier prompt (§2) and the EWMA trend.
@@ -356,6 +370,7 @@ Implements ADR-0003/0005; flows listed in ADR-0005 §4.
 | Privacy | No third-party requests except consented Open Food Facts lookups; no analytics or telemetry; server sees only ciphertext metadata (ADR-0005) |
 | Security | ADR-0005 baseline (ASVS 5.0 L2), strict CSP, `npm audit` clean of high/critical |
 | Accessibility | WCAG 2.2 AA; VoiceOver + keyboard complete; 44×44 px targets; respects iOS text size (`-apple-system-body` where supported) and 200% zoom; reduced motion |
+| Charts | Kavin, 2026-12-08: a chart only where it genuinely helps (a trend, progress, a distribution or a comparison). It loads with its screen (uPlot only in lazy chunks; small strips as inline SVG) within the bundle budget and has a text summary and a data table (PR-6). Every v1.1 feature spec names its chart or says why none helps |
 | Compatibility | §4 platforms; Playwright Chromium + WebKit (iPhone 15 Pro) green |
 | Data | Exports versioned; imports idempotent; schema evolution preserves unknown fields (ADR-0003 §10) |
 

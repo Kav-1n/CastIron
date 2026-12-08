@@ -1,0 +1,10 @@
+The lavender version of Graphite Grid exists (commit e0e9c93 on Kav1n/ui-directions). Phone shots at 390x844:
+- Today, light: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/today-light.png
+- Today, dark: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/today-dark.png
+- Logger, light: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/logger-light.png
+- Logger, dark: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/logger-dark.png
+Desktop Today in light and dark, the diary and a contact sheet are in the same folder.
+
+Lavender is now the action colour: #6046b8 in light (white text on it at 6.85:1) and today's #b8a6f8 in dark. Because lavender now means "tap this", the Energy ring and the Strength tier pill move from lavender to a cool teal (#0c877c light, #2fd4a5 dark). Protein stays cobalt blue and info banners stay blue, so no data colour looks like a button. All 468 contrast checks pass in light, dark and both increased-contrast modes, the colour-blind checks pass, and the pages show 0 axe violations. The look does not rest on the colour alone: Figtree, the framed 44 px number cells, the Duration/Volume/Sets strip, the tonal exercise headers and the bar beside the active nav item carry it. The cut-off "Today · Tu..." title in the mock gets fixed in the refresh.
+
+Revised effort: about 32-41 worker-hours for the whole refresh, including 2-3 h for the about 14 drawn glyphs; the accent swap itself added nothing. Two parts start now: the glyphs, and the theme switch with Figtree and the lavender tokens. The Settings part of the switch waits for B8, which now merges about 05:30-06:30 UTC rather than 05:00. The restyle of the screens follows once those merge, from about 11:00 UTC. Deploy-ready stays about Wed Dec 9 06:00-16:00 UTC; the risks are waits in the shared CI queue and extra fix rounds.

@@ -1,0 +1,75 @@
+Task: B6b-2 re-review 1 (independent; read-only except docs/notes/B6b-2-review.md).
+
+Your review (7b287ad, FIX NEEDED: 0 blocker, 2 major, 2 minor, 4 nit, issues 1-8) went to the author as fix round 1,
+which is finished on Kav1n/b6b2-readiness at e2d16cf. Work in your worktree again:
+/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b6b2-review, branch Kav1n/b6b2-review (HEAD 7b287ad), port 4962.
+Change no file except docs/notes/B6b-2-review.md. The rules of your earlier briefs still hold (server CPU rules, no
+heavy runs, no full CI, kill only your own processes after a cwd check, probes in /tmp or .shots/, restore any swapped
+file and check git status before you commit).
+
+Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4962
+
+First, bring the fixes in: git merge --no-edit Kav1n/b6b2-readiness
+It merges cleanly (checked with git merge-tree); your branch only adds your review note.
+
+What changed (git diff 5dc4515..e2d16cf):
+- The author merged B6b-1's fix round 2 (Kav1n/b6b1-programs at c1bc18c: finishActiveWorkout, the finish guard, the
+  "Finish other" path and three PROGRAM_COPY error strings) at 9444433. The author reports three single-line import conflicts, resolved by keeping both sides.
+- Fix round 1: 8ef408f (shared useReadinessStart hook, deload fatigue reset after a completed deload, template
+  update hidden after a deload, pre-rendered share PNG), 192d844 (one readiness prompt hook for every start path, the
+  /train?start=1 intent, shared error copy), a78c56a (tests for the start intent and a Routines-page readiness E2E)
+  and e2d16cf (note). The author's note has a "Fix round 1" section in docs/notes/B6b-2.md: ticket 52's result,
+  the merge, what changed for each of your 8 issues, the checks and the copy.
+- Author's checks: Prettier, lint:changed and typecheck clean; 14 Vitest files with 184 tests pass; 22 E2E
+  tests pass (training-deload 4/4 on desktop-chromium and 4/4 on iphone-webkit, training-share 1/1, training-programs
+  6/6, training-routines 2/2, training-logger 5/5); check:bundle 195.04 KB gzip on the branch (+0.06 KB after the
+  B6b-1 merge).
+
+The rulings it had to meet: git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b6b2-fix-round1.txt
+
+Check each of issues 1-8 against its ruling, with evidence (file:line, and a test or probe you ran; re-run your first
+review's probes against the new code). In particular:
+1. Readiness prompt: one shared hook owns the prompt for every user-initiated start of a new workout (the five paths in
+   your review, TrainingTodayCard, HubUpNextSection, HubDesktopRoutinesSection and the deload banner). With the setting
+   on, the lazy sheet opens and the chosen value (or null on Skip) is stored on the new workout; Esc or Cancel writes
+   nothing; with the setting off it starts at once; a resume never prompts. The quick action, with the setting on,
+   navigates to /train with a start intent that opens the same prompt for the up-next workout, and keeps today's
+   behaviour when the setting is off or for a resume; its new code stays in the dynamically imported module (check the
+   initial-route chunk list). The intent must not fire twice (back navigation, reload, React strict mode) and must be
+   cleared once handled.
+2. Deload banner: re-run your probe. Fatigue sessions come only from completed workouts after the latest completed
+   isDeload workout, isDeload workouts never count as lifts, and the scheduled path still resets as before.
+3. "Update routine template" is hidden after a deload workout, with a test.
+4. Today rollover: listed as a polish item only (no code).
+5. "every week" for 1 and "every N weeks" otherwise, with a test.
+6. " · Readiness {n}/5" lives in progression/copy.ts.
+7. B6b-1's PROGRAM_COPY exports are used at the call sites, "Could not start deload workout." moved to copy.ts, no
+   inline copy of those strings is left under features/training (grep), and the note's copy list matches.
+8. The real-iPhone check is in the note; if the PNG pre-render was done, nothing is awaited between the tap and
+   navigator.share, and a failed pre-render still lets the tap work.
+9. The B6b-1 merge: B6b-1's finish guard (finishingWorkoutIdRef, isDisabled on Finish, finishActiveWorkout, the advance
+   only when finishedNow), its "Finish other" path and the PROGRAM_COPY toasts survive next to the deload banner,
+   readiness badge and ShareSummaryButton. Read the merge with git show --remerge-diff 9444433 (or git diff
+   9444433^1 9444433) and check that no side was dropped.
+10. New issues the fixes introduce (two prompts open at once, a stale settings read, a start that runs twice, focus not
+    returning after the sheet closes, untested branches).
+
+Integration: since your review the integration branch gained BND-preload (vite.config.ts and the bundle check), a
+sync E2E fix, B6b-1 (merged at 4fd5201), B7b progress (f7f9b25) and P1-polish (17c08bc); its initial-route bundle is
+184.94 KB gzip. Run git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD (the local ref is at 17c08bc)
+and report any conflict. The coordinator merges, rebuilds and runs the batch CI.
+
+Targeted checks: npx prettier --check on the changed files, npm run lint:changed, npm run typecheck, npx vitest run
+apps/web/src/features/training apps/web/src/features/settings apps/web/src/features/onboarding, one npm run build plus
+npm run check:bundle (at or under 195.09 KB gzip), then on that one build, one spec file per run:
+e2e/training-deload.spec.ts on desktop-chromium and iphone-webkit (nice -n 10 --workers=1), and
+e2e/training-programs.spec.ts, e2e/training-routines.spec.ts and e2e/training-logger.spec.ts on desktop-chromium.
+Browser probes for issues 1, 2 and 9.
+
+Output: append "## Re-review 1" to docs/notes/B6b-2-review.md. Its first line is VERDICT: PASS or VERDICT: FIX NEEDED;
+then the checks with results, a table of issues 1-8 (FIXED / PARTLY FIXED / NOT FIXED, with evidence), the merge check,
+and any new issues numbered from 9 (severity, file:line, what is wrong, evidence, suggested fix). PASS means no open
+blocker, major or minor. Commit only that file as docs(notes): B6b-2 re-review 1, push with
+git push origin HEAD:Kav1n/b6b2-review, and send worker_done with the verdict, the counts by severity, the top open
+issues in one line each (if any), and the commit hash.
