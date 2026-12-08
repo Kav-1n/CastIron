@@ -27,6 +27,8 @@ import {
 } from '../copy';
 import { useExercisePref, type ExerciseRecord } from '../data';
 import { useGyms } from '../gyms';
+import { PROGRAM_COPY } from '../progression/copy';
+import { ProgressionPauseControl } from '../progression/ProgressionPauseControl';
 import { CustomExerciseEditor } from './CustomExerciseEditor';
 
 export interface ExerciseDetailViewProps {
@@ -199,7 +201,9 @@ export function ExerciseDetailView({ exercise, onEdited }: ExerciseDetailViewPro
             </Button>
           }
         >
-          {TRAINING_COPY.painPausedBanner(exercise.name)}
+          {pref.pausedReason === 'manual'
+            ? PROGRAM_COPY.manualPausedBanner(exercise.name)
+            : TRAINING_COPY.painPausedBanner(exercise.name)}
         </Banner>
       ) : null}
 
@@ -316,6 +320,13 @@ export function ExerciseDetailView({ exercise, onEdited }: ExerciseDetailViewPro
             onChange={setNotes}
             placeholder="Grip width, seat pin number, cues…"
             rows={3}
+          />
+
+          <ProgressionPauseControl
+            exerciseId={exercise.id}
+            exerciseName={exercise.name}
+            pref={pref}
+            isDisabled={exercise.readOnly}
           />
 
           <div className="flex flex-wrap items-center gap-2">

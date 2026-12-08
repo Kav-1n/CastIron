@@ -68,6 +68,9 @@ import { nextAppendOrder, reservedOrderForIndex, warmupOrdersBefore } from './or
 import { matchPreviousSet, prefillExerciseSlot, type PlannedRowPrefill } from './prefill';
 import { unlockRestAudio } from './restTimer';
 import { SetRow, type EditableCellField, type SetRowValues } from './SetRow';
+import { computeRpeBackoffLoad, topWorkingLoadOfSets } from '../progression/engine';
+import { PROGRAM_COPY } from '../progression/copy';
+import { SuggestionBanner } from '../progression/SuggestionBanner';
 
 export interface DisplaySetRow {
   readonly rowId: string;
@@ -111,6 +114,8 @@ export interface ExerciseSlotCardProps {
   readonly exerciseLoading?: boolean;
   readonly pref: TableRecord<'exercisePrefs'> | null;
   readonly storedSets: readonly TableRecord<'sets'>[];
+  readonly progressionRule?: 'double' | 'linear' | 'rpe' | 'none';
+  readonly progressionIncrement?: Measure<MassUnit> | null;
   readonly massUnit: MassUnit;
   readonly distanceUnit: DistanceUnit;
   readonly isCoarsePointer: boolean;
@@ -190,6 +195,8 @@ export function ExerciseSlotCard({
   exerciseLoading = false,
   pref,
   storedSets,
+  progressionRule,
+  progressionIncrement = null,
   massUnit,
   distanceUnit,
   isCoarsePointer,
@@ -264,14 +271,51 @@ export function ExerciseSlotCard({
   const accessibleName =
     exercise?.name ?? (showNameSkeleton ? neutralName : humanizeExerciseId(slot.exerciseId));
 
+  const sortedStored = useMemo(
+    () => [...storedSets].filter((s) => !s.deleted).sort((a, b) => a.order - b.order),
+    [storedSets],
+  );
+
+  // Apply RPE backoff to remaining unchecked working rows after a logged top-set RPE when rule === 'rpe'.
+  const rpeBackoffLoad = useMemo(() => {
+    if (progressionRule !== 'rpe' || !exercise) return null;
+    const firstCompletedWorking = sortedStored.find(
+      (s) => s.completedAt !== null && s.kind === 'working' && s.weight !== null,
+    );
+    if (!firstCompletedWorking || firstCompletedWorking.weight === null) return null;
+    const loggedRpe =
+      firstCompletedWorking.rpe !== null
+        ? firstCompletedWorking.rpe
+        : firstCompletedWorking.rir !== null
+          ? Number((10 - firstCompletedWorking.rir).toPrecision(4))
+          : null;
+    if (loggedRpe === null) return null;
+    return computeRpeBackoffLoad({
+      slot,
+      rule: progressionRule,
+      topLoad: firstCompletedWorking.weight,
+      loggedRpe,
+      exercise,
+      pref,
+      settings,
+      incrementOverride: progressionIncrement,
+    });
+  }, [exercise, pref, progressionIncrement, progressionRule, settings, slot, sortedStored]);
+
+  const lastTopWorkingLoad = useMemo(
+    () => topWorkingLoadOfSets(lastSessionSets),
+    [lastSessionSets],
+  );
+
   const basePlanned = useMemo(
     () =>
       prefillExerciseSlot({
         slot,
         trackingMode,
         lastSessionSets,
+        rpeBackoffLoad,
       }),
-    [lastSessionSets, slot, trackingMode],
+    [lastSessionSets, rpeBackoffLoad, slot, trackingMode],
   );
 
   const basePlannedEntries = useMemo(
@@ -301,12 +345,6 @@ export function ExerciseSlotCard({
     }
     return { reservedPrevIndexByOrder: indexByOrder, reservedCountByKind: counts };
   }, [basePlannedEntries]);
-
-  const sortedStored = useMemo(
-    () => [...storedSets].filter((s) => !s.deleted).sort((a, b) => a.order - b.order),
-    [storedSets],
-  );
-
   // Merge stored sets + visible planned rows (hiding any planned order already backed by a live
   // stored set of ANY kind or dismissed in local meta), then sort together by `order` ascending.
   const displayRows = useMemo<DisplaySetRow[]>(() => {
@@ -900,9 +938,24 @@ export function ExerciseSlotCard({
         ) : null}
       </div>
 
-      {/* Pain paused banner (PG-6) */}
+      {/* Progression paused banner (PG-6) */}
       {pref?.progressionPaused ? (
-        <Banner variant="warning">{TRAINING_COPY.painPausedBanner(accessibleName)}</Banner>
+        <Banner variant="warning">
+          {pref.pausedReason === 'manual'
+            ? PROGRAM_COPY.manualPausedBanner(accessibleName)
+            : TRAINING_COPY.painPausedBanner(accessibleName)}
+        </Banner>
+      ) : null}
+
+      {/* Progression suggestion reason banner (PG-4, B6b-1 deliverable 5) */}
+      {!pref?.progressionPaused && slot.target.suggestion ? (
+        <SuggestionBanner
+          suggestion={slot.target.suggestion}
+          lastTopLoad={lastTopWorkingLoad}
+          plannedSets={slot.target.sets}
+          massUnit={massUnit}
+          {...(locale ? { locale } : {})}
+        />
       ) : null}
 
       {/* Inline slot note editor (with character counter near 500-char K17 limit) */}

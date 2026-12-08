@@ -20,6 +20,7 @@ import { lbToKg } from '@castiron/core/units';
 import {
   getSettings,
   isReadOnlyRecord,
+  listByIndex,
   put,
   useCatalogStatus,
   useRecord,
@@ -39,10 +40,11 @@ import { pushToast } from '@/ui/Toast';
 import {
   deleteWorkoutAndSets,
   discardWorkout,
-  finishWorkout,
+  finishActiveWorkout,
   removeWorkoutExercise,
   replaceWorkoutExercise,
   workoutToPutInput,
+  type FinishActiveWorkoutResult,
 } from '../actions';
 import { ExerciseHistoryPanel } from '../components/ExerciseHistoryPanel';
 import { MuscleMap } from '../components/MuscleMap';
@@ -59,6 +61,8 @@ import {
   type ExerciseRecord,
 } from '../data';
 import { checkWorkoutSize } from '../sizeGuards';
+import { advanceProgramOnWorkoutFinish } from '../programs/actions';
+import { PROGRAM_COPY } from '../progression/copy';
 import { AddExerciseSheet } from './AddExerciseSheet';
 import { subscribeTrainingCommands } from './commands';
 import {
@@ -162,6 +166,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   const navigate = useNavigate();
   const settings = useSettings();
   const workout = useRecord('workouts', id ?? null);
+  const workoutRoutine = useRecord('routines', workout?.routineId ?? null);
   const storedSets = useWorkoutSets(id ?? null);
   const activeWorkouts = useActiveWorkouts();
   const { byId: exercisesById, loading: exercisesLoading } = useAllExercises();
@@ -195,6 +200,9 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   const [focusedSlotKey, setFocusedSlotKey] = useState<string | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
   const [sizeWarning, setSizeWarning] = useState<string | null>(null);
+  const finishingWorkoutIdRef = useRef<string | null>(null);
+  const [finishingWorkoutId, setFinishingWorkoutId] = useState<string | null>(null);
+  const finishing = finishingWorkoutId === id;
 
   // Add / Replace exercise sheet state (fitsOnly remembered in memory for this workout, starts ON).
   const [sheetState, setSheetState] = useState<{
@@ -567,12 +575,34 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   };
 
   const handleFinish = async () => {
+    if (finishingWorkoutIdRef.current === workout.id) return;
+    finishingWorkoutIdRef.current = workout.id;
+    setFinishingWorkoutId(workout.id);
+    let result: FinishActiveWorkoutResult;
     try {
-      const completed = await finishWorkout(workout);
-      setFinishedSnapshot(completed);
-      setSummaryOpen(true);
+      result = await finishActiveWorkout(workout.id);
     } catch (err) {
+      if (finishingWorkoutIdRef.current === workout.id) {
+        finishingWorkoutIdRef.current = null;
+      }
+      setFinishingWorkoutId((prev) => (prev === workout.id ? null : prev));
       handleWriteError(err);
+      return;
+    }
+    const completed = result.workout ?? workout;
+    setFinishedSnapshot(completed);
+    setSummaryOpen(true);
+    if (result.finishedNow) {
+      try {
+        await advanceProgramOnWorkoutFinish(completed, storedSets);
+      } catch (err) {
+        pushToast({
+          variant: 'error',
+          message: PROGRAM_COPY.programProgressUpdateFailed(
+            err instanceof Error ? err.message : undefined,
+          ),
+        });
+      }
     }
   };
 
@@ -823,7 +853,22 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                   onPress={() => {
                     void (async () => {
                       for (const other of otherActiveWorkouts) {
-                        await finishWorkout(other);
+                        const res = await finishActiveWorkout(other.id);
+                        if (res.finishedNow && res.workout) {
+                          const otherSets = await listByIndex('sets', 'workoutId', {
+                            equals: other.id,
+                          });
+                          try {
+                            await advanceProgramOnWorkoutFinish(res.workout, otherSets);
+                          } catch (err) {
+                            pushToast({
+                              variant: 'error',
+                              message: PROGRAM_COPY.programProgressUpdateFailed(
+                                err instanceof Error ? err.message : undefined,
+                              ),
+                            });
+                          }
+                        }
                       }
                       pushToast({ variant: 'success', message: 'Finished other workout' });
                     })();
@@ -962,6 +1007,9 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
           const ex = exercisesById.get(slot.exerciseId) ?? null;
           const pref = prefsMap.get(slot.exerciseId) ?? null;
           const slotSets = setsBySlotKey.get(slot.key) ?? [];
+          const routineSlot =
+            workoutRoutine?.exercises.find((rs) => rs.key === slot.key) ??
+            workoutRoutine?.exercises.find((rs) => rs.exerciseId === slot.exerciseId);
           const slotExerciseLoading =
             ex === null && !slot.exerciseId.startsWith('custom:') && isCatalogLoading;
           const slotFallbackName = slotExerciseLoading
@@ -978,6 +1026,12 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
               exerciseLoading={slotExerciseLoading}
               pref={pref}
               storedSets={slotSets}
+              {...(routineSlot
+                ? {
+                    progressionRule: routineSlot.progression.rule,
+                    progressionIncrement: routineSlot.progression.increment,
+                  }
+                : {})}
               massUnit={massUnit}
               distanceUnit={distanceUnit}
               isCoarsePointer={isCoarsePointer}
@@ -1209,6 +1263,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
             <Button
               variant="primary"
               size="sm"
+              isDisabled={finishing}
               leadingIcon={<Check className="h-4 w-4" />}
               onPress={() => {
                 void handleFinish();

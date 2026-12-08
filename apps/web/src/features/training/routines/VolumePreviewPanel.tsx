@@ -1,0 +1,120 @@
+/**
+ * Session & Weekly Muscle Volume Preview panel (PRD PG-1, PG-2; `screens/train.md` Routes 4 & 5).
+ *
+ * Uses B6a's `MuscleMap` in `heat` mode alongside an accessible muscle-volume list compared
+ * against `@castiron/core/training`'s `VOLUME_RULE.greenBand` ([6, 20] hard sets/week).
+ * Calm WB-1 wording: zero red alarm styling.
+ */
+import { useMemo } from 'react';
+import type { Muscle } from '@castiron/core/schema';
+import { VOLUME_RULE } from '@castiron/core/training';
+import { formatNumber } from '@/lib/format';
+import { Card } from '@/ui/Card';
+import { MuscleMap } from '../components/MuscleMap';
+import { MUSCLE_LABELS } from '../copy';
+
+export interface VolumePreviewPanelProps {
+  readonly mode: 'session' | 'weekly';
+  readonly title: string;
+  readonly volumes: Readonly<Partial<Record<Muscle, number>>>;
+  readonly headingLevel?: 2 | 3;
+  readonly locale?: string;
+}
+
+const [GREEN_MIN, GREEN_MAX] = VOLUME_RULE.greenBand;
+
+function weeklyBandLabel(sets: number): {
+  readonly label: string;
+  readonly toneClass: string;
+} {
+  if (sets < GREEN_MIN) {
+    return { label: `Below ${String(GREEN_MIN)}`, toneClass: 'text-fg-muted' };
+  }
+  if (sets <= GREEN_MAX) {
+    return {
+      label: `${String(GREEN_MIN)}–${String(GREEN_MAX)} target`,
+      toneClass: 'text-success-text',
+    };
+  }
+  return { label: `Above ${String(GREEN_MAX)}`, toneClass: 'text-accent-text' };
+}
+
+export function VolumePreviewPanel({
+  mode,
+  title,
+  volumes,
+  headingLevel = 2,
+  locale,
+}: VolumePreviewPanelProps) {
+  const entries = useMemo(() => {
+    const list: { readonly muscle: Muscle; readonly sets: number }[] = [];
+    for (const [m, count] of Object.entries(volumes)) {
+      if (typeof count === 'number' && count > 0) {
+        list.push({ muscle: m as Muscle, sets: count });
+      }
+    }
+    return list.sort((a, b) => b.sets - a.sets || a.muscle.localeCompare(b.muscle));
+  }, [volumes]);
+
+  const intensities = useMemo(() => {
+    const cap = mode === 'weekly' ? GREEN_MAX : 8;
+    const out: Partial<Record<Muscle, number>> = {};
+    for (const item of entries) {
+      out[item.muscle] = Math.min(1, item.sets / cap);
+    }
+    return out;
+  }, [entries, mode]);
+
+  const totalHardSets = useMemo(() => entries.reduce((sum, item) => sum + item.sets, 0), [entries]);
+
+  return (
+    <Card title={title} headingLevel={headingLevel}>
+      {entries.length === 0 ? (
+        <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+          Add exercises with working sets to preview muscle volume.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+            {mode === 'weekly'
+              ? `Weekly hard sets per muscle (secondary muscles count ${String(VOLUME_RULE.secondaryShare)}×). Typical productive band: ${String(GREEN_MIN)}–${String(GREEN_MAX)} sets/week.`
+              : `Session hard sets per muscle (secondary muscles count ${String(VOLUME_RULE.secondaryShare)}×). Total weighted sets: ${formatNumber(totalHardSets, { maximumFractionDigits: 1, ...(locale ? { locale } : {}) })}.`}
+          </p>
+
+          <MuscleMap mode="heat" heat={intensities} />
+
+          <ul
+            aria-label={title}
+            className="m-0 flex list-none flex-col divide-y divide-line-subtle p-0"
+          >
+            {entries.map(({ muscle, sets }) => {
+              const setsText = formatNumber(sets, {
+                maximumFractionDigits: 1,
+                ...(locale ? { locale } : {}),
+              });
+              const band = mode === 'weekly' ? weeklyBandLabel(sets) : null;
+              return (
+                <li
+                  key={muscle}
+                  className="flex items-center justify-between gap-2 py-1.5 text-[length:var(--text-sm)]"
+                >
+                  <span className="font-medium text-fg">{MUSCLE_LABELS[muscle]}</span>
+                  <span className="flex items-center gap-2 tabular-nums">
+                    <span className="text-fg">
+                      {setsText} {sets === 1 ? 'set' : 'sets'}
+                    </span>
+                    {band ? (
+                      <span className={`text-[length:var(--text-xs)] ${band.toneClass}`}>
+                        {band.label}
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </Card>
+  );
+}
