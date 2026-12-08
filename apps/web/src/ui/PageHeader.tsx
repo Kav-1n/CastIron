@@ -26,7 +26,7 @@ export interface PageHeaderProps {
   /** Stick to the top of `<main>` with surface background, bottom hairline, and safe-area top padding. */
   readonly sticky?: boolean;
   /**
-   * `'inline'` (default): when the header row is at least 40rem wide, title and actions share one row (the actions
+   * `'inline'` (default): when the header row is at least 42rem wide, title and actions share one row (the actions
    * wrap below a title that does not fit beside them). Narrower rows (phones, or large text) always give the actions
    * their own row under the title, so actions that render late (a status pill once data loads) never change the
    * header height after the first paint (K60 CLS).
@@ -43,11 +43,12 @@ const BACK =
   'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-[var(--radius-sm)] text-[length:var(--text-sm)] font-medium text-fg-muted no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg';
 
 /**
- * Inline layout rule (K60 CLS). The row is a size container; below 40rem (rem, so it scales with text size) the
- * actions take a full row of their own, whatever they contain, so the line count never depends on action content
- * that arrives after the first paint. At 40rem and wider the actions sit beside the title when they fit.
+ * Inline layout rule (K60 CLS). The row is a size container; below 42rem (Tailwind `@2xl`, in rem so it scales with
+ * text size) the actions take a full row of their own, whatever they contain, so the line count never depends on
+ * action content that arrives after the first paint. At 42rem and wider the actions sit beside the title when they
+ * fit.
  */
-const INLINE_ACTIONS_ROW = 'basis-full @min-[40rem]:basis-auto';
+const INLINE_ACTIONS_ROW = 'max-w-full basis-full @2xl:basis-auto';
 
 /**
  * Shared page header (`UI-refresh` A2).
@@ -109,7 +110,7 @@ export function PageHeader({
         </div>
         {actions ? (
           <div
-            className={`flex flex-wrap items-center gap-2 ${stacked ? 'min-w-0 justify-between lg:justify-end' : `max-w-full ${INLINE_ACTIONS_ROW}`}`}
+            className={`flex flex-wrap items-center gap-2 ${stacked ? 'min-w-0 justify-between lg:justify-end' : INLINE_ACTIONS_ROW}`}
           >
             {actions}
           </div>

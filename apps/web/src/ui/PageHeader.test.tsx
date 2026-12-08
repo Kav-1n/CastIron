@@ -120,7 +120,7 @@ describe('PageHeader', () => {
     expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
   });
 
-  it('reserves the action row below 40rem whatever the actions contain, so late actions keep the height (K60 CLS)', async () => {
+  it('reserves the action row below 42rem whatever the actions contain, so late actions keep the height (K60 CLS)', async () => {
     const actionBoxOf = async (name: string) => {
       const h1 = await screen.findByRole('heading', { level: 1, name });
       const row = h1.parentElement?.parentElement?.parentElement;
@@ -135,9 +135,9 @@ describe('PageHeader', () => {
     });
     const first = await actionBoxOf('Today · Tue, Dec 8');
     expect(first.row?.className).toContain('@container');
-    // Full row by default; beside the title only when the row (a size container) is at least 40rem wide.
+    // Full row by default; beside the title only when the row (a size container) is at least 42rem wide.
     expect(first.box?.className.split(' ')).toEqual(
-      expect.arrayContaining(['basis-full', '@min-[40rem]:basis-auto']),
+      expect.arrayContaining(['basis-full', '@2xl:basis-auto']),
     );
     const firstClass = first.box?.className;
 
