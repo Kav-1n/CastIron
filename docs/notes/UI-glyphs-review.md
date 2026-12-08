@@ -251,3 +251,63 @@ Verified by checking out `ce6a4fe` cleanly in a detached scratch worktree (`/tmp
 1. **`MuscleMap.tsx` horizontal overflow at 200% text:** Confirmed pre-existing on `ce6a4fe` — `document.documentElement.scrollWidth - window.innerWidth` measured **21 px** at 390 px width and **56 px** at 320 px width (exact match to author's figures). Route to Training / `P2-polish` or `UI-refresh`.
 2. **`ExerciseDetailPage.tsx` app bar back-link overlap at 200% text:** Confirmed pre-existing on `ce6a4fe` — the `"Exercises"` back link text right edge (`205 px`) overlaps `<h1>` left edge (`159 px` at 390 px → **46 px overlap**; `139 px` at 320 px → **66 px overlap**). Route to Training / `P2-polish` or `UI-refresh`.
 3. **`Shell.tsx` bottom navigation (`aria-label="Bottom navigation"`) label collisions at 200% text:** Confirmed pre-existing on `ce6a4fe` (`apps/web/src/app/Shell.tsx:450-452` uses a `grid-cols-5` bar completely untouched by UI-glyphs, so 5 doubled-text labels collide in 78 px / 64 px cells). Route to Shell / `UI-refresh`.
+
+---
+
+## Re-review 2 (`9333ab2`)
+
+VERDICT: PASS
+
+Independent re-review of redraw round 2 (`9333ab2` / code `3460ada`, merged with integration `6874130` on `Kav1n/ui-glyphs-review`). Both round-1 `FAIL` glyphs (`verticalPull`, `extension`) are resolved, all four `WEAK` glyphs (`hinge`, `horizontalPush`, `horizontalPull`, `mobility`) are meaningfully sharpened, `core` is mirrored to face right, and zero new audit exceptions were added. Overall: **15 PASS, 1 WEAK (`extension` — minor, non-blocking), 0 FAIL**; **0 blockers, 0 majors, 1 minor, 0 nits**.
+
+### 1. Per-glyph verdict (all 16 glyphs at 32/40/56 px, 1x & 2x, light & dark)
+
+Reviewer independent renders from merged `9333ab2` (zero external requests, `bg-surface-sunken` + `border-line`, `32/26`, `40/33`, `56/47` px):
+- `.shots/UI-glyphs-review/r2-sheet-1x.png` & `.shots/UI-glyphs-review/r2-sheet-2x.png`
+- `.shots/UI-glyphs-review/r2-lucide-strip.png` (6 Lucide icons at 2 px absolute stroke vs the 6 redrawn/sharpened glyphs)
+- `.shots/UI-glyphs-review/r2-zoom-grid.png` (4× zoomed 24×24 grid beside 32/40/56 px discs)
+
+| Glyph ID | Verdict | Status | Fill @ 40 px | Reason / concrete fix (if WEAK) |
+|---|---|---|---|---|
+| `squat` | **PASS** | Unchanged | 74% × 72% | Unchanged, PASS in re-review 1; reads cleanly beside the round-2 set. |
+| `hinge` | **PASS** | Redrawn (r2) | 70% × 63% | Head moved onto the spine line `(20, 5.5)` and plate ring shifted down to mid-shin `(14.5, 17.5)`; eliminates the wheelbarrow read and reads cleanly as an RDL/hinge at 32–56 px. |
+| `lunge` | **PASS** | Unchanged | 57% × 72% | Unchanged, PASS in re-review 1. |
+| `horizontalPush` | **PASS** | Redrawn (r2) | 72% × 72% | Single side-profile perspective with one end-on `r=3` plate ring directly over the vertical lockout arm; clears the round-1 clutter and reads immediately as bench press at 32–56 px. |
+| `verticalPush` | **PASS** | Unchanged | 74% × 74% | Unchanged, PASS in re-review 1. |
+| `horizontalPull` | **PASS** | Redrawn (r2) | 70% × 63% | Seated row finish pose with elbow pulled behind upright torso, forearm to handle tick, and level cable into an upright weight-stack stroke at `x=21.5`; reads unmistakably at 32–56 px. |
+| `verticalPull` | **PASS** | Redrawn (r2) | 70% × 63% | Chin-over-the-bar pull-up from the front with wide hands, elbows pulled down/out, torso, and two parted legs hanging below; completely breaks the round-1 shield/lamp silhouette and reads as a pull-up even at 32 px (the parted legs underneath prevent a "behind a table" read). |
+| `carry` | **PASS** | Unchanged | 67% × 72% | Unchanged, PASS in re-review 1. |
+| `core` | **PASS** | Mirrored (r2) | 72% × 50% | Mirrored to face right so all profile glyphs share one facing; crisp plank at 32–56 px. |
+| `conditioning` | **PASS** | Unchanged | 62% × 70% | Unchanged, PASS in re-review 1. |
+| `mobility` | **PASS** | Redrawn (r2) | 70% × 58% | Articulated cobra with explicit hip `(10, 19.5)` and shoulder `(16, 11)` joints, straight forward-angled arm, and head on the chest line; eliminates the ski-jump read at 32–56 px. |
+| `curl` | **PASS** | Unchanged | 48% × 74% | Unchanged, PASS in re-review 1. |
+| `extension` | **WEAK** | Redrawn (r2) | 55% × 72% | **Minor (non-blocking):** Overhead dumbbell triceps extension completely eliminates the round-1 `°N` failure and reads clearly at 40 and 56 px (matching `curl`'s standing profile), though at 32 px the 3.7 u gap rule pushes the head forward at `(17.5, 4.5)` on a slightly long neck. **Optional polish (if Kavin wants it tightened):** shift the shoulder/arm 1 u left (e.g. body at `x=13`, elbow at `(9.5, 2.5)`, dumbbell at `(6, 10)`) so the head can sit slightly closer at `(16.5, 5)` while preserving the 3.7 u clearance. |
+| `raise` | **PASS** | Unchanged | 74% × 74% | Unchanged, PASS in re-review 1. |
+| `legIsolation` | **PASS** | Unchanged | 70% × 72% | Unchanged, PASS in re-review 1. |
+| `generic` | **PASS** | Unchanged | 70% × 46% | Unchanged, PASS in re-review 1. |
+
+### 2. Geometry, style & merge `9551cb8`
+
+- **Independent parser (`/tmp/audit-glyphs-r1.mjs`) on `9333ab2`:** **0 errors** across all 16 glyphs (`69–202 B` body, `198–331 B` total SVG ≤ 600 B, max extent `19.0–20.0 u` = **70–74%** of each disc, centered within `0.5 u` of `(12, 12)`, minimum non-touching center-line gap `3.70–4.10 u`, open rings `r >= 2`, `rx="2"` rects, exact 2.00 px stroke at 32/40/56 px discs).
+- **No new audit exception:** `git diff --stat 9551cb8 9333ab2` touches only `movementGlyphs.ts` and `docs/notes/UI-glyphs.md` (`movementGlyphAudit.ts` and `movementGlyphs.test.ts` are untouched).
+- **Merge `9551cb8` (`git show --remerge-diff 9551cb8`):** Clean. Only `docs/DATA_LICENSES.md` had a merge conflict, resolved cleanly with the `Figtree Variable` row first (`line 22`) and the `Movement glyphs` row immediately after (`line 23`), plus section 6 (`Figtree Variable Typeface`) intact — nothing lost.
+
+### 3. Targeted checks on merged tree (`9333ab2` + `6874130`)
+
+| Check | Result |
+|---|---|
+| `npx prettier --check` on changed files | PASS |
+| `LINT_BASE=6874130 npm run lint:changed` | PASS (9 files) |
+| `npm run typecheck` | PASS (server, web, core, data, root, e2e) |
+| `npx vitest run` (`movementGlyphs.test.ts`, `MovementGlyph.test.tsx`, `MovementGlyph.integration.test.tsx`, `--maxWorkers=2`) | PASS (3 files, 89/89 tests: 62 + 24 + 3) |
+| `npm run build && npm run check:bundle` | PASS — initial route **188.15 KB** gzip (`11.85 KB` headroom, **+0.00 KB** against the `188.15 KB` integration base at `6874130`) |
+| Lazy glyph chunk | Sole chunk with glyphs: `ExerciseDetailView-CECkvKpa.js` (**5,901 B** gzip, `+1.50 KB` over `4,367 B` base, well under 3 KB target; `movementGlyphAudit.ts` absent) |
+| `e2e/training-glyphs.spec.ts` (`desktop-chromium`, `--workers=1`) | PASS (4 passed, 28.4s) |
+| `e2e/training-glyphs.spec.ts` (`iphone-webkit`, `nice -n 10 --workers=1`) | PASS (3 passed, 1 skipped, 57.4s; 0 CSP violations) |
+
+### 4. Author's reshot sheet set (Kavin readiness)
+
+Checked `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-glyphs/.shots/UI-glyphs/`:
+- **Complete & unique:** All 19 PNGs (`contact-sheet-1x.png`, `contact-sheet-2x.png`, `lucide-comparison.png`, `library-{list,detail}-{390x844,1440x900}-{light,dark}.png`, `library-{list,detail}-text200-{390,320}x844-{light,dark}.png`) plus `CHANGED-round2.txt` are present with 19 unique MD5 hashes (zero duplicates).
+- **Matches `9333ab2`:** Visually verified contact sheets (4 shipped Graphite Grid Lavender themes with yellow `★ round 2` tags on all 7 changed glyphs), Lucide comparison, and library list/detail/200% shots in light and dark (round-2 `mobility`, `horizontalPush`, `verticalPull` all appear in the rendered app screenshots).
+- **Verdict on sheets:** **Ready to send to Kavin.**
