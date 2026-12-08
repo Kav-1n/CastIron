@@ -142,16 +142,79 @@ export interface AxeCheckOptions {
   readonly disableRules?: readonly string[];
 }
 
+/** Longest total wait for running animations and transitions before axe analyses the page (K58). */
+export const AXE_SETTLE_MAX_MS = 2000;
+
 /**
- * Checks CSP first (so axe instrumentation cannot mask or create a violation), then runs
- * `@axe-core/playwright` with WCAG 2.0–2.2 A/AA tags and fails on EVERY impact level
- * (`minor`, `moderate`, `serious`, and `critical`).
+ * Waits for running finite animations and transitions to finish, so axe reads final colours and not the first frame of
+ * a colour transition (K58: a button that had just turned from disabled to enabled still had its disabled colours,
+ * 2.86:1, 75 ms into its transition). Infinite animations (spinners, skeleton pulses) are skipped, since they never
+ * finish and do not change a colour for good. Returns the animations that were still running after `maxMs`.
+ */
+export async function settleAnimations(
+  page: Page,
+  maxMs: number = AXE_SETTLE_MAX_MS,
+): Promise<string[]> {
+  return page.evaluate(async (budgetMs) => {
+    const deadline = performance.now() + budgetMs;
+    const finiteRunning = (): Animation[] =>
+      // `getAnimations()` flushes pending style changes first, so a transition that has just been triggered counts.
+      document.getAnimations().filter((animation) => {
+        if (animation.playState !== 'running' && !animation.pending) return false;
+        const endTime = animation.effect?.getComputedTiming().endTime;
+        return typeof endTime === 'number' && Number.isFinite(endTime);
+      });
+    const describe = (animation: Animation): string => {
+      const name =
+        animation instanceof CSSTransition
+          ? `transition ${animation.transitionProperty}`
+          : animation instanceof CSSAnimation
+            ? `animation ${animation.animationName}`
+            : 'animation';
+      const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+      const label =
+        target instanceof Element ? `${target.localName}${target.id ? `#${target.id}` : ''}` : '';
+      return `${name} ${label}`.trim();
+    };
+    let pending = finiteRunning();
+    while (pending.length > 0) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) break;
+      let timer = 0;
+      const timeout = new Promise<void>((resolve) => {
+        timer = window.setTimeout(resolve, remaining);
+      });
+      // A cancelled animation rejects `finished`; that still ends the wait for it.
+      await Promise.race([
+        Promise.all(pending.map((animation) => animation.finished.catch(() => undefined))),
+        timeout,
+      ]);
+      window.clearTimeout(timer);
+      // Finishing one animation can start the next one (a chain), so look again until nothing finite runs.
+      pending = finiteRunning();
+    }
+    return pending.map(describe);
+  }, maxMs);
+}
+
+/**
+ * Checks CSP first (so axe instrumentation cannot mask or create a violation), waits for running finite animations and
+ * transitions to finish (at most `AXE_SETTLE_MAX_MS`; K58), then runs `@axe-core/playwright` with WCAG 2.0–2.2 A/AA
+ * tags and fails on EVERY impact level (`minor`, `moderate`, `serious`, and `critical`).
  */
 export async function expectNoAxeViolations(
   page: Page,
   options: AxeCheckOptions = {},
 ): Promise<void> {
   await assertNoCspViolations(page);
+
+  const stillRunning = await settleAnimations(page);
+  if (stillRunning.length > 0) {
+    test.info().annotations.push({
+      type: 'axe-settle-timeout',
+      description: `${String(stillRunning.length)} finite animation(s) still running after ${String(AXE_SETTLE_MAX_MS)} ms, axe ran anyway: ${stillRunning.slice(0, 5).join('; ')}`,
+    });
+  }
 
   let builder = new AxeBuilder({ page }).withTags(WCAG_AXE_TAGS);
   if (options.disableRules && options.disableRules.length > 0) {
