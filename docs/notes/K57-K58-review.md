@@ -485,3 +485,248 @@ Probe specs (uncommitted; each was copied into `e2e/`, run once and deleted):
 ### Out of scope (as briefed)
 
 - The readiness and onboarding page-level fallbacks (earlier m1) are now a known issue.
+
+## Re-review M2 (6f9806e)
+
+VERDICT: PASS
+
+**Counts:** 0 blocking, 0 major, 0 minor, 4 nit.
+
+M2 fixes all four items:
+
+- **mA:** a failed slot chunk is silent on every page. A failed bar chunk shows one card in exactly the bar's
+  footprint.
+- **mC:** focus lands on the recovered bar, with a visible ring, not on `<body>`.
+- **mB:** the copy is moved out of the JSX.
+- **n-b:** the retry test now pins the inner boundary.
+
+The route-change reset retries once per navigation and never loops. The initial route gains no new chunk: 185.60 KB,
++0.22 over 185.38, at the cap.
+
+- **Where the checks ran:** at `419916f` (M2 merged onto batch 13's `9f73821`; `git diff 9f73821 419916f` is exactly
+  M2's 10 files), detached, E2E_PORT 4956.
+- **Afterwards:** `origin/Kav1n/k57-k58-fixes` (`6f9806e`) was merged into this branch as `c51851b`.
+- **Clean-up:** every break-and-revert change and every probe spec was removed again, and `git status` was clean
+  before the merge.
+
+### Findings (all nits)
+
+#### n-1: a cheap cut that keeps every behaviour
+
+- Rolldown places all of `chunkCopy.ts` that the app uses into the eager `ChunkCardBoundary` chunk (0.54 → 0.74 KB
+  gzip).
+  - That includes `CHUNK_FAILED_WORKOUT_CONTROLS`, which only the lazy `ActiveWorkoutSlot` chunk reads. Checked in
+    `dist`: the string is in `ChunkCardBoundary-*.js` only.
+- Moving that one string into `ActiveWorkoutSlot.tsx`, or a second copy module that only the lazy chunk imports, should
+  save about 0.03 KB gzip. This was not measured.
+- Everything else in that chunk is needed eagerly.
+
+#### n-2: the silent boundary logs no error code, and catches every error the slot throws
+
+- `ChunkCardBoundary.componentDidCatch` logs `{ widget }` only.
+- The Shell's `InertBoundary`, which the brief named as the model, logs `{ chunk, error: errorCode(error) }`
+  (`Shell.tsx:66-70`).
+- The silent boundary also hides any error thrown while rendering `ActiveWorkoutSlot`, for example from its live query,
+  not only a chunk failure. So diagnostics cannot tell a crash from a missing file.
+- **Fix:** add `error: errorCode(error)` (a few bytes).
+
+#### n-3: at 320 px the compact card's button label wraps
+
+- The label wraps to "Try / again" inside the 75×44 target. The author's note says the same. It is readable, stays
+  inside the card, and the shared `Button` is out of scope.
+
+#### n-4: the focus wrapper stays for the rest of the component's life
+
+- After a recovery, the content stays inside a `tabIndex={-1}` `div`. A pointer click on a non-interactive part of the
+  bar or figure moves focus to that `div`; `:focus-visible` is false for pointer input, so no ring shows.
+- This is harmless, and it is only listed so that nobody is surprised by it later.
+
+#### Observations outside M2 (not counted)
+
+- **The last control can sit under the floating bar:**
+  - At maximum scroll, the last control on Today sits 9 px under the floating bar's top edge:
+    - "Open Progress" at 683-727 px under a bar top of 718 at 390×844, and 407-451 under 442 at 320×568;
+    - "Resume workout" at 779-823 under 814 at 1440×900.
+  - The control's centre stays clear and clickable.
+  - The numbers are identical with the normal bar and with the card, so this predates M2. `main`'s 88 px bottom padding
+    does not include the 62 px bar.
+- **Three hosts have no consumer:** the `ExerciseHistoryPanel`, `GymSwitcher` and `GymEquipmentChecklist` hosts are
+  exported but have no consumer in the app. Their messages are tree-shaken (none of the three strings is in `dist`).
+  This predates M2.
+
+### Checks (all at 419916f)
+
+#### 1. mA(a), slot chunk blocked with no workout: PASS
+
+- **Probe:** desktop-chromium, 390×844, every `ActiveWorkoutSlot-*.js` request aborted. I navigated through the tab
+  bar, and counted the warnings in the IndexedDB `diagnostics` store (rows with `lazy_render_failed` and
+  `activeWorkoutSlot`).
+
+  | Step | Requests | Warnings | Cards | "Page unavailable" | "workout controls" text |
+  |---|---|---|---|---|---|
+  | `/today` load, settled | 1 | 1 | 0 | 0 | 0 |
+  | same route, +8 s | 1 | 1 | 0 | 0 | 0 |
+  | → Food | 2 | 2 | 0 | 0 | 0 |
+  | → Train | 3 | 3 | 0 | 0 | 0 |
+  | → Progress | 4 | 4 | 0 | 0 | 0 |
+  | → Today | 5 | 5 | 0 | 0 | 0 |
+
+- **Console:** the test-local guard only allows the aborted `ActiveWorkout(Slot|Bar)` lines. No other console error
+  appeared; the test passed.
+- **Resume still works:** with the slot still blocked, I started an empty workout and left to Today, then Train. The
+  Train hub showed one "Resume workout" control, and it reached the same `/train/workout/<id>` URL.
+
+#### 2. The route-change reset: PASS
+
+- **One retry per navigation:** each navigation gave exactly one more request, and one more warning once it settled.
+- **No loop:** on a fixed route the counts did not grow (8 s, plus 3.5 s settle windows).
+- **Fast navigations:** two navigations within about a second (Train, then Start workout) gave 2 requests but only 1
+  warning. An attempt that the next navigation overtakes inside its 1.5 s grace is never surfaced. This is bounded and
+  is the author's listed open issue.
+- **Recovery:**
+  - After unblocking, the next navigation (→ Today) loaded the slot, and the bar showed (active workout).
+  - Focus was on `MAIN` (the route's own focus handling), so the silent reset does not take focus.
+- **Unit pin:** in `hosts.chunk.test.tsx`, a route change offline gives a total of 2 warnings. After 15 s of fake time
+  plus a re-render on the same route there are still 2. Back online, a route change loads the slot. See break 5.
+- **Cost of `useLocation`:**
+  - `ShellFrame` already calls `useLocation()` without a selector (`Shell.tsx:481`), and renders the floating slot
+    components without memo (`:579-583`). So `ActiveWorkoutSlotHost` already re-rendered on every location change.
+  - The new `useLocation({ select: pathname })` adds one store subscription with a string selector, and no extra
+    renders of the subtree.
+  - `@tanstack/react-router` was already in the initial route. Its cost is the 0.07 KB the author measured.
+
+#### 3. mA(b), active workout with the bar chunk blocked: PASS
+
+- **One card:** exactly 1 card ("Couldn't load the workout controls."), and no "Page unavailable". The bar was
+  requested 3 times (the retries with grace).
+- **Try again recovers:** both by keyboard (my probe) and by click (the author's E2E test).
+- **Never two messages:**
+  - With the slot and the bar both blocked and an active workout: 0 cards and 0 bars after 12 s. The silent slot
+    boundary wins, because the bar boundary lives inside the slot chunk.
+  - Only one of the two can exist at a time.
+
+#### 4. mA(c), the card box against the normal bar, measured myself on this tree (Part B's restyle included): PASS
+
+| Viewport | Normal bar (x, y, w×h) | Failed card | Tab bar top | Button |
+|---|---|---|---|---|
+| 390×844 | 12, 718, 366×62 | 12, 718, 366×62 | 787 | 83×44 |
+| 320×568 | 12, 442, 296×62 | 12, 442, 296×62 | 511 | 75.6×44 |
+| 1440×900 | 1036, 814, 380×62 | 1036, 814, 380×62 | (sidebar) | 83×44 |
+
+- **Tab bar:** never covered (7 px gap).
+- **Overflow:** no horizontal overflow at any size.
+- **Reachability:** the last content on a scrolled page stays reachable, with the same 9 px edge overlap as the normal
+  bar (see the observations above).
+- **Bar on the logger route:** the author's E2E test checks the same boxes. I took the screenshots in
+  `.shots/K57-review/m2-*`:
+  - `m2-390x844-card.png` and `m2-320x568-card.png`;
+  - the card in dark and in forced colours;
+  - bottom-of-page screenshots with the bar and with the card.
+
+#### 5. mC, focus after Try again: PASS
+
+- **Where focus lands:** I focused the button and pressed Enter. Afterwards `document.activeElement` is a
+  `DIV tabindex=-1` that contains the bar region.
+  - Its box is 12, 718, 366×62, the same as the bar.
+  - `:focus-visible` is true, and the outline is `solid 2px rgb(96, 70, 184)` with a 2 px offset.
+  - The screenshot `m2-390-bar-after.png` shows the ring around the bar.
+- **Next Tab:** goes to the bar's first control ("Evening workout · 0:17").
+- **No layout change:** the bar box after recovery is identical to the box before the failure (12, 718, 366×62). In
+  `m2-390-bar-before.png` and `-after.png` the only difference is the ring and the timer.
+
+#### 6. mB, the copy: PASS
+
+- **Every string moved:** the five host messages, the inner MuscleMap message, the bar message and "Try again" are
+  constants in `features/training/chunkCopy.ts`. A grep of `hosts.tsx`, `ChunkCardBoundary.tsx`, `MuscleMap.tsx` and
+  `ActiveWorkoutSlot.tsx` finds none of them in JSX; they remain only in comments.
+- **Wording:** matches each host (muscle map, exercise history, gym switcher, equipment list, workout controls).
+- **Initial route:**
+  - `chunkCopy` is inlined into the eager `ChunkCardBoundary` chunk (expected, and small; see n-1).
+  - `training/copy.ts` is not in the initial route: the initial chunk names are unchanged against `9f73821`, and both
+    `copy-*.js` chunks are outside the initial list.
+
+#### 7. n-b, `MuscleMap.retry.test` tells the two boundaries apart: PASS
+
+- It now asserts that `widget.chunkFailed` was logged with `muscleMapCanvas` and never with `muscleMap`, and that the
+  message keeps `minHeight`.
+- With the inner boundary removed, it fails.
+- With the host boundary removed, it still passes, which is correct: the canvas failure belongs to the inner boundary.
+  The host boundary is pinned by the `muscleMap` case of `hosts.chunk.test.tsx`, which fails then.
+
+#### 8. Initial route: PASS (185.60 KB, +0.22, at the cap)
+
+- **Builds compared:** I built `9f73821` and `419916f` and ran `check:bundle` on each. The initial-route chunk name
+  lists are **identical** (45 entries).
+  - `dexie` and `dexie-react-hooks` were already in the initial route at `9f73821`; M2 adds no Dexie and no training
+    chunk.
+  - `ActiveWorkoutSlot` and `ActiveWorkoutBar` stay lazy.
+- **Size changes:**
+
+  | Chunk (gzip) | 9f73821 | 419916f |
+  |---|---|---|
+  | `ChunkCardBoundary` | 0.54 KB | 0.74 KB |
+  | `hosts` | 0.71 KB | 0.73 KB |
+  | one `routes` chunk | 1.03 KB | 1.04 KB |
+  | **Total** | **185.38 KB** | **185.60 KB** (+0.22; cap 185.60; 14.40 KB headroom under 200) |
+
+#### 9. `ActiveWorkoutBar.test.tsx`: passes at 419916f, and M2 is not the cause either way
+
+- I ran the file twice at `419916f`, with no loop: **5/5 passed both times**, including "shows the bar on its own
+  logger route while the Rest complete banner is visible, then hides after auto-dismiss".
+- M2 cannot affect it:
+  - the test imports `ActiveWorkoutBar` directly, not `ActiveWorkoutSlot` or any other file M2 changed;
+  - `ActiveWorkoutBar.tsx` and its test are identical at `c14257f` and `9f73821`.
+- So the author's failure at `c14257f` points to timing or load: the test looks for a 4,000 ms `setTimeout` spy call.
+  It is not a code difference.
+
+### Break-and-revert (each restored with `git checkout -- <file>`)
+
+| Break | Test | Result |
+|---|---|---|
+| Slot host boundary shows the card again (no `silent`, message added) | `hosts.chunk.test.tsx` | **1 failed** (the silent-slot test), 4 passed |
+| Inner bar boundary removed in `ActiveWorkoutSlot.tsx` | `ActiveWorkoutSlot.chunk.test.tsx` | **1/1 failed** |
+| Focus call removed (`focusOnMount` does nothing) | `hosts.chunk.test.tsx` and `ActiveWorkoutSlot.chunk.test.tsx` | **5 failed** (four host cases and the bar case), 1 passed |
+| Inner MuscleMap boundary replaced by a passthrough | `MuscleMap.retry.test.tsx` | **1/1 failed** |
+| Host MuscleMap boundary replaced by a passthrough | `MuscleMap.retry.test.tsx` | passed (correct; see check 7) |
+| (same) | `hosts.chunk.test.tsx` | **4 failed**: `muscleMap`, then three later cases through the module singletons (the known n3 order effect) |
+| One-retry guard off (`prev.resetKey !== this.props.resetKey` → `prev !== undefined`) | `hosts.chunk.test.tsx` | **1 failed** (the silent-slot test) |
+
+Logs are in `/tmp/k57-m2/break-*.log`.
+
+### Commands and results (at 419916f)
+
+| Command | Result |
+|---|---|
+| `npm run format:check` | "All matched files use Prettier code style!" |
+| `npm run typecheck` | exit 0 |
+| `LINT_BASE=9f73821 npm run lint:changed` | exit 0 (9 files) |
+| Vitest: the changed test files and every file that imports `test/chunkGuard` | 7 files, 15 tests passed |
+| Vitest: `ActiveWorkoutBar.test.tsx`, twice | 5/5 passed, 5/5 passed |
+| `npm run build` | exit 0 |
+| `npm run check:bundle` | PASS, 185.60 KB (14.40 KB headroom) |
+
+The seven Vitest files are:
+
+- `hosts.chunk`
+- `ActiveWorkoutSlot.chunk`
+- `MuscleMap.chunk`
+- `MuscleMap.retry`
+- `targets/index.chunk`
+- `onboardingHost.chunk`
+- `useReadinessStart.chunk`
+
+E2E against that one build: each spec ran alone with `nice -n 10 timeout 900`, `--workers=1`. The `[K57-M2]` cases are
+in `chunk-unload.spec.ts`.
+
+| Spec | Project | Result |
+|---|---|---|
+| `e2e/chunk-unload.spec.ts` | desktop-chromium | 3 passed, 1 skipped (`[K57]`, as ruled) (34.8 s) |
+| `e2e/muscle-map.spec.ts` | desktop-chromium | 3 passed (12.7 s) |
+| `e2e/chunk-unload.spec.ts` | iphone-webkit | 4 passed (1.0 min) |
+
+Probe specs (uncommitted; each was copied into `e2e/`, run once on desktop-chromium and deleted):
+
+- `zz-m2-probe.spec.ts`: three tests, all passed. Log: `/tmp/k57-m2/probe.log`.
+- `zz-m2-bottom.spec.ts`: one test, passed. Log: `probe-bottom.log`.
+
+No run failed, so no `test-results` were copied.
