@@ -417,3 +417,96 @@ that username so the per-account lockout does not trigger), then sign in from a 
 - **Caddy & HTTPS certificates, real systemd service start/stop, cross-host `rsync`, and Litestream:** **not run
   (not installed / no root service host or second machine on this build server)**; audited statically and with
   `systemd-analyze verify --man=no`.
+
+---
+
+## Re-verification 1
+
+**Verdict: PASS** (0 Major, 0 Minor, 1 Nit)
+
+- **Commit verified:** `f0c0ae4` on `origin/Kav1n/l1-docs`, merged into `Kav1n/l1-verify` at `edca416`
+- **Date & environment:** 2026-12-08 UTC, Linux build server, Node `v26.14.0`, Wrangler `4.171.0`,
+  `package-lock.json` identical to `6585e71`, `tools/data/.cache` preserved (`463 MiB`)
+
+All 12 findings from round 1 are fixed and verified. The `sources.ts` code exception is clean, well-tested (52/52
+tests pass across 4 files, break-and-revert proof confirmed), and verified live both against the full 463 MiB cache
+and on a fresh `.part` download of `eff_large_wordlist.txt`.
+
+### Round-1 Findings Status (F1-F12)
+
+| # | Sev | Status | Evidence |
+|---|---|---|---|
+| F1 | Major | Fixed | `deploy-cloudflare.md:303-304` adds `-c wrangler.preview.jsonc`; dry-run OK (`castiron-preview`). |
+| F2 | Major | Fixed | `self-hosting.md:279-336` root push + `rrsync -wo -no-del`; local test OK (0600, pull/del 12). |
+| F3 | Minor | Fixed | `deploy-cloudflare.md:126-129` moves `workers.dev` subdomain lookup/register into step 1.3.2. |
+| F4 | Minor | Fixed | `deploy-cloudflare.md:624-627` fixes default `rollback`, `versions list` (10), `deployments list`. |
+| F5 | Minor | Fixed | `deploy-cloudflare.md:273-274` adds `data:check-dist` in step 1.5; verified `OK: source=full`. |
+| F6 | Minor | Fixed | `self-hosting.md:186-190` adds Caddy global `servers { trusted_proxies }` and exact-IP note. |
+| F7 | Minor | Fixed | `deploy-cloudflare.md:182-184,418-419` clarifies `--no-update-config` and `d1 create` vs `--remote`. |
+| F8 | Minor | Fixed | `sources.ts` verify-before-rename + 3 retries + 7 tests; guides updated (`:79-84`, `:366-371`). |
+| F9 | Nit | Fixed | `self-hosting.md:195` uses `sudo useradd --system --user-group ...`. |
+| F10 | Nit | Fixed | `deploy-cloudflare.md:519-521` lists 90-day tombstones, tokens, sync batches, rate limits, recheck. |
+| F11 | Nit | Fixed | `deploy-cloudflare.md:297` adds `-c wrangler.preview.jsonc` to inline preview `d1 export`. |
+| F12 | Nit | Fixed | `deploy-cloudflare.md:505` specifies six wrong sign-ins per clock minute, under 10 per user (`429`). |
+
+### New Findings
+
+- **N1 — Nit (`docs/self-hosting.md:287`):** `sudo useradd --create-home --shell /bin/sh castiron-backup` on the
+  backup host omits `--user-group`, relying on `USERGROUPS_ENAB yes` for `-g castiron-backup` on line 288 (same
+  non-blocking distro portability nit as F9). Suggested: add `--user-group`.
+
+### Additional Verification Checks
+
+- **`git check-ignore -v` (`deploy-cloudflare.md:158`):** Ran with `apps/server/wrangler.preview.jsonc` both absent
+  and present on disk; printed `.gitignore:48:apps/server/wrangler.preview.jsonc	apps/server/wrangler.preview.jsonc`
+  (exact match with line 161), and `git status --short` stayed clean with the file present.
+- **Code exception (`sources.ts`, `sources.test.ts`, `pipeline.test.ts`):**
+  - `npx vitest run tools/data`: **4 files, 52 tests passed** (`sources.test.ts` 7, `substitution-report.test.ts` 8,
+    `needs.test.ts` 19, `pipeline.test.ts` 18).
+  - Verified by code read: mismatched download stays in `*.part` and is removed in `finally` (never reaches
+    `targetPath`); only `source.sha256` is accepted; network/timeout/HTTP errors throw immediately on attempt 1 (no
+    `catch` around `fetch`); spies are restored on assertion failure via top-level `afterEach(() =>
+    vi.restoreAllMocks())` in both `sources.test.ts:47-48` and `pipeline.test.ts:93-94`; final error names `id`,
+    `source.url` (with filename), `source.sha256`, and `received`.
+  - **Break-and-revert proof:** Temporarily moved `await rename(tmpPath, targetPath)` before `verifyFile(...)` in
+    `sources.ts`; `npx vitest run tools/data/src/lib/sources.test.ts` failed (`2 failed | 5 passed (7)`: cache left
+    non-empty with `wordlist.txt`). Restored with `git checkout -- tools/data/src/lib/sources.ts`; re-run passed 7/7.
+  - **Cached build & fresh `.part` path:** `nice -n 10 /usr/bin/time -v npm run data:build` with the 463 MiB cache
+    exited `0` in `12:26.59` (peak RSS `1,566,692 kB`, 0 socket messages). Deleting only
+    `tools/data/.cache/eff_large_wordlist.txt` and running `npm run data:words` cleanly re-downloaded via `.part`,
+    verified SHA-256 `addd35536511597a02fa0a9ff1e5284677b8883b83e986e43f15a3db996b903e` (`108,800` B), renamed to
+    `eff_large_wordlist.txt`, and left zero `.part` files.
+- **Note, ARCH, ADR-0004, links:** `docs/ARCHITECTURE.md:1510` now says `about 485 MB of cached downloads`.
+  `docs/notes/L1.md` closes open questions 2, 3, and 5, marks 4 resolved locally, and keeps ADR-0004 item 11 untouched
+  with a clear proposed correction in mismatch 2. Link/anchor check: 0 errors across `docs/self-hosting.md` (16
+  headings, 6 refs) and `docs/deploy-cloudflare.md` (28 headings, 17 refs); 0 placeholder markers.
+- **F2 `rrsync` details:** Tested locally with `/usr/bin/rrsync` v3.2.8 via fake-ssh `-e` wrapper using the exact
+  `rsync -a --include='castiron-*.sqlite' --exclude='*'` and `rrsync -wo -no-del` flags: initial push exited `0`
+  (preserving `0600` inside `0700` dir and excluding non-matching files), repeat overwrite exited `0`, `--delete` was
+  refused (`option --delete has been disabled`, exit `12`), and pull was refused (`reading from write-only server is
+  not allowed`, exit `12`). `ssh-keygen -t ed25519` created `0600` private key and `0644` `.pub`.
+
+### Re-verification 1 Command Log
+
+| Command | Result |
+|---|---|
+| `git merge --no-ff f0c0ae4` | Exit 0 (`edca416`); `package-lock.json` matches `6585e71` |
+| `npx vitest run tools/data` | Exit 0; 4 files, 52 passed (7 in `sources.test.ts`) |
+| Break-and-revert proof on `tools/data/src/lib/sources.ts` | Broken: exit 1 (2 failed / 7); restored: exit 0 (7/7) |
+| `git check-ignore -v apps/server/wrangler.preview.jsonc` | Exit 0; `.gitignore:48:...wrangler.preview.jsonc` |
+| `npx wrangler versions list --help` | Exit 0; confirms "List the 10 most recent Versions" |
+| `rsync -a` + `/usr/bin/rrsync -wo -no-del` (fake-ssh `-e`) | Push 0, repeat 0 (0600/0700), `--delete` 12, pull 12 |
+| `ssh-keygen -t ed25519 -N '' -C castiron-push -f <tmp>` | Exit 0; private key mode `0600`, `.pub` mode `0644` |
+| `nice -n 10 /usr/bin/time -v npm run data:build` (cached) | Exit 0; `12:26.59`, peak RSS `1,566,692 kB`, 0 downloads |
+| `npm run build && npm run data:check-dist` | Exit 0; `OK: source=full, foods=13390, exercises=903` |
+| `npx wrangler deploy --dry-run -c wrangler.preview.jsonc` | Exit 0; `castiron-preview` bindings, 1,325 asset entries |
+| `rm eff_large_wordlist.txt && npm run data:words` | Exit 0; re-downloaded via `.part`, SHA-256 OK, 0 `.part` |
+| Link/anchor script + placeholder grep | 0 link/anchor/ref errors; 0 placeholder hits in guides |
+| Cleanup + `npm run data:ensure` | Exit 0; fixtures restored, `.cache` kept (463 MiB) |
+
+### Not Run in Re-verification 1
+
+- **Real SSH login, `castiron-backup` account, `/etc/cron.d/castiron-push` job, and two-host push** (`self-hosting.md`
+  §7.2): not run (no second host or root SSH service; `rsync` + `rrsync -wo -no-del` tested locally with a stand-in).
+- **Cloudflare authenticated/remote commands, Windows PowerShell 5.1, Caddy, real systemd host, Litestream, and real
+  iPhone:** not run (same environment and safety rules as round 1).
