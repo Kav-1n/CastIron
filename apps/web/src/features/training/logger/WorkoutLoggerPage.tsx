@@ -72,6 +72,7 @@ import { repeatWorkout } from '../history/repeat';
 import { ShareSummaryButton } from '../share/ShareSummaryButton';
 import { AddExerciseSheet } from './AddExerciseSheet';
 import { subscribeTrainingCommands } from './commands';
+import { LOGGER_COPY } from './copy';
 import {
   ExerciseSlotCard,
   type DisplaySetRow,
@@ -493,6 +494,56 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   const activeBlockingWorkout = otherActiveWorkouts[0] ?? null;
   const isRepeatBlocked =
     repeating || activeWorkouts === undefined || activeBlockingWorkout !== null;
+  // Each other workout is handled on its own: one failure is reported by name and does not stop the rest, and the
+  // success toast shows only when nothing failed.
+  const handleFinishOthers = async () => {
+    let failed = false;
+    for (const other of otherActiveWorkouts) {
+      try {
+        const res = await finishActiveWorkout(other.id);
+        if (res.finishedNow && res.workout) {
+          const otherSets = await listByIndex('sets', 'workoutId', { equals: other.id });
+          try {
+            await advanceProgramOnWorkoutFinish(res.workout, otherSets);
+          } catch (err) {
+            failed = true;
+            pushToast({
+              variant: 'error',
+              message: PROGRAM_COPY.programProgressUpdateFailed(
+                err instanceof Error ? err.message : undefined,
+              ),
+            });
+          }
+        }
+      } catch (err) {
+        failed = true;
+        handleWriteError(err);
+        pushToast({
+          variant: 'error',
+          message: LOGGER_COPY.finishOtherFailed(other.name || LOGGER_COPY.unnamedWorkout),
+        });
+      }
+    }
+    if (!failed) pushToast({ variant: 'success', message: LOGGER_COPY.finishedOtherWorkout });
+  };
+
+  const handleDiscardOthers = async () => {
+    let failed = false;
+    for (const other of otherActiveWorkouts) {
+      try {
+        await discardWorkout(other);
+      } catch (err) {
+        failed = true;
+        handleWriteError(err);
+        pushToast({
+          variant: 'error',
+          message: LOGGER_COPY.discardOtherFailed(other.name || LOGGER_COPY.unnamedWorkout),
+        });
+      }
+    }
+    if (!failed) pushToast({ variant: 'neutral', message: LOGGER_COPY.discardedOtherWorkout });
+  };
+
   const routineSaved = savedRoutineWorkoutId === workout.id;
   const routineCheck = !isActive ? canSaveWorkoutAsRoutine(workout, storedSets) : null;
 
@@ -997,27 +1048,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                   variant="secondary"
                   size="sm"
                   onPress={() => {
-                    void (async () => {
-                      for (const other of otherActiveWorkouts) {
-                        const res = await finishActiveWorkout(other.id);
-                        if (res.finishedNow && res.workout) {
-                          const otherSets = await listByIndex('sets', 'workoutId', {
-                            equals: other.id,
-                          });
-                          try {
-                            await advanceProgramOnWorkoutFinish(res.workout, otherSets);
-                          } catch (err) {
-                            pushToast({
-                              variant: 'error',
-                              message: PROGRAM_COPY.programProgressUpdateFailed(
-                                err instanceof Error ? err.message : undefined,
-                              ),
-                            });
-                          }
-                        }
-                      }
-                      pushToast({ variant: 'success', message: 'Finished other workout' });
-                    })();
+                    void handleFinishOthers();
                   }}
                 >
                   Finish other
@@ -1026,12 +1057,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                   variant="ghost"
                   size="sm"
                   onPress={() => {
-                    void (async () => {
-                      for (const other of otherActiveWorkouts) {
-                        await discardWorkout(other);
-                      }
-                      pushToast({ variant: 'neutral', message: 'Discarded other workout' });
-                    })();
+                    void handleDiscardOthers();
                   }}
                 >
                   Discard other

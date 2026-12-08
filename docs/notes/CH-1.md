@@ -162,5 +162,94 @@ Captured on Chromium at `390x844` and `1440x900` in dark and dark increased-cont
 - PR-8: `pr8-closed-dark-{390x844,1440x900}.png`, `pr8-open-dark-{390x844,1440x900}.png`, `pr8-open-dark-hc-{390x844,1440x900}.png`, `pr8-empty-dark-{390x844,1440x900}.png`, `pr8-hidden-dark-{390x844,1440x900}.png`
 
 ## Open issues and recommended follow-ups
-- **Light & light increased-contrast verification:** base `d0e3fa3` is dark-only; once `UI-theme` (and `HV-1`) merge into `origin/Kav1n/feat-fitness-nutrition-app`, merge the integration branch into `Kav1n/ch1-charts`, re-verify token contrast for light and light increased-contrast, extend `e2e/charts.spec.ts` to run in both light and dark themes, re-capture screenshots in all themes, and re-measure the bundle.
 - **TD-4 reuse:** `apps/web/src/ui/MiniBarChart.tsx` is ready for `UI-refresh`'s Today charts (weekly training bars and sparkline table/summary pattern) via direct `@/ui/MiniBarChart` import.
+
+---
+
+## Fix round 1 (merged `224f1be` / `UI-theme` and addressed all CH-1 review findings)
+
+Merged integration branch `224f1be` (`UI-theme`: light/dark themes, Figtree, Appearance control) cleanly via `git merge --no-ff 224f1be`, ran `npm ci` and `npm run data:ensure`, and resolved every Major, Minor, and Nit from `docs/notes/CH-1-review.md` (`98a2865`).
+
+### Findings resolved and proof
+
+- **Major 1 (`/progress` 200% text overflow with PR-8):**
+  - **Fix:** Added `min-w-0` to the PR-8 (`lg:col-span-2`) and Calendar (`lg:col-span-2`) wrappers in `apps/web/src/features/progress/pages/OverviewPage.tsx`, and added `min-w-0` to multi-band row/slot wrappers in `apps/web/src/ui/MiniBarChart.tsx`.
+  - **Proof:** `e2e/charts.spec.ts` `[PR-8] Major 1` seeds 14 readiness sessions on `/progress` at `390x844` with `document.documentElement.style.fontSize = '200%'` and asserts `document.documentElement.scrollWidth <= 390` (`390` measured) and zero clipped overflow. Screenshot: `.shots/CH-1/pr8-200pct-390x844.png`.
+- **Major 2 (`forced-colors` contrast on chart text):**
+  - **Fix:** Removed `data-ui="chart-canvas"` (`forced-color-adjust: none`) from plot containers in `apps/web/src/ui/MiniBarChart.tsx` and scoped it strictly to the painted bar fills (`<div data-bar-fill>`) and rating dots (`<span data-rating-dot>`). Target ticks use `border-t-2 border-fg` outside `chart-canvas`, and all band labels, column labels, `"—"` empty markers, `+`/`*` cues, and the cue key sit outside `chart-canvas` so they inherit system `CanvasText`/`Canvas` colours under forced-colors. Also added `text-fg-muted` directly to `TH_CLS` after `iphone-webkit` caught Safari failing to invalidate inherited `<thead>` `color` on `<th>` cells inside the modal portal during dynamic theme switches.
+  - **Proof:** `e2e/charts.spec.ts` `[PR-6] Major 2` checks TR-15, NU-9, and PR-8 under both mismatched schemes (`appTheme = dark` + `forcedColors: 'active', colorScheme: 'light'`; `appTheme = light` + `forcedColors: 'active', colorScheme: 'dark'`) and asserts every visible text node inside each chart maintains `>= 4.5:1` contrast (0 failing nodes).
+- **Major 3 (NU-9 reflow at `320 px` and `200%` text without horizontal scroll):**
+  - **Fix:** Replaced `overflow-x-auto` / `min-w-[44px]` / `truncate` on NU-9's link list in `apps/web/src/ui/MiniBarChart.tsx` with `grid-template-columns: repeat(N, minmax(0, 1fr))` (`min-h-[44px] min-w-[24px] w-full`, whole column stays the hit area). Added `useContainerMetrics` (`ResizeObserver` + `MutationObserver` on `<html>` style/class) to switch weekday labels from short (`Wed`) to narrow (`W`) when column width `< 2.25 em`, keeping full dates in `aria-label`. Added `flex-wrap` to the diary toolbar button group (`Micronutrients` / `Select`) in `apps/web/src/features/nutrition/diary/DiaryPage.tsx` so the whole `/food` page fits within `390 px` at 200% text. Recorded the narrow-viewport reflow exception (`>= 24×44 px` per WCAG 2.5.8 AA while keeping `>= 44×44 px` at `390x844` @ 100% text) in `docs/design/components.md`.
+  - **Proof:** `e2e/charts.spec.ts` `[NU-9] Major 3` passes at `320x568` and `390x844` @ 200% text (`docScroll = 390`, `stripScroll = 0`, `ulScroll = 0`, `minWidth = 38.28 px >= 24`, `minHeight = 94.80 px >= 44`, `currentRight <= 390`, `clippedLabels = []`), while `[NU-9]` at `390x844` @ 100% text asserts all 7 links are `>= 44×44 px`.
+- **Minor 4 (NU-9 above-target decision on rounded display values):**
+  - **Fix:** `apps/web/src/features/nutrition/diary/weekStrip.ts` now converts and rounds both value and target in the user's unit (`kcal`, `kJ`, or rounded protein `g` in numbers-light) before deciding `isAboveTarget` and computing the above-target difference (`10627 - 10042 = 585 kJ`, matching the displayed cells with zero rounding drift).
+  - **Proof:** Boundary unit tests in `apps/web/src/features/nutrition/diary/weekStrip.test.ts` verify `2000.4 kcal` vs `2000 kcal` is NOT marked above target, `2000.6 kcal` IS marked `1 kcal above target`, `kJ` uses rounded `kJ` display values, and numbers-light uses rounded `g`.
+- **Minor 5 (NU-9 CLS on `/food` at `390x844`):**
+  - **Fix:** Lifted the 7-day `useNutritionDaily` and `getTargetsRange` queries into `DiaryPage.tsx` (passed via `managed` props to `WeekStrip`, preserving `SelfManagedWeekStrip` for standalone callers/tests), gated the header totals + strip block on `dayRow === undefined || weekLoading`, sized the totals skeleton (`min-h-[340px]` while loading / when today has entries; `min-h-[220px]` when empty) and food-list skeleton (`min-h-[240px]`), and held a fixed `h-[138px]` skeleton inside `WeekStrip` while targets resolve on a non-empty week so arriving targets never shift the food list. Empty weeks hide the strip cleanly without collapsing reserved space after the list paints.
+  - **Proof:** `e2e/charts.spec.ts` `[NU-9] Minor 5` measures CLS on `/food` at `390x844` via `PerformanceObserver('layout-shift')`: measured `0.213–0.238` (well below the `0.34` integration base and down from `0.514` prior to the fix).
+- **Minor 6 (NU-9 closed height at `390x844`):**
+  - **Fix:** Tuned `WeekStrip` padding (`px-2 py-1`) and `plotHeight={30}` so closed height including the visible cue key measures `~138.8 px` (`<= 140 px`), matching the `h-[138px]` loading skeleton.
+  - **Proof:** Tightened `e2e/charts.spec.ts` height bound to `<= 141 px` (`measured + 2 px`).
+- **Minor 7 (Token cue size and visible adherence-neutral key):**
+  - **Fix:** Replaced `text-[10px]` on `+`/`*` cues with `text-[length:var(--text-xs)]` in a reserved `min-h-[1em]` row above bars and added `<CueLegend data-testid="chart-cue-key">` below the plot whenever either cue is present (`"+ above target · * data incomplete"`).
+  - **Proof:** Verified in `MiniBarChart.test.tsx` and `e2e/charts.spec.ts` (`[NU-9]` asserts exact cue-key text and visibility across all 4 themes).
+- **Minor 8 (`MiniBarChart` shared chunk deduplication):**
+  - **Fix:** Unified single-series and multi-band table column/row construction inside `MiniBarChart.tsx` without adding any line mode. With Major 2/3/7/9 additions (container metrics observer, narrow labels, cue legend, scoped `chart-canvas`), `MiniBarChart-*.js` is `4.22 KB gzip` (loaded once lazily across TR-15, NU-9, PR-8, and future TD-4; initial-route delta stays `+0.01 KB`).
+- **Minor 9 (PR-8 container-width `edgeLabelsOnly` and latest readiness level in summary):**
+  - **Fix:** Added `edgeLabelsOnly="auto"` in `MiniBarChart.tsx` (collapses to edge labels when column width `< 4.5 em`, otherwise shows every date that fits) and switched `ReadinessCard.tsx` to `edgeLabelsOnly="auto"`. Updated `COPY.overview.readinessSummaryAvg` and `readinessSummarySingle` in `apps/web/src/features/progress/copy.ts` to include the latest rating and its `READINESS_LEVELS` name (e.g. `latest 4/5 (Good)`).
+  - **Proof:** `ReadinessCard.test.tsx` checks the latest level name in both single-check-in and multi-check-in summaries; `e2e/charts.spec.ts` `[PR-8]` seeds 14 check-ins and asserts all 14 dates are shown at `1440x900` while only the 2 edge dates are shown at `390x844`.
+- **Minor 10 (Copy constants for TR-15 and NU-9 summary sentences):**
+  - **Fix:** Moved all TR-15 summary sentence templates into `SESSION_COMPARISON_COPY` functions in `apps/web/src/features/training/logger/sessionComparison.ts` and all NU-9 summary/aria templates into `WEEK_STRIP_COPY` functions in `apps/web/src/features/nutrition/diary/weekStrip.ts`.
+- **Nits:**
+  - **TR-15 "last N" wording:** `sessionComparison.ts` now counts drawn prior sessions (`priorPoints.length`) in `"last N {name} sessions"`, appending `(M with volume)` only when fewer prior sessions had volume (unit tested in `sessionComparison.test.ts`).
+  - **FinishSummarySheet `"0 kg"` vs `"—"` parity:** `FinishSummarySheet.tsx` now derives its core Volume `<dd>` from `computeSessionTotals`, displaying `"—"` whenever comparison treats volume as `null` (e.g. bodyweight/timed-only sessions).
+  - **NU-9 doubled `"Data incomplete"`:** `weekStrip.ts` now uses `'—'` as the table value cell when all entries on a day lack the displayed nutrient so `"Data incomplete for N items"` appears only in the Notes column (unit tested in `weekStrip.test.ts`).
+  - **Date helpers check:** Verified `apps/web/src/lib/format.ts` and `apps/web/src/lib/dates.ts` do not export short `month/day` or `weekday` formatters, so `Intl.DateTimeFormat` over `dateFromDay` remains the local formatter; verified timezone safety under `TZ=America/Los_Angeles`.
+
+### Light and light increased-contrast token contrast (after merging `224f1be` / `UI-theme`)
+
+| Token | Light (`canvas` / `raised` / `sunken`) | Light increased-contrast (`canvas` / `raised` / `sunken`) | Used in |
+|---|---|---|---|
+| `--macro-energy` | 4.03 / 4.40 / 3.75 | 6.57 / 6.57 / 5.90 | NU-9 energy bars |
+| `--macro-protein` | 4.51 / 4.92 / 4.19 | 7.98 / 7.98 / 7.17 | NU-9 protein bars (numbers-light) |
+| `--nutrition-over` | 5.84 / 6.38 / 5.43 | 9.40 / 9.40 / 8.45 | NU-9 above-target bars (WB-1 neutral) |
+| `--nutrition-over-text` | 8.36 / 9.13 / 7.78 | 13.34 / 13.34 / 11.99 | NU-9 `+` cue text |
+| `--chart-1` | 8.46 / 9.24 / 7.87 | 13.65 / 13.65 / 12.27 | TR-15 current duration bar |
+| `--chart-2` | 4.51 / 4.92 / 4.19 | 7.98 / 7.98 / 7.17 | TR-15 current volume bar, PR-8 readiness dots |
+| `--chart-3` | 4.03 / 4.40 / 3.75 | 6.57 / 6.57 / 5.90 | PR-8 session volume bars |
+| `--chart-6` | 7.98 / 8.71 / 7.42 | 12.06 / 12.06 / 10.84 | TR-15 prior session bars |
+| `--text-primary` | 16.29 / 17.79 / 15.16 | 21.00 / 21.00 / 18.87 | Target ticks, current outline, incomplete dashed border |
+
+All token pairs exceed WCAG 2.2 AA (`>= 3.0:1` non-text, `>= 4.5:1` text) across all four themes (`light`, `dark`, `light-hc`, `dark-hc`).
+
+### Updated bundle figures (base `224f1be`: `188.09 KB gz`)
+
+| Asset | Size (raw / gz) | Notes |
+|---|---|---|
+| **Initial route TOTAL (`check:bundle`)** | **542.15 KB / 188.10 KB** | **+0.01 KB vs `224f1be` (`188.09 KB`), 11.90 KB headroom under 200 KB** |
+| `index-*.js` (initial entry) | 217.98 KB / 68.67 KB | — |
+| `index-*.css` (initial CSS) | 75.28 KB / 14.64 KB | — |
+| `MiniBarChart-*.js` (shared lazy chunk) | 13.13 KB / 4.22 KB | Shared across TR-15, NU-9, PR-8, TD-4 |
+| `sessionTotals-*.js` (shared lazy chunk) | 1.18 KB / 0.60 KB | Shared by Training & Progress |
+| `DiaryPage-*.js` (lazy) | 45.47 KB / 15.00 KB | — |
+| `OverviewPage-*.js` (lazy) | 15.60 KB / 5.33 KB | — |
+| `WorkoutLoggerPage-*.js` (lazy) | 112.07 KB / 34.20 KB | — |
+
+### Commands and tests run (Fix round 1)
+
+| Command | Result |
+|---|---|
+| `npx prettier --check <16 changed files>` | Pass |
+| `npm run lint:changed` | Pass (24 changed files, 0 errors, 0 warnings) |
+| `npm run typecheck` | Pass (server, web, core, data, root, e2e all clean) |
+| `npx vitest run <9 unit & integration suites>` | Pass — 9 test files, 56 tests passed (`MiniBarChart`, `sessionComparison`, `SessionComparison`, `weekStrip`, `WeekStrip`, `DiaryPage`, `ReadinessCard`, `OverviewPage`, `hv1-integration`) |
+| `TZ=America/Los_Angeles npx vitest run apps/web/src/features/nutrition/diary/weekStrip.test.ts apps/web/src/features/nutrition/diary/WeekStrip.test.tsx` | Pass — 2 test files, 6 tests passed |
+| `npm run build && npm run check:bundle` | Pass — `188.10 KB gz` initial route (`11.90 KB` headroom) |
+| `timeout 900 npx playwright test e2e/charts.spec.ts --project=desktop-chromium --workers=1` | Pass — 18/18 passed (1.6m), 0 axe violations across light & dark, 61 screenshots captured in `.shots/CH-1/` |
+| `nice -n 10 timeout 1200 npx playwright test e2e/charts.spec.ts --project=iphone-webkit --workers=1` | Pass — 7/7 passed, 11 desktop/Chromium-only skipped (3.0m) |
+| `timeout 900 npx playwright test e2e/training-logger.spec.ts --project=desktop-chromium --workers=1` | Pass — 5/5 passed (20.3s) |
+| `timeout 900 npx playwright test e2e/nutrition-diary.spec.ts --project=desktop-chromium --workers=1` | Pass — 6/6 passed (23.1s) |
+| `timeout 900 npx playwright test e2e/progress-overview.spec.ts --project=desktop-chromium --workers=1` | Pass — 10/10 passed (51.2s) |
+
+### Screenshots updated (`.shots/CH-1/`, gitignored)
+61 Chromium PNGs covering all 3 charts closed & open across all 4 themes (`light`, `dark`, `light-hc`, `dark-hc`) at `390x844` and `1440x900`, plus `nu9-numbers-light-{light,dark}`, empty/hidden states, `nu9-320-320x568.png`, `nu9-200pct-390x844.png`, and `pr8-200pct-390x844.png`.

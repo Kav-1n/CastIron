@@ -120,7 +120,7 @@ describe('nutrition/diary/weekStrip', () => {
     expect(kcalModel?.summary).toContain('Last 7 days: 6 logged');
     expect(kcalModel?.summary).toContain('2 days above target.');
 
-    // kJ mode formats the above-target difference and summary in kJ (140 kcal * 4.184 ≈ 586 kJ).
+    // kJ mode formats from rounded display values: round(2540*4.184)=10627 vs round(2400*4.184)=10042 → 585 kJ.
     const kjModel = buildWeekStrip({
       day: today,
       today,
@@ -130,7 +130,7 @@ describe('nutrition/diary/weekStrip', () => {
       numbersLight: false,
       locale: 'en-US',
     });
-    expect(kjModel?.days[3]?.note).toBe('586 kJ above target');
+    expect(kjModel?.days[3]?.note).toBe('585 kJ above target');
     expect(kjModel?.summary).toContain('kJ');
     expect(kjModel?.summary).not.toContain('kcal');
   });
@@ -208,5 +208,83 @@ describe('nutrition/diary/weekStrip', () => {
       ...(model?.days.flatMap((d) => [d.ariaLabel, d.note ?? '', d.emptyLabel ?? '']) ?? []),
     ].join(' ');
     expect(allStrings).not.toMatch(/kcal|kJ|calor|energy/i);
+  });
+
+  it('decides above-target from rounded display values in kcal, kJ and protein g, and avoids doubled incomplete labels', () => {
+    const d0 = addDays(today, -3);
+    const d1 = addDays(today, -2);
+    const d2 = addDays(today, -1);
+
+    const rows: NutritionDay[] = [
+      // 2000.4 kcal rounds to 2000 kcal → NOT above 2000 target.
+      makeDaily(d0, {
+        entryCount: 1,
+        energy: { sum: 2000.4, known: 1, unknown: 0 },
+        protein: { sum: 150.4, known: 1, unknown: 0 },
+      }),
+      // 2000.6 kcal rounds to 2001 kcal → 1 kcal above 2000 target.
+      makeDaily(d1, {
+        entryCount: 1,
+        energy: { sum: 2000.6, known: 1, unknown: 0 },
+        protein: { sum: 150.6, known: 1, unknown: 0 },
+      }),
+      // All entries lack energy → value cell is "—" and Notes carries "Data incomplete for 2 items".
+      makeDaily(d2, {
+        entryCount: 2,
+        energy: { sum: 0, known: 0, unknown: 2 },
+        protein: { sum: 100, known: 2, unknown: 0 },
+      }),
+    ];
+    const targets: TargetRangeEntry[] = [
+      makeTarget(d0, 2000, 150),
+      makeTarget(d1, 2000, 150),
+      makeTarget(d2, 2000, 150),
+    ];
+
+    const kcalModel = buildWeekStrip({
+      day: today,
+      today,
+      dailyRows: rows,
+      targetRows: targets,
+      energyUnit: 'kcal',
+      numbersLight: false,
+      locale: 'en-US',
+    });
+    expect(kcalModel?.days[3]?.isAboveTarget).toBe(false);
+    expect(kcalModel?.days[3]?.note).toBeUndefined();
+    expect(kcalModel?.days[4]?.isAboveTarget).toBe(true);
+    expect(kcalModel?.days[4]?.note).toBe('1 kcal above target');
+    expect(kcalModel?.aboveTargetCount).toBe(1);
+    expect(kcalModel?.days[5]?.value).toBeNull();
+    expect(kcalModel?.days[5]?.emptyLabel).toBe('—');
+    expect(kcalModel?.days[5]?.note).toBe('Data incomplete for 2 items');
+
+    // kJ boundary: 2000.05 kcal * 4.184 = 8368.21 kJ (rounds to 8368) vs 2000 kcal * 4.184 = 8368 kJ.
+    const kjModel = buildWeekStrip({
+      day: today,
+      today,
+      dailyRows: [
+        makeDaily(today, { entryCount: 1, energy: { sum: 2000.05, known: 1, unknown: 0 } }),
+      ],
+      targetRows: [makeTarget(today, 2000, 150)],
+      energyUnit: 'kj',
+      numbersLight: false,
+      locale: 'en-US',
+    });
+    expect(kjModel?.days[6]?.isAboveTarget).toBe(false);
+
+    // Numbers-light protein boundary: 150.4 g vs 150 g is NOT above; 150.6 g is 1 g above.
+    const proteinModel = buildWeekStrip({
+      day: today,
+      today,
+      dailyRows: rows,
+      targetRows: targets,
+      energyUnit: 'kcal',
+      numbersLight: true,
+      locale: 'en-US',
+    });
+    expect(proteinModel?.days[3]?.isAboveTarget).toBe(false);
+    expect(proteinModel?.days[4]?.isAboveTarget).toBe(true);
+    expect(proteinModel?.days[4]?.note).toBe('1 g above target');
   });
 });

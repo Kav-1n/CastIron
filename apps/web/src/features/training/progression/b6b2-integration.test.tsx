@@ -13,6 +13,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { StrictMode } from 'react';
 import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -83,7 +84,7 @@ async function seedFixtureCatalog(): Promise<void> {
   });
 }
 
-function renderApp(initialPath: string) {
+function renderApp(initialPath: string, options: { readonly strict?: boolean } = {}) {
   const root = createRootRoute({
     component: () => (
       <>
@@ -160,7 +161,8 @@ function renderApp(initialPath: string) {
     routeTree: root.addChildren(routes),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
   });
-  return { ...render(<RouterProvider router={router} />), router };
+  const tree = <RouterProvider router={router} />;
+  return { ...render(options.strict ? <StrictMode>{tree}</StrictMode> : tree), router };
 }
 
 async function seedFatigueHistory(today: string): Promise<void> {
@@ -997,6 +999,107 @@ describe('B6b-2 integration: Readiness, Deloads, Update routine template & Share
     });
   });
 
+  async function enableReadinessPrompt(): Promise<void> {
+    const s = await getSettings();
+    await put('settings', { ...s, training: { ...s.training, readinessPrompt: true } });
+  }
+
+  it('[TR-10] /train?start=1 is cleared once consumed: Back, a reload on the cleared URL and a cancelled prompt never re-open the check-in', async () => {
+    const user = userEvent.setup();
+    await enableReadinessPrompt();
+    await instantiateProgramTemplate('fullBody3');
+
+    const first = renderApp('/train?start=1');
+    await screen.findByRole('heading', { name: 'How ready do you feel?' });
+    // The intent is consumed with a replace navigation, so the URL no longer carries it.
+    await waitFor(() => {
+      expect(first.router.state.location.href).toBe('/train');
+    });
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect((await listAll('workouts')).filter((w) => !w.deleted)).toHaveLength(0);
+
+    // Back from the replaced entry stays on the cleared hub and does not re-fire the intent.
+    first.router.history.back();
+    await waitFor(() => {
+      expect(first.router.state.location.href).toBe('/train');
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    first.unmount();
+
+    // Reload: the browser reloads the cleared URL, so the hub renders without the check-in.
+    const reloaded = renderApp('/train');
+    await screen.findByRole('heading', { name: 'Train' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(reloaded.router.state.location.href).toBe('/train');
+    expect((await listAll('workouts')).filter((w) => !w.deleted)).toHaveLength(0);
+  });
+
+  it('[TR-10] /train?start=1 fires once under React strict-mode effect re-runs (one prompt, then one workout)', async () => {
+    const user = userEvent.setup();
+    await enableReadinessPrompt();
+    await instantiateProgramTemplate('fullBody3');
+
+    renderApp('/train?start=1', { strict: true });
+    await screen.findByRole('heading', { name: 'How ready do you feel?' });
+    expect(screen.getAllByRole('heading', { name: 'How ready do you feel?' })).toHaveLength(1);
+    await user.click(screen.getByRole('radio', { name: /^3/ }));
+    await waitFor(async () => {
+      expect((await listAll('workouts')).filter((w) => !w.deleted)).toHaveLength(1);
+    });
+
+    // Without the prompt and without a program the intent starts one empty workout, once.
+    cleanup();
+    await deleteDatabase();
+    await openDb();
+    await ensureMeta(getDb());
+    await seedFixtureCatalog();
+    const { router } = renderApp('/train?start=1', { strict: true });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toMatch(/^\/train\/workout\//);
+    });
+    // A stray second start would already have written a second workout by now.
+    expect((await listAll('workouts')).filter((w) => !w.deleted)).toHaveLength(1);
+  });
+
+  it("[TR-10] [PG-5] the deload banner's Start deload goes through the readiness check-in: a score is stored, Escape cancels without a workout", async () => {
+    const user = userEvent.setup();
+    await enableReadinessPrompt();
+    await seedFatigueHistory(todayDay());
+
+    const { router } = renderApp('/train');
+    const startDeload = await screen.findByRole('button', { name: 'Start deload' });
+    await user.click(startDeload);
+    await screen.findByRole('heading', { name: 'How ready do you feel?' });
+    expect(
+      (await listAll('workouts')).filter((w) => !w.deleted && w.status === 'active'),
+    ).toHaveLength(0);
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(
+      (await listAll('workouts')).filter((w) => !w.deleted && w.status === 'active'),
+    ).toHaveLength(0);
+    expect(router.state.location.pathname).toBe('/train');
+
+    await user.click(screen.getByRole('button', { name: 'Start deload' }));
+    await screen.findByRole('heading', { name: 'How ready do you feel?' });
+    await user.click(screen.getByRole('radio', { name: /4/ }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toMatch(/^\/train\/workout\//);
+    });
+    const active = (await listAll('workouts')).filter((w) => !w.deleted && w.status === 'active');
+    expect(active).toHaveLength(1);
+    expect(active[0]?.isDeload).toBe(true);
+    expect(active[0]?.readiness).toBe(4);
+  });
+
   it('[TR-9] [PG-5] FinishSummarySheet hides "Update routine template" when workout.isDeload is true', async () => {
     const bench = 'fx:Barbell_Bench_Press_-_Medium_Grip';
     const kBench = makeUuid(1750);
@@ -1159,7 +1262,7 @@ describe('B6b-2 integration: Readiness, Deloads, Update routine template & Share
       }),
     );
 
-    render(
+    const view = render(
       <ShareSummaryButton
         workout={workout}
         sets={[s1]}
@@ -1177,5 +1280,27 @@ describe('B6b-2 integration: Readiness, Deloads, Update routine template & Share
       expect(shareSpy).toHaveBeenCalledTimes(1);
     });
     expect(toBlobSpy).toHaveBeenCalledTimes(1);
+
+    // Same content in fresh objects (a live-query refresh) does not render the card again ...
+    view.rerender(
+      <ShareSummaryButton
+        workout={{ ...workout }}
+        sets={[{ ...s1 }]}
+        exercisesById={new Map(exercisesById)}
+        prCount={1}
+      />,
+    );
+    // ... while a changed set (new updatedAt) does, exactly once.
+    view.rerender(
+      <ShareSummaryButton
+        workout={{ ...workout }}
+        sets={[{ ...s1, updatedAt: s1.updatedAt + 1 }]}
+        exercisesById={new Map(exercisesById)}
+        prCount={1}
+      />,
+    );
+    await waitFor(() => {
+      expect(toBlobSpy).toHaveBeenCalledTimes(2);
+    });
   });
 });

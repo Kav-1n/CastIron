@@ -101,18 +101,22 @@ describe('progress/overview/ReadinessCard', () => {
     ];
     const summaryBelow = buildReadinessSummary(belowThreshold, 'kg', 'en-US');
     expect(summaryBelow).toContain('3 check-ins, Nov 1–Nov 5.');
-    expect(summaryBelow).toContain('Average readiness 4.0 of 5.');
+    expect(summaryBelow).toContain('Average readiness 4.0 of 5; latest 3/5 (Okay).');
     expect(summaryBelow).not.toContain('Good or Great');
 
     // 2 in Good/Great and 2 in other → includes factual non-causal comparison.
     const atThreshold = [...belowThreshold, makeEntry(4, '2026-11-07', 2, 7200)];
     const summaryAt = buildReadinessSummary(atThreshold, 'kg', 'en-US');
     expect(summaryAt).toContain('4 check-ins, Nov 1–Nov 7.');
-    expect(summaryAt).toContain('Average readiness 3.5 of 5.');
+    expect(summaryAt).toContain('Average readiness 3.5 of 5; latest 2/5 (Low).');
     expect(summaryAt).toContain(
       'Sessions rated Good or Great averaged 8,400 kg; the others 7,100 kg.',
     );
     expect(summaryAt).not.toMatch(/caused|leads to|better|worse/i);
+
+    // Single check-in names the readiness level directly.
+    const summaryOne = buildReadinessSummary([makeEntry(1, '2026-11-01', 4, 8000)], 'kg', 'en-US');
+    expect(summaryOne).toBe('1 check-in, Nov 1. Readiness 4/5 (Good).');
   });
 
   it('does not render when readinessPrompt is off and no check-in exists', async () => {
@@ -142,7 +146,7 @@ describe('progress/overview/ReadinessCard', () => {
     render(<ReadinessCard />);
     const card = await screen.findByTestId('overview-readiness');
     expect(
-      within(card).getByText(/4 check-ins.*Average readiness 3\.5 of 5\./),
+      within(card).getByText(/4 check-ins.*Average readiness 3\.5 of 5; latest 5\/5 \(Great\)\./),
     ).toBeInTheDocument();
     expect(
       within(card).getByText(

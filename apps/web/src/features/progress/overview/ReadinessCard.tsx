@@ -64,10 +64,13 @@ export function buildReadinessSummary(
     maximumFractionDigits: 1,
     ...(locale ? { locale } : {}),
   });
+  const latestLabel = READINESS_LABEL_BY_SCORE[last.readiness];
 
   const parts: string[] = [
     COPY.overview.readinessSummaryCount(entries.length, firstDate, lastDate),
-    COPY.overview.readinessSummaryAvg(avgStr),
+    entries.length === 1
+      ? COPY.overview.readinessSummarySingle(last.readiness, latestLabel)
+      : COPY.overview.readinessSummaryAvg(avgStr, last.readiness, latestLabel),
   ];
 
   const highVols: number[] = [];
@@ -152,7 +155,6 @@ export function ReadinessCard() {
       items,
       bands,
       summary: buildReadinessSummary(entries, massUnit, locale),
-      edgeLabelsOnly: entries.length > 5,
     };
   }, [entries, locale, massUnit]);
 
@@ -194,7 +196,7 @@ export function ReadinessCard() {
               label: COPY.overview.readinessTable.date,
               secondary: COPY.overview.readinessTable.workout,
             }}
-            edgeLabelsOnly={chartModel.edgeLabelsOnly}
+            edgeLabelsOnly="auto"
           />
         )}
       </div>

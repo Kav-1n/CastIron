@@ -3,7 +3,7 @@
 All interactive primitives are built on **React Aria Components (`react-aria-components` 1.23)** styled with Tailwind CSS 4 utility classes referencing [`tokens.css`](./tokens.css), with icons from `lucide-react` (18–20 px stroke 1.75) and dense time-series charts via `uplot` 1.6 (ADR-0002).
 
 ### Universal rules across all components
-- **Touch targets:** Every interactive control has a minimum hit area of `44×44 px` (`--target-min`). Compact visual pills expand hit space with invisible padding or `::after` hit slop.
+- **Touch targets:** Every interactive control has a minimum hit area of `44×44 px` (`--target-min`). Compact visual pills expand hit space with invisible padding or `::after` hit slop. *Reflow exception (CH-1, 2026-12-08):* in dense 7-column day strips such as the diary week strip (`NU-9`), each day link keeps the full `44×44 px` hit area at `390×844` (100% text), and below `390 px` (down to `320 px`) or at `200%` text size it shrinks horizontally with its `minmax(0, 1fr)` column while staying at least `44 px` tall and never under `24 px` wide (WCAG 2.5.8 AA), avoiding sideways scrolling.
 - **Focus visibility:** One consistent focus style everywhere — `outline: 3px solid var(--focus-ring); outline-offset: 2px;` (uses React Aria `data-focus-visible`), including `TextField`, `NumberField`, `Select`, and `SetCompleteSwitch`. Never suppress `outline` or drop to a thinner `2px` border-only focus indicator.
 - **Reduced motion:** All transitions use `--duration-*` tokens that collapse to `0.01ms` under `prefers-reduced-motion: reduce`.
 - **Disabled state:** Use React Aria `isDisabled` (`data-disabled`) styled consistently with semantic tokens (`color: var(--text-disabled); background-color: var(--surface-sunken); border-color: var(--border-subtle); cursor: not-allowed;`) rather than dimming whole components with `opacity`. Opacity reduction (`0.6`) is reserved strictly for decorative icons inside disabled buttons. Per WCAG 2.2 SC 1.4.3, disabled controls are exempt from minimum contrast requirements.
@@ -239,6 +239,7 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **States:** `default`, `empty` (calm illustration-free message explaining what data unlocks the chart, e.g., `"Log 2 weigh-ins to see your weight trend"`), `loading` (fixed-height skeleton to avoid CLS), `error` (fallback to data table), `focus` (keyboard-accessible table toggle & range selector).
 - **React Aria primitive:** `ToggleButtonGroup` (range), `ToggleButton` (table toggle), `Table` / `TableHeader` / `Column` / `TableBody` / `Row` / `Cell` for the data table.
 - **Keyboard & SR:** Canvas has `role="img"` and `aria-label` pointing to the text summary; keyboard users can switch ranges and inspect every datum via the data table.
+- **Theme & contrast updates:** `ChartContainer` observes `data-theme` and `data-contrast` changes on `<html>` (`MutationObserver`) and `matchMedia('(prefers-color-scheme: dark)')` / `matchMedia('(prefers-contrast: more)')` changes, re-reading CSS custom properties and redrawing the uPlot canvas automatically while cleaning up observers/listeners on unmount.
 - **Touch target:** Range segments and table toggle `≥ 44 px` tall.
 
 ### 4.8 `MuscleMapSVG` (TR-1, PR-3, ADR-0006 §4)
@@ -298,6 +299,7 @@ Every component below must attach its `data-ui` attribute (and listed child clas
 | `castiron.install.dismissedUntil` | Local calendar date `'YYYY-MM-DD'` | B7a1 `lib/install.ts` (`dismissInstall(days)`), shared with B8's Today card `settings.install` ("Not now", 30 days) |
 | `castiron.kitCheck.snoozedUntil` | Local calendar date `'YYYY-MM-DD'` (14-day snooze) | B8 AC-6 recovery-kit check, "Remind me later" on `/account` and Today card `account.kitCheck` |
 | `castiron.askAi.noticeSeen` | `'true' \| 'false'` (default `'false'`) | B5c Ask-your-AI privacy notice (`Continue` sets `'true'`) |
+| `castiron.theme` | `'system' \| 'light' \| 'dark'` (default `'system'`) | UI-theme `/theme-init.js`, `src/lib/theme.ts`, and Settings `general` Appearance control (PRD PL-9) |
 
 Every key above is registered in `DEVICE_KEYS` (`apps/web/src/lib/storage.ts`); "Remove all data from this device"
 removes every registered key. A task that adds a key appends it to `DEVICE_KEYS` and to this table.

@@ -26,12 +26,12 @@ export function OverviewPage() {
         <CardBoundary name={COPY.overview.bodyCard}>
           <BodyCard />
         </CardBoundary>
-        <div className="lg:col-span-2 [&:has(>div:empty)]:hidden">
+        <div className="min-w-0 lg:col-span-2 [&:has(>div:empty)]:hidden">
           <CardBoundary name={COPY.overview.readinessCard}>
             <ReadinessCard />
           </CardBoundary>
         </div>
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <CardBoundary name={COPY.overview.calendarCard}>
             <CalendarCard />
           </CardBoundary>

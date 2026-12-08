@@ -226,7 +226,6 @@ function systemKgToStoredLoad(
 
 export interface ComputeSlotTargetInput {
   readonly slot: RoutineExercise;
-  readonly slotIndex: number;
   readonly exercise: ExerciseRecord | null;
   readonly pref: TableRecord<'exercisePrefs'> | null | undefined;
   readonly settings: SettingsFields;

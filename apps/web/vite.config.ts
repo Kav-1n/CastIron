@@ -36,6 +36,7 @@ function upcRelease(): string {
 const CHUNK_MODULES_FILE = fileURLToPath(
   new URL('./node_modules/.vite/chunk-modules.json', import.meta.url),
 );
+const THEME_INIT_FILE = fileURLToPath(new URL('./public/theme-init.js', import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 function appVersion(): string {
@@ -85,6 +86,18 @@ function chunkModules(): Plugin {
         }
         chunks[output.fileName] = modules;
       }
+      // Static pre-paint boot script loaded directly from `public/theme-init.js` via `<script src="/theme-init.js">`.
+      // Recorded explicitly (no wildcard) so `scripts/check-bundle.ts` accounts for it while still failing on any
+      // unexpected non-chunk script referenced by `index.html`.
+      let themeInitBytes: number;
+      try {
+        themeInitBytes = readFileSync(THEME_INIT_FILE).byteLength;
+      } catch {
+        throw new Error(
+          `Missing static boot script ${THEME_INIT_FILE}; expected apps/web/public/theme-init.js.`,
+        );
+      }
+      chunks['theme-init.js'] = { 'apps/web/public/theme-init.js': themeInitBytes };
       report = `${JSON.stringify({ chunks }, null, 1)}\n`;
     },
     writeBundle() {
@@ -128,8 +141,8 @@ export default defineConfig(({ command }) => ({
         display: 'standalone',
         start_url: '/',
         scope: '/',
-        background_color: '#16191d',
-        theme_color: '#16191d',
+        background_color: '#0e1116',
+        theme_color: '#0e1116',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
