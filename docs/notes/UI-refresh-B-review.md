@@ -275,3 +275,143 @@ Per the round 1 staged hand-in plan (not counted as issues):
 and `after/routines-*` shots visibly reflect Issues 1–4 and 6 (black/white Duration KPI instead of lavender, clipped
 line-3 ascenders in the long workout name, un-muted routine icon buttons, and the selection border on mobile Routines).
 Fix those issues and retake the affected shots before sending to Kavin.
+
+
+## Re-review 1
+
+VERDICT: PASS
+
+Re-review of Part B fix round 1 (`origin/Kav1n/ui-refresh-b` at `e162ece`, merged cleanly into
+`Kav1n/ui-refresh-b-review`, covering commits `967edf8`, `be9d5f7`, `bb2ec04`, `ff37988`, `e162ece` over `248fd1c`;
+integration merge `248fd1c` at `dbb8740` touched no training files and resolved cleanly). All 9 round-1 issues are
+**fixed**, `IconAction` meets the full accessibility and bundle bar, rows above the fold remain **6** with **2.4 px**
+margin on Chromium and WebKit (wake lock held and off), and the retaken screenshots are ready for Kavin's early look.
+One new Minor (the `iphone-webkit` forced-colours test skip in `e2e/ui-refresh-training.spec.ts:549`) is logged to be
+fixed in B8 before Part B merges; per coordinator guidance it does not block PASS.
+
+### Round-1 issue status (9 of 9 fixed)
+
+1. **Issue 1 (major) — Fixed:** `WorkoutLoggerPage.tsx:203-205,1492-1495`, `copy.ts:15` show visible
+   `"Today · Screen awake"` (14.4 px single line at 390 px; `SunMedium` removed). `headerShowsText('Screen awake')`
+   passes on Chromium & WebKit; break-and-revert confirmed.
+2. **Issue 2 (major) — Fixed:** `WorkoutKpiStrip.tsx:33,70,87,96` drops `text-fg` from `VALUE`; Duration uses
+   `text-accent-text`, Volume/Sets `text-fg`. Verified `rgb(84, 59, 168)` (light) and `rgb(202, 188, 252)` (dark),
+   visible in retaken shots; break-and-revert confirmed.
+3. **Issue 3 (minor) — Fixed:** `IconAction.tsx`, `RoutinesPage.tsx:407,420-467`, `ExerciseSlotCard.tsx:1174`,
+   `ProgramsPage.tsx:236` use plain `IconButton` (`0px` padding, `<svg>` colour `--text-secondary`) and drop
+   ineffective `rounded-[8px]` overrides from `ui/Button`.
+4. **Issue 4 (minor) — Fixed:** `WorkoutNameField.tsx:25-39,98` sets `data-clamped` past two lines to swap `py-[9px]`
+   for `my-[9px] py-0` (`clientHeight` 47 px = two 23.4 px lines, `0px` vertical padding). E2E and retaken
+   `after-long/logger-390x844-light.png` show zero line-3 bleed.
+5. **Issue 5 (minor) — Fixed:** `WorkoutNameField.tsx:98` raises `min-h-[44px] py-[9px]` (44 px on 1-line names at
+   390 and 320 px); verified in E2E, `after/logger-390x844-forced-light.png`, and break-and-revert.
+6. **Issue 6 (minor) — Fixed:** `IconAction.tsx`, `look.ts:56-57`, `RoutinesPage.tsx:389-391` use React Aria
+   `TooltipTrigger`/`Tooltip` (Escape dismissal + `1px` `CanvasText` forced-colours border) and scope `RoutinesPage`'s
+   selection border/outline to `lg:` (`outline: "none"` at 390, `"solid"` at 1440).
+7. **Issue 7 (nit) — Fixed:** `WorkoutLoggerPage.tsx:1460` sets `flex-[1_1_7.5rem]`, keeping `kg` and `Finish` on the
+   name row at 320 px; verified in E2E and retaken `after/logger-320x700-light.png`.
+8. **Issue 8 (nit) — Fixed:** `look.ts:16-19,49`, `WorkoutKpiStrip.tsx:69,86,95`, `ProgramsPage.tsx:131`,
+   `setRow.css:24-28`, `train.md:288-290` share `CAPS_TYPE`, document the 2-place B8 swap checklist, and update the
+   chunk table in `UI-refresh-B.md`.
+9. **Issue 9 (nit) — Fixed:** `e2e/ui-refresh-training.spec.ts` polls both 200% text checks with `expect.poll`; passed
+   cleanly on first run on Chromium and `iphone-webkit`.
+
+### Break-and-revert spot checks (3 of 3 verified)
+
+Each source file was edited to revert the fix, rebuilt (`npm run build`), verified to fail the named test on
+`desktop-chromium`, restored via `git checkout -- <file>`, and rebuilt cleanly (`git status` clean):
+1. **Issue 2 (`WorkoutKpiStrip.tsx`):** Re-adding `text-fg` to `VALUE` failed `[TR-9] the KPI strip draws Duration in
+   the accent text colour` in light (`rgb(20, 24, 31)` vs `rgb(84, 59, 168)`) and dark (`rgb(241, 244, 248)` vs
+   `rgb(202, 188, 252)`).
+2. **Issue 1 (`WorkoutLoggerPage.tsx`):** Moving `LOGGER_COPY.wakeLockOn` back inside `.sr-only` failed `[TR-3] ...
+   with the wake-lock status in words` (`headerShowsText('Screen awake')`: `Expected: true, Received: false`).
+3. **Issue 5 (`WorkoutNameField.tsx`):** Reverting to `min-h-[36px] py-[5px]` failed `[TR-3] ... 44 px target`
+   (`nameHeight: false`).
+
+### New issues
+
+### 10. Forced-colours axe test fails on `iphone-webkit` due to WebKit's emulated Highlight/HighlightText pair
+- **Severity:** minor (fix in B8 before Part B merges; does not block PASS)
+- **Location:** `e2e/ui-refresh-training.spec.ts:549-571`
+- **What is wrong:** `[TR-3] the logger passes axe in forced colours, and the done rows keep a visible bar` runs
+  `expectNoAxeViolations` on `iphone-webkit`, where WebKit's emulated forced-colours Highlight/HighlightText pair
+  (`#ffffff` on `#3484e4`, 3.77:1) fails `color-contrast` on the tab bar's active Train link (`a[aria-current="page"]`).
+  Forced colours is a Windows mode; `e2e/theme.spec.ts:444` and Part A's Today forced-colours test skip non-Chromium
+  browsers.
+- **Evidence:** Confirmed on `iphone-webkit` (`nice -n 10`) that `serious:color-contrast` on
+  `.right-0 > .text-accent-text[href$="train"][aria-current="page"] > span` (`#ffffff` on `#3484e4`, 3.77:1) is the
+  **only** axe violation in that test; zero violations in Part B's logger.
+- **Suggested fix:** Add `test.skip(browserName !== 'chromium', 'Chromium emulates Windows forced-colors mode')` at the
+  top of the test (matching `e2e/theme.spec.ts:444`), or skip only `expectNoAxeViolations` on non-Chromium while
+  keeping the done-row bar assertion on every project (stating why).
+
+### New code check: `IconAction` (`apps/web/src/features/training/components/IconAction.tsx`)
+
+- **Accessible name:** `IconButton` carries `aria-label={label}` independently of the tooltip (verified before tooltip
+  opens).
+- **Hover, focus, Escape, forced colours:** Opens on hover (300 ms delay, once pointer modality is active) and on
+  keyboard focus (`Tab`), closes on `Escape` for both hovered and focused states without trapping focus, and renders a
+  `1px` `CanvasText` border under `forced-colors: active`.
+- **Viewport bounds (320 px & 200% text):** Probed `Duplicate`, `Folder`, and `Archive` at `320/100%`, `320/200%`, and
+  `390/200%`; every tooltip stayed inside `[0, vw]` (e.g. rightmost `Archive` at `320/200%`: `[190.5, 307.5]` within
+  `320 px`; `390/200%`: `[260.5, 377.5]` with `0 px` page overflow).
+- **Touch (`iphone-webkit`):** Tapping `Folder` opens the `"Move to folder"` dialog directly; tapping `Duplicate`
+  duplicates the routine and announces `"Duplicated as Upper A (copy)"` via Undo toast. Nothing a user needs lives only
+  in the tooltip.
+
+### Checks run (Re-review 1)
+
+| Check | Result |
+|---|---|
+| `npm run data:ensure` | PASS |
+| `npm run typecheck` | PASS |
+| `LINT_BASE=dbb8740 npm run lint:changed` | PASS (32 files, 0 problems) |
+| `npx prettier --check $(git diff --name-only 248fd1c..e162ece)` | PASS |
+| `npx vitest run` (7 touched training test files) | PASS (7 files, 73/73 tests) |
+| `npm run build` then `npm run check:bundle` | PASS (183.04 KB gzip, +0.04 KB vs 183.00 base) |
+| `e2e/ui-refresh-training.spec.ts` (`desktop-chromium`, `--workers=1`) | PASS (15/15; `rows-above-fold: 6`) |
+| `e2e/training-logger.spec.ts` (`desktop-chromium`) | PASS (5/5) |
+| `e2e/training-routines.spec.ts` (`desktop-chromium`) | PASS (2/2) |
+| `e2e/training-programs.spec.ts` (`desktop-chromium`) | PASS (6/6) |
+| `e2e/training-setrow-reflow.spec.ts` (`desktop-chromium`) | PASS (1/1) |
+| `e2e/ui-refresh-training.spec.ts` (`iphone-webkit`, 8 tests) | 7/8 PASS (`rows: 6`); 1 fail: tab-bar forced colours (Issue 10) |
+| Custom probes (`rereview1-probes.spec.ts`) | PASS on Chromium & WebKit (fold margins, `IconAction`, `SplitPane`) |
+
+### Bundle (`e162ece` vs `c706f2d` base)
+
+- **Initial route JS (`npm run check:bundle`):** **183.04 KB gzip (raw 543.13 KB)**, **+0.04 KB** over the 183.00 KB
+  base (cap +0.3 KB; PASS, 16.96 KB headroom).
+- **`chunk-modules.json` check (`apps/web/node_modules/.vite/chunk-modules.json`):** Confirmed all Tooltip modules
+  (`useTooltipTriggerState.mjs`, `useTooltip.mjs`, `useTooltipTrigger.mjs`, `Tooltip.mjs`, `IconAction.tsx`) stay
+  exclusively in the lazy `assets/RoutinesPage-C0LLGpQO.js` chunk (`6.13 kB` Vite gzip). `assets/Button-BqTw0U9s.js`
+  contains zero Tooltip modules (`hasTooltip: false`), adding 139 raw bytes only for re-exported focus bindings.
+- **Other chunks (Vite gzip kB):** `WorkoutLoggerPage` JS `35.82 kB` (CSS `1.05 kB`), `ProgramsPage` `2.43 kB`, `look`
+  `0.45 kB`, shared `index` CSS `15.41 kB` (+0.77 kB vs `c706f2d`).
+
+### Rows above the fold and margin (390×844)
+
+Measured at `390×844` on the seeded two-exercise workout above the floating session controls (`foldY = 718.0 px`):
+
+| Browser | Wake lock | Subtitle text (height) | Header bottom | 6th row bottom | Rows | Margin |
+|---|---|---|---:|---:|---:|---:|
+| `desktop-chromium` | Held | `Today · Screen awake` (14.4 px) | 119.1 px | 715.6 px | **6** | **2.4 px** |
+| `desktop-chromium` | Off | `Today` (14.4 px) | 119.1 px | 715.6 px | **6** | **2.4 px** |
+| `iphone-webkit` | Held | `Today · Screen awake` (14.4 px) | 119.1 px | 715.6 px | **6** | **2.4 px** |
+| `iphone-webkit` | Off | `Today` (14.4 px) | 119.1 px | 715.6 px | **6** | **2.4 px** |
+
+Six rows meets B3 (7th row comes from Part A hiding `ActiveWorkoutBar` on the logger route, re-measured in B8).
+
+### Notes (pre-existing, not Part B issues)
+
+- **`RoutinesPage` `SplitPane` width at 1440 px:** `SplitPane` renders both `lg:grid-cols-[260px_minmax(0,1fr)]` and
+  `lg:grid-cols-[340px_minmax(0,1fr)]`; today **`340 px` wins** (`gridTemplateColumns: "340px 788px"`, measured
+  `firstPaneWidth: 340 px`). Tracked as a Part A / B8 follow-up.
+
+### Screenshots for Kavin
+
+**Ready for Kavin's early look.** Inspected the retaken shots in `.shots/UI-refresh/B/` (`after/logger-390x844-light`,
+`-dark`, `-forced-light`, `after/logger-320x700-light`, `after/logger-1440x900-dark`, `after-long/logger-390x844-light`,
+`after/routines-390x844-light`, `after/routines-1440x900-light`, and `contact-sheet.png`) against the Graphite Grid
+target look: Duration is lavender in light and dark, `"Today · Screen awake"` reads clearly on one line, the 44 px name
+field aligns with adjacent controls and clamps cleanly to two lines without line-3 ascender bleed, `kg`/`Finish` stay
+on the name row at 320 px, and phone Routines has muted icon actions with no false selection ring.
