@@ -232,6 +232,10 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     await expect(summary).toContainText(/Strength Score/i);
     await expect(summary.getByTestId('session-comparison')).toBeVisible();
     await summary.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(page).toHaveURL(/\/train$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({
+      timeout: 20_000,
+    });
 
     await page.goto('/progress');
     await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible({

@@ -16,6 +16,7 @@ test.use({ serviceWorkers: 'block' });
 test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero requests to any third-party origin', async ({
   page,
   context,
+  browserName,
 }, testInfo) => {
   test.slow();
   const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4963';
@@ -30,7 +31,9 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   await expect(page).toHaveURL(/\/today$/);
 
   await page.goto('/settings/privacy');
-  await expect(page.getByRole('heading', { level: 1, name: /Settings/i })).toBeVisible({
+  await expect(
+    page.getByRole('heading', { level: 1, name: /Settings|Privacy & Data Lookups/i }),
+  ).toBeVisible({
     timeout: 15_000,
   });
   await page
@@ -74,6 +77,10 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   if (await skip.isVisible()) await skip.click();
   await page.getByRole('button', { name: 'Finish', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page).toHaveURL(/\/train$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({
+    timeout: 20_000,
+  });
 
   // Progress & Export
   await page.goto('/progress');
@@ -81,9 +88,16 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
     timeout: 20_000,
   });
   await page.goto('/data');
-  const dlPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export JSON' }).click();
-  await dlPromise;
+  if (browserName === 'chromium') {
+    const dlPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export JSON' }).click();
+    await dlPromise;
+  } else {
+    await page.getByRole('button', { name: 'Export JSON' }).click();
+    await expect(
+      page.getByText(/^Saved castiron-export-\d{4}-\d{2}-\d{2}\.json\.$/).first(),
+    ).toBeVisible();
+  }
 
   expect(guard.unexpectedExternal).toEqual([]);
   expect([...guard.externalOrigins]).toEqual([]);

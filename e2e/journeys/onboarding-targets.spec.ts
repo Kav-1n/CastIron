@@ -85,9 +85,12 @@ test('[ON-1] [ON-2] [ON-3] [TG-1] [TD-1] [PG-3] fresh install onboarding creates
     expect(targetKcalText).not.toBe('');
     await expect(page.getByText(/not medical advice/i)).toBeVisible();
     await expect(page.getByTestId('onboarding-slot-summary')).toContainText('Full Body 3-day');
+    const startBtn = page.getByRole('button', { name: 'Start using Castiron', exact: true });
+    await expect(startBtn).toBeEnabled({ timeout: 15_000 });
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
     await expectNoAxeViolations(page);
 
-    await page.getByRole('button', { name: 'Start using Castiron', exact: true }).click();
+    await startBtn.click();
     expect(Date.now() - startedMs).toBeLessThan(120_000);
   });
 

@@ -77,7 +77,10 @@ test('[TD-2] [FD-3] [FD-4] [PL-1] scan from Today, consent to Open Food Facts wi
       const manualBtn = page.getByRole('button', { name: 'Enter barcode manually' });
       const field = page.getByRole('textbox', { name: 'Barcode number' });
       await expect(field.or(manualBtn)).toBeVisible({ timeout: 20_000 });
-      if (!(await field.isVisible())) await manualBtn.click();
+      if (!(await field.isVisible())) {
+        await manualBtn.click({ timeout: 5_000 }).catch(() => undefined);
+      }
+      await expect(field).toBeVisible({ timeout: 20_000 });
       await field.fill(SHARD_GTIN);
       await field.press('Enter');
       const result = page.getByTestId('scan-result');
@@ -105,7 +108,10 @@ test('[TD-2] [FD-3] [FD-4] [PL-1] scan from Today, consent to Open Food Facts wi
     const manualBtn = page.getByRole('button', { name: 'Enter barcode manually' });
     const field = page.getByRole('textbox', { name: 'Barcode number' });
     await expect(field.or(manualBtn)).toBeVisible({ timeout: 20_000 });
-    if (!(await field.isVisible())) await manualBtn.click();
+    if (!(await field.isVisible())) {
+      await manualBtn.click({ timeout: 5_000 }).catch(() => undefined);
+    }
+    await expect(field).toBeVisible({ timeout: 20_000 });
     await field.fill(OFF_CHECK_LABEL_CODE);
     await field.press('Enter');
 

@@ -86,6 +86,10 @@ test('[BD-1] [BD-2] [BD-3] [PR-3] [PR-5] [PR-6] [DP-1] [AC-3] weigh-ins, measure
     if (await skip.isVisible()) await skip.click();
     await page.getByRole('button', { name: 'Finish', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(page).toHaveURL(/\/train$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({
+      timeout: 20_000,
+    });
 
     await page.goto('/progress/volume');
     const table = page.getByRole('grid', { name: 'Hard sets and freshness by muscle' });

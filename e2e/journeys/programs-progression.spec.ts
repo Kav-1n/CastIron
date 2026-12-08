@@ -90,6 +90,10 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
 
     await page.getByRole('button', { name: 'Finish', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(page).toHaveURL(/\/train$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({
+      timeout: 20_000,
+    });
 
     // Advance 7 days and skip through Lower A, Upper B, Lower B back to Upper A
     await page.clock.setFixedTime(startMs + 7 * 24 * 60 * 60 * 1000);

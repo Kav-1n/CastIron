@@ -242,12 +242,29 @@ export async function waitForSyncStatus(
   await expect(badge).toHaveAccessibleName(pattern, { timeout });
 }
 
-/** Triggers "Sync now" via the SyncBadge popover or `/diagnostics` (no fixed delays). */
+/** Triggers "Sync now" via SPA navigation to Diagnostics (desktop) or Account (mobile) and waits for completion. */
 export async function triggerSyncNowViaBadge(page: Page): Promise<void> {
-  const badge = page.getByRole('button', { name: /^Sync status:/ }).first();
-  await badge.click();
   const syncNow = page.getByRole('button', { name: 'Sync now' });
-  await expect(syncNow).toBeVisible({ timeout: 10_000 });
+  if (!(await syncNow.isVisible().catch(() => false))) {
+    const sidebar = page.getByRole('complementary', { name: 'Sidebar navigation' });
+    if (await sidebar.isVisible()) {
+      await sidebar.getByRole('link', { name: 'Diagnostics', exact: true }).click();
+    } else {
+      const bottomNav = page.getByRole('navigation', { name: 'Bottom navigation' });
+      await bottomNav.getByRole('link', { name: 'More', exact: true }).click();
+      await page
+        .getByRole('main')
+        .getByRole('link', { name: /^Diagnostics/i })
+        .click();
+    }
+  }
+  await expect(syncNow).toBeEnabled({ timeout: 20_000 });
+  const pullDone = page
+    .waitForResponse((res) => res.url().includes('/api/sync/pull'), { timeout: 30_000 })
+    .catch(() => undefined);
   await syncNow.click();
-  await page.keyboard.press('Escape');
+  await pullDone;
+  await expect(syncNow).toBeEnabled({ timeout: 30_000 });
+  await waitForOutboxDrained(page);
+  await page.waitForLoadState('networkidle');
 }

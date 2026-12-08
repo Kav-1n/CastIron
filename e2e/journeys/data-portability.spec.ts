@@ -107,6 +107,8 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
   });
 
   await test.step('AC-4 & DP-2: sign out removing data wipes local DB, and JSON import restores + is idempotent', async () => {
+    await waitForOutboxDrained(page);
+    await page.waitForLoadState('networkidle');
     await signOutRemoveDataViaUi(page);
 
     await page.goto('/data');
@@ -211,10 +213,12 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
     await deviceB.page.goto('/progress/exercise/fx:Barbell_Bench_Press_-_Medium_Grip');
     await expect(deviceB.page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
     await expect(deviceB.page.getByText(/85 kg/i).first()).toBeVisible({ timeout: 20_000 });
+    await deviceB.page.waitForLoadState('networkidle');
 
     // Wait for Device B to sync, then pull on Device C (same account)
     await deviceB.page.goto('/today');
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
+    await deviceB.page.waitForLoadState('networkidle');
     const deviceC = await newDevice({ slot: 2 });
     const { signInViaUi } = await import('../support/accounts');
     await signInViaUi(deviceC.page, credsB, { testInfo, ipSlot: 2 });
@@ -225,5 +229,7 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
         timeout: 20_000,
       },
     );
+    await deviceB.page.waitForLoadState('networkidle');
+    await deviceC.page.waitForLoadState('networkidle');
   });
 });

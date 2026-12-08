@@ -173,15 +173,15 @@ test('[WB-1] [WB-2] [WB-6] [PL-8] [TR-11] Numbers-light hides energy & weight ac
     await page.goto('/body');
     await expect(page.getByRole('main')).toContainText(/(?:\b|\d)lb\b/i, { timeout: 15_000 });
 
-    // Train uses lb for new sets on active logger
+    // Train uses lb for fresh exercises with no prior kg set history
     await page.goto('/train');
     await page.getByRole('button', { name: 'Start empty workout' }).first().click();
     await expect(page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/);
     await page.getByRole('button', { name: 'Add exercise' }).first().click();
     const picker = page.getByRole('dialog', { name: 'Add exercise' });
-    await picker.getByRole('searchbox', { name: /Search exercises/i }).fill('Barbell Bench Press');
+    await picker.getByRole('searchbox', { name: /Search exercises/i }).fill('Barbell Squat');
     await picker
-      .getByRole('button', { name: /Barbell Bench Press/i })
+      .getByRole('button', { name: /Barbell Squat/i })
       .first()
       .click();
     await expect(

@@ -1,7 +1,9 @@
 import {
   createAccountViaUi,
   signInViaUi,
+  triggerSyncNowViaBadge,
   uniqueCredentials,
+  waitForOutboxDrained,
   waitForSyncStatus,
 } from '../support/accounts';
 import { expect, expectNoAxeViolations, test } from '../support/journey';
@@ -30,6 +32,50 @@ test.use({
   serviceWorkers: 'block',
   allowedConsoleErrors: OFFLINE_ALLOWANCE,
 });
+
+/** Client-side SPA navigation between primary tabs without hard-reloading mid-sync (prevents WebKit aborted fetch pageerrors). */
+async function goPrimaryTabViaUi(
+  page: import('@playwright/test').Page,
+  tab: 'Today' | 'Food' | 'Train',
+): Promise<void> {
+  const sidebar = page.getByRole('complementary', { name: 'Sidebar navigation' });
+  if (await sidebar.isVisible()) {
+    await sidebar.getByRole('link', { name: tab, exact: true }).click();
+    return;
+  }
+  const bottomNav = page.getByRole('navigation', { name: 'Bottom navigation' });
+  if (!(await bottomNav.isVisible())) {
+    const back = page.getByRole('link', { name: /^Back to / }).first();
+    await back.click();
+    await expect(bottomNav).toBeVisible({ timeout: 15_000 });
+  }
+  await bottomNav.getByRole('link', { name: tab, exact: true }).click();
+}
+
+/** Navigates to `/account/sessions` via in-app SPA links on desktop and mobile. */
+async function goSessionsViaUi(page: import('@playwright/test').Page): Promise<void> {
+  const sidebar = page.getByRole('complementary', { name: 'Sidebar navigation' });
+  if (await sidebar.isVisible()) {
+    await sidebar.getByRole('link', { name: 'Account', exact: true }).click();
+  } else {
+    const bottomNav = page.getByRole('navigation', { name: 'Bottom navigation' });
+    await bottomNav.getByRole('link', { name: 'More', exact: true }).click();
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: /Account & Sync/i })
+      .click();
+  }
+  await expect(page.getByRole('heading', { level: 1, name: /Account & Sync/i })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole('link', { name: /Active sessions/i }).click();
+}
+
+/** Triggers Sync now via in-app SPA navigation and returns to Today. */
+async function syncInPlaceViaBadge(page: import('@playwright/test').Page): Promise<void> {
+  await triggerSyncNowViaBadge(page);
+  await goPrimaryTabViaUi(page, 'Today');
+}
 
 async function readStoreIds(
   page: import('@playwright/test').Page,
@@ -85,7 +131,7 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     await waitForSyncStatus(page, /^Sync status: Local only/);
 
     await createAccountViaUi(page, credsA, { testInfo, ipSlot: 0 });
-    await page.goto('/today');
+    await goPrimaryTabViaUi(page, 'Today');
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
     await expect(page.getByText('300 ml').first()).toBeVisible({ timeout: 15_000 });
   });
@@ -98,13 +144,11 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
       waterLogs: [waterB],
     });
     await signInViaUi(deviceB.page, credsB, { localData: 'merge', testInfo, ipSlot: 1 });
-    await deviceB.page.goto('/today');
+    await goPrimaryTabViaUi(deviceB.page, 'Today');
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
 
-    // Sync Device A to pull Device B's merged water log
-    await page.goto('/diagnostics');
-    await page.getByRole('button', { name: 'Sync now' }).click();
-    await page.goto('/today');
+    // Sync Device A in-place via SyncBadge to pull Device B's merged water log
+    await syncInPlaceViaBadge(page);
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
 
     await expect
@@ -114,7 +158,7 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
   });
 
   await test.step('AC-3, TD-3 & TR-9: B edits offline, A starts an active workout, and both converge after reconnect', async () => {
-    await deviceB.page.goto(`/food/${today}`);
+    await goPrimaryTabViaUi(deviceB.page, 'Food');
     await expect(deviceB.page.getByTestId('water-panel')).toBeVisible({ timeout: 20_000 });
     // Route /api/** with internetdisconnected (matching e2e/sync.spec.ts) so lazy engine chunks can still run while API calls fail.
     await deviceB.page.route('**/api/**', (route) => route.abort('internetdisconnected'));
@@ -123,7 +167,7 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
       .getByRole('button', { name: 'Add 250 ml water' })
       .click();
     // On mobile (<1024px) SyncBadge lives on Today; use SPA navigation so the in-memory sync engine status persists.
-    await deviceB.page.getByRole('link', { name: 'Today', exact: true }).first().click();
+    await goPrimaryTabViaUi(deviceB.page, 'Today');
     await waitForSyncStatus(
       deviceB.page,
       /^Sync status: (?:Offline(?: · \d+ saved)?|Retrying sync)/,
@@ -131,10 +175,9 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     );
 
     // Device A starts an active workout online and completes a set
-    await page.goto('/train');
+    await goPrimaryTabViaUi(page, 'Train');
     await page.getByRole('button', { name: 'Start empty workout' }).first().click();
     await expect(page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/);
-    const activeUrl = page.url();
     await page.getByRole('button', { name: 'Add exercise' }).first().click();
     const picker = page.getByRole('dialog', { name: 'Add exercise' });
     await picker.getByRole('searchbox', { name: /Search exercises/i }).fill('Barbell Bench Press');
@@ -147,21 +190,18 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     const skip = page.getByRole('button', { name: /^Skip$/i });
     await expect(skip).toBeVisible({ timeout: 10_000 });
     await skip.click();
-    await page.goto('/today');
+    await waitForOutboxDrained(page);
+    await goPrimaryTabViaUi(page, 'Today');
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
 
     // Device B comes back online -> syncs offline water edit & pulls A's active workout
     await deviceB.page.unroute('**/api/**');
     await deviceB.context.setOffline(true);
     await deviceB.context.setOffline(false);
-    await deviceB.page.goto('/diagnostics');
-    await deviceB.page.getByRole('button', { name: 'Sync now' }).click();
-    await deviceB.page.goto('/today');
+    await syncInPlaceViaBadge(deviceB.page);
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
 
-    await page.goto('/diagnostics');
-    await page.getByRole('button', { name: 'Sync now' }).click();
-    await page.goto('/today');
+    await syncInPlaceViaBadge(page);
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
 
     await expect
@@ -169,15 +209,16 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
       .toEqual(await readStoreIds(deviceB.page, 'waterLogs'));
     expect(await readStoreIds(page, 'waterLogs')).toHaveLength(3);
 
-    // Verify A's active workout appears on B (TR-9)
-    await deviceB.page.goto(activeUrl);
+    // Verify A's active workout appears on B (TR-9) via Train hub "Resume workout"
+    await goPrimaryTabViaUi(deviceB.page, 'Train');
+    await deviceB.page.getByRole('button', { name: 'Resume workout' }).click({ timeout: 20_000 });
     await expect(
       deviceB.page.getByRole('checkbox', { name: /Mark Set 1 incomplete, Barbell Bench Press/i }),
     ).toBeChecked({ timeout: 20_000 });
   });
 
   await test.step('AC-4 & TD-3: Device A revokes Device B session -> B enters signedOut state', async () => {
-    await page.goto('/account/sessions');
+    await goSessionsViaUi(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Sessions' })).toBeVisible({
       timeout: 15_000,
     });
@@ -190,9 +231,8 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     await expect(deviceBItem).toHaveCount(0, { timeout: 15_000 });
 
     // Trigger sync on Device B -> hits 401 -> Sync status becomes "Sign in to sync" (signedOut)
-    await deviceB.page.goto('/diagnostics');
-    await deviceB.page.getByRole('button', { name: 'Sync now' }).click();
-    await deviceB.page.goto('/today');
+    await goPrimaryTabViaUi(deviceB.page, 'Today');
+    await syncInPlaceViaBadge(deviceB.page);
     await waitForSyncStatus(deviceB.page, /^Sync status: Sign in to sync/, 20_000);
     await expectNoAxeViolations(page);
   });
@@ -204,8 +244,6 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
       waterLogs: [waterDiscard],
     });
     await signInViaUi(deviceC.page, credsC, { localData: 'replace', testInfo, ipSlot: 2 });
-    await deviceC.page.goto('/today');
-    await waitForSyncStatus(deviceC.page, /^Sync status: Synced/, 30_000);
     const idsC = await readStoreIds(deviceC.page, 'waterLogs');
     expect(idsC).toHaveLength(3);
     expect(idsC).not.toContain(waterDiscard['id']);
