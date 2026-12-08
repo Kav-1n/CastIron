@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Page, Request } from '@playwright/test';
 import { clientIpHeaders } from './support/client-ip';
 import { seedRecords } from './support/seed';
 import { expect, test, unexpectedErrors, watchConsoleErrors } from './support/test';
@@ -236,13 +236,48 @@ async function expectSynced(page: Page, ids: readonly string[]): Promise<void> {
     .toEqual({ ids: [...ids].sort(), outbox: 0 });
 }
 
+/** The app's own JS chunks each page is downloading, counted from the page's `goOffline` on. */
+const chunkDownloads = new WeakMap<Page, Set<Request>>();
+
+function trackChunkDownloads(page: Page): void {
+  if (chunkDownloads.has(page)) return;
+  const open = new Set<Request>();
+  chunkDownloads.set(page, open);
+  const isChunk = (request: Request): boolean => {
+    const { pathname } = new URL(request.url());
+    return pathname.startsWith('/assets/') && pathname.endsWith('.js');
+  };
+  page.on('request', (request) => {
+    if (isChunk(request)) open.add(request);
+  });
+  const done = (request: Request): void => {
+    open.delete(request);
+  };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+}
+
 async function goOffline(page: Page): Promise<void> {
+  trackChunkDownloads(page);
   await page.route('**/api/**', (route) => route.abort('internetdisconnected'));
 }
 
-/** Restores the API and fires a real `online` event, the engine's reconnect trigger. */
+/**
+ * Restores the API and fires a real `online` event, the engine's reconnect trigger. The toggle waits until the page
+ * downloads no app chunk (K44): going offline, even for a moment, cuts every download in flight. A cut card chunk is
+ * imported once more by itself (`quietChunk`), but WebKit keeps a failed module fetch in its module map for the life
+ * of the document, so a cut *dependency* of a lazy card fails every later import of that card, and the card ends on
+ * its error boundary (React logs that with `console.error`). That is the browser's rule, not the outage this test is
+ * about, so the test keeps chunk downloads out of the toggle.
+ */
 async function goOnline(context: BrowserContext, page: Page): Promise<void> {
   await page.unroute('**/api/**');
+  const open = chunkDownloads.get(page);
+  if (open !== undefined) {
+    await expect
+      .poll(() => open.size, { timeout: 30_000, message: 'app chunks still downloading' })
+      .toBe(0);
+  }
   await context.setOffline(true);
   await context.setOffline(false);
 }
