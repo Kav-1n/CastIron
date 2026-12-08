@@ -446,3 +446,54 @@ addition R-3 (`msg_281158d37a46`, `/body` 200%-text horizontal overflow).
 Today's layout did not change in fix round 2 (only timing of notice-slot release, boot error handling, SplitPane's
 un-set default class, and `/body` 200%-text reflow), so the Fix round 1 screenshots and `contact-sheet.png` in
 `.shots/UI-refresh/A/` remain current and were not retaken.
+
+### R-3b
+
+Replaced the app-wide `Card` clip with local `relative` positioning on `overflow-x-auto` table wrappers so `sr-only`
+spans stay contained inside their scroller without silently clipping overflow elsewhere (WCAG 1.4.10).
+
+- **Changes (`file:line`):**
+  - `apps/web/src/ui/Card.tsx:53` — removed `relative` and `overflow-x-clip`, restoring the exact `ed559cd` class list
+    (`git diff ed559cd -- apps/web/src/ui/Card.tsx` is empty).
+  - `apps/web/src/features/body/WeighInHistory.tsx:53` — added `relative` to the `overflow-x-auto` wrapper so
+    `<caption className="sr-only">` and row/header `<span className="sr-only">` stay inside the scroller.
+  - `apps/web/src/features/body/TodayWeightCard.tsx:161` — added `relative` to the disclosed data-table `overflow-x-auto`
+    wrapper containing `<caption className="sr-only">` (`TodayWeightCard.tsx:164`).
+  - `apps/web/src/ui/ChartContainer.tsx:158,227,255` — kept as-is (`minWidth` 120, `min-w-0`).
+  - Audit of other `overflow-x-auto` / `overflow-auto` wrappers: all other Part A wrappers either are already positioned
+    (`Shell.tsx:455` `fixed`, `Select.tsx:91,195` Popover, `Tabs.tsx:34` `relative` tabs) or contain no `sr-only` /
+    `absolute` descendants (`ChartContainer.tsx:340`). Two out-of-scope files share the same pattern and were left
+    untouched per file ownership: `apps/web/src/ui/MiniBarChart.tsx:765` (CH-1 owned, do-not-edit) and
+    `apps/web/src/features/targets/checkin/ProposalCards.tsx:151` (not a Part A file).
+- **`/body` `scrollWidth` measurements (desktop-chromium, seeded weigh-ins):**
+  - `390×844` at `100%` text: `scrollWidth 390` (`clientWidth 390`, `uplotRight 357`, `headerRight 390`).
+  - `390×844` at `200%` text: `scrollWidth 390` (`clientWidth 390`, `uplotRight 325`, `headerRight 390`).
+  - `320×844` at `100%` text: `scrollWidth 320` (`clientWidth 320`, `uplotRight 287`, `headerRight 320`).
+  - `320×844` at `200%` text: `scrollWidth 320` (`clientWidth 320`, `uplotRight 255`, `headerRight 320`).
+  - Also verified `/today` with `TodayWeightCard` data table expanded at `200%` text: `390/390` and `320/320`.
+- **Break-and-revert proof (removed only `relative` from `WeighInHistory.tsx:53`, rebuilt, ran `body-weight.spec.ts:290`):**
+  - Failure line: `Error: /body scrollWidth exceeded clientWidth at 390px (200% text): {"clientWidth":390,
+    "scrollWidth":551,"uplotRight":325,"headerRight":390} Expected: <= 390 Received: 551`
+    (`e2e/body-weight.spec.ts:331`). Reverted and rebuilt cleanly.
+- **Bundle (`npm run check:bundle`):**
+  - Initial-route JS gzip: **`184.54 KB`** (`548.30 KB` raw; `-0.01 KB` vs `110eca6`; within `184.55 KB` cap;
+    `15.46 KB` headroom under `200 KB`).
+  - Initial-route preload-dependency lists: **`0.08 KB` gzip**; `shell-shared`: **acyclic (1 chunk, `33.80 KB` gzip)**.
+- **Checks run:**
+  - `npm run typecheck` — PASS.
+  - `LINT_BASE=110eca6 npm run lint:changed` — PASS (3 changed files, 0 errors).
+  - `npm run format:check` — PASS (whole repo).
+  - Vitest (`--maxWorkers=2`): `components.test.tsx` (17/17), `TodayCard.test.tsx` (9/9), `BodyPage.test.tsx` (17/17) —
+    **43/43 PASS**.
+  - `npm run build && npm run check:bundle` — PASS (`184.54 KB` gzip).
+  - `e2e/body-weight.spec.ts` (`desktop-chromium`, `--workers=1`) — **`21 passed (1.5m)`** (includes `[R-3]`).
+  - `e2e/ui-refresh-today.spec.ts` (`desktop-chromium`, `--workers=1`) — **`8 passed, 1 failed (8.6m)`** under heavy
+    host load (`uptime`: `load average: 43.86, 50.12, 47.51` on 8 cores). All 12 unthrottled true-cold CLS medians
+    passed (`0.0066–0.0314`), and all 6 throttled medians passed (`0.0057–0.0314`), but 1 of 30 throttled runs
+    (`390x844:low-intake` run 2: `0.2357`, `startTime: 4852`, `Nutrition y281->584`) timed out the 300 ms boot race
+    under ~24× combined slowdown (6× host oversubscription × 4× CDP throttling). Rerun of `ui-refresh-today.spec.ts:378`
+    alone at the same 44–50 load took `5.0m` and timed out the 300 ms race more frequently (`390x844:check-in-due`
+    median `0.1556`, runs `[0.0313, 0.1556, 0.1701, 0.0314, 0.1581]`; `390x844:low-intake` median `0.2295`, runs
+    `[0.0086, 0.0086, 0.2295, 0.2357, 0.2357]`). No R-3b file touches boot or Today CLS.
+- **Screenshots:** layout did not change (only CSS containing block on `overflow-x-auto` wrappers); Fix round 1 shots
+  and `contact-sheet.png` in `.shots/UI-refresh/A/` remain current.
