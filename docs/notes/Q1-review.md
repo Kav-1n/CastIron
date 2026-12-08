@@ -365,3 +365,93 @@ note was appended.
 
 Q1 can merge on the fix tip. Watch the author's repeat-each gate for `account-sync` on iphone-webkit (N1); if it flakes there,
 apply the N1 fix before merging. The three approved fixmes still come out when the second of Q1 and UI-refresh A merges.
+
+## Re-review 2: gate-166 fixes (3bf43b5)
+
+**VERDICT: PASS WITH NITS** (0 blocking, 0 major, 3 minor, 3 nit). Reviewed `3bf43b5` (on `8523e22`) on 2026-12-08, one build of the tip,
+server load 20-34 during the runs. The commit touches only `docs/notes/Q1.md`, `e2e/journeys/offline.spec.ts` and
+`e2e/journeys/privacy-no-third-party.spec.ts` (`git diff 8523e22 3bf43b5 --stat`: 80 insertions, 10 deletions). No app file, no
+`e2e/support` change, no new `allowedConsoleErrors` entry, no `/sw.js` allowance, no retry; the only timeouts added are guards on new
+waits (below), not a longer timeout on an existing step.
+
+### Answers to the four questions
+
+**1. Are the causes right? Yes for both. The fix removes the natural trigger of (1); it does not make the test immune to an overlap.**
+
+Forced runs, each once, on the OLD specs (`git show 8523e22:e2e/journeys/<spec>` plus an injected line, run as untracked temp copies
+`e2e/journeys/zz-*.spec.ts`, deleted afterwards), then the same injection into the NEW specs:
+
+| Cause | Forcing (injected) | Old spec | New spec |
+|---|---|---|---|
+| (1) update check overlaps the offline switch | `navigator.serviceWorker.getRegistration().then(r => r.update()).catch(() => {})` in `page.evaluate`, right before `context.setOffline(true)` | iphone-webkit **FAIL**: `console.error: Failed to load resource: WebKit encountered an internal error (http://localhost:4969/sw.js:0)`. desktop-webkit pass, desktop-chromium pass | iphone-webkit **FAIL, same message**. desktop-webkit pass |
+| (2) settings write not committed when the page is left | in `page.evaluate` just before the "Never allow" click: open `castiron` and hold a readwrite transaction on the `settings` store for 4 s, so Dexie's `getSettings()` and `put()` queue behind it | iphone-webkit **FAIL** at the deny assertion (`:108`), desktop-webkit **FAIL**, desktop-chromium **FAIL**. The page snapshot of the chromium failure shows `dialog "Look up on Open Food Facts?"` over the scan page | iphone-webkit, desktop-webkit and desktop-chromium all **pass** (the radio becomes checked after about 4 s, inside the 10 s wait) |
+
+- (1) is confirmed as the same family as the gate failure (a `/sw.js` fetch cancelled by the offline switch, logged by WebKit on iPhone
+  only), but the forced run produced the `console.error ... WebKit encountered an internal error` form, not the gate's pageerror
+  `Cannot load ... due to access control checks`. Both are WebKit's log of the cancelled fetch. The new code does **not** pass the same
+  forced overlap: an update check that straddles `setOffline(true)` still fails on iphone-webkit. What the fix does is remove every
+  natural trigger before that point. Instrumented run of the new spec (a temp copy that logs `/sw.js` requests, once per engine):
+  iphone-webkit sees three `/sw.js` page requests (first load, the post-control reload, the reconnect), desktop-webkit two (first load,
+  reconnect), desktop-chromium one (a service-worker-originated request at install). In each, the startup fetch has finished (poll to 0)
+  before the warm-up and before `setOffline(true)`, and the reconnect fetch is awaited before teardown. The one remaining way to overlap
+  is an app-side update check that starts inside the short window between the last poll (`offline.spec.ts:102`) and
+  `setOffline(true)` (`:112`); the hourly throttle (`pwa.ts` `checkForUpdate`) and the `navigator.onLine` guard keep that closed in
+  this journey. The root cause stays in the app (`apps/web/src/app/pwa.ts:150-158`, `reg.update()` can be in flight when the network
+  drops); with no-app-change as the rule here, that is acceptable, but record it as a follow-up under K37.
+- (2) is confirmed exactly: under a slowed write the old spec shows the consent dialog; the new spec waits for the commit.
+
+**2. Do the fixes keep the tests' worth? Yes.**
+
+- Offline: the UPC shard is still warmed by a real scan lookup (Quick actions > "Scan barcode", fill `0011110109569`, "Cookies N' Cream"
+  visible, `offline.spec.ts:78-89`), then read offline in the FD-3 step (`:146-159`, no network, shard comes from the `upc-<release>` cache).
+  `controller !== null` is still asserted (`:108`); the offline steps still use `page.goto` full loads under SW control
+  (`:127,147,162,171,193`), so SW-served navigation while offline stays covered. What the old code covered and the new code does not:
+  two controlled full loads while still online (`/food/<today>/scan` and `/today`). The new warm-up is an SPA navigation instead; that
+  lost coverage is small (a controlled online full load of those routes is covered by the reload at `:62` and by the offline loads).
+- Privacy: `installNetworkGuard({ blockAllExternal: true })`, `recordOrigins()` after each step, the deny scan assertion
+  (`/denied|privacy settings/i`, `:98`) and the four closing assertions (`:150-153`) are unchanged. The added `page.reload()` plus
+  the re-assert of the checked radio (`:70-71`) is a stronger proof: the denial survives a full load before any scan.
+
+**3. Can the new waits hide a real failure or hang? No hang. They cannot hide a broken service worker; one is wasteful on Chromium.**
+
+- `waitForResponse(/sw.js).catch(() => undefined)` (`offline.spec.ts:46-48`, `:59-61`, `:204-206`): when no request comes, it is a
+  silent timeout of 10 s / 10 s / 3 s, then the test continues. It does not hide an SW failure: control is asserted separately
+  (`:56`, `:64-67`, `:108`). Chromium never matches these: `page.waitForResponse` does not see a service-worker-originated fetch, so on
+  desktop-chromium the instrumented run logged `onFirstLoad false` and `onReconnect false` (about 13 s of dead wait per run; the
+  Chromium test took 22 s against 15-20 s on WebKit). On WebKit the waits did resolve: desktop-webkit's first-load wait (`true`), iphone-webkit's post-control reload wait (`true`; it took the reload branch), and the reconnect wait on both.
+- `context.on('request')` does see the service-worker fetch on Chromium (one `/sw.js` request, `serviceWorker()` set), and
+  `requestfinished` drains it, so the `swInFlight` polls are not vacuous there either.
+- A request that never finishes: `expect.poll(() => swInFlight.size).toBe(0)` fails after 10 s / 5 s with `expected 0, received 1`.
+  It fails, it does not hang. The reconnect case is weaker: if the `online` handler runs later than 3 s, `swOnReconnect` times out and
+  the poll passes at size 0 before the fetch starts, so teardown could still overlap it (it did not in any run here).
+
+**4. Outside the rules?** Nothing. Files: the two specs and `Q1.md` only. No retry, no allowance, no app change. Timeouts added are on
+new waits only (10 s / 5 s / 3 s polls and responses, `toBeChecked` 10 s and 15 s, `Saved` 10 s); no existing timeout was lengthened.
+
+### Findings
+
+| ID | Severity | Where | Finding and fix |
+|---|---|---|---|
+| R2-1 | minor | `e2e/journeys/offline.spec.ts:46-48, 59-61, 204-206` | `page.waitForResponse` never sees the service-worker fetch on Chromium: about 13 s of dead wait per run, swallowed by `.catch`. Fix: wait on the same `swInFlight`/`swSeen` state fed by `context.on('request')` (for example `expect.poll(() => swSeen)` with a short timeout), or use `context.waitForEvent('requestfinished', ...)`, so the wait works on all three engines. |
+| R2-2 | minor | `e2e/journeys/offline.spec.ts:36-38` and the header `:10-11` | The guard removes natural triggers only; a forced `reg.update()` before `setOffline(true)` still fails on iphone-webkit (evidence above). Not a defect of the test, but the K37 comment in the header ("on WebKit before K37 merges ... Do not allow `/sw.js`") is now misleading about what the test guarantees. Fix: replace it with one sentence saying the test drains `/sw.js` fetches before going offline and that the app-side race stays under K37. |
+| R2-3 | minor | `e2e/journeys/privacy-no-third-party.spec.ts:66-68` | The `Saved` status is transient (`PrivacySettingsSection.tsx:100-103` clears it after 1800 ms) and redundant: `toBeChecked` (`:65`, value comes from the live settings, which update on commit) plus the reload assertion (`:70-71`) already prove the write. Under load (server at 20-34 here) a 1.8 s stall between the two assertions would flake it. Fix: remove the `Saved` assertion. |
+| R2-N1 | nit | `offline.spec.ts:46-48` | `swOnFirstLoad` is created before `goto` but awaited only in the `else` branch; in the reload branch it is left pending (harmless, caught). Await or drop it there. |
+| R2-N2 | nit | `offline.spec.ts:77, 102, 209` | The polls have no message; a failure reads `expected 0, received 1` without saying which `/sw.js` request. Add `expect.poll(..., { message: 'a /sw.js request is still in flight' })`. |
+| R2-N3 | nit | `docs/notes/Q1.md` section 11 | States the forced behaviour only for the natural race; add one line that an injected update overlap still fails on iphone-webkit (R2-2). |
+
+None of these needs to wait for batch 14; R2-1 and R2-3 are small and can go with the next Q1 touch.
+
+### Commands and results (on `3bf43b5`, one build)
+
+| Command | Result |
+|---|---|
+| `npx prettier --check e2e/journeys/offline.spec.ts e2e/journeys/privacy-no-third-party.spec.ts` | exit 0 |
+| `npm run typecheck` | exit 0 |
+| `LINT_BASE=e6d27c0dbcf89511398234d106ec2279f65ce6e4 npm run lint:changed` | exit 0 (19 files) |
+| `npm run build` | exit 0 |
+| `playwright test e2e/journeys/offline.spec.ts --workers=1 --retries=0 --trace=off` on iphone-webkit / desktop-webkit / desktop-chromium | 1 passed each (18.1 s / 20.9 s / 23.2 s) |
+| same for `e2e/journeys/privacy-no-third-party.spec.ts` (two tests) | 2 passed each (37.2 s / 36.3 s / 28.5 s) |
+| forced runs (table in question 1) | as listed; temp specs deleted, `git status --short` empty before this note |
+
+Server load average at the start 24.5, during the runs 20-34 (`uptime`: 22.0, 25.2, 28.0 at the end). No full CI, no repeat loops;
+the author's own gate evidence (`task-1859`, `task-1923`, `task-1903`) was not used.
