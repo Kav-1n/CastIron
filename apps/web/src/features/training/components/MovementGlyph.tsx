@@ -4,7 +4,7 @@
  * - `MovementGlyph`: the bare decorative SVG, a filled solid silhouette coloured only by `currentColor`
  *   (no stroke), so it follows the text colour in light, dark, increased contrast and forced colours.
  * - `ExerciseGlyphBadge`: the glyph centred in the round disc of the picked Graphite Grid look (a sunken disc
- *   with a 1 px border). The figure measures 70 to 75 % of the disc (`GLYPH_SIZE_FOR_DISC`). Decorative: the
+ *   with a 1 px border). The figure measures 65 to 75 % of the disc (`GLYPH_SIZE_FOR_DISC`). Decorative: the
  *   row or header it sits in names the exercise.
  *
  * The disc is sized in px, not rem, so it keeps its proportion to the px-sized glyph when the user zooms text
