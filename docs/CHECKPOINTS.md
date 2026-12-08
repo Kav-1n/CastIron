@@ -1158,3 +1158,206 @@ Newest last. One entry per milestone: what changed, where, and verification.
   run 3.4 GB.
 - Task branches B7c, B5b-1, B5c and B5b-2 were fast-forwarded to their `origin/wip/*` snapshots and pushed; server
   worktrees for them and B6a are ready. Next: B6a re-review 1, B7c branch CI, and the F2 nutrition re-dispatch.
+
+## 2026-12-07 22:35 UTC — CPU rules, shared queue, stacked start of B8/B6b-1/B7b, new estimate
+
+- **Server CPU rules (owner, 21:42 UTC; no server upgrade):** every heavy run of both projects (full CI, Playwright
+  runs of more than one spec, coverage, repeat loops) waits in one shared queue,
+  `/home/kav1nraavii/orca/shared/heavy.sh` (two slots server-wide, first come first served, niced, exit 75 under
+  10 GB free; SRV-heavy-queue, `ctx_9aba7ddee994`). `bb16001` caps Playwright and Vitest at 2 workers in their configs
+  and adds `npm run lint:changed` and an incremental typecheck; `5afbc45` turns `scripts/heavy.sh` into a wrapper of the
+  shared queue. AGENTS.md has the rules; NotEnoughNotes switched at 21:59 UTC (their `8d71b7d`). Running workers were
+  told.
+- **Reporting:** Kavin's questions, decision gates and status updates go to `bot:Elilarasi` from 22:00 UTC.
+- **B6a re-review 1** (claude-opus-5-5, `bd96b2a`): FIX NEEDED. All 12 first-round items are fixed; 7 new issues (1
+  major: on the pad, taps right after Next still reach the weight field until the commit resolves, so 85×6 can be
+  stored as 6×10 or 85×56; 2 minor, 4 nit). Integration `bb16001` merged into the branch as `2fc94e0` (lint and
+  typecheck clean); fix round 2 dispatched to gemini-4-neon at 22:02 (`ctx_59f1232b20d9`, port 4945).
+- **Stacked start (22:10):** B8 (gemini-4-carbon, `ctx_97985e6f4eb8`), B6b-1 (gemini-4-neon, `ctx_bfa8bd23ffb0`) and
+  B7b (claude-sonnet-5-5, `ctx_6f64853eb0fb`) build on B6a's branch at `2fc94e0` instead of waiting about 5–6 hours
+  for B6a's fix round, re-review and merge. B6a's open issues are inside its logger, not in its exports or seams. Each
+  merges integration once B6a lands. Bundle at `2fc94e0`: 189.47 KB gzip, so eager allowances are 1.0 KB for B6b-1
+  and B7b and 1.5 KB for B8.
+- **Seam answers:** B6b-1 (22:12, msg_799e68741874): it may update B7a1's onboarding tests for the 6-step flow, add an
+  optional footer seam and a summary line to the onboarding slot API, hide the program step for the Nutrition focus,
+  add a hub seam (extra sections from `hub/sections.ts`, Routines and Programs in quick access, desktop sub-nav order)
+  and mount the manual pause control in `ExerciseDetailView.tsx`. B5b-2 (22:18): +2.18 KB gzip accepted, keeping all 6
+  palette commands; about 1 KB of it is Vite's preload-dependency list for the new lazy route, recorded as a
+  project-wide follow-up. B8 (22:20): a lazy `loadUpdateDeferral` contribution (the hook loads only while an update
+  waits; pending defers, a failed load logs and does not block), additive codes in `sync/account.ts`
+  (`payloadTooLarge`, recoverFinish 401 → `expired`), and two-step account flows (the single B4b call on step 1, the
+  mandatory kit on step 2, with a navigation guard until the kit is confirmed).
+- **B5c** built (claude-sonnet-5-5, `d4b4597`; final CI: unit 3,325 passed, coverage 96.31% lines, E2E 481 passed with
+  2 K24 failures in `shell.spec.ts`, bundle +0.41 KB). Integration merged as `6bd2740`; review by gemini-4-neon at
+  22:16 (`ctx_571fb0b59a8b`, port 4960). **B7c** is in review (gemini-4-neon, `ctx_9e0d174b0059`); **B5b-1** is in its
+  final gate; **B5b-2** is building.
+- **K24 on the server:** `shell.spec.ts:133` fails in iphone-webkit even alone on `5afbc45` (Escape pressed before the
+  palette's search input has focus). Waiting for that focus fixed iphone-webkit, but desktop-webkit then failed 2 of 2
+  at `:171` (focus not back on the Add button after typing and Escape), while a probe that kept frames running passed.
+  K24-shell (claude-sonnet-5-5, `ctx_4545aec210da`, worktree `k24-shell-focus`, port 4957) is finding the root cause
+  and fixing `:92` and `:133`, and the app if focus return is really broken.
+- **Estimate (reply to Kavin's question, 22:04 UTC):** feature-complete Tue Dec 8 16:00 to Wed Dec 9 00:00 UTC; ready to
+  deploy Wed Dec 9 08:00–18:00 UTC, about 10–15 hours later than the morning estimate because of the 10:10 stop and the
+  server move. Main risk: fix rounds on the critical path (B6a → B6b-1 → B6b-2 → Q1 fixes), then queue waits.
+- **Bundle watch:** integration is at 184.09 KB of 200 KB. B6a adds about 5.4 KB, and the open allowances leave about
+  2 KB or less for the Q phase, so a project-wide trim of the preload-dependency lists is planned after B8 merges.
+
+## 2026-12-07 23:05 UTC — B5c and B7c fix rounds, preload-list trim started, review CI rule
+- **B7c** review (gemini-4-neon, `600f622`): FIX NEEDED, 0 blocker, 2 major (K33 `isPending` on buttons that close a
+  dialog or unmount their card; palette Accept/Keep writing duplicate check-ins), 6 minor, 4 nit. Integration
+  `b594681` merged as `e972327`; fix round 1 (claude-sonnet-5-5, `ctx_7fb8f7b9b86c`) committed its fixes by 22:51
+  and is in its final gate.
+- **B5b-1** built (`a3ffa1d`; gate on `4ce70dc`: unit 3,190 passed, E2E 506 passed with 3 K24 failures that pass
+  alone or are `shell:133`, bundle 185.30 KB, +1.21 KB). Review (gemini-4-neon, `ce27d0a`, targeted checks under the
+  new rule): FIX NEEDED, 1 blocker (a live shape check found that search.openfoodfacts.org returns `brands` as an
+  array of taxonomy tags, so every branded search hit was dropped; the composed fixture had a string), 3 major, 4
+  minor, 4 nit. Fix round 1 by claude-sonnet-5-5 (`ctx_674d148cc4f2`).
+- **B5c** review (gemini-4-neon, `8effd6e`): FIX NEEDED, 0 blocker, 2 major (a quadratic regex in the extractor,
+  120–287 ms on 10,000-character answers; energy labels left in food names, breaking Numbers-light), 3 minor, 2 nit;
+  its full CI was green. Fix round 1 by claude-sonnet-5-5 (`ctx_14349df2557f`).
+- **B7b** bundle: about +3.15 KB accepted (a 1.70 KB floor plus 1.45 KB from Rolldown moving `training/hosts.tsx`
+  into its own initial chunk once another feature's lazy chunk imports MuscleMap or ExerciseHistoryPanel).
+- **BND-preload** (gemini-4-carbon, `ctx_3f76a6fe735f`, worktree `bundle-preload`): Vite's preload-dependency lists
+  cost about 5.15 KB gzip of the 184.09 KB initial route, and 30–60% of their entries are chunks already in it.
+  The open allowances would otherwise reach about 200.6 KB. Until it merges, growth from those lists or the hosts
+  split doesn't count against a task's cap.
+- **Review CI rule:** with 8 runs in the shared queue at 22:52 (about 2 hours to drain), a reviewer skips the full
+  CI when the author's final gate ran on the same app code, and runs targeted checks instead. The coordinator's
+  full gate after each merge stays, so every merged tree still passes one independent full CI.
+- **K24-shell:** fix `2acdaaf` (focus return no longer depends on frames; Escape closes the palette before focus
+  arrives) is in its `--repeat-each=5` check.
+
+## 2026-12-07 23:35 UTC — B5b-2 in review; a pkill killed every Playwright run on the server
+- **Incident:** at 23:11:43 the B7b worker ran `pkill -f "playwright test"` in its worktree. It matched every Playwright
+  process on the server and killed B6a's final CI during E2E (format, lint, typecheck, coverage with 3,131 tests and
+  93.77% lines, test:scripts, build, check:bundle at 189.48 KB, audit and all desktop-chromium E2E had passed), the
+  K24-shell repeat check waiting in the queue, a NotEnoughNotes recheck and B5b-2's WebKit rerun. Two minutes later the
+  B5b-1 fixer killed by a narrower pattern and by port. About an hour of shared queue time was lost. AGENTS.md now says
+  to kill only processes you started (`82475f6`); every running worker, the review template and the NotEnoughNotes
+  coordinator have the rule. B6a's passed stages plus an E2E rerun on the same commit count as its final gate; K24-shell
+  re-queued its check.
+- **B5b-2** built (`612d241`; gate on `6336bb9`: unit 3,233 passed, bundle +2.18 KB as approved, audit clean; E2E 485
+  passed, 54 skipped, 4 WebKit failures outside its specs that pass alone, except `shell:133` on iphone-webkit, which
+  fails the same way on plain integration). Review by gemini-4-neon (`ctx_3ca065aa7243`, port 4962, targeted checks).
+- **Merge note:** B5b-1 types `HistoryState.prefillCustomFood` as `PrefillCustomFood` and B5b-2 as `unknown`; TypeScript
+  rejects two types for one merged interface property (TS2717), so the B5b-2 merge makes both `unknown` (B5b-2 validates
+  the router state anyway). The reviewer checks that what B5b-1 writes is what B5b-2 reads.
+
+## 2026-12-07 23:55 UTC — B6a, B7c and B5c in re-review; B5b-2 needs fixes; fix rounds skip the full CI
+- **B6a** fix round 2 done (`be8e148`; fixes `4521362`, tests `260ea76`). Its gate: every CI stage on `260ea76` that ran
+  before the 23:11 pkill (coverage 93.77% lines, bundle 189.48 KB, all desktop-chromium E2E), then the three training
+  specs alone on both WebKit projects (31 passed, 0 failed). Re-review 2 by claude-opus-5-5 (`ctx_f2b8d29f6d8e`).
+- **B7c** fix round 1 done (`2cc4ea7`; all 12 issues fixed; full CI green except the known `shell:133` on
+  iphone-webkit; bundle 184.82 KB). Re-review 1 by gemini-4-neon (`ctx_301b9f1cb5f7`).
+- **B5b-2** review (gemini-4-neon, `612d241`): FIX NEEDED, 0 blocker, 3 major (Scan on an existing custom food
+  returns to the new-food form, so Save makes a duplicate; the editor header crushes the title at 320 px, failing
+  WCAG 1.4.10; the recipe size guard measures a record that differs from the one Save writes), 4 minor, 1 nit. The
+  B5b-1 seam check passed: every field B5b-1 writes is what B5b-2 reads. Fix round 1 by claude-sonnet-5-5
+  (`ctx_1eb89b38e7f0`).
+- **B5c** fix round 1 done (`a8f6c59`; all 7 issues fixed). The extractor's regexes are linear now: at most 57 ms
+  on 1,100 lines and 21 ms on hostile 10,000-character answers, against 106–538 ms before; the fixer found and fixed
+  three more quadratic regex families. Targeted checks passed; bundle unchanged at 184.30 KB. Re-review 1 by
+  gemini-4-neon (`ctx_c8131f230979`, targeted checks).
+- **Fix rounds skip the full CI (23:50):** with about 2.5 hours of runs in the shared queue, a fix round ends with
+  targeted checks, and so does its re-review. The coordinator's full CI on the merged result, run through the queue
+  before anything is pushed, is the pre-merge gate (AGENTS.md: full CI once, at the pre-merge gate). B5c dropped its
+  queued run; B5b-1's run was already in a slot.
+- **Batch merge plan:** around 01:00–02:00 UTC, the branches that are ready (B6a, B7c, K24-shell, B5b-1, B5b-2,
+  B5c) merge one by one, each its own merge commit with lint and typecheck after it, then one full CI on the result
+  before the push.
+
+## 2026-12-08 00:01 UTC — B7c passes re-review 1; batch 1 CI queued
+- **B7c** re-review 1 (gemini-4-neon, `b989259`): PASS, all 12 issues fixed; 0 blocker, 0 major, 0 minor, 1 nit (the
+  palette's Accept and Keep say "still loading" when loading failed; nothing is written; for the polish task). Targeted
+  checks: targets unit 184 passed, bundle 184.82 KB, check-in E2E desktop-chromium 22 passed and iphone-webkit 21
+  passed, 1 skipped. It merges in the main checkout now and is pushed with batch 1.
+- **Batch 1 CI queued at 23:59** (ticket 39 of the shared queue, 7 runs ahead, start about 02:00 UTC). It runs
+  `npm run ci` on the main checkout as it is when the slot arrives and logs the commit it tested. Branches merge
+  locally as they pass; nothing is pushed until the CI is green. K24-shell (its `shell.spec` repeat check passed 255
+  of 255 in the three projects) has its own CI queued (ticket 37) and joins batch 2, because its fix changes
+  `ui/focusRestore.ts`, which every modal uses.
+
+## 2026-12-08 00:16 UTC — B6a passes re-review 2; B6a and B7c merged locally for batch 1
+- **B6a** re-review 2 (claude-opus-5-5, `d452a61`): PASS, all 7 issues fixed; 1 new minor (add, tick, delete, add,
+  tick, then Undo puts two live sets on one order; no data loss) and 1 nit (Previous on an added row). Merged in the
+  main checkout as `4e4b9e3` (no conflicts; lint:changed and typecheck clean); the critical path B6a → B6b-1 →
+  B6b-2 → Q1 moves on. Fix round 3 (gemini-4-neon, `ctx_9a411fbdd648`, targeted checks) fixes the minor and the nit
+  and merges as a follow-up.
+- **B7c** merged in the main checkout as `b45c2ad` (no conflicts; lint:changed and typecheck clean).
+- **B5c** re-review 1 (gemini-4-neon, `c56d19d`): FIX NEEDED, 0 blocker, 1 major (three more regexes still
+  backtrack quadratically, up to 1,211 ms on 10,000-character inputs), 1 minor (a timing bound that can flake under
+  coverage), 1 nit (no-colon energy labels). Fix round 2 (claude-sonnet-5-5, `ctx_841b4948e7cd`) also audits every
+  regex, adds a per-character sweep test and times the extractor in JavaScriptCore, so this class of bug closes.
+- **B5b-2** fix round 1 done (`1423d68`, all 8 issues; targeted checks green; bundle unchanged). Re-review 1 by
+  gemini-4-neon (`ctx_0613f0a23636`).
+- **B5b-1** fix round 1: its full CI ended with 6 WebKit failures (four known flaky tests and two in its own Open
+  Food Facts spec); the worker reruns them alone before it reports.
+- **Batch 1 CI** (ticket 39) now expected to start about 02:30 UTC; status sent to Elilarasi (msg_e39115c2162a).
+
+## 2026-12-08 00:22 UTC — B6a fix round 3 merged locally; B5b-1 in re-review; the batch CI gets its own worktree
+- **B6a** fix round 3 (gemini-4-neon, `535d659`): a deleted added set's order is retired, so Add set never reuses an
+  order that Undo can restore, and an added row takes Previous after the planned sets of its kind; 3 regression
+  tests, targeted checks and the reviewer's probes green. The coordinator reviewed the diff and merged it as
+  `a9a713f` (lint:changed and typecheck clean); it goes out with batch 1.
+- **B5b-1** fix round 1 done (`cb7fd60`, all 12 issues; its CI's 6 WebKit failures passed alone). Re-review 1 by
+  gemini-4-neon (`ctx_decfa449d3d9`), targeted checks.
+- **Batch CI:** `ci-batch.sh` now tests the main checkout's HEAD in the coordinator's own worktree `ci-batch`
+  (nested in Orca), so merges no longer pause while it runs. The queue moved faster than expected: ticket 39 was
+  second in line at 00:18. B6b-1, B7b and BND-preload left the line early (B6b-1 adds coverage tests, B7b a
+  formatting pass and a guard for coverage runs, BND-preload checks unit-test timeouts at load 31–37); each queues
+  again.
+
+## 2026-12-08 00:39 UTC — Batch 1 CI stopped on a unit timeout; B5b-2 and B5b-1 merged locally; B5c in re-review 2
+- **Batch 1 CI** (00:19–00:26 UTC on `a9a713f`): format, lint and typecheck passed; the unit stage failed one of
+  3,238 tests (`Shell.test.tsx`, the /settings case: `findAllByRole` gave up at Testing Library's 1 s default
+  while the lazy settings host loaded, load about 27). The same file passes alone (664 ms). The chain stopped
+  there, so nothing was pushed. The coordinator's `38a89a3` gives async queries 5 s and web tests 20 s (worker
+  CIs lost runs to the same timeouts; a query that never finds its element still fails), and `ci-batch.sh` v3
+  runs every CI stage and goes on after a failed one, so one flaky test no longer hides the E2E result. Batch 2
+  (ticket 44) gates B7c, B6a, B5b-2 and B5b-1.
+- **B5b-2** re-review 1 (gemini-4-neon, `4a33ca3`): PASS, all 8 issues fixed, no new issues. Merged as `8191f5a`
+  (no conflicts; lint:changed on 58 files and typecheck clean). B5b-1's merge makes its `prefillCustomFood`
+  declaration `unknown` (TS2717); B5b-2's validator reads the shape B5b-1 writes.
+- **B5c** fix round 2 done (`238c359`): the last three quadratic regexes became single-character matches and
+  reverse scans, with a per-character sweep test; slowest input 12.1 ms in V8 and 78 ms in WebKit. Re-review 2 by
+  gemini-4-neon (`ctx_b81e44a9ca9f`).
+- **B5b-1** re-review 1 (gemini-4-neon, `5a02475`): PASS, all 12 issues fixed, 3 nits for the polish task.
+  Merged as `075c3cc`. One conflict, the serving picker's banner in `AddFoodPage.tsx`: an Open Food Facts
+  result keeps its own banner (check-label plus the ODbL line), any other non-custom food gets B5b-2's
+  `CheckLabelBanner` when its label looks implausible. `prefillCustomFood` typed `unknown` (TS2717). After the
+  merge: typecheck and lint:changed clean, 17 nutrition unit files 206/206 passed.
+- **B8 ruling:** reloading or bookmarking `/data` (Export & Import) returned 404 because the server and the
+  service worker treated the exact path `/data` as a data-file path. B8 makes exact `/data` navigations get
+  the app shell in `apps/server/src/spa.ts` and `apps/web/src/db/dataRoutes.ts`; `/data/` and `/data/*` stay
+  file-only 404s, and so does a non-navigation request to `/data`. B8 adds routing tests and an E2E reload;
+  Q2 reviews the change.
+
+## 2026-12-08 00:51 UTC — K24-shell and B5c merged locally; B6b-2 started
+- **K24-shell** (claude-sonnet-5-5, note `4c41afa`): the two WebKit `shell.spec.ts` failures were app bugs.
+  Escape pressed before the palette's search input took focus landed on `<main>` and was dropped, and the
+  two-frame focus restore ran late under load and pulled focus back to the previous opener. `ui/focusRestore.ts`
+  now restores at once and retries on DOM changes for at most 1 s; `app/commands.tsx` closes the palette and the
+  shortcuts dialog on Escape from the page behind them. Repeat check 255 of 255; full CI green with all 444 E2E
+  tests passing and no rerun. The coordinator reviewed the root cause and the diff and merged it as `ed948f1`
+  (no conflicts; lint:changed, typecheck, 35 unit tests clean). K24 in KNOWN_ISSUES updated. Batch 2 gates it.
+- **B5c** re-review 2 (gemini-4-neon, `25098cd`): PASS, all three issues fixed, 1 nit for the polish task (bound
+  `TOTAL_FIRST_WORD`'s outer repeat). Merged as `bb8cd80`, keeping every side in nutrition `routes.tsx`
+  (`[addRoute, scanRoute, askAiRoute]`) and `add/MultiAddPanel.tsx`; checks after the merge clean. With it, every
+  nutrition build task (B5a, B5b-1, B5b-2, B5c) is in the main checkout.
+- **B6b-1** final CI stopped at typecheck (a missing prop in one of its test files, fixed in `267ebfd`) and lost
+  its place in the queue (now ticket 48, start about 03:00 UTC). To keep the critical path moving, B6b-1 pushed
+  its note (`bbb69cb`, with a Seams for B6b-2 section), and **B6b-2** started at 00:50 stacked on B6b-1's branch
+  at that commit (gemini-4-neon, `ctx_ea9dac283820`, port 4990). B6b-1's CI and review go on in parallel.
+
+## 2026-12-08 01:01 UTC — Batch 2 CI running; B6b-1 review in parallel with its CI
+- **Batch 2** (ticket 44) started at 00:57, earlier than estimated, on `f5a09b7`: B7c, B6a with fix round 3, the
+  test-timeout fix, B5b-2, B5b-1, K24-shell and B5c.
+- **Second batch worktree:** `ci-batch.sh` v3.1 takes its worktree and port from `CI_BATCH_WT` and `CI_BATCH_PORT`, and
+  a second detached worktree `ci-batch-b` (port 4957) is ready, so **batch 3** waits in the queue already (ticket 49,
+  start about 03:30). It tests HEAD when its slot comes, so the merges done by then go with it.
+- **B6b-1 review** (claude-sonnet-5-5, `ctx_4492d0df6b00`) runs on the note commit `bbb69cb` while B6b-1's CI waits for
+  its slot (ticket 48); B6b-1 changes no code until that CI ends. If the review passes and B6b-1 merges before ticket 48
+  starts, batch 3 covers it.
+- **B7b** final CI ended with failures only in WebKit `shell.spec.ts`, which K24-shell fixed on the integration branch;
+  B7b reruns the file alone, then merges integration (B7c is in: its card moves to `useTdee`) before its review.
+  **BND-preload** runs its final CI (ticket 43).

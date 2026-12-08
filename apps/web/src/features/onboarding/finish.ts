@@ -118,7 +118,7 @@ async function slotOps(
   const ops: WriteOp[] = [];
   for (const slot of activeSlotsForDraft(draft, slots)) {
     if (slot.commit === undefined) continue;
-    const slotWrites = await slot.commit(draft.slots[slot.id]);
+    const slotWrites = await slot.commit(draft.slots[slot.id], { units: draft.units });
     for (const op of slotWrites) {
       if (op.table === 'settings' || op.table === 'targets') {
         throw new Error(

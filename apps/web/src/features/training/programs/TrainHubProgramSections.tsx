@@ -81,7 +81,10 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
 
   const routinesById = useMemo(() => new Map((routines ?? []).map((r) => [r.id, r])), [routines]);
 
-  const upNext = useMemo(() => resolveUpNext(activeProgram, today), [activeProgram, today]);
+  const upNext = useMemo(
+    () => resolveUpNext(activeProgram, today, undefined, ctx.completedWorkouts),
+    [activeProgram, ctx.completedWorkouts, today],
+  );
 
   // When a workout is already active, `PrimaryActionSection` renders the Resume banner instead.
   if (ctx.activeWorkout) {
@@ -158,6 +161,11 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
             await undo();
           },
         },
+      });
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        message: err instanceof Error ? err.message : 'Could not skip day.',
       });
     } finally {
       setSkipping(false);
@@ -397,6 +405,11 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
     try {
       const created = await startWorkoutFromRoutine({ routine, readiness });
       void navigate({ to: '/train/workout/$id', params: { id: created.id } });
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        message: err instanceof Error ? err.message : 'Could not start workout.',
+      });
     } finally {
       setStartingId(null);
     }
@@ -464,6 +477,12 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
         onStarted={(workout) => {
           void navigate({ to: '/train/workout/$id', params: { id: workout.id } });
         }}
+        onError={(err) => {
+          pushToast({
+            variant: 'error',
+            message: err instanceof Error ? err.message : 'Could not start workout.',
+          });
+        }}
       />
 
       <ReadinessPromptSheet
@@ -488,10 +507,13 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
 }
 
 /** Desktop right-column "Active Program" summary card (`screens/train.md` lines 58–62). */
-export function HubDesktopActiveProgramSection() {
+export function HubDesktopActiveProgramSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
   const activeProgram = useActiveProgram();
   const today = todayDay();
-  const upNext = useMemo(() => resolveUpNext(activeProgram, today), [activeProgram, today]);
+  const upNext = useMemo(
+    () => resolveUpNext(activeProgram, today, undefined, ctx.completedWorkouts),
+    [activeProgram, ctx.completedWorkouts, today],
+  );
 
   if (!activeProgram) return null;
 

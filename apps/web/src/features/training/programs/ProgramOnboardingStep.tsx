@@ -21,7 +21,7 @@ import { ToggleButton } from '@/ui/ToggleButton';
 import { GymEquipmentChecklist } from '../components/GymEquipmentChecklist';
 import { GYM_PRESET_LABELS } from '../copy';
 import { useGyms, useSubstitutionLookup } from '../gyms';
-import { PG8_PROGRAM_COPY } from '../progression/copy';
+import { PG8_PROGRAM_COPY, PROGRAM_COPY } from '../progression/copy';
 import {
   evaluateTemplateForGym,
   recommendTemplateForGym,
@@ -273,6 +273,16 @@ export function ProgramOnboardingStep({ value, onChange, setValid }: OnboardingS
             {recommendedEval.fitLine}
           </p>
 
+          {recommendedId === '531' ? (
+            <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+              {PROGRAM_COPY.onboardingDefault531Note}
+            </p>
+          ) : recommendedId === 'gzclp' ? (
+            <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+              {PROGRAM_COPY.onboardingDefaultGzclpNote}
+            </p>
+          ) : null}
+
           {recommendedEval.allSwaps.length > 0 ? (
             <div className="flex flex-col gap-1 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-2.5">
               <span className="text-[length:var(--text-xs)] font-semibold text-fg-muted">
@@ -334,6 +344,15 @@ export function ProgramOnboardingStep({ value, onChange, setValid }: OnboardingS
                   >
                     {ev.fitLine}
                   </span>
+                  {ev.offered && spec.id === '531' ? (
+                    <span className="text-[length:var(--text-xs)] text-fg-muted">
+                      {PROGRAM_COPY.onboardingDefault531Note}
+                    </span>
+                  ) : ev.offered && spec.id === 'gzclp' ? (
+                    <span className="text-[length:var(--text-xs)] text-fg-muted">
+                      {PROGRAM_COPY.onboardingDefaultGzclpNote}
+                    </span>
+                  ) : null}
                 </div>
 
                 <Button

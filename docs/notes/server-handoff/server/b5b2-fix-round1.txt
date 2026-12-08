@@ -1,0 +1,65 @@
+B5b-2 fix round 1. The independent review (docs/notes/B5b-2-review.md, commit 7e7f1b2 on your branch Kav1n/b5b2-library, by gemini-4-neon) says FIX NEEDED: 0 blocker, 3 major, 4 minor and 1 nit. Fix all 8. Read the review in full first: each issue has the place, what is wrong, the evidence (reviewer probes in /tmp/b5b2-review/, which you may reuse) and a suggested fix. Your task file is docs/task-specs/B5b-2.md with _feature-common.md and _build-common.md, and docs/notes/B5b-2.md is your hand-off note. Their rules still hold where this brief doesn't replace them.
+
+Server facts (you run on the Linux build server; these replace every Windows instruction in the spec files):
+- Your worktree is /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b5b2-library, branch Kav1n/b5b2-library, HEAD 7e7f1b2. npm ci has run there.
+- Every bash session first runs: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4962
+- Your branch already contains integration 5afbc45 (merge cc5aaef). Integration has moved only in docs and AGENTS.md since then. Don't merge it.
+- Push after each meaningful commit: git push origin HEAD:Kav1n/b5b2-library. Never rewrite or force-push history.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server: every full npm run ci, full E2E run, Playwright run of more than one spec file, coverage run and repeat or flake loop goes through /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh (for example `heavy.sh timeout 3600 npm run ci`). This round needs none of them (see Testing).
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. While building, check only what changed: npm run lint:changed, npm run typecheck (incremental after its first run), the unit tests of the files you touch, and single E2E specs (one spec file per run).
+4. Run long WebKit runs under nice -n 10. Run WebKit only where a check needs Safari behaviour, and --project=desktop-chromium otherwise.
+5. E2E runs against one production build: npm run build once, then the specs. Never start a dev server for E2E.
+6. Kill only processes you started. Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed every Playwright run on the server. If a Playwright worker hangs after the last test, kill that PID only after checking that /proc/<pid>/cwd is inside your worktree. If a stray process holds your port, tell the coordinator.
+
+What to fix (details, probes and line numbers are in the review):
+1. [major] [Scan] on an existing custom food sends the scanner returnTo=/food/library/foods/new, so the edit becomes a new food (FoodEditor.tsx:45, 96-114, 157-165).
+   - The kept draft is keyed by the route path of the form being edited: /food/library/foods/<id>, or /food/library/foods/new. onScan returns to that same form: an existing food keeps its id (and q and archived, if set); new keeps fixEntryId and the outer returnTo, dropping returnTo when the URL would pass RETURN_TO_MAX, as now.
+   - The useState initializer recalls the kept draft first, for both new and stored, and applies a valid ?barcode= on top of it. Without a kept draft it falls back as now: stored, else prefill, else empty (a ?barcode= on a stored food with no kept draft only fills an empty Barcode field, like fillEmpty does for new).
+   - The kept draft is used once: drop it after it is recalled (in an effect, not in the initializer, so StrictMode's double render still finds it), and on Save and on Cancel, for new and for stored alike.
+   - Save after the round trip updates the same record: no duplicate food, and the edits made before Scan survive.
+2. [major] The editor's sticky header crushes the title at 320 px ("Ne / w..", EditorShell.tsx:31-47). This fails WCAG 1.4.10 Reflow.
+   - Required outcome: at every width from 320 px up, the title of each editor ("New recipe", "New custom food", "New saved meal", and a stored item's name) is readable with no word broken in the middle. Where it doesn't fit beside Back and Save, it moves to its own full-width row below them (Back on the left, Save on the right). Long stored names may still clamp to two lines, because the full name stays in the Name field.
+   - The reading order stays Back, title, Save. The 44 by 44 targets and the desktop layout (lg and up, no Back) stay as they are.
+   - Extend the 320 px reflow test in e2e/nutrition-library-layout.spec.ts so it fails on the current header (for example, the h2 is not clamped and each word renders whole). Recapture the 320 and 390 screenshots of the three editors into .shots/B5b-2-fix/.
+3. [major] The recipe size guard measures a record that differs from the one Save writes, and ItemsSection hides the too-large text at the item cap (RecipeEditor.tsx:83-94, ItemsSection.tsx:112-116).
+   - When the draft validates, the guard that enables Save measures exactly what Save will put, in RecipeEditor and in MealEditor (FoodEditor already measures result.fields plus the id). Build that record in one function that both the guard and submit use, so they can't drift. The probe for growing edits (fitsWith, used before adding an item) uses the parsed servings and cooked weight when they parse, and the stand-ins (1 and null) only when they don't.
+   - ItemsSection shows the cap text when the list is full and the too-large text when the record doesn't fit, independently: both when both apply.
+   - Tests: a recipe just under 40,960 bytes that goes over when servings and cooked weight are typed (Save disabled, nothing written, the too-large text shown), and a 50-ingredient recipe and a 30-item meal that go over 40 KB (both texts shown).
+4. [minor] Browser Back and Forward on the library list fight the URL's ?q= (LibraryPage.tsx:45-59).
+   - Follow B5a's pattern in add/AddFoodPage.tsx (the search box's urlQuery, draft.base and draft.written, around lines 200-265; B5a fix-round item 5): a q that arrives from outside, through Back, Forward or a link, replaces the typed text and is not written back.
+   - Test it: a component test, or an E2E step that types a query, opens an item, goes back and checks both the box and the URL after the debounce.
+5. [minor] "Fix → save as my food" from the Diary and from Add Food drops the barcode, and the Diary also drops gPerMl (diary/DiaryPage.tsx checkLabelSlots, around line 121; add/AddFoodPage.tsx, the CheckLabelBanner source, around line 740).
+   - Add one helper, barcodeFromFoodKey(foodKey), in library/foods/barcode.ts: for upc: and off: keys it returns the GTIN-14 from core normalizeGtin (an off: code that doesn't validate gives null), and null for every other key. Use FOOD_KEY_PREFIX from @castiron/core/schema rather than string literals. Unit tests: a upc: key, a 13-digit off: key, an off: key with a bad check digit, and a usda: and a custom: key.
+   - DiaryPage passes barcode and gPerMl: snapshotDensity(entry) (core nutrition). AddFoodPage passes barcode. Both only add fields to the FixSource object; change nothing else in those files.
+6. [minor] In "Per serving (label)" mode, Add portion allows a 20th extra row (FoodFields.tsx:332, 342). Use PORTIONS_MAX - 1 in serving mode and PORTIONS_MAX in per-100 mode, for the disabled state and for the limit text. Test both modes.
+7. [minor] Test gaps:
+   - [FD-5] in e2e/nutrition-library.spec.ts: create a food with a g basis and gPerMl, log it in ml, and check the resolved grams and the energy (the reviewer's probe P3: 100 ml at 1.5 g/ml of 200 kcal per 100 g gives 150 g and 300 kcal).
+   - Prefix the Numbers-light test in e2e/nutrition-library-layout.spec.ts (line 191) with [WB-2].
+   - Component tests for the [Scan] round trip on new, on the Fix flow (fixEntryId and returnTo kept) and on an existing food (issue 1).
+   - Component tests for the DiaryPage check-label slot and the AddFoodPage picker banner (both carry the barcode, issue 5), the Mine tab's library links, and Multi-Add's "Create food". Put them in new test files (for example diary/DiaryPage.checkLabel.test.tsx, add/AddFoodPage.library.test.tsx, add/MultiAddPanel.createFood.test.tsx): B5b-1 and B5c also edit add/ files, and new files can't conflict.
+   - An ItemPicker component test is welcome but not required (the E2E covers it).
+8. [nit] Import RECIPE_INGREDIENTS_MAX and SAVED_MEAL_ITEMS_MAX from core instead of the local copies; use barcodeText(food.barcode) in draftFromFood; add Number.isFinite to keepSearch (routes.tsx:49); rename LIBRARY_COPY.restoredFood to restoredItem.
+
+Scope:
+- Allowed: the Allowed paths in docs/task-specs/B5b-2.md (library/**, your additive edits in add/AddFoodPage.tsx, add/MultiAddPanel.tsx, diary/DiaryPage.tsx and diary/EntryEditSheet.tsx, your lines in the nutrition index.ts), the new component test files above, e2e/nutrition-library*.spec.ts, e2e/nutrition-library-records.ts, docs/notes/B5b-2.md and .shots/B5b-2-fix/.
+- Leave the HistoryState prefillCustomFood declaration in library/CheckLabelFix.tsx as it is (unknown). B5b-1 declares the same field with its own type; the coordinator makes both unknown when the two branches merge (B5b-1 merges first).
+- B5b-1 and B5c are in fix rounds in parallel and also edit add/AddFoodPage.tsx (both) and add/MultiAddPanel.tsx (B5c). Keep your edits on your own lines; the coordinator joins the branches at merge.
+- Not allowed: ui/, app/, lib/, db/, sync/, packages/core, features/nutrition/routes.tsx, package.json, the lockfile and root configs. If a fix truly needs a file outside scope, ask me first.
+- Probes and screenshots go in /tmp or the gitignored .shots/.
+
+Testing (coordinator ruling, 2026-12-07 23:50: fix rounds skip the full CI; the coordinator's full CI on the merged result, run through the queue before anything is pushed to integration, is the pre-merge gate):
+- While building: the checks in rule 3, and npx vitest run apps/web/src/features/nutrition apps/web/src/workers/search.worker.test.ts.
+- At the end, outside the queue: npm run format:check, npm run lint:changed, npm run typecheck, the vitest run above, one npm run build plus npm run check:bundle, and these specs one file per run: e2e/nutrition-library.spec.ts, e2e/nutrition-library-layout.spec.ts, e2e/nutrition-diary.spec.ts and e2e/nutrition-add.spec.ts on desktop-chromium, plus e2e/nutrition-library-layout.spec.ts on iphone-webkit (the header at 320 and 390).
+- If a WebKit test times out in a spec B5b-2 doesn't touch, rerun it alone with --workers=1 and report both runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md). Don't chase e2e/shell.spec.ts:133 on WebKit: K24-shell is fixing it.
+- Console-guard allowances: add none.
+- check:bundle must PASS, with no Zod and no schema or tables module in the initial route. It was 186.28 KB gzip at 612d241 (the approved +2.18 KB over integration). These fixes live in lazy chunks, so the initial route should not grow; explain any growth over 0.1 KB.
+- The features/nutrition coverage threshold (80% lines) must hold: give new code tests. You don't need to run coverage; the coordinator's CI does.
+
+Hand-off:
+- Add a "Fix round 1" section to docs/notes/B5b-2.md: for each of the 8 issues, the commit, the test name(s) and what changed. Also the check results, the bundle number, the screenshots and any follow-ups.
+- Commit with clear messages (fix(nutrition): ..., test(nutrition): ..., docs(notes): ...), push, and leave the tree clean.
+- Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or docs/MODEL_ROUTING.md.
+- Finish with worker_done: commits, HEAD, the check results, the bundle number, and anything left unresolved and why.

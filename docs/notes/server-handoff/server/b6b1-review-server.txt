@@ -1,0 +1,59 @@
+Task: B6b-1 review (independent; read-only except docs/notes/B6b-1-review.md).
+
+You are the independent reviewer of task B6b-1 (Routines, programs, schedule, onboarding program step, Adapt for <gym>). The author (gemini-4-neon-high) built it stacked on B6a's branch and wrote docs/notes/B6b-1.md; read that note first (Outcome, Seams for B6b-2, Files Changed, Decisions, bundle, Story to Test Matrix). Your task file is
+docs/task-specs/reviews/B6b-1-review.md; read docs/task-specs/reviews/_feature-review-common.md first and do everything
+in both. Where your task file names a C:/Users/... worktree or a placeholder, use these:
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b6b1-review
+- Branch: Kav1n/b6b1-review (HEAD bbb69cb)
+- Base for the diff: 2fc94e0. Review git diff 2fc94e0...HEAD plus git log 2fc94e0..HEAD; 2fc94e0 is B6a's branch Kav1n/b6a-training at the commit B6b-1 started from (it had merged integration bb16001), so that diff is B6b-1's own work. B6a has since merged into integration with one more small fix round (logger/ExerciseSlotCard.tsx: retired set orders and the Previous column on added rows) that this branch does not have; the coordinator resolves that overlap when B6b-1 merges, so don't review B6a's code or that later fix.
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4945
+  (npm ci has already run in this worktree; use port 4945.) There is no scripts/env.ps1 step and no PowerShell rule
+  here. Build the fixture data bundles with npm run data:ensure if the app or E2E needs them.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+  1. Heavy runs wait in one shared queue for both projects on this server. Run your full gate, every Playwright run of
+     more than one spec file, coverage runs and repeat or flake loops through
+     /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+     runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place
+     in the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer
+     of about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+  2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+  3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed
+     lints only the files changed against the integration branch, and the typecheck is incremental.
+  4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+     --project=desktop-chromium otherwise.
+  5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+     Never start a dev server for E2E.
+- Full CI in reviews (coordinator ruling, 2026-12-07 22:55; it replaces the common file's "run the full CI" step).
+  The shared queue is the bottleneck, and the coordinator runs the full CI on the merged result anyway. Skip the full
+  CI when the author's final gate (see the author's note) ran on the same app code as the HEAD you review; later
+  commits that only merge integration tooling or docs, or only edit the note, count as the same. Instead run, outside
+  the queue: npm run lint:changed, npm run typecheck, the unit tests of the changed files, one npm run build plus
+  npm run check:bundle, and the task's E2E specs one spec file per run (desktop-chromium; WebKit where a check needs
+  Safari behaviour). Run the full CI through the queue only when that gate is missing, failed in a spec the task
+  touches, or ran on different app code. Say in your note which of the two you did and why.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec B6b-1 doesn't touch, rerun that test alone with --workers=1 and report both
+  runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Integration skips
+  the body-photos Blob tests in Linux WebKit (K30).
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths; ESLint ignores .shots/). Where your
+  task file asks you to copy a spec to "the OS temp dir", use /tmp. Commit only docs/notes/B6b-1-review.md, as
+  `docs(notes): B6b-1 review`, then push the branch: git push origin HEAD:Kav1n/b6b1-review
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- You review in your own worktree, b6b1-review: branch Kav1n/b6b1-review at B6b-1's note commit bbb69cb, with npm ci done. The author's worktree b6b1-programs is not yours: the author's full gate (heavy.sh ticket 48, probably starting about 03:00 UTC) runs there later on the same app code, and the author may then commit its CI totals to docs/notes/B6b-1.md. Never edit, build in or run tests in that worktree.
+- Full CI: skip it. The author's gate is queued on the same app code as your HEAD, and the coordinator's batch CI gates the merge; the coordinator tells you if the gate fails in code you reviewed. Run the targeted checks listed above: lint, typecheck, the unit tests of the changed files, one npm run build plus npm run check:bundle, and B6b-1's E2E specs one file per run (e2e/training-routines.spec.ts, e2e/training-programs.spec.ts and e2e/onboarding-flow.spec.ts on desktop-chromium, and on iphone-webkit where a check needs Safari or the phone layout). The integration branch has moved on since B6b-1 started, so lint with LINT_BASE=2fc94e0 npm run lint:changed, which lints exactly B6b-1's changed files.
+- The coordinator approved B6b-1's edits outside its Allowed paths (msg_799e68741874, 2026-12-07 22:12 UTC): the files under "Modified files outside Allowed paths" in the note (onboarding stepList.ts, finish.ts, OnboardingPage.tsx, pages.test.tsx, e2e/onboarding-flow.spec.ts, hub/TrainHubPage.tsx and exercises/ExerciseDetailView.tsx). They are not scope findings; do check that each edit does only what the note says.
+- B6b-2 is already building on bbb69cb and uses the seams in the note's "Seams for B6b-2" section (EXTRA_HUB_SECTIONS in hub/sections.ts, progression/copy.ts, the workout-start entry points in programs/actions.ts, program.schemeState and programToPutInput). Check that those seams work as described. If a fix you ask for changes one of them, say so in that issue, because B6b-2 then has to follow it.
+- The note's one open issue: programs.schemeState is a single sync merge unit, so concurrent offline edits to different keys inside it resolve by last write wins (the same class as K15). Judge whether that is acceptable for v1 with a KNOWN_ISSUES entry, or needs a change now.
+- The machine runs at a load of about 28 on 8 cores. K24-shell fixed the WebKit shell.spec.ts:92 and :133 focus failures in integration, but this branch does not have that fix: if those fail here, they are not B6b-1 findings.
+- Bundle rule: B6b-1 may add at most 1.0 KB gzip to the initial route. Its note reports 189.47 KB at 2fc94e0 and 190.40 KB at bbb69cb (+0.93 KB, with 0 zod or schema/tables modules in the initial route). Vite's preload-dependency lists make up 8.56 KB of that route, and their growth does not count against the allowance (BND-preload is trimming them). Reproduce the after total with npm run check:bundle and confirm the delta.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

@@ -13,5 +13,7 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
+    // Room for the 5 s async-query timeout set in src/test/setup.ts on the loaded build server.
+    testTimeout: 20_000,
   },
 });

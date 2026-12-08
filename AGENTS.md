@@ -80,6 +80,10 @@ macros, food database), and **improves on both** (do not clone them).
      server on that build); never start a dev server for E2E.
 
   The coordinator keeps `df -h /home` above 10 GB free and releases finished workers.
+- **Kill only processes you started.** Never kill by pattern or port: no `pkill`, `killall` or `fuser -k`. They hit
+  other workers' and the other project's runs (2026-12-07 23:11 UTC: one `pkill -f "playwright test"` killed every
+  Playwright run on the server). Kill a PID only after checking that `/proc/<pid>/cwd` is inside your worktree, or
+  stop your own background task. If a stray process holds your port, tell the coordinator.
 - Laptop-era briefs say `. .\scripts\env.ps1` and `$env:E2E_PORT = 'NNNN'`: use the bash lines above instead.
 
 ## Environment (Windows laptop, PowerShell 5.1) — no longer runs agents

@@ -415,4 +415,42 @@ describe('OnboardingPage', () => {
     expect(programs[0]?.templateId).toBe('fullBody3');
     expect(await listAll('routines')).toHaveLength(3);
   });
+
+  it('finishOnboarding passes draft units to slot commit even when Units was skipped (en-US lb draft + 5/3/1)', async () => {
+    // Settings in IndexedDB still have default kg (Units step was skipped without calling saveUnits).
+    expect((await getSettings()).units.mass).toBe('kg');
+    const lbDraft = emptyDraft('en-US');
+    expect(lbDraft.units.mass).toBe('lb');
+
+    await finishOnboarding({
+      ...lbDraft,
+      focus: 'strength',
+      skippedProfile: true,
+      skippedGoal: true,
+      slots: {
+        program: {
+          experience: 'experienced',
+          daysPerWeek: 4,
+          presetId: 'fullGym',
+          equipment: ['barbell', 'dumbbell', 'cable', 'machine', 'kettlebell', 'band'],
+          apparatus: ['bench', 'rack', 'pullupBar'],
+          templateId: '531',
+          decision: 'use',
+        },
+      },
+    });
+
+    expect((await getSettings()).units.mass).toBe('lb');
+    const programs = await listAll('programs');
+    const prog531 = programs.find((p) => p.templateId === '531');
+    expect(prog531).toBeDefined();
+    const tms = (
+      prog531?.schemeState as
+        { trainingMaxes?: Record<string, { value: number; unit: string }> } | undefined
+    )?.trainingMaxes;
+    expect(tms?.['squat']).toEqual({ value: 185, unit: 'lb' });
+    expect(tms?.['bench']).toEqual({ value: 135, unit: 'lb' });
+    expect(tms?.['deadlift']).toEqual({ value: 225, unit: 'lb' });
+    expect(tms?.['ohp']).toEqual({ value: 95, unit: 'lb' });
+  });
 });

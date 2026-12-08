@@ -179,28 +179,37 @@ export interface UpNextResolution {
   readonly isFutureStart: boolean;
   /** True when today was skipped on a weekday program (showing the next scheduled day). */
   readonly skippedToday: boolean;
+  /** True when today's scheduled weekday already has a completed workout for this program. */
+  readonly completedToday: boolean;
   /** Week number (1-based) derived from `programDayIndex` and `routineIds.length`. */
   readonly weekNumber: number;
   /** Calm subtitle tag, e.g. `"Up next"`, `"Up next · Thu"`, or `"Starts Dec 10"`. */
   readonly badgeLabel: string;
 }
 
+export type CompletedProgramWorkoutSummary = Pick<
+  TableRecord<'workouts'>,
+  'programId' | 'day' | 'status' | 'deleted'
+>;
+
 /**
  * Resolves the next scheduled workout for an active program on `today` (B6b-1 deliverable 4):
  * - `weekdays`:
  *   - If `startDay > today`: shows `"Starts <date>"` with index `0` on the first scheduled day `>= startDay`.
- *   - If today is a scheduled weekday and not in `skippedDays`: Up next is today's routine with
- *     `programDayIndex = weekdayProgramDayIndex(startDay, days, today)`.
- *   - Otherwise (non-scheduled rest day OR today is in `skippedDays`): Up next moves to the next scheduled
- *     day `D > today` not in `skippedDays`, showing `"Up next · <Weekday>"` and stamping `D`'s index if started early.
+ *   - If today is a scheduled weekday, not in `skippedDays`, and has no completed workout for this program today:
+ *     Up next is today's routine with `programDayIndex = weekdayProgramDayIndex(startDay, days, today)`.
+ *   - Otherwise (rest day, today skipped, OR today's program workout already completed): Up next moves to the next
+ *     scheduled day `D > today` not in `skippedDays`, showing `"Up next · <Weekday>"` and stamping `D`'s index if started early.
  * - `rotation`:
  *   - If `startDay > today`: shows `"Starts <date>"` with `rotationCursor`.
- *   - Otherwise: reads `rotationCursor` (`0..100,000`), routine is `routineIds[cursor % routineIds.length]`.
+ *   - Otherwise: reads `rotationCursor` (`0..100,000`), routine is `routineIds[cursor % routineIds.length]`
+ *     (rotation programs keep cursor behaviour even when a workout was completed today).
  */
 export function resolveUpNext(
   program: TableRecord<'programs'> | null | undefined,
   today: Day,
   locale?: string,
+  completedWorkouts?: readonly CompletedProgramWorkoutSummary[],
 ): UpNextResolution | null {
   if (!program || program.deleted || !program.active || program.routineIds.length === 0) {
     return null;
@@ -208,6 +217,9 @@ export function resolveUpNext(
 
   const count = program.routineIds.length;
   const isFutureStart = program.startDay > today;
+  const completedToday = (completedWorkouts ?? []).some(
+    (w) => !w.deleted && w.status === 'completed' && w.programId === program.id && w.day === today,
+  );
 
   if (program.schedule.type === 'rotation') {
     const cursor = readRotationCursor(program.schemeState);
@@ -222,6 +234,7 @@ export function resolveUpNext(
       isScheduledToday: !isFutureStart,
       isFutureStart,
       skippedToday: false,
+      completedToday,
       weekNumber,
       badgeLabel: isFutureStart ? `Starts ${formatShortDate(program.startDay, locale)}` : 'Up next',
     };
@@ -245,13 +258,14 @@ export function resolveUpNext(
       isScheduledToday: false,
       isFutureStart: true,
       skippedToday: false,
+      completedToday: false,
       weekNumber: Math.floor(dayIndex / count) + 1,
       badgeLabel: `Starts ${formatShortDate(program.startDay, locale)}`,
     };
   }
 
   const todayIsScheduled = days.includes(weekdayOf(today));
-  if (todayIsScheduled && !skippedToday) {
+  if (todayIsScheduled && !skippedToday && !completedToday) {
     const dayIndex = weekdayProgramDayIndex(program.startDay, days, today);
     const routineId = program.routineIds[dayIndex % count];
     if (!routineId) return null;
@@ -263,12 +277,13 @@ export function resolveUpNext(
       isScheduledToday: true,
       isFutureStart: false,
       skippedToday: false,
+      completedToday: false,
       weekNumber: Math.floor(dayIndex / count) + 1,
       badgeLabel: 'Up next',
     };
   }
 
-  // Rest day or today skipped → advance to the next unskipped scheduled weekday after today.
+  // Rest day, today skipped, or today already completed → advance to the next unskipped scheduled weekday after today.
   const nextDay = findNextScheduledWeekday(addDays(today, 1), days, skipped);
   if (!nextDay) return null;
   const dayIndex = weekdayProgramDayIndex(program.startDay, days, nextDay);
@@ -283,6 +298,7 @@ export function resolveUpNext(
     isScheduledToday: false,
     isFutureStart: false,
     skippedToday,
+    completedToday,
     weekNumber: Math.floor(dayIndex / count) + 1,
     badgeLabel: `Up next · ${formatShortWeekday(nextDay, locale)}`,
   };
@@ -323,16 +339,23 @@ export function buildSkippedSchemeState(
 }
 
 /**
- * Advances `rotationCursor` by 1 when a workout belonging to a `rotation` program is completed.
- * Returns `null` when no change is needed (e.g., weekday program or already at cap).
+ * Sets `rotationCursor` to `completedDayIndex + 1` (falling back to `cursor + 1` when absent)
+ * when a workout belonging to a `rotation` program is completed.
+ * Returns `null` when no change is needed (e.g., weekday program).
  */
 export function buildRotationAdvanceSchemeState(
   program: Pick<TableRecord<'programs'>, 'schedule' | 'schemeState'>,
   today: Day,
+  completedDayIndex?: number | null,
 ): Record<string, unknown> | null {
   if (program.schedule.type !== 'rotation') return null;
-  const cursor = readRotationCursor(program.schemeState);
-  const nextCursor = Math.min(PROGRAM_DAY_INDEX_MAX, cursor + 1);
+  const baseIndex =
+    typeof completedDayIndex === 'number' &&
+    Number.isInteger(completedDayIndex) &&
+    completedDayIndex >= 0
+      ? completedDayIndex
+      : readRotationCursor(program.schemeState);
+  const nextCursor = Math.min(PROGRAM_DAY_INDEX_MAX, baseIndex + 1);
   return {
     ...program.schemeState,
     rotationCursor: nextCursor,

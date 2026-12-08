@@ -13,7 +13,6 @@ import {
   type PlannedSet,
   type Suggestion,
 } from '@castiron/core/schema';
-import { kgToLb } from '@castiron/core/units';
 import { formatMass, formatMeasureMass, formatNumber } from '@/lib/format';
 import { SUBSTITUTE_REASON_LABELS } from '../copy';
 import { PROGRESSION_RULE, type SubstitutionReason } from '@castiron/core/training';
@@ -61,21 +60,10 @@ function formatLoadDelta(
   if (suggestionLoad.unit === massUnit && lastTopLoad.unit === massUnit) {
     const diff = Number((suggestionLoad.value - lastTopLoad.value).toPrecision(10));
     const positive = diff > 0 ? diff : Math.abs(diff);
-    return `${formatNumber(positive, {
-      maximumFractionDigits: 2,
-      ...(locale ? { locale } : {}),
-    })} ${massUnit}`;
+    return formatMeasureMass({ value: positive, unit: massUnit }, locale);
   }
-  const diffKg = toKg(suggestionLoad) - toKg(lastTopLoad);
-  const absKg = Math.abs(diffKg);
-  if (massUnit === 'lb') {
-    const valLb = Number(kgToLb(absKg).toPrecision(10));
-    return `${formatNumber(valLb, {
-      maximumFractionDigits: 2,
-      ...(locale ? { locale } : {}),
-    })} lb`;
-  }
-  return formatMass(absKg, 'kg', {
+  const absKg = Math.abs(toKg(suggestionLoad) - toKg(lastTopLoad));
+  return formatMass(absKg, massUnit, {
     precision: 'load',
     ...(locale ? { locale } : {}),
   });
@@ -309,6 +297,10 @@ export const PROGRAM_COPY = {
   onboardingUseProgram: 'Use this program',
   onboardingNotNow: 'Not now',
   onboardingSummaryLine: (templateName: string): string => `Starter program: ${templateName}`,
+  onboardingDefault531Note:
+    'Starts from default Training Maxes — you can set yours in the program.',
+  onboardingDefaultGzclpNote:
+    'Starts from default starting weights — you can set yours in the program.',
   manualPausedBanner: (exerciseName: string): string =>
     `Progression paused for ${exerciseName}. Resume in exercise preferences whenever you're ready.`,
   manualPauseAction: 'Pause progression',

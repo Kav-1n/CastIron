@@ -1,0 +1,61 @@
+B5b-1 fix round 1. The independent review (docs/notes/B5b-1-review.md, commit ce27d0a on your branch Kav1n/b5b1-scan, by gemini-4-neon) says FIX NEEDED: 1 blocker, 3 major, 4 minor and 4 nit issues. Fix all 12. Read the review in full first: each issue has the place, what is wrong, the evidence (reviewer probes) and a suggested fix. Your task file is docs/task-specs/B5b-1.md with _feature-common.md and _build-common.md, and docs/notes/B5b-1.md is the author's hand-off note. Their rules still hold where this brief doesn't replace them.
+
+Server facts (you run on the Linux build server; these replace every Windows instruction in the spec files):
+- Your worktree is /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b5b1-scan, branch Kav1n/b5b1-scan, HEAD ce27d0a. npm ci has run there.
+- Every bash session first runs: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4958
+- Your branch already contains integration b594681 (merge 6642de8). The integration branch has moved only in docs since then. Don't merge it.
+- Push after each meaningful commit: git push origin HEAD:Kav1n/b5b1-scan. Never rewrite or force-push history.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server. Run every full npm run ci, full E2E run, Playwright run of more than one spec file, coverage run and repeat or flake loop through /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh. Example: `heavy.sh timeout 3600 npm run ci`. The queue runs at most two heavy runs at a time on the server, first come first served, under nice. It prints your place in the line, and `heavy.sh --status` shows the whole line. Start it in the background and check its log with a timer. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. While building, check only what changed: npm run lint:changed, npm run typecheck (incremental after its first run), the unit tests of the files you touch, and single E2E specs (one spec file per run). Run the full gate once, at the end.
+4. Run long loops and long WebKit runs under nice -n 10. Run WebKit only where a check needs Safari behaviour, and --project=desktop-chromium otherwise.
+5. E2E runs against one production build: npm run build once, then the specs. Never start a dev server for E2E.
+
+What to fix (details, probes and line numbers are in the review):
+1. [blocker] The live search.openfoodfacts.org returns brands as an array of taxonomy tags (["xx:Nordic"]), while the product API returns a comma-separated string. OffProduct (off/schema.ts:13) accepts only a string, so searchOffProducts drops every branded hit in production (FD-9).
+   - Accept both shapes in off/schema.ts and OffProductData, and make firstBrand() (off/map.ts:78-82) pick the first non-empty entry and strip a leading language prefix (xx:, en:, ...). Don't invent capitalisation.
+   - Before you change the schema, check the live shape of every OFF_FIELDS field on both endpoints, not only brands: product_name, brands, nutriments, serving_size, serving_quantity (number or string?) and nutrition_data_per. Use at most 6 live requests in total, at least 6 s apart, with curl and a descriptive User-Agent (for example "Castiron dev (shape check)"); the app itself sends no custom headers. Record what you saw (field, type, example) in your note. If the API is unreachable, say so and rely on the reviewer's evidence.
+   - Keep the fixtures composed rather than recorded, but give them the live shapes (brands as an array in e2e/fixtures/nutrition/off/search-oats.json, a string in the product fixtures). Unit tests in map.test.ts and api.test.ts cover both shapes, and an E2E search result shows the stripped brand.
+2. [major] mapOffProduct ignores nutrition_data_per "100ml" and maps liquids without a liquid serving_size as grams ("Oat drink, barista · 100 g" in your own screenshot).
+   - Take the basis from nutrition_data_per when it is present (100ml → ml, 100g → g), and fall back to the serving text only when it is missing.
+   - Unit tests for "100ml" with no serving_size, "100ml" with a household serving ("1 glass"), and "100g" with a liquid-looking serving. Recapture the off-search-results screenshots.
+3. [major] When /data/manifest.json can't be fetched (offline before precache, or with no service worker), upcBaseUrl returns null, lookupShard reports a miss, and the scan opens the Open Food Facts consent dialog instead of Route 4 #6's offline card (scan/lookup.ts:153-182).
+   - Tell a network failure apart from a bad or non-OK manifest: a network failure means offline. Falling back to the release in meta.catalog, so UPC shards that are already cached still resolve offline, is welcome if it stays small.
+   - Unit tests in lookup.test.ts: the manifest rejects with a TypeError under offGate 'ask' and under 'deny' (offline card, no consent dialog, no OFF request); a 404 or malformed manifest still counts as a miss. Add one E2E check if the scan spec can abort the manifest cleanly.
+4. [major] OffSearchChunk (add/AddFoodPage.tsx:368-371) has only a Suspense around it. A failed chunk load takes down the whole Add Food page, and with it local search, which must keep working offline.
+   - Wrap it in a small local error boundary that keeps local results visible and shows a calm failure line with Try again, which retries the chunk. Follow the pattern the app already uses for lazy chunks (retryableLazy plus ErrorState, or B5a's equivalent); don't add a ui/ component.
+   - A test for the failed load and the recovery, and fix docs/notes/B5b-1.md:65-66 to match.
+5. [minor] OffSearch keeps the old failure card and an enabled Try again on screen while it retries, and shows the offline message twice (OffSearch.tsx:174-205, 235-257). Hide the old outcome while searching, disable Try again while a search runs, show the offline message once, and test each.
+6. [minor] off/map.ts has its own kJ constant (named the wrong way round), normalizeText, NAME_MAX and PORTION_LABEL_MAX. Use kjToKcal from @castiron/core/units and the schema helpers and constants from @castiron/core/schema. map.ts is lazy, so check:bundle must show no growth in the initial route from this.
+7. [minor] Camera denied leaves an empty black viewfinder above the explanation (ScanPage.tsx:410-456). Show the explanation in place of the viewfinder, as Route 4 #5 says and as the unavailable and paused states already do. Use the desktop viewfinder ratio from food.md (16:9) unless the scanner needs 4:3; if it does, say why in the note. Keep "Scan again" on the notProduct card: record it as a design difference in the note, and add assertions (component and nutrition-scan.spec.ts) that the card has no "Create custom food".
+8. [minor] E2E gaps:
+   - nutrition-scan.spec.ts:273 checks for a tablist; the bottom bar is navigation "Bottom navigation". Assert that.
+   - Assert off.unstubbed is empty in every OFF-stubbed test (an afterEach is fine), especially inside the allowedConsoleErrors describe blocks.
+   - Give MODAL_AXE its justification comment at each site, and run axe without it on phone views that have no modal open.
+9. [nit] "Scanner unavailable" (ScanPage.tsx:427) hardcodes h2. Use headingLevel like ResultSheet and LookupCard.
+10. [nit] Copy housekeeping: render or remove OFF_LOOKING_TEXT; move OFF_SETTING_FAILED_MESSAGE to scan/copy.ts and list it under "Copy for content.md" in the note; searchFoods passes tab=search.
+11. [nit] Try again after a "Look up once" failure asks for consent again. Ruling: one-time consent covers retries of the same lookup (same code, or same query) on the same screen. A new code or a new query asks again. Test both.
+12. [nit] Fix the stale test-results/ path comment in e2e/fixtures/nutrition/ean13-y4m.ts:10.
+
+Scope:
+- Allowed: the Allowed paths in docs/task-specs/B5b-1.md (scan/**, off/**, the barcode worker and core barcode files it already owns, your additive lines in add/AddFoodPage.tsx and nutrition routes.tsx, your index.ts line, e2e/nutrition-scan*.spec.ts, e2e/nutrition-off.spec.ts, e2e/fixtures/nutrition/off/**, e2e/fixtures/nutrition/ean13-y4m.ts), docs/notes/B5b-1.md and .shots/B5b-1/.
+- B5c (Ask your AI) is in a fix round in parallel and also edits add/AddFoodPage.tsx and nutrition routes.tsx. Keep your edits on your own lines; the coordinator joins both at merge.
+- Not allowed: ui/, app/, lib/, db/, sync/, sw.ts, packages/core beyond your barcode files, package.json, the lockfile and root configs. If a fix truly needs a file outside scope, ask me first.
+- Probes and screenshots go in /tmp or the gitignored .shots/.
+
+Testing:
+- While building: the checks in rule 3; npx vitest run apps/web/src/features/nutrition/scan apps/web/src/features/nutrition/off apps/web/src/features/nutrition/add; and the specs one file per run: e2e/nutrition-off.spec.ts and e2e/nutrition-scan.spec.ts on desktop-chromium, e2e/nutrition-scan-camera.spec.ts on desktop-chromium, and nutrition-scan.spec.ts on iphone-webkit for issues 7 and 8.
+- At the end, once: heavy.sh timeout 3600 npm run ci, in the background, checked with a timer.
+  - If only WebKit tests in specs B5b-1 doesn't touch fail, rerun just those alone with --workers=1 and report both runs. A timeout that passes alone is machine load (K24), not your bug.
+  - Known K24 cases on this server: shell.spec.ts:133 (both WebKit projects; a separate task, K24-shell, is fixing it), shell.spec.ts:92, nutrition-edit.spec.ts:56, nutrition-diary.spec.ts:174 and nutrition-links.spec.ts:32 (desktop-webkit under load).
+  - Console-guard allowances: keep the two /openfoodfacts\.org/ describe-level allowances; add none.
+- Report npm run check:bundle after your fixes. It was 185.30 KB gzip at a3ffa1d (+1.21 KB over integration's 184.09 KB); B5b-1 may add at most 1.5 KB to the initial route.
+- The features/nutrition coverage threshold (80% lines) must hold.
+
+Hand-off:
+- Add a "Fix round 1" section to docs/notes/B5b-1.md: for each of the 12 issues, the commit, the test name(s) and what changed. Also the live OFF shapes you saw, the bundle number, the CI numbers, and any follow-ups.
+- Commit with clear messages (fix(scan): ..., fix(off): ..., test(scan): ..., docs(notes): ...), push, and leave the tree clean.
+- Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or docs/MODEL_ROUTING.md.
+- Finish with worker_done: commits, HEAD, CI numbers, the bundle number, and anything left unresolved and why.
