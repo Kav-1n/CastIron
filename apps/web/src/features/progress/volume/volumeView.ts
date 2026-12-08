@@ -1,6 +1,6 @@
 /** Pure view helpers for the volume and freshness screens. */
 import { MUSCLES, type Muscle } from '@castiron/core/schema';
-import { addDays, startOfWeek, type Day, type WeekStart } from '@/lib/dates';
+import { addDays, dateFromDay, startOfWeek, type Day, type WeekStart } from '@/lib/dates';
 import { COPY, MUSCLE_NAMES } from '../copy';
 import {
   TARGET_BAND,
@@ -96,6 +96,6 @@ export function clampWeek(week: Day, earliest: Day | null, today: Day, weekStart
 export function weekRangeLabel(week: Day, weekStart: WeekStart, locale?: string): string {
   const end = addDays(startOfWeek(week, weekStart), 6);
   const fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
-  const toDate = (day: Day) => new Date(`${day}T00:00:00`);
+  const toDate = (day: Day) => dateFromDay(day);
   return `${fmt.format(toDate(week))} – ${fmt.format(toDate(end))}`;
 }

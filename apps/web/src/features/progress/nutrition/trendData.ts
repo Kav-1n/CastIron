@@ -45,6 +45,16 @@ export function dayTotalsOf(day: NutritionDay): Nutrients {
   return out;
 }
 
+/**
+ * The mean water over the days that logged any (`waterMl > 0`), or `null` when none did. Water lives on the day (not in
+ * its nutrients), and a day without water is missing, never 0, so it stays out of the mean.
+ */
+export function averageWaterMl(days: readonly NutritionDay[]): number | null {
+  const logged = days.filter((d) => d.waterMl > 0);
+  if (logged.length === 0) return null;
+  return logged.reduce((sum, d) => sum + d.waterMl, 0) / logged.length;
+}
+
 /** The days as core `nutritionTrend` takes them, each paired with that day's targets. */
 export function trendDays(
   days: readonly NutritionDay[],

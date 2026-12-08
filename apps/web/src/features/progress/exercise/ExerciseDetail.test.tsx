@@ -1,16 +1,20 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { put } from '@/db';
 import { COPY } from '../copy';
 import {
   BENCH_ID,
   ago,
   freshDb,
   putSession,
+  makeCatalogExercise,
   putSettings,
   seedCatalog,
+  setInput,
   stubCanvas,
   stubMatchMedia,
+  workoutInput,
 } from '../test/helpers';
 import { renderProgress } from '../test/render';
 
@@ -38,8 +42,13 @@ describe('/progress/exercise/$id', () => {
 
   it('says so when the exercise is not in the library', async () => {
     renderProgress(path('custom:00000000-0000-4000-8000-0000000000ff'));
-    expect(await screen.findByText(COPY.exercise.notFoundTitle)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: COPY.exercise.notFoundTitle }),
+    ).toBeInTheDocument();
     expect(screen.getByText(COPY.exercise.notFound)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 1, name: COPY.pageTitle }),
+    ).not.toBeInTheDocument();
   });
 
   it('shows records, one session row per workout and links to each workout', async () => {
@@ -119,5 +128,81 @@ describe('/progress/exercise/$id', () => {
     renderProgress(path(BENCH_ID));
     expect(await screen.findByText(COPY.exercise.sessionsEmpty)).toBeInTheDocument();
     expect(screen.getByText(COPY.exercise.chartEmpty)).toBeInTheDocument();
+  });
+
+  it('rounds the e1RM chart summary like the table (0.5 kg) and names the unit', async () => {
+    await putSession(ago(14), BENCH_ID, 83, 7, 1);
+    await putSession(ago(7), BENCH_ID, 91, 4, 1);
+    renderProgress(path(BENCH_ID));
+    const summary = await screen.findByText(/^e1RM: .* across 2 sessions\.$/);
+    const values = [...summary.textContent.matchAll(/(\d+(?:\.\d+)?) kg/g)].map((m) =>
+      Number(m[1]),
+    );
+    expect(values).toHaveLength(2);
+    for (const value of values) expect(value * 2).toBe(Math.round(value * 2));
+  });
+
+  it('rounds the e1RM chart summary to whole pounds in lb', async () => {
+    await putSettings({ mass: 'lb' });
+    await putSession(ago(14), BENCH_ID, 70, 5, 1);
+    await putSession(ago(7), BENCH_ID, 100, 5, 1);
+    renderProgress(path(BENCH_ID));
+    const summary = await screen.findByText(/lb to .* lb across 2 sessions\.$/);
+    expect(summary.textContent).toMatch(/^e1RM: \d+ lb to \d+ lb across 2 sessions\.$/);
+  });
+
+  it('shows the RTS and Epley footnote only for an exercise that has an e1RM', async () => {
+    renderProgress(path(BENCH_ID));
+    await screen.findByText(COPY.exercise.sessionsEmpty);
+    expect(screen.queryByText(COPY.exercise.footnote)).not.toBeInTheDocument();
+  });
+
+  it('shows the footnote once there is an e1RM', async () => {
+    await putSession(ago(7), BENCH_ID, 90, 5, 3);
+    renderProgress(path(BENCH_ID));
+    expect(await screen.findByText(COPY.exercise.footnote)).toBeInTheDocument();
+  });
+
+  describe('a timed exercise', () => {
+    const RUN_ID = 'fx:Running';
+    beforeEach(async () => {
+      await seedCatalog([
+        makeCatalogExercise(RUN_ID, {
+          name: 'Running',
+          equipment: 'bodyweight',
+          loadType: 'bodyweight',
+          trackingMode: 'distanceTime',
+          primaryMuscles: ['quadriceps'],
+          secondaryMuscles: [],
+          movementPattern: 'conditioning',
+        }),
+      ]);
+    });
+
+    it('shows the empty state, not an empty list, with no sessions', async () => {
+      renderProgress(path(RUN_ID));
+      const records = await screen.findByTestId('exercise-records');
+      expect(records.tagName).toBe('P');
+      expect(records).toHaveTextContent(COPY.exercise.sessionsEmpty);
+      expect(screen.queryByText(COPY.exercise.footnote)).not.toBeInTheDocument();
+    });
+
+    it('formats the longest distance in the unit the latest session was logged in', async () => {
+      const workout = workoutInput(ago(2));
+      await put('workouts', workout);
+      await put(
+        'sets',
+        setInput(workout.id, RUN_ID, ago(2), {
+          weight: null,
+          reps: null,
+          durationSec: 1800,
+          distance: { value: 3.1, unit: 'mi' },
+        }),
+      );
+      renderProgress(path(RUN_ID));
+      const records = await screen.findByTestId('exercise-records');
+      expect(records).toHaveTextContent(COPY.exercise.bestDistance);
+      expect(records).toHaveTextContent('3.10 mi');
+    });
   });
 });

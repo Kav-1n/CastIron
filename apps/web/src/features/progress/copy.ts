@@ -109,6 +109,7 @@ export const COPY = {
     noLifts: 'Log a working set of any of these lifts and your score starts building:',
     unavailable: 'The score is not available for this week.',
     gapWeek: 'No weigh-in yet',
+    gapWeekNoSex: 'Set male or female in Targets',
     chartTitle: 'Strength Score over time',
     chartSeries: 'Strength Score',
     chartEmpty: 'Log a few weeks of lifts and a weigh-in to plot your Strength Score.',
@@ -292,11 +293,22 @@ export const COPY = {
       adaptive: 'Estimated from your intake and weight trend over recent weeks.',
       bounded: 'Estimated from your profile, adjusted a little by your recent weight trend.',
     },
-    expenditureWarmup: (days: number, weighIns: number) => {
+    /**
+     * What the warm-up still needs. `daysNeeded` is core's earliest day if you log food and weigh in every day; when it
+     * is the longer wait (or nothing else is missing) the line says how many more days of logging, never an empty list.
+     */
+    expenditureWarmup: (completeDays: number, weighIns: number, daysNeeded: number) => {
+      const days = Math.max(1, Math.ceil(daysNeeded));
+      if (days > Math.max(completeDays, weighIns) || (completeDays <= 0 && weighIns <= 0)) {
+        return `Keep logging for ${String(days)} more ${days === 1 ? 'day' : 'days'} to unlock adaptive expenditure`;
+      }
       const parts: string[] = [];
-      if (days > 0) parts.push(`${String(days)} more complete ${days === 1 ? 'day' : 'days'}`);
-      if (weighIns > 0)
+      if (completeDays > 0) {
+        parts.push(`${String(completeDays)} more complete ${completeDays === 1 ? 'day' : 'days'}`);
+      }
+      if (weighIns > 0) {
         parts.push(`${String(weighIns)} more ${weighIns === 1 ? 'weigh-in' : 'weigh-ins'}`);
+      }
       return `Log ${parts.join(' and ')} to unlock adaptive expenditure`;
     },
     expenditureWarmupHeld: (kcal: string) => `Until then your last estimate stays at ${kcal}.`,
@@ -306,13 +318,14 @@ export const COPY = {
       'Complete your profile (sex, birth month, height, activity) and log a weigh-in to estimate your expenditure.',
     expenditureUnderAge: 'Adaptive expenditure is only calculated for adults.',
     microTitle: 'Micronutrient averages',
-    microBasis: (known: number, logged: number) =>
-      `Based on ${String(known)} of ${String(logged)} logged days`,
+    microBasis: (logged: number) =>
+      `${String(logged)} logged ${logged === 1 ? 'day' : 'days'}. Each average uses only the days that recorded that nutrient.`,
+    microRowBasis: (known: number, logged: number) =>
+      `${String(known)} of ${String(logged)} logged days`,
     microHeading: {
       nutrient: 'Nutrient',
       average: 'Average',
       goal: 'Reference',
-      basis: 'Days with data',
     },
     microNoData: 'No data',
     microNoRefs: 'Add your birth month and sex in Targets to compare with reference values.',

@@ -42,7 +42,7 @@ Follow-up: after the `vite.config.ts` preload trimming lands and integration is 
 - **No `validateSearch` on the routes.** The pages parse the same `search.ts` validators and never throw, which keeps the parsers out of the eager route table. An invalid or hand-edited param falls back to its default exactly as `validateSearch` would; E2E hand-edited-URL tests cover every route.
 - `ChartContainer` styles series by index only (Trend `--chart-1`, raw weights `pointsOnly`), a deviation from "raw dots `--chart-6`".
 - Training stats carry no PR date, so `computeRecentPrs` is local. Training does not export `exerciseToInfo` or `buildTrendWeightLookup`, so `buildExerciseInfo` and `strictTrendLookup` are rebuilt locally.
-- `MuscleMap` is wrapped `aria-hidden`; the table next to it is the accessible version. Row hover (not focus) drives the map highlight.
+- `MuscleMap` is wrapped `aria-hidden`; the table next to it is the accessible version. Hover, then keyboard focus, then the selected row drive the map highlight (fix round 1).
 - The sub-nav is a link `<nav>`, not React Aria Tabs. The mode switch is a `SegmentedControl` (React Aria toggle group with role radio): arrow keys move focus, Space selects.
 - Freshness is computed at read time and never cached (K15: concurrent resets on two devices can lose one reset).
 - An unaligned `?week=` snaps to its containing week; a future week clamps to the current one.
@@ -93,6 +93,71 @@ Follow-up: after the `vite.config.ts` preload trimming lands and integration is 
 - audit (run alone, the `&&` chain stopped before it): exit 0 (4 moderate advisories, not mine).
 
 **The `shell.spec.ts:133` failure is not caused by B7b.** Rerun alone with `--workers=1`: `desktop-webkit` passes, `iphone-webkit` fails. On B6a's base commit `2fc94e0` (no B7b code), I built and ran that test on `iphone-webkit` three times: it failed 3 of 3 with the same error. So it already fails on the B6a branch on the iPhone WebKit project (K24 covers `shell.spec.ts` flakes on desktop-webkit only; this looks deterministic on iphone-webkit). I did not touch the palette or the shell. The coordinator should check whether integration at `bb16001` has the same failure.
+
+## Fix round 1 (task_912a38f286aa)
+
+Reviewer verdict was FIX NEEDED (0 blocker, 4 major, 4 minor, 3 nit). All items below are fixed except the one deferral noted. Review items are numbered as in the fix brief.
+
+### Changes and tests
+
+| # | Issue | What changed | Tests |
+|---|---|---|---|
+| 1 | Water average | `averageWaterMl` is the mean over days with `waterMl > 0`; "Not recorded" if none; shown with `formatVolume` (ml or fl oz). | `trendData.test.ts`; `NutritionDetail.test.tsx` (ml, fl oz, none); E2E `progress-nutrition` "water average counts only the days with water logged" (500 + 1,500 ml reads 1,000 ml) |
+| 2 | Warm-up copy | `expenditureWarmup(completeDays, weighIns, daysNeeded)` takes core's `daysNeeded`; when the wait is the longer one it says "Keep logging for N more days", never an empty list. | `expenditureView.test.ts`; `NutritionDetail.test.tsx` |
+| 3 | Volume map linked to the table | The map highlight follows hover, then keyboard focus, then the selected row. A map click selects the row (and scrolls it into view); a second click clears it. The map stays `aria-hidden`. Rows carry `aria-selected`. `DataTable` gained selection, `onRowFocus` and a `data-row-key`. Layout is a `SplitPane` at lg and up. | `VolumeDetail.test.tsx` "map and table" (focus, selected, hover wins, click toggles); E2E `progress-volume` focuses the Chest row and expects the chest path stroke to be `var(--focus-ring)`, and not after focus moves to Triceps |
+| 4 | Strength gap weeks | `gapWeekLabel(gap)`: `noWeighIn` reads "No weigh-in yet", `noSex` reads "Set male or female in Targets", `unavailable` reads "The score is not available for this week." The DOTS factor line calls core `dotsScore(1, bw, sex)`. | new `strengthView.test.ts` (12); `StrengthDetail.test.tsx` (sex null, "neither", no weigh-in) |
+| 5 | Freshness resets | Resets are serialized on a promise chain, so two quick resets cannot lose one. The Undo is a toast (`variant: 'undo'`), and the inline status block is gone. | `freshnessReset.test.ts` (two quick resets, a reset behind an Undo); `VolumeDetail.test.tsx` (toast pushed, Undo restores); E2E `progress-volume` reset step uses the toast |
+| 6 | Micronutrients | The basis is one inline sentence above the table plus a per-row "K of L logged days" line; the "Days with data" column is gone. Over-the-limit uses a neutral cue (no red/warning). | `NutritionDetail.test.tsx` (basis text, row basis, neutral over cue); E2E `micro-basis` text |
+| 7 | Formatting | e1RM chart values and summary use `roundKg`/`roundLb` and the summary names the unit; `miToM` replaces 1609.344 in `sessions.ts`; cardio and timed distances use `formatDistance` in the latest session's unit (new `distanceUnit` on a session); a timed exercise with 0 sessions shows the empty state; body card weekly rate has 2 decimals; Iron, Vitamin C and Vitamin D have 1 decimal. | `ExerciseDetail.test.tsx` (kg and lb rounding, mi distance, timed empty state); `sessions.test.ts` (`miToM`, distance unit); `OverviewPage.test.tsx` (2 decimals) |
+| 8 | Missing tests | `strengthView.test.ts` added; `getStrengthHistory` recomputes after the catalog loads. | `strengthView.test.ts`, `derived.test.ts` catalog-load test |
+| 9 | Layout | Strength (breakdown column), Exercise (chart beside the sessions table) and Nutrition (calories beside macros) are two-column grids at lg and up; DOM order and the 390 px one-column layout are unchanged. The body card says its trend sentence once (the chart summary when there are points, else the lead line). The "Target band" line shows only in Sets mode. The "How the score works" title truncation is left (it comes from `ui/Card`). | Screenshots at 390, 1024 and 1440; `OverviewPage.test.tsx`; E2E overview now asserts "Trend" inside `overview-body` |
+| 10 | Nits | `useExerciseSessions` reads through the `[exerciseId+completedAt]` index; the body card uses the latest trend value even when the last weigh-in is older than 90 days; `dateFromDay` replaces `new Date(...T00:00:00)`; the RTS/Epley footnote shows only for exercises that have an e1RM; a missing exercise gets its own "Exercise not found" h1. | `ExerciseDetail.test.tsx` (footnote, not-found h1), `OverviewPage.test.tsx`; E2E `progress-exercise` asserts the not-found h1 |
+| 10 (deferred) | `useToday` midnight rollover | **Not done on purpose.** It needs one shared day hook; B7c's and nutrition's hooks are not exported. Left for the polish task. | none |
+
+Behaviour to know: the Undo on an older toast restores the map from before its own reset (it replays that reset's previous map), which can also undo a later reset.
+
+### Story to test map
+
+| Story | Unit / component tests | E2E |
+|---|---|---|
+| PR-1 Strength Score | `strengthView.test.ts`, `StrengthDetail.test.tsx`, `derived.test.ts` | `progress-strength.spec.ts` (7 per project) |
+| PR-2 Exercise detail | `ExerciseDetail.test.tsx`, `sessions.test.ts` | `progress-exercise.spec.ts` (5) |
+| PR-3 Volume and freshness | `VolumeDetail.test.tsx`, `freshnessReset.test.ts`, `buckets.test.ts`, `freshness.test.ts` | `progress-volume.spec.ts` (5) |
+| PR-4, PR-7 Nutrition trends, "No data" | `NutritionDetail.test.tsx`, `trendData.test.ts` | `progress-nutrition.spec.ts` (13) |
+| TG-2 Adaptive expenditure | `expenditureView.test.ts`, `NutritionDetail.test.tsx` | `progress-nutrition.spec.ts` |
+| WB-2 Numbers-light | `NutritionDetail.test.tsx`, `OverviewPage.test.tsx` | `progress-nutrition.spec.ts`, `progress-overview.spec.ts` |
+| PR-5, PR-6 Overview, body trend, calendar | `OverviewPage.test.tsx`, `buildCalendar.test.ts`, `recentPrs.test.ts` | `progress-overview.spec.ts` (10) |
+
+### `ui/` candidates (not changed here)
+
+- `DataTable` with single selection, row focus callback and a row key (now in `features/progress/DataTable.tsx`).
+- A shared `useToday` day hook with a midnight rollover (see the deferral above).
+
+### Checks
+
+| Check | Result |
+|---|---|
+| prettier on changed files | clean |
+| `npm run lint:changed` | clean (72 files) |
+| `npm run typecheck` (core, data) and `apps/web` `tsc --noEmit` | clean |
+| Vitest `features/progress` | 21 files, 183 tests passed (one test needed `findByRole` for async rows and was rerun: volume 47/47) |
+| `npm run build` + `check:bundle` | **initial route 197.22 KB gzip (raw 565.00 KB), PASS, 2.78 KB headroom**; round started at 197.21 KB, so +0.01 KB |
+| E2E `desktop-chromium`, one spec per run, `--workers=1` | overview 10, strength 7, exercise 5, volume 5, nutrition 13: all passed (nutrition after fixing the water test to use a past day) |
+| E2E `iphone-webkit` | volume 5, nutrition 13, overview 10 (320 reflow and axe): all passed |
+
+### Screenshots (`.shots/B7b/`, gitignored)
+
+`fix1-{overview,strength,volume,volume-freshness,nutrition,exercise}-{390,1024,1440}.png` (18 files). Checked: two columns at 1024 and 1440 for strength, exercise, nutrition and volume; one column at 390. At 1024 the exercise sessions table is narrow (dates wrap) but does not overflow.
+
+### Copy for content.md: changes this round
+
+The "copy.ts" listing below is refreshed to the current file. Changed or new strings:
+- `nutrition.expenditureWarmup(completeDays, weighIns, daysNeeded)`: "Keep logging for N more day(s) to unlock adaptive expenditure", or "Log X more complete day(s) [and Y more weigh-in(s)] to unlock adaptive expenditure".
+- `nutrition.microBasis(logged)`: "N logged day(s). Each average uses only the days that recorded that nutrient."
+- new `nutrition.microRowBasis(known, logged)`: "K of L logged days".
+- removed `nutrition.microHeading.basis` ("Days with data").
+- new `strength.gapWeekNoSex`: "Set male or female in Targets"; `strength.unavailable` is now also used in the weekly history.
+- chart summaries now carry units (kg, lb, min).
 
 ## Copy for content.md
 
@@ -220,6 +285,7 @@ export const COPY = {
     noLifts: 'Log a working set of any of these lifts and your score starts building:',
     unavailable: 'The score is not available for this week.',
     gapWeek: 'No weigh-in yet',
+    gapWeekNoSex: 'Set male or female in Targets',
     chartTitle: 'Strength Score over time',
     chartSeries: 'Strength Score',
     chartEmpty: 'Log a few weeks of lifts and a weigh-in to plot your Strength Score.',
@@ -403,11 +469,22 @@ export const COPY = {
       adaptive: 'Estimated from your intake and weight trend over recent weeks.',
       bounded: 'Estimated from your profile, adjusted a little by your recent weight trend.',
     },
-    expenditureWarmup: (days: number, weighIns: number) => {
+    /**
+     * What the warm-up still needs. `daysNeeded` is core's earliest day if you log food and weigh in every day; when it
+     * is the longer wait (or nothing else is missing) the line says how many more days of logging, never an empty list.
+     */
+    expenditureWarmup: (completeDays: number, weighIns: number, daysNeeded: number) => {
+      const days = Math.max(1, Math.ceil(daysNeeded));
+      if (days > Math.max(completeDays, weighIns) || (completeDays <= 0 && weighIns <= 0)) {
+        return `Keep logging for ${String(days)} more ${days === 1 ? 'day' : 'days'} to unlock adaptive expenditure`;
+      }
       const parts: string[] = [];
-      if (days > 0) parts.push(`${String(days)} more complete ${days === 1 ? 'day' : 'days'}`);
-      if (weighIns > 0)
+      if (completeDays > 0) {
+        parts.push(`${String(completeDays)} more complete ${completeDays === 1 ? 'day' : 'days'}`);
+      }
+      if (weighIns > 0) {
         parts.push(`${String(weighIns)} more ${weighIns === 1 ? 'weigh-in' : 'weigh-ins'}`);
+      }
       return `Log ${parts.join(' and ')} to unlock adaptive expenditure`;
     },
     expenditureWarmupHeld: (kcal: string) => `Until then your last estimate stays at ${kcal}.`,
@@ -417,13 +494,14 @@ export const COPY = {
       'Complete your profile (sex, birth month, height, activity) and log a weigh-in to estimate your expenditure.',
     expenditureUnderAge: 'Adaptive expenditure is only calculated for adults.',
     microTitle: 'Micronutrient averages',
-    microBasis: (known: number, logged: number) =>
-      `Based on ${String(known)} of ${String(logged)} logged days`,
+    microBasis: (logged: number) =>
+      `${String(logged)} logged ${logged === 1 ? 'day' : 'days'}. Each average uses only the days that recorded that nutrient.`,
+    microRowBasis: (known: number, logged: number) =>
+      `${String(known)} of ${String(logged)} logged days`,
     microHeading: {
       nutrient: 'Nutrient',
       average: 'Average',
       goal: 'Reference',
-      basis: 'Days with data',
     },
     microNoData: 'No data',
     microNoRefs: 'Add your birth month and sex in Targets to compare with reference values.',

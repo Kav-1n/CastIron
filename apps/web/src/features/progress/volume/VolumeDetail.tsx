@@ -1,5 +1,5 @@
 /** `/progress/volume` content: weekly hard sets per muscle, and the estimated-freshness view with its reset. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Muscle } from '@castiron/core/schema';
 import { useSettings } from '@/db';
 import { MuscleMap } from '@/features/training';
@@ -9,13 +9,15 @@ import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { EmptyState } from '@/ui/Feedback';
 import { SegmentedControl } from '@/ui/RadioGroup';
+import { SplitPane } from '@/ui/SplitPane';
+import { pushToast } from '@/ui/Toast';
 import { useWeeklyVolume } from '../derived';
 import { DataTable } from '../DataTable';
 import { DerivedGate, MUTED_CLASS, useLocale, useToday } from '../chrome';
 import { COPY } from '../copy';
 import { VOLUME_MODES, resolveWeek, shiftWeek, type VolumeMode } from '../search';
 import { freshnessByMuscle } from './freshness';
-import { resetMuscle, restoreResets, type FreshnessResets } from './freshnessReset';
+import { resetMuscle, restoreResets } from './freshnessReset';
 import {
   clampWeek,
   earliestWeek,
@@ -80,7 +82,36 @@ function VolumeBody({
   const current = resolveWeek(undefined, today, weekStart);
   const shown = clampWeek(resolveWeek(week, today, weekStart), earliest, today, weekStart);
   const rows = useMemo(() => weekRows(value, shown), [value, shown]);
+  // The map follows the row under the pointer, then the row with keyboard focus, then the selected row.
   const [hovered, setHovered] = useState<Muscle | null>(null);
+  const [focused, setFocused] = useState<Muscle | null>(null);
+  const [selected, setSelected] = useState<Muscle | null>(null);
+  const active = hovered ?? focused ?? selected;
+  const tableRef = useRef<HTMLDivElement | null>(null);
+  const muscleOf = (key: string | null): Muscle | null =>
+    key === null ? null : (rows.find((row) => row.muscle === key)?.muscle ?? null);
+  const table: TableLink = {
+    selected,
+    containerRef: tableRef,
+    onHover: setHovered,
+    onFocusRow: (key) => {
+      setFocused(muscleOf(key));
+    },
+    onSelect: (key) => {
+      setSelected(muscleOf(key));
+    },
+  };
+  // A click on a map region selects its row (a second click clears it) and brings the row into view. The map has no tab
+  // stop: it is a pointer shortcut, the table gives keyboard and screen-reader users the same data.
+  const pickOnMap = (muscle: Muscle) => {
+    if (selected === muscle) {
+      setSelected(null);
+      return;
+    }
+    setSelected(muscle);
+    const row = tableRef.current?.querySelector<HTMLElement>(`[data-row-key="${muscle}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+  };
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -153,43 +184,64 @@ function VolumeBody({
           {COPY.volume.freshnessBanner}
         </Banner>
       ) : null}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-start">
-        <div className="flex flex-col gap-3 lg:sticky lg:top-40">
+      <SplitPane
+        variant="main-inspector"
+        className="max-lg:[&>aside]:order-first lg:[&>aside]:top-40"
+        primary={
+          <div className="flex min-w-0 flex-col gap-3">
+            {mode === 'volume' ? (
+              <>
+                <p
+                  className="m-0 text-[length:var(--text-lg)] font-semibold text-fg"
+                  data-testid="volume-summary"
+                >
+                  {volumeSummary(rows, locale)}
+                </p>
+                <p className={`${MUTED_CLASS} max-w-[var(--measure-prose)]`}>
+                  {COPY.volume.method}
+                </p>
+                {!hasSets ? (
+                  <EmptyState
+                    title={COPY.volume.emptyTitle}
+                    description={shown === current ? COPY.volume.empty : COPY.volume.emptyWeek}
+                  />
+                ) : null}
+              </>
+            ) : null}
+            {mode === 'volume' ? (
+              <VolumeTable rows={rows} locale={locale} table={table} />
+            ) : (
+              <FreshnessTable rows={rows} fresh={fresh} locale={locale} table={table} />
+            )}
+            {mode === 'volume' ? <p className={MUTED_CLASS}>{COPY.volume.targetBand}</p> : null}
+          </div>
+        }
+        secondary={
           <Card title={COPY.volume.mapLabel} headingLevel={2}>
             <div aria-hidden="true" data-testid="volume-map">
-              <MuscleMap mode="heat" heat={heat} selectedMuscle={hovered} showLegend={false} />
+              <MuscleMap
+                mode="heat"
+                heat={heat}
+                selectedMuscle={active}
+                onSelectMuscle={pickOnMap}
+                showLegend={false}
+              />
             </div>
             <Legend mode={mode} />
           </Card>
-        </div>
-        <div className="flex min-w-0 flex-col gap-3">
-          {mode === 'volume' ? (
-            <>
-              <p
-                className="m-0 text-[length:var(--text-lg)] font-semibold text-fg"
-                data-testid="volume-summary"
-              >
-                {volumeSummary(rows, locale)}
-              </p>
-              <p className={`${MUTED_CLASS} max-w-[var(--measure-prose)]`}>{COPY.volume.method}</p>
-              {!hasSets ? (
-                <EmptyState
-                  title={COPY.volume.emptyTitle}
-                  description={shown === current ? COPY.volume.empty : COPY.volume.emptyWeek}
-                />
-              ) : null}
-            </>
-          ) : null}
-          {mode === 'volume' ? (
-            <VolumeTable rows={rows} locale={locale} onHover={setHovered} />
-          ) : (
-            <FreshnessTable rows={rows} fresh={fresh} locale={locale} onHover={setHovered} />
-          )}
-          <p className={MUTED_CLASS}>{COPY.volume.targetBand}</p>
-        </div>
-      </div>
+        }
+      />
     </div>
   );
+}
+
+/** What the map and the two tables share: which row is selected, hovered or focused. */
+interface TableLink {
+  readonly selected: Muscle | null;
+  readonly containerRef: RefObject<HTMLDivElement | null>;
+  readonly onHover: (muscle: Muscle | null) => void;
+  readonly onFocusRow: (key: string | null) => void;
+  readonly onSelect: (key: string | null) => void;
 }
 
 const SWATCH = [
@@ -229,19 +281,23 @@ function Legend({ mode }: { readonly mode: VolumeMode }) {
 function VolumeTable({
   rows,
   locale,
-  onHover,
+  table,
 }: {
   readonly rows: readonly MuscleRow[];
   readonly locale: string;
-  readonly onHover: (muscle: Muscle | null) => void;
+  readonly table: TableLink;
 }) {
   return (
     <DataTable
       label={COPY.volume.tableLabel}
       rows={rows}
       rowKey={(row) => row.muscle}
+      containerRef={table.containerRef}
+      selectedKey={table.selected}
+      onSelectedKeyChange={table.onSelect}
+      onRowFocus={table.onFocusRow}
       onRowHover={(row) => {
-        onHover(row?.muscle ?? null);
+        table.onHover(row?.muscle ?? null);
       }}
       columns={[
         { id: 'muscle', header: COPY.volume.heading.muscle, cell: (row) => row.name },
@@ -257,119 +313,87 @@ function VolumeTable({
   );
 }
 
-interface ResetNotice {
-  readonly message: string;
-  readonly previous: FreshnessResets | null;
-  readonly error: boolean;
+/** Resets one muscle and offers Undo in a toast (visible on an iPhone, announced politely). */
+function resetWithUndo(row: MuscleRow): void {
+  resetMuscle(row.muscle)
+    .then(({ previous }) => {
+      pushToast({
+        message: COPY.volume.resetDone(row.name),
+        variant: 'undo',
+        action: {
+          label: COPY.volume.undo,
+          onAction: () =>
+            restoreResets(previous)
+              .then(() => {
+                pushToast({ message: COPY.volume.undone, variant: 'neutral' });
+              })
+              .catch(() => {
+                pushToast({ message: COPY.volume.undoFailed, variant: 'error' });
+              }),
+        },
+      });
+    })
+    .catch(() => {
+      pushToast({ message: COPY.volume.resetFailed, variant: 'error' });
+    });
 }
 
 function FreshnessTable({
   rows,
   fresh,
   locale,
-  onHover,
+  table,
 }: {
   readonly rows: readonly MuscleRow[];
   readonly fresh: Readonly<Record<Muscle, number>>;
   readonly locale: string;
-  readonly onHover: (muscle: Muscle | null) => void;
+  readonly table: TableLink;
 }) {
-  const [notice, setNotice] = useState<ResetNotice | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-
-  const reset = (row: MuscleRow) => {
-    resetMuscle(row.muscle)
-      .then(({ previous }) => {
-        if (alive.current)
-          setNotice({ message: COPY.volume.resetDone(row.name), previous, error: false });
-      })
-      .catch(() => {
-        if (alive.current)
-          setNotice({ message: COPY.volume.resetFailed, previous: null, error: true });
-      });
-  };
-  const undo = (previous: FreshnessResets) => {
-    restoreResets(previous)
-      .then(() => {
-        if (alive.current) setNotice({ message: COPY.volume.undone, previous: null, error: false });
-      })
-      .catch(() => {
-        if (alive.current)
-          setNotice({ message: COPY.volume.undoFailed, previous: null, error: true });
-      });
-  };
-
   return (
-    <>
-      <DataTable
-        label={COPY.volume.freshnessTableLabel}
-        rows={rows}
-        rowKey={(row) => row.muscle}
-        onRowHover={(row) => {
-          onHover(row?.muscle ?? null);
-        }}
-        columns={[
-          { id: 'muscle', header: COPY.volume.heading.muscle, cell: (row) => row.name },
-          {
-            id: 'fresh',
-            header: COPY.volume.heading.fresh,
-            numeric: true,
-            cell: (row) => COPY.volume.freshnessValue(Math.round(fresh[row.muscle])),
-          },
-          {
-            id: 'sets',
-            header: COPY.volume.heading.sets,
-            numeric: true,
-            className: 'hidden sm:table-cell',
-            cell: (row) => setsLabel(row.sets, locale),
-          },
-          {
-            id: 'action',
-            header: COPY.volume.heading.action,
-            numeric: true,
-            cell: (row) => (
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-label={COPY.volume.resetAria(row.name)}
-                onPress={() => {
-                  reset(row);
-                }}
-              >
-                {COPY.volume.resetLabel}
-              </Button>
-            ),
-          },
-        ]}
-      />
-      <div aria-live="polite" role="status" className="min-h-[2.75rem]" data-testid="reset-status">
-        {notice ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <p
-              className={`m-0 text-[length:var(--text-sm)] ${notice.error ? 'text-danger-text' : 'text-fg'}`}
+    <DataTable
+      label={COPY.volume.freshnessTableLabel}
+      rows={rows}
+      rowKey={(row) => row.muscle}
+      containerRef={table.containerRef}
+      selectedKey={table.selected}
+      onSelectedKeyChange={table.onSelect}
+      onRowFocus={table.onFocusRow}
+      onRowHover={(row) => {
+        table.onHover(row?.muscle ?? null);
+      }}
+      columns={[
+        { id: 'muscle', header: COPY.volume.heading.muscle, cell: (row) => row.name },
+        {
+          id: 'fresh',
+          header: COPY.volume.heading.fresh,
+          numeric: true,
+          cell: (row) => COPY.volume.freshnessValue(Math.round(fresh[row.muscle])),
+        },
+        {
+          id: 'sets',
+          header: COPY.volume.heading.sets,
+          numeric: true,
+          className: 'hidden sm:table-cell',
+          cell: (row) => setsLabel(row.sets, locale),
+        },
+        {
+          id: 'action',
+          header: COPY.volume.heading.action,
+          numeric: true,
+          cell: (row) => (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={COPY.volume.resetAria(row.name)}
+              onPress={() => {
+                resetWithUndo(row);
+              }}
             >
-              {notice.message}
-            </p>
-            {notice.previous ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onPress={() => {
-                  if (notice.previous) undo(notice.previous);
-                }}
-              >
-                {COPY.volume.undo}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </>
+              {COPY.volume.resetLabel}
+            </Button>
+          ),
+        },
+      ]}
+    />
   );
 }

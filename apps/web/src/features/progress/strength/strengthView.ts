@@ -12,7 +12,7 @@ import type { Anchor } from '@castiron/core/schema';
 import { addDays, dateFromDay, type Day } from '@/lib/dates';
 import { COPY, LEVEL_LABELS } from '../copy';
 import type { StrengthRange } from '../search';
-import type { StrengthPoint } from './strengthHistory';
+import type { StrengthGap, StrengthPoint } from './strengthHistory';
 
 const RANGE_DAYS: Readonly<Record<Exclude<StrengthRange, 'all'>, number>> = {
   '3m': 91,
@@ -48,6 +48,19 @@ export function scoreSummary(point: {
   return point.level === null
     ? COPY.strength.summaryBuilding(score, point.scored)
     : COPY.strength.summaryLevel(score, LEVEL_LABELS[point.level]);
+}
+
+/** Why a week has no score, in the words of the score card (`noWeighIn`, `noSex`) or the generic fallback. */
+export function gapWeekLabel(gap: StrengthGap | null): string {
+  switch (gap) {
+    case 'noWeighIn':
+      return COPY.strength.gapWeek;
+    case 'noSex':
+      return COPY.strength.gapWeekNoSex;
+    case 'unavailable':
+    case null:
+      return COPY.strength.unavailable;
+  }
 }
 
 export interface LevelBand {

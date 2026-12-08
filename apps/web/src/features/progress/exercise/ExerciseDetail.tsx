@@ -1,8 +1,9 @@
 /** `/progress/exercise/$id` content: personal records, a metric-over-time chart and the exercise's sessions. */
 import { useMemo } from 'react';
-import { kgToLb } from '@castiron/core/units';
+import { kgToLb, roundKg, roundLb } from '@castiron/core/units';
 import { useSettings } from '@/db';
 import { useExercise, useExerciseStats, type ExerciseRecord } from '@/features/training';
+import { dateFromDay } from '@/lib/dates';
 import { formatDistance, formatDuration, formatMass, formatNumber } from '@/lib/format';
 import { Card } from '@/ui/Card';
 import { ChartContainer } from '@/ui/ChartContainer';
@@ -109,7 +110,8 @@ function ExerciseBody({
       {sessions === undefined ? (
         <LoadingSkeleton lines={4} label={COPY.loading} />
       ) : (
-        <>
+        // From lg up the chart takes the left column and the session table a 420px right column (Route 3).
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start">
           <MetricChart
             sessions={sessions}
             metric={metric}
@@ -119,9 +121,11 @@ function ExerciseBody({
             onRangeChange={onRangeChange}
           />
           <SessionsTable sessions={sessions} metric={metric} timed={timed} />
-        </>
+        </div>
       )}
-      <p className={`${MUTED_CLASS} max-w-[var(--measure-prose)]`}>{COPY.exercise.footnote}</p>
+      {!timed && sessions?.some((s) => s.bestE1rmKg !== null) ? (
+        <p className={`${MUTED_CLASS} max-w-[var(--measure-prose)]`}>{COPY.exercise.footnote}</p>
+      ) : null}
     </div>
   );
 }
@@ -165,6 +169,9 @@ function Records({
   const statsState = useExerciseStats(id);
   const longestDuration = Math.max(0, ...sessions.map((s) => s.bestDurationSec ?? 0));
   const longestDistance = Math.max(0, ...sessions.map((s) => s.bestDistanceM ?? 0));
+  // The unit the latest session was logged in (sessions are newest first), as the training history shows it.
+  const distanceUnit = sessions.find((s) => s.distanceUnit !== null)?.distanceUnit ?? 'km';
+  const timedEmpty = timed && longestDuration === 0 && longestDistance === 0;
   return (
     <Card title={COPY.exercise.prTitle} headingLevel={2}>
       <DerivedGate state={statsState} name={COPY.exercise.prTitle}>
@@ -174,59 +181,61 @@ function Records({
             .sort((a, b) => a.reps - b.reps);
           return (
             <div className="flex flex-col gap-3">
-              <dl
-                className="m-0 grid grid-cols-1 gap-2 sm:grid-cols-3"
-                data-testid="exercise-records"
-              >
-                {timed ? (
-                  <>
-                    {longestDuration > 0 ? (
+              {timedEmpty ? (
+                <p className={MUTED_CLASS} data-testid="exercise-records">
+                  {COPY.exercise.sessionsEmpty}
+                </p>
+              ) : (
+                <dl
+                  className="m-0 grid grid-cols-1 gap-2 sm:grid-cols-3"
+                  data-testid="exercise-records"
+                >
+                  {timed ? (
+                    <>
+                      {longestDuration > 0 ? (
+                        <Record
+                          label={COPY.exercise.bestDuration}
+                          value={formatDuration(longestDuration, 'countdown')}
+                        />
+                      ) : null}
+                      {longestDistance > 0 ? (
+                        <Record
+                          label={COPY.exercise.bestDistance}
+                          value={formatDistance(longestDistance, distanceUnit, locale)}
+                        />
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
                       <Record
-                        label={COPY.exercise.bestDuration}
-                        value={formatDuration(longestDuration, 'countdown')}
+                        label={COPY.exercise.bestE1rm}
+                        note={COPY.exercise.est}
+                        value={
+                          stats?.maxE1rmKg != null
+                            ? formatMass(stats.maxE1rmKg, unit, { precision: 'e1rm', locale })
+                            : '—'
+                        }
                       />
-                    ) : null}
-                    {longestDistance > 0 ? (
                       <Record
-                        label={COPY.exercise.bestDistance}
-                        value={formatDistance(
-                          longestDistance,
-                          longestDistance >= 1000 ? 'km' : 'm',
-                          locale,
-                        )}
+                        label={COPY.exercise.heaviest}
+                        value={
+                          stats?.maxLoadKg != null
+                            ? formatMass(stats.maxLoadKg, unit, { precision: 'load', locale })
+                            : '—'
+                        }
                       />
-                    ) : null}
-                  </>
-                ) : (
-                  <>
-                    <Record
-                      label={COPY.exercise.bestE1rm}
-                      note={COPY.exercise.est}
-                      value={
-                        stats?.maxE1rmKg != null
-                          ? formatMass(stats.maxE1rmKg, unit, { precision: 'e1rm', locale })
-                          : '—'
-                      }
-                    />
-                    <Record
-                      label={COPY.exercise.heaviest}
-                      value={
-                        stats?.maxLoadKg != null
-                          ? formatMass(stats.maxLoadKg, unit, { precision: 'load', locale })
-                          : '—'
-                      }
-                    />
-                    <Record
-                      label={COPY.exercise.bestVolume}
-                      value={
-                        stats?.maxSetVolumeKg != null
-                          ? formatMass(stats.maxSetVolumeKg, unit, { precision: 'load', locale })
-                          : '—'
-                      }
-                    />
-                  </>
-                )}
-              </dl>
+                      <Record
+                        label={COPY.exercise.bestVolume}
+                        value={
+                          stats?.maxSetVolumeKg != null
+                            ? formatMass(stats.maxSetVolumeKg, unit, { precision: 'load', locale })
+                            : '—'
+                        }
+                      />
+                    </>
+                  )}
+                </dl>
+              )}
               {!timed ? (
                 <details
                   className="rounded-[var(--radius-md)] border border-line-subtle"
@@ -272,10 +281,11 @@ function Records({
   );
 }
 
-function displayMass(kg: number, unit: 'kg' | 'lb', digits: number): number {
+/** A mass as the table shows it: core's display rounding (0.5 kg or 1 lb), whole units for volume. */
+function displayMass(kg: number, unit: 'kg' | 'lb', metric: ExerciseMetric): number {
   const value = unit === 'lb' ? kgToLb(kg) : kg;
-  const f = 10 ** digits;
-  return Math.round(value * f) / f;
+  if (metric === 'volume') return Math.round(value);
+  return unit === 'lb' ? roundLb(value) : roundKg(value);
 }
 
 function metricValue(session: ExerciseSession, metric: ExerciseMetric): number | null {
@@ -313,15 +323,16 @@ function MetricChart({
     const from = rangeStart(range, today);
     const shown = sessions.filter((s) => from === null || s.day >= from).reverse();
     const fmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
-    const labels = shown.map((s) => fmt.format(new Date(`${s.day}T00:00:00`)));
+    const labels = shown.map((s) => fmt.format(dateFromDay(s.day)));
     const values = shown.map((s) => {
       if (timed)
         return s.bestDurationSec === null ? null : Math.round((s.bestDurationSec / 60) * 10) / 10;
       const raw = metricValue(s, metric);
-      return raw === null ? null : displayMass(raw, unit, metric === 'volume' ? 0 : 1);
+      return raw === null ? null : displayMass(raw, unit, metric);
     });
     const known = values.filter((v): v is number => v !== null);
-    const format = (v: number): string => formatNumber(v, { maximumFractionDigits: 1, locale });
+    const format = (v: number): string =>
+      `${formatNumber(v, { maximumFractionDigits: 1, locale })} ${timed ? COPY.exercise.durationUnit : unit}`;
     const summary =
       known.length === 0
         ? COPY.exercise.metricUnavailable
@@ -410,7 +421,7 @@ function SessionsTable({
           {
             id: 'date',
             header: COPY.exercise.colDate,
-            cell: (row) => dateFmt.format(new Date(`${row.day}T00:00:00`)),
+            cell: (row) => dateFmt.format(dateFromDay(row.day)),
           },
           {
             id: 'workout',

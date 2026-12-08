@@ -49,6 +49,7 @@ export interface SettingsOptions {
   readonly numbersLight?: boolean;
   readonly sex?: 'male' | 'female' | null;
   readonly mass?: 'kg' | 'lb';
+  readonly volume?: 'ml' | 'floz';
   readonly weekStart?: 0 | 1;
   readonly freshnessResets?: Record<string, number>;
   /** Extra profile fields (height, birth month, activity) for the Adaptive Expenditure card. */
@@ -71,7 +72,11 @@ export function settingsRow(options: SettingsOptions = {}) {
   return {
     id: SINGLETON_IDS.settings,
     ...base,
-    units: { ...base.units, ...(options.mass ? { mass: options.mass } : {}) },
+    units: {
+      ...base.units,
+      ...(options.mass ? { mass: options.mass } : {}),
+      ...(options.volume ? { volume: options.volume } : {}),
+    },
     wellbeing: { ...base.wellbeing, numbersLight: options.numbersLight ?? false },
     profile: {
       ...base.profile,
@@ -257,6 +262,17 @@ export function diaryEntry(offset: number, totals: Record<string, number>) {
     group: null,
     note: '',
     flags: { checkLabel: false, estimated: false },
+  };
+}
+
+/** One water log of `ml` millilitres on the day `offset` days from today. */
+export function waterLog(offset: number, ml: number) {
+  const dayText = day(offset);
+  return {
+    id: uuid(),
+    day: dayText,
+    loggedAt: localMillis(dayText, 10),
+    amount: { value: ml, unit: 'ml' as const },
   };
 }
 

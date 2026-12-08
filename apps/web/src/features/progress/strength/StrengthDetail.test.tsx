@@ -104,6 +104,35 @@ describe('/progress/strength', () => {
     );
   });
 
+  it.each([
+    ['no sex set', undefined],
+    ['sex set to neither', 'neither' as const],
+  ])('names the real reason in the weekly history when %s', async (_name, sex) => {
+    await seedCatalog();
+    await putWeighIn(ago(20), 80);
+    await putSettings(sex ? { profile: { equationSex: sex } } : {});
+    await putSession(ago(3), BENCH_ID, 100, 5);
+    renderProgress('/progress/strength');
+    const table = await screen.findByRole('grid', { name: COPY.strength.chartTitle });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row).toHaveTextContent(COPY.strength.gapWeekNoSex);
+      expect(row).not.toHaveTextContent(COPY.strength.gapWeek);
+    }
+  });
+
+  it('keeps "No weigh-in yet" for weeks that really have no weigh-in', async () => {
+    await seedCatalog();
+    await putSettings({ profile: { equationSex: 'male' } });
+    await putSession(ago(3), BENCH_ID, 100, 5);
+    renderProgress('/progress/strength');
+    const table = await screen.findByRole('grid', { name: COPY.strength.chartTitle });
+    for (const row of within(table).getAllByRole('row').slice(1)) {
+      expect(row).toHaveTextContent(COPY.strength.gapWeek);
+    }
+  });
+
   it('switches the range and writes it to the URL', async () => {
     await seedFullStrength();
     const user = userEvent.setup();

@@ -37,20 +37,34 @@ export interface ResetOutcome {
   readonly previous: FreshnessResets;
 }
 
+/**
+ * Every write goes through this one chain: each reads the settings only after the one before it has stored, so two
+ * quick resets both persist (a plain read-modify-write would let the second overwrite the first).
+ */
+let chain: Promise<unknown> = Promise.resolve();
+function serialized<T>(task: () => Promise<T>): Promise<T> {
+  const run = chain.then(task);
+  chain = run.catch(() => undefined);
+  return run;
+}
+
 /** Marks a muscle 100% fresh now. Rejects (nothing written) for a name that is not a valid slug. */
-export async function resetMuscle(
-  muscle: string,
-  nowMs: number = Date.now(),
-): Promise<ResetOutcome> {
-  if (!MUSCLE_SLUG_RE.test(muscle)) throw new Error(`Not a muscle name: ${muscle.slice(0, 40)}`);
-  const current = await getSettings();
-  const previous: FreshnessResets = { ...current.freshnessResets };
-  await put('settings', { ...current, freshnessResets: withReset(previous, muscle, nowMs) });
-  return { previous };
+export function resetMuscle(muscle: string, nowMs: number = Date.now()): Promise<ResetOutcome> {
+  if (!MUSCLE_SLUG_RE.test(muscle)) {
+    return Promise.reject(new Error(`Not a muscle name: ${muscle.slice(0, 40)}`));
+  }
+  return serialized(async () => {
+    const current = await getSettings();
+    const previous: FreshnessResets = { ...current.freshnessResets };
+    await put('settings', { ...current, freshnessResets: withReset(previous, muscle, nowMs) });
+    return { previous };
+  });
 }
 
 /** Writes back exactly the map that was stored before a reset. */
-export async function restoreResets(previous: FreshnessResets): Promise<void> {
-  const current = await getSettings();
-  await put('settings', { ...current, freshnessResets: { ...previous } });
+export function restoreResets(previous: FreshnessResets): Promise<void> {
+  return serialized(async () => {
+    const current = await getSettings();
+    await put('settings', { ...current, freshnessResets: { ...previous } });
+  });
 }

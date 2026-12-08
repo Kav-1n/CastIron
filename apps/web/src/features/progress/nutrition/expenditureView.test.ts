@@ -8,6 +8,7 @@ import {
   type TdeePoint,
 } from '@castiron/core/nutrition';
 import { addDays, type Day } from '@/lib/dates';
+import { COPY } from '../copy';
 import { describeExpenditure, type TdeeResult } from './expenditureView';
 
 const TODAY = '2026-12-09' as Day;
@@ -95,5 +96,51 @@ describe('describeExpenditure', () => {
       expect(view.estimateKcal).toBe(core.estimateKcal);
       expect(view.sdKcal).toBe(core.sdKcal);
     }
+  });
+
+  it('on days 10 to 13 of daily logging only days remain (no complete days or weigh-ins), never an empty list', () => {
+    for (const days of [10, 11, 12, 13]) {
+      const view = describeExpenditure(tdee(days), 36);
+      expect(view.kind).toBe('warmup');
+      if (view.kind !== 'warmup') return;
+      expect(view.completeDaysNeeded).toBe(0);
+      expect(view.weighInsNeeded).toBe(0);
+      expect(view.daysNeeded).toBe(14 - days);
+    }
+  });
+});
+
+describe('expenditureWarmup copy', () => {
+  const line = COPY.nutrition.expenditureWarmup;
+
+  it('says how many more days of logging when only days remain, singular and plural', () => {
+    expect(line(0, 0, 4)).toBe('Keep logging for 4 more days to unlock adaptive expenditure');
+    expect(line(0, 0, 1)).toBe('Keep logging for 1 more day to unlock adaptive expenditure');
+  });
+
+  it('lists complete days only, singular and plural', () => {
+    expect(line(3, 0, 3)).toBe('Log 3 more complete days to unlock adaptive expenditure');
+    expect(line(1, 0, 1)).toBe('Log 1 more complete day to unlock adaptive expenditure');
+  });
+
+  it('lists weigh-ins only, singular and plural', () => {
+    expect(line(0, 2, 2)).toBe('Log 2 more weigh-ins to unlock adaptive expenditure');
+    expect(line(0, 1, 1)).toBe('Log 1 more weigh-in to unlock adaptive expenditure');
+  });
+
+  it('lists both when they are the longest wait', () => {
+    expect(line(3, 2, 3)).toBe(
+      'Log 3 more complete days and 2 more weigh-ins to unlock adaptive expenditure',
+    );
+  });
+
+  it('lets the days count win when it is the longer wait (never promises the estimate sooner than core)', () => {
+    expect(line(7, 5, 11)).toBe('Keep logging for 11 more days to unlock adaptive expenditure');
+  });
+
+  it('is never empty or a sentence with a blank list, whatever the numbers', () => {
+    for (const a of [0, 1, 4])
+      for (const b of [0, 1, 4])
+        for (const c of [0, 1, 4]) expect(line(a, b, c)).toMatch(/^(Log|Keep logging for) \d/);
   });
 });

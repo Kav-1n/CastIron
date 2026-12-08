@@ -96,7 +96,9 @@ describe('/progress', () => {
         /5 of 7 days logged · protein/,
       ),
     ).toBeInTheDocument();
-    expect(await screen.findByTestId('body-trend-summary')).toHaveTextContent(/Trend/);
+    expect(
+      await within(await screen.findByTestId('overview-body')).findByText(/^Trend /),
+    ).toBeInTheDocument();
     const calendar = await screen.findByTestId('calendar-summary');
     expect(calendar).toHaveTextContent(/\d+ days? with a workout in the last 12 weeks/);
     const hrefs = screen
@@ -105,6 +107,29 @@ describe('/progress', () => {
     expect(hrefs).toEqual(
       expect.arrayContaining(['/progress/strength', '/progress/volume', '/progress/nutrition']),
     );
+  });
+
+  it('says the body trend once, with the weekly rate to 2 decimals', async () => {
+    await putSettings({ profile: { equationSex: 'male' } });
+    for (let i = 0; i <= 14; i += 1) await putWeighIn(ago(14 - i), 80 - i * 0.05);
+    renderProgress('/progress');
+    const body = await screen.findByTestId('overview-body');
+    const sentence = await within(body).findAllByText(/^Trend /);
+    expect(sentence).toHaveLength(1);
+    expect(sentence[0]).toHaveTextContent(/[−+]\d+\.\d{2} kg per week/);
+    expect(screen.queryByTestId('body-trend-summary')).not.toBeInTheDocument();
+  });
+
+  it('shows the latest trend value when the last weigh-in is older than 90 days', async () => {
+    await putSettings({ profile: { equationSex: 'male' } });
+    await putWeighIn(ago(130), 82);
+    await putWeighIn(ago(120), 81.6);
+    renderProgress('/progress');
+    const body = await screen.findByTestId('overview-body');
+    expect(await within(body).findByTestId('body-trend-summary')).toHaveTextContent(
+      /^Trend 8[12]\.\d kg/,
+    );
+    expect(within(body).queryByText(COPY.overview.bodyEmpty)).not.toBeInTheDocument();
   });
 
   it('lists recent personal records on desktop widths', async () => {

@@ -44,6 +44,27 @@ describe('resetMuscle and restoreResets', () => {
     expect((await getSettings()).freshnessResets).toEqual({ chest: 111 });
   });
 
+  it('two quick resets both persist (one write at a time)', async () => {
+    const [first, second] = await Promise.all([
+      resetMuscle('quadriceps', 5000),
+      resetMuscle('lats', 6000),
+    ]);
+    expect(first.previous).toEqual({ chest: 111 });
+    expect(second.previous).toEqual({ chest: 111, quadriceps: 5000 });
+    expect((await getSettings()).freshnessResets).toEqual({
+      chest: 111,
+      quadriceps: 5000,
+      lats: 6000,
+    });
+  });
+
+  it('a reset queued behind an Undo sees the restored map', async () => {
+    const { previous } = await resetMuscle('chest', 7000);
+    const [, next] = await Promise.all([restoreResets(previous), resetMuscle('lats', 8000)]);
+    expect(next.previous).toEqual({ chest: 111 });
+    expect((await getSettings()).freshnessResets).toEqual({ chest: 111, lats: 8000 });
+  });
+
   it('rejects a name that is not a slug and writes nothing', async () => {
     await expect(resetMuscle('Not A Muscle!', 1)).rejects.toThrow('Not a muscle name');
     expect((await getSettings()).freshnessResets).toEqual({ chest: 111 });

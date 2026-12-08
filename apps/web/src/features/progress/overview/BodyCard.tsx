@@ -54,15 +54,16 @@ function BodyCardContent() {
         pointsOnly: true,
       },
     ];
-    const latest = points.at(-1);
+    // The newest trend value, even when the last weigh-in is older than the chart window.
+    const latest = trend.points.at(-1);
     const rate = trend.weeklyRateKg;
     let rateText: string | null = null;
     if (rate !== null) {
-      const amount = Math.round(Math.abs(unit === 'lb' ? kgToLb(rate) : rate) * 10) / 10;
+      const amount = Math.round(Math.abs(unit === 'lb' ? kgToLb(rate) : rate) * 100) / 100;
       const sign = amount === 0 ? '' : rate < 0 ? MINUS_SIGN : '+';
       rateText = COPY.overview.bodyRate(
         sign,
-        formatNumber(amount, { minimumFractionDigits: 1, maximumFractionDigits: 1, locale }),
+        formatNumber(amount, { minimumFractionDigits: 2, maximumFractionDigits: 2, locale }),
         unit,
       );
     }
@@ -115,13 +116,8 @@ function BodyCardContent() {
           <LoadingSkeleton lines={3} label={`${COPY.loading}: ${COPY.overview.bodyCard}`} />
         ) : (
           <>
-            <p
-              className="m-0 text-[length:var(--text-lg)] font-semibold text-fg"
-              data-testid="body-trend-summary"
-            >
-              {chart.summary}
-            </p>
             {chart.hasPoints ? (
+              // The chart states the trend sentence once, as its own text summary.
               <ChartContainer
                 title={COPY.overview.bodyChartTitle}
                 summary={chart.summary}
@@ -129,7 +125,14 @@ function BodyCardContent() {
                 series={chart.series}
                 height={180}
               />
-            ) : null}
+            ) : (
+              <p
+                className="m-0 text-[length:var(--text-lg)] font-semibold text-fg"
+                data-testid="body-trend-summary"
+              >
+                {chart.summary}
+              </p>
+            )}
           </>
         )}
         {latestMeasure === null ? null : <p className={MUTED_CLASS}>{latestMeasure}</p>}

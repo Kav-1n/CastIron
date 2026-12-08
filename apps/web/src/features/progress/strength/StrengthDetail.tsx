@@ -1,6 +1,6 @@
 /** `/progress/strength` content: the score, its gaps, the weekly chart, the group breakdown and how it works. */
 import { useMemo } from 'react';
-import { dotsPolynomial, STRENGTH_RULE } from '@castiron/core/training';
+import { dotsScore, STRENGTH_RULE } from '@castiron/core/training';
 import type { Anchor } from '@castiron/core/schema';
 import { useSettings } from '@/db';
 import { useExerciseStats, type ExerciseStatsMap } from '@/features/training';
@@ -27,6 +27,7 @@ import {
   ANCHORS,
   THRESHOLD_POINTS,
   buildStrengthChart,
+  gapWeekLabel,
   levelBands,
   scoreSummary,
   thresholdRows,
@@ -77,9 +78,16 @@ function StrengthBody({
 }) {
   const latest = value.latest;
   const summary = latest ? scoreSummary(latest) : null;
+  const hasBreakdown = latest !== null && latest.groups !== null;
+  // From lg up the score, chart and method sit in the left column and the group breakdown in a 420px right column
+  // (Route 2). The DOM order is the iPhone order, so the single column reads score, chart, breakdown, method.
+  const left = hasBreakdown ? 'min-w-0 lg:col-start-1' : 'min-w-0';
   return (
-    <div className="flex flex-col gap-5">
+    <div
+      className={`grid grid-cols-1 gap-5 ${hasBreakdown ? 'lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start' : ''}`}
+    >
       <Card
+        className={left}
         title={COPY.strength.cardTitle}
         headerAction={
           <span className="rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2.5 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
@@ -104,9 +112,17 @@ function StrengthBody({
           <Gaps value={value} />
         </div>
       </Card>
-      <ScoreChart value={value} range={range} onRangeChange={onRangeChange} />
-      {latest && latest.groups !== null ? <Breakdown value={value} /> : null}
-      <Explanation sex={value.equationSex} />
+      <div className={left}>
+        <ScoreChart value={value} range={range} onRangeChange={onRangeChange} />
+      </div>
+      {hasBreakdown ? (
+        <div className="min-w-0 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+          <Breakdown value={value} />
+        </div>
+      ) : null}
+      <div className={left}>
+        <Explanation sex={value.equationSex} />
+      </div>
     </div>
   );
 }
@@ -181,7 +197,7 @@ function ScoreChart({
         .map((point) => ({
           key: point.weekEnd,
           week: weekEndLabel(point.weekEnd, locale),
-          score: point.overall === null ? COPY.strength.gapWeek : summaryOf(point),
+          score: scoreSummary(point) ?? gapWeekLabel(point.gap),
           groups: point.overall === null ? '' : `${String(point.scored)}/5`,
         })),
     [value.points, locale],
@@ -223,14 +239,6 @@ function ScoreChart({
   );
 }
 
-function summaryOf(point: {
-  readonly overall: number | null;
-  readonly level: Parameters<typeof scoreSummary>[0]['level'];
-  readonly scored: number;
-}): string {
-  return scoreSummary(point) ?? COPY.strength.gapWeek;
-}
-
 function Breakdown({ value }: { readonly value: StrengthHistoryValue }) {
   const latest = value.latest;
   const settings = useSettings();
@@ -242,9 +250,9 @@ function Breakdown({ value }: { readonly value: StrengthHistoryValue }) {
   if (!latest || latest.groups === null || latest.groupScored === null) return null;
   const sex =
     value.equationSex === 'male' || value.equationSex === 'female' ? value.equationSex : null;
-  const polynomial =
-    sex !== null && latest.bodyweightKg !== null ? dotsPolynomial(latest.bodyweightKg, sex) : null;
-  const factor = polynomial ? 500 / polynomial : null;
+  // `dotsScore(1, …)` is core's body-weight factor: the score one kilogram of total earns at this body weight.
+  const factor =
+    sex !== null && latest.bodyweightKg !== null ? dotsScore(1, latest.bodyweightKg, sex) : null;
   return (
     <Card title={COPY.strength.breakdownTitle}>
       <div className="flex flex-col gap-4">

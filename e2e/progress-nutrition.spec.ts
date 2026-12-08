@@ -1,6 +1,12 @@
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
-import { FULL_PROFILE, diaryDays, settingsRow, weighInSeries } from './fixtures/progress/records';
+import {
+  FULL_PROFILE,
+  diaryDays,
+  settingsRow,
+  waterLog,
+  weighInSeries,
+} from './fixtures/progress/records';
 import { VIEWPORTS } from './fixtures/progress/page';
 
 /**
@@ -41,7 +47,9 @@ for (const viewport of VIEWPORTS) {
       await expect(averages).toContainText('Not recorded');
 
       // Sodium has data on every logged day; potassium has none, so it reads "No data" and is never 0.
-      await expect(page.getByTestId('micro-basis')).toHaveText('Based on 12 of 12 logged days');
+      await expect(page.getByTestId('micro-basis')).toHaveText(
+        '12 logged days. Each average uses only the days that recorded that nutrient.',
+      );
       const micros = page.getByRole('grid', { name: 'Micronutrient averages' });
       await expect(micros.getByRole('row').filter({ hasText: 'Potassium' })).toContainText(
         'No data',
@@ -51,6 +59,20 @@ for (const viewport of VIEWPORTS) {
       );
       await expect(micros.getByRole('row').filter({ hasText: 'Sodium' })).toContainText('1,800');
       await expectNoAxeViolations(page);
+    });
+
+    test('[PR-4] the water average counts only the days with water logged', async ({ page }) => {
+      test.slow();
+      await seedRecords(page, {
+        settings: [settingsRow({ sex: 'male', profile: FULL_PROFILE })],
+        diaryEntries: diaryDays(12, FOOD),
+        // Two days with water (500 and 1,500 ml): the mean is 1,000 ml, not 2,000 / 12 days.
+        waterLogs: [waterLog(0, 500), waterLog(-1, 1500)],
+      });
+      await page.goto('/progress/nutrition');
+      await expect(page.getByTestId('nutrition-averages')).toContainText('1,000 ml', {
+        timeout: 20_000,
+      });
     });
 
     test('[PR-4] fewer than 3 logged days shows how to start, with a link to the diary', async ({
