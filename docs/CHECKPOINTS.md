@@ -1599,3 +1599,12 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Q2** handed in `a26e3fb` (tests and docs only): 41 controls (34 PASS, 3 PARTIAL, 3 not testable locally, 1
   not tested: B9); 0 critical, 0 high and 3 low findings, each with a marked test; GO for the first deploy with
   the report's §8 checklist. Claude Opus verifies it since 10:42 on `Kav1n/q2-verify` (merged with `f4154ef`).
+
+## 2026-12-08 11:00 UTC — K42 merged
+- **K42** merged as `49fc646` after the coordinator's review (claude-sonnet `ctx_3c6d4563dd09`, `0fa9222`):
+  sign-out pauses sync and aborts every request in flight before the logout (which is exempt), so no sync push
+  reaches the server after it; the transport reports `aborted` only for its own aborts, so a request the browser
+  cancels still counts as offline and is retried; the Account screens abort their requests on unmount and
+  `pagehide`. `e2e/signout-inflight.spec.ts` passes on all three projects and fails 9/9 with the fix reverted.
+  Post-merge: lint:changed, typecheck, the sync and account unit tests, build, 182.99 KB. Batch 9 tests it.
+- `sync.spec.ts:330` (two devices converge, iphone-webkit) stays flaky under load, also before K42: K44.

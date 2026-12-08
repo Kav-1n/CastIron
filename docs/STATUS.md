@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-08 10:50 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-08 11:00 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -26,18 +26,20 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   `3845971`; 182.95 KB with K32's shared shell chunk), **K38** (`b1eeb3a`, 08:00; coordinator review; 183.00 KB),
   **CH-1** (`106bc43`, 08:10; re-review 1 PASS, note `c706f2d`; the charts in lazy chunks), the coordinator's
   `.gitignore` entry for the preview config (`ba1c693`), **P3** (`cc6d536`, 08:40; review PASS, note `dfaf592`),
-  the **CH-1 nits** (`dbb8740`, 08:52; coordinator review; 182.99 KB) and **L1** part 1 (`325504d`, 09:35;
-  re-verification 1 PASS, note `29ba5a9`: the deploy guides and the data download's SHA-256 check). **Batch 8**
-  (`98b29d2`, P3 and the CH-1 nits, 09:33–10:42) is not green: every stage passed except E2E (1025 passed, 8
-  failed, all WebKit). Five passed when rerun alone (FD-4, FD-7, FD-9, `sync.spec.ts:285` and `:330`), but three
-  now fail every time, also alone, with WebKit's "Importing a module script failed" (K36: `smoke.spec.ts:129`
-  and `nutrition-library.spec.ts:341` on desktop WebKit, `account-flows.spec.ts:126` on the iPhone). UI-refresh
-  A's `quietLazy` fixes K36, so nothing is pushed until a batch after A's merge is green. **Batch 9** (ticket
-  117, `ci-batch`, port 4925) is queued and tests the head when its slot comes.
+  the **CH-1 nits** (`dbb8740`, 08:52; coordinator review; 182.99 KB), **L1** part 1 (`325504d`, 09:35;
+  re-verification 1 PASS, note `29ba5a9`: the deploy guides and the data download's SHA-256 check) and **K42**
+  (`49fc646`, 10:57; coordinator review: sign-out stops sync and aborts every request in flight before the
+  logout; 182.99 KB). **Batch 8** (`98b29d2`, P3 and the CH-1 nits, 09:33–10:42) is not green: every stage
+  passed except E2E (1025 passed, 8 failed, all WebKit). Five passed when rerun alone (FD-4, FD-7, FD-9,
+  `sync.spec.ts:285` and `:330`), but three now fail every time, also alone, with WebKit's "Importing a module
+  script failed" (K36: `smoke.spec.ts:129` and `nutrition-library.spec.ts:341` on desktop WebKit,
+  `account-flows.spec.ts:126` on the iPhone). UI-refresh A's `quietLazy` fixes K36, so nothing is pushed until a
+  batch after A's merge is green. **Batch 9** (ticket 117, `ci-batch`, port 4925) is queued and tests the head
+  when its slot comes.
 - In flight (details in TASKS): **UI-refresh** Part A's fix round 1 (Gemini Neon, since 10:07; its review found
   4 major, 3 minor and 10 nits), while Part B passed its re-review (`1e27d6a`) and waits for A's merge (B8);
-  **K42** (the sign-out request abort, Claude Sonnet, since 09:24); **Q1** (E2E journeys, Gemini Hydrogen; its
-  second WebKit repeat run is in the queue); **Q2** handed in (`a26e3fb`: 0 critical, 0 high, 3 low) and Claude
+  **Q1** (E2E journeys, Gemini Hydrogen; its second WebKit repeat run is in the queue); **Q2** handed in
+  (`a26e3fb`: 0 critical, 0 high, 3 low) and Claude
   Opus verifies it since 10:42 (`ctx_8e6cc3bb45a5`, worktree `ch1-charts`, shown as "Q2 verify"). Waiting for
   Kavin's answer through Elilarasi (after about 12:00 UTC), and merged only after it: **UI-glyphs** redraw round 2
   (`9333ab2`, re-review 2 15 PASS, 1 WEAK; item 5) and **UI-muscles** (`0aa7f4c`, re-review 1 PASS; its sheet
@@ -64,7 +66,7 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   4956, `ch1-charts` 4990 (now on `Kav1n/q2-verify`, shown in Orca as "Q2 verify") and `ch1-review` 4945 (now on
   `Kav1n/ui-refresh-a-review`, shown in Orca as "UI-refresh A review"), `ui-glyphs` 4968 and
   `ui-glyphs-review` 4961, `q2-security` 4962, `p2b-polish` 4964 (now on `Kav1n/ui-refresh-b-review`, shown in
-  Orca as "UI-refresh B review") and `p2b-review` 4985 (now on `Kav1n/k42-signout-abort`, shown as "K42
+  Orca as "UI-refresh B review") and `p2b-review` 4985 (on `Kav1n/k42-signout-abort`, merged; shown as "K42
   sign-out abort"), `q1-journeys` 4963, `ui-refresh-spec` 4930,
   `ui-refresh-a` 4970 and `ui-refresh-b` 4959. `ci-batch`
   (4925) and `ci-batch-b` (4957) are the coordinator's batch-CI worktrees, detached at the commit under test
@@ -167,9 +169,9 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    with its list in the coordinator log: `PageHeader` on the training pages, A's tokens, the forced-colours test
    on Chromium only, the volume preview's wrap at 200% text and the rows re-measured. B5's library and detail
    and B6 wait for UI-glyphs and UI-muscles.
-3. **K42** (claude-sonnet `ctx_3c6d4563dd09`, `p2b-review`, branch `Kav1n/k42-signout-abort` from `98b29d2`, port
-   4985): on worker_done the coordinator reviews it (the deterministic WebKit spec and its break proof), merges it
-   and lets the next batch test it. **L1** part 1 is merged; after the Q2 verification, the L1 author
+3. **K42** is merged (`49fc646`; `e2e/signout-inflight.spec.ts` fails 9/9 with the fix reverted) and batch 9
+   tests it. `sync.spec.ts:330` (two devices converge, iphone-webkit) stays flaky under load, also before K42
+   (K44): rerun it alone in each batch. **L1** part 1 is merged; after the Q2 verification, the L1 author
    (`ctx_c8115e13fd31`, `k37-sw-offline`) copies Q2's first-deploy checklist (report §8, with the verifier's
    corrections) into `deploy-cloudflare.md` §4 and fixes the `--user-group` nit.
 4. **UI-refresh A** (review `05947c8`: FIX NEEDED, 4 major: the check-in notice's reserved height, an empty box
@@ -195,7 +197,7 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    run (ticket 121), then a claude-sonnet review; whichever of Q1 and UI-refresh A merges second removes the Q1-BUG-1
    `test.fixme`. Q3-0 then Q3-1…4 after UI-refresh, with gemini-4-neon and claude-opus auditors (K40 and K41 are
    theirs); Q4 gemini-4-carbon. Then L1 part 2 (README and the guide).
-9. **Bundle:** integration is 182.99 KB of 200 KB at `dbb8740`. UI-refresh A at most +1.3 KB over its merged
+9. **Bundle:** integration is 182.99 KB of 200 KB at `49fc646`. UI-refresh A at most +1.3 KB over its merged
    base (TD-4, the K36 helper and `PageHeader` in shell-shared included) and B at most +0.3 KB; UI-glyphs and
    UI-muscles +0.00 on the initial route (lazy chunks).
 10. After each merge: status to Elilarasi, update TASKS, STATUS and CHECKPOINTS, clean the task's worktree under
