@@ -186,5 +186,23 @@ export default defineConfig(({ command }) => ({
       polyfill: false,
       resolveDependencies: (_filename, deps, { hostType }) => (hostType === 'js' ? [] : deps),
     },
+    rolldownOptions: {
+      output: {
+        // K32: group the leaf shell/ui/lib/router modules that Rolldown otherwise splits into ~27
+        // small shared initial-route chunks into one `shell-shared` chunk so gzip shares one
+        // dictionary (-6.56 KB initial gzip, -2.61 KB lazy gzip, 0 circular imports).
+        // `includeDependenciesRecursively: false` is required so feature barrel re-exports never
+        // pull Zod or table schemas into the initial route (see docs/notes/BND-preload.md §3).
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            {
+              name: 'shell-shared',
+              test: /(?:node_modules\/(?:@tanstack\/(?:react-router|router-core|react-store|store|history)\/|use-sync-external-store\/|lucide-react\/dist\/esm\/icons\/(?:circle-check|info|loader-circle|triangle-exclamation-point|x)\.mjs$)|apps\/web\/src\/ui\/(?:BrandMark|Button|controlClasses|Feedback|focusRestore|Toast)\.[tj]sx?$|apps\/web\/src\/lib\/(?:dates|idle|installPrompt|log|storage|updateStatus|useCurrentDay|useIsDesktop)\.ts$)/,
+            },
+          ],
+        },
+      },
+    },
   },
 }));

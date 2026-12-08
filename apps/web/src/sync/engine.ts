@@ -29,7 +29,7 @@ import {
   type PushDeps,
 } from './push.ts';
 import { clearPendingBatch, getFlag, getIdentity, setIdentity, STATE } from './state.ts';
-import { getSyncStatus, type SyncStatus } from './shared.ts';
+import { getSyncStatus, type SyncAttentionCode, type SyncStatus } from './shared.ts';
 import { publishSyncStatus, setStatusLeader } from './statusShare.ts';
 import {
   createTransport,
@@ -61,6 +61,20 @@ export const STATUS_COPY = {
     "Castiron sent something the server couldn't read. Try again; if it keeps happening, copy a report from Diagnostics.",
   forbidden: 'The server blocked this request for security. Reload Castiron and try again.',
 } as const;
+
+export type StatusCopyKey = keyof typeof STATUS_COPY;
+
+/** Structured reason code paired with each `STATUS_COPY` message when publishing `needsAttention`. */
+export const STATUS_ATTENTION_CODES: Readonly<
+  Record<StatusCopyKey, Exclude<SyncAttentionCode, 'other'>>
+> = {
+  staleKey: 'stale_key',
+  quota: 'quota_exceeded',
+  tooLarge: 'payload_too_large',
+  clock: 'clock_skew',
+  badRequest: 'bad_request',
+  forbidden: 'forbidden',
+};
 
 /** The part of `navigator.locks` the engine uses. */
 export interface LockManagerLike {
@@ -189,6 +203,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       state: 'signedOut',
       lastSyncAt: getSyncStatus().lastSyncAt,
       message: null,
+      attentionCode: null,
     });
     log('info', 'sync', 'engine.signedOut');
   }
@@ -199,6 +214,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       state: 'needsAttention',
       lastSyncAt: getSyncStatus().lastSyncAt,
       message: STATUS_COPY.staleKey,
+      attentionCode: STATUS_ATTENTION_CODES.staleKey,
     });
   }
 
@@ -210,7 +226,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
   ): Promise<void> {
     const lastSyncAt = getSyncStatus().lastSyncAt;
     if (failure.kind === 'offline') {
-      await publish(db, { state: 'offline', lastSyncAt, message: null });
+      await publish(db, { state: 'offline', lastSyncAt, message: null, attentionCode: null });
       scheduleRetry();
       return;
     }
@@ -219,7 +235,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
         await signedOut(db, identity);
         return;
       }
-      await publish(db, { state: 'retrying', lastSyncAt, message: null });
+      await publish(db, { state: 'retrying', lastSyncAt, message: null, attentionCode: null });
       scheduleRetry();
       return;
     }
@@ -239,19 +255,29 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       await staleKey(db);
     } else if (status === 426 && code === 'update_required') {
       halt();
-      await publish(db, { state: 'updateRequired', lastSyncAt, message: null });
+      await publish(db, {
+        state: 'updateRequired',
+        lastSyncAt,
+        message: null,
+        attentionCode: null,
+      });
     } else if (status === 429 && code === 'rate_limited') {
       const wait = (failure.retryAfterSec ?? 0) * 1000;
       const delay = Math.max(wait, backoffDelay(attempt, random));
       rateLimitedUntil = now() + delay;
-      await publish(db, { state: 'retrying', lastSyncAt, message: null });
+      await publish(db, { state: 'retrying', lastSyncAt, message: null, attentionCode: null });
       scheduleRetry(delay);
     } else if (status === 507 && code === 'quota_exceeded') {
       // Pulls continue on the next run; pushing stops for this one. No backoff loop.
       attempt = 0;
-      await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.quota });
+      await publish(db, {
+        state: 'needsAttention',
+        lastSyncAt,
+        message: STATUS_COPY.quota,
+        attentionCode: STATUS_ATTENTION_CODES.quota,
+      });
     } else if (status >= 500) {
-      await publish(db, { state: 'retrying', lastSyncAt, message: null });
+      await publish(db, { state: 'retrying', lastSyncAt, message: null, attentionCode: null });
       scheduleRetry();
     } else {
       // 400, 403, 404 and anything unexpected: not retryable by waiting (follow-up 6). No backoff loop. The server
@@ -262,9 +288,14 @@ export function createEngine(deps: EngineDeps = {}): Engine {
         return;
       }
       attempt = 0;
-      const message =
-        status === 403 && code === 'forbidden' ? STATUS_COPY.forbidden : STATUS_COPY.badRequest;
-      await publish(db, { state: 'needsAttention', lastSyncAt, message });
+      const key: StatusCopyKey =
+        status === 403 && code === 'forbidden' ? 'forbidden' : 'badRequest';
+      await publish(db, {
+        state: 'needsAttention',
+        lastSyncAt,
+        message: STATUS_COPY[key],
+        attentionCode: STATUS_ATTENTION_CODES[key],
+      });
     }
   }
 
@@ -304,7 +335,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       return;
     }
     const lastSyncAt = getSyncStatus().lastSyncAt;
-    await publish(db, { state: 'syncing', lastSyncAt, message: null });
+    await publish(db, { state: 'syncing', lastSyncAt, message: null, attentionCode: null });
     let future = false;
 
     if (mode === 'full') {
@@ -349,11 +380,26 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     clearRetry();
     if (future) clockWarning = true;
     if ((await heldTooLargeCount(db)) > 0) {
-      await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.tooLarge });
+      await publish(db, {
+        state: 'needsAttention',
+        lastSyncAt,
+        message: STATUS_COPY.tooLarge,
+        attentionCode: STATUS_ATTENTION_CODES.tooLarge,
+      });
     } else if (clockWarning) {
-      await publish(db, { state: 'needsAttention', lastSyncAt, message: STATUS_COPY.clock });
+      await publish(db, {
+        state: 'needsAttention',
+        lastSyncAt,
+        message: STATUS_COPY.clock,
+        attentionCode: STATUS_ATTENTION_CODES.clock,
+      });
     } else {
-      await publish(db, { state: 'upToDate', lastSyncAt: now(), message: null });
+      await publish(db, {
+        state: 'upToDate',
+        lastSyncAt: now(),
+        message: null,
+        attentionCode: null,
+      });
     }
   }
 

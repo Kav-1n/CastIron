@@ -2,10 +2,12 @@ import { Workbox } from 'workbox-window';
 import { errorCode, log } from '@/lib/log';
 import {
   getUpdateWaiting,
+  registerUpdateChecker,
   resetUpdateWaitingForTests,
   setUpdateWaiting,
   subscribeUpdateWaiting,
   useUpdateWaiting,
+  type UpdateCheckOutcome,
 } from '@/lib/updateStatus';
 
 /**
@@ -21,7 +23,7 @@ import {
 
 export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1_000;
 
-export type UpdateCheckOutcome = 'waiting' | 'upToDate' | 'throttled' | 'unsupported' | 'failed';
+export type { UpdateCheckOutcome };
 
 let applying = false;
 let updateDeferred = false;
@@ -29,6 +31,7 @@ let workbox: Workbox | undefined;
 let registration: ServiceWorkerRegistration | undefined;
 let lastUpdateCheckAt: number | null = null;
 let removeVisibilityListener: (() => void) | null = null;
+let awaitingOnline = false;
 
 export function subscribeToUpdate(listener: () => void): () => void {
   return subscribeUpdateWaiting(listener);
@@ -68,12 +71,29 @@ async function resolveRegistration(): Promise<ServiceWorkerRegistration | undefi
  * Checks for a newer service worker (`registration.update()`).
  * Automatic background checks (on startup and `visibilitychange` -> `visible`) run at most hourly;
  * manual Diagnostics checks pass `{ force: true }` to check immediately.
+ * While `navigator.onLine` is false no check runs, forced or not (`'offline'`): `/sw.js` could not be
+ * fetched and the browser would log the failed request as a console error. A skipped automatic
+ * check runs once when the browser comes back online; a skipped forced check does not.
  */
 export async function checkForUpdate(options?: {
   readonly force?: boolean;
 }): Promise<UpdateCheckOutcome> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return 'unsupported';
+  }
+  if (!navigator.onLine) {
+    if (!options?.force && !awaitingOnline) {
+      awaitingOnline = true;
+      window.addEventListener(
+        'online',
+        () => {
+          awaitingOnline = false;
+          void checkForUpdate();
+        },
+        { once: true },
+      );
+    }
+    return 'offline';
   }
   const now = Date.now();
   if (
@@ -117,6 +137,7 @@ export function registerServiceWorker(): Workbox | undefined {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return undefined;
   const wb = new Workbox('/sw.js');
   workbox = wb;
+  registerUpdateChecker(checkForUpdate);
   wb.addEventListener('waiting', () => {
     setUpdateWaiting(true);
   });
@@ -125,12 +146,14 @@ export function registerServiceWorker(): Workbox | undefined {
     if (applying) location.reload();
   });
   bindVisibilityUpdateCheck();
+  // A page without a controller is on its first install: `/sw.js` was just fetched, so no startup check.
+  const controlled = navigator.serviceWorker.controller !== null;
   wb.register()
     .then((reg) => {
       if (reg) {
         registration = reg;
         if (reg.waiting) setUpdateWaiting(true);
-        void checkForUpdate();
+        if (controlled) void checkForUpdate();
       }
     })
     .catch((error: unknown) => {
@@ -167,5 +190,6 @@ export function resetUpdateStateForTests(): void {
     removeVisibilityListener();
     removeVisibilityListener = null;
   }
+  awaitingOnline = false;
   resetUpdateWaitingForTests();
 }

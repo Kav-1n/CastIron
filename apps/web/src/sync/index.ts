@@ -31,12 +31,14 @@ export type {
 // Status (§7.6). The U1 exports stay for the shell, Today and More.
 export {
   DEFAULT_SYNC_STATUS,
+  SYNC_ATTENTION_CODES,
   SYNC_STATES,
   getSyncStatus,
   resetSyncStatusForTests,
   setSyncStatus,
   subscribeSyncStatus,
   useSyncStatus,
+  type SyncAttentionCode,
   type SyncState,
   type SyncStatus,
 } from './status.ts';

@@ -321,7 +321,6 @@ export interface LazyCssPreloadReport {
     readonly what: string;
   }[];
   readonly unreferencedLazyCss: readonly string[];
-  readonly ok: boolean;
 }
 
 /**
@@ -372,12 +371,25 @@ export function checkLazyCssPreloads({
     leakedHtmlCss,
     leakedInitialCss,
     unreferencedLazyCss,
-    ok:
-      initialJsPreloadDeps.length === 0 &&
-      leakedHtmlCss.length === 0 &&
-      leakedInitialCss.length === 0 &&
-      unreferencedLazyCss.length === 0,
   };
+}
+
+/**
+ * Formats one summary FAIL line for non-CSS initial-route preload deps so losing
+ * `resolveDependencies` prints one line instead of hundreds.
+ */
+export function formatInitialJsPreloadFailure(
+  deps: readonly { readonly chunk: string; readonly dep: string }[],
+): string {
+  const counts = new Map<string, number>();
+  for (const { chunk } of deps) {
+    counts.set(chunk, (counts.get(chunk) ?? 0) + 1);
+  }
+  const summary = [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([chunk, count]) => `${chunk} (${String(count)})`)
+    .join(', ');
+  return `FAIL: ${String(deps.length)} non-CSS preload dep(s) across ${String(counts.size)} initial-route chunk(s): ${summary} (BND-preload; only lazy CSS deps should remain in __vite__mapDeps).`;
 }
 
 function formatKb(bytes: number): string {
@@ -446,10 +458,8 @@ function main(): void {
   console.log(
     `Lazy CSS preloads: ${String(cssReport.lazyCssFiles.length)} emitted (${cssReport.lazyCssFiles.join(', ') || 'none'}); initial HTML CSS: ${htmlStylesheets.join(', ') || 'none'}`,
   );
-  for (const { chunk, dep } of cssReport.initialJsPreloadDeps) {
-    console.error(
-      `FAIL: Initial-route chunk ${chunk} preloads non-CSS dependency "${dep}" (BND-preload; only lazy CSS deps should remain in __vite__mapDeps).`,
-    );
+  if (cssReport.initialJsPreloadDeps.length > 0) {
+    console.error(formatInitialJsPreloadFailure(cssReport.initialJsPreloadDeps));
     failed = true;
   }
   for (const { css, what } of cssReport.leakedHtmlCss) {
