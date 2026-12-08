@@ -29,18 +29,27 @@ describe('service worker routes', () => {
     ).toBe(false);
   });
 
-  it('never gives /api or /data navigations the app shell', () => {
+  it('never gives /api or /data/* navigations the app shell, while allowing exact /data', () => {
     expect(NAVIGATION_DENYLIST).toHaveLength(2);
     for (const path of [
       '/api',
       '/api/v1/sync',
-      '/data',
+      '/data/',
+      '/data/x',
       '/data/manifest.json',
       '/data/upc/2026-10-29/1.json',
     ]) {
       expect(isNavigationAllowed(path)).toBe(false);
     }
-    for (const path of ['/', '/today', '/apidocs', '/database', '/settings/data']) {
+    for (const path of [
+      '/',
+      '/today',
+      '/data',
+      '/data?tab=import',
+      '/apidocs',
+      '/database',
+      '/settings/data',
+    ]) {
       expect(isNavigationAllowed(path)).toBe(true);
     }
   });
