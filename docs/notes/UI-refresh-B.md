@@ -205,4 +205,5 @@ On `Kav1n/ui-refresh-b`, pushed to `origin/Kav1n/ui-refresh-b`:
 - `4773149` finish summary grid, E2E checks, the P2b items, the P2a nits, `train.md`.
 - `f363448` merge of the integration branch at `c706f2d` (CH-1).
 - `aa0b2d8` KPI strip volume through CH-1's `computeSessionTotals`.
-- The last fix commit (WebKit header, ResizeObserver loop, finish summary at 200% text) and this note.
+- `dd2e633` WebKit header row, ResizeObserver loop, finish summary at 200% text.
+- `2dc25b9` and the commit after it: this note.
