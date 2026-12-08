@@ -92,8 +92,8 @@ describe('GeneralSettingsSection: read-only "Check for update"', () => {
 
   it.each([
     ['upToDate', 'You have the latest version.'],
-    ['offline', 'You are offline. Check again when you are connected.'],
-    ['failed', 'Could not check for updates. Try again later.'],
+    ['offline', "You're offline. Check again when you're connected."],
+    ['failed', "Couldn't check for updates. Try again later."],
   ] as const)('shows a status message after a forced check ends %s', async (outcome, message) => {
     const checker = vi.fn().mockResolvedValue(outcome);
     registerUpdateChecker(checker);
@@ -165,7 +165,7 @@ describe('GeneralSettingsSection: read-only "Check for update"', () => {
     renderSection();
 
     await pressCheckForUpdate();
-    expect(await findUpdateStatus()).toHaveTextContent('You are offline.');
+    expect(await findUpdateStatus()).toHaveTextContent("You're offline.");
 
     await pressCheckForUpdate();
     await vi.waitFor(() => {
@@ -194,7 +194,7 @@ describe('GeneralSettingsSection: read-only "Check for update"', () => {
       await pressCheckForUpdate();
 
       expect(await findUpdateStatus()).toHaveTextContent(
-        'Could not check for updates. Try again later.',
+        "Couldn't check for updates. Try again later.",
       );
       // Node dispatches `process.on('unhandledRejection')` on the next macrotask turn.
       await new Promise<void>((resolve) => {

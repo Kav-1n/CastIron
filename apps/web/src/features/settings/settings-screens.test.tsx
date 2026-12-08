@@ -729,10 +729,10 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     const checker = vi.fn(() => Promise.resolve(nextOutcome));
     registerUpdateChecker(checker);
     const updateMessages: readonly [UpdateCheckOutcome, string][] = [
-      ['upToDate', 'Castiron is up to date.'],
+      ['upToDate', 'You have the latest version.'],
       ['waiting', 'An update is ready to install.'],
       ['offline', "You're offline. Check again when you're connected."],
-      ['failed', "Couldn't check for updates right now."],
+      ['failed', "Couldn't check for updates. Try again later."],
       ['throttled', 'An update check just ran. Try again in a moment.'],
     ];
     for (const [outcome, message] of updateMessages) {
@@ -745,17 +745,21 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     // A check that rejects is reported, never thrown.
     registerUpdateChecker(() => Promise.reject(new TypeError('Failed to fetch')));
     await user.click(screen.getByRole('button', { name: 'Check for update' }));
-    expect(await screen.findByText("Couldn't check for updates right now.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Couldn't check for updates. Try again later."),
+    ).toBeInTheDocument();
     registerUpdateChecker(() => Promise.resolve('upToDate'));
     // A snapshot refresh that fails after the check is reported too, and the buttons come back.
     vi.spyOn(db.photos, 'count').mockRejectedValueOnce(new Error('idb read failed'));
     await user.click(screen.getByRole('button', { name: 'Check for update' }));
-    expect(await screen.findByText("Couldn't check for updates right now.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Couldn't check for updates. Try again later."),
+    ).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Check for update' })).toBeEnabled();
     });
     await user.click(screen.getByRole('button', { name: 'Check for update' }));
-    expect(await screen.findByText('Castiron is up to date.')).toBeInTheDocument();
+    expect(await screen.findByText('You have the latest version.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Retry unreadable records/i }));
     expect(await screen.findByText(/Start sync by signing in/i)).toBeInTheDocument();

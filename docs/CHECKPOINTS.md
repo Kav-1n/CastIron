@@ -1529,3 +1529,25 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - P2a review nits 1, 2, 4 and 5 go to UI-refresh Part B, which owns those training files.
 - **Batch 7**: the unit stage had two load failures (a 50 ms timing bound took 83 ms; a 30 s timeout); they are
   rerun alone when the E2E stage ends.
+
+## 2026-12-08 08:30 UTC — CH-1 merged; UI-muscles in re-review
+- **CH-1** is merged (`106bc43`, 08:10 UTC; re-review 1 PASS, review notes `c706f2d`): the shared mini bar
+  chart, the session comparison in the finish summary, the diary week strip and the readiness trend. The initial
+  route is unchanged at 183.00 KB; the coordinator accepted the lazy shared chart chunk at 4.12 KB gzip. The
+  post-merge checks passed. A short nits round (forced-colour cues, two tests that did not guard their fixes)
+  runs on `Kav1n/ch1-nits`.
+- UI-refresh Part A can now build the TD-4 training bars (A8); Part B uses `sessionTotals` for its KPI strip; P3
+  got the two items that waited for CH-1.
+- **UI-muscles** fix round 1 is built (`bf4b11f`); the claude-opus reviewer re-checks it on the merged tree, and
+  then its sheet goes to Kavin before the merge.
+
+## 2026-12-08 08:50 UTC — P3 merged; L1 part 1 in verification; UI-muscles with Kavin
+- **P3** is merged (`cc6d536`; review PASS, note `dfaf592`): sync attention codes required where they are
+  published, a shell-shared import-cycle check, the discarded-workout sweep, shared update-check strings and the
+  diary's focus fallback. `strictExecutionOrder` stays off. The initial route is unchanged at 183.00 KB.
+- **L1** part 1 is written (`01c402e`): the Cloudflare deploy guide with the private preview first, and the
+  self-hosting guide. A gemini-4-neon verifier re-runs every documented command before the merge. The preview
+  config is now in `.gitignore` (`ba1c693`).
+- **UI-muscles** passed re-review 1 and its nits are fixed (`0aa7f4c`); the sheet is with Kavin, and it merges
+  after his answer.
+- **Batch 7** (`be3df69`) reaches its 80-minute limit at about 09:03; batch 8 takes the head after it.

@@ -268,12 +268,7 @@ function BarSlot({
     : emphasizeCurrent && !isCurrent
       ? 'bg-[var(--chart-6)]'
       : TONE_FILL[tone];
-  const cues = [
-    isCurrent ? 'outline-2 outline-offset-1 outline-fg' : '',
-    isIncomplete ? 'border-2 border-dashed border-fg' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const cues = `${isCurrent ? 'outline-2 outline-offset-1 outline-fg forced-colors:outline-[CanvasText]' : ''} ${isIncomplete ? 'border-2 border-dashed border-fg forced-colors:border-[CanvasText]' : ''}`;
   const cueText = `${isAboveTarget ? '+' : ''}${isIncomplete ? '*' : ''}`;
 
   return (
@@ -294,7 +289,7 @@ function BarSlot({
           <span
             aria-hidden="true"
             data-target-tick=""
-            className="pointer-events-none absolute inset-x-0.5 z-10 h-0 border-t-2 border-fg"
+            className="pointer-events-none absolute inset-x-0.5 z-10 h-0 border-t-2 border-fg forced-colors:border-[CanvasText]"
             style={{ bottom: pct(target, scaleMax, 4, 98) }}
           />
         ) : null}
@@ -363,7 +358,7 @@ function RatingSlot({
           data-ui="chart-canvas"
           data-rating-dot=""
           data-rating-value={String(clamped)}
-          className={`absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 translate-y-1/2 rounded-[var(--radius-full)] ${TONE_FILL[tone]} ${isCurrent ? 'outline-2 outline-offset-1 outline-fg' : ''}`.trim()}
+          className={`absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 translate-y-1/2 rounded-[var(--radius-full)] ${TONE_FILL[tone]} ${isCurrent ? 'outline-2 outline-offset-1 outline-fg forced-colors:outline-[CanvasText]' : ''}`.trim()}
           style={{ bottom: `${bottom.toFixed(2)}%` }}
         />
       )}
@@ -384,6 +379,7 @@ function CueLegend({
   if (hasIncomplete) parts.push(MINI_BAR_CHART_COPY.cueIncomplete);
   return (
     <p
+      aria-hidden="true"
       data-testid="chart-cue-key"
       className="m-0 text-[length:var(--text-xs)] leading-tight text-fg-muted"
     >
