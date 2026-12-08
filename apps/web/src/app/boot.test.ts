@@ -380,4 +380,32 @@ describe('boot Today notice hints timeout and consumption', () => {
       window.history.replaceState(null, '', '/');
     }
   });
+
+  it('attaches rejection handler at creation so an early noticeHints import rejection never fires unhandledrejection (N3)', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+    window.history.replaceState(null, '', '/today');
+    try {
+      vi.resetModules();
+      vi.doMock('@/features/today/noticeHints', () => {
+        throw new TypeError('early chunk 404');
+      });
+      const freshBoot = await import('./boot.ts');
+      freshBoot.resetBootForTests();
+      const { idleDone, cancelIdle } = await freshBoot.boot({ appVersion: '1.0.0' });
+      cancelIdle();
+      await idleDone;
+      expect(freshBoot.consumeTodayNoticeHints().size).toBe(0);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      vi.doUnmock('@/features/today/noticeHints');
+      vi.resetModules();
+      process.off('unhandledRejection', onUnhandled);
+      window.history.replaceState(null, '', '/');
+    }
+  });
 });

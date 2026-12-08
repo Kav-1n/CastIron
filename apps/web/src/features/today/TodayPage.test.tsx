@@ -463,14 +463,13 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     ]);
   });
 
-  it('collapses non-reserved empty notice slots and drops placeholder classes once a hinted notice renders or settles', async () => {
+  it('keeps notice reservation past 800 ms until the card mounts, then releases immediately so dismissal leaves no grey box', async () => {
+    vi.useFakeTimers();
     const EmptyNotice = () => null;
-    let dismissNotice: (() => void) | null = null;
-    const DismissibleNotice = () => {
-      const [shown, setShown] = useState(true);
-      dismissNotice = () => {
-        setShown(false);
-      };
+    let setNoticeVisible: ((v: boolean) => void) | null = null;
+    const DelayedNotice = () => {
+      const [shown, setShown] = useState(false);
+      setNoticeVisible = setShown;
       return shown ? <div data-testid="notice-body">Setup notice</div> : null;
     };
 
@@ -478,7 +477,7 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
       <TodayPage
         todayCards={[
           { id: 'targets.lowIntake', title: 'Low intake', order: 5, Component: EmptyNotice },
-          { id: 'targets.setup', title: 'Setup', order: 10, Component: DismissibleNotice },
+          { id: 'targets.setup', title: 'Setup', order: 10, Component: DelayedNotice },
         ]}
         quickActions={[]}
         noticeHints={new Set(['targets.setup'])}
@@ -486,17 +485,25 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
       />,
     );
 
-    expect(screen.getByTestId('notice-body')).toBeInTheDocument();
-    // After the first mount settles, hinted wrappers drop placeholder classes and switch to
-    // `empty:hidden`, so dismissing the notice leaves no grey box.
-    await waitFor(
-      () => {
-        expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
-      },
-      { timeout: 2000 },
-    );
+    // Reservation must survive past the old 800 ms clock while the card is still loading.
     act(() => {
-      dismissNotice?.();
+      vi.advanceTimersByTime(2000);
+    });
+    expect(container.querySelector('.empty\\:bg-surface-sunken')).not.toBeNull();
+
+    // Once the card actually renders its content, MutationObserver releases the reservation.
+    act(() => {
+      setNoticeVisible?.(true);
+    });
+    expect(screen.getByTestId('notice-body')).toBeInTheDocument();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
+
+    // Dismissing the card collapses the wrapper cleanly with empty:hidden.
+    act(() => {
+      setNoticeVisible?.(false);
     });
     expect(screen.queryByTestId('notice-body')).toBeNull();
     const emptyWrappers = [...container.querySelectorAll('div')].filter((div) =>
