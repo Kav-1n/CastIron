@@ -82,18 +82,34 @@ describe('service worker registration', () => {
   });
 
   it('logs pwa register.failed and survives a registration failure without throwing', async () => {
-    FakeWorkbox.failRegister = true;
-    expect(() => pwa.registerServiceWorker()).not.toThrow();
-    await vi.waitFor(() => {
-      expect(pendingLogEntries()).toContainEqual(
-        expect.objectContaining({
-          level: 'warn',
-          area: 'pwa',
-          code: 'register.failed',
-          data: { error: 'Error' },
-        }),
-      );
-    });
+    const unhandled: unknown[] = [];
+    const onNodeUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    const onDomUnhandled = (event: PromiseRejectionEvent) => {
+      unhandled.push(event.reason);
+    };
+    process.on('unhandledRejection', onNodeUnhandled);
+    window.addEventListener('unhandledrejection', onDomUnhandled);
+    try {
+      FakeWorkbox.failRegister = true;
+      expect(() => pwa.registerServiceWorker()).not.toThrow();
+      await expect(Promise.resolve()).resolves.toBeUndefined();
+      await vi.waitFor(() => {
+        expect(pendingLogEntries()).toContainEqual(
+          expect.objectContaining({
+            level: 'warn',
+            area: 'pwa',
+            code: 'register.failed',
+            data: { error: 'Error' },
+          }),
+        );
+      });
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onNodeUnhandled);
+      window.removeEventListener('unhandledrejection', onDomUnhandled);
+    }
   });
 });
 

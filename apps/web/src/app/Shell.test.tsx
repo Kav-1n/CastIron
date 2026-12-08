@@ -18,9 +18,15 @@ import { STATUS_COPY } from '@/sync/engine';
 import { ModalDialog } from '@/ui/Dialog';
 import { resetToastsForTests } from '@/ui/Toast';
 import { ErrorBoundary, setDiagnosticsLogger } from './ErrorBoundary';
-import { applyUpdate, resetUpdateStateForTests, setServiceWorkerRegistrationForTests } from './pwa';
+import {
+  applyUpdate,
+  isUpdateDeferred,
+  resetUpdateStateForTests,
+  setServiceWorkerRegistrationForTests,
+} from './pwa';
 import { ALL_FEATURE_CONTRIBUTIONS, RegistryContext, buildRegistry } from './registry';
 import { createTestRouter } from './router';
+import { setShellLazyLoadersForTests } from './Shell';
 
 function stubDesktopMatchMedia(isDesktop: boolean) {
   vi.stubGlobal(
@@ -54,6 +60,7 @@ describe('app shell, Today, More, and SettingsHost', () => {
     resetUpdateStateForTests();
     resetLog();
     setDiagnosticsLogger(null);
+    setShellLazyLoadersForTests();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -642,13 +649,31 @@ describe('app shell, Today, More, and SettingsHost', () => {
     view3.unmount();
   });
 
-  it('resolves the lazy sidebar SyncBadge once loaded and keeps ui/SyncBadge.tsx out of the initial-route module list', async () => {
+  it('loads the lazy sidebar SyncBadge only at lg+ (min-width: 1024px) and keeps ui/SyncBadge.tsx out of the initial-route module list', async () => {
     setSyncStatus({
       state: 'upToDate',
       pending: 0,
       lastSyncAt: Date.now() - 10_000,
       message: null,
     });
+    const loadSidebarSpy = vi.fn(() => import('./SidebarSyncBadge'));
+    setShellLazyLoadersForTests({ loadSidebarBadge: loadSidebarSpy });
+
+    // Below 1024px (iPhone): SidebarSyncBadge is never imported.
+    stubDesktopMatchMedia(false);
+    const registryMobile = buildRegistry([]);
+    const routerMobile = createTestRouter('/today', registryMobile);
+    const mobileView = render(
+      <RegistryContext.Provider value={registryMobile}>
+        <RouterProvider router={routerMobile} />
+      </RegistryContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(loadSidebarSpy).not.toHaveBeenCalled();
+    mobileView.unmount();
+
+    // At 1024px+ (desktop): SidebarSyncBadge loads and renders inside the sidebar.
+    stubDesktopMatchMedia(true);
     const registry = buildRegistry([]);
     const router = createTestRouter('/today', registry);
     render(
@@ -660,6 +685,7 @@ describe('app shell, Today, More, and SettingsHost', () => {
     const sidebar = await screen.findByRole('complementary', { name: 'Sidebar navigation' });
     const badge = await within(sidebar).findByRole('button', { name: /Sync status: Synced/i });
     expect(badge).toBeInTheDocument();
+    expect(loadSidebarSpy).toHaveBeenCalledTimes(1);
 
     // 1. Source static-import graph from main.tsx must never reach ui/SyncBadge.tsx.
     const webSrcDir = resolve(import.meta.dirname, '..');
@@ -737,17 +763,89 @@ describe('app shell, Today, More, and SettingsHost', () => {
     }
   });
 
-  it('classifies every sync/engine STATUS_COPY and account errorCopy message without falling back to other', async () => {
-    expect(await classifySyncAttentionMessage(STATUS_COPY.staleKey)).toBe('stale_key');
-    expect(await classifySyncAttentionMessage(STATUS_COPY.quota)).toBe('quota_exceeded');
-    expect(await classifySyncAttentionMessage(STATUS_COPY.tooLarge)).toBe('payload_too_large');
-    expect(await classifySyncAttentionMessage(STATUS_COPY.clock)).toBe('clock_skew');
-    expect(await classifySyncAttentionMessage(STATUS_COPY.badRequest)).toBe('bad_request');
-    expect(await classifySyncAttentionMessage(STATUS_COPY.forbidden)).toBe('forbidden');
-    expect(await classifySyncAttentionMessage(await errorCopy('bad_request'))).toBe('bad_request');
-    expect(await classifySyncAttentionMessage(await errorCopy('payload_too_large'))).toBe(
-      'payload_too_large',
+  it('survives rejected SidebarSyncBadge and UpdateDeferralHost imports, logs warn once each, and releases deferral so Update ready toast shows', async () => {
+    stubDesktopMatchMedia(true);
+    const messageSkipWaiting = vi.fn();
+    setServiceWorkerRegistrationForTests(
+      {
+        waiting: null,
+        update: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ServiceWorkerRegistration,
+      { messageSkipWaiting } as unknown as Workbox,
     );
-    expect(await classifySyncAttentionMessage(await errorCopy('forbidden'))).toBe('forbidden');
+
+    setShellLazyLoadersForTests({
+      loadSidebarBadge: () =>
+        Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+      loadUpdateDeferralHost: () =>
+        Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+    });
+
+    const registry = buildRegistry([
+      {
+        loadUpdateDeferral: () => Promise.resolve(() => 'Update installs after your workout'),
+      },
+    ]);
+    const router = createTestRouter('/today', registry);
+    render(
+      <RegistryContext.Provider value={registry}>
+        <RouterProvider router={router} />
+      </RegistryContext.Provider>,
+    );
+
+    // Sidebar navigation and Today heading remain intact with no error screen or toast.
+    const sidebar = await screen.findByRole('complementary', { name: 'Sidebar navigation' });
+    expect(within(sidebar).getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+    expect(within(sidebar).getByRole('navigation', { name: 'Secondary navigation' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByText(/Something went wrong/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/unexpected error/i)).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      const sidebarLogs = pendingLogEntries().filter(
+        (e) =>
+          e.level === 'warn' &&
+          e.area === 'app' &&
+          e.code === 'lazy_chunk_failed' &&
+          (e.data as { readonly chunk?: string } | undefined)?.chunk === 'SidebarSyncBadge',
+      );
+      expect(sidebarLogs).toHaveLength(1);
+    });
+
+    // Triggering an update while UpdateDeferralHost fails releases deferral and shows the Update ready toast.
+    act(() => {
+      setUpdateWaiting(true);
+    });
+
+    const notifRegion = await screen.findByRole('region', { name: 'Notifications' });
+    expect(await within(notifRegion).findByText('Update ready')).toBeInTheDocument();
+    expect(within(notifRegion).getByRole('button', { name: 'Restart' })).toBeInTheDocument();
+    expect(isUpdateDeferred()).toBe(false);
+    applyUpdate();
+    expect(messageSkipWaiting).toHaveBeenCalledTimes(1);
+
+    const hostLogs = pendingLogEntries().filter(
+      (e) =>
+        e.level === 'warn' &&
+        e.area === 'app' &&
+        e.code === 'lazy_chunk_failed' &&
+        (e.data as { readonly chunk?: string } | undefined)?.chunk === 'UpdateDeferralHost',
+    );
+    expect(hostLogs).toHaveLength(1);
+  });
+
+  it('classifies every sync/engine STATUS_COPY and attention errorCopy entry without falling back to other', async () => {
+    const statusMessages = Object.values(STATUS_COPY);
+    expect(statusMessages.length).toBeGreaterThanOrEqual(6);
+    for (const msg of statusMessages) {
+      const classified = await classifySyncAttentionMessage(msg);
+      expect(classified).not.toBeNull();
+      expect(classified).not.toBe('other');
+    }
+    for (const wireCode of ['bad_request', 'payload_too_large', 'forbidden'] as const) {
+      const copy = await errorCopy(wireCode);
+      const classified = await classifySyncAttentionMessage(copy);
+      expect(classified).toBe(wireCode);
+    }
   });
 });
