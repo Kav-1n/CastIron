@@ -19,6 +19,7 @@ USDA FoodData Central stays public domain (CC0 1.0).
 | EFF wordlist | CC BY 3.0 US | Electronic Frontier Foundation Large Wordlist (`7,776` words, by Joseph Bonneau), shipped as `/data/words.<hash>.json` for client-side 6-word passphrase generation. |
 | SecLists | MIT | Common-Credentials lists at commit `6169e3d4ed5e894505f024c83a56d10fdc2ee025`, normalized (NFKC + lowercase) and filtered to entries of 15–128 characters, shipped as `/data/blocklist.<hash>.json` for client-side passphrase screening. |
 | Open Food Facts | ODbL 1.0 (database), DbCL 1.0 (contents) | Runtime barcode and explicit-submit branded name lookups **only**, gated on user consent (`settings.privacy.offLookups`). Never bundled or redistributed in static assets; hits are cached solely in each user's private local IndexedDB (`foodCache`) and diary snapshots. Product photos (CC BY-SA) are never loaded. |
+| Figtree Variable (`@fontsource-variable/figtree@5.3.1`) | SIL OFL 1.1 | Self-hosted variable sans-serif typeface (`Copyright 2022 The Figtree Project Authors`, <https://github.com/erikdkennedy/figtree>). Ships upright `latin` and `latin-ext` `wght` WOFF2 subsets (`30,436` bytes total), precached by the service worker for offline use; zero third-party font requests. |
 
 ---
 
@@ -88,6 +89,13 @@ USDA FoodData Central stays public domain (CC0 1.0).
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
   ```
+
+### 6. Figtree Variable Typeface (SIL OFL 1.1)
+- **Name & npm package:** Figtree (`@fontsource-variable/figtree`, version `5.3.1`)
+- **Upstream URL:** <https://github.com/erikdkennedy/figtree> (Fontsource packaging: <https://fontsource.org/fonts/figtree>)
+- **Copyright:** `Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)` (verbatim from `node_modules/@fontsource-variable/figtree/LICENSE`)
+- **License:** [SIL Open Font License 1.1 (OFL-1.1)](https://scripts.sil.org/OFL)
+- **Hosting & redistribution:** **Self-hosted** from Castiron's own origin (zero third-party font requests). Vite emits only the upright `latin` (`20,156` bytes) and `latin-ext` (`10,280` bytes) `wght` WOFF2 subsets (`30,436` bytes total), which the service worker precaches for offline use. The full SIL OFL 1.1 licence text is included in `apps/web/src/features/settings/about/oss-notices.json` and rendered on **Settings → About → Data sources & licences** (`/about/licenses`).
 
 ---
 

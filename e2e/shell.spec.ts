@@ -510,4 +510,343 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
       disableRules: ['landmark-one-main', 'page-has-heading-one'],
     });
   });
+
+  test.describe('aborted lazy SyncBadge chunks (B8)', () => {
+    test.use({
+      serviceWorkers: 'block',
+      allowedConsoleErrors: [
+        /^console\.error: Failed to load resource: .+\/assets\/(SidebarSyncBadge|TodaySyncBadge|SyncBadge)-[\w-]+\.js/,
+      ],
+    });
+
+    test('keeps navigation and Today heading visible without error screen when SyncBadge chunks abort', async ({
+      page,
+    }) => {
+      await seedRecords(page, RETURNING_USER);
+      await page.route('**/SidebarSyncBadge-*.js', (route) => route.abort());
+      await page.route('**/SyncBadge-*.js', (route) => route.abort());
+      await page.route('**/TodaySyncBadge-*.js', (route) => route.abort());
+
+      await page.goto('/today');
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+
+      const vp = page.viewportSize();
+      if ((vp?.width ?? 0) >= 1024) {
+        await expect(page.getByRole('complementary', { name: 'Sidebar navigation' })).toBeVisible();
+      } else {
+        await expect(page.getByRole('navigation', { name: 'Bottom navigation' })).toBeVisible();
+      }
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByText(/Something went wrong/i)).toHaveCount(0);
+      await expect(page.getByText(/ran into an unexpected error/i)).toHaveCount(0);
+    });
+  });
+
+  test.describe('phone Today header layout stability on lazy SyncBadge load (B8)', () => {
+    test.use({ serviceWorkers: 'block' });
+
+    test('preserves Today heading, Customize, and Quick actions boxes at 390x844 and does not fetch SidebarSyncBadge', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await seedRecords(page, RETURNING_USER);
+
+      const sidebarRequests: string[] = [];
+      page.on('request', (req) => {
+        if (/\/assets\/SidebarSyncBadge-[\w-]+\.js/.test(req.url())) {
+          sidebarRequests.push(req.url());
+        }
+      });
+
+      let notifyHeld!: () => void;
+      const heldPromise = new Promise<void>((resolve) => {
+        notifyHeld = resolve;
+      });
+      let releaseBadge!: () => void;
+      const releasePromise = new Promise<void>((resolve) => {
+        releaseBadge = resolve;
+      });
+
+      await page.route('**/TodaySyncBadge-*.js', async (route) => {
+        notifyHeld();
+        await releasePromise;
+        await route.continue();
+      });
+
+      await page.goto('/today');
+      await heldPromise;
+
+      const heading = page.getByRole('heading', { level: 1 });
+      const customize = page.getByRole('button', { name: 'Customize' });
+      const quickActions = page.getByRole('group', { name: 'Quick actions' });
+
+      await expect(heading).toBeVisible();
+      await expect(customize).toBeVisible();
+      await expect(quickActions).toBeVisible();
+      await page.evaluate(
+        () =>
+          new Promise<void>((r) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                r();
+              });
+            });
+          }),
+      );
+
+      const beforeHeading = await heading.boundingBox();
+      const beforeCustomize = await customize.boundingBox();
+      const beforeQuickActions = await quickActions.boundingBox();
+      expect(beforeHeading).not.toBeNull();
+      expect(beforeCustomize).not.toBeNull();
+      expect(beforeQuickActions).not.toBeNull();
+
+      releaseBadge();
+      await expect(page.getByRole('button', { name: /Sync status: Local only/i })).toBeVisible();
+
+      const afterHeading = await heading.boundingBox();
+      const afterCustomize = await customize.boundingBox();
+      const afterQuickActions = await quickActions.boundingBox();
+      expect(afterHeading).not.toBeNull();
+      expect(afterCustomize).not.toBeNull();
+      expect(afterQuickActions).not.toBeNull();
+
+      for (const [label, b, a] of [
+        ['heading', beforeHeading, afterHeading],
+        ['Customize', beforeCustomize, afterCustomize],
+        ['Quick actions', beforeQuickActions, afterQuickActions],
+      ] as const) {
+        if (!b || !a) continue;
+        expect(
+          Math.abs(a.x - b.x),
+          `${label} x (${String(b.x)} -> ${String(a.x)})`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(a.y - b.y),
+          `${label} y (${String(b.y)} -> ${String(a.y)})`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(a.width - b.width),
+          `${label} width (${String(b.width)} -> ${String(a.width)})`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(a.height - b.height),
+          `${label} height (${String(b.height)} -> ${String(a.height)})`,
+        ).toBeLessThanOrEqual(1);
+      }
+
+      expect(sidebarRequests).toEqual([]);
+    });
+
+    test('keeps Today h1 untruncated and Customize + SyncBadge boxes fixed across sync labels at 390, 360, and 430 px, and does not fetch TodaySyncBadge at 1440 px', async ({
+      page,
+      context,
+    }) => {
+      await seedRecords(page, RETURNING_USER);
+
+      // 1. On phone widths (390, 360, 430), measure h1 truncation and control boxes under "Local only"
+      // and after transitioning the real sync status store to "Sync needs attention".
+      const widths = [390, 360, 430] as const;
+      type Box = { x: number; y: number; width: number; height: number };
+      type Snapshot = {
+        heading: Box;
+        customize: Box;
+        badge: Box;
+        quickActions: Box;
+        scrollWidth: number;
+        clientWidth: number;
+      };
+
+      const measureAtWidth = async (width: number, badgeLabelRe: RegExp): Promise<Snapshot> => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.evaluate(
+          () =>
+            new Promise<void>((r) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  r();
+                });
+              });
+            }),
+        );
+        const heading = page.getByRole('heading', { level: 1 });
+        const customize = page.getByRole('button', { name: 'Customize', exact: true });
+        const badge = page.getByRole('button', { name: badgeLabelRe });
+        const quickActions = page.getByRole('group', { name: 'Quick actions' });
+
+        await expect(heading).toBeVisible();
+        await expect(customize).toBeVisible();
+        await expect(badge).toBeVisible();
+        await expect(quickActions).toBeVisible();
+
+        const [hBox, cBox, bBox, qBox, dims] = await Promise.all([
+          heading.boundingBox(),
+          customize.boundingBox(),
+          badge.boundingBox(),
+          quickActions.boundingBox(),
+          heading.evaluate((el) => ({
+            scrollWidth: el.scrollWidth,
+            clientWidth: el.clientWidth,
+          })),
+        ]);
+        if (!hBox || !cBox || !bBox || !qBox) {
+          throw new Error(`Missing bounding box at ${String(width)}px`);
+        }
+        return {
+          heading: hBox,
+          customize: cBox,
+          badge: bBox,
+          quickActions: qBox,
+          ...dims,
+        };
+      };
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/today');
+
+      const localByWidth = new Map<number, Snapshot>();
+      for (const width of widths) {
+        const snap = await measureAtWidth(width, /Sync status: Local only/i);
+        expect(
+          snap.scrollWidth,
+          `Local only at ${String(width)}px: h1 scrollWidth (${String(snap.scrollWidth)}) <= clientWidth (${String(snap.clientWidth)})`,
+        ).toBeLessThanOrEqual(snap.clientWidth);
+        expect(snap.badge.width).toBeGreaterThanOrEqual(44);
+        expect(snap.badge.height).toBeGreaterThanOrEqual(44);
+        localByWidth.set(width, snap);
+      }
+
+      // Transition sync status from "Local only" to "Sync needs attention" via real IndexedDB + BroadcastChannel
+      // while holding the origin `castiron-sync` Web Lock so the tab reads the persisted leader status directly.
+      await page.evaluate(async () => {
+        await new Promise<void>((acquired) => {
+          void navigator.locks.request('castiron-sync', () => {
+            acquired();
+            return new Promise<void>(() => {});
+          });
+        });
+        const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+          'encrypt',
+          'decrypt',
+        ]);
+        await new Promise<void>((resolve, reject) => {
+          const openReq = indexedDB.open('castiron');
+          openReq.onerror = () => {
+            reject(openReq.error ?? new Error('open failed'));
+          };
+          openReq.onsuccess = () => {
+            const db = openReq.result;
+            const tx = db.transaction(['syncState', 'keys'], 'readwrite');
+            tx.objectStore('syncState').put({
+              key: 'identity',
+              value: {
+                userId: '00000000-0000-4000-8000-000000000099',
+                username: 'layout_probe',
+                dekGen: 1,
+                deviceName: 'iPhone',
+                signedIn: true,
+              },
+            });
+            tx.objectStore('syncState').put({
+              key: 'status',
+              value: {
+                state: 'needsAttention',
+                pending: 0,
+                lastSyncAt: null,
+                message:
+                  'The server blocked this request for security. Reload Castiron and try again.',
+              },
+            });
+            tx.objectStore('keys').put({
+              id: 'dek',
+              userId: '00000000-0000-4000-8000-000000000099',
+              dekGen: 1,
+              key,
+              storedAt: Date.now(),
+            });
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onerror = () => {
+              db.close();
+              reject(tx.error ?? new Error('tx failed'));
+            };
+          };
+        });
+        const ch = new BroadcastChannel('castiron-sync');
+        ch.postMessage({ type: 'status', status: 'needsAttention' });
+        ch.close();
+      });
+
+      await expect(
+        page.getByRole('button', { name: /Sync status: Sync needs attention/i }),
+      ).toBeVisible();
+
+      for (const width of widths) {
+        const before = localByWidth.get(width);
+        if (!before) throw new Error(`Missing baseline for ${String(width)}px`);
+        const after = await measureAtWidth(width, /Sync status: Sync needs attention/i);
+        expect(
+          after.scrollWidth,
+          `Sync needs attention at ${String(width)}px: h1 scrollWidth (${String(after.scrollWidth)}) <= clientWidth (${String(after.clientWidth)})`,
+        ).toBeLessThanOrEqual(after.clientWidth);
+        expect(after.badge.width).toBeGreaterThanOrEqual(44);
+        expect(after.badge.height).toBeGreaterThanOrEqual(44);
+
+        for (const [label, b, a] of [
+          ['heading', before.heading, after.heading],
+          ['Customize', before.customize, after.customize],
+          ['SyncBadge', before.badge, after.badge],
+          ['Quick actions', before.quickActions, after.quickActions],
+        ] as const) {
+          expect(
+            Math.abs(a.x - b.x),
+            `${label} x at ${String(width)}px (${String(b.x)} -> ${String(a.x)})`,
+          ).toBeLessThanOrEqual(1);
+          expect(
+            Math.abs(a.y - b.y),
+            `${label} y at ${String(width)}px (${String(b.y)} -> ${String(a.y)})`,
+          ).toBeLessThanOrEqual(1);
+          expect(
+            Math.abs(a.width - b.width),
+            `${label} width at ${String(width)}px (${String(b.width)} -> ${String(a.width)})`,
+          ).toBeLessThanOrEqual(1);
+          expect(
+            Math.abs(a.height - b.height),
+            `${label} height at ${String(width)}px (${String(b.height)} -> ${String(a.height)})`,
+          ).toBeLessThanOrEqual(1);
+        }
+      }
+
+      // Opening the icon-only phone badge popover reveals the visible status label and passes WCAG 2.2 AA axe.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expectNoAxeViolations(page);
+      await page.getByRole('button', { name: /Sync status: Sync needs attention/i }).click();
+      const popover = page.getByRole('dialog', { name: 'Sync status details' });
+      await expect(popover).toBeVisible();
+      await expect(popover.getByText('Sync needs attention')).toBeVisible();
+
+      // 2. On a fresh desktop page (1440x900), TodaySyncBadge chunk is never requested while SidebarSyncBadge renders.
+      const desktopPage = await context.newPage();
+      try {
+        const desktopTodayBadgeRequests: string[] = [];
+        desktopPage.on('request', (req) => {
+          if (/\/assets\/TodaySyncBadge-[\w-]+\.js/.test(req.url())) {
+            desktopTodayBadgeRequests.push(req.url());
+          }
+        });
+        await desktopPage.setViewportSize({ width: 1440, height: 900 });
+        await desktopPage.goto('/today');
+        const sidebar = desktopPage.getByRole('complementary', { name: 'Sidebar navigation' });
+        await expect(
+          sidebar.getByRole('button', { name: /Sync status: Sync needs attention/i }),
+        ).toBeVisible();
+        expect(desktopTodayBadgeRequests).toEqual([]);
+      } finally {
+        await desktopPage.close();
+      }
+    });
+  });
 });

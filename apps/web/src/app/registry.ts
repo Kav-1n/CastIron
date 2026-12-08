@@ -20,6 +20,8 @@ import {
   type SettingsSectionContribution,
   type ShellSlotContribution,
   type TodayCardContribution,
+  type UpdateDeferralHook,
+  type UpdateDeferralLoader,
 } from './contributions';
 
 const SETTINGS_SECTION_ORDER = new Map<string, number>(
@@ -51,6 +53,8 @@ export interface AppRegistry {
   readonly commands: readonly CommandContribution[];
   readonly moreLinks: readonly MoreLinkContribution[];
   readonly initialRouteRedirects: readonly InitialRouteRedirect[];
+  readonly updateDeferrals: readonly UpdateDeferralHook[];
+  readonly updateDeferralLoaders: readonly UpdateDeferralLoader[];
 }
 
 function normalizeSingleToken(token: string): string {
@@ -128,6 +132,8 @@ export function buildRegistry(
   const commands: CommandContribution[] = [];
   const moreLinks: MoreLinkContribution[] = [];
   const initialRouteRedirects: InitialRouteRedirect[] = [];
+  const updateDeferrals: UpdateDeferralHook[] = [];
+  const updateDeferralLoaders: UpdateDeferralLoader[] = [];
 
   const seenTodayCards = new Set<string>();
   const seenQuickActions = new Set<string>();
@@ -168,6 +174,8 @@ export function buildRegistry(
   for (const contrib of contributionsList) {
     if (contrib.routes) routeFactories.push(contrib.routes);
     if (contrib.initialRouteRedirect) initialRouteRedirects.push(contrib.initialRouteRedirect);
+    if (contrib.useUpdateDeferral) updateDeferrals.push(contrib.useUpdateDeferral);
+    if (contrib.loadUpdateDeferral) updateDeferralLoaders.push(contrib.loadUpdateDeferral);
 
     for (const card of contrib.todayCards ?? []) {
       assertUniqueId(seenTodayCards, card.id, 'Today card');
@@ -254,6 +262,8 @@ export function buildRegistry(
     commands,
     moreLinks,
     initialRouteRedirects,
+    updateDeferrals,
+    updateDeferralLoaders,
   };
 }
 

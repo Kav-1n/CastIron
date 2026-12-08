@@ -299,7 +299,7 @@ Every component below must attach its `data-ui` attribute (and listed child clas
 | `castiron.install.dismissedUntil` | Local calendar date `'YYYY-MM-DD'` | B7a1 `lib/install.ts` (`dismissInstall(days)`), shared with B8's Today card `settings.install` ("Not now", 30 days) |
 | `castiron.kitCheck.snoozedUntil` | Local calendar date `'YYYY-MM-DD'` (14-day snooze) | B8 AC-6 recovery-kit check, "Remind me later" on `/account` and Today card `account.kitCheck` |
 | `castiron.askAi.noticeSeen` | `'true' \| 'false'` (default `'false'`) | B5c Ask-your-AI privacy notice (`Continue` sets `'true'`) |
-| `castiron.theme` | `'system' \| 'light' \| 'dark'` (default `'system'`) | UI-theme `/theme-init.js`, `src/app/theme.ts`, and Settings `general` Appearance control (PRD PL-9) |
+| `castiron.theme` | `'system' \| 'light' \| 'dark'` (default `'system'`) | UI-theme `/theme-init.js`, `src/lib/theme.ts`, and Settings `general` Appearance control (PRD PL-9) |
 
 Every key above is registered in `DEVICE_KEYS` (`apps/web/src/lib/storage.ts`); "Remove all data from this device"
 removes every registered key. A task that adds a key appends it to `DEVICE_KEYS` and to this table.

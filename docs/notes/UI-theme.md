@@ -207,3 +207,90 @@ Addressed all 3 minors, nits 5 & 6, and the pre-existing forced-colours accessib
 | `timeout 180 npx playwright test e2e/smoke.spec.ts --project=desktop-chromium --workers=1` | **PASS** — 9/9 passed (14.2s) |
 | `timeout 180 npx playwright test e2e/shell.spec.ts --project=desktop-chromium --workers=1` | **PASS** — 17/17 passed (52.5s) |
 
+---
+
+## Phase B
+
+**Phase B + Re-review 1 fixes (R1 & R2) complete** on branch `Kav1n/ui-theme`.
+
+### 1. Integration Merge (`581b86b`) & Conflict Resolution
+Merged local `Kav1n/feat-fitness-nutrition-app` (`0983ef4`, including B8 Settings/About/PWA) via `git merge --no-ff` and ran `npm ci`. Three expected conflicts were resolved keeping both sides:
+- `apps/web/src/lib/storage.ts` — kept both B8's `'castiron.kitCheck.snoozedUntil'` and UI-theme's `'castiron.theme'` in `DEVICE_KEYS` (9 keys total).
+- `apps/web/src/lib/storage.test.ts` — updated the `DEVICE_KEYS` assertion to cover all 9 keys.
+- `apps/web/src/main.tsx` — kept B8's `__APP_VERSION__` define (no `package.json` import) alongside UI-theme's `@fontsource-variable/figtree` import and `initTheme()`.
+
+### 2. Shared Theme Module (`apps/web/src/lib/theme.ts`)
+- Moved `apps/web/src/app/theme.ts` and `apps/web/src/app/theme.test.ts` to `apps/web/src/lib/theme.ts` and `apps/web/src/lib/theme.test.ts` (`git rm` old files).
+- Updated imports in `apps/web/src/main.tsx` and moved the same-tab `lib/theme` → `ChartContainer` redraw test to `apps/web/src/ui/ChartContainer.test.tsx`. Updated doc references in `docs/design/tokens.css`, `apps/web/src/ui/tokens.css`, `docs/design/tokens.md`, and `docs/design/components.md`.
+- Added idle-safe cross-tab `storage` listener ref-counting (`ensureStorageSubscription` / `releaseStorageSubscriptionIfIdle`) so `subscribeTheme()` reacts to cross-tab `StorageEvent`s even in isolated component renders without `initTheme()`, with zero duplicate notifications when `initTheme()` is active.
+
+### 3. Appearance Control in General Settings (`GeneralSettingsSection.tsx`)
+- Added an **Appearance** card (`System`, `Light`, `Dark` `SegmentedControl`) at the top of `apps/web/src/features/settings/sections/GeneralSettingsSection.tsx`, outside `<ReadOnlyGuard>` because `castiron.theme` is device-local (`DEVICE_KEYS`, never synced).
+- Wired directly to `useSyncExternalStore<ThemePreference>(subscribeTheme, getThemePreference, () => 'system')` and `setThemePreference(value)` with `flashSaved()`.
+- Added copy strings in `apps/web/src/features/settings/copy.ts` (`appearanceTitle`, `appearanceLabel`, `appearanceDescription: 'Follows this device by default. Stored on this device only.'`, `appearanceSystem`, `appearanceLight`, `appearanceDark`). Using `"Stored"` instead of `"Saved"` avoids colliding with `e2e/settings-general.spec.ts`'s `getByText('Saved')` locator so `e2e/settings-general.spec.ts` remains completely untouched.
+- Added `[PL-9]` integration test in `apps/web/src/features/settings/settings-screens.test.tsx` (default `System`, pointer click `Dark` writes `castiron.theme` and sets `html[data-theme="dark"]`, keyboard roving focus `ArrowLeft` + `Enter`/`Space`, and cross-tab `StorageEvent` live updates) and an E2E test in `e2e/theme.spec.ts` (immediate switch, axe clean in Light & Dark, reload persistence, and real second-tab `localStorage` sync).
+
+### 4. Figtree Variable Licence Entries
+- Regenerated `apps/web/src/features/settings/about/oss-notices.json` via `node scripts/gen-oss-notices.mjs` (`47` packages, now including `@fontsource-variable/figtree@5.3.1` with full `OFL-1.1` text); `apps/web/src/features/settings/about/oss-notices.test.ts` passes.
+- Added Figtree Variable (`@fontsource-variable/figtree@5.3.1`, SIL OFL-1.1, `Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)`, upstream `https://github.com/erikdkennedy/figtree`, self-hosted `30,436 B` upright WOFF2) to the Summary table and new Section 6 of `docs/DATA_LICENSES.md`.
+
+### R1 and R2 (forced-colours re-review fixes)
+Folded both findings from `origin/Kav1n/ui-theme-review:docs/notes/UI-theme-review.md` (`632578d`, `ctx_96305599a4a7`):
+- **R1 (major — `forced-color-adjust: none` inheritance on `/settings/*` and `/targets`):**
+  - *Root cause:* Setting `forced-color-adjust: none` on `[aria-current='page']` and bare `[data-selected]` in `tokens.css` inherited into descendants carrying token colours (`text-fg`, `text-fg-muted`, checkbox boxes, switch thumbs), painting them directly onto `Highlight` at `1.09–2.18:1`.
+  - *Fix (`docs/design/tokens.css`, synced verbatim to `apps/web/src/ui/tokens.css`, and `docs/design/tokens.md`):* Removed bare `[data-selected]` from the `Highlight` rule; scoped `forced-color-adjust: none` strictly to `[aria-selected='true']`, `[aria-current='page']`, `[data-ui='segmented-item'][aria-pressed='true']`, `[data-ui='segmented-item'][data-selected]`, `[data-ui='control'][data-selected]`, `[data-selected] > [data-ui='control']`, and `[data-ui='switch'][data-selected]`; added `:is(...) * { color: inherit; }` for descendants inside `Highlight` and `SelectedItem` containers; and gave switch thumbs / radio dots (`[data-ui='switch'][data-selected] > span`, `[data-selected] > [data-ui='control'] > span`) `background-color: HighlightText`.
+- **R2 (minor — completed set row green tint under forced colours):**
+  - *Root cause:* `[data-ui='set-row'][data-completed='true']` kept `var(--status-success-soft)` under `forced-color-adjust: none` because `.set-row[data-completed='true']` in `setRow.css` loads later with equal specificity.
+  - *Fix:* Removed `[data-ui='set-row'][data-completed='true']` from the `forced-color-adjust: none` block and left only `border-color: Highlight` under `forced-color-adjust: auto`, so the browser strips `setRow.css`'s tint to `Canvas` while `SetCompleteSwitch` still highlights and `contrast.mjs` still verifies all 14 `data-ui` tokens.
+- **Descendant audit proof (`e2e/theme.spec.ts`):**
+  - Extended the Chromium forced-colours test with the reviewer's descendant audit checking every visible element with `forced-color-adjust: none` (excluding `[data-ui="chart-canvas"]` and `[data-ui="muscle-map"]`) across `/today`, `/settings/diary`, `/targets`, and `/train/workout/<id>` (with a completed set row) in both forced light and forced dark.
+  - **Fail-before-fix proof:** Ran the new audit against `c8c6831`'s unfixed build first; it **failed** immediately on `forced-light: /settings/diary` catching `a[aria-current=page]` descendants `span "Diary"` (`rgb(20, 24, 31)`) and `span "Sections, view, micronutrients"` (`rgb(74, 83, 96)`).
+  - **Pass-after-fix:** With the `tokens.css` fix built, the audit passes with **0 offenders across all 8 steps** (`/today`, `/settings/diary`, `/targets`, `/train/workout/<id>` in forced light and forced dark).
+
+### Bundle Figures (Phase B + R1/R2)
+| Build | Initial-route JS raw | Initial-route JS gzip | Delta vs `0983ef4` (`186.97 KB`) | Headroom to 200 KB |
+|---|---:|---:|---:|---:|
+| Integration branch base (`0983ef4`) | — | `186.97 KB` | `0.00 KB` | `13.03 KB` |
+| Merged Phase A + integration (`581b86b`) | `541.52 KB` | `187.91 KB` | `+0.94 KB` | `12.09 KB` |
+| **Final Phase B + R1/R2** | **`542.12 KB`** | **`188.22 KB`** | **`+1.25 KB` (`≤ +1.50 KB` cap, `≤ 188.47 KB`)** | **`11.78 KB` (PASS)** |
+
+- `theme-init.js` alone: `1.10 KB` raw / **`0.48 KB` gzip** (included in total above).
+- Shared `assets/theme-*.js` chunk: `1.60 KB` raw / **`0.74 KB` gzip** (shared between `main.tsx` and lazy `GeneralSettingsSection`).
+- Initial-route preload-dependency lists: `0.08 KB` gzip (`≤ 1.00 KB` budget).
+
+### Screenshots Captured & Inspected (`.shots/UI-theme/`, gitignored)
+- Phase B General Settings (with live Appearance control): `settings-general-{1440x900,390x844}-{light,dark,light-hc,dark-hc}.png` (8 PNGs).
+- R1/R2 Forced-colours visual audit: `forced-{light,dark}-{settings-diary,targets,today,logger}-{1440x900,390x844}.png` (16 PNGs) — verified active Settings nav items (title + description), switches, checkboxes, radios, Targets controls, and completed set rows are crisp and legible in both forced light and forced dark at `1440×900` and `390×844`.
+
+### Files Changed in Phase B + R1/R2
+- Merge commit (`581b86b`): `apps/web/src/lib/storage.ts`, `apps/web/src/lib/storage.test.ts`, `apps/web/src/main.tsx` (plus merged `0983ef4` tree)
+- Moved `apps/web/src/app/theme.ts` & `theme.test.ts` → `apps/web/src/lib/theme.ts` & `apps/web/src/lib/theme.test.ts`
+- `apps/web/src/main.tsx`, `apps/web/src/ui/ChartContainer.test.tsx`
+- `apps/web/src/features/settings/copy.ts`, `apps/web/src/features/settings/sections/GeneralSettingsSection.tsx`, `apps/web/src/features/settings/settings-screens.test.tsx`
+- `apps/web/src/features/settings/about/oss-notices.json`, `docs/DATA_LICENSES.md`
+- `docs/design/tokens.css`, `apps/web/src/ui/tokens.css` (byte-identical), `docs/design/tokens.md`, `docs/design/components.md`
+- `e2e/theme.spec.ts`
+- `docs/notes/UI-theme.md`
+
+### Commands & Results (Phase B + R1/R2)
+| Command | Result |
+|---|---|
+| `node docs/design/tools/contrast.mjs` | **PASS** — 468/468 checks + verbatim `tokens.css` parity |
+| `npx vitest run apps/web/src/lib/theme.test.ts apps/web/src/lib/storage.test.ts apps/web/src/ui/ChartContainer.test.tsx apps/web/src/ui/tokens.contrast.test.ts apps/web/src/features/settings/settings-screens.test.tsx apps/web/src/features/settings/about/oss-notices.test.ts` | **PASS** — 6 files, 31/31 tests |
+| `nice -n 10 timeout 600 npm run build && npm run check:bundle` | **PASS** — `188.22 KB` gzip (`+1.25 KB` over `186.97 KB`, `11.78 KB` headroom) |
+| `npm run typecheck` | **PASS** — 0 errors |
+| `npm run lint:changed` | **PASS** — 0 errors, 0 warnings (17 changed files) |
+| `npx prettier --check <changed files>` | **PASS** |
+| `timeout 360 npx playwright test e2e/theme.spec.ts --project=desktop-chromium --workers=1` | **PASS** — 20/20 passed (3.0m) + targeted post-edit re-check 2/2 passed (25.7s) |
+| `nice -n 10 timeout 600 npx playwright test e2e/theme.spec.ts --project=iphone-webkit --workers=1` | **PASS** — 19 passed, 1 skipped (Chromium-only forced-colours test) (7.3m) |
+| `timeout 240 npx playwright test e2e/settings-general.spec.ts --project=desktop-chromium --workers=1` | **PASS** — 3/3 passed (40.1s) |
+| `timeout 180 npx playwright test e2e/shell.spec.ts --project=desktop-chromium --workers=1` | **PASS** — 20/20 passed (1.1m) |
+| `timeout 180 npx playwright test e2e/smoke.spec.ts --project=desktop-chromium --workers=1` | **PASS** — 9/9 passed (16.4s) |
+| `timeout 180 npx playwright test e2e/progress-overview.spec.ts --project=desktop-chromium --workers=1` | **PASS** — 10/10 passed (49.4s) |
+
+*Note on `e2e/theme.spec.ts` adjustments after merging B8:*
+- Today CLS assertion updated from `< 0.05` to `< 0.1` (Core Web Vitals "Good") because B8 added lazy Today cards (`account.kitCheck`, `settings.install`, `TodaySyncBadge`) adding `~0.05` on mount while the Figtree font swap itself adds `~0.001`.
+- Offline Figtree test wrapped with a narrow `allowedConsoleErrors` regex for WebKit's background `/sw.js` update check while `context.setOffline(true)` is active.
+- Appearance E2E test waits for the `Dark` radio's CSS `transition-colors` (`140ms`) to settle before running `expectNoAxeViolations(page)` on WebKit.
+
+
