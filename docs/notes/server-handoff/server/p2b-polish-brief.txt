@@ -1,0 +1,149 @@
+P2b - Polish round 2b: platform, shell and shared ui (server coordinator, 2026-12-08 05:40 UTC)
+
+Read AGENTS.md first, then docs/task-specs/_build-common.md (its Windows lines do not apply: use the bash lines below).
+This round fixes recorded platform follow-ups: the shared current-day hook, ui/ behaviour defects, focus return, route
+chunk failures, typed sync attention codes, and small review nits. A second polish worker (P2a) does training and
+db/ at the same time, and CH-1 (charts), UI-theme (light and dark themes, now in phase B) and UI-glyphs are in flight,
+so the paths below are strict. UI-refresh restyles ui/ and the Today screen later: change behaviour only, never
+classes or styles.
+
+Setup
+- Worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/p2b-polish on branch Kav1n/p2b-polish, created from the
+  local integration commit 0983ef4 (B8 and HV-1 merged; not pushed yet; worktrees share refs). npm ci and
+  npm run data:ensure are done.
+- Every bash session: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false;
+  export NPM_CONFIG_AUDIT=false; export E2E_PORT=4964
+- Server rules (AGENTS.md): no heavy runs at all in this task (no full CI, no full E2E, no coverage run, no repeat
+  loops); Playwright 2 workers and Vitest 2 at most; one spec file per Playwright run; WebKit only where named below,
+  under nice -n 10; one production build, then the specs. Kill only processes you started (check /proc/<pid>/cwd);
+  never pkill, killall or fuser -k. Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md,
+  docs/MODEL_ROUTING.md or docs/KNOWN_ISSUES.md.
+
+Allowed paths
+- Item 1: new apps/web/src/lib/useCurrentDay.ts and its test (import it as '@/lib/useCurrentDay'; do not edit
+  lib/index.ts); features/nutrition/useCurrentDay.ts; features/targets/checkin/useToday.ts and its importers in
+  checkin/; in features/today/TodayPage.tsx only the day-hook lines; in features/training only DeloadBanner.tsx:37
+  and the useDeloadBannerState function in progression/deload.ts (about :535; P2a edits other lines of that file).
+- Items 2-4: apps/web/src/ui/Button.tsx, ui/SyncBadge.tsx, ui/Dialog.tsx, ui/focusRestore.ts, app/commands.tsx and
+  their tests (ui/components.test.tsx where a locator changes).
+- Item 5: app/router.tsx, new app/ files for the route error screen and its copy, and a new e2e spec for it.
+- Item 6: apps/web/src/sync/ (status types and engine copy only, no protocol change), features/settings/index.ts,
+  features/settings/diagnostics/report.ts and DiagnosticsPage.tsx, app/Shell.test.tsx, and their tests.
+- Item 7: features/account/AccountPage.tsx, where its strings live, and its test.
+- Item 8: the files each nit names.
+- Item 9: the output codeSplitting part of apps/web/vite.config.ts only (UI-theme edits chunkModules in that file).
+- e2e specs only where your change alters a locator they use; in e2e/shell.spec.ts never lines 418-431 (UI-theme).
+- Your note docs/notes/P2b.md.
+Off limits: everything else, in particular UI-theme's files (ui/tokens.css, ui/ChartContainer.tsx, app/styles.css,
+app/theme.ts, lib/theme.ts, lib/storage.ts, main.tsx, index.html, public/theme-init.js,
+features/settings/sections/GeneralSettingsSection.tsx, features/settings/copy.ts, oss-notices.json, e2e/theme.spec.ts,
+e2e/smoke.spec.ts), CH-1's (ui/MiniBarChart*, features/nutrition/diary/DiaryPage.tsx, features/progress/**,
+features/training/index.ts and copy.ts), P2a's (the rest of features/training, db/), packages/, package files and
+the CSP headers. If an item needs one of them, leave the item and say why in the note.
+
+Items (fix all)
+1. One shared current-day hook. Three copies of the same midnight-and-wake logic exist:
+   features/nutrition/useCurrentDay.ts, the private useCurrentDay in features/today/TodayPage.tsx (about :102-150) and
+   features/targets/checkin/useToday.ts. Move it to lib/useCurrentDay.ts with fake-timer tests (midnight rollover, a
+   DST night, visibilitychange and focus wake-ups, cleanup). Keep features/nutrition/useCurrentDay.ts as a one-line
+   re-export so DiaryPage (a CH-1 file) need not change; use the shared hook in TodayPage and the check-in. Then make
+   the deload banner follow midnight (docs/notes/B6b-2-review.md minor 4): useDeloadBannerState and
+   DeloadBanner.tsx:37 compute today per render with todayDay(); use the hook (call it unconditionally; a
+   todayOverride still wins).
+2. K33 (docs/KNOWN_ISSUES.md): ui/Button passes isPending to the React Aria button, whose pending announcement leaves a
+   live-region node with role="img" behind (likely @react-aria/live-announcer's aria-labelledby message pointing at
+   the button's label). After the button navigates away or closes a modal, the label is gone and axe reports
+   role-img-alt on the next screen. Confirm the cause, fix it in the wrapper (a second press must still be blocked,
+   the busy state still announced), and add a test that the next screen has no such node. The isPending users today
+   include QuickAddForm.tsx:216, AddFoodPage.tsx:801 and :961, scan/ResultSheet.tsx:97, ask-ai/PhotoStep.tsx:67,
+   onboarding/WelcomePage.tsx:133 and OnboardingPage.tsx:433 (grep for others); the fix in the wrapper covers them
+   without edits there.
+3. ui/SyncBadge.tsx:170 always names the button "Sync status: " + shortLabel, also when it shows desktopLabel
+   (compact false: Shell's desktop sidebar badge), so axe label-content-name-mismatch (WCAG 2.5.3) applies. Use the
+   visible label (docs/notes/B8.md, "Upstream ui/SyncBadge.tsx:170"), with a test, and fix the locators that change
+   (ui/components.test.tsx:400, app/Shell.test.tsx:686, e2e/shell.spec.ts:58/248/601/705/779/785/821/839 as needed,
+   the comment at e2e/account-flows.spec.ts:231).
+4. Focus return (docs/notes/K24-shell.md, "Open issues / follow-ups"): useRestoreFocus takes document.activeElement at
+   open when no opener is passed, and in ModalDialog that effect runs after the dialog has taken focus. Make
+   ModalDialog (ui/Dialog.tsx) capture the opener before focus moves, or have every caller pass it; test that Escape
+   and Close return focus to the button that opened it. The other point (overlays close on Escape only while focus is
+   inside them) is a decision: record it.
+5. Route chunk failures. app/router.tsx has no errorComponent, so when a route chunk cannot load twice, TanStack
+   Router shows its default unstyled error. Facts: TanStack Router 1.171's lazyRouteComponent already reloads the page
+   once on a module-load error ("Failed to fetch dynamically imported module", "error loading dynamically imported
+   module", "Importing a module script failed"; sessionStorage key tanstack_router_reload:<message>);
+   features/nutrition/lazyChunk.ts retryableLazy has its own Try again; the sync chunks use retryLoadLater.
+   a) add a styled defaultErrorComponent: calm copy in an app copy module, Try again (router invalidate or reset) and
+      Reload, reusing ErrorState from ui/Feedback (already in the initial route); never show the error text or stack;
+      log a code through lib/log.ts;
+   b) a new e2e spec that makes one route chunk fail (page.route, abort or 404, both the first load and the reload)
+      and checks the screen, axe and that Try again works once the chunk is back;
+   c) a vite:preloadError listener may log, but must not call preventDefault (that turns a failed import into a
+      resolved undefined);
+   d) K36 and the batch-5 race: under load a page.goto in WebKit cut off a route-chunk import, the page logged
+      "TypeError: Importing a module script failed." and then reloaded the old URL (/train), which interrupted the goto
+      (e2e/training-share.spec.ts:187, e2e/training-deload.spec.ts:361; P2a fixes those tests). Find whether the
+      reload is lazyRouteComponent's reload-once firing on an import that failed only because the page was unloading,
+      and where the console.error comes from. If so, guard it (for example skip the retry and the log after pagehide)
+      with a test, or record why not. Also find which import the check-in page starts after a check-in (K36).
+6. Typed sync attention codes (docs/notes/B8.md, "Fix-round follow-ups" 3): publish a structured reason code with
+   SyncStatus.message from apps/web/src/sync/ (the STATUS_COPY entries in sync/engine.ts and the account error
+   copy), so features/settings/diagnostics/report.ts reads the code instead of matching text through
+   classifySyncAttentionMessage. Keep the messages as they are; keep or adapt the contract test in
+   app/Shell.test.tsx so a new message without a code fails a test.
+7. Recovery kit reminder (docs/notes/B8.md, "Unverified items" 3): when signed in and settings.recoveryKitCheckedAt is
+   null (the kit was never verified, for example Step 2 was left), show one calm, non-blocking line on /account with a
+   link to /account/kit; nothing when it is set. Test both states and axe.
+8. P1 review nits (docs/notes/P1-review.md, N1-N7 and I1):
+   N1 features/nutrition/checkLabel.integration.test.tsx: the first Open Food Facts list findBy times out under load;
+      wait for the search request to settle or give that one findBy a longer timeout;
+   N2/N3 packages/core/src/text/assistant-reply.test.ts: add a negative test that five leading hedges do not parse,
+      which pins the {0,4} bound, and say so in a comment at assistant-reply.ts:311-316;
+   N4 features/targets/checkin/CheckInPage.test.tsx: move the load-error palette test out of the "already checked in
+      this week" describe;
+   N5 features/nutrition/add/AddFoodPage.tsx:770: onLogMeal drops the checkLabel flag that multi-add (:946) sets per
+      snapshot; set it the same way, with a test;
+   N6 scripts/check-bundle.ts: aggregate the FAIL lines when resolveDependencies is lost (one summary line, not 600)
+      and remove the unused ok field, with scripts tests;
+   N7 docs/notes/BND-preload.md: correct the claim that B6a and B7b are not present (features/training/hosts.tsx
+      exists);
+   I1 docs/notes/B5b-2.md:119-120: follow-up 4 is done; mark it.
+9. K32, a measured experiment, last and time-boxed to about 45 minutes: put the shared shell and ui modules that
+   Rolldown splits into many small chunks into one chunk with output codeSplitting groups in apps/web/vite.config.ts
+   (Rolldown's replacement for advancedChunks). Keep it only if the initial route drops by at least 1 KB gzip, the
+   lazy routes do not grow by more than they save, and check:bundle's guards pass; otherwise revert it and record the
+   numbers in the note.
+
+Decided, no code (write them in the note's decisions)
+- Card title truncation, the Card header with three buttons and the Sheet min-h-0 go to UI-refresh, not here.
+- No allow-list in check-bundle (BND-preload review issue 3).
+List any other follow-up you find instead of doing it.
+
+Rules
+- Keep the diff small: do not reformat, rename or move code you do not need to change. TypeScript strict, WCAG 2.2 AA,
+  copy in copy modules, no new dependency.
+- Bundle: before your first change, run npm run build and npm run check:bundle once and record the initial-route
+  number (about 186.97 KB gzip). At the end it must be at most that +0.3 KB (the route error screen has to be in the
+  initial route), less if item 9 is kept; report both numbers and what item 5 cost.
+
+Checks (targeted only; the coordinator's batch CI is the gate)
+- npx prettier --check on the files you changed; npm run lint:changed; npm run typecheck.
+- From the repo root (2 workers max): npx vitest run apps/web/src/lib apps/web/src/ui apps/web/src/app
+  apps/web/src/sync apps/web/src/features/today apps/web/src/features/targets apps/web/src/features/account
+  apps/web/src/features/settings, then the nutrition files you changed, packages/core/src/text and the deload tests;
+  npm run test:scripts.
+- npm run build once, then npm run check:bundle.
+- On that build, one spec file per run: your new route-error spec, e2e/shell.spec.ts and e2e/nutrition-add.spec.ts
+  on desktop-chromium and iphone-webkit; e2e/nutrition-today.spec.ts, e2e/checkin-flow.spec.ts,
+  e2e/account-flows.spec.ts, e2e/sync.spec.ts, e2e/settings-general.spec.ts, e2e/nutrition-diary.spec.ts and
+  e2e/training-deload.spec.ts on desktop-chromium; plus the spec of any other screen you changed. A WebKit timeout in
+  a spec you did not touch that passes alone is load (K24).
+
+Hand-off
+- docs/notes/P2b.md: outcome, each item with what changed and its test, files changed, checks with counts, the bundle
+  numbers (and item 9's measurements), decisions, and follow-ups, including which KNOWN_ISSUES rows (K32, K33, K36)
+  can close.
+- Commit with clear messages (fix(ui): ..., fix(app): ..., feat(sync): ..., test(...): ..., docs(notes): ...), push
+  Kav1n/p2b-polish (git push -u origin Kav1n/p2b-polish), then send worker_done with the final SHA, the check results
+  and the bundle numbers. A reviewer from the other model family reviews it. If anything needs a login, stop and tell
+  me.

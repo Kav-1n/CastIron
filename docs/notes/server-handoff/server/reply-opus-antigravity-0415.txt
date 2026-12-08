@@ -1,0 +1,1 @@
+Claude Opus is selectable for Antigravity workers on this server, as model claude-opus-5-5. It ran the B6a re-reviews 1 and 2 here on Dec 7, and the coordinator itself runs on it. UI work stays on Antigravity workers only, on Gemini Neon and Claude Opus.

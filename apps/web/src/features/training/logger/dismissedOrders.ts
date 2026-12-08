@@ -1,21 +1,25 @@
 /**
  * Per-workout local `meta` storage for dismissed reserved planned-row orders (B6a fix round, item 3).
  *
- * Stored in Dexie's local-only `meta` table under key `training.dismissedOrders.<workoutId>`
- * (value: `Record<slotKey, number[]>`), so dismissed suggestions survive page reloads and are
- * cleared on workout finish, discard, or delete (and restored on Undo).
+ * Stored in Dexie's local-only `meta` table under the typed key `training.dismissedOrders.<workoutId>`
+ * (`MetaValues`, ARCHITECTURE §5.1; value: `Record<slotKey, number[]>`), so dismissed suggestions survive page
+ * reloads and are cleared on workout finish, discard, or delete (and restored on Undo). Housekeeping sweeps the
+ * rows of workouts that no longer exist.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { getDb } from '@/db';
+import {
+  dismissedOrdersMetaKey,
+  getDb,
+  getMeta,
+  remove,
+  setMeta,
+  type DismissedOrdersMap,
+  type RemovedRef,
+} from '@/db';
 
-const META_PREFIX = 'training.dismissedOrders.';
 const EMPTY_SET: ReadonlySet<number> = new Set();
 
-export type DismissedOrdersMap = Readonly<Record<string, readonly number[]>>;
-
-export function dismissedOrdersMetaKey(workoutId: string): string {
-  return `${META_PREFIX}${workoutId}`;
-}
+export type { DismissedOrdersMap };
 
 function parseDismissedMap(raw: unknown): Record<string, number[]> {
   if (!raw || typeof raw !== 'object') return {};
@@ -31,20 +35,22 @@ function parseDismissedMap(raw: unknown): Record<string, number[]> {
 }
 
 export async function getDismissedOrdersMap(workoutId: string): Promise<Record<string, number[]>> {
-  const row = await getDb().meta.get(dismissedOrdersMetaKey(workoutId));
-  return parseDismissedMap(row?.value);
+  // A leftover row in another shape (an old build) parses to `{}`: the stored value is not trusted.
+  const row: unknown = await getMeta(getDb(), dismissedOrdersMetaKey(workoutId));
+  return parseDismissedMap(row);
 }
 
 export async function setDismissedOrdersMap(
   workoutId: string,
   map: DismissedOrdersMap,
 ): Promise<void> {
+  const db = getDb();
   const key = dismissedOrdersMetaKey(workoutId);
   const cleaned = parseDismissedMap(map);
   if (Object.keys(cleaned).length === 0) {
-    await getDb().meta.delete(key);
+    await db.meta.delete(key);
   } else {
-    await getDb().meta.put({ key, value: cleaned });
+    await setMeta(db, key, cleaned);
   }
 }
 
@@ -60,6 +66,24 @@ export async function dismissPlannedOrder(
     if (existing.includes(order)) return;
     map[slotKey] = [...existing, order].sort((a, b) => a - b);
     await setDismissedOrdersMap(workoutId, map);
+  });
+}
+
+/**
+ * Deletes a set and records its dismissed order in ONE transaction over `sets` and `meta` (plus the write path's
+ * `outbox` and `syncState`): a reload or a failure right after the delete cannot keep one without the other.
+ */
+export async function removeSetAndDismissOrder(
+  workoutId: string,
+  slotKey: string,
+  setId: string,
+  order: number,
+): Promise<RemovedRef<'sets'>> {
+  const db = getDb();
+  return db.transaction('rw', ['sets', 'outbox', 'meta', 'syncState'], async () => {
+    const ref = await remove('sets', setId, db);
+    await dismissPlannedOrder(workoutId, slotKey, order);
+    return ref;
   });
 }
 
