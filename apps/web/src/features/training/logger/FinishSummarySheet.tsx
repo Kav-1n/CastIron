@@ -21,13 +21,13 @@ import {
   workoutStats,
   type HistorySet,
 } from '@castiron/core/training';
-import { listAll, listByIndex, useSettings } from '@/db';
+import { listAll, listByIndex, useRecord, useSettings } from '@/db';
 import { formatDuration, formatMass, formatNumber, formatSignedNumber } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Sheet } from '@/ui/Dialog';
 import { LoadingSkeleton } from '@/ui/Feedback';
-import { pushToast } from '@/ui/Toast';
+import { announcePolite, dismissToast, pushToast } from '@/ui/Toast';
 import { MuscleMap } from '../components/MuscleMap';
 import { STRENGTH_GROUP_LABELS, STRENGTH_LEVEL_LABELS } from '../copy';
 import {
@@ -43,6 +43,13 @@ import {
   type ExerciseInfo,
   type WorkoutScoreInfo,
 } from '../strength';
+import { UPDATE_ROUTINE_COPY } from '../progression/copy';
+import {
+  canUpdateRoutineTemplate,
+  isRoutineUpdatable,
+  updateRoutineTemplate,
+} from '../progression/updateRoutineTemplate';
+import { ShareSummaryButton } from '../share/ShareSummaryButton';
 import { canSaveWorkoutAsRoutine, saveWorkoutAsRoutine } from './saveAsRoutine';
 
 export interface FinishSummarySheetProps {
@@ -77,6 +84,17 @@ export function FinishSummarySheet({
   const [savedWorkoutId, setSavedWorkoutId] = useState<string | null>(null);
   const routineSaved = savedWorkoutId === workout.id;
 
+  // B6b-2 TR-9: "Update routine template" state for live, non-archived, writable source routines
+  // (hidden for deload workouts so reduced sets/loads are never written back to the template).
+  const linkedRoutine = useRecord('routines', workout.routineId);
+  const canShowUpdateRoutine = !workout.isDeload && isRoutineUpdatable(linkedRoutine);
+  const [updatingRoutine, setUpdatingRoutine] = useState(false);
+  const [updatedRoutineState, setUpdatedRoutineState] = useState<{
+    readonly workoutId: string;
+    readonly runUndo: () => Promise<void>;
+  } | null>(null);
+  const routineUpdated = updatedRoutineState?.workoutId === workout.id;
+
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
@@ -109,6 +127,10 @@ export function FinishSummarySheet({
   }, [isOpen, workout.id]);
 
   const routineCheck = useMemo(() => canSaveWorkoutAsRoutine(workout, sets), [sets, workout]);
+  const updateRoutineCheck = useMemo(
+    () => (canShowUpdateRoutine ? canUpdateRoutineTemplate(linkedRoutine, workout, sets) : null),
+    [canShowUpdateRoutine, linkedRoutine, sets, workout],
+  );
 
   const computed = useMemo(() => {
     if (!data) return null;
@@ -284,6 +306,44 @@ export function FinishSummarySheet({
     }
   };
 
+  const handleUpdateRoutine = async () => {
+    if (!canShowUpdateRoutine || !updateRoutineCheck?.ok || updatingRoutine || routineUpdated) {
+      return;
+    }
+    setUpdatingRoutine(true);
+    try {
+      const { updated, undo } = await updateRoutineTemplate(linkedRoutine, workout, sets);
+      const msg = UPDATE_ROUTINE_COPY.updatedToast(updated.name);
+      let undone = false;
+      let toastId = '';
+      const runUndo = async () => {
+        if (undone) return;
+        undone = true;
+        await undo();
+        if (toastId) dismissToast(toastId);
+        setUpdatedRoutineState(null);
+        announcePolite(UPDATE_ROUTINE_COPY.restoredToast(updated.name));
+      };
+      setUpdatedRoutineState({ workoutId: workout.id, runUndo });
+      announcePolite(msg);
+      toastId = pushToast({
+        variant: 'undo',
+        message: msg,
+        action: {
+          label: 'Undo',
+          onAction: runUndo,
+        },
+      });
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        message: err instanceof Error ? err.message : 'Could not update routine.',
+      });
+    } finally {
+      setUpdatingRoutine(false);
+    }
+  };
+
   return (
     <Sheet
       isOpen={isOpen}
@@ -292,23 +352,12 @@ export function FinishSummarySheet({
       description={workout.name || 'Workout'}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-col gap-0.5">
-            <Button
-              variant="secondary"
-              size="sm"
-              isDisabled={!routineCheck.ok || routineSaved || savingRoutine}
-              onPress={() => {
-                void handleSaveRoutine();
-              }}
-            >
-              {routineSaved ? 'Routine saved' : 'Save as new routine'}
-            </Button>
-            {!routineCheck.ok ? (
-              <span className="text-[length:var(--text-xs)] text-fg-muted">
-                {routineCheck.reason}
-              </span>
-            ) : null}
-          </div>
+          <ShareSummaryButton
+            workout={workout}
+            sets={sets}
+            exercisesById={exercisesById}
+            prCount={computed?.prs.length}
+          />
           <Button variant="primary" onPress={onDone}>
             Done
           </Button>
@@ -318,7 +367,7 @@ export function FinishSummarySheet({
       {!computed ? (
         <LoadingSkeleton lines={5} label="Computing workout summary" />
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex max-h-[calc(90dvh-11rem)] flex-col gap-4 overflow-y-auto pr-1">
           {/* Core metrics */}
           <dl className="m-0 grid grid-cols-3 gap-2">
             <div className="rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
@@ -477,6 +526,72 @@ export function FinishSummarySheet({
               />
             </section>
           ) : null}
+
+          {/* Routine template actions (TR-9) */}
+          <section
+            aria-label="Routine actions"
+            className="flex flex-col gap-2 border-t border-line-subtle pt-3"
+          >
+            <div className="flex flex-wrap items-start gap-2">
+              {canShowUpdateRoutine && updateRoutineCheck ? (
+                <div className="flex flex-col gap-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      isDisabled={!updateRoutineCheck.ok || routineUpdated || updatingRoutine}
+                      onPress={() => {
+                        void handleUpdateRoutine();
+                      }}
+                    >
+                      {routineUpdated
+                        ? UPDATE_ROUTINE_COPY.updatedLabel
+                        : UPDATE_ROUTINE_COPY.buttonLabel}
+                    </Button>
+                    {routineUpdated ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => {
+                          void updatedRoutineState.runUndo();
+                        }}
+                      >
+                        Undo
+                      </Button>
+                    ) : null}
+                  </div>
+                  {!updateRoutineCheck.ok ? (
+                    <span className="max-w-[280px] text-[length:var(--text-xs)] text-fg-muted">
+                      {updateRoutineCheck.reason}
+                    </span>
+                  ) : null}
+                  {workout.gymAdapt !== null ? (
+                    <span className="max-w-[280px] text-[length:var(--text-xs)] text-fg-muted">
+                      {UPDATE_ROUTINE_COPY.gymAdaptNote}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="flex flex-col gap-0.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  isDisabled={!routineCheck.ok || routineSaved || savingRoutine}
+                  onPress={() => {
+                    void handleSaveRoutine();
+                  }}
+                >
+                  {routineSaved ? 'Routine saved' : 'Save as new routine'}
+                </Button>
+                {!routineCheck.ok ? (
+                  <span className="max-w-[280px] text-[length:var(--text-xs)] text-fg-muted">
+                    {routineCheck.reason}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </section>
         </div>
       )}
     </Sheet>

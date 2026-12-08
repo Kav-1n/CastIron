@@ -18,6 +18,7 @@ import { NumberField } from '@/ui/NumberField';
 import { SegmentedControl, type SegmentedOption } from '@/ui/RadioGroup';
 import { Switch } from '@/ui/Switch';
 import { REST_CLASS_LABELS } from '../copy';
+import { READINESS_COPY } from '../progression/copy';
 
 const EFFORT_OPTIONS: readonly SegmentedOption<TrainingPrefs['effort']>[] = [
   { value: 'rir', label: 'RIR' },
@@ -172,6 +173,16 @@ export function TrainingSettingsSection() {
             description="Short tone when the rest timer finishes while the app is open."
           >
             Rest timer sound
+          </Switch>
+
+          <Switch
+            isSelected={settings.training.readinessPrompt}
+            onChange={(readinessPrompt) => {
+              void patchTraining({ readinessPrompt });
+            }}
+            description={READINESS_COPY.settingsDescription}
+          >
+            {READINESS_COPY.settingsLabel}
           </Switch>
         </div>
       </Card>
