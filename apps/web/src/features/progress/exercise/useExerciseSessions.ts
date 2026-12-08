@@ -11,7 +11,13 @@ export function useExerciseSessions(
   return useLiveQuery(async () => {
     if (info === null) return [];
     const [sets, workouts, bodyMetrics] = await Promise.all([
-      listByIndex('sets', 'exerciseId', { equals: exerciseId }),
+      // The `[exerciseId+completedAt]` index holds exactly this exercise's completed sets (an unfinished set has no key).
+      listByIndex('sets', '[exerciseId+completedAt]', {
+        between: [
+          [exerciseId, 0],
+          [exerciseId, Number.MAX_SAFE_INTEGER],
+        ],
+      }),
       listAll('workouts'),
       listAll('bodyMetrics'),
     ]);

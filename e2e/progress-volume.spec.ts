@@ -47,6 +47,17 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('volume-legend')).toContainText('6 to 10 sets');
       await expect(page.getByText('Target band: 6–20 hard sets')).toBeVisible();
 
+      // The map follows the table: keyboard focus on a row lights that muscle on the map (focus ring stroke).
+      const chestShape = page
+        .getByTestId('volume-map')
+        .locator('g[data-muscle="chest"] path')
+        .first();
+      await expect(chestShape).not.toHaveAttribute('stroke', 'var(--focus-ring)');
+      await muscleRow(table, 'Chest').focus();
+      await expect(chestShape).toHaveAttribute('stroke', 'var(--focus-ring)');
+      await muscleRow(table, 'Triceps').focus();
+      await expect(chestShape).not.toHaveAttribute('stroke', 'var(--focus-ring)');
+
       // Both week controls are disabled: there is nothing before the first logged week, and no future week.
       await expect(page.getByRole('button', { name: 'Next week' })).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Previous week' })).toBeDisabled();
@@ -74,17 +85,18 @@ for (const viewport of VIEWPORTS) {
       await expect(chestRow).not.toContainText('100% fresh');
 
       await page.getByRole('button', { name: 'Reset to 100%: Chest', exact: true }).click();
-      const status = page.getByTestId('reset-status');
-      await expect(status).toContainText('Reset Chest to 100% fresh');
+      // The Undo is a toast (an action toast outlives the 5 s default), not an inline status block.
+      const toast = page.locator('[data-toast-variant="undo"]');
+      await expect(toast).toContainText('Reset Chest to 100% fresh');
       await expect(chestRow).toContainText('100% fresh (est.)');
 
-      await status.getByRole('button', { name: 'Undo' }).click();
-      await expect(status).toContainText('Restored your previous freshness');
+      await toast.getByRole('button', { name: 'Undo' }).click();
       await expect(chestRow).not.toContainText('100% fresh');
+      await expect(page.getByText('Restored your previous freshness').first()).toBeAttached();
 
       // A reset survives a reload (it is stored in settings), and no set was written.
       await page.getByRole('button', { name: 'Reset to 100%: Chest', exact: true }).click();
-      await expect(status).toContainText('Reset Chest to 100% fresh');
+      await expect(chestRow).toContainText('100% fresh (est.)');
       await page.reload();
       await expect(
         page

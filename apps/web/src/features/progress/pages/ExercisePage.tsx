@@ -38,7 +38,7 @@ function ExerciseScreen({
 }) {
   const search: Record<string, unknown> = useSearch({ strict: false });
   const navigate = useNavigate();
-  const { exercise } = useExercise(id);
+  const { exercise, loading, notFound } = useExercise(id);
   const { metric, range } = validateExerciseSearch(search);
   const go = (state: {
     metric?: ExerciseMetric | undefined;
@@ -47,7 +47,11 @@ function ExerciseScreen({
     void navigate({ href: exerciseHref(id, { metric, range, ...state }), replace: true });
   };
   return shell(
-    exercise?.name ?? COPY.exercise.pageTitle(COPY.pageTitle),
+    // A missing or deleted exercise gets its own heading, not the generic "Progress".
+    exercise?.name ??
+      (!loading && (notFound || exercise === null)
+        ? COPY.exercise.notFoundTitle
+        : COPY.exercise.pageTitle(COPY.pageTitle)),
     <CardBoundary name={exercise?.name ?? COPY.pageTitle}>
       <ExerciseDetail
         id={id}

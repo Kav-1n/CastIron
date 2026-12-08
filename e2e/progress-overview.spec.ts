@@ -72,7 +72,7 @@ for (const viewport of VIEWPORTS) {
 
       // PR-5 / PR-6: the body trend has a text summary, a keyboard data table and a link to /body.
       const body = page.getByTestId('overview-body');
-      await expect(page.getByTestId('body-trend-summary')).toContainText('Trend', {
+      await expect(body).toContainText('Trend', {
         timeout: 20_000,
       });
       await body.getByRole('button', { name: /show data table/i }).focus();

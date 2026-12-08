@@ -10,7 +10,7 @@ function point(
   over: Partial<StrengthPoint> = {},
 ): StrengthPoint {
   return {
-    weekEnd: weekEnd as Day,
+    weekEnd,
     overall,
     level: null,
     scored: overall === null ? 0 : 5,

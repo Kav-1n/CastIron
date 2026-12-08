@@ -110,6 +110,9 @@ test('[PR-2] an exercise with no sessions and an unknown id show a plain state, 
   await expect(page.getByRole('main')).toBeVisible();
   await page.goto('/progress/exercise/not-a-real-id');
   await expect(page.getByRole('main')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Exercise not found' })).toBeVisible({
+    timeout: 20_000,
+  });
   await page.goto(`${BENCH_PATH}?metric=bogus&range=${'x'.repeat(3000)}`);
   await expect(page.getByRole('heading', { level: 1, name: NAME.bench })).toBeVisible({
     timeout: 20_000,

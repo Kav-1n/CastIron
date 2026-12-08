@@ -5,7 +5,8 @@
  * personal records it sits beside.
  */
 import { e1rm } from '@castiron/core/training';
-import { toKg, type TableRecord } from '@castiron/core/schema';
+import { toKg, type DistanceUnit, type TableRecord } from '@castiron/core/schema';
+import { miToM } from '@castiron/core/units';
 import { resolveSetLoadKg, type ExerciseInfo } from '@/features/training';
 import { strictTrendLookup, trendEntries } from '../strength/strengthHistory';
 
@@ -22,6 +23,8 @@ export interface ExerciseSession {
   readonly volumeKg: number | null;
   readonly bestDurationSec: number | null;
   readonly bestDistanceM: number | null;
+  /** The unit the longest distance of this session was logged in (what the person chose to type). */
+  readonly distanceUnit: DistanceUnit | null;
 }
 
 export interface ExerciseSessionRows {
@@ -38,7 +41,7 @@ function distanceMeters(distance: NonNullable<TableRecord<'sets'>['distance']>):
     case 'km':
       return distance.value * 1000;
     case 'mi':
-      return distance.value * 1609.344;
+      return miToM(distance.value);
     default:
       return distance.value;
   }
@@ -81,7 +84,7 @@ export function computeExerciseSessions(
     const estimates: number[] = [];
     const loads: number[] = [];
     const durations: number[] = [];
-    const distances: number[] = [];
+    let bestDistance: { readonly meters: number; readonly unit: DistanceUnit } | null = null;
     let volume = 0;
     let hasVolume = false;
     for (const set of sets) {
@@ -104,8 +107,11 @@ export function computeExerciseSessions(
         if (estimate !== null) estimates.push(estimate);
       }
       if (set.durationSec !== null && set.durationSec > 0) durations.push(set.durationSec);
-      if (set.distance !== null && set.distance.value > 0)
-        distances.push(distanceMeters(set.distance));
+      if (set.distance !== null && set.distance.value > 0) {
+        const meters = distanceMeters(set.distance);
+        if (bestDistance === null || meters > bestDistance.meters)
+          bestDistance = { meters, unit: set.distance.unit };
+      }
     }
     sessions.push({
       workoutId,
@@ -117,7 +123,8 @@ export function computeExerciseSessions(
       topSetKg: max(loads),
       volumeKg: hasVolume ? volume : null,
       bestDurationSec: max(durations),
-      bestDistanceM: max(distances),
+      bestDistanceM: bestDistance === null ? null : bestDistance.meters,
+      distanceUnit: bestDistance === null ? null : bestDistance.unit,
     });
   }
   return sessions.sort((a, b) => b.startedAt - a.startedAt || (a.workoutId < b.workoutId ? -1 : 1));

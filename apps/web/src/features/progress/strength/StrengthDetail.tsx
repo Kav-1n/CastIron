@@ -78,9 +78,16 @@ function StrengthBody({
 }) {
   const latest = value.latest;
   const summary = latest ? scoreSummary(latest) : null;
+  const hasBreakdown = latest !== null && latest.groups !== null;
+  // From lg up the score, chart and method sit in the left column and the group breakdown in a 420px right column
+  // (Route 2). The DOM order is the iPhone order, so the single column reads score, chart, breakdown, method.
+  const left = hasBreakdown ? 'min-w-0 lg:col-start-1' : 'min-w-0';
   return (
-    <div className="flex flex-col gap-5">
+    <div
+      className={`grid grid-cols-1 gap-5 ${hasBreakdown ? 'lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start' : ''}`}
+    >
       <Card
+        className={left}
         title={COPY.strength.cardTitle}
         headerAction={
           <span className="rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2.5 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
@@ -105,9 +112,17 @@ function StrengthBody({
           <Gaps value={value} />
         </div>
       </Card>
-      <ScoreChart value={value} range={range} onRangeChange={onRangeChange} />
-      {latest && latest.groups !== null ? <Breakdown value={value} /> : null}
-      <Explanation sex={value.equationSex} />
+      <div className={left}>
+        <ScoreChart value={value} range={range} onRangeChange={onRangeChange} />
+      </div>
+      {hasBreakdown ? (
+        <div className="min-w-0 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+          <Breakdown value={value} />
+        </div>
+      ) : null}
+      <div className={left}>
+        <Explanation sex={value.equationSex} />
+      </div>
     </div>
   );
 }

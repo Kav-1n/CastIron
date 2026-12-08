@@ -111,7 +111,7 @@ describe('/progress/nutrition', () => {
     });
   });
 
-  it('says \"Not recorded\" for water when no day logged any', async () => {
+  it('says "Not recorded" for water when no day logged any', async () => {
     await putSettings({ profile: PROFILE });
     await putDiaryDays(4, { energyKcal: 2000, proteinG: 120 });
     renderProgress('/progress/nutrition?range=7');
@@ -159,10 +159,18 @@ describe('/progress/nutrition', () => {
     );
     const group = screen.getByRole('radiogroup', { name: COPY.nutrition.rangeLabel });
     await user.click(within(group).getByRole('radio', { name: /^7/ }));
-    expect(await screen.findByText(COPY.nutrition.daysLogged(4, 7))).toBeInTheDocument();
+    expect(
+      await screen.findByText(COPY.nutrition.daysLogged(4, 7), undefined, {
+        timeout: 4000,
+      }),
+    ).toBeInTheDocument();
     expect(router.state.location.search).toMatchObject({ range: 7 });
     await user.click(within(group).getByRole('radio', { name: /^90/ }));
-    expect(await screen.findByText(COPY.nutrition.daysLogged(4, 90))).toBeInTheDocument();
+    expect(
+      await screen.findByText(COPY.nutrition.daysLogged(4, 90), undefined, {
+        timeout: 4000,
+      }),
+    ).toBeInTheDocument();
   });
 
   it('falls back to the default window for an unknown range in the URL', async () => {

@@ -151,48 +151,55 @@ function NutritionBody({
       <p className={MUTED_CLASS} data-testid="nutrition-days-logged">
         {COPY.nutrition.daysLogged(trend.daysLogged, range)}
       </p>
-      {numbersLight ? (
-        <Banner variant="wellbeing">{COPY.nutrition.numbersLightNote}</Banner>
-      ) : (
+      {numbersLight ? <Banner variant="wellbeing">{COPY.nutrition.numbersLightNote}</Banner> : null}
+      {/* Two charts side by side from lg up (Route 5); the micronutrient table below stays full width. */}
+      <div className={`grid grid-cols-1 gap-5 ${numbersLight ? '' : 'lg:grid-cols-2'}`}>
+        {numbersLight ? null : (
+          <ChartContainer
+            title={COPY.nutrition.caloriesTitle}
+            summary={COPY.nutrition.caloriesSummary(
+              energyAverage === null ? '—' : formatEnergy(energyAverage, energyUnit, locale),
+              energyTarget === null ? null : formatEnergy(energyTarget, energyUnit, locale),
+            )}
+            labels={labels}
+            series={[
+              {
+                id: 'calories',
+                label: COPY.nutrition.caloriesIntake,
+                unit: energyUnit === 'kj' ? 'kJ' : 'kcal',
+                values: columns.calories.map((v) =>
+                  v === null || energyUnit !== 'kj' ? v : Math.round(kcalToKj(v)),
+                ),
+              },
+              {
+                id: 'target',
+                label: COPY.nutrition.caloriesTarget,
+                unit: energyUnit === 'kj' ? 'kJ' : 'kcal',
+                values: columns.calorieTarget.map((v) =>
+                  v === null || energyUnit !== 'kj' ? v : Math.round(kcalToKj(v)),
+                ),
+              },
+            ]}
+            emptyMessage={COPY.nutrition.chartEmpty}
+          />
+        )}
         <ChartContainer
-          title={COPY.nutrition.caloriesTitle}
-          summary={COPY.nutrition.caloriesSummary(
-            energyAverage === null ? '—' : formatEnergy(energyAverage, energyUnit, locale),
-            energyTarget === null ? null : formatEnergy(energyTarget, energyUnit, locale),
-          )}
+          title={COPY.nutrition.macrosTitle}
+          summary={COPY.nutrition.macrosSummary(fmtG(protein), fmtG(carbs), fmtG(fat))}
           labels={labels}
           series={[
             {
-              id: 'calories',
-              label: COPY.nutrition.caloriesIntake,
-              unit: energyUnit === 'kj' ? 'kJ' : 'kcal',
-              values: columns.calories.map((v) =>
-                v === null || energyUnit !== 'kj' ? v : Math.round(kcalToKj(v)),
-              ),
+              id: 'protein',
+              label: COPY.nutrition.macroProtein,
+              unit: 'g',
+              values: columns.protein,
             },
-            {
-              id: 'target',
-              label: COPY.nutrition.caloriesTarget,
-              unit: energyUnit === 'kj' ? 'kJ' : 'kcal',
-              values: columns.calorieTarget.map((v) =>
-                v === null || energyUnit !== 'kj' ? v : Math.round(kcalToKj(v)),
-              ),
-            },
+            { id: 'carbs', label: COPY.nutrition.macroCarbs, unit: 'g', values: columns.carbs },
+            { id: 'fat', label: COPY.nutrition.macroFat, unit: 'g', values: columns.fat },
           ]}
           emptyMessage={COPY.nutrition.chartEmpty}
         />
-      )}
-      <ChartContainer
-        title={COPY.nutrition.macrosTitle}
-        summary={COPY.nutrition.macrosSummary(fmtG(protein), fmtG(carbs), fmtG(fat))}
-        labels={labels}
-        series={[
-          { id: 'protein', label: COPY.nutrition.macroProtein, unit: 'g', values: columns.protein },
-          { id: 'carbs', label: COPY.nutrition.macroCarbs, unit: 'g', values: columns.carbs },
-          { id: 'fat', label: COPY.nutrition.macroFat, unit: 'g', values: columns.fat },
-        ]}
-        emptyMessage={COPY.nutrition.chartEmpty}
-      />
+      </div>
       <Card title={COPY.nutrition.averagesTitle} headingLevel={2}>
         <dl
           className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3"

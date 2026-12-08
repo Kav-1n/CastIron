@@ -17,7 +17,7 @@ import { DerivedGate, MUTED_CLASS, useLocale, useToday } from '../chrome';
 import { COPY } from '../copy';
 import { VOLUME_MODES, resolveWeek, shiftWeek, type VolumeMode } from '../search';
 import { freshnessByMuscle } from './freshness';
-import { resetMuscle, restoreResets, type FreshnessResets } from './freshnessReset';
+import { resetMuscle, restoreResets } from './freshnessReset';
 import {
   clampWeek,
   earliestWeek,
@@ -110,7 +110,7 @@ function VolumeBody({
     }
     setSelected(muscle);
     const row = tableRef.current?.querySelector<HTMLElement>(`[data-row-key="${muscle}"]`);
-    row?.scrollIntoView?.({ block: 'nearest' });
+    row?.scrollIntoView({ block: 'nearest' });
   };
 
   const [nowMs, setNowMs] = useState(() => Date.now());

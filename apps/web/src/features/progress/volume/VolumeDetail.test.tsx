@@ -111,7 +111,9 @@ describe('/progress/volume', () => {
     await waitFor(() => {
       expect(pushToast).toHaveBeenCalledTimes(1);
     });
-    const toast = vi.mocked(pushToast).mock.calls[0]![0];
+    const firstCall = vi.mocked(pushToast).mock.calls[0];
+    if (firstCall === undefined) throw new Error('no toast pushed');
+    const toast = firstCall[0];
     expect(toast).toMatchObject({ message: COPY.volume.resetDone('Quadriceps'), variant: 'undo' });
     expect(screen.queryByTestId('reset-status')).not.toBeInTheDocument();
     expect((await getSettings()).freshnessResets['quadriceps']).toEqual(expect.any(Number));
@@ -122,7 +124,7 @@ describe('/progress/volume', () => {
     });
 
     await act(async () => {
-      await toast.action!.onAction();
+      await toast.action?.onAction();
     });
     expect((await getSettings()).freshnessResets['quadriceps']).toBeUndefined();
     expect(pushToast).toHaveBeenLastCalledWith(
@@ -162,8 +164,8 @@ describe('/progress/volume', () => {
     const chestStroke = () =>
       screen
         .getByTestId('volume-map')
-        .querySelector<SVGPathElement>('g[data-muscle="chest"] path')!
-        .getAttribute('stroke');
+        .querySelector<SVGPathElement>('g[data-muscle="chest"] path')
+        ?.getAttribute('stroke');
 
     it('highlights the focused row, the selected row, and lets hover win', async () => {
       await trainToday(BENCH_ID, 4);
@@ -206,7 +208,8 @@ describe('/progress/volume', () => {
       const chest = within(table).getByRole('row', { name: /Chest/ });
       const region = screen
         .getByTestId('volume-map')
-        .querySelector<SVGGElement>('g[data-muscle="chest"]')!;
+        .querySelector<SVGGElement>('g[data-muscle="chest"]');
+      if (region === null) throw new Error('no chest region');
       await user.click(region);
       expect(chest).toHaveAttribute('aria-selected', 'true');
       expect(chestStroke()).toBe('var(--focus-ring)');

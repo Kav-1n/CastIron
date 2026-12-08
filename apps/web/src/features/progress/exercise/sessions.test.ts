@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { miToM } from '@castiron/core/units';
 import { listAll, put, type CastironDb } from '@/db';
 import {
   freshDb,
@@ -112,5 +113,32 @@ describe('computeExerciseSessions', () => {
     expect(session?.bestDurationSec).toBe(600);
     expect(session?.bestDistanceM).toBe(2000);
     expect(session?.volumeKg).toBeNull();
+  });
+
+  it('converts miles through core and keeps the unit the longest distance was logged in', async () => {
+    const workout = workoutInput('2026-12-01');
+    await put('workouts', workout);
+    await put(
+      'sets',
+      setInput(workout.id, BENCH_ID, '2026-12-01', {
+        weight: null,
+        reps: null,
+        durationSec: 900,
+        distance: { value: 1, unit: 'mi' },
+      }),
+    );
+    await put(
+      'sets',
+      setInput(workout.id, BENCH_ID, '2026-12-01', {
+        order: 2000,
+        weight: null,
+        reps: null,
+        durationSec: 900,
+        distance: { value: 1, unit: 'km' },
+      }),
+    );
+    const [session] = await sessions(db, BENCH_ID);
+    expect(session?.bestDistanceM).toBeCloseTo(miToM(1), 6);
+    expect(session?.distanceUnit).toBe('mi');
   });
 });
