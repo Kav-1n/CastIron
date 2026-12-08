@@ -638,4 +638,65 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
       await deleteDatabase();
     }
   });
+
+  it('records castiron:notice-safety-timeout only when the 6 s safety timer fires, not when the card mounts first (A-f1b)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const NeverMounts = () => null;
+    let setMounted: ((v: boolean) => void) | null = null;
+    const MountsInTime = () => {
+      const [shown, setShown] = useState(false);
+      setMounted = setShown;
+      return shown ? <div data-testid="mounted-notice">Notice</div> : null;
+    };
+
+    try {
+      // Case 1: card mounts before 6 s — no safety-timeout mark even after 6 s elapses.
+      performance.clearMarks('castiron:notice-safety-timeout');
+      const first = render(
+        <TodayPage
+          todayCards={[{ id: 'targets.setup', title: 'Setup', order: 10, Component: MountsInTime }]}
+          quickActions={[]}
+          noticeHints={new Set(['targets.setup'])}
+          onNavigate={() => {}}
+        />,
+      );
+      act(() => {
+        setMounted?.(true);
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      act(() => {
+        vi.advanceTimersByTime(6500);
+      });
+      expect(performance.getEntriesByName('castiron:notice-safety-timeout').length).toBe(0);
+      first.unmount();
+
+      // Case 2: hinted card never mounts or reports empty — 6 s safety timer marks and releases.
+      performance.clearMarks('castiron:notice-safety-timeout');
+      const { container } = render(
+        <TodayPage
+          todayCards={[
+            { id: 'targets.lowIntake', title: 'Low intake', order: 5, Component: NeverMounts },
+          ]}
+          quickActions={[]}
+          noticeHints={new Set(['targets.lowIntake'])}
+          onNavigate={() => {}}
+        />,
+      );
+      act(() => {
+        vi.advanceTimersByTime(5900);
+      });
+      expect(container.querySelector('.empty\\:bg-surface-sunken')).not.toBeNull();
+      expect(performance.getEntriesByName('castiron:notice-safety-timeout').length).toBe(0);
+
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(container.querySelector('.empty\\:bg-surface-sunken')).toBeNull();
+      expect(performance.getEntriesByName('castiron:notice-safety-timeout').length).toBe(1);
+    } finally {
+      performance.clearMarks('castiron:notice-safety-timeout');
+    }
+  });
 });
