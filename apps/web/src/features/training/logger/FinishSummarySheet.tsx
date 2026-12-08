@@ -10,7 +10,7 @@
  *   linking to `/targets` when equation sex or bodyweight is missing;
  * - `"Save as new routine"` guarded by `canSaveWorkoutAsRoutine` (≤ 30 slots & `worstCaseWorkoutBytes`).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Trophy } from 'lucide-react';
 import type { ExerciseId, Muscle, TableRecord } from '@castiron/core/schema';
@@ -365,7 +365,13 @@ export function FinishSummarySheet({
       }
     >
       {!computed ? (
-        <LoadingSkeleton lines={5} label="Computing workout summary" />
+        // The summary always fills the sheet, so the placeholder reserves the sheet's full height:
+        // the sheet opens at its final size instead of growing when the numbers arrive (K40, Q3-3-15).
+        <LoadingSkeleton
+          lines={5}
+          label="Computing workout summary"
+          className="min-h-[100dvh] w-full"
+        />
       ) : (
         <div className="flex flex-col gap-4">
           {/* Core metrics */}
@@ -395,56 +401,7 @@ export function FinishSummarySheet({
             </div>
           </dl>
 
-          {/* Session comparison (TR-15) */}
-          <SessionComparison model={computed.comparison} massUnit={massUnit} />
-
-          {/* PRs hit */}
-          {computed.prs.length > 0 ? (
-            <section
-              aria-label="Personal records"
-              className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-3"
-            >
-              <h3 className={`inline-flex items-center gap-1.5 ${CAPS_LABEL}`}>
-                <Trophy className="h-3.5 w-3.5 text-success-text" aria-hidden="true" />
-                Personal records ({computed.prs.length})
-              </h3>
-              <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-                {computed.prs.map((pr) => {
-                  const ex: ExerciseRecord | undefined = exercisesById.get(pr.exerciseId);
-                  const badges: string[] = [];
-                  if (pr.e1rmKg !== null) {
-                    badges.push(
-                      `e1RM ${formatMass(pr.e1rmKg, massUnit, { precision: 'e1rm' })} (est.)`,
-                    );
-                  }
-                  const topLoadAtReps = pr.loadAtReps.at(-1);
-                  if (topLoadAtReps) {
-                    badges.push(
-                      `${String(topLoadAtReps.reps)}RM ${formatMass(topLoadAtReps.loadKg, massUnit, { precision: 'load' })}`,
-                    );
-                  }
-                  if (pr.volumeKg !== null) {
-                    badges.push(
-                      `Set vol ${formatMass(pr.volumeKg, massUnit, { precision: 'load' })}`,
-                    );
-                  }
-                  return (
-                    <li
-                      key={pr.exerciseId}
-                      className="flex flex-wrap items-center justify-between gap-1 text-[length:var(--text-sm)]"
-                    >
-                      <span className="font-semibold text-fg">{ex?.name ?? pr.exerciseId}</span>
-                      <span className="font-semibold text-success-text tabular-nums">
-                        {badges.join(' · ')}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
-
-          {/* Strength Score change */}
+          {/* Strength Score change, right under the totals so it is above the fold at 390 (Q3-3-24) */}
           <section
             aria-label="Strength Score"
             className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-3"
@@ -519,6 +476,67 @@ export function FinishSummarySheet({
               </div>
             ) : null}
           </section>
+
+          {/* Session comparison (TR-15) */}
+          <SessionComparison model={computed.comparison} massUnit={massUnit} />
+
+          {/* PRs hit */}
+          {computed.prs.length > 0 ? (
+            <section
+              aria-label="Personal records"
+              className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-3"
+            >
+              <h3 className={`inline-flex items-center gap-1.5 ${CAPS_LABEL}`}>
+                <Trophy className="h-3.5 w-3.5 text-success-text" aria-hidden="true" />
+                Personal records ({computed.prs.length})
+              </h3>
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                {computed.prs.map((pr) => {
+                  const ex: ExerciseRecord | undefined = exercisesById.get(pr.exerciseId);
+                  // `value` keeps its number and unit on one line (Q3-3-24); labels and the
+                  // "(est.)" suffix may wrap, so a badge still reflows at 320 px with 200% text.
+                  const badges: { label: string; value: string; suffix?: string }[] = [];
+                  if (pr.e1rmKg !== null) {
+                    badges.push({
+                      label: 'e1RM',
+                      value: formatMass(pr.e1rmKg, massUnit, { precision: 'e1rm' }),
+                      suffix: '(est.)',
+                    });
+                  }
+                  const topLoadAtReps = pr.loadAtReps.at(-1);
+                  if (topLoadAtReps) {
+                    badges.push({
+                      label: `${String(topLoadAtReps.reps)}RM`,
+                      value: formatMass(topLoadAtReps.loadKg, massUnit, { precision: 'load' }),
+                    });
+                  }
+                  if (pr.volumeKg !== null) {
+                    badges.push({
+                      label: 'Set vol',
+                      value: formatMass(pr.volumeKg, massUnit, { precision: 'load' }),
+                    });
+                  }
+                  return (
+                    <li
+                      key={pr.exerciseId}
+                      className="flex flex-wrap items-center justify-between gap-1 text-[length:var(--text-sm)]"
+                    >
+                      <span className="font-semibold text-fg">{ex?.name ?? pr.exerciseId}</span>
+                      <span className="font-semibold text-success-text tabular-nums">
+                        {badges.map((badge, i) => (
+                          <Fragment key={badge.label}>
+                            {i > 0 ? ' · ' : null}
+                            {badge.label} <span className="whitespace-nowrap">{badge.value}</span>
+                            {badge.suffix ? ` ${badge.suffix}` : null}
+                          </Fragment>
+                        ))}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
 
           {/* Muscles worked */}
           {computed.primaryMuscles.length > 0 || computed.secondaryMuscles.length > 0 ? (
