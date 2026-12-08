@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
 import { settingsRow, uuid } from './fixtures/progress/records';
@@ -7,6 +8,37 @@ interface RectBox {
   readonly right: number;
   readonly width: number;
   readonly height: number;
+}
+
+/**
+ * Waits for the root 200% font-size reflow to take effect and for the map SVG's width to settle
+ * at the container-query target computed from `[data-muscle-map-stage]`.
+ */
+async function waitFor200PercentMapSettle(page: Page, rootSelector: string): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate((sel) => {
+          const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const root = document.querySelector<HTMLElement>(sel);
+          const stage = root?.querySelector<HTMLElement>('[data-muscle-map-stage]');
+          const svgs = root?.querySelectorAll<SVGSVGElement>('[data-ui="muscle-map"] svg');
+          if (!stage || !svgs || svgs.length !== 2) return null;
+          const stageW = stage.getBoundingClientRect().width;
+          const gap = Math.min(rootPx * 1.5, stageW * 0.06);
+          const expectedW = Math.min(rootPx * 21 * (656 / 1280), (stageW - gap - 4) / 2);
+          const frontW = svgs[0]?.getBoundingClientRect().width ?? 0;
+          const backW = svgs[1]?.getBoundingClientRect().width ?? 0;
+          return (
+            rootPx >= 28 &&
+            frontW > 40 &&
+            Math.abs(frontW - expectedW) <= 2 &&
+            Math.abs(backW - expectedW) <= 2
+          );
+        }, rootSelector),
+      { timeout: 10_000 },
+    )
+    .toBe(true);
 }
 
 /**
@@ -25,7 +57,7 @@ test.describe('MuscleMap responsive sizing & 200% text reflow (WCAG 1.4.4)', () 
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '200%';
     });
-    await page.waitForTimeout(150);
+    await waitFor200PercentMapSettle(page, 'main');
 
     const metrics = await page.evaluate(() => {
       const box = (el: Element): RectBox => {
@@ -140,7 +172,7 @@ test.describe('MuscleMap responsive sizing & 200% text reflow (WCAG 1.4.4)', () 
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '200%';
     });
-    await page.waitForTimeout(150);
+    await waitFor200PercentMapSettle(page, '[role="dialog"]');
 
     const metrics = await page.evaluate(() => {
       const box = (el: Element): RectBox => {
@@ -209,6 +241,7 @@ test.describe('MuscleMap responsive sizing & 200% text reflow (WCAG 1.4.4)', () 
 
   test('[TR-1] desktop figures reach >= 300 px tall at 1440x900 with zero CLS while lazy chunk loads and pass axe', async ({
     page,
+    browserName,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.route('**/assets/MuscleMapCanvas-*.js', async (route) => {
@@ -216,7 +249,9 @@ test.describe('MuscleMap responsive sizing & 200% text reflow (WCAG 1.4.4)', () 
       await route.continue();
     });
     await page.addInitScript(() => {
-      (window as unknown as { __cls?: number }).__cls = 0;
+      const win = window as unknown as { __cls?: number; __clsSupported?: boolean };
+      win.__cls = 0;
+      win.__clsSupported = false;
       if ('PerformanceObserver' in window) {
         try {
           new PerformanceObserver((list) => {
@@ -225,12 +260,13 @@ test.describe('MuscleMap responsive sizing & 200% text reflow (WCAG 1.4.4)', () 
               hadRecentInput?: boolean;
             }[]) {
               if (!entry.hadRecentInput && typeof entry.value === 'number') {
-                (window as unknown as { __cls: number }).__cls += entry.value;
+                win.__cls = (win.__cls ?? 0) + entry.value;
               }
             }
           }).observe({ type: 'layout-shift', buffered: true });
+          win.__clsSupported = true;
         } catch {
-          // layout-shift observer not supported in WebKit
+          // WebKit does not support the layout-shift PerformanceObserver entry type.
         }
       }
     });
@@ -240,18 +276,44 @@ test.describe('MuscleMap responsive sizing & 200% text reflow (WCAG 1.4.4)', () 
       .locator('[data-ui="muscle-map"] svg')
       .first()
       .waitFor({ state: 'visible', timeout: 20_000 });
-    await page.waitForTimeout(200);
 
-    const { svgs, cls } = await page.evaluate(() => {
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const svgs = Array.from(
+              document.querySelectorAll<SVGSVGElement>('[data-ui="muscle-map"] svg'),
+            );
+            return svgs.length === 2 && svgs.every((s) => s.getBoundingClientRect().height >= 300);
+          }),
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+
+    // Flush two animation frames so any pending layout-shift observer entries deliver before reading __cls.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+
+    const { svgs, cls, clsSupported } = await page.evaluate(() => {
       const box = (el: Element): RectBox => {
         const r = el.getBoundingClientRect();
         return { left: r.left, right: r.right, width: r.width, height: r.height };
       };
+      const win = window as unknown as { __cls?: number; __clsSupported?: boolean };
       return {
         svgs: Array.from(
           document.querySelectorAll<SVGSVGElement>('[data-ui="muscle-map"] svg'),
         ).map(box),
-        cls: (window as unknown as { __cls?: number }).__cls ?? 0,
+        cls: win.__cls ?? 0,
+        clsSupported: win.__clsSupported ?? false,
       };
     });
 
@@ -260,7 +322,12 @@ test.describe('MuscleMap responsive sizing & 200% text reflow (WCAG 1.4.4)', () 
     expect(front.height).toBeGreaterThanOrEqual(300);
     expect(back.height).toBeGreaterThanOrEqual(300);
     expect(back.left).toBeGreaterThan(front.right);
-    expect(cls).toBe(0);
+
+    // WebKit does not report layout-shift entries; enforce CLS = 0 on Chromium where the API is supported.
+    if (browserName === 'chromium') {
+      expect(clsSupported).toBe(true);
+      expect(cls).toBe(0);
+    }
 
     await expectNoAxeViolations(page);
   });

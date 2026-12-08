@@ -14,13 +14,13 @@ Verified via `npm pack` into `/tmp/ui-muscles-probe` (never added to `package.js
 - Applying drift-free integer coordinate rounding (tracking exact floating-point cursor positions to eliminate relative-command error accumulation, keeping arc radii at 1 decimal place) reduced the combined path data from **57.12 KB raw / 25.35 KB gzip (-9)** to **30.71 KB raw / 12.82 KB gzip (-9)** (**-12.53 KB gzip / -49.4%**), visually indistinguishable at 2×.
 
 ## Muscle Mapping (17 Castiron `MUSCLES` → Art Regions)
-14 of our 17 `MUSCLES` (`packages/core/src/schema/common.ts`) map directly to upstream slugs. The 3 muscles without an upstream slug (`lats`, `middle-back`, `abductors`) were verified by rendering every individual sub-path of `upper-back` (3 per side) and `gluteal` (2 per side) in isolation:
-- `upper-back` has asymmetric index ordering between sides (`left[1]` and `right[2]` are the latissimus dorsi wings; `left[0]`, `left[2]`, `right[0]`, `right[1]` are the scapular/infraspinatus/teres mid-back regions). Splitting them gives `lats` and `middle-back` completely distinct, anatomically accurate regions (verified on Pull-Up: primary `lats` vs. secondary `middle-back` + `biceps`).
+14 of our 17 `MUSCLES` (`packages/core/src/schema/common.ts`) map directly to upstream slugs (with upstream `obliques` combined into `abdominals`). The 3 muscles without an upstream slug (`lats`, `middle-back`, `abductors`) were verified by rendering every individual sub-path of `upper-back` (3 per side) and `gluteal` (2 per side) in isolation:
+- `upper-back` has asymmetric index ordering between sides: `left[1]` and `right[2]` are the latissimus dorsi wings, `left[2]` and `right[1]` are teres major (grouped with its functional partner `lats`), and `left[0]` and `right[0]` are the infraspinatus and teres minor region (`middle-back`; the art has no separate rhomboid or mid-trapezius region).
 - `gluteal` splits cleanly into `left[0]` + `right[0]` (upper-outer gluteus medius wedge → `abductors`) and `left[1]` + `right[1]` (main gluteus maximus cheek → `glutes`).
 
 | Castiron `Muscle` | View(s) | Upstream slug & sub-paths | Notes |
 |---|---|---|---|
-| `abdominals` | Front | `abs` (`left[0..3]`, `right[0..3]`) | Direct match |
+| `abdominals` | Front | `abs` + `obliques` (24 paths combined as `front-abdominals`) | Obliques light with abdominals |
 | `abductors` | Back | `gluteal` (`left[0]`, `right[0]`) | Split from `gluteal` (gluteus medius) |
 | `adductors` | Front, Back | `adductors` (all) | Direct match |
 | `biceps` | Front | `biceps` (all) | Direct match |
@@ -29,17 +29,17 @@ Verified via `npm pack` into `/tmp/ui-muscles-probe` (never added to `package.js
 | `forearms` | Front, Back | `forearm` (all) | Direct match |
 | `glutes` | Back | `gluteal` (`left[1]`, `right[1]`) | Split from `gluteal` (gluteus maximus) |
 | `hamstrings` | Back | `hamstring` (all) | Direct match |
-| `lats` | Back | `upper-back` (`left[1]`, `right[2]`) | Split from `upper-back` (latissimus dorsi; note asymmetric L/R indices) |
+| `lats` | Back | `upper-back` (`left[1]`, `left[2]`, `right[2]`, `right[1]`) | Latissimus dorsi + teres major (note asymmetric L/R indices) |
 | `lower-back` | Back | `lower-back` (all) | Direct match |
-| `middle-back` | Back | `upper-back` (`left[0]`, `left[2]`, `right[0]`, `right[1]`) | Split from `upper-back` (infraspinatus / teres / scapular region) |
+| `middle-back` | Back | `upper-back` (`left[0]`, `right[0]`) | Infraspinatus & teres minor region only (no separate rhomboid/mid-trapezius path) |
 | `neck` | Front, Back | `neck` (`common[0]`, `left`, `right`) | Direct match |
 | `quadriceps` | Front | `quadriceps` (all) | Direct match |
 | `shoulders` | Front, Back | `deltoids` (all) | Direct match |
 | `traps` | Front, Back | `trapezius` (all) | Direct match |
 | `triceps` | Front, Back | `triceps` (all) | Direct match |
 
-**Unhighlighted anatomical base regions (`muscle: null`):**
-- Front: `head`, `hair`, `hands`, `knees`, `ankles`, `feet`, `obliques`, `tibialis`.
+**Regions with no catalog muscle (`muscle: null`):**
+- Front: `head`, `hair`, `hands`, `knees`, `ankles`, `feet`, `tibialis`.
 - Back: `head`, `hair`, `hands`, `ankles`, `feet`.
 - Plus the front and back outer silhouette contours from `SvgMaleWrapper.js` (`outline`), cropped tightly to symmetric `656×1280` viewBoxes (`36 84 656 1280` front; `756 84 656 1280` back).
 
@@ -59,7 +59,7 @@ Uses existing tokens only (`apps/web/src/ui/tokens.css` untouched — zero confl
   - **Primary:** `--accent` (Castiron Lavender: `#6046b8` Light, `#442899` Light HC, `#b8a6f8` Dark, `#c8b8ff` Dark HC)
   - **Secondary (chosen):** `--chart-3` (Cool Teal: `#0c877c` Light, `#066960` Light HC, `#2fd4a5` Dark, `#40e0b2` Dark HC)
   - **Secondary (alternative shown in sheet row 4):** `--muscle-1` (Lighter Lavender: `#9a89d6` Light, `#6c5aa8` Dark) — rejected because it fails the 3:1 WCAG 1.4.11 non-text contrast floor against `--surface-interactive` in Light (`2.66:1`) and Dark (`2.61:1`), and has much weaker separation from `--accent` (ΔE76 `34.3` Light / `29.2` Dark vs. `91.1` / `90.7` for Cool Teal).
-- **Heat mode:** 5-step `--muscle-0..4` ramp (`--muscle-0` for 0-heat muscles, `obliques`, and `tibialis`; `--surface-interactive` for non-muscle landmarks `head`/`hair`/`hands`/`feet`/`knees`/`ankles`).
+- **Heat mode:** 5-step `--muscle-0..4` ramp (`--muscle-0` for 0-heat muscles and `tibialis`; `obliques` lights with `abdominals`; `--surface-interactive` for regions with no catalog muscle `head`/`hair`/`hands`/`feet`/`knees`/`ankles`).
 - **No hatching or SVG `<pattern>` elements anywhere.** Text list of Primary and Secondary muscles always renders below the map (and paired with the data table in `VolumeDetail` / `VolumePreviewPanel`).
 
 | State | Primary vs Base | Secondary (`--chart-3`) vs Base | Outline vs Base | Primary vs Secondary (Normal / Protan / Deutan ΔE76) |
@@ -93,7 +93,7 @@ Measured via `npm run build && npm run check:bundle` (gzip level 9):
 - `apps/web/src/features/training/components/muscle-map/MuscleMap.css` — token-driven styling, hover/focus ring rules, and `@media (forced-colors: active)` system-colour overrides.
 - `apps/web/src/features/training/components/muscle-map/MuscleMapCanvas.tsx` — lazy SVG canvas rendering front + back side by side, stable DOM ordering for focus/click continuity, unobstructed `--focus-ring` selection overlay, keyboard (`Enter`/`Space`) and pointer interactivity, and `aria-hidden` ancestor detection.
 - `apps/web/src/features/training/components/MuscleMap.tsx` — unchanged public `MuscleMapProps` API, lazy-loading `MuscleMapCanvas` with a fixed-aspect-ratio (`656 / 1280`) loading placeholder and accessible text legend.
-- `apps/web/src/features/training/components/MuscleMap.test.tsx` — unit tests covering all 17 `MUSCLES` mapping, sub-path split disjointness, base landmark presence, zero patterns/hatching, keyboard & pointer selection, `selectedMuscle` focus ring, and `aria-hidden` ancestor safety.
+- `apps/web/src/features/training/components/MuscleMap.test.tsx` — unit tests covering all 17 `MUSCLES` mapping, sub-path split disjointness, base region presence, zero patterns/hatching, keyboard & pointer selection, `selectedMuscle` focus ring, and `aria-hidden` ancestor safety.
 - `apps/web/src/features/training/training-ui.test.tsx` — updated MuscleMap test for async lazy canvas, zero patterns, and keyboard/pointer selection.
 - `apps/web/src/features/training/training-logger.test.tsx` — added assertions verifying `LazyMuscleMap` renders primary/secondary roles with zero `<pattern>` elements.
 - `docs/DATA_LICENSES.md` — added `react-native-body-highlighter` 3.2.0 (MIT) summary row, detailed provenance, attribution string, and verbatim MIT notice.
@@ -275,3 +275,21 @@ Addressed all 3 major, 4 minor, and 1 actionable nit from `docs/notes/UI-muscles
 
 ### Fix round 1 time
 - ~0.85 agent hours (`2026-12-08 07:22Z` – `08:12Z`).
+
+---
+
+## Re-review 1 nits
+
+Addressed the three minor cleanup nits noted in re-review 1 (`66b82f7`):
+1. **`docs/notes/UI-muscles.md`:** Aligned the round-0 Muscle Mapping section, mapping table, and Heat mode line with Fix round 1 (`middle-back` = `upper-back` `left[0]`/`right[0]` infraspinatus & teres minor only; teres major grouped with `lats`; `obliques` combined into `abdominals`; base regions called "regions with no catalog muscle").
+2. **`e2e/muscle-map.spec.ts` (web-first waits):** Replaced all three `waitForTimeout` sleeps with `expect.poll` helpers (`waitFor200PercentMapSettle` verifying both SVGs reach the container-query target width at 200% root font size, and `expect.poll` waiting for both 1440×900 SVGs to reach `height >= 300` followed by two `requestAnimationFrame` ticks for observer delivery). Zero `waitForTimeout` calls remain.
+   - **Break-and-revert proof:** Forced the first SVG's width to `50px !important` in test 1; `waitFor200PercentMapSettle` failed (`Expected: true, Received: false`, timeout waiting on predicate). Reverted cleanly.
+3. **`e2e/muscle-map.spec.ts` (explicit WebKit CLS guard):** Gated the `layout-shift` assertion on `browserName === 'chromium'` (`expect(clsSupported).toBe(true); expect(cls).toBe(0);`) with a one-line comment noting WebKit does not report `layout-shift` entries.
+
+### Re-review 1 nit checks
+- `npx prettier --check e2e/muscle-map.spec.ts docs/notes/UI-muscles.md` — PASS
+- `npm run lint:changed` — PASS (0 errors, 0 warnings)
+- `npm run typecheck` — PASS (all workspaces + root + `e2e`)
+- `npm run build` — PASS
+- `e2e/muscle-map.spec.ts --project=desktop-chromium --workers=1` — **3/3 PASS** (10.6s)
+- `nice -n 10 npx playwright test e2e/muscle-map.spec.ts --project=iphone-webkit --workers=1` — **3/3 PASS** (28.6s)
