@@ -12,6 +12,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import type { QuickActionContribution, TodayCardContribution } from '@/app/contributions';
 import { formatDayHeading, todayDay, type Day } from '@/lib/dates';
 import { errorCode, log } from '@/lib/log';
+import { useIsDesktop } from '@/lib/useIsDesktop';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/Feedback';
 import {
@@ -30,19 +31,16 @@ const LazyCustomizeTodaySheet = lazy(() =>
 );
 
 /**
- * Same pill markup, border, padding, icon box, and font metrics as `<SyncBadge compact />` in the
- * signed-out `"Local only"` state (`118×44 px`), with `"Local only"` hidden by `invisible` and
- * `aria-hidden="true"` so the phone Today header neither shifts nor announces while the chunk loads.
+ * 44×44 px circular placeholder matching the icon-only `<TodaySyncBadge />` box so the phone Today
+ * header neither shifts nor announces while the chunk loads or if it fails.
  */
 function TodaySyncBadgeFallback() {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-3 text-[length:var(--text-xs)] font-semibold select-none"
-    >
-      <span className="h-4 w-4 shrink-0" />
-      <span className="invisible truncate">Local only</span>
-    </span>
+      data-testid="today-sync-badge-placeholder"
+      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken select-none"
+    />
   );
 }
 
@@ -53,6 +51,12 @@ class InertBadgeBoundary extends Component<
   override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  override componentDidCatch(error: unknown): void {
+    log('warn', 'today', 'lazy_render_failed', {
+      chunk: 'TodaySyncBadge',
+      error: errorCode(error),
+    });
   }
   override render(): ReactNode {
     return this.state.failed ? this.props.fallback : this.props.children;
@@ -164,6 +168,7 @@ export function TodayPage({
   onNavigate,
   renderCardWrapper,
 }: TodayPageProps) {
+  const isDesktop = useIsDesktop();
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [customizeOpener, setCustomizeOpener] = useState<HTMLElement | null>(null);
   const [pref, setPref] = useState<TodayCardsPreference>(() => readTodayCardsPreference());
@@ -232,32 +237,37 @@ export function TodayPage({
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center justify-between gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
+      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:px-6 lg:pt-5 lg:pb-4">
         <h1 className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
           <span className="lg:hidden">{headingShort}</span>
           <span className="hidden lg:inline">{headingLong}</span>
         </h1>
-        <div className="flex shrink-0 items-center gap-2">
-          {todayCards.length > 0 ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<SlidersHorizontal className="h-4 w-4" />}
-              onPress={(event) => {
-                openCustomize(event.target instanceof HTMLElement ? event.target : null);
-              }}
-            >
-              Customize
-            </Button>
-          ) : null}
-          <div className="flex items-center lg:hidden">
-            <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
-              <Suspense fallback={<TodaySyncBadgeFallback />}>
-                <LazyTodaySyncBadge />
-              </Suspense>
-            </InertBadgeBoundary>
+        {todayCards.length > 0 || !isDesktop ? (
+          <div className="flex shrink-0 items-center justify-between gap-2 lg:justify-end">
+            {!isDesktop ? (
+              <div className="flex items-center">
+                <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
+                  <Suspense fallback={<TodaySyncBadgeFallback />}>
+                    <LazyTodaySyncBadge />
+                  </Suspense>
+                </InertBadgeBoundary>
+              </div>
+            ) : null}
+            {todayCards.length > 0 ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                leadingIcon={<SlidersHorizontal className="h-4 w-4" />}
+                onPress={(event) => {
+                  openCustomize(event.target instanceof HTMLElement ? event.target : null);
+                }}
+                className="ml-auto"
+              >
+                Customize
+              </Button>
+            ) : null}
           </div>
-        </div>
+        ) : null}
       </header>
 
       <div className="flex flex-col gap-5 p-4 lg:p-6">

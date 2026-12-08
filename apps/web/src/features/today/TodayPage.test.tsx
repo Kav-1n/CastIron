@@ -17,6 +17,7 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     setTodaySyncBadgeLoaderForTests();
     resetLog();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     window.localStorage.clear();
   });
@@ -200,10 +201,40 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     ]);
   });
 
-  it('renders the lazy mobile SyncBadge once loaded with its accessible name', async () => {
+  it('renders the lazy mobile SyncBadge once loaded with its accessible name and skips importing it at lg+ desktop widths', async () => {
+    const loadSpy = vi.fn(() => import('./TodaySyncBadge'));
+    setTodaySyncBadgeLoaderForTests(loadSpy);
+
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query.includes('1024px'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    );
+    const desktopView = render(
+      <TodayPage todayCards={[]} quickActions={[]} onNavigate={() => {}} />,
+    );
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(loadSpy).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /^Sync status:/i })).not.toBeInTheDocument();
+    desktopView.unmount();
+
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    );
     render(<TodayPage todayCards={[]} quickActions={[]} onNavigate={() => {}} />);
     const badge = await screen.findByRole('button', { name: /^Sync status:/i });
     expect(badge).toBeInTheDocument();
+    expect(loadSpy).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the Today page and heading intact and logs warn once when TodaySyncBadge fails to load', async () => {
@@ -246,5 +277,49 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     expect(
       pendingLogEntries().filter((e) => e.area === 'today' && e.code === 'lazy_chunk_failed'),
     ).toHaveLength(1);
+  });
+
+  it('catches a render-time TodaySyncBadge error in InertBadgeBoundary, shows the placeholder, keeps Today up, and logs warn once without message text', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      setTodaySyncBadgeLoaderForTests(() =>
+        Promise.resolve({
+          TodaySyncBadge: () => {
+            throw new EvalError('secret_today_canary_render_failure');
+          },
+        }),
+      );
+      const CardA = () => <div data-testid="today-card">Card A</div>;
+      render(
+        <TodayPage
+          todayCards={[{ id: 'card.a', title: 'Card A', order: 10, Component: CardA }]}
+          quickActions={[]}
+          onNavigate={() => {}}
+        />,
+      );
+
+      await waitFor(() => {
+        const renderLogs = pendingLogEntries().filter(
+          (e) => e.area === 'today' && e.code === 'lazy_render_failed',
+        );
+        expect(renderLogs).toEqual([
+          expect.objectContaining({
+            level: 'warn',
+            area: 'today',
+            code: 'lazy_render_failed',
+            data: { chunk: 'TodaySyncBadge', error: 'EvalError' },
+          }),
+        ]);
+      });
+
+      expect(screen.getByTestId('today-sync-badge-placeholder')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+      expect(screen.getByTestId('today-card')).toHaveTextContent('Card A');
+      expect(JSON.stringify(pendingLogEntries())).not.toContain(
+        'secret_today_canary_render_failure',
+      );
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 });

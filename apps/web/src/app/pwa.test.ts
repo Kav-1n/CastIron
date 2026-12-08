@@ -94,7 +94,6 @@ describe('service worker registration', () => {
     try {
       FakeWorkbox.failRegister = true;
       expect(() => pwa.registerServiceWorker()).not.toThrow();
-      await expect(Promise.resolve()).resolves.toBeUndefined();
       await vi.waitFor(() => {
         expect(pendingLogEntries()).toContainEqual(
           expect.objectContaining({
@@ -104,6 +103,11 @@ describe('service worker registration', () => {
             data: { error: 'Error' },
           }),
         );
+      });
+      // Node dispatches `process.on('unhandledRejection')` on the next macrotask turn; wait for it
+      // so re-throwing inside `registerServiceWorker`'s `.catch` fails `expect(unhandled)` directly.
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
       });
       expect(unhandled).toEqual([]);
     } finally {

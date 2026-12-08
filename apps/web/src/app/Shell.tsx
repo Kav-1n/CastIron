@@ -27,6 +27,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { errorCode, log } from '@/lib/log';
+import { useIsDesktop } from '@/lib/useIsDesktop';
 import { BrandMark } from '@/ui/BrandMark';
 import { Button } from '@/ui/Button';
 import { ToastRegion, dismissToast, pushToast } from '@/ui/Toast';
@@ -37,24 +38,35 @@ import { applyUpdate, setUpdateDeferred, useUpdateAvailable } from './pwa';
 import { useAppRegistry } from './registry';
 import type { SidebarSyncBadgeProps } from './SidebarSyncBadge';
 import type { UpdateDeferralHostProps } from './UpdateDeferralHost';
-import { useIsDesktop } from './useIsDesktop';
 
 function SidebarSyncBadgeFallback() {
   return (
     <div
       aria-hidden="true"
+      data-testid="sidebar-sync-badge-placeholder"
       className="flex min-h-[44px] w-full items-center rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken"
     />
   );
 }
 
-class InertBoundary extends Component<
-  { readonly fallback: ReactNode; readonly children: ReactNode },
-  { readonly failed: boolean }
-> {
+interface InertBoundaryProps {
+  readonly chunk: 'SidebarSyncBadge' | 'UpdateDeferralHost';
+  readonly onCatch?: () => void;
+  readonly fallback: ReactNode;
+  readonly children: ReactNode;
+}
+
+class InertBoundary extends Component<InertBoundaryProps, { readonly failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  override componentDidCatch(error: unknown): void {
+    log('warn', 'app', 'lazy_render_failed', {
+      chunk: this.props.chunk,
+      error: errorCode(error),
+    });
+    this.props.onCatch?.();
   }
   override render(): ReactNode {
     return this.state.failed ? this.props.fallback : this.props.children;
@@ -379,7 +391,7 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
 
       <div className="flex flex-col gap-2 border-t border-line-subtle p-3">
         {isDesktop ? (
-          <InertBoundary fallback={<SidebarSyncBadgeFallback />}>
+          <InertBoundary chunk="SidebarSyncBadge" fallback={<SidebarSyncBadgeFallback />}>
             <Suspense fallback={<SidebarSyncBadgeFallback />}>
               <LazySidebarSyncBadge
                 popoverFooter={
@@ -575,6 +587,10 @@ function ShellFrame() {
 
       {shouldMountDeferralHost ? (
         <InertBoundary
+          chunk="UpdateDeferralHost"
+          onCatch={() => {
+            updateDeferralHostFailed = true;
+          }}
           fallback={
             <UpdateDeferralFallback
               updateAvailable={updateAvailable}
