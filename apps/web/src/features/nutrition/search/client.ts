@@ -34,9 +34,12 @@ export type SearchApiFactory = () => SearchConnection;
 export interface SearchClient {
   /** Builds the index (idempotent). Resolves to the number of indexed items, or 0 when search is unavailable. */
   ready(): Promise<number>;
-  /** Runs a query. Resolves to `null` when a newer query was issued before this one answered. */
+  /**
+   * Runs a query. Resolves to `null` when a newer query was issued before this one answered. It waits for as long as
+   * a refresh in flight takes (see `refresh`), so it sees the refreshed rows.
+   */
   search(query: string, options?: SearchOptions): Promise<SearchResult | null>;
-  /** Best loggable food per multi-add line. */
+  /** Best loggable food per multi-add line. Waits for a refresh in flight, like `search`. */
   matchLines(queries: readonly string[]): Promise<(FoodHit | null)[]>;
   /** Re-ranks by personal use. */
   setUsage(usage: FoodUsageMap): Promise<void>;
@@ -143,8 +146,13 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
       await guarded((remote) => remote.setUsage(usage), undefined);
     },
     refresh(tables) {
-      // `guarded` never rejects, so neither does the promise kept in the set.
-      const run = guarded((remote) => remote.refresh(tables), undefined);
+      // `guarded` never rejects, so neither does the promise kept in the set. A re-read the worker rejects (a lost
+      // IndexedDB connection) is not a crash: the index in memory is fine, so it must not set the sticky `failed`.
+      // A dead worker still trips `current.failure` in the race inside `guarded`.
+      const run = guarded(
+        (remote) => Promise.resolve(remote.refresh(tables)).catch(() => undefined),
+        undefined,
+      );
       refreshing.add(run);
       void run.finally(() => {
         refreshing.delete(run);
@@ -152,6 +160,8 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
       return run;
     },
     dispose() {
+      // A refresh sent to the worker that is being closed may never settle; a later connection must not wait on it.
+      refreshing.clear();
       connection?.close?.();
       connection = null;
       readyPromise = null;
