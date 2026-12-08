@@ -1072,20 +1072,29 @@
     border: 1px solid CanvasText;
   }
 
-  /* Selected / active states never rely on background colour alone */
+  /* Selected / active states never rely on background colour alone.
+     `forced-color-adjust: none` prevents Chromium from painting a Canvas-coloured text backplate
+     behind `HighlightText`/`SelectedItemText` (these rules already use OS system colours). */
   [aria-selected='true'],
   [aria-current='page'],
   [data-selected],
   [data-ui='segmented-item'][aria-pressed='true'],
   [data-ui='switch'][data-selected],
   [data-ui='set-row'][data-completed='true'] {
+    forced-color-adjust: none;
     background-color: Highlight;
     color: HighlightText;
     border-color: Highlight;
   }
 
+  /* Restore system forced-colors rendering for interactive fields nested inside a completed set row. */
+  [data-ui='set-row'][data-completed='true'] :is(button, input, select, textarea, [role='button']) {
+    forced-color-adjust: auto;
+  }
+
   [role='option'][aria-selected='true'],
   [role='row'][aria-selected='true'] {
+    forced-color-adjust: none;
     background-color: SelectedItem;
     color: SelectedItemText;
     border-color: SelectedItem;

@@ -73,8 +73,9 @@ Full 75-pair × 4-state contrast table (300 checks) and Machado 2009 CVD separat
 ### 2. Web App Manifest (`background_color` & `theme_color`) → `#0e1116`
 - **Constraint:** The W3C Web Application Manifest specification (`https://www.w3.org/TR/appmanifest/`) permits only a single `background_color` and a single `theme_color` (no `prefers-color-scheme` branching in `manifest.webmanifest`).
 - **Decision:** Set both `background_color` and `theme_color` in `apps/web/vite.config.ts` to **`#0e1116`** (Graphite Lavender dark canvas, updated from old `#16191d`).
-  - Matches the dark forged-plate app icon (`icon-512.png` / `icon-maskable-512.png`) so the PWA launch splash screen transitions cleanly without an icon box seam.
-  - Prevents a blinding white splash flash when launching Castiron in dark rooms or early-morning gym sessions; once HTML parses, `<meta name="theme-color">` and `/theme-init.js` immediately switch the chrome/status bar to `#f3f5f8` for Light users before first paint.
+  - Note: `public/icons/icon-192.png`, `public/icons/icon-512.png`, and `BrandMark.tsx` still use `#16191d` (~3 L\* lighter than `#0e1116`). Keeping `#0e1116` on the manifest aligns the dark launch surface directly with Castiron's dark canvas token and prevents a blinding white splash flash in dark rooms or early-morning gym sessions; once HTML parses, `<meta name="theme-color">` and `/theme-init.js` immediately switch the chrome/status bar to `#f3f5f8` for Light users before first paint.
+  - Whether iOS uses `background_color` for the standalone launch screen remains **unverified** on real hardware (`K5`).
+  - Optional `UI-refresh` follow-up: regenerate the app icons (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `favicon.svg`, `BrandMark.tsx`) on `#0e1116` if exact launch-tile parity is desired.
 
 ---
 
@@ -82,10 +83,12 @@ Full 75-pair × 4-state contrast table (300 checks) and Machado 2009 CVD separat
 Full scan for `#...`, `rgb(...)`, `rgba(...)`, `hsl(...)`, and hardcoded Tailwind colour utilities (`bg-white`, `bg-black`, `text-white`, `bg-gray-*`, etc.) across production code:
 - **Fixed:**
   - `apps/web/src/ui/ChartContainer.tsx` — updated fallback hex constants passed to `readCssColor()` (used only if CSS custom properties resolve empty) from `#9aa5b1` / `#2b3037` / `#3b9aff` to Graphite Lavender dark tokens `#a5b0be` (`--chart-axis`), `#262e3a` (`--chart-grid`), and `#b8a6f8` (`--chart-1`).
-- **Intentionally left unchanged:**
+- **Intentionally left unchanged (fixed export/brand palettes):**
   - `apps/web/src/ui/BrandMark.tsx` (`#16191d`, `#b8a6f8`, `#f2f2f5`) — fixed brand emblem matching `public/favicon.svg` and `public/icons/icon-512.png`; crisp on both Light and Dark surfaces.
   - `apps/web/src/features/nutrition/ask-ai/photo.ts:146` (`#ffffff`) — fixed JPEG canvas background matte when flattening transparent user-uploaded food photos for export/sharing.
-- **Training folder (`apps/web/src/features/training/`):** Audited read-only; zero hardcoded colour hexes or Tailwind colour utilities were found (all training components already use semantic tokens).
+- **Training folder (`apps/web/src/features/training/`) & Workout Share Card:**
+  - Audited read-only (`features/training/` is outside UI-theme's allowed paths); zero hardcoded hex colours or Tailwind colour utilities were found.
+  - **Workout share image (`apps/web/src/features/training/share/renderShareCard.ts`):** reads `:root` tokens at render time via `getComputedStyle(document.documentElement)`, so it now **follows the active theme** (exporting a light PNG in Light mode and a dark PNG in Dark mode). Its file header comment still says `"dark-theme tokens"`. Logged below as a `UI-refresh` follow-up to decide whether the share card should always render with a single palette (e.g., by reading tokens from a detached element with `data-theme="dark"`) and to update the stale comment.
 
 ---
 
@@ -145,5 +148,62 @@ Full scan for `#...`, `rgb(...)`, `rgba(...)`, `hsl(...)`, and hardcoded Tailwin
   3. Add Figtree (`@fontsource-variable/figtree@5.3.1`, SIL OFL-1.1, `Copyright 2022 The Figtree Project Authors`, `https://github.com/erikdkennedy/figtree`, self-hosted) to `features/settings/about/oss-notices.json` (passing its completeness test) and `docs/DATA_LICENSES.md`.
   4. Re-capture Settings screenshots showing the live Appearance control.
 - **Follow-ups for `UI-refresh` / later QA:**
+  - **Workout share card palette (`features/training/share/renderShareCard.ts`):** decide whether exported workout share PNGs should follow the active theme (current behaviour) or always render in one fixed palette (e.g., reading tokens from a detached element with `data-theme="dark"`), and update its stale `"dark-theme tokens"` header comment.
+  - **Optional app icons refresh:** regenerate `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `favicon.svg`, and `BrandMark.tsx` on `#0e1116` (currently `#16191d`) to match the manifest launch colour exactly.
   - Today page lazy-card hydration on seeded data introduces ~`0.14` CLS from card skeleton height mismatch (unrelated to Figtree swap, which adds `+0.0012`); `UI-refresh` can size Today card placeholders to eliminate card hydration shift.
-  - Real-iPhone standalone PWA verification of `apple-mobile-web-app-status-bar-style="default"` + dynamic `theme-color` and iOS Dynamic Type (`-apple-system-body` with Figtree) remains under `K5`.
+  - Real-iPhone standalone PWA verification of `apple-mobile-web-app-status-bar-style="default"` + dynamic `theme-color`, standalone launch screen `background_color`, and iOS Dynamic Type (`-apple-system-body` with Figtree) remains under `K5`.
+
+---
+
+## Phase A fix-ups (post-review)
+
+Addressed all 3 minors, nits 5 & 6, and the pre-existing forced-colours accessibility defect from `origin/Kav1n/ui-theme-review:docs/notes/UI-theme-review.md` (`eeea16a`):
+
+### What Changed per Item
+1. **Minor 1 — Expanded dual-theme & increased-contrast axe coverage (`e2e/theme.spec.ts`):**
+   - Grouped screens into 4 focused tests per theme (`light` and `dark`) using `test.step` so any failure names the exact screen while keeping runtime fast, running at both `1440×900` (`desktop-chromium`) and `390×844` (`iphone-webkit`).
+   - Added `/food/<day>/add?tab=search`, `/food/<day>/add?tab=quick`, `/food/<day>/scan` (manual barcode fallback without camera), food entry detail sheet (`Edit …`), `/check-in` (seeded with `readyUser()`), `/train/routines`, `/train/routines/new`, `/train/exercises`, `/train/exercises/fx:Barbell_Bench_Press_-_Medium_Grip`, `/train/programs`, `/train/history`, active workout Finish dialog (`Workout complete`), `/progress/strength`, `/progress/volume`, `/progress/nutrition`, and the Sync status popover.
+   - Extended the Light HC and Dark HC (`prefers-contrast: more`) axe tests to cover both `/today` and the Customize Today dialog.
+2. **Minor 2 — Workout share image theme behaviour (`docs/notes/UI-theme.md`):**
+   - Recorded above that `features/training/share/renderShareCard.ts` reads `:root` tokens at render time and now follows the active theme, with a `UI-refresh` follow-up to confirm whether it should stay theme-adaptive or lock to a fixed palette and to update its stale `"dark-theme tokens"` comment (`features/training/` untouched).
+3. **Minor 3 — Manifest colour vs icon background (`docs/notes/UI-theme.md`):**
+   - Corrected the manifest section above: `#0e1116` is kept as the manifest `background_color` and `theme_color` (dark canvas, avoids white splash flash), while noting that the current icons and `BrandMark.tsx` use `#16191d` and listing icon regeneration on `#0e1116` as an optional `UI-refresh` follow-up.
+4. **Nits 5 & 6 — Chart redraw & smoke test hardening (`e2e/theme.spec.ts`, `apps/web/src/app/theme.test.ts`, `e2e/smoke.spec.ts`):**
+   - In `e2e/theme.spec.ts`, the chart redraw test now samples real `<canvas>` RGBA pixels via `getImageData` and asserts that grid pixels match `--chart-grid` (`#dde2e9` light, `#262e3a` dark) before and after switching via BOTH live OS `emulateMedia({ colorScheme })` AND a real second-tab `localStorage.setItem('castiron.theme', …)` cross-tab storage event (zero synthetic `StorageEvent`).
+   - In `apps/web/src/app/theme.test.ts`, added a same-tab integration test verifying `initTheme()` + `<ChartContainer>` redraws with updated `--chart-grid` via both `setThemePreference('dark')` and `writeStorage('castiron.theme', 'light')` (the exact write path Settings will use).
+   - In `e2e/smoke.spec.ts`, added assertions on `getComputedStyle(document.body).backgroundColor` and the active matching `<meta name="theme-color">` (`#f3f5f8` light / `#0e1116` dark) under each OS colour scheme.
+5. **Pre-existing forced-colours defect (`docs/design/tokens.css`, `apps/web/src/ui/tokens.css`, `docs/design/tokens.md`, `e2e/theme.spec.ts`):**
+   - Added `forced-color-adjust: none` to the `@media (forced-colors: active)` selected-state rules (`[aria-current='page']`, `[aria-selected='true']`, `[data-selected]`, etc., which already use OS system colours `Highlight`/`HighlightText` and `SelectedItem`/`SelectedItemText`) so Chromium no longer paints an unreadable white `Canvas` text backplate over white `HighlightText` on the active nav link and brand link.
+   - Restored `forced-color-adjust: auto` on interactive inputs/buttons nested inside `[data-ui='set-row'][data-completed='true']` so completed set-row fields keep native forced-colour rendering.
+   - Verified visually in Chromium forced-colours screenshots (`.shots/UI-theme/forced-{light,dark}-today-{1440x900,390x844}.png` and `forced-light-logger-1440x900.png`) and added a Chromium forced-colours assertion in `e2e/theme.spec.ts`.
+
+### Files Changed in Phase A Fix-ups
+- `docs/design/tokens.css`, `apps/web/src/ui/tokens.css`, `docs/design/tokens.md`
+- `apps/web/src/app/theme.test.ts`
+- `e2e/theme.spec.ts`, `e2e/smoke.spec.ts`
+- `docs/notes/UI-theme.md`
+
+### Expanded Axe Coverage Matrix (0 violations across every entry)
+**Light & Dark themes at both `1440×900` (`desktop-chromium`) and `390×844` (`iphone-webkit`):**
+- **Shell, Today, Check-in & overlays:** `/today`, Customize Today dialog, Sync status popover, `/check-in`, `/body`, `/targets`, `/more`, `/settings`, plus at `1440×900`: Keyboard shortcuts dialog (`?`) and Command Palette (`Ctrl+k`).
+- **Nutrition:** `/food/<day>` diary, Food entry detail sheet (`Edit …`), `/food/<day>/add?tab=search`, `/food/<day>/add?tab=quick`, `/food/<day>/scan` (manual barcode fallback without camera).
+- **Training:** `/train`, `/train/workout/<id>` active logger, Finish workout dialog (`Workout complete`), `/train/routines`, `/train/routines/new` (routine editor), `/train/exercises`, `/train/exercises/fx:Barbell_Bench_Press_-_Medium_Grip` (exercise detail), `/train/programs`, `/train/history`.
+- **Progress:** `/progress`, `/progress/strength`, `/progress/volume`, `/progress/nutrition`.
+
+**Increased contrast (`prefers-contrast: more`, Light HC & Dark HC) at both `1440×900` and `390×844`:**
+- `/today` and Customize Today dialog (`rgb(255, 255, 255)` in Light HC, `rgb(7, 9, 13)` in Dark HC).
+
+### Commands & Results (Phase A Fix-ups)
+| Command | Result |
+|---|---|
+| `node docs/design/tools/contrast.mjs` | **PASS** — 468/468 checks |
+| `npx vitest run apps/web/src/app/theme.test.ts apps/web/src/ui/tokens.contrast.test.ts apps/web/src/ui/ChartContainer.test.tsx` | **PASS** — 3 files, 18/18 tests |
+| `nice -n 10 timeout 600 npm run build && npm run check:bundle` | **PASS** — `185.96 KB` gzip (`+0.95 KB` over `185.01 KB` base; `14.04 KB` headroom; `theme-init.js` `0.48 KB` gzip) |
+| `npx prettier --check <changed files>` | **PASS** |
+| `npm run lint:changed` | **PASS** — 0 errors, 0 warnings |
+| `npm run typecheck` | **PASS** — 0 errors |
+| `timeout 300 npx playwright test e2e/theme.spec.ts --project=desktop-chromium --workers=1` | **PASS** — 19/19 passed (2.5m) |
+| `nice -n 10 timeout 600 npx playwright test e2e/theme.spec.ts --project=iphone-webkit --workers=1` | **PASS** — 18 passed, 1 skipped (Chromium-only forced-colours test) (3.7m) |
+| `timeout 180 npx playwright test e2e/smoke.spec.ts --project=desktop-chromium --workers=1` | **PASS** — 9/9 passed (14.2s) |
+| `timeout 180 npx playwright test e2e/shell.spec.ts --project=desktop-chromium --workers=1` | **PASS** — 17/17 passed (52.5s) |
+

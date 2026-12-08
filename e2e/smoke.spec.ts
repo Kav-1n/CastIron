@@ -129,9 +129,9 @@ test.describe('smoke', () => {
   test('follows OS light and dark color schemes by default without storing castiron.theme', async ({
     page,
   }) => {
-    for (const [colorScheme, expectedBg] of [
-      ['light', 'rgb(243, 245, 248)'],
-      ['dark', 'rgb(14, 17, 22)'],
+    for (const [colorScheme, expectedBg, expectedThemeColor] of [
+      ['light', 'rgb(243, 245, 248)', '#f3f5f8'],
+      ['dark', 'rgb(14, 17, 22)', '#0e1116'],
     ] as const) {
       await page.emulateMedia({ colorScheme });
       await page.goto('/today');
@@ -139,15 +139,26 @@ test.describe('smoke', () => {
 
       const state = await page.evaluate(() => {
         const rootStyle = getComputedStyle(document.documentElement);
+        const bodyStyle = getComputedStyle(document.body);
+        const activeThemeMeta = [...document.querySelectorAll('meta[name="theme-color"]')].find(
+          (meta) => {
+            const media = meta.getAttribute('media');
+            return !media || window.matchMedia(media).matches;
+          },
+        );
         return {
           bg: rootStyle.backgroundColor,
+          bodyBg: bodyStyle.backgroundColor,
           colorScheme: rootStyle.colorScheme,
+          activeThemeColor: activeThemeMeta?.getAttribute('content') ?? null,
           dataTheme: document.documentElement.getAttribute('data-theme'),
           themeKey: window.localStorage.getItem('castiron.theme'),
         };
       });
       expect(state.bg).toBe(expectedBg);
+      expect(state.bodyBg).toBe(expectedBg);
       expect(state.colorScheme).toBe('light dark');
+      expect(state.activeThemeColor).toBe(expectedThemeColor);
       expect(state.dataTheme).toBeNull();
       expect(state.themeKey).toBeNull();
     }
