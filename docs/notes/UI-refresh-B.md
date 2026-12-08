@@ -537,4 +537,7 @@ own row and the title shrinks instead. The fix belongs in `ui/PageHeader.tsx` (P
   (or a min width of its longest word) in `ui/PageHeader.tsx` would wrap the action to its own row instead. This is
   Part A's file, so I did not change it.
 - **Load-sensitive tests:** under load average 40-60, the WebKit axe loop (12 axe runs in 120 s) and A's throttled CLS
-  test each failed once and passed alone.
+  test each failed once and passed alone. After B10, the axe test at `e2e/ui-refresh-training.spec.ts:637` gets 240 s on
+  WebKit and keeps 120 s elsewhere, as K54 did, because K58 lets each of its 12 scans wait up to 2 s for animations
+  (ruling 7d). The dark run on desktop-webkit passed alone at load average 38-40 (`1 passed (1.3m)`), and
+  format:check and lint:changed passed.

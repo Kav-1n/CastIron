@@ -636,8 +636,10 @@ test.describe('UI-refresh Part B: training screens', () => {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`[TR-6] the hub, routines, programs and history pass axe in ${colorScheme} at 390 and 1440 px`, async ({
       page,
+      browserName,
     }) => {
-      test.setTimeout(120_000);
+      // 12 axe scans, each able to wait 2 s for animations (K58), need more than 120 s on WebKit under load (K54).
+      test.setTimeout(browserName === 'webkit' ? 240_000 : 120_000);
       await page.emulateMedia({ colorScheme });
       await seedTrainingScreens(page);
       for (const [label, url] of SCREENS) {
