@@ -383,6 +383,8 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
     await expect(
       page.getByRole('region', { name: 'Notifications' }).getByText(/Added \d+ warm-up/i),
     ).toBeVisible();
+    // The rows exist before Undo, so the count of 0 below proves Undo removed them (K59).
+    await expect(page.getByRole('button', { name: /Warm-up set options/i }).first()).toBeVisible();
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByRole('button', { name: /Warm-up set options/i })).toHaveCount(0);
 
