@@ -89,7 +89,7 @@ export function TrainingTodayCard() {
   ) {
     return (
       <Card title="Today's workout">
-        <LoadingSkeleton className="h-[88px] w-full" label="Loading workout status" />
+        <LoadingSkeleton className="h-[76px] w-full" label="Loading workout status" />
       </Card>
     );
   }

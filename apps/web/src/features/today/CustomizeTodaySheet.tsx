@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Button, IconButton } from '@/ui/Button';
 import { Sheet } from '@/ui/Dialog';
 import { Switch } from '@/ui/Switch';
-import { TODAY_COPY } from './copy';
+import { CUSTOMIZE_TODAY_COPY } from './copy.sheet';
 import { isTodayNoticeCard, type ResolvedTodayCard } from './todayCardsStorage';
 
 export interface CustomizeTodaySheetProps {
@@ -35,12 +35,12 @@ export function CustomizeTodaySheet({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       {...(opener !== undefined ? { opener } : {})}
-      title={TODAY_COPY.customizeSheetTitle}
-      description={TODAY_COPY.customizeSheetDescription}
+      title={CUSTOMIZE_TODAY_COPY.title}
+      description={CUSTOMIZE_TODAY_COPY.description}
       footer={
         <>
           <Button variant="ghost" size="sm" onPress={onReset}>
-            {TODAY_COPY.customizeReset}
+            {CUSTOMIZE_TODAY_COPY.reset}
           </Button>
           <Button
             variant="primary"
@@ -49,14 +49,14 @@ export function CustomizeTodaySheet({
               onOpenChange(false);
             }}
           >
-            {TODAY_COPY.customizeDone}
+            {CUSTOMIZE_TODAY_COPY.done}
           </Button>
         </>
       }
     >
       {cards.length === 0 ? (
         <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-          {TODAY_COPY.customizeEmpty}
+          {CUSTOMIZE_TODAY_COPY.empty}
         </p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -71,7 +71,7 @@ export function CustomizeTodaySheet({
                 <div className="min-w-0 flex-1">
                   <Switch
                     isSelected={!hidden}
-                    {...(isNotice ? { description: TODAY_COPY.customizeNoticeDescription } : {})}
+                    {...(isNotice ? { description: CUSTOMIZE_TODAY_COPY.noticeDescription } : {})}
                     onChange={(visible) => {
                       onToggleVisible(card.id, visible);
                     }}
@@ -83,7 +83,7 @@ export function CustomizeTodaySheet({
                   <div className="flex shrink-0 items-center gap-1">
                     <IconButton
                       variant="secondary"
-                      aria-label={TODAY_COPY.moveCardUp(card.title)}
+                      aria-label={CUSTOMIZE_TODAY_COPY.moveUp(card.title)}
                       isDisabled={index === firstMovableIndex}
                       onPress={() => {
                         onMove(card.id, 'up');
@@ -93,7 +93,7 @@ export function CustomizeTodaySheet({
                     </IconButton>
                     <IconButton
                       variant="secondary"
-                      aria-label={TODAY_COPY.moveCardDown(card.title)}
+                      aria-label={CUSTOMIZE_TODAY_COPY.moveDown(card.title)}
                       isDisabled={index === cards.length - 1}
                       onPress={() => {
                         onMove(card.id, 'down');

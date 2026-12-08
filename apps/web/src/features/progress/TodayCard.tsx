@@ -64,7 +64,7 @@ function TodayCardBody() {
     <Card title={COPY.todayCardTitle} headingLevel={2}>
       <div data-testid="today-progress" className="flex flex-col gap-3">
         {loading ? (
-          <LoadingSkeleton className="h-[196px] w-full" label={COPY.loading} />
+          <LoadingSkeleton className="h-[192px] w-full" label={COPY.loading} />
         ) : (
           <>
             {strengthLine !== null || volumeLine !== null ? (

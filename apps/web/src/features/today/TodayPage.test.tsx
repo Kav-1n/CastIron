@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDayHeading, todayDay } from '@/lib/dates';
 import { pendingLogEntries, resetLog } from '@/lib/log';
 import { TODAY_COPY } from './copy';
+import { CUSTOMIZE_TODAY_COPY } from './copy.sheet';
 import { TODAY_RAIL_CARD_IDS, partitionTodayCards, todayCardRegion } from './layout';
 import { TodayPage, setTodaySyncBadgeLoaderForTests } from './TodayPage';
 
@@ -383,12 +384,12 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
 
     // Customize reorders within the rail and hides a main card.
     await user.click(screen.getByRole('button', { name: TODAY_COPY.customizeButton }));
-    const sheet = await screen.findByRole('dialog', { name: TODAY_COPY.customizeSheetTitle });
+    const sheet = await screen.findByRole('dialog', { name: CUSTOMIZE_TODAY_COPY.title });
     await user.click(
-      within(sheet).getByRole('button', { name: TODAY_COPY.moveCardUp('Strength & sets') }),
+      within(sheet).getByRole('button', { name: CUSTOMIZE_TODAY_COPY.moveUp('Strength & sets') }),
     );
     await user.click(within(sheet).getByRole('switch', { name: 'Nutrition' }));
-    await user.click(within(sheet).getByRole('button', { name: TODAY_COPY.customizeDone }));
+    await user.click(within(sheet).getByRole('button', { name: CUSTOMIZE_TODAY_COPY.done }));
 
     expect(
       within(rail)

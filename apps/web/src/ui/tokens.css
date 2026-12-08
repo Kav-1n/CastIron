@@ -1066,6 +1066,15 @@
     border: 1px solid ButtonText;
   }
 
+  /* Buttons and action controls paint in ButtonFace/ButtonText so dark-mode accent text never
+     collides with Canvas when forced colours strip author backgrounds. Selected rules below win. */
+  button,
+  [role='button'],
+  [data-ui='control'] {
+    background-color: ButtonFace;
+    color: ButtonText;
+  }
+
   /* Structural surfaces use CanvasText borders */
   [data-ui='card'],
   [data-ui='sheet'],

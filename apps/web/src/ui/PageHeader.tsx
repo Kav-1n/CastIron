@@ -1,6 +1,5 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ChevronLeft } from 'lucide-react';
 
 export interface PageHeaderBackLink {
   readonly to: string;
@@ -35,8 +34,10 @@ export interface PageHeaderProps {
   readonly className?: string;
 }
 
-const STICKY_CLASSES =
+const STICKY =
   'sticky top-0 z-[var(--z-sticky)] border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4';
+const BACK =
+  'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-[var(--radius-sm)] text-[length:var(--text-sm)] font-medium text-fg-muted no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg';
 
 /**
  * Shared page header (`UI-refresh` A2).
@@ -50,33 +51,35 @@ export function PageHeader({
   actions,
   below,
   headingProps,
-  sticky = false,
-  actionsLayout = 'inline',
+  sticky,
+  actionsLayout,
   className = '',
 }: PageHeaderProps) {
-  const layoutClass =
-    actionsLayout === 'stacked-mobile'
-      ? 'flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-3'
-      : 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2';
-
-  const actionsClass =
-    actionsLayout === 'stacked-mobile'
-      ? 'flex min-w-0 flex-wrap items-center justify-between gap-2 lg:justify-end'
-      : 'flex max-w-full flex-wrap items-center gap-2';
-
+  const stacked = actionsLayout === 'stacked-mobile';
   return (
     <header
-      className={`${sticky ? STICKY_CLASSES : ''} ${below ? 'flex flex-col gap-2.5' : ''} ${className}`.trim()}
+      className={`${sticky ? STICKY : ''} ${below ? 'flex flex-col gap-2.5' : ''} ${className}`.trim()}
     >
-      <div className={layoutClass}>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <div
+        className={`flex min-w-0 justify-between ${stacked ? 'flex-col gap-2 lg:flex-row lg:items-center lg:gap-3' : 'flex-wrap items-center gap-x-2 gap-y-2'}`}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-1">
           {backLink ? (
             <Link
               to={backLink.to}
               aria-label={backLink.ariaLabel ?? (backLink.showLabel ? undefined : backLink.label)}
-              className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-[8px] text-[length:var(--text-sm)] font-medium text-fg-muted no-underline motion-safe:transition-colors duration-[var(--duration-fast)] hover:bg-surface-interactive-hover hover:text-fg ${backLink.showLabel ? 'px-2.5' : ''} ${backLink.hideOnDesktop ? 'lg:hidden' : ''}`.trim()}
+              className={`${BACK} ${backLink.showLabel ? 'px-2.5' : ''} ${backLink.hideOnDesktop ? 'lg:hidden' : ''}`.trim()}
             >
-              <ChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path d="m15 18-6-6 6-6" />
+              </svg>
               {backLink.showLabel ? <span>{backLink.label}</span> : null}
             </Link>
           ) : null}
@@ -92,7 +95,13 @@ export function PageHeader({
             ) : null}
           </div>
         </div>
-        {actions ? <div className={actionsClass}>{actions}</div> : null}
+        {actions ? (
+          <div
+            className={`flex flex-wrap items-center gap-2 ${stacked ? 'min-w-0 justify-between lg:justify-end' : 'max-w-full'}`}
+          >
+            {actions}
+          </div>
+        ) : null}
       </div>
       {below}
     </header>

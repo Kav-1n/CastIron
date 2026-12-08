@@ -45,7 +45,7 @@ export function NutritionCard() {
       <div className="flex flex-col gap-3" data-testid="nutrition-card">
         {day === undefined || dayTargets === undefined ? (
           <LoadingSkeleton
-            className="h-[148px] w-full lg:h-[136px]"
+            className="h-[168px] w-full lg:h-[172px]"
             label="Loading today's nutrition"
           />
         ) : (

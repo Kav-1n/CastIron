@@ -198,7 +198,7 @@ export default defineConfig(({ command }) => ({
           groups: [
             {
               name: 'shell-shared',
-              test: /(?:node_modules\/(?:@tanstack\/(?:react-router|router-core|react-store|store|history)\/|use-sync-external-store\/|lucide-react\/dist\/esm\/icons\/(?:circle-check|info|loader-circle|triangle-exclamation-point|x)\.mjs$)|apps\/web\/src\/ui\/(?:BrandMark|Button|controlClasses|Feedback|focusRestore|Toast)\.[tj]sx?$|apps\/web\/src\/lib\/(?:dates|idle|installPrompt|log|quietLazy|storage|updateStatus|useCurrentDay|useIsDesktop)\.ts$)/,
+              test: /(?:node_modules\/(?:@tanstack\/(?:react-router|router-core|react-store|store|history)\/|use-sync-external-store\/|lucide-react\/dist\/esm\/icons\/(?:circle-check|info|loader-circle|triangle-exclamation-point|x)\.mjs$)|apps\/web\/src\/ui\/(?:BrandMark|Button|controlClasses|Feedback|focusRestore|PageHeader|Toast)\.[tj]sx?$|apps\/web\/src\/lib\/(?:dates|idle|installPrompt|log|quietLazy|storage|updateStatus|useCurrentDay|useIsDesktop)\.ts$)/,
             },
           ],
         },

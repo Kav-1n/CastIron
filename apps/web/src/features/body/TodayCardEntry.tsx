@@ -22,8 +22,8 @@ export function TodayCardEntry() {
     );
   }
   const heightClass = hasSyncedRecords
-    ? 'h-[236px] lg:h-[252px] w-full'
-    : 'h-[152px] lg:h-[168px] w-full';
+    ? 'h-[373px] w-full lg:h-[389px]'
+    : 'h-[180px] w-full lg:h-[196px]';
   return (
     <Suspense fallback={<LoadingSkeleton className={heightClass} label="Loading weight trend" />}>
       <LazyTodayWeightCard />

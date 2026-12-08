@@ -1,6 +1,7 @@
 /**
- * ActiveWorkoutBar on its workout's own logger route: hidden on desktop while no rest timer runs (the logger's
- * sticky header already shows the workout), kept on the phone layout, on every other route, and while a timer runs.
+ * ActiveWorkoutBar on its workout's own logger route: hidden at every width while no rest timer runs and no
+ * completion banner shows (the logger's sticky header / KPI strip already shows the workout), kept on every
+ * other route and whenever a timer runs.
  */
 import { type ReactNode } from 'react';
 import {
@@ -95,15 +96,40 @@ describe('ActiveWorkoutBar on the logger route', () => {
 
     await startRestTimer(id);
     expect(
-      await screen.findByRole('button', { name: 'Subtract 15 seconds from rest timer' }),
+      await screen.findByRole('button', { name: '−15s — Subtract 15 seconds from rest timer' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '+15s — Add 15 seconds to rest timer' }),
     ).toBeInTheDocument();
   });
 
-  it('keeps the bar on the phone layout without a rest timer', async () => {
+  it('hides on phone while no rest timer runs, and shows again once one starts', async () => {
     stubViewport(false);
     const id = await startWorkout();
-    renderAt(<ActiveWorkoutBar />, `/train/workout/${id}`);
-    expect(await screen.findByRole('button', { name: /Bar Visibility · / })).toBeInTheDocument();
+    renderAt(
+      <>
+        <ActiveWorkoutBar />
+        <LoadedProbe />
+      </>,
+      `/train/workout/${id}`,
+    );
+    expect(await screen.findByTestId('active-loaded')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Active workout and rest timer' })).toBeNull();
+
+    await startRestTimer(id);
+    expect(
+      await screen.findByRole('button', { name: '−15s — Subtract 15 seconds from rest timer' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '+15s — Add 15 seconds to rest timer' }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the bar on phone on every other route', async () => {
+    stubViewport(false);
+    await startWorkout();
+    renderAt(<ActiveWorkoutBar />, '/train');
+    expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
   });
 
   it('keeps the bar on desktop on every other route', async () => {

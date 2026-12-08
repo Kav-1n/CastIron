@@ -6,7 +6,6 @@ import {
   useEffect,
   useId,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -38,55 +37,8 @@ const LazyCustomizeTodaySheet = retryableLazy(() =>
   import('./CustomizeTodaySheet').then((mod) => ({ default: mod.CustomizeTodaySheet })),
 );
 
-const NOTICE_RESERVED_HEIGHT: Readonly<Record<string, string>> = {
-  'targets.setup': 'min-h-[144px] lg:min-h-[120px]',
-  'targets.checkInDue': 'min-h-[148px] lg:min-h-[164px]',
-  'settings.install': 'min-h-[164px] lg:min-h-[172px]',
-  'account.kitCheck': 'min-h-[148px] lg:min-h-[164px]',
-  'targets.lowIntake': 'min-h-[180px] lg:min-h-[172px]',
-};
-
-/**
- * Reserves the predicted height of a due Today notice card (`order < 20`) until its lazy chunk
- * and live query mount real content, preventing downward CLS on regular Today cards (A5).
- * Once populated, the reservation releases so dismissing the notice collapses smoothly.
- */
-function NoticeHeightReservation({
-  cardId,
-  reserved,
-  children,
-}: {
-  readonly cardId: string;
-  readonly reserved: boolean;
-  readonly children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [settled, setSettled] = useState(!reserved);
-
-  useEffect(() => {
-    if (!reserved || settled) return undefined;
-    const el = ref.current;
-    if (!el) return undefined;
-    const check = () => {
-      if (el.firstElementChild !== null) {
-        setSettled(true);
-      }
-    };
-    check();
-    const observer = new MutationObserver(check);
-    observer.observe(el, { childList: true, subtree: true });
-    return () => {
-      observer.disconnect();
-    };
-  }, [reserved, settled]);
-
-  const heightClass = !settled ? (NOTICE_RESERVED_HEIGHT[cardId] ?? 'min-h-[148px]') : '';
-  return (
-    <div ref={ref} className={`min-w-0 ${heightClass}`.trim()}>
-      {children}
-    </div>
-  );
-}
+const NOTICE_SLOT_CLS =
+  'min-w-0 empty:min-h-[181px] lg:empty:min-h-[158px] empty:rounded-[var(--radius-md)] empty:bg-surface-sunken';
 
 /**
  * 44×44 px circular placeholder matching the icon-only `<TodaySyncBadge />` box so the phone Today
@@ -247,19 +199,19 @@ export function TodayPage({
     const CardComponent = card.Component;
     const element = <CardComponent />;
     const wrapped = renderCardWrapper ? renderCardWrapper(card.id, element) : element;
-    if (isTodayNoticeCard(card)) {
-      return (
-        <NoticeHeightReservation
-          key={card.id}
-          cardId={card.id}
-          reserved={noticeHints?.has(card.id) === true}
-        >
-          {wrapped}
-        </NoticeHeightReservation>
-      );
-    }
+    const reserve = isTodayNoticeCard(card) && noticeHints?.has(card.id) === true;
     return (
-      <div key={card.id} className="min-w-0">
+      <div
+        key={card.id}
+        className={reserve ? NOTICE_SLOT_CLS : 'min-w-0'}
+        onClickCapture={
+          reserve
+            ? (event) => {
+                event.currentTarget.className = 'min-w-0';
+              }
+            : undefined
+        }
+      >
         {wrapped}
       </div>
     );
@@ -312,7 +264,7 @@ export function TodayPage({
           <div
             role="group"
             aria-label={TODAY_COPY.quickActionsLabel}
-            className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center"
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-2 lg:flex lg:flex-wrap lg:items-center"
           >
             {quickActions.map((action) => {
               const Icon = action.icon;

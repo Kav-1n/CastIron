@@ -4,7 +4,6 @@
  * A failed chunk shows the host's error card, whose "Try again" imports it again (`retryableLazy`).
  */
 import { Suspense } from 'react';
-import { getBootSnapshot } from '@/db';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { retryableLazy } from './lazyChunk';
 
@@ -13,16 +12,12 @@ const WaterCardChunk = retryableLazy(() => import('./today/WaterCard'));
 const DiarySettingsChunk = retryableLazy(() => import('./settings/DiarySettingsSection'));
 
 export function NutritionTodayCard() {
-  const { settings, hasSyncedRecords } = getBootSnapshot();
-  const heightClass = settings.wellbeing.numbersLight
-    ? hasSyncedRecords
-      ? 'h-[280px] w-full lg:h-[268px]'
-      : 'h-[212px] w-full lg:h-[228px]'
-    : hasSyncedRecords
-      ? 'h-[432px] w-full lg:h-[300px]'
-      : 'h-[248px] w-full lg:h-[264px]';
   return (
-    <Suspense fallback={<LoadingSkeleton className={heightClass} label="Loading nutrition" />}>
+    <Suspense
+      fallback={
+        <LoadingSkeleton className="h-[259px] w-full lg:h-[275px]" label="Loading nutrition" />
+      }
+    >
       <NutritionCardChunk />
     </Suspense>
   );
@@ -31,7 +26,7 @@ export function NutritionTodayCard() {
 export function WaterTodayCard() {
   return (
     <Suspense
-      fallback={<LoadingSkeleton className="h-[152px] w-full lg:h-[144px]" label="Loading water" />}
+      fallback={<LoadingSkeleton className="h-[150px] w-full lg:h-[166px]" label="Loading water" />}
     >
       <WaterCardChunk />
     </Suspense>

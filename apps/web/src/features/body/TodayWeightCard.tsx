@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { Plus, Table as TableIcon } from 'lucide-react';
 import { kgToLb } from '@castiron/core/units';
-import { useSettings } from '@/db';
+import { getBootSnapshot, useSettings } from '@/db';
 import { addDays, dateFromDay } from '@/lib/dates';
 import { formatNumber } from '@/lib/format';
 import { Card } from '@/ui/Card';
@@ -95,7 +95,10 @@ export default function TodayWeightCard() {
     <Card title="Weight trend" headingLevel={2} headerAction={headerAction}>
       <div className="flex flex-col gap-3">
         {trend === undefined ? (
-          <LoadingSkeleton className="h-[112px] w-full" label="Loading your weight trend" />
+          <LoadingSkeleton
+            className={getBootSnapshot().hasSyncedRecords ? 'h-[224px] w-full' : 'h-[48px] w-full'}
+            label="Loading your weight trend"
+          />
         ) : trend.latest ? (
           <>
             <div className="flex flex-col gap-0.5">

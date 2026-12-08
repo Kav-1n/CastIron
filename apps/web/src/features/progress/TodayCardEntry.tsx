@@ -1,6 +1,5 @@
 import { Component, Suspense, lazy, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { getBootSnapshot } from '@/db';
 import { quietChunk } from '@/lib/quietLazy';
 import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
 import { NAV_COPY } from './copy.nav';
@@ -61,13 +60,13 @@ export function TodayCardEntry() {
 
 function Attempt({ onRetry }: { readonly onRetry: () => void }) {
   const [Lazy] = useState(() => lazy(load));
-  const { hasSyncedRecords } = getBootSnapshot();
-  const heightClass = hasSyncedRecords
-    ? 'h-[312px] lg:h-[328px] w-full'
-    : 'h-[168px] lg:h-[184px] w-full';
   return (
     <ChunkBoundary onRetry={onRetry}>
-      <Suspense fallback={<LoadingSkeleton className={heightClass} label="Loading progress" />}>
+      <Suspense
+        fallback={
+          <LoadingSkeleton className="h-[329px] w-full lg:h-[345px]" label="Loading progress" />
+        }
+      >
         <Lazy />
       </Suspense>
     </ChunkBoundary>

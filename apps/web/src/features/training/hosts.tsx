@@ -63,7 +63,7 @@ export function TrainingTodayCardHost() {
   return (
     <Suspense
       fallback={
-        <LoadingSkeleton className="h-[168px] w-full lg:h-[184px]" label="Loading workout card" />
+        <LoadingSkeleton className="h-[160px] w-full lg:h-[175px]" label="Loading workout card" />
       }
     >
       <LazyTrainingTodayCard />
