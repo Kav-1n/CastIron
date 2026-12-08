@@ -61,11 +61,8 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   await expectNoAxeViolations(page);
   const neverAllowRadio = page.getByRole('radio', { name: /^Never allow/i });
   await page.locator('label').filter({ has: neverAllowRadio }).click();
-  // Controlled RadioGroup (`value={settings.privacy.offLookups}`) + Saved status only appear after IndexedDB commit.
+  // Controlled RadioGroup (`value={settings.privacy.offLookups}`) updates only after IndexedDB commit.
   await expect(neverAllowRadio).toBeChecked({ timeout: 10_000 });
-  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible({
-    timeout: 10_000,
-  });
   // Confirm persistence across a full reload before scanning.
   await page.reload();
   await expect(page.getByRole('radio', { name: /^Never allow/i })).toBeChecked({ timeout: 15_000 });

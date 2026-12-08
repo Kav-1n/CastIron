@@ -7,8 +7,8 @@ import { browserUtcDay, returningSettings, seedJourney } from '../support/record
  * drops the network (`context.setOffline(true)`), proves `fetch('/api/health')` fails, verifies core flows work
  * offline without an offline banner, and confirms the offline banner appears only when a network action runs.
  *
- * Note (KNOWN_ISSUES K37): on WebKit before K37 merges, a first-install update check may fetch `/sw.js` after
- * going offline and log a WebKit resource error. Do not allow `/sw.js`; record and recheck after K37 merges.
+ * The test drains `/sw.js` fetches before going offline and after reconnecting; the app-side race
+ * (`pwa.ts` `reg.update()` in flight when the network drops) stays under `K37`. Do not allow `/sw.js`.
  */
 // Keep real browser clock because service worker registration and update lifecycle require real timers; pin UTC timezone cleanly.
 test.use({
@@ -32,20 +32,36 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
   });
 
   let reloadedForControl = false;
+  let swSeen = 0;
   const swInFlight = new Set<import('@playwright/test').Request>();
   context.on('request', (req) => {
-    if (new URL(req.url()).pathname === '/sw.js') swInFlight.add(req);
+    if (new URL(req.url()).pathname === '/sw.js') {
+      swSeen += 1;
+      swInFlight.add(req);
+    }
   });
   const dropSw = (req: import('@playwright/test').Request) => {
     swInFlight.delete(req);
   };
   context.on('requestfinished', dropSw);
   context.on('requestfailed', dropSw);
+  const drainSw = async (prevSeen: number, waitForNewMs: number, drainTimeoutMs = 10_000) => {
+    if (waitForNewMs > 0) {
+      await expect
+        .poll(() => swSeen > prevSeen, { timeout: waitForNewMs })
+        .toBe(true)
+        .catch(() => undefined);
+    }
+    await expect
+      .poll(() => swInFlight.size, {
+        timeout: drainTimeoutMs,
+        message: 'a /sw.js request is still in flight',
+      })
+      .toBe(0);
+  };
 
   await test.step('Wait until service worker controls the page', async () => {
-    const swOnFirstLoad = page
-      .waitForResponse((res) => new URL(res.url()).pathname === '/sw.js', { timeout: 10_000 })
-      .catch(() => undefined);
+    const swBeforeFirst = swSeen;
     await page.goto('/today');
     await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
       timeout: 20_000,
@@ -56,9 +72,7 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
     const hasController = await page.evaluate(() => navigator.serviceWorker.controller !== null);
     if (!hasController) {
       reloadedForControl = true;
-      const swAfterControl = page
-        .waitForResponse((res) => new URL(res.url()).pathname === '/sw.js', { timeout: 10_000 })
-        .catch(() => undefined);
+      const swBeforeReload = swSeen;
       await page.reload();
       await expect
         .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
@@ -68,13 +82,13 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
       await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
         timeout: 20_000,
       });
-      await swAfterControl;
+      await drainSw(swBeforeReload, 2_000);
     } else {
-      await swOnFirstLoad;
+      await drainSw(swBeforeFirst, 5_000);
     }
-    // Wait for startup checkForUpdate() /sw.js fetch to finish, then warm a UPC shard via SPA navigation
-    // (avoiding extra controlled page.goto full loads that re-trigger /sw.js update checks right before going offline).
-    await expect.poll(() => swInFlight.size, { timeout: 10_000 }).toBe(0);
+    // Wait for startup /sw.js fetch to finish, then warm a UPC shard via SPA navigation
+    // (avoiding extra controlled page.goto full loads that re-trigger reg.update() right before going offline).
+    await drainSw(swSeen, 0);
     await page
       .getByRole('group', { name: 'Quick actions' })
       .getByRole('button', { name: 'Scan barcode' })
@@ -99,7 +113,7 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
       timeout: 20_000,
     });
     await page.waitForLoadState('networkidle');
-    await expect.poll(() => swInFlight.size, { timeout: 10_000 }).toBe(0);
+    await drainSw(swSeen, 0);
     // Confirm the SW actively controls the page and annotate whether an extra reload was needed.
     testInfo.annotations.push({
       type: 'sw-first-load',
@@ -200,12 +214,9 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
       ),
     ).toBeVisible();
     await expectNoAxeViolations(page);
-    // Let pwa.ts's 'online' update check finish cleanly before test teardown closes the context.
-    const swOnReconnect = page
-      .waitForResponse((res) => new URL(res.url()).pathname === '/sw.js', { timeout: 3_000 })
-      .catch(() => undefined);
+    // Let pwa.ts's 'online' update check start (if triggered) and finish cleanly before teardown closes the context.
+    const swBeforeReconnect = swSeen;
     await context.setOffline(false);
-    await swOnReconnect;
-    await expect.poll(() => swInFlight.size, { timeout: 5_000 }).toBe(0);
+    await drainSw(swBeforeReconnect, 5_000, 5_000);
   });
 });
