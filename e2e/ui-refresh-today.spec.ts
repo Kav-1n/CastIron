@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import os from 'node:os';
 import type { Browser, BrowserContext, CDPSession, Page, TestInfo } from '@playwright/test';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 import { lowIntakeDiary, readyUser, returningUser, weighIn } from './fixtures/checkin/data';
+import { effectivePerfMode, parsePerfMode, startLoadSample } from './support/perf-budget';
 import { seedRecords, type SeedRecordsInput } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
 
@@ -195,42 +195,7 @@ function median(values: readonly number[]): number {
     : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
 }
 
-// Local copy matching K54's e2e/support/perf-budget.ts names until K54 merges; follow-up unifies them.
-type PerfMode = 'strict' | 'relaxed' | 'auto';
 type EffectivePerfMode = 'strict' | 'relaxed';
-
-const AUTO_STRICT_MAX_LOAD_PER_CORE = 1.5;
-
-function loadPerCore(): number {
-  const cpus = Math.max(1, os.availableParallelism());
-  return Number(((os.loadavg()[0] ?? 0) / cpus).toFixed(2));
-}
-
-function parsePerfMode(raw: string | undefined = process.env['E2E_PERF_MODE']): PerfMode {
-  const normalized = (raw ?? '').trim().toLowerCase();
-  if (normalized === '' || normalized === 'auto') return 'auto';
-  if (normalized === 'strict' || normalized === 'relaxed') return normalized;
-  throw new Error(`Invalid E2E_PERF_MODE="${String(raw)}": expected strict, relaxed, or auto`);
-}
-
-function startLoadSample(): {
-  readonly start: number;
-  readonly finish: () => { readonly start: number; readonly end: number; readonly peak: number };
-} {
-  const start = loadPerCore();
-  return {
-    start,
-    finish: () => {
-      const end = loadPerCore();
-      return { start, end, peak: Math.max(start, end) };
-    },
-  };
-}
-
-function effectivePerfMode(requested: PerfMode, peakLoadPerCore: number): EffectivePerfMode {
-  if (requested === 'strict' || requested === 'relaxed') return requested;
-  return peakLoadPerCore <= AUTO_STRICT_MAX_LOAD_PER_CORE ? 'strict' : 'relaxed';
-}
 
 interface ClsRunRecord {
   readonly cls: number;
@@ -345,12 +310,12 @@ async function runGuardedClsMatrix(options: {
 
         // In strict mode (requested or auto while host stays quiet), stop at 5 runs so any
         // fallback fails deterministically rather than retrying away a regression.
-        const currentMode = effectivePerfMode(requested, Math.max(sample.start, loadPerCore()));
+        const currentMode = effectivePerfMode(requested, sample.stop());
         if (currentMode === 'strict' && allRuns.length >= 5) break;
       }
 
-      const load = sample.finish();
-      const mode = effectivePerfMode(requested, load.peak);
+      const peakLoad = Number(sample.stop().toFixed(2));
+      const mode = effectivePerfMode(requested, peakLoad);
       const fallbackCount = allRuns.length - validCls.length;
       const skipped = mode === 'relaxed' && validCls.length < 3;
       const med = validCls.length > 0 ? Number(median(validCls).toFixed(4)) : null;
@@ -358,19 +323,19 @@ async function runGuardedClsMatrix(options: {
       if (mode === 'relaxed' && fallbackCount > 0) {
         options.testInfo.annotations.push({
           type: 'perf-fallback',
-          description: `${options.label} ${key}: excluded ${String(fallbackCount)}/${String(allRuns.length)} fallback run(s) (load/core ${String(load.peak)})`,
+          description: `${options.label} ${key}: excluded ${String(fallbackCount)}/${String(allRuns.length)} fallback run(s) (load/core ${String(peakLoad)})`,
         });
       }
       if (skipped) {
         options.testInfo.annotations.push({
           type: 'perf-skipped',
-          description: `${options.label} ${key}: skipped with only ${String(validCls.length)}/${String(allRuns.length)} valid run(s) (load/core ${String(load.peak)})`,
+          description: `${options.label} ${key}: skipped with only ${String(validCls.length)}/${String(allRuns.length)} valid run(s) (load/core ${String(peakLoad)})`,
         });
       }
 
       summary[key] = {
         mode,
-        loadPerCore: load.peak,
+        loadPerCore: peakLoad,
         status: skipped ? 'skipped' : 'evaluated',
         median: med,
         validCount: validCls.length,
@@ -387,13 +352,23 @@ async function runGuardedClsMatrix(options: {
   });
   console.log(options.logPrefix, JSON.stringify(summary));
 
-  for (const [key, result] of Object.entries(summary)) {
+  const entries = Object.entries(summary);
+  for (const [key, result] of entries) {
     if (result.mode === 'strict') {
       expect(
         result.fallbackCount,
         `${options.label} strict mode had ${String(result.fallbackCount)} fallback run(s) for ${key} (load/core ${String(result.loadPerCore)}, runs: ${JSON.stringify(result.runs)})`,
       ).toBe(0);
     }
+  }
+  const allSkipped =
+    entries.length > 0 && entries.every(([, result]) => result.status === 'skipped');
+  test.skip(
+    allSkipped,
+    `${options.label}: every cell was skipped (< 3 valid non-fallback runs each under host load); re-run on a quieter host or with E2E_PERF_MODE=strict`,
+  );
+
+  for (const [key, result] of entries) {
     if (result.status === 'skipped') continue;
     const valid = result.runs.filter((r) => !r.fallback).map((r) => r.cls);
     expect(
