@@ -514,3 +514,101 @@ Temporarily shifted `horizontalPush`'s bench pad up by `0.5 u` in `apps/web/src/
 | Built-app rendering probe (`/tmp/render-and-probe-r4.mjs`) | `fill` follows `currentColor` with `stroke="none"` in Light (`rgb(20, 24, 31)`), Dark (`rgb(241, 244, 248)`), Dark HC (`rgb(255, 255, 255)`), and Forced Colors (`rgb(0, 0, 159)` list, `rgb(0, 0, 0)` detail, borders visible); 200% text at 390 & 320 px: `docOverflow: 0`, `rowOverflows: 0`, `badgeWMin: 40`, `badgeWMax: 40`; `CSP violations: []`. |
 
 **Closing verdict for Kavin:** **NO — `before-after-1x.png` and `before-after-2x.png` are not ready to show Kavin as-is.** Lock the 12 PASS glyphs byte-identical, redraw the 3 FAIL glyphs (`carry` cape/skirt, `curl` camera/megaphone, `extension` pole/plunger), sharpen `verticalPull` (T-pose bar), optionally harden `exposedGap`'s `mouth` contiguity check and drop the stale "back pad" comment in `legIsolation`, then regenerate `before-after-{1x,2x}.png`.
+
+
+---
+
+## Re-review 5 (`e4b9761`)
+
+VERDICT: PASS
+
+Independent re-review of redraw round 5 (`e4b9761` on `Kav1n/ui-glyphs`, comprising `8002ebe` local-run audit hardening, `fe3d1f5` four-glyph redraw, `e4b9761` note; merged cleanly into `Kav1n/ui-glyphs-review`). All four remaining glyphs (`verticalPull`, `carry`, `curl`, `extension`) are cleanly fixed and now **PASS** at 32, 40, and 56 px across Light, Dark, increased contrast, and Forced Colors; the twelve unchanged glyphs are verified byte-identical to `f24f0e4` and continue to read cohesively alongside the new four (`k = 0.95..1.18`, fill `66.6–74.7%`). All 6 issues from re-review 4 are fixed, the hardened `exposedGap` audit (`8002ebe`) rejects every adversarial slit class, and every targeted static, unit, bundle, rendering, and E2E check passes.
+
+Counts: **0 blockers, 0 majors, 0 minors, 1 nit** (**16 PASS, 0 WEAK, 0 FAIL**).
+
+Reviewer independent renders (`.shots/UI-glyphs-review/round5/`, gitignored):
+- `r5-sheet-1x.png`, `r5-sheet-2x.png` — all 16 glyphs at 32/28, 40/35, 56/49 px across Light, Light HC, Dark, Dark HC
+- `r5-zoom-grid.png` — 4× zoomed 24×24 grid with `k` labels beside 32/40/56 px discs, `k`-sorted 40 px family proportion strip, and side-by-side comparison strips for points `3a`–`3d`
+- `r5-app-light.png`, `r5-app-dark.png`, `r5-app-dark-hc.png`, `r5-app-forced-colors.png`, `r5-app-text200-390.png`, `r5-app-text200-320.png` — built-app renders
+
+### Per-glyph table (32/40/56 px discs, Light/Dark/HC/Forced Colors)
+
+| Glyph ID | Verdict | Disc fill (32/40) | `k` | Changed? | One-line verdict |
+|---|---|---:|---:|---|---|
+| `verticalPull` ★ | **PASS** | 74.2% | 0.99 | Redrawn (r5) | Chin over wide bar with short downward uprights and low W-bent elbows reads unmistakably as a pull-up at 32–56 px, clearly distinct from `verticalPush` and `raise`. |
+| `carry` ★ | **PASS** | 74.7% | 0.96 | Redrawn (r5) | Vertical forearms + two open-handle kettlebells cleanly separated from joined legs eliminate the cape/skirt silhouette and read immediately as a farmer's carry at 32–56 px. |
+| `curl` ★ | **PASS** | 74.7% | 0.96 | Redrawn (r5) | Symmetrical two-arm front curl with waist-line elbow dips and level dumbbells reads cleanly as a dumbbell bicep curl at 32–56 px, clearly distinct from `raise` and `verticalPush`. |
+| `extension` ★ | **PASS** | 74.7% | 0.96 | Redrawn (r5) | Profile standing figure pressing down on a cable bar anchored to a top pulley arm and weight-stack column reads clearly as a cable pushdown at 32–56 px, distinct from `curl` and `horizontalPull` (minor visual-weight nit on column width below). |
+| `squat` | **PASS** | 72.9% | 1.00 | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS, reads cohesively with round-5 glyphs. |
+| `hinge` | **PASS** | 72.0% | 1.12 | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS (open-handle kettlebell matches round-5 `carry`). |
+| `lunge` | **PASS** | 66.6% | 1.18 | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS. |
+| `horizontalPush` | **PASS** | 67.4% | 1.18 | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS. |
+| `verticalPush` | **PASS** | 74.7% | 0.99 | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS, stays clearly distinct beside round-5 `verticalPull` and `curl`. |
+| `horizontalPull` | **PASS** | 72.1% | 1.15 | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS, forms a clean cable-machine pair with round-5 `extension`. |
+| `core` | **PASS** | 71.7% | 1.00 | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS. |
+| `conditioning` | **PASS** | 69.9% | 1.18 | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS. |
+| `mobility` | **PASS** | 67.9% | 1.18 | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS. |
+| `raise` | **PASS** | 74.3% | 0.95 | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS, reads cleanly apart from round-5 `verticalPull` and `curl`. |
+| `legIsolation` | **PASS** | 69.7% | 1.18 | Byte-identical | Verified byte-identical to `f24f0e4` (stale "back pad" comment fixed); keeps PASS. |
+| `generic` | **PASS** | 72.9% | — | Byte-identical | Verified byte-identical to `f24f0e4`; keeps PASS. |
+
+### Numbered issues
+
+1. **[NIT] `extension` weight-stack column (`4.0 × 20.5 u`) is the heaviest single block in the set** — `apps/web/src/features/training/components/movementGlyphs.ts:170`. The `M15.5 1.75h4v20.5h-4Z` column carries roughly 2.6× the ink area of `horizontalPull`'s `2.5 × 12.5 u` weight stack (`movementGlyphs.ts:128`). The standing figure, cable, handle bar, and pushing forearm remain clearly legible at 32–56 px across all themes, so this does not fail or block Kavin's review; if Kavin asks for lighter ink balance, slimming the column from `4 u` to `2.5–3 u` (matching `horizontalPull`) is a simple follow-up polish.
+
+### Re-review 4 issues (1–6) status
+
+1. **`carry` cape / wide A-line skirt at 32 px** — **fixed** (elbows out, vertical forearms, open-handle kettlebells clearly separated from legs).
+2. **`curl` camera / megaphone at 32–40 px** — **fixed** (symmetrical two-arm front curl with waist-line elbow dips and clear level dumbbells).
+3. **`extension` holding a vertical pole / plunger** — **fixed** (anchored to a right-hand weight-stack column and top pulley arm; reads as a cable pushdown and no longer resembles `curl`).
+4. **`verticalPull` T-pose / arms-spread bar** — **fixed** (bar raised to chin level with short downward uprights and low W-bent elbows; clearly distinct from `raise` right beside it in the library list).
+5. **`exposedGap` `MAX_NOTCH = 2` / pair-wide boolean `mouth` allowing short non-joint slits** — **fixed** (`8002ebe` evaluates each unbroken exposed run locally, requiring cover contiguity at one end, clear opening at the other, and monotonic widening `>= MIN_WIDEN = 0.1` per unit).
+6. **Stale "back pad" comment/note for `legIsolation`** — **fixed** (`movementGlyphs.ts:25-26, 179` and `docs/notes/UI-glyphs.md:97-102, 163` now accurately describe seat pad, post, base, and ankle roller).
+
+### Rulings on coordinator points `3a`–`3d` and author's two doubts
+
+#### Coordinator points `3a`–`3d`
+- **`3a` (`curl` at 32 px: double-biceps pose or front raise vs curl):** **Reject concern — reads cleanly as a bicep curl.** Because both hands hold visible horizontal dumbbells, a flexed-arm V silhouette with dumbbells in the hands IS the canonical bicep-curl contraction (not an empty double-biceps pose), and the clear downward elbow dip + horizontal dumbbells separate it cleanly from `raise` (flat straight arms + tall upright dumbbells) and `verticalPush` (high straight Y arms above the head).
+- **`3b` (`extension` at 32 px: does the solid column overpower the figure, and does it still read as a pushdown?):** **Still reads cleanly as a cable pushdown; column weight is a minor nit, not a failure.** The standing figure's head, torso, pinned elbow, downward-pressing forearm, handle bar, and vertical cable stay cleanly separated and legible at 32 px in Light, Dark, HC, and Forced Colors. The `4 u` full-height column is noticeably heavier than `horizontalPull`'s `2.5 u` stack (logged as Nit 1), but does not obscure the figure or the pushdown motion.
+- **`3c` (`carry` at 32 px: are the kettlebells distinct from the legs?):** **Confirm — clearly distinct.** A clean `~2.25 u` white channel separates both kettlebells from the vertical joined legs, and both open handle windows remain visibly crisp at 32 px across all four themes and forced colors.
+- **`3d` (`verticalPull` and `verticalPush` side by side at 32 px: clearly different?):** **Confirm — unmistakably different.** `verticalPull` shows a framed top bar with downward uprights and low W-bent arms at shoulder height, whereas `verticalPush` shows open straight Y-arms lifting free dumbbells above the head (`r5-zoom-grid.png` strip `3d` and `r5-app-dark.png`).
+
+#### Author's two doubts
+- **Doubt 1 (`curl` elbows at the waist line rather than lower due to gap audit):** **Accept.** The waist-line elbow dip is clearly visible even at 32 px and already separates `curl` cleanly from `raise` and `verticalPush`; forcing lower elbows under the canon would break the `1.5 u` elbow-to-thigh clearance.
+- **Doubt 2 (`extension` column is the heaviest shape in the set at 32 px):** **Accept for Kavin's review (logged as Nit 1).** The glyph reads clearly as a cable pushdown now and does not need to hold up showing the before/after sheets; if Kavin agrees it feels heavy, slimming the column width from `4 u` to `2.5–3 u` (matching `horizontalPull`) is an easy follow-up tweak.
+
+### Audit check (`8002ebe`) & break-and-revert outputs
+
+#### Audit check on `exposedGap` (`apps/web/src/features/training/components/movementGlyphAudit.ts:310-379`)
+- Verified `exposedGap` classifies every outline sample (`SAMPLE_STEP = 0.125`) as `CLEAR`, `COVERED`, or `EXPOSED`, walks the closed outline from a non-exposed sample, and evaluates each unbroken `EXPOSED` run independently: a run passes only when it borders `COVERED` on one end and `CLEAR` on the other (`fromCover || toCover`), stays `>= MIN_JOIN` (`1.0`), spans `<= MAX_NOTCH` (`2.0`), and widens monotonically away from the cover by at least `MIN_WIDEN = 0.1` per unit along the midpoint path.
+- Tested four adversarial non-joint slits directly against `glyphSpacingIssues`:
+  - Parallel `1.75 u × 1.0 u` slit covered at one end → `['gap 1 between shape 0.0 and shape 1.0']` (caught)
+  - Disjoint exposed `1.0 u` slit far from an unrelated cover on the same pair → `['gap 1 between shape 0.0 and shape 1.0']` (caught)
+  - Trapped `1.25 u` slit covered at both ends → `['gap 1.25 between shape 0.0 and shape 1.0']` (caught)
+  - Near-parallel `0.08/u` slow taper under `MIN_WIDEN = 0.1` → `['gap 1.283 between shape 0.0 and shape 1.0']` (caught)
+- Zero real slits can slip through `8002ebe`'s `exposedGap`.
+
+#### Reviewer gap-rule break-and-revert (on round-5 `extension`)
+Temporarily shifted round-5 `extension`'s weight-stack column left by `1.75 u` in `apps/web/src/features/training/components/movementGlyphs.ts:170` (`M15.5 1.75h4v20.5h-4Z` → `M13.75 1.75h4v20.5h-4Z`, creating an exposed `1.25 u` parallel slit between cable `0.4` and column `0.6` running down from under the top pulley arm `0.5`, plus a `0.25 u` gap to handle `0.7`), ran `npx vitest run apps/web/src/features/training/components/movementGlyphs.test.ts --maxWorkers=1`, reverted cleanly with `git checkout -- apps/web/src/features/training/components/movementGlyphs.ts`, and re-ran:
+- **Failing run (broken `extension`):** `Test Files 1 failed (1) | Tests 1 failed | 76 passed (77)`
+  - `FAIL web src/features/training/components/movementGlyphs.test.ts > movement glyph geometry (filled silhouettes on the 24 grid) > extension: parts overlap properly or keep a clear gap` → `Received: ["gap 1.25 between shape 0.4 and shape 0.6", "gap 0.25 between shape 0.6 and shape 0.7"]`
+- **Passing run (after revert, clean `git status --short`):** `Test Files 1 passed (1) | Tests 77 passed (77) (1.82s)`
+
+### Commands and real results
+
+| Command / check | Result |
+|---|---|
+| Scope since `f24f0e4` (`git diff --name-status f24f0e4 e4b9761`) | Exact 5 expected files only (`movementGlyphAudit.ts`, `movementGlyphs.test.ts`, `movementGlyphs.ts`, `docs/DATA_LICENSES.md`, `docs/notes/UI-glyphs.md`). `package-lock.json`, `apps/web/public/_headers`, `apps/web/src/ui/`, `e2e/support/test.ts` untouched. |
+| Byte-identity vs `f24f0e4` (12 unchanged glyphs) | All 12 `true` (byte-identical). |
+| `docs/DATA_LICENSES.md:24` | Accurate AGPL-3.0-only row updated for rounds 4 and 5, zero third-party source, Figtree & `react-native-body-highlighter` preserved. |
+| Author round-5 PNGs (`.shots/UI-glyphs/*.png`) | 22 PNGs present, 22 unique MD5s (zero duplicates); `before-after-{1x,2x}.png` accurately show round 2 (outline) → round 5 (filled). |
+| `npm run typecheck` | PASS (server, web, core, data, root, e2e; exit 0) |
+| `LINT_BASE=bcbc61d npm run lint:changed` | PASS (`lint:changed: linting 5 changed file(s) (since bcbc61d).`, exit 0) |
+| `npx vitest run apps/web/src/features/training/components/movementGlyphs.test.ts apps/web/src/features/training/components/MovementGlyph.test.tsx apps/web/src/features/training/components/MovementGlyph.integration.test.tsx --maxWorkers=2` | PASS (`Test Files 3 passed (3) \| Tests 104 passed (104)`) |
+| `npm run build && npm run check:bundle` | PASS (`TOTAL raw 542.97 KB \| gzip 183.01 KB`, `16.99 KB headroom`, unchanged raw `542.97 KB` / `+0.01 KB` chunk-hash gzip variance). Lazy glyph chunk: `ExerciseDetailView-Bkr7iJo2.js` (`23,499 B` raw / `7,157 B` gzip-6 / `7,148 B` gzip-9; `movementGlyphAudit` absent). Largest glyph markup: `squat` `748 B` (`771 B` at 49 px, `< 800 B`); whole set `1,843 B` gzip-9 (`1,865 B` at 28 px, `< 3 KB`). |
+| `timeout 180 nice -n 10 npx playwright test e2e/training-glyphs.spec.ts --project=desktop-chromium --workers=1` | PASS (`4 passed (29.8s)`) |
+| `timeout 240 nice -n 10 npx playwright test e2e/training-glyphs.spec.ts --project=iphone-webkit --workers=1` | PASS (`1 skipped, 3 passed (33.8s)`) |
+| `timeout 180 nice -n 10 npx playwright test e2e/progress-exercise.spec.ts --project=desktop-chromium --workers=1` | PASS (`5 passed (30.7s)`) |
+| Built-app rendering probe (`/tmp/render-and-probe-r5.mjs`) | `fill` follows `currentColor` with `stroke="none"` in Light (`rgb(20, 24, 31)`), Dark (`rgb(241, 244, 248)`), Dark HC (`rgb(255, 255, 255)`), and Forced Colors (`rgb(0, 0, 159)` list, `rgb(0, 0, 0)` detail, borders visible); 200% text at 390 & 320 px: `docOverflow: 0`, `rowOverflows: 0`, `badgeWMin: 40`, `badgeWMax: 40`; `CSP violations: []`. |
+
+**Closing verdict for Kavin:** **YES — `before-after-1x.png` and `before-after-2x.png` are ready to show Kavin as-is.** All 16 glyphs pass across 32, 40, and 56 px in every theme and forced colors, with only one non-blocking nit (`extension`'s `4 u` weight-stack column could be slimmed to `2.5–3 u` if Kavin prefers lighter ink balance).
