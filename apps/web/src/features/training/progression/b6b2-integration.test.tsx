@@ -290,7 +290,9 @@ describe('B6b-2 integration: Readiness, Deloads, Update routine template & Share
     const startBtn = await screen.findByRole('button', { name: /Start Full Body/i });
     await user.click(startBtn);
 
-    const dialog = await screen.findByRole('dialog');
+    // The chunk may show the loading sheet first (Q3-3-11): wait for the rating buttons.
+    await screen.findByRole('radio', { name: /1\s*Very low/i });
+    const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('How ready do you feel?')).toBeInTheDocument();
     expect(within(dialog).getByRole('radio', { name: /1\s*Very low/i })).toBeInTheDocument();
     expect(within(dialog).getByRole('radio', { name: /5\s*Great/i })).toBeInTheDocument();
