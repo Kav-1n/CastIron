@@ -281,3 +281,200 @@ Probe h, one Playwright process, `nice -n 10 timeout`, light and dark forced col
   renders at 1440** on eea41f1; probe i measured `gridTemplateColumns: 340px 780px` on /train/routines.
 - Not a Part A regression and it does not block Part A. Follow-up: a SplitPane `listWidth` prop that RoutinesPage
   uses in B8, so the width no longer depends on stylesheet order.
+
+## Re-review 1
+
+VERDICT: FIX NEEDED
+
+Reviewer: Claude Opus (task_5201699011fa). Merged `origin/Kav1n/ui-refresh-a` at ed559cd into this branch (merge
+16093ce) and reviewed `git diff eea41f1..ed559cd` (26 files; commits 52b2272, bf7529f, 441a3cc, ed559cd) against
+round 1 and addendum 1. Logs in `/tmp/uira2/`; probes in `.shots/UI-refresh-A-review/` (not committed).
+
+### Summary
+
+Fix round 1 closes issues 2, 3, 4, 5 and 7, all eight nits in scope, and both coordinator additions' tests. Two
+things keep it from a pass. The notice reservation is cut off by a fixed 800 ms timer, and the check-in and
+low-intake notices arrive only 0 to 150 ms before it ends on a quiet server, so any slow load or busy CPU loses the
+reservation and CLS jumps to 0.11 to 0.42 (new issue N1, major; it is the unfinished part of issue 1). And the new
+SplitPane default class now beats RoutinesPage's 340px column, so the Routines list shrinks to 260px at 1440 until
+B8 lands (N2, minor).
+
+Counts after this round: round 1 issues fixed 5 (3 major, 2 minor), partly fixed 2 (issue 1 major, issue 6 minor),
+open 0; nits in scope fixed 8 of 8; coordinator additions fixed 1, partly fixed 1. New: 1 major, 2 minor, 1 nit.
+
+### Status of round 1 issues
+
+- Issue 1 (major, check-in due not reserved): **partly fixed**. The id is fixed (`layout.ts:13`), low intake is now
+  hinted with its own height (`TodayPage.tsx:42`) and the registry test exists. Good-path cold medians pass, but the
+  reservation is time-boxed and lost under load (N1).
+- Issue 2 (major, stale hints leave a grey box): fixed. Probe b finds no empty box of 150 px or more after dismiss,
+  Food, Today at 390 and 1440, or after a reload; the router reads the hints once
+  (`useState(consumeTodayNoticeHints)`).
+- Issue 3 (major, Prettier): fixed. `npm run format:check` exits 0.
+- Issue 4 (major, rail partition on phone): fixed. Probes c and r2rail: no aside at 390 and 1199, aside from the
+  first commit at 1200 and 1440, "Move Weight trend up" moves it first at 390, tab order equals visual order at every
+  width, and the listener adds and removes the aside on resize.
+- Issue 5 (minor, guard measured warm reloads): fixed. `e2e/ui-refresh-today.spec.ts:311-321` opens a fresh context
+  and clears the HTTP cache per run.
+- Issue 6 (minor, boot awaited noticeHints): **partly fixed**. The 300 ms race is in (`boot.ts:208-213`), but the
+  import has no rejection handler until after `Promise.all` (N3).
+- Issue 7 (minor, a gap per empty wrapper): fixed. Non-reserved wrappers are `min-w-0 empty:hidden`
+  (`TodayPage.tsx:40`); the shots show 16 px between the quick actions and Nutrition.
+- Nits 1, 2, 3, 4, 7, 8 and 9: fixed, checked by diff (Sparkline `xValues` from day offsets, constant "Data table"
+  label, `aria-hidden` summary, `px-2.5` removed, LoadingSkeleton `radius` with WeekStrip `radius="lg"`,
+  MeasurementsPanel re-export dropped, settings copy).
+- Nit 10 (forced-colours tab border): fixed. Probe h at 390: non-current tabs have a Canvas top border (white in
+  light, black in dark); the current tab is Highlight with weight 700.
+- Addition 9 (SplitPane `listWidth`): **partly fixed**. The prop and its unit test exist, but the new default class
+  overrides RoutinesPage's 340px (N2).
+- Addition 10 ("Rest complete" banner test): fixed. `ActiveWorkoutBar.test.tsx` covers staying visible on the
+  logger route and the 4 s auto-dismiss; break-and-revert confirmed it.
+
+Nits 5 and 6 are K43 and the dark forced-colours starter-program hit is B8, as decided; not counted.
+
+### New issues
+
+#### N1. Major: the notice reservation ends on a fixed 800 ms timer, so slow or busy loads lose it
+
+- Where: `apps/web/src/features/today/TodayPage.tsx:134-144` (`hintsActive` turns false 800 ms after mount) and
+  `:216` (reserve only while `hintsActive`).
+- Evidence, diagnostic probe r2diag (quiet server, 6 cold runs each; a MutationObserver times the reserve class and
+  the notice text from navigation start):
+  - check-in due at 390: reserve on at 487-764 ms, notice at 782-1427 ms, reserve off at 1315-1561 ms. The notice
+    lands 58 to 160 ms before the reserve ends in five runs; CLS 0.0314 in all six.
+  - low intake at 1440: in one run the notice landed 1 ms after the reserve ended (1545 vs 1544 ms).
+  - So the hints themselves win the 300 ms race every time; the margin that matters is notice-card arrival
+    against the 800 ms settle, and it is under 0.2 s.
+- Evidence, when the margin is lost:
+  - My r2cls true-cold run (5 runs per cell, server busy at the time) was bimodal: check-in due 390 median
+    **0.2591** [.0314 .2601 .2601 .2591 .1445], 1440 **0.1095**; low intake 1440 **0.1381**; low intake 390 had
+    two runs of 0.4169.
+  - r2slow (CDP 150 ms latency, 1.6 Mbps): check-in due 390 **0.1455** (3 of 3), 1440 **0.0557** (3 of 3). The
+    shifted nodes are the skeletons and `min-w-0 empty:hidden` wrappers moving about 160 px down at about 4.7 s,
+    the notice card's height, so the reserve was gone when the card came.
+  - The author's own guard in my desktop-chromium run had three such outliers in 60 runs (390 low intake 0.4169,
+    1440 check-in due 0.1084, 1440 low intake 0.1395). It passes only because the median absorbs them.
+- These numbers match the author's break-and-revert 2 (hints removed: 0.1561 at 390), so a lost race is the same as
+  no fix. A real iPhone on a cold cache or a slow network is the common case for this miss, not the rare one.
+- Fix: end the reservation on the card, not on a clock. For example:
+  - preload the hinted cards' lazy chunks in boot next to `noticeHints`, so the card can render in the first
+    commit; and
+  - keep the reserve until the card has rendered or has decided to render nothing (the card or its data hook
+    reports "settled" through a small context callback), with a long safety timeout (3 s or more) only for the
+    null case.
+  - Add a guard that holds: run the CLS states with CPU throttling (`Emulation.setCPUThrottlingRate` 4) or the
+    network profile above, so the test fails when the reservation is time-boxed.
+
+#### N2. Minor: SplitPane default now overrides RoutinesPage's 340px list column
+
+- Where: `apps/web/src/ui/SplitPane.tsx:36` (`lg:grid-cols-[var(--split-list-w,260px)_minmax(0,1fr)]`) against
+  `apps/web/src/features/training/routines/RoutinesPage.tsx:564` (`lg:grid-cols-[340px_minmax(0,1fr)]`).
+- Evidence: probe i at 1440 on /train/routines measures `gridTemplateColumns: 260px 860px` at ed559cd; it was
+  `340px 780px` at eea41f1. The new arbitrary class sorts after the 340px one in the built CSS, so the Routines list
+  loses 80 px. Part A's change causes it, on a Part B page.
+- Fix: land B8's `listWidth="340px"` on RoutinesPage together with this change (or before Part A merges), or keep
+  the literal `lg:grid-cols-[260px_minmax(0,1fr)]` when `listWidth` is undefined. Not blocking if the coordinator
+  merges A and B8 together.
+
+#### N3. Minor: the noticeHints import can reject unhandled during boot
+
+- Where: `apps/web/src/app/boot.ts:203-210`. `import('@/features/today/noticeHints')` starts before the
+  `Promise.all` await, but its first handler is attached only after that await (`.then` inside `withTimeout`).
+- Effect: a chunk failure in that window fires `unhandledrejection` (then `rejectionhandled`), which the window error
+  logging may record as an error even though boot recovers. Also, if `ensureMeta` or `fillBootSnapshot` rejects,
+  the import rejection is never handled.
+- Fix: attach the handler at creation, e.g. `import(...).then((m) => m, () => null)`, and treat `null` as no hints.
+  `boot.test.ts` covers a hang and a late compute rejection, not an early import rejection; add that case.
+
+#### Nit
+
+- N4. Boot on /today now fetches `noticeHints` (1.1 KB gzip) plus its static imports `checkin` (3.6 KB), `goals`,
+  `install` and `nutritionDaily` (about 6.6 KB in all) inside the 300 ms race. The Today cards need most of these
+  anyway; no change needed, but it is the reason the race can be lost on slow links, which N1's fix should keep in
+  mind.
+
+### New code reviewed and fine
+
+- Id unions and `noticeHints.test.ts`: `TODAY_NOTICE_CARD_IDS` is a const union; the test imports every feature's
+  `contributions`, checks each hint id and rail id is registered, and checks set equality with the registered
+  `order < 20` cards. Break-and-revert of a typo fails it (below). The test file is test-only, so feature code stays
+  out of the initial route; chunk check below confirms `noticeHints` is lazy.
+- Boot race: the 300 ms timer starts after the snapshot fills; on timeout or rejection hints are empty and Today
+  renders unreserved. Fine apart from N3.
+- Hint consumption: `consumeTodayNoticeHints` clears on a microtask after the router reads it once; the 800 ms
+  settle and the click-capture release are correct in themselves, only too short (N1).
+- `useIsRail`: `useSyncExternalStore` on `(min-width: 75rem)`, server snapshot false; the partition applies only on
+  the rail. Correct and cheap.
+- LoadingSkeleton `radius`, dated Sparkline (`xValues` from day offsets), constant data-table label, and the
+  forced-colours Canvas borders: correct.
+- The banner test's `setTimeout` spy is restored by `restoreMocks: true` in `apps/web/vitest.config.ts:15`.
+- K36 `quietChunk` in `progress/lazyPages.tsx:32-49`: all six lazy imports wrapped; on failure it waits the grace
+  period and holds only while the page is unloading, else rejects into `lazyPage`'s retry. Correct.
+
+### Checks run
+
+| Check | Result |
+|---|---|
+| `npm run data:ensure`, `npm run build` | 0, 0 |
+| `format:check`, `typecheck`, `LINT_BASE=dbb8740 npm run lint:changed` (79 files) | 0, 0, 0 |
+| Vitest, 8 files (noticeHints, TodayPage, boot, Sparkline, TodayCard, ui, ActiveWorkoutBar, lazyPages) | 66/66 |
+| `npm run check:bundle` | PASS, see bundle |
+| E2E desktop-chromium, one spec per process, `--workers=1` | all pass, see below |
+| E2E iphone-webkit, `nice -n 10` | see below |
+| Probes b, c, h, i, r2rail, r2cls, r2slow, r2diag | see above |
+| Scope | OK, see below |
+
+E2E passed counts: desktop-chromium ui-refresh-today 8, shell 20, theme 20, smoke 9, settings-general 3,
+body-measure 16; iphone-webkit ui-refresh-today 7 passed and 1 skipped (the Chromium-only CLS guard), shell 20.
+
+Scope: every changed file is in the Part A allowed paths or the brief's exceptions (`settings/copy.ts`,
+`WeekStrip.tsx:99`, `ActiveWorkoutBar.test.tsx`, `progress/lazyPages.tsx`); `nutrition/lazy.tsx` is a Today
+fallback. No other file.
+
+Break-and-revert (3 of the author's 6), each restored with `git checkout -- <file>`, tree clean afterwards:
+
+- Claim 1, `layout.ts:13` `'checkin.due'` changed to `'targets.checkInDue'`: `AssertionError: Notice hint ID
+  "targets.checkInDue" is not registered in any feature` (1 failed, 2 passed).
+- Claim 5, `SplitPane.tsx:35` without `style={style}`: `AssertionError: expected '' to be '340px'` (1 failed,
+  16 passed).
+- Claim 6, `ActiveWorkoutBar.tsx:138` without `&& !completedBanner`: `Unable to find an element with the text:
+  Rest complete.` (1 failed, 4 passed).
+
+### True-cold CLS (median of 5; fresh context, cache cleared, service worker blocked)
+
+| State | Viewport | Author | Mine, r2cls (busy server) | Mine, r2diag (quiet, 6 runs) | Author guard in my run |
+|---|---|---|---|---|---|
+| default | 390 | 0.0202 | 0.0186 | n/a | 0.0202 |
+| default | 1440 | 0.0090 | 0.0097 | n/a | 0.0097 |
+| check-in due | 390 | 0.0314 | **0.2591** | 0.0314 (6 of 6) | 0.0314 |
+| check-in due | 1440 | 0.0100 | **0.1095** | n/a | 0.0100 (one run 0.1084) |
+| low intake | 390 | 0.0086 | 0.0084 (two runs 0.4169) | n/a | 0.0084 (one run 0.4169) |
+| low intake | 1440 | 0.0077 | **0.1381** | 0.0062 (6 runs 0.005-0.0068) | 0.0062 (one run 0.1395) |
+
+- Good-path numbers match the author's. Budget is under 0.05 (A5); the bold cells fail it (N1).
+- Default at 390 rose from 0.0149 (round 1, warm) to about 0.019-0.020 cold. It is the Water and Training wrappers
+  moving a few px as their chunks land, well under budget; it does not matter.
+- The 0.0299 shift in every check-in-due run at 390 is the Water wrapper at about 1.7-1.9 s (reported as `y728->0`,
+  after the reserve ends). It is most of the 0.0314; worth a look when fixing N1, not an issue by itself.
+
+### Bundle
+
+- Initial-route JS gzip **184.45 KB** (raw 548.04 KB), equal to the cap; 15.55 KB under the 200 KB budget.
+  Preload lists 0.08 KB. The author's per-fix breakdown (+0.29 KB: issues 1/2/7 0.11, issue 4 0.09, issue 6 0.05,
+  nits 4/10 0.04) is plausible for the code added.
+- Lazy, not in the 42 initial chunks: `noticeHints`, `Sparkline`, `MiniBarChart`, `SplitPane`, `lazyPages`.
+  `today/layout` is in the index chunk, as expected. Shell-shared static import graph is acyclic (1 chunk).
+- No headroom is left under the cap; N1's fix should live in lazy chunks or replace the timer code.
+
+### K36 (each alone, `--workers=1`, `nice -n 10 timeout 600`)
+
+- `e2e/smoke.spec.ts:129` desktop-webkit: `1 passed (7.9s)`
+- `e2e/nutrition-library.spec.ts:341` desktop-webkit: `1 passed (16.1s)`
+- `e2e/account-flows.spec.ts:126` iphone-webkit: `1 passed (26.4s)`
+
+### Shots
+
+Checked today-390-*, today-1440-*, today-320-*, today-usual-* and tabbar-390-forced-{light,dark} (retaken 11:13 UTC):
+no grey box, 16 px from quick actions to the first card, check-in card first in the main column at 1440, rail
+cards on the right, forced-colours tab bar marks only the current tab (Highlight fill, bold label) and the rest
+have no visible border. They are ready for Kavin visually. If N1's fix changes Today's layout, retake today-*.
