@@ -3,8 +3,9 @@
 - **Reviewed branch / commit:** `Kav1n/k52-multitab-signout` at `4b197c7` (`1653600` fix, `a8d8e29` E2E, `4b197c7`
   note), base `359136c`
 - **Review branch:** `Kav1n/k52-review`
-- **Verdict:** **FIX NEEDED**
-- **Issue counts:** `0` Critical, `0` High, `1` Medium (blocking), `1` Low, `1` Info
+- **Verdict (initial review at `4b197c7`):** **FIX NEEDED**
+- **Issue counts (initial):** `0` Critical, `0` High, `1` Medium (blocking), `1` Low, `1` Info
+- **Verdict (Re-check 1 at `c626ccc`):** **PASS** (`0` open issues; all 3 items resolved)
 
 ---
 
@@ -304,3 +305,64 @@ tests before merge:
   commit SHA after fixing Issue 1, (b) use bold `**fixed**` in the status column to match recent rows (`K51`), and
   (c) drop the `"Open (unverified): ... whether its crypto worker still holds the old key was not checked"` clause now
   that `crypto.worker.ts:629-634` is verified stateless across runs.
+
+---
+
+## Re-check 1 (`c626ccc`: `bac644b` fix & tests, `c626ccc` note)
+
+- **Reviewed range:** `4b197c7..c626ccc` (5 files changed, `+122 / -12`)
+- **Verdict:** **PASS** (`0` open issues; all 3 review items resolved)
+
+### Item-by-Item Verification
+
+1. **Item 1 (`apps/web/src/sync/engine.ts:588-591` & `engine.test.ts:595-640`) — RESOLVED (reasoning confirmed):**
+   - `requestLock()`'s grant callback begins with `if (abort !== controller) return Promise.resolve();` (`:591`),
+     omitting `controller.signal.aborted ||`.
+   - Checked **every** declaration, assignment, and use of `abort` in `engine.ts`:
+     - `:159` `let abort: AbortController | null = null;` (initial state).
+     - `:568` `abort = null;` inside `stepDown()`, synchronously before `await quiesceRun()`. `stepDown()` is called
+       only from `.catch` at `:601` (`if (granted && abort === controller) void stepDown()`), where `granted` becomes
+       `true` only at `:592` after `:591` has already passed for that `controller`, and `:601`'s `abort === controller`
+       prevents an older `controller0` from entering `stepDown()` once a newer `controller` is assigned.
+     - `:584` `abort = controller;` inside `requestLock()`, where `controller` is local to that call.
+     - `:620-621` `abort?.abort(); abort = null;` inside `stop()` — the **only** place in the codebase that aborts a
+       lock `AbortController`, and it sets `abort = null` synchronously on the next line (even if a synchronous abort
+       listener invoked `start()`, `:584` would set `abort = controller2`, still leaving `abort !== controller`).
+   - Therefore `controller.signal.aborted === true` strictly implies `abort !== controller` across all paths, while
+     `abort !== controller` also catches a superseded un-aborted controller. The author's simplification is sound.
+   - **Break-and-revert:** Removed `engine.ts:588-591` and ran `vitest run` on `apps/web/src/sync/engine.test.ts`
+     (`-t "a stolen lock" --maxWorkers=1`) → **failed `2/6` (exit `1`)** at `engine.test.ts:605:26`
+     (`expected 1 to be null`, mode A lock leak) and `engine.test.ts:629:31` (`expected true to be false`, mode B still
+     leader after steal). Restored `engine.ts` (SHA-256
+     `db577e1d5738bc9500f84e721e6100d0ec6eb16b0ffea9ba6b71b4b4f2a8eeef` matched before and after) → **passed `6/6`**.
+
+2. **Item 2 (`apps/web/src/sync/lifecycle.ts:267-268` & `lifecycle.test.ts:339-347`) — RESOLVED:**
+   - `pauseSync()`'s queued step now guards `if (paused === 0) return;` (`:268`) before `holdSyncLock()` and
+     `stopLoadedEngine()`, matching `evaluateNow()` (`:117`). An unawaited `pauseSync()` paired with `resumeSync()`
+     decrements `paused` back to `0` synchronously and skips taking an unreleasable lock when the queued step runs.
+   - **Break-and-revert:** Removed `lifecycle.ts:267-268` and ran
+     `vitest run apps/web/src/sync/lifecycle.test.ts -t "the sync lock during an account operation" --maxWorkers=1` →
+     **failed `1/6` (exit `1`)** at `lifecycle.test.ts:344:49` (`expected [ …(2) ] to deeply equal []`). Restored
+     `lifecycle.ts` (SHA-256 `466274b208141661ccc0ff1d15baf956682086e7679378b1c834fc0c1505787a` matched before and
+     after) → **passed `6/6`**.
+
+3. **Item 3 (`docs/notes/K52.md:200-272`) — RESOLVED (with GFM table-row line-length note):**
+   - Open issue 1 and the `userId:dekGen` halt follow-up were removed (`:254-272`), and Fix round 1 (`:200-253`)
+     documents `crypto.worker.ts:629-634,815-839` and `db/keys.ts:64-68` accurately.
+   - The proposed `KNOWN_ISSUES` row (`:267`) uses `**fixed** 2026-12-08 by task K52` (`1653600`) and `Review fix round`
+     (`bac644b`), and accurately states why `resetAccount` cannot use a stale key.
+   - Line-length check on `docs/notes/K52.md`: **all prose lines are ≤ 120 characters** (0 CR, 0 TAB). Four pipe-table
+     rows exceed 120 characters (`:132`, `:243`, `:250`, and `:267` at `1,388` chars), because `:267` is a literal
+     paste-ready GFM pipe-table row for `docs/KNOWN_ISSUES.md` (where every entry is a single-line pipe row, e.g. `K50`
+     `420` chars, `K51` `607` chars, `K34` `> 1,100` chars, since GFM table cells cannot wrap across raw newlines).
+
+### Re-check 1 Targeted Commands & Results (`E2E_PORT=4962`)
+
+| Command | Result |
+|---|---|
+| `CHOKIDAR_USEPOLLING=1 timeout 300 npx vitest run apps/web/src/sync --maxWorkers=2` | **PASS** — `17/17` files, `289/289` tests (`52.39s`) |
+| `timeout 180 npm run typecheck` | **PASS** — all workspaces, root, and `e2e/tsconfig.json` |
+| `LINT_BASE=4b197c7 timeout 120 npm run lint:changed` | **PASS** — `4` changed files, `0` errors/warnings |
+| `npx prettier --check` (changed code files in `4b197c7..c626ccc`) | **PASS** — all formatted |
+| `timeout 300 npm run build` & `timeout 60 npm run check:bundle` | **PASS** — `542.97 KB` raw / `182.99 KB` gzip (limit `183.10 KB`) |
+| `timeout 360 npx playwright test e2e/signout-multitab.spec.ts --project=desktop-chromium --workers=1` | **PASS** — `3/3` passed (`29.1s`) |
