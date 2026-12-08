@@ -2,10 +2,10 @@ import { Link } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
 import { ListGroup, ListRowContent } from '@/ui/Card';
 import { SplitPane } from '@/ui/SplitPane';
+import { useIsDesktop } from '@/lib/useIsDesktop';
 import type { SettingsSectionContribution } from './contributions';
 import { useAppRegistry } from './registry';
 import { NotFound } from './Shell';
-import { useIsDesktop } from './useIsDesktop';
 
 export interface SettingsHostProps {
   /** Slug from `/settings/$section`, or `undefined` on `/settings`. */

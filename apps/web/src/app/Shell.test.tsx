@@ -832,6 +832,125 @@ describe('app shell, Today, More, and SettingsHost', () => {
         (e.data as { readonly chunk?: string } | undefined)?.chunk === 'UpdateDeferralHost',
     );
     expect(hostLogs).toHaveLength(1);
+
+    // M5: clearing the first waiting update and triggering a second update after UpdateDeferralHost
+    // failed must NOT re-set update deferral.
+    act(() => {
+      setUpdateWaiting(false);
+    });
+    expect(isUpdateDeferred()).toBe(false);
+
+    act(() => {
+      setUpdateWaiting(true);
+    });
+    expect(isUpdateDeferred()).toBe(false);
+    const notifRegion2 = await screen.findByRole('region', { name: 'Notifications' });
+    expect(await within(notifRegion2).findByText('Update ready')).toBeInTheDocument();
+    applyUpdate();
+    expect(messageSkipWaiting).toHaveBeenCalledTimes(2);
+  });
+
+  it('catches render-time SidebarSyncBadge and UpdateDeferralHost errors in InertBoundary, shows fallback, keeps Shell up, and logs warn without message text', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      stubDesktopMatchMedia(true);
+      const messageSkipWaiting = vi.fn();
+      setServiceWorkerRegistrationForTests(
+        {
+          waiting: null,
+          update: vi.fn().mockResolvedValue(undefined),
+        } as unknown as ServiceWorkerRegistration,
+        { messageSkipWaiting } as unknown as Workbox,
+      );
+
+      setShellLazyLoadersForTests({
+        loadSidebarBadge: () =>
+          Promise.resolve({
+            SidebarSyncBadge: () => {
+              throw new RangeError('secret_sidebar_canary_render_failure');
+            },
+          }),
+        loadUpdateDeferralHost: () =>
+          Promise.resolve({
+            UpdateDeferralHost: () => {
+              throw new URIError('secret_host_canary_render_failure');
+            },
+          }),
+      });
+
+      const registry = buildRegistry([
+        {
+          loadUpdateDeferral: () => Promise.resolve(() => 'Update installs after your workout'),
+        },
+      ]);
+      const router = createTestRouter('/today', registry);
+      render(
+        <RegistryContext.Provider value={registry}>
+          <RouterProvider router={router} />
+        </RegistryContext.Provider>,
+      );
+
+      const sidebar = await screen.findByRole('complementary', { name: 'Sidebar navigation' });
+      await waitFor(() => {
+        const sidebarRenderLogs = pendingLogEntries().filter(
+          (e) =>
+            e.area === 'app' &&
+            e.code === 'lazy_render_failed' &&
+            (e.data as { readonly chunk?: string } | undefined)?.chunk === 'SidebarSyncBadge',
+        );
+        expect(sidebarRenderLogs).toEqual([
+          expect.objectContaining({
+            level: 'warn',
+            area: 'app',
+            code: 'lazy_render_failed',
+            data: { chunk: 'SidebarSyncBadge', error: 'RangeError' },
+          }),
+        ]);
+      });
+      expect(within(sidebar).getByTestId('sidebar-sync-badge-placeholder')).toBeInTheDocument();
+      expect(within(sidebar).getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+      expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+      expect(screen.queryByText(/Something went wrong/i)).not.toBeInTheDocument();
+
+      // Trigger first update -> UpdateDeferralHost throws at render time -> fallback releases deferral and shows toast.
+      act(() => {
+        setUpdateWaiting(true);
+      });
+      await waitFor(() => {
+        const hostRenderLogs = pendingLogEntries().filter(
+          (e) =>
+            e.area === 'app' &&
+            e.code === 'lazy_render_failed' &&
+            (e.data as { readonly chunk?: string } | undefined)?.chunk === 'UpdateDeferralHost',
+        );
+        expect(hostRenderLogs).toEqual([
+          expect.objectContaining({
+            level: 'warn',
+            area: 'app',
+            code: 'lazy_render_failed',
+            data: { chunk: 'UpdateDeferralHost', error: 'URIError' },
+          }),
+        ]);
+      });
+      expect(isUpdateDeferred()).toBe(false);
+      const notifRegion = await screen.findByRole('region', { name: 'Notifications' });
+      expect(await within(notifRegion).findByText('Update ready')).toBeInTheDocument();
+
+      // Second update after render-time host failure also stays undeferred.
+      act(() => {
+        setUpdateWaiting(false);
+      });
+      act(() => {
+        setUpdateWaiting(true);
+      });
+      expect(isUpdateDeferred()).toBe(false);
+
+      const serializedLogs = JSON.stringify(pendingLogEntries());
+      expect(serializedLogs).not.toContain('secret_sidebar_canary_render_failure');
+      expect(serializedLogs).not.toContain('secret_host_canary_render_failure');
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 
   it('classifies every sync/engine STATUS_COPY and attention errorCopy entry without falling back to other', async () => {
