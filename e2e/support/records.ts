@@ -188,6 +188,7 @@ export interface CompletedWorkoutInput {
   readonly workoutId?: string;
   readonly day: string;
   readonly name: string;
+  readonly routineId?: string | null;
   readonly startedAt?: number;
   readonly endedAt?: number;
   readonly exerciseId: string;
@@ -226,7 +227,7 @@ export function makeCompletedWorkout(input: CompletedWorkoutInput): {
     status: 'completed',
     endedAt,
     name: input.name,
-    routineId: null,
+    routineId: input.routineId ?? null,
     programId: null,
     programDayIndex: null,
     isDeload: false,

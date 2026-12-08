@@ -12,18 +12,17 @@ import {
 } from '../support/records';
 
 /**
- * Journey 5: Training session end-to-end (`TD-1`, `TD-2`, `TR-3`, `TR-4`, `TR-7`, `TR-9`, `TR-10`, `TR-12`, `TR-13`, `TR-14`, `PG-9`, `PR-1`, `PR-2`, `BD-1`).
- * Note: TR-15 (session comparison) and PR-8 (readiness trend) will be added once CH-1 merges.
+ * Journey 5: Training session end-to-end (`TD-1`, `TD-2`, `TR-3`, `TR-4`, `TR-7`, `TR-9`, `TR-10`, `TR-12`, `TR-13`, `TR-14`, `TR-15`, `PG-9`, `PR-1`, `PR-2`, `PR-8`, `BD-1`).
  */
 test.use({
   serviceWorkers: 'block',
   timezoneId: 'UTC',
 });
 
-test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] [PG-9] [PR-1] [PR-2] [BD-1] full workout lifecycle from Today through rest timer, reload, PR, Strength Score, repeat, and Edit times', async ({
+test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] [TR-15] [PG-9] [PR-1] [PR-2] [PR-8] [BD-1] full workout lifecycle from Today through rest timer, reload, PR, Strength Score, repeat, and Edit times', async ({
   page,
 }) => {
-  test.slow();
+  test.setTimeout(120_000);
 
   const baseDate = new Date('2026-12-06T10:00:00.000Z');
   await page.clock.install({ time: baseDate });
@@ -39,8 +38,21 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
   const prior = makeCompletedWorkout({
     day: twoDaysAgo,
     name: 'Prior Push',
+    routineId,
+    readiness: 3,
     exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
     weightKg: 80,
+    reps: 5,
+    setCount: 2,
+    bodyweightKg: 80,
+  });
+  const earlier = makeCompletedWorkout({
+    day: fourDaysAgo,
+    name: 'Earlier Push',
+    routineId,
+    readiness: 4,
+    exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+    weightKg: 75,
     reps: 5,
     setCount: 2,
     bodyweightKg: 80,
@@ -73,8 +85,8 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
       makeWeightMetric(twoDaysAgo, 80),
       makeWeightMetric(today, 80),
     ],
-    workouts: [prior.workout],
-    sets: prior.sets,
+    workouts: [prior.workout, earlier.workout],
+    sets: [...prior.sets, ...earlier.sets],
     routines: [
       {
         id: routineId,
@@ -185,7 +197,7 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
 
     // TR-7 & BD-1: bodyweight Pull-Up reflects latest trend weight (80 kg)
     await expect(page.getByRole('heading', { name: 'Pull-Up' }).first()).toBeVisible();
-    await expect(page.getByText(/Bodyweight used:\s*80(?:\.0)?\s*kg/i)).toBeVisible();
+    await expect(page.getByText(/Bodyweight load uses\s*80\s*kg/i)).toBeVisible();
 
     // TR-3: 1-tap complete Set 1 of Bench Press (90 kg x 5 beats prior 80 kg x 5 -> PR!)
     await page.getByRole('checkbox', { name: /Complete Set 1, Barbell Bench Press/i }).click();
@@ -213,15 +225,22 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     await page.getByRole('button', { name: 'Finish', exact: true }).click();
   });
 
-  await test.step('TR-9, PR-1 & PR-2: Finish summary shows PR and updated Strength Score', async () => {
+  await test.step('TR-9, TR-15, PR-1, PR-2 & PR-8: Finish summary shows PR, session comparison, Strength Score, and readiness trend', async () => {
     const summary = page.getByRole('dialog');
     await expect(summary).toBeVisible({ timeout: 20_000 });
     await expect(summary).toContainText(/New PR|Personal record/i);
     await expect(summary).toContainText(/Strength Score/i);
+    await expect(summary.getByTestId('session-comparison')).toBeVisible();
     await summary.getByRole('button', { name: 'Done', exact: true }).click();
 
-    await page.goto('/progress/strength');
+    await page.goto('/progress');
     await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId('overview-readiness')).toBeVisible({ timeout: 20_000 });
+
+    await page.goto('/progress/strength');
+    await expect(page.getByRole('heading', { level: 1, name: /Strength Score/i })).toBeVisible({
       timeout: 20_000,
     });
     await expect(page.getByText(/Chest/i).first()).toBeVisible({ timeout: 20_000 });
@@ -234,12 +253,17 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
       timeout: 20_000,
     });
     await page
-      .getByRole('button', { name: /Upper Bench & Pull/i })
+      .getByRole('link', { name: /Upper Bench & Pull/i })
       .first()
       .click();
+    const editWorkout = page.getByRole('link', { name: 'Edit workout' });
+    const editTimes = page.getByRole('button', { name: 'Edit times' });
+    await expect(editWorkout.or(editTimes)).toBeVisible({ timeout: 20_000 });
+    if (await editWorkout.isVisible()) await editWorkout.click();
 
     // Edit times (TR-13) on the completed workout
-    await page.getByRole('button', { name: 'Edit times' }).click();
+    await expect(editTimes).toBeVisible({ timeout: 20_000 });
+    await editTimes.click();
     const timesDialog = page.getByRole('dialog', { name: 'Edit times' });
     await expect(timesDialog).toBeVisible();
     const movedDay = shiftDay(today, -1);
@@ -257,9 +281,12 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     // Repeat past workout (TR-12) from history
     await page.goto('/train/history');
     await page
-      .getByRole('button', { name: /Upper Bench & Pull/i })
+      .getByRole('link', { name: /Upper Bench & Pull/i })
       .first()
       .click();
+    await expect(page.getByRole('button', { name: 'Repeat workout' })).toBeVisible({
+      timeout: 20_000,
+    });
     await page.getByRole('button', { name: 'Repeat workout' }).click();
     const readiness = page.getByRole('dialog');
     await expect(readiness).toBeVisible();
@@ -268,4 +295,25 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     await expect(page.getByLabel('Workout name')).toHaveValue('Upper Bench & Pull');
     expect(atLocalHour(today, 10, 0)).toBeGreaterThan(0);
   });
+});
+
+// Q1-BUG-1: ActiveWorkoutBar `-15s`/`+15s` buttons use aria-label "Subtract/Add 15 seconds to/from rest timer"
+// without including the visible text ("-15 s"/"+15 s"), failing axe serious:label-content-name-mismatch (WCAG 2.5.3).
+test.fixme('[TR-4] [UX] active rest timer bar passes axe without label-content-name-mismatch (Q1-BUG-1)', async ({
+  page,
+}) => {
+  await seedJourney(page, { settings: [returningSettings()] });
+  await page.goto('/train');
+  await page.getByRole('button', { name: 'Start empty workout' }).first().click();
+  await expect(page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/);
+  await page.getByRole('button', { name: 'Add exercise' }).first().click();
+  const picker = page.getByRole('dialog', { name: 'Add exercise' });
+  await picker.getByRole('searchbox', { name: /Search exercises/i }).fill('Barbell Bench Press');
+  await picker
+    .getByRole('button', { name: /Barbell Bench Press/i })
+    .first()
+    .click();
+  await page.getByRole('checkbox', { name: /Complete Set 1, Barbell Bench Press/i }).click();
+  await expect(page.getByRole('button', { name: 'Add 15 seconds to rest timer' })).toBeVisible();
+  await expectNoAxeViolations(page);
 });

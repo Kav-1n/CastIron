@@ -14,15 +14,14 @@ import {
 } from '../support/records';
 
 /**
- * Journey 2: Food Logging across Today, Diary, and Progress (`TD-1`, `TD-2`, `FD-1`, `FD-2`, `NU-1`–`NU-8`, `PR-4`, `WB-1`).
- * Note: NU-9 (diary week strip) will be added once CH-1 merges into the integration branch.
+ * Journey 2: Food Logging across Today, Diary, and Progress (`TD-1`, `TD-2`, `FD-1`, `FD-2`, `NU-1`–`NU-9`, `PR-4`, `WB-1`).
  */
 test.use({ serviceWorkers: 'block' });
 
-test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-7] [NU-8] [PR-4] [WB-1] food logging flows from Today through diary actions to Progress nutrition trends', async ({
+test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-7] [NU-8] [NU-9] [PR-4] [WB-1] food logging flows from Today through diary actions to Progress nutrition trends', async ({
   page,
 }) => {
-  test.slow();
+  test.setTimeout(120_000);
   const today = localDay();
   const yesterday = shiftDay(today, -1);
   const twoDaysAgo = shiftDay(today, -2);
@@ -84,21 +83,24 @@ test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-
     const card = page.getByTestId('nutrition-card');
     await expect(card).toContainText('1,621', { timeout: 15_000 });
     await expect(card).toContainText('kcal left');
-    await card.getByRole('button', { name: 'Open diary' }).click();
+    await page.getByRole('button', { name: 'Open diary' }).click();
     await expect(page).toHaveURL(new RegExp(`/food/${today}$`));
   });
 
-  await test.step('NU-1 & NU-2: edit entry amount, delete with Undo, and verify axe on Diary', async () => {
+  await test.step('NU-1, NU-2 & NU-9: edit entry amount, delete with Undo, verify week strip, and verify axe on Diary', async () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
       timeout: 15_000,
     });
+    const weekStrip = page.getByTestId('diary-week-strip');
+    await expect(weekStrip).toBeVisible();
+    await expect(weekStrip.getByRole('link')).toHaveCount(7);
     await expectNoAxeViolations(page);
 
     await page.getByRole('button', { name: new RegExp(`^Edit ${FIXTURE_OATS.name}`) }).click();
     const sheet = page.getByRole('dialog', { name: FIXTURE_OATS.name });
     await expect(sheet).toBeVisible();
     await sheet.getByRole('textbox', { name: 'Amount' }).fill('150');
-    await sheet.getByRole('button', { name: 'Save changes' }).click();
+    await sheet.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(sheet).toBeHidden();
     await expect(
       page.getByRole('button', { name: new RegExp(`^Edit ${FIXTURE_OATS.name}`) }),
@@ -112,18 +114,15 @@ test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-
     await expect(
       toasts.getByText(`Deleted ${FIXTURE_OATS.name}. Press Undo to restore.`),
     ).toBeVisible();
-    await toasts.getByRole('button', { name: 'Undo' }).click();
+    await toasts.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(
       page.getByRole('button', { name: new RegExp(`^Edit ${FIXTURE_OATS.name}`) }),
     ).toBeVisible();
   });
 
   await test.step('NU-3 & NU-8: copy yesterday and multi-select move to Dinner', async () => {
-    await page.getByRole('button', { name: 'Copy yesterday' }).click();
-    const copyDialog = page.getByRole('dialog', { name: 'Copy yesterday' });
-    await expect(copyDialog).toBeVisible();
-    await copyDialog.getByRole('button', { name: 'Copy to today' }).click();
-    await expect(copyDialog).toBeHidden();
+    await page.getByRole('button', { name: 'More actions for this day' }).click();
+    await page.getByRole('menuitem', { name: 'Copy all of yesterday' }).click();
     await expect(
       page.getByRole('button', { name: new RegExp(`^Edit ${FIXTURE_YOGURT.name}`) }),
     ).toBeVisible();
@@ -133,11 +132,13 @@ test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-
     const bulkBar = page.getByRole('region', { name: 'Selected foods' });
     await expect(bulkBar).toContainText('1 selected');
     await bulkBar.getByRole('button', { name: 'Move' }).click();
-    const moveDialog = page.getByRole('dialog', { name: /Move/i });
+    const moveDialog = page.getByRole('dialog', { name: 'Move 1 food' });
     await expect(moveDialog).toBeVisible();
-    await moveDialog.getByRole('radio', { name: 'Dinner' }).click();
-    await moveDialog.getByRole('button', { name: 'Move' }).click();
+    await moveDialog.getByRole('button', { name: /Section/ }).click();
+    await page.getByRole('option', { name: 'Dinner', exact: true }).click();
+    await moveDialog.getByRole('button', { name: 'Move', exact: true }).click();
     await expect(moveDialog).toBeHidden();
+    await expect(page.getByRole('heading', { level: 2, name: /^Dinner/ })).toContainText('141 kcal');
   });
 
   await test.step('NU-4, WB-1, NU-5, NU-6, NU-7: Quick add (above target neutral), water, complete day, and micronutrients', async () => {
@@ -154,7 +155,7 @@ test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-
     ).toBeVisible();
 
     await page.goto(`/food/${today}`);
-    await expect(page.getByTestId('macro-summary').first()).toContainText(/above/i);
+    await expect(page.getByTestId('macro-summary').first()).toContainText(/209\s*kcal over/i);
     await expect(page.getByRole('main')).not.toContainText(
       /over budget|exceeded limit|cheat|guilt/i,
     );
@@ -182,10 +183,10 @@ test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-
 
   await test.step('PR-4: logged days appear in Progress -> Nutrition trends', async () => {
     await page.goto('/progress/nutrition');
-    await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible({
+    await expect(page.getByRole('heading', { level: 1, name: 'Nutrition' })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText('3 of 7 days logged').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('3 of 30 days logged').first()).toBeVisible({ timeout: 20_000 });
     await expectNoAxeViolations(page);
   });
 });

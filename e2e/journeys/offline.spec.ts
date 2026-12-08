@@ -47,7 +47,17 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
         })
         .toBe(true);
     }
-    // Let precache & catalog settle before dropping network
+    // Let precache & catalog settle, and warm one bundled UPC shard via a real scan lookup before dropping network
+    // (vite.config.ts deliberately excludes data/upc/** from precache, so SW caches each shard in upc-<release> on first use).
+    await page.goto(`/food/${today}/scan`);
+    const warmField = page.getByRole('textbox', { name: 'Barcode number' });
+    await expect(warmField).toBeVisible({ timeout: 20_000 });
+    await warmField.fill('0011110109569');
+    await warmField.press('Enter');
+    await expect(
+      page.getByTestId('scan-result').getByRole('heading', { name: /Cookies N' Cream/ }),
+    ).toBeVisible({ timeout: 20_000 });
+    await page.goto('/today');
     await page.waitForLoadState('networkidle');
     expect(typeof reloadedForControl).toBe('boolean');
   });
@@ -90,8 +100,10 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
   await test.step('FD-3: manual barcode entry of bundled USDA UPC works offline', async () => {
     await page.goto(`/food/${today}/scan`);
     await expect(page.getByTestId('scan-page')).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('textbox', { name: /Barcode/i }).fill('0011110109569');
-    await page.getByRole('button', { name: 'Look up', exact: true }).click();
+    const barcodeField = page.getByRole('textbox', { name: 'Barcode number' });
+    await expect(barcodeField).toBeVisible({ timeout: 15_000 });
+    await barcodeField.fill('0011110109569');
+    await barcodeField.press('Enter');
     const result = page.getByTestId('scan-result');
     await expect(result.getByRole('heading', { name: /Cookies N' Cream/ })).toBeVisible({
       timeout: 20_000,
@@ -106,7 +118,7 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
       timeout: 15_000,
     });
     await page.getByRole('searchbox', { name: /Search exercises/i }).fill('bench press');
-    await expect(page.getByRole('button', { name: /Barbell Bench Press/i }).first()).toBeVisible({
+    await expect(page.getByRole('link', { name: /Barbell Bench Press/i }).first()).toBeVisible({
       timeout: 15_000,
     });
 
@@ -124,6 +136,9 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
     await expect(
       page.getByRole('checkbox', { name: /Mark Set 1 incomplete, Barbell Bench Press/i }),
     ).toBeChecked();
+    const skip = page.getByRole('button', { name: /^Skip$/i });
+    await expect(skip).toBeVisible({ timeout: 10_000 });
+    await skip.click();
     await expect(page.getByText(/You're offline\./)).toHaveCount(0);
     await expectNoAxeViolations(page);
   });

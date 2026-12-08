@@ -131,13 +131,19 @@ export async function signInViaUi(
   if (await choiceHeading.isVisible()) {
     if (options.localData === 'replace') {
       await page
-        .getByRole('radio', {
-          name: /Use my account's data and replace this device's local logs/i,
+        .locator('label')
+        .filter({
+          has: page.getByRole('radio', {
+            name: /Use my account's data and replace this device's local logs/i,
+          }),
         })
         .click();
       if (options.keepPhotos === false) {
         await page
-          .getByRole('switch', { name: /Keep local progress photos on this device/i })
+          .locator('label')
+          .filter({
+            has: page.getByRole('switch', { name: /Keep local progress photos on this device/i }),
+          })
           .click();
       }
     }
@@ -153,8 +159,11 @@ export async function signOutRemoveDataViaUi(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Sign Out' })).toBeVisible({
     timeout: 30_000,
   });
-  await page.getByRole('radio', { name: /Remove all data from this device/i }).click();
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page
+    .locator('label')
+    .filter({ has: page.getByRole('radio', { name: /Remove all data from this device/i }) })
+    .click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Remove all data from this device?' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Sign out & remove data' }).click();

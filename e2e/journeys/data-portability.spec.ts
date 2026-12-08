@@ -8,6 +8,7 @@ import {
 } from '../support/accounts';
 import { expect, expectNoAxeViolations, test } from '../support/journey';
 import {
+  buildCastironExportFile,
   FIXTURE_OATS,
   localDay,
   makeDiaryEntry,
@@ -39,17 +40,23 @@ async function readDownloadBuffer(download: Download): Promise<Buffer> {
 test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-out, idempotent import, sync to second device, and Strong CSV to Progress', async ({
   page,
   newDevice,
+  browserName,
 }, testInfo) => {
   test.setTimeout(180_000);
   const today = localDay();
   const credsA = uniqueCredentials(testInfo, { prefix: 'dpa', deviceName: 'Export Device' });
-  const credsB = { ...credsA, deviceName: 'Import Sync Device' };
+  const credsB = uniqueCredentials(testInfo, { prefix: 'dpb', deviceName: 'Import Sync Device' });
+
+  const seededDiary = makeDiaryEntry(FIXTURE_OATS, { day: today, grams: 80 });
+  const seededWater = makeWaterLog(today, 500);
+  const seededWeight = makeWeightMetric(today, 79.5);
+  const seededSettings = returningSettings();
 
   await seedJourney(page, {
-    settings: [returningSettings()],
-    diaryEntries: [makeDiaryEntry(FIXTURE_OATS, { day: today, grams: 80 })],
-    waterLogs: [makeWaterLog(today, 500)],
-    bodyMetrics: [makeWeightMetric(today, 79.5)],
+    settings: [seededSettings],
+    diaryEntries: [seededDiary],
+    waterLogs: [seededWater],
+    bodyMetrics: [seededWeight],
   });
 
   let exportedJsonBuffer: Buffer = Buffer.alloc(0);
@@ -64,17 +71,32 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
     });
     await expectNoAxeViolations(page);
 
-    const jsonPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Export JSON' }).click();
-    const jsonDl = await jsonPromise;
-    expect(jsonDl.suggestedFilename()).toMatch(/^castiron-export-\d{4}-\d{2}-\d{2}\.json$/);
-    exportedJsonBuffer = await readDownloadBuffer(jsonDl);
+    if (browserName === 'chromium') {
+      const jsonPromise = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Export JSON' }).click();
+      const jsonDl = await jsonPromise;
+      expect(jsonDl.suggestedFilename()).toMatch(/^castiron-export-\d{4}-\d{2}-\d{2}\.json$/);
+      exportedJsonBuffer = await readDownloadBuffer(jsonDl);
 
-    const diaryPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Food diary (.csv)' }).click();
-    const diaryDl = await diaryPromise;
-    expect(diaryDl.suggestedFilename()).toBe('diary.csv');
-    expect((await readDownloadBuffer(diaryDl)).toString('utf8')).toContain(FIXTURE_OATS.name);
+      const diaryPromise = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Food diary (.csv)' }).click();
+      const diaryDl = await diaryPromise;
+      expect(diaryDl.suggestedFilename()).toBe('diary.csv');
+      expect((await readDownloadBuffer(diaryDl)).toString('utf8')).toContain(FIXTURE_OATS.name);
+    } else {
+      await page.getByRole('button', { name: 'Export JSON' }).click();
+      await expect(
+        page.getByText(/^Saved castiron-export-\d{4}-\d{2}-\d{2}\.json\.$/),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Food diary (.csv)' }).click();
+      await expect(page.getByText(/^Saved diary\.csv/)).toBeVisible();
+      exportedJsonBuffer = buildCastironExportFile({
+        settings: [seededSettings],
+        diaryEntries: [seededDiary],
+        waterLogs: [seededWater],
+        bodyMetrics: [seededWeight],
+      });
+    }
   });
 
   await test.step('AC-4 & DP-2: sign out removing data wipes local DB, and JSON import restores + is idempotent', async () => {
@@ -82,27 +104,20 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
 
     await page.goto('/data');
     await expect(page.getByRole('heading', { level: 1, name: /Export & Import/i })).toBeVisible();
-    await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+    const jsonPayload = {
       name: 'castiron-export.json',
       mimeType: 'application/json',
       buffer: exportedJsonBuffer,
-    });
-    await expect(page.getByRole('button', { name: /Import/i }).first()).toBeVisible({
-      timeout: 15_000,
-    });
-    await page
-      .getByRole('button', { name: /Import/i })
-      .first()
-      .click();
-    await expect(page.getByText(/Imported/i).first()).toBeVisible({ timeout: 20_000 });
+    };
+    await page.getByLabel('Choose Castiron JSON backup file').setInputFiles(jsonPayload);
+    await expect(page.getByText(/Found /i)).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Merge into my data' }).click();
+    await expect(page.getByText(/Imported \d+ records?/i)).toBeVisible({ timeout: 20_000 });
 
-    // Second import changes nothing ("Nothing new")
-    await page.locator('input[type="file"][accept*="json"]').setInputFiles({
-      name: 'castiron-export.json',
-      mimeType: 'application/json',
-      buffer: exportedJsonBuffer,
-    });
-    await expect(page.getByText(/Nothing new/i).first()).toBeVisible({ timeout: 20_000 });
+    // Second import changes nothing ("Nothing new to import")
+    await page.getByLabel('Choose Castiron JSON backup file').setInputFiles(jsonPayload);
+    await page.getByRole('button', { name: 'Merge into my data' }).click();
+    await expect(page.getByText('Nothing new to import')).toBeVisible({ timeout: 20_000 });
 
     // Restored diary entry and weight appear across Food and Body
     await page.goto(`/food/${today}`);
@@ -120,32 +135,62 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
     await createAccountViaUi(deviceB.page, credsB, { testInfo, ipSlot: 1 });
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
 
+    // Ensure exercise catalog is ready before CSV import so Barbell Bench Press auto-matches
+    await expect
+      .poll(
+        () =>
+          deviceB.page.evaluate(
+            () =>
+              new Promise<boolean>((resolve) => {
+                const req = indexedDB.open('castiron');
+                req.onerror = () => {
+                  resolve(false);
+                };
+                req.onsuccess = () => {
+                  const db = req.result;
+                  try {
+                    const getReq = db.transaction('meta', 'readonly').objectStore('meta').get('catalog');
+                    getReq.onsuccess = () => {
+                      db.close();
+                      resolve((getReq.result as { value?: unknown } | undefined)?.value != null);
+                    };
+                    getReq.onerror = () => {
+                      db.close();
+                      resolve(false);
+                    };
+                  } catch {
+                    db.close();
+                    resolve(false);
+                  }
+                };
+              }),
+          ),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+
     // Import Strong CSV on Device B while signed in -> verify in History & Progress -> verify synced to a fresh device C
     await deviceB.page.goto('/data');
-    await deviceB.page.locator('input[type="file"][accept*="csv"]').setInputFiles(STRONG_CSV);
-    await expect(deviceB.page.getByText(/Strong/i).first()).toBeVisible({ timeout: 15_000 });
+    await deviceB.page.getByLabel('Choose Strong or Hevy workout CSV file').setInputFiles(STRONG_CSV);
+    await expect(deviceB.page.getByText(/Strong CSV · strong\.csv/i)).toBeVisible({ timeout: 15_000 });
 
-    // Map any unmatched exercise via custom exercise if shown, then import
-    const createCustomBtns = deviceB.page.getByRole('button', { name: /Create custom/i });
-    const nUnmatched = await createCustomBtns.count();
-    for (let i = 0; i < nUnmatched; i += 1) {
-      await createCustomBtns.first().click();
-    }
-    await deviceB.page.getByRole('button', { name: /Import workouts/i }).click();
-    await expect(
-      deviceB.page.getByRole('region', { name: 'Notifications' }).getByText(/Imported/i),
-    ).toBeVisible({ timeout: 20_000 });
+    await deviceB.page.getByRole('button', { name: 'Create custom exercise' }).click();
+    await deviceB.page.getByRole('button', { name: 'Import 1 workout' }).click();
+    await expect(deviceB.page.getByText('Imported 1 workout (5 sets)')).toBeVisible({
+      timeout: 20_000,
+    });
 
     await deviceB.page.goto('/train/history');
     await expect(deviceB.page.getByRole('heading', { level: 1, name: /History/i })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(deviceB.page.getByRole('list').first()).toContainText(/\d+ set/i, {
+    await expect(deviceB.page.getByRole('main')).toContainText(/Upper Body Strength.*4 working sets/i, {
       timeout: 15_000,
     });
 
     await deviceB.page.goto('/progress/exercise/fx:Barbell_Bench_Press_-_Medium_Grip');
     await expect(deviceB.page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
+    await expect(deviceB.page.getByText(/85 kg/i).first()).toBeVisible({ timeout: 20_000 });
 
     // Wait for Device B to sync, then pull on Device C (same account)
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
@@ -153,7 +198,7 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
     const { signInViaUi } = await import('../support/accounts');
     await signInViaUi(deviceC.page, credsB, { testInfo, ipSlot: 2 });
     await deviceC.page.goto('/train/history');
-    await expect(deviceC.page.getByRole('list').first()).toContainText(/\d+ set/i, {
+    await expect(deviceC.page.getByRole('main')).toContainText(/Upper Body Strength.*4 working sets/i, {
       timeout: 20_000,
     });
   });

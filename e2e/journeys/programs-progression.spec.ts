@@ -15,7 +15,7 @@ test.use({
 test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program schedules workouts, applies progression, pauses on pain, and suggests deload', async ({
   page,
 }) => {
-  test.slow();
+  test.setTimeout(120_000);
 
   const startMs = Date.parse('2026-11-02T09:00:00.000Z'); // Monday
   await page.clock.install({ time: startMs });
@@ -51,10 +51,9 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
     });
 
     // Fill 80 kg x 12 on all Barbell Bench Press sets (top of 8-12 rep range) and complete all sets
-    const weightInputs = page.locator(
-      'input[aria-label*="Weight"][aria-label*="Barbell Bench Press"]',
-    );
-    const repInputs = page.locator('input[aria-label*="Reps"][aria-label*="Barbell Bench Press"]');
+    const benchRegion = page.getByRole('region', { name: 'Barbell Bench Press' });
+    const weightInputs = benchRegion.getByRole('textbox', { name: /weight in/i });
+    const repInputs = benchRegion.getByRole('textbox', { name: /reps/i });
     const count = await weightInputs.count();
     expect(count).toBeGreaterThan(0);
     for (let i = 0; i < count; i += 1) {
@@ -74,7 +73,7 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
     await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
 
     // Advance 7 days and skip through Lower A, Upper B, Lower B back to Upper A
-    await page.clock.fastForward(7 * 24 * 60 * 60 * 1000);
+    await page.clock.setFixedTime(startMs + 7 * 24 * 60 * 60 * 1000);
     await page.goto('/train');
     for (const dayName of ['Lower A', 'Upper B', 'Lower B']) {
       await expect(page.getByRole('button', { name: new RegExp(`^Start ${dayName}`) })).toBeVisible(
@@ -95,7 +94,8 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
       timeout: 20_000,
     });
     const firstWeight = page
-      .locator('input[aria-label*="Weight"][aria-label*="Barbell Bench Press"]')
+      .getByRole('region', { name: 'Barbell Bench Press' })
+      .getByRole('textbox', { name: /weight in/i })
       .first();
     await expect(firstWeight).toHaveValue('82.5');
   });
@@ -114,14 +114,14 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
 
     await page.goto('/train/exercises/fx:Barbell_Bench_Press_-_Medium_Grip');
     await expect(
-      page.getByText(/Resume in exercise preferences whenever you're ready/i),
+      page.getByText(/resume in exercise preferences when ready/i),
     ).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: 'Resume progression' }).click();
     await expect(page.getByRole('switch', { name: /Pause progression/i })).not.toBeChecked();
   });
 
   await test.step('PG-5: advancing past 4 weeks triggers scheduled deload suggestion on /train', async () => {
-    await page.clock.fastForward(28 * 24 * 60 * 60 * 1000);
+    await page.clock.setFixedTime(startMs + 35 * 24 * 60 * 60 * 1000);
     await page.goto('/train');
     await expect(page.getByRole('button', { name: 'Start deload' })).toBeVisible({
       timeout: 20_000,

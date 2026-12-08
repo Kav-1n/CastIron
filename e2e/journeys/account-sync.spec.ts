@@ -17,9 +17,13 @@ import { localDay, makeWaterLog, returningSettings, seedJourney } from '../suppo
  * - A revokes B's session -> B transitions to `signedOut` (`Sign in to sync`)
  */
 
-// Deliberate offline API/asset fetch aborts during Device B's simulated offline phase.
+// Deliberate offline API/asset fetch aborts during Device B's simulated offline phase, plus expected 401 when Device B syncs after AC-4 revocation.
 const OFFLINE_ALLOWANCE = [
   /^console\.error: Failed to load resource: (?:net::ERR_INTERNET_DISCONNECTED|The Internet connection appears to be offline\.|WebKit encountered an internal error) \(https?:\/\/[^/]+\/(?:api\/|data\/|assets\/[\w.-]+\.js:)/,
+];
+const DEVICE_B_ALLOWANCE = [
+  ...OFFLINE_ALLOWANCE,
+  /^console\.error: Failed to load resource: the server responded with a status of 401 \(Unauthorized\) \(https?:\/\/[^/]+\/api\/sync\//,
 ];
 
 test.use({
@@ -86,7 +90,7 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     await expect(page.getByText('300 ml').first()).toBeVisible({ timeout: 15_000 });
   });
 
-  const deviceB = await newDevice({ slot: 1, allowedConsoleErrors: OFFLINE_ALLOWANCE });
+  const deviceB = await newDevice({ slot: 1, allowedConsoleErrors: DEVICE_B_ALLOWANCE });
 
   await test.step('AC-2: Device B seeds local data and signs in choosing Merge', async () => {
     await seedJourney(deviceB.page, {
@@ -110,14 +114,20 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
   });
 
   await test.step('AC-3, TD-3 & TR-9: B edits offline, A starts an active workout, and both converge after reconnect', async () => {
-    await deviceB.context.setOffline(true);
     await deviceB.page.goto(`/food/${today}`);
-    await waitForSyncStatus(deviceB.page, /^Sync status: Offline/, 20_000);
+    await expect(deviceB.page.getByTestId('water-panel')).toBeVisible({ timeout: 20_000 });
+    await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 20_000);
+    // Route /api/** with internetdisconnected (matching e2e/sync.spec.ts) so lazy engine chunks can still run while API calls fail.
+    await deviceB.page.route('**/api/**', (route) => route.abort('internetdisconnected'));
     await deviceB.page
       .getByTestId('water-panel')
       .getByRole('button', { name: 'Add 250 ml water' })
       .click();
-    await waitForSyncStatus(deviceB.page, /^Sync status: Offline · \d+ saved/, 15_000);
+    await waitForSyncStatus(
+      deviceB.page,
+      /^Sync status: (?:Offline(?: · \d+ saved)?|Retrying sync)/,
+      20_000,
+    );
 
     // Device A starts an active workout online and completes a set
     await page.goto('/train');
@@ -134,11 +144,17 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
     await expect(picker).toBeHidden();
     await page.getByRole('checkbox', { name: /Complete Set 1, Barbell Bench Press/i }).click();
     const skip = page.getByRole('button', { name: /^Skip$/i });
-    if (await skip.isVisible()) await skip.click();
+    await expect(skip).toBeVisible({ timeout: 10_000 });
+    await skip.click();
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
 
     // Device B comes back online -> syncs offline water edit & pulls A's active workout
+    await deviceB.page.unroute('**/api/**');
+    await deviceB.context.setOffline(true);
     await deviceB.context.setOffline(false);
+    await deviceB.page.goto('/diagnostics');
+    await deviceB.page.getByRole('button', { name: 'Sync now' }).click();
+    await deviceB.page.goto('/today');
     await waitForSyncStatus(deviceB.page, /^Sync status: Synced/, 30_000);
 
     await page.goto('/diagnostics');

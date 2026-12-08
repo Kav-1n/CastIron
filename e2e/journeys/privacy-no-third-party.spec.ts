@@ -33,7 +33,10 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   await expect(page.getByRole('heading', { level: 1, name: /Settings/i })).toBeVisible({
     timeout: 15_000,
   });
-  await page.getByRole('radio', { name: /Never look up on Open Food Facts|Deny/i }).click();
+  await page
+    .locator('label')
+    .filter({ has: page.getByRole('radio', { name: /^Never allow/i }) })
+    .click();
 
   // Food search & log
   await page.goto(`/food/${today}/add?tab=search`);
@@ -49,8 +52,10 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
 
   // Attempt barcode miss while OFF consent is denied -> zero external requests
   await page.goto(`/food/${today}/scan`);
-  await page.getByRole('textbox', { name: /Barcode/i }).fill(OFF_FOUND_CODE);
-  await page.getByRole('button', { name: 'Look up', exact: true }).click();
+  const denyField = page.getByRole('textbox', { name: 'Barcode number' });
+  await expect(denyField).toBeVisible({ timeout: 20_000 });
+  await denyField.fill(OFF_FOUND_CODE);
+  await denyField.press('Enter');
   await expect(page.getByText(/denied|privacy settings/i).first()).toBeVisible({ timeout: 15_000 });
 
   // Workout
@@ -105,8 +110,10 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
 
   // Consented OFF barcode lookup
   await page.goto(`/food/${today}/scan`);
-  await page.getByRole('textbox', { name: /Barcode/i }).fill(OFF_FOUND_CODE);
-  await page.getByRole('button', { name: 'Look up', exact: true }).click();
+  const allowField = page.getByRole('textbox', { name: 'Barcode number' });
+  await expect(allowField).toBeVisible({ timeout: 20_000 });
+  await allowField.fill(OFF_FOUND_CODE);
+  await allowField.press('Enter');
   await page.getByTestId('off-consent').getByRole('button', { name: 'Always allow' }).click();
   await expect(
     page.getByTestId('scan-result').getByRole('heading', { name: OFF_FOUND_NAME }),

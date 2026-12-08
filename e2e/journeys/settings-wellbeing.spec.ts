@@ -165,25 +165,33 @@ test('[WB-1] [WB-2] [WB-6] [PL-8] [TR-11] Numbers-light hides energy & weight ac
 
     // Food shows kJ
     await page.goto(`/food/${today}`);
-    await expect(page.getByTestId('macro-summary').first()).toContainText(/\bkJ\b/i, {
+    await expect(page.getByTestId('macro-summary').first()).toContainText(/(?:\b|\d)kJ\b/i, {
       timeout: 15_000,
     });
 
-    // Train shows lb on exercise history / logger
-    await page.goto('/train/history');
-    await expect(page.getByRole('heading', { level: 1, name: /History/i })).toBeVisible({
-      timeout: 15_000,
-    });
-    await page
-      .getByRole('button', { name: /Share Session/i })
+    // Body converts and shows lb
+    await page.goto('/body');
+    await expect(page.getByRole('main')).toContainText(/(?:\b|\d)lb\b/i, { timeout: 15_000 });
+
+    // Train uses lb for new sets on active logger
+    await page.goto('/train');
+    await page.getByRole('button', { name: 'Start empty workout' }).first().click();
+    await expect(page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/);
+    await page.getByRole('button', { name: 'Add exercise' }).first().click();
+    const picker = page.getByRole('dialog', { name: 'Add exercise' });
+    await picker.getByRole('searchbox', { name: /Search exercises/i }).fill('Barbell Bench Press');
+    await picker
+      .getByRole('button', { name: /Barbell Bench Press/i })
       .first()
       .click();
-    await expect(page.getByText(/\blb\b/i).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('textbox', { name: /weight in lb/i }).first()).toBeVisible({
+      timeout: 15_000,
+    });
 
     // Progress shows kJ and lb
     await page.goto('/progress/nutrition');
-    await expect(page.getByRole('main')).toContainText(/\bkJ\b/i, { timeout: 20_000 });
+    await expect(page.getByRole('main')).toContainText(/(?:\b|\d)kJ\b/i, { timeout: 20_000 });
     await page.goto('/progress/exercise/fx:Barbell_Bench_Press_-_Medium_Grip');
-    await expect(page.getByRole('main')).toContainText(/\blb\b/i, { timeout: 20_000 });
+    await expect(page.getByRole('main')).toContainText(/(?:\b|\d)lb\b/i, { timeout: 20_000 });
   });
 });
