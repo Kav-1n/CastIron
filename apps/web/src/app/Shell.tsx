@@ -1,9 +1,9 @@
 import {
-  useCallback,
+  Suspense,
+  lazy,
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
   type MouseEvent,
   type ReactNode,
 } from 'react';
@@ -25,18 +25,22 @@ import {
   User,
   Utensils,
 } from 'lucide-react';
-import { errorCode, log } from '@/lib/log';
-import { useSyncStatus } from '@/sync/status';
 import { BrandMark } from '@/ui/BrandMark';
 import { Button } from '@/ui/Button';
-import { SyncBadge } from '@/ui/SyncBadge';
-import { ToastRegion, announcePolite, dismissToast, pushToast } from '@/ui/Toast';
+import { ToastRegion, dismissToast } from '@/ui/Toast';
 import { CommandProvider, isMacPlatform, useCommandsOverlay } from './commands';
-import type { UpdateDeferralHook, UpdateDeferralLoader } from './contributions';
 import { ErrorBoundary } from './ErrorBoundary';
 import { isMoreTabPath } from './morePaths';
-import { applyUpdate, setUpdateDeferred, useUpdateAvailable } from './pwa';
+import { setUpdateDeferred, useUpdateAvailable } from './pwa';
 import { useAppRegistry } from './registry';
+
+const LazySidebarSyncBadge = lazy(() =>
+  import('./SidebarSyncBadge').then((mod) => ({ default: mod.SidebarSyncBadge })),
+);
+
+const LazyUpdateDeferralHost = lazy(() =>
+  import('./UpdateDeferralHost').then((mod) => ({ default: mod.UpdateDeferralHost })),
+);
 
 interface NavEntry {
   readonly to: string;
@@ -182,7 +186,6 @@ export function NotFound() {
 }
 
 function DesktopSidebar({ pathname }: { readonly pathname: string }) {
-  const syncStatus = useSyncStatus();
   const { openPalette, openShortcuts } = useCommandsOverlay();
   const isMac = isMacPlatform();
 
@@ -259,26 +262,33 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
       </div>
 
       <div className="flex flex-col gap-2 border-t border-line-subtle p-3">
-        <SyncBadge
-          status={syncStatus}
-          className="w-full justify-start"
-          popoverFooter={
-            <>
-              <ShellLink
-                to="/account"
-                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-medium text-accent-text underline"
-              >
-                Account &amp; Sync
-              </ShellLink>
-              <ShellLink
-                to="/diagnostics"
-                className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-medium text-fg-muted underline"
-              >
-                Diagnostics
-              </ShellLink>
-            </>
+        <Suspense
+          fallback={
+            <div
+              aria-hidden="true"
+              className="min-h-[44px] w-full rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken"
+            />
           }
-        />
+        >
+          <LazySidebarSyncBadge
+            popoverFooter={
+              <>
+                <ShellLink
+                  to="/account"
+                  className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-medium text-accent-text underline"
+                >
+                  Account &amp; Sync
+                </ShellLink>
+                <ShellLink
+                  to="/diagnostics"
+                  className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-medium text-fg-muted underline"
+                >
+                  Diagnostics
+                </ShellLink>
+              </>
+            }
+          />
+        </Suspense>
         <div className="flex items-center justify-between gap-1">
           <Button
             variant="ghost"
@@ -336,81 +346,6 @@ function MobileTabBar({ pathname }: { readonly pathname: string }) {
   );
 }
 
-interface ProbeReport {
-  readonly settled: boolean;
-  readonly message: string | null;
-}
-
-function UpdateDeferralProbe({
-  index,
-  useHook,
-  onReport,
-}: {
-  readonly index: number;
-  readonly useHook: UpdateDeferralHook;
-  readonly onReport: (index: number, settled: boolean, message: string | null) => void;
-}) {
-  const message = useHook();
-
-  useEffect(() => {
-    onReport(index, true, message);
-  }, [index, message, onReport]);
-
-  useEffect(() => {
-    return () => {
-      onReport(index, false, null);
-    };
-  }, [index, onReport]);
-
-  return null;
-}
-
-function LazyUpdateDeferralProbe({
-  index,
-  active,
-  loader,
-  onReport,
-}: {
-  readonly index: number;
-  readonly active: boolean;
-  readonly loader: UpdateDeferralLoader;
-  readonly onReport: (index: number, settled: boolean, message: string | null) => void;
-}) {
-  const [state, setState] = useState<
-    | { readonly status: 'idle' }
-    | { readonly status: 'resolved'; readonly hook: UpdateDeferralHook }
-    | { readonly status: 'failed' }
-  >({ status: 'idle' });
-  const inFlightRef = useRef(false);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!active || state.status !== 'idle' || inFlightRef.current) return;
-    inFlightRef.current = true;
-    loader()
-      .then((hook) => {
-        if (!mountedRef.current) return;
-        setState({ status: 'resolved', hook });
-      })
-      .catch((err: unknown) => {
-        if (!mountedRef.current) return;
-        log('error', 'pwa', 'deferral.loadFailed', { error: errorCode(err) });
-        setState({ status: 'failed' });
-        onReport(index, true, null);
-      });
-  }, [active, index, loader, onReport, state.status]);
-
-  if (state.status !== 'resolved') return null;
-  return <UpdateDeferralProbe index={index} useHook={state.hook} onReport={onReport} />;
-}
-
 function ShellFrame() {
   const location = useLocation();
   const registry = useAppRegistry();
@@ -418,34 +353,20 @@ function ShellFrame() {
   const mainRef = useRef<HTMLElement | null>(null);
   const initialMountRef = useRef(true);
   const keyboardOpenRef = useRef(false);
-  const announcedWaitingRef = useRef(false);
-  const [syncReports, setSyncReports] = useState<Readonly<Record<number, ProbeReport>>>({});
-  const [loaderReports, setLoaderReports] = useState<Readonly<Record<number, ProbeReport>>>({});
 
   const pathname = location.pathname;
   const hideChrome = shouldHideChrome(pathname);
+  const shouldMountDeferralHost = updateAvailable || registry.updateDeferrals.length > 0;
 
-  const handleSyncReport = useCallback(
-    (index: number, settled: boolean, message: string | null) => {
-      setSyncReports((prev) => {
-        const cur = prev[index];
-        if (cur && cur.settled === settled && cur.message === message) return prev;
-        return { ...prev, [index]: { settled, message } };
-      });
-    },
-    [],
-  );
-
-  const handleLoaderReport = useCallback(
-    (index: number, settled: boolean, message: string | null) => {
-      setLoaderReports((prev) => {
-        const cur = prev[index];
-        if (cur && cur.settled === settled && cur.message === message) return prev;
-        return { ...prev, [index]: { settled, message } };
-      });
-    },
-    [],
-  );
+  // Keep updates deferred while LazyUpdateDeferralHost resolves on first update arrival.
+  useLayoutEffect(() => {
+    if (updateAvailable) {
+      setUpdateDeferred(true);
+    } else {
+      setUpdateDeferred(false);
+      dismissToast('castiron.sw.update');
+    }
+  }, [updateAvailable]);
 
   // Track iOS software keyboard inset via visualViewport (ADR-0001, D1 tokens.md §4).
   useEffect(() => {
@@ -480,72 +401,6 @@ function ShellFrame() {
     mainRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [pathname]);
-
-  const syncPending = registry.updateDeferrals.some((_, index) => !syncReports[index]?.settled);
-  const loaderPending =
-    updateAvailable &&
-    registry.updateDeferralLoaders.some((_, index) => !loaderReports[index]?.settled);
-
-  let deferralMessage: string | null = null;
-  for (let i = 0; i < registry.updateDeferrals.length; i += 1) {
-    const msg = syncReports[i]?.message ?? null;
-    if (msg !== null) {
-      deferralMessage = msg;
-      break;
-    }
-  }
-  if (deferralMessage === null) {
-    for (let i = 0; i < registry.updateDeferralLoaders.length; i += 1) {
-      const msg = loaderReports[i]?.message ?? null;
-      if (msg !== null) {
-        deferralMessage = msg;
-        break;
-      }
-    }
-  }
-
-  const updateDeferred = syncPending || loaderPending || deferralMessage !== null;
-
-  useLayoutEffect(() => {
-    setUpdateDeferred(updateAvailable && updateDeferred);
-    return () => {
-      setUpdateDeferred(false);
-    };
-  }, [updateAvailable, updateDeferred]);
-
-  // Surface prompt-mode service worker update toast (ADR-0001 §5, PRD PL-2),
-  // deferring while any registered probe or pending loader suppresses restarts.
-  useEffect(() => {
-    if (!updateAvailable) {
-      announcedWaitingRef.current = false;
-      dismissToast('castiron.sw.update');
-      return;
-    }
-    if (updateDeferred) {
-      dismissToast('castiron.sw.update');
-      if (
-        deferralMessage !== null &&
-        deferralMessage.trim().length > 0 &&
-        !announcedWaitingRef.current
-      ) {
-        announcedWaitingRef.current = true;
-        announcePolite(deferralMessage);
-      }
-      return;
-    }
-    pushToast({
-      id: 'castiron.sw.update',
-      variant: 'update',
-      message: 'Update ready',
-      durationMs: null,
-      action: {
-        label: 'Restart',
-        onAction: () => {
-          applyUpdate();
-        },
-      },
-    });
-  }, [deferralMessage, updateAvailable, updateDeferred]);
 
   const bannerSlots = registry.shellSlots.filter((slot) => slot.area === 'banner');
   const floatingSlots = registry.shellSlots.filter((slot) => slot.area === 'floating');
@@ -600,23 +455,15 @@ function ShellFrame() {
 
       {!hideChrome ? <MobileTabBar pathname={pathname} /> : null}
 
-      {registry.updateDeferrals.map((useHook, index) => (
-        <UpdateDeferralProbe
-          key={`deferral-sync-${String(index)}`}
-          index={index}
-          useHook={useHook}
-          onReport={handleSyncReport}
-        />
-      ))}
-      {registry.updateDeferralLoaders.map((loader, index) => (
-        <LazyUpdateDeferralProbe
-          key={`deferral-lazy-${String(index)}`}
-          index={index}
-          active={updateAvailable}
-          loader={loader}
-          onReport={handleLoaderReport}
-        />
-      ))}
+      {shouldMountDeferralHost ? (
+        <Suspense fallback={null}>
+          <LazyUpdateDeferralHost
+            updateAvailable={updateAvailable}
+            updateDeferrals={registry.updateDeferrals}
+            updateDeferralLoaders={registry.updateDeferralLoaders}
+          />
+        </Suspense>
+      ) : null}
 
       <ToastRegion />
     </div>

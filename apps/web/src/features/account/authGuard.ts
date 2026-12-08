@@ -6,15 +6,16 @@
  * already signed in — without unmounting Step 2's recovery-kit confirmation after Step 1 signs in.
  */
 import { readAccountIdentitySnapshot } from './data';
-import type { AccountFlow } from './flowIds';
+import { isAccountFlow, type AccountFlow } from './flowIds';
 
 const SIGNED_OUT_ONLY_FLOWS: ReadonlySet<AccountFlow> = new Set(['signup', 'signin', 'recover']);
 
-export async function shouldRedirectFlowToAccount(flow: AccountFlow): Promise<boolean> {
+export type AccountFlowGuardOutcome = 'notFound' | 'redirect' | 'allow';
+
+export async function resolveAccountFlowGuard(rawFlow: string): Promise<AccountFlowGuardOutcome> {
+  if (!isAccountFlow(rawFlow)) return 'notFound';
   const identity = await readAccountIdentitySnapshot();
   const isSignedIn = identity?.signedIn === true;
-  if (SIGNED_OUT_ONLY_FLOWS.has(flow)) {
-    return isSignedIn;
-  }
-  return !isSignedIn;
+  const shouldRedirect = SIGNED_OUT_ONLY_FLOWS.has(rawFlow) ? isSignedIn : !isSignedIn;
+  return shouldRedirect ? 'redirect' : 'allow';
 }

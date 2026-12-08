@@ -2,10 +2,8 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type ReactNo
 import { SlidersHorizontal } from 'lucide-react';
 import type { QuickActionContribution, TodayCardContribution } from '@/app/contributions';
 import { formatDayHeading, todayDay, type Day } from '@/lib/dates';
-import { useSyncStatus } from '@/sync';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/Feedback';
-import { SyncBadge } from '@/ui/SyncBadge';
 import {
   moveTodayCard,
   readTodayCardsPreference,
@@ -19,6 +17,10 @@ import {
 
 const LazyCustomizeTodaySheet = lazy(() =>
   import('./CustomizeTodaySheet').then((mod) => ({ default: mod.CustomizeTodaySheet })),
+);
+
+const LazyTodaySyncBadge = lazy(() =>
+  import('./TodaySyncBadge').then((mod) => ({ default: mod.TodaySyncBadge })),
 );
 
 export interface TodayPageProps {
@@ -97,7 +99,6 @@ export function TodayPage({
   onNavigate,
   renderCardWrapper,
 }: TodayPageProps) {
-  const syncStatus = useSyncStatus();
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [customizeOpener, setCustomizeOpener] = useState<HTMLElement | null>(null);
   const [pref, setPref] = useState<TodayCardsPreference>(() => readTodayCardsPreference());
@@ -185,7 +186,16 @@ export function TodayPage({
             </Button>
           ) : null}
           <div className="lg:hidden">
-            <SyncBadge status={syncStatus} compact />
+            <Suspense
+              fallback={
+                <div
+                  aria-hidden="true"
+                  className="inline-flex min-h-[44px] min-w-[44px] rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken"
+                />
+              }
+            >
+              <LazyTodaySyncBadge />
+            </Suspense>
           </div>
         </div>
       </header>

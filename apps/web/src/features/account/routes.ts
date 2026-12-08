@@ -11,9 +11,6 @@ import {
   redirect,
   type AnyRoute,
 } from '@tanstack/react-router';
-import { isAccountFlow } from './flowIds';
-
-export { ACCOUNT_FLOWS, isAccountFlow, type AccountFlow } from './flowIds';
 
 export function createAccountRoutes(parent: AnyRoute): readonly AnyRoute[] {
   const accountHubRoute = createRoute({
@@ -27,12 +24,13 @@ export function createAccountRoutes(parent: AnyRoute): readonly AnyRoute[] {
     path: '/account/$flow',
     beforeLoad: async ({ params }) => {
       const rawFlow = (params as { readonly flow?: string }).flow ?? '';
-      if (!isAccountFlow(rawFlow)) {
+      const { resolveAccountFlowGuard } = await import('./authGuard');
+      const outcome = await resolveAccountFlowGuard(rawFlow);
+      if (outcome === 'notFound') {
         // eslint-disable-next-line @typescript-eslint/only-throw-error -- TanStack Router control-flow sentinel
         throw notFound();
       }
-      const { shouldRedirectFlowToAccount } = await import('./authGuard');
-      if (await shouldRedirectFlowToAccount(rawFlow)) {
+      if (outcome === 'redirect') {
         // eslint-disable-next-line @typescript-eslint/only-throw-error -- TanStack Router control-flow sentinel
         throw redirect({ to: '/account', replace: true });
       }
