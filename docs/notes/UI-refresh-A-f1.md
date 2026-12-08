@@ -126,4 +126,73 @@ the 150 px reserve in the same commit. Dropping the rejection path also trims `-
 
 - Under extreme host oversubscription (`load/core > 5.5` stacked on 4× CDP CPU throttling), a single `low-intake` cold
   load can exceed the 6 s `NoticeSlot` safety timer before `useNutritionDaily` settles (seen on 1/60 runs across the two
-  `[A5-throttled]` runs). Left unchanged per scope; no real device sees 22× slowdown.
+  `[A5-throttled]` runs). Addressed in `A-f1b` below by marking the safety timer and classifying it in the load guard.
+
+## A-f1b
+
+### Outcome
+
+DONE on branch `Kav1n/ui-refresh-a-f1` (on top of `d654e64`). `NoticeSlot` now records a `performance.mark` when its 6 s
+safety timer fires, `e2e/ui-refresh-today.spec.ts` classifies both `hints` and `safety` fallback runs identically in
+strict and relaxed modes, and the `noticeHints.ts` header comment no longer claims automated parity coverage for
+`isCheckInDue`.
+
+### What changed and why
+
+1. **Mark the 6 s safety timer (`apps/web/src/features/today/TodayPage.tsx:71-77`):**
+   - When `NoticeSlot`'s 6 s safety timer fires, it now guards `performance.mark` (same pattern as `app/boot.ts:222`) and
+     records `castiron:notice-safety-timeout` before calling `release()`. The 6000 ms timeout and all other reserve /
+     observer behaviour are unchanged.
+   - Why: under extreme host oversubscription stacked on 4× CDP CPU throttling, a slow load can hit the 6 s safety timer
+     and release the slot early even when the 300 ms `hints` race won. Marking it lets the Today CLS load guard treat
+     both fallback paths consistently instead of letting a single loaded host run fail `[A5-throttled]` as a false
+     regression.
+2. **Unit test (`apps/web/src/features/today/TodayPage.test.tsx:642-701`):**
+   - Added fake-timer test (`vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })`) verifying that
+     `castiron:notice-safety-timeout` is NOT recorded when a hinted card mounts before 6 s (even after advancing past
+     6 s), and IS recorded once (with the reserved slot released) when the 6 s timer expires without a card mounting.
+3. **Classify `safety` fallbacks in Today CLS specs (`e2e/ui-refresh-today.spec.ts:200-217,288-388,562-580`):**
+   - Changed `ClsRunRecord.fallback` from `boolean` to `'hints' | 'safety' | false`, added `fallbackKinds` to
+     `GuardCellSummary`, and updated both `[A5]` and `runGuardedClsMatrix` to read `castiron:hints-timeout` and
+     `castiron:notice-safety-timeout` (`hints ? 'hints' : safety ? 'safety' : false`).
+   - Strict mode still fails on any fallback and names `[hints]` / `[safety]` in the failure message and run list.
+   - Relaxed mode excludes fallback runs, annotates `perf-fallback` and `perf-skipped` with the fallback kind(s), and
+     calls `test.skip` when every cell OR every hinted (`!:default`) cell has `< 3` valid runs (so a safety-timer
+     regression cannot pass on `default` alone, where `NoticeSlot` never sets a timer). All CLS thresholds (`< 0.05`
+     median, `<= 0.1` per hinted run) and `expectNoticeText` assertions are unchanged.
+4. **Header comment fix (`apps/web/src/features/today/noticeHints.ts:11-16`):**
+   - Dropped `isCheckInDue` from the list of exports enforced by `noticeHints.test.ts` and stated that `isCheckInDueHint`
+     mirrors core's `isCheckInDue` rule without a parity test (re-check issue 1, comment-only change; no behaviour change
+     and no new test).
+
+### Throwaway 50 ms safety-timer proof (reverted to 6000 ms before final build/commit)
+
+Temporarily lowered `TodayPage.tsx`'s safety timer from `6000` to `50` ms, rebuilt `@castiron/web`, and ran
+`[A5-throttled]` alone on `desktop-chromium`:
+
+- **`E2E_PERF_MODE=strict` (`1 failed`):** failed immediately on the first hinted cell and named `[safety]`:
+  `Error: CPU 4x strict mode had 5 fallback run(s) [safety] for 390x844:check-in-due (load/core 3.96, runs: [{"cls":0.2707,"fallback":"safety"},{"cls":0.2702,"fallback":"safety"},{"cls":0.2727,"fallback":"safety"},{"cls":0.2707,"fallback":"safety"},{"cls":0.2702,"fallback":"safety"}])`
+- **`E2E_PERF_MODE=relaxed` (`1 skipped`, `7.7m`):** all 4 hinted cells (`390x844:check-in-due`, `390x844:low-intake`,
+  `1440x900:check-in-due`, `1440x900:low-intake`) reported `status: "skipped"`, `validCount: 0`, `fallbackCount: 10`,
+  `fallbackKinds: ["safety"]` with `perf-fallback` and `perf-skipped` annotations; both `default` cells evaluated
+  (`validCount: 5`, `fallbackCount: 0`), and `allHintedSkipped` triggered `test.skip` instead of passing.
+- Restored `TodayPage.tsx:77` to `6000` ms and rebuilt the production bundle.
+
+### Checks run (against restored 6000 ms build)
+
+- `npm run format:check` — **PASS** (`All matched files use Prettier code style!`)
+- `npm run typecheck` — **PASS** (0 errors across all workspaces + `e2e`)
+- `LINT_BASE=708c6ae npm run lint:changed` — **PASS** (0 errors, 0 warnings)
+- `npx vitest run --maxWorkers=2 apps/web/src/features/today/TodayPage.test.tsx` — **PASS** (`14/14`)
+- `npm run build` — **PASS**
+- `npm run check:bundle` — **PASS**: initial-route JS **`184.72 KB` gzip** (`+0.02 KB` vs `184.70 KB` at `d654e64`,
+  within the `184.85 KB` cap; `15.28 KB` headroom under the 200 KB budget); preload lists `0.08 KB` gzip; shell-shared
+  acyclic (`1` chunk).
+- `nice -n 10 timeout 1200 npx playwright test e2e/ui-refresh-today.spec.ts --project=desktop-chromium --workers=1`
+  (`E2E_PORT=4970`, unset `E2E_PERF_MODE`) — **PASS** (`10/10`, `11.7m`):
+  - `[A5]`: `0` fallbacks across all 12 cells (`60/60` runs); worst median `0.0314` (`390x844:check-in-due`).
+  - `[A5-throttled]` (`load/core` `5.04–5.87`, auto-relaxed): `0` fallbacks across all 6 cells (`30/30` runs); worst
+    median `0.0314` (`390x844:check-in-due`).
+  - `[A5-network]` (`load/core` `4.24–4.70`, auto-relaxed): `0` fallbacks across all 6 cells (`30/30` runs); worst
+    median `0.0304` (`390x844:check-in-due`).
+  - `[A5-empty]`, `[A1]`, `[A2]`, `[A3]`, `[A7/A8]`, `[Axe]`, `[Q1-BUG-1]` — all **PASS**.
