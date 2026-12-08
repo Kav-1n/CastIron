@@ -67,4 +67,5 @@ use the server's bash lines, ports and CPU rules.
 | `b5b-1-server.txt`, `b5b-2-server.txt`, `b5c-server.txt` | The server re-dispatches of the three F2 nutrition tasks after the laptop restart (resume from each WIP snapshot), sent with the laptop dispatch briefs above. |
 | `b8-dispatch.txt`, `b6b-1-dispatch.txt`, `b7b-dispatch.txt` | The three F2 tasks dispatched stacked on B6a's branch at `2fc94e0` (from `mk_f2.py`). |
 | `b6b-2-dispatch.txt` | B6b-2, dispatched stacked on B6b-1's branch at its note commit `bbb69cb` while B6b-1's CI and review run (from `mk_f2.py --stacked B6b-1`). |
+| `b6b1-review-server.txt` | B6b-1 review (claude-sonnet), run in parallel with B6b-1's final CI on the note commit `bbb69cb`: targeted checks only, the approved out-of-scope files, B6b-2's seams and the `schemeState` merge-unit question. |
 | `k24-shell-brief.txt`, `bnd-preload-brief.txt`, `srv-heavy-queue.txt` | K24-shell (WebKit focus tests), BND-preload (Vite preload lists) and SRV-heavy-queue (the shared heavy-run queue). |

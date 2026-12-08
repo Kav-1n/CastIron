@@ -1348,3 +1348,16 @@ Newest last. One entry per milestone: what changed, where, and verification.
   its place in the queue (now ticket 48, start about 03:00 UTC). To keep the critical path moving, B6b-1 pushed
   its note (`bbb69cb`, with a Seams for B6b-2 section), and **B6b-2** started at 00:50 stacked on B6b-1's branch
   at that commit (gemini-4-neon, `ctx_ea9dac283820`, port 4990). B6b-1's CI and review go on in parallel.
+
+## 2026-12-08 01:01 UTC — Batch 2 CI running; B6b-1 review in parallel with its CI
+- **Batch 2** (ticket 44) started at 00:57, earlier than estimated, on `f5a09b7`: B7c, B6a with fix round 3, the
+  test-timeout fix, B5b-2, B5b-1, K24-shell and B5c.
+- **Second batch worktree:** `ci-batch.sh` v3.1 takes its worktree and port from `CI_BATCH_WT` and `CI_BATCH_PORT`, and
+  a second detached worktree `ci-batch-b` (port 4957) is ready, so **batch 3** waits in the queue already (ticket 49,
+  start about 03:30). It tests HEAD when its slot comes, so the merges done by then go with it.
+- **B6b-1 review** (claude-sonnet-5-5, `ctx_4492d0df6b00`) runs on the note commit `bbb69cb` while B6b-1's CI waits for
+  its slot (ticket 48); B6b-1 changes no code until that CI ends. If the review passes and B6b-1 merges before ticket 48
+  starts, batch 3 covers it.
+- **B7b** final CI ended with failures only in WebKit `shell.spec.ts`, which K24-shell fixed on the integration branch;
+  B7b reruns the file alone, then merges integration (B7c is in: its card moves to `useTdee`) before its review.
+  **BND-preload** runs its final CI (ticket 43).
