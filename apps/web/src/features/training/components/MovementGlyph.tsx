@@ -1,8 +1,8 @@
 /**
  * Movement-pattern glyph components (UI-glyphs; PRD PL-9).
  *
- * - `MovementGlyph`: the bare decorative SVG, coloured only by `currentColor`. Its stroke renders at 2 px
- *   whatever the size, like a Lucide icon with `absoluteStrokeWidth`.
+ * - `MovementGlyph`: the bare decorative SVG, a filled solid silhouette coloured only by `currentColor`
+ *   (no stroke), so it follows the text colour in light, dark, increased contrast and forced colours.
  * - `ExerciseGlyphBadge`: the glyph centred in the round disc of the picked Graphite Grid look (a sunken disc
  *   with a 1 px border). The figure measures 70 to 75 % of the disc (`GLYPH_SIZE_FOR_DISC`). Decorative: the
  *   row or header it sits in names the exercise.
@@ -14,11 +14,9 @@
  * are in `movementGlyphs.ts`.
  */
 import {
-  GLYPH_RECT_RADIUS,
   GLYPH_SIZE_FOR_DISC,
   GLYPH_VIEW_BOX,
   MOVEMENT_GLYPH_SHAPES,
-  glyphStrokeWidth,
   movementGlyphFor,
 } from './movementGlyphs';
 import type { GlyphBadgeSize, MovementGlyphId } from './movementGlyphs';
@@ -28,7 +26,7 @@ export type { GlyphBadgeSize } from './movementGlyphs';
 
 export interface MovementGlyphProps {
   readonly glyph: MovementGlyphId;
-  /** Width and height in px. The stroke stays 2 px at any size. */
+  /** Width and height in px. */
   readonly size?: number;
   readonly className?: string;
 }
@@ -39,32 +37,24 @@ export function MovementGlyph({ glyph, size = 24, className }: MovementGlyphProp
       viewBox={GLYPH_VIEW_BOX}
       width={size}
       height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={glyphStrokeWidth(size)}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      fill="currentColor"
       aria-hidden="true"
       focusable="false"
       data-glyph={glyph}
       className={className}
     >
-      {MOVEMENT_GLYPH_SHAPES[glyph].map((shape, index) => {
-        if (typeof shape === 'string') return <path key={`${String(index)}-${shape}`} d={shape} />;
-        const key = `${String(index)}-${shape.join(',')}`;
-        return shape.length === 4 ? (
-          <rect
-            key={key}
-            x={shape[0]}
-            y={shape[1]}
-            width={shape[2]}
-            height={shape[3]}
-            rx={GLYPH_RECT_RADIUS}
-          />
+      {MOVEMENT_GLYPH_SHAPES[glyph].map((shape, index) =>
+        typeof shape === 'string' ? (
+          <path key={`${String(index)}-${shape}`} d={shape} />
         ) : (
-          <circle key={key} cx={shape[0]} cy={shape[1]} r={shape[2]} />
-        );
-      })}
+          <circle
+            key={`${String(index)}-${shape.join(',')}`}
+            cx={shape[0]}
+            cy={shape[1]}
+            r={shape[2]}
+          />
+        ),
+      )}
     </svg>
   );
 }
