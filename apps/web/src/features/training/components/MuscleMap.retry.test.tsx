@@ -52,6 +52,7 @@ describe('MuscleMap canvas chunk (K57 follow-up M1)', () => {
     // The inner boundary caught it (not the host's), and it holds the figure's height.
     expect(logged).toHaveBeenCalledWith('warn', 'training', 'widget.chunkFailed', {
       widget: 'muscleMapCanvas',
+      error: 'Error',
     });
     expect(logged).not.toHaveBeenCalledWith(
       'warn',

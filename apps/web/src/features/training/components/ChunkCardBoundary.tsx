@@ -19,7 +19,7 @@
  * This file is part of the initial route bundle (`hosts.tsx` imports it): keep it small and import nothing heavy.
  */
 import { Component, type CSSProperties, type ReactNode } from 'react';
-import { log } from '@/lib/log';
+import { errorCode, log } from '@/lib/log';
 import { Button } from '@/ui/Button';
 import { CHUNK_TRY_AGAIN } from '../chunkCopy';
 
@@ -53,9 +53,12 @@ export class ChunkCardBoundary extends Component<ChunkCardBoundaryProps, ChunkCa
     return { failed: true };
   }
 
-  override componentDidCatch(): void {
+  override componentDidCatch(error: unknown): void {
     const { silent, widget } = this.props;
-    log('warn', 'training', silent ? 'lazy_render_failed' : 'widget.chunkFailed', { widget });
+    log('warn', 'training', silent ? 'lazy_render_failed' : 'widget.chunkFailed', {
+      widget,
+      error: errorCode(error),
+    });
   }
 
   override componentDidUpdate(prev: ChunkCardBoundaryProps): void {
