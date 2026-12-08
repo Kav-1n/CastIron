@@ -136,9 +136,13 @@ export default defineConfig(({ command }) => ({
     sourcemap: false,
     // Keep index.html's <link rel="modulepreload"> tags (hostType 'html') so the initial route loads in parallel and
     // check-bundle sees every initial chunk, while dropping lazy-import JS preload lists (hostType 'js': ~5.5 KB gzip
-    // repeated across initial chunks and ~1 KB per new lazy route; Vite still preloads CSS deps) and the modulepreload
-    // polyfill (every build.target browser supports rel="modulepreload" natively). Before the service worker precaches
-    // every JS chunk, cold-cache 4G navigation adds at most ~55 ms (1–2 short module hops); cached visits add 0 ms.
+    // repeated across initial chunks and ~1 KB per new lazy route) and the modulepreload polyfill (every build.target
+    // browser supports rel="modulepreload" natively). Vite's vite:build-import-analysis re-appends lazy CSS deps on
+    // purpose even when resolveDependencies returns [], so lazy chunks never FOUC (guarded by scripts/check-bundle.ts).
+    // Before the service worker precaches every JS chunk, cold-cache first-visit navigation adds ~50 ms at 40 ms RTT
+    // and +80 to +170 ms on the harsh 70 ms RTT profile (one time); cached visits with a warm SW precache add 0 ms.
+    // `resolveDependencies` is @experimental in Vite 8.4.1; if a Vite upgrade changes it or the `__vite__mapDeps` list
+    // format, `scripts/check-bundle.ts` fails loudly on both JS preload regressions and unrecognised list formats.
     modulePreload: {
       polyfill: false,
       resolveDependencies: (_filename, deps, { hostType }) => (hostType === 'js' ? [] : deps),
