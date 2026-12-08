@@ -47,6 +47,24 @@ export function buildPhotoZipEntryName(row: Pick<PhotoRow, 'id' | 'day' | 'pose'
   return `photos/${row.day}_${row.pose}_${row.id}.jpg`;
 }
 
+async function readPhotoBytes(raw: unknown): Promise<Uint8Array | null> {
+  if (ArrayBuffer.isView(raw)) {
+    return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+  }
+  if (raw instanceof ArrayBuffer) {
+    return new Uint8Array(raw);
+  }
+  if (
+    typeof raw === 'object' &&
+    raw !== null &&
+    'arrayBuffer' in raw &&
+    typeof (raw as { readonly arrayBuffer?: unknown }).arrayBuffer === 'function'
+  ) {
+    const buf = await (raw as { readonly arrayBuffer: () => Promise<ArrayBuffer> }).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+  return null;
+}
 export async function exportPhotosZip(options?: {
   readonly now?: Date;
   readonly db?: CastironDb;
@@ -86,14 +104,14 @@ export async function exportPhotosZip(options?: {
     }
 
     const full = await getPhoto(summary.id, options?.db);
-    if (!full || !(full.blob instanceof Blob)) {
+    const bytes = full ? await readPhotoBytes(full.blob) : null;
+    if (!full || !bytes) {
       skippedCount += 1;
       log('warn', 'transfer', 'export.photoSkipped', { reason: 'missingBlob' });
       options?.onProgress?.(i + 1, total);
       continue;
     }
 
-    const bytes = new Uint8Array(await full.blob.arrayBuffer());
     const entry = new ZipPassThrough(entryName);
     zip.add(entry);
     entry.push(bytes, true);
