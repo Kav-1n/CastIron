@@ -4,6 +4,7 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useState,
   type ReactNode,
@@ -16,6 +17,9 @@ import { useCurrentDay } from '@/lib/useCurrentDay';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
+import { TODAY_COPY } from './copy';
+import { partitionTodayCards } from './layout';
 import {
   moveTodayCard,
   readTodayCardsPreference,
@@ -111,6 +115,7 @@ export function TodayPage({
   renderCardWrapper,
 }: TodayPageProps) {
   const isDesktop = useIsDesktop();
+  const railHeadingId = useId();
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [customizeOpener, setCustomizeOpener] = useState<HTMLElement | null>(null);
   const [pref, setPref] = useState<TodayCardsPreference>(() => readTodayCardsPreference());
@@ -135,6 +140,10 @@ export function TodayPage({
   const visibleCards = useMemo(
     () => resolvedCards.filter((entry) => !entry.hidden),
     [resolvedCards],
+  );
+  const { main: mainCards, rail: railCards } = useMemo(
+    () => partitionTodayCards(visibleCards),
+    [visibleCards],
   );
 
   const currentOrder = useMemo(() => resolvedCards.map((entry) => entry.card.id), [resolvedCards]);
@@ -177,47 +186,64 @@ export function TodayPage({
     }
   };
 
-  return (
-    <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <h1 className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-          <span className="lg:hidden">{headingShort}</span>
-          <span className="hidden lg:inline">{headingLong}</span>
-        </h1>
-        {todayCards.length > 0 || !isDesktop ? (
-          <div className="flex shrink-0 items-center justify-between gap-2 lg:justify-end">
-            {!isDesktop ? (
-              <div className="flex items-center">
-                <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
-                  <Suspense fallback={<TodaySyncBadgeFallback />}>
-                    <LazyTodaySyncBadge />
-                  </Suspense>
-                </InertBadgeBoundary>
-              </div>
-            ) : null}
-            {todayCards.length > 0 ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                leadingIcon={<SlidersHorizontal className="h-4 w-4" />}
-                onPress={(event) => {
-                  openCustomize(event.target instanceof HTMLElement ? event.target : null);
-                }}
-                className="ml-auto"
-              >
-                Customize
-              </Button>
-            ) : null}
+  const renderCardEntry = (card: TodayCardContribution) => {
+    const CardComponent = card.Component;
+    const element = <CardComponent />;
+    return (
+      <div key={card.id} className="min-w-0">
+        {renderCardWrapper ? renderCardWrapper(card.id, element) : element}
+      </div>
+    );
+  };
+
+  const headerActions =
+    todayCards.length > 0 || !isDesktop ? (
+      <>
+        {!isDesktop ? (
+          <div className="flex min-w-0 items-center">
+            <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
+              <Suspense fallback={<TodaySyncBadgeFallback />}>
+                <LazyTodaySyncBadge />
+              </Suspense>
+            </InertBadgeBoundary>
           </div>
         ) : null}
-      </header>
+        {todayCards.length > 0 ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            leadingIcon={<SlidersHorizontal className="h-4 w-4" />}
+            onPress={(event) => {
+              openCustomize(event.target instanceof HTMLElement ? event.target : null);
+            }}
+            className="ml-auto shrink-0"
+          >
+            {TODAY_COPY.customizeButton}
+          </Button>
+        ) : null}
+      </>
+    ) : undefined;
 
-      <div className="flex flex-col gap-5 p-4 lg:p-6">
+  return (
+    <div className="flex flex-col">
+      <PageHeader
+        sticky
+        actionsLayout="stacked-mobile"
+        title={
+          <>
+            <span className="lg:hidden">{headingShort}</span>
+            <span className="hidden lg:inline">{headingLong}</span>
+          </>
+        }
+        actions={headerActions}
+      />
+
+      <div className="flex flex-col gap-4 p-4 lg:gap-5 lg:p-6">
         {quickActions.length > 0 ? (
           <div
             role="group"
-            aria-label="Quick actions"
-            className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+            aria-label={TODAY_COPY.quickActionsLabel}
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center"
           >
             {quickActions.map((action) => {
               const Icon = action.icon;
@@ -225,12 +251,12 @@ export function TodayPage({
                 <Button
                   key={action.id}
                   variant={action.variant === 'primary' ? 'primary' : 'secondary'}
-                  size="md"
+                  size={isDesktop ? 'sm' : 'md'}
                   leadingIcon={<Icon className="h-4 w-4" />}
                   onPress={() => {
                     runQuickAction(action);
                   }}
-                  className="w-full"
+                  className="w-full lg:w-auto"
                 >
                   {action.label}
                 </Button>
@@ -240,21 +266,30 @@ export function TodayPage({
         ) : null}
 
         {visibleCards.length > 0 ? (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start lg:gap-4">
-            {visibleCards.map(({ card }) => {
-              const CardComponent = card.Component;
-              const element = <CardComponent />;
-              return (
-                <div key={card.id} className="min-w-0">
-                  {renderCardWrapper ? renderCardWrapper(card.id, element) : element}
-                </div>
-              );
-            })}
+          <div
+            className={`grid grid-cols-1 gap-3 lg:gap-4 ${railCards.length > 0 ? 'rail:grid-cols-[minmax(0,1fr)_336px] rail:items-start rail:gap-5' : ''}`.trim()}
+          >
+            {mainCards.length > 0 ? (
+              <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
+                {mainCards.map(({ card }) => renderCardEntry(card))}
+              </div>
+            ) : null}
+            {railCards.length > 0 ? (
+              <aside
+                aria-labelledby={railHeadingId}
+                className="flex min-w-0 flex-col gap-3 lg:gap-4"
+              >
+                <h2 id={railHeadingId} className="sr-only">
+                  {TODAY_COPY.railHeading}
+                </h2>
+                {railCards.map(({ card }) => renderCardEntry(card))}
+              </aside>
+            ) : null}
           </div>
         ) : todayCards.length > 0 ? (
           <EmptyState
-            title="All Today cards are hidden"
-            description="Show one or more cards to see your daily training and nutrition summary here."
+            title={TODAY_COPY.emptyHiddenTitle}
+            description={TODAY_COPY.emptyHiddenDescription}
             action={
               <Button
                 variant="secondary"
@@ -263,14 +298,14 @@ export function TodayPage({
                   openCustomize(event.target instanceof HTMLElement ? event.target : null);
                 }}
               >
-                Customize Today
+                {TODAY_COPY.emptyHiddenAction}
               </Button>
             }
           />
         ) : (
           <EmptyState
-            title="Your daily hub is ready"
-            description="Your nutrition totals, scheduled workout, body weight trend, and weekly check-ins will appear here as you log locally on this device."
+            title={TODAY_COPY.emptyReadyTitle}
+            description={TODAY_COPY.emptyReadyDescription}
           />
         )}
       </div>

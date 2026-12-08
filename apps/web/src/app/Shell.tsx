@@ -283,10 +283,10 @@ export function NotFound() {
     <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 pt-[calc(var(--space-12)+var(--safe-top))] pb-12 lg:px-6">
       <div
         data-ui="card"
-        className="flex flex-col gap-4 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-6 shadow-[var(--shadow-sm)]"
+        className="flex flex-col gap-4 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-6 shadow-[var(--shadow-sm)]"
       >
         <div className="flex flex-col gap-1.5">
-          <h1 className="m-0 text-[length:var(--text-2xl)] font-bold tracking-tight text-fg">
+          <h1 className="m-0 text-[length:var(--text-2xl)] font-bold tracking-[var(--tracking-tight)] text-fg">
             Page not found
           </h1>
           <p className="m-0 text-[length:var(--text-base)] text-fg-muted">
@@ -296,13 +296,13 @@ export function NotFound() {
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <Link
             to="/today"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] bg-accent px-4 text-[length:var(--text-base)] font-semibold text-fg-on-accent no-underline transition-colors hover:bg-accent-hover"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[8px] bg-accent px-4 text-[length:var(--text-base)] font-semibold text-fg-on-accent no-underline motion-safe:transition-colors hover:bg-accent-hover"
           >
             Back to Today
           </Link>
           <ShellLink
             to="/food"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-[var(--radius-md)] border border-line-control bg-surface-interactive px-4 text-[length:var(--text-base)] font-semibold text-fg no-underline transition-colors hover:bg-surface-interactive-hover"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[8px] border border-line-control bg-surface-interactive px-4 text-[length:var(--text-base)] font-semibold text-fg no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover"
           >
             Open Food Diary
           </ShellLink>
@@ -325,7 +325,7 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
       <div className="flex flex-col gap-4 p-4">
         <Link
           to="/today"
-          className="flex min-h-[44px] items-center gap-2.5 rounded-[var(--radius-md)] px-1 text-[length:var(--text-lg)] font-bold tracking-tight text-fg no-underline"
+          className="flex min-h-[44px] items-center gap-2.5 rounded-[8px] px-1 text-[length:var(--text-lg)] font-bold tracking-[var(--tracking-tight)] text-fg no-underline"
         >
           <BrandMark className="h-7 w-7 rounded-[6px]" />
           <span>Castiron</span>
@@ -359,7 +359,7 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
                 key={item.to}
                 to={item.to}
                 active={active}
-                className={`flex min-h-[44px] items-center gap-3 rounded-[var(--radius-md)] px-3 text-[length:var(--text-base)] no-underline transition-colors duration-[var(--duration-fast)] ${active ? 'bg-surface-selected font-semibold text-accent-text' : 'font-medium text-fg-muted hover:bg-surface-interactive hover:text-fg'}`}
+                className={`flex min-h-[44px] items-center gap-3 rounded-[8px] border-l-[3px] pr-3 pl-2.5 text-[length:var(--text-base)] no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-l-accent bg-surface-selected font-bold text-accent-text' : 'border-l-transparent font-medium text-fg-muted hover:bg-surface-interactive-hover hover:text-fg'}`}
               >
                 <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>{item.label}</span>
@@ -379,7 +379,7 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
                 key={item.to}
                 to={item.to}
                 active={active}
-                className={`flex min-h-[44px] items-center gap-3 rounded-[var(--radius-md)] px-3 text-[length:var(--text-sm)] no-underline transition-colors duration-[var(--duration-fast)] ${active ? 'bg-surface-selected font-semibold text-accent-text' : 'font-medium text-fg-muted hover:bg-surface-interactive hover:text-fg'}`}
+                className={`flex min-h-[44px] items-center gap-3 rounded-[8px] border-l-[3px] pr-3 pl-2.5 text-[length:var(--text-sm)] no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-l-accent bg-surface-selected font-bold text-accent-text' : 'border-l-transparent font-medium text-fg-muted hover:bg-surface-interactive-hover hover:text-fg'}`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{item.label}</span>
@@ -432,7 +432,7 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
           <ShellLink
             to="/diagnostics"
             active={isPathActive(pathname, '/diagnostics')}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-md)] text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] text-fg-muted no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg"
           >
             <Stethoscope className="h-4 w-4" aria-hidden="true" />
             <span className="sr-only">Diagnostics</span>
@@ -449,7 +449,7 @@ function MobileTabBar({ pathname }: { readonly pathname: string }) {
   return (
     <nav
       aria-label="Bottom navigation"
-      className="fixed right-0 bottom-0 left-0 z-[var(--z-nav)] grid h-[calc(var(--tabbar-h)+var(--safe-bottom))] grid-cols-5 border-t border-line-subtle bg-surface-raised pr-[var(--safe-right)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] lg:hidden"
+      className="fixed right-0 bottom-0 left-0 z-[var(--z-nav)] flex min-h-[calc(var(--tabbar-h)+var(--safe-bottom))] overflow-x-auto border-t border-line bg-surface-raised pr-[var(--safe-right)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] lg:hidden"
     >
       {MOBILE_TABS.map((item) => {
         const Icon = item.icon;
@@ -462,7 +462,7 @@ function MobileTabBar({ pathname }: { readonly pathname: string }) {
             key={item.to}
             to={item.to}
             active={active}
-            className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[length:var(--text-xs)] no-underline transition-colors duration-[var(--duration-fast)] ${active ? 'font-bold text-accent-text' : 'font-medium text-fg-muted hover:text-fg'}`}
+            className={`flex min-h-[var(--tabbar-h)] min-w-[max(20%,44px)] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 border-t-[3px] px-2 py-1 text-[length:var(--text-xs)] whitespace-nowrap no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-t-accent font-bold text-accent-text' : 'border-t-transparent font-medium text-fg-muted hover:text-fg'}`}
           >
             <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
             <span>{item.label}</span>
@@ -558,7 +558,7 @@ function ShellFrame() {
             id="main-content"
             ref={mainRef}
             tabIndex={-1}
-            className={`min-w-0 flex-1 pr-[var(--safe-right)] pl-[var(--safe-left)] ${hideChrome ? 'pb-[var(--safe-bottom)]' : 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+24px)] lg:pb-8'}`}
+            className={`min-w-0 flex-1 pr-[var(--safe-right)] pl-[var(--safe-left)] ${hideChrome ? 'pb-[var(--safe-bottom)]' : 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+32px)] lg:pb-8'}`}
           >
             <ErrorBoundary area="route">
               <Outlet />
