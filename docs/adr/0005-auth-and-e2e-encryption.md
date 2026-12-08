@@ -188,3 +188,15 @@
   (`apps/server/src/pipeline.ts:157-170`) requires on every non-`GET`/`HEAD` `/api/*` request (`OPTIONS` included)
   `Origin` equal to `ORIGIN` when present, or `Sec-Fetch-Site: same-origin` when `Origin` is absent (`403 forbidden`),
   and Node's `hostCheck` (`pipeline.ts:81-106`) requires `Host` to match `ORIGIN` (`B3.md` F12).
+
+### 2026-12-08 — Sign-up kit step order, IPv6 `/64` rate-limit bucket and CSRF cross-reference (Q2-fix)
+- **§4 Sign-up step order (lines 60–62):** Without changing the mandatory recovery-kit requirement, the sign-up flow
+  (`apps/web/src/features/account/flows/AuthFlows.tsx:179`) calls `register` on Step 1 and blocks leaving Step 2 via
+  router `useBlocker` with `enableBeforeUnload` (`apps/web/src/features/account/flows/RecoveryKitStep.tsx:125-130`)
+  until the user confirms two random 5-character groups (coordinator decision `msg_9f62dcab0060` #3). If the browser
+  tab closes between Step 1 and Step 2, the signed-in device can re-issue a recovery kit from `/account`.
+- **§4 Per-IP rate-limit keying (line 66):** The `10/min` per-IP auth limit (`apps/server/src/rate-limit.ts`) keys IPv4
+  clients per full address (treating IPv4-mapped IPv6 `::ffff:a.b.c.d` as IPv4) and IPv6 clients per `/64` prefix
+  (`(IPv6 per /64)`), on both Cloudflare Workers and Node (`Q2V-1`).
+- **§5 CSRF middleware (line 97):** As recorded in the 2026-12-06 A1x amendment above (lines 185–190), line 97's
+  `Hono csrf()` is replaced in implementation by `originCheck` and Node `hostCheck` (`apps/server/src/pipeline.ts`).

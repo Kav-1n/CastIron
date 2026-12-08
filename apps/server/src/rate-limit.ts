@@ -36,15 +36,92 @@ async function hit(db: Db, key: string, start: number): Promise<number> {
   return row?.count ?? 1;
 }
 
+function parseStrictIpv4(text: string): string | null {
+  const parts = text.split('.');
+  if (parts.length !== 4) return null;
+  const octets: number[] = [];
+  for (const part of parts) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(part)) return null;
+    const n = Number(part);
+    if (n > 255) return null;
+    octets.push(n);
+  }
+  return octets.join('.');
+}
+
 /**
- * The per-IP limit on prelogin, login, register and recovery start: 10 requests per 60 s, shared across
- * the four endpoints. The IP is stored only as an HMAC.
+ * Maps a client address to its auth rate-limit bucket (§9.6, Q2V-1):
+ * - IPv4 and IPv4-mapped IPv6 (`::ffff:a.b.c.d` / `::ffff:xxxx:xxxx`) -> canonical IPv4 (`a.b.c.d`);
+ * - other IPv6 (compressed `::`, bracketed, mixed-case, or carrying a `%zone` suffix) -> its `/64`
+ *   prefix (`h0:h1:h2:h3::/64`);
+ * - invalid or empty input -> `raw` unchanged.
+ * Uses only Web-standard `URL` parsing so both the Cloudflare Worker and Node entries share one rule.
+ */
+export function rateLimitIpBucket(raw: string): string {
+  let text = raw.trim();
+  if (text === '') return raw;
+  if (text.startsWith('[') && text.endsWith(']')) text = text.slice(1, -1);
+
+  const v4 = parseStrictIpv4(text);
+  if (v4 !== null) return v4;
+
+  const zoneIdx = text.indexOf('%');
+  if (zoneIdx !== -1) {
+    const zone = text.slice(zoneIdx + 1);
+    if (zone === '' || zone.includes('%')) return raw;
+    text = text.slice(0, zoneIdx);
+  }
+
+  if (!text.includes(':') || !/^[0-9a-fA-F:.]+$/.test(text)) return raw;
+
+  let canonical: string;
+  try {
+    canonical = new URL(`http://[${text}]`).hostname.slice(1, -1);
+  } catch {
+    return raw;
+  }
+
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(canonical);
+  if (mapped !== null) {
+    const high = Number.parseInt(mapped[1] ?? '0', 16);
+    const low = Number.parseInt(mapped[2] ?? '0', 16);
+    return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
+  }
+
+  const halves = canonical.split('::');
+  const parseSide = (side: string | undefined): number[] =>
+    side === undefined || side === ''
+      ? []
+      : side.split(':').map((part) => Number.parseInt(part, 16));
+  const hextets =
+    halves.length === 1
+      ? parseSide(halves[0])
+      : (() => {
+          const left = parseSide(halves[0]);
+          const right = parseSide(halves[1]);
+          return [
+            ...left,
+            ...new Array<number>(Math.max(0, 8 - left.length - right.length)).fill(0),
+            ...right,
+          ];
+        })();
+
+  if (hextets.length !== 8) return raw;
+  return `${hextets
+    .slice(0, 4)
+    .map((h) => h.toString(16))
+    .join(':')}::/64`;
+}
+
+/**
+ * The per-IP limit on prelogin, login, register and recovery start: 10 requests per 60 s per IPv4 address
+ * or IPv6 /64 prefix, shared across the four endpoints. The bucket is stored only as an HMAC.
  */
 export function ipRateLimit(services: Services): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const now = services.now();
     const start = windowStart(now, IP_WINDOW_MS);
-    const key = await services.secrets.rateKey('ip', services.clientIp(c));
+    const key = await services.secrets.rateKey('ip', rateLimitIpBucket(services.clientIp(c)));
     const count = await hit(services.db, key, start);
     if (count > IP_LIMIT) {
       services.log({ level: 'warn', event: 'rate_limited', scope: 'ip' });

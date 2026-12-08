@@ -2,7 +2,7 @@
  * Signed-in account management flows (`B8.md` deliverable 6, `screens/account-settings-data.md`
  * §3.4–§3.9, `msg_9f62dcab0060`): `passphrase`, `kit`, `sessions`, `reset`, `delete`, `signout`.
  */
-import { useCallback, useEffect, useState, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { resetConfirmation } from '@castiron/core/sync';
 import { CheckCircle2, Laptop } from 'lucide-react';
@@ -291,10 +291,16 @@ export function SessionsFlow({ isOnline }: { readonly isOnline: boolean }) {
   const [confirmSession, setConfirmSession] = useState<AccountSession | null>(null);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
 
+  // The request in flight is cancelled when the screen goes away (or when the connection state changes), so a
+  // navigation never has to cancel it (WebKit reports that as a console error), and sign-out can abort it too.
+  const requests = useRef<AbortController | null>(null);
+
   const load = useCallback(async () => {
     setError(null);
-    const res = await listSessions();
+    const signal = requests.current?.signal;
+    const res = await listSessions(signal === undefined ? undefined : { signal });
     if (!res.ok) {
+      if (res.error === 'cancelled') return;
       setError(accountFailureCopy(res, 'session'));
       return;
     }
@@ -302,18 +308,20 @@ export function SessionsFlow({ isOnline }: { readonly isOnline: boolean }) {
   }, []);
 
   useEffect(() => {
-    if (!isOnline) return;
-    let active = true;
-    void listSessions().then((res) => {
-      if (!active) return;
-      if (!res.ok) {
-        setError(accountFailureCopy(res, 'session'));
-        return;
-      }
-      setSessions(res.sessions);
-    });
+    const controller = new AbortController();
+    requests.current = controller;
+    if (isOnline) {
+      void listSessions({ signal: controller.signal }).then((res) => {
+        if (controller.signal.aborted) return;
+        if (!res.ok) {
+          if (res.error !== 'cancelled') setError(accountFailureCopy(res, 'session'));
+          return;
+        }
+        setSessions(res.sessions);
+      });
+    }
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [isOnline]);
 
@@ -367,8 +375,10 @@ export function SessionsFlow({ isOnline }: { readonly isOnline: boolean }) {
                   <div className="flex min-w-0 items-start gap-3">
                     <Laptop className="mt-0.5 h-5 w-5 shrink-0 text-fg-muted" aria-hidden="true" />
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-fg">{session.deviceName}</span>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="min-w-0 max-w-full font-semibold [overflow-wrap:anywhere] text-fg">
+                          {session.deviceName}
+                        </span>
                         {session.current ? (
                           <span className="rounded-[var(--radius-full)] bg-surface-selected px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
                             This device

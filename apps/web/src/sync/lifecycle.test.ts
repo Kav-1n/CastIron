@@ -16,12 +16,15 @@ import {
   evaluateSync,
   isEngineLoaded,
   pauseSync,
+  releaseSyncHold,
   resumeSync,
   setLifecycleForTests,
   startSync,
   stopSync,
   syncNow,
 } from './lifecycle.ts';
+import { pendingLogEntries } from '../lib/log.ts';
+import { SYNC_LOCK } from './lock.ts';
 import { setIdentity, STATE } from './state.ts';
 import {
   DEFAULT_SYNC_STATUS,
@@ -30,6 +33,7 @@ import {
   setSyncStatus,
 } from './status.ts';
 import { getClientVersion, resetClientVersionForTests } from './shared.ts';
+import { createFakeLocks, type FakeLocks } from './test/locks.ts';
 
 function fakeEngine() {
   return {
@@ -223,5 +227,122 @@ describe('lifecycle', () => {
     await evaluateSync();
     expect(engine.startEngine).toHaveBeenCalledTimes(1);
     expect(await housekeepingRetryForeign()).toBe(false);
+  });
+});
+
+describe('the sync lock during an account operation (K52)', () => {
+  async function withLocks(): Promise<{ locks: FakeLocks; order: string[] }> {
+    const locks = createFakeLocks();
+    const order: string[] = [];
+    await setLifecycleForTests({ loadEngine, locks: () => locks });
+    engine.stopEngine.mockImplementation(() => {
+      order.push(`stopEngine held=${String(locks.held() !== null)}`);
+      return Promise.resolve();
+    });
+    await signIn();
+    await storeKey();
+    await evaluateSync();
+    return { locks, order };
+  }
+
+  it('steals the lock before the engine stops and keeps it until the resume', async () => {
+    const { locks, order } = await withLocks();
+    // Another tab leads.
+    let otherStolen = false;
+    void locks
+      .request(SYNC_LOCK, {}, () => new Promise<never>(() => undefined))
+      .catch(() => {
+        otherStolen = true;
+      });
+    await vi.waitFor(() => {
+      expect(locks.held()).not.toBeNull();
+    });
+    await pauseSync();
+    expect(order).toEqual(['stopEngine held=true']);
+    expect(otherStolen).toBe(true);
+    expect(locks.events.filter((e) => e.type === 'grant' && e.steal)).toHaveLength(1);
+    const hold = locks.held();
+    await evaluateSync();
+    expect(locks.held()).toBe(hold);
+    await resumeSync();
+    await vi.waitFor(() => {
+      expect(locks.held()).toBeNull();
+    });
+    expect(engine.startEngine).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases only at the last resume of nested pauses, and on a reset of the test seam', async () => {
+    const { locks } = await withLocks();
+    await pauseSync();
+    await pauseSync();
+    expect(locks.events.filter((e) => e.type === 'request' && e.steal)).toHaveLength(1);
+    await resumeSync();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(locks.held()).not.toBeNull();
+    await resumeSync();
+    await vi.waitFor(() => {
+      expect(locks.held()).toBeNull();
+    });
+    await pauseSync();
+    expect(locks.held()).not.toBeNull();
+    await setLifecycleForTests({ loadEngine });
+    await vi.waitFor(() => {
+      expect(locks.held()).toBeNull();
+    });
+  });
+
+  it('keeps the hold through stopSync until releaseSyncHold', async () => {
+    const { locks } = await withLocks();
+    await pauseSync();
+    await stopSync();
+    expect(locks.held()).not.toBeNull();
+    releaseSyncHold();
+    await vi.waitFor(() => {
+      expect(locks.held()).toBeNull();
+    });
+  });
+
+  it('logs a hold stolen by another operation and stays paused', async () => {
+    const { locks } = await withLocks();
+    await pauseSync();
+    const releaseOther = await new Promise<() => void>((granted) => {
+      let release = (): void => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      void locks.request(SYNC_LOCK, { steal: true }, () => {
+        granted(release);
+        return held;
+      });
+    });
+    await vi.waitFor(() => {
+      expect(pendingLogEntries().some((e) => e.code === 'lifecycle.holdLost')).toBe(true);
+    });
+    await evaluateSync();
+    expect(engine.startEngine).toHaveBeenCalledTimes(1);
+    await resumeSync();
+    releaseOther();
+    await vi.waitFor(() => {
+      expect(locks.held()).toBeNull();
+    });
+  });
+
+  it('without Web Locks, pauses and resumes as before', async () => {
+    await setLifecycleForTests({ loadEngine, locks: () => null });
+    await signIn();
+    await storeKey();
+    await evaluateSync();
+    await pauseSync();
+    expect(engine.stopEngine).toHaveBeenCalledTimes(1);
+    await resumeSync();
+    expect(engine.startEngine).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes no hold for a pause that was resumed before its queued step ran', async () => {
+    const { locks } = await withLocks();
+    void pauseSync();
+    await resumeSync();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(locks.events.filter((e) => e.steal)).toEqual([]);
+    expect(locks.held()).toBeNull();
+    expect(engine.stopEngine).not.toHaveBeenCalled();
   });
 });

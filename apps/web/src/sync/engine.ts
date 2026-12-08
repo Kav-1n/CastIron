@@ -1,7 +1,9 @@
 /**
  * The sync engine (ARCHITECTURE §7.1–7.5 with B3's follow-ups). It runs only in the leader tab: the one holding the
  * Web Lock `castiron-sync`, requested once and held for the tab's lifetime, so another tab takes over when the leader
- * closes or crashes (ADR-0007). An in-memory mutex keeps runs from overlapping inside the leader.
+ * closes or crashes (ADR-0007). An in-memory mutex keeps runs from overlapping inside the leader. An account
+ * operation in any tab steals the lock while it changes the identity, keys or database (K52, `lifecycle.ts`): the
+ * leader then steps down, aborts its request in flight and queues for the lock again behind the operation.
  *
  * A run pulls every page, then pushes at most 5 rounds (a `refetch` conflict pulls again before the next round).
  * Triggers: start-up, a local write (`dirty` on `castiron-sync`, debounced 2 s), `online`, the page becoming
@@ -29,7 +31,8 @@ import {
   type PushDeps,
 } from './push.ts';
 import { clearPendingBatch, getFlag, getIdentity, setIdentity, STATE } from './state.ts';
-import { getSyncStatus, type SyncAttentionCode, type SyncStatus } from './shared.ts';
+import { defaultLocks, SYNC_LOCK, type LockManagerLike } from './lock.ts';
+import { getSyncStatus, type SyncAttentionCode, type SyncState } from './shared.ts';
 import { publishSyncStatus, setStatusLeader } from './statusShare.ts';
 import {
   createTransport,
@@ -38,7 +41,7 @@ import {
   type TransportError,
 } from './transport.ts';
 
-export const SYNC_LOCK = 'castiron-sync';
+export { SYNC_LOCK, type LockManagerLike };
 export const DEBOUNCE_MS = 2000;
 export const INTERVAL_MS = 5 * 60 * 1000;
 export const BACKOFF_BASE_MS = 2000;
@@ -64,6 +67,26 @@ export const STATUS_COPY = {
 
 export type StatusCopyKey = keyof typeof STATUS_COPY;
 
+/**
+ * Status payload passed to the engine's internal `publish` helper. Unlike the persisted wire type
+ * `SyncStatus` (where `attentionCode` stays optional for older rows), every engine publish site must
+ * supply `attentionCode` explicitly: a typed {@link SyncAttentionCode} for `needsAttention`, and
+ * `null` for every other state.
+ */
+export type EngineStatusUpdate =
+  | {
+      readonly state: 'needsAttention';
+      readonly lastSyncAt: number | null;
+      readonly message: string;
+      readonly attentionCode: SyncAttentionCode;
+    }
+  | {
+      readonly state: Exclude<SyncState, 'needsAttention'>;
+      readonly lastSyncAt: number | null;
+      readonly message: null;
+      readonly attentionCode: null;
+    };
+
 /** Structured reason code paired with each `STATUS_COPY` message when publishing `needsAttention`. */
 export const STATUS_ATTENTION_CODES: Readonly<
   Record<StatusCopyKey, Exclude<SyncAttentionCode, 'other'>>
@@ -75,15 +98,6 @@ export const STATUS_ATTENTION_CODES: Readonly<
   badRequest: 'bad_request',
   forbidden: 'forbidden',
 };
-
-/** The part of `navigator.locks` the engine uses. */
-export interface LockManagerLike {
-  request(
-    name: string,
-    options: { signal?: AbortSignal },
-    callback: (lock: unknown) => Promise<unknown>,
-  ): Promise<unknown>;
-}
 
 export interface EngineDeps {
   readonly db?: () => CastironDb;
@@ -121,11 +135,6 @@ type Mode = 'full' | 'pushOnce';
 export function backoffDelay(attempt: number, random: () => number): number {
   const base = Math.min(BACKOFF_BASE_MS * 2 ** Math.min(attempt, 30), BACKOFF_MAX_MS);
   return Math.round(base * (1 - JITTER + 2 * JITTER * random()));
-}
-
-function defaultLocks(): LockManagerLike | null {
-  if (typeof navigator === 'undefined' || !('locks' in navigator)) return null;
-  return navigator.locks;
 }
 
 function hasDom(): boolean {
@@ -167,7 +176,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     return { db, transport, crypto: cryptoOf(), now, newBatchId };
   }
 
-  async function publish(db: CastironDb, status: Omit<SyncStatus, 'pending'>): Promise<void> {
+  async function publish(db: CastironDb, status: EngineStatusUpdate): Promise<void> {
     const pending = await db.outbox.count();
     await publishSyncStatus(db, { ...status, pending });
   }
@@ -225,6 +234,8 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     failure: PullFailure | TransportError,
   ): Promise<void> {
     const lastSyncAt = getSyncStatus().lastSyncAt;
+    // Aborted on purpose (stop at sign-out or teardown): not offline, nothing to retry, nothing to publish.
+    if (failure.kind === 'aborted') return;
     if (failure.kind === 'offline') {
       await publish(db, { state: 'offline', lastSyncAt, message: null, attentionCode: null });
       scheduleRetry();
@@ -519,6 +530,78 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     void run('full');
   }
 
+  /** Stops leading in this tab: timers, listeners and the leader flag. The caller handles the lock and the run. */
+  function resign(): void {
+    const wasLeader = leader;
+    leader = false;
+    if (debounceTimer !== null) clearTimeout(debounceTimer);
+    debounceTimer = null;
+    clearRetry();
+    stopInterval();
+    unsubscribe?.();
+    unsubscribe = null;
+    if (hasDom()) {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibility);
+    }
+    if (wasLeader) setStatusLeader(false);
+  }
+
+  /** Cancels the request in flight and refuses new ones until the current run has ended. */
+  async function quiesceRun(): Promise<void> {
+    const release = transport.quiesce();
+    try {
+      await running?.catch(() => undefined);
+    } finally {
+      release();
+    }
+    cache.current = null;
+  }
+
+  /**
+   * The lock was stolen (an account operation took it, K52): stop syncing at once, then queue for the lock again, so
+   * this tab may lead once the operation has released it. That run re-reads the identity before any request.
+   */
+  async function stepDown(): Promise<void> {
+    releaseLock = null;
+    abort = null;
+    resign();
+    log('info', 'sync', 'engine.stolen');
+    await quiesceRun();
+    // A stop() meanwhile ends it here; a stop() and start() meanwhile already queued a new request.
+    if (started && !lockRequested()) requestLock();
+  }
+
+  /** A function call, so the check after an await is not narrowed away: stop() and start() can run meanwhile. */
+  function lockRequested(): boolean {
+    return abort !== null;
+  }
+
+  function requestLock(): void {
+    if (locks === null) return;
+    const controller = new AbortController();
+    abort = controller;
+    let granted = false;
+    locks
+      .request(SYNC_LOCK, { signal: controller.signal }, () => {
+        // The signal withdraws a request only while it is queued: a grant called back after stop(), or after a
+        // stop() and start() queued a newer request, lets the lock go at once instead of holding it or leading with a
+        // lock whose steal would not make this engine step down.
+        if (abort !== controller) return Promise.resolve();
+        granted = true;
+        becomeLeader();
+        return new Promise<void>((resolve) => {
+          releaseLock = resolve;
+        });
+      })
+      .catch(() => {
+        // Before the grant: aborted by stop(). After it: stolen (the spec rejects the holder's request with an
+        // AbortError), unless stop() already ended this request.
+        if (granted && abort === controller) void stepDown();
+      });
+  }
+
   return {
     start() {
       if (started) return;
@@ -528,18 +611,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
         becomeLeader();
         return;
       }
-      const controller = new AbortController();
-      abort = controller;
-      locks
-        .request(SYNC_LOCK, { signal: controller.signal }, () => {
-          becomeLeader();
-          return new Promise<void>((resolve) => {
-            releaseLock = resolve;
-          });
-        })
-        .catch(() => {
-          // Aborted by stop() before the lock was granted.
-        });
+      requestLock();
     },
 
     async stop() {
@@ -549,22 +621,10 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       abort = null;
       releaseLock?.();
       releaseLock = null;
-      const wasLeader = leader;
-      leader = false;
-      if (debounceTimer !== null) clearTimeout(debounceTimer);
-      debounceTimer = null;
-      clearRetry();
-      stopInterval();
-      unsubscribe?.();
-      unsubscribe = null;
-      if (hasDom()) {
-        window.removeEventListener('online', onOnline);
-        window.removeEventListener('pagehide', onPageHide);
-        document.removeEventListener('visibilitychange', onVisibility);
-      }
-      if (wasLeader) setStatusLeader(false);
-      await running?.catch(() => undefined);
-      cache.current = null;
+      resign();
+      // Cancel the request in flight and refuse new ones until the run has ended, so none reaches the server after
+      // stop() returns (sign-out revokes the session next) and none is left for a navigation to cancel.
+      await quiesceRun();
     },
 
     requestSync() {

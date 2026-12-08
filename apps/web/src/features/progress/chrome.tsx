@@ -7,14 +7,12 @@ import {
   createContext,
   useContext,
   useMemo,
-  useState,
   type MouseEvent,
   type ReactNode,
 } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { AlertTriangle } from 'lucide-react';
 import type { DerivedState } from '@/db';
-import { todayDay, type Day } from '@/lib/dates';
 import { Button } from '@/ui/Button';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { COPY } from './copy';
@@ -75,11 +73,8 @@ export function useLocale(): string {
   return useMemo(() => deviceLocale(), []);
 }
 
-/** Today's `Day`, fixed for the life of the page (a page left open past midnight refreshes on its next visit). */
-export function useToday(): Day {
-  const [today] = useState(() => todayDay());
-  return today;
-}
+/** Today's `Day`, refreshing at local midnight and on tab wake-up via the shared hook. */
+export { useCurrentDay as useToday } from '@/lib/useCurrentDay';
 
 // --- sub-navigation and page shell ---------------------------------------------------------------------------
 

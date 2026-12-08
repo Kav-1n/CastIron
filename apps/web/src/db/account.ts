@@ -8,6 +8,7 @@ import { postData, postSync } from '../lib/broadcast.ts';
 import { log } from '../lib/log.ts';
 import { DEVICE_KEYS, removeStorage } from '../lib/storage.ts';
 import { resetBootSnapshot } from './bootSnapshot.ts';
+import { UPC_CACHE_PREFIX } from './dataRoutes.ts';
 import { deletedAt, TOMBSTONE_TTL_MS } from './housekeeping.ts';
 import { afterCommit, bumpLocalStores, bumpTableVersions } from './meta.ts';
 import { closeDb, getDb } from './open.ts';
@@ -116,18 +117,31 @@ export async function wipeSyncedStores(
   log('info', 'account', 'wipe', { keepPhotos: options.keepPhotos });
 }
 
+async function deleteUpcCaches(): Promise<void> {
+  try {
+    if (typeof caches === 'undefined') return;
+    const names = await caches.keys();
+    await Promise.allSettled(
+      names.filter((name) => name.startsWith(UPC_CACHE_PREFIX)).map((name) => caches.delete(name)),
+    );
+  } catch {
+    // Ignore missing or locked-down Cache Storage; the IndexedDB wipe is what matters.
+  }
+}
+
 /**
- * Deletes the whole database (photos, `foodCache`, `derived`, `diagnostics` and `keys` included) and every registered
- * `castiron.*` device key in `lib/storage.ts` `DEVICE_KEYS` (§5.3 "Sign out, remove data"). The key list comes from
- * the registry, so adding or removing a device key needs no change here. Other tabs get a `versionchange` event and
- * show the reload banner. The next start creates a new `nodeId`. Rejects when the delete fails (the caller shows the
- * error).
+ * Deletes the whole database (photos, `foodCache`, `derived`, `diagnostics` and `keys` included), every registered
+ * `castiron.*` device key in `lib/storage.ts` `DEVICE_KEYS`, and every `upc-*` Cache Storage bucket (§5.3 "Sign out,
+ * remove data"). The Workbox precache is kept so the app still loads offline. The key list comes from the registry, so
+ * adding or removing a device key needs no change here. Other tabs get a `versionchange` event and show the reload
+ * banner. The next start creates a new `nodeId`. Rejects when the database delete fails (the caller shows the error).
  */
 export async function deleteDatabase(): Promise<void> {
   closeDb();
   await Dexie.delete(DB_NAME);
   // removeStorage swallows the error where localStorage is missing or locked down; the database is what matters.
   for (const key of DEVICE_KEYS) removeStorage(key);
+  await deleteUpcCaches();
   resetPersistenceRequest();
   resetBootSnapshot();
 }

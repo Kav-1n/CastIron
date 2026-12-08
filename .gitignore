@@ -44,6 +44,8 @@ npm-debug.log*
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
+# private preview config (docs/deploy-cloudflare.md section 1); never committed
+apps/server/wrangler.preview.jsonc
 *.sqlite*
 castiron-*.tmp*
 apps/server/data/

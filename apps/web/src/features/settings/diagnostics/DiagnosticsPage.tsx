@@ -30,11 +30,13 @@ import { Select, type SelectOption } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { APP_VERSION, BUILD_HASH } from '../buildInfo';
+import { SETTINGS_COPY } from '../copy';
 import type { DiagnosticsSearch } from '../diagnosticsSearch';
 import { formatByteSize } from '../sections/StorageSettingsSection';
 import {
   buildDiagnosticsReport,
   resolveSyncAttentionCode,
+  truncateClockNodeId,
   truncateNodeId,
   type DiagnosticsCatalogSnapshot,
   type DiagnosticsFeatureFlags,
@@ -97,7 +99,7 @@ async function readSwSnapshot(waitingFlag: boolean): Promise<DiagnosticsSwSnapsh
   }
 }
 
-interface LoadedDiagnosticsData {
+export interface LoadedDiagnosticsData {
   readonly sw: DiagnosticsSwSnapshot;
   readonly storage: DiagnosticsStorageSnapshot;
   readonly catalog: DiagnosticsCatalogSnapshot;
@@ -113,14 +115,117 @@ interface LoadedDiagnosticsData {
   readonly logs: readonly DiagnosticRow[];
 }
 
+export async function collectDiagnosticsSnapshot(
+  options: {
+    readonly levelFilter?: LevelFilter;
+    readonly areaFilter?: string;
+    readonly updateWaiting?: boolean;
+  } = {},
+): Promise<LoadedDiagnosticsData> {
+  const { levelFilter = 'all', areaFilter = '', updateWaiting = false } = options;
+  const db = getDb();
+  const [sw, estimateRes, persistedMeta, catalogMeta, clockMeta, nodeIdMeta, logs] =
+    await Promise.all([
+      readSwSnapshot(updateWaiting),
+      typeof navigator !== 'undefined' &&
+      'storage' in navigator &&
+      typeof navigator.storage.estimate === 'function'
+        ? navigator.storage.estimate().catch(() => ({ usage: undefined, quota: undefined }))
+        : Promise.resolve({ usage: undefined, quota: undefined }),
+      getMeta(db, 'storagePersisted'),
+      getMeta(db, 'catalog'),
+      getMeta(db, 'clock'),
+      getMeta(db, 'nodeId'),
+      readDiagnostics({
+        limit: 100,
+        ...(levelFilter !== 'all' ? { level: levelFilter } : {}),
+        ...(areaFilter.trim() !== '' ? { area: areaFilter.trim() } : {}),
+      }),
+    ]);
+
+  const livePairs = await Promise.all(
+    SYNCED_TABLES.map(async (t) => [t, await countLive(t)] as const),
+  );
+  const [photosCount, foodCacheCount, diagnosticsCount, outboxCount, foreignCount, syncRows] =
+    await Promise.all([
+      db.photos.count(),
+      db.foodCache.count(),
+      db.diagnostics.count(),
+      db.outbox.count(),
+      db.foreign.count(),
+      db.syncState.bulkGet(['identity', 'cursor', 'pendingBatch']),
+    ]);
+
+  const counts: Record<string, number> = {};
+  for (const [t, c] of livePairs) counts[t] = c;
+  counts['photos'] = photosCount;
+  counts['foodCache'] = foodCacheCount;
+  counts['diagnostics'] = diagnosticsCount;
+
+  const identityVal = syncRows[0]?.value as
+    { readonly signedIn?: unknown; readonly dekGen?: unknown } | undefined;
+  const signedIn = identityVal?.signedIn === true;
+  const dekGen =
+    typeof identityVal?.dekGen === 'number' && Number.isFinite(identityVal.dekGen)
+      ? identityVal.dekGen
+      : null;
+
+  const cursorVal = syncRows[1]?.value;
+  const cursor =
+    typeof cursorVal === 'number' && Number.isSafeInteger(cursorVal) && cursorVal >= 0
+      ? cursorVal
+      : null;
+
+  const pendingBatchVal = syncRows[2]?.value as { readonly changes?: unknown } | undefined;
+  const pendingBatchCount = Array.isArray(pendingBatchVal?.changes)
+    ? pendingBatchVal.changes.length
+    : 0;
+
+  return {
+    sw,
+    storage: {
+      usageBytes:
+        typeof estimateRes.usage === 'number' && Number.isFinite(estimateRes.usage)
+          ? estimateRes.usage
+          : null,
+      quotaBytes:
+        typeof estimateRes.quota === 'number' && Number.isFinite(estimateRes.quota)
+          ? estimateRes.quota
+          : null,
+      persisted: persistedMeta ?? null,
+    },
+    catalog: {
+      source:
+        catalogMeta?.source === 'full' || catalogMeta?.source === 'fixtures'
+          ? catalogMeta.source
+          : catalogMeta
+            ? 'unknown'
+            : null,
+      release: catalogMeta?.release ?? null,
+      hashes: catalogMeta?.hashes ?? {},
+      loadedAt: catalogMeta?.loadedAt ?? null,
+    },
+    tableCounts: counts,
+    signedIn,
+    dekGen,
+    cursor,
+    outboxCount,
+    pendingBatchCount,
+    foreignCount,
+    clock: truncateClockNodeId(clockMeta),
+    nodeIdPrefix: truncateNodeId(nodeIdMeta),
+    logs,
+  };
+}
+
 /** The action message for every outcome of a forced update check. */
 const UPDATE_CHECK_MESSAGES = {
   waiting: 'An update is ready to install.',
-  upToDate: 'Castiron is up to date.',
+  upToDate: SETTINGS_COPY.updateCheck.upToDate,
   throttled: 'An update check just ran. Try again in a moment.',
-  offline: "You're offline. Check again when you're connected.",
-  unsupported: "Update checks aren't available in this browser.",
-  failed: "Couldn't check for updates right now.",
+  offline: SETTINGS_COPY.updateCheck.offline,
+  unsupported: SETTINGS_COPY.updateCheck.unsupported,
+  failed: SETTINGS_COPY.updateCheck.failed,
 } as const satisfies Record<UpdateCheckOutcome, string>;
 
 export function DiagnosticsPage() {
@@ -161,101 +266,10 @@ export function DiagnosticsPage() {
     };
   }, []);
 
-  const loadSnapshot = useCallback(async (): Promise<LoadedDiagnosticsData> => {
-    const db = getDb();
-    const [sw, estimateRes, persistedMeta, catalogMeta, clockMeta, nodeIdMeta, logs] =
-      await Promise.all([
-        readSwSnapshot(updateWaiting),
-        typeof navigator !== 'undefined' &&
-        'storage' in navigator &&
-        typeof navigator.storage.estimate === 'function'
-          ? navigator.storage.estimate().catch(() => ({ usage: undefined, quota: undefined }))
-          : Promise.resolve({ usage: undefined, quota: undefined }),
-        getMeta(db, 'storagePersisted'),
-        getMeta(db, 'catalog'),
-        getMeta(db, 'clock'),
-        getMeta(db, 'nodeId'),
-        readDiagnostics({
-          limit: 100,
-          ...(levelFilter !== 'all' ? { level: levelFilter } : {}),
-          ...(areaFilter.trim() !== '' ? { area: areaFilter.trim() } : {}),
-        }),
-      ]);
-
-    const livePairs = await Promise.all(
-      SYNCED_TABLES.map(async (t) => [t, await countLive(t)] as const),
-    );
-    const [photosCount, foodCacheCount, diagnosticsCount, outboxCount, foreignCount, syncRows] =
-      await Promise.all([
-        db.photos.count(),
-        db.foodCache.count(),
-        db.diagnostics.count(),
-        db.outbox.count(),
-        db.foreign.count(),
-        db.syncState.bulkGet(['identity', 'cursor', 'pendingBatch']),
-      ]);
-
-    const counts: Record<string, number> = {};
-    for (const [t, c] of livePairs) counts[t] = c;
-    counts['photos'] = photosCount;
-    counts['foodCache'] = foodCacheCount;
-    counts['diagnostics'] = diagnosticsCount;
-
-    const identityVal = syncRows[0]?.value as
-      { readonly signedIn?: unknown; readonly dekGen?: unknown } | undefined;
-    const signedIn = identityVal?.signedIn === true;
-    const dekGen =
-      typeof identityVal?.dekGen === 'number' && Number.isFinite(identityVal.dekGen)
-        ? identityVal.dekGen
-        : null;
-
-    const cursorVal = syncRows[1]?.value;
-    const cursor =
-      typeof cursorVal === 'number' && Number.isSafeInteger(cursorVal) && cursorVal >= 0
-        ? cursorVal
-        : null;
-
-    const pendingBatchVal = syncRows[2]?.value as { readonly changes?: unknown } | undefined;
-    const pendingBatchCount = Array.isArray(pendingBatchVal?.changes)
-      ? pendingBatchVal.changes.length
-      : 0;
-
-    return {
-      sw,
-      storage: {
-        usageBytes:
-          typeof estimateRes.usage === 'number' && Number.isFinite(estimateRes.usage)
-            ? estimateRes.usage
-            : null,
-        quotaBytes:
-          typeof estimateRes.quota === 'number' && Number.isFinite(estimateRes.quota)
-            ? estimateRes.quota
-            : null,
-        persisted: persistedMeta ?? null,
-      },
-      catalog: {
-        source:
-          catalogMeta?.source === 'full' || catalogMeta?.source === 'fixtures'
-            ? catalogMeta.source
-            : catalogMeta
-              ? 'unknown'
-              : null,
-        release: catalogMeta?.release ?? null,
-        hashes: catalogMeta?.hashes ?? {},
-        loadedAt: catalogMeta?.loadedAt ?? null,
-      },
-      tableCounts: counts,
-      signedIn,
-      dekGen,
-      cursor,
-      outboxCount,
-      pendingBatchCount,
-      foreignCount,
-      clock: clockMeta ?? null,
-      nodeIdPrefix: truncateNodeId(nodeIdMeta),
-      logs,
-    };
-  }, [areaFilter, levelFilter, updateWaiting]);
+  const loadSnapshot = useCallback(
+    () => collectDiagnosticsSnapshot({ levelFilter, areaFilter, updateWaiting }),
+    [areaFilter, levelFilter, updateWaiting],
+  );
 
   const refresh = useCallback(async () => {
     const next = await loadSnapshot();
