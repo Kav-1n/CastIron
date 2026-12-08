@@ -179,3 +179,75 @@ All 6 theme states exceed 3:1 by a wide margin (minimum 14.14:1).
 - **320 px reflow (100% text) & CLS:** Zero horizontal overflow at 320 px width (`overflowX: 0`, `minH: 68 px`, badges stay `40×40 px`), CLS `0.0184` during library load.
 - **No architecture / F1 pitfall regressions:** No `dexie` imports, no Zod/schema barrel leaks into eager chunks, no URL search-param changes, no WB-1/Numbers-light strings introduced, no existing test selectors renamed or moved.
 - **Unverified:** Real-iPhone Safari/standalone PWA rendering and Dynamic Type scaling remain **unverified** (Linux build server only).
+
+---
+
+## Re-review 1 (`74834ac`)
+
+**VERDICT: FIX NEEDED** — **0 blockers, 2 majors, 4 minors, 0 nits**
+
+Reviewed commit `74834ac` (merged with `ce6a4fe` at `0b20c0e` on `Kav1n/ui-glyphs-review`). All code, test, geometry-audit, layout, 200% text zoom, CSP, contrast, and bundle findings from the first review are cleanly fixed, and the redraw is a huge visual leap into Lucide's outline language (10 of 16 glyphs now PASS cleanly with 70–74% disc fill and open rings). However, **2 glyphs (`verticalPull` and `extension`) still FAIL label-free recognition** (majors), and **4 glyphs (`hinge`, `horizontalPush`, `horizontalPull`, `mobility`) remain WEAK** at 32–40 px (minors).
+
+### 1. First-review items 1–8 status (with break-test evidence)
+
+| # | Original item | Status | Evidence |
+|---|---|---|---|
+| 1 | Major: all 16 glyphs failed quality bar | **Partly fixed** | 10/16 now PASS in crisp Lucide outline style (`r >= 2` open rings, `rx="2"` plates, 19–20 u centered, 70–74% disc fill); 2 FAIL (`verticalPull`, `extension`) and 4 WEAK (`hinge`, `horizontalPush`, `horizontalPull`, `mobility`). See per-glyph table below. |
+| 2 | Major: 200% text zoom inflated `rem` discs to 80 px and clipped row pills | **Fixed** | `MovementGlyph.tsx:72-76` now uses `h-[32/40/56px] w-[32/40/56px]`; `ExercisesPage.tsx:246-261` uses `flex-wrap`, `min-w-0`, `wrap-anywhere`. **Break-test:** temporarily restoring `h-10 w-10` and `shrink-0` non-wrapping caused `e2e/training-glyphs.spec.ts` to fail both 390 px and 320 px 200%-text tests (`scrolls 4..138 px`, `spills out of the row`); reverted cleanly. |
+| 3 | Major: desktop E2E clicked already-selected row 0; duplicate `library-detail-1440x900.png` | **Fixed** | `e2e/training-glyphs.spec.ts:79-114` picks the first row with a different `data-glyph`, asserts the split-pane `h2` and badge change, then navigates directly to `/train/exercises/$id` at 1440×900. All 19 author PNGs in `.shots/UI-glyphs/` have 19 unique MD5 hashes. **Break-test:** commenting out `updateSearch({ selected: ex.id })` in `ExercisesPage.tsx:238` failed line 94 (`heading '90/90 Hamstring' not found`); reverted cleanly. |
+| 4 | Major: geometry audit blind spots & 1 u head exception | **Fixed** | Extracted to `movementGlyphAudit.ts` (test-only; absent from production bundle) with segment-level spacing (`MIN_CENTRE_GAP = 3.7`, no neck exception), `r >= 2`, `4×4` rects with `rx="2"`, `>= 30°` joints, `>= 19` extent, and `(12, 12) ± 0.5` centering. **Break-test:** mutating 6 glyphs (`rx="0"`, `r=0`, `extent 12`, `11.31°` joint, intra-path subpath `gap 3`, curl touching-ring `gap 1.5`) triggered 9 Vitest failures catching every fault class; reverted cleanly. **Independent parser second opinion** (`/tmp/audit-glyphs-r1.mjs`, upgraded copy of our scratch parser): **0 errors** across all 16 glyphs (`67–203 B` body, `196–332 B` total, `maxDim 19.0–20.0 u`, `minGap 3.70–4.36 u`, `ctr` within `0.5 u` of `(12, 12)`). |
+| 5 | Minor: `bg-surface-raised` disc blended into list rows | **Fixed** | `MovementGlyph.tsx:90` now uses `bg-surface-sunken` + `border-line`. Verified exact contrast ratios across all 6 theme states: `text-fg` on `surface-sunken` **15.16–21.00:1** (`16.68:1` Today Dark, `21.00:1` Today Dark HC, `15.16:1` Light, `18.87:1` Light HC, `16.45:1` Dark, `19.33:1` Dark HC); `border-default` vs `raised` `1.40–5.94:1`. |
+| 6 | Minor: equipment inconsistency & floating bodies | **Fixed** | Unified outline grammar (`movementGlyphs.ts:29-34`); `horizontalPush` and `legIsolation` rest directly on their bench/seat posts; `generic` uses `rx="2"` rounded-rect plates. |
+| 7 | Nit: missing story → test table | **Fixed** | Added in `docs/notes/UI-glyphs.md:108-112`. |
+| 8 | Nit: React keys without index | **Fixed** | `${String(index)}-...` keys in `MovementGlyph.tsx:53-54`. |
+
+### 2. Per-glyph verdict (`74834ac` at 1x, 2x, and next to Lucide)
+
+Reviewer independent renders (all from `74834ac`, zero external requests, `bg-surface-sunken` + `border-line`, `32/26`, `40/33`, `56/47` px):
+- `.shots/UI-glyphs-review/r1-sheet-1x.png` & `.shots/UI-glyphs-review/r1-sheet-2x.png` (all 6 theme states)
+- `.shots/UI-glyphs-review/r1-lucide-strip.png` (6 Lucide icons at 2 px absolute stroke vs 6 Castiron glyphs)
+- `.shots/UI-glyphs-review/r1-zoom-grid.png` (4× zoomed 24×24 grid beside 32/40/56 px discs)
+
+| Glyph ID | Verdict | Fill @ 40 px (W×H) | Assessment & concrete redraw fix (for WEAK / FAIL) |
+|---|---|---|---|
+| `squat` | **PASS** | 74% × 72% | Front-view back squat with rounded-rect barbell plates, open-ring head above, knees out; reads cleanly at 32–56 px and matches Lucide's density. |
+| `hinge` | **WEAK** | 67% × 72% | Sound profile RDL mechanics, but the `r=3` plate ring is larger than the `r=2` head and sits tightly under the chest/knee while the head floats high at `(19, 4)`, reading slightly like a wheelbarrow/unicycle at 32 px. **Fix:** bring the head down along the torso's spinal line (`~(18.5, 6.5)`) and shift the plate slightly lower/forward at shin level (or use `r=2.5` with a short bar sleeve). |
+| `lunge` | **PASS** | 57% × 72% | Crisp split-squat profile with upright torso, 90° front knee, trailing rear knee, and hand-on-hip cue; unmistakable at 32–56 px. |
+| `horizontalPush` | **WEAK** | 72% × 72% | Mixing a side-profile body with a front-view two-plate barbell clusters three ovals/rings on the right (`rect` plate directly above the `r=2` head), reading cluttered/pipe-like at 32 px. **Fix:** keep one consistent perspective — either draw one end-on `r=3` plate ring directly over the vertical lockout arm on the side-profile bench lifter, or draw the whole bench press symmetrically head-on (two arms pressing a horizontal barbell above centered head and bench pad). |
+| `verticalPush` | **PASS** | 74% × 74% | Symmetrical front-view overhead lockout in a high `Y` with open-ring dumbbells above the head; immediately distinct from `raise` at 32 px. |
+| `horizontalPull` | **WEAK** | 72% × 58% | Reaching forward to a tiny handle tick keeps the low seated silhouette looking like a person at a laptop or a stapler at 32–40 px. **Fix:** draw the **finish (pulled-back)** row pose — elbow pulled behind the upright torso, forearm extending forward to a clear handle + vertical cable-stack stroke at the right edge (`x=21.5`). |
+| `verticalPull` | **FAIL** | 70% × 72% | **Major:** Closed symmetrical pentagon (`(6,4)->(3,11)->(8,16)->(16,16)->(21,11)->(18,4)`) with the head ring trapped dead center reads as a **shield, ceiling lamp, or trophy** at 32, 40, and 56 px (confirmed by author's own open issue). **Fix:** break the closed shield — keep the wide bar at `y=4`, draw angled arms gripping the bar down to shoulders around `y=11..12`, place the open-ring head *above* the shoulders between the forearms (`y=7..8`), and draw a torso + two parted/bent legs below (a classic pull-up/pulldown silhouette matching the two-legged front-view canon of `squat`/`verticalPush`/`carry`/`raise`). |
+| `carry` | **PASS** | 67% × 72% | Clean front-view farmer's carry with distinct open-ring kettlebells + top handles and striding legs; reads well at 32–56 px. |
+| `core` | **PASS** | 72% × 50% | Crisp centered forearm plank, instantly readable at 32–56 px. *(Optional polish: mirror horizontally so it faces right like the other profile figures.)* |
+| `conditioning` | **PASS** | 62% × 70% | Energetic open-ring runner, balanced and crisp beside Lucide's `person-running`. |
+| `mobility` | **WEAK** | 70% × 58% | Smooth quarter-circle ramp (`A8 8`) with a floating circle at `(19.5, 6)` reads like a **ski jump / ramp with a sun / italic `i`** even at 56 px. **Fix:** articulate the hip and shoulder joints explicitly (flat legs, lifted chest to a clear shoulder joint, straight arm angled slightly forward to the floor, head closer along the gaze line) or switch to a clearer standing side-bend / seated stretch silhouette with unmistakable human limbs. |
+| `curl` | **PASS** | 48% × 74% | Standing profile with clear separated elbow bend and open-ring dumbbell (`minGap 4.00 u`); huge improvement and readable at 32–56 px. |
+| `extension` | **FAIL** | 46% × 74% | **Major:** Equal-weight vertical body (`x=8`), nearly straight diagonal arm (`(8,10)->(12,15)->(16,17.5)`), and vertical cable (`x=16, y=17.5..2`) fuse into **`°N` (capital letter N with a circle on top-left)** at 32, 40, and 56 px. **Fix:** redraw as an **overhead dumbbell triceps extension** (elbow pointed straight up beside the open-ring head, forearm dropping behind/over to an open-ring dumbbell — unmistakable silhouette, zero letter ambiguity), or bend the pushdown elbow sharply (vertical upper arm, horizontal forearm, clearly separated/angled pulley line) so the strokes cannot form an `N`. |
+| `raise` | **PASS** | 74% × 74% | Balanced front-view lateral raise with open-ring dumbbells at shoulder height; crisp at 32–56 px and cleanly distinct from `verticalPush`. |
+| `legIsolation` | **PASS** | 70% × 72% | Seated profile resting directly on the seat post, bracing arm, extended leg lifting an open-ring ankle pad; reads cleanly at 32–56 px. |
+| `generic` | **PASS** | 70% × 46% | Clean Lucide-native dumbbell with `4×12` `rx="2"` rounded-rect plates; sits seamlessly beside Lucide's `Dumbbell`. |
+
+**Family & Lucide parity (`.shots/UI-glyphs-review/r1-lucide-strip.png`):** Excellent. The 2 px absolute stroke, open rings, rounded-rect plates, sunken disc fill, and 70–74% disc occupancy now match Lucide's weight, airiness, and visual presence across Light, Light HC, Dark, and Dark HC at both 1x and 2x. Fixing the 2 FAIL glyphs (`verticalPull`, `extension`) — and ideally sharpening the 4 WEAK ones (`hinge`, `horizontalPush`, `horizontalPull`, `mobility`) — will bring the entire 16-glyph family to shippable quality.
+
+### 3. Unchanged rules & targeted check results
+
+| Check | Result |
+|---|---|
+| `npx prettier --check` on all 9 redraw files (`cb31848..74834ac`) | PASS |
+| `LINT_BASE=ce6a4fe npm run lint:changed` | PASS (9 files) |
+| `npm run typecheck` | PASS (server, web, core, data, root, e2e) |
+| `npx vitest run` (`movementGlyphs.test.ts`, `MovementGlyph.test.tsx`, `MovementGlyph.integration.test.tsx`, `training-logger.test.tsx`, `--maxWorkers=2`) | PASS (4 files, 96 tests: 62 + 24 + 3 + 7) |
+| `npm run build && npm run check:bundle` | PASS — initial route **186.85 KB** gzip (`13.15 KB` headroom); clean `ce6a4fe` scratch build also measured **186.85 KB** (`13.15 KB` headroom) → **+0.00 KB** growth |
+| Lazy glyph chunk check | `ExerciseDetailView-BBUs5C6T.js` is the sole chunk containing glyph data (**5,897 B** gzip, `+1.49 KB` over 4,367 B base, well under 3 KB target); `movementGlyphAudit.ts` is absent from `dist/assets/` |
+| Stroke 2 px at every size | Verified in code (`glyphStrokeWidth`: `1.846` @ 26 px, `1.455` @ 33 px, `1.021` @ 47 px → `2.00 px`), unit tests, and independent parser |
+| CSP & inline styles | `apps/web/public/_headers`, `apps/web/src/ui/`, and `e2e/support/test.ts` untouched; 0 inline styles / `dangerouslySetInnerHTML` in production code; 0 CSP violations on Chromium and WebKit |
+| `e2e/training-glyphs.spec.ts` (`desktop-chromium`, `--workers=1`) | PASS (4 passed, 39.0s) |
+| `e2e/training-glyphs.spec.ts` (`iphone-webkit`, `nice -n 10 --workers=1`) | PASS (3 passed, 1 skipped, 1.5m) |
+
+### 4. Three outside 200%-text problems verified on clean `ce6a4fe`
+
+Verified by checking out `ce6a4fe` cleanly in a detached scratch worktree (`/tmp/ce6a4fe-check`, removed after probing) with zero UI-glyphs changes (`git diff ce6a4fe...HEAD -- apps/web/src/app/ apps/web/src/features/training/components/MuscleMap.tsx apps/web/src/features/training/exercises/ExerciseDetailPage.tsx` is 0 lines):
+
+1. **`MuscleMap.tsx` horizontal overflow at 200% text:** Confirmed pre-existing on `ce6a4fe` — `document.documentElement.scrollWidth - window.innerWidth` measured **21 px** at 390 px width and **56 px** at 320 px width (exact match to author's figures). Route to Training / `P2-polish` or `UI-refresh`.
+2. **`ExerciseDetailPage.tsx` app bar back-link overlap at 200% text:** Confirmed pre-existing on `ce6a4fe` — the `"Exercises"` back link text right edge (`205 px`) overlaps `<h1>` left edge (`159 px` at 390 px → **46 px overlap**; `139 px` at 320 px → **66 px overlap**). Route to Training / `P2-polish` or `UI-refresh`.
+3. **`Shell.tsx` bottom navigation (`aria-label="Bottom navigation"`) label collisions at 200% text:** Confirmed pre-existing on `ce6a4fe` (`apps/web/src/app/Shell.tsx:450-452` uses a `grid-cols-5` bar completely untouched by UI-glyphs, so 5 doubled-text labels collide in 78 px / 64 px cells). Route to Shell / `UI-refresh`.
