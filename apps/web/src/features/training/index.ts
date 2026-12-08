@@ -11,6 +11,7 @@
 import type { GymSettings, ProgramTemplate, TableRecord } from '@castiron/core/schema';
 import { Dumbbell } from 'lucide-react';
 import type { FeatureContributions } from '@/app/contributions';
+import { pushToast } from '@/ui/Toast';
 import {
   ActiveWorkoutSlotHost,
   EquipmentSettingsHost,
@@ -44,12 +45,19 @@ export const contributions: FeatureContributions = {
       icon: Dumbbell,
       order: 40,
       run: async (ctx) => {
-        const { startOrResumeScheduledWorkout } = await import('./programs/actions');
-        const result = await startOrResumeScheduledWorkout();
-        if (result.kind === 'started') {
-          await ctx.navigate(`/train/workout/${result.workout.id}`);
-        } else {
-          await ctx.navigate('/train');
+        try {
+          const { startOrResumeScheduledWorkout } = await import('./programs/actions');
+          const result = await startOrResumeScheduledWorkout();
+          if (result.kind === 'started') {
+            await ctx.navigate(`/train/workout/${result.workout.id}`);
+          } else {
+            await ctx.navigate('/train');
+          }
+        } catch (err) {
+          pushToast({
+            variant: 'error',
+            message: err instanceof Error ? err.message : 'Could not start workout.',
+          });
         }
       },
     },

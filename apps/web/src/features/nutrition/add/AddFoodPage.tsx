@@ -5,13 +5,14 @@
  * A row's `+` logs the food at its usual (or default) amount in one tap; tapping the row opens the serving picker in
  * place of the list. Every log is one write with one Undo toast (`logEntries`).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { ListPlus, X } from 'lucide-react';
+import { ListPlus, ScanBarcode, X } from 'lucide-react';
 import {
   buildSnapshot,
   customLoggable,
   defaultServing,
+  foodLabelPlausibility,
   rankFrequent,
   rankRecent,
   recipeLoggable,
@@ -41,6 +42,9 @@ import {
   type EntryPlacement,
 } from '../data';
 import { foodCount } from '../format';
+import { retryableLazy } from '../lazyChunk';
+import type { OffPickExtra } from '../off/extra';
+import { OffSearchBoundary } from '../off/OffSearchBoundary';
 import {
   ADD_TABS,
   SEARCH_PARAM_MAX,
@@ -48,14 +52,24 @@ import {
   type AddFoodSearch,
   type AddTab,
 } from '../routes';
+import { SCAN_TRIGGER, SCAN_TRIGGER_LABEL } from '../scan/copy';
+import { markScanOpener, takeScanFocusBack } from '../scan/focusBack';
 import { getSearchClient, type SearchHit } from '../search/client';
 import { useFoodUsage, useResolvedUsage, type ResolvedUsage } from '../usage';
+import { CheckLabelBanner } from '../library/CheckLabelFix';
+import { LIBRARY_COPY } from '../library/copy';
+import { barcodeFromFoodKey } from '../library/foods/barcode';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { DiaryErrorBoundary } from '../diary/DiaryPage';
+import { ASK_AI_BUTTON_NAME, ASK_AI_BUTTON_TEXT } from '../ask-ai/copy';
+import { LINK_BUTTON_CLASSES } from '../ask-ai/linkButton';
 import { MultiAdd } from './MultiAddPanel';
 import { QuickAddForm } from './QuickAddForm';
 import { ServingPicker } from './ServingPicker';
+
+/** The Open Food Facts name search (B5b-1): its own chunk, loaded when a search has text. */
+const OffSearchChunk = retryableLazy(() => import('../off/OffSearch'));
 
 export const CATALOG_LOADING_TEXT =
   'Food database is loading… You can still quick add or create custom foods.';
@@ -113,14 +127,16 @@ interface Picking {
   readonly opener: HTMLElement | null;
   /** The section the picker opened for; a new `?section=` closes it. */
   readonly sectionId: string | null;
+  /** From an Open Food Facts result: the check-the-label flag and the banner over the picker (B5b-1). */
+  readonly extra?: OffPickExtra | undefined;
 }
 
 interface ListContext {
   readonly where: string;
   readonly energyUnit: EnergyUnit;
   readonly numbersLight: boolean;
-  readonly onLog: (food: LoggableFood, choice: ServingChoice) => void;
-  readonly onOpen: (food: LoggableFood, choice: ServingChoice) => void;
+  readonly onLog: (food: LoggableFood, choice: ServingChoice, extra?: OffPickExtra) => void;
+  readonly onOpen: (food: LoggableFood, choice: ServingChoice, extra?: OffPickExtra) => void;
   readonly onLogMeal: (name: string, items: readonly NutritionSnapshot[]) => void;
 }
 
@@ -201,6 +217,8 @@ function SearchTab({
   context,
   onQuickAdd,
   onMultiAdd,
+  onScan,
+  fallbackReturnTo,
   inputHost,
 }: {
   /** The URL's `q`. */
@@ -210,6 +228,10 @@ function SearchTab({
   readonly context: ListContext;
   readonly onQuickAdd: () => void;
   readonly onMultiAdd: () => void;
+  /** Opens the barcode scanner (B5b-1). */
+  readonly onScan: () => void;
+  /** This page's own address, for "Fix → save as my food" on an Open Food Facts result. */
+  readonly fallbackReturnTo: string;
   readonly inputHost: React.RefObject<HTMLDivElement | null>;
 }) {
   const catalog = useCatalogStatus();
@@ -224,6 +246,12 @@ function SearchTab({
   } | null>(null);
   const [failed, setFailed] = useState(false);
   const trimmed = query.trim();
+  const scanHost = useRef<HTMLSpanElement | null>(null);
+
+  // Closing the scanner by going back lands here again: the Scan button takes focus back.
+  useEffect(() => {
+    if (takeScanFocusBack()) scanHost.current?.querySelector('button')?.focus();
+  }, []);
 
   useEffect(() => {
     if (trimmed === '') return;
@@ -292,6 +320,17 @@ function SearchTab({
         >
           Add several at once
         </Button>
+        <span ref={scanHost} className="contents">
+          <Button
+            variant="soft"
+            size="sm"
+            aria-label={SCAN_TRIGGER_LABEL}
+            leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
+            onPress={onScan}
+          >
+            {SCAN_TRIGGER}
+          </Button>
+        </span>
       </div>
       {failed ? <Banner variant="warning">{SEARCH_UNAVAILABLE_TEXT}</Banner> : null}
       {trimmed === '' ? (
@@ -335,6 +374,13 @@ function SearchTab({
             )}
           </RowList>
         </>
+      )}
+      {trimmed === '' ? null : (
+        <OffSearchBoundary>
+          <Suspense fallback={null}>
+            <OffSearchChunk query={trimmed} fallbackReturnTo={fallbackReturnTo} context={context} />
+          </Suspense>
+        </OffSearchBoundary>
       )}
     </div>
   );
@@ -474,7 +520,15 @@ async function loadMine(): Promise<MineData> {
   };
 }
 
+const LIBRARY_PATH: Readonly<Record<MineFilter, string>> = {
+  all: '/food/library/foods',
+  custom: '/food/library/foods',
+  recipes: '/food/library/recipes',
+  meals: '/food/library/meals',
+};
+
 function MineTab({ context }: { readonly context: ListContext }) {
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<MineFilter>('all');
   const [data, setData] = useState<MineData | null>(null);
 
@@ -515,6 +569,26 @@ function MineTab({ context }: { readonly context: ListContext }) {
         value={filter}
         onChange={setFilter}
       />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          onPress={() => {
+            void navigate({ href: `${LIBRARY_PATH[filter]}/new` });
+          }}
+        >
+          {LIBRARY_COPY.newByFilter[filter]}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onPress={() => {
+            void navigate({ href: LIBRARY_PATH[filter] });
+          }}
+        >
+          {LIBRARY_COPY.openLibrary}
+        </Button>
+      </div>
       {data === null ? (
         <LoadingSkeleton lines={3} />
       ) : count === 0 ? (
@@ -593,8 +667,15 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
   const chooseMode = (mode: QuickMode): void => {
     setModeChoice({ mode, key: stateKey });
   };
+  // `{ focusAskAi: true }` (Ask your AI's Not now and Back) puts focus on the Ask AI link when the Quick tab opens.
+  const askAiLink = useRef<HTMLAnchorElement | null>(null);
+  const focusAskAi = locationState.focusAskAi === true;
+  useEffect(() => {
+    if (focusAskAi) askAiLink.current?.focus();
+  }, [focusAskAi, stateKey]);
 
   const closeHref = search.returnTo ?? `/food/${day}`;
+  const askAiHref = `/food/${day}/ask-ai${sectionId === null ? '' : `?section=${encodeURIComponent(sectionId)}`}`;
   const addHref = useCallback(
     (next: { readonly q?: string | undefined; readonly tab?: AddTab | undefined }): string => {
       const params = new URLSearchParams();
@@ -618,6 +699,13 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
     },
     [navigate, addHref, searchTab],
   );
+  const openScan = (): void => {
+    const params = new URLSearchParams();
+    if (search.section) params.set('section', search.section);
+    const text = params.toString();
+    markScanOpener();
+    void navigate({ href: `/food/${day}/scan${text === '' ? '' : `?${text}`}` });
+  };
   const openMultiAdd = (): void => {
     setPicking(null);
     void navigate({
@@ -657,17 +745,20 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
     where: day === today ? where : `${where}, ${dayLabel}`,
     energyUnit,
     numbersLight,
-    onLog: (food, choice) => {
+    onLog: (food, choice, extra) => {
       const snapshot = buildSnapshot(food, choice);
       if (!snapshot) {
         pushToast({ message: CANT_LOG_TEXT, variant: 'neutral' });
         return;
       }
-      void log([{ snapshot, placement: placement(sectionId) }], sectionId);
+      void log(
+        [{ snapshot, placement: placement(sectionId, extra?.flags ? { flags: extra.flags } : {}) }],
+        sectionId,
+      );
     },
-    onOpen: (food, choice) => {
+    onOpen: (food, choice, extra) => {
       const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setPicking({ food, initial: choice, opener, sectionId });
+      setPicking({ food, initial: choice, opener, sectionId, extra });
     },
     onLogMeal: (name, items) => {
       const group = { id: crypto.randomUUID(), label: name };
@@ -702,11 +793,36 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
         numbersLight={numbersLight}
         isPending={pending}
         headingLevel={isDesktop ? 3 : 2}
+        {...(picking.extra?.banner
+          ? // An Open Food Facts result brings its own banner: check the label when needed, and the ODbL line.
+            { banner: picking.extra.banner }
+          : picking.food.source !== 'custom' &&
+              foodLabelPlausibility(picking.food.per)?.checkLabel === true
+            ? {
+                banner: (
+                  <CheckLabelBanner
+                    source={{
+                      name: picking.food.name,
+                      brand: picking.food.brand,
+                      barcode: barcodeFromFoodKey(picking.food.foodKey),
+                      per: picking.food.per,
+                      portions: picking.food.portions,
+                      gPerMl: picking.food.gPerMl,
+                    }}
+                    entryId={null}
+                    returnTo={addHref({ q: search.q, tab })}
+                  />
+                ),
+              }
+            : {})}
         onCancel={closePicker}
         onSubmit={(snapshot, id) => {
-          void log([{ snapshot, placement: placement(id) }], id).then((ok) => {
-            if (ok) closePicker();
-          });
+          const flags = picking.extra?.flags;
+          void log([{ snapshot, placement: placement(id, flags ? { flags } : {}) }], id).then(
+            (ok) => {
+              if (ok) closePicker();
+            },
+          );
         }}
       />
     );
@@ -738,6 +854,8 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
               setTab('quick');
             }}
             onMultiAdd={openMultiAdd}
+            onScan={openScan}
+            fallbackReturnTo={addHref({ q: search.q, tab: search.tab })}
           />
         </TabPanel>
         <TabPanel id="recent" className="pt-3">
@@ -764,7 +882,6 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
           <MineTab context={context} />
         </TabPanel>
         <TabPanel id="quick" className="flex flex-col gap-4 pt-3">
-          {/* B5c adds its Ask AI button at the end of this row. */}
           <div className="flex flex-wrap items-center gap-2" data-quick-mode-row>
             <SegmentedControl<QuickMode>
               aria-label="Quick add mode"
@@ -775,6 +892,28 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
               value={quickMode}
               onChange={chooseMode}
             />
+            <a
+              ref={askAiLink}
+              href={askAiHref}
+              aria-label={ASK_AI_BUTTON_NAME}
+              className={LINK_BUTTON_CLASSES}
+              data-ask-ai-link
+              onClick={(event) => {
+                // A plain click goes through the router; a modified click keeps the browser's own link behaviour.
+                if (
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
+                void navigate({ href: askAiHref });
+              }}
+            >
+              {ASK_AI_BUTTON_TEXT}
+            </a>
           </div>
           {quickMode === 'multi' ? (
             <MultiAdd

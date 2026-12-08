@@ -1,0 +1,73 @@
+Task K24-shell: make the WebKit focus tests in e2e/shell.spec.ts reliable, and fix the app if focus return is really broken.
+
+Read AGENTS.md first (rules for workers, server environment, server CPU rules), then the K24 row in docs/KNOWN_ISSUES.md.
+
+Where you work
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/k24-shell-focus
+- Branch: Kav1n/k24-shell-focus, created from the integration branch at 5afbc45. npm ci has already run.
+- Commit on this branch with clear messages (fix(shell): ..., test(e2e): ...), then push: git push origin HEAD:Kav1n/k24-shell-focus
+- Never rewrite history or force-push. Do not touch other worktrees.
+
+Server facts
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4957
+- E2E runs against the production build: npm run build (it also builds the data bundles), then the specs. The Playwright
+  config serves the build. Never start a dev server for E2E. Rebuild after every app code change before an E2E run.
+- Heavy runs go through the shared queue: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example
+  heavy.sh timeout 3600 npm run ci. Heavy means the full gate, a Playwright run of more than one spec file, coverage
+  and every repeat or flake loop (--repeat-each). Start heavy runs in the background and check the log with a one-shot
+  timer of about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+- A single test or a single spec file without --repeat-each does not need the queue. Use --workers=1 or 2, never more.
+  Vitest stays at --maxWorkers=2. Run long WebKit runs under nice -n 10 and every long command under timeout.
+- The machine is shared and often busy (load 30 or more). Timing races show up here first, which is useful for this task.
+
+The problem (K24, as seen on the server)
+1. shell.spec.ts:133 "returns focus to opener on Escape and Close for Command Palette (main and button)" fails in
+   iphone-webkit even alone with --workers=1 on 5afbc45: after Ctrl+K from <main>, Escape leaves the palette open
+   (toBeHidden at line 151 times out). The palette closes on Escape through onKeyDownCapture on a div inside the Modal
+   (apps/web/src/app/CommandOverlays.tsx, about lines 84-108). The SearchInput takes focus through autoFocus a little
+   later in iphone-webkit, so an Escape pressed before focus arrives goes nowhere.
+2. The coordinator added await expect(paletteSearch).toBeFocused() after each toBeVisible of paletteSearch (4 places).
+   iphone-webkit then passed, but desktop-webkit failed 2 out of 2 at line 171: after typing "Today" and Escape, the
+   sidebar Add button is not focused ("received inactive"). That edit is not on your branch; redo it if you need it.
+3. A probe with the same steps in desktop-webkit, plus focusin/focusout logging and a continuous requestAnimationFrame
+   loop, passed: focus went from the search input to body and then to the Add button within about 90 ms. So focus return
+   may depend on frames being produced. apps/web/src/ui/focusRestore.ts restoreFocusAfterModalClose waits two nested
+   rAFs, and React Aria's FocusScope restores in a rAF. This is a guess, not verified.
+4. restoreFocusAfterModalClose gives up when focus is inside any [aria-modal="true"], [data-ui="dialog"] or
+   [data-ui="sheet"] at the moment it runs. If the closing palette is still mounted then, nothing returns focus later.
+5. shell.spec.ts:92 (desktop-webkit, Keyboard shortcuts): at the end, after ? and then Close, the Add button is not
+   focused ("received inactive"). It failed in gates under load and passed alone. The ? command in
+   apps/web/src/app/commands.tsx (about line 376) calls setShortcutsOpener inside a setShortcutsOpen updater; updaters
+   can run during render and twice in StrictMode. Check whether that matters.
+
+What to do
+1. Find the root cause of each failure, with evidence (logs, traces, a probe). Probes go in /tmp or the gitignored
+   .shots/ directory, or in a temporary spec file that you delete before you commit.
+2. If focus return is really broken for users (focus lands on body after a dialog or the palette closes in WebKit or
+   Safari, which fails WCAG 2.4.3), fix the app so focus returns reliably without depending on frame timing, for example
+   by finishing the restore once the overlay has actually unmounted. Keep the exports of focusRestore.ts unchanged
+   (restoreFocusAfterModalClose, useRestoreFocus, CloseFocusMode, UseRestoreFocusOptions), because ModalDialog,
+   AlertDialog, Sheet and several features use them.
+3. Where a failure is only a test race, fix the test by waiting on observable state (focus, visibility, values). No
+   fixed sleeps, no retries, no skips, no raised timeouts, and no weaker assertions.
+4. Keep behaviour the same in desktop-chromium. The initial route may grow by at most 0.2 KB gzip (npm run
+   check:bundle after a build). No new dependencies.
+
+Allowed paths
+- apps/web/src/ui/focusRestore.ts and its test; apps/web/src/app/commands.tsx and apps/web/src/app/CommandOverlays.tsx
+  and their tests; e2e/shell.spec.ts; docs/notes/K24-shell.md.
+- If the fix needs any other file, ask the coordinator first and wait for the answer.
+
+Done when
+1. The root cause of each failure is in the note, with the evidence.
+2. Each of the two tests passes alone with --workers=1 in desktop-webkit and iphone-webkit, at least 3 runs each.
+3. The whole of e2e/shell.spec.ts passes in all three projects with --repeat-each=5 --workers=2, run through heavy.sh,
+   with no failures.
+4. Unit tests for every app change pass, and npm run lint:changed, npm run typecheck and npm run format:check are clean.
+5. The full gate passes: heavy.sh timeout 3600 npm run ci. If a WebKit test fails in a spec you didn't touch, rerun it
+   alone with --workers=1 and report both runs.
+6. docs/notes/K24-shell.md has the outcome, files changed, commands run with results, decisions and why, open issues
+   and follow-ups. Commit it with the fix and push.
+
+Report with worker_done: the root cause, the fix, and the gate results, in three sentences, plus the final commit hash.

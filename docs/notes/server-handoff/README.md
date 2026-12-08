@@ -50,3 +50,22 @@ Default ports: B6b-1 4930, B6b-2 4990, B7b 4970, B7c 4935, B8 4995.
 - Lines to change: `b6a-rereview1-brief.txt` lines 3 (worktree path), 5–10 (port and load), 73 and 75 (env and port).
   The four dispatch briefs: steps 1 (`npm ci`) and 3 (`E2E_PORT`) under "Setup, in this order". `f2-brief-template.txt`
   lines 13 and 15.
+
+## Server-era briefs (`server/`)
+The server coordinator's briefs, as sent, kept here so reviewers and any later coordinator can read them from the
+integration branch: `git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/<file>`. They already
+use the server's bash lines, ports and CPU rules.
+
+| File | What it is |
+|---|---|
+| `review-server-template.txt` | The review brief template. Fill `{ID}`, `{TITLE}`, `{AUTHOR_NOTE}`, `{WTNAME}`, `{HEAD}`, `{BASE}`, `{BASE_NOTE}`, `{PORT}`, `{KNOW}`, `{EAGER}` and `{BUNDLE_NOTE}`. It has the 2026-12-07 22:55 rule: a reviewer skips the full CI when the author's final gate ran on the same app code. |
+| `b6a-rereview1-server.txt`, `b6a-fix-round2.txt`, `b6a-rereview2-server.txt`, `b6a-fix-round3.txt` | B6a re-review 1 (claude-opus), fix round 2 (gemini-4-neon) with the coordinator's rulings on its 7 issues, re-review 2 (claude-opus; PASS with 1 minor and 1 nit), then fix round 3 (gemini-4-neon) for those two after the merge, with targeted checks only. |
+| `b7c-review-server.txt`, `b7c-fix-round1.txt`, `b7c-rereview1-server.txt` | B7c review (gemini-4-neon), fix round 1 (claude-sonnet) with rulings on its 12 issues, then re-review 1 (gemini-4-neon). |
+| `b5c-review-server.txt`, `b5c-fix-round1.txt`, `b5c-rereview1-server.txt`, `b5c-fix-round2.txt`, `b5c-rereview2-server.txt` | B5c review (gemini-4-neon), fix round 1 (claude-sonnet) with rulings on its 7 issues, re-review 1 (gemini-4-neon) with targeted checks only, fix round 2 (claude-sonnet): the last quadratic regexes, a character sweep test, JavaScriptCore timings; then re-review 2 (gemini-4-neon): its own sweep, JavaScriptCore timings and an old-versus-new output diff. |
+| `b5b1-review-server.txt`, `b5b1-fix-round1.txt`, `b5b1-rereview1-server.txt` | B5b-1 review (gemini-4-neon), then fix round 1 (claude-sonnet) with rulings on its 12 issues, then re-review 1 (gemini-4-neon, targeted checks; it also judges the two nutrition-off iphone-webkit tests that failed under load). |
+| `b5b2-review-server.txt`, `b5b2-fix-round1.txt`, `b5b2-rereview1-server.txt` | B5b-2 review (gemini-4-neon), fix round 1 (claude-sonnet) with rulings on its 8 issues, then re-review 1 (gemini-4-neon); from fix round 1 on, fix rounds and re-reviews skip the full CI (the coordinator's CI on the merged result is the pre-merge gate). |
+| `b5b-1-server.txt`, `b5b-2-server.txt`, `b5c-server.txt` | The server re-dispatches of the three F2 nutrition tasks after the laptop restart (resume from each WIP snapshot), sent with the laptop dispatch briefs above. |
+| `b8-dispatch.txt`, `b6b-1-dispatch.txt`, `b7b-dispatch.txt` | The three F2 tasks dispatched stacked on B6a's branch at `2fc94e0` (from `mk_f2.py`). |
+| `b6b-2-dispatch.txt` | B6b-2, dispatched stacked on B6b-1's branch at its note commit `bbb69cb` while B6b-1's CI and review run (from `mk_f2.py --stacked B6b-1`). |
+| `b6b1-review-server.txt` | B6b-1 review (claude-sonnet), run in parallel with B6b-1's final CI on the note commit `bbb69cb`: targeted checks only, the approved out-of-scope files, B6b-2's seams and the `schemeState` merge-unit question. |
+| `k24-shell-brief.txt`, `bnd-preload-brief.txt`, `srv-heavy-queue.txt` | K24-shell (WebKit focus tests), BND-preload (Vite preload lists) and SRV-heavy-queue (the shared heavy-run queue). |

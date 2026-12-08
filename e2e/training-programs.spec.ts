@@ -384,4 +384,120 @@ test.describe('Training programs, onboarding ON-3, schedule, progression & PG-8'
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Barbell Bench Press' })).toHaveCount(0);
   });
+
+  test('[PG-3] finishing today weekday program workout advances Up next on /train to the next scheduled day', async ({
+    page,
+  }) => {
+    test.slow();
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const todayWd = now.getDay();
+    const tomorrowWd = (todayWd + 1) % 7;
+    const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const tomorrowShort = new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(
+      tomorrowDate,
+    );
+
+    const routineAId = '00000000-0000-4000-8000-00000000b691';
+    const routineBId = '00000000-0000-4000-8000-00000000b692';
+    const programId = '00000000-0000-4000-8000-00000000b693';
+
+    await seedRecords(page, {
+      ...RETURNING_USER,
+      routines: [
+        {
+          id: routineAId,
+          name: 'Weekday Day A',
+          folder: 'Test Split',
+          notes: '',
+          archived: false,
+          exercises: [
+            {
+              key: '00000000-0000-4000-8000-00000000b694',
+              exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+              supersetGroup: null,
+              restSec: null,
+              notes: '',
+              sets: [
+                {
+                  kind: 'working',
+                  reps: { min: 5, max: 5 },
+                  load: { value: 60, unit: 'kg' },
+                  rir: 2,
+                  durationSec: null,
+                  distance: null,
+                },
+              ],
+              progression: { rule: 'double', increment: null },
+            },
+          ],
+        },
+        {
+          id: routineBId,
+          name: 'Weekday Day B',
+          folder: 'Test Split',
+          notes: '',
+          archived: false,
+          exercises: [
+            {
+              key: '00000000-0000-4000-8000-00000000b695',
+              exerciseId: 'fx:Barbell_Squat',
+              supersetGroup: null,
+              restSec: null,
+              notes: '',
+              sets: [
+                {
+                  kind: 'working',
+                  reps: { min: 5, max: 5 },
+                  load: { value: 80, unit: 'kg' },
+                  rir: 2,
+                  durationSec: null,
+                  distance: null,
+                },
+              ],
+              progression: { rule: 'double', increment: null },
+            },
+          ],
+        },
+      ],
+      programs: [
+        {
+          id: programId,
+          name: 'Weekday Split',
+          templateId: null,
+          routineIds: [routineAId, routineBId],
+          schedule: { type: 'weekdays', days: [todayWd, tomorrowWd] },
+          startDay: todayStr,
+          endedDay: null,
+          active: true,
+          deloadEveryWeeks: null,
+          schemeState: {},
+        },
+      ],
+    });
+
+    await page.goto('/train');
+    await waitForCatalogReady(page);
+    await page.waitForLoadState('networkidle');
+
+    // Start today's scheduled Weekday Day A
+    const startA = page.getByRole('button', { name: 'Start Weekday Day A' });
+    await expect(startA).toBeVisible();
+    await startA.click();
+    await expect(page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/);
+
+    // Finish the workout from the logger
+    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(page).toHaveURL(/\/train$/);
+    await page.waitForLoadState('networkidle');
+
+    // Today's workout is done -> Up next moves to tomorrow's scheduled Weekday Day B!
+    await expect(
+      page.getByText(new RegExp(`Up next · ${tomorrowShort}`, 'i')).first(),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Weekday Day B' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Weekday Day A' })).toHaveCount(0);
+  });
 });

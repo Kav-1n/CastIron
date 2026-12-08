@@ -370,6 +370,8 @@ export interface EntryEditSheetProps {
   readonly onDelete: (entry: DiaryEntryRecord) => void;
   /** Extra buttons beside Delete in both editors (B5b-2 passes "Fix food values" here). */
   readonly extraActions?: ReactNode;
+  /** A notice above the editor, below the badges (B5b-2 passes the \"Check the label\" warning here). */
+  readonly banner?: ReactNode;
 }
 
 export function EntryEditSheet({
@@ -384,6 +386,7 @@ export function EntryEditSheet({
   locale,
   onDelete,
   extraActions,
+  banner,
 }: EntryEditSheetProps) {
   const [deletedId, setDeletedId] = useState<string | null>(null);
   if (!entry) return null;
@@ -427,6 +430,7 @@ export function EntryEditSheet({
           ) : null}
         </div>
         <EntryBadgeNotes kinds={kinds} />
+        {banner}
         <ReadOnlyGuard isReadOnly={isReadOnly}>
           {food ? (
             <FoodEntryEditor key={entry.id} food={food} {...editorProps} />

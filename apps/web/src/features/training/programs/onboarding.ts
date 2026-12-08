@@ -179,7 +179,10 @@ export function patchOnboardingProgramSettings(
  * Returns `programTemplateOps(...)` ops only when `decision === 'use'`; returns `[]` for `Not now`
  * and `Skip`. Performs all reads before returning and never writes `settings` or `targets`.
  */
-export async function commitOnboardingProgram(value: unknown): Promise<readonly WriteOp[]> {
+export async function commitOnboardingProgram(
+  value: unknown,
+  context?: { readonly units?: SettingsFields['units'] },
+): Promise<readonly WriteOp[]> {
   if (!isOnboardingProgramCommitted(value) || value.decision !== 'use') {
     return [];
   }
@@ -192,13 +195,14 @@ export async function commitOnboardingProgram(value: unknown): Promise<readonly 
   ]);
 
   const { updatedProfile } = buildOnboardingGymProfile(draft, settings.gyms);
+  const massUnit = context?.units?.mass ?? settings.units.mass;
   const built = programTemplateOps({
     templateId: draft.templateId,
     startDay: todayDay(),
     gym: updatedProfile,
     lookup,
     activeProgram,
-    massUnit: settings.units.mass,
+    massUnit,
   });
   return built.ops;
 }

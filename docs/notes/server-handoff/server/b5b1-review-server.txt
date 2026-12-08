@@ -1,0 +1,79 @@
+Task: B5b-1 review (independent; read-only except docs/notes/B5b-1-review.md).
+
+You are the independent reviewer of task B5b-1 (barcode scan, Open Food Facts lookup and name search). The author is from the Claude family: claude-sonnet-5-5-high started it on the Windows laptop, it was stopped at the server move, and a Claude worker finished it on this server (Orca lists the resume as claude-opus-5-5). Your task file is
+docs/task-specs/reviews/B5b-1-review.md; read docs/task-specs/reviews/_feature-review-common.md first and do everything
+in both. Where your task file names a C:/Users/... worktree or a placeholder, use these:
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b5b1-scan
+- Branch: Kav1n/b5b1-scan (HEAD a3ffa1d)
+- Base for the diff: b594681. Review git diff b594681...HEAD plus git log b594681..HEAD; the author merged integration into the branch twice (523c07d with 15be32f, 6642de8 with b594681), so this diff is exactly what B5b-1 adds. The branch started at bebb9a5.
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4958
+  (npm ci has already run in this worktree; use port 4958.) There is no scripts/env.ps1 step and no PowerShell rule
+  here. Build the fixture data bundles with npm run data:ensure if the app or E2E needs them.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+  1. Heavy runs wait in one shared queue for both projects on this server. Run your full gate, every Playwright run of
+     more than one spec file, coverage runs and repeat or flake loops through
+     /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+     runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place
+     in the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer
+     of about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+  2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+  3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed
+     lints only the files changed against the integration branch, and the typecheck is incremental.
+  4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+     --project=desktop-chromium otherwise.
+  5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+     Never start a dev server for E2E.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process.
+- If a WebKit test times out in a spec B5b-1 doesn't touch, rerun that test alone with --workers=1 and report both
+  runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Integration skips
+  the body-photos Blob tests in Linux WebKit (K30).
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths; ESLint ignores .shots/). Where your
+  task file asks you to copy a spec to "the OS temp dir", use /tmp. Commit only docs/notes/B5b-1-review.md, as
+  `docs(notes): B5b-1 review`, then push the branch: git push origin HEAD:Kav1n/b5b1-scan
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- The author's commits: 8f37245 (core barcode helpers), 9e5b849 (the zxing-wasm decode worker), 880d422 (a wip
+  snapshot of uncommitted laptop work taken at the server move; it was not CI-checked on its own, so review the code it
+  adds as carefully as the rest), 523c07d (merge of integration 15be32f), 8d7929b (lint and typecheck fixes), 5eb9337
+  (OFF stubs, the EAN-13 y4m fixture, the manual-entry spec), 409a6b6 (scanner copy out of the initial bundle), 1c54634
+  (OFF name search E2E, the fake-camera spec, phone shots), 58efbb1 (OffSearch and returnTo tests, the hand-off note),
+  6ee17ea (prettier), 4ce70dc (the OFF offline test waits for background loads), 6642de8 (merge of integration
+  b594681) and a3ffa1d (Final CI in docs/notes/B5b-1.md). The dispatch the author worked from is
+  docs/notes/server-handoff/b5b-1-dispatch.txt.
+- The author's numbers, which are claims for you to check, not facts: the full gate on 4ce70dc passed format, lint,
+  typecheck, unit (176 files, 3,190 passed, 3 skipped), test:scripts, build and check:bundle, npm audit exit 0, and E2E
+  had 506 passed, 40 skipped and 3 failed. On the merged code 6642de8: format, typecheck, test:scripts and lint:changed
+  pass.
+- The 3 E2E failures were WebKit timeouts in specs B5b-1 doesn't touch (K24): nutrition-diary.spec.ts:174 and
+  nutrition-links.spec.ts:32 (desktop-webkit) passed alone; shell.spec.ts:133 (iphone-webkit) failed 2 of 2 alone at
+  load 24 and passed alone at load 15. A separate task (K24-shell) is fixing shell.spec.ts:133. Other K24 cases seen on
+  this server: shell.spec.ts:92 and nutrition-edit.spec.ts:56 (desktop-webkit under load). Report what you see; they
+  are not B5b-1 findings.
+- Console-guard allowance: allowedConsoleErrors [/openfoodfacts\.org/] in two describe blocks only (nutrition-scan.spec.ts
+  "Open Food Facts failures", nutrition-off.spec.ts "failures and the shared throttle"), because the browser logs the
+  deliberate 404, 503 and aborted OFF fetches. Judge whether it is as narrow as that reason needs.
+- Declared differences, not findings by themselves (the note's "Spec versus code" section): todayDay() instead of
+  today(); the name search is a lazy component (off/OffSearch.tsx) instead of off/search.ts; extra files
+  scan/focusBack.ts, scan/eagerCopy.ts, off/consent.ts and off/extra.ts; the OFF fixtures were composed in the live
+  shape, not recorded; the fake-camera .y4m is written to <tmp>/castiron-b5b1-fake-camera/ instead of
+  test-results/fixtures/ (Playwright empties test-results/ after the spec has loaded). For focus item 11, check that
+  location instead: deleting the file regenerates it, and git ls-files lists no .y4m or other binary. Judge each on its
+  merits and flag one only if it breaks a requirement or hurts the user.
+- Live shape check (the author couldn't do it): if this server can reach world.openfoodfacts.org, send one product
+  request and one search request with the exact fields list in off/api.ts (curl with a descriptive User-Agent such as
+  "Castiron review (shape check)"; no more than a few requests in total) and compare them with
+  e2e/fixtures/nutrition/off/*.json. A difference is a finding only if the mapper would mishandle it. If the host
+  can't be reached, mark the check unverified.
+- B5c (Ask your AI, in review) and B5b-2 (food library, building) also edit nutrition routes.tsx and
+  add/AddFoodPage.tsx; the coordinator resolves those merges, so overlap is not a finding. B5b-2 owns
+  /food/library/foods/new: until it merges, Create custom food lands on the not-found page (the E2E tests assert only
+  the URL).
+- Bundle rule: B5b-1 may add at most 1.5 KB gzip to the initial route. The author measured 184.09 KB at integration 15be32f (b594681 has the same app code) and 185.30 KB with B5b-1 (+1.21 KB). Rerun npm run check:bundle at a3ffa1d and compare.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

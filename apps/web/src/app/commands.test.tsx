@@ -449,6 +449,52 @@ describe('app/commands (PL-7, WCAG 2.1.4)', () => {
     expect(reopenedSearch).toHaveValue('');
   });
 
+  it('closes the Command Palette and the shortcuts dialog on Escape pressed on the page behind them (K24)', async () => {
+    render(
+      <CommandProvider pathname="/today" navigate={() => {}}>
+        <button type="button">Trigger</button>
+      </CommandProvider>,
+    );
+    // Hidden from assistive tech while a dialog is open, hence `hidden: true`.
+    const trigger = screen.getByRole('button', { name: 'Trigger', hidden: true });
+
+    // WebKit moves focus into the dialog a moment after it appears: Escape then lands on the page behind it.
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    await screen.findByLabelText('Search commands and actions');
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument();
+    });
+
+    fireEvent.keyDown(trigger, { key: '?' });
+    await screen.findByRole('heading', { name: 'Keyboard shortcuts' });
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('returns focus to the opener after the palette closes, on <main> after a navigating action (K24)', async () => {
+    const user = userEvent.setup();
+    render(
+      <CommandProvider pathname="/today" navigate={() => {}}>
+        <button type="button">Trigger</button>
+        <main tabIndex={-1}>Content</main>
+      </CommandProvider>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Trigger' });
+    trigger.focus();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    await screen.findByLabelText('Search commands and actions');
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Command palette' })).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
+  });
+
   it('matches Mod+K and Mod+Z on non-Latin layouts via code without breaking Dvorak', async () => {
     const undoSpy = vi.fn();
     render(

@@ -44,6 +44,55 @@ export function mainLiftForExerciseId(exerciseId: ExerciseId): MainLift | null {
   return null;
 }
 
+export type GzclpTier = 't1' | 't2';
+
+/** Canonical 5/3/1 main lift per program day index modulo routine count (0..3). */
+export const DAY_531_MAIN_LIFTS: readonly MainLift[] = ['squat', 'bench', 'deadlift', 'ohp'];
+
+/** Canonical GZCLP T1/T2 lifts per program day index modulo routine count (0..3). */
+export const DAY_GZCLP_TIERS: readonly { readonly t1: MainLift; readonly t2: MainLift }[] = [
+  { t1: 'squat', t2: 'bench' },
+  { t1: 'ohp', t2: 'deadlift' },
+  { t1: 'bench', t2: 'squat' },
+  { t1: 'deadlift', t2: 'ohp' },
+];
+
+/**
+ * Matches a 5/3/1 slot by exercise against the program day's canonical main lift (never by slot index).
+ * Returns `null` for assistance slots, swapped substitutes, or unmatched days.
+ */
+export function resolve531MainLiftForDay(
+  programDayIndex: number | null,
+  routinesCount: number,
+  exerciseId: ExerciseId,
+): MainLift | null {
+  if (programDayIndex === null || routinesCount <= 0) return null;
+  const daySlot = ((programDayIndex % routinesCount) + routinesCount) % routinesCount;
+  const expected = DAY_531_MAIN_LIFTS[daySlot];
+  if (!expected) return null;
+  return mainLiftForExerciseId(exerciseId) === expected ? expected : null;
+}
+
+/**
+ * Matches a GZCLP slot by exercise against the program day's canonical T1/T2 lifts (never by slot index).
+ * Returns `null` for T3 accessories, swapped substitutes, or unmatched days.
+ */
+export function resolveGzclpTierForDay(
+  programDayIndex: number | null,
+  routinesCount: number,
+  exerciseId: ExerciseId,
+): { readonly tier: GzclpTier; readonly lift: MainLift } | null {
+  if (programDayIndex === null || routinesCount <= 0) return null;
+  const daySlot = ((programDayIndex % routinesCount) + routinesCount) % routinesCount;
+  const expected = DAY_GZCLP_TIERS[daySlot];
+  if (!expected) return null;
+  const lift = mainLiftForExerciseId(exerciseId);
+  if (!lift) return null;
+  if (lift === expected.t1) return { tier: 't1', lift };
+  if (lift === expected.t2) return { tier: 't2', lift };
+  return null;
+}
+
 export function isLowerBodyMainLift(lift: MainLift): boolean {
   return LOWER_BODY_LIFTS.has(lift);
 }

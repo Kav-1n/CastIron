@@ -38,11 +38,13 @@ import { buildExerciseExposures, computeWorkoutSlotTarget } from '../progression
 import {
   advance531OnWorkoutComplete,
   advanceGzclpOnWorkoutComplete,
-  mainLiftForExerciseId,
   readSchemeState531,
   readSchemeStateGzclp,
+  resolve531MainLiftForDay,
+  resolveGzclpTierForDay,
   week531ForDayIndex,
   type CompletedGzclpSlot,
+  type GzclpTier,
 } from '../progression/schemes';
 import { getActiveProgram, routineToPutInput } from '../routines/data';
 import { validateRoutineSizeGuard } from '../routines/sizeGuard';
@@ -313,8 +315,8 @@ export async function startOrResumeScheduledWorkout(
     return { kind: 'started', workout: active[0] };
   }
 
-  const program = await getActiveProgram();
-  const upNext = resolveUpNext(program, todayDay(now));
+  const [program, allWorkouts] = await Promise.all([getActiveProgram(), listAll('workouts')]);
+  const upNext = resolveUpNext(program, todayDay(now), undefined, allWorkouts);
   if (upNext) {
     const routine = await getRecord('routines', upNext.routineId);
     if (routine && !routine.deleted) {
@@ -506,20 +508,42 @@ export async function advanceProgramOnWorkoutFinish(
   let nextSchemeState: Record<string, unknown> = { ...program.schemeState };
   let changed = false;
 
-  // 1. Rotation cursor advance
-  const rotationNext = buildRotationAdvanceSchemeState(program, workout.day);
+  // 1. Rotation cursor advance (sets cursor = workout.programDayIndex + 1)
+  const rotationNext = buildRotationAdvanceSchemeState(
+    program,
+    workout.day,
+    workout.programDayIndex,
+  );
   if (rotationNext) {
     nextSchemeState = { ...nextSchemeState, ...rotationNext };
     changed = true;
   }
 
-  // 2. 5/3/1 cycle advance (non-deload only)
+  // 2. 5/3/1 cycle advance (non-deload only; matches main lift against the day's canonical lift)
   const state531 = readSchemeState531(nextSchemeState);
   if (state531 && program.templateId === '531') {
+    const matchedMainSlotKeys = new Set(
+      workout.exercises
+        .filter(
+          (slot) =>
+            resolve531MainLiftForDay(
+              workout.programDayIndex,
+              program.routineIds.length,
+              slot.exerciseId,
+            ) !== null,
+        )
+        .map((slot) => slot.key),
+    );
     const completedExIds = [
       ...new Set(
         sets
-          .filter((s) => !s.deleted && s.completedAt !== null && s.kind === 'working')
+          .filter(
+            (s) =>
+              !s.deleted &&
+              s.completedAt !== null &&
+              s.kind === 'working' &&
+              matchedMainSlotKeys.has(s.exerciseKey),
+          )
           .map((s) => s.exerciseId),
       ),
     ];
@@ -535,16 +559,19 @@ export async function advanceProgramOnWorkoutFinish(
     }
   }
 
-  // 3. GZCLP T1/T2 stage advance (non-deload only)
+  // 3. GZCLP T1/T2 stage advance (non-deload only; matches T1/T2 by exercise against the day's definition)
   const stateGzclp = readSchemeStateGzclp(nextSchemeState);
   if (stateGzclp && program.templateId === 'gzclp' && !workout.isDeload) {
     const gzclpSlots: CompletedGzclpSlot[] = [];
-    for (let i = 0; i < Math.min(2, workout.exercises.length); i += 1) {
-      const slot = workout.exercises[i];
-      if (!slot) continue;
-      const lift = mainLiftForExerciseId(slot.exerciseId);
-      if (!lift) continue;
-      const tier = i === 0 ? 't1' : 't2';
+    const matchedTiers = new Set<GzclpTier>();
+    for (const slot of workout.exercises) {
+      const matched = resolveGzclpTierForDay(
+        workout.programDayIndex,
+        program.routineIds.length,
+        slot.exerciseId,
+      );
+      if (!matched || matchedTiers.has(matched.tier)) continue;
+      matchedTiers.add(matched.tier);
       const slotWorkingSets = sets
         .filter(
           (s) =>
@@ -558,9 +585,8 @@ export async function advanceProgramOnWorkoutFinish(
           load: s.weight ? { value: Number(toKg(s.weight).toFixed(2)), unit: 'kg' as const } : null,
           reps: s.reps,
         }));
-      // Preserve stored unit when evaluating against liftState.load (both convert via toKg inside evaluateGzclpSlotSuccess).
       if (slotWorkingSets.length > 0) {
-        gzclpSlots.push({ tier, lift, workingSets: slotWorkingSets });
+        gzclpSlots.push({ tier: matched.tier, lift: matched.lift, workingSets: slotWorkingSets });
       }
     }
     const res = advanceGzclpOnWorkoutComplete(stateGzclp, {

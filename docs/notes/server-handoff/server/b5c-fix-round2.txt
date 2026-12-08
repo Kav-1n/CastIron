@@ -1,0 +1,41 @@
+B5c fix round 2. Re-review 1 (docs/notes/B5c-review.md, section "Re-review 1", commit c56d19d on your branch Kav1n/b5c-ask-ai, by gemini-4-neon) says FIX NEEDED: 0 blocker, 1 major, 1 minor and 1 nit. Issues 2 to 7 of the first review are FIXED; issue 1 (quadratic regexes) is PARTLY FIXED. Fix the 3 issues below. Read "Re-review 1" in full first: each issue has the file:line, the evidence (Node timings on 10,000-character inputs) and an exact fix. Your task file is docs/task-specs/B5c.md with _feature-common.md and _build-common.md, and docs/notes/B5c.md is your hand-off note. Their rules and the fix round 1 brief (docs/notes/server-handoff/server/b5c-fix-round1.txt on the integration branch) still hold where this brief doesn't replace them.
+
+Server facts (you run on the Linux build server; these replace every Windows instruction in the spec files):
+- Your worktree is /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b5c-ask-ai, branch Kav1n/b5c-ask-ai, HEAD c56d19d. npm ci has run there.
+- Every bash session first runs: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4961
+- Don't merge the integration branch into yours (the coordinator has merged B7c and B6a into it locally; neither touches your files, and merge-tree is clean).
+- Push after each meaningful commit: git push origin HEAD:Kav1n/b5c-ask-ai. Never rewrite or force-push history.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server: every full npm run ci, full E2E run, Playwright run of more than one spec file, coverage run and repeat or flake loop goes through /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh. This round needs none of them (see Testing).
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. While building, check only what changed: npm run lint:changed, npm run typecheck (incremental after its first run), the unit tests of the files you touch, and single E2E specs (one spec file per run).
+4. Run WebKit runs under nice -n 10, and only where a check needs Safari behaviour; use --project=desktop-chromium otherwise.
+5. E2E runs against one production build: npm run build once, then the specs. Never start a dev server for E2E.
+6. Kill only processes you started. Never kill by pattern or port (no pkill, killall or fuser -k). If a Playwright worker hangs after the last test, kill that PID only after checking that /proc/<pid>/cwd is inside your worktree. If a stray process holds your port, tell the coordinator.
+
+What to fix:
+1. [major] Three regexes in packages/core/src/text/assistant-reply.ts still backtrack quadratically: NAME_SPLIT (:423), TRAILING_PUNCTUATION (:426) and the two trailing-tail regexes in startsOrEndsWithAmount (:505-506), at 199 to 1,211 ms on 10,000-character inputs.
+   - Required outcome: no input up to ASK_AI_REPLY_MAX characters makes extractAssistantFoodLines super-linear, in V8 and in Safari's engine (JavaScriptCore). This is the third pass at this class of bug, so close it for good rather than patching the three shapes the review found.
+   - Fix the three regexes. The review's lookbehind guards are fine (the app targets Safari 18.4+, ADR-0001, and the file already uses lookbehinds); a small reverse-scan helper is fine too. Check TRAILING_BRACKET_GROUP as the review describes.
+   - Then audit every regex in assistant-reply.ts for the same shape: a quantified run with no left guard, followed by something that can fail ($, a lookahead or a later token). List each regex you checked and the verdict in your note.
+   - Add a sweep test so the next regex change can't bring the bug back: for each character that appears in a quantified character class in the file (at least . ! ? … - – — − , ; : ( ) [ ] | ~ * _ x ×, space, tab, no-break space and a digit), time these shapes, loose and fenced in a ``` block: c repeated to fill the input then 'a'; '1 g ' + run + 'a'; 'a' + run + ' 1 g a'; 'a' + run + '(x 1 g a'. Add the review's new shapes to quadraticBefore as well. Keep the sweep's run time reasonable (one warm-up and one timed run per input is enough for linear inputs that take a few ms; say what bound you chose and why).
+   - If the sweep finds a quadratic regex outside assistant-reply.ts (food-lines.ts or normalize.ts, which the extractor calls but which aren't B5c's files), don't edit it: tell me the regex, the input and the timing.
+   - Measure in JavaScriptCore too: bundle the module for a probe (for example npx esbuild packages/core/src/text/assistant-reply.ts --bundle --format=iife --global-name=AR --outfile=/tmp/b5c-ar.js), load it into a Playwright WebKit page (page.addScriptTag on about:blank), and time the review's ten inputs and the slowest sweep inputs there. Report the V8 and the WebKit medians side by side in your note.
+2. [minor] The linearAlways 'many lines' timing (assistant-reply.test.ts:941, 962) can flake under test:coverage at a load of 25 to 35. Raise the bound for linearAlways to at least 200 ms (250 ms is fine); keep the quadraticBefore bound at 100 ms. Say in a comment why the two bounds differ.
+3. [nit] No-colon energy labels still leave the label word: "Soup (calories 250 kcal)" gives "Soup (calories )". Accept the no-colon form only when an energy unit follows, as the review's ENERGY_LABEL proposes, so a name such as "Monster Energy 500 ml" or "Energy bar 40 g" is never stripped. Tests: "(calories 250 kcal)", "(energy 690 kJ)" and "Chicken 150 g (kcal 180 kcal)" as items and as skipped lines leave no energy word or number; the two names above stay whole.
+Change nothing else.
+
+Scope: packages/core/src/text/assistant-reply.ts and its test file, and docs/notes/B5c.md. If a fix truly needs another file, ask me first. Probes go in /tmp or the gitignored .shots/.
+
+Testing (coordinator ruling, 2026-12-07 23:50: fix rounds skip the full CI; the coordinator's full CI on the merged result, run through the queue before anything is pushed to integration, is the pre-merge gate):
+- While building: the checks in rule 3 and npx vitest run packages/core/src/text.
+- At the end, outside the queue: npm run format:check, npm run lint:changed, npm run typecheck, npx vitest run packages/core/src/text apps/web/src/features/nutrition/ask-ai apps/web/src/features/nutrition/add, the timing block three times in a row (npx vitest run packages/core/src/text/assistant-reply.test.ts -t "running time"), one npm run build plus npm run check:bundle, and e2e/nutrition-ask-ai.spec.ts on desktop-chromium. Show that the new sweep and quadraticBefore entries fail on the a8f6c59 source (swap the old assistant-reply.ts in, run, restore with git checkout, check git status).
+- check:bundle must PASS: 184.30 KB gzip at a8f6c59. The extractor lives in the lazy AskAiPage chunk, so the initial route must not grow.
+- The packages/core/src/text coverage threshold (90% lines) must hold: give new code tests. You don't need to run coverage; the coordinator's CI does.
+
+Hand-off:
+- Add a "Fix round 2" section to docs/notes/B5c.md: for each of the 3 issues, the commit, the test name(s) and what changed; the regex audit list; the V8 and WebKit timings before and after; the check results; the bundle number.
+- Commit with clear messages (fix(nutrition): ..., test(core): ..., docs(notes): ...), push, and leave the tree clean.
+- Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or docs/MODEL_ROUTING.md.
+- Finish with worker_done: commits, HEAD, the check results, the slowest V8 and WebKit timings, the bundle number, and anything left unresolved and why.

@@ -16,6 +16,7 @@ import { ArrowDown, ArrowUp, ChevronLeft, Plus, Trash2 } from 'lucide-react';
 import {
   NAME_MAX,
   PROGRAM_ROUTINES_MAX,
+  toKg,
   type MassUnit,
   type Measure,
   type ProgramSchedule,
@@ -23,6 +24,7 @@ import {
   type TableRecord,
 } from '@castiron/core/schema';
 import { decimalSeparatorFor, parseDecimal } from '@castiron/core/text';
+import { kgToLb } from '@castiron/core/units';
 import { isReadOnlyRecord, useRecord, useSettings, type PutInput } from '@/db';
 import { isDay, todayDay } from '@/lib/dates';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
@@ -47,6 +49,7 @@ import {
   MAIN_LIFTS,
   readSchemeState531,
   readSchemeStateGzclp,
+  roundUnitLoad,
   type MainLift,
 } from '../progression/schemes';
 import { computeProgramWeeklyVolume, useRoutines } from '../routines/data';
@@ -88,6 +91,15 @@ function buildDeloadOptions(currentWeeks: number | null): SelectOption[] {
   return opts;
 }
 
+function convertSchemeLoad(measure: Measure<MassUnit>, targetUnit: MassUnit): Measure<MassUnit> {
+  if (measure.unit === targetUnit) return measure;
+  const converted = targetUnit === 'lb' ? kgToLb(toKg(measure)) : toKg(measure);
+  return {
+    value: roundUnitLoad(converted, targetUnit),
+    unit: targetUnit,
+  };
+}
+
 function init531DraftTexts(
   existing: TableRecord<'programs'> | null,
   unit: MassUnit,
@@ -95,10 +107,10 @@ function init531DraftTexts(
   const existing531 = readSchemeState531(existing?.schemeState);
   const tms = existing531?.trainingMaxes ?? default531TrainingMaxes(unit);
   return {
-    squat: formatInputNum(tms.squat.value),
-    bench: formatInputNum(tms.bench.value),
-    deadlift: formatInputNum(tms.deadlift.value),
-    ohp: formatInputNum(tms.ohp.value),
+    squat: formatInputNum(convertSchemeLoad(tms.squat, unit).value),
+    bench: formatInputNum(convertSchemeLoad(tms.bench, unit).value),
+    deadlift: formatInputNum(convertSchemeLoad(tms.deadlift, unit).value),
+    ohp: formatInputNum(convertSchemeLoad(tms.ohp, unit).value),
   };
 }
 
@@ -109,16 +121,16 @@ function initGzclpDraftTexts(
   const existingGzclp = readSchemeStateGzclp(existing?.schemeState) ?? defaultGzclpState(unit);
   return {
     t1: {
-      squat: formatInputNum(existingGzclp.t1.squat.load.value),
-      bench: formatInputNum(existingGzclp.t1.bench.load.value),
-      deadlift: formatInputNum(existingGzclp.t1.deadlift.load.value),
-      ohp: formatInputNum(existingGzclp.t1.ohp.load.value),
+      squat: formatInputNum(convertSchemeLoad(existingGzclp.t1.squat.load, unit).value),
+      bench: formatInputNum(convertSchemeLoad(existingGzclp.t1.bench.load, unit).value),
+      deadlift: formatInputNum(convertSchemeLoad(existingGzclp.t1.deadlift.load, unit).value),
+      ohp: formatInputNum(convertSchemeLoad(existingGzclp.t1.ohp.load, unit).value),
     },
     t2: {
-      squat: formatInputNum(existingGzclp.t2.squat.load.value),
-      bench: formatInputNum(existingGzclp.t2.bench.load.value),
-      deadlift: formatInputNum(existingGzclp.t2.deadlift.load.value),
-      ohp: formatInputNum(existingGzclp.t2.ohp.load.value),
+      squat: formatInputNum(convertSchemeLoad(existingGzclp.t2.squat.load, unit).value),
+      bench: formatInputNum(convertSchemeLoad(existingGzclp.t2.bench.load, unit).value),
+      deadlift: formatInputNum(convertSchemeLoad(existingGzclp.t2.deadlift.load, unit).value),
+      ohp: formatInputNum(convertSchemeLoad(existingGzclp.t2.ohp.load, unit).value),
     },
   };
 }
@@ -161,7 +173,7 @@ export function ProgramDetailPage() {
   const syncKey = isNew
     ? `new:${templateParam ?? 'custom'}:${massUnit}`
     : existing
-      ? `${existing.id}:${existing.hlc}`
+      ? `${existing.id}:${existing.hlc}:${massUnit}`
       : 'loading';
   const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
 
@@ -273,8 +285,7 @@ export function ProgramDetailPage() {
         setErrorMsg(PROGRAM_COPY.positiveTrainingMaxRequired);
         return null;
       }
-      const unit = existing531?.trainingMaxes[lift].unit ?? massUnit;
-      out[lift] = { value: parsed.value, unit };
+      out[lift] = { value: roundUnitLoad(parsed.value, massUnit), unit: massUnit };
     }
     return {
       ...(existing?.schemeState ?? {}),
@@ -302,16 +313,23 @@ export function ProgramDetailPage() {
         setErrorMsg(PROGRAM_COPY.positiveStartingLoadRequired);
         return null;
       }
-      const u1 = existingGzclp?.t1[lift].load.unit ?? massUnit;
-      const u2 = existingGzclp?.t2[lift].load.unit ?? massUnit;
+      const nextT1Load: Measure<MassUnit> = {
+        value: roundUnitLoad(p1.value, massUnit),
+        unit: massUnit,
+      };
+      const nextT2Load: Measure<MassUnit> = {
+        value: roundUnitLoad(p2.value, massUnit),
+        unit: massUnit,
+      };
+      const existingBase = existingGzclp?.t2[lift].baseLoad;
       t1[lift] = {
-        load: { value: p1.value, unit: u1 },
+        load: nextT1Load,
         stage: existingGzclp?.t1[lift].stage ?? 0,
       };
       t2[lift] = {
-        load: { value: p2.value, unit: u2 },
+        load: nextT2Load,
         stage: existingGzclp?.t2[lift].stage ?? 0,
-        baseLoad: existingGzclp?.t2[lift].baseLoad ?? { value: p2.value, unit: u2 },
+        baseLoad: existingBase ? convertSchemeLoad(existingBase, massUnit) : nextT2Load,
       };
     }
     return {
