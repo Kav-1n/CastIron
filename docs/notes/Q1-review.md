@@ -252,3 +252,116 @@ No failures, so no reruns. (Playwright reports only 1 test on iphone-webkit prog
 Everything is green and the app side is untouched, so merging is safe from a regression standpoint. If the coordinator
 prefers to merge now, I would accept M4-M6 and all minors as follow-ups but still require M1-M3, because those are
 claims in the shipped matrix and test titles that the tests cannot fail on. Ticket 155 must be checked first.
+
+---
+
+## Re-review 1 (2a2bf85)
+
+Reviewed: author's Fix Round 1, code `8f3446f`, note `2a2bf85` (base still `49e386b`; `package-lock.json` unchanged, no `npm ci`).
+`Kav1n/q1-review` = first review `8fe1daa` + merge `c8ccf8d` of `2a2bf85`; `npm run build` once (OK). The integration merge
+`0ec773f` was not merged, as instructed. Port 4990. Server load average was 26-50 throughout.
+
+### Verdict: **PASS** (0 blocker, 0 major, 1 new minor, 4 new nits)
+
+All six majors are fixed or narrowed acceptably, the minors and nits are fixed or deferred with reasons I accept, the rules of
+the first review still hold, every probe fails on the line it should, and 8 of 8 first runs passed (the one iphone-webkit
+failure passed on its single rerun; it is a load flake with a real but small hardening need, N1). The new items below do not
+block merge.
+
+### Status of every item
+
+| Item | Author's claim | My finding (file:line at the Q1 tip) | Status |
+|---|---|---|---|
+| M1 matrix over-claims | fixed | Matrix rows now: `PG-8`, `WB-3`, `WB-4`, `WB-5`, `TG-4`, `TG-7` say "existing E2E only" (note rows 123, 126, 149, 182-184); I confirmed the cited tests exist and carry the tags (`training-library-gyms` ×2 and `training-programs` ×2 `[PG-8]`; `wellbeing-wellbeing` `[WB-3]` `:144`, `[WB-4]`, `[WB-5]` ×3; `checkin-states` `[WB-4]`, `[WB-5]`; `targets-editor` `[TG-4]` ×2; `checkin-flow` `[TG-7]` ×2). `[PG-8]`/`[TR-9]` removed from `programs-progression.spec.ts:15`; `[WB-1]` removed from `settings-wellbeing.spec.ts` title and kept in `food-logging.spec.ts:24,150`. `TD-3` row (note row 98) names the four asserted badge states (`account-sync.spec.ts:132,136,179,244`). `Needs attention` is E2E in `e2e/shell.spec.ts:784,826`; `Syncing` is unit only (`ui/components.test.tsx:363`). | **Fixed** (nit N4: "all 5 states" mixes E2E and unit) |
+| M2 BD-3 push not inspected | fixed | `progress-body.spec.ts:127-170`: every non-GET request while signed in is captured; asserts path not `/upload\|photo\|media\|image/`, content type not `image/` or multipart, and body below the JPEG size (14,182 B). ZIP opened with `unzipSync` (`:176-186`): `photos.json` and a `.jpg` entry over 1000 B. `fflate` is in `apps/web/package.json:26`. My probe (below) trips the size bound. | **Fixed** (nit N3: size bound is relative to a 9 KB sync push) |
+| M3 TR-13 and weak steps | fixed | `training-session.spec.ts`: PR-1 chest score before/after (`:163-168`, `:267-269`); TR-15 comparison text (`:239-241`); PR-8 readiness data table (`:253-260`); TR-13 moves the workout to Dec 1, asserts the history row and the Progress `Sessions` grid row with `Dec 1, 2026` and `111 kg` (`:299-318`); vacuous `atLocalHour` assert removed. | **Fixed** (nit N2: `afterChestScore` read without a retrying wait) |
+| M4 clock/timezone | fixed | `timezoneId: 'UTC'` in all 13 journeys (grep -L finds none missing). `installClock` in food-logging, onboarding-targets, privacy (both tests), settings-wellbeing, training-session; `page.clock.install` already in check-in, programs-progression, recipes-meals = 8. Five keep the real clock with a reason comment and `browserUtcDay(page)`: progress-body, account-sync, data-portability (E2EE sync against the live server's clock), offline (service worker lifecycle), barcode-scan (fake camera frames). Reasons are plausible; the cost is a midnight-UTC rollover window (nit N5). Onboarding budget now `expectWithinBudget` + `startLoadSample` (K54) with the axe time subtracted (`onboarding-targets.spec.ts:7,22-29`); passed 9.5 s here. | **Fixed** (the 5 real-clock journeys acceptable) |
+| M5 console allowance scope | fixed | No `allowedConsoleErrors` on devices A and C (`account-sync.spec.ts:33` block removed; `:140` comment). `DeviceSession.withAllowedErrors` (`support/devices.ts:160-174`) checks zero errors before the block, runs it, then checks only that block's errors against the patterns. Used twice, both on device B: offline step `:169`, post-revoke 401 `:241`. Only other allowance in the suite is `offline.spec.ts:16` (single `/api/health` pattern, unchanged, narrow). My probe (a console error on device A) fails. | **Fixed** |
+| M6 WebKit DP-1 export synthesised | narrowed | Title and note say Chromium proves the real export-to-import round trip, WebKit restores a synthetic `buildCastironExportFile` backup (`data-portability.spec.ts:113,23-30`); restore now also asserts 500 ml water and the kJ unit (`:213-214`, seeded `:128-130`). JSON import while signed in is still not exercised (CSV is). The existing `e2e/data-portability.spec.ts` covers JSON export and import on all projects. | **Acceptable for merge** |
+| m1 origins only for last page | fixed | `support/network.ts` `installResourceOriginTracker` (init script, `PerformanceObserver` to `sessionStorage`); `collectExternalResourceOrigins` merges it; `privacy-no-third-party.spec.ts:40-46` records after every screen in both tests. | **Fixed** |
+| m2 privacy had no axe | fixed | 4 scans (`:59,68,131,138`: Today, Privacy, Progress, Data). Probe b shows the scan's CSP check catches a violation early. | **Fixed** |
+| m3 CSS selectors | fixed where a role works | `programs-progression.spec.ts:68,88` now `getByRole('checkbox', { name: /^Complete Set/ })`; `food-logging.spec.ts:176` force-check has a reason comment; `locator('label')` (8 uses) and `input[type="file"]` kept as explained. Still present: `support/accounts.ts:60` `span.font-bold`, `recipes-meals.spec.ts:180` `locator('button')` (nit N3b). | **Fixed except 2 nits** |
+| m4 non-retrying branches | fixed | `isMobile` fixture in `programs-progression.spec.ts:19,57,129`; both `manualBtn`/`isVisible()` branches gone from `barcode-scan.spec.ts` (`:81,107`). | **Fixed** |
+| m5 axe disableRules comment | fixed | Comment at `barcode-scan.spec.ts:125`. | **Fixed** |
+| m6 negative assertions | fixed | Positive anchors added before the `not.toContainText` checks (`settings-wellbeing.spec.ts:114-117,123`); PNG header, IHDR size (≥400), IDAT/IEND checked (`:153-160`). Pixel content stays in `share.test.ts`; acceptable. | **Fixed** |
+| m7 offline vacuous check | fixed | Real `navigator.serviceWorker.controller !== null` assertion and an `sw-first-load` annotation (`offline.spec.ts:67-72`). | **Fixed** |
+| m8 PG-6 | narrowed | Title, step and matrix say the pause banner and the Exercise Detail "Resume progression" switch (`programs-progression.spec.ts:139-155`); bump suppression stays in `b6b1-integration`/`training-programs`. | **Acceptable** |
+| m9 axe on Today in account-sync/data-portability | partial | Today is scanned in onboarding-targets, training-session, settings-wellbeing and privacy; account-sync and data-portability keep one scan each. Axe counts now: account-sync 1, barcode 1, check-in 1, data-portability 1, food-logging 2, offline 2, onboarding 9, privacy 4, programs 2, progress-body 3, recipes 2, settings 2, training 4. | **Acceptable** |
+| n1, n2, n4, n6 | fixed | `check-in.spec.ts:77` `getUTCDay()`; no back-to-back `setOffline`; `baseURL` asserted, no `localhost:4963` fallback in either file; note §5 and §7 lines updated (`training-session.spec.ts:340` and `privacy-no-third-party.spec.ts:31,164` match the code). | **Fixed** |
+| n3, n5, n7 | deferred | Dynamic import and read-only `meta/catalog` poll; no numeric formula assert in onboarding (unit tests do it); `networkidle` always paired with a visible assertion. None affects correctness. | **Accepted** |
+
+### Rules from the first review
+
+- Allowed paths: `git diff --name-status 49e386b...2a2bf85`: 20 files, all Added (journeys, `docs/notes/Q1.md`, six new support files). No
+  existing support file, `playwright.config.ts` or `package-lock.json` changed. PASS.
+- Fixmes: exactly three (`privacy-no-third-party.spec.ts:31`, `:164`; `training-session.spec.ts:340`), each commented. PASS.
+- No `waitForTimeout`, sleeps or retries in journeys or helpers (grep). Timeouts: 240 s in account-sync `:116`, data-portability `:120`,
+  programs-progression `:20` (approved), 120 s in food-logging `:28` and training-session `:25`, the rest `test.slow()`, all with comments. PASS.
+- Console allowances: none on devices A or C; B's two are scoped blocks with comments; offline's single `/api/health` pattern. PASS.
+- Selectors: role and name except the residual items in m3. 36 `getByTestId` uses (unchanged, app-provided ids). PASS.
+
+### Matrix spot-check (16 rows)
+
+| Story | Matrix cell now | Evidence | Result |
+|---|---|---|---|
+| PG-8 | existing E2E only | `training-programs.spec.ts:98,294` `[PG-8]`; not in the journey title | OK |
+| WB-3 | existing E2E only | `wellbeing-wellbeing.spec.ts:144` | OK |
+| WB-4 | existing E2E only | `wellbeing-wellbeing` and `checkin-states` tagged | OK |
+| WB-5 | existing E2E only | `wellbeing-wellbeing` ×3, `checkin-states` | OK |
+| TD-3 | account-sync + shell + unit | four states in `account-sync.spec.ts`; Needs attention `shell.spec.ts:784`; Syncing unit only | OK (N4) |
+| TG-4 / TG-7 | existing E2E only | `targets-editor` ×2, `checkin-flow` ×2 | OK |
+| TR-13 | training-session | history row and Sessions grid assert Dec 1 (`:299-318`) | OK |
+| PR-1 | training-session | chest score rises (`:267-269`) | OK |
+| PR-8 | training-session | readiness data table (`:253-260`) | OK |
+| TR-15 | training-session | comparison text (`:239-241`) | OK |
+| BD-3 | progress-body | non-GET size/path/MIME and ZIP checks | OK |
+| PG-6 | programs-progression (narrowed) | banner and Resume progression (`:139-155`) | OK |
+| WB-1 | food-logging | calm over-target wording step `:150` | OK |
+| DP-1 | progress-body ZIP, data-portability (Chromium real, WebKit synthetic), privacy | titles and bodies match | OK |
+| PL-1 | barcode, offline, privacy | SW control now asserted | OK |
+| WB-2 | settings-wellbeing | anchored negatives; PNG check | OK |
+
+The matrix still has 94 rows (ID sets identical to PRD §6, 74 M + 20 S).
+
+### New issues
+
+| # | Severity | Where | Evidence | Suggested fix |
+|---|---|---|---|---|
+| N1 | minor | `account-sync.spec.ts:222-225` | `iphone-webkit` run at load 38-50 failed once: `toBeChecked` on device B's `Mark Set 1 incomplete, Barbell Bench Press` timed out after 20 s (element not found), line 224. Rerun alone at load 37 passed (1.3 min). This step is unchanged by the fix round. | After `Resume workout`, wait for device B's workout page and its sync (`waitForOutboxDrained`/sync status) before the checkbox, or raise that one timeout to 30 s with a reason comment. The author's gate (repeat-each 3) shows whether it recurs. |
+| N2 | nit | `training-session.spec.ts:267-269` | `afterChestScore` comes from a one-shot `textContent()` right after the heading is visible. | `await expect(chestGroup).toContainText(/\d+/)` first, or `expect.poll`. |
+| N3 | nit | `progress-body.spec.ts:166-170`; `support/accounts.ts:60`; `recipes-meals.spec.ts:180` | The size bound compares sync pushes (9,082 B) with the JPEG (14,182 B): fine today, loose if the seed grows. CSS selectors `span.font-bold` and `locator('button')` remain. | Keep; replace the two CSS selectors when touched. |
+| N4 | nit | note row 98 | "cover all 5 states" mixes E2E and unit tests; `Syncing` has no E2E. | Say "Syncing is unit-tested". |
+| N5 | nit | five real-clock journeys | `browserUtcDay` is computed once; a run crossing 00:00 UTC could see a different day in the server-side data. Window is minutes per day. | Accept. |
+
+### Break-and-revert probes (desktop-chromium, `--workers=1 --trace=off`; script `.shots/Q1-review/probe2.sh`; `git status`/`git diff` clean afterwards)
+
+| Probe | Load (1 min) | Result and failing lines |
+|---|---|---|
+| (a) `food-logging.spec.ts:88` `'1,621'` -> `'1,622'` | 38.9 | **Failed** at `food-logging.spec.ts:88:24` (step TD-1): `Expected substring: "1,622"`, `Received string: "1,621kcal leftShow remainingProtein13 / 140 g127 g left…"` |
+| (b1) `fetch('https://example.com/probe')` after the `/welcome` check in the consent-denied test | 35.9 | **Failed**, caught by the CSP and console guard only: `Error: securitypolicyviolation events detected` at `privacy-no-third-party.spec.ts:60` (the new axe scan's CSP check), then `Error: CSP console errors detected` with `Connecting to 'https://example.com/probe' violates ... connect-src 'self' https://world.openfoodfacts.org https://search.openfoodfacts.org` |
+| (b2) injected `<img src="https://example.com/probe.png">` | 34.0 | **Failed**, CSP guard first: `securitypolicyviolation events detected` ... `"img-src blocked https://example.com/probe.png"` at `support/test.ts:137` via `privacy-no-third-party.spec.ts:60`; `CSP console errors detected` (`Loading the image ... violates ... img-src 'self' data: blob:`). The origin list was not reached because the new axe scan fails first; in the first review the same image was also caught by `guard.unexpectedExternal`. |
+| (b3) `fetch('https://world.openfoodfacts.org/probe')`, a host the CSP allows | 34.2 | **Failed**, caught by the test's own origin list: `privacy-no-third-party.spec.ts:152:36` `expect(guard.unexpectedExternal).toEqual([])` received `["https://world.openfoodfacts.org/probe"]`, plus `Unexpected console errors or page errors` (`Failed to load resource: net::ERR_FAILED (https://world.openfoodfacts.org/probe:0)`). So the origin list catches what the CSP allows; the CSP guard catches what the CSP blocks. |
+| (M2) in-page `POST /api/sync/probe-big` with 30,000 B body while signed in | 37.3 | **Failed** at `progress-body.spec.ts:169:9`: `POST /api/sync/probe-big (30000 B) must stay below photo size (14182 B)`, `Received: 30000` (plus a 404 console error) |
+| (M5) `console.error('Failed to load resource: net::ERR_INTERNET_DISCONNECTED (http://localhost:4990/api/health:0)')` on device A after Synced | 39.9 | **Failed** at teardown: `Error: Unexpected console errors or page errors` ... `"console.error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED (http://localhost:4990/api/health:0) (:0)"` (`support/test.ts:125`) |
+
+### Runs (one spec per run, `--workers=1 --trace=off`, `timeout 900`; webkit under `nice -n 10`; load avg 1/5/15 at start; script `.shots/Q1-review/runs2.sh`)
+
+| Project | Spec | Result | Time | Load at start -> end (1 min) |
+|---|---|---|---|---|
+| desktop-chromium | progress-body | 1 passed | 18.4 s | 26.8 -> 28.6 |
+| desktop-chromium | training-session | 1 passed, 1 skipped (Q1-BUG-1) | 20.0 s | 28.6 -> 29.7 |
+| desktop-chromium | account-sync | 1 passed | 25.4 s | 29.7 -> 31.8 |
+| desktop-chromium | data-portability | 1 passed | 23.2 s | 31.8 -> 32.6 |
+| desktop-chromium | privacy-no-third-party | 2 passed | 20.1 s | 32.6 -> 35.5 |
+| iphone-webkit | data-portability (WebKit restore path) | 1 passed | 1.2 min | 35.5 -> 38.5 |
+| iphone-webkit | account-sync | **1 failed** (N1, `account-sync.spec.ts:224`) | 109 s | 38.5 -> 50.0 |
+| iphone-webkit | food-logging | 1 passed | 59.0 s | 50.0 -> 47.5 |
+| iphone-webkit | account-sync, rerun alone | 1 passed | 1.3 min | 39.4 -> 36.9 |
+
+No full CI and no repeat loops; the author's gate result was not needed. Final state: `git status --short` and `git diff` empty before this
+note was appended.
+
+### Merge advice
+
+Q1 can merge on the fix tip. Watch the author's repeat-each gate for `account-sync` on iphone-webkit (N1); if it flakes there,
+apply the N1 fix before merging. The three approved fixmes still come out when the second of Q1 and UI-refresh A merges.
