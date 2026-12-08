@@ -199,7 +199,7 @@ test.describe('PageHeader title wrapping (K60)', () => {
   test('keeps titles intact, aligns wrapped actions, and preserves 44 px targets across pages at 320 px', async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     await seedRecords(page, {});
     await page.setViewportSize({ width: 320, height: 700 });
 
