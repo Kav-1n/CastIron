@@ -31,12 +31,12 @@ import { setCheckInHandlers } from './handlers';
 import { isDueToday, isMaintenanceBreakDue, latestAdaptive, nextDueDay } from './schedule';
 import { useTdee } from './tdee-cache';
 import { useDecisionActions } from './useDecisionActions';
-import { useToday } from './useToday';
+import { useCurrentDay } from '@/lib/useCurrentDay';
 import { useProposal } from './useProposal';
 import { classify, type CheckInView, type OkProposal } from './view';
 
 export function CheckInPage() {
-  const today = useToday();
+  const today = useCurrentDay();
   const settings = useSettings();
   const targets = useTargets();
   const energyUnit = settings.units.energy;

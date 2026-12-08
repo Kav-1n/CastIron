@@ -30,6 +30,7 @@ import {
 } from '@castiron/core/training';
 import { isReadOnlyRecord, listAll, put, useByIndex, type PutInput } from '@/db';
 import { addDays, diffDays, isDay, todayDay } from '@/lib/dates';
+import { useCurrentDay } from '@/lib/useCurrentDay';
 import {
   buildTrendWeightLookup,
   useAllExercises,
@@ -533,7 +534,8 @@ export interface DeloadBannerState {
 }
 
 export function useDeloadBannerState(todayOverride?: Day, locale?: string): DeloadBannerState {
-  const today = todayOverride ?? todayDay();
+  const currentDay = useCurrentDay();
+  const today = todayOverride ?? currentDay;
   const completedWorkouts = useCompletedWorkouts();
   const allSets = useLiveQuery(() => listAll('sets'), []);
   const { byId: exercisesById } = useAllExercises();
