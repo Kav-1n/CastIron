@@ -32,7 +32,8 @@ import { StartRoutineSheet } from '../programs/StartRoutineSheet';
 import { PROGRAM_COPY, ROUTINE_COPY, type ReadinessScore } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { parseRoutinesSearch } from '../routes';
-import { ICON_ACTION, INTERACTIVE, PAGE_TITLE, TIP } from '../components/look';
+import { IconAction } from '../components/IconAction';
+import { INTERACTIVE, PAGE_TITLE } from '../components/look';
 import { ROUTINE_ESTIMATE_COPY } from './copy';
 import {
   activeRoutineFolders,
@@ -376,10 +377,11 @@ export function RoutinesPage() {
             return (
               <li
                 key={routine.id}
-                // The selected routine (desktop editor) gets the accent border plus a 2 px ring, so the
-                // cue is the frame's weight as well as its colour.
-                className={`flex flex-col rounded-[var(--radius-md)] border bg-surface-raised ${
-                  isSelected ? 'border-accent outline-1 outline-accent' : 'border-line-subtle'
+                // The selected routine gets the accent border plus a 1 px outline, so the cue is the
+                // frame's weight as well as its colour. Only from `lg:`, where the editor pane shows
+                // it; below that `selected` is just a leftover search param (as on HistoryPage).
+                className={`flex flex-col rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised ${
+                  isSelected ? 'lg:border-accent lg:outline-1 lg:outline-accent' : ''
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -415,7 +417,6 @@ export function RoutinesPage() {
                   <Button
                     variant="primary"
                     size="sm"
-                    className="rounded-[8px]"
                     isDisabled={startingId === routine.id}
                     leadingIcon={<Play className="h-3.5 w-3.5" />}
                     onPress={(e) => {
@@ -431,7 +432,7 @@ export function RoutinesPage() {
                   <Link
                     to="/train/routines/$id"
                     params={{ id: routine.id }}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[8px] border border-line-control bg-surface-interactive px-3 text-[length:var(--text-sm)] font-semibold text-fg no-underline hover:bg-surface-interactive-hover"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-md)] border border-line-control bg-surface-interactive px-3 text-[length:var(--text-sm)] font-semibold text-fg no-underline hover:bg-surface-interactive-hover"
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Edit</span>
@@ -439,26 +440,16 @@ export function RoutinesPage() {
 
                   {!readOnly ? (
                     <div className="ml-auto flex items-center">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label="Duplicate"
-                        className={ICON_ACTION}
+                      <IconAction
+                        label="Duplicate"
+                        icon={Copy}
                         onPress={() => {
                           void handleDuplicate(routine);
                         }}
-                      >
-                        <Copy className="h-[18px] w-[18px]" aria-hidden="true" />
-                        <span aria-hidden="true" className={TIP}>
-                          Duplicate
-                        </span>
-                      </Button>
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label="Folder"
-                        className={ICON_ACTION}
+                      />
+                      <IconAction
+                        label="Folder"
+                        icon={FolderPlus}
                         onPress={() => {
                           setFolderDialog({
                             kind: 'move',
@@ -466,31 +457,14 @@ export function RoutinesPage() {
                             draft: routine.folder,
                           });
                         }}
-                      >
-                        <FolderPlus className="h-[18px] w-[18px]" aria-hidden="true" />
-                        <span aria-hidden="true" className={TIP}>
-                          Folder
-                        </span>
-                      </Button>
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={routine.archived ? 'Unarchive' : 'Archive'}
-                        className={ICON_ACTION}
+                      />
+                      <IconAction
+                        label={routine.archived ? 'Unarchive' : 'Archive'}
+                        icon={routine.archived ? RotateCcw : Archive}
                         onPress={() => {
                           void handleArchiveToggle(routine);
                         }}
-                      >
-                        {routine.archived ? (
-                          <RotateCcw className="h-[18px] w-[18px]" aria-hidden="true" />
-                        ) : (
-                          <Archive className="h-[18px] w-[18px]" aria-hidden="true" />
-                        )}
-                        <span aria-hidden="true" className={TIP}>
-                          {routine.archived ? 'Unarchive' : 'Archive'}
-                        </span>
-                      </Button>
+                      />
                     </div>
                   ) : null}
                 </div>

@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { Check, ChevronLeft, Clock, Plus, RotateCcw, SunMedium, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, Clock, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   NOTE_MAX,
   WORKOUT_EXERCISES_MAX,
@@ -28,7 +28,8 @@ import {
   useSettings,
   type PutInput,
 } from '@/db';
-import { formatDayHeading } from '@/lib/dates';
+import { formatDayHeading, formatRelativeDay } from '@/lib/dates';
+import { useCurrentDay } from '@/lib/useCurrentDay';
 import { formatMass, formatMeasureMass } from '@/lib/format';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
@@ -205,6 +206,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   const isActive = workout?.status === 'active';
   const readOnly = workout != null && isReadOnlyRecord('workouts', workout);
   const wakeLockHeld = useWorkoutWakeLock(isActive && settings.training.wakeLock);
+  const currentDay = useCurrentDay();
 
   const [nameDraft, setNameDraft] = useState('');
   const [notesDraft, setNotesDraft] = useState('');
@@ -1451,13 +1453,20 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     </div>
   );
 
+  // Under the name: an active workout started today says just "Today" (the weekday and date add
+  // nothing there), which leaves room for "· Screen awake" on one line at 390 px. Any other day
+  // keeps the full heading, e.g. "Yesterday · Mon, Dec 7".
+  const headerDay =
+    (isActive && workout.day === currentDay ? formatRelativeDay(workout.day, currentDay) : null) ??
+    formatDayHeading(workout.day, { today: currentDay });
+
   return (
     <div className="flex flex-col">
       {/* Sticky logger header: back, name, unit, Finish; the KPI strip rides inside it so the
           totals stay in view while the sets scroll (UI-refresh B4). */}
       <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-1.5 border-b border-line-subtle bg-surface-raised px-3 pt-[calc(var(--space-1)+var(--safe-top))] pb-1.5 lg:px-6 lg:pt-3 lg:pb-2">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-1">
+          <div className="flex min-w-0 flex-[1_1_7.5rem] items-center gap-1">
             <Link
               to={isActive ? '/train' : '/train/history'}
               aria-label={isActive ? 'Back to Train' : 'Back to History'}
@@ -1480,24 +1489,14 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                 }}
               />
               <span className="px-1 text-[length:var(--text-xs)] leading-tight text-fg-tertiary">
-                {formatDayHeading(workout.day)}
+                {headerDay}
                 {workout.isDeload ? ` · ${DELOAD_COPY.deloadBadge}` : ''}
                 {workout.readiness !== null
                   ? ` · ${READINESS_COPY.loggerBadge(workout.readiness)}`
                   : ''}
-                {/* A glyph, not the words: the words wrap this line on a phone and push a set row
-                    below the fold. Screen readers still hear the status. SunMedium, not Sun: Sun
-                    sits in the initial Shell chunk, and sharing it splits a new chunk there. */}
-                {wakeLockHeld ? (
-                  <span title={LOGGER_COPY.wakeLockOn}>
-                    {' · '}
-                    <SunMedium
-                      className="inline-block h-3 w-3 align-[-0.125em]"
-                      aria-hidden="true"
-                    />
-                    <span className="sr-only">{LOGGER_COPY.wakeLockOn}</span>
-                  </span>
-                ) : null}
+                {/* Visible words, the same idea as the Settings switch ("Screen wake lock"), so a
+                    sighted touch or keyboard user can read the status without a hover. */}
+                {wakeLockHeld ? ` · ${LOGGER_COPY.wakeLockOn}` : ''}
               </span>
             </div>
           </div>

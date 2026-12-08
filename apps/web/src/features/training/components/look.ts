@@ -4,12 +4,19 @@
  * One place for the look the spec describes ("The look, concretely"), so every training page draws
  * its section labels, cards, banded headers and list rows the same way. Values are the UI-theme
  * tokens; the caps size and tracking are literal until Part A adds `--text-2xs` and
- * `--tracking-caps`, then B8 swaps them here and nowhere else.
+ * `--tracking-caps`. B8 swaps them in two places: `CAPS_TYPE` here and the `.set-row__caps`
+ * `font-size` and `letter-spacing` of `.set-list-header` in `logger/setRow.css` (plain CSS, so
+ * it cannot import this file).
  */
 
-/** Section and KPI labels: 0.6875rem, 700, uppercase, 0.06em tracking, tertiary text. */
-export const CAPS_LABEL =
-  'm-0 text-[0.6875rem] font-bold uppercase leading-tight tracking-[0.06em] text-fg-tertiary';
+/**
+ * Caps type without a colour: 0.6875rem, 700, uppercase, 0.06em tracking. Use it when the colour
+ * is not the tertiary one (the accent "Active" badge); everything else uses `CAPS_LABEL`.
+ */
+export const CAPS_TYPE = 'm-0 text-[0.6875rem] font-bold uppercase leading-tight tracking-[0.06em]';
+
+/** Section and KPI labels: `CAPS_TYPE` in tertiary text. */
+export const CAPS_LABEL = `${CAPS_TYPE} text-fg-tertiary`;
 
 /** Page title: 700 with tight tracking. */
 export const PAGE_TITLE =
@@ -39,15 +46,12 @@ export const ROW_LIST = 'm-0 flex list-none flex-col divide-y divide-line-subtle
 export const ROW_META = 'm-0 text-[length:var(--text-sm)] text-fg-muted tabular-nums';
 
 /** A small graphite tag (equipment, reason): caps, `--radius-sm`, hairline border, sunken. */
-export const CHIP =
-  'inline-flex items-center rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken px-1.5 py-0.5 text-[0.6875rem] font-bold uppercase leading-tight tracking-[0.06em] text-fg-muted';
+export const CHIP = `inline-flex items-center rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken px-1.5 py-0.5 ${CAPS_TYPE} text-fg-muted`;
 
 /**
- * A 44×44 icon-only action. Give the Button an `aria-label` (its accessible name) and put a
- * `TIP` span inside for the hover and keyboard-focus label.
+ * The visible label of an icon-only `IconButton`, drawn by React Aria's `Tooltip`: it opens on
+ * hover and keyboard focus and closes on Escape. Forced colours get a CanvasText border, because
+ * the filled background is dropped there.
  */
-export const ICON_ACTION = 'group relative w-11 rounded-[8px] px-0 text-fg-muted hover:text-fg';
-
-/** The visible label of an `ICON_ACTION`, shown above it on hover and keyboard focus only. */
 export const TIP =
-  'pointer-events-none absolute bottom-[calc(100%+4px)] left-1/2 z-[var(--z-tooltip)] hidden -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-sm)] bg-fg px-2 py-1 text-[length:var(--text-xs)] font-semibold text-surface-raised group-hover:block group-data-[focus-visible]:block';
+  'z-[var(--z-tooltip)] whitespace-nowrap rounded-[var(--radius-sm)] bg-fg px-2 py-1 text-[length:var(--text-xs)] font-semibold text-surface-raised forced-colors:border forced-colors:border-[CanvasText]';

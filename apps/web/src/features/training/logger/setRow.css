@@ -21,7 +21,11 @@
   gap: 0.25rem;
 }
 
-/* Header labels share the exact same grid columns so columns stay aligned. */
+/*
+ * Header labels share the exact same grid columns so columns stay aligned. The caps size and
+ * tracking repeat `CAPS_TYPE` in `components/look.ts`; B8 swaps both for `--text-2xs` and
+ * `--tracking-caps`.
+ */
 .set-list-header {
   display: grid;
   grid-template-columns:

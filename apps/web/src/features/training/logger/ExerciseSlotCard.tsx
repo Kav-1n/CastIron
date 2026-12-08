@@ -1171,7 +1171,7 @@ export function ExerciseSlotCard({
             size="sm"
             leadingIcon={<Plus className="h-4 w-4" />}
             onPress={handleAddSet}
-            className="flex-[1_1_7rem] rounded-[8px]"
+            className="flex-[1_1_7rem]"
           >
             Add set
           </Button>
