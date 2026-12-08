@@ -262,3 +262,80 @@ My number equals the author's to the hundredth, and the coordinator's baseline p
 - Author's note, test names: item 9 and item 10 test names/descriptions do not match the files (see issue 10 and 9). The note's `Shell.test.tsx` 15/15 and `TodayPage.test.tsx` 6/6 match my run.
 - `e2e/support/sync-harness.ts` and `sync/testing/e2eSync.ts` are deleted by B8's `752993f`; integration still has them. `merge-tree` is clean and nothing on this branch imports them. Mentioned so the coordinator knows B8 removes them when it merges.
 - Probe scripts live in `.shots/rr2-probe/` (ignored, not in the repo); mutation runs and logs are in `/tmp/rr2-*`.
+
+---
+
+## Re-review 3
+
+VERDICT: PASS (0 blockers, 0 major, 0 minor, 0 new issues; 2 observations below, neither blocks the merge)
+
+Reviewed `Kav1n/b8-settings` fix round 3 (`4ac8ae8`, code at `7d1aabd`) merged into this branch (`f3619dc`), then integration `1b468e3` with HV-2 (`1ad27a2`) merged on top (`c0b8ff6`). Both merges were clean and `package-lock.json` did not change. Issues 13 (major), 14 (minor), 10 and 15 (nits) are **fixed**. Issues 7, 9, 11 and 12 stayed fixed.
+
+### Checks run (no full CI, no coverage, no queue)
+
+| Check | Result |
+| --- | --- |
+| `prettier --check` on the fix-round-3 files | PASS (exit 0) |
+| `npm run lint:changed` (76 files) | exit 0 |
+| `npm run typecheck` | exit 0 |
+| Vitest, `app`, `features/settings`, `features/account`, `features/today`, `features/training`, `lib`, `sync` (2 workers, nice) | 52 files, **545/545 passed**, exit 0 (includes HV-2 `hv2-integration.test.tsx`) |
+| `npm run build` + `check:bundle` | exit 0, **186.97 KB** gzip (author: same) |
+| E2E desktop-chromium, one spec per run, `--workers=1` | shell 20/20, nutrition-today 3/3, smoke 9/9, settings-general 3/3, training-rest-estimate 3/3 (HV-2 merge check) |
+| E2E iphone-webkit, `nice -n 10`, `--workers=1` | shell 20/20, nutrition-today 3/3, first run, no retries, no timeouts |
+| Merge | both merges clean, tree clean after the mutation runs |
+
+### Bundle (gzip, `check:bundle`, my own build of `c0b8ff6`)
+
+| Item | Value |
+| --- | --- |
+| Total | **186.97 KB** (raw 539.36 KB) |
+| Integration `01b61ac` (coordinator's number) | 185.01 KB |
+| Change | **+1.96 KB** (author: same; HV-2 adds +0.00) |
+| Cap (`01b61ac` + 3.50 KB) | 188.51 KB, so **1.54 KB under** |
+| Headroom under 200 KB | 13.03 KB |
+| Preload lists | 0.08 KB (`routes-DL9aG130.js`) |
+| Not in the initial-route list | `SidebarSyncBadge`, `SyncBadge`, `SyncBadgePopover`, `TodaySyncBadge`, `UpdateDeferralHost`. All exist in `dist/assets`; `grep -iE "SyncBadge|Deferral"` on the `check:bundle` output prints nothing. |
+
+### Status of issues 13, 14, 10, 15
+
+13. **Today header at phone widths (major): FIXED.**
+   - Code: the header is `flex flex-col gap-2 lg:flex-row`, so the `h1` has its own row. The second row holds the badge on the left (`!isDesktop` only) and Customize with `ml-auto`. `TodaySyncBadge` is icon-only: `h-11 w-11 ... [&>span]:hidden`. `SyncBadge` keeps `aria-label="Sync status: <label>"` and `aria-expanded`.
+   - Probe (own server on the production build, Chromium, signed out, `.shots/rr3-p13.mjs out`; long date "Wed, Sep 30" faked with `page.clock`):
+
+     | Viewport | `h1` text | `h1` width | Fits (no clip) | Badge (name, size) | Customize (x, y, w x h) | Badges in DOM | h-scroll | Header height |
+     | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+     | 390x844 (and long date) | Today · Tue, Dec 8 | 358 | yes | Sync status: Local only, 44x44 | 242.1, 53, 131.9x44 | 1 | no | 110 |
+     | 360x780 (and long date) | same | 328 | yes | 44x44 | 212.1, 53, 131.9x44 | 1 | no | 110 |
+     | 430x932 (and long date) | same | 398 | yes | 44x44 | 282.1, 53 | 1 | no | 110 |
+     | 1023x800 | same | 991 | yes | 44x44 | 875.1, 53 | 1 | no | 110 |
+     | 1024x800 | Today · Tuesday, December 8 | 441.2 | yes | sidebar badge 215x44 with text | 868.1, 20 | 1 | no | 81 |
+     | 1440x900 | same | 441.2 | yes | sidebar badge 215x44 | 1284.1, 20 | 1 | no | 81 |
+
+     - Resize sequence 1024, 1023, 1024, 1023, 800, 1100: exactly **1 visible badge and 1 badge in the DOM at every step**, no duplicate at the breakpoint edge.
+   - Signed-in states (`.shots/rr3-p13s.mjs`, sign-up once, then `page.route('**/api/sync/**')` scenarios at 390 and 360). The states I reached live were **Syncing (1)…**, **Offline · 1 saved** and **Sign in to sync** (the other scenarios stayed in whichever state was reached first; I did not reach Synced, Update required or Sync needs attention live, so those are argued below, not measured). For every scenario and both widths: `textFits` true, `h1` 358 / 328 px, badge 44x44 with no visible text, exactly one badge, **Customize `dCustX = 0`, `dCustY = 0`** against the initial state.
+   - Why the other labels cannot move Customize: the label `span` is `hidden` and the badge is a fixed 44 px square, so no label length reaches the layout. The three measured labels have different lengths and gave 0 px each.
+   - Keyboard and pointer (`.shots/rr3-p13.mjs keyboard`, 390 and 360): Enter on the focused badge opens the dialog (`aria-expanded="true"`, focus inside the dialog, dialog box 266x82 at x=29, y=122, fully inside the viewport); Escape returns focus to the badge; a pointer click opens it and Escape returns focus to the badge. Accessible name is `Sync status: <label>`. Screenshots: `.shots/B8-review/today-{360,390,430,1023,1024,1440}-localonly.png`, `today-{360,390,430}-longdate.png`, `popover-{360,390}.png`.
+   - Chunk fetch (`.shots/rr3-net.mjs`): at 1440 and 1024 only `SidebarSyncBadge` and `SyncBadge` are requested; at 1023 and 390 only `TodaySyncBadge` and `SyncBadge`.
+   - Two-row phone header: 110 px tall, so quick actions sit one row lower than before. That is the cost of the fix and it is acceptable.
+
+14. **Render-time failure logging (minor): FIXED.** `Shell.tsx:64-68` (`InertBoundary.componentDidCatch`, area `app`) and `TodayPage.tsx:55-59` (`InertBadgeBoundary.componentDidCatch`, area `today`) log `lazy_render_failed` as a warn with `{chunk, error: errorCode(error)}` only. The new tests throw at render time (canary text in the error message) and assert fallback, Shell/Today still up, the warn entry and no canary in the serialized logs. Mutations, each restored (`git status` clean afterwards), vitest on the matching file:
+
+   | Mutation | Result |
+   | --- | --- |
+   | Remove the `log(...)` call in `InertBoundary.componentDidCatch` | `Shell.test.tsx`: 1 failed, 15 passed, `AssertionError: expected [] to deeply equal [ ObjectContaining{…} ]` |
+   | Remove the `log(...)` call in `InertBadgeBoundary.componentDidCatch` | `TodayPage.test.tsx`: 1 failed, 6 passed, same assertion |
+
+10. **`pwa.test.ts` unhandled-rejection assertion (nit): FIXED.** Re-throw after the `register.failed` log in `pwa.ts` `.catch`: `pwa.test.ts` 1 failed, 11 passed, `AssertionError: expected [ Error: nope ] to deeply equal []` at `expect(unhandled)`.
+
+15. **One shared desktop hook (nit): FIXED.** `lib/useIsDesktop.ts` is the only home of `DESKTOP_MEDIA_QUERY`; `Shell.tsx`, `SettingsHost.tsx` and `TodayPage.tsx` import it, `app/useIsDesktop.ts` is gone, and `lib/useIsDesktop.test.ts` covers it. No Chromium request for the phone badge chunk at 1024/1440.
+
+### New issues
+
+None.
+
+### Other findings (not issues)
+
+- The new `setTimeout(0)` wait in `pwa.test.ts` is redundant: with it removed and the re-throw mutation applied, the test fails with the same assertion, because the preceding `waitFor` already crosses a macrotask turn. It is harmless and documents intent. Nit-level, no action needed.
+- The phone badge now shows only an icon, so a sighted user sees the sync state through icon and tone and reads the text by opening the popover. The accessible name has the full text. It matches the issue 13 fix I asked for; consider a text label in the popover trigger only if users miss it (design, not a defect).
+- Other copies of `(min-width: 1024px)` matchMedia exist outside B8 (`nutrition/useMediaQuery.ts`, `progress/overview/CalendarCard.tsx`, `training/{exercises,history,routines}`, `ui/Toast.tsx`). They are not B8 code and are out of scope; a follow-up could point them at `lib/useIsDesktop`.
+- Scratch files: probes in `.shots/rr3-*.mjs` (gitignored) and `/tmp/rr3-*`.
