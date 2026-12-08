@@ -1564,3 +1564,12 @@ Newest last. One entry per milestone: what changed, where, and verification.
   Part A's cap is +1.3 KB with `PageHeader` in the shell-shared chunk, and it fixes Q1-BUG-1.
 - **L1** part 1: the verification found 2 major, 6 minor and 4 nits; fix round 1 fixed all 12 (`f0c0ae4`, with a
   verify-before-rename check in the data download), and the verifier re-checks them.
+
+## 2026-12-08 09:40 UTC — L1 part 1 merged; K42 under way
+- **L1** part 1 passed re-verification 1 (0 major, 0 minor, 1 nit) and is merged (`325504d`, note `29ba5a9`):
+  `docs/self-hosting.md`, `docs/deploy-cloudflare.md`, and a size and SHA-256 check of each data download
+  before the rename, with 3 tries. The post-merge checks passed (tools/data Vitest 52, 182.99 KB). The
+  first-deploy checklist and the nit follow Q2's report; ADR-0004 item 11 was already corrected by its
+  2026-12-06 amendment.
+- **K42:** Claude Sonnet makes sign-out abort in-flight requests (branch `Kav1n/k42-signout-abort`), with a
+  deterministic WebKit spec and a break-and-revert proof; the next batch tests it after the coordinator's review.
