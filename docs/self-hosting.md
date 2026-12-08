@@ -111,9 +111,9 @@ names the setting, never its value.
 `PORT`, `HOST`, `DB_PATH`, `STATIC_DIR`, `TRUSTED_PROXIES`, `BACKUP_DIR` and `BACKUP_KEEP` are read only by the Node
 entry. The Worker has no use for them.
 
-**`TRUSTED_PROXIES`.** The server limits sign-in attempts per client address. Without this setting the client is the
-address of the socket, which behind Caddy is always `127.0.0.1`: every visitor would share one limit. With
-`TRUSTED_PROXIES=127.0.0.1,::1` the server reads the `X-Forwarded-For` header that Caddy sets and takes the first
+**`TRUSTED_PROXIES`.** The server limits sign-in attempts per client IPv4 address or IPv6 `/64`. Without this setting
+the client is the address of the socket, which behind Caddy is always `127.0.0.1`: every visitor would share one limit.
+With `TRUSTED_PROXIES=127.0.0.1,::1` the server reads the `X-Forwarded-For` header that Caddy sets and takes the first
 address that is not a trusted proxy, counting from the right. Entries are exact addresses; ranges (CIDR) are not
 accepted. Set it only to proxies you run, because anyone who can reach the Node port directly could otherwise forge
 the header.
@@ -228,9 +228,12 @@ WantedBy=multi-user.target
 ```
 
 `ProtectSystem=strict` makes the whole file system read-only for the service except the two folders in
-`ReadWritePaths` ([systemd.exec][systemd-exec]). `UMask=0077` makes every file the service creates private to the
-`castiron` user: the server creates the database file with mode 0644 under a looser mask, and the 0700 folder is the
-second lock. `Restart=on-failure` starts the server again after a crash but not after a deliberate stop
+`ReadWritePaths` ([systemd.exec][systemd-exec]). On Linux and macOS, the server creates `castiron.sqlite` with mode
+`0600` (owner read/write only, which SQLite copies onto `-wal` and `-shm`) and tightens any existing database file to
+`0600` on start-up regardless of the process umask; keep `UMask=0077` in the systemd unit and the `0700` folder as
+defence in depth for directories and logs. When the server user does not own the database file, it starts, logs
+`db_mode_unchanged` and leaves the mode as it is, so make the `castiron` user own the data folder and its files.
+`Restart=on-failure` starts the server again after a crash but not after a deliberate stop
 ([systemd.service][systemd-service]). `ProtectHome=true` hides `/home`, so install Node system-wide. If Node lives
 under a home folder (nvm, for example), use `ProtectHome=read-only` and the absolute path of the `node` binary in
 `ExecStart`. The service runs `node src/node.ts` directly rather than `npm start`, which would also read an

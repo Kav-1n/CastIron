@@ -1,5 +1,5 @@
 import type { ExecutionContext } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CLIENT_VERSION_HEADER,
   MIN_CLIENT_VERSION,
@@ -188,159 +188,165 @@ describe('[SEC-14] rateLimitIpBucket IPv6 /64 and IPv4 keying (Q2V-1)', () => {
   });
 
   it('enforces the shared /64 auth rate limit on both the Node entry and the Worker entry', async () => {
-    const VALID_KEY_A = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
-    const VALID_KEY_B = 'ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8';
-    const baseHeaders = {
-      'Content-Type': 'application/json',
-      Origin: 'https://castiron.test',
-      [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
-      [CLIENT_VERSION_HEADER]: MIN_CLIENT_VERSION,
-    };
-
-    // 1. Node entry path (`resolveClientIp` behind a trusted proxy): rotating addresses inside one /64 hits 429 on #11.
-    const nodeDb = createNodeSqliteDb(':memory:');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-08T12:00:00.000Z'));
     try {
-      await migrate(nodeDb, loadMigrations(MIGRATIONS_DIR));
-      const proxySet = parseTrustedProxies('10.0.0.1');
-      const nodeApp = createApp({
-        db: nodeDb,
-        config: testConfig(),
-        version: '0.1.0',
-        hostCheck: true,
-        clientIp: (c) => resolveClientIp('10.0.0.1', c.req.header('X-Forwarded-For'), proxySet),
-      });
+      const VALID_KEY_A = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+      const VALID_KEY_B = 'ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8';
+      const baseHeaders = {
+        'Content-Type': 'application/json',
+        Origin: 'https://castiron.test',
+        [PROTOCOL_HEADER]: String(PROTOCOL_VERSION),
+        [CLIENT_VERSION_HEADER]: MIN_CLIENT_VERSION,
+      };
 
-      for (let i = 1; i <= IP_LIMIT; i += 1) {
-        const res = await nodeApp.request('https://castiron.test/api/auth/prelogin', {
+      // 1. Node entry path (`resolveClientIp` behind a trusted proxy): rotating addresses inside one /64 hits 429 on #11.
+      const nodeDb = createNodeSqliteDb(':memory:');
+      try {
+        await migrate(nodeDb, loadMigrations(MIGRATIONS_DIR));
+        const proxySet = parseTrustedProxies('10.0.0.1');
+        const nodeApp = createApp({
+          db: nodeDb,
+          config: testConfig(),
+          version: '0.1.0',
+          hostCheck: true,
+          clientIp: (c) => resolveClientIp('10.0.0.1', c.req.header('X-Forwarded-For'), proxySet),
+        });
+
+        for (let i = 1; i <= IP_LIMIT; i += 1) {
+          const res = await nodeApp.request('https://castiron.test/api/auth/prelogin', {
+            method: 'POST',
+            headers: {
+              ...baseHeaders,
+              Host: 'castiron.test',
+              'X-Forwarded-For': `2001:db8:42:10::${i.toString(16)}`,
+            },
+            body: JSON.stringify({ username: 'alice' }),
+          });
+          expect(res.status).toBe(200);
+        }
+
+        const rotatedSame64 = await nodeApp.request('https://castiron.test/api/auth/prelogin', {
           method: 'POST',
           headers: {
             ...baseHeaders,
             Host: 'castiron.test',
-            'X-Forwarded-For': `2001:db8:42:10::${i.toString(16)}`,
+            'X-Forwarded-For': '2001:db8:42:10:ffff:ffff:ffff:ffff',
           },
           body: JSON.stringify({ username: 'alice' }),
         });
-        expect(res.status).toBe(200);
+        expect(rotatedSame64.status).toBe(429);
+
+        const other64 = await nodeApp.request('https://castiron.test/api/auth/prelogin', {
+          method: 'POST',
+          headers: {
+            ...baseHeaders,
+            Host: 'castiron.test',
+            'X-Forwarded-For': '2001:db8:42:11::1',
+          },
+          body: JSON.stringify({ username: 'alice' }),
+        });
+        expect(other64.status).toBe(200);
+      } finally {
+        nodeDb.close();
       }
 
-      const rotatedSame64 = await nodeApp.request('https://castiron.test/api/auth/prelogin', {
-        method: 'POST',
-        headers: {
-          ...baseHeaders,
-          Host: 'castiron.test',
-          'X-Forwarded-For': '2001:db8:42:10:ffff:ffff:ffff:ffff',
-        },
-        body: JSON.stringify({ username: 'alice' }),
-      });
-      expect(rotatedSame64.status).toBe(429);
+      // 2. Worker entry path (`workerEntry.fetch` reading `CF-Connecting-IP` over D1 adapter): same /64 shares bucket.
+      const workerBacking = createNodeSqliteDb(':memory:');
+      try {
+        await migrate(workerBacking, loadMigrations(MIGRATIONS_DIR));
+        const d1Stub: D1Like = {
+          prepare(sql: string) {
+            let bound: unknown[] = [];
+            const stmt = {
+              bind(...values: unknown[]) {
+                bound = values;
+                return stmt;
+              },
+              async all() {
+                const rows = await workerBacking.all(sql, bound);
+                return { results: rows, meta: { changes: 0 } };
+              },
+              async first() {
+                return workerBacking.first(sql, bound);
+              },
+              async run() {
+                const r = await workerBacking.run(sql, bound);
+                return { results: [], meta: { changes: r.changes } };
+              },
+            };
+            return stmt;
+          },
+          async batch(stmts) {
+            const out = [];
+            for (const s of stmts) {
+              out.push(await s.all());
+            }
+            return out;
+          },
+        };
+        const env = {
+          DB: d1Stub,
+          ASSETS: { fetch: () => Promise.resolve(new Response('unused')) },
+          PEPPER: VALID_KEY_A,
+          WRAP_KEY: VALID_KEY_B,
+          ORIGIN: 'https://castiron.test',
+          ENVIRONMENT: 'production',
+        };
+        const ctx = {
+          waitUntil: () => undefined,
+          passThroughOnException: () => undefined,
+          props: {},
+        } as unknown as ExecutionContext;
 
-      const other64 = await nodeApp.request('https://castiron.test/api/auth/prelogin', {
-        method: 'POST',
-        headers: {
-          ...baseHeaders,
-          Host: 'castiron.test',
-          'X-Forwarded-For': '2001:db8:42:11::1',
-        },
-        body: JSON.stringify({ username: 'alice' }),
-      });
-      expect(other64.status).toBe(200);
-    } finally {
-      nodeDb.close();
-    }
+        for (let i = 1; i <= IP_LIMIT; i += 1) {
+          const res = await workerEntry.fetch(
+            new Request('https://castiron.test/api/auth/prelogin', {
+              method: 'POST',
+              headers: {
+                ...baseHeaders,
+                'CF-Connecting-IP': `2001:db8:99:7::${i.toString(16)}`,
+              },
+              body: JSON.stringify({ username: 'alice' }),
+            }),
+            env,
+            ctx,
+          );
+          expect(res.status).toBe(200);
+        }
 
-    // 2. Worker entry path (`workerEntry.fetch` reading `CF-Connecting-IP` over D1 adapter): same /64 shares bucket.
-    const workerBacking = createNodeSqliteDb(':memory:');
-    try {
-      await migrate(workerBacking, loadMigrations(MIGRATIONS_DIR));
-      const d1Stub: D1Like = {
-        prepare(sql: string) {
-          let bound: unknown[] = [];
-          const stmt = {
-            bind(...values: unknown[]) {
-              bound = values;
-              return stmt;
-            },
-            async all() {
-              const rows = await workerBacking.all(sql, bound);
-              return { results: rows, meta: { changes: 0 } };
-            },
-            async first() {
-              return workerBacking.first(sql, bound);
-            },
-            async run() {
-              const r = await workerBacking.run(sql, bound);
-              return { results: [], meta: { changes: r.changes } };
-            },
-          };
-          return stmt;
-        },
-        async batch(stmts) {
-          const out = [];
-          for (const s of stmts) {
-            out.push(await s.all());
-          }
-          return out;
-        },
-      };
-      const env = {
-        DB: d1Stub,
-        ASSETS: { fetch: () => Promise.resolve(new Response('unused')) },
-        PEPPER: VALID_KEY_A,
-        WRAP_KEY: VALID_KEY_B,
-        ORIGIN: 'https://castiron.test',
-        ENVIRONMENT: 'production',
-      };
-      const ctx = {
-        waitUntil: () => undefined,
-        passThroughOnException: () => undefined,
-        props: {},
-      } as unknown as ExecutionContext;
-
-      for (let i = 1; i <= IP_LIMIT; i += 1) {
-        const res = await workerEntry.fetch(
+        const workerBlocked = await workerEntry.fetch(
           new Request('https://castiron.test/api/auth/prelogin', {
             method: 'POST',
             headers: {
               ...baseHeaders,
-              'CF-Connecting-IP': `2001:db8:99:7::${i.toString(16)}`,
+              'CF-Connecting-IP': '2001:0db8:0099:0007:1234:5678:9abc:def0',
             },
             body: JSON.stringify({ username: 'alice' }),
           }),
           env,
           ctx,
         );
-        expect(res.status).toBe(200);
+        expect(workerBlocked.status).toBe(429);
+
+        const workerOther64 = await workerEntry.fetch(
+          new Request('https://castiron.test/api/auth/prelogin', {
+            method: 'POST',
+            headers: {
+              ...baseHeaders,
+              'CF-Connecting-IP': '2001:db8:99:8::1',
+            },
+            body: JSON.stringify({ username: 'alice' }),
+          }),
+          env,
+          ctx,
+        );
+        expect(workerOther64.status).toBe(200);
+      } finally {
+        workerBacking.close();
       }
-
-      const workerBlocked = await workerEntry.fetch(
-        new Request('https://castiron.test/api/auth/prelogin', {
-          method: 'POST',
-          headers: {
-            ...baseHeaders,
-            'CF-Connecting-IP': '2001:0db8:0099:0007:1234:5678:9abc:def0',
-          },
-          body: JSON.stringify({ username: 'alice' }),
-        }),
-        env,
-        ctx,
-      );
-      expect(workerBlocked.status).toBe(429);
-
-      const workerOther64 = await workerEntry.fetch(
-        new Request('https://castiron.test/api/auth/prelogin', {
-          method: 'POST',
-          headers: {
-            ...baseHeaders,
-            'CF-Connecting-IP': '2001:db8:99:8::1',
-          },
-          body: JSON.stringify({ username: 'alice' }),
-        }),
-        env,
-        ctx,
-      );
-      expect(workerOther64.status).toBe(200);
     } finally {
-      workerBacking.close();
+      vi.useRealTimers();
     }
   });
 });
