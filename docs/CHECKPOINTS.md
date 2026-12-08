@@ -1476,3 +1476,15 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **UI-refresh** spec merged (`76f942c`): two parallel parts (A: the shell, Today and TD-4; B: the training screens)
   that start once UI-theme and P2b merge. Kavin's clean-up rule freed 3.5 GB in 26 finished worktrees.
 - Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 07:05 UTC — UI-theme merged; CH-1 fix round; glyph redraw in re-review; Q1 started
+- **UI-theme** passed re-review 2 (Claude Opus, two nits for UI-refresh) and is merged (`664568a`, 06:56 UTC;
+  review notes `224f1be`). The app now follows the system's light or dark setting, with a System, Light or Dark
+  control; the initial route is 188.09 KB gzip (+1.25 KB). Nothing is pushed until batch 7 is green.
+- **CH-1** review: fix needed (3 major: reflow at 200% text and 320 px, and chart labels in forced colours when
+  the app and system schemes differ; 7 minor). Gemini Neon fixes it on top of UI-theme; Claude Opus re-checks.
+- **UI-glyphs**: the Lucide-outline redraw is built (`74834ac`) and in Gemini Neon re-review 1; the sheets go to
+  Kavin after it, before the merge.
+- **Q1** (E2E journeys, Gemini Hydrogen) started at 06:55 UTC on the refreshed spec (`ce6a4fe`) and pushed its
+  inventory and PRD coverage matrix.
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.

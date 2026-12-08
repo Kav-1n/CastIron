@@ -239,6 +239,7 @@ All interactive primitives are built on **React Aria Components (`react-aria-com
 - **States:** `default`, `empty` (calm illustration-free message explaining what data unlocks the chart, e.g., `"Log 2 weigh-ins to see your weight trend"`), `loading` (fixed-height skeleton to avoid CLS), `error` (fallback to data table), `focus` (keyboard-accessible table toggle & range selector).
 - **React Aria primitive:** `ToggleButtonGroup` (range), `ToggleButton` (table toggle), `Table` / `TableHeader` / `Column` / `TableBody` / `Row` / `Cell` for the data table.
 - **Keyboard & SR:** Canvas has `role="img"` and `aria-label` pointing to the text summary; keyboard users can switch ranges and inspect every datum via the data table.
+- **Theme & contrast updates:** `ChartContainer` observes `data-theme` and `data-contrast` changes on `<html>` (`MutationObserver`) and `matchMedia('(prefers-color-scheme: dark)')` / `matchMedia('(prefers-contrast: more)')` changes, re-reading CSS custom properties and redrawing the uPlot canvas automatically while cleaning up observers/listeners on unmount.
 - **Touch target:** Range segments and table toggle `≥ 44 px` tall.
 
 ### 4.8 `MuscleMapSVG` (TR-1, PR-3, ADR-0006 §4)
@@ -298,6 +299,7 @@ Every component below must attach its `data-ui` attribute (and listed child clas
 | `castiron.install.dismissedUntil` | Local calendar date `'YYYY-MM-DD'` | B7a1 `lib/install.ts` (`dismissInstall(days)`), shared with B8's Today card `settings.install` ("Not now", 30 days) |
 | `castiron.kitCheck.snoozedUntil` | Local calendar date `'YYYY-MM-DD'` (14-day snooze) | B8 AC-6 recovery-kit check, "Remind me later" on `/account` and Today card `account.kitCheck` |
 | `castiron.askAi.noticeSeen` | `'true' \| 'false'` (default `'false'`) | B5c Ask-your-AI privacy notice (`Continue` sets `'true'`) |
+| `castiron.theme` | `'system' \| 'light' \| 'dark'` (default `'system'`) | UI-theme `/theme-init.js`, `src/lib/theme.ts`, and Settings `general` Appearance control (PRD PL-9) |
 
 Every key above is registered in `DEVICE_KEYS` (`apps/web/src/lib/storage.ts`); "Remove all data from this device"
 removes every registered key. A task that adds a key appends it to `DEVICE_KEYS` and to this table.

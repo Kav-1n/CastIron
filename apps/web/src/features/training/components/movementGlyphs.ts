@@ -17,8 +17,8 @@
  * dimension 19 to 20 units, and is centred on the canvas (stroke-centre bounding box within half a unit of
  * 12, 12). Strokes that do not meet keep at least 3.7 units between their centre lines, a clear gap of 2 px
  * at the 32 px disc, with no exception for the neck; strokes that do meet do so at 30° or more. A ring never
- * comes closer to another stroke than that unless it touches it (a hand on a weight). {@link
- * GLYPH_SIZE_FOR_DISC} then puts the figure at 70 to 75 % of the disc diameter.
+ * comes closer to another stroke than that unless it touches it (a hand on a weight, a chin on the bar).
+ * {@link GLYPH_SIZE_FOR_DISC} then puts the figure at 70 to 75 % of the disc diameter.
  *
  * One figure canon for every glyph: the head is an open ring of `r` 2 (a hole of 2.3 px at the 32 px disc)
  * whose centre sits at least 5.7 units from the shoulder, so 2 px of air separate it from the body; torso,
@@ -29,9 +29,10 @@
  * Equipment has one grammar, drawn as outlines: a dumbbell is an open ring of `r` 2 at the hand (a
  * kettlebell adds a 3-unit handle stroke on top, with the arm meeting the handle); a barbell seen end-on is a
  * plate ring of `r` 3; a barbell seen from the front is a bar with rounded-rectangle plates 4 wide (`rx` 2);
- * a bench or machine seat is the body line itself resting on one post with a short base, drawn only when the
- * exercise is done on it, so the lifter always rests on it; a cable is a straight stroke from the hand to the
- * edge of the live area, with a short handle stroke across it at the hand.
+ * a pull-up bar is a plain bar; a bench or machine seat is the body line itself resting on one post with a
+ * short base, drawn only when the exercise is done on it, so the lifter always rests on it; a cable is a
+ * straight stroke from a short handle stroke across it at the hand to the weight stack, an upright stroke at
+ * the edge of the live area.
  *
  * Each glyph is data: path strings (`d`, absolute `M L H V A Z` and relative `h v l` commands),
  * `[cx, cy, r]` rings and `[x, y, width, height]` rounded rectangles (`rx` 2). {@link MovementGlyph} renders
@@ -114,19 +115,18 @@ export const MOVEMENT_GLYPH_SHAPES: Readonly<Record<MovementGlyphId, readonly Gl
     [12, 4, 2],
   ],
   // Romanian deadlift in profile, mid-hinge: shins near vertical with the knees soft, hips pushed back, a
-  // flat back leaning well forward, the arm hanging straight down to the barbell (end-on) in front of the
-  // shins.
-  hinge: ['M7 21.5L7.5 16.5L3 11.5L14.5 8V14.5', [14.5, 17.5, 3], [19, 4, 2]],
+  // flat back leaning well forward with the head on the line of the spine, the arm hanging straight down to
+  // the barbell (end-on) at shin height, in front of the shins.
+  hinge: ['M7 20.5L7.5 15.5L3 10.5L14.5 7V14.5', [14.5, 17.5, 3], [20, 5.5, 2]],
   // Lunge in profile, bottom position: front thigh level with the shin vertical, rear knee just off the
   // floor, torso upright with the hand on the hip.
   lunge: ['M12.5 10V15L19 15V21.5M12.5 15L8.5 20.5L4 21.5M12.5 10L7.5 12.5L12.5 15', [12.5, 4, 2]],
-  // Bench press, lockout: lying on the bench (the body line is the pad, on one post), knees bent with the
-  // feet on the floor, the arm straight up holding the barbell, drawn from the front so its plates read; the
-  // head clear of the bench end and of the plates.
+  // Bench press in profile, lockout: lying on the bench (the body line is the pad, on one post), knees bent
+  // with the feet on the floor, the arm straight up under the barbell, seen end-on as one plate ring like
+  // the deadlift's; the head clear of the bench end.
   horizontalPush: [
-    'M2.5 21.5V17.5L5 14.5H14M13 14.5V5M8 5H18M9 14.5V20.5M7 20.5H11',
-    [4, 2, 4, 6],
-    [18, 2, 4, 6],
+    'M2.5 21.5V17.5L5 14.5H14M13 14.5V8M9 14.5V20.5M7 20.5H11',
+    [13, 5, 3],
     [20, 14.5, 2],
   ],
   // Dumbbell overhead press from the front, lockout: arms pressed up and out above the head in a Y, a
@@ -137,12 +137,19 @@ export const MOVEMENT_GLYPH_SHAPES: Readonly<Record<MovementGlyphId, readonly Gl
     [20, 4, 2],
     [12, 7, 2],
   ],
-  // Seated cable row in profile: sitting tall with the legs out in front, the arm reaching to the handle,
-  // the cable running level from the handle to the stack, clear of the body.
-  horizontalPull: ['M4.5 12.5V20H17.5M4.5 12.5L11.5 15M11.5 13.5V16M11.5 15H22', [4.5, 6.5, 2]],
-  // Lat pulldown from the front, symmetric: the wide bar on its cable at the top, hands on the bar, elbows
-  // pulled down and out in a W, the head centred between the arms, seated torso below the shoulders.
-  verticalPull: ['M2.5 4H21.5M12 2V4M6 4L3 11L8 16H16L21 11L18 4M12 16V21.5', [12, 10, 2]],
+  // Seated cable row in profile, finish: sitting tall with the legs out in front, the elbow pulled back
+  // behind the torso, the forearm forward to the handle, the cable running level from the handle to the
+  // weight stack upright at the right edge.
+  horizontalPull: [
+    'M7.5 11V20H17M7.5 11L2.5 14.5H11.5M11.5 12.5V16M11.5 14.5H21.5M21.5 9.5V20',
+    [7.5, 5, 2],
+  ],
+  // Pull-up from the front, top position: chin over the bar (the head rests on it), hands wide on the bar,
+  // elbows pulled down and out below it, torso and two legs hanging under the shoulders.
+  verticalPull: [
+    'M2.5 7H21.5M5.5 7L3 13.5L8 11.5H16L21 13.5L18.5 7M12 11.5V16L10 20.5M12 16L14 20.5',
+    [12, 5.5, 2],
+  ],
   // Farmer's carry from the front, walking: arms straight at the sides angled out by the weights, a
   // kettlebell (ring with its handle) in each hand, legs in stride.
   carry: [
@@ -151,9 +158,9 @@ export const MOVEMENT_GLYPH_SHAPES: Readonly<Record<MovementGlyphId, readonly Gl
     [19, 16.5, 2],
     [12, 4, 2],
   ],
-  // Forearm plank in profile (facing left): forearm flat on the floor, upper arm vertical under the
-  // shoulder, one straight line from the shoulder to the feet, centred in the canvas.
-  core: ['M3 18.5H7.5V12L21.5 18.5', [4, 7.5, 2]],
+  // Forearm plank in profile, facing right like the other profiles: forearm flat on the floor, upper arm
+  // vertical under the shoulder, one straight line from the shoulder to the feet, centred in the canvas.
+  core: ['M21 18.5H16.5V12L2.5 18.5', [20, 7.5, 2]],
   // Running, flight phase: knee driving forward, rear leg kicking back, arms swinging opposite the legs,
   // torso tipped forward.
   conditioning: [
@@ -161,15 +168,16 @@ export const MOVEMENT_GLYPH_SHAPES: Readonly<Record<MovementGlyphId, readonly Gl
     'M5.5 12.5L8 9.5L12.5 9L16 12L20 9.5',
     [16, 4.5, 2],
   ],
-  // Cobra (prone back extension): legs and hips on the floor, the back arching up to the shoulder, the arm
-  // straight under the shoulder, the head up.
-  mobility: ['M2.5 19.5H9A8 8 0 0 0 15 10.5V19.5', [19.5, 6, 2]],
+  // Cobra (prone back extension) in profile: legs flat on the floor to the hip, the chest lifted from the
+  // hip to the shoulder, the arm straight from the shoulder to the floor a little in front, the head up on
+  // the line of the chest.
+  mobility: ['M2.5 19.5H10L16 11L17.5 19.5', [19.5, 6, 2]],
   // Dumbbell curl in profile: the upper arm angled off the body to a flexed elbow, the forearm curling up,
   // the dumbbell at the hand.
   curl: ['M8 10V22M8 10L12 15L14.5 11', [16.5, 11, 2], [8, 4, 2]],
-  // Cable triceps pushdown in profile, lockout: elbow by the side, the forearm pressed down and forward to
-  // the handle, the cable rising straight to the high pulley at the top.
-  extension: ['M8 10V22M8 10L12 15L16 17.5V2M14 2H18M15 17.5H17', [8, 4, 2]],
+  // Overhead dumbbell triceps extension in profile, bottom position: the elbow pointing up beside and
+  // behind the head, the forearm dropped behind it to the dumbbell, the head forward of the arm.
+  extension: ['M13.5 10V22M13.5 10L10.5 2.5L7 8', [7, 10, 2], [17.5, 4.5, 2]],
   // Dumbbell lateral raise from the front, top: arms straight out at shoulder height, a dumbbell at each
   // hand.
   raise: ['M6 10h12M12 10V15M9.5 22l2.5-7 2.5 7', [4, 10, 2], [20, 10, 2], [12, 4, 2]],
