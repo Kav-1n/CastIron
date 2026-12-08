@@ -29,8 +29,8 @@ export const SETTINGS_COPY = {
     waiting: null,
     upToDate: 'You have the latest version.',
     throttled: null,
-    offline: 'You are offline. Check again when you are connected.',
-    unsupported: 'Update checks are not available in this browser.',
-    failed: 'Could not check for updates. Try again later.',
+    offline: "You're offline. Check again when you're connected.",
+    unsupported: "Update checks aren't available in this browser.",
+    failed: "Couldn't check for updates. Try again later.",
   } satisfies Record<UpdateCheckOutcome, string | null>,
 } as const;

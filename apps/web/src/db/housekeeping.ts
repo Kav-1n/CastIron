@@ -14,7 +14,7 @@
  * Without `navigator.locks` (very old browsers), it logs `housekeeping/lock.unavailable` and runs unlocked; every
  * step is idempotent, so two tabs running it at once only duplicate work.
  */
-import { DELETED_UNIT, type Envelope } from '@castiron/core/schema';
+import { DELETED_UNIT, type Envelope, type TableRecord } from '@castiron/core/schema';
 import { parseHlc } from '@castiron/core/sync';
 import type { Table } from 'dexie';
 import { errorCode, log } from '../lib/log.ts';
@@ -27,6 +27,12 @@ export const HOUSEKEEPING_LOCK = 'castiron-housekeeping';
 export const HOUSEKEEPING_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const TOMBSTONE_TTL_DAYS = 90;
 export const TOMBSTONE_TTL_MS = TOMBSTONE_TTL_DAYS * 24 * 60 * 60 * 1000;
+/**
+ * Minimum age of a discarded workout before housekeeping sweeps its local `dismissedOrders` row.
+ * Undo toasts default to 8 s (`ui/Toast.tsx`) but can be pinned indefinitely via `useToastPersistence`,
+ * so 24 hours avoids racing any active Undo toast while reclaiming rows left behind by discarded workouts.
+ */
+export const DISCARDED_DISMISSAL_TTL_MS = 24 * 60 * 60 * 1000;
 export const FOOD_CACHE_MAX = 5000;
 
 /** Retries the `foreign` rows (B4b's pull apply step). Resolves when done. */
@@ -110,11 +116,34 @@ export async function trimFoodCache(
   });
 }
 
+/** The time a discarded workout ended: its `endedAt`, else its `g:lifecycle` or record HLC; null when unreadable. */
+function discardedAt(workout: TableRecord<'workouts'>): number | null {
+  if (typeof workout.endedAt === 'number' && Number.isFinite(workout.endedAt)) {
+    return workout.endedAt;
+  }
+  const hlc = Object.hasOwn(workout.fieldHlc, 'g:lifecycle')
+    ? workout.fieldHlc['g:lifecycle']
+    : workout.hlc;
+  if (hlc === undefined) return null;
+  try {
+    return parseHlc(hlc).ms;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Deletes the `training.dismissedOrders.<workoutId>` rows (local-only `meta`, §5.1) whose workout no longer exists
- * here: hard-deleted, or deleted on another device (a tombstone). Returns how many rows were deleted.
+ * Deletes the `training.dismissedOrders.<workoutId>` rows (local-only `meta`, §5.1) whose workout no longer needs
+ * them: hard-deleted/missing, deleted on another device (a tombstone), or discarded longer than
+ * {@link DISCARDED_DISMISSAL_TTL_MS} ago. Active, recently discarded (still within the Undo window), and completed
+ * workouts (whose dismissed rows are still consulted when editing a completed session) are kept. Returns how many
+ * rows were deleted.
  */
-export async function sweepDismissedOrders(db: CastironDb = getDb()): Promise<number> {
+export async function sweepDismissedOrders(
+  db: CastironDb = getDb(),
+  now: number = Date.now(),
+): Promise<number> {
+  const discardCutoff = now - DISCARDED_DISMISSAL_TTL_MS;
   return db.transaction('rw', ['workouts', 'meta'], async () => {
     const keys = (await db.meta.where('key').startsWith(DISMISSED_ORDERS_PREFIX).primaryKeys()).map(
       String,
@@ -125,8 +154,14 @@ export async function sweepDismissedOrders(db: CastironDb = getDb()): Promise<nu
     );
     const orphaned = keys.filter((_, i) => {
       const workout: (typeof workouts)[number] | undefined = workouts[i];
-      return workout === undefined || workout.deleted;
+      if (workout === undefined || workout.deleted) return true;
+      if (workout.status === 'discarded') {
+        const at = discardedAt(workout);
+        return at !== null && at < discardCutoff;
+      }
+      return false;
     });
+    if (orphaned.length === 0) return 0;
     await db.meta.bulkDelete(orphaned);
     return orphaned.length;
   });
@@ -179,7 +214,7 @@ async function runSteps(options: HousekeepingOptions, db: CastironDb): Promise<H
   const purged = await purgeTombstones(now, db);
   const foodCacheTrimmed = await trimFoodCache(FOOD_CACHE_MAX, db);
   const diagnosticsTrimmed = await trimDiagnostics(db, DIAGNOSTICS_MAX);
-  const dismissalsSwept = await sweepDismissedOrders(db);
+  const dismissalsSwept = await sweepDismissedOrders(db, now);
   let foreignRetried = false;
   try {
     foreignRetried = await retryForeignIfNewVersion(options.appVersion, db);

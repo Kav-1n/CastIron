@@ -95,7 +95,10 @@ export class DiaryErrorBoundary extends Component<BoundaryProps, BoundaryState> 
 type CopyTarget =
   { readonly kind: 'day' } | { readonly kind: 'section'; readonly group: EntryGroup };
 
-/** Moves focus after a delete: the next row in the same section, else the previous one, else the section heading. */
+/**
+ * Moves focus after a delete: the next row in the same section, else the previous one, else the section heading
+ * when that section stays rendered, else the page's `<main tabindex=-1>` (falling back to `[data-diary-heading]`).
+ */
 function focusAfterDelete(entryId: string): () => void {
   const rows = [...document.querySelectorAll<HTMLElement>('[data-entry-row]')];
   const index = rows.findIndex((row) => row.dataset['entryRow'] === entryId);
@@ -105,14 +108,19 @@ function focusAfterDelete(entryId: string): () => void {
     candidate && candidate.dataset['section'] === section ? candidate : undefined;
   const sibling = sameSection(rows[index + 1]) ?? sameSection(rows[index - 1]);
   const siblingId = sibling?.dataset['entryRow'];
+  // Deleting the last entry on the day unmounts EntryList for EmptyState, and deleting the last entry
+  // in the synthetic "other" section removes that group; skip a heading that is about to disappear so
+  // focus never lands on a dying H2 and falls to document.body.
+  const sectionKeepsHeading = section !== undefined && rows.length > 1 && section !== 'other';
   return () => {
     const target =
       (siblingId
         ? document.querySelector<HTMLElement>(`[data-entry-row="${CSS.escape(siblingId)}"] button`)
         : null) ??
-      (section
+      (sectionKeepsHeading
         ? document.querySelector<HTMLElement>(`[data-section-heading="${CSS.escape(section)}"]`)
         : null) ??
+      document.querySelector<HTMLElement>('main[tabindex="-1"]') ??
       document.querySelector<HTMLElement>('[data-diary-heading]');
     target?.focus();
   };
