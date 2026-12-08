@@ -114,7 +114,7 @@ describe('/progress/strength', () => {
     await putSession(ago(3), BENCH_ID, 100, 5);
     renderProgress('/progress/strength');
     const table = await screen.findByRole('grid', { name: COPY.strength.chartTitle });
-    const rows = within(table).getAllByRole('row').slice(1);
+    const rows = (await within(table).findAllByRole('row')).slice(1);
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
       expect(row).toHaveTextContent(COPY.strength.gapWeekNoSex);
@@ -128,7 +128,9 @@ describe('/progress/strength', () => {
     await putSession(ago(3), BENCH_ID, 100, 5);
     renderProgress('/progress/strength');
     const table = await screen.findByRole('grid', { name: COPY.strength.chartTitle });
-    for (const row of within(table).getAllByRole('row').slice(1)) {
+    const rows = (await within(table).findAllByRole('row')).slice(1);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
       expect(row).toHaveTextContent(COPY.strength.gapWeek);
     }
   });

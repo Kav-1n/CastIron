@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COPY } from '../copy';
@@ -160,7 +160,9 @@ describe('/progress', () => {
     const details = await screen.findByTestId('calendar-table');
     await user.click(within(details).getByText(COPY.overview.calendarTableToggle));
     const table = await within(details).findByRole('grid', { name: COPY.overview.calendarLabel });
-    expect(within(table).getAllByRole('row')).toHaveLength(13);
+    await waitFor(() => {
+      expect(within(table).getAllByRole('row')).toHaveLength(13);
+    });
   });
 
   it('hides the body card and every energy and body-weight figure in Numbers-light', async () => {

@@ -33,8 +33,10 @@ export function withReset(
 }
 
 export interface ResetOutcome {
-  /** The exact map that was stored before, for Undo. */
-  readonly previous: FreshnessResets;
+  /** What the muscle's key held before this reset (`undefined` when it had none), for Undo. */
+  readonly previousAt: number | undefined;
+  /** The time this reset wrote. Undo only acts while the stored value is still this one. */
+  readonly resetAt: number;
 }
 
 /**
@@ -55,16 +57,30 @@ export function resetMuscle(muscle: string, nowMs: number = Date.now()): Promise
   }
   return serialized(async () => {
     const current = await getSettings();
-    const previous: FreshnessResets = { ...current.freshnessResets };
-    await put('settings', { ...current, freshnessResets: withReset(previous, muscle, nowMs) });
-    return { previous };
+    const previousAt = current.freshnessResets[muscle];
+    await put('settings', {
+      ...current,
+      freshnessResets: withReset(current.freshnessResets, muscle, nowMs),
+    });
+    return { previousAt, resetAt: nowMs };
   });
 }
 
-/** Writes back exactly the map that was stored before a reset. */
-export function restoreResets(previous: FreshnessResets): Promise<void> {
+/**
+ * Undoes one reset: puts back (or removes) only that muscle's key, and only while the stored value is still the one
+ * this reset wrote. A later reset of another muscle is kept; a later reset of the same muscle wins, so the older Undo
+ * changes nothing. Resolves `true` when it wrote, `false` when there was nothing to undo.
+ */
+export function undoMuscleReset(muscle: string, outcome: ResetOutcome): Promise<boolean> {
   return serialized(async () => {
     const current = await getSettings();
-    await put('settings', { ...current, freshnessResets: { ...previous } });
+    if (current.freshnessResets[muscle] !== outcome.resetAt) return false;
+    const others = Object.entries(current.freshnessResets).filter(([key]) => key !== muscle);
+    const next: Record<string, number> =
+      outcome.previousAt === undefined
+        ? Object.fromEntries(others)
+        : { ...Object.fromEntries(others), [muscle]: outcome.previousAt };
+    await put('settings', { ...current, freshnessResets: next });
+    return true;
   });
 }

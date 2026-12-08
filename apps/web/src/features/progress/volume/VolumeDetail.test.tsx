@@ -71,9 +71,9 @@ describe('/progress/volume', () => {
     renderProgress('/progress/volume');
     expect(await screen.findByTestId('volume-summary')).toHaveTextContent(/hard sets/);
     const table = await screen.findByRole('grid', { name: COPY.volume.tableLabel });
-    const chest = within(table).getByRole('row', { name: /Chest/ });
+    const chest = await within(table).findByRole('row', { name: /Chest/ });
     expect(chest).toHaveTextContent('4 sets');
-    const triceps = within(table).getByRole('row', { name: /Triceps/ });
+    const triceps = await within(table).findByRole('row', { name: /Triceps/ });
     expect(triceps).toHaveTextContent('2 sets');
     expect(screen.getByTestId('volume-map')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('volume-legend')).toBeInTheDocument();
@@ -102,7 +102,7 @@ describe('/progress/volume', () => {
     renderProgress('/progress/volume?mode=freshness');
     expect(await screen.findByText(COPY.volume.freshnessBanner)).toBeInTheDocument();
     const table = await screen.findByRole('grid', { name: COPY.volume.freshnessTableLabel });
-    const quads = within(table).getByRole('row', { name: /Quadriceps/ });
+    const quads = await within(table).findByRole('row', { name: /Quadriceps/ });
     expect(quads).not.toHaveTextContent('100% fresh');
 
     await user.click(
@@ -141,8 +141,8 @@ describe('/progress/volume', () => {
     await trainToday(SQUAT_ID, 6);
     renderProgress('/progress/volume?mode=freshness');
     const table = await screen.findByRole('grid', { name: COPY.volume.freshnessTableLabel });
-    const quads = within(table).getByRole('row', { name: /Quadriceps/ });
-    const glutes = within(table).getByRole('row', { name: /Glutes/ });
+    const quads = await within(table).findByRole('row', { name: /Quadriceps/ });
+    const glutes = await within(table).findByRole('row', { name: /Glutes/ });
     await act(async () => {
       within(quads)
         .getByRole('button', { name: COPY.volume.resetAria('Quadriceps') })
@@ -161,6 +161,11 @@ describe('/progress/volume', () => {
   });
 
   describe('map and table', () => {
+    beforeAll(() => {
+      // jsdom has no scrollIntoView; a map click scrolls the selected row into view.
+      Element.prototype.scrollIntoView = vi.fn();
+    });
+
     const chestStroke = () =>
       screen
         .getByTestId('volume-map')
@@ -194,7 +199,7 @@ describe('/progress/volume', () => {
       expect(chestStroke()).toBe('var(--focus-ring)');
 
       // Hovering another row moves the highlight there; the selection stays.
-      const triceps = within(table).getByRole('row', { name: /Triceps/ });
+      const triceps = await within(table).findByRole('row', { name: /Triceps/ });
       await user.hover(triceps);
       expect(chestStroke()).not.toBe('var(--focus-ring)');
       expect(chest).toHaveAttribute('aria-selected', 'true');
@@ -205,7 +210,7 @@ describe('/progress/volume', () => {
       const user = userEvent.setup();
       renderProgress('/progress/volume');
       const table = await screen.findByRole('grid', { name: COPY.volume.tableLabel });
-      const chest = within(table).getByRole('row', { name: /Chest/ });
+      const chest = await within(table).findByRole('row', { name: /Chest/ });
       const region = screen
         .getByTestId('volume-map')
         .querySelector<SVGGElement>('g[data-muscle="chest"]');
