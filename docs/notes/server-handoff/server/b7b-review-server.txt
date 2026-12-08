@@ -1,0 +1,61 @@
+Task: B7b review (independent; read-only except docs/notes/B7b-review.md).
+
+You are the independent reviewer of task B7b (Progress screens: strength score, volume, freshness, trends). The author (claude-sonnet-5-5-high) wrote docs/notes/B7b.md; read that note first (Outcome, Files changed, Bundle, Decisions and spec-versus-code differences, Open issues, Full gate). Your task file is
+docs/task-specs/reviews/B7b-review.md; read docs/task-specs/reviews/_feature-review-common.md first and do everything
+in both. Where your task file names a C:/Users/... worktree or a placeholder, use these:
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b7b-review
+- Branch: Kav1n/b7b-review (HEAD 6057fab)
+- Base for the diff: 656ece0. Review git diff 656ece0...HEAD plus git log 656ece0..HEAD; 656ece0 is the integration commit B7b merged (Kav1n/feat-fitness-nutrition-app, local, not on origin), so that three-dot diff is B7b's own work plus its conflict resolutions (and, after the fast-forward, deliverable 2). B7b started from B6a's branch at 2fc94e0; git log 2fc94e0..HEAD --first-parent shows its commits. Don't review the code that came in from integration, only how the merge combined it with B7b's. Your branch is Kav1n/b7b-review; the author's branch is Kav1n/b7b-progress.
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4958
+  (npm ci has already run in this worktree; use port 4958.) There is no scripts/env.ps1 step and no PowerShell rule
+  here. Build the fixture data bundles with npm run data:ensure if the app or E2E needs them.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+  1. Heavy runs wait in one shared queue for both projects on this server. Run your full gate, every Playwright run of
+     more than one spec file, coverage runs and repeat or flake loops through
+     /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+     runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place
+     in the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer
+     of about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+  2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+  3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed
+     lints only the files changed against the integration branch, and the typecheck is incremental.
+  4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+     --project=desktop-chromium otherwise.
+  5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+     Never start a dev server for E2E.
+- Full CI in reviews (coordinator ruling, 2026-12-07 22:55; it replaces the common file's "run the full CI" step).
+  The shared queue is the bottleneck, and the coordinator runs the full CI on the merged result anyway. Skip the full
+  CI when the author's final gate (see the author's note) ran on the same app code as the HEAD you review; later
+  commits that only merge integration tooling or docs, or only edit the note, count as the same. Instead run, outside
+  the queue: npm run lint:changed, npm run typecheck, the unit tests of the changed files, one npm run build plus
+  npm run check:bundle, and the task's E2E specs one spec file per run (desktop-chromium; WebKit where a check needs
+  Safari behaviour). Run the full CI through the queue only when that gate is missing, failed in a spec the task
+  touches, or ran on different app code. Say in your note which of the two you did and why.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec B7b doesn't touch, rerun that test alone with --workers=1 and report both
+  runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Integration skips
+  the body-photos Blob tests in Linux WebKit (K30).
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths; ESLint ignores .shots/). Where your
+  task file asks you to copy a spec to "the OS temp dir", use /tmp. Commit only docs/notes/B7b-review.md, as
+  `docs(notes): B7b review`, then push the branch: git push origin HEAD:Kav1n/b7b-review
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- History: the author built B7b stacked on B6a's branch at 2fc94e0 and ran its full gate at 8d0ef99 (190 unit files, 3,260 tests passed; E2E 587 passed and 2 failed, both e2e/shell.spec.ts:133 on WebKit, the K24 focus bug that K24-shell fixed on the integration branch; audit exit 0). On the coordinator's instruction it then merged the integration branch at 656ece0 (merge commit 6057fab: B7c, B6a fix round 3, B5b-1, B5b-2, B5c, K24-shell and the test-timeout change).
+- Parallel start: the author is now doing B7c's deliverable 2 in its own worktree b7b-progress (never edit, build or run tests there): the Adaptive Expenditure card reads useTdee(day) from features/targets/index.ts, and features/progress/nutrition/adaptiveExpenditure.ts, its test and useAdaptiveExpenditure.ts are deleted; then it runs targeted checks and adds a section to docs/notes/B7b.md. To save time you start before that lands. Review everything else at 6057fab first. The coordinator messages you when deliverable 2 is pushed; then run git merge --ff-only Kav1n/b7b-progress in your worktree (your branch has no commits of its own until your note, so it fast-forwards), review the new commits and the note's new section, and rerun the checks that the new commits affect. Your final verdict covers that final HEAD. If you finish everything else before the message comes, say so with a status message to the coordinator and wait; don't send worker_done before you have reviewed deliverable 2.
+- Full CI: skip it, whatever the template's rule on different app code says. The author's gate ran before the integration merge, the coordinator's batch CI runs the full CI on the merged result before anything is pushed, and since 2026-12-07 23:50 fix rounds and re-reviews run targeted checks only. Run the targeted checks listed above: npm run lint:changed (it diffs against the integration branch, so it lints B7b's files), npm run typecheck, the Vitest files of apps/web/src/features/progress and apps/web/src/features/targets and any other test file the diff touches, one npm run build plus npm run check:bundle, and the five progress specs one file per run (e2e/progress-overview, progress-strength, progress-volume, progress-exercise and progress-nutrition .spec.ts) on desktop-chromium, plus iphone-webkit where a check needs Safari or the phone layout.
+- Check the merge commit's conflict resolutions (git show --remerge-diff 6057fab shows them): every side's behaviour must survive, in particular in shared files such as app/commands.tsx and the training components.
+- Check deliverable 2 against the B7b spec (Adaptive Expenditure) and B7c's note ("B7b deliverable 2 handoff"): estimate ± sd, warm-up progress, the pregnancy and lactation formula note, B7a1's incomplete-profile line with its link to /targets when useTdee gives null, the per-card error boundary, Numbers-light omitting the card, and no 'tdee' derived key registered by progress.
+- The author's note lists spec-versus-code differences; judge each. The main one: the progress routes have no validateSearch, and the pages parse the same search.ts validators themselves to keep the parsers out of the eager route table. Compare it with the search-params rule (docs/STATUS.md "Search params (B6a review, issue 4)", apps/web/src/app/README.md, _feature-common.md section 5): parsers return every key the route owns and pages read the parsed value, never a cast of useSearch({ strict: false }). Say whether B7b's way is an acceptable variant or a finding. The others: chart series styled by index, the reset button's accessible name "Reset to 100%: <muscle>", and a 15 s ceiling on the 50k-set timing guard.
+- Left for the polish task by the coordinator, so not findings: training exports for exerciseToInfo and buildTrendWeightLookup, a PR date, and moving the lazy wrappers out of features/training/hosts.tsx.
+- The machine runs at a load of about 28 on 8 cores. K24-shell is in this branch, so shell.spec.ts:92 and :133 should pass; any other WebKit timeout in a spec B7b doesn't touch follows the K24 rule above.
+- Bundle rule: B7b may add at most 3.15 KB gzip to the initial route. The coordinator approved about +3.15 KB for B7b (Option A, 2026-12-07 22:46 UTC: keep B6a's MuscleMap heat map on /progress/volume; of that, 1.45 KB comes from Rolldown splitting features/training/hosts.tsx out as its own initial chunk, see the note's Bundle section). The author measured 192.62 KB at 8d0ef99 against 189.47 KB at 2fc94e0. The integration code it merged measures differently; the coordinator sends that number (from its batch CI) and the author's after-merge number with the deliverable-2 message. Measure HEAD with npm run check:bundle, and check that the route still loads no zod or schema/tables modules and that the Progress screens' code stays lazy.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

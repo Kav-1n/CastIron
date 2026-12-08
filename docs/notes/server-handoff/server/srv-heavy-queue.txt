@@ -1,0 +1,56 @@
+Task SRV-heavy-queue: one shared heavy-run queue for the whole build server.
+
+Context
+- The build server (8 vCPU, 31 GB RAM) runs two projects: fitnessAppAttempt (this repo, "Castiron") and NotEnoughNotes.
+- Kavin decided (2026-12-07 21:42 UTC) that both projects send every heavy run through one shared queue. It allows at most 2 heavy runs at a time server-wide; the rest wait in line.
+- Heavy means: a full `npm run ci`, a full E2E or Playwright suite, a Playwright run of more than one spec file, a coverage run, and repeat or flake loops (`--repeat-each`, 10x or 20x loops).
+- This replaces the old rule that waited while the 1-minute load average was above 12. That polling made every waiting job start at the same moment.
+- Today this repo has scripts/heavy.sh; read it first. It has two flock slots in /tmp/castiron-heavy, a 120-second start gap and the load gate. /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh is a symlink to it, and every Castiron worker calls that path.
+- NotEnoughNotes has its own scripts/ci-slot.sh. Don't touch anything of theirs; the coordinator tells their coordinator about the new queue.
+
+Where you work
+- You work in the coordinator's checkout, /home/kav1nraavii/orca/projects/fitnessAppAttempt (branch Kav1n/feat-fitness-nutrition-app).
+- Do not commit, stash, reset, switch branches or run any git command that writes files. The coordinator commits.
+- In the repo, edit only scripts/heavy.sh, and write your note docs/notes/SRV-heavy-queue.md. The coordinator is editing other files in this checkout at the same time; leave them alone.
+- Outside the repo, create /home/kav1nraavii/orca/shared/ and files in it, and repoint the one symlink named in deliverable 4. Nothing else.
+
+Deliverables
+1. /home/kav1nraavii/orca/shared/heavy.sh (mode 755, bash, in no repo). Usage: `heavy.sh <command> [args...]` from any directory or repo, for example `/home/kav1nraavii/orca/shared/heavy.sh timeout 3600 npm run ci`.
+   - At most 2 heavy runs at a time server-wide (HEAVY_SLOTS, default 2), held with flock slots in a lock dir (HEAVY_LOCK_DIR, default /tmp/orca-heavy, created with mkdir -p). Both projects run as the same user.
+   - A real line: first come, first served. Give each waiting run a ticket (a counter under a lock). Keep one queue entry per waiting run (ticket, pid, start time, directory, command). Only the run at the head of the line may take a free slot.
+   - Drop entries whose pid is gone, so a killed waiter never blocks the line. Remove your own entry on exit, including on INT and TERM.
+   - No load-average gate and no start gap.
+   - Disk check: before it queues, and again right before it runs, check the free space on the filesystem of HEAVY_DISK_PATH (default /home). If less than HEAVY_MIN_FREE_GB (default 10) GB is free, print why and exit 75 without running the command, leaving the line.
+   - Run the command under `nice -n "${HEAVY_NICE:-10}"` (owner's rule: long runs are niced).
+   - The command must not inherit the slot's lock fd (run it with that fd closed), so a stray child left behind by a test run can't hold a slot. heavy.sh itself holds the slot until the command exits, then releases it.
+   - Exit with the command's exit status.
+   - Messages: one line when it queues (position in line and what holds the slots), one line when it starts (slot and UTC time), and at most one line every 10 minutes while it waits. All messages go to stderr and start with "heavy.sh:".
+   - `heavy.sh --status` prints the slots in use (pid, start time, directory, command) and the line in order, then exits 0. `heavy.sh --help` prints usage.
+   - Needs only bash, flock and coreutils. Short comments. No repo-specific paths.
+2. Tests: /home/kav1nraavii/orca/shared/heavy-test.sh. It uses its own HEAVY_LOCK_DIR in a temp directory, never the real one, and short sleeps. It checks at least:
+   - the exit status passes through;
+   - at most 2 runs at once, with a third waiting;
+   - first come, first served with 4 or 5 queued runs;
+   - a SIGKILLed waiter doesn't block the line;
+   - INT or TERM on a waiter removes its entry;
+   - the disk check exits 75 without running the command (set HEAVY_MIN_FREE_GB very high);
+   - the command runs niced (check `ps -o ni`);
+   - a background child that outlives the command doesn't keep the slot;
+   - --status lists a running and a waiting run.
+   Run it and make it pass.
+3. Point the repo at it. Replace scripts/heavy.sh with a short wrapper: if /home/kav1nraavii/orca/shared/heavy.sh is executable, exec it with the same arguments; otherwise print one line ("heavy.sh: the shared queue isn't installed on this machine; running directly") and exec the command. Keep a header comment that says what counts as heavy and where the queue lives.
+   IMPORTANT: three running workers are executing the current scripts/heavy.sh right now, and bash reads a script while it runs. Never edit it in place. Write the new file next to it (scripts/.heavy.sh.new), chmod 755, then `mv -f scripts/.heavy.sh.new scripts/heavy.sh`, so the running copies keep the old file. Do the same for the shared script if anything already runs it.
+4. Repoint /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh straight at /home/kav1nraavii/orca/shared/heavy.sh, atomically:
+   `ln -s /home/kav1nraavii/orca/shared/heavy.sh /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/.heavy.sh.tmp && mv -T /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/.heavy.sh.tmp /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh`
+5. Check real use once: `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh true`, and from the repo `scripts/heavy.sh sh -c 'exit 3'` (expect status 3), then `heavy.sh --status`. Don't start a real CI or E2E run.
+6. A short /home/kav1nraavii/orca/shared/README.md: what the queue is, what counts as heavy, usage, the env overrides, --status, exit 75, and the thread caps that go with it (Playwright --workers=2, Vitest --maxWorkers=2).
+
+Environment
+- bash. You shouldn't need node; if you do, first run `source ~/.nvm/nvm.sh && nvm use 26`.
+- This task runs no browsers, no tests of the app and no CI.
+
+Hand-off
+- Write docs/notes/SRV-heavy-queue.md: outcome, files, the tests you ran with results, decisions and why, open issues.
+- Leave everything uncommitted.
+- Don't edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md, docs/MODEL_ROUTING.md or AGENTS.md. The coordinator updates AGENTS.md.
+- Finish with worker_done: the files, the test results, and anything left open.

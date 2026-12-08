@@ -1,0 +1,13 @@
+Your CI result is accepted. The only failures were e2e/shell.spec.ts:133 on WebKit, the K24 focus bug, which K24-shell fixed on the integration branch (ed948f1); your base 2fc94e0 does not have that fix, as your 3-of-3 base run showed.
+
+Before review, please do these steps in b7b-progress, so the reviewer sees the final code and my merge is trivial:
+
+1. Merge the local integration branch: git merge --no-ff Kav1n/feat-fitness-nutrition-app (it is at 656ece0 and not on origin; worktrees share refs, so the local branch is visible to you). It adds B7c, B6a fix round 3 (a9a713f), B5b-1, B5b-2, B5c, K24-shell and the test-timeout change (38a89a3: async queries 5 s, web tests 20 s). Resolve conflicts keeping both sides' behaviour. If a conflict needs a behaviour choice in files outside your Allowed paths, ask me first.
+
+2. Do B7c's deliverable 2, now that B7c is in (B7b spec, Adaptive Expenditure; B7c note, "B7b deliverable 2 handoff"): the Adaptive Expenditure card reads useTdee(day) from features/targets/index.ts. Delete features/progress/nutrition/adaptiveExpenditure.ts, its test and useAdaptiveExpenditure.ts once nothing uses them (this deletion is allowed). Keep the card's states: estimate ± sd, warm-up progress, the pregnancy and lactation formula note, B7a1's incomplete-profile line with its link to /targets (useTdee gives null when the profile is incomplete), the per-card error boundary, and Numbers-light still omits the card. Move or rewrite the card's tests to cover these states through useTdee. Do not register a 'tdee' derived key in progress.
+
+3. Targeted checks only (no full CI; my batch CI on the merged result is the pre-merge gate): prettier on the files you changed, npm run lint:changed (after the merge it diffs against the integration branch, so it covers your branch's files), npm run typecheck, the Vitest files of apps/web/src/features/progress and apps/web/src/features/targets, one npm run build with npm run check:bundle (report the initial-route number; I compare it with batch 2's measurement of integration), then on that build one spec file per run: the five progress specs on desktop-chromium, the spec that covers the Adaptive Expenditure card also on iphone-webkit, and e2e/shell.spec.ts on iphone-webkit with --workers=1, which should now pass (tell me if it does not).
+
+4. Add a section to docs/notes/B7b.md (the merge and how you resolved each conflict, deliverable 2, the checks with results, the new bundle number), commit, push to Kav1n/b7b-progress, then send worker_done.
+
+Leave the other follow-ups in your note (training exports for exerciseToInfo and buildTrendWeightLookup, a PR date, moving the training/hosts.tsx wrappers) for the polish task. Kill only processes you started.

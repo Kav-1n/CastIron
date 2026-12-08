@@ -23,6 +23,7 @@ import {
   type AnyRoute,
 } from '@tanstack/react-router';
 import { isDay, todayDay } from '@/lib/dates';
+import { askAiRoute } from './ask-ai/routes';
 import { parseReturnTo } from './returnTo';
 
 export const DIARY_MODES = ['sections', 'timeline'] as const;
@@ -52,6 +53,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** Add Food's Quick tab opens with Multi-Add selected and the text box focused (`screens/food.md` Route 3). */
     quickMode?: 'multi';
+    /** Add Food's Quick tab puts focus on its Ask AI button: set when Ask your AI closes or goes back (B5c). */
+    focusAskAi?: boolean;
   }
 }
 
@@ -119,8 +122,30 @@ function addRoute(dayRoute: AnyRoute): AnyRoute {
   });
 }
 
-/** Screens under one diary day. B5b adds `scan` here. */
-export const DAY_CHILD_ROUTES: readonly RouteFactory[] = [addRoute];
+export interface ScanFoodSearch {
+  readonly section?: string | undefined;
+  readonly returnTo?: string | undefined;
+}
+
+/** The scanner's search params: the section it logs into and a safe `returnTo` (Add Food's rules, reused). */
+export function parseScanFoodSearch(search: Record<string, unknown>): ScanFoodSearch {
+  const { section, returnTo } = parseAddFoodSearch(search);
+  return { section, returnTo };
+}
+
+/** The scanner: full screen on iPhone, a 560 px dialog over the single-column diary on desktop (B5b-1). */
+function scanRoute(dayRoute: AnyRoute): AnyRoute {
+  return createRoute({
+    getParentRoute: () => dayRoute,
+    path: 'scan',
+    staticData: { foodLayout: 'modal' },
+    validateSearch: parseScanFoodSearch,
+    component: lazyRouteComponent(() => import('./scan/ScanPage'), 'ScanRoute'),
+  });
+}
+
+/** Screens under one diary day: Add Food, the scanner (B5b-1) and Ask AI (B5c, `ask-ai/routes.tsx`). */
+export const DAY_CHILD_ROUTES: readonly RouteFactory[] = [addRoute, scanRoute, askAiRoute];
 
 function foodIndexRoute(parent: AnyRoute): AnyRoute {
   return createRoute({

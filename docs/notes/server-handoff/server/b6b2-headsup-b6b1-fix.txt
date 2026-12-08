@@ -1,0 +1,8 @@
+B6b-1's review asked for fixes, and B6b-1 now runs fix round 1 on its branch, merging the integration branch first. The reviewer found that no fix changes the seams you use, but these places change, so keep your edits there small and in their own blocks:
+- resolveUpNext in programs/schedule.ts gets a parameter for the program's workouts completed today; Up next, the Today card and the training.startWorkout quick action then move past a day that is already done.
+- handleFinish in logger/WorkoutLoggerPage.tsx opens the summary as soon as the workout is saved; the program advance runs after it in its own try.
+- The rotation cursor in programs/actions.ts becomes workout.programDayIndex + 1.
+- T1 and T2 tiers in progression/engine.ts and programs/actions.ts are matched by exercise, not by slot position.
+- The program editor shows and saves Training Maxes and GZCLP loads in the current mass unit; onboarding's program commit uses the draft's units.
+- Error toasts are added to the hub's desktop routine start, Skip day and the training.startWorkout quick action.
+When the fixes pass re-review, I tell you to merge Kav1n/b6b1-programs (it will then include the integration branch). Until then, merge nothing.

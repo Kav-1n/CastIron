@@ -10,6 +10,7 @@ export const DEVICE_KEYS = [
   'castiron.lowIntake.snoozedUntil',
   'castiron.targetsSetup.dismissed',
   'castiron.install.dismissedUntil',
+  'castiron.askAi.noticeSeen',
   'castiron.kitCheck.snoozedUntil',
 ] as const;
 

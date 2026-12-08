@@ -1,0 +1,40 @@
+B6a fix round 2. Re-review 1 (docs/notes/B6a-review.md, section "Re-review 1", commit bd96b2a on your branch Kav1n/b6a-training) says FIX NEEDED: 1 major, 2 minor and 4 nit issues, all new. All 12 items of the first review are fixed. Fix the 7 new issues. Read "Re-review 1" in full first: each issue has Where, What happens, the probe and a Fix. The first fix round's brief, docs/notes/server-handoff/b6a-fix-round.txt, gives context, and its rules still hold where this brief doesn't replace them.
+
+Server facts (you now run on the Linux build server, not the owner's Windows laptop; these replace every Windows instruction in the spec files and in the first brief):
+- Your worktree is /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b6a-training, branch Kav1n/b6a-training. npm ci has run there.
+- Every bash session first runs: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4945
+- The coordinator has already merged the integration branch into yours (2fc94e0, merging bb16001). It brings the server fixes for K30 and K34, the server CPU rules with their config caps, and npm run lint:changed. Don't merge again.
+- Push after each meaningful commit: git push origin HEAD:Kav1n/b6a-training. Never rewrite or force-push history.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server. Run every full npm run ci, full E2E run, Playwright run of more than one spec file, coverage run and repeat or flake loop through /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place in the line; `heavy.sh --status` shows the line. Start it in the background and check its log with a timer. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+2. Playwright and Vitest run 2 workers (their configs now default to 2). You may lower that; never raise it.
+3. While building, check only what changed: npm run lint:changed, npm run typecheck (incremental after its first run), the unit tests of the files you touch, and single E2E specs. Run the full gate once, at the end.
+4. Run long loops and long WebKit runs under nice -n 10. Run WebKit only where a check needs Safari behaviour (the pad is an iPhone behaviour, so its spec runs in iphone-webkit too), and --project=desktop-chromium otherwise.
+5. E2E runs against one production build: npm run build once, then the specs. Never start a dev server for E2E.
+
+What to fix (details, probes and line numbers are in the review):
+1. [major] Fast taps after Next on the pad go to the weight field (WorkoutLoggerPage.tsx:1335-1401, onNextField). Next must switch the field synchronously:
+   - Compute the next field's text from slotControllersRef.current.get(slotKey)?.getRow(rowId, rowOrder)?.values, merged with the session's pending patch, and call setKeypad({ ...prev, field: next, rawText, dirty: false }) at once.
+   - Then run commitKeypadSession(currentSession) in the background. When res.setId arrives, set rowId only if prev.rowOrder === currentSession.rowOrder. enqueueRowWrite already serializes writes per order and falls back to a lookup by order, so a later Done & ✓ for the same row queues behind the first commit.
+   - Test with a deferred put('sets'): tap Next, type reps and tap Done & ✓ before the put resolves; expect exactly one record with the typed weight and reps, done, also after a reload. Render the real logger with a coarse pointer and fake IndexedDB, as your first round's integration tests do. Cover a suggested row and a stored row (the review's probe: 85×6 must be stored, never 6×10 or 85×56).
+2. [minor] Deleting a stored Add-set row brings its suggested row back (ExerciseSlotCard.tsx:577-600, the stored branch of handleDeleteRow). When !wasReserved, call setExtraPlanned((prev) => prev.filter((e) => e.order !== removedOrder)); Undo restores the record only, so the stored row shows again. Test: add set, tick it, delete it; expect no row at that order; Undo brings the stored row back.
+3. [minor] The Previous column shifts after a dismissal (ExerciseSlotCard.tsx:980). For a row on a reserved order, pass the reserved index (row.order / ORDER_STEP - 1, counted within its kind) to matchPreviousSet instead of kindIndex; keep kindIndex for rows outside the reserved range. Test: last session 60×10, 80×8, 100×5; delete suggested row 1; the remaining rows show Previous 80×8 and 100×5.
+4. [nit] optionalBool (routes.tsx:75-79) also accepts the numbers 1 and 0, because TanStack's default search parser turns ?custom=1 into the number 1. Add the number case to the test at training-core.test.ts:987.
+5. [nit] dismissedOrders.ts:33-61: wrap the read-modify-write in getDb().transaction('rw', getDb().meta, ...), and test that two dismissals in different slots started together both survive. The typed MetaValues key, the ARCHITECTURE §5.1 entry and the orphan-key sweep belong to db/, outside B6a's scope: list them as follow-ups in your note; don't do them.
+6. [nit] Duplicate React keys when two stored sets in a slot share an order (two devices offline, both tapping Add set). Key the second and later rows `${slot.key}:${order}:${row.stored.id}`; the first row keeps the order-only key, so ea17889's no-remount behaviour stays. Test that both rows render with no duplicate-key warning.
+7. [nit] Commands with nothing to do give feedback: a neutral toast "No rest timer running" for Skip rest timer (palette or r) when no timer runs, and "Plates are for barbell and plate-loaded exercises" for Open plate calculator (p) on other exercises (ActiveWorkoutSlot.tsx:31-40, WorkoutLoggerPage.tsx:346-364). Update the palette tests.
+
+Scope: the Allowed paths in docs/task-specs/B6a.md (apps/web/src/features/training/** except routines/ and programs/, new files in packages/core/src/training/, and the shared files listed in _feature-common.md), the three training E2E specs and docs/notes/B6a.md. Leave apps/web/src/app/Shell.test.tsx and e2e/shell.spec.ts unchanged. Nothing in ui/, app/, lib/, db/, packages/core/src/schema, eslint.config.js or package.json. If a fix truly needs a file outside scope, ask me first. The gitignored .shots/B6a-rr/ holds the reviewer's probes; leave it there (ESLint now ignores .shots/).
+
+Testing:
+- While building: the checks in rule 3, the training unit tests (npx vitest run apps/web/src/features/training), and the training E2E specs: e2e/training-*.spec.ts is more than one spec file, so run it through heavy.sh, in desktop-chromium and iphone-webkit.
+- At the end, once: heavy.sh timeout 3600 npm run ci, in the background, checked with a timer. If only WebKit tests in specs B6a doesn't touch fail (K24), rerun just those alone with --workers=1 and report both runs. Re-review 1 saw shell.spec.ts:92 (desktop-webkit) and shell.spec.ts:133 (iphone-webkit) fail under load; they aren't yours, but report what you see. Console-guard allowances: none.
+- Report npm run check:bundle after your fixes (183.28 KB at 8e453e6; the budget is 200 KB gzip). The guard must pass: no Zod and no schema/tables module in the initial route.
+- Recapture the Chromium screenshot of the phone logger with the pad open at 390 if the pad looks different.
+
+Hand-off:
+- Add a "Fix round 2" section to docs/notes/B6a.md: for each of the 7 issues, the commit, the test name(s) and what changed; the bundle number; the CI numbers; and the follow-ups (the typed meta key, ARCHITECTURE §5.1 and the orphan sweep for db/; the desktop floating bar that repeats "Active Bench · 10:01" under the inspector, which the reviewer noted but didn't count).
+- Commit with clear messages (fix(training): ..., test(training): ..., docs(notes): ...), push, and leave the tree clean.
+- Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or docs/MODEL_ROUTING.md.
+- Finish with worker_done: commits, HEAD, CI numbers, the bundle number, and anything left unresolved and why.
