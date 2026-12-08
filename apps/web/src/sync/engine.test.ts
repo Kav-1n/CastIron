@@ -144,6 +144,8 @@ describe('triggers', () => {
     await settle();
     expect(requests(PULL)).toBe(before);
     await vi.advanceTimersByTimeAsync(1);
+    // stop() cancels the request in flight (K42), so let the debounced pull reach the server first.
+    await settle();
     await engine.stop();
     expect(requests(PULL)).toBe(before + 1);
     expect(listener).toBeNull();
@@ -194,7 +196,10 @@ describe('triggers', () => {
     const pulls = requests(PULL);
     setVisibility('hidden');
     document.dispatchEvent(new Event('visibilitychange'));
-    await settle();
+    // stop() cancels a request in flight (K42), so wait for the push to finish instead of relying on stop to.
+    await vi.waitFor(async () => {
+      expect(await device.db.outbox.count()).toBe(0);
+    });
     await engine.stop();
     expect(requests(PULL)).toBe(pulls);
     expect(requests(PUSH)).toBe(1);
@@ -342,6 +347,56 @@ describe('triggers', () => {
     await engine.stop();
     expect(server.log.filter((e) => e.path === PULL)).toHaveLength(0);
     await expect(engine.retryForeign()).resolves.toBeUndefined();
+  });
+});
+
+describe('stop aborts the request in flight (K42)', () => {
+  it('cancels a held pull, publishes nothing, schedules no retry, and a restart syncs again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let hold = false;
+    let aborted = 0;
+    const held = await makeDevice(server, 'held', {
+      wrapFetch: (inner) => (url, init) => {
+        if (!hold || !url.startsWith(PULL)) return inner(url, init);
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => {
+            aborted += 1;
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+          });
+        });
+      },
+    });
+    await signUpDirect(held, 'held-lifter');
+    const engine = engineFor(held);
+    engine.start();
+    await engine.requestSync();
+    expect(getSyncStatus().state).toBe('upToDate');
+    const before = requests(PULL);
+
+    hold = true;
+    const run = engine.requestSync();
+    await vi.waitFor(() => {
+      expect(aborted).toBe(0);
+    });
+    await settle();
+    await engine.stop();
+    await run;
+
+    expect(aborted).toBe(1);
+    // An abort is not a network failure: no offline or retrying state, and no backoff timer that would pull again.
+    // (The lifecycle re-reads the persisted status when it resumes or signs out; the engine publishes nothing.)
+    expect(['offline', 'retrying']).not.toContain(getSyncStatus().state);
+    await vi.advanceTimersByTimeAsync(BACKOFF_MAX_MS * 2);
+    await settle();
+    expect(requests(PULL)).toBe(before);
+
+    // The stop's quiesce ended with the run, so the same engine syncs again after a restart.
+    hold = false;
+    engine.start();
+    await engine.requestSync();
+    await engine.stop();
+    expect(requests(PULL)).toBeGreaterThan(before);
+    expect(getSyncStatus().state).toBe('upToDate');
   });
 });
 
