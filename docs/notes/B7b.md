@@ -63,7 +63,7 @@ Follow-up: after the `vite.config.ts` preload trimming lands and integration is 
 
 - `npm run lint:changed` and `apps/web` `tsc -p tsconfig.json`, plus the e2e `tsc`: clean.
 - E2E per spec, `--workers=1`: `desktop-chromium`, `iphone-webkit` and `desktop-webkit` all pass for the five progress specs (strength 7, exercise 5, volume 5, nutrition 11, overview 10 on each project).
-- Full gate (`heavy.sh timeout 3600 npm run ci`): see "Full gate" below.
+- Full gate: see "Full gate" below.
 
 ## E2E notes
 
@@ -84,7 +84,15 @@ Follow-up: after the `vite.config.ts` preload trimming lands and integration is 
 
 ## Full gate
 
-_Filled in after the final CI run (see the end of this file)._
+`heavy.sh timeout 3600 npm run ci` at `8d0ef99` (the first CI attempt stopped at `format:check` because I had not run Prettier; the files were formatted in `8d0ef99`). Stage results of the second run:
+
+- format:check, lint, typecheck: pass.
+- test:coverage: **190 files passed, 3260 tests passed, 3 skipped**; every coverage threshold held, including `features/progress/** lines 80`. (One earlier standalone coverage run failed only the 50,000-set timing guard, fixed in `2ef2319`.)
+- test:scripts, build, check:bundle: pass (192.62 KB of 200 KB, 7.38 KB headroom).
+- e2e: **587 passed, 38 skipped, 2 failed**. The 2 failures are `e2e/shell.spec.ts:133` ("returns focus to opener on Escape and Close for Command Palette", WebKit, `expect(getByLabel('Search commands and actions')).toBeHidden()` fails after Escape) on `iphone-webkit` and `desktop-webkit`.
+- audit (run alone, the `&&` chain stopped before it): exit 0 (4 moderate advisories, not mine).
+
+**The `shell.spec.ts:133` failure is not caused by B7b.** Rerun alone with `--workers=1`: `desktop-webkit` passes, `iphone-webkit` fails. On B6a's base commit `2fc94e0` (no B7b code), I built and ran that test on `iphone-webkit` three times: it failed 3 of 3 with the same error. So it already fails on the B6a branch on the iPhone WebKit project (K24 covers `shell.spec.ts` flakes on desktop-webkit only; this looks deterministic on iphone-webkit). I did not touch the palette or the shell. The coordinator should check whether integration at `bb16001` has the same failure.
 
 ## Copy for content.md
 
