@@ -256,16 +256,19 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.getByTestId('today-card')).toHaveTextContent('Card A');
 
-    await waitFor(() => {
-      const warnLogs = pendingLogEntries().filter(
-        (e) =>
-          e.level === 'warn' &&
-          e.area === 'today' &&
-          e.code === 'lazy_chunk_failed' &&
-          (e.data as { readonly chunk?: string } | undefined)?.chunk === 'TodaySyncBadge',
-      );
-      expect(warnLogs).toHaveLength(1);
-    });
+    await waitFor(
+      () => {
+        const warnLogs = pendingLogEntries().filter(
+          (e) =>
+            e.level === 'warn' &&
+            e.area === 'today' &&
+            e.code === 'lazy_chunk_failed' &&
+            (e.data as { readonly chunk?: string } | undefined)?.chunk === 'TodaySyncBadge',
+        );
+        expect(warnLogs).toHaveLength(1);
+      },
+      { timeout: 4000 },
+    );
 
     // Re-rendering does not duplicate the warn log or break Today.
     view.rerender(
@@ -346,9 +349,7 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
       { id: 'progress-summary', title: 'Strength & sets', order: 50, Component: Progress },
     ] as const;
 
-    const partitioned = partitionTodayCards(
-      cards.map((card) => ({ card, hidden: false })),
-    );
+    const partitioned = partitionTodayCards(cards.map((card) => ({ card, hidden: false })));
     expect(partitioned.main.map((e) => e.card.id)).toEqual([
       'nutrition.summary',
       'training.workout',
@@ -366,10 +367,11 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
 
     // Rail renders as a named <aside> landmark holding weight trend and progress in order.
     const rail = screen.getByRole('complementary', { name: TODAY_COPY.railHeading });
-    expect(within(rail).getAllByTestId('card-box').map((el) => el.textContent)).toEqual([
-      'Weight body',
-      'Progress body',
-    ]);
+    expect(
+      within(rail)
+        .getAllByTestId('card-box')
+        .map((el) => el.textContent),
+    ).toEqual(['Weight body', 'Progress body']);
 
     // DOM order: main cards first, then rail cards.
     expect(screen.getAllByTestId('card-box').map((el) => el.textContent)).toEqual([
@@ -388,10 +390,11 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
     await user.click(within(sheet).getByRole('switch', { name: 'Nutrition' }));
     await user.click(within(sheet).getByRole('button', { name: TODAY_COPY.customizeDone }));
 
-    expect(within(rail).getAllByTestId('card-box').map((el) => el.textContent)).toEqual([
-      'Progress body',
-      'Weight body',
-    ]);
+    expect(
+      within(rail)
+        .getAllByTestId('card-box')
+        .map((el) => el.textContent),
+    ).toEqual(['Progress body', 'Weight body']);
     expect(screen.getAllByTestId('card-box').map((el) => el.textContent)).toEqual([
       'Workout body',
       'Progress body',

@@ -105,14 +105,16 @@ describe('Today card entry when the chunk cannot load', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { TodayCardEntry } = await import('./TodayCardEntry');
     renderInRouter(<TodayCardEntry />);
-    const error = await screen.findByTestId('progress-today-error');
+    const error = await screen.findByTestId('progress-today-error', {}, { timeout: 4000 });
     expect(within(error).getByText(NAV_COPY.chunkError.title)).toBeInTheDocument();
     expect(
       within(error).getByRole('link', { name: NAV_COPY.chunkError.diagnostics }),
     ).toHaveAttribute('href', '/diagnostics');
     const first = attempts;
     await user.click(within(error).getByRole('button', { name: /try again/i }));
-    expect(await screen.findByTestId('progress-today-error')).toBeInTheDocument();
+    expect(
+      await screen.findByTestId('progress-today-error', {}, { timeout: 4000 }),
+    ).toBeInTheDocument();
     expect(attempts).toBeGreaterThan(first - 1);
     vi.restoreAllMocks();
   });

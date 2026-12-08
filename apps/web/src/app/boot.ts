@@ -27,8 +27,10 @@ import { registerDiagnosticsSink } from '@/db/diagnostics';
 import { getMeta, type RestTimerMeta } from '@/db/meta';
 import { ensureMeta, getDb, openDb } from '@/db/open';
 import type { CastironDb } from '@/db/schema';
+import { dateFromDay, todayDay, weekdayOf } from '@/lib/dates';
 import { runWhenIdle } from '@/lib/idle';
 import { errorCode, log } from '@/lib/log';
+import { readStorage } from '@/lib/storage';
 import { setDiagnosticsLogger } from './ErrorBoundary';
 
 export interface BootOptions {
@@ -142,6 +144,140 @@ export function installWindowErrorLogging(
   });
 }
 
+let todayNoticeHints: ReadonlySet<string> = new Set();
+
+/**
+ * Returns the set of Today notice card IDs (`order < 20`) predicted to render on this load.
+ * Populated during {@link boot} before the first React paint so Today reserves their heights and
+ * notices never push cards down after first paint (A5 CLS < 0.05).
+ */
+export function getTodayNoticeHints(): ReadonlySet<string> {
+  return todayNoticeHints;
+}
+
+function diffDaysLocal(fromDay: string, toDay: string): number {
+  const from = dateFromDay(fromDay);
+  const to = dateFromDay(toDay);
+  return Math.round(
+    (Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) -
+      Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) /
+      86_400_000,
+  );
+}
+
+function isIosSafariBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const isIos =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return isIos && /Safari/i.test(ua) && !/CriOS|FxiOS|OPiOS|EdgiOS/i.test(ua);
+}
+
+function isStandaloneMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  if ((navigator as { standalone?: boolean }).standalone === true) return true;
+  return (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches
+  );
+}
+
+async function computeTodayNoticeHints(
+  db: CastironDb,
+  snapshot: BootSnapshot,
+): Promise<ReadonlySet<string>> {
+  const hints = new Set<string>();
+  const { settings } = snapshot;
+  const today = todayDay();
+
+  if (
+    settings.onboardingCompletedAt !== null &&
+    settings.profile.equationSex === null &&
+    readStorage('castiron.targetsSetup.dismissed') === null
+  ) {
+    hints.add('targets.setup');
+  }
+
+  if (isIosSafariBrowser() && !isStandaloneMode() && settings.onboardingCompletedAt !== null) {
+    const dismissedUntil = readStorage('castiron.install.dismissedUntil');
+    if (dismissedUntil === null || dismissedUntil < today) {
+      hints.add('settings.install');
+    }
+  }
+
+  const [targetsRow, checkInRows, identityRow] = await Promise.all([
+    db.targets.get(SINGLETON_IDS.targets).catch(() => undefined),
+    db.checkIns.toArray().catch(() => []),
+    db.syncState.get('identity').catch(() => undefined),
+  ]);
+
+  if (
+    targetsRow &&
+    !targetsRow.deleted &&
+    targetsRow.mode === 'adaptive' &&
+    !settings.wellbeing.numbersLight &&
+    settings.profile.lifeStage === 'none'
+  ) {
+    const live = checkInRows
+      .filter((row) => !row.deleted)
+      .sort((a, b) =>
+        a.effectiveFrom !== b.effectiveFrom
+          ? a.effectiveFrom < b.effectiveFrom
+            ? -1
+            : 1
+          : a.hlc !== b.hlc
+            ? a.hlc < b.hlc
+              ? -1
+              : 1
+            : a.id < b.id
+              ? -1
+              : a.id > b.id
+                ? 1
+                : 0,
+      );
+    const start = (live.find((r) => r.kind === 'initial') ?? live[0])?.effectiveFrom ?? null;
+    if (start !== null) {
+      let lastAdaptive: string | null = null;
+      for (let i = live.length - 1; i >= 0; i -= 1) {
+        if (live[i]?.kind === 'adaptive') {
+          lastAdaptive = live[i]?.effectiveFrom ?? null;
+          break;
+        }
+      }
+      const weekday = targetsRow.checkInWeekday;
+      if (Number.isInteger(weekday) && weekday >= 0 && weekday <= 6) {
+        const daysSinceScheduled = (weekdayOf(today) + 7 - weekday) % 7;
+        const due =
+          lastAdaptive !== null
+            ? diffDaysLocal(lastAdaptive, today) > daysSinceScheduled
+            : diffDaysLocal(start, today) - daysSinceScheduled >= 7;
+        if (due) hints.add('targets.checkInDue');
+      }
+    }
+  }
+
+  const rawIdentity = identityRow?.value;
+  const isSignedIn =
+    typeof rawIdentity === 'object' &&
+    rawIdentity !== null &&
+    'signedIn' in rawIdentity &&
+    (rawIdentity as { readonly signedIn?: unknown }).signedIn === true;
+
+  if (
+    isSignedIn &&
+    settings.recoveryKitCheckedAt !== null &&
+    Date.now() - settings.recoveryKitCheckedAt >= 90 * 86_400_000
+  ) {
+    const snoozedUntil = readStorage('castiron.kitCheck.snoozedUntil');
+    if (snoozedUntil === null || snoozedUntil <= today) {
+      hints.add('account.kitCheck');
+    }
+  }
+
+  return hints;
+}
+
 /**
  * Runs the data steps before the first render and schedules the idle steps. Rejects when the database can't be
  * opened (IndexedDB missing or broken, or the open failed); the failure is logged first, and `main.tsx` shows its
@@ -163,6 +299,7 @@ export async function boot(options: BootOptions): Promise<BootResult> {
     await openDb();
     // Independent: `ensureMeta` writes only `meta`; the snapshot only reads synced stores.
     [, snapshot] = await Promise.all([ensureMeta(db), fillBootSnapshot(db)]);
+    todayNoticeHints = await computeTodayNoticeHints(db, snapshot);
   } catch (err) {
     log('error', 'boot', 'open.failed', { error: errorCode(err) });
     throw err;
@@ -202,4 +339,5 @@ export async function boot(options: BootOptions): Promise<BootResult> {
 /** Forgets that the window handlers were installed. For tests. */
 export function resetBootForTests(): void {
   windowHandlersInstalled = false;
+  todayNoticeHints = new Set();
 }

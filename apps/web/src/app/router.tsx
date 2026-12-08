@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense } from 'react';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -12,6 +12,9 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { TodayPage } from '@/features/today';
+import { retryableLazy } from '@/lib/quietLazy';
+import { LoadingSkeleton } from '@/ui/Feedback';
+import { getTodayNoticeHints } from './boot';
 import { CardErrorBoundary } from './ErrorBoundary';
 import { appRegistry, useAppRegistry, type AppRegistry } from './registry';
 import {
@@ -22,9 +25,17 @@ import {
 import { RouteErrorScreen } from './RouteErrorScreen';
 import { NotFound, Shell } from './Shell';
 
-const LazySettingsHost = lazy(() =>
+const LazySettingsHost = retryableLazy(() =>
   import('./SettingsHost').then((mod) => ({ default: mod.SettingsHost })),
 );
+
+function SettingsHostFallback() {
+  return (
+    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-4 lg:p-6">
+      <LoadingSkeleton className="h-[420px] w-full" label="Loading settings" />
+    </div>
+  );
+}
 
 function TodayRouteComponent() {
   const registry = useAppRegistry();
@@ -33,6 +44,7 @@ function TodayRouteComponent() {
     <TodayPage
       todayCards={registry.todayCards}
       quickActions={registry.quickActions}
+      noticeHints={getTodayNoticeHints()}
       onNavigate={(to) => navigate({ href: to })}
       renderCardWrapper={(cardId, child) => (
         <CardErrorBoundary cardId={cardId}>{child}</CardErrorBoundary>
@@ -43,7 +55,7 @@ function TodayRouteComponent() {
 
 function SettingsIndexRouteComponent() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<SettingsHostFallback />}>
       <LazySettingsHost />
     </Suspense>
   );
@@ -62,7 +74,7 @@ function SettingsSectionRouteComponent() {
     }
   }
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<SettingsHostFallback />}>
       <LazySettingsHost {...(slug !== undefined ? { sectionSlug: slug } : {})} />
     </Suspense>
   );

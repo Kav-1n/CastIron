@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
 
@@ -19,6 +19,11 @@ export interface PageHeaderProps {
   readonly backLink?: PageHeaderBackLink;
   /** Up to two header actions (buttons, links, or status controls). */
   readonly actions?: ReactNode;
+  /** Optional secondary bar rendered inside the header beneath the title row (e.g. DateStrip, SectionNav). */
+  readonly below?: ReactNode;
+  /** Optional attributes forwarded to the `<h1>` element (e.g. `tabIndex`, `data-*`). */
+  readonly headingProps?: Omit<ComponentPropsWithoutRef<'h1'>, 'className' | 'children'> &
+    Readonly<Record<`data-${string}`, string | boolean | undefined>>;
   /** Stick to the top of `<main>` with surface background, bottom hairline, and safe-area top padding. */
   readonly sticky?: boolean;
   /**
@@ -43,6 +48,8 @@ export function PageHeader({
   subtitle,
   backLink,
   actions,
+  below,
+  headingProps,
   sticky = false,
   actionsLayout = 'inline',
   className = '',
@@ -58,7 +65,9 @@ export function PageHeader({
       : 'flex max-w-full flex-wrap items-center gap-2';
 
   return (
-    <header className={`${sticky ? STICKY_CLASSES : ''} ${className}`.trim()}>
+    <header
+      className={`${sticky ? STICKY_CLASSES : ''} ${below ? 'flex flex-col gap-2.5' : ''} ${className}`.trim()}
+    >
       <div className={layoutClass}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {backLink ? (
@@ -72,7 +81,10 @@ export function PageHeader({
             </Link>
           ) : null}
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h1 className="m-0 min-w-0 text-[length:var(--text-xl)] font-bold leading-tight tracking-[var(--tracking-tight)] text-fg [overflow-wrap:anywhere] lg:text-[length:var(--text-2xl)]">
+            <h1
+              {...headingProps}
+              className="m-0 min-w-0 text-[length:var(--text-xl)] font-bold leading-tight tracking-[var(--tracking-tight)] text-fg outline-none [overflow-wrap:anywhere] lg:text-[length:var(--text-2xl)]"
+            >
               {title}
             </h1>
             {subtitle ? (
@@ -82,6 +94,7 @@ export function PageHeader({
         </div>
         {actions ? <div className={actionsClass}>{actions}</div> : null}
       </div>
+      {below}
     </header>
   );
 }

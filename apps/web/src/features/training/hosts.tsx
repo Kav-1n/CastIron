@@ -3,48 +3,49 @@
  * so `index.ts` stays pure `.ts` and no training screens, MiniSearch, or React Aria
  * Menu/Select/Popover primitives enter the 200 KB initial route bundle (ADR-0002).
  */
-import { Suspense, lazy } from 'react';
+import { Suspense } from 'react';
+import { retryableLazy } from '@/lib/quietLazy';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import type { ExerciseHistoryPanelProps } from './components/ExerciseHistoryPanel';
 import type { GymEquipmentChecklistProps } from './components/GymEquipmentChecklist';
 import type { GymSwitcherProps } from './components/GymSwitcher';
 import type { MuscleMapProps } from './components/MuscleMap';
 
-const LazyActiveWorkoutSlotImpl = lazy(() =>
+const LazyActiveWorkoutSlotImpl = retryableLazy(() =>
   import('./components/ActiveWorkoutSlot').then((mod) => ({ default: mod.ActiveWorkoutSlot })),
 );
 
-const LazyTrainingTodayCard = lazy(() =>
+const LazyTrainingTodayCard = retryableLazy(() =>
   import('./today/TrainingTodayCard').then((mod) => ({ default: mod.TrainingTodayCard })),
 );
 
-const LazyTrainingSettingsSection = lazy(() =>
+const LazyTrainingSettingsSection = retryableLazy(() =>
   import('./settings/TrainingSettingsSection').then((mod) => ({
     default: mod.TrainingSettingsSection,
   })),
 );
 
-const LazyEquipmentSettingsSection = lazy(() =>
+const LazyEquipmentSettingsSection = retryableLazy(() =>
   import('./settings/EquipmentSettingsSection').then((mod) => ({
     default: mod.EquipmentSettingsSection,
   })),
 );
 
-const LazyMuscleMapImpl = lazy(() =>
+const LazyMuscleMapImpl = retryableLazy(() =>
   import('./components/MuscleMap').then((mod) => ({ default: mod.MuscleMap })),
 );
 
-const LazyExerciseHistoryPanelImpl = lazy(() =>
+const LazyExerciseHistoryPanelImpl = retryableLazy(() =>
   import('./components/ExerciseHistoryPanel').then((mod) => ({
     default: mod.ExerciseHistoryPanel,
   })),
 );
 
-const LazyGymSwitcherImpl = lazy(() =>
+const LazyGymSwitcherImpl = retryableLazy(() =>
   import('./components/GymSwitcher').then((mod) => ({ default: mod.GymSwitcher })),
 );
 
-const LazyGymEquipmentChecklistImpl = lazy(() =>
+const LazyGymEquipmentChecklistImpl = retryableLazy(() =>
   import('./components/GymEquipmentChecklist').then((mod) => ({
     default: mod.GymEquipmentChecklist,
   })),
@@ -60,7 +61,11 @@ export function ActiveWorkoutSlotHost() {
 
 export function TrainingTodayCardHost() {
   return (
-    <Suspense fallback={<LoadingSkeleton className="h-32 w-full" label="Loading workout card" />}>
+    <Suspense
+      fallback={
+        <LoadingSkeleton className="h-[168px] w-full lg:h-[184px]" label="Loading workout card" />
+      }
+    >
       <LazyTrainingTodayCard />
     </Suspense>
   );

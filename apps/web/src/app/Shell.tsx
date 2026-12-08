@@ -27,6 +27,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { errorCode, log } from '@/lib/log';
+import { quietChunk } from '@/lib/quietLazy';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { BrandMark } from '@/ui/BrandMark';
 import { Button } from '@/ui/Button';
@@ -116,8 +117,9 @@ let deferralHostFailedLogged = false;
 let updateDeferralHostFailed = false;
 
 function buildLazySidebarSyncBadge(loader: SidebarBadgeLoader) {
+  const safeLoad = quietChunk(loader);
   return lazy(() =>
-    loader()
+    safeLoad()
       .then((mod) => ({ default: mod.SidebarSyncBadge }))
       .catch((err: unknown) => {
         if (!sidebarBadgeFailedLogged) {
@@ -133,8 +135,9 @@ function buildLazySidebarSyncBadge(loader: SidebarBadgeLoader) {
 }
 
 function buildLazyUpdateDeferralHost(loader: UpdateDeferralHostLoader) {
+  const safeLoad = quietChunk(loader);
   return lazy(() =>
-    loader()
+    safeLoad()
       .then((mod) => ({ default: mod.UpdateDeferralHost }))
       .catch((err: unknown) => {
         updateDeferralHostFailed = true;

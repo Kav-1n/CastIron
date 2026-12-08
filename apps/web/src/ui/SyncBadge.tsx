@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components/Button';
 import {
   AlertTriangle,
@@ -10,9 +10,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { formatLastSynced } from '@/lib/dates';
+import { retryableLazy } from '@/lib/quietLazy';
 import { announcePolite } from './Toast';
 
-const LazySyncBadgePopover = lazy(() =>
+const LazySyncBadgePopover = retryableLazy(() =>
   import('./SyncBadgePopover').then((mod) => ({ default: mod.SyncBadgePopover })),
 );
 

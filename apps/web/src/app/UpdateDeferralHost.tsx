@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { errorCode, log } from '@/lib/log';
+import { quietChunk } from '@/lib/quietLazy';
 import { announcePolite, dismissToast, pushToast } from '@/ui/Toast';
 import type { UpdateDeferralHook, UpdateDeferralLoader } from './contributions';
 import { applyUpdate, setUpdateDeferred } from './pwa';
@@ -62,7 +63,7 @@ function LazyUpdateDeferralProbe({
   useEffect(() => {
     if (!active || state.status !== 'idle' || inFlightRef.current) return;
     inFlightRef.current = true;
-    loader()
+    quietChunk(loader)()
       .then((hook) => {
         if (!mountedRef.current) return;
         setState({ status: 'resolved', hook });

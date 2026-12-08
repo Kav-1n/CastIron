@@ -17,6 +17,7 @@ import type { DerivedState } from '@/db';
 import { todayDay, type Day } from '@/lib/dates';
 import { Button } from '@/ui/Button';
 import { LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { COPY } from './copy';
 
 export interface RouterLinkProps {
@@ -140,23 +141,13 @@ export interface PageShellProps {
 export function PageShell({ title, active, testId, back, actions, children }: PageShellProps) {
   return (
     <div className="flex flex-col" data-testid={testId}>
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-1 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-2 lg:px-6 lg:pt-5 lg:pb-3">
-        {back ? (
-          <RouterLink
-            to={back.to}
-            className={`${STANDALONE_LINK_CLASS} self-start text-[length:var(--text-sm)]`}
-          >
-            {back.label}
-          </RouterLink>
-        ) : null}
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="m-0 min-w-0 break-words text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-            {title}
-          </h1>
-          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
-        </div>
-        <SectionNav active={active} />
-      </header>
+      <PageHeader
+        title={title}
+        sticky
+        {...(back ? { backLink: { to: back.to, label: back.label, showLabel: true } } : {})}
+        {...(actions ? { actions } : {})}
+        below={<SectionNav active={active} />}
+      />
       <div className="flex flex-col gap-5 p-4 lg:p-6">{children}</div>
     </div>
   );

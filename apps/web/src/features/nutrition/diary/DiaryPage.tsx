@@ -23,6 +23,7 @@ import { Button, IconButton } from '@/ui/Button';
 import { DateStrip } from '@/ui/DateStrip';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/ui/Feedback';
 import { ActionMenu } from '@/ui/Menu';
+import { PageHeader } from '@/ui/PageHeader';
 import { SegmentedControl } from '@/ui/RadioGroup';
 import { SplitPane } from '@/ui/SplitPane';
 import { pushToast } from '@/ui/Toast';
@@ -281,17 +282,17 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
 
   return (
     <div className="flex flex-col" data-testid="diary-page">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
-        <div className="flex items-center justify-between gap-2">
-          <h1
-            data-diary-heading
-            tabIndex={-1}
-            className="m-0 min-w-0 break-words text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none lg:text-[length:var(--text-2xl)] lg:font-bold"
-          >
+      <PageHeader
+        sticky
+        headingProps={{ 'data-diary-heading': '', tabIndex: -1 }}
+        title={
+          <>
             <span className="sr-only">Food diary, </span>
             {headingLabel}
-          </h1>
-          <div className="flex shrink-0 items-center gap-1">
+          </>
+        }
+        actions={
+          <>
             <CompletenessPill day={day} completeness={completeness} />
             <ActionMenu
               trigger={
@@ -318,16 +319,18 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
                 else setMicrosOpen(true);
               }}
             />
-          </div>
-        </div>
-        <DateStrip
-          day={day}
-          today={today}
-          onChange={(next) => {
-            go(modeOverride ? `/food/${next}?mode=${modeOverride}` : `/food/${next}`);
-          }}
-        />
-      </header>
+          </>
+        }
+        below={
+          <DateStrip
+            day={day}
+            today={today}
+            onChange={(next) => {
+              go(modeOverride ? `/food/${next}?mode=${modeOverride}` : `/food/${next}`);
+            }}
+          />
+        }
+      />
 
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 lg:p-6">
         {dayRow === undefined || weekLoading ? (

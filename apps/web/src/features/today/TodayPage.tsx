@@ -6,6 +6,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -13,6 +14,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import type { QuickActionContribution, TodayCardContribution } from '@/app/contributions';
 import { formatDayHeading } from '@/lib/dates';
 import { errorCode, log } from '@/lib/log';
+import { quietChunk, retryableLazy } from '@/lib/quietLazy';
 import { useCurrentDay } from '@/lib/useCurrentDay';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { Button } from '@/ui/Button';
@@ -21,6 +23,7 @@ import { PageHeader } from '@/ui/PageHeader';
 import { TODAY_COPY } from './copy';
 import { partitionTodayCards } from './layout';
 import {
+  isTodayNoticeCard,
   moveTodayCard,
   readTodayCardsPreference,
   resetTodayCardsPreference,
@@ -31,9 +34,59 @@ import {
   type TodayCardsPreference,
 } from './todayCardsStorage';
 
-const LazyCustomizeTodaySheet = lazy(() =>
+const LazyCustomizeTodaySheet = retryableLazy(() =>
   import('./CustomizeTodaySheet').then((mod) => ({ default: mod.CustomizeTodaySheet })),
 );
+
+const NOTICE_RESERVED_HEIGHT: Readonly<Record<string, string>> = {
+  'targets.setup': 'min-h-[144px] lg:min-h-[120px]',
+  'targets.checkInDue': 'min-h-[148px] lg:min-h-[164px]',
+  'settings.install': 'min-h-[164px] lg:min-h-[172px]',
+  'account.kitCheck': 'min-h-[148px] lg:min-h-[164px]',
+  'targets.lowIntake': 'min-h-[180px] lg:min-h-[172px]',
+};
+
+/**
+ * Reserves the predicted height of a due Today notice card (`order < 20`) until its lazy chunk
+ * and live query mount real content, preventing downward CLS on regular Today cards (A5).
+ * Once populated, the reservation releases so dismissing the notice collapses smoothly.
+ */
+function NoticeHeightReservation({
+  cardId,
+  reserved,
+  children,
+}: {
+  readonly cardId: string;
+  readonly reserved: boolean;
+  readonly children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [settled, setSettled] = useState(!reserved);
+
+  useEffect(() => {
+    if (!reserved || settled) return undefined;
+    const el = ref.current;
+    if (!el) return undefined;
+    const check = () => {
+      if (el.firstElementChild !== null) {
+        setSettled(true);
+      }
+    };
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(el, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+    };
+  }, [reserved, settled]);
+
+  const heightClass = !settled ? (NOTICE_RESERVED_HEIGHT[cardId] ?? 'min-h-[148px]') : '';
+  return (
+    <div ref={ref} className={`min-w-0 ${heightClass}`.trim()}>
+      {children}
+    </div>
+  );
+}
 
 /**
  * 44×44 px circular placeholder matching the icon-only `<TodaySyncBadge />` box so the phone Today
@@ -73,8 +126,9 @@ const defaultTodayBadgeLoader: TodayBadgeLoader = () => import('./TodaySyncBadge
 let todayBadgeFailedLogged = false;
 
 function buildLazyTodaySyncBadge(loader: TodayBadgeLoader) {
+  const safeLoad = quietChunk(loader);
   return lazy(() =>
-    loader()
+    safeLoad()
       .then((mod) => ({ default: mod.TodaySyncBadge }))
       .catch((err: unknown) => {
         if (!todayBadgeFailedLogged) {
@@ -102,6 +156,8 @@ export interface TodayPageProps {
   readonly quickActions: readonly QuickActionContribution[];
   readonly onNavigate: (to: string) => void | Promise<void>;
   readonly renderCardWrapper?: (cardId: string, children: ReactNode) => ReactNode;
+  /** Notice card IDs (`order < 20`) predicted to render on this boot so their heights are reserved (A5). */
+  readonly noticeHints?: ReadonlySet<string>;
 }
 
 /**
@@ -113,6 +169,7 @@ export function TodayPage({
   quickActions,
   onNavigate,
   renderCardWrapper,
+  noticeHints,
 }: TodayPageProps) {
   const isDesktop = useIsDesktop();
   const railHeadingId = useId();
@@ -189,9 +246,21 @@ export function TodayPage({
   const renderCardEntry = (card: TodayCardContribution) => {
     const CardComponent = card.Component;
     const element = <CardComponent />;
+    const wrapped = renderCardWrapper ? renderCardWrapper(card.id, element) : element;
+    if (isTodayNoticeCard(card)) {
+      return (
+        <NoticeHeightReservation
+          key={card.id}
+          cardId={card.id}
+          reserved={noticeHints?.has(card.id) === true}
+        >
+          {wrapped}
+        </NoticeHeightReservation>
+      );
+    }
     return (
       <div key={card.id} className="min-w-0">
-        {renderCardWrapper ? renderCardWrapper(card.id, element) : element}
+        {wrapped}
       </div>
     );
   };
