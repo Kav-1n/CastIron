@@ -374,7 +374,7 @@ Each source file was edited to revert the fix, rebuilt (`npm run build`), verifi
 | `e2e/training-routines.spec.ts` (`desktop-chromium`) | PASS (2/2) |
 | `e2e/training-programs.spec.ts` (`desktop-chromium`) | PASS (6/6) |
 | `e2e/training-setrow-reflow.spec.ts` (`desktop-chromium`) | PASS (1/1) |
-| `e2e/ui-refresh-training.spec.ts` (`iphone-webkit`, 8 tests) | 7/8 PASS (`rows: 6`); 1 fail: tab-bar forced colours (Issue 10) |
+| `e2e/ui-refresh-training.spec.ts` (`iphone-webkit`, 8 tests) | 7/8 PASS (`rows: 6`); 1 fail: Issue 10 |
 | Custom probes (`rereview1-probes.spec.ts`) | PASS on Chromium & WebKit (fold margins, `IconAction`, `SplitPane`) |
 
 ### Bundle (`e162ece` vs `c706f2d` base)
