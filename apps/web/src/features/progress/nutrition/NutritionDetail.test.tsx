@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COPY } from '../copy';
@@ -6,7 +6,9 @@ import {
   ago,
   freshDb,
   putDiaryDays,
+  putDiaryEntry,
   putSettings,
+  putWater,
   putWeighIn,
   stubCanvas,
   stubMatchMedia,
@@ -67,7 +69,7 @@ describe('/progress/nutrition', () => {
     expect(averages).toHaveTextContent(/2,?000/);
     expect(averages).toHaveTextContent(COPY.nutrition.fiber);
     expect(averages).toHaveTextContent(COPY.nutrition.notRecorded);
-    expect(screen.getByTestId('micro-basis')).toHaveTextContent(COPY.nutrition.microBasis(5, 5));
+    expect(screen.getByTestId('micro-basis')).toHaveTextContent(COPY.nutrition.microBasis(5));
     const table = await screen.findByRole('grid', { name: COPY.nutrition.microTitle });
     const potassium = within(table).getByRole('row', {
       name: new RegExp(COPY.nutrition.micro.potassiumMg),
@@ -77,6 +79,74 @@ describe('/progress/nutrition', () => {
       name: new RegExp(COPY.nutrition.micro.sodiumMg),
     });
     expect(sodium).not.toHaveTextContent(COPY.nutrition.microNoData);
+  });
+
+  it('averages water over the days that logged some, and keeps a day without water out of the mean', async () => {
+    await putSettings({ profile: PROFILE });
+    await putDiaryDays(5, { energyKcal: 2000, proteinG: 120 });
+    await putWater(ago(0), 2500);
+    await putWater(ago(0), 1500);
+    await putWater(ago(1), 2000);
+    await putWater(ago(2), 0.5);
+    renderProgress('/progress/nutrition?range=7');
+    const averages = await screen.findByTestId('nutrition-averages');
+    // Days: 4000, 2000, 0.5 ml logged; the two days without water are missing, not 0: (4000 + 2000 + 0.5) / 3 = 2000.
+    expect(within(averages).getByText(COPY.nutrition.water).nextSibling).toHaveTextContent(
+      '2,000 ml',
+    );
+  });
+
+  it('formats the water average in fl oz for a fl oz user', async () => {
+    await putSettings({ profile: PROFILE, volume: 'floz' });
+    await putDiaryDays(4, { energyKcal: 2000, proteinG: 120 });
+    await putWater(ago(0), 2000);
+    await putWater(ago(1), 2000);
+    renderProgress('/progress/nutrition?range=7');
+    const averages = await screen.findByTestId('nutrition-averages');
+    // Settings load after the first paint: wait for the unit to apply.
+    await waitFor(() => {
+      expect(within(averages).getByText(COPY.nutrition.water).nextSibling).toHaveTextContent(
+        /^68 fl oz$/,
+      );
+    });
+  });
+
+  it('says \"Not recorded\" for water when no day logged any', async () => {
+    await putSettings({ profile: PROFILE });
+    await putDiaryDays(4, { energyKcal: 2000, proteinG: 120 });
+    renderProgress('/progress/nutrition?range=7');
+    const averages = await screen.findByTestId('nutrition-averages');
+    expect(within(averages).getByText(COPY.nutrition.water).nextSibling).toHaveTextContent(
+      COPY.nutrition.notRecorded,
+    );
+  });
+
+  it("shows each micronutrient's own basis in its row, with one decimal for iron, and a neutral over-limit cue", async () => {
+    await putSettings({ profile: PROFILE });
+    for (let i = 4; i >= 0; i -= 1) {
+      await putDiaryEntry(ago(i), {
+        energyKcal: 2000,
+        sodiumMg: 6000,
+        ...(i < 2 ? { ironMg: 12 } : {}),
+      });
+    }
+    renderProgress('/progress/nutrition?range=7');
+    expect(await screen.findByTestId('micro-basis-sodiumMg')).toHaveTextContent(
+      COPY.nutrition.microRowBasis(5, 5),
+    );
+    expect(screen.getByTestId('micro-basis-ironMg')).toHaveTextContent(
+      COPY.nutrition.microRowBasis(2, 5),
+    );
+    expect(screen.getByTestId('micro-basis-potassiumMg')).toHaveTextContent(
+      COPY.nutrition.microRowBasis(0, 5),
+    );
+    const table = screen.getByRole('grid', { name: COPY.nutrition.microTitle });
+    expect(within(table).getByRole('row', { name: /Iron/ })).toHaveTextContent('12.0 mg');
+    const over = await screen.findByTestId('micro-over-sodiumMg');
+    expect(over).toHaveTextContent(COPY.nutrition.microOver);
+    expect(over.className).toContain('text-nutrition-over-text');
+    expect(over.className).not.toMatch(/danger|warning|red/);
+    expect(screen.queryByTestId('micro-over-ironMg')).not.toBeInTheDocument();
   });
 
   it('changes the window from the range control and writes it to the URL', async () => {
@@ -153,6 +223,18 @@ describe('/progress/nutrition', () => {
     expect(await screen.findByTestId('expenditure-warmup')).toHaveTextContent(
       /to unlock adaptive expenditure/,
     );
+  });
+
+  it('says how many more days of logging are needed on day 10 of daily logging', async () => {
+    await putSettings({ profile: PROFILE });
+    for (let i = 9; i >= 0; i -= 1) await putWeighIn(ago(i), 82);
+    await putDiaryDays(10, { energyKcal: 2100, proteinG: 130 });
+    renderProgress('/progress/nutrition');
+    const warmup = await screen.findByTestId('expenditure-warmup');
+    expect(warmup.textContent).toMatch(
+      /^Keep logging for \d+ more days? to unlock adaptive expenditure$/,
+    );
+    expect(warmup.textContent).not.toMatch(/Log\s{2}/);
   });
 
   it('shows an estimate with its uncertainty once weight and food histories are long enough', async () => {

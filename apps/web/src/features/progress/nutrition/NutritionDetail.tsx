@@ -5,8 +5,14 @@ import { ageInYears } from '@castiron/core/nutrition';
 import { kcalToKj } from '@castiron/core/units';
 import { getTargetsRange, useNutritionDaily, useSettings } from '@/db';
 import { useNumbersLight, useTdee } from '@/features/targets';
-import { addDays, type Day } from '@/lib/dates';
-import { formatEnergy, formatMacro, formatNumber, formatUncertainty } from '@/lib/format';
+import { addDays, dateFromDay, type Day } from '@/lib/dates';
+import {
+  formatEnergy,
+  formatMacro,
+  formatNumber,
+  formatUncertainty,
+  formatVolume,
+} from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Card } from '@/ui/Card';
 import { ChartContainer } from '@/ui/ChartContainer';
@@ -26,6 +32,7 @@ import { COPY } from '../copy';
 import { NUTRITION_RANGES, type NutritionRange } from '../search';
 import { describeExpenditure, type ExpenditureView } from './expenditureView';
 import {
+  averageWaterMl,
   chartColumns,
   computeTrend,
   microRows,
@@ -101,7 +108,7 @@ function NutritionBody({
   const columns = useMemo(() => chartColumns(paired), [paired]);
   const labels = useMemo(() => {
     const fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
-    return columns.days.map((day) => fmt.format(new Date(`${day}T00:00:00`)));
+    return columns.days.map((day) => fmt.format(dateFromDay(day)));
   }, [columns.days, locale]);
 
   if (trend === null || trend.daysLogged < MIN_LOGGED_DAYS) {
@@ -134,6 +141,8 @@ function NutritionBody({
   const fmtG = (value: number | null): string =>
     value === null ? COPY.nutrition.notRecorded : formatMacro(value, { locale });
 
+  // Water lives on the day, not in its nutrients: average only the days that logged some (a day without is missing, not 0).
+  const water = averageWaterMl(days);
   const energyAverage = avg('energyKcal');
   const energyTarget = trend.nutrients['energyKcal']?.comparison?.averageTarget ?? null;
 
@@ -202,9 +211,9 @@ function NutritionBody({
           <Average
             label={COPY.nutrition.water}
             value={
-              avg('waterMl') === null
+              water === null
                 ? COPY.nutrition.notRecorded
-                : `${formatNumber(Math.round(avg('waterMl') ?? 0), { locale })} ml`
+                : formatVolume(water, settings.units.volume, locale)
             }
           />
         </dl>
@@ -243,6 +252,9 @@ const MICRO_UNITS: Readonly<Record<MicroKey, string>> = {
   transFatG: 'g',
 };
 
+/** Small-dose nutrients (iron, vitamins C and D) always read with one decimal, whatever their size. */
+const ONE_DECIMAL: ReadonlySet<MicroKey> = new Set(['ironMg', 'vitaminCMg', 'vitaminDMcg']);
+
 function Micronutrients({
   rows,
   hasReferences,
@@ -255,15 +267,16 @@ function Micronutrients({
   readonly locale: string;
 }) {
   const amount = (key: MicroKey, value: number): string =>
-    `${formatNumber(value, { maximumFractionDigits: value < 10 ? 1 : 0, locale })} ${MICRO_UNITS[key]}`;
+    `${formatNumber(value, {
+      ...(ONE_DECIMAL.has(key) ? { minimumFractionDigits: 1 } : {}),
+      maximumFractionDigits: ONE_DECIMAL.has(key) || value < 10 ? 1 : 0,
+      locale,
+    })} ${MICRO_UNITS[key]}`;
   return (
     <Card title={COPY.nutrition.microTitle} headingLevel={2}>
       <div className="flex flex-col gap-3">
         <p className={MUTED_CLASS} data-testid="micro-basis">
-          {COPY.nutrition.microBasis(
-            Math.max(0, ...rows.map((row) => row.knownDays)),
-            trend.daysLogged,
-          )}
+          {COPY.nutrition.microBasis(trend.daysLogged)}
         </p>
         {hasReferences ? null : <p className={MUTED_CLASS}>{COPY.nutrition.microNoRefs}</p>}
         <DataTable
@@ -274,7 +287,17 @@ function Micronutrients({
             {
               id: 'nutrient',
               header: COPY.nutrition.microHeading.nutrient,
-              cell: (row) => COPY.nutrition.micro[row.key],
+              cell: (row) => (
+                <>
+                  {COPY.nutrition.micro[row.key]}
+                  <span
+                    className="block text-[length:var(--text-xs)] font-normal text-fg-muted"
+                    data-testid={`micro-basis-${row.key}`}
+                  >
+                    {COPY.nutrition.microRowBasis(row.knownDays, row.daysLogged)}
+                  </span>
+                </>
+              ),
             },
             {
               id: 'average',
@@ -292,16 +315,22 @@ function Micronutrients({
                   parts.push(COPY.nutrition.microGoalAtLeast(amount(row.key, row.goal)));
                 if (row.upper !== null)
                   parts.push(COPY.nutrition.microUpperAtMost(amount(row.key, row.upper)));
-                if (row.over) parts.push(COPY.nutrition.microOver);
-                return parts.length === 0 ? '—' : parts.join(' · ');
+                const reference = parts.length === 0 ? '—' : parts.join(' · ');
+                // Above the limit is a calm neutral note (never an alarm colour).
+                return row.over ? (
+                  <>
+                    {reference}
+                    <span
+                      className="block font-medium text-nutrition-over-text"
+                      data-testid={`micro-over-${row.key}`}
+                    >
+                      {COPY.nutrition.microOver}
+                    </span>
+                  </>
+                ) : (
+                  reference
+                );
               },
-            },
-            {
-              id: 'basis',
-              header: COPY.nutrition.microHeading.basis,
-              numeric: true,
-              className: 'hidden sm:table-cell',
-              cell: (row) => `${String(row.knownDays)}/${String(row.daysLogged)}`,
             },
           ]}
         />
@@ -398,7 +427,11 @@ function ExpenditureBody({
             className="m-0 text-[length:var(--text-base)] text-fg"
             data-testid="expenditure-warmup"
           >
-            {COPY.nutrition.expenditureWarmup(value.completeDaysNeeded, value.weighInsNeeded)}
+            {COPY.nutrition.expenditureWarmup(
+              value.completeDaysNeeded,
+              value.weighInsNeeded,
+              value.daysNeeded,
+            )}
           </p>
           <p className={MUTED_CLASS}>
             {COPY.nutrition.expenditureWarmupHeld(

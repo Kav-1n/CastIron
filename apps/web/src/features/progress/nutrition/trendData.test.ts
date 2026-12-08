@@ -4,6 +4,7 @@ import type { DayTargets, NutritionDay } from '@/db';
 import type { Day } from '@/lib/dates';
 import {
   MICRO_KEYS,
+  averageWaterMl,
   chartColumns,
   computeTrend,
   dayTotalsOf,
@@ -165,5 +166,26 @@ describe('latestTrendKg', () => {
     expect(latestTrendKg([], TODAY)).toBeNull();
     expect(latestTrendKg([{ day: '2026-12-20', weightKg: 90 }], TODAY)).toBeNull();
     expect(latestTrendKg([{ day: '2026-12-01', weightKg: 90 }], TODAY)).toBe(90);
+  });
+});
+
+describe('averageWaterMl', () => {
+  const withWater = (day: string, waterMl: number): NutritionDay => ({
+    ...nutritionDay(day, 1, { energyKcal: 2000 }),
+    waterMl,
+  });
+
+  it('averages only the days that logged water; a day without is missing, never 0', () => {
+    const days = [
+      withWater('2026-12-07', 2000),
+      withWater('2026-12-08', 0),
+      withWater('2026-12-09', 3000),
+    ];
+    expect(averageWaterMl(days)).toBe(2500);
+  });
+
+  it('is null when no day logged water', () => {
+    expect(averageWaterMl([withWater('2026-12-08', 0), withWater('2026-12-09', 0)])).toBeNull();
+    expect(averageWaterMl([])).toBeNull();
   });
 });

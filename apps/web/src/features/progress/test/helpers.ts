@@ -3,7 +3,7 @@
  * stand-in. Test-only (the folder is excluded from coverage). Copied from the Body and Training helpers because a
  * feature never imports another feature's test folder.
  */
-import type { CatalogExercise, MassUnit, TableRecord } from '@castiron/core/schema';
+import type { CatalogExercise, MassUnit, TableRecord, VolumeUnit } from '@castiron/core/schema';
 import { vi } from 'vitest';
 import { addDays, todayDay, type Day } from '@/lib/dates';
 import { DEFAULT_SECTION_IDS, SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
@@ -66,6 +66,7 @@ export async function putSettings(
   options: {
     readonly numbersLight?: boolean;
     readonly mass?: MassUnit;
+    readonly volume?: VolumeUnit;
     readonly profile?: Partial<TableRecord<'settings'>['profile']>;
     readonly weekStart?: 0 | 1;
     readonly freshnessResets?: Record<string, number>;
@@ -75,7 +76,11 @@ export async function putSettings(
   await put('settings', {
     id: SINGLETON_IDS.settings,
     ...base,
-    units: { ...base.units, ...(options.mass ? { mass: options.mass } : {}) },
+    units: {
+      ...base.units,
+      ...(options.mass ? { mass: options.mass } : {}),
+      ...(options.volume ? { volume: options.volume } : {}),
+    },
     wellbeing: { ...base.wellbeing, numbersLight: options.numbersLight ?? false },
     profile: { ...base.profile, ...options.profile },
     training: {
@@ -363,4 +368,14 @@ export async function putDiaryDays(
   for (let i = count - 1; i >= 0; i -= 1) {
     await putDiaryEntry(ago(i + endAgo), totals);
   }
+}
+
+/** One water log of `ml` millilitres on `day`. */
+export async function putWater(day: string, ml: number) {
+  return put('waterLogs', {
+    id: uuid(),
+    day,
+    loggedAt: Date.parse(`${day}T10:00:00Z`),
+    amount: { value: ml, unit: 'ml' as const },
+  });
 }
