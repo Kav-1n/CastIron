@@ -24,6 +24,9 @@ export const NEEDS_WEIGHT_COPY =
   'Add a weigh-in so Castiron can work out your trend weight. Then your weekly check-in can start.';
 export const WARM_UP_TITLE = 'Adaptive expenditure is warming up';
 export const PAST_DAYS_COPY = 'Past days keep earlier targets.';
+export const LOAD_ERROR_TITLE = "Couldn't load your check-in";
+export const LOAD_ERROR_DESCRIPTION = 'Nothing was changed. Try again.';
+export const LOAD_ERROR_COPY = `${LOAD_ERROR_TITLE}. ${LOAD_ERROR_DESCRIPTION}`;
 export const SAVE_ERROR_COPY = "Couldn't save your check-in. Nothing was changed. Try again.";
 export const UNDO_ERROR_COPY = "Couldn't undo the check-in. Try again.";
 /** The weekly clamp of the published targets, with core's minimum step in the user's energy unit (100 kcal / 418 kJ). */
@@ -32,16 +35,6 @@ export function clampCopy(unit: EnergyUnit): string {
 }
 export const BREAK_COPY =
   '12 weeks in a deficit — consider a 1–2 week maintenance break to support recovery and training output.';
-
-/** The BMR caution of the targets editor (its copy is private to `TargetsEditor.tsx`, so it is repeated here). */
-export const BELOW_BMR_NOTICE =
-  'This target is lower than the energy your body uses at rest. Consider a higher target or talk to a clinician.';
-
-export const WARNING_COPY = {
-  macroEnergyMismatch: "Your protein, carbs and fat don't add up to your energy target.",
-  proteinBelowMinimum: 'Your protein is below the usual minimum for your body weight.',
-  fatBelowMinimum: 'Your fat is below the usual minimum for your energy target.',
-} as const;
 
 /** The unsafe reasons `decideCheckIn` can return, one plain line each (nothing is written when one applies). */
 export const UNSAFE_REASON_COPY = {

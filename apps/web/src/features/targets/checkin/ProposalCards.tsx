@@ -8,7 +8,8 @@ import { kgToLb } from '@castiron/core/units';
 import { dateFromDay } from '@/lib/dates';
 import { formatEnergy, formatEnergyDelta, formatMacro, formatSignedNumber } from '@/lib/format';
 import { Card } from '@/ui/Card';
-import { BELOW_BMR_NOTICE, formatRange, PAST_DAYS_COPY, WARNING_COPY } from './copy';
+import { BELOW_BMR_NOTICE, WARNING_COPY } from '../copy';
+import { formatRange, PAST_DAYS_COPY } from './copy';
 import type { OkProposal, TdeeValue } from './view';
 
 export interface InputsCardProps {
