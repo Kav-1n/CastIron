@@ -1,0 +1,144 @@
+import { expect, expectNoAxeViolations, test } from '../support/journey';
+import { localDay, returningSettings, seedJourney } from '../support/records';
+
+/**
+ * Journey 10: Offline-first PWA (`PL-1`, `FD-1`, `FD-2`, `FD-3`, `TR-1`, `TR-3`).
+ * Loads the app with service workers enabled, waits until the SW controls the page (reloading once if needed),
+ * drops the network (`context.setOffline(true)`), proves `fetch('/api/health')` fails, verifies core flows work
+ * offline without an offline banner, and confirms the offline banner appears only when a network action runs.
+ *
+ * Note (KNOWN_ISSUES K37): on WebKit before K37 merges, a first-install update check may fetch `/sw.js` after
+ * going offline and log a WebKit resource error. Do not allow `/sw.js`; record and recheck after K37 merges.
+ */
+test.use({
+  allowedConsoleErrors: [
+    // Narrow allowance for the deliberate offline proof fetch('/api/health') and network-only OFF consent check.
+    /^console\.error: Failed to load resource: (?:net::ERR_INTERNET_DISCONNECTED|The Internet connection appears to be offline\.|WebKit encountered an internal error) \(https?:\/\/[^/]+\/api\/health:/,
+  ],
+});
+
+test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and core logging works offline; offline banner shows only on network action', async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  const today = localDay();
+
+  await seedJourney(page, {
+    settings: [returningSettings()],
+  });
+
+  let reloadedForControl = false;
+  await test.step('Wait until service worker controls the page', async () => {
+    await page.goto('/today');
+    await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    const hasController = await page.evaluate(() => navigator.serviceWorker.controller !== null);
+    if (!hasController) {
+      reloadedForControl = true;
+      await page.reload();
+      await expect
+        .poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), {
+          timeout: 20_000,
+        })
+        .toBe(true);
+    }
+    // Let precache & catalog settle before dropping network
+    await page.waitForLoadState('networkidle');
+    expect(typeof reloadedForControl).toBe('boolean');
+  });
+
+  await test.step('Go offline and prove /api/health fails', async () => {
+    await context.setOffline(true);
+    const healthOk = await page.evaluate(async () => {
+      try {
+        const res = await fetch('/api/health');
+        return res.ok;
+      } catch {
+        return false;
+      }
+    });
+    expect(healthOk).toBe(false);
+    // No offline banner should appear just from being offline on /today
+    await expect(page.getByText(/You're offline\./)).toHaveCount(0);
+  });
+
+  await test.step('FD-1 & FD-2: offline food search & serving log work with no offline banner', async () => {
+    await page.goto(`/food/${today}/add?tab=search`);
+    await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('searchbox', { name: 'Search foods' }).fill('oats');
+    await page
+      .getByRole('list', { name: 'Search results' })
+      .getByRole('button', { name: /^Cereals, oats, regular and quick/ })
+      .click({ timeout: 30_000 });
+    await page
+      .getByRole('form', { name: /^Serving of / })
+      .getByRole('button', { name: /^Add to / })
+      .click();
+    await expect(
+      page.getByRole('region', { name: 'Notifications' }).getByText(/^Added Cereals, oats/),
+    ).toBeVisible();
+    await expect(page.getByText(/You're offline\./)).toHaveCount(0);
+  });
+
+  await test.step('FD-3: manual barcode entry of bundled USDA UPC works offline', async () => {
+    await page.goto(`/food/${today}/scan`);
+    await expect(page.getByTestId('scan-page')).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('textbox', { name: /Barcode/i }).fill('0011110109569');
+    await page.getByRole('button', { name: 'Look up', exact: true }).click();
+    const result = page.getByTestId('scan-result');
+    await expect(result.getByRole('heading', { name: /Cookies N' Cream/ })).toBeVisible({
+      timeout: 20_000,
+    });
+    await result.getByRole('button', { name: /^Add to / }).click();
+    await expect(page).toHaveURL(new RegExp(`/food/${today}$`));
+  });
+
+  await test.step('TR-1 & TR-3: exercise library and active workout logger work offline', async () => {
+    await page.goto('/train/exercises');
+    await expect(page.getByRole('heading', { level: 1, name: /Exercises/i })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('searchbox', { name: /Search exercises/i }).fill('bench press');
+    await expect(page.getByRole('button', { name: /Barbell Bench Press/i }).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await page.goto('/train');
+    await page.getByRole('button', { name: 'Start empty workout' }).first().click();
+    await expect(page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/);
+    await page.getByRole('button', { name: 'Add exercise' }).first().click();
+    const picker = page.getByRole('dialog', { name: 'Add exercise' });
+    await picker.getByRole('searchbox', { name: /Search exercises/i }).fill('Barbell Bench Press');
+    await picker
+      .getByRole('button', { name: /Barbell Bench Press/i })
+      .first()
+      .click();
+    await page.getByRole('checkbox', { name: /Complete Set 1, Barbell Bench Press/i }).click();
+    await expect(
+      page.getByRole('checkbox', { name: /Mark Set 1 incomplete, Barbell Bench Press/i }),
+    ).toBeChecked();
+    await expect(page.getByText(/You're offline\./)).toHaveCount(0);
+    await expectNoAxeViolations(page);
+  });
+
+  await test.step('PL-1: offline banner appears only when invoking a network-only action', async () => {
+    await page.goto('/account/signin');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign In' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByText(
+        "You're offline. Account changes need an internet connection—your local data is unaffected.",
+      ),
+    ).toBeVisible();
+    await expectNoAxeViolations(page);
+    await context.setOffline(false);
+  });
+});

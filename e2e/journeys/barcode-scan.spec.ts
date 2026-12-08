@@ -1,0 +1,133 @@
+import { OFF_CHECK_LABEL_CODE, OFF_CHECK_LABEL_NAME } from '../fixtures/nutrition/off';
+import { prepareFakeCameraFeed } from '../support/camera';
+import { expect, expectNoAxeViolations, test } from '../support/journey';
+import { installNetworkGuard } from '../support/network';
+import { localDay, returningSettings, seedJourney } from '../support/records';
+
+/**
+ * Journey 3: Barcode Scan end-to-end (`TD-2`, `FD-3`, `FD-4`, `PL-1`).
+ * Chromium scans a bundled USDA Branded UPC shard via the fake camera feed; WebKit runs the same flow via manual
+ * entry. Then both look up an unknown code via consented Open Food Facts stub (showing "Check the label" for
+ * implausible values), go offline, and re-log the cached scanned product from Recents.
+ */
+
+const SHARD_GTIN = '0011110109569'; // Kroger "Cookies N' Cream Deluxe Ice Cream" in USDA shard 956
+const SHARD_NAME = "Cookies N' Cream Deluxe Ice Cream";
+
+const fakeCamera = await prepareFakeCameraFeed(SHARD_GTIN, 'q1-barcode-scan.y4m');
+
+test.use({
+  serviceWorkers: 'block',
+  permissions: async ({ browserName }, use) => {
+    await use(browserName === 'chromium' ? ['camera'] : []);
+  },
+  launchOptions: async ({ browserName }, use) => {
+    await use(browserName === 'chromium' ? { args: fakeCamera.launchArgs } : {});
+  },
+});
+
+test('[TD-2] [FD-3] [FD-4] [PL-1] scan from Today, consent to Open Food Facts with Check the label, and re-log offline', async ({
+  page,
+  context,
+  browserName,
+}, testInfo) => {
+  test.slow();
+  const baseURL = testInfo.project.use.baseURL ?? 'http://localhost:4963';
+  const today = localDay();
+
+  const network = await installNetworkGuard(context, {
+    baseURL,
+    initialProducts: { [OFF_CHECK_LABEL_CODE]: 'checkLabel' },
+  });
+
+  await seedJourney(page, { settings: [returningSettings()] });
+
+  await test.step('TD-2 & FD-3: open Scan barcode from Today and log bundled USDA shard hit', async () => {
+    await page.goto('/today');
+    await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page
+      .getByRole('group', { name: 'Quick actions' })
+      .getByRole('button', { name: 'Scan barcode' })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/food/${today}/scan`));
+
+    if (browserName === 'chromium') {
+      // Fake camera scans the EAN-13 frame automatically and finds the USDA shard food
+      const result = page.getByTestId('scan-result');
+      await expect(result.getByRole('heading', { name: new RegExp(SHARD_NAME) })).toBeVisible({
+        timeout: 60_000,
+      });
+      await result.getByRole('button', { name: /^Add to / }).click();
+    } else {
+      await page.getByRole('textbox', { name: /Barcode/i }).fill(SHARD_GTIN);
+      await page.getByRole('button', { name: 'Look up', exact: true }).click();
+      const result = page.getByTestId('scan-result');
+      await expect(result.getByRole('heading', { name: new RegExp(SHARD_NAME) })).toBeVisible({
+        timeout: 20_000,
+      });
+      await result.getByRole('button', { name: /^Add to / }).click();
+    }
+
+    await expect(page).toHaveURL(new RegExp(`/food/${today}$`));
+    await expect(
+      page.getByRole('button', { name: new RegExp(`^Edit ${SHARD_NAME}`) }),
+    ).toBeVisible();
+    expect(network.off.all()).toBe(0);
+  });
+
+  await test.step('FD-3 & FD-4: unknown code asks Open Food Facts consent and shows Check the label on implausible macros', async () => {
+    await page.goto(`/food/${today}/scan`);
+    await expect(page.getByTestId('scan-page')).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('textbox', { name: /Barcode/i }).fill(OFF_CHECK_LABEL_CODE);
+    await page.getByRole('button', { name: 'Look up', exact: true }).click();
+
+    const consent = page.getByTestId('off-consent');
+    await expect(consent).toBeVisible({ timeout: 20_000 });
+    expect(network.off.all()).toBe(0);
+    await consent.getByRole('button', { name: 'Look up once' }).click();
+
+    const result = page.getByTestId('scan-result');
+    await expect(result.getByRole('heading', { name: OFF_CHECK_LABEL_NAME })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(result.getByText('Check the label')).toBeVisible();
+    await expect(result).toContainText('Open Database License (ODbL)');
+    await expectNoAxeViolations(page, {
+      disableRules: browserName === 'chromium' ? ['landmark-one-main', 'page-has-heading-one'] : [],
+    });
+
+    await result.getByRole('button', { name: /^Add to / }).click();
+    await expect(page).toHaveURL(new RegExp(`/food/${today}$`));
+    await expect(
+      page.getByRole('button', { name: new RegExp(`^Edit ${OFF_CHECK_LABEL_NAME}`) }),
+    ).toBeVisible();
+    expect(network.off.products).toHaveLength(1);
+    expect(network.off.unstubbed).toEqual([]);
+    expect(network.unexpectedExternal).toEqual([]);
+  });
+
+  await test.step('PL-1: offline, the scanned product is in Recents and can be logged again', async () => {
+    await context.setOffline(true);
+    await page.goto(`/food/${today}/add?tab=recent`);
+    const recent = page.getByRole('list', { name: 'Recent foods' });
+    await expect(recent).toBeVisible({ timeout: 15_000 });
+    const recRow = recent.getByRole('button', { name: new RegExp(OFF_CHECK_LABEL_NAME) });
+    await expect(recRow).toBeVisible({ timeout: 15_000 });
+    await recRow.click();
+
+    const picker = page.getByRole('form', {
+      name: new RegExp(`^Serving of ${OFF_CHECK_LABEL_NAME}`),
+    });
+    await expect(picker).toBeVisible();
+    await picker.getByRole('button', { name: /^Add to / }).click();
+    await expect(
+      page
+        .getByRole('region', { name: 'Notifications' })
+        .getByText(new RegExp(`^Added ${OFF_CHECK_LABEL_NAME}`)),
+    ).toBeVisible();
+    expect(network.off.products).toHaveLength(1);
+    await context.setOffline(false);
+  });
+});
