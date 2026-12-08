@@ -1,0 +1,1 @@
+Screenrove's measured design guide says Hevy's web app uses Figtree, which is under the SIL Open Font License 1.1, so every direction uses Figtree self-hosted from the app's own origin, with no request to Google Fonts because the app makes no third-party requests. Each direction states the font's licence, its byte cost and the ADR-0002 change from system fonts to a bundled font.

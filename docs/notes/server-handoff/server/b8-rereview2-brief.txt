@@ -1,0 +1,82 @@
+Task: B8 re-review 2 (independent; read-only except docs/notes/B8-review.md).
+
+Your re-review 1 (6316e72, FIX NEEDED: 1 major, 1 minor, 3 nits, issues 7-11) went to the author as fix round 2, with
+one addition (12, the licence line on About). Fix round 2 is finished on Kav1n/b8-settings at 76c311e. Work in your
+worktree again: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b8-review, branch Kav1n/b8-review (HEAD 6316e72),
+port 4959. Change no file except docs/notes/B8-review.md. The rules of your earlier briefs still hold (server CPU rules,
+no heavy runs, no full CI, no coverage run, kill only your own processes after a cwd check, probes in /tmp or .shots/,
+restore any swapped file and check git status before you commit).
+
+Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4959
+
+First, bring the fixes in: git merge --no-edit Kav1n/b8-settings
+The author merged integration 01b61ac in 4681b1c (B7b progress, P1 polish, B6b-2 readiness/deloads/share card, and the
+licence commit). package-lock.json changes only in its "license" line, so no npm ci is needed.
+
+The rulings it had to meet: git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b8-fix-round2.txt
+(if that path is not there yet, the same text is in /home/kav1nraavii/.gemini/antigravity-cli/brain/13568aaf-2ee3-4d12-8873-c17634886755/scratch/b8-fix-round2.txt).
+Fix-round-2 files (git diff --stat 4681b1c 76c311e): app/SettingsHost.tsx, app/Shell.tsx, app/Shell.test.tsx,
+app/pwa.test.ts, new app/useIsDesktop.ts, features/settings/about/AboutPage.tsx, features/settings/copy.ts,
+features/settings/settings-screens.test.tsx, features/today/TodayPage.tsx and TodayPage.test.tsx, e2e/shell.spec.ts,
+docs/notes/B8.md (read its "Fix round 2" section).
+Author's checks: lint:changed (75 files), typecheck, Vitest 39/39 files (398/398 tests), check:bundle 186.84 KB gzip
+(+1.83 KB over 185.01 KB at 01b61ac; cap 188.51 KB), desktop-chromium E2E 31/31, iphone-webkit e2e/shell.spec.ts 19/19
+on the first run.
+
+Check each of issues 7-12 against its ruling, with evidence (file:line, and a test or probe you ran):
+7. Lazy-chunk failures. On the production build, abort **/SidebarSyncBadge-*.js, **/SyncBadge-*.js,
+   **/TodaySyncBadge-*.js and the UpdateDeferralHost chunk one at a time (serviceWorkers blocked), at 1440x900 and
+   390x844: the navigation (sidebar or tab bar) and the Today page with its heading stay; "Something went wrong" never
+   shows; the reserved badge box stays; one warn log per failure (lazy_chunk_failed or similar, with the chunk name), no
+   toast, no live-region announcement. For the host: with an update waiting and the host chunk failed, the deferral is
+   released and the update toast shows (the unit test is enough evidence if a probe is impractical). Break each guard in
+   a scratch edit (remove the .catch or the boundary) and show that the matching unit test fails; restore the files.
+   Also check the boundary does not hide real render errors elsewhere: it wraps only the lazy badge or host, and an error
+   inside it is logged.
+8. Phone Today header. On iphone-webkit at 390x844, hold the TodaySyncBadge chunk with page.route, record the boxes of
+   the heading, Customize and Quick actions, release it, wait for the badge, and compare (1 px tolerance). Do the same in
+   the signed-in states you can reach with the e2e fixtures (Synced or Sign-in needed), and report any width change
+   there as a nit unless it shifts the heading or the buttons by more than 1 px. Confirm the new test fails if the
+   fallback box is narrowed back to 44 px (scratch edit, then restore).
+9. At 390x844 the SidebarSyncBadge chunk is not requested (watch the network log from load to idle); at 1440 it is and
+   the badge renders. The matchMedia hook is a shared module (app/useIsDesktop.ts), SettingsHost uses it, and the
+   settings desktop/phone behaviour is unchanged (open /settings at both widths).
+10. pwa: the registration-failure path has an explicit no-throw assertion (resolves, or a silent unhandledrejection
+   listener) next to the register.failed log check.
+11. The attention-code contract test iterates Object.values(STATUS_COPY) (and an exported errorCopy map if one exists)
+   and asserts none classifies as 'other'. The ruling asked to move it into features/settings and drop the test-only
+   export from features/settings/index.ts if it could live there; the diff does not touch index.ts, so say where the test
+   is, whether the test-only export is still there, and whether the note gives a reason. A kept export with a stated
+   reason is a nit at most.
+12. About page: the line "Castiron is free software under the GNU Affero General Public License v3.0 only
+   (AGPL-3.0-only)." near "Data sources & licences", a "Read the licence" link to https://www.gnu.org/licenses/agpl-3.0.html
+   with target=_blank and rel="noopener noreferrer", a target of at least 44x44 px (measure it), text in
+   features/settings/copy.ts, a test, the string listed under "Copy for content.md" in the note, and the Open Food Facts
+   (ODbL) and USDA (public domain) lines unchanged. axe stays clean on /about.
+13. New issues the fixes introduce (layout shift at lg, listeners or media-query subscriptions that leak, a Suspense or
+   error boundary that hides errors, untested branches that would put features/settings or features/account under their
+   80% line thresholds, anything in the 4681b1c merge resolution that drops B7b, P1 or B6b-2 behaviour).
+
+Bundle: run npm run build once and npm run check:bundle; report the total, the change against 185.01 KB (the
+coordinator's number for 01b61ac; rebuild the baseline in a throwaway /tmp copy only if your module table does not
+add up), the initial-route module list, and confirm SidebarSyncBadge, TodaySyncBadge, SyncBadge and UpdateDeferralHost
+are not in it. If the total is above 188.51 KB, report it; the coordinator rules on it.
+
+Integration: the local integration branch is now at 6521625 (docs-only commits on top of 01b61ac). Run
+git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD; the coordinator's run shows no conflict. Report
+any conflict you see.
+
+Targeted checks: npx prettier --check on the fix-round-2 files, npm run lint:changed, npm run typecheck, npx vitest run
+apps/web/src/app apps/web/src/features/settings apps/web/src/features/account apps/web/src/features/today
+apps/web/src/lib apps/web/src/sync (2 workers max), the build above, then on that build one spec per run:
+e2e/shell.spec.ts, e2e/account-flows.spec.ts, e2e/settings-general.spec.ts, e2e/about-diagnostics.spec.ts,
+e2e/data-portability.spec.ts and e2e/sync.spec.ts on desktop-chromium, and e2e/shell.spec.ts on iphone-webkit with
+nice -n 10 --workers=1. A WebKit failure that passes when rerun alone with --workers=1 counts as load (K24, K36);
+report both runs.
+
+Output: append "## Re-review 2" to docs/notes/B8-review.md. Its first line is VERDICT: PASS or VERDICT: FIX NEEDED;
+then the checks with results, the bundle table, the status of issues 7-12 (FIXED / PARTLY FIXED / NOT FIXED, with
+evidence), and any new issues numbered from 13. PASS means no open blocker, major or minor. Commit only that file as
+docs(notes): B8 re-review 2, push with git push origin HEAD:Kav1n/b8-review, and send worker_done with the verdict, the
+counts by severity, the bundle number, the top open issues in one line each (if any), and the commit hash.

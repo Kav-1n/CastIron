@@ -105,6 +105,9 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
 - **TD-2 (M) Quick actions:** log food (search), scan barcode, quick add, add water, start workout, log weight.
   *AC:* each reachable in 1 tap from Today on iPhone and via keyboard on desktop.
 - **TD-3 (M) Sync status** (local only / synced at time / syncing / offline / needs attention) visible in the shell.
+- **TD-4 (S) Today charts** (Kavin, 2026-12-08; built with the UI refresh): the weight-trend sparkline of TD-1 and
+  this week's training as one bar per day, both small inline SVG. *AC:* the sparkline is hidden in numbers-light mode
+  (WB-2); each has a text summary and a data table (PR-6).
 
 ### 6.3 Food diary (NU)
 - **NU-1 (M) Day view.** Date navigation (previous/next, date picker, swipe on touch), entries grouped by
@@ -124,6 +127,10 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   fat, cholesterol, potassium, calcium, iron, vitamins C and D vs reference values (§5), with "data incomplete"
   shown when some entries lack a nutrient.
 - **NU-8 (S) Multi-select** entries for copy/move/delete/save-as-meal.
+- **NU-9 (S) Week strip** (Kavin, 2026-12-08): the diary shows the last 7 days of energy against the target, ending at
+  the day in view; each bar opens its day. *AC:* a day over its target keeps the neutral colour (WB-1); in
+  numbers-light mode the strip shows protein against its target instead (WB-2); a text summary and a data table
+  (PR-6).
 
 ### 6.4 Food data: search, barcode, custom foods, recipes, meals (FD)
 - **FD-1 (M) Offline search.** One field searches bundled USDA foods + my custom foods + recipes + saved meals +
@@ -206,6 +213,19 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   An active workout resumes after app restart and is visible on other devices after sync.
 - **TR-10 (S) Readiness check-in** (1–5) at start; feeds deload signals (§10).
 - **TR-11 (S) Share card:** a generated image of the workout summary shared via the system share sheet.
+- **TR-12 (M) Repeat a past workout** (Kavin, 2026-12-08): from a completed workout, start a new one with the same
+  exercises, order, superset groups, rest and slot notes, and its logged sets (warm-ups included) as the plan; the
+  readiness check-in applies; not while another workout is active. A past workout can also be saved as a routine.
+- **TR-13 (M) Edit workout times** (Kavin, 2026-12-08): change a completed workout's date, start and end time, or an
+  active workout's start time. Times can't be in the future, an end before the start falls on the next day, and
+  the change can be undone.
+- **TR-14 (M) Rest control on every exercise** (Kavin, 2026-12-08): each exercise card in the logger and in the
+  routine editor shows its rest ("Rest 2:00", "Rest off") with presets Off, 1:00, 1:30, 2:00, 3:00, a custom value
+  and the default.
+- **TR-15 (S) Session comparison** (Kavin, 2026-12-08): the finish summary compares this session's volume and duration
+  with the last five completed sessions of the same routine (the same routine id, else the same name) as small bars.
+  *AC:* hidden when there is no earlier session; neutral wording and colours (WB-1); a text summary and a data table
+  (PR-6).
 
 ### 6.7 Routines, programs and progression (PG)
 - **PG-1 (M) Routines:** exercises, sets with rep ranges, target RIR/RPE, rest, superset groups, per-exercise
@@ -229,6 +249,9 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
   default; starting a routine the gym can't do as planned offers a one-session adaptation that leaves the routine
   unchanged; a whole program can be adapted in one write with Undo; all of it works offline, free, without an
   account.
+- **PG-9 (S) Estimated routine duration** (Kavin, 2026-12-08): routine cards, the routine header and the editor show
+  "about 45 min", computed from the planned sets, rest and supersets (45 s per untimed set, 60 s setup per
+  exercise, rounded to 5 minutes).
 
 ### 6.8 Progress (PR)
 - **PR-1 (M) Strength Score** 0–600 overall and per group (Legs, Back, Chest, Shoulders, Arms) with level labels,
@@ -245,6 +268,9 @@ Story IDs are referenced by tasks and E2E tests. Each story's acceptance criteri
 - **PR-5 (M) Body trends:** weight (raw dots + EWMA trend, weekly rate), measurements.
 - **PR-6 (M) Accessible charts:** every chart has a text summary and a data-table view.
 - **PR-7 (S) Micronutrient averages; calendar heatmap of training days.**
+- **PR-8 (S) Readiness trend** (Kavin, 2026-12-08): the last 14 readiness check-ins (1–5) next to the volume of each
+  of those sessions. *AC:* shown while the readiness check-in is on or any check-in exists; a text summary and a data
+  table (PR-6).
 
 ### 6.9 Body (BD)
 - **BD-1 (M) Weigh-ins** (any time; multiple per day allowed) with outlier prompt (§2) and the EWMA trend.
@@ -282,9 +308,20 @@ Implements ADR-0003/0005; flows listed in ADR-0005 §4.
 - **PL-6 (M) Responsive layouts:** iPhone bottom navigation; desktop sidebar with split panes (e.g. diary + search,
   logger + exercise history, program editor + preview); safe areas respected in standalone mode.
 - **PL-7 (S) Desktop keyboard shortcuts** (search, new entry, next/previous day, help overlay `?`).
-- **PL-8 (M) Settings:** units, energy unit, diary sections/mode, targets mode, RIR/RPE display, rest defaults,
-  gyms & equipment (gym profiles; bars, plates, dumbbells), wake lock, Open Food Facts lookups, numbers-light,
-  pregnancy/lactation, account, export/import, diagnostics, about.
+- **PL-8 (M) Settings:** appearance (PL-9), units, energy unit, diary sections/mode, targets mode, RIR/RPE display,
+  rest defaults, gyms & equipment (gym profiles; bars, plates, dumbbells), wake lock, Open Food Facts lookups,
+  numbers-light, pregnancy/lactation, account, export/import, diagnostics, about.
+- **PL-9 (M) Appearance:** light and dark themes. The default follows the device (`prefers-color-scheme`), and
+  Settings offers System, Light and Dark, stored on each device and not synced. Increased contrast and forced colours
+  work in both themes, and every text and control meets WCAG 2.2 AA in both. The theme applies before the first paint
+  with no flash and no inline script (strict CSP), and charts redraw when it changes. The look is Graphite Grid with a
+  lavender accent: a cool grey light theme and a deep blue-black dark theme, lavender for actions (`#6046b8` light,
+  `#b8a6f8` dark), teal for Energy and the Strength tier, blue for protein and info, the Figtree typeface served from
+  the app itself (SIL OFL 1.1), framed 44 px number cells, and about 14 movement-pattern glyphs drawn for Castiron on
+  exercise cards and lists. Lavender is not the only identifying feature; layout and typography carry the look.
+  *(Added 2026-12-08 by Kavin's decisions, replacing the dark-only look of 2026-12-06: light and dark at 02:35 UTC,
+  Figtree at 02:45, Graphite Grid with lavender and the glyphs at 03:37. See ADR-0002's 2026-12-08 amendment and
+  `docs/notes/UI-directions.md`; built in `UI-theme`, `UI-glyphs` and `UI-refresh`.)*
 
 ### 6.13 Wellbeing and safety (WB)
 - **WB-1 (M)** Language and visuals per science §13: no good/bad foods, no "earn/burn", no red over-budget alarms,
@@ -333,6 +370,7 @@ Implements ADR-0003/0005; flows listed in ADR-0005 §4.
 | Privacy | No third-party requests except consented Open Food Facts lookups; no analytics or telemetry; server sees only ciphertext metadata (ADR-0005) |
 | Security | ADR-0005 baseline (ASVS 5.0 L2), strict CSP, `npm audit` clean of high/critical |
 | Accessibility | WCAG 2.2 AA; VoiceOver + keyboard complete; 44×44 px targets; respects iOS text size (`-apple-system-body` where supported) and 200% zoom; reduced motion |
+| Charts | Kavin, 2026-12-08: a chart only where it genuinely helps (a trend, progress, a distribution or a comparison). It loads with its screen (uPlot only in lazy chunks; small strips as inline SVG) within the bundle budget and has a text summary and a data table (PR-6). Every v1.1 feature spec names its chart or says why none helps |
 | Compatibility | §4 platforms; Playwright Chromium + WebKit (iPhone 15 Pro) green |
 | Data | Exports versioned; imports idempotent; schema evolution preserves unknown fields (ADR-0003 §10) |
 
@@ -361,7 +399,18 @@ Passkeys + PRF unlock (v1.1) · rest-timer Web Push (B9) · nutrition-label OCR 
 CoFID, AUSNUT) · CC BY-SA exercise media · custom progression rules · fasting timer · encrypted backup files ·
 age-normalised Strength Score and percentile calibration (OpenPowerlifting) · optional desktop wrapper (L2).
 
+Hevy features Kavin picked for v1.1 (2026-12-08, `docs/research/hevy-features.md`): superset pairing; PR badges on set
+rows and a session-volume record; previous values from the routine or from any workout; per-set notes and left/right
+entry; a month and year calendar without streaks; body-measurement charts; muscle distribution; monthly and yearly
+reports; exercise how-to images drawn for the app; a set list and chart on the exercise library page; a local
+read-only export for an AI assistant; strength percentiles from static data. Not picked for v1.1, so they stay later
+candidates: pinned exercise notes on the logger cards (1), the lock-screen rest alert through Web Push (B9, 5) and the
+Apple Health export through Shortcuts (17).
+
 ## 13. Open items that need the user (asked together, later)
 - Cloudflare account login and explicit OK to deploy; confirm the permanent origin (`castiron.<account>.workers.dev`
   or an owned domain) before real data is stored (ADR-0001 §7).
+- Decided by Kavin (2026-12-08): the app is licensed AGPL-3.0-only; the address is
+  `castiron.<his-account>.workers.dev`; a private workers.dev preview comes first for testing on his iPhone. The
+  preview and the real deploy each need his explicit OK at the time, and he types his Cloudflare login himself.
 - Dev HTTPS choice for testing on a real iPhone (ADR-0001 §8) and running the real-iPhone checklist (K5).

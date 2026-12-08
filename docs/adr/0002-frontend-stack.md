@@ -139,3 +139,31 @@ tools/data      @castiron/data    ETL that builds the food/UPC/exercise bundles 
   screens and open dialogs (`e2e/support/test.ts:12,75`, `docs/notes/U1.md`, commit `c760e94`).
 - **§1 Web layout (line 39):** `src/features/<area>/` also includes `today` and `targets` (`docs/ARCHITECTURE.md` §2,
   `docs/notes/A1v.md` issue 6, `docs/notes/S1.md:74`).
+
+### 2026-12-08 — Light and dark themes with a theme setting; Graphite Grid with a lavender accent; Figtree
+- **§2 Styling:** Kavin's decision (2026-12-08 02:35 UTC) replaces the dark-only part of A1x. The default follows
+  `prefers-color-scheme`, and Settings offers System, Light and Dark per device in the device-local key
+  `castiron.theme` (listed in `DEVICE_KEYS`, so Sign out and remove data clears it; not synced). `:root` declares
+  `color-scheme: light dark`; the tokens gain a light palette and a light increased-contrast palette beside the dark
+  ones, all checked by `tokens.contrast.test.ts` and the contrast script. A same-origin external `/theme-init.js` (no
+  inline script, so the CSP stays `script-src 'self'`) applies the stored choice before the first paint; `<meta
+  name="theme-color">` has one entry per scheme and follows the setting, and the manifest colours are checked; uPlot
+  charts read the tokens again when the theme or the contrast mode changes. `prefers-contrast: more`, the
+  `[data-contrast='more']` mirror and the `forced-colors: active` rules apply in both themes.
+- **§3 E2E axe check:** runs on every primary screen and open dialog in both themes.
+- **Look (Kavin, 2026-12-08 03:37 UTC):** direction 2, Graphite Grid, with Castiron's lavender as the action accent
+  (`#6046b8` light, `#b8a6f8` dark; `#442899` and `#c8b8ff` with increased contrast), Energy and the Strength tier in
+  teal (`#0c877c` light, `#2fd4a5` dark), protein and info in blue. Lavender is not the only identifying feature:
+  layout and typography carry the look. The token values are in
+  `apps/web/public/design-directions/graphite-lavender.css` at `e0e9c93` on `Kav1n/ui-directions` and in
+  `docs/notes/UI-directions.md` ("Lavender revision"); 468 contrast and colour-blind checks pass in light, dark and
+  both increased-contrast modes.
+- **Fonts (Kavin, 2026-12-08 02:45 UTC):** Figtree Variable (`@fontsource-variable/figtree`, SIL Open Font License
+  1.1), upright latin and latin-ext subsets (about 30 KB woff2), served from the app's own origin and precached, with
+  tabular figures for numbers and iOS Dynamic Type kept; recorded in `docs/DATA_LICENSES.md` and on the about/licences
+  page, with its bytes reported against the §4 budgets.
+- **Exercise glyphs:** about 14 movement-pattern glyphs drawn for Castiron (original artwork under the app's
+  AGPL-3.0-only licence), monochrome `currentColor` line art, decorative (`aria-hidden`).
+- **Status:** being built in `UI-theme` (theme mechanism, Figtree, tokens) and `UI-glyphs`, then `UI-refresh`
+  (components and layout). `UI-theme` and `UI-refresh` merge after B8, HV-1 and HV-2, so the new look applies once the
+  features are in; until then the app stays dark-only with the lavender accent.
