@@ -1,0 +1,10 @@
+B7b deliverable 2 is pushed. Kav1n/b7b-progress is now at a10ef65: 94e6717 is the useTdee swap and a10ef65 adds the note section "Integration merge and useTdee swap" to docs/notes/B7b.md. The merge 6057fab had no conflicts, so your branch already has it.
+
+What to do now:
+1. In your worktree run: git merge --ff-only Kav1n/b7b-progress (it must fast-forward from 6057fab to a10ef65; if it does not, stop and ask me).
+2. Review 94e6717 in full: expenditureView.ts and its tests, the Adaptive Expenditure card's switch to useTdee, and the deletion of adaptiveExpenditure.ts, its test and useAdaptiveExpenditure.ts. Check that the card still keeps the estimate, the warm-up state, the pregnancy note, the incomplete-profile link, its own error boundary, the Numbers-light omission, and that no 'tdee' cache key is registered. Check that nothing else still imports the deleted files.
+3. Review the new note section against the code (every claim in it should be true).
+4. Bundle: batch 2's check:bundle on integration f5a09b7 (the same app code as 656ece0, which B7b merged) measured about 193.88 KB gzip for the initial route. The author measured 197.21 KB after the merge, so B7b adds about +3.33 KB against the approved +3.15 KB, which was measured on the old base. Rebuild once, run check:bundle, and judge whether the extra is acceptable: find what makes up the difference (for example modulepreload lists, which the pending BND-preload task trims) and say in your verdict whether it is a finding or not. The budget is 200 KB.
+5. Targeted checks only for this part: prettier on the changed files, lint:changed, typecheck, the Vitest files for progress and targets, and the progress specs that touch the Adaptive Expenditure card on desktop-chromium plus progress-nutrition on iphone-webkit. Use your port 4958 and heavy.sh for any multi-spec Playwright run.
+
+Then finish the review as briefed: append your verdict to the review note, commit and push Kav1n/b7b-review, and send worker_done with the verdict and the counts.

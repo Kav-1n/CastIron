@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-08 01:09 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-08 01:56 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -14,28 +14,26 @@ a worker whenever the schedule needs it. The server is not being upgraded; both 
 capped at 2 workers in their configs, workers check only what changed while building (`npm run lint:changed`,
 incremental `npm run typecheck`), WebKit runs only where Safari behaviour matters, and E2E runs against one production
 build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Run `run_a371e6a90e1a`; Antigravity only.
-- Merged on integration (`Kav1n/feat-fitness-nutrition-app`, `5afbc45`): everything through B4b and B5a with their
-  polish rounds (see TASKS), the hand-off note (`eb62b28`), the server fixes (K30 skip on Linux WebKit; K34: the crypto
-  worker recovers from a failed load and the sync chunks load again after a dropped download), and the CPU rules
-  (`bb16001`: 2-worker caps, `npm run lint:changed`, incremental typecheck; `5afbc45`: `scripts/heavy.sh` wraps the
-  shared queue).
-- Merged in the main checkout, not pushed until a batch CI is green: **B7c** (`b45c2ad`), **B6a** (`4e4b9e3`, with fix
-  round 3 in `a9a713f`), **B5b-2** (`8191f5a`), **B5b-1** (`075c3cc`), **K24-shell** (`ed948f1`) and **B5c**
-  (`bb8cd80`), each with lint:changed and typecheck clean right after its merge, and the coordinator's test-timeout fix
-  (`38a89a3`). Batch 1's CI (00:19–00:26 UTC on `a9a713f`) stopped at the unit stage: one of 3,238 tests
-  (`Shell.test.tsx`, the /settings case) gave up in `findAllByRole` at Testing Library's 1 s default while the lazy
-  settings host loaded at load about 27; the file passes alone. `38a89a3` gives async queries 5 s and web tests 20 s,
-  because worker CIs lose runs to the same timeouts. Batch 2's CI (ticket 44) started at 00:57 on `f5a09b7`, which holds
-  all of it, and gates the push.
-- In flight (details in TASKS): **B7b** passed its final CI except WebKit `shell.spec.ts`, which K24-shell fixed on the
-  integration branch; it has merged the local integration branch (`6057fab`) and is doing B7c's deliverable 2 (its
-  Adaptive Expenditure card reads `useTdee`), while its review runs in parallel (gemini-4-neon high `ctx_924677cda252`,
-  worktree `b7b-review`, port 4958). **B6b-1**'s review (claude-sonnet, note `2047f6a`) says FIX NEEDED (2 major:
-  Training Max units in the program editor and after skipping the Units step, and Up next offering a day already done
-  today; 4 minor; 6 nit or process); its author cancelled its queued gate (ticket 48) and runs fix round 1 after merging
-  the integration branch. **B6b-2** building since 00:50, stacked on B6b-1's branch at `bbb69cb`; no fix changes its
-  seams. **B8** building (stacked on B6a's branch at `2fc94e0`). **BND-preload** (trims Vite's preload-dependency lists,
-  about 5.15 KB of the initial route) runs its final CI in the queue since 00:55 (ticket 43).
+- Merged on integration (`Kav1n/feat-fitness-nutrition-app`, pushed at `0ab3632` on 2026-12-08 01:46 UTC): everything
+  through B4b and B5a with their polish rounds (see TASKS), the hand-off note (`eb62b28`), the server fixes (K30 skip on
+  Linux WebKit; K34: the crypto worker recovers from a failed load and the sync chunks load again after a dropped
+  download), the CPU rules (`bb16001`, `5afbc45`), and batch 2: **B7c** (`b45c2ad`), **B6a** with fix round 3
+  (`4e4b9e3`, `a9a713f`), **B5b-2** (`8191f5a`), **B5b-1** (`075c3cc`), **K24-shell** (`ed948f1`), **B5c** (`bb8cd80`)
+  and the coordinator's test-timeout fix (`38a89a3`: async queries 5 s, web tests 20 s).
+- Merged in the main checkout, not pushed until a batch CI is green: **BND-preload** (`8d9123e`, review PASS; the
+  initial route drops from 193.88 to 183.29 KB gzip) and the coordinator's sync-test fix (`1ef93d7`). Batch 2's CI
+  (ticket 44, 00:57–01:43 UTC on `f5a09b7`) passed every stage except E2E, where 2 of 774 tests failed under load and
+  passed when rerun alone: desktop-chromium `sync.spec.ts:213` (device B's boot catalog check fetched
+  `/data/manifest.json` after the test went offline, and the test allowed only `/api/` and `/assets/*.js`; `1ef93d7`
+  adds `/data/`) and desktop-webkit `checkin-flow.spec.ts:159` (K36). Batch 3 had started on `0ab3632`, the same code,
+  and was cancelled; batch 4 (ticket 56, worktree `ci-batch`) tests HEAD when its slot comes.
+- In flight (details in TASKS): **B8** merged integration and BND-preload (`1d0cec0`, 189.38 KB); its gate failed at
+  format:check and is being queued again, and its review (claude-sonnet, worktree `b8-review`, port 4959) reports that
+  B8 adds 6.12 KB to the initial route against a 1.5 KB cap. **B6b-1**'s re-review 1 (note `140674b`) says FIX NEEDED (1
+  minor: a second finish of the same workout advances the program twice; 3 nit), and fix round 2 runs
+  (`ctx_361c1b6f286c`). **B6b-2** merged B6b-1's fix round 1 (`9834b89`, `5dc4515`); its gate (ticket 52) runs and its
+  review (claude-sonnet, worktree `b6b2-review`, port 4962) is under way. **B7b**'s review (note `225e6e0`) says FIX
+  NEEDED (4 major, 4 minor, 3 nit), and fix round 1 runs (`ctx_823376f72f7f`).
 - Review rule (coordinator, 2026-12-07 22:55 UTC): the shared queue is the bottleneck (8 runs in line at 22:52), so a
   reviewer skips the full CI when the author's final gate ran on the same app code and runs targeted checks instead
   (lint:changed, typecheck, the changed unit tests, one build with check:bundle, the task's specs one file per run).
@@ -49,12 +47,13 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 - Reporting: Kavin's questions, decision gates and status updates go to `bot:Elilarasi` (since 2026-12-07 22:00 UTC);
   Arasan still sends instructions.
 - Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca and `npm ci`'d), with E2E
-  ports in use: `b6b1-programs` 4930, `b6b2-readiness` 4990, `b8-settings` 4995, `b7b-progress` 4970, `bundle-preload`
-  4956, `b6b1-review` 4945 (B6b-1's reviewer), `b7b-review` 4958 (B7b's reviewer); `b6a-training`, `b7c-checkin`,
-  `b5b2-library`, `b5b1-scan`, `b5c-ask-ai` and `k24-shell-focus` are merged and idle; `ci-batch` (port 4925) and
-  `ci-batch-b` (port 4957) are the coordinator's batch-CI worktrees, detached at the commit under test (`ci-batch.sh`
-  v3.1 takes the worktree and port from `CI_BATCH_WT` and `CI_BATCH_PORT`, so the next batch can wait in the queue while
-  one runs); `server-verify` is not ours to change. Free for new work: 4900, 4959, 4961, 4962–4969, 4985.
+  ports in use: `b6b1-programs` 4930, `b6b2-readiness` 4990, `b8-settings` 4995, `b7b-progress` 4970, and the reviewers'
+  `b6b1-review` 4945, `b7b-review` 4958, `b8-review` 4959 and `b6b2-review` 4962; `bundle-preload` (4956) and
+  `bnd-review` (4961) are merged and idle; `b6a-training`, `b7c-checkin`, `b5b2-library`, `b5b1-scan`, `b5c-ask-ai` and
+  `k24-shell-focus` are merged and pushed, with their `node_modules` removed; `ci-batch` (port 4925) and `ci-batch-b`
+  (port 4957) are the coordinator's batch-CI worktrees, detached at the commit under test (`ci-batch.sh` v3.1 takes the
+  worktree and port from `CI_BATCH_WT` and `CI_BATCH_PORT`); `server-verify` is not ours to change. Free for new work:
+  4900, 4963–4969, 4985.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -107,21 +106,16 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps (hand-off note §12; merge gate §9)
 1. **Batch merges:** each branch that passes merges in the main checkout as its own `git merge --no-ff --cleanup=strip`
-   commit, with `LINT_BASE=HEAD~1 npm run lint:changed` and `npm run typecheck` right after. In, not pushed: B7c, B6a
-   with fix round 3, the test-timeout fix, B5b-2 (`8191f5a`), B5b-1 (`075c3cc`), K24-shell (`ed948f1`) and B5c
-   (`bb8cd80`). Batch 2's CI (ticket 44) started at 00:57 UTC on `f5a09b7` and should end about 01:50–02:00. It runs
-   `ci-batch.sh` v3.1: it takes the main checkout's HEAD, checks it out in a coordinator worktree (`ci-batch`, E2E_PORT
-   4925) and runs every stage of `npm run ci`, going on after a failed stage (check:bundle and E2E still need a good
-   build), so one flaky test no longer hides the rest; it logs the commit it tested, and only that commit (plus later
-   docs-only commits) is pushed. Batch 3 is already in the queue (ticket 49, worktree `ci-batch-b`, E2E_PORT 4957, start
-   about 03:30): it tests whatever HEAD is when its slot comes, so later merges ride along, and it skips when nothing
-   outside the docs changed since the last green batch. K24 failures rerun alone with `--workers=1`; push only when
-   green, then status to Elilarasi. Since 23:50 fix rounds skip the full CI, so these batches are the pre-merge gate.
-   B7b has merged the local integration branch (`6057fab`: B7c and the K24-shell fix are in) and is switching its card
-   to `useTdee` and deleting `adaptiveExpenditure.ts`, its test and `useAdaptiveExpenditure.ts`; its review
-   (gemini-4-neon, `ctx_924677cda252`, worktree `b7b-review`) reviews the rest meanwhile, and the coordinator tells it
-   when deliverable 2 is pushed (it then fast-forwards to `Kav1n/b7b-progress`). Target: batch 3. After the push, B8 and
-   BND-preload merge integration and rerun their checks; B6b-1 and B6b-2 merge only when told.
+   commit, with `LINT_BASE=HEAD~1 npm run lint:changed` and `npm run typecheck` right after. Batch 2 is pushed
+   (`0ab3632`). In, not pushed: BND-preload (`8d9123e`) and `1ef93d7`. Batch 4's CI (ticket 56, worktree `ci-batch`,
+   E2E_PORT 4925, third in line at 01:49) runs `ci-batch.sh` v3.1 on whatever HEAD is when its slot comes, so merges
+   made before then ride along; it skips when nothing outside the docs changed since the last green batch (recorded in
+   the coordinator's scratch, now `f5a09b7`). A failure that passes when rerun alone with `--workers=1` counts as a load
+   flake; push only the tested commit plus docs, then status to Elilarasi. To cancel a batch, stop its task, then kill
+   its leftover processes by PID after checking that their cwd is the batch worktree (at 01:47 stopping the task alone
+   left `ci-batch.sh` and Vitest running). Next in: B8 after its review and a green gate (it adds `fflate`: `npm ci` in
+   the main checkout; the batch script runs it when the lockfile changes), B6b-1 after re-review 2, B6b-2 after its
+   review and gate (after B6b-1), B7b after re-review 1.
 2. **B6a** is merged with fix round 3 (`a9a713f`; the coordinator reviewed its diff). The delete-and-dismissal
    transaction goes with B6a's db/ follow-ups in the polish task.
 3. **B5c** is merged (`bb8cd80`; re-review 2 PASS, note `25098cd`, 1 nit for the polish task: bound `TOTAL_FIRST_WORD`'s
@@ -140,29 +134,26 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
    by every modal through `ui/Dialog.tsx`) now restores at once and retries on DOM changes for at most 1 s; its CI
    passed every E2E test with no rerun. After the push, workers no longer treat `shell.spec.ts:92` and `:133` as known
    failures.
-7. **B6b-1 and B6b-2** (critical path). B6b-1's review (claude-sonnet-5-5 high `ctx_4492d0df6b00`, note `2047f6a` on
-   `Kav1n/b6b1-review`): FIX NEEDED, 2 major, 4 minor, 6 nit or process; the targeted checks all passed (bundle 190.42
-   KB), the 5/3/1 math matches the spec, and no fix changes a B6b-2 seam. Fix round 1 (the author, gemini-4-neon
-   `ctx_bfa8bd23ffb0`, brief `b6b1-fix-round1.txt`): ticket 48 cancelled; merge the local integration branch first
-   (expect a conflict in `logger/ExerciseSlotCard.tsx` with B6a fix round 3); issue 1, onboarding commits the program in
-   the draft's units and the program editor shows and saves Training Maxes and GZCLP loads in the current unit; issue 2,
-   `resolveUpNext` learns the program's workouts completed today, so Up next, the Today card and the quick action move
-   past a finished day; issue 3, the summary opens before the program advance, which runs in its own try, and the
-   rotation cursor becomes `programDayIndex + 1`; issue 4, tiers matched by exercise, not slot position; issue 5,
-   missing error toasts; issue 6, one line on the 5/3/1 and GZCLP cards about default numbers; nits 7, 8, 10, 12 fixed,
-   9 to the user guide; issue 11 is K35 in KNOWN_ISSUES (accepted for v1). Targeted checks, at most +0.3 KB. Then a
-   claude-sonnet re-review in `b6b1-review` (merge `Kav1n/b6b1-programs` there), then the coordinator merges
-   `Kav1n/b6b1-review` and tells B6b-2 to merge it. **B6b-2** is building: gemini-4-neon `ctx_ea9dac283820` since 00:50,
-   worktree `b6b2-readiness` (port 4990), brief `b6b-2-dispatch.txt` from `mk_f2.py --stacked B6b-1`; it was told which
-   places fix round 1 changes (`b6b2-headsup-b6b1-fix.txt`) and merges nothing until told. Its eager allowance is 1.0 KB
-   against B6b-1's 190.40 KB, and preload-list growth does not count. Reviewers: claude-sonnet for B8, B6b-1, B6b-2 and
-   BND-preload, gemini-4-neon for B7b.
-8. **Bundle headroom:** integration is 184.09 KB of 200 KB; B6a adds about 5.4 KB, and the open allowances (B5c 0.41,
-   B5b-1 1.21, B5b-2 2.18, B7c about 0.7, B8 1.5, B6b-1 1.0, B7b about 3.15, B6b-2 1.0) sum to about 200.6 KB.
-   Vite's preload-dependency lists cost about 5.15 KB of the initial route; **BND-preload** (gemini-4-carbon,
-   `ctx_3f76a6fe735f`, port 4956) trims them. When it is done: review by claude-sonnet-5-5 high, merge (B8 edits
-   `define` in the same `vite.config.ts`), record the new baseline, and tell the workers to remeasure after merging
-   integration.
+7. **B6b-1 and B6b-2** (critical path). B6b-1's re-review 1 (claude-sonnet-5-5 high `ctx_cdb7155fde21`, note `140674b`
+   on `Kav1n/b6b1-review`, reviewed at the merge `1be1877`): FIX NEEDED, 0 blocker, 0 major, 1 minor, 3 nit. All 12
+   first-round issues are fixed or ruled, the `5ae9631` merge is correct and no B6b-2 seam breaks. Fix round 2 (the
+   author, gemini-4-neon `ctx_361c1b6f286c`, brief `b6b1-fix-round2.txt`): issue 13, an in-flight guard on Finish plus
+   an idempotent finish helper that writes and advances only while the stored workout is still active (the probe
+   advanced a GZCLP stage twice); 14, user-guide lines and a polish item (scheme programs follow the template's day
+   order); 15, tests for a workout completed today and for the toast catches, the three error strings into
+   `progression/copy.ts`, fresh note counts; 16, `slotIndex` to the polish task. Targeted checks, at most +0.2 KB over
+   194.90 KB. Then re-review 2 in `b6b1-review`, then the coordinator merges `Kav1n/b6b1-review`. **B6b-2**
+   (gemini-4-neon `ctx_ea9dac283820`, worktree `b6b2-readiness`, port 4990) built at `52bab67`, merged
+   `Kav1n/b6b1-programs` at `1f8c77d` in `9834b89` and aligned with it in `5dc4515` (194.96 KB); its gate (ticket 52)
+   runs on `5dc4515` since 01:46, and its review (claude-sonnet-5-5 high `ctx_bc7cfee86c9f`, brief
+   `b6b2-review-server.txt`) now covers `1f8c77d...HEAD`. B6b-2 merges B6b-1's fix round 2 when it lands (its reviewer
+   then fast-forwards again) and goes into integration after B6b-1.
+8. **Bundle:** with BND-preload merged, integration is 183.29 KB of 200 KB (preload lists 0.08 KB; the guard allows 1
+   KB). B8's reviewer measured B8 at +6.12 KB (183.26 to 189.38 KB: SyncBadge 2.18, a 1.14 KB `training-*.js` chunk
+   because the lazy CSV import takes `searchExercises` from `@/features/training`, lucide icon chunks about 1.7, the
+   shared Button chunk +1.68), four times its 1.5 KB cap; the coordinator decides on a trim after the full review.
+   Measured on the old base (193.88 KB, preload lists included): B7b +3.33 (197.21), B6b-1 +1.02 (194.90), B6b-2 +0.06
+   more (194.96); B7b's fix round may add 0.3. With BND-preload the sum is at most about 194 KB.
 9. **Q phase:** refresh Q1's spec first (bash lines, CPU rules, B8's harness removal, "Q1 two-device workout sync";
    notes in the coordinator's scratch). B6a's db follow-ups (a typed meta key, ARCH §5.1, an orphan-key sweep) go to a
    polish task, not Q1. Q2 after B8 merges (gemini-4-carbon, claude-opus verifier); Q1 gemini-4-hydrogen with a

@@ -1,0 +1,7 @@
+B8's integration merge is in and pushed: 9a06c07 on Kav1n/b8-settings (merge of local integration 0ab3632; the only conflict was apps/web/src/lib/storage.ts and its test, resolved by keeping both device keys, castiron.askAi.noticeSeen and castiron.kitCheck.snoozedUntil). You can fast-forward now: git merge --ff-only Kav1n/b8-settings, then review git show --remerge-diff 9a06c07.
+
+Two more B8 commits are coming before its gate runs, and I'll tell you when they are pushed:
+1. A merge of Kav1n/bundle-preload (5535a76). That work has its own reviewer; don't review its lines. They are scripts/check-bundle.ts, scripts/check-bundle.test.ts, docs/notes/BND-preload.md and the build.modulePreload block in apps/web/vite.config.ts (B8's part of that file is its define).
+2. Probably a fix for a 2.67 KB training-*.js chunk that is new on the initial route on 9a06c07 (integration f5a09b7 has no training chunk there). That fix is B8's code, so review it, and check that B8's own initial-route growth stays inside its 1.5 KB cap; preload lists don't count.
+
+After the next fast-forward, B8's own diff is git diff 0ab3632...HEAD without the bundle-preload files listed above.
