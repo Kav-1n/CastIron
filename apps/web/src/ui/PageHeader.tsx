@@ -63,7 +63,9 @@ export function PageHeader({
       <div
         className={`flex min-w-0 justify-between ${stacked ? 'flex-col gap-2 lg:flex-row lg:items-center lg:gap-3' : 'flex-wrap items-center gap-x-2 gap-y-2'}`}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-1">
+        <div
+          className={`flex min-w-0 max-w-full flex-auto items-center gap-x-2 gap-y-1 ${backLink?.showLabel ? 'flex-wrap' : ''}`.trim()}
+        >
           {backLink ? (
             <Link
               to={backLink.to}
