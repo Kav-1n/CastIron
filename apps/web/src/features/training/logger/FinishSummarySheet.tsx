@@ -38,7 +38,11 @@ import {
   type ExerciseRecord,
 } from '../data';
 import { toScoredSets, type ExerciseInfo, type WorkoutScoreInfo } from '../strength';
-import { resolveWorkoutBodyweightKg, toWorkoutHistorySet } from '../sessionTotals';
+import {
+  computeSessionTotals,
+  resolveWorkoutBodyweightKg,
+  toWorkoutHistorySet,
+} from '../sessionTotals';
 import { UPDATE_ROUTINE_COPY } from '../progression/copy';
 import {
   canUpdateRoutineTemplate,
@@ -164,6 +168,11 @@ export function FinishSummarySheet({
       endedAt: workout.endedAt ?? data.loadedAt,
       sets: currentHistory,
     });
+    const currentTotals = computeSessionTotals(workout, sets, {
+      exercisesById,
+      bodyweightKgOn,
+      fallbackEndedAt: data.loadedAt,
+    });
     const prs = workoutPrs(currentHistory, previousHistory);
     const comparison = buildSessionComparison({
       workout,
@@ -265,6 +274,7 @@ export function FinishSummarySheet({
 
     return {
       stats,
+      currentTotals,
       prs,
       comparison,
       primaryMuscles: [...primaryMuscles],
@@ -374,8 +384,8 @@ export function FinishSummarySheet({
             <div className="rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3">
               <dt className="text-[length:var(--text-xs)] text-fg-muted">Volume</dt>
               <dd className="m-0 mt-0.5 text-[length:var(--text-lg)] font-bold text-fg">
-                {computed.stats?.volumeKg != null
-                  ? formatMass(computed.stats.volumeKg, massUnit, { precision: 'load' })
+                {computed.currentTotals.volumeKg != null
+                  ? formatMass(computed.currentTotals.volumeKg, massUnit, { precision: 'load' })
                   : '—'}
               </dd>
             </div>

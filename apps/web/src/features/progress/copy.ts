@@ -386,7 +386,10 @@ export const COPY = {
         : firstDate === lastDate
           ? `${String(count)} check-ins, ${firstDate}.`
           : `${String(count)} check-ins, ${firstDate}–${lastDate}.`,
-    readinessSummaryAvg: (avg: string) => `Average readiness ${avg} of 5.`,
+    readinessSummaryAvg: (avg: string, latestScore: number, latestLabel: string) =>
+      `Average readiness ${avg} of 5; latest ${String(latestScore)}/5 (${latestLabel}).`,
+    readinessSummarySingle: (score: number, label: string) =>
+      `Readiness ${String(score)}/5 (${label}).`,
     readinessSummaryGroups: (high: string, other: string) =>
       `Sessions rated Good or Great averaged ${high}; the others ${other}.`,
     readinessTable: {

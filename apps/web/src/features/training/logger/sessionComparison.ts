@@ -32,6 +32,32 @@ export const SESSION_COMPARISON_COPY = {
     duration: 'Duration',
     notes: 'Notes',
   },
+  withDeload: (label: string): string => `${label} (Deload)`,
+  referencePrevious: (nameLabel: string): string =>
+    nameLabel ? `your previous ${nameLabel} session` : 'your previous session',
+  referenceAverage: (priorCount: number, nameLabel: string, withVolumeCount?: number): string => {
+    const base = nameLabel
+      ? `the average of your last ${String(priorCount)} ${nameLabel} sessions`
+      : `the average of your last ${String(priorCount)} sessions`;
+    if (withVolumeCount !== undefined && withVolumeCount < priorCount) {
+      return `${base} (${String(withVolumeCount)} with volume)`;
+    }
+    return base;
+  },
+  volumeMatching: (volText: string, ref: string): string => `Volume ${volText}, matching ${ref}.`,
+  volumeDelta: (volText: string, absPct: string, dir: 'above' | 'below', ref: string): string =>
+    `Volume ${volText}, ${absPct}% ${dir} ${ref}.`,
+  volumeOnly: (volText: string): string => `Volume ${volText}.`,
+  noVolume: 'No weighted volume in this session.',
+  durationMatching: (durText: string, basis: 'previous' | 'average'): string =>
+    `Duration ${durText}, matching ${basis}.`,
+  durationDelta: (
+    durText: string,
+    absMin: string,
+    dir: 'longer' | 'shorter',
+    basis: 'previous' | 'average',
+  ): string => `Duration ${durText}, ${absMin} min ${dir} than ${basis}.`,
+  durationOnly: (durText: string): string => `Duration ${durText}.`,
   includesDeloads: (count: number): string =>
     count === 1 ? 'Includes 1 deload session.' : `Includes ${String(count)} deload sessions.`,
 } as const;
@@ -112,13 +138,17 @@ function formatFullDate(day: Day, locale?: string): string {
   }).format(dateFromDay(day));
 }
 
-function referencePhrase(priorCount: number, workoutName: string): string {
+function referencePhrase(
+  drawnPriorCount: number,
+  workoutName: string,
+  withVolumeCount?: number,
+): string {
   const cleanName = workoutName.trim().replace(/\s+/g, ' ');
-  const label = isDefaultWorkoutName(cleanName) ? '' : `${cleanName} `;
-  if (priorCount === 1) {
-    return `your previous ${label}session`;
+  const nameLabel = isDefaultWorkoutName(cleanName) ? '' : cleanName;
+  if (drawnPriorCount === 1) {
+    return SESSION_COMPARISON_COPY.referencePrevious(nameLabel);
   }
-  return `the average of your last ${String(priorCount)} ${label}sessions`;
+  return SESSION_COMPARISON_COPY.referenceAverage(drawnPriorCount, nameLabel, withVolumeCount);
 }
 
 /**
@@ -175,7 +205,7 @@ export function buildSessionComparison(
       day: w.day,
       startedAt: w.startedAt,
       shortLabel: formatShortDate(w.day, locale),
-      fullLabel: w.isDeload ? `${fullDate} (${SESSION_COMPARISON_COPY.deloadMarker})` : fullDate,
+      fullLabel: w.isDeload ? SESSION_COMPARISON_COPY.withDeload(fullDate) : fullDate,
       isCurrent: false,
       isDeload: w.isDeload,
       volumeKg: totals.volumeKg,
@@ -195,7 +225,7 @@ export function buildSessionComparison(
     startedAt: workout.startedAt,
     shortLabel: SESSION_COMPARISON_COPY.thisSession,
     fullLabel: workout.isDeload
-      ? `${SESSION_COMPARISON_COPY.thisSession} (${SESSION_COMPARISON_COPY.deloadMarker})`
+      ? SESSION_COMPARISON_COPY.withDeload(SESSION_COMPARISON_COPY.thisSession)
       : SESSION_COMPARISON_COPY.thisSession,
     isCurrent: true,
     isDeload: workout.isDeload,
@@ -219,22 +249,24 @@ export function buildSessionComparison(
     if (priorVols.length > 0) {
       const avg = priorVols.reduce((sum, v) => sum + v, 0) / priorVols.length;
       const pct = Math.round(((currentPoint.volumeKg - avg) / avg) * 100);
-      const ref = referencePhrase(priorVols.length, workout.name);
+      // Count the sessions drawn on the chart (`priorPoints.length`), noting when fewer had volume.
+      const ref = referencePhrase(priorPoints.length, workout.name, priorVols.length);
       if (pct === 0) {
-        sentences.push(`Volume ${volText}, matching ${ref}.`);
+        sentences.push(SESSION_COMPARISON_COPY.volumeMatching(volText, ref));
       } else {
         const absPct = formatNumber(Math.abs(pct), {
           maximumFractionDigits: 0,
           ...(locale ? { locale } : {}),
         });
-        const dir = pct > 0 ? 'above' : 'below';
-        sentences.push(`Volume ${volText}, ${absPct}% ${dir} ${ref}.`);
+        sentences.push(
+          SESSION_COMPARISON_COPY.volumeDelta(volText, absPct, pct > 0 ? 'above' : 'below', ref),
+        );
       }
     } else {
-      sentences.push(`Volume ${volText}.`);
+      sentences.push(SESSION_COMPARISON_COPY.volumeOnly(volText));
     }
   } else if (hasVolume) {
-    sentences.push('No weighted volume in this session.');
+    sentences.push(SESSION_COMPARISON_COPY.noVolume);
   }
 
   if (hasDuration && currentPoint.durationSec !== null) {
@@ -243,19 +275,25 @@ export function buildSessionComparison(
     if (priorDurs.length > 0) {
       const avg = priorDurs.reduce((sum, v) => sum + v, 0) / priorDurs.length;
       const diffMin = Math.round((currentPoint.durationSec - avg) / 60);
-      const basis = priorDurs.length === 1 ? 'previous' : 'average';
+      const basis: 'previous' | 'average' = priorPoints.length === 1 ? 'previous' : 'average';
       if (diffMin === 0) {
-        sentences.push(`Duration ${durText}, matching ${basis}.`);
+        sentences.push(SESSION_COMPARISON_COPY.durationMatching(durText, basis));
       } else {
         const absMin = formatNumber(Math.abs(diffMin), {
           maximumFractionDigits: 0,
           ...(locale ? { locale } : {}),
         });
-        const dir = diffMin > 0 ? 'longer' : 'shorter';
-        sentences.push(`Duration ${durText}, ${absMin} min ${dir} than ${basis}.`);
+        sentences.push(
+          SESSION_COMPARISON_COPY.durationDelta(
+            durText,
+            absMin,
+            diffMin > 0 ? 'longer' : 'shorter',
+            basis,
+          ),
+        );
       }
     } else {
-      sentences.push(`Duration ${durText}.`);
+      sentences.push(SESSION_COMPARISON_COPY.durationOnly(durText));
     }
   }
 

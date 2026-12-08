@@ -76,13 +76,22 @@ describe('ui/MiniBarChart', () => {
     expect(screen.getByText(summary)).toBeInTheDocument();
 
     const plot = screen.getByRole('img', { name: summary });
-    expect(plot).toHaveAttribute('data-ui', 'chart-canvas');
+    // Major 2: chart-canvas is scoped strictly to filled bar graphics, never labels or empty marks.
+    expect(plot).not.toHaveAttribute('data-ui', 'chart-canvas');
+    const fills = [...plot.querySelectorAll('[data-bar-fill]')];
+    expect(fills).toHaveLength(3);
+    for (const fill of fills) {
+      expect(fill).toHaveAttribute('data-ui', 'chart-canvas');
+    }
     expect(plot.querySelectorAll('[data-bar-empty]')).toHaveLength(1);
-    expect(plot.querySelectorAll('[data-bar-fill]')).toHaveLength(3);
     expect(plot.querySelectorAll('[data-target-tick]')).toHaveLength(4);
     expect(plot.querySelectorAll('[data-above-target="true"]')).toHaveLength(1);
     expect(plot.querySelectorAll('[data-incomplete="true"]')).toHaveLength(1);
     expect(plot.querySelectorAll('[data-current="true"]')).toHaveLength(1);
+    // Minor 7: visible adherence-neutral key explains the cues.
+    expect(screen.getByTestId('chart-cue-key')).toHaveTextContent(
+      '+ above target · * data incomplete',
+    );
     // Above-target bar uses calm neutral --nutrition-over, never danger red.
     const overBar = plot.querySelector('[data-above-target="true"]');
     expect(overBar?.className).toContain('bg-nutrition-over');
@@ -165,10 +174,12 @@ describe('ui/MiniBarChart', () => {
     );
     expect(links[3]).toHaveAttribute('aria-current', 'date');
 
-    // Graphic canvas inside each link is hidden from assistive tech.
+    // Graphic fills inside links carry chart-canvas and sit inside aria-hidden wrappers; no sideways scroll.
+    expect(list.parentElement?.className ?? '').not.toContain('overflow-x-auto');
+    expect(list.style.gridTemplateColumns).toMatch(/^repeat\(4,\s*minmax\(0(?:px)?,\s*1fr\)\)$/);
     for (const link of links) {
-      const canvas = link.querySelector('[data-ui="chart-canvas"]');
-      expect(canvas).toHaveAttribute('aria-hidden', 'true');
+      const hiddenGraphic = link.querySelector('[aria-hidden="true"]');
+      expect(hiddenGraphic).not.toBeNull();
     }
 
     const thirdLink = links[2];

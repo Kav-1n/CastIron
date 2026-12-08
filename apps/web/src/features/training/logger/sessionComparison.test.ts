@@ -340,4 +340,60 @@ describe('training/logger/sessionComparison', () => {
     expect(model?.hasDuration).toBe(true);
     expect(model?.summary).toBe('Duration 35 min, 5 min longer than previous.');
   });
+
+  it('counts all drawn prior sessions in "last N" and notes how many had volume when some lack volume', () => {
+    const routineId = makeUuid(610);
+    const base = Date.parse('2026-12-01T10:00:00Z');
+    const dayMs = 86_400_000;
+    const p1 = makeCompletedSession({
+      idNum: 40,
+      day: '2026-12-01',
+      startedAt: base,
+      durationMin: 40,
+      name: 'Push A',
+      routineId,
+      loadKg: 80,
+    });
+    const p2 = makeCompletedSession({
+      idNum: 41,
+      day: '2026-12-03',
+      startedAt: base + 2 * dayMs,
+      durationMin: 35,
+      name: 'Push A',
+      routineId,
+      loadKg: null,
+    });
+    const p3 = makeCompletedSession({
+      idNum: 42,
+      day: '2026-12-05',
+      startedAt: base + 4 * dayMs,
+      durationMin: 45,
+      name: 'Push A',
+      routineId,
+      loadKg: 100,
+    });
+    const current = makeCompletedSession({
+      idNum: 43,
+      day: '2026-12-07',
+      startedAt: base + 6 * dayMs,
+      durationMin: 40,
+      name: 'Push A',
+      routineId,
+      loadKg: 99,
+    });
+
+    const model = buildSessionComparison({
+      workout: current.workout,
+      currentSets: current.sets,
+      priorWorkouts: [p1.workout, p2.workout, p3.workout],
+      allSets: [...p1.sets, ...p2.sets, ...p3.sets],
+      exercisesById: EXERCISES,
+      bodyweightKgOn: () => null,
+      massUnit: 'kg',
+      locale: 'en-US',
+    });
+
+    expect(model?.sessions).toHaveLength(4);
+    expect(model?.summary).toContain('last 3 Push A sessions (2 with volume)');
+  });
 });

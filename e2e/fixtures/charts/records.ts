@@ -185,15 +185,137 @@ export function makeWorkoutWithBench(opts: {
  * Saves screenshots to `.shots/CH-1/<name>-<width>x<height>.png` (Chromium only to avoid
  * WebKit's Playwright `<style>` injection tripping strict `style-src 'self'` CSP).
  */
-export async function shot(page: Page, info: TestInfo, name: string): Promise<void> {
+export async function shot(
+  page: Page,
+  info: TestInfo,
+  name: string,
+  target?: ReturnType<Page['locator']>,
+): Promise<void> {
   if (!info.project.name.includes('chromium')) return;
   const size = page.viewportSize();
   const dims = size ? `${String(size.width)}x${String(size.height)}` : 'default';
+  const path = `.shots/CH-1/${name}-${dims}.png`;
+  if (target) {
+    await target.screenshot({ path, animations: 'allow' });
+    return;
+  }
   await page.screenshot({
-    path: `.shots/CH-1/${name}-${dims}.png`,
+    path,
     caret: 'initial',
     animations: 'allow',
   });
+}
+
+export type ThemeVariant = 'light' | 'dark' | 'light-hc' | 'dark-hc';
+
+export const ALL_THEME_VARIANTS: readonly ThemeVariant[] = ['light', 'dark', 'light-hc', 'dark-hc'];
+
+/** Applies one of the four UI-theme states (`light`, `dark`, `light-hc`, `dark-hc`). */
+export async function applyThemeVariant(page: Page, variant: ThemeVariant): Promise<void> {
+  const isDark = variant === 'dark' || variant === 'dark-hc';
+  const isHc = variant === 'light-hc' || variant === 'dark-hc';
+  await page.emulateMedia({
+    colorScheme: isDark ? 'dark' : 'light',
+    contrast: isHc ? 'more' : 'no-preference',
+    reducedMotion: 'reduce',
+    forcedColors: 'none',
+  });
+  await page.evaluate(
+    ({ theme }) => {
+      try {
+        window.localStorage.setItem('castiron.theme', theme);
+      } catch {
+        // Ignore storage errors in restricted contexts.
+      }
+      document.documentElement.dataset['theme'] = theme;
+      return new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      });
+    },
+    { theme: isDark ? 'dark' : 'light' },
+  );
+}
+
+/**
+ * Computes minimum WCAG contrast ratio of every visible text element inside `selector`
+ * against its nearest opaque ancestor background (used for forced-colors verification).
+ */
+export async function minTextContrastInside(
+  page: Page,
+  selector: string,
+): Promise<{ readonly min: number; readonly details: readonly string[] }> {
+  return page.evaluate((sel) => {
+    const parseRgba = (raw: string): [number, number, number, number] | null => {
+      const m = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/.exec(
+        raw,
+      );
+      if (!m) return null;
+      return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+    };
+    const lum = (rgb: [number, number, number]): number => {
+      const [r, g, b] = rgb.map((v) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      }) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (fg: [number, number, number], bg: [number, number, number]): number => {
+      const l1 = lum(fg);
+      const l2 = lum(bg);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+    const nearestBg = (el: Element): [number, number, number] => {
+      let cur: Element | null = el;
+      while (cur) {
+        const bg = parseRgba(getComputedStyle(cur).backgroundColor);
+        if (bg && bg[3] > 0.9) return [bg[0], bg[1], bg[2]];
+        cur = cur.parentElement;
+      }
+      const docBg = parseRgba(getComputedStyle(document.documentElement).backgroundColor);
+      return docBg ? [docBg[0], docBg[1], docBg[2]] : [255, 255, 255];
+    };
+
+    const root = document.querySelector(sel);
+    if (!root) return { min: 0, details: [`Missing selector: ${sel}`] };
+
+    const details: string[] = [];
+    let min = Infinity;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      const text = (node.textContent ?? '').trim();
+      const parent = node.parentElement;
+      if (text.length > 0 && parent) {
+        const rect = parent.getBoundingClientRect();
+        const cs = getComputedStyle(parent);
+        const hidden =
+          rect.width <= 1 ||
+          rect.height <= 1 ||
+          cs.visibility === 'hidden' ||
+          cs.display === 'none' ||
+          parent.classList.contains('sr-only');
+        if (!hidden) {
+          const fg = parseRgba(cs.color);
+          if (fg) {
+            const bg = nearestBg(parent);
+            const ratio = contrast([fg[0], fg[1], fg[2]], bg);
+            if (ratio < min) min = ratio;
+            if (ratio < 4.5) {
+              details.push(
+                `"${text.slice(0, 24)}" ratio=${ratio.toFixed(2)} fg=${cs.color} bg=rgb(${bg.join(',')})`,
+              );
+            }
+          }
+        }
+      }
+      node = walker.nextNode();
+    }
+    return { min: Number.isFinite(min) ? Number(min.toFixed(2)) : 0, details };
+  }, selector);
 }
 
 export const VIEWPORTS = [

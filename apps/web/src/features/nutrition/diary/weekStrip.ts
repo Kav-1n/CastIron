@@ -8,9 +8,11 @@
  *   units or figures appear anywhere.
  * - Days after `today` show no bar (`Upcoming`); days with no entries show no bar (`Not logged`).
  * - Days with partial data plot the known sum with an incomplete marker and `"Data incomplete for N items"`.
- * - Above-target days use neutral styling and `"N kcal above target"` / `"N kJ above target"` / `"N g above target"`.
+ * - Above-target status is decided from the rounded display values in the user's unit (`kcal`, `kJ`,
+ *   or rounded protein `g`) so equal shown values are never marked above target.
  */
 import type { EnergyUnit } from '@castiron/core/schema';
+import { kcalToKj } from '@castiron/core/units';
 import type { DayTargets, NutritionDay } from '@/db';
 import { addDays, dateFromDay, type Day } from '@/lib/dates';
 import { formatEnergy, formatMacro, formatNumber } from '@/lib/format';
@@ -28,6 +30,7 @@ export const WEEK_STRIP_COPY = {
   colNotes: 'Notes',
   notLogged: 'Not logged',
   upcoming: 'Upcoming',
+  missingValueCell: '—',
   aboveTarget: (diffFormatted: string): string => `${diffFormatted} above target`,
   incomplete: (unknownCount: number, locale?: string): string =>
     unknownCount === 1
@@ -36,6 +39,20 @@ export const WEEK_STRIP_COPY = {
           maximumFractionDigits: 0,
           ...(locale ? { locale } : {}),
         })} items`,
+  metricProteinLabel: (formatted: string): string => `${formatted} protein`,
+  valueOfTarget: (valueText: string, targetText: string, metric: 'energy' | 'protein'): string =>
+    metric === 'protein'
+      ? `${valueText} of ${targetText} protein`
+      : `${valueText} of ${targetText}`,
+  ariaDay: (fullLabel: string, detail: string, note?: string): string =>
+    note ? `${fullLabel}: ${detail}, ${note}` : `${fullLabel}: ${detail}`,
+  summaryWithTarget: (loggedStr: string, avgMetricLabel: string, avgTargetText: string): string =>
+    `Last 7 days: ${loggedStr} logged, average ${avgMetricLabel} against an average target of ${avgTargetText}.`,
+  summaryWithoutTarget: (loggedStr: string, avgMetricLabel: string): string =>
+    `Last 7 days: ${loggedStr} logged, average ${avgMetricLabel}.`,
+  summaryLoggedOnly: (loggedStr: string): string => `Last 7 days: ${loggedStr} logged.`,
+  summaryAboveTarget: (count: number, countStr: string): string =>
+    count === 1 ? '1 day above target.' : `${countStr} days above target.`,
 } as const;
 
 export type WeekStripDayKind = 'upcoming' | 'unlogged' | 'logged';
@@ -43,6 +60,8 @@ export type WeekStripDayKind = 'upcoming' | 'unlogged' | 'logged';
 export interface WeekStripDay {
   readonly day: Day;
   readonly shortLabel: string;
+  /** Narrow 1-letter weekday for 200% text / tight columns without clipping. */
+  readonly narrowLabel: string;
   readonly fullLabel: string;
   readonly href: string;
   readonly isCurrent: boolean;
@@ -50,7 +69,7 @@ export interface WeekStripDay {
   readonly value: number | null;
   readonly target: number | null;
   readonly isAboveTarget: boolean;
-  readonly aboveDiff: number | null;
+  readonly aboveDiffDisplay: number | null;
   readonly isIncomplete: boolean;
   readonly unknownCount: number;
   readonly emptyLabel?: string;
@@ -88,6 +107,10 @@ function formatShortWeekday(day: Day, locale?: string): string {
   return new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(dateFromDay(day));
 }
 
+function formatNarrowWeekday(day: Day, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, { weekday: 'narrow' }).format(dateFromDay(day));
+}
+
 function formatFullDay(day: Day, locale?: string): string {
   return new Intl.DateTimeFormat(locale, {
     weekday: 'short',
@@ -105,6 +128,33 @@ function formatMetricValue(
   return metric === 'protein'
     ? formatMacro(value, locale ? { locale } : {})
     : formatEnergy(value, energyUnit, locale);
+}
+
+/** Rounded display integer in the user's chosen unit (kcal, kJ, or rounded protein g). */
+function roundedDisplayAmount(
+  value: number,
+  metric: 'energy' | 'protein',
+  energyUnit: EnergyUnit,
+): number {
+  if (metric === 'protein') return Math.round(value);
+  return Math.round(energyUnit === 'kj' ? kcalToKj(value) : value);
+}
+
+/** Formats an already-rounded integer difference in the user's unit. */
+function formatDisplayDiff(
+  diffRounded: number,
+  metric: 'energy' | 'protein',
+  energyUnit: EnergyUnit,
+  locale?: string,
+): string {
+  if (metric === 'protein') {
+    return formatMacro(diffRounded, locale ? { locale } : {});
+  }
+  const num = formatNumber(diffRounded, {
+    maximumFractionDigits: 0,
+    ...(locale ? { locale } : {}),
+  });
+  return energyUnit === 'kj' ? `${num} kJ` : `${num} kcal`;
 }
 
 /**
@@ -140,6 +190,7 @@ export function buildWeekStrip(input: BuildWeekStripInput): WeekStripModel | nul
   for (let i = 0; i < WEEK_STRIP_DAYS; i += 1) {
     const d = addDays(from, i);
     const shortLabel = formatShortWeekday(d, locale);
+    const narrowLabel = formatNarrowWeekday(d, locale);
     const fullLabel = formatFullDay(d, locale);
     const href = modeOverride ? `/food/${d}?mode=${modeOverride}` : `/food/${d}`;
     const isCurrent = d === day;
@@ -153,6 +204,7 @@ export function buildWeekStrip(input: BuildWeekStripInput): WeekStripModel | nul
       days.push({
         day: d,
         shortLabel,
+        narrowLabel,
         fullLabel,
         href,
         isCurrent,
@@ -160,11 +212,11 @@ export function buildWeekStrip(input: BuildWeekStripInput): WeekStripModel | nul
         value: null,
         target,
         isAboveTarget: false,
-        aboveDiff: null,
+        aboveDiffDisplay: null,
         isIncomplete: false,
         unknownCount: 0,
         emptyLabel: WEEK_STRIP_COPY.upcoming,
-        ariaLabel: `${fullLabel}: ${WEEK_STRIP_COPY.upcoming}`,
+        ariaLabel: WEEK_STRIP_COPY.ariaDay(fullLabel, WEEK_STRIP_COPY.upcoming),
       });
       continue;
     }
@@ -176,6 +228,7 @@ export function buildWeekStrip(input: BuildWeekStripInput): WeekStripModel | nul
       days.push({
         day: d,
         shortLabel,
+        narrowLabel,
         fullLabel,
         href,
         isCurrent,
@@ -183,11 +236,11 @@ export function buildWeekStrip(input: BuildWeekStripInput): WeekStripModel | nul
         value: null,
         target,
         isAboveTarget: false,
-        aboveDiff: null,
+        aboveDiffDisplay: null,
         isIncomplete: false,
         unknownCount: 0,
         emptyLabel: WEEK_STRIP_COPY.notLogged,
-        ariaLabel: `${fullLabel}: ${WEEK_STRIP_COPY.notLogged}`,
+        ariaLabel: WEEK_STRIP_COPY.ariaDay(fullLabel, WEEK_STRIP_COPY.notLogged),
       });
       continue;
     }
@@ -209,13 +262,25 @@ export function buildWeekStrip(input: BuildWeekStripInput): WeekStripModel | nul
       }
     }
 
-    const aboveDiff = value !== null && target !== null && value > target ? value - target : null;
-    const isAboveTarget = aboveDiff !== null;
+    // Decide above-target from the rounded display values in the user's unit (Minor 4).
+    const aboveDiffDisplay =
+      value !== null && target !== null
+        ? (() => {
+            const dispVal = roundedDisplayAmount(value, metric, energyUnit);
+            const dispTarget = roundedDisplayAmount(target, metric, energyUnit);
+            return dispVal > dispTarget ? dispVal - dispTarget : null;
+          })()
+        : null;
+    const isAboveTarget = aboveDiffDisplay !== null;
     if (isAboveTarget) aboveTargetCount += 1;
 
     const noteParts: string[] = [];
-    if (aboveDiff !== null) {
-      noteParts.push(WEEK_STRIP_COPY.aboveTarget(fmtVal(aboveDiff)));
+    if (aboveDiffDisplay !== null) {
+      noteParts.push(
+        WEEK_STRIP_COPY.aboveTarget(
+          formatDisplayDiff(aboveDiffDisplay, metric, energyUnit, locale),
+        ),
+      );
     }
     if (isIncomplete) {
       noteParts.push(WEEK_STRIP_COPY.incomplete(unknownCount, locale));
@@ -224,22 +289,21 @@ export function buildWeekStrip(input: BuildWeekStripInput): WeekStripModel | nul
 
     let ariaLabel: string;
     if (value === null) {
-      ariaLabel = `${fullLabel}: ${note ?? WEEK_STRIP_COPY.notLogged}`;
+      ariaLabel = WEEK_STRIP_COPY.ariaDay(fullLabel, note ?? WEEK_STRIP_COPY.notLogged);
     } else {
       const valuePhrase =
-        metric === 'protein'
-          ? target !== null
-            ? `${fmtVal(value)} of ${fmtVal(target)} protein`
-            : `${fmtVal(value)} protein`
-          : target !== null
-            ? `${fmtVal(value)} of ${fmtVal(target)}`
+        target !== null
+          ? WEEK_STRIP_COPY.valueOfTarget(fmtVal(value), fmtVal(target), metric)
+          : metric === 'protein'
+            ? WEEK_STRIP_COPY.metricProteinLabel(fmtVal(value))
             : fmtVal(value);
-      ariaLabel = note ? `${fullLabel}: ${valuePhrase}, ${note}` : `${fullLabel}: ${valuePhrase}`;
+      ariaLabel = WEEK_STRIP_COPY.ariaDay(fullLabel, valuePhrase, note);
     }
 
     days.push({
       day: d,
       shortLabel,
+      narrowLabel,
       fullLabel,
       href,
       isCurrent,
@@ -247,10 +311,15 @@ export function buildWeekStrip(input: BuildWeekStripInput): WeekStripModel | nul
       value,
       target,
       isAboveTarget,
-      aboveDiff,
+      aboveDiffDisplay,
       isIncomplete,
       unknownCount,
-      ...(value === null ? { emptyLabel: note ?? WEEK_STRIP_COPY.notLogged } : {}),
+      // Keep the value cell as "—" when all entries lack the nutrient so "Data incomplete" is not doubled.
+      ...(value === null
+        ? {
+            emptyLabel: isIncomplete ? WEEK_STRIP_COPY.missingValueCell : WEEK_STRIP_COPY.notLogged,
+          }
+        : {}),
       ...(note ? { note } : {}),
       ariaLabel,
     });
@@ -267,26 +336,29 @@ export function buildWeekStrip(input: BuildWeekStripInput): WeekStripModel | nul
   });
 
   const metricAvgLabel =
-    avgText === null ? null : metric === 'protein' ? `${avgText} protein` : avgText;
+    avgText === null
+      ? null
+      : metric === 'protein'
+        ? WEEK_STRIP_COPY.metricProteinLabel(avgText)
+        : avgText;
 
-  let firstSentence: string;
-  if (metricAvgLabel !== null && avgTargetText !== null) {
-    firstSentence = `Last 7 days: ${loggedStr} logged, average ${metricAvgLabel} against an average target of ${avgTargetText}.`;
-  } else if (metricAvgLabel !== null) {
-    firstSentence = `Last 7 days: ${loggedStr} logged, average ${metricAvgLabel}.`;
-  } else {
-    firstSentence = `Last 7 days: ${loggedStr} logged.`;
-  }
+  const firstSentence =
+    metricAvgLabel !== null && avgTargetText !== null
+      ? WEEK_STRIP_COPY.summaryWithTarget(loggedStr, metricAvgLabel, avgTargetText)
+      : metricAvgLabel !== null
+        ? WEEK_STRIP_COPY.summaryWithoutTarget(loggedStr, metricAvgLabel)
+        : WEEK_STRIP_COPY.summaryLoggedOnly(loggedStr);
 
   const secondSentence =
-    aboveTargetCount === 1
-      ? '1 day above target.'
-      : aboveTargetCount > 1
-        ? `${formatNumber(aboveTargetCount, {
+    aboveTargetCount > 0
+      ? WEEK_STRIP_COPY.summaryAboveTarget(
+          aboveTargetCount,
+          formatNumber(aboveTargetCount, {
             maximumFractionDigits: 0,
             ...(locale ? { locale } : {}),
-          })} days above target.`
-        : '';
+          }),
+        )
+      : '';
 
   const summary = secondSentence ? `${firstSentence} ${secondSentence}` : firstSentence;
 
