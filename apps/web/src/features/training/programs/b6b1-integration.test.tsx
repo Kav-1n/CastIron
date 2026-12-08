@@ -852,6 +852,7 @@ describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adap
     const { unmount } = render(
       <SuggestionBanner
         suggestion={{ load: { value: 82.5, unit: 'kg' }, reps: 8, reason: 'increaseLoad' }}
+        lastTopLoad={{ value: 80, unit: 'kg' }}
         plannedSets={[
           {
             kind: 'working',
