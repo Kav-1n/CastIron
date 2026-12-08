@@ -136,3 +136,69 @@ Full CI was skipped per the coordinator's review ruling (the author ran the full
 
 ## Unverified
 - Real-iPhone Safari / Home Screen PWA behaviour (VoiceOver, Dynamic Type, safe-area standalone chrome).
+
+
+---
+
+## Re-review 1
+
+VERDICT: FIX NEEDED
+
+- **Reviewed HEAD:** `ce40876` (`Kav1n/b7b-review` merged cleanly with `Kav1n/b7b-progress` fix round 1 at `b81e35b`: commits `db32a31`, `063251a`, `c0a3c07`, `89b8937`, `b81e35b`, 32 files changed vs `a10ef65`).
+- **Open counts:** 0 blocker, 0 major, **2 minor** (#5 reopened, #12 new), **1 nit** (#13 new, copy only).
+- **Integration mergeability:** `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` exited `0` (zero conflicts).
+- **Bundle:** **197.22 KB gzip** (565.00 KB raw; 2.78 KB headroom under 200 KB; `+0.01 KB` vs `197.21 KB`, well within the `197.51 KB` cap).
+
+### Checks run (re-review 1, port `E2E_PORT=4958`)
+
+| Check | Result |
+|---|---|
+| `npx prettier --check` on all 32 files changed in `a10ef65..b81e35b` | PASS |
+| `npm run lint:changed` (72 files) | PASS |
+| `npm run typecheck` (all workspaces + root + `e2e`) | PASS |
+| `npx vitest run apps/web/src/features/progress` | **FAIL (flaky — Issue #12):** 20/21 files passed, 181/183 tests passed; 2 failures in `StrengthDetail.test.tsx:117` and `:131` under parallel load (`StrengthDetail.test.tsx` passed 10/10 when run alone) |
+| `npm run build && npm run check:bundle` | PASS — **197.22 KB gzip** (`+0.01 KB` vs `197.21 KB`) |
+| `git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD` | PASS (exit 0, clean) |
+| `grep -rn "T00:00:00" apps/web/src/features/progress/` & `grep -rn "1609\.344" apps/web/src/features/progress/` | PASS (0 matches) |
+| E2E `desktop-chromium` (one spec per run, production build): `progress-volume` (5), `progress-nutrition` (13), `progress-strength` (7), `progress-exercise` (5) | PASS (30/30) |
+| E2E `iphone-webkit` (`nice -n 10 --workers=1`, production build): `progress-volume` (5), `progress-nutrition` (13) | PASS (18/18) |
+| Independent browser probes + screenshots (`.shots/B7b-review/rereview-{overview,strength,exercise,volume,nutrition}-{390,1024,1440}.png`) | Verified fixes #1–#4, #6–#10; reproduced older-toast Undo overwrite on #5; verified 0 horizontal overflow at 390/1024/1440 px |
+
+### Status of Issues 1–11
+
+| # | Prior severity | Status | Verification & evidence |
+|---|---|---|---|
+| 1 | Major | **FIXED** | `averageWaterMl()` (`trendData.ts:52-56`) averages only days with `waterMl > 0` and returns `null` (`"Not recorded"`) when none; `NutritionDetail.tsx:223` formats with `formatVolume(water, settings.units.volume, locale)`. Browser probe confirmed `Water 2,000 ml` for 2 water days (`1500` + `2500 ml`) out of 10 logged days; `progress-nutrition.spec.ts` covers both `ml` and `fl oz`. |
+| 2 | Major | **FIXED** | `COPY.nutrition.expenditureWarmup(completeDays, weighIns, daysNeeded)` (`copy.ts:300-313`, wired at `NutritionDetail.tsx:419`) uses `daysNeeded` whenever it is the longer wait or both other counts are `0`, handles singular/plural, and never promises earlier than core `adaptiveTdee`. Browser probe on Day 10 of daily complete logging rendered `"Keep logging for 4 more days to unlock adaptive expenditure"`. |
+| 3 | Major | **FIXED** | `VolumeDetail.tsx` uses U1 `SplitPane` (`variant="main-inspector"`, stacked map-first at 390 px), wires `MuscleMap`'s `onSelectMuscle` (keeping the SVG wrapper `aria-hidden="true"` and non-focusable so keyboard users stay in the 17-row grid), and drives `activeMuscle` from hover, keyboard focus, and selection. Browser probes confirmed: (a) real `ArrowDown` into `Chest` sets `g[data-muscle="chest"] path` stroke to `var(--focus-ring)` and moving to `Forearms` clears it to `var(--muscle-stroke)`; (b) clicking a `Chest` SVG `<path>` sets `aria-selected="true"`, bold `fontWeight: 600`, and a `4px` inset left bar (`rgb(124, 183, 255) 4px 0px 0px 0px inset`), and a second click clears selection (`aria-selected="false"`); (c) non-selectable `DataTable` callers (`StrengthDetail` Weekly history, `NutritionDetail` Micronutrient averages) render `0` `aria-selected` rows. |
+| 4 | Major | **FIXED** | `gapWeekLabel()` (`strengthView.ts:54-64`) separates `noWeighIn` (`"No weigh-in yet"`), `noSex` (`"Set male or female in Targets"`), and `unavailable`. Tested for both `equationSex: undefined` and `'neither'` in `StrengthDetail.test.tsx` (note flaky table query filed as Issue #12; minor copy nit filed as Issue #13). |
+| 5 | Minor | **PARTLY FIXED** | Serialization in `freshnessReset.ts:44-49` (`serialized()`, `chain = run.catch(() => undefined)`) prevents overlapping read-modify-write races and does not jam after a failed write, and Undo now uses a `'undo'` toast visible immediately on iPhone (`390×844`). **However**, toasts stack on desktop (and queue on iPhone), and clicking `Undo` on an older toast calls `restoreResets(previous)`, which overwrites the entire `freshnessResets` map and silently wipes out a later reset of another muscle (see Open Issue #5 below). |
+| 6 | Minor | **FIXED** | Per-row basis (`micro-basis-${key}`) renders inline under every nutrient name at `390×844` (probe confirmed `"10 of 10 logged days"` for Sodium and `"4 of 10 logged days"` for Iron), the header no longer uses `Math.max`, and `"Above the upper limit"` (`micro-over-${key}`) uses `text-nutrition-over-text` (measured `rgb(188, 197, 207)` on dark row `rgb(31, 35, 40)`, ~8.9:1 contrast, neutral slate, never red). |
+| 7 | Minor | **FIXED** | All 5 parts fixed: (1) e1RM chart and summary use `roundKg`/`roundLb` + unit (`ExerciseDetail.tsx:285-289, 334-335`; screenshot `rereview-exercise-1440.png` shows `"e1RM: 108.5 kg to 126.5 kg across 7 sessions."` matching `126.5 kg` PR/table); (2) `miToM` from `@castiron/core/units` in `sessions.ts:44`; (3) latest session's `distanceUnit` + 0-session timed empty state (`ExerciseDetail.tsx:173-188`); (4) 2-decimal `weeklyWeightRate` (`BodyCard.tsx:62-68`; `rereview-overview-1440.png` shows `"Trend 83.8 kg, −0.15 kg per week"`); (5) 1-decimal Iron/Vitamin C/Vitamin D (`NutritionDetail.tsx:263, 276-281`; probe showed `14.5 mg` Iron, `15.2 mcg` Vitamin D). |
+| 8 | Minor | **FIXED** | `strengthView.test.ts` tests `50 → "50 · Beginner"`, band boundaries `199/200..499/500`, `levelBands()`, and `buildStrengthChart()`; `derived.test.ts:61-77` verifies `getStrengthHistory()` scores `0` groups before catalog load and recomputes after `bumpTableVersions(['catalogExercises'])` with no set write. |
+| 9 | Nit | **FIXED** | Two-column desktop layout at `1024` and `1440` (single column at `390`, DOM order preserved) across Strength, Exercise, Nutrition, and Volume; `BodyCard` shows the trend line once; `"Target band"` only renders in Sets mode. Visual check at `1024×768`: `ExerciseDetail`'s Sessions table wraps dates/units cleanly to two lines with zero horizontal overflow (compact, readable, acceptable). (`StrengthDetail` card title truncation at `1024` comes from `ui/Card`'s `truncate`, already on the polish list.) |
+| 10 | Nit | **FIXED** | `[exerciseId+completedAt]` index in `useExerciseSessions.ts:15-20`, `latest = trend.points.at(-1)` in `BodyCard.tsx:58`, `dateFromDay` everywhere (zero `T00:00:00` hits), RTS/Epley footnote gated on e1RM, not-found `<h1>Exercise not found</h1>` in `ExercisePage.tsx:51-54`, `dotsScore(1, ...)` in `StrengthDetail.tsx:255`, and `useToday` midnight rollover deferral documented in `docs/notes/B7b.md:115`. |
+| 11 | Nit | **FIXED** | `docs/notes/B7b.md` now includes the Fix round 1 summary, Story → test table, `ui/` candidates, `.shots/B7b/` screenshot list, and refreshed `Copy for content.md`. |
+
+---
+
+### Open & new issues
+
+#### 5. [Minor — reopened / PARTLY FIXED] Older Undo toast after a second freshness reset wipes out the later muscle's reset
+- **Location:** `apps/web/src/features/progress/volume/VolumeDetail.tsx:317-339`, `apps/web/src/features/progress/volume/freshnessReset.ts:52-70` (with `apps/web/src/ui/Toast.tsx:146, 175, 365-366`)
+- **What is wrong:** `resetWithUndo()` pushes an `'undo'` toast without replacing earlier toasts. Because `ToastRegion` stacks up to 3 visible toasts on desktop (`>= 1024 px`) and queues toasts on iPhone (so an earlier toast reappears once a newer one closes), a user who resets muscle A and then muscle B can click `Undo` on muscle A's toast. That invokes `restoreResets(previous)`, which overwrites the entire `settings.freshnessResets` map with the snapshot taken before reset A — silently undoing muscle B's reset as well.
+- **Evidence:** Browser probe (`1440×900`, `/progress/volume?mode=freshness`) clicked `Reset to 100%: Chest`, then `Reset to 100%: Triceps`, then `Undo` on the older Chest toast:
+  - `toastCount`: `2` (`["Reset Chest to 100% fresh\n\nUndo", "Reset Triceps to 100% fresh\n\nUndo"]`).
+  - After clicking `Undo` on the Chest toast: Chest reverted to `66% fresh (est.)`, **and** Triceps was wiped from `100% fresh (est.)` back to `83% fresh (est.)`.
+- **Suggested fix:** Revert only the single muscle touched by that reset instead of overwriting the whole `freshnessResets` map (e.g., return `{ previousTimestamp, resetAt }` from `resetMuscle()` and add `undoMuscleReset(muscle, previousTimestamp, resetAt)` inside `serialized()` that restores/deletes only `current.freshnessResets[muscle]` when its value still matches `resetAt`, leaving other muscles' resets intact). Add a unit test in `freshnessReset.test.ts` covering reset A → reset B → undo A keeps B at 100%.
+
+#### 12. [Minor — new] Flaky synchronous `getAllByRole('row')` queries in `StrengthDetail.test.tsx` fail under parallel Vitest load
+- **Location:** `apps/web/src/features/progress/strength/StrengthDetail.test.tsx:116-118, 130-133`
+- **What is wrong:** Both new gap-week tests await `screen.findByRole('grid', ...)` and then immediately call synchronous `within(table).getAllByRole('row').slice(1)`. React Aria's `<Table>` populates its `row` DOM asynchronously on a subsequent tick — the exact race fixed in `VolumeDetail.test.tsx` in commit `89b8937`. Additionally, line 131 iterates over `slice(1)` without asserting `rows.length > 0`, so an empty body would pass silently once header rows exist.
+- **Evidence:** During `npx vitest run apps/web/src/features/progress`, both tests (`StrengthDetail.test.tsx:117` and `:131`) failed with `TestingLibraryElementError: Unable to find an accessible element with the role "row"` on an empty `<table role="grid" />`, whereas running `StrengthDetail.test.tsx` alone passed `10/10`.
+- **Suggested fix:** Replace `within(table).getAllByRole('row').slice(1)` with `(await within(table).findAllByRole('row')).slice(1)` in both tests (matching `VolumeDetail.test.tsx`), and assert `expect(rows.length).toBeGreaterThan(0)` at line 131.
+
+#### 13. [Nit — new, copy only] `COPY.strength.gapWeekNoSex` omits `"curve"`
+- **Location:** `apps/web/src/features/progress/copy.ts:112`
+- **What is wrong:** The Strength Score card carefully frames this as choosing a DOTS curve (`"Strength Score needs a male or female curve ... Set the one you want to use in Targets"`), whereas `gapWeekNoSex` in the weekly history table says `"Set male or female in Targets"`. For someone who chose `'neither'`, omitting `"curve"` can read as asking them to change their sex rather than pick a scoring curve.
+- **Suggested fix:** Change `gapWeekNoSex` to `"Pick a male or female curve in Targets"` (or `"Needs a male or female curve"`).
