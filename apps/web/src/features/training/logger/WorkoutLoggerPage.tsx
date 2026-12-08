@@ -1471,7 +1471,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
             <Link
               to={isActive ? '/train' : '/train/history'}
               aria-label={isActive ? 'Back to Train' : 'Back to History'}
-              className="-ml-2 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-md)] text-accent-text no-underline hover:bg-surface-interactive"
+              className="-ml-2 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-fg-muted no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </Link>

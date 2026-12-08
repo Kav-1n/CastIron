@@ -851,6 +851,122 @@ test.describe('UI-refresh Part B: training screens', () => {
     }
   });
 
+  test('[TR-6] workout row dates wrap under the name with 200% text at 320 and 390 px', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'Layout check, run on desktop-chromium');
+    test.setTimeout(90_000);
+    // Local calendar days, as the app files workouts: "Yesterday · Mon, Dec 7" is the longest
+    // date the rows draw.
+    const localDay = (ms: number) => {
+      const d = new Date(ms);
+      return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const now = Date.now();
+    const yesterdayNoon = new Date(now);
+    yesterdayNoon.setDate(yesterdayNoon.getDate() - 1);
+    yesterdayNoon.setHours(12, 0, 0, 0);
+    const todayStart = now - 60_000;
+    const workout = (id: string, name: string, startedAt: number) => ({
+      id,
+      day: localDay(startedAt),
+      startedAt,
+      endedAt: startedAt + 45 * 60_000,
+      status: 'completed',
+      name,
+      routineId: null,
+      programId: null,
+      programDayIndex: null,
+      isDeload: false,
+      notes: '',
+      readiness: null,
+      bodyweight: { value: 80, unit: 'kg' },
+      exercises: [
+        {
+          key: BENCH_KEY,
+          exerciseId: BENCH,
+          supersetGroup: null,
+          restSec: 120,
+          notes: '',
+          target: { sets: [], suggestion: null },
+        },
+      ],
+      gymAdapt: null,
+    });
+    await seedRecords(page, {
+      workouts: [
+        workout('00000000-0000-4000-8000-0000000b5901', 'Bench E', yesterdayNoon.getTime()),
+        workout('00000000-0000-4000-8000-0000000b5902', 'Upper A', todayStart),
+      ],
+    });
+
+    // Every row's date (the leaf text holding "Mon, Dec 7"-style text): fully inside its row and
+    // not clipped inside itself; `sameLine` says whether it shares the name's line.
+    const dateReport = () =>
+      page.evaluate(() => {
+        const dateText = /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun), [A-Z][a-z]{2} \d{1,2}\b/;
+        return [...document.querySelectorAll<HTMLElement>('main li > a')].flatMap((row) => {
+          const date = [...row.querySelectorAll<HTMLElement>('span')].find(
+            (el) => el.childElementCount === 0 && dateText.test(el.textContent),
+          );
+          if (!date) return [];
+          const r = row.getBoundingClientRect();
+          const d = date.getBoundingClientRect();
+          const name = row.querySelector<HTMLElement>('span');
+          const n = name?.getBoundingClientRect();
+          return [
+            {
+              text: date.textContent,
+              inside: d.left >= r.left - 0.5 && d.right <= r.right + 0.5,
+              clipped: date.scrollWidth > date.clientWidth,
+              sameLine: n !== undefined && d.top < n.bottom && d.bottom > n.top,
+            },
+          ];
+        });
+      });
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+      for (const url of ['/train', '/train/history']) {
+        await page.goto(url);
+        await expect(page.getByText(/Yesterday/i).first()).toBeVisible({ timeout: 15_000 });
+        // At 100% text the rows keep their one-line look at 390 px: the date beside the name.
+        if (width === 390) {
+          const plain = await dateReport();
+          expect(plain.length, `${url} rows at ${String(width)} px`).toBeGreaterThanOrEqual(2);
+          for (const row of plain) {
+            expect(row.sameLine, `${row.text} beside the name at 100% text`).toBe(true);
+          }
+        }
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        await expect
+          .poll(
+            () =>
+              page.evaluate(() => {
+                const doc = document.documentElement;
+                return Math.max(0, doc.scrollWidth - doc.clientWidth);
+              }),
+            { message: `${url} page overflow at ${String(width)} px, 200% text` },
+          )
+          .toBe(0);
+        const big = await dateReport();
+        expect(big.length, `${url} rows at ${String(width)} px`).toBeGreaterThanOrEqual(2);
+        for (const row of big) {
+          expect(
+            { inside: row.inside, clipped: row.clipped },
+            `${url}: "${row.text}" at ${String(width)} px, 200% text`,
+          ).toEqual({ inside: true, clipped: false });
+        }
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '';
+        });
+      }
+    }
+  });
+
   test('[TR-6] the routines list column is 340 px wide at 1440 px', async ({ page }) => {
     await seedTrainingScreens(page);
     await page.setViewportSize({ width: 1440, height: 900 });
