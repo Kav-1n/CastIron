@@ -294,9 +294,20 @@ Implements ADR-0003/0005; flows listed in ADR-0005 §4.
 - **PL-6 (M) Responsive layouts:** iPhone bottom navigation; desktop sidebar with split panes (e.g. diary + search,
   logger + exercise history, program editor + preview); safe areas respected in standalone mode.
 - **PL-7 (S) Desktop keyboard shortcuts** (search, new entry, next/previous day, help overlay `?`).
-- **PL-8 (M) Settings:** units, energy unit, diary sections/mode, targets mode, RIR/RPE display, rest defaults,
-  gyms & equipment (gym profiles; bars, plates, dumbbells), wake lock, Open Food Facts lookups, numbers-light,
-  pregnancy/lactation, account, export/import, diagnostics, about.
+- **PL-8 (M) Settings:** appearance (PL-9), units, energy unit, diary sections/mode, targets mode, RIR/RPE display,
+  rest defaults, gyms & equipment (gym profiles; bars, plates, dumbbells), wake lock, Open Food Facts lookups,
+  numbers-light, pregnancy/lactation, account, export/import, diagnostics, about.
+- **PL-9 (M) Appearance:** light and dark themes. The default follows the device (`prefers-color-scheme`), and
+  Settings offers System, Light and Dark, stored on each device and not synced. Increased contrast and forced colours
+  work in both themes, and every text and control meets WCAG 2.2 AA in both. The theme applies before the first paint
+  with no flash and no inline script (strict CSP), and charts redraw when it changes. The look is Graphite Grid with a
+  lavender accent: a cool grey light theme and a deep blue-black dark theme, lavender for actions (`#6046b8` light,
+  `#b8a6f8` dark), teal for Energy and the Strength tier, blue for protein and info, the Figtree typeface served from
+  the app itself (SIL OFL 1.1), framed 44 px number cells, and about 14 movement-pattern glyphs drawn for Castiron on
+  exercise cards and lists. Lavender is not the only identifying feature; layout and typography carry the look.
+  *(Added 2026-12-08 by Kavin's decisions, replacing the dark-only look of 2026-12-06: light and dark at 02:35 UTC,
+  Figtree at 02:45, Graphite Grid with lavender and the glyphs at 03:37. See ADR-0002's 2026-12-08 amendment and
+  `docs/notes/UI-directions.md`; built in `UI-theme`, `UI-glyphs` and `UI-refresh`.)*
 
 ### 6.13 Wellbeing and safety (WB)
 - **WB-1 (M)** Language and visuals per science §13: no good/bad foods, no "earn/burn", no red over-budget alarms,
@@ -373,7 +384,18 @@ Passkeys + PRF unlock (v1.1) · rest-timer Web Push (B9) · nutrition-label OCR 
 CoFID, AUSNUT) · CC BY-SA exercise media · custom progression rules · fasting timer · encrypted backup files ·
 age-normalised Strength Score and percentile calibration (OpenPowerlifting) · optional desktop wrapper (L2).
 
+Hevy features Kavin picked for v1.1 (2026-12-08, `docs/research/hevy-features.md`): superset pairing; PR badges on set
+rows and a session-volume record; previous values from the routine or from any workout; per-set notes and left/right
+entry; a month and year calendar without streaks; body-measurement charts; muscle distribution; monthly and yearly
+reports; exercise how-to images drawn for the app; a set list and chart on the exercise library page; a local
+read-only export for an AI assistant; strength percentiles from static data. Not picked for v1.1, so they stay later
+candidates: pinned exercise notes on the logger cards (1), the lock-screen rest alert through Web Push (B9, 5) and the
+Apple Health export through Shortcuts (17).
+
 ## 13. Open items that need the user (asked together, later)
 - Cloudflare account login and explicit OK to deploy; confirm the permanent origin (`castiron.<account>.workers.dev`
   or an owned domain) before real data is stored (ADR-0001 §7).
+- Decided by Kavin (2026-12-08): the app is licensed AGPL-3.0-only; the address is
+  `castiron.<his-account>.workers.dev`; a private workers.dev preview comes first for testing on his iPhone. The
+  preview and the real deploy each need his explicit OK at the time, and he types his Cloudflare login himself.
 - Dev HTTPS choice for testing on a real iPhone (ADR-0001 §8) and running the real-iPhone checklist (K5).
