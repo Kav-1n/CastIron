@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-08 07:05 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-08 08:15 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Current phase
@@ -21,17 +21,22 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   `f233546`; 185.01 KB), coordinator docs and the CH-1 spec (`1b468e3`), **B8** (`d0e3fa3`, 05:10; re-review 3 PASS,
   note `d71d044`; 186.97 KB), **HV-1** (`0983ef4`, 05:13; re-review 1 PASS, note `c51e63b`), the coordinator's
   test fix `d5de757`, **P2a** (`1aef4ca`, 06:27; review PASS, note `96eeb1e`; 186.84 KB), the UI-refresh spec
-  (`76f942c`, docs only) and **UI-theme** (`664568a`, 06:56; re-review 2 PASS, note `224f1be`; 188.09 KB).
-  **Batch 6 (`d0e3fa3`) is not green:** after one-at-a-time reruns, three tests still fail on
-  WebKit: iphone-webkit `data-portability.spec.ts:68` (K36, a lazy module script that fails to load) and FD-11 in
-  `nutrition-ask-ai.spec.ts:684` (Ask your AI offline) on both WebKit projects. FD-11 passed in batches 2, 4 and 5,
-  which points at B8's service-worker update check (K37, fix running). Batch 7 tests the head once K37 merges.
-- In flight (details in TASKS): **K37** (claude-sonnet: no automatic update check after a first install or while
-  offline); **CH-1** fix round 1 (Gemini Neon, on the integration branch with UI-theme; 3 major and 7 minor
-  review findings, then a Claude Opus re-check); **UI-glyphs** re-review 1 of the Lucide-outline redraw
-  (`74834ac`, Gemini Neon; the new sheets go to Kavin before the merge); **UI-muscles** (built `41c37ee`, all 17
-  muscles, in Claude Opus review; its sheet goes to Kavin before the merge); **Q1** (E2E journeys, Gemini
-  Hydrogen; inventory pushed); **Q2** (security review) and **P2b** (platform polish).
+  (`76f942c`, docs only), **UI-theme** (`664568a`, 06:56; re-review 2 PASS, note `224f1be`; 188.09 KB),
+  **K37** (`6874130`, 07:31; coordinator review; 188.15 KB), **P2b** (`75a9040`, 07:46; review PASS, note
+  `3845971`; 182.95 KB with K32's shared shell chunk) and **K38** (`b1eeb3a`, 08:00; coordinator review;
+  183.00 KB). Batch 6 (`d0e3fa3`) was not green: iphone-webkit `data-portability.spec.ts:68` (K36, load) and
+  FD-11 in `nutrition-ask-ai.spec.ts:684` on both WebKit projects (K37: the startup service-worker update check
+  fetched `sw.js` offline; fixed in `6874130`). **Batch 7** (ticket 96, `be3df69`: K37 plus docs) started at
+  07:43. Its unit stage had two load failures, rerun alone when it ends: a 50 ms timing bound in
+  `barcode.worker.test.ts` took 83 ms, and `b6b1-integration.test.tsx` hit its 30 s timeout. P2b and K38 go into
+  batch 8.
+- In flight (details in TASKS): **UI-refresh** Part A (Gemini Neon, from `3845971`, since 07:53) and Part B
+  (Claude Opus, since 07:18); **CH-1** re-review 1 (Claude Opus) of fix round 1 (`2b3e268`); **UI-muscles** fix
+  round 1 (Gemini Neon; its sheet goes to Kavin before the merge); **P3**, polish round 3 (Gemini Neon, since
+  08:03); **L1** part 1, the deploy and self-hosting docs (claude-sonnet, since 08:03; the private-preview section
+  first); **Q1** (E2E journeys, Gemini Hydrogen) and **Q2** (security review, Gemini Carbon; its WebKit repeat
+  run waits in the queue). **UI-glyphs** redraw round 2 (`9333ab2`) passed re-review 2 (15 PASS, 1 WEAK); its
+  sheets are with Kavin (Elilarasi's item 5), and it merges only after his answer (after about 12:00 UTC).
 - Review rule (coordinator, 2026-12-07 22:55 UTC): the shared queue is the bottleneck (8 runs in line at 22:52), so a
   reviewer skips the full CI when the author's final gate ran on the same app code and runs targeted checks instead
   (lint:changed, typecheck, the changed unit tests, one build with check:bundle, the task's specs one file per run).
@@ -43,19 +48,22 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   (about an hour of queue time). Workers kill only processes they started, never by pattern or port; every running
   worker, the review template and the NotEnoughNotes coordinator have the rule.
 - Reporting: Kavin's questions, decision gates and status updates go to `bot:Elilarasi` (since 2026-12-07 22:00 UTC);
-  his answers come back through the relay session `88537010…`, and Arasan still sends instructions. Kavin answered the
-  licence, deploy and iPhone-testing questions and picked the look, the Hevy features, the UI models, the glyph
-  quality bar and four charts on 2026-12-08 (Decided).
+  his answers come back through the relay session `88537010…`, and Arasan still sends instructions. Questions for
+  Kavin go only through Elilarasi, which replies with his answer when he is awake; never pass them to Arasan, even
+  when Elilarasi ends a turn without answering (Arasan, 2026-12-08 07:43 UTC). Kavin answered the licence, deploy
+  and iPhone-testing questions and picked the look, the Hevy features, the UI models, the glyph quality bar and four
+  charts on 2026-12-08 (Decided).
 - Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca), with E2E ports in
-  use: `k37-sw-offline` 4958, `ui-directions` 4966 (branch `Kav1n/ui-theme`, shown in Orca as "UI theme (was UI
-  directions)") and `ui-theme-review` 4969, `ui-muscles` 4965 and `ui-muscles-review` 4956, `ch1-charts` 4967 and
-  `ch1-review` 4945, `ui-glyphs` 4968 and `ui-glyphs-review` 4961, `q2-security` 4962, `p2b-polish` 4964,
-  `q1-journeys` 4963 and `ui-refresh-spec` 4930. `ci-batch` (4925) and `ci-batch-b` (4957) are the coordinator's
-  batch-CI worktrees, detached at the commit under test (`ci-batch.sh` v3.1 takes the worktree and port from
-  `CI_BATCH_WT` and `CI_BATCH_PORT`). Kavin's clean-up rule (2026-12-08 06:26 UTC): delete only regenerable output
-  (`node_modules`, `dist`, `coverage`, test reports) in finished, merged and unused worktrees; 26 were cleaned at
-  06:31 (3.5 GB). Below 10 GB free, new work pauses and nothing is deleted. Free ports: 4900, 4959, 4970, 4985, 4990
-  and 4995.
+  use: `k37-sw-offline` 4958 (now on `Kav1n/l1-docs`), `ui-directions` 4966 (branch `Kav1n/ui-theme`, shown in
+  Orca as "UI theme (was UI directions)") and `ui-theme-review` 4969, `ui-muscles` 4965 and `ui-muscles-review`
+  4956, `ch1-charts` 4967 and `ch1-review` 4945, `ui-glyphs` 4968 and `ui-glyphs-review` 4961, `q2-security`
+  4962, `p2b-polish` 4964 (now on `Kav1n/p3-polish`) and `p2b-review` 4985, `q1-journeys` 4963,
+  `ui-refresh-spec` 4930, `ui-refresh-a` 4970 and `ui-refresh-b` 4959. `ci-batch` (4925) and `ci-batch-b` (4957)
+  are the coordinator's batch-CI worktrees, detached at the commit under test (`ci-batch.sh` v3.1 takes the
+  worktree and port from `CI_BATCH_WT` and `CI_BATCH_PORT`). Kavin's clean-up rule (2026-12-08 06:26 UTC): delete
+  only regenerable output (`node_modules`, `dist`, `coverage`, test reports) in finished, merged and unused
+  worktrees; 26 were cleaned at 06:31 (3.5 GB). Below 10 GB free, new work pauses and nothing is deleted. Free
+  ports: 4900, 4990 (planned for `q2-verify`) and 4995.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -142,45 +150,42 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
 See `docs/TASKS.md` (status column) and the Orca Run in its header.
 
 ## Exact next steps (hand-off note §12; merge gate §9)
-1. **K37** (claude-sonnet-5-5 `ctx_cbb6dee9ba47`, worktree `k37-sw-offline`, port 4958): on worker_done the
-   coordinator reviews the diff (the reproduced cause, `pwa.ts`, the unit tests with break-and-revert, FD-11 three
-   times on both WebKit projects) and merges it. Then **batch 7** on the head through the queue (`ci-batch`,
-   `CI_BATCH_WT`, `CI_BATCH_PORT`); rerun each failure alone; green or flake-only → push and record it as the last
-   green batch (now `d65b64a`).
-2. **UI-theme is merged** (`664568a`, 188.09 KB). CH-1 (in its fix round) and Q1 merge `224f1be` now; UI-muscles
-   and UI-glyphs merge it in their next round (DATA_LICENSES: keep both sections, Figtree first); P2b's reviewer
-   merges it in the review worktree. Its two review nits (SegmentedControl arrow keys, the Theme label) go to
-   UI-refresh Part A.
-3. **UI-glyphs** redraw (`74834ac`, claude-opus-5-5 `ctx_7e3eb21b5810`) is in re-review 1 by Gemini Neon
-   (`ctx_b340f027067e`, `ui-glyphs-review`); then the new contact sheet, the Lucide comparison and the library
-   shots go to Kavin through the relay session before about 12:00 UTC. Merge only after his OK.
-4. **UI-muscles** review (claude-opus-5-5 `ctx_365dec3615f2`, worktree `ui-muscles-review`, port 4956): FIX
-   NEEDED → the author (`ctx_8c6daddb54ff`). After UI-theme merges, the author merges the integration branch and
-   adds the Licenses page row. The reviewed sheet goes to Kavin before the merge.
-5. **CH-1** fix round 1 (gemini-4-neon `ctx_04c0aabf992c`, worktree `ch1-charts`, port 4967; review note
-   `98a2865`): on worker_done the reviewer (`ctx_15a7cd3f4355`, `ch1-review`) re-checks with targeted checks.
-   It merges before Q3.
-6. **Q2** (gemini-4-carbon `ctx_f010d9d2c4e6`): on worker_done, a claude-opus verifier in `q2-verify`; findings
-   become fix tasks. Then send the relay session the private-preview steps (Kavin's own Cloudflare login, a separate
-   `castiron-preview` Worker and D1 database); act only after his OK.
-7. **P2b** (gemini-4-neon `ctx_33be8d2d9080`): on worker_done, a claude-sonnet review in a worktree that merges the
-   integration branch; targeted checks, including whether its chunk-failure handling covers K36's DP-1 case; merge
-   after PASS, before UI-refresh starts.
-8. **UI-refresh** (spec `docs/task-specs/UI-refresh.md`, merged in `76f942c`): Part A (gemini-4-neon author,
-   claude-opus review) and Part B (claude-opus author, gemini-4-neon review) start in `ui-refresh-a` and
-   `ui-refresh-b` on the integration branch once UI-theme and P2b have merged (plus CH-1 if it has). A merges first;
-   B merges the integration branch in and does B8. Kavin sees the screenshots before the merge.
-9. **Q phase:** Q1 (spec refreshed in `ce6a4fe`) runs on gemini-4-hydrogen (`ctx_fb24664c38c5`, `q1-journeys`,
-   port 4963) and merges `224f1be`; a claude-sonnet reviewer follows. Q3-0 then Q3-1…4 after
-   UI-refresh, with gemini-4-neon and claude-opus auditors; Q4 gemini-4-carbon. Then L1. P2a's 5 nits and 2
-   follow-ups go to a later polish round.
-10. **Bundle:** integration is 188.09 KB of 200 KB at `664568a` (UI-theme added 1.25 KB); UI-glyphs +0.00
-    (ExerciseDetailView chunk
-    +1.31 KB); UI-muscles +0.00 initial (lazy art chunk 15.24 KB gzip plus 0.61 KB CSS); CH-1 +0.00 (MiniBarChart
-    chunk 3.43 KB); P2b at most +0.3 KB; K37 at most +0.05 KB; UI-refresh A at most +0.9 KB (TD-4 included) and B at
-    most +0.3 KB.
-11. After each merge: status to Elilarasi, update TASKS, STATUS and CHECKPOINTS, remove the task's worktree (or its
-    `node_modules`), delete `apps/web/public/data` after fixture changes, keep `df -h /home` above 10 GB free.
+1. **Batch 7** (ticket 96, `be3df69`; `ci-batch`, port 4925; log in the coordinator's scratch): when it ends,
+   rerun each failure alone (the two unit failures and any E2E failure); green or flake-only → push `be3df69`
+   and record it as the last green batch (now `d65b64a`). Then **batch 8** on the head (P2b, K38 and whatever
+   merged since).
+2. **CH-1** re-review 1 (claude-opus-5-5 `ctx_5f1f3fd9d11e`, `ch1-review`, port 4945; also asked why the shared
+   chart chunk grew from 3.43 to 4.22 KB): PASS → merge `Kav1n/ch1-charts` (before Q3) and tell UI-refresh A
+   (A8, TD-4) and B (session totals) and P3 (its two items that wait for CH-1). FIX NEEDED → the author
+   (`ctx_04c0aabf992c`).
+3. **P3** (gemini-4-neon `ctx_3f3236e53517`, `p2b-polish`, port 4964): on worker_done a claude-sonnet review by
+   the P2b reviewer (`ctx_43bd0372c9de`, `p2b-review`, port 4985), then the merge.
+4. **L1 part 1** (claude-sonnet-5-5 `ctx_0b8b86162ae4`, `k37-sw-offline`, port 4958): it pushes the
+   private-preview section first, which the preview steps for Kavin come from after Q2. When Q2's report lands,
+   send it the first-deploy checklist. On worker_done a gemini-4-neon verifier re-runs the documented commands.
+5. **UI-glyphs:** Kavin's answer comes through Elilarasi (its item 5) after about 12:00 UTC. Merge as is → merge
+   `Kav1n/ui-glyphs` (`9333ab2`) plus the review note (`fbbf378`), then tell UI-refresh A (A9) and B (B5, B6).
+   A quick fix or a redraw → the author (`ctx_7b8a7495a251`), then the reviewer (`ctx_30c173e708c0`).
+6. **UI-muscles** fix round 1 (gemini-4-neon `ctx_111525446833`, `ui-muscles`, port 4965): on worker_done the
+   reviewer (`ctx_365dec3615f2`, `ui-muscles-review`) re-checks; PASS → the sheet goes to Kavin through
+   Elilarasi, and it merges after his OK.
+7. **UI-refresh** Part A (gemini-4-neon `ctx_ad4a497d0f9b`, `ui-refresh-a`, port 4970) pushes A1 and A2 early;
+   tell Part B when they land. Its first hand-in (about 4 hours) → a claude-opus review. Part B (claude-opus-5-5
+   `ctx_7b9781051039`, port 4959; it also has P2a review nits 1, 2, 4 and 5): first hand-in about 10:15 UTC → an
+   early gemini-4-neon review; B5, B6 and B8 are handed over as UI-glyphs, UI-muscles and Part A merge. A merges
+   first. Kavin sees the screenshots of both parts before the merge.
+8. **Q2** (gemini-4-carbon `ctx_f010d9d2c4e6`): on worker_done, a claude-opus verifier in `q2-verify` (port
+   4990); findings become fix tasks. Then send Elilarasi the private-preview steps (from L1 part 1; Kavin's own
+   Cloudflare login, a separate `castiron-preview` Worker and D1 database); act only after his OK.
+9. **Q phase:** Q1 (gemini-4-hydrogen `ctx_fb24664c38c5`, `q1-journeys`, port 4963) merges the integration
+   branch after each merge; then a claude-sonnet review. Q3-0 then Q3-1…4 after UI-refresh, with gemini-4-neon
+   and claude-opus auditors (K40 and K41 are theirs); Q4 gemini-4-carbon. Then L1 part 2 (README and the guide).
+10. **Bundle:** integration is 183.00 KB of 200 KB at `b1eeb3a`. CH-1 and P3 at most +0.05 KB each over their
+    merged base; UI-glyphs and UI-muscles +0.00 on the initial route (lazy chunks); UI-refresh A at most +0.9 KB
+    over its merged base (TD-4 and the K36 helper included) and B at most +0.3 KB.
+11. After each merge: status to Elilarasi, update TASKS, STATUS and CHECKPOINTS, clean the task's worktree under
+    Kavin's rule (regenerable output only), delete `apps/web/public/data` after fixture changes, keep
+    `df -h /home` above 10 GB free.
 
 ## Blockers / needs user (ask only when the work reaches them)
 - **Private preview and deploy:** decided (`castiron.<his-account>.workers.dev`, iPhone testing on a private preview

@@ -237,6 +237,65 @@ describe('nutrition/AddFoodPage search', () => {
     });
   });
 
+  it('sets flags.checkLabel per snapshot when logging a saved meal with an implausible Open Food Facts item', async () => {
+    const implausibleMealHit = {
+      kind: 'meal',
+      id: 'meal:m-check',
+      meal: {
+        id: 'm-check',
+        name: 'Shaky label meal',
+        items: [
+          {
+            foodKey: 'off:0012345678905',
+            source: 'off',
+            name: 'Implausible snack',
+            brand: 'SnackCo',
+            qty: 100,
+            unit: 'g',
+            portionLabel: null,
+            per: { amount: 100, unit: 'g', nutrients: { energyKcal: 1200 } },
+            resolvedQty: 100,
+            portions: [],
+            totals: { energyKcal: 1200 },
+          },
+          {
+            foodKey: chicken.foodKey,
+            source: 'usda',
+            name: chicken.name,
+            brand: null,
+            qty: 100,
+            unit: 'g',
+            portionLabel: null,
+            per: { amount: 100, unit: 'g', nutrients: { energyKcal: 165 } },
+            resolvedQty: 100,
+            portions: [],
+            totals: { energyKcal: 165 },
+          },
+        ],
+        sectionHint: null,
+      },
+      score: 1,
+    } as unknown as SearchHit;
+
+    searchMock.mockResolvedValue({ query: 'shaky', hits: [implausibleMealHit], total: 1 });
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{ section: settings.diary.sections[1]?.id ?? '' }} />);
+    await user.type(screen.getByRole('searchbox', { name: 'Search foods' }), 'shaky');
+    const list = await screen.findByRole('list', { name: 'Search results' });
+    await user.click(
+      within(list).getByRole('button', { name: /^Log saved meal Shaky label meal/ }),
+    );
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+    const writes = vi.mocked(putMany).mock.calls[0]?.[0] as
+      | readonly { readonly record: { readonly flags?: { readonly checkLabel?: boolean } } }[]
+      | undefined;
+    expect(writes).toHaveLength(2);
+    expect(writes?.[0]?.record.flags?.checkLabel).toBe(true);
+    expect(writes?.[1]?.record.flags?.checkLabel).toBe(false);
+  });
+
   it('shows no matches with a quick add way out, and the catalog-loading note', async () => {
     vi.mocked(useCatalogStatus).mockReturnValue({
       status: 'loading',

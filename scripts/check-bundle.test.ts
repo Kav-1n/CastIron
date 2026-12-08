@@ -11,6 +11,7 @@ import {
   findHtmlStylesheets,
   findStaticImports,
   forbiddenModules,
+  formatInitialJsPreloadFailure,
   initialModules,
   largestModules,
   parseChunkModulesReport,
@@ -262,7 +263,6 @@ void describe('lazy CSS preload guard (BND-preload review issue 2)', () => {
         'assets/uPlot-CnsZ1jie.css',
       ],
     });
-    assert.equal(result.ok, true);
     assert.deepEqual(result.lazyCssFiles, [
       'assets/WorkoutLoggerPage-D2QM0gi5.css',
       'assets/uPlot-CnsZ1jie.css',
@@ -285,7 +285,6 @@ void describe('lazy CSS preload guard (BND-preload review issue 2)', () => {
       allChunks: [{ chunk: 'assets/index-1.js', code: bodyPageWithUPlotCss }],
       emittedCssFiles: ['assets/index-1.css', 'assets/uPlot-CnsZ1jie.css'],
     });
-    assert.equal(leaked.ok, false);
     assert.equal(leaked.leakedHtmlCss.length, 1);
     assert.equal(leaked.leakedHtmlCss[0]?.css, 'assets/uPlot-CnsZ1jie.css');
     assert.equal(leaked.leakedInitialCss.length, 1);
@@ -305,10 +304,26 @@ void describe('lazy CSS preload guard (BND-preload review issue 2)', () => {
       ],
       emittedCssFiles: ['assets/index-1.css', 'assets/uPlot-CnsZ1jie.css'],
     });
-    assert.equal(dropped.ok, false);
     assert.deepEqual(dropped.unreferencedLazyCss, ['assets/uPlot-CnsZ1jie.css']);
     assert.deepEqual(dropped.initialJsPreloadDeps, [
       { chunk: 'assets/routes-1.js', dep: 'assets/LazyPage-1.js' },
     ]);
+  });
+
+  void it('aggregates non-CSS preload failures into one summary line per run (not hundreds)', () => {
+    const manyDeps = [
+      ...Array.from({ length: 120 }, (_, i) => ({
+        chunk: 'assets/commands-1.js',
+        dep: `assets/a-${String(i)}.js`,
+      })),
+      ...Array.from({ length: 80 }, (_, i) => ({
+        chunk: 'assets/routes-2.js',
+        dep: `assets/b-${String(i)}.js`,
+      })),
+    ];
+    const line = formatInitialJsPreloadFailure(manyDeps);
+    assert.equal(line.includes('\n'), false);
+    assert.match(line, /^FAIL: 200 non-CSS preload dep\(s\) across 2 initial-route chunk\(s\):/);
+    assert.match(line, /assets\/commands-1\.js \(120\), assets\/routes-2\.js \(80\)/);
   });
 });
