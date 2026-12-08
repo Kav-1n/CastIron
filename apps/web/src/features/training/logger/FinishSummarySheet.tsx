@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Trophy } from 'lucide-react';
-import { toKg, type ExerciseId, type Muscle, type TableRecord } from '@castiron/core/schema';
+import type { ExerciseId, Muscle, TableRecord } from '@castiron/core/schema';
 import {
   compareStrengthScores,
   strengthScore,
@@ -38,12 +38,12 @@ import {
   useExercisePrefsMap,
   type ExerciseRecord,
 } from '../data';
+import { toScoredSets, type ExerciseInfo, type WorkoutScoreInfo } from '../strength';
 import {
-  resolveSetLoadKg,
-  toScoredSets,
-  type ExerciseInfo,
-  type WorkoutScoreInfo,
-} from '../strength';
+  computeSessionTotals,
+  resolveWorkoutBodyweightKg,
+  toWorkoutHistorySet,
+} from '../sessionTotals';
 import { UPDATE_ROUTINE_COPY } from '../progression/copy';
 import {
   canUpdateRoutineTemplate,
@@ -52,6 +52,8 @@ import {
 } from '../progression/updateRoutineTemplate';
 import { ShareSummaryButton } from '../share/ShareSummaryButton';
 import { canSaveWorkoutAsRoutine, saveWorkoutAsRoutine } from './saveAsRoutine';
+import { buildSessionComparison } from './sessionComparison';
+import { SessionComparison } from './SessionComparison';
 
 export interface FinishSummarySheetProps {
   readonly isOpen: boolean;
@@ -136,31 +138,11 @@ export function FinishSummarySheet({
   const computed = useMemo(() => {
     if (!data) return null;
     const { bodyweightKgOn, latest } = buildTrendWeightLookup(data.weightMetrics);
-    const workoutBwKg =
-      workout.bodyweight !== null ? toKg(workout.bodyweight) : bodyweightKgOn(workout.day);
-
-    const toHistorySet = (s: TableRecord<'sets'>, bwKg: number | null): HistorySet | null => {
-      if (s.deleted || s.completedAt === null) return null;
-      const ex = exercisesById.get(s.exerciseId);
-      const loadKg = ex
-        ? resolveSetLoadKg(s, exerciseToInfo(ex), bwKg, { doublePerHandDumbbell: false })
-        : s.weight
-          ? toKg(s.weight)
-          : null;
-      return {
-        exerciseId: s.exerciseId,
-        loadKg,
-        reps: s.reps,
-        rir: s.rir,
-        rpe: s.rpe,
-        kind: s.kind,
-        completedAt: s.completedAt,
-      };
-    };
+    const workoutBwKg = resolveWorkoutBodyweightKg(workout, bodyweightKgOn);
 
     const currentHistory: HistorySet[] = [];
     for (const s of sets) {
-      const h = toHistorySet(s, workoutBwKg);
+      const h = toWorkoutHistorySet(s, exercisesById, workoutBwKg);
       if (h) currentHistory.push(h);
     }
 
@@ -177,8 +159,8 @@ export function FinishSummarySheet({
       if (s.workoutId === workout.id) continue;
       const pw = priorById.get(s.workoutId);
       if (!pw) continue;
-      const pwBw = pw.bodyweight !== null ? toKg(pw.bodyweight) : bodyweightKgOn(pw.day);
-      const h = toHistorySet(s, pwBw);
+      const pwBw = resolveWorkoutBodyweightKg(pw, bodyweightKgOn);
+      const h = toWorkoutHistorySet(s, exercisesById, pwBw);
       if (h) previousHistory.push(h);
     }
 
@@ -187,7 +169,22 @@ export function FinishSummarySheet({
       endedAt: workout.endedAt ?? data.loadedAt,
       sets: currentHistory,
     });
+    const currentTotals = computeSessionTotals(workout, sets, {
+      exercisesById,
+      bodyweightKgOn,
+      fallbackEndedAt: data.loadedAt,
+    });
     const prs = workoutPrs(currentHistory, previousHistory);
+    const comparison = buildSessionComparison({
+      workout,
+      currentSets: sets,
+      priorWorkouts: data.priorWorkouts,
+      allSets: data.allSets,
+      exercisesById,
+      bodyweightKgOn,
+      fallbackEndedAt: data.loadedAt,
+      massUnit,
+    });
 
     // Muscles worked (primary & secondary across exercises with at least 1 completed working set).
     const primaryMuscles = new Set<Muscle>();
@@ -278,7 +275,9 @@ export function FinishSummarySheet({
 
     return {
       stats,
+      currentTotals,
       prs,
+      comparison,
       primaryMuscles: [...primaryMuscles],
       secondaryMuscles: [...secondaryMuscles],
       canScore,
@@ -288,7 +287,7 @@ export function FinishSummarySheet({
       afterScore,
       scoreDelta,
     };
-  }, [data, exercisesById, prefsMap, sets, settings.profile.equationSex, workout]);
+  }, [data, exercisesById, massUnit, prefsMap, sets, settings.profile.equationSex, workout]);
 
   const handleSaveRoutine = async () => {
     if (!routineCheck.ok || savingRoutine || routineSaved) return;
@@ -386,12 +385,15 @@ export function FinishSummarySheet({
             <div className="flex min-w-0 flex-col gap-1 bg-surface-sunken px-3 py-2.5">
               <dt className={CAPS_LABEL}>Volume</dt>
               <dd className="m-0 text-[length:var(--text-lg)] leading-tight font-bold tracking-tight text-fg tabular-nums [overflow-wrap:anywhere]">
-                {computed.stats?.volumeKg != null
-                  ? formatMass(computed.stats.volumeKg, massUnit, { precision: 'load' })
+                {computed.currentTotals.volumeKg != null
+                  ? formatMass(computed.currentTotals.volumeKg, massUnit, { precision: 'load' })
                   : '—'}
               </dd>
             </div>
           </dl>
+
+          {/* Session comparison (TR-15) */}
+          <SessionComparison model={computed.comparison} massUnit={massUnit} />
 
           {/* PRs hit */}
           {computed.prs.length > 0 ? (
