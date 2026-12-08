@@ -25,6 +25,11 @@ import {
 } from '@/db';
 import { log, resetLog } from '@/lib/log';
 import { readBooleanStorage } from '@/lib/storage';
+import {
+  registerUpdateChecker,
+  resetUpdateWaitingForTests,
+  type UpdateCheckOutcome,
+} from '@/lib/updateStatus';
 import { resetSyncStatusForTests } from '@/sync';
 import { ToastRegion, resetToastsForTests } from '@/ui/Toast';
 import { buildDiagnosticsReport, resolveSyncAttentionCode } from './diagnostics/report';
@@ -127,6 +132,7 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
     resetSyncStatusForTests();
+    resetUpdateWaitingForTests();
     resetToastsForTests();
     resetLog();
     vi.unstubAllGlobals();
@@ -713,6 +719,41 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     await user.click(screen.getByRole('button', { name: 'Copy report' }));
     expect(await screen.findByText('Report copied to clipboard.')).toBeInTheDocument();
 
+    // "Check for update" runs a forced check through requestUpdateCheck and words every outcome.
+    // Nothing is registered yet (as in dev), so the check is unsupported.
+    await user.click(screen.getByRole('button', { name: 'Check for update' }));
+    expect(
+      await screen.findByText("Update checks aren't available in this browser."),
+    ).toBeInTheDocument();
+    let nextOutcome: UpdateCheckOutcome = 'upToDate';
+    const checker = vi.fn(() => Promise.resolve(nextOutcome));
+    registerUpdateChecker(checker);
+    const updateMessages: readonly [UpdateCheckOutcome, string][] = [
+      ['upToDate', 'Castiron is up to date.'],
+      ['waiting', 'An update is ready to install.'],
+      ['offline', "You're offline. Check again when you're connected."],
+      ['failed', "Couldn't check for updates right now."],
+      ['throttled', 'An update check just ran. Try again in a moment.'],
+    ];
+    for (const [outcome, message] of updateMessages) {
+      nextOutcome = outcome;
+      await user.click(screen.getByRole('button', { name: 'Check for update' }));
+      expect(await screen.findByText(message)).toBeInTheDocument();
+    }
+    expect(checker).toHaveBeenCalledTimes(updateMessages.length);
+    expect(checker).toHaveBeenLastCalledWith({ force: true });
+    // A check that rejects is reported, never thrown.
+    registerUpdateChecker(() => Promise.reject(new TypeError('Failed to fetch')));
+    await user.click(screen.getByRole('button', { name: 'Check for update' }));
+    expect(await screen.findByText("Couldn't check for updates right now.")).toBeInTheDocument();
+    registerUpdateChecker(() => Promise.resolve('upToDate'));
+    // A snapshot refresh that fails after the check is reported too, and the buttons come back.
+    vi.spyOn(db.photos, 'count').mockRejectedValueOnce(new Error('idb read failed'));
+    await user.click(screen.getByRole('button', { name: 'Check for update' }));
+    expect(await screen.findByText("Couldn't check for updates right now.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Check for update' })).toBeEnabled();
+    });
     await user.click(screen.getByRole('button', { name: 'Check for update' }));
     expect(await screen.findByText('Castiron is up to date.')).toBeInTheDocument();
 

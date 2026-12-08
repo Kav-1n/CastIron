@@ -10,9 +10,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SINGLETON_IDS } from '@castiron/core/schema';
 import { deleteDatabase, ensureMeta, fillBootSnapshot, getSettings, openDb, put } from '@/db';
+import * as lib from '@/lib';
 import { resetLog } from '@/lib/log';
 import {
   registerUpdateChecker,
+  requestUpdateCheck,
   resetUpdateWaitingForTests,
   type UpdateCheckOutcome,
 } from '@/lib/updateStatus';
@@ -52,10 +54,17 @@ function updateStatuses(): HTMLElement[] {
   return screen.queryAllByRole('status').filter((el) => el.dataset.ui !== 'banner');
 }
 
+/** The update status element: always mounted, empty until there is something to say. */
+function updateStatus(): HTMLElement {
+  const [status] = updateStatuses();
+  if (!status) throw new Error('the update status element is not mounted');
+  return status;
+}
+
 async function findUpdateStatus(): Promise<HTMLElement> {
   return vi.waitFor(() => {
-    const [status] = updateStatuses();
-    if (!status) throw new Error('no update status message yet');
+    const status = updateStatus();
+    if (status.textContent === '') throw new Error('no update status message yet');
     return status;
   });
 }
@@ -97,6 +106,29 @@ describe('GeneralSettingsSection: read-only "Check for update"', () => {
     expect(checker).toHaveBeenCalledExactlyOnceWith({ force: true });
   });
 
+  it('exports the update check functions from lib/index next to useUpdateWaiting', () => {
+    expect(lib.registerUpdateChecker).toBe(registerUpdateChecker);
+    expect(lib.requestUpdateCheck).toBe(requestUpdateCheck);
+    expect(lib.useUpdateWaiting).toBeTypeOf('function');
+  });
+
+  it('mounts an empty status element before the button is pressed, so the first message is announced', async () => {
+    registerUpdateChecker(vi.fn().mockResolvedValue('upToDate'));
+    renderSection();
+    await screen.findByRole('button', { name: 'Check for update' });
+
+    const status = updateStatus();
+    expect(status).toBeInTheDocument();
+    expect(status).toBeEmptyDOMElement();
+
+    await pressCheckForUpdate();
+    await vi.waitFor(() => {
+      expect(status).toHaveTextContent('You have the latest version.');
+    });
+    // The same element carries the message: it was announced as a text change, not a new region.
+    expect(updateStatuses()).toEqual([status]);
+  });
+
   it('shows no message when an update is waiting, because the update toast takes over', async () => {
     const checker = vi.fn().mockResolvedValue('waiting');
     registerUpdateChecker(checker);
@@ -107,7 +139,7 @@ describe('GeneralSettingsSection: read-only "Check for update"', () => {
     await vi.waitFor(() => {
       expect(checker).toHaveBeenCalledTimes(1);
     });
-    expect(updateStatuses()).toEqual([]);
+    expect(updateStatus()).toBeEmptyDOMElement();
   });
 
   it('says so when update checks are not available, instead of doing nothing', async () => {
@@ -139,7 +171,7 @@ describe('GeneralSettingsSection: read-only "Check for update"', () => {
     await vi.waitFor(() => {
       expect(release).toBeDefined();
     });
-    expect(updateStatuses()).toEqual([]);
+    expect(updateStatus()).toBeEmptyDOMElement();
 
     release?.();
     expect(await findUpdateStatus()).toHaveTextContent('You have the latest version.');

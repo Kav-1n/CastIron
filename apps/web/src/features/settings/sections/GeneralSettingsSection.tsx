@@ -158,12 +158,14 @@ export function GeneralSettingsSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex min-h-[20px] items-center justify-end gap-3">
-        {updateMessage ? (
-          <span role="status" className="text-[length:var(--text-xs)] font-medium text-fg-muted">
-            {updateMessage}
-          </span>
-        ) : null}
+      <div className="flex min-h-[20px] items-center justify-end">
+        {/* Always mounted, so a screen reader announces the first message too; empty it takes no space. */}
+        <span
+          role="status"
+          className={`text-[length:var(--text-xs)] font-medium text-fg-muted${updateMessage ? ' mr-3' : ''}`}
+        >
+          {updateMessage}
+        </span>
         {savedNotice ? (
           <span
             role="status"
