@@ -373,6 +373,31 @@ export const COPY = {
     bodyLatestMeasure: (label: string, value: string, date: string) =>
       `Latest ${label}: ${value} (${date})`,
     bodyLink: 'Open Body',
+    readinessCard: 'Readiness & volume',
+    readinessEmpty:
+      'Rate how ready you feel before a workout to see readiness alongside session volume.',
+    readinessBand: 'Readiness',
+    readinessVolumeBand: 'Volume',
+    readinessWorkoutFallback: 'Workout',
+    readinessValue: (score: number, label: string) => `${String(score)}/5 · ${label}`,
+    readinessSummaryCount: (count: number, firstDate: string, lastDate: string) =>
+      count === 1
+        ? `1 check-in, ${firstDate}.`
+        : firstDate === lastDate
+          ? `${String(count)} check-ins, ${firstDate}.`
+          : `${String(count)} check-ins, ${firstDate}–${lastDate}.`,
+    readinessSummaryAvg: (avg: string, latestScore: number, latestLabel: string) =>
+      `Average readiness ${avg} of 5; latest ${String(latestScore)}/5 (${latestLabel}).`,
+    readinessSummarySingle: (score: number, label: string) =>
+      `Readiness ${String(score)}/5 (${label}).`,
+    readinessSummaryGroups: (high: string, other: string) =>
+      `Sessions rated Good or Great averaged ${high}; the others ${other}.`,
+    readinessTable: {
+      date: 'Date',
+      workout: 'Workout',
+      readiness: 'Readiness',
+      volume: 'Volume',
+    },
     calendarSummary: (days: number, weeks: number) =>
       days === 0
         ? `No workouts in the last ${String(weeks)} weeks.`
