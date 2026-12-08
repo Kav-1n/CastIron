@@ -13,6 +13,7 @@
 import { memo, useEffect, useState } from 'react';
 import type { ExerciseId, MassUnit, TableRecord } from '@castiron/core/schema';
 import { formatDuration, formatMass, formatNumber } from '@/lib/format';
+import { CAPS_LABEL } from '../components/look';
 import type { ExerciseRecord } from '../data';
 import { KPI_COPY } from './copy';
 import { useWorkoutKpiTotals } from './workoutKpis';
@@ -29,10 +30,9 @@ export interface WorkoutKpiStripProps {
 const ITEM =
   'flex min-w-0 flex-1 flex-col gap-px px-3 py-1 @max-[18rem]:flex-row @max-[18rem]:items-baseline @max-[18rem]:justify-between @max-[18rem]:gap-3';
 const DIVIDER = 'border-l border-line-subtle @max-[18rem]:border-l-0 @max-[18rem]:border-t';
-const LABEL =
-  'text-[0.6875rem] font-bold uppercase leading-[1.15] tracking-[0.06em] text-fg-tertiary';
-const VALUE =
-  'm-0 text-[1.0625rem] font-bold leading-[1.15] text-fg tabular-nums [overflow-wrap:anywhere]';
+// Colour is per item (Duration accent, the others fg): a shared `text-fg` here would fight
+// `text-accent-text` in Tailwind v4, where the stylesheet order, not the class order, decides.
+const VALUE = 'm-0 text-[1.0625rem] font-bold leading-[1.15] tabular-nums [overflow-wrap:anywhere]';
 
 /** Ticks once a second while the workout is active; isolated so only this text re-renders. */
 const ElapsedValue = memo(function ElapsedValue({ startedAt }: { readonly startedAt: number }) {
@@ -66,7 +66,7 @@ export function WorkoutKpiStrip({
     <div role="group" aria-label={KPI_COPY.label} className="@container" data-ui="kpi-strip">
       <dl className="m-0 flex rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised @max-[18rem]:flex-col">
         <div className={ITEM}>
-          <dt className={LABEL}>{KPI_COPY.duration}</dt>
+          <dt className={CAPS_LABEL}>{KPI_COPY.duration}</dt>
           <dd className={`${VALUE} text-accent-text`}>
             {isActive ? (
               // Keyed on startedAt: an edit in the workout times dialog remounts the clock, so the
@@ -83,16 +83,16 @@ export function WorkoutKpiStrip({
           </dd>
         </div>
         <div className={`${ITEM} ${DIVIDER}`}>
-          <dt className={LABEL}>{KPI_COPY.volume}</dt>
-          <dd className={VALUE}>
+          <dt className={CAPS_LABEL}>{KPI_COPY.volume}</dt>
+          <dd className={`${VALUE} text-fg`}>
             {totals.volumeKg !== null
               ? formatMass(totals.volumeKg, massUnit, { precision: 'load' })
               : KPI_COPY.emptyValue}
           </dd>
         </div>
         <div className={`${ITEM} ${DIVIDER}`}>
-          <dt className={LABEL}>{KPI_COPY.sets}</dt>
-          <dd className={VALUE}>
+          <dt className={CAPS_LABEL}>{KPI_COPY.sets}</dt>
+          <dd className={`${VALUE} text-fg`}>
             <span aria-hidden="true">{KPI_COPY.setsVisible(done, total)}</span>
             <span className="sr-only">{KPI_COPY.setsSpoken(done, total)}</span>
           </dd>

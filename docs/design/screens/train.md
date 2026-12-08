@@ -280,13 +280,14 @@ this section wins. Roles, accessible names, heading levels, test ids, `data-ui` 
 - `ROW` and `ROW_LIST`: hairline-divided lists whose rows are at least 52 px tall with 12 px inline padding.
 - `INTERACTIVE`: hover and pressed surfaces; focus is the app-wide 3 px ring; colour transitions run only under
   `motion-safe:`.
-- `ICON_ACTION` and `TIP`: a 44×44 icon-only button with an `aria-label`, plus a hover and keyboard-focus label
-  (`aria-hidden`, because the name is already on the button).
+- `TIP`: the look of the label on an icon-only `IconButton` (44×44, `aria-label`). React Aria's `TooltipTrigger` and
+  `Tooltip` draw it on hover and keyboard focus and close it on Escape; forced colours add a CanvasText border.
 - `CHIP`: a small caps tag (equipment, substitution reason) with a hairline border on a sunken surface.
 - Accent is used only for the primary action, navigation, focus and selection. Success colour marks good news (gym
   fit, PRs); warning colour marks problems.
-- The caps size and tracking are literals until Part A adds `--text-2xs` and `--tracking-caps`. B8 swaps them in
-  `look.ts` only.
+- The caps size and tracking are literals until Part A adds `--text-2xs` and `--tracking-caps`. B8 swaps them in two
+  places: `CAPS_TYPE` in `look.ts` (which `CAPS_LABEL`, `CHIP`, the KPI strip labels and the programs "Active" badge
+  use) and the `.set-list-header` rule in `logger/setRow.css`, which is plain CSS and repeats the two values.
 
 ### Logger (`/train/workout/$id`)
 - **Header.** Back, the workout name, unit and Finish sit on one row.

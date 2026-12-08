@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
 import {
@@ -11,8 +12,30 @@ import {
   minTextContrastInside,
   settingsRow,
   shot,
+  type ThemeVariant,
   uuid,
 } from './fixtures/charts/records';
+
+async function switchTheme(page: Page, variant: ThemeVariant): Promise<void> {
+  await applyThemeVariant(page, variant);
+  const wantDark = variant === 'dark' || variant === 'dark-hc';
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          // Force WebKitGTK to rebuild inherited `color` on child spans after a live theme flip (CSP-safe).
+          document.body.hidden = true;
+          document.body.getBoundingClientRect();
+          document.body.hidden = false;
+          const m = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/.exec(
+            getComputedStyle(document.body).backgroundColor,
+          );
+          return m ? Number(m[1]) < 128 : false;
+        }),
+      { timeout: 5_000 },
+    )
+    .toBe(wantDark);
+}
 
 /**
  * CH-1: Three small, quiet v1 charts (TR-15 session comparison, NU-9 diary week strip, PR-8
@@ -140,7 +163,7 @@ for (const viewport of VIEWPORTS) {
 
       // Closed state across all 4 themes (axe in light & dark, screenshots in all 4 on Chromium).
       for (const theme of ALL_THEME_VARIANTS) {
-        await applyThemeVariant(page, theme);
+        await switchTheme(page, theme);
         if (theme === 'light' || theme === 'dark') {
           await expectNoAxeViolations(page, MODAL_AXE);
         }
@@ -158,7 +181,7 @@ for (const viewport of VIEWPORTS) {
       await expect(table.locator('tbody tr').nth(2)).toContainText('1,000 kg');
 
       for (const theme of ALL_THEME_VARIANTS) {
-        await applyThemeVariant(page, theme);
+        await switchTheme(page, theme);
         if (theme === 'light' || theme === 'dark') {
           await expectNoAxeViolations(page, MODAL_AXE);
         }
@@ -209,10 +232,10 @@ for (const viewport of VIEWPORTS) {
       const links = strip.getByRole('link');
       await expect(links).toHaveCount(7);
 
-      // Minor 7: visible adherence-neutral key explains the "+" and "*" cues.
-      await expect(strip.getByTestId('chart-cue-key')).toHaveText(
-        '+ above target · * data incomplete',
-      );
+      // Minor 7 + Nit (e): visible adherence-neutral cue key is aria-hidden from screen readers.
+      const cueKey = strip.getByTestId('chart-cue-key');
+      await expect(cueKey).toHaveText('+ above target · * data incomplete');
+      await expect(cueKey).toHaveAttribute('aria-hidden', 'true');
 
       // Major 3 + Minor 6: at 390×844 (100% text), each link is >= 44×44 px and strip stays compact.
       if (viewport.width === 390) {
@@ -233,7 +256,7 @@ for (const viewport of VIEWPORTS) {
       await expect(links.nth(6)).toHaveAttribute('aria-current', 'date');
 
       for (const theme of ALL_THEME_VARIANTS) {
-        await applyThemeVariant(page, theme);
+        await switchTheme(page, theme);
         if (theme === 'light' || theme === 'dark') {
           await expectNoAxeViolations(page);
         }
@@ -250,7 +273,7 @@ for (const viewport of VIEWPORTS) {
       await expect(table).toContainText('Data incomplete for 1 item');
 
       for (const theme of ALL_THEME_VARIANTS) {
-        await applyThemeVariant(page, theme);
+        await switchTheme(page, theme);
         if (theme === 'light' || theme === 'dark') {
           await expectNoAxeViolations(page);
         }
@@ -294,10 +317,10 @@ for (const viewport of VIEWPORTS) {
 
       const stripHtml = await strip.evaluate((el) => el.outerHTML);
       expect(stripHtml).not.toMatch(ENERGY_RE);
-      await applyThemeVariant(page, 'light');
+      await switchTheme(page, 'light');
       await expectNoAxeViolations(page);
       await shot(page, info, 'nu9-numbers-light-light');
-      await applyThemeVariant(page, 'dark');
+      await switchTheme(page, 'dark');
       await expectNoAxeViolations(page);
       await shot(page, info, 'nu9-numbers-light-dark');
 
@@ -334,7 +357,7 @@ for (const viewport of VIEWPORTS) {
 
       await card.scrollIntoViewIfNeeded();
       for (const theme of ALL_THEME_VARIANTS) {
-        await applyThemeVariant(page, theme);
+        await switchTheme(page, theme);
         if (theme === 'light' || theme === 'dark') {
           await expectNoAxeViolations(page);
         }
@@ -356,7 +379,7 @@ for (const viewport of VIEWPORTS) {
 
       await card.scrollIntoViewIfNeeded();
       for (const theme of ALL_THEME_VARIANTS) {
-        await applyThemeVariant(page, theme);
+        await switchTheme(page, theme);
         if (theme === 'light' || theme === 'dark') {
           await expectNoAxeViolations(page);
         }
@@ -506,7 +529,7 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
     await shot(page, info, 'nu9-200pct', strip);
   });
 
-  test('[PR-6] Major 2: forced-colors mismatched schemes keep all chart text >= 4.5:1 on TR-15, NU-9 and PR-8', async ({
+  test('[TR-15][NU-9][PR-8] Major 2: forced-colors mismatched schemes keep chart text >= 4.5:1 and non-text cues >= 3:1', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -549,12 +572,114 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
       sets: [s1.set, s2.set, s3.set],
     });
 
+    const minCueContrastInside = async (selector: string) =>
+      page.evaluate((sel) => {
+        const parseRgba = (raw: string): [number, number, number, number] | null => {
+          const m =
+            /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/.exec(raw);
+          if (!m) return null;
+          return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+        };
+        const lum = (rgb: [number, number, number]): number => {
+          const [r, g, b] = rgb.map((v) => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          }) as [number, number, number];
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const contrast = (a: [number, number, number], b: [number, number, number]): number => {
+          const l1 = lum(a);
+          const l2 = lum(b);
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        };
+        const nearestBg = (el: Element): [number, number, number] => {
+          let cur: Element | null = el.parentElement;
+          while (cur) {
+            const bg = parseRgba(getComputedStyle(cur).backgroundColor);
+            if (bg && bg[3] > 0.9) return [bg[0], bg[1], bg[2]];
+            cur = cur.parentElement;
+          }
+          const docBg = parseRgba(getComputedStyle(document.documentElement).backgroundColor);
+          return docBg ? [docBg[0], docBg[1], docBg[2]] : [255, 255, 255];
+        };
+
+        const root = document.querySelector(sel);
+        if (!root) return { min: 0, checked: 0, details: [`Missing selector: ${sel}`] };
+
+        const details: string[] = [];
+        let min = Infinity;
+        let checked = 0;
+
+        for (const el of root.querySelectorAll('[data-current="true"]')) {
+          const cs = getComputedStyle(el);
+          const fg = parseRgba(cs.outlineColor);
+          if (fg) {
+            const bg = nearestBg(el);
+            const ratio = contrast([fg[0], fg[1], fg[2]], bg);
+            checked += 1;
+            if (ratio < min) min = ratio;
+            if (ratio < 3) {
+              details.push(
+                `current outline ratio=${ratio.toFixed(2)} fg=${cs.outlineColor} bg=rgb(${bg.join(',')})`,
+              );
+            }
+          }
+        }
+
+        for (const el of root.querySelectorAll('[data-incomplete="true"]')) {
+          const cs = getComputedStyle(el);
+          const border = parseRgba(cs.borderTopColor);
+          const fill = parseRgba(cs.backgroundColor);
+          if (border) {
+            const bg = nearestBg(el);
+            const rBg = contrast([border[0], border[1], border[2]], bg);
+            checked += 1;
+            if (rBg < min) min = rBg;
+            if (rBg < 3) {
+              details.push(
+                `incomplete border vs canvas ratio=${rBg.toFixed(2)} border=${cs.borderTopColor} bg=rgb(${bg.join(',')})`,
+              );
+            }
+            if (fill && fill[3] > 0.9) {
+              const rFill = contrast(
+                [border[0], border[1], border[2]],
+                [fill[0], fill[1], fill[2]],
+              );
+              if (rFill < min) min = rFill;
+              if (rFill < 3) {
+                details.push(
+                  `incomplete border vs fill ratio=${rFill.toFixed(2)} border=${cs.borderTopColor} fill=${cs.backgroundColor}`,
+                );
+              }
+            }
+          }
+        }
+
+        for (const el of root.querySelectorAll('[data-target-tick]')) {
+          const cs = getComputedStyle(el);
+          const border = parseRgba(cs.borderTopColor);
+          if (border) {
+            const bg = nearestBg(el);
+            const ratio = contrast([border[0], border[1], border[2]], bg);
+            checked += 1;
+            if (ratio < min) min = ratio;
+            if (ratio < 3) {
+              details.push(
+                `target tick ratio=${ratio.toFixed(2)} border=${cs.borderTopColor} bg=rgb(${bg.join(',')})`,
+              );
+            }
+          }
+        }
+
+        return { min: Number.isFinite(min) ? Number(min.toFixed(2)) : 0, checked, details };
+      }, selector);
+
     const forcedModes = [
       { appTheme: 'dark', forcedScheme: 'light' as const },
       { appTheme: 'light', forcedScheme: 'dark' as const },
     ];
 
-    // Check NU-9 in both mismatched forced-colors combinations.
+    // Check NU-9 in both mismatched forced-colors combinations (text >= 4.5:1, non-text cues >= 3:1).
     await page.goto(`/food/${diary.today}`);
     await expect(page.getByTestId('diary-week-strip')).toBeVisible({ timeout: 20_000 });
     for (const mode of forcedModes) {
@@ -565,12 +690,21 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
       const res = await minTextContrastInside(page, '[data-testid="diary-week-strip"]');
       expect(res.details, `NU-9 app=${mode.appTheme} forced=${mode.forcedScheme}`).toEqual([]);
       expect(res.min).toBeGreaterThanOrEqual(4.5);
+
+      const cues = await minCueContrastInside('[data-testid="diary-week-strip"]');
+      expect(cues.checked).toBeGreaterThanOrEqual(9);
+      expect(cues.details, `NU-9 cues app=${mode.appTheme} forced=${mode.forcedScheme}`).toEqual(
+        [],
+      );
+      expect(cues.min).toBeGreaterThanOrEqual(3);
     }
 
     // Check PR-8 in both mismatched forced-colors combinations.
     await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light' });
     await page.goto('/progress');
-    await expect(page.getByTestId('overview-readiness')).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.getByTestId('overview-readiness').getByRole('button', { name: 'Show data table' }),
+    ).toBeVisible({ timeout: 20_000 });
     for (const mode of forcedModes) {
       await page.emulateMedia({ forcedColors: 'active', colorScheme: mode.forcedScheme });
       await page.evaluate((t) => {
@@ -581,7 +715,7 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
       expect(res.min).toBeGreaterThanOrEqual(4.5);
     }
 
-    // Check TR-15 in both mismatched forced-colors combinations.
+    // Check TR-15 in both mismatched forced-colors combinations (text >= 4.5:1, current-bar outlines >= 3:1).
     await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light' });
     await page.goto(`/train/workout/${s3.workoutId}`);
     await expect(page.getByRole('button', { name: 'Finish' })).toBeVisible({ timeout: 20_000 });
@@ -595,15 +729,89 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
       const res = await minTextContrastInside(page, '[data-testid="session-comparison"]');
       expect(res.details, `TR-15 app=${mode.appTheme} forced=${mode.forcedScheme}`).toEqual([]);
       expect(res.min).toBeGreaterThanOrEqual(4.5);
+
+      const cues = await minCueContrastInside('[data-testid="session-comparison"]');
+      expect(cues.checked).toBeGreaterThanOrEqual(2);
+      expect(cues.details, `TR-15 cues app=${mode.appTheme} forced=${mode.forcedScheme}`).toEqual(
+        [],
+      );
+      expect(cues.min).toBeGreaterThanOrEqual(3);
     }
   });
 
-  test('[NU-9] Minor 5: /food at 390x844 does not exceed base CLS (0.34) while week strip and targets load', async ({
+  test('[NU-9] Minor 5: /food at 390x844 stays under 0.28 CLS while week strip and targets load', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const { today, records } = seedDiaryWeekData();
     await seedRecords(page, records);
+
+    await page.addInitScript(() => {
+      window.__clsScore = 0;
+      const w = window as Window & { __macroWithoutStrip?: number };
+      w.__macroWithoutStrip = 0;
+      if (typeof PerformanceObserver !== 'undefined') {
+        const obs = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const shift = entry as PerformanceEntry & {
+              value?: number;
+              hadRecentInput?: boolean;
+            };
+            if (!shift.hadRecentInput && typeof shift.value === 'number') {
+              window.__clsScore = (window.__clsScore ?? 0) + shift.value;
+            }
+          }
+        });
+        obs.observe({ type: 'layout-shift', buffered: true });
+      }
+      if (typeof MutationObserver !== 'undefined') {
+        const checkCommit = () => {
+          if (document.querySelector('[data-testid="macro-summary"]')) {
+            const hasStripOrSkeleton = Boolean(
+              document.querySelector('[data-testid="diary-week-strip"]') ||
+              document.querySelector('[role="status"][aria-label="Last 7 days, energy"]'),
+            );
+            if (!hasStripOrSkeleton) {
+              w.__macroWithoutStrip = (w.__macroWithoutStrip ?? 0) + 1;
+            }
+          }
+        };
+        const mo = new MutationObserver(checkCommit);
+        document.addEventListener('DOMContentLoaded', () => {
+          mo.observe(document.body, { childList: true, subtree: true });
+        });
+      }
+    });
+
+    await page.goto(`/food/${today}`);
+    await expect(page.getByTestId('diary-week-strip')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Chicken')).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(500);
+
+    const { cls, macroWithoutStrip } = await page.evaluate(() => ({
+      cls: window.__clsScore ?? 0,
+      macroWithoutStrip:
+        (window as Window & { __macroWithoutStrip?: number }).__macroWithoutStrip ?? 0,
+    }));
+    // Nit (b): MacroSummary must never commit before WeekStrip (or its reserved skeleton) on a seeded week,
+    // and total CLS must stay <= 0.28 (base /food CLS at 390x844 was 0.34-0.373).
+    expect(macroWithoutStrip).toBe(0);
+    expect(cls).toBeLessThanOrEqual(0.28);
+  });
+
+  test('[NU-9] Nit (g): no-cue week strip matches the 138 px skeleton height and stays under 0.28 CLS', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const today = dayOffset(0);
+    await seedRecords(page, {
+      settings: [settingsRow()],
+      ...manualTargetsRecords(2000, 150),
+      diaryEntries: [
+        makeDiaryEntry({ day: dayOffset(-2), name: 'Oats', kcal: 1700, proteinG: 120 }),
+        makeDiaryEntry({ day: today, name: 'Chicken', kcal: 1850, proteinG: 140 }),
+      ],
+    });
 
     await page.addInitScript(() => {
       window.__clsScore = 0;
@@ -624,12 +832,15 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
     });
 
     await page.goto(`/food/${today}`);
-    await expect(page.getByTestId('diary-week-strip')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText('Chicken')).toBeVisible({ timeout: 20_000 });
+    const noCueStrip = page.getByTestId('diary-week-strip');
+    await expect(noCueStrip).toBeVisible({ timeout: 20_000 });
+    await expect(noCueStrip.getByTestId('chart-cue-key')).toHaveCount(0);
     await page.waitForTimeout(500);
 
-    const cls = await page.evaluate(() => window.__clsScore ?? 0);
-    // Base /food CLS at 390x844 in CH-1 review was 0.34 (CH-1 before fix was 0.514; measured ~0.21-0.24).
-    expect(cls).toBeLessThanOrEqual(0.34);
+    const noCueBox = await noCueStrip.boundingBox();
+    expect(noCueBox?.height ?? 0).toBeGreaterThanOrEqual(138);
+    expect(noCueBox?.height ?? 999).toBeLessThanOrEqual(141);
+    const noCueCls = await page.evaluate(() => window.__clsScore ?? 0);
+    expect(noCueCls).toBeLessThanOrEqual(0.28);
   });
 });

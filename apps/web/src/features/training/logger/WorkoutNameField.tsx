@@ -16,17 +16,34 @@ export interface WorkoutNameFieldProps {
 
 const MAX_LINES = 2;
 
-/** Sizes the textarea to its content, up to two lines (CSSOM writes are CSP-safe). */
+/**
+ * Sizes the textarea to its content, up to two lines (CSSOM writes are CSP-safe).
+ *
+ * Past two lines the field is "clamped": `data-clamped` swaps its vertical padding for the same
+ * margin (see the class list), so the scroll viewport is exactly two lines tall and the top of a
+ * third line never peeks through the bottom padding. The outer size does not change.
+ */
 function fitToContent(el: HTMLTextAreaElement): void {
+  // Measure unclamped: with the padding in place, `scrollHeight` is content + padding.
+  delete el.dataset.clamped;
   el.style.height = 'auto';
   const cs = window.getComputedStyle(el);
   const lineHeight = Number.parseFloat(cs.lineHeight);
   const borders = Number.parseFloat(cs.borderTopWidth) + Number.parseFloat(cs.borderBottomWidth);
   const padding = Number.parseFloat(cs.paddingTop) + Number.parseFloat(cs.paddingBottom);
-  const max = Number.isFinite(lineHeight) ? lineHeight * MAX_LINES + padding + borders : Infinity;
-  // `scrollHeight` covers content + padding; the border-box height adds the borders.
-  const next = Math.min(el.scrollHeight + borders, max);
-  if (Number.isFinite(next) && next > 0) el.style.height = `${String(Math.ceil(next))}px`;
+  const needed = el.scrollHeight + borders;
+  if (!Number.isFinite(lineHeight)) {
+    if (needed > 0) el.style.height = `${String(Math.ceil(needed))}px`;
+    return;
+  }
+  const twoLines = lineHeight * MAX_LINES;
+  // Half a pixel of slack: sub-pixel line heights round `scrollHeight` up.
+  if (needed > twoLines + padding + borders + 0.5) {
+    el.dataset.clamped = '';
+    el.style.height = `${String(Math.ceil(twoLines + borders))}px`;
+  } else if (needed > 0) {
+    el.style.height = `${String(Math.ceil(needed))}px`;
+  }
 }
 
 export function WorkoutNameField({ value, disabled, onChange, onCommit }: WorkoutNameFieldProps) {
@@ -78,7 +95,7 @@ export function WorkoutNameField({ value, disabled, onChange, onCommit }: Workou
         }
       }}
       onBlur={onCommit}
-      className="block min-h-[36px] w-full resize-none overflow-y-auto rounded-[var(--radius-sm)] border border-transparent bg-transparent px-1 py-[5px] text-[length:var(--text-lg)] leading-[1.3] font-bold text-fg [overflow-wrap:anywhere] hover:border-line-subtle focus:border-line-control focus:bg-surface-raised disabled:text-fg"
+      className="block min-h-[44px] w-full resize-none overflow-y-auto rounded-[var(--radius-sm)] border border-transparent bg-transparent px-1 py-[9px] text-[length:var(--text-lg)] data-[clamped]:my-[9px] data-[clamped]:min-h-0 data-[clamped]:py-0 leading-[1.3] font-bold text-fg [overflow-wrap:anywhere] hover:border-line-subtle focus:border-line-control focus:bg-surface-raised disabled:text-fg"
     />
   );
 }

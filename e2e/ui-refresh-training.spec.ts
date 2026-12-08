@@ -190,6 +190,56 @@ async function openLogger(page: Page): Promise<void> {
   await expect(page.locator('[data-ui="set-row"]').nth(7)).toBeAttached({ timeout: 15_000 });
 }
 
+/**
+ * Makes the Screen Wake Lock API grant the lock in every project, so the header shows its status
+ * the way a phone does (Chromium headless and Linux WebKit do not grant it on their own).
+ */
+async function holdWakeLock(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const request = () => {
+      const sentinel = Object.assign(new EventTarget(), {
+        type: 'screen',
+        released: false,
+        release: () => {
+          sentinel.released = true;
+          sentinel.dispatchEvent(new Event('release'));
+          return Promise.resolve();
+        },
+      });
+      return Promise.resolve(sentinel);
+    };
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });
+  });
+}
+
+/**
+ * Whether the visible text of the logger header contains `text` with every box from the text up
+ * to the header at least `minWidth` px wide: sr-only text (a 1 px box) or a tooltip does not count.
+ */
+async function headerShowsText(page: Page, text: string, minWidth = 40): Promise<boolean> {
+  return page.evaluate(
+    ({ text: wanted, minWidth: min }) => {
+      const header = document.querySelector('header.sticky');
+      if (!header) return false;
+      const walker = document.createTreeWalker(header, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.includes(wanted)) continue;
+        let el = node.parentElement;
+        let ok = true;
+        while (el && el !== header) {
+          const r = el.getBoundingClientRect();
+          if (r.width < min || r.height < 8 || getComputedStyle(el).visibility === 'hidden')
+            ok = false;
+          el = el.parentElement;
+        }
+        if (ok) return true;
+      }
+      return false;
+    },
+    { text, minWidth },
+  );
+}
+
 /** Horizontal overflow of the page and of every KPI label and value, in px. */
 async function overflowReport(page: Page): Promise<{ page: number; values: number }> {
   return page.evaluate(() => {
@@ -203,12 +253,16 @@ async function overflowReport(page: Page): Promise<{ page: number; values: numbe
 }
 
 test.describe('UI-refresh Part B: training logger', () => {
-  test('[TR-3] two-exercise workout at 390x844 shows more set rows above the fold than the base', async ({
+  test('[TR-3] two-exercise workout at 390x844 shows more set rows above the fold than the base, with the wake-lock status in words', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    // Measured with the lock held: its status is the longest thing the header line can carry.
+    await holdWakeLock(page);
     await seedTwoExerciseWorkout(page);
     await openLogger(page);
+    // The status is words a sighted touch or keyboard user can read, not a glyph with a tooltip.
+    await expect.poll(() => headerShowsText(page, 'Screen awake')).toBe(true);
     // The floating session bar overlaps the bottom of the list on phones; count only what it leaves visible.
     await expect(
       page.getByRole('complementary', { name: 'Active session controls' }),
@@ -263,6 +317,41 @@ test.describe('UI-refresh Part B: training logger', () => {
     await expect(strip.getByText('1,920 kg')).toBeVisible();
   });
 
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`[TR-9] the KPI strip draws Duration in the accent text colour and the totals in fg, in ${colorScheme}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await seedTwoExerciseWorkout(page);
+      await openLogger(page);
+      const strip = page.getByRole('group', { name: 'Workout totals' });
+      await expect(strip).toBeVisible();
+      const colours = await strip.evaluate((el) => {
+        // Resolve each token the way the browser does, through a probe's computed colour.
+        const resolve = (token: string) => {
+          const probe = document.createElement('span');
+          probe.style.color = `var(${token})`;
+          el.append(probe);
+          const colour = getComputedStyle(probe).color;
+          probe.remove();
+          return colour;
+        };
+        return {
+          values: [...el.querySelectorAll('dd')].map((dd) => getComputedStyle(dd).color),
+          accentText: resolve('--accent-text'),
+          textPrimary: resolve('--text-primary'),
+        };
+      });
+      expect(colours.accentText).not.toBe(colours.textPrimary);
+      expect(colours.values).toEqual([
+        colours.accentText,
+        colours.textPrimary,
+        colours.textPrimary,
+      ]);
+    });
+  }
+
   test('[TR-3] the header and strip reflow at 320 px and with 200% text; names wrap instead of truncating', async ({
     page,
   }) => {
@@ -282,6 +371,20 @@ test.describe('UI-refresh Part B: training logger', () => {
       return Math.round((el.clientHeight - 2) / lh);
     });
     expect(lines).toBeGreaterThanOrEqual(2);
+    // A name longer than two lines shows exactly two: the box drops its vertical padding, so no part
+    // of a third line peeks out under the second.
+    const clamp = await name.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        padding: [cs.paddingTop, cs.paddingBottom],
+        spare: el.clientHeight - 2 * Number.parseFloat(cs.lineHeight),
+        scrolls: el.scrollHeight > el.clientHeight + 1,
+      };
+    });
+    expect(clamp.padding, 'clamped name padding').toEqual(['0px', '0px']);
+    expect(clamp.spare, 'clamped name space beyond two lines').toBeGreaterThanOrEqual(0);
+    expect(clamp.spare, 'clamped name space beyond two lines').toBeLessThan(1.5);
+    expect(clamp.scrolls).toBe(true);
 
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 800 });
@@ -289,9 +392,12 @@ test.describe('UI-refresh Part B: training logger', () => {
         document.documentElement.style.fontSize = '200%';
       });
       await expect(strip).toBeVisible();
-      const report = await overflowReport(page);
-      expect(report.page, `page overflow at ${String(width)} px, 200% text`).toBe(0);
-      expect(report.values, `KPI value overflow at ${String(width)} px, 200% text`).toBe(0);
+      // Polled: WebKit can report the old layout for a frame after the viewport and text size change.
+      await expect
+        .poll(() => overflowReport(page), {
+          message: `page and KPI value overflow at ${String(width)} px, 200% text`,
+        })
+        .toEqual({ page: 0, values: 0 });
       // Exercise names wrap; nothing is cut off with an ellipsis.
       const clipped = await page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>('section h2')]
@@ -332,42 +438,82 @@ test.describe('UI-refresh Part B: training logger', () => {
         document.documentElement.style.fontSize = '200%';
       });
       await expect(sheet).toBeVisible();
-      const report = await sheet.evaluate((dialog) => {
-        // The muscle map sizes itself in UI-muscles (a container query on its own row); hide it so this
-        // checks the rest of the sheet, as the UI-muscles re-review did.
-        const map = dialog.querySelector<HTMLElement>('section[aria-label="Muscles worked"]');
-        if (map) map.style.display = 'none';
-        const label = (el: Element) => `${el.tagName} "${el.textContent.slice(0, 24)}"`;
-        let scroller = 0;
-        const clipped: string[] = [];
-        const outside: string[] = [];
-        for (const el of [dialog, ...dialog.querySelectorAll<HTMLElement>('*')]) {
-          const cs = getComputedStyle(el);
-          const scrolls = /(auto|scroll)/.test(cs.overflowX + cs.overflowY);
-          if (scrolls) scroller = Math.max(scroller, el.scrollWidth - el.clientWidth);
-          // Text wider than its own box (e.g. a caps label in a narrow cell), skipping sr-only text.
-          if (!scrolls && el.clientWidth > 1 && el.scrollWidth > el.clientWidth + 1)
-            clipped.push(label(el));
-          const r = el.getBoundingClientRect();
-          if (r.width > 1 && (r.right > window.innerWidth + 0.5 || r.left < -0.5))
-            outside.push(label(el));
-        }
-        if (map) map.style.display = '';
-        const doc = document.documentElement;
-        return { scroller, clipped, outside, page: Math.max(0, doc.scrollWidth - doc.clientWidth) };
-      });
-      expect(report.outside, `finish sheet boxes past the viewport at ${String(width)} px`).toEqual(
-        [],
-      );
-      expect(report.clipped, `finish sheet text wider than its box at ${String(width)} px`).toEqual(
-        [],
-      );
-      expect(report.scroller, `finish sheet horizontal scroll at ${String(width)} px`).toBe(0);
-      expect(report.page, `page behind the sheet at ${String(width)} px`).toBe(0);
+      // Polled: WebKit can report the old layout for a frame after the viewport and text size change.
+      // `outside` lists boxes past the viewport, `clipped` text wider than its box, `scroller` the
+      // sheet's horizontal scroll and `page` the page behind the sheet.
+      await expect
+        .poll(
+          () =>
+            sheet.evaluate((dialog) => {
+              // The muscle map sizes itself in UI-muscles (a container query on its own row); hide it so this
+              // checks the rest of the sheet, as the UI-muscles re-review did.
+              const map = dialog.querySelector<HTMLElement>('section[aria-label="Muscles worked"]');
+              if (map) map.style.display = 'none';
+              const label = (el: Element) => `${el.tagName} "${el.textContent.slice(0, 24)}"`;
+              let scroller = 0;
+              const clipped: string[] = [];
+              const outside: string[] = [];
+              for (const el of [dialog, ...dialog.querySelectorAll<HTMLElement>('*')]) {
+                const cs = getComputedStyle(el);
+                const scrolls = /(auto|scroll)/.test(cs.overflowX + cs.overflowY);
+                if (scrolls) scroller = Math.max(scroller, el.scrollWidth - el.clientWidth);
+                // Text wider than its own box (e.g. a caps label in a narrow cell), skipping sr-only text.
+                if (!scrolls && el.clientWidth > 1 && el.scrollWidth > el.clientWidth + 1)
+                  clipped.push(label(el));
+                const r = el.getBoundingClientRect();
+                if (r.width > 1 && (r.right > window.innerWidth + 0.5 || r.left < -0.5))
+                  outside.push(label(el));
+              }
+              if (map) map.style.display = '';
+              const doc = document.documentElement;
+              return {
+                scroller,
+                clipped,
+                outside,
+                page: Math.max(0, doc.scrollWidth - doc.clientWidth),
+              };
+            }),
+          { message: `finish sheet reflow at ${String(width)} px, 200% text` },
+        )
+        .toEqual({ scroller: 0, clipped: [], outside: [], page: 0 });
     }
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '';
     });
+  });
+
+  test('[TR-3] the name field is a 44 px target and shares its row with kg and Finish at 320 px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedTwoExerciseWorkout(page);
+    await openLogger(page);
+    const name = page.getByLabel('Workout name');
+    await expect(name).toHaveValue('Upper A');
+    const finish = page.getByRole('button', { name: 'Finish', exact: true });
+    const unit = page.getByRole('button', { name: /^Switch display unit/ });
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 720 });
+      await expect
+        .poll(
+          async () => {
+            const [n, f, u] = await Promise.all([
+              name.boundingBox(),
+              finish.boundingBox(),
+              unit.boundingBox(),
+            ]);
+            if (!n || !f || !u) return null;
+            return {
+              nameHeight: n.height >= 44,
+              // kg and Finish start above the name field's bottom edge: the same row, not a second one.
+              finishOnNameRow: f.y < n.y + n.height,
+              unitOnNameRow: u.y < n.y + n.height,
+            };
+          },
+          { message: `name row at ${String(width)} px` },
+        )
+        .toEqual({ nameHeight: true, finishOnNameRow: true, unitOnNameRow: true });
+    }
   });
 
   test('[TR-3] a completed workout keeps its full name readable at 390 px', async ({ page }) => {
@@ -476,5 +622,77 @@ test.describe('UI-refresh Part B: training screens', () => {
       );
       expect(overflow, `${label} overflows at 320 px`).toBeLessThanOrEqual(0);
     }
+  });
+
+  test('[TR-6] routine icon actions are plain IconButtons with muted icons and an Escape-dismissible label', async ({
+    page,
+  }) => {
+    await seedTrainingScreens(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/train/routines');
+    const duplicate = page.getByRole('button', { name: 'Duplicate', exact: true }).first();
+    await expect(duplicate).toBeVisible({ timeout: 15_000 });
+
+    // The first routine counts as selected, but the selection frame shows only beside the editor
+    // pane (lg and up); on a phone every card has the same hairline.
+    const firstCard = page.locator('li').filter({ has: duplicate }).first();
+    const frame = () =>
+      firstCard.evaluate((li) => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--accent)';
+        li.append(probe);
+        const accent = getComputedStyle(probe).color;
+        probe.remove();
+        const cs = getComputedStyle(li);
+        return { accentBorder: cs.borderTopColor === accent, outline: cs.outlineStyle };
+      });
+    expect(await frame(), 'first routine card at 390 px').toEqual({
+      accentBorder: false,
+      outline: 'none',
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect
+      .poll(frame, { message: 'first routine card at 1440 px' })
+      .toEqual({ accentBorder: true, outline: 'solid' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(duplicate).toBeVisible();
+
+    for (const name of ['Duplicate', 'Folder', 'Archive']) {
+      const style = await page
+        .getByRole('button', { name, exact: true })
+        .first()
+        .evaluate((button) => {
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--text-secondary)';
+          button.append(probe);
+          const muted = getComputedStyle(probe).color;
+          probe.remove();
+          const cs = getComputedStyle(button);
+          const icon = button.querySelector('svg');
+          return {
+            padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft],
+            iconIsMuted: icon !== null && getComputedStyle(icon).color === muted,
+          };
+        });
+      expect(style.padding, `${name} padding`).toEqual(['0px', '0px', '0px', '0px']);
+      expect(style.iconIsMuted, `${name} icon colour is --text-secondary`).toBe(true);
+    }
+
+    // Keyboard focus shows the visible label; Escape closes it and keeps focus on the button.
+    await page.getByRole('link', { name: 'Edit' }).first().focus();
+    await page.keyboard.press('Tab');
+    await expect(duplicate).toBeFocused();
+    const tip = page.getByRole('tooltip');
+    await expect(tip).toHaveText('Duplicate');
+    await page.keyboard.press('Escape');
+    await expect(tip).toHaveCount(0);
+    await expect(duplicate).toBeFocused();
+
+    // In forced colours the filled label keeps an outline of its own.
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(tip).toHaveText('Duplicate');
+    expect(await tip.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('1px');
   });
 });

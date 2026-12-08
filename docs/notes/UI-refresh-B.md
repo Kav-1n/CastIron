@@ -22,12 +22,13 @@ after A merges into integration. Leaving it out keeps this review diff to `featu
 ## Files changed (against the merged base `c706f2d`)
 | File | Change |
 |---|---|
-| `features/training/components/look.ts` (new) | Shared class recipes: `CAPS_LABEL`, `PAGE_TITLE`, `CARD`, `BAND`, `INTERACTIVE`, `ROW`, `ROW_LIST`, `ROW_META`, `CHIP`, `ICON_ACTION`, `TIP` |
+| `features/training/components/look.ts` (new) | Shared class recipes: `CAPS_TYPE`, `CAPS_LABEL`, `PAGE_TITLE`, `CARD`, `BAND`, `INTERACTIVE`, `ROW`, `ROW_LIST`, `ROW_META`, `CHIP`, `TIP` (fix round 1: `ICON_ACTION` replaced by `IconAction`) |
+| `features/training/components/IconAction.tsx` (new, fix round 1) | A 44×44 `IconButton` with a muted icon and a React Aria `Tooltip` label (hover, keyboard focus, Escape) |
 | `logger/ExerciseSlotCard.tsx` | B1: banded header, wrapping name, caps micro-header, single-row footer (Add set, then Warm-ups and Plates), focused card with an accent border plus a 2 px inset outline (a thickness cue, not colour alone) |
 | `logger/SetRow.tsx`, `logger/setRow.css` | B2: sunken 44 px cells with a control border; completed row with a 3 px success bar, soft fill and raised cells; reflow stages 0–3 unchanged |
 | `logger/WorkoutKpiStrip.tsx` (new), `logger/workoutKpis.ts` (new), `logger/WorkoutKpiStrip.test.tsx` (new) | B4: sticky Duration, Volume and Sets strip; volume through the same helper as the finish summary; duration tick isolated in `ElapsedValue` |
 | `logger/WorkoutNameField.tsx` (new) | The header name as an auto-growing textarea that wraps (never truncates), active and completed; the re-fit after a resize waits one animation frame, which stops WebKit's "ResizeObserver loop" page error |
-| `logger/WorkoutLoggerPage.tsx` | Header and strip layout, tighter vertical rhythm for B3; the header actions may shrink and wrap, so with 200% text the share label wraps instead of widening the page; the wake-lock status is a small sun glyph with sr-only text and a tooltip (the words wrapped the subtitle on iPhone and cost a set row); P2a Issue 1 |
+| `logger/WorkoutLoggerPage.tsx` | Header and strip layout, tighter vertical rhythm for B3; the header actions may shrink and wrap, so with 200% text the share label wraps instead of widening the page; the wake-lock status is the visible words "Screen awake" after "Today" (fix round 1; it was a sun glyph); P2a Issue 1 |
 | `logger/copy.ts` | Copy for the strip, the name field and the wake-lock status |
 | `logger/FinishSummarySheet.tsx` | Hairline metrics cells that wrap (three across normally, stacked with 200% text; a fixed three-column grid clipped the caps labels), the Strength Score hint breaks a long word only when it cannot fit, caps labels, raised PR and Strength sections, success-coloured PR badges; the scroll region and `max-h` workaround untouched (B8) |
 | `logger/AddExerciseSheet.tsx`, `logger/PlateCalculatorSheet.tsx` | B5 restyle (AddExerciseSheet re-run through Prettier) |
@@ -60,8 +61,9 @@ controls" aside), after that aside renders and the network is idle.
 | Part B, iphone-webkit | **6** |
 
 WebKit first showed 5: it holds the screen wake lock (Chromium in the test does not), and the words " · Wake lock on"
-wrapped the date line under the name onto a second line, making the sticky header 14 px taller. The status is now a
-12 px sun glyph with the same words for screen readers and as a tooltip, so a real iPhone gets the 6 rows too.
+wrapped the date line under the name onto a second line, making the sticky header 14 px taller. Fix round 1 shows
+"Today · Screen awake" in words on one line, and the test now holds the lock in both projects, so both count 6 rows
+with the status showing (details under "Fix round 1").
 
 Targets and type stay at the rules (44 px cells, the caps scale). A 7th row needs one of these; both are product calls,
 so I left them out:
@@ -70,6 +72,7 @@ so I left them out:
 2. Fold the rest row into the exercise band (a deviation from B1, which puts it under the band).
 
 ## Bundle
+Fix round 1 moves this to **183.04 KB (+0.04)**; see "Fix round 1" for the figures and the reason. Round 1 figures:
 `npm run check:bundle`: initial route **183.00 KB gzip (raw 542.97 KB), against the merged base `c706f2d` at
 183.00 KB gzip (raw 542.97 KB): +0.00**. PASS (cap +0.3). The base was measured from a clean `git archive` build of
 `c706f2d`; the earlier base `b1eeb3a` was also 183.00.
@@ -78,7 +81,7 @@ Lazy chunks, gzip KB:
 
 | Chunk | Base `c706f2d` | Part B |
 |---|---|---|
-| WorkoutLoggerPage JS | 34.10 | 35.73 |
+| WorkoutLoggerPage JS | 34.10 | 35.73 (stale: the reviewer measured 35.99; fix round 1: 35.82) |
 | WorkoutLoggerPage CSS | 0.94 | 1.05 |
 | TrainHubPage | 4.81 | 5.01 |
 | HistoryPage | 3.80 | 3.95 |
@@ -179,16 +182,94 @@ Every command ran from the repo root after the bash environment line in `AGENTS.
 
 Left as asked: Issue 3 (ActiveWorkoutBar, Part A's) and the optional Undo transaction in `ExerciseSlotCard`.
 
+## Fix round 1
+Answers the review `docs/notes/UI-refresh-B-review.md` (branch `Kav1n/ui-refresh-b-review`, verdict FIX NEEDED, 9
+issues). First merged the integration branch at `dbb8740` as `248fd1c`: no conflicts, `dbb8740` touched no training
+file, the lockfile did not change, `npm run data:ensure` ran clean.
+
+Every check below was **broken and reverted**: the fix was undone in the source, the app rebuilt, the named test run on
+`desktop-chromium`, then the source restored and rebuilt. The failure each break produced is in the last column.
+
+| # | Issue | Fix | Guard | Break → failure |
+|---|---|---|---|---|
+| 1 | Wake-lock status was a 12 px sun glyph with a `title` | The header line reads "Today · Screen awake": the relative day word for today's workout (else the date heading) plus the status in visible words, the same idea as the Settings switch "Screen wake lock". `SunMedium` removed; copy `LOGGER_COPY.wakeLockOn` | Rows test holds the lock in both projects (a `navigator.wakeLock` stub) and polls `headerShowsText('Screen awake')`: every box from the text up to the header must be at least 40 px wide, so sr-only text or a tooltip fails | Status back in `sr-only` → `Expected: true, Received: false` (10 s poll timeout) |
+| 2 | KPI Duration lost its accent colour (`text-fg` in `VALUE` won by stylesheet order) | `VALUE` has no colour; Duration adds `text-accent-text`, Volume and Sets `text-fg`; labels use `CAPS_LABEL` | New test, light and dark: the three `dd` colours equal the resolved `[--accent-text, --text-primary, --text-primary]` | `text-fg` back in `VALUE` → Duration `rgb(20, 24, 31)` instead of `rgb(84, 59, 168)` (light), `rgb(241, 244, 248)` instead of `rgb(202, 188, 252)` (dark) |
+| 3 | `px-0`, `text-fg-muted`, `rounded-[8px]` passed to `ui/Button` were dropped by the cascade | Routine icon actions are `IconAction` (plain `IconButton`, the colour on the icon); the `rounded-[8px]` overrides on Button (RoutinesPage Start, ProgramsPage) are gone; the Edit link uses `--radius-md` like Button; ExerciseSlotCard Add set passes only `flex-[1_1_7rem]` | New test: Duplicate, Folder and Archive have `0px` padding on all sides and an svg colour equal to the resolved `--text-secondary` | Old ghost `Button` with `px-0 rounded-[8px] text-fg-muted` → padding `[0px, 12px, 0px, 12px]` |
+| 4 | A name longer than two lines showed line-3 ascenders in the bottom padding | Past two lines `WorkoutNameField` sets `data-clamped`: the padding becomes margin and the box is exactly two lines plus borders (`clientHeight` 47 px at 390: two 23.4 px lines, rounded) | The 320 px reflow test: the clamped field has `0px` top and bottom padding, `clientHeight − 2 × line-height` in [0, 1.5), and scrolls inside itself | Padding swap removed → padding `[5px, 5px]` (with item 5 also broken) instead of `[0px, 0px]` |
+| 5 | Name field 36 px tall | `min-h-[44px]`, `py-[9px]` | New test: the field is at least 44 px tall at 390 and 320 | `min-h-[36px] py-[5px]` → `nameHeight: false` at 390 |
+| 6 | Tooltip had no forced-colours edge and no Escape; phone showed the selection ring | `IconAction` uses React Aria `TooltipTrigger`/`Tooltip` (opens on hover after 300 ms and on keyboard focus, closes on Escape, `aria-describedby`); `TIP` adds `forced-colors:border forced-colors:border-[CanvasText]`; the selected card's accent border and outline are `lg:` only | Icon test: Tab to Duplicate shows the tooltip, Escape removes it and keeps focus, forced colours give a `1px` border; the first card has no accent border and no outline at 390, both at 1440 | Selection classes without `lg:` → `outline: "solid"` at 390 instead of `"none"` |
+| 7 | `kg` and Finish wrapped to a second row at 320 for short names | Name group basis `flex-[1_1_7.5rem]` | New test: at 320 the Finish and unit buttons start above the name field's bottom edge | `flex-[1_1_10rem]` → `finishOnNameRow: false, unitOnNameRow: false` |
+| 8 | Caps literals outside `look.ts`; stale logger chunk figure | `CAPS_TYPE` in `look.ts` (size, weight, case, tracking); `CAPS_LABEL` and `CHIP` build on it; the KPI strip uses `CAPS_LABEL`; the ProgramsPage "Active" badge uses `CAPS_TYPE`; `setRow.css` points to it; the figures are updated below | Lint, typecheck, unit tests, shots (no visual change intended) | — (no behaviour) |
+| 9 | 200% text check could read the layout before WebKit settled | The 200% header check and the finish-sheet check are `expect.poll` over the whole report | Both pass on both projects | Not a deterministic break. For the record, removing `flex-wrap` from the header actions row still passes both checks: the 7.5rem name basis and the wrapping parent already reflow it, so that `flex-wrap` is belt and braces |
+
+**B8 swap checklist** (literal values to replace with Part A's tokens): `CAPS_TYPE` in `components/look.ts`, and the
+`.set-list-header` font size and letter spacing in `logger/setRow.css`. `docs/design/screens/train.md` lists the same.
+
+**className sweep.** A script listed every top-level `className` passed to a `ui/` component in the training files
+changed against integration. After the fixes no remaining one conflicts with the component's own utilities
+(`LoadingSkeleton` size, `TextField` flex sizing, Button `flex-[1_1_7rem]`). One conflict predates Part B and is not
+in my diff: `RoutinesPage` passes `lg:grid-cols-[340px_minmax(0,1fr)]` to `SplitPane variant="sidebar-detail"`, which
+sets its own `lg:grid-cols-[260px_minmax(0,1fr)]`; which one wins depends on stylesheet order. Fixing it needs a
+`ui/SplitPane` prop (Part A), so it is a follow-up for B8.
+
+**Measurements** (wake lock held, identical on Chromium and WebKit):
+- 390×844, "Upper A": the name field is 44 px; header bottom 119 px; set rows end at 290, 338, 386, 434, 668, 716 px;
+  the fold (Part A's session controls) is at 718 px. **6 rows, with only 2 px to spare**: any extra header height costs
+  the 6th row. The header line "Today · Screen awake" is one line (14.4 px).
+- 320 px: `kg` and Finish stay on the name row; the header line wraps to two lines (28.8 px).
+- 390, the long test name ("Heavy upper body day with paused bench and accessory supersets"): clamped to two lines, padding 0, margin 9 px, `clientHeight` 47 px; header bottom 142 px.
+
+**Bundle.** `npm run check:bundle`: **183.04 KB gzip (raw 543.13 KB)**, +0.04 over the 183.00 base, within the
++0.3 cap. The Tooltip code itself is in the lazy RoutinesPage chunk. The initial `Button` chunk grew 139 raw bytes
+because it now exports five internal React Aria bindings it already contained (focus-visible and `FocusableProvider`
+helpers) for the lazy chunk's Tooltip to import. I kept React Aria's Tooltip over a hand-made CSS tip: it gives Escape,
+hover delay, focus, `aria-describedby` and edge-aware placement at 200% text, which the review asked for (SC 1.4.13),
+and the routines route stays lazy as the review allowed.
+
+| Chunk (Vite gzip KB) | Base `c706f2d` | Round 1 | Fix round 1 |
+|---|---|---|---|
+| WorkoutLoggerPage JS | 34.10 | 35.99 (reviewer's build) | 35.82 |
+| WorkoutLoggerPage CSS | 0.94 | 1.05 | 1.05 |
+| RoutinesPage | 4.14 | 4.25 | 6.13 (React Aria Tooltip) |
+| ProgramsPage | 2.42 | 2.46 | 2.43 |
+| look | — | — | 0.45 |
+| index CSS | 14.64 | 15.32 | 15.41 |
+
+**Pre-existing WebKit failure, not Part B's.** On `iphone-webkit`, "[TR-3] the logger passes axe in forced colours"
+fails on a colour-contrast violation in Part A's tab bar: the current Train link (`a[aria-current=page]`) is white on
+`#3484e4`, 3.77:1, WebKit's forced-colours Highlight/HighlightText pair. It fails the same way on `248fd1c` (the
+integration merge before any fix round 1 code; checked by stashing, rebuilding and running). The file is in `app/`,
+which I may not edit; it belongs to Part A or B8.
+
+**Commands and results** (fix code, `desktop-chromium` unless named):
+| Command | Result |
+|---|---|
+| `npm run typecheck` | PASS |
+| `LINT_BASE=dbb8740 npm run lint:changed`; `npx eslint e2e/ui-refresh-training.spec.ts` | PASS (32 files); PASS |
+| Vitest: training-logger, training-ui, training-fixround, `logger/`, `routines/`, `programs/`, `progression/b6b2-integration`, `share/` | 13 files, 130 tests PASS |
+| `npm run build`, `npm run check:bundle` | PASS, 183.04 KB |
+| `e2e/ui-refresh-training.spec.ts`, desktop-chromium | 15 passed |
+| `e2e/ui-refresh-training.spec.ts`, iphone-webkit (`nice -n 10`) | 14 passed, 1 failed: the pre-existing forced-colours tab-bar contrast above |
+| `e2e/training-logger.spec.ts`, `training-routines.spec.ts`, `training-programs.spec.ts` | 5, 2 and 6 passed |
+
 ## Screenshots
 `.shots/UI-refresh/B/after/` (not committed), with `before/` from BASE and `contact-sheet.png`. Light and dark at
 390×844 and 1440×900 for: logger, logger scrolled, train hub, routines, routine detail, programs, program detail,
 history, plate calculator, add exercise, finish summary; plus forced colours and 320 px for the logger and a long-name
 logger.
 
+Fix round 1 retook the logger (390, 1440 and 320 px, light, dark and forced colours), the long-name logger and the
+routines list, with the wake lock held, and rebuilt `contact-sheet.png`:
+- `after/logger-390x844-light.png`: "Today · Screen awake" under the name, Duration in the accent colour.
+- `after/logger-320x700-light.png`: `kg` and Finish on the name row; the header line wraps.
+- `after-long/logger-390x844-dark.png` (and `-light`): the long name clamped to two clean lines.
+- `after/routines-390x844-light.png`: no selection ring on the phone; muted icon actions.
+
 ## Open issues and follow-ups
 - **Rows above the fold:** 6 against a target of 7 (Chromium and WebKit); the two options above need a product call.
+  Since fix round 1 the 6th row clears the fold by only 2 px (see "Fix round 1").
 - **Finish summary muscle map at 200% text:** its figures overflow the sheet in this branch; UI-muscles fixes that with its container query, so my 200% test hides the map. Remove that line in B8 once UI-muscles is in.
-- **index CSS +0.68 KB** (not counted by `check:bundle`).
+- **index CSS +0.77 KB** after fix round 1 (not counted by `check:bundle`).
 - **Exercise detail at 200% text:** the back link overlaps the title at 390 and 320 px; fixed with the detail restyle
   after UI-muscles.
 - **B5 exercise library and detail, B6 glyph discs:** wait for UI-glyphs, UI-muscles and Kavin's OK.
@@ -207,3 +288,5 @@ On `Kav1n/ui-refresh-b`, pushed to `origin/Kav1n/ui-refresh-b`:
 - `aa0b2d8` KPI strip volume through CH-1's `computeSessionTotals`.
 - `dd2e633` WebKit header row, ResizeObserver loop, finish summary at 200% text.
 - `2dc25b9` and the commit after it: this note.
+- `248fd1c` merge of the integration branch at `dbb8740` (fix round 1).
+- `967edf8` fix round 1 code; `be9d5f7` and `bb2ec04` fix round 1 tests; `ff37988` and the commit after it: this section.

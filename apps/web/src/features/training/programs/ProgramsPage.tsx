@@ -12,7 +12,7 @@ import { Card } from '@/ui/Card';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { pushToast } from '@/ui/Toast';
 import { GymSwitcher } from '../components/GymSwitcher';
-import { CAPS_LABEL, CARD, PAGE_TITLE, ROW, ROW_LIST } from '../components/look';
+import { CAPS_LABEL, CAPS_TYPE, CARD, PAGE_TITLE, ROW, ROW_LIST } from '../components/look';
 import { useGyms, useSubstitutionLookup } from '../gyms';
 import { PROGRAM_COPY } from '../progression/copy';
 import { useActiveProgram, usePrograms, useRoutines } from '../routines/data';
@@ -128,7 +128,9 @@ export function ProgramsPage() {
                   title={activeProgram.name}
                   headingLevel={2}
                   headerAction={
-                    <span className="inline-flex items-center rounded-[var(--radius-sm)] bg-accent-soft px-2 py-0.5 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-accent-text">
+                    <span
+                      className={`inline-flex items-center rounded-[var(--radius-sm)] bg-accent-soft px-2 py-0.5 ${CAPS_TYPE} text-accent-text`}
+                    >
                       Active
                     </span>
                   }
@@ -234,7 +236,6 @@ export function ProgramsPage() {
                         <Button
                           variant={ev.offered ? 'primary' : 'secondary'}
                           size="sm"
-                          className="rounded-[8px]"
                           isDisabled={!ev.offered}
                           onPress={() => {
                             void navigate({

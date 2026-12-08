@@ -12,8 +12,8 @@ export const LOGGER_COPY = {
   finishOtherFailed: (workoutName: string): string => `Could not finish “${workoutName}”.`,
   /** Error toast naming the workout that could not be discarded. */
   discardOtherFailed: (workoutName: string): string => `Could not discard “${workoutName}”.`,
-  /** Header status while the screen wake lock is held: sr-only text and tooltip of the sun glyph. */
-  wakeLockOn: 'Wake lock on',
+  /** Visible header status while the screen wake lock is held (Settings: "Screen wake lock"). */
+  wakeLockOn: 'Screen awake',
   /** Name used when the other workout has no name. */
   unnamedWorkout: 'Workout',
   /** Exercise card subtitle: primary muscle and equipment, e.g. "Chest · Barbell" (UI-refresh B1). */
