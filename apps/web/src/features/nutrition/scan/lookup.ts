@@ -168,7 +168,13 @@ async function readManifest(fetchFn: typeof fetch): Promise<ManifestBase> {
     const json: unknown = await response.json();
     const upc = (json as { upc?: { baseUrl?: unknown } } | null)?.upc;
     const base = upc?.baseUrl;
-    return typeof base === 'string' && base.startsWith('/') && base.endsWith('/') ? base : null;
+    return typeof base === 'string' &&
+      base.startsWith('/') &&
+      !base.startsWith('//') &&
+      !base.includes('\\') &&
+      base.endsWith('/')
+      ? base
+      : null;
   } catch {
     return null;
   }

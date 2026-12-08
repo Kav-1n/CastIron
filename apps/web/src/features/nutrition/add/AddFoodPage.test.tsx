@@ -578,6 +578,31 @@ describe('nutrition/AddFoodPage multi-add', () => {
     expect(screen.getByRole('textbox', { name: 'Calories (kcal)' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Quick Add' })).toBeChecked();
   });
+
+  it('uses singular announcements for 1 food ready and 1 line needing a fix', async () => {
+    const user = userEvent.setup();
+    const { unmount } = await openMultiAdd(user);
+    await user.type(screen.getByRole('textbox', { name: 'Foods' }), '150 g chicken');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await screen.findAllByTestId('multi-add-line');
+    expect(announcePolite).toHaveBeenCalledWith('1 food ready to add');
+    unmount();
+
+    vi.mocked(announcePolite).mockClear();
+    const second = await openMultiAdd(user);
+    await user.type(screen.getByRole('textbox', { name: 'Foods' }), '150 g chicken{Enter}mystery');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await screen.findAllByTestId('multi-add-line');
+    expect(announcePolite).toHaveBeenCalledWith('1 of 2 foods ready. 1 needs a fix.');
+    second.unmount();
+
+    vi.mocked(announcePolite).mockClear();
+    await openMultiAdd(user);
+    await user.type(screen.getByRole('textbox', { name: 'Foods' }), 'mystery{Enter}other');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await screen.findAllByTestId('multi-add-line');
+    expect(announcePolite).toHaveBeenCalledWith('0 of 2 foods ready. 2 need a fix.');
+  });
 });
 
 describe('nutrition/AddFoodRoute', () => {

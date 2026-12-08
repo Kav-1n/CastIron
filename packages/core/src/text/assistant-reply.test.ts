@@ -668,6 +668,8 @@ describe('line types', () => {
     'Total 650',
     'Total',
     'Estimated total: 650 g',
+    'Estimated ~ total: 650 g',
+    'About roughly ~ total 400 g',
     'Approximately total – 650 g',
     'Grand total: 650 g',
     'Meal total 650 g',
@@ -1006,6 +1008,10 @@ describe('running time on the longest answer (no regex may backtrack quadratical
     '. a 1 g a': `${repeated('.', FULL - 7)}a 1 g a`,
     'energy 1 repeated': repeated('energy 1 '),
     'energy then spaces': `energy${repeated('\u00a0', FULL - 9)}1 a`,
+    // P1: TOTAL_FIRST_WORD outer repetition capped at {0,4} so long hedge/tilde runs never drop JSC YARR to its interpreter.
+    'fenced ≈ a': block(`${repeated('≈', FULL - 10)}a`),
+    '≈ a': `${repeated('≈', FULL - 1)}a`,
+    'fenced ~ a': block(`${repeated('~ ', FULL - 10)}a`),
   };
   // Linear before and after; a guard that the inputs themselves are not what makes the others slow.
   const linearAlways: Record<string, string> = {

@@ -15,7 +15,14 @@ import { Checkbox } from '@/ui/Switch';
 import { SplitPane } from '@/ui/SplitPane';
 import { announcePolite, pushToast } from '@/ui/Toast';
 import { buildCheckInInput } from './checkInInput';
-import { LOW_BMI_NOTICE, READ_ONLY_NOTICE, UNDER_18_NOTICE, WB6_DISCLAIMER } from './copy';
+import {
+  BELOW_BMR_NOTICE,
+  LOW_BMI_NOTICE,
+  READ_ONLY_NOTICE,
+  UNDER_18_NOTICE,
+  WARNING_COPY,
+  WB6_DISCLAIMER,
+} from './copy';
 import { ProfileFields } from './fields/ProfileFields';
 import { assessProfile, profileDraftFromSettings, type ProfileDraft } from './fields/profile';
 import {
@@ -81,14 +88,6 @@ const UNSAFE_COPY: Readonly<Record<UnsafeReason, string>> = {
     'While pregnant or breastfeeding, energy targets can’t go below the formula estimate, so Castiron didn’t save this. Raise your energy target to save.',
   adaptiveOnly: 'Keeping your current targets only works in Adaptive mode.',
 };
-const BELOW_BMR_NOTICE =
-  'This target is lower than the energy your body uses at rest. Consider a higher target or talk to a clinician.';
-
-const WARNING_COPY = {
-  macroEnergyMismatch: "Your protein, carbs and fat don't add up to your energy target.",
-  proteinBelowMinimum: 'Your protein is below the usual minimum for your body weight.',
-  fatBelowMinimum: 'Your fat is below the usual minimum for your energy target.',
-} as const;
 
 /**
  * The draft after the guards: under 18 is Off, pregnancy or lactation is Maintain, Numbers-light is Maintain (the mode

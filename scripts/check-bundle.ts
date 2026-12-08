@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -7,7 +7,11 @@ export const MAX_INITIAL_GZIP_BYTES = 200 * 1024;
 /**
  * Maximum gzip bytes that Vite's `__vite__mapDeps` / `m.f=[...]` lazy-import preload lists may occupy across all
  * initial-route JS chunks (BND-preload). `apps/web/vite.config.ts` drops `hostType === 'js'` preload lists while
- * keeping `index.html` `<link rel="modulepreload">` tags (`hostType === 'html'`), so the expected cost is 0 B.
+ * keeping `index.html` `<link rel="modulepreload">` tags (`hostType === 'html'`), so JS preload lists cost 0 B.
+ * The budget is 1 KB (1024 B) rather than 0 B to leave headroom for the handful of lazy-route `.css` filenames Vite's
+ * `vite:build-import-analysis` intentionally re-appends to `m.f=[...]` (e.g. `WorkoutLoggerPage-*.css`, ~0.08 KB
+ * gzip) so lazy routes never FOUC, while still failing loudly if JS preload lists regress (5.54 KB gzip before
+ * BND-preload, growing by ~1 KB per lazy route).
  */
 export const MAX_INITIAL_PRELOAD_GZIP_BYTES = 1024;
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,6 +37,30 @@ export const FORBIDDEN_INITIAL_MODULES: readonly { readonly what: string; readon
       re: /(^|\/)(packages\/core|node_modules\/@castiron\/core)\/src\/schema\/tables\//,
     },
   ];
+
+/**
+ * Lazy-only stylesheets that must stay out of `index.html` and out of initial-route `__vite__mapDeps` lists, while
+ * remaining referenced by their lazy chunk's `__vite__mapDeps` list so Vite still preloads them before execution
+ * (no FOUC; BND-preload review issue 2).
+ */
+export const LAZY_ONLY_CSS: readonly { readonly what: string; readonly re: RegExp }[] = [
+  { what: "BodyPage's uPlot CSS", re: /^assets\/uPlot-.*\.css$/ },
+];
+
+/** Extracts `<link rel="stylesheet" href="...">` paths from index.html, normalized without a leading `/`. */
+export function findHtmlStylesheets(html: string): string[] {
+  const paths = new Set<string>();
+  const linkRe = /<link\b[^>]*\brel\s*=\s*["']stylesheet["'][^>]*>/gi;
+  for (const match of html.matchAll(linkRe)) {
+    const hrefMatch = /\bhref\s*=\s*["']([^"']+)["']/i.exec(match[0]);
+    const href = hrefMatch?.[1];
+    if (href && !href.startsWith('http://') && !href.startsWith('https://')) {
+      const clean = (href.split(/[?#]/)[0] ?? href).replace(/^\/+/, '');
+      paths.add(clean);
+    }
+  }
+  return [...paths].sort();
+}
 
 /** Extracts `<script ... src="...">` and `<link rel="modulepreload" ... href="...">` paths from index.html. */
 export function findHtmlEntryScripts(html: string): string[] {
@@ -185,7 +213,7 @@ export function largestModules(modules: readonly InitialModule[], count: number)
 }
 
 const VITE_MAP_DEPS_DECL_RE =
-  /const __vite__mapDeps=\(i,m=__vite__mapDeps,d=\(m\.f\|\|\(m\.f=\[[^\n]*?\]\)\)\)=>i\.map\(i=>d\[i\]\);\n?/g;
+  /const __vite__mapDeps=\(i,m=__vite__mapDeps,d=\(m\.f\|\|\(m\.f=(\[[^\n]*?\])\)\)\)=>i\.map\(i=>d\[i\]\);\n?/g;
 const VITE_MAP_DEPS_CALL_RE = /__vite__mapDeps\(\[[0-9,\s]*\]\)/g;
 
 /**
@@ -202,6 +230,32 @@ export function stripPreloadLists(code: string, chunkName = 'chunk'): string {
     );
   }
   return stripped;
+}
+
+/**
+ * Extracts every asset path listed in Vite's `__vite__mapDeps` (`m.f=[...]`) table(s) for one chunk.
+ * Validates the declaration shape through {@link stripPreloadLists} so any Vite output-format change fails loudly.
+ */
+export function extractPreloadDeps(code: string, chunkName = 'chunk'): string[] {
+  if (!code.includes('__vite__mapDeps')) return [];
+  stripPreloadLists(code, chunkName);
+  const deps: string[] = [];
+  for (const match of code.matchAll(VITE_MAP_DEPS_DECL_RE)) {
+    const rawArray = match[1] ?? '';
+    const inner = rawArray.slice(1, -1).trim();
+    if (inner === '') continue;
+    for (const part of inner.split(',')) {
+      const token = part.trim();
+      const strMatch = /^["'`]([^"'`]+)["'`]$/.exec(token);
+      if (!strMatch?.[1]) {
+        throw new Error(
+          `Unrecognized __vite__mapDeps entry "${token}" in ${chunkName}; update extractPreloadDeps in scripts/check-bundle.ts.`,
+        );
+      }
+      deps.push(strMatch[1]);
+    }
+  }
+  return deps;
 }
 
 /** Gzip bytes attributable to Vite's preload-dependency lists in one bundled JS chunk. */
@@ -250,6 +304,82 @@ export function checkInitialPreloadLists(
   };
 }
 
+export interface LazyCssPreloadInput {
+  readonly htmlStylesheets: readonly string[];
+  readonly initialChunks: readonly InitialChunkSource[];
+  readonly allChunks: readonly InitialChunkSource[];
+  readonly emittedCssFiles: readonly string[];
+}
+
+export interface LazyCssPreloadReport {
+  readonly lazyCssFiles: readonly string[];
+  readonly initialJsPreloadDeps: readonly { readonly chunk: string; readonly dep: string }[];
+  readonly leakedHtmlCss: readonly { readonly css: string; readonly what: string }[];
+  readonly leakedInitialCss: readonly {
+    readonly chunk: string;
+    readonly css: string;
+    readonly what: string;
+  }[];
+  readonly unreferencedLazyCss: readonly string[];
+  readonly ok: boolean;
+}
+
+/**
+ * Verifies the CSS preload invariants after `build.modulePreload.resolveDependencies` drops `'js'` deps:
+ * 1. Initial-route `__vite__mapDeps` tables contain only `.css` deps (zero `.js` deps).
+ * 2. {@link LAZY_ONLY_CSS} stylesheets (e.g. BodyPage's uPlot CSS) stay out of `index.html` and initial preload lists.
+ * 3. Every emitted non-initial `.css` asset stays referenced in at least one chunk's `__vite__mapDeps` list so Vite
+ *    still preloads CSS before executing lazy chunks (preventing FOUC).
+ */
+export function checkLazyCssPreloads({
+  htmlStylesheets,
+  initialChunks,
+  allChunks,
+  emittedCssFiles,
+}: LazyCssPreloadInput): LazyCssPreloadReport {
+  const htmlSet = new Set(htmlStylesheets);
+  const lazyCssFiles = emittedCssFiles.filter((file) => !htmlSet.has(file)).sort();
+
+  const leakedHtmlCss: { css: string; what: string }[] = [];
+  for (const css of htmlStylesheets) {
+    const rule = LAZY_ONLY_CSS.find(({ re }) => re.test(css));
+    if (rule !== undefined) leakedHtmlCss.push({ css, what: rule.what });
+  }
+
+  const initialJsPreloadDeps: { chunk: string; dep: string }[] = [];
+  const leakedInitialCss: { chunk: string; css: string; what: string }[] = [];
+  for (const { chunk, code } of initialChunks) {
+    for (const dep of extractPreloadDeps(code, chunk)) {
+      if (!dep.endsWith('.css')) {
+        initialJsPreloadDeps.push({ chunk, dep });
+      }
+      const rule = LAZY_ONLY_CSS.find(({ re }) => re.test(dep));
+      if (rule !== undefined) leakedInitialCss.push({ chunk, css: dep, what: rule.what });
+    }
+  }
+
+  const referencedDeps = new Set<string>();
+  for (const { chunk, code } of allChunks) {
+    for (const dep of extractPreloadDeps(code, chunk)) {
+      referencedDeps.add(dep);
+    }
+  }
+  const unreferencedLazyCss = lazyCssFiles.filter((css) => !referencedDeps.has(css));
+
+  return {
+    lazyCssFiles,
+    initialJsPreloadDeps,
+    leakedHtmlCss,
+    leakedInitialCss,
+    unreferencedLazyCss,
+    ok:
+      initialJsPreloadDeps.length === 0 &&
+      leakedHtmlCss.length === 0 &&
+      leakedInitialCss.length === 0 &&
+      unreferencedLazyCss.length === 0,
+  };
+}
+
 function formatKb(bytes: number): string {
   return `${(bytes / 1024).toFixed(2)} KB`;
 }
@@ -288,6 +418,55 @@ function main(): void {
   if (preloadReport.exceeded) {
     console.error(
       `FAIL: Initial-route preload-dependency lists are ${formatKb(preloadReport.totalGzipBytes)} gzip, exceeding the ${formatKb(MAX_INITIAL_PRELOAD_GZIP_BYTES)} budget (BND-preload; check build.modulePreload in apps/web/vite.config.ts).`,
+    );
+    failed = true;
+  }
+
+  const htmlStylesheets = findHtmlStylesheets(readFileSync(INDEX_HTML, 'utf8'));
+  const assetsDir = join(DIST_DIR, 'assets');
+  const assetEntries = readdirSync(assetsDir).sort();
+  const emittedCssFiles = assetEntries
+    .filter((name) => name.endsWith('.css'))
+    .map((name) => `assets/${name}`);
+  const initialByChunk = new Map(initialChunkSources.map((entry) => [entry.chunk, entry]));
+  const allChunks: InitialChunkSource[] = assetEntries
+    .filter((name) => /\.(?:m?js)$/.test(name))
+    .map((name) => {
+      const chunk = `assets/${name}`;
+      return (
+        initialByChunk.get(chunk) ?? { chunk, code: readFileSync(join(assetsDir, name), 'utf8') }
+      );
+    });
+  const cssReport = checkLazyCssPreloads({
+    htmlStylesheets,
+    initialChunks: initialChunkSources,
+    allChunks,
+    emittedCssFiles,
+  });
+  console.log(
+    `Lazy CSS preloads: ${String(cssReport.lazyCssFiles.length)} emitted (${cssReport.lazyCssFiles.join(', ') || 'none'}); initial HTML CSS: ${htmlStylesheets.join(', ') || 'none'}`,
+  );
+  for (const { chunk, dep } of cssReport.initialJsPreloadDeps) {
+    console.error(
+      `FAIL: Initial-route chunk ${chunk} preloads non-CSS dependency "${dep}" (BND-preload; only lazy CSS deps should remain in __vite__mapDeps).`,
+    );
+    failed = true;
+  }
+  for (const { css, what } of cssReport.leakedHtmlCss) {
+    console.error(
+      `FAIL: Lazy-only stylesheet ${css} (${what}) leaked into index.html <link rel="stylesheet">.`,
+    );
+    failed = true;
+  }
+  for (const { chunk, css, what } of cssReport.leakedInitialCss) {
+    console.error(
+      `FAIL: Lazy-only stylesheet ${css} (${what}) leaked into initial-route chunk ${chunk} preload list.`,
+    );
+    failed = true;
+  }
+  for (const css of cssReport.unreferencedLazyCss) {
+    console.error(
+      `FAIL: Emitted lazy stylesheet ${css} is not referenced by any chunk's __vite__mapDeps list (CSS preloading for lazy chunks may be broken and cause FOUC).`,
     );
     failed = true;
   }

@@ -21,3 +21,12 @@ export const NUMBERS_LIGHT_GOAL_NOTICE =
   'Numbers-light mode is on, so weight and energy goals are off. You can maintain or just track.';
 
 export const READ_ONLY_NOTICE = 'Update Castiron to edit this';
+
+export const BELOW_BMR_NOTICE =
+  'This target is lower than the energy your body uses at rest. Consider a higher target or talk to a clinician.';
+
+export const WARNING_COPY = {
+  macroEnergyMismatch: "Your protein, carbs and fat don't add up to your energy target.",
+  proteinBelowMinimum: 'Your protein is below the usual minimum for your body weight.',
+  fatBelowMinimum: 'Your fat is below the usual minimum for your energy target.',
+} as const;
