@@ -3,6 +3,136 @@
 Worker: Antigravity, Claude Opus (took over from the Claude Sonnet worker, dispatch ctx_30ee17d23a63, at 04:12 UTC).
 Reviewer: Gemini Neon. Branch `Kav1n/ui-glyphs`, on top of the Sonnet snapshot `adc5591`.
 
+## Round 5 (Neon re-review 4 of `f24f0e4`)
+Input: the fourth Neon re-review (lines 408 to 516 of the review note on `Kav1n/ui-glyphs-review`), verdict FIX
+NEEDED: carry, curl and extension FAIL, verticalPull to sharpen, an audit hole (the joint-mouth allowance was
+pair-wide), and stale "back pad" comments for legIsolation. This round redraws the three FAILs, sharpens the pull-up,
+makes the allowance local to each exposed run and fixes the comments. The other twelve glyphs (squat, hinge, lunge,
+horizontalPush, verticalPush, horizontalPull, core, conditioning, mobility, raise, legIsolation, generic) are
+byte-identical to `f24f0e4`, shapes and comment lines alike (only the legIsolation comment text changed). The
+integration branch was not merged. Generator of record: `.shots/UI-glyphs/tools/mix5.mjs` (the twelve PASS shapes
+read straight from the round-4 file, the four new ones from the builders in `cand5.mjs`), spliced into
+`movementGlyphs.ts` by `emit5.mjs` (all gitignored).
+
+### The four changed glyphs
+| Glyph | Review | k | Fill | Round 5 |
+|---|---|---|---|---|
+| verticalPull | sharpen | 0.99 (was 0.96) | 74.2 % | Chin over the bar: the bar's lower edge sits level with the bottom of the head, the bar is 20 units wide with short uprights (6 units) down from its ends, the hands grip wide, the elbows sit low and out with the forearms 70° up to the bar (a W), the legs hang 6° apart. No longer a T: the raise holds its arms level and dumbbells at the ends, the press holds straight arms in a Y high above the head. |
+| carry | FAIL | 0.96 | 74.7 % | Redrawn: elbows out (upper arms 30° below level), forearms nearly straight down (15° off vertical), an open-handle kettlebell (a white window under each hand) hanging clear of joined legs. The outline now drops straight down from the elbows instead of flaring into a cape or skirt. |
+| curl | FAIL | 0.96 (was 0.99) | 74.7 % | Redrawn as the two-arm front curl the review allowed: the upper arms run down and out (55° below level) so the elbows sit at the waist line (elbow y 11.25 against the torso's lower centre at 11.64), the forearms curl up and out 55° in a V, and a level dumbbell sits in each hand beside the head with a clear gap. Distinct from the raise (level straight arms) and the press (straight arms high in a Y). |
+| extension | FAIL | 0.96 | 74.7 % | Redrawn as a cable pushdown in the horizontalPull grammar: a weight-stack column 4 units wide at the right, standing from the top of the canvas to the floor, with its top pulley arm running left to the cable; the cable drops straight to a short handle bar (3.5 wide) in the hand; the upper arm is pinned at the side (75° below level), the forearm presses down and forward (20° below level). |
+
+The curl (V arms, dumbbells beside the head, two legs) and the extension (profile, one leg, a column) no longer share
+the narrow standing pillar of round 4. All four stay inside `k` 0.95 to 1.18 and fill 66 to 75 % of the disc.
+
+Deviations: the curl's elbows are at the waist line rather than below it. With the canon's limbs, dropping them
+further (upper arm 60 to 70°, shoulder set 2.25 to 2.5) brings the elbow within 0.87 to 0.97 units of the thigh or
+gives a hairline torso-arm join, which the audit rejects. Byte saving: the dumbbell outlines of the curl and the
+carry's handles are written with relative `h` and `v` steps where every edge runs level or upright (same nodes,
+fewer bytes), so the largest markup stays under the cap.
+
+### Byte-identity check (`.shots/UI-glyphs/tools/cmp5.mjs`, against `old-r4.ts` = `f24f0e4`)
+```
+squat           SAME 748 B
+hinge           SAME 418 B
+lunge           SAME 541 B
+horizontalPush  SAME 487 B
+verticalPush    SAME 734 B
+horizontalPull  SAME 474 B
+verticalPull    changed 623 B
+carry           changed 715 B
+core            SAME 412 B
+conditioning    SAME 685 B
+mobility        SAME 404 B
+curl            changed 661 B
+extension       changed 488 B
+raise           SAME 704 B
+legIsolation    SAME 625 B
+generic         SAME 120 B
+12 same, 4 changed
+```
+`git diff -U0 f24f0e4 -- movementGlyphs.ts` touches shape lines only in the verticalPull, carry, curl and extension
+entries; the other diff hunks are the header (style and equipment paragraphs) and the five comments named above.
+
+Markup (no size): largest squat 748 B, set 1,843 B gzip-9 (round 4 1,883 B). At 28 px (and at 49 px, the same
+length): largest 771 B, set 1,865 B gzip-9 (round 4 774 B and 1,906 B). Caps 800 B and 3 KB.
+
+### Audit hardening: the joint-mouth allowance is local to each exposed run (`movementGlyphAudit.ts`)
+Round 4 excused every exposed narrow place on a pair once any one crossing of that pair was covered by a third part,
+the run length was the spread of all exposed places, and nothing asked the notch to open out. The review's two
+counter-examples passed: (A) a parallel 1.75 × 1 unit slit covered at one end, (B) an exposed 1 unit slit far from
+the place a third part covers on the same pair. Now `exposedGap` classifies each outline sample as clear (≥ 1.5),
+covered (narrow, the middle of the crossing inside a third part) or exposed, walks the closed outline and judges each
+unbroken run of exposed samples on its own. A run passes only as a joint mouth: it starts right at a covered sample
+and ends at a clear one (contiguous with the cover, open at the other end), widens at every step away from the cover
+by at least the new `MIN_WIDEN` 0.1 unit per unit along the outline, stays at least `MIN_JOIN` 1 wide and runs at
+most `MAX_NOTCH` 2 units. An outline with every sample exposed fails. Messages keep their format.
+
+Fixtures in `movementGlyphs.test.ts`: tapering notch (passes), slow taper (`gap 1.104 between shape 0.0 and shape
+1.0`), the round-4 parallel short notch (now fails, `gap 1.25`), long notch and crack (fail, unchanged), the review's
+A and B (`gap 1 between shape 0.0 and shape 1.0` each).
+
+The hardened rule flags none of the twelve PASS glyphs (nor any round-4 glyph), so nothing was redrawn for it.
+
+Break-and-revert (`.shots/UI-glyphs/tools/br5.mjs`, output `breakrevert-r5.txt`; old = the `f24f0e4` audit):
+```
+A parallel 1.75 x 1.0 slit         old: []  new: ["gap 1 between shape 0.0 and shape 1.0"]
+B disjoint exposed 1.0 slit        old: []  new: ["gap 1 between shape 0.0 and shape 1.0"]
+r4 (all 16 f24f0e4 shapes)         old: []  new: []
+r3 horizontalPull, r3 curl         old and new: gap 1.25 (both still caught)
+now (all 16 round-5 shapes)        old: []  new: []
+partly covered gap                 old and new: gap 1.25
+fully covered gap                  old: []  new: []
+open gap                           old and new: gap 1
+short notch 1.5 u, 1.25 wide       old: []  new: ["gap 1.25 between shape 0.0 and shape 1.0"]
+long notch 2.5 u, 1.25 wide        old and new: gap 1.25
+short crack 1.5 u, 0.75 wide       old and new: gap 0.75
+tapering notch (widens 0.15/unit)  old: []  new: []
+slow taper (widens 0.1/unit)       old: []  new: ["gap 1.104 between shape 0.0 and shape 1.0"]
+```
+Revert: with the `f24f0e4` audit copied over `movementGlyphAudit.ts` (`git diff f24f0e4` on it then empty),
+`movementGlyphs.test.ts` fails 1 of 77 (the negative-fixtures test: `expected [] to deeply equal [ Array(1) ]`, the
+slow taper); with the round-5 audit restored (`cmp` identical) all 77 pass. Output in `revert-r5.txt`.
+
+### Comment nit
+The legIsolation comment in `movementGlyphs.ts` and the header's equipment paragraph named a back pad the drawing
+does not have; the drawing is torso, arm, working leg, hanging leg, seat pad, seat post, base and ankle roller. Both
+now say "a seat pad on a post and a base" (header: "the leg-extension machine adds a base and an ankle roller"), and
+the round-4 table row below no longer mentions a back pad. The header also describes the new pull-up bar (a bar with
+short uprights at its ends) and the pushdown cable (up to the top pulley arm of a weight-stack column).
+`docs/DATA_LICENSES.md`: "poses revised in rounds 4 and 5".
+
+### Checks (targeted; no full CI this round)
+| Check | Result |
+|---|---|
+| Prettier `--check` on the changed source files | clean |
+| `LINT_BASE=bcbc61d npm run lint:changed` | exit 0 (5 files) |
+| `npm run typecheck` | exit 0 |
+| Vitest `movementGlyphs.test.ts`, `MovementGlyph.test.tsx`, `MovementGlyph.integration.test.tsx`, `--maxWorkers=2` | 3 files, 104 tests passed |
+| `npm run build`; `npm run check:bundle` | PASS; initial route 183.00 KB gzip (17.00 KB headroom), unchanged |
+| `ExerciseDetailView-*.js` gzip | 7,169 B (`gzip -6`), 7,160 B (`-9`); round 4 7,231 / 7,207 |
+| Glyph markup | largest 748 B (771 B at 28 or 49 px) of the 800 cap; set 1,843 B gzip-9 (1,865 B at 28 px) of the 3 KB cap |
+| `e2e/training-glyphs.spec.ts` desktop-chromium, `GLYPH_SHOT_SCHEME=light` then `dark`, `--workers=1`, nice, timeout | 4 passed, 4 passed (16 app shots, all md5s unique) |
+| `e2e/training-glyphs.spec.ts` iphone-webkit, `--workers=1` | 3 passed, 1 skipped (the Chromium-only shot test) |
+| `e2e/progress-exercise.spec.ts` desktop-chromium, `--workers=1` | 5 passed |
+
+### Pictures (`.shots/UI-glyphs/`, gitignored; round-4 set moved to `round4-f24f0e4/`)
+- `before-after-1x.png`, `before-after-2x.png`: round 2 (outline) → round 5 (filled) in the 32/40/56 discs, light,
+  dark, increased contrast and forced colours; the four round-5 changes tagged.
+- `changed-r4-r5.png`: only verticalPull, carry, curl and extension, round 4 beside round 5, same sizes and schemes.
+- `contact-sheet-1x.png`, `contact-sheet-2x.png`: every round-5 glyph in its discs, four themes plus forced colours.
+- `lucide-comparison.png`: the glyphs beside the Lucide icons the app uses.
+- `library-list-*` and `library-detail-*` at 1440×900, 390×844 and 200 % text at 390 and 320, light and dark.
+- `CHANGED-round5.txt`: the list of changes.
+I looked at every glyph at 32 px in light, dark, increased contrast and forced colours beside the PASS glyphs: the
+pull-up reads as a figure hanging from a framed bar (W arms) and no longer as a T; the carry drops straight down with
+two bells at the hands; the curl's V arms and level dumbbells keep it apart from the raise's flat arms and the press's
+high Y; the extension's solid column and top arm read as a cable station beside a standing figure.
+
+### Open issues
+- Curl elbows at the waist line, not lower (canon and audit limit above); for Neon re-review 5 to judge.
+- The extension column runs the full height of the canvas; at 32 px it is the heaviest single shape in the set.
+
 ## Round 4 (Neon re-review 3 of `e1090b3`)
 Input: the third Neon re-review (lines 317 to 403 of the review note on `Kav1n/ui-glyphs-review`), verdict FIX
 NEEDED with 6 FAIL glyphs, 4 WEAK glyphs, a length-scale range that was too wide and an audit hole. This round
@@ -29,7 +159,7 @@ this round. Generator of record: `.shots/UI-glyphs/tools/mix.mjs` (round-4 build
 | curl | FAIL | 0.99 (was 0.96) | 74.2 % | Redrawn: one-arm dumbbell curl from the front, upper arm by the side, forearm curled up and in (about 60°), a level dumbbell in the hand, a white pocket under the arm. Deviation below. |
 | extension | FAIL | 0.96 | 74.7 % | Redrawn: cable pushdown in profile, the elbow clear of the torso in front, the forearm pressing down and forward (20° below level), a vertical cable from the hand to a small centred top bar (3 units wide). Deviation below. |
 | raise | PASS | 0.95 | 74.3 % | Byte-identical. |
-| legIsolation | WEAK | 1.18 (was 1.24) | 69.7 % | Sharpened: a back pad set back from the torso with a gap, the seat on a post that overlaps seat and base, a separate base 1.75 units clear of the resting foot, the working shin raised under an ankle roller, the other leg hanging. |
+| legIsolation | WEAK | 1.18 (was 1.24) | 69.7 % | Sharpened: a seat pad on a post that overlaps seat and base, a separate base 1.75 units clear of the resting foot, the working shin raised under an ankle roller, the other leg hanging (no back pad; round 5 corrected this row and the code comments, which had named one). |
 | generic | PASS | 1 | 72.9 % | Byte-identical. |
 
 Every figure is now 18 to 20.5 units on its larger side (65.6 to 74.7 % of the disc). Standing figures fill 72 to

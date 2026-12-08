@@ -1,7 +1,8 @@
 /**
  * Geometry audit for the filled movement glyphs (test support for `movementGlyphs.test.ts`; the app never
  * imports it). It enforces the construction rules in the header of `movementGlyphs.ts` (redraw round 3,
- * filled silhouettes; round 4 tightened the gap check and lowered the fill floor for floor poses):
+ * filled silhouettes; round 4 tightened the gap check and lowered the fill floor for floor poses; round 5
+ * made the joint-mouth allowance local to each exposed run):
  *
  * - clean outlines: straight lines and circular arcs only (`M L H V A Z`, absolute or relative); every
  *   subpath closed with `Z`; no repeated or redundant node; no segment under {@link MIN_SEGMENT} units;
@@ -14,7 +15,8 @@
  *   gap of at least {@link MIN_GAP} units (1.75 px at the 32 px disc), or overlap properly, with a solid core
  *   at least {@link MIN_JOIN} units across inside both (no hairline join, no parts that merely touch); the
  *   gap is measured all along both outlines, and only where a third part covers it is a narrow place
- *   hidden (round 4), apart from the short mouth of a joint (see {@link MAX_NOTCH});
+ *   hidden (round 4), apart from the mouth of a joint: a short exposed run that starts at the cover and
+ *   opens out at every step (round 5; see {@link MAX_NOTCH} and {@link MIN_WIDEN});
  * - fill and balance: the ink's larger dimension is {@link MIN_EXTENT} to {@link MAX_EXTENT} units (18 units
  *   lets a compact floor pose fill about 66 % of the disc where a standing pose fills 72 to 75 %) and its
  *   bounding box is centred on (12, 12) within half a unit.
@@ -44,6 +46,11 @@ export const MIN_JOIN = 1;
  * 2.3 px at the 32 px disc. A longer narrow run is a slit and fails.
  */
 export const MAX_NOTCH = 2;
+/**
+ * How fast a joint notch must open away from the cover: its width grows by at least 0.1 unit per unit along
+ * the outline at every sample (a parallel slit does not grow, so it fails).
+ */
+export const MIN_WIDEN = 0.1;
 const EPS = 1e-9;
 const ORIGIN: Point = [0, 0];
 
@@ -279,30 +286,42 @@ function covers(polygon: readonly Point[], p: Point): boolean {
   return contains(polygon, p) || boundaryDistance(polygon, p) < 1e-6;
 }
 
+/** What one outline sample sees across the gap: clear, narrow but covered by a third part, or narrow and exposed. */
+const CLEAR = 0;
+const COVERED = 1;
+const EXPOSED = 2;
+type SampleKind = typeof CLEAR | typeof COVERED | typeof EXPOSED;
+
 /**
  * The narrow gap between two parts that do not overlap, if it shows. Every outline point of one part is
- * measured to the other part; a place narrower than {@link MIN_GAP} is hidden when the middle of its
- * narrowest crossing lies inside (or on) a third part, and exposed otherwise. Exposed places are tolerated
- * only as the mouth of a joint: a tapering notch where two limbs run into the torso, like an armpit, that
- * continues under the third part, stays at least {@link MIN_JOIN} wide and runs no more than
- * {@link MAX_NOTCH} units out from under it. A slit (a narrow gap a third part covers at one end but leaves
- * open further along), an uncovered narrow gap and a crack under {@link MIN_JOIN} all fail.
+ * measured to the other part, walking along the outline; a place narrower than {@link MIN_GAP} is hidden
+ * when the middle of its narrowest crossing lies inside (or on) a third part, and exposed otherwise. Each
+ * unbroken run of exposed places along an outline is tolerated only as the mouth of a joint (round 5): a
+ * notch where two limbs run into the torso, like an armpit, so the run must
+ * - start right where the narrow gap goes under a third part (contiguous with a covered crossing),
+ * - end where the gap opens to {@link MIN_GAP} or more,
+ * - widen at every step away from the cover (by at least {@link MIN_WIDEN} per unit along the outline),
+ * - stay at least {@link MIN_JOIN} wide and run no more than {@link MAX_NOTCH} units.
+ * A parallel slit, a slit covered at both ends, a narrow gap a third part covers somewhere else on the same
+ * pair, an uncovered narrow gap and a crack under {@link MIN_JOIN} all fail.
  *
- * Returns the narrowest exposed width when the gap fails, otherwise undefined.
+ * Returns the narrowest exposed width of a failing run, otherwise undefined.
  */
 function exposedGap(p: Part, q: Part, others: readonly Part[]): number | undefined {
   const [px0, py0, px1, py1] = bounds(p.polygon);
   const [qx0, qy0, qx1, qy1] = bounds(q.polygon);
   if (Math.max(qx0 - px1, px0 - qx1, qy0 - py1, py0 - qy1) >= MIN_GAP) return undefined;
-  let narrowest = Infinity;
-  let mouth = false;
-  const exposed: Point[] = [];
+  let failing = Infinity;
   for (const [from, to] of [
     [p, q],
     [q, p],
   ] as const) {
     const toEdges = edges(to.polygon);
-    for (const v of outlineSamples(from.polygon)) {
+    const samples = outlineSamples(from.polygon);
+    const kind: SampleKind[] = [];
+    const width: number[] = [];
+    const mid: Point[] = [];
+    for (const v of samples) {
       let d = Infinity;
       let n = ORIGIN;
       for (const [a, b] of toEdges) {
@@ -310,19 +329,53 @@ function exposedGap(p: Part, q: Part, others: readonly Part[]): number | undefin
         const dm = distance(v, m);
         if (dm < d) [d, n] = [dm, m];
       }
-      if (d >= MIN_GAP - EPS) continue;
-      const mid: Point = [(v[0] + n[0]) / 2, (v[1] + n[1]) / 2];
-      if (others.some((o) => covers(o.polygon, mid))) mouth = true;
-      else {
-        exposed.push(mid);
-        narrowest = Math.min(narrowest, d);
+      const centre: Point = [(v[0] + n[0]) / 2, (v[1] + n[1]) / 2];
+      width.push(d);
+      mid.push(centre);
+      if (d >= MIN_GAP - EPS) kind.push(CLEAR);
+      else kind.push(others.some((o) => covers(o.polygon, centre)) ? COVERED : EXPOSED);
+    }
+    const count = samples.length;
+    const start = kind.findIndex((k) => k !== EXPOSED);
+    if (start < 0) {
+      failing = Math.min(failing, ...width);
+      continue;
+    }
+    // Walk the closed outline once from a sample that is not exposed, collecting runs of exposed samples.
+    for (let step = 1; step <= count; step += 1) {
+      const at = (start + step) % count;
+      if (kind[at] !== EXPOSED || kind[(at - 1 + count) % count] === EXPOSED) continue;
+      const run: number[] = [];
+      let next = at;
+      while (kind[next] === EXPOSED) {
+        run.push(next);
+        next = (next + 1) % count;
       }
+      const before = kind[(at - 1 + count) % count];
+      const after = kind[next];
+      const fromCover = before === COVERED && after === CLEAR;
+      const toCover = before === CLEAR && after === COVERED;
+      const order = toCover ? [...run].reverse() : run;
+      const widths = order.map((i) => width[i] ?? 0);
+      const narrowest = Math.min(...widths);
+      let length = 0;
+      let widens = true;
+      for (let k = 1; k < order.length; k += 1) {
+        const a = mid[order[k - 1] ?? 0] ?? ORIGIN;
+        const b = mid[order[k] ?? 0] ?? ORIGIN;
+        const stretch = distance(a, b);
+        length += stretch;
+        if ((widths[k] ?? 0) - (widths[k - 1] ?? 0) < MIN_WIDEN * stretch - EPS) widens = false;
+      }
+      const mouth =
+        (fromCover || toCover) &&
+        widens &&
+        narrowest >= MIN_JOIN - EPS &&
+        length <= MAX_NOTCH + EPS;
+      if (!mouth) failing = Math.min(failing, narrowest);
     }
   }
-  if (exposed.length === 0) return undefined;
-  const run = Math.max(...exposed.flatMap((a) => exposed.map((b) => distance(a, b))));
-  const notch = mouth && narrowest >= MIN_JOIN - EPS && run <= MAX_NOTCH + EPS;
-  return notch ? undefined : narrowest;
+  return failing === Infinity ? undefined : failing;
 }
 
 /**
