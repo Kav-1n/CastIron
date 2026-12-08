@@ -16,6 +16,7 @@ import { DISABLED_CLASSES } from './controlClasses';
 
 let liveNode: HTMLDivElement | null = null;
 let liveToken = 0;
+let liveUsers = 0;
 
 function ensureLiveRegion(): HTMLDivElement | null {
   if (typeof document === 'undefined') return null;
@@ -29,6 +30,12 @@ function ensureLiveRegion(): HTMLDivElement | null {
     document.body.appendChild(liveNode);
   }
   return liveNode;
+}
+
+function releaseLiveRegion(): void {
+  if (liveUsers <= 0 && liveNode?.isConnected) {
+    liveNode.remove();
+  }
 }
 
 function announceBusy(message: string): number {
@@ -56,12 +63,14 @@ function assignRef(ref: Ref<HTMLButtonElement> | undefined, node: HTMLButtonElem
  * accessible name and triggers axe `role-img-alt` (K33).
  */
 function usePendingButton(
-  isPending: boolean,
+  isPending: boolean | undefined,
   props: Omit<AriaButtonProps, 'className' | 'children'>,
   forwardedRef?: Ref<HTMLButtonElement>,
 ) {
+  const tracksPending = isPending !== undefined;
+  const pending = isPending === true;
   const localRef: RefObject<HTMLButtonElement | null> = useRef(null);
-  const wasPending = useRef(isPending);
+  const wasPending = useRef(pending);
 
   const mergedRef = useCallback(
     (node: HTMLButtonElement | null) => {
@@ -77,7 +86,7 @@ function usePendingButton(
   useLayoutEffect(() => {
     const el = localRef.current;
     if (!el) return;
-    if (isPending) {
+    if (pending) {
       el.setAttribute('aria-busy', 'true');
       el.setAttribute('aria-disabled', 'true');
       el.setAttribute('data-pending', 'true');
@@ -88,15 +97,21 @@ function usePendingButton(
     }
   });
 
-  // Keep the polite live region in the DOM before any press so screen readers register it before
-  // the first busy announcement is written (P2b review minor 4).
+  // Keep the polite live region in the DOM before any press on buttons that track pending state
+  // so screen readers register it before the first busy announcement (P2b review minor 4).
   useEffect(() => {
+    if (!tracksPending) return undefined;
+    liveUsers += 1;
     ensureLiveRegion();
-  }, []);
+    return () => {
+      liveUsers = Math.max(0, liveUsers - 1);
+      releaseLiveRegion();
+    };
+  }, [tracksPending]);
 
   useEffect(() => {
-    const entered = !wasPending.current && isPending;
-    wasPending.current = isPending;
+    const entered = !wasPending.current && pending;
+    wasPending.current = pending;
     if (!entered) return;
     const el = localRef.current;
     const label = el?.getAttribute('aria-label')?.trim() || el?.textContent.trim() || '';
@@ -104,9 +119,9 @@ function usePendingButton(
     return () => {
       if (token === liveToken && liveNode) liveNode.textContent = '';
     };
-  }, [isPending]);
+  }, [pending]);
 
-  if (!isPending) {
+  if (!pending) {
     return { ref: mergedRef, ariaProps: props };
   }
 
@@ -166,12 +181,13 @@ export function Button({
   leadingIcon,
   trailingIcon,
   fullWidth = false,
-  isPending = false,
+  isPending,
   className = '',
   children,
   ref,
   ...rest
 }: ButtonProps) {
+  const pending = isPending === true;
   const { ref: mergedRef, ariaProps } = usePendingButton(isPending, rest, ref);
 
   return (
@@ -181,7 +197,7 @@ export function Button({
       data-ui="control"
       className={`${BASE_BUTTON} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${DISABLED_CLASSES} ${fullWidth ? 'w-full' : ''} ${className}`.trim()}
     >
-      {isPending ? (
+      {pending ? (
         <LoaderCircle className="h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
       ) : leadingIcon ? (
         <span className="inline-flex shrink-0 items-center" aria-hidden="true">
@@ -189,7 +205,7 @@ export function Button({
         </span>
       ) : null}
       <span>{children}</span>
-      {trailingIcon && !isPending ? (
+      {trailingIcon && !pending ? (
         <span className="inline-flex shrink-0 items-center" aria-hidden="true">
           {trailingIcon}
         </span>
@@ -219,7 +235,7 @@ export interface IconButtonProps extends Omit<AriaButtonProps, 'className' | 'ar
 
 export function IconButton({
   variant = 'ghost',
-  isPending = false,
+  isPending,
   className = '',
   children,
   ref,
