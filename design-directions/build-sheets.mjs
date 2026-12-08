@@ -40,6 +40,13 @@ const DIRECTIONS = [
     summary:
       'Warm alabaster #f8f7f4 light & warm obsidian #111110 dark, deep athletic Teal-Slate (#0f6e6e / #3ec4bd), 16px cards + full-pill controls, open Hevy-iOS mobile logger sections, soft ambient elevation.',
   },
+  {
+    slug: 'graphite-lavender',
+    name: "Direction 2 (Lavender Revision): Graphite Lavender",
+    badge: "Kavin's Pick · Castiron Lavender",
+    summary:
+      'Graphite Grid architecture (#f3f5f8 light, #0e1116 deep slate dark, framed 44 px cells, tonal card headers, tighter mobile density) with Castiron Lavender as the action accent (#6046b8 light / #b8a6f8 dark) and Cool Teal on Energy & Strength.',
+  },
 ];
 
 function dataUri(filePath) {
@@ -338,8 +345,9 @@ function buildIndexHtml() {
       </p>
       <nav class="nav-pills" aria-label="Jump to section">
         <a href="#before">Before (Current Dark)</a>
+        <a href="#graphite-lavender">★ Graphite Lavender (Kavin's Pick)</a>
         <a href="#clean-sheet">1 · Clean Sheet</a>
-        <a href="#graphite-grid">2 · Graphite Grid (Recommended)</a>
+        <a href="#graphite-grid">2 · Graphite Grid</a>
         <a href="#tactile-studio">3 · Tactile Studio</a>
       </nav>
     </header>

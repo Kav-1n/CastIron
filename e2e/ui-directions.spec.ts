@@ -676,3 +676,103 @@ test('captures before screenshots, verifies Figtree tnum, and captures all 3 dir
     }
   }
 });
+
+test('captures graphite-lavender (Kavin pick) in light and dark with axe, CSP, and zero third-party checks', async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const origin = baseURL ?? 'http://localhost:4966';
+  const today = localDay();
+  const seedData = buildSeedData(today);
+  const dir = 'graphite-lavender';
+
+  mkdirSync(join(SHOTS_ROOT, dir), { recursive: true });
+
+  for (const theme of THEMES) {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      colorScheme: theme,
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    const thirdParty: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+    page.on('request', (req) => {
+      if (
+        !req.url().startsWith(origin) &&
+        !req.url().startsWith('data:') &&
+        !req.url().startsWith('blob:')
+      ) {
+        thirdParty.push(req.url());
+      }
+    });
+
+    await routeStaticMocks(page);
+    await seedRecords(page, seedData);
+
+    await page.addInitScript(
+      ({ d, t }) => {
+        window.localStorage.setItem('castiron.designDirection', d);
+        window.localStorage.setItem('castiron.designTheme', t);
+      },
+      { d: dir, t: theme },
+    );
+
+    // Real app: Today (390x844)
+    await page.goto(`${origin}/today`);
+    await waitForCatalogReady(page);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByText('Upper Push').first()).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(250);
+    await expectNoAxeViolations(page);
+    await page.screenshot({
+      path: join(SHOTS_ROOT, dir, `today-${theme}.png`),
+      fullPage: false,
+    });
+
+    // Real app: Food Diary (390x844)
+    await page.goto(`${origin}/food/${today}`);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('heading', { name: /^Breakfast/ })).toBeVisible();
+    await page.waitForTimeout(250);
+    await expectNoAxeViolations(page);
+    await page.screenshot({
+      path: join(SHOTS_ROOT, dir, `diary-${theme}.png`),
+      fullPage: false,
+    });
+
+    // Static Hevy-layout mock: Workout Logger (390x844)
+    await page.goto(`${origin}/__directions/logger.html`);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByRole('heading', { level: 1, name: 'Upper Push' })).toBeVisible();
+    await page.waitForTimeout(150);
+    await expectNoAxeViolations(page);
+    await page.screenshot({
+      path: join(SHOTS_ROOT, dir, `logger-${theme}.png`),
+      fullPage: false,
+    });
+
+    // Static Hevy-layout mock: Desktop Today (1440x900)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${origin}/__directions/desktop.html`);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.waitForTimeout(150);
+    await expectNoAxeViolations(page);
+    await page.screenshot({
+      path: join(SHOTS_ROOT, dir, `desktop-${theme}.png`),
+      fullPage: false,
+    });
+
+    expect(thirdParty, `${dir}/${theme} made third-party requests`).toEqual([]);
+    expect(errors, `${dir}/${theme} had console/CSP errors`).toEqual([]);
+    await context.close();
+  }
+});

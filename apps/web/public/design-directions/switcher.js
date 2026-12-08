@@ -1,6 +1,6 @@
 /* Throwaway design-direction switcher for screenshots (strict CSP, zero inline scripts/styles). */
 (() => {
-  const ALLOWED = new Set(['clean-sheet', 'graphite-grid', 'tactile-studio']);
+  const ALLOWED = new Set(['clean-sheet', 'graphite-grid', 'tactile-studio', 'graphite-lavender']);
   const dir = window.localStorage.getItem('castiron.designDirection');
   if (!dir || !ALLOWED.has(dir)) return;
 

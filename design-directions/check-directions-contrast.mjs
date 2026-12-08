@@ -20,6 +20,7 @@ const DIRECTIONS = [
   { slug: 'clean-sheet', name: 'Direction 1: Clean Sheet' },
   { slug: 'graphite-grid', name: 'Direction 2: Graphite Grid' },
   { slug: 'tactile-studio', name: 'Direction 3: Tactile Studio' },
+  { slug: 'graphite-lavender', name: 'Direction 2 (Lavender revision): Graphite Lavender' },
 ];
 
 function stripComments(css) {

@@ -488,8 +488,9 @@ input {
   border-color: transparent;
 }
 
-/* Direction 2: Graphite Grid — structured precision logbook */
-:root[data-direction='graphite-grid'] .kpi-strip {
+/* Direction 2: Graphite Grid & Lavender revision — structured precision logbook */
+:root[data-direction='graphite-grid'] .kpi-strip,
+:root[data-direction='graphite-lavender'] .kpi-strip {
   padding: 0;
   margin: 10px 12px 0;
   border-radius: var(--radius-lg);
@@ -497,16 +498,19 @@ input {
   overflow: hidden;
 }
 
-:root[data-direction='graphite-grid'] .kpi-item {
+:root[data-direction='graphite-grid'] .kpi-item,
+:root[data-direction='graphite-lavender'] .kpi-item {
   padding: 9px 12px;
   border-right: 1px solid var(--border-subtle);
 }
 
-:root[data-direction='graphite-grid'] .kpi-item:last-child {
+:root[data-direction='graphite-grid'] .kpi-item:last-child,
+:root[data-direction='graphite-lavender'] .kpi-item:last-child {
   border-right: 0;
 }
 
-:root[data-direction='graphite-grid'] .kpi-label {
+:root[data-direction='graphite-grid'] .kpi-label,
+:root[data-direction='graphite-lavender'] .kpi-label {
   font-size: 0.6875rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -514,31 +518,36 @@ input {
   color: var(--text-tertiary);
 }
 
-:root[data-direction='graphite-grid'] .kpi-value {
+:root[data-direction='graphite-grid'] .kpi-value,
+:root[data-direction='graphite-lavender'] .kpi-value {
   font-size: 1.0625rem;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
-:root[data-direction='graphite-grid'] .logger-body {
+:root[data-direction='graphite-grid'] .logger-body,
+:root[data-direction='graphite-lavender'] .logger-body {
   gap: 10px;
   padding: 10px 12px 84px;
 }
 
-:root[data-direction='graphite-grid'] .ex-card {
+:root[data-direction='graphite-grid'] .ex-card,
+:root[data-direction='graphite-lavender'] .ex-card {
   padding: 0 0 10px;
   gap: 8px;
   overflow: hidden;
   border-radius: 10px;
 }
 
-:root[data-direction='graphite-grid'] .ex-head {
+:root[data-direction='graphite-grid'] .ex-head,
+:root[data-direction='graphite-lavender'] .ex-head {
   padding: 10px 12px;
   background-color: var(--surface-sunken);
   border-bottom: 1px solid var(--border-subtle);
 }
 
-:root[data-direction='graphite-grid'] .ex-thumb {
+:root[data-direction='graphite-grid'] .ex-thumb,
+:root[data-direction='graphite-lavender'] .ex-thumb {
   width: 40px;
   height: 40px;
   background-color: var(--surface-raised);
@@ -546,53 +555,64 @@ input {
   border-color: var(--border-default);
 }
 
-:root[data-direction='graphite-grid'] .ex-thumb svg {
+:root[data-direction='graphite-grid'] .ex-thumb svg,
+:root[data-direction='graphite-lavender'] .ex-thumb svg {
   width: 24px;
   height: 24px;
 }
 
-:root[data-direction='graphite-grid'] .ex-name {
+:root[data-direction='graphite-grid'] .ex-name,
+:root[data-direction='graphite-lavender'] .ex-name {
   color: var(--text-primary);
   font-size: 0.96875rem;
 }
 
 :root[data-direction='graphite-grid'] .ex-note,
-:root[data-direction='graphite-grid'] .ex-rest-row {
+:root[data-direction='graphite-grid'] .ex-rest-row,
+:root[data-direction='graphite-lavender'] .ex-note,
+:root[data-direction='graphite-lavender'] .ex-rest-row {
   padding: 0 12px;
 }
 
-:root[data-direction='graphite-grid'] .set-table {
+:root[data-direction='graphite-grid'] .set-table,
+:root[data-direction='graphite-lavender'] .set-table {
   padding: 0 8px;
   gap: 4px;
 }
 
-:root[data-direction='graphite-grid'] .set-row {
+:root[data-direction='graphite-grid'] .set-row,
+:root[data-direction='graphite-lavender'] .set-row {
   min-height: 44px;
   border-radius: 6px;
 }
 
-:root[data-direction='graphite-grid'] .set-row.zebra {
+:root[data-direction='graphite-grid'] .set-row.zebra,
+:root[data-direction='graphite-lavender'] .set-row.zebra {
   background-color: transparent;
 }
 
-:root[data-direction='graphite-grid'] .set-row.done {
+:root[data-direction='graphite-grid'] .set-row.done,
+:root[data-direction='graphite-lavender'] .set-row.done {
   border-left: 3px solid var(--status-success);
   padding-left: 1px;
 }
 
-:root[data-direction='graphite-grid'] .set-cell {
+:root[data-direction='graphite-grid'] .set-cell,
+:root[data-direction='graphite-lavender'] .set-cell {
   background-color: var(--surface-sunken);
   border-color: var(--border-subtle);
   min-height: 44px;
   border-radius: 6px;
 }
 
-:root[data-direction='graphite-grid'] .set-row.done .set-cell {
+:root[data-direction='graphite-grid'] .set-row.done .set-cell,
+:root[data-direction='graphite-lavender'] .set-row.done .set-cell {
   background-color: var(--surface-raised);
   border-color: transparent;
 }
 
-:root[data-direction='graphite-grid'] .add-set-btn {
+:root[data-direction='graphite-grid'] .add-set-btn,
+:root[data-direction='graphite-lavender'] .add-set-btn {
   width: calc(100% - 20px);
   margin: 2px 10px 0;
   border-color: var(--border-subtle);
@@ -1365,18 +1385,21 @@ input {
   fill: var(--accent);
 }
 
-/* Direction 2: Graphite Grid — recessed slate sidebar, left accent indicator, inline quick toolbar */
-:root[data-direction='graphite-grid'] .desktop-main {
+/* Direction 2: Graphite Grid & Lavender revision — recessed slate sidebar, left accent indicator, inline quick toolbar */
+:root[data-direction='graphite-grid'] .desktop-main,
+:root[data-direction='graphite-lavender'] .desktop-main {
   padding: 22px 32px 28px;
   gap: 16px;
 }
 
-:root[data-direction='graphite-grid'] .desktop-grid {
+:root[data-direction='graphite-grid'] .desktop-grid,
+:root[data-direction='graphite-lavender'] .desktop-grid {
   grid-template-columns: minmax(0, 1fr) 332px;
   gap: 18px;
 }
 
-:root[data-direction='graphite-grid'] .nav-item.active::before {
+:root[data-direction='graphite-grid'] .nav-item.active::before,
+:root[data-direction='graphite-lavender'] .nav-item.active::before {
   content: '';
   position: absolute;
   left: 0;
@@ -1387,23 +1410,27 @@ input {
   background-color: var(--accent);
 }
 
-:root[data-direction='graphite-grid'] .d2-toolbar {
+:root[data-direction='graphite-grid'] .d2-toolbar,
+:root[data-direction='graphite-lavender'] .d2-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-:root[data-direction='graphite-grid'] .rail-quick-card {
+:root[data-direction='graphite-grid'] .rail-quick-card,
+:root[data-direction='graphite-lavender'] .rail-quick-card {
   display: none;
 }
 
-:root[data-direction='graphite-grid'] .d-card {
+:root[data-direction='graphite-grid'] .d-card,
+:root[data-direction='graphite-lavender'] .d-card {
   padding: 18px 20px;
   gap: 14px;
   border-radius: 10px;
 }
 
-:root[data-direction='graphite-grid'] .preview-thumb {
+:root[data-direction='graphite-grid'] .preview-thumb,
+:root[data-direction='graphite-lavender'] .preview-thumb {
   background-color: var(--surface-sunken);
   color: var(--text-primary);
   border-color: var(--border-default);
@@ -1411,6 +1438,10 @@ input {
 
 :root[data-direction='graphite-grid'] .brand-mark path {
   stroke: var(--macro-energy);
+}
+
+:root[data-direction='graphite-lavender'] .brand-mark path {
+  stroke: var(--accent);
 }
 
 /* Direction 3: Tactile Studio — warm sidebar, full-pill nav & controls, soft ambient cards */

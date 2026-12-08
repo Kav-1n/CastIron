@@ -336,6 +336,90 @@ When to choose an alternative:
 
 ---
 
+## Lavender revision (Kavin's pick, 2026-12-08)
+
+Kavin selected **Direction 2: Graphite Grid** with **Castiron's lavender** as the action accent instead of Steel Blue (`slug: graphite-lavender`, leaving the three original directions unchanged). All structural identity from Graphite Grid stays verbatim: cool mineral light theme (`#f3f5f8` / `#ffffff`), anti-smear deep blue-black dark theme (`#0e1116` / `#171b22`), Figtree Variable typography, recessed `248 px` sidebar with `3 px` left active bar, inline desktop quick-action toolbar, tonal exercise headers, framed `44 px` numeric wells, and tighter mobile set-row density. The ~14 movement-pattern exercise glyphs are confirmed as a separate production task.
+
+### What Changed Against Graphite Grid & Why
+1. **Action accent family → Castiron Lavender:**
+   - **Dark** restores Castiron's exact signature `#b8a6f8` (`--accent`), `#cabcfc` (`--accent-hover` & `--accent-text`), `#9f89f2` (`--accent-pressed`), `#090712` (`--text-on-accent`), `#241d3d` (`--accent-soft`), `#231d3b` (`--surface-selected`), and `#c4b5fd` (`--focus-ring`).
+   - **Light** introduces an AA-hardened deep royal lavender `#6046b8` (`6.85:1` with `#ffffff`, `6.27:1` against `#f3f5f8`), paired with `#5138a6` hover, `#432c91` pressed, `#543ba8` text, `#f0ecfc` soft tint, and `#ede8fb` selected row/nav fill.
+2. **Resolving the Energy Ring & Strength Tier Pill collision → Cool Teal (`#0c877c` / `#2fd4a5`):**
+   - In Graphite Grid, lavender was the quiet secondary colour for `--macro-energy` (Energy ring) and the Strength Score tier pill while Steel Blue handled primary actions. Once lavender becomes the primary action accent across buttons, active nav, links, and `--chart-1`, leaving Energy and Strength lavender would blur data meters into interactive controls and weaken lavender-vs-blue macro separation.
+   - Moving `--macro-energy` (and the Strength tier pill) to **Cool Teal** (`#0c877c` light / `#066960` light HC; `#2fd4a5` dark / `#40e0b2` dark HC) keeps Energy visually distinct from Lavender controls and Cobalt Protein (`#196fd4` / `#3b9aff`), pairs naturally with cool mineral surfaces, and strengthens Machado CVD separation across all four core macros (`minP >= 23.7`, `minD >= 15.3`).
+3. **Charts & Muscle Map series swap:**
+   - `--chart-1` (primary trend / weight EWMA sparkline) becomes **Lavender** (`#542ba6` light, `#391378` light HC, `#b8a6f8` dark, `#c8b8ff` dark HC) and `--chart-2` swaps to **Cobalt Blue** (`#196fd4` light, `#0b4ea3` light HC, `#3b9aff` dark, `#4ca6ff` dark HC). Light `--chart-6` deepens slightly (`#434c57` / `#2f3740` HC) to keep `>= 14.5 ΔE` separation from Cool Teal `--chart-3` under deutanopia.
+   - `--muscle-0..4` shifts from Steel Blue to a 5-step **Lavender ramp** (`#cbc7dc` → `#230e66` light; `#434057` → `#ebe5ff` dark) matching the lavender 7-day sets bars.
+   - `--status-info` remains semantic blue (`#1463c8` light / `#5ca4ff` dark, mirroring Castiron's current `tokens.css`) so informational banners never masquerade as brand actions.
+
+### Token Table (`graphite-lavender` vs. `graphite-grid`)
+*(All unchanged neutral surface, text, border, status-success/warning/danger, nutrition-over, carbs, fat, fiber, water, typography, spacing, and radius tokens match Graphite Grid verbatim; see `apps/web/public/design-directions/graphite-lavender.css`.)*
+
+| Token | Graphite Grid (L / D) | Graphite Lavender Light | Graphite Lavender Light HC | Graphite Lavender Dark | Graphite Lavender Dark HC |
+|---|---|---|---|---|---|
+| `--surface-selected` | `#e8f0fc` / `#162842` | `#ede8fb` | `#eae3fc` | `#231d3b` | `#261d45` |
+| `--focus-ring` | `#1463c8` / `#74b4ff` | `#6046b8` | `#442899` | `#c4b5fd` | `#d6ccff` |
+| `--accent` | `#1463c8` / `#5ca4ff` | `#6046b8` | `#442899` | `#b8a6f8` | `#c8b8ff` |
+| `--accent-hover` | `#1053ab` / `#7ab6ff` | `#5138a6` | `#361e80` | `#cabcfc` | `#dcd1ff` |
+| `--accent-pressed` | `#0d458f` / `#3f91fa` | `#432c91` | `#2a1669` | `#9f89f2` | `#b49eff` |
+| `--accent-soft` | `#e7f0fd` / `#152740` | `#f0ecfc` | `#eae3fc` | `#241d3d` | `#261d45` |
+| `--accent-text` | `#1058b5` / `#7fb9ff` | `#543ba8` | `#3d228c` | `#cabcfc` | `#ddd4ff` |
+| `--text-on-accent` | `#ffffff` / `#070c14` | `#ffffff` | `#ffffff` | `#090712` | `#000000` |
+| `--macro-energy` | `#5c2ea8` / `#c4b2ff` | `#0c877c` | `#066960` | `#2fd4a5` | `#40e0b2` |
+| `--macro-energy-soft` | `#f1edfc` / `#26203d` | `#e4f5f3` | `#dff4f1` | `#102e28` | `#0c2f28` |
+| `--macro-energy-text` | `#4d2491` / `#d4c6ff` | `#07635b` | `#044f48` | `#5ee6be` | `#7ef2d0` |
+| `--macro-protein` | `#1463c8` / `#3b9aff` | `#196fd4` | `#0b4ea3` | `#3b9aff` | `#4ca6ff` |
+| `--chart-1` | `#1463c8` / `#3b9aff` | `#542ba6` | `#391378` | `#b8a6f8` | `#c8b8ff` |
+| `--chart-2` | `#5c2ea8` / `#c4b2ff` | `#196fd4` | `#0b4ea3` | `#3b9aff` | `#4ca6ff` |
+| `--chart-3` | `#0f886b` / `#2fd498` | `#0c877c` | `#066960` | `#2fd4a5` | `#40e0b2` |
+| `--chart-6` | `#677280` / `#99a5b4` | `#434c57` | `#2f3740` | `#99a5b4` | `#a3b1c2` |
+| `--muscle-0..4` | Steel Blue ramp | `#cbc7dc` → `#230e66` | `#beb9d4` → `#140645` | `#434057` → `#ebe5ff` | `#3c3952` → `#ede8ff` |
+
+### Audit Results (`graphite-lavender` — 468 / 468 Checks PASS)
+Verified via `node design-directions/check-directions-contrast.mjs` (`@media (prefers-contrast: more)` and `[data-contrast='more']` property-identical across Light and Dark) and Playwright Chromium (`e2e/ui-directions.spec.ts --grep "graphite-lavender"` → **0 axe-core violations, 0 console/CSP errors, 0 third-party requests** across Light and Dark):
+
+| Key Pair (Foreground / Background) | Role (Min / HC) | Light | Light HC | Dark | Dark HC |
+|---|---|---:|---:|---:|---:|
+| `--text-primary` / `--surface-canvas` | Text (4.5 / 7.0) | 16.29:1 | 21.00:1 | 17.14:1 | 19.93:1 |
+| `--text-primary` / `--surface-selected` | Text (4.5 / 7.0) | 14.86:1 | 16.89:1 | 14.53:1 | 15.62:1 |
+| `--text-on-accent` / `--accent` | Text (4.5 / 7.0) | 6.85:1 | 10.45:1 | 9.37:1 | 11.76:1 |
+| `--text-on-accent` / `--accent-hover` | Text (4.5 / 7.0) | 8.52:1 | 12.69:1 | 11.53:1 | 14.61:1 |
+| `--text-on-accent` / `--accent-pressed` | Text (4.5 / 7.0) | 10.46:1 | 14.82:1 | 6.98:1 | 9.28:1 |
+| `--accent-text` / `--surface-raised` | Text (4.5 / 7.0) | 8.18:1 | 11.63:1 | 9.96:1 | 13.01:1 |
+| `--accent-text` / `--surface-selected` | Text (4.5 / 7.0) | 6.83:1 | 9.35:1 | 9.24:1 | 11.11:1 |
+| `--accent` / `--surface-canvas` | UI (3.0 / 4.5) | 6.27:1 | 10.45:1 | 8.87:1 | 11.15:1 |
+| `--accent` / `--surface-raised` | UI (3.0 / 4.5) | 6.85:1 | 10.45:1 | 8.10:1 | 10.24:1 |
+| `--focus-ring` / `--surface-raised` | UI (3.0 / 4.5) | 6.85:1 | 10.45:1 | 9.35:1 | 12.14:1 |
+| `--macro-energy-text` / `--surface-raised` *(teal)* | Text (4.5 / 7.0) | 7.13:1 | 9.47:1 | 11.13:1 | 13.50:1 |
+| `--macro-energy` / `--surface-raised` *(teal)* | UI (3.0 / 4.5) | 4.40:1 | 6.57:1 | 9.11:1 | 10.91:1 |
+| `--chart-1..6` min vs `--surface-raised` | Chart (3.0 / 4.5) | 4.24:1 | 6.23:1 | 5.96:1 | 7.15:1 |
+| `--muscle-0..4` min adjacent / span | Ramp (1.5 / 3.0) | 1.52 / 9.61 | 1.55 / 9.70 | 1.52 / 8.15 | 1.58 / 9.26 |
+| **CVD Chart 1–6 (min protan / deutan ΔE76)** | `>= 10.0` | **20.2 / 15.4** | **18.1 / 14.5** | **14.1 / 18.7** | **16.3 / 19.0** |
+| **CVD Core Macros (min protan / deutan ΔE76)** | `>= 10.0` | **30.0 / 18.3** | **26.1 / 15.3** | **27.1 / 26.8** | **23.7 / 21.9** |
+
+### Impact on Implementation Hours (vs. Graphite Grid `32–41 h`)
+- **Accent revision delta (`Steel Blue` → `Castiron Lavender`): `0 h`.** Every CSS custom property, HC parity block, and CVD pair drops straight into the exact same token/component architecture with zero extra engineering work.
+- **Splitting out the ~14 movement-pattern glyphs:** The original `32–41 h` Graphite Grid estimate included ~2–3 h inside Workstream 4 (Layout changes) to draw and wire the ~14 movement-pattern SVGs. Because Kavin confirmed those glyphs are a **separate production task**, applying the core `graphite-lavender` UI refresh (with circular placeholder/monogram slots ready for the glyph component) takes **`30–38 h`** (`32–41 h` total when the separate ~2–3 h glyph task is included).
+
+### Exact Screenshot Paths (`graphite-lavender`, gitignored)
+- Mobile Today (390×844, real app):
+  - `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/today-light.png`
+  - `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/today-dark.png`
+- Mobile Workout Logger (390×844, Hevy-layout mock):
+  - `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/logger-light.png`
+  - `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/logger-dark.png`
+- Mobile Food Diary (390×844, real app):
+  - `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/diary-light.png`
+  - `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/diary-dark.png`
+- Desktop Today (1440×900, Hevy-layout mock):
+  - `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/desktop-light.png`
+  - `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/desktop-dark.png`
+- Contact sheet & combined index:
+  - `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/graphite-lavender/contact-sheet.png`
+  - `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions/.shots/directions/index.html`
+
+---
+
 ## Worker Hand-Off Note
 
 - **Outcome:** Succeeded. Designed and verified 3 Hevy-based visual directions in Light & Dark (+ Light HC & Dark HC), captured all 28 screenshots (4 before + 24 direction), generated 3 contact-sheet PNGs and `.shots/directions/index.html`, and wrote this proposal.
