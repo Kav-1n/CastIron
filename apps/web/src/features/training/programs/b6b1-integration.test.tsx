@@ -71,6 +71,7 @@ import { ProgramDetailPage } from './ProgramDetailPage';
 import { ProgramEquipmentNotice } from './ProgramEquipmentNotice';
 import { ProgramOnboardingStep } from './ProgramOnboardingStep';
 import { ProgramsPage } from './ProgramsPage';
+import { SuggestionBanner } from '../progression/SuggestionBanner';
 import { parseProgramDetailSearch, parseRoutinesSearch } from '../routes';
 import { readHiddenGymNotices, readRotationCursor } from './schedule';
 import { StartRoutineSheet } from './StartRoutineSheet';
@@ -844,5 +845,132 @@ describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adap
     // Open Customize equipment disclosure
     await user.click(screen.getByRole('button', { name: 'Customize equipment' }));
     expect(await screen.findByText('Barbell')).toBeInTheDocument();
+  });
+
+  it('[PG-4] [PG-8] renders SuggestionBanner copy and exercises ProgramEquipmentNotice See changes + Adapt program + Undo', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <SuggestionBanner
+        suggestion={{ load: { value: 82.5, unit: 'kg' }, reps: 8, reason: 'increaseLoad' }}
+        plannedSets={[
+          {
+            kind: 'working',
+            reps: { min: 8, max: 12 },
+            load: null,
+            rir: 2,
+            durationSec: null,
+            distance: null,
+          },
+        ]}
+        massUnit="kg"
+      />,
+    );
+    expect(screen.getByText(/All sets hit target/i)).toBeInTheDocument();
+    unmount();
+
+    const fullGym = gymFromPreset('fullGym', { id: DEFAULT_GYM_ID, name: 'Full gym' });
+    const dbGym = gymFromPreset('dumbbellsBench', {
+      id: makeUuid(601),
+      name: 'Dumbbells & bench',
+    });
+    await writeGyms({ activeId: dbGym.id, list: [fullGym, dbGym] });
+    const created = await instantiateProgramTemplate('fullBody3', {
+      startDay: todayDay(),
+      gym: fullGym,
+    });
+    const program = (await getRecord('programs', created.programId)) as TableRecord<'programs'>;
+    const routinesMap = new Map((await listAll('routines')).map((r) => [r.id, r]));
+
+    render(
+      <>
+        <ProgramEquipmentNotice program={program} routinesById={routinesMap} />
+        <ToastRegion />
+      </>,
+    );
+
+    // Expand See changes disclosure
+    const seeChanges = await screen.findByRole('button', { name: /See changes/i });
+    await user.click(seeChanges);
+    expect((await screen.findAllByText(/Barbell Bench Press/i)).length).toBeGreaterThan(0);
+
+    // Adapt program via button -> writes updated routines + shows Undo toast
+    await user.click(screen.getByRole('button', { name: 'Adapt program' }));
+    await waitFor(async () => {
+      const updated = await getRecord('routines', created.routineIds[0] as string);
+      expect(updated?.exercises.some((s) => s.exerciseId === 'fx:Dumbbell_Bench_Press')).toBe(true);
+    });
+    const undoBtn = await screen.findByRole('button', { name: 'Undo' });
+    await user.click(undoBtn);
+    await waitFor(async () => {
+      const restored = await getRecord('routines', created.routineIds[0] as string);
+      expect(
+        restored?.exercises.some((s) => s.exerciseId === 'fx:Barbell_Bench_Press_-_Medium_Grip'),
+      ).toBe(true);
+    });
+  });
+
+  it('[PG-1] [PG-7] exercises RoutinesPage search, folder filter, rename/move, duplicate, archive + Undo, and new routine editor flow', async () => {
+    const user = userEvent.setup();
+    await instantiateProgramTemplate('fullBody3', { startDay: todayDay() });
+    renderTrainingApp('/train/routines');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Routines' })).toBeInTheDocument();
+
+    // Duplicate a routine from the list card
+    const dupButtons = await screen.findAllByRole('button', { name: 'Duplicate' });
+    await user.click(dupButtons[0] as HTMLElement);
+    await waitFor(async () => {
+      expect((await listAll('routines')).length).toBe(4);
+    });
+
+    // Archive a routine from the list card + Undo
+    const archButtons = screen.getAllByRole('button', { name: 'Archive' });
+    await user.click(archButtons[0] as HTMLElement);
+    await waitFor(async () => {
+      const archived = (await listAll('routines')).filter((r) => r.archived);
+      expect(archived.length).toBe(1);
+    });
+
+    // Toggle Archived filter chip to view archived routine, then click Undo
+    await user.click(screen.getByRole('button', { name: 'Archived' }));
+    expect(await screen.findByRole('button', { name: 'Unarchive' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Unarchive' }));
+    await waitFor(async () => {
+      const archived = (await listAll('routines')).filter((r) => r.archived);
+      expect(archived.length).toBe(0);
+    });
+
+    // Filter by folder chip and open Rename folder dialog
+    const folderChip = screen.getByRole('button', { name: 'Full Body 3-day', pressed: false });
+    await user.click(folderChip);
+    const renameBtn = await screen.findByRole('button', { name: 'Rename folder' });
+    await user.click(renameBtn);
+    const folderInput = await screen.findByLabelText('Folder name');
+    await user.clear(folderInput);
+    await user.type(folderInput, 'Main Block');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => {
+      const list = await listAll('routines');
+      expect(list.some((r) => r.folder === 'Main Block')).toBe(true);
+    });
+
+    // Open New routine editor, add an exercise, add a set, and save
+    await user.click(screen.getAllByRole('button', { name: 'New routine' })[0] as HTMLElement);
+    const nameInput = await screen.findByLabelText(/Routine name/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Quick Arms');
+    await user.click(screen.getByRole('button', { name: 'Add exercise' }));
+    const pickerSearch = await screen.findByPlaceholderText(/Search by name or alias/i);
+    await user.type(pickerSearch, 'Barbell Biceps Curl');
+    const pickButtons = await screen.findAllByRole('button', { name: /Barbell Biceps Curl/i });
+    await user.click(pickButtons[0] as HTMLElement);
+    const addSetBtn = await screen.findByRole('button', { name: 'Add planned set' });
+    await user.click(addSetBtn);
+    await user.click(screen.getByRole('button', { name: 'Save routine' }));
+    await waitFor(async () => {
+      const saved = (await listAll('routines')).find((r) => r.name === 'Quick Arms');
+      expect(saved).toBeDefined();
+      expect(saved?.exercises.length).toBe(1);
+      expect(saved?.exercises[0]?.sets.length).toBeGreaterThanOrEqual(2);
+    });
   });
 });
