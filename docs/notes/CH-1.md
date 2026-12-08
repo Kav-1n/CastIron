@@ -253,3 +253,47 @@ All token pairs exceed WCAG 2.2 AA (`>= 3.0:1` non-text, `>= 4.5:1` text) across
 
 ### Screenshots updated (`.shots/CH-1/`, gitignored)
 61 Chromium PNGs covering all 3 charts closed & open across all 4 themes (`light`, `dark`, `light-hc`, `dark-hc`) at `390x844` and `1440x900`, plus `nu9-numbers-light-{light,dark}`, empty/hidden states, `nu9-320-320x568.png`, `nu9-200pct-390x844.png`, and `pr8-200pct-390x844.png`.
+
+---
+
+## Nits round (branched `Kav1n/ch1-nits` from `c706f2d`)
+
+Addressed re-review 1 nits (a)–(e) and (g) from `docs/notes/CH-1-review.md` (`c706f2d`) without changing `DiaryPage.tsx` or any `MiniBarChart` props/exports (keeping full compatibility with `UI-refresh A` / `TD-4` and `P3`). Left nits (f), (h), and the informational 320 px item unchanged per brief.
+
+### Each nit: fix, break proof, and numbers
+
+- **Nit (a) — Forced-colour non-text cues in mismatched schemes:**
+  - **Fix:** Added `forced-colors:outline-[CanvasText]` to the current-bar outline (`BarSlot`) and current rating-dot outline (`RatingSlot`), and `forced-colors:border-[CanvasText]` to the incomplete dashed border and target line (`BarSlot`) in `apps/web/src/ui/MiniBarChart.tsx`. Added unit assertions in `apps/web/src/ui/MiniBarChart.test.tsx` (including a current rating dot) and E2E computed-style contrast checks (`minCueContrastInside`) in `e2e/charts.spec.ts` verifying every `[data-current="true"]` outline, `[data-incomplete="true"]` dashed border (against both adjacent `Canvas` background and bar fill), and `[data-target-tick]` border meets `>= 3:1` in both `app-dark + forced-light` and `app-light + forced-dark` (TR-15 & NU-9).
+  - **Break proof:** Temporarily removed `forced-colors:outline-[CanvasText]` and `forced-colors:border-[CanvasText]` from `MiniBarChart.tsx`, rebuilt, and ran `[TR-15][NU-9][PR-8] Major 2`: failed immediately on `NU-9 cues app=dark forced=light` with `current outline ratio=1.10`, `incomplete border vs canvas ratio=1.10`, and `incomplete border vs fill ratio=1.72`. Restored and re-verified passing (`>= 3:1` on all cues; `>= 4.5:1` on all text).
+- **Nit (b) — `[NU-9] Minor 5` CLS regression guard:**
+  - **Fix:** Tightened the CLS bound in `e2e/charts.spec.ts` from `0.34` to `0.28` AND added a `MutationObserver` invariant (`macroWithoutStrip === 0`) asserting that on a seeded week, `[data-testid="macro-summary"]` never commits to the DOM without `[data-testid="diary-week-strip"]` (or its target-loading skeleton `[role="status"][aria-label="Last 7 days, energy"]`) present in the same commit.
+  - **Break proof:** Temporarily removed `|| weekLoading` from `DiaryPage.tsx:333` (and restored via `git checkout -- apps/web/src/features/nutrition/diary/DiaryPage.tsx`; zero `DiaryPage.tsx` edits committed). With only the `0.28` CLS bound, removing `|| weekLoading` still slipped through when `weekDaily` resolved in the same frame; with the `macroWithoutStrip` guard added, removing `|| weekLoading` failed `[NU-9] Minor 5` deterministically on try 1 (`Expected: 0, Received: 1`). Restored `DiaryPage.tsx` and verified passing (`macroWithoutStrip === 0`, `cls <= 0.28`).
+- **Nit (c) — Safari `<th>` theme-switch fix:**
+  - **Break proof & outcome:** Kept `text-fg-muted` on `TH_CLS` in `apps/web/src/ui/MiniBarChart.tsx`. Temporarily removed `text-fg-muted` from `TH_CLS`, rebuilt, and ran `[TR-15] finish summary compares this session.*390x844` on `iphone-webkit` 3 times with an explicit `<th>` computed-color assertion: all 3 tries passed, confirming the WebKit `<thead>` → `<th>` style-invalidation bug is intermittent (and a wider WebKitGTK inherited-`<span>` theme-flip flake also appeared on non-CH-1 nav/buttons, mitigated in `e2e/charts.spec.ts` via a CSP-safe `document.body.hidden` render-tree flush in `switchTheme`). Per brief, kept the `TH_CLS` fix without an unguarded test assertion.
+- **Nit (d) — Major 2 test label:**
+  - **Fix:** Renamed `e2e/charts.spec.ts` `[PR-6] Major 2` to `[TR-15][NU-9][PR-8] Major 2: forced-colors mismatched schemes keep chart text >= 4.5:1 and non-text cues >= 3:1` (also waited on `overview-readiness`'s `Show data table` button before sampling PR-8 text contrast so it never samples the loading skeleton).
+- **Nit (e) — `aria-hidden="true"` on `CueLegend`:**
+  - **Fix:** Added `aria-hidden="true"` to `<p data-testid="chart-cue-key">` in `apps/web/src/ui/MiniBarChart.tsx` (accessible names on links and table notes already carry `"above target"` and `"data incomplete"`). Verified no test reads the legend via the accessibility tree; added `aria-hidden="true"` assertions in both `MiniBarChart.test.tsx` and `e2e/charts.spec.ts`.
+- **Nit (g) — Matching no-cue `WeekStrip` height to the `138 px` skeleton:**
+  - **Fix:** Added `flex min-h-[138px] flex-col justify-center` to `<section data-testid="diary-week-strip">` in `apps/web/src/features/nutrition/diary/WeekStrip.tsx`. Weeks with cues remain `~138.8 px`, weeks without cues render at `138.0 px` (matching the `h-[138px]` target-loading skeleton with zero collapse shift while staying `<= 141 px <= 147 px` at `390x844`), and empty weeks remain hidden (`null`). Added `[NU-9] Nit (g)` in `e2e/charts.spec.ts` verifying no-cue height (`138–141 px`) and `/food` CLS `<= 0.28`.
+
+### Bundle figures (base `c706f2d`: initial route `183.00 KB gz`, `MiniBarChart` `4.15 KB` / `4247 B` gzip -9, Vite `4.22 kB`)
+
+| Asset | Base (`c706f2d`) | After (`Kav1n/ch1-nits`) | Delta |
+|---|---|---|---|
+| **Initial route TOTAL (`check:bundle`)** | **542.97 KB raw / 183.00 KB gz** | **542.97 KB raw / 182.99 KB gz** | **-0.01 KB (<= +0.00 KB cap; 17.01 KB headroom)** |
+| `MiniBarChart-*.js` (`gzip -9`, KiB) | `4247 B` (`4.15 KB`) | `4262 B` (`4.16 KB`) | `+15 B` (`<= 4.17 KB` cap; Vite `4.24 kB`) |
+| `DiaryPage-*.js` (Vite gzip) | `45.04 kB` / `14.88 kB` | `45.08 kB` / `14.89 kB` | `+0.01 kB` |
+
+### Checks run (Nits round)
+
+| Command | Result |
+|---|---|
+| `npx prettier --check <touched files>` | Pass |
+| `npm run lint:changed` | Pass (4 changed files, 0 errors, 0 warnings) |
+| `npm run typecheck` | Pass (server, web, core, data, root, e2e all clean) |
+| `npx vitest run` (`MiniBarChart`, `WeekStrip`, `weekStrip`, `DiaryPage`, `DiaryPage.checkLabel`) | Pass — 5 test files, 32 tests passed |
+| `npm run build && npm run check:bundle` | Pass — `182.99 KB gz` initial route (`17.01 KB` headroom); `MiniBarChart` `4.16 KB` (`4262 B` gzip -9) |
+| `timeout 900 npx playwright test e2e/charts.spec.ts --project=desktop-chromium --workers=1` | Pass — 19/19 passed |
+| `timeout 900 npx playwright test e2e/nutrition-diary.spec.ts --project=desktop-chromium --workers=1` | Pass — 6/6 passed (29.1s) |
+| `nice -n 10 timeout 1200 npx playwright test e2e/charts.spec.ts --project=iphone-webkit --workers=1` | Pass — 7/7 passed, 12 desktop/Chromium-only skipped (2.0m) |
