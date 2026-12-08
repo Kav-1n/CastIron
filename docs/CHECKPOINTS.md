@@ -1699,3 +1699,46 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Batch 9** reached desktop-webkit at about 12:24. New failures: iphone-webkit `theme.spec.ts:865` in light and
   dark (the Train axe sweep ran past its 90 s test timeout on its last page, History, at a load of about 45). Both
   get rerun alone after the batch.
+
+## 2026-12-08 14:14 UTC — K52 and K54 merged; UI-refresh A fix round 3; batches 9 and 10; no traces in batch runs
+- **K52** merged (`f085b3d`, 13:53, from `c626ccc`; review notes `af9f283` from `5f84740`): an account operation
+  holds the `castiron-sync` Web Lock until its changes are final, so no other tab syncs during it. The
+  gemini-4-carbon review (`e07cbe2`, 13:27) found 1 medium (a lock granted after `stop()` was never released, and a
+  steal after a start-stop-start skipped the step-down), 1 low (an unawaited pause and resume could leak the lock)
+  and 1 info; fix round 1 (`bac644b`, 13:38) fixed them with tests that fail without the fixes, and re-check 1
+  passed (break-and-revert proofs, Vitest sync 289/289, the two-tab E2E 3/3). Post-merge lint:changed, typecheck,
+  build and check:bundle pass (182.99 KB).
+- **Batch 9** (`523ffed`, 11:13–13:03): 1054 passed, 9 failed, 98 skipped; every other stage passed. Failing alone
+  too: AC-4 (K52, now merged), TR-1 (64.1 ms against 50 ms) and `theme.spec.ts:865` on both WebKit projects (90 s;
+  both K54), and the K36 tests `checkin-flow.spec.ts:159` and `progress-exercise.spec.ts:100` on the iPhone. WB-5
+  and WB-6 passed alone.
+- **Batch 10** (`24b52a3`, a candidate merge of UI-refresh A's `82b7189`): lint failed at
+  `e2e/ui-refresh-today.spec.ts:227` and two of A's unit tests failed (`AskAiEntry.test.tsx:94`,
+  `TargetsPage.test.tsx:119`); typecheck, build, check:bundle (184.54 KB), the script tests and audit passed. Its
+  E2E was stopped at 13:52 after 381 desktop-chromium passes: with `retain-on-failure` each Playwright worker keeps
+  its trace data until it exits, and with no failures the workers never restarted, so `test-results` grew to
+  2.75 GB at about 150 MB a minute and the disk reached 10.95 GB free. A SIGINT to the coordinator's own runner
+  stopped it cleanly and removed the data (13.8 GB free at 13:53); nothing was deleted by hand.
+- **Batch runs without traces:** `ci-batch.sh` v3.3 runs E2E with `--trace=off`; a failure is rerun alone with
+  traces. Q1 re-queued its `--repeat-each=3` gate run with `--trace=off` at 14:03 (ticket 143); it runs since 14:08.
+- **UI-refresh A** re-review 2 (`b2e5c2e`, 13:53): FIX NEEDED. Fixed: N2, N3, R-3 and R-3b (`/body` has no
+  sideways scroll at 390 or 320 px with 200% text). N5 (major): the hinted card's chunk loads only after the
+  database opens, so it misses the 300 ms boot window and the reserve was on in 0 of 5 runs in every cell (CLS at
+  390 px for the check-in-due and low-intake states: 0.1455 and 0.2145 on a slow network, 0.1455 and 0.23 on a 4×
+  slower CPU). N6 (major): the lint error. N7 (minor): a hinted card that renders nothing, or whose chunk fails,
+  holds a grey box for 6 s and then shifts the page by about 0.12. Nits N8–N10. Fix round 3 runs since 13:55
+  (gemini-4-neon `ctx_793efa7e8ae9`; brief `a-fix3-brief.txt`), then re-review 3. At 14:08 the coordinator
+  raised its initial-route cap from 184.55 to 184.85 KB (about 184.77 KB expected): the N7 release context and
+  the hints-timeout mark add about 0.22 KB, and the check-in card releases the notice's space itself, inside its
+  lazy chunk, rather than through an eager wrapper (0.10 KB more).
+- **UI-refresh B:** re-review 2 PASS (`3b2b29b`, 12:38); B9 (`b67e72a`, 12:55) fixed its minor issue and nit: the
+  training rows wrap their date under the name at 200% text (page overflow at 320 px from 41 px to 0), and the
+  logger's back link uses `PageHeader`'s back style. B waits for A's merge (B10).
+- **K54** merged (`0102153`, 14:09, from `25cbff5`; test-only; coordinator review; KNOWN_ISSUES K54 mitigated):
+  every wall-clock budget (TR-1, FD-1, db-perf, the logger's 1-tap persistence) is strict at a load of at most
+  1.5 per core and otherwise a 5× sanity bound with an annotation; TR-1 keeps each query's best of up to 3 rounds;
+  the dual-theme axe tests get 240 s on WebKit (slowest run 58.5 s); every assertion stays. The author proved that
+  strict mode and the sanity bound still fail (temporary 1 ms limits). Post-merge lint:changed, typecheck, build
+  and check:bundle pass (182.99 KB), and TR-1 passed alone (35.7 ms at a load of 2.33 per core, relaxed mode).
+- **Preview timing:** Kavin was told at 13:56 (msg_a4134a48b58f) that the preview steps come realistically
+  19:00–22:00 UTC, later if the batch finds something, and that deploy-ready on Wed Dec 9 is at risk.
