@@ -8,7 +8,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import type { TableRecord } from '@castiron/core/schema';
-import { useSettings } from '@/db';
 import { todayDay } from '@/lib/dates';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
@@ -23,7 +22,7 @@ import { StartRoutineSheet } from '../programs/StartRoutineSheet';
 import { useRoutines } from '../routines/data';
 import { DELOAD_COPY, type ReadinessScore } from './copy';
 import { useDeloadBannerState } from './deload';
-import { ReadinessPromptSheet } from './ReadinessPromptSheet';
+import { useReadinessStart } from './useReadinessStart';
 
 /**
  * `/train` hub top full-width section (`order: 5`, `column: 'full'` in `hub/sections.ts`).
@@ -31,7 +30,6 @@ import { ReadinessPromptSheet } from './ReadinessPromptSheet';
  */
 export function HubDeloadBannerSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
   const navigate = useNavigate();
-  const settings = useSettings();
   const routines = useRoutines();
   const { active: activeGym } = useGyms();
   const lookup = useSubstitutionLookup();
@@ -40,8 +38,9 @@ export function HubDeloadBannerSection({ ctx }: { readonly ctx: TrainHubSectionC
 
   const [starting, setStarting] = useState(false);
   const [dismissing, setDismissing] = useState(false);
-  const [readinessOpen, setReadinessOpen] = useState(false);
-  const [readinessOpener, setReadinessOpener] = useState<HTMLElement | null>(null);
+  const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
+    isBusy: starting,
+  });
   const [startSheet, setStartSheet] = useState<{
     readonly open: boolean;
     readonly routine: TableRecord<'routines'> | null;
@@ -100,7 +99,7 @@ export function HubDeloadBannerSection({ ctx }: { readonly ctx: TrainHubSectionC
       } catch (err) {
         pushToast({
           variant: 'error',
-          message: err instanceof Error ? err.message : 'Could not start deload workout.',
+          message: err instanceof Error ? err.message : DELOAD_COPY.startDeloadError,
         });
       } finally {
         setStarting(false);
@@ -115,7 +114,7 @@ export function HubDeloadBannerSection({ ctx }: { readonly ctx: TrainHubSectionC
     } catch (err) {
       pushToast({
         variant: 'error',
-        message: err instanceof Error ? err.message : 'Could not start deload workout.',
+        message: err instanceof Error ? err.message : DELOAD_COPY.startDeloadError,
       });
     } finally {
       setStarting(false);
@@ -123,12 +122,13 @@ export function HubDeloadBannerSection({ ctx }: { readonly ctx: TrainHubSectionC
   };
 
   const handlePressStartDeload = (opener: HTMLElement | null) => {
-    if (settings.training.readinessPrompt) {
-      setReadinessOpener(opener);
-      setReadinessOpen(true);
-      return;
-    }
-    void executeStartDeload(null, opener);
+    startWithReadiness({
+      workoutLabel: nextRoutine
+        ? `${nextRoutine.name} (${DELOAD_COPY.deloadBadge})`
+        : DELOAD_COPY.deloadBadge,
+      opener,
+      onStart: (score) => executeStartDeload(score, opener),
+    });
   };
 
   const handleDismiss = async () => {
@@ -174,19 +174,7 @@ export function HubDeloadBannerSection({ ctx }: { readonly ctx: TrainHubSectionC
         {deload.message}
       </Banner>
 
-      <ReadinessPromptSheet
-        isOpen={readinessOpen}
-        onOpenChange={setReadinessOpen}
-        workoutLabel={
-          nextRoutine ? `${nextRoutine.name} (${DELOAD_COPY.deloadBadge})` : DELOAD_COPY.deloadBadge
-        }
-        opener={readinessOpener}
-        isBusy={starting}
-        onSelect={async (score) => {
-          setReadinessOpen(false);
-          await executeStartDeload(score, readinessOpener);
-        }}
-      />
+      {readinessPrompt}
 
       <StartRoutineSheet
         isOpen={startSheet.open}
@@ -205,7 +193,7 @@ export function HubDeloadBannerSection({ ctx }: { readonly ctx: TrainHubSectionC
         onError={(err) => {
           pushToast({
             variant: 'error',
-            message: err instanceof Error ? err.message : 'Could not start deload workout.',
+            message: err instanceof Error ? err.message : DELOAD_COPY.startDeloadError,
           });
         }}
       />

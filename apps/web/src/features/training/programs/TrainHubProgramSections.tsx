@@ -4,22 +4,21 @@
  *
  * Imports only types from `../hub/sections` so there is zero runtime import cycle.
  */
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Calendar, Play, Plus, SkipForward } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
-import { useSettings } from '@/db';
 import { todayDay } from '@/lib/dates';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { announcePolite, pushToast } from '@/ui/Toast';
-import { startEmptyWorkout } from '../actions';
 import { GymSwitcher } from '../components/GymSwitcher';
 import { useAllExercises } from '../data';
 import { useGyms, useSubstitutionLookup } from '../gyms';
 import type { TrainHubSectionContext } from '../hub/sections';
 import { PROGRAM_COPY, type ReadinessScore } from '../progression/copy';
-import { ReadinessPromptSheet } from '../progression/ReadinessPromptSheet';
+import { useReadinessStart } from '../progression/useReadinessStart';
+import { parseTrainHubSearch } from '../routes';
 import { useActiveProgram, useRoutines } from '../routines/data';
 import { skipProgramDay, startWorkoutFromRoutine } from './actions';
 import { findUnfittingRoutineSlots } from './adapt';
@@ -47,7 +46,8 @@ function formatScheduleLine(program: TableRecord<'programs'>): string {
  */
 export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
   const navigate = useNavigate();
-  const settings = useSettings();
+  const rawSearch: Record<string, unknown> = useSearch({ strict: false });
+  const hubSearch = parseTrainHubSearch(rawSearch);
   const activeProgram = useActiveProgram();
   const routines = useRoutines();
   const { byId: exercisesById } = useAllExercises();
@@ -72,12 +72,10 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
     readiness: null,
     opener: null,
   });
-  const [readinessPrompt, setReadinessPrompt] = useState<{
-    readonly open: boolean;
-    readonly mode: 'scheduled' | 'empty';
-    readonly workoutLabel: string | null;
-    readonly opener: HTMLElement | null;
-  }>({ open: false, mode: 'empty', workoutLabel: null, opener: null });
+  const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
+    isBusy: starting,
+  });
+  const consumedStartIntentRef = useRef(false);
 
   const routinesById = useMemo(() => new Map((routines ?? []).map((r) => [r.id, r])), [routines]);
 
@@ -85,6 +83,76 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
     () => resolveUpNext(activeProgram, today, undefined, ctx.completedWorkouts),
     [activeProgram, ctx.completedWorkouts, today],
   );
+  const nextRoutine = upNext ? (routinesById.get(upNext.routineId) ?? null) : null;
+
+  const startScheduledNow = useCallback(
+    async (readiness: ReadinessScore | null, opener: HTMLElement | null) => {
+      if (!upNext || !nextRoutine || starting) return;
+      const unfitting = findUnfittingRoutineSlots(nextRoutine.exercises, activeGym, lookup);
+      if (unfitting.length > 0) {
+        setStartSheet({
+          open: true,
+          routine: nextRoutine,
+          program: upNext.program,
+          programDayIndex: upNext.programDayIndex,
+          readiness,
+          opener,
+        });
+        return;
+      }
+      setStarting(true);
+      try {
+        const created = await startWorkoutFromRoutine({
+          routine: nextRoutine,
+          program: upNext.program,
+          programDayIndex: upNext.programDayIndex,
+          readiness,
+        });
+        void navigate({ to: '/train/workout/$id', params: { id: created.id } });
+      } catch (err) {
+        pushToast({
+          variant: 'error',
+          message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
+        });
+      } finally {
+        setStarting(false);
+      }
+    },
+    [activeGym, lookup, navigate, nextRoutine, starting, upNext],
+  );
+
+  // Consume `/train?start=1` quick-action intent once data loads: opens readiness prompt for Up next
+  // (or empty workout if no active program); resuming an active workout never prompts.
+  useEffect(() => {
+    if (!hubSearch.start) {
+      consumedStartIntentRef.current = false;
+      return;
+    }
+    if (consumedStartIntentRef.current) return;
+    if (activeProgram === undefined || routines === undefined) return;
+    consumedStartIntentRef.current = true;
+    void navigate({ to: '/train', search: {}, replace: true });
+    if (ctx.activeWorkout) return;
+    if (activeProgram && upNext && nextRoutine) {
+      startWithReadiness({
+        workoutLabel: nextRoutine.name,
+        opener: null,
+        onStart: (readiness) => startScheduledNow(readiness, null),
+      });
+    } else {
+      void ctx.onStartEmpty(null);
+    }
+  }, [
+    activeProgram,
+    ctx,
+    hubSearch.start,
+    navigate,
+    nextRoutine,
+    routines,
+    startScheduledNow,
+    startWithReadiness,
+    upNext,
+  ]);
 
   // When a workout is already active, `PrimaryActionSection` renders the Resume banner instead.
   if (ctx.activeWorkout) {
@@ -93,56 +161,13 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
     ) : null;
   }
 
-  const nextRoutine = upNext ? (routinesById.get(upNext.routineId) ?? null) : null;
-
-  const startScheduledNow = async (
-    readiness: ReadinessScore | null,
-    opener: HTMLElement | null,
-  ) => {
-    if (!upNext || !nextRoutine || starting) return;
-    const unfitting = findUnfittingRoutineSlots(nextRoutine.exercises, activeGym, lookup);
-    if (unfitting.length > 0) {
-      setStartSheet({
-        open: true,
-        routine: nextRoutine,
-        program: upNext.program,
-        programDayIndex: upNext.programDayIndex,
-        readiness,
-        opener,
-      });
-      return;
-    }
-    setStarting(true);
-    try {
-      const created = await startWorkoutFromRoutine({
-        routine: nextRoutine,
-        program: upNext.program,
-        programDayIndex: upNext.programDayIndex,
-        readiness,
-      });
-      void navigate({ to: '/train/workout/$id', params: { id: created.id } });
-    } catch (err) {
-      pushToast({
-        variant: 'error',
-        message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
-      });
-    } finally {
-      setStarting(false);
-    }
-  };
-
   const handleStartScheduled = (opener: HTMLElement | null) => {
     if (!upNext || !nextRoutine || starting) return;
-    if (settings.training.readinessPrompt) {
-      setReadinessPrompt({
-        open: true,
-        mode: 'scheduled',
-        workoutLabel: nextRoutine.name,
-        opener,
-      });
-      return;
-    }
-    void startScheduledNow(null, opener);
+    startWithReadiness({
+      workoutLabel: nextRoutine.name,
+      opener,
+      onStart: (readiness) => startScheduledNow(readiness, opener),
+    });
   };
 
   const handleSkipDay = async () => {
@@ -172,38 +197,9 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
     }
   };
 
-  const handleStartEmpty = async (opener: HTMLElement | null) => {
+  const handleStartEmpty = (opener: HTMLElement | null) => {
     if (starting) return;
-    if (settings.training.readinessPrompt) {
-      setReadinessPrompt({
-        open: true,
-        mode: 'empty',
-        workoutLabel: 'Empty workout',
-        opener,
-      });
-      return;
-    }
-    setStarting(true);
-    try {
-      await ctx.onStartEmpty();
-    } finally {
-      setStarting(false);
-    }
-  };
-
-  const startEmptyWithReadiness = async (readiness: ReadinessScore | null) => {
-    setStarting(true);
-    try {
-      const created = await startEmptyWorkout({ readiness });
-      void navigate({ to: '/train/workout/$id', params: { id: created.id } });
-    } catch (err) {
-      pushToast({
-        variant: 'error',
-        message: err instanceof Error ? err.message : 'Could not start workout.',
-      });
-    } finally {
-      setStarting(false);
-    }
+    void ctx.onStartEmpty(opener);
   };
 
   if (activeProgram && upNext && nextRoutine) {
@@ -269,7 +265,7 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
           isDisabled={starting}
           leadingIcon={<Plus className="h-4 w-4" />}
           onPress={(e) => {
-            void handleStartEmpty(e.target instanceof HTMLElement ? e.target : null);
+            handleStartEmpty(e.target instanceof HTMLElement ? e.target : null);
           }}
         >
           Start empty workout
@@ -298,25 +294,7 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
           }}
         />
 
-        <ReadinessPromptSheet
-          isOpen={readinessPrompt.open}
-          onOpenChange={(open) => {
-            setReadinessPrompt((prev) => ({ ...prev, open }));
-          }}
-          workoutLabel={readinessPrompt.workoutLabel}
-          opener={readinessPrompt.opener}
-          isBusy={starting}
-          onSelect={async (score) => {
-            const mode = readinessPrompt.mode;
-            const opener = readinessPrompt.opener;
-            setReadinessPrompt((prev) => ({ ...prev, open: false }));
-            if (mode === 'scheduled') {
-              await startScheduledNow(score, opener);
-            } else {
-              await startEmptyWithReadiness(score);
-            }
-          }}
-        />
+        {readinessPrompt}
       </div>
     );
   }
@@ -342,7 +320,7 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
               isDisabled={starting}
               leadingIcon={<Plus className="h-5 w-5" />}
               onPress={(e) => {
-                void handleStartEmpty(e.target instanceof HTMLElement ? e.target : null);
+                handleStartEmpty(e.target instanceof HTMLElement ? e.target : null);
               }}
             >
               Start empty workout
@@ -352,19 +330,7 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
         </div>
       </Card>
 
-      <ReadinessPromptSheet
-        isOpen={readinessPrompt.open}
-        onOpenChange={(open) => {
-          setReadinessPrompt((prev) => ({ ...prev, open }));
-        }}
-        workoutLabel={readinessPrompt.workoutLabel}
-        opener={readinessPrompt.opener}
-        isBusy={starting}
-        onSelect={async (score) => {
-          setReadinessPrompt((prev) => ({ ...prev, open: false }));
-          await startEmptyWithReadiness(score);
-        }}
-      />
+      {readinessPrompt}
     </>
   );
 }
@@ -372,7 +338,6 @@ export function HubUpNextSection({ ctx }: { readonly ctx: TrainHubSectionContext
 /** Desktop left-column "My Routines" quick-start card (`screens/train.md` lines 57–62). */
 export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
   const navigate = useNavigate();
-  const settings = useSettings();
   const routines = useRoutines();
   const { active: activeGym } = useGyms();
   const lookup = useSubstitutionLookup();
@@ -383,11 +348,9 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
     readonly readiness: ReadinessScore | null;
     readonly opener: HTMLElement | null;
   }>({ open: false, routine: null, readiness: null, opener: null });
-  const [readinessState, setReadinessState] = useState<{
-    readonly open: boolean;
-    readonly routine: TableRecord<'routines'> | null;
-    readonly opener: HTMLElement | null;
-  }>({ open: false, routine: null, opener: null });
+  const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
+    isBusy: startingId !== null,
+  });
 
   const activeRoutines = useMemo(
     () => (routines ?? []).filter((r) => !r.archived).slice(0, 6),
@@ -425,11 +388,11 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
       ctx.onResume(ctx.activeWorkout.id);
       return;
     }
-    if (settings.training.readinessPrompt) {
-      setReadinessState({ open: true, routine, opener });
-      return;
-    }
-    void startRoutineNow(routine, null, opener);
+    startWithReadiness({
+      workoutLabel: routine.name,
+      opener,
+      onStart: (readiness) => startRoutineNow(routine, readiness, opener),
+    });
   };
 
   return (
@@ -490,23 +453,7 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
         }}
       />
 
-      <ReadinessPromptSheet
-        isOpen={readinessState.open}
-        onOpenChange={(open) => {
-          setReadinessState((prev) => ({ ...prev, open }));
-        }}
-        workoutLabel={readinessState.routine?.name ?? null}
-        opener={readinessState.opener}
-        isBusy={startingId !== null}
-        onSelect={async (score) => {
-          const targetRoutine = readinessState.routine;
-          const opener = readinessState.opener;
-          setReadinessState((prev) => ({ ...prev, open: false }));
-          if (targetRoutine) {
-            await startRoutineNow(targetRoutine, score, opener);
-          }
-        }}
-      />
+      {readinessPrompt}
     </div>
   );
 }

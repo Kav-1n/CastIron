@@ -9,7 +9,8 @@
  * - Callers resuming an existing active workout must never invoke `startWithReadiness`.
  */
 import { lazy, Suspense, useCallback, useState, type ReactNode } from 'react';
-import { useSettings } from '@/db';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { getSettings } from '@/db';
 import type { ReadinessScore } from './copy';
 
 const LazyReadinessPromptSheet = lazy(() =>
@@ -32,8 +33,7 @@ export interface UseReadinessStartResult {
 }
 
 export function useReadinessStart(options: UseReadinessStartOptions = {}): UseReadinessStartResult {
-  const settings = useSettings();
-  const readinessEnabled = settings.training.readinessPrompt;
+  const liveSettings = useLiveQuery(() => getSettings(), []);
   const isBusy = options.isBusy ?? false;
 
   const [pending, setPending] = useState<ReadinessStartRequest | null>(null);
@@ -42,15 +42,24 @@ export function useReadinessStart(options: UseReadinessStartOptions = {}): UseRe
 
   const startWithReadiness = useCallback(
     (request: ReadinessStartRequest) => {
-      if (!readinessEnabled) {
-        void request.onStart(null);
+      const proceed = (enabled: boolean) => {
+        if (!enabled) {
+          void request.onStart(null);
+          return;
+        }
+        setHasOpened(true);
+        setLastOpener(request.opener ?? null);
+        setPending(request);
+      };
+      if (liveSettings !== undefined) {
+        proceed(liveSettings.training.readinessPrompt);
         return;
       }
-      setHasOpened(true);
-      setLastOpener(request.opener ?? null);
-      setPending(request);
+      void getSettings().then((loaded) => {
+        proceed(loaded.training.readinessPrompt);
+      });
     },
-    [readinessEnabled],
+    [liveSettings],
   );
 
   const promptElement: ReactNode = hasOpened ? (

@@ -20,6 +20,7 @@ import { pushToast } from '@/ui/Toast';
 import { startEmptyWorkout } from '../actions';
 import { GymSwitcher } from '../components/GymSwitcher';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
+import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { usePrograms, useRoutines } from '../routines/data';
 import {
@@ -248,7 +249,7 @@ export function TrainHubPage({
         } catch (err) {
           pushToast({
             variant: 'error',
-            message: err instanceof Error ? err.message : 'Could not start workout.',
+            message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
           });
         } finally {
           setStartingEmpty(false);

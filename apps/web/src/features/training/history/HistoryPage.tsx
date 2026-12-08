@@ -24,6 +24,7 @@ import { SearchInput } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { deleteWorkoutAndSets, startEmptyWorkout } from '../actions';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
+import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { parseHistorySearch, type HistorySearch } from '../routes';
 
@@ -184,7 +185,8 @@ export function HistoryPage() {
                       } catch (err) {
                         pushToast({
                           variant: 'error',
-                          message: err instanceof Error ? err.message : 'Could not start workout.',
+                          message:
+                            err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
                         });
                       } finally {
                         setStartingEmpty(false);
