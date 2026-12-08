@@ -17,6 +17,7 @@ import { TextAreaField, TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { ExerciseHistoryPanel } from '../components/ExerciseHistoryPanel';
 import { MuscleMap } from '../components/MuscleMap';
+import { ExerciseGlyphBadge } from '../components/MovementGlyph';
 import {
   EQUIPMENT_LABELS,
   formatNeedsLine,
@@ -144,28 +145,33 @@ export function ExerciseDetailView({ exercise, onEdited }: ExerciseDetailViewPro
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="m-0 text-[length:var(--text-xl)] font-bold text-fg">{exercise.name}</h2>
-            {exercise.isCustom ? (
-              <span className="inline-flex items-center rounded-[var(--radius-full)] border border-line-subtle bg-accent-soft px-2.5 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
-                Custom
-              </span>
+        <div className="flex min-w-0 items-start gap-3">
+          <ExerciseGlyphBadge exercise={exercise} size={56} />
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="m-0 text-[length:var(--text-xl)] font-bold text-fg">
+                {exercise.name}
+              </h2>
+              {exercise.isCustom ? (
+                <span className="inline-flex items-center rounded-[var(--radius-full)] border border-line-subtle bg-accent-soft px-2.5 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
+                  Custom
+                </span>
+              ) : null}
+              {exercise.archived ? (
+                <span className="inline-flex items-center rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2.5 py-0.5 text-[length:var(--text-xs)] font-semibold text-fg-muted">
+                  Archived
+                </span>
+              ) : null}
+            </div>
+            {exercise.aliases.length > 0 ? (
+              <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+                Also known as: {exercise.aliases.join(', ')}
+              </p>
             ) : null}
-            {exercise.archived ? (
-              <span className="inline-flex items-center rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2.5 py-0.5 text-[length:var(--text-xs)] font-semibold text-fg-muted">
-                Archived
-              </span>
+            {needsLine ? (
+              <p className="m-0 text-[length:var(--text-sm)] text-warning-text">{needsLine}</p>
             ) : null}
           </div>
-          {exercise.aliases.length > 0 ? (
-            <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-              Also known as: {exercise.aliases.join(', ')}
-            </p>
-          ) : null}
-          {needsLine ? (
-            <p className="m-0 text-[length:var(--text-sm)] text-warning-text">{needsLine}</p>
-          ) : null}
         </div>
 
         {exercise.isCustom && customRecord ? (
