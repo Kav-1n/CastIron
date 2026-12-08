@@ -1,0 +1,48 @@
+{
+  "hits": [
+    {
+      "code": "5010477348630",
+      "product_name": "Rolled oat cookies",
+      "brands": ["xx:Example Bakery"],
+      "serving_size": "30 g",
+      "serving_quantity": 30,
+      "nutrition_data_per": "100g",
+      "nutriments": {
+        "energy-kcal_100g": 452,
+        "proteins_100g": 6.8,
+        "carbohydrates_100g": 64,
+        "fat_100g": 18.4,
+        "sugars_100g": 24,
+        "sodium_100g": 0.31
+      },
+      "_score": 12.4
+    },
+    {
+      "code": "4260031871036",
+      "product_name": "Oat drink, barista",
+      "brands": ["xx:Example Oat Co"],
+      "nutrition_data_per": "100ml",
+      "nutriments": {
+        "energy-kcal_100g": 59,
+        "proteins_100g": 1,
+        "carbohydrates_100g": 6.7,
+        "fat_100g": 3
+      },
+      "_score": 11.9
+    },
+    {
+      "code": "0000000000000",
+      "product_name": "Entry without a usable energy value",
+      "brands": ["xx:Example Oat Co"],
+      "nutriments": {},
+      "_score": 3.2
+    }
+  ],
+  "count": 3,
+  "page": 1,
+  "page_size": 20,
+  "page_count": 1,
+  "is_count_exact": true,
+  "took": 4,
+  "timed_out": false
+}

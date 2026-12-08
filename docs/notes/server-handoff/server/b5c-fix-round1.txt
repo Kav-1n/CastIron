@@ -1,0 +1,60 @@
+B5c fix round 1. The independent review (docs/notes/B5c-review.md, commit 8effd6e on your branch Kav1n/b5c-ask-ai, by gemini-4-neon) says FIX NEEDED: 0 blocker, 2 major, 3 minor and 2 nit issues. Fix all 7. Read the review in full first: each issue has the place, what is wrong, the evidence and a suggested fix. Your task file is docs/task-specs/B5c.md with _feature-common.md and _build-common.md, and docs/notes/B5c.md is the author's hand-off note. Their rules still hold where this brief doesn't replace them.
+
+Server facts (you run on the Linux build server; these replace every Windows instruction in the spec files):
+- Your worktree is /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b5c-ask-ai, branch Kav1n/b5c-ask-ai, HEAD 8effd6e. npm ci has run there.
+- Every bash session first runs: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4960
+- Your branch already contains integration 5afbc45 (merge 6bd2740). The integration branch has moved only in docs since then. Don't merge it.
+- Push after each meaningful commit: git push origin HEAD:Kav1n/b5c-ask-ai. Never rewrite or force-push history.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server. Run every full npm run ci, full E2E run, Playwright run of more than one spec file, coverage run and repeat or flake loop through /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh. Example: `heavy.sh timeout 3600 npm run ci`. The queue runs at most two heavy runs at a time on the server, first come first served, under nice. It prints your place in the line, and `heavy.sh --status` shows the whole line. Start it in the background and check its log with a timer. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. While building, check only what changed: npm run lint:changed, npm run typecheck (incremental after its first run), the unit tests of the files you touch, and single E2E specs. Run the full gate once, at the end.
+4. Run long loops and long WebKit runs under nice -n 10. Run WebKit only where a check needs Safari behaviour, and --project=desktop-chromium otherwise.
+5. E2E runs against one production build: npm run build once, then the specs. Never start a dev server for E2E.
+
+What to fix (details, probes and line numbers are in the review):
+1. [major] EMPTY_BRACKETS (packages/core/src/text/assistant-reply.ts:327) backtracks quadratically: 120-287 ms on 10,000-character answers of unclosed ( or [, over the 100 ms budget of the review spec.
+   - Make it linear, for example by excluding the bracket characters from the inner class as the review suggests. dropNotes already peels nested empty brackets from the inside out; keep that behaviour and the existing tests green.
+   - Audit every other regex in assistant-reply.ts for the same shape (adjacent or nested quantifiers whose classes overlap) and time the review's worst cases plus your own (10,000 characters of "(", "( ", "[", "(((x", ") (" and the fenced variants). Report the slowest run per regex family in your note.
+   - Add a regression test that a quadratic regex fails and a linear one passes on a loaded machine (this server runs at a load of 25 to 30). Inputs are capped at 10,000 characters, so prefer a margin that holds under load, for example the median of several runs under a bound far below the old cost and far above the new one. No tight millisecond bound that flakes.
+2. [major] ENERGY_AMOUNT runs before ENERGY_LABEL in dropNotes (assistant-reply.ts:313, 364-366), so "(kcal: 180 kcal)", "(calories: 250 kcal)" and "(energy: 690 kJ)" leave "kcal", "calories" or "energy" in the food names and in the skipped-line text. That breaks Numbers-light (WB-2).
+   - Run ENERGY_LABEL first and let it take an optional trailing energy unit, as the review suggests.
+   - Unit tests for the three inputs above, as items and as skipped lines. Also test kJ and range forms ("(kcal: 150-180 kcal)", "(energy: 690 kJ / 165 kcal)" if the extractor supports slashes), and confirm no energy word or number survives.
+   - Extend one existing Numbers-light check (component or E2E) so a labelled energy note in the answer shows no energy word in the review rows or the skipped list.
+3. [minor] On desktop the step and review headings are h2 siblings of the h2 pane title "Ask your AI" (StepSection.tsx:19, AskAiReview.tsx:144, AskAiPage.tsx:98).
+   - Render them one level below the page title: h3 in the desktop pane, h2 on iPhone where the title is h1.
+   - Update the unit and E2E queries that assert level 2 on desktop, and fix docs/notes/B5c.md:62-63 ("the steps continue the levels").
+4. [minor] The copy-photo flow shows "Open:" under "Paste it into a new chat:" (AskStep.tsx:108-130, 289-292). content.md:289 and screens/food.md:382-384 have the three links straight after "Paste it into a new chat:".
+   - Add an option to AssistantLinks to leave out its own label, or pass the label in, so this step shows one label. Keep the share flow as it is.
+   - Test it, and add the desktop copy-photo photo-ready screenshot to .shots/B5c/ (nit 7.3).
+5. [minor] The review row's sr-only ", AI estimate" span (add/MultiAddPanel.tsx:184-195) shows up in the browse tree as a stray text node that starts with a comma.
+   - Hide the helper span with the hidden attribute (aria-labelledby still reads hidden elements), or reference the visible chip directly, as the review suggests.
+   - Keep the accessible name /^Line \d+\s*,\s*AI estimate$/, and check it in Chromium and in WebKit (an ARIA snapshot in each).
+   - This is B5a's file: keep the change on the lines of your additive estimateChip prop. B5b-2 edits the review's Create food link in the same component, so stay off those lines.
+6. [nit] The "Show skipped lines" chevron (AskAiReview.tsx:195) lacks motion-reduce:transition-none. Add it.
+7. [nit] Note and test gaps (review issue 7):
+   - list SKIPPED_LIST_LABEL under "Copy for content.md" in docs/notes/B5c.md;
+   - reviewReadyAnnouncement(1, 1) says "1 foods ready to add": make the singular "1 food ready to add" in ask-ai/copy.ts and test it. B5a's MultiAddPanel.tsx:302 has the same plural; don't change it, list it as a follow-up for B5a's owner;
+   - the desktop copy-photo photo-ready screenshot (with issue 4);
+   - the unit drift test (assistant-reply.test.ts:755-813) omits floz and can't catch a unit added to UNIT_DEFS alone. Make it fail when UNIT_DEFS and the test's list differ, for example with a test-only export of the unit list. Keep any new export out of packages/core/src/text/index.ts.
+
+Scope:
+- Allowed: the Allowed paths in docs/task-specs/B5c.md, which are apps/web/src/features/nutrition/ask-ai/**, packages/core/src/text/assistant-reply.ts and its test, your additive lines in add/MultiAddPanel.tsx and add/AddFoodPage.tsx, e2e/nutrition-ask-ai*.spec.ts, e2e/fixtures/nutrition/ask-ai/**, docs/notes/B5c.md and .shots/B5c/.
+- Not allowed: features/nutrition/index.ts, ui/, app/, lib/ (beyond what B5c already added), db/, sync/, workers/, sw.ts, package.json, the lockfile and root configs. If a fix truly needs a file outside scope, ask me first.
+- Probes and screenshots go in /tmp or the gitignored .shots/.
+
+Testing:
+- While building: the checks in rule 3; npx vitest run packages/core/src/text apps/web/src/features/nutrition/ask-ai apps/web/src/features/nutrition/add; and e2e/nutrition-ask-ai.spec.ts as a single spec (desktop-chromium; iphone-webkit for issue 5 and the heading levels).
+- At the end, once: heavy.sh timeout 3600 npm run ci, in the background, checked with a timer.
+  - If only WebKit tests in specs B5c doesn't touch fail, rerun just those alone with --workers=1 and report both runs. A timeout that passes alone is machine load (K24), not your bug.
+  - Known K24 cases on this server: shell.spec.ts:133 (both WebKit projects; a separate task, K24-shell, is fixing it), shell.spec.ts:92, nutrition-edit.spec.ts:56, nutrition-diary.spec.ts:174 and nutrition-links.spec.ts:32 (desktop-webkit under load).
+  - Console-guard allowances: none, as before.
+- Report npm run check:bundle after your fixes. It was 184.30 KB gzip at 6bd2740 (+0.41 KB over the base); B5c may add at most 1.5 KB to the initial route. The extractor and the prompt must stay out of the initial route.
+- Coverage thresholds must hold: packages/core/src/text 90% lines, features/nutrition 80% lines.
+
+Hand-off:
+- Add a "Fix round 1" section to docs/notes/B5c.md: for each of the 7 issues, the commit, the test name(s) and what changed. Also the regex timings (before and after), the bundle number, the CI numbers, and the follow-ups (B5a's plural at MultiAddPanel.tsx:302, plus the reviewer's endorsed ui/ and lib/ candidates: a Banner role option and lib isMacPlatform()).
+- Commit with clear messages (fix(ask-ai): ..., fix(core): ..., test(ask-ai): ..., docs(notes): ...), push, and leave the tree clean.
+- Do not edit docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or docs/MODEL_ROUTING.md.
+- Finish with worker_done: commits, HEAD, CI numbers, the bundle number, the slowest regex timing after the fix, and anything left unresolved and why.

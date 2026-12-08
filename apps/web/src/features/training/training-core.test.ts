@@ -1044,6 +1044,34 @@ describe('Training core logic', () => {
         selected: undefined,
       });
 
+      // TanStack's default search parser turns ?custom=1&fits=0 into numbers 1 and 0 (fix round 2, issue 4).
+      expect(
+        parseExercisesSearch({
+          custom: 1,
+          fits: 0,
+        }),
+      ).toEqual({
+        q: undefined,
+        muscle: undefined,
+        equipment: undefined,
+        custom: true,
+        fits: false,
+        selected: undefined,
+      });
+      expect(
+        parseExercisesSearch({
+          custom: 0,
+          fits: 1,
+        }),
+      ).toEqual({
+        q: undefined,
+        muscle: undefined,
+        equipment: undefined,
+        custom: false,
+        fits: true,
+        selected: undefined,
+      });
+
       expect(
         parseExercisesSearch({
           q: true,
@@ -1155,6 +1183,27 @@ describe('Training core logic', () => {
       expect(await getDismissedOrdersMap(finished.id)).toEqual({ 'slot-1': [1000] });
       await clearDismissedOrders(finished.id);
       expect(await getDismissedOrdersMap(finished.id)).toEqual({});
+    });
+
+    it('[TR-3] serializes concurrent dismissals in different slots inside a single meta transaction so both survive', async () => {
+      const w = await startEmptyWorkout({ name: 'Concurrent Dismissals' });
+      await Promise.all([
+        dismissPlannedOrder(w.id, 'slot-a', 1000),
+        dismissPlannedOrder(w.id, 'slot-b', 2000),
+      ]);
+      expect(await getDismissedOrdersMap(w.id)).toEqual({
+        'slot-a': [1000],
+        'slot-b': [2000],
+      });
+
+      await Promise.all([
+        dismissPlannedOrder(w.id, 'slot-a', 3000),
+        dismissPlannedOrder(w.id, 'slot-b', 1000),
+      ]);
+      expect(await getDismissedOrdersMap(w.id)).toEqual({
+        'slot-a': [1000, 3000],
+        'slot-b': [1000, 2000],
+      });
     });
 
     it('[TR-7] applies right-to-left mm:ss duration mask while preserving typed/pasted colons', () => {

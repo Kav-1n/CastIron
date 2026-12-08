@@ -1,0 +1,52 @@
+Task: {ID} review (independent; read-only except docs/notes/{ID}-review.md).
+
+You are the independent reviewer of task {ID} ({TITLE}). {AUTHOR_NOTE} Your task file is
+docs/task-specs/reviews/{ID}-review.md; read docs/task-specs/reviews/_feature-review-common.md first and do everything
+in both. Where your task file names a C:/Users/... worktree or a placeholder, use these:
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/{WTNAME}
+- Branch: Kav1n/{WTNAME} (HEAD {HEAD})
+- Base for the diff: {BASE}. Review git diff {BASE}...HEAD plus git log {BASE}..HEAD; {BASE_NOTE}
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT={PORT}
+  (npm ci has already run in this worktree; use port {PORT}.) There is no scripts/env.ps1 step and no PowerShell rule
+  here. Build the fixture data bundles with npm run data:ensure if the app or E2E needs them.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+  1. Heavy runs wait in one shared queue for both projects on this server. Run your full gate, every Playwright run of
+     more than one spec file, coverage runs and repeat or flake loops through
+     /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+     runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place
+     in the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer
+     of about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+  2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+  3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed
+     lints only the files changed against the integration branch, and the typecheck is incremental.
+  4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+     --project=desktop-chromium otherwise.
+  5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+     Never start a dev server for E2E.
+- Full CI in reviews (coordinator ruling, 2026-12-07 22:55; it replaces the common file's "run the full CI" step).
+  The shared queue is the bottleneck, and the coordinator runs the full CI on the merged result anyway. Skip the full
+  CI when the author's final gate (see the author's note) ran on the same app code as the HEAD you review; later
+  commits that only merge integration tooling or docs, or only edit the note, count as the same. Instead run, outside
+  the queue: npm run lint:changed, npm run typecheck, the unit tests of the changed files, one npm run build plus
+  npm run check:bundle, and the task's E2E specs one spec file per run (desktop-chromium; WebKit where a check needs
+  Safari behaviour). Run the full CI through the queue only when that gate is missing, failed in a spec the task
+  touches, or ran on different app code. Say in your note which of the two you did and why.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process.
+- If a WebKit test times out in a spec {ID} doesn't touch, rerun that test alone with --workers=1 and report both
+  runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Integration skips
+  the body-photos Blob tests in Linux WebKit (K30).
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths; ESLint ignores .shots/). Where your
+  task file asks you to copy a spec to "the OS temp dir", use /tmp. Commit only docs/notes/{ID}-review.md, as
+  `docs(notes): {ID} review`, then push the branch: git push origin HEAD:Kav1n/{WTNAME}
+  Never rewrite or force-push history.
+
+What you should know before you start:
+{KNOW}
+- Bundle rule: {ID} may add at most {EAGER} KB gzip to the initial route. {BUNDLE_NOTE}
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

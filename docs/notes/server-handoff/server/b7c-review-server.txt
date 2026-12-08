@@ -1,0 +1,61 @@
+Task: B7c review (independent; read-only except docs/notes/B7c-review.md).
+
+You are the independent reviewer of task B7c (weekly check-in). The author (claude-sonnet-5-5) worked on the owner's
+Windows laptop and was stopped by a restart before it sent worker_done; its last work was saved and its branch has
+since moved to this Linux build server. Your task file is docs/task-specs/reviews/B7c-review.md; read
+docs/task-specs/reviews/_feature-review-common.md first and do everything in both. The placeholders in your task file
+are:
+- {WORKTREE} = /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b7c-checkin
+- {BRANCH} = Kav1n/b7c-checkin (HEAD fde6e09)
+- {BASE} = 15be32f (the integration commit the coordinator merged into the branch just before your review, so
+  git diff 15be32f...HEAD shows only B7c's own changes; the author's original base was cb8df77)
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4955
+  (npm ci has already run in this worktree; use port 4955, not 4950.) There is no scripts/env.ps1 step and no
+  PowerShell rule here.
+- Server load rule (owner, 2026-12-07; AGENTS.md has it too): full CI and E2E runs are heavy and the machine is
+  shared with another project. Run your full `npm run ci` and every Playwright run of more than one spec file through
+  the wrapper /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh (for example `heavy.sh timeout 3600 npm run
+  ci`). It starts the command only when the 1-minute load average is at most 12 (one start at a time, at most two of
+  this project's heavy runs at once) and prints why it waits, so start it in the background and check its log with a
+  timer. Unit tests, lint, typecheck, build and single-spec Playwright runs don't need it; while the load is high, run
+  only the focused specs you need.
+- The server has 8 cores and is shared with other workers: run vitest with --maxWorkers=2 and Playwright with
+  --workers=2. Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last
+  test; if one hangs, kill only that process. Start long commands in the background and set a one-shot timer of
+  about 10 minutes to check the log.
+- If a WebKit test times out in a spec B7c doesn't touch, rerun that test alone with --workers=1 and report both runs:
+  a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Integration skips the
+  body-photos Blob tests in Linux WebKit (K30), and the merge brought that skip in.
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths). Commit only
+  docs/notes/B7c-review.md, as `docs(notes): B7c review`, then push the branch: git push origin HEAD:Kav1n/b7c-checkin
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- The author's commits are 63b67eb (the flow: route, proposal, Accept, Keep and Undo, maintenance break, Today card),
+  f9d74a7 (unit and component tests) and b4f6814 (E2E). 591bbba adds only docs/notes/B7c.md, the author's note,
+  which was saved uncommitted. The author never sent worker_done, so every number in the note is the author's claim:
+  check them.
+- The coordinator merged integration (15be32f) into the branch as fde6e09 with no conflicts. Integration had
+  moved on with B5a (food diary), B4b (sync engine), their polish rounds and the server fixes K30 and K34.
+- The coordinator's own CI on the branch before that merge (on 591bbba, old base cb8df77): format, lint, typecheck,
+  134 unit test files, test:scripts, build and check:bundle (23.25 KB headroom) passed. E2E: 405 passed, 4 skipped,
+  17 failed: the 16 body-photos Blob tests (K30; the old base lacked the Linux skip) and shell.spec.ts:92 on
+  desktop-webkit (focus "inactive", the same K24 load flake seen on integration). Every checkin E2E passed. audit
+  did not run, because the chain stops at the first failure.
+- After the merge (fde6e09) the coordinator ran lint, typecheck and format:check (pass), the unit tests (172 files
+  pass), the build (pass) and check:bundle (pass, 15.19 KB headroom). The full `npm run ci` on the merged code has
+  not run yet: that is your run.
+- The dispatch brief the author worked from records the coordinator's decisions; read it with
+  git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/b7c-dispatch.txt
+  Two decisions in it are not findings: deliverable 2 (B7b's side of the shared TDEE cache) was skipped on purpose,
+  because B7b has not merged (it moves to whichever of B7b and B7c merges second), and the "Weekly check-in" link sits
+  beside the weekday Select in B7a1's sections/ScheduleSections.tsx, not in TargetsPage.tsx as the spec says.
+- Bundle rule: B7c may add at most 1.5 KB gzip to the initial route. Integration's initial route (15be32f) is about
+  184.1 KB gzip of 200; the merged branch measured about 184.8 KB (15.19 KB headroom), so B7c adds about 0.7 KB.
+  Check that number yourself from check:bundle; build 15be32f in /tmp only if you need the exact delta.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

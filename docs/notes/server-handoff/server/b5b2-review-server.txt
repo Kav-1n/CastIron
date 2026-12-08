@@ -1,0 +1,95 @@
+Task: B5b-2 review (independent; read-only except docs/notes/B5b-2-review.md).
+
+You are the independent reviewer of task B5b-2 (food library: custom foods, recipes, saved meals and the Check-the-label fix). The author is from the Claude family: claude-sonnet-5-5-high started it on the Windows laptop, it was stopped at the server move, and claude-sonnet-5-5-high finished it on this server from the laptop's wip snapshot. Your task file is
+docs/task-specs/reviews/B5b-2-review.md; read docs/task-specs/reviews/_feature-review-common.md first and do everything
+in both. Where your task file names a C:/Users/... worktree or a placeholder, use these:
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b5b2-library
+- Branch: Kav1n/b5b2-library (HEAD 612d241)
+- Base for the diff: 5afbc45. Review git diff 5afbc45...HEAD plus git log 5afbc45..HEAD; the author merged integration into the branch twice (d3699b7, then cc5aaef with 5afbc45), so this diff is exactly what B5b-2 adds. The branch started at bebb9a5.
+
+Server facts (they replace every Windows line in the two review files):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4962
+  (npm ci has already run in this worktree; use port 4962.) There is no scripts/env.ps1 step and no PowerShell rule
+  here. Build the fixture data bundles with npm run data:ensure if the app or E2E needs them.
+- Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+  1. Heavy runs wait in one shared queue for both projects on this server. Run your full gate, every Playwright run of
+     more than one spec file, coverage runs and repeat or flake loops through
+     /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+     runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place
+     in the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer
+     of about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+  2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+  3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed
+     lints only the files changed against the integration branch, and the typecheck is incremental.
+  4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+     --project=desktop-chromium otherwise.
+  5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+     Never start a dev server for E2E.
+- Full CI in reviews (coordinator ruling, 2026-12-07 22:55; it replaces the common file's "run the full CI" step).
+  The shared queue is the bottleneck, and the coordinator runs the full CI on the merged result anyway. Skip the full
+  CI when the author's final gate (see the author's note) ran on the same app code as the HEAD you review; later
+  commits that only merge integration tooling or docs, or only edit the note, count as the same. Instead run, outside
+  the queue: npm run lint:changed, npm run typecheck, the unit tests of the changed files, one npm run build plus
+  npm run check:bundle, and the task's E2E specs one spec file per run (desktop-chromium; WebKit where a check needs
+  Safari behaviour). Run the full CI through the queue only when that gate is missing, failed in a spec the task
+  touches, or ran on different app code. Say in your note which of the two you did and why.
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec B5b-2 doesn't touch, rerun that test alone with --workers=1 and report both
+  runs: a timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding. Integration skips
+  the body-photos Blob tests in Linux WebKit (K30).
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths; ESLint ignores .shots/). Where your
+  task file asks you to copy a spec to "the OS temp dir", use /tmp. Commit only docs/notes/B5b-2-review.md, as
+  `docs(notes): B5b-2 review`, then push the branch: git push origin HEAD:Kav1n/b5b2-library
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- The author's commits: e2b4aaa (a wip snapshot of uncommitted laptop work taken at the server move; it was not
+  CI-checked on its own, so review the code it adds as carefully as the rest), d3699b7 (merge of integration),
+  f2c5735 (library editors and the tab=mine and Multi-Add entry points), e111065 (the Check-the-label fix seam in the
+  entry sheet and serving picker, unit and component tests), 3da70fd (NotFoundPanel Back fix, component tests),
+  cc5aaef (merge of integration 5afbc45), c676c88 (slim eager library routes, the picker submit fix, the two library
+  E2E specs), 6336bb9 (hand-off note, editor title wraps on mobile) and 612d241 (Final gate in docs/notes/B5b-2.md).
+  The briefs the author worked from are docs/notes/server-handoff/b5b-2-dispatch.txt (laptop) and
+  /home/kav1nraavii/orca/projects/fitnessAppAttempt/docs/notes/server-handoff/server/b5b-2-server.txt (server resume;
+  that file is on integration only, so read it from the main checkout).
+- The author's numbers, which are claims for you to check, not facts: the full gate on 6336bb9 passed format, lint,
+  typecheck, Vitest with coverage (181 files, 3,233 passed, 3 skipped), test:scripts, build and check:bundle; npm audit
+  exited 0 when run alone; E2E had 485 passed, 54 skipped and 4 failed. 612d241 only edits the note, so the gate
+  counts for HEAD and you skip the full CI (see the server facts above).
+- The 4 E2E failures were WebKit: shell.spec.ts:133 (both WebKit projects), shell.spec.ts:178 (iphone-webkit) and
+  nutrition-add.spec.ts:55 [FD-8] (desktop-webkit). Alone with --workers=1, all passed except shell.spec.ts:133 on
+  iphone-webkit, which fails the same way on plain integration 5afbc45; a separate task (K24-shell) is fixing it.
+  Because B5b-2 adds palette commands and edits add/MultiAddPanel.tsx, run e2e/nutrition-add.spec.ts once on
+  desktop-webkit and e2e/shell.spec.ts once on desktop-chromium yourself, and say whether :55 or :178 can be B5b-2's.
+  Other K24 cases seen on this server: shell.spec.ts:92, nutrition-edit.spec.ts:56, nutrition-diary.spec.ts:174 and
+  nutrition-links.spec.ts:32 (desktop-webkit under load).
+- Console-guard allowances: none.
+- Declared differences, not findings by themselves (the note's "Decisions and spec-vs-code differences"): routes go
+  through the routes contribution, so FOOD_ROUTES is unused; the recipe preview uses totalsLine instead of
+  MacroSummary; the editNote banner shows only for stored items; EntryEditSheet gets a new optional banner prop; the
+  plain search parsers are split into library/search.ts so they load lazily; picker result buttons take their name
+  from their content (no aria-label); the entry sheet shows both the EntryBadges text and the new banner; the Edit saved
+  meal title wraps instead of truncating at 390 px. Judge each on its merits and flag one only if it breaks a
+  requirement or hurts the user. The note also lists follow-ups it did not do (component tests for the DiaryPage banner,
+  the AddFoodPage picker banner, the MineTab links and Multi-Add Create food); judge whether the missing coverage
+  matters for this task's requirements.
+- Seam with B5b-1 (barcode scan, branch Kav1n/b5b1-scan, in its fix round; it merges before B5b-2). B5b-1 writes
+  history.state.prefillCustomFood with prefillOf() in apps/web/src/features/nutrition/scan/prefill.ts, and B5b-2 reads
+  it with readPrefill() in library/foods/prefill.ts. Compare the two field by field on the B5b-1 branch
+  (git show Kav1n/b5b1-scan:apps/web/src/features/nutrition/scan/prefill.ts): name, brand, barcode, per (amount, unit
+  g or ml, nutrient keys), portions and gPerMl, plus the ?barcode= and returnTo search values. A value B5b-1 writes
+  that readPrefill rejects, drops or misreads is a finding. Known and not a finding: both branches declare
+  prefillCustomFood in the router's HistoryState (B5b-1 as PrefillCustomFood, B5b-2 as unknown), which TypeScript will
+  reject once both are merged; the coordinator settles that at merge.
+- B5b-1 and B5c (Ask your AI, in its fix round) also edit nutrition routes.tsx, add/AddFoodPage.tsx and
+  add/MultiAddPanel.tsx; the coordinator resolves those merges, so overlap is not a finding.
+- Integration has moved on to 82475f6 since 5afbc45 with docs-only changes (AGENTS.md and docs/notes); you need not
+  merge it.
+- Bundle rule: B5b-2 may add at most 2.18 KB gzip to the initial route. That is above the usual 1.5 KB cap and was approved by the coordinator (msg_685622568e20, option (a): keep all 6 palette commands); about 1.0 KB of it is the Vite preload-dependency list, which a separate task (BND-preload) is shrinking for every lazy route. The author measured 15.91 KB headroom under 200 KB at 5afbc45 and 13.72 KB with B5b-2 (+2.18 KB). Rerun npm run check:bundle at 612d241 and compare; growth above 2.18 KB is a finding.
+
+Report with worker_done as the common file says: the verdict, issue counts by severity, the top 3 issues in one line
+each, and the commit hash of the review.

@@ -1,0 +1,106 @@
+Task: B7c re-review 1 (independent; read-only except docs/notes/B7c-review.md).
+
+You run in /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b7c-checkin (Linux build server, bash) on branch
+Kav1n/b7c-checkin (HEAD 2cc4ea7). The author's fix round 1 (claude-sonnet-5-5) is finished; change no file except
+docs/notes/B7c-review.md. Your task files are docs/task-specs/reviews/B7c-review.md and
+docs/task-specs/reviews/_feature-review-common.md; their rules hold where this brief doesn't replace them. Every bash
+session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4955
+(npm ci has already run in this worktree; use port 4955.) Build the fixture data bundles with npm run data:ensure if
+the app or E2E needs them.
+
+Server CPU rules (owner, 2026-12-07; AGENTS.md, "Server CPU rules"):
+1. Heavy runs wait in one shared queue for both projects on this server. Run a full gate, every Playwright run of more
+   than one spec file, coverage runs and repeat or flake loops through
+   /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/heavy.sh, for example `heavy.sh timeout 3600 npm run ci`. It
+   runs at most two heavy runs at a time on the server, first come first served, under nice, and prints its place in
+   the line (`heavy.sh --status` shows it). Start it in the background and check its log with a one-shot timer of
+   about 10 minutes. Exit status 75 means /home has less than 10 GB free: tell the coordinator.
+2. Playwright and Vitest run 2 workers (their configs default to 2). You may lower that; never raise it.
+3. Lint, typecheck, unit tests, build and single-spec Playwright runs don't need the queue. npm run lint:changed lints
+   only the files changed against the integration branch, and the typecheck is incremental.
+4. Run long loops and long WebKit runs under nice -n 10. Use WebKit where a check needs Safari behaviour, and
+   --project=desktop-chromium otherwise.
+5. E2E runs against one production build (npm run build, then the specs; the Playwright config serves the build).
+   Never start a dev server for E2E.
+- Full CI (coordinator ruling, 2026-12-07 22:55; it replaces the common file's "run the full CI" step): skip it. The
+  author's final gate ran on the same app code (one full npm run ci on the server at 3e2611b, whose app code is 0a6136a:
+  format, lint, typecheck, coverage (174 files, 3,172 passed, 3 skipped; targets/checkin 92.7% lines), test:scripts,
+  build and check:bundle (184.82 KB) passed; E2E had 507 passed, 38 skipped and 1 failed, shell.spec.ts:133 on
+  iphone-webkit, the known K24 failure that the K24-shell task is fixing, which fails alone too and is not a B7c
+  finding; npm audit --audit-level=high exited 0 when run alone), and the coordinator runs the full CI on the merged
+  result. Run instead, outside the queue: npm run format:check, npm run lint:changed, npm run typecheck, npx vitest run
+  apps/web/src/features/targets, one npm run build plus npm run check:bundle, and the check-in E2E specs one spec file
+  per run (desktop-chromium; iphone-webkit for the 390 px layout and the dialogs). Run something through the queue only
+  if a check needs it (for example targets coverage, if the author's note doesn't give it).
+- Run long commands under `timeout`, because a Playwright worker can hang on teardown after the last test; if one
+  hangs, kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree.
+  Never kill by pattern or port (no pkill, killall or fuser -k): on 2026-12-07 one pkill -f "playwright test" killed
+  every Playwright run on the server. If a stray process holds your port, tell the coordinator.
+- If a WebKit test times out in a spec B7c doesn't touch, rerun it alone with --workers=1 and report both runs: a
+  timeout that passes alone is machine load (K24 in docs/KNOWN_ISSUES.md), not a finding.
+- Probes and screenshots go in /tmp or the gitignored .shots/ (ESLint ignores .shots/).
+
+What changed since your first review (600f622):
+- e972327: the coordinator merged integration b594681 into the branch (no conflicts and no app code: the CPU rules with
+  their config caps, npm run lint:changed, the .shots/ ESLint ignore, scripts/heavy.sh and docs).
+- Fix round 1: a08442c, 0a6136a and 3e2611b, plus 2cc4ea7 (the note's CI section). The author says the split between
+  a08442c (the new files) and 0a6136a (everything else) is unclean and already pushed; read the two as one change, not a
+  finding. The author's note has a "Fix round 1" section in docs/notes/B7c.md with the commit, tests and change for each
+  of your 12 issues, and its CI numbers.
+- Since b594681, integration gained only docs. Run git merge-tree --write-tree Kav1n/feat-fitness-nutrition-app HEAD
+  and confirm there is no conflict.
+
+Read first:
+- docs/notes/B7c-review.md (your first review, 600f622: FIX NEEDED, 0 blocker, 2 major, 6 minor, 4 nit). Its probes
+  are the regression cases.
+- The coordinator's fix brief with the ruling on each issue (notably: isDisabled instead of isPending where the button
+  closes a dialog or unmounts its card, and the role-img-alt axe exception removed; palette Accept and Keep act only
+  when the decision controls are on screen, otherwise they announce why; a local useCurrentDay in checkin/ with "one
+  shared useCurrentDay in lib/" as a follow-up; a wrapping heading inside the cards instead of editing ui/Card.tsx; the
+  schema's NOTE_MAX for the note): git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b7c-fix-round1.txt
+- docs/notes/B7c.md, section "Fix round 1".
+
+Review B7c's changes since your review: git diff 600f622..HEAD -- apps/web/src e2e docs/notes/B7c.md, and git log
+600f622..HEAD. For each of the 12 issues decide FIXED, PARTLY FIXED or NOT FIXED, with evidence (file:line, and a test
+or probe you ran). Re-run your original probes against the new code; don't rely only on the author's tests. In
+particular:
+1. Issue 1: Undo confirmation and "Switch to maintain" leave no orphaned role=img node, and axe passes with the
+   role-img-alt exception gone (component test and E2E). Check every other Button in checkin/ for isPending on a
+   button that closes a dialog or unmounts its card.
+2. Issue 2: on the "already checked in this week" screen, run "Accept check-in" and "Keep current targets" from the
+   palette: a polite announcement, no new check-in record in IndexedDB and no navigation. Also while busy and while
+   check-ins are still loading.
+3. Issues 3 to 8: Maintain shows no weekly percentage in "Why this number?"; the customSplit branch shows a save
+   failure and the unsafe refusal; the day rolls over at local midnight and on visibilitychange and focus (Accept
+   stamps the new day's effectiveFrom); card titles wrap at 390 px and 320 px and keep their accessible names; the
+   "Effective from" date has no weekday in en-US, de-DE and fr-FR; the proposeWithFallback tests can fail
+   (mutate the code briefly in /tmp or reason from the assertions).
+4. Issues 9 to 12: the signed trend rate with 2 decimals and "/wk"; the minimum weekly limit in kJ mode (418 kJ);
+   the 2,000-character note limit from the schema's NOTE_MAX while the bundle guard still passes; the note's four
+   corrections and real CI numbers instead of CI_PLACEHOLDER.
+5. Read every changed file in full, not only the hunks. New code needs tests; the targets coverage threshold (80%
+   lines) must hold.
+6. The bundle: delete apps/web/dist, build fresh, and report npm run check:bundle (total and the PASS line). Reference:
+   184.81 KB gzip at fde6e09 and integration 184.09 KB at b594681; B7c may add at most 1.5 KB to the initial route.
+   The guard must pass: no Zod and no schema/tables module in the initial route.
+7. Scope: the Allowed paths in docs/task-specs/B7c.md (features/targets/checkin/**, its export and contribution lines
+   in features/targets/index.ts, the "Weekly check-in" link, e2e/checkin-*.spec.ts, e2e/fixtures/checkin/**), the
+   shared files in _feature-common.md and docs/notes/B7c.md. Nothing in ui/, app/, lib/, db/, packages/core/,
+   eslint.config.js, vitest.config.ts or package.json, and nothing in features/progress/.
+8. Screenshots: capture the warm-up card at 390 and the ready state at 390 and 1440 into .shots/B7c-rr/ and say
+   whether each matches the design system and checkin's screen spec.
+
+Context you should know:
+- Deliverable 2 (B7b's Adaptive Expenditure card switching to useTdee, and deleting adaptiveExpenditure.ts) is still
+  skipped on purpose: B7b builds in parallel and does it if B7c merges first. Not a finding.
+- Follow-ups the author was told to list, not do: one shared useCurrentDay in lib/ (three copies now), a wrapping-title
+  option for ui/Card, and a guard in ui/Button so isPending leaves no orphaned role=img node (K33).
+- Integration is at e162bc5; since b594681 it gained only docs and AGENTS.md.
+
+Output: append a section "## Re-review 1" to docs/notes/B7c-review.md with "VERDICT: PASS | FIX NEEDED", the
+issue-by-issue table (issue, status, evidence), new issues numbered with severity (blocker, major, minor, nit),
+file:line and the exact fix you propose, and the check results (which checks you ran and why the full CI was skipped).
+Commit only that file as "docs(notes): B7c re-review 1", push with git push origin HEAD:Kav1n/b7c-checkin (never
+rewrite or force-push history), then send worker_done with the verdict, issue counts by severity, the top 3 issues in
+one line each, and the commit hash.

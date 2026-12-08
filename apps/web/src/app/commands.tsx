@@ -374,11 +374,10 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         keys: '?',
         label: 'Keyboard shortcuts',
         scope: 'global',
+        // Only reached while the dialog is closed: the key handler closes an open dialog on `?` before
+        // any command runs. No state is set inside an updater (updaters can run during render, twice).
         run: () => {
-          setShortcutsOpen((prev) => {
-            if (!prev) setShortcutsOpener(captureActiveOpener());
-            return !prev;
-          });
+          openShortcuts();
         },
       },
       {
@@ -424,7 +423,7 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         run: (ctx) => ctx.navigate('/settings'),
       },
     ],
-    [openPalette],
+    [openPalette, openShortcuts],
   );
 
   const allCommands = useMemo(
@@ -472,16 +471,14 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
         event.preventDefault();
         clearPendingChord();
         setShortcutsOpen(false);
-        setPaletteOpen((prev) => {
-          if (!prev) {
-            setPaletteOpener(captureActiveOpener());
-            setPaletteCloseFocusMode('opener');
-            setPaletteQuery('');
-          } else {
-            setPaletteQuery('');
-          }
-          return !prev;
-        });
+        setPaletteQuery('');
+        if (isPaletteOpen) {
+          setPaletteOpen(false);
+        } else {
+          setPaletteOpener(captureActiveOpener());
+          setPaletteCloseFocusMode('opener');
+          setPaletteOpen(true);
+        }
         return;
       }
 
@@ -514,7 +511,21 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
           clearPendingChord();
           return;
         }
-        if (!isPaletteOpen && !isShortcutsOpen && !hasOpenOverlayOrPopup()) {
+        // The palette and the shortcuts dialog close on Escape from inside themselves. While focus has not
+        // reached them yet (WebKit moves it a moment after they appear) Escape lands on the page behind, so
+        // it closes them from here; a popup that handled Escape has already set `defaultPrevented`.
+        if (isPaletteOpen) {
+          event.preventDefault();
+          setPaletteQuery('');
+          setPaletteOpen(false);
+          return;
+        }
+        if (isShortcutsOpen) {
+          event.preventDefault();
+          setShortcutsOpen(false);
+          return;
+        }
+        if (!hasOpenOverlayOrPopup()) {
           dismissLatestToast();
         }
         return;
