@@ -417,17 +417,22 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
 
   test('axe clean on /today in increased contrast (prefers-contrast: more)', async ({ page }) => {
     test.slow();
-    await page.emulateMedia({ contrast: 'more' });
-    await page.goto('/today');
-    await expect(page.getByRole('main')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    for (const [colorScheme, expectedBg] of [
+      ['light', 'rgb(255, 255, 255)'],
+      ['dark', 'rgb(7, 9, 13)'],
+    ] as const) {
+      await page.emulateMedia({ colorScheme, contrast: 'more' });
+      await page.goto('/today');
+      await expect(page.getByRole('main')).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
-    // Verify increased-contrast tokens actually activated (`#0b0d0f` canvas).
-    const canvasBg = await page.evaluate(
-      () => getComputedStyle(document.documentElement).backgroundColor,
-    );
-    expect(canvasBg).toBe('rgb(11, 13, 15)');
-    await expectNoAxeViolations(page);
+      // Verify increased-contrast tokens actually activated (`#ffffff` Light HC, `#07090d` Dark HC).
+      const canvasBg = await page.evaluate(
+        () => getComputedStyle(document.documentElement).backgroundColor,
+      );
+      expect(canvasBg).toBe(expectedBg);
+      await expectNoAxeViolations(page);
+    }
   });
 
   // React Aria marks `#root` inert while the palette is open, so the page-level main landmark and h1 are

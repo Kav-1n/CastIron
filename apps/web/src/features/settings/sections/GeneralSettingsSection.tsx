@@ -20,11 +20,24 @@ import {
 import { Target } from 'lucide-react';
 import { getSettings, isReadOnlyRecord, put, useRecord, useSettings } from '@/db';
 import { readBooleanStorage, subscribeDeviceKey, writeBooleanStorage } from '@/lib/storage';
+import {
+  getThemePreference,
+  setThemePreference,
+  subscribeTheme,
+  type ThemePreference,
+} from '@/lib/theme';
 import { ReadOnlyGuard } from '@/ui/Banner';
 import { Card, ListGroup, ListRowContent } from '@/ui/Card';
 import { SegmentedControl, type SegmentedOption } from '@/ui/RadioGroup';
 import { Switch } from '@/ui/Switch';
 import { useToastPersistence } from '@/ui/Toast';
+import { SETTINGS_COPY } from '../copy';
+
+const THEME_OPTIONS: readonly SegmentedOption<ThemePreference>[] = [
+  { value: 'system', label: SETTINGS_COPY.appearanceSystem },
+  { value: 'light', label: SETTINGS_COPY.appearanceLight },
+  { value: 'dark', label: SETTINGS_COPY.appearanceDark },
+];
 
 const MASS_OPTIONS: readonly SegmentedOption<MassUnit>[] = [
   { value: 'kg', label: 'Kilograms (kg)' },
@@ -61,11 +74,22 @@ function subscribeShortcuts(listener: () => void): () => void {
   return subscribeDeviceKey('castiron.shortcuts.enabled', listener);
 }
 
+function subscribeThemePreference(listener: () => void): () => void {
+  return subscribeTheme(() => {
+    listener();
+  });
+}
+
 export function GeneralSettingsSection() {
   const settings = useSettings();
   const settingsRow = useRecord('settings', SINGLETON_IDS.settings);
   const isReadOnly = Boolean(settingsRow && isReadOnlyRecord('settings', settingsRow));
 
+  const themePreference = useSyncExternalStore<ThemePreference>(
+    subscribeThemePreference,
+    getThemePreference,
+    () => 'system',
+  );
   const shortcutsEnabled = useSyncExternalStore(
     subscribeShortcuts,
     getShortcutsSnapshot,
@@ -140,6 +164,26 @@ export function GeneralSettingsSection() {
           </span>
         ) : null}
       </div>
+
+      <Card title={SETTINGS_COPY.appearanceTitle}>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[length:var(--text-sm)] font-medium text-fg">
+            {SETTINGS_COPY.appearanceLabel}
+          </span>
+          <SegmentedControl
+            aria-label={SETTINGS_COPY.appearanceTitle}
+            options={THEME_OPTIONS}
+            value={themePreference}
+            onChange={(next) => {
+              setThemePreference(next);
+              flashSaved();
+            }}
+          />
+          <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
+            {SETTINGS_COPY.appearanceDescription}
+          </p>
+        </div>
+      </Card>
 
       <ReadOnlyGuard isReadOnly={isReadOnly} onCheckUpdate={handleCheckUpdate}>
         <div className="flex flex-col gap-4">

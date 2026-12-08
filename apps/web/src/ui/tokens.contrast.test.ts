@@ -27,13 +27,17 @@ function extractBracedBody(source: string, openBraceIndex: number): string {
   throw new Error('Unbalanced braces while parsing tokens.css');
 }
 
-function findBlock(css: string, pattern: RegExp): string {
+function findBlockWithIndex(css: string, pattern: RegExp): { body: string; index: number } {
   const match = pattern.exec(css);
   if (!match) {
     throw new Error(`Missing expected CSS block matching ${String(pattern)}`);
   }
   const openBrace = css.indexOf('{', match.index + match[0].length - 1);
-  return extractBracedBody(css, openBrace);
+  return { body: extractBracedBody(css, openBrace), index: match.index };
+}
+
+function findBlock(css: string, pattern: RegExp): string {
+  return findBlockWithIndex(css, pattern).body;
 }
 
 function extractHexVars(block: string): Record<string, string> {
@@ -85,6 +89,54 @@ function contrastRatio(hexA: string, hexB: string): number {
   const lighter = Math.max(l1, l2);
   const darker = Math.min(l1, l2);
   return (lighter + 0.05) / (darker + 0.05);
+}
+
+type Matrix3 = readonly [
+  readonly [number, number, number],
+  readonly [number, number, number],
+  readonly [number, number, number],
+];
+
+// Machado, Oliveira & Fernandes (2009) severity 1.0 CVD matrices (applied to linear RGB).
+const MACHADO_PROTAN: Matrix3 = [
+  [0.152286, 1.052583, -0.204868],
+  [0.114503, 0.786281, 0.099216],
+  [-0.003882, -0.048116, 1.051998],
+];
+
+const MACHADO_DEUTAN: Matrix3 = [
+  [0.367322, 0.860646, -0.227968],
+  [0.280085, 0.672501, 0.047413],
+  [-0.01182, 0.04294, 0.968881],
+];
+
+function simulateCvdLinear(hex: string, matrix: Matrix3): readonly [number, number, number] {
+  const [R, G, B] = hexToRgb(hex).map(linearise) as [number, number, number];
+  const clamp = (v: number): number => Math.max(0, Math.min(1, v));
+  return [
+    clamp(matrix[0][0] * R + matrix[0][1] * G + matrix[0][2] * B),
+    clamp(matrix[1][0] * R + matrix[1][1] * G + matrix[1][2] * B),
+    clamp(matrix[2][0] * R + matrix[2][1] * G + matrix[2][2] * B),
+  ];
+}
+
+function linearRgbToLab([R, G, B]: readonly [number, number, number]): readonly [
+  number,
+  number,
+  number,
+] {
+  const X = (0.4124564 * R + 0.3575761 * G + 0.1804375 * B) / 0.95047;
+  const Y = (0.2126729 * R + 0.7151522 * G + 0.072175 * B) / 1.0;
+  const Z = (0.0193339 * R + 0.119192 * G + 0.9503041 * B) / 1.08883;
+  const f = (t: number): number => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const [fx, fy, fz] = [f(X), f(Y), f(Z)];
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+function cvdDeltaE76(hexA: string, hexB: string, matrix: Matrix3): number {
+  const a = linearRgbToLab(simulateCvdLinear(hexA, matrix));
+  const b = linearRgbToLab(simulateCvdLinear(hexB, matrix));
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
 interface ContrastPair {
@@ -192,7 +244,39 @@ const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { fg: '--muscle-stroke', bg: '--surface-raised', min: 3.0, hcMin: 4.5 },
 ];
 
-describe('ui/tokens.css contrast and sync with docs/design/tokens.css', () => {
+const CVD_GROUPS = [
+  {
+    name: 'Chart series 1–6',
+    tokens: ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6'] as const,
+    minDeltaE: 10,
+  },
+  {
+    name: 'Core macros',
+    tokens: ['--macro-energy', '--macro-protein', '--macro-carbs', '--macro-fat'] as const,
+    minDeltaE: 10,
+  },
+] as const;
+
+function parseFourPalettes(css: string) {
+  const lightBase = extractHexVars(findBlock(css, /(?:^|\n):root\s*\{/));
+  const darkAttr = extractHexVars(findBlock(css, /(?:^|\n):root\[data-theme='dark'\]\s*\{/));
+  const lightHcAttr = extractHexVars(
+    findBlock(css, /(?:^|\n):root\[data-contrast='more'\]:not\(\[data-theme='dark'\]\)\s*\{/),
+  );
+  const darkHcAttr = extractHexVars(
+    findBlock(css, /(?:^|\n):root\[data-theme='dark'\]\[data-contrast='more'\]\s*\{/),
+  );
+
+  const dark = { ...lightBase, ...darkAttr };
+  return {
+    Light: lightBase,
+    'Light HC': { ...lightBase, ...lightHcAttr },
+    Dark: dark,
+    'Dark HC': { ...dark, ...darkHcAttr },
+  };
+}
+
+describe('ui/tokens.css contrast, parity, CVD, and sync with docs/design/tokens.css', () => {
   const webCssRaw = readFileSync(WEB_TOKENS_URL, 'utf8');
   const docsCssRaw = readFileSync(DOCS_TOKENS_URL, 'utf8');
   const css = stripComments(webCssRaw);
@@ -201,31 +285,78 @@ describe('ui/tokens.css contrast and sync with docs/design/tokens.css', () => {
     expect(webCssRaw).toBe(docsCssRaw);
   });
 
-  it('declares dark-only color-scheme with no light-theme or theme-switching selectors', () => {
+  it('declares light dark color-scheme on :root and explicit color-scheme on data-theme overrides', () => {
     const rootBlock = findBlock(css, /(?:^|\n):root\s*\{/);
-    expect(rootBlock).toMatch(/color-scheme:\s*dark\s*;/);
-    expect(css).not.toMatch(/prefers-color-scheme|data-theme|light-dark\(|color-scheme:\s*light/i);
+    const lightAttrBlock = findBlock(css, /(?:^|\n):root\[data-theme='light'\]\s*\{/);
+    const darkAttrBlock = findBlock(css, /(?:^|\n):root\[data-theme='dark'\]\s*\{/);
+
+    expect(rootBlock).toMatch(/color-scheme:\s*light\s+dark\s*;/);
+    expect(lightAttrBlock).toMatch(/color-scheme:\s*light\s*;/);
+    expect(darkAttrBlock).toMatch(/color-scheme:\s*dark\s*;/);
   });
 
-  it('keeps @media (prefers-contrast: more) and :root[data-contrast="more"] property-identical', () => {
-    const hcMediaOuter = findBlock(css, /@media\s*\(prefers-contrast:\s*more\)\s*\{/);
-    const hcMediaRoot = findBlock(hcMediaOuter, /:root\s*\{/);
-    const hcAttrRoot = findBlock(css, /(?:^|\n):root\[data-contrast='more'\]\s*\{/);
-    expect(extractAllCustomProps(hcMediaRoot)).toEqual(extractAllCustomProps(hcAttrRoot));
+  it('keeps Dark, Light HC, and Dark HC media/attribute blocks property-identical and properly ordered', () => {
+    const darkMedia = findBlockWithIndex(
+      css,
+      /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme='light'\]\)\s*\{/,
+    );
+    const darkAttr = findBlockWithIndex(css, /(?:^|\n):root\[data-theme='dark'\]\s*\{/);
+    expect(extractAllCustomProps(darkMedia.body)).toEqual(extractAllCustomProps(darkAttr.body));
+
+    const lightHcMedia = findBlockWithIndex(
+      css,
+      /@media\s*\(prefers-contrast:\s*more\)\s*\{\s*:root:not\(\[data-theme='dark'\]\)\s*\{/,
+    );
+    const lightHcAttr = findBlockWithIndex(
+      css,
+      /(?:^|\n):root\[data-contrast='more'\]:not\(\[data-theme='dark'\]\)\s*\{/,
+    );
+    expect(extractAllCustomProps(lightHcMedia.body)).toEqual(
+      extractAllCustomProps(lightHcAttr.body),
+    );
+
+    const darkHcMediaMedia = findBlockWithIndex(
+      css,
+      /@media\s*\(prefers-color-scheme:\s*dark\)\s*and\s*\(prefers-contrast:\s*more\)\s*\{\s*:root:not\(\[data-theme='light'\]\)\s*\{/,
+    );
+    const darkHcMediaThemeAttr = findBlockWithIndex(
+      css,
+      /@media\s*\(prefers-contrast:\s*more\)\s*\{\s*:root\[data-theme='dark'\]\s*\{/,
+    );
+    const darkHcMediaDarkContrastAttr = findBlockWithIndex(
+      css,
+      /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\[data-contrast='more'\]:not\(\[data-theme='light'\]\)\s*\{/,
+    );
+    const darkHcAttrAttr = findBlockWithIndex(
+      css,
+      /(?:^|\n):root\[data-theme='dark'\]\[data-contrast='more'\]\s*\{/,
+    );
+
+    const darkHcCanonical = extractAllCustomProps(darkHcAttrAttr.body);
+    expect(extractAllCustomProps(darkHcMediaMedia.body)).toEqual(darkHcCanonical);
+    expect(extractAllCustomProps(darkHcMediaThemeAttr.body)).toEqual(darkHcCanonical);
+    expect(extractAllCustomProps(darkHcMediaDarkContrastAttr.body)).toEqual(darkHcCanonical);
+
+    const lastLightHcIdx = Math.max(lightHcMedia.index, lightHcAttr.index);
+    const firstDarkHcIdx = Math.min(
+      darkHcMediaMedia.index,
+      darkHcMediaThemeAttr.index,
+      darkHcMediaDarkContrastAttr.index,
+      darkHcAttrAttr.index,
+    );
+    expect(firstDarkHcIdx).toBeGreaterThan(lastLightHcIdx);
   });
 
-  it('passes WCAG 2.2 AA in Dark and AAA text / 4.5:1 UI in Dark HC for every semantic pair', () => {
-    const darkBase = extractHexVars(findBlock(css, /(?:^|\n):root\s*\{/));
-    const darkHc = {
-      ...darkBase,
-      ...extractHexVars(findBlock(css, /(?:^|\n):root\[data-contrast='more'\]\s*\{/)),
-    };
-
+  it('passes WCAG 2.2 AA in Light/Dark and AAA text / 4.5:1 UI in Light HC/Dark HC for every semantic pair', () => {
+    const palettes = parseFourPalettes(css);
     const failures: string[] = [];
+
     for (const pair of CONTRAST_PAIRS) {
       for (const [themeName, palette, required] of [
-        ['Dark', darkBase, pair.min],
-        ['Dark HC', darkHc, pair.hcMin],
+        ['Light', palettes.Light, pair.min],
+        ['Light HC', palettes['Light HC'], pair.hcMin],
+        ['Dark', palettes.Dark, pair.min],
+        ['Dark HC', palettes['Dark HC'], pair.hcMin],
       ] as const) {
         const fgHex = palette[pair.fg];
         const bgHex = palette[pair.bg];
@@ -238,6 +369,38 @@ describe('ui/tokens.css contrast and sync with docs/design/tokens.css', () => {
           failures.push(
             `${themeName} ${pair.fg} (${fgHex}) on ${pair.bg} (${bgHex}) = ${ratio.toFixed(2)}:1 < ${required.toFixed(1)}:1`,
           );
+        }
+      }
+    }
+
+    expect(failures).toEqual([]);
+  });
+
+  it('keeps chart series 1–6 and core macros separated (Machado 2009 protan & deutan ΔE76 >= 10) in all four states', () => {
+    const palettes = parseFourPalettes(css);
+    const failures: string[] = [];
+
+    for (const group of CVD_GROUPS) {
+      for (const [themeName, palette] of Object.entries(palettes)) {
+        for (let i = 0; i < group.tokens.length; i += 1) {
+          for (let j = i + 1; j < group.tokens.length; j += 1) {
+            const tokA = group.tokens[i];
+            const tokB = group.tokens[j];
+            if (!tokA || !tokB) continue;
+            const hexA = palette[tokA];
+            const hexB = palette[tokB];
+            if (!hexA || !hexB) {
+              failures.push(`Missing CVD token in ${themeName}: ${tokA}=${hexA}, ${tokB}=${hexB}`);
+              continue;
+            }
+            const protan = cvdDeltaE76(hexA, hexB, MACHADO_PROTAN);
+            const deutan = cvdDeltaE76(hexA, hexB, MACHADO_DEUTAN);
+            if (protan < group.minDeltaE || deutan < group.minDeltaE) {
+              failures.push(
+                `${themeName} ${group.name} ${tokA} vs ${tokB}: protan=${protan.toFixed(1)}, deutan=${deutan.toFixed(1)} < ${String(group.minDeltaE)}`,
+              );
+            }
+          }
         }
       }
     }
