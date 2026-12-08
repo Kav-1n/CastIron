@@ -47,9 +47,11 @@ export const contributions: FeatureContributions = {
       run: async (ctx) => {
         try {
           const { startOrResumeScheduledWorkout } = await import('./programs/actions');
-          const result = await startOrResumeScheduledWorkout();
+          const result = await startOrResumeScheduledWorkout({ respectReadinessPrompt: true });
           if (result.kind === 'started') {
             await ctx.navigate(`/train/workout/${result.workout.id}`);
+          } else if (result.kind === 'needsReadiness') {
+            await ctx.navigate('/train?start=1');
           } else {
             await ctx.navigate('/train');
           }

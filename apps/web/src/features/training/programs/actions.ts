@@ -34,6 +34,8 @@ import {
   type ExerciseRecord,
 } from '../data';
 import { getSubstitutionLookup } from '../gyms';
+import { applyDeloadToWorkoutSlots } from '../progression/deload';
+import type { ReadinessScore } from '../progression/copy';
 import { buildExerciseExposures, computeWorkoutSlotTarget } from '../progression/engine';
 import {
   advance531OnWorkoutComplete,
@@ -141,6 +143,8 @@ export interface StartWorkoutFromRoutineOptions {
   readonly adaptToGym?: boolean;
   readonly gym?: GymProfile;
   readonly now?: Date;
+  readonly readiness?: ReadinessScore | null;
+  readonly isDeload?: boolean;
 }
 
 /**
@@ -209,12 +213,13 @@ export async function startWorkoutFromRoutine(
   const programId = hasProgramSource ? program.id : null;
   const programDayIndex = hasProgramSource ? options.programDayIndex : null;
 
-  // Determine whether this is a 5/3/1 Week 4 deload session.
+  // Determine whether this is a deload session (explicit `Start deload` or 5/3/1 Week 4).
   const is531Deload =
     program !== null &&
     program.templateId === '531' &&
     programDayIndex !== null &&
     week531ForDayIndex(programDayIndex, Math.max(1, program.routineIds.length)) === 4;
+  const isDeload = options.isDeload === true || is531Deload;
 
   // Group completed sets by exerciseId for fast per-slot exposure building.
   const setsByExId = new Map<string, TableRecord<'sets'>[]>();
@@ -225,7 +230,7 @@ export async function startWorkoutFromRoutine(
     else list.push(s);
   }
 
-  const workoutExercises: WorkoutExercise[] = slotsToUse.map((slot, slotIndex) => {
+  const baseWorkoutExercises: WorkoutExercise[] = slotsToUse.map((slot, slotIndex) => {
     const ex = exercisesById.get(slot.exerciseId) ?? null;
     const pref = prefsByExId.get(slot.exerciseId) ?? null;
     const exposures = ex
@@ -259,6 +264,17 @@ export async function startWorkoutFromRoutine(
     };
   });
 
+  const workoutExercises: WorkoutExercise[] =
+    options.isDeload === true
+      ? applyDeloadToWorkoutSlots({
+          slots: baseWorkoutExercises,
+          routineSlots: slotsToUse,
+          exercisesById,
+          prefsByExId,
+          massUnit: settings.units.mass,
+        })
+      : baseWorkoutExercises;
+
   const candidate: PutInput<'workouts'> = {
     id: crypto.randomUUID(),
     day,
@@ -269,9 +285,9 @@ export async function startWorkoutFromRoutine(
     routineId: options.routine.id,
     programId,
     programDayIndex,
-    isDeload: is531Deload,
+    isDeload,
     notes: '',
-    readiness: null,
+    readiness: options.readiness ?? null,
     bodyweight: currentBwKg !== null ? { value: Number(currentBwKg.toFixed(2)), unit: 'kg' } : null,
     exercises: workoutExercises,
     gymAdapt,
@@ -304,15 +320,35 @@ export async function routineFitsActiveGym(routine: TableRecord<'routines'>): Pr
  *     can open `/train` (or show the start sheet).
  * - Else starts an empty workout.
  */
+export interface StartOrResumeScheduledWorkoutOptions {
+  readonly now?: Date;
+  readonly readiness?: ReadinessScore | null;
+  readonly isDeload?: boolean;
+  /** When `true` and `settings.training.readinessPrompt` is enabled, returns `{ kind: 'needsReadiness' }` for new starts instead of writing immediately. */
+  readonly respectReadinessPrompt?: boolean;
+}
+
 export async function startOrResumeScheduledWorkout(
-  now: Date = new Date(),
+  nowOrOptions: Date | StartOrResumeScheduledWorkoutOptions = {},
 ): Promise<
   | { readonly kind: 'started'; readonly workout: TableRecord<'workouts'> }
   | { readonly kind: 'needsAdapt'; readonly routineId: string }
+  | { readonly kind: 'needsReadiness' }
 > {
+  const opts: StartOrResumeScheduledWorkoutOptions =
+    nowOrOptions instanceof Date ? { now: nowOrOptions } : nowOrOptions;
+  const now = opts.now ?? new Date();
+
   const active = await listActiveWorkouts();
   if (active[0]) {
     return { kind: 'started', workout: active[0] };
+  }
+
+  if (opts.respectReadinessPrompt) {
+    const settings = await getSettings();
+    if (settings.training.readinessPrompt) {
+      return { kind: 'needsReadiness' };
+    }
   }
 
   const [program, allWorkouts] = await Promise.all([getActiveProgram(), listAll('workouts')]);
@@ -329,13 +365,36 @@ export async function startOrResumeScheduledWorkout(
         program: upNext.program,
         programDayIndex: upNext.programDayIndex,
         now,
+        ...(opts.readiness !== undefined ? { readiness: opts.readiness } : {}),
+        ...(opts.isDeload !== undefined ? { isDeload: opts.isDeload } : {}),
       });
       return { kind: 'started', workout };
     }
   }
 
-  const empty = await startEmptyWorkout({ now });
+  const empty = await startEmptyWorkout({
+    now,
+    ...(opts.readiness !== undefined ? { readiness: opts.readiness } : {}),
+    ...(opts.isDeload !== undefined ? { isDeload: opts.isDeload } : {}),
+  });
   return { kind: 'started', workout: empty };
+}
+
+/**
+ * Navigation target for the `training.startWorkout` quick action (`features/training/index.ts`):
+ * - Active workout present → resumes immediately (`/train/workout/<id>`, never prompts).
+ * - `settings.training.readinessPrompt === true` → navigates to `/train?start=1` so the hub opens
+ *   the shared `ReadinessPromptSheet` for the up-next (or empty) workout.
+ * - Otherwise → starts immediately via `startOrResumeScheduledWorkout`.
+ */
+export async function runStartWorkoutQuickAction(now?: Date): Promise<string> {
+  const result = await startOrResumeScheduledWorkout({
+    ...(now ? { now } : {}),
+    respectReadinessPrompt: true,
+  });
+  if (result.kind === 'started') return `/train/workout/${result.workout.id}`;
+  if (result.kind === 'needsReadiness') return '/train?start=1';
+  return '/train';
 }
 
 // ----------------------------------------------------------------------------------------------------------

@@ -12,10 +12,10 @@ import {
   buildSnapshot,
   customLoggable,
   defaultServing,
-  foodLabelPlausibility,
   rankFrequent,
   rankRecent,
   recipeLoggable,
+  shouldCheckLabel,
   usualHour,
   type LoggableFood,
   type ServingChoice,
@@ -119,6 +119,14 @@ function mealDetail(
   if (numbersLight) return count;
   const kcal = items.reduce((sum, item) => sum + (item.totals['energyKcal'] ?? 0), 0);
   return `${count} · ${formatEnergy(kcal, energyUnit)}`;
+}
+
+/** Whether a food from a shared database needs the "Check the label" flag and warning. */
+function needsCheckLabel(
+  source: NutritionSnapshot['source'],
+  per: NutritionSnapshot['per'],
+): boolean {
+  return source !== 'custom' && source !== 'recipe' && per !== null && shouldCheckLabel(per);
 }
 
 interface Picking {
@@ -751,10 +759,9 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
         pushToast({ message: CANT_LOG_TEXT, variant: 'neutral' });
         return;
       }
-      void log(
-        [{ snapshot, placement: placement(sectionId, extra?.flags ? { flags: extra.flags } : {}) }],
-        sectionId,
-      );
+      const flags =
+        extra?.flags ?? (needsCheckLabel(food.source, food.per) ? { checkLabel: true } : undefined);
+      void log([{ snapshot, placement: placement(sectionId, flags ? { flags } : {}) }], sectionId);
     },
     onOpen: (food, choice, extra) => {
       const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -796,8 +803,7 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
         {...(picking.extra?.banner
           ? // An Open Food Facts result brings its own banner: check the label when needed, and the ODbL line.
             { banner: picking.extra.banner }
-          : picking.food.source !== 'custom' &&
-              foodLabelPlausibility(picking.food.per)?.checkLabel === true
+          : needsCheckLabel(picking.food.source, picking.food.per)
             ? {
                 banner: (
                   <CheckLabelBanner
@@ -817,7 +823,11 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
             : {})}
         onCancel={closePicker}
         onSubmit={(snapshot, id) => {
-          const flags = picking.extra?.flags;
+          const flags =
+            picking.extra?.flags ??
+            (needsCheckLabel(picking.food.source, picking.food.per)
+              ? { checkLabel: true }
+              : undefined);
           void log([{ snapshot, placement: placement(id, flags ? { flags } : {}) }], id).then(
             (ok) => {
               if (ok) closePicker();
@@ -928,7 +938,15 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
               }}
               onSubmit={(snapshots, id) =>
                 log(
-                  snapshots.map((snapshot) => ({ snapshot, placement: placement(id) })),
+                  snapshots.map((snapshot) => ({
+                    snapshot,
+                    placement: placement(
+                      id,
+                      needsCheckLabel(snapshot.source, snapshot.per)
+                        ? { flags: { checkLabel: true } }
+                        : {},
+                    ),
+                  })),
                   id,
                 )
               }

@@ -46,6 +46,15 @@ async function openSearch(page: Page, q = ''): Promise<void> {
   await page.goto(`/food/${today}/add?tab=search${q === '' ? '' : `&q=${q}`}`);
   await expect(page.getByRole('heading', { name: /^Add to / })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible();
+  if (q !== '') {
+    // Wait for local results (or the no-local-matches empty state) to replace the loading skeleton before pressing
+    // the Open Food Facts button underneath them.
+    await expect(
+      page
+        .getByRole('list', { name: 'Search results' })
+        .or(page.getByRole('heading', { name: /^No local matches/ })),
+    ).toBeVisible({ timeout: 20_000 });
+  }
 }
 
 test.describe('Open Food Facts name search', () => {

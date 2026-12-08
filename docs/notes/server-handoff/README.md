@@ -75,4 +75,10 @@ use the server's bash lines, ports and CPU rules.
 | `bnd-review-server.txt` | BND-preload review (claude-sonnet): verify the Vite claims, the numbers and the guard. |
 | `b6b1-rereview1-server.txt`, `b6b1-fix-round2.txt` | B6b-1 re-review 1 (merge the fix round, the 12 issues, B6b-2's seams) and fix round 2 (the finish guard and an idempotent advance, tests, copy strings). |
 | `b6b2-merge-b6b1.txt`, `b6b2-review-server.txt`, `b6b2-reviewer-merge-in.txt` | B6b-2: commit the note and merge B6b-1's fix round 1 while its gate waits; its review (claude-sonnet) in parallel; the note to the reviewer that the merge is in. |
+| `b6b2-fix-round1.txt`, `b6b2-b6b1fr2-pushed.txt` | B6b-2 fix round 1 (the readiness prompt on every start path through one hook, the deload banner's fatigue window, no template update after a deload) and the note that B6b-1's fix round 2 is pushed (merge it after the gate, keep both sides in the logger page). |
+| `b6b1-rereview2-server.txt` | B6b-1 re-review 2 (merge fix round 2, issues 13–16, the B6b-2 merge seam). |
+| `b7b-rereview1-server.txt`, `b7b-fix-round2.txt` | B7b re-review 1 (fast-forward to fix round 1, the 11 issues, an Undo after a later reset, the gap-week copy, DataTable selection) and fix round 2 (an Undo reverts only its own muscle, async row queries, the curve copy). |
+| `b8-fix-round1.txt` | B8 fix round 1 (cancel the gate, merge integration, SyncBadge behind a lazy host, the 187.05 KB goal, the pwa tests, the share fallback, the CSV fixes). |
+| `p1-polish-brief.txt` | P1-polish: 10 recorded follow-ups in nutrition, check-in, the text parser and the bundle guard. |
+| `eli-questions-0222.txt`, `owner-questions-0224.txt` | Kavin's three decisions (licence, deploy, iPhone testing), sent to Elilarasi and then to the coordinator's owner. |
 | `k24-shell-brief.txt`, `bnd-preload-brief.txt`, `srv-heavy-queue.txt` | K24-shell (WebKit focus tests), BND-preload (Vite preload lists) and SRV-heavy-queue (the shared heavy-run queue). |

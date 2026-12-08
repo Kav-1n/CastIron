@@ -62,7 +62,10 @@ import {
 } from '../data';
 import { checkWorkoutSize } from '../sizeGuards';
 import { advanceProgramOnWorkoutFinish } from '../programs/actions';
-import { PROGRAM_COPY } from '../progression/copy';
+import { DELOAD_COPY, PROGRAM_COPY, READINESS_COPY } from '../progression/copy';
+import { applyDeloadToWorkoutSlots } from '../progression/deload';
+import { LoggerDeloadBanner } from '../progression/DeloadBanner';
+import { ShareSummaryButton } from '../share/ShareSummaryButton';
 import { AddExerciseSheet } from './AddExerciseSheet';
 import { subscribeTrainingCommands } from './commands';
 import {
@@ -796,9 +799,34 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     });
   };
 
+  const handleApplyDeload = async () => {
+    const nextExercises = applyDeloadToWorkoutSlots({
+      slots: workout.exercises,
+      routineSlots: workoutRoutine?.exercises,
+      exercisesById,
+      prefsByExId: prefsMap,
+      massUnit,
+    });
+    const ok = await updateWorkout((base) => ({
+      ...base,
+      isDeload: true,
+      exercises: nextExercises,
+    }));
+    if (ok) {
+      pushToast({ variant: 'success', message: DELOAD_COPY.deloadAppliedToast });
+    }
+  };
+
   const loggerPrimary = (
     <ReadOnlyGuard isReadOnly={readOnly}>
       <div className={`flex flex-col gap-4 ${keypad ? 'pb-72' : 'pb-20'}`}>
+        {/* Deload suggestion banner in logger start header (PG-5) */}
+        <LoggerDeloadBanner
+          workout={workout}
+          isActive={isActive}
+          readOnly={readOnly}
+          onApplyDeload={handleApplyDeload}
+        />
         {/* Assertive write-error banner */}
         {writeError ? (
           <Banner
@@ -1242,6 +1270,10 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
             <span className="px-1 text-[length:var(--text-xs)] text-fg-muted">
               {formatDayHeading(workout.day)} ·{' '}
               {formatDuration(elapsedSec, isActive ? 'elapsed' : 'summary')}
+              {workout.isDeload ? ` · ${DELOAD_COPY.deloadBadge}` : ''}
+              {workout.readiness !== null
+                ? ` · ${READINESS_COPY.loggerBadge(workout.readiness)}`
+                : ''}
               {wakeLockHeld ? ' · Wake lock on' : ''}
             </span>
           </div>
@@ -1271,6 +1303,8 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
             >
               Finish
             </Button>
+          ) : !isActive ? (
+            <ShareSummaryButton workout={workout} sets={storedSets} exercisesById={exercisesById} />
           ) : null}
         </div>
       </header>

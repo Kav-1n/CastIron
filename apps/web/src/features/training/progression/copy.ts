@@ -15,7 +15,7 @@ import {
 } from '@castiron/core/schema';
 import { formatMass, formatMeasureMass, formatNumber } from '@/lib/format';
 import { SUBSTITUTE_REASON_LABELS } from '../copy';
-import type { SubstitutionReason } from '@castiron/core/training';
+import { PROGRESSION_RULE, type SubstitutionReason } from '@castiron/core/training';
 
 // ----------------------------------------------------------------------------------------------------------
 // Progression reason copy (binding — B6b-1 deliverable 5, exported for B6b-2)
@@ -324,4 +324,96 @@ export const PROGRESSION_RULE_LABELS = {
   linear: 'Linear',
   rpe: 'RIR/RPE-based',
   none: 'None',
+} as const;
+
+// ----------------------------------------------------------------------------------------------------------
+// Readiness check-in, Deload banner & Update routine template copy (B6b-2)
+// ----------------------------------------------------------------------------------------------------------
+
+export type ReadinessScore = 1 | 2 | 3 | 4 | 5;
+
+export const READINESS_LEVELS: readonly {
+  readonly value: ReadinessScore;
+  readonly label: string;
+}[] = [
+  { value: 1, label: 'Very low' },
+  { value: 2, label: 'Low' },
+  { value: 3, label: 'Okay' },
+  { value: 4, label: 'Good' },
+  { value: 5, label: 'Great' },
+];
+
+export const READINESS_COPY = {
+  settingsLabel: 'Readiness check-in at workout start',
+  settingsDescription:
+    'Ask how ready you feel (1–5) before starting a workout. Feeds deload suggestions.',
+  sheetTitle: 'How ready do you feel?',
+  sheetDescription: 'Optional 1–5 check-in before you start.',
+  groupLabel: 'Readiness rating',
+  skip: 'Skip',
+  loggerBadge: (score: number): string => `Readiness ${String(score)}/5`,
+} as const;
+
+export const DELOAD_COPY = {
+  startDeload: 'Start deload',
+  notThisWeek: 'Not this week',
+  deloadBadge: 'Deload week',
+  deloadAppliedToast: 'Switched this workout to a deload (−50% sets, −10% load).',
+  dismissedToast: 'Deload reminder snoozed for 7 days.',
+  startDeloadError: 'Could not start deload workout.',
+} as const;
+
+export interface DeloadBannerCopyInput {
+  readonly signalCount: number;
+  readonly decliningLifts: number;
+  readonly avgMatchedRpeChange: number | null;
+  readonly lowReadinessSessions: number;
+  readonly scheduled: boolean;
+}
+
+function joinWithAnd(phrases: readonly string[]): string {
+  if (phrases.length === 0) return '';
+  if (phrases.length === 1) return phrases[0] ?? '';
+  if (phrases.length === 2) return `${phrases[0] ?? ''} and ${phrases[1] ?? ''}`;
+  return `${phrases.slice(0, -1).join(', ')} and ${phrases[phrases.length - 1] ?? ''}`;
+}
+
+/**
+ * Formats the calm info banner message for PG-5 deload suggestions (`docs/task-specs/B6b-2.md` §2).
+ * Fatigue-triggered copy takes precedence when 2+ signals fire; otherwise uses scheduled-cadence copy.
+ */
+export function formatDeloadBannerMessage(
+  signals: DeloadBannerCopyInput,
+  deloadEveryWeeks: number | null,
+  locale?: string,
+): string {
+  const fmtInt = (n: number) =>
+    formatNumber(n, { maximumFractionDigits: 0, ...(locale ? { locale } : {}) });
+
+  if (signals.signalCount >= PROGRESSION_RULE.requiredSignals) {
+    const phrases: string[] = [];
+    if (signals.decliningLifts >= PROGRESSION_RULE.fatigueMinLifts) {
+      phrases.push(`${fmtInt(signals.decliningLifts)} lifts trending down`);
+    }
+    if ((signals.avgMatchedRpeChange ?? 0) >= PROGRESSION_RULE.fatigueRpeRise) {
+      phrases.push('the same weights feeling harder');
+    }
+    if (signals.lowReadinessSessions >= PROGRESSION_RULE.lowReadinessSessions) {
+      phrases.push(`${fmtInt(signals.lowReadinessSessions)} low-readiness sessions`);
+    }
+    return `Deload suggested — ${joinWithAnd(phrases)} over the last 2 weeks. Start a deload week (−50% sets, −10% load)?`;
+  }
+
+  const weeks = deloadEveryWeeks !== null && deloadEveryWeeks > 0 ? deloadEveryWeeks : 4;
+  const cadence = weeks === 1 ? 'every week' : `every ${fmtInt(weeks)} weeks`;
+  return `Deload week due — your program plans one ${cadence}. Start a deload week (−50% sets, −10% load)?`;
+}
+
+export const UPDATE_ROUTINE_COPY = {
+  buttonLabel: 'Update routine template',
+  updatedLabel: 'Routine updated',
+  gymAdaptNote: 'Gym swaps from this session stay out of the routine.',
+  noCompletedWorkingSets: 'Complete at least one working set to update this routine.',
+  updatedToast: (name: string): string => `Updated routine "${name}"`,
+  restoredToast: (name: string): string => `Restored routine "${name}"`,
 } as const;

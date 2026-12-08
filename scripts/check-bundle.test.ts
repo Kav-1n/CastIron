@@ -6,6 +6,9 @@ import {
   FORBIDDEN_INITIAL_MODULES,
   MAX_INITIAL_PRELOAD_GZIP_BYTES,
   checkInitialPreloadLists,
+  checkLazyCssPreloads,
+  extractPreloadDeps,
+  findHtmlStylesheets,
   findStaticImports,
   forbiddenModules,
   initialModules,
@@ -188,5 +191,124 @@ void describe('preload-dependency list guard (BND-preload)', () => {
     assert.equal(bloated.perChunk.length, 2);
     assert.equal(bloated.perChunk[0]?.chunk, 'assets/commands-1.js');
     assert.equal(bloated.perChunk[1]?.chunk, 'assets/routes-2.js');
+  });
+
+  void it('enforces the exact 1 KB preload-list budget boundary and handles CSS-only m.f lists', () => {
+    const cssOnlyChunk =
+      'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/WorkoutLoggerPage-D2QM0gi5.css"])))=>i.map(i=>d[i]);\n' +
+      'import{t as e}from"./preload-helper.js";export const load=()=>e(()=>import("./WorkoutLoggerPage-Erpquu2d.js"),__vite__mapDeps([0]));';
+    assert.deepEqual(extractPreloadDeps(cssOnlyChunk, 'assets/routes.js'), [
+      'assets/WorkoutLoggerPage-D2QM0gi5.css',
+    ]);
+    const cost = preloadListGzipBytes(cssOnlyChunk, 'assets/routes.js');
+    assert.ok(cost > 0 && cost < MAX_INITIAL_PRELOAD_GZIP_BYTES);
+    assert.equal(
+      checkInitialPreloadLists([{ chunk: 'assets/routes.js', code: cssOnlyChunk }], cost).exceeded,
+      false,
+    );
+    assert.equal(
+      checkInitialPreloadLists([{ chunk: 'assets/routes.js', code: cssOnlyChunk }], cost - 1)
+        .exceeded,
+      true,
+    );
+  });
+
+  void it('fails loudly in checkInitialPreloadLists and extractPreloadDeps when __vite__mapDeps format changes', () => {
+    const driftedDecl =
+      'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.files||(m.files=["assets/uPlot-1.css"])))=>i.map(i=>d[i]);\n' +
+      'export const load=()=>__vite__mapDeps([0]);';
+    assert.throws(
+      () => extractPreloadDeps(driftedDecl, 'assets/BodyPage-1.js'),
+      /Unrecognized __vite__mapDeps format in assets\/BodyPage-1\.js/,
+    );
+    assert.throws(
+      () => checkInitialPreloadLists([{ chunk: 'assets/routes-1.js', code: driftedDecl }]),
+      /Unrecognized __vite__mapDeps format in assets\/routes-1\.js/,
+    );
+  });
+});
+
+void describe('lazy CSS preload guard (BND-preload review issue 2)', () => {
+  const htmlWithIndexOnly =
+    '<!doctype html><html><head><link rel="stylesheet" crossorigin href="/assets/index-BCh_gNHK.css"></head><body></body></html>';
+  const routesWithLoggerCss =
+    'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/WorkoutLoggerPage-D2QM0gi5.css"])))=>i.map(i=>d[i]);\n' +
+    'import{t as e}from"./preload-helper.js";export const r=()=>e(()=>import("./WorkoutLoggerPage-1.js"),__vite__mapDeps([0]));';
+  const bodyPageWithUPlotCss =
+    'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/uPlot-CnsZ1jie.css"])))=>i.map(i=>d[i]);\n' +
+    'import{t as e}from"./preload-helper.js";export const b=()=>e(()=>import("./Chart-1.js"),__vite__mapDeps([0]));';
+  const emptyInitialChunk =
+    'import{t as e}from"./preload-helper.js";export const x=()=>e(()=>import("./Lazy-1.js"),[]);';
+
+  void it('extracts stylesheet links from index.html', () => {
+    assert.deepEqual(findHtmlStylesheets(htmlWithIndexOnly), ['assets/index-BCh_gNHK.css']);
+  });
+
+  void it('passes when uPlot CSS stays in lazy BodyPage mapDeps and out of index.html and initial preload lists', () => {
+    const result = checkLazyCssPreloads({
+      htmlStylesheets: findHtmlStylesheets(htmlWithIndexOnly),
+      initialChunks: [
+        { chunk: 'assets/index-1.js', code: emptyInitialChunk },
+        { chunk: 'assets/routes-1.js', code: routesWithLoggerCss },
+      ],
+      allChunks: [
+        { chunk: 'assets/index-1.js', code: emptyInitialChunk },
+        { chunk: 'assets/routes-1.js', code: routesWithLoggerCss },
+        { chunk: 'assets/BodyPage-1.js', code: bodyPageWithUPlotCss },
+      ],
+      emittedCssFiles: [
+        'assets/index-BCh_gNHK.css',
+        'assets/WorkoutLoggerPage-D2QM0gi5.css',
+        'assets/uPlot-CnsZ1jie.css',
+      ],
+    });
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.lazyCssFiles, [
+      'assets/WorkoutLoggerPage-D2QM0gi5.css',
+      'assets/uPlot-CnsZ1jie.css',
+    ]);
+    assert.deepEqual(result.initialJsPreloadDeps, []);
+    assert.deepEqual(result.leakedHtmlCss, []);
+    assert.deepEqual(result.leakedInitialCss, []);
+    assert.deepEqual(result.unreferencedLazyCss, []);
+  });
+
+  void it('fails if BodyPage uPlot CSS leaks into index.html or an initial chunk preload list', () => {
+    const leakedHtml =
+      '<!doctype html><html><head>' +
+      '<link rel="stylesheet" href="/assets/index-1.css">' +
+      '<link rel="stylesheet" href="/assets/uPlot-CnsZ1jie.css">' +
+      '</head></html>';
+    const leaked = checkLazyCssPreloads({
+      htmlStylesheets: findHtmlStylesheets(leakedHtml),
+      initialChunks: [{ chunk: 'assets/index-1.js', code: bodyPageWithUPlotCss }],
+      allChunks: [{ chunk: 'assets/index-1.js', code: bodyPageWithUPlotCss }],
+      emittedCssFiles: ['assets/index-1.css', 'assets/uPlot-CnsZ1jie.css'],
+    });
+    assert.equal(leaked.ok, false);
+    assert.equal(leaked.leakedHtmlCss.length, 1);
+    assert.equal(leaked.leakedHtmlCss[0]?.css, 'assets/uPlot-CnsZ1jie.css');
+    assert.equal(leaked.leakedInitialCss.length, 1);
+    assert.equal(leaked.leakedInitialCss[0]?.chunk, 'assets/index-1.js');
+  });
+
+  void it('fails if a lazy CSS file is dropped from every chunk mapDeps (FOUC regression) or if JS deps return', () => {
+    const initialWithJsDep =
+      'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/LazyPage-1.js"])))=>i.map(i=>d[i]);\n' +
+      'export const load=()=>__vite__mapDeps([0]);';
+    const dropped = checkLazyCssPreloads({
+      htmlStylesheets: ['assets/index-1.css'],
+      initialChunks: [{ chunk: 'assets/routes-1.js', code: initialWithJsDep }],
+      allChunks: [
+        { chunk: 'assets/routes-1.js', code: initialWithJsDep },
+        { chunk: 'assets/BodyPage-1.js', code: emptyInitialChunk },
+      ],
+      emittedCssFiles: ['assets/index-1.css', 'assets/uPlot-CnsZ1jie.css'],
+    });
+    assert.equal(dropped.ok, false);
+    assert.deepEqual(dropped.unreferencedLazyCss, ['assets/uPlot-CnsZ1jie.css']);
+    assert.deepEqual(dropped.initialJsPreloadDeps, [
+      { chunk: 'assets/routes-1.js', dep: 'assets/LazyPage-1.js' },
+    ]);
   });
 });

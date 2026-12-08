@@ -1387,3 +1387,19 @@ Newest last. One entry per milestone: what changed, where, and verification.
   and runs its gate and review. **B7b** review: 4 major, so fix round 1.
 - Batch 3 started on the same code as batch 2 and was cancelled; stopping its task left its processes running, which
   were killed by PID after a cwd check. Batch 4 (ticket 56) tests HEAD when its slot comes.
+
+## 2026-12-08 02:29 UTC — B6b-1 merged; B8 and B6b-2 reviewed, fix rounds; P1-polish started; Kavin's decisions asked
+- **B6b-1** passed re-review 2 and is merged in the main checkout (`4fd5201`): a double finish advances a program once,
+  Finish other advances it too, and the error copy is shared. Integration is 183.55 KB gzip; batch 4's CI gates the
+  push.
+- **B8** review: FIX NEEDED. B8 adds 6.12 KB to the initial route (cap 1.5 KB) and dropped 6 of 9 service-worker tests.
+  Fix round 1 moves SyncBadge behind a lazy host, aims at 187.05 KB, restores the tests and adds a download fallback;
+  its own gate is cancelled, and the batch CI gates it.
+- **B6b-2** review: FIX NEEDED. The readiness prompt is skipped on five start paths, and the deload banner comes back
+  after a deload. Its gate passed; fix round 1 is committed, and it is merging B6b-1's fix round 2.
+- **B7b** re-review 1: two minor issues are left (an Undo on an older toast wipes a later reset of another muscle; a
+  test fails under load) and a copy nit, so a small fix round 2. **P1-polish** started: 10 recorded follow-ups in
+  nutrition, check-in, the text parser and the bundle guard.
+- Batch 4's CI runs on `4fd5201` (BND-preload, the sync-test fix and B6b-1) since 02:25 UTC.
+- Kavin's three decisions (app licence, deploy name and login, iPhone HTTPS testing) were asked at 02:21 UTC. Elilarasi
+  could not take them, so the coordinator's owner put them on Kavin's item 5, due Wed Dec 9 08:00 UTC.

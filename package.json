@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Castiron: a free, private, offline-first strength-training and nutrition app.",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=26.14"
   },

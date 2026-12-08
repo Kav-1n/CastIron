@@ -1,0 +1,46 @@
+/**
+ * The one lazy entry the initial route knows (`routes.tsx`, `TodayCardEntry.tsx`). Each screen is a second-level lazy
+ * import in here. Importing the screens straight from the route table would put one long preload list per screen
+ * into the initial chunk (about 3 KB raw of chunk indices, ARCHITECTURE §3 / the 200 KB budget); here the initial
+ * route holds one short list and the screens' lists load with this chunk.
+ */
+import { Suspense, lazy, type ComponentType } from 'react';
+
+/**
+ * A component that loads on first render. React caches a rejected `lazy()` forever, so a failed load swaps in a new
+ * `lazy()` for the next mount (the route's or card's Retry remounts it).
+ */
+export function lazyPage(load: () => Promise<{ readonly default: ComponentType }>): ComponentType {
+  const make = (): ComponentType =>
+    lazy(() =>
+      load().catch((error: unknown) => {
+        Inner = make();
+        throw error;
+      }),
+    );
+  let Inner = make();
+  return function LazyPage() {
+    return (
+      <Suspense fallback={null}>
+        <Inner />
+      </Suspense>
+    );
+  };
+}
+
+export const OverviewPage = lazyPage(() =>
+  import('./pages/OverviewPage').then((mod) => ({ default: mod.OverviewPage })),
+);
+export const StrengthPage = lazyPage(() =>
+  import('./pages/StrengthPage').then((mod) => ({ default: mod.StrengthPage })),
+);
+export const ExercisePage = lazyPage(() =>
+  import('./pages/ExercisePage').then((mod) => ({ default: mod.ExercisePage })),
+);
+export const VolumePage = lazyPage(() =>
+  import('./pages/VolumePage').then((mod) => ({ default: mod.VolumePage })),
+);
+export const NutritionPage = lazyPage(() =>
+  import('./pages/NutritionPage').then((mod) => ({ default: mod.NutritionPage })),
+);
+export const TodayCard = lazyPage(() => import('./TodayCard'));

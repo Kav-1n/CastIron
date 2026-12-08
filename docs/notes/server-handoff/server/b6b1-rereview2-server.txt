@@ -1,0 +1,58 @@
+Task: B6b-1 re-review 2 (independent; read-only except docs/notes/B6b-1-review.md).
+
+Your re-review 1 (140674b, FIX NEEDED: 1 minor, 3 nit, issues 13-16) went to the author as fix round 2, which is
+finished on Kav1n/b6b1-programs at c1bc18c. Work in your worktree again:
+/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b6b1-review, branch Kav1n/b6b1-review (HEAD 140674b), port 4945.
+Change no file except docs/notes/B6b-1-review.md. The rules of your earlier briefs still hold (server CPU rules, no
+heavy runs, no full CI, kill only your own processes after a cwd check, probes in /tmp or .shots/, restore any swapped
+file and check git status before you commit).
+
+Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4945
+
+First, bring the fixes in: git merge --no-edit Kav1n/b6b1-programs
+It merges cleanly (the coordinator's git merge-tree says so). package-lock.json does not change.
+
+What changed (git diff 1f8c77d..c1bc18c, 10 files):
+- fae5594: finishActiveWorkout(workoutId, nowMs) and FinishActiveWorkoutResult in training/actions.ts (one Dexie rw
+  transaction over workouts, outbox, meta and syncState; writes completed and endedAt only while the stored row is
+  active); handleFinish in WorkoutLoggerPage.tsx guarded by finishingWorkoutIdRef plus state that disables Finish
+  (isDisabled); "Finish other" in the dual-active banner now goes through finishActiveWorkout plus
+  advanceProgramOnWorkoutFinish with that workout's sets; PROGRAM_COPY.programProgressUpdateFailed(detail?),
+  couldNotSkipDay and couldNotStartWorkout in progression/copy.ts, used at the call sites in WorkoutLoggerPage,
+  TrainHubProgramSections, TrainingTodayCard, RoutinesPage, RoutineDetailPage and training/index.ts.
+- 08b90ca: tests in programs/b6b1-integration.test.tsx. c1bc18c: the "Fix round 2" section of docs/notes/B6b-1.md.
+- Author's checks: Prettier, lint:changed (43 files), typecheck; Vitest training + onboarding 156/156 (11 files);
+  check:bundle 194.94 KB gzip (+0.04 KB, cap 195.10); Playwright training-programs 6/6 and training-logger 5/5 on
+  desktop-chromium, training-programs 6/6 on iphone-webkit.
+
+The rulings it had to meet: git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b6b1-fix-round2.txt
+
+Check, with evidence (file:line, and a test or probe you ran; re-run your issue 13 probe against the new code):
+1. Issue 13: two finishes of the same workout before the first resolves give one finish and one advance (your GZCLP T1
+   probe: 60 kg to 65 kg once, stage stays 0, endedAt written once); a failed finish write re-enables Finish so the
+   user can retry; finishing a row that is already completed writes nothing and does not advance. Check that the
+   helper's write goes through the same sync path as finishWorkout (HLC stamps and outbox entries as before), so the
+   finish still syncs and merges, and that the transaction scope cannot deadlock or drop another write.
+2. "Finish other": it finishes the other workout once, advances that workout's program with that workout's sets, does
+   not advance when the other workout was already completed, and shows the toast on failure.
+3. Issue 15: (a) and (b) tests exist and would fail without the fix; (c) no inline copy of the three strings is left
+   under features/training (grep), and the note's copy list matches; (d) the note's counts are clear.
+4. Issues 14 and 16: the note has the two user-guide lines and the two polish items.
+5. B6b-2 seams: finishWorkout, advanceProgramOnWorkoutFinish, startWorkoutFromRoutine, startOrResumeScheduledWorkout
+   and startEmptyWorkout keep their exported signatures. B6b-2 merges this commit next (git merge-tree shows one
+   conflict, in WorkoutLoggerPage.tsx); say anything B6b-2 must keep when it resolves it.
+6. New issues the fixes introduce (stale closures, a guard that never releases, extra writes per action, untested
+   branches).
+
+Targeted checks: npx prettier --check on the changed files, npm run lint:changed, npm run typecheck, npx vitest run
+apps/web/src/features/training apps/web/src/features/onboarding, one npm run build plus npm run check:bundle (at or
+under 195.10 KB gzip), then one spec file per run: e2e/training-programs.spec.ts and e2e/training-logger.spec.ts on
+desktop-chromium, and e2e/training-programs.spec.ts on iphone-webkit.
+
+Output: append "## Re-review 2" to docs/notes/B6b-1-review.md. Its first line is VERDICT: PASS or VERDICT: FIX NEEDED;
+then the checks with results, a table of issues 13-16 (FIXED / PARTLY FIXED / NOT FIXED, with evidence), the seam
+check, and any new issues numbered from 17 (severity, file:line, what is wrong, evidence, suggested fix). PASS means no
+open blocker, major or minor. Commit only that file as docs(notes): B6b-1 re-review 2, push with
+git push origin HEAD:Kav1n/b6b1-review, and send worker_done with the verdict, the counts by severity, the top open
+issues in one line each (if any), and the commit hash.

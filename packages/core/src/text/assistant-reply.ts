@@ -311,7 +311,7 @@ const HEDGES = new RegExp('(?<![\\p{L}\\p{N}_])' + HEDGE_WORD + '(?![\\p{L}\\p{N
 const TOTAL_FIRST_WORD = new RegExp(
   '^(?:(?:' +
     HEDGE_WORD +
-    '|[~≈])\\s*)*(?:total|totals|subtotal|sum)(?:\\s*(?::|[-–—(])|\\s+[~≈]?\\d|\\s*$)',
+    '|[~≈])\\s*){0,4}(?:total|totals|subtotal|sum)(?:\\s*(?::|[-–—(])|\\s+[~≈]?\\d|\\s*$)',
   'iu',
 );
 const TOTAL_PHRASE =

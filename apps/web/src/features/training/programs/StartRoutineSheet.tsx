@@ -15,7 +15,7 @@ import { Sheet } from '@/ui/Dialog';
 import { GymSwitcher } from '../components/GymSwitcher';
 import { formatNeedsLine } from '../copy';
 import { useGyms, useSubstitutionLookup } from '../gyms';
-import { PG8_PROGRAM_COPY } from '../progression/copy';
+import { PG8_PROGRAM_COPY, type ReadinessScore } from '../progression/copy';
 import { adaptRoutineSlotsToGym, findUnfittingRoutineSlots } from './adapt';
 import { startWorkoutFromRoutine } from './actions';
 
@@ -25,6 +25,8 @@ export interface StartRoutineSheetProps {
   readonly routine: TableRecord<'routines'> | null;
   readonly program?: TableRecord<'programs'> | null;
   readonly programDayIndex?: number | null;
+  readonly readiness?: ReadinessScore | null;
+  readonly isDeload?: boolean;
   readonly opener?: HTMLElement | null;
   readonly onStarted: (workout: TableRecord<'workouts'>) => void;
   readonly onError?: (err: unknown) => void;
@@ -36,6 +38,8 @@ export function StartRoutineSheet({
   routine,
   program = null,
   programDayIndex = null,
+  readiness = null,
+  isDeload = false,
   opener = null,
   onStarted,
   onError,
@@ -93,6 +97,8 @@ export function StartRoutineSheet({
       programDayIndex,
       adaptToGym: false,
       gym: activeGym,
+      readiness,
+      isDeload,
     })
       .then((workout) => {
         if (!mountedRef.current) return;
@@ -108,12 +114,14 @@ export function StartRoutineSheet({
       });
   }, [
     activeGym,
+    isDeload,
     isOpen,
     onError,
     onOpenChange,
     onStarted,
     program,
     programDayIndex,
+    readiness,
     routine,
     unfitting.length,
   ]);
@@ -128,6 +136,8 @@ export function StartRoutineSheet({
         programDayIndex,
         adaptToGym,
         gym: activeGym,
+        readiness,
+        isDeload,
       });
       onOpenChange(false);
       onStarted(workout);

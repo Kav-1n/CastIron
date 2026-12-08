@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { catalogLoggable } from '@castiron/core/nutrition';
-import { defaultSettings, useCatalogStatus, useSettings } from '@/db';
+import { defaultSettings, putMany, useCatalogStatus, useSettings } from '@/db';
 import { todayDay } from '@/lib/dates';
 import { setSearchClientForTests, type SearchClient, type SearchHit } from '../search/client';
 import { useFoodUsage, useResolvedUsage } from '../usage';
@@ -94,6 +94,7 @@ beforeEach(() => {
     dispose: () => undefined,
   };
   setSearchClientForTests(client);
+  vi.mocked(putMany).mockClear();
   navigateMock.mockClear();
 });
 
@@ -170,6 +171,62 @@ describe('Check the label in the serving picker', () => {
     await openPickerFor('usda:170000');
     await userEvent.click(screen.getByRole('button', { name: LIBRARY_COPY.checkLabelFix }));
     expect(fixedHref().searchParams.has('barcode')).toBe(false);
+  });
+
+  it('does not show the banner for a plausible food or a custom food', async () => {
+    const user = userEvent.setup();
+    hits = [
+      chickenHit,
+      {
+        kind: 'custom',
+        id: 'custom:1',
+        food: {
+          foodKey: 'custom:1',
+          source: 'custom',
+          name: 'My protein bar',
+          brand: null,
+          per: { amount: 100, unit: 'g', nutrients: { energyKcal: 400, proteinG: 150 } },
+          portions: [],
+          gPerMl: null,
+        },
+        category: null,
+        score: 1,
+      } as unknown as SearchHit,
+    ];
+    render(<AddFoodPage day={DAY} search={{ q: 'bar' }} />);
+    const list = await screen.findByRole('list', { name: 'Search results' });
+    const [customRow] = within(list).getAllByRole('button', { name: /My protein bar/u });
+    if (!customRow) throw new Error('no custom row');
+    await user.click(customRow);
+    await screen.findByRole('form', { name: /^Serving of My protein bar/u });
+    expect(screen.queryByText(LIBRARY_COPY.checkLabelBanner)).toBeNull();
+  });
+
+  it('stores flags.checkLabel when logging a flagged search result via + or the serving picker', async () => {
+    const user = userEvent.setup();
+    hits = [flaggedHit('off:4006381333931')];
+    render(<AddFoodPage day={DAY} search={{ q: 'bar' }} />);
+    const list = await screen.findByRole('list', { name: 'Search results' });
+    await user.click(within(list).getByRole('button', { name: /^Log /u }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+    const firstWrite = vi.mocked(putMany).mock.calls[0]?.[0]?.[0] as
+      { readonly record?: { readonly flags?: { readonly checkLabel?: boolean } } } | undefined;
+    expect(firstWrite?.record?.flags?.checkLabel).toBe(true);
+
+    vi.mocked(putMany).mockClear();
+    const [row] = within(list).getAllByRole('button', { name: /Protein bar/u });
+    if (!row) throw new Error('no Protein bar row');
+    await user.click(row);
+    const form = await screen.findByRole('form', { name: /^Serving of Protein bar/u });
+    await user.click(within(form).getByRole('button', { name: /^Add to /u }));
+    await waitFor(() => {
+      expect(putMany).toHaveBeenCalledTimes(1);
+    });
+    const secondWrite = vi.mocked(putMany).mock.calls[0]?.[0]?.[0] as
+      { readonly record?: { readonly flags?: { readonly checkLabel?: boolean } } } | undefined;
+    expect(secondWrite?.record?.flags?.checkLabel).toBe(true);
   });
 });
 
