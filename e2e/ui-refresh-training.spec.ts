@@ -1026,6 +1026,8 @@ test.describe('UI-refresh Part B: exercise library, detail and glyph discs (B11)
             timeout: 15_000,
           });
         }
+        // Let lazy chunks finish before the next goto: WebKit logs a cancelled module import (K36).
+        await page.waitForLoadState('networkidle');
         await page.evaluate(() => {
           document.documentElement.style.fontSize = '200%';
         });
