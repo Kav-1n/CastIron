@@ -29,7 +29,7 @@ import {
   type PushDeps,
 } from './push.ts';
 import { clearPendingBatch, getFlag, getIdentity, setIdentity, STATE } from './state.ts';
-import { getSyncStatus, type SyncAttentionCode, type SyncStatus } from './shared.ts';
+import { getSyncStatus, type SyncAttentionCode, type SyncState } from './shared.ts';
 import { publishSyncStatus, setStatusLeader } from './statusShare.ts';
 import {
   createTransport,
@@ -63,6 +63,26 @@ export const STATUS_COPY = {
 } as const;
 
 export type StatusCopyKey = keyof typeof STATUS_COPY;
+
+/**
+ * Status payload passed to the engine's internal `publish` helper. Unlike the persisted wire type
+ * `SyncStatus` (where `attentionCode` stays optional for older rows), every engine publish site must
+ * supply `attentionCode` explicitly: a typed {@link SyncAttentionCode} for `needsAttention`, and
+ * `null` for every other state.
+ */
+export type EngineStatusUpdate =
+  | {
+      readonly state: 'needsAttention';
+      readonly lastSyncAt: number | null;
+      readonly message: string;
+      readonly attentionCode: SyncAttentionCode;
+    }
+  | {
+      readonly state: Exclude<SyncState, 'needsAttention'>;
+      readonly lastSyncAt: number | null;
+      readonly message: null;
+      readonly attentionCode: null;
+    };
 
 /** Structured reason code paired with each `STATUS_COPY` message when publishing `needsAttention`. */
 export const STATUS_ATTENTION_CODES: Readonly<
@@ -167,7 +187,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     return { db, transport, crypto: cryptoOf(), now, newBatchId };
   }
 
-  async function publish(db: CastironDb, status: Omit<SyncStatus, 'pending'>): Promise<void> {
+  async function publish(db: CastironDb, status: EngineStatusUpdate): Promise<void> {
     const pending = await db.outbox.count();
     await publishSyncStatus(db, { ...status, pending });
   }
