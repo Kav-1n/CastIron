@@ -19,6 +19,7 @@ USDA FoodData Central stays public domain (CC0 1.0).
 | EFF wordlist | CC BY 3.0 US | Electronic Frontier Foundation Large Wordlist (`7,776` words, by Joseph Bonneau), shipped as `/data/words.<hash>.json` for client-side 6-word passphrase generation. |
 | SecLists | MIT | Common-Credentials lists at commit `6169e3d4ed5e894505f024c83a56d10fdc2ee025`, normalized (NFKC + lowercase) and filtered to entries of 15–128 characters, shipped as `/data/blocklist.<hash>.json` for client-side passphrase screening. |
 | Open Food Facts | ODbL 1.0 (database), DbCL 1.0 (contents) | Runtime barcode and explicit-submit branded name lookups **only**, gated on user consent (`settings.privacy.offLookups`). Never bundled or redistributed in static assets; hits are cached solely in each user's private local IndexedDB (`foodCache`) and diary snapshots. Product photos (CC BY-SA) are never loaded. |
+| Movement glyphs | AGPL-3.0-only (original artwork) | 17 movement-pattern glyphs drawn for Castiron in the UI-glyphs task (`apps/web/src/features/training/components/movementGlyphs.ts`). Original work; no third-party icon set, thumbnail or photo was copied or traced. Ships as inline SVG in the app bundle. |
 
 ---
 

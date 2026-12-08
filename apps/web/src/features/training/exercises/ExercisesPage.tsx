@@ -20,6 +20,7 @@ import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { Select, type SelectOption } from '@/ui/Select';
 import { SplitPane } from '@/ui/SplitPane';
 import { SearchInput } from '@/ui/TextField';
+import { ExerciseGlyphBadge } from '../components/MovementGlyph';
 import { EQUIPMENT_LABELS, formatNeedsLine, GYM_COPY, MUSCLE_LABELS, TRAINING_COPY } from '../copy';
 import { useAllExercises } from '../data';
 import { useGyms } from '../gyms';
@@ -237,31 +238,34 @@ export function ExercisesPage() {
                         updateSearch({ selected: ex.id });
                       }
                     }}
-                    className={`flex min-h-[56px] flex-col justify-center gap-0.5 px-4 py-2.5 no-underline transition-colors ${isSelected ? 'lg:bg-surface-selected' : 'hover:bg-surface-interactive'}`}
+                    className={`flex min-h-[56px] items-center gap-3 px-4 py-2.5 no-underline transition-colors ${isSelected ? 'lg:bg-surface-selected' : 'hover:bg-surface-interactive'}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[length:var(--text-base)] font-medium text-fg">
-                        {ex.name}
-                      </span>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {ex.isCustom ? (
-                          <span className="rounded-[var(--radius-full)] bg-accent-soft px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
-                            Custom
-                          </span>
-                        ) : null}
-                        <span className="rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
-                          {EQUIPMENT_LABELS[ex.equipment]}
+                    <ExerciseGlyphBadge exercise={ex} size={40} />
+                    <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[length:var(--text-base)] font-medium text-fg">
+                          {ex.name}
                         </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {ex.isCustom ? (
+                            <span className="rounded-[var(--radius-full)] bg-accent-soft px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
+                              Custom
+                            </span>
+                          ) : null}
+                          <span className="rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted">
+                            {EQUIPMENT_LABELS[ex.equipment]}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                    <span className="text-[length:var(--text-sm)] text-fg-muted">
-                      {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
-                    </span>
-                    {needs ? (
-                      <span className="text-[length:var(--text-xs)] text-warning-text">
-                        {needs}
+                      <span className="text-[length:var(--text-sm)] text-fg-muted">
+                        {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
                       </span>
-                    ) : null}
+                      {needs ? (
+                        <span className="text-[length:var(--text-xs)] text-warning-text">
+                          {needs}
+                        </span>
+                      ) : null}
+                    </div>
                   </Link>
                 </li>
               );
