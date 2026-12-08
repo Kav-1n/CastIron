@@ -1,0 +1,18 @@
+Kavin's pick is applied: Graphite Grid with lavender, light and dark, Figtree, and the glyphs (PRD PL-9 and the ADR-0002 amendment of 2026-12-08, commit 6521625 on the integration branch, which also carries your docs/notes/UI-directions.md). Your next task is UI-theme: the theme mechanism, Figtree and the graphite-lavender tokens, in production code. The glyphs are a separate task (UI-glyphs, another worker); the component and layout restyle comes after you (UI-refresh).
+
+Set up your worktree for it:
+1. In /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-directions, make sure Kav1n/ui-directions is clean and pushed (it is at e0e9c93), then run: git switch -c Kav1n/ui-theme Kav1n/feat-fitness-nutrition-app
+2. Every bash session starts with: source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4966
+3. npm ci (the integration lockfile has no Figtree yet; you add it properly in this task), then npm run data:ensure.
+
+Read docs/task-specs/UI-theme.md (your spec; with AGENTS.md it wins over the Windows-era lines in _build-common.md), then _build-common.md and _feature-common.md. Read your old branch's files with git show origin/Kav1n/ui-directions:<path>; do not merge that branch, and do not ship the switcher.
+
+Work in two phases. Phase A now: tokens in light, dark and both increased-contrast modes, the castiron.theme key, /theme-init.js before the first paint, the theme module and theme-color metas, the iOS status bar and manifest choices, the chart redraw, Figtree, and the hardcoded colours. When phase A is done, commit, push (git push -u origin Kav1n/ui-theme) and send worker_done with "phase A" in the subject. Phase B (the Appearance control in B8's settings and Figtree's licence entries) starts when I tell you that B8 is merged.
+
+Rules:
+- Server CPU rules in AGENTS.md: no npm run ci, no full E2E run, no coverage run, no repeat loops. Targeted checks only, as your spec lists, one E2E spec and one project per command with --workers=1 under timeout (WebKit under nice -n 10). Build once with npm run build before E2E; never start a dev server for E2E.
+- Kill only processes you started, after checking that /proc/<pid>/cwd is inside your worktree. Never use pkill, killall or fuser -k.
+- HV-1 and HV-2 (training features) and UI-glyphs (training components) work at the same time. Stay inside your Allowed paths; colour problems you find in features/training/ go in your note as follow-ups.
+- Do not edit the coordinator-owned docs (STATUS, TASKS, CHECKPOINTS, MODEL_ROUTING, KNOWN_ISSUES). Never force-push.
+- No CSP or server header change is needed; if you find one is, stop and ask me.
+- If anything needs a login, signup, 2FA or payment, stop and tell me.

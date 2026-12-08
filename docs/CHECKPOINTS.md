@@ -1403,3 +1403,18 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - Batch 4's CI runs on `4fd5201` (BND-preload, the sync-test fix and B6b-1) since 02:25 UTC.
 - Kavin's three decisions (app licence, deploy name and login, iPhone HTTPS testing) were asked at 02:21 UTC. Elilarasi
   could not take them, so the coordinator's owner put them on Kavin's item 5, due Wed Dec 9 08:00 UTC.
+
+## 2026-12-08 04:15 UTC — B7b, P1-polish and B6b-2 merged; Kavin's decisions; HV and UI tasks started
+- **Batch 4** passed (one WebKit load flake that passes alone, K24) and is pushed with the docs at `9b93ccc`.
+- **B7b** (re-review 2 PASS), **P1-polish** (review PASS) and **B6b-2** (re-review 1 PASS) are merged in the main
+  checkout (`f7f9b25`, `17c08bc`, `c69cd68`); integration builds to 185.01 KB gzip. Batch 5 (ticket 70) tests
+  `d65b64a` since 03:33 UTC.
+- **Kavin's decisions:** licence AGPL-3.0-only (`01b61ac`); the app and a private iPhone preview go to
+  `castiron.<his-account>.workers.dev`, each with his OK at the time and his own Cloudflare login; light and dark with a
+  System, Light or Dark setting; Graphite Grid with Castiron's lavender (teal for Energy and the strength tier),
+  Figtree, and about 14 movement-pattern glyphs drawn for the app; four Hevy picks before the deploy and twelve for
+  v1.1. The PRD (TR-12–TR-14, PG-9, PL-9, §12, §13) and an ADR-0002 amendment record them (`1f4c559`, `6521625`).
+- **B8** fix round 1 left one major (an aborted badge chunk crashed the app) and a 7 px shift; fix round 2 is done
+  (`76c311e`, 186.84 KB) and re-review 2 runs.
+- **Started:** HV-1 (repeat a workout, edit times) and HV-2 (rest-timer control, routine estimate) at 03:44 UTC; HV-2
+  finished at 04:02 (+0.00 KB) and its review runs. UI-glyphs and UI-theme phase A started at 04:00 UTC.

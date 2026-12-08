@@ -1,0 +1,28 @@
+The shortlist is in docs/research/hevy-features.md on branch Kav1n/hevy-features (commit 7b682e3, pushed). A research worker compared 29 Hevy capabilities (its web app in Screenrove, its Help Center and App Store listing) with Castiron's code: 10 are already in Castiron or arrive with B6b-2 and B8, 10 are partly there, and 9 are missing.
+
+Already in Castiron, so nothing to build: supersets, routine folders, set types (warm-up, working, drop, failure), RIR and RPE, previous values inline, an automatic rest timer with per-exercise durations, the warm-up generator, the plate calculator, timed and distance sets, unlimited custom exercises, programs with auto-progression, exercise history and 1RM charts, personal records with a workout summary and share card at finish, and Hevy and Strong CSV import (B8).
+
+Left out: the feed, followers, likes, comments, user search, public profiles, public routine links and leaderboards, because they need public accounts and server-readable data. Apple Watch, Live Activities, Home Screen widgets and Strava are left out too, because they need a native app, a paid Apple developer account or uploads to a third party.
+
+The candidates, with hours as build / review:
+1. Pinned exercise notes on the logger cards: the note saved for an exercise shows on its card on iPhone, not only in the desktop side panel. Good fit: the data is already stored, and today iPhone users never see it. 3 / 1.5 h. Should not wait for v1.1.
+2. Repeat a past workout: start a new workout from any finished one in History. Good fit: two taps for people who train without routines. 4 / 2 h. Should not wait.
+3. Rest timer on the exercise card: a visible rest pill with presets (off, 60 s, 90 s, 2 min, 3 min) on each exercise card and in the routine editor, instead of a menu item. Good fit: the timer already exists, and this makes it easy to find mid-workout. 3 / 1.5 h. Should not wait.
+4. Edit a workout's start and end time, to fix the duration after forgetting to tap Finish. Good fit: it keeps duration numbers honest and needs no data change. 3 / 1.5 h. Should not wait.
+5. Rest alerts with the phone locked (the planned B9, through Web Push). Good fit only as Web Push, which needs keys set up on the sync server at deploy, works only online and from the Home Screen, and lets the server see when rest timers run. 8 / 4 h. Can wait for v1.1.
+6. Estimated duration on routine pages, computed from sets and rest and labelled as an estimate. Good fit. 2 / 1 h. Can wait.
+7. Superset pairing in the routine editor, with brackets on the cards and an auto-scroll setting. Good fit: supersets exist, and this makes them quicker to set up. 4 / 2 h. Can wait.
+8. Personal-record badges on set rows during the workout, plus a session-volume record. Good fit: records already show at finish. 6 / 3 h. Can wait.
+9. A choice of previous values from the same routine or from any workout. Good fit. 4 / 2 h. Can wait.
+10. Notes on single sets and left/right entry for one-sided exercises; the data model already has both. Good fit. 4 / 2 h. Can wait.
+11. A month and year training calendar you can browse, where each day opens its workouts. Good fit for the calendar (a 12-week one exists). Streak counters are a poor fit, because the product rules forbid failure streaks, so they are not included. 6 / 3 h. Can wait.
+12. Full charts for body measurements, beyond today's small trend lines. Good fit. 5 / 2.5 h. Can wait.
+13. Muscle distribution over 30 days, 3 months and all time. Good fit. 5 / 2.5 h. Can wait.
+14. Monthly and yearly reports covering training and nutrition, worded neutrally. Good fit. 8 / 4 h. Can wait.
+15. Exercise how-to images: about 20 to 25 movement figures drawn for the app (12 / 4 h), or a CC BY-SA set from wger or Everkinetic with a credit on every image (14 / 6 h). Partly a fit: only if self-hosted and loaded on demand. This is the open exercise-animation question from 2026-12-07 20:12 UTC. Can wait.
+16. A set list and a chart inside each exercise's library page. Good fit for a small gap. 3 / 1.5 h. Can wait.
+17. Apple Health export through an iOS Shortcut. Poor fit as a direct link, because a web app cannot reach Apple Health; good as a Shortcut. 6 / 3 h. Can wait.
+18. A local, read-only export of workouts for the user's own AI assistant. Poor fit as a cloud API; good as a local file. 8 / 4 h. Can wait.
+19. Strength percentiles against a static OpenPowerlifting dataset bundled with the app. Poor fit as a live comparison on a server; good as static data. 10 / 4 h. Can wait.
+
+My recommendation: add 1 to 4 before deploy, 19.5 worker-hours in total (13 build, 6.5 review). All four live in the training pages that load on demand, add nothing to the initial download and need no data change. One author per item, with two reviewers, would take about 5 to 7 hours from dispatch to merge, starting right after feature-complete and finishing before the UI refresh, which restyles the same logger cards. The refresh waits for them, so they delay the deploy-ready estimate by up to that much. Everything else waits for v1.1: about 82 to 86 worker-hours for 6 to 15 and about 40 more for 16 to 19. If Kavin wants one cheap extra, 6 (estimated routine duration, 3 hours) is the smallest. I would leave B9 for v1.1 unless lock-screen rest alerts must be there at launch, since it adds 12 hours and a server key setup at deploy. Nothing gets built until Kavin picks, and current work and the estimate do not change until then.

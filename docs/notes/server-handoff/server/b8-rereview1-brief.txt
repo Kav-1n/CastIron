@@ -1,0 +1,69 @@
+Task: B8 re-review 1 (independent; read-only except docs/notes/B8-review.md).
+
+Your review (cb024a4, FIX NEEDED: 0 blocker, 2 major, 2 minor, 2 nit, issues 1-6) went to the author as fix round 1,
+which is finished on Kav1n/b8-settings at 030ec33. Work in your worktree again:
+/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b8-review, branch Kav1n/b8-review (HEAD cb024a4), port 4959.
+Change no file except docs/notes/B8-review.md. The rules of your earlier briefs still hold (server CPU rules, no heavy
+runs, no full CI, no coverage run, kill only your own processes after a cwd check, probes in /tmp or .shots/, restore
+any swapped file and check git status before you commit).
+
+Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4959
+
+First, bring the fixes in: git merge --no-edit Kav1n/b8-settings
+The author merged the local integration branch at 4fd5201 in 455999a (BND-preload's review merge, the sync E2E
+fix 1ef93d7, docs and B6b-1); package-lock.json does not change in this round, so no npm ci.
+
+What changed: the author reports these changes across 1214e19, d682e78, 506c49d and 030ec33: SyncBadge lazy-loaded in
+Shell.tsx (SidebarSyncBadge.tsx) and TodayPage.tsx (TodaySyncBadge.tsx); UpdateDeferralHost lazy-loaded; DataPage's
+ProgressBar replaced by plain role="progressbar" markup; flowIds and diagnosticsSearch lazy; the 12-test FakeWorkbox
+suite restored in pwa.test.ts; an anchor-download fallback on non-abort Web Share errors; a STATUS_COPY/errorCopy
+attention classifier test; CSV decimal commas; duplicate workouts skipped; docs/notes/B8.md updated.
+Author's checks: prettier --check, lint:changed (72 files), typecheck, 31/31 Vitest files (350/350 tests), check:bundle,
+6 desktop-chromium E2E specs (35 passed, 1 skipped), and iphone-webkit shell 17/17 and account-flows 6/6 on the first run.
+Bundle reported by the author: 185.05 KB gzip (+1.50 KB vs 183.55 KB at 4fd5201, 14.95 KB headroom, 0.08 KB preload lists,
+ui/SyncBadge.tsx out of the initial route). This is below the 187.05 KB goal.
+The rulings it had to meet: git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/b8-fix-round1.txt
+
+Check each of issues 1-6 against its ruling, with evidence (file:line, and a test or probe you ran):
+1. Bundle. Build 4fd5201 alone in a throwaway copy under /tmp (it should give 183.55 KB gzip) and the merged HEAD here;
+   report both, the difference and your own module-by-module table next to the author's. ui/SyncBadge.tsx (and
+   useSyncStatus if only the badge needs it) must be out of the initial-route module list. At lg and up the sidebar
+   must not shift when the badge loads (measure the sidebar and badge boxes before and after the lazy module resolves),
+   nothing is announced while it loads, and a failed badge chunk does not break the sidebar. Vite chunking (K32),
+   training/index.ts and ui/ are unchanged. If the total is above 187.05 KB, list what is left with sizes and say which
+   items you think must move now and which can wait for the polish task or Q4; the coordinator decides the waiver.
+2. pwa tests: each restored rule (first checkForUpdate on register, no-op without service-worker support,
+   register.failed logged without a throw, applyUpdate only when waiting and a no-op before registration, reload only
+   after this user applied the update, unsubscribe, the updateStatus store) has a test that fails when the rule
+   breaks: break each rule in a scratch edit, run the test, restore the file.
+3. Share fallback: a NotAllowedError (or any non-abort rejection) falls back to the <a download> path with no error
+   toast; AbortError stays silent; the real-iPhone list has the Home Screen share check.
+4. The training barrel follow-up is listed in the note (no code change expected).
+5. Attention codes: either a test runs classifySyncAttentionMessage over exported constants, or the note explains why
+   none exist and lists the follow-up.
+6. CSV: "82,5" in a quoted field reads as 82.5 with a test; duplicates are counted and skipped by default with a test,
+   or listed as a follow-up if that was over about 60 lines.
+7. New issues the fixes introduce (layout shift, a Suspense boundary that hides errors, untested branches that put
+   features/settings or features/account under their 80% line thresholds, listeners that leak).
+
+Integration: the local integration branch is now at c69cd68 (not pushed: B7b f7f9b25, P1-polish 17c08bc and B6b-2
+c69cd68 on top of 9b93ccc, which is docs on 4fd5201; 185.01 KB). Run git merge-tree --write-tree
+Kav1n/feat-fitness-nutrition-app HEAD. Expect one conflict, in vitest.config.ts: B7b added the progress coverage line
+and B8 adds the settings and account lines at the same place; the coordinator resolves it by keeping all three lines.
+apps/web/vite.config.ts auto-merges (P1-polish changed only a comment there). Report any other conflict you see.
+
+Targeted checks: npx prettier --check on the changed files, npm run lint:changed, npm run typecheck, npx vitest run
+apps/web/src/app apps/web/src/features/settings apps/web/src/features/account apps/web/src/lib/storage.test.ts
+apps/web/src/sync, one npm run build plus npm run check:bundle, then on that build one spec per run:
+e2e/shell.spec.ts, e2e/account-flows.spec.ts, e2e/data-portability.spec.ts, e2e/settings-general.spec.ts,
+e2e/about-diagnostics.spec.ts and e2e/sync.spec.ts on desktop-chromium, and e2e/shell.spec.ts and
+e2e/account-flows.spec.ts on iphone-webkit with nice -n 10 --workers=1. A WebKit failure that passes when rerun alone
+with --workers=1 counts as load (K24, K36); report both runs.
+
+Output: append "## Re-review 1" to docs/notes/B8-review.md. Its first line is VERDICT: PASS or VERDICT: FIX NEEDED;
+then the checks with results, the bundle table, the status of issues 1-6 (FIXED / PARTLY FIXED / NOT FIXED, with
+evidence), and any new issues numbered from 7. PASS means no open blocker, major or minor (a bundle total above
+187.05 KB is reported, not judged: the coordinator rules on it). Commit only that file as docs(notes): B8 re-review 1,
+push with git push origin HEAD:Kav1n/b8-review, and send worker_done with the verdict, the counts by severity, the
+bundle number, the top open issues in one line each (if any), and the commit hash.

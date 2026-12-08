@@ -1,0 +1,97 @@
+Task: P1-polish review (independent; read-only except docs/notes/P1-review.md).
+
+You are the independent reviewer of P1-polish, polish round 1: ten recorded follow-ups in nutrition, check-in, the text
+parser and the bundle guard. The author (gemini-4-neon-high) wrote docs/notes/P1.md; read it first. The author's brief
+says what the round had to do and what it could touch; read it in full:
+git show Kav1n/feat-fitness-nutrition-app:docs/notes/server-handoff/server/p1-polish-brief.txt
+There is no docs/task-specs/reviews file for this server-era task: the focus list below is your task file. Read
+docs/task-specs/reviews/_feature-review-common.md and apply what fits (the severity scale, the evidence rule, the
+Output format, "Checked and fine", unverified items, the accessibility and copy checks for the changed UI text, and the
+worker_done report).
+- Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/p1-review
+- Branch: Kav1n/p1-review (HEAD 40da417, the author's final commit on Kav1n/p1-polish)
+- Base for the diff: 3310daf (the local integration commit the round started from). Review git diff 3310daf...HEAD
+  plus git log 3310daf..HEAD: 6 commits, 27 files.
+
+Server facts (they replace every Windows line in the files you read):
+- Every bash session first runs:
+  source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4964
+  (npm ci has already run in this worktree; use port 4964.) There is no scripts/env.ps1 step and no PowerShell rule
+  here. Build the fixture data bundles with npm run data:ensure before the app or E2E needs them.
+- Server CPU rules (AGENTS.md, "Server CPU rules"): no heavy runs in this review (no full CI, no full E2E, no coverage
+  run, no repeat or flake loops). Playwright and Vitest run 2 workers at most; you may lower that, never raise it. One
+  spec file per Playwright run, against one production build (npm run build, then the specs; never a dev server).
+  WebKit only where a check needs Safari behaviour, under nice -n 10 with --workers=1.
+- Full CI: skip it. The round ran no gate on purpose; the coordinator's batch CI on the merged result is the gate
+  (coordinator ruling, 2026-12-07 23:50: fix and polish rounds and their reviews run targeted checks only). Say so in
+  your note.
+- Run long commands under timeout, because a Playwright worker can hang on teardown after the last test; if one hangs,
+  kill only that process: a PID you started, after checking that /proc/<pid>/cwd is inside your worktree. Never kill
+  by pattern or port (no pkill, killall or fuser -k). If a stray process holds your port, tell the coordinator.
+- A WebKit test that times out in a spec this round does not touch and passes when rerun alone with --workers=1 is
+  machine load (K24, K36 in docs/KNOWN_ISSUES.md), not a finding; report both runs.
+- Probes and screenshots go in /tmp or the gitignored .shots/ (never tracked paths). Commit only
+  docs/notes/P1-review.md, as docs(notes): P1-polish review, then push: git push origin HEAD:Kav1n/p1-review
+  Never rewrite or force-push history.
+
+What you should know before you start:
+- The local integration branch (Kav1n/feat-fitness-nutrition-app, now 9b93ccc) has moved on since 3310daf: B6b-1
+  (training: routines and programs) is merged at 4fd5201, plus docs. git merge-tree shows no conflict with this branch.
+  The coordinator merges and measures the merged result; you review the branch as it is.
+- The author reports: Prettier, lint:changed (22 files), typecheck, test:scripts 23/23, Vitest 79 files and 1,078
+  tests, 101 E2E tests in 10 specs (nutrition-off 7/7 on desktop-chromium and iphone-webkit), check:bundle 183.29 KB
+  gzip (+0.00 on 3310daf), preload lists 0.08 KB. It says items 6 and 8 were already mostly or fully done on
+  integration (item 8 in 2165899) and that it added to item 6.
+- The machine runs at a load of about 20 to 30 on 8 cores.
+
+Focus (do each and report what you found, with file:line and a test or probe you ran):
+1. Multi-add plural: 1 and more than 1 for both the ready count and the need-a-fix count read correctly in the live
+   announcement; B5c's helper is reused where the text is the same; a test pins both forms.
+2. TOTAL_FIRST_WORD: the {0,4} bound removes the catastrophic backtracking (time a hostile input of the kind B5c's
+   review describes, before and after, in a scratch script under /tmp), every hedged total the old tests accept still
+   parses, and the B5c note lines are correct now.
+3. Check-in palette: when the proposal failed, the palette command gives the error reason instead of "still loading";
+   the loading and ready states are unchanged; a test covers the error state.
+4. B5b-1 nits: (a) e2e/nutrition-off.spec.ts waits for the local results before it clicks Open Food Facts, with no
+   fixed waits and no longer timeouts; (b) lookup.ts accepts only a same-origin path for the manifest baseUrl: try
+   "//host/x", "/\\host", "\\\\host", "https://evil.example/x", "javascript:", "/data/ok" and an empty string in a
+   unit test or probe; (c) B5b-1.md line 136 agrees with line 246.
+5. checkLabel end to end: logging an Open Food Facts food that carries flags.checkLabel, from search and from scan,
+   stores the flag on the diary entry; the diary's Check the label banner shows; Fix clears it; foods without the flag
+   are unchanged. No synced schema changed (packages/core/src/schema is out of scope; say how the flag fits the
+   existing entry shape). Check every AddFoodPage log path the author changed (single log, multi-add, serving picker,
+   library) and whether one was missed.
+6. B5b-2 component tests: the five areas in docs/notes/B5b-2.md:111-121 (DiaryPage banner and Fix, the AddFoodPage
+   picker banner, the MineTab links, MultiAddPanel Create food, the Scan round trip) each have a test now, whether
+   old or new; say which existed before 3310daf.
+7. BELOW_BMR: one definition used by the targets editor and the check-in, with the text unchanged (compare the
+   rendered strings before and after).
+8. db-liveupdate: confirm that 2165899 (or whatever the author points to) already fixed the boot-catalog race, and
+   that the spec does not race now.
+9. Bundle guard (BND-preload review issues 1, 2, 4, 5, 6): apps/web/vite.config.ts changes only comments (show the
+   diff hunks), and the comment states the measured range including the 70 ms RTT profile; the new check-bundle CSS
+   guard does what the note says, has tests that fail when the rule breaks, and does not fail on a correct build (run
+   npm run check:bundle on your build; then in a scratch copy under /tmp, never in tracked files, add a CSS import to
+   one lazy module, build, and show what the guard reports). Say what conditions make it fail and whether B7b
+   (progress pages, uPlot) or B8 (settings and account pages) could trip it falsely when they merge. The budget reason
+   is stated, the resolveDependencies use names the Vite version and the @experimental status, a test fails loudly when
+   the list format changes, and the hosts.tsx follow-up names the file.
+10. content.md: the saved-meal limit copy, the unit-mismatch copy and the "Micronutrients" button wording are added
+    and match the strings in code.
+11. Scope: every changed file is inside the brief's allowed paths, the diff does not reformat or move unrelated code,
+    and the "Decided, no code" items are in the note's decisions.
+12. New issues the round introduces (stale closures, untested branches, focus or announcement regressions, copy that
+    breaks content.md rules).
+
+Targeted checks: npx prettier --check on the changed files, npm run lint:changed, npm run typecheck, npx vitest run on
+the changed test files plus apps/web/src/features/nutrition and apps/web/src/features/targets and
+packages/core/src/text, npm run test:scripts, one npm run build plus npm run check:bundle, then on that build one spec
+per run on desktop-chromium: e2e/nutrition-off.spec.ts, e2e/db-liveupdate.spec.ts, e2e/checkin-flow.spec.ts and the
+nutrition specs that cover multi-add and the diary banner (find them with grep); e2e/nutrition-off.spec.ts also on
+iphone-webkit.
+
+Output: write docs/notes/P1-review.md in the common file's format. Its first line is VERDICT: PASS or VERDICT: FIX
+NEEDED; then the checks with results, the issues numbered from 1 (severity, file:line, what is wrong, evidence,
+suggested fix), "Checked and fine" and the unverified items. PASS means no open blocker, major or minor. Commit only
+that file, push, and send worker_done with the verdict, the counts by severity, the top issues in one line each (if
+any), and the commit hash.
