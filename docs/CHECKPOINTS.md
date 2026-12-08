@@ -1488,3 +1488,19 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Q1** (E2E journeys, Gemini Hydrogen) started at 06:55 UTC on the refreshed spec (`ce6a4fe`) and pushed its
   inventory and PRD coverage matrix.
 - Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.
+
+## 2026-12-08 07:45 UTC — K37 merged; K38 started; P2b in review; muscle-map fixes; glyph redraw round 2
+- **K37** is merged (`6874130`, 07:31 UTC; the coordinator reviewed it): the app no longer checks for a
+  service-worker update while offline or right after a first install, which broke the offline Ask your AI test on
+  WebKit. Initial route 188.15 KB gzip. Batch 7 tests the head next; nothing is pushed until it is green.
+- **K38** (Claude Sonnet) sends the settings Check for updates button through the same checked path (K38).
+- **P2b** (platform polish) is built (`c6908d5`): one shared shell chunk (K32) cuts the initial route by about
+  5 KB to 181.94 KB gzip on its base. It is in Claude Sonnet review; UI-refresh Part A starts after it merges.
+- **UI-muscles** review: fix needed (3 major: the selected ring on a matching heat colour, the figure size on
+  desktop, overflow at 200% text; 4 minor). Gemini Neon fixes it; Kavin sees the sheet before the merge.
+- **UI-glyphs** redraw round 2 (`9333ab2`: a front-view pull-up, an overhead triceps extension, sharper hinge,
+  presses and rows) is in Gemini Neon re-review 2; the sheets go to Kavin before about 12:00 UTC.
+- **UI-refresh** Part B (Claude Opus) started at 07:18 UTC on the training screens; Part A waits for P2b.
+- New known issues: K38 (above), K39 (the muscle map's mid-back), K40 (layout shift on `/food` and the finish
+  sheet) and K41 (the page behind the finish sheet at 200% text).
+- Deploy-ready stays Wed Dec 9 06:00–16:00 UTC, realistically 08:00–16:00.

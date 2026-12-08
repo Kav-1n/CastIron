@@ -24,6 +24,7 @@ import { readStorage, writeStorage } from '@/lib/storage';
 import * as syncMod from '@/sync';
 import { ToastRegion, resetToastsForTests } from '@/ui/Toast';
 import { formatAccountMeterBytes, formatAccountSummaryText } from './AccountPage';
+import { ACCOUNT_COPY } from './copy';
 import { createAccountRoutes } from './routes';
 import { formatLastSynced, isDatabaseRemovedInTab, resetDatabaseRemovedForTests } from './data';
 import {
@@ -668,4 +669,61 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     ).toBeInTheDocument();
     delView.unmount();
   }, 45_000);
+
+  it('[AC-6] shows a calm recovery-kit reminder with a link to /account/kit only when signed in and recoveryKitCheckedAt is null (axe clean)', async () => {
+    const db = await openDb();
+    await ensureMeta(db);
+    await db.syncState.put({
+      key: 'identity',
+      value: {
+        userId: '01950000-0000-7000-8000-0000000000aa',
+        username: 'lifter',
+        deviceName: 'Test device',
+        dekGen: 1,
+        signedIn: true,
+      },
+    });
+    const current = await getSettings(db);
+    await put('settings', { ...current, recoveryKitCheckedAt: null }, db);
+    await fillBootSnapshot(db);
+    onTestFinished(async () => {
+      await deleteDatabase();
+    });
+
+    vi.spyOn(syncMod, 'fetchAccountSummary').mockResolvedValue({
+      ok: true,
+      summary: {
+        username: 'lifter',
+        createdAt: Date.now(),
+        bytesUsed: 12_345,
+        quotaBytes: 50 * 1024 * 1024,
+        recordCount: 3,
+      },
+    });
+
+    // State 1: recoveryKitCheckedAt === null -> reminder line & /account/kit link appear, axe clean.
+    const unverifiedRouter = createTestRouter('/account');
+    const unverifiedView = render(<RouterProvider router={unverifiedRouter} />);
+    expect(await screen.findByText('@lifter')).toBeInTheDocument();
+    expect(screen.getByText(ACCOUNT_COPY.unverifiedKitReminder)).toBeInTheDocument();
+    const kitLink = screen.getByRole('link', { name: ACCOUNT_COPY.unverifiedKitLink });
+    expect(kitLink).toHaveAttribute('href', '/account/kit');
+
+    const axeUnverified = await axe.run(unverifiedView.container);
+    expect(axeUnverified.violations).toEqual([]);
+    unverifiedView.unmount();
+
+    // State 2: recoveryKitCheckedAt set -> reminder disappears, axe clean.
+    await put('settings', { ...current, recoveryKitCheckedAt: Date.now() }, db);
+    await fillBootSnapshot(db);
+
+    const verifiedRouter = createTestRouter('/account');
+    const verifiedView = render(<RouterProvider router={verifiedRouter} />);
+    expect(await screen.findByText('@lifter')).toBeInTheDocument();
+    expect(screen.queryByText(ACCOUNT_COPY.unverifiedKitReminder)).not.toBeInTheDocument();
+
+    const axeVerified = await axe.run(verifiedView.container);
+    expect(axeVerified.violations).toEqual([]);
+    verifiedView.unmount();
+  }, 30_000);
 });

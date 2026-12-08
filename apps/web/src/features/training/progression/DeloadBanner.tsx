@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import type { TableRecord } from '@castiron/core/schema';
-import { todayDay } from '@/lib/dates';
+import { useCurrentDay } from '@/lib/useCurrentDay';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { announcePolite, pushToast } from '@/ui/Toast';
@@ -34,7 +34,7 @@ export function HubDeloadBannerSection({ ctx }: { readonly ctx: TrainHubSectionC
   const { active: activeGym } = useGyms();
   const lookup = useSubstitutionLookup();
   const deload = useDeloadBannerState();
-  const today = todayDay();
+  const today = useCurrentDay();
 
   const [starting, setStarting] = useState(false);
   const [dismissing, setDismissing] = useState(false);

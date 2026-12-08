@@ -12,6 +12,10 @@
  * - the sync status store (ARCH §7.6). `status.ts` adds the `useSyncStatus` hook and is what the shell and More
  *   import; the cross-tab part (`statusShare.ts`: persist, publish and re-read) loads with the lifecycle.
  */
+import type { SyncAttentionCode } from './attention.ts';
+
+export type { SyncAttentionCode };
+
 let configuredVersion: string | null = null;
 let versionWaiters: ((version: string) => void)[] = [];
 let bootVersion: string | null = null;
@@ -137,6 +141,7 @@ export interface SyncStatus {
   readonly pending: number;
   readonly lastSyncAt: number | null;
   readonly message: string | null;
+  readonly attentionCode?: SyncAttentionCode | null;
 }
 
 export const DEFAULT_SYNC_STATUS: SyncStatus = {
@@ -161,7 +166,8 @@ export function setSyncStatus(next: SyncStatus): void {
     currentStatus.state === next.state &&
     currentStatus.pending === next.pending &&
     currentStatus.lastSyncAt === next.lastSyncAt &&
-    currentStatus.message === next.message
+    currentStatus.message === next.message &&
+    (currentStatus.attentionCode ?? null) === (next.attentionCode ?? null)
   ) {
     return;
   }

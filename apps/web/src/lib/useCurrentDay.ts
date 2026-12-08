@@ -1,15 +1,11 @@
-/**
- * The local calendar day for the check-in, refreshed at local midnight (DST-safe: the next midnight is computed with
- * the `Date` constructor, plus 50 ms) and whenever the tab becomes visible or regains focus, so a page left open
- * overnight proposes, stamps and shows the due card for the new day.
- *
- * Same behaviour as `features/nutrition/useCurrentDay.ts` and the Today screen's copy; neither is public, so this is a
- * local copy until one shared hook lives in `lib/` (see the B7c note's follow-ups).
- */
 import { useEffect, useState } from 'react';
 import { todayDay, type Day } from '@/lib/dates';
 
-export function useToday(): Day {
+/**
+ * Tracks the local calendar day, refreshing at local midnight (DST-safe via the local `Date`
+ * constructor, plus 50 ms) and whenever the tab becomes visible or regains focus.
+ */
+export function useCurrentDay(): Day {
   const [today, setToday] = useState<Day>(() => todayDay());
 
   useEffect(() => {
@@ -17,7 +13,7 @@ export function useToday(): Day {
 
     const syncDay = () => {
       const next = todayDay();
-      setToday((previous) => (previous === next ? previous : next));
+      setToday((prev) => (prev === next ? prev : next));
     };
 
     const scheduleNextMidnight = () => {

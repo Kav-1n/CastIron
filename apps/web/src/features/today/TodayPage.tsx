@@ -10,8 +10,9 @@ import {
 } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import type { QuickActionContribution, TodayCardContribution } from '@/app/contributions';
-import { formatDayHeading, todayDay, type Day } from '@/lib/dates';
+import { formatDayHeading } from '@/lib/dates';
 import { errorCode, log } from '@/lib/log';
+import { useCurrentDay } from '@/lib/useCurrentDay';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/Feedback';
@@ -97,65 +98,6 @@ export interface TodayPageProps {
   readonly quickActions: readonly QuickActionContribution[];
   readonly onNavigate: (to: string) => void | Promise<void>;
   readonly renderCardWrapper?: (cardId: string, children: ReactNode) => ReactNode;
-}
-
-/**
- * Tracks the local calendar day and refreshes it at local midnight (accounting for DST via
- * `new Date(y, m, d + 1, 0, 0, 0, 50)`) and whenever the tab becomes visible or regains focus.
- */
-function useCurrentDay(): Day {
-  const [today, setToday] = useState<Day>(() => todayDay());
-
-  useEffect(() => {
-    let timerId: ReturnType<typeof setTimeout> | undefined;
-
-    const syncDay = () => {
-      const next = todayDay();
-      setToday((prev) => (prev === next ? prev : next));
-    };
-
-    const scheduleNextMidnight = () => {
-      if (timerId !== undefined) clearTimeout(timerId);
-      const now = new Date();
-      const nextMidnight = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate() + 1,
-        0,
-        0,
-        0,
-        50,
-      );
-      const delayMs = Math.max(50, nextMidnight.getTime() - now.getTime());
-      timerId = setTimeout(() => {
-        syncDay();
-        scheduleNextMidnight();
-      }, delayMs);
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState !== 'visible') return;
-      syncDay();
-      scheduleNextMidnight();
-    };
-
-    const handleFocus = () => {
-      syncDay();
-      scheduleNextMidnight();
-    };
-
-    scheduleNextMidnight();
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', handleFocus);
-
-    return () => {
-      if (timerId !== undefined) clearTimeout(timerId);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', handleFocus);
-    };
-  }, []);
-
-  return today;
 }
 
 /**

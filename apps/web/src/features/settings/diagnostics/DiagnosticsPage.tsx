@@ -34,7 +34,7 @@ import type { DiagnosticsSearch } from '../diagnosticsSearch';
 import { formatByteSize } from '../sections/StorageSettingsSection';
 import {
   buildDiagnosticsReport,
-  classifySyncAttentionMessage,
+  resolveSyncAttentionCode,
   truncateNodeId,
   type DiagnosticsCatalogSnapshot,
   type DiagnosticsFeatureFlags,
@@ -299,7 +299,7 @@ export function DiagnosticsPage() {
         pendingCount: syncStatus.pending,
         foreignCount: snap?.foreignCount ?? 0,
         lastSyncAt: syncStatus.lastSyncAt,
-        attentionCode: classifySyncAttentionMessage(syncStatus.message),
+        attentionCode: resolveSyncAttentionCode(syncStatus),
         clock: snap?.clock ?? null,
         nodeIdPrefix: snap?.nodeIdPrefix ?? null,
         kdfDurationMs: kdfMs,
@@ -721,7 +721,7 @@ export function DiagnosticsPage() {
               <div>
                 <dt className="text-fg-muted">Attention reason</dt>
                 <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                  {classifySyncAttentionMessage(syncStatus.message) ?? 'none'}
+                  {resolveSyncAttentionCode(syncStatus) ?? 'none'}
                 </dd>
               </div>
               <div>

@@ -1,10 +1,117 @@
-import type { ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react';
 import {
   Button as AriaButton,
   type ButtonProps as AriaButtonProps,
 } from 'react-aria-components/Button';
 import { LoaderCircle } from 'lucide-react';
 import { DISABLED_CLASSES } from './controlClasses';
+
+let liveNode: HTMLDivElement | null = null;
+let liveToken = 0;
+
+function announceBusy(message: string): number {
+  const token = ++liveToken;
+  if (typeof document !== 'undefined') {
+    if (!liveNode || !liveNode.isConnected) {
+      liveNode = document.createElement('div');
+      liveNode.dataset.ui = 'button-live-region';
+      liveNode.setAttribute('role', 'status');
+      liveNode.setAttribute('aria-live', 'polite');
+      liveNode.setAttribute('aria-atomic', 'true');
+      liveNode.className = 'sr-only';
+      document.body.appendChild(liveNode);
+    }
+    liveNode.textContent = message;
+  }
+  return token;
+}
+
+function assignRef(ref: Ref<HTMLButtonElement> | undefined, node: HTMLButtonElement | null): void {
+  if (typeof ref === 'function') {
+    ref(node);
+  } else if (ref) {
+    Object.assign(ref, { current: node });
+  }
+}
+
+/**
+ * Handles `isPending` locally instead of forwarding it to React Aria's `Button`:
+ * React Aria announces pending transitions through `@react-aria/live-announcer` using an
+ * `aria-labelledby` `<div role="img">` pointing at the button's id; if the button unmounts
+ * (navigating away or closing a modal) before the 7 s timeout, that orphaned `role="img"` has no
+ * accessible name and triggers axe `role-img-alt` (K33).
+ */
+function usePendingButton(
+  isPending: boolean,
+  props: Omit<AriaButtonProps, 'className' | 'children'>,
+  forwardedRef?: Ref<HTMLButtonElement>,
+) {
+  const localRef: RefObject<HTMLButtonElement | null> = useRef(null);
+  const wasPending = useRef(isPending);
+
+  const mergedRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      localRef.current = node;
+      assignRef(forwardedRef, node);
+    },
+    [forwardedRef],
+  );
+
+  // React Aria's `Button` strips `aria-busy` via `filterDOMProps` and overwrites `aria-disabled`
+  // and `data-pending` from its own `isPending` prop. Keep them synced after every commit.
+  const explicitDisabled = props['aria-disabled'];
+  useLayoutEffect(() => {
+    const el = localRef.current;
+    if (!el) return;
+    if (isPending) {
+      el.setAttribute('aria-busy', 'true');
+      el.setAttribute('aria-disabled', 'true');
+      el.setAttribute('data-pending', 'true');
+    } else {
+      el.removeAttribute('aria-busy');
+      if (!explicitDisabled || explicitDisabled === 'false') el.removeAttribute('aria-disabled');
+      el.removeAttribute('data-pending');
+    }
+  });
+
+  useEffect(() => {
+    const entered = !wasPending.current && isPending;
+    wasPending.current = isPending;
+    if (!entered) return;
+    const el = localRef.current;
+    const label = el?.getAttribute('aria-label')?.trim() || el?.textContent.trim() || '';
+    const token = announceBusy(label ? `${label} — working` : 'Working');
+    return () => {
+      if (token === liveToken && liveNode) liveNode.textContent = '';
+    };
+  }, [isPending]);
+
+  if (!isPending) {
+    return { ref: mergedRef, ariaProps: props };
+  }
+
+  const pendingProps: Omit<AriaButtonProps, 'className' | 'children' | 'isPending'> = {
+    ...props,
+    'aria-disabled': true,
+    ...(props.type === 'submit' ? { type: 'button' as const } : {}),
+  };
+  delete pendingProps.onPress;
+  delete pendingProps.onPressStart;
+  delete pendingProps.onPressEnd;
+  delete pendingProps.onPressChange;
+  delete pendingProps.onPressUp;
+  delete pendingProps.onClick;
+
+  return { ref: mergedRef, ariaProps: pendingProps };
+}
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -38,6 +145,7 @@ export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'childr
   readonly fullWidth?: boolean;
   readonly className?: string;
   readonly children: ReactNode;
+  readonly ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({
@@ -49,13 +157,15 @@ export function Button({
   isPending = false,
   className = '',
   children,
+  ref,
   ...rest
 }: ButtonProps) {
+  const { ref: mergedRef, ariaProps } = usePendingButton(isPending, rest, ref);
+
   return (
     <AriaButton
-      {...rest}
-      isPending={isPending}
-      aria-busy={isPending || undefined}
+      {...ariaProps}
+      ref={mergedRef}
       data-ui="control"
       className={`${BASE_BUTTON} ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${DISABLED_CLASSES} ${fullWidth ? 'w-full' : ''} ${className}`.trim()}
     >
@@ -92,17 +202,23 @@ export interface IconButtonProps extends Omit<AriaButtonProps, 'className' | 'ar
   readonly variant?: IconButtonVariant;
   readonly className?: string;
   readonly children: ReactNode;
+  readonly ref?: Ref<HTMLButtonElement>;
 }
 
 export function IconButton({
   variant = 'ghost',
+  isPending = false,
   className = '',
   children,
+  ref,
   ...rest
 }: IconButtonProps) {
+  const { ref: mergedRef, ariaProps } = usePendingButton(isPending, rest, ref);
+
   return (
     <AriaButton
-      {...rest}
+      {...ariaProps}
+      ref={mergedRef}
       data-ui="control"
       className={`inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-md)] transition-colors duration-[var(--duration-instant)] cursor-pointer select-none data-[pressed]:scale-[0.97] ${ICON_VARIANT_CLASSES[variant]} ${DISABLED_CLASSES} ${className}`.trim()}
     >

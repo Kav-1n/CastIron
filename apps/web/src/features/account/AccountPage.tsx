@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import { useSettings } from '@/db';
 import { formatNumber } from '@/lib/format';
 import { fetchAccountSummary, syncNow, useSyncStatus, type AccountSummary } from '@/sync';
 import { Banner } from '@/ui/Banner';
@@ -21,6 +22,7 @@ import { Button } from '@/ui/Button';
 import { Card, ListGroup, ListRowContent } from '@/ui/Card';
 import { MeterBar } from '@/ui/Progress';
 import { SyncBadge, getSyncBadgeCopy } from '@/ui/SyncBadge';
+import { ACCOUNT_COPY } from './copy';
 import { formatLastSynced, useAccountIdentity } from './data';
 import { KitCheckTodayCard } from './today/KitCheckTodayCard';
 
@@ -62,6 +64,23 @@ function PrivacyPromiseCard() {
         </p>
       </div>
     </Card>
+  );
+}
+
+function UnverifiedKitReminder() {
+  const settings = useSettings();
+  if (settings.recoveryKitCheckedAt !== null) return null;
+  return (
+    <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--text-sm)] text-fg-muted">
+      <span>{ACCOUNT_COPY.unverifiedKitReminder}</span>
+      <Link
+        to="/account/$flow"
+        params={{ flow: 'kit' }}
+        className="inline-flex min-h-[44px] items-center font-medium text-accent-text underline"
+      >
+        {ACCOUNT_COPY.unverifiedKitLink}
+      </Link>
+    </p>
   );
 }
 
@@ -192,6 +211,7 @@ export function AccountPage() {
             </Card>
 
             <KitCheckTodayCard />
+            <UnverifiedKitReminder />
 
             <ListGroup title="Account management">
               <Link
