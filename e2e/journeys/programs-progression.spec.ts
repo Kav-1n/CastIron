@@ -2,18 +2,19 @@ import { expect, expectNoAxeViolations, test } from '../support/journey';
 import { returningSettings, seedJourney } from '../support/records';
 
 /**
- * Journey 6: Programs & Progression (`PG-2`, `PG-3`, `PG-4`, `PG-5`, `PG-6`, `PG-8`, `TR-3`, `TR-9`).
+ * Journey 6: Programs & Progression (`PG-2`, `PG-3`, `PG-4`, `PG-5`, `PG-6`, `TR-3`).
  * Instantiates a program from a template (`upperLower4`), runs sessions across simulated weeks under `page.clock`
- * until a double-progression bump triggers and applies, flags pain to pause progression until cleared, and triggers
- * a scheduled deload suggestion.
+ * until a double-progression bump triggers and applies, flags pain to pause progression (banner & Exercise Detail
+ * resume switch; multi-session bump suppression covered in unit/integration tests), and triggers a scheduled deload.
  */
 test.use({
   serviceWorkers: 'block',
   timezoneId: 'UTC',
 });
 
-test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program schedules workouts, applies progression, pauses on pain, and suggests deload', async ({
+test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [TR-3] template program schedules workouts, applies progression, pauses/resumes pain banner, and suggests deload', async ({
   page,
+  isMobile,
 }) => {
   // Multi-week simulated training progression (84-114s uncontested on iphone-webkit) needs 240s on shared WebKit.
   test.setTimeout(240_000);
@@ -53,10 +54,11 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
 
     // Fill 80 kg x 12 on all Barbell Bench Press sets (top of 8-12 rep range) and complete all sets
     const benchRegion = page.getByRole('region', { name: 'Barbell Bench Press' });
-    const weightInputs = benchRegion.getByRole('textbox', { name: /weight in/i });
-    const repInputs = benchRegion.getByRole('textbox', { name: /reps/i });
-    if ((await weightInputs.count()) > 0) {
+    if (!isMobile) {
+      const weightInputs = benchRegion.getByRole('textbox', { name: /weight in/i });
+      const repInputs = benchRegion.getByRole('textbox', { name: /reps/i });
       const count = await weightInputs.count();
+      expect(count).toBeGreaterThan(0);
       for (let i = 0; i < count; i += 1) {
         await weightInputs.nth(i).fill('80');
         await repInputs.nth(i).fill('12');
@@ -64,9 +66,7 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
     } else {
       // Phone layout uses WorkoutNumberPad keypad instead of inline textboxes; entering via keypad + "Done & ✓" fills & completes each set.
       const weightButtons = benchRegion.getByRole('button', { name: /weight in/i });
-      const benchUnchecked = benchRegion.locator(
-        'input[type="checkbox"][aria-label^="Complete Set"]',
-      );
+      const benchUnchecked = benchRegion.getByRole('checkbox', { name: /^Complete Set/ });
       const count = await weightButtons.count();
       expect(count).toBeGreaterThan(0);
       for (let i = 0; i < count; i += 1) {
@@ -86,7 +86,7 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
       }
     }
 
-    const completeBoxes = page.locator('input[type="checkbox"][aria-label^="Complete Set"]');
+    const completeBoxes = page.getByRole('checkbox', { name: /^Complete Set/ });
     let remaining = await completeBoxes.count();
     while (remaining > 0) {
       await completeBoxes.first().click();
@@ -125,9 +125,10 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
       timeout: 20_000,
     });
     const benchNextRegion = page.getByRole('region', { name: 'Barbell Bench Press' });
-    const firstWeightBox = benchNextRegion.getByRole('textbox', { name: /weight in/i }).first();
-    if ((await firstWeightBox.count()) > 0) {
-      await expect(firstWeightBox).toHaveValue('82.5');
+    if (!isMobile) {
+      await expect(
+        benchNextRegion.getByRole('textbox', { name: /weight in/i }).first(),
+      ).toHaveValue('82.5');
     } else {
       await expect(
         benchNextRegion.getByRole('button', { name: /weight in/i }).first(),
@@ -135,7 +136,7 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [PG-8] [TR-3] [TR-9] template program s
     }
   });
 
-  await test.step('PG-6: flagging pain pauses progression until cleared in exercise preferences', async () => {
+  await test.step('PG-6: flagging pain shows progression-paused banner and Exercise Detail allows resuming', async () => {
     await page.getByRole('button', { name: /Barbell Bench Press options/i }).click();
     await page.getByRole('menuitem', { name: /Flag pain/i }).click();
     await expect(

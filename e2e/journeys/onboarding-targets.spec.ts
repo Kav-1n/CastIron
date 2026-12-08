@@ -1,17 +1,32 @@
 import { expect, expectNoAxeViolations, test } from '../support/journey';
+import { expectWithinBudget, startLoadSample } from '../support/perf-budget';
+import { installClock } from '../support/records';
 
 /**
  * Journey 1: Onboarding & Targets (`ON-1`, `ON-2`, `ON-3`, `TG-1`, `TD-1`, `PG-3`).
- * Fresh install opens `/welcome` (no account prompt), completes setup in under 2 minutes, computes formula targets,
- * selects a starter program, and verifies Today renders both targets (remaining & consumed) and the first session.
+ * Fresh install opens `/welcome` (no account prompt), completes setup within the load-aware 2-minute user-flow
+ * budget (excluding axe accessibility scans), computes formula targets, selects a starter program, and verifies
+ * Today renders both targets (remaining & consumed) and the first session.
  */
-test.use({ serviceWorkers: 'block' });
+test.use({
+  serviceWorkers: 'block',
+  timezoneId: 'UTC',
+});
 
 test('[ON-1] [ON-2] [ON-3] [TG-1] [TD-1] [PG-3] fresh install onboarding creates targets and places first workout on Today', async ({
   page,
-}) => {
+}, testInfo) => {
   // End-to-end 6-step onboarding, program creation, and Today/axe verification needs slow timeout.
   test.slow();
+  await installClock(page, '2026-12-06T10:00:00.000Z');
+  const loadSample = startLoadSample();
+  // Measure only user-flow interaction steps; subtract time spent inside expectNoAxeViolations scans (M4 / K54).
+  let axeMs = 0;
+  const runAxe = async (): Promise<void> => {
+    const axeStart = Date.now();
+    await expectNoAxeViolations(page);
+    axeMs += Date.now() - axeStart;
+  };
   const startedMs = Date.now();
 
   await test.step('ON-1: fresh install opens /welcome without blocking on an account', async () => {
@@ -19,7 +34,7 @@ test('[ON-1] [ON-2] [ON-3] [TG-1] [TD-1] [PG-3] fresh install onboarding creates
     await expect(page).toHaveURL(/\/welcome$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Castiron' })).toBeVisible();
     await expect(page.getByText('Works offline, no account')).toBeVisible();
-    await expectNoAxeViolations(page);
+    await runAxe();
 
     await page.getByRole('button', { name: 'Get started' }).click();
     await expect(page).toHaveURL(/\/onboarding\/units$/);
@@ -28,7 +43,7 @@ test('[ON-1] [ON-2] [ON-3] [TG-1] [TD-1] [PG-3] fresh install onboarding creates
   await test.step('ON-2 & ON-3: complete all 6 onboarding steps with formula targets and a 3-day program', async () => {
     // Step 1: Units -> Metric
     await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeVisible();
-    await expectNoAxeViolations(page);
+    await runAxe();
     await page
       .locator('label')
       .filter({ has: page.getByRole('radio', { name: /^Metric/ }) })
@@ -38,13 +53,13 @@ test('[ON-1] [ON-2] [ON-3] [TG-1] [TD-1] [PG-3] fresh install onboarding creates
     // Step 2: Focus (Both is default)
     await expect(page).toHaveURL(/\/onboarding\/focus$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Your focus' })).toBeVisible();
-    await expectNoAxeViolations(page);
+    await runAxe();
     await page.getByRole('button', { name: 'Next', exact: true }).click();
 
     // Step 3: Profile
     await expect(page).toHaveURL(/\/onboarding\/profile$/);
     await expect(page.getByRole('heading', { level: 1, name: 'About you' })).toBeVisible();
-    await expectNoAxeViolations(page);
+    await runAxe();
     await page.getByRole('radio', { name: 'Female', exact: true }).focus();
     await page.keyboard.press('Space');
     await page.getByRole('button', { name: /^Month/ }).focus();
@@ -59,7 +74,7 @@ test('[ON-1] [ON-2] [ON-3] [TG-1] [TD-1] [PG-3] fresh install onboarding creates
     // Step 4: Goal (Maintain default)
     await expect(page).toHaveURL(/\/onboarding\/goal$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Your goal' })).toBeVisible();
-    await expectNoAxeViolations(page);
+    await runAxe();
     await page.getByRole('button', { name: 'Next', exact: true }).click();
 
     // Step 5: Program suggestion (ON-3)
@@ -69,7 +84,7 @@ test('[ON-1] [ON-2] [ON-3] [TG-1] [TD-1] [PG-3] fresh install onboarding creates
     ).toBeVisible();
     await expect(page.getByText('Full Body 3-day').first()).toBeVisible({ timeout: 30_000 });
     await page.getByRole('radio', { name: '3', exact: true }).click();
-    await expectNoAxeViolations(page);
+    await runAxe();
     await page.getByRole('button', { name: 'Use this program', exact: true }).click();
   });
 
@@ -89,10 +104,15 @@ test('[ON-1] [ON-2] [ON-3] [TG-1] [TD-1] [PG-3] fresh install onboarding creates
     const startBtn = page.getByRole('button', { name: 'Start using Castiron', exact: true });
     await expect(startBtn).toBeEnabled({ timeout: 15_000 });
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
-    await expectNoAxeViolations(page);
+    await runAxe();
 
     await startBtn.click();
-    expect(Date.now() - startedMs).toBeLessThan(120_000);
+    expectWithinBudget(testInfo, {
+      label: 'Onboarding 6-step user flow',
+      measuredMs: Date.now() - startedMs - axeMs,
+      budgetMs: 120_000,
+      load: loadSample.stop(),
+    });
   });
 
   await test.step('TD-1 & PG-3: Today displays remaining/consumed targets and today’s planned session', async () => {

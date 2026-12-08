@@ -1,25 +1,30 @@
+import { statSync } from 'node:fs';
 import { join } from 'node:path';
+import { unzipSync } from 'fflate';
 import { createAccountViaUi, uniqueCredentials, waitForSyncStatus } from '../support/accounts';
 import { expect, expectNoAxeViolations, test } from '../support/journey';
-import { localDay, returningSettings, seedJourney, shiftDay } from '../support/records';
+import { browserUtcDay, returningSettings, seedJourney, shiftDay } from '../support/records';
 
 /**
  * Journey 7: Progress & Body (`BD-1`, `BD-2`, `BD-3`, `PR-3`, `PR-5`, `PR-6`, `DP-1`, `AC-3`).
  * Weigh-ins and waist measurements drive Body & Progress trends with accessible text summaries and data tables;
- * workouts drive weekly volume; progress photos never upload or sync (zero network upload, not in push) and
- * appear in the separate photo ZIP export (Chromium only for Blob storage per KNOWN_ISSUES K30).
+ * workouts drive weekly volume; progress photos never upload or sync (zero upload requests, bounded non-GET
+ * payloads, and omitted from synced JSON backup) and appear in the separate photo ZIP export (Chromium only
+ * for Blob storage per KNOWN_ISSUES K30).
  */
-test.use({ serviceWorkers: 'block' });
+// Keep real browser clock here because BD-3 signs up and syncs against the live Node server (ADR-0007 HLC/auth clocks); pin UTC timezone cleanly.
+test.use({ serviceWorkers: 'block', timezoneId: 'UTC' });
 
 const BEFORE_JPEG = join(process.cwd(), 'e2e', 'fixtures', 'body', 'before.jpg');
+const BEFORE_JPEG_BYTES = statSync(BEFORE_JPEG).size;
 
 test('[BD-1] [BD-2] [BD-3] [PR-3] [PR-5] [PR-6] [DP-1] [AC-3] weigh-ins, measurements, volume, and device-only photos', async ({
   page,
   browserName,
 }, testInfo) => {
-  // Weigh-ins, measurements, workout volume, photo export, and account sync push checks need slow timeout.
+  // Multi-step body metrics, workout volume, photo upload, E2EE sync, and ZIP/JSON export needs slow timeout.
   test.slow();
-  const today = localDay();
+  const today = await browserUtcDay(page);
   const prevDay = shiftDay(today, -3);
 
   await seedJourney(page, {
@@ -120,7 +125,27 @@ test('[BD-1] [BD-2] [BD-3] [PR-3] [PR-5] [PR-6] [DP-1] [AC-3] weigh-ins, measure
     await expect(addDialog).toBeHidden({ timeout: 30_000 });
     await expect(page.getByRole('button', { name: /Front photo/ })).toBeVisible();
 
-    // Sign up & sync: count push requests and verify photo bytes/table never enter any /api/sync/push payload
+    // Sign up & sync: inspect every non-GET request while signed in so photos never upload or enter push payloads
+    interface NonGetCapture {
+      readonly method: string;
+      readonly pathname: string;
+      readonly contentType: string;
+      readonly bodyBytes: number;
+    }
+    const nonGetRequests: NonGetCapture[] = [];
+    const onNonGetRequest = (req: import('@playwright/test').Request) => {
+      if (req.method() === 'GET') return;
+      const pathname = new URL(req.url()).pathname;
+      const contentType = (req.headers()['content-type'] ?? '').toLowerCase();
+      nonGetRequests.push({
+        method: req.method(),
+        pathname,
+        contentType,
+        bodyBytes: req.postDataBuffer()?.byteLength ?? 0,
+      });
+    };
+    page.on('request', onNonGetRequest);
+
     const pushBodies: string[] = [];
     await page.route('**/api/sync/push', async (route) => {
       pushBodies.push(route.request().postData() ?? '');
@@ -130,14 +155,35 @@ test('[BD-1] [BD-2] [BD-3] [PR-3] [PR-5] [PR-6] [DP-1] [AC-3] weigh-ins, measure
     const creds = uniqueCredentials(testInfo, { prefix: 'photo' });
     await createAccountViaUi(page, creds, { testInfo, ipSlot: 0 });
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
-    expect(pushBodies.length).toBeGreaterThan(0);
+    page.off('request', onNonGetRequest);
 
-    // Export photos ZIP offline/locally (DP-1)
+    expect(pushBodies.length).toBeGreaterThan(0);
+    expect(nonGetRequests.length).toBeGreaterThan(0);
+    for (const req of nonGetRequests) {
+      expect(req.pathname).not.toMatch(/upload|photo|media|image/i);
+      expect(req.contentType).not.toMatch(/image\/|multipart\/form-data/i);
+      expect(
+        req.bodyBytes,
+        `${req.method} ${req.pathname} (${req.bodyBytes} B) must stay below photo size (${BEFORE_JPEG_BYTES} B)`,
+      ).toBeLessThan(BEFORE_JPEG_BYTES);
+    }
+
+    // Export photos ZIP offline/locally (DP-1) and verify the archive contains photos.json + JPEG bytes
     await page.goto('/data');
     const zipPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export photos (1)' }).click();
     const zipDl = await zipPromise;
     expect(zipDl.suggestedFilename()).toMatch(/^castiron-photos-\d{4}-\d{2}-\d{2}\.zip$/);
+    const zipStream = await zipDl.createReadStream();
+    const zipChunks: Buffer[] = [];
+    for await (const c of zipStream)
+      zipChunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c as Uint8Array));
+    const unzipped = unzipSync(new Uint8Array(Buffer.concat(zipChunks)));
+    const zipEntries = Object.keys(unzipped);
+    expect(zipEntries).toContain('photos.json');
+    const jpegEntry = zipEntries.find((name) => /\.(?:jpe?g)$/i.test(name));
+    if (!jpegEntry) throw new Error('Expected a JPEG photo entry in castiron-photos ZIP');
+    expect(unzipped[jpegEntry]?.byteLength ?? 0).toBeGreaterThan(1000);
 
     // Export JSON and verify photos are not part of the synced JSON tables
     const jsonPromise = page.waitForEvent('download');

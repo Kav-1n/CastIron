@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, expectNoAxeViolations, test } from '../support/journey';
 import {
-  atLocalHour,
   defaultTargets,
-  localDay,
+  installClock,
   makeCompletedWorkout,
   makeWeightMetric,
   returningSettings,
@@ -25,10 +24,7 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
   // Full workout lifecycle across Today, logger, rest clock, reload, strength score, and history edit needs 120s.
   test.setTimeout(120_000);
 
-  const baseDate = new Date('2026-12-06T10:00:00.000Z');
-  await page.clock.install({ time: baseDate });
-
-  const today = localDay(baseDate);
+  const { today } = await installClock(page, '2026-12-06T10:00:00.000Z');
   const twoDaysAgo = shiftDay(today, -2);
   const fourDaysAgo = shiftDay(today, -4);
   const routineId = randomUUID();
@@ -159,11 +155,18 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     ],
   });
 
-  await test.step('PG-9: routine card shows estimated duration', async () => {
+  let beforeChestScore = 0;
+  await test.step('PG-9 & PR-1 baseline: routine card shows estimated duration and Strength Score before PR', async () => {
     await page.goto('/train/routines');
     await expect(page.getByText('Upper Bench & Pull').first()).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/about \d+ min/).first()).toBeVisible();
     await expectNoAxeViolations(page);
+
+    await page.goto('/progress/strength');
+    const chestGroup = page.getByTestId('group-chest');
+    await expect(chestGroup).toContainText(/\d+/, { timeout: 20_000 });
+    beforeChestScore = Number((await chestGroup.textContent())?.match(/\d+/)?.[0] ?? 0);
+    expect(beforeChestScore).toBeGreaterThan(0);
   });
 
   await test.step('TD-1, TD-2 & TR-10: start today’s workout from Today in 2 taps with readiness', async () => {
@@ -231,7 +234,10 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     await expect(summary).toBeVisible({ timeout: 20_000 });
     await expect(summary).toContainText(/New PR|Personal record/i);
     await expect(summary).toContainText(/Strength Score/i);
-    await expect(summary.getByTestId('session-comparison')).toBeVisible();
+    const comparison = summary.getByTestId('session-comparison');
+    await expect(comparison).toBeVisible();
+    await expect(comparison).toContainText('Compared with earlier sessions');
+    await expect(comparison).toContainText(/Volume .*(?:above|below|matching)/i);
     await summary.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page).toHaveURL(/\/train$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({
@@ -242,13 +248,24 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByTestId('overview-readiness')).toBeVisible({ timeout: 20_000 });
+    const readinessCard = page.getByTestId('overview-readiness');
+    await expect(readinessCard).toBeVisible({ timeout: 20_000 });
+    await expect(readinessCard).toContainText(/workout|readiness/i);
+    await readinessCard.getByRole('button', { name: /show data table/i }).click();
+    const readinessTable = readinessCard.getByRole('table', {
+      name: 'Readiness & volume data table',
+    });
+    await expect(readinessTable).toContainText('Upper Bench & Pull');
+    await expect(readinessTable).toContainText('Prior Push');
 
     await page.goto('/progress/strength');
     await expect(page.getByRole('heading', { level: 1, name: /Strength Score/i })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByText(/Chest/i).first()).toBeVisible({ timeout: 20_000 });
+    const chestAfterText = (await page.getByTestId('group-chest').textContent()) ?? '';
+    const afterChestScore = Number(chestAfterText.match(/\d+/)?.[0] ?? 0);
+    expect(afterChestScore).toBeGreaterThan(beforeChestScore);
+    await expect(page.getByTestId('group-back')).toContainText(/\d+/, { timeout: 20_000 });
     await expectNoAxeViolations(page);
   });
 
@@ -266,22 +283,39 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     await expect(editWorkout.or(editTimes)).toBeVisible({ timeout: 20_000 });
     if (await editWorkout.isVisible()) await editWorkout.click();
 
-    // Edit times (TR-13) on the completed workout
+    // Edit times (TR-13) on the completed workout: move 5 days back (`Dec 1`) and 55 min duration
     await expect(editTimes).toBeVisible({ timeout: 20_000 });
     await editTimes.click();
     const timesDialog = page.getByRole('dialog', { name: 'Edit times' });
     await expect(timesDialog).toBeVisible();
-    const movedDay = shiftDay(today, -1);
+    const movedDay = shiftDay(today, -5);
     await timesDialog.getByLabel('Date').fill(movedDay);
     await timesDialog.getByLabel('Start time').fill('14:00');
     await timesDialog.getByLabel('End time').fill('14:55');
     await timesDialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(timesDialog).toBeHidden();
 
-    // Verify moved workout appears on Progress exercise history under the new date
+    // Verify history list reflects the new date (`Dec 1`) and 55-min duration (`TR-13`)
+    await page.goto('/train/history');
+    const movedHistoryRow = page
+      .getByRole('link', { name: /Upper Bench & Pull/i })
+      .filter({ hasText: /Dec 1/i })
+      .first();
+    await expect(movedHistoryRow).toBeVisible({ timeout: 20_000 });
+    await expect(movedHistoryRow).toContainText(/55\s*m(?:in)?/i);
+
+    // Verify moved workout appears on Progress exercise history Sessions table under `Dec 1, 2026`
     await page.goto('/progress/exercise/fx:Barbell_Bench_Press_-_Medium_Grip');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(/90 kg/i).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('region', { name: 'Personal records' })).toContainText('90 kg');
+    const sessionsTable = page.getByRole('grid', { name: 'Sessions' });
+    await expect(
+      sessionsTable
+        .getByRole('row')
+        .filter({ hasText: 'Upper Bench & Pull' })
+        .filter({ hasText: 'Dec 1, 2026' })
+        .filter({ hasText: '111 kg' }),
+    ).toBeVisible({ timeout: 20_000 });
 
     // Repeat past workout (TR-12) from history
     await page.goto('/train/history');
@@ -298,7 +332,6 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     await readiness.getByRole('radio', { name: /5\s*Great/i }).click();
     await expect(page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/);
     await expect(page.getByLabel('Workout name')).toHaveValue('Upper Bench & Pull');
-    expect(atLocalHour(today, 10, 0)).toBeGreaterThan(0);
   });
 });
 

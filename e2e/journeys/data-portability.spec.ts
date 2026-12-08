@@ -9,9 +9,9 @@ import {
 } from '../support/accounts';
 import { expect, expectNoAxeViolations, test } from '../support/journey';
 import {
+  browserUtcDay,
   buildCastironExportFile,
   FIXTURE_OATS,
-  localDay,
   makeDiaryEntry,
   makeWaterLog,
   makeWeightMetric,
@@ -21,11 +21,13 @@ import {
 
 /**
  * Journey 11: Data Portability (`DP-1`, `DP-2`, `DP-3`, `AC-4`, `AC-3`, `PR-2`).
- * Exports JSON and CSVs, signs out with "remove data", imports JSON to restore everything, proves re-import
- * is idempotent, imports while signed in and verifies records reach a second device, and imports B8's Strong CSV
- * fixture so it appears in History and Progress.
+ * On Chromium, exports real JSON and CSV files, signs out with "remove data", and re-imports that JSON to
+ * restore diary, water, weight, and settings (proving re-import idempotency); on WebKit, where Playwright does
+ * not expose a download stream for `saveDownloadFile`, imports a synthetic backup built with `buildCastironExportFile`.
+ * Then imports while signed in and verifies records reach History, Progress, and a second device via Strong CSV.
  */
-test.use({ serviceWorkers: 'block' });
+// Keep real browser clock here because signed-in E2EE sync validates HLC and auth timestamps against the live Node server; pin UTC timezone cleanly.
+test.use({ serviceWorkers: 'block', timezoneId: 'UTC' });
 
 const STRONG_CSV = join(process.cwd(), 'e2e', 'fixtures', 'data', 'strong.csv');
 
@@ -109,21 +111,23 @@ async function goBenchProgressViaUi(page: import('@playwright/test').Page): Prom
   await fullHistory.click();
 }
 
-test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-out, idempotent import, sync to second device, and Strong CSV to Progress', async ({
+test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] Chromium JSON & CSV export-to-import round trip (WebKit uses synthetic backup), wipe on sign-out, idempotent import, and Strong CSV sync', async ({
   page,
   newDevice,
   browserName,
 }, testInfo) => {
   // Multi-device export/wipe/import, CSV upload, and cross-device E2EE sync verification needs 240s.
   test.setTimeout(240_000);
-  const today = localDay();
+  const today = await browserUtcDay(page);
   const credsA = uniqueCredentials(testInfo, { prefix: 'dpa', deviceName: 'Export Device' });
   const credsB = uniqueCredentials(testInfo, { prefix: 'dpb', deviceName: 'Import Sync Device' });
 
   const seededDiary = makeDiaryEntry(FIXTURE_OATS, { day: today, grams: 80 });
   const seededWater = makeWaterLog(today, 500);
   const seededWeight = makeWeightMetric(today, 79.5);
-  const seededSettings = returningSettings();
+  const seededSettings = returningSettings({
+    units: { mass: 'kg', length: 'cm', volume: 'ml', energy: 'kj' },
+  });
 
   await seedJourney(page, {
     settings: [seededSettings],
@@ -200,13 +204,15 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] export JSON & CSV, wipe on sign-
     await page.getByRole('button', { name: 'Merge into my data' }).click();
     await expect(page.getByText('Nothing new to import')).toBeVisible({ timeout: 20_000 });
 
-    // Restored diary entry and weight appear across Food and Body
+    // Restored diary entry, water, changed energy setting (kJ), and weight appear across Food and Body
     await page.goto(`/food/${today}`);
     await expect(
       page.getByRole('button', { name: new RegExp(`^Edit ${FIXTURE_OATS.name}`) }),
     ).toBeVisible({
       timeout: 15_000,
     });
+    await expect(page.getByTestId('water-panel')).toContainText('500 ml');
+    await expect(page.getByTestId('macro-summary').first()).toContainText(/(?:\b|\d)kJ\b/i);
     await page.goto('/body');
     await expect(page.getByText(/79\.5 kg/).first()).toBeVisible({ timeout: 15_000 });
   });

@@ -1,5 +1,5 @@
 import { expect, expectNoAxeViolations, test } from '../support/journey';
-import { localDay, returningSettings, seedJourney } from '../support/records';
+import { browserUtcDay, returningSettings, seedJourney } from '../support/records';
 
 /**
  * Journey 10: Offline-first PWA (`PL-1`, `FD-1`, `FD-2`, `FD-3`, `TR-1`, `TR-3`).
@@ -10,7 +10,9 @@ import { localDay, returningSettings, seedJourney } from '../support/records';
  * Note (KNOWN_ISSUES K37): on WebKit before K37 merges, a first-install update check may fetch `/sw.js` after
  * going offline and log a WebKit resource error. Do not allow `/sw.js`; record and recheck after K37 merges.
  */
+// Keep real browser clock because service worker registration and update lifecycle require real timers; pin UTC timezone cleanly.
 test.use({
+  timezoneId: 'UTC',
   allowedConsoleErrors: [
     // Narrow allowance for the deliberate offline proof fetch('/api/health') and network-only OFF consent check.
     /^console\.error: Failed to load resource: (?:net::ERR_INTERNET_DISCONNECTED|The Internet connection appears to be offline\.|WebKit encountered an internal error) \(https?:\/\/[^/]+\/api\/health:/,
@@ -20,10 +22,10 @@ test.use({
 test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and core logging works offline; offline banner shows only on network action', async ({
   page,
   context,
-}) => {
+}, testInfo) => {
   // Service worker activation, offline food search/logging, scan, and workout logger need slow timeout.
   test.slow();
-  const today = localDay();
+  const today = await browserUtcDay(page);
 
   await seedJourney(page, {
     settings: [returningSettings()],
@@ -60,7 +62,12 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
     ).toBeVisible({ timeout: 20_000 });
     await page.goto('/today');
     await page.waitForLoadState('networkidle');
-    expect(typeof reloadedForControl).toBe('boolean');
+    // Confirm the SW actively controls the page and annotate whether an extra reload was needed.
+    testInfo.annotations.push({
+      type: 'sw-first-load',
+      description: `reloadedForControl=${String(reloadedForControl)}`,
+    });
+    expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
   });
 
   await test.step('Go offline and prove /api/health fails', async () => {

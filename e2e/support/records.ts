@@ -49,6 +49,13 @@ export const FIXTURE_YOGURT: LoggableFood = {
   gPerMl: null,
 };
 
+export const PINNED_DEFAULT_ISO = '2026-12-06T10:00:00.000Z';
+
+export function utcDay(date: Date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${String(date.getUTCFullYear())}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
 export function localDay(date: Date = new Date()): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -56,12 +63,32 @@ export function localDay(date: Date = new Date()): string {
 
 export function shiftDay(day: string, days: number): string {
   const [y, m, d] = day.split('-').map(Number);
-  return localDay(new Date(y ?? 1970, (m ?? 1) - 1, (d ?? 1) + days, 12));
+  return utcDay(new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, (d ?? 1) + days, 12)));
+}
+
+export function atUtcHour(day: string, hour = 12, minute = 0): number {
+  const [y, m, d] = day.split('-').map(Number);
+  return Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1, hour, minute, 0, 0);
 }
 
 export function atLocalHour(day: string, hour = 12, minute = 0): number {
   const [y, m, d] = day.split('-').map(Number);
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1, hour, minute, 0, 0).getTime();
+}
+
+/** Pins browser clock to `isoTime` in UTC and returns the parsed `baseDate` and `YYYY-MM-DD` `today`. */
+export async function installClock(
+  page: Page,
+  isoTime = PINNED_DEFAULT_ISO,
+): Promise<{ readonly baseDate: Date; readonly today: string }> {
+  const baseDate = new Date(isoTime);
+  await page.clock.install({ time: baseDate });
+  return { baseDate, today: utcDay(baseDate) };
+}
+
+/** Reads the browser's current `YYYY-MM-DD` UTC day (for live-server / SW specs that keep real time). */
+export async function browserUtcDay(page: Page): Promise<string> {
+  return page.evaluate(() => new Date().toISOString().slice(0, 10));
 }
 
 export function returningSettings(
@@ -86,7 +113,7 @@ export function defaultTargets(overrides: Record<string, unknown> = {}): Record<
     macros: { preset: 'balanced', custom: null, leanMassMode: false },
     staticExercise: 'palIncludesExercise',
     manual: null,
-    checkInWeekday: new Date().getDay(),
+    checkInWeekday: new Date().getUTCDay(),
     trainingDayShift: { enabled: false, pct: 10 },
     waterMl: 2500,
     belowFloorAck: false,

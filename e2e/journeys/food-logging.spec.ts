@@ -1,10 +1,10 @@
 import { expect, expectNoAxeViolations, test } from '../support/journey';
 import {
-  atLocalHour,
+  atUtcHour,
   defaultTargets,
   FIXTURE_OATS,
   FIXTURE_YOGURT,
-  localDay,
+  installClock,
   makeCheckIn,
   makeDiaryEntry,
   returningSettings,
@@ -16,14 +16,17 @@ import {
 /**
  * Journey 2: Food Logging across Today, Diary, and Progress (`TD-1`, `TD-2`, `FD-1`, `FD-2`, `NU-1`–`NU-9`, `PR-4`, `WB-1`).
  */
-test.use({ serviceWorkers: 'block' });
+test.use({
+  serviceWorkers: 'block',
+  timezoneId: 'UTC',
+});
 
 test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-7] [NU-8] [NU-9] [PR-4] [WB-1] food logging flows from Today through diary actions to Progress nutrition trends', async ({
   page,
 }) => {
   // Full diary, edit/undo, bulk move, water, micros drawer, and Progress trend checks with axe need 120s.
   test.setTimeout(120_000);
-  const today = localDay();
+  const { today } = await installClock(page, '2026-12-06T10:00:00.000Z');
   const yesterday = shiftDay(today, -1);
   const twoDaysAgo = shiftDay(today, -2);
 
@@ -36,13 +39,13 @@ test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-
         day: yesterday,
         grams: 150,
         sectionId: SECTION_IDS.lunch,
-        loggedAt: atLocalHour(yesterday, 12, 30),
+        loggedAt: atUtcHour(yesterday, 12, 30),
       }),
       makeDiaryEntry(FIXTURE_OATS, {
         day: twoDaysAgo,
         grams: 60,
         sectionId: SECTION_IDS.breakfast,
-        loggedAt: atLocalHour(twoDaysAgo, 8, 0),
+        loggedAt: atUtcHour(twoDaysAgo, 8, 0),
       }),
     ],
   });
@@ -172,6 +175,7 @@ test('[TD-1] [TD-2] [FD-1] [FD-2] [NU-1] [NU-2] [NU-3] [NU-4] [NU-5] [NU-6] [NU-
     const pill = page.getByTestId('completeness-pill');
     await pill.click();
     const completeDialog = page.getByRole('dialog', { name: 'Is this day complete?' });
+    // Custom radio wrapper keeps native <input type="radio"> visually hidden while hit-tested through the row label.
     await completeDialog.getByRole('radio', { name: /^Complete/ }).check({ force: true });
     await completeDialog.getByRole('button', { name: 'Save' }).click();
     await expect(pill).toHaveText(/Day complete/);
