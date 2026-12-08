@@ -18,6 +18,7 @@
 import { Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MUSCLES, type Muscle } from '@castiron/core/schema';
 import { retryableLazy } from '@/lib/quietLazy';
+import { CHUNK_FAILED_MUSCLE_MAP } from '../chunkCopy';
 import { MUSCLE_LABELS } from '../copy';
 import { ChunkCardBoundary } from './ChunkCardBoundary';
 import {
@@ -79,7 +80,7 @@ export function MuscleMap(props: MuscleMapProps) {
   return (
     <ChunkCardBoundary
       widget="muscleMapCanvas"
-      message="Couldn't load the muscle map."
+      message={CHUNK_FAILED_MUSCLE_MAP}
       minHeight={MUSCLE_MAP_FAILED_MIN_HEIGHT}
     >
       <MuscleMapView {...props} />

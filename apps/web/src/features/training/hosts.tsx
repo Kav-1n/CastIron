@@ -5,14 +5,23 @@
  *
  * Chunk-failure policy (K57 follow-up, M1). `retryableLazy` rethrows a failed chunk, so every host needs a boundary
  * that renders something. Embedded widgets (`MuscleMap`, `ExerciseHistoryPanel`, `GymSwitcher`,
- * `GymEquipmentChecklist`) and the floating workout bar are never a page's main content, so each sits in a
- * `ChunkCardBoundary`: one inline message with Try again, and the rest of the page stays usable. The Today card
+ * `GymEquipmentChecklist`) are never a page's main content, so each sits in a `ChunkCardBoundary`: one inline
+ * message with Try again, and the rest of the page stays usable. The floating workout slot is silent when its own
+ * light chunk fails (no workout can be known), and the bar's chunk, which loads only during a workout, shows the
+ * message in its own boundary inside `ActiveWorkoutSlot`. The Today card
  * already has the Today route's `CardErrorBoundary`, and a Settings section is the page's main content, so those
  * keep their existing fallbacks (the card boundary and the route-level error screen).
  */
 import { Suspense } from 'react';
+import { useLocation } from '@tanstack/react-router';
 import { retryableLazy } from '@/lib/quietLazy';
 import { LoadingSkeleton } from '@/ui/Feedback';
+import {
+  CHUNK_FAILED_EXERCISE_HISTORY,
+  CHUNK_FAILED_GYM_EQUIPMENT,
+  CHUNK_FAILED_GYM_SWITCHER,
+  CHUNK_FAILED_MUSCLE_MAP,
+} from './chunkCopy';
 import { ChunkCardBoundary } from './components/ChunkCardBoundary';
 import type { ExerciseHistoryPanelProps } from './components/ExerciseHistoryPanel';
 import type { GymEquipmentChecklistProps } from './components/GymEquipmentChecklist';
@@ -61,8 +70,11 @@ const LazyGymEquipmentChecklistImpl = retryableLazy(() =>
 
 export function ActiveWorkoutSlotHost() {
   // A shell slot sits outside the route's error boundary: without this a failed chunk would take the whole app down.
+  // This light chunk only checks for an active workout, so its own failure is silent (logged, nothing shown) and it is
+  // tried again on the next route. The bar's chunk has its own message boundary inside the slot.
+  const pathname = useLocation({ select: (location) => location.pathname });
   return (
-    <ChunkCardBoundary widget="activeWorkoutBar" message="Couldn't load the workout controls.">
+    <ChunkCardBoundary silent widget="activeWorkoutSlot" resetKey={pathname}>
       <Suspense fallback={null}>
         <LazyActiveWorkoutSlotImpl />
       </Suspense>
@@ -100,7 +112,7 @@ export function EquipmentSettingsHost() {
 
 export function MuscleMap(props: MuscleMapProps) {
   return (
-    <ChunkCardBoundary widget="muscleMap" message="Couldn't load the muscle map.">
+    <ChunkCardBoundary widget="muscleMap" message={CHUNK_FAILED_MUSCLE_MAP}>
       <Suspense fallback={null}>
         <LazyMuscleMapImpl {...props} />
       </Suspense>
@@ -110,7 +122,7 @@ export function MuscleMap(props: MuscleMapProps) {
 
 export function ExerciseHistoryPanel(props: ExerciseHistoryPanelProps) {
   return (
-    <ChunkCardBoundary widget="exerciseHistory" message="Couldn't load the exercise history.">
+    <ChunkCardBoundary widget="exerciseHistory" message={CHUNK_FAILED_EXERCISE_HISTORY}>
       <Suspense fallback={null}>
         <LazyExerciseHistoryPanelImpl {...props} />
       </Suspense>
@@ -120,7 +132,7 @@ export function ExerciseHistoryPanel(props: ExerciseHistoryPanelProps) {
 
 export function GymSwitcher(props: GymSwitcherProps) {
   return (
-    <ChunkCardBoundary widget="gymSwitcher" message="Couldn't load the gym switcher.">
+    <ChunkCardBoundary widget="gymSwitcher" message={CHUNK_FAILED_GYM_SWITCHER}>
       <Suspense fallback={null}>
         <LazyGymSwitcherImpl {...props} />
       </Suspense>
@@ -130,7 +142,7 @@ export function GymSwitcher(props: GymSwitcherProps) {
 
 export function GymEquipmentChecklist(props: GymEquipmentChecklistProps) {
   return (
-    <ChunkCardBoundary widget="gymEquipment" message="Couldn't load the equipment list.">
+    <ChunkCardBoundary widget="gymEquipment" message={CHUNK_FAILED_GYM_EQUIPMENT}>
       <Suspense fallback={null}>
         <LazyGymEquipmentChecklistImpl {...props} />
       </Suspense>

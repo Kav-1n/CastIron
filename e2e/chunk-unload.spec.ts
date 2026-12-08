@@ -165,3 +165,177 @@ test.describe('[K57-M1] a canvas chunk that cannot load', () => {
     await expectNoAxeViolations(page);
   });
 });
+
+// K57 follow-up (M2): the floating workout slot is a shell widget, outside every route's error boundary.
+// - Its own light chunk only checks whether a workout is active: when it fails, nothing shows (no card on every page).
+// - The bar's chunk loads only during a workout: when it fails, one compact card takes the bar's footprint.
+test.describe('[K57-M2] the floating workout slot when a chunk cannot load', () => {
+  test.use({
+    serviceWorkers: 'block',
+    allowedConsoleErrors: [
+      /\/assets\/ActiveWorkout(?:Slot|Bar)-[\w-]+\.js|Importing a module script failed|Failed to fetch dynamically imported module/,
+    ],
+  });
+
+  const SLOT = /\/assets\/ActiveWorkoutSlot-[\w-]+\.js(\?.*)?$/;
+  const BAR = /\/assets\/ActiveWorkoutBar-[\w-]+\.js(\?.*)?$/;
+  const VIEWPORTS = [
+    { name: '390x844', width: 390, height: 844 },
+    { name: '320x568', width: 320, height: 568 },
+    { name: '1440x900', width: 1440, height: 900 },
+  ] as const;
+
+  test('a failed slot chunk shows nothing on Today (no workout), and loads on the next route', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    let blocked = true;
+    let requests = 0;
+    await page.route(SLOT, async (route) => {
+      requests += 1;
+      if (blocked) await route.abort('failed');
+      else await route.continue();
+    });
+    await seedRoutine(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/today');
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 30_000 });
+    // The failure counts after the grace period; wait it out, then nothing must have appeared.
+    await expect.poll(() => requests, { timeout: 30_000 }).toBeGreaterThan(0);
+    // The first route settling can retry the chunk once more; wait until no request is in flight (3.5 s without a new
+    // one, longer than the 1.5 s grace) so the navigation below is the only trigger.
+    let seen = -1;
+    await expect
+      .poll(
+        () => {
+          const settled = requests === seen;
+          seen = requests;
+          return settled;
+        },
+        { intervals: [3500], timeout: 30_000 },
+      )
+      .toBe(true);
+    await expect(page.getByTestId('chunk-card-error')).toHaveCount(0);
+    await expect(page.getByText('Page unavailable')).toHaveCount(0);
+    await expect(page.getByText("Couldn't load the workout controls")).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+
+    // The network is back: the next route asks for the chunk again.
+    const before = requests;
+    blocked = false;
+    await page
+      .getByRole('link', { name: /^Train/ })
+      .first()
+      .click();
+    await expect.poll(() => requests, { timeout: 30_000 }).toBeGreaterThan(before);
+    await expect(page.getByTestId('chunk-card-error')).toHaveCount(0);
+    await expect(page.getByText('Page unavailable')).toHaveCount(0);
+  });
+
+  test('a failed bar chunk shows one card in the bar footprint; Try again returns the bar with focus kept', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    let blocked = false;
+    await page.route(BAR, async (route) => {
+      if (blocked) await route.abort('failed');
+      else await route.continue();
+    });
+    await seedRecords(page, {
+      settings: [
+        {
+          ...SETTINGS_DEFAULTS,
+          id: SINGLETON_IDS.settings,
+          onboardingCompletedAt: Date.UTC(2026, 11, 1, 12),
+        },
+      ],
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    await page.goto('/train');
+    await page.getByRole('button', { name: 'Start empty workout' }).first().click();
+    await expect(page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/);
+    // Let the logger finish loading, so no pending navigation of the app interrupts the next page.goto (WebKit).
+    await expect(page.getByRole('button', { name: 'Add exercise' }).first()).toBeVisible({
+      timeout: 30_000,
+    });
+
+    mkdirSync('.shots/K57-M2', { recursive: true });
+    const shoot = async (name: string): Promise<void> => {
+      if (!testInfo.project.name.includes('chromium')) return;
+      await page.screenshot({
+        path: `.shots/K57-M2/${name}.png`,
+        caret: 'initial',
+        animations: 'allow',
+      });
+    };
+    const bar = page.getByRole('region', { name: 'Active workout and rest timer' });
+    const card = page.getByTestId('chunk-card-error');
+    type Box = { x: number; y: number; width: number; height: number };
+    const boxOf = async (locator: typeof bar): Promise<Box> => {
+      const box = await locator.boundingBox();
+      if (!box) throw new Error('element has no box');
+      return box;
+    };
+
+    // The normal bar, three viewports.
+    const normal: Record<string, Box> = {};
+    await page.goto('/today');
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await expect(bar).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(300);
+      normal[vp.name] = await boxOf(bar);
+      if (vp.width < 1000) await shoot(`${vp.name}-bar-normal`);
+    }
+
+    // The bar's chunk fails on a fresh load: one card, no page error.
+    blocked = true;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/today');
+    await expect(card).toBeVisible({ timeout: 60_000 });
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText("Couldn't load the workout controls");
+    await expect(page.getByText('Page unavailable')).toHaveCount(0);
+    for (const vp of VIEWPORTS) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.waitForTimeout(300);
+      const cardBox = await boxOf(card);
+      const barBox = normal[vp.name];
+      if (!barBox) throw new Error(`no bar box for ${vp.name}`);
+      testInfo.annotations.push({
+        type: `k57-m2-${vp.name}`,
+        description: `bar ${JSON.stringify(barBox)} card ${JSON.stringify(cardBox)}`,
+      });
+      // The card covers no more than the bar: no taller (a hair of rounding), no wider, same corner.
+      expect(cardBox.height).toBeLessThanOrEqual(barBox.height + 2);
+      expect(cardBox.width).toBeLessThanOrEqual(barBox.width + 1);
+      expect(cardBox.y + cardBox.height).toBeGreaterThanOrEqual(barBox.y + barBox.height - 2);
+      const retry = await boxOf(card.getByRole('button', { name: 'Try again' }));
+      expect(retry.height).toBeGreaterThanOrEqual(44);
+      expect(retry.width).toBeGreaterThanOrEqual(44);
+      if (vp.width < 1000) await shoot(`${vp.name}-bar-failed`);
+    }
+
+    // Requests allowed again: Try again brings the bar back and focus stays on the page, not on <body>.
+    await page.setViewportSize({ width: 390, height: 844 });
+    blocked = false;
+    await card.getByRole('button', { name: 'Try again' }).click();
+    await expect(card).toHaveCount(0, { timeout: 30_000 });
+    await expect(bar).toBeVisible({ timeout: 30_000 });
+    const focus = await page.evaluate(() => {
+      const active = document.activeElement;
+      return {
+        isBody: active === document.body,
+        insideBar: Boolean(
+          active?.closest('[aria-label="Active workout and rest timer"]') ||
+          active?.querySelector('[aria-label="Active workout and rest timer"]'),
+        ),
+      };
+    });
+    expect(focus.isBody).toBe(false);
+    expect(focus.insideBar).toBe(true);
+    await shoot('390x844-bar-recovered');
+    await expectNoAxeViolations(page);
+  });
+});
