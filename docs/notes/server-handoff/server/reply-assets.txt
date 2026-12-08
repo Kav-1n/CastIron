@@ -1,0 +1,1 @@
+The design brief forbids copying any Hevy file: icons, illustrations and exercise images follow Hevy's style using openly licensed sets (the app already uses Lucide, ISC licence) or assets made for the app, and each set and its licence go into docs/DATA_LICENSES.md when the refresh is applied.

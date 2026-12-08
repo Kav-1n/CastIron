@@ -11,6 +11,7 @@ export const DEVICE_KEYS = [
   'castiron.targetsSetup.dismissed',
   'castiron.install.dismissedUntil',
   'castiron.askAi.noticeSeen',
+  'castiron.kitCheck.snoozedUntil',
   'castiron.theme',
 ] as const;
 

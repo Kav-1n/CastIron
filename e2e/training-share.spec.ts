@@ -182,6 +182,8 @@ test.describe('Training workout share card (B6b-2)', () => {
     // Close summary -> navigate to completed workout view and verify Share summary card works there too
     await sheet.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page).toHaveURL(/\/train$/);
+    // Let the hub render before the full navigation below, so the goto does not abort the route's own load.
+    await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible();
     await page.waitForLoadState('networkidle');
 
     await page.goto(`/train/workout/${WORKOUT_ID}`);

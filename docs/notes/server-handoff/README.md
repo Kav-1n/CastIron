@@ -82,3 +82,23 @@ use the server's bash lines, ports and CPU rules.
 | `p1-polish-brief.txt` | P1-polish: 10 recorded follow-ups in nutrition, check-in, the text parser and the bundle guard. |
 | `eli-questions-0222.txt`, `owner-questions-0224.txt` | Kavin's three decisions (licence, deploy, iPhone testing), sent to Elilarasi and then to the coordinator's owner. |
 | `k24-shell-brief.txt`, `bnd-preload-brief.txt`, `srv-heavy-queue.txt` | K24-shell (WebKit focus tests), BND-preload (Vite preload lists) and SRV-heavy-queue (the shared heavy-run queue). |
+| `p1-review-server.txt` | P1-polish review (claude-sonnet, targeted checks). |
+| `b7b-rereview2-server.txt` | B7b re-review 2 (fix round 2: the per-muscle Undo, the table test under load, the gap-week copy). |
+| `b6b2-rereview1-server.txt` | B6b-2 re-review 1 (issues 1–8 and the merge of B6b-1's fix round 2). |
+| `b8-reply-0246.txt` | B8: load the phone Today badge lazily too, with a reserved box. |
+| `b8-rereview1-brief.txt`, `b8-fix-round2.txt`, `b8-rereview2-brief.txt` | B8 re-review 1, fix round 2 (lazy-chunk failures, the Today header shift, the sidebar badge on phones, the licence line on About) and re-review 2. |
+| `screenrove-probe.txt`, `nen-screenrove.txt` | The Screenrove MCP probe and the note to the NotEnoughNotes coordinator (Antigravity skips MCP servers on this server; the shared `screenrove.py` script is the way in). |
+| `ui-directions-brief.txt`, `ui-lavender-handoff.txt` | UI-directions: three Hevy-based light and dark directions, then the lavender revision of Graphite Grid. |
+| `hevy-features-brief.txt` | HEVY-features: the shortlist of Hevy features checked against Castiron's code. |
+| `kavin-ui-replies-0252.txt`, `reply-accent.txt`, `reply-fonts.txt`, `reply-assets.txt`, `reply-hevy.txt` | Replies to Kavin's UI decisions (the accent, Figtree, no copied Hevy files, the Hevy-based brief). |
+| `reply-hevy-shortlist.txt`, `reply-item5-0310.txt`, `reply-ui-directions.txt`, `reply-lavender-0350.txt`, `reply-hevy-estimate-0350.txt` | Replies to Kavin: the Hevy shortlist, the licence, deploy and iPhone answers, the three directions, the lavender shots with hours, and the estimate for the Hevy picks. |
+| `hv1-brief.txt`, `hv2-brief.txt`, `hv2-review-server.txt` | HV-1 (repeat a workout, edit times), HV-2 (rest control, routine estimate) and the HV-2 review. |
+| `ui-glyphs-brief.txt`, `ui-theme-handoff.txt` | UI-glyphs (movement-pattern glyphs) and UI-theme phase A (the theme mechanism, Figtree, the graphite-lavender tokens). |
+| `b8-fix-round3.txt`, `b8-rereview3-brief.txt` | B8 fix round 3 and re-review 3. |
+| `hv1-review-server.txt`, `hv1-fix1-brief.txt`, `hv1-rereview1-brief.txt` | HV-1 review, fix round 1 and re-review 1. |
+| `ui-glyphs-opus-takeover.txt`, `ui-glyphs-review-brief-final.txt`, `glyphs-redraw-kavin.txt`, `glyphs-review-redraw-note.txt` | UI-glyphs: the Opus takeover, the Neon review, Kavin's outline redraw and the note to the reviewer. |
+| `uitheme-review-brief.txt`, `uitheme-fixups-brief.txt`, `uitheme-phaseb-brief.txt`, `uitheme-rereview1-brief.txt`, `uitheme-r1r2-to-phaseb.txt` | UI-theme: the phase A review, the fix-ups, phase B, re-review 1, and its R1 and R2 sent to phase B. |
+| `ui-muscles-brief.txt` | UI-muscles: the react-native-body-highlighter muscle map. |
+| `ch1-brief.txt`, `q2-brief.txt`, `p2a-polish-brief.txt`, `p2b-polish-brief.txt`, `p2b-skip-n1.txt`, `p2a-review-brief.txt` | CH-1, Q2, P2a and P2b, the note that took N1 off P2b, and the P2a review. |
+| `relay-glyph-sheets-0535.txt`, `owner-glyph-sheets-0532.txt`, `reply-glyphs-redraw-0548.txt`, `reply-muscles-0548.txt` | The glyph sheets sent to Kavin, and the replies on the redraw and the muscle map. |
+| `reply-charts-0425.txt`, `reply-charts-picked-0430.txt`, `reply-glyphs-opus-0418.txt`, `reply-lightdark-0415.txt`, `reply-ui-models-0415.txt`, `reply-opus-antigravity-0415.txt`, `reply-ui-theme-q-0432.txt` | Replies to Kavin on the charts, the glyph model, light and dark, the UI models and the UI-theme question. |

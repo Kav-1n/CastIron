@@ -1,0 +1,89 @@
+B8 fix round 2 (server coordinator, 2026-12-08 03:30 UTC)
+
+Re-review 1 of 030ec33 says FIX NEEDED: 0 blocker, 1 major, 1 minor, 3 nits. Read the "Re-review 1" section with
+git show Kav1n/b8-review:docs/notes/B8-review.md (commit 6316e72; worktrees share refs). Issues 1, 2, 3, 5 and 6 are
+fixed and 4 stays a follow-up. This round fixes 7 to 11, adds item 12, and merges integration.
+
+Work in your worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/b8-settings on Kav1n/b8-settings,
+E2E_PORT=4995. Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4995
+Queue no heavy run: no full CI, no full E2E, no coverage run, no repeat loops; my batch CI on the merged result is the
+gate. Kill only processes you started, after checking /proc/<pid>/cwd; never pkill, killall or fuser -k. Do not edit
+docs/STATUS.md, docs/TASKS.md, docs/CHECKPOINTS.md or docs/MODEL_ROUTING.md.
+
+Merge integration first
+- git merge --no-ff Kav1n/feat-fitness-nutrition-app (the local branch, at 01b61ac or a later docs-only commit). Since
+  your last merge it has B7b (progress), P1 polish, B6b-2 (readiness, deloads, share card) and the licence commit
+  (LICENSE, package.json "license": "AGPL-3.0-only"). The only conflict is vitest.config.ts: keep B7b's
+  'apps/web/src/features/progress/**': { lines: 80 }, and your settings/** and account/** lines. vite.config.ts and
+  package-lock.json merge on their own. Your node_modules already has fflate, so no npm ci.
+- Integration 01b61ac alone builds to 185.01 KB gzip. The goal stays B8 at most +3.5 KB over integration, so
+  check:bundle at or under 188.51 KB after the merge (you should land near 186.5).
+
+Issues
+7 (major) A failed lazy chunk must never take down more than its own badge. Today an aborted SidebarSyncBadge-*.js or
+  SyncBadge-*.js chunk renders only "Something went wrong" at 1440 and at 390 px, and an aborted TodaySyncBadge-*.js
+  replaces the Today page with the route error panel.
+  - Give LazySidebarSyncBadge (Shell.tsx), LazyTodaySyncBadge (TodayPage.tsx) and LazyUpdateDeferralHost (Shell.tsx)
+    a failure path: either a small local boundary with an inert fallback (features/progress/TodayCardEntry.tsx has a
+    local boundary for a lazy chunk), or a loader that ends with .catch() returning a component that renders the inert
+    fallback. Log the failure once with lib/log.ts at warn level (area app or today, a code such as
+    lazy_chunk_failed, data { chunk: '<name>' }); no toast and no live-region announcement. The badge fallback keeps
+    the reserved box, so nothing shifts.
+  - UpdateDeferralHost needs more than an inert fallback. Shell sets setUpdateDeferred(true) as soon as an update is
+    waiting and relies on the host to release it. If the host chunk fails, release the deferral
+    (setUpdateDeferred(false)) so the update toast shows: a deploy that removed old chunks is exactly when the user
+    needs that toast. Log it like the old deferral.loadFailed path.
+  - Tests: unit tests that reject each dynamic import and assert the sidebar navigation, the Today page and its
+    heading still render, the warn log is written once, and (for the host) the update toast appears with an update
+    waiting. One E2E test (in e2e/shell.spec.ts or a new e2e/lazy-chunk-failure.spec.ts) with
+    test.use({ serviceWorkers: 'block' }) that aborts **/SidebarSyncBadge-*.js, **/SyncBadge-*.js and
+    **/TodaySyncBadge-*.js and asserts the app navigation (sidebar at desktop, tab bar on the phone project) and the
+    Today heading are visible and "Something went wrong" is not. Run it on desktop-chromium and iphone-webkit.
+8 (minor) No layout shift on the phone Today header when the badge chunk resolves. Measured at 390x844: the fallback
+  reserves 44 px but the compact badge is 118x44 ("Local only"), so the heading narrows from 162 to 88 px, Customize
+  moves from 190,16 to 116,12 and Quick actions moves up 7 px. Likely causes: the fallback is narrower, and an
+  inline-flex fallback inside a block wrapper adds a line-box gap. Make the fallback the same box as the compact badge
+  in the signed-out "Local only" state that every new user sees (for example the same pill markup with the label
+  hidden by visibility, or a compact badge whose size does not depend on its label), with the same display type.
+  Test: hold the TodaySyncBadge chunk with page.route, record the boxes of the heading, Customize and Quick actions,
+  release the chunk, wait for the badge, and assert the boxes are unchanged (1 px tolerance) on iphone-webkit.
+9 (nit) Phones download the sidebar badge chunk because the hidden desktop sidebar still mounts LazySidebarSyncBadge.
+  Render it only when (min-width: 1024px) matches, using the useSyncExternalStore matchMedia pattern in
+  app/SettingsHost.tsx (move that hook to a small shared app/ module rather than copying it). Test: with matchMedia
+  false the badge module is not imported; with true the badge renders.
+10 (nit) Add an explicit assertion that a registration failure resolves without throwing (for example
+  await expect(...).resolves, or an unhandledrejection listener that must stay silent), next to the existing
+  pwa register.failed log check, so the rule is pinned by an assertion and not only by Vitest's exit code.
+11 (nit) The attention-code contract test should iterate Object.values(STATUS_COPY) (and the errorCopy codes from
+  their exported map, if there is one) and assert that none classifies as 'other', so a new constant is covered. If
+  the test can live in features/settings and import classifySyncAttentionMessage directly, move it there and drop the
+  test-only export from features/settings/index.ts.
+12 (addition, Kavin's licence decision 2026-12-08) The About page names Castiron's own licence. Add one line near
+  "Data sources & licences": "Castiron is free software under the GNU Affero General Public License v3.0 only
+  (AGPL-3.0-only)." with a "Read the licence" link to https://www.gnu.org/licenses/agpl-3.0.html (opens in a new
+  tab, rel="noopener noreferrer", 44 px target). Put the text in the feature copy file, add a test, and list it under
+  "Copy for content.md" in the note. The Open Food Facts (ODbL) and USDA (public domain) lines stay as they are.
+
+Allowed paths: apps/web/src/app/** (Shell.tsx, ErrorBoundary.tsx, SidebarSyncBadge.tsx, UpdateDeferralHost.tsx,
+SettingsHost.tsx, pwa.test.ts, Shell.test.tsx, a new shared media-query module), apps/web/src/features/today/
+TodayPage.tsx and TodaySyncBadge.tsx with their tests, apps/web/src/features/settings/**, apps/web/src/lib/** only for
+a new helper and its test, e2e/shell.spec.ts or one new e2e spec, vitest.config.ts (the merge only) and
+docs/notes/B8.md. Do not change ui/, features/training/, vite.config.ts or the integration branch.
+
+Checks (targeted only, on the final HEAD)
+- npx prettier --check on the files you changed; npm run lint:changed; npm run typecheck.
+- npx vitest run apps/web/src/app apps/web/src/features/settings apps/web/src/features/account
+  apps/web/src/features/today apps/web/src/lib apps/web/src/sync (2 workers max).
+- npm run build once, then npm run check:bundle: report the number and the change against 185.01 KB.
+- On that build, one spec file per run on port 4995: e2e/shell.spec.ts (with the new tests), e2e/account-flows.spec.ts,
+  e2e/settings-general.spec.ts and e2e/about-diagnostics.spec.ts on desktop-chromium; e2e/shell.spec.ts (and the new
+  spec, if you made one) on iphone-webkit with nice -n 10 --workers=1. A WebKit failure that passes when rerun alone
+  with --workers=1 counts as load (K24, K36); report both runs.
+
+Hand-off
+- Add a "Fix round 2" section to docs/notes/B8.md: the merge, what changed for 7 to 12, the box measurements for 8
+  before and after, the bundle number, the checks with counts, new copy strings and follow-ups.
+- Commit with clear messages (fix(app): ..., test(app): ..., feat(settings): ..., docs(notes): ...), push
+  Kav1n/b8-settings, then send worker_done with the final SHA, the check results and the bundle number. The same
+  reviewer then does re-review 2.

@@ -1,18 +1,32 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { useState } from 'react';
 import { RouterProvider } from '@tanstack/react-router';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { Droplets, Dumbbell } from 'lucide-react';
+import type { Workbox } from 'workbox-window';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deleteDatabase, ensureMeta, fillBootSnapshot, getSettings, openDb, put } from '@/db';
+import { errorCopy } from '@/features/account';
+import { classifySyncAttentionMessage } from '@/features/settings';
+import { pendingLogEntries, resetLog } from '@/lib/log';
+import { setUpdateWaiting } from '@/lib/updateStatus';
 import { resetSyncStatusForTests, setSyncStatus } from '@/sync';
+import { STATUS_COPY } from '@/sync/engine';
 import { ModalDialog } from '@/ui/Dialog';
 import { resetToastsForTests } from '@/ui/Toast';
 import { ErrorBoundary, setDiagnosticsLogger } from './ErrorBoundary';
-import { resetUpdateStateForTests } from './pwa';
+import {
+  applyUpdate,
+  isUpdateDeferred,
+  resetUpdateStateForTests,
+  setServiceWorkerRegistrationForTests,
+} from './pwa';
 import { ALL_FEATURE_CONTRIBUTIONS, RegistryContext, buildRegistry } from './registry';
 import { createTestRouter } from './router';
+import { setShellLazyLoadersForTests } from './Shell';
 
 function stubDesktopMatchMedia(isDesktop: boolean) {
   vi.stubGlobal(
@@ -44,7 +58,9 @@ describe('app shell, Today, More, and SettingsHost', () => {
     resetSyncStatusForTests();
     resetToastsForTests();
     resetUpdateStateForTests();
+    resetLog();
     setDiagnosticsLogger(null);
+    setShellLazyLoadersForTests();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -501,5 +517,454 @@ describe('app shell, Today, More, and SettingsHost', () => {
     await waitFor(() => {
       expect(screen.getByText('Recovered content')).toBeInTheDocument();
     });
+  });
+
+  it('defers the Restart toast while loadUpdateDeferral is pending, shows it on null, suppresses with polite announcement on a message, and never blocks on a rejected loader', async () => {
+    const messageSkipWaiting = vi.fn();
+    setServiceWorkerRegistrationForTests(
+      {
+        waiting: null,
+        update: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ServiceWorkerRegistration,
+      { messageSkipWaiting } as unknown as Workbox,
+    );
+
+    // 1. Pending loader: not called while updateWaiting is false; once waiting, suppresses toast and applyUpdate().
+    let resolveLoader!: (hook: () => string | null) => void;
+    const loaderSpy = vi.fn(
+      () =>
+        new Promise<() => string | null>((resolve) => {
+          resolveLoader = resolve;
+        }),
+    );
+
+    let activeReason: string | null = 'Update installs after your workout';
+    const listeners = new Set<() => void>();
+    function useControllableDeferral(): string | null {
+      const [, setTick] = useState(0);
+      useState(() => {
+        const cb = () => {
+          setTick((n) => n + 1);
+        };
+        listeners.add(cb);
+        return undefined;
+      });
+      return activeReason;
+    }
+
+    const registry1 = buildRegistry([{ loadUpdateDeferral: loaderSpy }]);
+    const router1 = createTestRouter('/more', registry1);
+    const view1 = render(
+      <RegistryContext.Provider value={registry1}>
+        <RouterProvider router={router1} />
+      </RegistryContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'More' })).toBeInTheDocument();
+    expect(loaderSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      setUpdateWaiting(true);
+    });
+
+    await waitFor(() => {
+      expect(loaderSpy).toHaveBeenCalledTimes(1);
+    });
+    // Still pending: no toast and applyUpdate() is a no-op.
+    expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
+    applyUpdate();
+    expect(messageSkipWaiting).not.toHaveBeenCalled();
+
+    // 2. Resolved hook returning a message: suppresses toast and announces politely once.
+    act(() => {
+      resolveLoader(useControllableDeferral);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Update installs after your workout');
+    });
+    expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
+    applyUpdate();
+    expect(messageSkipWaiting).not.toHaveBeenCalled();
+
+    // 3. Once the hook resolves to null (workout finished), shows the Update ready toast and enables Restart.
+    act(() => {
+      activeReason = null;
+      for (const cb of listeners) cb();
+    });
+    const region1 = await screen.findByRole('region', { name: 'Notifications' });
+    expect(within(region1).getByText('Update ready')).toBeInTheDocument();
+    expect(within(region1).getByRole('button', { name: 'Restart' })).toBeInTheDocument();
+    applyUpdate();
+    expect(messageSkipWaiting).toHaveBeenCalledTimes(1);
+    view1.unmount();
+
+    // 4. Loader resolving immediately to () => null shows the toast directly.
+    resetToastsForTests();
+    resetUpdateStateForTests();
+    const nullRegistry = buildRegistry([{ loadUpdateDeferral: () => Promise.resolve(() => null) }]);
+    const router2 = createTestRouter('/more', nullRegistry);
+    const view2 = render(
+      <RegistryContext.Provider value={nullRegistry}>
+        <RouterProvider router={router2} />
+      </RegistryContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'More' })).toBeInTheDocument();
+    act(() => {
+      setUpdateWaiting(true);
+    });
+    const region2 = await screen.findByRole('region', { name: 'Notifications' });
+    expect(within(region2).getByText('Update ready')).toBeInTheDocument();
+    expect(within(region2).getByRole('button', { name: 'Restart' })).toBeInTheDocument();
+    view2.unmount();
+
+    // 5. Rejected import logs an error and does not block updates.
+    resetToastsForTests();
+    resetUpdateStateForTests();
+    resetLog();
+    const rejectRegistry = buildRegistry([
+      {
+        loadUpdateDeferral: () => Promise.reject(new TypeError('ChunkLoadError')),
+      },
+    ]);
+    const router3 = createTestRouter('/more', rejectRegistry);
+    const view3 = render(
+      <RegistryContext.Provider value={rejectRegistry}>
+        <RouterProvider router={router3} />
+      </RegistryContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'More' })).toBeInTheDocument();
+    act(() => {
+      setUpdateWaiting(true);
+    });
+    const region3 = await screen.findByRole('region', { name: 'Notifications' });
+    expect(within(region3).getByText('Update ready')).toBeInTheDocument();
+    expect(within(region3).getByRole('button', { name: 'Restart' })).toBeInTheDocument();
+    expect(pendingLogEntries()).toContainEqual(
+      expect.objectContaining({
+        level: 'error',
+        area: 'pwa',
+        code: 'deferral.loadFailed',
+        data: { error: 'TypeError' },
+      }),
+    );
+    view3.unmount();
+  });
+
+  it('loads the lazy sidebar SyncBadge only at lg+ (min-width: 1024px) and keeps ui/SyncBadge.tsx out of the initial-route module list', async () => {
+    setSyncStatus({
+      state: 'upToDate',
+      pending: 0,
+      lastSyncAt: Date.now() - 10_000,
+      message: null,
+    });
+    const loadSidebarSpy = vi.fn(() => import('./SidebarSyncBadge'));
+    setShellLazyLoadersForTests({ loadSidebarBadge: loadSidebarSpy });
+
+    // Below 1024px (iPhone): SidebarSyncBadge is never imported.
+    stubDesktopMatchMedia(false);
+    const registryMobile = buildRegistry([]);
+    const routerMobile = createTestRouter('/today', registryMobile);
+    const mobileView = render(
+      <RegistryContext.Provider value={registryMobile}>
+        <RouterProvider router={routerMobile} />
+      </RegistryContext.Provider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(loadSidebarSpy).not.toHaveBeenCalled();
+    mobileView.unmount();
+
+    // At 1024px+ (desktop): SidebarSyncBadge loads and renders inside the sidebar.
+    stubDesktopMatchMedia(true);
+    const registry = buildRegistry([]);
+    const router = createTestRouter('/today', registry);
+    render(
+      <RegistryContext.Provider value={registry}>
+        <RouterProvider router={router} />
+      </RegistryContext.Provider>,
+    );
+
+    const sidebar = await screen.findByRole('complementary', { name: 'Sidebar navigation' });
+    const badge = await within(sidebar).findByRole('button', { name: /Sync status: Synced/i });
+    expect(badge).toBeInTheDocument();
+    expect(loadSidebarSpy).toHaveBeenCalledTimes(1);
+
+    // 1. Source static-import graph from main.tsx must never reach ui/SyncBadge.tsx.
+    const webSrcDir = resolve(import.meta.dirname, '..');
+    const resolveLocal = (baseDir: string, spec: string): string | null => {
+      const base = spec.startsWith('@/')
+        ? resolve(webSrcDir, spec.slice(2))
+        : spec.startsWith('.')
+          ? resolve(baseDir, spec)
+          : null;
+      if (!base) return null;
+      for (const cand of [
+        base,
+        `${base}.ts`,
+        `${base}.tsx`,
+        resolve(base, 'index.ts'),
+        resolve(base, 'index.tsx'),
+      ]) {
+        if (existsSync(cand) && !cand.endsWith('/src') && /\.(ts|tsx)$/.test(cand)) return cand;
+      }
+      return null;
+    };
+    const visited = new Set<string>();
+    const queue = [resolve(webSrcDir, 'main.tsx')];
+    const staticImportRe =
+      /\b(?:import|export)\s+(?!type\b)(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (!current || visited.has(current)) continue;
+      visited.add(current);
+      const code = readFileSync(current, 'utf8');
+      for (const m of code.matchAll(staticImportRe)) {
+        const spec = m[1];
+        if (!spec) continue;
+        const next = resolveLocal(dirname(current), spec);
+        if (next && !visited.has(next)) queue.push(next);
+      }
+    }
+    const syncBadgeFile = resolve(webSrcDir, 'ui/SyncBadge.tsx');
+    expect(visited.has(syncBadgeFile)).toBe(false);
+
+    // 2. When a production build is present, verify chunk-modules.json's initial-route module list too.
+    const distDir = resolve(webSrcDir, '../dist');
+    const indexHtmlPath = resolve(distDir, 'index.html');
+    const chunkReportPath = resolve(webSrcDir, '../node_modules/.vite/chunk-modules.json');
+    if (existsSync(indexHtmlPath) && existsSync(chunkReportPath)) {
+      const html = readFileSync(indexHtmlPath, 'utf8');
+      const report = JSON.parse(readFileSync(chunkReportPath, 'utf8')) as {
+        readonly chunks: Readonly<Record<string, Readonly<Record<string, number>>>>;
+      };
+      const seenChunks = new Set<string>();
+      const chunkQueue = [...html.matchAll(/(?:src|href)=["']\/(assets\/[^"']+\.js)["']/g)].map(
+        (m) => m[1] ?? '',
+      );
+      while (chunkQueue.length > 0) {
+        const chunk = chunkQueue.shift();
+        if (!chunk || seenChunks.has(chunk)) continue;
+        seenChunks.add(chunk);
+        const chunkFile = resolve(distDir, chunk);
+        if (!existsSync(chunkFile)) continue;
+        const js = readFileSync(chunkFile, 'utf8');
+        for (const m of js.matchAll(
+          /\b(?:import|export)\b[^;{}]*?(?:\{[^}]*\})?[^;]*?\bfrom\s*["'](\.[^"']+\.js)["']|\bimport\s*["'](\.[^"']+\.js)["']/g,
+        )) {
+          const rel = m[1] ?? m[2];
+          if (rel) chunkQueue.push(`assets/${rel.replace(/^\.\//, '')}`);
+        }
+      }
+      const initialModuleIds = new Set<string>();
+      for (const chunk of seenChunks) {
+        for (const id of Object.keys(report.chunks[chunk] ?? {})) {
+          initialModuleIds.add(id);
+        }
+      }
+      expect(initialModuleIds.has('apps/web/src/ui/SyncBadge.tsx')).toBe(false);
+    }
+  });
+
+  it('survives rejected SidebarSyncBadge and UpdateDeferralHost imports, logs warn once each, and releases deferral so Update ready toast shows', async () => {
+    stubDesktopMatchMedia(true);
+    const messageSkipWaiting = vi.fn();
+    setServiceWorkerRegistrationForTests(
+      {
+        waiting: null,
+        update: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ServiceWorkerRegistration,
+      { messageSkipWaiting } as unknown as Workbox,
+    );
+
+    setShellLazyLoadersForTests({
+      loadSidebarBadge: () =>
+        Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+      loadUpdateDeferralHost: () =>
+        Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+    });
+
+    const registry = buildRegistry([
+      {
+        loadUpdateDeferral: () => Promise.resolve(() => 'Update installs after your workout'),
+      },
+    ]);
+    const router = createTestRouter('/today', registry);
+    render(
+      <RegistryContext.Provider value={registry}>
+        <RouterProvider router={router} />
+      </RegistryContext.Provider>,
+    );
+
+    // Sidebar navigation and Today heading remain intact with no error screen or toast.
+    const sidebar = await screen.findByRole('complementary', { name: 'Sidebar navigation' });
+    expect(within(sidebar).getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+    expect(within(sidebar).getByRole('navigation', { name: 'Secondary navigation' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.queryByText(/Something went wrong/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/unexpected error/i)).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      const sidebarLogs = pendingLogEntries().filter(
+        (e) =>
+          e.level === 'warn' &&
+          e.area === 'app' &&
+          e.code === 'lazy_chunk_failed' &&
+          (e.data as { readonly chunk?: string } | undefined)?.chunk === 'SidebarSyncBadge',
+      );
+      expect(sidebarLogs).toHaveLength(1);
+    });
+
+    // Triggering an update while UpdateDeferralHost fails releases deferral and shows the Update ready toast.
+    act(() => {
+      setUpdateWaiting(true);
+    });
+
+    const notifRegion = await screen.findByRole('region', { name: 'Notifications' });
+    expect(await within(notifRegion).findByText('Update ready')).toBeInTheDocument();
+    expect(within(notifRegion).getByRole('button', { name: 'Restart' })).toBeInTheDocument();
+    expect(isUpdateDeferred()).toBe(false);
+    applyUpdate();
+    expect(messageSkipWaiting).toHaveBeenCalledTimes(1);
+
+    const hostLogs = pendingLogEntries().filter(
+      (e) =>
+        e.level === 'warn' &&
+        e.area === 'app' &&
+        e.code === 'lazy_chunk_failed' &&
+        (e.data as { readonly chunk?: string } | undefined)?.chunk === 'UpdateDeferralHost',
+    );
+    expect(hostLogs).toHaveLength(1);
+
+    // M5: clearing the first waiting update and triggering a second update after UpdateDeferralHost
+    // failed must NOT re-set update deferral.
+    act(() => {
+      setUpdateWaiting(false);
+    });
+    expect(isUpdateDeferred()).toBe(false);
+
+    act(() => {
+      setUpdateWaiting(true);
+    });
+    expect(isUpdateDeferred()).toBe(false);
+    const notifRegion2 = await screen.findByRole('region', { name: 'Notifications' });
+    expect(await within(notifRegion2).findByText('Update ready')).toBeInTheDocument();
+    applyUpdate();
+    expect(messageSkipWaiting).toHaveBeenCalledTimes(2);
+  });
+
+  it('catches render-time SidebarSyncBadge and UpdateDeferralHost errors in InertBoundary, shows fallback, keeps Shell up, and logs warn without message text', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      stubDesktopMatchMedia(true);
+      const messageSkipWaiting = vi.fn();
+      setServiceWorkerRegistrationForTests(
+        {
+          waiting: null,
+          update: vi.fn().mockResolvedValue(undefined),
+        } as unknown as ServiceWorkerRegistration,
+        { messageSkipWaiting } as unknown as Workbox,
+      );
+
+      setShellLazyLoadersForTests({
+        loadSidebarBadge: () =>
+          Promise.resolve({
+            SidebarSyncBadge: () => {
+              throw new RangeError('secret_sidebar_canary_render_failure');
+            },
+          }),
+        loadUpdateDeferralHost: () =>
+          Promise.resolve({
+            UpdateDeferralHost: () => {
+              throw new URIError('secret_host_canary_render_failure');
+            },
+          }),
+      });
+
+      const registry = buildRegistry([
+        {
+          loadUpdateDeferral: () => Promise.resolve(() => 'Update installs after your workout'),
+        },
+      ]);
+      const router = createTestRouter('/today', registry);
+      render(
+        <RegistryContext.Provider value={registry}>
+          <RouterProvider router={router} />
+        </RegistryContext.Provider>,
+      );
+
+      const sidebar = await screen.findByRole('complementary', { name: 'Sidebar navigation' });
+      await waitFor(() => {
+        const sidebarRenderLogs = pendingLogEntries().filter(
+          (e) =>
+            e.area === 'app' &&
+            e.code === 'lazy_render_failed' &&
+            (e.data as { readonly chunk?: string } | undefined)?.chunk === 'SidebarSyncBadge',
+        );
+        expect(sidebarRenderLogs).toEqual([
+          expect.objectContaining({
+            level: 'warn',
+            area: 'app',
+            code: 'lazy_render_failed',
+            data: { chunk: 'SidebarSyncBadge', error: 'RangeError' },
+          }),
+        ]);
+      });
+      expect(within(sidebar).getByTestId('sidebar-sync-badge-placeholder')).toBeInTheDocument();
+      expect(within(sidebar).getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
+      expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+      expect(screen.queryByText(/Something went wrong/i)).not.toBeInTheDocument();
+
+      // Trigger first update -> UpdateDeferralHost throws at render time -> fallback releases deferral and shows toast.
+      act(() => {
+        setUpdateWaiting(true);
+      });
+      await waitFor(() => {
+        const hostRenderLogs = pendingLogEntries().filter(
+          (e) =>
+            e.area === 'app' &&
+            e.code === 'lazy_render_failed' &&
+            (e.data as { readonly chunk?: string } | undefined)?.chunk === 'UpdateDeferralHost',
+        );
+        expect(hostRenderLogs).toEqual([
+          expect.objectContaining({
+            level: 'warn',
+            area: 'app',
+            code: 'lazy_render_failed',
+            data: { chunk: 'UpdateDeferralHost', error: 'URIError' },
+          }),
+        ]);
+      });
+      expect(isUpdateDeferred()).toBe(false);
+      const notifRegion = await screen.findByRole('region', { name: 'Notifications' });
+      expect(await within(notifRegion).findByText('Update ready')).toBeInTheDocument();
+
+      // Second update after render-time host failure also stays undeferred.
+      act(() => {
+        setUpdateWaiting(false);
+      });
+      act(() => {
+        setUpdateWaiting(true);
+      });
+      expect(isUpdateDeferred()).toBe(false);
+
+      const serializedLogs = JSON.stringify(pendingLogEntries());
+      expect(serializedLogs).not.toContain('secret_sidebar_canary_render_failure');
+      expect(serializedLogs).not.toContain('secret_host_canary_render_failure');
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it('classifies every sync/engine STATUS_COPY and attention errorCopy entry without falling back to other', async () => {
+    const statusMessages = Object.values(STATUS_COPY);
+    expect(statusMessages.length).toBeGreaterThanOrEqual(6);
+    for (const msg of statusMessages) {
+      const classified = await classifySyncAttentionMessage(msg);
+      expect(classified).not.toBeNull();
+      expect(classified).not.toBe('other');
+    }
+    for (const wireCode of ['bad_request', 'payload_too_large', 'forbidden'] as const) {
+      const copy = await errorCopy(wireCode);
+      const classified = await classifySyncAttentionMessage(copy);
+      expect(classified).toBe(wireCode);
+    }
   });
 });

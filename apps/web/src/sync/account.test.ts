@@ -456,6 +456,29 @@ describe('recovery kit', () => {
     expect(await b.crypto.pendingCount()).toBe(0);
     expect(await verifyRecoveryKit('lifter', kit)).toEqual({ ok: true });
   });
+
+  it('maps a 401 on recover/finish to expired while recover/start stays wrongKey', async () => {
+    const { kit } = await created('a');
+    const b = await switchToDevice('b');
+    const removeStart = server.intercept((request) =>
+      request.path === '/api/auth/recover/start' ? errorResponse('unauthorized') : null,
+    );
+    expect(await recover('lifter', kit, NEW_PASS, 'b', choices())).toEqual({
+      ok: false,
+      error: 'wrongKey',
+    });
+    removeStart();
+
+    const removeFinish = server.intercept((request) =>
+      request.path === '/api/auth/recover/finish' ? errorResponse('unauthorized') : null,
+    );
+    expect(await recover('lifter', kit, NEW_PASS, 'b', choices())).toEqual({
+      ok: false,
+      error: 'expired',
+    });
+    removeFinish();
+    expect(await b.crypto.pendingCount()).toBe(0);
+  });
 });
 
 describe('passphrase change', () => {
@@ -701,9 +724,10 @@ describe('sessions and summary', () => {
       () => new Response('<html>', { status: 502 }),
       () => Response.json({ sessions: 'nope' }),
       () => errorResponse('bad_request'),
+      () => errorResponse('payload_too_large'),
       () => 'offline',
     ];
-    const expected = ['server', 'offline', 'server', 'invalidInput', 'offline'];
+    const expected = ['server', 'offline', 'server', 'invalidInput', 'payloadTooLarge', 'offline'];
     for (const [i, answer] of answers.entries()) {
       const remove = server.intercept((request) =>
         request.path === '/api/account/sessions' ? answer() : null,

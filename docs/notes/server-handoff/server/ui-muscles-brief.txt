@@ -1,0 +1,171 @@
+You are the UI-muscles author: you replace the exercise muscle diagram with a recognised open body model. You run on
+Gemini Neon; Claude Opus reviews your work (Kavin's rule for UI work since 2026-12-08).
+
+Kavin's decision, relayed 2026-12-08 05:38 UTC:
+- He finds the current MuscleMap (apps/web/src/features/training/components/MuscleMap.tsx, a blocky hand-drawn
+  mannequin with hatched fills) sub par. He wants one well-reviewed, recognised model, not a shortlist.
+- Use the react-native-body-highlighter body art (Hicham El Bsi, MIT, the most used open muscle map). Use it through
+  its web port @mjcdev/react-body-highlighter, or vendor its SVG paths if the port does not fit our stack.
+- Before adopting it:
+  - confirm the MIT licence and keep its notice;
+  - check it covers our muscle list, and say which muscles it lacks and how you map them;
+  - keep it in a lazy chunk.
+- Style it to graphite-lavender: lavender for primary, teal or a lighter tint for secondary, no hatching.
+- If it fails the licence or covers too few muscles, use MuscleMap by Melih Colpan (MIT) instead and say why.
+- No Hevy or MuscleWiki art.
+- He sees a sheet of the result before it merges.
+
+What I already checked. Verify it yourself: npm pack into a scratch directory outside the repo, for example
+/tmp/ui-muscles-probe. Never add react-native-body-highlighter as a dependency; it needs react-native-svg.
+- react-native-body-highlighter 3.2.0 (published 2026-04-13) is MIT, "Copyright (c) 2022 ELABBASSI Hicham".
+  - The male art is in dist/assets/bodyFront.js and bodyBack.js; the female art is in bodyFemale*.js.
+  - The viewBox is 0 0 724 1448 for the front and 724 0 724 1448 for the back.
+  - Each region is {slug, path: {left: [...], right: [...]}}.
+- Male slugs:
+  - front: abs, adductors, ankles, biceps, calves, chest, deltoids, feet, forearm, hair, hands, head, knees, neck,
+    obliques, quadriceps, tibialis, trapezius, triceps;
+  - back: adductors, ankles, calves, deltoids, feet, forearm, gluteal, hair, hamstring, hands, head, lower-back, neck,
+    trapezius, triceps, upper-back.
+- Against our 17 MUSCLES (packages/core/src/schema/common.ts), 14 map directly: abdominals to abs, adductors, biceps,
+  calves, chest, forearms to forearm, glutes to gluteal, hamstrings to hamstring, lower-back, neck, quadriceps,
+  shoulders to deltoids, traps to trapezius, and triceps.
+- Lats, middle-back and abductors have no slug of their own.
+  - upper-back has 3 sub-paths per side, and gluteal has 2 per side. Render each sub-path alone.
+  - If they match, give lats and middle-back their own sub-paths of upper-back, and give abductors the upper
+    (gluteus medius) sub-path of gluteal.
+  - If they don't, map lats and middle-back to upper-back and abductors to gluteal, and say so.
+- The male front and back path files are 49.6 KB raw and 19.6 KB gzip (-9).
+- @mjcdev/react-body-highlighter 0.0.4 was last published 2025-05-04. Its dist/index.mjs is 146.6 KB raw and 59.3 KB
+  gzip. It depends on ramda ^0.30.1 and ships the older art.
+- My recommendation: vendor the 3.2.0 male paths into our own typed component, keeping the notice, rather than
+  adopting the port. Confirm or overturn it, with reasons, in your note.
+- The three sheet exercises, from the fixture catalog:
+  - Pull-Up is the hard case: primary lats; secondary biceps and middle-back.
+  - 45-Degree Leg Press: primary quadriceps; secondary calves, glutes and hamstrings.
+  - Barbell Bench Press: primary chest; secondary shoulders and triceps.
+
+Worktree and setup:
+- Worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-muscles, branch Kav1n/ui-muscles.
+- It is made from origin/Kav1n/ui-theme at c8c6831 (UI-theme phase A: graphite-lavender light and dark tokens, theme
+  boot, Figtree), so you style and shoot in the real theme.
+- Your E2E port is 4965. I ran npm ci and npm run data:ensure for you.
+
+Every bash session starts with:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4965
+
+Read first:
+- AGENTS.md;
+- docs/task-specs/_build-common.md and _feature-common.md (AGENTS.md wins over their Windows-era lines);
+- docs/design/components.md section 4.8 (MuscleMapSVG);
+- ADR-0006 sections 4 and 5 (the body outline must be our own drawing or MIT, CC0 or CC BY licensed, recorded in
+  DATA_LICENSES);
+- apps/web/src/ui/tokens.css: the muscle ramp --muscle-0..4 and --muscle-stroke, --accent, and --chart-3 (teal);
+- MuscleMap.tsx and its six users: ExerciseDetailView, FinishSummarySheet, WorkoutLoggerPage, VolumePreviewPanel,
+  VolumeDetail, and LazyMuscleMapImpl in training/hosts.tsx.
+
+Build:
+1. The art goes in a generated, typed data module next to MuscleMap (for example components/muscle-map/bodyArt.ts).
+   - Its header carries the source URL, the version, the copyright line and the full MIT notice.
+   - Add a small script, or a documented command, that regenerates it.
+   - Keep the slugs we never colour (head, hands, feet, knees and the rest) as body base so the body has no holes.
+   - You may reduce path precision if the art looks the same at 2x; say how much it saved.
+2. Keep the MuscleMap API unchanged: mode 'roles' and 'heat', primary, secondary, heat, selectedMuscle,
+   onSelectMuscle, showLegend, className. The six users must keep working, and the text legend and summary behave as
+   now.
+3. Lazy: the art lives in its own chunk, loaded only when a muscle map renders, and the initial route stays +0.00 KB.
+   Reserve the space while it loads (a fixed aspect ratio, no layout shift).
+4. Styling, with tokens only (no hex in components):
+   - body base, outline, primary in lavender, and secondary in teal or a lighter lavender tint. Pick whichever reads
+     better in both themes, and show the other as one extra row of the sheet;
+   - heat mode on the --muscle-0..4 ramp;
+   - no hatching and no patterns anywhere;
+   - contrast: primary and secondary each at least 3:1 against the unhighlighted body (WCAG 1.4.11) in light and dark,
+     and clearly different from each other;
+   - colour is never the only cue, so the text list of primary and secondary muscles stays beside the map;
+   - in forced colours (Chromium forced-colors, light and dark), primary and secondary must still be told apart, using
+     system colours.
+   Prefer the existing tokens. UI-theme phase B is editing tokens.css in another worktree, so add a token only if you
+   must. If you do, keep it inside the muscle-ramp block, keep docs/design/tokens.css byte-identical, and add it to
+   tokens.contrast.test.ts.
+5. Show front and back side by side at every width. Check:
+   - the exercise detail at 390 and 1440;
+   - the finish summary;
+   - the routine volume preview;
+   - the Progress volume view (heat mode);
+   - interactive selection wherever it is used: onSelectMuscle by keyboard and pointer, and the selectedMuscle
+     highlight with a visible focus ring.
+6. Licence records:
+   - the vendored file's header;
+   - a row in docs/DATA_LICENSES.md: source, version 3.2.0, MIT, attribution text, where it is used, redistributed:
+     yes.
+   The in-app Settings > About > Licenses page (LicensesPage.tsx, from B8) is not in your base yet. Add its row after
+   you merge the integration branch (see Later).
+7. Tests:
+   - update the MuscleMap tests in training-ui.test.tsx and training-logger.test.tsx;
+   - add unit tests that every MUSCLE maps to at least one region, that every mapped region exists in the art, and
+     that nothing renders a pattern or hatch;
+   - E2E: run the existing specs that show the map on desktop-chromium. Find them yourself; candidates are
+     e2e/progress-volume.spec.ts, training-routines.spec.ts, training-library-gyms.spec.ts and
+     training-programs.spec.ts. Also run the spec that shows the exercise detail once on iphone-webkit.
+
+Rules:
+- Server CPU rules in AGENTS.md: no npm run ci, no full E2E run, no coverage run, no repeat loops. Use targeted checks
+  only:
+  - npx prettier --check on your files, npm run lint:changed and npm run typecheck;
+  - the Vitest files you touch or add (npx vitest run <paths>);
+  - npm run build, then npm run check:bundle;
+  - single E2E spec files, one spec and one project per command, each under timeout. Example:
+    timeout 900 npx playwright test e2e/progress-volume.spec.ts --project=desktop-chromium --workers=1
+    WebKit runs go under nice -n 10.
+  Build once before E2E; never start a dev server for E2E.
+- The CSP is style-src 'self': no <style> element and no inline style strings in markup (React style props are fine).
+  Never edit apps/web/public/_headers or the console guard.
+- Kill only processes you started, after checking that /proc/<pid>/cwd is inside your worktree. Never use pkill,
+  killall or fuser -k. If another process holds your port, tell me.
+- Other work runs at the same time in other worktrees:
+  - UI-glyphs: training/components/MovementGlyph*, movementGlyphs*, exercises/ExerciseDetailView.tsx and
+    ExercisesPage.tsx. Avoid editing ExerciseDetailView.tsx unless you must, and keep any change there small.
+  - UI-theme phase B: tokens.css, the theme files and Settings Appearance.
+  - CH-1 (charts), P2a and P2b (polish), and Q2 (security).
+- Allowed paths:
+  - MuscleMap.tsx and new files under training/components/ for the map;
+  - the six users, only if needed;
+  - the MuscleMap tests;
+  - tokens.css, docs/design/tokens.css and tokens.contrast.test.ts, only as step 4 allows;
+  - docs/DATA_LICENSES.md (one row) and docs/design/components.md section 4.8;
+  - the E2E specs that assert on the map;
+  - docs/notes/UI-muscles.md, and .shots/UI-muscles/ (gitignored);
+  - package.json and package-lock.json only if you adopt the port.
+- Do not edit the coordinator-owned docs (STATUS, TASKS, CHECKPOINTS, MODEL_ROUTING, KNOWN_ISSUES).
+- Commit on your branch with clear messages and push it (git push -u origin Kav1n/ui-muscles). Never force-push.
+- If anything needs a login, signup, 2FA or payment, stop and tell me.
+
+The sheet goes in .shots/UI-muscles/ (gitignored):
+- the exercise detail of 45-Degree Leg Press, Barbell Bench Press and Pull-Up, light and dark, at 390x844 and
+  1440x900. That is 12 shots with the map visible, named like leg-press-1440x900-dark.png;
+- sheet-1x.png and sheet-2x.png combining them: one row per exercise, columns light 390, light 1440, dark 390 and
+  dark 1440, plus the secondary-colour alternative as one extra row;
+- before-after.png: the old map against the new one for the same three exercises, in light;
+- volume-heat-light-1440x900.png and volume-heat-dark-1440x900.png;
+- forced-light-pullup-1440x900.png and forced-dark-pullup-1440x900.png.
+Check that no two shots share an md5.
+
+Later: UI-theme merges into the integration branch while you work. When I tell you:
+- merge origin/Kav1n/feat-fitness-nutrition-app into your branch (run npm ci if package-lock.json changed);
+- add the LicensesPage row;
+- re-run your checks and the bundle measurement.
+Nothing merges until Kavin has seen the sheet.
+
+Done means:
+- the work is built and tested, the targeted checks pass, and the sheet is in .shots/UI-muscles/;
+- docs/notes/UI-muscles.md is written, with:
+  - outcome, files changed, and commands with results;
+  - port or vendor, and why;
+  - the mapping table: our 17 muscles to art regions, which muscles lack their own region and how you mapped them;
+  - the licence;
+  - gzip before and after for every changed chunk, including the removal of the old map;
+  - contrast numbers in light, dark and forced colours;
+  - the agent hours you spent, open issues and follow-ups;
+- it is committed and pushed (git push -u origin Kav1n/ui-muscles; never force-push).
+Then send worker_done with the commit hash, the checks with results, the gzip figures and the sheet paths. Aim to
+finish within about three hours.

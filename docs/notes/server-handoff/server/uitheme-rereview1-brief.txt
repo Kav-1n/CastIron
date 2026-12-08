@@ -1,0 +1,40 @@
+UI-theme re-review 1: the phase A fix-ups. The author fixed your review's items at c8c6831 on Kav1n/ui-theme (pushed;
+its note's new section is "Phase A fix-ups" in docs/notes/UI-theme.md). Phase B (the Appearance control in B8's General
+settings, the move of the theme API to lib/theme.ts, Figtree's licence entries, and a merge of the integration branch
+at 0983ef4 with B8 and HV-1) started at 05:21 UTC in the author's worktree and gets its own short re-review from you
+afterwards. Review only the fix-ups now, so the phase B review stays small.
+
+Worktree /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-theme-review, branch Kav1n/ui-theme-review, port 4969.
+Every bash session first runs:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4969
+
+1. git fetch origin, then git merge --no-ff origin/Kav1n/ui-theme (c8c6831). Review git diff dbfe702..c8c6831 and the
+   note's "Phase A fix-ups" section.
+2. Check each item against your review (docs/notes/UI-theme-review.md):
+   - issue 1: e2e/theme.spec.ts now runs axe in light and dark on the screens you listed (Add food, food detail,
+     check-in, routines and the editor, exercises and a detail, programs, history, the finish dialog, the Progress
+     sub-tabs, the sync popover) and the increased-contrast pass on a dialog; a failure names the screen; no edits to
+     e2e/support;
+   - issues 2 and 3: the note now says the share image follows the active theme and corrects the manifest colour claim
+     (#0e1116 kept; the icon is #16191d), with both listed as UI-refresh follow-ups;
+   - nits 5 and 6: the chart-redraw test compares canvas pixels with --chart-grid of the active theme and drives the
+     switch through the theme module's write path and a second-tab storage event; the smoke test asserts the resolved
+     scheme under each OS scheme. Make each new assertion fail once by breaking what it guards, then revert;
+   - follow-up 3, the forced-colours fix: forced-color-adjust: none may only sit on rules whose colours are all system
+     colours (Highlight, HighlightText, CanvasText and the like); anything with a token colour there would stay
+     unreadable in forced colours. Check the "auto" reset on inputs inside completed set rows. Take forced-colours
+     screenshots in light and dark at 1440x900 and 390x844 of /today (active nav item, brand link) and of a logger with
+     a completed set, next to your earlier forced-light-today-1440.png.
+3. Checks (targeted; full CI skipped by ruling; one spec file and one project per run, --workers=1, under timeout;
+   WebKit under nice -n 10): prettier --check on the changed files, npm run lint:changed, npm run typecheck,
+   node docs/design/tools/contrast.mjs, the Vitest files the fix-ups touched, npm run build once, npm run check:bundle
+   (the author reported 185.96 KB on its own base), then e2e/theme.spec.ts on desktop-chromium and iphone-webkit, and
+   e2e/smoke.spec.ts and e2e/shell.spec.ts on desktop-chromium. A WebKit timeout in a spec the fix-ups did not touch
+   that passes alone is load (K24).
+4. Append "Re-review 1 (phase A fix-ups)" to docs/notes/UI-theme-review.md: each item fixed or not with evidence, any
+   new issue with severity and place, the checks with counts, and VERDICT: PASS or FIX NEEDED. Commit only that note
+   and your .shots/UI-theme-review/ files, push Kav1n/ui-theme-review, and send worker_done with the verdict, the
+   counts and the commit hash.
+
+Read-only except your note and screenshots. Kill only processes you started, after checking /proc/<pid>/cwd; never
+pkill, killall or fuser -k.
