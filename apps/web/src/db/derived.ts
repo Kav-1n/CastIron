@@ -120,6 +120,17 @@ export interface DerivedState<V> {
   readonly stale: boolean;
 }
 
+/** Options of {@link useDerived}. */
+export interface UseDerivedOptions {
+  /**
+   * `true` (default): every write to an input table schedules a recompute. `false`: recompute at most once per
+   * mount, plus whenever there is no value to show. For screens that write an input table often while the value
+   * cannot change (the workout logger ticks sets of the active workout, which `exerciseStats` ignores), so each
+   * write doesn't re-read whole tables (K68). The value then stays `stale` until the next mount.
+   */
+  readonly revalidateOnWrite?: boolean;
+}
+
 /**
  * Stale-while-revalidate access to a derived value (§6): renders the stored value at once, then recomputes at idle
  * (`requestIdleCallback`, `setTimeout` fallback) when `calcVersion` or an input table's version changed. Re-renders
@@ -130,7 +141,12 @@ export function useDerived<V>(
   inputTables: readonly string[],
   calcVersion: number,
   compute: DerivedCompute<V>,
+  options: UseDerivedOptions = {},
 ): DerivedState<V> {
+  const revalidateOnWrite = options.revalidateOnWrite ?? true;
+  // Set when a compute of this mount has started (not when it was only scheduled: a cancelled idle callback must
+  // not count, or a write before idle would leave the value of an older mount for good).
+  const computedOnce = useRef(false);
   const computeRef = useRef(compute);
   useEffect(() => {
     computeRef.current = compute;
@@ -146,11 +162,20 @@ export function useDerived<V>(
       ? null
       : signature(key, calcVersion, inputVersions(state.versions, inputTables));
 
+  const hasValue = state?.row?.calcVersion === calcVersion;
+
   useEffect(() => {
-    if (sig === null || fresh || failed === sig) return;
+    if (fresh) {
+      // A current value counts as this mount's compute.
+      computedOnce.current = true;
+      return;
+    }
+    if (sig === null || failed === sig) return;
+    if (!revalidateOnWrite && computedOnce.current && hasValue) return;
     let active = true;
     const tables = inputsKey === '' ? [] : inputsKey.split(',');
     const cancel = runWhenIdle(() => {
+      computedOnce.current = true;
       getDerived(key, tables, calcVersion, (db) => computeRef.current(db)).catch((err: unknown) => {
         log('error', 'derived', 'compute.failed', { key, error: errorCode(err) });
         if (active) setFailed(sig);
@@ -160,7 +185,7 @@ export function useDerived<V>(
       active = false;
       cancel();
     };
-  }, [sig, fresh, failed, key, calcVersion, inputsKey]);
+  }, [sig, fresh, failed, key, calcVersion, inputsKey, revalidateOnWrite, hasValue]);
 
   if (state === undefined) return { value: undefined, status: 'loading', stale: true };
   // A value from another calcVersion may have another shape, so it is never shown.

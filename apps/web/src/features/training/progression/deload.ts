@@ -28,7 +28,7 @@ import {
   e1rm,
   type FatigueSession,
 } from '@castiron/core/training';
-import { isReadOnlyRecord, listAll, put, useByIndex, type PutInput } from '@/db';
+import { isReadOnlyRecord, listByIndex, put, useByIndex, type PutInput } from '@/db';
 import { addDays, diffDays, isDay, todayDay } from '@/lib/dates';
 import { useCurrentDay } from '@/lib/useCurrentDay';
 import {
@@ -66,6 +66,53 @@ function setRpeValue(set: Pick<TableRecord<'sets'>, 'rpe' | 'rir'>): number | nu
   return null;
 }
 
+/**
+ * The workouts whose sets feed the fatigue signals, oldest `startedAt` first: completed, not deloads, not tombstoned,
+ * `0 <= daysAgo < PROGRESSION_RULE.fatigueDays`, and after the latest completed deload (completed deload workouts
+ * reset fatigue tracking, so the banner stays hidden right after finishing a deload).
+ *
+ * {@link buildFatigueSessions} reads only the sets of these workouts, so callers may pass just their sets (K68).
+ */
+export function selectFatigueWorkouts(
+  completedWorkouts: readonly TableRecord<'workouts'>[],
+  today: Day,
+): TableRecord<'workouts'>[] {
+  let latestCompletedDeload: TableRecord<'workouts'> | null = null;
+  for (const w of completedWorkouts) {
+    if (w.deleted || w.status !== 'completed' || !w.isDeload) continue;
+    if (latestCompletedDeload === null || compareWorkoutOrder(w, latestCompletedDeload) > 0) {
+      latestCompletedDeload = w;
+    }
+  }
+
+  return completedWorkouts
+    .filter((w) => {
+      if (w.deleted || w.status !== 'completed' || w.isDeload) return false;
+      if (latestCompletedDeload !== null && compareWorkoutOrder(w, latestCompletedDeload) <= 0) {
+        return false;
+      }
+      const daysAgo = diffDays(w.day, today);
+      return daysAgo >= 0 && daysAgo < PROGRESSION_RULE.fatigueDays;
+    })
+    .sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id));
+}
+
+/**
+ * Live sets of the given workouts: one `workoutId` index lookup per workout, in parallel (K25), never the whole
+ * table (K68).
+ *
+ * Dexie's live queries observe the exact `workoutId` keys queried plus the primary keys returned. A write to a set
+ * of any other workout (such as ticking a set in the active workout) therefore does not re-run this read.
+ */
+export async function listSetsOfWorkouts(
+  workoutIds: readonly string[],
+): Promise<TableRecord<'sets'>[]> {
+  const perWorkout = await Promise.all(
+    workoutIds.map((id) => listByIndex('sets', 'workoutId', { equals: id })),
+  );
+  return perWorkout.flat();
+}
+
 /** Oldest-first order for workouts: day, then start time, then id as the tie-break. */
 function compareWorkoutOrder(
   a: Pick<TableRecord<'workouts'>, 'day' | 'startedAt' | 'id'>,
@@ -89,27 +136,7 @@ function compareWorkoutOrder(
 export function buildFatigueSessions(input: BuildFatigueSessionsInput): FatigueSession[] {
   const { completedWorkouts, allSets, exercisesById, bodyweightKgOn, today } = input;
 
-  // Completed deload workouts reset fatigue tracking: exclude deload sessions and anything on or
-  // before the latest completed deload so the banner stays hidden right after finishing a deload.
-  let latestCompletedDeload: TableRecord<'workouts'> | null = null;
-  for (const w of completedWorkouts) {
-    if (w.deleted || w.status !== 'completed' || !w.isDeload) continue;
-    if (latestCompletedDeload === null || compareWorkoutOrder(w, latestCompletedDeload) > 0) {
-      latestCompletedDeload = w;
-    }
-  }
-
-  const eligibleWorkouts = completedWorkouts
-    .filter((w) => {
-      if (w.deleted || w.status !== 'completed' || w.isDeload) return false;
-      if (latestCompletedDeload !== null && compareWorkoutOrder(w, latestCompletedDeload) <= 0) {
-        return false;
-      }
-      const daysAgo = diffDays(w.day, today);
-      return daysAgo >= 0 && daysAgo < PROGRESSION_RULE.fatigueDays;
-    })
-    .sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id));
-
+  const eligibleWorkouts = selectFatigueWorkouts(completedWorkouts, today);
   if (eligibleWorkouts.length === 0) return [];
 
   const eligibleIds = new Set(eligibleWorkouts.map((w) => w.id));
@@ -538,7 +565,15 @@ export function useDeloadBannerState(todayOverride?: Day, locale?: string): Delo
   const currentDay = useCurrentDay();
   const today = todayOverride ?? currentDay;
   const completedWorkouts = useCompletedWorkouts();
-  const allSets = useLiveQuery(() => listAll('sets'), []);
+  // Only the sets of the fatigue window's workouts (K68): reading the whole table re-ran on every set write and held
+  // up the tick of a set on a large history. The read returns the workouts and day it used, and the banner is
+  // evaluated from that snapshot: while a new window's read is in flight (a workout finishes, the day rolls over) the
+  // previous whole result stays, never new workouts mixed with old sets and never a flash back to loading.
+  const windowSets = useLiveQuery(async () => {
+    if (completedWorkouts === undefined) return undefined;
+    const ids = selectFatigueWorkouts(completedWorkouts, today).map((w) => w.id);
+    return { completedWorkouts, today, sets: await listSetsOfWorkouts(ids) };
+  }, [completedWorkouts, today]);
   const { byId: exercisesById } = useAllExercises();
   const activeProgram = useActiveProgram();
   const weightMetrics = useByIndex('bodyMetrics', '[kind+loggedAt]', {
@@ -551,7 +586,7 @@ export function useDeloadBannerState(todayOverride?: Day, locale?: string): Delo
 
   const loading =
     completedWorkouts === undefined ||
-    allSets === undefined ||
+    windowSets === undefined ||
     activeProgram === undefined ||
     weightMetrics === undefined;
 
@@ -559,14 +594,14 @@ export function useDeloadBannerState(todayOverride?: Day, locale?: string): Delo
     if (loading) return null;
     const { bodyweightKgOn } = buildTrendWeightLookup(weightMetrics);
     return evaluateDeloadSignals({
-      completedWorkouts,
-      allSets,
+      completedWorkouts: windowSets.completedWorkouts,
+      allSets: windowSets.sets,
       exercisesById,
       bodyweightKgOn,
-      today,
+      today: windowSets.today,
       deloadEveryWeeks: activeProgram?.deloadEveryWeeks ?? null,
     });
-  }, [activeProgram, allSets, completedWorkouts, exercisesById, loading, today, weightMetrics]);
+  }, [activeProgram, exercisesById, loading, weightMetrics, windowSets]);
 
   const dismissedUntil =
     activeProgram && !activeProgram.deleted && !isReadOnlyRecord('programs', activeProgram)

@@ -15,6 +15,12 @@ import { useExerciseStats, type ExerciseSessionSummary } from '../stats';
 export interface ExerciseHistoryPanelProps {
   readonly exerciseId: string;
   readonly className?: string;
+  /**
+   * `false` keeps the stats computed when the panel mounted instead of recomputing them after every set write
+   * (`useDerived`'s `revalidateOnWrite`). The workout logger passes it: its ticks change only the active workout,
+   * which the stats ignore (K68).
+   */
+  readonly revalidateOnWrite?: boolean;
 }
 
 function formatSessionSets(session: ExerciseSessionSummary): string {
@@ -64,10 +70,14 @@ function FullHistoryLink({ exerciseId }: { readonly exerciseId: string }) {
   );
 }
 
-export function ExerciseHistoryPanel({ exerciseId, className = '' }: ExerciseHistoryPanelProps) {
+export function ExerciseHistoryPanel({
+  exerciseId,
+  className = '',
+  revalidateOnWrite = true,
+}: ExerciseHistoryPanelProps) {
   const settings = useSettings();
   const massUnit = settings.units.mass;
-  const statsState = useExerciseStats(exerciseId);
+  const statsState = useExerciseStats(exerciseId, { revalidateOnWrite });
 
   if (statsState.status === 'loading' || statsState.status === 'computing') {
     return (
