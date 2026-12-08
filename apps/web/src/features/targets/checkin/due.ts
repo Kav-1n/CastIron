@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { useByIndex, useSettings, useTargets } from '@/db';
 import { isDueToday, latestAdaptive, nextDueDay, sortedLive, type CheckInRecord } from './schedule';
-import { useToday } from './useToday';
+import { useCurrentDay } from '@/lib/useCurrentDay';
 
 const ALL_DAYS: readonly [string, string] = ['0000-01-01', '9999-12-31'];
 
@@ -50,6 +50,6 @@ export function useCheckInSchedule(today: string): CheckInDueState | undefined {
  * and no pregnancy or lactation stage. `false` until the records are read.
  */
 export function useCheckInDue(): boolean {
-  const today = useToday();
+  const today = useCurrentDay();
   return useCheckInSchedule(today)?.due ?? false;
 }

@@ -671,6 +671,7 @@ describe('line types', () => {
     'Estimated ~ total: 650 g',
     'About roughly ~ total 400 g',
     'Approximately total – 650 g',
+    'est. approx. about approximately total: 650 g',
     'Grand total: 650 g',
     'Meal total 650 g',
     '700 g in total',
@@ -685,6 +686,15 @@ describe('line types', () => {
   it.each(totals)('[FD-11] %s is a total', (input) => {
     const result = failed(extractAssistantFoodLines(fenced(input)));
     expect(result.skipped.map((entry) => entry.reason)).toEqual(['total']);
+  });
+
+  it('[FD-11] five or more leading hedges do not match TOTAL_FIRST_WORD (pins the {0,4} bound)', () => {
+    // Four leading hedges match above; five leading hedges exceed `{0,4}` so the line is not classified as a total.
+    const result = ok(
+      extractAssistantFoodLines(fenced('about about about about about total: 100 g')),
+    );
+    expect(result.skipped).toEqual([]);
+    expect(result.items.map((item) => item.line)).toEqual(['100 g total']);
   });
 
   it('[FD-11] keeps Total cereal and Fage Total 0% yogurt as foods', () => {

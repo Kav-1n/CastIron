@@ -1,6 +1,7 @@
-import { waitFor } from '@testing-library/react';
+import { createElement, useLayoutEffect, useRef, useState } from 'react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { restoreFocusAfterModalClose } from './focusRestore';
+import { restoreFocusAfterModalClose, useRestoreFocus } from './focusRestore';
 
 function mount(html: string): HTMLElement {
   const root = document.createElement('div');
@@ -18,6 +19,7 @@ function byId(id: string): HTMLElement {
 describe('ui/focusRestore (K24)', () => {
   afterEach(() => {
     // Ends any restore still watching the page and leaves a clean document for the next test.
+    cleanup();
     document.dispatchEvent(new Event('keydown'));
     document.body.replaceChildren();
   });
@@ -115,5 +117,76 @@ describe('ui/focusRestore (K24)', () => {
     byId('opener').focus();
     restoreFocusAfterModalClose(null);
     expect(document.activeElement).toBe(byId('main'));
+  });
+
+  it('captures the opener before a child dialog steals focus when useRestoreFocus omits opener', async () => {
+    function AutoFocusDialogChild() {
+      const dialogRef = useRef<HTMLDivElement | null>(null);
+      useLayoutEffect(() => {
+        // Mimics React Aria FocusScope moving focus into the dialog before parent effects run.
+        dialogRef.current?.focus();
+      }, []);
+      return createElement(
+        'div',
+        {
+          ref: dialogRef,
+          tabIndex: -1,
+          role: 'dialog',
+          'aria-modal': 'true',
+          'data-ui': 'dialog',
+        },
+        'Dialog content',
+      );
+    }
+
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      useRestoreFocus(open);
+      return createElement(
+        'main',
+        { tabIndex: -1 },
+        createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () => {
+              setOpen(true);
+            },
+          },
+          'Trigger',
+        ),
+        createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: () => {
+              setOpen(false);
+            },
+          },
+          'Close',
+        ),
+        open ? createElement(AutoFocusDialogChild) : null,
+      );
+    }
+
+    render(createElement(Harness));
+    const trigger = screen.getByRole('button', { name: 'Trigger' });
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    act(() => {
+      trigger.click();
+    });
+    const dialog = screen.getByRole('dialog');
+    expect(document.activeElement).toBe(dialog);
+
+    // Unmount dialog without FocusScope restoring focus: focus falls to body, and useRestoreFocus
+    // must restore it to the trigger button (not <main>).
+    act(() => {
+      screen.getByRole('button', { name: 'Close' }).click();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger);
+    });
   });
 });

@@ -27,7 +27,7 @@ import { log, resetLog } from '@/lib/log';
 import { readBooleanStorage } from '@/lib/storage';
 import { resetSyncStatusForTests } from '@/sync';
 import { ToastRegion, resetToastsForTests } from '@/ui/Toast';
-import { buildDiagnosticsReport, classifySyncAttentionMessage } from './diagnostics/report';
+import { buildDiagnosticsReport, resolveSyncAttentionCode } from './diagnostics/report';
 import { parseDiagnosticsSearch } from './diagnosticsSearch';
 import { contributions } from './index';
 import { createSettingsRoutes } from './routes';
@@ -645,21 +645,62 @@ describe('features/settings screens, sections, Today install card, and Diagnosti
     expect(await screen.findByRole('heading', { level: 1, name: 'Diagnostics' })).toBeVisible();
     expect(await screen.findByText(/push\.failed/i)).toBeInTheDocument();
 
-    expect(classifySyncAttentionMessage('Your account was reset on another device.')).toBe(
-      'stale_key',
-    );
-    expect(classifySyncAttentionMessage('Your encrypted sync storage is full (50 MB).')).toBe(
-      'quota_exceeded',
-    );
-    expect(classifySyncAttentionMessage('This item is too large to sync')).toBe(
-      'payload_too_large',
-    );
-    expect(classifySyncAttentionMessage('Device clock differs by over 24 hours')).toBe(
-      'clock_skew',
-    );
-    expect(classifySyncAttentionMessage("server couldn't read")).toBe('bad_request');
-    expect(classifySyncAttentionMessage('blocked this request')).toBe('forbidden');
-    expect(classifySyncAttentionMessage('something else')).toBe('other');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'Your account was reset on another device.',
+        attentionCode: 'stale_key',
+      }),
+    ).toBe('stale_key');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'Your encrypted sync storage is full (50 MB).',
+        attentionCode: 'quota_exceeded',
+      }),
+    ).toBe('quota_exceeded');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'This item is too large to sync',
+        attentionCode: 'payload_too_large',
+      }),
+    ).toBe('payload_too_large');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'Device clock differs by over 24 hours',
+        attentionCode: 'clock_skew',
+      }),
+    ).toBe('clock_skew');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: "server couldn't read",
+        attentionCode: 'bad_request',
+      }),
+    ).toBe('bad_request');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'blocked this request',
+        attentionCode: 'forbidden',
+      }),
+    ).toBe('forbidden');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'needsAttention',
+        message: 'something else',
+        attentionCode: null,
+      }),
+    ).toBe('other');
+    expect(
+      resolveSyncAttentionCode({
+        state: 'upToDate',
+        message: null,
+        attentionCode: null,
+      }),
+    ).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Sync now' }));
     expect(await screen.findByText('No account is signed in on this device.')).toBeInTheDocument();
