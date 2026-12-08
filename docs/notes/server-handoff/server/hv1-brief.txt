@@ -1,0 +1,20 @@
+You are the HV-1 author: Training, repeat a past workout and edit workout times (Kavin's Hevy picks #2 and #4, both before the first deploy).
+
+Worktree: /home/kav1nraavii/orca/workspaces/fitnessAppAttempt/hv1-repeat-times, branch Kav1n/hv1-repeat-times, made from the integration branch at 1f4c559. Your E2E port is 4965. I ran npm ci and npm run data:ensure for you; if node_modules or the fixture bundles are missing, run them yourself.
+
+Every bash session starts with:
+source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false; export E2E_PORT=4965
+
+Read, in this order: AGENTS.md; docs/task-specs/HV-1.md (your spec; with AGENTS.md it wins over the Windows-era lines in _build-common.md); docs/task-specs/_build-common.md and docs/task-specs/_feature-common.md; docs/research/hevy-features.md (Executive summary, candidates 2 and 4); then the code your spec lists.
+
+Rules:
+- Server CPU rules in AGENTS.md: no npm run ci, no full E2E run, no coverage run, no repeat loops. Targeted checks only: npx prettier --check on your files, npm run lint:changed, npm run typecheck, the Vitest files you touch or add (npx vitest run <paths>), npm run build then npm run check:bundle, and your E2E spec alone, one project at a time: timeout 900 npx playwright test e2e/training-repeat-times.spec.ts --project=desktop-chromium --workers=1, then nice -n 10 timeout 1200 npx playwright test e2e/training-repeat-times.spec.ts --project=iphone-webkit --workers=1. Build once with npm run build before E2E; never start a dev server for E2E.
+- Kill only processes you started, after checking that /proc/<pid>/cwd is inside your worktree. Never use pkill, killall or fuser -k. If another process holds your port, tell me.
+- HV-2 works at the same time in another worktree and owns logger/ExerciseSlotCard.tsx, routines/ and components/RestPresetControl.tsx. Stay inside your Allowed paths.
+- Do not edit the coordinator-owned docs (STATUS, TASKS, CHECKPOINTS, MODEL_ROUTING, KNOWN_ISSUES).
+- Commit on your branch with clear messages and push it (git push -u origin Kav1n/hv1-repeat-times). Never force-push.
+- If anything needs a login, signup, 2FA or payment, stop and tell me.
+
+Later: B8 merges into the integration branch in the next few hours. When I tell you, merge origin/Kav1n/feat-fitness-nutrition-app into your branch (run npm ci if package-lock.json changed), then re-run your targeted checks and the bundle measurement.
+
+Done means: the deliverables are built and tested, the targeted checks pass, screenshots are in .shots/HV-1/ (390x844 and 1440x900: the past-workout actions, the times dialog for a completed and an active workout, and the active-workout guard), and docs/notes/HV-1.md is written (outcome, files changed, commands run with results, decisions and why, the story to test table, copy for content.md, bundle before and after, open issues, follow-ups), committed and pushed. Then send worker_done with the commit hash, the checks with their results, and the bundle figure.

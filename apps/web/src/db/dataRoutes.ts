@@ -16,8 +16,11 @@ export function upcCacheName(release: string): string {
   return `${UPC_CACHE_PREFIX}${release}`;
 }
 
-/** Navigations never answered with the app shell: the API and the data files. */
-export const NAVIGATION_DENYLIST: readonly RegExp[] = [/^\/api(\/|$)/, /^\/data(\/|$)/];
+/**
+ * Navigations never answered with the app shell: the API (`/api` and `/api/*`) and the reference data
+ * files under `/data/` (exact `/data`, with or without a query string, is the Export & Import SPA route).
+ */
+export const NAVIGATION_DENYLIST: readonly RegExp[] = [/^\/api(\/|$)/, /^\/data\//];
 
 /** Whether a navigation to this path gets the precached `/index.html`. */
 export function isNavigationAllowed(pathname: string): boolean {

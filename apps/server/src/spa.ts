@@ -4,8 +4,9 @@
  * both entries answer the same way. No Node imports: the Worker bundles this file.
  *
  * - `/api`, `/api/` and `/api/*` belong to Hono and never reach this code.
- * - Under `/data` and `/assets` a miss is always a plain `404` (a missing UPC shard is a cache miss to the
- *   client, and a missing hashed chunk must not turn into HTML), whatever the request looks like.
+ * - Under `/data/` (reference data bundles and UPC shards; exact `/data` is the Export & Import SPA route)
+ *   and at `/assets` or under `/assets/` (hashed build output), a miss is always a plain `404`, whatever the
+ *   request looks like.
  * - Anywhere else, a navigation gets the SPA shell; everything else gets the plain `404`.
  * - These rules see the decoded, dot-segment-free path (`staticPath`), so `/%64ata/foo` is `/data/foo`.
  */
@@ -14,11 +15,13 @@
 export const isApiPath = (pathname: string): boolean =>
   pathname === '/api' || pathname.startsWith('/api/');
 
-/** Directories whose misses are never the shell: reference data and hashed build output. */
-const FILE_ONLY_DIRS = ['/data', '/assets'];
-
-const isUnder = (pathname: string, dir: string): boolean =>
-  pathname === dir || pathname.startsWith(`${dir}/`);
+/**
+ * True for static file-only paths whose misses are never answered with the SPA shell: everything under
+ * `/data/` (reference data and UPC shards; exact `/data` is the app's Export & Import route) and `/assets`
+ * or anything under `/assets/` (hashed build output).
+ */
+const isFileOnlyPath = (pathname: string): boolean =>
+  pathname.startsWith('/data/') || pathname === '/assets' || pathname.startsWith('/assets/');
 
 /**
  * A browser navigation: `Sec-Fetch-Mode: navigate`, or (from a client that sends no Fetch Metadata) an
@@ -37,7 +40,7 @@ const looksLikeFile = (pathname: string): boolean => /\.[^/]*$/.test(pathname);
 /** Whether a request for `pathname` that matched no file gets the SPA shell. */
 export function servesShell(request: Request, pathname: string): boolean {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false;
-  if (isApiPath(pathname) || FILE_ONLY_DIRS.some((dir) => isUnder(pathname, dir))) return false;
+  if (isApiPath(pathname) || isFileOnlyPath(pathname)) return false;
   if (looksLikeFile(pathname)) return false;
   return isNavigation(request);
 }

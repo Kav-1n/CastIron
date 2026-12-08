@@ -2,7 +2,8 @@
 
 Common rules: `docs/task-specs/_build-common.md` and `docs/task-specs/_feature-common.md` (read both first; do not
 repeat what they cover). `AGENTS.md` and this spec win where they differ from those two files.
-- Model: claude-sonnet-5-5-high (reviewer: gemini-4-neon-high).
+- Model: claude-opus-5-5-high (reviewer: gemini-4-neon-high). claude-sonnet-5-5-high wrote the first draft (`adc5591`)
+  until Kavin moved UI work to Gemini Neon and Claude Opus on 2026-12-08.
 - Worktree: `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/ui-glyphs`, branch `Kav1n/ui-glyphs` (child of
   `Kav1n/feat-fitness-nutrition-app`); commit there and push the branch. E2E port 4968.
 - Environment: the Linux build server. Use the bash lines in `AGENTS.md` (Environment, Linux build server), not the
@@ -16,6 +17,29 @@ repeat what they cover). `AGENTS.md` and this spec win where they differ from th
 - Source: Kavin's decision of 2026-12-08: the UI refresh uses direction 2, Graphite Grid, with a lavender accent, and
   "yes to the about 14 movement-pattern glyphs drawn for the app on the exercise cards" (PRD PL-9, ADR-0002 amendment
   of 2026-12-08). His v1.1 pick 15 (exercise how-to images, the drawn option) later builds on the same style.
+
+## Amendment (Kavin, 2026-12-08 04:09–04:13): quality bar
+This section wins over the rest of the spec where they differ.
+- **Grid and stroke:** Lucide's, as in the app's icons (lucide-react): a 24 × 24 `viewBox`, a 2 px stroke at 24 px,
+  round caps and joins, a 2 px corner radius on rectangles, at least 1 px of padding, at least 2 px between separate
+  elements, coordinates on whole or half units. This replaces the 32 × 32 `viewBox` and the 1.8 stroke under Read and
+  Tests, and the unit test checks `viewBox="0 0 24 24"` instead. Another grid is allowed only if the figures cannot
+  read at 24 px with a 2 px stroke, proven by a side-by-side image with Lucide icons and explained in the note.
+- **Figures:** one canon for every glyph (head size, torso and limb lengths, upper arm about equal to forearm and
+  thigh about equal to shin), joint angles plausible for each movement and taken from real movement references, drawn
+  and never traced; the same scale, facing, ground line and moment of the movement in every glyph, and each piece of
+  equipment drawn one way everywhere.
+- **Clean geometry:** no stray nodes, tiny segments or wobbly paths. A unit test audits every glyph: no repeated
+  consecutive points, no segment shorter than 0.5 units, every coordinate inside the padded canvas and on the
+  half-unit grid, and the body within the byte limit.
+- **Readability:** each glyph reads as its movement without its label at 20, 24 and 34 px in discs of 32, 40 and 56
+  px, in today's dark theme, in the graphite-lavender light and dark values and in increased contrast; the set looks
+  like one family made for Castiron, not clip art or generic stick figures.
+- **Contact sheets** (besides deliverable 5): `contact-sheet-1x.png` and `contact-sheet-2x.png` (every glyph at its
+  real sizes in its discs, light and dark side by side, labelled) and a strip with Lucide icons from the app at the
+  same sizes, rendered with Playwright without third-party requests. The gemini-4-neon reviewer compares the glyphs at
+  1x and 2x and rejects any that look generic; the coordinator sends the sheets to Kavin, and the branch merges only
+  after his OK.
 
 ## Goal
 Every exercise, catalog or custom, gets a small original line drawing of its movement pattern, so lists and cards

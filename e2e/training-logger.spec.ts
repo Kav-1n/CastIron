@@ -599,9 +599,10 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
       disableRules: ['landmark-one-main', 'page-has-heading-one'],
     });
 
-    await page.getByRole('button', { name: /Save as new routine/i }).click();
-    await expect(page.getByRole('button', { name: /Routine saved/i })).toBeVisible();
-    await page.getByRole('button', { name: 'Done' }).click();
+    const finishDialog = page.getByRole('dialog', { name: 'Workout complete' });
+    await finishDialog.getByRole('button', { name: /Save as new routine/i }).click();
+    await expect(finishDialog.getByRole('button', { name: /Routine saved/i })).toBeVisible();
+    await finishDialog.getByRole('button', { name: 'Done' }).click();
 
     // /train hub and /train/history axe checks (runs at 1440x900 on desktop projects & 390x844 on iphone-webkit)
     await expect(page).toHaveURL(/\/train$/);

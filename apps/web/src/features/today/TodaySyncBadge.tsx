@@ -1,0 +1,13 @@
+import { useSyncStatus } from '@/sync';
+import { SyncBadge } from '@/ui/SyncBadge';
+
+export function TodaySyncBadge() {
+  const syncStatus = useSyncStatus();
+  return (
+    <SyncBadge
+      status={syncStatus}
+      compact
+      className="h-11 w-11 shrink-0 justify-center gap-0! px-0! [&>span]:hidden"
+    />
+  );
+}

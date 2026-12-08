@@ -59,6 +59,8 @@ export type AccountErrorCode =
   | 'invalidUsername'
   /** The server refused the request as malformed (for example an over-long device name). */
   | 'invalidInput'
+  /** The request body exceeded the server's size limit (413 `payload_too_large`). */
+  | 'payloadTooLarge'
   /** The new passphrase breaks a rule; `reason` says which. */
   | 'weakPassphrase'
   /** The server needs a newer app version. */
@@ -150,7 +152,7 @@ async function paused<T>(mutate: () => Promise<T>): Promise<T> {
 
 // --- Error mapping -------------------------------------------------------------------------------------------------
 
-type On401 = 'credentials' | 'notSignedIn' | 'wrongKey';
+type On401 = 'credentials' | 'notSignedIn' | 'wrongKey' | 'expired';
 
 function fail(error: Exclude<AccountErrorCode, 'rateLimited' | 'weakPassphrase'>): AccountFailure {
   return { ok: false, error };
@@ -177,6 +179,8 @@ function fromTransport(err: TransportError, on401: On401): AccountFailure {
       return fail('updateRequired');
     case 'bad_request':
       return fail('invalidInput');
+    case 'payload_too_large':
+      return fail('payloadTooLarge');
     case 'not_found':
       return fail('notFound');
     default:
@@ -503,7 +507,7 @@ export function recover(
     const finished = await transport.recoverFinish({ token, ...material.body, deviceName });
     if (!finished.ok) {
       await crypto().release(handle);
-      return fromTransport(finished, 'wrongKey');
+      return fromTransport(finished, 'expired');
     }
     const finalGen = finished.value.dekGen;
     return paused(async () => {

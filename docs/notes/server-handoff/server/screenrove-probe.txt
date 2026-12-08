@@ -1,0 +1,20 @@
+Task: Screenrove MCP probe (read-only, about 5 minutes; no file changes, no commits, no builds, no tests).
+
+The server coordinator has just added the Screenrove MCP server (streamable HTTP, https://screenrove.com/mcp) to the
+global Antigravity MCP config (~/.gemini/config/mcp_config.json). You are the check that a freshly started agent can
+call it. Do not edit, create or delete any file anywhere, and run no npm, git-changing, build or test command.
+
+Do this:
+1. Look at your own tool list. Say whether you have Screenrove tools (for example list_products, search_screens,
+   get_design, get_screen_image, check_my_ui, compare_screens) and how many there are, with their exact names as you
+   see them (they may carry a server prefix).
+2. If you have them, call these and keep the results short:
+   a. list_products with q "fitness" (or no q if that returns nothing) and limit 5;
+   b. search_screens with q "dashboard dark mode", limit 3, images 0;
+   c. get_design for the first product id that search_screens returned.
+   Report for each call whether it succeeded, and one line of what came back (ids and names only).
+3. If you have no Screenrove tools, or a call fails, report the exact error text. Do not try to reach the server any
+   other way (no curl, no scripts): the point is to test the agent's MCP path.
+
+Report: send worker_done with outcome succeeded if step 2 worked (failed otherwise), and a body of at most 5 sentences:
+whether the tools were present, their count and naming, the three call results in one line each, and any error text.
