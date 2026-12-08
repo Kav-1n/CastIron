@@ -28,7 +28,9 @@ import {
 
 /**
  * Optional callback provided by a reserved Today notice slot so a hinted card that settles on
- * rendering nothing, or whose lazy chunk fails to load, releases its reserved height at once (N7).
+ * rendering nothing releases its reserved height at once (N7). Chunk-load failures intentionally
+ * keep the reserve until `CardErrorBoundary` mounts the error card after `CHUNK_FAILURE_GRACE_MS`
+ * (avoiding an up-then-down double shift, N12).
  */
 export const LazySlotReleaseContext = createContext<(() => void) | null>(null);
 
@@ -107,27 +109,7 @@ export function retryableLazy<M extends { readonly default: ComponentType<never>
 ): ComponentType<LazyProps<M>> {
   type P = LazyProps<M>;
   const typedLoad = load as unknown as () => Promise<{ readonly default: ComponentType<P> }>;
-  const errorListeners = new Set<() => void>();
-  let chunkFailed = false;
-  const create = () => {
-    chunkFailed = false;
-    return lazy(
-      quietChunk(() =>
-        typedLoad().then(
-          (mod) => {
-            errorListeners.clear();
-            return mod;
-          },
-          (err: unknown) => {
-            chunkFailed = true;
-            for (const fn of errorListeners) fn();
-            errorListeners.clear();
-            throw err;
-          },
-        ),
-      ),
-    );
-  };
+  const create = () => lazy(quietChunk(typedLoad));
   let current = create();
 
   class ChunkBoundary extends Component<{ readonly props: P }, { readonly error: Error | null }> {
@@ -148,17 +130,6 @@ export function retryableLazy<M extends { readonly default: ComponentType<never>
   }
 
   function RetryableLazy(props: P) {
-    const onError = useContext(LazySlotReleaseContext);
-    if (onError) {
-      if (chunkFailed) queueMicrotask(onError);
-      else errorListeners.add(onError);
-    }
-    useEffect(
-      () => () => {
-        if (onError) errorListeners.delete(onError);
-      },
-      [onError],
-    );
     return createElement(ChunkBoundary, { props });
   }
   return RetryableLazy;

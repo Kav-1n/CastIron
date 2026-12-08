@@ -76,7 +76,13 @@ describe('/progress/volume', () => {
     const triceps = await within(table).findByRole('row', { name: /Triceps/ });
     expect(triceps).toHaveTextContent('2 sets');
     expect(screen.getByTestId('volume-map')).toHaveAttribute('aria-hidden', 'true');
-    expect(screen.getByTestId('volume-legend')).toBeInTheDocument();
+    const legend = screen.getByTestId('volume-legend');
+    expect(legend).toBeInTheDocument();
+    expect(
+      Array.from(legend.querySelectorAll('[data-muscle-heat-swatch]')).map((el) =>
+        el.getAttribute('data-muscle-heat-swatch'),
+      ),
+    ).toEqual(['0', '1', '2', '3', '4']);
     expect(screen.getByText(COPY.volume.method)).toBeInTheDocument();
   });
 

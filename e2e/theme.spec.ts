@@ -43,6 +43,18 @@ const ACTIVE_WORKOUT_ID = '00000000-0000-4000-8000-00000000e101';
 const ACTIVE_SLOT_ID = '00000000-0000-4000-8000-00000000e102';
 const ACTIVE_SET_1_ID = '00000000-0000-4000-8000-00000000e103';
 
+/**
+ * Timeout of the dual-theme axe tests (K54). Each one scans many pages in one test; on the shared, overloaded build
+ * server (load 35-55 on 8 cores) WebKit needs more than 90 s for the Train pages. `setTimeout` sets the timeout
+ * outright (Playwright 1.65: it does not combine with `test.slow()`, which would triple the value once), so the value
+ * is chosen per browser here and the tests do not call `test.slow()`.
+ */
+const AXE_TIMEOUT_MS = 90_000;
+const AXE_WEBKIT_TIMEOUT_MS = 240_000;
+function axeTestTimeoutMs(browserName: string): number {
+  return browserName === 'webkit' ? AXE_WEBKIT_TIMEOUT_MS : AXE_TIMEOUT_MS;
+}
+
 interface FirstPaintSnapshot {
   readonly dataTheme: string | null;
   readonly backgroundColor: string;
@@ -745,8 +757,9 @@ test.describe('Chart live redraw, forced colours & dual-theme axe gate (Light an
   for (const theme of ['light', 'dark'] as const) {
     test(`axe [${theme}]: Today, Check-in, Body, Targets, More, Settings, and shell overlays`, async ({
       page,
+      browserName,
     }) => {
-      test.setTimeout(90_000);
+      test.setTimeout(axeTestTimeoutMs(browserName));
       await page.emulateMedia({ colorScheme: theme });
       await seedRecords(page, readyUser());
 
@@ -831,8 +844,9 @@ test.describe('Chart live redraw, forced colours & dual-theme axe gate (Light an
 
     test(`axe [${theme}]: Food diary, food detail sheet, Add food (search/quick), and barcode scanner`, async ({
       page,
+      browserName,
     }) => {
-      test.setTimeout(90_000);
+      test.setTimeout(axeTestTimeoutMs(browserName));
       await page.emulateMedia({ colorScheme: theme });
       await seedRecords(page, buildSeededAppData());
       const today = localDay();
@@ -880,8 +894,9 @@ test.describe('Chart live redraw, forced colours & dual-theme axe gate (Light an
 
     test(`axe [${theme}]: Train hub, logger + finish dialog, routines + editor, exercises + detail, programs, history`, async ({
       page,
+      browserName,
     }) => {
-      test.setTimeout(90_000);
+      test.setTimeout(axeTestTimeoutMs(browserName));
       await page.emulateMedia({ colorScheme: theme });
       await seedRecords(page, buildSeededAppData());
 
@@ -948,8 +963,9 @@ test.describe('Chart live redraw, forced colours & dual-theme axe gate (Light an
 
     test(`axe [${theme}]: Progress overview and sub-tabs (Strength, Volume, Nutrition)`, async ({
       page,
+      browserName,
     }) => {
-      test.setTimeout(90_000);
+      test.setTimeout(axeTestTimeoutMs(browserName));
       await page.emulateMedia({ colorScheme: theme });
       await seedRecords(page, buildSeededAppData());
 

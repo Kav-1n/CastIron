@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { build } from 'vite';
+import { expectWithinBudget, startLoadSample } from './support/perf-budget';
 import { expect, test } from './support/test';
 
 /**
@@ -107,6 +108,7 @@ test.describe('§16 query budget', () => {
     await page.goto(PAGE_URL);
     await page.waitForFunction(() => 'castironDbE2E' in window);
 
+    const load = startLoadSample();
     const result = await page.evaluate(
       (runs) =>
         (window as unknown as { castironDbE2E: E2EApi }).castironDbE2E.seedAndMeasure({
@@ -130,6 +132,7 @@ test.describe('§16 query budget', () => {
       );
     }
     const timings = best(rounds);
+    const loadPerCore = load.stop();
     await testInfo.attach('db-perf.json', {
       body: JSON.stringify({ ...result, rounds }, null, 2),
       contentType: 'application/json',
@@ -152,7 +155,12 @@ test.describe('§16 query budget', () => {
       expect(timing.rows, `${timing.query} returns rows`).toBeGreaterThan(0);
     }
     for (const timing of budgeted) {
-      expect(timing.p95Ms, `${timing.query} p95`).toBeLessThan(BUDGET_MS);
+      expectWithinBudget(testInfo, {
+        label: `${timing.query} p95`,
+        measuredMs: timing.p95Ms,
+        budgetMs: BUDGET_MS,
+        load: loadPerCore,
+      });
     }
   });
 });

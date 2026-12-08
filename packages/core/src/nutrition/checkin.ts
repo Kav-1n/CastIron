@@ -33,7 +33,7 @@ export const LOW_INTAKE_RULE = {
   minimumLoggedDays: 4,
   consecutiveDays: 14,
 } as const;
-const FIRST_CHECK_IN_MIN_DAYS = 7;
+export const FIRST_CHECK_IN_MIN_DAYS = 7;
 
 /** The first chosen weekday must be at least a week after targets start. A missed date stays due. */
 export function isCheckInDue(input: {
