@@ -7,6 +7,7 @@
  */
 import type { ComponentType } from 'react';
 import type { TableRecord } from '@castiron/core/schema';
+import { HubDeloadBannerSection } from '../progression/DeloadBanner';
 import {
   HubDesktopActiveProgramSection,
   HubDesktopRoutinesSection,
@@ -29,8 +30,9 @@ export interface TrainHubSectionDescriptor {
   readonly Component: ComponentType<{ readonly ctx: TrainHubSectionContext }>;
 }
 
-/** Extra hub sections contributed by B6b-1 (and later B6b-2 deload banner). */
+/** Extra hub sections contributed by B6b-1 and B6b-2 (deload banner). */
 export const EXTRA_HUB_SECTIONS: readonly TrainHubSectionDescriptor[] = [
+  { id: 'deload-banner', order: 5, column: 'full', Component: HubDeloadBannerSection },
   { id: 'up-next', order: 15, column: 'left', Component: HubUpNextSection },
   { id: 'desktop-routines', order: 35, column: 'left', Component: HubDesktopRoutinesSection },
   {

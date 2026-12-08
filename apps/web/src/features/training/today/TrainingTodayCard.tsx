@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Play, Plus, SkipForward } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
-import { isReadOnlyRecord } from '@/db';
+import { isReadOnlyRecord, useSettings } from '@/db';
 import { formatDayHeading, todayDay } from '@/lib/dates';
 import { formatDuration } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
@@ -28,11 +28,13 @@ import { skipProgramDay, startWorkoutFromRoutine } from '../programs/actions';
 import { findUnfittingRoutineSlots } from '../programs/adapt';
 import { resolveUpNext } from '../programs/schedule';
 import { StartRoutineSheet } from '../programs/StartRoutineSheet';
-import { PROGRAM_COPY } from '../progression/copy';
+import { PROGRAM_COPY, type ReadinessScore } from '../progression/copy';
+import { ReadinessPromptSheet } from '../progression/ReadinessPromptSheet';
 import { useActiveProgram, useRoutines } from '../routines/data';
 
 export function TrainingTodayCard() {
   const navigate = useNavigate();
+  const settings = useSettings();
   const activeWorkout = useActiveWorkout();
   const completedWorkouts = useCompletedWorkouts();
   const activeProgram = useActiveProgram();
@@ -49,8 +51,22 @@ export function TrainingTodayCard() {
     readonly routine: TableRecord<'routines'> | null;
     readonly program: TableRecord<'programs'> | null;
     readonly programDayIndex: number | null;
+    readonly readiness: ReadinessScore | null;
     readonly opener: HTMLElement | null;
-  }>({ open: false, routine: null, program: null, programDayIndex: null, opener: null });
+  }>({
+    open: false,
+    routine: null,
+    program: null,
+    programDayIndex: null,
+    readiness: null,
+    opener: null,
+  });
+  const [readinessPromptState, setReadinessPromptState] = useState<{
+    readonly open: boolean;
+    readonly mode: 'scheduled' | 'empty';
+    readonly workoutLabel: string | null;
+    readonly opener: HTMLElement | null;
+  }>({ open: false, mode: 'empty', workoutLabel: null, opener: null });
 
   useEffect(() => {
     if (!activeWorkout) return;
@@ -121,7 +137,10 @@ export function TrainingTodayCard() {
   const nextRoutine = upNext ? (routinesById.get(upNext.routineId) ?? null) : null;
 
   if (activeProgram && upNext && nextRoutine) {
-    const handleStartScheduled = async (opener: HTMLElement | null) => {
+    const startScheduledNow = async (
+      readiness: ReadinessScore | null,
+      opener: HTMLElement | null,
+    ) => {
       if (starting) return;
       const unfitting = findUnfittingRoutineSlots(nextRoutine.exercises, activeGym, lookup);
       if (unfitting.length > 0) {
@@ -130,6 +149,7 @@ export function TrainingTodayCard() {
           routine: nextRoutine,
           program: upNext.program,
           programDayIndex: upNext.programDayIndex,
+          readiness,
           opener,
         });
         return;
@@ -140,6 +160,7 @@ export function TrainingTodayCard() {
           routine: nextRoutine,
           program: upNext.program,
           programDayIndex: upNext.programDayIndex,
+          readiness,
         });
         void navigate({ to: '/train/workout/$id', params: { id: created.id } });
       } catch (err) {
@@ -150,6 +171,20 @@ export function TrainingTodayCard() {
       } finally {
         setStarting(false);
       }
+    };
+
+    const handleStartScheduled = (opener: HTMLElement | null) => {
+      if (starting) return;
+      if (settings.training.readinessPrompt) {
+        setReadinessPromptState({
+          open: true,
+          mode: 'scheduled',
+          workoutLabel: nextRoutine.name,
+          opener,
+        });
+        return;
+      }
+      void startScheduledNow(null, opener);
     };
 
     const handleSkipDay = async () => {
@@ -192,7 +227,7 @@ export function TrainingTodayCard() {
               isDisabled={starting}
               leadingIcon={<Play className="h-4 w-4" />}
               onPress={(e) => {
-                void handleStartScheduled(e.target instanceof HTMLElement ? e.target : null);
+                handleStartScheduled(e.target instanceof HTMLElement ? e.target : null);
               }}
             >
               Start {nextRoutine.name}
@@ -220,6 +255,7 @@ export function TrainingTodayCard() {
           routine={startSheet.routine}
           program={startSheet.program}
           programDayIndex={startSheet.programDayIndex}
+          readiness={startSheet.readiness}
           opener={startSheet.opener}
           onStarted={(workout) => {
             void navigate({ to: '/train/workout/$id', params: { id: workout.id } });
@@ -231,6 +267,20 @@ export function TrainingTodayCard() {
             });
           }}
         />
+
+        <ReadinessPromptSheet
+          isOpen={readinessPromptState.open && readinessPromptState.mode === 'scheduled'}
+          onOpenChange={(open) => {
+            setReadinessPromptState((prev) => ({ ...prev, open }));
+          }}
+          workoutLabel={readinessPromptState.workoutLabel}
+          opener={readinessPromptState.opener}
+          isBusy={starting}
+          onSelect={async (score) => {
+            setReadinessPromptState((prev) => ({ ...prev, open: false }));
+            await startScheduledNow(score, readinessPromptState.opener);
+          }}
+        />
       </Card>
     );
   }
@@ -238,6 +288,19 @@ export function TrainingTodayCard() {
   const last = completedWorkouts[0] ?? null;
   const lastDuration =
     last && last.endedAt !== null ? Math.max(0, (last.endedAt - last.startedAt) / 1000) : 0;
+
+  const startEmptyNow = async (readiness: ReadinessScore | null) => {
+    setStarting(true);
+    try {
+      const created = await startEmptyWorkout({ readiness });
+      void navigate({
+        to: '/train/workout/$id',
+        params: { id: created.id },
+      });
+    } finally {
+      setStarting(false);
+    }
+  };
 
   return (
     <Card title="Today's workout" headerAction={headerAction}>
@@ -257,19 +320,17 @@ export function TrainingTodayCard() {
             variant="primary"
             isDisabled={starting}
             leadingIcon={<Plus className="h-4 w-4" />}
-            onPress={() => {
-              void (async () => {
-                setStarting(true);
-                try {
-                  const created = await startEmptyWorkout();
-                  void navigate({
-                    to: '/train/workout/$id',
-                    params: { id: created.id },
-                  });
-                } finally {
-                  setStarting(false);
-                }
-              })();
+            onPress={(e) => {
+              if (settings.training.readinessPrompt) {
+                setReadinessPromptState({
+                  open: true,
+                  mode: 'empty',
+                  workoutLabel: 'Empty workout',
+                  opener: e.target instanceof HTMLElement ? e.target : null,
+                });
+                return;
+              }
+              void startEmptyNow(null);
             }}
           >
             Start empty workout
@@ -277,6 +338,20 @@ export function TrainingTodayCard() {
           <GymSwitcher />
         </div>
       </div>
+
+      <ReadinessPromptSheet
+        isOpen={readinessPromptState.open && readinessPromptState.mode === 'empty'}
+        onOpenChange={(open) => {
+          setReadinessPromptState((prev) => ({ ...prev, open }));
+        }}
+        workoutLabel={readinessPromptState.workoutLabel}
+        opener={readinessPromptState.opener}
+        isBusy={starting}
+        onSelect={async (score) => {
+          setReadinessPromptState((prev) => ({ ...prev, open: false }));
+          await startEmptyNow(score);
+        }}
+      />
     </Card>
   );
 }

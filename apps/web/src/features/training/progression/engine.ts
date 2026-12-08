@@ -303,6 +303,12 @@ export function computeWorkoutSlotTarget(input: ComputeSlotTargetInput): Workout
   const originKg = resolveBarOriginKg(exercise, pref, settings);
   const availableLoadsKg = resolveDumbbellLoadsKg(exercise, settings);
 
+  // Trailing deload sessions never advance progression or replace the working-load baseline (PG-5).
+  let effectiveHistory = exposures;
+  while (effectiveHistory.length > 0 && effectiveHistory[effectiveHistory.length - 1]?.isDeload) {
+    effectiveHistory = effectiveHistory.slice(0, -1);
+  }
+
   const progInput: ProgressionInput = {
     rule: slot.progression.rule,
     repMin,
@@ -312,7 +318,7 @@ export function computeWorkoutSlotTarget(input: ComputeSlotTargetInput): Workout
     targetRir,
     targetRpe,
     paused: pref?.progressionPaused === true,
-    history: exposures,
+    history: effectiveHistory,
     ...(availableLoadsKg ? { availableLoadsKg } : {}),
   };
 

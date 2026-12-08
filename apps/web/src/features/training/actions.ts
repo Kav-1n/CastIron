@@ -64,7 +64,12 @@ export function setToPutInput(set: TableRecord<'sets'>): PutInput<'sets'> {
  * latest trend bodyweight copied in kg if available, `programId: null`, `programDayIndex: null`, `gymAdapt: null`).
  */
 export async function startEmptyWorkout(
-  options: { readonly name?: string; readonly now?: Date } = {},
+  options: {
+    readonly name?: string;
+    readonly now?: Date;
+    readonly readiness?: 1 | 2 | 3 | 4 | 5 | null;
+    readonly isDeload?: boolean;
+  } = {},
 ): Promise<TableRecord<'workouts'>> {
   const now = options.now ?? new Date();
   const trend = await getLatestTrendWeight();
@@ -78,9 +83,9 @@ export async function startEmptyWorkout(
     routineId: null,
     programId: null,
     programDayIndex: null,
-    isDeload: false,
+    isDeload: options.isDeload ?? false,
     notes: '',
-    readiness: null,
+    readiness: options.readiness ?? null,
     bodyweight: trend ? { value: Number(trend.weightKg.toFixed(2)), unit: 'kg' } : null,
     exercises: [],
     gymAdapt: null,
