@@ -26,6 +26,7 @@ import {
   subscribeTheme,
   type ThemePreference,
 } from '@/lib/theme';
+import { requestUpdateCheck } from '@/lib/updateStatus';
 import { ReadOnlyGuard } from '@/ui/Banner';
 import { Card, ListGroup, ListRowContent } from '@/ui/Card';
 import { SegmentedControl, type SegmentedOption } from '@/ui/RadioGroup';
@@ -98,6 +99,7 @@ export function GeneralSettingsSection() {
   const [persistUndo, setPersistUndo] = useToastPersistence();
 
   const [savedNotice, setSavedNotice] = useState(false);
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const savedTimerRef = useRef<number | null>(null);
   const writeChainRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -148,13 +150,22 @@ export function GeneralSettingsSection() {
     });
 
   const handleCheckUpdate = () => {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-    void navigator.serviceWorker.getRegistration().then((reg) => reg?.update());
+    setUpdateMessage(null);
+    void requestUpdateCheck().then((outcome) => {
+      setUpdateMessage(SETTINGS_COPY.updateCheck[outcome]);
+    });
   };
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex min-h-[20px] items-center justify-end">
+        {/* Always mounted, so a screen reader announces the first message too; empty it takes no space. */}
+        <span
+          role="status"
+          className={`text-[length:var(--text-xs)] font-medium text-fg-muted${updateMessage ? ' mr-3' : ''}`}
+        >
+          {updateMessage}
+        </span>
         {savedNotice ? (
           <span
             role="status"

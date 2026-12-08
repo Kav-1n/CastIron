@@ -8,7 +8,13 @@
  * identifier regexes.
  */
 import { sanitizeLogData, type LogData, type LogLevel, LOG_LEVELS } from '@/lib/log';
-import { SYNC_STATES, type SyncState } from '@/sync';
+import {
+  SYNC_ATTENTION_CODES,
+  SYNC_STATES,
+  type SyncAttentionCode,
+  type SyncState,
+  type SyncStatus,
+} from '@/sync';
 
 const SAFE_HEX_RE = /^[0-9a-f]+$/i;
 const SAFE_CODE_RE = /^[A-Za-z0-9_.:/-]{1,64}$/;
@@ -50,15 +56,7 @@ export interface DiagnosticsSyncSnapshot {
   readonly pendingCount: number;
   readonly foreignCount: number;
   readonly lastSyncAt: number | null;
-  readonly attentionCode:
-    | 'stale_key'
-    | 'quota_exceeded'
-    | 'payload_too_large'
-    | 'clock_skew'
-    | 'bad_request'
-    | 'forbidden'
-    | 'other'
-    | null;
+  readonly attentionCode: SyncAttentionCode | null;
   readonly clock: string | null;
   readonly nodeIdPrefix: string | null;
   readonly kdfDurationMs: number | null;
@@ -94,17 +92,17 @@ export function truncateNodeId(nodeId: string | null | undefined): string | null
   return SAFE_HEX_RE.test(prefix) ? prefix : null;
 }
 
-export function classifySyncAttentionMessage(
-  message: string | null | undefined,
-): DiagnosticsSyncSnapshot['attentionCode'] {
-  if (!message) return null;
-  if (message.includes('reset on another device')) return 'stale_key';
-  if (message.includes('storage is full')) return 'quota_exceeded';
-  if (message.includes('too large to sync')) return 'payload_too_large';
-  if (message.includes('clock differs')) return 'clock_skew';
-  if (message.includes("couldn't read")) return 'bad_request';
-  if (message.includes('blocked this request')) return 'forbidden';
-  return 'other';
+export function resolveSyncAttentionCode(
+  status: Pick<SyncStatus, 'state' | 'message' | 'attentionCode'>,
+): SyncAttentionCode | null {
+  const code = status.attentionCode ?? null;
+  if (code !== null && (SYNC_ATTENTION_CODES as readonly string[]).includes(code)) {
+    return code;
+  }
+  if (status.state === 'needsAttention' || status.message) {
+    return 'other';
+  }
+  return null;
 }
 
 function safeInt(value: number | null | undefined): number | null {
@@ -139,6 +137,11 @@ export function buildDiagnosticsReport(input: DiagnosticsReportInput): string {
   const safeState: SyncState = (SYNC_STATES as readonly string[]).includes(input.sync.state)
     ? input.sync.state
     : 'localOnly';
+  const safeAttentionCode: SyncAttentionCode | null =
+    input.sync.attentionCode !== null &&
+    (SYNC_ATTENTION_CODES as readonly string[]).includes(input.sync.attentionCode)
+      ? input.sync.attentionCode
+      : null;
 
   const safeLogs = input.logs.slice(0, 100).map((row) => ({
     at: safeInt(row.at) ?? 0,
@@ -198,7 +201,7 @@ export function buildDiagnosticsReport(input: DiagnosticsReportInput): string {
       pending: safeInt(input.sync.pendingCount) ?? 0,
       foreign: safeInt(input.sync.foreignCount) ?? 0,
       lastSyncAt: safeInt(input.sync.lastSyncAt),
-      attention: input.sync.attentionCode,
+      attention: safeAttentionCode,
       clock:
         typeof input.sync.clock === 'string' && SAFE_HLC_RE.test(input.sync.clock)
           ? input.sync.clock
