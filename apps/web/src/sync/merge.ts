@@ -12,7 +12,7 @@
 import { SINGLETON_IDS } from '@castiron/core/schema';
 import { enqueueAllSynced } from '../db/account.ts';
 import { afterCommit, bumpTableVersions } from '../db/meta.ts';
-import type { SyncIdentity } from '../db/schema.ts';
+import type { CastironDb, SyncIdentity } from '../db/schema.ts';
 import { postData } from '../lib/broadcast.ts';
 import { log } from '../lib/log.ts';
 import { pullAll, type PullDeps, type PullResult } from './pull.ts';
@@ -43,9 +43,21 @@ export async function dropLocalCheckIns(deps: Pick<PullDeps, 'db'>): Promise<num
 export async function completeMerge(deps: PullDeps, identity: SyncIdentity): Promise<PullResult> {
   const pulled = await pullAll(deps, identity, { replaceSingletons: true });
   if (!pulled.ok) return pulled;
-  const dropped = await dropLocalCheckIns(deps);
-  const queued = await enqueueAllSynced({ withoutRecordSeq: true, now: deps.now() }, deps.db);
-  await setFlag(deps.db, STATE.firstSyncPending, false);
-  log('info', 'sync', 'merge.done', { dropped, queued });
+  await finishMerge(deps.db, deps.now());
   return pulled;
+}
+
+/**
+ * Steps 2 and 3 after the Merge pull: the `checkIns` rule, the enqueue and the flag. `completeMerge` calls it after
+ * its own pull, and the engine after the full resync that replaces a pull a 410 interrupted (`resync`).
+ */
+export async function finishMerge(
+  db: CastironDb,
+  now: number,
+  details: { readonly resync?: true } = {},
+): Promise<void> {
+  const dropped = await dropLocalCheckIns({ db });
+  const queued = await enqueueAllSynced({ withoutRecordSeq: true, now }, db);
+  await setFlag(db, STATE.firstSyncPending, false);
+  log('info', 'sync', 'merge.done', { dropped, queued, ...details });
 }

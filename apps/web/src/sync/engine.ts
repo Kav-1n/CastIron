@@ -17,14 +17,13 @@
  * exists (`sync/index.ts`), so a signed-out visit never downloads them.
  */
 import { LIMITS } from '@castiron/core/sync';
-import { enqueueAllSynced } from '../db/account.ts';
 import { clearKeys } from '../db/keys.ts';
 import { getDb } from '../db/open.ts';
 import type { CastironDb, SyncIdentity } from '../db/schema.ts';
 import { postSync, subscribeSync, type SyncMessage } from '../lib/broadcast.ts';
 import { errorCode, log } from '../lib/log.ts';
 import { getCrypto, type CryptoClient } from './crypto-client.ts';
-import { completeMerge, dropLocalCheckIns } from './merge.ts';
+import { completeMerge, finishMerge } from './merge.ts';
 import { pullAll, retryForeignRows, type PullFailure, type PullResult } from './pull.ts';
 import {
   heldTooLargeCount,
@@ -33,7 +32,7 @@ import {
   type PendingCache,
   type PushDeps,
 } from './push.ts';
-import { clearPendingBatch, getFlag, getIdentity, setFlag, setIdentity, STATE } from './state.ts';
+import { clearPendingBatch, getFlag, getIdentity, setIdentity, STATE } from './state.ts';
 import { defaultLocks, SYNC_LOCK, type LockManagerLike } from './lock.ts';
 import { getSyncStatus, type SyncAttentionCode, type SyncState } from './shared.ts';
 import { publishSyncStatus, setStatusLeader } from './statusShare.ts';
@@ -377,16 +376,8 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       // A full pull is never `purged`; a second `gone` means the account moved under us. Retry later.
       return { ok: false, kind: 'invalid', status: 410 };
     }
-    if (second.ok && merging) await finishMerge(db);
+    if (second.ok && merging) await finishMerge(db, now(), { resync: true });
     return second;
-  }
-
-  /** The rest of `completeMerge` after its pull: the `checkIns` rule, the enqueue and the flag (§5.3). */
-  async function finishMerge(db: CastironDb): Promise<void> {
-    const dropped = await dropLocalCheckIns({ db });
-    const queued = await enqueueAllSynced({ withoutRecordSeq: true, now: now() }, db);
-    await setFlag(db, STATE.firstSyncPending, false);
-    log('info', 'sync', 'merge.done', { dropped, queued, resync: true });
   }
 
   async function runOnce(requested: Mode): Promise<void> {
@@ -471,17 +462,18 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       return;
     }
 
-    attempt = 0;
-    clearRetry();
     if (await getFlag(db, STATE.firstSyncPending)) {
       // Every successful pull finishes a pending Merge (`completeMerge`, or `finishMerge` after a 410), so the flag is
       // set here only if something set it again during the run. The local records are not queued yet, so this is not
-      // "up to date": back off like a failure, so this can never loop at the continuation's pace.
+      // "up to date": back off like a failure, so this can never loop at the continuation's pace. The backoff resets
+      // only below, after a run that really finished, so repeated hits back off exponentially (B16-SYNC, nit 1).
       log('warn', 'sync', 'engine.mergePending');
       await publish(db, { state: 'retrying', lastSyncAt, message: null, attentionCode: null });
       scheduleRetry();
       return;
     }
+    attempt = 0;
+    clearRetry();
     if ((await heldTooLargeCount(db)) > 0) {
       await publish(db, {
         state: 'needsAttention',
@@ -540,7 +532,8 @@ export function createEngine(deps: EngineDeps = {}): Engine {
           await runOnce(next);
         } catch (err) {
           log('error', 'sync', 'engine.runFailed', { error: errorCode(err) });
-          scheduleRetry();
+          // A run that throws after stop() or sign-out must not leave a retry timer behind (B16-SYNC, nit 2).
+          if (active()) scheduleRetry();
           // Without this the status would stay at the run's `syncing` through the backoff (Q3F-1s fix round 2).
           await publishRetrying();
         }
