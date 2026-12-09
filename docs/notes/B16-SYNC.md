@@ -1,0 +1,130 @@
+# B16-SYNC: sync nits, sign-out intent, recovery-kit link, single chunk-error log
+
+- **Branch:** `Kav1n/b16-sync`, base `8a02a8b` (`refs/coord/batch15b`). Worker: Claude Opus.
+- **Sources:** Q3F-1s-check2 (Nit 1, Nit 2, finishMerge), Q3F-1 review m-4 (recheck m-1), Q4 review Q4-BUG-2, R1 review
+  m-1 / K72.
+- **Outcome:** all six items done (a to f). Every behaviour change has a test that fails on the base code and passes on
+  the fix; item c is a move with no behaviour change, covered by the existing tests unchanged.
+
+## Commits
+
+Branch `Kav1n/b16-sync`, from `refs/coord/batch15b` (`8a02a8b`):
+
+| SHA       | Commit                                                                                                      | Items   |
+| --------- | ----------------------------------------------------------------------------------------------------------- | ------- |
+| `cfc958e` | fix(sync): back off exponentially while a Merge stays pending; no retry after stop; move finishMerge to merge.ts | a, b, c |
+| `75fd108` | fix(account): mark sign-out intent only after a sign-out succeeds; recovery-kit link gets a 44 px target    | d, e    |
+| `4ada894` | fix(app): log a failed lazy chunk once through onCaughtError (K72)                                          | f       |
+| `c28875e` | test(e2e): Q4-BUG-2 reflow test runs and passes; drop its exclusion                                         | e       |
+
+This note is the `docs(notes)` commit on top.
+
+## Per item: change and proof
+
+"Base" is the code at `8a02a8b`. For each fail-before proof I saved the fixed file, put the base version back with
+`git show 8a02a8b:<path> > <path>`, ran the new tests, restored the fixed file and checked it with `cmp`.
+
+| Item | Change | Proof (base → fix) |
+|---|---|---|
+| **a. Nit 1** (exponential backoff while a Merge stays pending) | `sync/engine.ts` `runOnce`: `attempt = 0; clearRetry();` now runs only after the `firstSyncPending` check, so a run that ends with the flag set again backs off from the current attempt instead of from zero. | New unit `engine.test.ts` › "backs off exponentially while every run ends with the Merge flag set again (nit 1)": a fetch wrapper sets the flag after the push of the first two runs (the second run gets a new record when its pull answers, since the first run's record is on the server and the Merge queues nothing). With `random` 0.5 the backoff timers are **base `[2000, 2000]` → fix `[2000, 4000]`**; the third run ends `upToDate` with the flag false. |
+| **b. Nit 2** (no retry timer after stop) | `engine.ts` `run()` catch: `if (active()) scheduleRetry();` (`publishRetrying` already checked `active()`). | New unit › "leaves no retry timer when a run throws after stop() (nit 2)": the crypto factory calls `engine.stop()` and throws. **Base: `vi.getTimerCount()` 1 → fix 0.** |
+| **c. finishMerge moved** | `finishMerge(db, now, details = {})` now lives in `sync/merge.ts`. `completeMerge` calls it after its pull (log `merge.done {dropped, queued}`); the engine's 410 path imports it and calls `finishMerge(db, now(), { resync: true })` (log `merge.done {dropped, queued, resync: true}`, as before). `engine.ts` no longer imports `enqueueAllSynced`, `dropLocalCheckIns` or `setFlag`. | No behaviour change. The existing `merge.test.ts`, `engine.test.ts` and `engine.backlog.test.ts` tests pass unchanged (the 410 resync tests cover the engine path, the Merge tests cover `completeMerge`), so no new test was needed. |
+| **d. m-4** (sign-out intent timing) | `flows/ManageFlows.tsx` `SignOutFlow`: `markSignOutIntent()` runs only after `signOut({ removeData: false })` returns ok, before the toast and the navigation to `/account`. A remove-all sign-out sets no mark: it leaves no account, which `/account` shows as local-only and clears the mark for anyway. `flows/AccountFlowPage.tsx`: the mark-on-open effect and its cleanup are gone; instead, any account flow page clears the mark once the identity is signed in, which is where sign-in, sign-up and recover end before they move on (`AccountPage` still clears it when it renders signed in, as before). `signOutIntent.ts`: doc comments only. | New units in `AccountPage.states.test.tsx`: "a 401 while the sign-out flow is open keeps the session-ended warning on /account"; "opening and leaving the sign-out flow without signing out leaves no mark"; "signing in again on an account flow page drops the mark of an earlier sign-out". **Base: 3 fail, 7 pass → fix: 10/10.** The existing "after a sign-out the user chose, shows calm news…" test (the chosen sign-out keeps the calm copy) and "leaving the sign-out flow still signed in drops the mark…" pass unchanged on both. |
+| **e. Q4-BUG-2** (recovery-kit link target) | `AccountPage.tsx`: the "Forgot passphrase? Use recovery kit" `Link` gains `inline-flex min-h-[44px] items-center`; nothing else in the file changed. The class is split over two string lines to stay under 120 characters. `e2e/a11y/reflow.spec.ts`: the Q4-BUG-2 `test.fixme` is now a passing `test` (height and width ≥ 44), and the 390×844 sweep no longer filters the link out. | Box measured by the picture probe: **base 230×17 px → fix 230×44 px** at 390×844 (light and dark); at 320×568 with 200% text the link is one 238×126 px block instead of three inline line boxes, with no horizontal overflow. E2E results below. |
+| **f. K72** (double chunk-error log) | New `apps/web/src/lib/caughtErrors.ts`: `CHUNK_BOUNDARY_MARK` (a symbol), `isMarkedChunkBoundary` and `onCaughtError(error, errorInfo)`, which returns without logging when `errorInfo.errorBoundary` is an instance of a marked class and otherwise calls `console.error(error)`, as React's `defaultOnCaughtError` does. `quietLazy.ts`: marker only, `static readonly [CHUNK_BOUNDARY_MARK] = true` on `ChunkBoundary` (plus its import). `main.tsx`: `createRoot(container, { onCaughtError })`. | New unit `lib/caughtErrors.test.tsx` (5 tests), including a failing `retryableLazy` card in a host boundary rendered with and without the handler. **Base `quietLazy.ts` (no marker): "logs the chunk error once" fails with 2 logs → fix: 5/5.** Browser probe (below): **2 → 1**. |
+
+### Console counts (K72 browser proof)
+
+A throwaway probe (`e2e/zz-b16-probe.spec.ts`, not committed and deleted) aborted `**/assets/NutritionCard-*.js` with
+`internetdisconnected`, opened `/today` with service workers blocked, waited for "Try again" plus 2 s, and listed every
+`console.error`. Desktop Chromium, production builds.
+
+| Build | `TypeError: Failed to fetch dynamically imported module …NutritionCard-….js` | `Failed to load resource: net::ERR_INTERNET_DISCONNECTED` (browser) |
+|---|---|---|
+| Base (batch15b build, before any change in `main.tsx` or `quietLazy.ts`) | **2** | 2 |
+| Fix | **1** | 2 |
+
+The two "Failed to load resource" lines are the browser's own, for the aborted fetch and the one automatic re-import
+(K44); React does not log them.
+
+### Whether the sign-out mark can go
+
+No. The engine still records no sign-out reason: a chosen sign-out and a 401 both leave the identity with
+`signedIn: false`, and `lifecycle.ts` publishes `signedOut` for both (no `reason` field in `SyncIdentity`, the sync
+state or the status). Keep the mark until the identity stores why it was signed out.
+
+## Pictures
+
+`.shots/B16-SYNC/index.html`: before and after side by side, `/account` signed out at 390×844 light and dark and at
+320×568 with 200% text, the link box outlined in magenta (an injected style; the page ran with `bypassCSP`). The before
+pictures were taken on the batch15b build before any `AccountPage.tsx` change was built. The folder also holds the
+measured boxes and the console lists as JSON.
+
+## Checks
+
+Load is the 1-minute load average from `uptime` (8 cores, shared server).
+
+| Command | Result | Load |
+|---|---|---|
+| `npx prettier --check` (13 changed and new files) | clean | ~25 |
+| Added lines over 120 characters | none | n/a |
+| `npm run typecheck` | clean | 27 |
+| `LINT_BASE=8a02a8b npm run lint:changed` (14 files) | clean (a first run found one `await-thenable` in the new nit 2 test; fixed) | 27 |
+| `npx vitest run apps/web/src/sync apps/web/src/features/account apps/web/src/lib/caughtErrors.test.tsx apps/web/src/lib/quietLazy.test.tsx --maxWorkers=2` | 24 files, 354 tests passed | 30 → 42 |
+| `npm run build` | ok | 41 |
+| `npm run check:bundle` | PASS, within the 200 KB gzip budget (12.05 KB headroom) | 41 |
+
+E2E, one spec file per run, `nice -n 10 timeout 1500 npx playwright test e2e/<spec>.spec.ts --project=<p> --workers=1
+--retries=0 --trace=off --reporter=line`, `E2E_PORT=4945`, on the fix build:
+
+| Spec                      | Project          | Passed | Failed | Skipped | Load at start → end |
+| ------------------------- | ---------------- | -----: | -----: | ------: | ------------------- |
+| `account-flows.spec.ts`   | desktop-chromium |      7 |      0 |       0 | 48.8 → 37.5         |
+| `account-safety.spec.ts`  | desktop-chromium |      4 |      0 |       0 | 37.5 → 40.2         |
+| `a11y/reflow.spec.ts`     | desktop-chromium |      6 |      0 |       2 | 40.2 → 40.3         |
+| `chunk-unload.spec.ts`    | desktop-chromium |      3 |      0 |       1 | 40.3 → 42.1         |
+| `nutrition-today.spec.ts` | desktop-chromium |      3 |      0 |       0 | 42.1 → 48.2         |
+| `sync.spec.ts`            | desktop-chromium |      4 |      0 |       1 | 48.2 → 52.3         |
+| `account-flows.spec.ts`   | iphone-webkit    |      7 |      0 |       0 | 52.3 → 53.5         |
+| `a11y/reflow.spec.ts`     | iphone-webkit    |      6 |      0 |       2 | 53.5 → 41.4         |
+
+The Q4-BUG-2 test now runs and passes in both projects. The two reflow skips are the existing `test.fixme` tests for
+Q4-BUG-4 and K56, which are not part of this task. The chunk-unload skip is the WebKit-only unload race on Chromium,
+and the sync skip is the WebKit-only keepalive test on Chromium. Every run passed on its first try, so nothing was
+rerun.
+
+`test-results/` was deleted after the runs.
+
+## Files changed
+
+- `apps/web/src/sync/engine.ts`, `apps/web/src/sync/merge.ts`, `apps/web/src/sync/engine.test.ts`
+- `apps/web/src/features/account/flows/ManageFlows.tsx`, `flows/AccountFlowPage.tsx`, `signOutIntent.ts`,
+  `AccountPage.states.test.tsx`
+- `apps/web/src/features/account/AccountPage.tsx` (the recovery-kit `Link` class only)
+- `apps/web/src/main.tsx`, `apps/web/src/lib/quietLazy.ts` (marker only), new `apps/web/src/lib/caughtErrors.ts` and
+  `caughtErrors.test.tsx`
+- `e2e/a11y/reflow.spec.ts` (the Q4-BUG-2 test and its exclusion only)
+- `docs/notes/B16-SYNC.md`
+
+No account E2E spec needed a change: the only one that checks the intent (`account-flows`, "You're signed out" after a
+chosen sign-out) follows a successful sign-out, which still marks it before `/account` renders.
+
+## Decisions
+
+- **Clear on sign-in, sign-up and recover in `AccountFlowPage`, not `AuthFlows.tsx`.** `AuthFlows.tsx` is outside this
+  task's files. All three flows end signed in while their flow page is still open, so one effect there (clear when the
+  identity is signed in) covers them, and also covers a sign-up that leaves from its recovery-kit step without visiting
+  `/account`.
+- **No mark for a remove-all sign-out.** `/account` clears the mark when no account is left, so setting it would only
+  be undone.
+- **The marker symbol lives in `caughtErrors.ts`**, not `quietLazy.ts`: `main.tsx` imports the handler, and taking the
+  symbol from `quietLazy.ts` would pull the lazy-loading code (now in the `shell-shared` chunk) into the entry chunk.
+  `quietLazy.ts` imports the symbol.
+- **The handler skips every error a `ChunkBoundary` catches**, not only chunk errors: `ChunkBoundary` always hands the
+  error on to the host boundary, which logs it once, so a crash inside a lazy card is still logged exactly once.
+
+## Open issues and follow-ups
+
+- The sign-out mark stays until the engine records the sign-out reason (above). The cross-tab stale-mark path from the
+  Q3F-1 review (sign in again in another tab, then a 401 in this tab before it shows `/account` or an account flow page
+  signed in) remains; `sessionStorage` is per tab.
