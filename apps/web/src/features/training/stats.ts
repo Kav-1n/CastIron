@@ -12,7 +12,6 @@
  *   from `bodyMetrics`; if no weigh-in exists at all, load-based stats are skipped while session
  *   history / `lastCompletedAt` still records.
  */
-import { useMemo } from 'react';
 import {
   type Day,
   type ExerciseId,
@@ -248,6 +247,62 @@ export async function readAllExerciseStats(db: CastironDb = getDb()): Promise<Ex
 }
 
 /**
+ * The stats of one exercise, read through the `[exerciseId+completedAt]` index (an unfinished set has no key) instead
+ * of the whole `sets` table. Equal to `readAllExerciseStats()[exerciseId] ?? null` for the same data: the computation
+ * groups by exercise, and the sets are put in the same id order as `listAll` (PERF-K96b round 2).
+ */
+export async function readExerciseStats(
+  exerciseId: string,
+  db: CastironDb = getDb(),
+): Promise<ExerciseStatsRecord | null> {
+  const [workouts, sets, catalog, custom, bodyMetrics] = await Promise.all([
+    listAll('workouts', db),
+    listByIndex(
+      'sets',
+      '[exerciseId+completedAt]',
+      {
+        between: [
+          [exerciseId, 0],
+          [exerciseId, Number.MAX_SAFE_INTEGER],
+        ],
+      },
+      {},
+      db,
+    ),
+    listCatalogExercises(db),
+    listAll('customExercises', db),
+    listByIndex(
+      'bodyMetrics',
+      '[kind+loggedAt]',
+      {
+        between: [
+          ['weight', 0],
+          ['weight', Number.MAX_SAFE_INTEGER],
+        ],
+      },
+      {},
+      db,
+    ),
+  ]);
+  sets.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const exercises = new Map<string, ExerciseRecord>();
+  for (const row of catalog) exercises.set(row.id, catalogRowToExercise(row));
+  for (const row of custom) {
+    const ex = customRowToExercise(row);
+    exercises.set(ex.id, ex);
+  }
+
+  const all = computeAllExerciseStats({ workouts, sets, exercises, bodyMetrics });
+  return Object.hasOwn(all, exerciseId) ? (all[exerciseId] ?? null) : null;
+}
+
+/** The derived-cache key of {@link readExerciseStats}. */
+export function exerciseStatsKey(exerciseId: string): string {
+  return `${EXERCISE_STATS_KEY}:${exerciseId}`;
+}
+
+/**
  * Reads cached `exerciseStats` outside React.
  * When `exerciseId` is passed, returns that exercise's stats (or `null` when none);
  * when omitted, returns the full `ExerciseStatsMap`.
@@ -277,7 +332,8 @@ export async function getExerciseStats(
 
 /**
  * Stale-while-revalidate React hook for `exerciseStats`.
- * When `exerciseId` is passed, narrows `value` to `ExerciseStatsRecord | null | undefined`;
+ * When `exerciseId` is passed, returns that exercise's stats from {@link readExerciseStats}, cached under its own
+ * key, so a screen that shows one exercise (the logger's inspector) never reads the whole `sets` table (PERF-K96b);
  * when omitted, returns the full `ExerciseStatsMap`.
  */
 export function useExerciseStats(
@@ -289,26 +345,13 @@ export function useExerciseStats(
   exerciseId?: string,
   options: UseDerivedOptions = {},
 ): DerivedState<ExerciseStatsRecord | null> | DerivedState<ExerciseStatsMap> {
-  const state = useDerived(
-    EXERCISE_STATS_KEY,
+  const one = exerciseId !== undefined;
+  const state = useDerived<ExerciseStatsRecord | null | ExerciseStatsMap>(
+    one ? exerciseStatsKey(exerciseId) : EXERCISE_STATS_KEY,
     EXERCISE_STATS_INPUTS,
     calcVersion,
-    (db) => readAllExerciseStats(db),
+    (db) => (one ? readExerciseStats(exerciseId, db) : readAllExerciseStats(db)),
     options,
   );
-
-  return useMemo(() => {
-    if (exerciseId === undefined) return state;
-    const value =
-      state.value === undefined
-        ? undefined
-        : Object.hasOwn(state.value, exerciseId)
-          ? (state.value[exerciseId] ?? null)
-          : null;
-    return {
-      value,
-      status: state.status,
-      stale: state.stale,
-    };
-  }, [exerciseId, state]);
+  return state as DerivedState<ExerciseStatsRecord | null> | DerivedState<ExerciseStatsMap>;
 }
