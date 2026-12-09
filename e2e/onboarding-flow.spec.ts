@@ -459,4 +459,66 @@ test.describe('onboarding lazy step chunk failure (Q3-4-6)', () => {
       await expect(page.getByText(recoveredText)).toBeVisible({ timeout: 20_000 });
     });
   }
+
+  test('[ON-2] (Q3-4-6 / M1) failing profile chunk, going Back, and returning healthy leaves Next enabled with no error card', async ({
+    page,
+  }) => {
+    test.slow();
+    let failChunk = true;
+    await page.route(/\/assets\/ProfileFields-[^/]+\.js/, async (route) => {
+      if (failChunk) {
+        await route.abort('failed');
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.addInitScript(() => {
+      if (!window.sessionStorage.getItem('castiron.onboarding.draft')) {
+        window.sessionStorage.setItem(
+          'castiron.onboarding.draft',
+          JSON.stringify({
+            units: { mass: 'kg', length: 'cm', volume: 'ml', energy: 'kcal' },
+            focus: 'both',
+            numbersLight: false,
+            profile: {
+              equationSex: 'female',
+              birthYear: 1994,
+              birthMonth: 3,
+              heightCm: 168,
+              weightKg: 70,
+              activityPal: 1.55,
+              lifeStage: 'none',
+              confirmedHeightCm: null,
+              confirmedWeightKg: null,
+            },
+            goal: 'lose',
+            ratePctPerWeek: 0.5,
+            goalWeightKg: null,
+            macroPreset: 'balanced',
+            skippedProfile: false,
+            skippedGoal: false,
+            slots: {},
+          }),
+        );
+      }
+    });
+
+    await page.goto('/onboarding/profile');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/focus$/);
+    failChunk = false;
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+
+    await expect(page.getByText('Sex used for the energy equation')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText("This step didn't load")).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled();
+  });
 });

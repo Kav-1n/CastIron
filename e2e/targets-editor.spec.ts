@@ -376,15 +376,75 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
     }
   });
 
-  test('[TG-1] (Q3-4-10) mobile /targets surfaces Your targets above the form with Estimate and Why these numbers', async ({
+  test('[TG-1] (Q3-4-10 / m2) DOM and focus order match visual order on desktop and mobile, with sticky top summary and reachable Save on mobile', async ({
     page,
+    browserName,
   }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
     await seedRecords(page, returningUser());
+
+    // Desktop (1440x900): form (Target mode) precedes Your targets in DOM and keyboard focus order.
+    await page.setViewportSize({ width: 1440, height: 900 });
     await openTargets(page);
-    const previewBox = await page.getByRole('heading', { name: 'Your targets' }).boundingBox();
+    const desktopOrder = await page.evaluate(() => {
+      const headings = Array.from(document.querySelectorAll('h2'));
+      const modeHeading = headings.find((h) => h.textContent.trim() === 'Target mode');
+      const previewHeading = headings.find((h) => h.textContent.trim() === 'Your targets');
+      if (!modeHeading || !previewHeading) return null;
+      const modeRect = modeHeading.getBoundingClientRect();
+      const previewRect = previewHeading.getBoundingClientRect();
+      const formBeforePreview = Boolean(
+        modeHeading.compareDocumentPosition(previewHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      const main = document.querySelector('main');
+      const focusables = main
+        ? Array.from(
+            main.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.getClientRects().length > 0)
+        : [];
+      const modeCard = modeHeading.closest('[data-ui="card"]');
+      const previewCard = previewHeading.closest('[data-ui="card"]');
+      const firstModeIdx = focusables.findIndex((el) => modeCard?.contains(el));
+      const firstPreviewIdx = focusables.findIndex((el) => previewCard?.contains(el));
+      return {
+        formBeforePreview,
+        modeLeftOfPreview: modeRect.left < previewRect.left,
+        firstModeIdx,
+        firstPreviewIdx,
+      };
+    });
+    expect(desktopOrder).not.toBeNull();
+    expect(desktopOrder?.formBeforePreview).toBe(true);
+    expect(desktopOrder?.modeLeftOfPreview).toBe(true);
+    expect(desktopOrder?.firstModeIdx).toBeGreaterThanOrEqual(0);
+    expect(desktopOrder?.firstModeIdx ?? 999).toBeLessThan(desktopOrder?.firstPreviewIdx ?? -1);
+
+    // Keyboard Tab from main enters the form (Target mode), not the right-hand preview column.
+    if (browserName === 'chromium') {
+      await page.locator('main').focus();
+      await page.keyboard.press('Tab');
+      const focusedInForm = await page.evaluate(() => {
+        const modeHeading = Array.from(document.querySelectorAll('h2')).find(
+          (h) => h.textContent.trim() === 'Target mode',
+        );
+        const modeCard = modeHeading?.closest('[data-ui="card"]');
+        return Boolean(modeCard?.contains(document.activeElement));
+      });
+      expect(focusedInForm).toBe(true);
+    }
+
+    // Mobile (390x844): compact sticky summary sits above Target mode; Your targets + Save follow the form.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const summary = page.getByTestId('targets-mobile-summary');
+    await expect(summary).toBeVisible();
+    await expect(summary).toHaveCSS('position', 'sticky');
+    const summaryBox = await summary.boundingBox();
     const modeBox = await page.getByRole('heading', { name: 'Target mode' }).boundingBox();
-    expect(previewBox?.y ?? 9999).toBeLessThan(modeBox?.y ?? 0);
+    const previewBox = await page.getByRole('heading', { name: 'Your targets' }).boundingBox();
+    const detailsBox = await page.getByRole('heading', { name: 'Your details' }).boundingBox();
+    expect(summaryBox?.y ?? 9999).toBeLessThan(modeBox?.y ?? 0);
+    expect(detailsBox?.y ?? 9999).toBeLessThan(previewBox?.y ?? 0);
     await expect(page.getByText(/Formula estimate \(±15%\)|Estimate \(±/i)).toBeVisible();
     await page.getByRole('button', { name: /Why these numbers\?/i }).click();
     await expect(page.getByText(/Resting energy|BMR/i)).toBeVisible();
