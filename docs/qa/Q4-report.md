@@ -1,18 +1,30 @@
 # Castiron — Q4 Performance & Accessibility Report
 
-_Task: Q4 · Date: 2026-12-08 · Base tree: `40e5c47f1b139652b4a91f089e91f27e4326ff76` (batch 14 candidate) · Branch: `Kav1n/q4-perf-a11y`_
+_Task: Q4 · Date: 2026-12-08 · Base tree: `40e5c47f1b139652b4a91f089e91f27e4326ff76` (batch 14 candidate)
+· Branch: `Kav1n/q4-perf-a11y`_
 
 ---
 
 ## 1. Executive Summary & Budget Scorecard (PRD §9, ARCH §16)
 
-A run's pass/fail counts only when started at host 1-minute load `<= 12.00` (`cut -d' ' -f1 /proc/loadavg`). Runs started above `12.00` on the shared build host are marked **`loaded, report only`**; re-run them in a quiet window on the batch 15 candidate via [`scripts/perf/strict-run.sh`](../../scripts/perf/strict-run.sh).
+A run's pass/fail counts only when started at host 1-minute load `<= 12.00` (`cut -d' ' -f1
+/proc/loadavg`). Runs started above `12.00` on the shared build host are marked **`loaded, report
+only`**; re-run them in a quiet window on the batch 15 candidate via
+[`scripts/perf/strict-run.sh`](../../scripts/perf/strict-run.sh).
 
-- **Counted budgets passed:** **3** (Initial JS bundle, Full-catalog food search on Chromium & iPhone WebKit, Heavy-profile IndexedDB queries on all 3 projects)
+- **Counted budgets passed:** **3** (Initial JS bundle, Full-catalog food search on Chromium & iPhone
+  WebKit, Heavy-profile IndexedDB queries on all 3 projects)
 - **Counted budgets failed:** **0** _(plus 1 counted report-only warm-startup finding: `Q4-3`)_
-- **Loaded (report-only) budgets requiring quiet-window strict re-run:** **2** (Lighthouse LCP and Heavy-profile interactions + set persistence — both also surface genuine app defects `Q4-1` and `Q4-2` / `K68`)
-- **Highest host load at start of a counted run:** **`10.72`** (`perf:search desktop-chromium`; all counted runs started at `8.28–10.72`)
-- **Accessibility:** Static token contrast gate **480/480 PASS**, `tokens.css` byte-identical to `docs/design/tokens.css`, **`e2e/a11y --repeat-each=3 --trace=off` PASS (`399 passed, 42 skipped, 0 failed, 0 flaky` in `48.0m` / `~16.0 min` CI time added across all 3 projects; `+147` tests, `1383 → 1530`)**, **3 new app defects** filed as `test.fixme()` (`Q4-BUG-1`, `Q4-BUG-2`, `Q4-BUG-3`), **1 known item** marked `test.fixme()` (`K56`).
+- **Loaded (report-only) budgets requiring quiet-window strict re-run:** **2** (Lighthouse LCP and
+  Heavy-profile interactions + set persistence — both also surface genuine app defects `Q4-1` and `Q4-2`
+  / `K68`)
+- **Highest host load at start of a counted run:** **`10.72`** (`perf:search desktop-chromium`; all
+  counted runs started at `8.28–10.72`)
+- **Accessibility:** Static token contrast gate **480/480 PASS**, `tokens.css` byte-identical to
+  `docs/design/tokens.css`, **`e2e/a11y --repeat-each=3 --trace=off` PASS (`399 passed, 42 skipped, 0
+  failed, 0 flaky` in `48.0m` / `~16.0 min` CI time added across all 3 projects; `+147` tests, `1383 →
+  1530`)**, **3 new app defects** filed as `test.fixme()` (`Q4-BUG-1`, `Q4-BUG-2`, `Q4-BUG-3`), **1 known
+  item** marked `test.fixme()` (`K56`).
 
 | Budget (PRD §9 / ARCH §16) | Target | Measured (median / p95) | Status | Load at start | Tool |
 |---|---|---|---|---|---|
@@ -32,19 +44,39 @@ A run's pass/fail counts only when started at host 1-minute load `<= 12.00` (`cu
 ## 2. Measurement Environment, Versions & Limits
 
 ### Machine & Tooling
-- **Host:** `orca-server` (Google Cloud VM, AC-equivalent mains), Linux `7.0.0-1021-gcp` (`Ubuntu 24.04.1 LTS`, `x86_64`)
+- **Host:** `orca-server` (Google Cloud VM, AC-equivalent mains), Linux `7.0.0-1021-gcp` (`Ubuntu 24.04.1
+  LTS`, `x86_64`)
 - **CPU / RAM:** `AMD EPYC 7B13`, 8 vCPUs (8 cores × 1 thread), `31 GiB` RAM (`0 B` swap)
 - **Runtime:** Node `v26.14.0`, npm `11.21.3`
-- **Browsers:** Playwright `1.65.2` — Chromium `159.0.8154.6` (`chromium-1255`, Google Chrome for Testing) and Playwright WebKit (`webkit-2388`)
-- **Lighthouse:** `lighthouse@13.7.0` + `chrome-launcher@1.2.3` (both Apache-2.0; `npm run audit` clean of high/critical advisories)
-- **Catalog build for perf runs:** `source: "full"`, `release: "2026-10-29"` (`13,390` generic foods / `517.8 KB` Brotli, `903` exercises / `105.5 KB` Brotli, `1,000` UPC shards / `433,627` items, `7,776` EFF words, `15,914` blocklist entries). Restored to `source: "fixtures"` (`200` foods, `142` exercises) before a11y E2E runs.
+- **Browsers:** Playwright `1.65.2` — Chromium `159.0.8154.6` (`chromium-1255`, Google Chrome for
+  Testing) and Playwright WebKit (`webkit-2388`)
+- **Lighthouse:** `lighthouse@13.7.0` + `chrome-launcher@1.2.3` (both Apache-2.0; `npm run audit` clean
+  of high/critical advisories)
+- **Catalog build for perf runs:** `source: "full"`, `release: "2026-10-29"` (`13,390` generic foods /
+  `517.8 KB` Brotli, `903` exercises / `105.5 KB` Brotli, `1,000` UPC shards / `433,627` items, `7,776`
+  EFF words, `15,914` blocklist entries). Restored to `source: "fixtures"` (`200` foods, `142` exercises)
+  before a11y E2E runs.
 - **Base commit measured:** `40e5c47f1b139652b4a91f089e91f27e4326ff76`
 
 ### Known Measurement Limits
-1. **Shared host load:** During the 23:20–23:50 UTC window, ~11 parallel worker runs kept host load between `25` and `40` on 8 cores. `perf:search`, `perf:queries`, and Chromium `perf:startup` ran in a quieter dip (`8.28–10.72`, counted); `perf:lcp` (`25.86–32.43`) and `perf:interactions` (`32.94–40.44`) ran under heavy contention and are explicitly marked `loaded, report only`.
-2. **Local Node static server vs production edge (Cloudflare Workers / Caddy):** `apps/server/src/node.ts` serves static assets over HTTP/1.1 **without gzip/Brotli compression**. On cold `/today` loads, Lighthouse transferred `537.3 KB` of uncompressed JS across ~44 chunks instead of `185.63 KB` gzipped over HTTP/2. Cold LCP on Cloudflare Workers (HTTP/2 + Brotli) will be significantly lower, though cold hydration and lazy Today-card waterfalls remain worth optimizing (`Q4-1`).
-3. **Playwright Linux WebKit vs physical iPhone Safari:** Playwright WebKit (`webkit-2388` on Linux) is ~3–4× slower than Chromium under host contention (K24), lacks CoreText/Metal compositing, Dynamic Island safe-area insets, iOS virtual keyboard `visualViewport` physics, real camera autofocus, Taptic `<input switch>`, and real iOS IndexedDB `Blob` storage (K30). Real-device verification is tracked in [`docs/qa/iphone-checklist.md`](./iphone-checklist.md).
-4. **No browser throttling on WebKit:** Playwright WebKit does not expose CDP CPU throttling; 4× CPU throttling is measured on Chromium only (informational).
+1. **Shared host load:** During the 23:20–23:50 UTC window, ~11 parallel worker runs kept host load
+   between `25` and `40` on 8 cores. `perf:search`, `perf:queries`, and Chromium `perf:startup` ran in a
+   quieter dip (`8.28–10.72`, counted); `perf:lcp` (`25.86–32.43`) and `perf:interactions`
+   (`32.94–40.44`) ran under heavy contention and are explicitly marked `loaded, report only`.
+2. **Local Node static server vs production edge (Cloudflare Workers / Caddy):**
+   `apps/server/src/node.ts` serves static assets over HTTP/1.1 **without gzip/Brotli compression**.
+   On cold `/today` loads, Lighthouse transferred `537.3 KB` of uncompressed JS across ~44 chunks
+   (pipelined over HTTP/1.1's 6 parallel connections) instead of `185.63 KB` gzipped over HTTP/2.
+   Cold LCP on Cloudflare Workers (HTTP/2 + Brotli) is expected to be significantly lower
+   (unverified until first deploy; `K12`), though cold hydration and lazy Today-card waterfalls
+   remain worth optimizing (`Q4-1`).
+3. **Playwright Linux WebKit vs physical iPhone Safari:** Playwright WebKit (`webkit-2388` on Linux) is
+   ~3–4× slower than Chromium under host contention (K24), lacks CoreText/Metal compositing, Dynamic
+   Island safe-area insets, iOS virtual keyboard `visualViewport` physics, real camera autofocus, Taptic
+   `<input switch>`, and real iOS IndexedDB `Blob` storage (K30). Real-device verification is tracked in
+   [`docs/qa/iphone-checklist.md`](./iphone-checklist.md).
+4. **No browser throttling on WebKit:** Playwright WebKit does not expose CDP CPU throttling; 4× CPU
+   throttling is measured on Chromium only (informational).
 
 ---
 
@@ -52,9 +84,10 @@ A run's pass/fail counts only when started at host 1-minute load `<= 12.00` (`cu
 
 ### Single quiet-window strict pass (batch 15 candidate)
 ```bash
-E2E_PORT=4964 scripts/heavy.sh timeout 7200 scripts/perf/strict-run.sh --require-quiet
+E2E_PORT=4964 scripts/heavy.sh timeout 7200 scripts/perf/strict-run.sh
 ```
-_(Omit `--require-quiet` to run regardless of load; restores fixture bundles automatically on exit.)_
+_(Enforces host load `<= 12.00` by default via `--require-quiet`; pass `--allow-loaded` for a
+report-only dry run. Restores fixture bundles automatically on exit.)_
 
 ### Individual commands
 ```bash
@@ -97,9 +130,11 @@ scripts/heavy.sh timeout 3600 npm run e2e -- e2e/a11y --repeat-each=3 --trace=of
 
 ### 4.1 Initial JS Bundle & Lazy Chunks (`check:bundle`, `perf:chunks`)
 
-- **Initial route JS:** **`185.63 KB` gzip** (`14.37 KB` headroom under `200 KB` budget), **44 initial JS chunks**, **0 Zod or table-schema modules** in the initial route, acyclic `shell-shared` graph.
+- **Initial route JS:** **`185.63 KB` gzip** (`14.37 KB` headroom under `200 KB` budget), **44 initial JS
+  chunks**, **0 Zod or table-schema modules** in the initial route, acyclic `shell-shared` graph.
 - **Lazy JS chunks:** **263 chunks**, `2,576.39 KB` raw / `841.43 KB` gzip.
-- **WASM assets:** **1 asset** (`zxing_reader.wasm`), `924.13 KB` raw / `402.59 KB` gzip (loaded lazily on `/food/$day/scan` inside `barcode.worker`).
+- **WASM assets:** **1 asset** (`zxing_reader.wasm`), `924.13 KB` raw / `402.59 KB` gzip (loaded lazily
+  on `/food/$day/scan` inside `barcode.worker`).
 
 Top lazy assets by gzip size (full catalog build; raw JSON in `test-results/q4/chunks.json`):
 
@@ -121,7 +156,9 @@ Top lazy assets by gzip size (full catalog build; raw JSON in `test-results/q4/c
 
 ### 4.2 Lighthouse LCP on `/today` (`perf:lcp`, Full Catalog, 5 Runs/Case × 2 Sets)
 
-Both sets ran through `scripts/heavy.sh` against the production full-catalog build served by `apps/server/src/node.ts` (`E2E_PORT=4964`). Run 1 started at load `25.86`, Run 2 at load `32.43` (**loaded, report only**).
+Both sets ran through `scripts/heavy.sh` against the production full-catalog build served by
+`apps/server/src/node.ts` (`E2E_PORT=4964`). Run 1 started at load `25.86`, Run 2 at load `32.43`
+(**loaded, report only**).
 
 | Case | Run 1 Med LCP | Run 2 Med LCP | Run1 vs Run2 Diff | Run 1/2 p95 LCP | FCP (R1/R2) | TBT (R1/R2) | CLS | JS Xfer | LCP Element |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
@@ -130,13 +167,18 @@ Both sets ran through `scripts/heavy.sh` against the production full-catalog bui
 | **B-cold** (iPhone 15 Pro, 4G, 1× CPU) | `7,071.9 ms` | `7,303.8 ms` | **3.2% (≤ 10%)** | `7,125 / 11,823 ms` | `995 / 962 ms` | `2,044 / 1,240 ms` | `0.01` | `537.3 KB` | Today Nutrition card `<p>` (`— kcal · — P...`) |
 | **B-warm** (iPhone 15 Pro, 4G, 1× CPU, SW) | `204.8 ms` | `199.8 ms` | **2.4% (≤ 10%)** | `221 / 232 ms` | `40 / 55 ms` | `2.0 / 1.5 ms` | `0.00` | `0.0 KB` | Today notice `<p>` (low-intake notice) |
 
-- **Repeatability:** At 1× CPU (`B-cold` 3.2%, `B-warm` 2.4%), Run 1 and Run 2 medians agree well within the 10% target. At 4× CPU (`A-cold` 35.8%, `A-warm` 37.2%), shared-host load contention (`25.86 → 32.43`) amplified variance and requires a quiet-window run via `scripts/perf/strict-run.sh`.
+- **Repeatability:** At 1× CPU (`B-cold` 3.2%, `B-warm` 2.4%), Run 1 and Run 2 medians agree well within
+  the 10% target. At 4× CPU (`A-cold` 35.8%, `A-warm` 37.2%), shared-host load contention (`25.86 →
+  32.43`) amplified variance and requires a quiet-window run via `scripts/perf/strict-run.sh`.
 - **CLS:** `0.00–0.01` across all 40 Lighthouse runs on `/today` (well within Google's `0.1` good threshold).
-- **Warm vs Cold:** Warm SW-cached loads easily clear `< 2.0 s` on both profiles (`~200 ms` on Case B, `622–990 ms` on Case A). Cold loads hit `~7.1–7.3 s` even at 1× CPU (`Q4-1`).
+- **Warm vs Cold:** Warm SW-cached loads easily clear `< 2.0 s` on both profiles (`~200 ms` on Case B,
+  `622–990 ms` on Case A). Cold loads hit `~7.1–7.3 s` even at 1× CPU (`Q4-1`).
 
 ### 4.3 Food Search on Full Catalog (`perf:search`, 13,390 Foods, 240 Queries)
 
-All queries executed through the production `search.worker` protocol against the served `foods-generic.*.json` bundle (`source: "full"`, `13,390` items; 240 realistic queries: 1-char prefixes, partial words, multi-word phrases, typos, brand-like terms).
+All queries executed through the production `search.worker` protocol against the served
+`foods-generic.*.json` bundle (`source: "full"`, `13,390` items; 240 realistic queries: 1-char prefixes,
+partial words, multi-word phrases, typos, brand-like terms).
 
 | Project | Load at start | Status | Index Build | p50 | **p95** (budget `< 50 ms`) | Max | Mean |
 |---|---:|---|---:|---:|---:|---:|---:|
@@ -145,7 +187,9 @@ All queries executed through the production `search.worker` protocol against the
 
 ### 4.4 Heavy-Profile IndexedDB Queries (`perf:queries`, 50 Runs Each, All 3 Projects)
 
-Seeded via B4a's two-year heavy generator: `14,978` `diaryEntries`, `20,064` `sets`, `418` `workouts`, `2,190` `waterLogs`, `755` `bodyMetrics`, `24` `dayStatus`. Seed times: Chromium `3.3 s`, iPhone WebKit `8.6 s`, Desktop WebKit `9.1 s`. All three runs started at **counted** host load (`8.28–9.05`).
+Seeded via B4a's two-year heavy generator: `14,978` `diaryEntries`, `20,064` `sets`, `418` `workouts`,
+`2,190` `waterLogs`, `755` `bodyMetrics`, `24` `dayStatus`. Seed times: Chromium `3.3 s`, iPhone WebKit
+`8.6 s`, Desktop WebKit `9.1 s`. All three runs started at **counted** host load (`8.28–9.05`).
 
 | Query | Category | Rows | Chromium p50 / **p95** | iPhone WebKit p50 / **p95** | Desktop WebKit p50 / **p95** | Verdict (`< 50 ms`) |
 |---|---|---:|---:|---:|---:|---|
@@ -174,7 +218,12 @@ Measured from `navigationStart` (`performance.timeOrigin`) to Today displaying s
 
 ### 4.6 Heavy-Profile Interactions & Set Persistence (`perf:interactions`, 20 Runs Each)
 
-All full-catalog interaction runs started at high host load (`32.94–40.44`) and are **`loaded, report only`**. For reference, an earlier fixture smoke run of `desktop-chromium` 1× CPU at load `19.65` recorded all 5 UI interactions comfortably under `100 ms` (`tickSet` `40 ms`, `logRecentFood` `48 ms`, `switchTabs` `56 ms`, `openAddFood` `64 ms`, `openNumberPad` `32 ms`), while `tickSet (IDB persist)` was already **`1,680.6 ms` p50 / `2,009.2 ms` p95**, confirming the persistence bottleneck (`Q4-2` / `K68`) is independent of host load.
+All full-catalog interaction runs started at high host load (`32.94–40.44`) and are **`loaded, report
+only`**. For reference, an earlier fixture smoke run of `desktop-chromium` 1× CPU at load `19.65`
+recorded all 5 UI interactions comfortably under `100 ms` (`tickSet` `40 ms`, `logRecentFood` `48 ms`,
+`switchTabs` `56 ms`, `openAddFood` `64 ms`, `openNumberPad` `32 ms`), while `tickSet (IDB persist)` was
+already **`1,680.6 ms` p50 / `2,009.2 ms` p95**, confirming the persistence bottleneck (`Q4-2` / `K68`)
+is independent of host load.
 
 | Interaction (`< 100 ms` budget) | Chromium 1× (load `32.94`) p50 / p95 | Chromium 4× CPU info (load `37.36`) p50 / p95 | iPhone WebKit (load `40.44`) p50 / p95 | Desktop WebKit (load `36.55`) p50 / p95 |
 |---|---:|---:|---:|---:|
@@ -185,7 +234,9 @@ All full-catalog interaction runs started at high host load (`32.94–40.44`) an
 | `openAddFood` (`/today → Add Food`) | `112.0` / `240.0 ms` | `336.0` / `552.0 ms` | `881.0` / `1,237.0 ms` | `334.0` / `969.0 ms` |
 | `openNumberPad` (390×844 coarse) | `32.0` / `48.0 ms` | `128.0` / `200.0 ms` | `570.0` / `1,013.0 ms` | `299.0` / `613.0 ms` |
 
-_\*WebKit measures `event.timeStamp → 2nd rAF after expect(firstSwitch).toBeChecked()`; because the set checkbox is controlled by Dexie `useLiveQuery`, WebKit's `tickSet (UI)` includes the `K68` persistence wait, whereas Chromium's Event Timing API reports only the browser click-to-paint frame (`40 / 72 ms`)._
+_\*WebKit measures `event.timeStamp → 2nd rAF after expect(firstSwitch).toBeChecked()`; because the set
+checkbox is controlled by Dexie `useLiveQuery`, WebKit's `tickSet (UI)` includes the `K68` persistence
+wait, whereas Chromium's Event Timing API reports only the browser click-to-paint frame (`40 / 72 ms`)._
 
 ---
 
@@ -203,8 +254,10 @@ _\*WebKit measures `event.timeStamp → 2nd rAF after expect(firstSwitch).toBeCh
 ### Documented 44×44 px Target-Size Exemptions (`reflow.spec.ts`)
 1. **Inline prose links (`<p><a>`, `<li><a>`)** — WCAG 2.5.8 Inline exemption (inline text links inside sentences).
 2. **Visually hidden `.sr-only` controls (`≤ 2×2 px`)** — screen-reader-only skip/helper nodes, not pointer targets.
-3. **Overlaid switch `<input type="checkbox" switch>`** — measured via its interactive `<label>` / hit-area wrapper (`44×44 px` container), matching how users tap the control.
-4. **Non-exempt real failure:** `/account` standalone link `"Forgot passphrase? Use recovery kit"` (`230×17 px`) — filed as **`Q4-BUG-2`** (`test.fixme()`).
+3. **Overlaid switch `<input type="checkbox" switch>`** — measured via its interactive `<label>` /
+   hit-area wrapper (`44×44 px` container), matching how users tap the control.
+4. **Non-exempt real failure:** `/account` standalone link `"Forgot passphrase? Use recovery kit"`
+   (`230×17 px`) — filed as **`Q4-BUG-2`** (`test.fixme()`).
 
 ---
 
@@ -212,11 +265,28 @@ _\*WebKit measures `event.timeStamp → 2nd rAF after expect(firstSwitch).toBeCh
 
 ### Performance Findings
 
-| ID | Severity | Area | Finding & Evidence | Owner / Tracking |
-|---|---|---|---|---|
-| **Q4-1** | High | Performance (LCP) | Cold `/today` LCP on simulated 4G is **`7,072–7,304 ms`** on Case B (1× CPU, 3.2% variance across 2×5 runs) and **`7,278–11,344 ms`** on Case A (4× CPU, loaded) vs `< 2,000 ms` budget. Warm SW-cached loads pass comfortably (`200–205 ms` Case B, `622–990 ms` Case A). Root causes: (1) `apps/server/src/node.ts` serves static assets uncompressed (`537.3 KB` JS over the wire vs `185.63 KB` gzip) over HTTP/1.1 (~44 initial chunks × 562.5 ms RTT); (2) cold LCP waits for boot + Dexie `getBootSnapshot()` + lazy Today-card chunks (`TodayCardEntry`). | **B3** (Node static gzip/Brotli compression) + **U1 / P2b** (initial chunk count / Today first-paint waterfall); re-measure quiet via `scripts/perf/strict-run.sh` and at first Cloudflare deploy (`K12`) |
-| **Q4-2** | High | Performance / Reliability (TR-3) | On the 2-year heavy profile (`20,064` sets), completing/uncompleting a set takes **`1,856.5 ms` p50 / `2,305.7 ms` p95** on Chromium 1× (and `989 / 2,073 ms` on iPhone WebKit; `3,020 / 11,628 ms` at 4× CPU) to persist to IndexedDB vs the `< 100 ms` PRD §9 / TR-3 requirement. Root cause: `WorkoutLoggerPage` mounts `<LoggerDeloadBanner>` → `useDeloadBannerState()` (`apps/web/src/features/training/progression/deload.ts:541`), which subscribes to `useLiveQuery(() => listAll('sets'), [])` — triggering a full 20,064-row IndexedDB table scan on every single set mutation — alongside per-tick logger history recomputation. | **K68** (`Kav1n/k68-tick-commit`, in review: deload banner reads only its window's sets; logger history panel stops recomputing per tick). Re-verify in batch 15 via `scripts/perf/strict-run.sh`. |
-| **Q4-3** | Medium | Performance (Startup) | Report-only warm `/today` startup (`perf:startup`, 10 visits, `navigationStart` to `kcal` rendered) exceeded `1,000 ms` at p95 on **counted** `desktop-chromium` (load `8.55`): p50 `684.5 ms`, **p95 `1,163.2 ms`** (and loaded `iphone-webkit` at load `12.43`: p50 `860 ms`, p95 `1,301 ms`). Warm reloads re-execute React boot, IndexedDB `getBootSnapshot()` + separate live queries, and lazy Today-card mounts. | **U1 / B4a** (Today warm hydration & lazy card mount overhead); re-verify on batch 15 via `scripts/perf/strict-run.sh` |
+- **`Q4-1` (High, Performance / LCP):** Cold `/today` LCP on simulated 4G is **`7,072–7,304 ms`**
+  on Case B (1× CPU, 3.2% variance across 2×5 runs) and **`7,278–11,344 ms`** on Case A (4× CPU,
+  loaded) vs `< 2,000 ms` budget. Warm SW-cached loads pass comfortably (`200–205 ms` Case B,
+  `622–990 ms` Case A). Root causes: (1) `apps/server/src/node.ts` serves static assets uncompressed
+  (`537.3 KB` JS over the wire vs `185.63 KB` gzip) over HTTP/1.1 (~44 initial chunks sharing
+  HTTP/1.1's 6 parallel connections at 562.5 ms simulated RTT); Cloudflare Workers (HTTP/2 + Brotli)
+  is expected to lower transfer time significantly (unverified until first deploy; `K12`); (2) cold
+  LCP waits for boot + Dexie `getBootSnapshot()` + lazy Today-card chunks (`TodayCardEntry`).
+  Owners: **B3** (Node static gzip/Brotli compression) + **U1 / P2b** (initial chunk count / Today
+  first-paint waterfall); re-measure quiet via `scripts/perf/strict-run.sh` and at `K12`.
+- **`Q4-2` (High, Performance / TR-3):** On the 2-year heavy profile (`20,064` sets), completing a
+  set takes **`1,856.5 ms` p50 / `2,305.7 ms` p95** on Chromium 1× (`989 / 2,073 ms` iPhone WebKit;
+  `3,020 / 11,628 ms` at 4× CPU) to persist to IndexedDB vs the `< 100 ms` PRD §9 / TR-3 budget.
+  Root cause: `WorkoutLoggerPage` mounts `<LoggerDeloadBanner>` -> `useDeloadBannerState()`
+  (`apps/web/src/features/training/progression/deload.ts:541`), subscribing to
+  `useLiveQuery(() => listAll('sets'), [])` and triggering a full 20,064-row scan per set mutation
+  alongside per-tick logger history recomputation. Owner: **K68** (`Kav1n/k68-tick-commit`).
+- **`Q4-3` (Medium, Performance / Startup):** Report-only warm `/today` startup (`perf:startup`, 10
+  visits, `navigationStart` to `kcal` rendered) exceeded `1,000 ms` at p95 on **counted**
+  `desktop-chromium` (load `8.55`): p50 `684.5 ms`, **p95 `1,163.2 ms`** (loaded `iphone-webkit` at
+  load `12.43`: p50 `860 ms`, p95 `1,301 ms`). Warm reloads re-execute React boot, IndexedDB
+  `getBootSnapshot()` + live queries, and lazy Today-card mounts. Owner: **U1 / B4a**.
 
 ### New Accessibility Defects (`test.fixme()` in `e2e/a11y/`)
 
@@ -240,4 +310,9 @@ _\*WebKit measures `event.timeStamp → 2nd rAF after expect(firstSwitch).toBeCh
 
 ## 7. Real-iPhone Follow-Up
 
-Automated checks on Linux Playwright WebKit cannot verify physical iOS hardware, VoiceOver, Dynamic Type (`-apple-system-body`), Switch/Voice Control, standalone safe areas, Wake Lock, `<input switch>` haptics, camera autofocus, Argon2id timing on Apple Silicon, or real iOS IndexedDB `Blob` storage. The complete 35-item physical-device protocol is documented in [`docs/qa/iphone-checklist.md`](./iphone-checklist.md) for the coordinator to schedule with the user.
+Automated checks on Linux Playwright WebKit cannot verify physical iOS hardware, VoiceOver, Dynamic
+Type (`-apple-system-body`), Switch/Voice Control, standalone safe areas, Wake Lock,
+`<input switch>` haptics, camera autofocus, Argon2id timing on Apple Silicon, or real iOS IndexedDB
+`Blob` storage. The complete 53-item physical-device protocol is documented in
+[`docs/qa/iphone-checklist.md`](./iphone-checklist.md) for the coordinator to schedule with the
+user.
