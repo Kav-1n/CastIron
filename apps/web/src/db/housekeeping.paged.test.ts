@@ -91,7 +91,7 @@ describe('purgeTombstones (PERF-K96)', () => {
 
   it('keeps a candidate restored or queued in the outbox between the scan and the delete', async () => {
     const expired = await seedTombstones(EXPIRED, T0, 'b');
-    const [restoredId, queuedId] = [expired[3], expired[600]];
+    const [restoredId, queuedId] = [expired[3], expired[4]];
     if (restoredId === undefined || queuedId === undefined) throw new Error('missing ids');
 
     // Just before the purge's first delete transaction (the only read-write one with recordSeq in its scope), another
