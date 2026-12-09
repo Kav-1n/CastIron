@@ -406,9 +406,16 @@ describe('stop aborts the request in flight (K42)', () => {
 });
 
 describe('backoff after a Merge left pending and after a run that throws (B16-SYNC)', () => {
-  /** Settles promise chains and fake-indexeddb until `done` holds (no timers advance). */
+  /** Real-time bound of one {@link until} wait; the test timeout is 20 s. */
+  const UNTIL_MS = 10_000;
+  /**
+   * Settles promise chains and fake-indexeddb until `done` holds or {@link UNTIL_MS} of real time pass (no timers
+   * advance). WebCrypto and fake-indexeddb take no fixed number of turns, so a turn count is no bound under load.
+   * `performance` is not faked, and `vi.waitFor` is not used because it advances fake timers (the backoff delays).
+   */
   async function until(done: () => boolean, info?: () => string): Promise<void> {
-    for (let i = 0; i < 50 && !done(); i += 1) await settle();
+    const deadline = performance.now() + UNTIL_MS;
+    while (!done() && performance.now() < deadline) await settle();
     expect(done(), info?.()).toBe(true);
   }
 
