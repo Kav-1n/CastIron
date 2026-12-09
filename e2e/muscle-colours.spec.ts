@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { finishWorkout } from './support/finish';
 import { seedRecords } from './support/seed';
 import { expect, test } from './support/test';
 import { EX, day, sessions, settingsRow, uuid } from './fixtures/progress/records';
@@ -323,7 +324,8 @@ test.describe('MM-1 muscle map colours and colour keys', () => {
       if (isDesktop) {
         await assertRolesMapColours(page, 'main', expected);
       }
-      await page.getByRole('button', { name: /^Finish$/i }).click();
+      // Planned sets are still undone, so Finish asks first (Q3-3-4); the helper confirms it.
+      await finishWorkout(page);
       await assertRolesMapColours(page, '[role="dialog"]', expected);
     });
   }
