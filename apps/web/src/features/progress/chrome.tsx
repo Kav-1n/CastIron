@@ -87,7 +87,7 @@ export type ProgressSection = 'overview' | 'strength' | 'volume' | 'nutrition';
 const SECTIONS: readonly { id: ProgressSection; to: string; label: string }[] = [
   { id: 'overview', to: '/progress', label: COPY.nav.overview },
   { id: 'strength', to: '/progress/strength', label: COPY.nav.strength },
-  { id: 'volume', to: '/progress/volume', label: COPY.nav.volume },
+  { id: 'volume', to: '/progress/volume', label: COPY.nav.volumePill },
   { id: 'nutrition', to: '/progress/nutrition', label: COPY.nav.nutrition },
 ];
 

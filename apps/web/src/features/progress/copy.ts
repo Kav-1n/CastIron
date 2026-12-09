@@ -65,6 +65,7 @@ export const COPY = {
     overview: 'Overview',
     strength: 'Strength Score',
     volume: 'Volume & Freshness',
+    volumePill: 'Volume',
     nutrition: 'Nutrition',
     targets: 'Targets',
   },
