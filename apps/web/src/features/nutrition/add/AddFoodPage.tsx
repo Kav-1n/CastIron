@@ -680,6 +680,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
       }
     };
     centerLink(true);
+    let settledScrollY = window.scrollY;
     const handles = askAiScrollTimers.current;
     window.cancelAnimationFrame(handles.f1);
     window.cancelAnimationFrame(handles.f2);
@@ -687,11 +688,13 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     handles.f1 = window.requestAnimationFrame(() => {
       handles.f2 = window.requestAnimationFrame(() => {
         centerLink(true);
+        settledScrollY = window.scrollY;
       });
     });
     handles.t = window.setTimeout(() => {
-      if (document.activeElement === link || document.activeElement === document.body) {
-        centerLink(document.activeElement !== link);
+      // n1: re-centre only if the user neither scrolled away nor moved focus (incl. to document.body).
+      if (document.activeElement === link && window.scrollY === settledScrollY) {
+        centerLink(false);
       }
     }, 150);
   }, [focusAskAi, stateKey]);

@@ -158,7 +158,7 @@ export function MacroSummary({
       onChange={(next) => {
         onShowRemainingChange(next === 'remaining');
       }}
-      className="w-full @[19rem]:w-auto"
+      className="w-full @[16rem]:w-auto"
     />
   ) : null;
 
@@ -167,7 +167,7 @@ export function MacroSummary({
       data-testid="macro-summary"
       className={`@container flex flex-col gap-3 ${className}`.trim()}
     >
-      <div className="flex flex-col gap-3 @[19rem]:flex-row @[19rem]:items-center">
+      <div className="flex flex-col gap-3 @[16rem]:flex-row @[16rem]:items-center">
         {numbersLight ? null : (
           <div className="flex shrink-0 flex-col items-center gap-2">
             <EnergyRing
@@ -202,7 +202,7 @@ export function MacroSummary({
         </div>
       </div>
       {displayControl ? (
-        <div className="flex w-full @[19rem]:justify-end">{displayControl}</div>
+        <div className="flex w-full @[16rem]:justify-end">{displayControl}</div>
       ) : null}
     </div>
   );

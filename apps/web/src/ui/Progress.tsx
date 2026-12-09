@@ -177,6 +177,12 @@ export function EnergyRing({
     centerLabel.length >= 10 || centerValue.length >= 6
       ? 'text-[0.6875rem]'
       : 'text-[length:var(--text-xs)]';
+  // B16 m2: split long Consumed labels ("/ 2,200 kcal") onto two lines so both ends clear the inner arc.
+  const splitIdx = centerLabel.length >= 11 ? centerLabel.lastIndexOf(' ') : -1;
+  const labelLines =
+    splitIdx > 0
+      ? ([centerLabel.slice(0, splitIdx), centerLabel.slice(splitIdx + 1)] as const)
+      : null;
 
   return (
     <div
@@ -214,14 +220,31 @@ export function EnergyRing({
         ].join(' ')}
       >
         <span
-          className={`max-w-full whitespace-nowrap font-bold leading-tight tabular-nums text-fg ${valueTextClass}`}
+          data-ring-value=""
+          className={[
+            'max-w-full whitespace-nowrap font-bold tabular-nums text-fg',
+            labelLines ? 'leading-none' : 'leading-tight',
+            valueTextClass,
+          ].join(' ')}
         >
           {centerValue}
         </span>
         <span
-          className={`max-w-full whitespace-nowrap leading-tight text-fg-muted ${labelTextClass}`}
+          data-ring-label=""
+          className={
+            labelLines
+              ? 'max-w-full text-[0.625rem] leading-[1.05] text-fg-muted'
+              : `max-w-full whitespace-nowrap leading-tight text-fg-muted ${labelTextClass}`
+          }
         >
-          {centerLabel}
+          {labelLines ? (
+            <>
+              {labelLines[0]} <br />
+              {labelLines[1]}
+            </>
+          ) : (
+            centerLabel
+          )}
         </span>
       </div>
     </div>
