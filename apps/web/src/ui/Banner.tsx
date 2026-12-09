@@ -12,8 +12,15 @@ const VARIANT_STYLES: Readonly<Record<BannerVariant, string>> = {
   wellbeing: 'border-l-line-control bg-surface-sunken text-fg',
 };
 
-function BannerIcon({ variant }: { readonly variant: BannerVariant }) {
-  const cls = 'mt-0.5 h-5 w-5 shrink-0 [grid-area:icon]';
+function BannerIcon({
+  variant,
+  hasDismiss = false,
+}: {
+  readonly variant: BannerVariant;
+  readonly hasDismiss?: boolean;
+}) {
+  const align = hasDismiss ? 'min-[360px]:mt-0.5 max-[359px]:self-center' : 'mt-0.5';
+  const cls = `${align} h-5 w-5 shrink-0 [grid-area:icon]`;
   switch (variant) {
     case 'warning':
       return <AlertTriangle className={cls} aria-hidden="true" />;
@@ -69,7 +76,7 @@ export function Banner({
 
   return (
     <div role={role} data-ui="banner" className={baseClass}>
-      <BannerIcon variant={variant} />
+      <BannerIcon variant={variant} hasDismiss={Boolean(onDismiss)} />
       <div
         data-ui="banner-body"
         className="flex min-w-0 flex-col gap-2 break-words [grid-area:body]"
@@ -82,7 +89,7 @@ export function Banner({
         <IconButton
           aria-label="Dismiss notice"
           onPress={onDismiss}
-          className="-my-1 -mr-2 [grid-area:dismiss]"
+          className="min-[360px]:-my-1 -mr-2 [grid-area:dismiss] max-[359px]:self-center"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </IconButton>

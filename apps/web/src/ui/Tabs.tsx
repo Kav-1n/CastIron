@@ -133,7 +133,14 @@ export function TabList<T extends object>({ className = '', ...rest }: TabListPr
 
     const onScroll = () => {
       updateOverflow();
-      if (!settlingSelection && Math.abs(list.scrollLeft - lastProgrammaticScroll) > 1) {
+      if (userScrolled || settlingSelection) return;
+      // Ignore a browser scroll clamp when content shrinks (e.g. text-size drop, RR-1).
+      const maxScroll = Math.max(0, list.scrollWidth - list.clientWidth);
+      if (lastProgrammaticScroll > maxScroll + 1 && list.scrollLeft >= maxScroll - 2) {
+        lastProgrammaticScroll = list.scrollLeft;
+        return;
+      }
+      if (Math.abs(list.scrollLeft - lastProgrammaticScroll) > 1) {
         userScrolled = true;
         cancelFrames();
       }

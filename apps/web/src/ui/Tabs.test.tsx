@@ -9,16 +9,20 @@ function mockHorizontalOverflow(
   tabs: HTMLElement[],
   { clientWidth, tabWidth }: { readonly clientWidth: number; readonly tabWidth: number },
 ) {
+  let currentTabWidth = tabWidth;
   let currentScrollLeft = 0;
-  const scrollWidth = tabs.length * tabWidth;
+  const maxScroll = () => Math.max(0, tabs.length * currentTabWidth - clientWidth);
 
   Object.defineProperty(list, 'clientWidth', { configurable: true, get: () => clientWidth });
-  Object.defineProperty(list, 'scrollWidth', { configurable: true, get: () => scrollWidth });
+  Object.defineProperty(list, 'scrollWidth', {
+    configurable: true,
+    get: () => tabs.length * currentTabWidth,
+  });
   Object.defineProperty(list, 'scrollLeft', {
     configurable: true,
     get: () => currentScrollLeft,
     set: (value: number) => {
-      currentScrollLeft = Math.max(0, Math.min(scrollWidth - clientWidth, value));
+      currentScrollLeft = Math.max(0, Math.min(maxScroll(), value));
     },
   });
 
@@ -36,13 +40,13 @@ function mockHorizontalOverflow(
 
   tabs.forEach((tab, index) => {
     tab.getBoundingClientRect = () => {
-      const left = index * tabWidth - currentScrollLeft;
+      const left = index * currentTabWidth - currentScrollLeft;
       return {
         left,
-        right: left + tabWidth,
+        right: left + currentTabWidth,
         top: 0,
         bottom: 44,
-        width: tabWidth,
+        width: currentTabWidth,
         height: 44,
         x: left,
         y: 0,
@@ -50,6 +54,13 @@ function mockHorizontalOverflow(
       };
     };
   });
+
+  return {
+    setTabWidth(nextWidth: number) {
+      currentTabWidth = nextWidth;
+      currentScrollLeft = Math.max(0, Math.min(maxScroll(), currentScrollLeft));
+    },
+  };
 }
 
 describe('ui/Tabs overflow cues and active-tab scrolling (Q3-2-12)', () => {
@@ -260,5 +271,43 @@ describe('ui/Tabs overflow cues and active-tab scrolling (Q3-2-12)', () => {
     const recentRect = screen.getByRole('tab', { name: 'Recent' }).getBoundingClientRect();
     expect(recentRect.left).toBeGreaterThanOrEqual(36);
     expect(recentRect.right).toBeLessThanOrEqual(280 - 36);
+  });
+
+  it('ignores a browser scroll clamp when content shrinks so later growth still reveals the tab (RR-1)', () => {
+    render(
+      <Tabs selectedKey="quick" onSelectionChange={() => undefined}>
+        <TabList aria-label="Ways to add food">
+          <Tab id="search">Search</Tab>
+          <Tab id="recent">Recent</Tab>
+          <Tab id="frequent">Frequent</Tab>
+          <Tab id="mine">Mine</Tab>
+          <Tab id="quick">Quick</Tab>
+        </TabList>
+        <TabPanel id="search">Search</TabPanel>
+        <TabPanel id="recent">Recent</TabPanel>
+        <TabPanel id="frequent">Frequent</TabPanel>
+        <TabPanel id="mine">Mine</TabPanel>
+        <TabPanel id="quick">Quick</TabPanel>
+      </Tabs>,
+    );
+
+    const list = screen.getByRole('tablist', { name: 'Ways to add food' });
+    const tabs = screen.getAllByRole('tab');
+    const overflow = mockHorizontalOverflow(list, tabs, { clientWidth: 280, tabWidth: 120 });
+    fireEvent(window, new Event('resize'));
+    expect(list.scrollLeft).toBe(320);
+
+    // Content shrinks (e.g. text-size drop): browser clamps scrollLeft to new max (70) and fires scroll.
+    overflow.setTabWidth(70);
+    expect(list.scrollLeft).toBe(70);
+    fireEvent.scroll(list);
+
+    // Content grows back: because no user scroll occurred, resize must reveal Quick again.
+    overflow.setTabWidth(120);
+    fireEvent(window, new Event('resize'));
+    expect(list.scrollLeft).toBe(320);
+    const quickRect = screen.getByRole('tab', { name: 'Quick' }).getBoundingClientRect();
+    expect(quickRect.left).toBeGreaterThanOrEqual(0);
+    expect(quickRect.right).toBeLessThanOrEqual(280);
   });
 });
