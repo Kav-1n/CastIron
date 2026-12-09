@@ -213,3 +213,80 @@ Full JSON in `.shots/B16-UIKIT2-fix/before/measurements.json` and `.shots/B16-UI
 | `e2e/a11y/reflow.spec.ts` | desktop-chromium | 20.15 | 5 | 0 | 3 | `23.1s` (existing `test.fixme`) |
 
 `test-results/` and temporary scratch scripts were deleted after the runs; `.shots/B16-UIKIT2-fix/` is kept.
+
+## Fix round 2
+
+- **Source:** `docs/notes/B16-UIKIT2-recheck.md` (`0b80268`, verdict PASS WITH NITS: 1 minor `RR-1`, 1 nit `RR-n1`).
+- **Scope:** fixed both `RR-1` and `RR-n1` with fail-before proofs on `0b80268`, before/after screenshots in
+  `.shots/B16-UIKIT2-fix2/index.html`, and full targeted verification.
+
+### Outcome per item
+
+- **RR-1 (minor, `apps/web/src/ui/Tabs.tsx`, `Tabs.test.tsx`, `e2e/ui-kit.spec.ts`):** ignored browser scroll clamps
+  in `onScroll`: when `lastProgrammaticScroll > maxScroll + 1` and `list.scrollLeft >= maxScroll - 2`, `onScroll`
+  updates `lastProgrammaticScroll = list.scrollLeft` and returns without latching `userScrolled`. Chose the clamp
+  check over gating on `pointerdown`/`touchstart`/`wheel`/`keydown` because it directly models the shrink-clamp cause
+  in 5 lines with no extra listeners, and keeps R-2 working for scrollbar drags, momentum scrolling, accessibility
+  tools, and synthetic scroll tests. Added a unit test in `Tabs.test.tsx` (shrink `scrollWidth`, fire `scroll`, grow
+  back, fire `resize`, assert `Quick` revealed; passed 5 consecutive runs) and an E2E test in `e2e/ui-kit.spec.ts`
+  (`390x844`, `200% -> Quick -> 130% -> 200%`, passing on both `desktop-chromium` and `iphone-webkit`). R-2 and R-m4
+  tests remain green.
+- **RR-n1 (nit, `apps/web/src/ui/Banner.tsx`, `e2e/ui-kit.spec.ts`):** on dismissible banners, applied
+  `min-[360px]:mt-0.5 max-[359px]:self-center` on `BannerIcon` and `min-[360px]:-my-1 -mr-2 max-[359px]:self-center`
+  on the dismiss `IconButton` (leaving non-dismissible banners and all `>= 360 px` rules untouched). At `320x568`
+  `200%` the dismiss `X` centre `y` now equals the icon centre `y` with `0.0 px` delta on both engines (down from
+  `10 px`), while keeping `0` mid-word breaks, DOM/focus order `icon -> body -> Dismiss notice`, and exact `8a02a8b`
+  boxes at `390x844` `100%`. Extended the R-1 banner E2E test with the `<= 1 px` centre-y check.
+
+### Files changed (vs `0b80268`)
+
+- `apps/web/src/ui/Tabs.tsx`, `apps/web/src/ui/Tabs.test.tsx`
+- `apps/web/src/ui/Banner.tsx`
+- `e2e/ui-kit.spec.ts`
+- `docs/notes/B16-UIKIT2.md`
+
+### Measurements (before `0b80268` -> after)
+
+Full JSON and side-by-side pairs in `.shots/B16-UIKIT2-fix2/index.html`.
+
+- **RR-1** `/food/<today>/add` tab list `390x844` (`iphone-webkit`, `200% -> Quick -> 130% -> 200%`):
+  before `scrollLeft 107/375`, `Quick` at `502..626` (`268 px` past `listRight 358`, hidden);
+  after `scrollLeft 375/375`, `Quick` at `234..358` (fully visible inside `32..358`).
+- **RR-n1** `/today` banner `320x568` `200%` (identical on `desktop-chromium` and `iphone-webkit`):
+  before icon `67,896 40x40` (`cy 915.5`), dismiss `227,884 44x44` (`cy 905.5`), delta `10 px`;
+  after icon `67,894 40x40` (`cy 913.5`), dismiss `227,892 44x44` (`cy 913.5`), delta `0 px`, banner `32,867 256x794`.
+- **390x844 100%** `/today` banner (`desktop-chromium`):
+  banner `16,301 358x181`, icon `35,316 20x20`, title `67,314 242x24`, dismiss `321,310 44x44` (exact match to
+  `8a02a8b` and `0b80268`).
+
+### Fail-before proofs (against untouched `0b80268`)
+
+- **RR-1 unit (`Tabs.test.tsx`, load `6.72`):** FAIL (`1 failed / 4 passed`, `expected 70 to be 320`); PASS after fix.
+- **RR-1 & RR-n1 E2E (`e2e/ui-kit.spec.ts -g "RR-1|R-1"`, `desktop-chromium`, load `6.72`):** FAIL (`2 failed`:
+  RR-1 `scrollLeft 105`, `tabRight 627 > 359`; RR-n1 `iconCenterY 293.5` vs `dismissCenterY 283.5`, delta `10 > 1`).
+- **RR-1 & RR-n1 E2E (`e2e/ui-kit.spec.ts -g "RR-1|R-1"`, `iphone-webkit`, load `6.59`):** FAIL (`2 failed`:
+  RR-1 `scrollLeft 107`, `tabRight 625.7 > 359`; RR-n1 `iconCenterY 293.5` vs `dismissCenterY 283.5`, delta `10 > 1`).
+
+### Fix-round-2 checks (1-minute load average from `/proc/loadavg`)
+
+| Command | Load | Result |
+|---|---:|---|
+| `df -h /` | — | `16G` free (`>= 10G`) |
+| `npx prettier --check` (4 changed code/test files) | — | PASS |
+| Added lines `> 120` chars (`git diff 0b80268` + note) | — | 0 |
+| `npm run typecheck` | 7.59 | PASS |
+| `LINT_BASE=8a02a8b npm run lint:changed` (11 files) | 6.82 | PASS (0 errors/warnings) |
+| `vitest run --maxWorkers=2` (`Tabs.test.tsx`, `Banner.test.tsx`) | 6.15 | PASS (`2 files, 7/7`, `1.64s`) |
+| `vitest run --maxWorkers=2 src/ui/Tabs.test.tsx -t "RR-1"` (5x) | 5.90–6.15 | PASS (`5/5` consecutive runs) |
+| `npm run build` | 5.90 | PASS |
+| `npm run check:bundle` | 5.90 | PASS (`187.76 KB` gzip, `12.24 KB` headroom) |
+
+#### Fix-round-2 E2E specs (`nice -n 10 --workers=1 --retries=0 --trace=off`, one spec per run)
+
+| Spec | Project | Load | Passed | Failed | Skipped | Notes |
+|---|---|---:|---:|---:|---:|---|
+| `e2e/ui-kit.spec.ts` | desktop-chromium | 4.77 | 7 | 0 | 0 | `15.2s` (RR-1 + RR-n1 + R-1 + R-2) |
+| `e2e/ui-kit.spec.ts` | iphone-webkit | 5.46 | 7 | 0 | 0 | `19.5s` (RR-1 + RR-n1 + R-1 + R-2) |
+| `e2e/nutrition-add.spec.ts` | iphone-webkit | 6.08 | 6 | 0 | 0 | `12.8s` |
+
+`test-results/` and temporary scratch scripts were deleted; `.shots/B16-UIKIT2-fix2/` is kept.
