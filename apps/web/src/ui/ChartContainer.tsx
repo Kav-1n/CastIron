@@ -193,6 +193,7 @@ export function ChartContainer<R extends string = string>({
           axes: [
             {
               stroke: axisColor,
+              space: 80,
               grid: { stroke: gridColor, width: 1 },
               values: (_u, splits) =>
                 splits.map((v) => {

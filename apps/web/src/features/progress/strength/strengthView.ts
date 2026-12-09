@@ -11,6 +11,7 @@ import {
 import type { Anchor } from '@castiron/core/schema';
 import { addDays, dateFromDay, type Day } from '@/lib/dates';
 import { COPY, LEVEL_LABELS } from '../copy';
+import { shortDayLabel } from '../dates';
 import type { StrengthRange } from '../search';
 import type { StrengthGap, StrengthPoint } from './strengthHistory';
 
@@ -143,6 +144,7 @@ export function buildStrengthChart(
   return { labels, values, summary, hasScore: scored.length > 0 };
 }
 
-export function weekEndLabel(day: Day, locale?: string): string {
-  return weekLabel(day, locale, true);
+/** A history-table date: "Dec 6" within the current year, "Dec 6, 2025" for a past year (Q3-3-29). */
+export function weekEndLabel(day: Day, today: Day, locale?: string): string {
+  return shortDayLabel(day, today, locale);
 }

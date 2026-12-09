@@ -3,7 +3,6 @@ import { useMemo } from 'react';
 import { kgToLb, roundKg, roundLb } from '@castiron/core/units';
 import { useSettings } from '@/db';
 import { useExercise, useExerciseStats, type ExerciseRecord } from '@/features/training';
-import { dateFromDay } from '@/lib/dates';
 import { formatDistance, formatDuration, formatMass, formatNumber } from '@/lib/format';
 import { Card } from '@/ui/Card';
 import { ChartContainer } from '@/ui/ChartContainer';
@@ -21,6 +20,7 @@ import {
   useToday,
 } from '../chrome';
 import { COPY } from '../copy';
+import { shortDayLabel } from '../dates';
 import {
   DEFAULT_EXERCISE_METRIC,
   DEFAULT_STRENGTH_RANGE,
@@ -322,8 +322,8 @@ function MetricChart({
   const chart = useMemo(() => {
     const from = rangeStart(range, today);
     const shown = sessions.filter((s) => from === null || s.day >= from).reverse();
-    const fmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
-    const labels = shown.map((s) => fmt.format(dateFromDay(s.day)));
+    // Short ticks ("Sep 14"; the year only for a past year) so the axis labels never run together (Q3-3-12).
+    const labels = shown.map((s) => shortDayLabel(s.day, today, locale));
     const values = shown.map((s) => {
       if (timed)
         return s.bestDurationSec === null ? null : Math.round((s.bestDurationSec / 60) * 10) / 10;
@@ -394,6 +394,7 @@ function SessionsTable({
   const settings = useSettings();
   const unit = settings.units.mass;
   const locale = useLocale();
+  const today = useToday();
   if (sessions.length === 0) {
     return (
       <Card title={COPY.exercise.sessionsTitle} headingLevel={2}>
@@ -401,7 +402,6 @@ function SessionsTable({
       </Card>
     );
   }
-  const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
   const best = (s: ExerciseSession): string => {
     if (timed)
       return s.bestDurationSec === null ? '—' : formatDuration(s.bestDurationSec, 'countdown');
@@ -421,7 +421,8 @@ function SessionsTable({
           {
             id: 'date',
             header: COPY.exercise.colDate,
-            cell: (row) => dateFmt.format(dateFromDay(row.day)),
+            // content.md §2: "Nov 30" within this year, "Nov 30, 2025" otherwise (as on the chart above).
+            cell: (row) => shortDayLabel(row.day, today, locale),
           },
           {
             id: 'workout',

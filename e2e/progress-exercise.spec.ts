@@ -97,6 +97,87 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+test('[Q3-3-12] at 390 px the chart dates are short and the x-axis labels never run together', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'reads the uPlot canvas pixels on desktop-chromium');
+  test.slow();
+  const bench = sessions(BENCH_PROGRESSION);
+  await seedRecords(page, {
+    settings: [settingsRow({ sex: 'male' })],
+    bodyMetrics: [weighIn(-30, 80)],
+    workouts: bench.workouts,
+    sets: bench.sets,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(BENCH_PATH);
+  await waitForCatalogReady(page);
+  await expect(page.getByText(/across 5 sessions/)).toBeVisible({ timeout: 20_000 });
+
+  // The chart's labels, read from its data table: "Nov 3" (content.md §2), never "Nov 3, 2026" within this year.
+  const toggle = page.getByRole('button', { name: /show data table/i }).first();
+  await toggle.click();
+  const grid = page.getByRole('grid', { name: /e1RM over time data table/i });
+  await expect(grid).toBeVisible();
+  const labels = (await grid.getByRole('rowheader').allTextContents()).map((t) => t.trim());
+  expect(labels).toHaveLength(5);
+  const thisYear = String(new Date().getFullYear());
+  for (const label of labels) expect(label).not.toContain(`, ${thisYear}`);
+  // The Sessions table below uses the same short dates.
+  await expect(page.getByRole('grid', { name: 'Sessions' })).not.toContainText(`, ${thisYear}`);
+  await page
+    .getByRole('button', { name: /hide data table/i })
+    .first()
+    .click();
+  await expect(page.locator('[data-ui="chart-canvas"] .uplot canvas').first()).toBeVisible();
+
+  // Ink runs in the x-axis label band of the canvas: two labels that touch merge into one run wider than any label.
+  const result = await page.evaluate((texts) => {
+    const root = document.querySelector('[data-ui="chart-canvas"] .uplot');
+    const canvas = root?.querySelector('canvas');
+    const over = root?.querySelector('.u-over');
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !over || !ctx) return null;
+    const dpr = canvas.width / canvas.getBoundingClientRect().width;
+    const canvasRect = canvas.getBoundingClientRect();
+    const plotBottom = (over.getBoundingClientRect().bottom - canvasRect.top) * dpr;
+    const top = Math.ceil(plotBottom + 12 * dpr);
+    const { data } = ctx.getImageData(0, top, canvas.width, canvas.height - top);
+    const rows = canvas.height - top;
+    const ink: boolean[] = [];
+    for (let x = 0; x < canvas.width; x++) {
+      let any = false;
+      for (let y = 0; y < rows && !any; y++) any = (data[(y * canvas.width + x) * 4 + 3] ?? 0) > 40;
+      ink.push(any);
+    }
+    // Runs of inked columns, joined across gaps narrower than 6 CSS px (the spaces inside one label).
+    const runs: number[] = [];
+    let start = -1;
+    let lastInk = -1;
+    for (let x = 0; x < ink.length; x++) {
+      if (!ink[x]) continue;
+      if (start === -1) start = x;
+      else if (x - lastInk > 6 * dpr) {
+        runs.push((lastInk - start + 1) / dpr);
+        start = x;
+      }
+      lastInk = x;
+    }
+    if (start !== -1) runs.push((lastInk - start + 1) / dpr);
+    const measure = document.createElement('canvas').getContext('2d');
+    if (!measure) return null;
+    measure.font =
+      '12px system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
+    const widest = Math.max(...texts.map((t) => measure.measureText(t).width));
+    return { runs, widest };
+  }, labels);
+  expect(result, 'the chart canvas was not found').not.toBeNull();
+  if (result === null) return;
+  expect(result.runs.length, JSON.stringify(result)).toBeGreaterThan(1);
+  expect(Math.max(...result.runs), JSON.stringify(result)).toBeLessThanOrEqual(result.widest + 3);
+});
+
 test('[PR-2] an exercise with no sessions and an unknown id show a plain state, not a crash', async ({
   page,
 }) => {
