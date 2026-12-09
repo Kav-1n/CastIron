@@ -153,7 +153,10 @@ function CalendarBody({
                   width={CELL}
                   height={CELL}
                   rx={3}
-                  style={{ fill: cell.count > 0 ? 'var(--muscle-3)' : 'var(--muscle-0)' }}
+                  style={{
+                    fill:
+                      cell.count > 0 ? 'var(--calendar-day-active)' : 'var(--calendar-day-empty)',
+                  }}
                   stroke="var(--border-subtle)"
                   strokeWidth={0.5}
                 />

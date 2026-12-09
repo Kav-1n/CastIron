@@ -29,6 +29,7 @@ import {
   MUSCLE_MAP_STAGE_STYLE,
   MUSCLE_MAP_SVG_STYLE,
 } from './muscle-map/layout';
+import './MuscleMapLegend.css';
 
 export interface MuscleMapProps {
   readonly mode?: 'roles' | 'heat';
@@ -68,6 +69,19 @@ const HEAT_SWATCH_TOKENS = [
   'var(--muscle-3)',
   'var(--muscle-4)',
 ] as const;
+
+const SWATCH_BASE_CLASS = [
+  'inline-block h-3.5 w-3.5 shrink-0 rounded-[3px]',
+  'border border-[var(--muscle-stroke)]',
+].join(' ');
+
+const PRIMARY_SWATCH_CLASS = `${SWATCH_BASE_CLASS} bg-[var(--muscle-primary)]`;
+const SECONDARY_SWATCH_CLASS = `${SWATCH_BASE_CLASS} bg-[var(--muscle-secondary)]`;
+
+const HEAT_LEGEND_CLASS = [
+  'flex flex-wrap items-center justify-center',
+  'gap-x-2 gap-y-1 text-[length:var(--text-xs)] text-fg-muted',
+].join(' ');
 
 function MuscleMapFiguresPlaceholder() {
   return (
@@ -176,7 +190,7 @@ function MuscleMapView({
                 <span
                   aria-hidden="true"
                   data-muscle-swatch="primary"
-                  className="inline-block h-3.5 w-3.5 shrink-0 rounded-[3px] border border-[var(--muscle-stroke)] bg-[var(--muscle-primary)]"
+                  className={PRIMARY_SWATCH_CLASS}
                 />
                 Primary:
               </span>
@@ -191,7 +205,7 @@ function MuscleMapView({
                 <span
                   aria-hidden="true"
                   data-muscle-swatch="secondary"
-                  className="inline-block h-3.5 w-3.5 shrink-0 rounded-[3px] border border-[var(--muscle-stroke)] bg-[var(--muscle-secondary)]"
+                  className={SECONDARY_SWATCH_CLASS}
                 />
                 Secondary:
               </span>
@@ -204,18 +218,14 @@ function MuscleMapView({
       ) : null}
 
       {showLegend && mode === 'heat' ? (
-        <div
-          aria-hidden="true"
-          data-muscle-legend="heat"
-          className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[length:var(--text-xs)] text-fg-muted"
-        >
+        <div aria-hidden="true" data-muscle-legend="heat" className={HEAT_LEGEND_CLASS}>
           <span className="whitespace-nowrap">No sets</span>
           <span className="inline-flex max-w-full flex-wrap items-center gap-1">
             {HEAT_SWATCH_TOKENS.map((token, tier) => (
               <span
                 key={token}
                 data-muscle-heat-swatch={String(tier)}
-                className="inline-block h-[14px] w-[14px] shrink-0 rounded-[3px] border border-[var(--muscle-stroke)]"
+                className={SWATCH_BASE_CLASS}
                 style={{ backgroundColor: token }}
               />
             ))}

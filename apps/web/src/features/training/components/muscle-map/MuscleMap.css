@@ -1,7 +1,7 @@
 /*
- * MuscleMap styling — semantic muscle tokens only (no hard-coded hex),
- * no hatching/patterns, two-tone selection/hover/focus halo rings, and
- * system-colour forced-colors support (including heat and VolumeDetail legend swatches).
+ * Lazy-loaded SVG canvas styling for `MuscleMap` — semantic muscle tokens only
+ * (no hard-coded hex), no hatching/patterns, two-tone selection/hover/focus halo rings,
+ * and system-colour forced-colors support. Legend swatch rules live in `../MuscleMapLegend.css`.
  */
 
 [data-ui='muscle-map'] {
@@ -42,29 +42,14 @@
   stroke-width: 2.5;
 }
 
-[data-ui='muscle-map'] [data-muscle-swatch='primary'] {
-  background-color: var(--muscle-map-primary);
-  border-color: var(--muscle-stroke);
-}
-
-[data-ui='muscle-map'] [data-muscle-swatch='secondary'] {
-  background-color: var(--muscle-map-secondary);
-  border-color: var(--muscle-stroke);
-}
-
 @media (forced-colors: active) {
   [data-ui='muscle-map'] {
     forced-color-adjust: none;
   }
 
-  /* Restore normal forced-colors text rendering for labels and legend copy. */
-  [data-ui='muscle-map'] figcaption,
-  [data-ui='muscle-map'] [data-muscle-legend] {
+  /* Restore normal forced-colors text rendering for figure captions. */
+  [data-ui='muscle-map'] figcaption {
     forced-color-adjust: auto;
-  }
-
-  [data-ui='muscle-map'] [data-muscle-swatch] {
-    forced-color-adjust: none;
   }
 
   /* Roles mode: idle = thin CanvasText outline; primary = solid Highlight fill;
@@ -141,54 +126,5 @@
   [data-ui='muscle-map'] g[data-muscle]:focus-visible path {
     stroke: CanvasText;
     stroke-width: 2.5;
-  }
-
-  /* Roles legend swatches match map fills/outlines verbatim in forced colours. */
-  [data-ui='muscle-map'] [data-muscle-swatch='primary'] {
-    background-color: Highlight;
-    border-color: CanvasText;
-    border-width: 1.5px;
-  }
-
-  [data-ui='muscle-map'] [data-muscle-swatch='secondary'] {
-    background-color: Canvas;
-    border-color: Highlight;
-    border-width: 2.5px;
-  }
-
-  /* Heat legend swatches (built-in MuscleMap heat key & Progress Volume legend) mirror tiers 0–4. */
-  [data-ui='muscle-map'] [data-muscle-heat-swatch],
-  [data-testid='volume-legend'] [data-muscle-heat-swatch] {
-    forced-color-adjust: none;
-  }
-
-  [data-ui='muscle-map'] [data-muscle-heat-swatch='0'],
-  [data-testid='volume-legend'] [data-muscle-heat-swatch='0'] {
-    background: Canvas !important;
-    border: 1px solid CanvasText !important;
-  }
-
-  [data-ui='muscle-map'] [data-muscle-heat-swatch='1'],
-  [data-testid='volume-legend'] [data-muscle-heat-swatch='1'] {
-    background: Canvas !important;
-    border: 2.5px solid Highlight !important;
-  }
-
-  [data-ui='muscle-map'] [data-muscle-heat-swatch='2'],
-  [data-testid='volume-legend'] [data-muscle-heat-swatch='2'] {
-    background: GrayText !important;
-    border: 1px solid CanvasText !important;
-  }
-
-  [data-ui='muscle-map'] [data-muscle-heat-swatch='3'],
-  [data-testid='volume-legend'] [data-muscle-heat-swatch='3'] {
-    background: LinkText !important;
-    border: 2px solid CanvasText !important;
-  }
-
-  [data-ui='muscle-map'] [data-muscle-heat-swatch='4'],
-  [data-testid='volume-legend'] [data-muscle-heat-swatch='4'] {
-    background: Highlight !important;
-    border: 2.5px solid CanvasText !important;
   }
 }
