@@ -34,11 +34,11 @@ Completed all items of **PERF-MEASURE** (test/harness-only; zero app code modifi
     (`aria-current="page"`).
   - `openAddFood`: visible `[role="tablist"][aria-label="Ways to add food"]`.
   - `openNumberPad`: visible `[role="group"][aria-label="Set value keypad"]`.
-- **Paint approximation:** In the first `rAF` where `eventTs !== null` and the condition is true,
-  the probe posts a message on a fresh `MessageChannel`. Its `port1.onmessage` macrotask runs in
-  the next event loop turn immediately after the browser finishes style, layout, and paint for
-  that frame (avoiding `setTimeout(0)`'s 4 ms clamping and completely excluding Playwright IPC
-  and `expect` polling intervals).
+- **Rendering-end approximation (m2):** In the first `rAF` where `eventTs !== null` and the
+  condition is true, the probe posts a message on a fresh `MessageChannel`. Its `port1.onmessage`
+  macrotask marks the **end of that frame's main-thread rendering work** (style, layout, and paint
+  steps of "update the rendering"), **before off-thread compositing and presentation on screen**
+  (avoiding `setTimeout(0)`'s 4 ms clamping and excluding Playwright IPC/polling).
 - `finish()` waits for both the in-page sample (`inPageMs`) and the legacy 2nd-rAF boundary
   (`legacyMs`, plus Chromium's Event Timing `PerformanceObserver` duration). Playwright `expect`
   waits remain unchanged for correctness only. All invariants (`RUNS=20`, `BUDGET_P95_MS=100`,
@@ -55,10 +55,11 @@ Completed all items of **PERF-MEASURE** (test/harness-only; zero app code modifi
 - An init script (`context.addInitScript`) records:
   - `paint` (`first-contentful-paint`), every `largest-contentful-paint` candidate (`startTime`,
     `size`, selector, text), and every `longtask` (`startTime`, `duration`, blocking > 50 ms).
-  - Per-frame `rAF` + `MessageChannel` post-paint timestamps for `<h1>` and each of the 5 core
-    Today cards (`Nutrition`, `Water`, `Today's workout`, `Weight trend`, `Progress`) once the
-    card's `<section data-ui="card">` is visible, contains zero `[role="status"]` skeletons, and
-    shows visible body content (`p`, `[role="meter"]`, or `button`).
+  - Per-frame `rAF` + `MessageChannel` timestamps (end of main-thread rendering work, before
+    presentation) for `<h1>` and each of the 5 core Today cards (`Nutrition`, `Water`, `Today's
+    workout`, `Weight trend`, `Progress`) once the card's `<section data-ui="card">` is visible,
+    contains zero `[role="status"]` skeletons, and shows visible body content (`p`,
+    `[role="meter"]`, or `button`).
 - Writes `test-results/q4/today-cards.json` (`reportOnly: true`, no budget).
 
 ### Compression Verification (`scripts/perf/lighthouse.ts`)
@@ -162,14 +163,16 @@ up):
 | `progress` card | 18,750.5 (p95 18,911.5) | 18,278.0 (p95 18,329.5) |
 | TBT (FCP to `allCards`) / total long-task blocking | 38.0 / 469.0 (4 tasks) | 0.0 / 12.0 (1 task) |
 
-- Every run across both cases emitted **exactly 1 LCP candidate**: `h1` (`size: 4968`), confirming
-  empirically that no Today card element exceeds `<h1>`'s bounding area on a cold unconfigured
-  profile.
+- In this 3-run fixture batch every run emitted only `h1` (`size: 4968`), but cold LCP is **not**
+  reliably pinned to `<h1>` (corrected per review m4; see Fix round below): the review observed
+  the Today's-workout card `<p>` (`11,451 px²`) win LCP at 18.7 s in 1 of 4 Case A visits.
 - Case A (`18.97 s`) vs Case B (`18.28 s`) differs by only `~0.69 s` despite 4x vs 1x CPU,
-  showing that applied slow-4G cold card fill-in over HTTP/1.1 is overwhelmingly **network RTT
-  waterfall-bound** (~30+ serial round trips at 562.5 ms RTT across ~44 lazy chunks + HTTP/1.1's
-  6-socket cap). Two pre-FCP long tasks (`~212 ms` and `~261–312 ms`) account for ~438 ms of the
-  469 ms total blocking on Case A.
+  showing that applied slow-4G cold card fill-in over HTTP/1.1 is network-bound. The earlier
+  "~30+ serial round trips across ~44 lazy chunks" phrasing was inferred (m3); the review's CDP
+  request count measured **170 requests (164 JS chunks, 3 data files)** to one HTTP/1.1 origin,
+  deepest initiator chain ~**7**, i.e., ~**28 rounds** through 6 HTTP/1.1 sockets at 562.5 ms RTT
+  (production HTTP/2 or HTTP/3 lifts the 6-socket cap). Two pre-FCP long tasks (`~212 ms` and
+  `~261–312 ms`) account for ~438 ms of the 469 ms total blocking on Case A.
 
 ### 4. `perf:lcp` Verification Run (via `scripts/heavy.sh`, load `18.40 -> 16.78`, report only)
 
@@ -203,13 +206,13 @@ up):
   cold vs `390 ms` warm):**
   - Base app + Dexie boot (above, fixture build): `~627–760 ms` TBT at 4x CPU (`index-*.js` +
     `open-*.js` + unattributable IDB work).
-  - Remaining **~3.2–4.1 s** is cold-start catalog ingestion (`apps/web/src/app/boot.ts` ->
-    `apps/web/src/db/catalog.ts:84-93`): on a fresh profile (`meta.catalog.hashes` empty),
-    `boot.ts` schedules `loadCatalog()` via `runWhenIdle(..., { timeout: 2000 })`, which runs
-    inside Lighthouse's FCP-to-TTI window and synchronously JSON-parses and Zod-validates
-    (`CatalogFoodsFile.safeParse` over 13,390 foods and `CatalogExercisesFile.safeParse` over 903
-    exercises) plus chunked IDB `bulkPut`s on the main thread. On warm runs (where catalog hashes
-    already match and `loadCatalog()` skips), Case A TBT drops from `4,488 ms` to `390 ms`.
+  - Remaining **~3.2–4.1 s** is **inferred** (from fixture vs full-catalog `lcp.json` deltas and
+    `catalog.ts:84-93`) to come from cold-start catalog ingestion (`apps/web/src/app/boot.ts` ->
+    `apps/web/src/db/catalog.ts`), including fetch, JSON parse, SHA-256, Zod validation
+    (`CatalogFoodsFile.safeParse` / `CatalogExercisesFile.safeParse`), chunked IDB `bulkPut`s,
+    and GC on the main thread. A direct full-catalog Lighthouse audit in the Fix round below
+    confirms `+4,242 ms` in `open-*.js` and `+1,970 ms` in `Unattributable` (exact per-function
+    share between JSON parse, Zod, and `bulkPut` remains inferred without a CPU profile).
 
 **Commit that moved cold `/today`'s LCP element from a Today card to `<h1>`:**
 
@@ -221,7 +224,9 @@ up):
   at `7.1–7.3 s` (`docs/qa/Q4-report.md:167`).
 - `3f53eda` replaced `<MacroSummary>` on the `entryCount === 0 && targets === null` cold state
   with a compact `<p className="text-lg">0 kcal logged today</p>`, which is smaller than `<h1>`
-  `"Today · Wed, Dec 9"` (`4,968 px²`), leaving cold LCP pinned to `<h1>` at FCP.
+  `"Today · Wed, Dec 9"` (`4,968 px²`), so `<h1>` usually wins cold LCP at FCP — though a larger
+  Today's-workout card `<p>` (`11,451 px²`) can still win on Case A when it paints above the fold
+  (m4; see Fix round below).
 
 ## Commands & Static Checks
 
@@ -251,3 +256,151 @@ up):
   `desktop-webkit` `logRecentFood` / `openAddFood` (`185 ms` / `162 ms`) remain over 100 ms even
   after removing Playwright IPC overhead and should be re-checked in a quiet window + on a real
   iPhone (K5) once K96 lands.
+
+## Fix round
+
+Addressed claude-opus's review (`9029d7a`, `docs/notes/PERF-MEASURE-review.md`): fixed **B1**,
+**M1**, **m1–m4**, and all actionable nits (**n1–n6**; none skipped). **m5** (making in-page the
+Chromium primary verdict) stays a follow-up per brief.
+
+### Outcome per Item
+
+- **B1 (`scripts/perf/strict-run.sh`):** Made step `2b/6` non-fatal under `set -euo pipefail` via
+  `|| echo "[strict-run] WARN: K98 report-only step failed (rc=$?); continuing"`, noted in the
+  step echo that it cannot fail the gate, and ran K98 on the full-catalog build (`source=full`).
+  Total run took `1.9 m` (`~19.4 s` / `18.8 s` per visit) against `360 s` test / `600 s` step
+  timeouts (>3x margin), so `TODAY_CARDS_RUNS=3` stays unchanged.
+- **M1 (`e2e/perf/in-page-probe.ts`, `e2e/perf/interactions.perf.ts`):** Removed silent fallback
+  to `legacyRaw`. Raised the post-`finish()` in-page wait (outside the measured timestamp) from
+  `250 ms` to `1,000 ms` (`IN_PAGE_WAIT_MS`), return `inPageMs: null` if unmatched, and throw
+  `in-page predicate <kind> never matched for <interaction>` via `requireInPageSample` on both
+  WebKit and Chromium (Chromium still keeps Event Timing as `reportedMs`).
+- **m1 (`e2e/perf/today-cards.perf.ts`):** On timeout, reads `window.__k98.cards` and throws
+  `K98: cards never ready: <null ids>` (preserving timeout as `cause`).
+- **m2:** Reworded comments, `timingMethod`, `cardPaintMethod`, and this note to state **end of
+  the frame's main-thread rendering work (rAF + MessageChannel), before presentation**.
+- **m3:** Labeled internal catalog-ingestion split and the earlier waterfall claim as inferred,
+  added the review's CDP request counts (170 requests, 164 JS chunks, 3 data files, depth ~7, ~28
+  rounds across 6 HTTP/1.1 sockets; HTTP/2 or HTTP/3 lifts the cap), and ran a direct full-catalog
+  Lighthouse Case A cold audit (below).
+- **m4:** Corrected the "always `h1`" claim above, added `nonHeadingLcpCount` /
+  `nonHeadingLcpRuns` to `today-cards.json` plus a console `FLAG` line when > 0, and explained
+  the intermittency on `412x823`: `Nutrition` uses a `283 px` Suspense / `192 px` inner skeleton
+  (`nutrition/lazy.tsx:18`, `NutritionCard.tsx:48`). When `Today's workout` paints while
+  `Nutrition` is still a skeleton (all 6 of our Case A runs across full + fixture builds:
+  `training` at `17.73–17.96 s` before `nutrition` at `18.06–18.30 s`), `Today's workout`'s `<p>`
+  sits at the `823 px` viewport bottom so its first-paint visible area is clipped below `h1`'s
+  `4,968 px²`. When `Nutrition` settles into its shorter empty state (`0 kcal logged today`)
+  *before* `Today's workout` paints, the card pulls up above `823 px` and its `11,451 px²` `<p>`
+  wins LCP (1 of 4 Case A visits in review). On Case B (`659 px` tall), it is always below fold.
+- **Nits (all addressed, 0 skipped):**
+  - **n1:** Linted against `LINT_BASE=883c5d3`.
+  - **n2:** Dropped unused `firstFrameMs` from `in-page-probe.ts`.
+  - **n3:** Renamed K98 `tbtMs` to `blockingFcpToCardsMs` with `blockingMetricNote` in JSON.
+  - **n4:** Added `fcpSource` (`paint-entry` | `heading-fallback` | `none`) and `lcpSource`
+    (`lcp-entry` | `fcp-fallback`) per run.
+  - **n5:** Case A now uses Lighthouse's mobile UA from `defaultConfig.settings.emulatedUserAgent`.
+  - **n6:** Dropped unused `selector-text` condition kind from `in-page-probe.ts`.
+
+### Files Changed (Fix Round)
+
+- `scripts/perf/strict-run.sh` (B1)
+- `e2e/perf/in-page-probe.ts` (M1, m2, n2, n6)
+- `e2e/perf/interactions.perf.ts` (M1, m2)
+- `e2e/perf/today-cards.perf.ts` (m1, m2, m4, n3, n4, n5)
+- `docs/notes/PERF-MEASURE.md` (m2, m3, m4, Fix round)
+
+### Break & Non-Fatal Proofs
+
+- **B1 throwaway script (`set -euo pipefail`, `timeout 1 sleep 5 || echo ...`, `echo next`):**
+  Printed `[strict-run] WARN: K98 report-only step failed (rc=124); continuing` followed by `next`,
+  script exit `0`. Script deleted immediately after.
+- **M1 break proof (`Ways to add food` -> `Ways to add foodX` in `in-page-probe.ts`):**
+  `npm run perf:interactions -- --project=iphone-webkit` (load `22.87`, 60.0 s) **failed**
+  (`rc=1`) with `Error: in-page predicate add-food-panel never matched for openAddFood`. Reverted.
+- **m1 break proof (`Progress` -> `ProgressX` in `today-cards.perf.ts`):**
+  `TODAY_CARDS_RUNS=1 npm run perf:today-cards -- --project=desktop-chromium` (load `23.34`,
+  1.1 m) **failed** (`rc=1`) with `Error: K98: cards never ready: progress` (`[cause]:
+  TimeoutError: page.waitForFunction: Timeout 60000ms exceeded`). Reverted.
+
+### Full-Catalog K98 & Lighthouse Audits
+
+`npm run data:build` (8 m 58 s, load `19.41`, 0 tracked files modified), `npm run build` (2.48 s),
+`npm run data:check-dist` -> `OK: source=full, foods=13390, exercises=903, upcShards=1000`.
+
+1. **Full-catalog K98 (`scripts/heavy.sh timeout 900 npm run perf:today-cards -- --project=desktop-chromium`):**
+   - `rc=0`, total `1.9 m` (wall `2.0 m` vs `360 s` test / `600 s` step timeout -> >3x margin),
+     load `6.94 -> 7.04` (**counted**), `manifest.source = "full"`, `nonHeadingLcpCount = 0`
+     (all 6 runs `fcpSource=paint-entry`, `lcpSource=lcp-entry`, `lcpIsH1=true`).
+   - `A-cold` (wall med `19,449 ms/visit`; runs `19,449 / 19,390 / 19,558 ms`): FCP = LCP
+     `7,024 ms`, `h1` `7,019.4 ms`, `firstCard` `17,883.9 ms` (p95 `18,428.0`), `allCards`
+     `18,785.6 ms` (p95 `18,874.7`), cards med `nutrition 18,297.8`, `water 17,883.9`,
+     `training 17,957.6`, `weightTrend 18,785.6`, `progress 18,693.8 ms`;
+     `blockingFcpToCardsMs` `48 ms` (total `391 ms`).
+   - `B-cold` (wall med `18,834 ms/visit`; runs `18,882 / 18,834 / 18,810 ms`): FCP = LCP
+     `6,440 ms`, `h1` `6,430.6 ms`, `firstCard` `17,526.3 ms` (p95 `17,532.9`), `allCards`
+     `18,239.2 ms` (p95 `18,281.8`), cards med `nutrition 17,532.9`, `water 17,799.8`,
+     `training 17,806.9`, `weightTrend 17,746.9`, `progress 18,239.2 ms`;
+     `blockingFcpToCardsMs` `0 ms` (total `0 ms`).
+
+2. **Full-catalog Lighthouse Case A cold TBT audit (through `scripts/heavy.sh`, load `6.33`,
+   `rc=0`, 40 s):**
+   - `FCP = 973.3 ms`, `LCP = 973.3 ms`, **`TBT = 5,329.3 ms`**.
+   - `mainthread-work-breakdown`: Script Evaluation `7,554.3 ms` (+5,274.5 vs fixtures), Other
+     `1,954.9 ms` (+830.0), Style & Layout `178.1 ms`, GC `145.7 ms`, Rendering `23.3 ms`,
+     Script Parsing & Compilation `21.8 ms`, Parse HTML & CSS `17.9 ms`.
+   - `bootup-time`: `assets/open-BFKlGTVl.js` **`5,248.1 ms`** (`5,085.6 ms` eval; +4,242.4 vs
+     fixtures), `Unattributable` **`2,776.8 ms`** (`1,288.6 ms` eval; +1,970.2),
+     `assets/index-Brpgmcg2.js` `1,350.6 ms` (`1,101.3 ms` eval), `/today` `161.1 ms`.
+   - `long-tasks` (19 tasks): `1,209 ms` (`1,159 ms` blk, `Unattributable`) plus 8 chunked
+     `open-BFKlGTVl.js` tasks (`593 / 588 / 588 / 573 / 555 / 518 / 379 / 315 ms`, totaling
+     `3,745 ms` blocking), matching `CATALOG_CHUNK_SIZE = 2,000` across 13,390 foods + 903
+     exercises (internal split among JSON parse, Zod `safeParse`, and IDB `bulkPut` inside
+     `open-*.js` / `Unattributable` remains inferred).
+
+Restored fixtures (`rm -rf apps/web/public/data && npm run build`): verified
+`manifest.json` says `"source": "fixtures"` (200 foods, 142 exercises).
+
+### Restored Fixture-Build Verification (`scripts/heavy.sh`)
+
+1. `scripts/heavy.sh timeout 900 npm run perf:interactions -- --project=desktop-chromium`:
+   `rc=0` (2 passed, 2.7 m), load `29.08` (1x, report only) / `23.60` (4x, report only):
+   - 1x (Event / `inPage` p50 & p95 ms): `tickSet` 32.0/40.0 (`inPage` 50.3/1,604.8; IDB
+     24.1/1,561.9), `logRecentFood` 40.0/48.0 (`inPage` 69.0/117.3), `switchTabs` 40.0/48.0
+     (`inPage` 23.7/38.5), `openAddFood` 40.0/48.0 (`inPage` 29.2/36.0), `openNumberPad`
+     40.0/48.0 (`inPage` 33.3/37.2).
+   - 4x (Event / `inPage` p50 & p95 ms): `tickSet` 32.0/48.0 (`inPage` 203.5/3,209.9; IDB
+     87.2/295.0, max 4,866.4), `logRecentFood` 88.0/152.0 (`inPage` 331.9/445.3), `switchTabs`
+     112.0/144.0 (`inPage` 125.0/190.4), `openAddFood` 192.0/248.0 (`inPage` 184.6/252.1),
+     `openNumberPad` 144.0/168.0 (`inPage` 139.1/162.9).
+2. `scripts/heavy.sh timeout 900 npm run perf:interactions -- --project=iphone-webkit`:
+   `rc=0` (1 passed, 1 skipped, 53.9 s), load `12.80` (loaded, report only):
+   - `inPage` / `legacy` p50 & p95 ms: `tickSet` 31.0/422.0 (legacy 76.0/831.0; IDB 13.0/422.0),
+     `logRecentFood` 55.0/78.0 (legacy 131.0/149.0), `switchTabs` 28.0/56.0 (legacy 201.0/246.0),
+     `openAddFood` 41.0/54.0 (legacy 135.0/163.0), `openNumberPad` 34.0/49.0 (legacy 107.0/140.0).
+3. `scripts/heavy.sh timeout 900 npm run perf:today-cards -- --project=desktop-chromium`:
+   `rc=0` (1 passed, 1.9 m), load `10.17 -> 5.38` (**counted**), `nonHeadingLcpCount = 0`:
+   - `A-cold` (wall `19,250 ms/visit`): FCP = LCP `6,796 ms`, `firstCard` `17,686.1 ms`,
+     `allCards` `18,636.7 ms` (`nutrition 18,056.1`, `water 17,686.1`, `training 17,730.4`,
+     `weightTrend 18,599.3`, `progress 18,521.6 ms`), `blockingFcpToCardsMs` `21 ms` (total
+     `247 ms`).
+   - `B-cold` (wall `18,734 ms/visit`): FCP = LCP `6,396 ms`, `firstCard` `17,484.8 ms`,
+     `allCards` `18,150.0 ms` (`nutrition 17,484.8`, `water 17,768.5`, `training 17,768.5`,
+     `weightTrend 17,616.9`, `progress 18,150.0 ms`), `blockingFcpToCardsMs` `0 ms` (total `0 ms`).
+
+### Static Checks (Fix Round)
+
+- `npx prettier --check e2e/perf/in-page-probe.ts e2e/perf/interactions.perf.ts`
+  `e2e/perf/today-cards.perf.ts scripts/perf/lighthouse.ts package.json` -> `rc=0`.
+- `bash -n scripts/perf/strict-run.sh` -> `rc=0`.
+- Added lines > 120 chars (`git diff -U0 d43163d`) + this note -> `0`.
+- `npm run typecheck` -> `rc=0`.
+- `LINT_BASE=883c5d3 npm run lint:changed` -> `rc=0` (4 files, 0 errors, 0 warnings).
+
+### What Is Left (Follow-Ups)
+
+- **m5 (deferred per brief):** Consider making `inPageMs` the Chromium primary verdict metric (with
+  Event Timing as companion) so async IDB-backed UI updates are gated on Chromium too.
+- **Pre-existing `strict-run.sh` step 5:** Lines 146–147 (`perf:startup`, report-only) are still
+  bare commands under `set -euo pipefail`; left untouched per brief, worth wrapping like step `2b`.
+- Counted full-catalog `strict-run.sh` pass runs after batch 17 merges (together with `PERF-K96`).
