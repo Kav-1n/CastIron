@@ -202,7 +202,12 @@ export function ActiveWorkoutBar() {
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         {restTimer && remainingSec > 0 ? (
           <>
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+            {/* LG-1: at large text the -15s / +15s / Skip buttons wrap onto a full row of their own (they ran out of the
+                bar at 200% text). On the logger the countdown keeps its own width (min-w-min), so it is never squeezed
+                under them. */}
+            <div
+              className={`flex flex-1 items-center gap-2 ${!onLoggerRoute && activeWorkout ? 'min-w-0' : 'min-w-min'}`}
+            >
               {!onLoggerRoute && activeWorkout ? (
                 <button
                   type="button"
@@ -245,7 +250,7 @@ export function ActiveWorkoutBar() {
               </span>
             ) : null}
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex grow flex-wrap items-center justify-end gap-1">
               {onLoggerRoute ? (
                 <Button
                   variant="secondary"
@@ -281,10 +286,12 @@ export function ActiveWorkoutBar() {
           </>
         ) : activeWorkout ? (
           <>
+            {/* LG-1: an 8rem basis (it grows with the text size) lets Resume wrap below the title at large text
+                instead of squeezing the title to one letter; at 100% text both stay on one row. */}
             <button
               type="button"
               onClick={goToWorkout}
-              className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-[8px] px-1 text-left cursor-pointer hover:text-accent-text"
+              className="flex min-h-[44px] min-w-0 flex-[1_1_8rem] items-center gap-2.5 rounded-[8px] px-1 text-left cursor-pointer hover:text-accent-text"
             >
               <span
                 aria-hidden="true"

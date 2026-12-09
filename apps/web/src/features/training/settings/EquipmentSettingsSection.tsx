@@ -588,7 +588,9 @@ export function EquipmentSettingsSection() {
                 maxValue={50}
                 step={1}
                 formatOptions={{ useGrouping: false }}
-                className="w-36"
+                // w-40 clears the side-by-side width (90px + 4rem) at 100% text and, unlike w-44, keeps Plate
+                // weight and Pairs on one line at 390 px with the iPhone's 17 px root (LG-1 fix round).
+                className="w-40"
               />
               <Button
                 variant="secondary"
