@@ -280,12 +280,9 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] Chromium JSON & CSV export-to-im
     await expect(deviceB.page.getByRole('heading', { level: 1, name: /History/i })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(deviceB.page.getByRole('main')).toContainText(
-      /Upper Body Strength.*4 working sets/i,
-      {
-        timeout: 15_000,
-      },
-    );
+    await expect(deviceB.page.getByRole('main')).toContainText(/Upper Body Strength.*4 sets/i, {
+      timeout: 15_000,
+    });
 
     await goBenchProgressViaUi(deviceB.page);
     await expect(deviceB.page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
@@ -299,12 +296,9 @@ test('[DP-1] [DP-2] [DP-3] [AC-4] [AC-3] [PR-2] Chromium JSON & CSV export-to-im
     const { signInViaUi } = await import('../support/accounts');
     await signInViaUi(deviceC.page, credsB, { testInfo, ipSlot: 2 });
     await goTrainHistoryViaUi(deviceC.page);
-    await expect(deviceC.page.getByRole('main')).toContainText(
-      /Upper Body Strength.*4 working sets/i,
-      {
-        timeout: 20_000,
-      },
-    );
+    await expect(deviceC.page.getByRole('main')).toContainText(/Upper Body Strength.*4 sets/i, {
+      timeout: 20_000,
+    });
     await deviceB.page.waitForLoadState('networkidle');
     await deviceC.page.waitForLoadState('networkidle');
   });

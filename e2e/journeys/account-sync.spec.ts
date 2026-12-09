@@ -225,9 +225,13 @@ test('[AC-1] [AC-2] [AC-3] [AC-4] [TD-3] [TR-9] two-device account sync, merge/d
       .toEqual(await readStoreIds(deviceB.page, 'waterLogs'));
     expect(await readStoreIds(page, 'waterLogs')).toHaveLength(3);
 
-    // Verify A's active workout appears on B (TR-9) via Train hub "Resume workout"
+    // Verify A's active workout appears on B (TR-9) via the workout bar (the hub card's duplicate Resume went in Q3-3-6)
     await goPrimaryTabViaUi(deviceB.page, 'Train');
-    await deviceB.page.getByRole('button', { name: 'Resume workout' }).click({ timeout: 20_000 });
+    await deviceB.page
+      .getByRole('region', { name: 'Active workout and rest timer' })
+      .getByRole('button')
+      .first()
+      .click({ timeout: 20_000 });
     await expect(deviceB.page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/, { timeout: 20_000 });
     await expect(deviceB.page.getByLabel('Workout name')).toBeVisible({ timeout: 20_000 });
     await waitForOutboxDrained(deviceB.page);

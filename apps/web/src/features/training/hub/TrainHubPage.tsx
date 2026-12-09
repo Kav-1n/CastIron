@@ -7,13 +7,11 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { BookOpen, Calendar, Dumbbell, History, ListChecks, Play } from 'lucide-react';
+import { BookOpen, Calendar, Dumbbell, History, ListChecks } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { listAll } from '@/db';
+import { useSettings } from '@/db';
 import { formatDayHeading } from '@/lib/dates';
 import { formatDuration, formatNumber } from '@/lib/format';
-import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
@@ -22,6 +20,8 @@ import { startEmptyWorkout } from '../actions';
 import { GymSwitcher } from '../components/GymSwitcher';
 import { CAPS_LABEL, CARD, INTERACTIVE, ROW_LIST } from '../components/look';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
+import { WorkoutRowStats } from '../history/WorkoutRowStats';
+import { useWorkoutSummaries } from '../history/workoutSummaries';
 import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { usePrograms, useRoutines } from '../routines/data';
@@ -49,6 +49,8 @@ function PrimaryActionSection({ ctx }: { readonly ctx: TrainHubSectionContext })
   if (!active) return null;
 
   const elapsed = Math.max(0, Math.floor((nowMs - active.startedAt) / 1000));
+  // No Resume button here (Q3-3-6): the floating workout bar under the content already opens the
+  // workout on every page, so the hub card keeps the status and the gym switcher only.
   return (
     <Card
       variant="highlight"
@@ -57,19 +59,9 @@ function PrimaryActionSection({ ctx }: { readonly ctx: TrainHubSectionContext })
       <div className="flex flex-col gap-3">
         <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
           {active.exercises.length} {active.exercises.length === 1 ? 'exercise' : 'exercises'}{' '}
-          added. Pick up right where you left off.
+          added. Open it from the workout bar to pick up where you left off.
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            size="lg"
-            leadingIcon={<Play className="h-4 w-4" />}
-            onPress={() => {
-              ctx.onResume(active.id);
-            }}
-          >
-            Resume workout
-          </Button>
           <GymSwitcher />
         </div>
       </div>
@@ -120,10 +112,13 @@ function QuickAccessSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
 
   // Graphite Grid: one bordered grid of four cells with hairline dividers (2×2 on phones, a single
   // row of four from 40rem), so the shortcuts read as one index rather than four floating cards.
+  // From 1024 px the hub's left column is only about 36rem wide, so the tiles go back to 2×2 (each at
+  // least 11rem) instead of squeezing "142 available" onto two lines; a row of four returns once the
+  // column has room for four such tiles (Q3-3-26).
   return (
     <section
       aria-label="Training library and history"
-      className={`${CARD} grid grid-cols-2 gap-px overflow-clip bg-line-subtle sm:grid-cols-4`}
+      className={`${CARD} grid grid-cols-2 gap-px overflow-clip bg-line-subtle sm:grid-cols-4 lg:grid-cols-2 min-[112rem]:grid-cols-4`}
     >
       {tiles.map(({ to, label, meta, Icon }) => (
         <Link
@@ -153,16 +148,10 @@ function QuickAccessSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
 
 function RecentWorkoutsSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
   const recent = ctx.completedWorkouts.slice(0, 5);
-  const allSets = useLiveQuery(() => listAll('sets'), []);
-
-  const workingSetsByWorkout = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const s of allSets ?? []) {
-      if (s.deleted || s.completedAt === null || s.kind === 'warmup') continue;
-      counts.set(s.workoutId, (counts.get(s.workoutId) ?? 0) + 1);
-    }
-    return counts;
-  }, [allSets]);
+  // Set counts, volume and PRs come from the `workoutSummaries` derived cache instead of a live read of
+  // every set (K68): the hub no longer re-reads the whole `sets` table on each logged set.
+  const { value: summaries } = useWorkoutSummaries(recent.map((w) => w.id));
+  const massUnit = useSettings().units.mass;
 
   if (recent.length === 0) {
     return (
@@ -191,7 +180,6 @@ function RecentWorkoutsSection({ ctx }: { readonly ctx: TrainHubSectionContext }
             workout.endedAt !== null
               ? Math.max(0, (workout.endedAt - workout.startedAt) / 1000)
               : 0;
-          const setCount = workingSetsByWorkout.get(workout.id) ?? 0;
           return (
             <li key={workout.id}>
               <Link
@@ -208,10 +196,11 @@ function RecentWorkoutsSection({ ctx }: { readonly ctx: TrainHubSectionContext }
                   </span>
                   <span className={`min-w-0 ${CAPS_LABEL}`}>{formatDayHeading(workout.day)}</span>
                 </div>
-                <span className="text-[length:var(--text-sm)] text-fg-muted tabular-nums">
-                  {formatDuration(durationSec, 'summary')} · {formatNumber(setCount)}{' '}
-                  {setCount === 1 ? 'working set' : 'working sets'}
-                </span>
+                <WorkoutRowStats
+                  durationSec={durationSec}
+                  summary={summaries?.[workout.id]}
+                  massUnit={massUnit}
+                />
               </Link>
             </li>
           );
