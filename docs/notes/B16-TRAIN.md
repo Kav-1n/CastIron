@@ -1,6 +1,6 @@
 # B16-TRAIN — logger fit at large text (K80, K81, K82) and LG-1 review fixes
 
-Branch `Kav1n/b16-train`, cut from `refs/coord/batch15b` (8a02a8b). Worker: Antigravity (gemini). Port 4959.
+Branch `Kav1n/b16-train`, cut from `refs/coord/batch15b` (8a02a8b). Worker: claude-opus-5-5 (Antigravity). Port 4959.
 
 ## Outcome
 
@@ -132,3 +132,103 @@ No retries were needed. The full CI and desktop-webkit were not run here (pre-me
 
 - `e2e/support` (not mine) could offer a shared load-time `setTextScale` like the one in training-logger.spec.ts. The existing dynamic helper changes the root font after paint, which is unreliable in WebKit and may make other large-text specs flaky.
 - The K82 container-query pattern could also suit other bottom sheets with action columns.
+
+## K94 follow-up (keypad at large text) and review nits
+
+Worker: claude-opus-5-5 (Antigravity). Review: `docs/notes/B16-TRAIN-review.md` (gemini-4-neon, PASS WITH NITS), merged
+fast-forward from `origin/Kav1n/b16-train-review` (34c3239). K94 was there before B16-TRAIN (the top bar dates from B6a).
+
+### Outcome
+
+- **K94 fixed.** At 320x568 and 375x667 with 200% text the whole number pad is on screen, the label "Set 1 · Weight:
+  75 kg" is on one untruncated line that no control overlaps, and every key, Next and "Done & ✓" are inside the
+  viewport. The keys keep their 56 px height at 200% (52 px at 100%), and the actions keep theirs. Keys, actions and
+  header controls are the same and in the same order; no tap is added.
+- **n1:** line 3 of this note names claude-opus-5-5 as the worker. **n2:** the K81 comment in `stickyFit.ts` is
+  rewrapped, so every line is at most 120 characters (the longest is 118). n3 and n4 needed no change.
+
+### The change (`WorkoutNumberPad.tsx`, layout only)
+
+The pad root already is a `@container`. Below a 16rem pad (the K82 threshold) the top bar becomes a two-column grid
+(`minmax(0,1fr) auto`). The label column becomes `display: contents`, so the label spans both columns on its own row,
+and the exercise name (which may truncate, as before) shares the next row with the kg/lb toggle, the plate calculator
+and the close button. The controls stay at the right. Wider pads keep the one-row flex top bar exactly as before.
+The top bar's classes moved into a `TOP_BAR` constant so no line is over 120 characters. Neither the gaps, the
+padding nor the keys needed trimming, and the pad does not scroll.
+
+The 16rem threshold applies at 320 px from 125% text and at 390 px from 150%. At 100% the pad is 18.5rem (320) and
+22.9rem (390) wide, so nothing changes there.
+
+### Measurements (iphone-webkit, keypad open on set 1 weight of Barbell Bent-Over Row)
+
+| Viewport, text | Sheet top / bottom / height, before | After | Top bar height, before → after | Label lines and width, before → after |
+|---|---|---|---|---|
+| 320x568, 200% | **−109** / 568 / 677 px | 75 / 568 / 493 px | 288 → 104 px | 6 lines in a 24 px column, "Weight:" under the toggle → 1 line, 272 px |
+| 375x667, 200% | 74 / 667 / 593 px | 174 / 667 / 493 px | 204 → 104 px | 4 lines in 79 px, "Weight:" under the toggle → 1 line, 327 px |
+| 390x844, 200% | 293 / 844 / 551 px | 351 / 844 / 493 px | 162 → 104 px | 3 lines in 94 px → 1 line, 342 px |
+| 320x568, 100% | 195 / 568 / 373 px | unchanged | 60 px, unchanged | 2 lines in 94 px, unchanged |
+| 390x844, 100% | 481 / 844 / 363 px | unchanged | 50 px, unchanged | 1 line, 164 px, unchanged |
+
+The keys are 56 px at 200% and 52 px at 100%, before and after. The smallest buttons are 44 px: the kg/lb toggle,
+the nudges, the calculator and close. At 390x844 with 100% text every measured box is identical before and after;
+the pixel difference between the two pictures is only the open-time focus ring on kg, which the before capture
+caught and the after capture did not.
+
+Pictures: `.shots/B16-TRAIN-K94/{before,after}/` with `index.html`. They show 320x568 at 200% in light and dark,
+375x667 at 200% in light, and 390x844 at 100% in light.
+
+### Test and fail-before proof
+
+There are two new tests in `e2e/training-logger.spec.ts`, in the "B16-TRAIN logger at large text" describe:
+`[TR-3] K94 the whole pad and its label fit the screen at 320x568 / 375x667 at 200% text`. They run on
+iphone-webkit and are skipped elsewhere ("The docked pad is the touch input."). Each test checks that:
+- the sheet is inside the viewport;
+- the label is visible and reads `Set N · Weight: value unit`;
+- the label's box, including its text line boxes (an over-wide word spills out of the label's own box), is inside
+  the viewport, untruncated, and intersects none of the unit toggle, the calculator and the close button;
+- every button is at least 44 px tall and inside the viewport.
+
+Run with `nice -n 10 timeout 900 npx playwright test e2e/training-logger.spec.ts --project=iphone-webkit --workers=1
+--retries=0 --trace=off --reporter=list -g "K94"`. The fix and the test were committed first (42bb1e7 and 5ebba9a).
+
+| Step | Load (1/5/15 min) | Result |
+|---|---|---|
+| `git checkout 0c43ebb -- WorkoutNumberPad.tsx`, `npm run build`, run | 56.2 / 56.9 / 59.1 | **2 failed**. At 320: `sheet 0.0,-109.0 320.0x677.0 is not inside 320x568`, `label 24.0,-88.0 100.0x252.0 is not inside the viewport`, `label is truncated`, `label … overlaps Weight unit 63.9,29.0 120.1x54.0`. At 375: `label is truncated`, `label 24.0,95.0 100.0x168.0 overlaps Weight unit 118.9,170.0 120.1x54.0` |
+| `git checkout HEAD -- WorkoutNumberPad.tsx`, `git diff` empty, `npm run build`, run | 50.5 / 55.3 / 58.5 | **2 passed** (26.2 s) |
+
+### Commands and results
+
+The environment line was run first in every session. Load on 8 cores was 45–70 throughout.
+
+- `df -h /` gave 15 GB free. `git merge --ff-only origin/Kav1n/b16-train-review` fast-forwarded to 34c3239.
+- `npx prettier --check` on WorkoutNumberPad.tsx, stickyFit.ts and training-logger.spec.ts was clean. No added line
+  is over 120 characters (checked on `git diff -U0`).
+- `npm run typecheck` exited 0. `LINT_BASE=8a02a8b npm run lint:changed` exited 0 (12 files).
+- Vitest: the keypad has no unit test of its own. The four training suites that render it
+  (`training-logger.test.tsx`, `training-core.test.ts`, `training-fixround.test.tsx`, `training-ui.test.tsx`,
+  `--maxWorkers=2`) passed: **65 of 65** (load 45.1).
+- `nice -n 10 npm run build` exited 0. `npm run check:bundle` passed: **187.76 KB gzip** (12.24 KB headroom).
+- E2E, one spec file per run, with `nice -n 10 timeout 1500 … --workers=1 --retries=0 --trace=off --reporter=list`:
+
+| Project | Spec | Result | Time | Load at start (1/5/15 min) |
+|---|---|---|---|---|
+| iphone-webkit | training-logger | 21 passed, 3 skipped | 262 s | 45.1 / 53.2 / 57.6 |
+| desktop-chromium | training-logger | 17 passed, 7 skipped (pad tests are iphone-webkit only) | 188 s | 52.9 / 54.7 / 57.2 |
+| iphone-webkit | journeys/training-session | 1 passed, **1 failed** (see below) | 77 s | 69.8 / 59.5 / 58.5 |
+| iphone-webkit | journeys/training-session, the failing test rerun alone | **1 failed**, the same step | 79 s | 60.6 / 58.7 / 58.3 |
+| iphone-webkit | logger-stepper-overlap | 7 passed | 77 s | 58.6 / 58.7 / 58.3 |
+
+**The journey failure is not caused by K94 and was there before it.** The "full workout lifecycle" test fails at
+`training-session.spec.ts:319–325`. It expects a Progress exercise Sessions row with "Dec 1, 2026", but the row
+reads "Dec 1" without the year. The row itself is there: Upper Bench & Pull, 2 sets,
+111 kg. The journey never opens the keypad (seeded weights, one-tap sets), and this branch changes no Progress or
+date-format code (`git diff --name-only 8a02a8b HEAD` lists only logger, NumberField, tests and notes). It fails
+the same way on rerun, so it is deterministic, not load. The spec or the Progress date format needs a separate fix
+by its owner.
+
+### Open issues
+
+- At 320 px with 200% text the exercise name in the pad shows only its first letter ("B…"), as before K94. It may
+  truncate by design, and the exercise card above the pad names the exercise.
+- A very long weight ("1102.25 lb") would probably wrap the label to two lines on its own row. Not measured; one
+  more line (about 42 px) would still fit at 320x568 (75 px spare).
