@@ -3,7 +3,7 @@
  * and cleared on finish. Only the units choices reach IndexedDB before the finish (at the units step).
  */
 import { EquationSex, LifeStage, UnitPrefs, z, type SettingsFields } from '@castiron/core/schema';
-import type { ProfileDraft } from '@/features/targets';
+import type { OnboardingMacroPreset, ProfileDraft } from '@/features/targets';
 import { emptyProfileDraft } from '@/features/targets';
 
 export const DRAFT_KEY = 'castiron.onboarding.draft';
@@ -20,6 +20,10 @@ export interface OnboardingDraft {
   /** `null` until the user picks one (the goal step pre-selects by focus). */
   readonly goal: OnboardingGoal | null;
   readonly ratePctPerWeek: number;
+  /** Optional goal weight in canonical kg (`null` for none). */
+  readonly goalWeightKg: number | null;
+  /** Macro preset chosen on `/onboarding/goal` (default `'balanced'`). */
+  readonly macroPreset: OnboardingMacroPreset;
   /** Skipped steps leave their answers out of the finish (targets Off). */
   readonly skippedProfile: boolean;
   readonly skippedGoal: boolean;
@@ -49,6 +53,8 @@ export function emptyDraft(language?: string): OnboardingDraft {
     profile: emptyProfileDraft(),
     goal: null,
     ratePctPerWeek: DEFAULT_LOSE_RATE,
+    goalWeightKg: null,
+    macroPreset: 'balanced',
     skippedProfile: false,
     skippedGoal: false,
     slots: {},
@@ -74,6 +80,8 @@ const DraftShape = z.object({
   }),
   goal: z.enum(['lose', 'maintain', 'gain', 'track']).nullable(),
   ratePctPerWeek: z.number(),
+  goalWeightKg: finiteOrNull.default(null),
+  macroPreset: z.enum(['balanced', 'highProtein', 'lowCarb', 'keto']).default('balanced'),
   skippedProfile: z.boolean(),
   skippedGoal: z.boolean(),
   slots: z.record(z.string(), z.unknown()),

@@ -6,7 +6,7 @@ import {
   buildSessionComparison,
   isDefaultWorkoutName,
   isSameRoutineWorkout,
-} from './sessionComparison';
+} from './sessionComparisonModel';
 
 function asRecord<T extends object>(
   input: T,
@@ -76,7 +76,7 @@ function makeCompletedSession(opts: {
   return { workout, sets };
 }
 
-describe('training/logger/sessionComparison', () => {
+describe('training/logger/sessionComparisonModel', () => {
   it('excludes default workout names from name matching while matching routineId or custom names', () => {
     expect(isDefaultWorkoutName('Morning workout')).toBe(true);
     expect(isDefaultWorkoutName('  afternoon   WORKOUT ')).toBe(true);

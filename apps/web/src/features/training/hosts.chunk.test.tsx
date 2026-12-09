@@ -126,7 +126,10 @@ describe('training hosts: a failed chunk stays inside its own corner (K57 follow
       });
       expect(within(card).getByText(message)).toBeInTheDocument();
       // This host's own boundary caught it.
-      expect(logged).toHaveBeenCalledWith('warn', 'training', 'widget.chunkFailed', { widget });
+      expect(logged).toHaveBeenCalledWith('warn', 'training', 'widget.chunkFailed', {
+        widget,
+        error: 'Error',
+      });
       expect(screen.getByRole('heading', { name: 'Page content' })).toBeInTheDocument();
       expect(screen.queryByTestId(`loaded-${widget}`)).not.toBeInTheDocument();
 
@@ -181,6 +184,7 @@ describe('training hosts: a failed chunk stays inside its own corner (K57 follow
     expect(screen.getByRole('heading', { name: 'Page content' })).toBeInTheDocument();
     expect(logged).toHaveBeenCalledWith('warn', 'training', 'lazy_render_failed', {
       widget: 'activeWorkoutSlot',
+      error: 'Error',
     });
 
     // Another route while still offline: exactly one more attempt, and no loop while the route stays the same.

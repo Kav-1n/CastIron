@@ -66,7 +66,16 @@ export interface ExercisesSearch {
 export interface HistorySearch {
   readonly q?: string | undefined;
   readonly selected?: string | undefined;
+  /** A program id, or {@link HISTORY_NO_PROGRAM} for workouts outside any program. */
+  readonly program?: string | undefined;
+  /** A calendar month, `YYYY-MM`. */
+  readonly month?: string | undefined;
 }
+
+/** The History program filter's value for workouts that belong to no program. */
+export const HISTORY_NO_PROGRAM = 'none';
+
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function optionalString(value: unknown): string | undefined {
   const text =
@@ -118,9 +127,12 @@ export function parseExercisesSearch(search: Record<string, unknown>): Exercises
  * (with `undefined` when invalid) so malformed raw URL params never leak through.
  */
 export function parseHistorySearch(search: Record<string, unknown>): HistorySearch {
+  const month = search['month'];
   return {
     q: optionalString(search['q']),
     selected: optionalString(search['selected']),
+    program: optionalString(search['program']),
+    month: typeof month === 'string' && MONTH_PATTERN.test(month) ? month : undefined,
   };
 }
 

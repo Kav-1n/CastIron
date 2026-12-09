@@ -106,16 +106,24 @@ export function VolumePreviewPanel({
               });
               const band = mode === 'weekly' ? weeklyBandLabel(sets) : null;
               // A graphite bar of the muscle's share of the busiest muscle; decorative, the set
-              // count beside it carries the value. The row wraps at 200% text: the counts drop
-              // under the name, and the bar keeps its 56 px.
+              // count beside it carries the value. The bar is 56 px and the count and band have
+              // minimum widths that fit their text, so the group is one width on every row and
+              // every bar starts at the same x whatever the band says (Q3-3-20). At 200% text the
+              // row wraps: the group drops under the name and, where the three no longer fit on
+              // one line (320 px), the band moves to its own line; the bar keeps its 56 px. The
+              // name keeps its longest word (no min-w-0): where name and group do not fit side by
+              // side the group drops under the name, still right-aligned, instead of the bar
+              // drawing over the name ("Quadriceps" at 320 px).
               const share = Math.max(0.04, sets / (entries[0]?.sets ?? sets));
               return (
                 <li
                   key={muscle}
-                  className="flex min-h-[36px] flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5 text-[length:var(--text-sm)]"
+                  className="flex min-h-[36px] flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-[length:var(--text-sm)]"
                 >
-                  <span className="min-w-0 font-semibold text-fg">{MUSCLE_LABELS[muscle]}</span>
-                  <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-0.5 tabular-nums">
+                  <span className="flex-1 break-words font-semibold text-fg">
+                    {MUSCLE_LABELS[muscle]}
+                  </span>
+                  <span className="ml-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
                     <span
                       aria-hidden="true"
                       className="h-1.5 w-[56px] shrink-0 overflow-hidden rounded-full bg-surface-sunken forced-colors:hidden"
@@ -129,7 +137,9 @@ export function VolumePreviewPanel({
                       {setsText} {sets === 1 ? 'set' : 'sets'}
                     </span>
                     {band ? (
-                      <span className={`text-[length:var(--text-xs)] ${band.toneClass}`}>
+                      <span
+                        className={`min-w-[5.5rem] text-[length:var(--text-xs)] ${band.toneClass}`}
+                      >
                         {band.label}
                       </span>
                     ) : null}

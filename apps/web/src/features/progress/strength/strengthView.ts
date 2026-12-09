@@ -9,8 +9,9 @@ import {
   type StrengthLevel,
 } from '@castiron/core/training';
 import type { Anchor } from '@castiron/core/schema';
-import { addDays, dateFromDay, type Day } from '@/lib/dates';
+import { addDays, type Day } from '@/lib/dates';
 import { COPY, LEVEL_LABELS } from '../copy';
+import { shortDayLabel } from '../dates';
 import type { StrengthRange } from '../search';
 import type { StrengthGap, StrengthPoint } from './strengthHistory';
 
@@ -113,15 +114,10 @@ export interface StrengthChartData {
   readonly hasScore: boolean;
 }
 
-function weekLabel(day: Day, locale: string | undefined, withYear: boolean): string {
-  return new Intl.DateTimeFormat(locale, {
-    month: 'short',
-    day: 'numeric',
-    ...(withYear ? { year: '2-digit' } : {}),
-  }).format(dateFromDay(day));
-}
-
-/** Chart columns for a range: one per week, `null` (a gap) for a week without a score. */
+/**
+ * Chart columns for a range: one per week, `null` (a gap) for a week without a score. A column is labelled like the
+ * history table ("Dec 6" this year, "Dec 6, 2025" for a past year), so the chart and the table never disagree.
+ */
 export function buildStrengthChart(
   points: readonly StrengthPoint[],
   range: StrengthRange,
@@ -129,9 +125,7 @@ export function buildStrengthChart(
   locale?: string,
 ): StrengthChartData {
   const visible = pointsInRange(points, range, today);
-  const spansYears =
-    visible.length > 0 && visible[0]?.weekEnd.slice(0, 4) !== visible.at(-1)?.weekEnd.slice(0, 4);
-  const labels = visible.map((p) => weekLabel(p.weekEnd, locale, spansYears));
+  const labels = visible.map((p) => shortDayLabel(p.weekEnd, today, locale));
   const values = visible.map((p) => (p.overall === null ? null : Math.round(p.overall)));
   const scored = values.filter((v): v is number => v !== null);
   const first = scored[0];
@@ -143,6 +137,7 @@ export function buildStrengthChart(
   return { labels, values, summary, hasScore: scored.length > 0 };
 }
 
-export function weekEndLabel(day: Day, locale?: string): string {
-  return weekLabel(day, locale, true);
+/** A history-table date: "Dec 6" within the current year, "Dec 6, 2025" for a past year (Q3-3-29). */
+export function weekEndLabel(day: Day, today: Day, locale?: string): string {
+  return shortDayLabel(day, today, locale);
 }

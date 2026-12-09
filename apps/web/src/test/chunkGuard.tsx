@@ -35,16 +35,16 @@ export function failChunkImport(): Error {
   return new Error(CHUNK_IMPORT_ERROR);
 }
 
-/** Resolves once a mocked chunk import has rejected, without moving the fake clock much. */
-async function untilImportRejected(): Promise<void> {
-  for (let i = 0; i < 2000 && importFailures === 0; i += 1) {
+/** Resolves once a mocked chunk import has rejected `count` times, without moving the fake clock much. */
+async function untilImportRejected(count = 1): Promise<void> {
+  for (let i = 0; i < 2000 && importFailures < count; i += 1) {
     await act(async () => {
       await new Promise<void>((resolve) => {
         setImmediate(resolve);
       });
     });
   }
-  expect(importFailures).toBeGreaterThan(0);
+  expect(importFailures).toBeGreaterThanOrEqual(count);
 }
 
 class CardBoundary extends Component<
@@ -120,7 +120,10 @@ export async function expectHeldWhilePageLeaves(
   expect(consoleError).not.toHaveBeenCalled();
 }
 
-/** A rejection while the page stays active waits out the grace period, then reaches the boundary. */
+/**
+ * A rejection while the page stays active waits out the grace period and is imported once more by itself (K44);
+ * when that import rejects too, the failure reaches the boundary after a second grace period.
+ */
 export async function expectSurfacedAfterGrace(
   element: ReactElement,
   afterMount?: () => Promise<void>,
@@ -132,8 +135,13 @@ export async function expectSurfacedAfterGrace(
   await untilImportRejected();
   await advance(1000);
   expect(screen.queryByRole(role)).not.toBeInTheDocument();
+  // The first grace ends: one automatic re-import, which rejects as well.
+  await advance(CHUNK_FAILURE_GRACE_MS - 1000);
+  await untilImportRejected(2);
+  await advance(1000);
+  expect(screen.queryByRole(role)).not.toBeInTheDocument();
   await advance(CHUNK_FAILURE_GRACE_MS);
   expect(await screen.findByRole(role)).toBeInTheDocument();
-  // Let the lazy component swap in its fresh `lazy()` (a 0 ms timeout), as it does before a real "Try again".
-  await advance(10);
+  // Never more than one automatic retry.
+  expect(importFailures).toBe(2);
 }

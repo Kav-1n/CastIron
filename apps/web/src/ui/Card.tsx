@@ -5,10 +5,10 @@ export type CardVariant = 'default' | 'interactive' | 'compact' | 'highlight';
 export type CardHeaderVariant = 'default' | 'banded';
 
 const CARD_PADDING: Readonly<Record<CardVariant, string>> = {
-  default: 'p-3 lg:p-5',
-  interactive: 'p-3 lg:p-5',
-  compact: 'p-3',
-  highlight: 'p-3 lg:p-5',
+  default: 'p-[8px] min-[360px]:p-[12px] lg:p-[20px]',
+  interactive: 'p-[8px] min-[360px]:p-[12px] lg:p-[20px]',
+  compact: 'p-[8px] min-[360px]:p-[12px]',
+  highlight: 'p-[8px] min-[360px]:p-[12px] lg:p-[20px]',
 };
 
 const CARD_SURFACE_ACCENT: Readonly<Record<CardVariant, string>> = {
@@ -56,14 +56,18 @@ export function Card({
         <div
           className={
             banded
-              ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line-subtle bg-surface-sunken px-3 py-2.5 lg:px-5 lg:py-3'
+              ? [
+                  'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2',
+                  'border-b border-line-subtle bg-surface-sunken',
+                  'px-[8px] py-[10px] min-[360px]:px-[12px] lg:px-[20px] lg:py-[12px]',
+                ].join(' ')
               : 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2'
           }
         >
           {title ? (
             <HeadingTag
               id={titleId}
-              className="m-0 min-w-0 text-[length:var(--text-lg)] font-bold leading-snug tracking-[var(--tracking-tight)] text-fg [overflow-wrap:anywhere]"
+              className="m-0 min-w-0 text-[length:var(--text-lg)] font-bold leading-snug tracking-[var(--tracking-tight)] text-fg hyphens-auto break-words"
             >
               {title}
             </HeadingTag>
@@ -140,35 +144,57 @@ export function ListRowContent({
   showChevron = false,
   className = '',
 }: ListRowProps) {
+  const hasTrailing = trailing !== undefined && trailing !== null && trailing !== false;
+  const rowWrapClass = hasTrailing ? 'flex-wrap' : 'flex-wrap min-[360px]:flex-nowrap';
+  const leftBlockClass = hasTrailing
+    ? 'flex min-w-0 flex-[1_1_8.5rem] items-center gap-[12px]'
+    : 'flex min-w-0 flex-[1_1_220px] min-[360px]:flex-1 items-center gap-[12px]';
+  const rowClass = [
+    'flex min-h-[52px] w-full items-center justify-between',
+    'gap-x-[12px] gap-y-[6px] px-[14px] py-[10px] lg:px-[16px]',
+    rowWrapClass,
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div
-      className={`flex min-h-[52px] w-full items-center justify-between gap-3 px-3.5 py-2.5 lg:px-4 ${className}`.trim()}
-    >
-      <div className="flex min-w-0 items-center gap-3">
+    <div className={rowClass}>
+      <div className={leftBlockClass}>
         {leadingIcon ? (
-          <span className="inline-flex shrink-0 text-fg-muted" aria-hidden="true">
+          <span
+            className="inline-flex shrink-0 text-fg-muted [&>svg]:h-[20px] [&>svg]:w-[20px]"
+            aria-hidden="true"
+          >
             {leadingIcon}
           </span>
         ) : null}
-        <div className="flex min-w-0 flex-col">
-          <span className="text-[length:var(--text-base)] font-medium text-fg [overflow-wrap:anywhere]">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="text-[length:var(--text-base)] font-medium text-fg hyphens-auto break-words">
             {title}
           </span>
           {subtitle ? (
-            <span className="text-[length:var(--text-sm)] text-fg-muted">{subtitle}</span>
+            <span className="text-[length:var(--text-sm)] text-fg-muted break-words">
+              {subtitle}
+            </span>
           ) : null}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {trailing ? (
-          <span className="text-[length:var(--text-sm)] tabular-nums text-fg-muted">
-            {trailing}
-          </span>
-        ) : null}
-        {showChevron ? (
-          <ChevronRight className="h-4 w-4 shrink-0 text-fg-tertiary" aria-hidden="true" />
-        ) : null}
-      </div>
+      {trailing || showChevron ? (
+        <div className="ml-auto flex shrink-0 items-center gap-[8px]">
+          {trailing ? (
+            <span className="text-[length:var(--text-sm)] tabular-nums text-fg-muted">
+              {trailing}
+            </span>
+          ) : null}
+          {showChevron ? (
+            <ChevronRight
+              className="h-[16px] w-[16px] shrink-0 text-fg-tertiary"
+              aria-hidden="true"
+            />
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

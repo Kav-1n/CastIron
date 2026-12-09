@@ -22,6 +22,7 @@ test.use({
 test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and core logging works offline; offline banner shows only on network action', async ({
   page,
   context,
+  browserName,
 }, testInfo) => {
   // Service worker activation, offline food search/logging, scan, and workout logger need slow timeout.
   test.slow();
@@ -215,8 +216,10 @@ test('[PL-1] [FD-1] [FD-2] [FD-3] [TR-1] [TR-3] service worker controls page and
     ).toBeVisible();
     await expectNoAxeViolations(page);
     // Let pwa.ts's 'online' update check start (if triggered) and finish cleanly before teardown closes the context.
+    // Only WebKit is given time to start a new /sw.js request after reconnecting; Chromium starts none here, so its
+    // 5 s wait for one only ever timed out (Q1 R3-N1). Both still wait for any request in flight to finish.
     const swBeforeReconnect = swSeen;
     await context.setOffline(false);
-    await drainSw(swBeforeReconnect, 5_000, 5_000);
+    await drainSw(swBeforeReconnect, browserName === 'webkit' ? 5_000 : 0, 5_000);
   });
 });

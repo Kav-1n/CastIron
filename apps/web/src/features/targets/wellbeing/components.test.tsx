@@ -277,4 +277,17 @@ describe('TargetsSetupCard', () => {
     await user.click(await screen.findByRole('button', { name: 'Set up targets' }));
     expect(await screen.findByRole('heading', { name: 'Targets' })).toBeInTheDocument();
   });
+
+  it('(Q3-4-22 & Q3-1-20) groups wellbeing rows in cards, explains Pregnancy or lactation, and drops the trailing period on the Wellbeing subtitle', async () => {
+    await renderPage(() => <WellbeingSettings />);
+    expect(
+      await screen.findByText(/Disables weight-loss targets and adds IOM stage increments/i),
+    ).toBeInTheDocument();
+    const group = screen.getByRole('group', { name: 'Wellbeing' });
+    expect(group.querySelectorAll('[data-ui="card"]').length).toBeGreaterThanOrEqual(2);
+    const { contributions } = await import('../index');
+    const section = contributions.settingsSections?.find((s) => s.id === 'wellbeing');
+    expect(section?.description?.endsWith('.')).toBe(false);
+    await expectNoAxe();
+  });
 });

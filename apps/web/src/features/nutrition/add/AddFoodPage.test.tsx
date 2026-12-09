@@ -195,7 +195,7 @@ beforeEach(() => {
     search: searchMock as unknown as SearchClient['search'],
     matchLines: matchMock as unknown as SearchClient['matchLines'],
     setUsage: () => Promise.resolve(),
-    refresh: () => Promise.resolve(),
+    refresh: () => Promise.resolve(true),
     failed: false,
     dispose: () => undefined,
   };
@@ -325,7 +325,7 @@ describe('nutrition/AddFoodPage search', () => {
     const refresh = vi.fn(() => {
       calls.push('refresh');
       indexed = true;
-      return Promise.resolve();
+      return Promise.resolve(true);
     });
     setSearchClientForTests({
       ready: () => Promise.resolve(1),
@@ -370,7 +370,7 @@ describe('nutrition/AddFoodPage search', () => {
       status: 'ready',
       release: '2026.10',
     } as unknown as ReturnType<typeof useCatalogStatus>);
-    const refresh = vi.fn(() => Promise.resolve());
+    const refresh = vi.fn(() => Promise.resolve(true));
     setSearchClientForTests({
       ready: () => Promise.resolve(1),
       search: searchMock as unknown as SearchClient['search'],
@@ -576,7 +576,7 @@ describe('nutrition/AddFoodPage tabs', () => {
     const list = await screen.findByRole('list', { name: 'Your foods' });
     expect(within(list).getByText('Protein bar')).toBeInTheDocument();
     expect(within(list).getByText('Usual breakfast')).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'Saved meals' }));
+    await user.click(screen.getByRole('radio', { name: 'Meals' }));
     expect(
       within(screen.getByRole('list', { name: 'Your foods' })).queryByText('Protein bar'),
     ).toBeNull();
@@ -759,5 +759,74 @@ describe('nutrition/AddFoodRoute', () => {
     } finally {
       vi.mocked(useSearch).mockReturnValue({});
     }
+  });
+});
+
+describe('AddFoodPage UX audit fixes (Q3-2-4, Q3-2-8, Q3-2-9, Q3-2-13, Q3-2-17)', () => {
+  it('lays out Quick Add macros 3-across from 360 px so the submit button stays above the iPhone tab bar (Q3-2-4)', () => {
+    render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+    const protein = screen.getByRole('textbox', { name: 'Protein (g)' });
+    const grid = protein.closest('.grid');
+    expect(grid?.className).toContain('min-[360px]:grid-cols-3');
+    expect(grid?.className).not.toContain('min-[420px]:grid-cols-3');
+  });
+
+  it('keeps the Add Food heading wrapping (not truncated) and lets users switch target meal section in the header (Q3-2-8, Q3-2-13)', () => {
+    render(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+    const heading = screen.getByRole('heading', { name: /^Add to / });
+    expect(heading.className).not.toMatch(/\btruncate\b/);
+    expect(screen.getByRole('button', { name: /Meal section/i })).toBeInTheDocument();
+  });
+
+  it('shows persistent Search and Scan above tabs on Recent, switches to results on type, and offers Create custom food on no-results (Q3-2-9)', async () => {
+    const user = userEvent.setup();
+    searchMock.mockResolvedValueOnce({ query: 'zzz_none', hits: [], total: 0 });
+    render(<AddFoodPage day={DAY} search={{ tab: 'recent' }} />);
+    const searchBox = screen.getByRole('searchbox', { name: 'Search foods' });
+    expect(searchBox).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scan a barcode' })).toBeInTheDocument();
+    await user.type(searchBox, 'zzz_none');
+    expect(await screen.findByText(noMatchesText('zzz_none'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create custom food' })).toBeInTheDocument();
+  });
+
+  it('pins Multi-Add "Add all" in a sticky bottom bar above --tabbar-h (Q3-2-17)', async () => {
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+    await user.click(screen.getByRole('radio', { name: 'Multi-Add' }));
+    await user.type(screen.getByRole('textbox', { name: 'Foods' }), '150 g chicken');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    const addAll = await screen.findByRole('button', { name: /^Add all \(1\)/ });
+    const footer = addAll.closest('[data-multi-add-footer]');
+    expect(footer?.className).toContain('sticky');
+    expect(footer?.className).toContain('var(--tabbar-h)');
+  });
+
+  it('shows a single section select on Quick tab, preserves typed values across section changes, and unsticks header on small/short viewports (Q3F-2 F6)', async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+
+    // Only one section select on Quick tab (QuickAddForm's "Section", not a duplicate "Meal section" in header).
+    expect(screen.queryByRole('button', { name: /Meal section/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Section/i })).toBeInTheDocument();
+
+    // Header unsticks on mobile and short viewports.
+    const header = container.querySelector('header');
+    expect(header?.className).toContain('max-lg:static');
+    expect(header?.className).toContain('[@media(max-height:700px)]:static');
+
+    // Typed values survive changing the section prop without remounting QuickAddForm.
+    const kcalInput = screen.getByRole('textbox', { name: 'Calories (kcal)' });
+    const labelInput = screen.getByRole('textbox', { name: 'Label (optional)' });
+    await user.type(kcalInput, '320');
+    await user.type(labelInput, 'Afternoon snack');
+
+    const altSection = defaultSettings().diary.sections[2]?.id;
+    expect(altSection).toBeDefined();
+    rerender(<AddFoodPage day={DAY} search={{ tab: 'quick', section: altSection }} />);
+    expect(screen.getByRole('textbox', { name: 'Calories (kcal)' })).toHaveValue('320');
+    expect(screen.getByRole('textbox', { name: 'Label (optional)' })).toHaveValue(
+      'Afternoon snack',
+    );
   });
 });

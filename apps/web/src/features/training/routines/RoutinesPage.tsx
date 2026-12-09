@@ -36,6 +36,7 @@ import {
   useRoutines,
 } from './data';
 import { createRoutineRestResolver, estimateRoutineDurationSec } from './estimate';
+import { startLabelFor, useActiveWorkoutStartGuard } from './activeWorkoutGuard';
 import { RoutineEditorView } from './RoutineEditorView';
 
 export function RoutinesPage() {
@@ -154,11 +155,12 @@ export function RoutinesPage() {
     }
   };
 
+  const startGuard = useActiveWorkoutStartGuard(activeWorkout, (workoutId) => {
+    void navigate({ to: '/train/workout/$id', params: { id: workoutId } });
+  });
+
   const handleStartRoutine = (routine: TableRecord<'routines'>, opener: HTMLElement | null) => {
-    if (activeWorkout) {
-      void navigate({ to: '/train/workout/$id', params: { id: activeWorkout.id } });
-      return;
-    }
+    if (startGuard.intercept(routine, opener)) return;
     startWithReadiness({
       workoutLabel: routine.name,
       opener,
@@ -418,7 +420,7 @@ export function RoutinesPage() {
                       );
                     }}
                   >
-                    {activeWorkout ? 'Resume' : 'Start'}
+                    {startLabelFor(activeWorkout, routine.id)}
                   </Button>
 
                   <Link
@@ -474,7 +476,14 @@ export function RoutinesPage() {
         <RoutineEditorView
           existing={creatingOnDesktop ? null : selectedRoutine}
           existingFolders={folders}
-          activeWorkoutId={activeWorkout?.id ?? null}
+          activeWorkoutId={
+            !creatingOnDesktop &&
+            activeWorkout &&
+            selectedRoutine &&
+            activeWorkout.routineId === selectedRoutine.id
+              ? activeWorkout.id
+              : null
+          }
           onSaved={(saved) => {
             setCreatingOnDesktop(false);
             updateSearch({ selected: saved.id });
@@ -508,26 +517,31 @@ export function RoutinesPage() {
         sticky
         title="Routines"
         backLink={{ to: '/train', label: 'Train' }}
-        actions={
-          <Button
-            variant="primary"
-            size="sm"
-            leadingIcon={<Plus className="h-4 w-4" />}
-            onPress={() => {
-              if (
-                typeof window !== 'undefined' &&
-                typeof window.matchMedia === 'function' &&
-                window.matchMedia('(min-width: 1024px)').matches
-              ) {
-                setCreatingOnDesktop(true);
-              } else {
-                void navigate({ to: '/train/routines/$id', params: { id: 'new' } });
-              }
-            }}
-          >
-            {ROUTINE_COPY.newRoutine}
-          </Button>
-        }
+        // With no routines the empty state carries the one "New routine" action (Q3-3-31).
+        {...(routines?.length === 0
+          ? {}
+          : {
+              actions: (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leadingIcon={<Plus className="h-4 w-4" />}
+                  onPress={() => {
+                    if (
+                      typeof window !== 'undefined' &&
+                      typeof window.matchMedia === 'function' &&
+                      window.matchMedia('(min-width: 1024px)').matches
+                    ) {
+                      setCreatingOnDesktop(true);
+                    } else {
+                      void navigate({ to: '/train/routines/$id', params: { id: 'new' } });
+                    }
+                  }}
+                >
+                  {ROUTINE_COPY.newRoutine}
+                </Button>
+              ),
+            })}
       />
 
       <div className="p-4 lg:p-6">
@@ -559,6 +573,7 @@ export function RoutinesPage() {
       />
 
       {readinessPrompt}
+      {startGuard.dialog}
 
       <ModalDialog
         isOpen={folderDialog.kind !== 'closed'}

@@ -647,6 +647,8 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
 
     for (const action of registry.quickActions) {
       const id = `quickAction.${action.id}`;
+      // A command registered under the same ID as a quick action is the same action: list it once (Q3-1-8).
+      seenIds.add(action.id);
       seenIds.add(id);
       entries.push({
         id,

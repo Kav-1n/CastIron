@@ -10,7 +10,7 @@
  *   - `"Show all equipment"` reruns with `includeUnavailable: true`.
  *   - Shows `content.md` §6 empty state when no suggestions match.
  */
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   SUBSTITUTE_MIN_SCORE,
   fitsGym,
@@ -108,6 +108,12 @@ export function AddExerciseSheet({
       .slice(0, 60);
   }, [activeGym, exercises, fitsOnly, mode, query, recentIds]);
 
+  const headingId = useId();
+  const resultGroups = useMemo(
+    () => groupResults(searchResults, query, mode === 'add' ? recentIds : []),
+    [mode, query, recentIds, searchResults],
+  );
+
   const title =
     mode === 'replace' && targetExercise ? `Replace ${targetExercise.name}` : 'Add exercise';
 
@@ -120,6 +126,14 @@ export function AddExerciseSheet({
       {...(opener !== undefined ? { opener } : {})}
     >
       <div className="flex flex-col gap-4">
+        {/* Q3-3-27: search comes first, then the filters that narrow it. */}
+        <SearchInput
+          label="Search exercises"
+          placeholder="Search by name or alias"
+          value={query}
+          onChange={setQuery}
+        />
+
         <div className="flex flex-wrap items-center justify-between gap-2">
           <GymSwitcher />
           <ToggleButton isSelected={fitsOnly} onChange={onFitsOnlyChange}>
@@ -191,73 +205,118 @@ export function AddExerciseSheet({
           </section>
         ) : null}
 
-        <div className="flex flex-col gap-2">
-          <SearchInput
-            label="Search exercises"
-            placeholder="Search by name or alias"
-            value={query}
-            onChange={setQuery}
-          />
-
-          {searchResults.length === 0 ? (
-            <div className="flex flex-col items-start gap-2 rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken p-3">
-              <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-                No exercises match your search.
-              </p>
-              {fitsOnly ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => {
-                    onFitsOnlyChange(false);
-                  }}
-                >
-                  {GYM_COPY.showAllEquipment}
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <ul aria-label="Exercises to pick" className={`overflow-clip ${CARD} ${ROW_LIST}`}>
-              {searchResults.map((ex) => {
-                const fits = fitsGym(ex, activeGym);
-                const needs = fits ? '' : formatNeedsLine(missingFor(ex, activeGym));
-                return (
-                  <li key={ex.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPick(ex);
-                        onOpenChange(false);
-                      }}
-                      className={`flex min-h-[56px] w-full cursor-pointer items-center gap-3 px-3 py-2 text-left ${INTERACTIVE}`}
-                    >
-                      <ExerciseGlyphBadge exercise={ex} size={32} />
-                      <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                        <div className="flex w-full items-center justify-between gap-2">
+        {searchResults.length === 0 ? (
+          <div className="flex flex-col items-start gap-2 rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken p-3">
+            <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+              No exercises match your search.
+            </p>
+            {fitsOnly ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onPress={() => {
+                  onFitsOnlyChange(false);
+                }}
+              >
+                {GYM_COPY.showAllEquipment}
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          resultGroups.map((group) => (
+            <section
+              key={group.key}
+              aria-labelledby={`${headingId}-${group.key}`}
+              className="flex flex-col gap-2"
+            >
+              <h3 id={`${headingId}-${group.key}`} className={CAPS_LABEL}>
+                {group.heading}
+              </h3>
+              <ul
+                aria-labelledby={`${headingId}-${group.key}`}
+                data-testid="exercise-pick-list"
+                className={`overflow-clip ${CARD} ${ROW_LIST}`}
+              >
+                {group.items.map((ex) => {
+                  const fits = fitsGym(ex, activeGym);
+                  const needs = fits ? '' : formatNeedsLine(missingFor(ex, activeGym));
+                  return (
+                    <li key={ex.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onPick(ex);
+                          onOpenChange(false);
+                        }}
+                        className={`flex min-h-[56px] w-full cursor-pointer items-center gap-3 px-3 py-2 text-left ${INTERACTIVE}`}
+                      >
+                        <ExerciseGlyphBadge exercise={ex} size={32} />
+                        <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
                           <span className="min-w-0 text-[length:var(--text-base)] font-semibold text-fg wrap-anywhere">
                             {ex.name}
                           </span>
-                          <span className={`shrink-0 ${CHIP}`}>
-                            {EQUIPMENT_LABELS[ex.equipment]}
+                          {/* Q3-3-27: the equipment pill sits on the meta line, so a long name never pushes it. */}
+                          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--text-xs)] text-fg-muted">
+                            <span className={`shrink-0 ${CHIP}`}>
+                              {EQUIPMENT_LABELS[ex.equipment]}
+                            </span>
+                            <span className="min-w-0">
+                              {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
+                            </span>
                           </span>
+                          {needs ? (
+                            <span className="text-[length:var(--text-xs)] text-warning-text">
+                              {needs}
+                            </span>
+                          ) : null}
                         </div>
-                        <span className="text-[length:var(--text-xs)] text-fg-muted">
-                          {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
-                        </span>
-                        {needs ? (
-                          <span className="text-[length:var(--text-xs)] text-warning-text">
-                            {needs}
-                          </span>
-                        ) : null}
-                      </div>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))
+        )}
       </div>
     </Sheet>
   );
+}
+
+const ADD_EXERCISE_LIST_COPY = {
+  recent: 'Recent',
+  alphabetical: 'A–Z',
+  results: 'Best matches',
+} as const;
+
+interface ResultGroup {
+  readonly key: 'recent' | 'az' | 'results';
+  readonly heading: string;
+  readonly items: readonly ExerciseRecord[];
+}
+
+/**
+ * Splits the picker results under headings that explain their order (Q3-3-27). With no query the search index
+ * returns recent exercises first, then the rest A–Z; with a query it returns relevance order.
+ */
+function groupResults(
+  results: readonly ExerciseRecord[],
+  query: string,
+  recentIds: readonly string[],
+): readonly ResultGroup[] {
+  if (results.length === 0) return [];
+  if (query.trim().length > 0) {
+    return [{ key: 'results', heading: ADD_EXERCISE_LIST_COPY.results, items: results }];
+  }
+  const recent = new Set(recentIds);
+  const recentItems = results.filter((ex) => recent.has(ex.id));
+  const rest = results.filter((ex) => !recent.has(ex.id));
+  const groups: ResultGroup[] = [];
+  if (recentItems.length > 0) {
+    groups.push({ key: 'recent', heading: ADD_EXERCISE_LIST_COPY.recent, items: recentItems });
+  }
+  if (rest.length > 0) {
+    groups.push({ key: 'az', heading: ADD_EXERCISE_LIST_COPY.alphabetical, items: rest });
+  }
+  return groups;
 }

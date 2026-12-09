@@ -2,12 +2,18 @@
  * Route 2: `/account` — Account & Sync Overview (`screens/account-settings-data.md` Route 2,
  * `B8.md` deliverable 5, PRD AC-3, AC-5, AC-6).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { KeyRound, Laptop, LogOut, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { useSettings } from '@/db';
 import { formatNumber } from '@/lib/format';
-import { fetchAccountSummary, syncNow, useSyncStatus, type AccountSummary } from '@/sync';
+import {
+  fetchAccountSummary,
+  syncNow,
+  useSyncStatus,
+  type AccountSummary,
+  type SyncStatus,
+} from '@/sync';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card, ListGroup, ListRowContent } from '@/ui/Card';
@@ -16,6 +22,8 @@ import { MeterBar } from '@/ui/Progress';
 import { SyncBadge, getSyncBadgeCopy } from '@/ui/SyncBadge';
 import { ACCOUNT_COPY } from './copy';
 import { formatLastSynced, useAccountIdentity } from './data';
+import { OFFLINE_FLOW_BANNER_COPY } from './errors';
+import { clearSignOutIntent, useSignOutIntent } from './signOutIntent';
 import { KitCheckTodayCard } from './today/KitCheckTodayCard';
 
 export function formatAccountMeterBytes(bytes: number): string {
@@ -35,6 +43,37 @@ export function formatAccountSummaryText(summary: AccountSummary): string {
   const records = formatNumber(summary.recordCount);
   return `${used} of ${quota} used · ${records} record${summary.recordCount === 1 ? '' : 's'}`;
 }
+
+/** "last synced 5m ago" / "last synced at 9:41" / "not synced yet", for the end of a status line. */
+function lastSyncedTail(lastSyncAt: number | null, nowMs?: number): string {
+  if (lastSyncAt === null || !Number.isFinite(lastSyncAt)) return 'not synced yet';
+  return `last ${formatLastSynced(lastSyncAt, nowMs).replace(/^Synced/, 'synced')}`;
+}
+
+/**
+ * The status card's first line, derived from the same state as the badge, so the card never says "Synced just now"
+ * beside "Syncing…" or "Needs attention" (Q3-1s-9). `offline` is the page's own reading (the browser's offline
+ * flag or the engine's offline state), which can be ahead of the engine (Q3-1s-5).
+ */
+export function accountStatusLine(status: SyncStatus, offline: boolean, nowMs?: number): string {
+  if (offline) return `Offline · ${lastSyncedTail(status.lastSyncAt, nowMs)}`;
+  switch (status.state) {
+    case 'syncing':
+      return status.pending > 0
+        ? `Syncing ${formatNumber(status.pending)} change${status.pending === 1 ? '' : 's'}…`
+        : 'Syncing…';
+    case 'retrying':
+      return `Retrying sync · ${lastSyncedTail(status.lastSyncAt, nowMs)}`;
+    case 'needsAttention':
+    case 'updateRequired':
+      return `Sync paused · ${lastSyncedTail(status.lastSyncAt, nowMs)}`;
+    default:
+      return formatLastSynced(status.lastSyncAt, nowMs);
+  }
+}
+
+const BANNER_LINK =
+  'inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] border border-line-control bg-surface-interactive px-3 text-[length:var(--text-sm)] font-semibold text-fg no-underline hover:bg-surface-interactive-hover motion-safe:transition-colors';
 
 function PrivacyPromiseCard() {
   return (
@@ -104,6 +143,15 @@ export function AccountPage() {
 
   const signedIn = identity?.signedIn === true;
   const offline = !isOnline || syncStatus.state === 'offline';
+  const syncNowReasonId = useId();
+  const chosenSignOut = useSignOutIntent();
+
+  // Signed in again, or no account left (a remove-all sign-out): a later signed-out state is no longer the user's
+  // own sign-out (Q3-1s-4).
+  const noAccount = identity === null;
+  useEffect(() => {
+    if (signedIn || noAccount) clearSignOutIntent();
+  }, [signedIn, noAccount]);
 
   // Bumped after "Sync now" so the summary is fetched again through the effect below, which owns the request.
   const [summaryTick, setSummaryTick] = useState(0);
@@ -151,44 +199,79 @@ export function AccountPage() {
         title="Account & Sync"
         sticky
         backLink={{ to: '/more', label: 'Back to More', hideOnDesktop: true }}
-        actions={<SyncBadge status={syncStatus} compact className="shrink-0" />}
+        // The page's one sync badge (Q3-1s-10): on phones in the header's status slot (Q3-1-6); on desktop the
+        // sidebar shows it, and the status card's text carries the detail.
+        status={
+          <SyncBadge
+            status={syncStatus}
+            compact
+            className="h-[44px] w-[44px] shrink-0 justify-center gap-0! px-0! [&>span]:hidden"
+          />
+        }
+        statusHideOnDesktop
       />
 
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 p-4 lg:p-6">
+        {identity !== undefined && offline ? (
+          // The same notice as the account flows (Q3-1s-5).
+          <Banner variant="warning" className="print:hidden">
+            {OFFLINE_FLOW_BANNER_COPY}
+          </Banner>
+        ) : null}
         {identity === undefined ? null : signedIn ? (
           /* State B — Signed in (plus attention banner when applicable) */
           <>
             {syncStatus.state === 'needsAttention' || syncStatus.state === 'updateRequired' ? (
-              <Banner variant="warning" title="Sync needs attention">
+              // Needs attention is the danger tone, like its badge (components.md: danger banner for sync
+              // needsAttention), with the way out the copy names (Q3-1s-11).
+              <Banner
+                variant={syncStatus.state === 'needsAttention' ? 'danger' : 'warning'}
+                title="Sync needs attention"
+                actions={
+                  <Link to="/data" className={BANNER_LINK}>
+                    Export data
+                  </Link>
+                }
+              >
                 {syncStatus.message ?? badgeCopy.detail}
               </Banner>
             ) : null}
 
-            <Card
-              title={`@${identity.username}`}
-              headerAction={<SyncBadge status={syncStatus} compact />}
-            >
+            <Card title={`@${identity.username}`}>
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-[length:var(--text-sm)] text-fg-muted">
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-fg">{formatLastSynced(syncStatus.lastSyncAt)}</span>
+                    <span className="text-fg" data-testid="account-status-line">
+                      {accountStatusLine(syncStatus, offline)}
+                    </span>
                     <span>
                       {syncStatus.pending > 0
                         ? `${formatNumber(syncStatus.pending)} local change${syncStatus.pending === 1 ? '' : 's'} queued`
                         : `Device: ${identity.deviceName}`}
                     </span>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    leadingIcon={<RefreshCw className="h-4 w-4" />}
-                    isDisabled={syncingNow || offline}
-                    onPress={() => {
-                      void handleSyncNow();
-                    }}
-                  >
-                    {syncingNow ? 'Syncing…' : 'Sync now'}
-                  </Button>
+                  <div className="flex flex-col items-end gap-1">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leadingIcon={<RefreshCw className="h-4 w-4" />}
+                      isDisabled={syncingNow || offline || syncStatus.state === 'syncing'}
+                      {...(offline ? { 'aria-describedby': syncNowReasonId } : {})}
+                      onPress={() => {
+                        void handleSyncNow();
+                      }}
+                    >
+                      {syncingNow || syncStatus.state === 'syncing' ? 'Syncing…' : 'Sync now'}
+                    </Button>
+                    {offline ? (
+                      <span
+                        id={syncNowReasonId}
+                        className="text-[length:var(--text-xs)] text-fg-muted"
+                      >
+                        Needs a connection
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
 
                 {!offline && summary ? (
@@ -288,31 +371,35 @@ export function AccountPage() {
             <PrivacyPromiseCard />
           </>
         ) : identity !== null ? (
-          /* State C — Signed out (kept local data) */
+          /* State C — Signed out (kept local data). A sign-out the user chose is calm news, with one "Sign in"; a
+             session the server ended keeps the warning and its "Sign in again" (Q3-1s-4). */
           <>
-            <Banner
-              variant="warning"
-              title="Signed out — local data is safe"
-              actions={
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onPress={() => {
-                    void navigate({ to: '/account/$flow', params: { flow: 'signin' } });
-                  }}
-                >
-                  Sign in again
-                </Button>
-              }
-            >
-              {syncStatus.message ??
-                'Your session ended. Local changes are safe—sign in again to resume syncing.'}
-            </Banner>
+            {chosenSignOut ? (
+              <Banner variant="info" title="You're signed out">
+                Your data stays on this device. Sign in to resume encrypted sync.
+              </Banner>
+            ) : (
+              <Banner
+                variant="warning"
+                title="Signed out — local data is safe"
+                actions={
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onPress={() => {
+                      void navigate({ to: '/account/$flow', params: { flow: 'signin' } });
+                    }}
+                  >
+                    Sign in again
+                  </Button>
+                }
+              >
+                {syncStatus.message ??
+                  'Your session ended. Local changes are safe—sign in again to resume syncing.'}
+              </Banner>
+            )}
 
-            <Card
-              title={`@${identity.username}`}
-              headerAction={<SyncBadge status={syncStatus} compact />}
-            >
+            <Card title={`@${identity.username}`}>
               <div className="flex flex-col gap-3 text-[length:var(--text-sm)] text-fg-muted">
                 <p className="m-0">
                   Your workouts, food diary and progress remain stored on this device. Sign in to
@@ -325,7 +412,7 @@ export function AccountPage() {
                       void navigate({ to: '/account/$flow', params: { flow: 'signin' } });
                     }}
                   >
-                    Sign in again
+                    {chosenSignOut ? 'Sign in' : 'Sign in again'}
                   </Button>
                   <Button
                     variant="secondary"

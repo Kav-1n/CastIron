@@ -282,4 +282,399 @@ test.describe('settings sections, install card, and SW update deferral (PL-8, PL
       });
     }
   });
+
+  test.describe('Q3F-1k UI kit checks on /settings/general (Q3-1-2, Q3-1-11)', () => {
+    test.use({ serviceWorkers: 'block' });
+
+    test('[Q3-1-2] SegmentedControl labels do not overlap or clip and Switches stay inside their cards at 320x568 and 390x844 with 200% text', async ({
+      page,
+    }) => {
+      test.slow();
+      await seedRecords(page, RETURNING_SETTINGS);
+
+      for (const vp of [
+        { width: 320, height: 568 },
+        { width: 390, height: 844 },
+      ] as const) {
+        await page.setViewportSize(vp);
+        await page.goto('/settings/general');
+        await expect(page.getByRole('radio', { name: 'Kilograms (kg)' })).toBeVisible({
+          timeout: 15_000,
+        });
+
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolve();
+                });
+              });
+            }),
+        );
+
+        const report = await page.evaluate((vw) => {
+          const issues: string[] = [];
+
+          // Check every SegmentedControl radiogroup.
+          const groups = Array.from(document.querySelectorAll<HTMLElement>('[role="radiogroup"]'));
+          for (const group of groups) {
+            const label = group.getAttribute('aria-label') ?? group.textContent.slice(0, 24);
+            const gRect = group.getBoundingClientRect();
+            const items = Array.from(
+              group.querySelectorAll<HTMLElement>('[data-ui="segmented-item"]'),
+            );
+            const rects = items.map((el) => ({
+              text: el.textContent.trim(),
+              rect: el.getBoundingClientRect(),
+              scrollWidth: el.scrollWidth,
+              clientWidth: el.clientWidth,
+            }));
+
+            for (const item of rects) {
+              if (item.rect.height < 43.5 || item.rect.width < 43.5) {
+                issues.push(
+                  `[${label}] "${item.text}" below 44px target: ${item.rect.width.toFixed(1)}x${item.rect.height.toFixed(1)}`,
+                );
+              }
+              if (item.scrollWidth > item.clientWidth + 1) {
+                issues.push(
+                  `[${label}] "${item.text}" overflows its button: scrollWidth ${String(item.scrollWidth)} > clientWidth ${String(item.clientWidth)}`,
+                );
+              }
+              if (item.rect.right > gRect.right + 1.5 || item.rect.right > vw + 1.5) {
+                issues.push(
+                  `[${label}] "${item.text}" spills past right edge: right=${item.rect.right.toFixed(1)} groupRight=${gRect.right.toFixed(1)} vw=${String(vw)}`,
+                );
+              }
+            }
+
+            for (let i = 0; i < rects.length; i += 1) {
+              for (let j = i + 1; j < rects.length; j += 1) {
+                const a = rects[i];
+                const b = rects[j];
+                if (!a || !b) continue;
+                const overlaps =
+                  a.rect.left < b.rect.right - 0.5 &&
+                  b.rect.left < a.rect.right - 0.5 &&
+                  a.rect.top < b.rect.bottom - 0.5 &&
+                  b.rect.top < a.rect.bottom - 0.5;
+                if (overlaps) {
+                  issues.push(`[${label}] "${a.text}" overlaps "${b.text}"`);
+                }
+              }
+            }
+          }
+
+          // Check every Switch stays inside its enclosing card and viewport, and labels/descriptions do not break mid-word.
+          const switches = Array.from(document.querySelectorAll<HTMLElement>('[data-ui="switch"]'));
+          for (const sw of switches) {
+            const swRect = sw.getBoundingClientRect();
+            const card = sw.closest<HTMLElement>('[data-ui="card"]');
+            const cardRight = card ? card.getBoundingClientRect().right : vw;
+            if (swRect.right > cardRight + 1 || swRect.right > vw + 1) {
+              issues.push(
+                `Switch spills past card/viewport: right=${swRect.right.toFixed(1)} cardRight=${cardRight.toFixed(1)} vw=${String(vw)}`,
+              );
+            }
+            const labelCol = sw.previousElementSibling;
+            if (labelCol instanceof HTMLElement) {
+              for (const span of Array.from(labelCol.querySelectorAll<HTMLElement>('span'))) {
+                const textNode = span.firstChild;
+                if (!textNode || textNode.nodeType !== Node.TEXT_NODE) continue;
+                const text = textNode.textContent ?? '';
+                const wordRe = /[^\s/-]+/g;
+                let match = wordRe.exec(text);
+                while (match !== null) {
+                  const range = document.createRange();
+                  range.setStart(textNode, match.index);
+                  range.setEnd(textNode, match.index + match[0].length);
+                  const wordRects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+                  const rectsByLine = new Map<number, DOMRect[]>();
+                  for (const r of wordRects) {
+                    const y = Math.round(r.top);
+                    const list = rectsByLine.get(y) ?? [];
+                    list.push(r);
+                    rectsByLine.set(y, list);
+                  }
+                  // R-n4: When Chromium applies `hyphens: auto`, line 1 emits the word prefix rect
+                  // followed by a narrow generated-hyphen rect (<= 0.75 * fontSize). An unhyphenated
+                  // overflow-wrap chop emits a single rect on line 1.
+                  const spanCs = getComputedStyle(span);
+                  const spanHyphens =
+                    spanCs.getPropertyValue('hyphens') ||
+                    spanCs.getPropertyValue('-webkit-hyphens');
+                  const spanFontPx = Number.parseFloat(spanCs.fontSize) || 16;
+                  const firstLine = [...rectsByLine.values()][0] ?? [];
+                  const lastOnFirstLine = firstLine[firstLine.length - 1];
+                  const isAutoHyphenated =
+                    spanHyphens === 'auto' &&
+                    firstLine.length >= 2 &&
+                    lastOnFirstLine !== undefined &&
+                    lastOnFirstLine.width <= spanFontPx * 0.75;
+                  if (rectsByLine.size > 1 && !isAutoHyphenated) {
+                    const lineCount = String(rectsByLine.size);
+                    issues.push(
+                      `Switch word "${match[0]}" broke without hyphen across ${lineCount} lines`,
+                    );
+                  }
+                  match = wordRe.exec(text);
+                }
+              }
+            }
+          }
+
+          return {
+            groupCount: groups.length,
+            switchCount: switches.length,
+            issues,
+          };
+        }, vp.width);
+
+        expect(report.groupCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(5);
+        expect(report.switchCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(2);
+        expect(report.issues, `at ${String(vp.width)}px (200% text)`).toEqual([]);
+      }
+    });
+
+    test('[R-M1] SegmentedControl updates layout across 100->200->100->200->100 toggles at 390px', async ({
+      page,
+    }) => {
+      await seedRecords(page, RETURNING_SETTINGS);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/settings/general');
+      await expect(page.getByRole('radio', { name: 'Dark' })).toBeVisible({
+        timeout: 15_000,
+      });
+
+      const steps = [
+        { size: '100%', expected: 'row' },
+        { size: '200%', expected: 'stack' },
+        { size: '100%', expected: 'row' },
+        { size: '200%', expected: 'stack' },
+        { size: '100%', expected: 'row' },
+      ] as const;
+
+      const readLayouts = () =>
+        page.evaluate(() =>
+          Array.from(document.querySelectorAll<HTMLElement>('[role="radiogroup"]')).map((g) => ({
+            label: g.getAttribute('aria-label') ?? g.getAttribute('aria-labelledby') ?? '',
+            layout: g.getAttribute('data-layout') ?? '',
+          })),
+        );
+
+      const initial = await readLayouts();
+      expect(initial.length).toBeGreaterThanOrEqual(6);
+
+      for (const [idx, step] of steps.entries()) {
+        await page.evaluate((sz) => {
+          document.documentElement.style.fontSize = sz;
+        }, step.size);
+        await expect
+          .poll(async () => (await readLayouts()).map((r) => r.layout), {
+            message: `/settings/general step ${String(idx + 1)} (${step.size})`,
+            timeout: 5_000,
+          })
+          .toEqual(initial.map(() => step.expected));
+      }
+
+      // Same 100 -> 200 -> 100 -> 200 -> 100 toggle check on Quick add mode control.
+      await page.goto('/food/2026-12-06/add?tab=quick');
+      const quickGroup = page.getByRole('radiogroup', { name: 'Quick add mode' });
+      await expect(quickGroup).toBeVisible({ timeout: 15_000 });
+
+      for (const [idx, step] of steps.entries()) {
+        await page.evaluate((sz) => {
+          document.documentElement.style.fontSize = sz;
+        }, step.size);
+        await expect
+          .poll(() => quickGroup.getAttribute('data-layout'), {
+            message: `Quick add mode step ${String(idx + 1)} (${step.size})`,
+            timeout: 5_000,
+          })
+          .toBe(step.expected);
+      }
+    });
+
+    test('[Q3-1-11] off and on Switch thumbs meet WCAG 1.4.11 contrast in light, dark, light-HC, and dark-HC themes', async ({
+      page,
+    }) => {
+      await seedRecords(page, RETURNING_SETTINGS);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/settings/general');
+      await expect(
+        page.getByRole('switch', { name: /Keep undo messages until I dismiss them/i }),
+      ).not.toBeChecked();
+      await expect(page.getByRole('switch', { name: /^Keyboard shortcuts/i })).toBeChecked();
+
+      const cases = [
+        { name: 'dark', theme: 'dark', contrast: 'no-preference', min: 3.0 },
+        { name: 'light', theme: 'light', contrast: 'no-preference', min: 3.0 },
+        { name: 'dark-hc', theme: 'dark', contrast: 'more', min: 4.5 },
+        { name: 'light-hc', theme: 'light', contrast: 'more', min: 4.5 },
+      ] as const;
+
+      for (const c of cases) {
+        await page.emulateMedia({
+          colorScheme: c.theme,
+          contrast: c.contrast,
+          reducedMotion: 'reduce',
+        });
+        await page.evaluate(
+          ({ t, hc }) => {
+            document.documentElement.dataset.theme = t;
+            if (hc) {
+              document.documentElement.dataset.contrast = 'more';
+            } else {
+              delete document.documentElement.dataset.contrast;
+            }
+          },
+          { t: c.theme, hc: c.contrast === 'more' },
+        );
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolve();
+                });
+              });
+            }),
+        );
+
+        const result = await page.evaluate(() => {
+          const parseRgb = (css: string): [number, number, number] => {
+            const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(css);
+            if (!m) throw new Error(`Could not parse color: ${css}`);
+            return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
+          };
+          const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+          const lum = ([r, g, b]: [number, number, number]) =>
+            0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+          const measure = (selector: string) => {
+            const track = document.querySelector<HTMLElement>(selector);
+            if (!track || !track.firstElementChild) {
+              throw new Error(`Missing switch for ${selector}`);
+            }
+            const trackBg = getComputedStyle(track).backgroundColor;
+            const thumbBg = getComputedStyle(track.firstElementChild).backgroundColor;
+            const l1 = lum(parseRgb(trackBg));
+            const l2 = lum(parseRgb(thumbBg));
+            const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+            return { trackBg, thumbBg, ratio };
+          };
+          return {
+            off: measure('[data-ui="switch"]:not([data-selected])'),
+            on: measure('[data-ui="switch"][data-selected]'),
+          };
+        });
+
+        expect(
+          result.off.ratio,
+          `${c.name} off thumb (${result.off.thumbBg}) on track (${result.off.trackBg}) = ${result.off.ratio.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(c.min);
+        expect(
+          result.on.ratio,
+          `${c.name} on thumb (${result.on.thumbBg}) on track (${result.on.trackBg}) = ${result.on.ratio.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(c.min);
+      }
+    });
+  });
+});
+
+/** Q3-1-3: the flow header is the shared PageHeader; at 200% text its title, back link and actions still fit. */
+async function measureFlowHeader(
+  page: Page,
+  backName: RegExp,
+  actionName?: string,
+): Promise<{
+  readonly h1Text: string;
+  readonly h1Clipped: boolean;
+  readonly back: { readonly width: number; readonly height: number } | null;
+  readonly action: {
+    readonly left: number;
+    readonly right: number;
+    readonly height: number;
+  } | null;
+  readonly vw: number;
+  readonly overflow: number;
+}> {
+  const header = page.locator('main header').first();
+  const h1 = header.locator('h1');
+  await expect(h1).toBeVisible({ timeout: 15_000 });
+  const backBox = await header.getByRole('link', { name: backName }).boundingBox();
+  const actionBox = actionName
+    ? await header.getByRole('button', { name: actionName }).boundingBox()
+    : null;
+  const dims = await h1.evaluate((el) => ({
+    text: el.textContent,
+    clipped: el.scrollWidth > el.clientWidth,
+    vw: document.documentElement.clientWidth,
+    // The header's own boxes and text only: page content below it is out of this check's scope.
+    overflow: (() => {
+      const header = el.closest('header');
+      if (!header) return 0;
+      let right = header.getBoundingClientRect().right;
+      for (const node of header.querySelectorAll('*'))
+        right = Math.max(right, node.getBoundingClientRect().right);
+      const walker = document.createTreeWalker(header, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        right = Math.max(right, range.getBoundingClientRect().right);
+      }
+      return Math.ceil(right - document.documentElement.clientWidth);
+    })(),
+  }));
+  return {
+    h1Text: dims.text,
+    h1Clipped: dims.clipped,
+    back: backBox ? { width: backBox.width, height: backBox.height } : null,
+    action: actionBox
+      ? { left: actionBox.x, right: actionBox.x + actionBox.width, height: actionBox.height }
+      : null,
+    vw: dims.vw,
+    overflow: dims.overflow,
+  };
+}
+
+async function setTextSize(page: Page, zoom: '100%' | '200%'): Promise<void> {
+  await page.evaluate((z) => {
+    document.documentElement.style.fontSize = z === '100%' ? '' : z;
+  }, zoom);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+}
+
+test.describe('phone settings section header (Q3-1-3)', () => {
+  test('uses the shared header with a 44 px back link and an unclipped title at 320 and 390 px with 200% text', async ({
+    page,
+  }) => {
+    await seedRecords(page, RETURNING_SETTINGS);
+    for (const width of [320, 390] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/settings/general');
+      await setTextSize(page, '200%');
+      const tag = `/settings/general @ ${String(width)}/200%`;
+      const m = await measureFlowHeader(page, /^Settings$/);
+      expect.soft(m.h1Text, `${tag}: title`).toBe('Units & Display');
+      expect.soft(m.h1Clipped, `${tag}: title not clipped`).toBe(false);
+      expect.soft(m.overflow, `${tag}: header inside the screen`).toBeLessThanOrEqual(0);
+      expect.soft(m.back?.width ?? 0, `${tag}: back link width`).toBeGreaterThanOrEqual(44);
+      expect.soft(m.back?.height ?? 0, `${tag}: back link height`).toBeGreaterThanOrEqual(44);
+      const pinned = await page.locator('main header').first().getAttribute('data-pinned');
+      expect.soft(pinned, `${tag}: the shared sticky header`).not.toBeNull();
+    }
+  });
 });

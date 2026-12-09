@@ -30,24 +30,32 @@ afterEach(async () => {
 
 describe('catalogStatusOf', () => {
   it('is ready with the release and source once a catalog is stored, whatever the load state', () => {
-    const value = { status: 'ready', release: TEST_RELEASE, source: 'fixtures' };
+    const value = { status: 'ready', release: TEST_RELEASE, source: 'fixtures', resolved: true };
     expect(catalogStatusOf(STORED, { running: false, lastResult: 'failed' })).toEqual(value);
     expect(catalogStatusOf(STORED, { running: true, lastResult: null })).toEqual(value);
   });
 
-  it('is loading before the first catalog, and error only after a finished failed load', () => {
+  it('distinguishes unresolved (undefined) from resolved empty (null) and error (K65 n-4)', () => {
     const empty = { release: null, source: null };
     expect(catalogStatusOf(undefined, { running: false, lastResult: null })).toEqual({
       status: 'loading',
       ...empty,
+      resolved: false,
+    });
+    expect(catalogStatusOf(null, { running: false, lastResult: null })).toEqual({
+      status: 'loading',
+      ...empty,
+      resolved: true,
     });
     expect(catalogStatusOf(null, { running: true, lastResult: 'failed' })).toEqual({
       status: 'loading',
       ...empty,
+      resolved: true,
     });
     expect(catalogStatusOf(null, { running: false, lastResult: 'failed' })).toEqual({
       status: 'error',
       ...empty,
+      resolved: true,
     });
   });
 });
@@ -77,6 +85,11 @@ describe('useCatalogStatus', () => {
   it('goes from loading to ready with the stored release', async () => {
     const { result } = renderHook(() => useCatalogStatus());
     expect(result.current.status).toBe('loading');
+    expect(result.current.resolved).toBe(false);
+    await waitFor(() => {
+      expect(result.current.resolved).toBe(true);
+    });
+    expect(result.current.status).toBe('loading');
     const server = serveRelease(await makeRelease());
     await act(async () => {
       await loadCatalog({ db, fetch: server.fetch, pause: noPause });
@@ -86,6 +99,7 @@ describe('useCatalogStatus', () => {
         status: 'ready',
         release: TEST_RELEASE,
         source: 'fixtures',
+        resolved: true,
       });
     });
   });

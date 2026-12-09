@@ -23,10 +23,11 @@ import { StepSection } from './StepSection';
 export interface PhotoStepProps {
   readonly photo: PhotoController;
   readonly total: number;
+  readonly isPrimary?: boolean;
   readonly onDescribe: () => void;
 }
 
-export function PhotoStep({ photo, total, onDescribe }: PhotoStepProps) {
+export function PhotoStep({ photo, total, isPrimary, onDescribe }: PhotoStepProps) {
   const host = useRef<HTMLDivElement | null>(null);
   const { state } = photo;
   const label =
@@ -63,7 +64,7 @@ export function PhotoStep({ photo, total, onDescribe }: PhotoStepProps) {
               }}
             >
               <Button
-                variant={state.status === 'ready' ? 'secondary' : 'primary'}
+                variant={(isPrimary ?? state.status !== 'ready') ? 'primary' : 'secondary'}
                 isPending={state.status === 'preparing'}
               >
                 {label}

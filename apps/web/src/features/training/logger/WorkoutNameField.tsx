@@ -4,8 +4,10 @@
  * A one-line `<textarea>` that grows to two lines, then scrolls inside itself, so a long name is
  * never cut off at 390 px, on active and completed workouts alike. Enter commits (blur) instead of
  * adding a line break, and pasted line breaks become spaces: a workout name stays one line of text.
+ * Past two lines, the resting field ends in an ellipsis and carries the full name as its `title` (Q3-3-21).
  */
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import './workoutNameField.css';
 
 export interface WorkoutNameFieldProps {
   readonly value: string;
@@ -77,25 +79,32 @@ export function WorkoutNameField({ value, disabled, onChange, onCommit }: Workou
   }, []);
 
   return (
-    <textarea
-      ref={ref}
-      rows={1}
-      aria-label="Workout name"
-      disabled={disabled}
-      maxLength={200}
-      value={value}
-      spellCheck={false}
-      onChange={(e) => {
-        onChange(e.target.value.replace(/[\r\n]+/g, ' '));
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-          e.preventDefault();
-          e.currentTarget.blur();
-        }
-      }}
-      onBlur={onCommit}
-      className="block min-h-[44px] w-full resize-none overflow-y-auto rounded-[var(--radius-sm)] border border-transparent bg-transparent px-1 py-[9px] text-[length:var(--text-lg)] data-[clamped]:my-[9px] data-[clamped]:min-h-0 data-[clamped]:py-0 leading-[1.3] font-bold text-fg [overflow-wrap:anywhere] hover:border-line-subtle focus:border-line-control focus:bg-surface-raised disabled:text-fg"
-    />
+    <div className="workout-name">
+      <textarea
+        ref={ref}
+        rows={1}
+        aria-label="Workout name"
+        title={value}
+        disabled={disabled}
+        maxLength={200}
+        value={value}
+        spellCheck={false}
+        onChange={(e) => {
+          onChange(e.target.value.replace(/[\r\n]+/g, ' '));
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+        onBlur={(e) => {
+          // Back to the first line, where the resting ellipsis belongs.
+          e.currentTarget.scrollTop = 0;
+          onCommit();
+        }}
+        className="block min-h-[44px] w-full resize-none overflow-y-auto rounded-[var(--radius-sm)] border border-transparent bg-transparent px-1 py-[9px] text-[length:var(--text-lg)] data-[clamped]:my-[9px] data-[clamped]:min-h-0 data-[clamped]:py-0 leading-[1.3] font-bold text-fg [overflow-wrap:anywhere] hover:border-line-subtle focus:border-line-control focus:bg-surface-raised disabled:text-fg"
+      />
+    </div>
   );
 }

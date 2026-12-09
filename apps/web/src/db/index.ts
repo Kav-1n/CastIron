@@ -185,6 +185,7 @@ export {
   useDerived,
   type DerivedCompute,
   type DerivedState,
+  type UseDerivedOptions,
 } from './derived.ts';
 export {
   calcVersion as NUTRITION_DAILY_CALC_VERSION,

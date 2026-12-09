@@ -64,7 +64,6 @@ export function ModeSection({
   onDraft,
   onMode,
   guards,
-  profileComplete,
   isDisabled,
   numbersLight,
 }: ModeSectionProps) {
@@ -72,7 +71,9 @@ export function ModeSection({
     if (id === 'off') return false;
     if (guards.under18) return true;
     if (id === 'manual') return numbersLight;
-    return !profileComplete;
+    // Keep Adaptive and Static selectable while the profile is incomplete so a selected radio is never
+    // rendered disabled; the single incomplete-profile banner explains what is needed before Save enables.
+    return false;
   };
   const note = (option: (typeof MODE_OPTIONS)[number]): string => {
     if (option.id === 'manual' && numbersLight && !guards.under18) {

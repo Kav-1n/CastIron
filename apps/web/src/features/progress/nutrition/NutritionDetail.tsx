@@ -37,6 +37,7 @@ import {
   computeTrend,
   microRows,
   trendDays,
+  trendWindow,
   type MicroKey,
   type MicroRow,
   type NutritionTrend,
@@ -103,8 +104,15 @@ function NutritionBody({
 }) {
   const locale = useLocale();
   const settings = useSettings();
-  const paired = useMemo(() => trendDays(days, targets), [days, targets]);
-  const trend = useMemo(() => computeTrend(today, paired, range), [today, paired, range]);
+  // An unfinished today is left out (Q3-3-30, `trendWindow`, shared with the overview card). Everything below
+  // (charts, averages, the days-logged line, water and micronutrients) then uses the same days.
+  const span = useMemo(() => trendWindow(days, today, range), [days, today, range]);
+  const { days: usedDays, lastDay, windowDays, todayLeftOut } = span;
+  const paired = useMemo(() => trendDays(usedDays, targets), [usedDays, targets]);
+  const trend = useMemo(
+    () => computeTrend(lastDay, paired, windowDays),
+    [lastDay, paired, windowDays],
+  );
   const columns = useMemo(() => chartColumns(paired), [paired]);
   const labels = useMemo(() => {
     const fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
@@ -117,9 +125,16 @@ function NutritionBody({
         title={COPY.nutrition.emptyTitle}
         description={COPY.nutrition.empty}
         action={
-          <RouterLink to="/food" className={LINK_BUTTON_CLASS}>
-            {COPY.nutrition.logFood}
-          </RouterLink>
+          <div className="flex flex-col items-start gap-3">
+            {todayLeftOut ? (
+              <p className={MUTED_CLASS} data-testid="nutrition-today-counts">
+                {COPY.nutrition.todayCounts}
+              </p>
+            ) : null}
+            <RouterLink to="/food" className={LINK_BUTTON_CLASS}>
+              {COPY.nutrition.logFood}
+            </RouterLink>
+          </div>
         }
       />
     );
@@ -142,15 +157,20 @@ function NutritionBody({
     value === null ? COPY.nutrition.notRecorded : formatMacro(value, { locale });
 
   // Water lives on the day, not in its nutrients: average only the days that logged some (a day without is missing, not 0).
-  const water = averageWaterMl(days);
+  const water = averageWaterMl(usedDays);
   const energyAverage = avg('energyKcal');
   const energyTarget = trend.nutrients['energyKcal']?.comparison?.averageTarget ?? null;
 
   return (
     <>
       <p className={MUTED_CLASS} data-testid="nutrition-days-logged">
-        {COPY.nutrition.daysLogged(trend.daysLogged, range)}
+        {COPY.nutrition.daysLogged(trend.daysLogged, windowDays)}
       </p>
+      {todayLeftOut ? (
+        <p className={MUTED_CLASS} data-testid="nutrition-today-left-out">
+          {COPY.nutrition.todayLeftOut(numbersLight)}
+        </p>
+      ) : null}
       {numbersLight ? <Banner variant="wellbeing">{COPY.nutrition.numbersLightNote}</Banner> : null}
       {/* Two charts side by side from lg up (Route 5); the micronutrient table below stays full width. */}
       <div className={`grid grid-cols-1 gap-5 ${numbersLight ? '' : 'lg:grid-cols-2'}`}>
@@ -310,6 +330,8 @@ function Micronutrients({
               id: 'average',
               header: COPY.nutrition.microHeading.average,
               numeric: true,
+              // "2,796 mg" and "No data" never break over two lines (Q3-3-30).
+              className: 'whitespace-nowrap',
               cell: (row) =>
                 row.average === null ? COPY.nutrition.microNoData : amount(row.key, row.average),
             },

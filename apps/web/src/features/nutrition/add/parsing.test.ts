@@ -303,3 +303,72 @@ describe('nutrition/add quickAdd uses core quickAddEntry', () => {
     expect(result.ok && result.energyDerived).toBe(true);
   });
 });
+
+describe('nutrition/add multiAdd whole-count portions (Q3-2-17)', () => {
+  it('prefers a whole/medium portion over "1 cup, mashed" for bare counts like "1 banana"', () => {
+    const banana = catalogLoggable({
+      key: 'usda:173944',
+      fdcId: 173944,
+      source: 'sr',
+      name: 'Bananas, raw',
+      aliases: [],
+      category: 'Fruits',
+      basis: 'g',
+      nutrients: { energyKcal: 89 },
+      portions: [
+        { label: '1 cup, mashed', amount: 225 },
+        { label: '1 cup, sliced', amount: 150 },
+        { label: '1 medium (7" to 7-7/8" long)', amount: 118 },
+        { label: '1 large (8" to 8-7/8" long)', amount: 136 },
+      ],
+    });
+    const parsed = food('1 banana');
+    expect(choiceFor(banana, parsed.amount)).toEqual({
+      qty: 1,
+      unit: 'portion',
+      portionLabel: '1 medium (7" to 7-7/8" long)',
+    });
+  });
+
+  it('keeps count portions starting with unit letters such as "1 grape" and "1 large" (Q3F-2 N3)', () => {
+    const grapes = catalogLoggable({
+      key: 'usda:174683',
+      fdcId: 174683,
+      source: 'sr',
+      name: 'Grapes, red or green, raw',
+      aliases: [],
+      category: 'Fruits',
+      basis: 'g',
+      nutrients: { energyKcal: 69 },
+      portions: [
+        { label: '1 cup', amount: 151 },
+        { label: '1 grape', amount: 5 },
+      ],
+    });
+    expect(choiceFor(grapes, food('1 grape').amount)).toEqual({
+      qty: 1,
+      unit: 'portion',
+      portionLabel: '1 grape',
+    });
+
+    const egg = catalogLoggable({
+      key: 'usda:171287',
+      fdcId: 171287,
+      source: 'sr',
+      name: 'Egg, whole, raw',
+      aliases: [],
+      category: 'Dairy and Egg Products',
+      basis: 'g',
+      nutrients: { energyKcal: 143 },
+      portions: [
+        { label: '1 cup', amount: 243 },
+        { label: '1 large', amount: 50 },
+      ],
+    });
+    expect(choiceFor(egg, food('1 egg').amount)).toEqual({
+      qty: 1,
+      unit: 'portion',
+      portionLabel: '1 large',
+    });
+  });
+});

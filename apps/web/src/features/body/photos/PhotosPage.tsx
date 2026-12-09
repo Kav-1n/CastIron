@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ArrowLeft, Columns2, Plus } from 'lucide-react';
+import { Columns2, Plus } from 'lucide-react';
 import { useSettings, usePhotos, type PhotoPose, type PhotoRow } from '@/db';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { AlertDialog } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { SegmentedControl } from '@/ui/RadioGroup';
-import { BodyErrorBoundary, LINK_BUTTON_CLASS, RouterLink, openerOf } from '../chrome';
+import { BodyErrorBoundary, openerOf } from '../chrome';
 import { useWeightTrendState } from '../data';
 import { deviceLocale } from '../locale';
 import { photosHref, validatePhotosSearch, type PhotoPoseParam } from '../search';
@@ -146,39 +147,35 @@ function PhotosContent() {
 
   return (
     <div className="flex flex-col" data-testid="photos-page">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <RouterLink to="/body" className={LINK_BUTTON_CLASS}>
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Body
-          </RouterLink>
-          <h1 className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-            Progress photos
-          </h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant={showCompare ? 'soft' : 'secondary'}
-            isDisabled={!canCompare}
-            aria-pressed={showCompare}
-            leadingIcon={<Columns2 className="h-4 w-4" aria-hidden="true" />}
-            onPress={() => {
-              setComparing(!showCompare);
-            }}
-          >
-            Compare
-          </Button>
-          <Button
-            variant="primary"
-            leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-            onPress={(event) => {
-              setAdding({ opener: openerOf(event.target) });
-            }}
-          >
-            Add photo
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        title="Progress photos"
+        sticky
+        backLink={{ to: '/body', label: 'Body', showLabel: true }}
+        actions={
+          <>
+            <Button
+              variant={showCompare ? 'soft' : 'secondary'}
+              isDisabled={!canCompare}
+              aria-pressed={showCompare}
+              leadingIcon={<Columns2 className="h-4 w-4" aria-hidden="true" />}
+              onPress={() => {
+                setComparing(!showCompare);
+              }}
+            >
+              Compare
+            </Button>
+            <Button
+              variant={photos !== undefined && photos.length === 0 ? 'secondary' : 'primary'}
+              leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              onPress={(event) => {
+                setAdding({ opener: openerOf(event.target) });
+              }}
+            >
+              Add photo
+            </Button>
+          </>
+        }
+      />
       <div className="flex flex-col gap-4 p-4 lg:p-6">
         <Banner variant="info">{COPY.photosPrivacy}</Banner>
         <SegmentedControl

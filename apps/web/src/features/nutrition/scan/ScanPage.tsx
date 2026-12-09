@@ -23,7 +23,7 @@ import { ModalDialog } from '@/ui/Dialog';
 import { Select } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { ToggleButton } from '@/ui/ToggleButton';
-import { DiaryErrorBoundary } from '../diary/DiaryPage';
+import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
 import { safeReturnTo } from '../returnTo';
 import { parseScanFoodSearch, type ScanFoodSearch } from '../routes';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
@@ -570,7 +570,7 @@ export function ScanPage({ day, search }: ScanPageProps) {
         <IconButton aria-label={SCAN_CLOSE_LABEL} onPress={close}>
           <X aria-hidden="true" className="size-5" />
         </IconButton>
-        <h1 className="m-0 min-w-0 flex-1 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg">
+        <h1 className="m-0 min-w-0 flex-1 break-words text-[length:var(--text-xl)] font-semibold tracking-tight text-fg">
           {SCAN_TITLE}
         </h1>
         {cameraControls}

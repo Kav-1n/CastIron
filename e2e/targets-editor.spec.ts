@@ -304,4 +304,339 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
     await expect(page.getByRole('button', { name: 'Keep safe floor' })).toBeVisible();
     await expectNoAxeViolations(page);
   });
+
+  test('[TG-1] (Q3-4-4) TargetsPreview macro grid has no overlapping cells or right-edge overflow at 320 and 390 px with 200% text', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', '200%-text reflow guard runs on desktop-chromium');
+    test.slow();
+    await seedRecords(page, returningUser());
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await openTargets(page);
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      const metrics = await page.evaluate(() => {
+        const dl = document.querySelector('[data-testid="targets-preview-macros"]');
+        const card = dl?.closest('[data-ui="card"]');
+        if (!dl || !card) return null;
+        const cardRect = card.getBoundingClientRect();
+        const items = Array.from(dl.children).map((row) => {
+          const dt = row.querySelector('dt');
+          const dd = row.querySelector('dd');
+          const dtRect = dt?.getBoundingClientRect();
+          const ddRect = dd?.getBoundingClientRect();
+          const rowRect = row.getBoundingClientRect();
+          return {
+            text: row.textContent.trim(),
+            rowRect: {
+              left: Math.round(rowRect.left),
+              right: Math.round(rowRect.right),
+              top: Math.round(rowRect.top),
+              bottom: Math.round(rowRect.bottom),
+            },
+            dtRight: Math.round(dtRect?.right ?? 0),
+            ddLeft: Math.round(ddRect?.left ?? 0),
+            ddRight: Math.round(ddRect?.right ?? 0),
+          };
+        });
+        let overlaps = false;
+        for (let i = 0; i < items.length; i += 1) {
+          const a = items[i]?.rowRect;
+          if (!a) continue;
+          for (let j = i + 1; j < items.length; j += 1) {
+            const b = items[j]?.rowRect;
+            if (!b) continue;
+            if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+              overlaps = true;
+            }
+          }
+        }
+        return {
+          cardRight: Math.round(cardRect.right),
+          maxDdRight: Math.max(...items.map((i) => i.ddRight)),
+          dtDdOverlap: items.some(
+            (i) => i.dtRight > i.ddLeft + 1 && i.rowRect.bottom - i.rowRect.top < 70,
+          ),
+          overlaps,
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+        };
+      });
+      expect(metrics).not.toBeNull();
+      expect(metrics?.overlaps, `Macro cells overlapped at ${String(width)}px`).toBe(false);
+      expect(metrics?.dtDdOverlap, `dt/dd overlapped at ${String(width)}px`).toBe(false);
+      expect(
+        metrics?.maxDdRight ?? 9999,
+        `Macro value overflowed card at ${String(width)}px: ${JSON.stringify(metrics)}`,
+      ).toBeLessThanOrEqual((metrics?.cardRight ?? 0) + 1);
+      expect(metrics?.scrollWidth).toBeLessThanOrEqual(metrics?.clientWidth ?? width);
+    }
+  });
+
+  test('[TG-1] (Q3-4-10 / m2) DOM and focus order match visual order on desktop and mobile, with sticky top summary and reachable Save on mobile', async ({
+    page,
+    browserName,
+  }) => {
+    await seedRecords(page, returningUser());
+
+    // Desktop (1440x900): form (Target mode) precedes Your targets in DOM and keyboard focus order.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openTargets(page);
+    const desktopOrder = await page.evaluate(() => {
+      const headings = Array.from(document.querySelectorAll('h2'));
+      const modeHeading = headings.find((h) => h.textContent.trim() === 'Target mode');
+      const previewHeading = headings.find((h) => h.textContent.trim() === 'Your targets');
+      if (!modeHeading || !previewHeading) return null;
+      const modeRect = modeHeading.getBoundingClientRect();
+      const previewRect = previewHeading.getBoundingClientRect();
+      const formBeforePreview = Boolean(
+        modeHeading.compareDocumentPosition(previewHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      const main = document.querySelector('main');
+      const focusables = main
+        ? Array.from(
+            main.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.getClientRects().length > 0)
+        : [];
+      const modeCard = modeHeading.closest('[data-ui="card"]');
+      const previewCard = previewHeading.closest('[data-ui="card"]');
+      const firstModeIdx = focusables.findIndex((el) => modeCard?.contains(el));
+      const firstPreviewIdx = focusables.findIndex((el) => previewCard?.contains(el));
+      return {
+        formBeforePreview,
+        modeLeftOfPreview: modeRect.left < previewRect.left,
+        firstModeIdx,
+        firstPreviewIdx,
+      };
+    });
+    expect(desktopOrder).not.toBeNull();
+    expect(desktopOrder?.formBeforePreview).toBe(true);
+    expect(desktopOrder?.modeLeftOfPreview).toBe(true);
+    expect(desktopOrder?.firstModeIdx).toBeGreaterThanOrEqual(0);
+    expect(desktopOrder?.firstModeIdx ?? 999).toBeLessThan(desktopOrder?.firstPreviewIdx ?? -1);
+
+    // Keyboard Tab from main enters the form (Target mode), not the right-hand preview column.
+    if (browserName === 'chromium') {
+      await page.locator('main').focus();
+      await page.keyboard.press('Tab');
+      const focusedInForm = await page.evaluate(() => {
+        const modeHeading = Array.from(document.querySelectorAll('h2')).find(
+          (h) => h.textContent.trim() === 'Target mode',
+        );
+        const modeCard = modeHeading?.closest('[data-ui="card"]');
+        return Boolean(modeCard?.contains(document.activeElement));
+      });
+      expect(focusedInForm).toBe(true);
+    }
+
+    // Mobile (390x844): compact sticky summary sits above Target mode; Your targets + Save follow the form.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const summary = page.getByTestId('targets-mobile-summary');
+    await expect(summary).toBeVisible();
+    await expect(summary).toHaveCSS('position', 'sticky');
+    const summaryBox = await summary.boundingBox();
+    const modeBox = await page.getByRole('heading', { name: 'Target mode' }).boundingBox();
+    const previewBox = await page.getByRole('heading', { name: 'Your targets' }).boundingBox();
+    const detailsBox = await page.getByRole('heading', { name: 'Your details' }).boundingBox();
+    expect(summaryBox?.y ?? 9999).toBeLessThan(modeBox?.y ?? 0);
+    expect(detailsBox?.y ?? 9999).toBeLessThan(previewBox?.y ?? 0);
+    await expect(page.getByText(/Formula estimate \(±15%\)|Estimate \(±/i)).toBeVisible();
+    await page.getByRole('button', { name: /Why these numbers\?/i }).click();
+    await expect(page.getByText(/Resting energy|BMR/i)).toBeVisible();
+  });
+
+  test('[TG-1] (MAJOR-1 / MINOR-1 / MINOR-2) mobile summary bar stays short or unsticky at 200% text, Shift+Tab never lands under it, and Review & save focuses Save', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, returningUser());
+
+    for (const [width, height, fontSizePct] of [
+      [390, 844, 100],
+      [390, 844, 200],
+      [320, 568, 200],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await openTargets(page);
+      if (fontSizePct !== 100) {
+        await page.evaluate((pct) => {
+          document.documentElement.style.fontSize = `${String(pct)}%`;
+          // Force WebKit to recalculate rem-based descendants immediately.
+          document.body.style.display = 'none';
+          document.body.getBoundingClientRect();
+          document.body.style.display = '';
+        }, fontSizePct);
+        await expect
+          .poll(async () =>
+            page.evaluate(() => {
+              const h1 = document.querySelector('h1');
+              return h1 ? Number.parseFloat(getComputedStyle(h1).fontSize) : 0;
+            }),
+          )
+          .toBeGreaterThanOrEqual(40);
+      }
+      // Wait for ResizeObserver and layout to settle after viewport/text-size change.
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            });
+          }),
+      );
+
+      const label = `${String(width)}x${String(height)} @ ${String(fontSizePct)}%`;
+      const barMetrics = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('[data-testid="targets-mobile-summary"]');
+        if (!bar) return null;
+        const rect = bar.getBoundingClientRect();
+        return {
+          position: getComputedStyle(bar).position,
+          height: Math.round(rect.height),
+          viewportHeight: window.innerHeight,
+        };
+      });
+      expect(barMetrics, `Missing mobile summary bar at ${label}`).not.toBeNull();
+      if (!barMetrics) throw new Error(`Missing mobile summary bar at ${label}`);
+      const isSticky = barMetrics.position === 'sticky';
+      if (isSticky) {
+        expect(
+          barMetrics.height,
+          `Sticky bar too tall at ${label}: ${String(barMetrics.height)}px > 25% of ${String(barMetrics.viewportHeight)}px`,
+        ).toBeLessThanOrEqual(Math.ceil(barMetrics.viewportHeight * 0.25) + 1);
+      }
+
+      // Focus Save targets and Shift+Tab upward through at least 6 distinct form controls.
+      const saveButton = page.getByRole('button', { name: 'Save targets' });
+      await saveButton.scrollIntoViewIfNeeded();
+      await saveButton.focus();
+
+      const visited: string[] = [];
+      for (let step = 0; step < 24 && visited.length < 6; step += 1) {
+        await page.keyboard.press('Shift+Tab');
+        // Allow one animation frame for WebKit focus-clearance scroll adjustment.
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            }),
+        );
+        const check = await page.evaluate(() => {
+          const active = document.activeElement as HTMLElement | null;
+          const bar = document.querySelector<HTMLElement>('[data-testid="targets-mobile-summary"]');
+          const main = document.querySelector('main');
+          if (!active || !bar || !main || !main.contains(active)) {
+            return { inMain: false as const };
+          }
+          if (bar.contains(active)) {
+            return { inMain: true as const, inBar: true as const };
+          }
+          const visibleEl =
+            active instanceof HTMLInputElement &&
+            (active.type === 'radio' || active.type === 'checkbox')
+              ? (active.closest('label') ?? active)
+              : active;
+          const activeRect = active.getBoundingClientRect();
+          const rect = visibleEl.getBoundingClientRect();
+          const barRect = bar.getBoundingClientRect();
+          const barPosition = getComputedStyle(bar).position;
+          const desc =
+            active.id ||
+            active.getAttribute('aria-label') ||
+            visibleEl.textContent.trim().slice(0, 30) ||
+            active.tagName;
+          return {
+            inMain: true as const,
+            inBar: false as const,
+            desc,
+            activeTop: Math.round(activeRect.top),
+            activeBottom: Math.round(activeRect.bottom),
+            top: Math.round(rect.top),
+            bottom: Math.round(rect.bottom),
+            height: Math.round(rect.height),
+            barBottom: Math.round(barRect.bottom),
+            barPosition,
+            viewportHeight: window.innerHeight,
+          };
+        });
+        if (!check.inMain || check.inBar) break;
+        if (!visited.includes(check.desc)) visited.push(check.desc);
+        expect(
+          check.activeTop,
+          `Focused control "${check.desc}" clipped above viewport at ${label}: ${JSON.stringify(check)}`,
+        ).toBeGreaterThanOrEqual(0);
+        expect(
+          check.activeBottom,
+          `Focused control "${check.desc}" clipped below viewport at ${label}: ${JSON.stringify(check)}`,
+        ).toBeLessThanOrEqual(check.viewportHeight + 1);
+        expect(
+          check.top,
+          `Focused "${check.desc}" clipped above viewport at ${label}: ${JSON.stringify(check)}`,
+        ).toBeGreaterThanOrEqual(0);
+        if (check.height <= check.viewportHeight - 140) {
+          expect(
+            check.bottom,
+            `Focused "${check.desc}" clipped below viewport at ${label}: ${JSON.stringify(check)}`,
+          ).toBeLessThanOrEqual(check.viewportHeight + 1);
+        }
+        if (check.barPosition === 'sticky') {
+          expect(
+            check.top,
+            `Focused "${check.desc}" overlapped sticky bar at ${label}: ${JSON.stringify(check)}`,
+          ).toBeGreaterThanOrEqual(check.barBottom - 1);
+        }
+      }
+      expect(
+        visited.length,
+        `Expected Shift+Tab to visit at least 6 form fields at ${label}, visited ${JSON.stringify(visited)}`,
+      ).toBeGreaterThanOrEqual(6);
+
+      // Scroll to top and click Review & save -> Save targets must receive focus and be fully visible below the bar.
+      await page.evaluate(() => {
+        window.scrollTo(0, 0);
+      });
+      await page.getByRole('button', { name: 'Review & save' }).click();
+      await expect
+        .poll(
+          async () =>
+            page.evaluate(() => {
+              const active = document.activeElement as HTMLElement | null;
+              const bar = document.querySelector<HTMLElement>(
+                '[data-testid="targets-mobile-summary"]',
+              );
+              if (!active || !bar) return { ok: false, reason: 'missing' };
+              const isSave = active.textContent.trim() === 'Save targets';
+              const rect = active.getBoundingClientRect();
+              const barRect = bar.getBoundingClientRect();
+              const sticky = getComputedStyle(bar).position === 'sticky';
+              const inView = rect.top >= 0 && rect.bottom <= window.innerHeight + 1;
+              const clearOfBar = !sticky || rect.top >= barRect.bottom - 1;
+              return {
+                ok: isSave && inView && clearOfBar,
+                isSave,
+                activeText: active.textContent.trim(),
+                top: Math.round(rect.top),
+                bottom: Math.round(rect.bottom),
+                barBottom: Math.round(barRect.bottom),
+                sticky,
+                viewportHeight: window.innerHeight,
+              };
+            }),
+          {
+            timeout: 5000,
+            message: `Review & save did not focus visible Save targets at ${label}`,
+          },
+        )
+        .toMatchObject({ ok: true });
+    }
+  });
 });

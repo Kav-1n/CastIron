@@ -12,7 +12,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb, getMeta, setMeta, useMeta } from '@/db';
 import { retryableLazy } from '@/lib/quietLazy';
 import { pushToast } from '@/ui/Toast';
-import { CHUNK_FAILED_WORKOUT_CONTROLS } from '../chunkCopy';
+import { publishWorkoutActive } from '../quickActionLabel';
 import { subscribeTrainingCommands } from '../logger/commands';
 import { ChunkCardBoundary } from './ChunkCardBoundary';
 
@@ -22,10 +22,14 @@ const LazyActiveWorkoutBar = retryableLazy(() =>
 
 /**
  * The message for a failed bar chunk takes the bar's footprint (K57 M2): one line, a 44 px Try again target, the
- * bar's own surface and border, so it never covers more of the page than the bar would.
+ * bar's own surface and border, so it never covers more of the page than the bar would. The button keeps its label
+ * on one line and the message wraps instead (Q3-1-14).
  */
+/** Copy for the failed bar chunk (see `chunkCopy.ts`; kept here, in the lazy slot chunk, its only user). */
+export const CHUNK_FAILED_WORKOUT_CONTROLS = "Couldn't load the workout controls.";
+
 const BAR_FAILED_CLASS =
-  'flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line-control bg-surface-overlay p-2 pl-3 shadow-[var(--shadow-md)]';
+  'flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line-control bg-surface-overlay p-2 pl-3 shadow-[var(--shadow-md)] [&>button]:shrink-0 [&>button]:whitespace-nowrap';
 
 export function ActiveWorkoutSlot() {
   const activeCount = useLiveQuery(
@@ -38,6 +42,11 @@ export function ActiveWorkoutSlot() {
     [],
   );
   const restTimer = useMeta('restTimer');
+
+  // Today's quick action reads this to say "Resume workout" while one is active (Q3-1-9).
+  useEffect(() => {
+    if (activeCount !== undefined) publishWorkoutActive(activeCount > 0);
+  }, [activeCount]);
 
   useEffect(() => {
     return subscribeTrainingCommands((action) => {

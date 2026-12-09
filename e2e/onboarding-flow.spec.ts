@@ -123,10 +123,10 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
     await expect(page).toHaveURL(/\/onboarding\/units$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeFocused();
     await expect(page.getByRole('progressbar', { name: 'Step 1 of 6' })).toBeVisible();
-    await expect(page.getByTestId('units-example')).toContainText('176.37 lb');
+    await expect(page.getByTestId('units-example')).toContainText('176.4 lb · 5 ft 10 in');
     await page.getByRole('radio', { name: /^Metric/ }).focus();
     await page.keyboard.press('Space');
-    await expect(page.getByTestId('units-example')).toContainText('80 kg');
+    await expect(page.getByTestId('units-example')).toContainText('80.0 kg · 178 cm');
     await nextByKeyboard(page);
 
     // Step 2 of 6: focus.
@@ -319,5 +319,327 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
       await page.waitForLoadState('networkidle');
       await expectNoAxeViolations(page);
     }
+  });
+
+  test('[ON-2] (Q3-4-2) birth Month, Year, and imperial Height fields stay readable without clipping at 320 and 390 px with 200% text', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', '200%-text reflow guard runs on desktop-chromium');
+    test.slow();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/onboarding/units');
+    await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeVisible();
+    await page
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: /^Imperial/ }) })
+      .click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/focus$/);
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    await page.getByRole('button', { name: /^Month/ }).click();
+    await page.getByRole('option', { name: 'January' }).click();
+    await page.getByLabel('Year', { exact: true }).fill('1992');
+    await page.getByLabel('Feet', { exact: true }).fill('5');
+    await page.getByLabel('Inches', { exact: true }).fill('10');
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+
+      const metrics = await page.evaluate(() => {
+        const year = document.getElementById('onboarding-birth-year') as HTMLInputElement | null;
+        const ft = document.getElementById('onboarding-height-ft') as HTMLInputElement | null;
+        const inch = document.getElementById('onboarding-height-in') as HTMLInputElement | null;
+        const monthBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+          b.textContent.includes('January'),
+        );
+        const measure = (el: HTMLElement | null) => {
+          if (!el) return null;
+          const rect = el.getBoundingClientRect();
+          return {
+            width: Math.round(rect.width),
+            scrollWidth: el.scrollWidth,
+            clientWidth: el.clientWidth,
+            right: Math.round(rect.right),
+          };
+        };
+        const monthSpan = monthBtn?.querySelector('[data-rac]') as HTMLElement | null;
+        return {
+          clientWidth: document.documentElement.clientWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          month: measure(monthSpan ?? monthBtn ?? null),
+          monthBtn: measure(monthBtn ?? null),
+          year: measure(year),
+          ft: measure(ft),
+          inch: measure(inch),
+        };
+      });
+      const { year, monthBtn, ft, inch } = metrics;
+      expect(year, `Year missing at ${String(width)}px`).not.toBeNull();
+      expect(monthBtn, `Month missing at ${String(width)}px`).not.toBeNull();
+      expect(ft, `Feet missing at ${String(width)}px`).not.toBeNull();
+      expect(inch, `Inches missing at ${String(width)}px`).not.toBeNull();
+      if (!year || !monthBtn || !ft || !inch) throw new Error('Expected profile input metrics');
+      // At 200% text (32px root), "1992" needs >= 4ch (~80px) of input width and must not clip internally.
+      expect(
+        year.scrollWidth,
+        `Year clipped at ${String(width)}px 200%: ${JSON.stringify(metrics)}`,
+      ).toBeLessThanOrEqual(year.clientWidth + 2);
+      expect(
+        monthBtn.width,
+        `Month button too narrow at ${String(width)}px 200%: ${JSON.stringify(metrics)}`,
+      ).toBeGreaterThanOrEqual(200);
+      expect(
+        ft.width,
+        `Feet input too narrow at ${String(width)}px 200%: ${JSON.stringify(metrics)}`,
+      ).toBeGreaterThanOrEqual(160);
+      expect(
+        inch.width,
+        `Inches input too narrow at ${String(width)}px 200%: ${JSON.stringify(metrics)}`,
+      ).toBeGreaterThanOrEqual(160);
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
+    }
+  });
+
+  test('[Q3-4-3] /onboarding/program SegmentedControl labels do not overlap or clip at 320x568 and 390x844 with 200% text', async ({
+    page,
+  }) => {
+    for (const vp of [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+    ] as const) {
+      await page.setViewportSize(vp);
+      await page.goto('/onboarding/program');
+      await expect(page.getByRole('radio', { name: 'Intermediate' })).toBeVisible({
+        timeout: 15_000,
+      });
+
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            });
+          }),
+      );
+
+      const report = await page.evaluate((vw) => {
+        const issues: string[] = [];
+        const groups = Array.from(document.querySelectorAll<HTMLElement>('[role="radiogroup"]'));
+        for (const group of groups) {
+          const gRect = group.getBoundingClientRect();
+          const items = Array.from(
+            group.querySelectorAll<HTMLElement>('[data-ui="segmented-item"]'),
+          );
+          const rects = items.map((el) => ({
+            text: el.textContent.trim(),
+            rect: el.getBoundingClientRect(),
+            scrollWidth: el.scrollWidth,
+            clientWidth: el.clientWidth,
+          }));
+          for (const item of rects) {
+            if (item.rect.height < 43.5 || item.rect.width < 43.5) {
+              issues.push(
+                `"${item.text}" below 44px target: ${item.rect.width.toFixed(1)}x${item.rect.height.toFixed(1)}`,
+              );
+            }
+            if (item.scrollWidth > item.clientWidth + 1) {
+              issues.push(
+                `"${item.text}" overflows its button: scrollWidth ${String(item.scrollWidth)} > clientWidth ${String(item.clientWidth)}`,
+              );
+            }
+            if (item.rect.right > gRect.right + 1.5 || item.rect.right > vw + 1.5) {
+              issues.push(
+                `"${item.text}" spills past right edge: right=${item.rect.right.toFixed(1)} groupRight=${gRect.right.toFixed(1)} vw=${String(vw)}`,
+              );
+            }
+          }
+          for (let i = 0; i < rects.length; i += 1) {
+            for (let j = i + 1; j < rects.length; j += 1) {
+              const a = rects[i];
+              const b = rects[j];
+              if (!a || !b) continue;
+              const overlaps =
+                a.rect.left < b.rect.right - 0.5 &&
+                b.rect.left < a.rect.right - 0.5 &&
+                a.rect.top < b.rect.bottom - 0.5 &&
+                b.rect.top < a.rect.bottom - 0.5;
+              if (overlaps) {
+                issues.push(`"${a.text}" overlaps "${b.text}"`);
+              }
+            }
+          }
+        }
+        return { groupCount: groups.length, issues };
+      }, vp.width);
+
+      expect(report.groupCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(2);
+      expect(report.issues, `at ${String(vp.width)}px (200% text)`).toEqual([]);
+    }
+  });
+
+  test('[Q3-4-17] /welcome buttons keep 100% heights and have vertical padding at 200% text', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/welcome');
+    const getStarted = page.getByRole('button', { name: 'Get started' });
+    await expect(getStarted).toBeVisible();
+
+    const height100 = await getStarted.evaluate((el) => el.getBoundingClientRect().height);
+    expect(height100).toBeCloseTo(50, 0);
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+
+    const pads = await page
+      .getByRole('button', { name: 'I already have an account' })
+      .evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          paddingTop: Number.parseFloat(cs.paddingTop),
+          paddingBottom: Number.parseFloat(cs.paddingBottom),
+        };
+      });
+    expect(pads.paddingTop).toBeGreaterThanOrEqual(8);
+    expect(pads.paddingBottom).toBeGreaterThanOrEqual(8);
+  });
+});
+
+test.describe('onboarding lazy step chunk failure (Q3-4-6)', () => {
+  test.use({
+    serviceWorkers: 'block',
+    allowedConsoleErrors: [
+      /Failed to load resource|Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module/i,
+    ],
+  });
+
+  for (const [step, pattern, heading, recoveredText] of [
+    [
+      'profile',
+      /\/assets\/ProfileFields-[^/]+\.js/,
+      'About you',
+      'Sex used for the energy equation',
+    ],
+    [
+      'program',
+      /\/assets\/ProgramOnboardingStep-[^/]+\.js/,
+      'Pick a starter program',
+      'Recommended for you',
+    ],
+  ] as const) {
+    test(`[ON-2] (Q3-4-6) ${step} chunk failure keeps onboarding chrome usable and Try again reloads the chunk`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== 'chromium', 'chunk-failure retry proof runs on desktop-chromium');
+      test.slow();
+      let failChunk = true;
+      await page.route(pattern, async (route) => {
+        if (failChunk) {
+          await route.abort('failed');
+        } else {
+          await route.continue();
+        }
+      });
+
+      await page.goto(`/onboarding/${step}`);
+      const retry = page.getByRole('button', { name: 'Try again' });
+      await expect(retry).toBeVisible({ timeout: 20_000 });
+      // Onboarding chrome stays intact: step heading, Back, Skip, progressbar.
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
+      await expect(page.getByRole('progressbar')).toBeVisible();
+
+      // Re-enable the chunk and press Try again -> chunk really reloads.
+      failChunk = false;
+      await retry.click();
+      await expect(page.getByText(recoveredText)).toBeVisible({ timeout: 20_000 });
+    });
+  }
+
+  test('[ON-2] (Q3-4-6 / M1) failing profile chunk, going Back, and returning healthy leaves Next enabled with no error card', async ({
+    page,
+  }) => {
+    test.slow();
+    let failChunk = true;
+    await page.route(/\/assets\/ProfileFields-[^/]+\.js/, async (route) => {
+      if (failChunk) {
+        await route.abort('failed');
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.addInitScript(() => {
+      if (!window.sessionStorage.getItem('castiron.onboarding.draft')) {
+        window.sessionStorage.setItem(
+          'castiron.onboarding.draft',
+          JSON.stringify({
+            units: { mass: 'kg', length: 'cm', volume: 'ml', energy: 'kcal' },
+            focus: 'both',
+            numbersLight: false,
+            profile: {
+              equationSex: 'female',
+              birthYear: 1994,
+              birthMonth: 3,
+              heightCm: 168,
+              weightKg: 70,
+              activityPal: 1.55,
+              lifeStage: 'none',
+              confirmedHeightCm: null,
+              confirmedWeightKg: null,
+            },
+            goal: 'lose',
+            ratePctPerWeek: 0.5,
+            goalWeightKg: null,
+            macroPreset: 'balanced',
+            skippedProfile: false,
+            skippedGoal: false,
+            slots: {},
+          }),
+        );
+      }
+    });
+
+    await page.goto('/onboarding/profile');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/focus$/);
+    failChunk = false;
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+
+    await expect(page.getByText('Sex used for the energy equation')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText("This step didn't load")).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled();
   });
 });

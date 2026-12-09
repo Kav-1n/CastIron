@@ -257,13 +257,13 @@ describe('HV-1 integration: Repeat workout, active guard, Save routine & Workout
     const repeatBtn = await screen.findByRole('button', { name: HISTORY_COPY.repeatWorkout });
     await user.click(repeatBtn);
 
-    // Readiness sheet opens with source workout name
-    const readinessDialog = await screen.findByRole('dialog', {
-      name: 'How ready do you feel?',
-    });
+    // Readiness sheet opens with source workout name. Its chunk may show the loading sheet first (Q3-3-11), so wait
+    // for the rating buttons before reading the dialog.
+    const goodRating = await screen.findByRole('radio', { name: /4.*Good/i });
+    const readinessDialog = screen.getByRole('dialog', { name: 'How ready do you feel?' });
     expect(within(readinessDialog).getByText(/Upper A/)).toBeInTheDocument();
 
-    await user.click(within(readinessDialog).getByRole('radio', { name: /4.*Good/i }));
+    await user.click(goodRating);
 
     let activeCreatedId = '';
     await waitFor(async () => {

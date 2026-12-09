@@ -14,6 +14,13 @@
  *   `persisted: true`), so cards show their error and "Try again" rather than a stuck skeleton.
  * - `retryableLazy` swaps in a fresh `React.lazy` after a rejection so "Try again" retries the
  *   import instead of re-throwing React's cached rejection.
+ * - A download cut by a passing network drop (K44: the device went offline and back while a chunk
+ *   was in flight) is imported once more by itself when the grace ends and the browser says it is
+ *   online, so the card renders without reaching its error boundary. Only one automatic retry per
+ *   load: if it fails too (the file is gone after a deploy, or the network is still down), the
+ *   failure counts as before. While the browser says it is offline at the end of the grace, the
+ *   failure counts at once, so the card shows its error and "Try again" instead of a skeleton that
+ *   waits for a network that may not come back.
  */
 import {
   Component,
@@ -45,6 +52,11 @@ export function useReleaseTodayNotice(settledEmpty: boolean): void {
 /** How long a failed import waits for the page to unload before the failure counts. */
 export const CHUNK_FAILURE_GRACE_MS = 1500;
 
+/** False only when the browser says it is offline (no navigator at all counts as online). */
+function online(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine;
+}
+
 interface HeldFailure {
   readonly reject: (error: Error) => void;
   readonly error: Error;
@@ -74,22 +86,45 @@ function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-/** Wraps a dynamic import for `React.lazy` so unload-cancelled downloads do not reject. */
+/**
+ * Wraps a dynamic import for `React.lazy` so unload-cancelled downloads do not reject, and a download
+ * cut by a passing network drop is imported once more before the failure counts.
+ */
 export function quietChunk<T>(load: () => Promise<T>): () => Promise<T> {
   listen();
-  return () =>
+  const attempt = (retried: boolean): Promise<T> =>
     load().catch(
       (error: unknown) =>
-        new Promise<T>((_resolve, reject) => {
+        new Promise<T>((resolve, reject) => {
           setTimeout(() => {
             const failure: HeldFailure = { reject, error: asError(error) };
             // The page is unloading: hold the failure instead of reporting a cancelled download.
             // It rejects if the page returns from bfcache, and is discarded with the page otherwise.
-            if (leaving) held.add(failure);
-            else reject(failure.error);
+            if (leaving) {
+              held.add(failure);
+              return;
+            }
+            // Back online after a cut download: one more import, whose own failure counts (K44).
+            if (!retried && online()) {
+              attempt(true).then(resolve, reject);
+              return;
+            }
+            reject(failure.error);
           }, CHUNK_FAILURE_GRACE_MS);
         }),
     );
+  return () => attempt(false);
+}
+
+/** Carries a committed chunk failure from `ErrorRelay` back up through its `ChunkBoundary`. */
+class RelayedChunkError extends Error {
+  readonly chunkError: Error;
+
+  constructor(chunkError: Error) {
+    super(chunkError.message);
+    this.name = 'RelayedChunkError';
+    this.chunkError = chunkError;
+  }
 }
 
 /**
@@ -110,22 +145,56 @@ export function retryableLazy<M extends { readonly default: ComponentType<never>
   type P = LazyProps<M>;
   const typedLoad = load as unknown as () => Promise<{ readonly default: ComponentType<P> }>;
   const create = () => lazy(quietChunk(typedLoad));
+  type Lazy = ReturnType<typeof create>;
   let current = create();
 
-  class ChunkBoundary extends Component<{ readonly props: P }, { readonly error: Error | null }> {
-    override state: { readonly error: Error | null } = { error: null };
+  // The failed lazy is swapped for a fresh one only after the failure has committed. React renders the
+  // whole root again from its committed state when a concurrent render throws; a swap before that commit
+  // (it used to run on a 0 ms timer, which can fire while a slow render yields) made that re-render import
+  // the chunk again instead of showing the error, every grace period, without end.
+  interface RelayProps {
+    readonly error: Error;
+    readonly failed: Lazy;
+  }
 
-    static getDerivedStateFromError(error: unknown): { error: Error } {
-      const failed = current;
-      setTimeout(() => {
-        if (current === failed) current = create();
-      }, 0);
-      return { error: asError(error) };
+  class ErrorRelay extends Component<RelayProps, { readonly relay: boolean }> {
+    override state = { relay: false };
+
+    override componentDidMount(): void {
+      if (current === this.props.failed) current = create();
+      this.setState({ relay: true });
     }
 
     override render(): ReactNode {
-      if (this.state.error) throw this.state.error;
-      return createElement(current, this.props.props);
+      if (this.state.relay) throw new RelayedChunkError(this.props.error);
+      return null;
+    }
+  }
+
+  interface BoundaryState {
+    readonly error: Error | null;
+    readonly relayed: boolean;
+  }
+
+  class ChunkBoundary extends Component<{ readonly props: P }, BoundaryState> {
+    override state: BoundaryState = { error: null, relayed: false };
+
+    // The lazy this boundary started with. A swap made by another instance's failure must not
+    // change what a mounted boundary renders (a new type would remount its card and import the
+    // chunk again); a remount (the host's "Try again", a reset key) picks up the fresh lazy.
+    private readonly lazy: Lazy = current;
+
+    static getDerivedStateFromError(error: unknown): Partial<BoundaryState> {
+      if (error instanceof RelayedChunkError) return { error: error.chunkError, relayed: true };
+      return { error: asError(error), relayed: false };
+    }
+
+    override render(): ReactNode {
+      const { error, relayed } = this.state;
+      // Committed and swapped: hand the failure to the host's error boundary.
+      if (error && relayed) throw error;
+      if (error) return createElement(ErrorRelay, { error, failed: this.lazy });
+      return createElement(this.lazy, this.props.props);
     }
   }
 

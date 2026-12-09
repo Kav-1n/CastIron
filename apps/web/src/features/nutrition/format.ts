@@ -6,6 +6,48 @@ import { nutrientAmount } from '@castiron/core/nutrition';
 import type { EnergyUnit, NutritionSnapshot } from '@castiron/core/schema';
 import { formatEnergy, formatMacro, formatNumber } from '@/lib/format';
 
+/** Non-breaking space (U+00A0) for string-only props where spans cannot be rendered. */
+export const NBSP = '\u00a0';
+
+/** Replaces ASCII spaces in a value+unit string (e.g. "11 g", "415 kcal") with U+00A0. */
+export function keepUnit(text: string): string {
+  return text.replace(/ /g, NBSP);
+}
+
+/** Keeps unit tokens (g, kcal, kJ) attached to their leading number inside longer text. */
+export function keepUnitsInText(text: string): string {
+  return text.replace(/(\d) (kcal|kJ|g)\b/g, `$1${NBSP}$2`);
+}
+
+export interface UnitTextSegment {
+  readonly text: string;
+  readonly nowrap: boolean;
+}
+
+const UNIT_TOKEN_RE =
+  /(?:[PCF] )?(?:\d[\d.,]*|—) (?:g(?: (?:P|C|F|fiber))?|kcal|kJ|oz|ml|fl oz)\b|— (?:P|C|F|fiber)\b/gu;
+
+/**
+ * Splits formatted nutrition text into plain runs and unbreakable value+unit tokens ("P 11 g",
+ * "303 kcal", "148 g P", "80 g") so UI components can wrap each token in a nowrap span.
+ */
+export function splitUnitTokens(text: string): readonly UnitTextSegment[] {
+  const out: UnitTextSegment[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(UNIT_TOKEN_RE)) {
+    const start = match.index;
+    if (start > cursor) {
+      out.push({ text: text.slice(cursor, start), nowrap: false });
+    }
+    out.push({ text: match[0], nowrap: true });
+    cursor = start + match[0].length;
+  }
+  if (cursor < text.length) {
+    out.push({ text: text.slice(cursor), nowrap: false });
+  }
+  return out;
+}
+
 /** The macro keys every diary summary shows, in display order. */
 export const SUMMARY_KEYS = ['energyKcal', 'proteinG', 'carbsG', 'fatG', 'fiberG'] as const;
 export type SummaryKey = (typeof SUMMARY_KEYS)[number];
@@ -53,10 +95,13 @@ export function amountText(
       return `${qty} fl oz`;
     case 'serving':
       return entry.qty === 1 ? '1 serving' : `${qty} servings`;
-    case 'portion':
-      return entry.qty === 1
-        ? (entry.portionLabel ?? '1 portion')
-        : `${qty} × ${entry.portionLabel ?? 'portion'}`;
+    case 'portion': {
+      const label = entry.portionLabel ?? 'portion';
+      if (entry.qty === 1) {
+        return /^\d/u.test(label) ? label : `1 ${label}`;
+      }
+      return `${qty} × ${label}`;
+    }
   }
 }
 

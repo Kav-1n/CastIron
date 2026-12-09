@@ -35,6 +35,7 @@ import {
   useDerived,
   type CastironDb,
   type DerivedState,
+  type UseDerivedOptions,
 } from '@/db';
 import {
   buildTrendWeightLookup,
@@ -274,13 +275,21 @@ export async function getExerciseStats(
  * When `exerciseId` is passed, narrows `value` to `ExerciseStatsRecord | null | undefined`;
  * when omitted, returns the full `ExerciseStatsMap`.
  */
-export function useExerciseStats(exerciseId: string): DerivedState<ExerciseStatsRecord | null>;
+export function useExerciseStats(
+  exerciseId: string,
+  options?: UseDerivedOptions,
+): DerivedState<ExerciseStatsRecord | null>;
 export function useExerciseStats(): DerivedState<ExerciseStatsMap>;
 export function useExerciseStats(
   exerciseId?: string,
+  options: UseDerivedOptions = {},
 ): DerivedState<ExerciseStatsRecord | null> | DerivedState<ExerciseStatsMap> {
-  const state = useDerived(EXERCISE_STATS_KEY, EXERCISE_STATS_INPUTS, calcVersion, (db) =>
-    readAllExerciseStats(db),
+  const state = useDerived(
+    EXERCISE_STATS_KEY,
+    EXERCISE_STATS_INPUTS,
+    calcVersion,
+    (db) => readAllExerciseStats(db),
+    options,
   );
 
   return useMemo(() => {

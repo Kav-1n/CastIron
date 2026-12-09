@@ -166,15 +166,17 @@ export function EnergyRing({
   const isOver = consumed > target && target > 0;
   const dashArray = `${(ratio * circumference).toFixed(2)} ${circumference.toFixed(2)}`;
 
+  const sizeRem = `${String(size / 16)}rem`;
+
   return (
     <div
       role="img"
       aria-label={ariaLabel}
       data-ui="energy-ring"
-      className={`relative inline-flex shrink-0 items-center justify-center ${className}`.trim()}
-      style={{ width: size, height: size }}
+      className={`relative inline-flex aspect-square max-w-full shrink-0 items-center justify-center ${className}`.trim()}
+      style={{ width: sizeRem, height: sizeRem }}
     >
-      <svg viewBox="0 0 92 92" width={size} height={size} aria-hidden="true">
+      <svg viewBox="0 0 92 92" className="h-full w-full" aria-hidden="true">
         <circle
           cx="46"
           cy="46"
@@ -195,7 +197,7 @@ export function EnergyRing({
           className={`ring-fill motion-safe:transition-[stroke-dasharray] duration-[var(--duration-normal)] ${isOver ? 'stroke-[var(--nutrition-over)]' : 'stroke-[var(--macro-energy)]'}`}
         />
       </svg>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-[14%] text-center">
         <span className="text-[length:var(--text-lg)] font-bold leading-tight text-fg">
           {centerValue}
         </span>

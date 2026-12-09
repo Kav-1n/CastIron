@@ -1,7 +1,18 @@
-import { Suspense, useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  Component,
+  createRef,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
 import { assessProfile } from '@/features/targets';
+import { log } from '@/lib/log';
 import { announcePolite } from '@/ui/Toast';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
@@ -15,7 +26,7 @@ import {
   type OnboardingPlan,
 } from './finish';
 import { FocusStep } from './FocusStep';
-import { GoalStep } from './GoalStep';
+import { GoalStep, isGoalWeightLowBmi } from './GoalStep';
 import { loadOnboarding, saveUnits, type LoadedOnboarding } from './load';
 import { ProfileStep } from './ProfileStep';
 import { onboardingSteps } from './slots';
@@ -122,6 +133,75 @@ function StepProgress({ step, total }: { readonly step: number; readonly total: 
   );
 }
 
+/**
+ * Step-local error boundary for lazy onboarding steps (`ProfileFields`, `ProgramOnboardingStep`, K62 / Q3-4-6).
+ * Keeps the onboarding header (Back, Skip, StepProgress) usable and remounts the lazy step on Try again so
+ * `retryableLazy` re-imports the chunk.
+ */
+export class StepChunkBoundary extends Component<
+  {
+    readonly step: StepId;
+    readonly onFailedChange: (step: StepId, failed: boolean) => void;
+    readonly onRecovered?: () => void;
+    readonly children: ReactNode;
+  },
+  { readonly failed: boolean; readonly attempt: number }
+> {
+  override state = { failed: false, attempt: 0 };
+  private pendingRecovery = false;
+  private readonly errorRef = createRef<HTMLDivElement>();
+
+  static getDerivedStateFromError(): { failed: true } {
+    return { failed: true };
+  }
+
+  override componentDidCatch(): void {
+    this.pendingRecovery = false;
+    log('warn', 'onboarding', 'step.chunkFailed', { step: this.props.step });
+    this.props.onFailedChange(this.props.step, true);
+  }
+
+  override componentDidUpdate(
+    _prevProps: Readonly<{ step: StepId }>,
+    prevState: Readonly<{ failed: boolean; attempt: number }>,
+  ): void {
+    if (this.pendingRecovery && !this.state.failed) {
+      this.pendingRecovery = false;
+      this.props.onRecovered?.();
+    } else if (this.state.failed && this.state.attempt > prevState.attempt) {
+      this.errorRef.current?.focus({ preventScroll: true });
+    }
+  }
+
+  override componentWillUnmount(): void {
+    if (this.state.failed) {
+      this.props.onFailedChange(this.props.step, false);
+    }
+  }
+
+  override render(): ReactNode {
+    if (!this.state.failed) {
+      return <div key={this.state.attempt}>{this.props.children}</div>;
+    }
+    return (
+      <div ref={this.errorRef} tabIndex={-1} className="outline-none">
+        <ErrorState
+          title="This step didn't load"
+          description="Your answers are kept. Try again, or skip this step for now."
+          onRetry={() => {
+            this.pendingRecovery = true;
+            this.props.onFailedChange(this.props.step, false);
+            this.setState((prev) => ({
+              failed: false,
+              attempt: prev.attempt + 1,
+            }));
+          }}
+        />
+      </div>
+    );
+  }
+}
+
 function OnboardingFlow({ step, initial }: FlowProps) {
   const navigate = useNavigate();
   const slots = onboardingSteps;
@@ -132,6 +212,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   const [slotState, setSlotState] = useState<{ step: StepId; valid: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failedAt, setFailedAt] = useState<StepId | null>(null);
+  const [chunkFailedStep, setChunkFailedStep] = useState<StepId | null>(null);
   const [planState, setPlanState] = useState<PlanState | null>(null);
   const [planAttempt, setPlanAttempt] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -174,6 +255,14 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     },
     [step],
   );
+  const onStepChunkFailed = useCallback((failedStep: StepId, isFailed: boolean) => {
+    setChunkFailedStep((current) =>
+      isFailed ? failedStep : current === failedStep ? null : current,
+    );
+  }, []);
+  const focusHeading = useCallback(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
 
   // A reload keeps the draft.
   useEffect(() => {
@@ -222,14 +311,18 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   };
 
   const assessment = assessProfile(draft.profile, today);
-  const canContinue =
-    step === 'profile'
+  const stepChunkFailed = chunkFailedStep === step;
+  const canContinue = stepChunkFailed
+    ? false
+    : step === 'profile'
       ? assessment.valid
-      : step === 'program'
-        ? slotValid
-        : step === 'summary'
-          ? plan.status === 'ready'
-          : true;
+      : step === 'goal'
+        ? !isGoalWeightLowBmi(draft, today)
+        : step === 'program'
+          ? slotValid
+          : step === 'summary'
+            ? plan.status === 'ready'
+            : true;
 
   const finish = async (answers: OnboardingDraft) => {
     setBusy(true);
@@ -359,18 +452,34 @@ function OnboardingFlow({ step, initial }: FlowProps) {
         </h1>
         {step === 'units' ? <UnitsStep draft={draft} update={update} /> : null}
         {step === 'focus' ? <FocusStep draft={draft} update={update} /> : null}
-        {step === 'profile' ? <ProfileStep draft={draft} update={update} today={today} /> : null}
+        {step === 'profile' ? (
+          <StepChunkBoundary
+            key="profile"
+            step="profile"
+            onFailedChange={onStepChunkFailed}
+            onRecovered={focusHeading}
+          >
+            <ProfileStep draft={draft} update={update} today={today} />
+          </StepChunkBoundary>
+        ) : null}
         {step === 'goal' ? <GoalStep draft={draft} update={update} today={today} /> : null}
         {SlotComponent === undefined ? null : (
-          <Suspense fallback={<LoadingSkeleton lines={4} label="Loading" />}>
-            <SlotComponent
-              value={draft.slots[step]}
-              onChange={(value) => {
-                update({ slots: { ...draft.slots, [step]: value } });
-              }}
-              setValid={setSlotValid}
-            />
-          </Suspense>
+          <StepChunkBoundary
+            key={step}
+            step={step}
+            onFailedChange={onStepChunkFailed}
+            onRecovered={focusHeading}
+          >
+            <Suspense fallback={<LoadingSkeleton lines={4} label="Loading" />}>
+              <SlotComponent
+                value={draft.slots[step]}
+                onChange={(value) => {
+                  update({ slots: { ...draft.slots, [step]: value } });
+                }}
+                setValid={setSlotValid}
+              />
+            </Suspense>
+          </StepChunkBoundary>
         )}
         {isSummary && plan.status === 'loading' ? (
           <LoadingSkeleton lines={4} label="Working out your targets" />

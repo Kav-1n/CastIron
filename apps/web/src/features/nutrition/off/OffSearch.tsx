@@ -234,7 +234,8 @@ export function OffSearch({ query, fallbackReturnTo, context }: OffSearchProps) 
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="secondary"
-          leadingIcon={<Globe aria-hidden="true" className="size-4" />}
+          className="text-left"
+          leadingIcon={<Globe aria-hidden="true" className="size-4 shrink-0" />}
           isDisabled={!online || searching}
           onPress={press}
         >

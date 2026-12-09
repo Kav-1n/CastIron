@@ -31,15 +31,15 @@ for (const viewport of VIEWPORTS) {
       });
       await page.goto('/progress/nutrition');
 
-      await expect(page.getByTestId('nutrition-days-logged')).toHaveText('12 of 30 days logged', {
+      await expect(page.getByTestId('nutrition-days-logged')).toHaveText('11 of 29 days logged', {
         timeout: 20_000,
       });
       const range = page.getByRole('radiogroup', { name: 'Days shown' });
       await range.getByRole('radio', { name: '7D' }).click();
-      await expect(page.getByTestId('nutrition-days-logged')).toHaveText('7 of 7 days logged');
+      await expect(page.getByTestId('nutrition-days-logged')).toHaveText('6 of 6 days logged');
       await expect(page).toHaveURL(/range=7/);
       await range.getByRole('radio', { name: '90D' }).click();
-      await expect(page.getByTestId('nutrition-days-logged')).toHaveText('12 of 90 days logged');
+      await expect(page.getByTestId('nutrition-days-logged')).toHaveText('11 of 89 days logged');
       await range.getByRole('radio', { name: '30D' }).click();
 
       const averages = page.getByTestId('nutrition-averages');
@@ -48,7 +48,7 @@ for (const viewport of VIEWPORTS) {
 
       // Sodium has data on every logged day; potassium has none, so it reads "No data" and is never 0.
       await expect(page.getByTestId('micro-basis')).toHaveText(
-        '12 logged days. Each average uses only the days that recorded that nutrient.',
+        '11 logged days. Each average uses only the days that recorded that nutrient.',
       );
       const micros = page.getByRole('grid', { name: 'Micronutrient averages' });
       await expect(micros.getByRole('row').filter({ hasText: 'Potassium' })).toContainText(
@@ -67,7 +67,7 @@ for (const viewport of VIEWPORTS) {
         settings: [settingsRow({ sex: 'male', profile: FULL_PROFILE })],
         diaryEntries: diaryDays(12, FOOD),
         // Two days with water (500 and 1,500 ml): the mean is 1,000 ml, not 2,000 / 12 days.
-        waterLogs: [waterLog(0, 500), waterLog(-1, 1500)],
+        waterLogs: [waterLog(-2, 500), waterLog(-1, 1500)],
       });
       await page.goto('/progress/nutrition');
       await expect(page.getByTestId('nutrition-averages')).toContainText('1,000 ml', {

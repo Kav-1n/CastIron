@@ -127,7 +127,7 @@ function HeightImperial({
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
       <legend className="p-0 text-[length:var(--text-sm)] font-medium text-fg">Height</legend>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <NumericInput
           id={`${idPrefix}-height-ft`}
           label="Feet"
@@ -138,7 +138,7 @@ function HeightImperial({
           value={parts.ft}
           isRequired
           isDisabled={isDisabled}
-          className="min-w-0 flex-1"
+          className="min-w-[min(7rem,100%)] flex-1"
           onChange={(ft) => {
             update({ ft, inch: parts.inch });
           }}
@@ -152,7 +152,7 @@ function HeightImperial({
           maximumFractionDigits={1}
           value={parts.inch}
           isDisabled={isDisabled}
-          className="min-w-0 flex-1"
+          className="min-w-[min(7rem,100%)] flex-1"
           onChange={(inch) => {
             update({ ft: parts.ft, inch });
           }}
@@ -223,7 +223,7 @@ export function ProfileFields({
           <legend className="p-0 text-[length:var(--text-sm)] font-medium text-fg">
             Birth month and year
           </legend>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <Select
               label="Month"
               options={monthOptions()}
@@ -234,7 +234,7 @@ export function ProfileFields({
               onSelectionChange={(key) => {
                 patch({ birthMonth: Number(key) });
               }}
-              className="min-w-0 flex-[3]"
+              className="min-w-[min(10.5rem,100%)] flex-[3_1_10.5rem]"
             />
             <NumericInput
               id={`${prefix}-birth-year`}
@@ -245,7 +245,7 @@ export function ProfileFields({
               value={value.birthYear}
               isRequired
               isDisabled={isDisabled}
-              className="min-w-0 flex-[2]"
+              className="min-w-[min(6.5rem,100%)] flex-[2_1_6.5rem]"
               onChange={(birthYear) => {
                 patch({ birthYear });
               }}
@@ -375,7 +375,7 @@ export function ProfileFields({
 
       <RadioGroup
         label="Activity level"
-        description="Outside of planned workouts."
+        description="Includes your normal daily movement and planned workouts."
         value={String(value.activityPal ?? '')}
         isDisabled={isDisabled}
         onChange={(next) => {

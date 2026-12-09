@@ -87,6 +87,22 @@ function valid(food: LoggableFood, choice: ServingChoice): ServingChoice | null 
   return buildSnapshot(food, choice) ? choice : null;
 }
 
+const NON_COUNT_PORTION_RE =
+  /^\d*(?:[.,]\d+)?(?:\s*\/\s*\d+)?\s*(?:cups?|tbsp|tablespoons?|tsp|teaspoons?|fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|ml|g|grams?|kg|lb|pounds?|nlea\s+serving|guideline)\b/iu;
+
+/** For bare counts ("1 banana", "2 eggs"), prefer a medium/whole/unit portion over "1 cup, mashed". */
+function countPortionFor(food: LoggableFood): string | null {
+  const candidates = food.portions.filter(
+    (portion) => !NON_COUNT_PORTION_RE.test(portion.label.trim()),
+  );
+  if (candidates.length === 0) return null;
+  const preferred =
+    candidates.find((portion) => /\bmedium\b/iu.test(portion.label)) ??
+    candidates.find((portion) => /\b(whole|regular|large)\b/iu.test(portion.label)) ??
+    candidates[0];
+  return preferred?.label ?? null;
+}
+
 /** The serving a parsed amount asks for, of `food`; null when the food can't be measured that way. */
 export function choiceFor(food: LoggableFood, amount: FoodLineAmount | null): ServingChoice | null {
   const usual = defaultServing(food);
@@ -96,8 +112,14 @@ export function choiceFor(food: LoggableFood, amount: FoodLineAmount | null): Se
   switch (amount.kind) {
     case 'measure':
       return valid(food, { qty, unit: amount.unit, portionLabel: null });
-    case 'count':
+    case 'count': {
+      const whole = countPortionFor(food);
+      if (whole) {
+        const picked = valid(food, { qty, unit: 'portion', portionLabel: whole });
+        if (picked) return picked;
+      }
       return times();
+    }
     case 'portion': {
       if (amount.label === 'serving') {
         return food.per.unit === 'serving'

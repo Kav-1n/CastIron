@@ -501,3 +501,48 @@ describe('ScanPage with a hand-edited returnTo', () => {
     },
   );
 });
+
+describe('ScanPage UX audit fixes (Q3-2-5, Q3-2-13)', () => {
+  it('does not show "wasn\'t found" heading on offline or server failures, and does not outrank "Look up once" in consent (Q3-2-5)', async () => {
+    setSettings((value) => ({ ...value, privacy: { ...value.privacy, offLookups: 'allow' } }));
+    offReply = () => new Response('down', { status: 503 });
+    const first = render(<ScanPage day={DAY} search={{}} />);
+    await enterManually('011110869562');
+    const card = await screen.findByTestId('scan-card');
+    expect(within(card).queryByRole('heading', { name: /wasn't found/i })).not.toBeInTheDocument();
+    expect(
+      within(card).getByRole('heading', { name: /Couldn't reach Open Food Facts/i }),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    offReply = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const second = render(<ScanPage day={DAY} search={{}} />);
+    await enterManually('011110869562');
+    const offlineCard = await screen.findByTestId('scan-card');
+    expect(
+      within(offlineCard).queryByRole('heading', { name: /wasn't found/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(offlineCard).getByRole('heading', { name: /You're offline/i }),
+    ).toBeInTheDocument();
+    second.unmount();
+
+    // Consent dialog: "Look up once" is primary and "Always allow" is not primary.
+    setSettings((value) => ({ ...value, privacy: { ...value.privacy, offLookups: 'ask' } }));
+    render(<ScanPage day={DAY} search={{}} />);
+    await enterManually('011110869562');
+    const dialog = await screen.findByTestId('off-consent');
+    const once = within(dialog).getByRole('button', { name: 'Look up once' });
+    const always = within(dialog).getByRole('button', { name: 'Always allow' });
+    expect(once.className).toContain('bg-accent');
+    expect(always.className).not.toContain('bg-accent');
+  });
+
+  it('wraps the scan page heading instead of truncating it at 200% text (Q3-2-13)', () => {
+    render(<ScanPage day={DAY} search={{}} />);
+    const heading = screen.getByRole('heading', { level: 1, name: 'Scan barcode' });
+    expect(heading.className).not.toMatch(/\btruncate\b/);
+  });
+});

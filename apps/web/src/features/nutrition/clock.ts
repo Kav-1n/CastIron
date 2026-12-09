@@ -10,11 +10,22 @@ export interface Clock {
 }
 
 const SEPARATED = /^(\d{1,2})[:.](\d{2})$/;
+const MERIDIEM = /^(\d{1,2})[:.](\d{2})\s*([ap]m)$/i;
 const BARE = /^(\d{1,2})(\d{2})$/;
 
-/** Hours and minutes from "8:05", "08:05", "8.05", "08.05", "805" or "0805"; null for anything else. */
+/** Hours and minutes from "8:05", "08:05", "8.05", "805", "1330", or 12-hour "1:30 PM"; null for anything else. */
 export function parseClock(text: string): Clock | null {
   const trimmed = text.trim();
+  const twelve = MERIDIEM.exec(trimmed);
+  if (twelve) {
+    const rawHours = Number(twelve[1]);
+    const minutes = Number(twelve[2]);
+    const suffix = (twelve[3] ?? '').toLowerCase();
+    if (rawHours < 1 || rawHours > 12 || minutes > 59) return null;
+    const hours =
+      suffix === 'am' ? (rawHours === 12 ? 0 : rawHours) : rawHours === 12 ? 12 : rawHours + 12;
+    return { hours, minutes };
+  }
   const match = SEPARATED.exec(trimmed) ?? (trimmed.length >= 3 ? BARE.exec(trimmed) : null);
   if (!match) return null;
   const hours = Number(match[1]);

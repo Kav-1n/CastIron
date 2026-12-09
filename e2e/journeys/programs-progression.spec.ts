@@ -1,5 +1,6 @@
 import { expect, expectNoAxeViolations, test } from '../support/journey';
 import { returningSettings, seedJourney } from '../support/records';
+import { finishWorkout } from '../support/finish';
 
 /**
  * Journey 6: Programs & Progression (`PG-2`, `PG-3`, `PG-4`, `PG-5`, `PG-6`, `TR-3`).
@@ -96,7 +97,7 @@ test('[PG-2] [PG-3] [PG-4] [PG-5] [PG-6] [TR-3] template program schedules worko
       remaining -= 1;
     }
 
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await finishWorkout(page);
     await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page).toHaveURL(/\/train$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({

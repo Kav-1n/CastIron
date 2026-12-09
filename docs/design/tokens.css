@@ -218,13 +218,23 @@
   --chart-axis: #56606e;
   --chart-target-band: #e6f6ee;
 
-  /* --- Muscle-map intensity ramp (adjacent steps & step 0 vs surface-raised >= 1.5:1) --- */
-  --muscle-0: #cbc7dc;
-  --muscle-1: #9a89d6;
-  --muscle-2: #694ec2;
-  --muscle-3: #44269e;
-  --muscle-4: #230e66;
+  /* --- Muscle-map roles & warm intensity ramp (neutral grey body -> yellow -> orange -> red) --- */
+  /* Roles: primary vs body >= 3:1 (4.5:1 HC), secondary vs body >= 2:1 (3:1 HC), primary vs secondary >= 1.5:1. */
+  /* Heat ramp: step 0 vs surface-raised >= 1.5:1, span >= 3:1; adjacent >= 1.5:1 in Light/Light HC */
+  /* and >= 1.38:1 Dark / >= 1.43:1 Dark HC (Kavin's 2026-12-09 03:45 UTC decision: red top in every theme). */
+  --muscle-body: #d0d0d0;
+  --muscle-primary: #c52828;
+  --muscle-secondary: #d97706;
+  --muscle-0: #d0d0d0;
+  --muscle-1: #d69c0a;
+  --muscle-2: #d46410;
+  --muscle-3: #be261a;
+  --muscle-4: #780e0e;
   --muscle-stroke: #4e5866;
+
+  /* --- Progress overview calendar (accent active day, neutral grey empty day) --- */
+  --calendar-day-active: #6046b8;
+  --calendar-day-empty: #d0d0d0;
 
   /* --- Elevation shadows (Light) --- */
   --shadow-sm: 0 1px 2px rgba(14, 17, 22, 0.04);
@@ -333,12 +343,18 @@
     --chart-axis: #a5b0be;
     --chart-target-band: #132c22;
 
-    --muscle-0: #434057;
-    --muscle-1: #6c5aa8;
-    --muscle-2: #9884de;
-    --muscle-3: #c4b5f9;
-    --muscle-4: #ebe5ff;
+    --muscle-body: #3d3d3d;
+    --muscle-primary: #f25449;
+    --muscle-secondary: #f7c548;
+    --muscle-0: #3d3d3d;
+    --muscle-1: #704b09;
+    --muscle-2: #aa4c0e;
+    --muscle-3: #f32b24;
+    --muscle-4: #ff6455;
     --muscle-stroke: #8c98a8;
+
+    --calendar-day-active: #b8a6f8;
+    --calendar-day-empty: #3d3d3d;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
     --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
@@ -432,12 +448,18 @@
   --chart-axis: #a5b0be;
   --chart-target-band: #132c22;
 
-  --muscle-0: #434057;
-  --muscle-1: #6c5aa8;
-  --muscle-2: #9884de;
-  --muscle-3: #c4b5f9;
-  --muscle-4: #ebe5ff;
+  --muscle-body: #3d3d3d;
+  --muscle-primary: #f25449;
+  --muscle-secondary: #f7c548;
+  --muscle-0: #3d3d3d;
+  --muscle-1: #704b09;
+  --muscle-2: #aa4c0e;
+  --muscle-3: #f32b24;
+  --muscle-4: #ff6455;
   --muscle-stroke: #8c98a8;
+
+  --calendar-day-active: #b8a6f8;
+  --calendar-day-empty: #3d3d3d;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
@@ -535,12 +557,18 @@
     --chart-axis: #28303a;
     --chart-target-band: #e3f6ec;
 
-    --muscle-0: #beb9d4;
-    --muscle-1: #8974cc;
-    --muscle-2: #5b3eb8;
-    --muscle-3: #3c1f96;
-    --muscle-4: #140645;
+    --muscle-body: #d0d0d0;
+    --muscle-primary: #991515;
+    --muscle-secondary: #b55800;
+    --muscle-0: #d0d0d0;
+    --muscle-1: #ca9106;
+    --muscle-2: #c25408;
+    --muscle-3: #a81c12;
+    --muscle-4: #5c0808;
     --muscle-stroke: #28303a;
+
+    --calendar-day-active: #442899;
+    --calendar-day-empty: #d0d0d0;
   }
 }
 
@@ -627,12 +655,18 @@
   --chart-axis: #28303a;
   --chart-target-band: #e3f6ec;
 
-  --muscle-0: #beb9d4;
-  --muscle-1: #8974cc;
-  --muscle-2: #5b3eb8;
-  --muscle-3: #3c1f96;
-  --muscle-4: #140645;
+  --muscle-body: #d0d0d0;
+  --muscle-primary: #991515;
+  --muscle-secondary: #b55800;
+  --muscle-0: #d0d0d0;
+  --muscle-1: #ca9106;
+  --muscle-2: #c25408;
+  --muscle-3: #a81c12;
+  --muscle-4: #5c0808;
   --muscle-stroke: #28303a;
+
+  --calendar-day-active: #442899;
+  --calendar-day-empty: #d0d0d0;
 }
 
 /* ==========================================================================
@@ -726,12 +760,18 @@
     --chart-axis: #d7dfe9;
     --chart-target-band: #0d2e20;
 
-    --muscle-0: #3c3952;
-    --muscle-1: #6452a3;
-    --muscle-2: #927dd9;
-    --muscle-3: #c2b3fa;
-    --muscle-4: #ede8ff;
+    --muscle-body: #363636;
+    --muscle-primary: #ff7568;
+    --muscle-secondary: #ffe26a;
+    --muscle-0: #363636;
+    --muscle-1: #6a4709;
+    --muscle-2: #a64a0d;
+    --muscle-3: #f32b24;
+    --muscle-4: #ff6a5c;
     --muscle-stroke: #d7dfe9;
+
+    --calendar-day-active: #c8b8ff;
+    --calendar-day-empty: #363636;
   }
 }
 
@@ -819,12 +859,18 @@
     --chart-axis: #d7dfe9;
     --chart-target-band: #0d2e20;
 
-    --muscle-0: #3c3952;
-    --muscle-1: #6452a3;
-    --muscle-2: #927dd9;
-    --muscle-3: #c2b3fa;
-    --muscle-4: #ede8ff;
+    --muscle-body: #363636;
+    --muscle-primary: #ff7568;
+    --muscle-secondary: #ffe26a;
+    --muscle-0: #363636;
+    --muscle-1: #6a4709;
+    --muscle-2: #a64a0d;
+    --muscle-3: #f32b24;
+    --muscle-4: #ff6a5c;
     --muscle-stroke: #d7dfe9;
+
+    --calendar-day-active: #c8b8ff;
+    --calendar-day-empty: #363636;
   }
 }
 
@@ -912,12 +958,18 @@
     --chart-axis: #d7dfe9;
     --chart-target-band: #0d2e20;
 
-    --muscle-0: #3c3952;
-    --muscle-1: #6452a3;
-    --muscle-2: #927dd9;
-    --muscle-3: #c2b3fa;
-    --muscle-4: #ede8ff;
+    --muscle-body: #363636;
+    --muscle-primary: #ff7568;
+    --muscle-secondary: #ffe26a;
+    --muscle-0: #363636;
+    --muscle-1: #6a4709;
+    --muscle-2: #a64a0d;
+    --muscle-3: #f32b24;
+    --muscle-4: #ff6a5c;
     --muscle-stroke: #d7dfe9;
+
+    --calendar-day-active: #c8b8ff;
+    --calendar-day-empty: #363636;
   }
 }
 
@@ -1004,12 +1056,18 @@
   --chart-axis: #d7dfe9;
   --chart-target-band: #0d2e20;
 
-  --muscle-0: #3c3952;
-  --muscle-1: #6452a3;
-  --muscle-2: #927dd9;
-  --muscle-3: #c2b3fa;
-  --muscle-4: #ede8ff;
+  --muscle-body: #363636;
+  --muscle-primary: #ff7568;
+  --muscle-secondary: #ffe26a;
+  --muscle-0: #363636;
+  --muscle-1: #6a4709;
+  --muscle-2: #a64a0d;
+  --muscle-3: #f32b24;
+  --muscle-4: #ff6a5c;
   --muscle-stroke: #d7dfe9;
+
+  --calendar-day-active: #c8b8ff;
+  --calendar-day-empty: #363636;
 }
 
 /* ==========================================================================

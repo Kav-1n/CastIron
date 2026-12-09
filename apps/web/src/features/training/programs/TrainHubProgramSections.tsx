@@ -20,6 +20,7 @@ import type { TrainHubSectionContext } from '../hub/sections';
 import { PROGRAM_COPY, type ReadinessScore } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { parseTrainHubSearch } from '../routes';
+import { startLabelFor, useActiveWorkoutStartGuard } from '../routines/activeWorkoutGuard';
 import { useActiveProgram, useRoutines } from '../routines/data';
 import { skipProgramDay, startWorkoutFromRoutine } from './actions';
 import { findUnfittingRoutineSlots } from './adapt';
@@ -353,6 +354,7 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
   const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
     isBusy: startingId !== null,
   });
+  const startGuard = useActiveWorkoutStartGuard(ctx.activeWorkout, ctx.onResume);
 
   const activeRoutines = useMemo(
     () => (routines ?? []).filter((r) => !r.archived).slice(0, 6),
@@ -386,10 +388,7 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
   };
 
   const handleStart = (routine: TableRecord<'routines'>, opener: HTMLElement | null) => {
-    if (ctx.activeWorkout) {
-      ctx.onResume(ctx.activeWorkout.id);
-      return;
-    }
+    if (startGuard.intercept(routine, opener)) return;
     startWithReadiness({
       workoutLabel: routine.name,
       opener,
@@ -420,7 +419,7 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
               <Link
                 to="/train/routines/$id"
                 params={{ id: routine.id }}
-                className="block min-h-[44px] min-w-0 flex-1 truncate py-3 text-[length:var(--text-sm)] leading-5 font-semibold text-fg no-underline hover:text-accent-text"
+                className="block min-h-[44px] min-w-0 flex-1 truncate py-2.5 text-[length:var(--text-base)] leading-6 font-semibold text-fg no-underline hover:text-accent-text"
               >
                 {routine.name}
               </Link>
@@ -432,7 +431,7 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
                   handleStart(routine, e.target instanceof HTMLElement ? e.target : null);
                 }}
               >
-                {ctx.activeWorkout ? 'Resume' : 'Start'}
+                {startLabelFor(ctx.activeWorkout, routine.id)}
               </Button>
             </li>
           ))}
@@ -459,6 +458,7 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
       />
 
       {readinessPrompt}
+      {startGuard.dialog}
     </div>
   );
 }

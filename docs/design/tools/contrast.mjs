@@ -482,14 +482,58 @@ const PAIRS = [
   { fg: '--chart-6', bg: '--surface-raised', kind: 'Chart', min: 3.0, hcMin: 4.5 },
   { fg: '--chart-axis', bg: '--surface-raised', kind: 'Text', min: 4.5, hcMin: 7.0 },
 
-  // Muscle-map ramp steps (>= 1.5:1 adjacent & vs surface-raised; >= 3.0:1 end-to-end)
+  // Muscle-map roles (warm red primary, lighter orange/yellow secondary, neutral grey body)
+  { fg: '--muscle-body', bg: '--surface-raised', kind: 'Muscle role', min: 1.5, hcMin: 1.5 },
+  { fg: '--muscle-primary', bg: '--muscle-body', kind: 'Muscle role', min: 3.0, hcMin: 4.5 },
+  { fg: '--muscle-secondary', bg: '--muscle-body', kind: 'Muscle role', min: 2.0, hcMin: 3.0 },
+  { fg: '--muscle-primary', bg: '--muscle-secondary', kind: 'Muscle role', min: 1.5, hcMin: 1.5 },
+
+  // Muscle-map ramp steps (Light/Light HC adjacent >= 1.5:1; Dark 1.38 / Dark HC 1.43 per Kavin's
+  // 2026-12-09 03:45 UTC decision to keep the Dark ramp running grey -> amber -> orange -> red)
   { fg: '--muscle-0', bg: '--surface-raised', kind: 'Ramp', min: 1.5, hcMin: 1.5 },
-  { fg: '--muscle-1', bg: '--muscle-0', kind: 'Ramp', min: 1.5, hcMin: 1.5 },
-  { fg: '--muscle-2', bg: '--muscle-1', kind: 'Ramp', min: 1.5, hcMin: 1.5 },
-  { fg: '--muscle-3', bg: '--muscle-2', kind: 'Ramp', min: 1.5, hcMin: 1.5 },
-  { fg: '--muscle-4', bg: '--muscle-3', kind: 'Ramp', min: 1.5, hcMin: 1.5 },
+  {
+    fg: '--muscle-1',
+    bg: '--muscle-0',
+    kind: 'Ramp',
+    min: 1.5,
+    hcMin: 1.5,
+    darkMin: 1.38,
+    darkHcMin: 1.43,
+  },
+  {
+    fg: '--muscle-2',
+    bg: '--muscle-1',
+    kind: 'Ramp',
+    min: 1.5,
+    hcMin: 1.5,
+    darkMin: 1.38,
+    darkHcMin: 1.43,
+  },
+  {
+    fg: '--muscle-3',
+    bg: '--muscle-2',
+    kind: 'Ramp',
+    min: 1.5,
+    hcMin: 1.5,
+    darkMin: 1.38,
+    darkHcMin: 1.43,
+  },
+  {
+    fg: '--muscle-4',
+    bg: '--muscle-3',
+    kind: 'Ramp',
+    min: 1.5,
+    hcMin: 1.5,
+    darkMin: 1.38,
+    darkHcMin: 1.43,
+  },
   { fg: '--muscle-4', bg: '--muscle-0', kind: 'Ramp span', min: 3.0, hcMin: 3.0 },
   { fg: '--muscle-stroke', bg: '--surface-raised', kind: 'UI', min: 3.0, hcMin: 4.5 },
+
+  // Progress overview workout calendar
+  { fg: '--calendar-day-active', bg: '--surface-raised', kind: 'Calendar', min: 3.0, hcMin: 4.5 },
+  { fg: '--calendar-day-empty', bg: '--surface-raised', kind: 'Calendar', min: 1.5, hcMin: 1.5 },
+  { fg: '--calendar-day-active', bg: '--calendar-day-empty', kind: 'Calendar', min: 3.0, hcMin: 4.5 },
 ];
 
 const CVD_GROUPS = [
@@ -501,6 +545,11 @@ const CVD_GROUPS = [
   {
     name: 'Core macros (6 pairs)',
     tokens: ['--macro-energy', '--macro-protein', '--macro-carbs', '--macro-fat'],
+    minDeltaE: 10,
+  },
+  {
+    name: 'Muscle roles (3 pairs)',
+    tokens: ['--muscle-primary', '--muscle-secondary', '--muscle-body'],
     minDeltaE: 10,
   },
 ];
@@ -537,7 +586,14 @@ function main() {
       }
       const ratio = contrastRatio(fgHex, bgHex);
       const isHc = themeName.endsWith('HC');
-      const required = isHc ? pair.hcMin : pair.min;
+      const isDark = themeName.startsWith('Dark');
+      const required = isDark
+        ? isHc
+          ? (pair.darkHcMin ?? pair.hcMin)
+          : (pair.darkMin ?? pair.min)
+        : isHc
+          ? pair.hcMin
+          : pair.min;
       const ok = ratio >= required;
       totalChecks += 1;
       if (!ok) {
@@ -578,7 +634,9 @@ function main() {
           const p = cvdDeltaE(palette[tokA], palette[tokB], MACHADO_PROTAN);
           const d = cvdDeltaE(palette[tokA], palette[tokB], MACHADO_DEUTAN);
           const t = cvdDeltaE(palette[tokA], palette[tokB], MACHADO_TRITAN);
-          const pairLabel = `${tokA.replace(/^--(chart|macro)-/, '')}/${tokB.replace(/^--(chart|macro)-/, '')}`;
+          const shortA = tokA.replace(/^--(chart|macro|muscle)-/, '');
+          const shortB = tokB.replace(/^--(chart|macro|muscle)-/, '');
+          const pairLabel = `${shortA}/${shortB}`;
           cvdPairCount += 1;
           totalChecks += 2; // protan + deutan enforced
 

@@ -3,6 +3,7 @@ import { DEFAULT_GYM_ID, SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core
 import { gymFromPreset } from '@castiron/core/training';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+import { finishWorkout } from './support/finish';
 
 const RETURNING_USER = {
   settings: [
@@ -487,7 +488,7 @@ test.describe('Training programs, onboarding ON-3, schedule, progression & PG-8'
     await expect(page).toHaveURL(/\/train\/workout\/[0-9a-f-]+$/);
 
     // Finish the workout from the logger
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await finishWorkout(page);
     await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page).toHaveURL(/\/train$/);
@@ -499,5 +500,65 @@ test.describe('Training programs, onboarding ON-3, schedule, progression & PG-8'
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start Weekday Day B' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start Weekday Day A' })).toHaveCount(0);
+  });
+
+  test('[Q3-3-16] the program start date is a date control with the day written out, and it saves', async ({
+    page,
+  }) => {
+    test.slow();
+    const routineId = '00000000-0000-4000-8000-00000000f361';
+    const programId = '00000000-0000-4000-8000-00000000f362';
+    await seedRecords(page, {
+      ...RETURNING_USER,
+      routines: [
+        {
+          id: routineId,
+          name: 'Full body',
+          folder: '',
+          notes: '',
+          archived: false,
+          exercises: [],
+        },
+      ],
+      programs: [
+        {
+          id: programId,
+          name: 'Date plan',
+          templateId: null,
+          routineIds: [routineId],
+          schedule: { type: 'rotation' },
+          startDay: '2026-12-01',
+          deloadEveryWeeks: null,
+          active: false,
+          endedDay: null,
+          schemeState: {},
+        },
+      ],
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/train/programs/${programId}`);
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('heading', { level: 1, name: 'Date plan' })).toBeVisible();
+
+    const startDate = page.getByLabel('Start date', { exact: true });
+    // A native date input: the iPhone date wheel, the desktop calendar, no typed YYYY-MM-DD.
+    await expect(startDate).toHaveAttribute('type', 'date');
+    await expect(startDate).not.toHaveAttribute('placeholder', /YYYY/);
+    await expect(startDate).toHaveValue('2026-12-01');
+    await expect(page.getByText('Tuesday, December 1', { exact: false })).toBeVisible();
+    const box = await startDate.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    await startDate.fill('2027-01-04');
+    await expect(page.getByText('Monday, January 4', { exact: false })).toBeVisible();
+    await expectNoAxeViolations(page);
+    await page.getByRole('button', { name: 'Save program' }).click();
+    await expect(
+      page.getByRole('region', { name: 'Notifications' }).getByText('Saved Date plan'),
+    ).toBeVisible();
+
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByLabel('Start date', { exact: true })).toHaveValue('2027-01-04');
   });
 });

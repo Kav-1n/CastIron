@@ -377,9 +377,15 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     await expectNoAxeViolations(page);
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
 
-    await expect(page.getByText('Signed out — local data is safe')).toBeVisible({
+    // A sign-out the user chose is calm news with one "Sign in", not the session-ended warning (Q3-1s-4).
+    await expect(page.getByText("You're signed out")).toBeVisible({
       timeout: 30_000,
     });
+    await expect(page.getByText('Signed out — local data is safe')).toHaveCount(0);
+    await expect(
+      page.getByRole('main').getByRole('button', { name: 'Sign in', exact: true }),
+    ).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Sign in again' })).toHaveCount(0);
     await expectNoAxeViolations(page);
 
     // Recover with kit on fresh IP slot + axe
@@ -424,9 +430,7 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     await expectNoAxeViolations(page);
 
     await page.getByLabel('New passphrase', { exact: true }).fill(PASSPHRASE_B);
-    await page
-      .getByLabel(`Type "RESET ${username}" to confirm`, { exact: true })
-      .fill(`RESET ${username}`);
+    await page.getByLabel('Confirmation phrase', { exact: true }).fill(`RESET ${username}`);
     await page.getByRole('button', { name: 'Reset encrypted account' }).click();
     await confirmRecoveryKitStep(page, 'Confirm new recovery kit');
 
@@ -440,6 +444,10 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
 
     await page.getByLabel('Current passphrase', { exact: true }).fill(PASSPHRASE_B);
     await page.getByRole('button', { name: 'Delete account permanently' }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Delete account', exact: true })
+      .click({ timeout: 60_000 });
     await expect(page.getByText('Local only — your data stays on this device.')).toBeVisible({
       timeout: 60_000,
     });
@@ -683,5 +691,105 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
         page.getByText(/Too many attempts\. Try again in \d+ minutes?\./i),
       ).toBeVisible();
     });
+  });
+});
+
+/** Q3-1-3: the flow header is the shared PageHeader; at 200% text its title, back link and actions still fit. */
+async function measureFlowHeader(
+  page: Page,
+  backName: RegExp,
+  actionName?: string,
+): Promise<{
+  readonly h1Text: string;
+  readonly h1Clipped: boolean;
+  readonly back: { readonly width: number; readonly height: number } | null;
+  readonly action: {
+    readonly left: number;
+    readonly right: number;
+    readonly height: number;
+  } | null;
+  readonly vw: number;
+  readonly overflow: number;
+}> {
+  const header = page.locator('main header').first();
+  const h1 = header.locator('h1');
+  await expect(h1).toBeVisible({ timeout: 15_000 });
+  const backBox = await header.getByRole('link', { name: backName }).boundingBox();
+  const actionBox = actionName
+    ? await header.getByRole('button', { name: actionName }).boundingBox()
+    : null;
+  const dims = await h1.evaluate((el) => ({
+    text: el.textContent,
+    clipped: el.scrollWidth > el.clientWidth,
+    vw: document.documentElement.clientWidth,
+    // The header's own boxes and text only: page content below it is out of this check's scope.
+    overflow: (() => {
+      const header = el.closest('header');
+      if (!header) return 0;
+      let right = header.getBoundingClientRect().right;
+      for (const node of header.querySelectorAll('*'))
+        right = Math.max(right, node.getBoundingClientRect().right);
+      const walker = document.createTreeWalker(header, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        right = Math.max(right, range.getBoundingClientRect().right);
+      }
+      return Math.ceil(right - document.documentElement.clientWidth);
+    })(),
+  }));
+  return {
+    h1Text: dims.text,
+    h1Clipped: dims.clipped,
+    back: backBox ? { width: backBox.width, height: backBox.height } : null,
+    action: actionBox
+      ? { left: actionBox.x, right: actionBox.x + actionBox.width, height: actionBox.height }
+      : null,
+    vw: dims.vw,
+    overflow: dims.overflow,
+  };
+}
+
+async function setTextSize(page: Page, zoom: '100%' | '200%'): Promise<void> {
+  await page.evaluate((z) => {
+    document.documentElement.style.fontSize = z === '100%' ? '' : z;
+  }, zoom);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+}
+
+test.describe('account flow header (Q3-1-3, Q3-1-17)', () => {
+  test('uses the shared header with a sentence-case title that fits at 320 and 390 px with 200% text', async ({
+    page,
+  }) => {
+    await seedRecords(page, RETURNING_SETTINGS);
+    for (const [path, title] of [
+      ['/account/signin', 'Sign in'],
+      ['/account/signup', 'Create account'],
+    ] as const) {
+      for (const width of [320, 390] as const) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto(path);
+        await setTextSize(page, '200%');
+        const tag = `${path} @ ${String(width)}/200%`;
+        const m = await measureFlowHeader(page, /Back to Account/);
+        expect.soft(m.h1Text, `${tag}: sentence-case title`).toBe(title);
+        expect.soft(m.h1Clipped, `${tag}: title not clipped`).toBe(false);
+        expect.soft(m.overflow, `${tag}: header inside the screen`).toBeLessThanOrEqual(0);
+        expect.soft(m.back, `${tag}: back link`).not.toBeNull();
+        expect.soft(m.back?.width ?? 0, `${tag}: back link width`).toBeGreaterThanOrEqual(44);
+        expect.soft(m.back?.height ?? 0, `${tag}: back link height`).toBeGreaterThanOrEqual(44);
+        const pinned = await page.locator('main header').first().getAttribute('data-pinned');
+        expect.soft(pinned, `${tag}: the shared sticky header`).not.toBeNull();
+      }
+    }
   });
 });

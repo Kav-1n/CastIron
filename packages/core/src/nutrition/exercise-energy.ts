@@ -1,6 +1,11 @@
 import { ACTIVITY_PAL } from './energy.ts';
 
-/** Net exercise estimates (science.md §7). Stride factor is an unverified heuristic. */
+/**
+ * Net exercise estimates (science.md §7).
+ * Note: `strideHeightFraction` (0.414) is a single-step length fraction (`steps * 0.414 * heightCm`),
+ * sitting within the peer-reviewed comfortable walking step-length/stature range of 0.38–0.42
+ * (Öberg et al. 1993; Bohannon 1997; Hollman et al. 2011; checked 2026-12-08).
+ */
 export const EXERCISE_ENERGY = {
   resistanceMet: 3.5,
   squatDeadliftMet: 5,

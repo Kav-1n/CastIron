@@ -41,6 +41,12 @@ export interface QuickActionIconProps {
 export interface QuickActionContribution {
   readonly id: string;
   readonly label: string;
+  /**
+   * Optional hook returning the label to show now, for an action whose wording follows live state ("Start workout"
+   * becomes "Resume workout" while one is active). Called once per render of the action's button; `label` is the
+   * fallback and the label everywhere the hook is not called (the command palette).
+   */
+  readonly useLabel?: () => string;
   readonly icon: ComponentType<QuickActionIconProps>;
   readonly order?: number;
   readonly to?: string;

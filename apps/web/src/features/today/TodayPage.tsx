@@ -101,6 +101,34 @@ function NoticeSlot({ id, reserve, slotClass, onRelease, children }: NoticeSlotP
   );
 }
 
+/** One Today quick action. Its own component so an action's `useLabel` hook runs once per button (Q3-1-9). */
+function QuickActionButton({
+  action,
+  size,
+  onRun,
+}: {
+  readonly action: QuickActionContribution;
+  readonly size: 'sm' | 'md';
+  readonly onRun: (action: QuickActionContribution) => void;
+}) {
+  const Icon = action.icon;
+  // `useLabel` is fixed for an action, and the button is keyed by the action's ID, so the hook order is stable.
+  const label = action.useLabel?.() ?? action.label;
+  return (
+    <Button
+      variant={action.variant === 'primary' ? 'primary' : 'secondary'}
+      size={size}
+      leadingIcon={<Icon className="h-4 w-4" />}
+      onPress={() => {
+        onRun(action);
+      }}
+      className="w-full lg:w-auto"
+    >
+      {label}
+    </Button>
+  );
+}
+
 /**
  * 44×44 px circular placeholder matching the icon-only `<TodaySyncBadge />` box so the phone Today
  * header neither shifts nor announces while the chunk loads or if it fails.
@@ -110,7 +138,7 @@ function TodaySyncBadgeFallback() {
     <span
       aria-hidden="true"
       data-testid="today-sync-badge-placeholder"
-      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken select-none"
+      className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken select-none"
     />
   );
 }
@@ -295,32 +323,28 @@ export function TodayPage({
     );
   };
 
+  /* Phone only: the icon-only sync badge sits on the title row in the header's reserved status slot (Q3-1-6). */
+  const headerStatus = isDesktop ? undefined : (
+    <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
+      <Suspense fallback={<TodaySyncBadgeFallback />}>
+        <LazyTodaySyncBadge />
+      </Suspense>
+    </InertBadgeBoundary>
+  );
+
   const headerActions =
-    todayCards.length > 0 || !isDesktop ? (
-      <>
-        {!isDesktop ? (
-          <div className="flex min-w-0 items-center">
-            <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
-              <Suspense fallback={<TodaySyncBadgeFallback />}>
-                <LazyTodaySyncBadge />
-              </Suspense>
-            </InertBadgeBoundary>
-          </div>
-        ) : null}
-        {todayCards.length > 0 ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            leadingIcon={<SlidersHorizontal className="h-4 w-4" />}
-            onPress={(event) => {
-              openCustomize(event.target instanceof HTMLElement ? event.target : null);
-            }}
-            className="ml-auto shrink-0"
-          >
-            {TODAY_COPY.customizeButton}
-          </Button>
-        ) : null}
-      </>
+    todayCards.length > 0 ? (
+      <Button
+        variant="secondary"
+        size="sm"
+        leadingIcon={<SlidersHorizontal className="h-4 w-4" />}
+        onPress={(event) => {
+          openCustomize(event.target instanceof HTMLElement ? event.target : null);
+        }}
+        className="ml-auto shrink-0"
+      >
+        {TODAY_COPY.customizeButton}
+      </Button>
     ) : undefined;
 
   return (
@@ -334,6 +358,8 @@ export function TodayPage({
             <span className="hidden lg:inline">{headingLong}</span>
           </>
         }
+        status={headerStatus}
+        statusHideOnDesktop
         actions={headerActions}
       />
 
@@ -344,23 +370,14 @@ export function TodayPage({
             aria-label={TODAY_COPY.quickActionsLabel}
             className="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-2 lg:flex lg:flex-wrap lg:items-center"
           >
-            {quickActions.map((action) => {
-              const Icon = action.icon;
-              return (
-                <Button
-                  key={action.id}
-                  variant={action.variant === 'primary' ? 'primary' : 'secondary'}
-                  size={isDesktop ? 'sm' : 'md'}
-                  leadingIcon={<Icon className="h-4 w-4" />}
-                  onPress={() => {
-                    runQuickAction(action);
-                  }}
-                  className="w-full lg:w-auto"
-                >
-                  {action.label}
-                </Button>
-              );
-            })}
+            {quickActions.map((action) => (
+              <QuickActionButton
+                key={action.id}
+                action={action}
+                size={isDesktop ? 'sm' : 'md'}
+                onRun={runQuickAction}
+              />
+            ))}
           </div>
         ) : null}
 

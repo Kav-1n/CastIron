@@ -20,10 +20,8 @@ describe('ensureCachedSource verification and retry', () => {
   let cacheDir = '';
   let sourcesPath = '';
 
-  beforeEach(async () => {
-    dir = await mkdtemp(path.join(tmpdir(), 'castiron-sources-'));
-    cacheDir = path.join(dir, 'cache');
-    sourcesPath = path.join(dir, 'sources.json');
+  /** Writes the test's sources.json; `extra` adds fields to the one pinned source. */
+  async function writeSources(extra: Record<string, unknown> = {}): Promise<void> {
     await writeFile(
       sourcesPath,
       JSON.stringify({
@@ -37,11 +35,19 @@ describe('ensureCachedSource verification and retry', () => {
             bytes: Buffer.byteLength(GOOD),
             license: 'CC-BY-3.0-US',
             retrievedAt: '2026-12-08',
+            ...extra,
           },
         },
       }),
       'utf8',
     );
+  }
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'castiron-sources-'));
+    cacheDir = path.join(dir, 'cache');
+    sourcesPath = path.join(dir, 'sources.json');
+    await writeSources();
   });
 
   afterEach(async () => {
@@ -90,6 +96,34 @@ describe('ensureCachedSource verification and retry', () => {
       ensureCachedSource('eff-large-wordlist', { cacheDir, sourcesPath }),
     ).rejects.toThrow(/SHA-256 mismatch/);
     expect(existsSync(path.join(cacheDir, FILENAME))).toBe(false);
+  });
+
+  it('accepts a listed alternate digest, from a download and then from the cache', async () => {
+    // The USDA server sends two copies of the Branded ZIP under one name (2026-12-09): same entries, other timestamps.
+    await writeSources({ sha256Alternates: [sha256Hex(WRONG)] });
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(new Response(WRONG)));
+    const first = await ensureCachedSource('eff-large-wordlist', { cacheDir, sourcesPath });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(await readFile(first.path, 'utf8')).toBe(WRONG);
+    fetchSpy.mockImplementation(() => {
+      throw new Error('fetch must not be called');
+    });
+    const second = await ensureCachedSource('eff-large-wordlist', { cacheDir, sourcesPath });
+    expect(second.path).toBe(first.path);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('names every accepted digest when a download matches none of them', async () => {
+    const other = 'a third file, also of the same length\n'.slice(0, GOOD.length);
+    await writeSources({ sha256Alternates: [sha256Hex(other)] });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(new Response(WRONG)));
+    const failure = ensureCachedSource('eff-large-wordlist', { cacheDir, sourcesPath });
+    await expect(failure).rejects.toThrow(
+      `Expected SHA-256 ${sha256Hex(GOOD)} or ${sha256Hex(other)}, received ${sha256Hex(WRONG)}.`,
+    );
+    expect(await readdir(cacheDir)).toEqual([]);
   });
 
   it('replaces a bad file that is already in the cache', async () => {

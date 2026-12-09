@@ -812,4 +812,12 @@ describe('a page left open past local midnight', () => {
     crossMidnight();
     expect(await screen.findByText('Your weekly check-in is ready')).toBeInTheDocument();
   });
+
+  it('(Q3-4-16) renders CheckInPage with PageHeader and a Back link to /today', async () => {
+    await seedReady();
+    await renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'Weekly check-in' });
+    const back = screen.getByRole('link', { name: /Today/i });
+    expect(back).toHaveAttribute('href', '/today');
+  });
 });

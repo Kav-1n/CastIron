@@ -114,8 +114,20 @@ export const SUBSTITUTE_REASON_LABELS: Readonly<Record<SubstituteReason | 'chain
 // Exercise taxonomy labels (plain language per D1)
 // ----------------------------------------------------------------------------------------------------------
 
+/**
+ * The one equipment map for exercises: filter chips, row meta lines and detail facts all use these singular
+ * labels (Q3-3-27). `GYM_EQUIPMENT_LABELS` stays plural because it names what a gym owns.
+ */
 export const EQUIPMENT_LABELS: Readonly<Record<Equipment, string>> = {
-  ...GYM_EQUIPMENT_LABELS,
+  barbell: 'Barbell',
+  ezBar: 'EZ bar',
+  dumbbell: 'Dumbbell',
+  kettlebell: 'Kettlebell',
+  cable: 'Cable',
+  machine: 'Machine',
+  smith: 'Smith machine',
+  band: 'Band',
+  other: 'Other',
   bodyweight: 'Bodyweight',
 };
 

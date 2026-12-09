@@ -7,7 +7,7 @@
  * Pure draft editor: keystrokes and nudges only update `rawText` via `onChangeText` / `onNudge`;
  * persistence happens once on Next, "Done & ✓", or closing the pad.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Calculator, Delete, X } from 'lucide-react';
 import type { MassUnit } from '@castiron/core/schema';
 import { formatNumber, MINUS_SIGN } from '@/lib/format';
@@ -37,7 +37,10 @@ export function formatPadNumber(value: number, maxFractionDigits: number, locale
 
 export interface WorkoutNumberPadProps {
   readonly isOpen: boolean;
+  /** What is being typed into, e.g. "Set 1 · Weight" (Q3-3-2): never truncated. */
   readonly summary: string;
+  /** Where it is, e.g. the exercise name: a quieter second line that may truncate. */
+  readonly context?: string;
   readonly field: EditableCellField;
   readonly rawText: string;
   readonly unit: MassUnit;
@@ -55,6 +58,11 @@ export interface WorkoutNumberPadProps {
   readonly onDoneAndComplete: () => void;
   readonly onClose: () => void;
   readonly opener?: HTMLElement | null;
+  /**
+   * Called with the docked pad's height in CSS px while it is open (and 0 when it closes), so the
+   * page can reserve that space and keep the edited row above the pad (Q3-3-2).
+   */
+  readonly onHeightChange?: (heightPx: number) => void;
 }
 
 const RIR_CHIPS = [0, 1, 2, 3, 4] as const;
@@ -63,6 +71,7 @@ const RPE_CHIPS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
 export function WorkoutNumberPad({
   isOpen,
   summary,
+  context,
   field,
   rawText,
   unit,
@@ -80,9 +89,31 @@ export function WorkoutNumberPad({
   onDoneAndComplete,
   onClose,
   opener,
+  onHeightChange,
 }: WorkoutNumberPadProps) {
   const hideBtnRef = useRef<HTMLDivElement | null>(null);
   const sep: DecimalSeparator = decimalSeparator ?? getDecimalSeparator(locale);
+
+  // Report the pad's height before paint and on every resize (field switch, 200% text, rotation).
+  useLayoutEffect(() => {
+    const el = hideBtnRef.current;
+    if (!isOpen || !el || !onHeightChange) return;
+    const report = () => {
+      onHeightChange(Math.ceil(el.getBoundingClientRect().height));
+    };
+    report();
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        onHeightChange(0);
+      };
+    }
+    const observer = new ResizeObserver(report);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      onHeightChange(0);
+    };
+  }, [isOpen, onHeightChange]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -151,13 +182,16 @@ export function WorkoutNumberPad({
       {/* Top bar */}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="m-0 truncate text-[length:var(--text-sm)] font-semibold text-fg">
-            {summary}
-          </p>
-          <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">
-            Value: <strong className="text-fg">{rawText || '—'}</strong>
+          <p
+            data-ui="keypad-summary"
+            className="m-0 text-[length:var(--text-sm)] font-semibold text-fg"
+          >
+            {summary}: <strong className="tabular-nums">{rawText || '—'}</strong>
             {isWeight ? ` ${unit}` : ''}
           </p>
+          {context ? (
+            <p className="m-0 truncate text-[length:var(--text-xs)] text-fg-muted">{context}</p>
+          ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">

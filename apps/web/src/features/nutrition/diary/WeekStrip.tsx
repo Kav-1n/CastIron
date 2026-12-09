@@ -18,13 +18,14 @@ import { addDays, type Day } from '@/lib/dates';
 import { formatEnergy, formatMacro } from '@/lib/format';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { MiniBarChart, type MiniBarDatum } from '@/ui/MiniBarChart';
+import { keepUnit, keepUnitsInText } from '../format';
 import type { DiaryMode } from '../routes';
 import {
   WEEK_STRIP_COPY,
   WEEK_STRIP_DAYS,
   buildWeekStrip,
   type TargetRangeEntry,
-} from './weekStrip';
+} from './weekStripModel';
 
 export interface WeekStripProps {
   readonly day: Day;
@@ -115,12 +116,12 @@ function WeekStripInner({
       <MiniBarChart
         title={model.title}
         headingLevel="none"
-        summary={model.summary}
+        summary={keepUnitsInText(model.summary)}
         bars={bars}
         tone={numbersLight ? 'protein' : 'energy'}
         plotHeight={30}
         compact
-        formatValue={(v) => (numbersLight ? formatMacro(v) : formatEnergy(v, energyUnit))}
+        formatValue={(v) => keepUnit(numbersLight ? formatMacro(v) : formatEnergy(v, energyUnit))}
         columns={{
           label: WEEK_STRIP_COPY.colDay,
           value: model.valueColumnHeading,

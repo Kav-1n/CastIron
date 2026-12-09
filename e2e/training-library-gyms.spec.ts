@@ -294,6 +294,71 @@ test.describe('Training exercise library & gyms (TR-1, TR-2, PG-8)', () => {
     await expectNoAxeViolations(page);
   });
 
+  test('[Q3-1-10] plate rows keep the "pairs" unit clear of the + button and the count readable', async ({
+    page,
+  }) => {
+    test.slow();
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/settings/equipment');
+      await expect(page.getByRole('heading', { name: 'Plates (pairs owned)' })).toBeVisible({
+        timeout: 20_000,
+      });
+      const inputs = page.locator('input').and(page.getByLabel(/^Pairs of .* plates$/));
+      const count = await inputs.count();
+      expect(count).toBeGreaterThan(0);
+      for (let i = 0; i < count; i += 1) {
+        const input = inputs.nth(i);
+        const label = await input.evaluate(
+          (el) => (el as HTMLInputElement).labels?.[0]?.textContent ?? el.id,
+        );
+        const g = await input.evaluate((el) => {
+          const box = (node: Element | null) => {
+            if (!node) throw new Error('Missing part of the number field');
+            const r = node.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+          };
+          const field = el.closest('[role="group"]');
+          const li = el.closest('li');
+          const unit = el.nextElementSibling;
+          const buttons = field ? Array.from(field.querySelectorAll('button')) : [];
+          const style = getComputedStyle(el);
+          const input = el as HTMLInputElement;
+          return {
+            input: box(el),
+            unit: box(unit),
+            unitText: unit?.textContent ?? '',
+            inc: box(buttons[1] ?? null),
+            field: box(field),
+            remove: box(li?.querySelector('button[aria-label^="Remove"]') ?? null),
+            textFits: input.scrollWidth <= input.clientWidth + 1,
+            content:
+              el.getBoundingClientRect().width -
+              parseFloat(style.paddingLeft) -
+              parseFloat(style.paddingRight),
+            rowOverflow: li ? li.scrollWidth - li.clientWidth : 0,
+          };
+        });
+        const where = `${label} at ${String(width)} px`;
+        expect(g.unitText, where).toBe('pairs');
+        // The unit sits between the input and the + button, overlapping neither.
+        expect(g.unit.left, where).toBeGreaterThanOrEqual(g.input.right - 0.5);
+        expect(g.unit.right, where).toBeLessThanOrEqual(g.inc.left + 0.5);
+        expect(g.inc.right, where).toBeLessThanOrEqual(g.field.right + 0.5);
+        // The count itself stays readable: room for two digits and no clipped text.
+        expect(g.textFits, where).toBe(true);
+        expect(g.content, where).toBeGreaterThanOrEqual(20);
+        expect(g.rowOverflow, where).toBeLessThanOrEqual(0);
+        if (width === 390) {
+          // Weight, count and Remove stay on one line at the iPhone width.
+          const mid = (b: { top: number; bottom: number }) => (b.top + b.bottom) / 2;
+          expect(Math.abs(mid(g.remove) - mid(g.field)), where).toBeLessThan(2);
+        }
+      }
+    }
+    await expectNoAxeViolations(page);
+  });
+
   test('[TR-1] [TR-8] hand-edited search URLs cap over-long q at 200, drop invalid filters, and keep numeric q=1234', async ({
     page,
   }) => {

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+import { finishWorkout } from './support/finish';
 
 const TODAY = localTodayDay();
 
@@ -525,7 +526,7 @@ test.describe('Training readiness, deloads & routine template update (B6b-2)', (
     await waitForCatalogReady(page);
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await finishWorkout(page);
     const sheet = page.getByRole('dialog');
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText('Workout complete')).toBeVisible();

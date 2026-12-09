@@ -85,7 +85,7 @@ describe('nutrition/MacroSummary text', () => {
 
 describe('nutrition/MacroSummary', () => {
   it('shows totals only when targets are off', () => {
-    render(
+    const { container } = render(
       <MacroSummary
         totals={sums({ energyKcal: 500, proteinG: 20, carbsG: 50, fatG: 10 })}
         targets={null}
@@ -96,6 +96,11 @@ describe('nutrition/MacroSummary', () => {
     );
     expect(screen.getByText('Targets are off. Showing totals only.')).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    const nowrapTexts = [...container.querySelectorAll('span.whitespace-nowrap')].map(
+      (el) => el.textContent,
+    );
+    expect(nowrapTexts).toEqual(['500 kcal', '20 g P', '50 g C', '10 g F', '— fiber']);
+    expect(screen.getByTestId('macro-summary').textContent).toMatch(/\b20 g\b/);
   });
 
   it('shows what is left, then what was consumed, and toggles', async () => {
@@ -118,7 +123,7 @@ describe('nutrition/MacroSummary', () => {
     expect(screen.getByText('150 g left')).toBeInTheDocument();
     expect(screen.getAllByRole('meter')).toHaveLength(4);
 
-    await user.click(screen.getByRole('button', { name: 'Show remaining' }));
+    await user.click(screen.getByRole('radio', { name: 'Consumed' }));
     expect(onChange).toHaveBeenCalledWith(false);
 
     rerender(
@@ -133,7 +138,7 @@ describe('nutrition/MacroSummary', () => {
     expect(screen.getByText('/ 2,200 kcal')).toBeInTheDocument();
     expect(screen.queryByText('150 g left')).not.toBeInTheDocument();
     expect(screen.getByText('+10 g above')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Show remaining' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Remaining' })).not.toBeInTheDocument();
   });
 
   it('says how far over the energy target the day is', () => {
@@ -168,7 +173,7 @@ describe('nutrition/MacroSummary', () => {
     expect(screen.queryByText(/kcal/)).not.toBeInTheDocument();
     expect(screen.getAllByRole('meter')).toHaveLength(4);
     expect(screen.getByText('Fiber')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show remaining' }));
+    await user.click(screen.getByRole('radio', { name: 'Consumed' }));
     expect(onChange).toHaveBeenCalledWith(false);
   });
 });

@@ -39,4 +39,18 @@ export const HISTORY_COPY = {
   saveAction: 'Save',
   timesUpdatedToast: 'Workout times updated',
   undoAction: 'Undo',
+
+  // History filters (Q3-3-14, `screens/train.md` Route 3)
+  programFilter: 'Program',
+  monthFilter: 'Month',
+  allPrograms: 'All programs',
+  noProgram: 'No program',
+  untitledProgram: 'Untitled program',
+  unknownProgram: 'Unknown program',
+  allMonths: 'All months',
+  clearFilters: 'Clear filters',
+  noMatches: 'No matching workouts',
+  noMatchesHint: 'Try another search, program or month.',
+  matchCount: (count: number): string =>
+    `${count.toLocaleString()} ${count === 1 ? 'workout' : 'workouts'}`,
 } as const;

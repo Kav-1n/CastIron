@@ -27,6 +27,8 @@ export interface CatalogStatusValue {
   readonly release: string | null;
   /** The stored catalog's source: `full` or `fixtures`; null before the first load. */
   readonly source: string | null;
+  /** False while the `meta.catalog` live query has not answered yet; true once answered (K65 n-4). */
+  readonly resolved: boolean;
 }
 
 /** This context's load state. Other tabs see the stored catalog through `meta.catalog`. */
@@ -92,10 +94,15 @@ export function catalogStatusOf(
   state: CatalogLoadState,
 ): CatalogStatusValue {
   if (catalog !== null && catalog !== undefined) {
-    return { status: 'ready', release: catalog.release, source: catalog.source };
+    return { status: 'ready', release: catalog.release, source: catalog.source, resolved: true };
   }
   const failed = !state.running && state.lastResult === 'failed';
-  return { status: failed ? 'error' : 'loading', release: null, source: null };
+  return {
+    status: failed ? 'error' : 'loading',
+    release: null,
+    source: null,
+    resolved: catalog !== undefined,
+  };
 }
 
 /** The catalog status, live: it follows `meta.catalog` in every tab and this context's load. */

@@ -3,11 +3,19 @@
  * and water, the day's targets, and the derived completeness. Add Food opens beside it on desktop (≥ 1024 px) and in
  * its place on iPhone.
  */
-import { Component, useState, type ReactNode } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { snapshotDensity } from '@castiron/core/nutrition';
 import { Outlet, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { CalendarRange, Ellipsis, ListChecks, Microscope, Plus, Zap } from 'lucide-react';
+import {
+  CalendarRange,
+  Ellipsis,
+  ListChecks,
+  Microscope,
+  Plus,
+  ScanBarcode,
+  Zap,
+} from 'lucide-react';
 import {
   getTargetsRange,
   isReadOnlyRecord,
@@ -18,15 +26,15 @@ import {
   useTargets,
 } from '@/db';
 import { addDays, formatDayHeading, type Day } from '@/lib/dates';
-import { errorCode, log } from '@/lib/log';
 import { Button, IconButton } from '@/ui/Button';
 import { DateStrip } from '@/ui/DateStrip';
-import { EmptyState, ErrorState, LoadingSkeleton } from '@/ui/Feedback';
+import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { ActionMenu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { SegmentedControl } from '@/ui/RadioGroup';
 import { SplitPane } from '@/ui/SplitPane';
 import { pushToast } from '@/ui/Toast';
+import { retryableLazy } from '../lazyChunk';
 import { useDiaryCommand } from '../commandChannel';
 import { CheckLabelFixButton, CheckLabelNotice, type FixSource } from '../library/CheckLabelFix';
 import { barcodeFromFoodKey } from '../library/foods/barcode';
@@ -46,52 +54,24 @@ import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { BulkBar } from './BulkBar';
 import { CompletenessPill } from './CompletenessPill';
 import { DayPickerDialog } from './DayPickerDialog';
+import { DIARY_ERROR_TEXT, DIARY_ERROR_TITLE, DiaryErrorBoundary } from './DiaryErrorBoundary';
 import { EntryEditSheet } from './EntryEditSheet';
 import { EntryList, type EntryGroup, type SectionAction } from './EntryList';
 import { MicrosSheet } from './MicrosSheet';
 import { WaterPanel } from './WaterPanel';
-import { WEEK_STRIP_DAYS } from './weekStrip';
+import { WEEK_STRIP_DAYS } from './weekStripModel';
 import { WeekStrip } from './WeekStrip';
 
-export const DIARY_ERROR_TITLE = "Couldn't show this day";
-export const DIARY_ERROR_TEXT = 'Your entries are safe on this device. Try again.';
+export { DIARY_ERROR_TEXT, DIARY_ERROR_TITLE, DiaryErrorBoundary };
 
-interface BoundaryProps {
-  readonly children: ReactNode;
-}
+/** Embedded desktop Add Food pane: lazy-loaded only at `>= 1024 px` so phone diary visits skip the chunk (Q3F-2 F5). */
+const EmbeddedAddFoodPage = retryableLazy(() =>
+  import('../add/AddFoodPage').then((mod) => ({ default: mod.AddFoodPage })),
+);
 
-interface BoundaryState {
-  readonly failed: boolean;
-}
-
-/** Keeps a rendering fault inside the diary: the rest of the app stays usable and Retry re-renders. */
-export class DiaryErrorBoundary extends Component<BoundaryProps, BoundaryState> {
-  override state: BoundaryState = { failed: false };
-
-  static getDerivedStateFromError(): BoundaryState {
-    return { failed: true };
-  }
-
-  override componentDidCatch(error: unknown): void {
-    log('warn', 'nutrition', 'diary.render.failed', { error: errorCode(error) });
-  }
-
-  override render(): ReactNode {
-    if (this.state.failed) {
-      return (
-        <ErrorState
-          title={DIARY_ERROR_TITLE}
-          description={DIARY_ERROR_TEXT}
-          onRetry={() => {
-            this.setState({ failed: false });
-          }}
-          className="m-4"
-        />
-      );
-    }
-    return this.props.children;
-  }
-}
+const DESKTOP_SPLIT_CLASS =
+  'min-h-full lg:-mb-8 lg:gap-0 lg:[&>div]:min-h-dvh lg:[&>div]:pb-8 lg:[&>div]:border-r lg:[&>div]:border-line-subtle lg:[&>aside]:top-0 lg:[&>aside]:max-h-dvh lg:[&>aside]:overflow-y-auto lg:[&>aside]:border-l-0 lg:[&>aside]:pl-0';
+const HIDDEN_SPLIT_CLASS = 'gap-0 lg:grid-cols-1 [&>aside]:hidden';
 
 type CopyTarget =
   { readonly kind: 'day' } | { readonly kind: 'section'; readonly group: EntryGroup };
@@ -287,21 +267,44 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
 
   const remaining = showRemaining ?? diary.showRemaining;
   const energyTargetKcal = dayTargets?.targets.energyKcal ?? null;
+  const targetsLoading = dayTargets === undefined;
+  const bodyLoading = targetsLoading || dayRow === undefined || weekLoading;
+  const targetsOff = dayTargets === null || targets.mode === 'off';
+  const likelyHasWeekStrip = (entries?.length ?? 0) > 0 || (yesterdayEntries?.length ?? 0) > 0;
+  const summarySkeletonHeight = targetsLoading
+    ? 'min-h-[16.75rem]'
+    : targetsOff
+      ? likelyHasWeekStrip
+        ? 'min-h-[16.75rem]'
+        : 'min-h-[7.125rem]'
+      : numbersLight
+        ? likelyHasWeekStrip
+          ? 'min-h-[22.125rem]'
+          : 'min-h-[12.5rem]'
+        : likelyHasWeekStrip
+          ? 'min-h-[25.875rem] lg:min-h-[23.625rem]'
+          : 'min-h-[16.25rem] lg:min-h-[14rem]';
 
   return (
     <div className="flex flex-col" data-testid="diary-page">
       <PageHeader
-        sticky
+        sticky={isDesktopLayout}
+        className={
+          isDesktopLayout
+            ? 'max-lg:static [@media(max-height:700px)]:static'
+            : 'max-lg:static border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4'
+        }
         headingProps={{ 'data-diary-heading': '', tabIndex: -1 }}
         title={
           <>
-            <span className="sr-only">Food diary, </span>
-            {headingLabel}
+            Food <span className="sr-only">diary, {headingLabel}</span>
           </>
         }
         actions={
           <>
-            <CompletenessPill day={day} completeness={completeness} />
+            <span className="inline-flex min-w-0 [&_button]:min-h-[44px] [&_button]:gap-1 [&_button]:px-2 [&_button]:leading-none min-[380px]:[&_button]:whitespace-nowrap">
+              <CompletenessPill day={day} completeness={completeness} />
+            </span>
             <ActionMenu
               trigger={
                 <IconButton aria-label="More actions for this day">
@@ -340,30 +343,31 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
         }
       />
 
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 lg:p-6">
-        {dayRow === undefined || weekLoading ? (
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 lg:p-6">
+        {bodyLoading ? (
           <LoadingSkeleton
             lines={2}
             label="Loading this day's totals"
-            className={
-              entries === undefined || list.length > 0
-                ? 'min-h-[340px] w-full'
-                : 'min-h-[220px] w-full'
-            }
+            className={`${summarySkeletonHeight} w-full`}
           />
         ) : (
           <>
-            <MacroSummary
-              totals={daySummary(dayRow)}
-              targets={dayTargets?.targets ?? null}
-              energyUnit={energyUnit}
-              numbersLight={numbersLight}
-              showRemaining={remaining}
-              onShowRemainingChange={(next) => {
-                setShowRemaining(next);
-                void updateDiarySettings(settings, { showRemaining: next });
-              }}
-            />
+            <div
+              data-ui="card"
+              className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
+            >
+              <MacroSummary
+                totals={daySummary(dayRow)}
+                targets={dayTargets?.targets ?? null}
+                energyUnit={energyUnit}
+                numbersLight={numbersLight}
+                showRemaining={remaining}
+                onShowRemainingChange={(next) => {
+                  setShowRemaining(next);
+                  void updateDiarySettings(settings, { showRemaining: next });
+                }}
+              />
+            </div>
             <WeekStrip
               day={day}
               today={today}
@@ -375,114 +379,166 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
               targetRows={weekTargets}
               managed
             />
-          </>
-        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SegmentedControl<DiaryMode>
-            aria-label="Diary view"
-            options={[
-              { value: 'sections', label: 'Sections' },
-              { value: 'timeline', label: 'Timeline' },
-            ]}
-            value={mode}
-            onChange={setMode}
-          />
-          <div className="flex flex-wrap items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Microscope aria-hidden="true" className="size-4" />}
-              onPress={() => {
-                setMicrosOpen(true);
-              }}
-            >
-              Micronutrients
-            </Button>
-            {list.length > 0 ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                leadingIcon={<ListChecks aria-hidden="true" className="size-4" />}
-                onPress={toggleSelecting}
-                aria-pressed={isSelecting}
-              >
-                {isSelecting ? 'Done' : 'Select'}
-              </Button>
-            ) : null}
-          </div>
-        </div>
-
-        {entries === undefined ? (
-          <LoadingSkeleton lines={6} label="Loading this day" className="min-h-[240px] w-full" />
-        ) : list.length === 0 ? (
-          <EmptyState
-            title={day === today ? 'Nothing logged yet today' : `Nothing logged on ${dayLabel}`}
-            description={
-              numbersLight
-                ? 'Add a food, or quick add macros.'
-                : 'Add a food, or quick add calories and macros.'
-            }
-            action={
-              <div className="flex flex-wrap justify-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SegmentedControl<DiaryMode>
+                aria-label="Diary view"
+                options={[
+                  { value: 'sections', label: 'Sections' },
+                  { value: 'timeline', label: 'Timeline' },
+                ]}
+                value={mode}
+                onChange={setMode}
+              />
+              <div className="flex flex-wrap items-center gap-1">
                 <Button
-                  variant="primary"
-                  leadingIcon={<Plus aria-hidden="true" className="size-4" />}
+                  variant="ghost"
+                  size="sm"
+                  className="lg:hidden"
+                  leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
                   onPress={() => {
-                    go(addPath(defaultSection()));
+                    const sec = defaultSection();
+                    go(`/food/${day}/scan${sec ? `?section=${encodeURIComponent(sec)}` : ''}`);
                   }}
                 >
-                  Add food
+                  Scan
                 </Button>
                 <Button
-                  variant="secondary"
+                  variant="ghost"
+                  size="sm"
+                  className="lg:hidden"
                   leadingIcon={<Zap aria-hidden="true" className="size-4" />}
                   onPress={() => {
                     go(addPath(defaultSection(), 'quick'));
                   }}
                 >
-                  Quick add
+                  Quick
                 </Button>
-                {yesterdayEntries && yesterdayEntries.length > 0 ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  leadingIcon={<Microscope aria-hidden="true" className="size-4" />}
+                  onPress={() => {
+                    setMicrosOpen(true);
+                  }}
+                >
+                  Micronutrients
+                </Button>
+                {list.length > 0 ? (
                   <Button
                     variant="ghost"
-                    onPress={() => {
-                      void copyYesterday();
-                    }}
+                    size="sm"
+                    leadingIcon={<ListChecks aria-hidden="true" className="size-4" />}
+                    onPress={toggleSelecting}
+                    aria-pressed={isSelecting}
                   >
-                    Copy all of yesterday
+                    {isSelecting ? 'Done' : 'Select'}
                   </Button>
                 ) : null}
               </div>
-            }
-          />
-        ) : (
-          <EntryList
-            day={day}
-            entries={list}
-            sections={sections}
-            mode={mode}
-            energyUnit={energyUnit}
-            numbersLight={numbersLight}
-            isSelecting={isSelecting}
-            selectedIds={selectedIds}
-            onToggleSelected={(id, isSelected) => {
-              setSelectedIds((current) => {
-                const next = new Set(current);
-                if (isSelected) next.add(id);
-                else next.delete(id);
-                return next;
-              });
-            }}
-            onOpenEntry={openEntry}
-            onAddToSection={(sectionId) => {
-              go(addPath(sectionId ?? defaultSection()));
-            }}
-            onSectionAction={onSectionAction}
-          />
-        )}
+            </div>
 
-        <WaterPanel day={day} logs={water} settings={settings} targetMl={targets.waterMl} />
+            {entries === undefined ? (
+              <LoadingSkeleton
+                lines={6}
+                label="Loading this day"
+                className="min-h-[15rem] w-full"
+              />
+            ) : list.length === 0 ? (
+              <EmptyState
+                title={
+                  day === today
+                    ? 'Nothing logged yet today'
+                    : day === addDays(today, -1)
+                      ? 'Nothing logged yesterday'
+                      : `Nothing logged on ${formatDayHeading(day, { today, style: 'short' })}`
+                }
+                description={
+                  numbersLight
+                    ? 'Add a food, or quick add macros.'
+                    : 'Add a food, or quick add calories and macros.'
+                }
+                action={
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button
+                      variant="primary"
+                      leadingIcon={<Plus aria-hidden="true" className="size-4" />}
+                      onPress={() => {
+                        go(addPath(defaultSection()));
+                      }}
+                    >
+                      Add food
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      leadingIcon={<Zap aria-hidden="true" className="size-4" />}
+                      onPress={() => {
+                        go(addPath(defaultSection(), 'quick'));
+                      }}
+                    >
+                      Quick add
+                    </Button>
+                    {yesterdayEntries && yesterdayEntries.length > 0 ? (
+                      <Button
+                        variant="ghost"
+                        onPress={() => {
+                          void copyYesterday();
+                        }}
+                      >
+                        Copy all of yesterday
+                      </Button>
+                    ) : null}
+                  </div>
+                }
+              />
+            ) : (
+              <EntryList
+                day={day}
+                entries={list}
+                sections={sections}
+                mode={mode}
+                energyUnit={energyUnit}
+                numbersLight={numbersLight}
+                isSelecting={isSelecting}
+                selectedIds={selectedIds}
+                onToggleSelected={(id, isSelected) => {
+                  setSelectedIds((current) => {
+                    const next = new Set(current);
+                    if (isSelected) next.add(id);
+                    else next.delete(id);
+                    return next;
+                  });
+                }}
+                onOpenEntry={openEntry}
+                onAddToSection={(sectionId) => {
+                  go(addPath(sectionId ?? defaultSection()));
+                }}
+                onSectionAction={onSectionAction}
+              />
+            )}
+
+            {entries === undefined ? (
+              <div
+                data-ui="card"
+                className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
+              >
+                <LoadingSkeleton
+                  lines={2}
+                  label="Loading water"
+                  className="min-h-[7.5rem] w-full"
+                />
+              </div>
+            ) : (
+              <WaterPanel
+                day={day}
+                today={today}
+                logs={water}
+                settings={settings}
+                targetMl={targets.waterMl}
+              />
+            )}
+          </>
+        )}
       </div>
 
       {isSelecting ? (
@@ -585,7 +641,6 @@ export function DiaryRoute() {
       <DiaryPage day={day} {...(search.mode ? { modeOverride: search.mode } : {})} />
     </DiaryErrorBoundary>
   );
-  if (layout === null) return diary;
   if (layout === 'modal') {
     return (
       <>
@@ -594,5 +649,31 @@ export function DiaryRoute() {
       </>
     );
   }
-  return <SplitPane variant="main-inspector" primary={diary} secondary={<Outlet />} />;
+  const secondary = !isDesktop ? null : layout === null ? (
+    <DiaryErrorBoundary
+      key={`${day}-embedded-add`}
+      title="Couldn't load Add Food"
+      description="Your diary is safe on this device. Try again."
+    >
+      <Suspense
+        fallback={
+          <div className="p-4 lg:p-6">
+            <LoadingSkeleton lines={6} label="Loading Add food" className="min-h-[240px] w-full" />
+          </div>
+        }
+      >
+        <EmbeddedAddFoodPage day={day} search={{ tab: 'recent' }} embedded />
+      </Suspense>
+    </DiaryErrorBoundary>
+  ) : (
+    <Outlet />
+  );
+  return (
+    <SplitPane
+      variant="main-inspector"
+      className={isDesktop ? DESKTOP_SPLIT_CLASS : HIDDEN_SPLIT_CLASS}
+      primary={diary}
+      secondary={secondary}
+    />
+  );
 }

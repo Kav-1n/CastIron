@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { X } from 'lucide-react';
 import { IconButton } from './Button';
@@ -123,6 +123,24 @@ export function AlertDialog({
     ...(opener !== undefined ? { opener } : {}),
     closeFocusMode,
   });
+  const [bodyScrolls, setBodyScrolls] = useState(false);
+  const observer = useRef<ResizeObserver | null>(null);
+  const bodyRef = useCallback((node: HTMLDivElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (node === null) {
+      setBodyScrolls(false);
+      return;
+    }
+    const measure = (): void => {
+      setBodyScrolls(node.scrollHeight > node.clientHeight + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    observer.current = new ResizeObserver(measure);
+    observer.current.observe(node);
+    for (const child of Array.from(node.children)) observer.current.observe(child);
+  }, []);
 
   return (
     <ModalOverlay
@@ -133,19 +151,38 @@ export function AlertDialog({
     >
       <Modal
         data-ui="dialog"
-        className="w-full max-w-[440px] overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface-overlay shadow-[var(--shadow-lg)] outline-none"
+        className="flex max-h-[90dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface-overlay shadow-[var(--shadow-lg)] outline-none"
       >
-        <Dialog role="alertdialog" aria-modal="true" className="flex flex-col outline-none">
-          <div className="border-b border-line-subtle px-5 py-4">
-            <Heading
-              slot="title"
-              className="m-0 text-[length:var(--text-lg)] font-bold tracking-[var(--tracking-tight)] text-fg [overflow-wrap:anywhere]"
+        {/* Q3-1s-3: the title and body scroll above a fixed footer, so the actions stay on screen at 320 px with
+            200 % text (a long title alone can take a third of that screen, so only the footer stays put). The
+            scroll area is a focusable region only while it overflows (keyboard scrolling, axe). */}
+        <Dialog
+          role="alertdialog"
+          aria-modal="true"
+          className="flex min-h-0 flex-1 flex-col outline-none"
+        >
+          <div
+            ref={bodyRef}
+            data-ui="dialog-scroll"
+            {...(bodyScrolls ? { tabIndex: 0, role: 'region', 'aria-label': title } : {})}
+            className="min-h-0 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+          >
+            <div className="border-b border-line-subtle px-5 py-4">
+              <Heading
+                slot="title"
+                className="m-0 text-[length:var(--text-lg)] font-bold tracking-[var(--tracking-tight)] text-fg [overflow-wrap:anywhere]"
+              >
+                {title}
+              </Heading>
+            </div>
+            <div
+              data-ui="dialog-body"
+              className="px-5 py-4 text-[length:var(--text-base)] text-fg-muted"
             >
-              {title}
-            </Heading>
+              {children}
+            </div>
           </div>
-          <div className="px-5 py-4 text-[length:var(--text-base)] text-fg-muted">{children}</div>
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle px-5 py-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line-subtle px-5 py-3">
             {footer}
           </div>
         </Dialog>

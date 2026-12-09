@@ -51,7 +51,8 @@ export function ExerciseDetailPage() {
         }}
       />
 
-      <div className="mx-auto w-full max-w-[760px] p-4 lg:p-6">
+      {/* The new-exercise editor gets a wider column for its preview pane (Q3-3-17); the detail stays at 760 px. */}
+      <div className={`mx-auto w-full p-4 lg:p-6 ${isNew ? 'max-w-[1120px]' : 'max-w-[760px]'}`}>
         {isNew ? (
           <CustomExerciseEditor
             onSaved={(saved) => {

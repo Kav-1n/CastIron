@@ -251,25 +251,24 @@ export function ExercisesPage() {
                   >
                     <ExerciseGlyphBadge exercise={ex} size={40} />
                     <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-                      {/* Wraps (the pills drop under the name, long words break) so nothing clips at 320 px or 200 % text. */}
-                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                        <span className="min-w-0 text-[length:var(--text-base)] font-medium text-fg wrap-anywhere">
-                          {ex.name}
-                        </span>
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                          {ex.isCustom ? (
-                            <span className="min-w-0 rounded-[var(--radius-full)] bg-accent-soft px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text wrap-anywhere">
-                              Custom
-                            </span>
-                          ) : null}
-                          <span className="min-w-0 rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted wrap-anywhere">
-                            {EQUIPMENT_LABELS[ex.equipment]}
-                          </span>
-                        </div>
-                      </div>
-                      <span className="text-[length:var(--text-sm)] text-fg-muted wrap-anywhere">
-                        {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
+                      <span className="min-w-0 text-[length:var(--text-base)] font-medium text-fg wrap-anywhere">
+                        {ex.name}
                       </span>
+                      {/* Q3-3-27: the pills sit on the meta line under the name, so a long name never pushes
+                          them around; the line wraps so nothing clips at 320 px or 200 % text. */}
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        {ex.isCustom ? (
+                          <span className="min-w-0 rounded-[var(--radius-full)] bg-accent-soft px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text wrap-anywhere">
+                            Custom
+                          </span>
+                        ) : null}
+                        <span className="min-w-0 rounded-[var(--radius-full)] border border-line-subtle bg-surface-sunken px-2 py-0.5 text-[length:var(--text-xs)] text-fg-muted wrap-anywhere">
+                          {EQUIPMENT_LABELS[ex.equipment]}
+                        </span>
+                        <span className="min-w-0 text-[length:var(--text-sm)] text-fg-muted wrap-anywhere">
+                          {ex.primaryMuscles.map((m) => MUSCLE_LABELS[m]).join(', ')}
+                        </span>
+                      </div>
                       {needs ? (
                         <span className="text-[length:var(--text-xs)] text-warning-text">
                           {needs}

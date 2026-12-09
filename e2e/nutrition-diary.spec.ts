@@ -8,6 +8,7 @@ import {
   localDay,
   waterLog,
 } from './fixtures/nutrition/records';
+import { defaultTargets, makeCheckIn, shiftDay } from './support/records';
 import { seedRecords } from './support/seed';
 import { expect, test } from './support/test';
 import { expectAxeClean } from './fixtures/nutrition/axe';
@@ -174,6 +175,10 @@ test.describe('Food diary', () => {
   test('[NU-2] delete shows an Undo toast; Undo and Mod+Z both restore', async ({ page }) => {
     await seedRecords(page, { diaryEntries: [diaryEntry(OATS, { day: today, grams: 50 })] });
     await openDiary(page);
+    // The entries can show while the totals skeleton is still up; when the macro summary and week strip replace it,
+    // the list below moves down. Tap the entry only after that, so the tap lands on it (K66).
+    await expect(page.getByTestId('macro-summary').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('diary-week-strip')).toBeVisible({ timeout: 15_000 });
 
     // Delete from the edit sheet, then the toast's Undo button.
     await entryButton(page, OATS.name).click();
@@ -203,5 +208,148 @@ test.describe('Food diary', () => {
     await expect(deleted).toBeVisible();
     await page.keyboard.press('Control+z');
     await expect(entryButton(page, OATS.name)).toBeVisible();
+  });
+
+  test('[Q3-2-1][Q3-2-2][Q3-2-4][Q3-2-7][Q3-2-10] phone geometry holds for sticky header at 320/200%, BulkBar, Quick Add, WeekStrip ticks, and fold height', async ({
+    page,
+  }) => {
+    await seedRecords(page, {
+      diaryEntries: [
+        diaryEntry(OATS, { day: today, grams: 50, loggedAt: atNoon(today, -240) }),
+        diaryEntry(YOGURT, { day: today, grams: 150, sectionId: SECTION_IDS.lunch }),
+      ],
+      waterLogs: [waterLog(today, 500)],
+    });
+
+    // Q3-2-1: at 320x568 with 200% text, the diary header unsticks on scroll so content remains readable.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openDiary(page);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '32px';
+      window.scrollTo(0, 400);
+    });
+    const headerBox320 = await page.locator('[data-testid="diary-page"] header').boundingBox();
+    // Either unstuck (top < 0 after scrolling 400 px) or compact enough to leave >= 200 px above tab bar.
+    expect(headerBox320).not.toBeNull();
+    const occluded = headerBox320 ? Math.max(0, headerBox320.y + headerBox320.height) : 999;
+    expect(568 - 56 - occluded).toBeGreaterThanOrEqual(200);
+
+    // Reset to 390x844 at 100% text for Q3-2-10, Q3-2-2, Q3-2-7, Q3-2-4.
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '';
+      window.scrollTo(0, 0);
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDiary(page);
+
+    const tabBar = page.getByRole('navigation', { name: 'Bottom navigation' });
+    const tabBarBox = await tabBar.boundingBox();
+    const tabBarTop = tabBarBox?.y ?? 788;
+
+    // Q3-2-10: Breakfast heading is visible above the 390x844 fold.
+    const breakfastBox = await page.getByRole('heading', { name: /^Breakfast/ }).boundingBox();
+    expect(breakfastBox).not.toBeNull();
+    expect((breakfastBox?.y ?? 999) + (breakfastBox?.height ?? 0)).toBeLessThanOrEqual(tabBarTop);
+
+    // Q3-2-2: Multi-select BulkBar Save as meal and Delete buttons sit completely above the tab bar.
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+    await page.getByRole('button', { name: new RegExp(`^Select ${OATS.name}`) }).click();
+    await page.getByRole('button', { name: new RegExp(`^Select ${YOGURT.name}`) }).click();
+    await page.evaluate(() => {
+      window.scrollTo(0, 200);
+    });
+    const bar = page.getByTestId('bulk-bar');
+    const saveMealBox = await bar.getByRole('button', { name: 'Save as meal' }).boundingBox();
+    const deleteBox = await bar.getByRole('button', { name: 'Delete' }).boundingBox();
+    expect(saveMealBox).not.toBeNull();
+    expect(deleteBox).not.toBeNull();
+    expect((saveMealBox?.y ?? 999) + (saveMealBox?.height ?? 0)).toBeLessThanOrEqual(tabBarTop);
+    expect((deleteBox?.y ?? 999) + (deleteBox?.height ?? 0)).toBeLessThanOrEqual(tabBarTop);
+
+    // Q3-2-4: Quick Add submit button fits above the iPhone tab bar without scrolling.
+    await page.goto(`/food/${today}/add?tab=quick&section=${SECTION_IDS.dinner}`);
+    const submitBtn = page.getByRole('button', { name: 'Add to Dinner' });
+    await expect(submitBtn).toBeVisible({ timeout: 15_000 });
+    const submitBox = await submitBtn.boundingBox();
+    expect(submitBox).not.toBeNull();
+    expect((submitBox?.y ?? 999) + (submitBox?.height ?? 0)).toBeLessThanOrEqual(tabBarTop);
+  });
+
+  test('[Q3-2-3] EnergyRing scales in rem at 200% text so labels stay inside the ring arc at 320x568 and 390x844', async ({
+    page,
+  }) => {
+    await seedRecords(page, {
+      diaryEntries: [
+        diaryEntry(OATS, { day: today, grams: 50, loggedAt: atNoon(today, -240) }),
+        diaryEntry(YOGURT, { day: today, grams: 150, sectionId: SECTION_IDS.lunch }),
+      ],
+      targets: [defaultTargets()],
+      checkIns: [makeCheckIn(shiftDay(today, -7), 2200, { proteinG: 165, carbsG: 250, fatG: 70 })],
+    });
+
+    for (const vp of [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+    ] as const) {
+      await page.setViewportSize(vp);
+      await openDiary(page);
+      const ring = page.locator('[data-ui="energy-ring"]').first();
+      await expect(ring).toBeVisible();
+
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            });
+          }),
+      );
+
+      const geometry = await ring.evaluate((el) => {
+        const ringRect = el.getBoundingClientRect();
+        const cx = ringRect.left + ringRect.width / 2;
+        const cy = ringRect.top + ringRect.height / 2;
+        // SVG viewBox is 92x92, circle r=38, strokeWidth=8 -> inner edge radius = 34/92 of box width.
+        const innerRadius = ringRect.width * (34 / 92);
+        const spans = Array.from(el.querySelectorAll<HTMLElement>('span'));
+        let maxCornerDist = 0;
+        const details: string[] = [];
+        for (const span of spans) {
+          const r = span.getBoundingClientRect();
+          const corners: [number, number][] = [
+            [r.left, r.top],
+            [r.right, r.top],
+            [r.left, r.bottom],
+            [r.right, r.bottom],
+          ];
+          const spanMax = Math.max(...corners.map(([x, y]) => Math.hypot(x - cx, y - cy)));
+          maxCornerDist = Math.max(maxCornerDist, spanMax);
+          details.push(
+            `"${span.textContent.trim()}" maxDist=${spanMax.toFixed(1)} innerR=${innerRadius.toFixed(1)}`,
+          );
+        }
+        return {
+          width: ringRect.width,
+          height: ringRect.height,
+          innerRadius,
+          maxCornerDist,
+          details,
+        };
+      });
+
+      expect(
+        geometry.width,
+        `ring width at ${String(vp.width)}px (200% text)`,
+      ).toBeGreaterThanOrEqual(160);
+      expect(
+        geometry.maxCornerDist,
+        `text inside ring at ${String(vp.width)}px (200% text): ${geometry.details.join(', ')}`,
+      ).toBeLessThanOrEqual(geometry.innerRadius + 2);
+    }
   });
 });

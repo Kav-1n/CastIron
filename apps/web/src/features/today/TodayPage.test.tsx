@@ -586,15 +586,16 @@ describe('features/today/TodayPage midnight and visibility date refresh', () => 
         />,
       );
 
-      // While inside CHUNK_FAILURE_GRACE_MS, keep the 150 px reserve so the page does not collapse
-      // up and then jump back down when the error card mounts.
+      // While inside CHUNK_FAILURE_GRACE_MS and the one automatic re-import's own grace (K44), keep
+      // the 150 px reserve so the page does not collapse up and then jump back down when the error
+      // card mounts.
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS - 100);
+        await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS * 2 - 100);
       });
       expect(container.querySelector('.empty\\:bg-surface-sunken')).not.toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
 
-      // Once the grace period ends, the error card mounts in the slot and releases the reserve.
+      // Once the retry's grace period ends, the error card mounts in the slot and releases the reserve.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(200);
       });

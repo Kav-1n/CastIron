@@ -323,4 +323,16 @@ describe('/body/photos', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add photo' })).toBeInTheDocument();
   });
+
+  it('(Q3-4-13 & Q3-4-16) empty /body/photos shows at most one primary button and uses a non-truncating PageHeader', async () => {
+    renderBody('/body/photos');
+    await screen.findByText('No progress photos yet');
+    const heading = screen.getByRole('heading', { level: 1, name: 'Progress photos' });
+    expect(heading.className.split(/\s+/)).not.toContain('truncate');
+    expect(screen.getByRole('link', { name: /Body/i })).toHaveAttribute('href', '/body');
+    const headerButton = screen.getByRole('button', { name: 'Add photo' });
+    const emptyStateButton = screen.getByRole('button', { name: 'Add your first photo' });
+    expect(headerButton.className.split(/\s+/)).not.toContain('bg-accent');
+    expect(emptyStateButton.className.split(/\s+/)).toContain('bg-accent');
+  });
 });

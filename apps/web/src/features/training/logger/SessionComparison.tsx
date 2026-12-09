@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 import type { MassUnit } from '@castiron/core/schema';
 import { formatDuration, formatMass } from '@/lib/format';
 import { MiniBarChart, type MiniBarBand, type MiniBarItem } from '@/ui/MiniBarChart';
-import { SESSION_COMPARISON_COPY, type SessionComparisonModel } from './sessionComparison';
+import { SESSION_COMPARISON_COPY, type SessionComparisonModel } from './sessionComparisonModel';
 
 export interface SessionComparisonProps {
   readonly model: SessionComparisonModel | null;

@@ -12,6 +12,7 @@ import {
   microRows,
   rangeDays,
   trendDays,
+  trendWindow,
 } from './trendData';
 
 const TODAY = '2026-12-09' as Day;
@@ -45,6 +46,45 @@ function targetsFor(energyKcal: number): DayTargets {
     targets: { energyKcal, proteinG: 150, fatG: 70, carbsG: 250, fiberG: 30 },
   } as unknown as DayTargets;
 }
+
+describe('trendWindow (r1: one unfinished-today rule for the detail screen and the overview card)', () => {
+  const withManual = (d: NutritionDay, manual: boolean | null): NutritionDay =>
+    ({ ...d, completeness: { ...d.completeness, manual } }) satisfies NutritionDay;
+  const sixFull = [3, 4, 5, 6, 7, 8].map((n) =>
+    nutritionDay(`2026-12-0${String(n)}`, 2, { proteinG: 120 }),
+  );
+
+  it('leaves out a today with food whose diary is not marked complete, ending the window yesterday', () => {
+    const today = nutritionDay(TODAY, 1, { proteinG: 30 });
+    const span = trendWindow([...sixFull, today], TODAY, 7);
+    expect(span.todayLeftOut).toBe(true);
+    expect(span.days.map((d) => d.day)).not.toContain(TODAY);
+    expect(span.days).toHaveLength(6);
+    expect(span.lastDay).toBe('2026-12-08');
+    expect(span.windowDays).toBe(6);
+  });
+
+  it('keeps a today marked complete, and a today marked incomplete stays out', () => {
+    const today = nutritionDay(TODAY, 1, { proteinG: 30 });
+    const kept = trendWindow([...sixFull, withManual(today, true)], TODAY, 7);
+    expect(kept).toMatchObject({ todayLeftOut: false, lastDay: TODAY, windowDays: 7 });
+    expect(kept.days).toHaveLength(7);
+    expect(trendWindow([...sixFull, withManual(today, false)], TODAY, 7).todayLeftOut).toBe(true);
+  });
+
+  it('keeps the full window when today has no food yet (nothing to leave out)', () => {
+    const span = trendWindow([...sixFull, nutritionDay(TODAY, 0, {})], TODAY, 7);
+    expect(span).toMatchObject({ todayLeftOut: false, lastDay: TODAY, windowDays: 7 });
+    expect(trendWindow(sixFull, TODAY, 30)).toMatchObject({ todayLeftOut: false, windowDays: 30 });
+  });
+
+  it('gives the 6 + unfinished today trend the 6 full days only: 6 of 6 logged, protein 120 g', () => {
+    const span = trendWindow([...sixFull, nutritionDay(TODAY, 1, { proteinG: 30 })], TODAY, 7);
+    const trend = computeTrend(span.lastDay, trendDays(span.days, []), span.windowDays);
+    expect(trend?.daysLogged).toBe(6);
+    expect(trend?.nutrients['proteinG']?.averageIntake).toBe(120);
+  });
+});
 
 describe('rangeDays', () => {
   it('ends on today with exactly the window length, oldest first', () => {

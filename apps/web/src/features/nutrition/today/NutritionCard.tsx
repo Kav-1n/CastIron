@@ -5,6 +5,7 @@
  */
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useDayTargets, useNutritionDaily, useSettings } from '@/db';
+import { formatEnergy, formatMacro } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { LoadingSkeleton } from '@/ui/Feedback';
@@ -50,28 +51,51 @@ export function NutritionCard() {
           />
         ) : (
           <>
-            <MacroSummary
-              totals={daySummary(day)}
-              targets={dayTargets?.targets ?? null}
-              energyUnit={settings.units.energy}
-              numbersLight={settings.wellbeing.numbersLight}
-              showRemaining={settings.diary.showRemaining}
-              onShowRemainingChange={(next) => {
-                void updateDiarySettings(settings, { showRemaining: next });
-              }}
-            />
-            {(dayTargets?.targets ?? null) === null ? (
-              <Link
-                to="/targets"
-                className="inline-flex min-h-11 items-center self-start rounded-[var(--radius-sm)] font-medium text-accent-text underline-offset-4 hover:underline"
-              >
-                Set nutrition targets
-              </Link>
-            ) : null}
+            {day.entryCount === 0 && (dayTargets?.targets ?? null) === null ? (
+              <div className="flex flex-col gap-1" data-testid="nutrition-card-empty">
+                <p className="m-0 text-[length:var(--text-lg)] font-semibold tabular-nums text-fg">
+                  {settings.wellbeing.numbersLight
+                    ? `${formatMacro(0)} protein logged today`
+                    : `${formatEnergy(0, settings.units.energy)} logged today`}
+                </p>
+                <Link
+                  to="/targets"
+                  className="inline-flex min-h-11 items-center self-start rounded-[var(--radius-sm)] font-medium text-accent-text underline-offset-4 hover:underline"
+                >
+                  Set nutrition targets
+                </Link>
+              </div>
+            ) : (
+              <>
+                {day.entryCount === 0 && dayTargets?.targets && !settings.wellbeing.numbersLight ? (
+                  <p className="m-0 text-[length:var(--text-sm)] font-medium tabular-nums text-fg-muted">
+                    {`0 / ${formatEnergy(dayTargets.targets.energyKcal, settings.units.energy)}`}
+                  </p>
+                ) : null}
+                <MacroSummary
+                  totals={daySummary(day)}
+                  targets={dayTargets?.targets ?? null}
+                  energyUnit={settings.units.energy}
+                  numbersLight={settings.wellbeing.numbersLight}
+                  showRemaining={settings.diary.showRemaining}
+                  onShowRemainingChange={(next) => {
+                    void updateDiarySettings(settings, { showRemaining: next });
+                  }}
+                />
+                {(dayTargets?.targets ?? null) === null ? (
+                  <Link
+                    to="/targets"
+                    className="inline-flex min-h-11 items-center self-start rounded-[var(--radius-sm)] font-medium text-accent-text underline-offset-4 hover:underline"
+                  >
+                    Set nutrition targets
+                  </Link>
+                ) : null}
+              </>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
               <p className="m-0 text-[length:var(--text-sm)] tabular-nums text-fg-muted">
                 {day.entryCount === 0
-                  ? 'Nothing logged yet today.'
+                  ? 'Log your first meal to start tracking today'
                   : `${foodCount(day.entryCount)} logged today.`}
               </p>
               <Button

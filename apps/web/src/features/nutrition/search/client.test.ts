@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { SearchApi, SearchResult } from '@/workers/search.worker';
 import {
+  REFRESH_WAIT_MS,
   createSearchClient,
   getSearchClient,
   setSearchClientForTests,
@@ -42,7 +43,7 @@ describe('nutrition/search client', () => {
     expect((await client.search('oats'))?.total).toBe(7);
     expect(await client.matchLines(['a', 'b'])).toEqual([null, null]);
     await client.setUsage({});
-    await client.refresh(['customFoods']);
+    expect(await client.refresh(['customFoods'])).toBe(true);
     expect(factory).toHaveBeenCalledTimes(1);
     expect(api.init).toHaveBeenCalledTimes(1);
     expect(api.refresh).toHaveBeenCalledWith(['customFoods']);
@@ -157,7 +158,7 @@ describe('nutrition/search client', () => {
     const client = createSearchClient(() => ({ api }));
     await client.ready();
 
-    await client.refresh(['catalogFoods']);
+    expect(await client.refresh(['catalogFoods'])).toBe(false);
     expect(api.refresh).toHaveBeenCalledWith(['catalogFoods']);
     expect(client.failed).toBe(false);
     expect((await client.search('oats'))?.total).toBe(7);
@@ -170,7 +171,7 @@ describe('nutrition/search client', () => {
     failure.catch(() => undefined);
     const api = fakeApi({ refresh: vi.fn(() => new Promise<void>(() => undefined)) });
     const client = createSearchClient(() => ({ api, failure }));
-    await client.refresh(['catalogFoods']);
+    expect(await client.refresh(['catalogFoods'])).toBe(false);
     expect(client.failed).toBe(true);
   });
 
@@ -196,6 +197,68 @@ describe('nutrition/search client', () => {
     );
     expect(fresh.search).toHaveBeenCalledTimes(1);
     expect(stuck.search).not.toHaveBeenCalled();
+  });
+
+  it('wakes calls already parked on an unsettled refresh when dispose() runs without spawning a new worker (K65 r-3)', async () => {
+    const stuck = fakeApi({ refresh: vi.fn(() => new Promise<void>(() => undefined)) });
+    const factory = vi.fn((): SearchConnection => ({ api: stuck }));
+    const client = createSearchClient(factory);
+    await client.ready();
+
+    void client.refresh(['catalogFoods']);
+    const pendingSearch = client.search('oats');
+    const pendingMatch = client.matchLines(['oats', 'rice']);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(stuck.search).not.toHaveBeenCalled();
+    expect(stuck.matchLines).not.toHaveBeenCalled();
+
+    client.dispose();
+    expect(await pendingSearch).toBeNull();
+    expect(await pendingMatch).toEqual([null, null]);
+    expect(factory).toHaveBeenCalledTimes(1);
+    expect(stuck.search).not.toHaveBeenCalled();
+    expect(stuck.matchLines).not.toHaveBeenCalled();
+  });
+
+  it('bounds a hung client.refresh so searches unblock at REFRESH_WAIT_MS without marking failed (R2F2 minor-1 probe P2)', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = fakeApi({ refresh: vi.fn(() => new Promise<void>(() => undefined)) });
+      const client = createSearchClient(() => ({ api }));
+      await client.ready();
+
+      let refreshResult: boolean | undefined;
+      const refreshPromise = client.refresh(['catalogFoods']).then((ok) => {
+        refreshResult = ok;
+        return ok;
+      });
+      let searchDone = false;
+      let matchDone = false;
+      const searchPromise = client.search('oats').then((res) => {
+        searchDone = true;
+        return res;
+      });
+      const matchPromise = client.matchLines(['oats']).then((res) => {
+        matchDone = true;
+        return res;
+      });
+
+      await vi.advanceTimersByTimeAsync(REFRESH_WAIT_MS - 1);
+      expect(refreshResult).toBeUndefined();
+      expect(searchDone).toBe(false);
+      expect(matchDone).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await refreshPromise).toBe(false);
+      expect(client.failed).toBe(false);
+      expect((await searchPromise)?.total).toBe(7);
+      expect(await matchPromise).toEqual([null]);
+      expect(searchDone).toBe(true);
+      expect(matchDone).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shares one client per tab and lets tests replace it', () => {

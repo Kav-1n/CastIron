@@ -152,6 +152,8 @@ export const COPY = {
     tableWeek: 'Week ending',
     tableScore: 'Score',
     tableGroups: 'Groups scored',
+    historyShowAll: (weeks: number) => `Show all ${String(weeks)} weeks`,
+    historyShowRecent: (weeks: number) => `Show the last ${String(weeks)} weeks`,
   },
   exercise: {
     notFoundTitle: 'Exercise not found',
@@ -283,9 +285,14 @@ export const COPY = {
     protein: 'Protein',
     carbs: 'Carbs',
     fat: 'Fat',
-    fiber: 'Fibre',
+    fiber: 'Fiber',
     water: 'Water',
     perDay: 'per logged day',
+    /** `single`: Numbers-light hides the calorie chart, so one chart is left. */
+    todayLeftOut: (single: boolean) =>
+      `The ${single ? 'chart' : 'charts'} and averages leave out today until you mark its diary complete.`,
+    /** With too few days to show: today is logged but left out. Also on the overview card. */
+    todayCounts: 'Today counts once you mark its diary complete.',
     notRecorded: 'Not recorded',
     expenditureTitle: 'Adaptive expenditure',
     expenditureUnit: 'kcal/day',
@@ -358,10 +365,11 @@ export const COPY = {
     strengthEmpty: 'Log a weigh-in and a few lifts to see your Strength Score.',
     volumeEmpty: 'Complete working sets this week to see volume by muscle',
     nutritionEmpty: 'Log at least 3 days of food to see nutrition trends',
-    nutritionLine: (logged: number, protein: string | null) =>
+    /** `range`: the days the card counts (6 when an unfinished today is left out). */
+    nutritionLine: (logged: number, range: number, protein: string | null) =>
       protein === null
-        ? `${String(logged)} of 7 days logged`
-        : `${String(logged)} of 7 days logged · protein ${protein} per day`,
+        ? `${String(logged)} of ${String(range)} days logged`
+        : `${String(logged)} of ${String(range)} days logged · protein ${protein} per day`,
     bodyEmpty: 'Log a weigh-in and Castiron will draw your trend here.',
     bodyChartTitle: 'Weight trend',
     bodyTrend: 'Trend',
@@ -411,6 +419,7 @@ export const COPY = {
     calendarTable: { week: 'Week of', days: 'Days trained', workouts: 'Workouts' },
     recentPrs: 'Recent personal records',
     recentPrsEmpty: 'No personal records yet',
+    recentPrsError: 'Your recent records could not be loaded.',
     prLine: (name: string, value: string) => `${name}: ${value}`,
     prEst: 'est.',
   },

@@ -6,11 +6,13 @@
  * and dispatches to the active flow component.
  */
 import { useEffect, useState } from 'react';
-import { Link, useParams } from '@tanstack/react-router';
-import { ChevronLeft } from 'lucide-react';
+import { useParams } from '@tanstack/react-router';
 import { useSyncStatus } from '@/sync';
 import { Banner } from '@/ui/Banner';
+import { PageHeader } from '@/ui/PageHeader';
 import { OFFLINE_FLOW_BANNER_COPY } from '../errors';
+import { readAccountIdentitySnapshot } from '../data';
+import { clearSignOutIntent, markSignOutIntent } from '../signOutIntent';
 import { isAccountFlow, type AccountFlow } from '../flowIds';
 import { RecoverFlow, SigninFlow, SignupFlow } from './AuthFlows';
 import {
@@ -23,15 +25,15 @@ import {
 } from './ManageFlows';
 
 const FLOW_TITLES: Readonly<Record<AccountFlow, string>> = {
-  signup: 'Create Account',
-  signin: 'Sign In',
-  recover: 'Recover Account',
-  passphrase: 'Change Passphrase',
-  kit: 'Recovery Kit',
-  sessions: 'Active Sessions',
-  reset: 'Reset Account',
-  delete: 'Delete Account',
-  signout: 'Sign Out',
+  signup: 'Create account',
+  signin: 'Sign in',
+  recover: 'Recover account',
+  passphrase: 'Change passphrase',
+  kit: 'Recovery kit',
+  sessions: 'Active sessions',
+  reset: 'Reset account',
+  delete: 'Delete account',
+  signout: 'Sign out',
 };
 
 export function AccountFlowPage() {
@@ -57,6 +59,21 @@ export function AccountFlowPage() {
   }, []);
 
   const rawFlow = typeof rawParams['flow'] === 'string' ? rawParams['flow'] : '';
+  const signOutFlowOpen = rawFlow === 'signout';
+
+  // While the sign-out flow is open, a sign-out that follows is the user's own; `/account` then shows the calm
+  // signed-out card instead of the session-ended warning (Q3-1s-4). Leaving the flow still signed in, or with the
+  // account removed from the device, drops the mark.
+  useEffect(() => {
+    if (!signOutFlowOpen) return undefined;
+    markSignOutIntent();
+    return () => {
+      void readAccountIdentitySnapshot().then((identity) => {
+        if (identity?.signedIn !== false) clearSignOutIntent();
+      });
+    };
+  }, [signOutFlowOpen]);
+
   if (!isAccountFlow(rawFlow)) {
     return null;
   }
@@ -65,18 +82,18 @@ export function AccountFlowPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4 print:hidden">
-        <Link
-          to="/account"
-          className="inline-flex min-h-[44px] items-center gap-1 rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-medium text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg"
-        >
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Back to Account</span>
-        </Link>
-        <h1 className="m-0 truncate text-[length:var(--text-lg)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-xl)]">
-          {FLOW_TITLES[rawFlow]}
-        </h1>
-      </header>
+      <PageHeader
+        sticky
+        className="print:hidden"
+        backLink={{
+          to: '/account',
+          // The visible word stays short so the link fits a 320 px phone at 200% text; the name keeps its context.
+          label: 'Account',
+          ariaLabel: 'Back to Account',
+          showLabel: true,
+        }}
+        title={FLOW_TITLES[rawFlow]}
+      />
 
       <div className="mx-auto flex w-full max-w-[520px] flex-col gap-4 p-4 lg:py-6">
         {!isOnline ? (

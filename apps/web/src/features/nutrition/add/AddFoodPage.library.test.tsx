@@ -89,7 +89,7 @@ beforeEach(() => {
         queries.map((query) => (query.includes('chicken') ? chickenHit : null)),
       )) as unknown as SearchClient['matchLines'],
     setUsage: () => Promise.resolve(),
-    refresh: () => Promise.resolve(),
+    refresh: () => Promise.resolve(true),
     failed: false,
     dispose: () => undefined,
   };
@@ -237,8 +237,8 @@ describe('Mine tab library links', () => {
     const kinds = [
       ['All', LIBRARY_COPY.newByFilter.all, '/food/library/foods'],
       ['Recipes', LIBRARY_COPY.newByFilter.recipes, '/food/library/recipes'],
-      ['Saved meals', LIBRARY_COPY.newByFilter.meals, '/food/library/meals'],
-      ['Custom foods', LIBRARY_COPY.newByFilter.custom, '/food/library/foods'],
+      ['Meals', LIBRARY_COPY.newByFilter.meals, '/food/library/meals'],
+      ['Foods', LIBRARY_COPY.newByFilter.custom, '/food/library/foods'],
     ] as const;
     for (const [radio, create, path] of kinds) {
       await user.click(screen.getByRole('radio', { name: radio }));

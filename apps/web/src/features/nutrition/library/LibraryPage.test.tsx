@@ -408,3 +408,32 @@ describe('recipe editor', () => {
     expect((await screen.findAllByText(LIBRARY_COPY.ingredientsNeeded)).length).toBeGreaterThan(0);
   });
 });
+
+describe('LibraryPage UX audit fixes (Q3-2-15)', () => {
+  it('renders at most one primary button on empty library tabs and avoids repeating empty title in body', () => {
+    const { container } = render(<FoodsRoute />);
+    const primaryButtons = [...container.querySelectorAll('button')].filter((b) =>
+      b.className.includes('bg-accent'),
+    );
+    expect(primaryButtons).toHaveLength(1);
+    expect(LIBRARY_COPY.emptyFoods.toLowerCase()).not.toContain(
+      LIBRARY_COPY.emptyFoodsTitle.toLowerCase(),
+    );
+  });
+
+  it('highlights the active item and renders a split divider on desktop, and uses contracted NotFound copy', () => {
+    data.customFoods = [food()];
+    routerState.params = { id: ID };
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    const { container, unmount } = render(<FoodsRoute />);
+    const active = screen.getByRole('button', { name: /^Granola/u });
+    expect(active).toHaveAttribute('aria-current', 'page');
+    expect(container.querySelector('[data-library-list-pane]')?.className).toContain('lg:border-r');
+    unmount();
+
+    routerState.params = { id: ID2 };
+    render(<FoodsRoute />);
+    expect(screen.getByText(/couldn't find/i)).toBeInTheDocument();
+    expect(screen.queryByText(/could not find/i)).not.toBeInTheDocument();
+  });
+});

@@ -250,3 +250,207 @@ test.describe('about, licences, and diagnostics (PL-5, WB-6, PL-4)', () => {
     });
   });
 });
+
+/** Q3-1-3: the flow header is the shared PageHeader; at 200% text its title, back link and actions still fit. */
+async function measureFlowHeader(
+  page: Page,
+  backName: RegExp,
+  actionName?: string,
+): Promise<{
+  readonly h1Text: string;
+  readonly h1Clipped: boolean;
+  readonly back: { readonly width: number; readonly height: number } | null;
+  readonly action: {
+    readonly left: number;
+    readonly right: number;
+    readonly height: number;
+  } | null;
+  readonly vw: number;
+  readonly overflow: number;
+}> {
+  const header = page.locator('main header').first();
+  const h1 = header.locator('h1');
+  await expect(h1).toBeVisible({ timeout: 15_000 });
+  const backBox = await header.getByRole('link', { name: backName }).boundingBox();
+  const actionBox = actionName
+    ? await header.getByRole('button', { name: actionName }).boundingBox()
+    : null;
+  const dims = await h1.evaluate((el) => ({
+    text: el.textContent,
+    clipped: el.scrollWidth > el.clientWidth,
+    vw: document.documentElement.clientWidth,
+    // The header's own boxes and text only: page content below it is out of this check's scope.
+    overflow: (() => {
+      const header = el.closest('header');
+      if (!header) return 0;
+      let right = header.getBoundingClientRect().right;
+      for (const node of header.querySelectorAll('*'))
+        right = Math.max(right, node.getBoundingClientRect().right);
+      const walker = document.createTreeWalker(header, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        right = Math.max(right, range.getBoundingClientRect().right);
+      }
+      return Math.ceil(right - document.documentElement.clientWidth);
+    })(),
+  }));
+  return {
+    h1Text: dims.text,
+    h1Clipped: dims.clipped,
+    back: backBox ? { width: backBox.width, height: backBox.height } : null,
+    action: actionBox
+      ? { left: actionBox.x, right: actionBox.x + actionBox.width, height: actionBox.height }
+      : null,
+    vw: dims.vw,
+    overflow: dims.overflow,
+  };
+}
+
+async function setTextSize(page: Page, zoom: '100%' | '200%'): Promise<void> {
+  await page.evaluate((z) => {
+    document.documentElement.style.fontSize = z === '100%' ? '' : z;
+  }, zoom);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+}
+
+test.describe('diagnostics header (Q3-1-3)', () => {
+  test('keeps the title and Copy report inside the screen at 320 and 390 px with 200% text', async ({
+    page,
+  }) => {
+    await seedRecords(page, {
+      settings: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          onboardingCompletedAt: Date.UTC(2026, 11, 1, 12),
+        },
+      ],
+    });
+    for (const width of [320, 390] as const) {
+      for (const zoom of ['100%', '200%'] as const) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/diagnostics');
+        await setTextSize(page, zoom);
+        const tag = `/diagnostics @ ${String(width)}/${zoom}`;
+        const m = await measureFlowHeader(page, /Back to More/, 'Copy report');
+        expect.soft(m.h1Text, `${tag}: title`).toBe('Diagnostics');
+        expect.soft(m.h1Clipped, `${tag}: title not clipped`).toBe(false);
+        expect.soft(m.overflow, `${tag}: header inside the screen`).toBeLessThanOrEqual(0);
+        expect.soft(m.back?.width ?? 0, `${tag}: back link width`).toBeGreaterThanOrEqual(44);
+        expect.soft(m.back?.height ?? 0, `${tag}: back link height`).toBeGreaterThanOrEqual(44);
+        expect.soft(m.action, `${tag}: Copy report`).not.toBeNull();
+        expect
+          .soft(m.action?.left ?? -1, `${tag}: Copy report left edge`)
+          .toBeGreaterThanOrEqual(0);
+        expect
+          .soft(m.action?.right ?? 1e9, `${tag}: Copy report right edge`)
+          .toBeLessThanOrEqual(m.vw);
+        expect.soft(m.action?.height ?? 0, `${tag}: Copy report height`).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+});
+
+/**
+ * Q3F-1 M-1: the page body reflows at 320 px with 200% text. The detail lists and the live row
+ * counts take one column until their card has room, long monospace values wrap inside their own
+ * cell, and table names wrap instead of being cut to an ellipsis (WCAG 2.2 1.4.4 and 1.4.10).
+ */
+async function measureDiagnosticsBody(page: Page): Promise<{
+  readonly pageOverflow: number;
+  readonly cellsPastEdge: readonly string[];
+  readonly overlaps: readonly string[];
+  readonly cutNames: readonly string[];
+  readonly nameCount: number;
+}> {
+  return page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const textRects = (el: Element): DOMRect[] => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+    };
+    const label = (el: Element): string => el.textContent.trim().slice(0, 40);
+    const hit = (a: DOMRect, b: DOMRect): boolean =>
+      a.left < b.right - 0.5 &&
+      b.left < a.right - 0.5 &&
+      a.top < b.bottom - 0.5 &&
+      b.top < a.bottom - 0.5;
+
+    const rowsTitle = [...document.querySelectorAll('main p')].find(
+      (p) => p.textContent.trim() === 'Live row counts',
+    );
+    const rows = rowsTitle?.nextElementSibling ? [...rowsTitle.nextElementSibling.children] : [];
+    const names = rows.map((row) => row.firstElementChild).filter((n): n is Element => n !== null);
+    const groups: Element[][] = [
+      ...[...document.querySelectorAll('main dl')].map((dl) => [
+        ...dl.querySelectorAll(':scope > dt, :scope > dd, :scope > div > dt, :scope > div > dd'),
+      ]),
+      rows.flatMap((row) => [...row.children]),
+    ];
+
+    const cellsPastEdge: string[] = [];
+    const overlaps: string[] = [];
+    for (const cells of groups) {
+      const rects = cells.map((cell) => ({ cell, rects: textRects(cell) }));
+      for (const { cell, rects: own } of rects) {
+        if (own.some((r) => r.right > vw + 0.5 || r.left < -0.5)) cellsPastEdge.push(label(cell));
+      }
+      for (let i = 0; i < rects.length; i += 1) {
+        for (let j = i + 1; j < rects.length; j += 1) {
+          const a = rects[i];
+          const b = rects[j];
+          if (a && b && a.rects.some((ra) => b.rects.some((rb) => hit(ra, rb))))
+            overlaps.push(`${label(a.cell)} × ${label(b.cell)}`);
+        }
+      }
+    }
+    const cutNames = names
+      .filter((n) => {
+        const style = getComputedStyle(n);
+        return n.scrollWidth > n.clientWidth + 0.5 || style.textOverflow === 'ellipsis';
+      })
+      .map(label);
+    return {
+      pageOverflow: Math.ceil(document.documentElement.scrollWidth - vw),
+      cellsPastEdge,
+      overlaps,
+      cutNames,
+      nameCount: names.length,
+    };
+  });
+}
+
+test.describe('diagnostics body reflow (Q3F-1 M-1)', () => {
+  test('fits 320 px with 200% text: no sideways scroll, no overlapping text, no cut table names', async ({
+    page,
+  }) => {
+    await seedRecords(page, {
+      settings: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          onboardingCompletedAt: Date.UTC(2026, 11, 1, 12),
+        },
+      ],
+    });
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto('/diagnostics');
+    await expect(page.getByText('Live row counts')).toBeVisible({ timeout: 15_000 });
+    await setTextSize(page, '200%');
+    const m = await measureDiagnosticsBody(page);
+    expect(m.nameCount, 'live row counts listed').toBeGreaterThan(3);
+    expect.soft(m.pageOverflow, 'no horizontal scroll').toBeLessThanOrEqual(0);
+    expect.soft(m.cellsPastEdge, 'no text past the screen edge').toEqual([]);
+    expect.soft(m.overlaps, 'no overlapping text boxes').toEqual([]);
+    expect.soft(m.cutNames, 'no cut or ellipsised table names').toEqual([]);
+  });
+});

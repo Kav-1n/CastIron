@@ -48,3 +48,15 @@ export const ROUTINE_ESTIMATE_COPY = {
   /** Formatted estimate string (e.g. "about 45 min", "about 1 h 20 min"). */
   aboutDuration: (summary: string) => `about ${summary}`,
 } as const;
+
+/** Starting a routine while a workout from another routine (or none) is in progress (Q3-3-7). */
+export const ACTIVE_WORKOUT_GUARD_COPY = {
+  /** Dialog title, e.g. "Finish or discard Upper A first". */
+  title: (workoutName: string) => `Finish or discard ${workoutName} first`,
+  /** Dialog body, e.g. "One workout runs at a time. Resume Upper A to finish or discard it, then start Lower B." */
+  body: (workoutName: string, routineName: string) =>
+    `One workout runs at a time. Resume ${workoutName} to finish or discard it, then start ${routineName}.`,
+  /** Primary action, e.g. "Resume Upper A". */
+  resume: (workoutName: string) => `Resume ${workoutName}`,
+  close: 'Not now',
+} as const;
