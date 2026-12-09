@@ -1,4 +1,5 @@
 /** Loading and seeding the onboarding draft: the stored draft wins, else the stored settings, else the defaults. */
+import { ageInYears } from '@castiron/core/nutrition';
 import type { SettingsFields, TargetsFields } from '@castiron/core/schema';
 import { SINGLETON_IDS } from '@castiron/core/schema';
 import { lbToKg } from '@castiron/core/units';
@@ -29,11 +30,17 @@ export function seedDraft(
   settings: SettingsFields,
   targets: TargetsFields,
   latestWeightKg: number | null = null,
+  today: string = todayDay(),
 ): OnboardingDraft {
   const fresh = emptyDraft();
   if (settings.onboardingCompletedAt === null) return fresh;
   const { mass, length, volume, energy } = settings.units;
   const profile = profileDraftFromSettings(settings.profile);
+  const age =
+    settings.profile.birthYearMonth === null
+      ? null
+      : ageInYears(settings.profile.birthYearMonth, today);
+  const under18 = age !== null && age < 18;
   return {
     ...fresh,
     units: { mass, length, volume, energy },
@@ -42,7 +49,7 @@ export function seedDraft(
     goal: targets.mode === 'off' ? 'track' : targets.goal,
     ratePctPerWeek: targets.ratePctPerWeek,
     goalWeightKg: goalWeightKgFrom(targets),
-    macroPreset: macroPresetFrom(targets),
+    macroPreset: under18 ? 'balanced' : macroPresetFrom(targets),
   };
 }
 

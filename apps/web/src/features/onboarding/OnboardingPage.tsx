@@ -132,22 +132,21 @@ function StepProgress({ step, total }: { readonly step: number; readonly total: 
   );
 }
 
-const focusRecovered = (el: HTMLDivElement | null): void => el?.focus({ preventScroll: true });
-
 /**
  * Step-local error boundary for lazy onboarding steps (`ProfileFields`, `ProgramOnboardingStep`, K62 / Q3-4-6).
  * Keeps the onboarding header (Back, Skip, StepProgress) usable and remounts the lazy step on Try again so
  * `retryableLazy` re-imports the chunk.
  */
-class StepChunkBoundary extends Component<
+export class StepChunkBoundary extends Component<
   {
     readonly step: StepId;
     readonly onFailedChange: (step: StepId, failed: boolean) => void;
+    readonly onRecovered?: () => void;
     readonly children: ReactNode;
   },
-  { readonly failed: boolean; readonly recovered: boolean; readonly attempt: number }
+  { readonly failed: boolean; readonly attempt: number }
 > {
-  override state = { failed: false, recovered: false, attempt: 0 };
+  override state = { failed: false, attempt: 0 };
 
   static getDerivedStateFromError(): { failed: true } {
     return { failed: true };
@@ -158,15 +157,15 @@ class StepChunkBoundary extends Component<
     this.props.onFailedChange(this.props.step, true);
   }
 
+  override componentWillUnmount(): void {
+    if (this.state.failed) {
+      this.props.onFailedChange(this.props.step, false);
+    }
+  }
+
   override render(): ReactNode {
     if (!this.state.failed) {
-      return this.state.recovered ? (
-        <div key={this.state.attempt} ref={focusRecovered} tabIndex={-1} className="outline-none">
-          {this.props.children}
-        </div>
-      ) : (
-        <div key={this.state.attempt}>{this.props.children}</div>
-      );
+      return <div key={this.state.attempt}>{this.props.children}</div>;
     }
     return (
       <ErrorState
@@ -174,11 +173,15 @@ class StepChunkBoundary extends Component<
         description="Your answers are kept. Try again, or skip this step for now."
         onRetry={() => {
           this.props.onFailedChange(this.props.step, false);
-          this.setState((prev) => ({
-            failed: false,
-            recovered: true,
-            attempt: prev.attempt + 1,
-          }));
+          this.setState(
+            (prev) => ({
+              failed: false,
+              attempt: prev.attempt + 1,
+            }),
+            () => {
+              this.props.onRecovered?.();
+            },
+          );
         }}
       />
     );
@@ -242,6 +245,9 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     setChunkFailedStep((current) =>
       isFailed ? failedStep : current === failedStep ? null : current,
     );
+  }, []);
+  const focusHeading = useCallback(() => {
+    heading.current?.focus({ preventScroll: true });
   }, []);
 
   // A reload keeps the draft.
@@ -433,13 +439,23 @@ function OnboardingFlow({ step, initial }: FlowProps) {
         {step === 'units' ? <UnitsStep draft={draft} update={update} /> : null}
         {step === 'focus' ? <FocusStep draft={draft} update={update} /> : null}
         {step === 'profile' ? (
-          <StepChunkBoundary key="profile" step="profile" onFailedChange={onStepChunkFailed}>
+          <StepChunkBoundary
+            key="profile"
+            step="profile"
+            onFailedChange={onStepChunkFailed}
+            onRecovered={focusHeading}
+          >
             <ProfileStep draft={draft} update={update} today={today} />
           </StepChunkBoundary>
         ) : null}
         {step === 'goal' ? <GoalStep draft={draft} update={update} today={today} /> : null}
         {SlotComponent === undefined ? null : (
-          <StepChunkBoundary key={step} step={step} onFailedChange={onStepChunkFailed}>
+          <StepChunkBoundary
+            key={step}
+            step={step}
+            onFailedChange={onStepChunkFailed}
+            onRecovered={focusHeading}
+          >
             <Suspense fallback={<LoadingSkeleton lines={4} label="Loading" />}>
               <SlotComponent
                 value={draft.slots[step]}

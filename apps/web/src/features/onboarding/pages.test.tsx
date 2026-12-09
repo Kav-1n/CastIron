@@ -10,9 +10,11 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteDatabase, getSettings, getTargets, listAll, openDb, ensureMeta } from '@/db';
+import { deleteDatabase, ensureMeta, getSettings, getTargets, listAll, openDb, put } from '@/db';
+import { addDays, todayDay } from '@/lib/dates';
+import { formatEnergy } from '@/lib/format';
 import { clearDraft, emptyDraft, readDraft, writeDraft } from './draft';
-import { finishOnboarding } from './finish';
+import { finishOnboarding, planOnboarding } from './finish';
 import { onboardingSteps } from './slots';
 import { visibleSteps } from './stepList';
 
@@ -466,10 +468,13 @@ describe('OnboardingPage', () => {
     await renderAt('/onboarding/program');
     await screen.findByRole('heading', { level: 1, name: 'Pick a starter program' });
     await screen.findByText('Full Body 3-day');
-    const primaryButtons = screen
-      .getAllByRole('button')
-      .filter((btn) => btn.className.split(/\s+/).includes('bg-accent'));
-    expect(primaryButtons.map((btn) => btn.textContent.trim())).toEqual(['Use this program']);
+    const primaryAction = screen.getByRole('button', { name: 'Use this program' });
+    const selectedTemplate = screen.getByRole('button', { name: 'Selected' });
+    expect(primaryAction.className.split(/\s+/)).toContain('bg-accent');
+    expect(selectedTemplate.className.split(/\s+/)).not.toContain('bg-accent');
+    for (const selectBtn of screen.getAllByRole('button', { name: 'Select' })) {
+      expect(selectBtn.className.split(/\s+/)).not.toContain('bg-accent');
+    }
   });
 
   it('(Q3-4-14) offers optional Goal weight (BMI >= 18.5), Macro preset, and live kcal preview on /onboarding/goal', async () => {
@@ -492,7 +497,7 @@ describe('OnboardingPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Your goal' })).toBeInTheDocument();
 
     // Live kg/wk and estimated daily kcal preview
-    expect(screen.getByText(/About .* a week.*kcal/i)).toBeInTheDocument();
+    expect(await screen.findByText(/About .* a week.*kcal/i)).toBeInTheDocument();
 
     // Macro preset selector
     const highProtein = screen.getByRole('radio', { name: /^High protein/ });
@@ -531,5 +536,69 @@ describe('OnboardingPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Your focus' });
     expect(screen.getByText(/starter program/i)).toBeInTheDocument();
     expect(screen.getByText(/skips the program step/i)).toBeInTheDocument();
+  });
+
+  it('(m1) GoalStep kcal preview uses seeded weigh-in and intake history to match planOnboarding', async () => {
+    const today = todayDay();
+    const draft = {
+      ...emptyDraft('en-GB'),
+      profile: {
+        ...emptyDraft('en-GB').profile,
+        equationSex: 'male' as const,
+        birthYear: 1990,
+        birthMonth: 6,
+        heightCm: 180,
+        weightKg: 82,
+        activityPal: 1.55,
+      },
+      goal: 'lose' as const,
+      ratePctPerWeek: 0.5,
+    };
+    await finishOnboarding(draft);
+
+    // Seed 21 days of flat weight at 1,800 kcal/day intake so adaptive TDEE (~1,800) diverges sharply from formula (~2,700).
+    for (let offset = -20; offset <= 0; offset += 1) {
+      const day = addDays(today, offset);
+      await put('bodyMetrics', {
+        id: crypto.randomUUID(),
+        kind: 'weight',
+        day,
+        loggedAt: Date.parse(`${day}T07:00:00Z`),
+        measure: { value: 82, unit: 'kg' },
+        note: '',
+        excludeFromTrend: false,
+      } as never);
+      await put('diaryEntries', {
+        id: crypto.randomUUID(),
+        foodKey: null,
+        source: 'quick',
+        name: 'Quick add',
+        brand: null,
+        qty: 1,
+        unit: 'serving',
+        portionLabel: null,
+        per: null,
+        resolvedQty: null,
+        portions: [],
+        totals: { energyKcal: 1800 },
+        day,
+        loggedAt: Date.parse(`${day}T12:00:00Z`),
+        meal: 'lunch',
+      } as never);
+    }
+
+    const expectedPlan = await planOnboarding(draft, today);
+    expect(expectedPlan.proposal?.status).toBe('ok');
+    if (expectedPlan.proposal?.status !== 'ok') throw new Error('expected ok proposal');
+    const expectedText = `about ${formatEnergy(expectedPlan.proposal.targets.energyKcal, 'kcal')}/day`;
+
+    writeDraft(draft);
+    await renderAt('/onboarding/goal');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your goal' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByText(new RegExp(expectedText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))),
+      ).toBeInTheDocument();
+    });
   });
 });

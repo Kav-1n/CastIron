@@ -12,7 +12,7 @@ import { getDayTargets, getSettings, getTargets, putMany, type WriteOp } from '@
 import { assessProfile, loadTargetsKit } from '@/features/targets';
 import { todayDay, weekdayOf } from '@/lib/dates';
 import { wantsTargets, type OnboardingDraft } from './draft';
-import { shownGoal } from './goal';
+import { goalRestriction, shownGoal } from './goal';
 import { onboardingSteps, type OnboardingStepSlot } from './slots';
 import { visibleSteps } from './stepList';
 
@@ -42,9 +42,13 @@ export async function planOnboarding(
 
   let proposal: CheckInProposal | null = null;
   // The effective goal: a draft that became restricted after Lose or Gain was picked means Maintain.
+  const restriction = goalRestriction(draft, today);
   const effectiveGoal = shownGoal(draft, today);
+  const showGoalWeight = restriction === null && effectiveGoal !== 'track';
+  const effectiveGoalWeightKg = showGoalWeight ? draft.goalWeightKg : null;
+  const effectiveMacroPreset = restriction === 'under18' ? 'balanced' : draft.macroPreset;
   const assessment = assessProfile(draft.profile, today);
-  const macros = { preset: draft.macroPreset, custom: null, leanMassMode: false } as const;
+  const macros = { preset: effectiveMacroPreset, custom: null, leanMassMode: false } as const;
   const profileReadyForProposal = assessment.valid || assessment.under18 || assessment.under13;
   if (wantsTargets(draft) && profileReadyForProposal) {
     const kit = await loadTargetsKit();
@@ -56,7 +60,7 @@ export async function planOnboarding(
       mode: 'adaptive' as const,
       goal,
       ratePctPerWeek: draft.ratePctPerWeek,
-      goalWeightKg: draft.numbersLight ? null : draft.goalWeightKg,
+      goalWeightKg: effectiveGoalWeightKg,
       macros,
       belowFloorAck: false,
       manual: null,
@@ -179,19 +183,29 @@ export async function finishOnboarding(
     onboardingCompletedAt: now,
   };
 
+  const restriction = goalRestriction(draft, today);
+  const showGoalWeight = restriction === null && plan.goal !== 'track';
+  const effectiveGoalWeightKg = showGoalWeight ? draft.goalWeightKg : null;
+  const effectiveMacroPreset = restriction === 'under18' ? 'balanced' : draft.macroPreset;
+
   const targets: TargetsFields =
     plan.mode === 'off'
-      ? { ...plan.targets, mode: 'off', goal: 'track', waterMl: null, belowFloorAck: false }
+      ? {
+          ...plan.targets,
+          mode: 'off',
+          goal: 'track',
+          goalWeight: effectiveGoalWeightKg === null ? null : plan.targets.goalWeight,
+          waterMl: null,
+          belowFloorAck: false,
+        }
       : {
           ...plan.targets,
           mode: plan.mode,
           goal: plan.goal,
           ratePctPerWeek: draft.ratePctPerWeek,
           goalWeight:
-            draft.numbersLight || draft.goalWeightKg === null
-              ? null
-              : { value: draft.goalWeightKg, unit: 'kg' },
-          macros: { preset: draft.macroPreset, custom: null, leanMassMode: false },
+            effectiveGoalWeightKg === null ? null : { value: effectiveGoalWeightKg, unit: 'kg' },
+          macros: { preset: effectiveMacroPreset, custom: null, leanMassMode: false },
           checkInWeekday: weekdayOf(today),
           waterMl: plan.waterMl,
           belowFloorAck: false,

@@ -1,11 +1,14 @@
+import { useEffect, useState } from 'react';
 import { bmi } from '@castiron/core/body';
 import { ageInYears, GOAL_RULE, proposeCheckIn } from '@castiron/core/nutrition';
+import { getDayTargets, getSettings } from '@/db';
 import { Banner } from '@/ui/Banner';
 import { NumberField } from '@/ui/NumberField';
 import { Radio, RadioGroup } from '@/ui/RadioGroup';
 import {
   birthYearMonth,
   LIFE_STAGE_GOAL_NOTICE,
+  loadTargetsKit,
   LOW_BMI_NOTICE,
   MeasureInput,
   NUMBERS_LIGHT_GOAL_NOTICE,
@@ -51,8 +54,53 @@ export function isGoalWeightLowBmi(draft: OnboardingDraft, today: string): boole
   return goalBmi !== null && goalBmi < GOAL_RULE.minGoalBmi;
 }
 
+type LoadedTargetsKit = Awaited<ReturnType<typeof loadTargetsKit>>;
+type LoadedDayTargets = NonNullable<Awaited<ReturnType<typeof getDayTargets>>>;
+
+interface GoalPreviewContext {
+  readonly kit: LoadedTargetsKit;
+  readonly base: Awaited<ReturnType<LoadedTargetsKit['buildCheckInInput']>>;
+  readonly rerun: boolean;
+  readonly previousTdee: LoadedDayTargets['checkIn']['tdee'] | null;
+  readonly previousTargets: LoadedDayTargets['base'] | null;
+}
+
+type GoalPreviewState =
+  | { readonly status: 'loading' }
+  | { readonly status: 'ready'; readonly context: GoalPreviewContext }
+  | { readonly status: 'error' };
+
 /** `goal` (TG-1): lose, maintain, gain or just track, with rate, optional goal weight and macro preset. */
 export function GoalStep({ draft, update, today }: ProfileStepProps) {
+  const [previewState, setPreviewState] = useState<GoalPreviewState>({ status: 'loading' });
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([loadTargetsKit(), getSettings()])
+      .then(async ([kit, settings]) => {
+        const [base, dayTargets] = await Promise.all([
+          kit.buildCheckInInput(today),
+          settings.onboardingCompletedAt === null ? Promise.resolve(null) : getDayTargets(today),
+        ]);
+        if (cancelled) return;
+        setPreviewState({
+          status: 'ready',
+          context: {
+            kit,
+            base,
+            rerun: dayTargets !== null,
+            previousTdee: dayTargets?.checkIn.tdee ?? null,
+            previousTargets: dayTargets?.base ?? null,
+          },
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setPreviewState({ status: 'error' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [today]);
+
   const restriction = goalRestriction(draft, today);
   const goal = shownGoal(draft, today);
   const options: readonly OnboardingGoal[] =
@@ -67,41 +115,71 @@ export function GoalStep({ draft, update, today }: ProfileStepProps) {
 
   const ym = birthYearMonth(draft.profile);
   const ageYears = ym === null ? Number.NaN : (ageInYears(ym, today) ?? Number.NaN);
-  const preview =
+  const effectiveMacroPreset: OnboardingMacroPreset =
+    restriction === 'under18' ? 'balanced' : draft.macroPreset;
+  const canPreview =
     directional &&
     !draft.numbersLight &&
     draft.profile.equationSex !== null &&
     draft.profile.heightCm !== null &&
     weightKg !== null &&
     draft.profile.activityPal !== null &&
-    Number.isFinite(ageYears)
-      ? proposeCheckIn({
-          today,
+    Number.isFinite(ageYears);
+  const preview = !canPreview
+    ? null
+    : previewState.status === 'ready'
+      ? previewState.context.kit.proposeForSave({
+          ...previewState.context.kit.applyProfileDraft(
+            previewState.context.base,
+            draft.profile,
+            today,
+            { useDraftWeight: true },
+          ),
           mode: 'adaptive',
-          profile: {
-            weightKg,
-            heightCm: draft.profile.heightCm,
-            ageYears,
-            equationSex: draft.profile.equationSex,
-          },
-          trendWeightKg: weightKg,
-          lifeStage: draft.profile.lifeStage,
-          activityPal: draft.profile.activityPal,
-          staticExercise: 'palIncludesExercise',
-          netExerciseKcal: 0,
           goal,
           ratePctPerWeek: draft.ratePctPerWeek,
           goalWeightKg: null,
-          macros: { preset: draft.macroPreset, custom: null, leanMassMode: false },
+          macros: { preset: effectiveMacroPreset, custom: null, leanMassMode: false },
           manual: null,
           belowFloorAck: false,
-          weighIns: [],
-          intake: [],
-          previousTdee: null,
-          previousTargets: null,
-          goalChange: false,
-        })
-      : null;
+          ...(previewState.context.rerun &&
+          previewState.context.previousTdee !== null &&
+          previewState.context.previousTargets !== null
+            ? {
+                goalChange: true,
+                previousTdee: previewState.context.previousTdee,
+                previousTargets: previewState.context.previousTargets,
+              }
+            : { goalChange: false, previousTdee: null, previousTargets: null }),
+        }).proposal
+      : previewState.status === 'error'
+        ? proposeCheckIn({
+            today,
+            mode: 'adaptive',
+            profile: {
+              weightKg,
+              heightCm: draft.profile.heightCm,
+              ageYears,
+              equationSex: draft.profile.equationSex,
+            },
+            trendWeightKg: weightKg,
+            lifeStage: draft.profile.lifeStage,
+            activityPal: draft.profile.activityPal,
+            staticExercise: 'palIncludesExercise',
+            netExerciseKcal: 0,
+            goal,
+            ratePctPerWeek: draft.ratePctPerWeek,
+            goalWeightKg: null,
+            macros: { preset: effectiveMacroPreset, custom: null, leanMassMode: false },
+            manual: null,
+            belowFloorAck: false,
+            weighIns: [],
+            intake: [],
+            previousTdee: null,
+            previousTargets: null,
+            goalChange: false,
+          })
+        : null;
   const estimatedKcal = preview?.status === 'ok' ? preview.targets.energyKcal : null;
 
   const rateDescription =
@@ -117,6 +195,9 @@ export function GoalStep({ draft, update, today }: ProfileStepProps) {
 
   return (
     <div className="flex flex-col gap-5">
+      {canPreview && previewState.status === 'loading' ? (
+        <span role="status" aria-label="Loading target estimate" className="sr-only" />
+      ) : null}
       {restriction === null ? null : <Banner variant="wellbeing">{NOTICES[restriction]}</Banner>}
       <RadioGroup
         label="Goal"
