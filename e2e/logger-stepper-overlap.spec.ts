@@ -316,6 +316,75 @@ test.describe('[LG-1] numbers never overlap plus/minus controls', () => {
     expect(problems).toEqual([]);
   });
 
+  // Kavin's decision (LG-1 fix round): the add-plate Pairs field keeps its value between − and +, side by side, at
+  // 100% text at every width; at 200% text it may stack, but nothing may overlap or scroll sideways.
+  test('equipment add-plate Pairs stays side by side at 100% text from 320 to 1440 px', async ({
+    page,
+  }) => {
+    test.slow();
+    const cases = [
+      { size: { width: 320, height: 568 }, text: 100 as const, sideBySide: true },
+      { size: { width: 390, height: 844 }, text: 100 as const, sideBySide: true },
+      { size: { width: 1440, height: 900 }, text: 100 as const, sideBySide: true },
+      { size: { width: 320, height: 568 }, text: 200 as const, sideBySide: false },
+    ];
+    const problems: string[] = [];
+    for (const { size, text, sideBySide } of cases) {
+      await page.setViewportSize(size);
+      await page.goto('/settings/equipment');
+      const pairs = page.getByRole('textbox', { name: 'Pairs', exact: true });
+      await expect(pairs).toBeVisible({ timeout: 20_000 });
+      await setText(page, text);
+      const where = `${String(size.width)}px ${String(text)}%`;
+      problems.push(...(await stepperProblems(page, where)));
+      problems.push(
+        ...(await pairs.evaluate(
+          (input, { w, side }) => {
+            const out: string[] = [];
+            const group = input.closest<HTMLElement>('[role="group"]');
+            const [dec, inc] = group
+              ? [...group.querySelectorAll<HTMLElement>(':scope > button')]
+              : [];
+            const field = group?.parentElement;
+            const row = field?.parentElement;
+            if (!group || !dec || !inc || !field || !row)
+              return [`${w}: no add-plate Pairs stepper`];
+            const d = dec.getBoundingClientRect();
+            const i = input.getBoundingClientRect();
+            const p = inc.getBoundingClientRect();
+            if (side) {
+              const mid = (r: DOMRect) => (r.top + r.bottom) / 2;
+              if (Math.abs(mid(d) - mid(i)) > 2 || Math.abs(mid(p) - mid(i)) > 2)
+                out.push(`${w}: Pairs is stacked, not side by side`);
+              else if (d.right - i.left > 0.5) out.push(`${w}: Pairs input runs under −`);
+              else if (i.right - p.left > 0.5) out.push(`${w}: Pairs input runs under +`);
+            }
+            if (row.scrollWidth - row.clientWidth > 1)
+              out.push(
+                `${w}: add-plate row overflows by ${String(row.scrollWidth - row.clientWidth)}px`,
+              );
+            const doc = document.documentElement;
+            if (doc.scrollWidth - doc.clientWidth > 1) out.push(`${w}: the page scrolls sideways`);
+            const controls = [...row.querySelectorAll<HTMLElement>('input, button')];
+            for (const c of controls) {
+              if (c.getBoundingClientRect().height < 44)
+                out.push(
+                  `${w}: ${c.getAttribute('aria-label') ?? c.textContent} is under 44 px tall`,
+                );
+            }
+            const add = controls.find((c) => c.textContent.trim() === 'Add plate');
+            if (!add) out.push(`${w}: no Add plate button`);
+            else if (add.getBoundingClientRect().top - field.getBoundingClientRect().bottom > 16)
+              out.push(`${w}: Add plate is not next to or right under the fields`);
+            return out;
+          },
+          { w: where, side: sideBySide },
+        )),
+      );
+    }
+    expect(problems).toEqual([]);
+  });
+
   test('Today workout bar keeps its title readable beside Resume at 200% text', async ({
     page,
   }) => {
