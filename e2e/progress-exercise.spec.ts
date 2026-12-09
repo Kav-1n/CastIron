@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
 import {
@@ -97,42 +98,12 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-test('[Q3-3-12] at 390 px the chart dates are short and the x-axis labels never run together', async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName !== 'chromium', 'reads the uPlot canvas pixels on desktop-chromium');
-  test.slow();
-  const bench = sessions(BENCH_PROGRESSION);
-  await seedRecords(page, {
-    settings: [settingsRow({ sex: 'male' })],
-    bodyMetrics: [weighIn(-30, 80)],
-    workouts: bench.workouts,
-    sets: bench.sets,
-  });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(BENCH_PATH);
-  await waitForCatalogReady(page);
-  await expect(page.getByText(/across 5 sessions/)).toBeVisible({ timeout: 20_000 });
-
-  // The chart's labels, read from its data table: "Nov 3" (content.md §2), never "Nov 3, 2026" within this year.
-  const toggle = page.getByRole('button', { name: /show data table/i }).first();
-  await toggle.click();
-  const grid = page.getByRole('grid', { name: /e1RM over time data table/i });
-  await expect(grid).toBeVisible();
-  const labels = (await grid.getByRole('rowheader').allTextContents()).map((t) => t.trim());
-  expect(labels).toHaveLength(5);
-  const thisYear = String(new Date().getFullYear());
-  for (const label of labels) expect(label).not.toContain(`, ${thisYear}`);
-  // The Sessions table below uses the same short dates.
-  await expect(page.getByRole('grid', { name: 'Sessions' })).not.toContainText(`, ${thisYear}`);
-  await page
-    .getByRole('button', { name: /hide data table/i })
-    .first()
-    .click();
+/**
+ * Ink runs in the x-axis label band of the chart canvas: two labels that touch merge into one run wider than any
+ * label, so no run may be wider than the widest label.
+ */
+async function expectLabelsApart(page: Page, labels: readonly string[]) {
   await expect(page.locator('[data-ui="chart-canvas"] .uplot canvas').first()).toBeVisible();
-
-  // Ink runs in the x-axis label band of the canvas: two labels that touch merge into one run wider than any label.
   const result = await page.evaluate((texts) => {
     const root = document.querySelector('[data-ui="chart-canvas"] .uplot');
     const canvas = root?.querySelector('canvas');
@@ -174,8 +145,96 @@ test('[Q3-3-12] at 390 px the chart dates are short and the x-axis labels never 
   }, labels);
   expect(result, 'the chart canvas was not found').not.toBeNull();
   if (result === null) return;
-  expect(result.runs.length, JSON.stringify(result)).toBeGreaterThan(1);
-  expect(Math.max(...result.runs), JSON.stringify(result)).toBeLessThanOrEqual(result.widest + 3);
+  const detail = JSON.stringify(result);
+  expect(result.runs.length, detail).toBeGreaterThan(1);
+  expect(Math.max(...result.runs), detail).toBeLessThanOrEqual(result.widest + 3);
+}
+
+test('[Q3-3-12] at 390 px the chart dates are short and the x-axis labels never run together', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'reads the uPlot canvas pixels on desktop-chromium');
+  test.slow();
+  const bench = sessions(BENCH_PROGRESSION);
+  await seedRecords(page, {
+    settings: [settingsRow({ sex: 'male' })],
+    bodyMetrics: [weighIn(-30, 80)],
+    workouts: bench.workouts,
+    sets: bench.sets,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(BENCH_PATH);
+  await waitForCatalogReady(page);
+  await expect(page.getByText(/across 5 sessions/)).toBeVisible({ timeout: 20_000 });
+
+  // The chart's labels, read from its data table: "Nov 3" (content.md §2), never "Nov 3, 2026" within this year.
+  const toggle = page.getByRole('button', { name: /show data table/i }).first();
+  await toggle.click();
+  const grid = page.getByRole('grid', { name: /e1RM over time data table/i });
+  await expect(grid).toBeVisible();
+  const labels = (await grid.getByRole('rowheader').allTextContents()).map((t) => t.trim());
+  expect(labels).toHaveLength(5);
+  const thisYear = String(new Date().getFullYear());
+  for (const label of labels) expect(label).not.toContain(`, ${thisYear}`);
+  // The Sessions table below uses the same short dates.
+  await expect(page.getByRole('grid', { name: 'Sessions' })).not.toContainText(`, ${thisYear}`);
+  await page
+    .getByRole('button', { name: /hide data table/i })
+    .first()
+    .click();
+  await expectLabelsApart(page, labels);
+});
+
+test('[Q3-3-12] at 390 px, dates that carry a past year never run together on the x-axis', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'reads the uPlot canvas pixels on desktop-chromium');
+  test.slow();
+  // Twelve weekly sessions ending on Dec 31 of last year: every label carries its year ("Dec 31, 2025"), the widest
+  // label the chart draws, so ticks closer than about 80 px make neighbouring labels touch. Five short labels (the
+  // test above) never touch at 390 px, with or without the axis spacing.
+  const now = new Date();
+  const toLastDec31 = Math.round(
+    (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
+      new Date(now.getFullYear() - 1, 11, 31).getTime()) /
+      86_400_000,
+  );
+  const bench = sessions(
+    Array.from({ length: 12 }, (_, i) => ({
+      ago: toLastDec31 + 7 * (11 - i),
+      exerciseId: EX.bench,
+      weightKg: 80 + 2.5 * i,
+      reps: 5,
+      name: `Bench ${String(i + 1)}`,
+    })),
+  );
+  await seedRecords(page, {
+    settings: [settingsRow({ sex: 'male' })],
+    bodyMetrics: [weighIn(-(toLastDec31 + 90), 80)],
+    workouts: bench.workouts,
+    sets: bench.sets,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BENCH_PATH}?range=all`);
+  await waitForCatalogReady(page);
+  await expect(page.getByText(/across 12 sessions/)).toBeVisible({ timeout: 20_000 });
+  await page
+    .getByRole('button', { name: /show data table/i })
+    .first()
+    .click();
+  const grid = page.getByRole('grid', { name: /e1RM over time data table/i });
+  await expect(grid).toBeVisible();
+  const labels = (await grid.getByRole('rowheader').allTextContents()).map((t) => t.trim());
+  expect(labels).toHaveLength(12);
+  const lastYear = String(now.getFullYear() - 1);
+  for (const label of labels) expect(label).toContain(`, ${lastYear}`);
+  await page
+    .getByRole('button', { name: /hide data table/i })
+    .first()
+    .click();
+  await expectLabelsApart(page, labels);
 });
 
 test('[PR-2] an exercise with no sessions and an unknown id show a plain state, not a crash', async ({
