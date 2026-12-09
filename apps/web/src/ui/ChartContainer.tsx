@@ -256,7 +256,7 @@ export function ChartContainer<R extends string = string>({
       className={`flex min-w-0 flex-col gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)] ${className}`.trim()}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2 id={titleId} className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">
             {title}
           </h2>

@@ -103,6 +103,75 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+test('[Q3-3-9] at 320 px with 200% text the score and level wrap, and only the tables scroll sideways', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'the 200%-text reflow guard runs on desktop-chromium');
+  test.slow();
+  const five = sessions([...FOUR_GROUPS, ARMS_SESSION]);
+  await seedRecords(page, {
+    settings: [settingsRow({ sex: 'male' })],
+    bodyMetrics: [weighIn(-20, 80)],
+    workouts: five.workouts,
+    sets: five.sets,
+  });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/progress/strength');
+  await waitForCatalogReady(page);
+  const summary = page.getByTestId('strength-summary');
+  await expect(summary).toContainText(/\d+ · (Beginner|Novice|Intermediate|Advanced|Elite)$/, {
+    timeout: 20_000,
+  });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  // Wait for the reflow: the summary grows taller once the text doubles.
+  await expect.poll(async () => (await summary.boundingBox())?.height ?? 0).toBeGreaterThan(60);
+  // Q3-3-28: the tab row stays one row and keeps the current tab ("Strength Score") in view after the text grows.
+  await expect
+    .poll(() =>
+      page
+        .getByTestId('progress-nav')
+        .locator('ul')
+        .evaluate((list) => {
+          const link = list.querySelector('[aria-current="page"]');
+          const l = list.getBoundingClientRect();
+          const r = link?.getBoundingClientRect();
+          return r !== undefined && r.left >= l.left - 1 && r.right <= l.right + 1;
+        }),
+    )
+    .toBe(true);
+
+  const metrics = await page.evaluate(() => {
+    const doc = document.documentElement;
+    const clientWidth = doc.clientWidth;
+    // Every element whose box sticks out past the viewport, unless it sits inside a sideways-scrolling box.
+    const offenders: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('main *'))) {
+      if (Math.round(el.getBoundingClientRect().right) <= clientWidth + 1) continue;
+      let scroller: HTMLElement | null = el.parentElement;
+      while (scroller && getComputedStyle(scroller).overflowX === 'visible') {
+        scroller = scroller.parentElement;
+      }
+      if (scroller && scroller !== doc && scroller !== document.body) continue;
+      offenders.push(
+        `${el.tagName.toLowerCase()}.${(el.getAttribute('class') ?? '').slice(0, 60)} "${el.textContent.slice(0, 30)}"`,
+      );
+    }
+    const summaryEl = document.querySelector<HTMLElement>('[data-testid="strength-summary"]');
+    return {
+      clientWidth,
+      scrollWidth: doc.scrollWidth,
+      summaryClipped: summaryEl ? summaryEl.scrollWidth > summaryEl.clientWidth + 1 : true,
+      offenders: offenders.slice(0, 10),
+    };
+  });
+  expect(metrics.offenders, JSON.stringify(metrics)).toEqual([]);
+  expect(metrics.summaryClipped, 'the score and level are cut off').toBe(false);
+  expect(metrics.scrollWidth, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.clientWidth);
+});
+
 test('[PR-1] range switches and a hand-edited ?range= never crash', async ({ page }) => {
   test.slow();
   const five = sessions([...FOUR_GROUPS, ARMS_SESSION]);

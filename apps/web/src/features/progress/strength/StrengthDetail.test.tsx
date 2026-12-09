@@ -135,6 +135,33 @@ describe('/progress/strength', () => {
     }
   });
 
+  it('[Q3-3-29] shows the last 8 weeks of history with Show all, and dates without a 2-digit year', async () => {
+    await seedFullStrength();
+    await putSession(ago(120), BENCH_ID, 80, 5);
+    const user = userEvent.setup();
+    renderProgress('/progress/strength');
+    const table = await screen.findByRole('grid', { name: COPY.strength.chartTitle });
+    await within(table).findAllByRole('row');
+    expect(within(table).getAllByRole('row').slice(1)).toHaveLength(8);
+    const showAll = screen.getByRole('button', { name: /^Show all \d+ weeks$/ });
+    expect(showAll).toHaveAttribute('aria-expanded', 'false');
+    const weeks = Number(/\d+/.exec(showAll.textContent)?.[0]);
+    expect(weeks).toBeGreaterThan(8);
+    await user.click(showAll);
+    expect(within(table).getAllByRole('row').slice(1)).toHaveLength(weeks);
+    const less = screen.getByRole('button', { name: COPY.strength.historyShowRecent(8) });
+    expect(less).toHaveAttribute('aria-expanded', 'true');
+    for (const row of within(table).getAllByRole('row').slice(1)) {
+      const week = row.querySelector('[role="rowheader"], [role="gridcell"]');
+      // "Dec 6" this year, "Dec 6, 2025" before it: never "Dec 6, 25".
+      expect(week?.textContent).toMatch(/^[A-Z][a-z]{2} \d{1,2}(, \d{4})?$/);
+    }
+    // The table grows in place; it is not a scroller of its own.
+    expect(table.closest('[style*="max-height"]')).toBeNull();
+    await user.click(less);
+    expect(within(table).getAllByRole('row').slice(1)).toHaveLength(8);
+  });
+
   it('switches the range and writes it to the URL', async () => {
     await seedFullStrength();
     const user = userEvent.setup();

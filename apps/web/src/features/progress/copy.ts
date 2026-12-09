@@ -152,6 +152,8 @@ export const COPY = {
     tableWeek: 'Week ending',
     tableScore: 'Score',
     tableGroups: 'Groups scored',
+    historyShowAll: (weeks: number) => `Show all ${String(weeks)} weeks`,
+    historyShowRecent: (weeks: number) => `Show the last ${String(weeks)} weeks`,
   },
   exercise: {
     notFoundTitle: 'Exercise not found',
