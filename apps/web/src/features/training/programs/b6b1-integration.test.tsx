@@ -392,6 +392,178 @@ describe('B6b-1 routines, folders, RPE/RIR, distanceTime & ReadOnlyGuard', () =>
       expect(history.location.pathname).toMatch(/^\/train\/workout\//);
     });
   });
+
+  it('[Q3F-3b m-2] the one-workout guard names a workout with a blank name "Workout"', async () => {
+    const routine = await put('routines', {
+      id: makeUuid(30),
+      name: 'Pull Day',
+      folder: '',
+      notes: '',
+      archived: false,
+      exercises: [],
+    });
+    const active = makeWorkoutInput({ id: makeUuid(98), status: 'active', routineId: null });
+    await getDb().workouts.put({ ...(await put('workouts', active)), name: '   ' });
+    renderTrainingApp('/train/routines');
+    await screen.findByRole('heading', { level: 1, name: 'Routines' });
+    const user = userEvent.setup();
+    const card = (await screen.findByText(routine.name, { exact: true })).closest('li');
+    if (!card) throw new Error('Expected the routine card');
+    await user.click(within(card).getByRole('button', { name: 'Start' }));
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Finish or discard Workout first' }),
+    ).toBeInTheDocument();
+  });
+
+  describe('[Q3F-3b m-3] [m-4] compact set rows', () => {
+    /** Waits for the custom exercise to load, so the rows show the distance summary (not the weight default). */
+    async function waitForDistanceRows(): Promise<void> {
+      await waitFor(() => {
+        expect(setRow(1)).toHaveTextContent('50 m');
+      });
+    }
+
+    async function seedDistanceRoutine(
+      id: string,
+      name: string,
+      distanceValue: number,
+    ): Promise<string> {
+      const customRun = await put('customExercises', {
+        id: makeUuid(40),
+        name: 'Sled Push',
+        aliases: [],
+        equipment: 'other',
+        loadType: 'none',
+        trackingMode: 'distanceTime',
+        muscles: { primary: ['quadriceps'], secondary: [] },
+        unilateral: false,
+        increment: null,
+        bodyweightFraction: 0,
+        restClass: 'compound',
+        archived: false,
+      });
+      const routine = await put('routines', {
+        id,
+        name,
+        folder: '',
+        notes: '',
+        archived: false,
+        exercises: [
+          {
+            // Both routines of a test share this slot key, so a row left open from the other routine would show.
+            key: makeUuid(41),
+            exerciseId: `custom:${customRun.id}`,
+            supersetGroup: null,
+            restSec: null,
+            notes: '',
+            sets: [
+              {
+                kind: 'working',
+                reps: null,
+                load: null,
+                rir: null,
+                durationSec: 30,
+                distance: { value: 50, unit: 'm' },
+              },
+              {
+                kind: 'working',
+                reps: null,
+                load: null,
+                rir: null,
+                durationSec: 30,
+                distance: { value: 50, unit: 'm' },
+              },
+            ],
+            progression: { rule: 'none', increment: null },
+          },
+        ],
+      });
+      if (distanceValue !== 50) {
+        // The schema refuses a planned distance <= 0 at put; a synced or older record can still carry one.
+        const raw = await getDb().routines.get(routine.id);
+        if (!raw) throw new Error('Expected the seeded routine');
+        await getDb().routines.put({
+          ...raw,
+          exercises: raw.exercises.map((slot) => ({
+            ...slot,
+            sets: slot.sets.map((ps, idx) =>
+              idx === 1 ? { ...ps, distance: { value: distanceValue, unit: 'm' as const } } : ps,
+            ),
+          })),
+        });
+      }
+      return routine.id;
+    }
+
+    function setRow(n: number): HTMLElement {
+      return screen.getByRole('button', { name: new RegExp(`^Set ${String(n)}\\s?,`) });
+    }
+
+    it('Save with an invalid stored distance opens that collapsed row; collapsing a row with an invalid draft clears the error', async () => {
+      const id = await seedDistanceRoutine(makeUuid(42), 'Sled Day', 0);
+      renderTrainingApp(`/train/routines/${id}`);
+      await screen.findByRole('heading', { level: 1, name: 'Sled Day' });
+      await waitForDistanceRows();
+      const user = userEvent.setup();
+      expect(setRow(2)).toHaveAttribute('aria-expanded', 'false');
+      // m-4: a collapsed row controls nothing.
+      expect(setRow(2)).not.toHaveAttribute('aria-controls');
+
+      // The schema refuses the stored 0, but Save stays available so its own check can point at the row.
+      expect(screen.getByRole('button', { name: 'Save routine' })).toBeEnabled();
+      await user.click(screen.getByRole('button', { name: 'Save routine' }));
+      expect(await screen.findByText('Enter a positive distance.')).toBeInTheDocument();
+      await waitFor(() => {
+        expect(setRow(2)).toHaveAttribute('aria-expanded', 'true');
+      });
+      expect(setRow(1)).toHaveAttribute('aria-expanded', 'false');
+      const panelId = setRow(2).getAttribute('aria-controls');
+      expect(panelId).toBeTruthy();
+      const panel = document.getElementById(panelId ?? '');
+      expect(panel).not.toBeNull();
+      expect(within(panel as HTMLElement).getByLabelText('Distance')).toHaveValue('0');
+
+      // Fix it, so the stored sets are valid again; then an invalid draft in a row that is collapsed is dropped.
+      const distance = within(panel as HTMLElement).getByLabelText('Distance');
+      await user.clear(distance);
+      await user.type(distance, '80');
+      await user.tab();
+      await waitFor(() => {
+        expect(screen.queryByText('Enter a positive distance.')).toBeNull();
+      });
+      await user.clear(distance);
+      await user.type(distance, '0');
+      await user.tab();
+      expect(await screen.findByText('Enter a positive distance.')).toBeInTheDocument();
+      await user.click(setRow(2));
+      expect(setRow(2)).toHaveAttribute('aria-expanded', 'false');
+      await waitFor(() => {
+        expect(screen.queryByText('Enter a positive distance.')).toBeNull();
+      });
+      // The invalid draft went with the row: reopened, the field shows the stored value, not the refused 0.
+      await user.click(setRow(2));
+      expect(screen.getByLabelText('Distance')).not.toHaveValue('0');
+      expect(screen.queryByText('Enter a positive distance.')).toBeNull();
+    });
+
+    it('another routine opens with every set row collapsed', async () => {
+      const first = await seedDistanceRoutine(makeUuid(43), 'Sled Day', 50);
+      const second = await seedDistanceRoutine(makeUuid(44), 'Sled Day 2', 50);
+      const { router } = renderTrainingApp(`/train/routines/${first}`);
+      await screen.findByRole('heading', { level: 1, name: 'Sled Day' });
+      await waitForDistanceRows();
+      const user = userEvent.setup();
+      await user.click(setRow(1));
+      expect(setRow(1)).toHaveAttribute('aria-expanded', 'true');
+
+      await router.navigate({ to: '/train/routines/$id', params: { id: second } });
+      await screen.findByRole('heading', { level: 1, name: 'Sled Day 2' });
+      await waitForDistanceRows();
+      expect(setRow(1)).toHaveAttribute('aria-expanded', 'false');
+      expect(setRow(1)).not.toHaveAttribute('aria-controls');
+      expect(screen.queryByLabelText('Distance')).toBeNull();
+    });
+  });
 });
 
 describe('B6b-1 programs: single-active invariant, synced deloadEveryWeeks: 8, manual pause & finish advance', () => {

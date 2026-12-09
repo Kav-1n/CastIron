@@ -7,11 +7,16 @@ import {
   expectSurfacedAfterGrace,
   useChunkGuardTimers,
 } from '@/test/chunkGuard';
+import { CHUNK_FAILURE_GRACE_MS } from '@/lib/quietLazy';
 import { READINESS_LOADING_DELAY_MS } from './ReadinessPromptFallback';
 import { useReadinessStart } from './useReadinessStart';
 
+/** How many times the sheet's chunk was imported (each import rejects). */
+const chunkImports = vi.hoisted(() => ({ count: 0 }));
+
 vi.mock('./ReadinessPromptSheet', () => ({
   get ReadinessPromptSheet(): never {
+    chunkImports.count += 1;
     throw failChunkImport();
   },
 }));
@@ -95,6 +100,96 @@ describe('readiness prompt chunk (K57 unload guard)', () => {
       await vi.advanceTimersByTimeAsync(10);
     });
     expect(onStart).toHaveBeenCalledWith(null);
+  });
+
+  it('a double press of Start without check-in starts one workout (Q3F-3b review n-7)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onStart = vi.fn();
+    render(<Opener onStart={onStart} />);
+    await openPrompt();
+    await vi.waitFor(
+      async () => {
+        await vi.advanceTimersByTimeAsync(250);
+        expect(screen.getByTestId('readiness-chunk-error')).toBeInTheDocument();
+      },
+      { timeout: 15_000, interval: 20 },
+    );
+    // Both presses land before React re-renders, so the second one still sees the open request.
+    await act(async () => {
+      const startWithout = screen.getByRole('button', { name: 'Start without check-in' });
+      startWithout.click();
+      startWithout.click();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart).toHaveBeenCalledWith(null);
+  });
+
+  it('a chunk that fails while the prompt is closed does not flash the failure on the next open (Q3F-3b review m-5)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(<Opener />);
+    const importsBefore = chunkImports.count;
+    await openPrompt();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(READINESS_LOADING_DELAY_MS + 10);
+    });
+    expect(await screen.findByTestId('readiness-loading')).toBeInTheDocument();
+
+    // Cancel the loading sheet, then let the chunk fail while the prompt is closed.
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    await act(async () => {
+      await user.keyboard('{Escape}');
+    });
+    await vi.waitFor(
+      async () => {
+        await vi.advanceTimersByTimeAsync(50);
+        expect(screen.queryByTestId('readiness-loading')).not.toBeInTheDocument();
+      },
+      { timeout: 5_000, interval: 20 },
+    );
+    for (let i = 0; i < 2000 && chunkImports.count === importsBefore; i += 1) {
+      await act(async () => {
+        await new Promise<void>((resolve) => {
+          setImmediate(resolve);
+        });
+      });
+    }
+    expect(chunkImports.count).toBeGreaterThan(importsBefore);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CHUNK_FAILURE_GRACE_MS + 1000);
+    });
+    expect(screen.queryByTestId('readiness-chunk-error')).not.toBeInTheDocument();
+
+    // Record every node the reopen adds: the failure alert must not appear, not even for one render.
+    const added: Node[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) added.push(...record.addedNodes);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    await openPrompt();
+    for (const record of observer.takeRecords()) added.push(...record.addedNodes);
+    observer.disconnect();
+    const flashed = added.some(
+      (node) =>
+        node instanceof Element &&
+        (node.matches('[data-testid="readiness-chunk-error"]') ||
+          node.querySelector('[data-testid="readiness-chunk-error"]') !== null),
+    );
+    expect(flashed).toBe(false);
+    expect(screen.queryByTestId('readiness-chunk-error')).not.toBeInTheDocument();
+
+    // The reopen tried the chunk again: the loading sheet shows, then (still offline) the failure.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(READINESS_LOADING_DELAY_MS + 10);
+    });
+    expect(await screen.findByTestId('readiness-loading')).toBeInTheDocument();
+    await vi.waitFor(
+      async () => {
+        await vi.advanceTimersByTimeAsync(250);
+        expect(screen.getByTestId('readiness-chunk-error')).toBeInTheDocument();
+      },
+      { timeout: 15_000, interval: 20 },
+    );
   });
 
   it('stays quiet when the chunk import rejects while the page is leaving', async () => {
