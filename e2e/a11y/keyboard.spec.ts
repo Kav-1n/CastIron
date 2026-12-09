@@ -37,6 +37,118 @@ async function recordUnfocusedShadows(page: Page): Promise<void> {
   });
 }
 
+type ParsedColor = NonNullable<ReturnType<typeof parseCssColor>>;
+
+/** Splits a CSS `box-shadow` value into top-level layers without splitting commas inside `rgb(...)`. */
+function splitBoxShadowLayers(shadow: string): string[] {
+  if (!shadow || shadow === 'none') return [];
+  const layers: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < shadow.length; i += 1) {
+    const ch = shadow[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if (ch === ',' && depth === 0) {
+      const piece = shadow.slice(start, i).trim();
+      if (piece) layers.push(piece);
+      start = i + 1;
+    }
+  }
+  const tail = shadow.slice(start).trim();
+  if (tail) layers.push(tail);
+  return layers;
+}
+
+function normalizeShadowLayer(layer: string): string {
+  return layer.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Picks the best-contrast focus-ring layer from a changed `box-shadow`, ignoring inset layers,
+ * transparent colours, zero-blur/zero-spread layers, and layers already present before focus.
+ */
+function pickBestFocusShadowLayer(
+  shadow: string,
+  preShadow: string,
+  bg: ParsedColor,
+): { readonly layer: string; readonly color: string; readonly ratio: number } | null {
+  const preLayers = new Set(splitBoxShadowLayers(preShadow).map(normalizeShadowLayer));
+  let best: { readonly layer: string; readonly color: string; readonly ratio: number } | null =
+    null;
+  for (const rawLayer of splitBoxShadowLayers(shadow)) {
+    const layer = normalizeShadowLayer(rawLayer);
+    if (preLayers.has(layer)) continue;
+    if (/\binset\b/i.test(layer)) continue;
+    const colorMatch = /rgba?\([^)]+\)/i.exec(layer);
+    if (!colorMatch) continue;
+    const colorStr = colorMatch[0];
+    const parsed = parseCssColor(colorStr);
+    if (!parsed || parsed.a <= 0) continue;
+    const lengths = layer
+      .replace(colorStr, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter((tok) => /^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em)?$/i.test(tok));
+    const blur = lengths[2] !== undefined ? Number.parseFloat(lengths[2]) : 0;
+    const spread = lengths[3] !== undefined ? Number.parseFloat(lengths[3]) : 0;
+    if (blur <= 0 && spread <= 0) continue;
+    const fg = parsed.a < 1 ? compositeOver(parsed, bg) : parsed;
+    const ratio = contrastRatio(fg, bg);
+    if (!best || ratio > best.ratio) {
+      best = { layer, color: colorStr, ratio };
+    }
+  }
+  return best;
+}
+
+/**
+ * Awaits finite CSS transitions/animations on the active element and explicit focus wrappers
+ * (matching `support/test.ts`'s `settleAnimations` K58 budget of 2 s) plus one animation frame
+ * so WebKit flushes the settled `outline-color` / `box-shadow` under heavy load.
+ */
+async function settleActiveTransitions(page: Page, maxMs = 2_000): Promise<void> {
+  await page.evaluate(async (budgetMs) => {
+    const deadline = performance.now() + budgetMs;
+    const collectPending = (): Animation[] => {
+      const active = document.activeElement;
+      if (!(active instanceof Element)) return [];
+      const els: Element[] = [active];
+      const sw = active.closest('label[data-set-complete]');
+      if (sw && !els.includes(sw)) els.push(sw);
+      const fw = active.closest('[data-focus-within]');
+      if (fw && !els.includes(fw)) els.push(fw);
+      const out: Animation[] = [];
+      for (const el of els) {
+        if (typeof el.getAnimations !== 'function') continue;
+        for (const a of el.getAnimations()) {
+          if (a.playState !== 'running' && !a.pending) continue;
+          const endTime = a.effect?.getComputedTiming().endTime;
+          if (typeof endTime === 'number' && Number.isFinite(endTime)) out.push(a);
+        }
+      }
+      return out;
+    };
+    let pending = collectPending();
+    while (pending.length > 0) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) break;
+      let timer = 0;
+      const timeout = new Promise<void>((resolve) => {
+        timer = window.setTimeout(resolve, remaining);
+      });
+      await Promise.race([Promise.allSettled(pending.map((a) => a.finished)), timeout]);
+      window.clearTimeout(timer);
+      pending = collectPending();
+    }
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+  }, maxMs);
+}
+
 /**
  * Asserts that `document.activeElement` has a real visible focus indicator (WCAG 2.4.7) whose
  * colour meets ≥ 3:1 non-text contrast against its background (WCAG 1.4.11).
@@ -44,37 +156,28 @@ async function recordUnfocusedShadows(page: Page): Promise<void> {
  * Requires, on the focused element or an explicit focus wrapper (such as `label[data-set-complete]`
  * or `[data-focus-within]`), either:
  * - computed outline ≥ 1 px with non-none style and non-transparent colour, OR
- * - computed `boxShadow` that strictly changed from the same element's unfocused `boxShadow`.
+ * - computed `boxShadow` containing a new, non-inset, non-transparent layer with positive blur or
+ *   spread that was not present before focus.
  */
 async function expectVisibleFocus(page: Page, contextLabel: string): Promise<void> {
-  // Tailwind `transition-colors` transitions `outline-color` over `--duration-instant` (75ms)
+  // Tailwind `transition-colors` transitions `outline-color` over `--duration-instant` (75 ms)
   // from unfocused `currentColor` to `--focus-ring`; await finite focus transitions before reading.
-  await page.evaluate(async () => {
-    const active = document.activeElement;
-    if (!(active instanceof Element) || typeof active.getAnimations !== 'function') return;
-    const anims = active.getAnimations().filter((a) => {
-      const dur = a.effect?.getComputedTiming().duration;
-      const iters = a.effect?.getComputedTiming().iterations ?? 1;
-      return typeof dur === 'number' && Number.isFinite(dur) && Number.isFinite(iters);
-    });
-    if (anims.length === 0) return;
-    await Promise.race([
-      Promise.allSettled(anims.map((a) => a.finished)),
-      new Promise<void>((r) => {
-        window.setTimeout(r, 300);
-      }),
-    ]);
-  });
+  await settleActiveTransitions(page);
 
   const info = await page.evaluate(() => {
     const active = document.activeElement as HTMLElement | null;
     if (!active || active === document.body || active === document.documentElement) {
       return {
         tag: active?.tagName ?? 'null',
-        hasIndicator: false,
-        ringColor: null as string | null,
-        bgColor: null as string | null,
-        detail: 'body/null focused',
+        candidates: [] as Array<{
+          outlineStyle: string;
+          outlineWidth: string;
+          outlineColor: string;
+          boxShadow: string;
+          preShadow: string | null;
+          bgColor: string;
+        }>,
+        fallbackDetail: 'body/null focused',
       };
     }
 
@@ -91,82 +194,96 @@ async function expectVisibleFocus(page: Page, contextLabel: string): Promise<voi
       );
     };
 
-    const extractShadowColor = (shadow: string): string | null => {
-      const m = /rgba?\([^)]+\)/i.exec(shadow);
-      return m ? m[0] : null;
-    };
-
-    const candidates: HTMLElement[] = [active];
+    const candidateEls: HTMLElement[] = [active];
     // Explicit focus-styling wrappers (e.g. native iOS switch label[data-set-complete]:has(input:focus-visible))
     const switchLabel = active.closest<HTMLElement>('label[data-set-complete]');
-    if (switchLabel && !candidates.includes(switchLabel)) candidates.push(switchLabel);
+    if (switchLabel && !candidateEls.includes(switchLabel)) candidateEls.push(switchLabel);
     const focusWithinHost = active.closest<HTMLElement>('[data-focus-within]');
-    if (focusWithinHost && !candidates.includes(focusWithinHost)) candidates.push(focusWithinHost);
+    if (focusWithinHost && !candidateEls.includes(focusWithinHost))
+      candidateEls.push(focusWithinHost);
 
     const preMap = window.__q4PreFocusShadows;
-    for (const el of candidates) {
+    const candidates = candidateEls.map((el) => {
       const style = getComputedStyle(el);
-      const outlineWidth = Number.parseFloat(style.outlineWidth) || 0;
-      const hasOutline =
-        style.outlineStyle !== 'none' &&
-        outlineWidth >= 1 &&
-        style.outlineColor !== 'rgba(0, 0, 0, 0)' &&
-        style.outlineColor !== 'transparent';
-      if (hasOutline) {
-        return {
-          tag: active.tagName,
-          hasIndicator: true,
-          ringColor: style.outlineColor,
-          bgColor: resolveBg(el),
-          detail: `outline=${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
-        };
-      }
+      return {
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+        outlineColor: style.outlineColor,
+        boxShadow: style.boxShadow,
+        preShadow: preMap?.get(el) ?? null,
+        bgColor: resolveBg(el),
+      };
+    });
 
-      const preShadow = preMap?.get(el);
-      const hasChangedShadow =
-        style.boxShadow !== 'none' &&
-        style.boxShadow !== '' &&
-        preShadow !== undefined &&
-        style.boxShadow !== preShadow;
-      if (hasChangedShadow) {
-        return {
-          tag: active.tagName,
-          hasIndicator: true,
-          ringColor: extractShadowColor(style.boxShadow),
-          bgColor: resolveBg(el),
-          detail: `boxShadow changed (${preShadow} -> ${style.boxShadow})`,
-        };
-      }
-    }
-
-    const style = getComputedStyle(active);
+    const activeStyle = getComputedStyle(active);
+    const outSummary = `${activeStyle.outlineStyle}/${activeStyle.outlineWidth}/${activeStyle.outlineColor}`;
     return {
       tag: active.tagName,
-      hasIndicator: false,
-      ringColor: null as string | null,
-      bgColor: null as string | null,
-      detail: `outline=${style.outlineStyle}/${style.outlineWidth}/${style.outlineColor}, shadow=${style.boxShadow}`,
+      candidates,
+      fallbackDetail: `outline=${outSummary}, shadow=${activeStyle.boxShadow}`,
     };
   });
 
+  let matched: {
+    readonly ringColor: string;
+    readonly bgColor: string;
+    readonly detail: string;
+  } | null = null;
+
+  for (const c of info.candidates) {
+    const outlineWidth = Number.parseFloat(c.outlineWidth) || 0;
+    const hasOutline =
+      c.outlineStyle !== 'none' &&
+      outlineWidth >= 1 &&
+      c.outlineColor !== 'rgba(0, 0, 0, 0)' &&
+      c.outlineColor !== 'transparent';
+    if (hasOutline) {
+      matched = {
+        ringColor: c.outlineColor,
+        bgColor: c.bgColor,
+        detail: `outline=${c.outlineStyle} ${c.outlineWidth} ${c.outlineColor}`,
+      };
+      break;
+    }
+
+    if (
+      c.boxShadow !== 'none' &&
+      c.boxShadow !== '' &&
+      c.preShadow !== null &&
+      c.boxShadow !== c.preShadow
+    ) {
+      const bg = parseCssColor(c.bgColor);
+      const picked = bg ? pickBestFocusShadowLayer(c.boxShadow, c.preShadow, bg) : null;
+      if (picked) {
+        matched = {
+          ringColor: picked.color,
+          bgColor: c.bgColor,
+          detail: `boxShadow layer "${picked.layer}" (from ${c.preShadow})`,
+        };
+        break;
+      }
+    }
+  }
+
   expect(
-    info.hasIndicator,
-    `Visible focus missing at ${contextLabel} (${info.tag}: ${info.detail})`,
+    matched !== null,
+    `Visible focus missing at ${contextLabel} (${info.tag}: ${info.fallbackDetail})`,
   ).toBe(true);
 
-  const ring = info.ringColor ? parseCssColor(info.ringColor) : null;
-  const bg = info.bgColor ? parseCssColor(info.bgColor) : null;
+  if (!matched) return;
+  const ring = parseCssColor(matched.ringColor);
+  const bg = parseCssColor(matched.bgColor);
   expect(
     ring && bg,
     `Could not parse focus ring/bg at ${contextLabel}: ` +
-      `ring=${String(info.ringColor)}, bg=${String(info.bgColor)}`,
+      `ring=${matched.ringColor}, bg=${matched.bgColor}`,
   ).toBeTruthy();
   if (ring && bg) {
     const fgComposite = ring.a < 1 ? compositeOver(ring, bg) : ring;
     const ratio = contrastRatio(fgComposite, bg);
     expect(
       ratio,
-      `Focus ring contrast ${ratio.toFixed(2)}:1 < 3:1 at ${contextLabel} (${info.detail} on ${String(info.bgColor)})`,
+      `Focus ring contrast ${ratio.toFixed(2)}:1 < 3:1 at ${contextLabel} (${matched.detail} on ${matched.bgColor})`,
     ).toBeGreaterThanOrEqual(3.0);
   }
 }
@@ -227,6 +344,52 @@ async function tabToElement(
   maxTabs = 50,
 ): Promise<void> {
   await expect(target).toBeVisible({ timeout: 10_000 });
+  const alreadyFocused = await target.evaluate(
+    (el) => el === document.activeElement || el.contains(document.activeElement),
+  );
+  if (alreadyFocused) {
+    // Move focus off an auto-focused target so `recordUnfocusedShadows` captures its unfocused
+    // `boxShadow`, then let the Tab loop below return keyboard focus (`:focus-visible`) to it.
+    await page.keyboard.press('Shift+Tab');
+    const stillFocused = await target.evaluate(
+      (el) => el === document.activeElement || el.contains(document.activeElement),
+    );
+    if (stillFocused) {
+      await target.evaluate((el) => {
+        if (
+          document.activeElement instanceof HTMLElement &&
+          (el === document.activeElement || el.contains(document.activeElement))
+        ) {
+          document.activeElement.blur();
+        }
+      });
+    }
+    await target.evaluate(async (el) => {
+      if (typeof el.getAnimations === 'function') {
+        const anims = el.getAnimations().filter((a) => {
+          const endTime = a.effect?.getComputedTiming().endTime;
+          return (
+            (a.playState === 'running' || a.pending) &&
+            typeof endTime === 'number' &&
+            Number.isFinite(endTime)
+          );
+        });
+        if (anims.length > 0) {
+          await Promise.race([
+            Promise.allSettled(anims.map((a) => a.finished)),
+            new Promise<void>((r) => {
+              window.setTimeout(r, 500);
+            }),
+          ]);
+        }
+      }
+      await new Promise<void>((r) => {
+        requestAnimationFrame(() => {
+          r();
+        });
+      });
+    });
+  }
   await recordUnfocusedShadows(page);
   for (let i = 0; i < maxTabs; i += 1) {
     const focused = await target.evaluate(
