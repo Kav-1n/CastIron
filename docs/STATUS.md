@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-09 22:00 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-09 22:04 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Batch 17 merged (2026-12-09 22:00 UTC); the preview build stays `883c5d3`
@@ -44,9 +44,10 @@ every Playwright Chromium, which joins the user D-Bus session. Long Playwright a
 **Coordinator, next steps:**
 1. Kavin: the iPhone check on the preview (`docs/qa/iphone-checklist.md`) and his OK; the real deploy only with it.
    The batch 16 UI follow-ups (`docs/notes/B16-FOLLOWUPS.md`) wait for his findings, so that they go in one round.
-2. Batch 18 on its own branches: TEST-RACES (K101, K102), PERF-K99 (the catalog ingestion off the main thread) and
-   PERF-K100 (a shallower chunk chain for the Today cards); then the reviews, the CI and a gate. The other open items
-   are in `docs/notes/B17-FOLLOWUPS.md`.
+2. Batch 18 runs on its own branches (dispatched 22:03 UTC; rows in TASKS): TEST-RACES (K101, K102) by claude-opus,
+   PERF-K99 (the catalog ingestion off the main thread) by claude-opus and PERF-K100 (a shallower chunk chain for
+   the Today cards) by gemini-4-neon; then the cross-family reviews, the CI and a gate. The other open items are in
+   `docs/notes/B17-FOLLOWUPS.md`.
 3. The counted interaction rerun on batch 17's code when the server is quiet; then K96 and K97 get its numbers.
 
 ## The final gate passed (2026-12-09 15:10 UTC); deploy-ready apart from Kavin's iPhone check and his OK
