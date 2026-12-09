@@ -185,7 +185,7 @@ export function SegmentedControl<T extends string = string>({
               buttonRefs.current[index] = el;
             }}
             data-ui="segmented-item"
-            className="inline-flex min-h-[44px] min-w-[44px] flex-1 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[length:var(--text-sm)] font-medium text-fg-muted motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:bg-surface-interactive-hover hover:text-fg data-[pressed]:bg-surface-interactive-pressed data-[selected]:bg-surface-raised data-[selected]:font-semibold data-[selected]:text-fg data-[selected]:shadow-[var(--shadow-sm)] data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed"
+            className="inline-flex min-h-[44px] min-w-[44px] max-w-full flex-[1_0_auto] items-center justify-center rounded-[var(--radius-sm)] px-3 py-2 text-center text-[length:var(--text-sm)] font-medium leading-snug break-words text-fg-muted motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:bg-surface-interactive-hover hover:text-fg data-[pressed]:bg-surface-interactive-pressed data-[selected]:bg-surface-raised data-[selected]:font-semibold data-[selected]:text-fg data-[selected]:shadow-[var(--shadow-sm)] data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed"
           >
             {opt.label}
           </AriaToggleButton>

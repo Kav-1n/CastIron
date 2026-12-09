@@ -282,4 +282,174 @@ test.describe('settings sections, install card, and SW update deferral (PL-8, PL
       });
     }
   });
+
+  test.describe('Q3F-1k UI kit checks on /settings/general (Q3-1-2, Q3-1-11)', () => {
+    test.use({ serviceWorkers: 'block' });
+
+    test('[Q3-1-2] SegmentedControl labels do not overlap or clip and Switches stay inside their cards at 320x568 and 390x844 with 200% text', async ({
+      page,
+    }) => {
+      test.slow();
+      await seedRecords(page, RETURNING_SETTINGS);
+
+      for (const vp of [
+        { width: 320, height: 568 },
+        { width: 390, height: 844 },
+      ] as const) {
+        await page.setViewportSize(vp);
+        await page.goto('/settings/general');
+        await expect(page.getByRole('radio', { name: 'Kilograms (kg)' })).toBeVisible({
+          timeout: 15_000,
+        });
+
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolve();
+                });
+              });
+            }),
+        );
+
+        const report = await page.evaluate((vw) => {
+          const issues: string[] = [];
+
+          // Check every SegmentedControl radiogroup.
+          const groups = Array.from(document.querySelectorAll<HTMLElement>('[role="radiogroup"]'));
+          for (const group of groups) {
+            const label = group.getAttribute('aria-label') ?? group.textContent.slice(0, 24);
+            const gRect = group.getBoundingClientRect();
+            const items = Array.from(
+              group.querySelectorAll<HTMLElement>('[data-ui="segmented-item"]'),
+            );
+            const rects = items.map((el) => ({
+              text: el.textContent.trim(),
+              rect: el.getBoundingClientRect(),
+              scrollWidth: el.scrollWidth,
+              clientWidth: el.clientWidth,
+            }));
+
+            for (const item of rects) {
+              if (item.rect.height < 43.5 || item.rect.width < 43.5) {
+                issues.push(
+                  `[${label}] "${item.text}" below 44px target: ${item.rect.width.toFixed(1)}x${item.rect.height.toFixed(1)}`,
+                );
+              }
+              if (item.scrollWidth > item.clientWidth + 1) {
+                issues.push(
+                  `[${label}] "${item.text}" overflows its button: scrollWidth ${String(item.scrollWidth)} > clientWidth ${String(item.clientWidth)}`,
+                );
+              }
+              if (item.rect.right > gRect.right + 1.5 || item.rect.right > vw + 1.5) {
+                issues.push(
+                  `[${label}] "${item.text}" spills past right edge: right=${item.rect.right.toFixed(1)} groupRight=${gRect.right.toFixed(1)} vw=${String(vw)}`,
+                );
+              }
+            }
+
+            for (let i = 0; i < rects.length; i += 1) {
+              for (let j = i + 1; j < rects.length; j += 1) {
+                const a = rects[i];
+                const b = rects[j];
+                if (!a || !b) continue;
+                const overlaps =
+                  a.rect.left < b.rect.right - 0.5 &&
+                  b.rect.left < a.rect.right - 0.5 &&
+                  a.rect.top < b.rect.bottom - 0.5 &&
+                  b.rect.top < a.rect.bottom - 0.5;
+                if (overlaps) {
+                  issues.push(`[${label}] "${a.text}" overlaps "${b.text}"`);
+                }
+              }
+            }
+          }
+
+          // Check every Switch stays inside its enclosing card and viewport.
+          const switches = Array.from(document.querySelectorAll<HTMLElement>('[data-ui="switch"]'));
+          for (const sw of switches) {
+            const swRect = sw.getBoundingClientRect();
+            const card = sw.closest<HTMLElement>('[data-ui="card"]');
+            const cardRight = card ? card.getBoundingClientRect().right : vw;
+            if (swRect.right > cardRight + 1 || swRect.right > vw + 1) {
+              issues.push(
+                `Switch spills past card/viewport: right=${swRect.right.toFixed(1)} cardRight=${cardRight.toFixed(1)} vw=${String(vw)}`,
+              );
+            }
+          }
+
+          return {
+            groupCount: groups.length,
+            switchCount: switches.length,
+            issues,
+          };
+        }, vp.width);
+
+        expect(report.groupCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(5);
+        expect(report.switchCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(2);
+        expect(report.issues, `at ${String(vp.width)}px (200% text)`).toEqual([]);
+      }
+    });
+
+    test('[Q3-1-11] off Switch thumb meets >= 3:1 WCAG 1.4.11 contrast against its track in dark and light themes', async ({
+      page,
+    }) => {
+      await seedRecords(page, RETURNING_SETTINGS);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/settings/general');
+      await expect(
+        page.getByRole('switch', { name: /Keep undo messages until I dismiss them/i }),
+      ).not.toBeChecked();
+
+      for (const theme of ['dark', 'light'] as const) {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+        await page.evaluate((t) => {
+          document.documentElement.dataset.theme = t;
+        }, theme);
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolve();
+                });
+              });
+            }),
+        );
+
+        const result = await page.evaluate(() => {
+          const parseRgb = (css: string): [number, number, number] => {
+            const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(css);
+            if (!m) throw new Error(`Could not parse color: ${css}`);
+            return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
+          };
+          const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+          const lum = ([r, g, b]: [number, number, number]) =>
+            0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+
+          const offTrack = document.querySelector<HTMLElement>(
+            '[data-ui="switch"]:not([data-selected])',
+          );
+          if (!offTrack || !offTrack.firstElementChild) {
+            throw new Error('Missing off switch track or thumb');
+          }
+          const trackBg = getComputedStyle(offTrack).backgroundColor;
+          const thumbBg = getComputedStyle(offTrack.firstElementChild).backgroundColor;
+          const l1 = lum(parseRgb(trackBg));
+          const l2 = lum(parseRgb(thumbBg));
+          const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          return { trackBg, thumbBg, ratio };
+        });
+
+        expect(
+          result.ratio,
+          `${theme} off switch thumb (${result.thumbBg}) on track (${result.trackBg}) contrast ${result.ratio.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(3.0);
+      }
+    });
+  });
 });
