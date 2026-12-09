@@ -426,10 +426,32 @@ Playwright ran one spec file per run under `nice -n 10 --workers=1` on one produ
 | `ui-refresh-training.spec.ts -g "TR-6"` iphone-webkit | 11 passed, 3 skipped | 49.4 |
 | `training-hub-layout` iphone-webkit (full-scroll branch on: `--floating-room` present) | 4 passed, 2 skipped: the hub's last Recent row and Create exercise end above the bar (gap ≥ 0) at 100% and 200% text | 43.3 |
 | `training-hub-layout` desktop-chromium | 6 passed | 46.1 |
-| b15 captures and `clearance.txt` (band height between content and bar) | **not taken**: cut off by the VM-shutdown pause | 44.4 |
+| After the VM restart (16 vCPUs; the local throwaway branch was kept, tips unchanged): rebuild | pass | 4.9 |
+| b15 captures at 390, active workout, 100% and 200% text, light and dark (`@b15`, `@phone-editor`) | 2 passed; `b15/clearance.txt` below | 5.1 / 19.2 |
 
-So phones do not need the hub's own room (item 3 holds: `lg:` only). The empty-band figure (target about 16 px) is
-still open.
+So phones do not need the hub's own room (item 3 holds: `lg:` only).
+
+Measured at full scroll on iPhone 390 (CSS px, same in light and dark; the bar's top is at 718 px at 100% and 702 px
+at 200%; `--floating-room` 62 px and 78 px):
+
+| Page, text | Content end above the bar | Made of |
+|---|---|---|
+| `/train` 100% | last Recent row 49 px; Recent card 36 px | hub page padding `p-3` 12 px + shell 24 px |
+| `/train` 200% | last Recent row 73 px; Recent card 48 px | hub page padding 24 px (rem) + shell 24 px |
+| `/train/exercises/new` 100% | Create exercise 52 px | form footer and wrapper padding 28 px + shell 24 px |
+| `/train/exercises/new` 200% | Create exercise 80 px | form footer and wrapper padding 56 px (rem) + shell 24 px |
+
+Nothing is covered, but the empty band is above the target of about 16 px. Most of it is not on this branch: with
+Q3F-1, phone `main` reserves `tabbar + safe + 32px + --floating-room`, and the bar sits 8 px above the tab bar, so
+24 px stays empty below the end of every page while a workout runs. The rest is the pages' ordinary bottom padding,
+which also frames them when no workout runs. Suggested for Q3F-1 / batch 15: use about `8px` instead of `32px` when
+`--floating-room` is set, which brings the hub card to about 12 px above the bar at 100% text.
+
+One timing detail: on the first visit to the editor in a session, the first scroll to the bottom ran before Q3F-1's
+`--floating-room` was set, so Create exercise was 10 px under the bar (light, 100%) until the next scroll; a second
+scroll after the room appeared measured 52 px. The room arrives a frame after the page renders; a user who scrolls
+after that frame sees the button clear. This is in Q3F-1's measuring code (`Shell.tsx`), not mine, so it is only
+listed here.
 
 ### Captures (`.shots/Q3F-3d-fix/`)
 
@@ -443,7 +465,7 @@ viewport-sized. Taken with a temporary capture file on the Q3-0 harness (not com
 | `train__active-bottom-{light,dark}__390.png` | Branch alone (no Q3F-1): the bar covers the last Recent row at full scroll, as expected without the shell's room; see `b15/`. |
 | `train-exercises-new__active-text{100,200}-{mid,bottom}-{light,dark}__390.png` | Before: the sticky action bar rides under the workout bar. After: no sticky bar on phones while a workout runs; the form scrolls under the bar. The full-scroll pair that matters is in `b15/`. |
 | `train-history__filtered-…__390.png`, `train-history__unknown-month-…__390.png` | `?month=2026-11` and `?month=2025-01`: before, the unknown month showed "Select an option"; after, "January 2025". |
-| `b15/…` | Not taken yet (paused); see below. |
+| `b15/train__active-bottom-text{100,200}-{light,dark}__390.png`, `b15/train-exercises-new__active-bottom-text{100,200}-{light,dark}__390.png`, `b15/clearance.txt` | Batch build at full scroll: the last Recent row and Create exercise end above the bar; gaps as in the table above. (The `text100-light` editor file shows the first-scroll timing case, with Create under the bar; the dark one shows the settled state.) |
 
 ### Follow-ups
 
@@ -454,18 +476,8 @@ viewport-sized. Taken with a temporary capture file on the Q3-0 harness (not com
   keep them together.
 - `ctx.onResume` in `hub/sections.ts` is used again (the earlier open issue is closed).
 
-### Paused 2026-12-09 (VM shutdown)
+### Paused 2026-12-09 (VM shutdown) and resumed
 
-- **Step:** item 8, the last part: b15 captures at 390 with an active workout (hub and editor bottom, 100% and 200%
-  text, light and dark) and `clearance.txt` with the band height. Everything else in items 1 to 8 is done and pushed
-  (code `536466a`, this note on top).
-- **Checks done:** all in the tables above (unit break-and-revert tallies, typecheck, lint, Vitest, build, bundle
-  185.78 KB, targeted E2E, before/after captures, batch merges, batch build, TR-6 on both projects, hub-layout on the
-  batch build).
-- **Still open:** the b15 captures and the band measurement; then switch back, delete the local `tmp/q3f3d-b15`
-  branch, rebuild, clean up `/tmp/q3f3d-fix-*` and `test-results/`, and send worker_done.
-- **First after the restart:** `git switch tmp/q3f3d-b15` (local branch, still there), `npm run build`, then run the
-  capture file `e2e/visual/q3f3d-fix.visual.ts` (untracked, kept on disk; not to be committed) with
-  `Q3F3D_PHASE=b15 npx playwright test -c e2e/visual/playwright.visual.config.ts q3f3d-fix.visual.ts
-  --project=iphone-webkit --grep "@b15|@phone-editor" --workers=1` under `nice -n 10`, read `clearance.txt`, add the
-  band figure here, then the clean-up above.
+Paused before the b15 captures and resumed after the restart. The captures and the band measurement are above. The
+throwaway branch is deleted, the temporary capture file removed, and `dist/` rebuilt on `Kav1n/q3f-3d-hub`. Load
+averages after the restart come from a 16-vCPU VM; earlier ones came from the 8-core server.
