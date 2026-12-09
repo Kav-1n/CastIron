@@ -868,7 +868,12 @@ export function RoutineEditorView({
                       </span>
                     ) : null}
                     {ex ? <ExerciseGlyphBadge exercise={ex} size={32} /> : null}
-                    <h3 className="m-0 flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-[0.96875rem] font-bold leading-tight text-fg [overflow-wrap:anywhere]">
+                    <h3
+                      className={[
+                        'm-0 flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5',
+                        'text-[0.96875rem] font-bold leading-tight text-fg [overflow-wrap:anywhere]',
+                      ].join(' ')}
+                    >
                       <span className="shrink-0 text-fg-tertiary tabular-nums">{slotIdx + 1}.</span>
                       <Link
                         to="/train/exercises/$id"
@@ -889,7 +894,12 @@ export function RoutineEditorView({
                           event.preventDefault();
                           setPendingLeave({ kind: 'exercise', exerciseId: slot.exerciseId });
                         }}
-                        className="inline-flex min-h-[44px] min-w-0 items-center rounded-sm text-fg underline decoration-line-strong underline-offset-[3px] outline-none hover:text-accent-text hover:decoration-accent-text focus-visible:ring-2 focus-visible:ring-focus"
+                        className={[
+                          'inline-flex min-h-[44px] min-w-0 items-center rounded-sm text-fg',
+                          'underline decoration-line-strong underline-offset-[3px] outline-none',
+                          'hover:text-accent-text hover:decoration-accent-text',
+                          'focus-visible:ring-2 focus-visible:ring-focus',
+                        ].join(' ')}
                       >
                         {exName}
                       </Link>
