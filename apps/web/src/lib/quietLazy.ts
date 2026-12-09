@@ -32,6 +32,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
+import { CHUNK_BOUNDARY_MARK } from './caughtErrors';
 
 /**
  * Optional callback provided by a reserved Today notice slot so a hinted card that settles on
@@ -177,6 +178,9 @@ export function retryableLazy<M extends { readonly default: ComponentType<never>
   }
 
   class ChunkBoundary extends Component<{ readonly props: P }, BoundaryState> {
+    // Marker only: it hands every error on, so the root's `onCaughtError` logs it at the host boundary alone (K72).
+    static readonly [CHUNK_BOUNDARY_MARK] = true;
+
     override state: BoundaryState = { error: null, relayed: false };
 
     // The lazy this boundary started with. A swap made by another instance's failure must not
