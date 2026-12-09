@@ -96,9 +96,9 @@ Everything else is clean: scope, typecheck, lint, bundle, 12/12 unit tests, six 
   base exactly. The Sheet (`:229-301`) is unchanged, which is in scope.
 - f, ChartContainer (`ChartContainer.tsx:73-80`, `:205-211`): OK. Ticks render `labels[idx]` verbatim, so testing
   the input labels is the right signal. Callers: NutritionDetail, BodyCard and WeightTrendCard give month and day
-  only; ExerciseDetail and the strength view use `shortDayLabel` (`apps/web/src/features/progress/dates.ts:8`), which adds the year only for
-  past years. No caller passes a 4-digit number that is not a year; current-year charts stay at 80 by
-  construction.
+  only; ExerciseDetail and the strength view use `shortDayLabel` (`apps/web/src/features/progress/dates.ts:8`),
+  which adds the year only for past years. No caller passes a 4-digit number that is not a year; current-year
+  charts stay at 80 by construction.
 - h, body-measure (`e2e/body-measure.spec.ts` `[Q3-4-11]`): OK. Only the dead `engineHasHyphenDict` probe and its
   return field are removed; the assertions are unchanged. The spec passes 18/18.
 
