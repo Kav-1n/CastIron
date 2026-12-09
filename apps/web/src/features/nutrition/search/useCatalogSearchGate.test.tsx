@@ -160,4 +160,139 @@ describe('nutrition/search/useCatalogSearchGate', () => {
     expect(useCatalogStatus).not.toHaveBeenCalled();
     expect(Object.keys(result.current)).toEqual(['prepare']);
   });
+
+  it('coordinates two concurrent mounts on one client and retries on the second mount after a failed refresh (R2F nit-5 probe 1)', async () => {
+    let resolveFirst: (() => void) | null = null;
+    let rejectFirst: ((err: Error) => void) | null = null;
+    let refreshAttempt = 0;
+    const refreshMock = vi.fn(() => {
+      refreshAttempt += 1;
+      if (refreshAttempt === 1) {
+        return new Promise<void>((resolve, reject) => {
+          resolveFirst = resolve;
+          rejectFirst = reject;
+        });
+      }
+      return Promise.resolve();
+    });
+    const searchMock = vi.fn((query: string): Promise<SearchResult> =>
+      Promise.resolve({ query, hits: [], total: refreshAttempt >= 2 ? 1 : 0 }),
+    );
+    const api: SearchApi = {
+      init: vi.fn(() => Promise.resolve(0)),
+      search: searchMock,
+      matchLines: vi.fn(() => Promise.resolve([])),
+      setUsage: vi.fn(() => Promise.resolve()),
+      refresh: refreshMock,
+      size: () => 0,
+    };
+    const client = createSearchClient(() => ({ api }));
+
+    const mountA = renderHook(
+      ({ catalog }: { readonly catalog: CatalogStatusValue }) => useCatalogSearchGateFor(catalog),
+      { initialProps: { catalog: LOADING } },
+    );
+    const mountB = renderHook(
+      ({ catalog }: { readonly catalog: CatalogStatusValue }) => useCatalogSearchGateFor(catalog),
+      { initialProps: { catalog: LOADING } },
+    );
+
+    // Both mounts search while loading: key is recorded as `null`, no refresh yet.
+    mountA.result.current.prepare(client);
+    await client.search('oats');
+    mountB.result.current.prepare(client);
+    await client.search('oats');
+    expect(refreshMock).not.toHaveBeenCalled();
+
+    // Both switch to READY_1. Mount A starts refresh #1; mount B skips a duplicate refresh but still waits on A's.
+    mountA.rerender({ catalog: READY_1 });
+    mountB.rerender({ catalog: READY_1 });
+    mountA.result.current.prepare(client);
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+
+    mountB.result.current.prepare(client);
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    searchMock.mockClear();
+    let mountBSettled = false;
+    const mountBSearch = client.search('oats').then((res) => {
+      mountBSettled = true;
+      return res;
+    });
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(mountBSettled).toBe(false);
+    expect(searchMock).not.toHaveBeenCalled();
+
+    // Refresh #1 rejects: key reverts to `null`, mount B's in-flight search finishes from memory, and B's next search retries.
+    expect(resolveFirst).not.toBeNull();
+    (rejectFirst as ((err: Error) => void) | null)?.(new Error('DatabaseClosedError'));
+    expect((await mountBSearch)?.total).toBe(0);
+
+    mountB.result.current.prepare(client);
+    const retried = await client.search('oats');
+    expect(refreshMock).toHaveBeenCalledTimes(2);
+    expect(retried?.total).toBe(1);
+
+    // Once succeeded, neither mount refreshes again under READY_1.
+    mountA.result.current.prepare(client);
+    mountB.result.current.prepare(client);
+    expect(refreshMock).toHaveBeenCalledTimes(2);
+    mountA.unmount();
+    mountB.unmount();
+  });
+
+  it('ignores a superseded refresh failure and reverts only when the latest refresh fails (R2F nit-5 probe 3)', async () => {
+    const READY_3: CatalogStatusValue = {
+      status: 'ready',
+      release: '2026.12',
+      source: 'full',
+      resolved: true,
+    };
+    const resolvers: ((ok: boolean) => void)[] = [];
+    const { client, refresh } = fakeClient(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+
+    const { result, rerender } = renderHook(
+      ({ catalog }: { readonly catalog: CatalogStatusValue }) => useCatalogSearchGateFor(catalog),
+      { initialProps: { catalog: LOADING } },
+    );
+
+    // Search #1 records `null`.
+    result.current.prepare(client);
+    expect(refresh).not.toHaveBeenCalled();
+
+    // Transition #1 (`null -> READY_1`) starts refresh #1 (pending).
+    rerender({ catalog: READY_1 });
+    result.current.prepare(client);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    // Transition #2 (`READY_1 -> READY_2`) starts refresh #2 before refresh #1 settles.
+    rerender({ catalog: READY_2 });
+    result.current.prepare(client);
+    expect(refresh).toHaveBeenCalledTimes(2);
+
+    // Refresh #1 fails after READY_2 already took over: the compare-and-revert guard ignores the stale failure.
+    resolvers[0]?.(false);
+    resolvers[1]?.(true);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Because refresh #1 did not clobber READY_2, a search under READY_2 does not trigger a 3rd refresh.
+    result.current.prepare(client);
+    expect(refresh).toHaveBeenCalledTimes(2);
+
+    // Transition #3 (`READY_2 -> READY_3`): when the latest refresh fails, the key reverts so the next search retries.
+    rerender({ catalog: READY_3 });
+    result.current.prepare(client);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    resolvers[2]?.(false);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    result.current.prepare(client);
+    expect(refresh).toHaveBeenCalledTimes(4);
+  });
 });

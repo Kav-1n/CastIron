@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FoodUsage, FoodUsageMap } from '@castiron/core/nutrition';
 import type { CatalogFood, TableRecord } from '@castiron/core/schema';
 import {
+  CATALOG_SYNC_WAIT_MS,
   FoodSearchEngine,
   createSearchApi,
   type SearchHit,
@@ -567,5 +568,54 @@ describe('FoodSearchEngine', () => {
     const matched = await api.matchLines(['home oats']);
     await failedRefresh;
     expect(matched[0]?.food.name).toBe('Home oats');
+  });
+
+  it('bounds the catalog refresh wait so a hung IndexedDB read falls back to memory after the limit (R2F minor-1)', async () => {
+    vi.useFakeTimers();
+    try {
+      const data = emptyData();
+      data.custom.push(customFood(1, 'Home oats'));
+      const baseSource = fakeSource(data);
+      let hangCatalog = false;
+      const source: SearchSource = {
+        ...baseSource,
+        listCatalogFoods: () =>
+          hangCatalog ? new Promise<never>(() => undefined) : baseSource.listCatalogFoods(),
+      };
+      const engine = new FoodSearchEngine(source);
+      const api = createSearchApi(engine);
+      await api.init();
+
+      // Simulate a catalog re-read whose IndexedDB request hangs forever (e.g. after an iOS background resume).
+      hangCatalog = true;
+      void engine.refresh(['catalogFoods']);
+
+      let searchDone = false;
+      let matchDone = false;
+      const searchPromise = api.search('home oats').then((res) => {
+        searchDone = true;
+        return res;
+      });
+      const matchPromise = api.matchLines(['home oats']).then((res) => {
+        matchDone = true;
+        return res;
+      });
+
+      await vi.advanceTimersByTimeAsync(CATALOG_SYNC_WAIT_MS - 1);
+      expect(searchDone).toBe(false);
+      expect(matchDone).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(searchDone).toBe(true);
+      expect(matchDone).toBe(true);
+      expect((await searchPromise).hits[0]?.kind).toBe('custom');
+      expect((await matchPromise)[0]?.food.name).toBe('Home oats');
+
+      // The hung sync was evicted on timeout, so the next query answers immediately without another 4 s stall.
+      const immediate = await api.search('home oats');
+      expect(immediate.total).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
